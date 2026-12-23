@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Programme de test du smoke de runtime-images/jvm : un ActorSystem Apache Pekko (le remplaçant
-// Apache-2.0 d'Akka, §3.25) qui additionne 1..1000 par messages. Attendu : pekko-sum=500500.
-// Compilé par smoke.sh contre pekko-actor, jamais embarqué dans l'image.
+// Test program of the runtime-images/jvm smoke: an Apache Pekko ActorSystem (the
+// Apache-2.0 replacement of Akka, §3.25) that adds 1..1000 through messages. Expected: pekko-sum=500500.
+// Compiled by smoke.sh against pekko-actor, never bundled in the image.
 import java.time.Duration;
 
 import org.apache.pekko.actor.AbstractActor;

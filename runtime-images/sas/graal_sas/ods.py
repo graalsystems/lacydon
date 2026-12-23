@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""ODS : les destinations de sortie des procédures — LISTING (le texte, ouvert par défaut), HTML/HTML5,
-EXCEL (xlsx, openpyxl), CSV/CSVALL. Une procédure produit des TABLEAUX (``render_table``) et du texte ;
-chaque destination ouverte reçoit la même sortie, avec les titres et notes de bas de page en vigueur.
+"""ODS: the output destinations of procedures — LISTING (the text, open by default), HTML/HTML5,
+EXCEL (xlsx, openpyxl), CSV/CSVALL. A procedure produces TABLES (``render_table``) and text;
+each open destination receives the same output, with the titles and footnotes in effect.
 
-Les fichiers produits (``FILE=``/``BODY=``) sont listés dans ``outputs`` : la plateforme les range avec le
-run. Un graphique (PROC SGPLOT) arrive en SVG : intégré au HTML, et ses données dans l'onglet Excel."""
+The files produced (``FILE=``/``BODY=``) are listed in ``outputs``: the platform stores them with the
+run. A chart (PROC SGPLOT) arrives as SVG: embedded in the HTML, and its data in the Excel tab."""
 
 import csv
 import html
@@ -14,8 +14,8 @@ import re
 
 from .errors import SasError, Unsupported
 
-# Tableaux en cours de rendu : render_table insère une ligne-repère « \x00T<n> » devant le texte d'un tableau
-# et « \x00E » derrière ; listing_write retire les repères du texte et passe les objets aux destinations.
+# Tables being rendered: render_table inserts a marker line "\x00T<n>" before a table’s text
+# and "\x00E" after it; listing_write removes the markers from the text and passes the objects to destinations.
 _TABLES = {}
 _NEXT = [0]
 MARK, END = "\x00T", "\x00E"
@@ -43,7 +43,7 @@ def register(obj):
 
 
 def segments(lines):
-    """Texte du listing (sans repères) et segments [(\"text\", ligne) | (\"table\", OutTable) | (\"graph\", …)]."""
+    """Listing text (without markers) and segments [(\"text\", line) | (\"table\", OutTable) | (\"graph\", …)]."""
     text, segs, skip = [], [], False
     for ln in lines:
         if ln.startswith(MARK):
@@ -65,7 +65,7 @@ _NUM = re.compile(r"^-?\d+(\.\d+)?(E[+-]?\d+)?$", re.I)
 
 
 def _cell_value(s):
-    """Une cellule formatée rendue à Excel : un nombre nu redevient un nombre, le reste reste du texte."""
+    """A formatted cell returned to Excel: a bare number becomes a number again, the rest stays text."""
     t = s.strip()
     if _NUM.match(t):
         f = float(t)
@@ -141,10 +141,10 @@ class HtmlDest(_Dest):
 
     def close(self):
         title = html.escape(self.opts.get("TITLE") or os.path.basename(self.path))
-        doc = (f'<!doctype html>\n<html lang="fr"><head><meta charset="utf-8">'
+        doc = (f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
                f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title>'
                f"<style>{CSS}</style></head><body>\n" + "\n".join(self.parts) +
-               "\n<footer>Produit par graal-sas (exécution sans licence SAS ; SAS est une marque de SAS Institute "
+               "\n<footer>Produced by graal-sas (execution without a SAS license; SAS is a trademark of SAS Institute "
                "Inc.).</footer>\n</body></html>\n")
         with open(self.path, "w", encoding="utf-8") as f:
             f.write(doc)
@@ -181,16 +181,16 @@ class ExcelDest(_Dest):
         o = {k.upper(): v for k, v in (opts.get("OPTIONS") or {}).items()}
         self.interval = str(o.get("SHEET_INTERVAL", self.__dict__.get("interval", "TABLE"))).upper()
         if self.interval not in ("TABLE", "PROC", "NONE", "BYGROUP", "NOW"):
-            raise SasError(f"ODS EXCEL SHEET_INTERVAL='{self.interval}' : TABLE, PROC, NONE ou NOW attendu")
+            raise SasError(f"ODS EXCEL SHEET_INTERVAL='{self.interval}': TABLE, PROC, NONE or NOW expected")
         self.sheet_name = o.get("SHEET_NAME", self.__dict__.get("sheet_name"))
         if self.interval == "NOW":
             self.ws = None
             self.interval = "PROC"
 
     def _sheet(self, proc):
-        from openpyxl.utils import quote_sheetname  # noqa: F401  (validation implicite du nom)
+        from openpyxl.utils import quote_sheetname  # noqa: F401  (implicit validation of the name)
         self.n += 1
-        base = self.sheet_name or (f"{proc.title()} {self.n}" if proc else f"Feuille {self.n}")
+        base = self.sheet_name or (f"{proc.title()} {self.n}" if proc else f"Sheet {self.n}")
         name = re.sub(r"[\[\]\*\?/\\:]", "_", str(base))[:31]
         k, final = 2, name
         while final in self.wb.sheetnames:
@@ -255,7 +255,7 @@ class ExcelDest(_Dest):
 
     def close(self):
         if not self.wb.sheetnames:
-            self.wb.create_sheet("Vide")
+            self.wb.create_sheet("Empty")
         self.wb.save(self.path)
 
 
@@ -311,7 +311,7 @@ class Ods:
         """``ODS <destination> FILE=… | CLOSE ;``, ``ODS LISTING [CLOSE]``, ``ODS TEXT='…'``, ``ODS _ALL_ CLOSE``."""
         t = lx.next()
         if t.kind != "NAME":
-            raise SasError("ODS : destination attendue", line)
+            raise SasError("ODS: destination expected", line)
         dest = t.upper
         if dest.startswith("TAGSETS") and lx.accept_op("."):
             dest = f"TAGSETS.{lx.expect_name().upper()}"
@@ -333,7 +333,7 @@ class Ods:
                 self.close_all()
                 self.listing = False
                 return
-            raise Unsupported("ODS _ALL_ (autre que CLOSE)", line)
+            raise Unsupported("ODS _ALL_ (other than CLOSE)", line)
         if dest == "LISTING":
             if lx.accept_name("CLOSE"):
                 self.listing = False
@@ -354,14 +354,14 @@ class Ods:
             raise Unsupported(f"ODS {dest} SELECT/EXCLUDE", line)
         key = "HTML" if dest == "HTML5" else ("CSV" if dest == "CSVALL" else dest)
         if key in self.dests and not (opts.get("FILE") or opts.get("BODY")):
-            # ODS EXCEL OPTIONS(SHEET_NAME=…) au milieu d'un document : nouvelles options, même fichier
+            # ODS EXCEL OPTIONS(SHEET_NAME=…) in the middle of a document: new options, same file
             if key == "EXCEL":
                 self.dests[key].apply_options(opts)
                 return
-            raise SasError(f"ODS {dest} : FILE= attendu", line)
+            raise SasError(f"ODS {dest}: FILE= expected", line)
         target = opts.get("FILE") or opts.get("BODY")
         if not target:
-            raise SasError(f"ODS {dest} : FILE= attendu (graal-sas n'a pas de visionneuse de résultats)", line)
+            raise SasError(f"ODS {dest}: FILE= expected (graal-sas has no results viewer)", line)
         if key in self.dests:
             self.close(key)
         path = self._path(target, opts.get("PATH"), line)
@@ -374,14 +374,14 @@ class Ods:
         else:
             d = CsvDest(path, opts, all_=dest == "CSVALL")
         self.dests[key] = d
-        self.session.log.note(f"Écriture de la destination ODS {dest} : {path}")
+        self.session.log.note(f"Writing ODS destination {dest}: {path}")
 
     def _options(self, lx, line, dest):
         opts = {}
         while not lx.at_end():
             k = lx.next()
             if k.kind != "NAME":
-                raise SasError(f"ODS {dest} : option attendue, trouvé « {k.value} »", line)
+                raise SasError(f"ODS {dest}: option expected, found '{k.value}'", line)
             name = k.upper
             if name in ("SELECT", "EXCLUDE"):
                 opts["_select"] = True
@@ -390,7 +390,7 @@ class Ods:
                 lx.expect_op("(")
                 sub = {}
                 while not lx.accept_op(")"):
-                    sk = lx.expect_name("Option de destination").upper()
+                    sk = lx.expect_name("Destination option").upper()
                     lx.expect_op("=")
                     sub[sk] = str(lx.next().value)
                 opts["OPTIONS"] = sub
@@ -417,7 +417,7 @@ class Ods:
 
     def _path(self, target, base, line):
         if target.startswith("s3://"):
-            raise Unsupported("ODS vers s3:// (écrire le fichier dans le répertoire du run, graal le range)", line)
+            raise Unsupported("ODS to s3:// (write the file in the run directory, graal stores it)", line)
         if not os.path.isabs(target) and base:
             target = os.path.join(base, target)
         if not os.path.isabs(target):
@@ -426,11 +426,11 @@ class Ods:
         try:
             os.makedirs(d, exist_ok=True)
         except OSError as e:
-            raise SasError(f"ODS : le répertoire {d} ne peut pas être créé ({e.strerror})", line)
+            raise SasError(f"ODS: the directory {d} cannot be created ({e.strerror})", line)
         return target
 
     def emit(self, proc, lines):
-        """Une sortie de procédure : le texte va au LISTING (s'il est ouvert), les segments aux destinations."""
+        """A procedure output: the text goes to LISTING (if open), the segments to the destinations."""
         text, segs = segments(lines)
         if self.dests:
             titles = [self.session.titles[k] for k in sorted(self.session.titles) if self.session.titles[k]]
@@ -453,10 +453,10 @@ class Ods:
         try:
             d.close()
         except OSError as e:
-            raise SasError(f"ODS {key} : le fichier {d.path} ne peut pas être écrit ({e.strerror})")
+            raise SasError(f"ODS {key}: the file {d.path} cannot be written ({e.strerror})")
         size = os.path.getsize(d.path)
         self.outputs.append({"kind": d.kind, "path": d.path, "bytes": size})
-        self.session.log.note(f"ODS {key} : {d.path} écrit ({size} octets).")
+        self.session.log.note(f"ODS {key}: {d.path} written ({size} bytes).")
 
     def close_all(self):
         for key in list(self.dests):

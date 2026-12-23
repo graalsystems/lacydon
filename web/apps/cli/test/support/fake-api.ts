@@ -5,26 +5,26 @@ import type { AddressInfo } from 'node:net';
 import { type Authority, authority, clientCertificate } from './pkinit.ts';
 
 /**
- * Un faux graal-api pour la CLI : le lookup `tenant → realm`, l'`env.js` de la console, les deux routes
- * `me/*` du lot KG2b (signées comme graal-api, `pkinit.ts`) et, faute d'un vrai Keycloak, un fournisseur
- * OIDC minimal (découverte, device flow, rafraîchissement, révocation).
+ * A fake graal-api for the CLI: the `tenant → realm` lookup, the console’s `env.js`, the two
+ * `me/*` routes of lot KG2b (signed like graal-api, `pkinit.ts`) and, for lack of a real Keycloak, a minimal
+ * OIDC provider (discovery, device flow, refresh, revocation).
  *
- * Avec `keycloakUrl`, le jeton présenté est vérifié par le `userinfo` du VRAI Keycloak, et doit venir
- * du client `graal-cli` (`azp`), comme le fait `TenantBasedReactiveAuthenticationManagerResolver#isCliPath`.
+ * With `keycloakUrl`, the presented token is verified by the `userinfo` of the REAL Keycloak, and must come
+ * from the `graal-cli` client (`azp`), as `TenantBasedReactiveAuthenticationManagerResolver#isCliPath` does.
  */
 export type Failure = { status: number; code?: string; reason?: string; retryAfter?: number; times?: number };
 
 export type FakeApiOptions = {
   tenant?: string;
-  /** Realm Keycloak du locataire. */
+  /** Keycloak realm of the tenant. */
   realm?: string;
-  /** Realm Kerberos du KDC géré. */
+  /** Kerberos realm of the managed KDC. */
   kerberosRealm?: string;
-  /** `host:port` rendu dans `kdc` et le `krb5.conf`. */
+  /** `host:port` returned in `kdc` and in the `krb5.conf`. */
   kdc?: string;
-  /** Clé racine du KDC (hex) ; aléatoire par défaut. */
+  /** Root key of the KDC (hex); random by default. */
   root?: string;
-  /** Le certificat de l'autorité tel que le KDC l'a construit ; sinon construit ici (même clé). */
+  /** The authority certificate as the KDC built it; otherwise built here (same key). */
   caPem?: string;
   proxyUrl?: string;
   username?: string;
@@ -34,9 +34,9 @@ export type FakeApiOptions = {
   failures?: Partial<
     Record<'realm' | 'client-config' | 'certificate' | 'device' | 'refresh' | 'revoke', Failure>
   >;
-  /** `apiUrl` servi par env.js (défaut `/api/v1`). */
+  /** `apiUrl` served by env.js (default `/api/v1`). */
   envApiUrl?: string;
-  /** Durée de vie (s) des jetons d'accès du faux fournisseur. */
+  /** Lifetime (s) of the fake provider’s access tokens. */
   accessTtl?: number;
 };
 
@@ -52,7 +52,7 @@ export type FakeApi = {
   close: () => Promise<void>;
 };
 
-/** Le krb5.conf de `KerberosUserSso.krb5Conf`, mot pour mot. */
+/** The krb5.conf of `KerberosUserSso.krb5Conf`, word for word. */
 export function krb5Conf(realm: string, kdc: string): string {
   const aes = 'aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96';
   return [
@@ -82,7 +82,7 @@ export function krb5Conf(realm: string, kdc: string): string {
 const USER_NAME = /^[a-z][a-z0-9._-]{0,63}$/;
 const RESERVED = new Set(['krbtgt', 'kadmin', 'kiprop', 'changepw', 'history']);
 
-/** `String#trim` de Java : seuls les caractères ≤ U+0020 tombent (le `trim` de JavaScript retire aussi U+00A0…). */
+/** Java’s `String#trim`: only characters ≤ U+0020 are removed (JavaScript’s `trim` also removes U+00A0…). */
 const javaTrim = (value: string) => {
   let start = 0;
   let end = value.length;
@@ -92,10 +92,10 @@ const javaTrim = (value: string) => {
 };
 
 /**
- * `KerberosUserSso#normalise` (backend, lot KG2b), mot pour mot : minuscules (ROOT), accents retirés (NFD), le seul `@`
- * d'une adresse en `-` ; tout autre caractère hors `[a-z0-9._-]`, un second `@`, un nom réservé ou hors
- * `^[a-z][a-z0-9._-]{0,63}$` : refusé (`undefined`). `dev/smoke/sso-spnego.sh --kinit` confronte le principal obtenu à la
- * classe Java compilée depuis `backend/`.
+ * `KerberosUserSso#normalise` (backend, lot KG2b), word for word: lowercase (ROOT), accents removed (NFD), the single `@`
+ * of an address turned into `-`; any other character outside `[a-z0-9._-]`, a second `@`, a reserved name or one not matching
+ * `^[a-z][a-z0-9._-]{0,63}$`: refused (`undefined`). `dev/smoke/sso-spnego.sh --kinit` compares the principal obtained with the
+ * Java class compiled from `backend/`.
  */
 export function normalise(username: string | undefined): string | undefined {
   if (username === undefined) return undefined;
@@ -179,7 +179,7 @@ export async function startFakeApi(input: FakeApiOptions = {}): Promise<FakeApi>
 
   const issuer = () =>
     input.keycloakUrl ? `${input.keycloakUrl}/realms/${options.realm}` : `${base}/kc/realms/${options.realm}`;
-  /** Le principal de l'utilisateur AUTHENTIFIÉ, comme `ManagedKdcManager#candidateName` : `normalise(preferred_username)`. */
+  /** The principal of the AUTHENTICATED user, like `ManagedKdcManager#candidateName`: `normalise(preferred_username)`. */
   const principal = (user: string) => {
     const name = normalise(user);
     return name === undefined ? undefined : `${name}@${options.kerberosRealm}`;
@@ -203,7 +203,7 @@ export async function startFakeApi(input: FakeApiOptions = {}): Promise<FakeApi>
     };
   };
 
-  /** Le jeton est-il un jeton d'utilisateur de `graal-cli` pour ce realm ? (401 sinon, comme graal-api). */
+  /** Is the token a `graal-cli` user token for this realm? (401 otherwise, like graal-api). */
   const authorized = async (req: IncomingMessage): Promise<string | undefined> => {
     const header = req.headers['authorization'];
     if (!header?.startsWith('Bearer ')) return undefined;

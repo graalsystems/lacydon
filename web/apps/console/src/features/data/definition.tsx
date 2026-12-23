@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ReactNode } from 'react';
 
-/** Composants de résumé partagés par les écrans de l'aire Données. Aucun texte en dur. */
+/** Summary components shared by the screens of the Data area. No hard-coded text. */
 
-/** Une ligne « libellé — valeur » d'un résumé (`<dl>`), même rendu que le détail d'un job. */
+/** A "label — value" line of a summary (`<dl>`), same rendering as a job's detail. */
 export function DefinitionRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b pb-2">
@@ -21,7 +21,7 @@ export function DefinitionList({ children, testId }: { children: ReactNode; test
   );
 }
 
-/** Étiquettes `clé=valeur`, même puce que la liste des projets. */
+/** `key=value` tags, same chip as the project list. */
 export function LabelChips({ labels }: { labels: Record<string, string> | undefined }) {
   const entries = Object.entries(labels ?? {});
   if (entries.length === 0) return <span className="text-muted-foreground">—</span>;

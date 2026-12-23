@@ -82,8 +82,8 @@ class Visitor(AbstractVisitor):
 
     @dispatch(PrintTask)  # type: ignore[no-redef]
     def visit(self, task: PrintTask):
-        # L'ancien code émettait du Python dans le Java (`pd.set_option(...)`,
-        # `print(df_x.execute().print(n)` sans parenthèse fermante).
+        # The old code emitted Python inside the Java (`pd.set_option(...)`,
+        # `print(df_x.execute().print(n)` with no closing parenthesis).
         lines = task.params.number_of_lines if task.params else None
         limit = "" if lines is None else f".limit({int(lines)})"
         self.buffer.logic.append(
@@ -101,7 +101,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(OrderTask)  # type: ignore[no-redef]
     def visit(self, task: OrderTask):
-        # `direction` est validée (asc ou desc) par OrderParams.
+        # `direction` is validated (asc or desc) by OrderParams.
         columns = [
             f"$({java_str(columns['name'])}).{columns['direction']}()"
             for columns in task.params.columns
@@ -184,11 +184,11 @@ class Visitor(AbstractVisitor):
 
     @dispatch(DistinctTask)  # type: ignore[no-redef]
     def visit(self, task: DistinctTask):
-        # Requête SQL Flink : colonnes quotées par backticks (`sql_quote`), nom de
-        # table issu d'un id validé, puis la requête entière en littéral Java.
+        # Flink SQL query: columns quoted with backticks (`sql_quote`), table
+        # name from a validated id, then the whole query as a Java literal.
         if not task.params.columns:
-            # Sans colonnes : toutes. L'ancienne requête rendait `PARTITION BY ` vide
-            # (SQL invalide) ; la Table API a `distinct()`.
+            # Without columns: all of them. The old query produced an empty `PARTITION BY `
+            # (invalid SQL); the Table API has `distinct()`.
             self.buffer.logic.append(
                 f"Table {var('table', task.id)} = "
                 f"{var('table', task.dependency[0])}.distinct();"
@@ -205,10 +205,10 @@ class Visitor(AbstractVisitor):
             f'\nTable {var("table", task.id)} = table_temp.dropColumns($("rn"));'
         )
 
-    # ── Préparation de données (2026-09-28) ───────────────────────────────────
-    # Table API en mode batch. Ce que la Table API n'exprime pas (pivot, fenêtre) passe
-    # par une requête SQL sur une vue temporaire : colonnes quotées (`sql_quote`),
-    # valeurs en littéraux SQL (`sql_str`), puis la requête entière en `java_str`.
+    # ── Data preparation (2026-09-28) ─────────────────────────────────────────
+    # Table API in batch mode. What the Table API cannot express (pivot, window) goes
+    # through a SQL query on a temporary view: quoted columns (`sql_quote`),
+    # values as SQL literals (`sql_str`), then the whole query as `java_str`.
 
     FLINK_TYPES = {
         "int32": "INT",
@@ -239,7 +239,7 @@ class Visitor(AbstractVisitor):
         return f"$({java_str(name)})"
 
     def view(self, task) -> str:
-        """Enregistre l'entrée comme vue temporaire et rend son nom, quoté pour le SQL."""
+        """Registers the input as a temporary view and returns its name, quoted for SQL."""
         name = var("view", task.id)
         self.buffer.logic.append(
             f"tEnv.createTemporaryView({java_str(name)}, {var('table', task.dependency[0])});"
@@ -257,8 +257,8 @@ class Visitor(AbstractVisitor):
 
     @dispatch(UnionTask)  # type: ignore[no-redef]
     def visit(self, task: UnionTask):
-        # Flink réunit par POSITION : chaque table est réordonnée comme la première.
-        # `union` retire les doublons, `unionAll` les garde.
+        # Flink unions by POSITION: each table is reordered like the first one.
+        # `union` removes duplicates, `unionAll` keeps them.
         first = var("table", task.dependency[0])
         method = "union" if task.params.distinct else "unionAll"
         chain = first + "".join(
@@ -278,7 +278,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(SampleTask)  # type: ignore[no-redef]
     def visit(self, task: SampleTask):
-        # Tirage de Bernoulli, comme `sample` de Spark : `rand() < fraction`.
+        # Bernoulli sampling, like Spark's `sample`: `rand() < fraction`.
         src, out = self.names(task)
         seed = "" if task.params.seed is None else str(int(task.params.seed))
         self.emit(
@@ -296,8 +296,8 @@ class Visitor(AbstractVisitor):
 
     @dispatch(CastTask)  # type: ignore[no-redef]
     def visit(self, task: CastTask):
-        # `tryCast` : une valeur illisible devient nulle (comme Spark non ANSI), là où
-        # `cast` ferait échouer le job.
+        # `tryCast`: an unreadable value becomes null (like non-ANSI Spark), where
+        # `cast` would make the job fail.
         src, out = self.names(task)
         columns = ", ".join(
             f"{self.col(c.name)}.tryCast(DataTypes.{self.FLINK_TYPES[c.type.value]}())"
@@ -323,16 +323,16 @@ class Visitor(AbstractVisitor):
         if len(conditions) == 1:
             predicate = conditions[0]
         else:
-            # `any` : la ligne part si UNE colonne est nulle, donc toutes non nulles.
+            # `any`: the row is dropped if ONE column is null, so keep those all non-null.
             combine = "and" if task.params.how == "any" else "or"
             predicate = f"{combine}({', '.join(conditions)})"
         self.emit(f"Table {out} = {src}.filter({predicate});")
 
     @dispatch(PivotTask)  # type: ignore[no-redef]
     def visit(self, task: PivotTask):
-        # Agrégation conditionnelle en SQL : `CASE WHEN pivot = 'p' THEN valeur END`,
-        # nul hors de `p`. `NULLIF(COUNT(…), 0)` et la moyenne en DOUBLE donnent le même
-        # résultat que Spark (null pour une combinaison absente, moyenne décimale).
+        # Conditional aggregation in SQL: `CASE WHEN pivot = 'p' THEN value END`,
+        # null outside `p`. `NULLIF(COUNT(…), 0)` and the average as DOUBLE give the same
+        # result as Spark (null for an absent combination, decimal average).
         params = task.params
         view = self.view(task)
         index = ", ".join(sql_quote(c) for c in params.index)
@@ -415,8 +415,8 @@ class Visitor(AbstractVisitor):
             expression = (
                 f"CAST({self.SQL_WINDOW[params.function.value]}() OVER ({over}) AS INT)"
             )
-        # Colonne temporaire puis `addOrReplaceColumns` : la colonne produite remplace
-        # une colonne existante à sa place, comme dans les autres langages.
+        # Temporary column then `addOrReplaceColumns`: the produced column replaces
+        # an existing column in its place, as in the other languages.
         query = f"SELECT *, {expression} AS `__graal_window` FROM {view}"
         self.emit(
             f"Table {var('table', task.id)} = tEnv.sqlQuery({java_str(query)})"
@@ -426,7 +426,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(ExplodeTask)  # type: ignore[no-redef]
     def visit(self, task: ExplodeTask):
-        raise NotImplementedError("explode : refusé pour Flink par FrameworkVisitor")
+        raise NotImplementedError("explode: refused for Flink by FrameworkVisitor")
 
     @dispatch(StringTask)  # type: ignore[no-redef]
     def visit(self, task: StringTask):
@@ -439,8 +439,8 @@ class Visitor(AbstractVisitor):
 
     @dispatch(DatePartTask)  # type: ignore[no-redef]
     def visit(self, task: DatePartTask):
-        # `tryCast` vers TIMESTAMP : lit `AAAA-MM-JJ` comme `AAAA-MM-JJ HH:MM:SS`, et
-        # rend null pour une date illisible.
+        # `tryCast` to TIMESTAMP: reads `AAAA-MM-JJ` as `AAAA-MM-JJ HH:MM:SS`, and
+        # returns null for an unreadable date.
         src, out = self.names(task)
         unit = self.DATE_UNITS[task.params.part.value]
         self.emit(
@@ -452,9 +452,9 @@ class Visitor(AbstractVisitor):
             "import org.apache.flink.table.expressions.TimeIntervalUnit;"
         )
 
-    # ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────
-    # Requêtes SQL sur une vue temporaire, comme la fenêtre : colonnes quotées
-    # (`sql_quote`), valeurs en littéraux SQL (`sql_str`), requête en `java_str`.
+    # ── "Functions" lot (2026-10-27) ──────────────────────────────────────────
+    # SQL queries on a temporary view, like the window: quoted columns
+    # (`sql_quote`), values as SQL literals (`sql_str`), query as `java_str`.
 
     def column_query(self, task, expression: str, output: str):
         query = f"SELECT *, {expression} AS `__graal_col` FROM {self.view(task)}"
@@ -505,8 +505,8 @@ class Visitor(AbstractVisitor):
         spec = date_spec(params.format)
         column = sql_quote(params.column)
         parsed = f"TO_TIMESTAMP({column}, {sql_str(spec.java)})"
-        # `TO_TIMESTAMP` de Flink est TOLÉRANT (31/02 devient 29/02, mesuré le 2026-10-27) :
-        # la date relue doit se réécrire à l'identique, sinon elle n'existe pas → null.
+        # Flink's `TO_TIMESTAMP` is LENIENT (31/02 becomes 29/02, measured on 2026-10-27):
+        # the date read back must be rewritten identically, otherwise it does not exist → null.
         expression = (
             f"CASE WHEN REGEXP({column}, {sql_str('^' + spec.shape + '$')}) "
             f"AND DATE_FORMAT({parsed}, {sql_str(spec.java)}) = {column} THEN "

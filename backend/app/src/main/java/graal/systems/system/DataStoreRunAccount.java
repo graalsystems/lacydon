@@ -10,10 +10,12 @@ package graal.systems.system;
  */
 
 /**
- * Ce qu'un RUN reçoit d'un magasin géré qu'il lie (ADR 0120 §4 : la liaison implicite d'un DAG low-code) : l'adresse
- * REST du moteur ({@code baseUrl}, {@code host}, {@code port}), le compte ({@code user}, vide pour une clé d'API Qdrant ;
- * {@code password} = mot de passe ou clé) et le certificat AUTO-SIGNÉ du magasin (PEM, public), que le run épingle.
- * Jamais journalisé avec son mot de passe.
+ * What a RUN receives from a managed store it binds (ADR 0120 §4: the implicit binding of a low-code DAG): the
+ * engine's REST address ({@code baseUrl}, {@code host}, {@code port}), the account ({@code user}, empty for a
+ * Qdrant
+ * API key; {@code password} = password or key) and the store's SELF-SIGNED certificate (PEM, public), which
+ * the run pins.
+ * Never logged with its password.
  */
 public record DataStoreRunAccount(String engine, String baseUrl, String host, int port, String user, String password, String certificate) {
 

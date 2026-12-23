@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { LineageDatasetsPage } from '@/features/data/lineage/lineage-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Lignage — les jeux de données du locataire (lot L07). La recherche vit dans l'URL (`?search=`). */
+/** Lineage — the datasets of the tenant (lot L07). The search lives in the URL (`?search=`). */
 export const Route = createFileRoute('/$tenant/lineage/')({
   validateSearch: (search: Record<string, unknown>): { search?: string } => {
     const value = typeof search['search'] === 'string' ? search['search'].trim() : '';

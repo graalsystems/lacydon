@@ -38,6 +38,9 @@ public interface InvoiceManagerInputPort {
 
     Mono<Invoice> deleteInvoiceByInvoiceId(Tenant tenant, String invoiceId);
 
-    /** {@code POST /invoices/{id}/credit-notes} (ADR 0038) : annule une facture émise par un avoir ; rend l'avoir. */
+    /**
+     * {@code POST /invoices/{id}/credit-notes} (ADR 0038): cancels an issued invoice with a credit note; returns the
+     * credit note.
+     */
     Mono<Invoice> cancelInvoice(Tenant tenant, String invoiceId);
 }

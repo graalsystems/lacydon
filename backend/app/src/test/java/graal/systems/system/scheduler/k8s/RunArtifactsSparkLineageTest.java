@@ -20,9 +20,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0105, lot H9 : de VRAIS événements d'openlineage-spark 1.54.0 (image spark-py reconstruite le 2026-11-04, Spark
- * 3.5.9, Iceberg 1.11.0, propriétés de lineage.spark.sh.ftl : transport file, facettes coupées), passés par la boucle de
- * réimpression rendue du gabarit : la fixture est la sortie de cette boucle, telle que le journal du run la porte.
+ * ADR 0105, lot H9: REAL events from openlineage-spark 1.54.0 (spark-py image rebuilt on 2026-11-04, Spark
+ * 3.5.9, Iceberg 1.11.0, properties of lineage.spark.sh.ftl: file transport, facets disabled), passed through the
+ * template's rendered reprint loop: the fixture is the output of that loop, as the run log carries it.
  */
 class RunArtifactsSparkLineageTest {
 
@@ -33,10 +33,10 @@ class RunArtifactsSparkLineageTest {
     }
 
     @Test
-    @DisplayName("les événements réimprimés d'openlineage-spark sont relus par RunArtifacts, tous COMPLETE et porteurs de jeux")
+    @DisplayName("the events reprinted by openlineage-spark are read back by RunArtifacts, all COMPLETE and carrying datasets")
     @SuppressWarnings("unchecked")
     void realSparkEventsAreParsed() throws Exception {
-        String journal = "Submitting (local[2], driver 1228m)...\n" + fixture() + "Lignage OpenLineage : 6 événement(s) réimprimé(s)\n";
+        String journal = "Submitting (local[2], driver 1228m)...\n" + fixture() + "OpenLineage lineage: 6 event(s) reprinted\n";
         Map<String, Object> artifacts = RunArtifacts.parse(journal);
         List<Map<String, Object>> events = (List<Map<String, Object>>) artifacts.get(LineageManagerInputPort.OPENLINEAGE);
         assertThat(events).hasSize(6).allSatisfy(e -> {
@@ -45,7 +45,7 @@ class RunArtifactsSparkLineageTest {
             assertThat((List<?>) e.get("inputs")).hasSizeGreaterThanOrEqualTo(0);
         });
         assertThat(events).anySatisfy(e -> assertThat((List<?>) e.get("outputs")).isNotEmpty());
-        // facettes volumineuses coupées par le gabarit : aucune dans les événements réels
+        // bulky facets disabled by the template: none in the real events
         assertThat(fixture()).doesNotContain("\"spark.logicalPlan\"").doesNotContain("\"debug\":");
     }
 }

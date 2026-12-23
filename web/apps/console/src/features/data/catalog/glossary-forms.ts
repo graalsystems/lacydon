@@ -7,9 +7,9 @@ import { NONE, type PrincipalOption } from './catalog-governance';
 import type { GlossaryTerm } from './glossary-api';
 
 /**
- * Formulaires du glossaire (création et édition, mêmes champs) — purs, testés par
- * `glossary-forms.test.ts`. Le nom est unique dans le locataire : le serveur répond 409
- * `GLOSSARY_TERM_ALREADY_EXISTS`, que l'écran rattache au champ `name`.
+ * Glossary forms (creation and editing, same fields) — pure, tested by
+ * `glossary-forms.test.ts`. The name is unique in the tenant: the server answers 409
+ * `GLOSSARY_TERM_ALREADY_EXISTS`, which the screen attaches to the `name` field.
  */
 export const TERM_NAME_MAX = 128;
 export const TERM_DESCRIPTION_MAX = 4_000;
@@ -70,7 +70,7 @@ export function glossaryDefaults(term?: GlossaryTerm): FormValues {
   };
 }
 
-/** Création : seulement les champs posés (le serveur pose `id`, `created`, `updated`). */
+/** Creation: only the fields set (the server sets `id`, `created`, `updated`). */
 export function toGlossaryInput(values: FormValues): GlossaryTerm {
   const description = text(values['description']);
   const synonyms = [...new Set(lines(values['synonyms']))];
@@ -83,7 +83,7 @@ export function toGlossaryInput(values: FormValues): GlossaryTerm {
   };
 }
 
-/** Édition : l'objet COMPLET édité, comparé à l'original par `ResourceForm` (JSON Patch). */
+/** Editing: the COMPLETE edited object, compared with the original by `ResourceForm` (JSON Patch). */
 export function toGlossaryEditPayload(term: GlossaryTerm, values: FormValues): Record<string, unknown> {
   const next: Record<string, unknown> = { ...term };
   const input = toGlossaryInput(values);

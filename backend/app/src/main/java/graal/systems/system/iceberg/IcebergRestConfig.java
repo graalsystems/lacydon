@@ -26,21 +26,21 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.server.WebFilter;
 
 /**
- * La façade REST Iceberg (ADR 0029), montée par {@code WorkloadsModule.SystemDomain} sous le drapeau
- * du domaine. Sans {@code graal.iceberg.jdbc-url}, chaque route répond 501
- * {@code feature_disabled: iceberg} (au format d'erreur d'Iceberg).
+ * The Iceberg REST facade (ADR 0029), mounted by {@code WorkloadsModule.SystemDomain} under the domain
+ * flag. Without {@code graal.iceberg.jdbc-url}, every route answers 501
+ * {@code feature_disabled: iceberg} (in Iceberg's error format).
  *
- * <p>Routes HORS du contrat {@code /api/v1} : leur contrat est le protocole REST Catalog d'Iceberg.
- * Le VirtualServer de {@code deploy/graal} ne route PAS {@code /iceberg} : la façade n'est joignable
- * que depuis le cluster (runs de {@code graal-run}, par la NetworkPolicy de run).</p>
+ * <p>Routes OUTSIDE the {@code /api/v1} contract: their contract is Iceberg's REST Catalog protocol.
+ * The VirtualServer of {@code deploy/graal} does NOT route {@code /iceberg}: the facade is only reachable
+ * from inside the cluster ({@code graal-run} runs, through the run NetworkPolicy).</p>
  *
- * <p>PAS {@code @Configuration}, comme {@code MlflowProxyConfig} : chargée par l'{@code @Import}
- * seulement.</p>
+ * <p>NOT {@code @Configuration}, like {@code MlflowProxyConfig}: loaded by the {@code @Import}
+ * only.</p>
  */
 public class IcebergRestConfig {
 
     public static final String PREFIX = "/iceberg/{tenant_id}/v1";
-    /** Émission d'un jeton de run (ADR 0029), hors du protocole Iceberg. */
+    /** Issuance of a run token (ADR 0029), outside the Iceberg protocol. */
     public static final String RUN_TOKEN_PATH = "/iceberg/{tenant_id}/run-token";
 
     @Bean
@@ -62,10 +62,10 @@ public class IcebergRestConfig {
     }
 
     /**
-     * Les jetons de run (ADR 0029). Clé dédiée {@code graal.iceberg.run-token-key} (au moins
-     * 32 octets) ; la dérivation depuis la clé S3 n'est qu'un repli local explicite.
+     * The run tokens (ADR 0029). Dedicated key {@code graal.iceberg.run-token-key} (at least
+     * 32 bytes); derivation from the S3 key is only an explicit local fallback.
      */
-    /** Lot L07 (F5.3) : les tables Iceberg du locataire, pour le catalogue de graal. */
+    /** Lot L07 (F5.3): the tenant's Iceberg tables, for graal's catalog. */
     @Bean
     public graal.systems.system.adapter.IcebergTableCatalogAdapter icebergTableListing(IcebergCatalogs catalogs, PolarisCatalog polarisCatalog) {
         return new IcebergTableListing(catalogs, polarisCatalog);
@@ -82,7 +82,7 @@ public class IcebergRestConfig {
                 RunTokens.of(runTokenKey, catalogs.settings.s3SecretKey(), derivationAllowed, maxLifetime).orElse(null), jobs, tenants);
     }
 
-    /** Les mêmes jetons de run, pour le proxy MLflow du projet du job (ADR 0042 §2). */
+    /** The same run tokens, for the MLflow proxy of the job's project (ADR 0042 §2). */
     @Bean
     public graal.systems.system.adapter.RunTokenIssuer runTokenIssuer(RunTokenAuthenticator icebergRunTokenAuthenticator, JobManagerInputPort jobs) {
         return new IcebergRunTokenIssuer(icebergRunTokenAuthenticator.tokens(), jobs);
@@ -95,26 +95,26 @@ public class IcebergRestConfig {
                                                  @Value("${graal.iceberg.sts-role-arn:}") String stsRoleArn,
                                                  @Value("${graal.iceberg.tenant-isolation-required:true}") boolean isolationRequired,
                                                  @Value("${graal.iceberg.polaris.run-relay:true}") boolean polarisRelay) {
-        // ADR 0029 §5 : signatures avec des identifiants STS bornés au préfixe du locataire, et la
-        // politique du bucket qui refuse copies, ACL et grants (mesuré sur RGW 19.2 le 2026-10-02).
+        // ADR 0029 §5: signatures with STS credentials bounded to the tenant prefix, and the
+        // bucket policy that refuses copies, ACLs and grants (measured on RGW 19.2 on 2026-10-02).
         TenantS3Isolation isolation = catalogs.enabled()
                 ? new TenantS3Isolation(catalogs.settings, stsRoleArn, catalogs.warehouseBucket()) : null;
         return new IcebergRestHandler(catalogs, rbac, tenants, runTokens.tokens(), jobs).withIsolation(isolation, isolationRequired)
                 .withPolaris(polarisCatalog, polarisRelay);
     }
 
-    /** Le relais de l'API Iceberg REST de Polaris pour les runs (mode rest), AVANT la chaîne de sécurité. */
+    /** The relay of Polaris's Iceberg REST API for runs (rest mode), BEFORE the security chain. */
     @Bean
     public IcebergPolarisRelay icebergPolarisRelay(PolarisCatalog polarisCatalog,
                                                    @Value("${graal.iceberg.polaris.run-relay:true}") boolean polarisRelay,
                                                    IcebergTablePurges icebergTablePurges, RunTokenAuthenticator icebergRunTokenAuthenticator,
                                                    TenantManagerInputPort tenants) {
-        // ADR 0117 (#446) : aucune purge ne part chez Polaris ; graal-api la fait, à débit plafonné.
+        // ADR 0117 (#446): no purge goes to Polaris; graal-api does it, at a capped rate.
         return new IcebergPolarisRelay(polarisCatalog, polarisRelay)
                 .withPurges(icebergTablePurges, icebergRunTokenAuthenticator, tenants);
     }
 
-    // ── ADR 0117 (#446) : les purges de tables, faites par graal-api et non par Polaris ─────────
+    // ── ADR 0117 (#446): table purges, done by graal-api and not by Polaris ─────────
 
     @Bean
     public IcebergPurgeSettings icebergPurgeSettings(
@@ -141,17 +141,17 @@ public class IcebergRestConfig {
     }
 
     /**
-     * La boucle des purges : armée si Polaris l'est en mode {@code rest} et que graal-api a l'accès S3 du catalogue
-     * (le compte RGW de Polaris, {@code POLARIS_S3_*}, et son rôle STS). Sans accès, les purges restent en file.
+     * The purge loop: armed if Polaris is in {@code rest} mode and graal-api has the S3 access of the catalog
+     * (Polaris's RGW account, {@code POLARIS_S3_*}, and its STS role). Without access, purges stay queued.
      */
     @Bean
     public IcebergPurgeWorker icebergPurgeWorker(PolarisCatalog polarisCatalog, R2dbcIcebergPurgeStore icebergPurgeStore,
                                                  IcebergPurgeSettings icebergPurgeSettings) {
         PolarisSettings.Storage st = polarisCatalog.settings().storage();
-        IcebergTablePurger purger = st.credentialsPresent() && org.apache.commons.lang3.StringUtils.isNoneBlank(st.bucket(), st.internalEndpoint())
+        IcebergTablePurger purgeTables = st.credentialsPresent() && org.apache.commons.lang3.StringUtils.isNoneBlank(st.bucket(), st.internalEndpoint())
                 ? new IcebergTablePurger(icebergPurgeSettings, st.bucket(), st.keyPrefix(), IcebergTablePurger.stsScoped(st))
                 : null;
-        return new IcebergPurgeWorker(icebergPurgeStore, purger, icebergPurgeSettings,
+        return new IcebergPurgeWorker(icebergPurgeStore, purgeTables, icebergPurgeSettings,
                 () -> polarisCatalog.enabled() && polarisCatalog.rest());
     }
 
@@ -178,7 +178,7 @@ public class IcebergRestConfig {
             @Value("${graal.iceberg.polaris.reverse:false}") boolean reverse) {
         PolarisSettings.Mode m = PolarisSettings.Mode.parse(mode);
         if (reverse && m == PolarisSettings.Mode.REST) {
-            throw new IllegalStateException("graal.iceberg.polaris.reverse (retour arrière) exige graal.iceberg.catalog=jdbc — ADR 0084 §5");
+            throw new IllegalStateException("graal.iceberg.polaris.reverse (rollback) requires graal.iceberg.catalog=jdbc — ADR 0084 §5");
         }
         return new PolarisSettings(m, url, catalog, realm, shadowRegister, reconcileEvery,
                 new PolarisSettings.Storage(bucket, keyPrefix, endpoint, endpointInternal, region, stsRoleArn, stsEndpoint,
@@ -186,12 +186,12 @@ public class IcebergRestConfig {
     }
 
     /**
-     * Polaris vu de graal-api : émetteur OIDC (clé ES256), client d'administration, projection des
-     * droits. Toujours défini — sans clé ou sans URL, {@link PolarisCatalog#enabled()} est faux et les
-     * routes répondent 501. Mode {@code rest} sans Polaris : graal-api REFUSE de démarrer (un drapeau
-     * qui promet un catalogue absent ne doit pas passer pour vert).
+     * Polaris seen from graal-api: OIDC issuer (ES256 key), administration client, projection of
+     * permissions. Always defined — without a key or URL, {@link PolarisCatalog#enabled()} is false and the
+     * routes answer 501. {@code rest} mode without Polaris: graal-api REFUSES to start (a flag
+     * that promises an absent catalog must not pass for green).
      */
-    /** Le catalogue {@code iceberg} des Trino dédiés (ADR 0113) : port de l'ordonnanceur, implémenté ici. */
+    /** The {@code iceberg} catalog of dedicated Trinos (ADR 0113): scheduler port, implemented here. */
     @Bean
     public DedicatedIcebergCatalogs dedicatedIcebergCatalogs(
             org.springframework.beans.factory.ObjectProvider<PolarisCatalog> polaris,
@@ -213,16 +213,16 @@ public class IcebergRestConfig {
         IcebergOidcIssuer issuer = IcebergOidcIssuer.of(issuerUrl, signingKey, previousKey, lifetime).orElse(null);
         PolarisClient client = settings.enabled() && issuer != null ? new PolarisClient(settings, issuer) : null;
         if (settings.rest() && client == null) {
-            throw new IllegalStateException("graal.iceberg.catalog=rest exige Polaris (GRAAL_ICEBERG_POLARIS_URL) ET "
-                    + "l'émetteur OIDC (GRAAL_ICEBERG_OIDC_ISSUER, ICEBERG_CATALOG_SIGNING_KEY) — ADR 0087");
+            throw new IllegalStateException("graal.iceberg.catalog=rest requires Polaris (GRAAL_ICEBERG_POLARIS_URL) AND "
+                    + "the OIDC issuer (GRAAL_ICEBERG_OIDC_ISSUER, ICEBERG_CATALOG_SIGNING_KEY) — ADR 0087");
         }
         if (settings.enabled() && issuer == null) {
-            org.slf4j.LoggerFactory.getLogger(IcebergRestConfig.class).warn("Polaris déclaré ({}) mais l'émetteur OIDC n'a pas de clé "
-                    + "(ICEBERG_CATALOG_SIGNING_KEY) : rien n'est projeté, aucun jeton émis", settings.url());
+            org.slf4j.LoggerFactory.getLogger(IcebergRestConfig.class).warn("Polaris declared ({}) but the OIDC issuer has no key "
+                    + "(ICEBERG_CATALOG_SIGNING_KEY): nothing is projected, no token issued", settings.url());
         }
         PolarisCatalog polaris = new PolarisCatalog(settings, issuer, client, rbac, tenants, catalogs);
-        // Point 5 de la revue : le registre des moteurs (existence + génération du secret), partagé par le jeton, le relais
-        // et la réconciliation. Un entrepôt supprimé n'a plus de génération : plus de jeton, plus de droits.
+        // Point 5 of the review: the engine registry (existence + secret generation), shared by the token, the relay
+        // and the reconciliation. A deleted warehouse no longer has a generation: no more token, no more permissions.
         polaris.setEngineDirectory((tenant, dwhId) -> {
             graal.systems.system.adapter.DataWarehouseRepositoryAdapter repository = warehouses.getIfAvailable();
             return repository == null ? reactor.core.publisher.Mono.empty()
@@ -232,19 +232,20 @@ public class IcebergRestConfig {
         return polaris;
     }
 
-    /** Les routes de l'émetteur OIDC (découverte, JWKS, jetons), AVANT la chaîne de sécurité. */
+    /** The routes of the OIDC issuer (discovery, JWKS, tokens), BEFORE the security chain. */
     @Bean
     public IcebergOidcEndpoints icebergOidcEndpoints(PolarisCatalog polarisCatalog, RunTokenAuthenticator icebergRunTokenAuthenticator,
                                                      TenantManagerInputPort tenants,
                                                      @Value("${graal.iceberg.oidc.trino-client-secret:}") String trinoSecret) {
-        // ADR 0104 lot 2 : le Trino dédié d'un entrepôt n'obtient de jeton que tant que l'entrepôt existe (PolarisCatalog#engines).
+        // ADR 0104 lot 2: the dedicated Trino of a warehouse only obtains a token while the warehouse exists
+        // (PolarisCatalog#engines).
         return new IcebergOidcEndpoints(polarisCatalog, icebergRunTokenAuthenticator, tenants, trinoSecret);
     }
 
     /**
-     * La réconciliation périodique (réplique leader) : politique du bucket, catalogue, droits projetés,
-     * enregistrement d'ombre. La politique est celle de la façade ({@link TenantS3Isolation}), reposée ici
-     * aussi parce qu'en mode {@code rest} la façade ne signe presque plus rien.
+     * The periodic reconciliation (leader replica): bucket policy, catalog, projected permissions,
+     * shadow registration. The policy is that of the facade ({@link TenantS3Isolation}), set again here
+     * too because in {@code rest} mode the facade hardly signs anything anymore.
      */
     @Bean
     public PolarisReconciler polarisReconciler(PolarisCatalog polarisCatalog,
@@ -275,16 +276,16 @@ public class IcebergRestConfig {
                 .POST(PREFIX + "/namespaces/{namespace}/tables/{table}", h::updateTable)
                 .DELETE(PREFIX + "/namespaces/{namespace}/tables/{table}", h::dropTable)
                 .POST(PREFIX + "/namespaces/{namespace}/tables/{table}/metrics", h::reportMetrics)
-                // ADR 0084 §5 : enregistrement et réconciliation inverse n'ont PAS de route — ils sont
-                // pilotés par drapeaux (shadow-register, facade-frozen, reverse), par git et ArgoCD, et
-                // joués par la réconciliation périodique de la réplique leader (PolarisReconciler).
+                // ADR 0084 §5: registration and reverse reconciliation have NO route — they are
+                // driven by flags (shadow-register, facade-frozen, reverse), through git and ArgoCD, and
+                // run by the periodic reconciliation of the leader replica (PolarisReconciler).
                 .build();
     }
 
     /**
-     * Le locataire vient du CHEMIN ({@code /iceberg/<locataire>/v1/...}) et est recopié dans
-     * {@code X-Tenant} AVANT la chaîne de sécurité, qui choisit le realm d'après cet en-tête : un jeton
-     * du realm A sur le chemin du locataire B est refusé (401). Même patron que le proxy MLflow.
+     * The tenant comes from the PATH ({@code /iceberg/<tenant>/v1/...}) and is copied into
+     * {@code X-Tenant} BEFORE the security chain, which chooses the realm from this header: a token
+     * of realm A on the path of tenant B is refused (401). Same pattern as the MLflow proxy.
      */
     @Bean
     public WebFilter icebergTenantHeaderFilter() {
@@ -296,13 +297,13 @@ public class IcebergRestConfig {
         public reactor.core.publisher.Mono<Void> filter(org.springframework.web.server.ServerWebExchange exchange,
                                                        org.springframework.web.server.WebFilterChain chain) {
             String path = exchange.getRequest().getPath().pathWithinApplication().value();
-            // Le chemin DÉCODÉ, segment par segment, est celui sur lequel le routeur aiguille :
-            // `/%69ceberg/...` y vaut `/iceberg/...` (revue de contrôle du 2026-10-02, point 10).
+            // The DECODED path, segment by segment, is the one the router dispatches on:
+            // `/%69ceberg/...` counts there as `/iceberg/...` (control review of 2026-10-02, point 10).
             String decoded = decodedPath(exchange.getRequest().getPath().pathWithinApplication());
             if (decoded.startsWith("/iceberg/") || decoded.equals("/iceberg") || path.startsWith("/iceberg/") || path.equals("/iceberg")) {
-                // INTERNE seulement (ADR 0029) : une requête passée par un ingress NGINX porte X-Real-IP
-                // (posé, écrasé, par l'ingress). Un run joint le Service directement, sans lui. 404 :
-                // on ne dit pas à l'extérieur que la façade existe (revue du 2026-10-02, point 10).
+                // INTERNAL only (ADR 0029): a request that came through an NGINX ingress carries X-Real-IP
+                // (set, overwritten, by the ingress). A run reaches the Service directly, without it. 404:
+                // we do not tell the outside that the facade exists (review of 2026-10-02, point 10).
                 if (exchange.getRequest().getHeaders().containsHeader("X-Real-IP")
                         || exchange.getRequest().getHeaders().containsHeader("X-Forwarded-For")
                         || exchange.getRequest().getHeaders().containsHeader("Forwarded")) {

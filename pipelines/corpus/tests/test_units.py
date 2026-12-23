@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Briques simples : réglages, client HTTP, stockage, échéance, doublons, ligne de commande."""
+"""Simple building blocks: settings, HTTP client, storage, deadline, duplicates, command line."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from graal_corpus.util import safe_name
 BASE = {"CORPUS_STORAGE_URL": "file:///tmp/x"}
 
 
-# Réglages ------------------------------------------------------------------------------------
+# Settings ------------------------------------------------------------------------------------
 
 
 def test_parameters_merge_env_then_workflow_json_then_command_line() -> None:
@@ -139,7 +139,7 @@ def test_retry_after_seconds_and_http_date() -> None:
     assert retry_after_seconds("12") == 12.0
     assert (
         retry_after_seconds(None) is None
-        and retry_after_seconds("n'importe quoi") is None
+        and retry_after_seconds("anything at all") is None
     )
     from datetime import UTC, datetime
 
@@ -212,7 +212,7 @@ def test_safe_names_are_stable_and_distinct() -> None:
     assert safe_name("site,1/b!x") == a
 
 
-# Échéance ------------------------------------------------------------------------------------
+# Deadline ------------------------------------------------------------------------------------
 
 
 def test_deadline_by_duration_and_by_token_margin() -> None:
@@ -294,7 +294,7 @@ def test_the_most_recent_is_kept_and_ties_break_on_path() -> None:
     }
 
 
-# Ligne de commande ---------------------------------------------------------------------------
+# Command line --------------------------------------------------------------------------------
 
 
 def test_cli_exit_code_2_on_bad_configuration(
@@ -303,9 +303,9 @@ def test_cli_exit_code_2_on_bad_configuration(
     for var in ("CORPUS_STORAGE_URL", "STORE_URL", "CORPUS_SOURCE", "CORPUS_CONTAINER"):
         monkeypatch.delenv(var, raising=False)
     assert extract.main([]) == 2
-    assert "stockage absent" in capsys.readouterr().out
+    assert "storage missing" in capsys.readouterr().out
     monkeypatch.setenv("CORPUS_STORAGE_URL", "file:///tmp/graal-corpus-cli")
-    assert extract.main([]) == 2  # source absente
+    assert extract.main([]) == 2  # source missing
     assert "CORPUS_SOURCE" in capsys.readouterr().out
 
 
@@ -320,7 +320,7 @@ def _source_url(source: str, **env: str) -> str:
 
 
 def test_graph_version_is_added_to_a_connection_address_without_path() -> None:
-    # La plateforme refuse un chemin dans l'adresse d'une connexion http.
+    # The platform refuses a path in the address of an http connection.
     root = "https://graph.microsoft.com/v1.0"
     for given in ("https://graph.microsoft.com", "https://graph.microsoft.com/", root):
         assert _source_url("sharepoint", GRAPH_BASE_URL=given) == root
@@ -344,12 +344,12 @@ def test_confluence_scoped_token_goes_through_the_gateway() -> None:
 
 
 def test_request_urls_never_reach_the_run_log(caplog: pytest.LogCaptureFixture) -> None:
-    """Une adresse de téléchargement SharePoint porte un jeton (`tempauth`) : jamais dans le journal."""
+    """A SharePoint download address carries a token (`tempauth`): never in the log."""
     import logging
 
     from graal_corpus.runtime import configure_logging
 
-    caplog.set_level(logging.INFO)  # le niveau d'un run
+    caplog.set_level(logging.INFO)  # the level of a run
     configure_logging()
     url = "https://contoso.sharepoint.com/_layouts/15/download.aspx?tempauth=SECRET"
     client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200)))

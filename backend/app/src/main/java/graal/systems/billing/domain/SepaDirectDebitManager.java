@@ -36,18 +36,18 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Le fichier de prélèvement SEPA de l'opérateur (L01 vague 2, ADR 0038), {@code POST /sepa/direct-debits} :
- * les factures impayées dont le paiement attend un prélèvement sous un mandat déclaré au fournisseur
- * manuel, TOUS locataires, en un {@code pain.008.001.08} que l'opérateur dépose à sa banque.
+ * The operator's SEPA direct debit file (L01 wave 2, ADR 0038), {@code POST /sepa/direct-debits}:
+ * the unpaid invoices whose payment awaits a direct debit under a mandate declared with the manual
+ * provider, ALL tenants, in one {@code pain.008.001.08} that the operator uploads to their bank.
  *
  * <ul>
- *   <li>Administrateur de la plateforme seul : le fichier porte les IBAN des débiteurs.</li>
- *   <li>Chaque transaction est d'abord marquée présentée ({@code pending} → {@code commited}, écriture
- *       conditionnelle) : deux fichiers générés en même temps ne portent jamais la même facture. Le
- *       règlement reste à la main ({@code PATCH /transactions/{id}}), une fois le relevé bancaire lu.</li>
- *   <li>Séquence FRST à la première présentation d'un mandat, RCUR ensuite.</li>
- *   <li>Un mandat révoqué ou introuvable : la transaction est laissée de côté, journalisée.</li>
- *   <li>Créancier non configuré (IBAN, ICS ou raison sociale) : 400 {@code SEPA_CREDITOR_NOT_CONFIGURED}.</li>
+ *   <li>Platform administrator only: the file carries the debtors' IBANs.</li>
+ *   <li>Each transaction is first marked presented ({@code pending} → {@code commited}, conditional
+ *       write): two files generated at the same time never carry the same invoice. Settlement
+ *       remains manual ({@code PATCH /transactions/{id}}), once the bank statement has been read.</li>
+ *   <li>Sequence FRST at the first presentation of a mandate, RCUR afterwards.</li>
+ *   <li>A revoked or missing mandate: the transaction is left aside, logged.</li>
+ *   <li>Creditor not configured (IBAN, ICS or company name): 400 {@code SEPA_CREDITOR_NOT_CONFIGURED}.</li>
  * </ul>
  */
 @Slf4j
@@ -99,7 +99,7 @@ public class SepaDirectDebitManager implements SepaDirectDebitManagerInputPort {
         });
     }
 
-    /** Marque d'abord la transaction présentée, puis le mandat ; rien si l'un manque. */
+    /** First marks the transaction presented, then the mandate; nothing if either is missing. */
     private Flux<Presented> present(DueDirectDebit due, String messageId, Instant now) {
         String tenantId = due.transaction().getTenantId();
         return this.tenants.findTenantById(tenantId)

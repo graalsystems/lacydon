@@ -32,10 +32,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * De bout en bout sur la VRAIE route ({@code RestApiConfig#codeApiRouterFunction}), le vrai handler et
- * le vrai {@link CodeManager} : l'init-container poste {@code job_id} et {@code run_id}, l'identité du
- * job reçoit le code de la définition figée ; toute autre identité, et un run inconnu, reçoivent le
- * MÊME 404 (revue de sécurité du 2026-09-30, points 3, 4 et 8).
+ * End to end on the REAL route ({@code RestApiConfig#codeApiRouterFunction}), the real handler and
+ * the real {@link CodeManager}: the init container posts {@code job_id} and {@code run_id}, the job's
+ * identity receives the code of the frozen definition; any other identity, and an unknown run, receive the
+ * SAME 404 (security review of 2026-09-30, items 3, 4 and 8).
  */
 class CodeHandlerRunDownloadTest {
 
@@ -61,7 +61,7 @@ class CodeHandlerRunDownloadTest {
         Mockito.when(this.interpreter.translate(FROZEN, "etl", "pandas")).thenReturn(Mono.just(new StringBlob(metadata, "zip")));
         Mockito.when(this.runs.findLowCodeRun(ArgumentMatchers.any(), ArgumentMatchers.eq("job-id"), ArgumentMatchers.eq("run-id")))
                 .thenReturn(Mono.just(new LowCodeRunRepositoryAdapter.LowCodeRun("identity-id", "pandas", FROZEN)));
-        Mockito.when(this.runs.findLowCodeRun(ArgumentMatchers.any(), ArgumentMatchers.eq("job-id"), ArgumentMatchers.eq("inconnu")))
+        Mockito.when(this.runs.findLowCodeRun(ArgumentMatchers.any(), ArgumentMatchers.eq("job-id"), ArgumentMatchers.eq("unknown")))
                 .thenReturn(Mono.empty());
 
         CodeHandler handler = new CodeHandler(this.tenants, new CodeManager(List.of(this.interpreter), this.runs));
@@ -83,7 +83,7 @@ class CodeHandlerRunDownloadTest {
     }
 
     @Test
-    @DisplayName("l'identité du job reçoit l'archive traduite de la définition figée")
+    @DisplayName("the job identity receives the archive translated from the frozen definition")
     void theJobIdentityGetsTheArchive() {
         this.caller.set("identity-id");
         byte[] zip = download("run-id").expectStatus().isOk().expectBody(byte[].class).returnResult().getResponseBody();
@@ -92,14 +92,14 @@ class CodeHandlerRunDownloadTest {
     }
 
     @Test
-    @DisplayName("une autre identité et un run inconnu : le même 404, octet pour octet")
+    @DisplayName("another identity and an unknown run: the same 404, byte for byte")
     void anotherIdentityAndAnUnknownRunLookTheSame() {
-        this.caller.set("autre-identite");
+        this.caller.set("other-identity");
         String notYours = download("run-id").expectStatus().isNotFound().expectBody(String.class).returnResult().getResponseBody();
-        this.caller.set("autre-identite");
-        String unknown = download("inconnu").expectStatus().isNotFound().expectBody(String.class).returnResult().getResponseBody();
+        this.caller.set("other-identity");
+        String unknown = download("unknown").expectStatus().isNotFound().expectBody(String.class).returnResult().getResponseBody();
         assertThat(notYours).contains("RUN_NOT_FOUND");
-        assertThat(notYours.replace("run-id", "X")).isEqualTo(unknown.replace("inconnu", "X"));
+        assertThat(notYours.replace("run-id", "X")).isEqualTo(unknown.replace("unknown", "X"));
         Mockito.verify(this.interpreter, Mockito.never()).translate(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
     }
 

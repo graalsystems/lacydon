@@ -29,10 +29,10 @@ const filled = {
   bucket: 'energie-demo',
 };
 
-describe('bridge YARN — formulaire', () => {
+describe('bridge YARN — form', () => {
   const schema = bridgeSchema(t);
 
-  it('les quatre métadonnées de checkYarnBridge sont exigées côté client', () => {
+  it('the four metadata of checkYarnBridge are required client-side', () => {
     expect(issues(schema.safeParse(bridgeDefaults()))).toEqual({
       projectId: 'required',
       identityId: 'required',
@@ -43,7 +43,7 @@ describe('bridge YARN — formulaire', () => {
     expect(schema.safeParse(filled).success).toBe(true);
   });
 
-  it('endpoint S3 facultatif mais en http(s) ; mode connu seulement', () => {
+  it('S3 endpoint optional but in http(s); known mode only', () => {
     expect(schema.safeParse({ ...filled, s3Endpoint: 'https://s3.example.org:9000' }).success).toBe(true);
     expect(issues(schema.safeParse({ ...filled, s3Endpoint: 's3.example.org' }))).toEqual({
       s3Endpoint: 'admin.bridges.errors.endpoint',
@@ -52,7 +52,7 @@ describe('bridge YARN — formulaire', () => {
     expect(schema.safeParse({ ...filled, mode: 'local' }).success).toBe(true);
   });
 
-  it('corps `Bridge` : metadata avec les quatre clés, sans les sentinelles ni les vides', () => {
+  it('the `Bridge` body: metadata with the four keys, without sentinels or empties', () => {
     expect(toBridgePayload(filled)).toEqual({
       type: 'yarn',
       metadata: {
@@ -83,15 +83,15 @@ describe('bridge YARN — formulaire', () => {
         s3_endpoint: 'https://s3.energie.example',
       },
     });
-    // Plus de `configuration` saisie : c'est le serveur qui rend les fichiers du client.
+    // No more typed `configuration`: the server returns the client files.
     expect(toBridgePayload(filled)).not.toHaveProperty('configuration');
   });
 
-  it('bucket = NOM S3 (hôte de uri.path), pas l’id ; s3 et managed seulement ; un choix par nom', () => {
+  it('bucket = S3 NAME (host of uri.path), not the id; s3 and managed only; one choice per name', () => {
     expect(s3BucketName({ id: 'bkt_1', uri: { type: 's3', path: 's3://energie-demo/raw/' } })).toBe(
       'energie-demo',
     );
-    expect(s3BucketName({ id: 'bkt_2', uri: { type: 'managed', path: 's3://modeles' } })).toBe('modeles');
+    expect(s3BucketName({ id: 'bkt_2', uri: { type: 'managed', path: 's3://models' } })).toBe('models');
     expect(
       s3BucketName({ id: 'bkt_3', uri: { type: 'azure', path: 'abfs://c@a.dfs.core.windows.net' } }),
     ).toBe(undefined);
@@ -99,17 +99,17 @@ describe('bridge YARN — formulaire', () => {
     expect(
       bucketOptions([
         { id: 'bkt_energie_demo', name: 'energie-demo', uri: { type: 's3', path: 's3://energie-demo' } },
-        { id: 'bkt_modeles', name: 'modeles', uri: { type: 'managed', path: 's3://energie-demo-modeles' } },
-        { id: 'bkt_doublon', name: 'doublon', uri: { type: 's3', path: 's3://energie-demo/autre' } },
+        { id: 'bkt_models', name: 'models', uri: { type: 'managed', path: 's3://energie-demo-models' } },
+        { id: 'bkt_duplicate', name: 'duplicate', uri: { type: 's3', path: 's3://energie-demo/other' } },
         { id: 'bkt_azure', name: 'azure', uri: { type: 'azure', path: 'abfs://x@y' } },
       ]),
     ).toEqual([
       { value: 'energie-demo', label: 's3://energie-demo' },
-      { value: 'energie-demo-modeles', label: 'modeles · s3://energie-demo-modeles' },
+      { value: 'energie-demo-models', label: 'models · s3://energie-demo-models' },
     ]);
   });
 
-  it('catalogues : identités verrouillées écartées, type d’instance automatique en tête, valeur courante gardée', () => {
+  it('catalogs: locked identities discarded, automatic instance type first, current value kept', () => {
     expect(
       identityOptions([
         { id: 'idn_a', name: 'agent-mcp' },
@@ -128,17 +128,17 @@ describe('bridge YARN — formulaire', () => {
     expect(withCurrent([{ value: 'a', label: 'A' }], 'a')).toHaveLength(1);
   });
 
-  it('édition : le type n’est plus un champ', () => {
+  it('editing: the type is no longer a field', () => {
     expect(bridgeFields(t).map((field) => field.name)).toContain('type');
     expect(bridgeFields(t, undefined, { mode: 'edit' }).map((field) => field.name)).not.toContain('type');
   });
 });
 
-describe('bridge YARN — édition en JSON Patch', () => {
+describe('YARN bridge — editing as JSON Patch', () => {
   const bridge: ContractBridge = {
     id: 'brg_yarn_cdh_nantes',
     type: 'yarn',
-    description: 'Pont CDH',
+    description: 'Bridge CDH',
     configuration: { 'core-site.xml': '<configuration/>', 'graal-yarn.tokens': 'SERUUw==' },
     metadata: {
       project_id: 'prj_conso',
@@ -146,11 +146,11 @@ describe('bridge YARN — édition en JSON Patch', () => {
       infrastructure_id: 'inf_graal_run',
       bucket: 'energie-demo',
       mode: 'distributed',
-      autre: 'gardée',
+      otherValue: 'gardée',
     },
   };
 
-  it('valeurs relues ; facultatives absentes = sentinelles', () => {
+  it('values read back; absent optional ones = sentinels', () => {
     expect(bridgeValuesOf(bridge)).toMatchObject({
       projectId: 'prj_conso',
       identityId: 'idn_agent_mcp',
@@ -162,7 +162,7 @@ describe('bridge YARN — édition en JSON Patch', () => {
     expect(bridgeValuesOf({ type: 'yarn' }).mode).toBe(MODE_DEFAULT);
   });
 
-  it('sans modification, aucune opération ; la configuration rendue (et le jeton) n’est jamais réécrite', () => {
+  it('without changes, no operation; the returned configuration (and the token) is never rewritten', () => {
     expect(toJsonPatch(bridge, toBridgeEditPayload(bridge, bridgeValuesOf(bridge)))).toEqual([]);
     const operations = toJsonPatch(
       bridge,
@@ -170,22 +170,22 @@ describe('bridge YARN — édition en JSON Patch', () => {
         ...bridgeValuesOf(bridge),
         mode: MODE_DEFAULT,
         instanceType: 'Standard_General_D4_v1',
-        bucket: 'energie-demo-modeles',
+        bucket: 'energie-demo-models',
       }),
     );
     expect(operations).toEqual([
-      { op: 'replace', path: '/metadata/bucket', value: 'energie-demo-modeles' },
+      { op: 'replace', path: '/metadata/bucket', value: 'energie-demo-models' },
       { op: 'remove', path: '/metadata/mode' },
       { op: 'add', path: '/metadata/instance_type', value: 'Standard_General_D4_v1' },
     ]);
     expect(operations.some((operation) => operation.path.startsWith('/configuration'))).toBe(false);
   });
 
-  it('un patch non vide vide aussi `configuration` : le jeton rendu n’est jamais enregistré en base', () => {
+  it('a non-empty patch also empties `configuration`: the returned token is never saved to the database', () => {
     const operations = [{ op: 'replace' as const, path: '/description', value: 'x' }];
     expect(bridgePatch(bridge, operations)).toEqual([...operations, CLEAR_RENDERED_CONFIGURATION]);
     expect(CLEAR_RENDERED_CONFIGURATION).toEqual({ op: 'replace', path: '/configuration', value: {} });
-    // Sans modification, rien n'est envoyé (ResourceForm n'appelle pas onPatch) : rien n'est ajouté.
+    // Without a change, nothing is sent (ResourceForm does not call onPatch): nothing is added.
     expect(bridgePatch(bridge, [])).toEqual([]);
   });
 });

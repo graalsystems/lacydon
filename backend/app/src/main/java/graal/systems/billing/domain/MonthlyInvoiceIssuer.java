@@ -39,39 +39,49 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 
 /**
- * Les factures MENSUELLES automatiques du mode {@code saas} (ADR 0089, chantier 3).
+ * The automatic MONTHLY invoices of {@code saas} mode (ADR 0089, workstream 3).
  *
- * <p>Toutes les {@code interval} (15 min), la réplique LEADER (même élection que {@code UsagePeriodCloser} et
- * {@code WorkspaceIdleSweeper}) regarde si le mois précédent est facturable : il l'est à partir du 1er du mois courant
- * à 0 h UTC + {@code delay} (2 h par défaut). Ce délai laisse passer la clôture des périodes d'usage
- * ({@code UsagePeriodCloser} clôt au 1er 0 h UTC et balaie toutes les 15 min : l'usage des endpoints, espaces, flux et
- * entrepôts qui tournaient au changement de mois est écrit avant que la facture ne le lise). Seul le mois PRÉCÉDENT est
- * émis, pendant le mois courant : pas de rattrapage des mois plus anciens.</p>
+ * <p>Every {@code interval} (15 min), the LEADER replica (same election as {@code UsagePeriodCloser} and
+ * {@code WorkspaceIdleSweeper}) checks whether the previous month can be billed: it can from the 1st of the
+ * current
+ * month at 00:00 UTC + {@code delay} (2 h by default). This delay lets the closing of usage periods go through
+ * ({@code UsagePeriodCloser} closes at 00:00 UTC on the 1st and sweeps every 15 min: the usage of endpoints,
+ * workspaces, streams and warehouses that were running at the month change is written before the invoice reads
+ * it).
+ * Only the PREVIOUS month is issued, during the current month: no backfill of older months.</p>
  *
- * <p>Pour chaque locataire ayant une souscription ACTIVE ({@link #isActive} : statut vide ou {@code active} — le code
- * n'en pose jamais d'autre aujourd'hui, l'inscription crée la souscription sans statut), la facture du mois passe par
- * {@link InvoiceManager#issueMonthlyInvoice} : le chemin de {@code POST /invoices?month=}, sous l'identité système.</p>
+ * <p>For each tenant with an ACTIVE subscription ({@link #isActive}: status empty or {@code active} — the code
+ * never sets another one today, sign-up creates the subscription without a status), the invoice of the month
+ * goes
+ * through {@link InvoiceManager#issueMonthlyInvoice}: the path of {@code POST /invoices?month=}, under the
+ * system
+ * identity.</p>
  *
- * <h2>Idempotence : jamais deux factures pour un locataire et un mois</h2>
+ * <h2>Idempotency: never two invoices for one tenant and one month</h2>
  * <ol>
- *   <li>un mois qui a DÉJÀ une facture, même annulée par un avoir, est sauté
- *       ({@link InvoiceRepositoryAdapter#anyInvoiceForPeriod}) — la réémission d'un mois annulé reste un geste de
- *       l'administrateur ;</li>
- *   <li>{@code InvoiceManager} refuse une seconde facture non annulée du mois (400 {@code INVOICE_ALREADY_EXISTS}), et
- *       l'index unique {@code invoice_tenant_period_unique} la refuse dans la base, contre deux émissions concurrentes
- *       (deux répliques pendant la fenêtre de l'élection, ou l'émission et un {@code POST /invoices} simultanés) :
- *       compté {@code skipped} ;</li>
- *   <li>un passage COMPLET (aucun échec) n'est pas rejoué dans le mois par la même réplique ; un échec sur un locataire
- *       n'arrête pas les autres, et le passage est repris au tic suivant (les locataires déjà facturés sont sautés par
- *       1 et 2).</li>
+ *   <li>a month that ALREADY has an invoice, even canceled by a credit note, is skipped
+ *       ({@link InvoiceRepositoryAdapter#anyInvoiceForPeriod}) — reissuing a canceled month remains an action of
+ *       the administrator;</li>
+ *   <li>{@code InvoiceManager} refuses a second non-canceled invoice for the month (400
+ *       {@code INVOICE_ALREADY_EXISTS}), and the unique index {@code invoice_tenant_period_unique} refuses it in
+ *       the
+ *       database, against two concurrent issues (two replicas during the election window, or the issuing and a
+ *       simultaneous {@code POST /invoices}): counted as {@code skipped};</li>
+ *   <li>a COMPLETE pass (no failure) is not replayed within the month by the same replica; a failure on one
+ *   tenant
+ *       does not stop the others, and the pass is resumed at the next tick (tenants already billed are skipped
+ *       by
+ *       1 and 2).</li>
  * </ol>
  *
- * <p>Rien à facturer (aucun usage, aucun prix pour ce qui a été consommé, ou un total nul) : aucune facture à 0 €,
- * aucun numéro tiré ({@code skipped}). En {@code self-hosted}, le composant ne fait rien : l'éditeur ne facture pas
- * depuis une installation client. {@code graal.billing.invoices.auto.enabled=false} le coupe en {@code saas}.</p>
+ * <p>Nothing to bill (no usage, no price for what was consumed, or a zero total): no €0 invoice,
+ * no number drawn ({@code skipped}). In {@code self-hosted}, the component does nothing: the vendor does not
+ * bill
+ * from a customer installation. {@code graal.billing.invoices.auto.enabled=false} turns it off in {@code
+ * saas}.</p>
  *
- * <p>Journal INFO par facture émise ; compteur {@code graal.billing.monthly.invoices{outcome}}
- * ({@code issued}, {@code skipped}, {@code failed}), un par locataire souscrit et par passage.</p>
+ * <p>INFO log per issued invoice; counter {@code graal.billing.monthly.invoices{outcome}}
+ * ({@code issued}, {@code skipped}, {@code failed}), one per subscribed tenant and per pass.</p>
  */
 @Slf4j
 @Service
@@ -93,7 +103,7 @@ public class MonthlyInvoiceIssuer implements SmartLifecycle {
     private final Duration delay;
     private final Duration interval;
     private final String issuers;
-    /** Le dernier mois dont un passage s'est terminé SANS échec sur cette réplique. */
+    /** The last month for which a pass ended WITHOUT failure on this replica. */
     private volatile YearMonth completed;
     private volatile Disposable loop;
 
@@ -127,30 +137,30 @@ public class MonthlyInvoiceIssuer implements SmartLifecycle {
         this.issuers = issuers;
     }
 
-    /** Actif : mode {@code saas}, drapeau vrai, intervalle positif. */
+    /** Active: {@code saas} mode, flag true, positive interval. */
     boolean active() {
         return this.mode.isSaas() && this.enabled && this.interval != null && !this.interval.isZero() && !this.interval.isNegative();
     }
 
-    /** Le mois à facturer à {@code now} : le mois précédent, à partir du 1er 0 h UTC + {@code delay} ; vide avant. */
+    /** The month to bill at {@code now}: the previous month, from 00:00 UTC on the 1st + {@code delay}; empty before. */
     static Optional<YearMonth> due(Instant now, Duration delay) {
         YearMonth current = YearMonth.from(now.atOffset(ZoneOffset.UTC));
         Instant opens = current.atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC).plus(delay);
         return now.isBefore(opens) ? Optional.empty() : Optional.of(current.minusMonths(1));
     }
 
-    /** Une souscription qui appelle une facture : statut vide ou {@code active} (casse ignorée). */
+    /** A subscription that calls for an invoice: status empty or {@code active} (case ignored). */
     static boolean isActive(Subscription subscription) {
         String status = subscription.getStatus();
         return status == null || status.isBlank() || "active".equalsIgnoreCase(status.trim());
     }
 
-    /** Le bilan d'un passage. */
+    /** The report of a pass. */
     record Pass(YearMonth month, long issued, long skipped, long failed) {
         static final Pass NONE = new Pass(null, 0, 0, 0);
     }
 
-    /** Un passage à {@code now}. Rien hors du leader, hors {@code saas}, avant l'heure, ou si le mois est déjà fait. */
+    /** A pass at {@code now}. Nothing off the leader, outside {@code saas}, too early, or month already done. */
     Mono<Pass> issue(Instant now) {
         if (!active() || !this.leadership.isLeader()) {
             return Mono.just(Pass.NONE);
@@ -164,7 +174,7 @@ public class MonthlyInvoiceIssuer implements SmartLifecycle {
         return this.tenants.findTenants()
                 .concatMap(tenant -> SystemAuthentications.runAsSystem(forTenant(tenant, month, start), tenant.getId(), this.issuers)
                         .onErrorResume(e -> {
-                            log.error("facture mensuelle automatique de {} pour {} : échec, reprise au prochain passage", month, tenant.getId(), e);
+                            log.error("automatic monthly invoice of {} for {}: failed, retried on the next pass", month, tenant.getId(), e);
                             return Mono.just(FAILED);
                         })
                         .doOnNext(outcome -> GraalMeter.BILLING_MONTHLY_INVOICES.counter(this.meterRegistry, outcome).increment()))
@@ -177,14 +187,14 @@ public class MonthlyInvoiceIssuer implements SmartLifecycle {
                     if (pass.failed() == 0) {
                         this.completed = month;
                     }
-                    log.info("factures mensuelles automatiques de {} : {} émise(s), {} sautée(s), {} en échec", month,
+                    log.info("automatic monthly invoices of {}: {} issued, {} skipped, {} failed", month,
                             pass.issued(), pass.skipped(), pass.failed());
                 });
     }
 
     /**
-     * Un locataire : vide s'il n'a pas de souscription active (aucun compteur), sinon {@code issued} ou {@code skipped}.
-     * Les erreurs autres que le doublon remontent (comptées {@code failed} par l'appelant).
+     * One tenant: empty if it has no active subscription (no counter), otherwise {@code issued} or {@code skipped}.
+     * Errors other than the duplicate propagate (counted {@code failed} by the caller).
      */
     private Mono<String> forTenant(Tenant tenant, YearMonth month, Instant start) {
         return this.subscriptions.findSubscriptions(tenant)
@@ -196,14 +206,14 @@ public class MonthlyInvoiceIssuer implements SmartLifecycle {
                     return this.invoiceRepository.anyInvoiceForPeriod(tenant, start)
                             .flatMap(exists -> {
                                 if (exists) {
-                                    log.debug("facture de {} déjà émise pour {} : sautée", month, tenant.getId());
+                                    log.debug("invoice of {} already issued for {}: skipped", month, tenant.getId());
                                     return Mono.just(SKIPPED);
                                 }
                                 return this.invoices.issueMonthlyInvoice(tenant, month)
                                         .map(invoice -> issued(tenant, month, invoice))
                                         .defaultIfEmpty(SKIPPED)
                                         .onErrorResume(MonthlyInvoiceIssuer::alreadyExists, e -> {
-                                            log.info("facture de {} pour {} émise entre-temps ailleurs : sautée", month, tenant.getId());
+                                            log.info("invoice of {} for {} issued elsewhere in the meantime: skipped", month, tenant.getId());
                                             return Mono.just(SKIPPED);
                                         });
                             });
@@ -211,7 +221,7 @@ public class MonthlyInvoiceIssuer implements SmartLifecycle {
     }
 
     private static String issued(Tenant tenant, YearMonth month, Invoice invoice) {
-        log.info("facture mensuelle automatique {} émise pour {} ({}, total {})", invoice.getId(), tenant.getId(), month, invoice.getTotal());
+        log.info("automatic monthly invoice {} issued for {} ({}, total {})", invoice.getId(), tenant.getId(), month, invoice.getTotal());
         return ISSUED;
     }
 
@@ -223,20 +233,20 @@ public class MonthlyInvoiceIssuer implements SmartLifecycle {
     @Override
     public void start() {
         if (!this.mode.isSaas()) {
-            log.info("factures mensuelles automatiques : sans objet en {} (ADR 0089)", this.mode);
+            log.info("automatic monthly invoices: not applicable in {} (ADR 0089)", this.mode);
             return;
         }
         if (!active()) {
-            log.info("factures mensuelles automatiques : coupées (graal.billing.invoices.auto.enabled={}, interval={})", this.enabled, this.interval);
+            log.info("automatic monthly invoices: disabled (graal.billing.invoices.auto.enabled={}, interval={})", this.enabled, this.interval);
             return;
         }
-        log.info("factures mensuelles automatiques : le mois clos, à partir du 1er 0 h UTC + {}, balayage toutes les {} (leader seulement)",
+        log.info("automatic monthly invoices: the closed month, from the 1st 0:00 UTC + {}, sweep every {} (leader only)",
                 this.delay, this.interval);
         this.loop = Flux.interval(this.interval, this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> issue(this.instantFactory.now())
                         .onErrorResume(e -> {
-                            log.error("factures mensuelles automatiques : passage en échec", e);
+                            log.error("automatic monthly invoices: pass failed", e);
                             return Mono.empty();
                         }), 1)
                 .subscribe();

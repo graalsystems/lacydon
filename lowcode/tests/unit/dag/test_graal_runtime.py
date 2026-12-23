@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le module d'exécution embarqué (`src/etl/dag/runtime/graal_runtime.py`, lot L07), fonction par
-fonction, sans Docker : décodeur pgoutput sur des trames construites, résolution du lignage,
-contrôles qualité Pandas, aperçu JSON-sûr, API REST paginée contre un serveur local, options TLS
-des pilotes, empreinte SSH, sas7bdat, Iceberg (catalogue SQL local de pyiceberg, si installé).
+"""The embedded runtime module (`src/etl/dag/runtime/graal_runtime.py`, lot L07), function by
+function, without Docker: pgoutput decoder on constructed frames, lineage resolution,
+Pandas quality checks, JSON-safe preview, paginated REST API against a local server, TLS options
+of the drivers, SSH fingerprint, sas7bdat, Iceberg (local pyiceberg SQL catalog, if installed).
 """
 
 import base64
@@ -27,11 +27,11 @@ RESOURCES = Path(__file__).resolve().parents[1] / "resources"
 
 @pytest.fixture
 def gr():
-    """Une copie NEUVE du module (son état est global au processus du run)."""
-    spec = importlib.util.spec_from_file_location("graal_runtime_sous_test", RUNTIME)
+    """A FRESH copy of the module (its state is global to the run process)."""
+    spec = importlib.util.spec_from_file_location("graal_runtime_sub_test", RUNTIME)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    # Pas d'atexit ni d'excepthook dans le processus de pytest : `_finish` est appelé à la main.
+    # Neither atexit nor excepthook in the pytest process: `_finish` is called by hand.
     module.install = lambda: None
     return module
 
@@ -44,7 +44,7 @@ def test_import_has_no_side_effect(gr):
 
 
 def test_runtime_is_python_3_10_compatible():
-    """Image spark-py : Python 3.10 (Ubuntu 22.04). Pas de syntaxe plus récente."""
+    """spark-py image: Python 3.10 (Ubuntu 22.04). No newer syntax."""
     import ast
 
     tree = ast.parse(RUNTIME.read_text(), feature_version=(3, 10))
@@ -59,8 +59,8 @@ def cstr(text):
 
 
 def relation(relid=16384):
-    columns = [(1, "id", 23), (0, "nom", 25), (0, "prix", 701), (0, "actif", 16)]
-    body = struct.pack("!I", relid) + cstr("public") + cstr("produits") + b"d"
+    columns = [(1, "id", 23), (0, "nom", 25), (0, "price", 701), (0, "active", 16)]
+    body = struct.pack("!I", relid) + cstr("public") + cstr("products") + b"d"
     body += struct.pack("!h", len(columns))
     for flags, name, oid in columns:
         body += struct.pack("!b", flags) + cstr(name) + struct.pack("!Ii", oid, -1)
@@ -90,7 +90,7 @@ def commit(end):
 
 def test_pgoutput_decoder_on_built_frames(gr):
     decoder = gr.PgOutputDecoder()
-    ts = 789_000_000_000_000  # µs depuis 2000-01-01
+    ts = 789_000_000_000_000  # µs since 2000-01-01
     assert decoder.feed(begin(ts)) == []
     assert decoder.in_transaction
     assert decoder.feed(relation()) == []
@@ -115,8 +115,8 @@ def test_pgoutput_decoder_on_built_frames(gr):
     assert insert[0]["values"] == {
         "id": 1,
         "nom": "Côte d'Azur",
-        "prix": 12.5,
-        "actif": True,
+        "price": 12.5,
+        "active": True,
     }
     assert insert[0]["commit_ts"] == dt.datetime(
         2000, 1, 1, tzinfo=dt.timezone.utc
@@ -124,23 +124,23 @@ def test_pgoutput_decoder_on_built_frames(gr):
     assert update[0]["op"] == "u" and update[0]["values"] == {
         "id": 1,
         "nom": None,
-        "prix": 13.0,
-        "actif": None,
+        "price": 13.0,
+        "active": None,
     }
     assert delete[0]["op"] == "d" and delete[0]["values"]["id"] == 1
     assert truncate[0]["kind"] == "truncate"
     assert done == [{"kind": "commit", "lsn": 0x16B3800 - 8, "end_lsn": 0x16B3800}]
     frame = gr.cdc_frame(
         insert + update + delete + truncate,
-        ["id", "nom", "prix", "actif"],
+        ["id", "nom", "price", "active"],
         "public",
-        "produits",
+        "products",
     )
     assert list(frame.columns) == [
         "id",
         "nom",
-        "prix",
-        "actif",
+        "price",
+        "active",
         "_op",
         "_lsn",
         "_commit_ts",
@@ -148,13 +148,13 @@ def test_pgoutput_decoder_on_built_frames(gr):
     ]
     assert frame["_op"].tolist() == ["c", "u", "d", "t"]
     assert frame["_lsn"].tolist() == ["0/64", "0/C8", "0/12C", "0/190"]
-    assert frame["_table"].unique().tolist() == ["public.produits"]
+    assert frame["_table"].unique().tolist() == ["public.products"]
     assert frame["_commit_ts"][0].endswith("Z")
 
 
 def test_pgoutput_ignores_origin_type_message_and_rejects_garbage(gr):
     decoder = gr.PgOutputDecoder()
-    assert decoder.feed(b"O" + struct.pack("!Q", 1) + cstr("origine")) == []
+    assert decoder.feed(b"O" + struct.pack("!Q", 1) + cstr("origin")) == []
     assert decoder.feed(b"Y" + struct.pack("!I", 7) + cstr("public") + cstr("t")) == []
     assert decoder.feed(b"M" + b"\x00" * 9) == []
     with pytest.raises(ValueError):
@@ -168,7 +168,7 @@ def test_lsn_round_trip(gr):
     assert gr.format_lsn(gr.parse_lsn("16/B374D848")) == "16/B374D848"
 
 
-# ── Lignage ───────────────────────────────────────────────────────────────────
+# ── Lineage ───────────────────────────────────────────────────────────────────
 
 
 def test_lineage_resolves_columns_through_rules(gr):
@@ -178,20 +178,20 @@ def test_lineage_resolves_columns_through_rules(gr):
             {"id": "a", "type": "read", "inputs": [], "dataset": {"namespace": "s3://b", "name": "a.csv"}},
             {"id": "b", "type": "read", "inputs": [], "dataset": {"namespace": "postgres://h:5432", "name": "db.public.b"}},
             {"id": "j", "type": "join", "inputs": ["a", "b"], "mode": "join"},
-            {"id": "r", "type": "rename", "inputs": ["j"], "map": {"montant": [[0, "prix"]]}},
-            {"id": "g", "type": "aggregation", "inputs": ["r"], "map": {"sum_montant": [[0, "montant"], [0, "ville"]]}},
+            {"id": "r", "type": "rename", "inputs": ["j"], "map": {"amount": [[0, "price"]]}},
+            {"id": "g", "type": "aggregation", "inputs": ["r"], "map": {"sum_amount": [[0, "amount"], [0, "ville"]]}},
             {"id": "w", "type": "write", "inputs": ["g"], "dataset": {"namespace": "file", "name": "/o.parquet"}},
         ],
     )  # fmt: skip
-    gr.observe("a", pd.DataFrame(columns=["k", "prix", "nom"]))
+    gr.observe("a", pd.DataFrame(columns=["k", "price", "nom"]))
     gr.observe("b", pd.DataFrame(columns=["k", "ville", "nom"]))
-    gr.observe("j", pd.DataFrame(columns=["k", "prix", "nom_x", "ville", "nom_y"]))
-    gr.observe("r", pd.DataFrame(columns=["k", "montant", "nom_x", "ville", "nom_y"]))
+    gr.observe("j", pd.DataFrame(columns=["k", "price", "nom_x", "ville", "nom_y"]))
+    gr.observe("r", pd.DataFrame(columns=["k", "amount", "nom_x", "ville", "nom_y"]))
     gr.observe(
-        "g", pd.DataFrame({"ville": ["x"], "sum_montant": [1.0], "nom_x": ["y"]})
+        "g", pd.DataFrame({"ville": ["x"], "sum_amount": [1.0], "nom_x": ["y"]})
     )
     gr.observe(
-        "w", pd.DataFrame({"ville": ["x"], "sum_montant": [1.0], "nom_x": ["y"]})
+        "w", pd.DataFrame({"ville": ["x"], "sum_amount": [1.0], "nom_x": ["y"]})
     )
     event = gr.lineage_event("COMPLETE")
     assert [d["name"] for d in event["inputs"]] == ["a.csv", "db.public.b"]
@@ -202,13 +202,13 @@ def test_lineage_resolves_columns_through_rules(gr):
     }
     assert simple == {
         "ville": [("db.public.b", "ville")],
-        "sum_montant": [("a.csv", "prix"), ("db.public.b", "ville")],
+        "sum_amount": [("a.csv", "price"), ("db.public.b", "ville")],
         "nom_x": [("a.csv", "nom")],
     }
     schema = event["outputs"][0]["facets"]["schema"]["fields"]
     assert schema == [
         {"name": "ville", "type": "object"},
-        {"name": "sum_montant", "type": "float64"},
+        {"name": "sum_amount", "type": "float64"},
         {"name": "nom_x", "type": "object"},
     ]
     assert event["job"]["name"] == "d"
@@ -232,7 +232,7 @@ def test_lineage_without_observation_has_no_outputs(gr, monkeypatch):
     assert len(event["run"]["runId"]) == 36
 
 
-# ── Contrôles qualité ─────────────────────────────────────────────────────────
+# ── Quality checks ────────────────────────────────────────────────────────────
 
 
 def frame():
@@ -241,7 +241,7 @@ def frame():
         {
             "id": [1, 2, 2, 4],
             "ville": ["Nice", None, "Toulon", "nice"],
-            "prix": [10.0, 20.0, np.nan, 500.0],
+            "price": [10.0, 20.0, np.nan, 500.0],
             "maj": [
                 (now - dt.timedelta(seconds=s)).isoformat() for s in (10, 20, 30, 40)
             ],
@@ -254,12 +254,12 @@ def frame():
     [
         ({"check": "not_null", "column": "ville"}, True, {"rows": 4, "nulls": 1}),
         ({"check": "unique", "columns": ["id"]}, True, {"rows": 4, "duplicate_rows": 1}),
-        ({"check": "between", "column": "prix", "min": 0, "max": 100}, True,
+        ({"check": "between", "column": "price", "min": 0, "max": 100}, True,
          {"rows": 4, "out_of_range": 1, "min": 10.0, "max": 500.0}),
         ({"check": "regex", "column": "ville", "pattern": "[A-Z][a-z]+"}, True, {"rows": 4, "mismatches": 1}),
         ({"check": "row_count", "min": 1, "max": 4}, False, {"rows": 4}),
         ({"check": "in_set", "column": "ville", "values": ["Nice", "Toulon"]}, True, {"rows": 4, "outside": 1}),
-        ({"check": "not_null", "column": "absente"}, True, {}),
+        ({"check": "not_null", "column": "absent"}, True, {}),
     ],
 )  # fmt: skip
 def test_pandas_checks(gr, check, failed, observed):
@@ -285,7 +285,7 @@ def test_freshness_and_error_policy(gr):
                 {"check": "row_count", "min": 1},
             ],
         )
-    # Tous les contrôles de la tâche sont évalués avant le refus.
+    # All the checks of the task are evaluated before the refusal.
     assert [c["check"] for c in gr._STATE["checks"]] == [
         "freshness",
         "not_null",
@@ -312,7 +312,7 @@ def test_finish_writes_one_line_of_each(gr, capsys, tmp_path, monkeypatch):
     )
 
 
-# ── Aperçu ────────────────────────────────────────────────────────────────────
+# ── Preview ───────────────────────────────────────────────────────────────────
 
 
 def test_preview_is_json_safe_and_bounded(gr, capsys):
@@ -330,12 +330,12 @@ def test_preview_is_json_safe_and_bounded(gr, capsys):
             "d": [dt.date(2026, 1, 2), None, None],
         }
     )
-    gr.preview("amont", df, limit=2)
+    gr.preview("upstream", df, limit=2)
     (line,) = capsys.readouterr().out.splitlines()
     prefix, payload = line.split(" ", 1)
     assert prefix == "GRAAL_PREVIEW"
     data = json.loads(payload)
-    assert data["version"] == 1 and data["task_id"] == "amont"
+    assert data["version"] == 1 and data["task_id"] == "upstream"
     assert data["row_count_sampled"] == 2 and data["truncated"] is True
     assert [c["name"] for c in data["columns"]] == ["n", "x", "t", "s", "b", "d"]
     first, second = data["rows"]
@@ -369,7 +369,7 @@ class Api(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
-        if self.headers.get("Authorization") != "Bearer jeton":
+        if self.headers.get("Authorization") != "Bearer token":
             return self.reply(401, {"error": "auth"})
         if url.path == "/page":
             page, size = int(query.get("p", 1)), int(query.get("n", 3))
@@ -394,7 +394,7 @@ class Api(BaseHTTPRequestHandler):
         if url.path == "/redirect":
             return self.reply(302, None, [("Location", "http://evil.example/steal")])
         if url.path == "/loop":
-            return self.reply(200, {"items": [{"id": 1}], "next": "toujours"})
+            return self.reply(200, {"items": [{"id": 1}], "next": "always"})
         return self.reply(404, {"error": "absent"})
 
 
@@ -407,7 +407,7 @@ def api():
     server.shutdown()
 
 
-AUTH = {"type": "bearer", "token": "jeton"}
+AUTH = {"type": "bearer", "token": "token"}
 
 
 def test_http_page_pagination(gr, api):
@@ -437,11 +437,11 @@ def test_http_cursor_and_link_pagination(gr, api):
 def test_http_link_to_another_host_stops(gr, api, capsys):
     records = gr.http_read(api, "/evil-link", {}, AUTH, None, {"type": "link"})
     assert len(records) == 1
-    assert "autre hôte" in capsys.readouterr().err
+    assert "another host" in capsys.readouterr().err
 
 
 def test_http_redirect_to_another_host_is_refused(gr, api):
-    with pytest.raises(RuntimeError, match="redirection vers un autre hôte refusée"):
+    with pytest.raises(RuntimeError, match="redirect to another host refused"):
         gr.http_read(api, "/redirect", {}, AUTH)
 
 
@@ -464,7 +464,7 @@ def test_http_max_pages_and_auth(gr, api, capsys):
         "items",
         {"type": "cursor", "param": "c", "cursor_path": "next"},
     )
-    assert len(loop) == 2  # le même curseur deux fois : arrêt
+    assert len(loop) == 2  # the same cursor twice: stop
     import requests
 
     with pytest.raises(requests.HTTPError):
@@ -507,12 +507,12 @@ def test_conform_and_sas7bdat(gr):
         df,
         [
             {"name": "YEAR", "type": "int64"},
-            {"name": "absente", "type": "str"},
+            {"name": "absent", "type": "str"},
             {"name": "Y", "type": "double"},
         ],
     )
-    assert list(typed.columns) == ["YEAR", "absente", "Y"]
-    assert typed["YEAR"].iloc[0] == 1948 and typed["absente"].isna().all()
+    assert list(typed.columns) == ["YEAR", "absent", "Y"]
+    assert typed["YEAR"].iloc[0] == 1948 and typed["absent"].isna().all()
 
 
 def test_spark_from_pandas(gr):
@@ -520,7 +520,7 @@ def test_spark_from_pandas(gr):
     import shutil
 
     if shutil.which("java") is None:
-        pytest.skip("pas de java")
+        pytest.skip("no java")
     from pyspark.sql import SparkSession
 
     spark = (
@@ -537,44 +537,44 @@ def test_spark_from_pandas(gr):
 
 
 @pytest.mark.parametrize(
-    ("config", "attendu"),
+    ("config", "expected_value"),
     [
-        (  # mode rest (ADR 0087) : Polaris, le jeton de run comme credential — jamais l'uri de la façade
+        (  # rest mode (ADR 0087): Polaris, the run token as credential, never the facade's uri
             {
                 "uri": "http://api/iceberg/acme",
-                "token": "jeton-de-run",
+                "token": "run-token",
                 "namespace": "t_acme",
                 "properties": {
                     "type": "rest",
                     "uri": "http://polaris:8181/api/catalog",
-                    "credential": "jeton-de-run",
+                    "credential": "run-token",
                     "warehouse": "graal",
                 },
             },
             {
                 "uri": "http://polaris:8181/api/catalog",
-                "credential": "jeton-de-run",
+                "credential": "run-token",
                 "warehouse": "graal",
             },
         ),
-        (  # iceberg.json d'avant les `properties` : la façade et le jeton
-            {"uri": "http://api/iceberg/acme", "token": "jeton-de-run"},
-            {"uri": "http://api/iceberg/acme", "token": "jeton-de-run"},
+        (  # iceberg.json from before `properties`: the facade and the token
+            {"uri": "http://api/iceberg/acme", "token": "run-token"},
+            {"uri": "http://api/iceberg/acme", "token": "run-token"},
         ),
     ],
 )
-def test_iceberg_catalog_from_properties(gr, tmp_path, monkeypatch, config, attendu):
+def test_iceberg_catalog_from_properties(gr, tmp_path, monkeypatch, config, expected_value):
     pytest.importorskip("pyiceberg.catalog.rest")
     import pyiceberg.catalog.rest as rest
 
-    vus = []
+    seen_keys = []
     monkeypatch.setattr(
-        rest, "RestCatalog", lambda name, **props: vus.append((name, props))
+        rest, "RestCatalog", lambda name, **props: seen_keys.append((name, props))
     )
     (tmp_path / "iceberg.json").write_text(json.dumps(config))
     monkeypatch.setenv("GRAAL_ICEBERG_CONFIG", str(tmp_path / "iceberg.json"))
     gr._iceberg_catalog()
-    assert vus == [("graal", attendu)]
+    assert seen_keys == [("graal", expected_value)]
 
 
 def test_iceberg_append_overwrite_merge(gr, tmp_path, monkeypatch):
@@ -615,10 +615,10 @@ def test_iceberg_append_overwrite_merge(gr, tmp_path, monkeypatch):
     assert gr.lineage_event("COMPLETE")["inputs"][0]["name"] == "t_acme.t"
 
 
-# ── Magasins gérés non SQL (ADR 0120, 2026-11-14) ─────────────────────────────
-# Un seul serveur HTTP local simule les quatre API (Qdrant, Milvus REST v2, OpenSearch, Neo4j
-# Query API) avec un état en mémoire, et vérifie l'authentification de chacune. Les secrets sont
-# tirés à chaque session (aucun littéral).
+# ── Non-SQL managed data stores (ADR 0120, 2026-11-14) ────────────────────────
+# A single local HTTP server simulates the four APIs (Qdrant, Milvus REST v2, OpenSearch, Neo4j
+# Query API) with in-memory state, and checks the authentication of each one. The secrets are
+# drawn at each session (no literal).
 
 import secrets as _secrets  # noqa: E402
 
@@ -680,7 +680,7 @@ class Stores(BaseHTTPRequestHandler):
         if len(parts) == 3:
             if self.command == "GET":
                 if name not in collections:
-                    return self.reply(404, {"status": {"error": "absente"}})
+                    return self.reply(404, {"status": {"error": "absent"}})
                 spec = collections[name]["spec"]
                 return self.reply(200, {"result": {"config": {"params": spec}}})
             if self.command == "PUT":
@@ -751,8 +751,8 @@ class Stores(BaseHTTPRequestHandler):
             return self.reply(200, {"code": 0, "data": {"fields": [
                 {"name": f["fieldName"], "primaryKey": bool(f.get("isPrimary"))} for f in fields]}})  # fmt: skip
         if action == "entities/query":
-            # Comme Milvus : pas de fenêtre au-delà de 16 384, résultats triés par clé ; le filtre
-            # de pagination `(<clé> > <valeur>)` est appliqué, le reste du filtre est relu par le test.
+            # Like Milvus: no window beyond 16,384, results sorted by key; the pagination
+            # filter `(<key> > <value>)` is applied, the rest of the filter is read back by the test.
             assert "offset" not in body and body["limit"] <= 16_384
             after = re.search(r"\(" + key + r" > (\d+|\"[^\"]*\")\)", body["filter"])
             ordered = [rows[k] for k in sorted(rows)]
@@ -903,7 +903,7 @@ def test_connection_refuses_bad_prefix_url_and_certificate(gr, monkeypatch, tmp_
         gr.connection(PREFIX, UUID)
     monkeypatch.setenv(f"{PREFIX}_BASE_URL", "https://qdrant.example:6333")
     monkeypatch.setenv(f"{PREFIX}_SSLROOTCERT", str(tmp_path / "absent.pem"))
-    with pytest.raises(RuntimeError, match="certificat"):
+    with pytest.raises(RuntimeError, match="certificate"):
         gr.connection(PREFIX, UUID)
     pem = tmp_path / "ca.pem"
     pem.write_text("-----BEGIN CERTIFICATE-----\n")
@@ -938,7 +938,7 @@ def test_datastore_lineage_namespace(gr, monkeypatch):
 def test_redirects_are_not_followed(gr, conn):
     session = gr._session(conn)
     with pytest.raises(gr.DatastoreError, match="HTTP 302"):
-        gr._call(session, conn, "GET", "/redirect", "essai")
+        gr._call(session, conn, "GET", "/redirect", "trial")
 
 
 TREE = {
@@ -970,9 +970,9 @@ def test_qdrant_filter_translation(gr):
     assert gr.qdrant_filter({"type": "equal", "left": "k", "right": "v"}) == {
         "must": [{"key": "k", "match": {"value": "v"}}]
     }
-    with pytest.raises(ValueError, match="non numérique"):
+    with pytest.raises(ValueError, match="non-numeric"):
         gr.qdrant_filter({"type": "less", "left": "k", "right": "abc"})
-    with pytest.raises(ValueError, match="refusé"):
+    with pytest.raises(ValueError, match="refused"):
         gr.qdrant_filter({"type": "equal", "left": "k') or ('1", "right": "v"})
 
 
@@ -1025,9 +1025,9 @@ def test_to_vector_conform_and_plain(gr):
     assert gr._plain({"t": pd.Timestamp("2026-11-14T10:00:00")}) == {
         "t": "2026-11-14T10:00:00"
     }
-    assert gr._plain("x" * 5000) == "x" * 5000  # jamais tronqué
+    assert gr._plain("x" * 5000) == "x" * 5000  # never truncated
     assert gr.json_safe(np.array([0.25, 0.5], dtype=np.float32)) == [0.25, 0.5]
-    with pytest.raises(ValueError, match="dimension 2, 3 attendue"):
+    with pytest.raises(ValueError, match="dimension 2, 3 expected"):
         gr._vector([1, 2], 3, "emb", 7)
 
 
@@ -1044,7 +1044,7 @@ def frame_with_vectors():
     return pd.DataFrame(
         {
             "id": [1, 2, 3],
-            "titre": ["un", "deux", None],
+            "titre": ["un", "two", None],
             "emb": [[0.1, 0.2, 0.3], np.array([0.4, 0.5, 0.6]), "[0.7, 0.8, 0.9]"],
         }
     )
@@ -1072,13 +1072,13 @@ def test_qdrant_write_then_read(gr, conn):
     assert len(limited) == 1
     scroll = [json.loads(s[3]) for s in Stores.seen if s[1].endswith("/scroll")][-1]
     assert scroll["filter"] == {"must": [{"key": "titre", "match": {"value": "un"}}]}
-    with pytest.raises(ValueError, match="dimension 3, 4 demandée"):
+    with pytest.raises(ValueError, match="dimension 3, 4 requested"):
         gr.qdrant_write(conn, frame_with_vectors(), "docs", "id", "emb", 4)
     wider = pd.DataFrame({"id": [9], "emb": [[1.0, 0.0, 0.0, 0.0]]})
     gr.qdrant_write(conn, wider, "docs", "id", "emb", 4, mode="overwrite")
     assert len(Stores.state["qdrant"]["docs"]["points"]) == 1
     bad = frame_with_vectors().assign(id=["x", 2, 3])
-    with pytest.raises(ValueError, match="ligne 0 : colonne « id »"):
+    with pytest.raises(ValueError, match="row 0: column 'id'"):
         gr.qdrant_write(conn, bad, "docs2", "id", "emb", 3)
     uuid_ids = frame_with_vectors().assign(id=[UUID.upper(), UUID[:-1] + "2", "7"])
     assert gr.qdrant_write(conn, uuid_ids, "docs3", "id", "emb", 3) == 3
@@ -1086,7 +1086,7 @@ def test_qdrant_write_then_read(gr, conn):
 
 
 def test_qdrant_refuses_a_bad_key(gr, conn, monkeypatch):
-    monkeypatch.setenv(f"{PREFIX}_PASSWORD", "mauvaise")
+    monkeypatch.setenv(f"{PREFIX}_PASSWORD", "bad")
     wrong = gr.connection(PREFIX, UUID)
     with pytest.raises(gr.DatastoreError, match=f"HTTP 401.*|.*{UUID}.*"):
         gr.qdrant_read(wrong, "docs")
@@ -1117,7 +1117,7 @@ def test_milvus_write_then_read(gr, conn):
     ]
     pages = [json.loads(s[3]) for s in Stores.seen if s[1].endswith("entities/query")]
     assert pages[1]["filter"] == '(titre == "un") and (id > 2)'
-    # La clé absente des champs demandés est lue pour paginer, puis retirée.
+    # The key missing from the requested fields is read for pagination, then removed.
     only = gr.milvus_read(conn, "docs", ["titre"], page=2)
     assert list(only.columns) == ["titre"] and len(only) == 3
     with pytest.raises(gr.DatastoreError, match="duplicate"):
@@ -1170,48 +1170,48 @@ def test_neo4j_write_then_read(gr, conn, capsys):
     nodes = pd.DataFrame(
         {"id": [1, 2, 3], "nom": ["a", None, "c"], "meta": [{"x": 1}, None, None]}
     )
-    assert gr.neo4j_write(conn, nodes, label="Personne", key="id", batch_size=2,
+    assert gr.neo4j_write(conn, nodes, label="Person", key="id", batch_size=2,
                           create_constraint=True) == 3  # fmt: skip
     statements = Stores.state["neo4j"]["statements"]
     assert statements[0] == (
-        "CREATE CONSTRAINT `graal_Personne_id` IF NOT EXISTS FOR (n:`Personne`) "
+        "CREATE CONSTRAINT `graal_Person_id` IF NOT EXISTS FOR (n:`Person`) "
         "REQUIRE n.`id` IS UNIQUE"
     )
     assert statements[1] == (
-        "UNWIND $rows AS r MERGE (n:`Personne` {`id`: r.key}) SET n += r.props "
+        "UNWIND $rows AS r MERGE (n:`Person` {`id`: r.key}) SET n += r.props "
         "RETURN count(n) AS merged"
     )
     stored = Stores.state["neo4j"]["nodes"]
     assert stored[0] == {"id": 1, "nom": "a", "meta": '{"x": 1}'} and stored[1] == {
         "id": 2
     }
-    read = gr.neo4j_read(conn, label="Personne", page=2)
+    read = gr.neo4j_read(conn, label="Person", page=2)
     assert read["id"].tolist() == [1, 2, 3]
     match = Stores.state["neo4j"]["statements"][-1]
     assert match == (
-        "MATCH (n:`Personne`) RETURN properties(n) AS _properties ORDER BY elementId(n) "
+        "MATCH (n:`Person`) RETURN properties(n) AS _properties ORDER BY elementId(n) "
         "SKIP $skip LIMIT $limit"
     )
     relations = gr.neo4j_read(conn, mode="relationships", relationship="CONNAIT",
-                              from_label="Personne", from_key="id", to_label="Personne",
+                              from_label="Person", from_key="id", to_label="Person",
                               to_key="id", properties=["since"], limit=2)  # fmt: skip
     assert (
         list(relations.columns) == ["source", "target", "since"] and len(relations) == 2
     )
     assert Stores.state["neo4j"]["statements"][-1].startswith(
-        "MATCH (a:`Personne`)-[r:`CONNAIT`]->(b:`Personne`) RETURN a.`id` AS source, "
+        "MATCH (a:`Person`)-[r:`CONNAIT`]->(b:`Person`) RETURN a.`id` AS source, "
         "b.`id` AS target, r.`since` AS `since` ORDER BY elementId(r)"
     )
     edges = pd.DataFrame(
         {"source": [1, 2], "target": [2, "absent"], "since": [2020, 2021]}
     )
     assert gr.neo4j_write(conn, edges, mode="relationships", relationship="CONNAIT",
-                          from_label="Personne", from_key="id", to_label="Personne",
+                          from_label="Person", from_key="id", to_label="Person",
                           to_key="id") == 1  # fmt: skip
-    assert "1 relation(s) sans extrémité" in capsys.readouterr().err
-    with pytest.raises(ValueError, match="clé nulle"):
+    assert "1 relationship(s) with no endpoint" in capsys.readouterr().err
+    with pytest.raises(ValueError, match="null key"):
         gr.neo4j_write(conn, pd.DataFrame({"id": [None]}), label="P", key="id")
-    with pytest.raises(ValueError, match="refusé"):
+    with pytest.raises(ValueError, match="refused"):
         gr.neo4j_read(conn, label="P`) DETACH DELETE n //")
 
 
@@ -1220,7 +1220,7 @@ def test_spark_from_pandas_with_vectors(gr):
     import shutil
 
     if shutil.which("java") is None:
-        pytest.skip("pas de java")
+        pytest.skip("no java")
     from pyspark.sql import SparkSession
 
     spark = (
@@ -1233,7 +1233,7 @@ def test_spark_from_pandas_with_vectors(gr):
     assert (
         "emb",
         "array<float>",
-    ) not in sdf.dtypes  # texte JSON dans la 3e ligne : `str`
+    ) not in sdf.dtypes  # JSON text in the 3rd row: `str`
     typed = gr.spark_from_pandas(
         spark, pdf, [{"name": "id", "type": "int64"}, {"name": "emb", "type": "vector"}]
     )

@@ -1,20 +1,20 @@
 ---
-# Le thème de connexion « graal » (source : web/tools/keycloak-theme/graal), livré au pod en
-# ConfigMap et monté sur /opt/keycloak/themes/graal/login (keycloakx.extraVolumes).
+# The "graal" login theme (source: web/tools/keycloak-theme/graal), delivered to the pod as a
+# ConfigMap and mounted on /opt/keycloak/themes/graal/login (keycloakx.extraVolumes).
 #
-# Une clé de ConfigMap ne peut pas contenir de `/` : les sous-chemins du thème sont encodés
-# `resources__css__graal.css` ici, et redéployés par `items[].path` dans values.yaml. Les deux
-# listes DOIVENT rester alignées — `deploy/check-charts.sh` compare le dossier `theme/` à la source
-# et vérifie que chaque fichier est monté ; un fichier oublié ne casse rien au rendu, il manque
-# juste sur la page de connexion, en silence.
+# A ConfigMap key cannot contain `/`: the theme's subpaths are encoded as
+# `resources__css__graal.css` here, and laid out again by `items[].path` in values.yaml. The two
+# lists MUST stay aligned: `deploy/check-charts.sh` compares the `theme/` folder with the source
+# and verifies that each file is mounted; a forgotten file breaks nothing at render time, it is
+# just missing on the login page, silently.
 #
-# Les polices (`.woff2`) sont BINAIRES : une clé `data:` doit être de l'UTF-8 valide, l'API les
-# refuserait (ou le YAML casserait). Elles passent donc en `binaryData:` (base64) ; le montage
-# `items[]` ne fait pas la différence.
+# The fonts (`.woff2`) are BINARY: a `data:` key must be valid UTF-8, the API would
+# refuse them (or the YAML would break). So they go into `binaryData:` (base64); the
+# `items[]` mount makes no difference.
 #
-# `deploy/keycloak/theme/` est une COPIE de `web/tools/keycloak-theme/` : Helm ne lit pas hors du
-# chart (les liens symboliques sortants sont ignorés au chargement). La copie est contrôlée, pas
-# maintenue à la main : `web/tools/keycloak-theme/sync-to-chart.sh`.
+# `deploy/keycloak/theme/` is a COPY of `web/tools/keycloak-theme/`: Helm does not read outside the
+# chart (outgoing symbolic links are ignored at load time). The copy is checked, not
+# maintained by hand: `web/tools/keycloak-theme/sync-to-chart.sh`.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -23,13 +23,13 @@ metadata:
   labels:
     {{- include "graalKeycloak.labels" . | nindent 4 }}
 data:
-{{- range $chemin, $_ := .Files.Glob "theme/graal/login/**" }}
-{{- if not (hasSuffix ".woff2" $chemin) }}
-  {{ $chemin | trimPrefix "theme/graal/login/" | replace "/" "__" }}: |
-{{ $.Files.Get $chemin | indent 4 }}
+{{- range $file_or_url_path, $_ := .Files.Glob "theme/graal/login/**" }}
+{{- if not (hasSuffix ".woff2" $file_or_url_path) }}
+  {{ $file_or_url_path | trimPrefix "theme/graal/login/" | replace "/" "__" }}: |
+{{ $.Files.Get $file_or_url_path | indent 4 }}
 {{- end }}
 {{- end }}
 binaryData:
-{{- range $chemin, $_ := .Files.Glob "theme/graal/login/**/*.woff2" }}
-  {{ $chemin | trimPrefix "theme/graal/login/" | replace "/" "__" }}: {{ $.Files.Get $chemin | b64enc }}
+{{- range $file_or_url_path, $_ := .Files.Glob "theme/graal/login/**/*.woff2" }}
+  {{ $file_or_url_path | trimPrefix "theme/graal/login/" | replace "/" "__" }}: {{ $.Files.Get $file_or_url_path | b64enc }}
 {{- end }}

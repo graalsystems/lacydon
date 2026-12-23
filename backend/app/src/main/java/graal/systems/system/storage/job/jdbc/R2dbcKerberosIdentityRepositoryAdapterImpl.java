@@ -29,10 +29,11 @@ import java.util.Map;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * Voir {@link KerberosIdentityRepositoryAdapter} ; tables du changelog {@code job-updates-2026-11-25-kerberos-identities}.
- * Les listes (KDC, types de chiffrement, {@code domain_realm}) sont rangées jointes par des virgules et {@code capaths} en
- * {@code CIBLE=INTERMÉDIAIRE} joints par des virgules : leurs éléments VALIDÉS ({@code KerberosIdentityManager}) ne
- * portent ni virgule ni signe égal.
+ * See {@link KerberosIdentityRepositoryAdapter}; tables of changelog {@code
+ * job-updates-2026-11-25-kerberos-identities}.
+ * The lists (KDCs, encryption types, {@code domain_realm}) are stored joined by commas and {@code capaths} as
+ * {@code TARGET=INTERMEDIATE} pairs joined by commas: their VALIDATED items ({@code KerberosIdentityManager})
+ * contain neither a comma nor an equals sign.
  */
 @Service
 public class R2dbcKerberosIdentityRepositoryAdapterImpl implements KerberosIdentityRepositoryAdapter {
@@ -175,8 +176,8 @@ public class R2dbcKerberosIdentityRepositoryAdapterImpl implements KerberosIdent
     @Override
     @org.springframework.transaction.annotation.Transactional
     public Mono<KerberosRealm> createRealm(KerberosRealm realm) {
-        // Revue de #941, écart n° 1 : la clé unique tient chaque table, ce verrou tient l'unicité CROISÉE (realm déclaré /
-        // realm du KDC géré) sous concurrence — le même que createKdc, relâché au COMMIT, après l'insertion.
+        // Review of #941, gap no. 1: the unique key holds each table, this lock holds CROSS uniqueness (declared realm /
+        // managed KDC realm) under concurrency — the same as createKdc, released at COMMIT, after the insert.
         return lockRealmNames(this.databaseClient, realm.getTenantId())
                 .then(Mono.defer(() -> bindRealm(this.databaseClient.sql("insert into s_system.kerberos_realm (" + REALM_COLUMNS + ")"
                                 + " select :id, :tenant_id, :name, :kdcs, :enctypes, :domain_realm, :capaths, :ticket_lifetime, :renew_lifetime,"
@@ -189,7 +190,7 @@ public class R2dbcKerberosIdentityRepositoryAdapterImpl implements KerberosIdent
                 .flatMap(rows -> rows != null && rows > 0 ? Mono.just(realm) : Mono.error(new RealmNameTaken(realm.getName())));
     }
 
-    /** {@code pg_advisory_xact_lock} des noms de realm du locataire ({@link KerberosIdentityRepositoryAdapter#realmNamesLock}). */
+    /** {@code pg_advisory_xact_lock} of the tenant's realm names ({@link KerberosIdentityRepositoryAdapter}). */
     static Mono<Void> lockRealmNames(DatabaseClient client, String tenantId) {
         return client.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
                 .bind("key", KerberosIdentityRepositoryAdapter.realmNamesLock(tenantId))

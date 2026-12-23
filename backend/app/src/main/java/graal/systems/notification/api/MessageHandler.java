@@ -43,9 +43,9 @@ public class MessageHandler {
     private final graal.systems.security.rbac.RbacService rbacService;
 
     /**
-     * Balayage des écritures (2026-10-03) : tout utilisateur du locataire envoyait des messages (courriel,
-     * Teams) à des destinataires de son choix. Réservé à l'administrateur de la plateforme ; les envois de
-     * graal passent par NotificationBridges (InternalCall) ou par le domaine, pas par cette route.
+     * Sweep of the writes (2026-10-03): any user of the tenant sent messages (email,
+     * Teams) to recipients of their choice. Reserved to the platform administrator; graal's
+     * sends go through NotificationBridges (InternalCall) or through the domain, not through this route.
      */
     public Mono<ServerResponse> send(ServerRequest request) {
         return this.rbacService.isPlatformAdministrator()
@@ -61,15 +61,15 @@ public class MessageHandler {
                                 Mono<Message> messageMono = parts.get("message").content()
                                         .reduce(DataBuffer::write)
                                         .map(DataBuffer::asInputStream)
-                                        // S1 : Jackson 3 ne leve plus d'IOException verifiee ;
-                                        // le catch devenait une erreur de compilation. On garde le
-                                        // report d'erreur sur le sink pour les exceptions Jackson,
-                                        // qui sont desormais non verifiees.
+                                        // S1: Jackson 3 no longer throws a checked IOException;
+                                        // the catch became a compile error. We keep the
+                                        // error propagation on the sink for Jackson exceptions,
+                                        // which are now unchecked.
                                         .handle((stream, sink) -> {
                                             try {
                                                 sink.next(this.objectMapper.readValue(stream, Message.class));
                                             } catch (tools.jackson.core.JacksonException e) {
-                                                // La partie « message » du client est illisible : 400 MALFORMED_BODY, pas 500.
+                                                // The client's "message" part is unreadable: 400 MALFORMED_BODY, not 500.
                                                 sink.error(new org.springframework.core.codec.DecodingException("JSON decoding error", e));
                                             } catch (RuntimeException e) {
                                                 sink.error(e);

@@ -11,7 +11,7 @@ package graal.systems.ai;
 
 import java.util.List;
 
-/** Des vecteurs, dans l'ordre des entrées, et le modèle (alias) qui les a calculés. */
+/** Vectors, in the order of the inputs, and the model (alias) that computed them. */
 public record EmbeddingOutcome(List<float[]> vectors, String model, int promptTokens, int piiMasked) {
 
     public int dimension() {

@@ -9,9 +9,9 @@ import { formatDate } from '@/features/data/format';
 import { formatNumber, formatRelative } from '@/lib/format';
 import { partialFromPatch } from './ai-forms';
 
-/** Briques d'affichage partagées par les écrans de l'aire IA (aucun texte en dur). */
+/** Display building blocks shared by the screens of the AI area (no hard-coded text). */
 
-/** Date absolue, et relative en dessous ; `—` sans valeur. */
+/** Absolute date, and relative below; `—` without a value. */
 export function When({ value, now }: { value: string | null | undefined; now?: Date }) {
   const { i18n } = useTranslation();
   if (!value) return <span className="text-muted-foreground">—</span>;
@@ -25,7 +25,7 @@ export function When({ value, now }: { value: string | null | undefined; now?: D
   );
 }
 
-/** Nombre au format de la langue (jetons, appels). */
+/** Number in the language's format (tokens, calls). */
 export function Count({ value }: { value: number | null | undefined }) {
   const { i18n } = useTranslation();
   return (
@@ -35,15 +35,15 @@ export function Count({ value }: { value: number | null | undefined }) {
   );
 }
 
-/** Identifiant technique (clientId, chemin, operationId). */
+/** Technical identifier (clientId, path, operationId). */
 export const Mono = ({ children }: { children: React.ReactNode }) => (
   <span className="font-mono text-xs break-all">{children}</span>
 );
 
 /**
- * La mention « données personnelles masquées » de la passerelle : avant l'envoi au modèle, les
- * données personnelles reconnues (courriels, téléphones, IBAN…) sont remplacées quand le budget du
- * projet l'active ; le journal ne garde jamais le contenu d'un échange.
+ * The gateway's "personal data masked" notice: before sending to the model, recognized
+ * personal data (emails, phone numbers, IBANs…) is replaced when the project's budget
+ * enables it; the log never keeps the content of an exchange.
  */
 export function PiiNotice() {
   const { t } = useTranslation();
@@ -58,7 +58,7 @@ export function PiiNotice() {
   );
 }
 
-/** Filtre SERVEUR (emplacement `serverFilters` de `ResourceListPage`) : un choix dans une liste. */
+/** SERVER filter (`serverFilters` slot of `ResourceListPage`): a choice from a list. */
 export function FilterSelect({
   label,
   value,
@@ -89,9 +89,9 @@ export function FilterSelect({
 }
 
 /**
- * `ResourceForm mode="edit"` produit un JSON Patch ; le contrat du contexte `ai` n'a que des `PUT`
- * partiels. Ce crochet garde l'objet construit par `toPayload` et envoie à `save` les SEULES clés
- * de premier niveau touchées (`partialFromPatch`). Sans modification, `ResourceForm` n'appelle rien.
+ * `ResourceForm mode="edit"` produces a JSON Patch; the contract of the `ai` context only has partial
+ * `PUT`s. This hook keeps the object built by `toPayload` and sends to `save` the ONLY first-level
+ * keys touched (`partialFromPatch`). Without a change, `ResourceForm` calls nothing.
  */
 export function usePartialEdit<T>(
   build: (values: FormValues) => Record<string, unknown>,

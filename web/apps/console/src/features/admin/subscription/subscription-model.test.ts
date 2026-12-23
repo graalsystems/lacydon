@@ -8,14 +8,14 @@ import {
   subscriptionView,
 } from './subscription-model';
 
-describe('abonnement au vCPU (ADR 0089) — calculs', () => {
+describe('per-vCPU subscription (ADR 0089): calculations', () => {
   afterEach(() => {
     window.sessionStorage.clear();
     delete window.__GRAAL_ENV__;
     resetRuntimeEnv();
   });
 
-  it('les inconnus restent null (jamais 0) ; dépassements calculés seulement quand les deux valeurs sont connues', () => {
+  it('unknowns stay null (never 0); overruns computed only when both values are known', () => {
     const view = subscriptionView({
       mode: 'self-hosted',
       vcpu_subscribed: 32,
@@ -35,13 +35,13 @@ describe('abonnement au vCPU (ADR 0089) — calculs', () => {
     expect(unknown.peakOverSubscribed).toBe(false);
   });
 
-  it('l’entrée n’existe que pour l’administrateur de la plateforme d’une installation self-hosted', () => {
+  it('the entry exists only for the platform administrator of a self-hosted installation', () => {
     expect(showsSubscription(true, 'self-hosted')).toBe(true);
     expect(showsSubscription(true, 'saas')).toBe(false);
     expect(showsSubscription(false, 'self-hosted')).toBe(false);
   });
 
-  it('mode : env.js (self-hosted par défaut) ; en mocks, sessionStorage peut simuler le saas', () => {
+  it('mode: env.js (self-hosted by default); with mocks, sessionStorage can simulate saas', () => {
     window.__GRAAL_ENV__ = { billingMode: 'saas' };
     resetRuntimeEnv();
     expect(billingMode()).toBe('saas');

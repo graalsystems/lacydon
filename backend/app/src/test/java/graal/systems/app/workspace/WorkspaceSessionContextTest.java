@@ -24,10 +24,10 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La session d'un espace de travail sur le <strong>vrai</strong> contexte (ADR 0028) : chaîne de
- * sécurité, RBAC en base, filtre {@code WorkspaceProxyFilter}. Ouvrir un espace exige
- * {@code /workspace/edit} sur CET espace ; un lecteur, un autre locataire ou un anonyme n'obtiennent
- * pas de cookie, et sans cookie l'espace n'est pas joint.
+ * A workspace session on the <strong>real</strong> context (ADR 0028): security chain,
+ * RBAC in the database, {@code WorkspaceProxyFilter} filter. Opening a workspace requires
+ * {@code /workspace/edit} on THIS workspace; a reader, another tenant or an anonymous caller get
+ * no cookie, and without a cookie the workspace is not reached.
  */
 class WorkspaceSessionContextTest extends FullContextTest {
 
@@ -65,57 +65,57 @@ class WorkspaceSessionContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("Workspace Owner : 201 et l'adresse d'ouverture sur l'HÔTE DE L'ESPACE, avec un ticket ; aucun cookie sur l'application")
+    @DisplayName("Workspace Owner: 201 and the opening address on the WORKSPACE HOST, with a ticket; no cookie on the application")
     void theOwnerGetsATicketForTheWorkspaceHost() {
         EntityExchangeResult<String> result = session(FullContext.userToken(FullContext.REALM_A, "sub-c13-o"), TENANT_A, WS);
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(201);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(201);
         assertThat(result.getResponseBody()).contains("\"url\":\"https://" + WS + ".ws.graal.test/_graal/open?ticket=");
         assertThat(result.getResponseHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
         assertThat(result.getResponseHeaders().getCacheControl()).isEqualTo("no-store");
     }
 
     @Test
-    @DisplayName("Workspace Reader : refusé, aucun cookie — ouvrir un espace, c'est y exécuter du code")
+    @DisplayName("Workspace Reader: refused, no cookie — opening a workspace means running code there")
     void aReaderIsRefused() {
         EntityExchangeResult<String> result = session(FullContext.userToken(FullContext.REALM_A, "sub-c13-r"), TENANT_A, WS);
-        assertThat(result.getStatus().is4xxClientError()).as("reponse : %s", result.getResponseBody()).isTrue();
+        assertThat(result.getStatus().is4xxClientError()).as("reponse: %s", result.getResponseBody()).isTrue();
         assertThat(result.getResponseHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
     }
 
     @Test
-    @DisplayName("un utilisateur du locataire sans droit sur cet espace : refusé, aucun cookie")
+    @DisplayName("a user of the tenant without permission on this workspace: refused, no cookie")
     void aTenantUserWithoutRightIsRefused() {
         EntityExchangeResult<String> result = session(FullContext.userToken(FullContext.REALM_A, "sub-c"), TENANT_A, WS);
-        assertThat(result.getStatus().is4xxClientError()).as("reponse : %s", result.getResponseBody()).isTrue();
+        assertThat(result.getStatus().is4xxClientError()).as("reponse: %s", result.getResponseBody()).isTrue();
         assertThat(result.getResponseHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
     }
 
     @Test
-    @DisplayName("un autre locataire : refusé, par son propre locataire comme en se faisant passer pour A")
+    @DisplayName("another tenant: refused, through its own tenant as when posing as A")
     void anotherTenantIsRefused() {
         String bob = FullContext.userToken(FullContext.REALM_B, "sub-b");
         EntityExchangeResult<String> own = session(bob, FullContext.TENANT_B, WS);
-        assertThat(own.getStatus().is4xxClientError()).as("reponse : %s", own.getResponseBody()).isTrue();
+        assertThat(own.getStatus().is4xxClientError()).as("reponse: %s", own.getResponseBody()).isTrue();
         assertThat(own.getResponseHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
         EntityExchangeResult<String> forged = session(bob, TENANT_A, WS);
-        assertThat(forged.getStatus().is4xxClientError()).as("reponse : %s", forged.getResponseBody()).isTrue();
+        assertThat(forged.getStatus().is4xxClientError()).as("reponse: %s", forged.getResponseBody()).isTrue();
         assertThat(forged.getResponseHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
     }
 
     @Test
-    @DisplayName("sans jeton : 401 ; sur l'hôte de l'espace sans cookie : 401, l'espace n'est pas joint")
+    @DisplayName("without a token: 401; on the workspace host without a cookie: 401, the workspace is not reached")
     void anonymousGetsNothing() {
         assertThat(session(null, TENANT_A, WS).getStatus().value()).isEqualTo(401);
         EntityExchangeResult<String> proxied = this.client.get().uri("/").header(HttpHeaders.HOST, WS + ".ws.graal.test").exchange()
                 .expectBody(String.class).returnResult();
         assertThat(proxied.getStatus().value()).isEqualTo(401);
-        // Sur l'hôte de l'application, /api/w/ ne relaie rien.
+        // On the application's host, /api/w/ relays nothing.
         assertThat(this.client.get().uri("/api/w/" + WS + "/").exchange().expectBody(String.class).returnResult()
                 .getStatus().is4xxClientError()).isTrue();
     }
 
     @Test
-    @DisplayName("le ticket s'échange UNE fois contre un cookie host-only ; avec lui, la requête part vers l'espace (502 : aucun cluster ici)")
+    @DisplayName("the ticket is exchanged ONCE for a host-only cookie; with it, the request goes to the workspace (502: no cluster here)")
     void theTicketOpensTheRelay() {
         EntityExchangeResult<String> opened = session(FullContext.userToken(FullContext.REALM_A, "sub-c13-o"), TENANT_A, WS);
         String body = opened.getResponseBody();
@@ -124,42 +124,42 @@ class WorkspaceSessionContextTest extends FullContextTest {
         String pathAndQuery = open.getRawPath() + "?" + open.getRawQuery();
         EntityExchangeResult<String> exchanged = this.client.get().uri(pathAndQuery).header(HttpHeaders.HOST, open.getHost())
                 .exchange().expectBody(String.class).returnResult();
-        assertThat(exchanged.getStatus().value()).as("reponse : %s", exchanged.getResponseBody()).isEqualTo(303);
+        assertThat(exchanged.getStatus().value()).as("reponse: %s", exchanged.getResponseBody()).isEqualTo(303);
         String cookie = exchanged.getResponseHeaders().getFirst(HttpHeaders.SET_COOKIE);
         assertThat(cookie).startsWith("__Host-graal_ws=").doesNotContainIgnoringCase("Domain");
         assertThat(this.client.get().uri(pathAndQuery).header(HttpHeaders.HOST, open.getHost()).exchange().expectBody(String.class).returnResult().getStatus().value())
-                .as("ticket rejoué").isEqualTo(401);
+                .as("ticket replayed").isEqualTo(401);
         EntityExchangeResult<String> proxied = this.client.get().uri("/").header(HttpHeaders.HOST, open.getHost())
                 .header(HttpHeaders.COOKIE, cookie.split(";", 2)[0]).exchange().expectBody(String.class).returnResult();
-        assertThat(proxied.getStatus().value()).as("reponse : %s", proxied.getResponseBody()).isEqualTo(502);
+        assertThat(proxied.getStatus().value()).as("reponse: %s", proxied.getResponseBody()).isEqualTo(502);
     }
 
     @Test
-    @DisplayName("la chaîne décide sur le Host BRUT : un Forwarded vers un hôte d'espace n'ouvre pas l'API ; un jeton ne l'ouvre pas sur l'hôte d'un espace")
+    @DisplayName("the chain decides on the RAW Host: a Forwarded to a workspace host does not open the API; a token does not open it on a workspace's host")
     void theApiIsNeverReachableThroughAWorkspaceHost() {
-        // Hôte de l'application, Forwarded forgé vers un hôte d'espace : l'API exige toujours un jeton.
+        // Application host, forged Forwarded to a workspace host: the API still requires a token.
         assertThat(this.client.get().uri("/api/v1/projects")
                 .header("Forwarded", "host=" + WS + ".ws.graal.test").header("X-Forwarded-Host", WS + ".ws.graal.test")
                 .header("X-Tenant", TENANT_A).exchange().expectBody(String.class).returnResult().getStatus().value()).isEqualTo(401);
-        // Hôte d'un espace, avec un jeton valide d'administrateur : le relais répond (401, pas de session), jamais l'API.
+        // A workspace's host, with a valid administrator token: the relay answers (401, no session), never the API.
         EntityExchangeResult<String> viaWorkspace = this.client.get().uri("/api/v1/projects")
                 .header(HttpHeaders.HOST, WS + ".ws.graal.test")
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
                 .header("X-Tenant", TENANT_A).exchange().expectBody(String.class).returnResult();
-        assertThat(viaWorkspace.getStatus().value()).as("reponse : %s", viaWorkspace.getResponseBody()).isEqualTo(401);
+        assertThat(viaWorkspace.getStatus().value()).as("reponse: %s", viaWorkspace.getResponseBody()).isEqualTo(401);
         assertThat(viaWorkspace.getResponseBody()).contains("workspace session");
-        // Hôte imbriqué sous le domaine des espaces : 404.
+        // Nested host under the workspace domain: 404.
         assertThat(this.client.get().uri("/actuator/health").header(HttpHeaders.HOST, "a.b.ws.graal.test").exchange()
                 .expectBody(String.class).returnResult().getStatus().value()).isEqualTo(404);
     }
 
-    /** Les routes de graal-api, et celles des autres composants servis par lui, à ne JAMAIS atteindre sur l'hôte d'un espace. */
+    /** The routes of graal-api, and those of the other components it serves, NEVER to be reached on a workspace host. */
     static final List<String> GRAAL_ROUTES = List.of("/api/v1/projects", "/api/v1/tenants/" + TENANT_A + "?attribute=realm",
-            "/iceberg/v1/config", "/mlflow/" + TENANT_A + "/c7-projet-a/api/2.0/mlflow/experiments/search",
+            "/iceberg/v1/config", "/mlflow/" + TENANT_A + "/c7-project-a/api/2.0/mlflow/experiments/search",
             "/push", "/actuator/health", "/actuator/prometheus", "/actuator/info", "/docs/index.html");
 
     @Test
-    @DisplayName("hôte d'un espace : AUCUNE route de graal-api, quel que soit le jeton — seul le relais répond (401 sans session, outil sinon)")
+    @DisplayName("workspace host: NO graal-api route, whatever the token — only the relay answers (401 without a session, the tool otherwise)")
     void noGraalRouteIsServedOnAWorkspaceHost() {
         String host = WS + ".ws.graal.test";
         List<String> tokens = java.util.Arrays.asList(null, FullContext.userToken(FullContext.REALM_A, "sub-a"), FullContext.platformAdminToken());
@@ -170,18 +170,18 @@ class WorkspaceSessionContextTest extends FullContextTest {
                     request = request.header("Authorization", "Bearer " + token);
                 }
                 EntityExchangeResult<String> result = request.exchange().expectBody(String.class).returnResult();
-                assertThat(result.getStatus().value()).as("%s (jeton : %s) : %s", path, token != null, result.getResponseBody()).isEqualTo(401);
-                assertThat(result.getResponseBody()).as("%s : réponse du relais, pas de graal-api", path).contains("workspace session");
+                assertThat(result.getStatus().value()).as("%s (token: %s): %s", path, token != null, result.getResponseBody()).isEqualTo(401);
+                assertThat(result.getResponseBody()).as("%s: answer from the relay, not from graal-api", path).contains("workspace session");
             }
         }
-        // En WebSocket (le canal de notifications de graal-api est /push) : le relais répond, pas graal-api.
+        // Over WebSocket (graal-api's notification channel is /push): the relay answers, not graal-api.
         EntityExchangeResult<String> push = this.client.get().uri("/push").header(HttpHeaders.HOST, host)
                 .header("Upgrade", "websocket").header("Connection", "Upgrade").header("Sec-WebSocket-Version", "13")
                 .header("Sec-WebSocket-Key", java.util.Base64.getEncoder().encodeToString(java.util.UUID.randomUUID().toString().substring(0, 16).getBytes(java.nio.charset.StandardCharsets.US_ASCII))).header("Origin", "https://" + host)
                 .exchange().expectBody(String.class).returnResult();
         assertThat(push.getStatus().value()).isEqualTo(401);
 
-        // AVEC une session valide de l'espace : la requête part vers l'OUTIL (502 ici, aucun cluster), jamais vers graal-api.
+        // WITH a valid session of the workspace: the request goes to the TOOL (502 here, no cluster), never to graal-api.
         EntityExchangeResult<String> opened = session(FullContext.userToken(FullContext.REALM_A, "sub-c13-o"), TENANT_A, WS);
         String body = opened.getResponseBody();
         URI open = URI.create(body.substring(body.indexOf("https://"), body.indexOf('"', body.indexOf("https://"))));
@@ -191,16 +191,16 @@ class WorkspaceSessionContextTest extends FullContextTest {
             EntityExchangeResult<String> relayed = this.client.get().uri(path).header(HttpHeaders.HOST, host)
                     .header(HttpHeaders.COOKIE, cookie).header("Authorization", "Bearer " + FullContext.platformAdminToken())
                     .exchange().expectBody(String.class).returnResult();
-            assertThat(relayed.getStatus().value()).as("%s avec session : %s", path, relayed.getResponseBody()).isEqualTo(502);
+            assertThat(relayed.getStatus().value()).as("%s with a session: %s", path, relayed.getResponseBody()).isEqualTo(502);
             assertThat(relayed.getResponseBody()).contains("workspace not reachable");
         }
     }
 
     @Test
-    @DisplayName("un type non repris (sas-studio ; zeppelin est servi depuis le 2026-10-19) : 501 feature_disabled, même pour l'administrateur")
+    @DisplayName("a type not carried over (sas-studio; zeppelin has been served since 2026-10-19): 501 feature_disabled, even for the administrator")
     void anUnservedTypeIsFeatureDisabled() {
         EntityExchangeResult<String> result = session(FullContext.userToken(FullContext.REALM_A, "sub-a"), TENANT_A, WS_SAS);
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(501);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(501);
         assertThat(result.getResponseBody()).contains("feature_disabled");
     }
 }

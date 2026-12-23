@@ -1,0 +1,20 @@
+# Reads (GET) that a user of the tenant WITHOUT an assignment gets (ReadsRequireAPermissionTest, 2026-10-05).
+# One line = one INTENDED OPEN read, with its reason. method path<TAB>status<TAB>reason.
+# This list CAN ONLY SHRINK.
+#
+# — Open BY DESIGN.
+GET /runtimes	200 leak	GLOBAL catalog of runtimes, which every member picks from for their jobs (writes: platform only)
+GET /runtimes/{runtimeId}	200 leak	same
+GET /runtimes/{runtimeId}/versions	200 leak	same
+GET /runtimes/{runtimeId}/versions/{versionId}	200 leak	same
+GET /roles	200 leak	catalog of roles: a member sees what a role grants (no assignment, no principal)
+GET /roles/{roleId}	200 leak	same
+GET /prices/{priceId}	200 leak	price list, same as below (masked by a 500 until 2026-10-05)
+GET /prices	200 leak	price list read by members' cost estimates (CostManager); OPEN by Vincent's decision of 2026-10-05 (same list for all customers); to be closed — estimate computed server side — the day prices are negotiated per customer
+# — DEBTS (2026-10-05), to be fixed in a later lot, by severity:
+#   HIGH (closed on 2026-10-05): the map of the tenant's permissions; MEDIUM: service accounts and the
+#   configuration of identity providers, usages (closed on 2026-10-05); LOW: other users' DAG
+#   drafts.
+GET /graphs	200 leak	LOW DEBT: other users' DAG drafts; expected: one's own, or /tenant/admin
+GET /graphs/{graphId}	200 leak	LOW DEBT: same
+#

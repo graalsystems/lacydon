@@ -59,12 +59,12 @@ public class R2DbcLocalIdentityProviderRepositoryAdapterImpl implements LocalIde
     private final DatabaseClient databaseClient;
     @Getter
     private final ObjectMapper objectMapper;
-    /** Le coffre des locataires (ADR 0015) ; absent si son module est coupé : le secret reste alors en clair. */
+    /** The tenant vault (ADR 0015); absent if its module is turned off: the secret then stays in clear text. */
     private final org.springframework.beans.factory.ObjectProvider<graal.systems.core.adapter.TenantSecretStore> tenantSecretStoreProvider;
 
-    // ┌─ LE SECRET CLIENT D'UN FOURNISSEUR D'IDENTITÉ EST SCELLÉ (2026-10-04, ADR 0015) ────────────────┐
-    // │ Il était stocké EN CLAIR. Scellé à l'écriture, ouvert à la lecture ; une ligne d'avant se lit   │
-    // │ telle quelle, et IdentityProviderSecretSealing la scelle au démarrage.                          │
+    // ┌─ THE CLIENT SECRET OF AN IDENTITY PROVIDER IS SEALED (2026-10-04, ADR 0015) ────────────────────┐
+    // │ It was stored IN CLEAR TEXT. Sealed on write, opened on read; an earlier row is read as is,     │
+    // │ and IdentityProviderSecretSealing seals it at startup.                                          │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     static String secretKey(String identityProviderId) {
         return "identity-provider:" + identityProviderId + ":client_secret";
@@ -80,7 +80,7 @@ public class R2DbcLocalIdentityProviderRepositoryAdapterImpl implements LocalIde
         return sealSecret(this.tenantSecretStoreProvider.getIfAvailable(), tenantId, identityProviderId, clear);
     }
 
-    /** Scelle {@code clear} si un coffre est là et que la valeur ne l'est pas déjà (utilisé aussi au démarrage). */
+    /** Seals {@code clear} if a vault is there and the value is not already sealed (also used at startup). */
     static String sealSecret(graal.systems.core.adapter.TenantSecretStore store, String tenantId, String identityProviderId, String clear) {
         if (clear == null || store == null || store.isSealed(clear)) {
             return clear;
@@ -164,7 +164,7 @@ public class R2DbcLocalIdentityProviderRepositoryAdapterImpl implements LocalIde
                 .bind("metadata", fromOrEmpty(JsonUtils.toJson(this.objectMapper, identityProvider.getMetadata(), new TypeReference<>() {
                 }), String.class))
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(identityProvider, () -> StandardErrorCodes.IDENTITY_PROVIDER_NOT_FOUND.getError(identityProvider.getId())));
     }
 
@@ -175,7 +175,7 @@ public class R2DbcLocalIdentityProviderRepositoryAdapterImpl implements LocalIde
                 .bind("tenant_id", tenant.getId())
                 .bind("id", id)
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.IDENTITY_PROVIDER_NOT_FOUND.getError(id)));
     }
 

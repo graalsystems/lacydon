@@ -29,30 +29,30 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * Vérifie la requête SIGNÉE d'un appareil (ADR 0027) : signature ECDSA de la requête entière,
- * fenêtre de validité de la date, nonce à usage unique.
+ * Verifies a device's SIGNED request (ADR 0027): ECDSA signature of the whole request,
+ * validity window of the date, single-use nonce.
  *
- * <h2>Pourquoi</h2>
- * <p>Le legacy vérifiait une signature de {@code "<deviceId>\n"} : la même pour toutes les requêtes
- * de l'appareil, pour toujours, quel que soit le corps. Capturée une fois, elle permettait de
- * réécrire le {@code target.kubeconfig} de l'appareil — donc d'envoyer ses runs, avec le Secret de
- * chaque run (ADR 0025), vers un cluster choisi par l'attaquant.</p>
+ * <h2>Why</h2>
+ * <p>The legacy verified a signature of {@code "<deviceId>\n"}: the same for every request
+ * of the device, forever, whatever the body. Captured once, it allowed
+ * rewriting the device's {@code target.kubeconfig} — hence sending its runs, with the Secret of
+ * each run (ADR 0025), to a cluster chosen by the attacker.</p>
  *
- * <h2>Ce qui est refusé</h2>
+ * <h2>What is refused</h2>
  * <ul>
- *   <li>la forme du legacy (sans {@code X-Graal-Date} ni {@code X-Graal-Nonce}) ;</li>
- *   <li>une date hors de {@code now ± graal.devices.signature.max-skew} (défaut 5 min) ;</li>
- *   <li>un nonce déjà vu pour cet appareil pendant la fenêtre (il est retenu deux fois la
- *       fenêtre : au-delà, la date seule le refuse) ;</li>
- *   <li>un chemin qui ne désigne pas CET appareil ;</li>
- *   <li>une signature qui ne couvre pas exactement {@link SignatureAuthenticationToken#canonicalPayload()}.</li>
+ *   <li>the legacy form (without {@code X-Graal-Date} or {@code X-Graal-Nonce});</li>
+ *   <li>a date outside {@code now ± graal.devices.signature.max-skew} (default 5 min);</li>
+ *   <li>a nonce already seen for this device during the window (it is retained for twice the
+ *       window: beyond that, the date alone refuses it);</li>
+ *   <li>a path that does not designate THIS device;</li>
+ *   <li>a signature that does not cover exactly {@link SignatureAuthenticationToken#canonicalPayload()}.</li>
  * </ul>
  *
- * <h2>Le registre des nonces est PARTAGÉ (audit R3.6, dette 38 fermée)</h2>
- * <p>Il était EN MÉMOIRE (cache Guava), local au processus : à deux répliques, une requête rejouée
- * dans la fenêtre vers l'AUTRE réplique passait. Il est en base ({@link DeviceNonceRepositoryAdapter},
- * {@code s_system.device_nonce}, clé unique {@code (device_id, nonce)}, insertion conditionnelle) :
- * le refus vaut pour toute la flotte.</p>
+ * <h2>The nonce registry is SHARED (audit R3.6, debt 38 closed)</h2>
+ * <p>It was IN MEMORY (Guava cache), local to the process: with two replicas, a request replayed
+ * within the window to the OTHER replica passed. It is in the database ({@link DeviceNonceRepositoryAdapter},
+ * {@code s_system.device_nonce}, unique key {@code (device_id, nonce)}, conditional insert):
+ * the refusal holds for the whole fleet.</p>
  */
 @Slf4j
 @Component
@@ -73,9 +73,9 @@ public class DeviceRequestVerifier {
     }
 
     /**
-     * @return la raison du refus, ou vide si la requête est bien celle de l'appareil, fraîche et
-     * jamais vue. Une requête acceptée est marquée ({@link SignatureAuthenticationToken#markVerifiedFor}) :
-     * la relire dans la MÊME requête ne la fait pas passer pour un rejeu.
+     * @return the reason for the refusal, or empty if the request really is the device's, fresh and
+     * never seen. An accepted request is marked ({@link SignatureAuthenticationToken#markVerifiedFor}):
+     * reading it again within the SAME request does not make it pass for a replay.
      */
     public Mono<Optional<String>> verify(Device device, SignatureAuthenticationToken token) {
         if (device != null && device.getId() != null && token.isVerifiedFor(device.getId())) {
@@ -85,13 +85,13 @@ public class DeviceRequestVerifier {
         if (refusal.isPresent()) {
             return Mono.just(refusal);
         }
-        // Le nonce n'est consommé qu'APRÈS une signature valide : un tiers sans la clé ne peut ni
-        // remplir le registre ni « brûler » les nonces de l'appareil.
+        // The nonce is consumed only AFTER a valid signature: a third party without the key can neither
+        // fill the registry nor "burn" the device's nonces.
         Instant now = this.instantFactory.now();
         return this.nonces.claim(device.getId(), token.getNonce(), now, now.minus(this.maxSkew.multipliedBy(2)))
                 .map(fresh -> {
                     if (!fresh) {
-                        log.warn("Rejeu refusé : nonce déjà présenté pour l'appareil {}", device.getId());
+                        log.warn("Replay refused: nonce already presented for device {}", device.getId());
                         return Optional.of("replayed request: nonce already used");
                     }
                     token.markVerifiedFor(device.getId());
@@ -99,7 +99,7 @@ public class DeviceRequestVerifier {
                 });
     }
 
-    /** Tout ce qui se vérifie sans le registre : forme, chemin, fenêtre, forme du nonce, signature. */
+    /** Everything that can be checked without the registry: form, path, window, nonce format, signature. */
     private Optional<String> check(Device device, SignatureAuthenticationToken token) {
         if (device == null || device.getId() == null) {
             return Optional.of("unknown device");
@@ -136,8 +136,8 @@ public class DeviceRequestVerifier {
                 return Optional.of("signature does not match the request");
             }
         } catch (GeneralSecurityException | RuntimeException e) {
-            // Base64 illisible, DER mal formé : un refus, pas un 500.
-            log.debug("Signature d'appareil illisible pour {} : {}", device.getId(), e.getMessage());
+            // Unreadable Base64, malformed DER: a refusal, not a 500.
+            log.debug("Device signature unreadable for {}: {}", device.getId(), e.getMessage());
             return Optional.of("signature does not match the request");
         }
         return Optional.empty();

@@ -15,22 +15,22 @@ import lombok.Setter;
 import java.util.Map;
 
 /**
- * Un programme JVM (registre des types de job, §0) : un jar principal, sa classe, des propriétés
- * système. Socle des types {@code spring-batch}, {@code spring-cloud-data-flow},
- * {@code akka-data-pipeline} (Apache Pekko), {@code beam}, {@code pulsar}, {@code apachehadoop} et
- * {@code apachemapreduce} : chacun choisit son image et sa ligne de lancement
+ * A JVM program (job type registry, §0): a main jar, its class, system
+ * properties. Foundation of the {@code spring-batch}, {@code spring-cloud-data-flow},
+ * {@code akka-data-pipeline} (Apache Pekko), {@code beam}, {@code pulsar}, {@code apachehadoop} and
+ * {@code apachemapreduce} types: each chooses its image and its launch line
  * ({@code jvm.run.sh.ftl}, {@code hadoop.jar.run.sh.ftl}, {@code pulsar.run.sh.ftl}).
  *
- * <p>Toute valeur (classe, propriétés, paramètres) arrive au script du run comme UN mot inerte
- * ({@code shq}, SEC-5) : jamais interprétée par un shell.</p>
+ * <p>Every value (class, properties, parameters) reaches the run script as ONE inert word
+ * ({@code shq}, SEC-5): never interpreted by a shell.</p>
  */
 @Getter
 @Setter
 public abstract class JvmOptions extends Options {
-    /** Le jar à lancer (bibliothèque du projet). Requis. */
+    /** The jar to launch (project library). Required. */
     private Library mainLibrary;
-    /** La classe principale ; vide = le {@code Main-Class} du manifeste du jar. */
+    /** The main class; empty = the {@code Main-Class} of the jar manifest. */
     private String mainClassName;
-    /** Des {@code -D<clé>=<valeur>} pour la JVM. */
+    /** {@code -D<key>=<value>} entries for the JVM. */
     private Map<String, String> properties;
 }

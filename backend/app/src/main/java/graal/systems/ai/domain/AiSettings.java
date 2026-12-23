@@ -23,14 +23,14 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Les réglages de la passerelle (préfixe {@code graal.ai}, variables {@code GRAAL_AI_*} :
+ * The gateway settings (prefix {@code graal.ai}, variables {@code GRAAL_AI_*}:
  * {@code application.yml}).
  *
- * <h2>Le fournisseur de plateforme</h2>
- * <p>{@code graal.ai.platform-provider.url} désigne le serveur de modèles que le chart déploie
- * (composant {@code llm}, ADR 0080 §3). Il sert TOUS les locataires, sous l'identifiant réservé
- * {@value LlmProvider#PLATFORM_ID}, sans ligne en base. Vide : pas de fournisseur de plateforme, et
- * seuls les fournisseurs déclarés par un locataire répondent.</p>
+ * <h2>The platform provider</h2>
+ * <p>{@code graal.ai.platform-provider.url} designates the model server that the chart deploys
+ * ({@code llm} component, ADR 0080 §3). It serves ALL tenants, under the reserved identifier
+ * {@value LlmProvider#PLATFORM_ID}, without a row in the database. Empty: no platform provider, and
+ * only the providers declared by a tenant answer.</p>
  */
 @Component
 public class AiSettings {
@@ -73,22 +73,22 @@ public class AiSettings {
         return Arrays.stream(list.split(",")).map(String::trim).filter(s -> !s.isEmpty()).distinct().toList();
     }
 
-    /** Le fournisseur de plateforme, s'il est configuré. */
+    /** The platform provider, if configured. */
     public Optional<LlmProvider> platformProvider() {
         if (this.platformUrl.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new LlmProvider(LlmProvider.PLATFORM_ID, null, "graal (plateforme)", this.platformKind,
-                this.platformUrl, null, true, "Le serveur de modèles déployé avec graal (composant llm)", Instant.EPOCH,
+        return Optional.of(new LlmProvider(LlmProvider.PLATFORM_ID, null, "graal (platform)", this.platformKind,
+                this.platformUrl, null, true, "The model server deployed with graal (llm component)", Instant.EPOCH,
                 Instant.EPOCH, true));
     }
 
-    /** La clé de l'amont de plateforme, en clair (variable d'environnement), ou {@code null}. */
+    /** The key of the platform upstream, in clear text (environment variable), or {@code null}. */
     public String platformApiKey() {
         return this.platformApiKey;
     }
 
-    /** Les modèles de plateforme, exposés sous leur nom amont. */
+    /** The platform models, exposed under their upstream names. */
     public List<LlmModel> platformModels() {
         if (this.platformUrl.isEmpty()) {
             return List.of();
@@ -105,7 +105,7 @@ public class AiSettings {
         return models;
     }
 
-    /** Le modèle de plateforme pris quand l'appelant n'en nomme pas, pour cette capacité. */
+    /** The platform model taken when the caller does not name one, for this capability. */
     public Optional<String> defaultModel(String capability) {
         List<String> names = LlmModel.EMBEDDING.equals(capability) ? this.platformEmbeddingModels : this.platformChatModels;
         return this.platformUrl.isEmpty() || names.isEmpty() ? Optional.empty() : Optional.of(names.getFirst());

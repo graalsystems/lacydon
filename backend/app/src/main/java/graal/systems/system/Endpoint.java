@@ -72,11 +72,11 @@ public class Endpoint implements Serializable, Persistable<String> {
 
     private String instanceType;
 
-    /** F7.4 (ADR 0063) : le modèle servi, identifiant du registre ({@code <projet>.<nom>}). */
+    /** F7.4 (ADR 0063): the served model, registry identifier ({@code <project>.<name>}). */
     private String modelId;
-    /** La version servie (numéro MLflow). */
+    /** The served version (MLflow number). */
     private String modelVersion;
-    /** Répliques voulues ; 0 = arrêté. Absent à la création : 1. */
+    /** Wanted replicas; 0 = stopped. Absent at creation: 1. */
     private Integer replicas;
 
     /**

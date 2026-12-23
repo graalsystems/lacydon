@@ -19,7 +19,7 @@ public abstract class FieldMixin {
     @JsonProperty("technical_name")
     private String technicalName;
 
-    // 2026-10-19 : champs additifs, ABSENTS quand vides (contrat octet pour octet, ADR 0014).
+    // 2026-10-19: additive fields, ABSENT when empty (byte-for-byte contract, ADR 0014).
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String classification;
     @JsonInclude(JsonInclude.Include.NON_EMPTY)

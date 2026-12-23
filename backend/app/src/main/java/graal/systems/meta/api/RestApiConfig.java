@@ -44,9 +44,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 public class RestApiConfig implements WebFluxConfigurer {
 
     /**
-     * S1 : {@code JacksonJsonEncoder}/{@code Decoder} de Spring 7 prennent un {@code JsonMapper}
-     * (Jackson 3) et non plus un {@code ObjectMapper} (Jackson 2). Le bean auto-configuré par
-     * Boot 4 est bien un {@code JsonMapper}.
+     * S1: Spring 7's {@code JacksonJsonEncoder}/{@code Decoder} take a {@code JsonMapper}
+     * (Jackson 3) and no longer an {@code ObjectMapper} (Jackson 2). The bean auto-configured by
+     * Boot 4 is indeed a {@code JsonMapper}.
      */
     private final JsonMapper jsonMapper;
 
@@ -59,10 +59,10 @@ public class RestApiConfig implements WebFluxConfigurer {
     @Bean
     @ConditionalOnMissingBean
     /**
-     * S2 : bean mutualise. La definition canonique est {{@code graal.systems.app.CoreBeans}},
-     * importee avant les modules ; celle-ci ne sert plus que lorsque le module est monte seul
-     * (ses propres tests). {{@code @ConditionalOnMissingBean}} est deterministe ici parce que
-     * {{@code CoreBeans}} est le PREMIER {{@code @Import}} de {{@code GraalApplication}}.
+     * S2: shared bean. The canonical definition is {{@code graal.systems.app.CoreBeans}},
+     * imported before the modules; this one is only used when the module is mounted alone
+     * (its own tests). {{@code @ConditionalOnMissingBean}} is deterministic here because
+     * {{@code CoreBeans}} is the FIRST {{@code @Import}} of {{@code GraalApplication}}.
      */
     public CodecCustomizer codecCustomizer() {
         return (codecs) -> codecs.defaultCodecs().configureDefaultCodec((codec) -> {
@@ -83,10 +83,10 @@ public class RestApiConfig implements WebFluxConfigurer {
     @Bean
     @ConditionalOnMissingBean
     /**
-     * S2 : bean mutualise. La definition canonique est {{@code graal.systems.app.CoreBeans}},
-     * importee avant les modules ; celle-ci ne sert plus que lorsque le module est monte seul
-     * (ses propres tests). {{@code @ConditionalOnMissingBean}} est deterministe ici parce que
-     * {{@code CoreBeans}} est le PREMIER {{@code @Import}} de {{@code GraalApplication}}.
+     * S2: shared bean. The canonical definition is {{@code graal.systems.app.CoreBeans}},
+     * imported before the modules; this one is only used when the module is mounted alone
+     * (its own tests). {{@code @ConditionalOnMissingBean}} is deterministic here because
+     * {{@code CoreBeans}} is the FIRST {{@code @Import}} of {{@code GraalApplication}}.
      */
     public ForwardedHeaderTransformer forwardedHeaderTransformer() {
         return new ForwardedHeaderTransformer();
@@ -94,12 +94,12 @@ public class RestApiConfig implements WebFluxConfigurer {
 
     @Bean
     /**
-     * S2 (CoreBeans, etape 3 de l'ordre anti-casse) : le bean est nomme <strong>metaApiRouterFunction</strong>
-     * et non plus {@code apiRouterFunction}. Les huit modules REST declaraient le meme nom ; une
-     * fois reunis dans le contexte unique de {@code app}, sept routeurs sur huit auraient disparu
-     * — c'est exactement la panne silencieuse que redoute {@code docs/plan-relance.md}. WebFlux
-     * compose TOUS les beans {@code RouterFunction} du contexte, il suffit donc qu'ils aient des
-     * noms distincts.
+     * S2 (CoreBeans, step 3 of the anti-breakage order): the bean is named <strong>metaApiRouterFunction</strong>
+     * and no longer {@code apiRouterFunction}. The eight REST modules declared the same name; once
+     * gathered in the single {@code app} context, seven routers out of eight would have disappeared
+     * — this is exactly the silent failure that {@code docs/relaunch-plan.md} fears. WebFlux
+     * composes ALL the {@code RouterFunction} beans of the context, so it is enough that they have
+     * distinct names.
      */
     public RouterFunction<?> metaApiRouterFunction(
             MetaHandler metaHandler,
@@ -108,10 +108,10 @@ public class RestApiConfig implements WebFluxConfigurer {
         return RouterFunctions.route()
                 .path(Constants.V1, v1 ->
                         v1
-                                // F5.3 (lot L07) : la recherche dans le catalogue, toutes couches lisibles confondues.
+                                // F5.3 (lot L07): search in the catalog, across all readable layers.
                                 .GET("/tables", metaHandler::searchTables)
-                                // 2026-10-19 : la couche de gouvernance. Pas de prédicat Accept (comme /tables) : le contrat
-                                // déclare des types vnd.*+json, les clients envoient souvent application/json.
+                                // 2026-10-19: the governance layer. No Accept predicate (like /tables): the contract
+                                // declares vnd.*+json types, clients often send application/json.
                                 .GET("/tables/facets", governance::facets)
                                 .GET("/glossary/terms", governance::findTerms)
                                 .POST("/glossary/terms", governance::createTerm)
@@ -119,7 +119,7 @@ public class RestApiConfig implements WebFluxConfigurer {
                                 .PATCH("/glossary/terms/{term_id}", governance::updateTerm)
                                 .DELETE("/glossary/terms/{term_id}", governance::deleteTerm)
                                 .GET("/glossary/terms/{term_id}/assets", governance::findTermAssets)
-                                // ADR 0105, lot H9 : le glossaire et les classifications d'Apache Atlas.
+                                // ADR 0105, lot H9: the glossary and classifications of Apache Atlas.
                                 .POST("/imports/atlas", governance::importAtlas)
                                 .GET("/layers/{layer_id}/synchronization", governance::findSynchronization)
                                 .POST("/layers/{layer_id}/synchronization", governance::synchronize)

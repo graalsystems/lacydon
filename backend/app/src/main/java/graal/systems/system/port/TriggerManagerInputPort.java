@@ -9,7 +9,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 
-/** Les déclencheurs sur événement (2026-10-10, registre F3.11, ADR 0046). */
+/** Event triggers (2026-10-10, register F3.11, ADR 0046). */
 public interface TriggerManagerInputPort {
 
     Mono<Trigger> createTrigger(Tenant tenant, String projectId, Trigger trigger);
@@ -22,24 +22,24 @@ public interface TriggerManagerInputPort {
 
     Mono<Trigger> deleteTrigger(Tenant tenant, String triggerId);
 
-    /** Nouveau secret d'un webhook, rendu EN CLAIR une seule fois ; l'ancien est refusé aussitôt. */
+    /** New secret of a webhook, returned IN CLEAR only once; the old one is refused at once. */
     Mono<Trigger> rotateSecret(Tenant tenant, String triggerId);
 
     Flux<TriggerEvent> findEvents(Tenant tenant, String triggerId);
 
     /**
-     * La fin d'un run d'une source (appelé par {@code EventManager}, une fois par événement de fin) :
-     * lance la cible de chaque déclencheur {@code run_completed} qui l'écoute.
+     * The end of a source run (called by {@code EventManager}, once per end event):
+     * launches the target of every {@code run_completed} trigger listening to it.
      */
     Mono<Void> onRunFinished(Tenant tenant, String sourceKind, String sourceId, String runId, String status, int depth);
 
     /**
-     * Un appel du webhook public, SANS jeton : vérifie la signature HMAC-SHA256 de {@code timestamp + "." + body}
-     * et la fraîcheur de l'horodatage, puis lance la cible. Rend l'événement (statut {@code fired}, ou
-     * l'événement déjà vu pour une livraison rejouée).
+     * A call to the public webhook, WITHOUT a token: verifies the HMAC-SHA256 signature of {@code timestamp + "."
+     * + body} and the freshness of the timestamp, then launches the target. Returns the event (status {@code
+     * fired}, or the event already seen for a replayed delivery).
      */
     Mono<TriggerEvent> hook(String triggerId, String timestamp, String signature, String delivery, byte[] body);
 
-    /** Un tour du capteur de préfixe (réplique leader) : les objets ARRIVÉS depuis le tour précédent. */
+    /** One round of the prefix sensor (leader replica): the objects that ARRIVED since the previous round. */
     Flux<TriggerEvent> scanObjects(Instant now);
 }

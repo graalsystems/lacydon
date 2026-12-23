@@ -58,28 +58,28 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Les entrepôts GÉRÉS {@code postgresql}, {@code mysql} et {@code mariadb} (ADR 0100, lot 1) : un StatefulSet d'UNE
- * réplique, son Service ClusterIP, sa NetworkPolicy d'entrée et le Secret du mot de passe, dans le namespace de
- * l'infrastructure FIABLE du locataire. Jamais dans {@code graal-run} (règle 9 : aucun Secret), jamais dans le
- * namespace de la plateforme ni dans {@code kube-*} : {@link RelayedWorkloads#managedDatabaseRefusal}, nommé
+ * The MANAGED {@code postgresql}, {@code mysql} and {@code mariadb} warehouses (ADR 0100, lot 1): a
+ * StatefulSet of ONE replica, its ClusterIP Service, its ingress NetworkPolicy and the password Secret, in
+ * the namespace of the tenant's TRUSTED infrastructure. Never in {@code graal-run} (rule 9: no Secret), never
+ * in the platform namespace nor in {@code kube-*}: {@link RelayedWorkloads#managedDatabaseRefusal}, named
  * {@code INFRASTRUCTURE_WORKLOAD_UNSUPPORTED}.
  *
- * <p>Les données vivent dans un volumeClaimTemplate avec la politique {@code Retain} : arrêter (0 réplique) ou
- * supprimer l'entrepôt les garde, seul {@code purge} retire les volumes. Images
- * ({@code graal.datawarehouse.managed.images.*}) SANS défaut (DP-1, 2026-11-12) : vide, la base répond 501
- * {@code datawarehouse.managed-image} ; jamais Docker Hub par défaut. Si l'exploitant nomme ses registres
- * ({@code graal.datawarehouse.managed.image-registries}, miroir de sa règle d'admission), une image hors de ces
- * registres répond aussi 501. Le mot de passe est généré et scellé par le gestionnaire ; ici il
- * n'arrive que pour être posé dans le Secret du namespace, possédé par le StatefulSet.</p>
+ * <p>The data lives in a volumeClaimTemplate with the {@code Retain} policy: stopping (0 replicas) or
+ * deleting the warehouse keeps it, only {@code purge} removes the volumes. Images
+ * ({@code graal.datawarehouse.managed.images.*}) WITHOUT a default (DP-1, 2026-11-12): empty, the database
+ * answers 501 {@code datawarehouse.managed-image}; never Docker Hub by default. If the operator names their
+ * registries ({@code graal.datawarehouse.managed.image-registries}, mirror of their admission rule), an image
+ * outside these registries also answers 501. The password is generated and sealed by the manager; here it
+ * only arrives to be placed in the namespace Secret, owned by the StatefulSet.</p>
  */
 @Slf4j
 @Service
 public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabaseSchedulerAdapter {
 
-    /** Propriété des registres d'où les images des bases gérées et des moteurs dédiés doivent venir. */
+    /** Property of the registries from which the images of managed databases and dedicated engines must come. */
     static final String IMAGE_REGISTRIES = "graal.datawarehouse.managed.image-registries";
 
-    /** Rendu par {@link #upgrade} quand l'OPÉRATEUR Zalando fait la montée : rien à suivre côté graal. */
+    /** Returned by {@link #upgrade} when the Zalando OPERATOR does the upgrade: nothing to follow on graal's side. */
     static final String UPGRADE_DELEGATED = "upgrading";
 
     static final String POSTGRESQL = "postgresql";
@@ -109,12 +109,12 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     /** Upper bound of storage_size (Kubernetes quantity), graal.datawarehouse.managed.max-storage. */
     private String maxStorage = "1Ti";
     /**
-     * Registres d'où une image de base gérée doit venir ({@value #IMAGE_REGISTRIES}) ; vide : aucune contrainte
-     * (DP-1, 2026-11-12 ; avant, un registre d'exploitant codé en dur).
+     * Registries from which a managed database image must come ({@value #IMAGE_REGISTRIES}); empty: no constraint
+     * (DP-1, 2026-11-12; before, a hard-coded operator registry).
      */
     private List<String> imageRegistries = List.of();
 
-    /** Namespace de l'opérateur Zalando (ADR 0119) : il joint les pods d'un cluster adopté sur 8008 et 5432. */
+    /** Namespace of the Zalando operator (ADR 0119): it reaches the pods of an adopted cluster on 8008 and 5432. */
     private String operatorNamespace = "postgres-operator";
 
     @Value("${graal.datawarehouse.managed.zalando.operator-namespace:postgres-operator}")
@@ -122,7 +122,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         this.operatorNamespace = operatorNamespace;
     }
 
-    /** Image Spilo d'un cluster adopté (ADR 0119), celle de la source ; vide : celle de l'opérateur. */
+    /** Spilo image of an adopted cluster (ADR 0119), the source's; empty: the operator's. */
     private String spiloImage = "";
 
     @Value("${graal.datawarehouse.managed.zalando.spilo-image:}")
@@ -130,7 +130,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         this.spiloImage = spiloImage;
     }
 
-    /** Majeure d'un cluster adopté dont la requête ne donne pas {@code adopt.source_version} (ADR 0119). */
+    /** Major version of an adopted cluster whose request does not give {@code adopt.source_version} (ADR 0119). */
     private String zalandoDefaultVersion = ZalandoAdoptedCluster.DEFAULT_VERSION;
 
     @Value("${graal.datawarehouse.managed.zalando.default-version:18}")
@@ -138,7 +138,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         this.zalandoDefaultVersion = zalandoDefaultVersion;
     }
 
-    /** Délai maximal du Job de copie d'une montée de majeure (ADR 0100, addendum), en heures. */
+    /** Maximum duration of the copy Job of a major upgrade (ADR 0100, addendum), in hours. */
     private long upgradeDeadlineHours = 12;
 
     @Value("${graal.datawarehouse.managed.upgrade.job-deadline-hours:12}")
@@ -178,9 +178,9 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         this.mariadbImage = mariadbImage;
     }
 
-    // --- le modèle --------------------------------------------------------------------------------
+    // --- the model --------------------------------------------------------------------------------
 
-    /** Le moteur d'un entrepôt géré, ou {@code null} : ce n'est ni postgresql, ni mysql, ni mariadb. */
+    /** The engine of a managed warehouse, or {@code null}: it is neither postgresql, nor mysql, nor mariadb. */
     public static String engineOf(DataWarehouse dataWarehouse) {
         if (dataWarehouse.getOptions() instanceof PostgreSQLOptions) {
             return POSTGRESQL;
@@ -192,7 +192,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         return null;
     }
 
-    /** Le nom du StatefulSet, du Service et de la NetworkPolicy : une lettre d'abord (DNS-1035), 43 caractères. */
+    /** The name of the StatefulSet, Service and NetworkPolicy: a letter first (DNS-1035), 43 characters. */
     static String resourceName(String dataWarehouseId) {
         return "dw-" + Utils.sig40(dataWarehouseId);
     }
@@ -331,7 +331,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                     SQL
                       # graal_ro of a database created before the escape (review of 2026-11-12): its SELECT re-aligned on
                       # THIS database only. Best effort: a missing graal_ro never blocks the migration account.
-                      mysql --protocol=TCP -h127.0.0.1 -P3306 -uroot <<SQL || echo "graal: graal_ro non réaligné" >&2
+                      mysql --protocol=TCP -h127.0.0.1 -P3306 -uroot <<SQL || echo "graal: graal_ro not re-aligned" >&2
                     REVOKE ALL PRIVILEGES, GRANT OPTION FROM '@RO@'@'%';
                     GRANT SELECT ON \\`${db}\\`.* TO '@RO@'@'%';
                     SQL
@@ -353,7 +353,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                     SQL
                       # graal_ro of a database created before the escape (review of 2026-11-12): its SELECT re-aligned on
                       # THIS database only. Best effort: a missing graal_ro never blocks the migration account.
-                      mariadb --protocol=TCP -h127.0.0.1 -P3306 -uroot --skip-ssl <<SQL || echo "graal: graal_ro non réaligné" >&2
+                      mariadb --protocol=TCP -h127.0.0.1 -P3306 -uroot --skip-ssl <<SQL || echo "graal: graal_ro not re-aligned" >&2
                     REVOKE ALL PRIVILEGES, GRANT OPTION FROM '@RO@'@'%';
                     GRANT SELECT ON \\`${db}\\`.* TO '@RO@'@'%';
                     SQL
@@ -367,10 +367,10 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                 attempt=0
                 until ready && reconcile; do
                   attempt=$((attempt + 1))
-                  if [ "$attempt" -eq 24 ]; then echo "graal: compte @USER@ toujours pas pose, nouvel essai chaque minute" >&2; fi
+                  if [ "$attempt" -eq 24 ]; then echo "graal: account @USER@ still not set up, retrying every minute" >&2; fi
                   if [ "$attempt" -lt 24 ]; then sleep 5 & wait $!; else sleep 60 & wait $!; fi
                 done
-                echo "graal: compte @USER@ pose"
+                echo "graal: account @USER@ set up"
                 """).replace("@USER@", MIGRATION_USER).replace("@RO@", READ_ONLY_USER);
     }
 
@@ -440,7 +440,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         return labels;
     }
 
-    /** Le nom de l'hôte tel que graal-api et les pods du namespace le joignent. */
+    /** The host name as graal-api and the pods of the namespace reach it. */
     static String host(String name, String namespace) {
         return name + "." + namespace + ".svc";
     }
@@ -458,7 +458,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         return image;
     }
 
-    /** {@code 17} de {@code .../postgres:17}, sans le condensat éventuel ; sinon {@code null}. */
+    /** {@code 17} of {@code .../postgres:17}, without the digest if any; otherwise {@code null}. */
     static String versionOf(String image) {
         String noDigest = image.contains("@") ? image.substring(0, image.indexOf('@')) : image;
         int slash = noDigest.lastIndexOf('/');
@@ -466,7 +466,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         return colon > slash ? noDigest.substring(colon + 1) : null;
     }
 
-    /** Les cœurs au format Kubernetes ({@code 2}, {@code 500m}). */
+    /** The cores in Kubernetes format ({@code 2}, {@code 500m}). */
     static String cpu(InstanceType type) {
         double cpus = type.getCpus() <= 0 ? 1.0 : type.getCpus();
         long milli = Math.max(100, Math.round(cpus * 1000));
@@ -540,12 +540,12 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         }
         root.put("podFsGroup", 999);
         root.put("runAsUser", 999);
-        // Racine en lecture seule : prouvée pour postgresql (emptyDir sur /var/run/postgresql et /tmp). mysql et mariadb
-        // écrivent sous leur racine à l'initialisation : inscriptible tant que la lecture seule n'est pas prouvée.
+        // Read-only root: proven for postgresql (emptyDir on /var/run/postgresql and /tmp). mysql and mariadb
+        // write under their root at initialisation: writable as long as read-only is not proven.
         root.put("readOnlyRootFilesystem", true);
         root.put("dataPath", POSTGRESQL.equals(engine) ? "/var/lib/postgresql/data" : "/var/lib/mysql");
         root.put("runPath", POSTGRESQL.equals(engine) ? "/var/run/postgresql" : MYSQL.equals(engine) ? "/var/run/mysqld" : "/run/mysqld");
-        // Les RUNS du locataire (dlt, dbt, migrations) tournent dans graal.run.namespace, pas dans le namespace de la base.
+        // The tenant's RUNS (dlt, dbt, migrations) run in graal.run.namespace, not in the database's namespace.
         root.put("runNamespace", this.namespaceUtils.getRunNamespace(tenant));
         root.put("platformNamespace", this.runNetworkPolicies.platformNamespace());
         root.put("platformApiLabels", this.runNetworkPolicies.platformApiLabels());
@@ -553,12 +553,12 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         return root;
     }
 
-    /** Pour les tests : le modèle, sans cluster. */
+    /** For tests: the model, without a cluster. */
     Map<String, Object> modelFor(Tenant tenant, DataWarehouse dataWarehouse, InstanceType instanceType, String namespace) {
         return model(tenant, dataWarehouse, instanceType, namespace, 1);
     }
 
-    // --- le port -----------------------------------------------------------------------------------
+    // --- the port ----------------------------------------------------------------------------------
 
     private Mono<KubernetesTarget> deployableTarget(Tenant tenant, DataWarehouse dataWarehouse) {
         if (StringUtils.isBlank(dataWarehouse.getInfrastructureId())) {
@@ -629,7 +629,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                                 : Mono.<KubernetesTarget>error(SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException(
                                 "instance_type", "a known instance type", instanceType))))
                 .map(target -> {
-                    // Tout ce que le serveur décide : l'utilisateur ne choisit ni l'hôte, ni le port, ni le compte.
+                    // Everything the server decides: the user chooses neither the host, nor the port, nor the account.
                     String namespace = NamespaceUtils.targetNamespace(target);
                     options.setHost(host(resourceName(dataWarehouse.getId()), namespace));
                     options.setPort(portOf(engine));
@@ -722,10 +722,10 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     }
 
     /**
-     * StatefulSet, Service, NetworkPolicy, puis les Secrets (possédés par le StatefulSet, dont l'uid n'existe qu'après sa
-     * création) : mots de passe, compte de migration ({@code migrationPassword} absent : l'entrepôt d'avant lui, tests
-     * seulement), puis TLS ({@code certificate} absent : l'entrepôt d'avant le TLS, tests seulement). Un échec retire tout
-     * ce qui porte les labels de l'entrepôt, volumes compris : rien n'a encore de données.
+     * StatefulSet, Service, NetworkPolicy, then the Secrets (owned by the StatefulSet, whose uid only exists
+     * after its creation): passwords, migration account ({@code migrationPassword} absent: the warehouse from
+     * before it, tests only), then TLS ({@code certificate} absent: the warehouse from before TLS, tests only). A
+     * failure removes everything carrying the warehouse's labels, volumes included: nothing has any data yet.
      */
     void deploy(KubernetesClient client, String namespace, Map<String, Object> root, Tenant tenant, DataWarehouse dataWarehouse, String password,
                 String readOnlyPassword, String migrationPassword, SelfSignedCertificate certificate) {
@@ -765,20 +765,20 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                 client.secrets().inNamespace(namespace).resource(tlsSecret(namespace, tenant, dataWarehouse, owner, certificate)).create();
             }
         } catch (RuntimeException e) {
-            log.error("Entrepôt géré {} : déploiement incomplet, ses objets sont retirés", dataWarehouse.getId(), e);
+            log.error("Managed warehouse {}: incomplete deployment, its objects are removed", dataWarehouse.getId(), e);
             try {
                 removeObjects(client, namespace, dataWarehouse.getId(), labels(tenant, dataWarehouse), true);
             } catch (RuntimeException cleanup) {
-                log.error("Entrepôt géré {} : ménage impossible", dataWarehouse.getId(), cleanup);
+                log.error("Managed warehouse {}: cleanup impossible", dataWarehouse.getId(), cleanup);
             }
             throw e;
         }
     }
 
     /**
-     * Retire les objets portant les labels de l'entrepôt ; les volumes seulement si {@code purge}. Les Secrets PAR NOM :
-     * le Role {@code graal-scheduler} n'accorde pas {@code list} sur les secrets (un listage par label y rend 403) ; ils
-     * partent aussi avec le StatefulSet qui les possède.
+     * Removes the objects carrying the warehouse's labels; volumes only if {@code purge}. Secrets BY NAME:
+     * the {@code graal-scheduler} Role does not grant {@code list} on secrets (a list by label returns 403
+     * there); they also go with the StatefulSet that owns them.
      */
     static void removeObjects(KubernetesClient client, String namespace, String dataWarehouseId, Map<String, String> labels, boolean purge) {
         // List by label, then DELETE by name: a `withLabels().delete()` may be a deletecollection, a verb the
@@ -808,9 +808,9 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     }
 
     /**
-     * Le cluster d'une base déjà créée, la règle de sa création REJOUÉE avant tout appel (revue de sécurité de #439) :
-     * une infrastructure devenue non fiable, partagée, ou pointée sur le namespace des runs est refusée par son nom,
-     * graal-api ne la joint pas. Vide : pas d'infrastructure (rien n'a jamais été déployé).
+     * The cluster of an already created database, the rule of its creation REPLAYED before any call (security
+     * review of #439): an infrastructure that has become untrusted, shared, or pointed at the runs namespace is
+     * refused by name, graal-api does not reach it. Empty: no infrastructure (nothing was ever deployed).
      */
     private Mono<KubernetesTarget> existingTarget(Tenant tenant, DataWarehouse dataWarehouse) {
         if (StringUtils.isBlank(dataWarehouse.getInfrastructureId())) {
@@ -825,13 +825,13 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     }
 
     /**
-     * Supprimer la ligne ou lire un état ne joint jamais un cluster que la règle refuse désormais : les objets restent
-     * où ils sont (le locataire tient ce cluster), le refus est dit une fois en WARN.
+     * Deleting the row or reading a state never reaches a cluster that the rule now refuses: the objects stay
+     * where they are (the tenant holds that cluster), the refusal is said once in WARN.
      */
     private Mono<KubernetesTarget> reachableTargetOrNothing(Tenant tenant, DataWarehouse dataWarehouse, String gesture) {
         return existingTarget(tenant, dataWarehouse)
                 .onErrorResume(graal.systems.core.InternalException.class, e -> {
-                    log.warn("Entrepôt {} : {} sans toucher au cluster, l'infrastructure {} n'est plus admise ({})",
+                    log.warn("Warehouse {}: {} without touching the cluster, infrastructure {} is no longer allowed ({})",
                             dataWarehouse.getId(), gesture, dataWarehouse.getInfrastructureId(), e.getMessage());
                     return Mono.empty();
                 });
@@ -842,10 +842,10 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                 .switchIfEmpty(Mono.error(StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(dataWarehouse.getId())))
                 .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
                     String namespace = NamespaceUtils.targetNamespace(target);
-                    // `replicas` par patch ; `toList()` et pas `count()` : Stream.count() d'une liste n'exécute PAS le map.
-                    // Par NOM, pas par la ressource de l'élément listé : celle-ci rejoue la version lue au listage, et
-                    // chaque reprise de editWithRetry retombait en 409 pendant un rollout (le contrôleur écrit le statut ;
-                    // mesuré sur k3d le 2026-11-12, juste après le re-rendu du pg_hba.conf par start).
+                    // `replicas` by patch; `toList()` and not `count()`: Stream.count() of a list does NOT execute the map.
+                    // By NAME, not through the resource of the listed element: the latter replays the version read at listing, and
+                    // each retry of editWithRetry fell back to 409 during a rollout (the controller writes the status;
+                    // measured on k3d on 2026-11-12, right after the re-rendering of pg_hba.conf by start).
                     return client.apps().statefulSets().inNamespace(namespace).withLabels(labels(tenant, dataWarehouse))
                             .list().getItems().stream()
                             .map(s -> editWithRetry(client.apps().statefulSets().inNamespace(namespace).withName(s.getMetadata().getName()), statefulSet -> {
@@ -878,7 +878,10 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                 .then(Mono.defer(() -> scale(tenant, dataWarehouse, 1)));
     }
 
-    /** Un {@code start} ne passe pas sur une montée en cours (409) ; sur une montée RATÉE il la défait : l'ancienne base repart. */
+    /**
+     * A {@code start} does not go through on an upgrade in progress (409); on a FAILED upgrade it undoes it: the old database
+     * starts again.
+     */
     private Mono<Void> abandonFailedUpgrade(Tenant tenant, DataWarehouse dataWarehouse) {
         return existingTarget(tenant, dataWarehouse)
                 .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
@@ -891,8 +894,9 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     /**
      * {@inheritDoc}
      *
-     * <p>Cluster adopté (promu) : l'opérateur monte la majeure ({@code spec.postgresql.version}, {@code spec.dockerImage}).
-     * Base gérée : un pas de {@link ManagedPostgresUpgrade#advance}, la cible étant la majeure de
+     * <p>Adopted cluster (promoted): the operator upgrades the major version ({@code spec.postgresql.version},
+     * {@code spec.dockerImage}).
+     * Managed database: one step of {@link ManagedPostgresUpgrade#advance}, the target being the major version of
      * {@code managed.images.postgresql}.</p>
      */
     @Override
@@ -928,11 +932,11 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     }
 
     /**
-     * Le gabarit re-rendu GARDE les images du StatefulSet existant (même nom de conteneur). L'image configurée
-     * ({@code managed.images.*}) vaut pour une base NEUVE : un volume PostgreSQL de majeure N ne démarre pas sous un
-     * serveur N+1 (« database files are incompatible with server »), et rien ne le monte tout seul. Changer la majeure
-     * d'une base existante est un geste explicite (dump/restore ou pg_upgrade), jamais l'effet de bord d'un start,
-     * d'un enableTls ou d'un enableMigrationAccount après un changement de réglage.
+     * The re-rendered template KEEPS the images of the existing StatefulSet (same container name). The configured
+     * image ({@code managed.images.*}) applies to a NEW database: a PostgreSQL volume of major N does not start
+     * under an N+1 server ("database files are incompatible with server"), and nothing upgrades it by itself.
+     * Changing the major version of an existing database is an explicit action (dump/restore or pg_upgrade),
+     * never the side effect of a start, of an enableTls or of an enableMigrationAccount after a setting change.
      */
     static io.fabric8.kubernetes.api.model.PodTemplateSpec keepImages(StatefulSet existing, io.fabric8.kubernetes.api.model.PodTemplateSpec rendered) {
         var old = existing.getSpec() == null || existing.getSpec().getTemplate() == null ? null : existing.getSpec().getTemplate().getSpec();
@@ -958,8 +962,9 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     }
 
     /**
-     * Le {@code PGDATA} suit l'image : une base montée de majeure (ADR 0100, addendum) vit dans {@code pgdata<N>}, et un pod
-     * re-rendu sur {@code pgdata} la ferait démarrer sur l'ancien répertoire, sous un serveur trop neuf.
+     * {@code PGDATA} follows the image: a database upgraded to a new major (ADR 0100, addendum) lives in {@code
+     * pgdata<N>}, and a pod re-rendered on {@code pgdata} would make it start on the old directory, under a
+     * server that is too new.
      */
     private static void keepPgdata(io.fabric8.kubernetes.api.model.Container existing, io.fabric8.kubernetes.api.model.Container rendered) {
         if (existing.getEnv() == null || rendered.getEnv() == null) {
@@ -1000,7 +1005,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         if (type == null) {
             // Refused rather than started on the volume's own (trusting) pg_hba.conf: the database stays as it is.
             String instanceType = ((ExternalDataWarehouseOptions) dataWarehouse.getOptions()).getInstanceType();
-            log.warn("Entrepôt géré {} : pg_hba.conf de la plateforme NON posé, type d'instance {} absent du catalogue — start refusé",
+            log.warn("Managed warehouse {}: platform pg_hba.conf NOT set, instance type {} missing from the catalog — start refused",
                     dataWarehouse.getId(), instanceType);
             throw SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException("instance_type", "a known instance type", instanceType);
         }
@@ -1021,7 +1026,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
             return statefulSet;
         });
         if (replaced[0]) {
-            log.info("Entrepôt géré {} : pg_hba.conf de la plateforme posé (boucle locale sans trust), gabarit du pod re-rendu, le StatefulSet relance son pod",
+            log.info("Managed warehouse {}: platform pg_hba.conf set (local loop without trust), pod template re-rendered, the StatefulSet restarts its pod",
                     dataWarehouse.getId());
         }
         return replaced[0];
@@ -1066,9 +1071,9 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         // certificate the row keeps. So the Secret is never replaced while it is ours (owned by this StatefulSet): the
         // first creation wins (409 for the other, which then reads it), and a Secret left by an attempt whose row was
         // not written is reused. Only a Secret that is NOT ours (another owner, unreadable) is replaced.
-        // 2026-11-12 : UNE lecture, et l'étranger n'est supprimé qu'à SA version. Avant, une seconde lecture voyait le
-        // Secret qu'un start concurrent venait de créer (le NÔTRE) et le supprimait comme étranger : les deux starts
-        // gardaient chacun leur clé (rouge intermittent de concurrentStartsAgreeOnOneMigrationPassword, même motif).
+        // 2026-11-12: ONE read, and the foreign one is only deleted at ITS version. Before, a second read saw the
+        // Secret that a concurrent start had just created (OURS) and deleted it as foreign: both starts
+        // kept each their own key (intermittent red of concurrentStartsAgreeOnOneMigrationPassword, same pattern).
         Secret currentTls = client.secrets().inNamespace(namespace).withName(tls).get();
         String pem = ownCertificate(currentTls, existing);
         if (pem == null && currentTls != null) {
@@ -1096,7 +1101,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
             statefulSet.getSpec().setTemplate(keepImages(statefulSet, rendered.getSpec().getTemplate()));
             return statefulSet;
         });
-        log.info("Entrepôt géré {} : TLS posé (Secret {}, gabarit du pod mis à jour, le StatefulSet relance son pod)", dataWarehouse.getId(), tls);
+        log.info("Managed warehouse {}: TLS set (Secret {}, pod template updated, the StatefulSet restarts its pod)", dataWarehouse.getId(), tls);
         return pem;
     }
 
@@ -1163,7 +1168,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
             statefulSet.getSpec().setTemplate(keepImages(statefulSet, rendered.getSpec().getTemplate()));
             return statefulSet;
         });
-        log.info("Entrepôt géré {} : compte de migration posé (Secret {}, conteneur accounts, le StatefulSet relance son pod si son gabarit change)",
+        log.info("Managed warehouse {}: migration account set (Secret {}, accounts container, the StatefulSet restarts its pod if its template changes)",
                 dataWarehouse.getId(), secretName);
         return password;
     }
@@ -1205,7 +1210,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                 if (e.getCode() != 409 || attempt >= EDIT_ATTEMPTS) {
                     throw e;
                 }
-                log.debug("StatefulSet modifié entre la lecture et le PATCH (409), tentative {}/{}", attempt, EDIT_ATTEMPTS);
+                log.debug("StatefulSet modified between the read and the PATCH (409), attempt {}/{}", attempt, EDIT_ATTEMPTS);
                 try {
                     Thread.sleep(20L * attempt);
                 } catch (InterruptedException ie) {
@@ -1241,9 +1246,10 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
 
     /** A deleted Secret may linger a moment (finalizers): its re-creation would then answer 409. */
     /**
-     * Retire un Secret ÉTRANGER lu une fois ({@code foreign}), à SA version seulement : s'il a changé entre-temps (un start
-     * concurrent l'a remplacé par le nôtre), la suppression est refusée (409) et rien n'est touché. Rend la valeur du
-     * Secret qui est alors le nôtre ({@code ours}), sinon {@code null} une fois l'étranger parti.
+     * Removes a FOREIGN Secret read once ({@code foreign}), at ITS version only: if it has changed in the
+     * meantime (a concurrent start replaced it with ours), the deletion is refused (409) and nothing is touched.
+     * Returns the value of the Secret which is then ours ({@code ours}), otherwise {@code null} once the foreign
+     * one is gone.
      */
     static String replaceForeignSecret(KubernetesClient client, String namespace, String name, Secret foreign,
                                        java.util.function.Function<Secret, String> ours) {
@@ -1276,7 +1282,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         }
     }
 
-    /** Arrêter = 0 réplique : le volume est gardé. */
+    /** Stopping = 0 replicas: the volume is kept. */
     @Override
     public Mono<Void> stop(Tenant tenant, DataWarehouse dataWarehouse) {
         if (isAdopted(dataWarehouse)) {
@@ -1288,7 +1294,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     @Override
     public Mono<Void> delete(Tenant tenant, DataWarehouse dataWarehouse, boolean purge) {
         if (isAdopted(dataWarehouse)) {
-            // ADR 0119 : seulement NOS objets (CR, politique, secrets, volumes si purge) ; la source n'est jamais touchée.
+            // ADR 0119: only OUR objects (CR, policy, secrets, volumes if purge); the source is never touched.
             return reachableTargetOrNothing(tenant, dataWarehouse, "suppression")
                     .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
                         ZalandoAdoptedCluster.remove(client, NamespaceUtils.targetNamespace(target), resourceName(dataWarehouse.getId()), purge);
@@ -1305,19 +1311,19 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     }
 
     /**
-     * {@code running} (réplique prête), {@code starting}, {@code stopped} (0 réplique voulue), {@code failed} (image
-     * introuvable, boucle de redémarrage, Secret absent), {@code unknown} (aucun StatefulSet).
+     * {@code running} (replica ready), {@code starting}, {@code stopped} (0 replicas wanted), {@code failed} (image
+     * not found, restart loop, missing Secret), {@code unknown} (no StatefulSet).
      */
     @Override
     public Mono<String> findStatus(Tenant tenant, DataWarehouse dataWarehouse) {
         if (isAdopted(dataWarehouse)) {
-            return reachableTargetOrNothing(tenant, dataWarehouse, "état")
+            return reachableTargetOrNothing(tenant, dataWarehouse, "state")
                     .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> ZalandoAdoptedCluster.status(
                             ZalandoAdoptedCluster.find(client, NamespaceUtils.targetNamespace(target), resourceName(dataWarehouse.getId()))))
                             .subscribeOn(Schedulers.boundedElastic()))
                     .defaultIfEmpty("unknown");
         }
-        return reachableTargetOrNothing(tenant, dataWarehouse, "état")
+        return reachableTargetOrNothing(tenant, dataWarehouse, "state")
                 .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
                     String namespace = NamespaceUtils.targetNamespace(target);
                     List<StatefulSet> sets = client.apps().statefulSets().inNamespace(namespace)
@@ -1331,7 +1337,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                 .defaultIfEmpty("unknown");
     }
 
-    // --- Cluster Zalando adopté (ADR 0119) --------------------------------------------------------
+    // --- Adopted Zalando cluster (ADR 0119) -------------------------------------------------------
 
     private static boolean isAdopted(DataWarehouse dataWarehouse) {
         return dataWarehouse.getOptions() instanceof PostgreSQLOptions options && options.isAdopted();
@@ -1351,7 +1357,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         }
         String storageClass = StringUtils.trimToNull(options.getStorageClass());
         if (storageClass == null) {
-            // Ceph RBD seulement : jamais le stockage local du noeud.
+            // Ceph RBD only: never the node's local storage.
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("storage_class"));
         }
         if (!STORAGE_CLASS.matcher(storageClass).matches()) {

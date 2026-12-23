@@ -29,15 +29,16 @@ import { toAgentConnections, toAgentEvents, toAppNotifications } from './live-ag
 import { useSeenNotifications } from './use-seen-notifications';
 
 /**
- * Coquille applicative des routes réelles : la même `AppShell` que le design lab, branchée sur
- * la session, le tenant de l'URL et le client API. Depuis le lot L5, chaque entrée de navigation
- * est un lien routé (`nav-targets.test.ts` le vérifie sur tout `NAV_GROUPS`).
+ * Application shell of the real routes: the same `AppShell` as the design lab, wired to
+ * the session, the URL's tenant and the API client. Since lot L5, each navigation entry
+ * is a routed link (`nav-targets.test.ts` checks it on all of `NAV_GROUPS`).
  *
- * Les entrées de portée `project` (`nav.ts` : vue d'ensemble, jobs, workflows, déclencheurs, connexions,
- * expériences, endpoints, IA du projet) vivent **sous un projet**, dans le bloc « Projet » de la barre
- * latérale : dans un projet, elles pointent sur ses URL. Hors projet, la barre latérale ne les liste pas
- * (« Aucun projet ouvert », « Reprendre … ») ; la palette ⌘K les garde, sur `/$tenant/<section>`, qui
- * redirige vers le dernier projet ouvert ou montre l'état vide d'un tenant sans projet (`ProjectResolver`).
+ * Entries of `project` scope (`nav.ts`: overview, jobs, workflows, triggers, connections,
+ * experiments, endpoints, project AI) live **under a project**, in the "Project" block of the
+ * sidebar: inside a project, they point to its URLs. Outside a project, the sidebar does not list them
+ * ("No project open", "Resume …"); the ⌘K palette keeps them, on `/$tenant/<section>`, which
+ * redirects to the last opened project or shows the empty state of a tenant without a project
+ * (`ProjectResolver`).
  */
 export function ConsoleShell({
   tenantId,
@@ -47,7 +48,7 @@ export function ConsoleShell({
   children,
 }: {
   tenantId: string;
-  /** Projet de l'URL (`/$tenant/projects/$projectId/…`) : active le sélecteur de projet. */
+  /** Project of the URL (`/$tenant/projects/$projectId/…`): activates the project selector. */
   projectId?: string;
   activeItem?: NavItemId;
   crumbs: Crumb[];
@@ -60,21 +61,21 @@ export function ConsoleShell({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [agentsOpen, setAgentsOpen] = useState(false);
 
-  // Le dernier projet ouvert est retenu (sur ce poste) pour les entrées hors projet.
+  // The last opened project is remembered (on this workstation) for the entries outside a project.
   useEffect(() => {
     if (projectId) rememberProject(tenantId, projectId);
   }, [tenantId, projectId]);
 
-  // Lus sur toute route : le sélecteur de projet ET la palette ⌘K (groupe « Projets ») s'en servent.
+  // Read on every route: the project selector AND the ⌘K palette ("Projects" group) use it.
   const projects = useQuery(projectsQuery(tenantId));
   const choices: ProjectChoice[] = (projects.data?.items ?? [])
     .filter((project): project is typeof project & { id: string } => Boolean(project.id))
     .map((project) => ({ id: project.id, name: project.name ?? project.id, badge: project.badge }));
-  // Changer de projet garde la section (déclencheurs et connexions compris : `nav-targets.ts` fait foi) ;
-  // depuis une entrée de l'organisation, on ouvre la vue d'ensemble du projet choisi.
+  // Changing project keeps the section (triggers and connections included: `nav-targets.ts` is authoritative);
+  // from an organization entry, the overview of the chosen project is opened.
   const section: ProjectSection = (activeItem && projectSectionOf(activeItem)) ?? 'overview';
-  // Posé sur TOUTE route (retour de Vincent du 2026-11-04) : le bloc « Projet » de la barre latérale dit
-  // aussi « aucun projet ouvert » et propose d'en choisir un. `openProject` n'existe que dans un projet.
+  // Set on EVERY route (feedback from Vincent of 2026-11-04): the "Project" block of the sidebar also says
+  // "no project open" and offers to choose one. `openProject` exists only inside a project.
   const openProject = projectId
     ? (choices.find((choice) => choice.id === projectId) ?? { id: projectId, name: projectId })
     : undefined;
@@ -93,7 +94,7 @@ export function ConsoleShell({
     onShowAll: () => void navigate({ to: `/${tenantId}/projects` }),
   };
 
-  // ADR 0089 : « Abonnement » n'existe que pour l'administrateur de la plateforme d'une installation self-hosted.
+  // ADR 0089: "Subscription" exists only for the platform administrator of a self-hosted installation.
   const { isPlatformAdmin } = usePlatformAdmin();
   const subscriptionShown = showsSubscription(isPlatformAdmin);
   const hrefFor = (id: NavItemId) =>
@@ -103,10 +104,10 @@ export function ConsoleShell({
 
   const paletteRouting: PaletteRouting = {
     hrefFor,
-    // Une cible porteuse d'une query (`/search?q=`) passe par `href` : `to` ne prend qu'un chemin.
+    // A target carrying a query (`/search?q=`) goes through `href`: `to` only takes a path.
     onNavigate: (href) => void (href.includes('?') ? navigate({ href }) : navigate({ to: href })),
     newProjectHref: `/${tenantId}/projects/new`,
-    // ADR 0102 : « Nouveau workflow » ouvre l'éditeur de graphe ; hors projet, il fait choisir le projet.
+    // ADR 0102: "New workflow" opens the graph editor; outside a project, it makes the user choose one.
     newWorkflowHref: projectId
       ? `${projectHref(tenantId, projectId)}/workflows/editor`
       : `/${tenantId}/workflows/editor`,
@@ -118,9 +119,9 @@ export function ConsoleShell({
     projects: choices.map((choice) => ({ ...choice, href: projectHref(tenantId, choice.id, section) })),
   };
 
-  // `GET /tenants` (TOUS les locataires) est réservée à l'administrateur de la plateforme : un autre
-  // utilisateur y prend 403, que le navigateur journalise en erreur à chaque écran (« Failed to load
-  // resource », dev 2026-10-15). On ne la demande donc qu'à lui ; les autres voient leur locataire.
+  // `GET /tenants` (ALL tenants) is reserved to the platform administrator: another user gets
+  // a 403 there, which the browser logs as an error on each screen ("Failed to load
+  // resource", dev 2026-10-15). So we request it only for them; the others see their tenant.
   const tenants = useQuery({ ...tenantsQuery(), enabled: isPlatformAdmin });
   const known: Tenant[] = (tenants.data ?? [])
     .filter((tenant): tenant is { id: string; name: string; realm: string } =>
@@ -133,10 +134,10 @@ export function ConsoleShell({
     realm: session?.realm ?? tenantId,
   };
 
-  // Notifications et agents : poussées par le websocket `/push` (repli : `GET /notifications`
-  // toutes les 4 s, voir `notificationsQuery`) ; les agents sont les identités machine du tenant,
-  // « en ligne » si elles ont agi récemment. C'est ce qui allume le badge de l'acte 7 pendant que
-  // l'agent parle.
+  // Notifications and agents: pushed by the `/push` websocket (fallback: `GET /notifications`
+  // every 4 s, see `notificationsQuery`); the agents are the tenant's machine identities,
+  // "online" if they acted recently. This is what lights the act 7 badge while
+  // the agent is talking.
   useNotificationsPush(tenantId);
   const now = new Date();
   const notificationsFeed = useQuery(notificationsQuery(tenantId));
@@ -148,9 +149,9 @@ export function ConsoleShell({
   const agentEvents = toAgentEvents(feed, now);
   const markAllRead = () => markFeedRead(feed);
 
-  // F9.11 : la marque blanche du locataire (nom, logo, couleur principale) ; sans elle, graal.
+  // F9.11: the tenant's white label (name, logo, primary color); without it, graal.
   const branding = useBranding(tenantId);
-  // Derrière elle, la marque du thème de déploiement (`GRAAL_THEME_URL`), sinon celle de graal.
+  // Behind it, the brand of the deployment theme (`GRAAL_THEME_URL`), otherwise graal's.
   const deployed = useDeploymentBrand();
 
   return (
@@ -167,15 +168,15 @@ export function ConsoleShell({
         now={now}
         {...(activeItem ? { activeItem } : {})}
         navHrefFor={hrefFor}
-        // Lot L08 : une entrée qui exige un droit sur le locataire (passerelle, politiques) est masquée sans lui.
-        // ADR 0089 : une entrée `self-hosted-platform` est masquée hors de ce cas (rien n'est rendu).
+        // Lot L08: an entry that requires a permission on the tenant (gateway, policies) is hidden without it.
+        // ADR 0089: a `self-hosted-platform` entry is hidden outside that case (nothing is rendered).
         navGuard={(item, node) =>
           item.scope === 'self-hosted-platform' ? (
             subscriptionShown ? (
               node
             ) : null
           ) : item.scope === 'platform' ? (
-            // ADR 0120 (D4) : la politique des moteurs de magasins n'existe que pour l'administrateur de la plateforme.
+            // ADR 0120 (D4): the store engine policy exists only for the platform administrator.
             isPlatformAdmin ? (
               node
             ) : null

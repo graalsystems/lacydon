@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * La galerie de gabarits low-code du mock — copie des deux gabarits LIVRÉS avec graal-api
- * (`backend/app/src/main/resources/lowcode/templates/<nom>/<version>/{metadata,template}.json`,
- * 2026-10-06), plus une version 0.9.0 de `moyenne-par-groupe-s3` (sans partitionnement) pour que le
- * choix de version ait quelque chose à montrer. Le rendu suit `LowCodeManager#fill` : il se fait dans
- * l'ARBRE JSON — une valeur `"{{ nom }}"` entière est remplacée par la valeur typée (un tableau reste
- * un tableau), jamais par substitution de texte.
+ * The mock's low-code template gallery — a copy of the two templates SHIPPED with graal-api
+ * (`backend/app/src/main/resources/lowcode/templates/<name>/<version>/{metadata,template}.json`,
+ * 2026-10-06), plus a version 0.9.0 of `average-per-group-s3` (without partitioning) so that the
+ * version choice has something to show. Rendering follows `LowCodeManager#fill`: it is done in
+ * the JSON TREE — a whole `"{{ name }}"` value is replaced by the typed value (an array stays
+ * an array), never by text substitution.
  */
 export type TemplateParameter = {
   name: string;
@@ -59,7 +59,7 @@ const COMMON: TemplateParameter[] = [
 ];
 
 const read = {
-  id: 'lecture',
+  id: 'read',
   type: 'read',
   dependency: [],
   params: {
@@ -71,7 +71,7 @@ const read = {
 };
 
 const FILTER: MockTemplate = {
-  name: 'filtrer-parquet-s3',
+  name: 'filter-parquet-s3',
   version: '1.0.0',
   description:
     'Read a Parquet dataset from a bucket, keep the rows where a column equals a value, write the result as Parquet in the same bucket.',
@@ -92,19 +92,19 @@ const FILTER: MockTemplate = {
     },
   ],
   template: {
-    id: 'filtrer-parquet-s3',
+    id: 'filter-parquet-s3',
     tasks: [
       read,
       {
-        id: 'filtre',
+        id: 'filter',
         type: 'filter',
-        dependency: ['lecture'],
+        dependency: ['read'],
         params: { type: 'and', conditions: [{ type: 'equal', left: '{{ column }}', right: '{{ value }}' }] },
       },
       {
-        id: 'ecriture',
+        id: 'write',
         type: 'write',
-        dependency: ['filtre'],
+        dependency: ['filter'],
         params: {
           type: 'file',
           connector: S3('{{ bucket }}'),
@@ -133,27 +133,27 @@ const meanParameters: TemplateParameter[] = [
     name: 'output_path',
     type: 'string',
     description: 'Prefix where the aggregated dataset is written (overwritten).',
-    example: 'curated/consommation_moyenne_par_region',
+    example: 'curated/average_consumption_by_region',
   },
 ];
 
 const meanTemplate = (partitioned: boolean) => ({
-  id: 'moyenne-par-groupe-s3',
+  id: 'average-per-group-s3',
   tasks: [
     read,
     {
-      id: 'moyenne',
+      id: 'average',
       type: 'aggregation',
-      dependency: ['lecture'],
+      dependency: ['read'],
       params: {
         group_columns: ['{{ group_column }}'],
         aggregations: [{ type: 'mean', columns: ['{{ measure_column }}'] }],
       },
     },
     {
-      id: 'ecriture',
+      id: 'write',
       type: 'write',
-      dependency: ['moyenne'],
+      dependency: ['average'],
       params: {
         type: 'file',
         connector: S3('{{ bucket }}'),
@@ -169,7 +169,7 @@ const meanTemplate = (partitioned: boolean) => ({
 });
 
 const MEAN: MockTemplate = {
-  name: 'moyenne-par-groupe-s3',
+  name: 'average-per-group-s3',
   version: '1.0.0',
   description:
     'Read a Parquet dataset from a bucket, compute the mean of a measure for each value of a grouping column, write the result as Parquet partitioned by that column.',
@@ -187,7 +187,7 @@ const MEAN_OLD: MockTemplate = {
 
 export const TEMPLATES: MockTemplate[] = [FILTER, MEAN_OLD, MEAN];
 
-/** Ordre des versions de `LowCodeManager.VERSIONS` : par segments numériques. */
+/** Order of the versions of `LowCodeManager.VERSIONS`: by numeric segments. */
 export const compareVersions = (a: string, b: string) => {
   const left = a.split('.');
   const right = b.split('.');
@@ -218,7 +218,7 @@ const typeOk = (parameter: TemplateParameter, value: unknown) => {
   }
 };
 
-/** Le rendu, ou la raison du refus (400 `TEMPLATE_INVALID_VALUES` au backend). */
+/** The rendering, or the reason for refusal (400 `TEMPLATE_INVALID_VALUES` in the backend). */
 export function renderTemplate(
   template: MockTemplate,
   values: unknown,
@@ -250,9 +250,9 @@ type Task = { id?: unknown; type?: unknown; dependency?: unknown; params?: Recor
 type Column = { name: string; type: string };
 
 /**
- * Le rapport de `verify` du moteur : `[schéma par tâche, frameworks]` (`full_dag_check`). Le mock en
- * calcule une approximation pour les tâches des gabarits ; une lecture sans `structure` ou une
- * colonne inconnue est refusée en 400, comme `SchemaVisitor`.
+ * The report of the engine's `verify`: `[schema per task, frameworks]` (`full_dag_check`). The mock
+ * computes an approximation of it for the template tasks; a read without `structure` or an
+ * unknown column is refused with 400, like `SchemaVisitor`.
  */
 export function verifyDag(dag: unknown): { report: unknown } | { problem: string } {
   const tasks = (dag as { tasks?: unknown } | null)?.tasks;

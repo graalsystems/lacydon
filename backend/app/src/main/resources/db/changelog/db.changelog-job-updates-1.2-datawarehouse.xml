@@ -6,12 +6,12 @@
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.2-datawarehouse.xml">
 
     <!--
-    ADR 0020 §3 / ADR 0021 D-O12 (2026-10-01) : un entrepôt `trino` est un SCHÉMA du Trino de la
-    plateforme. Il n'a ni infrastructure (aucun déploiement), ni identité, ni compte
-    d'administration (graal-api s'authentifie lui-même auprès de Trino). Ces quatre colonnes étaient
-    NOT NULL, et le contrat ne les exige pas : `POST /datawarehouses` de type trino sortait en
-    500 « Value for parameter infrastructure_id must not be null » (mesuré sur la pile locale).
-    Additif : on relâche une contrainte, aucune donnée n'est modifiée.
+    ADR 0020 §3 / ADR 0021 D-O12 (2026-10-01): a `trino` warehouse is a SCHEMA of the platform's
+    Trino. It has neither infrastructure (no deployment), nor identity, nor admin
+    account (graal-api authenticates itself to Trino). These four columns were
+    NOT NULL, and the contract does not require them: `POST /datawarehouses` of type trino ended in
+    500 "Value for parameter infrastructure_id must not be null" (measured on the local stack).
+    Additive: a constraint is relaxed, no data is modified.
     -->
     <changeSet author="graal" id="updates-1.2-datawarehouse-nullable-engine-columns">
         <dropNotNullConstraint tableName="datawarehouse" columnName="infrastructure_id" columnDataType="VARCHAR(255)"/>

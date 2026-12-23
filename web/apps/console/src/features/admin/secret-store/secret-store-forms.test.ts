@@ -46,7 +46,7 @@ const errorsOf = (store: SecretStore, values: Record<string, unknown>) => {
 };
 
 describe('secret-store-forms (ADR 0095)', () => {
-  it('ne propose que les fournisseurs admis, et l’identité ambiante seulement si la plateforme l’ouvre', () => {
+  it('only offers the allowed providers, and the ambient identity only if the platform opens it', () => {
     expect(offeredProviders({ ...DATABASE, providers: ['hashicorp-vault'] })).toEqual(['hashicorp-vault']);
     expect(offeredAuths('azure-key-vault', DATABASE)).toEqual(['client-secret']);
     expect(offeredAuths('azure-key-vault', { ...DATABASE, ambient_identity: true })).toEqual([
@@ -56,14 +56,14 @@ describe('secret-store-forms (ADR 0095)', () => {
     expect(offeredAuths('aws-secrets-manager', DATABASE)).toEqual(['access-key']);
   });
 
-  it('ne pré-remplit jamais un identifiant, seulement les paramètres du coffre désigné', () => {
+  it('never prefills a credential, only the parameters of the designated vault', () => {
     const values = secretStoreValues(AZURE);
     expect(values['provider']).toBe('azure-key-vault');
     expect(values['azure_vault_url']).toBe('https://kv.vault.azure.net');
     expect(values['azure_client_secret']).toBe('');
   });
 
-  it('un identifiant déjà posé n’est plus obligatoire ; à la première désignation, si', () => {
+  it('an already set credential is no longer mandatory; on first designation, it is', () => {
     const azure = { ...secretStoreValues(AZURE) };
     expect(errorsOf(AZURE, azure)).toEqual({});
     const fresh = {
@@ -77,7 +77,7 @@ describe('secret-store-forms (ADR 0095)', () => {
     expect(fields[0]?.description).toBe('secretStore.fields.credentialKept');
   });
 
-  it('refuse une adresse Vault ou une URL de coffre qui n’est pas en https', () => {
+  it('refuses a Vault address or vault URL that is not https', () => {
     const vault = {
       ...secretStoreValues(DATABASE),
       provider: 'hashicorp-vault',
@@ -87,7 +87,7 @@ describe('secret-store-forms (ADR 0095)', () => {
     expect(errorsOf(DATABASE, vault)).toEqual({ hashicorp_address: 'invalid' });
   });
 
-  it('n’envoie que les champs de la méthode choisie, et les seuls identifiants saisis', () => {
+  it('only sends the fields of the chosen method, and only the credentials typed', () => {
     const input = toSecretStoreInput({
       ...secretStoreValues(DATABASE),
       provider: 'hashicorp-vault',
@@ -95,7 +95,7 @@ describe('secret-store-forms (ADR 0095)', () => {
       hashicorp_address: 'https://vault.example.com',
       hashicorp_role_id: 'role',
       hashicorp_secret_id: 'sid',
-      hashicorp_token: 'jeton-d-une-autre-methode',
+      hashicorp_token: 'token-of-another-method',
     });
     expect(input).toEqual({
       provider: 'hashicorp-vault',
@@ -106,7 +106,7 @@ describe('secret-store-forms (ADR 0095)', () => {
     expect(toSecretStoreInput(secretStoreValues(AZURE)).credentials).toBeUndefined();
   });
 
-  it('traduit les refus nommés et place SECRET_STORE_INVALID sur le champ qu’il nomme', () => {
+  it('translates the explicit refusals and places SECRET_STORE_INVALID on the field it names', () => {
     const map = secretStoreServerError(t, 'hashicorp-vault');
     const invalid = new ApiError(400, {
       code: 'SECRET_STORE_INVALID',

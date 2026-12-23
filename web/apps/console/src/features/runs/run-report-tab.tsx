@@ -32,8 +32,8 @@ import {
 } from './run-report-api';
 
 /**
- * Issue normalisée d'une étape. Pas `StatusBadge` : le pattern (gelé) ne connaît que les états d'un
- * RUN. Même grille de teintes (`STATUS_TONES`) et une icône par issue : la couleur n'est jamais seule.
+ * Normalized outcome of a step. Not `StatusBadge`: the pattern (frozen) only knows the states of a
+ * RUN. Same hue grid (`STATUS_TONES`) and one icon per outcome: color is never alone.
  */
 const TONES: Record<
   RunOutcome,
@@ -62,9 +62,9 @@ const show = (value: string | number | undefined) =>
   value === undefined || value === '' ? '—' : String(value);
 
 /**
- * Onglet « Rapport » d'un run (lot L4) : `GET …/report`, ce que le run a DÉCLARÉ, étape par étape,
- * quel que soit son outil (le producteur n'est qu'un libellé). Étapes en échec d'abord. Un run sans
- * rapport (`available: false`) : l'état vide, qui dit comment en émettre un.
+ * "Report" tab of a run (lot L4): `GET …/report`, what the run DECLARED, step by step,
+ * whatever its tool (the producer is only a label). Failed steps first. A run without a
+ * report (`available: false`): the empty state, which says how to emit one.
  */
 export function RunReportTab({
   tenantId,
@@ -76,7 +76,7 @@ export function RunReportTab({
   tenantId: string;
   jobId: string;
   runId: string;
-  /** Run en échec : l'état vide renvoie aux Logs, où est la cause (retour de Vincent, 2026-11-06). */
+  /** Failed run: the empty state points to Logs, where the cause is (feedback from Vincent, 2026-11-06). */
   failed?: boolean;
   onShowLogs?: () => void;
 }) {

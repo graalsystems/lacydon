@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Validation d'une expression cron, à 5 champs (`min h jour mois jour-semaine`) ou 6 (avec les
- * secondes en tête, forme Quartz/Spring utilisée par `CronSchedule` du contrat).
+ * Validation of a cron expression, with 5 fields (`min h day month weekday`) or 6 (with
+ * seconds first, the Quartz/Spring form used by the contract `CronSchedule`).
  *
- * Pourquoi ce fichier existe : le legacy déclarait `cron_expression: ['']`, un champ texte libre
- * sans aucun validateur (`vague-1/workflows-liste-et-nouveau.md`, « pièges du legacy »). Un cron
- * invalide partait donc en production sans un mot. Ici, il ne passe pas le formulaire.
+ * Why this file exists: the legacy declared `cron_expression: ['']`, a free text field
+ * with no validator (`vague-1/workflow-list-and-creation.md`, "legacy pitfalls"). An invalid
+ * cron therefore went to production without a word. Here, it does not pass the form.
  *
- * Non couvert volontairement : `L`, `W`, `#`, `LW` (Quartz) — le périmètre v1 n'en a pas besoin et
- * les accepter sans les interpréter donnerait une fausse impression de validation.
+ * Deliberately not covered: `L`, `W`, `#`, `LW` (Quartz) — the v1 scope does not need them and
+ * accepting them without interpreting them would give a false impression of validation.
  */
 export type CronProblem = { field: string; reason: 'range' | 'syntax' } | { field: '*'; reason: 'count' };
 
@@ -27,7 +27,7 @@ const DAY_OF_WEEK: FieldRule = { name: 'dayOfWeek', min: 0, max: 7, names: DAYS,
 const FIVE = [MINUTE, HOUR, DAY_OF_MONTH, MONTH, DAY_OF_WEEK];
 const SIX = [SECOND, ...FIVE];
 
-/** `null` = expression valide. Sinon, de quoi construire un message traduit. */
+/** `null` = valid expression. Otherwise, what is needed to build a translated message. */
 export function validateCron(expression: string): CronProblem | null {
   const parts = expression.trim().split(/\s+/u).filter(Boolean);
   if (parts.length !== 5 && parts.length !== 6) return { field: '*', reason: 'count' };
@@ -64,7 +64,7 @@ function validateItem(item: string, rule: FieldRule): 'range' | 'syntax' | null 
   return end < start ? 'range' : null;
 }
 
-/** Un nombre, ou la raison pour laquelle ce n'en est pas un : hors bornes (`range`) ou illisible. */
+/** A number, or the reason why it is not one: out of bounds (`range`) or unreadable. */
 function toNumber(token: string, rule: FieldRule): number | 'range' | 'syntax' {
   if (/^\d+$/u.test(token)) {
     const value = Number(token);

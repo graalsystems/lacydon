@@ -48,28 +48,28 @@ import {
 import type { FieldSpec } from '@/components/patterns';
 
 /**
- * Registre des nœuds de l'éditeur bas-code — **figé ici, faute de contrat**.
+ * Registry of the low-code editor nodes — **frozen here, for lack of a contract**.
  *
- * Le schéma `Graph` de `merged.yaml` n'a aucun champ pour les nœuds : ni catalogue de types, ni
- * paramètres, ni même `nodes`/`edges`. Le legacy rangeait tout dans `metadata.flow`, et la
- * palette vivait dans `low-code-ui`, un front séparé. Ce registre reprend les huit types que la
- * console connaissait (clés `editor.nodes.*` de l'i18n), plus, depuis le 2026-09-28, une boîte par
- * tâche de préparation du moteur (`lowcode/src/etl/dag/schemas/transforms.py` et les tâches
- * `order`, `distinct`, `rename`, `drop` qui n'en avaient pas) : c'est un choix de produit assumé,
- * pas une lecture du contrat. Le jour où le contrat expose un catalogue, ce fichier disparaît.
+ * The `Graph` schema of `merged.yaml` has no field for nodes: no type catalog, no
+ * parameters, not even `nodes`/`edges`. The legacy stored everything in `metadata.flow`, and the
+ * palette lived in `low-code-ui`, a separate front end. This registry takes up the eight types the
+ * console knew (i18n `editor.nodes.*` keys), plus, since 2026-09-28, one box per
+ * preparation task of the engine (`lowcode/src/etl/dag/schemas/transforms.py` and the tasks
+ * `order`, `distinct`, `rename`, `drop` which had none): this is a deliberate product choice,
+ * not a reading of the contract. The day the contract exposes a catalog, this file disappears.
  *
- * Lot L07 (2026-10-11) : les connecteurs et la tâche `expect` du moteur ont chacun leur boîte —
- * lecture et écriture SQL (cinq SGBD), SFTP, HDFS, API REST, SAS, JSON, Iceberg, CDC PostgreSQL,
- * contrôles qualité. Leur conversion vit dans `connectors.ts` (et `quality.ts` pour `expect`).
+ * Lot L07 (2026-10-11): the engine's connectors and `expect` task each have their box —
+ * SQL read and write (five DBMSs), SFTP, HDFS, REST API, SAS, JSON, Iceberg, PostgreSQL CDC,
+ * quality checks. Their conversion lives in `connectors.ts` (and `quality.ts` for `expect`).
  *
- * Même forme que `features/jobs/job-types.ts` : un registre, des `FieldSpec`, aucun `<input>`.
+ * Same shape as `features/jobs/job-types.ts`: a registry, `FieldSpec`s, no `<input>`.
  */
 export type NodeKind = 'source' | 'transform' | 'sink';
 
 /**
- * Paramètres connus d'un nœud. Union fermée, et pas `string` : c'est ce qui garantit qu'un
- * paramètre a toujours son libellé traduit (`editor.fields.<clé>`) — un `t()` sur une clé
- * calculée ne compile que si la clé est dans le catalogue i18n.
+ * Known parameters of a node. Closed union, not `string`: this is what guarantees that a
+ * parameter always has its translated label (`editor.fields.<key>`) — a `t()` on a computed
+ * key only compiles if the key is in the i18n catalog.
  */
 export const NODE_PARAM_KEYS = [
   'path',
@@ -83,7 +83,7 @@ export const NODE_PARAM_KEYS = [
   'aggregations',
   'mode',
   'partitionBy',
-  // Nœuds de préparation (2026-09-28) : une clé par paramètre du moteur.
+  // Preparation nodes (2026-09-28): one key per engine parameter.
   'sortBy',
   'oldName',
   'newName',
@@ -109,7 +109,7 @@ export const NODE_PARAM_KEYS = [
   'separator',
   'operation',
   'part',
-  // Connecteurs et contrôles qualité (lot L07, 2026-10-11).
+  // Connectors and quality checks (lot L07, 2026-10-11).
   'dbms',
   'host',
   'port',
@@ -147,8 +147,8 @@ export const NODE_PARAM_KEYS = [
   'publication',
   'create',
   'checks',
-  // Lot « fonctions » (2026-10-27) : fenêtres glissantes, dédoublonnage ordonné,
-  // expressions régulières, lecture de dates, discrétisation.
+  // "Functions" lot (2026-10-27): sliding windows, ordered deduplication,
+  // regular expressions, date parsing, discretization.
   'offset',
   'size',
   'pattern',
@@ -157,7 +157,7 @@ export const NODE_PARAM_KEYS = [
   'dateFormat',
   'edges',
   'labels',
-  // Magasins gérés non SQL (ADR 0120, 2026-11-14) : le connecteur ne porte que l'id d'une connexion du projet.
+  // Managed non-SQL stores (ADR 0120, 2026-11-14): the connector only carries the id of a project connection.
   'connection',
   'neo4jMode',
   'label',
@@ -202,7 +202,7 @@ export type NodeTypeId =
   | 'aggregate'
   | 'writeParquet'
   | 'writeTable'
-  // Préparation de données (2026-09-28) : les tâches du moteur qui n'avaient pas de boîte.
+  // Data preparation (2026-09-28): the engine tasks that had no box.
   | 'sort'
   | 'distinct'
   | 'rename'
@@ -220,7 +220,7 @@ export type NodeTypeId =
   | 'explode'
   | 'string'
   | 'datePart'
-  // Connecteurs et contrôles qualité (lot L07, 2026-10-11).
+  // Connectors and quality checks (lot L07, 2026-10-11).
   | 'readSftp'
   | 'writeSftp'
   | 'readHdfs'
@@ -233,12 +233,12 @@ export type NodeTypeId =
   | 'writeIceberg'
   | 'readCdc'
   | 'expect'
-  // Lot « fonctions » (2026-10-27).
+  // Lot "functions" (2026-10-27).
   | 'deduplicate'
   | 'regex'
   | 'dateParse'
   | 'bin'
-  // Magasins gérés non SQL (ADR 0120, 2026-11-14) : lecture et écriture par moteur.
+  // Managed non-SQL stores (ADR 0120, 2026-11-14): read and write per engine.
   | 'readNeo4j'
   | 'writeNeo4j'
   | 'readQdrant'
@@ -252,7 +252,7 @@ export type NodeTypeDescriptor = {
   id: NodeTypeId;
   kind: NodeKind;
   icon: LucideIcon;
-  /** Paramètres du nœud, décrits — jamais rendus à la main. `t` arrive de l'écran. */
+  /** Parameters of the node, described — never rendered by hand. `t` comes from the screen. */
   fields: (t: (key: string) => string) => FieldSpec[];
   defaults: NodeParams;
 };
@@ -270,7 +270,7 @@ const text = (
   ...extra,
 });
 
-/** Liste déroulante : chaque valeur est une valeur du moteur, son libellé est traduit. */
+/** Drop-down list: each value is an engine value, its label is translated. */
 const choice = (name: NodeParamKey, t: (key: string) => string, values: readonly string[]): FieldSpec => ({
   name,
   kind: 'select',
@@ -279,8 +279,8 @@ const choice = (name: NodeParamKey, t: (key: string) => string, values: readonly
 });
 
 /**
- * Liste déroulante dont chaque valeur se lit telle quelle (un format de date `JJ/MM/AAAA`
- * n'a rien à traduire) ; l'aide du champ dit ce qu'elle signifie.
+ * Drop-down list whose values are read as is (a date format `JJ/MM/AAAA`
+ * has nothing to translate); the field help says what it means.
  */
 const literalChoice = (
   name: NodeParamKey,
@@ -294,7 +294,7 @@ const literalChoice = (
   options: values.map((value) => ({ value, label: value })),
 });
 
-/** Champ texte avec son aide (`editor.fields.<clé>Help`) : la syntaxe attendue est dite. */
+/** Text field with its help (`editor.fields.<key>Help`): the expected syntax is stated. */
 const helped = (name: NodeParamKey, t: (key: string) => string, placeholder: string, wide = true) =>
   text(name, t, wide, { description: t(`editor.fields.${name}Help`), placeholder });
 
@@ -303,18 +303,18 @@ export const WINDOW_FUNCTIONS = [
   'rank',
   'dense_rank',
   'cumulative_sum',
-  // 2026-10-27 : décalages et fenêtres glissantes (en lignes).
+  // 2026-10-27: offsets and sliding windows (in rows).
   'lag',
   'lead',
   'rolling_sum',
   'rolling_mean',
 ] as const;
-/** Fonctions de fenêtre qui lisent une colonne ; celles qui prennent un décalage ; une taille. */
+/** Window functions that read a column; those that take an offset; a size. */
 export const WINDOW_WITH_COLUMN = ['cumulative_sum', 'lag', 'lead', 'rolling_sum', 'rolling_mean'] as const;
 export const WINDOW_WITH_OFFSET = ['lag', 'lead'] as const;
 export const WINDOW_WITH_SIZE = ['rolling_sum', 'rolling_mean'] as const;
 export const REGEX_OPERATIONS = ['extract', 'replace'] as const;
-/** `DateFormat` du moteur (`schemas/enums.py`) : liste fermée, affichée telle quelle. */
+/** The engine's `DateFormat` (`schemas/enums.py`): closed list, displayed as is. */
 export const DATE_FORMATS = [
   'DD/MM/YYYY',
   'DD-MM-YYYY',
@@ -332,15 +332,15 @@ export const DATE_PARTS = ['year', 'quarter', 'month', 'day'] as const;
 export const NULL_HANDLING = ['any', 'all'] as const;
 export const YES_NO = ['false', 'true'] as const;
 
-// Valeurs fermées du moteur (lot L07) : `schemas/enums.py` et `codegen.py`.
-/** Les cinq SGBD de `SQL_URL_PATTERN` : `<sgbd>://<hôte>`. */
+// Closed values of the engine (lot L07): `schemas/enums.py` and `codegen.py`.
+/** The five DBMSs of `SQL_URL_PATTERN`: `<dbms>://<host>`. */
 export const DBMS = ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle'] as const;
 export type Dbms = (typeof DBMS)[number];
-/** `SslMode` ; `default` = champ absent du DAG (défaut du pilote), jamais émis. */
+/** `SslMode`; `default` = field absent from the DAG (driver default), never emitted. */
 export const SSL_CHOICES = ['default', 'disable', 'require', 'verify'] as const;
 export const SQL_WRITE_MODES = ['overwrite', 'append'] as const;
 export const ICEBERG_WRITE_MODES = ['append', 'overwrite', 'merge'] as const;
-/** Formats d'un fichier distant (SFTP, HDFS) : lecture, puis écriture (`sas7bdat` se lit seulement). */
+/** Formats of a remote file (SFTP, HDFS): read, then write (`sas7bdat` is read-only). */
 export const READ_FORMATS = ['csv', 'parquet', 'json', 'sas7bdat'] as const;
 export const WRITE_FORMATS = ['csv', 'parquet', 'json'] as const;
 /** `SasEncoding`. */
@@ -348,13 +348,13 @@ export const SAS_ENCODINGS = ['infer', 'utf-8', 'latin-1', 'cp1252'] as const;
 export const PAGINATIONS = ['none', 'page', 'offset', 'cursor', 'link'] as const;
 export const HTTP_AUTHS = ['none', 'bearer', 'basic', 'header'] as const;
 
-const SECRET_PLACEHOLDER = '${secret:identifiant}';
+const SECRET_PLACEHOLDER = '${secret:identifier}';
 
-/** Référence de secret : le champ porte `${secret:<id>}`, jamais une valeur (dette 34). */
+/** Secret reference: the field carries `${secret:<id>}`, never a value (debt 34). */
 const secretRef = (name: NodeParamKey, t: (key: string) => string): FieldSpec =>
   text(name, t, true, { description: t(`editor.fields.${name}Help`), placeholder: SECRET_PLACEHOLDER });
 
-/** Champ visible pour certaines valeurs d'un autre champ seulement. */
+/** Field visible only for certain values of another field. */
 const when = (field: FieldSpec, name: NodeParamKey, values: readonly string[]): FieldSpec => ({
   ...field,
   visibleWhen: (current) => values.includes(String(current[name] ?? '')),
@@ -363,13 +363,13 @@ const when = (field: FieldSpec, name: NodeParamKey, values: readonly string[]): 
 const structureField = (t: (key: string) => string) =>
   text('structure', t, true, {
     description: t('editor.fields.structureHelp'),
-    placeholder: 'id:int64, nom:str, montant:double',
+    placeholder: 'id:int64, nom:str, amount:double',
   });
 
-/** Base SQL : les champs d'une lecture comme d'une écriture (connecteur `sql`, objet `jdbc`). */
+/** SQL database: the fields of both a read and a write (`sql` connector, `jdbc` object). */
 const sqlFields = (t: (key: string) => string): FieldSpec[] => [
   choice('dbms', t, DBMS),
-  text('host', t, true, { placeholder: 'pg.exemple.internal' }),
+  text('host', t, true, { placeholder: 'pg.example.internal' }),
   helped('port', t, '5432', false),
   helped('database', t, 'conso', false),
   helped('schema', t, 'public', false),
@@ -390,9 +390,9 @@ const SQL_DEFAULTS: NodeParams = {
   sslMode: 'default',
 };
 
-/** SFTP : l'empreinte de la clé d'hôte est obligatoire, mot de passe OU clé privée. */
+/** SFTP: the host key fingerprint is mandatory, password OR private key. */
 const sftpFields = (t: (key: string) => string): FieldSpec[] => [
-  text('host', t, true, { placeholder: 'sftp.exemple.fr' }),
+  text('host', t, true, { placeholder: 'sftp.example.com' }),
   text('port', t),
   text('user', t),
   secretRef('password', t),
@@ -409,12 +409,12 @@ const SFTP_DEFAULTS: NodeParams = {
 };
 
 const hdfsFields = (t: (key: string) => string): FieldSpec[] => [
-  text('namenode', t, true, { placeholder: 'namenode.exemple.internal' }),
+  text('namenode', t, true, { placeholder: 'namenode.example.internal' }),
   text('httpPort', t),
   text('rpcPort', t),
   { ...choice('kerberos', t, YES_NO), description: t('editor.fields.kerberosHelp') },
   when(helped('user', t, 'hdfs', false), 'kerberos', ['false', '']),
-  when(helped('servicePrincipal', t, 'nn/_HOST@EXEMPLE.FR'), 'kerberos', ['true']),
+  when(helped('servicePrincipal', t, 'nn/_HOST@EXAMPLE.COM'), 'kerberos', ['true']),
 ];
 const HDFS_DEFAULTS: NodeParams = {
   namenode: '',
@@ -425,7 +425,7 @@ const HDFS_DEFAULTS: NodeParams = {
   servicePrincipal: '',
 };
 
-/** Chemin et format d'un fichier distant ; `encoding` pour SAS, `lines` pour JSON. */
+/** Path and format of a remote file; `encoding` for SAS, `lines` for JSON. */
 const remoteFile = (t: (key: string) => string, formats: readonly string[]): FieldSpec[] => [
   helped('path', t, '/depot/normales.csv'),
   choice('format', t, formats),
@@ -434,11 +434,11 @@ const remoteFile = (t: (key: string) => string, formats: readonly string[]): Fie
 ];
 const REMOTE_FILE_DEFAULTS: NodeParams = { path: '', format: 'csv', encoding: 'infer', lines: 'true' };
 
-/** `table` CDC : `schema.table` (ou `table`, schéma `public`). */
+/** CDC `table`: `schema.table` (or `table`, `public` schema). */
 const cdcTable = (t: (key: string) => string): FieldSpec =>
   text('table', t, false, { description: t('editor.fields.cdcTableHelp'), placeholder: 'public.clients' });
 
-// ── Magasins gérés non SQL (ADR 0120 §4) : valeurs fermées du moteur (`schemas/enums.py`). ──
+// ── Managed non-SQL stores (ADR 0120 §4): closed values of the engine (`schemas/enums.py`). ──
 export const NEO4J_MODES = ['nodes', 'relationships'] as const;
 export const QDRANT_DISTANCES = ['Cosine', 'Euclid', 'Dot'] as const;
 export const QDRANT_WRITE_MODES = ['upsert', 'overwrite'] as const;
@@ -446,10 +446,10 @@ export const MILVUS_METRICS = ['COSINE', 'L2', 'IP'] as const;
 export const MILVUS_INDEXES = ['AUTOINDEX', 'HNSW'] as const;
 export const MILVUS_WRITE_MODES = ['upsert', 'insert', 'overwrite'] as const;
 export const OPENSEARCH_WRITE_MODES = ['index', 'create', 'upsert'] as const;
-/** Lecture Milvus : `limit` ≤ 16 384 (fenêtre de requête du serveur, `MILVUS_MAX_QUERY`). */
+/** Milvus read: `limit` ≤ 16,384 (the server's query window, `MILVUS_MAX_QUERY`). */
 export const MILVUS_MAX_QUERY = 16_384;
 
-/** L'id (UUID) d'une connexion du projet — rempli par « Connexion » du panneau, jamais un hôte ni un secret. */
+/** The id (UUID) of a project connection — filled by the panel's "Connection", never a host or a secret. */
 const connectionField = (t: (key: string) => string): FieldSpec =>
   text('connection', t, true, {
     description: t('editor.fields.connectionHelp'),
@@ -477,9 +477,9 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
     id: 'readS3',
     kind: 'source',
     icon: DatabaseIcon,
-    // `structure` : colonnes et types de la source (`FileParams.structure` du moteur). Le
-    // catalogue n'a pas encore d'écran (C12) : elle se saisit ici, `colonne:type` séparés par
-    // des virgules, et `toDag` la ramène aux `SparkTypes` du moteur.
+    // `structure`: columns and types of the source (the engine's `FileParams.structure`). The
+    // catalog has no screen yet (C12): it is typed here, `column:type` separated by
+    // commas, and `toDag` maps it to the engine's `SparkTypes`.
     fields: (t) => [
       text('path', t, true),
       text('format', t),
@@ -490,8 +490,8 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
     ],
     defaults: { path: 's3://', format: 'csv', structure: '' },
   },
-  // Lecture SQL (lot L07) : cinq SGBD, port facultatif, `ssl_mode`. Le mot de passe est une
-  // référence `${secret:<id>}` ; « Connexion » du panneau pré-remplit ces champs.
+  // SQL read (lot L07): five DBMSs, optional port, `ssl_mode`. The password is a
+  // `${secret:<id>}` reference; the panel's "Connection" prefills these fields.
   readSql: {
     id: 'readSql',
     kind: 'source',
@@ -534,7 +534,7 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
     fields: (t) => [text('path', t, true), text('partitionBy', t), text('mode', t)],
     defaults: { path: 's3://', partitionBy: '', mode: 'overwrite' },
   },
-  // Écriture SQL : mêmes champs que la lecture, et `mode` (remplacer ou ajouter).
+  // SQL write: same fields as the read, and `mode` (overwrite or append).
   writeTable: {
     id: 'writeTable',
     kind: 'sink',
@@ -595,21 +595,21 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
     id: 'compute',
     kind: 'transform',
     icon: CalculatorIcon,
-    fields: (t) => [text('output', t, true), helped('expression', t, 'qte * (prix + 1)')],
+    fields: (t) => [text('output', t, true), helped('expression', t, 'qte * (price + 1)')],
     defaults: { output: '', expression: '' },
   },
   cast: {
     id: 'cast',
     kind: 'transform',
     icon: TypeIcon,
-    fields: (t) => [helped('casts', t, 'prix:double, annee:int32')],
+    fields: (t) => [helped('casts', t, 'price:double, annee:int32')],
     defaults: { casts: '' },
   },
   fillNull: {
     id: 'fillNull',
     kind: 'transform',
     icon: WandIcon,
-    fields: (t) => [helped('values', t, "qte = 0, commentaire = 'aucun'")],
+    fields: (t) => [helped('values', t, "qte = 0, comment = 'none'")],
     defaults: { values: '' },
   },
   dropNull: {
@@ -668,7 +668,7 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
       column: '',
       offset: '1',
       size: '3',
-      output: 'rang',
+      output: 'rank',
     },
   },
   explode: {
@@ -696,12 +696,12 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
     fields: (t) => [text('column', t), choice('part', t, DATE_PARTS), text('output', t)],
     defaults: { column: '', part: 'year', output: 'annee' },
   },
-  // Lot « fonctions » (2026-10-27) : `lowcode/src/etl/dag/schemas/transforms.py`.
+  // Lot "functions" (2026-10-27) : `lowcode/src/etl/dag/schemas/transforms.py`.
   deduplicate: {
     id: 'deduplicate',
     kind: 'transform',
     icon: CopyCheckIcon,
-    // Libellés et aides propres : `keys` et `orderBy` servent aussi à Iceberg et à la fenêtre.
+    // Own labels and help texts: `keys` and `orderBy` also serve Iceberg and the window.
     fields: (t) => [
       {
         ...text('keys', t, true, {
@@ -752,10 +752,10 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
     fields: (t) => [
       text('column', t),
       helped('edges', t, '0, 18, 65, 120'),
-      helped('labels', t, 'mineur, actif, senior'),
+      helped('labels', t, 'mineur, active, senior'),
       text('output', t),
     ],
-    defaults: { column: '', edges: '', labels: '', output: 'tranche' },
+    defaults: { column: '', edges: '', labels: '', output: 'slice' },
   },
   readSftp: {
     id: 'readSftp',
@@ -785,14 +785,14 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
     fields: (t) => [...hdfsFields(t), ...remoteFile(t, WRITE_FORMATS)],
     defaults: { ...HDFS_DEFAULTS, ...REMOTE_FILE_DEFAULTS },
   },
-  // API REST (lecture seulement) : base_url fermée, chemin, pagination, authentification par secret.
+  // REST API (read only): closed base_url, path, pagination, authentication by secret.
   readHttp: {
     id: 'readHttp',
     kind: 'source',
     icon: GlobeIcon,
     fields: (t) => [
-      helped('baseUrl', t, 'https://api.exemple.fr'),
-      text('path', t, true, { placeholder: '/v1/mesures' }),
+      helped('baseUrl', t, 'https://api.example.com'),
+      text('path', t, true, { placeholder: '/v1/measurements' }),
       helped('query', t, 'lang=fr&region=bretagne'),
       helped('recordsPath', t, 'data.items', false),
       text('maxPages', t),
@@ -829,13 +829,13 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
       structure: '',
     },
   },
-  // Fichiers S3 ou locaux de nouveaux formats ; SFTP et HDFS les lisent par leur propre boîte.
+  // S3 or local files of new formats; SFTP and HDFS read them through their own box.
   readSas: {
     id: 'readSas',
     kind: 'source',
     icon: FileSpreadsheetIcon,
     fields: (t) => [
-      text('path', t, true, { placeholder: 's3://bucket/brut/enquete.sas7bdat' }),
+      text('path', t, true, { placeholder: 's3://bucket/raw/survey.sas7bdat' }),
       choice('encoding', t, SAS_ENCODINGS),
       structureField(t),
     ],
@@ -846,7 +846,7 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
     kind: 'source',
     icon: FileJsonIcon,
     fields: (t) => [
-      text('path', t, true, { placeholder: 's3://bucket/brut/evenements.jsonl' }),
+      text('path', t, true, { placeholder: 's3://bucket/raw/events.jsonl' }),
       choice('lines', t, YES_NO),
       structureField(t),
     ],
@@ -857,12 +857,12 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
     kind: 'sink',
     icon: BracesIcon,
     fields: (t) => [
-      text('path', t, true, { placeholder: 's3://bucket/curated/evenements' }),
+      text('path', t, true, { placeholder: 's3://bucket/curated/events' }),
       choice('lines', t, YES_NO),
     ],
     defaults: { path: 's3://', lines: 'true' },
   },
-  // Iceberg : la table du locataire, par la façade REST de graal-api (catalogue hors du DAG).
+  // Iceberg: the tenant's table, through graal-api's REST facade (catalog outside the DAG).
   readIceberg: {
     id: 'readIceberg',
     kind: 'source',
@@ -882,13 +882,13 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
     ],
     defaults: { table: '', namespace: '', mode: 'append', keys: '' },
   },
-  // CDC PostgreSQL : réplication logique bornée d'UNE table (micro-lot), colonnes `_op`, `_lsn`…
+  // PostgreSQL CDC: bounded logical replication of ONE table (micro-batch), columns `_op`, `_lsn`…
   readCdc: {
     id: 'readCdc',
     kind: 'source',
     icon: DatabaseZapIcon,
     fields: (t) => [
-      text('host', t, true, { placeholder: 'pg.exemple.internal' }),
+      text('host', t, true, { placeholder: 'pg.example.internal' }),
       helped('port', t, '5432', false),
       text('database', t),
       text('user', t),
@@ -912,9 +912,9 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
       structure: '',
     },
   },
-  // Magasins gérés non SQL (ADR 0120 §4) : formes FERMÉES (aucun Cypher, aucun DSL), le connecteur ne porte
-  // que l'id de la connexion du projet ; graal-api la lie au job (`LOWCODE_CONN_<ID>_*`). Conversion :
-  // `connectors.ts#datastoreTask`, chemin inverse `from-dag-connectors.ts`.
+  // Managed non-SQL stores (ADR 0120 §4): CLOSED forms (no Cypher, no DSL), the connector only carries
+  // the id of the project connection; graal-api binds it to the job (`LOWCODE_CONN_<ID>_*`). Conversion:
+  // `connectors.ts#datastoreTask`, reverse path `from-dag-connectors.ts`.
   readNeo4j: {
     id: 'readNeo4j',
     kind: 'source',
@@ -1122,7 +1122,7 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
       batchSize: '',
     },
   },
-  // Contrôles qualité (`expect`) : passe-plat, un contrôle par ligne (syntaxe : `quality.ts`).
+  // Quality checks (`expect`): pass-through, one check per line (syntax: `quality.ts`).
   expect: {
     id: 'expect',
     kind: 'transform',
@@ -1134,7 +1134,7 @@ export const NODE_TYPES: Record<NodeTypeId, NodeTypeDescriptor> = {
         label: t('editor.fields.checks'),
         description: t('editor.fields.checksHelp'),
         placeholder:
-          "not_null(id)\nunique(id)\nbetween(montant, min=0)\nregex(code, '^[0-9]{5}$', severity=warning)",
+          "not_null(id)\nunique(id)\nbetween(amount, min=0)\nregex(code, '^[0-9]{5}$', severity=warning)",
         rows: 6,
         wide: true,
       },
@@ -1149,9 +1149,9 @@ export const isNodeTypeId = (value: unknown): value is NodeTypeId =>
   typeof value === 'string' && value in NODE_TYPES;
 
 /**
- * Les langages d'export proposés par le bouton « Exporter » (`POST /code?download`). Polars et
- * DuckDB (2026-10-27) : code généré et vérifié par le moteur ; un job low-code dans ces modes se
- * lance dans l'image `polars-duckdb` (501 `runtime-image/polars-duckdb` tant qu'elle n'est pas posée).
+ * The export languages offered by the "Export" button (`POST /code?download`). Polars and
+ * DuckDB (2026-10-27): code generated and checked by the engine; a low-code job in these modes runs
+ * in the `polars-duckdb` image (501 `runtime-image/polars-duckdb` as long as it is not set up).
  */
 export const EXPORT_LANGUAGES = ['pyspark', 'pandas', 'polars', 'duckdb'] as const;
 export type ExportLanguage = (typeof EXPORT_LANGUAGES)[number];

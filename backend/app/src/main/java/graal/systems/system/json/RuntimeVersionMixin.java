@@ -19,11 +19,11 @@ public abstract class RuntimeVersionMixin {
     @JsonProperty("technical_name")
     private String technicalName;
 
-    // ADR 0097 (2026-10-27). NON_EMPTY : une version du catalogue s'écrit comme avant.
+    // ADR 0097 (2026-10-27). NON_EMPTY: a catalog version is written as before.
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
     private java.util.List<graal.systems.system.Dependency> dependencies;
 
-    /** L'image construite, posée par la plateforme : jamais lue dans un corps. */
+    /** The built image, set by the platform: never read from a body. */
     @JsonProperty(value = "image", access = JsonProperty.Access.READ_ONLY)
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
     private String image;

@@ -3,27 +3,27 @@ import { apiFetch, type JsonPatchOperation } from '@graal/api';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 
 /**
- * Catalogue — tags `layer`, `database`, `table`, `field` et `glossary` de `merged.yaml` : couches
- * (`/layers`), bases, tables, champs, chacun en CRUD (`find*`, `create*`, `update*`, `delete*ById`),
- * plus la couche de gouvernance du 2026-10-19 (contrat 929e8437) : synchronisation d'une couche,
- * snapshots, statistiques, aperçu et usages d'une table, facettes de recherche (le glossaire vit dans
- * `glossary-api.ts`). Le « layer » du contrat est présenté comme un **catalogue** par la console
- * (Unity Catalog, Trino : catalogue > schéma > table) ; la base garde son nom.
+ * Catalog — tags `layer`, `database`, `table`, `field` and `glossary` of `merged.yaml`: layers
+ * (`/layers`), databases, tables, fields, each with CRUD (`find*`, `create*`, `update*`, `delete*ById`),
+ * plus the governance layer of 2026-10-19 (contract 929e8437): synchronization of a layer,
+ * snapshots, statistics, preview and usages of a table, search facets (the glossary lives in
+ * `glossary-api.ts`). The contract's "layer" is presented as a **catalog** by the console
+ * (Unity Catalog, Trino: catalog > schema > table); the database keeps its name.
  *
- * Client : `@graal/api` (`apiFetch`, mutator qui pose `X-Tenant`, `Accept` et le média type
- * d'écriture). Les types ci-dessous portent les NOMS des schémas du contrat (`Table1`, `Field`,
- * `CatalogSynchronization`…) et n'en prennent qu'un sous-ensemble : `catalog-contract.test.ts` valide
- * un exemplaire complet de chacun contre `merged.yaml` (une propriété inventée y échoue). Les hooks
- * orval générés (`packages/api/src/generated/`) ne sont pas importés : ils sont gitignorés, et la CI
- * `graal-pnpm-web` joue `typecheck` sans génération préalable — décision du J1, `src/api/contract.ts`.
+ * Client: `@graal/api` (`apiFetch`, a mutator that sets `X-Tenant`, `Accept` and the write media
+ * type). The types below carry the NAMES of the contract's schemas (`Table1`, `Field`,
+ * `CatalogSynchronization`…) and only take a subset of them: `catalog-contract.test.ts` validates
+ * a complete instance of each against `merged.yaml` (an invented property fails there). The generated
+ * orval hooks (`packages/api/src/generated/`) are not imported: they are gitignored, and the CI
+ * `graal-pnpm-web` runs `typecheck` without prior generation — day-1 decision, `src/api/contract.ts`.
  *
- * Chaque segment d'URL est résolu par le backend en `technical_name = :name OR id = :id`
- * (`R2Dbc*RepositoryAdapterImpl`) : la console écrit le nom technique, lisible dans l'URL.
+ * Each URL segment is resolved by the backend as `technical_name = :name OR id = :id`
+ * (`R2Dbc*RepositoryAdapterImpl`): the console writes the technical name, readable in the URL.
  */
 
 export type CatalogLevel = 'layer' | 'database' | 'table' | 'field';
 
-/** Socle commun à `Layer`, `Database`, `Table1` et `Field` du contrat. */
+/** Common base of the contract's `Layer`, `Database`, `Table1` and `Field`. */
 export type ContractCatalogEntry = {
   id?: string;
   technical_name?: string;
@@ -34,26 +34,26 @@ export type ContractCatalogEntry = {
   metadata?: Record<string, unknown>;
 };
 
-/** `CatalogPrincipal` : un utilisateur ou un groupe du locataire. */
+/** `CatalogPrincipal`: a user or a group of the tenant. */
 export type CatalogPrincipal = { type: 'user' | 'group'; id: string };
 export const CERTIFICATIONS = ['certified', 'deprecated', 'none'] as const;
 export type Certification = (typeof CERTIFICATIONS)[number];
-/** `TableCertification` : `by` et `at` sont posés par le serveur. */
+/** `TableCertification`: `by` and `at` are set by the server. */
 export type TableCertification = { status?: Certification; note?: string; by?: string; at?: string };
 export type GlossaryTermRef = { id?: string; name?: string };
-/** `TableEngine` : catalogue Trino, namespace Iceberg (= schéma Trino), table. */
+/** `TableEngine`: Trino catalog, Iceberg namespace (= Trino schema), table. */
 export type TableEngine = { catalog?: string; namespace?: string; name?: string };
 export const CLASSIFICATIONS = ['public', 'internal', 'confidential', 'sensitive', 'pii'] as const;
 export type Classification = (typeof CLASSIFICATIONS)[number];
 export type EntryStatus = 'active' | 'dropped';
 
-/** `Table1` du contrat (le `Table` nu, `{name}`, est celui de l'entrepôt SQL). */
+/** The contract's `Table1` (the bare `Table`, `{name}`, is that of the SQL warehouse). */
 export type ContractCatalogTable = ContractCatalogEntry & {
   uri?: string;
   type?: string;
   format?: string;
   public_uri?: string;
-  /** Nom complet côté moteur, tel qu'on le tape en SQL (`iceberg.t_<locataire>.<table>`). */
+  /** Full name on the engine side, as typed in SQL (`iceberg.t_<tenant>.<table>`). */
   qualified_name?: string;
   engine?: TableEngine;
   status?: EntryStatus;
@@ -65,7 +65,7 @@ export type ContractCatalogTable = ContractCatalogEntry & {
   glossary_terms?: GlossaryTermRef[];
   certification?: TableCertification;
 };
-/** `Field` du contrat. */
+/** The contract's `Field`. */
 export type ContractCatalogField = ContractCatalogEntry & {
   type?: string;
   nullable?: boolean;
@@ -79,7 +79,7 @@ export type ContractCatalogField = ContractCatalogEntry & {
 };
 
 export type SyncStatus = 'never' | 'running' | 'queued' | 'completed' | 'failed' | 'disabled';
-/** `CatalogSynchronization` : la dernière réconciliation d'une couche avec le catalogue du moteur. */
+/** `CatalogSynchronization`: the last reconciliation of a layer with the engine's catalog. */
 export type CatalogSynchronization = {
   layer?: string;
   status?: SyncStatus;
@@ -107,7 +107,7 @@ export type TableSnapshotSummary = {
   removed_size_bytes?: number;
   total_size_bytes?: number;
 };
-/** `TableSnapshot` : un commit Iceberg. `snapshot_id` est un entier 64 bits, en chaîne. */
+/** `TableSnapshot`: an Iceberg commit. `snapshot_id` is a 64-bit integer, as a string. */
 export type TableSnapshot = {
   snapshot_id?: string;
   parent_id?: string;
@@ -150,7 +150,7 @@ export type TableStatistics = {
   computed_at?: string;
 };
 
-/** `TablePreview` : colonnes `DataWarehouseQueryColumn` et lignes, sous l'identité de l'appelant. */
+/** `TablePreview`: `DataWarehouseQueryColumn` columns and rows, under the caller's identity. */
 export type TablePreview = {
   qualified_name?: string;
   limit?: number;
@@ -161,21 +161,21 @@ export type TablePreview = {
 
 export type TableUsage = { queries_7d?: number; users_7d?: number; last_queried?: string };
 
-/** Position dans l'arbre : chaque niveau exige ses parents. */
+/** Position in the tree: each level requires its parents. */
 export type CatalogPath =
   | { level: 'layer'; layer: string }
   | { level: 'database'; layer: string; database: string }
   | { level: 'table'; layer: string; database: string; table: string }
   | { level: 'field'; layer: string; database: string; table: string; field: string };
 
-/** Le parent d'une collection : `undefined` pour les couches (racine). */
+/** The parent of a collection: `undefined` for layers (root). */
 export type CatalogParent =
   | undefined
   | { level: 'layer'; layer: string }
   | { level: 'database'; layer: string; database: string }
   | { level: 'table'; layer: string; database: string; table: string };
 
-/** Niveau enfant d'un parent (`undefined` → couches). */
+/** Child level of a parent (`undefined` → layers). */
 export const childLevel = (parent: CatalogParent): CatalogLevel =>
   parent === undefined
     ? 'layer'
@@ -187,7 +187,7 @@ export const childLevel = (parent: CatalogParent): CatalogLevel =>
 
 const enc = encodeURIComponent;
 
-/** Chemin REST de la collection des enfants d'un parent. */
+/** REST path of the collection of a parent's children. */
 export function collectionUrl(parent: CatalogParent): string {
   if (parent === undefined) return '/layers';
   if (parent.level === 'layer') return `/layers/${enc(parent.layer)}/databases`;
@@ -196,7 +196,7 @@ export function collectionUrl(parent: CatalogParent): string {
   return `/layers/${enc(parent.layer)}/databases/${enc(parent.database)}/tables/${enc(parent.table)}/fields`;
 }
 
-/** Chemin REST d'une entrée. */
+/** REST path of an entry. */
 export function entryUrl(path: CatalogPath): string {
   switch (path.level) {
     case 'layer':
@@ -210,7 +210,7 @@ export function entryUrl(path: CatalogPath): string {
   }
 }
 
-/** Parent d'une entrée (`undefined` pour une couche). */
+/** Parent of an entry (`undefined` for a layer). */
 export function parentOf(path: CatalogPath): CatalogParent {
   switch (path.level) {
     case 'layer':
@@ -224,7 +224,7 @@ export function parentOf(path: CatalogPath): CatalogParent {
   }
 }
 
-/** Ressource du média type (`application/vnd.graal.systems.v1.<ressource>+json`). */
+/** Media type resource (`application/vnd.graal.systems.v1.<resource>+json`). */
 export const RESOURCE: Record<CatalogLevel, string> = {
   layer: 'layer',
   database: 'database',
@@ -232,14 +232,14 @@ export const RESOURCE: Record<CatalogLevel, string> = {
   field: 'field',
 };
 
-/** Tableau nu à chaque niveau (`find*` → `collectList`). */
+/** Bare array at each level (`find*` → `collectList`). */
 export const listCatalog = (parent: CatalogParent, signal?: AbortSignal) =>
   apiFetch<ContractCatalogEntry[]>({ url: collectionUrl(parent), method: 'GET', signal });
 
 export const getCatalogEntry = (path: CatalogPath, signal?: AbortSignal) =>
   apiFetch<ContractCatalogEntry>({ url: entryUrl(path), method: 'GET', signal });
 
-/** Création : 201 et l'entrée créée (le backend répond `created`, le contrat déclare 200). */
+/** Creation: 201 and the created entry (the backend answers `created`, the contract declares 200). */
 export const createCatalogEntry = (parent: CatalogParent, input: Record<string, unknown>) =>
   apiFetch<ContractCatalogEntry>({
     url: collectionUrl(parent),
@@ -248,27 +248,27 @@ export const createCatalogEntry = (parent: CatalogParent, input: Record<string, 
     resource: RESOURCE[childLevel(parent)],
   });
 
-/** Édition en JSON Patch RFC 6902 — jamais de PUT complet (règle 5 de `web/CLAUDE.md`). */
+/** Editing as RFC 6902 JSON Patch — never a full PUT (rule 5 of `web/CLAUDE.md`). */
 export const patchCatalogEntry = (path: CatalogPath, operations: JsonPatchOperation[]) =>
   apiFetch<ContractCatalogEntry>({ url: entryUrl(path), method: 'PATCH', data: operations });
 
-/** Suppression : 202 sans corps. Côté backend, rien n'est vérifié en RBAC (revue DM-05). */
+/** Deletion: 202 without a body. On the backend side, nothing is checked in RBAC (review DM-05). */
 export const deleteCatalogEntry = (path: CatalogPath) =>
   apiFetch<void>({ url: entryUrl(path), method: 'DELETE' });
 
-// --- segments d'URL de la console -------------------------------------------
+// --- console URL segments ---------------------------------------------------
 
 /**
- * Segment de la console pour une entrée : son nom technique, lisible — sauf `new`, qui est le
- * segment des formulaires de création (`…/new`) et masquerait l'entrée ; l'identifiant, que le
- * backend résout aussi, prend alors le relais.
+ * Console segment for an entry: its technical name, readable — except `new`, which is the
+ * segment of the creation forms (`…/new`) and would hide the entry; the id, which the
+ * backend also resolves, then takes over.
  */
 export function segmentOf(entry: ContractCatalogEntry): string | undefined {
   if (entry.technical_name && entry.technical_name !== 'new') return entry.technical_name;
   return entry.id ?? undefined;
 }
 
-/** URL de la console d'une entrée du catalogue. */
+/** Console URL of a catalog entry. */
 export function consoleHref(tenant: string, path: CatalogPath): string {
   const segments = [path.layer];
   if (path.level !== 'layer') segments.push(path.database);
@@ -277,12 +277,12 @@ export function consoleHref(tenant: string, path: CatalogPath): string {
   return `/${tenant}/catalog/${segments.map(enc).join('/')}`;
 }
 
-/** URL de la console de la collection qui contient les enfants d'un parent (ou la racine). */
+/** Console URL of the collection that contains a parent's children (or the root). */
 export function parentHref(tenant: string, parent: CatalogParent): string {
   return parent === undefined ? `/${tenant}/catalog` : consoleHref(tenant, parent);
 }
 
-/** Chemin d'un enfant d'un parent, à partir de son segment. */
+/** Path of a parent's child, from its segment. */
 export function childPath(parent: CatalogParent, segment: string): CatalogPath {
   if (parent === undefined) return { level: 'layer', layer: segment };
   if (parent.level === 'layer') return { level: 'database', layer: parent.layer, database: segment };
@@ -297,7 +297,7 @@ export function childPath(parent: CatalogParent, segment: string): CatalogPath {
   };
 }
 
-// --- requêtes ----------------------------------------------------------------
+// --- queries -----------------------------------------------------------------
 
 const keyOf = (parent: CatalogParent) =>
   parent === undefined
@@ -316,7 +316,7 @@ export const catalogKeys = {
     [tenant, 'catalog', 'entry', path.level, ...keyOf(parentOf(path)), entrySegment(path)] as const,
 };
 
-/** Dernier segment d'un chemin (le nom technique ou l'identifiant de l'entrée). */
+/** Last segment of a path (the technical name or the id of the entry). */
 export function entrySegment(path: CatalogPath): string {
   switch (path.level) {
     case 'layer':
@@ -342,11 +342,11 @@ export const catalogEntryQuery = (tenant: string, path: CatalogPath) =>
     queryFn: ({ signal }) => getCatalogEntry(path, signal),
   });
 
-// --- gouvernance d'une table (2026-10-19) ------------------------------------
+// --- governance of a table (2026-10-19) --------------------------------------
 
 export type TablePath = Extract<CatalogPath, { level: 'table' }>;
 
-/** `GET …/tables/{t}/snapshots?limit` — l'historique Iceberg, du plus récent au plus ancien. */
+/** `GET …/tables/{t}/snapshots?limit` — the Iceberg history, newest to oldest. */
 export const SNAPSHOT_LIMIT = 50;
 export const listTableSnapshots = (path: TablePath, signal?: AbortSignal) =>
   apiFetch<TableSnapshot[]>({
@@ -356,13 +356,13 @@ export const listTableSnapshots = (path: TablePath, signal?: AbortSignal) =>
     signal,
   });
 
-/** `GET …/tables/{t}/statistics` — métadonnées Iceberg du snapshot courant. */
+/** `GET …/tables/{t}/statistics` — Iceberg metadata of the current snapshot. */
 export const getTableStatistics = (path: TablePath, signal?: AbortSignal) =>
   apiFetch<TableStatistics>({ url: `${entryUrl(path)}/statistics`, method: 'GET', signal });
 
-/** Plafond du contrat (`limit` 1 à 100) : l'aperçu en demande le maximum. */
+/** Contract cap (`limit` 1 to 100): the preview requests the maximum. */
 export const PREVIEW_LIMIT = 100;
-/** `GET …/tables/{t}/preview?limit` — `SELECT * … LIMIT n` par le Trino de la plateforme. */
+/** `GET …/tables/{t}/preview?limit` — `SELECT * … LIMIT n` through the platform's Trino. */
 export const previewTable = (path: TablePath, signal?: AbortSignal) =>
   apiFetch<TablePreview>({
     url: `${entryUrl(path)}/preview`,
@@ -372,16 +372,16 @@ export const previewTable = (path: TablePath, signal?: AbortSignal) =>
   });
 
 /**
- * `GET …/tables/{t}/usage` — DÉCLARÉ au contrat, servi en 501 `feature_disabled` (`catalog.usage`)
- * tant qu'aucun event listener Trino ne l'alimente. Appel volontaire sur une fonction coupée (règle 3
- * de la console) : l'onglet montre l'état réel, « bientôt », plutôt qu'un écran vide.
+ * `GET …/tables/{t}/usage` — DECLARED in the contract, served as 501 `feature_disabled` (`catalog.usage`)
+ * as long as no Trino event listener feeds it. Deliberate call to a switched-off feature (console rule
+ * 3): the tab shows the real state, "coming soon", rather than an empty screen.
  */
 export const getTableUsage = (path: TablePath, signal?: AbortSignal) =>
   apiFetch<TableUsage>({ url: `${entryUrl(path)}/usage`, method: 'GET', signal });
 
-// --- synchronisation d'une couche ----------------------------------------------
+// --- synchronization of a layer ------------------------------------------------
 
-/** Seule la couche `iceberg` est synchronisée (miroir du namespace Iceberg du locataire). */
+/** Only the `iceberg` layer is synchronized (mirror of the tenant's Iceberg namespace). */
 export const SYNCHRONIZED_LAYER = 'iceberg';
 export const isSynchronizedLayer = (layer: string) => layer === SYNCHRONIZED_LAYER;
 
@@ -390,13 +390,13 @@ const synchronizationUrl = (layer: string) => `/layers/${enc(layer)}/synchroniza
 export const getLayerSynchronization = (layer: string, signal?: AbortSignal) =>
   apiFetch<CatalogSynchronization>({ url: synchronizationUrl(layer), method: 'GET', signal });
 
-/** `POST …/synchronization`, sans corps : `completed`, `failed` ou `queued` (une autre tourne). */
+/** `POST …/synchronization`, without a body: `completed`, `failed` or `queued` (another one is running). */
 export const synchronizeLayer = (layer: string) =>
   apiFetch<CatalogSynchronization>({ url: synchronizationUrl(layer), method: 'POST' });
 
-// --- recherche ---------------------------------------------------------------
+// --- search ---------------------------------------------------------------
 
-/** Les facettes de `GET /tables` et `GET /tables/facets`, dans l'ordre de l'écran. */
+/** The facets of `GET /tables` and `GET /tables/facets`, in screen order. */
 export const CATALOG_FACETS = [
   'layer',
   'format',
@@ -408,14 +408,14 @@ export const CATALOG_FACETS = [
 ] as const;
 export type CatalogFacet = (typeof CATALOG_FACETS)[number];
 
-/** Paramètres d'une recherche, tels qu'ils vivent dans l'URL de la console. */
+/** Parameters of a search, as they live in the console URL. */
 export type CatalogSearchParams = Partial<Record<CatalogFacet, string>> & {
   search?: string;
   column?: string;
   include_dropped?: boolean;
 };
 
-/** `TableSearchResult` du contrat. */
+/** The contract's `TableSearchResult`. */
 export type TableSearchResult = {
   layer_id?: string;
   layer?: string;
@@ -435,7 +435,7 @@ export type TableSearchResult = {
   classifications?: string[];
 };
 export type FacetCount = { value?: string; count?: number };
-/** `TableSearchFacets` : le total et les comptes par facette, sans la limite de la recherche. */
+/** `TableSearchFacets`: the total and the counts per facet, without the search's limit. */
 export type TableSearchFacets = {
   total?: number;
   facets?: Partial<Record<CatalogFacet, FacetCount[]>>;
@@ -443,11 +443,11 @@ export type TableSearchFacets = {
 
 export const SEARCH_LIMIT = 50;
 
-/** Une recherche a-t-elle un critère ? Sans critère, l'écran montre les catalogues, pas des résultats. */
+/** Does a search have a criterion? Without one, the screen shows the catalogs, not results. */
 export const hasSearchCriteria = (params: CatalogSearchParams) =>
   Boolean(params.search || params.column || CATALOG_FACETS.some((facet) => params[facet]));
 
-/** Les paramètres de query d'une recherche : seulement ceux qui sont posés. */
+/** The query parameters of a search: only those that are set. */
 export function searchQueryParams(params: CatalogSearchParams): Record<string, string | boolean> {
   const query: Record<string, string | boolean> = {};
   if (params.search) query['search'] = params.search;
@@ -476,7 +476,7 @@ export const findCatalogFacets = (params: CatalogSearchParams, signal?: AbortSig
     signal,
   });
 
-/** Un principal du contrat ↔ sa forme de facette et de formulaire (`user:<id>`, `group:<id>`). */
+/** A contract principal ↔ its facet and form shape (`user:<id>`, `group:<id>`). */
 export const principalKey = (principal: CatalogPrincipal | undefined) =>
   principal ? `${principal.type}:${principal.id}` : '';
 export function parsePrincipal(value: unknown): CatalogPrincipal | undefined {
@@ -485,8 +485,8 @@ export function parsePrincipal(value: unknown): CatalogPrincipal | undefined {
   return match ? { type: match[1] as CatalogPrincipal['type'], id: match[2]! } : undefined;
 }
 
-// --- requêtes de gouvernance ---------------------------------------------------
-// Le défaut de `lib/query-client.ts` ne retente ni un 403, ni un 404, ni un 501 : l'onglet les affiche.
+// --- governance queries -------------------------------------------------------
+// The default of `lib/query-client.ts` retries neither a 403, nor a 404, nor a 501: the tab displays them.
 
 const tableKey = (tenant: string, path: TablePath, what: string) =>
   [...catalogKeys.entry(tenant, path), what] as const;
@@ -507,7 +507,7 @@ export const tablePreviewQuery = (tenant: string, path: TablePath) =>
   queryOptions({
     queryKey: tableKey(tenant, path, 'preview'),
     queryFn: ({ signal }) => previewTable(path, signal),
-    // Un aperçu coûte une requête Trino : il n'est pas relu à chaque retour sur l'onglet.
+    // A preview costs a Trino query: it is not read again on each return to the tab.
     staleTime: 60_000,
   });
 
@@ -521,7 +521,7 @@ export const layerSynchronizationQuery = (tenant: string, layer: string) =>
   queryOptions({
     queryKey: [tenant, 'catalog', 'synchronization', layer] as const,
     queryFn: ({ signal }) => getLayerSynchronization(layer, signal),
-    // Une synchronisation en cours ou en file est relue toutes les 3 s.
+    // A synchronization running or queued is read again every 3 s.
     refetchInterval: (query) =>
       query.state.data?.status === 'running' || query.state.data?.status === 'queued' ? 3_000 : false,
   });
@@ -549,13 +549,13 @@ export const catalogFacetsQuery = (tenant: string, params: CatalogSearchParams) 
     placeholderData: keepPreviousData,
   });
 
-/** Adresse de la console d'un résultat : catalogue > base > table, par leurs noms techniques. */
+/** Console address of a result: catalog > database > table, by their technical names. */
 export function searchResultHref(tenant: string, row: TableSearchResult): string | undefined {
   if (!row.layer || !row.database || !row.table) return undefined;
   return consoleHref(tenant, { level: 'table', layer: row.layer, database: row.database, table: row.table });
 }
 
-/** `validateSearch` de `/$tenant/catalog/` : chaque critère est facultatif, une chaîne vide est retirée. */
+/** `validateSearch` of `/$tenant/catalog/`: each criterion is optional, an empty string is removed. */
 export function parseCatalogSearch(search: Record<string, unknown>): CatalogSearchParams {
   const out: CatalogSearchParams = {};
   const read = (key: string) => (typeof search[key] === 'string' ? (search[key] as string).trim() : '');

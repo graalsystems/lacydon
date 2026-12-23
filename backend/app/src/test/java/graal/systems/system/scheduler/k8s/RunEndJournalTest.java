@@ -40,10 +40,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@link RunEventWatcher#endJournal} (2026-11-26) : le journal lu AVANT l'événement qui pose le statut terminal. La fin
- * d'un run n'attend JAMAIS des résultats qu'un conteneur terminé ne publiera plus ; elle n'attend, bornée par
- * {@code resultsWait}, que si le conteneur principal tourne encore (délai du Job dépassé, pod en cours d'arrêt) ou si
- * son état ou son journal sont illisibles.
+ * {@link RunEventWatcher#endJournal} (2026-11-26): the log read BEFORE the event that sets the terminal status. The
+ * end of a run NEVER waits for results that a finished container will no longer publish; it only waits, bounded by
+ * {@code resultsWait}, if the main container is still running (Job deadline exceeded, pod being stopped) or if
+ * its state or log are unreadable.
  */
 class RunEndJournalTest {
 
@@ -54,9 +54,9 @@ class RunEndJournalTest {
             new KubernetesCrudDispatcher(), false);
     private KubernetesClient client;
 
-    /** Les états successifs du conteneur principal ; le dernier se répète. */
+    /** The successive states of the main container; the last one repeats. */
     private final Deque<RunEventWatcher.DriverState> states = new ArrayDeque<>();
-    /** Les journaux successifs (résultats ou {@code null} = journal illisible) ; le dernier se répète. */
+    /** The successive logs (results or {@code null} = unreadable log); the last one repeats. */
     private final Deque<RunEventWatcher.RunJournal> journals = new ArrayDeque<>();
     private final AtomicInteger journalReads = new AtomicInteger();
 
@@ -78,7 +78,7 @@ class RunEndJournalTest {
                 Mockito.mock(ReplicaBus.class), false, 60, "", false);
     }
 
-    /** Un watcher dont le journal et l'état du conteneur suivent les files du test. */
+    /** A watcher whose log and container state follow the test's queues. */
     private RunEventWatcher scripted(Duration wait) {
         RunEventWatcher watcher = new RunEventWatcher(Mockito.mock(KubernetesClientFactory.class), new NamespaceUtils(),
                 Mockito.mock(TenantRegistryAdapter.class), Mockito.mock(InfrastructureRepositoryAdapter.class),
@@ -111,7 +111,7 @@ class RunEndJournalTest {
     }
 
     @Test
-    @DisplayName("résultats lus du premier coup : rendus, sans relire l'état du pod")
+    @DisplayName("results read at the first attempt: returned, without re-reading the pod state")
     void resultsAtOnce() {
         this.journals.add(with(RESULTS));
         this.states.add(RunEventWatcher.DriverState.RUNNING);
@@ -121,18 +121,18 @@ class RunEndJournalTest {
     }
 
     @Test
-    @DisplayName("conteneur terminé SANS résultats : aucune attente — il n'en publiera plus")
+    @DisplayName("container finished WITHOUT results: no waiting — it will not publish any more")
     void aFinishedContainerWithoutResultsIsNotAwaited() {
         this.journals.add(with(null));
         this.states.add(RunEventWatcher.DriverState.DONE);
         RunEventWatcher watcher = scripted(Duration.ofSeconds(5));
         long elapsed = millis(() -> assertThat(watcher.endJournal(this.client, NS, "job-1", "run-1").results()).isNull());
-        assertThat(elapsed).as("pas de délai pour un run qui ne publie rien").isLessThan(1_000);
+        assertThat(elapsed).as("no delay for a run that publishes nothing").isLessThan(1_000);
         assertThat(this.journalReads).hasValue(1);
     }
 
     @Test
-    @DisplayName("conteneur encore en marche à la fin du Job, qui publie puis s'arrête : ses résultats partent avec le statut terminal")
+    @DisplayName("container still running when the Job ends, which publishes then stops: its results go out with the terminal status")
     void aStoppingContainerIsAwaitedUntilItEnds() {
         this.journals.add(with(null));
         this.journals.add(with(RESULTS));
@@ -142,22 +142,22 @@ class RunEndJournalTest {
         this.states.add(RunEventWatcher.DriverState.DONE);
         RunEventWatcher watcher = scripted(Duration.ofSeconds(5));
         assertThat(watcher.endJournal(this.client, NS, "job-1", "run-1").results()).isEqualTo(RESULTS);
-        assertThat(this.journalReads).as("relu une fois le conteneur arrêté, pas à chaque pas").hasValue(2);
+        assertThat(this.journalReads).as("re-read once the container has stopped, not at every step").hasValue(2);
     }
 
     @Test
-    @DisplayName("conteneur qui ne s'arrête pas : l'attente est BORNÉE par resultsWait, puis le run finit sans résultats")
+    @DisplayName("container that does not stop: the wait is BOUNDED by resultsWait, then the run ends without results")
     void theWaitIsBounded() {
         this.journals.add(with(null));
         this.states.add(RunEventWatcher.DriverState.RUNNING);
         RunEventWatcher watcher = scripted(Duration.ofMillis(400));
         long elapsed = millis(() -> assertThat(watcher.endJournal(this.client, NS, "job-1", "run-1").results()).isNull());
         assertThat(elapsed).isBetween(300L, 2_000L);
-        assertThat(this.journalReads).as("première lecture + dernière lecture à l'échéance").hasValue(2);
+        assertThat(this.journalReads).as("first read + last read at the deadline").hasValue(2);
     }
 
     @Test
-    @DisplayName("journal ou état illisibles (apiserver qui hoquette) : relus dans la borne")
+    @DisplayName("unreadable log or state (hiccuping apiserver): re-read within the bound")
     void anUnreadableJournalIsRetried() {
         this.journals.add(with(null));
         this.journals.add(with(RESULTS));
@@ -183,13 +183,13 @@ class RunEndJournalTest {
     }
 
     @Test
-    @DisplayName("driverState lit le conteneur <clé>-driver des pods principaux du run : en marche, terminé, aucun pod")
+    @DisplayName("driverState reads the <key>-driver container of the run's main pods: running, finished, no pod")
     void driverStateReadsTheMainContainer() {
         RunEventWatcher watcher = bare();
         assertThat(watcher.driverState(this.client, NS, "job-1", "run-1")).isEqualTo(RunEventWatcher.DriverState.DONE);
         this.client.pods().inNamespace(NS).resource(pod("p-done", false)).create();
         assertThat(watcher.driverState(this.client, NS, "job-1", "run-1"))
-                .as("un sidecar encore en marche ne compte pas").isEqualTo(RunEventWatcher.DriverState.DONE);
+                .as("a sidecar still running does not count").isEqualTo(RunEventWatcher.DriverState.DONE);
         this.client.pods().inNamespace(NS).resource(pod("p-running", true)).create();
         assertThat(watcher.driverState(this.client, NS, "job-1", "run-1")).isEqualTo(RunEventWatcher.DriverState.RUNNING);
     }

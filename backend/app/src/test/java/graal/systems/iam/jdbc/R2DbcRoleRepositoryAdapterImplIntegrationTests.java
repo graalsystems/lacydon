@@ -194,8 +194,8 @@ public class R2DbcRoleRepositoryAdapterImplIntegrationTests {
     }
 
     /**
-     * Dette 51 : un rôle custom sans locataire (créé avant iam-updates-1.1) n'est plus montré à
-     * personne ; un rôle livré sans locataire reste visible de tous.
+     * Debt 51: a custom role without a tenant (created before iam-updates-1.1) is no longer shown to
+     * anyone; a shipped role without a tenant remains visible to all.
      */
     @Test
     public void customRoleWithoutTenantIsHidden() {
@@ -203,22 +203,22 @@ public class R2DbcRoleRepositoryAdapterImplIntegrationTests {
         // Given
         Tenant tenant = getTenant();
         new DbSetup(this.destination, CompositeOperation.sequenceOf(
-                legacyRole("role-custom-orphelin", "custom"),
+                legacyRole("role-custom-orphan", "custom"),
                 legacyRole("role-livre", "internal"))).launch();
 
         // When
         List<String> visible = this.roleRepositoryAdapter.findRoles(tenant).map(Role::getId).collectList().block();
 
         // Then
-        assertThat(visible).contains("role-livre").doesNotContain("role-custom-orphelin");
-        assertThat(this.roleRepositoryAdapter.findRoleById(tenant, "role-custom-orphelin").block()).isNull();
+        assertThat(visible).contains("role-livre").doesNotContain("role-custom-orphan");
+        assertThat(this.roleRepositoryAdapter.findRoleById(tenant, "role-custom-orphan").block()).isNull();
         assertThat(this.roleRepositoryAdapter.findRoleById(tenant, "role-livre").block()).isNotNull();
     }
 
     /**
-     * Dette 51 : le changeset iam-updates-1.3 (son SQL, lu dans le changelog livré) rattache un rôle
-     * custom sans locataire au locataire qui l'affecte, quand il est le SEUL ; il ne touche pas aux
-     * autres (plusieurs locataires, aucune affectation) ni aux rôles livrés.
+     * Debt 51: the iam-updates-1.3 changeset (its SQL, read from the shipped changelog) attaches a custom
+     * role without a tenant to the tenant that assigns it, when it is the ONLY one; it does not touch the
+     * others (several tenants, no assignment) nor the shipped roles.
      */
     @Test
     public void legacyCustomRoleIsAttachedToItsOnlyTenant() throws IOException {
@@ -226,28 +226,28 @@ public class R2DbcRoleRepositoryAdapterImplIntegrationTests {
         // Given
         Tenant tenant = getTenant();
         Tenant other = new Tenant();
-        other.setId("autre-locataire");
+        other.setId("other-tenant");
         new DbSetup(this.destination, CompositeOperation.sequenceOf(
-                legacyRole("role-un-locataire", "custom"),
-                legacyRole("role-deux-locataires", "custom"),
-                legacyRole("role-sans-affectation", "custom"),
+                legacyRole("role-one-tenant", "custom"),
+                legacyRole("role-two-tenants", "custom"),
+                legacyRole("role-without-assignment", "custom"),
                 legacyRole("role-livre-affecte", "internal"),
-                legacyAssignment("ra-1", tenant.getId(), "role-un-locataire"),
-                legacyAssignment("ra-2", tenant.getId(), "role-un-locataire"),
-                legacyAssignment("ra-3", tenant.getId(), "role-deux-locataires"),
-                legacyAssignment("ra-4", other.getId(), "role-deux-locataires"),
+                legacyAssignment("ra-1", tenant.getId(), "role-one-tenant"),
+                legacyAssignment("ra-2", tenant.getId(), "role-one-tenant"),
+                legacyAssignment("ra-3", tenant.getId(), "role-two-tenants"),
+                legacyAssignment("ra-4", other.getId(), "role-two-tenants"),
                 legacyAssignment("ra-5", tenant.getId(), "role-livre-affecte"))).launch();
 
         // When
         new DbSetup(this.destination, sql(changeSetSql("db/changelog/db.changelog-iam-updates-1.3-roles-sans-locataire.xml"))).launch();
 
         // Then
-        assertThat(this.roleRepositoryAdapter.findRoleById(tenant, "role-un-locataire").block()).isNotNull();
-        assertThat(this.roleRepositoryAdapter.findRoleById(other, "role-un-locataire").block()).isNull();
-        assertThat(this.roleRepositoryAdapter.findRoleById(tenant, "role-deux-locataires").block()).isNull();
-        assertThat(this.roleRepositoryAdapter.findRoleById(other, "role-deux-locataires").block()).isNull();
-        assertThat(this.roleRepositoryAdapter.findRoleById(tenant, "role-sans-affectation").block()).isNull();
-        // le rôle livré reste à la plateforme : visible de tous, y compris d'un locataire qui ne l'affecte pas
+        assertThat(this.roleRepositoryAdapter.findRoleById(tenant, "role-one-tenant").block()).isNotNull();
+        assertThat(this.roleRepositoryAdapter.findRoleById(other, "role-one-tenant").block()).isNull();
+        assertThat(this.roleRepositoryAdapter.findRoleById(tenant, "role-two-tenants").block()).isNull();
+        assertThat(this.roleRepositoryAdapter.findRoleById(other, "role-two-tenants").block()).isNull();
+        assertThat(this.roleRepositoryAdapter.findRoleById(tenant, "role-without-assignment").block()).isNull();
+        // the shipped role stays with the platform: visible to all, including a tenant that does not assign it
         assertThat(this.roleRepositoryAdapter.findRoleById(other, "role-livre-affecte").block()).isNotNull();
     }
 
@@ -265,7 +265,7 @@ public class R2DbcRoleRepositoryAdapterImplIntegrationTests {
                 .build();
     }
 
-    /** Le SQL du changelog tel qu'il est livré : le test éprouve le fichier, pas une copie. */
+    /** The changelog's SQL as shipped: the test exercises the file, not a copy. */
     private static String changeSetSql(String resource) throws IOException {
         try (InputStream in = R2DbcRoleRepositoryAdapterImplIntegrationTests.class.getClassLoader().getResourceAsStream(resource)) {
             assertThat(in).as(resource).isNotNull();

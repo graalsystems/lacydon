@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import type { ModelStage } from './model-stage';
 
-/** Ton de chaque étape : un état, donc les tons de statut — toujours avec son libellé, jamais seuls. */
+/** Tone of each stage: a state, hence the status tones — always with its label, never alone. */
 const TONE = {
   None: 'secondary',
   Staging: 'info',
@@ -11,7 +11,7 @@ const TONE = {
   Archived: 'outline',
 } as const satisfies Record<ModelStage, 'secondary' | 'info' | 'success' | 'outline'>;
 
-/** Badge d'étape d'une version de modèle (`metadata.stage`, convention de `model-stage.ts`). */
+/** Stage badge of a model version (`metadata.stage`, convention of `model-stage.ts`). */
 export function ModelStageBadge({ stage }: { stage: ModelStage }) {
   const { t } = useTranslation();
   return (

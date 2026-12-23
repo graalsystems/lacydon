@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Analyse syntaxique de sources Java par javac, sans les compiler.
+// Syntactic analysis of Java sources by javac, without compiling them.
 //
-// Utilisé par les tests du moteur low-code (tests/unit/dag/codegen_checks.py) pour
-// vérifier le code Java Spark et Flink généré : les jars Spark et Flink ne sont pas
-// disponibles, on s'arrête donc à l'analyse syntaxique (JavacTask.parse).
+// Used by the tests of the low-code engine (tests/unit/dag/codegen_checks.py) to
+// check the generated Java Spark and Flink code: the Spark and Flink jars are not
+// available, so it stops at syntactic analysis (JavacTask.parse).
 //
-// Usage : java JavaSyntax.java <fichier.java>...
-// Sortie, par fichier :
-//   FILE <chemin>
-//   ERROR <message>          (une ligne par erreur de syntaxe)
-//   SHAPE <nœuds de l'arbre, noms d'identifiants et de membres, sans les littéraux>
-//   STRING <littéral chaîne, en base64 UTF-8>   (une ligne par littéral)
+// Usage: java JavaSyntax.java <file.java>...
+// Output, per file:
+//   FILE <path>
+//   ERROR <message>          (one line per syntax error)
+//   SHAPE <tree nodes, identifier and member names, without the literals>
+//   STRING <string literal, in base64 UTF-8>   (one line per literal)
 
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.IdentifierTree;

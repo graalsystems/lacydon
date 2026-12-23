@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "CLI graal du poste : graal login (device flow, client public graal-cli), graal kinit (PKINIT contre le KDC géré du locataire, ADR 0114 KG2d), kdestroy, whoami, logout. Aucune dépendance d'exécution.",
+  "description": "Workstation graal CLI: graal login (device flow, public client graal-cli), graal kinit (PKINIT against the tenant's managed KDC, ADR 0114 KG2d), kdestroy, whoami, logout. No runtime dependency.",
   "bin": {
     "graal": "./dist/graal.mjs"
   },

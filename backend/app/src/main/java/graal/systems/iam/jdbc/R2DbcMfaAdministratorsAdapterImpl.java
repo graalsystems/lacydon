@@ -18,8 +18,8 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
 /**
- * F8.8 (2026-10-11) : les Tenant Administrators (role {@code 0000-0000-0000-0001} sur le locataire),
- * directement ou par un groupe dont ils sont membres, et leur compte Keycloak.
+ * F8.8 (2026-10-11): the Tenant Administrators (role {@code 0000-0000-0000-0001} on the tenant),
+ * directly or through a group they are members of, and their Keycloak account.
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))

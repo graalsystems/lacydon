@@ -20,11 +20,11 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** ADR 0089, chantier 4 : le taux d'utilisation, charge par charge ({@link ResourceUtilization}). */
+/** ADR 0089, workstream 4: the utilization rate, load by load ({@link ResourceUtilization}). */
 class ResourceUtilizationTest {
 
     static final Instant END = Instant.parse("2026-10-20T12:00:00Z");
-    /** 4 vCPU, 16 Gio. */
+    /** 4 vCPU, 16 GiB. */
     static final Map<String, InstanceSize> SIZES = Map.of("m.large", new InstanceSize(4, 16), "s.small", new InstanceSize(1, 2));
 
     static InstanceUsageLine run(String project, String run, String type, long minutes, int instances) {
@@ -36,9 +36,9 @@ class ResourceUtilizationTest {
     }
 
     @Test
-    @DisplayName("un run : l'alloué (vCPU × heures) en regard de SA consommation, taux et couverture")
+    @DisplayName("a run: the allocated (vCPU × hours) set against ITS consumption, rate and coverage")
     void oneRun() {
-        // 120 minutes de m.large = 8 vCPU·h, 32 Gio·h alloués ; 2 vCPU·h et 8 Gio·h consommés.
+        // 120 minutes of m.large = 8 vCPU·h, 32 GiB·h allocated; 2 vCPU·h and 8 GiB·h consumed.
         ResourceUtilization.Plan plan = ResourceUtilization.plan(List.of(run("p1", "r1", "m.large", 120, 1)), SIZES);
         assertThat(plan.requests()).containsExactly(new MeasureRequest("run", "r1", null, null));
         ResourceUtilization.Utilization u = plan.result(List.of(new Measured(240, 2, 8))).get("p1");
@@ -51,7 +51,7 @@ class ResourceUtilizationTest {
     }
 
     @Test
-    @DisplayName("deux types d'instance d'un même run partagent UNE mesure ; instances × durée")
+    @DisplayName("two instance types of the same run share ONE measurement; instances × duration")
     void oneRunTwoTypes() {
         ResourceUtilization.Plan plan = ResourceUtilization.plan(List.of(
                 run("p1", "r1", "m.large", 60, 1),   // 4 vCPU·h
@@ -64,21 +64,21 @@ class ResourceUtilizationTest {
     }
 
     @Test
-    @DisplayName("une charge SANS relevé n'est pas une charge à 0 % : hors du taux, comptée dans la couverture")
+    @DisplayName("a load WITHOUT a reading is not a 0% load: outside the rate, counted in the coverage")
     void unmeasuredIsNotZero() {
         ResourceUtilization.Plan plan = ResourceUtilization.plan(List.of(
-                run("p1", "r1", "m.large", 60, 1),    // 4 vCPU·h, mesuré
-                run("p1", "r2", "m.large", 180, 1)),  // 12 vCPU·h, jamais relevé
+                run("p1", "r1", "m.large", 60, 1),    // 4 vCPU·h, measured
+                run("p1", "r2", "m.large", 180, 1)),  // 12 vCPU·h, never read
                 SIZES);
         ResourceUtilization.Utilization u = plan.result(List.of(new Measured(5, 1, 4), Measured.NONE)).get("p1");
         assertThat(u.cpuAllocatedCoreHours()).isEqualByComparingTo("16");
         assertThat(u.cpuUsedCoreHours()).isEqualByComparingTo("1");
-        assertThat(u.cpuUtilization()).as("1 ÷ 4, pas 1 ÷ 16").isEqualByComparingTo("0.25");
+        assertThat(u.cpuUtilization()).as("1 ÷ 4, not 1 ÷ 16").isEqualByComparingTo("0.25");
         assertThat(u.coverage()).isEqualByComparingTo("0.25");
     }
 
     @Test
-    @DisplayName("rien de mesuré : alloué connu, utilisé et taux inconnus (null), couverture 0")
+    @DisplayName("nothing measured: allocated known, used and rate unknown (null), coverage 0")
     void nothingMeasured() {
         ResourceUtilization.Plan plan = ResourceUtilization.plan(List.of(run("p1", "r1", "m.large", 60, 1)), SIZES);
         ResourceUtilization.Utilization u = plan.result(List.of(Measured.NONE)).get("p1");
@@ -90,18 +90,18 @@ class ResourceUtilizationTest {
     }
 
     @Test
-    @DisplayName("un espace se mesure sur la période que sa ligne facture : [fin − durée, fin[")
+    @DisplayName("a workspace is measured over the period that its line invoices: [end − duration, end[")
     void workspacePeriod() {
         ResourceUtilization.Plan plan = ResourceUtilization.plan(List.of(workspace("p1", "w1", 90)), SIZES);
         assertThat(plan.requests()).containsExactly(new MeasureRequest("workspace", "w1", END.minusSeconds(90 * 60), END));
     }
 
     @Test
-    @DisplayName("type d'instance hors catalogue : ni alloué, ni mesure demandée (on n'invente pas sa taille) ; usage sans projet à part")
+    @DisplayName("instance type outside the catalog: neither allocated nor measurement requested (its size is not made up); usage without a project set apart")
     void unknownTypeAndNoProject() {
         ResourceUtilization.Plan plan = ResourceUtilization.plan(List.of(
                 run("p1", "r1", "retire", 60, 1),
-                new InstanceUsageLine("t", null, null, null, null, "s.small", 60, 1, END)),  // flux géré : sans charge mesurable
+                new InstanceUsageLine("t", null, null, null, null, "s.small", 60, 1, END)),  // managed stream: no measurable load
                 SIZES);
         assertThat(plan.requests()).isEmpty();
         Map<String, ResourceUtilization.Utilization> result = plan.result(List.of());

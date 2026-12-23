@@ -55,8 +55,8 @@ public class Model implements Serializable, Persistable<String> {
 
     private Map<String, String> labels = new HashMap<>();
     /**
-     * Le projet propriétaire (obligatoire à la création, immuable) : le modèle est le modèle enregistré
-     * MLflow {@code <locataire>.<projet>.<nom>}, son identifiant graal est {@code <projet>.<nom>}
+     * The owner project (mandatory at creation, immutable): the model is the MLflow registered model
+     * {@code <tenant>.<project>.<name>}, its graal identifier is {@code <project>.<name>}
      * (ADR 0042).
      */
     private String projectId;

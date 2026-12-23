@@ -20,8 +20,8 @@ const t = ((key: string) => key) as unknown as TFunction;
 const CATALOGS: ConnectionCatalogs = {
   buckets: [{ value: 'bkt_energie_demo', label: 'energie-demo' }],
   secrets: [
-    { id: 'sec_pg', name: 'PG_PASSWORD', host: 'pg.exemple.internal:5432' },
-    { id: 'sec_sftp', name: 'SFTP_PASSWORD', host: 'sftp.exemple.fr:22' },
+    { id: 'sec_pg', name: 'PG_PASSWORD', host: 'pg.example.internal:5432' },
+    { id: 'sec_sftp', name: 'SFTP_PASSWORD', host: 'sftp.example.com:22' },
   ],
 };
 const issues = (values: Record<string, unknown>, mode: 'create' | 'edit' = 'create') => {
@@ -31,42 +31,42 @@ const issues = (values: Record<string, unknown>, mode: 'create' | 'edit' = 'crea
     : Object.fromEntries(result.error.issues.map((issue) => [issue.path.join('.'), issue.message]));
 };
 
-describe('connexions — destination et ports (DataConnection#destination)', () => {
-  it('hôte:port en minuscules, port par défaut du type', () => {
+describe('connections — destination and ports (DataConnection#destination)', () => {
+  it('lowercase host:port, default port of the type', () => {
     expect(defaultPort('postgresql')).toBe(5432);
     expect(defaultPort('mariadb')).toBe(3306);
     expect(defaultPort('sqlserver')).toBe(1433);
     expect(defaultPort('oracle')).toBe(1521);
     expect(defaultPort('sftp')).toBe(22);
     expect(defaultPort('hdfs')).toBe(9870);
-    expect(connectionDestination({ type: 'postgresql', host: ' PG.Exemple.Internal ' })).toBe(
-      'pg.exemple.internal:5432',
+    expect(connectionDestination({ type: 'postgresql', host: ' PG.Example.Internal ' })).toBe(
+      'pg.example.internal:5432',
     );
     expect(connectionDestination({ type: 'mysql', host: 'db', port: 3307 })).toBe('db:3307');
   });
 
-  it('une API : l’hôte de l’URL de base, 443 ou 80 par défaut ; S3 et une connexion incomplète : aucune', () => {
-    expect(connectionDestination({ type: 'http', base_url: 'https://API.exemple.fr' })).toBe(
-      'api.exemple.fr:443',
+  it('an API: the host of the base URL, 443 or 80 by default; S3 and an incomplete connection: none', () => {
+    expect(connectionDestination({ type: 'http', base_url: 'https://API.example.com' })).toBe(
+      'api.example.com:443',
     );
-    expect(connectionDestination({ type: 'http', base_url: 'http://api.exemple.fr' })).toBe(
-      'api.exemple.fr:80',
+    expect(connectionDestination({ type: 'http', base_url: 'http://api.example.com' })).toBe(
+      'api.example.com:80',
     );
-    expect(connectionDestination({ type: 'http', base_url: 'https://api.exemple.fr:8443' })).toBe(
-      'api.exemple.fr:8443',
+    expect(connectionDestination({ type: 'http', base_url: 'https://api.example.com:8443' })).toBe(
+      'api.example.com:8443',
     );
-    expect(connectionDestination({ type: 'http', base_url: 'pas une url' })).toBeUndefined();
+    expect(connectionDestination({ type: 'http', base_url: 'not a url' })).toBeUndefined();
     expect(connectionDestination({ type: 's3', host: 'ignore' })).toBeUndefined();
     expect(connectionDestination({ type: 'sftp' })).toBeUndefined();
   });
 });
 
-describe('connexions — formulaire de création', () => {
-  it('ne propose que les secrets du projet, jamais un secret de bucket', () => {
+describe('connections — creation form', () => {
+  it('only offers the project secrets, never a bucket secret', () => {
     const choices = secretChoices(
       [
         { id: 'a', name: 'A', labels: { 'graal.systems/project': 'prj', 'lowcode-host': 'h:1' } },
-        { id: 'b', name: 'B', labels: { 'graal.systems/project': 'autre' } },
+        { id: 'b', name: 'B', labels: { 'graal.systems/project': 'other' } },
         { id: 'c', name: 'C', labels: { 'graal.systems/project': 'prj', bucket: 'bkt' } },
         { id: 'd', name: 'D' },
       ],
@@ -75,14 +75,14 @@ describe('connexions — formulaire de création', () => {
     expect(choices).toEqual([{ id: 'a', name: 'A', host: 'h:1', keytab: false }]);
   });
 
-  it('PostgreSQL : seuls les champs du type partent, jamais une chaîne vide, jamais une valeur secrète', () => {
+  it('PostgreSQL: only the fields of the type are sent, never an empty string, never a secret value', () => {
     const payload = toConnectionPayload(
       {
         ...connectionDefaults('postgresql'),
         name: ' pg-conso ',
-        host: 'pg.exemple.internal',
+        host: 'pg.example.internal',
         database: 'conso',
-        username: 'lecteur',
+        username: 'reader',
         sslMode: 'require',
         baseUrl: 'https://ignore.example',
         bucket: 'bkt_energie_demo',
@@ -95,8 +95,8 @@ describe('connexions — formulaire de création', () => {
       connection: {
         name: 'pg-conso',
         type: 'postgresql',
-        host: 'pg.exemple.internal',
-        username: 'lecteur',
+        host: 'pg.example.internal',
+        username: 'reader',
         database: 'conso',
         ssl_mode: 'require',
         secret_id: 'sec_pg',
@@ -104,14 +104,14 @@ describe('connexions — formulaire de création', () => {
     });
   });
 
-  it('« défaut du pilote » n’envoie pas de ssl_mode ; une API sans authentification n’a pas de secret', () => {
+  it('“driver default” sends no ssl_mode; an API without authentication has no secret', () => {
     const pg = toConnectionPayload({ ...connectionDefaults('postgresql'), name: 'pg', host: 'h' }, 'prj');
     expect(pg.connection).not.toHaveProperty('ssl_mode');
     const http = toConnectionPayload(
       {
         ...connectionDefaults('http'),
         name: 'api',
-        baseUrl: 'https://api.exemple.fr',
+        baseUrl: 'https://api.example.com',
         path: '/v1',
         secretId: 'sec_pg',
       },
@@ -120,18 +120,18 @@ describe('connexions — formulaire de création', () => {
     expect(http.connection).toEqual({
       name: 'api',
       type: 'http',
-      base_url: 'https://api.exemple.fr',
+      base_url: 'https://api.example.com',
       auth_type: 'none',
       path: '/v1',
     });
   });
 
-  it('créer le secret ici : il part avec les labels du projet et de la destination', () => {
+  it('create the secret here: it is sent with the project and destination labels', () => {
     const payload = toConnectionPayload(
       {
         ...connectionDefaults('sftp'),
         name: 'sftp-meteo',
-        host: 'SFTP.exemple.fr',
+        host: 'SFTP.example.com',
         username: 'graal',
         secretMode: 'new',
         secretName: 'SFTP_METEO',
@@ -144,11 +144,11 @@ describe('connexions — formulaire de création', () => {
       name: 'SFTP_METEO',
       data: ' mot de passe ',
       description: 'sftp-meteo',
-      labels: { 'graal.systems/project': 'prj_conso', 'lowcode-host': 'sftp.exemple.fr:22' },
+      labels: { 'graal.systems/project': 'prj_conso', 'lowcode-host': 'sftp.example.com:22' },
     });
   });
 
-  it('S3 : le bucket, pas d’hôte ni de secret', () => {
+  it('S3: the bucket, no host or secret', () => {
     const payload = toConnectionPayload(
       {
         ...connectionDefaults('s3'),
@@ -165,12 +165,12 @@ describe('connexions — formulaire de création', () => {
     });
   });
 
-  it('valide par type : hôte requis, URL sans chemin, bucket connu, en-tête nommé', () => {
+  it('validates by type: host required, URL without path, known bucket, named header', () => {
     expect(issues({ ...connectionDefaults('postgresql'), name: 'pg', secretMode: 'none' })).toMatchObject({
       host: 'required',
     });
     expect(
-      issues({ ...connectionDefaults('http'), name: 'api', baseUrl: 'https://api.exemple.fr/v1' }),
+      issues({ ...connectionDefaults('http'), name: 'api', baseUrl: 'https://api.example.com/v1' }),
     ).toMatchObject({
       baseUrl: 'connections.errors.baseUrl',
     });
@@ -178,12 +178,12 @@ describe('connexions — formulaire de création', () => {
       issues({
         ...connectionDefaults('http'),
         name: 'api',
-        baseUrl: 'https://api.exemple.fr',
+        baseUrl: 'https://api.example.com',
         authType: 'header',
         secretMode: 'none',
       }),
     ).toMatchObject({ authHeader: 'required' });
-    expect(issues({ ...connectionDefaults('s3'), name: 's3', bucket: 'inconnu' })).toMatchObject({
+    expect(issues({ ...connectionDefaults('s3'), name: 's3', bucket: 'unknown' })).toMatchObject({
       bucket: 'required',
     });
     expect(
@@ -193,11 +193,11 @@ describe('connexions — formulaire de création', () => {
     });
   });
 
-  it('un secret choisi doit être lié à LA destination de la connexion (CONNECTION_SECRET)', () => {
+  it('a chosen secret must be bound to THE connection’s destination (CONNECTION_SECRET)', () => {
     const values = {
       ...connectionDefaults('postgresql'),
       name: 'pg',
-      host: 'pg.exemple.internal',
+      host: 'pg.example.internal',
       secretMode: 'existing',
       secretId: 'sec_sftp',
     };
@@ -206,10 +206,10 @@ describe('connexions — formulaire de création', () => {
     expect(issues({ ...values, secretId: 'sec_pg', port: 5433 })).toMatchObject({
       secretId: 'connections.errors.secretHost',
     });
-    expect(formDestination({ ...values, port: 5433 })).toBe('pg.exemple.internal:5433');
+    expect(formDestination({ ...values, port: 5433 })).toBe('pg.example.internal:5433');
   });
 
-  it('un secret créé ici exige un nom valide, une valeur et une destination', () => {
+  it('a secret created here requires a valid name, a value and a destination', () => {
     expect(
       issues({
         ...connectionDefaults('sftp'),
@@ -225,7 +225,7 @@ describe('connexions — formulaire de création', () => {
     });
   });
 
-  it('les champs suivent le type ; la définition ne montre ni le type ni la création d’un secret', () => {
+  it('fields follow the type; the definition shows neither the type nor secret creation', () => {
     const visible = (values: Record<string, unknown>, mode: 'create' | 'edit' = 'create') =>
       connectionFields(t, CATALOGS, mode)
         .filter((field) => !field.visibleWhen || field.visibleWhen(values))
@@ -268,7 +268,7 @@ describe('connexions — formulaire de création', () => {
   });
 });
 
-describe('connexions — hdfs kerbérisé, ancien mode (ADR 0105, lot H1 ; déprécié par ADR 0114 K2)', () => {
+describe('connections — kerberized hdfs, old mode (ADR 0105, lot H1; deprecated by ADR 0114 K2)', () => {
   const kerberized = {
     ...connectionDefaults('hdfs'),
     name: 'lac',
@@ -295,7 +295,7 @@ describe('connexions — hdfs kerbérisé, ancien mode (ADR 0105, lot H1 ; dépr
       : Object.fromEntries(result.error.issues.map((i) => [i.path.join('.'), i.message]));
   };
 
-  it('par défaut : le sélecteur d’identité, l’ancien mode replié ; sans identité, ni secret ni KDC', () => {
+  it('by default: the identity selector, old mode collapsed; without identity, no secret or KDC', () => {
     const visible = (values: Record<string, unknown>) =>
       connectionFields(t, catalogs, 'create')
         .filter((field) => field.visibleWhen?.(values) ?? true)
@@ -308,13 +308,13 @@ describe('connexions — hdfs kerbérisé, ancien mode (ADR 0105, lot H1 ; dépr
     expect(names).not.toContain('secretMode');
     expect(names).not.toContain('kerberosKdcs');
     expect(failures({ ...connectionDefaults('hdfs'), name: 'lac', host: 'nn' })).toEqual({});
-    // « Ancien mode » déplié : les champs dépréciés, plus le sélecteur.
+    // "Old mode" expanded: the deprecated fields, plus the selector.
     const legacy = visible({ ...connectionDefaults('hdfs'), kerberosLegacy: true });
     expect(legacy).toContain('kerberosPrincipal');
     expect(legacy).not.toContain('kerberosIdentity');
   });
 
-  it('avec principal : KDC exigés, keytab en secret, listes découpées, pas d’utilisateur', () => {
+  it('with principal: KDCs required, keytab as secret, split lists, no user', () => {
     expect(failures(kerberized)).toEqual({});
     expect(toConnectionPayload(kerberized, 'prj').connection).toEqual({
       name: 'lac',
@@ -326,7 +326,7 @@ describe('connexions — hdfs kerbérisé, ancien mode (ADR 0105, lot H1 ; dépr
       secret_id: 'sec_keytab',
     });
     expect(failures({ ...kerberized, kerberosKdcs: '' })).toMatchObject({ kerberosKdcs: 'required' });
-    // Une keytab ne sert qu'à Kerberos, et Kerberos n'accepte qu'une keytab (label graal.systems/kerberos-keytab).
+    // A keytab is only used for Kerberos, and Kerberos only accepts a keytab (label graal.systems/kerberos-keytab).
     expect(failures({ ...kerberized, secretId: 'sec_mdp' })).toMatchObject({
       secretId: 'connections.errors.notKeytab',
     });
@@ -339,7 +339,7 @@ describe('connexions — hdfs kerbérisé, ancien mode (ADR 0105, lot H1 ; dépr
       'lowcode-host': 'nn.lac.internal:9870',
       'graal.systems/kerberos-keytab': 'true',
     });
-    expect(failures({ ...kerberized, kerberosPrincipal: 'sans-realm' })).toMatchObject({
+    expect(failures({ ...kerberized, kerberosPrincipal: 'no-realm' })).toMatchObject({
       kerberosPrincipal: 'connections.errors.principal',
     });
     expect(failures({ ...kerberized, kerberosKdcs: 'a,b,c,d,e,f' })).toMatchObject({
@@ -350,7 +350,7 @@ describe('connexions — hdfs kerbérisé, ancien mode (ADR 0105, lot H1 ; dépr
     });
   });
 
-  it('relue puis réécrite : aucune opération ; retirer Kerberos retire ses champs', () => {
+  it('read back then rewritten: no operation; removing Kerberos removes its fields', () => {
     const read = {
       id: 'cnx_lac',
       name: 'lac',
@@ -362,7 +362,7 @@ describe('connexions — hdfs kerbérisé, ancien mode (ADR 0105, lot H1 ; dépr
       datanodes: ['dn1.lac.internal'],
     };
     expect(toJsonPatch(read, toConnectionEditPayload(read, connectionValues(read)))).toEqual([]);
-    // Relue, une connexion de l'ancien mode s'ouvre dépliée (`kerberosLegacy`).
+    // Read back, a connection in the old mode opens expanded (`kerberosLegacy`).
     expect(connectionValues(read)).toMatchObject({ kerberosLegacy: true, kerberosIdentity: 'none' });
     const simple = toConnectionEditPayload(read, { ...connectionValues(read), kerberosPrincipal: '' });
     expect(simple).not.toHaveProperty('kerberos_principal');
@@ -371,8 +371,8 @@ describe('connexions — hdfs kerbérisé, ancien mode (ADR 0105, lot H1 ; dépr
   });
 });
 
-describe('connexions — métastore Hive (ADR 0106, lot H2a)', () => {
-  it('ni utilisateur ni chemin ; Kerberos comme hdfs, sans datanodes ni port RPC', () => {
+describe('connections — Hive metastore (ADR 0106, lot H2a)', () => {
+  it('no user or path; Kerberos like hdfs, without datanodes or RPC port', () => {
     const names = (values: Record<string, unknown>) =>
       connectionFields(t, CATALOGS, 'create')
         .filter((field) => field.visibleWhen?.(values) ?? true)
@@ -416,13 +416,13 @@ describe('connexions — métastore Hive (ADR 0106, lot H2a)', () => {
   });
 });
 
-describe('connexions — définition en JSON Patch', () => {
+describe('connections — definition as JSON Patch', () => {
   const original = {
     id: 'cnx_pg',
     name: 'pg',
     type: 'postgresql',
     project_id: 'prj',
-    host: 'pg.exemple.internal',
+    host: 'pg.example.internal',
     port: 5432,
     database: 'conso',
     secret_id: 'sec_pg',
@@ -430,11 +430,11 @@ describe('connexions — définition en JSON Patch', () => {
     owner: 'usr',
   };
 
-  it('sans modification, aucune opération', () => {
+  it('without changes, no operation', () => {
     expect(toJsonPatch(original, toConnectionEditPayload(original, connectionValues(original)))).toEqual([]);
   });
 
-  it('un champ changé est remplacé, un champ vidé retiré, les champs serveur gardés', () => {
+  it('a changed field is replaced, an emptied field removed, server fields kept', () => {
     const operations = toJsonPatch(
       original,
       toConnectionEditPayload(original, {
@@ -457,7 +457,7 @@ describe('connexions — définition en JSON Patch', () => {
     expect(operations.map((operation) => operation.path)).not.toContain('/type');
   });
 
-  it('hive_version : relue telle quelle, retirée quand on revient au défaut', () => {
+  it('hive_version: read back as is, removed when going back to the default', () => {
     const hms = {
       id: 'cnx_hms',
       name: 'hms',
@@ -473,21 +473,21 @@ describe('connexions — définition en JSON Patch', () => {
   });
 });
 
-describe('connexions — chemins de l’explorateur', () => {
-  it('un dossier se liste, un objet se prévisualise', () => {
+describe('connections: explorer paths', () => {
+  it('a folder is listed, an object is previewed', () => {
     expect(isFolder('')).toBe(true);
     expect(isFolder('normales/')).toBe(true);
     expect(isFolder('normales/a.csv')).toBe(false);
   });
 
-  it('enfant d’un dossier : chemin complet, barre finale pour un dossier', () => {
+  it('child of a folder: full path, trailing slash for a folder', () => {
     expect(childObject('', { name: 'normales/', kind: 'directory' })).toBe('normales/');
     expect(childObject('', { name: 'normales', kind: 'directory' })).toBe('normales/');
     expect(childObject('normales/', { name: 'a.csv', kind: 'file' })).toBe('normales/a.csv');
     expect(childObject('', { name: 'public.regions', kind: 'table' })).toBe('public.regions');
   });
 
-  it('fil : chaque dossier parent, puis l’objet', () => {
+  it('breadcrumb: each parent folder, then the object', () => {
     expect(crumbsOf('a/b/')).toEqual([
       { path: 'a/', label: 'a' },
       { path: 'a/b/', label: 'b' },
@@ -499,10 +499,10 @@ describe('connexions — chemins de l’explorateur', () => {
   });
 });
 
-describe('connexions — identité Kerberos (ADR 0114, lot K2)', () => {
+describe('connections — Kerberos identity (ADR 0114, lot K2)', () => {
   const catalogs: ConnectionCatalogs = {
     ...CATALOGS,
-    identities: [{ value: 'kid_svc', label: 'svc-graal — svc-graal@AD.EXEMPLE.FR' }],
+    identities: [{ value: 'kid_svc', label: 'svc-graal — svc-graal@AD.EXAMPLE.COM' }],
   };
   const failures = (values: Record<string, unknown>) => {
     const result = connectionSchema(t, catalogs, 'create').safeParse(values);
@@ -510,23 +510,23 @@ describe('connexions — identité Kerberos (ADR 0114, lot K2)', () => {
       ? {}
       : Object.fromEntries(result.error.issues.map((i) => [i.path.join('.'), i.message]));
   };
-  const hdfs = { ...connectionDefaults('hdfs'), name: 'hdfs-ad', host: 'nn.ad.exemple.fr' };
+  const hdfs = { ...connectionDefaults('hdfs'), name: 'hdfs-ad', host: 'nn.ad.example.com' };
 
-  it('une identité choisie : `kerberos_identity_id`, ni secret, ni principal, ni utilisateur', () => {
+  it('a chosen identity: `kerberos_identity_id`, no secret, principal or user', () => {
     const values = {
       ...hdfs,
       username: 'ignore',
       kerberosIdentity: 'kid_svc',
-      kerberosServicePrincipal: 'nn/_HOST@AD.EXEMPLE.FR',
+      kerberosServicePrincipal: 'nn/_HOST@AD.EXAMPLE.COM',
     };
     expect(failures(values)).toEqual({});
     expect(toConnectionPayload(values, 'prj')).toEqual({
       connection: {
         name: 'hdfs-ad',
         type: 'hdfs',
-        host: 'nn.ad.exemple.fr',
+        host: 'nn.ad.example.com',
         kerberos_identity_id: 'kid_svc',
-        kerberos_service_principal: 'nn/_HOST@AD.EXEMPLE.FR',
+        kerberos_service_principal: 'nn/_HOST@AD.EXAMPLE.COM',
       },
     });
     const visible = connectionFields(t, catalogs, 'create')
@@ -537,14 +537,14 @@ describe('connexions — identité Kerberos (ADR 0114, lot K2)', () => {
       expect(visible).not.toContain(hidden);
   });
 
-  it('une identité inconnue du projet est refusée avant l’envoi', () => {
-    expect(failures({ ...hdfs, kerberosIdentity: 'kid_autre' })).toMatchObject({
+  it('an identity unknown to the project is refused before sending', () => {
+    expect(failures({ ...hdfs, kerberosIdentity: 'kid_other' })).toMatchObject({
       kerberosIdentity: 'required',
     });
   });
 
-  it('Kafka : déclarable avec Kerberos seulement (identité ou ancien mode), sans chemin ni utilisateur', () => {
-    const kafka = { ...connectionDefaults('kafka'), name: 'kafka-ad', host: 'broker.ad.exemple.fr' };
+  it('Kafka: declarable with Kerberos only (identity or old mode), without path or user', () => {
+    const kafka = { ...connectionDefaults('kafka'), name: 'kafka-ad', host: 'broker.ad.example.com' };
     expect(failures(kafka)).toMatchObject({ kerberosIdentity: 'kerberosK2.connection.identityKafkaHelp' });
     expect(failures({ ...kafka, kerberosIdentity: 'kid_svc' })).toEqual({});
     expect(
@@ -552,21 +552,21 @@ describe('connexions — identité Kerberos (ADR 0114, lot K2)', () => {
     ).toEqual({
       name: 'kafka-ad',
       type: 'kafka',
-      host: 'broker.ad.exemple.fr',
+      host: 'broker.ad.example.com',
       kerberos_identity_id: 'kid_svc',
     });
     expect(failures({ ...kafka, kerberosLegacy: true })).toMatchObject({ kerberosPrincipal: 'required' });
   });
 
-  it('passer de l’ancien mode à une identité retire principal, KDC et keytab en JSON Patch', () => {
+  it('moving from the old mode to an identity removes principal, KDC and keytab as JSON Patch', () => {
     const read = {
       id: 'cnx_hive',
       name: 'hive-ad',
       type: 'hive-metastore',
-      host: 'hms.ad.exemple.fr',
+      host: 'hms.ad.example.com',
       secret_id: 'krb-hive-keytab',
-      kerberos_principal: 'svc-hive@AD.EXEMPLE.FR',
-      kerberos_kdcs: ['dc1.ad.exemple.fr'],
+      kerberos_principal: 'svc-hive@AD.EXAMPLE.COM',
+      kerberos_kdcs: ['dc1.ad.example.com'],
     };
     const operations = toJsonPatch(
       read,
@@ -587,7 +587,7 @@ describe('connexions — identité Kerberos (ADR 0114, lot K2)', () => {
     expect(operations).toHaveLength(4);
   });
 
-  it('une connexion du KDC géré (ancien mode) garde `kerberos_managed` à la relecture', () => {
+  it('a connection of the managed KDC (old mode) keeps `kerberos_managed` on read-back', () => {
     const read = { id: 'cnx', name: 'hdfs-kdc', type: 'hdfs', host: 'nn', kerberos_managed: true };
     expect(connectionValues(read)).toMatchObject({ kerberosLegacy: true, kerberosManaged: true });
     expect(toJsonPatch(read, toConnectionEditPayload(read, connectionValues(read)))).toEqual([]);

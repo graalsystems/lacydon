@@ -7,11 +7,11 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * Le contexte d'un run lancé par une étape de workflow (2026-10-10, registre F3.9) : son numéro de
- * tentative ({@value #ATTEMPT_ENV}) et le run de workflow qui l'a lancé ({@value #WORKFLOW_RUN_ENV}),
- * posés par {@code WorkflowEngine} dans les métadonnées du run. Comme {@link LogicalDate}, seule une
- * valeur de forme fermée est rendue : une métadonnée posée à la main ne peut rien injecter dans le
- * gabarit du pod.
+ * The context of a run launched by a workflow step (2026-10-10, registry F3.9): its attempt
+ * number ({@value #ATTEMPT_ENV}) and the workflow run that launched it ({@value #WORKFLOW_RUN_ENV}),
+ * set by {@code WorkflowEngine} in the run metadata. Like {@link LogicalDate}, only a
+ * value of closed shape is rendered: metadata set by hand cannot inject anything into the
+ * pod template.
  */
 public final class RunAttempt {
 
@@ -19,7 +19,7 @@ public final class RunAttempt {
     public static final String WORKFLOW_RUN_KEY = "graal.systems/workflow-run";
     public static final String ATTEMPT_ENV = "GRAAL_ATTEMPT";
     public static final String WORKFLOW_RUN_ENV = "GRAAL_WORKFLOW_RUN";
-    /** Les paramètres du run de workflow (lot L2, 2026-10-21) : un objet JSON {@code {"nom":"valeur"}}. */
+    /** The parameters of the workflow run (lot L2, 2026-10-21): a JSON object {@code {"name":"value"}}. */
     public static final String PARAMETERS_KEY = "graal.systems/workflow-parameters";
     public static final String PARAMETERS_ENV = "GRAAL_WORKFLOW_PARAMETERS";
     public static final int MAX_PARAMETERS = 8192;
@@ -34,7 +34,7 @@ public final class RunAttempt {
         return metadata == null || metadata.any() == null ? null : metadata.any().get(key);
     }
 
-    /** La tentative (1 à 99), si le run en porte une. */
+    /** The attempt (1 to 99), if the run carries one. */
     public static Optional<Integer> attempt(JobRun run) {
         Object value = value(run, ATTEMPT_KEY);
         if (value == null) {
@@ -48,13 +48,13 @@ public final class RunAttempt {
         }
     }
 
-    /** L'identifiant du run de workflow, s'il a une forme d'identifiant. */
+    /** The identifier of the workflow run, if it has the shape of an identifier. */
     public static Optional<String> workflowRun(JobRun run) {
         Object value = value(run, WORKFLOW_RUN_KEY);
         return value instanceof String text && ID.matcher(text).matches() ? Optional.of(text) : Optional.empty();
     }
 
-    /** Les paramètres du run de workflow (objet JSON borné), que le gabarit cite ({@code ?json_string}). */
+    /** The parameters of the workflow run (bounded JSON object), which the template quotes ({@code ?json_string}). */
     public static Optional<String> parameters(JobRun run) {
         Object value = value(run, PARAMETERS_KEY);
         return value instanceof String text && text.startsWith("{") && text.length() <= MAX_PARAMETERS ? Optional.of(text) : Optional.empty();

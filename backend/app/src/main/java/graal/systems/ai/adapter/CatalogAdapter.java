@@ -16,8 +16,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Une table du catalogue ({@code meta}), lue et décrite SOUS L'IDENTITÉ DE L'APPELANT : les droits du
- * catalogue ({@code /catalog/read}, {@code /catalog/edit}) s'appliquent tels quels (pont d'{@code app}).
+ * A catalog table ({@code meta}), read and described UNDER THE CALLER'S IDENTITY: the catalog permissions
+ * ({@code /catalog/read}, {@code /catalog/edit}) apply as they are ({@code app} bridge).
  */
 public interface CatalogAdapter {
 
@@ -30,7 +30,7 @@ public interface CatalogAdapter {
 
     Mono<TableInfo> table(Tenant tenant, String layerId, String databaseId, String table);
 
-    /** Pose la description de la table et fusionne {@code metadata} dans ses métadonnées. */
+    /** Sets the table's description and merges {@code metadata} into its metadata. */
     Mono<TableInfo> describe(Tenant tenant, String layerId, String databaseId, String table, String description,
                              Map<String, Object> metadata);
 }

@@ -99,12 +99,12 @@ import {
 } from './workflow-graph';
 
 /**
- * Éditeur de graphe d'un workflow (ADR 0102) — création ET modification. Canevas @xyflow/react 12 (même
- * habillage que l'éditeur low-code, `flow.css`), palette des 12 types d'étape, panneau latéral par type,
- * onglet JSON, validation locale immédiate et validation du SERVEUR (`validateWorkflow`, débouncée).
+ * Graph editor of a workflow (ADR 0102) — creation AND modification. @xyflow/react 12 canvas (same
+ * styling as the low-code editor, `flow.css`), palette of the 12 step types, side panel per type,
+ * JSON tab, immediate local validation and SERVER validation (`validateWorkflow`, debounced).
  *
- * Enregistrer : `createWorkflow`, ou un JSON Patch calculé contre le workflow chargé (`toJsonPatch`,
- * règle 5 de `web/CLAUDE.md`). Les champs et types inconnus traversent l'éditeur sans être perdus.
+ * Saving: `createWorkflow`, or a JSON Patch computed against the loaded workflow (`toJsonPatch`,
+ * rule 5 of `web/CLAUDE.md`). Unknown fields and types go through the editor without being lost.
  */
 const VALIDATE_DEBOUNCE_MS = 600;
 
@@ -164,20 +164,20 @@ function WorkflowEditor({
   const [settings, setSettings] = useState<WorkflowSettings>(initial.settings);
   const [steps, setSteps] = useState<EditorStep[]>(initial.steps);
   const [selected, setSelected] = useState<string | null>(null);
-  // Incrémenté quand l'état change hors des panneaux (JSON, structure des paramètres) : ils se remontent.
+  // Incremented when the state changes outside the panels (JSON, parameter structure): they remount.
   const [revision, setRevision] = useState(0);
   const [tab, setTab] = useState<'graph' | 'json'>('graph');
-  // Tailles mesurées par @xyflow (nœuds contrôlés : sans elles, un nœud reste invisible).
+  // Sizes measured by @xyflow (controlled nodes: without them, a node stays invisible).
   const [flow, setFlow] = useState<ReactFlowInstance<CanvasNode, Edge> | null>(null);
-  // Après une mise en page ou un JSON appliqué, le canevas recadre tout le graphe.
+  // After a layout or an applied JSON, the canvas reframes the whole graph.
   const canvasRef = useRef<HTMLDivElement | null>(null);
-  // Chaque demande de recadrage (ouverture, mise en page, JSON appliqué) incrémente ce compteur ; l'effet plus bas
-  // recadre une fois les cartes mesurées.
+  // Each reframe request (opening, layout, applied JSON) increments this counter; the effect further down
+  // reframes once the cards are measured.
   const [refits, setRefits] = useState(1);
   const fitted = useRef(0);
   const refit = () => setRefits((value) => value + 1);
   const [measured, setMeasured] = useState<Record<string, { width: number; height: number }>>({});
-  // Le secret de signature d'un webhook nouveau, rendu UNE fois par la réponse de l'enregistrement.
+  // The signing secret of a new webhook, returned ONCE by the save response.
   const [revealed, setRevealed] = useState<{ secrets: RevealedSecret[]; then: string } | null>(null);
   const infrastructures = useQuery(infrastructuresQuery(tenantId));
   const infrastructureOptions = useMemo(
@@ -199,7 +199,7 @@ function WorkflowEditor({
   const problems = useMemo(() => validateDefinition(definition), [definition]);
   const tasks = definition.tasks ?? [];
 
-  // Validation du serveur : la définition débouncée ; une validation coupée (501) n'est pas une panne.
+  // Server validation: the debounced definition; a disabled validation (501) is not an outage.
   const json = useMemo(() => JSON.stringify(definition), [definition]);
   const debounced = useDebounced(json, VALIDATE_DEBOUNCE_MS);
   const server = useQuery({
@@ -211,7 +211,7 @@ function WorkflowEditor({
   });
   const checking = json !== debounced || server.isFetching;
 
-  // Listes du projet, demandées seulement pour l'étape choisie.
+  // Project lists, requested only for the chosen step.
   const selectedStep = steps.find((step) => step.id === selected);
   const needed = useMemo(() => {
     const sources = new Set<OptionSource>();
@@ -232,8 +232,8 @@ function WorkflowEditor({
     return map;
   }, [problems]);
 
-  // ADR 0109 : les connexions liées aux jobs des étapes, en PASTILLES sur les cartes (lecture seule, hors de la
-  // définition envoyée) ; le graphe ne dessine que le flux de contrôle.
+  // ADR 0109: the connections bound to the jobs of the steps, as CHIPS on the cards (read-only, outside the
+  // definition sent); the graph draws only the control flow.
   const projectJobs = useQuery(jobsQuery(tenantId, projectId));
   const projectConnections = useQuery(connectionsQuery(tenantId, projectId));
   const io = useMemo(
@@ -261,7 +261,7 @@ function WorkflowEditor({
       },
     };
   });
-  // Chaque lien descend dans l'écart libre le plus proche du milieu, aux positions courantes (`edgeRoutes`).
+  // Each link goes down in the free gap closest to the middle, at the current positions (`edgeRoutes`).
   const graphEdges = stepEdges(steps);
   const routes = edgeRoutes(
     graphEdges,
@@ -286,7 +286,7 @@ function WorkflowEditor({
     };
   });
 
-  // Mise en couches (croisements réduits, tailles mesurées comprises), décalée de la marge du canevas.
+  // Layering (reduced crossings, measured sizes included), offset by the canvas margin.
   const arrange = (current: EditorStep[], size: (id: string) => Size): EditorStep[] => {
     const { positions } = layeredLayout(current, size);
     return current.map((step) => {
@@ -296,9 +296,9 @@ function WorkflowEditor({
         : step;
     });
   };
-  // À l'ouverture, une fois les liaisons connues (elles donnent la hauteur des cartes) : des positions
-  // enregistrées qui manquent ou se chevauchent sont refaites ; sinon on garde celles de l'utilisateur. Décidé
-  // pendant le rendu (état dérivé, une seule fois), le recadrage suit dans un effet.
+  // On opening, once the bindings are known (they give the card heights): saved positions that
+  // are missing or overlap are redone; otherwise the user's are kept. Decided
+  // during render (derived state, only once), the reframing follows in an effect.
   const [arranged, setArranged] = useState(false);
   if (!arranged && !projectJobs.isPending && !projectConnections.isPending) {
     setArranged(true);
@@ -400,7 +400,7 @@ function WorkflowEditor({
         toast.success(t('workflowEditor.saved'));
         await queryClient.invalidateQueries({ queryKey: queryKeys.workflow(tenantId, original!.id!) });
       }
-      // Un webhook nouveau : son secret est montré avant de quitter l'éditeur (il ne se relit pas).
+      // A new webhook: its secret is shown before leaving the editor (it cannot be re-read).
       const secrets = revealedWorkflowSecrets(saved?.['notifications']);
       if (secrets.length > 0) setRevealed({ secrets, then: next });
       else await navigate({ to: next });
@@ -434,7 +434,7 @@ function WorkflowEditor({
               <Button
                 variant="outline"
                 onClick={() => {
-                  // En couches, croisements réduits, cartes à leur taille (`graph-layout.ts`).
+                  // In layers, reduced crossings, cards at their size (`graph-layout.ts`).
                   setSteps((current) => arrange(current, sizeOf));
                   refit();
                 }}
@@ -510,7 +510,7 @@ function WorkflowEditor({
                   onConnect={onConnect}
                   isValidConnection={isValidConnection}
                   onNodeClick={(event, node) => {
-                    // Une pastille ouvre sa connexion, « +N » montre la suite : ni l'un ni l'autre ne choisit l'étape.
+                    // A chip opens its connection, "+N" shows the rest: neither one chooses the step.
                     if ((event.target as Element).closest('a, button')) return;
                     setSelected(node.id);
                   }}
@@ -526,7 +526,7 @@ function WorkflowEditor({
                     size={1}
                     color="var(--color-border)"
                   />
-                  {/* « Tout voir » : jamais au-delà de 1 (le recadrage d'ouverture, lui, passe par `frameGraph`). */}
+                  {/* "See all": never beyond 1 (the opening reframe, for its part, goes through `frameGraph`). */}
                   <Controls showInteractive={false} fitViewOptions={{ padding: 0.08, maxZoom: 1 }} />
                   <MiniMap
                     pannable
@@ -567,7 +567,7 @@ function WorkflowEditor({
               />
             ) : (
               <SettingsPanel
-                // Remonté quand les infrastructures arrivent : un cron neuf prend d'office la seule utilisable.
+                // Remounted when the infrastructures arrive: a new cron automatically takes the only usable one.
                 key={`settings:${revision}:${infrastructures.isSuccess}`}
                 settings={settings}
                 infrastructures={infrastructureOptions}
@@ -623,7 +623,7 @@ function WorkflowEditor({
         onOpenSetting={(name) => {
           setSelected(null);
           setTab('graph');
-          // Le panneau des réglages se monte au rendu suivant : le champ n'existe qu'après.
+          // The settings panel mounts on the next render: the field exists only afterwards.
           window.requestAnimationFrame(() => document.getElementById(`field-${name}`)?.focus());
         }}
       />
@@ -683,7 +683,7 @@ function ValidationList({
   serverOff: boolean;
   levels: number | undefined;
   onSelect: (step: string) => void;
-  /** Un problème du workflow (pas d'une étape) : ouvre les réglages sur le champ en cause. */
+  /** A workflow problem (not a step's): opens the settings on the field at fault. */
   onOpenSetting: (field: string) => void;
 }) {
   const { t } = useTranslation();
@@ -798,7 +798,7 @@ function Palette({ onAdd }: { onAdd: (type: StepType) => void }) {
   );
 }
 
-/** Onglet JSON : la définition éditable ; « Appliquer » la relit et revient au graphe. */
+/** JSON tab: the editable definition; "Apply" re-reads it and goes back to the graph. */
 function JsonTab({
   definition,
   onApply,
@@ -843,13 +843,13 @@ function JsonTab({
   );
 }
 
-/** Les nœuds du canevas : les étapes (les connexions liées sont des pastilles sur leurs cartes). */
+/** The canvas nodes: the steps (the bound connections are chips on their cards). */
 type CanvasNode = StepFlowNode;
 
 /**
- * Recadrage de l'éditeur : tout le graphe s'il tient à un zoom de 0,6 au moins ; sinon, zoom 0,6 calé sur le coin
- * HAUT GAUCHE du graphe (les premières étapes) — en deçà, le nom d'une étape (14 px) n'est plus lisible ; le reste
- * se rejoint à la mini-carte, à la molette ou en glissant.
+ * Editor reframing: the whole graph if it fits at a zoom of at least 0.6; otherwise, zoom 0.6 set on the
+ * TOP LEFT corner of the graph (the first steps) — below that, a step name (14 px) is no longer readable; the rest
+ * is reached with the minimap, the wheel or by dragging.
  */
 const EDITOR_MIN_FIT = 0.6;
 const EDITOR_PADDING = 24;
@@ -873,10 +873,10 @@ function frameGraph(flow: ReactFlowInstance<CanvasNode, Edge>, canvas: HTMLEleme
   });
 }
 
-/** Une étape à pied (éventail, verrou) est plus haute tant que React Flow ne l'a pas mesurée. */
+/** A step with a footer (fan-out, lock) is taller as long as React Flow has not measured it. */
 const footed = (task: ContractTask | undefined): boolean => Boolean(task?.lock || task?.for_each);
 
-/** Taille estimée d'une carte : pied, rangées de pastilles. */
+/** Estimated size of a card: footer, chip rows. */
 const estimatedSize = (steps: readonly EditorStep[], io: WorkflowIo, id: string): Size =>
   estimatedStepSize(footed(steps.find((step) => step.id === id)?.task), ioRowsOf(io.byStep.get(id)));
 const STEP_NODE_TYPES = { step: StepNode };

@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Stockage du corpus : un préfixe fsspec (`s3://bucket/chemin` en production, `file://` en test).
+"""Corpus storage: an fsspec prefix (`s3://bucket/path` in production, `file://` in tests).
 
-Disposition (la même partout) :
+Layout (the same everywhere):
 
-    raw/<sha256 des octets>              octets d'origine, adressés par contenu
-    converted/<sha256 des octets>.md     conversion brute (cache de l'étape clean)
-    clean/<chemin du document>.md        Markdown nettoyé
-    manifests/<source>/<conteneur>.jsonl une ligne par document : la vérité courante
-    state/<source>/<conteneur>.json      curseurs et points de reprise
-    tables/…                             faits Parquet (dlt)
+    raw/<sha256 of the bytes>            original bytes, content addressed
+    converted/<sha256 of the bytes>.md   raw conversion (cache of the clean step)
+    clean/<document path>.md             cleaned Markdown
+    manifests/<source>/<container>.jsonl one line per document: the current truth
+    state/<source>/<container>.json      cursors and checkpoints
+    tables/…                             Parquet facts (dlt)
 """
 
 from __future__ import annotations
@@ -28,17 +28,17 @@ from graal_corpus.util import safe_name
 
 
 class ConditionalWriteUnsupported(Exception):
-    """Le stockage ne sait pas écrire sous condition (création exclusive, remplacement `If-Match`)."""
+    """The storage cannot write conditionally (exclusive creation, `If-Match` replacement)."""
 
 
 def _error_code(err: BaseException) -> str:
-    """Code d'erreur S3 (`PreconditionFailed`…) porté par la cause botocore d'une erreur de s3fs."""
+    """S3 error code (`PreconditionFailed`…) carried by the botocore cause of an s3fs error."""
     response = getattr(err.__cause__, "response", None) or {}
     return str((response.get("Error") or {}).get("Code") or "")
 
 
 def _lost_the_race(err: BaseException) -> bool:
-    """412 (condition non remplie) ou 409 (écriture conditionnelle concurrente) : la place est prise."""
+    """412 (condition not met) or 409 (concurrent conditional write): the slot is taken."""
     response = getattr(err.__cause__, "response", None) or {}
     status = (response.get("ResponseMetadata") or {}).get("HTTPStatusCode")
     return (
@@ -49,7 +49,7 @@ def _lost_the_race(err: BaseException) -> bool:
 
 
 def _unsupported(err: BaseException) -> bool:
-    """Le serveur ou le client refuse la condition elle-même (501 `NotImplemented`, paramètre inconnu)."""
+    """The server or the client refuses the condition itself (501 `NotImplemented`, unknown parameter)."""
     return isinstance(err, TypeError | NotImplementedError) or (
         isinstance(err, OSError) and err.errno in (errno.ENOSYS, errno.EINVAL)
     )
@@ -77,9 +77,9 @@ class Store:
         return data
 
     def write(self, key: str, data: bytes) -> None:
-        """Écriture atomique : un lecteur voit l'ancien contenu ou le nouveau, jamais la moitié.
+        """Atomic write: a reader sees the old content or the new one, never half.
 
-        Local : fichier temporaire puis `rename`. Objet S3 : un PUT est atomique par nature.
+        Local: temporary file then `rename`. S3 object: a PUT is atomic by nature.
         """
         path = self._p(key)
         if self.local:
@@ -93,15 +93,15 @@ class Store:
         else:
             self.fs.pipe_file(path, data)
 
-    # Écritures conditionnelles (verrous) ---------------------------------------------------
+    # Conditional writes (locks) -----------------------------------------------------------
 
     def create_exclusive(self, key: str, data: bytes) -> bool:
-        """Crée la clé si elle n'existe pas : `True` si on l'a créée, `False` si elle existait.
+        """Creates the key if it does not exist: `True` if it was created, `False` if it existed.
 
-        Local : fichier temporaire complet, puis `os.link` vers la clé (création exclusive, comme
-        `O_CREAT | O_EXCL`, mais un lecteur ne voit jamais un fichier vide ou à moitié écrit).
-        Objet S3 : `PUT` avec `If-None-Match: *` (`pipe_file(..., mode="create")` de s3fs).
-        Lève `ConditionalWriteUnsupported` si le stockage ne sait pas le faire.
+        Local: complete temporary file, then `os.link` to the key (exclusive creation, like
+        `O_CREAT | O_EXCL`, but a reader never sees an empty or half-written file).
+        S3 object: `PUT` with `If-None-Match: *` (s3fs `pipe_file(..., mode="create")`).
+        Raises `ConditionalWriteUnsupported` if the storage cannot do it.
         """
         path = self._p(key)
         if self.local:
@@ -117,10 +117,10 @@ class Store:
         return True
 
     def read_versioned(self, key: str) -> tuple[bytes, str] | None:
-        """Contenu et jeton de version (S3 : ETag ; local : empreinte du contenu), `None` si absent.
+        """Content and version token (S3: ETag; local: content digest), `None` if absent.
 
-        S3 : l'ETag est lu AVANT le contenu. Si l'objet change entre les deux, le contenu est plus
-        récent que le jeton, et `replace_if_unchanged` échoue (`If-Match`) : jamais l'inverse.
+        S3: the ETag is read BEFORE the content. If the object changes between the two, the content is
+        newer than the token, and `replace_if_unchanged` fails (`If-Match`): never the reverse.
         """
         path = self._p(key)
         try:
@@ -133,16 +133,16 @@ class Store:
             return None
         except (
             KeyError
-        ) as err:  # un serveur qui ne renvoie pas d'ETag : pas de condition possible
-            raise ConditionalWriteUnsupported("pas d'ETag dans la réponse") from err
+        ) as err:  # a server that returns no ETag: no condition possible
+            raise ConditionalWriteUnsupported("no ETag in the response") from err
 
     def replace_if_unchanged(self, key: str, data: bytes, token: str) -> bool:
-        """Remplace la clé seulement si elle est restée telle que `read_versioned` l'a rendue.
+        """Replaces the key only if it has stayed as `read_versioned` returned it.
 
-        S3 : `PUT` avec `If-Match: <ETag>`, exact côté serveur. Local : relecture puis renommage
-        atomique d'un fichier temporaire ; entre la relecture et le renommage, une fenêtre de
-        quelques microsecondes reste ouverte (le système de fichiers local n'a pas de remplacement
-        conditionnel).
+        S3: `PUT` with `If-Match: <ETag>`, exact on the server side. Local: reread then atomic
+        rename of a temporary file; between the reread and the rename, a window of
+        a few microseconds stays open (the local file system has no conditional
+        replacement).
         """
         path = self._p(key)
         if self.local:
@@ -151,8 +151,8 @@ class Store:
                 return False
             self.write(key, data)
             return True
-        # Ceph RGW (constaté sur 19.2.0) ne compare que l'ETag SANS guillemets et refuse la forme normalisée en 412.
-        # On retente donc sans eux : les deux essais portent la même condition, l'exclusivité reste exacte.
+        # Ceph RGW (observed on 19.2.0) only compares the ETag WITHOUT quotes and refuses the normalized form with 412.
+        # So we retry without them: both attempts carry the same condition, exclusivity stays exact.
         for etag in dict.fromkeys((token, token.strip('"'))):
             try:
                 self.fs.pipe_file(path, data, IfMatch=etag)
@@ -179,7 +179,7 @@ class Store:
                 os.link(tmp, path)
             except FileExistsError:
                 return False
-            except OSError as err:  # pas de lien dur (certains montages réseau)
+            except OSError as err:  # no hard link (some network mounts)
                 raise ConditionalWriteUnsupported(str(err)) from err
             return True
         finally:
@@ -191,7 +191,7 @@ class Store:
             self.fs.rm_file(self._p(key))
 
     def list(self, prefix: str) -> list[str]:
-        """Clés (relatives à la racine) sous un préfixe, triées."""
+        """Keys (relative to the root) under a prefix, sorted."""
         base = self._p(prefix).rstrip("/")
         if not self.fs.exists(base):
             return []
@@ -219,7 +219,7 @@ class Store:
         )
         self.write(key, body.encode("utf-8"))
 
-    # Clés du schéma de stockage ------------------------------------------------------------
+    # Keys of the storage layout -----------------------------------------------------------
 
     @staticmethod
     def raw_key(sha: str) -> str:

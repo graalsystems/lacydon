@@ -82,8 +82,8 @@ public class R2DbcUsageRepositoryAdapterImpl implements UsageRepositoryAdapter {
             sql += " and created <= :to";
         }
 
-        // Les dimensions sont LIEES en JSON, jamais collees dans le SQL (2026-10-10) : la valeur vient de
-        // la query de l'appelant (?project=, ?job=…) — `'}' or '1'='1` lisait l'usage de tout le monde.
+        // The dimensions are BOUND as JSON, never pasted into the SQL (2026-10-10): the value comes from
+        // the caller's query (?project=, ?job=…) — `'}' or '1'='1` read everybody's usage.
         boolean byDimensions = dimensions != null && !dimensions.isEmpty();
         if (byDimensions) {
             sql += " and dimensions @> :dimensions";
@@ -175,8 +175,8 @@ public class R2DbcUsageRepositoryAdapterImpl implements UsageRepositoryAdapter {
     public Flux<Usage> findUsages(Tenant tenant, Instant from, Instant to, Map<String, String> dimensions) {
         String sql = "select * from s_billing.usage where tenant_id = :tenant_id and created > :from and created < :to";
 
-        // Les dimensions sont LIEES en JSON, jamais collees dans le SQL (2026-10-10) : la valeur vient de
-        // la query de l'appelant (?project=, ?job=…) — `'}' or '1'='1` lisait l'usage de tout le monde.
+        // The dimensions are BOUND as JSON, never pasted into the SQL (2026-10-10): the value comes from
+        // the caller's query (?project=, ?job=…) — `'}' or '1'='1` read everybody's usage.
         boolean byDimensions = dimensions != null && !dimensions.isEmpty();
         if (byDimensions) {
             sql += " and dimensions @> :dimensions";
@@ -201,9 +201,9 @@ public class R2DbcUsageRepositoryAdapterImpl implements UsageRepositoryAdapter {
     }
 
     /**
-     * F8.12 (2026-10-10) : l'usage du locataire PAR PROJET (dimension {@code project_id}), somme par
-     * produit sur la fenetre. Une ligne sans projet (espace sans projet, entrepot, endpoint…) est
-     * rangee sous la cle {@code null}.
+     * F8.12 (2026-10-10): the tenant's usage PER PROJECT (dimension {@code project_id}), summed per
+     * product over the window. A line without a project (workspace without a project, warehouse, endpoint…) is
+     * filed under the {@code null} key.
      */
     @Override
     public Mono<Map<String, List<UsageForTypeAndReference>>> getUsageByProject(Tenant tenant, Instant from, Instant to) {
@@ -237,9 +237,9 @@ public class R2DbcUsageRepositoryAdapterImpl implements UsageRepositoryAdapter {
     }
 
     /**
-     * ADR 0089 : les lignes {@code INSTANCE} une par une (taux d'utilisation par projet, pic de vCPU alloués). Les
-     * dimensions sont lues en SQL ({@code ->>}) : ni le JSON entier ni l'identifiant de la ligne ne sortent. Une
-     * dimension {@code instances} illisible vaut 1.
+     * ADR 0089: the {@code INSTANCE} lines one by one (utilization rate per project, peak of allocated vCPUs). The
+     * dimensions are read in SQL ({@code ->>}): neither the whole JSON nor the id of the line comes out. An
+     * unreadable {@code instances} dimension counts as 1.
      */
     @Override
     public Flux<graal.systems.billing.InstanceUsageLine> findInstanceUsageLines(String tenantId, Instant from, Instant to) {

@@ -31,21 +31,21 @@ import java.util.TreeSet;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * <strong>Le type DÉCLARÉ d'un {@code @Bean} est celui que grave l'AOT</strong> (chantier natif, ADR 0107
- * « Natif »). Sur la JVM, Spring regarde l'INSTANCE : un {@code @Bean} qui déclare une interface et rend
- * une classe portant des {@code @Value} ou une méthode de destruction fonctionne. En mode AOT, et donc
- * dans le binaire natif, le code généré ne connaît que le type de retour de la méthode :
+ * <strong>The DECLARED type of a {@code @Bean} is the one AOT bakes in</strong> (native workstream, ADR 0107
+ * "Native"). On the JVM, Spring looks at the INSTANCE: a {@code @Bean} that declares an interface and returns
+ * a class carrying {@code @Value} or a destroy method works. In AOT mode, and therefore
+ * in the native binary, the generated code only knows the return type of the method:
  * <ul>
- *   <li>une méthode de destruction nommée absente du type déclaré fait refuser le démarrage (« Could not
- *       find a destroy method named 'dispose' », {@code R2dbcConfiguration#connectionFactory}, 2026-11-06) ;</li>
- *   <li>un champ ou une méthode {@code @Value}/{@code @Autowired}/{@code @Inject}/{@code @Resource} de la
- *       classe concrète n'est JAMAIS injecté, en silence : {@code keycloak.auth-endpoint} restait nul dans
- *       {@code TenantBasedReactiveAuthenticationManagerResolver} et chaque requête authentifiée rendait 500
- *       (« URI is not absolute », mesuré par {@code dev/smoke/smoke.sh} contre le binaire, 2026-11-07) ;</li>
- *   <li>un {@code @PostConstruct}/{@code @PreDestroy} de la classe concrète n'est pas appelé.</li>
+ *   <li>a named destroy method absent from the declared type makes startup refuse ("Could not
+ *       find a destroy method named 'dispose'", {@code R2dbcConfiguration#connectionFactory}, 2026-11-06);</li>
+ *   <li>a {@code @Value}/{@code @Autowired}/{@code @Inject}/{@code @Resource} field or method of the
+ *       concrete class is NEVER injected, silently: {@code keycloak.auth-endpoint} stayed null in
+ *       {@code TenantBasedReactiveAuthenticationManagerResolver} and every authenticated request returned 500
+ *       ("URI is not absolute", measured by {@code dev/smoke/smoke.sh} against the binary, 2026-11-07);</li>
+ *   <li>a {@code @PostConstruct}/{@code @PreDestroy} of the concrete class is not called.</li>
  * </ul>
- * Ce test parcourt les singletons DÉJÀ créés du vrai contexte et compare, pour chaque définition par
- * méthode de fabrique, l'instance au type déclaré. Le remède : déclarer le type exact (retour covariant).
+ * This test walks the ALREADY created singletons of the real context and compares, for each factory
+ * method definition, the instance with the declared type. The remedy: declare the exact type (covariant return).
  */
 class AotDeclaredBeanTypesContextTest extends FullContextTest {
 
@@ -53,9 +53,9 @@ class AotDeclaredBeanTypesContextTest extends FullContextTest {
             Value.class, Autowired.class, Resource.class, PostConstruct.class, PreDestroy.class);
 
     @Test
-    @DisplayName("aucun @Bean ne cache à l'AOT une injection, un cycle de vie ou une méthode de destruction de son instance")
+    @DisplayName("no @Bean hides from AOT an injection, a lifecycle method or a destroy method of its instance")
     void everyFactoryMethodDeclaresWhatTheInstanceNeeds() {
-        assertThat(new TreeSet<>(problemsIn(this.context))).as("déclarer le type EXACT dans la signature du @Bean").isEmpty();
+        assertThat(new TreeSet<>(problemsIn(this.context))).as("declare the EXACT type in the signature of the @Bean").isEmpty();
     }
 
     static List<String> problemsIn(ConfigurableApplicationContext context) {
@@ -80,7 +80,7 @@ class AotDeclaredBeanTypesContextTest extends FullContextTest {
                 for (String destroyName : destroy) {
                     if (!AbstractBeanDefinition.INFER_METHOD.equals(destroyName)
                             && ReflectionUtils.findMethod(declared, destroyName) == null) {
-                        problems.add(name + " : méthode de destruction « " + destroyName + " » absente du type déclaré "
+                        problems.add(name + ": destroy method '" + destroyName + "' missing from the declared type "
                                 + declared.getName() + " (instance " + actual.getName() + ")");
                     }
                 }
@@ -91,9 +91,9 @@ class AotDeclaredBeanTypesContextTest extends FullContextTest {
                 for (AccessibleObject member : members) {
                     for (Class<? extends Annotation> annotation : LIFECYCLE) {
                         if (member.isAnnotationPresent(annotation)) {
-                            problems.add(name + " : @" + annotation.getSimpleName() + " sur " + c.getSimpleName() + "."
+                            problems.add(name + ": @" + annotation.getSimpleName() + " on " + c.getSimpleName() + "."
                                     + (member instanceof java.lang.reflect.Member m ? m.getName() : member)
-                                    + ", invisible pour l'AOT : le @Bean déclare " + declared.getName());
+                                    + ", invisible to AOT: the @Bean declares " + declared.getName());
                         }
                     }
                 }

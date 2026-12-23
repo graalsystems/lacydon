@@ -39,14 +39,14 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Filet de l'ordonnanceur pour un job {@code hadoop} brut déjà stocké (type coupé le 2026-11-03) : 501
- * {@code job-type/hadoop} avant l'identité, le cluster et l'appel STS du staging — mesuré sur dev, cet appel
- * partait avant que Kyverno ne refuse l'init {@code fetch-job-xml}.
+ * Scheduler safety net for a raw {@code hadoop} job already stored (type dropped on 2026-11-03): 501
+ * {@code job-type/hadoop} before the identity, the cluster and the staging STS call — measured on dev, this call
+ * was made before Kyverno refused the {@code fetch-job-xml} init.
  */
 class HadoopJobTypeCutSchedulerTest {
 
     @Test
-    @DisplayName("run() d'un job hadoop : 501, sans toucher ni Kubernetes ni l'infrastructure ni l'identité")
+    @DisplayName("run() of a hadoop job: 501, touching neither Kubernetes, the infrastructure nor the identity")
     void runIs501BeforeAnything() {
         KubernetesClientFactory factory = Mockito.mock(KubernetesClientFactory.class);
         InfrastructureManagerInputPort infrastructures = Mockito.mock(InfrastructureManagerInputPort.class);

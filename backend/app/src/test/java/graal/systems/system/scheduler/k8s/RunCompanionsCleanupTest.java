@@ -23,9 +23,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Lot L04 : à la fin d'un run, {@code RunEventWatcher} supprime les compagnons du run — le cluster Flink
- * standalone (Deployments JobManager et TaskManagers, Service) — sans attendre le TTL du Job. Par NOM,
- * jamais par {@code deletecollection} (absent du Role) ; les objets d'un autre run restent.
+ * Lot L04: at the end of a run, {@code RunEventWatcher} deletes the run's companions — the standalone Flink
+ * cluster (JobManager and TaskManagers Deployments, Service) — without waiting for the Job's TTL. By NAME,
+ * never by {@code deletecollection} (absent from the Role); the objects of another run remain.
  */
 @EnableKubernetesMockClient(crud = true)
 class RunCompanionsCleanupTest {
@@ -33,7 +33,7 @@ class RunCompanionsCleanupTest {
     static KubernetesClient client;
 
     private void cluster(String run) {
-        cluster("locataire-a", run, "");
+        cluster("tenant-a", run, "");
     }
 
     private void cluster(String tenant, String run, String suffix) {
@@ -67,39 +67,39 @@ class RunCompanionsCleanupTest {
     }
 
     /**
-     * Revue sécurité de K2/K4 (2026-11-25, mineur 3) : le mot de passe (ou la keytab) d'une identité Kerberos ne reste
-     * pas une heure dans le Secret du run après sa fin — le Secret est supprimé à l'événement de fin, borné au locataire.
+     * K2/K4 security review (2026-11-25, minor 3): the password (or keytab) of a Kerberos identity does not stay
+     * an hour in the run's Secret after it ends — the Secret is deleted on the end event, bounded to the tenant.
      */
     @Test
-    @DisplayName("fin du run : le Secret du run qui porte GRAAL_KRB5_PASSWORD ou GRAAL_KRB5_KEYTAB est supprimé ; sans clé Kerberos, d'un autre locataire ou locataire inconnu, gardé")
+    @DisplayName("end of the run: the run Secret carrying GRAAL_KRB5_PASSWORD or GRAAL_KRB5_KEYTAB is deleted; without a Kerberos key, from another tenant or unknown tenant, kept")
     void theKerberosKeyOfAFinishedRunDoesNotWaitForTheJobTtl() {
-        String password = runSecret("locataire-a", "run-a", Map.of(KerberosConnections.PASSWORD_KEY, "c2VjcmV0", "AWS_ACCESS_KEY_ID", "eA=="));
-        String keytab = runSecret("locataire-a", "run-k", Map.of(KerberosConnections.KEYTAB_KEY, "BQI="));
-        String plain = runSecret("locataire-a", "run-p", Map.of("AWS_ACCESS_KEY_ID", "eA=="));
-        String other = runSecret("locataire-b", "run-b", Map.of(KerberosConnections.PASSWORD_KEY, "c2VjcmV0"));
+        String password = runSecret("tenant-a", "run-a", Map.of(KerberosConnections.PASSWORD_KEY, "c2VjcmV0", "AWS_ACCESS_KEY_ID", "eA=="));
+        String keytab = runSecret("tenant-a", "run-k", Map.of(KerberosConnections.KEYTAB_KEY, "BQI="));
+        String plain = runSecret("tenant-a", "run-p", Map.of("AWS_ACCESS_KEY_ID", "eA=="));
+        String other = runSecret("tenant-b", "run-b", Map.of(KerberosConnections.PASSWORD_KEY, "c2VjcmV0"));
 
-        RunEventWatcher.deleteKerberosCredentials(client, "graal-run", "locataire-a", "job-1", "run-a");
-        RunEventWatcher.deleteKerberosCredentials(client, "graal-run", "locataire-a", "job-1", "run-k");
-        RunEventWatcher.deleteKerberosCredentials(client, "graal-run", "locataire-a", "job-1", "run-p");
-        // Le Secret de run-b est celui du locataire B : l'événement d'un run de A aux mêmes identifiants n'y touche pas.
-        RunEventWatcher.deleteKerberosCredentials(client, "graal-run", "locataire-a", "job-1", "run-b");
+        RunEventWatcher.deleteKerberosCredentials(client, "graal-run", "tenant-a", "job-1", "run-a");
+        RunEventWatcher.deleteKerberosCredentials(client, "graal-run", "tenant-a", "job-1", "run-k");
+        RunEventWatcher.deleteKerberosCredentials(client, "graal-run", "tenant-a", "job-1", "run-p");
+        // run-b's Secret belongs to tenant B: the event of a run of A with the same identifiers does not touch it.
+        RunEventWatcher.deleteKerberosCredentials(client, "graal-run", "tenant-a", "job-1", "run-b");
         RunEventWatcher.deleteKerberosCredentials(client, "graal-run", null, "job-1", "run-b");
-        // Aucun Secret pour ce run : rien, sans erreur.
-        RunEventWatcher.deleteKerberosCredentials(client, "graal-run", "locataire-a", "job-1", "run-absent");
+        // No Secret for this run: nothing, without error.
+        RunEventWatcher.deleteKerberosCredentials(client, "graal-run", "tenant-a", "job-1", "run-absent");
 
-        assertThat(exists(password)).as("mot de passe Kerberos").isFalse();
+        assertThat(exists(password)).as("Kerberos password").isFalse();
         assertThat(exists(keytab)).as("keytab").isFalse();
-        assertThat(exists(plain)).as("sans clé Kerberos : le Job l'emporte au TTL").isTrue();
-        assertThat(exists(other)).as("autre locataire").isTrue();
+        assertThat(exists(plain)).as("without a Kerberos key: the Job takes it away at TTL").isTrue();
+        assertThat(exists(other)).as("another tenant").isTrue();
     }
 
     @Test
-    @DisplayName("fin du run : Deployments et Service du run supprimés par nom, ceux d'un autre run gardés")
+    @DisplayName("end of the run: the run's Deployments and Service deleted by name, those of another run kept")
     void companionsOfTheFinishedRunAreDeleted() {
         cluster("run-a");
         cluster("run-b");
 
-        RunEventWatcher.deleteRunCompanions(client, "graal-run", "locataire-a", "job-1", "run-a");
+        RunEventWatcher.deleteRunCompanions(client, "graal-run", "tenant-a", "job-1", "run-a");
 
         assertThat(client.apps().deployments().inNamespace("graal-run").list().getItems())
                 .extracting(d -> d.getMetadata().getName()).containsExactlyInAnyOrder("fjm-run-b", "ftm-run-b");
@@ -108,37 +108,37 @@ class RunCompanionsCleanupTest {
     }
 
     /**
-     * Durcissement après #928 (2026-11-25) : sur une infrastructure globale, le namespace des runs est partagé. Les
-     * suppressions de fin de run exigent {@code tenant_id} : un objet d'un AUTRE locataire aux mêmes {@code job_id} et
-     * {@code run_id}, ou un objet sans {@code tenant_id}, reste.
+     * Hardening after #928 (2026-11-25): on a global infrastructure, the run namespace is shared. The
+     * end-of-run deletions require {@code tenant_id}: an object of ANOTHER tenant with the same {@code job_id} and
+     * {@code run_id}, or an object without {@code tenant_id}, remains.
      */
     @Test
-    @DisplayName("fin du run : compagnons et membres Spark d'un autre locataire (mêmes job_id/run_id) ou sans tenant_id gardés")
+    @DisplayName("end of the run: companions and Spark members of another tenant (same job_id/run_id) or without tenant_id kept")
     void anotherTenantsObjectsWithTheSameIdsStay() {
-        cluster("locataire-a", "run-a", "");
-        cluster("locataire-b", "run-a", "-b");
+        cluster("tenant-a", "run-a", "");
+        cluster("tenant-b", "run-a", "-b");
         client.services().inNamespace("graal-run").resource(new ServiceBuilder()
-                .withNewMetadata().withName("sans-locataire").withLabels(Map.of("job_id", "job-1", "run_id", "run-a"))
+                .withNewMetadata().withName("without-tenant").withLabels(Map.of("job_id", "job-1", "run_id", "run-a"))
                 .endMetadata().build()).create();
-        for (String tenant : new String[]{"locataire-a", "locataire-b"}) {
+        for (String tenant : new String[]{"tenant-a", "tenant-b"}) {
             Map<String, String> member = Map.of("tenant_id", tenant, "job_id", "job-1", "run_id", "run-a",
                     RunEventWatcher.SPARK_MEMBER, "worker");
             client.batch().v1().jobs().inNamespace("graal-run").resource(new JobBuilder()
                     .withNewMetadata().withName("worker-" + tenant).withLabels(member).endMetadata().build()).create();
         }
 
-        RunEventWatcher.deleteRunCompanions(client, "graal-run", "locataire-a", "job-1", "run-a");
-        RunEventWatcher.deleteSparkMembers(client, "graal-run", "locataire-a", "job-1", "run-a");
-        // Locataire inconnu : rien n'est supprimé.
+        RunEventWatcher.deleteRunCompanions(client, "graal-run", "tenant-a", "job-1", "run-a");
+        RunEventWatcher.deleteSparkMembers(client, "graal-run", "tenant-a", "job-1", "run-a");
+        // Unknown tenant: nothing is deleted.
         RunEventWatcher.deleteRunCompanions(client, "graal-run", null, "job-1", "run-a");
         RunEventWatcher.deleteSparkMembers(client, "graal-run", "", "job-1", "run-a");
 
         assertThat(client.apps().deployments().inNamespace("graal-run").list().getItems())
                 .extracting(d -> d.getMetadata().getName()).containsExactlyInAnyOrder("fjm-run-a-b", "ftm-run-a-b");
         assertThat(client.services().inNamespace("graal-run").list().getItems())
-                .extracting(s -> s.getMetadata().getName()).containsExactlyInAnyOrder("fjm-run-a-b", "sans-locataire");
+                .extracting(s -> s.getMetadata().getName()).containsExactlyInAnyOrder("fjm-run-a-b", "without-tenant");
         assertThat(client.batch().v1().jobs().inNamespace("graal-run").list().getItems())
-                .extracting(j -> j.getMetadata().getName()).containsExactly("worker-locataire-b");
+                .extracting(j -> j.getMetadata().getName()).containsExactly("worker-tenant-b");
         assertThat(RunEventWatcher.runLabels("t", "j", "r"))
                 .containsExactlyInAnyOrderEntriesOf(Map.of("tenant_id", "t", "job_id", "j", "run_id", "r"));
     }

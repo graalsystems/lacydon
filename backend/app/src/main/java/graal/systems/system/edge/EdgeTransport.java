@@ -8,15 +8,15 @@ package graal.systems.system.edge;
  */
 
 /**
- * La publication d'une commande signée sur le broker ({@code amq.topic}, clé {@code graal.v1.<t>.<d>.cmd}).
- * BLOQUANTE (confirmation du broker attendue) : appelée hors boucle d'événements.
+ * The publication of a signed command on the broker ({@code amq.topic}, key {@code graal.v1.<t>.<d>.cmd}).
+ * BLOCKING (broker confirmation awaited): called off the event loop.
  */
 public interface EdgeTransport {
 
     /**
-     * @param expirationMs la durée de vie du message dans le broker (propriété AMQP {@code expiration},
-     *                     traduite en <em>message expiry interval</em> MQTT 5), {@code null} sans échéance
-     * @throws RuntimeException broker absent, refus ou confirmation manquante : l'éditeur reprendra
+     * @param expirationMs the lifetime of the message in the broker (AMQP property {@code expiration},
+     *                     translated into MQTT 5 <em>message expiry interval</em>), {@code null} without a deadline
+     * @throws RuntimeException broker absent, refusal or missing confirmation: the publisher will retry
      */
     void publish(String routingKey, String messageId, byte[] body, Long expirationMs);
 }

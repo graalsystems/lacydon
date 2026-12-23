@@ -23,15 +23,15 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Audit R3.6 : deux pods neufs démarrent ENSEMBLE sur une base vide. Le pom tire
- * {@code liquibase-nochangeloglock} (aucun verrou Liquibase) : sans le verrou consultatif de
- * {@link GraalMigrations}, les deux joueraient les mêmes changesets en même temps. Ici, les deux
- * finissent sans erreur, et chaque changeset n'est inscrit qu'une fois.
+ * Audit R3.6: two new pods start TOGETHER on an empty database. The pom pulls in
+ * {@code liquibase-nochangeloglock} (no Liquibase lock): without the advisory lock of
+ * {@link GraalMigrations}, both would run the same changesets at the same time. Here, both
+ * finish without error, and each changeset is only recorded once.
  */
 class GraalMigrationsTwoReplicasTest {
 
     @Test
-    @DisplayName("deux répliques migrent la même base vide en même temps : aucune erreur, chaque changeset une seule fois")
+    @DisplayName("two replicas migrate the same empty database at the same time: no error, each changeset only once")
     void concurrentMigrationsAreSerialized() throws Exception {
         ReplicaTestDatabase db = ReplicaTestDatabase.create("cluster_migrations");
 
@@ -43,14 +43,14 @@ class GraalMigrationsTwoReplicasTest {
                 try (ResultSet rs = statement.executeQuery("select count(*) - count(distinct (id, author, filename)) from "
                         + schema + ".databasechangelog")) {
                     rs.next();
-                    assertThat(rs.getLong(1)).as("changesets inscrits deux fois dans " + schema).isZero();
+                    assertThat(rs.getLong(1)).as("changesets recorded twice in " + schema).isZero();
                 }
             }
             try (ResultSet rs = statement.executeQuery("select count(*) from s_notification.notification")) {
-                assertThat(rs.next()).as("la boîte de notifications existe").isTrue();
+                assertThat(rs.next()).as("the notification inbox exists").isTrue();
             }
             try (ResultSet rs = statement.executeQuery("select count(*) from s_system.device_nonce")) {
-                assertThat(rs.next()).as("le registre des nonces existe").isTrue();
+                assertThat(rs.next()).as("the nonce registry exists").isTrue();
             }
         }
     }

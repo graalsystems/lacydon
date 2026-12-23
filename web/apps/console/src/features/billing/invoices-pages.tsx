@@ -71,10 +71,10 @@ import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 
 /**
- * Factures du locataire (lot L01). Lecture : `/tenant/admin` (403 → « accès refusé » du pattern).
- * Payer : choisir un moyen de paiement valide, puis `POST /transactions` — avec le fournisseur
- * `manual`, la transaction naît `pending` et porte la référence à indiquer en libellé du virement.
- * Générer la facture d'un mois : administrateur de la PLATEFORME seulement (`usePlatformAdmin`).
+ * The tenant's invoices (lot L01). Read: `/tenant/admin` (403 → the pattern's "access denied").
+ * Pay: choose a valid payment method, then `POST /transactions` — with the `manual`
+ * provider, the transaction is born `pending` and carries the reference to give as the transfer label.
+ * Generate a month's invoice: PLATFORM administrator only (`usePlatformAdmin`).
  */
 function Amount({ value }: { value: ContractInvoice['total'] }) {
   const { i18n } = useTranslation();
@@ -114,8 +114,8 @@ function DownloadButton({ invoiceId, compact = false }: { invoiceId: string; com
 }
 
 /**
- * « Payer » une facture impayée. Sans moyen de paiement valide, le dialogue le dit et mène à l'ajout.
- * Après le paiement, il montre la transaction créée et, pour un virement, la RÉFÉRENCE à porter.
+ * "Pay" an unpaid invoice. Without a valid payment method, the dialog says so and leads to adding one.
+ * After payment, it shows the created transaction and, for a bank transfer, the REFERENCE to put on it.
  */
 function PayInvoiceDialog({
   tenantId,
@@ -267,7 +267,7 @@ function PayButton({
   );
 }
 
-/** Administrateur de la plateforme : la facture d'un mois du locataire courant (`POST /invoices?month=`). */
+/** Platform administrator: a month's invoice for the current tenant (`POST /invoices?month=`). */
 function GenerateInvoiceButton({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -319,9 +319,9 @@ function GenerateInvoiceButton({ tenantId }: { tenantId: string }) {
 }
 
 /**
- * « Annuler par un avoir » : administrateur de la PLATEFORME, sur une facture (pas un avoir) non annulée.
- * Une facture émise ne se supprime jamais (ADR 0038) : l'avoir, numéroté dans la même séquence, l'annule.
- * Le geste se confirme ; il mène à l'avoir.
+ * "Cancel with a credit note": PLATFORM administrator, on an invoice (not a credit note) not canceled.
+ * An issued invoice is never deleted (ADR 0038): the credit note, numbered in the same sequence, cancels it.
+ * The action is confirmed; it leads to the credit note.
  */
 function CancelInvoiceButton({ tenantId, invoice }: { tenantId: string; invoice: ContractInvoice }) {
   const { t } = useTranslation();

@@ -50,17 +50,17 @@ import org.apache.commons.lang3.StringUtils;
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class TenantManager implements TenantManagerInputPort {
 
-    /** Seule valeur que le legacy ait jamais posee sur un locataire cree (l'autre, `admin`, est celle du locataire plateforme). */
+    /** The only value the legacy ever set on a created tenant (the other, `admin`, is the platform tenant's). */
     static final String DEFAULT_TENANT_TYPE = "internal";
 
-    /** Palier par defaut. Seul `sku` present dans le seed du contexte `graal` (s_system.quota). */
+    /** Default tier. The only `sku` present in the seed of the `graal` context (s_system.quota). */
     static final String DEFAULT_TENANT_SKU = "basic";
 
     /**
-     * Forme d'un identifiant de locataire fourni par l'appelant : un slug, parce qu'il devient un
-     * en-tete {@code X-Tenant}, un segment d'URL ({@code /tenants/{id}}, garde par la chaine de
-     * securite sur {@code [\\d|\\w|-]+}) et le prefixe de deux buckets S3 (minuscules, 3 a 63
-     * caracteres, {@code <id>-libraries}). 2 a 50 caracteres pour laisser la place au suffixe.
+     * Form of a tenant ID supplied by the caller: a slug, because it becomes an
+     * {@code X-Tenant} header, a URL segment ({@code /tenants/{id}}, guarded by the security
+     * chain on {@code [\\d|\\w|-]+}) and the prefix of two S3 buckets (lowercase, 3 to 63
+     * characters, {@code <id>-libraries}). 2 to 50 characters to leave room for the suffix.
      */
     static final Pattern TENANT_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,49}$");
 
@@ -68,44 +68,44 @@ public class TenantManager implements TenantManagerInputPort {
     private final TenantIdentityAdapter tenantIdentityAdapter;
     private final List<TenantPlatformAdapter> tenantPlatformAdapters;
     /**
-     * Facultatif (`ObjectProvider`) : sans implementation, la suppression se comporte comme avant.
-     * Voir {@link graal.systems.tenant.adapter.TenantDataPurgeAdapter} — un locataire supprime
-     * laissait ses utilisateurs derriere lui, et un locataire recree sous le MEME identifiant en
-     * heritait : des comptes dont le realm n'existe plus, et une connexion qui echoue sans raison
-     * visible.
+     * Optional (`ObjectProvider`): without an implementation, deletion behaves as before.
+     * See {@link graal.systems.tenant.adapter.TenantDataPurgeAdapter} — a deleted tenant
+     * left its users behind, and a tenant recreated under the SAME ID inherited
+     * them: accounts whose realm no longer exists, and a login that fails for no visible
+     * reason.
      */
     private final ObjectProvider<TenantDataPurgeAdapter> tenantDataPurge;
     private final InstantFactory instantFactory;
 
     /**
-     * Cache de resolution des locataires. Il est sur le chemin de CHAQUE requete authentifiee : la
-     * chaine de securite resout le locataire pour savoir quel realm valide le jeton.
+     * Tenant resolution cache. It is on the path of EVERY authenticated request: the
+     * security chain resolves the tenant to know which realm validates the token.
      *
-     * <p><strong>Local au processus</strong> — mais plus son invalidation (audit R3.6). Avant, une
-     * mise a jour ou une suppression n'invalidait que la replique qui l'executait, et
-     * {@code expireAfterAccess(60 min)} sur un cache lu a CHAQUE requete ne faisait jamais expirer
-     * un locataire actif : sur une autre replique, un locataire supprime restait resolu
-     * indefiniment. Desormais :</p>
+     * <p><strong>Local to the process</strong> — but its invalidation no longer is (audit R3.6). Before, an
+     * update or a deletion only invalidated the replica that executed it, and
+     * {@code expireAfterAccess(60 min)} on a cache read at EVERY request never expired
+     * an active tenant: on another replica, a deleted tenant stayed resolved
+     * indefinitely. Now:</p>
      * <ul>
-     *   <li>l'invalidation est DIFFUSEE a toutes les repliques ({@link #CACHE_CHANNEL},
-     *       {@link ReplicaBus}) ; a la reprise d'une ecoute interrompue ({@link ReplicaBus#RESYNC}),
-     *       la replique vide tout son cache ;</li>
-     *   <li>filet si un message se perd malgre tout : {@code expireAfterWrite(5 min)}, borne dure
-     *       de la duree pendant laquelle une replique peut servir un locataire perime.</li>
+     *   <li>the invalidation is BROADCAST to all replicas ({@link #CACHE_CHANNEL},
+     *       {@link ReplicaBus}); when an interrupted listening resumes ({@link ReplicaBus#RESYNC}),
+     *       the replica empties its whole cache;</li>
+     *   <li>safety net if a message gets lost anyway: {@code expireAfterWrite(5 min)}, a hard bound
+     *       on how long a replica can serve a stale tenant.</li>
      * </ul>
      */
     private Cache<String, Tenant> cache = CacheBuilder.newBuilder()
             .expireAfterWrite(Duration.ofMinutes(5))
             .build();
 
-    /** Le canal d'invalidation du cache des locataires : charge utile = l'identifiant du locataire. */
+    /** The tenant cache invalidation channel: payload = the tenant's ID. */
     public static final String CACHE_CHANNEL = "graal_tenant_cache";
 
     private ReplicaBus replicaBus;
 
     /**
-     * Facultatif pour les tests unitaires ; toujours present dans l'application
-     * ({@code ReplicaClusterConfiguration}). On s'abonne ici : c'est le seul point ou le bus arrive.
+     * Optional for unit tests; always present in the application
+     * ({@code ReplicaClusterConfiguration}). We subscribe here: it is the only point where the bus arrives.
      */
     @Autowired(required = false)
     void setReplicaBus(ReplicaBus replicaBus) {
@@ -121,7 +121,7 @@ public class TenantManager implements TenantManagerInputPort {
                 });
     }
 
-    /** Invalide le locataire ici, puis sur toutes les repliques. */
+    /** Invalidates the tenant here, then on all replicas. */
     private Mono<Void> invalidate(String tenantId) {
         this.cache.invalidate(tenantId);
         if (this.replicaBus == null) {
@@ -129,7 +129,7 @@ public class TenantManager implements TenantManagerInputPort {
         }
         return this.replicaBus.publish(CACHE_CHANNEL, tenantId)
                 .onErrorResume(e -> {
-                    log.warn("Invalidation du locataire {} non diffusee aux autres repliques ({}) : perime 5 min au plus",
+                    log.warn("Invalidation of tenant {} not broadcast to the other replicas ({}): stale for 5 min at most",
                             tenantId, e.getMessage());
                     return Mono.empty();
                 });
@@ -170,21 +170,21 @@ public class TenantManager implements TenantManagerInputPort {
      */
     @Override
     public Mono<Tenant> createTenant(Tenant tenant) {
-        // Les trois étapes des anciens `TODO 0/ 1/ 4/` sont faites, dans cet ordre, par provision() : le realm
-        // (idp), puis la ligne (registre), puis les ressources de stockage — chacune défaite si une suivante
-        // échoue. Ordre gardé par TenantManagerTest#provisionGoesIdpThenRegistryThenResources (2026-10-06).
-        // ┌─ LES DEUX COLONNES NOT NULL QUE PERSONNE NE PEUT INVENTER ─────────────────────────┐
-        // │ s_tenant.tenant a SEPT colonnes NOT NULL : id, type, name, sku, email, created,    │
-        // │ updated. `type` et `sku` ont recu un defaut au S3 (J2 §4bis n°4) ; `created` et    │
-        // │ `updated` viennent de l'horloge. Restent `name` et `email`, que seul l'appelant    │
-        // │ connait — et que le contrat REST ne declare pas obligatoires.                      │
+        // The three steps of the old `TODO 0/ 1/ 4/` are done, in this order, by provision(): the realm
+        // (idp), then the row (registry), then the storage resources — each one undone if a later one
+        // fails. Order kept by TenantManagerTest#provisionGoesIdpThenRegistryThenResources (2026-10-06).
+        // ┌─ THE TWO NOT NULL COLUMNS THAT NOBODY CAN MAKE UP ─────────────────────────────────┐
+        // │ s_tenant.tenant has SEVEN NOT NULL columns: id, type, name, sku, email, created,   │
+        // │ updated. `type` and `sku` got a default at S3 (J2 §4bis no.4); `created` and       │
+        // │ `updated` come from the clock. `name` and `email` remain, which only the caller    │
+        // │ knows — and which the REST contract does not declare mandatory.                    │
         // │                                                                                    │
-        // │ Mesure du 2026-09-25, POST /tenants sans `email` :                                 │
+        // │ Measured on 2026-09-25, POST /tenants without `email`:                             │
         // │   [23502] null value in column "email" of relation "tenant" violates not-null …    │
-        // │   -> 500, APRES la creation du realm Keycloak. La compensation le supprimait bien  │
-        // │   (verifie : 0 realm orphelin), mais l'appelant recevait « 500 Server Error » pour │
-        // │   un champ manquant. On refuse a l'entree, en NOMMANT le champ (ADR 0014 :         │
-        // │   MISSING_PARAMETER remplit `errors[].field`), avant de toucher a Keycloak.        │
+        // │   -> 500, AFTER the Keycloak realm was created. The compensation did delete it     │
+        // │   (verified: 0 orphaned realm), but the caller got "500 Server Error" for          │
+        // │   a missing field. We refuse at the entry, NAMING the field (ADR 0014:             │
+        // │   MISSING_PARAMETER fills `errors[].field`), before touching Keycloak.             │
         // └────────────────────────────────────────────────────────────────────────────────────┘
         if (StringUtils.isBlank(tenant.getName())) {
             return Mono.error(SharedErrorCodes.MISSING_PARAMETER.wrapAsException("name"));
@@ -199,34 +199,34 @@ public class TenantManager implements TenantManagerInputPort {
         if (tenant.getMetadata() == null) {
             tenant.setMetadata(new Metadata());
         }
-        // `type` est NOT NULL en base (changelog init-tenant-1-table) et le contrat REST ne
-        // l'exige pas : un appelant qui l'omet faisait echouer l'insert APRES la creation du
-        // realm Keycloak. Mesure du 2026-09-25 :
+        // `type` is NOT NULL in the database (changelog init-tenant-1-table) and the REST contract does not
+        // require it: a caller omitting it made the insert fail AFTER the Keycloak
+        // realm was created. Measured on 2026-09-25:
         //   ERROR: null value in column "type" of relation "tenant" violates not-null constraint
-        // Le legacy n'a jamais utilise que deux valeurs (releve dans ses CSV de seed) : `admin`
-        // pour le locataire plateforme, `internal` pour tous les autres. Aucun code ne lit ce
-        // champ ; on reprend donc `internal` par defaut plutot que d'inventer un vocabulaire.
+        // The legacy only ever used two values (noted in its seed CSVs): `admin`
+        // for the platform tenant, `internal` for all the others. No code reads this
+        // field; so we take `internal` as default rather than inventing a vocabulary.
         if (StringUtils.isBlank(tenant.getType())) {
             tenant.setType(DEFAULT_TENANT_TYPE);
         }
-        // Meme cause, meme colonne NOT NULL. `sku`, lui, EST lu : les quotas se selectionnent par
+        // Same cause, same NOT NULL column. `sku`, on the other hand, IS read: quotas are selected by
         // `scope = 'default' or (scope = 'sku' and sku = :sku)`
-        // (R2dbcQuotaRepositoryAdapterImpl). Le seed du contexte `graal` pose 24 quotas `default`
-        // et un seul quota par sku, celui de `basic` — releve en base le 2026-09-25. On prend donc
-        // `basic` : le locataire recoit les 24 quotas communs PLUS celui de ce palier, ce qui est
-        // exactement ce que la seule donnee de reference existante decrit. Le jour ou la
-        // facturation revient, c'est ici que le palier se decide, pas dans la base.
+        // (R2dbcQuotaRepositoryAdapterImpl). The seed of the `graal` context sets 24 `default` quotas
+        // and a single per-sku quota, that of `basic` — noted in the database on 2026-09-25. So we take
+        // `basic`: the tenant receives the 24 common quotas PLUS that of this tier, which is
+        // exactly what the only existing reference data describes. The day billing
+        // comes back, it is here that the tier is decided, not in the database.
         if (StringUtils.isBlank(tenant.getSku())) {
             tenant.setSku(DEFAULT_TENANT_SKU);
         }
-        // ┌─ L'IDENTIFIANT DE L'APPELANT EST HONORE ───────────────────────────────────────────┐
-        // │ Le legacy ecrasait toujours l'id par un UUID : la demo (docs/strategie/scenario-   │
-        // │ demo-v0.md) veut `X-Tenant: energie-demo`, pas un UUID, et dev/smoke A5 envoyait   │
-        // │ deja un id que personne ne lisait. Mesure le 2026-09-25 : POST /tenants            │
-        // │ {"id":"energie-demo"} → 201 avec id=790b1838-…. Un id fourni et bien forme est     │
-        // │ garde ; sinon UUID, comme avant. Et comme un id fourni PEUT exister deja, on le    │
-        // │ verifie AVANT de creer quoi que ce soit : la compensation d'echec supprime la     │
-        // │ ligne par id, elle aurait efface le locataire existant a la place du doublon.     │
+        // ┌─ THE CALLER'S ID IS HONORED ───────────────────────────────────────────────────────┐
+        // │ The legacy always overwrote the id with a UUID: the demo (docs/strategy/scenario- │
+        // │ demo-v0.md) wants `X-Tenant: energie-demo`, not a UUID, and dev/smoke A5 already   │
+        // │ sent an id that nobody read. Measured on 2026-09-25: POST /tenants                 │
+        // │ {"id":"energie-demo"} → 201 with id=790b1838-…. A supplied, well-formed id is      │
+        // │ kept; otherwise UUID, as before. And since a supplied id MAY already exist, we     │
+        // │ check it BEFORE creating anything: the failure compensation deletes the            │
+        // │ row by id, it would have erased the existing tenant instead of the duplicate.      │
         // └────────────────────────────────────────────────────────────────────────────────────┘
         if (StringUtils.isBlank(tenant.getId())) {
             tenant.setId(UUID.randomUUID().toString());
@@ -252,34 +252,34 @@ public class TenantManager implements TenantManagerInputPort {
 //                .flatMap(t -> Boolean.valueOf(t.getMetadata().any().get("create-resources").toString()) ? this.tenantPlatformAdapter.createTenantResources(t) : Mono.just(t))
 //                .flatMap(t -> Boolean.valueOf(t.getMetadata().any().get("create-resources").toString()) ? this.tenantPlatformAdapter.enrichMetadata(t) : Mono.just(t))
                 .flatMap(t -> this.tenantRegistryAdapter.updateTenant(t))
-                // ┌─ LA COMPENSATION NE COMPENSAIT RIEN ───────────────────────────────────────┐
-                // │ `onErrorContinue` appelait `deleteTenant(tenant)` et jetait le Mono rendu.  │
-                // │ Un Mono non souscrit n'execute RIEN : le realm Keycloak restait en place    │
-                // │ alors que la ligne en base n'existait pas. Observe le 2026-09-25 apres      │
-                // │ l'echec sur `type` — le realm etait bien la, le locataire nulle part.       │
+                // ┌─ THE COMPENSATION COMPENSATED NOTHING ───────────────────────────────────────┐
+                // │ `onErrorContinue` called `deleteTenant(tenant)` and threw away the Mono.     │
+                // │ A Mono that is not subscribed executes NOTHING: the Keycloak realm stayed    │
+                // │ in place while the database row did not exist. Observed on 2026-09-25 after  │
+                // │ the failure on `type` — the realm was there, the tenant nowhere.             │
                 // │                                                                              │
-                // │ `onErrorResume` souscrit la suppression, puis REPROPAGE l'erreur : l'appelant│
-                // │ voit toujours son echec, et les deux cotes restent d'accord. Si la           │
-                // │ suppression echoue a son tour on la journalise et on rend quand meme         │
-                // │ l'erreur d'origine, qui est la cause.                                        │
+                // │ `onErrorResume` subscribes the deletion, then RE-PROPAGATES the error: the   │
+                // │ caller still sees their failure, and both sides stay in agreement. If the    │
+                // │ deletion fails in turn, we log it and still return the                       │
+                // │ original error, which is the cause.                                          │
                 // └──────────────────────────────────────────────────────────────────────────────┘
                 .onErrorResume(error -> {
-                    log.error("Creation du locataire {} echouee, annulation (realm {} + ligne en base)",
+                    log.error("Creation of tenant {} failed, rolling back (realm {} + database row)",
                             tenant.getId(), tenant.getRealm(), error);
-                    // DEUX choses a defaire, pas une. La creation ecrit d'abord le realm, PUIS la
-                    // ligne en base, PUIS les ressources S3 ; un echec a la troisieme etape laissait
-                    // la ligne derriere lui. Observe le 2026-09-25 : un locataire en base dont le
-                    // realm n'existait plus. Les deux suppressions ignorent l'absence de leur cible
-                    // (l'echec a pu survenir avant l'une ou l'autre).
+                    // TWO things to undo, not one. Creation first writes the realm, THEN the
+                    // database row, THEN the S3 resources; a failure at the third step left
+                    // the row behind. Observed on 2026-09-25: a tenant in the database whose
+                    // realm no longer existed. Both deletions ignore the absence of their target
+                    // (the failure may have occurred before one or the other).
                     return this.tenantIdentityAdapter.deleteTenant(tenant)
                             .onErrorResume(cleanup -> {
-                                log.error("Le realm {} n'a pas pu etre supprime : il reste orphelin",
+                                log.error("Realm {} could not be deleted: it remains orphaned",
                                         tenant.getRealm(), cleanup);
                                 return Mono.empty();
                             })
                             .then(this.tenantRegistryAdapter.deleteTenantById(tenant.getId())
                                     .onErrorResume(cleanup -> {
-                                        log.error("La ligne du locataire {} n'a pas pu etre supprimee : elle reste orpheline",
+                                        log.error("The row of tenant {} could not be deleted: it remains orphaned",
                                                 tenant.getId(), cleanup);
                                         return Mono.empty();
                                     }))
@@ -289,12 +289,12 @@ public class TenantManager implements TenantManagerInputPort {
     }
 
     /**
-     * Le stockage d'un locataire cree sans lui (adaptateur absent ou en echec a l'epoque, ou buckets
-     * supprimes depuis) : {@code createTenantResources} sur le locataire tel qu'il est en base, puis
-     * reecriture scellee (le registre scelle les cles nommees comme des secrets) et invalidation du
-     * cache. Les adaptateurs sont idempotents : un bucket deja au locataire est garde, des cles qui
-     * marchent ne sont pas reecrites (un run en cours les detient), un bucket d'un autre proprietaire
-     * est refuse en le nommant. Le droit (administrateur de la plateforme) est verifie par l'API.
+     * The storage of a tenant created without it (adapter absent or failing at the time, or buckets
+     * deleted since): {@code createTenantResources} on the tenant as it is in the database, then
+     * sealed rewrite (the registry seals the keys named like secrets) and cache
+     * invalidation. The adapters are idempotent: a bucket already owned by the tenant is kept, keys that
+     * work are not rewritten (a run in progress holds them), a bucket of another owner
+     * is refused and named. The permission (platform administrator) is checked by the API.
      */
     @Override
     public Mono<Tenant> reprovisionStorage(String tenantId) {
@@ -324,31 +324,31 @@ public class TenantManager implements TenantManagerInputPort {
             return Mono.error(StandardErrorCodes.ILLEGAL_OPERATION.wrapAsException("Can delete admin tenant"));
         }
         return this.findTenantByTenantId(tenantId)
-                // ┌─ L'ORDRE DE LA SUPPRESSION, ET POURQUOI IL COMPTE ──────────────────────────┐
-                // │ Avant : realm PUIS ressources S3 PUIS ligne en base, sans compensation. Les │
-                // │ ressources S3 echouaient (501 du coffre, avant l'ADR 0015), donc la chaine  │
-                // │ s'arretait APRES la suppression du realm et AVANT celle de la ligne :       │
-                // │ un locataire en base dont le realm n'existe plus — inutilisable, et plus    │
-                // │ supprimable puisque chaque nouvelle tentative rejouait le meme echec.       │
-                // │ Constate par le chantier 14 (docs/handoff/J3-14.md) sur `energie-demo`.     │
+                // ┌─ THE ORDER OF DELETION, AND WHY IT MATTERS ─────────────────────────────────┐
+                // │ Before: realm THEN S3 resources THEN database row, without compensation.    │
+                // │ The S3 resources failed (501 from the vault, before ADR 0015), so the chain │
+                // │ stopped AFTER deleting the realm and BEFORE deleting the row:               │
+                // │ a tenant in the database whose realm no longer exists — unusable, and no    │
+                // │ longer deletable since every new attempt replayed the same failure.         │
+                // │ Observed by workstream 14 (docs/handoff/J3-14.md) on `energie-demo`.        │
                 // │                                                                             │
-                // │ Maintenant : les ressources S3 d'abord, et en BEST-EFFORT — un bucket qui   │
-                // │ survit est recuperable et visible, alors qu'un locataire a moitie supprime  │
-                // │ ne l'est pas. Puis le realm, puis la ligne. Si la ligne echoue apres la     │
-                // │ suppression du realm, on le dit en ERROR avec les deux identifiants : c'est │
-                // │ le seul etat qu'on ne peut plus defaire (un realm ne se recree pas a        │
-                // │ l'identique, ses clients et leurs secrets sont perdus).                     │
+                // │ Now: the S3 resources first, and BEST-EFFORT — a bucket that                │
+                // │ survives is recoverable and visible, whereas a half-deleted tenant          │
+                // │ is not. Then the realm, then the row. If the row fails after the            │
+                // │ realm has been deleted, we say so as ERROR with both IDs: it is             │
+                // │ the only state that can no longer be undone (a realm cannot be recreated    │
+                // │ identically, its clients and their secrets are lost).                       │
                 // └─────────────────────────────────────────────────────────────────────────────┘
                 .flatMap(t -> deleteResources(t)
                         .onErrorResume(error -> {
-                            log.warn("Les ressources S3 du locataire {} n'ont pas pu etre supprimees ;"
-                                    + " la suppression continue, les buckets restent a nettoyer a la main",
+                            log.warn("The S3 resources of tenant {} could not be deleted;"
+                                    + " the deletion continues, the buckets remain to be cleaned up by hand",
                                     t.getId(), error);
                             return Mono.empty();
                         })
-                        // Les lignes des AUTRES modules d'abord : tant que la ligne du locataire
-                        // existe, elles sont encore atteignables et rattachables. Apres, elles sont
-                        // orphelines et plus personne ne sait a qui elles appartenaient.
+                        // The rows of the OTHER modules first: as long as the tenant's row
+                        // exists, they are still reachable and attachable. Afterwards, they are
+                        // orphaned and nobody knows any more whom they belonged to.
                         .then(Mono.defer(() -> {
                             TenantDataPurgeAdapter purge = this.tenantDataPurge.getIfAvailable();
                             return purge == null ? Mono.<Void>empty() : purge.purge(t);
@@ -356,21 +356,21 @@ public class TenantManager implements TenantManagerInputPort {
                         .then(this.tenantIdentityAdapter.deleteTenant(t))
                         .then(this.tenantRegistryAdapter.deleteTenantById(t.getId())
                                 .onErrorResume(error -> {
-                                    log.error("INCOHERENCE : le realm {} du locataire {} est supprime mais sa ligne"
-                                            + " s_tenant.tenant n'a pas pu l'etre. Le locataire est inutilisable :"
-                                            + " supprimer la ligne a la main.", t.getRealm(), t.getId(), error);
+                                    log.error("INCONSISTENCY: realm {} of tenant {} is deleted but its row"
+                                            + " s_tenant.tenant could not be. The tenant is unusable:"
+                                            + " delete the row by hand.", t.getRealm(), t.getId(), error);
                                     return Mono.error(error);
                                 }))
-                        // ┌─ LE LOCATAIRE SUPPRIME RESTAIT RESOLU PENDANT UNE HEURE ────────────┐
-                        // │ `updateTenant` invalidait le cache, la suppression NON. Mesure du    │
-                        // │ 2026-09-25 (dev/smoke A9, chantier 11) : DELETE /tenants/{id} → 202, │
-                        // │ puis GET /tenants/{id}?attribute=realm → 200 avec le realm d'un      │
-                        // │ realm qui n'existe plus. Ce n'est pas qu'un smoke rouge : ce cache   │
-                        // │ est celui que la CHAINE DE SECURITE interroge a chaque requete, donc │
-                        // │ les jetons du locataire supprime continuaient d'etre acceptes (leur  │
-                        // │ realm Keycloak etant supprime, la validation echouait ensuite — mais │
-                        // │ par accident, pas par decision).                                     │
-                        // └──────────────────────────────────────────────────────────────────────┘
+                        // ┌─ THE DELETED TENANT STAYED RESOLVED FOR ONE HOUR ─────────────────────┐
+                        // │ `updateTenant` invalidated the cache, deletion did NOT. Measured on   │
+                        // │ 2026-09-25 (dev/smoke A9, workstream 11): DELETE /tenants/{id} → 202, │
+                        // │ then GET /tenants/{id}?attribute=realm → 200 with the realm of a      │
+                        // │ realm that no longer exists. It is not just a red smoke test: this    │
+                        // │ cache is the one the SECURITY CHAIN queries at every request, so      │
+                        // │ the deleted tenant's tokens kept being accepted (since its Keycloak   │
+                        // │ realm was deleted, validation then failed — but by accident, not      │
+                        // │ by decision).                                                         │
+                        // └───────────────────────────────────────────────────────────────────────┘
                         .then(Mono.defer(() -> invalidate(t.getId())))
                         .thenReturn(t))
                 ;

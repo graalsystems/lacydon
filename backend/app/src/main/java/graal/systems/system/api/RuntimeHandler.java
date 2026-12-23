@@ -103,7 +103,7 @@ public class RuntimeHandler {
 
     public Mono<ServerResponse> buildRuntime(ServerRequest request) {
         String runtimeId = request.pathVariable("runtime_id");
-        // ADR 0097 : la version à construire (la plus récente si absente) et l'infrastructure où le faire.
+        // ADR 0097: the version to build (the most recent if absent) and the infrastructure where to do it.
         String versionId = request.queryParam("version_id").orElse(null);
         String infrastructureId = request.queryParam("infrastructure_id").orElse(null);
         return this.tenantWebArgumentResolver.getTenant(request)

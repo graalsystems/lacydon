@@ -10,14 +10,14 @@ import {
 } from '@/components/shell/types';
 
 /**
- * Ce que la console déduit de `GET /notifications` et `GET /identities` — les deux seules
- * opérations du contrat qui parlent d'agents. Convention avec le serveur MCP (chantier 15) :
- * une notification d'agent porte `icon: 'agent'` et `vars.actor` (nom de l'identité, ex.
- * `agent-mcp`), `vars.tool` (outil MCP appelé) et `vars.at` (ISO 8601). Tout le reste est
- * optionnel : une notification sans `vars` reste affichée, en ton neutre.
+ * What the console derives from `GET /notifications` and `GET /identities` — the only two
+ * operations of the contract that talk about agents. Convention with the MCP server (workstream 15):
+ * an agent notification carries `icon: 'agent'` and `vars.actor` (identity name, e.g.
+ * `agent-mcp`), `vars.tool` (MCP tool called) and `vars.at` (ISO 8601). Everything else is
+ * optional: a notification without `vars` is still shown, in a neutral tone.
  *
- * Le backend garde 10 notifications par destinataire, en mémoire, dans l'ordre d'arrivée
- * (`NotificationManager`) : on les affiche de la plus récente à la plus ancienne.
+ * The backend keeps 10 notifications per recipient, in memory, in arrival order
+ * (`NotificationManager`): they are shown from the most recent to the oldest.
  */
 const KINDS: NotificationKind[] = ['success', 'failure', 'agent', 'warning'];
 const asKind = (value: unknown): NotificationKind =>
@@ -25,14 +25,14 @@ const asKind = (value: unknown): NotificationKind =>
 const asTool = (value: unknown): McpTool | undefined => MCP_TOOLS.find((tool) => tool === value);
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
 
-/** Clé stable d'une notification (le backend n'en donne pas) : sert au suivi « déjà vue ». */
+/** Stable key of a notification (the backend gives none): used for "already seen" tracking. */
 export function notificationKey(notification: ContractNotification): string {
   return [notification.subject ?? '', notification.body ?? '', str(notification.vars?.['at']) ?? ''].join(
     '|',
   );
 }
 
-/** `vars.at` si le serveur l'a posé, sinon la première fois que la console l'a vue. */
+/** `vars.at` if the server set it, otherwise the first time the console saw it. */
 const firstSeen = new Map<string, string>();
 function observedAt(notification: ContractNotification, key: string, now: Date): string {
   const at = str(notification.vars?.['at']);
@@ -54,8 +54,8 @@ export function toAppNotifications(
       const key = notificationKey(notification);
       return {
         id: `${index}:${key}`,
-        // Le serveur MCP signe ses notifications par `vars.actor_kind: 'agent'` (notify.ts) et garde
-        // `icon` pour le résultat : sans ce cas, le badge « Agent » ne s'allumait jamais (démo, acte 7).
+        // The MCP server signs its notifications with `vars.actor_kind: 'agent'` (notify.ts) and keeps
+        // `icon` for the result: without this case, the "Agent" badge never lit up (demo, act 7).
         kind: asKind(
           notification.vars?.['kind'] ??
             (notification.vars?.['actor_kind'] === 'agent' ? 'agent' : notification.icon),
@@ -69,7 +69,7 @@ export function toAppNotifications(
     .reverse();
 }
 
-/** Un agent est « en ligne » s'il a agi dans les 15 dernières minutes. */
+/** An agent is "online" if it has acted in the last 15 minutes. */
 export const AGENT_ONLINE_MS = 15 * 60_000;
 
 export function toAgentConnections(
@@ -105,7 +105,7 @@ export function toAgentConnections(
     });
 }
 
-/** Le flux « en direct » du panneau Agents : les notifications d'agent dont l'outil est connu. */
+/** The "live" feed of the Agents panel: the agent notifications whose tool is known. */
 export function toAgentEvents(notifications: readonly ContractNotification[], now: Date): AgentEvent[] {
   const events: AgentEvent[] = [];
   notifications.forEach((notification, index) => {
@@ -123,7 +123,7 @@ export function toAgentEvents(notifications: readonly ContractNotification[], no
   return events.reverse();
 }
 
-// --- suivi « déjà vues » : par onglet, comme la session ---------------------------------------
+// --- "already seen" tracking: per tab, like the session ----------------------------------------
 
 const SEEN_KEY = 'graal.notifications.seen';
 
@@ -140,8 +140,8 @@ export function loadSeen(): Set<string> {
 }
 
 /**
- * Émis après chaque `saveSeen` : la cloche de la barre supérieure et la page « Activité » (lot L5)
- * marquent « lu » ensemble, sans se connaître (`useSeenNotifications`).
+ * Emitted after each `saveSeen`: the bell of the top bar and the "Activity" page (lot L5)
+ * mark "read" together, without knowing each other (`useSeenNotifications`).
  */
 export const SEEN_EVENT = 'graal:notifications-seen';
 
@@ -149,7 +149,7 @@ export function saveSeen(seen: ReadonlySet<string>): void {
   try {
     window.sessionStorage.setItem(SEEN_KEY, JSON.stringify([...seen].slice(-200)));
   } catch {
-    // stockage indisponible : les notifications resteront « non lues » au prochain chargement
+    // storage unavailable: notifications will stay "unread" at the next load
   }
   window.dispatchEvent(new Event(SEEN_EVENT));
 }

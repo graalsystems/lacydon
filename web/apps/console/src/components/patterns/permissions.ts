@@ -1,38 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Droits effectifs de l'utilisateur courant sur une ressource.
+ * Effective permissions of the current user on a resource.
  *
- * Le contrat expose deux opérations (tag `permission`) :
+ * The contract exposes two operations (`permission` tag):
  *   - `findPermissions`  GET /permissions?resource_type&resource_id&principal_type&principal_id → string[]
  *   - `hasPermission`    GET /permissions?metadata&resource_type&resource_id&permission        → boolean
- * On utilise **la première** : une seule requête par ressource, mise en cache par TanStack Query,
- * puis toutes les actions de l'écran se décident en mémoire. `hasPermission` obligerait à une
- * requête par bouton (le legacy le faisait, via la directive `*hasPermission`).
+ * We use **the first one**: a single request per resource, cached by TanStack Query,
+ * then all the screen's actions are decided in memory. `hasPermission` would require one
+ * request per button (the legacy did that, through the `*hasPermission` directive).
  *
- * Politique, dans l'ordre — elle est ce qui garantit « aucune action cliquable qui finira en 403 » :
- *   1. aucune permission demandée → autorisé (rien à vérifier) ;
- *   2. hors `PermissionsProvider` → REFUSÉ (on échoue fermé, jamais ouvert) ;
- *   3. vérification en cours → `pending` : `Can` masque ou désactive, jamais cliquable ;
- *   4. 501 `feature_disabled` sur /permissions → AUTORISÉ et `unenforced: true` : le backend
- *      n'applique aucun RBAC, il ne renverra donc jamais 403. Griser toute la console dans ce cas
- *      serait faux ;
- *   5. toute autre erreur → refusé (`failed: true`).
+ * Policy, in order — it is what guarantees "no clickable action that will end in 403":
+ *   1. no permission requested → allowed (nothing to check);
+ *   2. outside `PermissionsProvider` → REFUSED (we fail closed, never open);
+ *   3. check in progress → `pending`: `Can` hides or disables, never clickable;
+ *   4. 501 `feature_disabled` on /permissions → ALLOWED and `unenforced: true`: the backend
+ *      applies no RBAC, so it will never return 403. Graying out the whole console in this case
+ *      would be wrong;
+ *   5. any other error → refused (`failed: true`).
  */
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext } from 'react';
 import { permissionsQuery } from '@/api/queries';
 import { isFeatureDisabled } from './errors';
 
-/** Ressource du modèle RBAC legacy : `{ type: 'job', id: jobId }`, `{ type: 'project', id }`… */
+/** Resource of the legacy RBAC model: `{ type: 'job', id: jobId }`, `{ type: 'project', id }`… */
 export type ResourceRef = { type: string; id: string };
 
 export type PermissionVerdict = {
   allowed: boolean;
-  /** La réponse n'est pas encore connue : l'action doit rester non cliquable. */
+  /** The answer is not yet known: the action must stay non-clickable. */
   pending: boolean;
-  /** Le backend n'applique pas de RBAC (501 `feature_disabled`) : on n'entrave pas l'écran. */
+  /** The backend applies no RBAC (501 `feature_disabled`): we do not hinder the screen. */
   unenforced: boolean;
-  /** La vérification a échoué : refus par défaut. */
+  /** The check failed: refusal by default. */
   failed: boolean;
 };
 
@@ -52,9 +52,9 @@ const PENDING: PermissionVerdict = { allowed: false, pending: true, unenforced: 
 const UNENFORCED: PermissionVerdict = { allowed: true, pending: false, unenforced: true, failed: false };
 
 /**
- * Verdict pour UNE permission sur UNE ressource. `permission` absent = rien à vérifier.
- * Le hook est toujours appelé (React n'accepte pas d'appel conditionnel) : c'est `enabled` qui
- * décide s'il y a une requête.
+ * Verdict for ONE permission on ONE resource. `permission` absent = nothing to check.
+ * The hook is always called (React does not accept a conditional call): it is `enabled` that
+ * decides whether there is a request.
  */
 export function usePermission(
   permission: string | undefined,
@@ -87,10 +87,10 @@ export function usePermission(
 }
 
 /**
- * Le backend rend des **motifs**, pas des chaînes exactes. Mesuré le 2026-09-25 sur graal-api :
- * `Tenant Administrator` → `["/*"]`, `Project Owner` sur un projet → `["/*","/job/*","/project/*"]`.
- * Sans cette règle, un utilisateur qui a tous les droits verrait chaque action grisée. Même
- * sémantique que le legacy (`RoleManager`) : égalité, `*`, ou préfixe quand le motif finit par `/*`.
+ * The backend returns **patterns**, not exact strings. Measured on 2026-09-25 on graal-api:
+ * `Tenant Administrator` → `["/*"]`, `Project Owner` on a project → `["/*","/job/*","/project/*"]`.
+ * Without this rule, a user who has all permissions would see every action grayed out. Same
+ * semantics as the legacy (`RoleManager`): equality, `*`, or prefix when the pattern ends with `/*`.
  */
 export function matchesPermission(granted: readonly string[], permission: string): boolean {
   return granted.some(
@@ -101,7 +101,7 @@ export function matchesPermission(granted: readonly string[], permission: string
   );
 }
 
-/** Raccourci booléen, pour un `disabled={…}` hors JSX conditionnel. */
+/** Boolean shortcut, for a `disabled={…}` outside conditional JSX. */
 export function useCan(permission: string | undefined, resource: ResourceRef | undefined): boolean {
   return usePermission(permission, resource).allowed;
 }

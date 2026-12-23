@@ -51,7 +51,7 @@ public abstract class InvoiceMixin {
     private String tenantId;
     @JsonView(Views.Internal.class)
     private Metadata metadata;
-    // L01 vague 2 (ADR 0038) : avoirs. Additions NON_EMPTY (ADR 0014).
+    // L01 vague 2 (ADR 0038) : credits. Additions NON_EMPTY (ADR 0014).
     @JsonView(Views.Public.class)
     private String kind;
     @JsonView(Views.Public.class)

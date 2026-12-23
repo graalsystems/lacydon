@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * États d'une ressource d'exécution du lot L5 (espace de travail, endpoint, runtime, construction).
- * Le contrat les laisse en `string` libre : on reconnaît ceux que le backend et le mock émettent,
- * et une valeur inconnue s'affiche TELLE QUELLE en ton neutre — jamais maquillée en « en cours ».
+ * States of a lot L5 execution resource (workspace, endpoint, runtime, build).
+ * The contract leaves them as free `string`: we recognize those the backend and the mock emit,
+ * and an unknown value is displayed AS IS in a neutral tone — never disguised as "in progress".
  */
 export const RESOURCE_STATUSES = [
   'running',

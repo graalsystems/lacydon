@@ -11,45 +11,45 @@ import { defineTool, type ContractOperation, type ToolContext } from './types.ts
 import { items, notification, NOTIFY_OPERATIONS, pick } from './shared.ts';
 
 /**
- * Catalogue de données, de la découverte à la requête (couche de gouvernance, contrat 929e8437,
+ * Data catalog, from discovery to query (governance layer, contract 929e8437,
  * 2026-10-19).
  *
- * Le chemin d'un agent, sans rien deviner : `search_catalog` (facettes) → `get_table` (colonnes,
- * `qualified_name`, propriétaire, tags, certification, glossaire, qualité, statut) → `preview_table`
- * → `query_sql` avec le `qualified_name`. Autour : statistiques et historique Iceberg, glossaire.
+ * The path of an agent, without guessing anything: `search_catalog` (facets) → `get_table` (columns,
+ * `qualified_name`, owner, tags, certification, glossary, quality, status) → `preview_table`
+ * → `query_sql` with the `qualified_name`. Around it: Iceberg statistics and history, glossary.
  *
- * Sept lectures (`search_catalog`, `get_table`, `preview_table`, `get_table_statistics`,
- * `get_table_history`, `list_glossary_terms`, `get_glossary_term`) et cinq écritures
+ * Seven reads (`search_catalog`, `get_table`, `preview_table`, `get_table_statistics`,
+ * `get_table_history`, `list_glossary_terms`, `get_glossary_term`) and five writes
  * (`set_table_owner`, `set_table_tags`, `set_column_classification`, `certify_table`,
- * `synchronize_catalog`) : les écritures suivent `set_table_description` — lecture avant patch,
- * JSON Patch RFC 6902, refus « rien à changer » sans écriture, notification « Agent » ; la politique
- * de l'agent (ADR 0080 §6) leur est appliquée par graal-api, comme à toute écriture (`governed`).
+ * `synchronize_catalog`): the writes follow `set_table_description` — read before patch,
+ * RFC 6902 JSON Patch, "nothing to change" refusal without writing, "Agent" notification; the agent's
+ * policy (ADR 0080 §6) is applied to them by graal-api, as to any write (`governed`).
  *
- * Désigner un niveau : graal-api résout une couche, une base, une table ou une colonne par son `id`
- * OU son `technical_name`, jamais par son `name` affiché (« Raw » n'est pas `raw` : 404, mesuré le
- * 2026-09-28). `withCatalogKeys` essaie d'abord tel quel ; sur un 404, il relit les listes du niveau
- * et accepte le nom affiché (sans casse) s'il est unique, puis rejoue UNE fois. Rien n'est relu tant
- * que la clé passée est la bonne : le cas courant ne coûte aucun appel de plus.
+ * Designating a level: graal-api resolves a layer, a database, a table or a column by its `id`
+ * OR its `technical_name`, never by its displayed `name` ("Raw" is not `raw`: 404, measured on
+ * 2026-09-28). `withCatalogKeys` first tries as is; on a 404, it rereads the lists of the level
+ * and accepts the displayed name (case-insensitive) if it is unique, then replays ONCE. Nothing is reread
+ * as long as the key passed is the right one: the common case costs no extra call.
  *
- * Masquage : un emplacement de table (`uri`, `public_uri`, propriétés Iceberg) qui porterait des
- * identifiants (`s3://clé:secret@hôte`) a sa partie secrète masquée (`scrubUriCredentials`), en plus
- * du filet `redactSecrets` qui ne voit que les NOMS de clés.
+ * Masking: a table location (`uri`, `public_uri`, Iceberg properties) that carried
+ * credentials (`s3://key:secret@host`) has its secret part masked (`scrubUriCredentials`), in addition
+ * to the `redactSecrets` net which only sees key NAMES.
  */
 
 // --- masquage ------------------------------------------------------------------------------
 
 /**
- * Noms de propriétés porteurs de secrets, écrits à la manière d'Iceberg ou d'un pilote
- * (`s3.secret-access-key`, `s3.session-token`, `adls.sas-token.<compte>`, `connection.password`…) :
- * le filet `redactSecrets` ne reconnaît que les noms en `_` (revue du 2026-10-19). Un job Spark peut
- * poser n'importe quelle propriété de table : on normalise `.` et `-` avant de tester.
+ * Property names that carry secrets, written in the Iceberg or driver manner
+ * (`s3.secret-access-key`, `s3.session-token`, `adls.sas-token.<account>`, `connection.password`…):
+ * the `redactSecrets` net only recognizes names with `_` (review of 2026-10-19). A Spark job can
+ * set any table property: we normalize `.` and `-` before testing.
  */
 const SECRET_PROPERTY =
   /(secret|password|passwd|token|credential|private_key|access_key|api_key|sas|signature)/;
 
 const isSecretProperty = (key: string) => SECRET_PROPERTY.test(key.toLowerCase().replace(/[.-]/g, '_'));
 
-/** Masque les URI à identifiants ET les valeurs rangées sous un nom de propriété secret, à toute profondeur. */
+/** Masks URIs with credentials AND values stored under a secret property name, at any depth. */
 export function scrubCatalog(value: unknown, depth = 0): unknown {
   if (depth > 32 || value === null || typeof value !== 'object') return scrubUriCredentials(value);
   if (Array.isArray(value)) return value.map((item) => scrubCatalog(item, depth + 1));
@@ -61,18 +61,18 @@ export function scrubCatalog(value: unknown, depth = 0): unknown {
   );
 }
 
-// --- désignation d'un niveau du catalogue ----------------------------------------------------
+// --- designation of a catalog level ----------------------------------------------------------
 
 /**
- * Clé d'un niveau du catalogue : `id`, `technical_name` ou nom affiché (espaces admis). Elle part
- * dans un segment de chemin, encodé : on refuse ce qui pourrait en changer la forme.
+ * Key of a catalog level: `id`, `technical_name` or displayed name (spaces allowed). It goes
+ * into a path segment, encoded: we refuse whatever could change its shape.
  */
 export const catalogKey = (what: string) =>
   z
     .string()
     .min(1)
     .max(200)
-    // eslint-disable-next-line no-control-regex -- c'est précisément ce qu'on refuse
+    // eslint-disable-next-line no-control-regex -- this is precisely what we reject
     .refine((value) => !/[/\\?#%\u0000-\u001f]/.test(value), `${what}: no '/', '\\', '?', '#', '%'`)
     .refine((value) => value.trim() === value && value !== '.' && value !== '..', `${what}: not a name`)
     .describe(what);
@@ -97,35 +97,35 @@ export function tablePath(keys: CatalogKeys): string {
   return `/layers/${enc(keys.layer)}/databases/${enc(keys.database ?? '')}/tables/${enc(keys.table ?? '')}`;
 }
 
-/** Les listes relues pour accepter un nom affiché, par niveau (déclarées pour `contract.test.ts`). */
+/** The lists reread to accept a displayed name, per level (declared for `contract.test.ts`). */
 const LIST_OPERATIONS: Record<Level, ContractOperation> = {
   layer: {
     method: 'GET',
     path: '/layers',
     operationId: 'findLayers',
-    when: 'sur 404 : la couche désignée par son nom affiché',
+    when: 'on 404: the layer designated by its display name',
   },
   database: {
     method: 'GET',
     path: '/layers/{layer_name}/databases',
     operationId: 'findDatabases',
-    when: 'sur 404 : la base désignée par son nom affiché',
+    when: 'on 404: the database designated by its display name',
   },
   table: {
     method: 'GET',
     path: '/layers/{layer_name}/databases/{database_name}/tables',
     operationId: 'findTables1',
-    when: 'sur 404 : la table désignée par son nom affiché',
+    when: 'on 404: the table designated by its display name',
   },
   field: {
     method: 'GET',
     path: '/layers/{layer_name}/databases/{database_name}/tables/{table_name}/fields',
     operationId: 'findFields',
-    when: 'sur 404 : la colonne désignée par son nom affiché',
+    when: 'on 404: the column designated by its display name',
   },
 };
 
-/** Les opérations de résolution jusqu'au niveau `deepest` compris. */
+/** The resolution operations down to and including the `deepest` level. */
 export function resolveOperations(deepest: Level): ContractOperation[] {
   return LEVELS.slice(0, LEVELS.indexOf(deepest) + 1).map((level) => LIST_OPERATIONS[level]);
 }
@@ -150,19 +150,19 @@ type Entry = { id?: unknown; technical_name?: unknown; name?: unknown };
 const str = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 
 /**
- * La clé que graal-api résout à coup sûr : `technical_name`, sinon `id` (jamais le nom affiché, qu'il
- * ne résout pas). Elle repart dans un chemin : revalidée par `catalogKey` (pas de `..`, de `/`…).
+ * The key that graal-api resolves for certain: `technical_name`, otherwise `id` (never the displayed name,
+ * which it does not resolve). It goes back into a path: revalidated by `catalogKey` (no `..`, no `/`…).
  */
 const keyOf = (entry: Entry): string | undefined => {
   const key = str(entry.technical_name) ?? str(entry.id);
   return key !== undefined && catalogKey('key').safeParse(key).success ? key : undefined;
 };
 
-/** Nom affiché d'une entrée, pour les messages. */
+/** Displayed name of an entry, for messages. */
 const labelOf = (entry: Entry): string | undefined =>
   str(entry.technical_name) ?? str(entry.id) ?? str(entry.name);
 
-/** Exact sur `id` ou `technical_name`, sinon sans casse sur `technical_name` ou `name`, s'il est unique. */
+/** Exact on `id` or `technical_name`, otherwise case-insensitive on `technical_name` or `name`, if unique. */
 export function matchCatalogEntry(entries: Entry[], wanted: string): Entry | Entry[] {
   const exact = entries.find((entry) => entry.id === wanted || entry.technical_name === wanted);
   if (exact) return exact;
@@ -174,8 +174,8 @@ export function matchCatalogEntry(entries: Entry[], wanted: string): Entry | Ent
 }
 
 /**
- * Relit chaque niveau désigné et rend des clés que graal-api résout. Un niveau introuvable lève un
- * 404 au `code` du niveau, dont le `hint` nomme ce qui existe (au plus 20 noms).
+ * Rereads each designated level and returns keys that graal-api resolves. A level not found throws a
+ * 404 with the `code` of the level, whose `hint` names what exists (at most 20 names).
  */
 export async function resolveCatalogKeys(context: ToolContext, keys: CatalogKeys): Promise<CatalogKeys> {
   const resolved: CatalogKeys = { layer: keys.layer };
@@ -205,8 +205,8 @@ export async function resolveCatalogKeys(context: ToolContext, keys: CatalogKeys
         {
           code: list.code,
           message: ambiguous
-            ? `Several ${level}s are named « ${wanted} »: designate one by its technical_name or id.`
-            : `No ${level} « ${wanted} »${level === 'layer' ? '' : ` in ${describeKeys(resolved)}`}.`,
+            ? `Several ${level}s are named '${wanted}': designate one by its technical_name or id.`
+            : `No ${level} '${wanted}'${level === 'layer' ? '' : ` in ${describeKeys(resolved)}`}.`,
           hint:
             names.length > 0
               ? `Known ${level}s: ${names.join(', ')}.`
@@ -217,10 +217,10 @@ export async function resolveCatalogKeys(context: ToolContext, keys: CatalogKeys
     }
     const key = keyOf(found);
     if (key === undefined) {
-      // Ni `technical_name` ni `id` sûrs à rejouer dans un chemin : on s'arrête là.
+      // Neither `technical_name` nor `id` safe to replay in a path: we stop there.
       throw new ApiError(
         404,
-        { code: list.code, message: `The ${level} « ${wanted} » has no usable technical_name or id.` },
+        { code: list.code, message: `The ${level} '${wanted}' has no usable technical_name or id.` },
         `${level} not found`,
       );
     }
@@ -236,16 +236,16 @@ function describeKeys(keys: CatalogKeys): string {
 const sameKeys = (a: CatalogKeys, b: CatalogKeys) => LEVELS.every((level) => a[level] === b[level]);
 
 /**
- * Appelle `call` avec les clés données ; sur un 404, résout les niveaux par leurs listes (nom
- * affiché accepté) et rejoue une fois avec les clés résolues. Si tout existe déjà sous ces clés, le
- * 404 dit autre chose (la table a quitté le moteur, par exemple) : il remonte tel quel.
+ * Calls `call` with the given keys; on a 404, resolves the levels through their lists (displayed
+ * name accepted) and replays once with the resolved keys. If everything already exists under these keys, the
+ * 404 says something else (the table has left the engine, for example): it is passed up as is.
  */
 export async function withCatalogKeys<T>(
   context: ToolContext,
   keys: CatalogKeys,
   call: (keys: CatalogKeys) => Promise<T>,
 ): Promise<{ result: T; keys: CatalogKeys; resolved_from?: CatalogKeys }> {
-  // Les arguments d'un outil portent d'autres champs : seules les clés du catalogue comptent.
+  // A tool's arguments carry other fields: only the catalog keys count.
   const wanted: CatalogKeys = { layer: keys.layer };
   for (const level of LEVELS.slice(1)) if (keys[level] !== undefined) wanted[level] = keys[level];
   try {
@@ -259,8 +259,8 @@ export async function withCatalogKeys<T>(
 }
 
 /**
- * Ce qu'un résultat dit de la table visée : `target` porte les clés que graal-api a résolues (à
- * reprendre telles quelles dans l'appel suivant) et `resolved_from` le nom affiché d'origine.
+ * What a result says about the targeted table: `target` carries the keys that graal-api resolved (to
+ * be reused as is in the next call) and `resolved_from` the original displayed name.
  */
 function located(found: { keys: CatalogKeys; resolved_from?: CatalogKeys }) {
   return {
@@ -329,7 +329,7 @@ const COLUMN_FIELDS = [
 
 type Loose = Record<string, unknown>;
 
-/** Statut qualité du dernier run qui a écrit la table : `metadata.quality_status` (comme GET /tables). */
+/** Quality status of the last run that wrote the table: `metadata.quality_status` (like GET /tables). */
 function qualityOf(table: Loose): string {
   const metadata = table['metadata'];
   const status = metadata && typeof metadata === 'object' ? (metadata as Loose)['quality_status'] : undefined;
@@ -344,7 +344,7 @@ function sortedColumns(fields: Loose[]): Loose[] {
   });
 }
 
-/** Comment requêter la table : le `qualified_name` du moteur, ou pourquoi ce n'est pas possible. */
+/** How to query the table: the engine's `qualified_name`, or why it is not possible. */
 function queryHint(table: Loose) {
   const qualified = str(table['qualified_name']);
   if (table['status'] === 'dropped') {
@@ -368,7 +368,7 @@ function queryHint(table: Loose) {
   };
 }
 
-// --- lectures --------------------------------------------------------------------------------
+// --- reads --------------------------------------------------------------------------------
 
 export const getTable = defineTool({
   name: 'get_table',
@@ -389,7 +389,7 @@ export const getTable = defineTool({
   },
   operations: [
     TABLE_OPERATION,
-    { ...LIST_OPERATIONS.field, when: 'les colonnes de la table' },
+    { ...LIST_OPERATIONS.field, when: 'the columns of the table' },
     ...resolveOperations('table'),
   ],
   async run(context, args) {
@@ -434,13 +434,13 @@ const CERTIFICATIONS = ['certified', 'deprecated', 'none'] as const;
 const QUALITIES = ['passed', 'warning', 'failed', 'unknown'] as const;
 export const CLASSIFICATIONS = ['public', 'internal', 'confidential', 'sensitive', 'pii'] as const;
 
-/** Texte libre envoyé en paramètre de requête : borné, sans caractère de contrôle. */
+/** Free text sent as a query parameter: bounded, without control characters. */
 const text = (what: string, max: number) =>
   z
     .string()
     .min(1)
     .max(max)
-    // eslint-disable-next-line no-control-regex -- c'est précisément ce qu'on refuse
+    // eslint-disable-next-line no-control-regex -- this is precisely what we reject
     .refine((value) => !/[\u0000-\u001f]/.test(value), `${what} must not contain control characters`)
     .describe(what);
 
@@ -515,7 +515,7 @@ export const searchCatalog = defineTool({
   operations: [
     { method: 'GET', path: '/tables', operationId: 'searchCatalogTables' },
     { method: 'GET', path: '/tables/facets', operationId: 'findCatalogTableFacets', when: 'facets' },
-    { ...LIST_OPERATIONS.layer, when: 'filtre layer : son technical_name' },
+    { ...LIST_OPERATIONS.layer, when: 'layer filter: its technical_name' },
   ],
   async run(context, args) {
     const layer =
@@ -781,7 +781,7 @@ export const getGlossaryTerm = defineTool({
       method: 'GET',
       path: '/glossary/terms',
       operationId: 'findGlossaryTerms',
-      when: 'term n’est pas un id connu : recherche par nom ou synonyme',
+      when: 'term is not a known id: search by name or synonym',
     },
   ],
   async run(context, args) {
@@ -841,23 +841,23 @@ async function findTerm(context: ToolContext, wanted: string): Promise<Loose> {
       code: 'GLOSSARY_TERM_NOT_FOUND',
       message:
         exact.length > 1
-          ? `Several glossary terms match « ${wanted} »: designate one by its id.`
-          : `No glossary term « ${wanted} ».`,
+          ? `Several glossary terms match '${wanted}': designate one by its id.`
+          : `No glossary term '${wanted}'.`,
       hint: names.length > 0 ? `Close terms: ${names.join(', ')}.` : 'See list_glossary_terms.',
     },
     'glossary term not found',
   );
 }
 
-// --- écritures -------------------------------------------------------------------------------
+// --- writes -------------------------------------------------------------------------------
 
 type Patch = { op: 'add' | 'replace' | 'remove'; path: string; value?: unknown };
 
-/** RFC 6902 : `replace` exige que le membre existe, `add` sinon. */
+/** RFC 6902: `replace` requires the member to exist, `add` otherwise. */
 const setOp = (present: unknown): 'add' | 'replace' =>
   present === undefined || present === null ? 'add' : 'replace';
 
-/** Lit la table (nom affiché accepté), refuse « rien à changer », applique le patch, notifie. */
+/** Reads the table (displayed name accepted), refuses "nothing to change", applies the patch, notifies. */
 async function patchTable(
   context: ToolContext,
   args: CatalogKeys,
@@ -874,8 +874,8 @@ async function patchTable(
   const { patch, unchanged } = plan(before);
   if (unchanged !== undefined || patch.length === 0) {
     throw new OutOfScopeError(
-      `La table ${qualified} ${unchanged ?? 'est déjà dans cet état'}.`,
-      'Aucune écriture émise : rien à changer.',
+      `Table ${qualified} ${unchanged ?? 'is already in this state'}.`,
+      'No write issued: nothing to change.',
     );
   }
   const { data } = await context.api.call<Loose>({
@@ -907,7 +907,7 @@ async function patchTable(
 }
 
 const WRITE_TABLE_OPERATIONS: ContractOperation[] = [
-  { ...TABLE_OPERATION, when: 'lecture avant patch' },
+  { ...TABLE_OPERATION, when: 'read before patch' },
   {
     method: 'PATCH',
     path: '/layers/{layer_name}/databases/{database_name}/tables/{table_name}',
@@ -943,14 +943,14 @@ export const setTableOwner = defineTool({
       (before) => {
         const current = before['owner'] as { type?: unknown; id?: unknown } | undefined;
         if (current?.type === owner.type && current.id === owner.id) {
-          return { patch: [], unchanged: `a déjà pour propriétaire ${args.owner}` };
+          return { patch: [], unchanged: `already has owner ${args.owner}` };
         }
         return { patch: [{ op: setOp(current), path: '/owner', value: owner }] };
       },
       {
         icon: 'user',
-        subject: (qualified) => `Propriétaire de table : ${qualified}`,
-        body: (qualified) => `Un agent MCP a nommé ${args.owner} propriétaire de la table ${qualified}.`,
+        subject: (qualified) => `Table owner: ${qualified}`,
+        body: (qualified) => `An MCP agent named ${args.owner} owner of table ${qualified}.`,
       },
       { owner: args.owner },
     );
@@ -991,14 +991,14 @@ export const setTableTags = defineTool({
         ];
         if (next.length > 50) throw new TypeError(`50 tags at most per table (${next.length} asked).`);
         if (next.length === current.length && next.every((tag, index) => tag === current[index])) {
-          return { patch: [], unchanged: 'porte déjà exactement ces tags' };
+          return { patch: [], unchanged: 'already carries exactly these tags' };
         }
         return { patch: [{ op: setOp(before['tags']), path: '/tags', value: next }] };
       },
       {
         icon: 'tag',
-        subject: (qualified) => `Tags de table : ${qualified}`,
-        body: (qualified) => `Un agent MCP a mis à jour les tags de la table ${qualified}.`,
+        subject: (qualified) => `Table tags: ${qualified}`,
+        body: (qualified) => `An MCP agent updated the tags of table ${qualified}.`,
       },
     );
   },
@@ -1026,7 +1026,7 @@ export const certifyTable = defineTool({
       (before) => {
         const current = before['certification'] as { status?: unknown; note?: unknown } | undefined;
         if ((current?.status ?? 'none') === args.status && (current?.note ?? undefined) === args.note) {
-          return { patch: [], unchanged: `est déjà au statut ${args.status}` };
+          return { patch: [], unchanged: `is already in status ${args.status}` };
         }
         return {
           patch: [
@@ -1040,8 +1040,8 @@ export const certifyTable = defineTool({
       },
       {
         icon: 'badge',
-        subject: (qualified) => `Certification de table : ${qualified}`,
-        body: (qualified) => `Un agent MCP a passé la table ${qualified} au statut « ${args.status} ».`,
+        subject: (qualified) => `Table certification: ${qualified}`,
+        body: (qualified) => `An MCP agent moved table ${qualified} to status "${args.status}".`,
       },
       { status: args.status },
     );
@@ -1068,7 +1068,7 @@ export const setColumnClassification = defineTool({
       method: 'GET',
       path: '/layers/{layer_name}/databases/{database_name}/tables/{table_name}/fields/{field_name}',
       operationId: 'findFieldById',
-      when: 'lecture avant patch',
+      when: 'read before patch',
     },
     {
       method: 'PATCH',
@@ -1088,8 +1088,8 @@ export const setColumnClassification = defineTool({
     const qualified = `${describeKeys(found.keys)}.${found.keys.field}`;
     if ((current ?? 'none') === args.classification) {
       throw new OutOfScopeError(
-        `La colonne ${qualified} est déjà classée « ${args.classification} ».`,
-        'Aucune écriture émise : rien à changer.',
+        `Column ${qualified} is already classified "${args.classification}".`,
+        'No write issued: nothing to change.',
       );
     }
     const patch: Patch[] =
@@ -1105,8 +1105,8 @@ export const setColumnClassification = defineTool({
     });
     const notified = await context.notify({
       icon: 'shield',
-      subject: `Colonne classée : ${qualified}`,
-      body: `Un agent MCP a classé la colonne ${qualified} « ${args.classification} ».`,
+      subject: `Column classified: ${qualified}`,
+      body: `An MCP agent classified column ${qualified} "${args.classification}".`,
       vars: {
         action: 'set_column_classification',
         layer: found.keys.layer,
@@ -1122,8 +1122,8 @@ export const setColumnClassification = defineTool({
 });
 
 /**
- * La couche d'une écriture, résolue avant elle : `iceberg` (la couche synchronisée, que graal-api crée
- * à la première synchronisation) passe telle quelle ; sinon la liste des couches dit sa clé.
+ * The layer of a write, resolved before it: `iceberg` (the synchronized layer, which graal-api creates
+ * at the first synchronization) passes as is; otherwise the list of layers gives its key.
  */
 async function resolveLayerForWrite(
   context: ToolContext,
@@ -1136,7 +1136,7 @@ async function resolveLayerForWrite(
       ? { keys: resolved }
       : { keys: resolved, resolved_from: { layer: wanted } };
   } catch (error) {
-    // « Iceberg » avant la première synchronisation : la couche n'existe pas encore.
+    // "Iceberg" before the first synchronization: the layer does not exist yet.
     if (error instanceof ApiError && error.status === 404 && wanted.toLowerCase() === 'iceberg') {
       return { keys: { layer: 'iceberg' }, resolved_from: { layer: wanted } };
     }
@@ -1162,9 +1162,9 @@ export const synchronizeCatalog = defineTool({
     ...NOTIFY_OPERATIONS,
   ],
   async run(context, args) {
-    // Une ÉCRITURE ne se rejoue pas sur 404 : avec `approval_id`, le premier POST consommerait la
-    // validation humaine (revue du 2026-10-19). La couche est donc résolue AVANT l'unique POST.
-    // `iceberg` peut ne pas exister encore (graal-api la crée à la première synchronisation).
+    // A WRITE is not replayed on 404: with `approval_id`, the first POST would consume the
+    // human approval (review of 2026-10-19). So the layer is resolved BEFORE the single POST.
+    // `iceberg` may not exist yet (graal-api creates it at the first synchronization).
     const found = await resolveLayerForWrite(context, args.layer ?? 'iceberg');
     const { data } = await context.api.call<Loose>({
       method: 'POST',
@@ -1186,11 +1186,11 @@ export const synchronizeCatalog = defineTool({
       'truncated',
       'error',
     ]);
-    const counts = `${sync['tables_created'] ?? 0} créée(s), ${sync['tables_updated'] ?? 0} mise(s) à jour, ${sync['tables_dropped'] ?? 0} disparue(s)`;
+    const counts = `${sync['tables_created'] ?? 0} created, ${sync['tables_updated'] ?? 0} updated, ${sync['tables_dropped'] ?? 0} gone`;
     const notified = await context.notify({
       icon: 'refresh',
-      subject: `Catalogue synchronisé : ${found.keys.layer}`,
-      body: `Un agent MCP a synchronisé la couche ${found.keys.layer} avec le moteur (${String(sync['status'] ?? '?')} : ${counts}).`,
+      subject: `Catalog synchronized: ${found.keys.layer}`,
+      body: `An MCP agent synchronized layer ${found.keys.layer} with the engine (${String(sync['status'] ?? '?')}: ${counts}).`,
       vars: { action: 'synchronize_catalog', layer: found.keys.layer, status: String(sync['status'] ?? '') },
       to: await recipientsFor(context.api, undefined),
     });
@@ -1221,5 +1221,5 @@ export const catalogWriteTools = [
   synchronizeCatalog,
 ];
 
-/** Les outils de ce lot, pour la couverture de `test/tools-catalog.test.ts`. */
+/** The tools of this lot, for the coverage of `test/tools-catalog.test.ts`. */
 export const CATALOG_TOOL_NAMES = [...catalogReadTools, ...catalogWriteTools].map((tool) => tool.name);

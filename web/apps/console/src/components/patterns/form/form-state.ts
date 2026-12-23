@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * État de formulaire minimal, partagé par `ResourceForm` et `Wizard`.
+ * Minimal form state, shared by `ResourceForm` and `Wizard`.
  *
- * Pas de react-hook-form : la console n'a pas cette dépendance et le lockfile est partagé entre
- * plusieurs worktrees. Ce qu'il faut ici tient en 100 lignes — valeurs plates, validation zod,
- * erreurs de champ (client ET serveur), état « modifié ».
+ * No react-hook-form: the console does not have this dependency and the lockfile is shared between
+ * several worktrees. What is needed here fits in 100 lines — flat values, zod validation,
+ * field errors (client AND server), "modified" state.
  *
- * **Les valeurs sont plates.** `options.module` ou `schedule.cron_expression` ne sont PAS des clés
- * imbriquées : le formulaire manipule `module` et `cronExpression`, et c'est `toPayload` du
- * descripteur qui reconstruit la forme du contrat. Une seule règle à retenir, et des schémas zod
- * lisibles.
+ * **Values are flat.** `options.module` or `schedule.cron_expression` are NOT nested
+ * keys: the form handles `module` and `cronExpression`, and it is the descriptor's `toPayload`
+ * that rebuilds the contract shape. A single rule to remember, and readable zod
+ * schemas.
  */
 import { useCallback, useMemo, useState } from 'react';
 import type { ZodType } from 'zod';
@@ -20,11 +20,11 @@ export type FieldErrors = Record<string, string>;
 export type FormApi = {
   values: FormValues;
   errors: FieldErrors;
-  /** Erreur affichable pour un champ : seulement après un `blur` ou une tentative d'envoi. */
+  /** Error displayable for a field: only after a `blur` or a submit attempt. */
   errorFor: (name: string) => string | undefined;
   setValue: (name: string, value: unknown) => void;
   blur: (name: string) => void;
-  /** Valide contre le schéma fourni ; marque tout comme « tenté » et renvoie le verdict. */
+  /** Validates against the given schema; marks everything as "attempted" and returns the verdict. */
   submit: () => { ok: boolean; values: FormValues };
   setFieldErrors: (errors: FieldErrors) => void;
   reset: (values?: FormValues) => void;
@@ -32,13 +32,13 @@ export type FormApi = {
 };
 
 /**
- * Messages d'erreur : les schémas zod émettent des **clés** (`required`, `invalidCron`…), jamais
- * une phrase. La traduction se fait au rendu (`form-fields.tsx`) — c'est ce qui permet d'avoir
- * `fr`/`en` sans dupliquer les schémas.
+ * Error messages: zod schemas emit **keys** (`required`, `invalidCron`…), never
+ * a sentence. Translation happens at render time (`form-fields.tsx`) — this is what allows having
+ * `fr`/`en` without duplicating the schemas.
  */
 export function useResourceForm(schema: ZodType, initialValues: FormValues): FormApi {
   const [values, setValues] = useState<FormValues>(initialValues);
-  // Référence de comparaison pour `isDirty`, sérialisée : un `useRef` serait lu pendant le rendu.
+  // Comparison reference for `isDirty`, serialized: a `useRef` would be read during render.
   const [baseline, setBaseline] = useState(() => JSON.stringify(initialValues));
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
   const [serverErrors, setServerErrors] = useState<FieldErrors>({});
@@ -49,10 +49,10 @@ export function useResourceForm(schema: ZodType, initialValues: FormValues): For
 
   const setValue = useCallback((name: string, value: unknown) => {
     setValues((current) => ({ ...current, [name]: value }));
-    // Une erreur (serveur OU client) sur un champ disparaît dès qu'on touche ce champ.
-    // Deux raisons : une erreur serveur qui colle après correction fait croire que rien n'a
-    // changé ; et une erreur client qui ne s'efface qu'au `blur` fait sauter la mise en page
-    // au moment précis où l'utilisateur appuie sur le bouton suivant — le clic se perd.
+    // An error (server OR client) on a field disappears as soon as the field is touched.
+    // Two reasons: a server error that sticks after correction suggests nothing has
+    // changed; and a client error that only clears on `blur` makes the layout jump
+    // at the very moment the user presses the next button — the click is lost.
     setServerErrors((current) => (name in current ? omit(current, name) : current));
     setClientErrors((current) => (name in current ? omit(current, name) : current));
   }, []);

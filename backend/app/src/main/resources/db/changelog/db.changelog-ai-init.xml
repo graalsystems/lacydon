@@ -5,8 +5,8 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-ai-init.xml">
 
-    <!-- La passerelle LLM (F7.6) : fournisseurs et modèles d'un locataire, clés de projet (empreinte
-         seulement), budgets de jetons, consommation par fenêtre, journal d'usage (métadonnées). -->
+    <!-- The LLM gateway (F7.6): a tenant's providers and models, project keys (fingerprint
+         only), token budgets, consumption per window, usage log (metadata). -->
     <changeSet author="graal" id="ai-init-1-llm-provider">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -29,7 +29,7 @@
             <column name="base_url" type="VARCHAR(1024)">
                 <constraints nullable="false"/>
             </column>
-            <!-- Scellée par le coffre des locataires (ADR 0015, enc:v1:) ; NULL = amont sans clé. -->
+            <!-- Sealed by the tenant vault (ADR 0015, enc:v1:); NULL = upstream without a key. -->
             <column name="api_key" type="TEXT"/>
             <column name="enabled" type="BOOLEAN" defaultValueBoolean="true">
                 <constraints nullable="false"/>
@@ -58,7 +58,7 @@
             <column name="tenant_id" type="VARCHAR(255)">
                 <constraints nullable="false"/>
             </column>
-            <!-- Un fournisseur du locataire, ou « platform » (le composant llm du chart, sans ligne). -->
+            <!-- A provider of the tenant, or "platform" (the chart's llm component, without a row). -->
             <column name="provider_id" type="VARCHAR(64)">
                 <constraints nullable="false"/>
             </column>
@@ -104,7 +104,7 @@
             <column name="name" type="VARCHAR(128)">
                 <constraints nullable="false"/>
             </column>
-            <!-- SHA-256 du secret, en hexadécimal : la clé en clair n'est jamais gardée. -->
+            <!-- SHA-256 of the secret, in hexadecimal: the clear key is never kept. -->
             <column name="secret_hash" type="VARCHAR(128)">
                 <constraints nullable="false"/>
             </column>
@@ -154,8 +154,8 @@
         <addPrimaryKey tableName="llm_budget" columnNames="tenant_id, project_id" constraintName="pk_llm_budget"/>
     </changeSet>
 
-    <!-- La consommation d'une fenêtre : la réservation se fait par un UPDATE conditionnel sur cette
-         ligne (used + reserved + n <= limite), donc atomique entre requêtes et entre répliques. -->
+    <!-- A window's consumption: the reservation is made by a conditional UPDATE on this
+         row (used + reserved + n <= limit), hence atomic across requests and across replicas. -->
     <changeSet author="graal" id="ai-init-5-llm-consumption">
         <preConditions onFail="MARK_RAN">
             <not>

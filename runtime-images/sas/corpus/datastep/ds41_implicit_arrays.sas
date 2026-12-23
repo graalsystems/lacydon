@@ -1,11 +1,11 @@
 /* graal-corpus
    exit: 0
    tables: WORK.A
-   construct: tableaux implicites, DO OVER
+   construct: implicit arrays, DO OVER
 */
-/* Tableaux implicites (sans dimension) : une variable d'indice partagée (_I_, jamais écrite) ou nommée ;
-   la mention du tableau sans indice désigne l'élément courant ; DO OVER parcourt 1..DIM et laisse
-   l'indice à DIM + 1. Forme du programme public du CDC (courbes de croissance 2000). */
+/* Implicit arrays (without dimension): an index variable that is shared (_I_, never written) or named;
+   mentioning the array without an index designates the current element; DO OVER iterates 1..DIM and leaves
+   the index at DIM + 1. Shape of the CDC public program (2000 growth charts). */
 data a;
   input x1-x3 y1-y3;
   array xs x1-x3;

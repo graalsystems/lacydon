@@ -1,45 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Aperçu d'un fichier (bucket, librairie) — la partie PURE : quel rendu pour quel fichier, et les
- * plafonds qui garantissent qu'un aperçu ne tire jamais un objet de plusieurs Go dans l'onglet.
+ * Preview of a file (bucket, library) — the PURE part: which rendering for which file, and the
+ * caps that guarantee a preview never pulls a multi-GB object into the tab.
  *
- * Le type se décide sur l'EXTENSION, puis sur le `content_type` des métadonnées ; jamais sur
- * l'en-tête de la réponse, ni sur ce que le contenu prétend être. Un contenu affiché est une donnée
- * utilisateur non fiable : aucun format n'est rendu en HTML/SVG dans le DOM (voir `file-preview.tsx`).
+ * The type is decided on the EXTENSION, then on the `content_type` of the metadata; never on
+ * the response header, nor on what the content claims to be. Displayed content is untrusted user
+ * data: no format is rendered as HTML/SVG in the DOM (see `file-preview.tsx`).
  */
 
 export type PreviewKind = 'text' | 'json' | 'csv' | 'pdf' | 'image' | 'parquet' | 'unsupported';
 
 export type PreviewFormat = {
   kind: PreviewKind;
-  /** Étiquette du langage (`Python`, `SQL`…), purement informative : il n'y a pas de coloration. */
+  /** Language label (`Python`, `SQL`…), purely informative: there is no highlighting. */
   language?: string;
 };
 
 /**
- * Plafonds de lecture, en octets.
+ * Read caps, in bytes.
  *
- * - Texte, code, JSON, CSV : lecture PARTIELLE — les premiers {@link PREVIEW_LIMITS.text} octets
- *   seulement, puis la requête est interrompue (`capped-read.ts`). Un CSV de 40 Mo s'ouvre donc
- *   aussi vite qu'un fichier de 4 Ko, tronqué et signalé comme tel.
- *   Demandés par `Range: bytes=0-…` (2026-10-30) : le serveur n'en lit pas plus au stockage.
- * - PDF, image : il faut le fichier ENTIER. Au-delà du plafond, pas de téléchargement du tout :
- *   « trop volumineux pour l'aperçu » et le bouton Télécharger.
- * - Parquet : lu PAR PLAGES (2026-10-30, `ranged-file.ts`) — les {@link PREVIEW_LIMITS.parquetTail}
- *   derniers octets (pied de page, schéma), puis les seuls premiers groupes de lignes ; au total
- *   {@link PREVIEW_LIMITS.parquet} au plus, quelle que soit la taille du fichier. Un backend sans `Range`
- *   (200) : le fichier ENTIER sous ce même plafond, comme avant, sinon « trop volumineux ».
+ * - Text, code, JSON, CSV: PARTIAL read — only the first {@link PREVIEW_LIMITS.text} bytes,
+ *   then the request is aborted (`capped-read.ts`). A 40 MB CSV thus opens
+ *   as fast as a 4 KB file, truncated and flagged as such.
+ *   Requested with `Range: bytes=0-…` (2026-10-30): the server does not read more from storage.
+ * - PDF, image: the WHOLE file is needed. Beyond the cap, no download at all:
+ *   "too large to preview" and the Download button.
+ * - Parquet: read BY RANGES (2026-10-30, `ranged-file.ts`) — the last {@link PREVIEW_LIMITS.parquetTail}
+ *   bytes (footer, schema), then only the first row groups; in total
+ *   at most {@link PREVIEW_LIMITS.parquet}, whatever the file size. A backend without `Range`
+ *   (200): the WHOLE file under this same cap, as before, otherwise "too large".
  */
 export const PREVIEW_LIMITS = {
   text: 512 * 1024,
   pdf: 20 * 1024 * 1024,
   image: 10 * 1024 * 1024,
   parquet: 32 * 1024 * 1024,
-  /** Première lecture d'un Parquet par plages : celle que hyparquet fait pour son pied de page. */
+  /** First read of a Parquet by ranges: the one hyparquet does for its footer. */
   parquetTail: 512 * 1024,
 } as const;
 
-/** Lignes d'un CSV et d'un Parquet affichées au plus. */
+/** At most this many rows of a CSV and a Parquet displayed. */
 export const PREVIEW_ROWS = 100;
 
 const LANGUAGES: Record<string, string> = {
@@ -81,7 +81,7 @@ const LANGUAGES: Record<string, string> = {
   hql: 'SQL',
 };
 
-/** Fichiers sans extension qui sont, par convention, du texte (`MLmodel` : le descripteur MLflow). */
+/** Files without an extension that are, by convention, text (`MLmodel`: the MLflow descriptor). */
 const TEXT_NAMES: Record<string, string> = {
   dockerfile: 'Dockerfile',
   makefile: 'Makefile',
@@ -93,7 +93,7 @@ const TEXT_NAMES: Record<string, string> = {
 const IMAGES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
 const JSON_EXTENSIONS = new Set(['json', 'ipynb', 'geojson']);
 
-/** Dernier segment d'un chemin, sans barre finale. */
+/** Last segment of a path, without the trailing slash. */
 export const baseName = (name: string) => name.replace(/\/+$/u, '').split('/').pop() ?? name;
 
 export function extensionOf(name: string): string {
@@ -111,7 +111,7 @@ export function detectPreviewFormat(name: string, contentType?: string | null): 
   if (extension === 'csv') return { kind: 'csv', language: 'CSV' };
   if (extension === 'tsv') return { kind: 'csv', language: 'TSV' };
   if (JSON_EXTENSIONS.has(extension)) return { kind: 'json', language: 'JSON' };
-  // `''` = texte brut : l'étiquette affichée est alors traduite (`filePreview.plainText`).
+  // `''` = plain text: the displayed label is then translated (`filePreview.plainText`).
   const language = extension ? LANGUAGES[extension] : TEXT_NAMES[base];
   if (language !== undefined) return language ? { kind: 'text', language } : { kind: 'text' };
   return fromContentType(contentType);
@@ -134,7 +134,7 @@ function fromContentType(contentType?: string | null): PreviewFormat {
   return { kind: 'unsupported' };
 }
 
-/** Le plafond de lecture du rendu, et s'il faut le fichier entier (sinon : lecture partielle). */
+/** The read cap of the rendering, and whether the whole file is needed (otherwise: partial read). */
 export function readPlan(kind: PreviewKind): { cap: number; whole: boolean } | undefined {
   switch (kind) {
     case 'text':
@@ -152,7 +152,7 @@ export function readPlan(kind: PreviewKind): { cap: number; whole: boolean } | u
   }
 }
 
-/** Taille annoncée par les métadonnées (une chaîne au contrat, un nombre en pratique). */
+/** Size announced by the metadata (a string in the contract, a number in practice). */
 export function knownSize(size: number | string | null | undefined): number | undefined {
   if (size === null || size === undefined || size === '') return undefined;
   const value = Number(size);
@@ -165,19 +165,19 @@ const startsWith = (bytes: Uint8Array, signature: readonly number[], offset = 0)
   bytes.length >= offset + signature.length &&
   signature.every((byte, index) => bytes[offset + index] === byte);
 
-/** `%PDF-` : un PDF sans sa signature n'est pas montré (il ne part jamais vers le lecteur). */
+/** `%PDF-`: a PDF without its signature is not shown (it never goes to the viewer). */
 export const isPdf = (bytes: Uint8Array) => startsWith(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d]);
 
-/** `PAR1` en tête ET en pied. */
+/** `PAR1` at the start AND at the end. */
 export const isParquet = (bytes: Uint8Array) =>
   bytes.length >= 12 &&
   startsWith(bytes, [0x50, 0x41, 0x52, 0x31]) &&
   startsWith(bytes, [0x50, 0x41, 0x52, 0x31], bytes.length - 4);
 
 /**
- * Le type MIME d'une image, lu dans ses PREMIERS OCTETS — jamais dans l'en-tête de la réponse ni dans
- * l'extension : le blob montré porte ce type-là, et un contenu qui n'a aucune de ces signatures
- * (un SVG, du HTML renommé en `.png`) n'est pas affiché.
+ * The MIME type of an image, read from its FIRST BYTES — never from the response header or
+ * the extension: the displayed blob carries that type, and content with none of these signatures
+ * (an SVG, HTML renamed to `.png`) is not displayed.
  */
 export function imageMimeOf(bytes: Uint8Array): string | undefined {
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
@@ -188,28 +188,28 @@ export function imageMimeOf(bytes: Uint8Array): string | undefined {
   return undefined;
 }
 
-/** Un octet nul dans les 8 premiers Kio : du binaire, pas du texte. */
+/** A null byte in the first 8 KiB: binary, not text. */
 export function looksBinary(bytes: Uint8Array): boolean {
   const end = Math.min(bytes.length, 8192);
   for (let index = 0; index < end; index += 1) if (bytes[index] === 0) return true;
   return false;
 }
 
-// --- texte -------------------------------------------------------------------
+// --- text -------------------------------------------------------------------
 
 /**
- * Décode en UTF-8 (BOM retiré). Un texte TRONQUÉ s'arrête à la dernière fin de ligne complète : la
- * coupure à l'octet près laisserait une ligne (voire un caractère multi-octets) à moitié.
+ * Decodes as UTF-8 (BOM removed). A TRUNCATED text stops at the last complete line end: cutting
+ * at the exact byte would leave a line (or even a multibyte character) halved.
  */
 export function decodeText(bytes: Uint8Array, truncated: boolean): string {
-  // `TextDecoder` retire lui-même le BOM (`ignoreBOM: false` par défaut).
+  // `TextDecoder` removes the BOM itself (`ignoreBOM: false` by default).
   const text = new TextDecoder('utf-8').decode(bytes);
   if (!truncated) return text;
   const lastBreak = text.lastIndexOf('\n');
   return lastBreak > 0 ? text.slice(0, lastBreak) : text;
 }
 
-/** JSON indenté sur deux espaces ; `undefined` si le texte n'est pas du JSON valide. */
+/** JSON indented by two spaces; `undefined` if the text is not valid JSON. */
 export function prettyJson(text: string): string | undefined {
   try {
     return JSON.stringify(JSON.parse(text) as unknown, null, 2);
@@ -219,8 +219,8 @@ export function prettyJson(text: string): string | undefined {
 }
 
 /**
- * Séparateur d'un CSV : `;` quand la première ligne en compte plus que de `,` (les exports
- * français, eco2mix compris, sont en point-virgule), sinon `,`. Un TSV est toujours en tabulation.
+ * Separator of a CSV: `;` when the first line has more of them than `,` (French
+ * exports, eco2mix included, use semicolons), otherwise `,`. A TSV is always tab-separated.
  */
 export function csvDelimiter(text: string, language?: string): string {
   if (language === 'TSV') return '\t';
@@ -232,8 +232,8 @@ export function csvDelimiter(text: string, language?: string): string {
 }
 
 /**
- * CSV (RFC 4180) : guillemets doubles, `""` échappé, séparateurs et sauts de ligne entre guillemets.
- * S'arrête après `maxRows` lignes (l'en-tête compris) ; `more` dit s'il en restait.
+ * CSV (RFC 4180): double quotes, `""` escaped, separators and line breaks inside quotes.
+ * Stops after `maxRows` rows (header included); `more` says whether some remained.
  */
 export function parseCsv(
   text: string,
@@ -248,7 +248,7 @@ export function parseCsv(
   const endRow = () => {
     row.push(field);
     field = '';
-    // Une ligne vide (fin de fichier, ligne blanche) n'est pas une ligne de données.
+    // An empty line (end of file, blank line) is not a data row.
     if (!(row.length === 1 && row[0] === '')) rows.push(row);
     row = [];
   };

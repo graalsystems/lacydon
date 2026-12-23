@@ -28,22 +28,22 @@ public interface PaymentMethodManagerInputPort {
 
     Mono<PaymentMethod> updatePaymentMethod(Tenant tenant, PaymentMethod oldPaymentMethod, PaymentMethod newPaymentMethod);
 
-    /** Sans preuve de consentement : les ponts internes (inscription) et les tests. */
+    /** Without evidence of consent: the internal bridges (sign-up) and the tests. */
     default Mono<PaymentMethod> createPaymentMethod(Tenant tenant, PaymentMethod paymentMethod) {
         return createPaymentMethod(tenant, paymentMethod, graal.systems.billing.MandateEvidence.none());
     }
 
     /**
-     * {@code POST /paymentmethods}. {@code evidence} : l'adresse et le navigateur du signataire, gardés
-     * avec un mandat SEPA déclaré au fournisseur manuel.
+     * {@code POST /paymentmethods}. {@code evidence}: the signer's address and browser, kept
+     * with a SEPA mandate declared with the manual provider.
      */
     Mono<PaymentMethod> createPaymentMethod(Tenant tenant, PaymentMethod paymentMethod, graal.systems.billing.MandateEvidence evidence);
 
     /**
-     * Un prélèvement SEPA déclaré à l'inscription (2026-10-19, ADR 0036) : le fournisseur MANUEL tire la
-     * référence de mandat (RUM) du locataire puis la signe aussitôt avec l'IBAN et le titulaire reçus,
-     * sous {@code /tenant/admin} comme {@code POST /paymentmethods}. Toujours le fournisseur manuel, même
-     * quand Stripe est actif : le mandat a été déclaré sur le formulaire, pas chez Stripe.
+     * A SEPA direct debit declared at sign-up (2026-10-19, ADR 0036): the MANUAL provider draws the
+     * tenant's mandate reference (RUM) then signs it right away with the IBAN and account holder received,
+     * under {@code /tenant/admin} like {@code POST /paymentmethods}. Always the manual provider, even
+     * when Stripe is active: the mandate was declared on the form, not at Stripe.
      */
     Mono<PaymentMethod> createPaymentMethodUnderNewMandate(Tenant tenant, PaymentMethod paymentMethod, graal.systems.billing.MandateEvidence evidence);
 

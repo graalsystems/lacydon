@@ -56,17 +56,17 @@ import { defaultCatalogTab, isCatalogTab, resolveCatalogTab, type CatalogTab } f
 type Entry = ContractCatalogTable & ContractCatalogField;
 
 /**
- * Catalogue — détail d'une entrée (catalogue, base, table ou champ). Brief :
- * `docs/porting/vague-2/catalogue.md`, puis la gouvernance du 2026-10-19 (contrat 929e8437).
- *   - catalogue et base : **Contenu** (les enfants), **Résumé**, **Définition** (JSON Patch, le nom
- *     technique ne s'édite pas) ; le catalogue `iceberg` montre aussi sa synchronisation ;
- *   - table : Vue d'ensemble, Schéma, Aperçu, Statistiques, Historique, Lignage, Usages, Définition
- *     (`catalog-table-tabs.tsx`), et les actions Requêter / notebook / extraits / gouvernance ;
- *   - champ : Résumé, Définition.
+ * Catalog — detail of an entry (catalog, database, table or field). Brief:
+ * `docs/porting/wave-2/catalogue.md`, then the governance of 2026-10-19 (contract 929e8437).
+ *   - catalog and database: **Contents** (the children), **Summary**, **Definition** (JSON Patch, the technical
+ *     name is not editable); the `iceberg` catalog also shows its synchronization;
+ *   - table: Overview, Schema, Preview, Statistics, History, Lineage, Usages, Definition
+ *     (`catalog-table-tabs.tsx`), and the actions Query / notebook / snippets / governance;
+ *   - field: Summary, Definition.
  *
- * La suppression garde `/catalog/delete` sur l'entrée, comme le legacy
- * (`*hasPermission="'/catalog/delete'; id catalog.id; type 'catalog'"`). Le backend, lui,
- * n'applique aucun RBAC sur le catalogue (revue DM-05, chantier C12).
+ * Deletion guards `/catalog/delete` on the entry, like the legacy
+ * (`*hasPermission="'/catalog/delete'; id catalog.id; type 'catalog'"`). The backend, however,
+ * applies no RBAC on the catalog (review DM-05, workstream C12).
  */
 export function CatalogDetailPage({
   tenantId,
@@ -88,7 +88,7 @@ export function CatalogDetailPage({
   const name = data?.name ?? data?.technical_name ?? entrySegment(path);
   const parent = parentOf(path);
   const active = resolveCatalogTab(path.level, tab);
-  // Lot L07 : ce que le lignage range dans `metadata` d'une table (`LineageManager#syncOutputs`).
+  // Lot L07: what lineage stores in a table's `metadata` (`LineageManager#syncOutputs`).
   const metadata = (data?.metadata ?? {}) as Record<string, unknown>;
   const quality = typeof metadata['quality_status'] === 'string' ? metadata['quality_status'] : undefined;
   const lineage =
@@ -104,8 +104,8 @@ export function CatalogDetailPage({
     mutationFn: () => deleteCatalogEntry(path),
     onSuccess: async () => {
       toast.success(t('data.catalog.deleted', { name }));
-      // Quitter l'entrée AVANT d'invalider : sinon sa propre requête, encore active, est relancée
-      // sur une ressource qui n'existe plus (404 en console). Puis on l'oublie tout à fait.
+      // Leave the entry BEFORE invalidating: otherwise its own query, still active, is rerun
+      // on a resource that no longer exists (404 in the console). Then we forget it entirely.
       await navigate({ to: parentHref(tenantId, parent), replace: true });
       queryClient.removeQueries({ queryKey: catalogKeys.entry(tenantId, path) });
       await queryClient.invalidateQueries({ queryKey: catalogKeys.all(tenantId) });
@@ -201,7 +201,7 @@ export function CatalogDetailPage({
         status={
           <span className="inline-flex items-center gap-2">
             <Badge variant="secondary">{t(`data.catalog.levels.${path.level}`)}</Badge>
-            {/* Lot L08 : description écrite par l'assistant, pas encore validée par une personne. */}
+            {/* Lot L08: description written by the assistant, not yet approved by a person. */}
             <GeneratedBadge metadata={data?.metadata} />
             {path.level === 'table' && quality && (
               <span data-testid="catalog-quality">
@@ -253,7 +253,7 @@ export function CatalogDetailPage({
                 </Button>
               )}
               <Can permission="/catalog/delete" resource={{ type: 'catalog', id: data.id }} mode="disable">
-                {/* Une table a déjà six actions : sa suppression tient dans une icône (nom accessible complet). */}
+                {/* A table already has six actions: its deletion fits in an icon (full accessible name). */}
                 <Button
                   variant="outline"
                   {...(path.level === 'table' ? { size: 'icon' as const } : {})}
@@ -287,9 +287,9 @@ export function CatalogDetailPage({
 }
 
 /**
- * Fil de l'arbre, chaque niveau cliquable : Catalogue / raw / energie_demo / eco2mix. Éléments EN
- * LIGNE seulement : il se pose dans la description de l'en-tête, qui est un `<p>` (un `<nav>` ou un
- * `<ol>` y seraient une imbrication invalide, que React signale en console).
+ * Tree breadcrumb, each level clickable: Catalog / raw / energie_demo / eco2mix. INLINE
+ * elements only: it sits in the header description, which is a `<p>` (a `<nav>` or an
+ * `<ol>` there would be an invalid nesting, which React reports in the console).
  */
 export function CatalogTrail({ tenantId, path }: { tenantId: string; path: CatalogPath | CatalogParent }) {
   const { t } = useTranslation();

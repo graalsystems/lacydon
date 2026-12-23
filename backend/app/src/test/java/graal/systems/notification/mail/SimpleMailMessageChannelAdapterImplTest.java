@@ -33,45 +33,45 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * L'envoi SMTP ne s'execute jamais sur un fil non bloquant de Reactor.
+ * SMTP sending never executes on a non-blocking Reactor thread.
  *
- * <h2>Le defaut que ce test ferme</h2>
+ * <h2>The defect this test closes</h2>
  *
- * <p>{@code JavaMailSender.send} ouvre une connexion SMTP et attend le serveur : c'est un appel
- * <strong>bloquant</strong>. Il etait enveloppe dans un {@code Mono.fromCallable} sans
- * {@code subscribeOn}, donc execute sur le fil qui s'abonne. Ce fil est une boucle d'evenements :
- * {@code reactor-http-nio-*} quand {@code POST /api/v1/messages} arrive, et, depuis le chantier C6,
- * le fil de l'appelant des ponts in-process ({@code NotificationBridges}) — la boucle du serveur ou
- * le fil {@code reactor-tcp-nio-*} du pilote R2DBC, puisque l'inscription passe par
- * {@code POST /tickets}. Un serveur SMTP lent y gelait tout ce que la boucle sert.</p>
+ * <p>{@code JavaMailSender.send} opens an SMTP connection and waits for the server: it is a
+ * <strong>blocking</strong> call. It was wrapped in a {@code Mono.fromCallable} without
+ * {@code subscribeOn}, hence executed on the subscribing thread. That thread is an event loop:
+ * {@code reactor-http-nio-*} when {@code POST /api/v1/messages} arrives, and, since workstream C6,
+ * the thread of the in-process bridges' caller ({@code NotificationBridges}) — the server loop or
+ * the {@code reactor-tcp-nio-*} thread of the R2DBC driver, since signup goes through
+ * {@code POST /tickets}. A slow SMTP server froze there everything the loop serves.</p>
  *
- * <h2>Comment il le voit</h2>
+ * <h2>How it sees it</h2>
  *
- * <p>Le faux {@code JavaMailSender} note, a chaque envoi, si le fil courant est un fil non bloquant
- * de Reactor ({@link Schedulers#isInNonBlockingThread()}). L'adaptateur est appele
- * <strong>et</strong> souscrit depuis {@link Schedulers#parallel()}, qui en est un : sans
- * {@code subscribeOn(boundedElastic)} l'envoi y reste, et le test echoue.</p>
+ * <p>The fake {@code JavaMailSender} records, on each send, whether the current thread is a Reactor
+ * non-blocking thread ({@link Schedulers#isInNonBlockingThread()}). The adapter is called
+ * <strong>and</strong> subscribed from {@link Schedulers#parallel()}, which is one: without
+ * {@code subscribeOn(boundedElastic)} the send stays there, and the test fails.</p>
  */
 class SimpleMailMessageChannelAdapterImplTest {
 
-    /** Ce que le faux serveur a vu : un envoi = une ligne. */
-    private final List<Envoi> envois = new ArrayList<>();
+    /** What the fake server saw: one send = one line. */
+    private final List<SentMail> sentMails = new ArrayList<>();
 
-    private record Envoi(String fil, boolean filNonBloquant, String sujet, List<String> piecesJointes) {
+    private record SentMail(String threadName, boolean nonBlockingThread, String subjectLine, List<String> attachments) {
     }
 
-    /** {@code doSend} : le point de passage de tous les {@code send}, juste avant le transport SMTP. */
+    /** {@code doSend}: the crossing point of all the {@code send}s, just before the SMTP transport. */
     private final JavaMailSenderImpl sender = new JavaMailSenderImpl() {
         @Override
         protected void doSend(MimeMessage[] mimeMessages, Object[] originalMessages) {
             for (MimeMessage mimeMessage : mimeMessages) {
                 try {
-                    // Comme le vrai doSend avant le transport : les en-tetes (Content-Type des
-                    // parties compris) ne sont calcules qu'ici.
+                    // Like the real doSend before the transport: the headers (parts' Content-Type
+                    // included) are only computed here.
                     mimeMessage.saveChanges();
                     List<String> pieces = new ArrayList<>();
-                    piecesJointes(mimeMessage.getContent(), pieces);
-                    envois.add(new Envoi(Thread.currentThread().getName(),
+                    attachments(mimeMessage.getContent(), pieces);
+                    sentMails.add(new SentMail(Thread.currentThread().getName(),
                             Schedulers.isInNonBlockingThread(), mimeMessage.getSubject(), pieces));
                 } catch (jakarta.mail.MessagingException | IOException e) {
                     throw new IllegalStateException(e);
@@ -80,16 +80,16 @@ class SimpleMailMessageChannelAdapterImplTest {
         }
     };
 
-    /** Les noms de fichier des parties du message, a toute profondeur. */
-    private static void piecesJointes(Object contenu, List<String> pieces) throws jakarta.mail.MessagingException, IOException {
-        if (contenu instanceof Multipart multipart) {
+    /** The file names of the message's parts, at any depth. */
+    private static void attachments(Object content, List<String> pieces) throws jakarta.mail.MessagingException, IOException {
+        if (content instanceof Multipart multipart) {
             for (int i = 0; i < multipart.getCount(); i++) {
-                BodyPart partie = multipart.getBodyPart(i);
-                if (partie.getFileName() != null) {
-                    pieces.add(partie.getFileName() + " " + partie.getContentType().split(";")[0]
-                            + " " + new String(partie.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+                BodyPart part = multipart.getBodyPart(i);
+                if (part.getFileName() != null) {
+                    pieces.add(part.getFileName() + " " + part.getContentType().split(";")[0]
+                            + " " + new String(part.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
                 }
-                piecesJointes(partie.getContent(), pieces);
+                attachments(part.getContent(), pieces);
             }
         }
     }
@@ -105,47 +105,47 @@ class SimpleMailMessageChannelAdapterImplTest {
         return message;
     }
 
-    /** Appele ET souscrit depuis un fil non bloquant, comme depuis la boucle d'evenements. */
-    private static Message depuisUnFilNonBloquant(Mono<Message> envoi) {
-        return Mono.defer(() -> envoi).subscribeOn(Schedulers.parallel()).block();
+    /** Called AND subscribed from a non-blocking thread, as from the event loop. */
+    private static Message fromANonBlockingThread(Mono<Message> sending) {
+        return Mono.defer(() -> sending).subscribeOn(Schedulers.parallel()).block();
     }
 
     @Test
-    @DisplayName("un courriel sans piece jointe part sur un fil qui a le droit de bloquer")
+    @DisplayName("an email without an attachment leaves on a thread that is allowed to block")
     void aMailLeavesTheEventLoop() {
-        Message sent = depuisUnFilNonBloquant(Mono.defer(
+        Message sent = fromANonBlockingThread(Mono.defer(
                 () -> this.adapter.sendMessage(message("Bienvenue"), Optional.empty())));
 
         assertThat(sent.getSubject()).isEqualTo("Bienvenue");
-        assertThat(this.envois).hasSize(1);
-        assertThat(this.envois.getFirst().filNonBloquant())
-                .as("envoi SMTP sur le fil non bloquant « %s »", this.envois.getFirst().fil())
+        assertThat(this.sentMails).hasSize(1);
+        assertThat(this.sentMails.getFirst().nonBlockingThread())
+                .as("SMTP send on the non-blocking thread “%s”", this.sentMails.getFirst().threadName())
                 .isFalse();
-        assertThat(this.envois.getFirst().fil()).startsWith("boundedElastic-");
+        assertThat(this.sentMails.getFirst().threadName()).startsWith("boundedElastic-");
     }
 
     @Test
-    @DisplayName("une facture jointe ne ramene pas l'envoi sur le fil qui a lu la piece jointe")
+    @DisplayName("an attached invoice does not bring the send back onto the thread that read the attachment")
     void aMailWithAnAttachmentLeavesTheEventLoopToo() {
         ByteBufferBlob pdf = new ByteBufferBlob();
         BlobMetadata metadata = new BlobMetadata();
-        metadata.setFilename("facture.pdf");
+        metadata.setFilename("invoice.pdf");
         metadata.setContentType(MimeTypeUtils.parseMimeType("application/pdf"));
         pdf.setMetadata(metadata);
-        byte[] bytes = "%PDF-1.7 facture".getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = "%PDF-1.7 invoice".getBytes(StandardCharsets.UTF_8);
         pdf.setData(Flux.just(DefaultDataBufferFactory.sharedInstance.wrap(bytes)));
 
-        Message sent = depuisUnFilNonBloquant(Mono.defer(
-                () -> this.adapter.sendMessage(message("Facture"), Optional.of(pdf))));
+        Message sent = fromANonBlockingThread(Mono.defer(
+                () -> this.adapter.sendMessage(message("Invoice"), Optional.of(pdf))));
 
-        assertThat(sent.getSubject()).isEqualTo("Facture");
-        assertThat(this.envois).hasSize(1);
-        // Avant le correctif, la piece jointe passait par une InputStreamResource, que
-        // MimeMessageHelper refuse : aucun courriel avec facture n'est jamais parti.
-        assertThat(this.envois.getFirst().piecesJointes()).containsExactly("facture.pdf application/pdf %PDF-1.7 facture");
-        assertThat(this.envois.getFirst().filNonBloquant())
-                .as("envoi SMTP sur le fil non bloquant « %s »", this.envois.getFirst().fil())
+        assertThat(sent.getSubject()).isEqualTo("Invoice");
+        assertThat(this.sentMails).hasSize(1);
+        // Before the fix, the attachment went through an InputStreamResource, which
+        // MimeMessageHelper refuses: no email with an invoice ever went out.
+        assertThat(this.sentMails.getFirst().attachments()).containsExactly("invoice.pdf application/pdf %PDF-1.7 invoice");
+        assertThat(this.sentMails.getFirst().nonBlockingThread())
+                .as("SMTP send on the non-blocking thread “%s”", this.sentMails.getFirst().threadName())
                 .isFalse();
-        assertThat(this.envois.getFirst().fil()).startsWith("boundedElastic-");
+        assertThat(this.sentMails.getFirst().threadName()).startsWith("boundedElastic-");
     }
 }

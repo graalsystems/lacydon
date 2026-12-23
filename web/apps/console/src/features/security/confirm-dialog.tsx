@@ -12,8 +12,8 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 
 /**
- * Confirmation d'un geste destructeur (révoquer, supprimer). Le legacy avalait les erreurs de
- * révocation en silence ; ici le geste est explicite, et son résultat aussi (toast, pattern).
+ * Confirmation of a destructive action (revoke, delete). The legacy silently swallowed revocation
+ * errors; here the action is explicit, and so is its result (toast, pattern).
  */
 export function ConfirmDialog({
   open,

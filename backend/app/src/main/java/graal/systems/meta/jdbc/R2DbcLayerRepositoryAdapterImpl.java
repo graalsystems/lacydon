@@ -103,7 +103,7 @@ public class R2DbcLayerRepositoryAdapterImpl implements LayerRepositoryAdapter {
                 .bind("name", idOrName)
                 .bind("id", idOrName)
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.LAYER_NOT_FOUND.getError(idOrName)));
     }
 
@@ -126,7 +126,7 @@ public class R2DbcLayerRepositoryAdapterImpl implements LayerRepositoryAdapter {
                 .bind("tenant_id", tenant.getId())
                 .bind("id", layer.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(layer, () -> StandardErrorCodes.LAYER_NOT_FOUND.getError(layer.getId())))
                 ;
     }

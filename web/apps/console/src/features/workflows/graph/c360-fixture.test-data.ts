@@ -3,10 +3,10 @@ import type { ContractTask } from '@/api/contract';
 import type { EditorStep } from './workflow-graph';
 
 /**
- * Le workflow `c360-rafraichissement` de la prod, pour les tests (même forme que la maquette, `mocks/db.ts`) :
- * huit extractions en parallèle, chacune branchée sur sa source et écrivant toutes dans `c360-base-dlt`, une
- * condition, la transformation qui lit `c360-base`, le contrôle des politiques. Positions enregistrées comme en
- * prod : une colonne, 120 px par ligne — plus serrées que les cartes à pastilles.
+ * The `c360-refresh` workflow of production, for the tests (same shape as the mockup,
+ * `mocks/db.ts`): eight extractions in parallel, each wired to its source and all writing into
+ * `c360-base-dlt`, a condition, the transformation that reads `c360-base`, the policy check. Positions
+ * saved as in production: one column, 120 px per row — tighter than the cards with chips.
  */
 export const C360_EXTRACTS: [string, string][] = [
   ['boondmanager', 'cnx_boond'],
@@ -16,7 +16,7 @@ export const C360_EXTRACTS: [string, string][] = [
   ['webflow', 'cnx_webflow'],
   ['linkedin', 'cnx_linkedin'],
   ['iris', 'cnx_iris'],
-  ['contrats', 'cnx_boond'],
+  ['contracts', 'cnx_boond'],
 ];
 
 export const C360_TASKS: ContractTask[] = [
@@ -24,11 +24,11 @@ export const C360_TASKS: ContractTask[] = [
     name: `extract-${name}`,
     type: 'job',
     ref: `job_${name}`,
-    ...(name === 'boondmanager' || name === 'contrats' ? { lock: 'api-boond' } : {}),
+    ...(name === 'boondmanager' || name === 'contracts' ? { lock: 'api-boond' } : {}),
     position: { x: 40, y: 40 + index * 120 },
   })),
   {
-    name: 'sources-critiques',
+    name: 'critical-sources',
     type: 'condition',
     expression: 'true',
     depends: C360_EXTRACTS.map(([name]) => `extract-${name}`),
@@ -38,7 +38,7 @@ export const C360_TASKS: ContractTask[] = [
     name: 'transform',
     type: 'job',
     ref: 'job_transform',
-    depends: ['sources-critiques'],
+    depends: ['critical-sources'],
     position: { x: 640, y: 40 },
   },
   { name: 'policies', type: 'job', ref: 'job_policies', depends: ['transform'], position: { x: 940, y: 40 } },

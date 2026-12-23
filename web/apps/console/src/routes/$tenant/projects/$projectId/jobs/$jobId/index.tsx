@@ -6,7 +6,7 @@ import { isJobTab, type JobTab } from '@/features/jobs/job-tabs';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** L'onglet actif vit dans l'URL (`?tab=runs`) : une capture ou un lien pointe sur un onglet précis. */
+/** The active tab lives in the URL (`?tab=runs`): a screenshot or a link points to a precise tab. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/jobs/$jobId/')({
   validateSearch: (search: Record<string, unknown>): { tab: JobTab } => ({
     tab: isJobTab(search['tab']) ? search['tab'] : 'summary',

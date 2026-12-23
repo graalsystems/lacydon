@@ -13,9 +13,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Les messages du protocole v1 (§4) : champs communs {@code v, id, kind, tenant, device, at}, champs
- * propres au {@code kind} ({@code not_after} d'un {@code run}, {@code generation} d'un {@code desired})
- * au même niveau, puis {@code body}. Ce sont les OCTETS de ce JSON qui sont signés.
+ * The messages of protocol v1 (§4): common fields {@code v, id, kind, tenant, device, at}, fields
+ * specific to the {@code kind} ({@code not_after} of a {@code run}, {@code generation} of a {@code desired})
+ * at the same level, then {@code body}. It is the BYTES of this JSON that are signed.
  */
 public final class EdgeMessages {
 
@@ -38,7 +38,7 @@ public final class EdgeMessages {
         return message;
     }
 
-    /** {@code run} : {@code not_after} en secondes Unix (§4.1), {@code body = {run_id, job_id, project_id, spec}}. */
+    /** {@code run}: {@code not_after} in Unix seconds (§4.1), {@code body = {run_id, job_id, project_id, spec}}. */
     public static byte[] run(String id, String tenant, String device, Instant at, Instant notAfter,
                              String runId, String jobId, String projectId, Map<String, Object> spec) {
         Map<String, Object> message = header(id, RUN, tenant, device, at);
@@ -58,7 +58,7 @@ public final class EdgeMessages {
         return EdgeJson.write(message);
     }
 
-    /** {@code desired} : l'état COMPLET des services voulus, {@code generation} croissante (§4.1). */
+    /** {@code desired}: the COMPLETE state of the wanted services, increasing {@code generation} (§4.1). */
     public static byte[] desired(String id, String tenant, String device, Instant at, long generation, List<Map<String, Object>> services) {
         Map<String, Object> message = header(id, DESIRED, tenant, device, at);
         message.put("generation", generation);
@@ -66,7 +66,7 @@ public final class EdgeMessages {
         return EdgeJson.write(message);
     }
 
-    /** La taille de l'enveloppe signée d'un message de {@code payloadBytes} octets (base64 + signature DER ≤ 72 + kid). */
+    /** The size of the signed envelope of a message of {@code payloadBytes} bytes (base64 + DER signature ≤ 72 + kid). */
     public static long envelopeSize(int payloadBytes) {
         return 4L * ((payloadBytes + 2) / 3) + 128;
     }

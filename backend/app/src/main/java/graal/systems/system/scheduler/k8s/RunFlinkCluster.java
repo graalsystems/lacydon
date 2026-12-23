@@ -29,28 +29,28 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * Le cluster Flink STANDALONE d'un run (ADR 0044, seconde étape) : un JobManager (Deployment
- * {@code fjm-<clé>} et son Service), {@code n} TaskManagers (Deployment {@code ftm-<clé>}), et la
- * ConfigMap de leurs scripts. Le pod du run (le Job) soumet : {@code flink run -m fjm-<clé>:8081}
- * pour un job {@code flink}, le pilote Beam ({@code --flinkMaster}) pour un job {@code beam}.
+ * The STANDALONE Flink cluster of a run (ADR 0044, second step): a JobManager (Deployment
+ * {@code fjm-<key>} and its Service), {@code n} TaskManagers (Deployment {@code ftm-<key>}), and the
+ * ConfigMap of their scripts. The run's pod (the Job) submits: {@code flink run -m fjm-<key>:8081}
+ * for a {@code flink} job, the Beam driver ({@code --flinkMaster}) for a {@code beam} job.
  *
- * <h2>Pourquoi ainsi</h2>
+ * <h2>Why this way</h2>
  * <ul>
- *   <li><strong>Sans CRD, sans opérateur, sans SA</strong> (ADR 0018) : seuls des verbes que le Role
- *       {@code graal-scheduler} accorde déjà ({@code create}/{@code delete} de deployments, services,
- *       configmaps). Le mode natif Kubernetes de Flink, qui crée ses pods par l'apiserver, est exclu
- *       (règle 8) ;</li>
- *   <li><strong>possédé par le Job du run</strong> : les Deployments et le Service portent une
- *       {@code ownerReference} vers lui — créés APRÈS lui, comme la NetworkPolicy du run — et le
- *       ramasse-miettes les supprime avec lui. {@code RunEventWatcher} les supprime dès la fin du run,
- *       sans attendre le TTL du Job ({@code ttlSecondsAfterFinished}, 1 h) ;</li>
- *   <li><strong>isolé</strong> : les pods portent {@code graal.systems/run-id} ; la NetworkPolicy du run
- *       (ADR 0019) les englobe — seul le run les joint, et ils ne joignent que ce que le run joint.</li>
+ *   <li><strong>No CRD, no operator, no SA</strong> (ADR 0018): only verbs that the
+ *       {@code graal-scheduler} Role already grants ({@code create}/{@code delete} of deployments, services,
+ *       configmaps). Flink's native Kubernetes mode, which creates its pods through the apiserver, is excluded
+ *       (rule 8);</li>
+ *   <li><strong>owned by the run's Job</strong>: the Deployments and the Service carry an
+ *       {@code ownerReference} to it — created AFTER it, like the run's NetworkPolicy — and the
+ *       garbage collector deletes them with it. {@code RunEventWatcher} deletes them as soon as the run ends,
+ *       without waiting for the Job's TTL ({@code ttlSecondsAfterFinished}, 1 h);</li>
+ *   <li><strong>isolated</strong>: the pods carry {@code graal.systems/run-id}; the run's NetworkPolicy
+ *       (ADR 0019) covers them — only the run reaches them, and they only reach what the run reaches.</li>
  * </ul>
  *
- * <p>Tailles : {@code jobmanager.memory.process.size} et {@code taskmanager.memory.process.size} =
- * {@value #PROCESS_RATIO} de la mémoire de leur instance (la limite du conteneur) ; slots d'un
- * TaskManager = ses cœurs ; parallélisme par défaut = slots × TaskManagers.</p>
+ * <p>Sizes: {@code jobmanager.memory.process.size} and {@code taskmanager.memory.process.size} =
+ * {@value #PROCESS_RATIO} of the memory of their instance (the container limit); slots of a
+ * TaskManager = its cores; default parallelism = slots × TaskManagers.</p>
  */
 @Slf4j
 final class RunFlinkCluster {
@@ -60,10 +60,10 @@ final class RunFlinkCluster {
     static final int BLOB_PORT = 6124;
     static final int REST_PORT = 8081;
     static final double PROCESS_RATIO = 0.9;
-    /** Le minimum que Flink accepte sans échouer au calcul de sa mémoire. */
+    /** The minimum that Flink accepts without failing when computing its memory. */
     static final long MIN_PROCESS_MB = 768;
 
-    /** Les clés que le cluster fixe lui-même : écartées de la {@code conf} de l'utilisateur. */
+    /** The keys that the cluster sets itself: removed from the user's {@code conf}. */
     static final Set<String> CLUSTER_KEYS = Set.of("blob.server.port", "rest.port", "rest.address",
             "rest.bind-port", "rest.bind-address", "jobmanager.memory.process.size",
             "taskmanager.memory.process.size", "taskmanager.host", "io.tmp.dirs", "web.submit.enable");
@@ -79,7 +79,7 @@ final class RunFlinkCluster {
         return "ftm-" + key;
     }
 
-    /** L'adresse REST du JobManager, celle que le client et le pilote Beam visent. */
+    /** The REST address of the JobManager, the one the client and the Beam driver target. */
     static String restAddress(String key) {
         return serviceName(key) + ":" + REST_PORT;
     }
@@ -88,25 +88,25 @@ final class RunFlinkCluster {
         return CLUSTER_KEYS.contains(key) || LocalRuntimeMode.flinkIgnored(key);
     }
 
-    /** Le modèle {@value #MODEL} des gabarits {@code flink.*} : JobManager et TaskManagers sur la MÊME image. */
+    /** The {@value #MODEL} model of the {@code flink.*} templates: JobManager and TaskManagers on the SAME image. */
     static Map<String, Object> model(String key, FlinkClusterSpec spec, Map<String, InstanceType> instanceTypes,
                                      Map<String, String> userConf, String image) {
         return model(key, spec, instanceTypes, userConf, image, image, PROCESS_RATIO);
     }
 
     /**
-     * Beam Python sur FlinkRunner (§3.22, 2026-11-09) : le JobManager sur {@code image} ({@code flink}), les
-     * TaskManagers sur {@code taskManagerImage} ({@code flink-beam}, harnais SDK Python), dont la mémoire
-     * Flink ne prend que {@value #PYTHON_TASK_MANAGER_PROCESS_RATIO} de la limite du conteneur : les harnais
-     * {@code boot} (mode PROCESS) sont des processus Python HORS de la JVM, dans le même conteneur, que
-     * {@code taskmanager.memory.process.size} ne compte pas.
+     * Python Beam on FlinkRunner (§3.22, 2026-11-09): the JobManager on {@code image} ({@code flink}), the
+     * TaskManagers on {@code taskManagerImage} ({@code flink-beam}, Python SDK harness), of whose memory
+     * Flink only takes {@value #PYTHON_TASK_MANAGER_PROCESS_RATIO} of the container limit: the {@code boot}
+     * harnesses (PROCESS mode) are Python processes OUTSIDE the JVM, in the same container, which
+     * {@code taskmanager.memory.process.size} does not count.
      */
     static Map<String, Object> pythonModel(String key, FlinkClusterSpec spec, Map<String, InstanceType> instanceTypes,
                                            String image, String taskManagerImage) {
         return model(key, spec, instanceTypes, Map.of(), image, taskManagerImage, PYTHON_TASK_MANAGER_PROCESS_RATIO);
     }
 
-    /** La part de la limite d'un TaskManager {@code flink-beam} laissée à Flink ; le reste va aux harnais Python. */
+    /** The share of a {@code flink-beam} TaskManager's limit left to Flink; the rest goes to the Python harnesses. */
     static final double PYTHON_TASK_MANAGER_PROCESS_RATIO = 0.6;
 
     private static Map<String, Object> model(String key, FlinkClusterSpec spec, Map<String, InstanceType> instanceTypes,
@@ -148,7 +148,7 @@ final class RunFlinkCluster {
         return model;
     }
 
-    /** Avant le Job : la ConfigMap des scripts (comme run.sh), supprimée par nom à la fin du run. */
+    /** Before the Job: the ConfigMap of the scripts (like run.sh), deleted by name at the end of the run. */
     static void createConfig(KubernetesClient client, FreemarkerRenderer renderer, Map<String, Object> root, String namespace) {
         ConfigMap scripts = client.configMaps().inNamespace(namespace)
                 .load(renderer.renderFromTemplate("flink.cluster.configmap.yaml.ftl", root)).item();
@@ -156,9 +156,9 @@ final class RunFlinkCluster {
     }
 
     /**
-     * Après le Job : le Service et les deux Deployments, possédés par lui. Un refus (admission,
-     * quota du namespace, 403) supprime le Job — un run sans cluster ne ferait qu'attendre son délai —
-     * et remonte l'erreur à l'appelant.
+     * After the Job: the Service and the two Deployments, owned by it. A refusal (admission,
+     * namespace quota, 403) deletes the Job — a run without a cluster would only wait out its deadline —
+     * and returns the error to the caller.
      */
     static void deploy(KubernetesClient client, FreemarkerRenderer renderer, Map<String, Object> root,
                        String namespace, HasMetadata owner) {
@@ -180,12 +180,12 @@ final class RunFlinkCluster {
                 client.apps().deployments().inNamespace(namespace).resource(deployment).create();
             }
         } catch (RuntimeException e) {
-            log.error("Run {} : cluster Flink refusé, le {} {} est supprimé", root.get("key"), owner.getKind(),
+            log.error("Run {}: Flink cluster refused, {} {} is deleted", root.get("key"), owner.getKind(),
                     owner.getMetadata().getName(), e);
             try {
                 client.resource(owner).inNamespace(namespace).withPropagationPolicy(DeletionPropagation.BACKGROUND).delete();
             } catch (RuntimeException deletion) {
-                log.error("Run {} : suppression du {} {} impossible", root.get("key"), owner.getKind(),
+                log.error("Run {}: cannot delete the {} {}", root.get("key"), owner.getKind(),
                         owner.getMetadata().getName(), deletion);
             }
             throw e;

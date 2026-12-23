@@ -709,7 +709,7 @@ paths:
         - device
       summary: Enroll an edge device with a one-time code and a CSR
       description: >-
-        ADR 0085 §7, devices/protocole-v1.md §7. PUBLIC (the device has no token yet), body and rate bounded
+        ADR 0085 §7, devices/protocol-v1.md §7. PUBLIC (the device has no token yet), body and rate bounded
         like `POST /devices`. The code (`XXXX-XXXX`, one use, 24 h) comes from `POST /enrollments`; the CSR is a
         PEM PKCS#10 on an EC P-256 key, signed by that key (proof of possession). The code is consumed BEFORE the
         device is created, in mode `agent`, not trusted, without owner. Every refusal is the same 400
@@ -779,7 +779,7 @@ paths:
         - device
       summary: The public keys that sign the edge commands
       description: >-
-        devices/protocole-v1.md §3.1 and §7. Public. A signed envelope (§3) of `kind: keys` carrying the
+        devices/protocol-v1.md §3.1 and §7. Public. A signed envelope (§3) of `kind: keys` carrying the
         complete list: the current key first; a previous key stays listed while it signs commands that are not
         expired (rotation). Signed by `GRAAL_EDGE_ENDORSING_KEY` when set (the previous private key, which only
         signs this list), else by the current key. `kid` = first 16 hex characters of the SHA-256 of the
@@ -22237,15 +22237,15 @@ components:
             number_task_managers:
               type: number
             conf:
-              description: Configuration Flink (`-D<clé>=<valeur>`). Les clés de déploiement
-                (`execution.target`, `kubernetes.*`, `high-availability*`, `jobmanager.rpc.*`, slots et
-                parallélisme) sont écartées et nommées dans le journal du run.
+              description: Flink configuration (`-D<key>=<value>`). Deployment keys
+                (`execution.target`, `kubernetes.*`, `high-availability*`, `jobmanager.rpc.*`, slots and
+                parallelism) are discarded and named in the run log.
               type: object
               additionalProperties:
                 type: string
 
     SpringBatchOptions:
-      description: "Une application Spring Batch, pod JVM générique (image jvm)."
+      description: "A Spring Batch application, generic JVM pod (jvm image)."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -22256,16 +22256,16 @@ components:
             main_library:
               $ref: "#/components/schemas/Library"
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
 
     SpringCloudDataFlowOptions:
-      description: "Une tâche Spring Cloud Data Flow (Spring Cloud Task) lancée par graal, sans serveur SCDF (image jvm)."
+      description: "A Spring Cloud Data Flow task (Spring Cloud Task) launched by graal, without an SCDF server (jvm image)."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -22276,19 +22276,19 @@ components:
             main_library:
               $ref: "#/components/schemas/Library"
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
             task_name:
-              description: "spring.cloud.task.name ; vide = le nom du job."
+              description: "spring.cloud.task.name; empty = the job name."
               type: string
 
     PekkoOptions:
-      description: "Un pipeline Apache Pekko (successeur d'Akka, Apache-2.0), pod JVM générique (image jvm)."
+      description: "An Apache Pekko pipeline (successor of Akka, Apache-2.0), generic JVM pod (jvm image)."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -22299,10 +22299,10 @@ components:
             main_library:
               $ref: "#/components/schemas/Library"
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
@@ -22319,10 +22319,10 @@ components:
             main_library:
               $ref: "#/components/schemas/Library"
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
@@ -22339,16 +22339,16 @@ components:
             main_library:
               $ref: "#/components/schemas/Library"
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
 
     BeamOptions:
-      description: "Un pipeline Apache Beam Java : DirectRunner dans le pod, ou FlinkRunner sur un cluster Flink standalone créé pour le run."
+      description: "An Apache Beam Java pipeline: DirectRunner in the pod, or FlinkRunner on a standalone Flink cluster created for the run."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -22359,10 +22359,10 @@ components:
             main_library:
               $ref: "#/components/schemas/Library"
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
@@ -22377,7 +22377,7 @@ components:
               type: number
 
     PulsarJobOptions:
-      description: "Un programme Pulsar : graal démarre un Pulsar standalone dans le pod du run, crée les sujets, lance le jar, arrête le broker."
+      description: "A Pulsar program: graal starts a standalone Pulsar in the run's pod, creates the topics, runs the jar, stops the broker."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -22388,21 +22388,21 @@ components:
             main_library:
               $ref: "#/components/schemas/Library"
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
             topics:
-              description: "Sujets créés avant le programme (nom court ou persistent://tenant/namespace/sujet)."
+              description: "Topics created before the program (short name or persistent://tenant/namespace/topic)."
               type: array
               items:
                 type: string
 
     HiveOptions:
-      description: "Du HiveQL exécuté par spark-sql en local, sur le catalogue Iceberg du locataire (ou un catalogue éphémère du run)."
+      description: "HiveQL run by spark-sql locally, on the tenant's Iceberg catalog (or an ephemeral catalog of the run)."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -22411,7 +22411,7 @@ components:
               type: string
               default: "hive"
             lines:
-              description: "Le script HiveQL, une ligne par entrée."
+              description: "The HiveQL script, one line per entry."
               type: array
               items:
                 type: string
@@ -22420,13 +22420,13 @@ components:
               additionalProperties:
                 type: string
             number_executors:
-              description: "Spark DISTRIBUÉ (ADR 0047, ADR 0105 lot H7) : à partir de 2, un cluster Spark standalone du run (master et workers, 16 au plus) ; absent ou 1 : en local, dans un seul pod."
+              description: "DISTRIBUTED Spark (ADR 0047, ADR 0105 lot H7): from 2, a standalone Spark cluster for the run (master and workers, 16 at most); absent or 1: local, in a single pod."
               type: integer
             executor_instance_type:
-              description: "Type d'instance des workers Spark (à défaut instance_type)."
+              description: "Instance type of the Spark workers (instance_type by default)."
               type: string
     SqoopOptions:
-      description: "Une ligne Sqoop (import, export, eval, list-tables, list-databases) exécutée par la façade Sqoop de graal (Spark JDBC en local, ADR 0045). En distribué (number_executors ≥ 2) : import vers une table Iceberg (--hive-import) seulement."
+      description: "A Sqoop line (import, export, eval, list-tables, list-databases) run by graal's Sqoop facade (local Spark JDBC, ADR 0045). Distributed (number_executors ≥ 2): import into an Iceberg table (--hive-import) only."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -22435,19 +22435,19 @@ components:
               type: string
               default: "apachesqoop"
             command:
-              description: "La ligne Sqoop sans le mot sqoop (ex. import --connect … --table … --target-dir s3a://…). Aucun mot de passe sur la ligne."
+              description: "The Sqoop line without the word sqoop (e.g. import --connect … --table … --target-dir s3a://…). No password on the line."
               type: string
             password_env:
-              description: "Nom du secret du job qui porte le mot de passe JDBC."
+              description: "Name of the job secret that carries the JDBC password."
               type: string
             connection_id:
-              description: "Connexion de données du projet (ADR 0071, base postgresql, mysql, mariadb, sqlserver ou oracle) qui fournit --connect, --username et le mot de passe : graal construit l'URL JDBC, remet le mot de passe par le Secret du run (jamais en clair) et ouvre l'egress du run vers elle. Exclut --connect, --username et password_env dans la ligne."
+              description: "Data connection of the project (ADR 0071, postgresql, mysql, mariadb, sqlserver or oracle database) that provides --connect, --username and the password: graal builds the JDBC URL, hands over the password through the run's Secret (never in clear) and opens the run's egress to it. Excludes --connect, --username and password_env in the line."
               type: string
             number_executors:
-              description: "Spark DISTRIBUÉ (ADR 0047, ADR 0105 lot H7) : à partir de 2, un cluster Spark standalone du run (master et workers, 16 au plus) ; absent ou 1 : en local, dans un seul pod."
+              description: "DISTRIBUTED Spark (ADR 0047, ADR 0105 lot H7): from 2, a standalone Spark cluster for the run (master and workers, 16 at most); absent or 1: local, in a single pod."
               type: integer
             executor_instance_type:
-              description: "Type d'instance des workers Spark (à défaut instance_type)."
+              description: "Instance type of the Spark workers (instance_type by default)."
               type: string
     MXNetOptions:
       allOf:
@@ -22567,17 +22567,17 @@ components:
               items:
                 type: string
             program:
-              description: "Programme principal DANS le projet (archive ou repository) : chemin relatif, sans .. ni / initial, finit par .sas. Avec program, lines est facultatif et s'exécute avant (autoexec : %LET, OPTIONS, LIBNAME)."
+              description: "Main program INSIDE the project (archive or repository): relative path, without .. or a leading /, ending in .sas. With program, lines is optional and runs first (autoexec: %LET, OPTIONS, LIBNAME)."
               type: string
-            # Archive zip du projet SAS (clé d'une bibliothèque du locataire), extraite dans le run. Exclut repository.
+            # Zip archive of the SAS project (key of a tenant library), extracted in the run. Excludes repository.
             archive:
               $ref: "#/components/schemas/FileLibrary"
-            # Dépôt git du projet SAS (url https seulement ; path = sous-dossier racine du projet). Le mot de passe est
-            # scellé à l'écriture : une lecture rend enc:v1:…, jamais le clair. Exclut archive.
+            # Git repository of the SAS project (https url only; path = root subfolder of the project). The password is
+            # sealed on write: a read returns enc:v1:…, never the clear text. Excludes archive.
             repository:
               $ref: "#/components/schemas/GitLibrary"
             output:
-              description: "s3://<bucket du projet>/<préfixe> : où le run publie ses sorties (listing, rapports ODS, exports), sous <préfixe>/<nom du job>/<id du run>."
+              description: "s3://<project bucket>/<prefix>: where the run publishes its outputs (listing, ODS reports, exports), under <prefix>/<job name>/<run id>."
               type: string
     LowCodeOptions:
       allOf:
@@ -23623,7 +23623,7 @@ components:
     EdgeKeys:
       type: object
       description: >-
-        devices/protocole-v1.md §3.1 : a signed envelope (§3) whose `payload` is the base64 of the JSON bytes of
+        devices/protocol-v1.md §3.1 : a signed envelope (§3) whose `payload` is the base64 of the JSON bytes of
         the message `{"v": 1, "id": <uuid>, "kind": "keys", "at": <ms Unix, signing time>, "body": {"keys":
         [EdgeKey]}}`, signed (`sig`, base64 DER ECDSA P-256/SHA-256 over those bytes) by a key the devices already
         trust (during a rotation, the previous one). The agent reads only `payload`, `sig` and `kid`; `keys` in
@@ -24119,11 +24119,11 @@ components:
           type: object
           additionalProperties:
             type: object
-        # S3 — arbitrage 3. Le legacy lisait les modes d'execution possibles d'un graphe dans
-        # `metadata.compatible_framework` (une map framework -> booleen posee par l'editeur a
-        # partir de la reponse du low-code). Rien ne le declarait, donc la console a du figer
-        # ['pyspark', 'pandas'] faute de mieux. Addition : la projection TYPEE de cette meme
-        # donnee. Le stockage ne change pas (toujours `metadata`), c'est une lecture derivee.
+        # S3 — decision 3. The legacy read a graph's possible execution modes from
+        # `metadata.compatible_framework` (a framework -> boolean map set by the editor from
+        # the low-code response). Nothing declared it, so the console had to hard-code
+        # ['pyspark', 'pandas'] for lack of anything better. Addition: the TYPED projection of that same
+        # data. Storage does not change (still `metadata`), it is a derived read.
         compatible_framework:
           type: array
           items:

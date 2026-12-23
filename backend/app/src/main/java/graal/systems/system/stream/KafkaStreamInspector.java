@@ -35,16 +35,16 @@ import java.util.Properties;
 import java.util.TreeMap;
 
 /**
- * Lit un Kafka en LECTURE SEULE : un consommateur SANS groupe ({@code assign} + {@code seek}, jamais {@code subscribe}),
- * sans validation de decalage ({@code enable.auto.commit=false}), donc rien n'est cree ni deplace sur le broker.
- * Connexion bornee a 5 s, lecture a 10 s.
+ * Reads a Kafka READ-ONLY: a consumer WITHOUT a group ({@code assign} + {@code seek}, never {@code subscribe}),
+ * without offset commits ({@code enable.auto.commit=false}), so nothing is created or moved on the broker.
+ * Connection bounded to 5 s, read to 10 s.
  */
 @Slf4j
 public class KafkaStreamInspector implements StreamInspectorAdapter {
 
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
-    /** Au-dela, on ne lit plus : un sujet a des milliers de partitions n'est pas un apercu. */
+    /** Beyond that, we stop reading: a topic with thousands of partitions is not a preview. */
     static final int MAX_PARTITIONS_READ = 32;
 
     @Override
@@ -85,7 +85,7 @@ public class KafkaStreamInspector implements StreamInspectorAdapter {
         p.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, String.join(",", endpoint.bootstrap()));
         p.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
         p.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
-        // Aucun groupe, aucun decalage valide, aucune creation de sujet : on regarde, on ne touche pas.
+        // No group, no committed offset, no topic creation: we look, we do not touch.
         p.remove(ConsumerConfig.GROUP_ID_CONFIG);
         p.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
         p.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, "false");
@@ -102,7 +102,7 @@ public class KafkaStreamInspector implements StreamInspectorAdapter {
     private void listTopics(KafkaConsumer<byte[], byte[]> consumer, StreamInspection out) {
         Map<String, List<PartitionInfo>> topics = new TreeMap<>(consumer.listTopics(READ_TIMEOUT));
         for (Map.Entry<String, List<PartitionInfo>> e : topics.entrySet()) {
-            // Les sujets internes (__consumer_offsets, __transaction_state) ne sont pas ceux de l'utilisateur.
+            // Internal topics (__consumer_offsets, __transaction_state) are not the user's.
             if (e.getKey().startsWith("__")) {
                 continue;
             }
@@ -170,7 +170,7 @@ public class KafkaStreamInspector implements StreamInspectorAdapter {
         if (done.size() < read.size()) {
             out.setTruncated(true);
         }
-        // Les plus recents d'abord ; a egalite, la partition puis le decalage les plus grands.
+        // Most recent first; on a tie, the largest partition then offset.
         messages.sort(Comparator.comparing(StreamInspection.Message::getTimestamp, Comparator.nullsFirst(Comparator.naturalOrder()))
                 .thenComparing(StreamInspection.Message::getOffset, Comparator.nullsFirst(Comparator.naturalOrder()))
                 .reversed());
@@ -205,7 +205,7 @@ public class KafkaStreamInspector implements StreamInspectorAdapter {
             m.setValue(Text.of(value, StreamInspection.MAX_VALUE_BYTES));
             m.setValueTruncated(value.length > StreamInspection.MAX_VALUE_BYTES);
         }
-        // Les en-tetes ne sont pas rendus : ils portent parfois des jetons ou des identifiants.
+        // Headers are not returned: they sometimes carry tokens or credentials.
         return m;
     }
 }

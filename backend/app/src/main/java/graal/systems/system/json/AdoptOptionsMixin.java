@@ -12,9 +12,11 @@ package graal.systems.system.json;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * {@code options.adopt} d'un entrepôt géré (ADR 0119) : clés snake_case du contrat. Sans ce mixin, l'entrée
- * {@code credentials_secret_id} était IGNORÉE en silence et la création répondait 400 MISSING_PARAMETER (mesuré sur dev
- * le 2026-11-15, premier {@code dev.py --adopter}).
+ * {@code options.adopt} of a managed warehouse (ADR 0119): snake_case keys of the contract. Without this
+ * mixin, the
+ * {@code credentials_secret_id} entry was silently IGNORED and creation answered 400 MISSING_PARAMETER
+ * (measured on dev
+ * on 2026-11-15, first {@code dev.py --adopter}).
  */
 public abstract class AdoptOptionsMixin {
 

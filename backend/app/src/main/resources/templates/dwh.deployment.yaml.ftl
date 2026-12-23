@@ -150,7 +150,7 @@ spec:
               readOnly: true
 </#if>
 <#if (hive.kerberos)??>
-            <#-- ADR 0106, H2c : la keytab du catalogue hive, sur TOUS les nœuds (les workers lisent HDFS). -->
+            <#-- ADR 0106, H2c: the keytab of the hive catalog, on ALL nodes (workers read HDFS). -->
             - name: kerberos
               mountPath: /etc/graal-krb5
               readOnly: true
@@ -225,7 +225,7 @@ spec:
                 path: keystore.pem
 </#if>
 <#if (hive.kerberos)??>
-        <#-- 288 = 0440 : le groupe (fsGroup ${podFsGroup?c}) lit, personne n'écrit. -->
+        <#-- 288 = 0440: the group (fsGroup ${podFsGroup?c}) reads, nobody writes. -->
         - name: kerberos
           secret:
             secretName: ${secretName}

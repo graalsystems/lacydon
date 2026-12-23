@@ -52,15 +52,15 @@ import java.util.concurrent.Executors;
 import java.util.logging.Logger;
 
 /**
- * L'ordonnanceur émulé (ADR 0054, phase 2) : {@code ApplicationMasterProtocol} (port 8030), ce qu'un
- * ApplicationMaster stock (MRAppMaster, ApplicationMaster de Spark) appelle pour s'enregistrer, demander des
- * conteneurs et finir. Authentification : SASL TOKEN par AMRMToken seulement (clé du pont).
+ * The emulated scheduler (ADR 0054, phase 2): {@code ApplicationMasterProtocol} (port 8030), what a stock
+ * ApplicationMaster (MRAppMaster, Spark’s ApplicationMaster) calls to register, request
+ * containers and finish. Authentication: SASL TOKEN by AMRMToken only (bridge key).
  *
- * <p><strong>Un conteneur YARN = un pod du run.</strong> Pour chaque conteneur demandé, le pont demande à
- * graal-api un pod de plus pour le run de l'application ({@code POST /yarn/v1/applications/{id}/containers},
- * sous l'identité du jeton de pont du client) ; le pod démarre un NodeManager émulé qui s'enregistre auprès du
- * pont ({@link NodeService}) ; le conteneur est alors rendu à l'ApplicationMaster sur ce nœud, avec son
- * NMToken et son jeton de conteneur (clé de l'application). La localité des demandes est ignorée.</p>
+ * <p><strong>One YARN container = one pod of the run.</strong> For each requested container, the bridge asks
+ * graal-api for one more pod for the application’s run ({@code POST /yarn/v1/applications/{id}/containers},
+ * under the identity of the client’s bridge token); the pod starts an emulated NodeManager that registers with the
+ * bridge ({@link NodeService}); the container is then handed to the ApplicationMaster on that node, with its
+ * NMToken and its container token (application key). The locality of requests is ignored.</p>
  */
 public final class SchedulerService implements InvocationHandler {
 
@@ -90,7 +90,7 @@ public final class SchedulerService implements InvocationHandler {
                 new Class<?>[]{ApplicationMasterProtocol.class}, this);
     }
 
-    /** Le gestionnaire des AMRMTokens : mot de passe = HMAC(clé amrm du pont, identifiant). */
+    /** The AMRMTokens manager: password = HMAC(bridge amrm key, identifier). */
     public static final class AmrmSecretManager extends SecretManager<AMRMTokenIdentifier> {
         private final byte[] key;
 
@@ -107,7 +107,7 @@ public final class SchedulerService implements InvocationHandler {
         public byte[] retrievePassword(AMRMTokenIdentifier identifier) throws InvalidToken {
             if (this.key == null || identifier.getApplicationAttemptId() == null
                     || YarnAppStore.get(identifier.getApplicationAttemptId().getApplicationId().toString()) == null) {
-                throw new InvalidToken("AMRMToken inconnu du pont YARN de graal");
+                throw new InvalidToken("AMRMToken unknown to the graal YARN bridge");
             }
             return YarnKeys.hmac(this.key, identifier.getBytes());
         }
@@ -124,7 +124,7 @@ public final class SchedulerService implements InvocationHandler {
         }
     }
 
-    /** Les identifiants à remettre à l'ApplicationMaster : ceux du client, plus l'AMRMToken. */
+    /** The credentials to hand to the ApplicationMaster: those of the client, plus the AMRMToken. */
     static byte[] amCredentials(YarnApp app, AmrmSecretManager amrm, String schedulerService) throws IOException {
         Credentials creds = new Credentials();
         ByteBuffer tokens = app.context.getAMContainerSpec() == null ? null : app.context.getAMContainerSpec().getTokens();
@@ -157,7 +157,7 @@ public final class SchedulerService implements InvocationHandler {
             case "allocate": return allocate(app, (AllocateRequest) args[0]);
             case "finishApplicationMaster": return finish(app, (FinishApplicationMasterRequest) args[0]);
             default:
-                throw new YarnException(method.getName() + " n'est pas pris en charge par l'ordonnanceur émulé de graal");
+                throw new YarnException(method.getName() + " is not supported by the graal emulated scheduler");
         }
     }
 
@@ -173,7 +173,7 @@ public final class SchedulerService implements InvocationHandler {
                 }
             }
         }
-        throw new AccessControlException("L'ordonnanceur émulé de graal exige l'AMRMToken de l'application.");
+        throw new AccessControlException("The graal emulated scheduler requires the application's AMRMToken.");
     }
 
     private RegisterApplicationMasterResponse register(YarnApp app, RegisterApplicationMasterRequest r) {
@@ -181,7 +181,7 @@ public final class SchedulerService implements InvocationHandler {
         if (r.getTrackingUrl() != null) {
             app.trackingUrl = r.getTrackingUrl();
         }
-        LOG.info("Application " + app.id + " : ApplicationMaster enregistré (" + r.getHost() + ":" + r.getRpcPort() + ")");
+        LOG.info("Application " + app.id + ": ApplicationMaster registered (" + r.getHost() + ":" + r.getRpcPort() + ")");
         YarnAppStore.touch(app);
         Map<ApplicationAccessType, String> acls = Collections.emptyMap();
         return RegisterApplicationMasterResponse.newInstance(Resource.newInstance(128, 1), this.maximum, acls,
@@ -191,15 +191,15 @@ public final class SchedulerService implements InvocationHandler {
 
     private AllocateResponse allocate(YarnApp app, AllocateRequest r) throws YarnException {
         if (app.resync) {
-            // Pont redémarré : comme un ResourceManager qui a perdu l'ApplicationMaster, on lui demande de se
-            // réenregistrer ; MRAppMaster et AMRMClient (Spark) renvoient alors TOUTES leurs demandes en cours.
+            // Bridge restarted: like a ResourceManager that lost the ApplicationMaster, it is asked to
+            // re-register; MRAppMaster and AMRMClient (Spark) then send ALL their pending requests again.
             synchronized (app) {
                 app.resync = false;
                 app.asks.clear();
             }
-            LOG.info("Application " + app.id + " : reprise après redémarrage, l'ApplicationMaster se réenregistre");
+            LOG.info("Application " + app.id + ": resuming after restart, the ApplicationMaster re-registers");
             throw new org.apache.hadoop.yarn.exceptions.ApplicationMasterNotRegisteredException(
-                    "le pont YARN de graal a redémarré : réenregistrer l'ApplicationMaster");
+                    "the graal YARN bridge restarted: re-register the ApplicationMaster");
         }
         List<Container> allocated = new ArrayList<>();
         List<NMToken> nmTokens = new ArrayList<>();
@@ -212,7 +212,7 @@ public final class SchedulerService implements InvocationHandler {
                     if (n != null && !n.exitRequested) {
                         n.exitRequested = true;
                         app.completed.add(ContainerStatus.newInstance(released, ContainerState.COMPLETE,
-                                "Conteneur rendu par l'ApplicationMaster", ContainerExitStatus.ABORTED));
+                                "Container released by the ApplicationMaster", ContainerExitStatus.ABORTED));
                     }
                 }
             }
@@ -228,7 +228,7 @@ public final class SchedulerService implements InvocationHandler {
                     app.asks.put(ask, Math.max(0, rr.getNumContainers()));
                 }
             }
-            // les nœuds libres enregistrés servent les demandes de leur forme
+            // the registered free nodes serve the requests of their shape
             for (YarnApp.Node n : app.nodes.values()) {
                 if ("am".equals(n.slot) || n.container != null || n.exitRequested) {
                     continue;
@@ -244,9 +244,9 @@ public final class SchedulerService implements InvocationHandler {
                 app.asks.put(ask, want - 1);
                 allocated.add(container(app, n, cid, ask));
                 nmTokens.add(nmToken(app, n));
-                LOG.info("Application " + app.id + " : conteneur " + cid + " sur le pod " + n.slot + " (" + n.host + ")");
+                LOG.info("Application " + app.id + ": container " + cid + " on pod " + n.slot + " (" + n.host + ")");
             }
-            // ce qui manque encore : un pod par conteneur, demandé à graal-api
+            // what is still missing: one pod per container, requested from graal-api
             int live = 0;
             for (YarnApp.Node n : app.nodes.values()) {
                 if (!"am".equals(n.slot) && !n.exitRequested) {
@@ -320,13 +320,13 @@ public final class SchedulerService implements InvocationHandler {
                 GraalApi.Reply reply = this.api.containers(YarnKeys.nmRegistrationToken(this.bridgeKey, app.id.toString()),
                         app.id.toString(), body);
                 if (reply.status / 100 != 2) {
-                    LOG.warning("Application " + app.id + " : graal-api refuse les pods " + slots + " : " + reply.message());
-                    app.diagnostics = "graal a refusé des conteneurs : " + reply.message();
+                    LOG.warning("Application " + app.id + ": graal-api refuses pods " + slots + ": " + reply.message());
+                    app.diagnostics = "graal refused containers: " + reply.message();
                 } else {
-                    LOG.info("Application " + app.id + " : pods demandés " + slots);
+                    LOG.info("Application " + app.id + ": pods requested " + slots);
                 }
             } catch (IOException e) {
-                LOG.warning("Application " + app.id + " : demande de pods en échec : " + e.getMessage());
+                LOG.warning("Application " + app.id + ": pod request failed: " + e.getMessage());
             }
         });
     }
@@ -356,7 +356,7 @@ public final class SchedulerService implements InvocationHandler {
         app.diagnostics = r.getDiagnostics() == null ? "" : r.getDiagnostics();
         app.finished = true;
         YarnAppStore.touch(app);
-        LOG.info("Application " + app.id + " : l'ApplicationMaster finit en " + app.finalStatus
+        LOG.info("Application " + app.id + ": the ApplicationMaster finishes with status " + app.finalStatus
                 + (app.diagnostics.isEmpty() ? "" : " (" + app.diagnostics + ")"));
         return FinishApplicationMasterResponse.newInstance(true);
     }

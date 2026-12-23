@@ -20,13 +20,18 @@ function Fact({ label, children, testId }: { label: string; children: ReactNode;
 }
 
 /**
- * La carte « Kerberos » du membre (ADR 0114, KG2e) — onglet `?tab=kerberos` du profil (`/$tenant/me`). Ce qu'un poste
- * doit savoir pour obtenir un ticket du KDC géré PAR SON SSO : realm, principal attendu, adresse du KDC, autorité
- * PKINIT (`ca_pem`, téléchargeable) et `krb5.conf` rendu par graal, lus de `GET /kerberos/kdc/me/client-config`
- * (LECTURE seule : le principal n'est créé qu'au premier `graal kinit`), puis les commandes de la CLI pour CE locataire.
+ * The member's "Kerberos" card (ADR 0114, KG2e) — `?tab=kerberos` tab of the profile (`/$tenant/me`). What
+ * a workstation
+ * needs to know to obtain a ticket from the managed KDC BY ITS SSO: realm, expected principal, KDC address,
+ * PKINIT
+ * authority (`ca_pem`, downloadable) and `krb5.conf` rendered by graal, read from `GET
+ * /kerberos/kdc/me/client-config`
+ * (READ only: the principal is only created at the first `graal kinit`), then the CLI commands for THIS
+ * tenant.
  *
- * Le jeton de la console vaut sur cette route (un humain du realm du locataire) ; un administrateur de la plateforme
- * reçoit 403. La console ne demande JAMAIS de certificat : la clé privée naît et reste sur le poste (`graal kinit`).
+ * The console token is valid on this route (a human of the tenant realm); a platform administrator
+ * receives 403. The console NEVER requests a certificate: the private key is born and stays on the
+ * workstation (`graal kinit`).
  */
 export function KerberosMemberCard({ tenantId }: { tenantId: string }) {
   const config = useQuery(kerberosClientConfigQuery(tenantId));
@@ -36,7 +41,7 @@ export function KerberosMemberCard({ tenantId }: { tenantId: string }) {
   return <ClientConfig tenantId={tenantId} config={config.data} />;
 }
 
-/** Les refus attendus (pas de KDC, SSO fermé, nom inutilisable, non humain, fonction coupée) : un état, pas une panne. */
+/** The expected refusals (no KDC, SSO closed, unusable name, non-human, feature switched off): a state, not an outage. */
 function CardProblem({ error }: { error: unknown }) {
   const { t } = useTranslation();
   const refusal = isKerberosRefusal(error);

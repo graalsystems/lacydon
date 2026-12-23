@@ -5,11 +5,11 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.5-library-owner.xml">
 
-    <!-- 2026-10-03, dette 59 : une bibliothèque est un objet S3 sans propriétaire enregistré. Sa
-         suppression a été réservée à /tenant/admin par le balayage des écritures ; celui qui l'a
-         envoyée doit pouvoir la supprimer. Une ligne par bibliothèque envoyée DEPUIS ce changement ;
-         celles d'avant n'en ont pas et restent supprimables par /tenant/admin seul. timestamptz
-         d'emblée (ADR 0031). Additive. -->
+    <!-- 2026-10-03, debt 59: a library is an S3 object with no recorded owner. Its
+         deletion was reserved to /tenant/admin by the write sweep; whoever uploaded it
+         must be able to delete it. One row per library uploaded SINCE this change;
+         earlier ones have none and remain deletable by /tenant/admin only. timestamptz
+         from the start (ADR 0031). Additive. -->
     <changeSet author="graal" id="updates-1.5-library-owner-1-table">
         <preConditions onFail="MARK_RAN">
             <not>

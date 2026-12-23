@@ -2,17 +2,17 @@
 import { describe, expect, it } from 'vitest';
 import { asJobType, asRunStatus, toUiJob, toUiRun } from './contract';
 
-describe('adaptateurs contrat → écran', () => {
-  it('replie un type ou un statut inconnu sur une valeur sûre', () => {
+describe('contract → screen adapters', () => {
+  it('folds an unknown type or status back to a safe value', () => {
     expect(asJobType('spark')).toBe('spark');
-    // Les 26 types du registre sont reconnus ; seul un type hors registre retombe sur python.
+    // The 26 types of the registry are recognized; only a type outside the registry falls back to python.
     expect(asJobType('tensorflow')).toBe('tensorflow');
     expect(asJobType('cobol')).toBe('python');
     expect(asRunStatus('running')).toBe('running');
     expect(asRunStatus(undefined)).toBe('pending');
   });
 
-  it('traduit les statuts que l’API rend vraiment (un run « complete » est terminé, pas en attente)', () => {
+  it('translates the statuses the API really returns (a “complete” run is finished, not pending)', () => {
     expect(asRunStatus('complete')).toBe('succeeded');
     expect(asRunStatus('completed')).toBe('succeeded');
     expect(asRunStatus('started')).toBe('running');
@@ -21,7 +21,7 @@ describe('adaptateurs contrat → écran', () => {
     expect(asRunStatus('COMPLETE')).toBe('succeeded');
   });
 
-  it('prend le statut et le numéro sur le dernier run, pas sur le job', () => {
+  it('takes the status and number from the last run, not from the job', () => {
     const job = toUiJob(
       {
         id: 'job_1',
@@ -47,7 +47,7 @@ describe('adaptateurs contrat → écran', () => {
     });
   });
 
-  it('marque un run déclenché par un agent MCP', () => {
+  it('marks a run triggered by an MCP agent', () => {
     const run = toUiRun(
       {
         id: 'run_1',
@@ -67,8 +67,8 @@ describe('adaptateurs contrat → écran', () => {
     expect(run.number).toBe(1284);
   });
 
-  it('survit à un job sans run : le contrat rend tout optionnel', () => {
-    const job = toUiJob({ id: 'job_2', name: 'sans-run' }, undefined);
+  it('survives a job without a run: the contract makes everything optional', () => {
+    const job = toUiJob({ id: 'job_2', name: 'no-run' }, undefined);
     expect(job).toMatchObject({ status: 'pending', lastRunNumber: 0, durationSec: null, schedule: null });
   });
 });

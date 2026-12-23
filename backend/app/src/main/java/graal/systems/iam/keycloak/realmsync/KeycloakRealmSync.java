@@ -32,18 +32,18 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * Réconciliation périodique du realm de la plateforme depuis son export versionné (dette 1 de
+ * Periodic reconciliation of the platform realm from its versioned export (debt 1 of
  * {@code deploy/CLAUDE.md}, ADR 0034).
  *
- * <p>Le fichier est le ConfigMap {@code graal-keycloak-realm-import} du chart {@code deploy/keycloak},
- * monté dans graal-api SANS {@code subPath} : le kubelet le met à jour sur place (une minute environ)
- * quand le chart change, sans redémarrer aucun pod. Toutes les {@code interval}, la réplique LEADER
- * (même élection que le suivi des runs) relit le fichier et le rapproche du realm vivant par
- * {@link RealmReconciler} — idempotent, configuration seulement, jamais d'utilisateur ni de secret.
- * Keycloak absent ou en démarrage : un WARN, et le tour suivant réessaie.</p>
+ * <p>The file is the ConfigMap {@code graal-keycloak-realm-import} of the {@code deploy/keycloak} chart,
+ * mounted in graal-api WITHOUT {@code subPath}: the kubelet updates it in place (about a minute)
+ * when the chart changes, without restarting any pod. Every {@code interval}, the LEADER replica
+ * (same election as run monitoring) re-reads the file and reconciles it with the live realm through
+ * {@link RealmReconciler} — idempotent, configuration only, never a user or a secret.
+ * Keycloak absent or starting up: a WARN, and the next round retries.</p>
  *
- * <p>{@code graal.keycloak.realm-sync.file} vide : coupé (boucle locale, installations sans le chart
- * Keycloak).</p>
+ * <p>Empty {@code graal.keycloak.realm-sync.file}: turned off (local loop, installations without the Keycloak
+ * chart).</p>
  */
 @Slf4j
 @Component
@@ -66,11 +66,11 @@ public class KeycloakRealmSync implements SmartLifecycle {
     }
 
     /**
-     * {@code extraRedirectUris} (CSV d'URI exactes) : ajoutées au client {@code uiClientId} de TOUS les
-     * realms (cf. {@link UiClientRedirects}). Vide : rien n'est fait de plus.
-     * {@code consoleUrls} (CSV, {@code keycloak.ui-redirect-uris} : l'hôte applicatif puis ses alias, ADR 0128) :
-     * redirection, origine web et retour de déconnexion ajoutés au même client de TOUS les realms
-     * (cf. {@link UiClientConsoleUrls}) — c'est ce qui fait suivre un changement d'hôte aux realms existants.
+     * {@code extraRedirectUris} (CSV of exact URIs): added to the {@code uiClientId} client of ALL the
+     * realms (cf. {@link UiClientRedirects}). Empty: nothing more is done.
+     * {@code consoleUrls} (CSV, {@code keycloak.ui-redirect-uris}: the application host then its aliases, ADR 0128):
+     * redirect, web origin and logout return added to the same client of ALL the realms
+     * (cf. {@link UiClientConsoleUrls}) — this is what makes existing realms follow a change of host.
      */
     @Autowired
     public KeycloakRealmSync(ObjectProvider<Keycloak> keycloak, ObjectProvider<LeaderElection> leadership,
@@ -95,7 +95,7 @@ public class KeycloakRealmSync implements SmartLifecycle {
         return StringUtils.isNotBlank(this.file) && StringUtils.isNotBlank(this.serverUrl);
     }
 
-    /** Un tour : rien hors du leader ; sinon le fichier relu et rapproché. Rend les changements faits. */
+    /** A round: nothing off the leader; otherwise the file re-read and reconciled. Returns the changes made. */
     List<String> syncOnce(RealmAdmin admin) throws Exception {
         if (!this.leadership.isLeader()) {
             return List.of();
@@ -105,7 +105,7 @@ public class KeycloakRealmSync implements SmartLifecycle {
         try {
             export = this.mapper.readTree(Files.readString(Path.of(this.file)));
         } catch (NoSuchFileException e) {
-            log.warn("realm : export {} absent (ConfigMap graal-keycloak-realm-import non monté ?) — rien rapproché", this.file);
+            log.warn("realm: export {} missing (ConfigMap graal-keycloak-realm-import not mounted?) — nothing reconciled", this.file);
         }
         if (export != null) {
             changes.addAll(RealmReconciler.reconcile(export, admin, this.uiClientId, this.extraRedirectUris, this.consoleUrls));
@@ -113,13 +113,13 @@ public class KeycloakRealmSync implements SmartLifecycle {
         changes.addAll(UiClientRedirects.extend(admin, this.uiClientId, this.extraRedirectUris));
         changes.addAll(UiClientConsoleUrls.converge(admin, this.uiClientId, this.consoleUrls));
         if (export == null) {
-            changes.forEach(c -> log.info("realm rapproché : {}", c));
+            changes.forEach(c -> log.info("realm reconciled: {}", c));
             return changes;
         }
         if (changes.isEmpty()) {
-            log.debug("realm {} : conforme à l'export", export.path("realm").asString(""));
+            log.debug("realm {}: matches the export", export.path("realm").asString(""));
         } else {
-            changes.forEach(c -> log.info("realm rapproché de l'export : {}", c));
+            changes.forEach(c -> log.info("realm reconciled from the export: {}", c));
         }
         return changes;
     }
@@ -132,16 +132,16 @@ public class KeycloakRealmSync implements SmartLifecycle {
     @Override
     public void start() {
         if (!enabled()) {
-            log.info("realm : réconciliation depuis l'export coupée (keycloak.realm-sync.file vide)");
+            log.info("realm: reconciliation from the export disabled (keycloak.realm-sync.file empty)");
             return;
         }
-        log.info("realm : réconciliation depuis {} toutes les {} (leader seulement) ; URL de console admises par {} dans chaque realm : {}",
+        log.info("realm: reconciliation from {} every {} (leader only); console URLs allowed by {} in every realm: {}",
                 this.file, this.interval, this.uiClientId, this.consoleUrls);
         this.loop = Flux.interval(Duration.ofSeconds(20), this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> Blocking.call(() -> syncOnce(admin()))
                         .onErrorResume(e -> {
-                            log.warn("realm : réconciliation impossible ce tour-ci : {}", e.toString());
+                            log.warn("realm: reconciliation impossible this round: {}", e.toString());
                             return Mono.empty();
                         }), 1)
                 .subscribe();

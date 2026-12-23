@@ -118,7 +118,7 @@ public class InfrastructureHandlerTests extends BaseHanderTests {
         infrastructureMetadata.set("hint", "example");
         infrastructure.setMetadata(infrastructureMetadata);
         when(this.infrastructureManagerInputPort.findInfrastructures(this.tenant)).thenReturn(Flux.just(infrastructure));
-        // la vue Internal est celle de l'administrateur de la PLATEFORME (2026-10-03), plus de tout jeton du realm admin
+        // the Internal view is that of the PLATFORM administrator (2026-10-03), no longer of any token of the admin realm
         when(this.rbacService.isPlatformAdministrator()).thenReturn(reactor.core.publisher.Mono.just(true));
 
         // When
@@ -142,7 +142,7 @@ public class InfrastructureHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("un jeton du realm admin qui n'est PAS l'administrateur de la plateforme (une Application) : vue Public")
+    @DisplayName("a token of the admin realm that is NOT the platform administrator (an Application): Public view")
     public void findInfrastructures_json_adminRealmButNotThePlatform() {
         Infrastructure infrastructure = new Infrastructure();
         infrastructure.setId("my-id");

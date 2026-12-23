@@ -37,10 +37,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Le noyau d'une session (ADR 0042 §5) : {@code POST http://ws-<sig40>.<namespace de l'infrastructure>.svc:8080/execute}
- * (le même amont que le relais des espaces, {@code platform.workspace.upstream}), avec
- * {@code Authorization: token <identifiant dérivé de l'espace>} — le jeton de l'utilisateur ne quitte
- * jamais graal-api. Le délai HTTP suit celui de la cellule, plus une marge.
+ * The kernel of a session (ADR 0042 §5): {@code POST http://ws-<sig40>.<infrastructure
+ * namespace>.svc:8080/execute} (the same upstream as the workspace relay, {@code
+ * platform.workspace.upstream}), with {@code Authorization: token <credential derived from the workspace>} —
+ * the user's token never leaves graal-api. The HTTP timeout follows that of the cell, plus a margin.
  */
 @Slf4j
 @Component
@@ -53,7 +53,7 @@ public class KubernetesKernelAdapter implements KernelAdapter {
     private final String upstream;
     private WebClient client;
     private final JsonMapper json = JsonMapper.builder().build();
-    /** Le namespace de l'infrastructure de l'espace (2026-10-26) ; absent (tests à la main) : celui des runs. */
+    /** The namespace of the workspace's infrastructure (2026-10-26); absent (hand-built tests): that of the runs. */
     private RelayNamespaces relayNamespaces;
 
     @Autowired
@@ -70,8 +70,8 @@ public class KubernetesKernelAdapter implements KernelAdapter {
     }
 
     /**
-     * Noyau d'un espace de travail du locataire, joint par graal-api : client instrumenté (span client,
-     * traceparent), comme les runs qui reçoivent déjà TRACEPARENT. Facultatif (tests à la main).
+     * Kernel of a tenant workspace, reached by graal-api: instrumented client (client span,
+     * traceparent), like the runs which already receive TRACEPARENT. Optional (hand-built tests).
      */
     @Autowired(required = false)
     public void setObservationRegistry(io.micrometer.observation.ObservationRegistry observationRegistry) {
@@ -86,7 +86,7 @@ public class KubernetesKernelAdapter implements KernelAdapter {
     @Override
     public Mono<SessionResult> execute(Tenant tenant, Workspace workspace, String code, int timeoutSeconds) {
         if (!this.keys.enabled()) {
-            // Sans la clé des espaces, aucun identifiant dérivé : 501 comme les espaces eux-mêmes.
+            // Without the workspaces key, no derived credential: 501 like the workspaces themselves.
             return Mono.error(new graal.systems.core.FeatureDisabledException(WorkspaceKeys.FEATURE));
         }
         Mono<String> namespace = this.relayNamespaces == null ? Mono.just(this.namespaces.getRunNamespace(tenant))
@@ -112,12 +112,12 @@ public class KubernetesKernelAdapter implements KernelAdapter {
                     if (response.statusCode().value() == 400) {
                         return Mono.error(StandardErrorCodes.SESSION_INVALID.wrapAsException(new String(bytes, java.nio.charset.StandardCharsets.UTF_8)));
                     }
-                    log.warn("Noyau de la session (espace {}) : {}", workspace.getId(), response.statusCode().value());
+                    log.warn("Kernel of the session (workspace {}): {}", workspace.getId(), response.statusCode().value());
                     return Mono.error(new ServiceUnavailableException("kernel"));
                 }))
                 .timeout(Duration.ofSeconds(timeoutSeconds + 30L))
                 .onErrorMap(e -> !(e instanceof graal.systems.core.InternalException), e -> {
-                    log.warn("Noyau de la session (espace {}) injoignable : {}", workspace.getId(), e.toString());
+                    log.warn("Kernel of the session (workspace {}) unreachable: {}", workspace.getId(), e.toString());
                     return new ServiceUnavailableException("kernel");
                 });
     }

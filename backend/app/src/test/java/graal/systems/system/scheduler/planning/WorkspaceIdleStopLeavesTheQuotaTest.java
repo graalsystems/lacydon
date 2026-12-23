@@ -37,10 +37,10 @@ import java.time.Instant;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * SEC-12 × dette 58 (2026-10-06) : un espace arrêté pour INACTIVITÉ sort de la somme des ressources de
- * son locataire. Le balayage ({@link WorkspaceIdleSweeper}) passe par le VRAI {@link WorkspaceManager} :
- * {@code stopWorkspace} arrête le Deployment, PUIS pose {@code workspace.stopped} — la colonne que lit
- * {@code ResourceUsageManager} pour {@code runs.cpu.max} et {@code runs.memory.max}.
+ * SEC-12 × debt 58 (2026-10-06): a workspace stopped for INACTIVITY leaves its tenant's resource
+ * sum. The sweep ({@link WorkspaceIdleSweeper}) goes through the REAL {@link WorkspaceManager}:
+ * {@code stopWorkspace} stops the Deployment, THEN sets {@code workspace.stopped} — the column read by
+ * {@code ResourceUsageManager} for {@code runs.cpu.max} and {@code runs.memory.max}.
  */
 class WorkspaceIdleStopLeavesTheQuotaTest {
 
@@ -48,7 +48,7 @@ class WorkspaceIdleStopLeavesTheQuotaTest {
     static final Duration AFTER = Duration.ofHours(2);
 
     @Test
-    @DisplayName("l'arrêt sur inactivité pose stopped = true après l'arrêt du Deployment")
+    @DisplayName("the idle stop sets stopped = true after stopping the Deployment")
     void anIdleStoppedWorkspaceIsMarkedStopped() {
         WorkspaceRepositoryAdapter workspaces = Mockito.mock(WorkspaceRepositoryAdapter.class);
         WorkspaceSchedulerAdapter scheduler = Mockito.mock(WorkspaceSchedulerAdapter.class);
@@ -68,7 +68,7 @@ class WorkspaceIdleStopLeavesTheQuotaTest {
         Mockito.when(workspaces.findRunningSince(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.empty());
         Mockito.when(scheduler.findStatus(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.just("running"));
         Mockito.when(scheduler.stop(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.empty());
-        // L'identité système porte tous les droits : le droit n'est pas le sujet ici.
+        // The system identity carries all permissions: permission is not the subject here.
         Mockito.when(rbac.doIfAnyPermissions(ArgumentMatchers.any(), ArgumentMatchers.anyList(), ArgumentMatchers.<Mono<Object>>any()))
                 .thenAnswer(inv -> inv.getArgument(2));
 

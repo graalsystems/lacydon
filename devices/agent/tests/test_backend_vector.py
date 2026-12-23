@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le backend et l'agent s'accordent sur la liste de clés signée (protocole §3.1).
+"""The backend and the agent agree on the signed list of keys (protocol §3.1).
 
-Le vecteur est produit par graal-api (EdgeKeysListTest) ; clés de TEST, sans valeur.
+The vector is produced by graal-api (EdgeKeysListTest); TEST keys, without value.
 """
 
 from __future__ import annotations
@@ -19,8 +19,8 @@ VECTOR = (
 )
 
 
-@pytest.mark.skipif(not VECTOR.exists(), reason="vecteur du backend absent (dépôt partiel)")
-def test_la_liste_signee_par_le_backend_est_acceptee_par_l_agent():
+@pytest.mark.skipif(not VECTOR.exists(), reason="backend vector missing (partial repository)")
+def test_list_signed_by_backend_is_accepted_by_agent():
     v = json.loads(VECTOR.read_text())
     trusted = {
         kid: serialization.load_pem_public_key(pem.encode()) for kid, pem in v["trusted"].items()

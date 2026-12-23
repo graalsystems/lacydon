@@ -20,9 +20,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Pas de dérive silencieuse entre la base et Keycloak (2026-10-05) : un PATCH qui change ce que Keycloak porte
- * (nom affiché, identifiant ou secret client) lui est reporté d'abord ; s'il échoue, rien n'est écrit ; le type
- * ne se change pas en place ; un PATCH de la seule description ne sollicite pas Keycloak.
+ * No silent drift between the database and Keycloak (2026-10-05): a PATCH that changes what Keycloak carries
+ * (display name, client id or secret) is carried over to it first; if it fails, nothing is written; the type
+ * cannot be changed in place; a PATCH of the description alone does not call Keycloak.
  */
 class IdentityProviderKeycloakSyncTest {
 
@@ -48,7 +48,7 @@ class IdentityProviderKeycloakSyncTest {
         idp.setName(name);
         idp.setClientId(clientId);
         idp.setClientSecret(secret);
-        // F8.8 (2026-10-10) : un OIDC exige sa découverte (ou ses URL) pour être créé.
+        // F8.8 (2026-10-10): an OIDC requires its discovery (or its URLs) to be created.
         graal.systems.core.Metadata metadata = new graal.systems.core.Metadata();
         metadata.set("discovery_url", "https://idp.example/.well-known/openid-configuration");
         idp.setMetadata(metadata);
@@ -58,7 +58,7 @@ class IdentityProviderKeycloakSyncTest {
     @Test
     void aDescriptionOnlyPatchDoesNotCallKeycloak() {
         IdentityProvider after = idp("n", "c", null);
-        after.setDescription("décrit");
+        after.setDescription("described");
         StepVerifier.create(this.manager.updateIdentityProvider(this.tenant, idp("n", "c", "s"), after)).expectNextCount(1).verifyComplete();
         verify(this.keycloak, never()).updateIdentityProvider(any(), any());
     }
@@ -75,7 +75,7 @@ class IdentityProviderKeycloakSyncTest {
     void aKeycloakFailureWritesNothing() {
         when(this.keycloak.updateIdentityProvider(any(), any())).thenReturn(Mono.error(
                 graal.systems.iam.StandardErrorCodes.IDENTITY_PROVIDER_UPDATE_FAILED.wrapAsException("idp-1")));
-        StepVerifier.create(this.manager.updateIdentityProvider(this.tenant, idp("n", "c", "s"), idp("renommé", "c", null)))
+        StepVerifier.create(this.manager.updateIdentityProvider(this.tenant, idp("n", "c", "s"), idp("renamed", "c", null)))
                 .expectErrorMatches(e -> e.getMessage().contains("IDENTITY_PROVIDER_UPDATE_FAILED")).verify();
         verify(this.local, never()).updateIdentityProvider(any(), any());
     }
@@ -94,16 +94,16 @@ class IdentityProviderKeycloakSyncTest {
     void aFailedDatabaseWriteRemovesTheKeycloakProvider() {
         when(this.keycloak.createIdentityProvider(any(), any())).thenAnswer(call -> Mono.just(call.getArgument(1)));
         when(this.keycloak.deleteIdentityProvider(any(), any())).thenReturn(Mono.empty());
-        when(this.local.createIdentityProvider(any(), any())).thenReturn(Mono.error(new IllegalStateException("base indisponible")));
+        when(this.local.createIdentityProvider(any(), any())).thenReturn(Mono.error(new IllegalStateException("base unavailable")));
         StepVerifier.create(this.manager.createIdentityProvider(this.tenant, idp("n", "c", "s")))
-                .expectErrorMessage("base indisponible").verify();
+                .expectErrorMessage("base unavailable").verify();
         verify(this.keycloak).deleteIdentityProvider(any(), any());
     }
 
     @Test
     void aMissingClientSecretIsNamedBeforeKeycloak() {
         StepVerifier.create(this.manager.createIdentityProvider(this.tenant, idp("n", "c", null)))
-                // F8.8 : le manque est nommé par le contrôle de forme du type (400 IDENTITY_PROVIDER_INVALID).
+                // F8.8: what is missing is named by the type's shape check (400 IDENTITY_PROVIDER_INVALID).
                 .expectErrorMatches(e -> e.getMessage().contains("IDENTITY_PROVIDER_INVALID") && e.getMessage().contains("client_secret")).verify();
         verify(this.keycloak, never()).createIdentityProvider(any(), any());
     }

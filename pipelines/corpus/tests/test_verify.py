@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""verify : les manifestes contre `GET /documents/stats`."""
+"""verify: the manifests against `GET /documents/stats`."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def test_drift_is_detected_and_named(env: Env) -> None:
     seed_sharepoint(env.graph)
     confluence(env)
     sharepoint(env)
-    # Quelqu'un expire deux documents directement dans le magasin.
+    # Somebody expires two documents directly in the store.
     for path in list(env.ecphoria.active())[:2]:
         env.ecphoria.docs()[path]["active"] = False
     summary = run_verify(env.runtime("", ""))
@@ -76,7 +76,7 @@ def test_documents_never_loaded_are_not_expected(env: Env) -> None:
     seed_confluence(env.confluence)
     from graal_corpus.extract import run_extract
 
-    run_extract(env.runtime("confluence", "ENG"))  # extrait mais ni nettoyé ni chargé
+    run_extract(env.runtime("confluence", "ENG"))  # extracted but neither cleaned nor loaded
     assert verify(env)["manifest_documents"] == 0
 
 
@@ -92,13 +92,13 @@ def test_restricted_agrees_after_a_complete_load(env: Env) -> None:
     summary = run_verify(env.runtime("", ""))
     assert summary["drift"] == [] and summary["exit_code"] == 0
     assert summary["manifest_restricted"] == summary["store_restricted"]
-    assert summary["manifest_restricted"] > 0  # le scénario porte bien des restrictions
+    assert summary["manifest_restricted"] > 0  # the scenario does carry restrictions
 
 
 def test_restricted_gap_is_a_drift_like_any_other(env: Env) -> None:
     seed_confluence(env.confluence)
     confluence(env)
-    # Quelqu'un ouvre un document directement dans le magasin : le total ne bouge pas.
+    # Somebody opens a document directly in the store: the total does not move.
     target = _restricted_paths(env)[0]
     env.ecphoria.docs()[target]["acl"] = None
     summary = run_verify(env.runtime("", ""))
@@ -111,7 +111,7 @@ def test_restricted_gap_is_a_drift_like_any_other(env: Env) -> None:
 def test_an_empty_acl_counts_as_restricted(env: Env) -> None:
     seed_confluence(env.confluence)
     confluence(env)
-    env.confluence.add_group("g-ghost", "disparu", None)  # illisible : la page se ferme
+    env.confluence.add_group("g-ghost", "disparu", None)  # unreadable: the page closes
     env.confluence.restrict("1005", groups=["g-ghost"])
     refresh(env, "confluence", "ENG")
     rt = env.runtime("", "")
@@ -129,13 +129,13 @@ def test_an_empty_acl_counts_as_restricted(env: Env) -> None:
 
 
 def test_restricted_counts_the_loaded_acl_not_the_manifest_one(env: Env) -> None:
-    """Le manifeste peut être en avance sur le magasin tant que `load` n'a pas tourné."""
+    """The manifest may be ahead of the store as long as `load` has not run."""
     seed_confluence(env.confluence)
     confluence(env)
     rt = env.runtime("confluence", "ENG")
     manifest = Manifest.load(rt.store, "confluence", "ENG")
     entry = next(e for e in manifest.live().values() if e["acl"] is not None)
-    entry["acl"] = None  # ACL calculée, pas encore chargée
+    entry["acl"] = None  # ACL computed, not yet loaded
     manifest.save(rt.store)
     summary = run_verify(env.runtime("", ""))
     assert summary["drift"] == [] and summary["exit_code"] == 0
@@ -146,13 +146,13 @@ def test_container_scope_does_not_compare_restricted(env: Env) -> None:
     confluence(env)
     env.ecphoria.docs()[_restricted_paths(env)[0]]["acl"] = None
     assert verify(env)["drift"] == [] and verify(env)["exit_code"] == 0
-    assert run_verify(env.runtime("", ""))["exit_code"] == 3  # sans périmètre : vu
+    assert run_verify(env.runtime("", ""))["exit_code"] == 3  # without scope: seen
 
 
 def test_a_reader_key_view_fails_clearly_instead_of_reporting_drift(env: Env) -> None:
     seed_confluence(env.confluence)
     confluence(env)
     rt = env.runtime("", "", ECPHORIA_API_KEY="reader-key")
-    with pytest.raises(ConfigError, match="clé de lecture seule"):
+    with pytest.raises(ConfigError, match="read-only key"):
         run_verify(rt)
     assert run_stage("verify", run_verify, runtime=rt, needs_target=False) == 2

@@ -33,64 +33,72 @@ public interface DataWarehouseRepositoryAdapter {
     Flux<DataWarehouse> findAllDataWarehouses(Tenant tenant);
 
     /**
-     * ADR 0100 §4 : les entrepôts GÉRÉS du locataire déployés sur une infrastructure et non arrêtés — leurs pods
-     * comptent dans {@code runs.cpu.max} / {@code runs.memory.max} (le filtre par moteur est celui de l'appelant).
+     * ADR 0100 §4: the tenant's MANAGED warehouses deployed on an infrastructure and not stopped — their pods
+     * count in {@code runs.cpu.max} / {@code runs.memory.max} (filtering by engine is up to the caller).
      */
     default Flux<DataWarehouse> findRunningManagedDataWarehouses(Tenant tenant) {
         return Flux.empty();
     }
 
-    /** Vrai si l'entrepôt est noté arrêté ({@code POST …/stop} réussi) ; vide si la ligne n'existe pas. */
+    /** True if the warehouse is recorded as stopped (successful {@code POST …/stop}); empty if the row does not exist. */
     default Mono<Boolean> isDataWarehouseStopped(Tenant tenant, String id) {
         return Mono.just(false);
     }
 
-    /** Note l'état VOULU : arrêté après un arrêt réussi, en marche avant une reprise. */
+    /** Records the DESIRED state: stopped after a successful stop, running before a resume. */
     default Mono<Void> markDataWarehouseStopped(Tenant tenant, String id, boolean stopped) {
         return Mono.empty();
     }
 
     /**
-     * L'identifiant du secret TENU (coffre du locataire, {@code HeldSecrets#DATAWAREHOUSE_MIGRATION_LABEL}) du compte de
-     * migration d'une base gérée (ADR 0100, addendum du 2026-11-12) ; vide si la base n'en a pas encore (créée avant lui :
-     * posé à son prochain {@code start}) ou si la ligne n'existe pas. Colonne jamais lue d'un corps de requête ni rendue.
+     * The id of the HELD secret (tenant vault, {@code HeldSecrets#DATAWAREHOUSE_MIGRATION_LABEL}) of the
+     * migration account of a managed database (ADR 0100, addendum of 2026-11-12); empty if the database does not
+     * have one yet (created before it: set at its next {@code start}) or if the row does not exist. Column never
+     * read from a request body or returned.
      */
     default Mono<String> findMigrationSecretId(Tenant tenant, String id) {
         return Mono.empty();
     }
 
     /**
-     * Pose l'identifiant SEULEMENT s'il n'y en a pas encore (deux reprises concurrentes : une seule gagne) ; vrai si cette
-     * écriture l'a posé.
+     * Sets the id ONLY if there is none yet (two concurrent resumes: only one wins); true if this
+     * write set it.
      */
     default Mono<Boolean> setMigrationSecretIdIfAbsent(Tenant tenant, String id, String secretId) {
         return Mono.just(false);
     }
 
-    /** Vide la colonne SEULEMENT si elle vaut encore {@code expected} (son secret tenu a disparu) ; vrai si cette écriture l'a vidée. */
+    /**
+     * Clears the column ONLY if it still equals {@code expected} (its held secret has disappeared); true if this
+     * write cleared it.
+     */
     default Mono<Boolean> clearMigrationSecretId(Tenant tenant, String id, String expected) {
         return Mono.just(false);
     }
 
-    /** La génération du secret du Trino dédié (0 à la création) ; vide si l'entrepôt n'existe pas. */
+    /** The generation of the dedicated Trino's secret (0 at creation); empty if the warehouse does not exist. */
     default Mono<Integer> engineSecretGeneration(Tenant tenant, String id) {
         return Mono.just(0);
     }
 
-    /** Monte la génération (l'ancien secret du moteur cesse de valoir) et rend la nouvelle ; vide si l'entrepôt n'existe pas. */
+    /**
+     * Raises the generation (the engine's old secret stops being valid) and returns the new one; empty if the
+     * warehouse does not exist.
+     */
     default Mono<Integer> rotateEngineSecretGeneration(Tenant tenant, String id) {
         return Mono.just(0);
     }
 
     /**
-     * Monte la génération SEULEMENT si elle vaut encore {@code expected} (rotation d'un moteur en marche, revue du
-     * 2026-11-11) et rend la nouvelle ; vide si elle a changé entre-temps (une autre rotation) ou si l'entrepôt n'existe pas.
+     * Raises the generation ONLY if it still equals {@code expected} (rotation of a running engine, review of
+     * 2026-11-11) and returns the new one; empty if it changed in the meantime (another rotation) or if the
+     * warehouse does not exist.
      */
     default Mono<Integer> rotateEngineSecretGenerationFrom(Tenant tenant, String id, int expected) {
         return Mono.just(expected + 1);
     }
 
-    /** Remet la génération à {@code to} si elle vaut {@code from} (rotation dont le Secret n'a pas pu être réécrit). */
+    /** Puts the generation back to {@code to} if it equals {@code from} (rotation whose Secret could not be rewritten). */
     default Mono<Void> restoreEngineSecretGeneration(Tenant tenant, String id, int from, int to) {
         return Mono.empty();
     }

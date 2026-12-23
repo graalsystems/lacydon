@@ -9,9 +9,9 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Le JSON d'un déclencheur (contrat, schéma {@code Trigger}, 2026-10-10), en snake_case. Le secret
- * d'un webhook n'est rendu qu'à la création et à la rotation ({@code NON_EMPTY} : absent ailleurs),
- * et ne se pose jamais par le corps.
+ * The JSON of a trigger (contract, {@code Trigger} schema, 2026-10-10), in snake_case. The secret
+ * of a webhook is only returned at creation and rotation ({@code NON_EMPTY}: absent elsewhere),
+ * and is never set through the body.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public abstract class TriggerMixin {

@@ -25,8 +25,8 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Lot L1 (ADR 0083 §1) : {@code <clé>-pull} porte une {@code ownerReference} vers le Job, contre un
- * apiserver simulé. Sans elle, le ramasse-miettes ne l'emporterait pas avec le run (règle 9).
+ * Lot L1 (ADR 0083 §1): {@code <key>-pull} carries an {@code ownerReference} to the Job, against a
+ * mock apiserver. Without it, the garbage collector would not remove it with the run (rule 9).
  */
 class RegistryPullSecretOwnerTest {
 
@@ -63,7 +63,7 @@ class RegistryPullSecretOwnerTest {
     }
 
     @Test
-    @DisplayName("<cle>-pull : dockerconfigjson, ownerReference vers le Job (nom, uid, kind), etiquettes du run")
+    @DisplayName("<key>-pull: dockerconfigjson, ownerReference to the Job (name, uid, kind), run labels")
     void pullSecretIsOwnedByTheJob() throws Exception {
         io.fabric8.kubernetes.api.model.batch.v1.Job owner = new JobBuilder().withNewMetadata().withName("runkey-job")
                 .withUid("uid-123").endMetadata().build();
@@ -89,7 +89,7 @@ class RegistryPullSecretOwnerTest {
     }
 
     @Test
-    @DisplayName("sans proprietaire (Job sans uid) : aucun Secret n'est cree, jamais un Secret orphelin")
+    @DisplayName("without an owner (Job without uid): no Secret is created, never an orphan Secret")
     void noOwnerNoSecret() {
         RegistryPullSecret.create(this.client, tenant(), job(), "run-1", NAMESPACE, "runkey",
                 new JobBuilder().withNewMetadata().withName("runkey-job").endMetadata().build(),

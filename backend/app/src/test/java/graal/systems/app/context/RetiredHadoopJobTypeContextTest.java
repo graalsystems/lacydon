@@ -21,9 +21,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * L'ancien type de job {@code hadoop} (bridge du legacy, jetons du run écrits dans le journal) est retiré par
- * l'ADR 0105, lot H0 : créer, modifier ou lancer un tel job répond 501 {@code feature_disabled}
- * ({@code job-type/hadoop}), et rien n'est écrit ; un job déjà en base se relit toujours (le schéma reste au contrat).
+ * The old {@code hadoop} job type (legacy bridge, run tokens written to the log) is removed by
+ * ADR 0105, lot H0: creating, modifying or launching such a job answers 501 {@code feature_disabled}
+ * ({@code job-type/hadoop}), and nothing is written; a job already in the database can still be read (the
+ * schema remains in the contract).
  */
 class RetiredHadoopJobTypeContextTest extends FullContextTest {
 
@@ -42,7 +43,7 @@ class RetiredHadoopJobTypeContextTest extends FullContextTest {
         FullContext.seedTwoTenants();
         FullContext.sql("insert into s_system.job(id, identity_id, scope, tenant_id, project_id, created, description, max_retries, metadata, labels, "
                 + "name, notifications, libraries, secrets, options, parameters, schedule, timeout_seconds, updated, owner, is_continuous) values "
-                + "('" + this.job + "', '" + FullContext.IDENTITY_A + "', 'user', '" + TENANT_A + "', 'c7-projet-a', now(), 'd', 0, '{}', '{}', "
+                + "('" + this.job + "', '" + FullContext.IDENTITY_A + "', 'user', '" + TENANT_A + "', 'c7-project-a', now(), 'd', 0, '{}', '{}', "
                 + "'" + this.job + "', '{}', '[]', '[]', '{\"type\":\"hadoop\",\"command\":\"true\"}', '[]', null, 0, now(), 'c7-user-a', false)",
                 "insert into s_system.infrastructure(id, tenant_id, type, location, country, name, description, target, labels, "
                         + "created, updated, allowed_instance_types, metadata, locked) values "
@@ -54,7 +55,7 @@ class RetiredHadoopJobTypeContextTest extends FullContextTest {
     void clean() {
         FullContext.sql("delete from s_system.run where job_id = '" + this.job + "'",
                 "delete from s_system.job where id = '" + this.job + "' or name = '" + this.created + "'",
-                // base partagée : une infrastructure « admin » de A laissée là ferait échouer le ménage d'autres tests
+                // shared database: an "admin" infrastructure of A left there would make the cleanup of other tests fail
                 "delete from s_system.infrastructure where id = '" + INFRA_A + "'");
     }
 
@@ -68,9 +69,9 @@ class RetiredHadoopJobTypeContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("créer un job hadoop : 501 job-type/hadoop, aucune ligne écrite")
+    @DisplayName("create a hadoop job: 501 job-type/hadoop, no row written")
     void creationIsRefused() {
-        EntityExchangeResult<String> r = this.client.post().uri("/api/v1/projects/c7-projet-a/jobs")
+        EntityExchangeResult<String> r = this.client.post().uri("/api/v1/projects/c7-project-a/jobs")
                 .accept(JOB).contentType(JOB).header("X-Tenant", TENANT_A).header("Authorization", token())
                 .bodyValue("{\"name\":\"" + this.created + "\",\"options\":{\"type\":\"hadoop\",\"command\":\"true\"}}")
                 .exchange().expectBody(String.class).returnResult();
@@ -79,18 +80,18 @@ class RetiredHadoopJobTypeContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("modifier un job hadoop déjà en base : 501, la description ne change pas")
+    @DisplayName("modify a hadoop job already in the database: 501, the description does not change")
     void updateIsRefused() {
         EntityExchangeResult<String> r = this.client.patch().uri("/api/v1/jobs/" + this.job).accept(JOB).contentType(PATCH)
                 .header("X-Tenant", TENANT_A).header("Authorization", token())
-                .bodyValue("[{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"modifié\"}]")
+                .bodyValue("[{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"modified\"}]")
                 .exchange().expectBody(String.class).returnResult();
         assertRetired(r);
         assertThat(FullContext.queryString("select description from s_system.job where id = '" + this.job + "'")).isEqualTo("d");
     }
 
     @Test
-    @DisplayName("lancer un job hadoop déjà en base : 501, aucun run")
+    @DisplayName("run a hadoop job already in the database: 501, no run")
     void runIsRefused() {
         EntityExchangeResult<String> r = this.client.post().uri("/api/v1/jobs/" + this.job + "/runs").accept(JOBRUN).contentType(JOBRUN)
                 .header("X-Tenant", TENANT_A).header("Authorization", token())
@@ -101,7 +102,7 @@ class RetiredHadoopJobTypeContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("lire un job hadoop déjà en base : toujours 200")
+    @DisplayName("read a hadoop job already in the database: still 200")
     void readStillWorks() {
         EntityExchangeResult<String> r = this.client.get().uri("/api/v1/jobs/" + this.job).accept(JOB)
                 .header("X-Tenant", TENANT_A).header("Authorization", token())

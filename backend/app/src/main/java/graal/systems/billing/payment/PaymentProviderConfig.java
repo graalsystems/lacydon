@@ -15,14 +15,14 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 
 /**
- * Les fournisseurs de paiement (ADR 0036) : le manuel, toujours ; Stripe, sous condition
- * ({@code stripe.StripeConfiguration}). Importée avec le stockage de la facturation
- * ({@code EngagementModule.BillingExtensionsJdbcBillingStorage}, drapeau
- * {@code graal.billing.jdbc-billing-storage.enabled}) : le fournisseur manuel écrit ses mandats en base.
+ * The payment providers (ADR 0036): the manual one, always; Stripe, conditionally
+ * ({@code stripe.StripeConfiguration}). Imported with the billing storage
+ * ({@code EngagementModule.BillingExtensionsJdbcBillingStorage}, flag
+ * {@code graal.billing.jdbc-billing-storage.enabled}): the manual provider writes its mandates to the database.
  */
 @Configuration
-// BillingProperties ici aussi : le domaine de la facturation peut être coupé par son drapeau
-// (graal.billing.domain.enabled) sans que ce stockage le soit. Un second enregistrement est sans effet.
+// BillingProperties here too: the billing domain can be turned off by its flag
+// (graal.billing.domain.enabled) without this storage being turned off. A second registration has no effect.
 @org.springframework.boot.context.properties.EnableConfigurationProperties(graal.systems.billing.domain.BillingProperties.class)
 @ComponentScan(basePackageClasses = PaymentProviderConfig.class,
         excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))

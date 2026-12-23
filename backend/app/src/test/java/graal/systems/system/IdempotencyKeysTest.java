@@ -18,20 +18,20 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** L'en-tête {@code Idempotency-Key} : bornes de la clé, empreinte de ce qu'elle désigne. */
+/** The {@code Idempotency-Key} header: bounds of the key, fingerprint of what it designates. */
 class IdempotencyKeysTest {
 
     @Test
-    @DisplayName("absent : pas de clé ; un UUID ou un identifiant de demande passe")
+    @DisplayName("absent: no key; a UUID or a request identifier passes")
     void absentOrReasonable() {
         assertThat(IdempotencyKeys.parse(null)).isEmpty();
         assertThat(IdempotencyKeys.parse(List.of())).isEmpty();
         assertThat(IdempotencyKeys.parse(List.of("0b6c1c2e-5d5e-4d0e-8a3b-6c0c3f1a9e11"))).contains("0b6c1c2e-5d5e-4d0e-8a3b-6c0c3f1a9e11");
-        assertThat(IdempotencyKeys.parse(List.of("  demande:org/p-42:attempt-1  "))).contains("demande:org/p-42:attempt-1");
+        assertThat(IdempotencyKeys.parse(List.of("  request:org/p-42:attempt-1  "))).contains("request:org/p-42:attempt-1");
     }
 
     @Test
-    @DisplayName("vide, avec espace, non ASCII, répétée ou de 256 caractères : 400 INVALID_IDEMPOTENCY_KEY")
+    @DisplayName("empty, with a space, non-ASCII, repeated or of 256 characters: 400 INVALID_IDEMPOTENCY_KEY")
     void invalidKeysAreRefused() {
         for (List<String> bad : List.of(List.of(""), List.of("   "), List.of("a b"), List.of("clé"), List.of("a\tb"),
                 List.of("x".repeat(256)), List.of("a", "b"))) {
@@ -43,7 +43,7 @@ class IdempotencyKeysTest {
     }
 
     @Test
-    @DisplayName("l'empreinte distingue les parties sans ambiguïté et traite null comme vide")
+    @DisplayName("the fingerprint distinguishes the parts unambiguously and treats null as empty")
     void fingerprintIsUnambiguous() {
         assertThat(IdempotencyKeys.fingerprint("job-1", "ref")).isEqualTo(IdempotencyKeys.fingerprint("job-1", "ref"));
         assertThat(IdempotencyKeys.fingerprint("job-1", "ref")).isNotEqualTo(IdempotencyKeys.fingerprint("job-2", "ref"));
@@ -54,7 +54,7 @@ class IdempotencyKeysTest {
     }
 
     @Test
-    @DisplayName("la conservation annoncée au contrat est de 24 heures")
+    @DisplayName("the retention announced in the contract is 24 hours")
     void retentionIsTwentyFourHours() {
         assertThat(IdempotencyKeys.RETENTION).isEqualTo(java.time.Duration.ofHours(24));
     }

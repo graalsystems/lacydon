@@ -43,13 +43,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
- * Audit R3.6 : deux {@link RunEventWatcher} — deux élections par verrou consultatif, deux bus —
- * sur la MÊME base PostgreSQL, comme deux pods. UN SEUL ouvre des watches ; à sa démission,
- * l'autre les reprend ; un run lancé sur le non-leader fait ouvrir le watch par le leader.
+ * Audit R3.6: two {@link RunEventWatcher} — two advisory-lock elections, two buses —
+ * on the SAME PostgreSQL database, like two pods. ONLY ONE opens watches; when it resigns,
+ * the other takes them over; a run launched on the non-leader makes the leader open the watch.
  *
- * <p>Kubernetes est simulé (aucun client) : on observe quelles infrastructures chaque réplique
- * SUIT, pas les événements eux-mêmes — leur traduction est éprouvée ailleurs, et leur idempotence
- * tient à la contrainte {@code event_3_constraint_1}.</p>
+ * <p>Kubernetes is mocked (no client): we observe which infrastructures each replica
+ * FOLLOWS, not the events themselves — their translation is tested elsewhere, and their idempotence
+ * relies on the {@code event_3_constraint_1} constraint.</p>
  */
 class RunEventWatcherLeadershipTest {
 
@@ -64,7 +64,7 @@ class RunEventWatcherLeadershipTest {
     }
 
     @AfterEach
-    void fermer() throws Exception {
+    void shutDown() throws Exception {
         this.watchers.forEach(RunEventWatcher::stop);
         for (AutoCloseable c : this.opened) {
             c.close();
@@ -79,7 +79,7 @@ class RunEventWatcherLeadershipTest {
         return infrastructure;
     }
 
-    /** Un « pod » : son élection, son bus, son watcher. */
+    /** A "pod": its election, its bus, its watcher. */
     private record Pod(RunEventWatcher watcher, PostgresLeaderElection election) {
         Set<String> watched() {
             return this.watcher.watchedInfrastructures();
@@ -95,7 +95,7 @@ class RunEventWatcherLeadershipTest {
         this.opened.add(bus);
 
         KubernetesClientFactory clients = Mockito.mock(KubernetesClientFactory.class);
-        // Aucun client : la boucle échoue, attend, réessaie — elle reste INSCRITE, c'est ce qu'on observe.
+        // No client: the loop fails, waits, retries — it stays REGISTERED, which is what we observe.
         when(clients.getKubernetesClientFromCache(any())).thenReturn(Mono.empty());
         TenantRegistryAdapter tenants = Mockito.mock(TenantRegistryAdapter.class);
         Tenant admin = new Tenant();
@@ -114,7 +114,7 @@ class RunEventWatcherLeadershipTest {
     }
 
     @Test
-    @DisplayName("reprise après redémarrage : un run encore en cours sur l'infrastructure d'un LOCATAIRE est de nouveau suivi, sans nouveau run")
+    @DisplayName("resume after restart: a run still in progress on a TENANT's infrastructure is followed again, without a new run")
     void inFlightRunOnATenantInfrastructureIsWatchedAgain() throws Exception {
         PostgresLeaderElection election = new PostgresLeaderElection("run-watcher", 0x7465737400000058L, db.connections("pod-r-leader"), Duration.ofMillis(200));
         election.start();
@@ -125,60 +125,60 @@ class RunEventWatcherLeadershipTest {
         KubernetesClientFactory clients = Mockito.mock(KubernetesClientFactory.class);
         when(clients.getKubernetesClientFromCache(any())).thenReturn(Mono.empty());
 
-        Tenant locataire = new Tenant();
-        locataire.setId("orch-demo");
-        Tenant autre = new Tenant();
-        autre.setId("sans-run");
+        Tenant tenantRef = new Tenant();
+        tenantRef.setId("orch-demo");
+        Tenant another = new Tenant();
+        another.setId("without-run");
         TenantRegistryAdapter tenants = Mockito.mock(TenantRegistryAdapter.class);
-        when(tenants.findTenants()).thenReturn(Flux.just(locataire, autre));
+        when(tenants.findTenants()).thenReturn(Flux.just(tenantRef, another));
         when(tenants.findTenantById(anyString())).thenReturn(Mono.empty());
         InfrastructureRepositoryAdapter repository = Mockito.mock(InfrastructureRepositoryAdapter.class);
         when(repository.findInfrastructures(any())).thenReturn(Flux.empty());
-        when(repository.findInfrastructureById(eq(locataire), eq("infra-locataire"))).thenReturn(Mono.just(infrastructure("infra-locataire")));
+        when(repository.findInfrastructureById(eq(tenantRef), eq("infra-tenant"))).thenReturn(Mono.just(infrastructure("infra-tenant")));
         JobRepositoryAdapter runs = Mockito.mock(JobRepositoryAdapter.class);
-        JobRun enCours = new JobRun();
-        enCours.setId("run-avant-redemarrage");
-        enCours.setInfrastructureId("infra-locataire");
-        enCours.setStatus("running");
-        RunWithJob ligne = new RunWithJob();
-        ligne.setRun(enCours);
-        when(runs.findRunsOnInfrastructuresByStatuses(eq(locataire), eq(RunEventWatcher.IN_PROGRESS))).thenReturn(Flux.just(ligne, ligne));
-        when(runs.findRunsOnInfrastructuresByStatuses(eq(autre), any())).thenReturn(Flux.empty());
+        JobRun inProgress = new JobRun();
+        inProgress.setId("run-before-redemarrage");
+        inProgress.setInfrastructureId("infra-tenant");
+        inProgress.setStatus("running");
+        RunWithJob line = new RunWithJob();
+        line.setRun(inProgress);
+        when(runs.findRunsOnInfrastructuresByStatuses(eq(tenantRef), eq(RunEventWatcher.IN_PROGRESS))).thenReturn(Flux.just(line, line));
+        when(runs.findRunsOnInfrastructuresByStatuses(eq(another), any())).thenReturn(Flux.empty());
 
-        // scan-platform-infrastructures=false, comme la pile du smoke : seule la reprise peut l'ouvrir.
+        // scan-platform-infrastructures=false, like the smoke stack: only resumption can open it.
         RunEventWatcher watcher = new RunEventWatcher(clients, Mockito.mock(NamespaceUtils.class), tenants, repository,
                 Mockito.mock(EventManagerInputPort.class), election, bus, true, 3600, "", false);
         watcher.setJobRepositoryAdapter(runs);
         watcher.start();
         this.watchers.add(watcher);
 
-        await("le leader suit l'infrastructure du run en cours", Duration.ofSeconds(10), () -> watcher.watchedInfrastructures().contains("infra-locataire"));
-        assertThat(watcher.watchedInfrastructures()).containsExactly("infra-locataire");
+        await("the leader follows the infrastructure of the run in progress", Duration.ofSeconds(10), () -> watcher.watchedInfrastructures().contains("infra-tenant"));
+        assertThat(watcher.watchedInfrastructures()).containsExactly("infra-tenant");
     }
 
     @Test
-    @DisplayName("deux répliques : un seul watcher actif ; le leader parti, l'autre reprend les watches")
+    @DisplayName("two replicas: a single active watcher; once the leader is gone, the other takes over the watches")
     void onlyOneActiveWatcherThenFailover() throws Exception {
         this.infrastructures.add(infrastructure("infra-1"));
         Pod a = pod("pod-a");
         Pod b = pod("pod-b");
 
-        await("le leader suit infra-1", Duration.ofSeconds(10), () -> a.watched().contains("infra-1") || b.watched().contains("infra-1"));
+        await("the leader follows infra-1", Duration.ofSeconds(10), () -> a.watched().contains("infra-1") || b.watched().contains("infra-1"));
         Thread.sleep(800);
-        assertThat(a.watched().isEmpty() ^ b.watched().isEmpty()).as("UN SEUL watcher actif").isTrue();
+        assertThat(a.watched().isEmpty() ^ b.watched().isEmpty()).as("ONLY ONE active watcher").isTrue();
         Pod leader = a.watched().isEmpty() ? b : a;
         Pod other = leader == a ? b : a;
         assertThat(leader.election().isLeader()).isTrue();
         assertThat(other.election().isLeader()).isFalse();
 
-        // Le leader s'arrête (rollout, pod tué) : son verrou tombe, l'autre prend la main.
+        // The leader stops (rollout, pod killed): its lock drops, the other takes over.
         leader.election().close();
-        await("l'ancien leader a fermé ses watches", Duration.ofSeconds(10), () -> leader.watched().isEmpty());
-        await("l'autre réplique suit infra-1", Duration.ofSeconds(10), () -> other.watched().contains("infra-1"));
+        await("the former leader closed its watches", Duration.ofSeconds(10), () -> leader.watched().isEmpty());
+        await("the other replica follows infra-1", Duration.ofSeconds(10), () -> other.watched().contains("infra-1"));
     }
 
     @Test
-    @DisplayName("un run lancé sur le NON-leader : il n'ouvre rien lui-même, le leader ouvre le watch sans attendre la relecture")
+    @DisplayName("a run launched on the NON-leader: it opens nothing itself, the leader opens the watch without waiting for the re-read")
     void ensureWatchedOnTheFollowerReachesTheLeader() throws Exception {
         Pod a = pod("pod-c");
         Pod b = pod("pod-d");
@@ -188,11 +188,11 @@ class RunEventWatcherLeadershipTest {
         Thread.sleep(400);
         assertThat(leader.watched()).isEmpty();
 
-        // Une infrastructure créée juste avant le run (relecture périodique : 3600 s ici).
-        this.infrastructures.add(infrastructure("infra-neuve"));
-        follower.watcher().ensureWatched("infra-neuve", "infra-neuve", new KubernetesTarget());
+        // An infrastructure created just before the run (periodic reread: 3600 s here).
+        this.infrastructures.add(infrastructure("infra-new"));
+        follower.watcher().ensureWatched("infra-new", "infra-new", new KubernetesTarget());
 
-        await("le leader suit infra-neuve", Duration.ofSeconds(10), () -> leader.watched().contains("infra-neuve"));
-        assertThat(follower.watched()).as("le non-leader n'ouvre aucun watch").isEmpty();
+        await("the leader follows infra-new", Duration.ofSeconds(10), () -> leader.watched().contains("infra-new"));
+        assertThat(follower.watched()).as("the non-leader opens no watch").isEmpty();
     }
 }

@@ -21,25 +21,25 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Les spans MÉTIER de graal-api (F9.8, ADR 0053) : lancement d'un run, événement de run, soumission à
- * Kubernetes, tic des workflows, envoi d'une alerte, requête LLM.
+ * The BUSINESS spans of graal-api (F9.8, ADR 0053): run launch, run event, submission to
+ * Kubernetes, workflow tick, sending an alert, LLM request.
  *
- * <h2>Deux sortes d'attributs</h2>
+ * <h2>Two kinds of attributes</h2>
  * <ul>
- *   <li><strong>faible cardinalité</strong> ({@code lowCardinalityKeyValue}) : type de job, issue,
- *       canal… — les mêmes valeurs bornées que les métriques {@link GraalMeter} ;</li>
- *   <li><strong>forte cardinalité</strong> ({@code highCardinalityKeyValue}) : {@code run.id},
- *       {@code tenant.id}… — attributs du SPAN seulement, jamais d'une métrique.</li>
+ *   <li><strong>low cardinality</strong> ({@code lowCardinalityKeyValue}): job type, outcome,
+ *       channel… — the same bounded values as the {@link GraalMeter} metrics;</li>
+ *   <li><strong>high cardinality</strong> ({@code highCardinalityKeyValue}): {@code run.id},
+ *       {@code tenant.id}… — SPAN attributes only, never of a metric.</li>
  * </ul>
  *
- * <h2>Aucun compteur en double</h2>
- * <p>Boot transforme chaque observation en minuteur. Les noms d'ici commencent tous par
- * {@value #PREFIX} et {@code management.metrics.enable.graal.trace=false} (application.yml) refuse ces
- * minuteurs : les métriques sont celles du catalogue {@link GraalMeter}, les spans vont aux traces.</p>
+ * <h2>No duplicate counter</h2>
+ * <p>Boot turns each observation into a timer. The names here all start with
+ * {@value #PREFIX} and {@code management.metrics.enable.graal.trace=false} (application.yml) refuses those
+ * timers: the metrics are those of the {@link GraalMeter} catalog, the spans go to traces.</p>
  */
 public final class GraalObservations {
 
-    /** Le préfixe de toutes les observations métier ; leurs minuteurs sont coupés par configuration. */
+    /** The prefix of all business observations; their timers are turned off by configuration. */
     public static final String PREFIX = "graal.trace";
 
     public static final String RUN_LAUNCH = PREFIX + ".run.launch";
@@ -49,7 +49,7 @@ public final class GraalObservations {
     public static final String NOTIFICATION_SEND = PREFIX + ".notification.send";
     public static final String LLM_REQUEST = PREFIX + ".llm.request";
 
-    /** Attributs de span à forte cardinalité. */
+    /** High-cardinality span attributes. */
     public static final String RUN_ID = "graal.run.id";
     public static final String JOB_ID = "graal.job.id";
     public static final String TENANT_ID = "graal.tenant.id";
@@ -59,11 +59,11 @@ public final class GraalObservations {
     }
 
     /**
-     * Observe {@code source} : l'observation démarre à l'abonnement, enfant de celle du contexte Reactor
-     * (la requête HTTP, typiquement), et la remplace dans le contexte de {@code source} — les spans
-     * imbriqués et le {@code TRACEPARENT} d'un run s'y rattachent. {@code onValue} complète les attributs
-     * une fois la valeur connue (identifiant du run créé…) ; {@code beforeStop}, à la fin quelle qu'elle
-     * soit (type de job, issue).
+     * Observes {@code source}: the observation starts on subscription, child of that of the Reactor context
+     * (the HTTP request, typically), and replaces it in the context of {@code source} — nested
+     * spans and the {@code TRACEPARENT} of a run attach to it. {@code onValue} completes the attributes
+     * once the value is known (id of the created run…); {@code beforeStop}, at the end whatever it
+     * is (job type, outcome).
      */
     public static <T> Mono<T> observe(ObservationRegistry registry, String name, String contextualName,
                                       KeyValues low, KeyValues high, BiConsumer<Observation, T> onValue,
@@ -98,7 +98,7 @@ public final class GraalObservations {
         });
     }
 
-    /** Une action synchrone observée (envoi d'une alerte) ; l'exception est notée puis relancée. */
+    /** An observed synchronous action (sending an alert); the exception is recorded then rethrown. */
     public static void observe(ObservationRegistry registry, String name, String contextualName, KeyValues low,
                                KeyValues high, Runnable action) {
         if (registry == null || registry.isNoop()) {
@@ -112,7 +112,7 @@ public final class GraalObservations {
                 .observe(action);
     }
 
-    /** Une valeur d'attribut jamais nulle (Micrometer refuse {@code null}). */
+    /** An attribute value that is never null (Micrometer refuses {@code null}). */
     public static KeyValue kv(String key, String value) {
         return KeyValue.of(key, value == null || value.isBlank() ? GraalMeter.UNKNOWN : value);
     }

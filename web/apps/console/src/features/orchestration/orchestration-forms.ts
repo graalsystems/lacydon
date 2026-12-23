@@ -17,21 +17,21 @@ import type { FieldOption, FieldSpec, FormValues } from '@/components/patterns';
 import type { RunStatus } from '@/components/patterns';
 
 /**
- * Logique pure de l'orchestration côté console (2026-10-10), testée seule
- * (`orchestration-forms.test.ts`) : champs de planification partagés (infrastructure, fuseau,
- * rattrapage), reprises d'étape, backfills, déclencheurs, et l'extrait de signature d'un webhook.
- * Les valeurs restent PLATES (règle des patterns) ; ce module reconstruit la forme du contrat.
+ * Pure orchestration logic on the console side (2026-10-10), tested on its own
+ * (`orchestration-forms.test.ts`): shared scheduling fields (infrastructure, time zone,
+ * backfill), step retries, backfills, triggers, and the signature snippet of a webhook.
+ * Values stay FLAT (patterns rule); this module rebuilds the contract shape.
  */
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 const isCron = (values: Record<string, unknown>) => values['scheduleType'] === 'cron';
 
-// --- planification : infrastructure, fuseau, rattrapage --------------------------------------
+// --- schedule: infrastructure, time zone, backfill --------------------------------------
 
 /**
- * Les trois champs qu'une planification cron exige en plus de son expression. Ils s'ajoutent
- * derrière `scheduleType` / `cronExpression` dans les formulaires existants (assistant de job,
- * définition d'un job, résumé et assistant d'un workflow).
+ * The three fields a cron schedule requires besides its expression. They are added
+ * after `scheduleType` / `cronExpression` in the existing forms (job wizard,
+ * job definition, workflow summary and wizard).
  */
 export function cronScheduleFields(
   t: TFunction,
@@ -77,11 +77,11 @@ export const catchUpField = (t: TFunction): FieldSpec => ({
   visibleWhen: isCron,
 });
 
-/** Un cron sans infrastructure finit en 400 `MISSING_PARAMETER` à CHAQUE échéance : refusé avant l'envoi. */
+/** A cron without infrastructure ends in 400 `MISSING_PARAMETER` at EVERY due time: refused before sending. */
 export const cronNeedsInfrastructure = (values: { scheduleType?: unknown; infrastructureId?: unknown }) =>
   values.scheduleType !== 'cron' || text(values.infrastructureId) !== '';
 
-/** Valeurs initiales de planification d'une ressource existante (définition, résumé). */
+/** Initial scheduling values of an existing resource (definition, summary). */
 export function scheduleValues(
   schedule: { type?: string } | undefined | null,
   fallbackInfrastructure: string | undefined,
@@ -96,7 +96,7 @@ export function scheduleValues(
   };
 }
 
-// --- reprises d'une étape de workflow ---------------------------------------------------------
+// --- retries of a workflow step ---------------------------------------------------------------
 
 export const MAX_RETRIES = 10;
 export const MAX_RETRY_DELAY_SECONDS = 86_400;
@@ -113,8 +113,8 @@ export const validRetryDelay = (value: unknown): boolean =>
   (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_RETRY_DELAY_SECONDS);
 
 /**
- * Champs `retries` / `retry_delay_seconds` d'une étape → forme du contrat. Zéro reprise : rien n'est
- * écrit (absent = aucune, au contrat), ni le délai, qui ne servirait à rien.
+ * `retries` / `retry_delay_seconds` fields of a step → contract shape. Zero retries: nothing is
+ * written (absent = none, in the contract), nor the delay, which would be useless.
  */
 export function retryFields(
   retries: unknown,
@@ -127,7 +127,7 @@ export function retryFields(
   };
 }
 
-/** « 2 reprises · 30 s », ou « aucune ». */
+/** "2 retries · 30 s", or "none". */
 export function retrySummary(t: TFunction, task: { retries?: number; retry_delay_seconds?: number }): string {
   if (!task.retries) return t('orchestration.retries.none');
   return t('orchestration.retries.summary', {
@@ -136,7 +136,7 @@ export function retrySummary(t: TFunction, task: { retries?: number; retry_delay
   });
 }
 
-/** Statut d'une tentative (`WorkflowRunStep.status`) → pastille de la console. */
+/** Status of an attempt (`WorkflowRunStep.status`) → console badge. */
 export function attemptStatus(status: string | undefined): RunStatus {
   switch (status) {
     case 'starting':
@@ -147,7 +147,7 @@ export function attemptStatus(status: string | undefined): RunStatus {
       return 'succeeded';
     case 'failed':
       return 'failed';
-    // Une condition fausse et ce qui en dépend (2026-10-19).
+    // A false condition and what depends on it (2026-10-19).
     case 'skipped':
       return 'skipped';
     default:
@@ -159,7 +159,7 @@ export function attemptStatus(status: string | undefined): RunStatus {
 
 export const MAX_BACKFILL_PARALLEL = 5;
 
-/** `2026-10-01` ou `2026-10-01T06:00:00Z` → ISO 8601 complet, ou `undefined` si la date est illisible. */
+/** `2026-10-01` or `2026-10-01T06:00:00Z` → full ISO 8601, or `undefined` if the date is unreadable. */
 export function toIsoDate(value: unknown): string | undefined {
   const raw = text(value);
   if (!raw) return undefined;
@@ -168,8 +168,8 @@ export function toIsoDate(value: unknown): string | undefined {
 }
 
 /**
- * Schéma du formulaire de backfill. `now` est injecté (testable, et le mock a une horloge figée) :
- * le backend refuse une fin dans le futur (400 `BACKFILL_INVALID`), on le dit avant l'aller-retour.
+ * Schema of the backfill form. `now` is injected (testable, and the mock has a frozen clock):
+ * the backend refuses an end in the future (400 `BACKFILL_INVALID`), we say so before the round trip.
  */
 export const backfillSchema = (t: TFunction, now: () => Date = () => new Date()) =>
   z.custom<FormValues>().superRefine((values, context) => {
@@ -205,7 +205,7 @@ export const backfillSchema = (t: TFunction, now: () => Date = () => new Date())
       });
   });
 
-/** Valeur du sélecteur qui veut dire « l'infrastructure de la planification » (jamais envoyée). */
+/** Selector value meaning "the infrastructure of the schedule" (never sent). */
 export const SCHEDULE_INFRASTRUCTURE = 'schedule';
 
 export const backfillFields = (t: TFunction, infrastructures: FieldOption[]): FieldSpec[] => [
@@ -253,7 +253,7 @@ export const backfillDefaults = (): FormValues => ({
   infrastructureId: SCHEDULE_INFRASTRUCTURE,
 });
 
-/** Valeurs → corps de `POST …/backfills`. */
+/** Values → body of `POST …/backfills`. */
 export function toBackfillPayload(values: FormValues): CreateBackfillInput {
   const infrastructure = text(values['infrastructureId']);
   return {
@@ -266,7 +266,7 @@ export function toBackfillPayload(values: FormValues): CreateBackfillInput {
   };
 }
 
-/** Échéances terminées (réussies, échouées ou annulées) sur le total. */
+/** Finished due times (succeeded, failed or canceled) over the total. */
 export function backfillProgress(backfill: ContractBackfill): {
   done: number;
   total: number;
@@ -277,14 +277,14 @@ export function backfillProgress(backfill: ContractBackfill): {
   return { done, total, percent: total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0 };
 }
 
-/** Pastille d'un backfill : en cours, terminé (échoué s'il compte des échecs), annulé. */
+/** Badge of a backfill: running, finished (failed if it counts failures), canceled. */
 export function backfillStatus(backfill: ContractBackfill): RunStatus {
   if (backfill.status === 'running') return 'running';
   if (backfill.status === 'cancelled') return 'cancelled';
   return (backfill.failed ?? 0) > 0 ? 'failed' : 'succeeded';
 }
 
-// --- déclencheurs -----------------------------------------------------------------------------
+// --- triggers ---------------------------------------------------------------------------------
 
 const STATUS_FIELDS: Record<TriggerEndStatus, string> = {
   complete: 'onComplete',
@@ -312,7 +312,7 @@ export function triggerFields(t: TFunction, catalog: TriggerCatalog): FieldSpec[
       kind: 'text',
       label: t('orchestration.triggers.fields.name'),
       required: true,
-      placeholder: 'apres-ingestion',
+      placeholder: 'after-ingestion',
     },
     { name: 'description', kind: 'text', label: t('orchestration.triggers.fields.description') },
     {
@@ -450,7 +450,7 @@ const target = (values: FormValues) =>
 const source = (values: FormValues) =>
   text(values[values['sourceKind'] === 'workflow' ? 'sourceWorkflow' : 'sourceJob']);
 
-/** Ce que le backend refuserait en 400 `TRIGGER_INVALID` ou `MISSING_PARAMETER`, dit avant l'envoi. */
+/** What the backend would refuse with 400 `TRIGGER_INVALID` or `MISSING_PARAMETER`, said before sending. */
 export const triggerSchema = (t: TFunction) =>
   z.custom<FormValues>().superRefine((values, context) => {
     const issue = (path: string, message: string) =>
@@ -471,7 +471,7 @@ export const triggerSchema = (t: TFunction) =>
       issue('sourceBucket', 'required');
   });
 
-/** Valeurs → corps de `POST /projects/{projectId}/triggers` (schéma `Trigger`), champs du type seulement. */
+/** Values → body of `POST /projects/{projectId}/triggers` (`Trigger` schema), fields of the type only. */
 export function toTriggerPayload(values: FormValues): ContractTrigger {
   const type = values['type'] as TriggerType;
   const description = text(values['description']);
@@ -503,9 +503,9 @@ export function toTriggerPayload(values: FormValues): ContractTrigger {
   return base;
 }
 
-// --- webhook : URL et signature ------------------------------------------------------------
+// --- webhook: URL and signature ------------------------------------------------------------
 
-/** URL absolue du webhook : `apiUrl` peut être relative (`/api/v1`, même origine en production). */
+/** Absolute URL of the webhook: `apiUrl` can be relative (`/api/v1`, same origin in production). */
 export function webhookUrl(apiUrl: string, origin: string, triggerId: string): string {
   const base = /^https?:\/\//u.test(apiUrl)
     ? apiUrl
@@ -514,13 +514,13 @@ export function webhookUrl(apiUrl: string, origin: string, triggerId: string): s
 }
 
 /**
- * Exemple d'appel signé. Il ne contient JAMAIS le secret (convention de `token-snippets.ts`) : `read -rs`
- * le lit au clavier, `openssl` signe `horodatage + "." + corps`, `curl` envoie les trois en-têtes.
+ * Example of a signed call. It NEVER contains the secret (convention of `token-snippets.ts`): `read -rs`
+ * reads it from the keyboard, `openssl` signs `timestamp + "." + body`, `curl` sends the three headers.
  */
 export function webhookCurl(url: string): string {
   return [
     'read -rs GRAAL_TRIGGER_SECRET',
-    'BODY=\'{"source":"exemple"}\'',
+    'BODY=\'{"source":"example"}\'',
     'TS=$(date +%s)',
     'SIG=$(printf \'%s.%s\' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$GRAAL_TRIGGER_SECRET" -hex | sed \'s/^.* //\')',
     `curl -sS -X POST '${url}' \\`,

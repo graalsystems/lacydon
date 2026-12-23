@@ -28,9 +28,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Les alertes de run par webhook et par Event Hub (registre F3.10, 2026-10-10). Un webhook partait
- * SANS corps : le destinataire apprenait qu'« il s'est passé quelque chose ». Désormais il reçoit
- * l'alerte en JSON (run, job ou workflow, statut, lien), et {@code X-Graal-Event}.
+ * Run alerts by webhook and by Event Hub (register F3.10, 2026-10-10). A webhook went out
+ * with NO body: the recipient learned that "something happened". From now on it receives
+ * the alert as JSON (run, job or workflow, status, link), and {@code X-Graal-Event}.
  */
 class RunAlertWebhookTest {
 
@@ -38,11 +38,11 @@ class RunAlertWebhookTest {
     }
 
     @Test
-    @DisplayName("POST : l'alerte d'échec d'un job arrive en JSON, avec X-Graal-Event ; celle d'un workflow aussi ; GET n'a pas de corps")
+    @DisplayName("POST: a job failure alert arrives as JSON, with X-Graal-Event; that of a workflow too; GET has no body")
     void webhookCarriesTheAlert() throws Exception {
         List<Received> received = new CopyOnWriteArrayList<>();
         HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-        server.createContext("/alerte", exchange -> {
+        server.createContext("/alert", exchange -> {
             received.add(new Received(exchange.getRequestMethod(), exchange.getRequestHeaders().getFirst("X-Graal-Event"),
                     exchange.getRequestHeaders().getFirst("Content-Type"),
                     new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
@@ -54,7 +54,7 @@ class RunAlertWebhookTest {
             WebHookNotificationProcessor processor = new WebHookNotificationProcessor();
             ReflectionTestUtils.setField(processor, "allowPrivateNetworks", true);
             ReflectionTestUtils.setField(processor, "console", "https://app.graal.test");
-            ReflectionTestUtils.setField(processor, "detached", false); // l'envoi est détaché depuis le 2026-10-19
+            ReflectionTestUtils.setField(processor, "detached", false); // sending is detached since 2026-10-19
             Tenant tenant = new Tenant();
             tenant.setId("energie-demo");
             Job job = new Job();
@@ -65,9 +65,9 @@ class RunAlertWebhookTest {
             run.setId("run-42");
             run.setStatus("failed");
             WebHookNotification hook = new WebHookNotification();
-            hook.setUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/alerte");
+            hook.setUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/alert");
             hook.setMethod("POST");
-            hook.setHeaders(Map.of("Authorization", "Bearer jeton-du-destinataire"));
+            hook.setHeaders(Map.of("Authorization", "Bearer recipient-token"));
 
             processor.onFailure(hook, tenant, job, run);
             Workflow workflow = new Workflow();
@@ -100,19 +100,19 @@ class RunAlertWebhookTest {
     }
 
     @Test
-    @DisplayName("Event Hub : l'URL des messages et le jeton SAS se tirent de la chaîne de connexion ; une chaîne incomplète est refusée")
+    @DisplayName("Event Hub: the message URL and the SAS token are derived from the connection string; an incomplete string is refused")
     void eventHubSas() {
         Map<String, String> parts = EventHubNotificationProcessor.parse(
-                "Endpoint=sb://graal-demo.servicebus.windows.net/;SharedAccessKeyName=send;SharedAccessKey=c2VjcmV0;EntityPath=alertes");
+                "Endpoint=sb://graal-demo.servicebus.windows.net/;SharedAccessKeyName=send;SharedAccessKey=c2VjcmV0;EntityPath=alerts");
         URI url = EventHubNotificationProcessor.messages(parts);
-        assertThat(url).hasToString("https://graal-demo.servicebus.windows.net/alertes/messages");
+        assertThat(url).hasToString("https://graal-demo.servicebus.windows.net/alerts/messages");
         String sas = EventHubNotificationProcessor.sas(url, "send", "c2VjcmV0", Instant.parse("2026-10-10T12:00:00Z"));
-        assertThat(sas).startsWith("SharedAccessSignature sr=https%3A%2F%2Fgraal-demo.servicebus.windows.net%2Falertes%2Fmessages&sig=")
+        assertThat(sas).startsWith("SharedAccessSignature sr=https%3A%2F%2Fgraal-demo.servicebus.windows.net%2Falerts%2Fmessages&sig=")
                 .endsWith("&se=" + (Instant.parse("2026-10-10T12:00:00Z").getEpochSecond() + 3600) + "&skn=send");
         assertThat(sas).isEqualTo(EventHubNotificationProcessor.sas(url, "send", "c2VjcmV0", Instant.parse("2026-10-10T12:00:00Z")));
         assertThatThrownBy(() -> EventHubNotificationProcessor.messages(EventHubNotificationProcessor.parse("Endpoint=sb://x/")))
-                .hasMessageContaining("incomplète");
-        // Envoi vers une adresse interne : refusé par la garde des destinations, journalisé, sans exception.
+                .hasMessageContaining("incomplete");
+        // Sending to an internal address: refused by the destination guard, logged, without an exception.
         EventHubNotification hub = new EventHubNotification();
         hub.setConnectionString("Endpoint=sb://127.0.0.1/;SharedAccessKeyName=a;SharedAccessKey=b;EntityPath=c");
         new EventHubNotificationProcessor().send(hub, Map.of("event", "run.failed"));

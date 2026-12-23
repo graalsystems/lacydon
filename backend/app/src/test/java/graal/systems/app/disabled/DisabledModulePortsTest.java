@@ -24,13 +24,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ce que repond un bouchon de {@link DisabledModulePorts}, et quand un drapeau est coupe. Le
- * comportement dans le vrai contexte, drapeau par drapeau, est mesure par
- * {@code FeatureFlagsContractTest} ; ici, les regles, sans demarrer quoi que ce soit.
+ * What a {@link DisabledModulePorts} stub answers, and when a flag is disabled. The
+ * behavior in the real context, flag by flag, is measured by
+ * {@code FeatureFlagsContractTest}; here, the rules, without starting anything.
  */
 class DisabledModulePortsTest {
 
-    /** Un port de forme courante : reactif, question de support, methode par defaut, methode bloquante. */
+    /** A port of common shape: reactive, support question, default method, blocking method. */
     interface Port {
 
         Mono<String> one(String id);
@@ -55,7 +55,7 @@ class DisabledModulePortsTest {
     private final Port stub = (Port) DisabledModulePorts.stub(Port.class, "demo.module");
 
     @Test
-    @DisplayName("Mono, Flux, CompletionStage : l'erreur feature_disabled, avec le nom de la fonction")
+    @DisplayName("Mono, Flux, CompletionStage: the feature_disabled error, with the name of the feature")
     void reactiveMethodsFailWithFeatureDisabled() {
         assertThatThrownBy(() -> this.stub.one("x").block())
                 .isInstanceOf(FeatureDisabledException.class)
@@ -65,26 +65,26 @@ class DisabledModulePortsTest {
     }
 
     @Test
-    @DisplayName("isSupported… et supports… : oui — c'est le bouchon qui repond pour le locataire")
+    @DisplayName("isSupported… and supports…: yes — it is the stub that answers for the tenant")
     void supportQuestionsAnswerYes() {
         assertThat(this.stub.isSupported("t")).isTrue();
         assertThat(this.stub.supportsType("t")).isTrue();
     }
 
     @Test
-    @DisplayName("toute autre methode leve feature_disabled, meme une question booleenne")
+    @DisplayName("any other method throws feature_disabled, even a boolean question")
     void everyOtherMethodThrows() {
         assertThatThrownBy(() -> this.stub.exists("x")).isInstanceOf(FeatureDisabledException.class);
         assertThatThrownBy(this.stub::plain).isInstanceOf(FeatureDisabledException.class);
     }
 
     @Test
-    @DisplayName("une methode par defaut s'execute, et tombe sur le bouchon")
+    @DisplayName("a default method runs, and lands on the stub")
     void defaultMethodsRunAndReachTheStub() {
         assertThatThrownBy(() -> this.stub.viaDefault().block()).isInstanceOf(FeatureDisabledException.class);
     }
 
-    /** Une methode par defaut HERITEE d'une interface mere (cas de RbacService : 2026-11-07, image native). */
+    /** A default method INHERITED from a parent interface (case of RbacService: 2026-11-07, native image). */
     interface Parent {
         Mono<String> base();
 
@@ -97,14 +97,14 @@ class DisabledModulePortsTest {
     }
 
     @Test
-    @DisplayName("une methode par defaut heritee d'une interface mere s'execute aussi, et tombe sur le bouchon")
+    @DisplayName("a default method inherited from a parent interface runs too, and lands on the stub")
     void inheritedDefaultMethodsRunAndReachTheStub() {
         Child child = (Child) DisabledModulePorts.stub(Child.class, "demo.module");
         assertThatThrownBy(() -> child.inherited().block()).isInstanceOf(FeatureDisabledException.class);
     }
 
     @Test
-    @DisplayName("equals, hashCode, toString : ceux d'un objet, toString dit la fonction coupee")
+    @DisplayName("equals, hashCode, toString: those of an object, toString names the disabled feature")
     void objectMethodsBehave() {
         assertThat(this.stub).isEqualTo(this.stub);
         assertThat(this.stub.hashCode()).isEqualTo(System.identityHashCode(this.stub));
@@ -112,10 +112,10 @@ class DisabledModulePortsTest {
     }
 
     @Test
-    @DisplayName("un drapeau est coupe par une valeur autre que true, pas par son absence ; une cascade par l'un de ses noms")
+    @DisplayName("a flag is turned off by a value other than true, not by its absence; a cascade by one of its names")
     void aFlagIsDisabledByAnyValueButTrue() {
         DisabledModulePorts.Flag flag = new DisabledModulePorts.Flag(
-                List.of("graal.a.b.enabled", "graal.socle.enabled"), List.of());
+                List.of("graal.a.b.enabled", "graal.foundation.enabled"), List.of());
 
         assertThat(DisabledModulePorts.disablingProperty(flag, new MockEnvironment())).isNull();
         assertThat(DisabledModulePorts.disablingProperty(flag, new MockEnvironment()
@@ -123,23 +123,23 @@ class DisabledModulePortsTest {
         assertThat(DisabledModulePorts.disablingProperty(flag, new MockEnvironment()
                 .withProperty("graal.a.b.enabled", "false"))).isEqualTo("graal.a.b.enabled");
         assertThat(DisabledModulePorts.disablingProperty(flag, new MockEnvironment()
-                .withProperty("graal.socle.enabled", "non"))).isEqualTo("graal.socle.enabled");
+                .withProperty("graal.foundation.enabled", "no"))).isEqualTo("graal.foundation.enabled");
         assertThat(DisabledModulePorts.Flag.feature("graal.billing.domain.enabled")).isEqualTo("billing.domain");
     }
 
     @Test
-    @DisplayName("les drapeaux sont lus dans les cinq *Module, chacun avec au moins une configuration")
+    @DisplayName("the flags are read in the five *Module, each with at least one configuration")
     void theFlagsAreReadFromTheModules() {
         List<DisabledModulePorts.Flag> flags = DisabledModulePorts.flags();
         List<RuntimeFlags.Flag> runtime = RuntimeFlags.flags();
 
-        // Chantier natif (ADR 0107) : les drapeaux se partagent entre ceux qui retirent leur configuration
-        // (@ConditionalOnProperty, lus ici) et ceux décidés à l'exécution (@RuntimeFlag). Le TOTAL ne baisse pas,
-        // et aucun drapeau n'est dans les deux régimes.
+        // Native workstream (ADR 0107): the flags are split between those that remove their configuration
+        // (@ConditionalOnProperty, read here) and those decided at runtime (@RuntimeFlag). The TOTAL does not go down,
+        // and no flag is in both regimes.
         assertThat(flags.size() + runtime.size()).isGreaterThanOrEqualTo(53);
-        // Lots 3 à 6 (2026-11-05) : plus aucun drapeau de module n'est figé au build. Les trois drapeaux du socle
-        // (shared.common, shared.jdbc-core, shared.netty-common) ne sont plus des drapeaux : 56 au lieu de 59.
-        assertThat(flags).as("drapeaux encore en @ConditionalOnProperty").isEmpty();
+        // Lots 3 to 6 (2026-11-05): no module flag is frozen at build time anymore. The three foundation flags
+        // (shared.common, shared.jdbc-core, shared.netty-common) are no longer flags: 56 instead of 59.
+        assertThat(flags).as("flags still in @ConditionalOnProperty").isEmpty();
         assertThat(runtime).hasSizeGreaterThanOrEqualTo(56);
         assertThat(flags.stream().map(f -> f.properties().get(0)))
                 .doesNotContainAnyElementsOf(runtime.stream().map(RuntimeFlags.Flag::name).toList());

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Logs des runs : lecture du journal du pod, découpage en lots ``log``, résultats ``GRAAL_RUN_RESULTS``.
+"""Run logs: reading the pod log, splitting into ``log`` batches, ``GRAAL_RUN_RESULTS`` results.
 
-Protocole §4.2 : ``{run_id, seq, lines: [{t, s, l}]}`` ou ``{run_id, seq, enc: "gzip+base64", data}``,
-``seq`` croissant par run. Au-delà de 4 Kio de lignes sérialisées, le lot est compressé : ``data`` =
-base64(gzip(JSON du tableau ``lines``)). Plafond par run (défaut 10 000 lignes, §6) : la dernière
-ligne autorisée devient un avis de troncature.
+Protocol §4.2: ``{run_id, seq, lines: [{t, s, l}]}`` or ``{run_id, seq, enc: "gzip+base64", data}``,
+``seq`` increasing per run. Beyond 4 KiB of serialized lines, the batch is compressed: ``data`` =
+base64(gzip(JSON of the ``lines`` array)). Cap per run (default 10,000 lines, §6): the last
+allowed line becomes a truncation notice.
 """
 
 from __future__ import annotations
@@ -23,9 +23,9 @@ MAX_LINES_PER_BATCH = 500
 MAX_BATCH_BYTES = 64 * 1024
 MAX_LINE_CHARS = 16 * 1024
 STREAM = (
-    "stdout"  # le journal d'un conteneur mêle stdout et stderr : Kubernetes ne les distingue pas
+    "stdout"  # a container's log mixes stdout and stderr: Kubernetes does not distinguish them
 )
-TRUNCATED = "[graal-edge-agent] journal tronqué : plafond de {n} lignes atteint pour ce run"
+TRUNCATED = "[graal-edge-agent] log truncated: cap of {n} lines reached for this run"
 
 RESULTS_MARKER = "GRAAL_RUN_RESULTS "
 RESULTS_MAX_BYTES = 65536
@@ -35,8 +35,8 @@ _TS = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]
 
 
 def parse_ts(text: str) -> tuple[int, int] | None:
-    """Horodatage RFC 3339 de kubelet → (secondes, nanosecondes). kubelet retire les zéros de fin :
-    comparer les chaînes serait faux (« .1234Z » > « .12345Z »)."""
+    """RFC 3339 kubelet timestamp → (seconds, nanoseconds). kubelet strips trailing zeros:
+    comparing the strings would be wrong (".1234Z" > ".12345Z")."""
     m = _TS.match(text)
     if not m:
         return None
@@ -50,7 +50,7 @@ def parse_ts(text: str) -> tuple[int, int] | None:
 
 
 def split_line(raw: str) -> tuple[tuple[int, int] | None, str]:
-    """``"<ts> <ligne>"`` (``timestamps=true``) → (clé, ligne)."""
+    """``"<ts> <line>"`` (``timestamps=true``) → (key, line)."""
     head, sep, rest = raw.partition(" ")
     key = parse_ts(head) if sep else None
     return (key, rest) if key else (None, raw)
@@ -60,7 +60,7 @@ def split_line(raw: str) -> tuple[tuple[int, int] | None, str]:
 class Cursor:
     sec: int = 0
     nanos: int = 0
-    dups: int = 0  # lignes déjà envoyées qui portent exactement l'horodatage (sec, nanos)
+    dups: int = 0  # lines already sent that carry exactly the timestamp (sec, nanos)
 
     @classmethod
     def load(cls, data: dict[str, Any] | None) -> Cursor:
@@ -77,7 +77,7 @@ class Cursor:
 
 
 def new_lines(journal: str, cursor: Cursor) -> tuple[list[dict[str, Any]], Cursor]:
-    """Les lignes postérieures au curseur, au format du protocole, et le nouveau curseur."""
+    """The lines after the cursor, in the protocol format, and the new cursor."""
     out: list[dict[str, Any]] = []
     key_now = (cursor.sec, cursor.nanos)
     dups_seen = 0
@@ -85,7 +85,7 @@ def new_lines(journal: str, cursor: Cursor) -> tuple[list[dict[str, Any]], Curso
     for raw in journal.splitlines():
         key, line = split_line(raw)
         if key is None:
-            continue  # une ligne sans horodatage n'est pas une ligne de kubelet
+            continue  # a line without a timestamp is not a kubelet line
         if key < key_now:
             continue
         if key == key_now and not cursor.empty:
@@ -103,7 +103,7 @@ def new_lines(journal: str, cursor: Cursor) -> tuple[list[dict[str, Any]], Curso
 
 
 def cap(lines: list[dict[str, Any]], already: int, limit: int) -> tuple[list[dict[str, Any]], bool]:
-    """Applique le plafond par run ; ``True`` si le plafond vient d'être atteint."""
+    """Applies the per-run cap; ``True`` if the cap has just been reached."""
     room = limit - already
     if room <= 0:
         return [], False
@@ -140,15 +140,15 @@ def log_body(run_id: str, seq: int, lines: list[dict[str, Any]]) -> dict[str, An
 
 
 def decode_log_body(body: dict[str, Any]) -> list[dict[str, Any]]:
-    """L'inverse de ``log_body`` (ce que fait la plateforme) ; sert aux tests."""
+    """The inverse of ``log_body`` (what the platform does); used by the tests."""
     if body.get("enc") == "gzip+base64":
         return json.loads(gzip.decompress(base64.b64decode(body["data"])))
     return body["lines"]
 
 
 def parse_results(journal: str) -> dict[str, Any] | None:
-    """Même règle que ``RunResults.parse`` côté plateforme : la DERNIÈRE ligne marquée l'emporte ;
-    trop grande, pas un objet ou JSON invalide → aucun résultat."""
+    """Same rule as ``RunResults.parse`` on the platform side: the LAST marked line wins;
+    too large, not an object or invalid JSON → no result."""
     for raw in reversed(journal.splitlines()):
         _key, line = split_line(raw.rstrip("\r"))
         at = line.find(RESULTS_MARKER)

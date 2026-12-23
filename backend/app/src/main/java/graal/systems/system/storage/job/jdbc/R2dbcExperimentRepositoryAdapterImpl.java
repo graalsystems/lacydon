@@ -125,7 +125,7 @@ public class R2dbcExperimentRepositoryAdapterImpl implements ExperimentRepositor
                 .bind("project_id", project.getId())
                 .bind("id", experiment.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(experiment, () -> StandardErrorCodes.EXPERIMENT_NOT_FOUND.getError(experiment.getId())))
                 ;
     }
@@ -182,27 +182,27 @@ public class R2dbcExperimentRepositoryAdapterImpl implements ExperimentRepositor
                 .bind("project_id", project.getId())
                 .bind("id", experiment.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.EXPERIMENT_NOT_FOUND.getError(experiment.getId())));
     }
 
     @Transactional(readOnly = true)
     @Override
     public Mono<Page<Experiment>> findExperiments(Tenant tenant, Project project, Pageable pageable, Optional<String> name) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String resultsSql = "select * from s_system.experiment where tenant_id = :tenant_id and project_id = :project_id";
         String countSql = "select count(*) as total from s_system.experiment where tenant_id = :tenant_id and project_id = :project_id";
         if (name.isPresent()) {
             resultsSql += " and name = :f_name";
-            filtres.put("f_name", name.get());
+            filters.put("f_name", name.get());
             countSql += " and name = :f_name";
         }
         resultsSql += " limit :limit offset :offset";
         return Mono.zip(
                         this.databaseClient
                                 .sql(resultsSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .bind("project_id", project.getId())
                                 .bind("limit", pageable.getPageSize())
@@ -212,7 +212,7 @@ public class R2dbcExperimentRepositoryAdapterImpl implements ExperimentRepositor
                                 .collectList(),
                         this.databaseClient
                                 .sql(countSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .bind("project_id", project.getId())
                                 .map(this.totalMapper)
@@ -277,7 +277,7 @@ public class R2dbcExperimentRepositoryAdapterImpl implements ExperimentRepositor
                 .bind("experiment_id", experiment.getId())
                 .bind("id", id)
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.EXPERIMENT_RUN_NOT_FOUND.getError(id)));
     }
 
@@ -360,7 +360,7 @@ public class R2dbcExperimentRepositoryAdapterImpl implements ExperimentRepositor
                 .bind("status", fromOrEmpty(run.getStatus(), String.class))
                 .bind("end_run", fromOrEmpty(run.getEnd(), Instant.class))
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(run, () -> StandardErrorCodes.EXPERIMENT_RUN_NOT_FOUND.getError(run.getId())))
                 ;
     }

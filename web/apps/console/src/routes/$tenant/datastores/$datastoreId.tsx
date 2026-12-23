@@ -6,7 +6,7 @@ import { isDataStoreTab, type DataStoreTab } from '@/features/data/datastores/da
 import { EntityName } from '@/features/references/entity-ref';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Détail d'un magasin géré (ADR 0120) ; l'onglet actif vit dans l'URL (`?tab=scale`). */
+/** Detail of a managed store (ADR 0120); the active tab lives in the URL (`?tab=scale`). */
 export const Route = createFileRoute('/$tenant/datastores/$datastoreId')({
   validateSearch: (search: Record<string, unknown>): { tab: DataStoreTab } => ({
     tab: isDataStoreTab(search['tab']) ? search['tab'] : 'summary',

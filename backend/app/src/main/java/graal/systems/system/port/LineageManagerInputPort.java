@@ -22,22 +22,22 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Lignage OpenLineage, qualité et catalogue en fin de run (lot L07 : F5.5, F2.5, F5.3).
+ * OpenLineage lineage, quality and catalog at the end of a run (lot L07: F5.5, F2.5, F5.3).
  *
- * <p>Écriture : la PLATEFORME seule, depuis l'événement de fin d'un run ({@code EventManager}), à
- * partir des lignes que le run a imprimées ({@code GRAAL_OPENLINEAGE}, {@code GRAAL_QUALITY_REPORT}).
- * Lecture : le lignage d'un jeu sous {@code /catalog/read} (locataire) ; le lignage et la qualité
- * d'un run sous le droit de lire ce run.</p>
+ * <p>Writing: the PLATFORM only, from the end event of a run ({@code EventManager}), from
+ * the lines the run printed ({@code GRAAL_OPENLINEAGE}, {@code GRAAL_QUALITY_REPORT}).
+ * Reading: the lineage of a dataset under {@code /catalog/read} (tenant); the lineage and quality
+ * of a run under the permission to read that run.</p>
  */
 public interface LineageManagerInputPort {
 
-    /** Les clés des artefacts d'un run dans l'événement de fin ({@code RunEventWatcher}). */
+    /** The keys of a run's artifacts in the end event ({@code RunEventWatcher}). */
     String ARTIFACTS = "artifacts";
     String OPENLINEAGE = "openlineage";
     String QUALITY = "quality";
     String PREVIEW = "preview";
 
-    /** Range ce que le run a déclaré : lignage, qualité, puis catalogue (jeux écrits, tables Iceberg). */
+    /** Stores what the run declared: lineage, quality, then catalog (datasets written, Iceberg tables). */
     Mono<Void> recordRun(Tenant tenant, Job job, JobRun run, String eventType, Map<String, Object> artifacts);
 
     Flux<LineageDataset> findDatasets(Tenant tenant, String search, int limit);

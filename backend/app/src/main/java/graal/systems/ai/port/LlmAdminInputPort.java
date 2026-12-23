@@ -24,20 +24,20 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * L'administration de la passerelle : fournisseurs et modèles (droit {@code /llm/admin} sur le
- * locataire), clés de projet ({@code /llm/admin} sur le projet), budgets, journal d'usage.
+ * Gateway administration: providers and models ({@code /llm/admin} permission on the
+ * tenant), project keys ({@code /llm/admin} on the project), budgets, usage log.
  */
 public interface LlmAdminInputPort {
 
-    /** Une clé tout juste créée : la ligne, et la clé EN CLAIR, rendue une seule fois. */
+    /** A just-created key: the row, and the key IN CLEAR TEXT, returned only once. */
     record CreatedKey(LlmKey key, String token) {
     }
 
-    /** Le budget d'un projet (celui de la plateforme s'il n'en a pas) et sa consommation. */
+    /** The budget of a project (the platform's if it has none) and its consumption. */
     record BudgetView(LlmBudget budget, boolean platformDefault, LlmConsumption consumption) {
     }
 
-    /** Le résultat d'un essai de connexion à un fournisseur. */
+    /** The result of a connection test to a provider. */
     record ProviderCheck(boolean reachable, List<String> models, String error) {
     }
 

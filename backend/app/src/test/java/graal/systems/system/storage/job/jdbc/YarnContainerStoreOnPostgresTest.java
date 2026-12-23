@@ -22,9 +22,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code s_system.yarn_container} sur un vrai PostgreSQL (ADR 0105, lot H7, changelog
- * {@code job-updates-2026-11-01-yarn-container}) : un slot redemandé n'est pas réécrit, la lecture est bornée au
- * locataire et aux runs demandés.
+ * {@code s_system.yarn_container} on a real PostgreSQL (ADR 0105, lot H7, changelog
+ * {@code job-updates-2026-11-01-yarn-container}): a slot requested again is not rewritten, the read is bounded to the
+ * tenant and the requested runs.
  */
 class YarnContainerStoreOnPostgresTest {
 
@@ -50,7 +50,7 @@ class YarnContainerStoreOnPostgresTest {
     }
 
     @Test
-    @DisplayName("insertion idempotente par (run, slot) ; lecture bornée au locataire et aux runs")
+    @DisplayName("idempotent insertion per (run, slot); read bounded to the tenant and the runs")
     void idempotentAndScoped() {
         assertThat(store.insert(tenant("a"), List.of(container("a", "run-1", "c0"), container("a", "run-1", "c1"))).block()).isEqualTo(2L);
         assertThat(store.insert(tenant("a"), List.of(container("a", "run-1", "c1"), container("a", "run-1", "c2"))).block()).isEqualTo(1L);

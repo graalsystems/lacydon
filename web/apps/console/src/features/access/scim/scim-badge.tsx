@@ -3,7 +3,7 @@ import { FolderSyncIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 
-/** « SCIM » : un compte ou un groupe posé par l'annuaire du locataire (ADR 0121). Neutre : ce n'est pas un statut. */
+/** "SCIM": an account or a group set up by the tenant's directory (ADR 0121). Neutral: it is not a status. */
 export function ScimBadge({ testId = 'scim-badge' }: { testId?: string }) {
   const { t } = useTranslation();
   return (

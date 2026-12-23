@@ -43,9 +43,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * L'essai SANS fin ni plafond (2026-11-06) et le mandat SEPA déclaré sous Stripe : ce que
- * {@link PaymentMethodManager} accorde à l'administrateur de la PLATEFORME et refuse à tout autre, administrateur de
- * locataire compris.
+ * The trial with NO end and NO cap (2026-11-06) and the SEPA mandate declared under Stripe: what
+ * {@link PaymentMethodManager} grants to the PLATFORM administrator and refuses to everyone else, tenant
+ * administrator included.
  */
 class PaymentMethodTrialTest {
 
@@ -62,7 +62,7 @@ class PaymentMethodTrialTest {
 
     @BeforeEach
     void before() {
-        this.tenant.setId("operateur");
+        this.tenant.setId("operator");
         this.local = Mockito.mock(LocalPaymentMethodRepositoryAdapter.class);
         this.manual = Mockito.mock(PaymentProviderAdapter.class);
         this.stripe = Mockito.mock(PaymentProviderAdapter.class);
@@ -72,8 +72,8 @@ class PaymentMethodTrialTest {
         this.rbac = Mockito.mock(RbacService.class);
         Mockito.when(this.rbac.doIfPermission(ArgumentMatchers.any(), ArgumentMatchers.anyString(), ArgumentMatchers.anyString(),
                 ArgumentMatchers.anyString(), ArgumentMatchers.<Mono<Object>>any())).thenAnswer(a -> a.getArgument(4));
-        // L'essai ne regarde que l'administrateur HUMAIN (revue du 2026-11-07) ; `machine` simule l'appel interne
-        // des ponts (InternalCall) : administrateur de la plateforme, jamais humain.
+        // The trial only looks at the HUMAN administrator (review of 2026-11-07); `machine` simulates the bridges'
+        // internal call (InternalCall): platform administrator, never human.
         Mockito.when(this.rbac.isPlatformAdministrator()).thenAnswer(a -> Mono.just(this.platform || this.machine));
         Mockito.when(this.rbac.isHumanPlatformAdministrator()).thenAnswer(a -> Mono.just(this.platform));
         Mockito.when(this.local.findPaymentMethods(ArgumentMatchers.any())).thenAnswer(a -> Flux.fromIterable(List.copyOf(this.stored)));
@@ -102,18 +102,18 @@ class PaymentMethodTrialTest {
         });
         Mockito.when(this.manual.detach(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.empty());
         spent(0);
-        // Stripe configuré : c'est lui, l'actif.
+        // Stripe configured: it is the active one.
         this.manager = new PaymentMethodManager(this.local, PaymentProviders.of(this.stripe, this.manual), this.costs,
                 new DefaultInstantFactory(), this.rbac);
     }
 
     private void spent(int amount) {
         CostStats stats = new CostStats();
-        stats.setTotal(euros(amount));
+        stats.setTotal(eurosAmount(amount));
         Mockito.when(this.costs.getCostsForTenant(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.just(stats));
     }
 
-    private static MonetaryAmount euros(Number amount) {
+    private static MonetaryAmount eurosAmount(Number amount) {
         return Monetary.getDefaultAmountFactory().setCurrency(Constants.DEFAULT_CURRENCY).setNumber(amount)
                 .setContext(Constants.DEFAULT_MONETARY_CONTEXT).create();
     }
@@ -135,7 +135,7 @@ class PaymentMethodTrialTest {
     }
 
     @Test
-    @DisplayName("l'administrateur de la PLATEFORME pose un essai sans fin ni plafond : valide même au-delà de 200 €")
+    @DisplayName("the PLATFORM administrator sets a trial with no end and no cap: valid even beyond €200")
     void platformCreatesAnUnlimitedTrial() {
         this.platform = true;
         spent(PaymentMethodManager.MAX_TRIAL_AMOUNT * 50);
@@ -146,12 +146,12 @@ class PaymentMethodTrialTest {
         assertThat(trial.getAmount()).isNull();
         assertThat(pm.getStatus()).isEqualTo(Constants.SUCCEEDED);
         assertThat(pm.getProvider()).isEqualTo("platform");
-        assertThat(pm.getFavorite()).as("seul moyen : favori").isTrue();
+        assertThat(pm.getFavorite()).as("only method: favorite").isTrue();
         Mockito.verifyNoInteractions(this.stripe);
     }
 
     @Test
-    @DisplayName("un administrateur de LOCATAIRE ne s'en crée pas un : 403 UNAUTHORIZED, rien d'écrit")
+    @DisplayName("a TENANT administrator does not create one for themselves: 403 UNAUTHORIZED, nothing written")
     void tenantAdministratorCannotCreateAnUnlimitedTrial() {
         this.platform = false;
         assertThatThrownBy(() -> create(unlimited())).satisfies(e -> assertThat(code(e)).isEqualTo("UNAUTHORIZED"));
@@ -159,12 +159,12 @@ class PaymentMethodTrialTest {
     }
 
     @Test
-    @DisplayName("l'essai d'un administrateur de locataire garde ses bornes : 30 jours et 200 €, quoi que dise le corps")
+    @DisplayName("a tenant administrator's trial keeps its limits: 30 days and €200, whatever the body says")
     void tenantAdministratorTrialKeepsItsBounds() {
         this.platform = false;
         TrialDetails asked = new TrialDetails();
         asked.setExpire(Instant.parse("2099-01-01T00:00:00Z"));
-        asked.setAmount(euros(1_000_000));
+        asked.setAmount(eurosAmount(1_000_000));
         TrialDetails trial = (TrialDetails) create(asked).getDetails();
         assertThat(trial.getExpire()).isBefore(Instant.now().plus(31, ChronoUnit.DAYS));
         assertThat(trial.getAmount().getNumber().intValue()).isEqualTo(PaymentMethodManager.MAX_TRIAL_AMOUNT);
@@ -172,12 +172,12 @@ class PaymentMethodTrialTest {
     }
 
     @Test
-    @DisplayName("l'administrateur de la plateforme pose sa propre échéance et son propre plafond")
+    @DisplayName("the platform administrator sets their own end date and their own cap")
     void platformSetsItsOwnBounds() {
         this.platform = true;
         TrialDetails asked = new TrialDetails();
         asked.setExpire(Instant.parse("2099-01-01T00:00:00Z"));
-        asked.setAmount(euros(5000));
+        asked.setAmount(eurosAmount(5000));
         spent(1000);
         PaymentMethod pm = create(asked);
         TrialDetails trial = (TrialDetails) pm.getDetails();
@@ -187,7 +187,7 @@ class PaymentMethodTrialTest {
     }
 
     @Test
-    @DisplayName("PATCH vers « sans limite » : 403 pour un administrateur de locataire, écrit pour la plateforme")
+    @DisplayName("PATCH to “unlimited”: 403 for a tenant administrator, written for the platform")
     void onlyThePlatformChangesATrial() {
         this.platform = true;
         PaymentMethod bounded = create(new TrialDetails());
@@ -205,14 +205,14 @@ class PaymentMethodTrialTest {
         PaymentMethod written = this.manager.updatePaymentMethod(this.tenant, bounded, patched).block();
         TrialDetails after = (TrialDetails) written.getDetails();
         assertThat(after.getUnlimited()).isTrue();
-        assertThat(after.getExpire()).as("sans limite = sans échéance").isNull();
+        assertThat(after.getExpire()).as("unlimited = no end date").isNull();
         assertThat(after.getAmount()).isNull();
         assertThat(written.getStatus()).isEqualTo(Constants.SUCCEEDED);
         Mockito.verify(this.local).updatePaymentMethodDetails(ArgumentMatchers.eq(this.tenant), ArgumentMatchers.same(patched));
     }
 
     @Test
-    @DisplayName("un essai ne devient pas autre chose (et inversement) : 400 INVALID_PAYMENT_METHOD")
+    @DisplayName("a trial does not become something else (and vice versa): 400 INVALID_PAYMENT_METHOD")
     void aTrialKeepsItsType() {
         this.platform = true;
         PaymentMethod trial = create(new TrialDetails());
@@ -223,18 +223,18 @@ class PaymentMethodTrialTest {
     }
 
     @Test
-    @DisplayName("un PATCH du favori sur un essai ne touche pas aux détails et ne demande pas la plateforme")
+    @DisplayName("a PATCH of the favorite on a trial does not touch the details and does not require the platform")
     void favoriteOfATrialIsNotADetailsChange() {
         this.platform = false;
         PaymentMethod trial = create(new TrialDetails());
         PaymentMethod same = copy(trial);
-        // Le montant relu par un JSON Patch n'a pas la même échelle : ce n'est pas un changement.
-        ((TrialDetails) same.getDetails()).setAmount(euros(new BigDecimal("200.00")));
+        // The amount read back by a JSON Patch does not have the same scale: it is not a change.
+        ((TrialDetails) same.getDetails()).setAmount(eurosAmount(new BigDecimal("200.00")));
         assertThat(PaymentMethodManager.sameDetails(trial.getDetails(), same.getDetails())).isTrue();
     }
 
     @Test
-    @DisplayName("retirer l'essai favori : la plateforme le peut, le favori passe au virement ; un locataire reçoit CAN_NOT_DELETE_FAVORITE")
+    @DisplayName("removing the favorite trial: the platform can, the favorite moves to bank transfer; a tenant gets CAN_NOT_DELETE_FAVORITE")
     void platformRemovesTheFavoriteTrial() {
         this.platform = true;
         PaymentMethod trial = create(unlimited());
@@ -251,16 +251,16 @@ class PaymentMethodTrialTest {
         this.platform = true;
         this.manager.deletePaymentMethodById(this.tenant, trial.getId()).block();
         assertThat(this.stored).extracting(PaymentMethod::getId).containsExactly(transfer.getId());
-        assertThat(transfer.getFavorite()).as("le favori est passé au virement").isTrue();
+        assertThat(transfer.getFavorite()).as("the favorite moved to bank transfer").isTrue();
     }
 
     @Test
-    @DisplayName("Stripe actif : un mandat SEPA DÉCLARÉ (RUM GRAAL-…) se signe chez le fournisseur manuel, jamais chez Stripe")
+    @DisplayName("Stripe active: a DECLARED SEPA mandate (UMR GRAAL-…) is signed with the manual provider, never with Stripe")
     void declaredSepaMandateStaysManualUnderStripe() {
         PaymentMethod sepa = new PaymentMethod();
         SepaDetails details = new SepaDetails();
         details.setIban("FR7630006000011234567890189");
-        details.setHolderName("Operateur");
+        details.setHolderName("Operator");
         sepa.setDetails(details);
         sepa.setRemotePaymentMethodId("GRAAL-K7MW3QX9PZ4TB2HD");
         PaymentMethod created = this.manager.createPaymentMethod(this.tenant, sepa, MandateEvidence.none()).block();
@@ -270,7 +270,7 @@ class PaymentMethodTrialTest {
     }
 
     @Test
-    @DisplayName("Stripe actif : un moyen pm_… reste chez Stripe")
+    @DisplayName("Stripe active: a pm_… method stays with Stripe")
     void stripePaymentMethodStaysWithStripe() {
         Mockito.when(this.stripe.register(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any())).thenAnswer(a -> Mono.just(a.getArgument(1)));
         PaymentMethod sepa = new PaymentMethod();
@@ -281,9 +281,9 @@ class PaymentMethodTrialTest {
         Mockito.verify(this.manual, Mockito.never()).register(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
     }
 
-    /** Ce que fait le handler d'un PATCH : une COPIE (détails compris) de la ligne relue. */
+    /** What a PATCH handler does: a COPY (details included) of the row read back. */
     @Test
-    @DisplayName("l'appel interne (InternalCall) : administrateur de la plateforme, mais ni essai sans fin (403), ni bornes à lui (défauts), ni PATCH, ni retrait du favori")
+    @DisplayName("the internal call (InternalCall): platform administrator, but no open-ended trial (403), no limits of its own (defaults), no PATCH, no favorite removal")
     void theInternalCallIsNotAHumanPlatformAdministrator() {
         this.machine = true;
         assertThatThrownBy(() -> create(unlimited())).satisfies(e -> assertThat(code(e)).isEqualTo("UNAUTHORIZED"));
@@ -291,10 +291,10 @@ class PaymentMethodTrialTest {
 
         TrialDetails asked = new TrialDetails();
         asked.setExpire(Instant.parse("2099-01-01T00:00:00Z"));
-        asked.setAmount(euros(1_000_000));
+        asked.setAmount(eurosAmount(1_000_000));
         PaymentMethod trial = create(asked);
         TrialDetails details = (TrialDetails) trial.getDetails();
-        assertThat(details.getExpire()).as("défaut : 30 jours").isBefore(Instant.now().plus(31, ChronoUnit.DAYS));
+        assertThat(details.getExpire()).as("default: 30 days").isBefore(Instant.now().plus(31, ChronoUnit.DAYS));
         assertThat(details.getAmount().getNumber().intValue()).isEqualTo(PaymentMethodManager.MAX_TRIAL_AMOUNT);
 
         PaymentMethod patched = copy(trial);
@@ -308,7 +308,7 @@ class PaymentMethodTrialTest {
     }
 
     @Test
-    @DisplayName("administrateur de locataire : /details/expire seul, puis /details/amount seul → 403")
+    @DisplayName("tenant administrator: /details/expire alone, then /details/amount alone → 403")
     void oneBoundAloneIsStillAPlatformChange() {
         this.platform = true;
         PaymentMethod trial = create(new TrialDetails());
@@ -320,20 +320,20 @@ class PaymentMethodTrialTest {
                 .satisfies(e -> assertThat(code(e)).isEqualTo("UNAUTHORIZED"));
 
         PaymentMethod amount = copy(trial);
-        ((TrialDetails) amount.getDetails()).setAmount(euros(1_000_000));
+        ((TrialDetails) amount.getDetails()).setAmount(eurosAmount(1_000_000));
         assertThatThrownBy(() -> this.manager.updatePaymentMethod(this.tenant, trial, amount).block())
                 .satisfies(e -> assertThat(code(e)).isEqualTo("UNAUTHORIZED"));
         Mockito.verify(this.local, Mockito.never()).updatePaymentMethodDetails(ArgumentMatchers.any(), ArgumentMatchers.any());
     }
 
     @Test
-    @DisplayName("/id et /status ne se patchent pas : 400 INVALID_PAYMENT_METHOD, même pour la plateforme")
+    @DisplayName("/id and /status cannot be patched: 400 INVALID_PAYMENT_METHOD, even for the platform")
     void idAndStatusAreNotPatchable() {
         this.platform = true;
         PaymentMethod trial = create(new TrialDetails());
 
         PaymentMethod otherId = copy(trial);
-        otherId.setId("un-autre-moyen");
+        otherId.setId("another-medium");
         ((TrialDetails) otherId.getDetails()).setUnlimited(true);
         assertThatThrownBy(() -> this.manager.updatePaymentMethod(this.tenant, trial, otherId).block())
                 .satisfies(e -> assertThat(code(e)).isEqualTo("INVALID_PAYMENT_METHOD"));
@@ -346,10 +346,10 @@ class PaymentMethodTrialTest {
     }
 
     @Test
-    @DisplayName("favori : le statut lu est celui EN BASE — un moyen invalide ne devient pas favori")
+    @DisplayName("favorite: the status read is the one IN THE DATABASE — an invalid method does not become favorite")
     void theFavoriteReadsTheStoredStatus() {
         PaymentMethod failed = new PaymentMethod();
-        failed.setId("pm-invalide");
+        failed.setId("pm-invalid");
         failed.setStatus("failed");
         failed.setFavorite(false);
         failed.setDetails(new InPersonDetails());
@@ -361,7 +361,7 @@ class PaymentMethodTrialTest {
     }
 
     @Test
-    @DisplayName("l'écriture d'un essai vise l'identifiant de l'ANCIEN moyen")
+    @DisplayName("writing a trial targets the identifier of the OLD method")
     void theTrialIsWrittenOnTheOldId() {
         this.platform = true;
         PaymentMethod trial = create(new TrialDetails());

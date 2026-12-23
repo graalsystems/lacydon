@@ -56,10 +56,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
- * Les liaisons IMPLICITES d'un DAG low-code (ADR 0120 §4) : chaque connexion de magasin géré qu'un connecteur
- * {@code neo4j|milvus|qdrant|opensearch} cite devient {@code LOWCODE_CONN_<ID>_*} — noms, place de chaque valeur (clair,
- * Secret du run, fichier), compte d'écriture pour une destination, refus 400 {@code JOB_INVALID}. Et la PARITÉ du préfixe
- * avec le moteur ({@code lowcode/src/etl/dag/codegen.py}, {@code connection_env_prefix}).
+ * The IMPLICIT bindings of a low-code DAG (ADR 0120 §4): each managed store connection that a
+ * {@code neo4j|milvus|qdrant|opensearch} connector references becomes {@code LOWCODE_CONN_<ID>_*} — names, where each
+ * value goes (clear, run Secret, file), write account for a destination, 400 {@code JOB_INVALID} refusal. And the
+ * prefix's PARITY with the engine ({@code lowcode/src/etl/dag/codegen.py}, {@code connection_env_prefix}).
  */
 class LowCodeDataStoreBindingsTest {
 
@@ -75,7 +75,7 @@ class LowCodeDataStoreBindingsTest {
 
     {
         this.tenant.setId("t");
-        when(this.connections.internalFindConnections(any(), eq("projet"))).thenAnswer(i -> Flux.fromIterable(this.projectConnections));
+        when(this.connections.internalFindConnections(any(), eq("project"))).thenAnswer(i -> Flux.fromIterable(this.projectConnections));
     }
 
     @SuppressWarnings("unchecked")
@@ -95,9 +95,9 @@ class LowCodeDataStoreBindingsTest {
 
     private static JsonNode dag(String readType, String readConnection, String writeType, String writeConnection) {
         String json = "{\"tasks\":{"
-                + "\"lecture\":{\"type\":\"read\",\"params\":{\"type\":\"" + readType + "\",\"connector\":{\"type\":\"" + readType
+                + "\"read\":{\"type\":\"read\",\"params\":{\"type\":\"" + readType + "\",\"connector\":{\"type\":\"" + readType
                 + "\",\"options\":{\"connection\":\"" + readConnection + "\"}},\"object\":{\"collection\":\"docs\"}}}"
-                + (writeType == null ? "" : ",\"ecriture\":{\"type\":\"write\",\"dependency\":[\"lecture\"],\"params\":{\"type\":\"" + writeType
+                + (writeType == null ? "" : ",\"write\":{\"type\":\"write\",\"dependency\":[\"read\"],\"params\":{\"type\":\"" + writeType
                 + "\",\"connector\":{\"type\":\"" + writeType + "\",\"options\":{\"connection\":\"" + writeConnection + "\"}},\"object\":{\"index\":\"docs\"}}}")
                 + "}}";
         return JSON.readTree(json);
@@ -108,8 +108,8 @@ class LowCodeDataStoreBindingsTest {
         options.setDefinition(definition);
         Job job = new Job();
         job.setId("j");
-        job.setProjectId("projet");
-        job.setIdentityId("identite");
+        job.setProjectId("project");
+        job.setIdentityId("identity");
         job.setOptions(options);
         return job;
     }
@@ -128,30 +128,30 @@ class LowCodeDataStoreBindingsTest {
     }
 
     @Test
-    @DisplayName("parité Java/Python : le préfixe de l'exemple de connection_env_prefix (codegen.py) est le même, 45 caractères, forme d'un préfixe de liaison")
+    @DisplayName("Java/Python parity: the prefix in the connection_env_prefix example (codegen.py) is the same, 45 characters, shaped like a binding prefix")
     void prefixParityWithTheEngine() throws Exception {
         assertThat(LowCodeConnections.prefix(UUID)).isEqualTo(PREFIX).hasSize(45).matches(ConnectionBindingRules.PREFIX_PATTERN);
         assertThat(LowCodeConnections.prefix(UUID.toUpperCase())).isEqualTo(PREFIX);
         assertThat(ConnectionBindingRules.name(PREFIX, "SSLROOTCERT")).isEqualTo(PREFIX + "_SSLROOTCERT");
-        assertThatThrownBy(() -> LowCodeConnections.prefix("pas-un-uuid")).isInstanceOf(InternalException.class).hasMessageContaining("JOB_INVALID");
-        // L'exemple écrit DANS le moteur : s'il change d'un côté, ce test le voit.
+        assertThatThrownBy(() -> LowCodeConnections.prefix("not-a-uuid")).isInstanceOf(InternalException.class).hasMessageContaining("JOB_INVALID");
+        // The example written INTO the engine: if it changes on one side, this test sees it.
         Path codegen = Path.of("../../lowcode/src/etl/dag/codegen.py");
-        Assumptions.assumeTrue(Files.isRegularFile(codegen), "lowcode/src/etl/dag/codegen.py absent de ce poste");
+        Assumptions.assumeTrue(Files.isRegularFile(codegen), "lowcode/src/etl/dag/codegen.py missing from this workstation");
         Matcher m = Pattern.compile("`([0-9a-f-]{36})` → `(LOWCODE_CONN_[0-9A-F]{32})`").matcher(Files.readString(codegen, StandardCharsets.UTF_8));
-        assertThat(m.find()).as("exemple de parité dans la docstring de connection_env_prefix").isTrue();
+        assertThat(m.find()).as("parity example in the docstring of connection_env_prefix").isTrue();
         assertThat(LowCodeConnections.prefix(m.group(1))).isEqualTo(m.group(2));
     }
 
     @Test
-    @DisplayName("lecture Qdrant + écriture OpenSearch : BASE_URL/HOST/PORT/USER en clair (USER vide pour une clé), PASSWORD au Secret du run, certificat en fichier ; compte d'écriture pour la destination")
+    @DisplayName("Qdrant read + OpenSearch write: BASE_URL/HOST/PORT/USER in clear (USER empty for a key), PASSWORD in the run Secret, certificate as a file; write account for the destination")
     void readAndWrite() {
         String qdrant = "11111111-2222-4333-8444-555555555555";
         managed(qdrant, "qdrant", "ds-q");
         managed(UUID, "opensearch", "ds-o");
-        when(this.stores.internalRunAccount(any(), eq("ds-q"), eq("identite"), eq(false))).thenReturn(Mono.just(
-                new DataStoreRunAccount("qdrant", "https://ds-q.ns.svc:6333", "ds-q.ns.svc", 6333, "", "cleLectureFactice", PEM)));
-        when(this.stores.internalRunAccount(any(), eq("ds-o"), eq("identite"), eq(true))).thenReturn(Mono.just(
-                new DataStoreRunAccount("opensearch", "https://ds-o.ns.svc:9200", "ds-o.ns.svc", 9200, "graal_rw", "motEcritureFactice", PEM)));
+        when(this.stores.internalRunAccount(any(), eq("ds-q"), eq("identity"), eq(false))).thenReturn(Mono.just(
+                new DataStoreRunAccount("qdrant", "https://ds-q.ns.svc:6333", "ds-q.ns.svc", 6333, "", "dummyReadKey", PEM)));
+        when(this.stores.internalRunAccount(any(), eq("ds-o"), eq("identity"), eq(true))).thenReturn(Mono.just(
+                new DataStoreRunAccount("opensearch", "https://ds-o.ns.svc:9200", "ds-o.ns.svc", 9200, "graal_rw", "dummyWriteWord", PEM)));
         ConnectionBindings.Resolved r = resolver().resolveLowCode(this.tenant, job(dag("qdrant", qdrant, "opensearch", UUID)), new JobRun())
                 .block(Duration.ofSeconds(5));
         Map<String, ConnectionBindings.Variable> v = byName(r);
@@ -164,15 +164,15 @@ class LowCodeDataStoreBindingsTest {
         assertThat(v.get(PREFIX + "_USER").value()).isEqualTo("graal_rw");
         assertThat(v.get(PREFIX + "_PORT").value()).isEqualTo("9200");
         assertThat(r.hosts()).containsExactlyInAnyOrder("ds-q.ns.svc:6333", "ds-o.ns.svc:9200");
-        assertThat(r.secretData()).containsEntry("binding." + PREFIX + "_PASSWORD", "motEcritureFactice")
+        assertThat(r.secretData()).containsEntry("binding." + PREFIX + "_PASSWORD", "dummyWriteWord")
                 .containsEntry("binding." + PREFIX + "_SSLROOTCERT", PEM);
-        // Rien de secret en clair dans le modèle du gabarit.
-        assertThat(r.model().toString()).doesNotContain("motEcritureFactice").doesNotContain("cleLectureFactice");
-        Mockito.verify(this.stores).internalRunAccount(any(), eq("ds-o"), eq("identite"), eq(true));
+        // Nothing secret in clear text in the template's model.
+        assertThat(r.model().toString()).doesNotContain("dummyWriteWord").doesNotContain("dummyReadKey");
+        Mockito.verify(this.stores).internalRunAccount(any(), eq("ds-o"), eq("identity"), eq(true));
     }
 
     @Test
-    @DisplayName("refus 400 JOB_INVALID : connexion inconnue ou d'un autre projet, mauvais type, connexion sans magasin, device ; droit refusé propagé")
+    @DisplayName("400 JOB_INVALID refusal: unknown connection or one from another project, wrong type, connection without a data store, device; denied permission propagated")
     void refusals() {
         JsonNode unknown = dag("neo4j", UUID, null, null);
         assertThatThrownBy(() -> resolver().resolveLowCode(this.tenant, job(unknown), new JobRun()).block())
@@ -187,7 +187,7 @@ class LowCodeDataStoreBindingsTest {
         this.projectConnections.clear();
         managed(UUID, "neo4j", "ds-n");
         when(this.stores.internalRunAccount(any(), eq("ds-n"), anyString(), anyBoolean())).thenReturn(Mono.error(
-                graal.systems.system.StandardErrorCodes.JOB_INVALID.wrapAsException("the identity identite of the job needs /datastore/edit")));
+                graal.systems.system.StandardErrorCodes.JOB_INVALID.wrapAsException("the identity identity of the job needs /datastore/edit")));
         assertThatThrownBy(() -> resolver().resolveLowCode(this.tenant, job(unknown), new JobRun()).block())
                 .hasMessageContaining("/datastore/edit");
         JobRun onDevice = new JobRun();
@@ -196,7 +196,7 @@ class LowCodeDataStoreBindingsTest {
     }
 
     @Test
-    @DisplayName("le DAG FIGÉ du run fait foi ; un DAG sans connecteur de magasin ne lie rien ; un job qui n'est pas low-code non plus")
+    @DisplayName("the run's FROZEN DAG is authoritative; a DAG without a data store connector binds nothing; neither does a job that is not low-code")
     void frozenDefinition() {
         managed(UUID, "milvus", "ds-m");
         when(this.stores.internalRunAccount(any(), eq("ds-m"), anyString(), anyBoolean())).thenReturn(Mono.just(
@@ -214,7 +214,7 @@ class LowCodeDataStoreBindingsTest {
     }
 
     @Test
-    @DisplayName("une connexion lue ET écrite reçoit le compte d'écriture ; deux types pour la même connexion : refusé")
+    @DisplayName("a connection that is read AND written gets the write account; two types for the same connection: refused")
     void references() {
         List<LowCodeConnections.Reference> refs = LowCodeConnections.references(dag("qdrant", UUID, "qdrant", UUID));
         assertThat(refs).singleElement().satisfies(r -> assertThat(r.write()).isTrue());

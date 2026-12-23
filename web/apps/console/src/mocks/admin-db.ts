@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * État MSW du lot **L5 — Administration et exécution** : quotas et capacité, usage et coûts,
- * tickets, règles de pare-feu, runtimes (versions, dépendances, constructions), infrastructures,
- * appareils et enrôlements, bridges. Les espaces de travail, endpoints de serving et streams
- * vivent dans `workloads-db.ts`.
+ * MSW state of lot **L5 — Administration and execution**: quotas and capacity, usage and costs,
+ * tickets, firewall rules, runtimes (versions, dependencies, builds), infrastructures,
+ * devices and enrollments, bridges. Workspaces, serving endpoints and streams
+ * live in `workloads-db.ts`.
  *
- * Toutes les formes sont celles du CONTRAT (`merged.yaml`), validées par
- * `handlers.contract.test.ts` : aucune clé inventée. Là où le backend diffère du contrat sans que
- * ce soit mesuré (par exemple `CostStats.total` sérialisé en `amount`/`currency` par
- * `@JsonUnwrapped`, déduit de `CostStatsMixin`), le mock suit le contrat et la console lit les deux.
+ * All shapes are those of the CONTRACT (`merged.yaml`), validated by
+ * `handlers.contract.test.ts`: no made-up key. Where the backend differs from the contract without
+ * it being measured (for example `CostStats.total` serialized as `amount`/`currency` by
+ * `@JsonUnwrapped`, inferred from `CostStatsMixin`), the mock follows the contract and the console reads both.
  *
- * Identifiants à compteur, jamais l'horloge : les captures se rejouent à l'identique.
+ * Counter ids, never the clock: screenshots replay identically.
  */
 import { NOW } from '@/features/design-lab/fixtures';
 import { applyPatch, db, INSTANCE_TYPES, MOCK_PROJECT_ID, type ContractInfrastructure } from './db';
@@ -20,7 +20,7 @@ const DAY = 86_400_000;
 const at = (offsetMs: number) => new Date(NOW.getTime() + offsetMs).toISOString();
 type PatchOperation = { op: string; path: string; value?: unknown };
 
-// --- quotas et capacité ------------------------------------------------------------
+// --- quotas and capacity -----------------------------------------------------------
 
 export type MockQuota = {
   id: string;
@@ -37,13 +37,14 @@ export type MockQuota = {
 };
 
 /**
- * Les quotas du locataire de démo, sur les VRAIES clés de `Quotas.java` et dans la forme de `GET /quotas` : une ligne
- * par clé, portée `default` (défaut de la plateforme), `sku` (offre) ou `tenant` (posée pour ce locataire par
- * l'administrateur de la PLATEFORME, `PUT /tenants/{tenantId}/quotas/{key}`, décision D6). Les défauts de
- * plateforme de la somme des runs en cours sont ceux du chart : 8 vCPU (`runs.cpu.max`), 16 Gio (`runs.memory.max`) ;
- * le locataire de démo a été relevé à 12 vCPU et 64 Gio, et la taille d'un run à 8 vCPU / 48 Gio
- * (`MOCK_RESOURCE_QUOTAS` de `workloads-handlers.ts` les lit ici). Le `current` de `run.max.parallel`,
- * `runs.cpu.max` et `runs.memory.max` est un USAGE, recalculé à chaque `GET /quotas` (`admin-handlers.ts`).
+ * The quotas of the demo tenant, on the REAL keys of `Quotas.java` and in the shape of `GET /quotas`: one row
+ * per key, scope `default` (platform default), `sku` (plan) or `tenant` (set for this tenant by
+ * the PLATFORM administrator, `PUT /tenants/{tenantId}/quotas/{key}`, decision D6). The platform
+ * defaults for the sum of running runs are those of the chart: 8 vCPU (`runs.cpu.max`), 16 GiB
+ * (`runs.memory.max`); the demo tenant was raised to 12 vCPU and 64 GiB, and the size of a run to
+ * 8 vCPU / 48 GiB (`MOCK_RESOURCE_QUOTAS` of `workloads-handlers.ts` reads them here). The `current` of
+ * `run.max.parallel`, `runs.cpu.max` and `runs.memory.max` is a USAGE, recomputed at each `GET /quotas`
+ * (`admin-handlers.ts`).
  */
 function seedQuotas(): MockQuota[] {
   const quota = (
@@ -67,41 +68,48 @@ function seedQuotas(): MockQuota[] {
     updated: at(-DAY),
   });
   return [
-    quota('jobs.max', 'sku', 'Jobs', 'Jobs déclarés dans le tenant, tous projets confondus.', 50, 17),
-    quota('workspaces.max', 'default', 'Espaces de travail', 'Espaces de travail déclarés.', 10, 5),
-    quota('endpoints.max', 'default', 'Endpoints de serving', 'Modèles servis en ligne.', 3, 1),
-    quota('devices.max', 'sku', 'Appareils', 'Appareils en périphérie enrôlés.', 10, 9),
-    quota('enrollments.max', 'default', 'Enrôlements', 'Certificats émis et pas encore utilisés.', 5, 1),
-    quota('run.max.parallel', 'default', 'Runs simultanés', 'Runs en cours au même instant.', 100, 0),
+    quota('jobs.max', 'sku', 'Jobs', 'Jobs declared in the tenant, all projects combined.', 50, 17),
+    quota('workspaces.max', 'default', 'Workspaces', 'Declared workspaces.', 10, 5),
+    quota('endpoints.max', 'default', 'Endpoints de serving', 'Models served online.', 3, 1),
+    quota('devices.max', 'sku', 'Appareils', 'Enrolled edge devices.', 10, 9),
+    quota('enrollments.max', 'default', 'Enrôlements', 'Certificates issued and not yet used.', 5, 1),
+    quota('run.max.parallel', 'default', 'Concurrent runs', 'Runs in progress at the same time.', 100, 0),
     quota(
       'job.cpu.max',
       'tenant',
       'vCPU d’un run',
-      'vCPU d’un seul run ou espace (somme de ses pods).',
+      'vCPU of a single run or workspace (sum of its pods).',
       8,
       0,
     ),
-    quota('job.memory.max', 'tenant', 'Mémoire d’un run', 'Mémoire d’un seul run ou espace, en Gio.', 48, 0),
+    quota(
+      'job.memory.max',
+      'tenant',
+      'Memory of a run',
+      'Memory of a single run or workspace, in GiB.',
+      48,
+      0,
+    ),
     quota(
       'runs.cpu.max',
       'tenant',
-      'vCPU en cours',
-      'vCPU de tous les runs en cours et espaces en marche de l’organisation.',
+      'vCPUs in use',
+      'vCPU of all runs in progress and running workspaces of the organization.',
       12,
       0,
     ),
     quota(
       'runs.memory.max',
       'tenant',
-      'Mémoire en cours',
-      'Mémoire de tous les runs en cours et espaces en marche de l’organisation, en Gio.',
+      'Memory in use',
+      'Memory of all runs in progress and running workspaces of the organization, in GiB.',
       64,
       0,
     ),
   ];
 }
 
-/** `TargetInfo` : nœuds, vCPU et mémoire de l'infrastructure (min, max, courant). */
+/** `TargetInfo`: nodes, vCPU and memory of the infrastructure (min, max, current). */
 export type MockCapacity = {
   total_nodes: { min: number; max: number; current: number };
   total_cpus: { min: number; max: number; current: number };
@@ -123,7 +131,7 @@ const GPU_CAPACITY: MockCapacity = {
   availability_zones: ['fr-par-2'],
 };
 
-/** `Services` : ce que le cluster d'une infrastructure sait exécuter. */
+/** `Services`: what the cluster of an infrastructure can run. */
 export const INFRASTRUCTURE_SERVICES = {
   logging: true,
   workflow: true,
@@ -132,7 +140,7 @@ export const INFRASTRUCTURE_SERVICES = {
   runtimes: { spark: true, mxnet: false, tensorflow: false, xgboost: false },
 };
 
-// --- usage et coûts ------------------------------------------------------------------
+// --- usage and costs -----------------------------------------------------------------
 
 export type MockUsage = {
   product_type: 'INSTANCE' | 'EGRESS' | 'LOGS' | 'SUPPORT';
@@ -143,9 +151,9 @@ export type MockUsage = {
 };
 
 /**
- * Grille de prix (EUR) de la démo, à la manière de `init-data-price.csv` : une instance se paie au
- * mois et se facture à la minute (`CostManager` : `amount / MINUTES_IN_MONTH`), l'egress et les
- * journaux au Go. Le contexte `graal` du backend n'en a AUCUNE (revue FI-14) : coûts nuls en live.
+ * Demo price list (EUR), in the manner of `init-data-price.csv`: an instance is priced per
+ * month and billed per minute (`CostManager`: `amount / MINUTES_IN_MONTH`), egress and
+ * logs per GB. The backend's `graal` context has NONE (review FI-14): zero costs live.
  */
 export const PRICES: Record<string, { type: MockUsage['product_type']; monthly?: number; perUnit?: number }> =
   {
@@ -158,7 +166,7 @@ export const PRICES: Record<string, { type: MockUsage['product_type']; monthly?:
   };
 const MINUTES_IN_MONTH = 30 * 24 * 60;
 
-/** Consommation quotidienne sur 30 jours, déterministe (aucun aléa) : jobs par projet. */
+/** Daily consumption over 30 days, deterministic (no randomness): jobs per project. */
 function seedUsages(): MockUsage[] {
   const profile: { project: string; job: string; reference: string; minutes: number }[] = [
     { project: MOCK_PROJECT_ID, job: 'job_8f2c', reference: 'Standard_General_D4_v1', minutes: 180 },
@@ -177,7 +185,7 @@ function seedUsages(): MockUsage[] {
     created.setUTCHours(0, 0, 0, 0);
     const iso = created.toISOString();
     profile.forEach((entry, index) => {
-      // Variation lisible et reproductible : ±30 % selon le jour et le projet.
+      // Readable and reproducible variation: ±30 % depending on the day and the project.
       const factor = 0.7 + (((day + 3) * (index + 5)) % 7) / 10;
       usages.push({
         product_type: 'INSTANCE',
@@ -201,7 +209,7 @@ function seedUsages(): MockUsage[] {
       created: iso,
       dimensions: { project_id: MOCK_PROJECT_ID },
     });
-    // F8.12 : un espace de travail SANS projet — son usage a sa propre ligne, « Sans projet ».
+    // F8.12: a workspace WITHOUT a project — its usage has its own row, "No project".
     usages.push({
       product_type: 'INSTANCE',
       quantity: 120,
@@ -209,7 +217,7 @@ function seedUsages(): MockUsage[] {
       created: iso,
       dimensions: { workspace_id: 'ws_exploration' },
     });
-    // Un type d'instance absent de la grille : compté à zéro, nommé dans `unpriced`.
+    // An instance type absent from the price list: counted as zero, named in `unpriced`.
     if (day % 5 === 0)
       usages.push({
         product_type: 'INSTANCE',
@@ -222,7 +230,7 @@ function seedUsages(): MockUsage[] {
   return usages;
 }
 
-/** Coût d'une ligne d'usage selon la grille (`CostManager#computeCostFromUsage`). */
+/** Cost of a usage row according to the price list (`CostManager#computeCostFromUsage`). */
 export function usageCost(usage: MockUsage): number {
   const price = PRICES[usage.product_reference];
   if (!price) return 0;
@@ -232,7 +240,7 @@ export function usageCost(usage: MockUsage): number {
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
-/** `CostStats` du contrat : total, coût par période, cumul, ventilation par type de produit. */
+/** Contract `CostStats`: total, cost per period, cumulative, breakdown by product type. */
 export function costStats(usages: MockUsage[], type: string) {
   const byPeriod = new Map<string, number>();
   const byType: Record<string, number> = {};
@@ -243,7 +251,7 @@ export function costStats(usages: MockUsage[], type: string) {
     byPeriod.set(usage.created, (byPeriod.get(usage.created) ?? 0) + cost);
     byType[usage.product_type] = (byType[usage.product_type] ?? 0) + cost;
   }
-  // Arrondi à la fin seulement : arrondir à chaque ajout ferait dériver la somme des types du total.
+  // Rounded only at the end: rounding at each addition would make the sum of the types drift from the total.
   for (const key of Object.keys(byType)) byType[key] = round2(byType[key] ?? 0);
   const period = [...byPeriod.keys()].sort();
   const budget = period.map((key) => round2(byPeriod.get(key) ?? 0));
@@ -255,9 +263,9 @@ export function costStats(usages: MockUsage[], type: string) {
 }
 
 /**
- * `GET /costs/projects` (`getCostsByProject`, F8.12) : une ligne par projet, plus une sans
- * `project_id` pour l'usage rattaché à aucun projet ; montant, ventilation par type, produits sans
- * prix (`TYPE/référence`, comptés à zéro) ; du plus cher au moins cher — comme `CostManager`.
+ * `GET /costs/projects` (`getCostsByProject`, F8.12): one row per project, plus one without a
+ * `project_id` for usage attached to no project; amount, breakdown by type, unpriced
+ * products (`TYPE/reference`, counted as zero); from the most expensive to the least — like `CostManager`.
  */
 export function projectCosts(usages: MockUsage[]) {
   const lines = new Map<
@@ -272,7 +280,7 @@ export function projectCosts(usages: MockUsage[]) {
     line.byType[usage.product_type] = (line.byType[usage.product_type] ?? 0) + cost;
     if (!PRICES[usage.product_reference])
       line.unpriced.add(`${usage.product_type}/${usage.product_reference}`);
-    // ADR 0089 : l'alloué = minutes d'instance × taille du type (un type hors catalogue ne compte pas).
+    // ADR 0089: allocated = instance minutes × size of the type (a type outside the catalog does not count).
     const size = INSTANCE_SIZES[usage.product_reference];
     if (usage.product_type === 'INSTANCE' && size) {
       line.cpu += (size.vcpus * usage.quantity) / 60;
@@ -292,7 +300,7 @@ export function projectCosts(usages: MockUsage[]) {
     .sort((a, b) => b.amount - a.amount);
 }
 
-/** Taille d'une instance des types de la démo (catalogue `GET /instancetypes`), pour l'alloué (ADR 0089). */
+/** Size of an instance of the demo types (catalog `GET /instancetypes`), for the allocated figure (ADR 0089). */
 export const INSTANCE_SIZES: Record<string, { vcpus: number; memoryGib: number }> = {
   Standard_Development_D2_v1: { vcpus: 2, memoryGib: 8 },
   Standard_General_D4_v1: { vcpus: 4, memoryGib: 16 },
@@ -301,9 +309,9 @@ export const INSTANCE_SIZES: Record<string, { vcpus: number; memoryGib: number }
 };
 
 /**
- * Le taux mesuré de la démo, déterministe : un projet bien dimensionné, un projet surdimensionné (alerte douce sous
- * 30 %), un projet jamais relevé (taux absent, couverture 0), et l'espace sans projet. Les champs suivent le contrat :
- * ABSENTS quand inconnus.
+ * The measured rate of the demo, deterministic: a well-sized project, an oversized project (soft alert below
+ * 30 %), a project never sampled (rate absent, coverage 0), and the space without a project. The fields follow
+ * the contract: ABSENT when unknown.
  */
 const MOCK_MEASURED: Record<string, { cpu: number; memory: number; coverage: number } | undefined> = {
   [MOCK_PROJECT_ID]: { cpu: 0.62, memory: 0.48, coverage: 0.92 },
@@ -335,15 +343,16 @@ function utilizationOf(project: string, cpu: number, memory: number) {
 }
 
 /**
- * `GET /subscription-usage` (ADR 0089, chantier 5) : 64 vCPU souscrits, quota de 48 vCPU, pic alloué de 36 vCPU, 6 en
- * cours. Les e2e simulent un quota illisible par `sessionStorage['graal.mock.subscription'] = 'quota-forbidden'`.
+ * `GET /subscription-usage` (ADR 0089, workstream 5): 64 vCPU subscribed, quota of 48 vCPU, allocated peak of
+ * 36 vCPU, 6 running. The e2e tests simulate an unreadable quota with
+ * `sessionStorage['graal.mock.subscription'] = 'quota-forbidden'`.
  */
 export function subscriptionUsage(from: string, to: string, variant: string | null) {
   const forbidden = variant === 'quota-forbidden';
   return {
     mode: 'self-hosted',
     period: { from, to },
-    vcpu_subscribed: variant === 'sans-souscription' ? null : 64,
+    vcpu_subscribed: variant === 'without-subscription' ? null : 64,
     vcpu_quota: forbidden ? null : 48,
     vcpu_quota_status: forbidden ? 'forbidden' : 'ok',
     vcpu_quota_key: forbidden ? null : 'limits.cpu',
@@ -378,8 +387,8 @@ function seedTickets(): MockTicket[] {
       id: 'tkt_quota_cpu',
       tenant_id: 'energie-demo',
       status: 'OPEN',
-      title: 'Relever le plafond de vCPU en cours à 16',
-      description: 'Les runs de consolidation du lundi saturent les 12 vCPU de l’organisation.',
+      title: 'Raise the running vCPU limit to 16',
+      description: 'The Monday consolidation runs saturate the organization’s 12 vCPU.',
       details: { type: 'quota', scope: 'runs.cpu.max', new_value: 16 },
       created: at(-2 * DAY),
       updated: at(-2 * DAY),
@@ -388,8 +397,8 @@ function seedTickets(): MockTicket[] {
       id: 'tkt_run_bloque',
       tenant_id: 'energie-demo',
       status: 'CLOSED',
-      title: 'Run bloqué en file d’attente',
-      description: 'Le run #41 de conso-regionale est resté « queued » vingt minutes.',
+      title: 'Run stuck in the queue',
+      description: 'Run #41 of conso-regionale stayed "queued" for twenty minutes.',
       details: { type: 'issue', severity: 'p2_moderate', resource_type: 'job', resource_id: 'job_8f2c' },
       created: at(-12 * DAY),
       updated: at(-11 * DAY),
@@ -415,7 +424,7 @@ function seedFirewallRules(): MockFirewallRule[] {
   return [
     {
       id: 'fw_bureaux_nantes',
-      description: 'Bureaux de Nantes — accès à la console et à l’API.',
+      description: 'Nantes offices — access to the console and the API.',
       type: 'ingress',
       protocol: 'tcp',
       ports: '443',
@@ -437,7 +446,7 @@ function seedFirewallRules(): MockFirewallRule[] {
     },
     {
       id: 'fw_export_si_region',
-      description: 'Export des prévisions vers le SI de la région.',
+      description: 'Forecast export to the region’s information system.',
       type: 'egress',
       protocol: 'tcp',
       ports: '443',
@@ -449,7 +458,7 @@ function seedFirewallRules(): MockFirewallRule[] {
   ];
 }
 
-/** `a.b.c.d` dans `a.b.c.d/n` ? (IPv4 seulement : c'est ce que teste `FirewallRuleHandler#matches`.) */
+/** `a.b.c.d` in `a.b.c.d/n`? (IPv4 only: that is what `FirewallRuleHandler#matches` tests.) */
 export function ipInCidr(ip: string, cidr: string): boolean {
   const toInt = (value: string) =>
     value.split('.').reduce<number | undefined>((acc, part) => {
@@ -480,7 +489,7 @@ export type MockRuntime = {
   updated: string;
   labels?: Record<string, string>;
   dockerfile?: string;
-  /** ADR 0097 : `platform` (catalogue) ou `tenant` (construit par l'organisation, base + paquets pip). */
+  /** ADR 0097: `platform` (catalog) or `tenant` (built by the organization, base + pip packages). */
   scope: 'platform' | 'tenant';
   base?: string;
   project_id?: string;
@@ -512,12 +521,12 @@ export type MockBuild = {
   metadata?: Record<string, unknown>;
 };
 
-/** Le dépôt des images construites de l'organisation de démo (métadonnée `runtime-build-repository`). */
+/** The repository of the images built by the demo organization (`runtime-build-repository` metadata). */
 export const MOCK_BUILD_REPOSITORY = 'registry.example.com/graal-builds/acme';
-/** Une construction lancée par la console : en cours 2 s (temps écoulé, aucune minuterie), puis `complete`. */
+/** A build launched by the console: running for 2 s (elapsed time, no timer), then `complete`. */
 export const BUILD_RUNNING_MS = 2_000;
 
-/** Les 4 runtimes du périmètre, versions ALIGNÉES sur les images (revue RT-17 : la graine du backend ne l'est pas). */
+/** The 4 runtimes in scope, versions ALIGNED with the images (review RT-17: the backend seed is not). */
 function seedRuntimes(): MockRuntime[] {
   const runtime = (id: string, name: string, technical: string, description: string, labels = {}) => ({
     id,
@@ -532,19 +541,19 @@ function seedRuntimes(): MockRuntime[] {
     scope: 'platform' as const,
   });
   return [
-    runtime('rtm_python', 'Python', 'python', 'Interpréteur Python et bibliothèques de données.', {
-      famille: 'generaliste',
+    runtime('rtm_python', 'Python', 'python', 'Python interpreter and data libraries.', {
+      family: 'generaliste',
     }),
-    runtime('rtm_spark', 'Apache Spark', 'spark-py', 'PySpark en mode local, lecture S3A.', {
-      famille: 'distribue',
+    runtime('rtm_spark', 'Apache Spark', 'spark-py', 'PySpark en mode local, read S3A.', {
+      famille: 'distributed',
     }),
-    runtime('rtm_bash', 'Bash', 'toolbox', 'Shell et outils système (curl, jq, aws).'),
-    runtime('rtm_lowcode', 'Low-code', 'lowcode', 'Exécute le code généré par l’éditeur low-code.'),
+    runtime('rtm_bash', 'Bash', 'toolbox', 'Shell and system tools (curl, jq, aws).'),
+    runtime('rtm_lowcode', 'Low-code', 'lowcode', 'Runs the code generated by the low-code editor.'),
     {
       id: 'rtm_pandas',
       name: 'Pandas 2 (organisation)',
       technical_name: 'pandas-2',
-      description: 'Base Python de la plateforme plus pandas et tabulate (ADR 0097).',
+      description: 'Platform Python base plus pandas and tabulate (ADR 0097).',
       status: 'available',
       enabled: true,
       created: at(-10 * DAY),
@@ -641,7 +650,7 @@ function seedBuilds(): MockBuild[] {
   ];
 }
 
-// --- infrastructures, appareils, enrôlements, bridges --------------------------------
+// --- infrastructures, devices, enrollments, bridges ------------------------------------
 
 export type MockDevice = {
   id: string;
@@ -652,21 +661,21 @@ export type MockDevice = {
   country: string;
   created: string;
   updated: string;
-  /** Comme l'API (ADR 0085, lot E4) : `mode` est publié, la cible d'un site agent ne l'est pas. */
+  /** Like the API (ADR 0085, lot E4): `mode` is published, the target of an agent site is not. */
   mode?: string;
   target?: { type: 'kubernetes'; subtype: string; mode: string };
   allowed_instance_types: string[];
   labels: Record<string, string>;
   trusted: boolean;
-  /** Mode agent (ADR 0085) seulement : absents pour un appareil `kubeconfig`. */
+  /** Agent mode (ADR 0085) only: absent for a `kubeconfig` device. */
   online?: boolean;
   last_seen?: string;
   agent_version?: string;
 };
 
 /**
- * `code` et `install_command` ne sont JAMAIS gardés (rendus une fois, comme au backend, qui n'en
- * garde qu'une empreinte) ; `edge` retient seulement qu'un site doit arriver pour cet enrôlement.
+ * `code` and `install_command` are NEVER kept (returned once, as in the backend, which keeps
+ * only a digest); `edge` only remembers that a site must arrive for this enrollment.
  */
 export type MockEnrollment = {
   id: string;
@@ -677,24 +686,24 @@ export type MockEnrollment = {
   metadata?: Record<string, unknown>;
 };
 
-/** Un site edge attendu : l'agent « colle la commande » {@link EDGE_ARRIVAL_MS} après l'émission du code. */
+/** An expected edge site: the agent "pastes the command" {@link EDGE_ARRIVAL_MS} after the code is issued. */
 type PendingEdgeSite = { enrollmentId: string; name: string; location: string; issuedAt: number };
 
 /**
- * Délai (horloge RÉELLE) entre l'émission d'un code et l'arrivée du site en ligne : le temps que
- * le technicien colle la commande. Ni minuterie ni état caché : la lecture suivante le constate.
+ * Delay (REAL clock) between the issue of a code and the arrival of the online site: the time
+ * the technician takes to paste the command. Neither timer nor hidden state: the next read observes it.
  */
 export const EDGE_ARRIVAL_MS = 4_000;
 
-/** Version de l'agent des sites simulés (`devices/agent`, `graal_edge_agent.__version__`). */
+/** Agent version of the simulated sites (`devices/agent`, `graal_edge_agent.__version__`). */
 export const MOCK_AGENT_VERSION = '1.0.0';
 
-/** Horodatage relatif à l'horloge RÉELLE : « dernier contact il y a 12 s » reste vrai dans une capture. */
+/** Timestamp relative to the REAL clock: "last contact 12 s ago" stays true in a screenshot. */
 const live = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString();
 
 /**
- * Un pont tel que la base le garde : ses `metadata` (ADR 0054). La `configuration` d'un pont YARN
- * n'est PAS stockée : le handler la rend à la lecture (`bridgeClientFiles`), comme `YarnClientConfig`.
+ * A bridge as the database keeps it: its `metadata` (ADR 0054). The `configuration` of a YARN bridge
+ * is NOT stored: the handler renders it at read time (`bridgeClientFiles`), like `YarnClientConfig`.
  */
 export type MockBridge = {
   id: string;
@@ -711,10 +720,10 @@ export type MockBridge = {
 function seedDevices(): MockDevice[] {
   return [
     {
-      id: 'dev_poste_source_nantes',
-      name: 'poste-source-nantes',
+      id: 'dev_substation_nantes',
+      name: 'substation-nantes',
       type: 'edge',
-      description: 'Passerelle de mesure du poste source de Nantes-Est.',
+      description: 'Metering gateway of the Nantes-Est substation.',
       location: 'Nantes',
       country: 'FR',
       created: at(-45 * DAY),
@@ -728,10 +737,10 @@ function seedDevices(): MockDevice[] {
       agent_version: MOCK_AGENT_VERSION,
     },
     {
-      id: 'dev_poste_source_angers',
-      name: 'poste-source-angers',
+      id: 'dev_desk_source_angers',
+      name: 'substation-angers',
       type: 'edge',
-      description: 'Passerelle de mesure du poste source d’Angers.',
+      description: 'Metering gateway of the Angers substation.',
       location: 'Angers',
       country: 'FR',
       created: at(-20 * DAY),
@@ -745,11 +754,11 @@ function seedDevices(): MockDevice[] {
       agent_version: '0.9.2',
     },
     {
-      // Un appareil d'avant l'ADR 0085 : mode kubeconfig (ADR 0027), pas de présence suivie.
-      id: 'dev_passerelle_laval',
-      name: 'passerelle-laval',
+      // A device from before ADR 0085: kubeconfig mode (ADR 0027), no presence tracking.
+      id: 'dev_gateway_laval',
+      name: 'gateway-laval',
       type: 'edge',
-      description: 'Passerelle du réseau privé de Laval (mode kubeconfig).',
+      description: 'Gateway of the Laval private network (kubeconfig mode).',
       location: 'Laval',
       country: 'FR',
       created: at(-90 * DAY),
@@ -762,16 +771,16 @@ function seedDevices(): MockDevice[] {
   ];
 }
 
-/** Certificat d'appareil FACTICE : la forme PEM, pas une clé réelle (aucune entropie). */
-/** Comme l'API (`X509CertificateSerializer`) : un magasin PKCS#12 encodé en base64, pas un PEM. */
-const fakeCertificate = (id: string) => btoa(`pkcs12-factice-graal-${id}`);
+/** FAKE device certificate: the PEM shape, not a real key (no entropy). */
+/** Like the API (`X509CertificateSerializer`): a base64-encoded PKCS#12 store, not a PEM. */
+const fakeCertificate = (id: string) => btoa(`pkcs12-dummy-graal-${id}`);
 
 function seedEnrollments(): MockEnrollment[] {
   return [
     {
-      id: 'enr_poste_source_cholet',
-      description: 'Poste source de Cholet (livraison prévue lundi).',
-      device_certificate: fakeCertificate('enr_poste_source_cholet'),
+      id: 'enr_desk_source_cholet',
+      description: 'Cholet substation (delivery expected Monday).',
+      device_certificate: fakeCertificate('enr_desk_source_cholet'),
       created: at(-DAY),
       updated: at(-DAY),
     },
@@ -783,7 +792,7 @@ function seedBridges(): MockBridge[] {
     {
       id: 'brg_yarn_cdh_nantes',
       type: 'yarn',
-      description: 'Pont YARN des clients Hadoop de l’ancien cluster CDH de Nantes.',
+      description: 'YARN bridge for the Hadoop clients of the former Nantes CDH cluster.',
       owner: 'usr_camille',
       created: at(-25 * DAY),
       updated: at(-25 * DAY),
@@ -800,24 +809,24 @@ function seedBridges(): MockBridge[] {
   ];
 }
 
-/** Les quatre métadonnées qu'exige `BridgeManager#checkYarnBridge` ; la première manquante, ou `undefined`. */
+/** The four metadata entries `BridgeManager#checkYarnBridge` requires; the first missing one, or `undefined`. */
 export const YARN_REQUIRED_METADATA = ['identity_id', 'project_id', 'infrastructure_id', 'bucket'] as const;
 export function missingYarnMetadata(bridge: { type: string; metadata: Record<string, string> }) {
   if (bridge.type.toLowerCase() !== 'yarn') return undefined;
   return YARN_REQUIRED_METADATA.find((key) => (bridge.metadata[key] ?? '').trim() === '');
 }
 
-/** Adresse du pont des fichiers rendus (`graal.yarn.bridge-address` par défaut). */
+/** Bridge address in the rendered files (`graal.yarn.bridge-address` by default). */
 const YARN_BRIDGE_ADDRESS = 'graal-yarn-bridge:8032';
 const xmlProperty = (name: string, value: string) =>
   `  <property><name>${name}</name><value>${value}</value></property>\n`;
 const xmlDocument = (body: string) =>
-  `<?xml version="1.0"?>\n<!-- Rendu par graal (pont YARN, ADR 0054). -->\n<configuration>\n${body}</configuration>\n`;
+  `<?xml version="1.0"?>\n<!-- Rendered by graal (YARN bridge, ADR 0054). -->\n<configuration>\n${body}</configuration>\n`;
 
 /**
- * Les fichiers du client (`YarnClientConfig#render`) : trois XML et, si `withToken`, un fichier de
- * jetons FACTICE en base64 (`HDTS` + octets non imprimables : la forme d'un `Credentials` Hadoop,
- * aucune valeur réelle).
+ * The client files (`YarnClientConfig#render`): three XML files and, if `withToken`, a FAKE
+ * base64 token file (`HDTS` + non-printable bytes: the shape of a Hadoop `Credentials`,
+ * no real value).
  */
 export function bridgeClientFiles(bridge: MockBridge, withToken: boolean): Record<string, string> {
   if (bridge.type.toLowerCase() !== 'yarn') return bridge.configuration;
@@ -843,13 +852,13 @@ export function bridgeClientFiles(bridge: MockBridge, withToken: boolean): Recor
     ),
   };
   if (withToken && bridge.metadata['identity_id'] && bridge.metadata['project_id']) {
-    files['graal-yarn.tokens'] = btoa(`HDTS\u0000\u0001\u00ffjeton-factice-${bridge.id}`);
-    files['graal-s3.env'] = 'AWS_ACCESS_KEY_ID=FACTICE\nAWS_SECRET_ACCESS_KEY=factice\n';
+    files['graal-yarn.tokens'] = btoa(`HDTS\u0000\u0001\u00ffjeton-dummy-${bridge.id}`);
+    files['graal-s3.env'] = 'AWS_ACCESS_KEY_ID=FAKE\nAWS_SECRET_ACCESS_KEY=fake\n';
   }
   return files;
 }
 
-// --- état ---------------------------------------------------------------------------
+// --- state --------------------------------------------------------------------------
 
 type State = {
   quotas: MockQuota[];
@@ -858,10 +867,10 @@ type State = {
   firewallRules: MockFirewallRule[];
   runtimes: MockRuntime[];
   runtimeVersions: MockRuntimeVersion[];
-  /** Le départ RÉEL (Date.now) d'une construction lancée par la console : son statut se déduit du temps écoulé. */
+  /** The REAL start (Date.now) of a build launched by the console: its status is derived from elapsed time. */
   buildStartedAt: Record<string, number>;
   builds: MockBuild[];
-  /** Infrastructures créées pendant la session, par tenant ; les graines viennent de `db.ts`. */
+  /** Infrastructures created during the session, per tenant; the seeds come from `db.ts`. */
   createdInfrastructures: Record<string, ContractInfrastructure[]>;
   deletedInfrastructures: Set<string>;
   patchedInfrastructures: Record<string, Partial<ContractInfrastructure>>;
@@ -897,7 +906,7 @@ export function resetAdminDb(): void {
   state = fresh();
 }
 
-/** Identifiant de session : préfixe + compteur (aucune horloge). */
+/** Session id: prefix + counter (no clock). */
 const nextId = (prefix: string) => {
   state.sequence += 1;
   return `${prefix}_${String(state.sequence).padStart(3, '0')}`;
@@ -910,7 +919,7 @@ const slug = (value: string) =>
     .replace(/[^a-z0-9]+/gu, '-')
     .replace(/^-+|-+$/gu, '');
 
-/** JSON Patch sur un objet de l'état : `updated` avance, l'identifiant ne change jamais. */
+/** JSON Patch on a state object: `updated` advances, the id never changes. */
 function patchItem<T extends { id: string; updated: string }>(item: T, operations: PatchOperation[]): T {
   const next = structuredClone(item) as unknown as Record<string, unknown>;
   for (const operation of operations) if (operation.path !== '/id') applyPatch(next, operation);
@@ -931,10 +940,10 @@ function replaceIn<T extends { id: string; updated: string }>(
   return next;
 }
 
-/** Heure de création d'un objet de session : après la graine, au pas du compteur. */
+/** Creation time of a session object: after the seed, at the counter's pace. */
 const createdAt = () => new Date(NOW.getTime() + (state.sequence + 1) * 60_000).toISOString();
 
-/** Code FACTICE `XXXX-XXXX` ([A-Z2-9] sans I ni O), déterministe : aucune entropie, rien à protéger. */
+/** FAKE code `XXXX-XXXX` ([A-Z2-9] without I nor O), deterministic: no entropy, nothing to protect. */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const fakeCode = (seed: number) => {
   const chars = Array.from(
@@ -945,12 +954,12 @@ const fakeCode = (seed: number) => {
 };
 
 /**
- * Les sites attendus dont le délai est passé « collent leur commande » : comme `POST /edge/enroll`
- * puis la première `presence` — l'enrôlement est consommé, le device naît EN LIGNE, en mode agent
- * (`DeviceManager#enrollAgent`). Il porte le nom saisi (le backend prendrait aujourd'hui le nom
- * d'hôte de l'agent : écart signalé au lot E1).
+ * The expected sites whose delay has passed "paste their command": like `POST /edge/enroll`
+ * then the first `presence` — the enrollment is consumed, the device is born ONLINE, in agent mode
+ * (`DeviceManager#enrollAgent`). It carries the typed name (the backend would today take the agent's
+ * host name: gap reported to lot E1).
  */
-function arriveEdgeSites(): void {
+function edgeSitesArrive(): void {
   const now = Date.now();
   const due = state.pendingEdgeSites.filter((site) => now - site.issuedAt >= EDGE_ARRIVAL_MS);
   if (due.length === 0) return;
@@ -980,14 +989,14 @@ function arriveEdgeSites(): void {
 }
 
 export const adminDb = {
-  // --- quotas et capacité ---------------------------------------------------------
+  // --- quotas and capacity --------------------------------------------------------
   quotas: () => state.quotas,
   quota: (key: string) => state.quotas.find((quota) => quota.key === key),
   capacity: () => TENANT_CAPACITY,
   infrastructureCapacity: (id: string) => (id === 'inf_graal_run_gpu' ? GPU_CAPACITY : TENANT_CAPACITY),
 
-  // --- usage et coûts ---------------------------------------------------------------
-  /** `GET /usages` et `GET /costs` : dimension `tenant` (défaut) ou `project` + `project=<id>`. */
+  // --- usage and costs --------------------------------------------------------------
+  /** `GET /usages` and `GET /costs`: dimension `tenant` (default) or `project` + `project=<id>`. */
   usagesFor: (dimension: { project?: string; job?: string; workflow?: string }, from?: string, to?: string) =>
     state.usages.filter(
       (usage) =>
@@ -1040,9 +1049,9 @@ export const adminDb = {
     return state.firewallRules.length < before;
   },
   /**
-   * `checkAccessByIp` : une règle ENTRANTE dont la source contient l'adresse l'autorise. Le backend
-   * compare `"Ingress"` (majuscule) au type, que le contrat énumère en minuscules : en live, seule
-   * `0.0.0.0` passe (lecture de `FirewallRuleHandler#checkIp`). Le mock applique l'intention.
+   * `checkAccessByIp`: an INBOUND rule whose source contains the address allows it. The backend
+   * compares `"Ingress"` (capitalized) with the type, which the contract enumerates in lowercase: live, only
+   * `0.0.0.0` passes (reading of `FirewallRuleHandler#checkIp`). The mock applies the intent.
    */
   checkIp: (ip: string) =>
     ip === '0.0.0.0' ||
@@ -1051,7 +1060,7 @@ export const adminDb = {
   // --- runtimes ---------------------------------------------------------------------
   runtimes: () => state.runtimes,
   runtime: (id: string) => state.runtimes.find((runtime) => runtime.id === id),
-  /** ADR 0097 : un runtime de l'ORGANISATION (base de la plateforme + projet), jamais de Dockerfile. */
+  /** ADR 0097: a runtime of the ORGANIZATION (platform base + project), never a Dockerfile. */
   createRuntime(input: {
     name: string;
     technical_name: string;
@@ -1121,8 +1130,8 @@ export const adminDb = {
     return build ? advanceBuild(build) : undefined;
   },
   /**
-   * `PATCH /runtimes/{id}/builds?version_id=&infrastructure_id=` (ADR 0097) : un run de construction, en cours
-   * {@link BUILD_RUNNING_MS}, puis `complete` avec l'image épinglée par digest, recopiée dans la version.
+   * `PATCH /runtimes/{id}/builds?version_id=&infrastructure_id=` (ADR 0097): a build run, in progress for
+   * {@link BUILD_RUNNING_MS}, then `complete` with the image pinned by digest, copied into the version.
    */
   startBuild(runtimeId: string, initiator: string, versionId: string) {
     const created = createdAt();
@@ -1142,14 +1151,14 @@ export const adminDb = {
     state.buildStartedAt[build.id] = Date.now();
     return build;
   },
-  /** Le journal d'une construction : `install` (pip dans la base) puis le conteneur de poussée (crane). */
+  /** The log of a build: `install` (pip in the base) then the push container (crane). */
   buildLogs(build: MockBuild) {
     const lines = [
       {
         at: build.created,
         level: 'INFO',
         source: 'install',
-        message: '[graal] base : Python 3.11.14, site utilisateur /home/graal/.local',
+        message: '[graal] base : Python 3.11.14, site user /home/graal/.local',
       },
       {
         at: build.created,
@@ -1166,7 +1175,7 @@ export const adminDb = {
             at: build.updated,
             level: 'INFO',
             source: 'driver',
-            message: '[graal] couche : /home/graal/.local (61M)',
+            message: '[graal] layer : /home/graal/.local (61M)',
           },
           { at: build.updated, level: 'INFO', source: 'driver', message: `[graal] image : ${image}` },
         ]
@@ -1213,20 +1222,20 @@ export const adminDb = {
   publicIps: (id: string) =>
     id === 'inf_graal_run_gpu' ? ['51.159.24.18'] : ['51.159.24.10', '51.159.24.11'],
 
-  // --- types d'instance -------------------------------------------------------------
-  // `graal.mock.instance-catalog = 'graal'` : le catalogue réel (page « Tarifs », `pricing-db.ts`).
+  // --- instance types ---------------------------------------------------------------
+  // `graal.mock.instance-catalog = 'graal'`: the real catalog ("Pricing" page, `pricing-db.ts`).
   instanceTypes: () => (graalCatalogRequested() ? GRAAL_INSTANCE_TYPES : INSTANCE_TYPES),
   instanceType: (id: string) =>
     (graalCatalogRequested() ? GRAAL_INSTANCE_TYPES : INSTANCE_TYPES).find((type) => type.id === id),
 
-  // --- appareils et enrôlements --------------------------------------------------------
-  /** `online` : le filtre de présence de `GET /devices` (ADR 0085) ; les sites attendus arrivent d'abord. */
+  // --- devices and enrollments ----------------------------------------------------------
+  /** `online`: the presence filter of `GET /devices` (ADR 0085); the expected sites arrive first. */
   devices(online?: boolean) {
-    arriveEdgeSites();
+    edgeSitesArrive();
     return online === undefined ? state.devices : state.devices.filter((device) => device.online === online);
   },
   device(id: string) {
-    arriveEdgeSites();
+    edgeSitesArrive();
     return state.devices.find((device) => device.id === id);
   },
   patchDevice: (id: string, operations: PatchOperation[]) => replaceIn(state.devices, id, operations),
@@ -1236,14 +1245,14 @@ export const adminDb = {
     return state.devices.length < before;
   },
   enrollments: () => {
-    arriveEdgeSites();
+    edgeSitesArrive();
     return state.enrollments;
   },
   enrollment: (id: string) => state.enrollments.find((enrollment) => enrollment.id === id),
   /**
-   * `POST /enrollments`. Mode agent (ADR 0085, protocole v1 §7) : un code `XXXX-XXXX` et la commande
-   * d'installation, rendus UNE fois et jamais stockés ; le site « colle la commande »
-   * {@link EDGE_ARRIVAL_MS} plus tard. Le PKCS#12 du mode kubeconfig reste rendu.
+   * `POST /enrollments`. Agent mode (ADR 0085, protocol v1 §7): an `XXXX-XXXX` code and the installation
+   * command, returned ONCE and never stored; the site "pastes the command"
+   * {@link EDGE_ARRIVAL_MS} later. The PKCS#12 of the kubeconfig mode is still returned.
    */
   createEnrollment(input: { description?: string; metadata?: Record<string, unknown> }, apiOrigin: string) {
     const created = createdAt();
@@ -1302,8 +1311,8 @@ export const adminDb = {
     return bridge;
   },
   /**
-   * JSON Patch (`updateBridge`) : rend le pont patché SANS l'enregistrer — le handler le valide
-   * d'abord (`saveBridge`), comme le backend. `configuration`, rendue à la lecture, ne s'écrit pas.
+   * JSON Patch (`updateBridge`): returns the patched bridge WITHOUT saving it — the handler validates it
+   * first (`saveBridge`), like the backend. `configuration`, rendered at read time, is not written.
    */
   patchBridge(id: string, operations: PatchOperation[]) {
     const index = state.bridges.findIndex((bridge) => bridge.id === id);
@@ -1327,7 +1336,7 @@ export const adminDb = {
   },
 };
 
-/** Une construction lancée par la console finit après {@link BUILD_RUNNING_MS} : image publiée et recopiée. */
+/** A build launched by the console ends after {@link BUILD_RUNNING_MS}: image published and copied. */
 function advanceBuild(build: MockBuild): MockBuild {
   const started = state.buildStartedAt[build.id];
   if (started === undefined || build.status !== 'running' || Date.now() - started < BUILD_RUNNING_MS)

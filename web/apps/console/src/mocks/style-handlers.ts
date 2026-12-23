@@ -2,12 +2,12 @@
 import { http, HttpResponse } from 'msw';
 import { runtimeEnv } from '@/lib/env';
 import { applyPatch, db } from './db';
-import { forbiddenFor, sansAdmin } from './sans-admin';
+import { forbiddenFor, withoutAdmin } from './no-admin';
 
 /**
- * Marque blanche (F9.11) : `GET /style` (tout membre ; un style jamais écrit rend un `Style` vide,
- * comme `TenantManager#findStyle`) et `PATCH /style` (JSON Patch, `/tenant/admin`), avec les règles
- * de `TenantManager#problem` : 400 `STYLE_INVALID` qui nomme le champ. Un style par locataire.
+ * White label (F9.11): `GET /style` (every member; a style never written returns an empty `Style`,
+ * like `TenantManager#findStyle`) and `PATCH /style` (JSON Patch, `/tenant/admin`), with the rules
+ * of `TenantManager#problem`: 400 `STYLE_INVALID` that names the field. One style per tenant.
  */
 const MEDIA = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
 const route = (path: string) => `${runtimeEnv().apiUrl.replace(/\/+$/u, '')}${path}`;
@@ -16,7 +16,7 @@ const tenantOf = (request: Request) => request.headers.get('X-Tenant') ?? '';
 type MockStyle = { created?: string; updated?: string; metadata?: Record<string, unknown> };
 let styles = new Map<string, MockStyle>();
 
-/** Les logos téléversés (`PUT /style/logo`), par locataire : octets, type, empreinte. */
+/** The uploaded logos (`PUT /style/logo`), per tenant: bytes, type, digest. */
 type MockLogo = { type: string; bytes: ArrayBuffer; sha: string };
 let logos = new Map<string, MockLogo>();
 const LOGO_MAX = 256 * 1024;
@@ -26,7 +26,7 @@ export function resetStyleDb(): void {
   logos = new Map();
 }
 
-/** Tests : poser le logo téléversé d'un locataire sans passer par `PUT`. */
+/** Tests: set the uploaded logo of a tenant without going through `PUT`. */
 export function seedLogo(tenant: string, type: string, content: string): void {
   logos.set(tenant, {
     type,
@@ -37,7 +37,7 @@ export function seedLogo(tenant: string, type: string, content: string): void {
 
 const logoPath = (tenant: string, sha: string) => `/api/v1/brand/${tenant}/logo?v=${sha}`;
 
-/** Tests : poser le style d'un locataire sans passer par `PATCH`. */
+/** Tests: set the style of a tenant without going through `PATCH`. */
 export function seedStyle(tenant: string, style: MockStyle): void {
   styles.set(tenant, structuredClone(style));
 }
@@ -48,7 +48,7 @@ const DOMAIN = new RegExp(
   '^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$',
   'u',
 );
-/** Le realm d'un locataire du mock : celui du lookup `?attribute=realm`. */
+/** The realm of a mock tenant: that of the `?attribute=realm` lookup. */
 const realmOf = (tenant: string) => db.tenant(tenant)?.realm ?? `${tenant}-realm`;
 const value = (style: MockStyle, key: string) => {
   const raw = style.metadata?.[key];
@@ -81,7 +81,7 @@ export function styleProblem(style: MockStyle, tenant?: string): string | undefi
   return undefined;
 }
 
-/** `brand` du lookup public : nom, couleur et SEUL le logo téléversé (jamais une URL externe). */
+/** `brand` of the public lookup: name, color and ONLY the uploaded logo (never an external URL). */
 function publicBrand(tenant: string): { brand?: Record<string, string> } {
   const style = styles.get(tenant) ?? {};
   const brand: Record<string, string> = {};
@@ -102,7 +102,7 @@ const sha16 = async (bytes: ArrayBuffer) =>
 
 export function styleHandlers() {
   return [
-    // F9.11 (2026-10-11) : public — le locataire derrière un domaine personnalisé.
+    // F9.11 (2026-10-11): public — the tenant behind a custom domain.
     http.get(route('/domains/:host'), ({ params }) => {
       const host = String(params['host']).toLowerCase();
       const owner = [...styles.entries()].find(([, style]) => value(style, 'custom_domain') === host)?.[0];
@@ -114,7 +114,7 @@ export function styleHandlers() {
           );
     }),
 
-    // Logo téléversé : public (même chemin avant et après la connexion), servi tel quel.
+    // Uploaded logo: public (same path before and after sign-in), served as is.
     http.get(route('/brand/:tenant/logo'), ({ params }) => {
       const logo = logos.get(String(params['tenant']));
       return logo
@@ -128,7 +128,7 @@ export function styleHandlers() {
     }),
 
     http.put(route('/style/logo'), async ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const tenant = tenantOf(request);
       const type = (request.headers.get('Content-Type') ?? '').split(';')[0]!.trim();
       if (type !== 'image/png' && type !== 'image/svg+xml') return new HttpResponse(null, { status: 415 });
@@ -153,7 +153,7 @@ export function styleHandlers() {
     }),
 
     http.delete(route('/style/logo'), ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const tenant = tenantOf(request);
       logos.delete(tenant);
       const current = styles.get(tenant) ?? {};
@@ -170,7 +170,7 @@ export function styleHandlers() {
     ),
 
     http.patch(route('/style'), async ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const tenant = tenantOf(request);
       const next = structuredClone(styles.get(tenant) ?? {}) as Record<string, unknown>;
       for (const operation of (await request.json()) as { op: string; path: string; value?: unknown }[])

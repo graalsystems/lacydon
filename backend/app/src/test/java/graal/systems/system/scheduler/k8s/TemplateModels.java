@@ -79,25 +79,25 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * La fabrique PARTAGEE des modeles FreeMarker de l'ordonnanceur Kubernetes.
+ * The SHARED factory of the Kubernetes scheduler's FreeMarker models.
  *
- * <p>Elle reconstruit, sans cluster ni base, le modele que {@link KubernetesJobSchedulerAdapter} passent aux gabarits : <strong>chaque cle</strong> que
- * {@code run()} pose, puis celles que {@code preRun()} et ses {@code pre<Type>()} ajoutent pour le
- * type du job, au moment ou le gabarit de deploiement est rendu. Les valeurs sont factices mais
- * realistes, et <strong>deterministes</strong> : aucune date, aucun aleatoire, des cartes ordonnees.</p>
+ * <p>It rebuilds, without cluster or database, the model that {@link KubernetesJobSchedulerAdapter} passes to the
+ * templates: <strong>every key</strong> that {@code run()} sets, then those that {@code preRun()} and its
+ * {@code pre<Type>()} add for the job type, at the time the deployment template is rendered. The values are dummy but
+ * realistic, and <strong>deterministic</strong>: no date, no randomness, ordered maps.</p>
  *
- * <p>Elle ne passe PAS par {@code KubernetesJobSchedulerAdapterTests} (rouge a 30/47) : elle ne
- * construit pas l'adaptateur, elle ne fait que le modele. Les cles que la production pose et que
- * cette fabrique reproduit sont citees methode par methode ; une cle qui manquerait ferait echouer
- * le rendu (FreeMarker est configure en {@code RETHROW}), pas passer un rendu partiel.</p>
+ * <p>It does NOT go through {@code KubernetesJobSchedulerAdapterTests} (red at 30/47): it does not
+ * build the adapter, it only makes the model. The keys that production sets and that
+ * this factory reproduces are cited method by method; a missing key would make the rendering fail
+ * (FreeMarker is configured in {@code RETHROW}), not pass a partial rendering.</p>
  *
- * <p>Ce qu'elle ne reproduit PAS, et pourquoi :</p>
+ * <p>What it does NOT reproduce, and why:</p>
  * <ul>
- *   <li>{@code metadataServiceLocalIp} et {@code videoBrokerServiceLocalIp} : poses seulement pour
- *       un {@code Device} (lecture d'Endpoints du cluster) ;</li>
- *   <li>{@code runnerImagePullSecret} : la production ne le pose jamais, c'est une surcharge ;</li>
- *   <li>les gabarits de pod Spark et Flink : ils n'existent plus. Spark ({@link SparkLocalMode}, D1) et
- *       Flink ({@link LocalRuntimeMode}, ADR 0044) tournent en mode local, dans un seul pod.</li>
+ *   <li>{@code metadataServiceLocalIp} and {@code videoBrokerServiceLocalIp}: set only for
+ *       a {@code Device} (read from the cluster's Endpoints);</li>
+ *   <li>{@code runnerImagePullSecret}: production never sets it, it is an override;</li>
+ *   <li>the Spark and Flink pod templates: they no longer exist. Spark ({@link SparkLocalMode}, D1) and
+ *       Flink ({@link LocalRuntimeMode}, ADR 0044) run in local mode, in a single pod.</li>
  * </ul>
  */
 final class TemplateModels {
@@ -105,22 +105,22 @@ final class TemplateModels {
     static final String INSTANCE_TYPE = "Standard_General_G4_v1";
     static final String BIG_INSTANCE_TYPE = "Standard_General_G8_v1";
     static final String KEY = "runkey";
-    /** L'image des runs low-code polars et duckdb, par digest comme le pose le chart (2026-10-27). */
+    /** The image of the polars and duckdb low-code runs, by digest as the chart sets it (2026-10-27). */
     static final String POLARS_DUCKDB_IMAGE = "registry.example.com/graal-runtime/polars-duckdb:"
             + "0000000000000000000000000000000000000000@sha256:" + "0".repeat(64);
 
     private TemplateModels() {
     }
 
-    // --- le modele de run() ---------------------------------------------------------------------
+    // --- the run() model ------------------------------------------------------------------------
 
     /**
-     * Le modele de {@code KubernetesJobSchedulerAdapter.run()} tel qu'il est au moment de rendre le
-     * gabarit de deploiement : les cles de {@code run()} (l. « root.put »), {@code runnerServiceAccount}
-     * ({@code prepareServiceAccount}), {@code initContainers} ({@code enrichWithInitContainers}, le job a une librairie
-     * fichier), {@code apiserver} ({@code NetworkUtils.prepareNetworkPolicies}), {@code image}
-     * (le {@code RuntimeImageResolver}, apres {@code preRun}) et {@code jobType}, pose par le MEME
-     * code que la production ({@link TemplateTypes#withJobType}).
+     * The model of {@code KubernetesJobSchedulerAdapter.run()} as it is when the deployment template is rendered:
+     * the keys of {@code run()} (the "root.put" lines), {@code runnerServiceAccount}
+     * ({@code prepareServiceAccount}), {@code initContainers} ({@code enrichWithInitContainers}, the job has a file
+     * library), {@code apiserver} ({@code NetworkUtils.prepareNetworkPolicies}), {@code image}
+     * (the {@code RuntimeImageResolver}, after {@code preRun}) and {@code jobType}, set by the SAME
+     * code as production ({@link TemplateTypes#withJobType}).
      */
     static Map<String, Object> run(Job job) {
         Map<String, Object> root = new LinkedHashMap<>();
@@ -130,11 +130,11 @@ final class TemplateModels {
         root.put("job", job);
         root.put("identity", identity());
         root.put("run", jobRun());
-        // Ce que run() pose depuis R0.3 : les init-containers lisent l'identité dans ce Secret.
+        // What run() sets since R0.3: the init containers read the identity from this Secret.
         root.put("runCredentialsSecret", "key-run-credentials");
-        // Contre-revue du 2026-10-24 (C) : les clés du datalake d'un job hadoop arrivent par le Secret du run.
+        // Counter-review of 2026-10-24 (C): the datalake keys of a hadoop job arrive through the run's Secret.
         root.put("datalakeS3Secret", true);
-        // SEC-4 : l'infrastructure porte des identifiants de métriques, que run() range dans ce même Secret.
+        // SEC-4: the infrastructure carries metrics credentials, which run() stores in this same Secret.
         if (!KubernetesJobSchedulerAdapter.metricsCredentials(infrastructure()).isEmpty()) {
             root.put("metricsCredentials", true);
         }
@@ -144,8 +144,8 @@ final class TemplateModels {
         root.put("kubeConfig", Map.of("masterUrl", "https://10.43.0.1:443"));
         root.put("firewallRules", List.of());
         root.put("instanceTypes", instanceTypes());
-        // Ni `ingressNamespace` ni `publicHost` : run() ne les pose plus depuis le 2026-11-26 (aucun Ingress d'un job
-        // continu, ADR 0018) — un gabarit de run qui les lirait échouerait ici comme en production.
+        // Neither `ingressNamespace` nor `publicHost`: run() no longer sets them since 2026-11-26 (no Ingress for a
+        // continuous job, ADR 0018) — a run template that read them would fail here as in production.
         root.put("key", KEY);
         root.put("toolboxImage", TestRuntimeImages.resolver().toolbox());
         root.put("apiInternalUrl", "http://graal-api.graal.svc.cluster.local:8080");
@@ -165,23 +165,23 @@ final class TemplateModels {
     }
 
     /**
-     * Les réglages de NetworkPolicy par run de la dev (politique de la plateforme hôte de référence :
-     * RGW en 80/443 et VIP S3 en 7480), pour que le golden fige aussi le rendu des sorties par CIDR.
+     * The per-run NetworkPolicy settings of dev (policy of the reference host platform:
+     * RGW on 80/443 and S3 VIP on 7480), so that the golden file also pins the rendering of egress by CIDR.
      */
     static final RunNetworkPolicies NETWORK_POLICIES = new RunNetworkPolicies(true, "kube-system", "graal", "8080",
             "10.0.40.1/32:80+443,10.0.40.10/32:7480", "app=graal-api");
 
-    /** Le modèle de {@code network-policies-run.yaml.ftl} tel que {@link RunNetworkPolicies#render} le pose. */
+    /** The model of {@code network-policies-run.yaml.ftl} as {@link RunNetworkPolicies#render} sets it. */
     static Map<String, Object> networkPolicy(Map<String, Object> root, String ingressNamespace) {
         root.put("networkPolicy", NETWORK_POLICIES.model(RunNetworkPolicies.bootName(KEY), ingressNamespace));
         return root;
     }
 
     /**
-     * Le modele de {@code run()} apres le {@code pre<Type>()} du type : les cles que chaque
-     * {@code pre*} ajoute ({@code main_file}, {@code py_files}, {@code libraries}, {@code archive},
-     * {@code dataWarehouse}, {@code driver}, {@code url}, {@code password}). Pour {@code lowcode}, le
-     * job du modele est REMPLACE par sa traduction, comme dans {@code preLowCode}.
+     * The model of {@code run()} after the type's {@code pre<Type>()}: the keys that each
+     * {@code pre*} adds ({@code main_file}, {@code py_files}, {@code libraries}, {@code archive},
+     * {@code dataWarehouse}, {@code driver}, {@code url}, {@code password}). For {@code lowcode}, the
+     * model's job is REPLACED by its translation, as in {@code preLowCode}.
      */
     static Map<String, Object> prepared(Job job) {
         Options options = job.getOptions();
@@ -194,20 +194,20 @@ final class TemplateModels {
         } else if (options instanceof FlinkOptions flink) {
             ResolvedLibrary main = resolved(flink.getMainLibrary(), "target/pipeline.jar");
             root.put("main_file", main);
-            // KubernetesJobSchedulerAdapter.preFlink : le cluster standalone du run, s'il y en a un.
+            // KubernetesJobSchedulerAdapter.preFlink: the run's standalone cluster, if there is one.
             FlinkClusterSpec.of(flink).ifPresent(spec -> root.put(RunFlinkCluster.MODEL, RunFlinkCluster.model(
                     KEY, spec, instanceTypes(), flink.getConf(), String.valueOf(root.get("image")))));
             root.put("libraries", root.containsKey(RunFlinkCluster.MODEL) ? List.of() : List.of(resolved(new FileLibrary(), "lib/extra.jar")));
-            // KubernetesJobSchedulerAdapter.createFlinkLocalResources : le MÊME calcul que la production.
+            // KubernetesJobSchedulerAdapter.createFlinkLocalResources: the SAME computation as production.
             root.put("localRuntime", LocalRuntimeMode.model(options, instanceTypes()));
         } else if (options instanceof JvmOptions || options instanceof HiveOptions || options instanceof SqoopOptions
                 || options instanceof graal.systems.system.HdfsCopyOptions || options instanceof graal.systems.system.IcebergMigrationOptions
                 || options instanceof graal.systems.system.CompareOptions
                 || options instanceof graal.systems.system.KafkaMirrorOptions) {
-            // KubernetesJobSchedulerAdapter.preJvmFamily / createJvmFamilyResources : le MÊME calcul.
+            // KubernetesJobSchedulerAdapter.preJvmFamily / createJvmFamilyResources: the SAME computation.
             if (options instanceof BeamOptions beam && beam.usesPython()) {
-                // KubernetesJobSchedulerAdapter.createJvmFamilyResources : pas de jar, le pipeline est une bibliothèque.
-                root.put("libraries", List.of(resolved(new FileLibrary(), "pipelines/comptage.py")));
+                // KubernetesJobSchedulerAdapter.createJvmFamilyResources: no jar, the pipeline is a library.
+                root.put("libraries", List.of(resolved(new FileLibrary(), "pipelines/count.py")));
             } else if (options instanceof JvmOptions jvm) {
                 root.put("main_file", resolved(jvm.getMainLibrary(), "app/main.jar"));
                 root.put("libraries", List.of(resolved(new FileLibrary(), "lib/extra.jar")));
@@ -215,7 +215,7 @@ final class TemplateModels {
                 root.put("libraries", List.of());
             }
             if (options instanceof BeamOptions beam) {
-                // KubernetesJobSchedulerAdapter.preJvmFamily : TaskManagers flink-beam pour un pipeline Python.
+                // KubernetesJobSchedulerAdapter.preJvmFamily: flink-beam TaskManagers for a Python pipeline.
                 FlinkClusterSpec.of(beam).ifPresent(spec -> root.put(RunFlinkCluster.MODEL, beam.usesPython()
                         ? RunFlinkCluster.pythonModel(KEY, spec, instanceTypes(), "registry.example.com/graal-runtime/flink:1",
                                 "registry.example.com/graal-runtime/flink-beam:1")
@@ -223,7 +223,7 @@ final class TemplateModels {
             }
             root.put(JvmRuntimeMode.MODEL, JvmRuntimeMode.model(KEY, options, instanceTypes()));
             if (options instanceof HiveOptions || options instanceof SqoopOptions) {
-                // KubernetesJobSchedulerAdapter.prepareSparkDistributed (ADR 0105, H7) : le MÊME modèle, et le Secret du run.
+                // KubernetesJobSchedulerAdapter.prepareSparkDistributed (ADR 0105, H7): the SAME model, and the run's Secret.
                 SparkDistributedMode.model(options, instanceTypes(), KEY, "graal-run").ifPresent(model -> {
                     root.put("sparkDistributed", model);
                     root.putIfAbsent("runCredentialsSecret", KEY + "-run-credentials");
@@ -234,7 +234,7 @@ final class TemplateModels {
                 });
             }
             if (options instanceof graal.systems.system.IcebergMigrationOptions migration) {
-                // KubernetesJobSchedulerAdapter.platformJobModel : le MÊME calcul (IcebergMigrationSources).
+                // KubernetesJobSchedulerAdapter.platformJobModel: the SAME computation (IcebergMigrationSources).
                 graal.systems.system.DataConnection hms = new graal.systems.system.DataConnection();
                 hms.setId("conn-hms");
                 hms.setType(graal.systems.system.DataConnection.HIVE_METASTORE);
@@ -242,12 +242,12 @@ final class TemplateModels {
                 root.put(IcebergMigrationSources.MODEL, IcebergMigrationSources.build(migration, Map.of("conn-hms", hms), "project-id"));
             }
             if (options instanceof graal.systems.system.KafkaMirrorOptions mirror) {
-                // KubernetesJobSchedulerAdapter.platformJobModel : le MÊME calcul (KafkaMirrorSources).
+                // KubernetesJobSchedulerAdapter.platformJobModel: the SAME computation (KafkaMirrorSources).
                 root.put(KafkaMirrorSources.MODEL, KafkaMirrorSources.build(mirror, KafkaMirrorSourcesTest.externalSasl(),
                         KafkaMirrorSourcesTest.managed()));
             }
             if (options instanceof graal.systems.system.CompareOptions compare) {
-                // KubernetesJobSchedulerAdapter.platformJobModel : le MÊME calcul (CompareSources).
+                // KubernetesJobSchedulerAdapter.platformJobModel: the SAME computation (CompareSources).
                 graal.systems.system.DataConnection hms = new graal.systems.system.DataConnection();
                 hms.setId("conn-hms");
                 hms.setType(graal.systems.system.DataConnection.HIVE_METASTORE);
@@ -255,7 +255,7 @@ final class TemplateModels {
                 root.put(CompareSources.MODEL, CompareSources.build(compare, Map.of("conn-hms", hms), "project-id"));
             }
             if (options instanceof graal.systems.system.HdfsCopyOptions copy) {
-                // KubernetesJobSchedulerAdapter.platformJobModel : le MÊME calcul (HdfsCopySources), connexion kerbérisée.
+                // KubernetesJobSchedulerAdapter.platformJobModel: the SAME computation (HdfsCopySources), kerberized connection.
                 graal.systems.system.DataConnection nn = new graal.systems.system.DataConnection();
                 nn.setId("conn-nn");
                 nn.setType(graal.systems.system.DataConnection.HDFS);
@@ -268,10 +268,10 @@ final class TemplateModels {
                 root.put(HdfsCopySources.CONF_MODEL, model.get("conf"));
             }
         } else if (options instanceof DaskOptions || (options instanceof RayOptions && !graal.systems.system.DistributedTraining.isDistributed(options)) || options instanceof DbtOptions) {
-            // KubernetesJobSchedulerAdapter.createLocalRuntimeResources : le MÊME calcul que la production.
+            // KubernetesJobSchedulerAdapter.createLocalRuntimeResources: the SAME computation as production.
             root.put("localRuntime", LocalRuntimeMode.model(options, instanceTypes()));
             if (options instanceof DbtOptions dbt && dbt.getRepository() != null) {
-                // KubernetesJobSchedulerAdapter.preDbt (ADR 0118) : le dépôt est cloné par l'init-container de la plateforme.
+                // KubernetesJobSchedulerAdapter.preDbt (ADR 0118): the repository is cloned by the platform's init container.
                 boolean password = graal.systems.system.GitRepositories.password(options).isPresent();
                 if (password) {
                     root.putIfAbsent("runCredentialsSecret", KEY + "-run-credentials");
@@ -279,7 +279,7 @@ final class TemplateModels {
                 root.put(GitCloneModel.MODEL, GitCloneModel.model(dbt.getRepository(), password, gitImage()));
             }
         } else if (options instanceof graal.systems.system.DbmateOptions dbmate) {
-            // KubernetesJobSchedulerAdapter.preDbmate (ADR 0118) : le MÊME modèle.
+            // KubernetesJobSchedulerAdapter.preDbmate (ADR 0118): the SAME model.
             boolean password = graal.systems.system.GitRepositories.password(options).isPresent();
             if (password) {
                 root.putIfAbsent("runCredentialsSecret", KEY + "-run-credentials");
@@ -288,13 +288,13 @@ final class TemplateModels {
             root.put(GitCloneModel.MODEL, GitCloneModel.model(dbmate.getRepository(), password, gitImage()));
             root.put("localRuntime", LocalRuntimeMode.model(options, instanceTypes()));
         } else if (options instanceof graal.systems.system.NotebookOptions notebook) {
-            // KubernetesJobSchedulerAdapter.preNotebook : le MÊME modèle que la production.
+            // KubernetesJobSchedulerAdapter.preNotebook: the SAME model as production.
             root.putAll(KubernetesJobSchedulerAdapter.notebookModel(notebook));
         } else if (graal.systems.system.DistributedTraining.isDistributed(options)) {
-            // KubernetesJobSchedulerAdapter.createDistributedResources : le MÊME calcul (ADR 0048).
+            // KubernetesJobSchedulerAdapter.createDistributedResources: the SAME computation (ADR 0048).
             root.put(DistributedTrainingMode.MODEL, DistributedTrainingMode.model(options, KEY, "graal-run", instanceTypes()));
         } else if (options instanceof graal.systems.system.DltOptions) {
-            // KubernetesJobSchedulerAdapter.preDlt : le MÊME modèle ; le mot de passe git va au Secret du run.
+            // KubernetesJobSchedulerAdapter.preDlt: the SAME model; the git password goes to the run's Secret.
             boolean password = graal.systems.system.GitRepositories.password(options).isPresent();
             if (password) {
                 root.putIfAbsent("runCredentialsSecret", KEY + "-run-credentials");
@@ -306,8 +306,8 @@ final class TemplateModels {
                     password, gitImage()));
             root.put("localRuntime", LocalRuntimeMode.model(options, instanceTypes()));
         } else if (options instanceof SASOptions sas) {
-            // KubernetesJobSchedulerAdapter.preSAS : le MÊME modèle (le mot de passe git, lui, va au Secret du run).
-            List<ResolvedLibrary> libraries = sas.getArchive() == null ? List.of() : List.of(resolved(sas.getArchive(), "projet energie.zip"));
+            // KubernetesJobSchedulerAdapter.preSAS: the SAME model (the git password goes to the run's Secret).
+            List<ResolvedLibrary> libraries = sas.getArchive() == null ? List.of() : List.of(resolved(sas.getArchive(), "project energie.zip"));
             root.put(SasRunModel.MODEL, SasRunModel.model(job, (JobRun) root.get("run"), libraries,
                     graal.systems.system.SasPrograms.gitPassword(sas).isPresent()));
         } else if (options instanceof KnimeOptions knime) {
@@ -316,15 +316,15 @@ final class TemplateModels {
         } else if (options instanceof DatabaseMigrationOptions) {
             DataWarehouse dataWarehouse = new DataWarehouse();
             dataWarehouse.setId("dwh-id");
-            dataWarehouse.setName("entrepot");
+            dataWarehouse.setName("warehouse");
             dataWarehouse.setType("postgresql");
             dataWarehouse.setUsername("graal");
             dataWarehouse.setPassword("secret-id");
             dataWarehouse.setOptions(new PostgreSQLOptions());
             root.put("dataWarehouse", dataWarehouse);
             root.put("driver", "org.postgresql.Driver");
-            root.put("url", "jdbc:postgresql://entrepot.graal-run.svc:5432/graal");
-            // Le mot de passe n'est plus dans le modèle : il part par le Secret du run (preDatabaseMigration).
+            root.put("url", "jdbc:postgresql://warehouse.graal-run.svc:5432/graal");
+            // The password is no longer in the model: it goes through the run's Secret (preDatabaseMigration).
         }
         return root;
     }
@@ -339,9 +339,9 @@ final class TemplateModels {
             root.put("py_files", pyFiles);
         }
         root.put("libraries", List.of(resolved(new FileLibrary(), "lib/extra.jar")));
-        // KubernetesJobSchedulerAdapter.createSparkLocalResources : le MEME calcul que la production.
+        // KubernetesJobSchedulerAdapter.createSparkLocalResources: the SAME computation as production.
         root.put("sparkLocal", SparkLocalMode.model(spark, instanceTypes()));
-        // Spark DISTRIBUÉ (numberExecutors >= 2, ADR 0047) : le MÊME modèle que preSpark, et le Secret du run.
+        // DISTRIBUTED Spark (numberExecutors >= 2, ADR 0047): the SAME model as preSpark, and the run's Secret.
         SparkDistributedMode.model(spark, instanceTypes(), KEY, "graal-run").ifPresent(model -> {
             root.put("sparkDistributed", model);
             root.putIfAbsent("runCredentialsSecret", KEY + "-run-credentials");
@@ -353,9 +353,9 @@ final class TemplateModels {
     }
 
     /**
-     * {@code preLowCode} : le job est traduit (pyspark, pandas…) par la MÊME méthode que la production
-     * ({@code lowCodeTranslation}) — son modèle ne porte plus la définition (fix/lowcode-definition,
-     * 2026-09-29). Le DAG lit S3 : {@code run()} pose alors {@code lowcodeS3} et l'endpoint du bucket.
+     * {@code preLowCode}: the job is translated (pyspark, pandas…) by the SAME method as production
+     * ({@code lowCodeTranslation}) — its model no longer carries the definition (fix/lowcode-definition,
+     * 2026-09-29). The DAG reads S3: {@code run()} then sets {@code lowcodeS3} and the bucket's endpoint.
      */
     private static Map<String, Object> lowCode(Job original, LowCodeOptions options) {
         Job translated = KubernetesJobSchedulerAdapter.lowCodeTranslation(original, options);
@@ -384,7 +384,7 @@ final class TemplateModels {
                 root = run(original);
                 root.put("job", translated);
             }
-            // 2026-10-27 : même chemin que pandas, image polars-duckdb (KubernetesJobSchedulerAdapter).
+            // 2026-10-27: same path as pandas, polars-duckdb image (KubernetesJobSchedulerAdapter).
             case "polars", "duckdb" -> {
                 PythonOptions export = new PythonOptions();
                 export.setDockerImage(POLARS_DUCKDB_IMAGE);
@@ -394,44 +394,44 @@ final class TemplateModels {
                 root = run(original);
                 root.put("job", translated);
             }
-            default -> throw new IllegalArgumentException("mode low-code non couvert : " + options.getMode());
+            default -> throw new IllegalArgumentException("mode low-code non couvert: " + options.getMode());
         }
         root.put("lowcodeImage", "registry.example.com/graal-runtime/lowcode:1");
         root.put("lowcodeS3", true);
         root.put("lowcodeS3Endpoint", "http://host.k3d.internal:8333");
-        // Dette 34 : un connecteur SQL qui référence ${secret:4f2a9c1e-…} ; run() ne pose que le NOM.
+        // Debt 34: a SQL connector that references ${secret:4f2a9c1e-…}; run() only sets the NAME.
         root.put("lowcodeSecrets", List.of("LOWCODE_SECRET_4F2A9C1E_0B7D_4E55_9A3F_7C2D1E8B6A40"));
-        // run() resout l'image APRES preRun, donc sur le job traduit.
+        // run() resolves the image AFTER preRun, so on the translated job.
         root.put("image", TestRuntimeImages.resolver().resolve(translated));
         return root;
     }
 
     /**
-     * Ce que {@code run()} ajoute pour un run Hadoop ou Sqoop qui nomme un {@code s3a://<bucket>} autorisé
-     * ({@link HadoopS3Access}) : les clés vont au Secret du run (absentes du modèle), l'endpoint et la configuration
-     * S3A au modèle — calculée par la MÊME méthode que la production.
+     * What {@code run()} adds for a Hadoop or Sqoop run that names an allowed {@code s3a://<bucket>}
+     * ({@link HadoopS3Access}): the keys go to the run's Secret (absent from the model), the endpoint and the S3A
+     * configuration to the model — computed by the SAME method as production.
      */
     static Map<String, Object> hadoopS3(Map<String, Object> root) {
         String endpoint = "http://10.0.40.10:7480";
         root.put("lowcodeS3", true);
         root.put("lowcodeS3Endpoint", endpoint);
         root.put(HadoopS3Access.MODEL, HadoopS3Access.properties(
-                new LowCodeS3Credentials.Resolved("non-rendue", "non-rendue", endpoint, null, null)));
+                new LowCodeS3Credentials.Resolved("not-rendered", "not-rendered", endpoint, null, null)));
         return root;
     }
 
     /**
-     * Ce que {@code run()} ajoute pour un job Sqoop à connexion ({@link SqoopConnections}) : l'URL et l'utilisateur au
-     * modèle, le NOM de la variable du mot de passe dans {@code lowcodeSecrets} (sa valeur va au Secret du run).
+     * What {@code run()} adds for a Sqoop job with a connection ({@link SqoopConnections}): the URL and user to the
+     * model, the NAME of the password variable into {@code lowcodeSecrets} (its value goes to the run's Secret).
      */
     static Map<String, Object> sqoopConnection(Map<String, Object> root) {
-        root.put(SqoopConnections.MODEL, Map.of("url", "jdbc:postgresql://entrepot.example:5432/demo?connectTimeout=10&loginTimeout=30",
-                "username", "lecteur", "passwordEnv", SqoopConnections.PASSWORD_ENV));
+        root.put(SqoopConnections.MODEL, Map.of("url", "jdbc:postgresql://warehouse.example:5432/demo?connectTimeout=10&loginTimeout=30",
+                "username", "reader", "passwordEnv", SqoopConnections.PASSWORD_ENV));
         root.put("lowcodeSecrets", List.of(SqoopConnections.PASSWORD_ENV));
         return root;
     }
 
-    /** {@code getFile()} : le modele des fichiers servis au pod ({@code unseal.properties}, log4j). */
+    /** {@code getFile()}: the model of the files served to the pod ({@code unseal.properties}, log4j). */
     static Map<String, Object> file(Job job) {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("tenant", tenant());
@@ -448,20 +448,20 @@ final class TemplateModels {
         first.setData("graal");
         Secret second = new Secret();
         second.setName("DB_PASSWORD");
-        second.setData("mot-de-passe-factice");
+        second.setData("password-dummy");
         root.put("secrets", List.of(first, second));
         return TemplateTypes.withJobType(root);
     }
 
-    // --- les jobs, un par type ------------------------------------------------------------------
+    // --- the jobs, one per type -----------------------------------------------------------------
 
-    /** Un job complet autour d'options : metadonnees (labels, affinite, tolerance), parametres. */
+    /** A full job around options: metadata (labels, affinity, toleration), parameters. */
     static Job job(Options options) {
         Job job = new Job();
         job.setId("job-id");
         job.setProjectId("project-id");
         job.setBridgeId("bridge-id");
-        job.setName("Job de test");
+        job.setName("Test job");
         job.setIdentityId("identity-id");
         job.setParameters(List.of("arg0", "arg1"));
         job.setTimeoutSeconds(7200L);
@@ -470,8 +470,8 @@ final class TemplateModels {
         labels.put("graal.systems/x-hadoop-job-id", "job_1700000000000_0001");
         job.setLabels(labels);
         Metadata metadata = new Metadata();
-        metadata.any().put("labels", new TreeMap<>(Map.of("equipe", "data")));
-        metadata.any().put("affinity", new TreeMap<>(Map.of("graal.systems/pool", "calcul")));
+        metadata.any().put("labels", new TreeMap<>(Map.of("team", "data")));
+        metadata.any().put("affinity", new TreeMap<>(Map.of("graal.systems/pool", "compute")));
         metadata.any().put("toleration", new TreeMap<>(Map.of("graal.systems/dedie", "oui")));
         metadata.any().put("hadoop-user", "graal");
         job.setMetadata(metadata);
@@ -485,35 +485,35 @@ final class TemplateModels {
         return job;
     }
 
-    /** L'image git de la plateforme (celle de dlt), comme {@code preDlt}. */
+    /** The platform's git image (the dlt one), like {@code preDlt}. */
     static String gitImage() {
         return TestRuntimeImages.resolver().find(RuntimeImageResolver.DLT)
                 .orElse("registry.example.com/graal-runtime/dlt:test");
     }
 
-    /** Le mot de passe (factice) du dépôt git privé d'un job {@code dlt-git} : il ne doit apparaître dans AUCUN rendu. */
-    static final String DLT_GIT_PASSWORD = "mot-de-passe-du-depot-qui-ne-doit-pas-sortir";
+    /** The (dummy) password of a {@code dlt-git} job's private git repository: it must appear in NO rendering. */
+    static final String DLT_GIT_PASSWORD = "password-du-depot-that-must-not-leak";
 
-    /** Les options de chaque type, tous champs poses (ceux que les gabarits lisent au moins). */
+    /** The options of each type, all fields set (at least those the templates read). */
     static Options options(String type) {
         Options options = switch (type) {
             case "airflow" -> {
                 AirflowOptions o = new AirflowOptions();
-                o.setDagId("dag_quotidien");
+                o.setDagId("dag_daily");
                 yield o;
             }
             case "kafka-mirror" -> {
                 graal.systems.system.KafkaMirrorOptions o = new graal.systems.system.KafkaMirrorOptions();
                 o.setSourceStreamId("src");
                 o.setTargetStreamId("dst");
-                o.setTopics(List.of("ventes\\..*", "commandes"));
+                o.setTopics(List.of("ventes\\..*", "orders"));
                 o.setSourcePasswordEnv("KAFKA_SRC_PASSWORD");
                 yield o;
             }
             case "compare" -> {
                 graal.systems.system.CompareOptions o = new graal.systems.system.CompareOptions();
-                o.setLeft("hive:ventes.commandes");
-                o.setRight("graal:lac.commandes");
+                o.setLeft("hive:ventes.orders");
+                o.setRight("graal:lac.orders");
                 o.setKeys(List.of("id"));
                 o.setMetastoreConnectionId("conn-hms");
                 o.setConnections(List.of("conn-hms"));
@@ -522,7 +522,7 @@ final class TemplateModels {
             case "iceberg-migration" -> {
                 graal.systems.system.IcebergMigrationOptions o = new graal.systems.system.IcebergMigrationOptions();
                 o.setMetastoreConnectionId("conn-hms");
-                o.setTables(List.of("ventes.commandes", "ventes.clients"));
+                o.setTables(List.of("ventes.orders", "ventes.clients"));
                 o.setConnections(List.of("conn-hms"));
                 yield o;
             }
@@ -530,13 +530,13 @@ final class TemplateModels {
                 graal.systems.system.HdfsCopyOptions o = new graal.systems.system.HdfsCopyOptions();
                 o.setHdfsConnectionId("conn-nn");
                 o.setSources(List.of("/data/raw", "/user/hive/warehouse/ventes.db"));
-                o.setTarget("s3a://lac-projet/hdfs");
+                o.setTarget("s3a://lac-project/hdfs");
                 o.setConnections(List.of("conn-nn"));
                 yield o;
             }
             case "dlt", "dlt-git" -> {
-                // ADR 0110 : un pipeline dlt tiré d'un dépôt git ; « dlt-git » : dépôt PRIVÉ, le mot de passe ne doit
-                // apparaître nulle part dans le rendu (il va au Secret du run, lu par le seul init-container).
+                // ADR 0110: a dlt pipeline pulled from a git repository; "dlt-git": PRIVATE repository, the password must
+                // appear nowhere in the rendering (it goes to the run's Secret, read by the init container only).
                 graal.systems.system.DltOptions o = new graal.systems.system.DltOptions();
                 graal.systems.system.GitLibrary repository = new graal.systems.system.GitLibrary();
                 repository.setUrl("https://git.example.com/data/client360.git");
@@ -583,20 +583,20 @@ final class TemplateModels {
                 DatabaseMigrationOptions o = new DatabaseMigrationOptions();
                 o.setDataWarehouseId("dwh-id");
                 GitLibrary repository = new GitLibrary();
-                repository.setUrl("https://git.example/equipe/migrations.git");
+                repository.setUrl("https://git.example/team/migrations.git");
                 repository.setPath("changelogs");
                 repository.setRevision("main");
-                repository.setUsername("lecteur");
-                repository.setPassword("jeton-factice");
+                repository.setUsername("reader");
+                repository.setPassword("token-dummy");
                 o.setRepository(repository);
                 yield o;
             }
             case "notebook" -> {
                 graal.systems.system.NotebookOptions o = new graal.systems.system.NotebookOptions();
-                // Une valeur hostile : une apostrophe et un `$(…)`, qui ne doivent JAMAIS être interprétés.
+                // A hostile value: an apostrophe and a `$(…)`, which must NEVER be interpreted.
                 o.setSource("{\"cells\":[{\"cell_type\":\"code\",\"metadata\":{\"tags\":[\"parameters\"]},\"source\":\"x = 1 # l'$(id)\",\"outputs\":[],\"execution_count\":null}],\"metadata\":{},\"nbformat\":4,\"nbformat_minor\":5}");
-                o.setParameters(new java.util.LinkedHashMap<>(Map.of("seuil", 0.5)));
-                o.setExperiment("rapports'$(id)");
+                o.setParameters(new java.util.LinkedHashMap<>(Map.of("threshold", 0.5)));
+                o.setExperiment("reports'$(id)");
                 o.setCellTimeoutSeconds(120);
                 yield o;
             }
@@ -607,7 +607,7 @@ final class TemplateModels {
                 yield o;
             }
             case "dbt-git" -> {
-                // ADR 0118 : un projet dbt tiré d'un dépôt PRIVÉ ; project_dir et profile relatifs au dépôt.
+                // ADR 0118: a dbt project pulled from a PRIVATE repository; project_dir and profile relative to the repository.
                 DbtOptions o = new DbtOptions();
                 o.setAdapter("postgres");
                 o.setCommand("build");
@@ -623,7 +623,7 @@ final class TemplateModels {
                 yield o;
             }
             case "dbmate", "dbmate-git" -> {
-                // ADR 0118 : dbmate up depuis un dépôt git, puis un script `after` ; « dbmate-git » : dépôt PRIVÉ.
+                // ADR 0118: dbmate up from a git repository, then an `after` script; "dbmate-git": PRIVATE repository.
                 graal.systems.system.DbmateOptions o = new graal.systems.system.DbmateOptions();
                 graal.systems.system.GitLibrary repository = new graal.systems.system.GitLibrary();
                 repository.setUrl("https://git.example.com/data/client360.git");
@@ -641,10 +641,10 @@ final class TemplateModels {
             }
             case "docker" -> {
                 DockerOptions o = new DockerOptions();
-                o.setImage("registry.example.com/equipe/service:1.0.0");
+                o.setImage("registry.example.com/team/service:1.0.0");
                 o.setPort("8080");
                 o.setCommand("java -jar /app.jar");
-                o.setCredentials("secret-registre-id");
+                o.setCredentials("secret-registry-id");
                 yield o;
             }
             case "flink" -> {
@@ -656,18 +656,18 @@ final class TemplateModels {
                 FileLibrary main = new FileLibrary();
                 main.setKey("main-key");
                 o.setMainLibrary(main);
-                // Mode local (ADR 0044) : sans number_task_managers, les types JobManager/TaskManager sont ignorés.
+                // Local mode (ADR 0044): without number_task_managers, the JobManager/TaskManager types are ignored.
                 o.setJobManagerInstanceType(INSTANCE_TYPE);
                 o.setTaskManagerInstanceType(BIG_INSTANCE_TYPE);
-                // parallelism.default est écartée (le pod la fixe) ; pipeline.name passe en -D.
-                o.setConf(new TreeMap<>(Map.of("parallelism.default", "2", "pipeline.name", "comptage")));
+                // parallelism.default is discarded (the pod sets it); pipeline.name is passed as -D.
+                o.setConf(new TreeMap<>(Map.of("parallelism.default", "2", "pipeline.name", "count")));
                 yield o;
             }
             case "flink-standalone" -> {
                 FlinkOptions o = (FlinkOptions) options("flink");
                 o.setLibraries(List.of());
                 o.setNumberTaskManagers("2");
-                o.setConf(new TreeMap<>(Map.of("pipeline.name", "comptage", "rest.port", "9999",
+                o.setConf(new TreeMap<>(Map.of("pipeline.name", "count", "rest.port", "9999",
                         "state.backend.type", "hashmap")));
                 yield o;
             }
@@ -677,7 +677,7 @@ final class TemplateModels {
                     case "spring-batch" -> new SpringBatchOptions();
                     case "spring-cloud-data-flow" -> {
                         SpringCloudDataFlowOptions scdf = new SpringCloudDataFlowOptions();
-                        scdf.setTaskName("tache-quotidienne");
+                        scdf.setTaskName("task-daily");
                         yield scdf;
                     }
                     case "akka-data-pipeline" -> new PekkoOptions();
@@ -685,7 +685,7 @@ final class TemplateModels {
                     case "apachemapreduce" -> new MapReduceOptions();
                     case "pulsar" -> {
                         PulsarJobOptions pulsar = new PulsarJobOptions();
-                        pulsar.setTopics(List.of("entrees", "persistent://public/default/sorties"));
+                        pulsar.setTopics(List.of("inputs", "persistent://public/default/outputs"));
                         yield pulsar;
                     }
                     default -> {
@@ -705,10 +705,10 @@ final class TemplateModels {
                 yield o;
             }
             case "beam-python", "beam-python-flink" -> {
-                // §3.22 (2026-11-09) : un pipeline Beam PYTHON, fichier de /workspace, DirectRunner ou FlinkRunner.
+                // §3.22 (2026-11-09): a Beam PYTHON pipeline, a file from /workspace, DirectRunner or FlinkRunner.
                 BeamOptions beam = new BeamOptions();
                 beam.setLanguage("python");
-                beam.setFile("pipelines/comptage.py");
+                beam.setFile("pipelines/count.py");
                 beam.setRunner(type.equals("beam-python-flink") ? "flink" : "direct");
                 beam.setJobManagerInstanceType(INSTANCE_TYPE);
                 beam.setTaskManagerInstanceType(BIG_INSTANCE_TYPE);
@@ -724,54 +724,54 @@ final class TemplateModels {
             }
             case "apachesqoop" -> {
                 SqoopOptions o = new SqoopOptions();
-                o.setCommand("import --connect jdbc:postgresql://entrepot:5432/demo --username demo --table conso"
+                o.setCommand("import --connect jdbc:postgresql://warehouse:5432/demo --username demo --table conso"
                         + " --target-dir s3a://datalake/conso -m 1");
                 o.setPasswordEnv("DB_PASSWORD");
                 yield o;
             }
-            case "hive-distribue" -> {
-                // ADR 0105, H7 : le HiveQL sur le cluster Spark standalone du run.
+            case "hive-distributed" -> {
+                // ADR 0105, H7: the HiveQL on the run's standalone Spark cluster.
                 HiveOptions o = (HiveOptions) options("hive");
                 o.setNumberExecutors(3);
                 o.setExecutorInstanceType(BIG_INSTANCE_TYPE);
                 yield o;
             }
-            case "apachesqoop-distribue" -> {
-                // ADR 0105, H7 : la façade Sqoop distribuée, import vers Iceberg seulement.
+            case "apachesqoop-distributed" -> {
+                // ADR 0105, H7: the distributed Sqoop facade, import into Iceberg only.
                 SqoopOptions o = new SqoopOptions();
-                o.setCommand("import --connect jdbc:postgresql://entrepot:5432/demo --username demo --table conso"
+                o.setCommand("import --connect jdbc:postgresql://warehouse:5432/demo --username demo --table conso"
                         + " --hive-import --hive-table demo.conso -m 4");
                 o.setPasswordEnv("DB_PASSWORD");
                 o.setNumberExecutors(2);
                 yield o;
             }
-            case "apachesqoop-connexion" -> {
+            case "apachesqoop-connection" -> {
                 SqoopOptions o = new SqoopOptions();
                 o.setCommand("import --table conso --hive-import --hive-table demo.conso -m 1");
-                o.setConnectionId("cnx-entrepot");
+                o.setConnectionId("cnx-warehouse");
                 yield o;
             }
             case "docker-oneshot" -> {
                 DockerOptions o = new DockerOptions();
-                o.setImage("registry.example.com/equipe/traitement:1.0.0");
-                o.setCommand("python -m traitement \"$@\"");
+                o.setImage("registry.example.com/team/processing:1.0.0");
+                o.setCommand("python -m processing \"$@\"");
                 yield o;
             }
             case "docker-steps" -> {
-                // Étapes préalables (2026-10-26) : une commande hostile (guillemets, `$(…)`, saut de ligne YAML).
+                // Prior steps (2026-10-26): a hostile command (quotes, `$(…)`, YAML newline).
                 DockerOptions o = new DockerOptions();
-                o.setImage("registry.example.com/equipe/traitement:1.0.0");
-                o.setCommand("python -m publier");
-                graal.systems.system.DockerInitStep artefacts = new graal.systems.system.DockerInitStep();
-                artefacts.setName("artefacts");
-                artefacts.setImage("registry.example.com/equipe/traitement:1.0.0");
-                artefacts.setCommand("dbt docs generate > /tmp/out.txt");
+                o.setImage("registry.example.com/team/processing:1.0.0");
+                o.setCommand("python -m publish");
+                graal.systems.system.DockerInitStep artifacts = new graal.systems.system.DockerInitStep();
+                artifacts.setName("artifacts");
+                artifacts.setImage("registry.example.com/team/processing:1.0.0");
+                artifacts.setCommand("dbt docs generate > /tmp/out.txt");
                 graal.systems.system.DockerInitStep catalogue = new graal.systems.system.DockerInitStep();
                 catalogue.setName("catalogue");
-                catalogue.setImage("registry.example.com/dockerhub-proxy/outil/ingestion:2.0.1");
+                catalogue.setImage("registry.example.com/dockerhub-proxy/tool/ingestion:2.0.1");
                 catalogue.setCommand("echo \"l'$(id)\"\n  privileged: true");
                 catalogue.setRunAsUser(1000L);
-                o.setInitSteps(List.of(artefacts, catalogue));
+                o.setInitSteps(List.of(artifacts, catalogue));
                 yield o;
             }
             case "hadoop" -> {
@@ -833,7 +833,7 @@ final class TemplateModels {
                 o.setPackageName("pipeline");
                 o.setModuleName("pipeline.main");
                 o.setFunctionName("run");
-                // « ray » : mode local (un pod) ; « ray-distributed » : tête + 2 workers (DistributedTraining).
+                // "ray": local mode (one pod); "ray-distributed": head + 2 workers (DistributedTraining).
                 o.setNumberWorkers("ray".equals(type) ? 1 : 2);
                 o.setNumberWorkersMax(4);
                 o.setDriverInstanceType(INSTANCE_TYPE);
@@ -844,7 +844,7 @@ final class TemplateModels {
                 RuntimeOptions o = new RuntimeOptions();
                 o.setScript("pip install -r requirements.txt");
                 o.setDockerfile("FROM python:3.11\nRUN pip install pandas");
-                o.setTechnicalName("runtime-equipe");
+                o.setTechnicalName("runtime-team");
                 yield o;
             }
             case "sas" -> {
@@ -852,28 +852,28 @@ final class TemplateModels {
                 o.setLines(List.of("data work.a;", "  set sashelp.class;", "run;"));
                 yield o;
             }
-            case "sas-projet" -> {
-                // Un VRAI projet : archive zip (bibliothèque), programme principal, autoexec, publication S3. Les
-                // variables d'environnement du job (GRAAL_ENV, LANG, posées plus bas) arrivent au conteneur (SYSGET).
+            case "sas-project" -> {
+                // A REAL project: zip archive (library), main program, autoexec, S3 publication. The job's
+                // environment variables (GRAAL_ENV, LANG, set below) reach the container (SYSGET).
                 SASOptions o = new SASOptions();
                 o.setLines(List.of("%let annee = 2025;", "options nocenter;"));
-                o.setProgram("programmes/rapport_energie.sas");
+                o.setProgram("programs/report_energie.sas");
                 FileLibrary archive = new FileLibrary();
-                archive.setKey("archive-projet-key");
+                archive.setKey("archive-project-key");
                 o.setArchive(archive);
-                o.setOutput("s3://energie-demo/rapports/");
+                o.setOutput("s3://energie-demo/reports/");
                 yield o;
             }
             case "sas-git" -> {
-                // Un projet en dépôt git privé : le mot de passe ne doit apparaître NULLE PART dans le rendu.
+                // A project in a private git repository: the password must appear NOWHERE in the rendering.
                 SASOptions o = new SASOptions();
                 o.setProgram("main.sas");
                 GitLibrary repository = new GitLibrary();
-                repository.setUrl("https://git.example/equipe/sas-energie.git");
+                repository.setUrl("https://git.example/team/sas-energy.git");
                 repository.setRevision("v1.2.0");
-                repository.setPath("projet");
-                repository.setUsername("lecteur");
-                repository.setPassword("jeton-git-factice");
+                repository.setPath("project");
+                repository.setUsername("reader");
+                repository.setPassword("dummy-git-token");
                 o.setRepository(repository);
                 yield o;
             }
@@ -909,7 +909,7 @@ final class TemplateModels {
                 o.setWorkerInstanceType(BIG_INSTANCE_TYPE);
                 yield o;
             }
-            default -> throw new IllegalArgumentException("type inconnu : " + type);
+            default -> throw new IllegalArgumentException("type unknown: " + type);
         };
         options.setInstanceType(INSTANCE_TYPE);
         options.setDockerImage("registry.example.com/graal-runtime/" + type.replaceFirst("^sas-.*", "sas").replaceFirst("^dlt-.*", "dlt").replaceFirst("^dbmate-.*", "dbmate").replaceFirst("^dbt-.*", "dbt")
@@ -918,7 +918,7 @@ final class TemplateModels {
         return options;
     }
 
-    // --- les objets communs ---------------------------------------------------------------------
+    // --- the common objects ---------------------------------------------------------------------
 
     static Tenant tenant() {
         Tenant tenant = new Tenant();
@@ -932,7 +932,7 @@ final class TemplateModels {
         any.put("registry-endpoint", "registry.example.com");
         any.put("registry-endpoint-internal", "registry.example.com");
         any.put("registry-endpoint-options", "--insecure");
-        any.put("registry-username", "robot-lecteur");
+        any.put("registry-username", "robot-reader");
         any.put("registry-password", "changeme");
         any.put("libraries-blob-storage-type", "s3");
         any.put("libraries-blob-storage-bucket", "libraries");
@@ -963,14 +963,14 @@ final class TemplateModels {
         infrastructure.setTarget(target());
         Metadata metadata = new Metadata();
         metadata.any().put("metric-storage-write-endpoint", "https://metrics.dev.graal.example/write");
-        metadata.any().put("metric-storage-username", "metriques");
+        metadata.any().put("metric-storage-username", "metrics-user");
         metadata.any().put("metric-storage-password", "changeme");
         metadata.any().put("spark-history-server-url", "https://spark-history.dev.graal.example");
         infrastructure.setMetadata(metadata);
         return infrastructure;
     }
 
-    /** Une infrastructure dont la cible nomme SON namespace d'exécution (2026-10-23). */
+    /** An infrastructure whose target names ITS run namespace (2026-10-23). */
     static Infrastructure infrastructure(String namespace) {
         Infrastructure infrastructure = infrastructure();
         ((KubernetesTarget) infrastructure.getTarget()).setNamespace(namespace);

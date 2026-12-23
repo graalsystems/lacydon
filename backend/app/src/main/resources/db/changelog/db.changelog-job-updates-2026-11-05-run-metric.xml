@@ -5,11 +5,11 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-05-run-metric.xml">
 
-    <!-- 2026-11-05, ADR 0111 : les mesures d'un run (posées par la plateforme et déclarées par le run, ligne
-         GRAAL_RUN_METRICS). Table ADDITIVE, une ligne par (run, nom, dimensions). `dims` est un jsonb dont les clés
-         sont rangées dans l'ordre canonique : deux émetteurs qui ne les rangent pas pareil parlent du même point.
-         Purge planifiée à 400 jours sur `at` (RunRetentionSweeper), et avec le job, le run ou le locataire.
-         timestamptz d'emblée (ADR 0031). Rollback : supprimer la table. -->
+    <!-- 2026-11-05, ADR 0111: the metrics of a run (set by the platform and declared by the run, line
+         GRAAL_RUN_METRICS). ADDITIVE table, one row per (run, name, dimensions). `dims` is a jsonb whose keys
+         are stored in canonical order: two emitters that do not order them the same way speak of the same
+         point. Purge scheduled at 400 days on `at` (RunRetentionSweeper), and with the job, the run or the
+         tenant. timestamptz from the start (ADR 0031). Rollback: drop the table. -->
     <changeSet author="graal" id="updates-2026-11-05-run-metric">
         <preConditions onFail="MARK_RAN">
             <not>

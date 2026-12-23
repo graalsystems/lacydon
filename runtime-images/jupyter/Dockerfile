@@ -1,42 +1,43 @@
 # SPDX-License-Identifier: Apache-2.0
-# jupyter — workspace notebook (remplace docker.io/graalsystems/jupyter ; §4.2 de
-# docs/design/orchestrateur-runs.md). Le scheduler legacy ne surcharge ni command ni args (il
-# compte sur start-notebook.py) ; l'orchestrateur passe en args
+# jupyter: notebook workspace (replaces docker.io/graalsystems/jupyter; §4.2 of
+# docs/design/run-orchestrator.md). The legacy scheduler overrides neither command nor args (it
+# relies on start-notebook.py); the orchestrator passes as args
 # `start-notebook.py --ServerApp.ip=127.0.0.1 --ServerApp.base_url=/w/<id>/ --IdentityProvider.token=''`.
 #
-# Conventions (runtime-images/README.md) :
-# - uid 10001, gid 100 (`users`) : SEULE exception de gid du dossier. docker-stacks partage
-#   $HOME et $CONDA_DIR par le groupe `users` (bit setgid) ; on renumérote l'uid et on garde
-#   ce groupe plutôt que de casser le mécanisme amont (voir la section jupyter du README) ;
-# - PID 1 = /usr/bin/tini -g (§6.4), puis start.sh de docker-stacks : ENTRYPOINT rendu
-#   explicite ici (il était hérité du socle, invisible à la lecture de ce fichier) ;
-# - tini et curl sont des paquets Ubuntu 26.04 du socle, figés par son digest : leurs
-#   versions sont VÉRIFIÉES au build (échec franc si le socle change) ;
-# - ajouts pip par un verrou à empreintes (requirements.lock), --no-deps : rien d'autre.
-# Smoke : smoke.sh.
-# Socle 2026-11-02 (relevé le 2026-11-07) : Ubuntu 26.04, Python 3.13.18. Il corrige de lui-même ce que
-# l'image corrigeait sur le socle 2026-09-21 (certifi, pillow, pip, linux-libc-dev) et ce qui y était
-# apparu depuis (Brotli CVE-2026-111497, crate zip de py-rattler CVE-2026-115905) : voir requirements.in.
+# Conventions (runtime-images/README.md):
+# - uid 10001, gid 100 (`users`): the ONLY gid exception of the folder. docker-stacks shares
+#   $HOME and $CONDA_DIR through the `users` group (setgid bit); the uid is renumbered and
+#   this group kept rather than breaking the upstream mechanism (see the jupyter section of the README);
+# - PID 1 = /usr/bin/tini -g (§6.4), then docker-stacks' start.sh: ENTRYPOINT made
+#   explicit here (it was inherited from the base, invisible when reading this file);
+# - tini and curl are Ubuntu 26.04 packages of the base, frozen by its digest: their
+#   versions are CHECKED at build (outright failure if the base changes);
+# - pip additions through a hashed lock (requirements.lock), --no-deps: nothing else.
+# Smoke: smoke.sh.
+# Base 2026-11-02 (checked on 2026-11-07): Ubuntu 26.04, Python 3.13.18. It fixes on its own what
+# the image was fixing on the 2026-09-21 base (certifi, pillow, pip, linux-libc-dev) and what had
+# appeared in it since (Brotli CVE-2026-111497, zip crate of py-rattler CVE-2026-115905): see requirements.in.
 FROM quay.io/jupyter/scipy-notebook:2026-11-02@sha256:a8dd44932e91a6fa942c1b9976d0322302bfaf1d8c2f41b0bacc5f775cc94ce6
 
 USER root
 
-# jovyan possède $HOME et $CONDA_DIR (setgid groupe "users", pattern docker-stacks) ;
-# on change l'uid puis on reprend la propriété des fichiers déjà créés à l'uid 1000.
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
-# Le processus reste 10001:100 (USER) ; le setgid des répertoires transmet désormais le groupe 0.
-# linux-libc-dev (en-têtes du noyau, tirés par libc6-dev du socle) : 7.0.0-42.42 -> 7.0.0-44.44 -> 7.0.0-48.48 (2026-12-09 : 44.44 retiré du dépôt Ubuntu)
-# (resolute-updates, relevé le 2026-12-05 ; 7.0.0-43.43, épinglée le 2026-11-11 pour CVE-2026-90162, -98432,
-# -98725 et -98805, n'est plus servie par le dépôt). Version VÉRIFIÉE : échec franc si le
-# dépôt avance (réépingler alors à la version courante, `apt-cache policy` au digest du FROM).
+# jovyan owns $HOME and $CONDA_DIR (setgid "users" group, docker-stacks pattern);
+# the uid is changed then ownership of the files already created with uid 1000 is taken back.
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
+# The process stays 10001:100 (USER); the setgid of the directories now propagates group 0.
+# linux-libc-dev (kernel headers, pulled by the base's libc6-dev): 7.0.0-42.42 -> 7.0.0-44.44 ->
+# 7.0.0-48.48 (2026-12-09: 44.44 removed from the Ubuntu repository) (resolute-updates, checked on
+# 2026-12-05; 7.0.0-43.43, pinned on 2026-11-11 for CVE-2026-90162, -98432,
+# -98725 and -98805, is no longer served by the repository). Version CHECKED: outright failure if the
+# repository moves on (then repin to the current version, `apt-cache policy` at the FROM digest).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade linux-libc-dev=7.0.0-48.48 \
     && test "$(dpkg-query -W -f='${Version}' linux-libc-dev)" = "7.0.0-48.48" \
     && rm -rf /var/lib/apt/lists/*
-# PyTables retiré (2026-12-05) : CVE-2026-134019 (CRITICAL, exécution de code à l'ouverture d'un fichier
-# HDF5 piégé : attributs dépicklés automatiquement), 3.11.1 et antérieures, sans version corrigée. Rien dans
-# l'image n'en dépend (`pip show tables` : Required-by vide) ; seul effet : `pandas.read_hdf`/`HDFStore`
-# indisponibles. `--force` ne retire QUE ce paquet. Le remettre quand une version corrigée sort.
+# PyTables removed (2026-12-05): CVE-2026-134019 (CRITICAL, code execution on opening a booby-trapped
+# HDF5 file: attributes unpickled automatically), 3.11.1 and earlier, with no fixed version. Nothing in
+# the image depends on it (`pip show tables`: empty Required-by); only effect: `pandas.read_hdf`/`HDFStore`
+# unavailable. `--force` removes ONLY this package. Put it back when a fixed version comes out.
 RUN conda remove -y --force pytables \
     && conda clean -afy \
     && ! python -c 'import tables' 2>/dev/null \
@@ -51,18 +52,18 @@ RUN usermod -u 10001 jovyan \
 USER 10001:100
 ENV NB_UID=10001 NB_USER=jovyan HOME=/home/jovyan
 
-# Ajouts : mlflow, trino, boto3, duckdb, pyiceberg. Verrou des SEULS paquets absents du socle (53),
-# résolu contre base-installed.txt (un seul paquet du socle remplacé : python-dateutil, voir requirements.in) ; chaque roue
-# vérifiée par son sha256, roues seulement, --no-deps ; `pip check` sur l'ensemble.
-# pyiceberg (lot 0 du catalogue, 2026-10-19 ; jobs notebook) : même correctif de la signature distante que
-# les images python, spark-py, dask et ray (patch_pyiceberg_signer.py), prouvé au build par
-# test_signer_race.py ; le build échoue si pyiceberg change de version.
+# Additions: mlflow, trino, boto3, duckdb, pyiceberg. Lock of ONLY the packages absent from the base (53),
+# resolved against base-installed.txt (a single package of the base replaced: python-dateutil, see
+# requirements.in); each wheel checked by its sha256, wheels only, --no-deps; `pip check` on the whole.
+# pyiceberg (lot 0 of the catalog, 2026-10-19; notebook jobs): same fix of the remote signature as
+# the python, spark-py, dask and ray images (patch_pyiceberg_signer.py), proven at build by
+# test_signer_race.py; the build fails if pyiceberg changes version.
 COPY --chown=10001:100 requirements.lock /tmp/requirements.lock
-# Index PyPI : la CI (`kaniko-build` du catalogue) passe le cache de la plateforme (Artifact
-# Keeper sur build) ; ailleurs, PyPI. Les fichiers servis sont ceux de PyPI : --require-hashes tient.
+# PyPI index: CI (the catalog's `kaniko-build`) passes the platform cache (Artifact
+# Keeper on build); elsewhere, PyPI. The files served are those of PyPI: --require-hashes holds.
 ARG PIP_INDEX_URL=https://pypi.org/simple/
-# Délai des clients : la CI passe 300 s — un amont
-# muet fait servir l'index périmé du cache en ~30 s. Défauts = ceux de pip et uv.
+# Client timeout: CI passes 300 s — a silent
+# upstream gets the stale index of the cache served in ~30 s. Defaults = those of pip and uv.
 ARG PIP_DEFAULT_TIMEOUT=15
 ARG UV_HTTP_TIMEOUT=30
 COPY --chown=10001:100 patch_pyiceberg_signer.py test_signer_race.py /tmp/

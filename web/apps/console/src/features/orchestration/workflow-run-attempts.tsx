@@ -10,10 +10,10 @@ import { attemptStatus } from './orchestration-forms';
 import { EntityName } from '@/features/references/entity-ref';
 
 /**
- * Les tentatives d'étape d'un run de workflow (`GET /workflows/{id}/runs/{runId}/steps`, 2026-10-10) :
- * une ligne par tentative, avec le run de job qu'elle a lancé. C'est le lien étape → run de job que
- * les événements du run ne portaient pas (`ChildRunLink` le cherchait dans `metadata`). L'état
- * d'exécution vit en base : il survit à un redémarrage de graal-api.
+ * The step attempts of a workflow run (`GET /workflows/{id}/runs/{runId}/steps`, 2026-10-10):
+ * one row per attempt, with the job run it launched. This is the step → job run link that
+ * the run events did not carry (`ChildRunLink` looked for it in `metadata`). The execution
+ * state lives in the database: it survives a restart of graal-api.
  */
 export function WorkflowRunAttempts({
   tenantId,
@@ -28,7 +28,7 @@ export function WorkflowRunAttempts({
   workflowId: string;
   runId: string;
   live: boolean;
-  /** Les étapes « sous-workflow » : leur `job_id` est un workflow et `job_run_id` le run de celui-ci. */
+  /** The "sub-workflow" steps: their `job_id` is a workflow and `job_run_id` the run of that one. */
   subWorkflowSteps?: string[];
 }) {
   const { t, i18n } = useTranslation();
@@ -96,7 +96,7 @@ export function WorkflowRunAttempts({
         ),
     },
     {
-      // ADR 0102 : où en est une étape qui attend (capteur, approbation, verrou, statut externe).
+      // ADR 0102: where a waiting step stands (sensor, approval, lock, external status).
       id: 'progress',
       header: t('workflowEditor.run.progress'),
       cell: (row) =>

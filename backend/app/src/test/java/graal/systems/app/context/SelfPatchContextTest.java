@@ -29,15 +29,16 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 
 /**
- * {@code PATCH /users/{id}} sur SA PROPRE fiche (revue sécurité du 2026-12-06). La branche « soi-même » de
- * {@code UserManager.updateUser} écrivait le patch SANS aucun droit, et seuls {@code id}/{@code remote_user_id}
- * étaient protégés ({@code JsonUtils.DESIGNATION}) : un utilisateur verrouillé par un administrateur se
- * déverrouillait ({@code replace /locked false}), changeait son nom de connexion, son courriel, son origine ou les
- * marques SCIM de ses métadonnées. Soi-même, seuls le prénom, le nom et la description se changent ; tout autre
- * champ exige {@code /user/edit} sur la fiche, sinon 403 {@code USER_FIELD_NOT_SELF_EDITABLE}, avant toute
- * écriture (ni base, ni Keycloak). L'administrateur garde son chemin.
+ * {@code PATCH /users/{id}} on ONE'S OWN record (security review of 2026-12-06). The "self" branch of
+ * {@code UserManager.updateUser} wrote the patch WITHOUT any permission, and only {@code id}/{@code
+ * remote_user_id} were protected ({@code JsonUtils.DESIGNATION}): a user locked by an administrator
+ * unlocked themselves ({@code replace /locked false}), changed their login name, their email, their origin or
+ * the SCIM marks of their metadata. Oneself, only the first name, last name and description can be changed;
+ * any other field requires {@code /user/edit} on the record, otherwise 403 {@code
+ * USER_FIELD_NOT_SELF_EDITABLE}, before any write (neither database nor Keycloak). The administrator keeps
+ * their path.
  *
- * <p>Keycloak est simulé comme dans {@code ScimContextTest} (même {@code @MockitoBean} : même contexte).</p>
+ * <p>Keycloak is simulated as in {@code ScimContextTest} (same {@code @MockitoBean}: same context).</p>
  */
 class SelfPatchContextTest extends FullContextTest {
 
@@ -58,12 +59,12 @@ class SelfPatchContextTest extends FullContextTest {
         FullContext.seedTwoTenants();
         Mockito.when(this.keycloak.updateUser(any(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(1)));
         FullContext.sql(
-                // Mallory : verrouillée par un administrateur, provisionnée par l'annuaire (marques SCIM).
+                // Mallory: locked by an administrator, provisioned by the directory (SCIM marks).
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, firstname, lastname, origin, metadata, locked, created, updated) values "
                         + "('" + this.mallory + "', '" + FullContext.TENANT_A + "', '" + this.malloryRemote + "', 'mallory-" + this.suffix
-                        + "', '***************', 'mallory-" + this.suffix + "@graal.test', 'Mallory', 'Avant', 'scim', "
+                        + "', '***************', 'mallory-" + this.suffix + "@graal.test', 'Mallory', 'Before', 'scim', "
                         + "'{\"external_id\":\"ext-" + this.suffix + "\",\"scim_active\":false}', true, now(), now()), "
-                        // Un Tenant Administrator du locataire A, à lui seul (le seed partagé reste intact).
+                        // A Tenant Administrator of tenant A, for this test alone (the shared seed stays intact).
                         + "('" + this.admin + "', '" + FullContext.TENANT_A + "', '" + this.adminRemote + "', 'admin-" + this.suffix
                         + "', '***************', 'admin-" + this.suffix + "@graal.test', 'Ada', 'Admin', null, '{}', false, now(), now())",
                 "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
@@ -96,49 +97,49 @@ class SelfPatchContextTest extends FullContextTest {
         assertThat(column(this.mallory, "email")).isEqualTo("mallory-" + this.suffix + "@graal.test");
         assertThat(column(this.mallory, "origin")).isEqualTo("scim");
         assertThat(column(this.mallory, "metadata")).contains("ext-" + this.suffix).containsPattern("\"scim_active\":\\s?false");
-        assertThat(column(this.mallory, "lastname")).isEqualTo("Avant");
+        assertThat(column(this.mallory, "lastname")).isEqualTo("Before");
         Mockito.verify(this.keycloak, Mockito.never()).updateUser(any(), any());
     }
 
     @Test
-    @DisplayName("soi-même, replace /locked false : 403 USER_FIELD_NOT_SELF_EDITABLE, fiche toujours verrouillée, Keycloak pas appelé")
+    @DisplayName("oneself, replace /locked false: 403 USER_FIELD_NOT_SELF_EDITABLE, record still locked, Keycloak not called")
     void aLockedUserCanNotUnlockHerself() {
         assertRefusedUnchanged(patch(this.mallory, this.malloryRemote, "[{\"op\":\"replace\",\"path\":\"/locked\",\"value\":false}]"), "locked");
     }
 
     @Test
-    @DisplayName("soi-même, replace /username : 403, rien d'écrit")
+    @DisplayName("oneself, replace /username: 403, nothing written")
     void aUserCanNotRenameHerself() {
         assertRefusedUnchanged(patch(this.mallory, this.malloryRemote, "[{\"op\":\"replace\",\"path\":\"/username\",\"value\":\"alice\"}]"), "username");
     }
 
     @Test
-    @DisplayName("soi-même, /email, /origin, marques SCIM de /metadata : 403, rien d'écrit — même mêlés à un champ permis")
+    @DisplayName("oneself, /email, /origin, SCIM marks of /metadata: 403, nothing written — even mixed with an allowed field")
     void identityFieldsAreNotSelfEditable() {
         assertRefusedUnchanged(patch(this.mallory, this.malloryRemote,
-                "[{\"op\":\"replace\",\"path\":\"/lastname\",\"value\":\"Après\"},{\"op\":\"replace\",\"path\":\"/email\",\"value\":\"nouvelle@graal.test\"}]"), "email");
+                "[{\"op\":\"replace\",\"path\":\"/lastname\",\"value\":\"After\"},{\"op\":\"replace\",\"path\":\"/email\",\"value\":\"new@graal.test\"}]"), "email");
         assertRefusedUnchanged(patch(this.mallory, this.malloryRemote, "[{\"op\":\"replace\",\"path\":\"/origin\",\"value\":\"local\"}]"), "origin");
         assertRefusedUnchanged(patch(this.mallory, this.malloryRemote, "[{\"op\":\"remove\",\"path\":\"/metadata/external_id\"}]"), "metadata");
         assertRefusedUnchanged(patch(this.mallory, this.malloryRemote, "[{\"op\":\"replace\",\"path\":\"/metadata/scim_active\",\"value\":true}]"), "metadata");
     }
 
     @Test
-    @DisplayName("soi-même, prénom, nom et description : 200, écrits, le reste de la fiche intact")
+    @DisplayName("oneself, first name, last name and description: 200, written, the rest of the record intact")
     void aUserEditsHerOwnProfile() {
         EntityExchangeResult<String> r = patch(this.mallory, this.malloryRemote,
-                "[{\"op\":\"replace\",\"path\":\"/firstname\",\"value\":\"Mal\"},{\"op\":\"replace\",\"path\":\"/lastname\",\"value\":\"Après\"},"
-                        + "{\"op\":\"add\",\"path\":\"/description\",\"value\":\"ma description\"}]");
+                "[{\"op\":\"replace\",\"path\":\"/firstname\",\"value\":\"Mal\"},{\"op\":\"replace\",\"path\":\"/lastname\",\"value\":\"After\"},"
+                        + "{\"op\":\"add\",\"path\":\"/description\",\"value\":\"my description\"}]");
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(200);
         assertThat(column(this.mallory, "firstname")).isEqualTo("Mal");
-        assertThat(column(this.mallory, "lastname")).isEqualTo("Après");
-        assertThat(column(this.mallory, "description")).isEqualTo("ma description");
+        assertThat(column(this.mallory, "lastname")).isEqualTo("After");
+        assertThat(column(this.mallory, "description")).isEqualTo("my description");
         assertThat(column(this.mallory, "locked")).isEqualTo("true");
         assertThat(column(this.mallory, "metadata")).contains("ext-" + this.suffix);
         Mockito.verify(this.keycloak).updateUser(any(), any(User.class));
     }
 
     @Test
-    @DisplayName("l'administrateur (/user/edit) déverrouille Mallory et change le courriel de sa PROPRE fiche : 200")
+    @DisplayName("the administrator (/user/edit) unlocks Mallory and changes the email address of their OWN record: 200")
     void theAdministratorKeepsHisPath() {
         EntityExchangeResult<String> unlock = patch(this.mallory, this.adminRemote, "[{\"op\":\"replace\",\"path\":\"/locked\",\"value\":false}]");
         assertThat(unlock.getStatus().value()).as(unlock.getResponseBody()).isEqualTo(200);
@@ -151,29 +152,29 @@ class SelfPatchContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("soi-même, un administrateur verrouille la fiche PENDANT le patch du nom : le verrou reste, le nom est écrit")
+    @DisplayName("oneself, an administrator locks the record DURING the name patch: the lock stays, the name is written")
     void aLockPutDuringTheSelfPatchIsKept() {
         FullContext.sql("update s_iam.\"user\" set locked = false where id = '" + this.mallory + "'");
-        // Le verrouillage concurrent tombe entre la lecture de la fiche (début de la requête) et l'écriture en base :
-        // Keycloak est appelé avant la base, sa doublure verrouille la ligne comme le ferait un administrateur.
-        // doAnswer : `when(mock.updateUser(any(), any()))` rejouerait la réponse du @BeforeEach avec des arguments nuls.
+        // The concurrent lock falls between the read of the record (start of the request) and the write to the database:
+        // Keycloak is called before the database, its double locks the row as an administrator would.
+        // doAnswer: `when(mock.updateUser(any(), any()))` would replay the @BeforeEach answer with null arguments.
         Mockito.doAnswer(inv -> Mono.fromRunnable(() -> FullContext.sql(
                         "update s_iam.\"user\" set locked = true, email = 'verrouillee-" + this.suffix + "@graal.test' where id = '" + this.mallory + "'"))
                 .subscribeOn(Schedulers.boundedElastic())
                 .thenReturn(inv.getArgument(1))).when(this.keycloak).updateUser(any(), any());
 
-        EntityExchangeResult<String> r = patch(this.mallory, this.malloryRemote, "[{\"op\":\"replace\",\"path\":\"/lastname\",\"value\":\"Après\"}]");
+        EntityExchangeResult<String> r = patch(this.mallory, this.malloryRemote, "[{\"op\":\"replace\",\"path\":\"/lastname\",\"value\":\"After\"}]");
 
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(200);
-        assertThat(column(this.mallory, "lastname")).isEqualTo("Après");
+        assertThat(column(this.mallory, "lastname")).isEqualTo("After");
         assertThat(column(this.mallory, "locked")).isEqualTo("true");
         assertThat(column(this.mallory, "email")).isEqualTo("verrouillee-" + this.suffix + "@graal.test");
-        // La réponse dit la fiche telle qu'elle est, pas celle lue au début de la requête.
+        // The response states the record as it is, not as read at the start of the request.
         assertThat(r.getResponseBody()).containsPattern("\"locked\"\\s*:\\s*true");
     }
 
     @Test
-    @DisplayName("prénom de 256 caractères ou nom avec un saut de ligne : 400 USER_FIELD_INVALID nommé, ni base ni Keycloak")
+    @DisplayName("first name of 256 characters or last name with a line break: explicit 400 USER_FIELD_INVALID, neither database nor Keycloak")
     void namesAreValidatedBeforeAnyWrite() {
         EntityExchangeResult<String> tooLong = patch(this.mallory, this.malloryRemote,
                 "[{\"op\":\"replace\",\"path\":\"/firstname\",\"value\":\"" + "a".repeat(256) + "\"}]");
@@ -181,20 +182,20 @@ class SelfPatchContextTest extends FullContextTest {
         assertThat(tooLong.getResponseBody()).contains("USER_FIELD_INVALID").contains("firstname");
 
         EntityExchangeResult<String> control = patch(this.mallory, this.malloryRemote,
-                "[{\"op\":\"replace\",\"path\":\"/lastname\",\"value\":\"Ligne1\\nLigne2\"}]");
+                "[{\"op\":\"replace\",\"path\":\"/lastname\",\"value\":\"Line1\\nLine2\"}]");
         assertThat(control.getStatus().value()).as(control.getResponseBody()).isEqualTo(400);
         assertThat(control.getResponseBody()).contains("USER_FIELD_INVALID").contains("lastname");
 
-        // L'administrateur passe par la même règle.
+        // The administrator goes through the same rule.
         EntityExchangeResult<String> admin = patch(this.mallory, this.adminRemote,
                 "[{\"op\":\"replace\",\"path\":\"/lastname\",\"value\":\"" + "b".repeat(256) + "\"}]");
         assertThat(admin.getStatus().value()).as(admin.getResponseBody()).isEqualTo(400);
 
         assertThat(column(this.mallory, "firstname")).isEqualTo("Mallory");
-        assertThat(column(this.mallory, "lastname")).isEqualTo("Avant");
+        assertThat(column(this.mallory, "lastname")).isEqualTo("Before");
         Mockito.verify(this.keycloak, Mockito.never()).updateUser(any(), any());
 
-        // 255 caractères passent.
+        // 255 characters pass.
         EntityExchangeResult<String> limit = patch(this.mallory, this.malloryRemote,
                 "[{\"op\":\"replace\",\"path\":\"/firstname\",\"value\":\"" + "é".repeat(255) + "\"}]");
         assertThat(limit.getStatus().value()).as(limit.getResponseBody()).isEqualTo(200);

@@ -36,10 +36,10 @@ import { useTheme } from '@/theme/theme-provider';
 import type { CurrentUser } from './types';
 
 /**
- * `onOpenProfile` (volet social, 2026-10-06) : « Profil » ouvre « Mon fil » (timeline personnelle),
- * « Abonnements » la liste de ce que l'utilisateur suit. `onOpenPreferences` (2026-10-23) :
- * « Préférences » ouvre l'écran des réglages de la console (thème, langue). Absents (design lab) :
- * entrées inertes, comme avant.
+ * `onOpenProfile` (social panel, 2026-10-06): "Profile" opens "My feed" (personal timeline),
+ * "Following" the list of what the user follows. `onOpenPreferences` (2026-10-23):
+ * "Preferences" opens the console settings screen (theme, language). Absent (design lab):
+ * inert entries, as before.
  */
 export function UserMenu({
   user,
@@ -52,11 +52,11 @@ export function UserMenu({
   onSignOut?: () => void;
   onOpenProfile?: (tab: 'feed' | 'following') => void;
   onOpenPreferences?: () => void;
-  /** Documentation interactive de l'API (D3, 2026-10-27) : absent = entrée masquée (design lab). */
+  /** Interactive API documentation (D3, 2026-10-27): absent = entry hidden (design lab). */
   onOpenApiDocs?: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  // La direction visuelle n'est plus un choix (Graphite, thème unique) : seul le mode se règle.
+  // The visual direction is no longer a choice (Graphite, single theme): only the mode is set.
   const { preference, setMode } = useTheme();
   return (
     <DropdownMenu>
@@ -145,7 +145,7 @@ export function UserMenu({
             {t('topbar.apiDocs')}
           </DropdownMenuItem>
         )}
-        {/* Avis de tiers des logos de technologie (CC BY, MIT, Apache-2.0…) : fichier statique du build. */}
+        {/* Third-party notices of the technology logos (CC BY, MIT, Apache-2.0…): static file of the build. */}
         <DropdownMenuItem asChild data-testid="user-menu-third-party">
           <a
             href={`${import.meta.env.BASE_URL}THIRD_PARTY_NOTICES.txt`}

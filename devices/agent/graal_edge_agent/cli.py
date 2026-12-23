@@ -26,7 +26,7 @@ def cmd_enroll(args: argparse.Namespace) -> int:
     cfg = _config(args)
     api = args.api or cfg.api_url
     if not api:
-        print("--api (ou api_url dans la configuration) est requis", file=sys.stderr)
+        print("--api (or api_url in the configuration) is required", file=sys.stderr)
         return 2
     try:
         identity, created = enroll_mod.enroll(cfg, api, args.code, args.name)
@@ -48,7 +48,7 @@ def cmd_enroll(args: argparse.Namespace) -> int:
 
 
 def _enroll_reason(e: Exception) -> str:
-    """Cause stable, lue par install.sh (au lieu de deviner dans le texte de l'exception)."""
+    """Stable cause, read by install.sh (instead of guessing from the exception text)."""
     if isinstance(e, enroll_mod.EnrollRefused):
         return "REFUSED"
     text = f"{type(e).__name__} {e}".lower()
@@ -62,11 +62,11 @@ def _enroll_reason(e: Exception) -> str:
 
 
 def _wait_for_identity(cfg: config_mod.Config, sleep=time.sleep) -> enroll_mod.Identity:
-    """Pas encore enrôlé : enrôle avec ``GRAAL_EDGE_ENROLL_CODE`` s'il est fourni, sinon attend
-    qu'un ``graal-edge-agent enroll`` (par ``kubectl exec``) écrive l'identité sur le PVC.
+    """Not enrolled yet: enrolls with ``GRAAL_EDGE_ENROLL_CODE`` if provided, otherwise waits
+    for a ``graal-edge-agent enroll`` (through ``kubectl exec``) to write the identity on the PVC.
 
-    Le code n'est abandonné que sur un refus définitif (400 ``ENROLLMENT_REFUSED``) : une panne
-    passagère (DNS, proxy, TLS, 5xx) est réessayée de 10 à 60 s, avec le même code."""
+    The code is only given up on a definitive refusal (400 ``ENROLLMENT_REFUSED``): a
+    transient failure (DNS, proxy, TLS, 5xx) is retried every 10 to 60 s, with the same code."""
     announced = False
     code: str | None = os.environ.pop("GRAAL_EDGE_ENROLL_CODE", None)
     delay = 10
@@ -79,7 +79,7 @@ def _wait_for_identity(cfg: config_mod.Config, sleep=time.sleep) -> enroll_mod.I
                 return enroll_mod.enroll(cfg, cfg.api_url, code)[0]
             except Exception as e:
                 reason = _enroll_reason(e)
-                log.error("enrôlement en échec", extra={"reason": reason, "error": str(e)})
+                log.error("enrollment failed", extra={"reason": reason, "error": str(e)})
                 if reason == "REFUSED":
                     code = None
                 else:
@@ -88,9 +88,9 @@ def _wait_for_identity(cfg: config_mod.Config, sleep=time.sleep) -> enroll_mod.I
                     delay = min(delay * 2, 60)
                     continue
         if not announced:
-            log.info("en attente d'enrôlement : graal-edge-agent enroll --api URL --code XXXX-XXXX")
+            log.info("waiting for enrollment: graal-edge-agent enroll --api URL --code XXXX-XXXX")
             announced = True
-        _heartbeat()  # en attente n'est pas en panne : la sonde de vivacité reste verte
+        _heartbeat()  # waiting is not failing: the liveness probe stays green
         sleep(10)
 
 
@@ -115,7 +115,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             backend = KubeBackend(cfg.run_namespace, cfg.kubeconfig)
             break
         except Exception as e:
-            log.error("k3s injoignable : nouvel essai dans 30 s", extra={"error": str(e)})
+            log.error("k3s unreachable: new attempt in 30 s", extra={"error": str(e)})
             _heartbeat()
             time.sleep(30)
     Agent(cfg, identity, key, backend).run_forever()
@@ -156,7 +156,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def cmd_health(args: argparse.Namespace) -> int:
-    """Sonde de vivacité : la boucle principale a tourné il y a moins de 120 s."""
+    """Liveness probe: the main loop ran less than 120 s ago."""
     from .agent import HEARTBEAT
 
     try:
@@ -168,30 +168,30 @@ def cmd_health(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="graal-edge-agent", description="Agent edge de graal (protocole v1)."
+        prog="graal-edge-agent", description="graal edge agent (protocol v1)."
     )
     parser.add_argument(
-        "--config", help=f"fichier de configuration (défaut {config_mod.DEFAULT_CONFIG_PATH})"
+        "--config", help=f"configuration file (default {config_mod.DEFAULT_CONFIG_PATH})"
     )
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("enroll", help="enrôle le device avec un code à usage unique")
-    p.add_argument("--api", help="URL de l'API graal (https://…)")
+    p = sub.add_parser("enroll", help="enrolls the device with a single-use code")
+    p.add_argument("--api", help="graal API URL (https://…)")
     p.add_argument(
-        "--code", required=True, help="code d'enrôlement XXXX-XXXX (console › Appareils)"
+        "--code", required=True, help="enrollment code XXXX-XXXX (console › Devices)"
     )
-    p.add_argument("--name", help="nom du device (défaut : nom d'hôte)")
+    p.add_argument("--name", help="device name (default: host name)")
     p.set_defaults(fn=cmd_enroll)
-    sub.add_parser("run", help="boucle principale").set_defaults(fn=cmd_run)
-    sub.add_parser("status", help="état local, sans réseau (aucun secret affiché)").set_defaults(
+    sub.add_parser("run", help="main loop").set_defaults(fn=cmd_run)
+    sub.add_parser("status", help="local state, without network (no secret printed)").set_defaults(
         fn=cmd_status
     )
-    sub.add_parser("health", help="sonde de vivacité (code de sortie)").set_defaults(fn=cmd_health)
+    sub.add_parser("health", help="liveness probe (exit code)").set_defaults(fn=cmd_health)
     args = parser.parse_args(argv)
     try:
         cfg_level = config_mod.load(args.config).log_level
     except config_mod.ConfigError as e:
-        print(f"configuration invalide : {e}", file=sys.stderr)
+        print(f"invalid configuration: {e}", file=sys.stderr)
         return 2
     if args.command != "health":
         log_mod.setup(cfg_level)

@@ -27,24 +27,24 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** La liste des opérations coupées en {@code self-hosted} (ADR 0089) : chacune est au contrat, et seules elles le sont. */
+/** The list of operations turned off in {@code self-hosted} (ADR 0089): each is in the contract, and only those are. */
 class EditorBillingOperationsTest {
 
     @Test
-    @DisplayName("chaque opération coupée est une opération du contrat (même identifiant, même méthode, même chemin)")
+    @DisplayName("each disabled operation is a contract operation (same identifier, same method, same path)")
     void everyCutOperationIsInTheContract() {
         Set<String> contract = ContractOperations.load().stream()
                 .map(o -> o.operationId() + " " + o.method() + " " + o.path())
                 .collect(Collectors.toSet());
         for (EditorBillingOperations.Operation operation : EditorBillingOperations.CUT) {
-            assertThat(contract).as("au contrat").contains(operation.operationId() + " " + operation.method() + " " + operation.path());
+            assertThat(contract).as("per contract").contains(operation.operationId() + " " + operation.method() + " " + operation.path());
         }
         assertThat(EditorBillingOperations.CUT.stream().map(EditorBillingOperations.Operation::operationId).distinct().count())
                 .isEqualTo(EditorBillingOperations.CUT.size());
     }
 
     @Test
-    @DisplayName("les lectures et la grille de prix ne sont pas dans la liste ; les écritures de factures, paiements et Stripe y sont")
+    @DisplayName("the reads and the price list are not in the list; the writes of invoices, payments and Stripe are")
     void whatIsCutAndWhatIsNot() {
         assertThat(cut(HttpMethod.POST, "/api/v1/invoices")).isTrue();
         assertThat(cut(HttpMethod.DELETE, "/api/v1/invoices/GS1")).isTrue();
@@ -64,7 +64,7 @@ class EditorBillingOperationsTest {
     }
 
     @Test
-    @DisplayName("le filtre : 501 feature_disabled en self-hosted, la route servie en saas")
+    @DisplayName("the filter: 501 feature_disabled in self-hosted, the route served in saas")
     void theFilter() {
         HandlerFunction<ServerResponse> handler = request -> ServerResponse.ok().build();
         StepVerifier.create(EditorBillingOperations.filter(BillingMode.SELF_HOSTED).filter(request(HttpMethod.POST, "/api/v1/invoices"), handler))

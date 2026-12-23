@@ -5,9 +5,10 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-08-kerberos-kdc.xml">
 
-    <!-- 2026-11-08, lot KG1 : le KDC Kerberos GÉRÉ d'un locataire (un seul par locataire) et ses principaux. La clé racine
-         d'où le KDC dérive sa base n'est jamais ici : `root_secret_id` désigne le secret SCELLÉ du coffre du locataire.
-         Tables ADDITIVES, timestamptz d'emblée (ADR 0031). Rollback : supprimer les tables. -->
+    <!-- 2026-11-08, lot KG1: a tenant's MANAGED Kerberos KDC (one per tenant) and its principals. The root key
+         from which the KDC derives its database is never here: `root_secret_id` designates the SEALED
+         secret of the tenant vault. ADDITIVE tables, timestamptz from the start (ADR 0031). Rollback: drop
+         the tables. -->
     <changeSet author="graal" id="updates-2026-11-08-kerberos-kdc">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -71,8 +72,8 @@
         </rollback>
     </changeSet>
 
-    <!-- Une connexion hdfs ou hive-metastore dont l'identité Kerberos vient du KDC géré du locataire. Colonne ADDITIVE,
-         fausse par défaut (jamais rendue fausse : NON_EMPTY). Rollback : la supprimer. -->
+    <!-- An hdfs or hive-metastore connection whose Kerberos identity comes from the tenant's managed KDC. ADDITIVE
+         column, false by default (never returned as false: NON_EMPTY). Rollback: drop it. -->
     <changeSet author="graal" id="updates-2026-11-08-kerberos-managed-connection">
         <preConditions onFail="MARK_RAN">
             <not>

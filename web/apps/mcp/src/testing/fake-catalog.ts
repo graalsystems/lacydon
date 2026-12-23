@@ -3,34 +3,34 @@ import { bearerUser, CATALOG, error, type FakeRequest, type FakeResponse } from 
 import type { ExtraContext } from './fake-extra.ts';
 
 /**
- * Routes du faux `graal-api` pour la couche de gouvernance du catalogue (contrat 929e8437,
- * 2026-10-19) : fiche de table (GET/PATCH), colonnes (liste, lecture, PATCH), recherche à facettes
- * (`GET /tables`, `GET /tables/facets`), aperçu, statistiques et snapshots d'une table moteur,
- * synchronisation d'une couche, glossaire.
+ * Routes of the fake `graal-api` for the catalog governance layer (contract 929e8437,
+ * 2026-10-19): table record (GET/PATCH), columns (list, read, PATCH), faceted search
+ * (`GET /tables`, `GET /tables/facets`), preview, statistics and snapshots of an engine table,
+ * synchronization of a layer, glossary.
  *
- * Formes : les schémas `Table1`, `Field`, `TableSearchResult`, `TableSearchFacets`, `TablePreview`,
+ * Shapes: the schemas `Table1`, `Field`, `TableSearchResult`, `TableSearchFacets`, `TablePreview`,
  * `TableStatistics`, `TableSnapshot`, `CatalogSynchronization`, `GlossaryTerm`,
- * `GlossaryTermAsset` de `merged.yaml`. Refus : ceux que le contrat décrit — 404 au `code` du
- * niveau (`LAYER_NOT_FOUND`, `DATABASE_NOT_FOUND`, `TABLE_NOT_FOUND`, `FIELD_NOT_FOUND`), 400
- * `TABLE_WITHOUT_ENGINE` pour une table sans référence moteur, 400 `LAYER_NOT_SYNCHRONIZED` pour
- * une autre couche que `iceberg`, 404 `GLOSSARY_TERM_NOT_FOUND`.
+ * `GlossaryTermAsset` of `merged.yaml`. Refusals: those the contract describes — 404 with the `code` of
+ * the level (`LAYER_NOT_FOUND`, `DATABASE_NOT_FOUND`, `TABLE_NOT_FOUND`, `FIELD_NOT_FOUND`), 400
+ * `TABLE_WITHOUT_ENGINE` for a table without an engine reference, 400 `LAYER_NOT_SYNCHRONIZED` for
+ * a layer other than `iceberg`, 404 `GLOSSARY_TERM_NOT_FOUND`.
  *
- * Comme le vrai, un niveau se désigne par son `id` ou son `technical_name`, JAMAIS par son `name`
- * affiché : c'est ce qui prouve que les outils résolvent un nom affiché (`withCatalogKeys`).
+ * As with the real one, a level is designated by its `id` or its `technical_name`, NEVER by its
+ * displayed `name`: this is what proves that the tools resolve a displayed name (`withCatalogKeys`).
  *
- * La table `gold.previsions.conso_temp_daily` n'a pas de référence moteur et porte un emplacement
- * avec identifiants planté (`CATALOG_PLANTED`) : il ne doit sortir d'aucun outil.
+ * The table `gold.previsions.conso_temp_daily` has no engine reference and carries a planted location
+ * with credentials (`CATALOG_PLANTED`): it must not come out of any tool.
  *
- * Chargé par `fake-extra.ts` (cycle d'import voulu, comme `fake-data.ts`) : rien n'est lu des
- * modules importés au chargement, l'état est semé à la première requête.
+ * Loaded by `fake-extra.ts` (intentional import cycle, like `fake-data.ts`): nothing is read from
+ * the imported modules at load time, the state is seeded on the first request.
  */
 
-/** Valeurs plantées dans les réponses de ce faux : aucune ne doit sortir d'un outil. */
+/** Values planted in the responses of this fake: none must come out of a tool. */
 export const CATALOG_PLANTED = {
-  // Une clé secrète S3 contient souvent `/` et `+` : le masquage d'URI doit les couvrir.
-  uriSecret: 'cle/secrete+emplacement-table-ne-doit-pas-sortir',
-  signature: 'signature-url-presignee-ne-doit-pas-sortir',
-  propertySecret: 'propriete-iceberg-secrete-ne-doit-pas-sortir',
+  // An S3 secret key often contains `/` and `+`: URI masking must cover them.
+  uriSecret: 'key/secrete+table-location-must-not-leak',
+  signature: 'presigned-url-signature-must-not-leak',
+  propertySecret: 'secret-iceberg-property-must-not-leak',
 } as const;
 
 const NAMESPACE = 't_energie_demo';
@@ -75,7 +75,7 @@ function seed(): CatalogState {
     [
       'bronze.eco2mix.conso_regionale',
       {
-        description: 'Consommation électrique régionale, au pas de 30 minutes (RTE éCO2mix).',
+        description: 'Regional electricity consumption, in 30-minute steps (RTE éCO2mix).',
         owner: { type: 'user', id: 'usr_camille' },
         tags: ['energie', 'officiel'],
         certification: { status: 'certified', note: 'Source RTE', by: 'usr_camille', at: NOW },
@@ -92,7 +92,7 @@ function seed(): CatalogState {
     ],
     [
       'bronze.eco2mix.conso_regionale.consommation_mw',
-      { classification: 'internal', tags: ['mesure'], glossary_terms: ['gls_conso'], description: 'En MW' },
+      { classification: 'internal', tags: ['measure'], glossary_terms: ['gls_conso'], description: 'En MW' },
     ],
   ]);
   return {
@@ -101,8 +101,8 @@ function seed(): CatalogState {
     terms: [
       {
         id: 'gls_conso',
-        name: 'Consommation électrique',
-        description: 'Énergie soutirée du réseau sur un pas de temps, en MW.',
+        name: 'Electricity consumption',
+        description: 'Energy drawn from the grid over a time step, in MW.',
         synonyms: ['conso', 'load'],
         owner: { type: 'user', id: 'usr_camille' },
         created: NOW,
@@ -110,9 +110,9 @@ function seed(): CatalogState {
       },
       {
         id: 'gls_region',
-        name: 'Région INSEE',
-        description: 'Code officiel géographique d’une région.',
-        synonyms: ['code région'],
+        name: 'INSEE region',
+        description: 'Official geographic code of a region.',
+        synonyms: ['region code'],
         created: NOW,
         updated: NOW,
       },
@@ -130,7 +130,7 @@ export function resetCatalog(): void {
   state = undefined;
 }
 
-/** Accès des tests à l'état de ces routes. */
+/** Test access to the state of these routes. */
 export const fakeCatalog = {
   patches: () => st().patches,
   syncCalls: () => st().syncCalls,
@@ -139,12 +139,12 @@ export const fakeCatalog = {
   field: (key: string) => st().fields.get(key),
 };
 
-// --- modèle --------------------------------------------------------------------------------
+// --- model ---------------------------------------------------------------------------------
 
 type TableRef = { layer: string; database: string; table: string; key: string; fields: string[] };
 
-/** Une colonne disparue du schéma moteur (gardée avec sa gouvernance, `status: dropped`). */
-const DROPPED_FIELDS: Record<string, string[]> = { 'bronze.eco2mix.conso_regionale': ['ancienne_source'] };
+/** A column gone from the engine schema (kept with its governance, `status: dropped`). */
+const DROPPED_FIELDS: Record<string, string[]> = { 'bronze.eco2mix.conso_regionale': ['old_source'] };
 
 const displayed = (key: string) => key.charAt(0).toUpperCase() + key.slice(1);
 
@@ -163,7 +163,7 @@ function allTables(): TableRef[] {
 const hasEngine = (ref: TableRef) => ref.layer === 'bronze';
 const qualifiedName = (ref: TableRef) => (hasEngine(ref) ? `iceberg.${NAMESPACE}.${ref.table}` : undefined);
 
-/** Résolution d'un segment par `id` ou `technical_name`, comme `find*ByIdOrName` (jamais le nom affiché). */
+/** Resolution of a segment by `id` or `technical_name`, like `find*ByIdOrName` (never the displayed name). */
 const matches = (key: string, segment: string, ...prefixes: string[]) =>
   segment === key || prefixes.some((prefix) => segment === `${prefix}${key}`);
 
@@ -240,7 +240,7 @@ function tableBody(ref: TableRef) {
       ? {
           qualified_name: qualified,
           engine: { catalog: 'iceberg', namespace: NAMESPACE, name: ref.table },
-          // Un job Spark peut poser n'importe quelle propriété de table, secrets compris.
+          // A Spark job can set any table property, secrets included.
           properties: {
             'format-version': '2',
             'write.parquet.compression-codec': 'zstd',
@@ -290,26 +290,26 @@ function validPrincipal(value: unknown): value is Principal {
   );
 }
 
-/** Applique un JSON Patch sur la gouvernance d'une table, ou rend le refus du backend. */
+/** Applies a JSON Patch to a table's governance, or returns the backend's refusal. */
 function patchTable(ref: TableRef, request: FakeRequest): FakeResponse | undefined {
   const patch = request.body as Patch[];
-  if (!Array.isArray(patch)) return error(400, 'bad_request', 'Le corps doit être un tableau JSON Patch.');
+  if (!Array.isArray(patch)) return error(400, 'bad_request', 'The body must be a JSON Patch array.');
   const governance: TableGovernance = structuredClone(governanceOf(ref));
   for (const operation of patch) {
     const member = operation.path?.slice(1) as keyof TableGovernance | undefined;
     if (!member || !['description', 'owner', 'tags', 'certification'].includes(member)) {
-      return error(400, 'bad_request', `Chemin refusé : ${operation.path}`);
+      return error(400, 'bad_request', `Path refused: ${operation.path}`);
     }
     const present = governance[member] !== undefined;
     if ((operation.op === 'replace' || operation.op === 'remove') && !present) {
-      return error(400, 'bad_request', `${operation.op} sur un membre absent : ${operation.path}`);
+      return error(400, 'bad_request', `${operation.op} on a missing member: ${operation.path}`);
     }
     if (operation.op === 'remove') {
       delete governance[member];
       continue;
     }
     if (operation.op !== 'add' && operation.op !== 'replace') {
-      return error(400, 'bad_request', `Opération refusée : ${operation.op}`);
+      return error(400, 'bad_request', `Operation refused: ${operation.op}`);
     }
     if (member === 'description') governance.description = String(operation.value);
     if (member === 'owner') {
@@ -326,7 +326,7 @@ function patchTable(ref: TableRef, request: FakeRequest): FakeResponse | undefin
       const value = operation.value as Certification | undefined;
       if (!value || !CERTIFICATIONS.has(value.status))
         return error(400, 'INVALID_CERTIFICATION', 'certification.status: certified, deprecated or none');
-      // `by` et `at` sont posés par le serveur, jamais lus du corps.
+      // `by` and `at` are set by the server, never read from the body.
       governance.certification = {
         status: value.status,
         ...(value.note === undefined ? {} : { note: value.note }),
@@ -342,7 +342,7 @@ function patchTable(ref: TableRef, request: FakeRequest): FakeResponse | undefin
 
 function patchField(ref: TableRef, name: string, request: FakeRequest): FakeResponse | undefined {
   const patch = request.body as Patch[];
-  if (!Array.isArray(patch)) return error(400, 'bad_request', 'Le corps doit être un tableau JSON Patch.');
+  if (!Array.isArray(patch)) return error(400, 'bad_request', 'The body must be a JSON Patch array.');
   const key = `${ref.key}.${name}`;
   const governance: FieldGovernance = structuredClone(
     st().fields.get(key) ?? { tags: [], glossary_terms: [] },
@@ -351,7 +351,7 @@ function patchField(ref: TableRef, name: string, request: FakeRequest): FakeResp
     if (operation.path === '/classification') {
       const present = governance.classification !== undefined;
       if ((operation.op === 'replace' || operation.op === 'remove') && !present)
-        return error(400, 'bad_request', `${operation.op} sur un membre absent : /classification`);
+        return error(400, 'bad_request', `${operation.op} on a missing member: /classification`);
       if (operation.op === 'remove') delete governance.classification;
       else if (typeof operation.value !== 'string' || !CLASSIFICATIONS.has(operation.value))
         return error(
@@ -363,7 +363,7 @@ function patchField(ref: TableRef, name: string, request: FakeRequest): FakeResp
     } else if (operation.path === '/tags' && validTags(operation.value)) {
       governance.tags = [...operation.value];
     } else {
-      return error(400, 'bad_request', `Chemin refusé : ${operation.path}`);
+      return error(400, 'bad_request', `Path refused: ${operation.path}`);
     }
   }
   st().fields.set(key, governance);
@@ -371,7 +371,7 @@ function patchField(ref: TableRef, name: string, request: FakeRequest): FakeResp
   return undefined;
 }
 
-// --- recherche -------------------------------------------------------------------------------
+// --- search -------------------------------------------------------------------------------
 
 function searchResult(ref: TableRef, search: string) {
   const governance = governanceOf(ref);
@@ -398,7 +398,7 @@ function searchResult(ref: TableRef, search: string) {
   };
 }
 
-/** `GET /tables` et `GET /tables/facets` : mêmes filtres, sans `limit` pour les compteurs. */
+/** `GET /tables` and `GET /tables/facets`: same filters, without `limit` for the counters. */
 function filtered(query: URLSearchParams) {
   const search = query.get('search')?.toLowerCase() ?? '';
   return allTables()
@@ -437,7 +437,7 @@ function count(values: string[]) {
   return [...counts.entries()].map(([value, total]) => ({ value, count: total }));
 }
 
-// --- aperçu, statistiques, historique ----------------------------------------------------------
+// --- preview, statistics, history --------------------------------------------------------------
 
 const withoutEngine = (ref: TableRef) =>
   error(400, 'TABLE_WITHOUT_ENGINE', `Table ${ref.key} has no engine reference`);
@@ -464,7 +464,7 @@ type Route = {
 const TABLE = '^\\/layers\\/([^/]+)\\/databases\\/([^/]+)\\/tables\\/([^/]+)';
 const tableRoute = (suffix: string) => new RegExp(`${TABLE}${suffix}$`);
 
-/** Résout la table, puis passe la main ; un 404 du niveau sinon. */
+/** Resolves the table, then hands over; otherwise a 404 of the level. */
 function onTable(
   handle: (ref: TableRef, request: FakeRequest, rest: string[]) => FakeResponse,
 ): Route['handle'] {
@@ -637,8 +637,8 @@ export const CATALOG_ROUTES: Route[] = [
     },
   },
   {
-    // Seule la couche `iceberg` se synchronise ; elle n'existe pas encore dans le faux : le vrai la
-    // crée alors (droit sur le locataire), une autre couche répond 400, une inconnue 404.
+    // Only the `iceberg` layer synchronizes; it does not exist yet in the fake: the real one then
+    // creates it (permission on the tenant), another layer answers 400, an unknown one 404.
     method: 'POST',
     pattern: /^\/layers\/([^/]+)\/synchronization$/,
     operationId: 'synchronizeLayer',

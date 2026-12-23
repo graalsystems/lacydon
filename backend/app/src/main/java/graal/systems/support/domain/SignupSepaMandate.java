@@ -23,45 +23,45 @@ import org.apache.commons.lang3.StringUtils;
 import java.time.Instant;
 
 /**
- * Le mandat SEPA déclaré sur le formulaire d'abonnement (ADR 0036, fournisseur MANUEL).
+ * The SEPA mandate declared on the subscription form (ADR 0036, MANUAL provider).
  *
- * <p>Le locataire n'existe pas encore quand le formulaire est envoyé ({@code POST /tickets}, souvent
- * anonyme) : la référence de mandat (RUM) ne peut pas être tirée, et le coffre du locataire n'existe
- * pas. Le ticket garde donc le mandat jusqu'à la création du locataire ({@link ActionManager}) :</p>
+ * <p>The tenant does not exist yet when the form is sent ({@code POST /tickets}, often
+ * anonymous): the mandate reference (RUM) cannot be drawn, and the tenant's vault does not
+ * exist. The ticket therefore keeps the mandate until the tenant is created ({@link ActionManager}):</p>
  * <ul>
- *   <li><b>À l'envoi</b> ({@link #declare}) : titulaire exigé, IBAN vérifié (ISO 13616, les mêmes
- *       règles que le fournisseur manuel), puis <b>scellé par le coffre de la plateforme</b>
- *       ({@value SharedConstants#ADMIN_TENANT}, ADR 0015) ; le ticket ne porte que l'IBAN masqué, le
- *       scellé, l'heure, l'adresse et le navigateur du signataire. Toute métadonnée envoyée par
- *       l'appelant est écartée (il ne choisit ni le scellé ni la preuve).</li>
- *   <li><b>À la création du locataire</b> ({@link #open}) : l'IBAN est descellé pour le seul appel
- *       à billing, qui tire la RUM du nouveau locataire, signe le mandat et rescelle l'IBAN sous le
- *       coffre du locataire. Une fois le mandat signé, le scellé est retiré du ticket ({@link #forget})
- *       AVANT que la fermeture du ticket ne l'écrive ({@link ActionManager} assemble la fermeture après) :
- *       le ticket fermé, en base, ne porte plus que l'IBAN masqué et la preuve.</li>
+ *   <li><b>On submission</b> ({@link #declare}): holder required, IBAN checked (ISO 13616, the same
+ *       rules as the manual provider), then <b>sealed by the platform vault</b>
+ *       ({@value SharedConstants#ADMIN_TENANT}, ADR 0015); the ticket only carries the masked IBAN, the
+ *       seal, the time, the address and the browser of the signatory. Any metadata sent by the
+ *       caller is discarded (they choose neither the seal nor the proof).</li>
+ *   <li><b>At tenant creation</b> ({@link #open}): the IBAN is unsealed for the single call
+ *       to billing, which draws the RUM of the new tenant, signs the mandate and reseals the IBAN under the
+ *       tenant's vault. Once the mandate is signed, the seal is removed from the ticket ({@link #forget})
+ *       BEFORE the ticket closure writes it ({@link ActionManager} assembles the closure afterwards):
+ *       the closed ticket, in the database, only carries the masked IBAN and the proof.</li>
  * </ul>
- * <p>L'API ne rend jamais le scellé ni la preuve ({@code SubscriptionTicketSecrets.forApi}, appliqué par
- * {@code TicketHandler} à toute réponse) : seul l'IBAN masqué sort.</p>
+ * <p>The API never returns the seal or the proof ({@code SubscriptionTicketSecrets.forApi}, applied by
+ * {@code TicketHandler} to every response): only the masked IBAN goes out.</p>
  */
 final class SignupSepaMandate {
 
     static final String SEALED_IBAN = graal.systems.support.SubscriptionTicketSecrets.SEALED_IBAN;
     static final String SIGNED_IP = graal.systems.support.SubscriptionTicketSecrets.SIGNED_IP;
     static final String SIGNED_USER_AGENT = graal.systems.support.SubscriptionTicketSecrets.SIGNED_USER_AGENT;
-    /** Clé du scellé : la même à l'envoi et à la création du locataire. */
+    /** Key of the seal: the same at submission and at tenant creation. */
     static final String SEAL_KEY = "subscription:sepa-mandate:iban";
 
     private SignupSepaMandate() {
     }
 
-    /** Le coffre de la plateforme, sans métadonnées : toujours le magasin chiffré en base (jamais Vault). */
+    /** The platform vault, without metadata: always the encrypted store in the database (never Vault). */
     static Tenant platform() {
         Tenant tenant = new Tenant();
         tenant.setId(SharedConstants.ADMIN_TENANT);
         return tenant;
     }
 
-    /** Vérifie et scelle le mandat déclaré ; lève une {@code InternalException} (400) nommée. */
+    /** Checks and seals the declared mandate; raises an explicit {@code InternalException} (400). */
     static PaymentMethod declare(TenantSecretStore secrets, PaymentMethod paymentMethod, SepaDetails sepa,
                                  SignatureEvidence evidence, Instant now) {
         String holder = StringUtils.trimToNull(sepa.getHolderName());
@@ -92,11 +92,11 @@ final class SignupSepaMandate {
         PaymentMethod declared = new PaymentMethod();
         declared.setDetails(masked);
         declared.setMetadata(metadata);
-        // Le reste (id, fournisseur, statut, RUM) est posé par billing à la création du locataire.
+        // The rest (id, provider, status, RUM) is set by billing at tenant creation.
         return declared;
     }
 
-    /** Ce qu'il faut à billing pour signer le mandat : IBAN descellé, titulaire ; et la preuve gardée. */
+    /** What billing needs to sign the mandate: unsealed IBAN, holder; and the proof kept. */
     record Opened(PaymentMethod paymentMethod, SignatureEvidence evidence) {
     }
 
@@ -107,7 +107,7 @@ final class SignupSepaMandate {
         Metadata metadata = declared.getMetadata();
         Object sealed = metadata == null ? null : metadata.any().get(SEALED_IBAN);
         if (!(sealed instanceof String stored) || !secrets.isSealed(stored)) {
-            // Un IBAN en clair ou absent dans le ticket n'est pas un mandat déclaré par ce chemin.
+            // A clear or missing IBAN in the ticket is not a mandate declared through this path.
             throw StandardErrorCodes.MANDATE_INVALID.wrapAsException("the declared IBAN is missing");
         }
         String iban = secrets.open(platform(), SEAL_KEY, stored);
@@ -123,7 +123,7 @@ final class SignupSepaMandate {
         return new Opened(paymentMethod, evidence);
     }
 
-    /** Retire le scellé du ticket une fois le mandat signé (la preuve, elle, reste lisible au ticket). */
+    /** Removes the seal from the ticket once the mandate is signed (the proof remains readable on the ticket). */
     static void forget(PaymentMethod declared) {
         if (declared != null && declared.getMetadata() != null) {
             declared.getMetadata().any().remove(SEALED_IBAN);

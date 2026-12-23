@@ -28,9 +28,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le suivi de dérive (F7.5) dans le VRAI contexte : un endpoint du locataire A reçoit des entrées
- * journalisées (une semaine stable, puis une journée décalée sur une variable), et le rapport désigne
- * exactement cette variable. Une variable catégorielle stable reste stable ; sans droit, 404.
+ * Drift monitoring (F7.5) in the REAL context: an endpoint of tenant A receives logged
+ * inputs (a stable week, then a day shifted on one variable), and the report designates
+ * exactly that variable. A stable categorical variable remains stable; without permission, 404.
  */
 class DriftContextTest extends FullContextTest {
 
@@ -44,7 +44,7 @@ class DriftContextTest extends FullContextTest {
         FullContext.seedTwoTenants();
         this.endpoint = "c7dr-endpoint-" + UUID.randomUUID();
         FullContext.sql("insert into s_system.endpoint(id, tenant_id, project_id, name, type, version, instance_type, owner, uri, created, updated) values "
-                + "('" + this.endpoint + "', '" + TENANT_A + "', 'c7-projet-a', 'prevision-conso', 'mlflow', '1', 'small', 'c7-user-a', 'http://e', now(), now())");
+                + "('" + this.endpoint + "', '" + TENANT_A + "', 'c7-project-a', 'prevision-conso', 'mlflow', '1', 'small', 'c7-user-a', 'http://e', now(), now())");
     }
 
     private EntityExchangeResult<String> post(String subject, Object body) {
@@ -60,7 +60,7 @@ class DriftContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("une variable décalée est désignée en dérive, les autres restent stables")
+    @DisplayName("a shifted variable is flagged as drifting, the others stay stable")
     void aShiftedInputIsFlagged() {
         Random random = new Random(7);
         Instant now = Instant.now();
@@ -69,17 +69,17 @@ class DriftContextTest extends FullContextTest {
         for (int i = 0; i < 600; i++) {
             Instant at = now.minus(Duration.ofDays(2)).minus(Duration.ofMinutes(i * 10L));
             reference.add(Map.of("timestamp", at.toString(), "features", Map.of("temperature", 15 + random.nextGaussian() * 3,
-                    "region", i % 2 == 0 ? "nord" : "sud", "jour", (double) (i % 7)), "prediction", 100 + random.nextGaussian() * 5));
+                    "region", i % 2 == 0 ? "nord" : "sud", "day", (double) (i % 7)), "prediction", 100 + random.nextGaussian() * 5));
         }
         for (int i = 0; i < 300; i++) {
             Instant at = now.minus(Duration.ofMinutes(i * 4L + 1));
             current.add(Map.of("timestamp", at.toString(), "features", Map.of("temperature", 24 + random.nextGaussian() * 3,
-                    "region", i % 2 == 0 ? "nord" : "sud", "jour", (double) (i % 7)), "prediction", 100 + random.nextGaussian() * 5));
+                    "region", i % 2 == 0 ? "nord" : "sud", "day", (double) (i % 7)), "prediction", 100 + random.nextGaussian() * 5));
         }
         assertThat(post("sub-a", Map.of("samples", reference)).getStatus().value()).isEqualTo(202);
         EntityExchangeResult<String> added = post("sub-a", Map.of("samples", current));
         assertThat(added.getStatus().value()).as(added.getResponseBody()).isEqualTo(202);
-        assertThat(post("sub-c", Map.of("samples", current)).getStatus().value()).as("sans droit, l'endpoint est absent").isEqualTo(404);
+        assertThat(post("sub-c", Map.of("samples", current)).getStatus().value()).as("without the permission, the endpoint is absent").isEqualTo(404);
 
         String q = "?reference_from=" + now.minus(Duration.ofDays(9)) + "&reference_to=" + now.minus(Duration.ofDays(1))
                 + "&current_from=" + now.minus(Duration.ofDays(1)) + "&current_to=" + now.plusSeconds(1);
@@ -91,7 +91,7 @@ class DriftContextTest extends FullContextTest {
         assertThat(report.path("current").path("count").asInt()).isEqualTo(300);
         Map<String, String> statuses = new java.util.HashMap<>();
         report.path("features").forEach(f -> statuses.put(f.path("name").asText(), f.path("status").asText()));
-        assertThat(statuses).containsEntry("temperature", "drift").containsEntry("region", "stable").containsEntry("jour", "stable")
+        assertThat(statuses).containsEntry("temperature", "drift").containsEntry("region", "stable").containsEntry("day", "stable")
                 .containsEntry("__prediction__", "stable");
         report.path("features").forEach(f -> {
             if ("temperature".equals(f.path("name").asText())) {

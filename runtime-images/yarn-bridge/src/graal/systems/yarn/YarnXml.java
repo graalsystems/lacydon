@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package graal.systems.yarn;
 
-/** Échappement XML des fichiers de configuration Hadoop écrits par le NodeManager émulé. */
+/** XML escaping of the Hadoop configuration files written by the emulated NodeManager. */
 final class YarnXml {
 
     private YarnXml() {

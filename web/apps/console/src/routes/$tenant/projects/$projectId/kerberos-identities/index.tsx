@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { IdentitiesPage } from '@/features/data/kerberos-identities/identity-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Identités Kerberos d'un projet (ADR 0114, lot K2) : `GET /projects/{projectId}/kerberos-identities`. */
+/** Kerberos identities of a project (ADR 0114, lot K2): `GET /projects/{projectId}/kerberos-identities`. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/kerberos-identities/')({
   component: IdentitiesRoute,
 });

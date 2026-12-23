@@ -10,13 +10,13 @@ import { ScimProvisioningSection } from './scim-section';
 
 const TENANT = 'energie-demo';
 const PATH = `/api/v1/scim/v2/${TENANT}`;
-/** Valeur factice, sans entropie : elle ne sert qu'à suivre où le jeton passe. */
-const TOKEN = 'graal_scim_jeton-factice-du-test-AbCd';
-const OTHER_TOKEN = 'graal_scim_jeton-factice-suivant-WxYz';
+/** Fake value, without entropy: it only serves to follow where the token goes. */
+const TOKEN = 'graal_scim_dummy-test-token-AbCd';
+const OTHER_TOKEN = 'graal_scim_next-dummy-token-WxYz';
 
 const PROVIDERS: ContractIdentityProvider[] = [
   { id: 'idp_entra', type: 'microsoft', name: 'Entra ID' },
-  { id: 'idp_annuaire_ad', type: 'active-directory', name: 'Annuaire interne (AD)' },
+  { id: 'idp_directory_ad', type: 'active-directory', name: 'Annuaire interne (AD)' },
 ];
 
 const ARMED: ScimConfiguration = {
@@ -37,9 +37,11 @@ type Reply = { status: number; body?: unknown };
 type Calls = { method: string; path: string }[];
 
 /**
- * Une fausse API de la configuration SCIM, à ÉTAT (le `stubFetch` commun ne regarde pas la méthode) : `GET` rend la
- * configuration courante, `POST …/token` rend un jeton et arme, `DELETE` désarme. `first` impose la réponse du
- * premier `GET` (403, 501).
+ * A fake STATEFUL API of the SCIM configuration (the common `stubFetch` does not look at the method): `GET`
+ * returns the
+ * current configuration, `POST …/token` returns a token and arms, `DELETE` disarms. `first` forces the
+ * response of the
+ * first `GET` (403, 501).
  */
 function fakeScim(
   initial: ScimConfiguration,
@@ -89,12 +91,12 @@ function fakeScim(
       }
       if (path === '/scim/configuration' && method === 'PUT') {
         const body = JSON.parse(String(init?.body ?? '{}')) as { identity_provider_id: string | null };
-        if (body.identity_provider_id === 'idp_annuaire_ad')
+        if (body.identity_provider_id === 'idp_directory_ad')
           return json({
             status: 400,
             body: {
               code: 'SCIM_IDENTITY_PROVIDER_INVALID',
-              message: 'Identity provider idp_annuaire_ad can not be…',
+              message: 'Identity provider idp_directory_ad can not be…',
             },
           });
         const { identity_provider_id: _dropped, ...rest } = current;
@@ -123,7 +125,7 @@ function render(granted: string[] = ['/tenant/admin']) {
   );
 }
 
-/** Tout ce que le cache de requêtes ET celui des mutations retiennent, sérialisé. */
+/** Everything the query cache AND the mutation cache retain, serialized. */
 const cached = (client: ReturnType<typeof createTestQueryClient>) =>
   JSON.stringify([
     client
@@ -138,8 +140,8 @@ const cached = (client: ReturnType<typeof createTestQueryClient>) =>
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('Provisionnement SCIM — section des fournisseurs d’identité (ADR 0121, §6)', () => {
-  it('armé : état, URL du locataire à copier, quatre derniers caractères, dernier usage, consigne Entra — jamais le jeton', async () => {
+describe('SCIM provisioning — identity providers section (ADR 0121, §6)', () => {
+  it('armed: state, tenant URL to copy, last four characters, last use, Entra instruction — never the token', async () => {
     fakeScim(ARMED);
     render();
     const state = await screen.findByTestId('scim-state');
@@ -156,7 +158,7 @@ describe('Provisionnement SCIM — section des fournisseurs d’identité (ADR 0
     expect(screen.getByTestId('scim-disarm')).toBeTruthy();
   });
 
-  it('sans `url` du serveur : l’URL du locataire est l’origine de la console + le chemin (même hôte, ADR 0006)', async () => {
+  it('without the server `url`: the tenant URL is the console origin + the path (same host, ADR 0006)', async () => {
     const { url: _url, ...withoutUrl } = ARMED;
     fakeScim(withoutUrl);
     render();
@@ -165,21 +167,21 @@ describe('Provisionnement SCIM — section des fournisseurs d’identité (ADR 0
     );
   });
 
-  it('créer le jeton : montré UNE fois (jamais dans le cache), puis masqué — il ne reste que ses 4 derniers caractères', async () => {
+  it('create the token: shown ONCE (never in the cache), then masked — only its last 4 characters remain', async () => {
     const api = fakeScim(DISARMED);
     const { client } = render();
     expect((await screen.findByTestId('scim-state')).getAttribute('data-armed')).toBe('false');
     expect(screen.queryByTestId('scim-disarm')).toBeNull();
     expect(screen.getByTestId('scim-identity-provider-none')).toBeTruthy();
 
-    // Pas de confirmation pour un PREMIER jeton : aucun ancien ne cesse.
+    // No confirmation for a FIRST token: no old one stops.
     fireEvent.click(screen.getByTestId('scim-rotate'));
     expect(screen.queryByTestId('scim-rotate-dialog')).toBeNull();
     expect((await screen.findByTestId('scim-token-secret')).textContent).toBe(TOKEN);
     expect(screen.getByTestId('scim-token-reveal').textContent).toContain(i18n.t('access.scim.token.once'));
     expect(api.scimCalls().filter((call) => call.method === 'POST')).toHaveLength(1);
     await waitFor(() => expect(screen.getByTestId('scim-state').getAttribute('data-armed')).toBe('true'));
-    // Le jeton vit dans l'état local de la section, pas dans le cache des requêtes ni des mutations.
+    // The token lives in the local state of the section, neither in the query cache nor the mutation cache.
     expect(cached(client)).not.toContain(TOKEN);
     expect(cached(client)).toContain('AbCd');
 
@@ -189,7 +191,7 @@ describe('Provisionnement SCIM — section des fournisseurs d’identité (ADR 0
     expect(screen.getByTestId('scim-token-last4').textContent).toBe('••••AbCd');
   });
 
-  it('faire tourner le jeton : confirmation d’abord (l’ancien cesse aussitôt), rien n’est envoyé avant', async () => {
+  it('rotate the token: confirmation first (the old one stops at once), nothing is sent before', async () => {
     const api = fakeScim(ARMED, { tokens: [OTHER_TOKEN] });
     render();
     fireEvent.click(await screen.findByTestId('scim-rotate'));
@@ -205,7 +207,7 @@ describe('Provisionnement SCIM — section des fournisseurs d’identité (ADR 0
     await waitFor(() => expect(screen.queryByTestId('scim-rotate-dialog')).toBeNull());
   });
 
-  it('faire tourner puis annuler : aucun appel, l’ancien jeton reste', async () => {
+  it('rotate then cancel: no call, the old token stays', async () => {
     const api = fakeScim(ARMED);
     render();
     fireEvent.click(await screen.findByTestId('scim-rotate'));
@@ -216,7 +218,7 @@ describe('Provisionnement SCIM — section des fournisseurs d’identité (ADR 0
     expect(screen.getByTestId('scim-token-last4').textContent).toBe('••••Q7xK');
   });
 
-  it('désarmer : confirmation, `DELETE`, puis l’état relu est « non armé »', async () => {
+  it('disarm: confirmation, `DELETE`, then the state read back is “non armé”', async () => {
     const api = fakeScim(ARMED);
     render();
     fireEvent.click(await screen.findByTestId('scim-disarm'));
@@ -231,7 +233,7 @@ describe('Provisionnement SCIM — section des fournisseurs d’identité (ADR 0
     expect(screen.queryByTestId('scim-disarm')).toBeNull();
   });
 
-  it('403 malgré le droit affiché : une ligne, pas de geste', async () => {
+  it('403 despite the displayed permission: one line, no action', async () => {
     fakeScim(ARMED, {
       first: {
         status: 403,
@@ -244,7 +246,7 @@ describe('Provisionnement SCIM — section des fournisseurs d’identité (ADR 0
     expect(document.body.textContent).not.toContain('You need');
   });
 
-  it('501 `feature_disabled` : « désactivé sur cette installation », pas de geste', async () => {
+  it('501 `feature_disabled`: “disabled on this installation”, no action', async () => {
     fakeScim(ARMED, { first: { status: 501, body: { code: 'feature_disabled', message: 'off' } } });
     render();
     expect((await screen.findByTestId('scim-disabled')).textContent).toContain(
@@ -253,10 +255,10 @@ describe('Provisionnement SCIM — section des fournisseurs d’identité (ADR 0
     expect(screen.queryByTestId('scim-rotate')).toBeNull();
   });
 
-  it('sans `/tenant/admin` : la section n’existe pas, et la configuration n’est pas demandée', async () => {
+  it('without `/tenant/admin`: the section does not exist, and the configuration is not requested', async () => {
     const api = fakeScim(ARMED);
     render(['/identity-provider/create']);
-    // Laisse passer un tour : le verdict est déjà en cache, rien ne doit partir.
+    // Let one tick pass: the verdict is already cached, nothing must go out.
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByTestId('scim-section')).toBeNull();
     expect(api.scimCalls()).toEqual([]);

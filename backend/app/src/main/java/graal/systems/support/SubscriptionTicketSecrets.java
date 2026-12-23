@@ -19,19 +19,19 @@ import graal.systems.core.adapter.TenantSecretStore;
 import java.util.List;
 
 /**
- * Ce qu'une demande d'abonnement ({@code POST /tickets}, souvent anonyme) garde de SECRET dans son ticket
- * jusqu'à la création du locataire (2026-10-19) :
+ * What a subscription request ({@code POST /tickets}, often anonymous) keeps as SECRET in its ticket
+ * until the tenant is created (2026-10-19):
  * <ul>
- *   <li>le <b>mot de passe</b> du contact, futur administrateur du locataire : SCELLÉ sous le coffre de la
- *       plateforme (ADR 0015) dès la création du ticket, et à toute réécriture ; jamais en clair dans le
- *       ticket persisté. Descellé par {@code ActionManager} pour le seul appel qui crée l'utilisateur,
- *       puis retiré du ticket avant que sa fermeture ne soit écrite ;</li>
- *   <li>pour un prélèvement SEPA déclaré : l'IBAN scellé et la preuve du consentement (métadonnées du
- *       moyen de paiement, {@code SignupSepaMandate}).</li>
+ *   <li>the contact's <b>password</b>, the future administrator of the tenant: SEALED under the platform's
+ *       vault (ADR 0015) as soon as the ticket is created, and at every rewrite; never in clear in the
+ *       persisted ticket. Unsealed by {@code ActionManager} for the single call that creates the user,
+ *       then removed from the ticket before its closure is written;</li>
+ *   <li>for a declared SEPA direct debit: the sealed IBAN and the proof of consent (metadata of the
+ *       means of payment, {@code SignupSepaMandate}).</li>
  * </ul>
- * <p>Rien de tout cela ne sort par l'API : {@link #forApi} rend une copie du ticket sans mot de passe
- * (scellé ou non), sans scellé d'IBAN et sans preuve — seul l'IBAN masqué reste. L'objet du domaine n'est
- * pas touché (un PATCH relit le ticket stocké, scellés compris).</p>
+ * <p>None of this goes out through the API: {@link #forApi} returns a copy of the ticket without password
+ * (sealed or not), without IBAN seal and without proof — only the masked IBAN remains. The domain object is
+ * not touched (a PATCH re-reads the stored ticket, seals included).</p>
  */
 public final class SubscriptionTicketSecrets {
 
@@ -40,20 +40,20 @@ public final class SubscriptionTicketSecrets {
     public static final String SIGNED_USER_AGENT = "sepa_signed_user_agent";
     static final List<String> INTERNAL_KEYS = List.of(SEALED_IBAN, SIGNED_IP, SIGNED_USER_AGENT);
 
-    /** Clé du scellé du mot de passe : la même au scellement et à l'ouverture. */
+    /** Key of the password seal: the same at sealing and at opening. */
     public static final String PASSWORD_SEAL_KEY = "subscription:contact:password";
 
     private SubscriptionTicketSecrets() {
     }
 
-    /** Le coffre de la plateforme, sans métadonnées : toujours le magasin chiffré en base (jamais Vault). */
+    /** The platform vault, without metadata: always the encrypted store in the database (never Vault). */
     public static Tenant platform() {
         Tenant tenant = new Tenant();
         tenant.setId(SharedConstants.ADMIN_TENANT);
         return tenant;
     }
 
-    /** Scelle en place un mot de passe encore en clair ; vrai s'il a fallu sceller. Jamais journalisé. */
+    /** Seals in place a password still in clear; true if it had to seal. Never logged. */
     public static boolean sealPassword(TenantSecretStore secrets, Contact contact) {
         if (contact == null || contact.getPassword() == null || secrets.isSealed(contact.getPassword())) {
             return false;
@@ -66,12 +66,12 @@ public final class SubscriptionTicketSecrets {
         return secrets.seal(platform(), PASSWORD_SEAL_KEY, plaintext);
     }
 
-    /** Le mot de passe en clair ; une valeur non scellée (ticket d'avant le scellement) est rendue telle quelle. */
+    /** The password in clear; an unsealed value (ticket from before sealing) is returned as is. */
     public static String openPassword(TenantSecretStore secrets, String stored) {
         return stored == null ? null : secrets.open(platform(), PASSWORD_SEAL_KEY, stored);
     }
 
-    /** Le ticket tel que l'API le rend : sans secret ; le même objet s'il n'y a rien à retirer. */
+    /** The ticket as the API returns it: without secrets; the same object if there is nothing to remove. */
     public static Ticket forApi(Ticket ticket) {
         if (ticket == null || !(ticket.getDetails() instanceof SubscriptionDetails details)) {
             return ticket;
@@ -94,7 +94,7 @@ public final class SubscriptionTicketSecrets {
             shown.setLastName(contact.getLastName());
             shown.setEmail(contact.getEmail());
             shown.setPhone(contact.getPhone());
-            // Le mot de passe, scellé ou non, ne sort jamais.
+            // The password, sealed or not, never goes out.
             copy.setContact(shown);
         }
         copy.setPaymentMethod(mandate ? withoutMandateInternals(source) : source);

@@ -62,9 +62,9 @@ class Buffer(VisitorBuffer):
     logic: StringBuffer = field(
         default_factory=lambda: StringBuffer(
             separator=Separator.SIMPLE_CARRIAGE,
-            # `wait_until_finish` : le lanceur par défaut de Beam (Prism) est
-            # asynchrone, un `p.run()` nu laissait le script finir avant le pipeline,
-            # sans rien écrire et avec un code de sortie 0.
+            # `wait_until_finish`: Beam's default runner (Prism) is
+            # asynchronous, a bare `p.run()` let the script end before the pipeline,
+            # writing nothing and with exit code 0.
             suffix="\np.run().wait_until_finish()",
         ),
         metadata={"filename": "src/code.py"},

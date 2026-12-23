@@ -4,34 +4,34 @@ import type { GraalApiClient } from './api/client.ts';
 import type { NotifyInput, NotifyResult } from './tools/types.ts';
 
 /**
- * Notification « Agent » poussée dans la console à chaque action d'écriture.
+ * "Agent" notification pushed to the console on each write action.
  *
- * C'est une exigence du plan (P9, section « 7. MCP et démo ») et le moment « wow » de l'acte 7 :
- * le badge s'allume pendant que l'agent parle. Techniquement : `POST /notifications`
- * (`sendNotification`), schéma `Notification1`.
+ * It is a requirement of the plan (P9, section "7. MCP and demo") and the "wow" moment of act 7:
+ * the badge lights up while the agent is talking. Technically: `POST /notifications`
+ * (`sendNotification`), `Notification1` schema.
  *
- * Ce que le vrai `graal-api` a appris à ce module le 2026-09-25 (`NotificationManager`,
- * `NotificationHandler`, mesuré contre `localhost:8080`) :
- * - `to` est l'identifiant **interne** d'un utilisateur : le backend range la notification sous
- *   cette clé et `GET /notifications` ne rend que celles de l'utilisateur connecté (un jeton
- *   machine y reçoit 400 `UNAUTHORIZED`). Envoyer `to: <tenant>`, comme avant, ne faisait
- *   rien d'autre que remplir une case que personne ne lit. D'où `recipientsFor` : le
- *   **propriétaire du projet touché** (c'est lui qui regarde la console pendant l'acte 7), plus
- *   `GRAAL_MCP_NOTIFY_TO` ;
- * - `vars` est un **objet** (arbitrage 4 du S3 dans `merged.yaml`) : une chaîne JSON, comme
- *   l'envoyait la première version, répond 400 ;
- * - la route répond 200 là où le contrat dit 201 — sans conséquence ici.
+ * What the real `graal-api` taught this module on 2026-09-25 (`NotificationManager`,
+ * `NotificationHandler`, measured against `localhost:8080`):
+ * - `to` is the **internal** identifier of a user: the backend files the notification under
+ *   that key and `GET /notifications` returns only those of the signed-in user (a machine
+ *   token gets 400 `UNAUTHORIZED` there). Sending `to: <tenant>`, as before, did nothing
+ *   but fill a box that nobody reads. Hence `recipientsFor`: the
+ *   **owner of the project concerned** (it is they who watch the console during act 7), plus
+ *   `GRAAL_MCP_NOTIFY_TO`;
+ * - `vars` is an **object** (decision 4 of S3 in `merged.yaml`): a JSON string, as the
+ *   first version sent it, gets a 400;
+ * - the route answers 200 where the contract says 201 — of no consequence here.
  *
- * Une notification qui échoue **ne fait pas échouer l'action** — elle serait pire que le mal ;
- * le résultat de l'outil porte alors `notified: false` et la raison.
+ * A notification that fails **does not make the action fail** — the cure would be worse than the
+ * disease; the tool result then carries `notified: false` and the reason.
  */
 export const AGENT_ACTOR = 'agent-mcp';
 
 /**
- * Destinataires d'une notification : le propriétaire du projet (`GET /projects/{id}`, champ
- * `owner`) et les identifiants configurés. Sans projet (téléversement de code), le projet de la
- * configuration (`GRAAL_MCP_PROJECT_ID`) fait foi, sinon seuls les identifiants configurés restent.
- * Un projet illisible ne bloque rien : on notifie qui l'on peut.
+ * Recipients of a notification: the project owner (`GET /projects/{id}`, `owner`
+ * field) and the configured identifiers. Without a project (code upload), the project of the
+ * configuration (`GRAAL_MCP_PROJECT_ID`) is authoritative, otherwise only the configured identifiers
+ * remain. An unreadable project blocks nothing: we notify whom we can.
  */
 export async function recipientsFor(api: GraalApiClient, projectId: string | undefined): Promise<string[]> {
   const configured = api.tenant.notifyTo ?? [];
@@ -52,14 +52,13 @@ export async function recipientsFor(api: GraalApiClient, projectId: string | und
 export function createNotifier(api: GraalApiClient, enabled: boolean) {
   return async function notify(input: NotifyInput): Promise<NotifyResult> {
     if (!enabled) {
-      return { delivered: false, recipients: [], reason: 'notifications désactivées (GRAAL_MCP_NOTIFY=0)' };
+      return { delivered: false, recipients: [], reason: 'notifications disabled (GRAAL_MCP_NOTIFY=0)' };
     }
     if (input.to.length === 0) {
       return {
         delivered: false,
         recipients: [],
-        reason:
-          "aucun destinataire : le projet n'a pas de propriétaire lisible et GRAAL_MCP_NOTIFY_TO est vide",
+        reason: 'no recipient: the project has no readable owner and GRAAL_MCP_NOTIFY_TO is empty',
       };
     }
     const failures: string[] = [];

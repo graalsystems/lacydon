@@ -8,18 +8,18 @@ import { assertProjectAllowed, defineTool } from './types.ts';
 import { id, notification, NOTIFY_OPERATIONS } from './shared.ts';
 
 /**
- * Les alertes d'un job (chantier P2 « alertes produit », 2026-10-19 — ADR 0081, amendement du
- * 2026-10-19) : un seul outil, `set_job_notifications`, qui REMPLACE les alertes d'un job par un
- * JSON Patch `add /notifications` sur le contrat existant (`updateJob`).
+ * The alerts of a job (workstream P2 "product alerts", 2026-10-19 — ADR 0081, amendment of
+ * 2026-10-19): a single tool, `set_job_notifications`, which REPLACES a job's alerts with a
+ * JSON Patch `add /notifications` on the existing contract (`updateJob`).
  *
- * - Un webhook désigné par son `id` (rendu par `get_job`) garde son secret de signature et ses
- *   en-têtes (souvent un jeton du destinataire, que l'agent ne voit pas) ; un webhook sans `id` en
- *   reçoit un, et un secret que l'API ne rend QU'UNE fois : c'est la seconde exception au filet
- *   anti-secrets après `create_trigger` (`revealsSecret`), pour la même raison — sans lui, l'alerte
- *   serait signée d'un secret que personne n'a.
- * - Les alertes Event Hub en place sont gardées telles quelles : leur chaîne de connexion porte une
- *   clé, l'agent ne la lit ni ne l'écrit. Le type `ai` n'est pas proposé (l'API répond 501).
- * - La notification « Agent » ne porte jamais de secret ni d'URL de webhook.
+ * - A webhook designated by its `id` (returned by `get_job`) keeps its signing secret and its
+ *   headers (often a recipient's token, which the agent does not see); a webhook without `id`
+ *   receives one, and a secret that the API returns ONLY once: it is the second exception to the
+ *   anti-secrets net after `create_trigger` (`revealsSecret`), for the same reason — without it, the alert
+ *   would be signed with a secret nobody has.
+ * - The Event Hub alerts in place are kept as is: their connection string carries a
+ *   key, the agent neither reads nor writes it. The `ai` type is not offered (the API answers 501).
+ * - The "Agent" notification never carries a secret or a webhook URL.
  */
 const EVENTS = ['on_start', 'on_success', 'on_failure'] as const;
 type Event = (typeof EVENTS)[number];
@@ -65,10 +65,10 @@ const SIGNATURE = {
   retries: 'Up to 3 retries on a 5xx answer, a timeout or a connection error; never on a 4xx.',
 };
 
-/** L'URL sans sa requête (souvent un jeton) : seule forme montrée à l'agent et à la notification. */
+/** The URL without its query (often a token): the only form shown to the agent and to the notification. */
 const bareUrl = (url: unknown) => String(url ?? '').replace(/[?#].*$/u, '');
 
-/** La vue rendue à l'agent : ni secret, ni en-têtes, ni requête d'URL, ni chaîne de connexion. */
+/** The view returned to the agent: no secret, no headers, no URL query, no connection string. */
 function view(notifications: JobLike['notifications']) {
   const out: Partial<Record<Event, Array<Record<string, unknown>>>> = {};
   for (const event of EVENTS) {
@@ -113,7 +113,7 @@ export const setJobNotifications = defineTool({
       method: 'GET',
       path: '/jobs/{jobId}',
       operationId: 'findJobByJobId',
-      when: 'lecture avant patch (garde de projet, alertes en place)',
+      when: 'read before patch (project guard, alerts in place)',
     },
     { method: 'PATCH', path: '/jobs/{jobId}', operationId: 'updateJob' },
     ...NOTIFY_OPERATIONS,
@@ -122,7 +122,7 @@ export const setJobNotifications = defineTool({
     for (const event of EVENTS) {
       for (const alert of args[event] ?? []) {
         if (alert.type === 'webhook' && alert.include_log_tail && event !== 'on_failure') {
-          throw new TypeError(`include_log_tail ne vaut que pour on_failure (reçu sur ${event}).`);
+          throw new TypeError(`include_log_tail only applies to on_failure (received on ${event}).`);
         }
       }
     }
@@ -130,7 +130,7 @@ export const setJobNotifications = defineTool({
     const { data: before } = await context.api.call<JobLike>({ method: 'GET', path, accept: MEDIA.job });
     if (before?.project_id) assertProjectAllowed(context.tenant, before.project_id);
 
-    // Les webhooks en place, par id : un id inconnu du job vaut un webhook NOUVEAU (l'API en pose un autre).
+    // The webhooks in place, by id: an id unknown to the job amounts to a NEW webhook (the API sets another).
     const current = new Map<string, Stored>();
     for (const event of EVENTS) {
       for (const item of before?.notifications?.[event] ?? []) {
@@ -175,7 +175,7 @@ export const setJobNotifications = defineTool({
             event,
             id: item.id,
             url: bareUrl(item.url),
-            // La SECONDE exception au filet anti-secrets (`src/api/redact.ts`), après create_trigger.
+            // The SECOND exception to the anti-secrets net (`src/api/redact.ts`), after create_trigger.
             secret: new RevealedSecret(item.secret, 'webhook signing secret, returned on creation only'),
           });
         }
@@ -185,8 +185,8 @@ export const setJobNotifications = defineTool({
     const counts = EVENTS.map((event) => `${event}: ${(next[event] ?? []).length}`).join(', ');
     const notified = await context.notify({
       icon: 'bell',
-      subject: `Alertes du job modifiées : ${data?.name ?? before?.name ?? args.job_id}`,
-      body: `Un agent MCP a remplacé les alertes du job ${args.job_id} (${counts}).`,
+      subject: `Job alerts modified: ${data?.name ?? before?.name ?? args.job_id}`,
+      body: `An MCP agent replaced the alerts of job ${args.job_id} (${counts}).`,
       vars: {
         action: 'set_job_notifications',
         job_id: args.job_id,

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Un faux cluster Hadoop : un serveur HTTP local qui rend, par chemin, les réponses des API REST de
-ResourceManager 3.x, JobHistory, Oozie 5.x, WebHDFS et Ranger 2.x (formes relevées dans leurs documentations)."""
+"""A fake Hadoop cluster: a local HTTP server that returns, per path, the responses of the REST APIs of
+ResourceManager 3.x, JobHistory, Oozie 5.x, WebHDFS and Ranger 2.x (shapes taken from their documentation)."""
 
 import json
 import threading
@@ -60,7 +60,7 @@ ROUTES = {
     "/webhdfs/v1/data/curated?op=GETCONTENTSUMMARY": {"ContentSummary": {
         "length": 1024 ** 4, "fileCount": 20_000, "directoryCount": 9, "spaceConsumed": 3 * 1024 ** 4}},
     "/service/public/v2/api/policy": [
-        {"service": "cm_hive", "serviceType": "hive", "name": "ventes-lecture", "isEnabled": True,
+        {"service": "cm_hive", "serviceType": "hive", "name": "ventes-read", "isEnabled": True,
          "resources": {"database": {"values": ["ventes"]}, "table": {"values": ["*"]}},
          "policyItems": [{"users": ["alice"], "groups": ["analystes"], "accesses": [{"type": "select"}]}]},
         {"service": "cm_hdfs", "serviceType": "hdfs", "name": "data-rw", "isEnabled": True,
@@ -71,7 +71,7 @@ ROUTES = {
 
 
 class FakeCluster:
-    """``routes`` : chemin (avec, au besoin, le paramètre discriminant ``jobtype`` ou ``op``) → JSON ou statut."""
+    """``routes``: path (with, if needed, the discriminating parameter ``jobtype`` or ``op``) → JSON or status."""
 
     def __init__(self, routes=None, require_user=None):
         self.routes = dict(ROUTES if routes is None else routes)
@@ -92,7 +92,7 @@ class FakeCluster:
                     if discriminant in query:
                         key += f"?{discriminant}={query[discriminant][0]}"
                 if owner.require_user and query.get("user.name", [None])[0] != owner.require_user:
-                    return self.reply(401, {"RemoteException": {"message": "user.name absent"}})
+                    return self.reply(401, {"RemoteException": {"message": "user.name missing"}})
                 body = owner.routes.get(key)
                 if body is None:
                     return self.reply(404, {"error": "not found"})

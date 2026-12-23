@@ -23,9 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * R0.4 (revue du 2026-09-28) : la fabrique ne RESOUT plus la valeur du kubeconfig. Avant, une
- * valeur sans prefixe {@code base64:} passait par {@code resolveEmbeddedValue} puis par un
- * {@code ResourceLoader} : {@code file:/etc/passwd} etait lu, {@code http://…} appele.
+ * R0.4 (review of 2026-09-28): the factory no longer RESOLVES the kubeconfig value. Before, a
+ * value without the {@code base64:} prefix went through {@code resolveEmbeddedValue} then through a
+ * {@code ResourceLoader}: {@code file:/etc/passwd} was read, {@code http://…} called.
  */
 class StaticKubeconfigResolutionTest {
 
@@ -47,7 +47,7 @@ class StaticKubeconfigResolutionTest {
     private final DefaultKubernetesClientFactory factory = new DefaultKubernetesClientFactory();
 
     @Test
-    @DisplayName("file:<chemin> n'est jamais lu, meme quand le fichier est un kubeconfig valide")
+    @DisplayName("file:<path> is never read, even when the file is a valid kubeconfig")
     void aFileLocationIsNeverRead(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("kubeconfig");
         Files.writeString(file, SAFE, StandardCharsets.UTF_8);
@@ -61,7 +61,7 @@ class StaticKubeconfigResolutionTest {
     }
 
     @Test
-    @DisplayName("un kubeconfig deja en base avec un exec-plugin est refuse au moment de s'en servir")
+    @DisplayName("a kubeconfig already in the database with an exec-plugin is refused at the moment of using it")
     void anExecPluginIsRefusedAtUseTime() {
         String exec = SAFE.replace("user: {token: redacted}", "user: {exec: {command: /bin/sh, args: [-c, id]}}");
         assertThatThrownBy(() -> this.factory.withStaticKubeconfigAsYaml(target(exec)))
@@ -70,7 +70,7 @@ class StaticKubeconfigResolutionTest {
     }
 
     @Test
-    @DisplayName("un kubeconfig en ligne, en clair ou en base64:, est rendu tel quel")
+    @DisplayName("an inline kubeconfig, in clear text or base64:, is returned as is")
     void anInlineKubeconfigIsReturnedAsIs() throws Exception {
         assertThat(this.factory.withStaticKubeconfigAsYaml(target(SAFE))).isEqualTo(SAFE);
         String b64 = "base64:" + Base64.getEncoder().encodeToString(SAFE.getBytes(StandardCharsets.UTF_8));

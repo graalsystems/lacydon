@@ -31,19 +31,19 @@ public interface TableRepositoryAdapter {
     Mono<Table> updateTable(Tenant tenant, Layer layer, Database database, Table table);
 
     /**
-     * F5.3 (lot L07), refait le 2026-10-19 : recherche plein texte et sous-chaîne (nom, nom technique,
-     * description, tags, termes de glossaire, noms de colonnes) avec filtres de facettes. Le filtre RBAC
-     * ({@code query.readableLayerIds()}) est DANS la requête : la limite s'applique aux tables lisibles.
+     * F5.3 (lot L07), redone on 2026-10-19: full-text and substring search (name, technical name,
+     * description, tags, glossary terms, column names) with facet filters. The RBAC filter
+     * ({@code query.readableLayerIds()}) is IN the query: the limit applies to readable tables.
      */
     Flux<graal.systems.meta.TableSearchResult> searchTables(Tenant tenant, graal.systems.meta.TableSearchQuery query, int limit);
 
-    /** Les comptes par facette des tables que {@link #searchTables} trouverait, sans limite. */
+    /** The per-facet counts of the tables that {@link #searchTables} would find, without a limit. */
     Mono<graal.systems.meta.TableSearchFacets> facets(Tenant tenant, graal.systems.meta.TableSearchQuery query);
 
     /**
-     * Écrit SEULEMENT les colonnes techniques (format, emplacement, propriétés, référence moteur, état,
-     * métadonnées) : la synchronisation ne réécrit jamais la description ni la gouvernance, qu'un
-     * utilisateur peut modifier au même moment.
+     * Writes ONLY the technical columns (format, location, properties, engine reference, state,
+     * metadata): the synchronization never rewrites the description or the governance, which a
+     * user may modify at the same moment.
      */
     Mono<Table> updateTechnical(Tenant tenant, Database database, Table table);
 }

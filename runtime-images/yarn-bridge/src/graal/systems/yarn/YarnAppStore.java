@@ -23,11 +23,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 /**
- * L'état des applications réparties, PERSISTÉ par graal-api ({@code /yarn/v1/applications/{id}/state}, jeton de
- * l'application, table {@code s_system.yarn_application_state}) : un redémarrage du pont reprend les applications
- * en cours au lieu de les faire échouer (ADR 0054, phase 2). Écriture différée et regroupée (au plus une par
- * application et par seconde) ; relecture paresseuse, au premier appel qui nomme une application inconnue (un
- * NodeManager, l'ApplicationMaster par son AMRMToken).
+ * The state of distributed applications, PERSISTED by graal-api ({@code /yarn/v1/applications/{id}/state}, application
+ * token, table {@code s_system.yarn_application_state}): a restart of the bridge resumes the running
+ * applications instead of making them fail (ADR 0054, phase 2). Deferred and grouped writing (at most one per
+ * application and per second); lazy rereading, at the first call that names an unknown application (a
+ * NodeManager, the ApplicationMaster through its AMRMToken).
  */
 final class YarnAppStore {
 
@@ -55,7 +55,7 @@ final class YarnAppStore {
         }
     }
 
-    /** Note qu'une application a changé : elle sera écrite à la prochaine seconde. */
+    /** Records that an application has changed: it will be written at the next second. */
     static void touch(YarnApp app) {
         YarnAppStore s = instance;
         if (s != null && app != null) {
@@ -63,7 +63,7 @@ final class YarnAppStore {
         }
     }
 
-    /** L'application, en mémoire ou relue chez graal-api ; {@code null} si graal-api ne la connaît pas. */
+    /** The application, in memory or reread from graal-api; {@code null} if graal-api does not know it. */
     static YarnApp get(String applicationId) {
         YarnApp app = SchedulerService.APPS.get(applicationId);
         if (app != null || instance == null) {
@@ -99,11 +99,11 @@ final class YarnAppStore {
                 }
                 GraalApi.Reply r = this.api.saveState(token(id), id, json);
                 if (r.status / 100 != 2) {
-                    LOG.warning("Application " + id + " : état non écrit (" + r.message() + ")");
+                    LOG.warning("Application " + id + ": state not written (" + r.message() + ")");
                 }
             } catch (IOException | RuntimeException e) {
                 this.dirty.add(id);
-                LOG.warning("Application " + id + " : état non écrit (" + e.getMessage() + "), nouvel essai");
+                LOG.warning("Application " + id + ": state not written (" + e.getMessage() + "), retrying");
             }
         }
     }
@@ -115,12 +115,12 @@ final class YarnAppStore {
                 return null;
             }
             YarnApp app = fromJson(GraalApi.JSON.readTree(r.body.get("state").asText()));
-            // les demandes non encore écrites sont perdues : l'ApplicationMaster les renverra toutes (resync)
+            // the requests not written yet are lost: the ApplicationMaster will send them all again (resync)
             app.resync = app.amRegistered && !app.finished;
-            LOG.info("Application " + applicationId + " : état relu chez graal-api (reprise après redémarrage du pont)");
+            LOG.info("Application " + applicationId + ": state read back from graal-api (resume after bridge restart)");
             return app;
         } catch (IOException | RuntimeException e) {
-            LOG.warning("Application " + applicationId + " : état illisible (" + e + ")");
+            LOG.warning("Application " + applicationId + ": unreadable state (" + e + ")");
             return null;
         }
     }

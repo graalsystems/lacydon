@@ -6,7 +6,7 @@ import { StreamDetailPage } from '@/features/admin/streams/stream-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Détail d'un stream. L'onglet actif vit dans l'URL (`?tab=`). */
+/** Detail of a stream. The active tab lives in the URL (`?tab=`). */
 export const Route = createFileRoute('/$tenant/streams/$streamId')({
   validateSearch: (search: Record<string, unknown>): { tab: StreamTab } => ({
     tab: STREAM_TABS.parse(search['tab']),

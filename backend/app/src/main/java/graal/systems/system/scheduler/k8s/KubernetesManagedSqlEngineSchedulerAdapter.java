@@ -108,12 +108,15 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
     private static final Pattern IMAGE_LINE = Pattern.compile("(?m)^\\s*image:\\s*\"?([^\"\\s]+)\"?\\s*$");
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    /** ADR 0114, K2 (PR 3) : la politique des KDC d'un realm déclaré ({@code graal.connections.allowed-cidrs}). */
+    /** ADR 0114, K2 (PR 3): the policy of the KDCs of a declared realm ({@code graal.connections.allowed-cidrs}). */
     @lombok.Setter
     @org.springframework.beans.factory.annotation.Value("${graal.connections.allowed-cidrs:}")
     private String connectionsAllowedCidrs;
 
-    /** Revue K2/K4 (mineur 4) : les CIDR du cluster qu'aucun KDC d'un realm déclaré ne vise ({@code KerberosKdcs#clusterAddresses}). */
+    /**
+     * Review K2/K4 (minor 4): the cluster CIDRs that no KDC of a declared realm targets
+     * ({@code KerberosKdcs#clusterAddresses}).
+     */
     @lombok.Setter
     @org.springframework.beans.factory.annotation.Value("${graal.kerberos.cluster-cidrs:}")
     private String kerberosClusterCidrs;
@@ -259,7 +262,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
                         + " but graal.datawarehouse.starburst.pull.username/password are empty";
             } else if ((unavailable = pullAccountProblem(username, allowedPullUsernames, runtimePrivatePullUsername)) != null) {
                 // Review of #466: a wrong account (the GPU robot, a personal or push account) never reaches a tenant's namespace.
-                log.warn("Entrepôts Starburst dédiés : compte de pull refusé ({})", unavailable);
+                log.warn("Dedicated Starburst warehouses: pull account refused ({})", unavailable);
             } else {
                 pullAuth = new RegistryPullSecret.Auth(graal.systems.system.TenantImages.registryOf(this.starburstImage), username, password);
             }
@@ -271,9 +274,9 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
         }
         this.starburstUnavailable = unavailable;
         if (unavailable == null) {
-            log.info("Entrepôts Starburst dédiés : ouverts (image {}, licence de l'exploitant lue, aucun proxy de metastore)", this.starburstImage);
+            log.info("Dedicated Starburst warehouses: open (image {}, operator's license read, no metastore proxy)", this.starburstImage);
         } else {
-            log.info("Entrepôts Starburst dédiés : 501 datawarehouse.starburst ({})", unavailable);
+            log.info("Dedicated Starburst warehouses: 501 datawarehouse.starburst ({})", unavailable);
         }
     }
 
@@ -560,7 +563,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
                 });
     }
 
-    /** Le catalogue {@code hive} d'un Trino dédié (ADR 0106, lot H2c) ; absent des tests qui construisent l'adaptateur. */
+    /** The {@code hive} catalog of a dedicated Trino (ADR 0106, lot H2c); absent from tests that build the adapter. */
     private DedicatedHiveCatalogs hiveCatalogs;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -568,7 +571,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
         this.hiveCatalogs = hiveCatalogs;
     }
 
-    /** Le catalogue {@code iceberg} du lac du locataire (ADR 0104, lot 2) ; absent des tests qui construisent l'adaptateur. */
+    /** The {@code iceberg} catalog of the tenant's lake (ADR 0104, lot 2); absent from tests that build the adapter. */
     private DedicatedEngineCatalogAdapter icebergCatalogs;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -584,7 +587,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
         return options instanceof TrinoOptions t ? t.getHiveCatalog() : null;
     }
 
-    /** Le catalogue {@code hive} résolu, ou vide (pas de catalogue) ; {@code authorize} : le droit du demandeur d'abord. */
+    /** The resolved {@code hive} catalog, or empty (no catalog); {@code authorize}: the requester's permission first. */
     private Mono<Optional<DedicatedHiveCatalogs.Resolved>> hiveCatalog(Tenant tenant, ManagedDataWarehouseOptions options, boolean authorize) {
         graal.systems.system.HiveCatalog catalog = hiveCatalogOf(options);
         if (catalog == null) {
@@ -631,7 +634,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
         }
         return deployableTarget(tenant, dataWarehouse)
                 .flatMap(target -> instanceTypes(tenant, options).thenReturn(target))
-                // le catalogue hive (ADR 0106, H2c) : droit sur le projet, connexions, identité Kerberos — avant tout objet
+                // the hive catalog (ADR 0106, H2c): permission on the project, connections, Kerberos identity — before any object
                 .flatMap(target -> hiveCatalog(tenant, options, true).thenReturn(target))
                 .map(target -> {
                     // What the server decides: the caller chooses neither the host, nor the port, nor the account,
@@ -720,13 +723,13 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
         withHiveCatalog(root, secret, hive, graal.systems.core.net.DestinationPolicy.STRICT);
     }
 
-    /** Le même ; les KDC d'un realm DÉCLARÉ (ADR 0114, K2) sous la politique de destination {@code kdcPolicy}. */
+    /** The same; the KDCs of a DECLARED realm (ADR 0114, K2) under the destination policy {@code kdcPolicy}. */
     static void withHiveCatalog(Map<String, Object> root, Map<String, String> secret, DedicatedHiveCatalogs.Resolved hive,
                                 graal.systems.core.net.DestinationPolicy kdcPolicy) {
         withHiveCatalog(root, secret, hive, kdcPolicy, graal.systems.system.KerberosKdcs.clusterAddresses(null));
     }
 
-    /** Le même ; et les CIDR du cluster qu'aucun KDC d'un realm déclaré ne vise (revue K2/K4, mineur 4). */
+    /** The same; and the cluster CIDRs that no KDC of a declared realm targets (review K2/K4, minor 4). */
     static void withHiveCatalog(Map<String, Object> root, Map<String, String> secret, DedicatedHiveCatalogs.Resolved hive,
                                 graal.systems.core.net.DestinationPolicy kdcPolicy, java.util.function.Predicate<java.net.InetAddress> clusterAddress) {
         root.put("hive", hive.model());
@@ -826,11 +829,11 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
             }
             scale(client, namespace, id, 1, workers);
         } catch (RuntimeException e) {
-            log.error("Entrepôt SQL dédié {} : déploiement incomplet, ses objets sont retirés", id, e);
+            log.error("Dedicated SQL warehouse {}: incomplete deployment, its objects are removed", id, e);
             try {
                 removeObjects(client, namespace, id);
             } catch (RuntimeException cleanup) {
-                log.error("Entrepôt SQL dédié {} : ménage impossible", id, cleanup);
+                log.error("Dedicated SQL warehouse {}: cleanup impossible", id, cleanup);
             }
             throw e;
         }
@@ -889,7 +892,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
     private Mono<KubernetesTarget> reachableTargetOrNothing(Tenant tenant, DataWarehouse dataWarehouse, String gesture) {
         return existingTarget(tenant, dataWarehouse)
                 .onErrorResume(InternalException.class, e -> {
-                    log.warn("Entrepôt {} : {} sans toucher au cluster, l'infrastructure {} n'est plus admise ({})",
+                    log.warn("Warehouse {}: {} without touching the cluster, infrastructure {} is no longer allowed ({})",
                             dataWarehouse.getId(), gesture, dataWarehouse.getInfrastructureId(), e.getMessage());
                     return Mono.empty();
                 });
@@ -1094,7 +1097,7 @@ public class KubernetesManagedSqlEngineSchedulerAdapter implements ManagedSqlEng
 
     @Override
     public Mono<String> findStatus(Tenant tenant, DataWarehouse dataWarehouse) {
-        return reachableTargetOrNothing(tenant, dataWarehouse, "état")
+        return reachableTargetOrNothing(tenant, dataWarehouse, "state")
                 .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
                     String namespace = NamespaceUtils.targetNamespace(target);
                     Deployment coordinator = client.apps().deployments().inNamespace(namespace)

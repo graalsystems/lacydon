@@ -43,7 +43,7 @@ public interface RoleRepositoryAdapter {
 
     Flux<String> findPermissionsForPrincipalAndResource(Tenant tenant, String principalType, String principalId, String resourceType, String resourceId);
 
-    /** R2.1 : les groupes dont l'utilisateur est membre ({@code s_iam.group_member}). */
+    /** R2.1: the groups the user is a member of ({@code s_iam.group_member}). */
     default Flux<String> findGroupIdsForUser(Tenant tenant, String userId) {
         return Flux.empty();
     }
@@ -60,14 +60,14 @@ public interface RoleRepositoryAdapter {
 
     Mono<Void> deleteRoleAssignmentByRole(Tenant tenant, Role role);
 
-    /** Les affectations portées par une ressource ({@code resource_type}, {@code resource_id}) ; rend le nombre retiré. */
+    /** The assignments on a resource ({@code resource_type}, {@code resource_id}); returns the number removed. */
     Mono<Long> deleteRoleAssignmentsOnResource(Tenant tenant, String resourceType, String resourceId);
 
-    /** Les affectations d'un principal ({@code principal_type}, {@code principal_id}) ; rend le nombre retiré. */
+    /** The assignments of a principal ({@code principal_type}, {@code principal_id}); returns the number removed. */
     Mono<Long> deleteRoleAssignmentsOfPrincipal(Tenant tenant, String principalType, String principalId);
 
     Mono<Void> deletePermissionByRole(Tenant tenant, Role role);
 
-    /** Toutes les affectations du locataire — à sa suppression ({@code TenantDataPurge}) ; rend le nombre retiré. */
+    /** All the tenant's assignments — on its deletion ({@code TenantDataPurge}); returns the number removed. */
     Mono<Long> deleteRoleAssignments(Tenant tenant);
 }

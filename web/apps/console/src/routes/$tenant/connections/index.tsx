@@ -5,8 +5,8 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { ProjectResolver } from '@/features/shell/project-resolver';
 
 /**
- * `/$tenant/connections` — entrée « Connexions » hors projet : redirige vers
- * `/$tenant/projects/$projectId/connections` (une connexion est portée par un projet au contrat).
+ * `/$tenant/connections` — "Connections" entry outside a project: redirects to
+ * `/$tenant/projects/$projectId/connections` (a connection is held by a project in the contract).
  */
 export const Route = createFileRoute('/$tenant/connections/')({ component: ConnectionsRoute });
 

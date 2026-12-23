@@ -22,12 +22,12 @@ public interface RemoteIdentityRegistryAdapter {
     Mono<Void> deleteIdentity(Tenant tenant, Identity Identity);
 
     /**
-     * Fait regenerer par le fournisseur d'identite le secret du client de l'identite et rend le
-     * NOUVEAU secret, en clair. L'ancien est refuse des le retour de l'appel.
+     * Has the identity provider regenerate the secret of the identity's client and returns the
+     * NEW secret, in clear text. The old one is refused as soon as the call returns.
      */
     Mono<String> regenerateSecret(Tenant tenant, Identity identity);
 
-    /** Le secret que Keycloak porte MAINTENANT pour ce client : sert à réconcilier la base après une rotation. */
+    /** The secret that Keycloak holds NOW for this client: serves to reconcile the database after a rotation. */
     Mono<String> readSecret(Tenant tenant, Identity identity);
 
 }

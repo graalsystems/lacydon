@@ -35,11 +35,11 @@ import static org.mockito.Mockito.when;
 
 class PlatformAdminFederationTest {
 
-    /** Un realm Keycloak en memoire : roles et mappeurs de l'IdP {@code admin}. */
+    /** An in-memory Keycloak realm: roles and mappers of the {@code admin} IdP. */
     private static final class FakeRealm {
         final List<RoleRepresentation> roles = new ArrayList<>();
         final List<IdentityProviderMapperRepresentation> mappers = new ArrayList<>();
-        /** Ce qu'un IdP pose avant le 2026-11-03 rendait : ni URL ni clientId, le secret masque. */
+        /** What an IdP set before 2026-11-03 returned: neither URL nor clientId, the secret masked. */
         final Map<String, String> config = new java.util.HashMap<>(Map.of(
                 "syncMode", "IMPORT", "clientSecret", "**********", "useJwksUrl", "true"));
         final List<IdentityProviderRepresentation> updates = new ArrayList<>();
@@ -83,7 +83,7 @@ class PlatformAdminFederationTest {
     }
 
     @Test
-    @DisplayName("ensure pose le role et le mappeur FORCE, puis ne change plus rien (idempotent)")
+    @DisplayName("ensure sets the role and the FORCE mapper, then changes nothing more (idempotent)")
     void ensureIsIdempotent() {
         FakeRealm realm = new FakeRealm(true);
         assertThat(PlatformAdminFederation.ensure(realm.resource)).hasSize(2);
@@ -98,7 +98,7 @@ class PlatformAdminFederationTest {
     }
 
     @Test
-    @DisplayName("ensure repare un IdP admin sans URL ni clientId : URL publiques pour le navigateur, internes pour Keycloak, puis plus rien")
+    @DisplayName("ensure repairs an admin IdP without URL or clientId: public URLs for the browser, internal ones for Keycloak, then nothing more")
     void ensureRepairsIdpConfig() {
         FakeRealm realm = new FakeRealm(true);
         PlatformAdminFederation.Endpoints endpoints = new PlatformAdminFederation.Endpoints(
@@ -118,14 +118,14 @@ class PlatformAdminFederationTest {
                 .containsEntry("pkceEnabled", "true");
         assertThat(realm.updates).hasSize(1);
 
-        // Keycloak rend le secret masque : il ne compte pas comme un ecart, rien n'est reecrit.
+        // Keycloak returns the secret masked: it does not count as a difference, nothing is rewritten.
         realm.config.put("clientSecret", "**********");
         assertThat(PlatformAdminFederation.ensure(realm.resource, endpoints)).isEmpty();
         assertThat(realm.updates).hasSize(1);
     }
 
     @Test
-    @DisplayName("Sans URL publique configuree, ensure ne reecrit pas la configuration de l'IdP")
+    @DisplayName("Without a configured public URL, ensure does not rewrite the IdP configuration")
     void ensureWithoutEndpointsLeavesIdpConfig() {
         FakeRealm realm = new FakeRealm(true);
         PlatformAdminFederation.ensure(realm.resource, PlatformAdminFederation.Endpoints.NONE);
@@ -134,7 +134,7 @@ class PlatformAdminFederationTest {
     }
 
     @Test
-    @DisplayName("ensure ne touche pas un realm sans IdP admin")
+    @DisplayName("ensure does not touch a realm without an admin IdP")
     void ensureSkipsRealmWithoutIdp() {
         FakeRealm realm = new FakeRealm(false);
         assertThat(PlatformAdminFederation.ensure(realm.resource)).isEmpty();
@@ -143,7 +143,7 @@ class PlatformAdminFederationTest {
     }
 
     @Test
-    @DisplayName("Le rapprochement parcourt les realms de locataires, saute master et admin, tolere un realm en defaut")
+    @DisplayName("Reconciliation goes through the tenant realms, skips master and admin, tolerates a faulty realm")
     void syncReconcilesExistingRealms() {
         FakeRealm a = new FakeRealm(true);
         FakeRealm broken = new FakeRealm(true);
@@ -171,8 +171,8 @@ class PlatformAdminFederationTest {
         PlatformAdminFederationSync sync = new PlatformAdminFederationSync(kcProvider, leader, true, Duration.ofMinutes(10),
                 new PlatformAdminFederation.Endpoints("https://identity.example.test", "http://graal-keycloak-http", "", ""));
 
-        // role + mappeur + configuration de l'IdP, pour a et c
-        assertThat(sync.syncOnce(kc)).hasSize(6).allMatch(s -> s.startsWith("a : ") || s.startsWith("c : "));
+        // role + mapper + IdP configuration, for a and c
+        assertThat(sync.syncOnce(kc)).hasSize(6).allMatch(s -> s.startsWith("a: ") || s.startsWith("c: "));
         assertThat(a.mappers).hasSize(1);
         assertThat(c.mappers).hasSize(1);
         assertThat(sync.syncOnce(kc)).isEmpty();
@@ -180,7 +180,7 @@ class PlatformAdminFederationTest {
     }
 
     @Test
-    @DisplayName("Un replica non leader ne rapproche rien")
+    @DisplayName("A non-leader replica reconciles nothing")
     void nonLeaderDoesNothing() {
         Keycloak kc = mock(Keycloak.class);
         @SuppressWarnings("unchecked")

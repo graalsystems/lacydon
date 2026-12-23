@@ -30,24 +30,24 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Le client d'administration d'Apache Polaris (ADR 0087) : graal-api y parle sous le principal
- * {@code root} (celui que l'outil d'administration amorce), avec un jeton qu'il signe lui-même
- * ({@link IcebergOidcIssuer}) — l'authentification de Polaris est EXTERNE seule, aucun secret de Polaris
- * n'existe. BLOQUANT (HTTP/1.1 du JDK) : appelé sur un fil élastique.
+ * The Apache Polaris administration client (ADR 0087): graal-api talks to it as the
+ * {@code root} principal (the one the administration tool bootstraps), with a token it signs itself
+ * ({@link IcebergOidcIssuer}) — Polaris authentication is EXTERNAL only, no Polaris secret
+ * exists. BLOCKING (the JDK's HTTP/1.1): called on an elastic thread.
  *
- * <p>Ce que graal-api y fait, et rien d'autre : le catalogue unique, un namespace par locataire, les
- * rôles de catalogue et de principal qui portent la projection du RBAC, les principaux, et
- * l'enregistrement de tables existantes ({@code register}, sans copie). Il ne lit ni n'écrit de données.</p>
+ * <p>What graal-api does there, and nothing else: the single catalog, one namespace per tenant, the
+ * catalog and principal roles that carry the RBAC projection, the principals, and
+ * the registration of existing tables ({@code register}, without copying). It neither reads nor writes data.</p>
  */
 @Slf4j
 public class PolarisClient {
 
-    /** Une erreur rendue par Polaris : statut et début du corps (jamais un en-tête ni un jeton). */
+    /** An error returned by Polaris: status and start of the body (never a header or a token). */
     public static final class PolarisException extends RuntimeException {
         private final int status;
 
         PolarisException(String operation, int status, String body) {
-            super("Polaris " + operation + " : HTTP " + status + " " + StringUtils.abbreviate(StringUtils.defaultString(body).replaceAll("\\s+", " "), 300));
+            super("Polaris " + operation + ": HTTP " + status + " " + StringUtils.abbreviate(StringUtils.defaultString(body).replaceAll("\\s+", " "), 300));
             this.status = status;
         }
 
@@ -58,7 +58,7 @@ public class PolarisClient {
 
     static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Duration TIMEOUT = Duration.ofSeconds(20);
-    /** Le séparateur des niveaux d'un namespace dans les chemins du catalogue REST d'Iceberg. */
+    /** The separator of namespace levels in the paths of the Iceberg REST catalog. */
     public static final String NS_SEP = "\u001F";
 
     private final PolarisSettings settings;
@@ -79,7 +79,7 @@ public class PolarisClient {
 
     // ── Catalogue ──────────────────────────────────────────────────────────────────────────────
 
-    /** Le catalogue (profil de stockage et propriétés compris, jamais de clé : Polaris n'en stocke pas), vide s'il n'existe pas. */
+    /** The catalog (storage profile and properties included, never a key: Polaris stores none), empty if it does not exist. */
     public Optional<JsonNode> loadCatalog() {
         return optional(() -> call("GET", "/api/management/v1/catalogs/" + enc(this.settings.catalog()), null, "catalogue"));
     }
@@ -87,25 +87,25 @@ public class PolarisClient {
     public JsonNode createCatalog(ObjectNode catalog) {
         ObjectNode body = JSON.createObjectNode();
         body.set("catalog", catalog);
-        return call("POST", "/api/management/v1/catalogs", body, "création du catalogue");
+        return call("POST", "/api/management/v1/catalogs", body, "catalog creation");
     }
 
-    /** Réécrit les propriétés du catalogue (carte COMPLÈTE), à la version lue : 409 si elle a bougé. */
+    /** Rewrites the catalog properties (FULL map), at the version read: 409 if it has moved. */
     public JsonNode updateCatalogProperties(int entityVersion, Map<String, String> properties) {
         ObjectNode body = JSON.createObjectNode();
         body.put("currentEntityVersion", entityVersion);
         ObjectNode p = body.putObject("properties");
         properties.forEach(p::put);
-        return call("PUT", "/api/management/v1/catalogs/" + enc(this.settings.catalog()), body, "propriétés du catalogue");
+        return call("PUT", "/api/management/v1/catalogs/" + enc(this.settings.catalog()), body, "catalog properties");
     }
 
-    // ── Namespaces (API du catalogue REST, préfixe = nom du catalogue) ─────────────────────────
+    // ── Namespaces (REST catalog API, prefix = catalog name) ───────────────────────────────────
 
     private String catalogPath() {
         return "/api/catalog/v1/" + enc(this.settings.catalog());
     }
 
-    /** Le namespace, vide s'il n'existe pas. */
+    /** The namespace, empty if it does not exist. */
     public Optional<JsonNode> loadNamespace(String namespace) {
         return optional(() -> call("GET", catalogPath() + "/namespaces/" + enc(namespace), null, "namespace"));
     }
@@ -115,7 +115,7 @@ public class PolarisClient {
         body.putArray("namespace").add(namespace);
         ObjectNode props = body.putObject("properties");
         properties.forEach(props::put);
-        return call("POST", catalogPath() + "/namespaces", body, "création du namespace " + namespace);
+        return call("POST", catalogPath() + "/namespaces", body, "creation of namespace " + namespace);
     }
 
     public void updateNamespaceProperties(String namespace, Map<String, String> updates) {
@@ -123,17 +123,17 @@ public class PolarisClient {
         body.putArray("removals");
         ObjectNode u = body.putObject("updates");
         updates.forEach(u::put);
-        call("POST", catalogPath() + "/namespaces/" + enc(namespace) + "/properties", body, "propriétés du namespace " + namespace);
+        call("POST", catalogPath() + "/namespaces/" + enc(namespace) + "/properties", body, "properties of namespace " + namespace);
     }
 
-    /** Les namespaces de premier niveau du catalogue (paginés). */
+    /** The top-level namespaces of the catalog (paginated). */
     public List<String> listNamespaces() {
-        return paged(catalogPath() + "/namespaces", "namespaces", "liste des namespaces", ns -> ns.isArray() && ns.size() == 1 ? ns.get(0).asString("") : null);
+        return paged(catalogPath() + "/namespaces", "namespaces", "list of namespaces", ns -> ns.isArray() && ns.size() == 1 ? ns.get(0).asString("") : null);
     }
 
-    /** Les namespaces ENFANTS directs de {@code parent}, niveaux joints par {@link #NS_SEP}. */
+    /** The direct CHILD namespaces of {@code parent}, levels joined by {@link #NS_SEP}. */
     public List<String> listChildNamespaces(String parent) {
-        return paged(catalogPath() + "/namespaces?parent=" + enc(parent), "namespaces", "sous-namespaces de " + parent, ns -> {
+        return paged(catalogPath() + "/namespaces?parent=" + enc(parent), "namespaces", "sub-namespaces of " + parent, ns -> {
             List<String> levels = new ArrayList<>();
             ns.forEach(l -> levels.add(l.asString("")));
             return String.join(NS_SEP, levels);
@@ -141,50 +141,50 @@ public class PolarisClient {
     }
 
     public List<String> listTables(String namespace) {
-        return paged(catalogPath() + "/namespaces/" + enc(namespace) + "/tables", "identifiers", "tables de " + namespace, id -> id.path("name").asString(""));
+        return paged(catalogPath() + "/namespaces/" + enc(namespace) + "/tables", "identifiers", "tables of " + namespace, id -> id.path("name").asString(""));
     }
 
     public List<String> listViews(String namespace) {
-        return paged(catalogPath() + "/namespaces/" + enc(namespace) + "/views", "identifiers", "vues de " + namespace, id -> id.path("name").asString(""));
+        return paged(catalogPath() + "/namespaces/" + enc(namespace) + "/views", "identifiers", "views of " + namespace, id -> id.path("name").asString(""));
     }
 
     /**
-     * La réponse {@code loadTable} (métadonnées comprises), vide si la table n'existe pas. Aucun identifiant
-     * vendu. SANS {@code snapshots=refs} : Polaris 1.8.0 répond alors 400 (« Cannot set metadata location with
-     * changes to table metadata ») pour toute table qui a des instantanés hors de toute ref — mesuré sur le POC
-     * k3d du 2026-10-23 (temperature_quotidienne, 40 instantanés).
+     * The {@code loadTable} response (metadata included), empty if the table does not exist. No vended
+     * credential. WITHOUT {@code snapshots=refs}: Polaris 1.8.0 then answers 400 ("Cannot set metadata location with
+     * changes to table metadata") for every table that has snapshots outside any ref — measured on the k3d
+     * POC of 2026-10-23 (temperature_quotidienne, 40 snapshots).
      */
     public Optional<JsonNode> loadTable(String namespace, String table) {
         return optional(() -> call("GET", catalogPath() + "/namespaces/" + enc(namespace) + "/tables/" + enc(table), null,
                 "table " + namespace + "." + table));
     }
 
-    /** Le {@code metadata-location} courant d'une table (aucun identifiant vendu : pas d'en-tête de délégation). */
+    /** The current {@code metadata-location} of a table (no vended credential: no delegation header). */
     public Optional<String> metadataLocation(String namespace, String table) {
         return loadTable(namespace, table).map(t -> StringUtils.trimToNull(t.path("metadata-location").asString("")));
     }
 
     /**
-     * Supprime la table SANS purge (ADR 0117, #446 : Polaris ne purge plus, graal-api efface les fichiers lui-même) ;
-     * absente : rien.
+     * Drops the table WITHOUT purge (ADR 0117, #446: Polaris no longer purges, graal-api erases the files itself);
+     * absent: nothing.
      */
     public void dropTable(String namespace, String table) {
         absentIsFine(() -> call("DELETE", catalogPath() + "/namespaces/" + enc(namespace) + "/tables/" + enc(table)
-                + "?purgeRequested=false", null, "suppression de " + namespace + "." + table));
+                + "?purgeRequested=false", null, "deletion of " + namespace + "." + table));
     }
 
-    /** {@code register} (ADR 0084 §5, étape 2) : la table pointe sur ses métadonnées EXISTANTES, rien n'est copié. */
+    /** {@code register} (ADR 0084 §5, step 2): the table points to its EXISTING metadata, nothing is copied. */
     public void registerTable(String namespace, String table, String metadataLocation, boolean overwrite) {
         ObjectNode body = JSON.createObjectNode();
         body.put("name", table);
         body.put("metadata-location", metadataLocation);
         body.put("overwrite", overwrite);
-        call("POST", catalogPath() + "/namespaces/" + enc(namespace) + "/register", body, "enregistrement de " + namespace + "." + table);
+        call("POST", catalogPath() + "/namespaces/" + enc(namespace) + "/register", body, "registration of " + namespace + "." + table);
     }
 
-    // ── Rôles et principaux (API de gestion) ───────────────────────────────────────────────────
+    // ── Roles and principals (management API) ──────────────────────────────────────────────────
 
-    /** Un droit d'un rôle de catalogue : un privilège sur une ressource ({@code catalog} ou {@code namespace}). */
+    /** A permission of a catalog role: a privilege on a resource ({@code catalog} or {@code namespace}). */
     public record Grant(String type, List<String> namespace, String privilege) {
         public static Grant onNamespace(String namespace, String privilege) {
             return new Grant("namespace", List.of(namespace), privilege);
@@ -196,26 +196,26 @@ public class PolarisClient {
     }
 
     public List<String> catalogRoles() {
-        return names(call("GET", "/api/management/v1/catalogs/" + enc(this.settings.catalog()) + "/catalog-roles", null, "rôles de catalogue"), "roles");
+        return names(call("GET", "/api/management/v1/catalogs/" + enc(this.settings.catalog()) + "/catalog-roles", null, "catalog roles"), "roles");
     }
 
-    /** Crée le rôle de catalogue ; rend faux s'il existait déjà (409). */
+    /** Creates the catalog role; returns false if it already existed (409). */
     public boolean createCatalogRole(String role) {
         ObjectNode body = JSON.createObjectNode();
         body.putObject("catalogRole").put("name", role);
-        return created(() -> call("POST", "/api/management/v1/catalogs/" + enc(this.settings.catalog()) + "/catalog-roles", body, "création du rôle de catalogue " + role));
+        return created(() -> call("POST", "/api/management/v1/catalogs/" + enc(this.settings.catalog()) + "/catalog-roles", body, "creation of catalog role " + role));
     }
 
-    /** Supprime le rôle de catalogue (ses droits partent avec lui) ; un rôle absent n'est pas une erreur. */
+    /** Deletes the catalog role (its permissions go with it); a missing role is not an error. */
     public void deleteCatalogRole(String role) {
         absentIsFine(() -> call("DELETE", "/api/management/v1/catalogs/" + enc(this.settings.catalog()) + "/catalog-roles/" + enc(role), null,
-                "suppression du rôle de catalogue " + role));
+                "deletion of catalog role " + role));
     }
 
-    /** Les droits d'un rôle de catalogue ; ceux d'un autre type que catalogue/namespace sont rendus tels quels (type, privilège). */
+    /** The permissions of a catalog role; those of a type other than catalog/namespace are returned as is (type, privilege). */
     public List<Grant> grants(String catalogRole) {
         JsonNode r = call("GET", "/api/management/v1/catalogs/" + enc(this.settings.catalog()) + "/catalog-roles/" + enc(catalogRole) + "/grants",
-                null, "droits du rôle " + catalogRole);
+                null, "permissions of role " + catalogRole);
         List<Grant> out = new ArrayList<>();
         for (JsonNode g : r.path("grants")) {
             List<String> ns = new ArrayList<>();
@@ -234,13 +234,13 @@ public class PolarisClient {
 
     public void addGrant(String catalogRole, Grant grant) {
         call("PUT", "/api/management/v1/catalogs/" + enc(this.settings.catalog()) + "/catalog-roles/" + enc(catalogRole) + "/grants",
-                grantBody(grant), "droit " + grant.privilege() + " du rôle " + catalogRole);
+                grantBody(grant), "permission " + grant.privilege() + " of role " + catalogRole);
     }
 
-    /** Retire un droit ; {@code cascade} : aussi sur les sous-ressources (un droit posé hors de graal sous le namespace). */
+    /** Removes a permission; {@code cascade}: also on subresources (a permission set outside graal under the namespace). */
     public void revokeGrant(String catalogRole, Grant grant, boolean cascade) {
         call("POST", "/api/management/v1/catalogs/" + enc(this.settings.catalog()) + "/catalog-roles/" + enc(catalogRole) + "/grants?cascade=" + cascade,
-                grantBody(grant), "retrait du droit " + grant.privilege() + " du rôle " + catalogRole);
+                grantBody(grant), "removal of permission " + grant.privilege() + " from role " + catalogRole);
     }
 
     private static ObjectNode grantBody(Grant grant) {
@@ -262,59 +262,59 @@ public class PolarisClient {
     }
 
     public List<String> principalRoles() {
-        return names(call("GET", "/api/management/v1/principal-roles", null, "rôles de principal"), "roles");
+        return names(call("GET", "/api/management/v1/principal-roles", null, "principal roles"), "roles");
     }
 
-    /** Crée le rôle de principal ; rend faux s'il existait déjà (409). */
+    /** Creates the principal role; returns false if it already existed (409). */
     public boolean createPrincipalRole(String role) {
         ObjectNode body = JSON.createObjectNode();
         body.putObject("principalRole").put("name", role);
-        return created(() -> call("POST", "/api/management/v1/principal-roles", body, "création du rôle de principal " + role));
+        return created(() -> call("POST", "/api/management/v1/principal-roles", body, "creation of principal role " + role));
     }
 
-    /** Supprime le rôle de principal (ses affectations partent avec lui) ; un rôle absent n'est pas une erreur. */
+    /** Deletes the principal role (its assignments go with it); a missing role is not an error. */
     public void deletePrincipalRole(String role) {
-        absentIsFine(() -> call("DELETE", "/api/management/v1/principal-roles/" + enc(role), null, "suppression du rôle de principal " + role));
+        absentIsFine(() -> call("DELETE", "/api/management/v1/principal-roles/" + enc(role), null, "deletion of principal role " + role));
     }
 
-    /** Les rôles de catalogue que porte un rôle de principal, sur le catalogue de graal. */
+    /** The catalog roles that a principal role carries, on graal's catalog. */
     public List<String> catalogRolesOf(String principalRole) {
         return names(call("GET", "/api/management/v1/principal-roles/" + enc(principalRole) + "/catalog-roles/" + enc(this.settings.catalog()),
-                null, "rôles de catalogue de " + principalRole), "roles");
+                null, "catalog roles of " + principalRole), "roles");
     }
 
     public void assignCatalogRole(String principalRole, String catalogRole) {
         ObjectNode body = JSON.createObjectNode();
         body.putObject("catalogRole").put("name", catalogRole);
         call("PUT", "/api/management/v1/principal-roles/" + enc(principalRole) + "/catalog-roles/" + enc(this.settings.catalog()), body,
-                "rôle de catalogue " + catalogRole + " donné à " + principalRole);
+                "catalog role " + catalogRole + " granted to " + principalRole);
     }
 
     public void revokeCatalogRole(String principalRole, String catalogRole) {
         call("DELETE", "/api/management/v1/principal-roles/" + enc(principalRole) + "/catalog-roles/" + enc(this.settings.catalog()) + "/" + enc(catalogRole),
-                null, "rôle de catalogue " + catalogRole + " retiré à " + principalRole);
+                null, "catalog role " + catalogRole + " removed from " + principalRole);
     }
 
-    /** Les principaux qui portent un rôle de principal. */
+    /** The principals that carry a principal role. */
     public List<String> principalsOf(String principalRole) {
-        return names(call("GET", "/api/management/v1/principal-roles/" + enc(principalRole) + "/principals", null, "principaux de " + principalRole), "principals");
+        return names(call("GET", "/api/management/v1/principal-roles/" + enc(principalRole) + "/principals", null, "principals of " + principalRole), "principals");
     }
 
     /**
-     * Crée le principal ; rend faux s'il existait déjà (409). Polaris rend des identifiants INTERNES à la
-     * création : ils ne servent à rien (authentification externe seule, jeton interne refusé) et ne sont
-     * ni gardés ni journalisés.
+     * Creates the principal; returns false if it already existed (409). Polaris returns INTERNAL credentials at
+     * creation: they are of no use (external authentication only, internal token refused) and are
+     * neither kept nor logged.
      */
     public boolean createPrincipal(String principal) {
         ObjectNode body = JSON.createObjectNode();
         body.putObject("principal").put("name", principal);
-        return created(() -> call("POST", "/api/management/v1/principals", body, "création du principal " + principal));
+        return created(() -> call("POST", "/api/management/v1/principals", body, "creation of principal " + principal));
     }
 
-    /** Supprime le principal (ses rôles partent avec lui) ; un principal absent n'est pas une erreur. */
+    /** Deletes the principal (its roles go with it); a missing principal is not an error. */
     public void deletePrincipal(String principal) {
         try {
-            call("DELETE", "/api/management/v1/principals/" + enc(principal), null, "suppression du principal " + principal);
+            call("DELETE", "/api/management/v1/principals/" + enc(principal), null, "deletion of principal " + principal);
         } catch (PolarisException e) {
             if (e.status() != 404) {
                 throw e;
@@ -322,24 +322,24 @@ public class PolarisClient {
         }
     }
 
-    /** Tous les principaux du realm. */
+    /** All the principals of the realm. */
     public List<String> principals() {
-        return names(call("GET", "/api/management/v1/principals", null, "principaux"), "principals");
+        return names(call("GET", "/api/management/v1/principals", null, "principals"), "principals");
     }
 
     public List<String> principalRolesOf(String principal) {
-        return names(call("GET", "/api/management/v1/principals/" + enc(principal) + "/principal-roles", null, "rôles de " + principal), "roles");
+        return names(call("GET", "/api/management/v1/principals/" + enc(principal) + "/principal-roles", null, "roles of " + principal), "roles");
     }
 
     public void assignPrincipalRole(String principal, String principalRole) {
         ObjectNode body = JSON.createObjectNode();
         body.putObject("principalRole").put("name", principalRole);
-        call("PUT", "/api/management/v1/principals/" + enc(principal) + "/principal-roles", body, "rôle " + principalRole + " donné à " + principal);
+        call("PUT", "/api/management/v1/principals/" + enc(principal) + "/principal-roles", body, "role " + principalRole + " granted to " + principal);
     }
 
     public void revokePrincipalRole(String principal, String principalRole) {
         call("DELETE", "/api/management/v1/principals/" + enc(principal) + "/principal-roles/" + enc(principalRole), null,
-                "rôle " + principalRole + " retiré à " + principal);
+                "role " + principalRole + " removed from " + principal);
     }
 
     // ── Plomberie ──────────────────────────────────────────────────────────────────────────────
@@ -439,7 +439,7 @@ public class PolarisClient {
             throw new PolarisException(operation, 503, e.getClass().getSimpleName() + ": " + e.getMessage());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new PolarisException(operation, 503, "interrompu");
+            throw new PolarisException(operation, 503, "interrupted");
         }
         if (r.statusCode() / 100 != 2) {
             throw new PolarisException(operation, r.statusCode(), r.body());

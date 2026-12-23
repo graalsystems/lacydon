@@ -72,49 +72,52 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
     private String authUrl;
 
     /**
-     * Origine a joindre pour les appels de SERVEUR A SERVEUR. Meme distinction que
-     * {@link #jwksEndpoint} : {@link #authUrl} <strong>identifie</strong> l'emetteur (elle est
-     * publique, elle sert de reference au {@code iss}), celle-ci dit par ou le processus
-     * <strong>joint</strong> Keycloak. Vide cote configuration ⇒ l'URL publique, donc le
-     * comportement d'avant.
+     * Origin to reach for SERVER TO SERVER calls. Same distinction as
+     * {@link #jwksEndpoint}: {@link #authUrl} <strong>identifies</strong> the issuer (it is
+     * public, it serves as the reference for {@code iss}), this one says through where the process
+     * <strong>reaches</strong> Keycloak. Empty in configuration ⇒ the public URL, hence the
+     * previous behavior.
      *
-     * <p>Le seul usage ici est l'echange {@code /realms/<realm>/broker/admin/token}, fait a
-     * CHAQUE requete d'un administrateur plateforme federe. Il passait par l'ingress public.</p>
+     * <p>The only use here is the {@code /realms/<realm>/broker/admin/token} exchange, done on
+     * EVERY request of a federated platform administrator. It went through the public ingress.</p>
      */
     @Value("${keycloak.backchannel-endpoint}")
     @Setter
     private String backchannelUrl;
 
     /**
-     * Client OIDC de la console. C'est LUI qui distingue un jeton d'utilisateur d'un jeton
-     * machine : {@code azp == uiClientId} ⇒ {@code AuthenticationType.USER}.
+     * OIDC client of the console. It is IT that distinguishes a user token from a machine
+     * token: {@code azp == uiClientId} ⇒ {@code AuthenticationType.USER}.
      *
-     * <p>La valeur etait ecrite en dur, {@code "graal-ui"}, alors que la meme notion existe en
-     * configuration sous {@code keycloak.ui-client-id} — et que c'est ELLE que le provisionnement
-     * utilise pour nommer le client qu'il cree dans chaque realm tenant
-     * ({@code KeycloakTenantIdentityAdapter}). Les deux ne pouvaient donc diverger qu'en silence :
-     * renommer le client par la configuration aurait fait passer TOUS les utilisateurs pour des
-     * machines. Symptome : {@code MISSING_OWNER} a chaque creation, et des droits evalues comme
-     * ceux d'un client. Aucun message n'aurait pointe la cause.</p>
+     * <p>The value was hardcoded, {@code "graal-ui"}, while the same notion exists in
+     * configuration under {@code keycloak.ui-client-id} — and it is THAT one that provisioning
+     * uses to name the client it creates in each tenant realm
+     * ({@code KeycloakTenantIdentityAdapter}). The two could therefore only diverge silently:
+     * renaming the client through configuration would have made ALL users pass for
+     * machines. Symptom: {@code MISSING_OWNER} on each creation, and permissions evaluated as
+     * those of a client. No message would have pointed to the cause.</p>
      */
     @Value("${keycloak.ui-client-id:graal-ui}")
     @Setter
     private String uiClientId;
 
     /**
-     * Client PUBLIC de la CLI (lot KG2b, ADR 0114 addendum : device flow seul, posé dans chaque realm de locataire). Son
-     * jeton est celui d'un UTILISATEUR, mais SEULEMENT sous {@value #CLI_PATH} (routes {@code me/*} du KDC géré) : partout
-     * ailleurs il reste un jeton CLIENT, sans affectation donc sans droit — un code d'appareil approuvé par erreur
-     * (hameçonnage du device flow) ne donne que ce que ces routes donnent. Vide : aucun client de CLI reconnu.
+     * PUBLIC client of the CLI (lot KG2b, ADR 0114 addendum: device flow only, set in each tenant realm). Its
+     * token is that of a USER, but ONLY under {@value #CLI_PATH} ({@code me/*} routes of the managed KDC): everywhere
+     * else it remains a CLIENT token, with no assignment hence no permission — a device code approved by mistake
+     * (device flow phishing) only gives what these routes give. Empty: no CLI client recognized.
      */
     @Value("${keycloak.cli-client-id:graal-cli}")
     @Setter
     private String cliClientId;
 
-    /** Le seul préfixe où un jeton de la CLI est celui d'un utilisateur. */
+    /** The only prefix where a CLI token is that of a user. */
     public static final String CLI_PATH = "/api/v1/kerberos/kdc/me/";
 
-    /** Sur le chemin BRUT, mêmes refus que la façade Iceberg : segment {@code .}/{@code ..}, barre double, caractère encodé. */
+    /**
+     * On the RAW path, same refusals as the Iceberg facade: {@code .}/{@code ..} segment, double slash, encoded
+     * character.
+     */
     public static boolean isCliPath(ServerWebExchange exchange) {
         String raw = exchange.getRequest().getURI().getRawPath();
         String path = exchange.getRequest().getPath().pathWithinApplication().value();
@@ -125,25 +128,25 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
     private List<String> issuers;
 
     /**
-     * Origine a interroger pour TELECHARGER les cles publiques (JWKS). Vide ⇒ on utilise
-     * {@code keycloak.auth-endpoint}, c'est-a-dire l'URL publique.
+     * Origin to query to DOWNLOAD the public keys (JWKS). Empty ⇒ we use
+     * {@code keycloak.auth-endpoint}, that is, the public URL.
      *
-     * <h2>Pourquoi cette distinction</h2>
-     * <p>Deux choses differentes portent le meme nom dans la configuration d'un OIDC : l'URL qui
-     * <strong>identifie</strong> l'emetteur ({@code iss}, figee par {@code KC_HOSTNAME}, publique,
-     * validee par {@link JwtMultiIssuersValidator}) et l'URL par laquelle le service
-     * <strong>joint</strong> Keycloak pour recuperer ses cles. En cluster, la seconde est un nom
-     * de service interne : le pod n'a aucune raison de sortir par l'ingress, de repasser par TLS
-     * public et par le DNS externe pour lire un document public de sa propre plateforme.</p>
+     * <h2>Why this distinction</h2>
+     * <p>Two different things bear the same name in the configuration of an OIDC: the URL that
+     * <strong>identifies</strong> the issuer ({@code iss}, fixed by {@code KC_HOSTNAME}, public,
+     * validated by {@link JwtMultiIssuersValidator}) and the URL through which the service
+     * <strong>reaches</strong> Keycloak to fetch its keys. In a cluster, the second is an internal
+     * service name: the pod has no reason to go out through the ingress, go through public TLS
+     * again and external DNS to read a public document of its own platform.</p>
      *
-     * <p>Quand elle est renseignee, on construit le decodeur avec
-     * {@code NimbusJwtDecoder.withJwkSetUri(...)} au lieu de {@code JwtDecoders.fromIssuerLocation(...)} :
-     * on saute la decouverte {@code /.well-known/openid-configuration}, dont le seul apport etait
-     * de verifier que l'emetteur annonce correspond — verification que
-     * {@link JwtMultiIssuersValidator} fait deja, et contre la liste des origines
-     * <strong>autorisees</strong>, ce qui est plus fort. Le chemin des cles,
-     * {@code /realms/<realm>/protocol/openid-connect/certs}, est stable depuis Keycloak 12 et
-     * inchange en 26.</p>
+     * <p>When it is set, the decoder is built with
+     * {@code NimbusJwtDecoder.withJwkSetUri(...)} instead of {@code JwtDecoders.fromIssuerLocation(...)}:
+     * we skip the {@code /.well-known/openid-configuration} discovery, whose only contribution was
+     * to check that the announced issuer matches — a check that
+     * {@link JwtMultiIssuersValidator} already does, and against the list of
+     * <strong>allowed</strong> origins, which is stronger. The path of the keys,
+     * {@code /realms/<realm>/protocol/openid-connect/certs}, has been stable since Keycloak 12 and is
+     * unchanged in 26.</p>
      */
     @Value("${keycloak.jwks-endpoint:}")
     @Setter
@@ -155,33 +158,33 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
     private Function<Authentication, Mono<Authentication>> customAuthenticationProvider;
 
     /**
-     * Authentification d'un jeton de run de la façade REST Iceberg (ADR 0029) : (locataire du chemin,
-     * jeton) → authentification de l'identité du job. {@code null} ⇒ un jeton de run est refusé.
+     * Authentication of a run token of the Iceberg REST facade (ADR 0029): (tenant of the path,
+     * token) → authentication of the job's identity. {@code null} ⇒ a run token is refused.
      */
     @Setter
     private java.util.function.BiFunction<String, String, Mono<Authentication>> runTokenAuthentication;
 
-    /** Préfixe d'un jeton de run ({@code RunTokens.PREFIX}). */
+    /** Prefix of a run token ({@code RunTokens.PREFIX}). */
     public static final String RUN_TOKEN_PREFIX = "grt1.";
 
     /**
-     * L'authentification d'une clé de projet de la passerelle LLM ({@code gk1.…}, ADR 0080) : locataire,
-     * clé → authentification. Posée par la chaîne de sécurité si le contexte {@code ai} est monté ; sans
-     * elle, toute clé est refusée.
+     * The authentication of an LLM gateway project key ({@code gk1.…}, ADR 0080): tenant,
+     * key → authentication. Set by the security chain if the {@code ai} context is mounted; without
+     * it, every key is refused.
      */
     @Setter
     private java.util.function.BiFunction<String, String, Mono<Authentication>> llmKeyAuthentication;
 
-    /** Préfixe d'une clé de projet de la passerelle LLM ({@code LlmKeys.PREFIX}). */
+    /** Prefix of an LLM gateway project key ({@code LlmKeys.PREFIX}). */
     public static final String LLM_KEY_PREFIX = "gk1.";
 
-    /** Le seul préfixe sous lequel une clé de passerelle est acceptée : l'API compatible OpenAI. */
+    /** The only prefix under which a gateway key is accepted: the OpenAI-compatible API. */
     public static final String LLM_KEY_PATH = "/api/v1/llm/v1/";
 
     /**
-     * Une clé de passerelle n'est lue que sous {@value #LLM_KEY_PATH}, sur le chemin BRUT : un segment
-     * {@code .}/{@code ..}, une barre double ou un caractère encodé la refusent (même règle que la façade
-     * Iceberg, revue du 2026-10-02, point 9).
+     * A gateway key is only read under {@value #LLM_KEY_PATH}, on the RAW path: a
+     * {@code .}/{@code ..} segment, a double slash or an encoded character refuse it (same rule as the Iceberg
+     * facade, review of 2026-10-02, point 9).
      */
     public static boolean isLlmKeyPath(ServerWebExchange exchange) {
         String raw = exchange.getRequest().getURI().getRawPath();
@@ -198,25 +201,25 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
     }
 
     /**
-     * Les routes de la façade Iceberg, sur le chemin BRUT (encodé) de la requête : {@code /iceberg/<locataire>/v1/...}.
-     * Un segment {@code .}/{@code ..}, une barre double, un {@code ;} (paramètre de matrice) ou un
-     * caractère encodé ({@code %2e}, {@code %2f}, {@code %69}…) ailleurs que dans le nom de table est
-     * refusé : un chemin qui commence par {@code /iceberg/} sans être routé vers la façade ne doit
-     * jamais recevoir l'authentification d'un jeton de run (revue du 2026-10-02, point 9).
+     * The routes of the Iceberg facade, on the RAW (encoded) path of the request: {@code /iceberg/<tenant>/v1/...}.
+     * A {@code .}/{@code ..} segment, a double slash, a {@code ;} (matrix parameter) or an
+     * encoded character ({@code %2e}, {@code %2f}, {@code %69}…) anywhere other than in the table name is
+     * refused: a path that starts with {@code /iceberg/} without being routed to the facade must
+     * never receive the authentication of a run token (review of 2026-10-02, point 9).
      */
     private static final java.util.regex.Pattern RUN_TOKEN_PATH =
             java.util.regex.Pattern.compile("^/iceberg/[A-Za-z0-9_-]+/v1/[A-Za-z0-9_./$%-]*$");
 
     /**
-     * Les routes du proxy MLflow qu'un run appelle avec son jeton (ADR 0042 §2) :
-     * {@code /mlflow/<locataire>/<projet>/api/2.0/mlflow/...} et {@code .../api/2.0/mlflow-artifacts/...}.
-     * Mêmes refus que pour la façade Iceberg. JAMAIS {@code /mlflow/<locataire>/<projet>/run-token} :
-     * un jeton de run n'en émet pas d'autre.
+     * The routes of the MLflow proxy that a run calls with its token (ADR 0042 §2):
+     * {@code /mlflow/<tenant>/<project>/api/2.0/mlflow/...} and {@code .../api/2.0/mlflow-artifacts/...}.
+     * Same refusals as for the Iceberg facade. NEVER {@code /mlflow/<tenant>/<project>/run-token}:
+     * a run token does not issue another one.
      */
     private static final java.util.regex.Pattern MLFLOW_RUN_TOKEN_PATH =
             java.util.regex.Pattern.compile("^/mlflow/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/api/2\\.0/mlflow(-artifacts)?/[A-Za-z0-9_./$%-]*$");
 
-    /** Les seuls endroits où un jeton de run est accepté : la façade REST Iceberg et le proxy MLflow. */
+    /** The only places where a run token is accepted: the Iceberg REST facade and the MLflow proxy. */
     public static boolean isRunTokenPath(ServerWebExchange exchange) {
         String raw = exchange.getRequest().getURI().getRawPath();
         String path = exchange.getRequest().getPath().pathWithinApplication().value();
@@ -227,9 +230,9 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
         if (RUN_TOKEN_PATH.matcher(raw).matches()) {
             head = raw.substring(0, raw.indexOf("/v1/") + 4);
         } else if (MLFLOW_RUN_TOKEN_PATH.matcher(raw).matches()) {
-            // Le proxy MLflow est AUSSI servi par l'ingress (le client mlflow des utilisateurs) ; un jeton
-            // de run, lui, n'y est accepté que depuis l'intérieur du cluster, comme sur la façade Iceberg
-            // (qui n'est pas servie par l'ingress du tout) : un jeton sorti d'un run ne sert pas d'Internet.
+            // The MLflow proxy is ALSO served by the ingress (the users' mlflow client); a run
+            // token, however, is only accepted there from inside the cluster, as on the Iceberg facade
+            // (which is not served by the ingress at all): a token taken out of a run is of no use from the Internet.
             var headers = exchange.getRequest().getHeaders();
             if (headers.containsHeader("X-Real-IP") || headers.containsHeader("X-Forwarded-For") || headers.containsHeader("Forwarded")) {
                 return false;
@@ -285,23 +288,23 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
     @Override
     public Mono<ReactiveAuthenticationManager> resolve(ServerWebExchange exchange) {
         return resolveRaw(exchange)
-                // AuthenticationWebFilter leve `IllegalStateException: No provider found for ...` (500)
-                // quand le resolveur OU le gestionnaire se terminent VIDES. Aucun des deux ne doit le
-                // faire : un vide devient un refus (401). Mesure : prod, 2026-11-01 19:36:59Z.
-                .switchIfEmpty(Mono.defer(() -> Mono.error(new BadCredentialsException("Aucun gestionnaire d'authentification"))))
+                // AuthenticationWebFilter throws `IllegalStateException: No provider found for ...` (500)
+                // when the resolver OR the manager complete EMPTY. Neither must
+                // do so: an empty becomes a refusal (401). Measured: prod, 2026-11-01 19:36:59Z.
+                .switchIfEmpty(Mono.defer(() -> Mono.error(new BadCredentialsException("No authentication manager"))))
                 .map(manager -> authentication -> manager.authenticate(authentication)
                         .switchIfEmpty(Mono.defer(() -> {
-                            log.warn("Authentification terminee sans resultat : refusee (401)");
-                            return Mono.error(new BadCredentialsException("Authentification impossible"));
+                            log.warn("Authentication completed with no result: refused (401)");
+                            return Mono.error(new BadCredentialsException("Authentication impossible"));
                         })));
     }
 
-    /** Le locataire, ou un refus 401 qui nomme la cause dans le journal (jamais le jeton). */
+    /** The tenant, or a 401 refusal that names the cause in the log (never the token). */
     private Mono<Tenant> tenantOrDeny(String tenantId, String lookup) {
         return this.idToTenant.apply(tenantId)
                 .switchIfEmpty(Mono.defer(() -> {
-                    log.warn("Locataire {} introuvable ({}) : authentification refusee", tenantId, lookup);
-                    return Mono.error(new BadCredentialsException("Locataire inconnu"));
+                    log.warn("Tenant {} not found ({}): authentication refused", tenantId, lookup);
+                    return Mono.error(new BadCredentialsException("Unknown tenant"));
                 }));
     }
 
@@ -331,8 +334,8 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
                 return Mono.error(SharedErrorCodes.UNKNOWN.wrapAsException());
             }
         } else {
-            // Spring Framework 7 : HttpHeaders n'implemente plus MultiValueMap,
-            // containsKey(Object) a disparu au profit de containsHeader(String).
+            // Spring Framework 7: HttpHeaders no longer implements MultiValueMap,
+            // containsKey(Object) disappeared in favor of containsHeader(String).
             if (!exchange.getRequest().getHeaders().containsHeader(TenantUtils.X_TENANT_ID)) {
                 log.info("Missing tenant header");
                 return Mono.error(SharedErrorCodes.UNKNOWN.wrapAsException());
@@ -341,26 +344,26 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
         }
         String authorization = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (authorization == null) {
-            log.warn("Requete authentifiee sans en-tete Authorization (locataire {}) : refusee", tenantId);
-            return Mono.error(new BadCredentialsException("En-tete Authorization absent"));
+            log.warn("Authenticated request without an Authorization header (tenant {}): refused", tenantId);
+            return Mono.error(new BadCredentialsException("Missing Authorization header"));
         }
         if (authorization.startsWith("Bearer " + RUN_TOKEN_PREFIX)) {
             if (this.runTokenAuthentication == null || !isRunTokenPath(exchange)) {
-                return Mono.just(authentication -> Mono.error(new BadCredentialsException("Jeton de run refuse ici")));
+                return Mono.just(authentication -> Mono.error(new BadCredentialsException("Run token refused here")));
             }
             String tenant = tenantId;
             return Mono.just(authentication -> authentication instanceof BearerTokenAuthenticationToken bearer
                     ? this.runTokenAuthentication.apply(tenant, bearer.getToken())
-                    : Mono.error(new BadCredentialsException("Jeton de run attendu")));
+                    : Mono.error(new BadCredentialsException("Run token expected")));
         }
         if (authorization.startsWith("Bearer " + LLM_KEY_PREFIX)) {
             if (this.llmKeyAuthentication == null || !isLlmKeyPath(exchange)) {
-                return Mono.just(authentication -> Mono.error(new BadCredentialsException("Clé de passerelle refusée ici")));
+                return Mono.just(authentication -> Mono.error(new BadCredentialsException("Gateway key refused here")));
             }
             String tenant = tenantId;
             return Mono.just(authentication -> authentication instanceof BearerTokenAuthenticationToken bearer
                     ? this.llmKeyAuthentication.apply(tenant, bearer.getToken())
-                    : Mono.error(new BadCredentialsException("Clé de passerelle attendue")));
+                    : Mono.error(new BadCredentialsException("Gateway key expected")));
         }
         if (authorization.startsWith("GRAAL-HMAC-SHA256") && this.customAuthenticationProvider != null) {
             return tenantOrDeny(tenantId, "HMAC").map(tenant -> new ConfigurableTenantReactiveAuthenticationManager(tenant, this.customAuthenticationProvider));
@@ -370,30 +373,30 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
     }
 
     /**
-     * Le gestionnaire d'authentification du locataire, depuis le cache <strong>quand le realm n'a
-     * pas change</strong>.
+     * The tenant's authentication manager, from the cache <strong>when the realm has not
+     * changed</strong>.
      *
-     * <h2>Le defaut corrige le 2026-09-26</h2>
-     * <p>Le cache etait un {@code CacheBuilder.newBuilder().build()} — <strong>sans expiration et
-     * sans invalidation</strong> — et la valeur mise dedans porte un {@code JwtDecoder} lie au NOM
-     * DU REALM. Un locataire supprime puis recree (nouveau realm, meme identifiant) continuait donc
-     * d'etre authentifie contre le realm <strong>disparu</strong>, et pour toute la duree de vie du
-     * processus :</p>
+     * <h2>The defect fixed on 2026-09-26</h2>
+     * <p>The cache was a {@code CacheBuilder.newBuilder().build()} — <strong>with no expiry and
+     * no invalidation</strong> — and the value put into it carries a {@code JwtDecoder} bound to the NAME
+     * OF THE REALM. A tenant deleted then recreated (new realm, same identifier) therefore kept
+     * being authenticated against the <strong>vanished</strong> realm, and for the whole lifetime of the
+     * process:</p>
      * <pre>
      *   500 AuthenticationServiceException: An error occurred while attempting to decode the Jwt:
      *   404 Not Found on GET "…/realms/energie-demo-6b9c7ae6…/protocol/openid-connect/certs":
      *   {"error":"Realm does not exist"}
      * </pre>
-     * <p>Mesure du 2026-09-26 : apres un {@code seed.py --reset --reset-locataire} suivi d'un
-     * re-seed, <strong>neuf etapes sur douze</strong> tombaient en 500 — sur un locataire pourtant
-     * cree deux secondes plus tot. Le seul remede etait de redemarrer {@code graal-api}.</p>
+     * <p>Measurement of 2026-09-26: after a {@code seed.py --reset --reset-tenant} followed by a
+     * re-seed, <strong>nine steps out of twelve</strong> fell with 500 — on a tenant that had nevertheless
+     * been created two seconds earlier. The only remedy was to restart {@code graal-api}.</p>
      *
-     * <p>C'est le pendant exact du defaut de cache deja corrige dans {@code TenantManager} (un
-     * locataire supprime restait authentifie 60 minutes) : le correctif d'alors invalidait le cache
-     * du registre, pas celui-ci. On ne fait donc plus confiance a la cle seule — on resout le
-     * locataire (lecture en memoire : {@code TenantManager} a son propre cache et les ponts de
-     * {@code TenantRegistryBridges} ne sortent plus en HTTP) et on <strong>compare le realm</strong>.
-     * Une entree dont le realm ne correspond plus est remplacee, pas reutilisee.</p>
+     * <p>It is the exact counterpart of the cache defect already fixed in {@code TenantManager} (a
+     * deleted tenant stayed authenticated for 60 minutes): the fix at the time invalidated the registry
+     * cache, not this one. We therefore no longer trust the key alone — we resolve the
+     * tenant (in-memory read: {@code TenantManager} has its own cache and the bridges of
+     * {@code TenantRegistryBridges} no longer go out over HTTP) and we <strong>compare the realm</strong>.
+     * An entry whose realm no longer matches is replaced, not reused.</p>
      */
     private TenantReactiveAuthenticationManager managerFor(String tenantId, Tenant tenant) {
         TenantReactiveAuthenticationManager cached = this.cache.getIfPresent(tenantId);
@@ -402,7 +405,7 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
             return cached;
         }
         if (cached != null) {
-            log.info("Le realm du locataire {} a change ({} -> {}) : le gestionnaire d'authentification est reconstruit",
+            log.info("The realm of tenant {} changed ({} -> {}): the authentication manager is rebuilt",
                     tenantId, cached.getTenant() == null ? null : cached.getTenant().getRealm(), tenant.getRealm());
         }
         // Check the token against the realm of the tenant or the admin tenant, depending of the issuer in the token
@@ -414,21 +417,21 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
     }
 
     /**
-     * USER si et seulement si le jeton vient du client de la console ({@code azp} = client UI) ;
-     * tout autre jeton — y compris une Application qui porte encore la revendication {@code user}
-     * — est un CLIENT (R2.1).
+     * USER if and only if the token comes from the console's client ({@code azp} = UI client);
+     * any other token — including an Application that still carries the {@code user} claim
+     * — is a CLIENT (R2.1).
      */
     static AuthenticationType authenticationTypeOf(Jwt jwt, String uiClientId) {
         return authenticationTypeOf(jwt, uiClientId, null);
     }
 
     /**
-     * {@code cliClientId} non nul : la requête vise une route {@code me/*} du KDC géré, où le client de la CLI vaut celui de
-     * la console ({@link #isCliPath}).
+     * Non-null {@code cliClientId}: the request targets a {@code me/*} route of the managed KDC, where the CLI client
+     * counts as that of the console ({@link #isCliPath}).
      */
     static AuthenticationType authenticationTypeOf(Jwt jwt, String uiClientId, String cliClientId) {
-        // `equals`, pas `equalsIgnoreCase` (revue du 2026-09-29) : un clientId Keycloak est sensible
-        // a la casse ; un client `GRAAL-UI` cree dans un realm de locataire serait sinon un USER.
+        // `equals`, not `equalsIgnoreCase` (review of 2026-09-29): a Keycloak clientId is
+        // case-sensitive; a `GRAAL-UI` client created in a tenant realm would otherwise be a USER.
         String azp = jwt.getClaimAsString("azp");
         return (uiClientId != null && uiClientId.equals(azp)) || (cliClientId != null && !cliClientId.isBlank() && cliClientId.equals(azp))
                 ? AuthenticationType.USER : AuthenticationType.CLIENT;
@@ -441,7 +444,7 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
     public Mono<ReactiveAuthenticationManager> doIt(String tenantId, boolean cliPath) {
         String cli = cliPath ? this.cliClientId : null;
         Mono<TenantReactiveAuthenticationManager> reactiveAuthenticationManagerMono =
-                tenantOrDeny(tenantId, "jeton").map(tenant -> managerFor(tenantId, tenant));
+                tenantOrDeny(tenantId, "token").map(tenant -> managerFor(tenantId, tenant));
 
         if (this.externalUserIdToUser != null) {
             return reactiveAuthenticationManagerMono
@@ -449,20 +452,20 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
                             authentication -> authenticationManager.authenticate(authentication)
                                     .flatMap(a -> {
                                         Jwt jwt = (Jwt) a.getPrincipal();
-                                        // Lot KG2b, revue sécurité du 2026-11-09 : hors des routes me/*, un jeton de la CLI
-                                        // est REFUSÉ (401), pas rabattu en CLIENT — une affectation au client « graal-cli »
-                                        // vaudrait sinon pour tous les jetons de la CLI du realm, hameçonnés compris.
+                                        // Lot KG2b, security review of 2026-11-09: outside the me/* routes, a CLI token
+                                        // is REFUSED (401), not downgraded to CLIENT — an assignment to the "graal-cli" client
+                                        // would otherwise apply to every CLI token of the realm, phished ones included.
                                         if (!cliPath && this.cliClientId != null && !this.cliClientId.isBlank()
                                                 && this.cliClientId.equals(jwt.getClaimAsString("azp"))) {
-                                            log.warn("Locataire {} : jeton de la CLI hors des routes /kerberos/kdc/me/* : refusé", tenantId);
-                                            return Mono.error(new BadCredentialsException("Jeton de la CLI refusé ici"));
+                                            log.warn("Tenant {}: CLI token used outside the /kerberos/kdc/me/* routes: refused", tenantId);
+                                            return Mono.error(new BadCredentialsException("CLI token refused here"));
                                         }
-                                        // R2.1 (revue du 2026-09-28) : la revendication `user` ne fait
-                                        // plus d'un jeton client un utilisateur. Une Application graal
-                                        // (client_credentials) portait un mappeur qui figeait `user` sur
-                                        // son CREATEUR, et heritait ainsi de tous ses droits. Elle est
-                                        // desormais un jeton CLIENT, verifie sous ses propres
-                                        // affectations (`client`, azp) : sans affectation, aucun droit.
+                                        // R2.1 (review of 2026-09-28): the `user` claim no
+                                        // longer makes a client token a user. A graal Application
+                                        // (client_credentials) carried a mapper that froze `user` to
+                                        // its CREATOR, and thus inherited all their permissions. It is
+                                        // now a CLIENT token, checked under its own
+                                        // assignments (`client`, azp): without an assignment, no permission.
                                         AuthenticationType authenticationType = authenticationTypeOf(jwt, this.uiClientId, cli);
                                         String subject = jwt.getSubject();
                                         String applicationUser = null;
@@ -510,21 +513,21 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
     }
 
     Mono<InternalAuthentication> getInternalAuthenticationForAdmin(String subject, String tenantId, AuthenticationType authenticationType, Jwt jwt) {
-        return tenantOrDeny(SharedConstants.ADMIN_TENANT, "locataire plateforme")
+        return tenantOrDeny(SharedConstants.ADMIN_TENANT, "platform tenant")
                 .flatMap(t -> this.externalUserIdToUser.apply(Tuples.of(t, subject))
-                        .switchIfEmpty(Mono.defer(() -> userNotFound(tenantId, "utilisateur plateforme (remote id)"))))
+                        .switchIfEmpty(Mono.defer(() -> userNotFound(tenantId, "platform user (remote id)"))))
                 .map(u -> new InternalAuthentication(tenantId, authenticationType, u, jwt, null, true, null));
     }
 
     Mono<InternalAuthentication> getInternalAuthenticationForUser(TenantReactiveAuthenticationManager authenticationManager, String applicationUser, String tenantId, AuthenticationType authenticationType, Jwt jwt, String subject) {
         if (applicationUser != null) {
             return this.userIdToUser.apply(Tuples.of(authenticationManager.getTenant(), applicationUser))
-                    .switchIfEmpty(Mono.defer(() -> userNotFound(tenantId, "utilisateur (id interne)")))
+                    .switchIfEmpty(Mono.defer(() -> userNotFound(tenantId, "user (internal id)")))
                     .map(u -> new InternalAuthentication(tenantId, authenticationType, u, jwt, null, false, null));
 
         } else {
             return this.externalUserIdToUser.apply(Tuples.of(authenticationManager.getTenant(), subject))
-                    .switchIfEmpty(Mono.defer(() -> userNotFound(tenantId, "utilisateur (remote id)")))
+                    .switchIfEmpty(Mono.defer(() -> userNotFound(tenantId, "user (remote id)")))
                     .map(u -> new InternalAuthentication(tenantId, authenticationType, u, jwt, null, false, null));
 
         }
@@ -532,13 +535,13 @@ public class TenantBasedReactiveAuthenticationManagerResolver implements Reactiv
 
 
     private static <T> Mono<T> userNotFound(String tenantId, String lookup) {
-        log.warn("Locataire {} : {} introuvable : authentification refusee", tenantId, lookup);
-        return Mono.error(new BadCredentialsException("Utilisateur inconnu"));
+        log.warn("Tenant {}: {} not found: authentication refused", tenantId, lookup);
+        return Mono.error(new BadCredentialsException("Unknown user"));
     }
 
     /**
-     * Ou telecharger les cles publiques du realm. Rendue visible pour le test : c'est une decision
-     * de configuration, pas un detail d'implementation.
+     * Where to download the realm's public keys. Made visible for the test: it is a configuration
+     * decision, not an implementation detail.
      */
     String jwkSetUri(String realm) {
         String origin = (this.jwksEndpoint == null || this.jwksEndpoint.isBlank())

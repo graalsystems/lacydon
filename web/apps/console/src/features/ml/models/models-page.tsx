@@ -9,9 +9,9 @@ import { formatRelative } from '@/lib/format';
 import { MODELS_PAGE_SIZE, modelHref, modelsHref, modelsQuery, type ContractModel } from './model-api';
 
 /**
- * Registre de modèles — liste (porting README #83 : **net-new**, le legacy n'a jamais eu d'écran sur
- * les 11 opérations du tag `model`). Au niveau du tenant, comme au contrat (`/models` n'est pas porté
- * par un projet — revue DM-08). `GET /models` est paginé (`ModelPage`) : pagination serveur.
+ * Model registry — list (README porting #83: **net-new**, the legacy never had a screen over
+ * the 11 operations of the `model` tag). At tenant level, as in the contract (`/models` is not carried
+ * by a project — review DM-08). `GET /models` is paginated (`ModelPage`): server-side pagination.
  */
 export function ModelsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -71,7 +71,7 @@ export function ModelsPage({ tenantId }: { tenantId: string }) {
         label: t('ml.models.new'),
         icon: PlusIcon,
         to: `${modelsHref(tenantId)}/new`,
-        // Un modèle appartient à un PROJET (ADR 0042 §1) : le droit est celui des expériences.
+        // A model belongs to a PROJECT (ADR 0042 §1): the permission is that of the experiments.
         permission: '/experiment/edit',
         resource: { type: 'tenant', id: tenantId },
       }}

@@ -7,8 +7,8 @@ import { RunComparePage } from '@/features/ml/experiments/run-compare-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * Comparaison de runs (acte 6). La sélection vit dans l'URL (`?runs=a,b` ; un emplacement libéré
- * s'écrit vide, `?runs=,b` — voir `compare-selection.ts`) : une comparaison se partage par un lien.
+ * Run comparison (act 6). The selection lives in the URL (`?runs=a,b`; a freed slot
+ * is written empty, `?runs=,b` — see `compare-selection.ts`): a comparison is shared with a link.
  */
 export const Route = createFileRoute('/$tenant/projects/$projectId/experiments/$experimentId/compare')({
   validateSearch: (search: Record<string, unknown>): { runs?: string } =>

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Serveur MCP graal — 134 outils adossés au contrat REST (127 par défaut, 7 destructifs sur option), deux agents intégrés, authentification par Application graal (client credentials par tenant).",
+  "description": "graal MCP server — 134 tools backed by the REST contract (127 by default, 7 destructive opt-in), two built-in agents, authentication through a graal Application (client credentials per tenant).",
   "bin": {
     "graal-mcp": "./dist/graal-mcp.mjs"
   },
@@ -22,8 +22,8 @@
     "test": "vitest run",
     "smoke": "node scripts/smoke.ts",
     "test:live": "GRAAL_MCP_LIVE=1 vitest run test/live.test.ts",
-    "test:live:securite": "GRAAL_MCP_LIVE_SECURITE=1 vitest run test/live-securite.test.ts",
-    "test:live:ia": "GRAAL_MCP_LIVE=1 vitest run test/live-ia.test.ts",
+    "test:live:security": "GRAAL_MCP_LIVE_SECURITY=1 vitest run test/live-security.test.ts",
+    "test:live:ia": "GRAAL_MCP_LIVE=1 vitest run test/live-ai.test.ts",
     "test:live:catalogue": "GRAAL_MCP_LIVE=1 vitest run test/live-catalog.test.ts"
   },
   "dependencies": {

@@ -5,7 +5,7 @@ import { ProjectCostsPage } from '@/features/admin/usage/usage-page';
 import { asPeriod, DEFAULT_PERIOD, type UsagePeriod } from '@/features/admin/usage/usage-model';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Coûts d'un projet (porting README #29) : `GET /costs?for=project&project=<id>`. */
+/** Costs of a project (porting README #29): `GET /costs?for=project&project=<id>`. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/costs')({
   validateSearch: (search: Record<string, unknown>): { period?: UsagePeriod } => {
     const period = asPeriod(search['period']);

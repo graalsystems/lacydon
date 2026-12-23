@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Import Oozie (ADR 0105, lot H5) : `POST /projects/{projectId}/imports/oozie`. Les champs saisis en texte
- * (`job.properties`, réécritures de chemins, bibliothèques) deviennent les tables du contrat ; le traducteur et ses refus
- * sont côté graal-api, la console n'interprète aucun XML.
+ * Oozie import (ADR 0105, lot H5): `POST /projects/{projectId}/imports/oozie`. The fields typed as text
+ * (`job.properties`, path rewrites, libraries) become the tables of the contract; the translator and its
+ * refusals are on the graal-api side, the console interprets no XML.
  */
 import { apiFetch } from '@graal/api';
 
@@ -35,9 +35,9 @@ export type OozieImportInput = {
 };
 
 /**
- * Lignes `clé=valeur` (format de `job.properties`) : `#` et `!` commencent un commentaire, les lignes vides sont
- * ignorées, le premier `=` (ou `:`) sépare, les blancs autour sont retirés. Une ligne sans séparateur est rendue en
- * erreur (son numéro), jamais ignorée en silence.
+ * `key=value` lines (format of `job.properties`): `#` and `!` start a comment, empty lines are
+ * ignored, the first `=` (or `:`) separates, surrounding blanks are removed. A line without a separator is
+ * reported as an error (its number), never silently ignored.
  */
 export function parseProperties(text: string): { values: Record<string, string>; invalid: number[] } {
   const values: Record<string, string> = {};
@@ -55,7 +55,7 @@ export function parseProperties(text: string): { values: Record<string, string>;
   return { values, invalid };
 }
 
-/** Lignes `ancien préfixe -> nouveau préfixe` (réécriture des chemins hdfs:// vers s3a://, plan de la copie H3). */
+/** `old prefix -> new prefix` lines (rewrite of hdfs:// paths to s3a://, copy plan H3). */
 export function parseRewrites(text: string): { values: Record<string, string>; invalid: number[] } {
   const values: Record<string, string> = {};
   const invalid: number[] = [];
@@ -77,7 +77,7 @@ export function parseRewrites(text: string): { values: Record<string, string>; i
 const nonEmpty = <T extends object>(value: T): T | undefined =>
   Object.keys(value).length > 0 ? value : undefined;
 
-/** Le corps du contrat : les tables vides ne partent pas. */
+/** The contract body: empty tables are not sent. */
 export function importBody(input: {
   workflowXml: string;
   coordinatorXml: string;

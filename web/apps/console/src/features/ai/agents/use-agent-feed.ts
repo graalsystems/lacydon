@@ -5,20 +5,20 @@ import { agentActivityQuery, agentKeys, type AgentEvent } from './agents-api';
 import { isTerminalStreamError, mergeEvents, readAgentStream, reconnectDelay } from './agent-stream';
 
 /**
- * `connecting` : premier essai du flux · `live` : flux ouvert · `polling` : flux tombé (ou refusé),
- * la liste est relue toutes les 5 s en attendant la reconnexion.
+ * `connecting`: first attempt of the stream · `live`: stream open · `polling`: stream down (or denied),
+ * the list is read again every 5 s while waiting for reconnection.
  */
 export type FeedMode = 'connecting' | 'live' | 'polling';
 
-/** Intervalle de relecture de la liste quand le flux SSE ne tient pas. */
+/** Re-read interval of the list when the SSE stream does not hold. */
 export const POLL_INTERVAL_MS = 5_000;
 const LIMIT = 50;
 
 /**
- * Fil d'activité des agents d'un projet : la liste (`GET /agent-activity`) pour l'historique, le
- * flux SSE pour le direct. Le flux tombé ne vide pas l'écran : on bascule sur la liste interrogée
- * toutes les 5 s et on retente le flux (2 s, 4 s… 30 s). Un refus définitif (403, 501) arrête les
- * reconnexions ; la liste, elle, porte alors l'état (accès refusé, fonction indisponible).
+ * Activity feed of a project's agents: the list (`GET /agent-activity`) for history, the
+ * SSE stream for live. A dropped stream does not empty the screen: we switch to the list polled
+ * every 5 s and retry the stream (2 s, 4 s… 30 s). A definitive refusal (403, 501) stops the
+ * reconnections; the list then carries the state (access denied, feature unavailable).
  */
 export function useAgentFeed(tenantId: string, projectId: string | undefined) {
   const queryClient = useQueryClient();
@@ -43,7 +43,7 @@ export function useAgentFeed(tenantId: string, projectId: string | undefined) {
         onOpen: () => {
           attempt = 0;
           setMode('live');
-          // Ce qui s'est passé pendant la coupure : relu une fois, puis le flux prend le relais.
+          // What happened during the outage: read once, then the stream takes over.
           void queryClient.invalidateQueries({ queryKey: agentKeys.activity(tenantId, filter) });
         },
         onEvent: (event) => setLive((current) => mergeEvents([event], current, LIMIT)),

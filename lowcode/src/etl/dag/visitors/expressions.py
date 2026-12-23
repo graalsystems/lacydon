@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Traduction de l'expression d'une colonne calculée (`ComputeParams.expression`).
+"""Translation of the expression of a computed column (`ComputeParams.expression`).
 
-L'expression est un arbre (colonne, littéral numérique, opération arithmétique) : chaque
-feuille passe par une porte de `codegen.py`, et la structure de l'arbre est la seule
-chose qui devient du code. Une colonne ne peut pas devenir un appel, un littéral ne peut
-pas fermer une chaîne.
+The expression is a tree (column, numeric literal, arithmetic operation): each
+leaf goes through a door of `codegen.py`, and the structure of the tree is the only
+thing that becomes code. A column cannot become a call, a literal cannot
+close a string.
 """
 
 from etl.dag.codegen import java_number, java_str, py_literal, py_str, sql_number
@@ -64,10 +64,10 @@ def java_expression(expression) -> str:
 
 
 def flink_expression(expression) -> str:
-    """Flink Table API : `$("a").times(lit(2))`.
+    """Flink Table API: `$("a").times(lit(2))`.
 
-    La division part d'un DOUBLE : en SQL Flink, `INT / INT` est une division ENTIÈRE,
-    là où Pandas et Spark rendent un décimal.
+    Division starts from a DOUBLE: in Flink SQL, `INT / INT` is an INTEGER division,
+    whereas Pandas and Spark return a decimal.
     """
     if isinstance(expression, ColumnExpression):
         return f"$({java_str(expression.name)})"
@@ -82,7 +82,7 @@ def flink_expression(expression) -> str:
 
 
 def polars_expression(expression) -> str:
-    """Polars : `(pl.col("a") * pl.lit(2))` ; `/` est une division décimale."""
+    """Polars: `(pl.col("a") * pl.lit(2))`; `/` is a decimal division."""
     if isinstance(expression, ColumnExpression):
         return f"pl.col({py_str(expression.name)})"
     if isinstance(expression, LiteralExpression):
@@ -93,8 +93,8 @@ def polars_expression(expression) -> str:
 
 
 def sql_expression(expression, quote) -> str:
-    """SQL (DuckDB) : `("a" * 2)` ; la division part d'un DOUBLE (décimale, comme
-    Pandas : en SQL, `INT / INT` peut être entière). `quote` = porte des identifiants."""
+    """SQL (DuckDB): `("a" * 2)`; division starts from a DOUBLE (decimal, like
+    Pandas: in SQL, `INT / INT` can be integer). `quote` = identifier door."""
 
     if isinstance(expression, ColumnExpression):
         return quote(expression.name)

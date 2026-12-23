@@ -15,16 +15,16 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 /**
- * Les workflows exécutés DANS graal-api (R2.3, ADR 0018), à la place d'{@code ArgoWorkflowSchedulerAdapter}
- * — qui créait par workflow un ServiceAccount ET un {@code ClusterRoleBinding} vers le ClusterRole
- * {@code edit} du cluster entier, et un CR Argo que le Role {@code graal-scheduler} ne permet pas.
+ * Workflows executed INSIDE graal-api (R2.3, ADR 0018), in place of {@code ArgoWorkflowSchedulerAdapter}
+ * — which created per workflow a ServiceAccount AND a {@code ClusterRoleBinding} to the ClusterRole
+ * {@code edit} of the whole cluster, and an Argo CR that the {@code graal-scheduler} Role does not allow.
  *
- * <p>Depuis le 2026-10-10 (registre F3.7), cet adaptateur ne fait plus qu'ACCEPTER un run : il valide
- * le graphe (400 {@code WORKFLOW_INVALID} ; depuis le 2026-10-19 tous les types d'étape du contrat sont pris en
- * charge), écrit le run {@code running} et réveille le moteur. L'exécution elle-même est celle de
- * {@link WorkflowEngine}, qui relit son état EN BASE à chaque tic : un redémarrage de graal-api ne fige
- * plus un workflow, et à deux répliques une seule l'exécute. Avant, elle vivait dans la mémoire de la
- * réplique qui avait accepté le run.
+ * <p>Since 2026-10-10 (register F3.7), this adapter does no more than ACCEPT a run: it validates
+ * the graph (400 {@code WORKFLOW_INVALID}; since 2026-10-19 all the step types of the contract are
+ * supported), writes the run as {@code running} and wakes up the engine. The execution itself is that of
+ * {@link WorkflowEngine}, which re-reads its state FROM THE DATABASE at each tick: a graal-api restart no
+ * longer freezes a workflow, and with two replicas only one executes it. Before, it lived in the memory of the
+ * replica that had accepted the run.
  */
 @Slf4j
 @Service
@@ -44,8 +44,8 @@ public class InProcessWorkflowSchedulerAdapter implements WorkflowSchedulerAdapt
 
     @Override
     public Mono<WorkflowRun> run(Tenant tenant, Workflow workflow, WorkflowRun workflowRun) {
-        // Validé AVANT d'accepter le run : un graphe invalide ou une étape non prise en charge
-        // répond à l'appelant (400 WORKFLOW_INVALID), au lieu d'échouer en silence.
+        // Validated BEFORE accepting the run: an invalid graph or an unsupported step
+        // answers the caller (400 WORKFLOW_INVALID), instead of failing silently.
         return Mono.fromCallable(() -> WorkflowDag.of(workflow))
                 .flatMap(dag -> {
                     workflowRun.setStatus("running");
@@ -57,22 +57,22 @@ public class InProcessWorkflowSchedulerAdapter implements WorkflowSchedulerAdapt
 
     @Override
     public Mono<Void> cleanForRun(Tenant tenant, Workflow workflow, WorkflowRun workflowRun) {
-        // Le moteur ne fait avancer que les runs `running` : une fois le statut écrit par l'appelant,
-        // plus rien n'est lancé. Les étapes EN COURS sont tuées ici.
-        // Le workflow dit quelles étapes sont des sous-workflows : leurs runs sont arrêtés aussi.
+        // The engine only moves `running` runs forward: once the status is written by the caller,
+        // nothing more is launched. The steps IN PROGRESS are killed here.
+        // The workflow says which steps are sub-workflows: their runs are stopped too.
         return this.engine.stop(tenant, workflow, workflowRun.getId())
                 .onErrorResume(e -> {
-                    log.warn("workflow run {} : étapes en cours non arrêtées ({})", workflowRun.getId(), e.getMessage());
+                    log.warn("workflow run {}: steps in progress not stopped ({})", workflowRun.getId(), e.getMessage());
                     return Mono.empty();
                 });
     }
 
     @Override
     public Mono<Void> cleanForWorkflow(Tenant tenant, Workflow workflow) {
-        // Les jobs bash GÉRÉS de ses étapes script (2026-10-19) partent avec le workflow.
+        // The MANAGED bash jobs of its script steps (2026-10-19) go away with the workflow.
         return this.engine.forget(tenant, workflow)
                 .onErrorResume(e -> {
-                    log.warn("workflow {} : jobs des étapes script non supprimés ({})", workflow.getId(), e.getMessage());
+                    log.warn("workflow {}: jobs of the script steps not deleted ({})", workflow.getId(), e.getMessage());
                     return Mono.empty();
                 });
     }

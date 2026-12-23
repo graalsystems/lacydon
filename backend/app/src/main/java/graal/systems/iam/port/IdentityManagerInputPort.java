@@ -30,6 +30,6 @@ public interface IdentityManagerInputPort {
 
     Mono<Identity> deleteIdentityById(Tenant tenant, String id);
 
-    /** Rotation du secret : vide si l'identite n'existe pas, sinon l'identite avec le NOUVEAU secret en clair. */
+    /** Secret rotation: empty if the identity does not exist, else the identity with the NEW secret in clear text. */
     Mono<Identity> rotateIdentitySecret(Tenant tenant, String id);
 }

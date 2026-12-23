@@ -55,8 +55,8 @@ public class R2dbcWorkflowRevisionRepositoryAdapterImpl implements WorkflowRevis
     @Override
     public Mono<Void> record(Tenant tenant, Workflow workflow, String author, Instant now) {
         String json = this.objectMapper.writeValueAsString(definition(workflow));
-        // Un numéro de plus que la dernière révision, et seulement si la définition a changé ; deux écritures
-        // simultanées : la seconde ne s'écrit pas (clé primaire), la suivante la rattrape.
+        // One number more than the last revision, and only if the definition changed; two simultaneous
+        // writes: the second is not written (primary key), the next one catches up.
         return this.databaseClient.sql("""
                         insert into s_system.workflow_revision (workflow_id, tenant_id, revision, created, author, name, tasks_count, definition)
                         select :workflow_id, :tenant_id, coalesce(max(r.revision), 0) + 1, :created, :author, :name, :tasks_count, :definition

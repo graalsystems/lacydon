@@ -30,13 +30,13 @@ import {
 const NONE = '__none__';
 
 /**
- * Section « Provisionnement SCIM » de la page des fournisseurs d'identité (ADR 0121, §6) — Tenant Administrator
- * seulement (`/tenant/admin`) : sans ce droit, la section n'existe pas (et `GET /scim/configuration` n'est pas
- * demandé). Un 403 malgré tout est dit en une ligne ; un 501 `feature_disabled` dit « désactivé sur cette
- * installation ».
+ * "SCIM provisioning" section of the identity providers page (ADR 0121, §6) — Tenant Administrator
+ * only (`/tenant/admin`): without this permission, the section does not exist (and `GET /scim/configuration`
+ * is not requested). A 403 nonetheless is stated in one line; a 501 `feature_disabled` says "disabled on this
+ * installation".
  *
- * Le jeton n'est montré qu'UNE fois, dans l'état local de cette section : ni URL, ni cache, ni stockage. Ensuite,
- * seuls ses quatre derniers caractères (`token_last4`).
+ * The token is only shown ONCE, in the local state of this section: neither URL, nor cache, nor storage.
+ * Afterwards, only its last four characters (`token_last4`).
  */
 export function ScimProvisioningSection({
   tenantId,
@@ -138,7 +138,7 @@ function ScimConfigurationView({
   const queryClient = useQueryClient();
   const key = scimKeys.configuration(tenantId);
   const now = new Date();
-  // Le jeton, en clair, le temps d'UN affichage : jamais dans le cache (la mutation ne rend que la configuration).
+  // The clear-text token, for ONE display: never cached (the mutation only returns the configuration).
   const [revealed, setRevealed] = useState<string | undefined>(undefined);
   const [confirm, setConfirm] = useState<'rotate' | 'disarm' | undefined>(undefined);
   const armed = configuration.armed;
@@ -188,7 +188,7 @@ function ScimConfigurationView({
 
   const linkable = linkableProviders(providers);
   const linked = configuration.identity_provider_id;
-  // Un IdP lié puis retiré de la liste reste nommé : la valeur courante a toujours son entrée.
+  // An IdP linked then removed from the list stays named: the current value always has its entry.
   const options = [
     ...linkable.map((provider) => ({ value: provider.id ?? '', label: provider.name ?? provider.id ?? '' })),
     ...(linked && !linkable.some((provider) => provider.id === linked)

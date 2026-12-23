@@ -62,14 +62,17 @@ public class EventManager implements EventManagerInputPort {
     private final UsageRepositoryAdapter usageRepositoryAdapter;
     private final NotificationRepositoryAdapter notificationRepositoryAdapter;
     private final RbacService rbacService;
-    /** Lot L5 (2026-10-21) : durée des runs terminés. Absent si {@code graal.metrics.runs.enabled=false} (ou en test). */
+    /**
+     * Lot L5 (2026-10-21): duration of finished runs.
+     * Absent if {@code graal.metrics.runs.enabled=false} (or in tests).
+     */
     @Autowired(required = false)
     private RunSlaMetrics slaMetrics;
-    /** Lot L07 : lignage, qualité et catalogue en fin de run (artefacts relus dans le journal). */
+    /** Lot L07: lineage, quality and catalog at the end of a run (artifacts read back from the log). */
     private final graal.systems.system.port.LineageManagerInputPort lineageManagerInputPort;
-    /** Lot L07 (F2.4) : la fin d'un run d'aperçu. */
+    /** Lot L07 (F2.4): the end of a preview run. */
     private final graal.systems.system.port.LowCodePreviewManagerInputPort lowCodePreviewManagerInputPort;
-    /** Lots L3 et L4 : fin du journal et rapport d'exécution conservés en base à la fin du run. */
+    /** Lots L3 and L4: end of the log and execution report kept in the database at the end of the run. */
     private final graal.systems.system.port.RunRetentionManagerInputPort runRetentionManagerInputPort;
 
     public static long computeUsageForDuration(Duration duration) {
@@ -78,7 +81,7 @@ public class EventManager implements EventManagerInputPort {
 
     public static Map<String, Integer> getInstanceTypes(Job job) {
         if (job.getOptions() instanceof SqlOptions) {
-            // F3.3 (lot L05) : un job SQL tourne dans graal-api et dans le moteur, aucun pod à facturer.
+            // F3.3 (lot L05): a SQL job runs in graal-api and in the engine, no pod to bill.
             return new HashMap<>();
         }
         if (DistributedTraining.isDistributed(job.getOptions())) {
@@ -87,40 +90,40 @@ public class EventManager implements EventManagerInputPort {
         Map<String, Integer> list = new HashMap<>();
         list.put(job.getOptions().getInstanceType(), 1);
 
-        // S0 : switch à patrons (avant-première JDK 17) réécrit en instanceof, même ordre de test.
+        // S0: pattern switch (JDK 17 preview) rewritten as instanceof, same test order.
         Object jobOptions = job.getOptions();
         if (jobOptions instanceof DaskOptions) {
-            // Dask LOCAL (D1, v1.1) : un seul pod, celui d'instanceType, déjà compté plus haut.
+            // Dask LOCAL (D1, v1.1): a single pod, that of instanceType, already counted above.
         } else if (jobOptions instanceof FlinkOptions || jobOptions instanceof BeamOptions) {
-            // Flink LOCAL (ADR 0044) : un seul pod, celui d'instanceType, déjà compté plus haut. En cluster
-            // STANDALONE (et Beam sur FlinkRunner) : + le JobManager et les TaskManagers du run.
+            // Flink LOCAL (ADR 0044): a single pod, that of instanceType, already counted above. In a STANDALONE
+            // cluster (and Beam on FlinkRunner): + the JobManager and the TaskManagers of the run.
             try {
                 FlinkClusterSpec.of(job.getOptions()).ifPresent(spec -> {
                     list.compute(spec.jobManagerInstanceType(), (k, n) -> zeroIfNull(n) + 1);
                     list.compute(spec.taskManagerInstanceType(), (k, n) -> zeroIfNull(n) + spec.taskManagers());
                 });
             } catch (IllegalArgumentException ignored) {
-                // number_task_managers illisible : refusé à la création ; un job écrit avant reste en local.
+                // number_task_managers unreadable: refused at creation; a job written before stays local.
             }
         } else if (jobOptions instanceof SparkOptions o) {
-            // Spark LOCAL (D1, 2026-09-29) : un seul pod, celui d'instanceType, déjà compté plus haut.
-            // Spark DISTRIBUÉ (numberExecutors >= 2, 2026-10-10, ADR 0047) : les workers existent, ils se
-            // facturent à la taille de executorInstanceType (à défaut instanceType), plafonnés comme à
-            // l'exécution (SparkDistributedMode). Le master, de taille fixe, n'est pas facturé.
-            // Compté plus bas, par la spec partagée (SparkClusterSpec).
+            // Spark LOCAL (D1, 2026-09-29): a single pod, that of instanceType, already counted above.
+            // DISTRIBUTED Spark (numberExecutors >= 2, 2026-10-10, ADR 0047): the workers exist, they are
+            // billed at the size of executorInstanceType (failing that instanceType), capped as at
+            // execution (SparkDistributedMode). The master, of fixed size, is not billed.
+            // Counted below, by the shared spec (SparkClusterSpec).
         } else if (jobOptions instanceof RayOptions) {
-            // Ray LOCAL (D1, v1.1) : un seul pod, celui d'instanceType, déjà compté plus haut.
+            // Ray LOCAL (D1, v1.1): a single pod, that of instanceType, already counted above.
         }
-        // Spark distribué : spark, et depuis l'ADR 0105 (lot H7) hive et apachesqoop — la MÊME spec que les quotas.
+        // Distributed Spark: spark, and since ADR 0105 (lot H7) hive and apachesqoop — the SAME spec as the quotas.
         graal.systems.system.SparkClusterSpec.of(job.getOptions())
                 .ifPresent(spec -> list.compute(spec.executorInstanceType(), (k, n) -> zeroIfNull(n) + spec.executors()));
         return list;
     }
 
     /**
-     * TensorFlow, PyTorch, XGBoost, MXNet (ADR 0048) : UN Job indexé de {@code pods} pods, tous au type
-     * d'instance des membres (à défaut, {@code instanceType}). On facture ce qui tourne : ni maître ni
-     * serveur à part, et le pod principal n'est pas compté une seconde fois.
+     * TensorFlow, PyTorch, XGBoost, MXNet (ADR 0048): ONE indexed Job of {@code pods} pods, all of the members'
+     * instance type (failing that, {@code instanceType}). We bill what runs: no separate master or
+     * server, and the main pod is not counted a second time.
      */
     static Map<String, Integer> distributedInstanceTypes(Options options) {
         Map<String, Integer> list = new HashMap<>();
@@ -129,7 +132,7 @@ public class EventManager implements EventManagerInputPort {
             String type = training.instanceType() != null ? training.instanceType() : options.getInstanceType();
             list.put(type, training.pods());
         } catch (IllegalArgumentException e) {
-            // Un job stocké avant la borne de numberReplicas : son pod principal, comme avant.
+            // A job stored before the numberReplicas bound: its main pod, as before.
             list.put(options.getInstanceType(), 1);
         }
         return list;
@@ -160,10 +163,10 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * Les résultats qu'un run a publiés (ligne {@code GRAAL_RUN_RESULTS} de son journal, relue par
-     * l'ordonnanceur à la fin du Job : dbt, dask) passent de l'événement de fin aux métadonnées du run,
-     * sous {@code results} — lisibles par {@code GET /jobs/{id}/runs/{id}}, sans opération de contrat
-     * nouvelle. Visible pour les tests.
+     * The results a run published (the {@code GRAAL_RUN_RESULTS} line of its log, read back by
+     * the scheduler at the end of the Job: dbt, dask) move from the end event to the run metadata,
+     * under {@code results} — readable through {@code GET /jobs/{id}/runs/{id}}, without a new contract
+     * operation. Visible for tests.
      */
     static void copyResults(Event event, JobRun run) {
         Object results = event.getMetadata() == null ? null : event.getMetadata().any().get(RUN_RESULTS);
@@ -176,7 +179,7 @@ public class EventManager implements EventManagerInputPort {
         run.getMetadata().set(RUN_RESULTS, results);
     }
 
-    /** Retire de l'événement les artefacts du run (lot L07) et les rend ; {@code null} s'il n'y en a pas. */
+    /** Removes the run artifacts (lot L07) from the event and returns them; {@code null} if there are none. */
     @SuppressWarnings("unchecked")
     static Map<String, Object> takeArtifacts(Event event) {
         if (event.getMetadata() == null) {
@@ -187,8 +190,8 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * Lots L3 et L4 : retire de l'événement la fin du journal et le rapport d'exécution (gros : ils ne sont pas
-     * rangés avec l'événement) ; {@code [journal, rapport]}, chacun {@code null} s'il manque.
+     * Lots L3 and L4: removes the end of the log and the execution report from the event (large: they are not
+     * stored with the event); {@code [log, report]}, each {@code null} if missing.
      */
     @SuppressWarnings("unchecked")
     static Object[] takeRetained(Event event) {
@@ -200,7 +203,10 @@ public class EventManager implements EventManagerInputPort {
         return new Object[]{journal instanceof String s ? s : null, report instanceof Map<?, ?> m ? (Map<String, Object>) m : null};
     }
 
-    /** Lots L3 et L4 : à la fin du run seulement, isolé comme les autres effets (un échec ne touche pas le statut). */
+    /**
+     * Lots L3 and L4: at the end of the run only, isolated like the other effects (a failure
+     * does not touch the status).
+     */
     @SuppressWarnings("unchecked")
     private Mono<Void> recordRetained(Tenant tenant, Event event, JobRun run, Object[] retained) {
         if (!(COMPLETE.equalsIgnoreCase(event.getType()) || FAILED.equalsIgnoreCase(event.getType()))
@@ -215,9 +221,9 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * Lot L07 : ce que le run a déclaré (lignage OpenLineage, rapport qualité, aperçu) part à son
-     * stockage, à la fin du run seulement. Isolé comme les autres effets : un échec ne touche ni le
-     * statut du run ni l'usage facturé.
+     * Lot L07: what the run declared (OpenLineage lineage, quality report, preview) goes to its
+     * storage, at the end of the run only. Isolated like the other effects: a failure touches neither the
+     * run status nor the billed usage.
      */
     private Mono<Void> recordArtifacts(Tenant tenant, Event event, Job job, JobRun run, Map<String, Object> artifacts) {
         if (!(COMPLETE.equalsIgnoreCase(event.getType()) || FAILED.equalsIgnoreCase(event.getType()))) {
@@ -231,9 +237,9 @@ public class EventManager implements EventManagerInputPort {
                     log.error("Can not record the preview of a run", t);
                     return Mono.empty();
                 });
-        // 2026-10-19 : la fin de TOUT run passe par le lignage, artefacts ou non — c'est lui qui demande la
-        // synchronisation du catalogue avec Iceberg (une table écrite par Trino, Spark ou PyIceberg, sans
-        // ligne GRAAL_OPENLINEAGE, n'entrait jamais au catalogue). Sans artefact, il n'écrit rien d'autre.
+        // 2026-10-19: the end of EVERY run goes through lineage, artifacts or not — it is what requests the
+        // synchronization of the catalog with Iceberg (a table written by Trino, Spark or PyIceberg, without a
+        // GRAAL_OPENLINEAGE line, never entered the catalog). Without an artifact, it writes nothing else.
         return Mono.when(previewDone, Mono.defer(() -> this.lineageManagerInputPort.recordRun(tenant, job, run, event.getType(),
                         artifacts == null ? Map.of() : artifacts))
                 .onErrorResume(t -> {
@@ -243,8 +249,8 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * ADR 0111 : la durée du run, calculée par le SERVEUR à la fin (démarrage effectif, à défaut création, jusqu'à
-     * l'heure de l'événement), rangée dans {@code metadata.duration_seconds}. Visible pour les tests.
+     * ADR 0111: the run duration, computed by the SERVER at the end (effective start, failing that creation, up to
+     * the time of the event), stored in {@code metadata.duration_seconds}. Visible for tests.
      */
     static void copyDuration(Event event, JobRun run, Instant now) {
         if (!RunStatuses.isFinishingEvent(event.getType())) {
@@ -269,8 +275,8 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * ADR 0111 : les mesures du run, à la fin GARDÉE seulement : celles de la plateforme (durée, attente, coeur-heures,
-     * Gio-heures) puis celles que le run a déclarées (jamais un nom {@code run.*}). Isolé comme les autres effets.
+     * ADR 0111: the run measurements, at the KEPT end only: those of the platform (duration, wait, core-hours,
+     * GiB-hours) then those the run declared (never a {@code run.*} name). Isolated like the other effects.
      */
     private Mono<Void> recordMeasures(Tenant tenant, Event event, Job job, JobRun run, Map<String, Object> artifacts, Instant now) {
         if (!(COMPLETE.equalsIgnoreCase(event.getType()) || FAILED.equalsIgnoreCase(event.getType()))) {
@@ -316,13 +322,13 @@ public class EventManager implements EventManagerInputPort {
                 });
     }
 
-    /** La clé des résultats d'un run, dans l'événement de fin et dans le run. */
+    /** The key of a run's results, in the end event and in the run. */
     static final String RUN_RESULTS = "results";
 
     /**
-     * ADR 0097 : la fin RÉUSSIE d'un run de construction d'image épingle l'image produite dans sa version. Par
-     * fournisseur (le domaine des runtimes dépend du gestionnaire de jobs, qui dépend de celui-ci), facultatif ;
-     * isolé comme les autres effets.
+     * ADR 0097: the SUCCESSFUL end of an image build run pins the produced image in its version. By
+     * provider (the runtimes domain depends on the job manager, which depends on this one), optional;
+     * isolated like the other effects.
      */
     private org.springframework.beans.factory.ObjectProvider<graal.systems.system.port.RuntimeBuildResultsPort> runtimeBuildResults;
 
@@ -350,8 +356,8 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * Les métriques de fin de run ({@code graal.runs.finished}, {@code .duration}, {@code .queue}). Par
-     * setter et facultatif : les tests construisent ce gestionnaire avec ses arguments positionnels.
+     * The end-of-run metrics ({@code graal.runs.finished}, {@code .duration}, {@code .queue}). Through a
+     * setter and optional: the tests build this manager with its positional arguments.
      */
     private RunMetrics runMetrics = new RunMetrics(null);
 
@@ -360,7 +366,7 @@ public class EventManager implements EventManagerInputPort {
         this.runMetrics = new RunMetrics(meterRegistry);
     }
 
-    /** Le span {@code graal.trace.run.event} ; facultatif (tests construits à la main : aucun span). */
+    /** The {@code graal.trace.run.event} span; optional (hand-built tests: no span). */
     private ObservationRegistry observationRegistry = ObservationRegistry.NOOP;
 
     @Autowired(required = false)
@@ -369,10 +375,10 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * La fin d'un run, comptée UNE fois : {@link #createEvent} n'arrive ici que si l'événement vient
-     * d'être inséré ({@code createUniqueEventForObjectTypeAndId}) — le doublon d'un second watcher, ou
-     * d'un rejeu, s'arrête avant. Durée : de la création du run à l'événement de fin ; attente : de la
-     * création à l'événement {@code started}, s'il existe. Ne fait jamais échouer l'événement.
+     * The end of a run, counted ONCE: {@link #createEvent} only gets here if the event has just
+     * been inserted ({@code createUniqueEventForObjectTypeAndId}) — the duplicate from a second watcher, or
+     * from a replay, stops earlier. Duration: from the creation of the run to the end event; wait: from
+     * creation to the {@code started} event, if it exists. Never makes the event fail.
      */
     Mono<Void> recordFinished(Tenant tenant, Event event, Job job, JobRun run) {
         if (!(COMPLETE.equalsIgnoreCase(event.getType()) || FAILED.equalsIgnoreCase(event.getType()))) {
@@ -387,7 +393,7 @@ public class EventManager implements EventManagerInputPort {
                 .map(Optional::of)
                 .defaultIfEmpty(Optional.empty())
                 .onErrorResume(t -> {
-                    log.warn("Run {} : début introuvable pour la métrique d'attente ({})", event.getObjectId(), t.toString());
+                    log.warn("Run {}: start not found for the wait time metric ({})", event.getObjectId(), t.toString());
                     return Mono.just(Optional.empty());
                 })
                 .doOnNext(started -> this.runMetrics.finished(RunMetrics.type(job), status, run.getCreated(), started.orElse(null), ended))
@@ -401,9 +407,9 @@ public class EventManager implements EventManagerInputPort {
                 .flatMap(a -> {
                     InternalAuthentication authentication = (InternalAuthentication) a;
 
-                    // Seul l'appel INTERNE de la plateforme écrit un événement de run (2026-10-03) : avant,
-                    // tout jeton machine du realm admin passait, rôle platform-admin ou non (même faiblesse
-                    // que le catalogue des runtimes).
+                    // Only the platform's INTERNAL call writes a run event (2026-10-03): before,
+                    // any machine token of the admin realm passed, platform-admin role or not (same weakness
+                    // as the runtimes catalog).
                     return this.rbacService.isPlatformAdministrator()
                             .flatMap(admin -> admin ? createEvent(tenant, event)
                                     : Mono.<Event>error(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException()));
@@ -411,8 +417,8 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * Un événement de RUN est observé ({@code graal.trace.run.event}) : son type en attribut faible
-     * cardinalité, le run et le locataire en attributs du span. Les autres passent tels quels.
+     * A RUN event is observed ({@code graal.trace.run.event}): its type as a low-cardinality
+     * attribute, the run and the tenant as span attributes. The others pass through as is.
      */
     private Mono<Event> createEvent(Tenant tenant, Event event) {
         if (!"run".equalsIgnoreCase(event.getObjectType())) {
@@ -427,8 +433,8 @@ public class EventManager implements EventManagerInputPort {
 
     private Mono<Event> recordEvent(Tenant tenant, Event event) {
         log.debug("Create event {} for {}/{}", event, tenant.getName(), tenant.getId());
-        // Les artefacts d'un run (lignage, qualité, aperçu ; lot L07) ne sont PAS rangés avec
-        // l'événement : ils vont à leur propre stockage (processEvent), l'événement reste léger.
+        // The artifacts of a run (lineage, quality, preview; lot L07) are NOT stored with
+        // the event: they go to their own storage (processEvent), the event stays light.
         Map<String, Object> artifacts = takeArtifacts(event);
         Object[] retained = takeRetained(event);
         return this.eventRepositoryAdapter.createUniqueEventForObjectTypeAndId(tenant, event)
@@ -445,39 +451,39 @@ public class EventManager implements EventManagerInputPort {
                                 .flatMap(job -> this.jobRepositoryAdapter.findRunByJobIdAndRunId(tenant, jobId, objectId)
                                         .flatMap(run -> {
                                             if (rewritesTerminal(run.getStatus(), status)) {
-                                                // ADR 0085 : un run FINI ne se réécrit pas — ni statut, ni usage,
-                                                // ni notification. L'événement reste dans la frise.
-                                                log.info("Run {}/{} déjà {} : événement {} (statut {}) sans effet",
+                                                // ADR 0085: a FINISHED run is not rewritten — no status, no usage,
+                                                // no notification. The event stays in the timeline.
+                                                log.info("Run {}/{} already {}: event {} (status {}) has no effect",
                                                         jobId, objectId, run.getStatus(), event.getType(), status);
                                                 return Mono.empty();
                                             }
                                             String before = run.getStatus();
-                                            // 2026-11-26 : le statut terminal n'est posé QUE par l'événement qui finit le run,
-                                            // celui qui porte ses résultats, artefacts et raison (statusOf).
+                                            // 2026-11-26: the terminal status is set ONLY by the event that finishes the run,
+                                            // the one that carries its results, artifacts and reason (statusOf).
                                             run.setStatus(statusOf(event.getType(), status, before));
                                             run.setUpdated(now);
                                             markStarted(event, run, now);
                                             copyResults(event, run);
                                             copyDuration(event, run, now);
-                                            // #1048 : la raison NOMMÉE d'un échec (durée max, Kerberos, device) lisible sur le run.
+                                            // #1048: the EXPLICIT reason for a failure (max duration, Kerberos, device) readable on the run.
                                             graal.systems.system.RunFailures.copy(event, run);
-                                            // ADR 0071, addendum du 2026-11-04 : le résultat (nettoyé) d'un run de test de
-                                            // connexion, écrit avec le statut terminal ; le gestionnaire du test le relit.
-                                            // ADR 0114, K4 : sans ligne de sonde, la raison Kerberos NOMMÉE de l'échec.
+                                            // ADR 0071, addendum of 2026-11-04: the (cleaned) result of a connection test
+                                            // run, written with the terminal status; the test manager reads it back.
+                                            // ADR 0114, K4: without a probe line, the EXPLICIT Kerberos reason for the failure.
                                             graal.systems.system.ConnectionTestRuns.copyResult(artifacts, run,
                                                     event.getMetadata() == null ? null : event.getMetadata().any().get("reason"));
                                             boolean finishing = RunStatuses.isFinishingEvent(event.getType());
-                                            // Revue sécurité (2026-10-19) : UNE instruction conditionnelle décide.
-                                            // Un run déjà FINI (finished_at posé) ne se réécrit plus, même au même
-                                            // statut : un device qui renvoie « complete » N fois (nouvel id, nouvel
-                                            // at) ne relance ni résultats, ni usage, ni onSuccess, ni déclencheurs ;
-                                            // deux répliques qui traitent deux événements de fin n'en gagnent qu'un.
-                                            // La séquence du watcher (prestop, statut non terminal, puis complete) passe :
-                                            // prestop ne finit pas le run.
+                                            // Security review (2026-10-19): ONE conditional statement decides.
+                                            // A run already FINISHED (finished_at set) is not rewritten anymore, even to the same
+                                            // status: a device that sends "complete" N times (new id, new
+                                            // at) reruns neither results, usage, onSuccess nor triggers;
+                                            // two replicas processing two end events win only one of them.
+                                            // The watcher's sequence (prestop, non-terminal status, then complete) passes:
+                                            // prestop does not finish the run.
                                             return this.jobRepositoryAdapter.transitionRun(tenant, job, run, finishing)
                                                     .flatMap(written -> {
                                                         if (!written) {
-                                                            log.info("Run {}/{} déjà fini (ou {}) : événement {} (statut {}) sans effet",
+                                                            log.info("Run {}/{} already finished (or {}): event {} (status {}) has no effect",
                                                                     jobId, objectId, before, event.getType(), status);
                                                             return Mono.<Object>empty();
                                                         }
@@ -510,15 +516,15 @@ public class EventManager implements EventManagerInputPort {
                                 .flatMap(workflow -> this.workflowRepositoryAdapter.findRunByWorkflowIdAndRunId(tenant, workflowId, objectId)
                                         .flatMap(run -> {
                                             if (rewritesTerminal(run.getStatus(), status)) {
-                                                log.info("Run de workflow {}/{} déjà {} : événement {} (statut {}) sans effet",
+                                                log.info("Workflow run {}/{} already {}: event {} (status {}) has no effect",
                                                         workflowId, objectId, run.getStatus(), event.getType(), status);
                                                 return Mono.empty();
                                             }
                                             run.setStatus(status);
                                             run.setUpdated(now);
-                                            // Mono.when + un onErrorResume par effet, comme processEvent : un Mono.zip de
-                                            // Mono<Void> s'arrêtait au premier vide et ANNULAIT l'autre effet — l'alerte
-                                            // (on_failure) d'un workflow ne partait pas (2026-10-10, registre F3.10).
+                                            // Mono.when + one onErrorResume per effect, like processEvent: a Mono.zip of
+                                            // Mono<Void> stopped at the first empty one and CANCELED the other effect — a workflow's
+                                            // alert (on_failure) did not go out (2026-10-10, registry F3.10).
                                             return this.workflowRepositoryAdapter.updateRun(tenant, workflow, run)
                                                     .then(Mono.when(
                                                             createWorkflowNotification(event, tenant, workflow, run)
@@ -540,13 +546,16 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * Le statut qu'un événement de run écrit (2026-11-26) : un statut TERMINAL n'est écrit que par un événement qui FINIT
-     * le run ({@link RunStatuses#FINISHING_EVENTS}), parce que c'est lui qui porte les résultats ({@code GRAAL_RUN_RESULTS}),
-     * les artefacts (résultat d'un test de connexion) et la raison d'un échec, écrits par la MÊME mise à jour
-     * ({@code transitionRun}). Un autre événement qui annonce un statut terminal (le {@code prestop} d'une réplique d'avant
-     * ce correctif, un appel {@code POST …/events}) garde le statut courant, ou {@code running} : avant, {@code prestop}
-     * posait {@code complete} et un client qui lisait le run à ce moment-là n'y trouvait pas les résultats, écrits par
-     * l'événement suivant (1 fois sur 6 sur dev, {@code dev/smoke/k2-dev.sh}, 2026-11-26). Visible pour les tests.
+     * The status that a run event writes (2026-11-26): a TERMINAL status is only written by an event that FINISHES
+     * the run ({@link RunStatuses#FINISHING_EVENTS}), because it is the one that carries the results
+     * ({@code GRAAL_RUN_RESULTS}), the artifacts (connection test result) and the reason for a failure, written by
+     * the
+     * SAME update ({@code transitionRun}). Another event that announces a terminal status (the {@code prestop} of a
+     * replica from before this fix, a {@code POST …/events} call) keeps the current status, or {@code running}:
+     * before,
+     * {@code prestop} set {@code complete} and a client reading the run at that moment did not find the results in
+     * it,
+     * written by the next event (1 time in 6 on dev, {@code dev/smoke/k2-dev.sh}, 2026-11-26). Visible for tests.
      */
     static String statusOf(String type, String status, String current) {
         if (status == null || RunStatuses.isFinishingEvent(type) || !RunStatuses.isTerminal(status)) {
@@ -556,11 +565,12 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * La garde des transitions (ADR 0085, lot E1) : un run dans un statut TERMINAL
-     * ({@link JobManager#TERMINAL}) ne passe pas à un AUTRE statut. Un événement du même statut passe
-     * (le watcher Kubernetes émettait {@code prestop} puis {@code complete}, tous deux au statut
-     * {@code complete} ; depuis le 2026-11-26 {@code prestop} est au statut {@code running}, voir {@link #statusOf}). Avant, rien ne l'empêchait : un
-     * {@code running} rejoué par un device après un {@code killed} ressuscitait le run.
+     * The transition guard (ADR 0085, lot E1): a run in a TERMINAL status
+     * ({@link JobManager#TERMINAL}) does not move to ANOTHER status. An event with the same status passes
+     * (the Kubernetes watcher emitted {@code prestop} then {@code complete}, both with status
+     * {@code complete}; since 2026-11-26 {@code prestop} has status {@code running}, see {@link #statusOf}).
+     * Before, nothing prevented it: a {@code running} replayed by a device after a {@code killed} resurrected the
+     * run.
      */
     static boolean rewritesTerminal(String current, String next) {
         if (current == null || next == null) {
@@ -571,57 +581,57 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * Les deux effets d'un evenement de run : l'usage d'instance et la notification.
+     * The two effects of a run event: the instance usage and the notification.
      *
-     * <p><strong>Pas d'usage d'egress (2026-10-19).</strong> Le trafic sortant n'est pas mesure :
-     * la seule source, {@code s_system.resource_usage}, ne porte que {@code cpu} et {@code memory}
-     * ({@link graal.systems.system.ResourceMetrics}). Demander la serie {@code egress} levait donc
-     * un 400 a CHAQUE fin de run, journalise en ERROR avec sa pile, et rien n'etait facture. L'appel
-     * est retire ; {@code ProductType.EGRESS} reste pour la tarification. Ecart consigne au registre
-     * ({@code docs/strategie/registre-des-ecarts.md}, F8.13).</p>
+     * <p><strong>No egress usage (2026-10-19).</strong> Outbound traffic is not measured:
+     * the only source, {@code s_system.resource_usage}, carries only {@code cpu} and {@code memory}
+     * ({@link graal.systems.system.ResourceMetrics}). Asking for the {@code egress} series therefore raised
+     * a 400 at EVERY end of run, logged as ERROR with its stack trace, and nothing was billed. The call
+     * is removed; {@code ProductType.EGRESS} stays for pricing. Gap recorded in the registry
+     * ({@code docs/strategy/gap-register.md}, F8.13).</p>
      *
-     * <h2>Deux defauts imbriques, et le second perdait des donnees de facturation</h2>
+     * <h2>Two nested defects, and the second lost billing data</h2>
      *
-     * <p>Cette methode s'ecrivait {@code Mono.zip(a.onErrorContinue(…), b.onErrorContinue(…),
-     * c.onErrorContinue(…))}. Les deux operateurs y sont faux :</p>
+     * <p>This method was written {@code Mono.zip(a.onErrorContinue(…), b.onErrorContinue(…),
+     * c.onErrorContinue(…))}. Both operators are wrong there:</p>
      *
      * <ol>
-     *   <li><strong>{@code Mono.zip} sur des {@code Mono<Void>} n'attend PAS les trois.</strong> Un
-     *   {@code Mono<Void>} se termine <em>sans emettre</em> ; or {@code zip} a besoin d'une valeur de
-     *   chaque source, donc des que la PREMIERE se termine a vide il <strong>annule les autres</strong>
-     *   et se termine a vide. Les trois effets ne partaient ensemble que par chance — quand les trois
-     *   s'abonnaient avant que l'une ne finisse. L'operateur qui dit « attends que ces trois
-     *   {@code Mono<Void>} soient finis » est {@link Mono#when}.</li>
+     *   <li><strong>{@code Mono.zip} on {@code Mono<Void>}s does NOT wait for all three.</strong> A
+     *   {@code Mono<Void>} terminates <em>without emitting</em>; but {@code zip} needs a value from
+     *   each source, so as soon as the FIRST one completes empty it <strong>cancels the others</strong>
+     *   and completes empty. The three effects only went out together by luck — when all three
+     *   subscribed before one of them finished. The operator that says "wait until these three
+     *   {@code Mono<Void>}s are done" is {@link Mono#when}.</li>
      *
-     *   <li><strong>{@code onErrorContinue} ne rattrape rien ici.</strong> Ce n'est pas un
-     *   {@code catch} : c'est un indice pose dans le contexte, que seuls certains operateurs en amont
-     *   savent lire ({@code map}, {@code filter}, {@code flatMap} sous conditions). Une erreur qui
-     *   remonte d'un adaptateur termine le {@code Mono} malgre lui. Le meme piege est deja documente
-     *   dans {@code backend/CLAUDE.md} pour {@code createUser}/{@code createIdentity} : la reponse est
+     *   <li><strong>{@code onErrorContinue} catches nothing here.</strong> It is not a
+     *   {@code catch}: it is a hint put in the context, which only certain upstream operators
+     *   know how to read ({@code map}, {@code filter}, {@code flatMap} under conditions). An error that
+     *   comes up from an adapter terminates the {@code Mono} regardless. The same trap is already documented
+     *   in {@code backend/CLAUDE.md} for {@code createUser}/{@code createIdentity}: the answer is
      *   {@code onErrorResume}.</li>
      * </ol>
      *
-     * <p><strong>Ce que les deux faisaient ensemble</strong>, mesure le 2026-09-27 sur la boucle
-     * locale : {@code metrics} est un des quatre ports SANS adaptateur, donc
-     * {@code getMetricsForRun} leve {@code FeatureDisabledException: feature_disabled: metrics} a
-     * <em>chaque</em> evenement {@code complete}. L'erreur n'etait pas rattrapee, {@code zip}
-     * annulait donc l'usage d'instance <strong>en cours d'ecriture</strong>, et le run se terminait
-     * sans aucun usage. Aleatoire par construction : sur quatre runs identiques, trois ecrivaient
-     * l'usage en 158 ms et le quatrieme n'en avait aucun, meme apres 23 s d'attente. Autrement dit
-     * <strong>une fonction coupee faisait perdre de la facturation, au hasard</strong> — ce que la
-     * regle 2 du depot interdit : un 501 dit « c'est eteint », il ne casse pas ce qui l'entoure.</p>
+     * <p><strong>What the two did together</strong>, measured on 2026-09-27 on the local
+     * loop: {@code metrics} is one of the four ports WITHOUT an adapter, so
+     * {@code getMetricsForRun} throws {@code FeatureDisabledException: feature_disabled: metrics} on
+     * <em>every</em> {@code complete} event. The error was not caught, so {@code zip}
+     * canceled the instance usage <strong>while it was being written</strong>, and the run ended
+     * without any usage. Random by construction: out of four identical runs, three wrote
+     * the usage in 158 ms and the fourth had none, even after 23 s of waiting. In other words
+     * <strong>a disabled feature caused billing to be lost, at random</strong> — which
+     * rule 2 of the repository forbids: a 501 says "it is off", it does not break what surrounds it.</p>
      *
-     * <p>Chaque effet est donc isole par son propre {@code onErrorResume} : il journalise et rend
-     * {@code Mono.empty()}, donc {@code when} ne voit jamais d'erreur et n'annule personne. Le type
-     * de retour passe de {@code Mono<Tuple3<Void, Void, Void>>} a {@code Mono<Void>} : le tuple ne
-     * pouvait de toute facon <strong>jamais</strong> etre emis, ses trois composantes etant des
-     * {@code Void}.</p>
+     * <p>Each effect is therefore isolated by its own {@code onErrorResume}: it logs and returns
+     * {@code Mono.empty()}, so {@code when} never sees an error and cancels nobody. The return
+     * type goes from {@code Mono<Tuple3<Void, Void, Void>>} to {@code Mono<Void>}: the tuple could
+     * in any case <strong>never</strong> be emitted, its three components being
+     * {@code Void}s.</p>
      */
     public Mono<Void> processEvent(Tenant tenant, Event event, Job job, JobRun run, String objectId, String jobId) {
         if (StringUtils.isNotBlank(run.getDeviceId()) && StringUtils.isBlank(run.getInfrastructureId())) {
-            // ADR 0085 : un run sur DEVICE tourne sur le matériel du client, pas sur une instance de la
-            // plateforme — ni usage d'instance, ni egress (aucune infrastructure à mesurer). La notification
-            // reste. Le protocole v1 liste les effets : résultats, artefacts, notifications, déclencheurs.
+            // ADR 0085: a run on a DEVICE runs on the customer's hardware, not on a platform
+            // instance — neither instance usage nor egress (no infrastructure to measure). The notification
+            // remains. Protocol v1 lists the effects: results, artifacts, notifications, triggers.
             return createJobNotification(event, tenant, job, run)
                     .onErrorResume(t -> {
                         log.error("Can not create notification", t);
@@ -667,11 +677,11 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * Le démarrage EFFECTIF du run (2026-10-26) : l'événement {@code started} — conteneur principal lancé
-     * ({@code RunEventWatcher}), requête partie ({@code SqlJobRunner}), run du device en marche (edge). PAS
-     * {@code prestart} : le Job existe mais le pod attend encore (file, image, Pending), alors que le statut
-     * est déjà {@code running}. Posé une fois : un second {@code started} (pod relancé) ne le déplace pas, et
-     * {@code transitionRun} l'écrit par {@code coalesce}.
+     * The EFFECTIVE start of the run (2026-10-26): the {@code started} event — main container launched
+     * ({@code RunEventWatcher}), request sent ({@code SqlJobRunner}), device run in progress (edge). NOT
+     * {@code prestart}: the Job exists but the pod is still waiting (queue, image, Pending), while the status
+     * is already {@code running}. Set once: a second {@code started} (restarted pod) does not move it, and
+     * {@code transitionRun} writes it through {@code coalesce}.
      */
     static void markStarted(Event event, JobRun run, Instant now) {
         if (STARTED.equalsIgnoreCase(event.getType()) && run.getStartedAt() == null) {
@@ -680,9 +690,9 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * L'usage d'instance d'un run fini ({@code complete}/{@code failed}) : de son démarrage effectif à sa
-     * fin ({@link RunUsage}). La fin est l'heure de l'événement (celle du cluster, comme le démarrage), à
-     * défaut maintenant. Sans démarrage connu : 0 minute, aucune ligne.
+     * The instance usage of a finished run ({@code complete}/{@code failed}): from its effective start to its
+     * end ({@link RunUsage}). The end is the time of the event (the cluster's, like the start), failing
+     * that now. Without a known start: 0 minutes, no line.
      */
     public Mono<Void> createInstanceUsage(Event event, Tenant tenant, String objectId, String jobId, Job job, JobRun run) {
         if (FAILED.equalsIgnoreCase(event.getType()) || COMPLETE.equalsIgnoreCase(event.getType())) {
@@ -691,18 +701,18 @@ public class EventManager implements EventManagerInputPort {
                 List<Usage> usages = new java.util.ArrayList<>(RunUsage.usages(job, run, jobId, objectId, started.orElse(null), ended));
                 usages.addAll(RunUsage.containerUsages(job, run, jobId, objectId, containers, started.orElse(null), ended));
                 if (usages.isEmpty()) {
-                    log.info("Run {}/{} ({}) : aucun usage d'instance — démarrage {}, fin {}", jobId, objectId, event.getType(),
-                            started.map(Instant::toString).orElse("inconnu"), ended);
+                    log.info("Run {}/{} ({}): no instance usage — start {}, end {}", jobId, objectId, event.getType(),
+                            started.map(Instant::toString).orElse("unknown"), ended);
                     return Mono.<Void>empty();
                 }
-                log.debug("Create instance usage {} ({}/{}) : {}", event, tenant.getName(), tenant.getId(), usages);
+                log.debug("Create instance usage {} ({}/{}): {}", event, tenant.getName(), tenant.getId(), usages);
                 return this.usageRepositoryAdapter.createUsages(tenant, usages).then();
             }));
         }
         return Mono.just(event).then();
     }
 
-    /** ADR 0105, lot H7 : les conteneurs YARN réservés par le run (absent des tests qui construisent ce gestionnaire). */
+    /** ADR 0105, lot H7: the YARN containers reserved by the run (absent from the tests that build this manager). */
     private graal.systems.system.adapter.YarnContainerRepositoryAdapter yarnContainerRepositoryAdapter;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -716,8 +726,8 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * Le démarrage du run : sa colonne {@code started_at}, à défaut (run démarré pendant le déploiement qui
-     * l'a ajoutée, par une réplique d'avant) son événement {@code started} déjà écrit. Aucun des deux : vide.
+     * The start of the run: its {@code started_at} column, failing that (run started during the deployment that
+     * added it, by an earlier replica) its {@code started} event already written. Neither: empty.
      */
     private Mono<Optional<Instant>> startedOf(Tenant tenant, String runId, JobRun run) {
         if (run.getStartedAt() != null) {
@@ -732,9 +742,9 @@ public class EventManager implements EventManagerInputPort {
     }
 
     /**
-     * Les déclencheurs {@code run_completed} qui écoutent cette source (2026-10-10, F3.11). Une fois par
-     * événement de FIN : l'événement vient d'être inséré par {@code createUniqueEventForObjectTypeAndId},
-     * le doublon d'un second watcher n'arrive jamais jusqu'ici. Un échec n'arrête rien.
+     * The {@code run_completed} triggers that listen to this source (2026-10-10, F3.11). Once per
+     * END event: the event has just been inserted by {@code createUniqueEventForObjectTypeAndId},
+     * the duplicate from a second watcher never gets here. A failure stops nothing.
      */
     @lombok.Setter
     @Autowired(required = false)
@@ -753,7 +763,7 @@ public class EventManager implements EventManagerInputPort {
                 });
     }
 
-    // Visible du paquet pour EventManagerTests : les destinations d'un WORKFLOW (2026-10-10).
+    // Package-visible for EventManagerTests: the destinations of a WORKFLOW (2026-10-10).
     Mono<Void> notify(Tenant tenant, Event e, Workflow workflow, WorkflowRun run) {
         return Mono.fromRunnable(() -> {
             Notifications notifications = workflow.getNotifications();
@@ -769,7 +779,7 @@ public class EventManager implements EventManagerInputPort {
         }).subscribeOn(Schedulers.boundedElastic()).then();
     }
 
-    // Visible du paquet pour EventManagerTests : un échec notifiait par onSuccess jusqu'au 2026-10-02.
+    // Package-visible for EventManagerTests: a failure notified through onSuccess until 2026-10-02.
     Mono<Object> notify(Tenant tenant, Event e, Job job, JobRun run) {
         return Mono.fromCallable(() -> {
             Notifications notifications = job.getNotifications();

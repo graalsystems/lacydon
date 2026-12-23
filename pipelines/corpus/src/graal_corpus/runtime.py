@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Contexte d'exécution d'une étape : réglages, stockage, horloge, transports HTTP, verrou, journal."""
+"""Execution context of a step: settings, storage, clock, HTTP transports, lock, log."""
 
 from __future__ import annotations
 
@@ -27,11 +27,11 @@ from graal_corpus.util import iso_utc
 
 log = logging.getLogger("graal_corpus")
 LOCK_TTL_SECONDS = 3 * 3600
-LOCK_ATTEMPTS = 5  # reprises d'un verrou expiré disputé par plusieurs runs
+LOCK_ATTEMPTS = 5  # retries of an expired lock disputed by several runs
 
 
 class LockedError(Exception):
-    """Un autre run écrit ce conteneur : l'étape se retire (code 75) plutôt que d'écraser."""
+    """Another run is writing this container: the step withdraws (code 75) rather than overwrite."""
 
 
 def log_event(event: str, **fields: Any) -> None:
@@ -108,22 +108,22 @@ class Runtime:
                 exclude_folders=s.sharepoint_exclude_folders,
             )
         else:
-            raise ConfigError("CORPUS_SOURCE doit valoir confluence ou sharepoint")
+            raise ConfigError("CORPUS_SOURCE must be confluence or sharepoint")
         return source, binding, api
 
     @contextmanager
     def container_lock(self, stage: str) -> Iterator[None]:
-        """Verrou d'un conteneur : le fichier `state/<source>/<conteneur>.lock`.
+        """Lock of a container: the file `state/<source>/<container>.lock`.
 
-        Quand le stockage sait écrire sous condition (S3 avec `If-None-Match` et `If-Match`, ou un
-        système de fichiers local), la prise est exclusive : un seul de deux runs simultanés
-        l'obtient, il n'y a plus de course entre le contrôle et l'écriture. Un verrou expiré ou
-        illisible est repris par un remplacement conditionnel (jamais un PUT aveugle), et si un
-        autre run l'a repris avant nous on relit.
+        When the storage can write conditionally (S3 with `If-None-Match` and `If-Match`, or a
+        local file system), acquisition is exclusive: only one of two simultaneous runs
+        gets it, there is no longer a race between the check and the write. An expired or
+        unreadable lock is taken over by a conditional replacement (never a blind PUT), and if
+        another run took it before us, it is reread.
 
-        Sinon (le stockage refuse la condition), on revient au contrôle puis écriture : un
-        avertissement, une fois par run, nomme le risque. Le format du fichier et sa durée de vie
-        (`LOCK_TTL_SECONDS`) ne changent pas : un run d'une version précédente reste compatible.
+        Otherwise (the storage refuses the condition), it falls back to check then write: a
+        warning, once per run, names the risk. The file format and its lifetime
+        (`LOCK_TTL_SECONDS`) do not change: a run of an earlier version stays compatible.
         """
         s = self.settings
         key = Store.state_key(s.source, s.container).removesuffix(".json") + ".lock"
@@ -146,8 +146,8 @@ class Runtime:
 
     def _locked_error(self, s: Settings, held: dict[str, Any]) -> LockedError:
         return LockedError(
-            f"{s.source}/{s.container} est verrouillé par l'étape {held.get('stage')} "
-            f"({held.get('run_id')}) jusqu'à {iso_utc(held['expires_at'])}"
+            f"{s.source}/{s.container} is locked by stage {held.get('stage')} "
+            f"({held.get('run_id')}) until {iso_utc(held['expires_at'])}"
         )
 
     def _held_by_other(self, held: dict[str, Any] | None) -> bool:
@@ -163,22 +163,22 @@ class Runtime:
                 return
             current = self.store.read_versioned(key)
             if current is None:
-                continue  # libéré entre-temps : on retente la création
+                continue  # released in the meantime: retry the creation
             raw, token = current
             try:
                 held = json.loads(raw.decode("utf-8"))
             except ValueError:
-                held = None  # illisible : repris comme un verrou expiré
+                held = None  # unreadable: taken over like an expired lock
             if self._held_by_other(held):
                 raise self._locked_error(self.settings, held)
             if self.store.replace_if_unchanged(
                 key, encode_json(self._lock_body(stage)), token
             ):
                 return
-            # Un autre run a repris le verrou avant nous : on relit ce qu'il a écrit.
+            # Another run took the lock before us: reread what it wrote.
         raise LockedError(
-            f"{self.settings.source}/{self.settings.container} : verrou disputé, "
-            f"{LOCK_ATTEMPTS} tentatives sans succès"
+            f"{self.settings.source}/{self.settings.container}: contended lock, "
+            f"{LOCK_ATTEMPTS} attempts without success"
         )
 
     def _acquire_best_effort(self, key: str, stage: str) -> None:
@@ -197,9 +197,9 @@ class Runtime:
                     "event": "lock_not_exclusive",
                     "run_id": self.run_id,
                     "error": str(err)[:200],
-                    "risk": "le stockage refuse les écritures conditionnelles : le verrou de "
-                    "conteneur n'est plus exclusif, deux runs lancés à la même seconde peuvent "
-                    "tous deux le croire pris et écrire le même manifeste",
+                    "risk": "the storage refuses conditional writes: the container lock "
+                    "is no longer exclusive, two runs started in the same second can "
+                    "both believe they hold it and write the same manifest",
                 },
                 ensure_ascii=False,
                 sort_keys=True,
@@ -207,7 +207,7 @@ class Runtime:
         )
 
     def _release(self, key: str) -> None:
-        """Libère le verrou, sauf s'il a été repris par un autre run (durée de vie dépassée)."""
+        """Releases the lock, unless another run has taken it over (lifetime exceeded)."""
         try:
             held = self.store.read_json(key)
         except ValueError:
@@ -218,7 +218,7 @@ class Runtime:
 
 def configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(message)s")
-    # Une ligne par requête, adresse complète : celle d'un téléchargement SharePoint porte un jeton `tempauth`
-    # qui ouvre le fichier pendant une heure. Les journaux d'un run sont lisibles du projet entier.
+    # One line per request, full address: that of a SharePoint download carries a `tempauth` token
+    # that opens the file for one hour. The logs of a run are readable by the whole project.
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)

@@ -14,30 +14,33 @@ import java.time.Duration;
 import java.util.Optional;
 
 /**
- * Les réglages {@code graal.edge.*} (ADR 0085), lus une fois par {@link EdgeConfig}. Aucun secret ici :
- * la clé de signature est dans {@link EdgeKeys}, le mot de passe du broker dans la fabrique AMQP.
+ * The {@code graal.edge.*} settings (ADR 0085), read once by {@link EdgeConfig}. No secret here:
+ * the signing key is in {@link EdgeKeys}, the broker password in the AMQP factory.
  *
- * @param enabled         {@code graal.edge.enabled} : faux par défaut ; faux, aucun bean AMQP, le mode agent
- *                        refuse ({@code EDGE_DISABLED}, 501 sur les routes edge)
- * @param apiEndpoint     l'URL de l'API telle que le BOÎTIER la joint ({@code graal.devices.api-endpoint}) :
- *                        commande d'installation, {@code install.sh}, URL MQTT par défaut
- * @param mqttUrl         {@code graal.edge.mqtt.url} ; vide : {@code wss://<hôte de l'API>/mqtt}
- * @param vhost           le vhost RabbitMQ des devices et de graal-api
- * @param runNotAfter     {@code graal.edge.run.not-after} : l'échéance d'une commande run (24 h)
- * @param releaseHold     la retenue d'une commande dont le run n'est pas encore écrit (filet si
- *                        {@code release} n'arrive jamais)
- * @param maxMessageBytes l'enveloppe signée la plus grosse qu'on publie (l'agent en refuse au-delà de 1 Mio)
- * @param maxLogLines     {@code graal.edge.logs.max-lines-per-run} : le plafond des journaux gardés par run
- * @param codeTtl         la durée de vie d'un code d'enrôlement (24 h)
- * @param publishInterval l'intervalle de relève de la boîte d'envoi (le réveil local est immédiat)
- * @param expiryGrace     la marge après {@code not_after} avant de déclarer un run non acquitté {@code RUN_EXPIRED}
- * @param agentImage      l'image de l'agent que {@code install.sh} déploie en pod sur le k3s du site
- *                        ({@code graal.edge.agent-image}, épinglée par digest : {@link #AGENT_IMAGE}) ; vide :
- *                        le script exige {@code --image}
- * @param maxLogBytes     {@code graal.edge.logs.max-bytes-per-run} : le plafond en OCTETS (UTF-8 des lignes) par run
- * @param lateLogs        {@code graal.edge.logs.late-after-terminal} : un lot reçu plus tard après le statut
- *                        terminal du run est refusé
- * @param retention       {@code graal.edge.retention} : journaux envoyés, événements reçus, commandes closes
+ * @param enabled         {@code graal.edge.enabled}: false by default; false, no AMQP bean, agent mode
+ *                        refuses ({@code EDGE_DISABLED}, 501 on the edge routes)
+ * @param apiEndpoint     the API URL as the DEVICE BOX reaches it ({@code graal.devices.api-endpoint}):
+ *                        installation command, {@code install.sh}, default MQTT URL
+ * @param mqttUrl         {@code graal.edge.mqtt.url}; empty: {@code wss://<API host>/mqtt}
+ * @param vhost           the RabbitMQ vhost of the devices and of graal-api
+ * @param runNotAfter     {@code graal.edge.run.not-after}: the deadline of a run command (24 h)
+ * @param releaseHold     the hold of a command whose run is not yet written (safety net if
+ *                        {@code release} never arrives)
+ * @param maxMessageBytes the largest signed envelope that is published (the agent refuses beyond 1 MiB)
+ * @param maxLogLines     {@code graal.edge.logs.max-lines-per-run}: the ceiling of logs kept per run
+ * @param codeTtl         the lifetime of an enrollment code (24 h)
+ * @param publishInterval the outbox polling interval (the local wake-up is immediate)
+ * @param expiryGrace     the margin after {@code not_after} before declaring an unacknowledged run {@code
+ * RUN_EXPIRED}
+ * @param agentImage      the agent image that {@code install.sh} deploys as a pod on the site's k3s
+ *                        ({@code graal.edge.agent-image}, pinned by digest: {@link #AGENT_IMAGE}); empty:
+ *                        the script requires {@code --image}
+ * @param maxLogBytes     {@code graal.edge.logs.max-bytes-per-run}: the ceiling in BYTES (UTF-8 of the lines)
+ * per run
+ * @param lateLogs        {@code graal.edge.logs.late-after-terminal}: a batch received later than this after the
+ * run's
+ *                        terminal status is refused
+ * @param retention       {@code graal.edge.retention}: sent logs, received events, closed commands
  */
 public record EdgeSettings(boolean enabled,
                            String apiEndpoint,
@@ -55,10 +58,10 @@ public record EdgeSettings(boolean enabled,
                            Duration lateLogs,
                            Duration retention) {
 
-    /** Une image épinglée par digest : {@code <registre>/<chemin>@sha256:<64 hex>}. */
+    /** An image pinned by digest: {@code <registry>/<path>@sha256:<64 hex>}. */
     public static final java.util.regex.Pattern AGENT_IMAGE = java.util.regex.Pattern.compile("^[a-z0-9][A-Za-z0-9.:_/-]*@sha256:[0-9a-f]{64}$");
 
-    /** L'image si elle a la forme {@link #AGENT_IMAGE} ; vide sinon (illisible : jamais rendue au script). */
+    /** The image if it has the shape {@link #AGENT_IMAGE}; empty otherwise (unreadable: never handed to the script). */
     public static String validAgentImage(String image) {
         String value = StringUtils.trimToEmpty(image);
         return AGENT_IMAGE.matcher(value).matches() ? value : "";
@@ -68,7 +71,7 @@ public record EdgeSettings(boolean enabled,
     public static final Duration DEFAULT_LATE_LOGS = Duration.ofMinutes(10);
     public static final Duration DEFAULT_RETENTION = Duration.ofDays(30);
 
-    /** Les réglages d'avant les plafonds en octets et la rétention : leurs défauts. */
+    /** The settings from before the byte ceilings and retention: their defaults. */
     public EdgeSettings(boolean enabled, String apiEndpoint, String mqttUrl, String vhost, Duration runNotAfter, Duration releaseHold,
                         int maxMessageBytes, int maxLogLines, Duration codeTtl, Duration publishInterval, Duration expiryGrace,
                         String agentImage) {
@@ -80,7 +83,7 @@ public record EdgeSettings(boolean enabled,
     public static final String EVENTS_QUEUE = "graal.edge.events";
     public static final String EVENTS_BINDING = "graal.v1.*.*.evt.#";
 
-    /** Des réglages de test : actifs, avec les défauts de production. */
+    /** Test settings: active, with the production defaults. */
     public static EdgeSettings defaults() {
         return new EdgeSettings(true, "https://api.graal.example", "", "/", Duration.ofHours(24), Duration.ofSeconds(30),
                 1024 * 1024, 10_000, Duration.ofHours(24), Duration.ofSeconds(2), Duration.ofMinutes(1), "");
@@ -111,13 +114,13 @@ public record EdgeSettings(boolean enabled,
                 codeTtl, publishInterval, expiryGrace, agentImage, maxLogBytes, lateLogs, value);
     }
 
-    /** L'URL de l'API sans barre finale, si elle est configurée. */
+    /** The API URL without a trailing slash, if it is configured. */
     public Optional<String> api() {
         String value = StringUtils.trimToNull(this.apiEndpoint);
         return value == null ? Optional.empty() : Optional.of(StringUtils.removeEnd(value, "/"));
     }
 
-    /** L'URL MQTT rendue au device à l'enrôlement (§1 : WSS 443 sur l'hôte de l'API, chemin /mqtt). */
+    /** The MQTT URL given to the device at enrollment (§1: WSS 443 on the API host, path /mqtt). */
     public Optional<String> mqtt() {
         if (StringUtils.isNotBlank(this.mqttUrl)) {
             return Optional.of(this.mqttUrl.trim());
@@ -133,7 +136,7 @@ public record EdgeSettings(boolean enabled,
         });
     }
 
-    /** La clé de routage AMQP d'un sujet MQTT (§1 : « / » devient « . »). */
+    /** The AMQP routing key of an MQTT topic (§1: "/" becomes "."). */
     public static String commandRoutingKey(String tenant, String device) {
         return "graal.v1." + tenant + "." + device + ".cmd";
     }

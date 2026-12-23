@@ -21,52 +21,52 @@ import graal.systems.core.Tenant;
 import reactor.core.publisher.Mono;
 
 /**
- * Le port « fournisseur de paiement » (ADR 0036, lot L01 du 2026-10-10). Il remplace les deux ports
- * {@code RemotePaymentMethodRepositoryAdapter} et {@code RemoteTransactionRepositoryAdapter}, qui
- * n'avaient plus d'adaptateur depuis le retrait de Stripe (C6) et répondaient 501.
+ * The "payment provider" port (ADR 0036, lot L01 of 2026-10-10). It replaces the two ports
+ * {@code RemotePaymentMethodRepositoryAdapter} and {@code RemoteTransactionRepositoryAdapter}, which
+ * no longer had an adapter since the removal of Stripe (C6) and answered 501.
  *
- * <p>Deux adaptateurs : {@value #MANUAL}, toujours présent, sans service externe (mandat SEPA
- * déclaré et enregistré, virement avec le numéro de facture pour référence) ; {@value #STRIPE},
- * seulement quand {@code GRAAL_STRIPE_SECRET_KEY} est posée. Le domaine choisit
- * ({@code PaymentProviders}) : un moyen de paiement reste chez le fournisseur qui l'a enregistré.</p>
+ * <p>Two adapters: {@value #MANUAL}, always present, with no external service (SEPA mandate
+ * declared and recorded, bank transfer with the invoice number as reference); {@value #STRIPE},
+ * only when {@code GRAAL_STRIPE_SECRET_KEY} is set. The domain chooses
+ * ({@code PaymentProviders}): a payment method stays with the provider that registered it.</p>
  */
 public interface PaymentProviderAdapter {
 
     String MANUAL = "manual";
     String STRIPE = "stripe";
 
-    /** {@value #MANUAL} ou {@value #STRIPE} : la valeur écrite dans {@code payment_method.provider}. */
+    /** {@value #MANUAL} or {@value #STRIPE}: the value written in {@code payment_method.provider}. */
     String name();
 
-    /** Ce que la console doit savoir pour proposer un moyen de paiement. */
+    /** What the console needs to know to offer a payment method. */
     Mono<PaymentProviderConfiguration> configuration(Tenant tenant);
 
     /**
-     * Prépare l'enregistrement d'un moyen de paiement. {@code subscription} peut être nulle (un
-     * locataire sans abonnement) : elle sert au fournisseur qui doit connaître son client.
+     * Prepares the registration of a payment method. {@code subscription} may be null (a
+     * tenant without a subscription): it serves the provider that needs to know its customer.
      */
     Mono<PaymentSetup> createSetup(Tenant tenant, Subscription subscription);
 
     /**
-     * Vérifie et complète un moyen de paiement AVANT qu'il soit enregistré : le fournisseur le
-     * reconnaît (mandat signé, moyen de paiement Stripe du client du locataire), masque ce qui doit
-     * l'être, pose {@code provider} et {@code status}. Refuse en 400 ce qu'il ne sait pas porter.
+     * Checks and completes a payment method BEFORE it is saved: the provider recognizes it
+     * (signed mandate, Stripe payment method of the tenant's customer), masks what must be
+     * masked, sets {@code provider} and {@code status}. Refuses with 400 what it cannot carry.
      */
     Mono<PaymentMethod> register(Tenant tenant, PaymentMethod paymentMethod, MandateEvidence evidence);
 
-    /** Détache un moyen de paiement supprimé (mandat révoqué, moyen Stripe détaché du client). */
+    /** Detaches a deleted payment method (mandate revoked, Stripe method detached from the customer). */
     Mono<Void> detach(Tenant tenant, PaymentMethod paymentMethod);
 
     /**
-     * Présente le paiement d'une facture. Rend la transaction avec son nouveau statut :
-     * {@code succeeded}, {@code pending} (attendu hors ligne : virement, prélèvement présenté par
-     * l'opérateur), {@code commited} (en cours chez le fournisseur) ou {@code failed}.
+     * Presents the payment of an invoice. Returns the transaction with its new status:
+     * {@code succeeded}, {@code pending} (expected offline: bank transfer, direct debit presented by
+     * the operator), {@code commited} (in progress at the provider) or {@code failed}.
      */
     Mono<Transaction> charge(Tenant tenant, Transaction transaction, Invoice invoice, PaymentMethod paymentMethod);
 
     /**
-     * Lit un événement envoyé par le fournisseur (webhook), signature vérifiée. Le fournisseur
-     * manuel n'en reçoit aucun : 501 {@code feature_disabled}.
+     * Reads an event sent by the provider (webhook), signature verified. The manual
+     * provider receives none: 501 {@code feature_disabled}.
      */
     Mono<PaymentEvent> parseEvent(String payload, String signature);
 }

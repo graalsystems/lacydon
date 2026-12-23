@@ -10,11 +10,11 @@ package graal.systems.ai;
  */
 
 /**
- * Une erreur du contexte {@code ai} qui porte son statut HTTP et son code : la passerelle doit pouvoir
- * rendre un 404 ({@code model_not_found}), un 429 ({@code llm_quota_exceeded}) ou un 502
- * ({@code upstream_unavailable}) — l'{@code InternalException} de la plateforme ne sait rendre que 400,
- * 401 et 403 ({@code RefusalStatus}). Les handlers du contexte la traduisent : format OpenAI sous
- * {@code /llm/v1/}, format graal ({@code Error}) ailleurs.
+ * An error of the {@code ai} context that carries its HTTP status and its code: the gateway must be able
+ * to return a 404 ({@code model_not_found}), a 429 ({@code llm_quota_exceeded}) or a 502
+ * ({@code upstream_unavailable}) — the platform's {@code InternalException} can only return 400,
+ * 401 and 403 ({@code RefusalStatus}). The context's handlers translate it: OpenAI format under
+ * {@code /llm/v1/}, graal format ({@code Error}) elsewhere.
  */
 public class AiException extends RuntimeException {
 

@@ -37,11 +37,11 @@ import static com.ninja_squad.dbsetup.Operations.deleteAllFrom;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Test d'INTEGRATION : il joue Liquibase puis purge {@code s_system.experiment_run} et
- * {@code s_system.experiment} sur la base de {@code src/test/resources/application-jdbc-job-test.yml}
- * ({@code localhost:5432/master}). Nomme {@code *IntegrationTests}, il ne tourne que sous
- * failsafe ({@code -Dskip.integration.tests=false}) et plus jamais dans un {@code verify}
- * ordinaire, ou il visait le premier PostgreSQL venu sur :5432. Passage a Testcontainers : C9.
+ * INTEGRATION test: it runs Liquibase then purges {@code s_system.experiment_run} and
+ * {@code s_system.experiment} on the database of {@code src/test/resources/application-jdbc-job-test.yml}
+ * ({@code localhost:5432/master}). Named {@code *IntegrationTests}, it only runs under
+ * failsafe ({@code -Dskip.integration.tests=false}) and never again in an ordinary {@code verify},
+ * where it targeted whatever PostgreSQL was on :5432. Move to Testcontainers: C9.
  */
 @ActiveProfiles("jdbc-job-test")
 @SpringBootTest

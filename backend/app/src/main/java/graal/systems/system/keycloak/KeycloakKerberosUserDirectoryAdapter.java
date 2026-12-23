@@ -31,7 +31,7 @@ import java.util.Set;
 
 /**
  * Which users of a tenant's realm are gone from Keycloak (lot KG2c, daily reconciliation of the managed KDC's users). The
- * realm is read FIRST: a realm that does not answer, or is not found, is an error — never « every user is gone ». Then a
+ * realm is read FIRST: a realm that does not answer, or is not found, is an error — never "every user is gone". Then a
  * user is missing only on a 404 of {@code users/<sub>}; any other failure stops the round for this tenant.
  */
 @Slf4j
@@ -67,7 +67,7 @@ public class KeycloakKerberosUserDirectoryAdapter implements KerberosUserDirecto
     }
 
     /**
-     * Revue de DK1 (2026-12-06) : the name of a principal created in advance is the user name of the KEYCLOAK account (what
+     * DK1 review (2026-12-06): the name of a principal created in advance is the user name of the KEYCLOAK account (what
      * its tokens carry as {@code preferred_username}), never the one of graal's record. One call per subject
      * ({@code users/<sub>}) and, for the broker of the platform administrators, its federated identities — only for the
      * persons a round has to create, never every minute for everyone.

@@ -15,9 +15,9 @@ import reactor.core.publisher.Mono;
 import java.util.Map;
 
 /**
- * Le coffre externe des secrets d'un locataire (ADR 0095) : {@code /secret-store}. Chaque opération exige
- * {@code /tenant/admin} sur le locataire AVANT de lire le corps. Les réponses sont les objets du contrat
- * ({@code SecretStore}, {@code SecretStoreCheck}, {@code SecretStoreMigration}), en clés {@code snake_case}.
+ * The external vault of a tenant's secrets (ADR 0095): {@code /secret-store}. Each operation requires
+ * {@code /tenant/admin} on the tenant BEFORE reading the body. The responses are the contract objects
+ * ({@code SecretStore}, {@code SecretStoreCheck}, {@code SecretStoreMigration}), with {@code snake_case} keys.
  */
 public interface SecretStoreManagerInputPort {
 
@@ -25,7 +25,7 @@ public interface SecretStoreManagerInputPort {
 
     Mono<Map<String, Object>> update(Tenant tenant, Mono<Map<String, Object>> body);
 
-    /** Vide si le locataire n'a pas de coffre externe (404). */
+    /** Empty if the tenant has no external vault (404). */
     Mono<Boolean> delete(Tenant tenant);
 
     Mono<Map<String, Object>> check(Tenant tenant);

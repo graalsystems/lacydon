@@ -20,22 +20,22 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** ADR 0114, lot K2 (PR 3) : le {@code krb5.conf} multi-realm d'un run, modèle structuré ({@link Krb5Conf}). */
+/** ADR 0114, lot K2 (PR 3): a run's multi-realm {@code krb5.conf}, structured model ({@link Krb5Conf}). */
 class Krb5ConfTest {
 
     @Test
-    @DisplayName("multi-realm : UNE section [realms], chaque realm une fois, celui de l'identité d'abord ; un realm déjà rendu n'est pas remplacé")
+    @DisplayName("multi-realm: ONE [realms] section, each realm once, the identity's first; a realm already rendered is not replaced")
     void oneRealmsSectionManyRealms() {
         Map<String, List<String>> more = new LinkedHashMap<>();
-        more.put("ACME.GRAAL", List.of("kdc-abc.equipe-data.svc.cluster.local:88"));
-        more.put("AD.ACME.FR", List.of("autre.kdc.fr"));
+        more.put("ACME.GRAAL", List.of("kdc-abc.team-data.svc.cluster.local:88"));
+        more.put("AD.ACME.FR", List.of("other.kdc.fr"));
         String conf = Krb5Conf.of("AD.ACME.FR", List.of("dc1.ad.acme.fr")).withRealms(more).render();
         assertThat(conf).containsOnlyOnce("[realms]").containsOnlyOnce("AD.ACME.FR = {").containsOnlyOnce("ACME.GRAAL = {")
-                .contains("AD.ACME.FR = {\n    kdc = dc1.ad.acme.fr\n  }\n  ACME.GRAAL = {").doesNotContain("autre.kdc.fr");
+                .contains("AD.ACME.FR = {\n    kdc = dc1.ad.acme.fr\n  }\n  ACME.GRAAL = {").doesNotContain("other.kdc.fr");
     }
 
     @Test
-    @DisplayName("[domain_realm] : hôte exact ou suffixe .acme.fr (motif SUFFIX) ; un suffixe malformé ou injecté est refusé")
+    @DisplayName("[domain_realm]: exact host or suffix .acme.fr (SUFFIX pattern); a malformed or injected suffix is refused")
     void domainRealmSuffix() {
         Map<String, String> mapping = new LinkedHashMap<>();
         mapping.put("nn.ad.acme.fr", "AD.ACME.FR");
@@ -49,7 +49,7 @@ class Krb5ConfTest {
     }
 
     @Test
-    @DisplayName("types de chiffrement du realm : AES seul (sha1, sha2), dans l'ordre ; RC4, DES, inconnu refusés ; vide : le défaut")
+    @DisplayName("realm encryption types: AES only (sha1, sha2), in order; RC4, DES, unknown refused; empty: the default")
     void enctypesOfTheRealm() {
         assertThat(Krb5Conf.of("R", List.of("k")).withEnctypes(List.of("aes256-cts-hmac-sha384-192", "aes256-cts-hmac-sha1-96"), null).render())
                 .contains("permitted_enctypes = aes256-cts-hmac-sha384-192 aes256-cts-hmac-sha1-96\n",
@@ -62,7 +62,7 @@ class Krb5ConfTest {
     }
 
     @Test
-    @DisplayName("renew_lifetime et ticket_lifetime du realm rendus en secondes ; sous 60 s refusés")
+    @DisplayName("renew_lifetime and ticket_lifetime of the realm rendered in seconds; under 60 s refused")
     void lifetimes() {
         assertThat(Krb5Conf.of("R", List.of("k")).withTicketLifetime(Duration.ofHours(10)).withEnctypes(null, Duration.ofDays(7)).render())
                 .contains("ticket_lifetime = 36000s\n", "renew_lifetime = 604800s\n");
@@ -71,7 +71,7 @@ class Krb5ConfTest {
     }
 
     @Test
-    @DisplayName("[capaths] du realm de l'identité : chemin direct (.) ou intermédiaire ; une valeur injectée est refusée")
+    @DisplayName("[capaths] of the identity's realm: direct path (.) or intermediate; an injected value is refused")
     void capaths() {
         Map<String, String> paths = new LinkedHashMap<>();
         paths.put("ACME.GRAAL", ".");

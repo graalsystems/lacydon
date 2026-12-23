@@ -15,23 +15,23 @@ import graal.systems.ai.adapter.AgentComputeAdapter;
 import reactor.core.publisher.Mono;
 
 /**
- * Les garde-fous de calcul d'une politique d'agent, jugés au lancement d'un run (2026-12-05). Appelé par le pont
- * d'{@code app} depuis {@code JobManager}, dans la transaction du lancement.
+ * The compute guardrails of an agent policy, judged when a run is launched (2026-12-05). Called by the
+ * {@code app} bridge from {@code JobManager}, within the launch transaction.
  */
 public interface AgentComputeInputPort {
 
     /**
-     * Permet le lancement, ou refuse avec une {@code AiException} NOMMÉE (403 {@code AGENT_*} : borne de la
-     * politique ; 429 : trop de runs en cours, dépense du jour atteinte). Un principal sans politique, ou sans
-     * garde-fous de calcul, n'est pas borné.
+     * Allows the launch, or refuses with an explicit {@code AiException} (403 {@code AGENT_*}: policy
+     * limit; 429: too many runs in progress, daily spend reached). A principal without a policy, or without
+     * compute guardrails, is not bounded.
      */
     Mono<RunLaunchVerdict> authorize(RunLaunch launch);
 
     /**
-     * La grille de prix sur laquelle {@link #authorize(RunLaunch)} estime la dépense d'un run : le prix d'UNE minute
-     * d'UNE instance de chaque type tarifé, hors taxes, et la devise. Publiée par {@code GET /instance-types}
-     * ({@code price_per_minute}, issue #104 de tranibor-agents) pour que l'agent calcule son pire cas sur LES MÊMES
-     * chiffres que le garde-fou.
+     * The price grid on which {@link #authorize(RunLaunch)} estimates the spend of a run: the price of ONE minute
+     * of ONE instance of each priced type, excluding tax, and the currency. Published by {@code GET /instance-types}
+     * ({@code price_per_minute}, issue #104 of tranibor-agents) so that the agent computes its worst case on THE
+     * SAME figures as the guardrail.
      */
     Mono<AgentComputeAdapter.Prices> prices(String tenantId);
 }

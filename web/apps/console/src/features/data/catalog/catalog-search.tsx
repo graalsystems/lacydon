@@ -24,10 +24,10 @@ import { CertificationBadge, PrincipalLabel, TagChips } from './catalog-governan
 import { usePrincipalOptions } from './use-principal-options';
 
 /**
- * Barre de recherche du catalogue (lot L07, F5.3 ; facettes et colonnes le 2026-10-19) : `GET /tables`
- * sur le nom, la description, les tags, les termes de glossaire et les colonnes des tables, filtrée
- * par `/catalog/read` sur chaque catalogue AVANT la limite. Deux champs : le texte libre, et une
- * recherche par nom de colonne (`column`).
+ * Catalog search bar (lot L07, F5.3; facets and columns on 2026-10-19): `GET /tables`
+ * on the name, description, tags, glossary terms and columns of the tables, filtered
+ * by `/catalog/read` on each catalog BEFORE the limit. Two fields: free text, and a
+ * search by column name (`column`).
  */
 export function CatalogSearchBar({
   params,
@@ -69,7 +69,7 @@ export function CatalogSearchBar({
 
 const ALL = '__all__';
 
-/** Une facette : ses valeurs et leurs comptes (sans la limite de la recherche), « toutes » en tête. */
+/** A facet: its values and their counts (without the search's limit), "all" first. */
 function FacetSelect({
   facet,
   counts,
@@ -82,7 +82,7 @@ function FacetSelect({
   onChange: (value: string | undefined) => void;
 }) {
   const { t } = useTranslation();
-  /** Libellé d'une valeur : énumérations du contrat traduites, le reste (tags, catalogues) tel quel. */
+  /** Label of a value: contract enumerations translated, the rest (tags, catalogs) as is. */
   const label = (raw: string): string => {
     const certification = facet === 'certification' ? oneOf(CERTIFICATION_VALUES, raw) : undefined;
     if (certification) return t(`catalogTable.certification.${certification}`);
@@ -93,7 +93,7 @@ function FacetSelect({
     return raw;
   };
   const options = counts.filter((count) => count.value);
-  // La valeur posée reste proposée même si son compte est tombé à zéro : on doit pouvoir la retirer.
+  // The set value stays offered even if its count has fallen to zero: one must be able to remove it.
   if (value && !options.some((count) => count.value === value)) options.unshift({ value, count: 0 });
   return (
     <Select value={value ?? ALL} onValueChange={(next) => onChange(next === ALL ? undefined : next)}>
@@ -128,7 +128,7 @@ const QUALITY_VALUES = ['passed', 'warning', 'failed', 'unknown'] as const;
 const oneOf = <T extends string>(values: readonly T[], raw: string): T | undefined =>
   values.find((value) => value === raw);
 
-/** Les tables trouvées, chacune ouvrant sa page du catalogue ; facettes en filtres SERVEUR. */
+/** The tables found, each opening its catalog page; facets as SERVER filters. */
 export function CatalogSearchResults({
   tenantId,
   params,

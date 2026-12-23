@@ -24,7 +24,7 @@ class IcebergMigrationTest {
         IcebergMigrationOptions o = new IcebergMigrationOptions();
         o.setMetastoreConnectionId("hms-1");
         o.setHdfsConnectionId("nn-1");
-        o.setTables(List.of("ventes.commandes", "ventes.clients", "ventes.commandes"));
+        o.setTables(List.of("ventes.orders", "ventes.clients", "ventes.orders"));
         return o;
     }
 
@@ -35,22 +35,22 @@ class IcebergMigrationTest {
     }
 
     @Test
-    @DisplayName("copy par défaut ; métastore puis HDFS deviennent options.connections ; doublons de tables retirés")
+    @DisplayName("copy by default; metastore then HDFS become options.connections; duplicate tables removed")
     void defaults() {
         IcebergMigrationOptions o = options();
         IcebergMigration.normalize(job(o));
         assertThat(IcebergMigration.action(o)).isEqualTo("copy");
         assertThat(o.getConnections()).containsExactly("hms-1", "nn-1");
-        assertThat(IcebergMigration.tables(o)).containsExactly("ventes.commandes", "ventes.clients");
+        assertThat(IcebergMigration.tables(o)).containsExactly("ventes.orders", "ventes.clients");
     }
 
     @Test
-    @DisplayName("refus nommés : métastore absent, table hors forme, deux tables au même nom, action inconnue, migrate sans allow_migrate, namespace, bornes")
+    @DisplayName("explicit refusals: missing metastore, malformed table, two tables with the same name, unknown action, migrate without allow_migrate, namespace, bounds")
     void refusals() {
         IcebergMigrationOptions noMetastore = options();
         noMetastore.setMetastoreConnectionId(null);
         assertThatThrownBy(() -> IcebergMigration.normalize(job(noMetastore))).hasMessageContaining("metastore_connection_id");
-        for (List<String> tables : List.of(List.<String>of(), List.of("commandes"), List.of("ventes.x`y"), List.of("a.b.c"),
+        for (List<String> tables : List.of(List.<String>of(), List.of("orders"), List.of("ventes.x`y"), List.of("a.b.c"),
                 Collections.nCopies(101, "a.b"))) {
             IcebergMigrationOptions o = options();
             o.setTables(tables);
@@ -68,7 +68,7 @@ class IcebergMigrationTest {
         migrate.setAllowMigrate(true);
         IcebergMigration.normalize(job(migrate));
         IcebergMigrationOptions namespace = options();
-        // target_namespace est retiré : même une valeur bien formée, même celle du locataire, est refusée (400).
+        // target_namespace is removed: even a well-formed value, even the tenant's, is refused (400).
         namespace.setTargetNamespace("t_energie_demo");
         assertThatThrownBy(() -> IcebergMigration.normalize(job(namespace))).hasMessageContaining("target_namespace is retired");
     }

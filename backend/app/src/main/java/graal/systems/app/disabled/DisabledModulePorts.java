@@ -56,67 +56,67 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 /**
- * Les ports d'un module <strong>coupe par son drapeau</strong>, que plus aucun module ne fournit :
- * un bouchon qui repond 501 {@code feature_disabled}, pour que {@code graal-api} demarre quand meme
- * et que l'operation coupee le dise.
+ * The ports of a module <strong>switched off by its flag</strong>, which no module provides anymore:
+ * a stub that answers 501 {@code feature_disabled}, so that {@code graal-api} starts anyway
+ * and the switched-off operation says so.
  *
- * <h2>Le probleme (C7, verification du 2026-09-28)</h2>
- * <p>Regle 2 de {@code CLAUDE.md} : {@code graal.<service>.<module>.enabled=false} coupe le module,
- * et ses operations repondent 501. Mesure par {@code FeatureFlagsContractTest} : 26 drapeaux sur 64
- * empechaient le DEMARRAGE, parce qu'un autre module injecte un port que seul le module coupe
- * fournissait — le domaine de billing coupe, et {@code BillingBridges} ne trouve plus le
- * {@code TenantManagerInputPort} de billing ; le stockage JDBC coupe, et le domaine ne trouve plus
- * son depot. {@link DisabledModuleAdapters} ecrit ces bouchons a la main, port par port, pour les
- * cinq stockages S3 : a raison d'une centaine de ports par domaine, la main ne suit pas.</p>
+ * <h2>The problem (C7, verification of 2026-09-28)</h2>
+ * <p>Rule 2 of {@code CLAUDE.md}: {@code graal.<service>.<module>.enabled=false} switches the module off,
+ * and its operations answer 501. Measured by {@code FeatureFlagsContractTest}: 26 flags out of 64
+ * prevented STARTUP, because another module injects a port that only the switched-off module
+ * provided — billing domain switched off, and {@code BillingBridges} no longer finds billing's
+ * {@code TenantManagerInputPort}; JDBC storage switched off, and the domain no longer finds
+ * its repository. {@link DisabledModuleAdapters} writes these stubs by hand, port by port, for the
+ * five S3 storages: with a hundred ports per domain, hand-writing cannot keep up.</p>
  *
- * <h2>Le mecanisme</h2>
+ * <h2>The mechanism</h2>
  * <ol>
- *   <li>Les drapeaux sont lus dans les classes {@code *Module} elles-memes (la meme lecture que
- *       {@code FeatureFlagsContractTest}) et evalues contre l'{@link Environment} avec la regle de
- *       {@link ConditionalOnProperty} ({@code havingValue = "true"}, {@code matchIfMissing}) : un
- *       drapeau en cascade est coupe des qu'UN de ses noms l'est.</li>
- *   <li>Pour chaque module coupe, ses configurations sont analysees dans une fabrique de beans
- *       JETABLE, par le {@link ConfigurationClassPostProcessor} de Spring lui-meme : balayages et
- *       leurs filtres d'exclusion, {@code @Import}, methodes {@code @Bean}, conditions. Rien n'y est
- *       instancie ; on n'en lit que les TYPES des definitions.</li>
- *   <li>Les interfaces {@code graal.systems.*} de ces types sont les ports du module. Un bouchon
- *       n'est enregistre que pour un port que PLUS AUCUNE definition du vrai contexte ne fournit :
- *       un autre module qui l'implemente garde la main, et un bouchon ecrit a la main
- *       ({@link DisabledModuleAdapters}, {@link DisabledAdapters}) aussi.</li>
+ *   <li>The flags are read from the {@code *Module} classes themselves (the same reading as
+ *       {@code FeatureFlagsContractTest}) and evaluated against the {@link Environment} with the rule of
+ *       {@link ConditionalOnProperty} ({@code havingValue = "true"}, {@code matchIfMissing}): a
+ *       cascading flag is off as soon as ONE of its names is.</li>
+ *   <li>For each switched-off module, its configurations are analyzed in a THROWAWAY bean
+ *       factory, by Spring's own {@link ConfigurationClassPostProcessor}: scans and
+ *       their exclude filters, {@code @Import}, {@code @Bean} methods, conditions. Nothing is
+ *       instantiated there; only the TYPES of the definitions are read.</li>
+ *   <li>The {@code graal.systems.*} interfaces of these types are the module's ports. A stub
+ *       is only registered for a port that NO definition of the real context provides anymore:
+ *       another module that implements it keeps priority, and so does a hand-written stub
+ *       ({@link DisabledModuleAdapters}, {@link DisabledAdapters}).</li>
  * </ol>
  *
- * <p>Il tourne APRES l'analyse des configurations du vrai contexte (c'est un
- * {@link BeanDefinitionRegistryPostProcessor} ordinaire, que Spring appelle apres le
- * {@code ConfigurationClassPostProcessor}, prioritaire) : c'est ce qui lui permet de voir toutes les
- * definitions, la ou un {@code @ConditionalOnMissingBean} pose sur une classe de {@code app} serait
- * evalue trop tot (voir {@link DisabledModuleAdapters}).</p>
+ * <p>It runs AFTER the analysis of the real context's configurations (it is an ordinary
+ * {@link BeanDefinitionRegistryPostProcessor}, which Spring calls after the priority
+ * {@code ConfigurationClassPostProcessor}): this is what lets it see all the
+ * definitions, where a {@code @ConditionalOnMissingBean} on a class of {@code app} would be
+ * evaluated too early (see {@link DisabledModuleAdapters}).</p>
  *
- * <h2>Ce que repond un bouchon</h2>
+ * <h2>What a stub answers</h2>
  * <ul>
- *   <li>{@code Mono}, {@code Flux}, tout {@code Publisher} : l'erreur {@link FeatureDisabledException},
- *       traduite en 501 par {@link FeatureDisabledWebExceptionHandler} ;</li>
- *   <li>{@code isSupported…}/{@code supports…} : {@code true} — c'est le bouchon qui repond pour le
- *       locataire, sinon le domaine repondrait « configuration du locataire en erreur », ce qui est
- *       faux (meme choix que {@link DisabledModuleAdapters}) ;</li>
- *   <li>une methode {@code default} de l'interface : elle-meme (elle finit par appeler une methode
- *       abstraite, donc le bouchon) ;</li>
- *   <li>tout le reste : leve {@link FeatureDisabledException}.</li>
+ *   <li>{@code Mono}, {@code Flux}, any {@code Publisher}: the {@link FeatureDisabledException} error,
+ *       translated into 501 by {@link FeatureDisabledWebExceptionHandler};</li>
+ *   <li>{@code isSupported…}/{@code supports…}: {@code true} — it is the stub that answers for the
+ *       tenant, otherwise the domain would answer "tenant configuration in error", which is
+ *       false (same choice as {@link DisabledModuleAdapters});</li>
+ *   <li>a {@code default} method of the interface: itself (it ends up calling an abstract
+ *       method, hence the stub);</li>
+ *   <li>everything else: throws {@link FeatureDisabledException}.</li>
  * </ul>
  *
- * <p>Avec les drapeaux par defaut, aucun module n'est coupe et cette classe n'enregistre AUCUN
- * bouchon : l'inventaire des definitions ({@code BeanDefinitionInventoryTest}) ne gagne qu'elle-meme.</p>
+ * <p>With the default flags, no module is switched off and this class registers NO
+ * stub: the definition inventory ({@code BeanDefinitionInventoryTest}) only gains the class itself.</p>
  */
 @Slf4j
 @Component
 public class DisabledModulePorts implements BeanDefinitionRegistryPostProcessor, EnvironmentAware,
         ResourceLoaderAware, BeanClassLoaderAware {
 
-    /** Les cinq classes qui portent les drapeaux, dans l'ordre de {@code GraalApplication}. */
+    /** The five classes that carry the flags, in the order of {@code GraalApplication}. */
     public static final List<Class<?>> MODULES = List.of(
             PlatformCoreModule.class, IdentityModule.class, WorkloadsModule.class, CatalogModule.class, EngagementModule.class,
             IntelligenceModule.class);
 
-    /** Prefixe des noms de beans des bouchons (un nom de bean ne peut pas etre un FQCN d'interface deja pris). */
+    /** Prefix of the bean names of the stubs (a bean name cannot be an interface FQCN that is already taken). */
     public static final String BEAN_NAME_PREFIX = "disabledModulePort:";
 
     private Environment environment;
@@ -124,21 +124,21 @@ public class DisabledModulePorts implements BeanDefinitionRegistryPostProcessor,
     private ClassLoader classLoader = ClassUtils.getDefaultClassLoader();
     private ConfigurableListableBeanFactory excludeFiltersSource;
 
-    /** La fabrique dont l'analyse reprend les filtres d'exclusion des balayages ({@link TypeExcludeFilter}). */
+    /** The factory whose analysis takes up the scan exclude filters ({@link TypeExcludeFilter}). */
     public void setExcludeFiltersSource(ConfigurableListableBeanFactory source) {
         this.excludeFiltersSource = source;
     }
 
-    /** Un drapeau lu dans un {@code *Module} : sa propriete (ou ses proprietes, en cascade) et ses configurations. */
+    /** A flag read from a {@code *Module}: its property (or properties, in cascade) and its configurations. */
     public record Flag(List<String> properties, List<Class<?>> configurations) {
 
-        /** {@code graal.billing.domain.enabled} → {@code billing.domain} : le nom de la fonction dans la reponse 501. */
+        /** {@code graal.billing.domain.enabled} → {@code billing.domain}: the feature name in the 501 response. */
         public static String feature(String property) {
             return property.replaceFirst("^graal\\.", "").replaceFirst("\\.enabled$", "");
         }
     }
 
-    /** Les drapeaux des cinq {@code *Module}, un par classe interne conditionnee qui importe une configuration. */
+    /** The flags of the five {@code *Module}, one per conditional inner class that imports a configuration. */
     public static List<Flag> flags() {
         List<Flag> flags = new ArrayList<>();
         for (Class<?> module : MODULES) {
@@ -157,8 +157,8 @@ public class DisabledModulePorts implements BeanDefinitionRegistryPostProcessor,
     }
 
     /**
-     * La propriete qui coupe ce drapeau dans cet environnement, ou {@code null} s'il est actif. Meme
-     * regle que {@code OnPropertyCondition} pour {@code havingValue = "true", matchIfMissing = true}.
+     * The property that switches this flag off in this environment, or {@code null} if it is on. Same
+     * rule as {@code OnPropertyCondition} for {@code havingValue = "true", matchIfMissing = true}.
      */
     static String disablingProperty(Flag flag, Environment environment) {
         for (String property : flag.properties()) {
@@ -187,9 +187,9 @@ public class DisabledModulePorts implements BeanDefinitionRegistryPostProcessor,
                 setExcludeFiltersSource(factory);
                 provided = providedTypes(flag.configurations());
             } catch (RuntimeException | LinkageError unreadable) {
-                // Sans bouchon, le demarrage echouera sur le premier port manquant, avec sa cause :
-                // c'est le comportement d'avant cette classe, pas un nouveau mode de panne.
-                log.warn("Fonction coupee « {} » : configurations illisibles, aucun bouchon ({})", feature, unreadable.toString());
+                // Without a stub, startup will fail on the first missing port, with its cause:
+                // that is the behavior from before this class, not a new failure mode.
+                log.warn("Disabled feature '{}': unreadable configurations, no stub ({})", feature, unreadable.toString());
                 continue;
             }
             for (Class<?> port : ports(provided)) {
@@ -202,29 +202,29 @@ public class DisabledModulePorts implements BeanDefinitionRegistryPostProcessor,
                 continue;
             }
             registry.registerBeanDefinition(BEAN_NAME_PREFIX + port.getName(), definition(port, entry.getValue()));
-            log.info("Fonction coupee « {} » : {} repond 501 feature_disabled", entry.getValue(), port.getName());
+            log.info("Feature \"{}\" turned off: {} answers 501 feature_disabled", entry.getValue(), port.getName());
         }
     }
 
     /**
-     * Les types que ces configurations definiraient si elles etaient actives, lus par le
-     * {@link ConfigurationClassPostProcessor} de Spring dans une fabrique jetable. Aucune instance.
+     * The types that these configurations would define if they were active, read by Spring's
+     * {@link ConfigurationClassPostProcessor} in a throwaway factory. No instances.
      */
     public Set<Class<?>> providedTypes(List<Class<?>> configurations) {
         return new LinkedHashSet<>(provided(configurations).values());
     }
 
     /**
-     * Les definitions (nom → type) que ces configurations enregistreraient, hors infrastructure de
-     * Spring ({@link BeanDefinition#ROLE_INFRASTRUCTURE} : les post-processeurs que la fabrique
-     * jetable enregistre d'office). Aucune instance.
+     * The definitions (name → type) that these configurations would register, excluding Spring
+     * infrastructure ({@link BeanDefinition#ROLE_INFRASTRUCTURE}: the post-processors that the throwaway
+     * factory registers by default). No instances.
      */
     public Map<String, Class<?>> provided(List<Class<?>> configurations) {
         DefaultListableBeanFactory probe = new DefaultListableBeanFactory();
         probe.setBeanClassLoader(this.classLoader);
-        // Les filtres d'exclusion des balayages (TypeExcludeFilter) sont des BEANS du vrai contexte : sans eux, la
-        // fabrique jetable verrait ce que le vrai contexte écarte (les TestApplication des anciens modules, sur le
-        // classpath de test — mesuré le 2026-11-05 : R2dbcConfiguration attribuée à huit drapeaux au lieu d'un).
+        // The scan exclude filters (TypeExcludeFilter) are BEANS of the real context: without them, the
+        // throwaway factory would see what the real context discards (the TestApplication of the former modules, on the
+        // test classpath — measured on 2026-11-05: R2dbcConfiguration attributed to eight flags instead of one).
         if (this.excludeFiltersSource != null) {
             for (String name : this.excludeFiltersSource.getBeanNamesForType(TypeExcludeFilter.class, false, false)) {
                 Object filter = this.excludeFiltersSource.getSingleton(name);
@@ -253,15 +253,15 @@ public class DisabledModulePorts implements BeanDefinitionRegistryPostProcessor,
                     definitions.put(name, type);
                 }
             } catch (RuntimeException | LinkageError unresolvable) {
-                log.debug("Type de {} non resolu dans la fabrique jetable : {}", name, unresolvable.toString());
+                log.debug("Type of {} not resolved in the throwaway factory: {}", name, unresolvable.toString());
             }
         }
         return definitions;
     }
 
     /**
-     * Les ports parmi ces types : leurs interfaces {@code graal.systems.*} (hors {@code app}) qui
-     * declarent au moins une methode abstraite — une interface de constantes n'est pas un port.
+     * The ports among these types: their {@code graal.systems.*} interfaces (outside {@code app}) that
+     * declare at least one abstract method — a constants interface is not a port.
      */
     static Set<Class<?>> ports(Set<Class<?>> types) {
         Set<Class<?>> ports = new LinkedHashSet<>();
@@ -281,7 +281,7 @@ public class DisabledModulePorts implements BeanDefinitionRegistryPostProcessor,
         return ports;
     }
 
-    /** Les ports que fournit ce type (voir {@link #ports(Set)}). */
+    /** The ports that this type provides (see {@link #ports(Set)}). */
     public static Set<Class<?>> portsOf(Class<?> type) {
         return ports(Set.of(type));
     }
@@ -298,7 +298,7 @@ public class DisabledModulePorts implements BeanDefinitionRegistryPostProcessor,
         return definition;
     }
 
-    /** Le bouchon d'un port : 501 {@code feature_disabled} pour {@code feature}. */
+    /** The stub of a port: 501 {@code feature_disabled} for {@code feature}. */
     public static Object stub(Class<?> port, String feature) {
         InvocationHandler handler = (proxy, method, args) -> {
             if (method.getDeclaringClass() == Object.class) {
@@ -310,10 +310,10 @@ public class DisabledModulePorts implements BeanDefinitionRegistryPostProcessor,
                 };
             }
             if (method.isDefault()) {
-                // Pas InvocationHandler.invokeDefault : en image native il appelle par réflexion la méthode privée
-                // `proxyClassLookup` de la classe de mandataire GÉNÉRÉE, qu'aucune déclaration ne peut nommer
-                // (mesuré le 2026-11-07, flags-native.sh, `graal.iam.domain.enabled=false` : RbacService, réponse
-                // jamais rendue). Un MethodHandle sur le PORT ne demande que la réflexion du port, déclarée au build
+                // Not InvocationHandler.invokeDefault: in a native image it calls by reflection the private method
+                // `proxyClassLookup` of the GENERATED proxy class, which no declaration can name
+                // (measured on 2026-11-07, flags-native.sh, `graal.iam.domain.enabled=false`: RbacService, response
+                // never returned). A MethodHandle on the PORT only requires reflection on the port, declared at build
                 // (RuntimeFlagIndexAotProcessor#registerStubHints).
                 Class<?> declaring = method.getDeclaringClass();
                 return MethodHandles.privateLookupIn(declaring, MethodHandles.lookup())

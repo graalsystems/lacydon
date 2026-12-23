@@ -10,10 +10,10 @@ import { principalName } from './principals';
 import { useRevokeAssignment } from './use-revoke';
 
 /**
- * Bouton « Révoquer » d'une affectation, gardé par `Can`. Le droit de révoquer est celui
- * d'**accorder** sur la ressource de l'affectation (`/project/grant`, `/tenant/grant`) — la
- * même chaîne que `app-grant-roles` du legacy. Pas un droit sur l'affectation elle-même :
- * `assignment` n'est pas un type de ressource du modèle RBAC (`ResourceType` du contrat).
+ * "Revoke" button of an assignment, guarded by `Can`. The permission to revoke is that of
+ * **granting** on the resource of the assignment (`/project/grant`, `/tenant/grant`) — the
+ * same chain as the legacy `app-grant-roles`. Not a permission on the assignment itself:
+ * `assignment` is not a resource type of the RBAC model (`ResourceType` of the contract).
  */
 export function RevokeButton({
   tenantId,

@@ -27,10 +27,10 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * F9.8 (ADR 0053) : le collecteur des runs ({@code graal.otel.runs.endpoint}) n'est joignable que si la
- * NetworkPolicy de chaque run l'autorise — par une entrée de {@code graal.run.network-policy.egress-cidrs}
- * qui couvre son adresse ET son port. Sans elle, les SDK des runs exportent dans le vide, en silence.
- * graal-api le dit UNE fois au démarrage (WARN), avec l'entrée à ajouter. Rien n'est bloqué.
+ * F9.8 (ADR 0053): the run collector ({@code graal.otel.runs.endpoint}) is only reachable if the
+ * NetworkPolicy of each run allows it — through an entry of {@code graal.run.network-policy.egress-cidrs}
+ * that covers its address AND its port. Without it, the runs' SDKs export into the void, silently.
+ * graal-api says so ONCE at startup (WARN), with the entry to add. Nothing is blocked.
  */
 @Slf4j
 @Component
@@ -48,12 +48,12 @@ public class RunTelemetryEgress {
     @EventListener(ApplicationReadyEvent.class)
     public void warnIfUnreachable() {
         problem(this.runsEndpoint, this.policies.isEnabled(), this.policies.egressCidrs(), RunTelemetryEgress::resolve)
-                .ifPresent(message -> log.warn("Traces des runs : {}", message));
+                .ifPresent(message -> log.warn("Run traces: {}", message));
     }
 
     /**
-     * Le problème, s'il y en a un : collecteur configuré, NetworkPolicy des runs active, et aucune entrée
-     * {@code egress-cidrs} qui couvre l'une de ses adresses sur son port. Visible pour les tests.
+     * The problem, if there is one: collector configured, run NetworkPolicy active, and no
+     * {@code egress-cidrs} entry that covers one of its addresses on its port. Visible for tests.
      */
     static Optional<String> problem(String endpoint, boolean policyEnabled, List<RunNetworkPolicies.EgressCidr> cidrs,
                                     Function<String, List<InetAddress>> resolver) {
@@ -64,18 +64,18 @@ public class RunTelemetryEgress {
         try {
             uri = URI.create(endpoint.trim());
         } catch (IllegalArgumentException e) {
-            return Optional.of("graal.otel.runs.endpoint « " + endpoint + " » n'est pas une URL");
+            return Optional.of("graal.otel.runs.endpoint '" + endpoint + "' is not a URL");
         }
         String host = uri.getHost();
         if (host == null) {
-            return Optional.of("graal.otel.runs.endpoint « " + endpoint + " » n'a pas d'hôte");
+            return Optional.of("graal.otel.runs.endpoint '" + endpoint + "' has no host");
         }
         int port = uri.getPort() > 0 ? uri.getPort() : "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
         List<InetAddress> addresses = resolver.apply(host);
         if (addresses.isEmpty()) {
-            return Optional.of("l'hôte du collecteur des runs « " + host + " » ne se résout pas depuis graal-api : impossible de "
-                    + "vérifier graal.run.network-policy.egress-cidrs ; sans entrée <cidr>:" + port + " qui le couvre, "
-                    + "la NetworkPolicy des runs bloque l'export OTLP");
+            return Optional.of("the run collector host '" + host + "' does not resolve from graal-api: unable to "
+                    + "check graal.run.network-policy.egress-cidrs; without a <cidr>:" + port + " entry covering it, "
+                    + "the runs' NetworkPolicy blocks the OTLP export");
         }
         for (InetAddress address : addresses) {
             for (RunNetworkPolicies.EgressCidr cidr : cidrs) {
@@ -84,10 +84,10 @@ public class RunTelemetryEgress {
                 }
             }
         }
-        return Optional.of("aucune entrée de graal.run.network-policy.egress-cidrs (GRAAL_RUN_NETWORK_POLICY_EGRESS_CIDRS) ne couvre "
-                + addresses.getFirst().getHostAddress() + ":" + port + " (" + endpoint + ") — la NetworkPolicy de chaque run "
-                + "bloquera l'export OTLP. Ajouter par exemple « " + addresses.getFirst().getHostAddress()
-                + (addresses.getFirst().getAddress().length == 4 ? "/32" : "/128") + ":" + port + " »");
+        return Optional.of("no entry of graal.run.network-policy.egress-cidrs (GRAAL_RUN_NETWORK_POLICY_EGRESS_CIDRS) covers "
+                + addresses.getFirst().getHostAddress() + ":" + port + " (" + endpoint + ") — the NetworkPolicy of every run "
+                + "will block the OTLP export. Add for example '" + addresses.getFirst().getHostAddress()
+                + (addresses.getFirst().getAddress().length == 4 ? "/32" : "/128") + ":" + port + "'");
     }
 
     static boolean contains(String cidr, InetAddress address) {

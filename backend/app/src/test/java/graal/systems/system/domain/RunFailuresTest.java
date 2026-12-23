@@ -19,8 +19,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * #1048 : la raison nommée de l'échec d'un run passe de l'événement {@code failed} au run ({@code metadata.failure}),
- * lisible par {@code GET /jobs/{id}/runs/{id}} et l'outil MCP {@code get_run} ; écrite par le serveur seul.
+ * #1048: the explicit reason of a run's failure goes from the {@code failed} event to the run
+ * ({@code metadata.failure}), readable through {@code GET /jobs/{id}/runs/{id}} and the MCP tool
+ * {@code get_run}; written by the server only.
  */
 class RunFailuresTest {
 
@@ -36,7 +37,7 @@ class RunFailuresTest {
     }
 
     @Test
-    @DisplayName("échéance dépassée : raison, message et durée max recopiés sur le run")
+    @DisplayName("deadline exceeded: reason, message and max duration copied onto the run")
     void deadlineIsCopiedToTheRun() {
         JobRun run = new JobRun();
         RunFailures.copy(failed(RunFailures.deadlineMessage(120L),
@@ -49,7 +50,7 @@ class RunFailuresTest {
     }
 
     @Test
-    @DisplayName("une raison Kerberos aussi ; sans raison (« Oups... ») ou hors failed : rien")
+    @DisplayName("a Kerberos reason too; without a reason ('Oops...') or outside failed: nothing")
     void onlyANamedFailure() {
         JobRun kerberos = new JobRun();
         RunFailures.copy(failed("Kerberos ticket not obtained (KERBEROS_KDC_UNREACHABLE): …", Map.of("reason", "KERBEROS_KDC_UNREACHABLE")), kerberos);
@@ -57,7 +58,7 @@ class RunFailuresTest {
                 .isEqualTo(Map.of("reason", "KERBEROS_KDC_UNREACHABLE", "message", "Kerberos ticket not obtained (KERBEROS_KDC_UNREACHABLE): …"));
 
         JobRun plain = new JobRun();
-        RunFailures.copy(failed("Oups...", Map.of()), plain);
+        RunFailures.copy(failed("Oops...", Map.of()), plain);
         assertThat(plain.getMetadata()).isNull();
 
         JobRun prestop = new JobRun();
@@ -68,7 +69,7 @@ class RunFailuresTest {
     }
 
     @Test
-    @DisplayName("un PATCH du run ne pose ni ne change metadata.failure")
+    @DisplayName("a PATCH of the run neither sets nor changes metadata.failure")
     void aPatchCannotForgeTheFailure() {
         JobRun stored = new JobRun();
         stored.setMetadata(new Metadata());

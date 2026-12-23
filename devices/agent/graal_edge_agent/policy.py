@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Politique locale du site (``/etc/graal/policy.yaml``, protocole §4.1, ADR 0085 §3).
+"""Local policy of the site (``/etc/graal/policy.yaml``, protocol §4.1, ADR 0085 §3).
 
-Le device décide : une spec qui sort de la politique est refusée (``ack`` ``rejected``) avec une
-raison nommée, sans rien créer. **Fichier absent = aucun registre autorisé** : un boîtier sans
-politique n'exécute rien (refus motivé ``POLICY_REGISTRY_DENIED``), il ne fait pas confiance par
-défaut.
+The device decides: a spec that falls outside the policy is refused (``ack`` ``rejected``) with an
+explicit reason, without creating anything. **Missing file = no registry allowed**: a box without
+a policy runs nothing (reasoned refusal ``POLICY_REGISTRY_DENIED``), it does not trust by
+default.
 
-Exemple ::
+Example ::
 
-    allowed_registries:            # préfixes d'image : hôte, ou hôte/chemin
+    allowed_registries:            # image prefixes: host, or host/path
       - registry.example.com/graal
     allowed_types: [python, docker, bash, notebook]
-    require_digest: true           # image@sha256:… obligatoire
-    max_cpu: "2"                   # par run
+    require_digest: true           # image@sha256:… mandatory
+    max_cpu: "2"                   # per run
     max_memory: 4Gi
     max_timeout_s: 86400
-    default_cpu: 500m              # si la spec ne dit rien
+    default_cpu: 500m              # if the spec says nothing
     default_memory: 512Mi
     default_timeout_s: 3600
-    run_as_user: 10001             # jamais 0
-    service_ingress_cidrs: []      # vide = la NetworkPolicy refuse toute entrée (défaut)
+    run_as_user: 10001             # never 0
+    service_ingress_cidrs: []      # empty = the NetworkPolicy refuses all ingress (default)
 """
 
 from __future__ import annotations
@@ -60,14 +60,14 @@ class Policy:
     default_timeout_s: int = 3600
     run_as_user: int = 10001
     service_ingress_cidrs: tuple[str, ...] = ()
-    source: str = field(default="défaut (aucun registre)", compare=False)
+    source: str = field(default="default (no registry)", compare=False)
 
     @classmethod
     def from_dict(cls, data: dict, source: str = "") -> Policy:
         known = set(cls.__dataclass_fields__) - {"source"}
         unknown = set(data) - known
         if unknown:
-            raise ValueError(f"policy : clés inconnues {sorted(unknown)}")
+            raise ValueError(f"policy: unknown keys {sorted(unknown)}")
         values = dict(data)
         for key in ("allowed_registries", "allowed_types", "service_ingress_cidrs"):
             if key in values:
@@ -83,25 +83,25 @@ class Policy:
             return cls()
         data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
         if not isinstance(data, dict):
-            raise ValueError(f"{path} : un objet YAML est attendu")
+            raise ValueError(f"{path}: a YAML object is expected")
         return cls.from_dict(data, source=str(p))
 
     def _check(self) -> None:
         bad = set(self.allowed_types) - set(TYPES)
         if bad:
-            raise ValueError(f"policy : types inconnus {sorted(bad)}")
+            raise ValueError(f"policy: unknown types {sorted(bad)}")
         if self.run_as_user <= 0:
-            raise ValueError("policy : run_as_user doit être > 0 (jamais root)")
+            raise ValueError("policy: run_as_user must be > 0 (never root)")
         for cidr in self.service_ingress_cidrs:
             ipaddress.ip_network(cidr, strict=False)
         parse_cpu(self.max_cpu), parse_memory(self.max_memory)
         parse_cpu(self.default_cpu), parse_memory(self.default_memory)
 
-    # ── décision ──────────────────────────────────────────────────────────────
+    # ── decision ──────────────────────────────────────────────────────────────
 
     def registry_allowed(self, image: str) -> bool:
-        """Préfixe sur une frontière de segment : ``harbor.x/graal`` n'autorise pas ``harbor.x/graalevil``
-        ni ``harbor.x.evil.com``."""
+        """Prefix on a segment boundary: ``harbor.x/graal`` allows neither ``harbor.x/graalevil``
+        nor ``harbor.x.evil.com``."""
         name = image.split("@", 1)[0]
         for prefix in self.allowed_registries:
             prefix = prefix.rstrip("/")
@@ -110,36 +110,36 @@ class Policy:
         return False
 
     def check(self, spec: EdgeRunSpec) -> Resources:
-        """Les ressources effectives du run, ou ``PolicyError`` avec une raison nommée."""
+        """The effective resources of the run, or ``PolicyError`` with an explicit reason."""
         if spec.type not in self.allowed_types:
             raise PolicyError(
                 "POLICY_TYPE_DENIED",
-                f"type {spec.type} non autorisé sur ce site ({', '.join(self.allowed_types)})",
+                f"type {spec.type} not allowed on this site ({', '.join(self.allowed_types)})",
             )
         if not self.allowed_registries:
             raise PolicyError(
-                "POLICY_REGISTRY_DENIED", f"aucun registre autorisé (politique : {self.source})"
+                "POLICY_REGISTRY_DENIED", f"no registry allowed (policy: {self.source})"
             )
         if not self.registry_allowed(spec.image):
-            raise PolicyError("POLICY_REGISTRY_DENIED", f"registre de {spec.image} non autorisé")
+            raise PolicyError("POLICY_REGISTRY_DENIED", f"registry of {spec.image} not allowed")
         if self.require_digest and "@sha256:" not in spec.image:
             raise PolicyError(
-                "POLICY_DIGEST_REQUIRED", "image épinglée par digest (@sha256:) exigée"
+                "POLICY_DIGEST_REQUIRED", "image pinned by digest (@sha256:) required"
             )
         cpu = spec.cpu or self.default_cpu
         memory = spec.memory or self.default_memory
         try:
             if parse_cpu(cpu) > parse_cpu(self.max_cpu):
-                raise PolicyError("POLICY_CPU_EXCEEDED", f"cpu {cpu} > plafond {self.max_cpu}")
+                raise PolicyError("POLICY_CPU_EXCEEDED", f"cpu {cpu} > limit {self.max_cpu}")
             if parse_memory(memory) > parse_memory(self.max_memory):
                 raise PolicyError(
-                    "POLICY_MEMORY_EXCEEDED", f"memory {memory} > plafond {self.max_memory}"
+                    "POLICY_MEMORY_EXCEEDED", f"memory {memory} > limit {self.max_memory}"
                 )
         except SpecError as e:
             raise PolicyError("SPEC_INVALID", str(e)) from e
         timeout = spec.timeout_s or self.default_timeout_s
         if spec.mode == "batch" and timeout > self.max_timeout_s:
             raise PolicyError(
-                "POLICY_TIMEOUT_EXCEEDED", f"timeout_s {timeout} > plafond {self.max_timeout_s}"
+                "POLICY_TIMEOUT_EXCEEDED", f"timeout_s {timeout} > limit {self.max_timeout_s}"
             )
         return Resources(cpu=cpu, memory=memory, timeout_s=timeout)

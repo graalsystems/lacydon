@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 
-/** {@code run_log} et {@code run_report} (changelog {@code job-updates-2026-10-21-run-exploitation}). */
+/** {@code run_log} and {@code run_report} (changelog {@code job-updates-2026-10-21-run-exploitation}). */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class R2dbcRunRetentionRepositoryAdapterImpl implements RunRetentionRepositoryAdapter {

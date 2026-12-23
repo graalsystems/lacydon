@@ -6,7 +6,7 @@ import { ModelDetailPage } from '@/features/ai/llm/llm-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Détail d’un alias de modèle. */
+/** Detail of a model alias. */
 export const Route = createFileRoute('/$tenant/llm/models/$modelId')({
   validateSearch: (search: Record<string, unknown>): { tab: DetailTabId } => ({
     tab: asDetailTab(search['tab']),

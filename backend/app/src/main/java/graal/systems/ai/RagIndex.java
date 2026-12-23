@@ -12,11 +12,11 @@ package graal.systems.ai;
 import java.time.Instant;
 
 /**
- * Un index RAG d'un projet (F7.7) : ses documents, découpés en morceaux, et leurs vecteurs calculés par
- * la passerelle avec {@link #embeddingModel()}. {@link #dimension()} est connue au premier document.
+ * A RAG index of a project (F7.7): its documents, split into chunks, and their vectors computed by
+ * the gateway with {@link #embeddingModel()}. {@link #dimension()} is known from the first document.
  *
- * @param backend {@code pgvector} (extension présente, index HNSW partiel) ou {@code portable}
- *                (cosinus calculé en SQL sur {@code real[]})
+ * @param backend {@code pgvector} (extension present, partial HNSW index) or {@code portable}
+ *                (cosine computed in SQL on {@code real[]})
  */
 public record RagIndex(String id, String tenantId, String projectId, String name, String description,
                        String embeddingModel, Integer dimension, int chunkSize, int chunkOverlap, String backend,

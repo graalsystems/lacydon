@@ -19,8 +19,8 @@ import java.util.List;
 public abstract class DockerOptionsMixin {
 
     /**
-     * Les noms JSON des options sont posés ICI, pas par une stratégie de nommage : sans cette ligne,
-     * {@code init_steps} était ignoré à la lecture (mesuré sur dev le 2026-10-26 : job enregistré sans étape).
+     * The JSON names of the options are set HERE, not by a naming strategy: without this line,
+     * {@code init_steps} was ignored on read (measured on dev on 2026-10-26: job saved without steps).
      */
     @JsonProperty("init_steps")
     private List<DockerInitStep> initSteps;

@@ -12,7 +12,8 @@ import java.util.Set;
 
 /**
  * The expression of a {@code ConditionTask} (2026-10-19), extended by ADR 0102 (2026-11-03) for templates
- * ({@link WorkflowTemplate}), sensor and HTTP conditions. A CLOSED grammar parsed and evaluated by graal-api: no code
+ * ({@link WorkflowTemplate}), sensor and HTTP conditions. A CLOSED grammar parsed and evaluated by graal-api: no
+ * code
  * is ever executed — no script, no SpEL, no JavaScript engine — only reads of values, literals and comparisons.
  *
  * <pre>
@@ -28,20 +29,24 @@ import java.util.Set;
  * </pre>
  *
  * <ul>
- *   <li>{@code steps.<x>.status}, {@code .error} : the status and error of the step {@code x} ;</li>
- *   <li>{@code steps.<x>.outputs…} (alias {@code results}, which needs a key) : what the step produced — the results
- *   a job published ({@code GRAAL_RUN_RESULTS}), the response of an HTTP/agent/inference/catalog step… A missing key
- *   is {@code null}, never an error ;</li>
+ *   <li>{@code steps.<x>.status}, {@code .error}: the status and error of the step {@code x};</li>
+ *   <li>{@code steps.<x>.outputs…} (alias {@code results}, which needs a key): what the step produced — the
+ *     results
+ *   a job published ({@code GRAAL_RUN_RESULTS}), the response of an HTTP/agent/inference/catalog step… A missing
+ *   key
+ *   is {@code null}, never an error;</li>
  *   <li>{@code params.<name>} (parameters of the run), {@code item} / {@code item_index} (an item of a
  *   {@code for_each}), {@code run.id|name|logical_date}, {@code workflow.id|name}, {@code attempt},
- *   {@code response.status|body|headers} (HTTP step and sensor) ;</li>
- *   <li>{@code results.<key>…} and its alias {@code outputs…} (2026-11-05) : the results published by the job run of
- *   the step ITSELF, read by the {@code success_condition} of a job or script step only ({@link WorkflowDag}). The
- *   engine evaluates it with these roots REQUIRED ({@link Context#required()}) : a result it reads that is absent
- *   fails the evaluation instead of reading {@code null} ;</li>
- *   <li>a cited step must be an ANCESTOR (checked when the workflow is written, {@link WorkflowDag}) ;</li>
- *   <li>numbers compare by value ({@code 1 == 1.0}) ; {@code <}, {@code <=}, {@code >}, {@code >=} between two
- *   numbers or two strings only ; a lone operand must be a boolean. Otherwise the evaluation FAILS : never an
+ *   {@code response.status|body|headers} (HTTP step and sensor);</li>
+ *   <li>{@code results.<key>…} and its alias {@code outputs…} (2026-11-05): the results published by the job run
+ *     of
+ *   the step ITSELF, read by the {@code success_condition} of a job or script step only ({@link WorkflowDag}).
+ *   The
+ *   engine evaluates it with these roots REQUIRED ({@link Context#required()}): a result it reads that is absent
+ *   fails the evaluation instead of reading {@code null};</li>
+ *   <li>a cited step must be an ANCESTOR (checked when the workflow is written, {@link WorkflowDag});</li>
+ *   <li>numbers compare by value ({@code 1 == 1.0}); {@code <}, {@code <=}, {@code >}, {@code >=} between two
+ *   numbers or two strings only; a lone operand must be a boolean. Otherwise the evaluation FAILS: never an
  *   implicit conversion.</li>
  * </ul>
  */
@@ -67,9 +72,9 @@ public final class WorkflowCondition {
     }
 
     /**
-     * What an expression is evaluated against : the steps it cites and the other roots ({@link #ROOTS}). A missing
-     * root reads as {@code null}, unless it is {@code required} : a read of a required root that finds nothing FAILS
-     * ({@link IllegalArgumentException} « results.x is absent »).
+     * What an expression is evaluated against: the steps it cites and the other roots ({@link #ROOTS}). A missing
+     * root reads as {@code null}, unless it is {@code required}: a read of a required root that finds nothing FAILS
+     * ({@link IllegalArgumentException} "results.x is absent").
      */
     public record Context(Map<String, Outcome> steps, Map<String, Object> roots, Set<String> required) {
         public Context {
@@ -104,7 +109,7 @@ public final class WorkflowCondition {
         Parser parser = parser(expression);
         Node root = parser.expr(0);
         if (!parser.atEnd()) {
-            throw new IllegalArgumentException("élément inattendu : « " + parser.peek().text + " »");
+            throw new IllegalArgumentException("unexpected element: '" + parser.peek().text + "'");
         }
         return new WorkflowCondition(root, Collections.unmodifiableSet(parser.steps), Collections.unmodifiableSet(parser.roots),
                 List.copyOf(parser.reads));
@@ -112,10 +117,10 @@ public final class WorkflowCondition {
 
     private static Parser parser(String expression) {
         if (expression == null || expression.isBlank()) {
-            throw new IllegalArgumentException("expression vide");
+            throw new IllegalArgumentException("empty expression");
         }
         if (expression.length() > MAX_LENGTH) {
-            throw new IllegalArgumentException("expression de plus de " + MAX_LENGTH + " caractères");
+            throw new IllegalArgumentException("expression longer than " + MAX_LENGTH + " characters");
         }
         return new Parser(tokenize(expression));
     }
@@ -150,7 +155,7 @@ public final class WorkflowCondition {
         Parser parser = parser(expression);
         Operand operand = parser.operand(0);
         if (!parser.atEnd()) {
-            throw new IllegalArgumentException("élément inattendu : « " + parser.peek().text + " »");
+            throw new IllegalArgumentException("unexpected element: '" + parser.peek().text + "'");
         }
         return new Value(operand, Collections.unmodifiableSet(parser.steps), Collections.unmodifiableSet(parser.roots));
     }
@@ -175,8 +180,9 @@ public final class WorkflowCondition {
     }
 
     /**
-     * What the expression reads of these roots, for a readable reason (2026-11-05) : {@code results.rows = 0, results.mode
-     * = "full"}, each read once, in the order of the text ; an absent value says {@code absent}. Never fails.
+     * What the expression reads of these roots, for a readable reason (2026-11-05): {@code results.rows = 0,
+     * results.mode
+     * = "full"}, each read once, in the order of the text; an absent value says {@code absent}. Never fails.
      */
     public String describeReads(Context context, Set<String> ofRoots) {
         Set<String> seen = new LinkedHashSet<>();
@@ -209,7 +215,7 @@ public final class WorkflowCondition {
         return String.valueOf(v);
     }
 
-    // ---------------------------------------------------------------- évaluation
+    // ---------------------------------------------------------------- evaluation
 
     private interface Node {
         boolean test(Context context);
@@ -253,7 +259,7 @@ public final class WorkflowCondition {
             if (value instanceof Boolean b) {
                 return b;
             }
-            throw new IllegalArgumentException("« " + this.text + " » ne vaut pas un booléen (" + describe(value) + ")");
+            throw new IllegalArgumentException("'" + this.text + "' is not a boolean (" + describe(value) + ")");
         }
     }
 
@@ -273,8 +279,8 @@ public final class WorkflowCondition {
                     } else if (l instanceof String a && r instanceof String b) {
                         c = a.compareTo(b);
                     } else {
-                        throw new IllegalArgumentException("« " + this.op + " » compare deux nombres ou deux chaînes, pas "
-                                + describe(l) + " et " + describe(r));
+                        throw new IllegalArgumentException("'" + this.op + "' compares two numbers or two strings, not "
+                                + describe(l) + " and " + describe(r));
                     }
                     return switch (this.op) {
                         case "<" -> c < 0;
@@ -312,19 +318,19 @@ public final class WorkflowCondition {
             return "null";
         }
         if (value instanceof String) {
-            return "une chaîne";
+            return "a string";
         }
         if (value instanceof Number) {
-            return "un nombre";
+            return "a number";
         }
         if (value instanceof Boolean) {
-            return "un booléen";
+            return "a boolean";
         }
         if (value instanceof Map) {
-            return "un objet";
+            return "an object";
         }
         if (value instanceof List) {
-            return "une liste";
+            return "a list";
         }
         return value.getClass().getSimpleName();
     }
@@ -360,7 +366,7 @@ public final class WorkflowCondition {
         public Object value(Context context) {
             Outcome outcome = context.steps().get(this.step);
             if (outcome == null) {
-                throw new IllegalArgumentException("l'étape « " + this.step + " » n'est pas terminée");
+                throw new IllegalArgumentException("step '" + this.step + "' is not finished");
             }
             return switch (this.field) {
                 case "status" -> outcome.status();
@@ -410,7 +416,7 @@ public final class WorkflowCondition {
             if (value instanceof String text) {
                 return BigDecimal.valueOf(text.length());
             }
-            throw new IllegalArgumentException("len() mesure une liste, un objet ou une chaîne, pas " + describe(value));
+            throw new IllegalArgumentException("len() measures a list, an object or a string, not " + describe(value));
         }
     }
 
@@ -454,7 +460,7 @@ public final class WorkflowCondition {
                     }
                 }
                 if (!closed) {
-                    throw new IllegalArgumentException("chaîne non fermée à la position " + start);
+                    throw new IllegalArgumentException("unterminated string at position " + start);
                 }
                 tokens.add(new Token(Kind.STRING, value.toString(), start));
             } else if (Character.isDigit(c) || (c == '-' && i + 1 < s.length() && Character.isDigit(s.charAt(i + 1)))) {
@@ -466,7 +472,7 @@ public final class WorkflowCondition {
                 try {
                     new BigDecimal(text);
                 } catch (NumberFormatException e) {
-                    throw new IllegalArgumentException("nombre illisible « " + text + " »");
+                    throw new IllegalArgumentException("unreadable number '" + text + "'");
                 }
                 tokens.add(new Token(Kind.NUMBER, text, start));
             } else if (Character.isLetter(c) || c == '_') {
@@ -484,7 +490,7 @@ public final class WorkflowCondition {
                     tokens.add(new Token(Kind.OP, String.valueOf(c), i));
                     i++;
                 } else {
-                    throw new IllegalArgumentException("caractère inattendu « " + c + " » à la position " + i);
+                    throw new IllegalArgumentException("unexpected character '" + c + "' at position " + i);
                 }
             }
         }
@@ -508,7 +514,7 @@ public final class WorkflowCondition {
 
         Token peek() {
             if (atEnd()) {
-                throw new IllegalArgumentException("expression incomplète");
+                throw new IllegalArgumentException("incomplete expression");
             }
             return this.tokens.get(this.at);
         }
@@ -524,7 +530,7 @@ public final class WorkflowCondition {
         Token expect(Kind kind, String what) {
             Token token = peek();
             if (token.kind != kind) {
-                throw new IllegalArgumentException(what + " attendu à la position " + token.at + ", trouvé « " + token.text + " »");
+                throw new IllegalArgumentException(what + " expected at position " + token.at + ", found '" + token.text + "'");
             }
             this.at++;
             return token;
@@ -532,7 +538,7 @@ public final class WorkflowCondition {
 
         private static void depth(int depth) {
             if (depth > MAX_DEPTH) {
-                throw new IllegalArgumentException("expression imbriquée sur plus de " + MAX_DEPTH + " niveaux");
+                throw new IllegalArgumentException("expression nested more than " + MAX_DEPTH + " levels deep");
             }
         }
 
@@ -562,7 +568,7 @@ public final class WorkflowCondition {
             }
             if (accept(Kind.LPAREN, null)) {
                 Node inner = expr(depth + 1);
-                expect(Kind.RPAREN, "« ) »");
+                expect(Kind.RPAREN, "')'");
                 return inner;
             }
             int start = this.at;
@@ -600,21 +606,21 @@ public final class WorkflowCondition {
                         case "null" -> new Literal(null);
                         case "steps" -> stepRef();
                         case "len" -> {
-                            expect(Kind.LPAREN, "« ( »");
+                            expect(Kind.LPAREN, "'('");
                             Operand inner = operand(depth + 1);
-                            expect(Kind.RPAREN, "« ) »");
+                            expect(Kind.RPAREN, "')'");
                             yield new Length(inner);
                         }
                         default -> {
                             if (!ROOTS.contains(token.text)) {
-                                throw new IllegalArgumentException("nom inconnu « " + token.text + " » à la position " + token.at
-                                        + " (attendu : steps, params, item, item_index, run, workflow, attempt, response, results, outputs, len, true, false, null)");
+                                throw new IllegalArgumentException("unknown name '" + token.text + "' at position " + token.at
+                                        + " (expected: steps, params, item, item_index, run, workflow, attempt, response, results, outputs, len, true, false, null)");
                             }
                             yield rootRef(token.text);
                         }
                     };
                 default:
-                    throw new IllegalArgumentException("opérande attendu à la position " + token.at + ", trouvé « " + token.text + " »");
+                    throw new IllegalArgumentException("operand expected at position " + token.at + ", found '" + token.text + "'");
             }
         }
 
@@ -624,7 +630,7 @@ public final class WorkflowCondition {
 
         private Segment segment() {
             if (accept(Kind.DOT, null)) {
-                return new Segment(expect(Kind.IDENT, "un nom").text, null);
+                return new Segment(expect(Kind.IDENT, "a name").text, null);
             }
             if (accept(Kind.LBRACKET, null)) {
                 Token token = peek();
@@ -634,21 +640,21 @@ public final class WorkflowCondition {
                     try {
                         segment = new Segment(null, Integer.parseInt(token.text));
                     } catch (NumberFormatException e) {
-                        throw new IllegalArgumentException("indice illisible « " + token.text + " »");
+                        throw new IllegalArgumentException("unreadable index '" + token.text + "'");
                     }
                 } else {
-                    segment = new Segment(expect(Kind.STRING, "une chaîne").text, null);
+                    segment = new Segment(expect(Kind.STRING, "a string").text, null);
                 }
-                expect(Kind.RBRACKET, "« ] »");
+                expect(Kind.RBRACKET, "']'");
                 return segment;
             }
             Token token = peek();
-            throw new IllegalArgumentException("« . » ou « [ » attendu à la position " + token.at + ", trouvé « " + token.text + " »");
+            throw new IllegalArgumentException("'.' or '[' expected at position " + token.at + ", found '" + token.text + "'");
         }
 
         private String name(Segment segment) {
             if (segment.key == null) {
-                throw new IllegalArgumentException("un nom est attendu, pas un indice");
+                throw new IllegalArgumentException("a name is expected, not an index");
             }
             return segment.key;
         }
@@ -671,14 +677,14 @@ public final class WorkflowCondition {
                 case "results": {
                     List<Segment> path = path();
                     if (path.isEmpty()) {
-                        throw new IllegalArgumentException("steps." + step + ".results : une clé est attendue");
+                        throw new IllegalArgumentException("steps." + step + ".results: a key is expected");
                     }
                     return new StepRef(step, field, path);
                 }
                 case "outputs":
                     return new StepRef(step, field, path());
                 default:
-                    throw new IllegalArgumentException("steps." + step + "." + field + " : seuls status, error, outputs et results existent");
+                    throw new IllegalArgumentException("steps." + step + "." + field + ": only status, error, outputs and results exist");
             }
         }
 
@@ -686,7 +692,7 @@ public final class WorkflowCondition {
             this.roots.add(root);
             List<Segment> path = path();
             if (path.isEmpty() && Set.of("params", "run", "workflow", "response", "results").contains(root)) {
-                throw new IllegalArgumentException(root + " : une clé est attendue");
+                throw new IllegalArgumentException(root + ": a key is expected");
             }
             RootRef ref = new RootRef(root, path);
             this.reads.add(ref);

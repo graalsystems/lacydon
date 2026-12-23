@@ -5,19 +5,19 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.19-triggers.xml">
 
-    <!-- 2026-10-10 (`complet/orchestration`, registre F3.11, ADR 0046) : les déclencheurs sur
-         événement. Un déclencheur lance un run de job ou de workflow quand un événement arrive : fin
-         d'un autre run, arrivée d'un objet sous un préfixe d'un bucket du locataire, appel signé d'un
-         webhook. `trigger_event` est la mémoire des événements déjà vus : sa clé primaire
-         (trigger_id, event_key) est ce qui garantit qu'un événement ne lance qu'un run, même à deux
-         répliques. timestamptz d'emblée (ADR 0031). -->
+    <!-- 2026-10-10 (`complet/orchestration`, registry F3.11, ADR 0046): event
+         triggers. A trigger launches a job or workflow run when an event arrives: end
+         of another run, arrival of an object under a prefix of one of the tenant's buckets, signed call to a
+         webhook. `trigger_event` is the memory of the events already seen: its primary key
+         (trigger_id, event_key) is what guarantees that an event launches only one run, even with two
+         replicas. timestamptz from the start (ADR 0031). -->
     <changeSet author="graal" id="updates-1.19-trigger-table">
         <preConditions onFail="MARK_RAN">
             <not>
                 <tableExists tableName="run_trigger"/>
             </not>
         </preConditions>
-        <!-- `run_trigger` et pas `trigger` : un mot réservé de SQL, à citer partout sinon. -->
+        <!-- `run_trigger` and not `trigger`: a reserved SQL word, to be quoted everywhere otherwise. -->
         <createTable tableName="run_trigger">
             <column name="id" type="VARCHAR(255)">
                 <constraints nullable="false" primaryKey="true" primaryKeyName="pk_run_trigger"/>
@@ -52,7 +52,7 @@
             <column name="device_id" type="VARCHAR(255)">
                 <constraints nullable="true"/>
             </column>
-            <!-- La source : un job ou un workflow (run_completed), un bucket et son préfixe (object_created). -->
+            <!-- The source: a job or a workflow (run_completed), a bucket and its prefix (object_created). -->
             <column name="source_kind" type="VARCHAR(16)">
                 <constraints nullable="true"/>
             </column>
@@ -65,11 +65,11 @@
             <column name="prefix" type="VARCHAR(1024)">
                 <constraints nullable="true"/>
             </column>
-            <!-- Le secret HMAC d'un webhook, SCELLÉ par le coffre du locataire (ADR 0015). -->
+            <!-- The HMAC secret of a webhook, SEALED by the tenant vault (ADR 0015). -->
             <column name="secret" type="TEXT">
                 <constraints nullable="true"/>
             </column>
-            <!-- Un capteur de préfixe a pris sa ligne de base : les objets présents avant ne déclenchent rien. -->
+            <!-- A prefix sensor has taken its baseline: objects present before trigger nothing. -->
             <column name="baselined" type="BOOLEAN" defaultValueBoolean="false">
                 <constraints nullable="false"/>
             </column>
@@ -105,7 +105,7 @@
             <column name="tenant_id" type="VARCHAR(255)">
                 <constraints nullable="false"/>
             </column>
-            <!-- fired, failed, baseline (objet présent à la création du capteur : vu, jamais lancé). -->
+            <!-- fired, failed, baseline (object present when the sensor was created: seen, never launched). -->
             <column name="status" type="VARCHAR(16)">
                 <constraints nullable="false"/>
             </column>

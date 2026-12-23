@@ -24,9 +24,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue de sécurité du 2026-11-14 (constat 3) : {@code adminSecretId} sortait dans le JSON d'un magasin ({@code GET
- * /datastores/{id}}), seul des trois identifiants de secret. Aucun champ {@code *SecretId} / {@code *_secret_id} ne sort,
- * et un corps qui les écrit est ignoré.
+ * Security review of 2026-11-14 (finding 3): {@code adminSecretId} came out in a store's JSON ({@code GET
+ * /datastores/{id}}), alone among the three secret ids. No {@code *SecretId} / {@code *_secret_id} field comes
+ * out, and a body that writes them is ignored.
  */
 class DataStoreJsonTest {
 
@@ -51,11 +51,11 @@ class DataStoreJsonTest {
     }
 
     @Test
-    @DisplayName("aucun identifiant de secret dans le JSON d'un magasin (lecture, écriture, administration)")
+    @DisplayName("no secret id in a store's JSON (read, write, administration)")
     void noSecretIdIsSerialised() {
         DataStore d = new DataStore();
         d.setId("ds-1");
-        d.setName("recherche");
+        d.setName("search");
         d.setEngine("opensearch");
         d.setReplication(new DataStoreReplication(3, 2));
         d.setReadSecretId("held-read");
@@ -65,12 +65,12 @@ class DataStoreJsonTest {
         String json = mapper().writeValueAsString(d);
         List<String> keys = keys(mapper().readTree(json), "", new ArrayList<>());
         assertThat(keys).isNotEmpty().contains("id", "engine");
-        assertThat(keys).as("clés qui nomment un secret").noneMatch(k -> k.toLowerCase(java.util.Locale.ROOT).matches(".*secret_?id.*"));
+        assertThat(keys).as("keys that name a secret").noneMatch(k -> k.toLowerCase(java.util.Locale.ROOT).matches(".*secret_?id.*"));
         assertThat(json).doesNotContain("held-read", "held-write", "held-admin").doesNotContain("stopped");
     }
 
     @Test
-    @DisplayName("un corps qui écrit un identifiant de secret (snake_case ou camelCase) est ignoré")
+    @DisplayName("a body that writes a secret id (snake_case or camelCase) is ignored")
     void noSecretIdIsRead() {
         String body = "{\"name\":\"x\",\"engine\":\"qdrant\",\"read_secret_id\":\"a\",\"write_secret_id\":\"b\",\"admin_secret_id\":\"c\","
                 + "\"readSecretId\":\"a\",\"writeSecretId\":\"b\",\"adminSecretId\":\"c\"}";
@@ -80,7 +80,7 @@ class DataStoreJsonTest {
         assertThat(d.getAdminSecretId()).isNull();
     }
     @Test
-    @DisplayName("ecphoria : les options sortent et rentrent en snake_case, discriminées par engine ; la clé cliente ne porte que son empreinte")
+    @DisplayName("ecphoria: the options go out and come in as snake_case, discriminated by engine; the client key only carries its fingerprint")
     void ecphoriaOptionsRoundTrip() {
         String body = "{\"name\":\"kb\",\"engine\":\"ecphoria\",\"options\":{\"engine\":\"ecphoria\","
                 + "\"embedding\":{\"provider\":\"ollama\",\"model\":\"nomic-embed-text\",\"dimension\":768,\"url\":\"http://ollama:11434\"},"
@@ -105,7 +105,7 @@ class DataStoreJsonTest {
         assertThat(out.at("/options/external_clients/0/pod_labels/app").asString()).isEqualTo("api");
         assertThat(out.at("/options/embedding/provider").asString()).isEqualTo("ollama");
         assertThat(keys(out, "", new ArrayList<>())).noneMatch(k -> k.matches(".*[a-z][A-Z].*"));
-        // Des options vides ne portent que le discriminant.
+        // Empty options only carry the discriminant.
         DataStore empty = mapper().readValue("{\"name\":\"x\",\"engine\":\"ecphoria\",\"options\":{\"engine\":\"ecphoria\"}}", DataStore.class);
         assertThat(mapper().readTree(mapper().writeValueAsString(empty)).at("/options").size()).isEqualTo(1);
     }

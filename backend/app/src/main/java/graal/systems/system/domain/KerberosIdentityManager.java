@@ -61,27 +61,38 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
- * Les realms Kerberos DÉCLARÉS d'un locataire et les identités Kerberos d'un projet (ADR 0114, lot K2, PR des ressources).
+ * The DECLARED Kerberos realms of a tenant and the Kerberos identities of a project (ADR 0114, lot K2, resources
+ * PR).
  *
  * <h2>Realms</h2>
- * <p>Clé (locataire, nom). Nom en étiquettes DNS majuscules ({@link KerberosTrusts#PARTNER}), jamais {@code GRAAL} ni
- * {@code *.GRAAL}, jamais celui du KDC géré du locataire (409, et {@code POST /kerberos/kdc} refuse à son tour le nom d'un
- * realm déclaré : {@code ManagedKdcManager}). KDC : 1 à 5 {@code hôte[:port]}, joints en TCP par les runs, jamais la boucle
- * locale, un lien local, l'adresse non spécifiée, une multidiffusion ni un nom du cluster ({@code *.svc},
- * {@code *.cluster.local}, {@code localhost}). AES seul ; RC4 et DES : 400. Durées : 300 s au moins. Le realm du KDC géré
- * n'est pas une ligne : une PROJECTION en lecture seule ({@code managed: true}, id du KDC).</p>
+ * <p>Key (tenant, name). Name in uppercase DNS labels ({@link KerberosTrusts#PARTNER}), never {@code GRAAL} or
+ * {@code *.GRAAL}, never that of the tenant's managed KDC (409, and {@code POST /kerberos/kdc} in turn refuses
+ * the name
+ * of a declared realm: {@code ManagedKdcManager}). KDC: 1 to 5 {@code host[:port]}, reached over TCP by the
+ * runs, never
+ * loopback, a link-local, the unspecified address, a multicast or a cluster name ({@code *.svc},
+ * {@code *.cluster.local}, {@code localhost}). AES only; RC4 and DES: 400. Durations: at least 300 s. The realm
+ * of the
+ * managed KDC is not a row: a read-only PROJECTION ({@code managed: true}, id of the KDC).</p>
  *
- * <h2>Identités</h2>
- * <p>Sources {@code keytab} et {@code password} : un secret de la plateforme lié au PROJET, marqué
- * {@value LowCodeCredentials#SECRET_KEYTAB_LABEL} ou {@value LowCodeCredentials#SECRET_PASSWORD_LABEL} et
- * {@value LowCodeCredentials#SECRET_REALM_LABEL}{@code =<REALM>}, que l'appelant lit ({@code /secret/read}). Une keytab est
- * LUE à l'écriture ({@link KeytabFile}) : sans clé du principal, ou RC4/DES seulement, 400 ; kvno et types observés. La
- * keytab n'est JAMAIS journalisée ni rendue. {@code cluster-secret} (lot K3) : un Secret du namespace d'une infrastructure, JAMAIS lu ({@code /infrastructure/edit}, lieu de {@link KerberosClusterSecrets}). {@code managed} : le
- * principal {@code run/<projet>@<realm du KDC géré>}, posé à la lecture.</p>
+ * <h2>Identities</h2>
+ * <p>Sources {@code keytab} and {@code password}: a platform secret bound to the PROJECT, marked
+ * {@value LowCodeCredentials#SECRET_KEYTAB_LABEL} or {@value LowCodeCredentials#SECRET_PASSWORD_LABEL} and
+ * {@value LowCodeCredentials#SECRET_REALM_LABEL}{@code =<REALM>}, that the caller reads ({@code /secret/read}).
+ * A keytab
+ * is READ on write ({@link KeytabFile}): without a key for the principal, or RC4/DES only, 400; kvno and types
+ * observed.
+ * The keytab is NEVER logged or returned. {@code cluster-secret} (lot K3): a Secret in the namespace of an
+ * infrastructure, NEVER read ({@code /infrastructure/edit}, place of {@link KerberosClusterSecrets}). {@code
+ * managed}: the
+ * principal {@code run/<project>@<realm of the managed KDC>}, set on read.</p>
  *
- * <p>Droits (plan K2/K3, §2) : voir {@link KerberosIdentityManagerInputPort}. Le droit est vérifié AVANT la lecture du
- * corps. Une connexion qui désigne une identité ({@code kerberos_identity_id}) la rend indélébile (409), une identité
- * rend son realm indélébile (409) ; les clés étrangères ({@code ON DELETE RESTRICT}) en sont le filet.</p>
+ * <p>Permissions (plan K2/K3, §2): see {@link KerberosIdentityManagerInputPort}. The permission is checked
+ * BEFORE the
+ * body is read. A connection that designates an identity ({@code kerberos_identity_id}) makes it undeletable
+ * (409), an
+ * identity makes its realm undeletable (409); the foreign keys ({@code ON DELETE RESTRICT}) are the safety
+ * net.</p>
  */
 @Slf4j
 @Service
@@ -113,7 +124,7 @@ public class KerberosIdentityManager implements KerberosIdentityManagerInputPort
     @Value("${keycloak.issuers:}")
     private String issuerOrigin;
 
-    /** ADR 0114, lot K3 : les infrastructures (lieu d'une identité {@code cluster-secret}) ; absent des tests à la main. */
+    /** ADR 0114, lot K3: the infrastructures (place of a {@code cluster-secret} identity); absent from hand-built tests. */
     private graal.systems.system.adapter.InfrastructureRepositoryAdapter infrastructures;
     private graal.systems.k8s.NamespaceUtils namespaces;
 
@@ -196,9 +207,9 @@ public class KerberosIdentityManager implements KerberosIdentityManagerInputPort
     public Mono<KerberosRealm> createRealm(Tenant tenant, Mono<Map<String, Object>> body) {
         return asTenantAdmin(tenant, Mono.defer(() -> body
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.MISSING_PARAMETER.wrapAsException("body")))
-                // Preuve dev de K2 (#949) : le nom du KDC GÉRÉ (souvent `<LOCATAIRE>.GRAAL`) est d'abord un conflit — 409
-                // KERBEROS_REALM_ALREADY_EXISTS, comme le contrat l'annonce et comme POST /kerberos/kdc dans l'autre sens —
-                // avant la règle des noms réservés (400), qui le rendait inatteignable pour un realm géré en *.GRAAL.
+                // Dev proof of K2 (#949): the name of the MANAGED KDC (often `<TENANT>.GRAAL`) is first a conflict — 409
+                // KERBEROS_REALM_ALREADY_EXISTS, as the contract announces and as POST /kerberos/kdc does the other way round —
+                // before the reserved names rule (400), which made it unreachable for a managed realm in *.GRAAL.
                 .flatMap(request -> refuseManagedRealmName(tenant, request.get("name")).thenReturn(request))
                 .flatMap(request -> {
                     KerberosRealm realm = new KerberosRealm();
@@ -264,13 +275,18 @@ public class KerberosIdentityManager implements KerberosIdentityManagerInputPort
     }
 
     /**
-     * Revue sécurité de K2/K4 (2026-11-25, mineur 5) : déplacer les KDC d'un realm, c'est choisir à qui les runs de ses
-     * identités présentent leur PA-ENC-TIMESTAMP — chiffré par la clé du principal, cassable hors ligne quand elle vient
-     * d'un mot de passe. {@code /tenant/admin} ne suffit donc pas : qui change l'ENSEMBLE des {@code kdcs} doit aussi
-     * LIRE ({@code /secret/read}) le secret de chaque identité {@code keytab} ou {@code password} du realm, tous projets
-     * confondus — le refus ordinaire du RBAC sinon (403, au journal d'audit), rien n'est écrit. Un ordre changé ou les
-     * autres champs : rien de plus. Le Tenant Administrator du catalogue ({@code /*}) lit tous les secrets du locataire :
-     * le contrôle ne mord que sur un rôle sur mesure qui porte {@code /tenant/admin} sans {@code /secret/read}.
+     * Security review of K2/K4 (2026-11-25, minor 5): moving the KDCs of a realm means choosing to whom the runs of
+     * its
+     * identities present their PA-ENC-TIMESTAMP — encrypted with the principal's key, crackable offline when it
+     * comes
+     * from a password. {@code /tenant/admin} is therefore not enough: whoever changes the SET of {@code kdcs} must
+     * also
+     * READ ({@code /secret/read}) the secret of every {@code keytab} or {@code password} identity of the realm, all
+     * projects together — otherwise the ordinary RBAC refusal (403, in the audit log), nothing is written. A changed
+     * order
+     * or the other fields: nothing more. The catalog's Tenant Administrator ({@code /*}) reads all the tenant's
+     * secrets:
+     * the check only bites on a custom role that carries {@code /tenant/admin} without {@code /secret/read}.
      */
     private Mono<Void> readsTheKeysIfKdcsMove(Tenant tenant, KerberosRealm old, KerberosRealm realm) {
         Set<String> before = old.getKdcs() == null ? Set.of() : Set.copyOf(old.getKdcs());
@@ -324,7 +340,7 @@ public class KerberosIdentityManager implements KerberosIdentityManagerInputPort
         }
         return SystemAuthentications.runAsSystem(scheduler.locate(tenant, kdc), tenant.getId(), this.issuerOrigin)
                 .onErrorResume(e -> {
-                    log.warn("KDC géré {} : adresse illisible pour la projection de son realm ({})", kdc.getId(), e.getClass().getSimpleName());
+                    log.warn("Managed KDC {}: unreadable address for the projection of its realm ({})", kdc.getId(), e.getClass().getSimpleName());
                     return Mono.empty();
                 });
     }
@@ -756,10 +772,14 @@ public class KerberosIdentityManager implements KerberosIdentityManagerInputPort
     }
 
     /**
-     * ADR 0114, lot K3 : une identité {@code cluster-secret}. Sa FORME (principal, realm déclaré, nom et clé du Secret,
-     * contenu, kvno DÉCLARÉ), puis le droit {@code /infrastructure/edit} sur l'infrastructure (403 sinon, à chaque écriture),
-     * puis son LIEU ({@link KerberosClusterSecrets#placementProblem}). Le Secret n'est JAMAIS lu : ni coffre, ni API
-     * Kubernetes ; une keytab absente se nomme au premier run ({@code KERBEROS_KEYTAB_SECRET_NOT_FOUND}).
+     * ADR 0114, lot K3: a {@code cluster-secret} identity. Its SHAPE (principal, declared realm, Secret name and
+     * key,
+     * content, DECLARED kvno), then the {@code /infrastructure/edit} permission on the infrastructure (403
+     * otherwise, on
+     * every write), then its PLACE ({@link KerberosClusterSecrets#placementProblem}). The Secret is NEVER read:
+     * neither
+     * vault nor Kubernetes API; a missing keytab is named at the first run ({@code
+     * KERBEROS_KEYTAB_SECRET_NOT_FOUND}).
      */
     private Mono<Void> clusterSecret(Tenant tenant, KerberosIdentity i) {
         if (i.getSecretId() != null) {
@@ -792,7 +812,7 @@ public class KerberosIdentityManager implements KerberosIdentityManagerInputPort
         if (i.getKvno() != null && i.getKvno() < 0) {
             return Mono.error(identityInvalid("kvno must be a positive integer (declared: graal never reads the keytab)"));
         }
-        // kvno DÉCLARÉ, jamais observé : rien n'est lu.
+        // DECLARED kvno, never observed: nothing is read.
         i.setEnctypesObserved(null);
         i.setKvnoObservedAt(null);
         String infrastructureId = i.getInfrastructureId();
@@ -807,7 +827,7 @@ public class KerberosIdentityManager implements KerberosIdentityManagerInputPort
                 });
     }
 
-    /** Le realm DÉCLARÉ de l'identité ; celui du KDC géré : 400 (source managed) ; inconnu : 400. */
+    /** The DECLARED realm of the identity; that of the managed KDC: 400 (source managed); unknown: 400. */
     private Mono<KerberosRealm> realmOf(Tenant tenant, KerberosIdentity i) {
         return this.repository.findRealm(tenant.getId(), i.getRealmId())
                 .switchIfEmpty(Mono.defer(() -> this.kdcs.findKdc(tenant.getId())
@@ -817,7 +837,10 @@ public class KerberosIdentityManager implements KerberosIdentityManagerInputPort
                         .switchIfEmpty(Mono.error(() -> identityInvalid("realm_id is not a realm of the tenant (GET /kerberos/realms)")))));
     }
 
-    /** Le lieu du Secret : infrastructure du locataire, privée, namespace propre et à elle seule (400 nommé sinon). */
+    /**
+     * The place of the Secret: an infrastructure of the tenant, private, its own namespace and to itself only
+     * (explicit 400 otherwise).
+     */
     private Mono<Void> placement(Tenant tenant, String infrastructureId) {
         if (this.infrastructures == null) {
             return Mono.error(new FeatureDisabledException("kerberos.identity.cluster-secret"));

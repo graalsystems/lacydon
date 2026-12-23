@@ -27,12 +27,12 @@ public abstract class WorkspaceMixin {
     private String deviceId;
     @JsonProperty("public_url")
     private String publicUrl;
-    /** Addition de contrat (dette 41) : absente du JSON quand l'espace n'est rattaché à aucun projet. */
+    /** Contract addition (debt 41): absent from the JSON when the workspace is not attached to any project. */
     @JsonProperty("project_id")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String projectId;
 
-    /** Étiquettes (2026-11-05) : absentes du JSON quand il n'y en a pas, comme avant leur ajout (ADR 0014). */
+    /** Labels (2026-11-05): absent from the JSON when there are none, as before they were added (ADR 0014). */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private Map<String, String> labels;
 

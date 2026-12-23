@@ -5,11 +5,11 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-05-run-external-ref.xml">
 
-    <!-- 2026-12-05 (calcul délégué par un agent externe) : run.external_ref, une référence LIBRE et bornée (256
-         caractères) que l'appelant pose au lancement pour retrouver son run (identifiant de son côté : demande,
-         élément de travail…). Jamais interprétée, jamais modifiée après la création (aucun UPDATE ne l'écrit).
-         Colonne ADDITIVE, nulle pour tous les runs existants ; l'index partiel ne coûte rien aux runs sans
-         référence. Rollback : retirer l'index puis la colonne. -->
+    <!-- 2026-12-05 (compute delegated by an external agent): run.external_ref, a FREE and bounded (256
+         characters) reference that the caller sets at launch to find their run again (identifier on their
+         side: request, work item…). Never interpreted, never modified after creation (no UPDATE writes it).
+         ADDITIVE column, null for all existing runs; the partial index costs nothing to runs without a
+         reference. Rollback: remove the index then the column. -->
     <changeSet author="graal" id="2026-12-05-run-external-ref-1-column">
         <preConditions onFail="MARK_RAN">
             <not>

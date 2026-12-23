@@ -25,22 +25,22 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code drop-first} PURGE LA BASE avant de rejouer les changelogs. Le legacy l'avait a
- * {@code true} dans quatre configurations (iam, firewall, notification, support) ;
- * {@code docs/plan-relance.md} §2 en fait un correctif obligatoire : « forcer a false
- * <strong>et tester</strong> ».
+ * {@code drop-first} PURGES THE DATABASE before replaying the changelogs. The legacy had it set to
+ * {@code true} in four configurations (iam, firewall, notification, support);
+ * {@code docs/relaunch-plan.md} §2 makes it a mandatory fix: "force to false
+ * <strong>and test</strong>".
  *
- * <p>Le garde-fou de {@code ProtectedLiquibaseConfiguration} arrete l'application si
- * {@code drop-first} est vrai sous un profil {@code dev}, {@code beta} ou {@code prod} — mais il ne
- * protege pas {@code local}, et il ne s'applique qu'au {@code SpringLiquibase} qu'il construit
- * lui-meme. Ce test-ci est l'autre moitie : plus aucune configuration du depot, quel que soit le
- * profil, ne peut demander la purge.</p>
+ * <p>The guardrail of {@code ProtectedLiquibaseConfiguration} stops the application if
+ * {@code drop-first} is true under a {@code dev}, {@code beta} or {@code prod} profile — but it does not
+ * protect {@code local}, and it only applies to the {@code SpringLiquibase} it builds
+ * itself. This test is the other half: no configuration of the repository, whatever the
+ * profile, can ask for the purge anymore.</p>
  */
 class LiquibaseNeverDropsFirstTest {
 
     private static final Path ROOT = Path.of(System.getProperty("rootroot.basedir", ".."));
 
-    /** {@code drop-first: true} en YAML, {@code dropFirst=true} en properties, les deux orthographes. */
+    /** {@code drop-first: true} in YAML, {@code dropFirst=true} in properties, both spellings. */
     private static final Pattern YAML_DROP_FIRST =
             Pattern.compile("(?m)^\\s*drop-?[Ff]irst\\s*:\\s*(\\S+)");
     private static final Pattern PROPERTIES_DROP_FIRST =
@@ -49,7 +49,7 @@ class LiquibaseNeverDropsFirstTest {
             Pattern.compile("setDropFirst\\s*\\(\\s*true\\s*\\)");
 
     @Test
-    @DisplayName("aucune configuration du depot ne met drop-first a true")
+    @DisplayName("no configuration in the repository sets drop-first to true")
     void noConfigurationEnablesDropFirst() throws IOException {
         List<String> offenders = new ArrayList<>();
         List<String> declarations = new ArrayList<>();
@@ -66,20 +66,20 @@ class LiquibaseNeverDropsFirstTest {
             }
         }
 
-        assertThat(offenders).as("configurations qui purgent la base").isEmpty();
-        // Non vacuite : si un jour plus personne ne declare la propriete, ce test ne prouve plus
-        // rien et doit le dire. 17 declarations a 69f4023 ; le chantier C3 a retire les modules
-        // */server, qui en portaient 8 (platform-<ctx>.yml, jamais charges par app). Restent 9 :
-        // application.yml d'app et les 8 configurations de test des modules jdbc-*.
-        assertThat(declarations).as("configurations qui declarent drop-first").hasSizeGreaterThanOrEqualTo(9);
+        assertThat(offenders).as("configurations that purge the database").isEmpty();
+        // Non-vacuity: if one day nobody declares the property anymore, this test proves nothing
+        // and must say so. 17 declarations at 69f4023; workstream C3 removed the */server modules,
+        // which carried 8 of them (platform-<ctx>.yml, never loaded by app). 9 remain:
+        // application.yml of app and the 8 test configurations of the jdbc-* modules.
+        assertThat(declarations).as("configurations that declare drop-first").hasSizeGreaterThanOrEqualTo(9);
     }
 
     @Test
-    @DisplayName("aucun code ne force setDropFirst(true)")
+    @DisplayName("no code forces setDropFirst(true)")
     void noCodeForcesDropFirst() throws IOException {
         List<String> offenders = new ArrayList<>();
         for (Path file : sources(".java")) {
-            // Ce test-ci porte le motif recherche dans son propre source.
+            // This test carries the searched pattern in its own source.
             if (file.getFileName().toString().equals("LiquibaseNeverDropsFirstTest.java")) {
                 continue;
             }

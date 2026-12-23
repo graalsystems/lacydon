@@ -9,20 +9,20 @@
 #!/bin/bash
 <#include "debug.sh.ftl">
 set -o errexit
-<#-- L12 (2026-10-10, ADR 0052) : graal-sas interprète le programme. graal-sas est la DERNIÈRE commande, sous
-     errexit : son code (0 complet, 1 panne, 2 ERROR, 3 construction hors liste) est celui du script, donc du
-     conteneur, que lit la podFailurePolicy du Job (tini relaie les signaux au groupe). Les paramètres du job et
-     du run arrivent dans &SYSPARM, séparés par des blancs, comme une DONNÉE (shq) ; les variables d'environnement
-     du job (options.env) sont celles du conteneur (SYSGET).
-     Projet SAS (2026-10-19, SasRunModel) : le programme principal est un chemin DANS le projet (archive zip
-     déposée par prepare-s3 dans /workspace, ou dépôt git cloné par graal-sas, mot de passe dans
-     GRAAL_GIT_PASSWORD par le Secret du run) ; les lignes du job, s'il y en a, s'exécutent avant lui
-     (--autoexec). --files /workspace : les bibliothèques du job y arrivent, et un chemin relatif s'y résout même
-     depuis le projet. --publish : les sorties (listing, rapports ODS, exports) sont copiées en fin de run, succès
-     ou échec, sous <output>/<nom du job>/<id du run> ; graal-sas les liste dans GRAAL_RUN_RESULTS (outputs).
-     Chaque valeur passe par shq ; celles qui commencent par une valeur de l'utilisateur s'écrivent
-     --option=valeur, qu'argparse ne relit jamais comme une option. -->
-<#-- Sans modèle (rendu hors preSAS) : le programme en ligne, comme avant les projets. -->
+<#-- L12 (2026-10-10, ADR 0052): graal-sas interprets the program. graal-sas is the LAST command, under
+     errexit: its code (0 complete, 1 failure, 2 ERROR, 3 off-list construct) is that of the script, hence of the
+     container, which the Job's podFailurePolicy reads (tini relays signals to the group). The job and
+     run parameters arrive in &SYSPARM, separated by blanks, as DATA (shq); the job's environment
+     variables (options.env) are those of the container (SYSGET).
+     SAS project (2026-10-19, SasRunModel): the main program is a path INSIDE the project (zip archive
+     dropped by prepare-s3 into /workspace, or git repository cloned by graal-sas, password in
+     GRAAL_GIT_PASSWORD through the run's Secret); the job lines, if any, run before it
+     (--autoexec). --files /workspace: the job libraries arrive there, and a relative path resolves there even
+     from the project. --publish: the outputs (listing, ODS reports, exports) are copied at the end of the run,
+     success or failure, under <output>/<job name>/<run id>; graal-sas lists them in GRAAL_RUN_RESULTS (outputs).
+     Each value goes through shq; those that start with a user value are written
+     --option=value, which argparse never reads back as an option. -->
+<#-- Without a model (rendered outside preSAS): the inline program, as before projects. -->
 <#assign sas = sasRun!{"inline": true, "program": "/etc/graal-sas/program.sas", "autoexec": false}>
 [ -w "${r"${HOME:-/nonexistent}"}" ] || export HOME=/tmp/graal-home
 mkdir -p "$HOME" /workspace/out

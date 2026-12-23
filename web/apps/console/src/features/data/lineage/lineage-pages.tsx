@@ -43,7 +43,7 @@ import {
 import { datasetLabel, layoutLineage, lineageCounts, parseNodeId } from './lineage-layout';
 import { QualityBadge } from './quality-badge';
 
-/** Lien vers le graphe d'un jeu (`/$tenant/lineage/graph?namespace&name`). */
+/** Link to the graph of a dataset (`/$tenant/lineage/graph?namespace&name`). */
 export function LineageGraphLink({
   tenantId,
   namespace,
@@ -73,8 +73,8 @@ export function LineageGraphLink({
 }
 
 /**
- * Lignage — les jeux de données connus (lot L07, F5.5) : `GET /lineage/datasets?search`. La
- * recherche part au SERVEUR (namespace, nom ou champ) ; la liste est ensuite paginée en mémoire.
+ * Lineage — the known datasets (lot L07, F5.5): `GET /lineage/datasets?search`. The
+ * search goes to the SERVER (namespace, name or field); the list is then paginated in memory.
  */
 export function LineageDatasetsPage({
   tenantId,
@@ -171,7 +171,7 @@ export function LineageDatasetsPage({
 
 type LineageFlowNode = Node<{ node: LineageNode; start: boolean }, 'lineage'>;
 
-/** Un nœud du graphe : un jeu (namespace, nom, qualité) ou un job. */
+/** A node of the graph: a dataset (namespace, name, quality) or a job. */
 function LineageNodeView({ data }: NodeProps<LineageFlowNode>) {
   const { t } = useTranslation();
   const job = data.node.kind === 'job';
@@ -220,9 +220,9 @@ function LineageNodeView({ data }: NodeProps<LineageFlowNode>) {
 const nodeTypes: Record<string, ComponentType<NodeProps<LineageFlowNode>>> = { lineage: LineageNodeView };
 
 /**
- * Le graphe de lignage d'un jeu (`GET /lineage/graph?namespace&name&depth`) : jeux et jobs en nœuds,
- * lectures et écritures en arêtes, puis le lignage COLONNE en tableau. Un clic sur un jeu en recentre
- * le graphe ; un clic sur un job ouvre son détail. 404 `LINEAGE_DATASET_NOT_FOUND` : « introuvable ».
+ * The lineage graph of a dataset (`GET /lineage/graph?namespace&name&depth`): datasets and jobs as nodes,
+ * reads and writes as edges, then the COLUMN lineage as a table. A click on a dataset re-centers
+ * the graph on it; a click on a job opens its detail. 404 `LINEAGE_DATASET_NOT_FOUND`: "not found".
  */
 export function LineageGraphPage({
   tenantId,
@@ -276,7 +276,7 @@ export function LineageGraphPage({
   );
 }
 
-/** Le sélecteur de profondeur (1 à `MAX_DEPTH` sauts), partagé par la page et l'onglet du catalogue. */
+/** The depth selector (1 to `MAX_DEPTH` hops), shared by the page and the catalog tab. */
 export function LineageDepthSelect({
   depth,
   onDepthChange,
@@ -310,8 +310,8 @@ export function LineageDepthSelect({
 }
 
 /**
- * Le graphe et le lignage colonne d'un jeu, sans en-tête : la page du lignage et l'onglet Lignage
- * d'une table du catalogue (2026-10-19) le partagent. Même requête, même cache.
+ * The graph and column lineage of a dataset, without a header: the lineage page and the Lineage
+ * tab of a catalog table (2026-10-19) share it. Same query, same cache.
  */
 export function LineageGraphView({
   tenantId,

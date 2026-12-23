@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * État MSW du lot **L07** : connexions de données d'un projet (test, inspection), lignage
- * (jeux, graphe, événements OpenLineage d'un run), rapports de qualité, recherche du catalogue et
- * aperçu par étape d'un job low-code. Formes du contrat du backend (`merged.yaml`, tags `connection`,
- * `lineage`, `table`), validées par `handlers.contract.test.ts` (cas de `handlers.contract.l07.ts`).
+ * MSW state of lot **L07**: a project's data connections (test, inspection), lineage
+ * (datasets, graph, OpenLineage events of a run), quality reports, catalog search and
+ * per-step preview of a low-code job. Shapes of the backend contract (`merged.yaml`, tags `connection`,
+ * `lineage`, `table`), validated by `handlers.contract.test.ts` (cases of `handlers.contract.l07.ts`).
  *
- * Aucune minuterie : un aperçu passe `running` à la première relecture, `complete` à la suivante —
- * rejouable à l'identique dans un test comme dans un smoke.
+ * No timer: a preview becomes `running` at the first re-read, `complete` at the next —
+ * replayable identically in a test as in a smoke test.
  *
- * Aucune valeur secrète : une connexion NOMME son secret (`secret_id`), celui de `access-db.ts`, qui
- * porte les labels `graal.systems/project` et `lowcode-host` exigés par `DataConnectionManager#bound`.
+ * No secret value: a connection NAMES its secret (`secret_id`), that of `access-db.ts`, which
+ * carries the labels `graal.systems/project` and `lowcode-host` required by `DataConnectionManager#bound`.
  */
 import { NOW, JOBS } from '@/features/design-lab/fixtures';
 import { applyPatch, MOCK_PROJECT_ID } from './db';
@@ -18,7 +18,7 @@ import { k2Seeded } from './kerberos-k2-mode';
 const at = (days: number, minutes = 0) =>
   new Date(NOW.getTime() - days * 86_400_000 - minutes * 60_000).toISOString();
 
-// --- connexions -------------------------------------------------------------
+// --- connections -------------------------------------------------------------
 
 export type MockConnection = {
   id: string;
@@ -44,16 +44,16 @@ export type MockConnection = {
   scope?: string;
   token_subject?: string;
   rpc_port?: number;
-  /** ADR 0105/0114 : l'ancien mode Kerberos (déprécié) et l'identité désignée (K2). */
+  /** ADR 0105/0114: the old Kerberos mode (deprecated) and the pointed-to identity (K2). */
   kerberos_principal?: string;
   kerberos_kdcs?: string[];
   kerberos_service_principal?: string;
   kerberos_managed?: boolean;
   kerberos_identity_id?: string;
-  /** ADR 0108 : la ressource gérée désignée, et la connexion de la plateforme. */
+  /** ADR 0108: the pointed-to managed resource, and the platform connection. */
   data_warehouse_id?: string;
   stream_id?: string;
-  /** ADR 0120 : le magasin GÉRÉ (neo4j, qdrant, milvus, opensearch) que la connexion désigne. */
+  /** ADR 0120: the MANAGED store (neo4j, qdrant, milvus, opensearch) the connection points to. */
   data_store_id?: string;
   managed?: boolean;
   owner: string;
@@ -61,7 +61,7 @@ export type MockConnection = {
   updated: string;
 };
 
-/** L'empreinte que « présente » le serveur SFTP du mock (OpenSSH, SHA256). */
+/** The fingerprint that the mock's SFTP server "presents" (OpenSSH, SHA256). */
 export const SFTP_HOST_KEY = 'SHA256:q3Vb8m0Z5xR1yTqk2pLw7nE4sA9cD6fH0jK3uV5iO2g';
 
 function seedConnections(): MockConnection[] {
@@ -69,15 +69,15 @@ function seedConnections(): MockConnection[] {
     {
       id: 'cnx_pg_conso',
       name: 'pg-conso',
-      description: 'Base de consommation horaire du distributeur (lecture seule).',
+      description: 'Distributor’s hourly consumption database (read-only).',
       type: 'postgresql',
       project_id: MOCK_PROJECT_ID,
       host: 'pg-conso.energie-demo.internal',
       port: 5432,
       database: 'conso',
       schema: 'public',
-      username: 'lecteur',
-      secret_id: 'pg-conso-lecteur',
+      username: 'reader',
+      secret_id: 'pg-conso-reader',
       ssl_mode: 'require',
       owner: 'Camille Martin',
       created: at(20),
@@ -86,7 +86,7 @@ function seedConnections(): MockConnection[] {
     {
       id: 'cnx_sftp_meteo',
       name: 'sftp-meteo',
-      description: 'Dépôt SFTP des normales saisonnières de Météo-France.',
+      description: 'SFTP drop of Météo-France’s seasonal normals.',
       type: 'sftp',
       project_id: MOCK_PROJECT_ID,
       host: 'sftp.meteo.example.fr',
@@ -101,7 +101,7 @@ function seedConnections(): MockConnection[] {
     {
       id: 'cnx_s3_energie',
       name: 's3-energie',
-      description: 'Le bucket de la démo, préfixe raw/.',
+      description: 'The demo bucket, prefix raw/.',
       type: 's3',
       project_id: MOCK_PROJECT_ID,
       bucket_id: 'bkt_energie_demo',
@@ -113,7 +113,7 @@ function seedConnections(): MockConnection[] {
     {
       id: 'cnx_api_odre',
       name: 'api-odre',
-      description: 'API publique ODRÉ (Opendatasoft), éCO2mix régional.',
+      description: 'Public ODRÉ API (Opendatasoft), regional éCO2mix.',
       type: 'http',
       project_id: MOCK_PROJECT_ID,
       base_url: 'https://odre.opendatasoft.com',
@@ -123,20 +123,20 @@ function seedConnections(): MockConnection[] {
       created: at(6),
       updated: at(6),
     },
-    // ADR 0108 : la connexion que graal a créée pour la base PostgreSQL GÉRÉE `dwh_pg_geree` (`data-db.ts`).
+    // ADR 0108: the connection graal created for the MANAGED PostgreSQL database `dwh_pg_managed` (`data-db.ts`).
     {
       id: 'cnx_pg_referentiel',
       name: 'referentiel-pg',
       description: 'data warehouse referentiel-pg',
       type: 'postgresql',
       project_id: MOCK_PROJECT_ID,
-      host: 'dw-5f1c0a9e2b7d.graal-entrepots.svc',
+      host: 'dw-5f1c0a9e2b7d.graal-warehouses.svc',
       port: 5432,
       database: 'referentiel',
       username: 'graal_ro',
       secret_id: 'cnx-referentiel-graal',
       ssl_mode: 'require',
-      data_warehouse_id: 'dwh_pg_geree',
+      data_warehouse_id: 'dwh_pg_managed',
       managed: true,
       owner: 'Camille Martin',
       created: at(6),
@@ -145,7 +145,7 @@ function seedConnections(): MockConnection[] {
     {
       id: 'cnx_hdfs_lac',
       name: 'hdfs-lac',
-      description: 'Lac historique Hadoop (WebHDFS), en lecture pendant la migration.',
+      description: 'Legacy Hadoop lake (WebHDFS), read during the migration.',
       type: 'hdfs',
       project_id: MOCK_PROJECT_ID,
       host: 'namenode.lac.internal',
@@ -157,14 +157,14 @@ function seedConnections(): MockConnection[] {
       created: at(30),
       updated: at(30),
     },
-    // ADR 0114, K2 (`graal.mock.kerberos-k2 = demo`) : une connexion HDFS qui DÉSIGNE une identité Kerberos, et un
-    // métastore Hive en ANCIEN mode (principal, KDC et keytab sur la connexion), à convertir.
+    // ADR 0114, K2 (`graal.mock.kerberos-k2 = demo`): an HDFS connection that POINTS to a Kerberos identity, and a
+    // Hive metastore in the OLD mode (principal, KDC and keytab on the connection), to be converted.
     ...(k2Seeded()
       ? [
           {
             id: 'cnx_hdfs_ad',
             name: 'hdfs-ad',
-            description: 'HDFS de la direction, kerbérisé par l’annuaire Active Directory.',
+            description: 'Management HDFS, kerberized by the Active Directory directory.',
             type: 'hdfs',
             project_id: MOCK_PROJECT_ID,
             host: 'namenode.ad.energie.fr',
@@ -179,7 +179,7 @@ function seedConnections(): MockConnection[] {
           {
             id: 'cnx_hive_ad',
             name: 'hive-ad',
-            description: 'Métastore Hive de la direction (ancien mode Kerberos).',
+            description: 'Management Hive metastore (old Kerberos mode).',
             type: 'hive-metastore',
             project_id: MOCK_PROJECT_ID,
             host: 'hms.ad.energie.fr',
@@ -193,9 +193,9 @@ function seedConnections(): MockConnection[] {
           },
         ]
       : []),
-    // ADR 0120 : les connexions que graal a créées pour les magasins GÉRÉS du projet `prj_meteo`
-    // (`datastore-handlers.ts`). Leur type est le nom du moteur, que l'énumération `DataConnection.type` du
-    // contrat ne connaît pas encore : aucun cas de contrat ne liste les connexions de `prj_meteo`.
+    // ADR 0120: the connections graal created for the MANAGED stores of project `prj_meteo`
+    // (`datastore-handlers.ts`). Their type is the engine name, which the contract's `DataConnection.type`
+    // enumeration does not know yet: no contract case lists the connections of `prj_meteo`.
     ...DATASTORE_CONNECTIONS.map((connection): MockConnection => ({
       ...connection,
       project_id: 'prj_meteo',
@@ -204,8 +204,8 @@ function seedConnections(): MockConnection[] {
       created: at(4),
       updated: at(4),
     })),
-    // Projet `prj_reseau` : les connexions PARTAGÉES par les extractions du workflow `c360-rafraichissement`
-    // (`MOCK_C360_WORKFLOW_ID`, `db.ts`), la forme du graphe jugé « chaotique » en prod le 2026-11-07.
+    // Project `prj_reseau`: the connections SHARED by the extractions of the `c360-refresh` workflow
+    // (`MOCK_C360_WORKFLOW_ID`, `db.ts`), the shape of the graph judged "chaotic" in production on 2026-11-07.
     ...C360_CONNECTIONS.map((connection): MockConnection => ({
       ...connection,
       project_id: 'prj_reseau',
@@ -216,42 +216,46 @@ function seedConnections(): MockConnection[] {
   ];
 }
 
-/** Connexions gérées des magasins `ds_qdrant_docs`, `ds_neo4j_reseau` et `ds_ecphoria_corpus` (ADR 0120, `datastore-handlers.ts`). */
+/**
+ * Managed connections of the stores `ds_qdrant_docs`, `ds_neo4j_reseau` and `ds_ecphoria_corpus` (ADR 0120,
+ * `datastore-handlers.ts`).
+ */
 export const DATASTORE_CONNECTIONS: Omit<MockConnection, 'project_id' | 'owner' | 'created' | 'updated'>[] = [
   {
     id: '0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061',
     name: 'embeddings-docs',
     description: 'data store embeddings-docs',
     type: 'qdrant',
-    host: 'ds-6c1e0b5f7a2d.graal-entrepots.svc',
+    host: 'ds-6c1e0b5f7a2d.graal-warehouses.svc',
     port: 6333,
-    // Revue de sécurité du 2026-11-14 : la connexion d'un magasin géré ne porte AUCUN secret (comptes tenus par
-    // graal-api, remis aux runs par leur identité), comme le backend (`ManagedConnections`).
+    // Security review of 2026-11-14: the connection of a managed store carries NO secret (accounts held by
+    // graal-api, handed to the runs through their identity), like the backend (`ManagedConnections`).
     data_store_id: 'ds_qdrant_docs',
   },
   {
     id: '7f3a2b10-4c5d-4e6f-8a9b-0c1d2e3f4a5b',
-    name: 'graphe-reseau',
-    description: 'data store graphe-reseau',
+    name: 'graph-reseau',
+    description: 'data store graph-reseau',
     type: 'neo4j',
-    host: 'ds-0a7d3e9b1c5f.graal-entrepots.svc',
+    host: 'ds-0a7d3e9b1c5f.graal-warehouses.svc',
     port: 7473,
     data_store_id: 'ds_neo4j_reseau',
   },
   {
     id: '5b8c1d2e-3f4a-4b6c-9d0e-1f2a3b4c5d6e',
-    name: 'memoire-corpus',
-    description: 'data store memoire-corpus',
+    name: 'corpus-memory',
+    description: 'data store corpus-memory',
     type: 'ecphoria',
-    host: 'ds-3d9a41c7e0b2.graal-entrepots.svc',
+    host: 'ds-3d9a41c7e0b2.graal-warehouses.svc',
     port: 8432,
     data_store_id: 'ds_ecphoria_corpus',
   },
 ];
 
 /**
- * Les connexions du workflow `c360-rafraichissement`, nommées comme en prod (`c360-<hôte en tirets>`) : sept
- * sources (cinq API, dont deux en OAuth, et la base IRIS), la base écrite par dlt et celle que relit dbt.
+ * The connections of the `c360-refresh` workflow, named as in production (`c360-<host with dashes>`):
+ * seven sources (five APIs, two of them with OAuth, and the IRIS database), the database dlt writes and the one
+ * dbt re-reads.
  */
 const C360_CONNECTIONS: Omit<MockConnection, 'project_id' | 'owner' | 'created' | 'updated'>[] = [
   {
@@ -354,34 +358,34 @@ const REGIONS: [string, string][] = [
   ['93', 'Provence-Alpes-Côte d’Azur'],
 ];
 
-const CONSO_COLUMNS = [
+const CONSUMPTION_COLUMNS = [
   { name: 'code_insee_region', type: 'varchar', nullable: false },
   { name: 'horodatage', type: 'timestamptz', nullable: false },
   { name: 'consommation_mw', type: 'numeric', nullable: true },
   { name: 'nature', type: 'varchar', nullable: false },
 ];
 
-/** La table de démonstration compte 120 lignes : de quoi paginer l'aperçu (offset additif du contrat). */
-export const CONSO_ROW_COUNT = 120;
+/** The demonstration table has 120 rows: enough to paginate the preview (additive offset of the contract). */
+export const CONSUMPTION_ROW_COUNT = 120;
 
-function consoRows(limit: number, offset = 0): unknown[][] {
-  const count = Math.max(0, Math.min(limit, CONSO_ROW_COUNT - offset));
+function consumptionRows(limit: number, offset = 0): unknown[][] {
+  const count = Math.max(0, Math.min(limit, CONSUMPTION_ROW_COUNT - offset));
   return Array.from({ length: count }, (_, position) => {
     const index = offset + position;
     const [code] = REGIONS[index % REGIONS.length]!;
     const hour = String(index % 24).padStart(2, '0');
     const day = String(9 + Math.floor(index / 24)).padStart(2, '0');
-    return [code, `2026-10-${day}T${hour}:00:00Z`, 5_120 + index * 137.5, 'Consolidées'];
+    return [code, `2026-10-${day}T${hour}:00:00Z`, 5_120 + index * 137.5, 'Consolidated'];
   });
 }
 
-const NORMALES_COLUMNS = [
+const NORMALS_COLUMNS = [
   { name: 'station', type: 'string', nullable: false },
   { name: 'mois', type: 'int64', nullable: false },
   { name: 'tmoy_normale', type: 'double', nullable: true },
 ];
 
-function normalesRows(limit: number): unknown[][] {
+function normalsRows(limit: number): unknown[][] {
   return Array.from({ length: Math.min(limit, 12) }, (_, index) => [
     ['PARIS-MONTSOURIS', 'RENNES-ST JACQUES', 'LYON-BRON', 'MARIGNANE'][index % 4],
     (index % 12) + 1,
@@ -390,8 +394,8 @@ function normalesRows(limit: number): unknown[][] {
 }
 
 /**
- * `POST …/inspect`. Sans objet (ou un dossier terminé par `/`) : la liste ; avec un objet : ses
- * colonnes et ses premières lignes. Rend `undefined` pour un objet inconnu (→ 400 au handler).
+ * `POST …/inspect`. Without an object (or a folder ending in `/`): the list; with an object: its
+ * columns and first rows. Returns `undefined` for an unknown object (→ 400 in the handler).
  */
 export function inspect(
   connection: MockConnection,
@@ -410,18 +414,18 @@ export function inspect(
         return {
           ...base,
           objects: [
-            { name: 'public.consommation_horaire', kind: 'table' },
+            { name: 'public.consommation_hourly', kind: 'table' },
             { name: 'public.regions', kind: 'table' },
-            { name: 'public.v_conso_mensuelle', kind: 'view' },
+            { name: 'public.v_conso_monthly', kind: 'view' },
           ],
         };
-      if (object === 'public.consommation_horaire' || object === 'consommation_horaire')
+      if (object === 'public.consommation_hourly' || object === 'consommation_hourly')
         return {
           ...base,
           object,
-          columns: CONSO_COLUMNS,
-          rows: consoRows(limit, offset),
-          truncated: offset + limit < CONSO_ROW_COUNT,
+          columns: CONSUMPTION_COLUMNS,
+          rows: consumptionRows(limit, offset),
+          truncated: offset + limit < CONSUMPTION_ROW_COUNT,
         };
       if (object === 'public.regions' || object === 'regions')
         return {
@@ -433,7 +437,7 @@ export function inspect(
           ],
           rows: REGIONS.slice(0, limit),
         };
-      if (object === 'public.v_conso_mensuelle')
+      if (object === 'public.v_conso_monthly')
         return {
           ...base,
           object,
@@ -465,7 +469,7 @@ export function inspect(
         return entries ? { ...base, ...(object ? { object } : {}), objects: entries } : undefined;
       }
       if (folder === 'normales/normales_1991_2020.csv')
-        return { ...base, object, format: 'csv', columns: NORMALES_COLUMNS, rows: normalesRows(limit) };
+        return { ...base, object, format: 'csv', columns: NORMALS_COLUMNS, rows: normalsRows(limit) };
       if (folder === 'normales/stations.json')
         return {
           ...base,
@@ -484,7 +488,7 @@ export function inspect(
       return undefined;
     }
     case 'http':
-      // Le chemin d'aperçu par défaut (`path`) ou celui demandé : un JSON aplati.
+      // The default preview path (`path`) or the requested one: a flattened JSON.
       return {
         ...base,
         object: object ?? connection.path ?? '/',
@@ -502,7 +506,7 @@ export function inspect(
   }
 }
 
-/** `POST …/test`. Un échec est un résultat. SFTP sans empreinte épinglée : l'empreinte observée. */
+/** `POST …/test`. A failure is a result. SFTP without a pinned fingerprint: the observed fingerprint. */
 export function testResult(connection: MockConnection) {
   switch (connection.type) {
     case 'sftp':
@@ -522,12 +526,12 @@ export function testResult(connection: MockConnection) {
   }
 }
 
-// --- lignage ----------------------------------------------------------------
+// --- lineage ----------------------------------------------------------------
 
 const S3 = 's3://energie-demo';
 const PG = 'postgresql://pg-conso.energie-demo.internal:5432';
 
-/** Le job low-code de la graine (`pipeline-qualite-donnees`) et son dernier run. */
+/** The seed's low-code job (`data-quality-pipeline`) and its last run. */
 export const LINEAGE_JOB = JOBS.find((job) => job.type === 'lowcode')!;
 export const LINEAGE_RUN_ID = `run_${LINEAGE_JOB.id.slice(4)}_${LINEAGE_JOB.lastRunNumber}`;
 
@@ -630,7 +634,7 @@ export const lineageDb = {
       project_id: dataset.last_project_id,
       quality_status: dataset.quality_status,
     });
-    // Tout le jeu de la graine est relié par le même job : un seul graphe, quel que soit le départ.
+    // The whole seed dataset is linked by the same job: a single graph, whatever the starting point.
     return {
       nodes: [
         node(start),
@@ -673,7 +677,7 @@ export const lineageDb = {
       ],
     };
   },
-  /** RunEvents OpenLineage tels que le run les a imprimés (START puis COMPLETE). */
+  /** OpenLineage RunEvents as the run printed them (START then COMPLETE). */
   runEvents: (runId: string) =>
     runId === LINEAGE_RUN_ID
       ? ['START', 'COMPLETE'].map((eventType, index) => ({
@@ -700,7 +704,7 @@ export const lineageDb = {
               : [],
         }))
       : [],
-  /** `RunQuality` du run du job low-code ; les autres runs n'ont pas de rapport (404). */
+  /** `RunQuality` of the low-code job run; the other runs have no report (404). */
   quality: (runId: string) =>
     runId === LINEAGE_RUN_ID
       ? {
@@ -720,7 +724,7 @@ export const lineageDb = {
                 status: 'passed',
                 observed: 0,
                 expected: 0,
-                message: 'Aucune valeur nulle.',
+                message: 'No null value.',
               },
               {
                 task_id: 'controles',
@@ -730,7 +734,7 @@ export const lineageDb = {
                 status: 'failed',
                 observed: 3,
                 expected: '-30 ≤ tmoy ≤ 45',
-                message: '3 lignes hors de la plage attendue.',
+                message: '3 rows outside the expected range.',
               },
               {
                 task_id: 'controles',
@@ -740,7 +744,7 @@ export const lineageDb = {
                 status: 'passed',
                 observed: 0,
                 expected: 0,
-                message: 'Clé unique.',
+                message: 'Unique key.',
               },
               {
                 task_id: 'controles',
@@ -749,7 +753,7 @@ export const lineageDb = {
                 status: 'passed',
                 observed: 48,
                 expected: '≥ 12',
-                message: '48 lignes écrites.',
+                message: '48 rows written.',
               },
             ],
           },
@@ -757,7 +761,7 @@ export const lineageDb = {
       : undefined,
 };
 
-// --- aperçu par étape -------------------------------------------------------
+// --- per-step preview -------------------------------------------------------
 
 type MockPreview = {
   id: string;
@@ -793,10 +797,13 @@ function previewResult(preview: MockPreview) {
   };
 }
 
-// --- état -------------------------------------------------------------------
+// --- state ------------------------------------------------------------------
 
 type State = { connections: MockConnection[]; previews: MockPreview[] };
-/** Un aperçu déjà terminé, sur l'agrégat du job low-code : relu tel quel (cas de contrat, captures). */
+/**
+ * An already finished preview, on the aggregate of the low-code job: re-read as is (contract case,
+ * screenshots).
+ */
 export const SEED_PREVIEW_ID = 'prv_agregat';
 const seedPreview = (): MockPreview => ({
   id: SEED_PREVIEW_ID,
@@ -821,7 +828,7 @@ export function resetL07Db(): void {
 }
 
 export const connectionDb = {
-  /** Toutes les connexions du locataire, tous projets (`GET /connections/egress-flows`). */
+  /** All the connections of the tenant, all projects (`GET /connections/egress-flows`). */
   all: () => state.connections,
   list: (projectId: string) => state.connections.filter((connection) => connection.project_id === projectId),
   get: (projectId: string, id: string) =>
@@ -873,7 +880,7 @@ export const previewDb = {
     state.previews.push(preview);
     return preview;
   },
-  /** Une relecture fait avancer l'aperçu : `pending` → `running` → `complete`. */
+  /** A re-read advances the preview: `pending` → `running` → `complete`. */
   read: (jobId: string, id: string) => {
     const preview = state.previews.find((item) => item.job_id === jobId && item.id === id);
     if (!preview) return undefined;

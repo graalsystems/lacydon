@@ -1,6 +1,6 @@
-# Boucle locale du moteur low-code. UN SEUL service : plus de Postgres (le
-# schéma `s_lowcode` et Liquibase ont été supprimés, voir IMPORT.md et
-# docs/adr/0009), plus de Zeppelin (preview live hors périmètre v1).
+# Local loop of the low-code engine. A SINGLE service: no more Postgres (the
+# `s_lowcode` schema and Liquibase were removed, see IMPORT.md and
+# docs/adr/0009), no more Zeppelin (live preview out of the v1 scope).
 services:
   lowcode:
     container_name: graal-lowcode

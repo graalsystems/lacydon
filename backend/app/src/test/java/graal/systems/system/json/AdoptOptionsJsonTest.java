@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** ADR 0119 : {@code options.adopt} lu et écrit avec les clés snake_case du contrat. */
+/** ADR 0119: {@code options.adopt} read and written with the contract's snake_case keys. */
 class AdoptOptionsJsonTest {
 
     private static ObjectMapper mapper() {
@@ -29,7 +29,7 @@ class AdoptOptionsJsonTest {
     }
 
     @Test
-    @DisplayName("les clés snake_case de options.adopt sont lues (credentials_secret_id n'est plus ignoré)")
+    @DisplayName("the snake_case keys of options.adopt are read (credentials_secret_id is no longer ignored)")
     void readsSnakeCaseKeys() throws Exception {
         PostgreSQLOptions options = mapper().readValue("""
                 {"type":"postgresql","engine":"zalando","database":"analytics",
@@ -62,7 +62,7 @@ class AdoptOptionsJsonTest {
     }
 
     @Test
-    @DisplayName("client_namespaces est lu et écrit en snake_case, et n'est pas un champ de la source")
+    @DisplayName("client_namespaces is read and written in snake_case, and is not a field of the source")
     void clientNamespacesRoundTrip() throws Exception {
         AdoptOptions adopt = mapper().readValue("""
                 {"credentials_secret_id":"sec-1","s3_wal_path":"s3://b/p","client_namespaces":["insights360","bi-1"]}
@@ -80,7 +80,7 @@ class AdoptOptionsJsonTest {
     }
 
     @Test
-    @DisplayName("backup_secret est lu et écrit en snake_case, et n'est pas un champ de la source")
+    @DisplayName("backup_secret is read and written in snake_case, and is not a field of the source")
     void backupSecretRoundTrip() throws Exception {
         AdoptOptions adopt = mapper().readValue("""
                 {"credentials_secret_id":"sec-1","s3_wal_path":"s3://b/p","backup_secret":"dw-x-walg-prod"}

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connectPush, isPushLive, PUSH_BEARER_PREFIX, PUSH_PROTOCOL, pushUrl, retryDelay } from './push';
 
-/** Un websocket factice : le test joue le serveur (ouverture, message, fermeture). */
+/** A fake websocket: the test plays the server (open, message, close). */
 class FakeSocket {
   static opened: FakeSocket[] = [];
   onopen: (() => void) | null = null;
@@ -22,7 +22,7 @@ class FakeSocket {
 
 const socket = (url: string, protocols: string[]) => new FakeSocket(url, protocols) as unknown as WebSocket;
 
-function start(token = 'jeton-1') {
+function start(token = 'token-1') {
   const refresh = vi.fn();
   const renew = vi.fn();
   const stop = connectPush({
@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 describe('pushUrl', () => {
-  it('suit l’hôte et le schéma de l’API, jamais le jeton', () => {
+  it('follows the API host and scheme, never the token', () => {
     expect(pushUrl('/api/v1', 'energie demo', 'https://app.dev.graal.systems/t/x')).toBe(
       'wss://app.dev.graal.systems/push?tenant=energie%20demo',
     );
@@ -53,14 +53,14 @@ describe('pushUrl', () => {
 });
 
 describe('connectPush', () => {
-  it('porte le jeton dans un sous-protocole, après graal.push.v1', () => {
+  it('carries the token in a subprotocol, after graal.push.v1', () => {
     const { last, stop } = start();
-    expect(last().protocols).toEqual([PUSH_PROTOCOL, PUSH_BEARER_PREFIX + 'jeton-1']);
-    expect(last().url).not.toContain('jeton');
+    expect(last().protocols).toEqual([PUSH_PROTOCOL, PUSH_BEARER_PREFIX + 'token-1']);
+    expect(last().url).not.toContain('token');
     stop();
   });
 
-  it('coupe l’interrogation tant qu’il est ouvert, et relit la liste à chaque message', () => {
+  it('stops polling while it is open, and reads the list again on each message', () => {
     const { last, refresh, stop } = start();
     expect(isPushLive('t1')).toBe(false);
     last().onopen!();
@@ -73,7 +73,7 @@ describe('connectPush', () => {
     expect(last().closedWith).toBe(1000);
   });
 
-  it('4001 (jeton expiré) : repli sur l’interrogation et demande d’un jeton neuf, sans réessayer avec l’ancien', () => {
+  it('4001 (expired token): fallback to polling and request for a new token, without retrying with the old one', () => {
     vi.useFakeTimers();
     const { last, refresh, renew, stop } = start();
     last().onopen!();
@@ -86,7 +86,7 @@ describe('connectPush', () => {
     stop();
   });
 
-  it('1008 (jeton machine) : aucun nouvel essai', () => {
+  it('1008 (machine token): no new attempt', () => {
     vi.useFakeTimers();
     const { last, renew, stop } = start();
     last().onclose!({ code: 1008 });
@@ -96,7 +96,7 @@ describe('connectPush', () => {
     stop();
   });
 
-  it('coupure ordinaire : réessaie avec un délai croissant, l’interrogation tourne entre-temps', () => {
+  it('ordinary disconnect: retries with a growing delay, polling runs in the meantime', () => {
     vi.useFakeTimers();
     const { last, stop } = start();
     last().onclose!({ code: 1006 });
@@ -112,7 +112,7 @@ describe('connectPush', () => {
     expect(FakeSocket.opened).toHaveLength(3);
   });
 
-  it('plafonne le délai à 60 s', () => {
+  it('caps the delay at 60 s', () => {
     expect(retryDelay(0)).toBe(2_000);
     expect(retryDelay(20)).toBe(60_000);
   });

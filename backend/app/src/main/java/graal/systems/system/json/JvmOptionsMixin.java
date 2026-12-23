@@ -12,7 +12,7 @@ package graal.systems.system.json;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import graal.systems.system.Library;
 
-/** Les noms JSON du socle JVM ({@code JvmOptions}), hérités par ses sept types. */
+/** The JSON names of the JVM base ({@code JvmOptions}), inherited by its seven types. */
 public abstract class JvmOptionsMixin {
 
     @JsonProperty("main_library")

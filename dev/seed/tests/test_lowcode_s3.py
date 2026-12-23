@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""EtapeLowCodeS3 : le bucket de la démo est désigné pour le projet, et l'identité du job peut le lire et
-l'écrire — sans quoi un run low-code S3 reçoit 400 LOWCODE_S3_BUCKET (fix/lowcode-definition-2)."""
+"""LowCodeS3Step: the demo bucket is designated for the project, and the job identity can read and
+write it — without which a low-code S3 run gets 400 LOWCODE_S3_BUCKET (fix/lowcode-definition-2)."""
 
 from __future__ import annotations
 
@@ -8,119 +8,119 @@ from types import SimpleNamespace
 
 import pytest
 
-from graal_seed import etapes
-from graal_seed.etapes import LABEL_PROJET, ROLE_BUCKET_CONTRIBUTOR, EtapeLowCodeS3
+from graal_seed import steps
+from graal_seed.steps import PROJECT_LABEL, ROLE_BUCKET_CONTRIBUTOR, LowCodeS3Step
 
-PROJET = "projet-demo"
+PROJECT = "demo-project"
 
 
-class FausseApi:
-    def __init__(self, objets: dict[str, dict]) -> None:
-        self.objets = objets
+class FakeApi:
+    def __init__(self, objects: dict[str, dict]) -> None:
+        self.objects = objects
         self.patches: list[tuple[str, list]] = []
 
-    def trouver(self, chemin: str, type_: str, params=None, **criteres):
-        objet = self.objets.get(chemin)
-        if objet and all(objet.get(k) == v for k, v in criteres.items()):
-            return objet
+    def find(self, file_or_url_path: str, type_: str, params=None, **criteria):
+        obj = self.objects.get(file_or_url_path)
+        if obj and all(obj.get(k) == v for k, v in criteria.items()):
+            return obj
         return None
 
-    def patch(self, chemin: str, type_: str, operations: list) -> dict:
-        self.patches.append((chemin, operations))
-        bucket = self.objets["/buckets"]
+    def patch(self, file_or_url_path: str, type_: str, operations: list) -> dict:
+        self.patches.append((file_or_url_path, operations))
+        bucket = self.objects["/buckets"]
         for op in operations:
             if op["path"] == "/labels":
                 bucket["labels"] = dict(op["value"])
             elif op["op"] == "add":
-                bucket.setdefault("labels", {})[LABEL_PROJET] = op["value"]
+                bucket.setdefault("labels", {})[PROJECT_LABEL] = op["value"]
             elif op["op"] == "remove":
-                bucket["labels"].pop(LABEL_PROJET, None)
+                bucket["labels"].pop(PROJECT_LABEL, None)
         return bucket
 
 
 @pytest.fixture
-def monde(monkeypatch):
+def world(monkeypatch):
     bucket = {"id": "b1", "name": "energie-demo", "labels": {"graal.seed": "demo"}}
-    identite = {"id": "i1", "name": etapes.NOM_IDENTITE}
-    droits: list[str] = []
-    affectations: list[tuple] = []
-    admin = FausseApi({"/buckets": bucket})
-    user = FausseApi({"/identities": identite})
+    identity = {"id": "i1", "name": steps.IDENTITY_NAME}
+    grants: list[str] = []
+    assignments: list[tuple] = []
+    admin = FakeApi({"/buckets": bucket})
+    user = FakeApi({"/identities": identity})
     ctx = SimpleNamespace(
-        api_admin_user=admin, api_user=user, cfg=SimpleNamespace(bucket="energie-demo"), ids={"projet": PROJET}
+        api_admin_user=admin, api_user=user, cfg=SimpleNamespace(bucket="energie-demo"), ids={"project": PROJECT}
     )
 
-    monkeypatch.setattr(etapes, "permissions", lambda _c, ressource, rid, tp, p: list(droits))
+    monkeypatch.setattr(steps, "permissions", lambda _c, resource, rid, tp, p: list(grants))
 
-    def affecter(_c, role, tp, principal, ressource, rid, permission):
-        if etapes._permission_couverte(droits, permission):
+    def assign(_c, role, tp, principal, resource, rid, permission):
+        if steps._permission_covered(grants, permission):
             return False
-        affectations.append((role, tp, principal, ressource, rid))
-        droits.extend(["/bucket/*"])
+        assignments.append((role, tp, principal, resource, rid))
+        grants.extend(["/bucket/*"])
         return True
 
-    monkeypatch.setattr(etapes, "affecter_si_permission_manquante", affecter)
+    monkeypatch.setattr(steps, "assign_if_permission_missing", assign)
 
-    def desaffecter(_c, principal, ressource, rid):
-        n = len(affectations)
-        affectations.clear()
+    def unassign(_c, principal, resource, rid):
+        n = len(assignments)
+        assignments.clear()
         return n, ""
 
-    monkeypatch.setattr(etapes, "desaffecter", desaffecter)
-    return SimpleNamespace(ctx=ctx, bucket=bucket, droits=droits, affectations=affectations, admin=admin)
+    monkeypatch.setattr(steps, "unassign", unassign)
+    return SimpleNamespace(ctx=ctx, bucket=bucket, grants=grants, assignments=assignments, admin=admin)
 
 
-def test_check_dit_ce_qui_manque_sur_un_seed_propre(monde):
-    etat = EtapeLowCodeS3().verifier(monde.ctx)
-    assert etat.statut == "absent"
-    assert LABEL_PROJET in etat.detail and "/bucket/read" in etat.detail and "/bucket/edit" in etat.detail
+def test_check_reports_what_is_missing_on_a_clean_seed(world):
+    state = LowCodeS3Step().verify(world.ctx)
+    assert state.status == "absent"
+    assert PROJECT_LABEL in state.detail and "/bucket/read" in state.detail and "/bucket/edit" in state.detail
 
 
-def test_appliquer_pose_le_label_et_bucket_contributor_puis_check_est_ok(monde):
-    etat = EtapeLowCodeS3().appliquer(monde.ctx)
-    assert etat.statut == "ok", etat.detail
-    assert monde.bucket["labels"][LABEL_PROJET] == PROJET
-    assert monde.bucket["labels"]["graal.seed"] == "demo"  # les autres labels sont gardés
-    assert monde.affectations == [(ROLE_BUCKET_CONTRIBUTOR, "client", "i1", "bucket", "b1")]
-    assert EtapeLowCodeS3().verifier(monde.ctx).statut == "ok"
+def test_apply_sets_label_and_bucket_contributor_then_check_is_ok(world):
+    state = LowCodeS3Step().apply(world.ctx)
+    assert state.status == "ok", state.detail
+    assert world.bucket["labels"][PROJECT_LABEL] == PROJECT
+    assert world.bucket["labels"]["graal.seed"] == "demo"  # the other labels are kept
+    assert world.assignments == [(ROLE_BUCKET_CONTRIBUTOR, "client", "i1", "bucket", "b1")]
+    assert LowCodeS3Step().verify(world.ctx).status == "ok"
 
 
-def test_appliquer_est_idempotent(monde):
-    EtapeLowCodeS3().appliquer(monde.ctx)
-    patches = len(monde.admin.patches)
-    etat = EtapeLowCodeS3().appliquer(monde.ctx)
-    assert "déjà là" in etat.detail
-    assert len(monde.admin.patches) == patches  # le label n'est pas re-posé
-    assert len(monde.affectations) == 1
+def test_apply_is_idempotent(world):
+    LowCodeS3Step().apply(world.ctx)
+    patches = len(world.admin.patches)
+    state = LowCodeS3Step().apply(world.ctx)
+    assert "already there" in state.detail
+    assert len(world.admin.patches) == patches  # the label is not set again
+    assert len(world.assignments) == 1
 
 
-def test_le_chemin_json_patch_echappe_le_slash_du_label(monde):
-    EtapeLowCodeS3().appliquer(monde.ctx)
-    chemin = monde.admin.patches[0][1][0]["path"]
-    assert chemin == "/labels/graal.systems~1project"
+def test_json_patch_path_escapes_the_label_slash(world):
+    LowCodeS3Step().apply(world.ctx)
+    file_or_url_path = world.admin.patches[0][1][0]["path"]
+    assert file_or_url_path == "/labels/graal.systems~1project"
 
 
-def test_un_role_tenant_wide_ne_vaut_pas_bucket_contributor(monde):
-    # GET /permissions remonte aussi les rôles posés au niveau tenant (/job/*, /project/*…).
-    monde.droits.extend(["/job/*", "/project/*"])
-    assert "/bucket/edit" in EtapeLowCodeS3().verifier(monde.ctx).detail
+def test_a_tenant_wide_role_is_not_bucket_contributor(world):
+    # GET /permissions also brings up the roles set at tenant level (/job/*, /project/*…).
+    world.grants.extend(["/job/*", "/project/*"])
+    assert "/bucket/edit" in LowCodeS3Step().verify(world.ctx).detail
 
 
-def test_reset_retire_le_label_et_les_affectations(monde):
-    EtapeLowCodeS3().appliquer(monde.ctx)
-    etat = EtapeLowCodeS3().supprimer(monde.ctx)
-    assert etat.statut == "ok", etat.detail
-    assert LABEL_PROJET not in monde.bucket["labels"]
-    assert monde.affectations == []
+def test_reset_removes_the_label_and_assignments(world):
+    LowCodeS3Step().apply(world.ctx)
+    state = LowCodeS3Step().delete(world.ctx)
+    assert state.status == "ok", state.detail
+    assert PROJECT_LABEL not in world.bucket["labels"]
+    assert world.assignments == []
 
 
-def test_reset_ne_retire_pas_un_label_qui_designe_un_autre_projet(monde):
-    monde.bucket["labels"][LABEL_PROJET] = "un-autre-projet"
-    EtapeLowCodeS3().supprimer(monde.ctx)
-    assert monde.bucket["labels"][LABEL_PROJET] == "un-autre-projet"
+def test_reset_does_not_remove_a_label_naming_another_project(world):
+    world.bucket["labels"][PROJECT_LABEL] = "another-project"
+    LowCodeS3Step().delete(world.ctx)
+    assert world.bucket["labels"][PROJECT_LABEL] == "another-project"
 
 
-def test_sans_bucket_ni_identite_rien_ne_part(monde):
-    monde.admin.objets.clear()
-    assert EtapeLowCodeS3().verifier(monde.ctx).statut == "absent"
-    assert EtapeLowCodeS3().appliquer(monde.ctx).statut == "bloque"
+def test_without_bucket_or_identity_nothing_is_sent(world):
+    world.admin.objects.clear()
+    assert LowCodeS3Step().verify(world.ctx).status == "absent"
+    assert LowCodeS3Step().apply(world.ctx).status == "blocked"

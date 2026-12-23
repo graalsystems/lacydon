@@ -27,7 +27,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Lot L1 (ADR 0083 §1, 2026-10-21) : le secret d'image du run, lu du coffre du locataire. */
+/** Lot L1 (ADR 0083 §1, 2026-10-21): the run's image secret, read from the tenant's vault. */
 class RegistryPullSecretTest {
 
     private static final String IMAGE = "registry.example.com/client360/dlt:1";
@@ -39,7 +39,7 @@ class RegistryPullSecretTest {
     }
 
     @Test
-    @DisplayName("un secret {server,username,password} du registre de l'image : accepté ; le .dockerconfigjson n'a qu'une entrée")
+    @DisplayName("a {server,username,password} secret for the image's registry: accepted; the .dockerconfigjson has only one entry")
     void validSecretBuildsOneEntry() {
         RegistryPullSecret.Auth auth = RegistryPullSecret.authOf(
                 secret("{\"server\":\"registry.example.com\",\"username\":\"robot$x\",\"password\":\"p\"}"), "reg", List.of(IMAGE));
@@ -48,10 +48,10 @@ class RegistryPullSecretTest {
     }
 
     @Test
-    @DisplayName("secret d'un AUTRE registre, mal formé ou incomplet : 400 REGISTRY_SECRET_INVALID, le mot de passe n'est pas dans le message")
+    @DisplayName("secret for ANOTHER registry, malformed or incomplete: 400 REGISTRY_SECRET_INVALID, the password is not in the message")
     void invalidSecretsAreRefused() {
         for (String json : List.of("{\"server\":\"docker.io\",\"username\":\"u\",\"password\":\"SECRET-PWD\"}",
-                "pas du json SECRET-PWD", "{\"server\":\"registry.example.com\",\"username\":\"u\"}")) {
+                "not json SECRET-PWD", "{\"server\":\"registry.example.com\",\"username\":\"u\"}")) {
             assertThatThrownBy(() -> RegistryPullSecret.authOf(secret(json), "reg", List.of(IMAGE)))
                     .isInstanceOfSatisfying(InternalException.class, e -> assertThat(e.getError().getCode()).isEqualTo("REGISTRY_SECRET_INVALID"))
                     .hasMessageNotContaining("SECRET-PWD");
@@ -67,19 +67,19 @@ class RegistryPullSecretTest {
     }
 
     @Test
-    @DisplayName("image de runtime sous le préfixe privé : l'identifiant de la PLATEFORME, pour le registre de l'image")
+    @DisplayName("runtime image under the private prefix: the PLATFORM's credentials, for the image's registry")
     void privateRuntimeImageGetsThePlatformCredential() {
         Optional<RegistryPullSecret.Auth> auth = pull(PRIVATE, "robot$graal-runtime-gpu-puller", "p").platformAuth(GPU_IMAGE);
         assertThat(auth).hasValueSatisfying(a -> {
             assertThat(a.server()).isEqualTo("registry.example.com");
             assertThat(a.username()).isEqualTo("robot$graal-runtime-gpu-puller");
         });
-        // Le préfixe sans « / » final ne déborde pas sur un projet voisin (graal-runtime-gpu-x).
+        // The prefix without a trailing "/" does not overflow onto a neighboring project (graal-runtime-gpu-x).
         assertThat(pull("registry.example.com/graal-runtime-gpu", "u", "p").platformAuth(PRIVATE.replace("-gpu/", "-gpu-x/") + "a:1")).isEmpty();
     }
 
     @Test
-    @DisplayName("hors préfixe, sans préfixe, ou image nommée par le job (null) : aucun identifiant de plateforme")
+    @DisplayName("outside the prefix, without prefix, or image named by the job (null): no platform credentials")
     void noPlatformCredentialOutsideThePrefix() {
         assertThat(pull(PRIVATE, "u", "p").platformAuth(PUBLIC + "python:3.11")).isEmpty();
         assertThat(pull(PRIVATE, "u", "p").platformAuth(null)).isEmpty();
@@ -87,7 +87,7 @@ class RegistryPullSecretTest {
     }
 
     @Test
-    @DisplayName("préfixe posé, identifiant absent : 501 runtime-image/private-pull, jamais un pull anonyme voué à l'échec")
+    @DisplayName("prefix set, credentials missing: 501 runtime-image/private-pull, never an anonymous pull doomed to fail")
     void prefixWithoutCredentialIs501() {
         for (RegistryPullSecret p : List.of(pull(PRIVATE, "", ""), pull(PRIVATE, "u", " "))) {
             assertThatThrownBy(() -> p.platformAuth(GPU_IMAGE))
@@ -96,7 +96,7 @@ class RegistryPullSecretTest {
     }
 
     @Test
-    @DisplayName("resolve : un job sans image à lui, sur l'image privée, reçoit l'identifiant de plateforme sans lire le coffre du locataire")
+    @DisplayName("resolve: a job without an image of its own, on the private image, receives the platform credentials without reading the tenant's vault")
     void resolveUsesThePlatformCredentialFirst() {
         Tenant tenant = new Tenant();
         tenant.setId("client360");

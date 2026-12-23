@@ -36,8 +36,8 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code GET /connections/egress-flows} (2026-11-06) : ce que les connexions du locataire ouvrent aux runs, calculé
- * comme au lancement ({@code RunConnections.of}), pour les seuls projets et jobs que l'appelant lit.
+ * {@code GET /connections/egress-flows} (2026-11-06): what the tenant's connections open to runs, computed
+ * as at launch ({@code RunConnections.of}), for only the projects and jobs the caller reads.
  */
 class ConnectionEgressManagerTest {
 
@@ -48,7 +48,7 @@ class ConnectionEgressManagerTest {
     private RbacService rbac;
     private ConnectionEgressManager manager;
 
-    /** Projets lus par l'appelant ; jobs qu'il lit. */
+    /** Projects read by the caller; jobs they read. */
     private Set<String> readableProjects = Set.of("p-energie", "p-meteo");
     private Set<String> readableJobs = Set.of("job-export", "job-meteo", "job-secret");
 
@@ -71,21 +71,21 @@ class ConnectionEgressManagerTest {
         Mockito.when(this.connections.findTenantConnections(ArgumentMatchers.any())).thenReturn(Flux.just(
                 pg("c-pg", "p-energie", "base-conso"),
                 http("c-api", "p-energie", "api-odre", "https://odre.opendatasoft.com"),
-                http("c-svc", "p-energie", "bouchon", "http://mock-api.client-ns.svc:8080"),
-                http("c-ip", "p-energie", "api-par-ip", "https://10.0.0.7"),
+                http("c-svc", "p-energie", "stub", "http://mock-api.client-ns.svc:8080"),
+                http("c-ip", "p-energie", "api-by-ip", "https://10.0.0.7"),
                 s3("c-s3", "p-energie", "lac"),
                 http("c-meteo", "p-meteo", "meteo-france", "https://public-api.meteofrance.fr"),
-                http("c-rh", "p-rh", "paie", "https://paie.example.com")));
+                http("c-rh", "p-rh", "payroll", "https://payroll.example.com")));
         Mockito.when(this.jobs.findJobsWithUserScope(ArgumentMatchers.any(), ArgumentMatchers.eq(Optional.empty()))).thenReturn(Flux.just(
                 job("job-export", "export-hebdo", "p-energie", List.of("c-api"),
                         List.of(new ConnectionBinding("c-pg", ConnectionBinding.SOURCE, "SOURCE_PG"),
                                 new ConnectionBinding("c-api", ConnectionBinding.SOURCE, "ODRE"))),
-                job("job-meteo", "releves", "p-meteo", List.of("c-meteo"), List.of()),
-                // Un job que l'appelant ne lit pas : il n'est pas nommé.
+                job("job-meteo", "readings", "p-meteo", List.of("c-meteo"), List.of()),
+                // A job the caller does not read: it is not named.
                 job("job-cache", "cache", "p-energie", List.of("c-pg"), List.of()),
-                // Un job d'un projet non lu : ni lui ni sa connexion n'apparaissent.
-                job("job-paie", "paie", "p-rh", List.of("c-rh"), List.of()),
-                // Un id de connexion d'un AUTRE projet ne lui ouvre rien (RunConnections.select le refuse au lancement).
+                // A job of an unread project: neither it nor its connection appears.
+                job("job-payroll", "payroll", "p-rh", List.of("c-rh"), List.of()),
+                // A connection id of ANOTHER project opens nothing to it (RunConnections.select refuses it at launch).
                 job("job-secret", "intrus", "p-meteo", List.of("c-pg"), List.of())));
         this.manager = new ConnectionEgressManager(this.projects, this.connections, this.jobs, this.rbac);
     }
@@ -99,17 +99,17 @@ class ConnectionEgressManagerTest {
     }
 
     @Test
-    @DisplayName("seules les connexions des projets LUS, triées par projet puis par nom ; une seule lecture des connexions")
+    @DisplayName("only the connections of the READ projects, sorted by project then name; a single read of the connections")
     void onlyReadableProjects() {
         List<ConnectionEgressFlow> flows = flows();
         assertThat(flows).extracting(ConnectionEgressFlow::connectionId)
-                .containsExactly("c-api", "c-ip", "c-pg", "c-svc", "c-s3", "c-meteo");
+                .containsExactly("c-ip", "c-api", "c-pg", "c-s3", "c-svc", "c-meteo");
         Mockito.verify(this.connections, Mockito.times(1)).findTenantConnections(this.tenant);
         Mockito.verify(this.connections, Mockito.never()).findConnections(ArgumentMatchers.any(), ArgumentMatchers.any());
     }
 
     @Test
-    @DisplayName("destinations : hôte:port d'une base, FQDN:443 d'une API, namespace:port d'un service du cluster, rien pour s3")
+    @DisplayName("destinations: host:port of a database, FQDN:443 of an API, namespace:port of a cluster service, nothing for s3")
     void destinationsAreThoseOfTheRun() {
         List<ConnectionEgressFlow> flows = flows();
         assertThat(flow(flows, "c-pg").destinations()).containsExactly(
@@ -123,7 +123,7 @@ class ConnectionEgressManagerTest {
     }
 
     @Test
-    @DisplayName("une connexion qu'aucune règle ne peut ouvrir le dit (le refus du lancement), sans lever")
+    @DisplayName("a connection that no rule can open says so (the launch refusal), without throwing")
     void refusedConnectionSaysWhy() {
         ConnectionEgressFlow ip = flow(flows(), "c-ip");
         assertThat(ip.destinations()).isEmpty();
@@ -131,19 +131,19 @@ class ConnectionEgressManagerTest {
     }
 
     @Test
-    @DisplayName("jobs : cités et liés (rôles), seulement ceux que l'appelant lit et du MÊME projet")
+    @DisplayName("jobs: cited and linked (roles), only those the caller reads and from the SAME project")
     void jobsUsingTheConnection() {
         List<ConnectionEgressFlow> flows = flows();
         assertThat(flow(flows, "c-api").jobs()).containsExactly(
                 new ConnectionEgressFlow.JobUse("job-export", "export-hebdo", true, List.of("source")));
-        assertThat(flow(flows, "c-pg").jobs()).as("job-cache non lu, job-secret d'un autre projet").containsExactly(
+        assertThat(flow(flows, "c-pg").jobs()).as("job-cache not read, job-secret from another project").containsExactly(
                 new ConnectionEgressFlow.JobUse("job-export", "export-hebdo", null, List.of("source")));
         assertThat(flow(flows, "c-meteo").jobs()).extracting(ConnectionEgressFlow.JobUse::jobId).containsExactly("job-meteo");
         assertThat(flow(flows, "c-svc").jobs()).isEmpty();
     }
 
     @Test
-    @DisplayName("aucun projet lu : liste vide, ni connexions ni jobs lus")
+    @DisplayName("no project read: empty list, neither connections nor jobs read")
     void nothingReadable() {
         this.readableProjects = Set.of();
         assertThat(flows()).isEmpty();
@@ -152,7 +152,7 @@ class ConnectionEgressManagerTest {
     }
 
     @Test
-    @DisplayName("citées ou liées : les connexions qu'un job nomme")
+    @DisplayName("cited or linked: the connections that a job names")
     void citedConnections() {
         Job j = job("j", "j", "p", List.of("a"), List.of(new ConnectionBinding("b", "destination", "B")));
         assertThat(ConnectionEgressManager.citedConnections(j)).containsExactly("a", "b");

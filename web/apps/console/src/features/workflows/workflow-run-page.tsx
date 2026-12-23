@@ -49,19 +49,19 @@ import { latestAttempts, stepLink } from './graph/step-links';
 import { taskKindLabel } from './workflow-tasks';
 
 /**
- * Détail d'un run de workflow — brief `docs/porting/vague-1/workflow-run-detail.md`
- * (legacy `project/workflow/run/details/workflow-run-details.component.ts/.html`, **acte 4**).
+ * Detail of a workflow run — brief `docs/porting/wave-1/workflow-run-detail.md`
+ * (legacy `project/workflow/run/details/workflow-run-details.component.ts/.html`, **act 4**).
  *
- * **Deux onglets seulement**, et c'est voulu : contrairement au run d'un job, un run de
- * workflow n'a ni journal brut ni fichiers. Chaque étape est elle-même un job, dont le run
- * porte ses propres logs — on y renvoie plutôt que de dupliquer un `LogViewer`.
+ * **Only two tabs**, and that is deliberate: unlike a job run, a workflow
+ * run has neither a raw log nor files. Each step is itself a job, whose run
+ * carries its own logs — we point to it rather than duplicating a `LogViewer`.
  *
- * Ce que la lecture complète du legacy a appris, et que le brief demandait de vérifier :
- *   - les événements ont **cinq** types (`prestart`, `started`, `prestop`, `complete`,
- *     `failed`) et `metadata.step` distingue l'événement d'une étape de celui du run ;
- *   - il y a bien un suivi live : `timer(0, 5000)` + `switchMap`. On garde la cadence, mais
- *     **seulement tant que le run n'est pas terminé** — le legacy interrogeait pour toujours ;
- *   - `kill()` est un JSON Patch `replace /status` → `killed`, pas un verbe dédié.
+ * What the full reading of the legacy taught, and what the brief asked to check:
+ *   - events have **five** types (`prestart`, `started`, `prestop`, `complete`,
+ *     `failed`) and `metadata.step` distinguishes a step event from a run event;
+ *   - there is indeed live following: `timer(0, 5000)` + `switchMap`. We keep the pace, but
+ *     **only as long as the run is not finished** — the legacy polled forever;
+ *   - `kill()` is a JSON Patch `replace /status` → `killed`, not a dedicated verb.
  */
 export function WorkflowRunPage({
   tenantId,
@@ -189,8 +189,8 @@ export function WorkflowRunPage({
               </DropdownMenuContent>
             </DropdownMenu>
           </Can>
-          {/* `/run/cancel` est la chaîne du legacy. Elle n'est pas accordée dans les mocks :
-              le bouton reste visible et non cliquable, avec son infobulle. */}
+          {/* `/run/cancel` is the legacy chain. It is not granted in the mocks:
+              the button stays visible and not clickable, with its tooltip. */}
           <Can permission="/run/cancel" resource={{ type: 'workflow', id: workflowId }} mode="disable">
             <Button
               variant="outline"
@@ -209,7 +209,7 @@ export function WorkflowRunPage({
   );
 }
 
-/** Statut d'une étape déduit de ses événements — le contrat n'en expose aucun directement. */
+/** Status of a step derived from its events — the contract exposes none directly. */
 const STEP_STATUS: { type: string; status: RunStatus }[] = [
   { type: 'failed', status: 'failed' },
   { type: 'complete', status: 'succeeded' },
@@ -252,9 +252,9 @@ function SummaryTab({
     ...workflowRunEventsQuery(tenantId, workflowId, runId),
     refetchInterval: live ? LIVE_POLL_MS : false,
   });
-  // L'état d'exécution des étapes (2026-10-10) fait foi quand il existe : il connaît aussi les étapes
-  // SAUTÉES (condition fausse, 2026-10-19) et celles terminées sans run (condition, erreur, attente),
-  // qui n'émettent aucun événement. Même requête que les tentatives ci-dessous : un seul appel.
+  // The execution state of the steps (2026-10-10) is authoritative when it exists: it also knows the
+  // SKIPPED steps (false condition, 2026-10-19) and those finished without a run (condition, error, wait),
+  // which emit no event. Same request as the attempts below: a single call.
   const attempts = useQuery({
     ...workflowRunStepsQuery(tenantId, workflowId, runId),
     refetchInterval: live ? LIVE_POLL_MS : false,
@@ -274,8 +274,8 @@ function SummaryTab({
     .map((task) => {
       const own = byStep.get(task.name ?? '') ?? [];
       const attempt = latestAttempt.get(task.name ?? '');
-      // Les événements d'abord (le legacy et le mock les nomment par type) ; à défaut, la tentative
-      // (le moteur émet des événements `step`, et rien pour une étape sautée ou terminée sans run).
+      // Events first (the legacy and the mock name them by type); failing that, the attempt
+      // (the engine emits `step` events, and nothing for a step skipped or finished without a run).
       const fromEvents = own.length > 0 ? statusOfStep(own) : 'queued';
       return {
         name: task.name ?? '',
@@ -342,7 +342,7 @@ function SummaryTab({
         />
       </dl>
 
-      {/* ADR 0102 : graphe coloré par statut, sorties et progression par tentative, approbations. */}
+      {/* ADR 0102: graph colored by status, outputs and progress per attempt, approvals. */}
       <WorkflowRunGraph
         tenantId={tenantId}
         projectId={projectId}
@@ -358,7 +358,7 @@ function SummaryTab({
         state={{ isPending: events.isPending, error: events.error, data: asPage(steps) }}
         columns={columns}
         rowKey={(row) => row.name}
-        // Une étape mène au run qu'elle a lancé (dernière tentative), sinon à son job ou son workflow.
+        // A step leads to the run it launched (last attempt), otherwise to its job or workflow.
         rowHref={(row) => {
           const task = (workflow?.tasks ?? []).find((candidate) => candidate.name === row.name);
           return task ? stepLink(tenantId, projectId, task, latestAttempt.get(row.name))?.href : undefined;
@@ -368,7 +368,7 @@ function SummaryTab({
         testId="workflow-run-steps"
       />
 
-      {/* Tentatives d'étape (2026-10-10) : une étape reprise en compte plusieurs, chacune avec son run de job. */}
+      {/* Step attempts (2026-10-10): a retried step counts several, each with its job run. */}
       <WorkflowRunAttempts
         tenantId={tenantId}
         projectId={projectId}
@@ -386,8 +386,8 @@ function SummaryTab({
 }
 
 /**
- * Chronologie verticale du run (historique d'événements), dans l'ordre où ils sont arrivés : le
- * résumé la montre d'un coup d'œil, l'onglet Événements garde le tableau filtrable.
+ * Vertical timeline of the run (event history), in the order they arrived: the
+ * summary shows it at a glance, the Events tab keeps the filterable table.
  */
 function RunTimeline({ events }: { events: ContractEvent[] }) {
   const { t, i18n } = useTranslation();
@@ -439,7 +439,7 @@ function EventsTab({
       id: 'at',
       header: t('workflows.run.columns.at'),
       sortValue: (event) => event.at ?? '',
-      // Historique d'événements : rail et point teinté par type (voir `TimelineMarker`).
+      // Event history: rail and dot tinted by type (see `TimelineMarker`).
       className: 'relative pl-10',
       headClassName: 'pl-10',
       cell: (event) => (
@@ -507,10 +507,10 @@ function EventsTab({
 }
 
 /**
- * Lien vers le run du job enfant. **Ni le contrat ni le legacy ne portent ce lien** : le schéma
- * `Event` n'a que `metadata` en forme libre, et le composant Angular ne le construisait pas.
- * On le rend donc seulement si le backend renseigne `metadata.job_id` / `metadata.run_id` —
- * on n'invente pas la donnée. Le manque est remonté dans le rapport de portage.
+ * Link to the child job run. **Neither the contract nor the legacy carries this link**: the
+ * `Event` schema has only free-form `metadata`, and the Angular component did not build it.
+ * So it is rendered only if the backend fills `metadata.job_id` / `metadata.run_id` —
+ * we do not make up data. The gap is raised in the porting report.
  */
 function ChildRunLink({
   tenantId,

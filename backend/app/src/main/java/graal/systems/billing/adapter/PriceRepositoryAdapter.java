@@ -31,13 +31,13 @@ public interface PriceRepositoryAdapter {
     Mono<Price> updatePrice(Tenant tenant, Price price);
 
     /**
-     * Vrai si le produit (type, référence) de ce prix porte de l'usage chez un locataire qui a un
-     * abonnement actif (statut absent ou autre que résilié) : {@code CostManager} en tire les coûts
-     * de ce locataire, le retirer ou le renommer les ferait tomber à zéro sans un mot.
+     * True if the product (type, reference) of this price carries usage for a tenant that has an
+     * active subscription (status absent or other than canceled): {@code CostManager} derives that
+     * tenant's costs from it, and removing or renaming it would make them drop to zero without a word.
      */
     Mono<Boolean> isPriceInUse(Price price);
 
-    /** Un AUTRE prix porte-t-il déjà ce produit ? {@code CostManager} indexe les prix par produit. */
+    /** Does ANOTHER price already carry this product? {@code CostManager} indexes prices by product. */
     Mono<Boolean> existsOtherPriceForProduct(Price price);
 
 }

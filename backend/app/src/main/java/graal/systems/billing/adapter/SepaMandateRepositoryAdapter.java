@@ -15,12 +15,12 @@ import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 
-/** Les mandats SEPA déclarés au fournisseur manuel, lus pour le fichier de prélèvement (ADR 0038). */
+/** The SEPA mandates declared with the manual provider, read for the direct debit file (ADR 0038). */
 public interface SepaMandateRepositoryAdapter {
 
-    /** Le mandat ACTIF de cette référence dans ce locataire, IBAN descellé ; vide s'il n'existe pas ou est révoqué. */
+    /** The ACTIVE mandate with this reference in this tenant, IBAN unsealed; empty if missing or revoked. */
     Mono<SepaMandate> findActiveMandate(Tenant tenant, String reference);
 
-    /** Note une présentation : la première fixe {@code first_collection_at} (séquence FRST puis RCUR). */
+    /** Records a presentation: the first one sets {@code first_collection_at} (sequence FRST then RCUR). */
     Mono<Void> markCollected(Tenant tenant, String reference, Instant when);
 }

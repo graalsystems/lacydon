@@ -42,19 +42,19 @@ public class SecretHandler {
 
     public Mono<ServerResponse> findSecretById(ServerRequest request) {
         String secretId = request.pathVariable("secret_id");
-        // SEC-10 (2026-10-06) : « ne jamais relire une valeur ». `GET /secrets/{id}?data`
-        // (findSecretDataById) ouvrait le secret scellé et le rendait en clair à quiconque a /secret/read.
-        // Aucun appelant (console, MCP, seed, pods : les runs reçoivent leurs secrets par le Secret du run et
-        // `unseal.properties`) : la lecture de la valeur est ÉTEINTE, 501 feature_disabled, avant toute
-        // lecture en base. La valeur se REMPLACE (PATCH replace /data), elle ne se relit pas.
+        // SEC-10 (2026-10-06): "never read a value back". `GET /secrets/{id}?data`
+        // (findSecretDataById) opened the sealed secret and returned it in clear text to anyone with /secret/read.
+        // No caller (console, MCP, seed, pods: runs receive their secrets through the run Secret and
+        // `unseal.properties`): reading the value is SHUT OFF, 501 feature_disabled, before any
+        // database read. The value is REPLACED (PATCH replace /data), it is not read back.
         if (request.queryParams().containsKey("data")) {
             return this.tenantWebArgumentResolver.getTenant(request)
                     .then(Mono.error(new graal.systems.core.FeatureDisabledException("secret-value-read")));
         }
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant ->
-                        // ADR 0095 : la valeur n'est jamais rendue, elle n'est donc pas ouverte — lire un secret ne
-                        // dépend pas du coffre externe du locataire.
+                        // ADR 0095: the value is never returned, so it is not opened — reading a secret does not
+                        // depend on the tenant's external vault.
                         this.secretManagerInputPort.findSecretMetadataById(tenant, secretId)
                                 .flatMap(m -> ServerResponse.ok()
                                         .contentType(Constants.DATA_SECRET)
@@ -94,15 +94,15 @@ public class SecretHandler {
         String secretId = request.pathVariable("secret_id");
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant ->
-                        // ADR 0095 : la valeur actuelle reste sous sa forme stockée ; un PATCH qui ne la remplace pas
-                        // ne la rouvre pas, et ne la réécrit pas dans le coffre externe.
+                        // ADR 0095: the current value stays in its stored form; a PATCH that does not replace it
+                        // does not reopen it, and does not rewrite it into the external vault.
                         this.secretManagerInputPort.findSecretMetadataById(tenant, secretId)
                                 .flatMap(secret ->
                                         request.bodyToMono(JsonNode.class)
                                                 .flatMap(body -> {
-                                                    // La valeur est en écriture seule : `replace /data` (la rotation de la
-                                                    // console) échouait en « no such path ». Elle se sépare du patch et se pose
-                                                    // après ; la retirer n'a pas de sens (colonne NOT NULL) : 400 nommé.
+                                                    // The value is write-only: `replace /data` (the console's rotation)
+                                                    // failed with "no such path". It is split off the patch and applied
+                                                    // afterwards; removing it makes no sense (NOT NULL column): explicit 400.
                                                     JsonUtils.WriteOnlyPatch split = JsonUtils.splitWriteOnly(body, "data");
                                                     if (split.removed()) {
                                                         return Mono.error(StandardErrorCodes.SECRET_INVALID.wrapAsException("its value can be replaced, not removed"));

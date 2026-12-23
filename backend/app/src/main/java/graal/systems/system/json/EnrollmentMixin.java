@@ -26,7 +26,7 @@ public abstract class EnrollmentMixin {
     @JsonSerialize(using = PublicKeySerializer.class)
     private PublicKey platformPublicKey;
 
-    // ADR 0085 §7 : rendus une fois par POST /enrollments, jamais relus ; NON_EMPTY (ADR 0014).
+    // ADR 0085 §7: returned once by POST /enrollments, never re-read; NON_EMPTY (ADR 0014).
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonProperty(value = "code", access = JsonProperty.Access.READ_ONLY)
     private String code;

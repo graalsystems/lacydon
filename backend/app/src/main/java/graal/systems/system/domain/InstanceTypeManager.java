@@ -40,7 +40,7 @@ public class InstanceTypeManager implements InstanceTypeManagerInputPort {
 
     private final InstanceTypeRepositoryAdapter infrastructureRepositoryAdapter;
     private final RbacService rbacService;
-    /** Résolu à l'appel : le pont d'{@code app} vers le garde-fou de dépense, sans cycle de construction. */
+    /** Resolved at call time: the {@code app} bridge to the spending guardrail, without a construction cycle. */
     private final ObjectProvider<InstanceTypePriceAdapter> priceAdapter;
 
     @Override
@@ -64,9 +64,10 @@ public class InstanceTypeManager implements InstanceTypeManagerInputPort {
     }
 
     /**
-     * La grille du garde-fou ; vide sans pont ou si elle ne se lit pas. Le catalogue se rend alors SANS prix : un prix
-     * absent dit à l'agent que la dépense n'est pas bornable (le garde-fou refuse avec {@code AGENT_RUN_COST_UNKNOWN}),
-     * jamais qu'elle est nulle.
+     * The guardrail's price grid; empty without a bridge or if it cannot be read. The catalog is then returned
+     * WITHOUT
+     * prices: a missing price tells the agent that the spending cannot be bounded (the guardrail refuses with
+     * {@code AGENT_RUN_COST_UNKNOWN}), never that it is zero.
      */
     private Mono<InstanceTypePriceAdapter.Prices> prices(Tenant tenant) {
         InstanceTypePriceAdapter adapter = this.priceAdapter.getIfAvailable();
@@ -82,7 +83,7 @@ public class InstanceTypeManager implements InstanceTypeManagerInputPort {
                 .defaultIfEmpty(none);
     }
 
-    /** Pose le prix du type quand la grille en a un ; sinon le laisse vide (prix ET devise). Visible pour les tests. */
+    /** Sets the type's price if the grid has one; else leaves price AND currency empty. Visible for tests. */
     static InstanceType priced(InstanceType type, InstanceTypePriceAdapter.Prices prices) {
         BigDecimal price = type.getId() == null || prices.perInstanceMinute() == null ? null : prices.perInstanceMinute().get(type.getId());
         type.setPricePerMinute(price);
@@ -91,9 +92,9 @@ public class InstanceTypeManager implements InstanceTypeManagerInputPort {
     }
 
     /**
-     * Le catalogue des types d'instance est GLOBAL : tous les locataires le lisent, l'administrateur
-     * de la plateforme seul l'écrit (comme le catalogue des runtimes). Le droit passe AVANT toute
-     * validation du corps (balayage {@code RightBeforeValidationTest}).
+     * The instance type catalog is GLOBAL: all tenants read it, only the platform
+     * administrator writes it (like the runtimes catalog). The permission comes BEFORE any
+     * validation of the body (sweep {@code RightBeforeValidationTest}).
      */
     @Override
     public Mono<InstanceType> createInstanceType(Tenant tenant, Mono<InstanceType> body) {
@@ -124,7 +125,7 @@ public class InstanceTypeManager implements InstanceTypeManagerInputPort {
                 .flatMap(admin -> admin ? Mono.<Void>empty() : Mono.<Void>error(StandardErrorCodes.UNAUTHORIZED.wrapAsException()));
     }
 
-    /** Le motif du refus d'un type d'instance, ou {@code null}. Visible pour les tests. */
+    /** The reason for refusing an instance type, or {@code null}. Visible for tests. */
     static String invalid(InstanceType type) {
         if (type == null || type.getId() == null || !ID.matcher(type.getId()).matches()) {
             return "id must match " + ID.pattern();

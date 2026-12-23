@@ -28,7 +28,7 @@ import mlflow
 import mlflow.sklearn
 import pandas as pd
 from sklearn.datasets import load_diabetes
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.set import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error
 from sklearn.model_selection import train_test_split
 
@@ -68,7 +68,7 @@ graalctl jobs run "$JOB_ID" --follow
 ```
 
 The `python` image already contains the MLflow client; scikit-learn is installed at startup from
-`requirements.txt`. The log starts with `Suivi MLflow : https://…/mlflow/<locataire>/<projet>` and
+`requirements.txt`. The log starts with `MLflow tracking: https://…/mlflow/<tenant>/<project>` and
 ends with the `RUN_ID …` line: note that ID.
 
 In the console, **ML → Experiments → diabete** compares the runs, their parameters and their metrics.
@@ -85,7 +85,7 @@ VERSION=$(graalctl api /models/$MODEL_ID/versions -k modelversion \
   -d "{\"source\": \"runs:/$MLFLOW_RUN_ID/model\", \"run_id\": \"$MLFLOW_RUN_ID\"}" -o json | jq -r .id)
 ```
 
-- a model belongs to **one** project; its ID is `<projet>.<nom>`;
+- a model belongs to **one** project; its ID is `<project>.<name>`;
 - a version can only be created from a source **in the same project** (`runs:/…`,
   `mlflow-artifacts:/…`, `models:/…`);
 - the version's `id` is its number (`1`, `2`…).
@@ -118,12 +118,12 @@ status.
 ## 4. Request a prediction
 
 ```bash
-cat > lignes.json <<'JSON'
+cat > rows.json <<'JSON'
 { "dataframe_split": {
     "columns": ["age","sex","bmi","bp","s1","s2","s3","s4","s5","s6"],
     "data": [[0.038, 0.050, 0.061, 0.021, -0.044, -0.034, -0.043, -0.002, 0.019, -0.017]] } }
 JSON
-graalctl api /projects/$PROJECT_ID/endpoints/$EP/proxy/infer -d @lignes.json
+graalctl api /projects/$PROJECT_ID/endpoints/$EP/proxy/infer -d @rows.json
 ```
 
 The response has the form `{"predictions": [ … ]}`. The `dataframe_records` and `instances` forms of
@@ -186,7 +186,7 @@ as if it did not exist.
 
 | Symptom                                                   | Cause                                                                                      |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| No `Suivi MLflow` line in the log                         | MLflow is not enabled, or the identity cannot read the project's experiments               |
+| No `Tracking MLflow` line in the log                         | MLflow is not enabled, or the identity cannot read the project's experiments               |
 | `RESOURCE_DOES_NOT_EXIST` on a run that exists            | The run belongs to a project other than the one in the tracking address                    |
 | The version is refused                                    | Its `source` comes from another project                                                    |
 | The endpoint stays in starting                            | `endpoints` quota reached, or instance type too small to load the model                    |

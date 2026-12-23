@@ -23,7 +23,7 @@ class ConnectorVisitor(AbstractVisitor):
 
     @dispatch(S3Connector)
     def visit(self, connector):
-        # Les identifiants sont LUS dans l'environnement (correctif du 2026-09-29).
+        # The credentials are READ from the environment (fix of 2026-09-29).
         self.buffer.session.append("options=S3Options([").append(
             f"\n{py_str('--s3_access_key_id=')} + {py_env(S3_ACCESS_KEY_ENV)},"
         ).append(
@@ -49,15 +49,15 @@ class ConnectorVisitor(AbstractVisitor):
     @dispatch(AzureConnector)
     def visit(self, connector):
         account_name = connector.options.storage_name
-        # Revue du 2026-10-02 (14) : le jeton suivait le suffixe sans son nom de champ.
+        # 2026-10-02 review (14): the token followed the suffix without its field name.
         connection_string = (
             f"DefaultEndpointsProtocol=https;AccountName={account_name};"
             "EndpointSuffix=core.windows.net;SharedAccessSignature="
         )
 
-        # Dans `modules` (avant `p = beam.Pipeline(`) et non plus dans `session` :
-        # l'ancien code écrivait `import os` À L'INTÉRIEUR de l'appel, ce qui
-        # rendait tout export Beam + Azure syntaxiquement faux.
+        # In `modules` (before `p = beam.Pipeline(`) and no longer in `session`:
+        # the old code wrote `import os` INSIDE the call, which made every
+        # Beam + Azure export syntactically invalid.
         self.buffer.modules.append("import os").append(
             f"os.environ['AZURE_STORAGE_CONNECTION_STRING'] = {py_str(connection_string)} + {py_secret(connector.options.sas_token)}"
         )

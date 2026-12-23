@@ -1,14 +1,14 @@
 [project]
 name = "graal-corpus"
 version = "0.1.0"
-description = "Pipeline de gros corpus documentaire : Confluence Cloud et SharePoint vers un magasin Ecphoria, permissions par document comprises."
+description = "Large document corpus pipeline: Confluence Cloud and SharePoint to an Ecphoria store, per-document permissions included."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 license = "Apache-2.0"
 
-# Dépendances de RUNTIME : celles de l'image runtime-images/corpus (requirements.in), mêmes bornes.
-# Le code de la plateforme (type de job `dlt`, ADR 0110) clone ce dépôt et lance `python -m
-# graal_corpus.<étape>` avec PYTHONPATH = src : rien n'est installé à l'exécution.
+# RUNTIME dependencies: those of the runtime-images/corpus image (requirements.in), same bounds.
+# The platform code (`dlt` job type, ADR 0110) clones this repository and runs `python -m
+# graal_corpus.<step>` with PYTHONPATH = src: nothing is installed at run time.
 dependencies = [
     "httpx>=0.28.1,<0.29",
     "dlt[filesystem,parquet]==1.29.1",
@@ -24,7 +24,7 @@ dev = [
     "pytest>=9.1.1,<10",
     "ruff>=0.16.8,<0.17",
     "mypy>=1.13",
-    # Validation des charges utiles de deploy/ contre merged.yaml (tests seulement).
+    # Validation of the deploy/ payloads against merged.yaml (tests only).
     "pyyaml>=6",
     "jsonschema>=4.23,<5",
 ]
@@ -43,11 +43,11 @@ default-groups = ["dev"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 filterwarnings = [
-    # fork() des conversions isolées : un thread natif de pyarrow/pandas existe, sans verrou Python (voir README).
+    # fork() of the isolated conversions: a native pyarrow/pandas thread exists, without a Python lock (see README).
     "ignore:This process .* is multi-threaded:DeprecationWarning",
 ]
 markers = [
-    "live: nécessite un vrai Ecphoria (CORPUS_LIVE_ECPHORIA_URL et CORPUS_LIVE_ECPHORIA_KEY), jamais par défaut",
+    "live: requires a real Ecphoria (CORPUS_LIVE_ECPHORIA_URL and CORPUS_LIVE_ECPHORIA_KEY), never by default",
 ]
 
 [tool.ruff]

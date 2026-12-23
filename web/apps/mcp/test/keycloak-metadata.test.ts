@@ -20,14 +20,14 @@ function make(responses: Array<Response | Error>) {
 }
 
 describe('KeycloakMetadata', () => {
-  it('lit le chemin interne, rend le document tel quel et le met en cache', async () => {
+  it('reads the internal path, returns the document as is and caches it', async () => {
     const t = make([reply(200, doc)]);
     expect(await t.meta.get('r')).toEqual(doc);
     expect(await t.meta.get('r')).toEqual(doc);
     expect(t.urls).toEqual(['http://kc/.well-known/oauth-authorization-server/realms/r']);
   });
 
-  it('relit après expiration du cache', async () => {
+  it('reads again after the cache expires', async () => {
     const t = make([reply(200, doc), reply(200, doc)]);
     await t.meta.get('r');
     t.tick(KC_META_TTL_MS + 1);
@@ -35,16 +35,16 @@ describe('KeycloakMetadata', () => {
     expect(t.urls).toHaveLength(2);
   });
 
-  it('404 : realm inconnu (undefined)', async () => {
+  it('404 : realm unknown (undefined)', async () => {
     expect(await make([reply(404)]).meta.get('x')).toBeUndefined();
   });
 
   it.each([
     ['5xx', reply(503)],
-    ['réseau', new Error('ECONNREFUSED')],
-    ['corps illisible', new Response('pas du json', { status: 200 })],
-    ['sans issuer', reply(200, { foo: 1 })],
-  ])('%s : KeycloakUnavailable, jamais mis en cache', async (_n, r) => {
+    ['network', new Error('ECONNREFUSED')],
+    ['unreadable body', new Response('not json', { status: 200 })],
+    ['without issuer', reply(200, { foo: 1 })],
+  ])('%s: KeycloakUnavailable, never cached', async (_n, r) => {
     const t = make([r, reply(200, doc)]);
     await expect(t.meta.get('r')).rejects.toBeInstanceOf(KeycloakUnavailable);
     expect(await t.meta.get('r')).toEqual(doc);

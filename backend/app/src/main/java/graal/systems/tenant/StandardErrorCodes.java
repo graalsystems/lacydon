@@ -23,7 +23,7 @@ public enum StandardErrorCodes {
     MISSING_PARAMETER("MISSING_PARAMETER", "Parameter %s is mandatory"),
     TENANT_CONFIGURATION_ERROR("TENANT_CONFIGURATION_ERROR", "Tenant is misconfigured"),
     ILLEGAL_OPERATION("ILLEGAL_OPERATION", "Illegal operation. %s"),
-    /** Chantier 11 : le provisionnement Keycloak a echoue et n'est plus avale (KeycloakTenantIdentityAdapter#createTenant). */
+    /** Workstream 11: Keycloak provisioning failed and is surfaced (KeycloakTenantIdentityAdapter#createTenant). */
     IDENTITY_PROVISIONING_FAILED("IDENTITY_PROVISIONING_FAILED", "Realm %s could not be provisioned on the identity provider: %s"),
     UNKNOWN("UNKNOWN", "Unknown error");
 

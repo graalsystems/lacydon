@@ -24,11 +24,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2026-10-30 : un bucket GÉRÉ sur une infrastructure dont le stockage est un RGW Ceph
- * ({@code custom-blob-storage-type=ceph}) rendait 400 {@code BUCKET_STORAGE_REFUSED} (#474 : le seul pilote parlait
- * l'administration MinIO). Bout en bout dans l'application entière, RGW simulé ({@link FakeRgw}) : création (utilisateur
- * RGW dédié aux clés du bucket, bucket à lui), suppression (bucket et utilisateur partent), et un RGW qui accepte
- * l'administration sans rien faire ⇒ 400 nommé, ni ligne ni secret écrits. Non vérifié contre un vrai RGW.
+ * 2026-10-30: a MANAGED bucket on an infrastructure whose storage is a Ceph RGW
+ * ({@code custom-blob-storage-type=ceph}) returned 400 {@code BUCKET_STORAGE_REFUSED} (#474: the only driver spoke
+ * MinIO administration). End to end in the whole application, simulated RGW ({@link FakeRgw}): creation (RGW user
+ * dedicated to the bucket keys, a bucket of its own), deletion (bucket and user are removed), and an RGW that accepts
+ * administration without doing anything ⇒ explicit 400, neither row nor secret written. Not verified against a real RGW.
  */
 class ManagedBucketOnCephContextTest extends FullContextTest {
 
@@ -81,7 +81,7 @@ class ManagedBucketOnCephContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("création : un utilisateur RGW dédié, propriétaire du bucket ; suppression : bucket et utilisateur partent")
+    @DisplayName("creation: a dedicated RGW user, owner of the bucket; deletion: bucket and user are removed")
     void aManagedBucketLivesOnCeph() {
         EntityExchangeResult<String> created = create();
 
@@ -89,13 +89,13 @@ class ManagedBucketOnCephContextTest extends FullContextTest {
         assertThat(written()).isEqualTo("1/2");
         String id = FullContext.queryString("select id from s_system.bucket where name = '" + this.name + "'");
         String uid = "mb-" + FullContext.TENANT_A + "-" + id;
-        // Les clés de l'utilisateur RGW sont celles que BucketManager a scellées dans les secrets du bucket.
+        // The keys of the RGW user are those that BucketManager sealed in the bucket secrets.
         assertThat(this.rgw.users).containsOnlyKeys(uid);
         assertThat(this.rgw.users.get(uid).access()).isEqualTo(FullContext.TENANT_A + "-" + id);
         assertThat(this.rgw.buckets).containsExactly(Map.entry(id, uid));
         assertThat(this.rgw.calls).contains("s3:headBucket " + id);
         assertThat(this.rgw.adminEndpoints).containsOnly("http://rgw.test as rgw-admin");
-        // La réponse ne porte aucune clé en clair.
+        // The response carries no plain-text key.
         assertThat(created.getResponseBody()).doesNotContain(this.rgw.users.get(uid).secret());
 
         EntityExchangeResult<String> deleted = this.client.delete().uri("/api/v1/buckets/" + id).accept(BUCKET)
@@ -109,7 +109,7 @@ class ManagedBucketOnCephContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un RGW qui accepte l'administration sans rien faire : 400 BUCKET_STORAGE_REFUSED, ni ligne ni secret")
+    @DisplayName("an RGW that accepts the administration without doing anything: 400 BUCKET_STORAGE_REFUSED, neither row nor secret")
     void aSilentAdministrationLeavesNothing() {
         this.rgw.mode = FakeRgw.Mode.ADMIN_NOOP;
 
@@ -123,7 +123,7 @@ class ManagedBucketOnCephContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("custom-blob-storage-type inconnu : 400 INFRASTRUCTURE_CONFIGURATION_ERROR qui le nomme, avant toute écriture")
+    @DisplayName("unknown custom-blob-storage-type: 400 INFRASTRUCTURE_CONFIGURATION_ERROR naming it, before any write")
     void anUnknownStorageTypeIsNamedBeforeAnyWrite() {
         FullContext.sql("update s_system.infrastructure set metadata = replace(metadata, '\"ceph\"', '\"seaweedfs\"') where id = '"
                 + this.infrastructure + "'");
@@ -137,7 +137,7 @@ class ManagedBucketOnCephContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("RGW injoignable : 503 SERVICE_UNAVAILABLE, ni ligne ni secret")
+    @DisplayName("unreachable RGW: 503 SERVICE_UNAVAILABLE, neither row nor secret")
     void anOutageIs503() {
         this.rgw.mode = FakeRgw.Mode.ADMIN_DOWN;
 

@@ -41,8 +41,8 @@ public class UsageHandler {
     public Mono<ServerResponse> findUsages(ServerRequest request) {
         Instant from = Instants.param(request, "from").orElse(this.instantFactory.now().minus(365, ChronoUnit.DAYS));
         Instant to = Instants.param(request, "to").orElse(this.instantFactory.now());
-        // S0 : `case null` dans un switch était une avant-première JDK 17. Le legacy traitait
-        // « paramètre `for` absent » comme « dimension tenant » : c'est écrit ici, à la source.
+        // S0: `case null` in a switch was a JDK 17 preview. The legacy code treated
+        // "`for` parameter absent" as "tenant dimension": it is written here, at the source.
         String dimension = request.queryParam("for").orElse("tenant");
 
         return this.tenantWebArgumentResolver.getTenant(request)
@@ -52,8 +52,8 @@ public class UsageHandler {
                         case "project" -> this.usageManagerInputPort.findUsages(tenant, from, to
                                 , Map.of("project_id", request.queryParam("project").orElseThrow(() -> SharedErrorCodes.MISSING_PARAMETER.wrapAsException("project")))
                         ).collectList();
-                        // Dette 19 : job et jobrun répondaient 500 (« Unexpected value »). Les usages d'un run
-                        // portent job_id et run_id (EventManager) ; mêmes paramètres que /costs.
+                        // Debt 19: job and jobrun answered 500 ("Unexpected value"). The usage of a run
+                        // carries job_id and run_id (EventManager); same parameters as /costs.
                         case "job" -> this.usageManagerInputPort.findUsages(tenant, from, to
                                 , Map.of("job_id", request.queryParam("job").orElseThrow(() -> SharedErrorCodes.MISSING_PARAMETER.wrapAsException("job")))
                         ).collectList();
@@ -73,9 +73,9 @@ public class UsageHandler {
     }
 
     /**
-     * Balayage des écritures (2026-10-03) : tout utilisateur du locataire créait des lignes d'usage — de la
-     * FACTURATION. Réservé à l'administrateur de la plateforme ; l'usage des runs est écrit en interne
-     * (BillingBridges, sous InternalCall), pas par cette route.
+     * Sweep of the writes (2026-10-03): any user of the tenant could create usage lines — that is, BILLING data.
+     * Reserved to the platform administrator; run usage is written internally
+     * (BillingBridges, under InternalCall), not through this route.
      */
     public Mono<ServerResponse> create(ServerRequest request) {
         return this.rbacService.isPlatformAdministrator()

@@ -10,14 +10,14 @@ package graal.systems.system.yarn;
  */
 
 /**
- * Réglages du pont YARN (ADR 0054), lus dans {@code application.yml} ({@code graal.yarn.*}).
+ * Settings of the YARN bridge (ADR 0054), read from {@code application.yml} ({@code graal.yarn.*}).
  *
- * @param address                   {@code hôte:port} du pont tel que les clients Hadoop le joignent (rendu
- *                                  dans yarn-site.xml et service du jeton)
- * @param historyPort               port de l'historique MapReduce émulé (mapred-site.xml)
- * @param tokenLifetimeSeconds      durée de vie d'un jeton remis par {@code GET /bridges/{id}}
- * @param image                     l'image des runs d'applications YARN (et du pont)
- * @param applicationTimeoutSeconds borne d'un run d'application
+ * @param address                   the bridge's {@code host:port} as Hadoop clients reach it (rendered
+ *                                  in yarn-site.xml and the token's service)
+ * @param historyPort               port of the emulated MapReduce history server (mapred-site.xml)
+ * @param tokenLifetimeSeconds      lifetime of a token handed out by {@code GET /bridges/{id}}
+ * @param image                     the image of the runs of YARN applications (and of the bridge)
+ * @param applicationTimeoutSeconds bound of an application run
  */
 public record YarnBridgeSettings(String address, int historyPort, long tokenLifetimeSeconds, String image,
                                  long applicationTimeoutSeconds, String nodesUrl, String schedulerAddress,
@@ -25,10 +25,10 @@ public record YarnBridgeSettings(String address, int historyPort, long tokenLife
                                  String defaultMode) {
 
     /**
-     * Les réglages du mode réparti (ADR 0054, phase 2) : {@code nodesUrl}, le guichet HTTP des NodeManagers émulés
-     * tel que les pods du run le joignent ; {@code schedulerAddress}, l'ordonnanceur émulé (ApplicationMaster) ;
-     * les bornes d'un conteneur et de leur nombre par application ; {@code defaultMode}, {@code distributed} (un
-     * pod par conteneur) ou {@code local} (rejeu dans un pod), surchargé par la métadonnée {@code mode} du pont.
+     * The settings of distributed mode (ADR 0054, phase 2): {@code nodesUrl}, the HTTP endpoint of the emulated
+     * NodeManagers as the run's pods reach it; {@code schedulerAddress}, the emulated scheduler (ApplicationMaster);
+     * the bounds of a container and of their number per application; {@code defaultMode}, {@code distributed} (one
+     * pod per container) or {@code local} (replay in one pod), overridden by the bridge's {@code mode} metadata.
      */
     public YarnBridgeSettings(String address, int historyPort, long tokenLifetimeSeconds, String image,
                               long applicationTimeoutSeconds) {

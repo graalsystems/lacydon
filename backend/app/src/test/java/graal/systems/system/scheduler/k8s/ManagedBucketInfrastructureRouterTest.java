@@ -34,7 +34,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** L'aiguillage d'un bucket géré par {@code custom-blob-storage-type} : absent = MinIO (comportement d'avant). */
+/** The routing of a managed bucket by {@code custom-blob-storage-type}: absent = MinIO (previous behavior). */
 class ManagedBucketInfrastructureRouterTest {
 
     private final Tenant tenant = new Tenant();
@@ -71,7 +71,7 @@ class ManagedBucketInfrastructureRouterTest {
     }
 
     @Test
-    @DisplayName("sans custom-blob-storage-type : le pilote MinIO, comme avant")
+    @DisplayName("without custom-blob-storage-type: the MinIO driver, as before")
     void noTypeIsMinio() {
         this.router.createManagedBucket(this.tenant, bucket(), new Secret(), new Secret()).block();
         this.router.deleteManagedBucket(this.tenant, bucket()).block();
@@ -82,7 +82,7 @@ class ManagedBucketInfrastructureRouterTest {
     }
 
     @Test
-    @DisplayName("custom-blob-storage-type=Ceph (casse et espaces tolérés) : le pilote RGW")
+    @DisplayName("custom-blob-storage-type=Ceph (case and spaces tolerated): the RGW driver")
     void cephIsRgw() {
         this.infrastructure.getMetadata().set(ManagedBucketStorage.TYPE, " Ceph ");
 
@@ -95,7 +95,7 @@ class ManagedBucketInfrastructureRouterTest {
     }
 
     @Test
-    @DisplayName("type inconnu : 400 INFRASTRUCTURE_CONFIGURATION_ERROR qui nomme la clé et les valeurs ; la suppression aboutit")
+    @DisplayName("unknown type: 400 INFRASTRUCTURE_CONFIGURATION_ERROR naming the key and the values; deletion succeeds")
     void anUnknownTypeIsNamed() {
         this.infrastructure.getMetadata().set(ManagedBucketStorage.TYPE, "seaweedfs");
 
@@ -110,7 +110,7 @@ class ManagedBucketInfrastructureRouterTest {
     }
 
     @Test
-    @DisplayName("sans infrastructure_id ou sur une inconnue : erreurs nommées, jamais un Mono vide")
+    @DisplayName("without infrastructure_id or with an unknown one: explicit errors, never an empty Mono")
     void infrastructureIsNamed() {
         Bucket without = bucket();
         ((ManagedS3Uri) without.getUri()).setInfrastructureId(null);
@@ -118,8 +118,8 @@ class ManagedBucketInfrastructureRouterTest {
                 .isInstanceOfSatisfying(InternalException.class, e -> assertThat(e.getError().getMessage()).contains("infrastructure_id"));
 
         Bucket unknown = bucket();
-        ((ManagedS3Uri) unknown.getUri()).setInfrastructureId("inconnue");
-        when(this.infrastructures.findInfrastructureById(this.tenant, "inconnue")).thenReturn(Mono.empty());
+        ((ManagedS3Uri) unknown.getUri()).setInfrastructureId("unknown");
+        when(this.infrastructures.findInfrastructureById(this.tenant, "unknown")).thenReturn(Mono.empty());
         assertThatThrownBy(() -> this.router.createManagedBucket(this.tenant, unknown, new Secret(), new Secret()).block())
                 .isInstanceOfSatisfying(InternalException.class, e -> assertThat(e.getError().getCode()).isEqualTo("INFRASTRUCTURE_NOT_FOUND"));
     }

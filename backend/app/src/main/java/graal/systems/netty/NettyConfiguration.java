@@ -34,10 +34,10 @@ public class NettyConfiguration {
     public static final String ACTUATOR_HEALTH_READINESS = "/actuator/health/readiness";
 
     /**
-     * Le dernier champ, {@code request_id=}, est l'en-tête de réponse {@value #REQUEST_ID_HEADER} : le
-     * {@code traceId} de la requête (graal.systems.app.telemetry.RequestIdWebFilter). Une ligne d'accès se
-     * relie ainsi à sa trace, aux journaux de la requête et à sa ligne d'audit. Le journal d'accès est
-     * écrit par Reactor Netty hors de tout contexte de requête : pas de MDC, d'où le champ dans le texte.
+     * The last field, {@code request_id=}, is the {@value #REQUEST_ID_HEADER} response header: the
+     * {@code traceId} of the request (graal.systems.app.telemetry.RequestIdWebFilter). An access line is thereby
+     * linked to its trace, to the request's logs and to its audit line. The access log is
+     * written by Reactor Netty outside any request context: no MDC, hence the field in the text.
      */
     public static final String DEFAULT_LOG_FORMAT =
             "[{}] > [{}] - {} [{}] \"{} {} {}\" {} {} {} request_id={}";

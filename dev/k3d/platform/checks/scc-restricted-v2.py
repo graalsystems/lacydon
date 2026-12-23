@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Post-renderer Helm qui JOUE l'admission de la SCC OpenShift `restricted-v2` (registre F9.5).
+"""Helm post-renderer that PLAYS the admission of the OpenShift `restricted-v2` SCC (register F9.5).
 
-k3d n'a pas de SCC. Ce filtre fait, sur le YAML rendu, les deux choses que `restricted-v2` fait à
-l'admission d'un pod, et rien d'autre :
+k3d has no SCC. This filter does, on the rendered YAML, the two things that `restricted-v2` does at
+pod admission, and nothing else:
 
-  1. il REFUSE un pod qui fixe lui-même `runAsUser`, `runAsGroup` ou `fsGroup` hors de la plage du
-     namespace (MustRunAsRange) — un chart qui pose `runAsUser: 10001` serait refusé par OpenShift ;
-  2. il ATTRIBUE l'UID et le fsGroup de la plage (premier UID de la plage, comme OpenShift quand le
-     pod n'en demande pas), au niveau du pod. Il ne pose PAS `runAsGroup` : OpenShift non plus, et le
-     processus tourne alors avec le GID 0 (l'UID n'est dans aucun /etc/passwd d'image).
+  1. it REFUSES a pod that itself sets `runAsUser`, `runAsGroup` or `fsGroup` outside the range of
+     the namespace (MustRunAsRange) — a chart that sets `runAsUser: 10001` would be refused by OpenShift;
+  2. it ASSIGNS the UID and the fsGroup of the range (first UID of the range, as OpenShift does when
+     the pod asks for none), at pod level. It does NOT set `runAsGroup`: neither does OpenShift, and
+     the process then runs with GID 0 (the UID is in no image's /etc/passwd).
 
-Usage :  helm template|install … --post-renderer dev/k3d/platform/checks/scc-restricted-v2.py
-         (SCC_UID=<premier UID de la plage>, SCC_UID_TAILLE=<taille de la plage>, défaut 10000)
+Usage:  helm template|install … --post-renderer dev/k3d/platform/checks/scc-restricted-v2.py
+        (SCC_UID=<first UID of the range>, SCC_UID_SIZE=<size of the range>, default 10000)
 """
 import os
 import sys
@@ -20,12 +20,12 @@ import sys
 import yaml
 
 UID = int(os.environ["SCC_UID"])
-TAILLE = int(os.environ.get("SCC_UID_TAILLE", "10000"))
-PLAGE = range(UID, UID + TAILLE)
+RANGE_SIZE = int(os.environ.get("SCC_UID_SIZE", "10000"))
+UID_RANGE = range(UID, UID + RANGE_SIZE)
 PARENTS = {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job"}
 
 docs = [d for d in yaml.safe_load_all(sys.stdin) if d is not None]
-refus = []
+refusal = []
 for d in docs:
     if not isinstance(d, dict):
         continue
@@ -39,21 +39,21 @@ for d in docs:
                 .setdefault("spec", {}))
     else:
         continue
-    nom = f"{kind}/{d.get('metadata', {}).get('name')}"
+    item_name = f"{kind}/{d.get('metadata', {}).get('name')}"
     psc = spec.setdefault("securityContext", {})
     for k in ("runAsUser", "runAsGroup", "fsGroup"):
-        if k in psc and psc[k] not in PLAGE:
-            refus.append(f"{nom} : securityContext.{k}={psc[k]} hors de la plage {UID}/{TAILLE}")
+        if k in psc and psc[k] not in UID_RANGE:
+            refusal.append(f"{item_name}: securityContext.{k}={psc[k]} outside the range {UID}/{RANGE_SIZE}")
     for key in ("initContainers", "containers"):
         for c in spec.get(key) or []:
             csc = c.get("securityContext") or {}
             for k in ("runAsUser", "runAsGroup"):
-                if k in csc and csc[k] not in PLAGE:
-                    refus.append(f"{nom} {key}/{c.get('name')} : securityContext.{k}={csc[k]} hors plage")
+                if k in csc and csc[k] not in UID_RANGE:
+                    refusal.append(f"{item_name} {key}/{c.get('name')}: securityContext.{k}={csc[k]} out of range")
     psc.setdefault("runAsUser", UID)
     psc.setdefault("fsGroup", UID)
 
-if refus:
-    print("restricted-v2 REFUSERAIT :", *refus, sep="\n  ", file=sys.stderr)
+if refusal:
+    print("restricted-v2 WOULD REFUSE:", *refusal, sep="\n  ", file=sys.stderr)
     sys.exit(1)
 yaml.safe_dump_all(docs, sys.stdout, sort_keys=False)

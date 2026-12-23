@@ -27,12 +27,12 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Un nom de Service est un label DNS-1035 : une LETTRE d'abord, 63 caractères au plus (2026-10-03).
- * L'espace de travail s'appelait {@code <sig40>-workspace} : refusé par l'apiserver (422) dès que le
- * condensé commençait par un chiffre, soit environ 10 fois sur 16 (graal-20, k3d). Ce test lit TOUS les
- * gabarits qui déclarent un {@code kind: Service} et rend leur nom avec le pire cas : un identifiant UUID qui
- * commence par un chiffre, et pour {@code ${name}} le nom d'un espace dont le condensé commence par un chiffre.
- * Une variable inconnue dans un nom fait échouer le test : il faut l'ajouter ici, avec son pire cas.
+ * A Service name is a DNS-1035 label: a LETTER first, at most 63 characters (2026-10-03).
+ * The workspace was called {@code <sig40>-workspace}: refused by the apiserver (422) as soon as the
+ * digest started with a digit, i.e. about 10 times out of 16 (graal-20, k3d). This test reads ALL the
+ * templates that declare a {@code kind: Service} and renders their name with the worst case: a UUID identifier that
+ * starts with a digit, and for {@code ${name}} the name of a workspace whose digest starts with a digit.
+ * An unknown variable in a name fails the test: it must be added here, with its worst case.
  */
 class ServiceNamesAreDns1035Test {
 
@@ -40,7 +40,7 @@ class ServiceNamesAreDns1035Test {
     private static final Path TEMPLATES = Path.of(System.getProperty("rootroot.basedir", "..")).resolve("app/src/main/resources/templates");
     private static final Pattern SERVICE_NAME = Pattern.compile("kind: Service[ \\t]*\\n[\\s\\S]*?\\n\\s+name: (\\S+)");
 
-    /** Un identifiant d'espace dont le condensé commence par un chiffre : le cas qui cassait. */
+    /** A workspace identifier whose digest starts with a digit: the case that broke. */
     static String workspaceIdWithDigitFirst() {
         return IntStream.range(0, 1000).mapToObj(i -> "ws-test-" + i)
                 .filter(id -> Character.isDigit(Utils.sig40(id).charAt(0)))
@@ -51,19 +51,19 @@ class ServiceNamesAreDns1035Test {
         String uuid = "0" + UUID.randomUUID().toString().substring(1);
         String rendered = expression
                 .replace("${name}", Utils.workspaceResourceName(workspaceIdWithDigitFirst()))
-                // Le cluster Flink du run (RunFlinkCluster) : `fjm-<clé>`, la clé pouvant commencer par un chiffre.
+                // The run's Flink cluster (RunFlinkCluster): `fjm-<key>`, the key possibly starting with a digit.
                 .replace("${fc.service}", RunFlinkCluster.serviceName(Utils.sig40(workspaceIdWithDigitFirst())))
-                // La clé d'un run (sig40) : peut commencer par un chiffre (Service headless, ADR 0048).
+                // A run's key (sig40): may start with a digit (headless Service, ADR 0048).
                 .replace("${key}", Utils.sig40(workspaceIdWithDigitFirst()))
-                // Spark distribué (2026-10-10) : le Service du run, sur une clé qui commence par un chiffre.
+                // Distributed Spark (2026-10-10): the run's Service, on a key that starts with a digit.
                 .replace("${sd.service}", SparkDistributedMode.serviceName(Utils.sig40(workspaceIdWithDigitFirst())))
                 .replaceAll("\\$\\{[a-z]+\\.id}", uuid);
-        assertThat(rendered).as("variable sans pire cas connu dans « %s »", expression).doesNotContain("${");
+        assertThat(rendered).as("variable with no known worst case in '%s'", expression).doesNotContain("${");
         return rendered;
     }
 
     @Test
-    @DisplayName("tous les noms de Service rendus par les gabarits sont des labels DNS-1035, même avec un identifiant qui commence par un chiffre")
+    @DisplayName("all Service names rendered by the templates are DNS-1035 labels, even with an id that starts with a digit")
     void everyServiceNameIsADns1035Label() throws Exception {
         List<String> checked = new ArrayList<>();
         try (Stream<Path> files = Files.list(TEMPLATES)) {
@@ -71,17 +71,17 @@ class ServiceNamesAreDns1035Test {
                 Matcher m = SERVICE_NAME.matcher(Files.readString(file, StandardCharsets.UTF_8));
                 while (m.find()) {
                     String name = worstCase(m.group(1));
-                    assertThat(name).as("%s : %s", file.getFileName(), m.group(1)).matches(DNS_1035);
+                    assertThat(name).as("%s: %s", file.getFileName(), m.group(1)).matches(DNS_1035);
                     checked.add(file.getFileName() + " → " + name);
                 }
             }
         }
-        assertThat(checked).as("gabarits de Service trouvés").hasSizeGreaterThanOrEqualTo(9)
+        assertThat(checked).as("Service templates found").hasSizeGreaterThanOrEqualTo(9)
                 .anySatisfy(c -> assertThat(c).startsWith("workspace.service.yaml.ftl"));
     }
 
     @Test
-    @DisplayName("le nom d'un espace : ws-<sig40>, même quand le condensé commence par un chiffre")
+    @DisplayName("the name of a workspace: ws-<sig40>, even when the digest starts with a digit")
     void workspaceNameStartsWithALetter() {
         String id = workspaceIdWithDigitFirst();
         assertThat(Utils.sig40(id).charAt(0)).isBetween('0', '9');

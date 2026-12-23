@@ -6,8 +6,8 @@ import { isJobType } from '@/features/jobs/types';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * Nouveau job — `new/job` en legacy. Le préremplissage vit dans l'URL : `?type=lowcode&graph=…`
- * depuis le bouton « Créer un job » de l'éditeur, `?from=<job>` depuis « Dupliquer ».
+ * New job — `new/job` in legacy. The prefill lives in the URL: `?type=lowcode&graph=…`
+ * from the editor's "Create a job" button, `?from=<job>` from "Duplicate".
  */
 export const Route = createFileRoute('/$tenant/projects/$projectId/jobs/new')({
   validateSearch: (search: Record<string, unknown>): JobWizardPrefill => ({
@@ -29,7 +29,7 @@ function NewJobRoute() {
       activeItem="jobs"
       crumbs={[{ label: t('nav.items.jobs') }, { label: t('jobs.wizard.title') }]}
     >
-      {/* `key` : un autre préremplissage (autre graphe, autre job copié) repart d'un assistant neuf. */}
+      {/* `key`: another prefill (another graph, another copied job) starts from a fresh wizard. */}
       <JobWizardPage
         key={`${prefill.type ?? ''}|${prefill.graph ?? ''}|${prefill.from ?? ''}`}
         tenantId={tenant}

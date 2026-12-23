@@ -28,15 +28,15 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Un serveur MLflow MINIMAL, en memoire, pour le test du proxy : les operations REST que le client
- * {@code mlflow} emploie pour {@code set_experiment}, {@code start_run}, {@code log_param},
- * {@code log_metric} et {@code log_artifact}, avec les codes d'erreur de MLflow
- * ({@code RESOURCE_DOES_NOT_EXIST} en 404, {@code RESOURCE_ALREADY_EXISTS} en 400).
+ * A MINIMAL MLflow server, in memory, for the proxy test: the REST operations that the {@code mlflow}
+ * client uses for {@code set_experiment}, {@code start_run}, {@code log_param},
+ * {@code log_metric} and {@code log_artifact}, with MLflow's error codes
+ * ({@code RESOURCE_DOES_NOT_EXIST} as 404, {@code RESOURCE_ALREADY_EXISTS} as 400).
  *
- * <p>Il ne filtre RIEN : {@code experiments/search} rend toutes les experiences, quel que soit le
- * filtre. C'est voulu — le test prouve que le tri de la reponse, cote proxy, suffit a lui seul.
- * Il note chaque requete recue (chemin, en-tete {@code Authorization}, corps) pour que le test
- * verifie ce que le proxy lui envoie.</p>
+ * <p>It filters NOTHING: {@code experiments/search} returns all experiments, whatever the
+ * filter. This is intended — the test proves that the filtering of the response, on the proxy side, suffices
+ * on its own. It records each request received (path, {@code Authorization} header, body) so that the test
+ * checks what the proxy sends it.</p>
  */
 final class FakeMlflowServer {
 
@@ -50,10 +50,10 @@ final class FakeMlflowServer {
     private final Map<String, ObjectNode> experiments = new ConcurrentHashMap<>();
     private final Map<String, ObjectNode> runs = new ConcurrentHashMap<>();
     private final Map<String, byte[]> artifacts = new ConcurrentHashMap<>();
-    /** Le registre de modeles : modeles enregistres par nom, versions par nom de modele. */
+    /** The model registry: registered models by name, versions by model name. */
     private final Map<String, ObjectNode> models = new ConcurrentHashMap<>();
     private final Map<String, List<ObjectNode>> versions = new ConcurrentHashMap<>();
-    /** L'historique des métriques, par {@code <run>/<clé>}. */
+    /** The metric history, by {@code <run>/<key>}. */
     private final Map<String, List<ObjectNode>> history = new ConcurrentHashMap<>();
     final List<Received> received = new CopyOnWriteArrayList<>();
 
@@ -65,7 +65,7 @@ final class FakeMlflowServer {
         }
         this.server.createContext("/", this::handle);
         this.server.start();
-        // L'experience « Default » (id 0) d'un vrai serveur : elle n'appartient a aucun projet.
+        // The "Default" experiment (id 0) of a real server: it belongs to no project.
         ObjectNode byDefault = JSON.createObjectNode();
         byDefault.put("experiment_id", "0").put("name", "Default").put("artifact_location", "mlflow-artifacts:/0")
                 .put("lifecycle_stage", "active");
@@ -77,7 +77,7 @@ final class FakeMlflowServer {
         return "http://127.0.0.1:" + this.server.getAddress().getPort();
     }
 
-    /** Une experience posee directement (hors proxy), avec les tags donnes. */
+    /** An experiment set directly (outside the proxy), with the given tags. */
     String seedExperiment(String name, Map<String, String> tags) {
         String id = String.valueOf(this.ids.getAndIncrement());
         ObjectNode experiment = JSON.createObjectNode();
@@ -291,7 +291,7 @@ final class FakeMlflowServer {
         return this.models.get(name);
     }
 
-    /** Un artefact pose directement (hors proxy). */
+    /** An artifact put in place directly (bypassing the proxy). */
     void seedArtifact(String path, byte[] content) {
         this.artifacts.put(path, content);
     }
@@ -507,7 +507,7 @@ final class FakeMlflowServer {
         }
     }
 
-    /** Le sous-ensemble du langage de filtre de MLflow qu'emploie graal-api : conjonctions de {@code name =}, {@code name LIKE 'x%'}, {@code tags.`k` =}. */
+    /** The subset of MLflow's filter language that graal-api uses: conjunctions of {@code name =}, {@code name LIKE 'x%'}, {@code tags.`k` =}. */
     private static boolean matches(ObjectNode node, String filter) {
         if (filter == null || filter.isBlank()) {
             return true;
@@ -535,7 +535,7 @@ final class FakeMlflowServer {
                     return false;
                 }
             } else {
-                throw new IllegalArgumentException("filtre non compris par le faux MLflow : " + clause);
+                throw new IllegalArgumentException("filter not understood by the fake MLflow: " + clause);
             }
         }
         return true;

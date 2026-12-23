@@ -26,12 +26,12 @@ import {
 import { warehouseQuery } from './warehouse-api';
 
 /**
- * Entrepôt SQL — requête (acte 5 de la démo) : `POST /datawarehouses/{id}/queries`, au contrat
- * depuis le 2026-10-01 (ADR 0020 §5). Plus de drapeau `sqlQueries` : l'écran est ouvert.
+ * SQL warehouse — query (act 5 of the demo): `POST /datawarehouses/{id}/queries`, in the contract
+ * since 2026-10-01 (ADR 0020 §5). No more `sqlQueries` flag: the screen is open.
  *
- * La saisie passe par `ResourceForm` (un champ texte, une limite) ; le résultat par
- * `ResourceListPage`, colonnes construites depuis la réponse. Aucune grille écrite à la main.
- * Un moteur absent de l'installation répond 501 : le pattern l'affiche « fonction indisponible ».
+ * Input goes through `ResourceForm` (a text field, a limit); the result through
+ * `ResourceListPage`, columns built from the response. No hand-written grid.
+ * An engine absent from the installation answers 501: the pattern displays it as "feature unavailable".
  */
 export function SqlQueryPage({
   tenantId,
@@ -40,7 +40,7 @@ export function SqlQueryPage({
 }: {
   tenantId: string;
   warehouseId: string;
-  /** Requête préremplie (`?sql=` de la route) : affichée, jamais exécutée sans un clic. */
+  /** Prefilled query (`?sql=` of the route): displayed, never run without a click. */
   initialSql?: string;
 }) {
   return <SqlQuery tenantId={tenantId} warehouseId={warehouseId} initialSql={initialSql ?? ''} />;
@@ -104,7 +104,7 @@ function SqlQuery({
           })}
         />
         {warehouse.data?.options?.type === 'trino' ? (
-          // ADR 0029 (v1) : un entrepôt Trino porte TOUT le locataire, pas un projet.
+          // ADR 0029 (v1): a Trino warehouse carries the WHOLE tenant, not a project.
           <p data-testid="sql-scope-tenant" className="text-sm text-muted-foreground">
             {t('data.sql.scopeTenant')}
           </p>

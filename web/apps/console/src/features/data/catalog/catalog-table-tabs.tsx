@@ -55,17 +55,17 @@ import { lineageSearchText, lineageTarget } from './catalog-lineage';
 import { engineNames } from './catalog-snippets';
 
 /**
- * Onglets d'une table du catalogue, au standard Unity Catalog Explorer / DataHub (2026-10-19,
- * contrat 929e8437). Chaque onglet lit SA ressource et rend ses états par `ResourceState` :
- * 403 = sans droits, 501 `feature_disabled` = indisponible (ton neutre), 400 `TABLE_WITHOUT_ENGINE`
- * = « table sans référence moteur ». Les onglets qui interrogent le moteur (aperçu, statistiques,
- * historique) ne partent PAS pour une table sans référence moteur : la réponse serait un 400 connu
- * d'avance.
+ * Tabs of a catalog table, to the Unity Catalog Explorer / DataHub standard (2026-10-19,
+ * contract 929e8437). Each tab reads ITS resource and renders its states through `ResourceState`:
+ * 403 = no permissions, 501 `feature_disabled` = unavailable (neutral tone), 400 `TABLE_WITHOUT_ENGINE`
+ * = "table without an engine reference". The tabs that query the engine (preview, statistics,
+ * history) do NOT send requests for a table without an engine reference: the response would be a 400 known
+ * in advance.
  */
 
 const hasEngine = (table: ContractCatalogTable | undefined) => engineNames(table) !== undefined;
 
-/** L'état d'erreur d'un onglet : la table sans moteur a son propre message. */
+/** The error state of a tab: a table without an engine has its own message. */
 function TabError({
   error,
   unavailable,
@@ -110,7 +110,7 @@ function TabFrame({ children, testId }: { children: ReactNode; testId: string })
   );
 }
 
-// --- Vue d'ensemble ------------------------------------------------------------
+// --- Overview ------------------------------------------------------------
 
 export function TableOverviewTab({
   tenantId,
@@ -239,11 +239,11 @@ export function TableOverviewTab({
   );
 }
 
-// --- Schéma --------------------------------------------------------------------
+// --- Schema --------------------------------------------------------------------
 
 type FieldRow = ContractCatalogField;
 
-/** Les colonnes de la table : type moteur, nullable, description, classification, tags. */
+/** The table's columns: engine type, nullable, description, classification, tags. */
 export function TableSchemaTab({ tenantId, path }: { tenantId: string; path: TablePath }) {
   const { t } = useTranslation();
   const fields = useQuery(catalogChildrenQuery(tenantId, path));
@@ -378,7 +378,7 @@ export function TableSchemaTab({ tenantId, path }: { tenantId: string; path: Tab
   );
 }
 
-// --- Aperçu --------------------------------------------------------------------
+// --- Preview -------------------------------------------------------------------
 
 type PreviewRow = { index: number; cells: unknown[] };
 
@@ -447,7 +447,7 @@ export function TablePreviewTab({
   );
 }
 
-// --- Statistiques ------------------------------------------------------------------
+// --- Statistics ------------------------------------------------------------------
 
 function Metric({ label, value, testId }: { label: string; value: string; testId?: string }) {
   return (
@@ -598,7 +598,7 @@ export function TableStatisticsTab({
   );
 }
 
-// --- Historique ------------------------------------------------------------------
+// --- History ------------------------------------------------------------------
 
 const OPERATION_TONES: Record<string, TimelineTone> = {
   append: 'success',
@@ -650,8 +650,8 @@ export function TableHistoryTab({
           <TimelineItem
             key={snapshot.snapshot_id ?? snapshot.committed_at}
             tone={OPERATION_TONES[snapshot.operation ?? ''] ?? 'neutral'}
-            // La colonne d'horodatage de la chronologie est étroite (5,5 rem) : le jour seul, la date
-            // complète dans le méta, avec l'identifiant du snapshot.
+            // The timestamp column of the timeline is narrow (5.5 rem): the day only, the full
+            // date in the meta, with the snapshot id.
             time={shortDay(snapshot.committed_at, i18n.language)}
             title={
               <span className="inline-flex items-center gap-2">
@@ -682,7 +682,7 @@ export function TableHistoryTab({
   );
 }
 
-// --- Lignage ---------------------------------------------------------------------
+// --- Lineage ---------------------------------------------------------------------
 
 export function TableLineageTab({
   tenantId,
@@ -748,7 +748,7 @@ export function TableUsageTab({ tenantId, path }: { tenantId: string; path: Tabl
   const usage = useQuery(tableUsageQuery(tenantId, path));
   if (usage.isPending) return <ResourceState kind="loading" rows={3} />;
   if (usage.error) {
-    // 501 `feature_disabled` (`catalog.usage`) : déclaré, pas encore servi — « bientôt », sans rouge.
+    // 501 `feature_disabled` (`catalog.usage`): declared, not yet served — "coming soon", without red.
     if (usage.error instanceof ApiError && usage.error.status === 501)
       return (
         <ResourceState

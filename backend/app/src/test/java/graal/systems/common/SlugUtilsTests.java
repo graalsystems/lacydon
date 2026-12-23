@@ -23,7 +23,7 @@ public class SlugUtilsTests {
         assertThat(SlugUtils.toSlug("Jobv 1")).isEqualTo("jobv-1");
         assertThat(SlugUtils.toSlug("é! 1")).isEqualTo("e-1");
         assertThat(SlugUtils.toSlug("é!_1")).isEqualTo("e-1");
-        assertThat(SlugUtils.toSlug("j'en ai marre de ces workflows qui pètent")).isEqualTo("jen-ai-marre-de-ces-workflows-qui-petent");
+        assertThat(SlugUtils.toSlug("it's a crème brûlée, isn't it")).isEqualTo("its-a-creme-brulee-isnt-it");
     }
 
     @Test
@@ -32,6 +32,6 @@ public class SlugUtilsTests {
         assertThat(SlugUtils.toText("Jobv 1")).isEqualTo("jobv1");
         assertThat(SlugUtils.toText("é! 1")).isEqualTo("e1");
         assertThat(SlugUtils.toText("é!_1")).isEqualTo("e1");
-        assertThat(SlugUtils.toText("j'en ai marre de ces workflows qui pètent")).isEqualTo("jenaimarredecesworkflowsquipetent");
+        assertThat(SlugUtils.toText("it's a crème brûlée, isn't it")).isEqualTo("itsacremebruleeisntit");
     }
 }

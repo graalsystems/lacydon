@@ -40,40 +40,40 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Les identifiants S3 d'un run low-code, pris dans le SECRET DU BUCKET que {@code POST /buckets} a
- * créé (coffre du locataire, ADR 0015) — jamais dans le DAG (fix/lowcode-definition).
+ * The S3 credentials of a low-code run, taken from the BUCKET SECRET that {@code POST /buckets}
+ * created (tenant vault, ADR 0015) — never from the DAG (fix/lowcode-definition).
  *
- * <h2>Qui est vérifié : l'IDENTITÉ DU JOB, pas le lanceur du run</h2>
- * <p>Revue de sécurité du 2026-09-30, point 1. La première version lisait le bucket et ses secrets
- * avec les droits du LANCEUR : un auteur sans aucun droit sur le bucket B d'un autre projet écrivait
- * {@code bucket: "B"} dans son DAG, un administrateur ou un agent lançait le job, et les clés de B
- * arrivaient dans le pod. Désormais le bucket nommé par le DAG n'est remis que si :</p>
+ * <h2>Who is checked: the JOB IDENTITY, not the launcher of the run</h2>
+ * <p>Security review of 2026-09-30, item 1. The first version read the bucket and its secrets
+ * with the LAUNCHER's permissions: an author without any permission on bucket B of another project wrote
+ * {@code bucket: "B"} in their DAG, an administrator or an agent launched the job, and the keys of B
+ * arrived in the pod. Now the bucket named by the DAG is only handed over if:</p>
  * <ol>
- *   <li>il appartient au <strong>projet du job</strong> : son label {@value #PROJECT_LABEL} vaut
- *       l'identifiant du projet (les buckets n'ont pas de colonne projet, et le contrat est gelé :
- *       le label est le champ existant qui le dit ; seul qui peut modifier le bucket le pose) ;</li>
- *   <li>l'<strong>identité du job</strong> porte, par SES SEULES affectations
- *       ({@code RbacService#hasPermission(tenant, scope, "client", identityId)}, sans
- *       l'administrateur ni le jeton interne), {@code /bucket/read} sur ce bucket — et
- *       {@code /bucket/edit} si le DAG y écrit.</li>
+ *   <li>it belongs to the <strong>job's project</strong>: its label {@value #PROJECT_LABEL} equals
+ *       the project identifier (buckets have no project column, and the contract is frozen:
+ *       the label is the existing field that says so; only whoever can modify the bucket sets it);</li>
+ *   <li>the <strong>job's identity</strong> holds, through ITS OWN assignments only
+ *       ({@code RbacService#hasPermission(tenant, scope, "client", identityId)}, without
+ *       the administrator or the internal token), {@code /bucket/read} on that bucket — and
+ *       {@code /bucket/edit} if the DAG writes to it.</li>
  * </ol>
- * <p>Le lanceur, quels que soient ses droits, n'entre pas dans la décision. Une fois celle-ci prise,
- * les deux secrets DE CE bucket sont ouverts sous l'authentification système : c'est le bucket, déjà
- * autorisé, qui désigne ses secrets. Tout refus rend le même 400 {@code LOWCODE_S3_BUCKET}, qui ne
- * dit pas lequel des critères manque (il ne révèle pas qu'un bucket existe hors du projet).</p>
+ * <p>The launcher, whatever their permissions, does not enter into the decision. Once it is made,
+ * the two secrets OF THIS bucket are opened under system authentication: it is the bucket, already
+ * authorized, that designates its secrets. Any refusal returns the same 400 {@code LOWCODE_S3_BUCKET}, which
+ * does not say which criterion is missing (it does not reveal that a bucket exists outside the project).</p>
  *
- * <p><strong>Un seul bucket par DAG</strong> (noms de variables fixes). L'endpoint vient du bucket,
- * jamais du DAG (point 2), et ne doit pas porter d'identifiants dans son URL (point 5a) : il est écrit
- * en clair dans la spec du pod ({@code AWS_ENDPOINT_URL}).</p>
+ * <p><strong>A single bucket per DAG</strong> (fixed variable names). The endpoint comes from the bucket,
+ * never from the DAG (item 2), and must not carry credentials in its URL (item 5a): it is written
+ * in clear in the pod spec ({@code AWS_ENDPOINT_URL}).</p>
  */
 @Slf4j
 @Component
 public class LowCodeS3Credentials implements BucketKeysPort {
 
-    /** Clés du Secret du run (distinctes de {@code AWS_*} des bibliothèques, lues par {@code prepare-s3}). */
+    /** Keys of the run's Secret (distinct from the libraries' {@code AWS_*}, read by {@code prepare-s3}). */
     static final String SECRET_ACCESS_KEY = "LOWCODE_S3_ACCESS_KEY_ID";
     static final String SECRET_SECRET_KEY = "LOWCODE_S3_SECRET_ACCESS_KEY";
-    /** Le label d'un bucket qui le rattache à un projet. */
+    /** The label of a bucket that attaches it to a project. */
     public static final String PROJECT_LABEL = LowCodeCredentials.PROJECT_LABEL;
 
     private final BucketManagerInputPort bucketManagerInputPort;
@@ -90,11 +90,11 @@ public class LowCodeS3Credentials implements BucketKeysPort {
     }
 
     /**
-     * @param accessKey le clair de l'identifiant (Secret du run seulement)
-     * @param secretKey le clair du secret (Secret du run seulement)
-     * @param endpoint  l'endpoint du bucket, pas un secret ({@code AWS_ENDPOINT_URL}), peut être vide
-     * @param region    la région du bucket, peut être nulle (S3A d'un run Hadoop : {@link HadoopS3Access})
-     * @param pathStyleAccess le style de chemin du bucket, peut être nul (défaut : oui)
+     * @param accessKey the clear value of the access key id (run Secret only)
+     * @param secretKey the clear value of the secret (run Secret only)
+     * @param endpoint  the bucket's endpoint, not a secret ({@code AWS_ENDPOINT_URL}), may be empty
+     * @param region    the bucket's region, may be null (S3A of a Hadoop run: {@link HadoopS3Access})
+     * @param pathStyleAccess the bucket's path style, may be null (default: yes)
      */
     public record Resolved(String accessKey, String secretKey, String endpoint, String region, Boolean pathStyleAccess) {
 
@@ -108,7 +108,7 @@ public class LowCodeS3Credentials implements BucketKeysPort {
         }
     }
 
-    /** Vide si le job n'est pas low-code ou si son DAG n'a pas de connecteur S3. */
+    /** Empty if the job is not low-code or if its DAG has no S3 connector. */
     public Mono<Optional<Resolved>> resolve(Tenant tenant, Job job) {
         if (!(job.getOptions() instanceof LowCodeOptions options)) {
             return Mono.just(Optional.empty());
@@ -126,31 +126,32 @@ public class LowCodeS3Credentials implements BucketKeysPort {
     }
 
     /**
-     * Le bucket {@code name} pour l'identité du job, aux mêmes règles (label du projet, {@code /bucket/read}
-     * et {@code /bucket/edit} si {@code writes}) : sert aussi aux runs d'applications YARN, dont le job nomme
-     * le bucket de son pont (label {@code graal.systems/yarn-bucket}, ADR 0054).
+     * The bucket {@code name} for the job's identity, under the same rules (project label, {@code /bucket/read}
+     * and {@code /bucket/edit} if {@code writes}): also used by the runs of YARN applications, whose job names
+     * the bucket of its bridge (label {@code graal.systems/yarn-bucket}, ADR 0054).
      */
     public Mono<Optional<Resolved>> resolveNamed(Tenant tenant, Job job, String name, boolean writes) {
         return resolveFor(tenant, job.getIdentityId(), job.getProjectId(), "job " + job.getId(), name, writes);
     }
 
     /**
-     * Le pont YARN (ADR 0054) : les clés du bucket du pont pour le client Hadoop, aux règles d'un run de ce pont
-     * (identité et projet du pont, lecture ET écriture — le client écrit son staging). Vide sur tout refus.
+     * The YARN bridge (ADR 0054): the keys of the bridge's bucket for the Hadoop client, under the rules of a run
+     * of this bridge (identity and project of the bridge, read AND write — the client writes its staging). Empty
+     * on any refusal.
      */
     @Override
     public Mono<Optional<BucketKeysPort.Keys>> keysFor(Tenant tenant, String identityId, String projectId, String bucketName) {
         return resolveFor(tenant, identityId, projectId, "bridge", bucketName, true)
                 .map(r -> r.map(k -> new BucketKeysPort.Keys(k.accessKey(), k.secretKey(), null, k.endpoint(), k.region())))
-                // Un refus (critère manquant) rend « pas de clés » ; toute autre erreur aussi — la lecture du pont ne
-                // tombe pas pour elles — mais journalisée par sa seule classe : un message de décodage peut citer un
-                // octet de la donnée, et le nom du bucket vient de métadonnées éditables (revue du 2026-10-23, point 5).
+                // A refusal (missing criterion) returns "no keys"; any other error too — reading the bridge does not
+                // fail because of them — but logged by its class only: a decoding message can quote a
+                // byte of the data, and the bucket name comes from editable metadata (review of 2026-10-23, item 5).
                 .onErrorResume(e -> {
                     if (e instanceof graal.systems.core.InternalException ie && ie.getError() != null
                             && StandardErrorCodes.LOWCODE_S3_BUCKET.getCode().equals(ie.getError().getCode())) {
-                        log.debug("Pont YARN : clés S3 refusées (critère du bucket ou de l'identité manquant)");
+                        log.debug("YARN bridge: S3 keys refused (bucket or identity criterion missing)");
                     } else {
-                        log.warn("Pont YARN : clés S3 non lues ({})", e.getClass().getName());
+                        log.warn("YARN bridge: S3 keys not read ({})", e.getClass().getName());
                     }
                     return Mono.just(Optional.empty());
                 });
@@ -165,11 +166,11 @@ public class LowCodeS3Credentials implements BucketKeysPort {
         if (StringUtils.isBlank(identityId) || StringUtils.isBlank(projectId)) {
             return refused.map(Optional::of);
         }
-        // La LISTE est lue sous l'authentification système (le lanceur n'y entre pas) ; la DÉCISION
-        // est prise sur les seules affectations de l'identité du job.
-        // Revue de contrôle du 2026-09-30, point 2 : le RBAC s'applique AVANT la sélection (un
-        // `.next()` prenait le premier candidat, droits ou pas), et plus d'un candidat est un refus :
-        // on ne choisit pas entre deux buckets au même nom.
+        // The LIST is read under system authentication (the launcher does not enter into it); the DECISION
+        // is made on the assignments of the job identity only.
+        // Control review of 2026-09-30, item 2: RBAC applies BEFORE selection (a
+        // `.next()` took the first candidate, permissions or not), and more than one candidate is a refusal:
+        // we do not choose between two buckets with the same name.
         return SystemAuthentications.runAsSystem(this.bucketManagerInputPort.findBuckets(tenant)
                         .filter(b -> name.equals(s3BucketName(b)))
                         .filter(b -> b.getLabels() != null && StringUtils.equals(b.getLabels().get(PROJECT_LABEL), projectId))
@@ -190,10 +191,11 @@ public class LowCodeS3Credentials implements BucketKeysPort {
     }
 
     /**
-     * Le bucket d'une connexion {@code s3} LIÉE à un job (ADR 0109, {@link ConnectionBindings}), désigné par son
-     * IDENTIFIANT : les mêmes règles que pour un DAG — label du projet, {@code /bucket/read} (et {@code /bucket/edit}
-     * pour une destination) portés par l'IDENTITÉ du job, jamais par le lanceur. Refus : celui que l'appelant nomme.
-     * Rend le bucket (son nom S3 sert à la variable {@code _BUCKET}) et ses clés.
+     * The bucket of an {@code s3} connection BOUND to a job (ADR 0109, {@link ConnectionBindings}), designated by
+     * its ID: the same rules as for a DAG — project label, {@code /bucket/read} (and {@code /bucket/edit}
+     * for a destination) carried by the job's IDENTITY, never by whoever launches it. Refusal: the one the caller
+     * names.
+     * Returns the bucket (its S3 name fills the {@code _BUCKET} variable) and its keys.
      */
     Mono<java.util.Map.Entry<Bucket, Resolved>> resolveById(Tenant tenant, Job job, String bucketId, boolean writes,
                                                            java.util.function.Supplier<RuntimeException> refusal) {
@@ -201,7 +203,7 @@ public class LowCodeS3Credentials implements BucketKeysPort {
             return Mono.error(refusal);
         }
         return SystemAuthentications.runAsSystem(this.bucketManagerInputPort.findBucketByBucketId(tenant, bucketId), tenant.getId(), this.issuers)
-                // Absent (404 nommé) : le même refus qu'un critère manquant — il ne dit pas qu'un bucket existe.
+                // Missing (explicit 404): the same refusal as an unmet criterion — it does not say that a bucket exists.
                 .onErrorResume(graal.systems.core.InternalException.class, e -> Mono.empty())
                 .filter(b -> b.getLabels() != null && StringUtils.equals(b.getLabels().get(PROJECT_LABEL), job.getProjectId()))
                 .filterWhen(b -> granted(tenant, b, job.getIdentityId(), CommonActions.BUCKET_READ))
@@ -250,10 +252,10 @@ public class LowCodeS3Credentials implements BucketKeysPort {
                         this.secretManagerInputPort.findSecretById(tenant, secretId))
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.LOWCODE_S3_BUCKET.wrapAsException(
                         "The credentials of bucket " + bucket.getId() + " are not readable")))
-                // Revue de contrôle du 2026-09-30, point 1 (BLOQUANT) : `uri.access_key`/`secret_key`
-                // sont des IDENTIFIANTS de secrets, qu'un PATCH pouvait faire pointer vers les secrets
-                // d'un autre bucket. Un secret n'est ouvert que s'il porte le label `bucket` = CE bucket,
-                // posé à sa création (BucketManager.createBucket) et que rien ne permet de changer.
+                // Control review of 2026-09-30, point 1 (BLOCKING): `uri.access_key`/`secret_key`
+                // are secret IDS, which a PATCH could point at the secrets
+                // of another bucket. A secret is opened only if it carries the label `bucket` = THIS bucket,
+                // set at its creation (BucketManager.createBucket) and which nothing allows changing.
                 .flatMap(t2 -> belongsTo(t2.getT1(), bucket) && belongsTo(t2.getT2(), bucket)
                         ? Mono.just(new Resolved(decode(t2.getT1().getData()), decode(t2.getT2().getData()), bucketEndpoint,
                                 region, pathStyle))
@@ -261,7 +263,7 @@ public class LowCodeS3Credentials implements BucketKeysPort {
                                 "The credentials referenced by bucket " + bucket.getId() + " do not belong to it")));
     }
 
-    /** Vrai si l'URL porte un {@code user[:mot de passe]@} (ou n'est pas une URL lisible). */
+    /** True if the URL carries a {@code user[:password]@} (or is not a readable URL). */
     static boolean belongsTo(Secret secret, Bucket bucket) {
         return secret != null && secret.getLabels() != null
                 && StringUtils.equals(secret.getLabels().get(LowCodeCredentials.SECRET_BUCKET_LABEL), bucket.getId());
@@ -279,7 +281,7 @@ public class LowCodeS3Credentials implements BucketKeysPort {
         }
     }
 
-    /** Le nom S3 d'un bucket graal : l'hôte de {@code s3://<nom>/…}, ou {@code null}. */
+    /** The S3 name of a graal bucket: the host of {@code s3://<name>/…}, or {@code null}. */
     static String s3BucketName(Bucket bucket) {
         if (!(bucket.getUri() instanceof S3Uri) && !(bucket.getUri() instanceof ManagedS3Uri)) {
             return null;

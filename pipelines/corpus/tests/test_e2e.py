@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""De bout en bout sur les faux services : extract -> clean -> load -> acl_refresh, deux sources."""
+"""End to end on the fake services: extract -> clean -> load -> acl_refresh, two sources."""
 
 from __future__ import annotations
 

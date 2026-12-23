@@ -11,8 +11,8 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La frontiere base ↔ domaine du coffre (ADR 0015) : le domaine recoit du clair, la base ne recoit
- * jamais de clair, et un PATCH ne fait pas fuir ce que la lecture a ouvert.
+ * The vault's database ↔ domain boundary (ADR 0015): the domain receives clear text, the database never
+ * receives clear text, and a PATCH does not leak what the read opened.
  */
 class TenantMetadataSecretsTest {
 
@@ -26,7 +26,7 @@ class TenantMetadataSecretsTest {
     }
 
     @Test
-    void a_la_lecture_les_valeurs_scellees_sont_ouvertes_et_marquees_les_autres_copiees() {
+    void on_read_sealed_values_are_opened_and_marked_the_others_copied() {
         Tenant t = tenant();
         Metadata stored = new Metadata();
         stored.set("libraries-blob-storage-access-secret", this.store.seal(t, "libraries-blob-storage-access-secret", "s3-secret"));
@@ -43,44 +43,44 @@ class TenantMetadataSecretsTest {
     }
 
     @Test
-    void a_l_ecriture_une_cle_marquee_est_scellee_et_l_objet_du_domaine_garde_son_clair() {
+    void on_write_a_marked_key_is_sealed_and_the_domain_object_keeps_its_plaintext() {
         Tenant t = tenant();
         Metadata m = new Metadata();
-        this.store.sealInto(t, "agent-client-secret", "secret-agent");   // deja scelle + marque
-        t.getMetadata().set("proxy-client-secret", "clair-proxy");         // ouvert par une lecture...
-        t.getMetadata().markSecret("proxy-client-secret");                  // ...donc marque
+        this.store.sealInto(t, "agent-client-secret", "secret-agent");   // already sealed + marked
+        t.getMetadata().set("proxy-client-secret", "clair-proxy");         // opened by a read...
+        t.getMetadata().markSecret("proxy-client-secret");                  // ...so marked
         t.getMetadata().set("name", "Energie");
 
         Metadata forStorage = this.secrets.forStorage(t, Set.of());
 
         assertThat(forStorage.any().get("proxy-client-secret").toString()).startsWith("enc:v2:");
         assertThat(this.store.open(t, "proxy-client-secret", forStorage.any().get("proxy-client-secret").toString())).isEqualTo("clair-proxy");
-        // deja scelle : reecrit tel quel, pas re-chiffre
+        // already sealed: rewritten as is, not re-encrypted
         assertThat(forStorage.any().get("agent-client-secret")).isEqualTo(t.getMetadata().any().get("agent-client-secret"));
         assertThat(forStorage.any().get("name")).isEqualTo("Energie");
-        // le domaine garde son clair
+        // the domain keeps its clear text
         assertThat(t.getMetadata().any().get("proxy-client-secret")).isEqualTo("clair-proxy");
         assertThat(m.any()).isEmpty();
     }
 
     @Test
-    void apres_un_patch_le_marquage_est_perdu_mais_la_base_sait_encore_ce_qui_etait_scelle() {
+    void after_a_patch_the_marking_is_lost_but_the_database_still_knows_what_was_sealed() {
         Tenant t = tenant();
         t.setMetadata(new Metadata());
-        // Ce que rend un aller-retour JSON : du clair, aucun marquage.
-        t.getMetadata().set("libraries-blob-storage-access-secret", "s3-secret-tourne");
+        // What a JSON round trip returns: clear text, no marking.
+        t.getMetadata().set("libraries-blob-storage-access-secret", "s3-secret-rotated");
         assertThat(t.getMetadata().secretKeys()).isEmpty();
 
         Metadata forStorage = this.secrets.forStorage(t, Set.of("libraries-blob-storage-access-secret"));
 
         assertThat(forStorage.any().get("libraries-blob-storage-access-secret").toString()).startsWith("enc:v2:");
-        assertThat(forStorage.any().values()).noneMatch(v -> "s3-secret-tourne".equals(v));
-        // et l'objet rendu apres l'ecriture est marque, donc caviarde par l'API
+        assertThat(forStorage.any().values()).noneMatch(v -> "s3-secret-rotated".equals(v));
+        // and the object returned after the write is marked, hence redacted by the API
         assertThat(t.getMetadata().isSecret("libraries-blob-storage-access-secret")).isTrue();
     }
 
     @Test
-    void sealedKeys_lit_la_forme_des_valeurs() {
+    void sealedKeys_reads_the_shape_of_values() {
         Tenant t = tenant();
         Metadata stored = new Metadata();
         stored.set("a", this.store.seal(t, "a", "x"));
@@ -91,13 +91,13 @@ class TenantMetadataSecretsTest {
     }
 
     @Test
-    void une_cle_nouvelle_nommee_comme_un_secret_est_scellee_meme_sans_marquage() {
+    void a_new_key_named_like_a_secret_is_sealed_even_without_marking() {
         Tenant t = tenant();
         t.setMetadata(new Metadata());
-        // Ce qu'apporte un PATCH « add /metadata/registry-password » : du clair, aucun marquage,
-        // et la ligne courante ne la connait pas.
-        t.getMetadata().set("registry-password", "mot-de-passe");
-        t.getMetadata().set("vault-token", "jeton");
+        // What a PATCH "add /metadata/registry-password" brings: clear text, no marking,
+        // and the current row does not know it.
+        t.getMetadata().set("registry-password", "password");
+        t.getMetadata().set("vault-token", "token");
         t.getMetadata().set("custom-blob-storage-access-id", "AKIA");
         t.getMetadata().set("custom-blob-storage-endpoint", "http://s3");
 
@@ -111,10 +111,10 @@ class TenantMetadataSecretsTest {
     }
 
     @Test
-    void a_la_lecture_une_valeur_en_clair_nommee_comme_un_secret_est_marquee() {
+    void on_read_a_plaintext_value_named_like_a_secret_is_marked() {
         Tenant t = tenant();
         Metadata stored = new Metadata();
-        stored.set("notification-mail-password", "ecrit-avant");
+        stored.set("notification-mail-password", "ecrit-before");
         stored.set("notification-mail-host", "smtp");
 
         Metadata opened = this.secrets.open(t, stored);

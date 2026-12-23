@@ -30,17 +30,20 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * ADR 0100 §4 (2026-10-30) : un entrepôt GÉRÉ (postgresql, mysql, mariadb, Trino dédié, Starburst) qu'on CRÉE ou qu'on
- * REPREND compte dans {@code runs.cpu.max} / {@code runs.memory.max} comme un espace de travail en marche
- * ({@link WorkspaceQuotaGuard}) : refusé en 400 {@code QUOTA_EXCEEDED} (la clé, le plafond, l'usage, la demande) quand
- * ses pods ({@link RunFootprint#ofDataWarehouse}) feraient dépasser au locataire la somme des runs en cours, des espaces
- * et des entrepôts en marche. {@code job.cpu.max} / {@code job.memory.max} ne s'appliquent pas : ce sont des plafonds
- * de RUN, l'ADR ne range l'entrepôt que dans la somme.
+ * ADR 0100 §4 (2026-10-30): a MANAGED warehouse (postgresql, mysql, mariadb, dedicated Trino, Starburst) that is
+ * CREATED or RESUMED counts in {@code runs.cpu.max} / {@code runs.memory.max} like a running workspace
+ * ({@link WorkspaceQuotaGuard}): refused with 400 {@code QUOTA_EXCEEDED} (the key, the ceiling, the usage, the
+ * request)
+ * when its pods ({@link RunFootprint#ofDataWarehouse}) would push the tenant past the sum of running runs,
+ * workspaces
+ * and warehouses. {@code job.cpu.max} / {@code job.memory.max} do not apply: they are per-RUN ceilings,
+ * the ADR only places the warehouse in the sum.
  *
- * <p>Même verrou que le lancement d'un run et que l'espace ({@code pg_advisory_xact_lock} par locataire,
- * {@link JobRepositoryAdapter#lockRunLaunches}), tenu jusqu'à la fin de la transaction de l'appelant
- * ({@code @Transactional} sur la création et la reprise) : deux créations simultanées ne passent pas toutes deux sous le
- * plafond. L'entrepôt sort de la somme à l'arrêt (colonne {@code stopped}) et à la suppression (la ligne part).</p>
+ * <p>Same lock as launching a run and as the workspace ({@code pg_advisory_xact_lock} per tenant,
+ * {@link JobRepositoryAdapter#lockRunLaunches}), held until the end of the caller's transaction
+ * ({@code @Transactional} on creation and resume): two simultaneous creations do not both pass under the
+ * ceiling. The warehouse leaves the sum when stopped ({@code stopped} column) and on deletion (the row
+ * goes).</p>
  */
 @Slf4j
 @Service
@@ -54,7 +57,7 @@ public class DataWarehouseQuotaGuard {
     private final JobRepositoryAdapter jobRepositoryAdapter;
     private final ResourceUsageInputPort resourceUsageInputPort;
 
-    /** Vide si l'entrepôt peut tourner ; sinon 400 {@code QUOTA_EXCEEDED} qui nomme la clé. */
+    /** Empty if the warehouse may run; otherwise 400 {@code QUOTA_EXCEEDED} naming the key. */
     public Mono<Void> admit(Tenant tenant, DataWarehouse dataWarehouse) {
         return this.quotaManagerInputPort.findQuotaLimitsForTenantOrSkuOrDefault(tenant)
                 .filter(q -> KEYS.contains(q.getKey()))
@@ -73,7 +76,7 @@ public class DataWarehouseQuotaGuard {
                 .then(this.resourceUsageInputPort.currentUsage(tenant))
                 .flatMap(usage -> ResourceQuotaRules.tenantWide(limits, usage, requested, false)
                         .<Mono<Void>>map(e -> {
-                            log.info("Entrepôt {} refusé pour le locataire {} : {}", dataWarehouse.getId(), tenant.getId(), e.getMessage());
+                            log.info("Warehouse {} refused for tenant {}: {}", dataWarehouse.getId(), tenant.getId(), e.getMessage());
                             return Mono.error(e);
                         })
                         .orElseGet(Mono::empty));

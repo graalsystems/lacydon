@@ -23,9 +23,9 @@ import reactor.core.publisher.Mono;
 import java.util.List;
 
 /**
- * 2026-10-25 (dev) : déposer ou supprimer un fichier dans un bucket répondait 404 BUCKET_NOT_FOUND
- * alors que l'écriture avait réussi — `uploadFile` et `deleteFiles` rendent un Mono&lt;Void&gt;, le
- * `flatMap` qui devait produire la réponse ne s'exécutait jamais et le `switchIfEmpty` prenait la main.
+ * 2026-10-25 (dev): uploading or deleting a file in a bucket answered 404 BUCKET_NOT_FOUND
+ * although the write had succeeded — `uploadFile` and `deleteFiles` return a Mono&lt;Void&gt;, the
+ * `flatMap` that should have produced the response never executed and the `switchIfEmpty` took over.
  */
 @AutoConfigureWebTestClient
 @SpringBootTest(
@@ -49,7 +49,7 @@ public class BucketHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("déposer un fichier dans un bucket existant : 201, pas 404")
+    @DisplayName("upload a file to an existing bucket: 201, not 404")
     public void uploadIs201() {
         Mockito.when(this.bucketManagerInputPort.findBucketByBucketId(this.tenant, "b1")).thenReturn(Mono.just(this.bucket));
         Mockito.when(this.bucketManagerInputPort.uploadFile(ArgumentMatchers.eq(this.tenant), ArgumentMatchers.eq(this.bucket),
@@ -72,7 +72,7 @@ public class BucketHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("déposer dans un bucket inconnu : 404 BUCKET_NOT_FOUND")
+    @DisplayName("upload to an unknown bucket: 404 BUCKET_NOT_FOUND")
     public void uploadUnknownBucketIs404() {
         Mockito.when(this.bucketManagerInputPort.findBucketByBucketId(this.tenant, "b1")).thenReturn(Mono.empty());
         MultipartBodyBuilder body = new MultipartBodyBuilder();
@@ -88,7 +88,7 @@ public class BucketHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("supprimer des fichiers d'un bucket existant : 202, pas 404")
+    @DisplayName("delete files of an existing bucket: 202, not 404")
     public void deleteFilesIs202() {
         Mockito.when(this.bucketManagerInputPort.findBucketByBucketId(this.tenant, "b1")).thenReturn(Mono.just(this.bucket));
         Mockito.when(this.bucketManagerInputPort.deleteFiles(this.tenant, this.bucket, List.of("archives/keep"))).thenReturn(Mono.empty());

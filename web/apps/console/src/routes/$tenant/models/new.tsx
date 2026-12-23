@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ModelCreatePage } from '@/features/ml/models/model-create-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouveau modèle. Segment statique : gagne sur `$modelId`. */
+/** New model. Static segment: wins over `$modelId`. */
 export const Route = createFileRoute('/$tenant/models/new')({ component: NewModelRoute });
 
 function NewModelRoute() {

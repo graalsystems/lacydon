@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# smoke.sh — edge-registry, comme le chart le lance (deploy/graal/templates/edge-registry.yaml) :
-# uid par défaut (101), --read-only, /tmp en tmpfs, --cap-drop=ALL, no-new-privileges, nginx lancé avec une
-# configuration montée (la forme de edge-registry-configmap.yaml, sans l'amont). Vérifié : identité, brotli-libs
-# >= 1.2.1-r0, nginx -t, /healthz → 200 depuis un second conteneur.
+# smoke.sh: edge-registry, as the chart launches it (deploy/graal/templates/edge-registry.yaml):
+# default uid (101), --read-only, /tmp as tmpfs, --cap-drop=ALL, no-new-privileges, nginx launched with a
+# mounted configuration (the form of edge-registry-configmap.yaml, without the upstream). Checked:
+# identity, brotli-libs
+# >= 1.2.1-r0, nginx -t, /healthz → 200 from a second container.
 #
-#   runtime-images/edge-registry/smoke.sh [image]      (défaut : graal-rt-test/edge-registry:local)
+#   runtime-images/edge-registry/smoke.sh [image]      (default: graal-rt-test/edge-registry:local)
 set -euo pipefail
 IMAGE="${1:-graal-rt-test/edge-registry:local}"
 PSA=(--cap-drop=ALL --security-opt=no-new-privileges --read-only --tmpfs /tmp:rw,nosuid,mode=1777)
@@ -37,15 +38,15 @@ http {
 CONF
 chmod 0444 "$WORK/nginx.conf"; chmod 0755 "$WORK"
 
-[ "$(docker run --rm "${PSA[@]}" --entrypoint id "$IMAGE" -u)" = 101 ] || die "uid par défaut ≠ 101"
-ok "uid par défaut 101"
+[ "$(docker run --rm "${PSA[@]}" --entrypoint id "$IMAGE" -u)" = 101 ] || die "default uid ≠ 101"
+ok "default uid 101"
 v="$(docker run --rm "${PSA[@]}" --entrypoint sh "$IMAGE" -c 'apk info -e -v brotli-libs')"
 docker run --rm "${PSA[@]}" --entrypoint sh "$IMAGE" -c \
   '[ "$(apk version -t "$(apk info -e -v brotli-libs | sed "s/^brotli-libs-//")" 1.2.1-r0)" != "<" ]' \
-  || die "brotli-libs trop ancien : $v"
+  || die "brotli-libs too old: $v"
 ok "$v (>= 1.2.1-r0)"
 docker run --rm "${PSA[@]}" -v "$WORK:/etc/graal-registry:ro" --entrypoint nginx "$IMAGE" \
-  -t -c /etc/graal-registry/nginx.conf >/dev/null 2>&1 || die "nginx -t refuse la configuration"
+  -t -c /etc/graal-registry/nginx.conf >/dev/null 2>&1 || die "nginx -t rejects the configuration"
 ok "nginx -t"
 docker run -d --name "$TAG" "${PSA[@]}" -v "$WORK:/etc/graal-registry:ro" --entrypoint nginx "$IMAGE" \
   -c /etc/graal-registry/nginx.conf -g 'daemon off;' >/dev/null
@@ -54,4 +55,4 @@ for _ in $(seq 1 20); do
   [ "$code" = 200 ] && break; sleep 0.5
 done
 [ "$code" = 200 ] || { docker logs "$TAG" >&2; die "/healthz → $code"; }
-ok "/healthz → 200 (rootfs en lecture seule, uid 101, capacités retirées)"
+ok "/healthz → 200 (read-only rootfs, uid 101, capabilities dropped)"

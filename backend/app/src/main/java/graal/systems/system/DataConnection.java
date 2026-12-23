@@ -17,15 +17,15 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Une connexion de données d'un PROJET (lot L07, 2026-10-10, ADR 0071) : la description d'une source
- * ou d'une destination que les runs low-code et l'inspection de graal-api joignent — une base
- * (PostgreSQL, MySQL, MariaDB, SQL Server, Oracle), un bucket graal (S3), un serveur SFTP, une API
- * REST, un HDFS.
+ * A data connection of a PROJECT (lot L07, 2026-10-10, ADR 0071): the description of a source
+ * or destination that low-code runs and graal-api's inspection reach — a database
+ * (PostgreSQL, MySQL, MariaDB, SQL Server, Oracle), a graal bucket (S3), an SFTP server, a REST
+ * API, an HDFS.
  *
- * <p><b>Jamais de secret ici.</b> {@code secretId} désigne un secret de la plateforme
- * ({@code POST /secrets}), lié au même projet ({@code graal.systems/project}) et à la même
- * destination ({@code lowcode-host} = {@link #destination()}) — la règle des secrets low-code
- * (57b6b1a7), qui interdit d'envoyer un mot de passe ailleurs que là où il a été déclaré.</p>
+ * <p><b>Never a secret here.</b> {@code secretId} designates a platform secret
+ * ({@code POST /secrets}), bound to the same project ({@code graal.systems/project}) and to the same
+ * destination ({@code lowcode-host} = {@link #destination()}) — the low-code secrets rule
+ * (57b6b1a7), which forbids sending a password anywhere other than where it was declared.</p>
  */
 @Data
 public class DataConnection implements Serializable {
@@ -39,30 +39,31 @@ public class DataConnection implements Serializable {
     public static final String SFTP = "sftp";
     public static final String HTTP = "http";
     public static final String HDFS = "hdfs";
-    /** Le métastore Hive d'un client (Thrift, ADR 0106, lot H2a) : lu, jamais écrit. */
+    /** A customer's Hive metastore (Thrift, ADR 0106, lot H2a): read, never written. */
     public static final String HIVE_METASTORE = "hive-metastore";
-    /** Les versions majeures déclarables d'un métastore Hive ({@link #getHiveVersion()}). */
+    /** The declarable major versions of a Hive metastore ({@link #getHiveVersion()}). */
     public static final List<String> HIVE_VERSIONS = List.of("1", "2", "3", "4");
-    /** Le client Hive 3.1.3 de l'image {@code spark-py} (runtime-images/spark-py/Dockerfile), pour un métastore 4.x. */
+    /** The Hive 3.1.3 client of the {@code spark-py} image (runtime-images/spark-py/Dockerfile), for a 4.x metastore. */
     public static final String HIVE_4_CLIENT_JARS = "file:///opt/graal/hive-3.1/*.jar";
 
-    /** Un Trino dédié ou un Starburst GÉRÉ (ADR 0108) : connexion créée par graal seulement. */
+    /** A dedicated Trino or a MANAGED Starburst (ADR 0108): connection created by graal only. */
     public static final String TRINO = "trino";
     /**
-     * Un flux Kafka GÉRÉ (ADR 0108) : connexion créée par graal. Ou, KERBÉRISÉE ({@code kerberos_managed} ou
-     * {@code kerberos_principal}), un broker Kafka EXTERNE en SASL GSSAPI déclaré par l'utilisateur (banc K0 de
-     * l'ADR 0114) : le run reçoit le ticket et la sortie vers {@code host:port}, son client Kafka lit le cache.
+     * A MANAGED Kafka stream (ADR 0108): connection created by graal. Or, KERBERIZED ({@code kerberos_managed} or
+     * {@code kerberos_principal}), an EXTERNAL Kafka broker over SASL GSSAPI declared by the user (K0 test bench of
+     * ADR 0114): the run receives the ticket and the egress to {@code host:port}, its Kafka client reads the cache.
      */
     public static final String KAFKA = "kafka";
-    /** Un flux Pulsar GÉRÉ (ADR 0108) : connexion créée par graal seulement. */
+    /** A MANAGED Pulsar stream (ADR 0108): connection created by graal only. */
     public static final String PULSAR = "pulsar";
     /**
-     * Les types qui s'authentifient par Kerberos quand un principal (ou {@code kerberos_managed}) est posé : HDFS et le
-     * métastore Hive (ADR 0105), et depuis le banc K0 de l'ADR 0114 (2026-11-09) un broker Kafka EXTERNE en SASL GSSAPI.
+     * The types that authenticate with Kerberos when a principal (or {@code kerberos_managed}) is set: HDFS and the
+     * Hive metastore (ADR 0105), and since the K0 test bench of ADR 0114 (2026-11-09) an EXTERNAL Kafka broker over
+     * SASL GSSAPI.
      */
     public static final Set<String> KERBEROS_TYPES = Set.of(HDFS, HIVE_METASTORE, KAFKA);
 
-    /** ADR 0120 : les magasins gérés non SQL, connexions créées par graal seulement (désignées par {@code data_store_id}). */
+    /** ADR 0120: non-SQL managed stores, connections created by graal only (designated by {@code data_store_id}). */
     public static final String NEO4J = "neo4j";
     public static final String MILVUS = "milvus";
     public static final String QDRANT = "qdrant";
@@ -74,22 +75,22 @@ public class DataConnection implements Serializable {
     public static final List<String> TYPES = List.of(POSTGRESQL, MYSQL, MARIADB, SQLSERVER, ORACLE, S3, SFTP, HTTP, HDFS, HIVE_METASTORE, TRINO, KAFKA, PULSAR,
             NEO4J, MILVUS, QDRANT, OPENSEARCH, ECPHORIA);
     /**
-     * Les types qu'un utilisateur ne déclare pas : graal les crée pour ses ressources gérées (ADR 0108). Exception : un
-     * {@code kafka} KERBÉRISÉ (broker externe en SASL GSSAPI, banc K0 de l'ADR 0114).
+     * The types a user does not declare: graal creates them for its managed resources (ADR 0108). Exception: a
+     * KERBERIZED {@code kafka} (external broker over SASL GSSAPI, K0 test bench of ADR 0114).
      */
     public static final Set<String> MANAGED_ONLY_TYPES = Set.of(TRINO, KAFKA, PULSAR, NEO4J, MILVUS, QDRANT, OPENSEARCH, ECPHORIA);
-    /** Les bases qui peuvent désigner un entrepôt GÉRÉ par {@code data_warehouse_id} (ADR 0108). */
+    /** The databases that can designate a MANAGED warehouse with {@code data_warehouse_id} (ADR 0108). */
     public static final Set<String> MANAGED_DATABASES = Set.of(POSTGRESQL, MYSQL, MARIADB);
 
-    /** OAuth 2.0 {@code client_credentials} (RFC 6749 §4.4, Microsoft Entra) : le jeton est obtenu par le run (ADR 0112). */
+    /** OAuth 2.0 {@code client_credentials} (RFC 6749 §4.4, Microsoft Entra): the run obtains the token (ADR 0112). */
     public static final String OAUTH2_CLIENT_CREDENTIALS = "oauth2-client-credentials";
-    /** Assertion JWT RS256 échangée (RFC 7523, compte de service Google) : le jeton est obtenu par le run (ADR 0112). */
+    /** RS256 JWT assertion exchanged (RFC 7523, Google service account): the run obtains the token (ADR 0112). */
     public static final String OAUTH2_JWT_BEARER = "oauth2-jwt-bearer";
-    /** Les modes dont le jeton est OBTENU auprès de {@code token_url} (ADR 0112). */
+    /** The modes whose token is OBTAINED from {@code token_url} (ADR 0112). */
     public static final Set<String> OAUTH_AUTH_TYPES = Set.of(OAUTH2_CLIENT_CREDENTIALS, OAUTH2_JWT_BEARER);
     /**
-     * Authentification d'une API REST : rien, jeton porteur, basique, jeton dans un en-tête nommé, ou un jeton OAuth
-     * obtenu par {@code client_credentials} ou par une assertion JWT (ADR 0112).
+     * Authentication of a REST API: none, bearer token, basic, token in a named header, or an OAuth token
+     * obtained with {@code client_credentials} or with a JWT assertion (ADR 0112).
      */
     public static final List<String> AUTH_TYPES = List.of("none", "bearer", "basic", "header", OAUTH2_CLIENT_CREDENTIALS, OAUTH2_JWT_BEARER);
 
@@ -99,120 +100,137 @@ public class DataConnection implements Serializable {
     private String type;
     private String projectId;
 
-    /** Base, SFTP, HDFS (namenode) : l'hôte. */
+    /** Database, SFTP, HDFS (namenode): the host. */
     private String host;
-    /** Base : le port SQL ; SFTP : 22 ; HDFS : le port HTTP de WebHDFS (9870). Absent : défaut du type. */
+    /** Database: the SQL port; SFTP: 22; HDFS: the WebHDFS HTTP port (9870). Absent: the type's default. */
     private Integer port;
-    /** Base : la base (Oracle : le nom de service). */
+    /** Database: the database (Oracle: the service name). */
     private String database;
-    /** Base : le schéma par défaut de l'inspection. */
+    /** Database: the default schema of the inspection. */
     private String schema;
-    /** Base, SFTP, API REST (basique), HDFS (utilisateur simple). */
+    /** Base, SFTP, API REST (basic), HDFS (user simple). */
     private String username;
-    /** Le secret de la plateforme qui porte le mot de passe, la clé privée ou le jeton. */
+    /** The platform secret that carries the password, the private key or the token. */
     private String secretId;
-    /** S3 : le bucket graal ({@code /buckets}). */
+    /** S3: the graal bucket ({@code /buckets}). */
     private String bucketId;
-    /** API REST : {@code https://hôte[:port]}, sans chemin. */
+    /** REST API: {@code https://host[:port]}, without a path. */
     private String baseUrl;
-    /** S3, SFTP, HDFS : préfixe ou dossier de base ; API REST : chemin d'aperçu par défaut. */
+    /** S3, SFTP, HDFS: base prefix or folder; REST API: default preview path. */
     private String path;
-    /** SFTP : l'empreinte épinglée de la clé d'hôte ({@code SHA256:…}), relevée par le test. */
+    /** SFTP: the pinned fingerprint of the host key ({@code SHA256:…}), recorded by the test. */
     private String hostKey;
     /** Base : {@code disable}, {@code require}, {@code verify}. */
     private String sslMode;
     /** API REST : {@link #AUTH_TYPES}. */
     private String authType;
-    /** API REST, {@code authType = header} : le nom de l'en-tête. */
+    /** REST API, {@code authType = header}: the header name. */
     private String authHeader;
     /**
-     * API REST, modes OAuth (ADR 0112) : le point de jeton, {@code https://hôte[:port]/chemin}. Le secret part LÀ : son
-     * label {@code lowcode-host} est la destination de cette URL ({@link #secretDestination()}).
+     * REST API, OAuth modes (ADR 0112): the token endpoint, {@code https://host[:port]/path}. The secret goes
+     * THERE: its
+     * {@code lowcode-host} label is the destination of this URL ({@link #secretDestination()}).
      */
     private String tokenUrl;
-    /** API REST, modes OAuth : l'identifiant du client ({@code client_credentials}) ou l'émetteur {@code iss} de l'assertion. */
+    /** REST API, OAuth modes: the client identifier ({@code client_credentials}) or the {@code iss} issuer of the assertion. */
     private String clientId;
-    /** API REST, modes OAuth : les portées, séparées par une espace (RFC 6749 §3.3). */
+    /** REST API, OAuth modes: the scopes, separated by a space (RFC 6749 §3.3). */
     private String scope;
-    /** API REST, {@code oauth2-jwt-bearer} : le {@code sub} de l'assertion (délégation), facultatif. */
+    /** REST API, {@code oauth2-jwt-bearer}: the {@code sub} of the assertion (delegation), optional. */
     private String tokenSubject;
-    /** HDFS : le port RPC (8020), celui que Spark emploie. */
+    /** HDFS: the RPC port (8020), the one Spark uses. */
     private Integer rpcPort;
     /**
-     * API REST : l'adresse IP où joindre l'hôte de {@code base_url}, à la place du DNS (2026-10-27). Pour un service
-     * dont le nom ne se résout pas depuis le cluster (DNS à deux vues) ou dont l'adresse publique prend un mauvais
-     * chemin (mesuré le 2026-10-27 : un catalogue d'un exploitant répondait sur une adresse par un routage asymétrique,
-     * pare-feu à l'aller et retour direct, qui perdait les corps de requête de plus de quelques Ko, et sur l'adresse de
-     * son ingress interne sans perte). Le run reçoit {@code hostAliases} (nom → adresse) et un egress /32 sur le port de
-     * {@code base_url} ; le certificat TLS reste vérifié contre le nom. Voir {@link RunConnections}.
+     * REST API: the IP address at which to reach the host of {@code base_url}, instead of DNS (2026-10-27). For a
+     * service
+     * whose name does not resolve from the cluster (split-view DNS) or whose public address takes a bad
+     * path (measured on 2026-10-27: an operator's catalog answered on one address through asymmetric routing,
+     * firewall on the way in and direct return, which lost request bodies larger than a few KB, and on the
+     * address of
+     * its internal ingress without loss). The run receives {@code hostAliases} (name → address) and a /32 egress
+     * on the port
+     * of {@code base_url}; the TLS certificate is still checked against the name. See {@link RunConnections}.
      */
     private String address;
     /**
-     * HDFS kerbérisé (ADR 0105, lot H1) : le principal du compte de service, {@code nom[/instance]@REALM}. Présent, la
-     * connexion s'authentifie par Kerberos (keytab = le secret {@code secretId}, binaire encodé en base64 dans la
-     * valeur du secret) ; absent, authentification simple ({@code username}).
+     * Kerberized HDFS (ADR 0105, lot H1): the principal of the service account, {@code name[/instance]@REALM}.
+     * Present, the
+     * connection authenticates with Kerberos (keytab = the {@code secretId} secret, binary encoded in base64 in the
+     * secret's value); absent, simple authentication ({@code username}).
      */
     private String kerberosPrincipal;
-    /** HDFS kerbérisé : les KDC du realm, {@code hôte[:port]} (88 par défaut), joints en TCP seulement. */
+    /** Kerberized HDFS: the realm's KDCs, {@code host[:port]} (88 by default), reached over TCP only. */
     private List<String> kerberosKdcs;
-    /** HDFS kerbérisé : le principal du namenode pour le RPC ({@code nn/_HOST@REALM} par défaut). */
+    /** Kerberized HDFS: the namenode principal for RPC ({@code nn/_HOST@REALM} by default). */
     private String kerberosServicePrincipal;
     /**
-     * Lot KG1 (2026-11-08) : l'identité Kerberos vient du KDC GÉRÉ du locataire, pas d'une keytab fournie. Vrai ou absent
-     * (jamais faux) ; exclusif de {@code kerberos_principal}, {@code kerberos_kdcs} et {@code secret_id}. À la lecture
-     * par un run ({@code internalFindConnections}), le principal ({@code run/<projet>@REALM}) et le KDC
-     * ({@code <kdc>.<ns>.svc.cluster.local:88}) sont posés EN MÉMOIRE : les sources (HDFS, métastore, Spark) la voient
-     * comme une connexion kerbérisée ; la keytab est écrite par graal-api ({@code KdcKeys}) au lancement.
+     * Lot KG1 (2026-11-08): the Kerberos identity comes from the tenant's MANAGED KDC, not from a supplied
+     * keytab. True or
+     * absent (never false); exclusive of {@code kerberos_principal}, {@code kerberos_kdcs} and {@code secret_id}.
+     * When read
+     * by a run ({@code internalFindConnections}), the principal ({@code run/<project>@REALM}) and the KDC
+     * ({@code <kdc>.<ns>.svc.cluster.local:88}) are set IN MEMORY: the sources (HDFS, metastore, Spark) see it
+     * as a kerberized connection; the keytab is written by graal-api ({@code KdcKeys}) at launch.
      */
     private Boolean kerberosManaged;
     /**
-     * ADR 0114, lot K2 (2026-11-25) : l'identité Kerberos du projet que la connexion désigne
-     * ({@code /projects/{projectId}/kerberos-identities}), exclusive de {@code kerberos_principal}, {@code kerberos_kdcs},
-     * {@code kerberos_managed} et {@code secret_id} ({@code DataConnections#validate}), du MÊME projet
-     * ({@code DataConnectionManager#checkReferences}). Lue pour un RUN (PR 3 du lot K2), l'identité est PROJETÉE en mémoire
-     * ({@link #getKerberosProjection()}) : principal et KDC posés comme pour une connexion d'avant, la source de la clé
-     * (keytab, mot de passe, KDC géré) et les realms rendus à part. Non projetée (identité introuvable, autre projet,
-     * source du lot K3) : 400 {@code RUN_CONNECTION_INVALID} ({@code RunConnections#select}), jamais une authentification
-     * simple.
+     * ADR 0114, lot K2 (2026-11-25): the project Kerberos identity that the connection designates
+     * ({@code /projects/{projectId}/kerberos-identities}), exclusive of {@code kerberos_principal}, {@code
+     * kerberos_kdcs},
+     * {@code kerberos_managed} and {@code secret_id} ({@code DataConnections#validate}), of the SAME project
+     * ({@code DataConnectionManager#checkReferences}). Read for a RUN (PR 3 of lot K2), the identity is PROJECTED
+     * in memory
+     * ({@link #getKerberosProjection()}): principal and KDC set as for an earlier connection, the source of the key
+     * (keytab, password, managed KDC) and the realms returned separately. Not projected (identity not found,
+     * other project,
+     * source of lot K3): 400 {@code RUN_CONNECTION_INVALID} ({@code RunConnections#select}), never a simple
+     * authentication.
      */
     private String kerberosIdentityId;
     /**
-     * ADR 0114, lot K2 (PR 3) : la projection de l'identité Kerberos posée par la lecture d'un run
-     * ({@code DataConnectionManager#internalFindConnections}). TRANSITOIRE : jamais écrite, jamais rendue, jamais
-     * comparée ({@code equals}) ; {@code null} pour une connexion lue par l'API.
+     * ADR 0114, lot K2 (PR 3): the projection of the Kerberos identity set by a run's read
+     * ({@code DataConnectionManager#internalFindConnections}). TRANSIENT: never written, never returned, never
+     * compared ({@code equals}); {@code null} for a connection read through the API.
      */
     @com.fasterxml.jackson.annotation.JsonIgnore
     private transient KerberosProjection kerberosProjection;
-    /** HDFS : les datanodes (hôtes) que les runs joignent après la redirection du namenode ; absents : le namenode seul. */
+    /** HDFS: the datanodes (hosts) that runs reach after the namenode redirect; absent: the namenode only. */
     private List<String> datanodes;
     /**
-     * Métastore Hive : ses tables sont PUBLIÉES dans la couche {@code hive} du catalogue du locataire (ADR 0106,
-     * lot H2b). Vrai ou absent (jamais faux, pour que les connexions existantes se relisent à l'identique).
+     * Hive metastore: its tables are PUBLISHED in the {@code hive} layer of the tenant catalog (ADR 0106,
+     * lot H2b). True or absent (never false, so that existing connections are re-read identically).
      */
     private Boolean catalogSync;
     /**
-     * Métastore Hive : sa version MAJEURE ({@code 1} à {@code 4}), déclarée par l'auteur de la connexion (2026-11-07).
-     * Absente : le client Hive intégré de Spark (2.3.9), qui sert les métastores 1.2 à 3.1. {@code 4} : le métastore 4.x
-     * ne sert plus {@code get_table}, que ce client appelle ; les runs Spark qui le lisent chargent alors le client
-     * Hive 3.1.3 isolé de l'image {@code spark-py} ({@link #HIVE_4_CLIENT_JARS}), et {@code migrate}
-     * d'{@code iceberg-migration} est refusé (le {@code HiveCatalog} d'Iceberg n'a que le client 2.3.9).
+     * Hive metastore: its MAJOR version ({@code 1} to {@code 4}), declared by the author of the connection
+     * (2026-11-07).
+     * Absent: Spark's built-in Hive client (2.3.9), which serves metastores 1.2 to 3.1. {@code 4}: the 4.x metastore
+     * no longer serves {@code get_table}, which that client calls; the Spark runs that read it then load the
+     * isolated
+     * Hive 3.1.3 client of the {@code spark-py} image ({@link #HIVE_4_CLIENT_JARS}), and {@code migrate}
+     * of {@code iceberg-migration} is refused (Iceberg's {@code HiveCatalog} only has the 2.3.9 client).
      */
     private String hiveVersion;
 
     /**
-     * L'entrepôt GÉRÉ du MÊME locataire que la connexion désigne (ADR 0108) : une base {@code postgresql},
-     * {@code mysql} ou {@code mariadb} déployée par graal, ou un Trino dédié / Starburst ({@code trino}). L'hôte et le
-     * port sont alors ceux de l'entrepôt (posés par le serveur) ; graal-api le joint par la politique de l'entrepôt géré
-     * ({@code DestinationPolicy#managed}), en TLS épinglé sur SON certificat — jamais par {@code allowed-cidrs}.
+     * The MANAGED warehouse of the SAME tenant that the connection designates (ADR 0108): a {@code postgresql},
+     * {@code mysql} or {@code mariadb} database deployed by graal, or a dedicated Trino / Starburst ({@code
+     * trino}). The host
+     * and port are then those of the warehouse (set by the server); graal-api reaches it through the managed
+     * warehouse policy
+     * ({@code DestinationPolicy#managed}), with TLS pinned on ITS certificate — never through {@code allowed-cidrs}.
      */
     private String dataWarehouseId;
-    /** Le flux GÉRÉ ({@code kafka}, {@code pulsar}) que la connexion désigne (ADR 0108). */
+    /** The MANAGED stream ({@code kafka}, {@code pulsar}) that the connection designates (ADR 0108). */
     private String streamId;
-    /** Le magasin GÉRÉ ({@code neo4j}, {@code milvus}, {@code qdrant}, {@code opensearch}) que la connexion désigne (ADR 0120). */
+    /**
+     * The MANAGED store ({@code neo4j}, {@code milvus}, {@code qdrant}, {@code opensearch}) that the connection designates
+     * (ADR 0120).
+     */
     private String dataStoreId;
     /**
-     * Vrai pour la connexion que graal a créée lui-même pour sa ressource gérée (ADR 0108) : hôte, port, utilisateur,
-     * secret et ressource sont posés par le serveur, et elle part avec la ressource. Lecture seule.
+     * True for the connection that graal itself created for its managed resource (ADR 0108): host, port, user,
+     * secret and resource are set by the server, and it goes with the resource. Read-only.
      */
     private Boolean managed;
 
@@ -220,18 +238,18 @@ public class DataConnection implements Serializable {
     private Instant created;
     private Instant updated;
 
-    /** HDFS ou métastore Hive kerbérisés : un principal est posé. */
-    /** Un métastore Hive 4.x, que le client intégré de Spark ne sait plus lire ({@link #getHiveVersion()}). */
+    /** Kerberized HDFS or Hive metastore: a principal is set. */
+    /** A 4.x Hive metastore, which Spark's built-in client can no longer read ({@link #getHiveVersion()}). */
     public boolean hive4() {
         return HIVE_METASTORE.equals(this.type) && "4".equals(this.hiveVersion);
     }
 
-    /** La connexion désigne une identité Kerberos du projet (ADR 0114, lot K2). Pas un accesseur de bean. */
+    /** The connection designates a project Kerberos identity (ADR 0114, lot K2). Not a bean accessor. */
     public boolean designatesKerberosIdentity() {
         return this.kerberosIdentityId != null && !this.kerberosIdentityId.isBlank();
     }
 
-    /** Kerberos par le KDC géré du locataire (lot KG1). Pas un accesseur de bean. */
+    /** Kerberos through the tenant's managed KDC (lot KG1). Not a bean accessor. */
     public boolean managedKerberos() {
         return this.type != null && KERBEROS_TYPES.contains(this.type) && Boolean.TRUE.equals(this.kerberosManaged);
     }
@@ -241,7 +259,7 @@ public class DataConnection implements Serializable {
                 && this.kerberosPrincipal != null && !this.kerberosPrincipal.isBlank();
     }
 
-    /** Le realm Kerberos : ce qui suit {@code @} dans le principal, ou {@code null}. */
+    /** The Kerberos realm: what follows {@code @} in the principal, or {@code null}. */
     public String kerberosRealm() {
         if (!kerberos()) {
             return null;
@@ -251,8 +269,8 @@ public class DataConnection implements Serializable {
     }
 
     /**
-     * Le principal du service : celui posé, sinon le défaut de Hadoop — {@code nn/_HOST@REALM} pour le RPC du namenode,
-     * {@code hive/_HOST@REALM} pour le métastore, {@code kafka/_HOST@REALM} pour un broker Kafka.
+     * The service principal: the one set, otherwise Hadoop's default — {@code nn/_HOST@REALM} for the namenode RPC,
+     * {@code hive/_HOST@REALM} for the metastore, {@code kafka/_HOST@REALM} for a Kafka broker.
      */
     public String effectiveServicePrincipal() {
         if (!kerberos()) {
@@ -264,12 +282,12 @@ public class DataConnection implements Serializable {
         return (HIVE_METASTORE.equals(this.type) ? "hive" : KAFKA.equals(this.type) ? "kafka" : "nn") + "/_HOST@" + kerberosRealm();
     }
 
-    /** Une API REST dont le jeton est obtenu auprès de {@code token_url} (ADR 0112). Pas un accesseur de bean. */
+    /** A REST API whose token is obtained from {@code token_url} (ADR 0112). Not a bean accessor. */
     public boolean oauth() {
         return HTTP.equals(this.type) && this.authType != null && OAUTH_AUTH_TYPES.contains(this.authType);
     }
 
-    /** {@code hôte:port} de {@code token_url} (minuscules), ou {@code null}. */
+    /** {@code host:port} of {@code token_url} (lowercase), or {@code null}. */
     public String tokenDestination() {
         if (this.tokenUrl == null || this.tokenUrl.isBlank()) {
             return null;
@@ -285,23 +303,25 @@ public class DataConnection implements Serializable {
     }
 
     /**
-     * La destination que le SECRET de la connexion doit porter dans son label {@code lowcode-host} : là où il part.
-     * {@link #destination()}, sauf pour les modes OAuth (ADR 0112) : l'hôte de {@code token_url}, où partent le secret
-     * client ou l'assertion — sinon qui modifie la connexion changerait {@code token_url} sans changer {@code base_url}.
+     * The destination that the connection's SECRET must carry in its {@code lowcode-host} label: where it goes.
+     * {@link #destination()}, except for the OAuth modes (ADR 0112): the host of {@code token_url}, where the client
+     * secret or the assertion go — otherwise whoever modifies the connection would change {@code token_url} without
+     * changing {@code base_url}.
      */
     public String secretDestination() {
         return oauth() ? tokenDestination() : destination();
     }
 
     /**
-     * Pour un mode OAuth (ADR 0112, revue du 2026-11-05) : la destination du JETON, {@link #destination()} de
-     * {@code base_url}, que le secret doit porter en plus dans son label {@code lowcode-api-host} ; {@code null} sinon.
+     * For an OAuth mode (ADR 0112, review of 2026-11-05): the destination of the TOKEN, {@link #destination()} of
+     * {@code base_url}, which the secret must additionally carry in its {@code lowcode-api-host} label; {@code null}
+     * otherwise.
      */
     public String secretApiDestination() {
         return oauth() ? destination() : null;
     }
 
-    /** La connexion que graal a créée pour sa ressource gérée (ADR 0108). Pas un accesseur de bean : JSON l'ignore. */
+    /** The connection that graal created for its managed resource (ADR 0108). Not a bean accessor: JSON ignores it. */
     public boolean platformManaged() {
         return Boolean.TRUE.equals(this.managed);
     }
@@ -310,7 +330,7 @@ public class DataConnection implements Serializable {
         return this.type != null && DATABASES.contains(this.type);
     }
 
-    /** Le port effectif : celui posé, sinon le défaut du type. */
+    /** The effective port: the one set, otherwise the type's default. */
     public int effectivePort() {
         if (this.port != null) {
             return this.port;
@@ -336,9 +356,9 @@ public class DataConnection implements Serializable {
     }
 
     /**
-     * La destination canonique {@code hôte:port} (minuscules) : celle que le secret doit porter dans
-     * son label {@code lowcode-host}, et que la NetworkPolicy d'un run ouvre. {@code null} pour S3 (le
-     * bucket porte sa destination).
+     * The canonical {@code host:port} destination (lowercase): the one the secret must carry in
+     * its {@code lowcode-host} label, and that a run's NetworkPolicy opens. {@code null} for S3 (the
+     * bucket carries its destination).
      */
     public String destination() {
         if (HTTP.equals(this.type)) {

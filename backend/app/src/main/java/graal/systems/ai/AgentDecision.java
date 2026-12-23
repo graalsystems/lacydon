@@ -10,14 +10,14 @@ package graal.systems.ai;
  */
 
 /**
- * Ce que la gouvernance décide d'une requête d'agent.
+ * What governance decides about an agent request.
  *
  * <ul>
- *   <li>{@link Kind#UNGOVERNED} : pas de politique pour ce jeton, la requête passe comme avant ;</li>
- *   <li>{@link Kind#ALLOW} : permise par la politique ;</li>
- *   <li>{@link Kind#DENY} : refusée ({@link #status()} 403, 429…, {@link #code()} nommé) ;</li>
- *   <li>{@link Kind#APPROVAL} : soumise à validation humaine — l'appelant doit figer la requête ;</li>
- *   <li>{@link Kind#REPLAY} : rejouée sous une validation accordée — l'appelant vérifie l'empreinte.</li>
+ *   <li>{@link Kind#UNGOVERNED}: no policy for this token, the request goes through as before;</li>
+ *   <li>{@link Kind#ALLOW}: allowed by the policy;</li>
+ *   <li>{@link Kind#DENY}: refused ({@link #status()} 403, 429…, explicit {@link #code()});</li>
+ *   <li>{@link Kind#APPROVAL}: subject to human approval — the caller must freeze the request;</li>
+ *   <li>{@link Kind#REPLAY}: replayed under a granted approval — the caller checks the digest.</li>
  * </ul>
  */
 public record AgentDecision(Kind kind, int status, String code, String message, String policyId, String approvalId,

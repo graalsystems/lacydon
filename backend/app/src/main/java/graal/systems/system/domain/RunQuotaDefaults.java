@@ -20,18 +20,20 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Le plafond PAR DÉFAUT d'un locataire pour la somme de ses runs en cours (décision D6 du 2026-10-27) :
- * {@value Quotas#RUNS_CPU_MAX} (vCPU, défaut 8) et {@value Quotas#RUNS_MEMORY_MAX} (Gio, défaut 16), réglés par le
+ * A tenant's DEFAULT ceiling for the sum of its running runs (decision D6 of 2026-10-27):
+ * {@value Quotas#RUNS_CPU_MAX} (vCPU, default 8) and {@value Quotas#RUNS_MEMORY_MAX} (GiB, default 16), set by
+ * the
  * chart ({@code api.runQuotas} → {@code GRAAL_QUOTA_RUNS_CPU_MAX}, {@code GRAAL_QUOTA_RUNS_MEMORY_MAX}).
  *
- * <p>Ils remplacent la limite de la ligne de portée {@code default} de {@code s_system.quota} (seedée à 4 et 16 par
- * {@code job-updates-1.8-quotas-runs}), et en tiennent lieu si elle a disparu : le défaut s'applique toujours. L'ordre
- * de {@link QuotaManager} ne change pas — portée {@code tenant} (l'administrateur de la plateforme, pour un
- * locataire), puis {@code sku}, puis ce défaut.</p>
+ * <p>They replace the limit of the {@code default}-scoped row of {@code s_system.quota} (seeded to 4 and 16 by
+ * {@code job-updates-1.8-quotas-runs}), and stand in for it if it has disappeared: the default always applies.
+ * The order
+ * of {@link QuotaManager} does not change — scope {@code tenant} (the platform administrator, for one
+ * tenant), then {@code sku}, then this default.</p>
  *
- * <p>Un entier strictement positif. Une valeur VIDE n'est pas « pas de valeur » (la variable présente et vide
- * l'emporte sur le défaut de {@code ${VAR:8}}) : vide, non numérique ou nul, le démarrage s'arrête en nommant la
- * variable — jamais un plafond levé en silence.</p>
+ * <p>A strictly positive integer. An EMPTY value is not "no value" (the variable present and empty
+ * wins over the default of {@code ${VAR:8}}): empty, non-numeric or zero, startup stops and names the
+ * variable — never a ceiling lifted silently.</p>
  */
 @Component
 public class RunQuotaDefaults {
@@ -39,7 +41,7 @@ public class RunQuotaDefaults {
     public static final String CPU_PROPERTY = "graal.quotas.runs.cpu-max";
     public static final String MEMORY_PROPERTY = "graal.quotas.runs.memory-max";
 
-    /** La ligne de portée {@code default} que ce réglage remplace (et dont il tient lieu). */
+    /** The {@code default}-scoped row that this setting replaces (and stands in for). */
     static final String DEFAULT_SCOPE = "default";
 
     private final Map<String, Integer> limits;
@@ -49,9 +51,10 @@ public class RunQuotaDefaults {
     }
 
     /**
-     * ADR 0105, lot H7 : les plafonds du pont YARN ({@code graal.yarn.max-*}, les MÊMES propriétés que
-     * {@code YarnBridgeSettings}) tiennent lieu de ligne {@code default} des clés {@code yarn.*} : l'administrateur de
-     * la plateforme peut donc poser, pour un locataire, un plafond plus bas (jamais plus haut : le réglage reste la borne).
+     * ADR 0105, lot H7: the ceilings of the YARN bridge ({@code graal.yarn.max-*}, the SAME properties as
+     * {@code YarnBridgeSettings}) stand in for the {@code default} row of the {@code yarn.*} keys: the platform
+     * administrator can therefore set, for one tenant, a lower ceiling (never higher: the setting remains the
+     * bound).
      */
     @Autowired
     public RunQuotaDefaults(@Value("${" + CPU_PROPERTY + ":8}") String cpu,
@@ -76,23 +79,23 @@ public class RunQuotaDefaults {
                 return parsed;
             }
         } catch (NumberFormatException e) {
-            // traité ci-dessous
+            // handled below
         }
-        throw new IllegalArgumentException(property + " (" + variable + ") = « " + value
-                + " » : entier strictement positif attendu (plafond par défaut d'un locataire : décision D6, ADR 0105 H7)");
+        throw new IllegalArgumentException(property + " (" + variable + ") is '" + value
+                + "': strictly positive integer expected (default quota of a tenant: decision D6, ADR 0105 H7)");
     }
 
-    /** Les clés réglées et leur plafond par défaut, dans l'ordre (vCPU, puis Gio). */
+    /** The configured keys and their default ceiling, in order (vCPU, then GiB). */
     public Map<String, Integer> limits() {
         return this.limits;
     }
 
-    /** Vrai si la clé a un défaut de plateforme réglé ici. */
+    /** True if the key has a platform default configured here. */
     public boolean covers(String key) {
         return key != null && this.limits.containsKey(key);
     }
 
-    /** Une ligne de portée {@code default} d'une clé réglée prend le plafond du réglage ; toute autre est rendue telle quelle. */
+    /** A {@code default}-scoped row of a configured key takes the ceiling of the setting; any other is returned as is. */
     public Quota apply(Quota quota) {
         if (quota != null && DEFAULT_SCOPE.equals(quota.getScope()) && covers(quota.getKey())) {
             quota.setLimit(this.limits.get(quota.getKey()));
@@ -100,7 +103,7 @@ public class RunQuotaDefaults {
         return quota;
     }
 
-    /** La ligne de portée {@code default} dont le réglage tient lieu quand la base n'en a pas (supprimée à la main). */
+    /** The {@code default}-scoped row that the setting stands in for when the database has none (deleted by hand). */
     public Quota synthesize(String key) {
         Quota quota = new Quota();
         quota.setId(key + "-default");

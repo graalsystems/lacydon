@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Banc E0 : côté plateforme (graal-api), client AMQP 0.9.1 (pika) sur amq.topic et la file quorum.
+"""E0 test bench: platform side (graal-api), AMQP 0.9.1 client (pika) on amq.topic and the quorum queue.
 
-  python3 -I plat.py setup                         file quorum graal.edge.events liée à graal.v1.*.*.evt.#
+  python3 -I plat.py setup                         graal.edge.events quorum queue bound to graal.v1.*.*.evt.#
   python3 -I plat.py purge
-  python3 -I plat.py publish <d> <n> [<expiration_ms>] commandes `run` signées, clé graal.v1.<t>.<d>.cmd
-  python3 -I plat.py wait <d> <kind> <timeout_s> [online=false]   attend un événement ; acquitte le reste
-  python3 -I plat.py count <clé> <s>                 compte les messages d'une clé (tout est acquitté)
-  python3 -I plat.py stats                         profondeur et type de la file
+  python3 -I plat.py publish <d> <n> [<expiration_ms>] signed `run` commands, key graal.v1.<t>.<d>.cmd
+  python3 -I plat.py wait <d> <kind> <timeout_s> [online=false]   waits for an event; acknowledges the rest
+  python3 -I plat.py count <key> <s>                 counts the messages of a key (all are acknowledged)
+  python3 -I plat.py stats                         depth and type of the queue
 
-Variables : EDGE_TENANT, EDGE_AMQP_HOST, EDGE_AMQP_PASSWORD_FILE, EDGE_PLATFORM_KEY, EDGE_DEVICE_PUBS
-(dossier <d>.pub.pem).
+Variables: EDGE_TENANT, EDGE_AMQP_HOST, EDGE_AMQP_PASSWORD_FILE, EDGE_PLATFORM_KEY, EDGE_DEVICE_PUBS
+(<d>.pub.pem folder).
 """
 import json
 import os
@@ -74,7 +74,7 @@ def m_publish(d, n, expiration_ms=None):
 
 
 def m_count(routing_key, seconds):
-    """Consomme la file pendant <seconds> et compte les messages de clé <routing_key> (sans vérifier)."""
+    """Consumes the queue for <seconds> and counts the messages with key <routing_key> (without verifying)."""
     conn, ch = channel()
     n, seen, end = 0, {}, time.time() + float(seconds)
     for method, props, body in ch.consume(QUEUE, inactivity_timeout=0.5):
@@ -101,7 +101,7 @@ def m_wait(d, kind, timeout_s, cond=None):
             if time.time() > end:
                 break
             if method is None:
-                if not ready:  # premier tour à vide : le consommateur est inscrit (bench.sh attend cette ligne)
+                if not ready:  # first empty round: the consumer is registered (bench.sh waits for this line)
                     print("READY", flush=True)
                     ready = True
                 continue

@@ -37,19 +37,19 @@ import java.time.YearMonth;
 import java.time.ZoneOffset;
 
 /**
- * La clôture MENSUELLE des périodes d'usage (2026-10-26, facturation à l'usage).
+ * The MONTHLY closing of usage periods (2026-10-26, usage-based billing).
  *
- * <p>Un endpoint de serving, un espace de travail en marche, un flux ou un entrepôt géré n'était facturé
- * qu'à son arrêt ou à sa suppression : un endpoint qui tournait tout le mois n'apparaissait pas dans la
- * facture du mois. Toutes les {@code interval}, la réplique LEADER (même élection que
- * {@code WorkspaceIdleSweeper} et le suivi des runs) relit les ressources qui tournaient avant le 1er du
- * mois courant à 0 h UTC et dont la période n'est pas encore close à cette date
- * ({@link UsagePeriodRepositoryAdapter#findOpenResources}), et clôt chacune à cette borne par
- * {@link UsagePeriods#close} : réservation atomique, puis usage daté du dernier instant du mois écoulé —
- * celui que la facture du mois inclut. Rejouer est sans effet (une période réservée ne l'est pas deux fois) ;
- * un échec sur une ressource n'arrête pas le balayage, elle revient au tic suivant.</p>
+ * <p>A serving endpoint, a running workspace, a stream or a managed warehouse was only billed
+ * when it was stopped or deleted: an endpoint running all month did not appear in the
+ * month's invoice. Every {@code interval}, the LEADER replica (same election as
+ * {@code WorkspaceIdleSweeper} and run watching) re-reads the resources that were running before the 1st of the
+ * current month at 00:00 UTC and whose period is not yet closed at that date
+ * ({@link UsagePeriodRepositoryAdapter#findOpenResources}), and closes each at that boundary through
+ * {@link UsagePeriods#close}: atomic reservation, then usage dated at the last instant of the elapsed month —
+ * the one that the month's invoice includes. Replaying has no effect (a reserved period is not reserved twice);
+ * a failure on one resource does not stop the sweep, it comes back at the next tick.</p>
  *
- * <p>{@code graal.system.usage-periods.interval} : 15 min par défaut, {@code 0} coupe la clôture.</p>
+ * <p>{@code graal.system.usage-periods.interval}: 15 min by default, {@code 0} turns the closing off.</p>
  */
 @Slf4j
 @Service
@@ -100,12 +100,12 @@ public class UsagePeriodCloser implements SmartLifecycle {
         return this.interval != null && !this.interval.isZero() && !this.interval.isNegative();
     }
 
-    /** Le 1er du mois de {@code now}, à 0 h UTC : la borne des factures mensuelles. */
+    /** The 1st of the month of {@code now}, at 00:00 UTC: the boundary of monthly invoices. */
     static Instant monthStart(Instant now) {
         return YearMonth.from(now.atOffset(ZoneOffset.UTC)).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC);
     }
 
-    /** Un balayage à {@code now} : le nombre de ressources closes. Rien hors du leader, rien quand coupé. */
+    /** A sweep at {@code now}: the number of resources closed. Nothing outside the leader, nothing when turned off. */
     Mono<Long> close(Instant now) {
         if (!enabled() || !this.leadership.isLeader()) {
             return Mono.just(0L);
@@ -119,18 +119,18 @@ public class UsagePeriodCloser implements SmartLifecycle {
                                                         .thenReturn(open))),
                                 open.tenantId(), this.issuers)
                         .onErrorResume(e -> {
-                            log.warn("période {} {} ({}) non close au {} : {}", open.kind(), open.resourceId(), open.tenantId(), boundary, e.toString());
+                            log.warn("period {} {} ({}) not closed as of {}: {}", open.kind(), open.resourceId(), open.tenantId(), boundary, e.toString());
                             return Mono.empty();
                         }))
                 .count()
                 .doOnNext(n -> {
                     if (n > 0) {
-                        log.info("clôture des périodes d'usage au {} : {} ressource(s)", boundary, n);
+                        log.info("closing of the usage periods as of {}: {} resource(s)", boundary, n);
                     }
                 });
     }
 
-    /** La ressource telle que la facture la voit ; vide si elle a disparu (ou s'est arrêtée) entre-temps. */
+    /** The resource as the invoice sees it; empty if it disappeared (or stopped) in the meantime. */
     private Mono<UsagePeriods.Resource> resource(Tenant tenant, OpenResource open) {
         return switch (open.kind()) {
             case UsagePeriods.ENDPOINT -> this.endpoints.findEndpointById(tenant, open.resourceId())
@@ -147,15 +147,15 @@ public class UsagePeriodCloser implements SmartLifecycle {
     @Override
     public void start() {
         if (!enabled()) {
-            log.info("clôture des périodes d'usage : coupée (graal.system.usage-periods.interval=0)");
+            log.info("closing of the usage periods: disabled (graal.system.usage-periods.interval=0)");
             return;
         }
-        log.info("clôture des périodes d'usage : au changement de mois, balayage toutes les {} (leader seulement)", this.interval);
+        log.info("closing of the usage periods: at the change of month, sweep every {} (leader only)", this.interval);
         this.loop = Flux.interval(this.interval, this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> close(this.instantFactory.now())
                         .onErrorResume(e -> {
-                            log.error("clôture des périodes d'usage : balayage en échec", e);
+                            log.error("closing of the usage periods: sweep failed", e);
                             return Mono.empty();
                         }), 1)
                 .subscribe();

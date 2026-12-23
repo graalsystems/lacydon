@@ -68,15 +68,15 @@ public class R2DbcLocalUserRepositoryAdapterImplIntegrationTests {
         // When
         User result = this.localUserRepositoryAdapter.findUserById(tenant, user.getId()).block();
 
-        // Then — le mot de passe n'est jamais stocké (f625d9c4) : seul le masque revient de la base.
+        // Then — the password is never stored (f625d9c4): only the mask comes back from the database.
         assertThat(result).usingRecursiveComparison().ignoringFields("password").isEqualTo(user);
         assertThat(result.getPassword()).isEqualTo(graal.systems.iam.jdbc.R2DbcLocalUserRepositoryAdapterImpl.STORED_PASSWORD);
     }
 
     /**
-     * Prénom et nom sont facultatifs au contrat et nullables en base : un `bind(nom, null)` levait
-     * avant toute requête, et `POST /users` sans prénom rendait 400 (mesuré le 2026-10-29, fournisseur
-     * Terraform, dont la ressource utilisateur ne porte que le nom de connexion).
+     * First and last name are optional in the contract and nullable in the database: a `bind(name, null)` threw
+     * before any query, and `POST /users` without a first name returned 400 (measured on 2026-10-29, Terraform
+     * provider, whose user resource carries only the login name).
      */
     @Test
     public void aUserWithoutFirstnameNorLastnameIsSavedAndUpdated() {
@@ -84,27 +84,27 @@ public class R2DbcLocalUserRepositoryAdapterImplIntegrationTests {
         // Given
         Tenant tenant = getTenant();
         User user = getUser();
-        user.setId("sans-nom");
-        user.setUsername("sans-nom");
+        user.setId("without-name");
+        user.setUsername("without-name");
         user.setFirstname(null);
         user.setLastname(null);
 
         // When
         this.localUserRepositoryAdapter.createUser(tenant, user).block();
-        User saved = this.localUserRepositoryAdapter.findUserById(tenant, "sans-nom").block();
-        saved.setEmail("autre@example.com");
+        User saved = this.localUserRepositoryAdapter.findUserById(tenant, "without-name").block();
+        saved.setEmail("other@example.com");
         this.localUserRepositoryAdapter.updateUser(tenant, saved).block();
-        User result = this.localUserRepositoryAdapter.findUserById(tenant, "sans-nom").block();
+        User result = this.localUserRepositoryAdapter.findUserById(tenant, "without-name").block();
 
         // Then
         assertThat(result.getFirstname()).isNull();
         assertThat(result.getLastname()).isNull();
-        assertThat(result.getEmail()).isEqualTo("autre@example.com");
+        assertThat(result.getEmail()).isEqualTo("other@example.com");
     }
 
     /**
-     * `description` est au contrat depuis le legacy, mais aucune colonne ne la portait : l'API l'ignorait sans un mot
-     * (relevé le 2026-11-01). Elle est désormais écrite à la création et à la mise à jour.
+     * `description` has been in the contract since the legacy code, but no column carried it: the API ignored it
+     * without a word (noted on 2026-11-01). It is now written on creation and on update.
      */
     @Test
     public void theDescriptionIsSavedAndUpdated() {
@@ -112,54 +112,54 @@ public class R2DbcLocalUserRepositoryAdapterImplIntegrationTests {
         // Given
         Tenant tenant = getTenant();
         User user = getUser();
-        user.setId("avec-description");
-        user.setUsername("avec-description");
-        user.setDescription("équipe data");
+        user.setId("with-description");
+        user.setUsername("with-description");
+        user.setDescription("data team");
 
         // When
         this.localUserRepositoryAdapter.createUser(tenant, user).block();
-        User saved = this.localUserRepositoryAdapter.findUserById(tenant, "avec-description").block();
+        User saved = this.localUserRepositoryAdapter.findUserById(tenant, "with-description").block();
         String created = saved.getDescription();
-        saved.setDescription("équipe plateforme");
+        saved.setDescription("platform team");
         this.localUserRepositoryAdapter.updateUser(tenant, saved).block();
-        User result = this.localUserRepositoryAdapter.findUserById(tenant, "avec-description").block();
+        User result = this.localUserRepositoryAdapter.findUserById(tenant, "with-description").block();
 
         // Then
-        assertThat(created).isEqualTo("équipe data");
-        assertThat(result.getDescription()).isEqualTo("équipe plateforme");
+        assertThat(created).isEqualTo("data team");
+        assertThat(result.getDescription()).isEqualTo("platform team");
     }
 
     /**
-     * Revue sécurité de #1035 : la modification de sa propre fiche réécrivait toute la ligne lue au début de la
-     * requête — un verrouillage posé entre-temps par un administrateur était effacé. {@code updateProfile} n'écrit
-     * que le profil et rend la ligne telle qu'elle est.
+     * Security review of #1035: editing one's own record rewrote the whole row read at the start of the
+     * request — a lock placed in the meantime by an administrator was erased. {@code updateProfile} writes only
+     * the profile and returns the row as it is.
      */
     @Test
     public void updateProfileKeepsALockPutInTheMeantime() {
 
-        // Given : la fiche lue par la requête de l'utilisatrice, puis verrouillée par un administrateur
+        // Given: the record read by the user's request, then locked by an administrator
         Tenant tenant = getTenant();
         User user = getUser();
-        user.setId("profil-concurrent");
-        user.setUsername("profil-concurrent");
+        user.setId("profile-concurrent");
+        user.setUsername("profile-concurrent");
         user.setLocked(false);
         this.localUserRepositoryAdapter.createUser(tenant, user).block();
-        User stale = this.localUserRepositoryAdapter.findUserById(tenant, "profil-concurrent").block();
-        User admin = this.localUserRepositoryAdapter.findUserById(tenant, "profil-concurrent").block();
+        User stale = this.localUserRepositoryAdapter.findUserById(tenant, "profile-concurrent").block();
+        User admin = this.localUserRepositoryAdapter.findUserById(tenant, "profile-concurrent").block();
         admin.setLocked(true);
         admin.setEmail("verrouillee@example.com");
         this.localUserRepositoryAdapter.updateUser(tenant, admin).block();
 
         // When
-        stale.setLastname("Après");
-        stale.setDescription("nouvelle description");
+        stale.setLastname("After");
+        stale.setDescription("new description");
         stale.setUpdated(Instant.now().truncatedTo(ChronoUnit.MICROS));
         User returned = this.localUserRepositoryAdapter.updateProfile(tenant, stale).block();
-        User result = this.localUserRepositoryAdapter.findUserById(tenant, "profil-concurrent").block();
+        User result = this.localUserRepositoryAdapter.findUserById(tenant, "profile-concurrent").block();
 
         // Then
-        assertThat(result.getLastname()).isEqualTo("Après");
-        assertThat(result.getDescription()).isEqualTo("nouvelle description");
+        assertThat(result.getLastname()).isEqualTo("After");
+        assertThat(result.getDescription()).isEqualTo("new description");
         assertThat(result.isLocked()).isTrue();
         assertThat(result.getEmail()).isEqualTo("verrouillee@example.com");
         assertThat(returned.isLocked()).isTrue();

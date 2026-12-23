@@ -8,13 +8,13 @@ import { AGENT_NAMES, isAgentName, type AgentName } from './definitions.ts';
 import { runAgent, type AgentStatus } from './runtime.ts';
 
 /**
- * `graal-mcp --agent <nom> --project <id> --input "…" [--max-steps n] [--model alias]`
- * (`pnpm -C web/apps/mcp agent …`) : lance un agent intégré hors session MCP, avec la configuration
- * d'une session stdio (mêmes variables `GRAAL_MCP_*`, même identité). Le résultat part en JSON sur
- * **stdout** ; les erreurs, sur stderr.
+ * `graal-mcp --agent <name> --project <id> --input "…" [--max-steps n] [--model alias]`
+ * (`pnpm -C web/apps/mcp agent …`): runs a built-in agent outside an MCP session, with the configuration
+ * of a stdio session (same `GRAAL_MCP_*` variables, same identity). The result goes as JSON to
+ * **stdout**; errors go to stderr.
  *
- * Codes de sortie : 0 conclu · 1 erreur (configuration, modèle) · 2 arguments invalides ·
- * 3 en attente de validation humaine · 4 plafond atteint (étapes ou jetons).
+ * Exit codes: 0 concluded · 1 error (configuration, model) · 2 invalid arguments ·
+ * 3 awaiting human approval · 4 cap reached (steps or tokens).
  */
 
 export type AgentCliArgs = {
@@ -29,26 +29,26 @@ export class AgentCliUsageError extends Error {}
 
 export const AGENT_USAGE = `usage : graal-mcp --agent <${AGENT_NAMES.join('|')}> --project <id> --input "…" [--max-steps n] [--model alias]`;
 
-/** Lit les arguments qui suivent `--agent`. */
+/** Reads the arguments that follow `--agent`. */
 export function parseAgentArgs(argv: readonly string[]): AgentCliArgs {
   const rest = argv[0] === '--agent' ? argv.slice(1) : [...argv];
   const name = rest.shift();
   if (!name || !isAgentName(name))
-    throw new AgentCliUsageError(`agent inconnu : ${name ?? '(aucun)'}\n${AGENT_USAGE}`);
+    throw new AgentCliUsageError(`unknown agent: ${name ?? '(none)'}\n${AGENT_USAGE}`);
   const values: Record<string, string> = {};
   while (rest.length) {
     const flag = rest.shift()!;
     if (!['--project', '--input', '--max-steps', '--model'].includes(flag)) {
-      throw new AgentCliUsageError(`option inconnue : ${flag}\n${AGENT_USAGE}`);
+      throw new AgentCliUsageError(`unknown option: ${flag}\n${AGENT_USAGE}`);
     }
     const value = rest.shift();
-    if (value === undefined) throw new AgentCliUsageError(`${flag} attend une valeur\n${AGENT_USAGE}`);
+    if (value === undefined) throw new AgentCliUsageError(`${flag} expects a value\n${AGENT_USAGE}`);
     values[flag] = value;
   }
   if (!values['--project'] || !values['--input']) throw new AgentCliUsageError(AGENT_USAGE);
   const maxSteps = values['--max-steps'] === undefined ? undefined : Number(values['--max-steps']);
   if (maxSteps !== undefined && (!Number.isInteger(maxSteps) || maxSteps < 1)) {
-    throw new AgentCliUsageError(`--max-steps attend un entier positif\n${AGENT_USAGE}`);
+    throw new AgentCliUsageError(`--max-steps expects a positive integer\n${AGENT_USAGE}`);
   }
   return {
     agent: name,

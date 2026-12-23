@@ -35,41 +35,44 @@ public interface WorkspaceRepositoryAdapter {
     Flux<Workspace> findAllWorkspaces(Tenant tenant);
 
     /**
-     * Note l'état VOULU d'un espace (SEC-12, 2026-10-06) : arrêté par {@code POST /workspaces/{id}/stop},
-     * repris par {@code /start}. Colonne hors contrat, jamais écrite par un PATCH : un espace ne
-     * sort pas des quotas en se déclarant arrêté.
+     * Records the DESIRED state of a workspace (SEC-12, 2026-10-06): stopped by {@code POST
+     * /workspaces/{id}/stop}, resumed by {@code /start}. Column outside the contract, never written by a PATCH:
+     * a workspace does not get out of the quotas by declaring itself stopped.
      */
     Mono<Void> markWorkspaceStopped(Tenant tenant, String workspaceId, boolean stopped);
 
     /**
-     * F8.12 (2026-10-10) : l'espace se met EN MARCHE à {@code at} (création, {@code /start}) — début de la
-     * période que facturera son prochain arrêt ou sa suppression.
+     * F8.12 (2026-10-10): the workspace starts RUNNING at {@code at} (creation, {@code /start}) — beginning of
+     * the period that its next stop or deletion will bill.
      */
     Mono<Void> markWorkspaceStarted(Tenant tenant, String workspaceId, Instant at);
 
     /**
-     * F8.12 : le début de la période de marche COURANTE ({@code started}, à défaut la création), vide si
-     * l'espace est arrêté (sa période a déjà été facturée) ou absent.
+     * F8.12: the start of the CURRENT running period ({@code started}, failing that the creation), empty if
+     * the workspace is stopped (its period has already been billed) or absent.
      */
     Mono<Instant> findRunningSince(Tenant tenant, String workspaceId);
 
-    /** Les espaces du locataire sur une infrastructure qui ne sont pas arrêtés : ils réservent leur instance. */
+    /** The tenant's workspaces on an infrastructure that are not stopped: they reserve their instance. */
     Flux<Workspace> findRunningWorkspacesOnInfrastructures(Tenant tenant);
 
     /**
-     * Note la dernière activité de l'espace (dette 58, arrêt sur inactivité) : n'avance jamais l'heure
-     * en arrière. Sans effet sur un espace absent — c'est une trace, pas une écriture désignée.
+     * Records the last activity of the workspace (debt 58, stop on inactivity): never moves the time
+     * backwards. No effect on an absent workspace — it is a trace, not a designated write.
      */
     Mono<Void> touchWorkspace(String tenantId, String workspaceId, Instant at);
 
     /**
-     * Les espaces de TOUS les locataires inactifs depuis {@code before} : dernière activité notée, à
-     * défaut la création, antérieure à {@code before}. Aucun filtre sur l'état du pod, que la base ne
-     * connaît pas.
+     * The workspaces of ALL tenants inactive since {@code before}: last recorded activity, failing that
+     * the creation, earlier than {@code before}. No filter on the pod state, which the database does not
+     * know.
      */
     Flux<IdleWorkspace> findIdleWorkspaces(Instant before);
 
-    /** Un espace inactif et son locataire (la table porte {@code tenant_id}, l'objet {@link Workspace} non). */
+    /**
+     * An inactive workspace and its tenant (the table carries {@code tenant_id}, the {@link Workspace} object does
+     * not).
+     */
     record IdleWorkspace(String tenantId, Workspace workspace) {
     }
 }

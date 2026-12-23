@@ -15,9 +15,9 @@ describe('isTerminal', () => {
     'COMPLETE',
   ])('%s est terminal', (status) => expect(isTerminal(status)).toBe(true));
 
-  it.each(['running', 'started', 'pending', 'queued', 'retrying', 'inconnu'])('%s ne l’est pas', (status) =>
+  it.each(['running', 'started', 'pending', 'queued', 'retrying', 'unknown'])('%s is not', (status) =>
     expect(isTerminal(status)).toBe(false),
   );
 
-  it('sans statut, le run est encore suivi', () => expect(isTerminal(undefined)).toBe(false));
+  it('without a status, the run is still followed', () => expect(isTerminal(undefined)).toBe(false));
 });

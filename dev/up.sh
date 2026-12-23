@@ -1,26 +1,27 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# graal ENTIER sur le poste, en une commande, avec Docker seulement.
+# The WHOLE of graal on the workstation, in one command, with Docker only.
 #
-#   dev/up.sh            dépendances + bootstrap Keycloak + build + démarrage + contrôle
-#   dev/up.sh --no-build ne reconstruit pas les images (graal-api:compose, graal-console:compose…)
-#   dev/up.sh --down     arrête tout (les volumes restent : bases, realm, objets S3)
-#   dev/up.sh --reset    arrête tout ET supprime les volumes (perd bases, realm, S3, secrets dev/.env gardés)
+#   dev/up.sh            dependencies + Keycloak bootstrap + build + startup + check
+#   dev/up.sh --no-build does not rebuild the images (graal-api:compose, graal-console:compose…)
+#   dev/up.sh --down     stops everything (the volumes stay: databases, realm, S3 objects)
+#   dev/up.sh --reset    stops everything AND deletes the volumes (loses databases, realm, S3; dev/.env
+#                        secrets kept)
 #
-# Prérequis : Docker (moteur ≥ 24 avec compose v2 et BuildKit), bash ≥ 4 (macOS : celui de Homebrew),
+# Prerequisites: Docker (engine ≥ 24 with compose v2 and BuildKit), bash ≥ 4 (macOS: the Homebrew one),
 # curl, jq, openssl.
-# Ni JDK, ni Maven, ni Node, ni pnpm, ni helm, ni k3d : l'API, la console et le moteur low-code sont
-# COMPILÉS dans leur image (dev/app/*.Dockerfile, lowcode/Dockerfile).
+# No JDK, Maven, Node, pnpm, helm or k3d: the API, the console and the low-code engine are
+# COMPILED in their image (dev/app/*.Dockerfile, lowcode/Dockerfile).
 #
-# Ce que ça monte (dev/compose.yaml, profil `app`) :
+# What it brings up (dev/compose.yaml, `app` profile):
 #   Postgres, Keycloak (realm `admin`), SeaweedFS (S3), Mailpit, graal-api, low-code, console,
-#   et une passerelle nginx qui joue l'Ingress du chart : http://localhost:${GRAAL_APP_PORT:-8090}.
-# Ce que ça NE monte PAS : Kubernetes. Runs, espaces de travail et entrepôts gérés demandent k3d
-# (dev/k3d/up.sh) et dev/api-image.sh — voir dev/CLAUDE.md.
+#   and an nginx gateway that plays the chart's Ingress: http://localhost:${GRAAL_APP_PORT:-8090}.
+# What it does NOT bring up: Kubernetes. Runs, workspaces and managed warehouses need k3d
+# (dev/k3d/up.sh) and dev/api-image.sh — see dev/CLAUDE.md.
 #
-# Proxy d'entreprise qui intercepte TLS : GRAAL_BUILD_CA_FILE=<PEM de son autorité> dans dev/.env.
-# Idempotent : se relance sans dégât ; les secrets déjà dans dev/.env sont réutilisés.
-# Sur le poste PARTAGÉ (règle des verrous, dev/CLAUDE.md) : dev/verrou.sh lourd+pile-a 45m -- dev/up.sh
+# Corporate proxy that intercepts TLS: GRAAL_BUILD_CA_FILE=<PEM of its CA> in dev/.env.
+# Idempotent: can be rerun without damage; the secrets already in dev/.env are reused.
+# On the SHARED workstation (lock rule, dev/CLAUDE.md): dev/lock.sh heavy+stack-a 45m -- dev/up.sh
 set -euo pipefail
 # shellcheck source=lib/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
@@ -32,139 +33,139 @@ for arg in "$@"; do
     --down) MODE=down ;;
     --reset) MODE=reset ;;
     -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
-    *) die "argument inconnu : $arg (voir --help)" ;;
+    *) die "unknown argument: $arg (see --help)" ;;
   esac
 done
 
 need docker curl jq openssl
-docker compose version >/dev/null 2>&1 || die "docker compose v2 introuvable (plugin « docker compose », pas l'ancien docker-compose)"
-docker info >/dev/null 2>&1 || die "le démon Docker ne répond pas (Docker Desktop lancé ? utilisateur dans le groupe docker ?)"
+docker compose version >/dev/null 2>&1 || die "docker compose v2 not found ('docker compose' plugin, not the old docker-compose)"
+docker info >/dev/null 2>&1 || die "the Docker daemon does not respond (Docker Desktop started? user in the docker group?)"
 
 app() { compose --profile app "$@"; }
 
 case "$MODE" in
-  down)  app down; log "pile arrêtée (volumes conservés)"; exit 0 ;;
-  reset) app down -v; log "pile arrêtée, volumes supprimés (dev/.env conservé)"; exit 0 ;;
+  down)  app down; log "stack stopped (volumes kept)"; exit 0 ;;
+  reset) app down -v; log "stack stopped, volumes deleted (dev/.env kept)"; exit 0 ;;
 esac
 
 APP_PORT="$(setting GRAAL_APP_PORT 8090)"
 API_PORT="$(setting GRAAL_APP_API_PORT 8080)"
 APP_URL="http://localhost:$APP_PORT"
 
-# ── 0. Ports : on refuse plutôt que d'écraser (dev/CLAUDE.md, « Ports ») ─────────────────────────
-# Un port déjà tenu par un conteneur de CE projet est normal (relance) ; tenu par autre chose, on
-# s'arrête en disant quelle variable de dev/.env le déplace. Test par une connexion TCP de bash
-# (`/dev/tcp`), pas par `ss` : absent de bien des postes (et de macOS), il rendait le contrôle muet.
-port_libre() { # <port> <variable>
+# ── 0. Ports: we refuse rather than overwrite (dev/CLAUDE.md, "Ports") ───────────────────────────
+# A port already held by a container of THIS project is normal (rerun); held by something else, we
+# stop and say which dev/.env variable moves it. Test with a bash TCP connection
+# (`/dev/tcp`), not with `ss`: absent from many workstations (and from macOS), it made the check silent.
+free_port() { # <port> <variable>
   local port="$1" var="$2"
-  # Sur 127.0.0.1, une connexion aboutit ou est refusée aussitôt : pas besoin de `timeout`.
+  # On 127.0.0.1, a connection succeeds or is refused immediately: no need for `timeout`.
   bash -c "exec 3<>/dev/tcp/127.0.0.1/$port" 2>/dev/null || return 0
   grep -q ":$port->" <<<"$(docker ps --filter label=com.docker.compose.project=graal-dev --format '{{.Ports}}')" && return 0
-  die "port $port déjà pris par un autre service du poste — poser $var=<autre port> dans dev/.env (modèle : dev/.env.example)"
+  die "port $port already taken by another service of the workstation — set $var=<other port> in dev/.env (template: dev/.env.example)"
 }
-port_libre "$(setting GRAAL_PG_PORT 5432)" GRAAL_PG_PORT
-port_libre "$(setting GRAAL_KC_PORT 8089)" GRAAL_KC_PORT
-port_libre "$(setting GRAAL_S3_PORT 8333)" GRAAL_S3_PORT
-port_libre "$(setting GRAAL_MAILPIT_UI_PORT 8025)" GRAAL_MAILPIT_UI_PORT
-port_libre "$(setting GRAAL_MAILPIT_SMTP_PORT 1025)" GRAAL_MAILPIT_SMTP_PORT
-port_libre "$APP_PORT" GRAAL_APP_PORT
-port_libre "$API_PORT" GRAAL_APP_API_PORT
+free_port "$(setting GRAAL_PG_PORT 5432)" GRAAL_PG_PORT
+free_port "$(setting GRAAL_KC_PORT 8089)" GRAAL_KC_PORT
+free_port "$(setting GRAAL_S3_PORT 8333)" GRAAL_S3_PORT
+free_port "$(setting GRAAL_MAILPIT_UI_PORT 8025)" GRAAL_MAILPIT_UI_PORT
+free_port "$(setting GRAAL_MAILPIT_SMTP_PORT 1025)" GRAAL_MAILPIT_SMTP_PORT
+free_port "$APP_PORT" GRAAL_APP_PORT
+free_port "$API_PORT" GRAAL_APP_API_PORT
 
-# ── 1. Dépendances ────────────────────────────────────────────────────────────────────────────────
-log "dépendances (Postgres, Keycloak, SeaweedFS, Mailpit)…"
+# ── 1. Dependencies ───────────────────────────────────────────────────────────────────────────────
+log "dependencies (Postgres, Keycloak, SeaweedFS, Mailpit)…"
 compose up -d --wait
 
-# ── 2. Keycloak : secrets, mot de passe de platform-admin, origine de la console → dev/.env ──────
-# --direct-grants : seed, smoke et MCP prennent un jeton d'utilisateur sans navigateur (DEV SEULEMENT).
+# ── 2. Keycloak: secrets, platform-admin password, console origin → dev/.env ─────────────────────
+# --direct-grants: seed, smoke test and MCP take a user token without a browser (DEV ONLY).
 "$DEV_DIR/keycloak/bootstrap.sh" --direct-grants
 
-# ── 3. Les deux clés que graal-api exige au démarrage, créées UNE fois ──────────────────────────
-# GRAAL_SECRETS_SALT_KEY scelle les secrets des locataires (ADR 0015) : la régénérer rend illisible
-# tout ce qui a été scellé. Même règle que dev/api-image.sh, même emplacement : dev/.env.
+# ── 3. The two keys graal-api requires at startup, created ONCE ─────────────────────────────────
+# GRAAL_SECRETS_SALT_KEY seals the tenants' secrets (ADR 0015): regenerating it makes
+# everything that was sealed unreadable. Same rule as dev/api-image.sh, same location: dev/.env.
 if [ -z "$(env_get GRAAL_SECRETS_SALT_KEY)" ]; then
   env_set GRAAL_SECRETS_SALT_KEY "$(openssl rand -hex 16)"
-  log "sel de chiffrement généré une fois → dev/.env (GRAAL_SECRETS_SALT_KEY)"
+  log "encryption salt generated once → dev/.env (GRAAL_SECRETS_SALT_KEY)"
 fi
 if [ -z "$(env_get GRAAL_ALTCHA_HMAC_KEY)" ]; then
   env_set GRAAL_ALTCHA_HMAC_KEY "$(openssl rand -hex 32)"
-  log "clé du défi ALTCHA générée une fois → dev/.env (GRAAL_ALTCHA_HMAC_KEY)"
+  log "ALTCHA challenge key generated once → dev/.env (GRAAL_ALTCHA_HMAC_KEY)"
 fi
 
-# ── 4. graal : build (premier passage : quelques minutes, puis le cache Maven/pnpm sert) ────────
+# ── 4. graal: build (first pass: a few minutes, then the Maven/pnpm cache is used) ──────────────
 if [ "$BUILD" -eq 1 ]; then
-  # Proxy d'entreprise qui intercepte TLS : son autorité, passée aux builds en secret (dev/compose.yaml,
-  # `build_ca`). Une variable d'environnement est plafonnée à 128 Kio sous Linux : l'AC du proxy seule,
-  # pas un paquet complet d'autorités (~200 Kio).
+  # Corporate proxy that intercepts TLS: its CA, passed to the builds as a secret (dev/compose.yaml,
+  # `build_ca`). An environment variable is capped at 128 KiB on Linux: the proxy CA alone,
+  # not a full CA bundle (~200 KiB).
   CA_FILE="$(setting GRAAL_BUILD_CA_FILE "")"
   if [ -n "$CA_FILE" ]; then
-    [ -r "$CA_FILE" ] || die "GRAAL_BUILD_CA_FILE=$CA_FILE illisible"
-    grep -q 'BEGIN CERTIFICATE' "$CA_FILE" || die "GRAAL_BUILD_CA_FILE=$CA_FILE n'est pas un PEM de certificats"
+    [ -r "$CA_FILE" ] || die "GRAAL_BUILD_CA_FILE=$CA_FILE unreadable"
+    grep -q 'BEGIN CERTIFICATE' "$CA_FILE" || die "GRAAL_BUILD_CA_FILE=$CA_FILE is not a PEM of certificates"
     [ "$(wc -c < "$CA_FILE")" -le 100000 ] \
-      || die "GRAAL_BUILD_CA_FILE=$CA_FILE dépasse 100 Ko : n'y mettre que l'autorité du proxy, pas un paquet complet"
+      || die "GRAAL_BUILD_CA_FILE=$CA_FILE exceeds 100 KB: put only the proxy CA in it, not a full bundle"
     GRAAL_BUILD_CA="$(cat "$CA_FILE")"; export GRAAL_BUILD_CA
-    # BuildKit ne hache pas le contenu d'un secret : l'empreinte, elle, invalide la couche de l'autorité.
+    # BuildKit does not hash the content of a secret: the fingerprint, for its part, invalidates the CA layer.
     GRAAL_BUILD_CA_SHA="$(sha256sum < "$CA_FILE" | cut -d' ' -f1)"; export GRAAL_BUILD_CA_SHA
-    log "autorité TLS supplémentaire des builds : $CA_FILE ($(grep -c 'BEGIN CERTIFICATE' "$CA_FILE") certificat(s))"
+    log "additional TLS CA for the builds: $CA_FILE ($(grep -c 'BEGIN CERTIFICATE' "$CA_FILE") certificate(s))"
   fi
-  log "construction des images graal-api, graal-lowcode, graal-console (le premier build télécharge les dépendances)…"
+  log "building the graal-api, graal-lowcode, graal-console images (the first build downloads the dependencies)…"
   app build
 fi
-log "démarrage de graal (premier démarrage : migrations Liquibase des 10 schémas)…"
+log "starting graal (first startup: Liquibase migrations of the 10 schemas)…"
 if ! app up -d --wait --wait-timeout 600; then
   app ps -a
   app logs --tail 60 api
-  die "graal n'est pas prêt — état des conteneurs et journal de l'API ci-dessus (docker compose -f dev/compose.yaml --profile app logs <service>)"
+  die "graal is not ready — container state and API log above (docker compose -f dev/compose.yaml --profile app logs <service>)"
 fi
-# `--wait` ne suffit pas quand l'API ou la console sont RECRÉÉES (image reconstruite) : la passerelle,
-# elle, n'a pas bougé et reste « healthy » sur ses sondes d'avant, donc `--wait` rend la main pendant
-# que les nouveaux conteneurs démarrent (mesuré le 2026-11-04 : contrôle (b) rouge, API prête 20 s plus
-# tard). On attend donc ce qu'un utilisateur verrait : la readiness du chart sur le port de l'API (la
-# passerelle ne route pas l'actuator) ET la console servie à travers la passerelle.
-# La passerelle est redémarrée à chaque passage (nginx, ~1 s) : un changement de dev/app/gateway.conf
-# n'est relu qu'au démarrage de nginx, et `up` ne recrée pas un conteneur pour le CONTENU d'un fichier
-# monté. Sans ça, un poste qui tire un correctif de la passerelle garde l'ancienne configuration.
+# `--wait` is not enough when the API or the console are RE-CREATED (image rebuilt): the gateway,
+# for its part, did not move and stays "healthy" on its earlier probes, so `--wait` returns while
+# the new containers are starting (measured on 2026-11-04: check (b) red, API ready 20 s
+# later). So we wait for what a user would see: the chart's readiness on the API port (the
+# gateway does not route the actuator) AND the console served through the gateway.
+# The gateway is restarted at every pass (nginx, ~1 s): a change to dev/app/gateway.conf
+# is only reread at nginx startup, and `up` does not re-create a container for the CONTENT of a
+# mounted file. Without this, a workstation that pulls a gateway fix keeps the old configuration.
 app restart gateway >/dev/null
-pret() {
+ready() {
   [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://localhost:$API_PORT/actuator/health/readiness" || true)" = 200 ] \
     && grep -qi '<html' <<<"$(curl -sf --max-time 3 "$APP_URL/" || true)"
 }
-for _ in $(seq 1 150); do pret && break; sleep 2; done
-pret || {
+for _ in $(seq 1 150); do ready && break; sleep 2; done
+ready || {
   app ps -a
   app logs --tail 40 api
   app logs --tail 20 gateway
-  die "API (readiness) ou console (à travers la passerelle) pas prêtes après 300 s — journaux ci-dessus"
+  die "API (readiness) or console (through the gateway) not ready after 300 s — logs above"
 }
 
-# ── 5. Contrôles : ce que fait un utilisateur, pas un « up » de conteneur ────────────────────────
-# Corps lus dans une variable puis testés : `curl | grep -q` sous `pipefail` échoue au hasard
-# (grep sort au premier motif, curl prend un SIGPIPE).
-# (a) la console est servie par la passerelle, avec sa configuration d'exécution ;
+# ── 5. Checks: what a user does, not a container "up" ────────────────────────────────────────────
+# Bodies read into a variable then tested: `curl | grep -q` under `pipefail` fails at random
+# (grep exits at the first match, curl takes a SIGPIPE).
+# (a) the console is served by the gateway, with its runtime configuration;
 body="$(curl -sf --max-time 5 "$APP_URL/" || true)"
-grep -qi '<html' <<<"$body" || die "la passerelle ne sert pas la console sur $APP_URL/"
+grep -qi '<html' <<<"$body" || die "the gateway does not serve the console on $APP_URL/"
 body="$(curl -sf --max-time 5 "$APP_URL/env.js" || true)"
-grep -qF "oidcBaseUrl: '$(kc_url)'" <<<"$body" || die "env.js de la console ne pointe pas vers $(kc_url)"
-# (b) la page de connexion trouve le realm du locataire plateforme (route publique) ;
+grep -qF "oidcBaseUrl: '$(kc_url)'" <<<"$body" || die "the console's env.js does not point to $(kc_url)"
+# (b) the login page finds the realm of the platform tenant (public route);
 body="$(curl -sf --max-time 10 "$APP_URL/api/v1/tenants/graal-admin?attribute=realm" || true)"
 grep -q admin <<<"$body" \
-  || die "GET /api/v1/tenants/graal-admin?attribute=realm ne rend pas le realm « admin » à travers la passerelle"
-# (c) un VRAI jeton d'utilisateur (platform-admin) ouvre une route privée à travers la passerelle.
+  || die "GET /api/v1/tenants/graal-admin?attribute=realm does not return the 'admin' realm through the gateway"
+# (c) a REAL user token (platform-admin) opens a private route through the gateway.
 TOKEN="$(user_token admin graal-ui platform-admin "$(env_get PLATFORM_ADMIN_PASSWORD)")"
-[ -n "$TOKEN" ] || die "pas de jeton pour admin/platform-admin (dev/keycloak/bootstrap.sh --direct-grants ?)"
+[ -n "$TOKEN" ] || die "no token for admin/platform-admin (dev/keycloak/bootstrap.sh --direct-grants?)"
 code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Authorization: Bearer $TOKEN" \
   -H 'X-Tenant: graal-admin' -H 'Accept: application/vnd.graal.systems.v1.tenant+json' "$APP_URL/api/v1/tenants")"
-[ "$code" = 200 ] || die "GET /api/v1/tenants en platform-admin → $code (attendu 200)"
-log "ok  console servie, realm résolu, jeton platform-admin accepté (GET /api/v1/tenants → 200)"
+[ "$code" = 200 ] || die "GET /api/v1/tenants as platform-admin → $code (expected 200)"
+log "ok  console served, realm resolved, platform-admin token accepted (GET /api/v1/tenants → 200)"
 
 cat <<EOF
 
-${C_GREEN}graal est prêt.${C_OFF}
+${C_GREEN}graal is ready.${C_OFF}
   Console      $APP_URL
-  Connexion    utilisateur ${C_BOLD}platform-admin${C_OFF}, mot de passe : grep PLATFORM_ADMIN_PASSWORD dev/.env
+  Sign-in      user ${C_BOLD}platform-admin${C_OFF}, password: grep PLATFORM_ADMIN_PASSWORD dev/.env
   API          http://localhost:$API_PORT/api/v1   (actuator : /actuator/health)
-  Keycloak     $(kc_url)/admin   (admin du realm master : KC_ADMIN_USER / KC_ADMIN_PASSWORD, défaut admin/admin)
+  Keycloak     $(kc_url)/admin   (master realm admin: KC_ADMIN_USER / KC_ADMIN_PASSWORD, default admin/admin)
   Courriels    http://localhost:$(setting GRAAL_MAILPIT_UI_PORT 8025)
-  Journaux     docker compose -f dev/compose.yaml --profile app logs -f api
-  Contrôles    dev/smoke/smoke.sh http://localhost:$API_PORT
-  Arrêt        dev/up.sh --down   ·   repartir de zéro : dev/up.sh --reset
+  Logs     docker compose -f dev/compose.yaml --profile app logs -f api
+  Checks       dev/smoke/smoke.sh http://localhost:$API_PORT
+  Stop         dev/up.sh --down   ·   start from scratch: dev/up.sh --reset
 EOF

@@ -5,15 +5,14 @@ import { ConfigError } from '../config.ts';
 import type { ToolContext } from '../tools/types.ts';
 
 /**
- * Le modèle des agents intégrés : la passerelle LLM de graal (`POST /llm/v1/chat/completions`,
- * format OpenAI avec `tools` / `tool_calls`), appelée avec le MÊME client REST et la MÊME identité
- * que les outils. Budget du projet, masquage des données personnelles, journal d'usage et politique
- * de l'agent s'appliquent donc aussi aux appels du modèle.
+ * The model of the built-in agents: graal's LLM gateway (`POST /llm/v1/chat/completions`,
+ * OpenAI format with `tools` / `tool_calls`), called with the SAME REST client and the SAME identity
+ * as the tools. Project budget, personal data masking, usage log and agent policy therefore also
+ * apply to the model calls.
  *
- * `GRAAL_AGENT_LLM_URL` remplace la passerelle par un serveur compatible OpenAI **sur la boucle
- * locale seulement** (ex. un Ollama de poste, `http://127.0.0.1:11435/v1`) : c'est un banc d'essai,
- * pas un mode de production — il contourne budget, masquage et journal. Une adresse hors loopback est
- * refusée.
+ * `GRAAL_AGENT_LLM_URL` replaces the gateway with an OpenAI-compatible server **on local loopback
+ * only** (e.g. a workstation Ollama, `http://127.0.0.1:11435/v1`): it is a test bench, not a
+ * production mode — it bypasses budget, masking and log. A non-loopback address is refused.
  */
 
 export type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } };
@@ -47,7 +46,7 @@ export type ChatReply = {
 };
 
 export type LlmTransport = {
-  /** `gateway` : la passerelle graal ; `direct` : un serveur local (banc d'essai). */
+  /** `gateway`: the graal gateway; `direct`: a local server (test bench). */
   kind: 'gateway' | 'direct';
   target: string;
   complete: (request: ChatRequest) => Promise<ChatReply>;
@@ -74,7 +73,7 @@ function text(content: unknown): string {
   return '';
 }
 
-/** `tool_calls` normalisés : `arguments` toujours en chaîne JSON, un identifiant toujours présent. */
+/** Normalized `tool_calls`: `arguments` always a JSON string, an identifier always present. */
 export function normalizeToolCalls(raw: unknown): ToolCall[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((call, index) => {
@@ -110,7 +109,7 @@ export function toReply(data: RawCompletion | undefined): ChatReply {
   };
 }
 
-/** La passerelle graal, sous l'identité de la session (même client que les outils). */
+/** The graal gateway, under the session's identity (same client as the tools). */
 export function gatewayTransport(context: ToolContext, projectId: string): LlmTransport {
   return {
     kind: 'gateway',
@@ -129,17 +128,17 @@ export function gatewayTransport(context: ToolContext, projectId: string): LlmTr
   };
 }
 
-/** Un serveur compatible OpenAI sur la boucle locale (banc d'essai, `GRAAL_AGENT_LLM_URL`). */
+/** An OpenAI-compatible server on local loopback (test bench, `GRAAL_AGENT_LLM_URL`). */
 export function directTransport(baseUrl: string, apiKey?: string): LlmTransport {
   let url: URL;
   try {
     url = new URL(baseUrl);
   } catch {
-    throw new ConfigError(`GRAAL_AGENT_LLM_URL invalide : ${baseUrl}`);
+    throw new ConfigError(`Invalid GRAAL_AGENT_LLM_URL: ${baseUrl}`);
   }
   if (!LOOPBACK.has(url.hostname)) {
     throw new ConfigError(
-      `GRAAL_AGENT_LLM_URL=${baseUrl} est refusée : hors de la boucle locale, le modèle d'un agent passe par la passerelle graal (budget, masquage, journal).`,
+      `GRAAL_AGENT_LLM_URL=${baseUrl} is refused: outside the loopback, an agent’s model goes through the graal gateway (budget, masking, log).`,
     );
   }
   const endpoint = `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
@@ -161,7 +160,7 @@ export function directTransport(baseUrl: string, apiKey?: string): LlmTransport 
       try {
         body = raw ? (JSON.parse(raw) as unknown) : undefined;
       } catch {
-        /* corps non JSON : gardé en texte */
+        /* non-JSON body: kept as text */
       }
       if (!response.ok) {
         throw new ApiError(
@@ -176,7 +175,7 @@ export function directTransport(baseUrl: string, apiKey?: string): LlmTransport 
   };
 }
 
-/** La passerelle, sauf banc d'essai local explicitement demandé. */
+/** The gateway, unless a local test bench is explicitly requested. */
 export function resolveTransport(
   context: ToolContext,
   projectId: string,

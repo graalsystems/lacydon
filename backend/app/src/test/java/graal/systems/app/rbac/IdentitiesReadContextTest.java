@@ -24,10 +24,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Comptes de service et fournisseurs d'identité (2026-10-05, dette MOYENNE du balayage des lectures) : tout
- * membre les lisait. Désormais une identité se lit par qui peut la lire, l'utiliser ou la modifier (un droit
- * porté par le locataire vaut pour toutes) ; un fournisseur d'identité à /tenant/admin ou
- * /identity-provider/read. Sinon : absente de la liste, 404 à l'unité.
+ * Service accounts and identity providers (2026-10-05, MEDIUM debt of the read sweep): any
+ * member read them. From now on an identity is read by whoever can read, use or modify it (a permission
+ * carried by the tenant applies to all); an identity provider by /tenant/admin or
+ * /identity-provider/read. Otherwise: absent from the list, 404 individually.
  */
 class IdentitiesReadContextTest extends FullContextTest {
 
@@ -36,14 +36,14 @@ class IdentitiesReadContextTest extends FullContextTest {
     static final String IDP = "bal-idp";
 
     private final String caroleUsesTheIdentity = "ra-carole-" + UUID.randomUUID();
-    private final String otherIdentity = "id-autre-" + UUID.randomUUID();
+    private final String otherIdentity = "id-other-" + UUID.randomUUID();
 
     @BeforeEach
     void seed() throws Exception {
         FullContext.seedTwoTenants();
         assertThat(RealResources.seed()).as("fixtures").isEmpty();
         FullContext.sql("insert into s_iam.identity(id, tenant_id, type, name, description, secret, created, updated, labels, metadata, locked) values "
-                + "('" + this.otherIdentity + "', '" + FullContext.TENANT_A + "', 'internal', 'autre', 'autre', null, now(), now(), '{}', '{}', false)");
+                + "('" + this.otherIdentity + "', '" + FullContext.TENANT_A + "', 'internal', 'other', 'other', null, now(), now(), '{}', '{}', false)");
     }
 
     @AfterEach
@@ -54,7 +54,7 @@ class IdentitiesReadContextTest extends FullContextTest {
 
     @AfterAll
     static void purge() throws Exception {
-        assertThat(RealResources.purge()).as("lignes du balayage non retirées").isEmpty();
+        assertThat(RealResources.purge()).as("sweep rows not removed").isEmpty();
     }
 
     private EntityExchangeResult<String> get(String subject, String uri, MediaType accept) {
@@ -64,7 +64,7 @@ class IdentitiesReadContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans affectation : aucune identité ni aucun fournisseur d'identité, 404 à l'unité")
+    @DisplayName("without an assignment: no identity and no identity provider, 404 one by one")
     void aMemberWithoutRightReadsNothing() {
         EntityExchangeResult<String> identities = get("sub-c", "/api/v1/identities", IDENTITY);
         assertThat(identities.getStatus().value()).as(identities.getResponseBody()).isEqualTo(200);
@@ -78,7 +78,7 @@ class IdentitiesReadContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("qui peut UTILISER une identité (Identity User) la voit, elle seule")
+    @DisplayName("whoever can USE an identity (Identity User) sees it, and only it")
     void anIdentityUserSeesThatIdentity() {
         FullContext.sql("insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
                 + "('" + this.caroleUsesTheIdentity + "', '" + FullContext.TENANT_A + "', '0000-0000-0000-0051', 'c7-user-c', 'user', '"
@@ -86,11 +86,11 @@ class IdentitiesReadContextTest extends FullContextTest {
         EntityExchangeResult<String> identities = get("sub-c", "/api/v1/identities", IDENTITY);
         assertThat(identities.getResponseBody()).contains(FullContext.IDENTITY_A).doesNotContain(this.otherIdentity);
         assertThat(get("sub-c", "/api/v1/identities/" + FullContext.IDENTITY_A, IDENTITY).getStatus().value()).isEqualTo(200);
-        assertThat(get("sub-c", "/api/v1/identity-providers/" + IDP, PROVIDER).getStatus().value()).as("pas les fournisseurs").isEqualTo(404);
+        assertThat(get("sub-c", "/api/v1/identity-providers/" + IDP, PROVIDER).getStatus().value()).as("not the providers").isEqualTo(404);
     }
 
     @Test
-    @DisplayName("le Tenant Administrator lit toutes les identités et tous les fournisseurs d'identité")
+    @DisplayName("the Tenant Administrator reads all identities and all identity providers")
     void theTenantAdministratorReadsAll() {
         EntityExchangeResult<String> identities = get("sub-a", "/api/v1/identities", IDENTITY);
         assertThat(identities.getResponseBody()).contains(FullContext.IDENTITY_A).contains(this.otherIdentity);
@@ -99,6 +99,6 @@ class IdentitiesReadContextTest extends FullContextTest {
         assertThat(providers.getResponseBody()).contains(IDP);
         EntityExchangeResult<String> one = get("sub-a", "/api/v1/identity-providers/" + IDP, PROVIDER);
         assertThat(one.getStatus().value()).as(one.getResponseBody()).isEqualTo(200);
-        assertThat(one.getResponseBody()).as("secret en écriture seule").doesNotContain("secret-de-balayage");
+        assertThat(one.getResponseBody()).as("write-only secret").doesNotContain("sweep-secret");
     }
 }

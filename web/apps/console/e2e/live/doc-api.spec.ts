@@ -3,23 +3,23 @@ import { expect, test, type Page } from '@playwright/test';
 import { ensureShots, shoot } from './live';
 
 /**
- * La documentation interactive servie par le VRAI graal-api (décision D3 du 2026-10-27) : Swagger UI
- * embarqué, sans CDN. Ce smoke ne passe pas par la console (son client OIDC n'admet qu'une origine) :
- * il reproduit À L'IDENTIQUE ce que fait `features/api-docs/api-docs-page.tsx` — un cadre de même
- * origine vers `/api/v1/docs`, qui reçoit la session par `postMessage` à son signal « prête » — depuis
- * une page parente servie sur l'origine de graal-api.
+ * The interactive documentation served by the REAL graal-api (decision D3 of 2026-10-27): embedded Swagger UI,
+ * without CDN. This smoke test does not go through the console (its OIDC client only accepts one origin):
+ * it reproduces EXACTLY what `features/api-docs/api-docs-page.tsx` does — a same-origin frame
+ * to `/api/v1/docs`, which receives the session through `postMessage` on its "ready" signal — from
+ * a parent page served on the graal-api origin.
  *
- * Ce qu'il prouve :
- *  - SOUVERAINETÉ : pendant le chargement de la page, du contrat et d'un « Try it out », le
- *    navigateur ne demande RIEN hors de l'origine de graal-api (police, script, validateur…) ;
- *  - la CSP de la page (`default-src 'none'`, pas d'`unsafe-eval`) ne casse pas Swagger UI : zéro
- *    erreur de console, cadre compris ;
- *  - le jeton passé par la console sert au « Try it out » (200 sur `GET /projects`) ;
- *  - sans session (lien direct, publication fermée), la page le dit et ne montre aucun contrat.
+ * What it proves:
+ *  - SOVEREIGNTY: during the loading of the page, of the contract and of a "Try it out", the
+ *    browser requests NOTHING outside the graal-api origin (font, script, validator…);
+ *  - the page's CSP (`default-src 'none'`, no `unsafe-eval`) does not break Swagger UI: zero
+ *    console error, frame included;
+ *  - the token passed by the console is used by "Try it out" (200 on `GET /projects`);
+ *  - without a session (direct link, publication closed), the page says so and shows no contract.
  *
- * Variables (jamais écrites dans un fichier) : `GRAAL_DOCS_API_ORIGIN` (ex. `http://localhost:8297`,
- * `dev/api-image.sh`), `GRAAL_DOCS_TOKEN` (jeton d'accès, ex. client `graal-seed` du realm `admin`),
- * `GRAAL_DOCS_TENANT` (défaut `graal-admin`). Sans elles, le smoke se saute.
+ * Variables (never written to a file): `GRAAL_DOCS_API_ORIGIN` (e.g. `http://localhost:8297`,
+ * `dev/api-image.sh`), `GRAAL_DOCS_TOKEN` (access token, e.g. `graal-seed` client of the `admin` realm),
+ * `GRAAL_DOCS_TENANT` (default `graal-admin`). Without them, the smoke test skips itself.
  */
 const ORIGIN = process.env['GRAAL_DOCS_API_ORIGIN'];
 const TOKEN = process.env['GRAAL_DOCS_TOKEN'];
@@ -27,11 +27,11 @@ const TENANT = process.env['GRAAL_DOCS_TENANT'] ?? 'graal-admin';
 
 test.skip(
   !ORIGIN || !TOKEN,
-  'GRAAL_DOCS_API_ORIGIN / GRAAL_DOCS_TOKEN absents : smoke live de la documentation sauté',
+  'GRAAL_DOCS_API_ORIGIN / GRAAL_DOCS_TOKEN missing: live documentation smoke skipped',
 );
 test.beforeAll(ensureShots);
 
-/** Toute requête du navigateur, page ET cadre ; et toute erreur de console. */
+/** Every browser request, page AND frame; and every console error. */
 function watch(page: Page) {
   const requests: string[] = [];
   const errors: string[] = [];
@@ -47,12 +47,12 @@ function outside(requests: string[]): string[] {
   return requests.filter((url) => !url.startsWith(`${ORIGIN}/`) && !url.startsWith('data:'));
 }
 
-test('embarquée avec la session : contrat affiché, Try it out en 200, rien hors de l’origine', async ({
+test('embedded with the session: contract displayed, Try it out returns 200, nothing outside the origin', async ({
   page,
 }) => {
   test.setTimeout(120_000);
   const { requests, errors } = watch(page);
-  // La page parente, sur l'origine de graal-api : le pendant exact de l'écran de la console.
+  // The parent page, on the graal-api origin: the exact counterpart of the console screen.
   await page.route(`${ORIGIN}/__console-parent.html`, (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -75,13 +75,13 @@ test('embarquée avec la session : contrat affiché, Try it out en 200, rien hor
   await expect(docs.locator('.swagger-ui .info .title')).toBeVisible({ timeout: 60_000 });
   expect(await docs.locator('.swagger-ui .opblock-tag').count()).toBeGreaterThan(20);
 
-  // Try it out sur GET /projects : le jeton de la « console » part, sur la même origine.
+  // Try it out on GET /projects: the "console" token is sent, on the same origin.
   await docs.locator('#operations-tag-project').click();
   const op = docs.locator('#operations-project-findProjects');
   await op.locator('.opblock-summary').click();
   await op.getByRole('button', { name: 'Try it out' }).click();
-  // Capture AVANT l'exécution : après, Swagger UI affiche la commande curl, jeton d'accès compris — une
-  // capture versionnée ne porte jamais un jeton, même expiré.
+  // Capture BEFORE execution: afterwards, Swagger UI shows the curl command, access token included — a
+  // versioned capture never carries a token, even an expired one.
   await shoot(page, 'doc-api-live-try-it-out');
   const answered = page.waitForResponse(
     (r) => r.url() === `${ORIGIN}/api/v1/projects` && r.request().method() === 'GET',
@@ -91,7 +91,7 @@ test('embarquée avec la session : contrat affiché, Try it out en 200, rien hor
   expect(response.status()).toBe(200);
   expect(response.request().headers()['authorization']).toBe(`Bearer ${TOKEN}`);
   expect(response.request().headers()['x-tenant']).toBe(TENANT);
-  // La première cellule est l'en-tête « Code » : la réponse est dans le corps du tableau.
+  // The first cell is the "Code" header: the response is in the table body.
   await expect(op.locator('.live-responses-table tbody .response-col_status').first()).toContainText('200');
 
   expect(outside(requests)).toEqual([]);
@@ -100,15 +100,17 @@ test('embarquée avec la session : contrat affiché, Try it out en 200, rien hor
   expect(errors).toEqual([]);
 });
 
-test('lien direct sans session : la page le dit, aucun contrat, rien hors de l’origine', async ({ page }) => {
+test('direct link without a session: the page says so, no contract, nothing outside the origin', async ({
+  page,
+}) => {
   const { requests, errors } = watch(page);
   const contract = page.waitForResponse((r) => r.url() === `${ORIGIN}/api/v1/docs/openapi.json`);
   await page.goto(`${ORIGIN}/api/v1/docs`);
   expect((await contract).status()).toBe(401);
   await expect(page.locator('#graal-docs-status')).toContainText('réservée aux utilisateurs connectés');
   await expect(page.locator('.swagger-ui .opblock-tag')).toHaveCount(0);
-  await shoot(page, 'doc-api-live-sans-session');
+  await shoot(page, 'doc-api-live-without-session');
   expect(outside(requests)).toEqual([]);
-  // Le seul échec de chargement : le 401 du contrat (Chromium journalise toute réponse 4xx).
+  // The only load failure: the 401 of the contract (Chromium logs every 4xx response).
   expect(errors.filter((e) => !/status of 401/u.test(e))).toEqual([]);
 });

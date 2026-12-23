@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Fabrique des événements signés (device → plateforme) et leur mise en file locale."""
+"""Builds signed events (device → platform) and puts them in the local queue."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from .store import Store
 
 
 def capacity() -> dict[str, str]:
-    """Capacité de la machine, en quantités Kubernetes. Lue sur l'hôte (``/proc``) plutôt que sur les
-    Nodes : lire les Nodes demanderait un droit cluster-scoped que l'agent n'a pas."""
+    """Machine capacity, in Kubernetes quantities. Read on the host (``/proc``) rather than on the
+    Nodes: reading the Nodes would require a cluster-scoped permission that the agent does not have."""
     cpu = str(os.cpu_count() or 1)
     memory = "0"
     try:
@@ -85,5 +85,5 @@ class Emitter:
         return self.emit(EVT_PRESENCE, self.presence_body(True))
 
     def will(self) -> bytes:
-        """Le Will MQTT : une ``presence`` ``online:false`` signée, refaite à chaque connexion (§4.2)."""
+        """The MQTT Will: a signed ``presence`` ``online:false``, remade at every connection (§4.2)."""
         return self.sealed(EVT_PRESENCE, self.presence_body(False))[1]

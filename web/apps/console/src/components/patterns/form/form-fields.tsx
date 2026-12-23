@@ -14,8 +14,8 @@ import { TEXTFILE_MAX_BYTES, visibleFields, type FieldSpec } from './field-spec'
 import type { FormApi } from './form-state';
 
 /**
- * Rendu des champs décrits par `FieldSpec[]`. Un seul endroit sait à quoi ressemble un label, une
- * erreur de champ, une paire clé/valeur ou un champ cron — donc un seul endroit à corriger.
+ * Rendering of the fields described by `FieldSpec[]`. A single place knows what a label, a
+ * field error, a key/value pair or a cron field look like — so a single place to fix.
  */
 const ERROR_KEYS = {
   required: 'patterns.form.errors.required',
@@ -38,7 +38,7 @@ const CRON_FIELD_KEYS = {
   dayOfWeek: 'patterns.form.cron.fields.dayOfWeek',
 } as const;
 
-/** Message précis d'un cron invalide : quel champ, et pourquoi. `undefined` si l'expression tient. */
+/** Precise message for an invalid cron: which field, and why. `undefined` if the expression holds. */
 function useCronMessage(): (value: unknown) => string | undefined {
   const { t } = useTranslation();
   return (value) => {
@@ -53,7 +53,7 @@ function useCronMessage(): (value: unknown) => string | undefined {
   };
 }
 
-/** Traduit une clé d'erreur émise par un schéma zod ; laisse passer tel quel un message serveur. */
+/** Translates an error key emitted by a zod schema; passes a server message through as is. */
 function useFieldErrorText(): (message: string | undefined) => string | undefined {
   const { t } = useTranslation();
   return (message) => {
@@ -77,8 +77,8 @@ function FormField({ field, form }: { field: FieldSpec; form: FormApi }) {
   const { t } = useTranslation();
   const translate = useFieldErrorText();
   const cronMessage = useCronMessage();
-  // Pour un champ cron, on remplace le message générique (« expression invalide ») par la raison
-  // précise : le champ fautif et pourquoi. Un seul message affiché, le plus utile.
+  // For a cron field, we replace the generic message ("invalid expression") with the precise
+  // reason: the faulty field and why. A single message displayed, the most useful one.
   const error =
     field.kind === 'cron'
       ? (cronMessage(form.values[field.name]) ?? translate(form.errorFor(field.name)))
@@ -228,8 +228,8 @@ function Control({
       return <TextFileControl field={field} form={form} common={common} />;
 
     case 'secret':
-      // Masqué, et jamais proposé à la saisie automatique : `new-password` empêche le navigateur de
-      // remplir le champ avec le mot de passe de session de l'utilisateur.
+      // Masked, and never offered for autofill: `new-password` prevents the browser from
+      // filling the field with the user's session password.
       return (
         <Input
           {...common}
@@ -256,9 +256,9 @@ function Control({
 }
 
 /**
- * Texte en chasse fixe + import d'un fichier lu par le navigateur (`File.text()`). Le contenu ne va
- * que dans l'état du formulaire : ni journal, ni stockage. Correcteur et saisie automatique coupés —
- * un kubeconfig porte des identifiants.
+ * Monospaced text + import of a file read by the browser (`File.text()`). The content only goes
+ * into the form state: neither log nor storage. Spell checker and autofill off —
+ * a kubeconfig carries credentials.
  */
 function TextFileControl({
   field,
@@ -300,7 +300,7 @@ function TextFileControl({
         onChange={async (event) => {
           const input = event.currentTarget;
           const file = input.files?.[0];
-          // Réarmé tout de suite : réimporter le même fichier doit redéclencher `change`.
+          // Re-armed right away: re-importing the same file must trigger `change` again.
           input.value = '';
           if (!file) return;
           if (file.size > TEXTFILE_MAX_BYTES) {
@@ -380,12 +380,12 @@ const CRON_PRESETS = [
 ] as const;
 
 /**
- * Paires clé/valeur (labels, variables d'environnement, `--conf`). La valeur du formulaire reste un
- * `Record<string, string>` ; les LIGNES vivent ici, pour qu'une paire en cours de saisie (clé vide,
- * clé en double) reste affichée : « Ajouter une entrée » n'ajoutait rien quand la ligne vide était
- * filtrée du `Record` aussitôt poussée. Une ligne à clé vide n'est jamais émise ; une clé répétée
- * garde la dernière valeur. Si le `Record` change hors d'ici (réinitialisation après enregistrement),
- * les lignes repartent de lui.
+ * Key/value pairs (labels, environment variables, `--conf`). The form value remains a
+ * `Record<string, string>`; the ROWS live here, so that a pair being typed (empty key,
+ * duplicate key) stays displayed: "Add an entry" added nothing when the empty row was
+ * filtered out of the `Record` as soon as it was pushed. A row with an empty key is never emitted; a repeated key
+ * keeps the last value. If the `Record` changes from outside (reset after save),
+ * the rows start again from it.
  */
 function KeyValueControl({ field, form }: { field: FieldSpec; form: FormApi }) {
   const { t } = useTranslation();
@@ -446,9 +446,9 @@ const sameRecord = (left: Record<string, string>, right: Record<string, string>)
 };
 
 /**
- * Liste de valeurs. Avec `options`, chaque entrée se CHOISIT (les bibliothèques d'un job : un nom de
- * fichier affiché, une clé envoyée) ; une valeur absente des options reste affichée telle quelle, pour
- * ne rien perdre d'un job créé ailleurs.
+ * List of values. With `options`, each entry is CHOSEN (the libraries of a job: a file
+ * name displayed, a key sent); a value absent from the options stays displayed as is, so as
+ * to lose nothing of a job created elsewhere.
  */
 function ListControl({ field, form }: { field: FieldSpec; form: FormApi }) {
   const { t } = useTranslation();
@@ -518,10 +518,10 @@ function ListControl({ field, form }: { field: FieldSpec; form: FormApi }) {
 }
 
 /**
- * Lignes à colonnes fixes (`rows`) : une grille de contrôles, une ligne par entrée, chaque cellule
- * nommée « <colonne>, ligne <n> » pour un lecteur d'écran. La valeur du formulaire est la liste des
- * lignes telles quelles (`Record<string, string>[]`) ; `max` borne l'ajout. Un choix dont la valeur en
- * place est absente des options la garde (une connexion retirée du catalogue ne disparaît pas à l'envoi).
+ * Rows with fixed columns (`rows`): a grid of controls, one row per entry, each cell
+ * named "<column>, row <n>" for a screen reader. The form value is the list of
+ * rows as is (`Record<string, string>[]`); `max` bounds additions. A choice whose current
+ * value is absent from the options keeps it (a connection removed from the catalog does not vanish on submit).
  */
 function RowsControl({
   field,

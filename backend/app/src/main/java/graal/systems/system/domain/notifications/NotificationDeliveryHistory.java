@@ -18,23 +18,23 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * L'historique d'envoi des alertes (2026-10-19) et sa métrique.
+ * The send history of alerts (2026-10-19) and its metric.
  *
- * <p><b>Métrique.</b> Elle n'est plus comptée ici mais par les processeurs, à la source
- * ({@link NotificationDeliveries}, {@code GraalMeter.NOTIFICATIONS_DELIVERIES}) : une alerte sans job ni
- * workflow, un canal non servi ou sans SMTP ({@code unsupported}) n'ont pas de ligne d'historique.
+ * <p><b>Metric.</b> It is no longer counted here but by the processors, at the source
+ * ({@link NotificationDeliveries}, {@code GraalMeter.NOTIFICATIONS_DELIVERIES}): an alert without a job or
+ * workflow, an unserved channel or one without SMTP ({@code unsupported}) have no history row.
  *
- * <p><b>Rétention.</b> Tenue à l'écriture : les envois de plus de
- * {@code graal.notifications.deliveries.retention} (30 jours) et, par job ou workflow, au-delà des
- * {@code graal.notifications.deliveries.max-per-source} (200) plus récents sont supprimés.
+ * <p><b>Retention.</b> Enforced on write: sends older than
+ * {@code graal.notifications.deliveries.retention} (30 days) and, per job or workflow, beyond the
+ * {@code graal.notifications.deliveries.max-per-source} (200) most recent are deleted.
  *
- * <p>Un échec d'écriture de l'historique ne fait jamais échouer l'envoi : il est journalisé.
+ * <p>A failure to write the history never makes the send fail: it is logged.
  */
 @Slf4j
 @Service
 public class NotificationDeliveryHistory {
 
-    /** Une page d'historique : la console n'en montre que les derniers. */
+    /** A page of history: the console only shows the latest ones. */
     static final int READ_LIMIT = 50;
 
     private final NotificationDeliveryRepositoryAdapter repository;
@@ -53,8 +53,8 @@ public class NotificationDeliveryHistory {
     }
 
     /**
-     * Le squelette d'un envoi, tiré de l'alerte ({@link AlertPayload}) : la source (job ou workflow),
-     * le run et l'événement. {@code null} si l'alerte ne nomme pas sa source.
+     * The skeleton of a send, drawn from the alert ({@link AlertPayload}): the source (job or workflow),
+     * the run and the event. {@code null} if the alert does not name its source.
      */
     public static NotificationDelivery of(Map<String, Object> payload, String type, String notificationId) {
         Object job = payload.get("job_id");
@@ -74,7 +74,7 @@ public class NotificationDeliveryHistory {
         return d;
     }
 
-    /** Compte l'envoi, puis l'écrit (sans jamais échouer). */
+    /** Counts the send, then writes it (never fails). */
     public Mono<Void> record(String tenantId, NotificationDelivery delivery) {
         if (delivery == null) {
             return Mono.empty();
@@ -89,12 +89,12 @@ public class NotificationDeliveryHistory {
         delivery.setDestination(StringUtils.abbreviate(delivery.getDestination(), 512));
         return Mono.defer(() -> this.repository.record(tenantId, delivery, delivery.getCreated().minus(this.retention), this.maxPerSource))
                 .onErrorResume(e -> {
-                    log.error("Envoi d'alerte {} non écrit dans l'historique : {}", delivery.getEvent(), e.getMessage());
+                    log.error("Alert delivery {} not written to the history: {}", delivery.getEvent(), e.getMessage());
                     return Mono.empty();
                 });
     }
 
-    /** Les derniers envois d'un job ou d'un workflow, du plus récent au plus ancien. Le DROIT est vérifié par l'appelant. */
+    /** The latest sends of a job or a workflow, most recent first. The PERMISSION is checked by the caller. */
     public Flux<NotificationDelivery> find(String tenantId, String kind, String sourceId) {
         return this.repository.findBySource(tenantId, kind, sourceId, READ_LIMIT);
     }

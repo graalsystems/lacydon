@@ -26,9 +26,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La file des purges sur un VRAI PostgreSQL (changelog {@code job-updates-2026-11-12-iceberg-table-purge}) et la boucle
- * qui la vide (ADR 0117, #446) : une purge par pas, jamais deux à la fois pour un locataire (deux « répliques »), un
- * échec reprend plus tard, un refus ou trop d'échecs l'abandonnent.
+ * The purge queue on a REAL PostgreSQL (changelog {@code job-updates-2026-11-12-iceberg-table-purge}) and the loop
+ * that empties it (ADR 0117, #446): one purge per step, never two at once for a tenant (two "replicas"), a
+ * failure is retried later, a refusal or too many failures abandon it.
  */
 class IcebergPurgeWorkerOnPostgresTest {
 
@@ -51,7 +51,7 @@ class IcebergPurgeWorkerOnPostgresTest {
         return client.sql("select * from s_system.iceberg_table_purge where id = :id").bind("id", id).fetch().one().block();
     }
 
-    /** Un purgeur dont l'accès S3 est remplacé : il rend ce qu'on lui dit, ou échoue. */
+    /** A purger whose S3 access is replaced: it returns what it is told to, or fails. */
     private static final class ScriptedPurger extends IcebergTablePurger {
         final List<String> purged = new CopyOnWriteArrayList<>();
         final AtomicInteger failures = new AtomicInteger();
@@ -59,7 +59,7 @@ class IcebergPurgeWorkerOnPostgresTest {
 
         ScriptedPurger() {
             super(IcebergPurgeSettings.defaults(), "lake", "", (b, r, d) -> {
-                throw new AssertionError("pas d'accès S3 dans ce test");
+                throw new AssertionError("no S3 access in this test");
             });
         }
 
@@ -85,13 +85,13 @@ class IcebergPurgeWorkerOnPostgresTest {
     }
 
     @Test
-    @DisplayName("en file, prise, effacée : la ligne passe done avec ses comptes ; rien d'autre à faire ensuite")
+    @DisplayName("queued, taken, erased: the row goes to done with its counts; nothing else to do afterwards")
     void queuedThenDone() {
         R2dbcIcebergPurgeStore store = new R2dbcIcebergPurgeStore(client);
         String id = store.enqueue("acme", "t_acme.ventes", "s3://lake/t_acme/ventes/metadata/3.metadata.json", "s3://lake/t_acme/ventes",
                 "run j/r (u)", Instant.now()).block();
-        ScriptedPurger purger = new ScriptedPurger();
-        IcebergPurgeWorker worker = new IcebergPurgeWorker(store, purger, settings(5), () -> true);
+        ScriptedPurger purgeTables = new ScriptedPurger();
+        IcebergPurgeWorker worker = new IcebergPurgeWorker(store, purgeTables, settings(5), () -> true);
 
         assertThat(worker.once().block()).extracting(IcebergPurgeStore.Purge::id).isEqualTo(id);
         Map<String, Object> r = row(id);
@@ -100,32 +100,32 @@ class IcebergPurgeWorkerOnPostgresTest {
         assertThat(r.get("skipped_objects")).isEqualTo(1L);
         assertThat(r.get("lease_until")).isNull();
         assertThat(r.get("requested_by")).isEqualTo("run j/r (u)");
-        assertThat(purger.purged).containsExactly("acme s3://lake/t_acme/ventes");
+        assertThat(purgeTables.purged).containsExactly("acme s3://lake/t_acme/ventes");
         assertThat(worker.once().block()).isNull();
     }
 
     @Test
-    @DisplayName("un locataire à la fois : sa deuxième purge attend que la première soit finie, celle d'un autre passe")
+    @DisplayName("one tenant at a time: its second purge waits until the first is finished, another tenant's passes")
     void oneAtATimePerTenant() {
         R2dbcIcebergPurgeStore a = new R2dbcIcebergPurgeStore(client);
         R2dbcIcebergPurgeStore b = new R2dbcIcebergPurgeStore(db.newDatabaseClient());
         Instant t0 = Instant.now();
         a.enqueue("acme", "t_acme.un", "s3://lake/t_acme/un/m.json", "s3://lake/t_acme/un", null, t0.minusSeconds(3)).block();
-        a.enqueue("acme", "t_acme.deux", "s3://lake/t_acme/deux/m.json", "s3://lake/t_acme/deux", null, t0.minusSeconds(2)).block();
-        a.enqueue("beta", "t_beta.trois", "s3://lake/t_beta/trois/m.json", "s3://lake/t_beta/trois", null, t0.minusSeconds(1)).block();
+        a.enqueue("acme", "t_acme.two", "s3://lake/t_acme/two/m.json", "s3://lake/t_acme/two", null, t0.minusSeconds(2)).block();
+        a.enqueue("beta", "t_beta.three", "s3://lake/t_beta/three/m.json", "s3://lake/t_beta/three", null, t0.minusSeconds(1)).block();
 
         IcebergPurgeStore.Purge first = a.claim(t0, Duration.ofMinutes(10)).block();
         IcebergPurgeStore.Purge second = b.claim(t0, Duration.ofMinutes(10)).block();
         assertThat(first.table()).isEqualTo("t_acme.un");
-        assertThat(second.table()).as("acme a déjà une purge en cours : l'autre réplique prend celle de beta").isEqualTo("t_beta.trois");
+        assertThat(second.table()).as("acme already has a purge in progress: the other replica takes beta's").isEqualTo("t_beta.three");
         assertThat(b.claim(t0, Duration.ofMinutes(10)).block()).isNull();
 
         a.complete(first.id(), t0, 1, 0).block();
-        assertThat(b.claim(t0, Duration.ofMinutes(10)).block()).extracting(IcebergPurgeStore.Purge::table).isEqualTo("t_acme.deux");
+        assertThat(b.claim(t0, Duration.ofMinutes(10)).block()).extracting(IcebergPurgeStore.Purge::table).isEqualTo("t_acme.two");
     }
 
     @Test
-    @DisplayName("bail échu (réplique morte) : la purge est reprise ; bail renouvelé : elle ne l'est pas")
+    @DisplayName("expired lease (dead replica): the purge is resumed; renewed lease: it is not")
     void expiredLeaseIsTakenOver() {
         R2dbcIcebergPurgeStore store = new R2dbcIcebergPurgeStore(client);
         Instant t0 = Instant.now();
@@ -140,24 +140,24 @@ class IcebergPurgeWorkerOnPostgresTest {
     }
 
     @Test
-    @DisplayName("échec transitoire : reprise plus tard ; refus ou trop de tentatives : failed, et plus jamais reprise")
+    @DisplayName("transient failure: retried later; refusal or too many attempts: failed, and never retried again")
     void failures() {
         R2dbcIcebergPurgeStore store = new R2dbcIcebergPurgeStore(client);
-        ScriptedPurger purger = new ScriptedPurger();
-        IcebergPurgeWorker worker = new IcebergPurgeWorker(store, purger, settings(2), () -> true);
+        ScriptedPurger purgeTables = new ScriptedPurger();
+        IcebergPurgeWorker worker = new IcebergPurgeWorker(store, purgeTables, settings(2), () -> true);
         String id = store.enqueue("acme", "t_acme.x", "s3://lake/t_acme/x/m.json", "s3://lake/t_acme/x", null, Instant.now()).block();
 
-        purger.next = new IllegalStateException("RGW injoignable");
+        purgeTables.next = new IllegalStateException("RGW unreachable");
         worker.once().block();
         Map<String, Object> r = row(id);
         assertThat(r.get("status")).isEqualTo("pending");
-        assertThat((String) r.get("last_error")).contains("RGW injoignable");
-        assertThat(worker.once().block()).as("reprise différée (1 min)").isNull();
+        assertThat((String) r.get("last_error")).contains("RGW unreachable");
+        assertThat(worker.once().block()).as("deferred retry (1 min)").isNull();
 
-        // Tentative 2 sur 2 : abandonnée.
+        // Attempt 2 of 2: abandoned.
         client.sql("update s_system.iceberg_table_purge set next_attempt_at = now() - interval '1 second' where id = :id").bind("id", id)
                 .fetch().rowsUpdated().block();
-        purger.next = new IllegalStateException("toujours injoignable");
+        purgeTables.next = new IllegalStateException("still unreachable");
         worker.once().block();
         assertThat(row(id).get("status")).isEqualTo("failed");
         client.sql("update s_system.iceberg_table_purge set next_attempt_at = now() - interval '1 second' where id = :id").bind("id", id)
@@ -165,9 +165,9 @@ class IcebergPurgeWorkerOnPostgresTest {
         assertThat(worker.once().block()).isNull();
 
         String refused = store.enqueue("acme", "t_acme.y", "s3://lake/t_other/y/m.json", "s3://lake/t_other/y", null, Instant.now()).block();
-        purger.next = new IcebergTablePurger.Refused("hors du locataire");
+        purgeTables.next = new IcebergTablePurger.Refused("outside the tenant");
         worker.once().block();
-        assertThat(row(refused).get("status")).as("refus : terminal dès la première tentative").isEqualTo("failed");
-        assertThat(purger.failures.get()).isEqualTo(3);
+        assertThat(row(refused).get("status")).as("refusal: terminal from the first attempt").isEqualTo("failed");
+        assertThat(purgeTables.failures.get()).isEqualTo(3);
     }
 }

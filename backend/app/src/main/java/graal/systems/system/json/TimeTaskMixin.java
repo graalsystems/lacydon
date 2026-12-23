@@ -20,7 +20,7 @@ import java.time.Instant;
 @JsonTypeName("time")
 public abstract class TimeTaskMixin {
 
-    // Additions du 2026-10-19 : NON_EMPTY, absentes du JSON tant qu'on ne les pose pas (ADR 0014).
+    // Additions of 2026-10-19: NON_EMPTY, absent from the JSON as long as they are not set (ADR 0014).
     @JsonProperty("duration_seconds")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private Integer durationSeconds;

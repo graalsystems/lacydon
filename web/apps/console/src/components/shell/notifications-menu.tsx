@@ -39,7 +39,7 @@ export function NotificationsMenu({
           <BellIcon />
           {unread > 0 && (
             <span
-              // Violet quand la plus récente non lue vient d'un agent : c'est le plan de l'acte 7.
+              // Purple when the most recent unread one comes from an agent: that is the shot of act 7.
               className={cn(
                 'absolute top-1 right-1 size-2 rounded-full border-2 border-surface-1',
                 notifications.find((n) => n.unread)?.kind === 'agent' ? 'bg-agent' : 'bg-signal',

@@ -12,7 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
 
-/** Un instantané Iceberg d'une table (schéma {@code TableSnapshot} du contrat). Les identifiants 64 bits en texte. */
+/** An Iceberg snapshot of a table (contract schema {@code TableSnapshot}). The 64-bit ids as text. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record TableSnapshot(@JsonProperty("snapshot_id") String snapshotId,
                             @JsonProperty("parent_id") String parentId,

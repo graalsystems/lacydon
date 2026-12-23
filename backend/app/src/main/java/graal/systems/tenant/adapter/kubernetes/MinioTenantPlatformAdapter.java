@@ -38,34 +38,34 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Ressources S3 d'un locataire sur un endpoint compatible MinIO : trois buckets
- * ({@code <id>-libraries}, {@code <id>-projects} et, depuis le 2026-10-30, {@code <id>-datalake} :
- * voir {@link TenantBuckets}), et pour chacun un utilisateur et une
- * politique qui le bornent a ce bucket. Les identifiants vont dans les metadonnees du
- * locataire, scelles par le {@link TenantSecretStore} (ADR 0015) — plus dans Vault.
+ * S3 resources of a tenant on a MinIO-compatible endpoint: three buckets
+ * ({@code <id>-libraries}, {@code <id>-projects} and, since 2026-10-30, {@code <id>-datalake}:
+ * see {@link TenantBuckets}), and for each one a user and a
+ * policy that limit it to that bucket. The credentials go into the tenant's
+ * metadata, sealed by the {@link TenantSecretStore} (ADR 0015) — no longer into Vault.
  *
- * <h2>Et quand l'endpoint n'est pas MinIO</h2>
- * <p>La boucle locale sert du S3 par SeaweedFS ({@code dev/compose.yaml}), qui parle S3 mais
- * n'implemente pas l'API d'administration MinIO ({@code /minio/admin/v3/…}). Et il ne la
- * REFUSE pas : mesure le 2026-09-25 sur le premier locataire cree, SeaweedFS a pris
- * {@code PUT /minio/admin/v3/add-canned-policy} pour un {@code PutObject} dans un bucket
- * {@code minio} qu'il a cree a la volee — trois « appels » devenus trois objets, aucune erreur,
- * et le locataire est reparti avec un utilisateur qui n'existait nulle part ({@code 403} a la
- * premiere requete signee). Un echec qui ressemble a un succes : exactement ce qu'il faut sonder.</p>
+ * <h2>And when the endpoint is not MinIO</h2>
+ * <p>The local loop serves S3 through SeaweedFS ({@code dev/compose.yaml}), which speaks S3 but
+ * does not implement the MinIO administration API ({@code /minio/admin/v3/…}). And it does not
+ * REFUSE it: measured on 2026-09-25 on the first tenant created, SeaweedFS took
+ * {@code PUT /minio/admin/v3/add-canned-policy} for a {@code PutObject} into a
+ * {@code minio} bucket that it created on the fly — three "calls" turned into three objects, no error,
+ * and the tenant left with a user that existed nowhere ({@code 403} on the
+ * first signed request). A failure that looks like a success: exactly what must be probed.</p>
  *
- * <p>D'ou deux controles POSITIFS, pas un rattrapage d'exception :</p>
+ * <p>Hence two POSITIVE checks, not an exception catch-up:</p>
  * <ol>
- *   <li><strong>avant</strong> de creer quoi que ce soit, {@code listUsers()} — un GET, qui ne
- *       cree rien : {@code 404} sur SeaweedFS ({@code Request failed with response: …}), une
- *       liste sur MinIO ;</li>
- *   <li><strong>apres</strong> avoir cree l'utilisateur, une requete S3 signee avec SES
- *       identifiants ({@code bucketExists}) : s'ils ne sont pas acceptes, ils ne valent rien.</li>
+ *   <li><strong>before</strong> creating anything, {@code listUsers()} — a GET, which
+ *       creates nothing: {@code 404} on SeaweedFS ({@code Request failed with response: …}), a
+ *       list on MinIO;</li>
+ *   <li><strong>after</strong> creating the user, an S3 request signed with THEIR
+ *       credentials ({@code bucketExists}): if they are not accepted, they are worth nothing.</li>
  * </ol>
- * <p>Dans ces deux cas, et dans ces deux cas seulement, le locataire recoit <strong>les
- * identifiants d'administration de la plateforme</strong>, et on le dit en WARN : l'isolation par
- * locataire n'est pas appliquee. Acceptable sur un poste, jamais sur une plateforme cible — qui est
- * sur Ceph ({@code CephTenantPlatformAdapter}) et n'emprunte pas ce chemin. Une erreur reseau,
- * elle, reste une erreur : on ne degrade pas l'isolation sur un timeout.</p>
+ * <p>In these two cases, and in these two cases only, the tenant receives <strong>the
+ * platform's administration credentials</strong>, and we say so as WARN: per-tenant
+ * isolation is not applied. Acceptable on a workstation, never on a target platform — which is
+ * on Ceph ({@code CephTenantPlatformAdapter}) and does not take this path. A network error,
+ * for its part, remains an error: we do not downgrade isolation on a timeout.</p>
  */
 @Slf4j
 @Service
@@ -74,7 +74,7 @@ public class MinioTenantPlatformAdapter implements TenantPlatformAdapter {
 
     static final List<String> BUCKET_PREFIXES = TenantBuckets.PREFIXES;
 
-    /** Ce que minio-admin met devant toute reponse non-2xx (verifie dans le jar 8.5.9). */
+    /** What minio-admin puts in front of every non-2xx response (verified in the 8.5.9 jar). */
     static final String ADMIN_API_FAILURE_PREFIX = "Request failed with response";
 
     private final TenantSecretStore tenantSecretStore;
@@ -92,7 +92,7 @@ public class MinioTenantPlatformAdapter implements TenantPlatformAdapter {
         return "minio".equalsIgnoreCase(type);
     }
 
-    /** Identifiants d'un locataire sur un bucket, et si l'isolation par locataire est effective. */
+    /** A tenant's credentials on a bucket, and whether per-tenant isolation is effective. */
     record Credentials(String accessKey, String secretKey, boolean isolated) {
     }
 
@@ -111,9 +111,9 @@ public class MinioTenantPlatformAdapter implements TenantPlatformAdapter {
                     }
                     log.info("Bucket {} already absent for tenant {}", bucket, tenant.getId());
                 }
-                // Utilisateur et politique par bucket : au mieux. Absents sur un endpoint sans API
-                // d'administration (SeaweedFS), ou si la creation etait deja retombee sur les
-                // identifiants d'administration.
+                // User and policy per bucket: best effort. Absent on an endpoint without an administration
+                // API (SeaweedFS), or if creation had already fallen back to the
+                // administration credentials.
                 MinioAdminClient admin = adminClient(endpoint);
                 try {
                     admin.deleteUser(bucket);
@@ -143,35 +143,35 @@ public class MinioTenantPlatformAdapter implements TenantPlatformAdapter {
                     if (TenantBuckets.foreignDatalake(tenant)) {
                         continue;
                     }
-                    // Réglages absents seulement : un lac posé à la main garde son endpoint, sa région…
+                    // Missing settings only: a lake set up by hand keeps its endpoint, its region…
                     TenantBuckets.completeDatalakeSettings(tenant, this.platformDefaultConfig);
                 }
                 String endpoint = endpointFor(prefix);
-                // Reprovisionnement (2026-10-03) : des cles deja en place et ACCEPTEES par l'endpoint sont
-                // gardees telles quelles. Les reecrire changerait le secret sous les runs en cours, qui
-                // ont recu l'ancien. Seules des cles absentes ou refusees sont recreees.
-                // Les valeurs peuvent arriver SCELLÉES (un objet déjà provisionné, pas relu par le registre) :
-                // tester le texte chiffré les déclarait refusées et réécrivait l'utilisateur à chaque appel.
-                // Le lac est éprouvé sur SON bucket et SON endpoint (posés à la main en dev, 2026-10-30).
+                // Reprovisioning (2026-10-03): keys already in place and ACCEPTED by the endpoint are
+                // kept as is. Rewriting them would change the secret under the runs in progress, which
+                // received the old one. Only absent or refused keys are recreated.
+                // The values may arrive SEALED (an already provisioned object, not re-read through the registry):
+                // testing the encrypted text declared them refused and rewrote the user at every call.
+                // The lake is exercised on ITS bucket and ITS endpoint (set up by hand on dev, 2026-10-30).
                 String bucket = TenantBuckets.ours(tenant, prefix);
                 String inPlace = TenantBuckets.inPlace(tenant, prefix);
                 String probed = datalake ? tenantEndpoint(tenant, prefix, endpoint) : endpoint;
                 boolean ours = inPlace.equals(bucket) && probed.equals(endpoint);
                 if (ours) {
-                    // Notre bucket d'abord, comme avant : des clés valides sur un bucket disparu sont gardées.
+                    // Our bucket first, as before: valid keys on a vanished bucket are kept.
                     ensureBucket(endpoint, bucket);
                 }
                 String knownId = clear(tenant, prefix + "-blob-storage-access-id");
                 String knownSecret = clear(tenant, prefix + "-blob-storage-access-secret");
                 if (knownId != null && knownSecret != null) {
                     if (credentialsWork(probed, inPlace, knownId, knownSecret)) {
-                        log.info("Bucket {} : les identifiants en place sont acceptes, conserves", inPlace);
+                        log.info("Bucket {}: the existing credentials are accepted, kept", inPlace);
                         tenant.getMetadata().set(prefix + "-blob-storage-bucket", inPlace);
                         continue;
                     }
                 }
                 if (datalake) {
-                    // Clés absentes ou REFUSÉES : le lac est (re)créé sur le stockage de la plateforme, avec ses réglages.
+                    // Keys absent or REFUSED: the lake is (re)created on the platform's storage, with its settings.
                     TenantBuckets.platformDatalakeSettings(tenant, this.platformDefaultConfig);
                 }
                 if (!ours) {
@@ -180,8 +180,8 @@ public class MinioTenantPlatformAdapter implements TenantPlatformAdapter {
                 Credentials credentials = perTenantCredentials(tenant, endpoint, bucket);
                 this.tenantSecretStore.sealInto(tenant, prefix + "-blob-storage-access-id", credentials.accessKey());
                 this.tenantSecretStore.sealInto(tenant, prefix + "-blob-storage-access-secret", credentials.secretKey());
-                // Le nom du bucket n'est pas un secret : il se derive de l'identifiant du locataire.
-                // Le legacy le rangeait dans Vault avec les identifiants ; il reste lisible ici.
+                // The bucket name is not a secret: it derives from the tenant's ID.
+                // The legacy stored it in Vault with the credentials; it remains readable here.
                 tenant.getMetadata().set(prefix + "-blob-storage-bucket", bucket);
             }
             return tenant;
@@ -200,13 +200,13 @@ public class MinioTenantPlatformAdapter implements TenantPlatformAdapter {
         }
     }
 
-    /** L'endpoint du stockage {@code prefix} lu sur le locataire (interne, sinon public), sinon celui de la plateforme. */
+    /** The {@code prefix} storage endpoint read on the tenant (internal, else public), otherwise the platform's. */
     private static String tenantEndpoint(Tenant tenant, String prefix, String platform) {
         String own = graal.systems.core.TenantStorage.endpoint(tenant.getMetadata(), prefix);
         return own != null ? own : platform;
     }
 
-    /** La valeur en clair d'une métadonnée, qu'elle soit scellée ou non ; {@code null} si absente. */
+    /** The plaintext value of a metadata entry, whether it is sealed or not; {@code null} if absent. */
     private String clear(Tenant tenant, String key) {
         Object value = tenant.getMetadata().any().get(key);
         if (value == null) {
@@ -217,47 +217,47 @@ public class MinioTenantPlatformAdapter implements TenantPlatformAdapter {
     }
 
     /**
-     * Une requête signée avec ces clés voit-elle le bucket ? {@code false} seulement sur un REFUS de
-     * l'endpoint (réponse d'erreur S3, ou bucket invisible) : c'est alors seulement qu'on recrée l'utilisateur.
-     * Toute autre erreur (réseau, délai) fait échouer le reprovisionnement SANS rien réécrire : changer le
-     * secret sur une panne passagère couperait les runs qui détiennent l'actuel (2026-10-04).
+     * Does a request signed with these keys see the bucket? {@code false} only on a REFUSAL from
+     * the endpoint (S3 error response, or invisible bucket): only then do we recreate the user.
+     * Any other error (network, timeout) fails the reprovisioning WITHOUT rewriting anything: changing the
+     * secret on a passing outage would cut off the runs holding the current one (2026-10-04).
      */
     boolean credentialsWork(String endpoint, String bucket, String accessKey, String secretKey) {
         try {
             return tenantClient(endpoint, accessKey, secretKey).bucketExists(BucketExistsArgs.builder().bucket(bucket).build());
         } catch (ErrorResponseException e) {
-            log.info("Bucket {} : les identifiants en place sont refusés ({}), ils seront recréés",
+            log.info("Bucket {}: the existing credentials are refused ({}), they will be recreated",
                     bucket, e.errorResponse().code());
             return false;
         } catch (Exception e) {
-            log.error("Bucket {} : vérification des identifiants impossible ({}), rien n'est réécrit", bucket, e.getClass().getSimpleName());
+            log.error("Bucket {}: unable to check the credentials ({}), nothing is rewritten", bucket, e.getClass().getSimpleName());
             throw new IllegalStateException("S3 credentials check failed for bucket " + bucket, e);
         }
     }
 
-    /** Un client S3 signé avec les clés du locataire (remplaçable en test). */
+    /** An S3 client signed with the tenant's keys (replaceable in tests). */
     MinioClient tenantClient(String endpoint, String accessKey, String secretKey) {
         return MinioClient.builder().endpoint(endpoint).credentials(accessKey, secretKey).build();
     }
 
     /**
-     * Un utilisateur et une politique bornes au bucket. Si l'endpoint n'a pas d'API
-     * d'administration MinIO, les identifiants d'administration — en le disant.
+     * A user and a policy limited to the bucket. If the endpoint has no MinIO
+     * administration API, the administration credentials — and we say so.
      */
     Credentials perTenantCredentials(Tenant tenant, String endpoint, String bucket) {
         String policy = bucket + "-policy";
         String accessKey = bucket;
         String secretKey = randomSecret();
         MinioAdminClient admin = adminClient(endpoint);
-        // 1. La sonde : un GET qui ne cree rien. SeaweedFS repond 404 (objet inexistant), MinIO
-        //    rend la liste des utilisateurs.
+        // 1. The probe: a GET that creates nothing. SeaweedFS answers 404 (nonexistent object), MinIO
+        //    returns the list of users.
         try {
             admin.listUsers();
         } catch (RuntimeException e) {
             if (!looksLikeMissingAdminApi(e)) {
                 throw e;
             }
-            return adminCredentials(tenant, endpoint, bucket, "n'expose pas l'API d'administration MinIO ("
+            return adminCredentials(tenant, endpoint, bucket, "does not expose the MinIO administration API ("
                     + e.getMessage().lines().findFirst().orElse("") + ")");
         } catch (Exception e) {
             log.error("Error when probing the MinIO admin API on {}", endpoint, e);
@@ -271,16 +271,16 @@ public class MinioTenantPlatformAdapter implements TenantPlatformAdapter {
             log.error("Error when creating S3 user {} on {}", accessKey, endpoint, e);
             throw new RuntimeException(e);
         }
-        // 2. La preuve : les identifiants crees sont-ils acceptes par l'endpoint ?
+        // 2. The proof: are the created credentials accepted by the endpoint?
         try {
             MinioClient asTenant = tenantClient(endpoint, accessKey, secretKey);
             if (asTenant.bucketExists(BucketExistsArgs.builder().bucket(bucket).build())) {
                 return new Credentials(accessKey, secretKey, true);
             }
-            return adminCredentials(tenant, endpoint, bucket, "a cree l'utilisateur " + accessKey + " mais celui-ci ne voit pas son bucket");
+            return adminCredentials(tenant, endpoint, bucket, "created user " + accessKey + " but it does not see its bucket");
         } catch (ErrorResponseException e) {
-            return adminCredentials(tenant, endpoint, bucket, "a cree l'utilisateur " + accessKey
-                    + " mais refuse ses identifiants (" + e.errorResponse().code() + ")");
+            return adminCredentials(tenant, endpoint, bucket, "created user " + accessKey
+                    + " but refuses its credentials (" + e.errorResponse().code() + ")");
         } catch (Exception e) {
             log.error("Error when verifying S3 user {} on {}", accessKey, endpoint, e);
             throw new RuntimeException(e);
@@ -288,9 +288,9 @@ public class MinioTenantPlatformAdapter implements TenantPlatformAdapter {
     }
 
     private Credentials adminCredentials(Tenant tenant, String endpoint, String bucket, String why) {
-        log.warn("L'endpoint S3 {} {} : le locataire {} recoit les identifiants d'administration de la"
-                        + " plateforme pour le bucket {}. L'isolation par locataire n'est PAS appliquee —"
-                        + " acceptable sur la boucle locale (SeaweedFS), jamais sur une plateforme cible"
+        log.warn("S3 endpoint {} {}: tenant {} receives the platform's administration"
+                        + " credentials for bucket {}. Per-tenant isolation is NOT applied —"
+                        + " acceptable on the local loop (SeaweedFS), never on a target platform"
                         + " (Ceph, CephTenantPlatformAdapter).",
                 endpoint, why, tenant.getId(), bucket);
         return new Credentials(this.adminAccessKey, this.adminSecretKey, false);
@@ -301,15 +301,15 @@ public class MinioTenantPlatformAdapter implements TenantPlatformAdapter {
     }
 
     /**
-     * L'endpoint interne du stockage, par defaut de plateforme ({@code platform.default.metadatas},
-     * alimente par {@code GRAAL_S3_ENDPOINT_INTERNAL}). Absent, on le DIT : avant, le client MinIO
-     * levait une {@code IllegalArgumentException} anonyme au milieu de la creation.
+     * The internal storage endpoint, by platform default ({@code platform.default.metadatas},
+     * fed by {@code GRAAL_S3_ENDPOINT_INTERNAL}). Absent, we SAY so: before, the MinIO client
+     * threw an anonymous {@code IllegalArgumentException} in the middle of creation.
      */
     String endpointFor(String prefix) {
         String key = prefix + "-blob-storage-endpoint-internal";
         String endpoint = this.platformDefaultConfig.getMetadatas().get(key);
         if (endpoint == null || endpoint.isBlank()) {
-            log.error("platform.default.metadatas.{} est vide : poser GRAAL_S3_ENDPOINT_INTERNAL (backend/ENV.md §2.4)", key);
+            log.error("platform.default.metadatas.{} is empty: set GRAAL_S3_ENDPOINT_INTERNAL (backend/ENV.md §2.4)", key);
             throw StandardErrorCodes.TENANT_CONFIGURATION_ERROR.wrapAsException();
         }
         return endpoint;
@@ -323,7 +323,7 @@ public class MinioTenantPlatformAdapter implements TenantPlatformAdapter {
         return MinioAdminClient.builder().endpoint(endpoint).credentials(this.adminAccessKey, this.adminSecretKey).build();
     }
 
-    /** 45 octets aleatoires en base64url sans bourrage : 60 caracteres, comme le legacy en tirait. */
+    /** 45 random bytes in unpadded base64url: 60 characters, as the legacy drew. */
     private String randomSecret() {
         byte[] bytes = new byte[45];
         this.random.nextBytes(bytes);

@@ -24,7 +24,7 @@ const PG: ContractConnection = {
   port: 5432,
   database: 'conso',
   schema: 'public',
-  username: 'lecteur',
+  username: 'reader',
   secret_id: 'pg-conso',
   ssl_mode: 'require',
 };
@@ -46,7 +46,7 @@ const API: ContractConnection = {
   base_url: 'https://odre.opendatasoft.com',
   path: '/api/explore/v2.1/catalog/datasets/eco2mix/records?limit=20&lang=fr',
   auth_type: 'bearer',
-  secret_id: 'odre-jeton',
+  secret_id: 'odre-token',
 };
 const HDFS: ContractConnection = {
   id: 'cnx_hdfs',
@@ -59,12 +59,12 @@ const HDFS: ContractConnection = {
   path: '/data',
 };
 
-/** Connexion GÉRÉE d'un magasin (ADR 0120) : ni hôte ni secret utiles au DAG, seul son id compte. */
+/** MANAGED connection of a store (ADR 0120): neither host nor secret useful to the DAG, only its id matters. */
 const QDRANT: ContractConnection = {
   id: '0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061',
   name: 'embeddings-docs',
   type: 'qdrant',
-  host: 'ds-6c1e0b5f7a2d.graal-entrepots.svc',
+  host: 'ds-6c1e0b5f7a2d.graal-warehouses.svc',
   port: 6333,
 };
 
@@ -81,21 +81,24 @@ const node = (id: string, nodeType: NodeTypeId, params: NodeParams = {}): GraalN
 });
 const edge = (source: string, target: string): Edge => ({ id: `${source}-${target}`, source, target });
 
-describe('prefillFromConnection — la connexion recopiée dans le nœud, jamais référencée', () => {
-  it('SQL : hôte, port, base, schéma, utilisateur, ${secret:<id>}, TLS ; la table reste celle du nœud', () => {
-    const params = prefillFromConnection('readSql', PG, { ...NODE_TYPES.readSql.defaults, table: 'mesures' });
+describe('prefillFromConnection — the connection copied into the node, never referenced', () => {
+  it('SQL: host, port, database, schema, user, ${secret:<id>}, TLS; the table stays the node’s', () => {
+    const params = prefillFromConnection('readSql', PG, {
+      ...NODE_TYPES.readSql.defaults,
+      table: 'measurements',
+    });
     expect(params).toMatchObject({
       dbms: 'postgresql',
       host: 'pg-conso.energie-demo.internal',
       port: '5432',
       database: 'conso',
       schema: 'public',
-      user: 'lecteur',
+      user: 'reader',
       password: '${secret:pg-conso}',
       sslMode: 'require',
-      table: 'mesures',
+      table: 'measurements',
     });
-    // Le DAG produit ne connaît pas la connexion : ni son id, ni son nom.
+    // The produced DAG does not know the connection: neither its id nor its name.
     const dag = toDag(
       'x',
       [node('src', 'readSql', params), node('out', 'writeJson', { path: '/out/x' })],
@@ -105,7 +108,7 @@ describe('prefillFromConnection — la connexion recopiée dans le nœud, jamais
     expect(JSON.stringify(dag)).toContain('${secret:pg-conso}');
   });
 
-  it('SFTP : empreinte et dossier de la connexion ; un chemin déjà saisi est gardé', () => {
+  it('SFTP: fingerprint and folder from the connection; an already typed path is kept', () => {
     expect(prefillFromConnection('readSftp', SFTP, NODE_TYPES.readSftp.defaults)).toMatchObject({
       host: 'sftp.meteo.example.fr',
       port: '22',
@@ -121,18 +124,18 @@ describe('prefillFromConnection — la connexion recopiée dans le nœud, jamais
     ).toBe('/export/x.csv');
   });
 
-  it('API REST : la requête de la connexion passe dans « paramètres », le secret dans le jeton', () => {
+  it('REST API: the connection’s query goes into “paramètres”, the secret into the token', () => {
     expect(prefillFromConnection('readHttp', API, NODE_TYPES.readHttp.defaults)).toMatchObject({
       baseUrl: 'https://odre.opendatasoft.com',
       path: '/api/explore/v2.1/catalog/datasets/eco2mix/records',
       query: 'limit=20&lang=fr',
       auth: 'bearer',
-      token: '${secret:odre-jeton}',
+      token: '${secret:odre-token}',
       password: '',
     });
   });
 
-  it('HDFS : namenode, ports WebHDFS et RPC ; CDC : PostgreSQL seulement', () => {
+  it('HDFS: namenode, WebHDFS and RPC ports; CDC: PostgreSQL only', () => {
     expect(prefillFromConnection('readHdfs', HDFS, NODE_TYPES.readHdfs.defaults)).toMatchObject({
       namenode: 'namenode.lac.internal',
       httpPort: '9870',
@@ -155,10 +158,10 @@ describe('prefillFromConnection — la connexion recopiée dans le nœud, jamais
   });
 });
 
-describe('ConnectionPicker — le choix d’une connexion dans le panneau', () => {
+describe('ConnectionPicker — choosing a connection in the panel', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('ne propose que les connexions du type accepté, et nomme le projet', async () => {
+  it('only offers connections of the accepted type, and names the project', async () => {
     stubFetch([{ match: /\/projects\/prj_conso\/connections$/u, body: [PG, SFTP, API, HDFS] }]);
     renderWithProviders(
       <ConnectionPicker
@@ -171,11 +174,11 @@ describe('ConnectionPicker — le choix d’une connexion dans le panneau', () =
     );
     await waitFor(() => expect(screen.getByTestId('editor-connection')).toBeTruthy());
     expect(screen.getByTestId('editor-connection').textContent).toContain('Consommation');
-    // Une seule connexion SFTP : la liste fermée affiche le texte d'invite.
+    // A single SFTP connection: the closed list displays the prompt text.
     expect(screen.getByRole('combobox').textContent).toContain(i18n.t('editor.connection.placeholder'));
   });
 
-  it('le sélecteur ne prend pas l’id du paramètre `connection` d’une boîte de magasin géré (ADR 0120)', async () => {
+  it('the selector does not take the id of the `connection` parameter of a managed store block (ADR 0120)', async () => {
     stubFetch([{ match: /\/projects\/prj_conso\/connections$/u, body: [QDRANT] }]);
     const { container } = renderWithProviders(
       <ConnectionPicker
@@ -191,7 +194,7 @@ describe('ConnectionPicker — le choix d’une connexion dans le panneau', () =
     expect(screen.getByRole('combobox').id).toBe('field-projectConnection');
   });
 
-  it('une boîte de magasin géré dit qu’elle RÉFÉRENCE la connexion ; une boîte SQL, qu’elle en recopie les valeurs', async () => {
+  it('a managed store block says it REFERENCES the connection; a SQL block, that it copies its values', async () => {
     stubFetch([{ match: /\/projects\/prj_conso\/connections$/u, body: [QDRANT, PG] }]);
     const { unmount } = renderWithProviders(
       <ConnectionPicker
@@ -222,7 +225,7 @@ describe('ConnectionPicker — le choix d’une connexion dans le panneau', () =
     );
   });
 
-  it('aucune connexion du type : il le dit ; sans projet, rien ; boîte sans connecteur, rien', async () => {
+  it('no connection of the type: it says so; without a project, nothing; block without a connector, nothing', async () => {
     stubFetch([{ match: /\/projects\/prj_conso\/connections$/u, body: [SFTP] }]);
     const { unmount } = renderWithProviders(
       <ConnectionPicker
@@ -258,12 +261,12 @@ describe('ConnectionPicker — le choix d’une connexion dans le panneau', () =
     expect(filter.container.textContent).toBe('');
   });
 
-  it('un refus de l’API (403) : « indisponible », sans casser le panneau', async () => {
+  it('an API refusal (403): “unavailable”, without breaking the panel', async () => {
     stubFetch([
       {
         match: /\/projects\/prj_conso\/connections$/u,
         status: 403,
-        body: { code: 'FORBIDDEN', message: 'interdit' },
+        body: { code: 'FORBIDDEN', message: 'forbidden' },
       },
     ]);
     renderWithProviders(
@@ -279,8 +282,8 @@ describe('ConnectionPicker — le choix d’une connexion dans le panneau', () =
   });
 });
 
-describe('connectionTypeLabel — le type affiché par le sélecteur', () => {
-  it('chaque type accepté par une boîte a son propre libellé, en français et en anglais', () => {
+describe('connectionTypeLabel — the type shown by the selector', () => {
+  it('each type accepted by a block has its own label, in French and English', () => {
     const types = new Set(Object.values(CONNECTION_TARGETS).flat());
     for (const type of types) {
       expect(connectionTypeLabel(type), type).toBe(type);
@@ -289,9 +292,9 @@ describe('connectionTypeLabel — le type affiché par le sélecteur', () => {
     }
   });
 
-  it('une connexion gérée de magasin se lit par son moteur, plus « API REST » (ADR 0120)', () => {
+  it('a managed store connection reads by its engine, no longer “API REST” (ADR 0120)', () => {
     expect(i18n.t(`editor.connection.types.${connectionTypeLabel('qdrant')}`, { lng: 'fr' })).toBe('Qdrant');
-    expect(connectionTypeLabel('inconnu')).toBe('http');
+    expect(connectionTypeLabel('unknown')).toBe('http');
     expect(connectionTypeLabel(undefined)).toBe('http');
   });
 });

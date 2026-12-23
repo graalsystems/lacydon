@@ -30,11 +30,11 @@ import {
 } from './warehouse-api';
 
 /**
- * Gestes d'une base GÉRÉE (ADR 0100) sur l'écran de détail : démarrer / arrêter (`POST …/start|stop`,
- * 202, droit `/datawarehouse/edit`) et supprimer (`DELETE …[?purge=true]`, droit `/datawarehouse/delete`).
+ * Actions of a MANAGED database (ADR 0100) on the detail screen: start / stop (`POST …/start|stop`,
+ * 202, permission `/datawarehouse/edit`) and delete (`DELETE …[?purge=true]`, permission `/datawarehouse/delete`).
  *
- * Un 501 `feature_disabled` (installation sans bases gérées) n'est pas une panne : toast neutre
- * « fonction indisponible », jamais rouge (règle 2 de `apps/console/CLAUDE.md`).
+ * A 501 `feature_disabled` (installation without managed databases) is not an outage: neutral toast
+ * "feature unavailable", never red (rule 2 of `apps/console/CLAUDE.md`).
  */
 export function WarehousePowerActions({
   tenantId,
@@ -98,8 +98,8 @@ export function WarehousePowerActions({
 }
 
 /**
- * Supprimer une base gérée. Sans case cochée, le volume est conservé (`Retain`) ; cochée, `purge=true`
- * efface les données sans retour : la confirmation exige alors de saisir le nom de l'entrepôt.
+ * Delete a managed database. With the box unchecked, the volume is kept (`Retain`); checked, `purge=true`
+ * erases the data for good: the confirmation then requires typing the warehouse's name.
  */
 export function ManagedWarehouseDeleteAction({
   tenantId,
@@ -125,8 +125,8 @@ export function ManagedWarehouseDeleteAction({
       toast.success(
         t(withVolume ? 'managedWarehouse.delete.purged' : 'managedWarehouse.delete.deleted', { name }),
       );
-      // Quitter l'écran AVANT d'invalider (même raison que `DeleteAction`) : sinon la ressource
-      // supprimée, encore montée, repart en GET et rend un 404 en console.
+      // Leave the screen BEFORE invalidating (same reason as `DeleteAction`): otherwise the deleted
+      // resource, still mounted, sends a GET again and yields a 404 in the console.
       await navigate({ to: `/${tenantId}/sql`, replace: true });
       await queryClient.invalidateQueries({ queryKey: warehouseKeys.all(tenantId) });
     },

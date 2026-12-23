@@ -20,19 +20,20 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Les règles d'alerte de service (lot L5, 2026-10-21) : une fonction pure de l'engagement, de ce que les
- * runs ont fait et de l'heure — aucune base, aucune horloge, pour qu'elles se testent à heure fixe.
+ * The service alert rules (lot L5, 2026-10-21): a pure function of the commitment, of what the
+ * runs did and of the time — no database, no clock, so that they can be tested at a fixed time.
  *
  * <ul>
- *   <li>{@code late} (retard) : le dernier succès a plus que {@code max_age_seconds}. Sans aucun succès
- *   connu, rien à comparer : pas d'alerte de retard (un job jamais réussi échoue, et {@code failed} le dit) ;</li>
- *   <li>{@code slow} (lenteur) : un run EN COURS dure plus que le plus petit de {@code p95 × slow_factor}
- *   (si au moins {@link Sla#MIN_SAMPLES_FOR_P95} runs réussis dans la fenêtre) et
- *   {@code timeout × timeout_fraction} (si le job a un timeout) ;</li>
- *   <li>{@code failed} (échec) : le dernier run terminé a échoué.</li>
+ *   <li>{@code late} (lateness): the last success is more than {@code max_age_seconds} old. Without any known
+ *   success, nothing to compare: no lateness alert (a job that never succeeded fails, and {@code failed} says
+ *   so);</li>
+ *   <li>{@code slow} (slowness): a RUNNING run lasts longer than the smaller of {@code p95 × slow_factor}
+ *   (if at least {@link Sla#MIN_SAMPLES_FOR_P95} successful runs in the window) and
+ *   {@code timeout × timeout_fraction} (if the job has a timeout);</li>
+ *   <li>{@code failed} (failure): the last finished run failed.</li>
  * </ul>
- * La reprise ({@code recovered}) n'est pas une règle : c'est la fermeture d'une alerte ouverte dont la
- * condition ne tient plus, décidée par {@code SlaMonitor}.
+ * Recovery ({@code recovered}) is not a rule: it is the closing of an open alert whose
+ * condition no longer holds, decided by {@code SlaMonitor}.
  */
 public final class SlaRules {
 
@@ -44,7 +45,7 @@ public final class SlaRules {
     private SlaRules() {
     }
 
-    /** Les conditions qui tiennent à {@code now}, par type, avec la phrase qui dit le seuil franchi. */
+    /** The conditions that hold at {@code now}, by type, with the sentence stating the threshold crossed. */
     public static Map<String, String> evaluate(Sla sla, Long timeoutSeconds, Window window, Instant now) {
         Map<String, String> active = new LinkedHashMap<>();
         if (sla == null) {
@@ -53,7 +54,7 @@ public final class SlaRules {
         if (sla.getMaxAgeSeconds() != null && sla.getMaxAgeSeconds() > 0 && window.lastSuccessAt() != null) {
             long age = Duration.between(window.lastSuccessAt(), now).toSeconds();
             if (age > sla.getMaxAgeSeconds()) {
-                active.put(LATE, "dernier succès il y a " + age + " s (maximum " + sla.getMaxAgeSeconds() + " s)");
+                active.put(LATE, "last success " + age + " s ago (maximum " + sla.getMaxAgeSeconds() + " s)");
             }
         }
         if (window.activeSince() != null) {
@@ -73,16 +74,16 @@ public final class SlaRules {
                 }
             }
             if (threshold != null && elapsed > threshold) {
-                active.put(SLOW, "run en cours depuis " + elapsed + " s (seuil " + Math.round(threshold) + " s = " + basis + ")");
+                active.put(SLOW, "run in progress for " + elapsed + " s (threshold " + Math.round(threshold) + " s = " + basis + ")");
             }
         }
         if (Boolean.TRUE.equals(window.lastFinishedFailed())) {
-            active.put(FAILED, "le dernier run terminé a échoué");
+            active.put(FAILED, "the last finished run failed");
         }
         return active;
     }
 
-    /** Le p95 des runs réussis de la fenêtre, ou {@code null} sous le plancher d'échantillons. */
+    /** The p95 of the successful runs of the window, or {@code null} under the sample floor. */
     private static final class RunStatisticsHolder {
         static Double p95(Window window) {
             if (RunStatistics.succeeded(window.finished()) < Sla.MIN_SAMPLES_FOR_P95) {

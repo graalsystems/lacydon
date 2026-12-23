@@ -22,8 +22,8 @@ import {
 } from './quotas-api';
 
 /**
- * Capacité d'une cible (tenant ou infrastructure) : nœuds, vCPU, mémoire — courant sur maximum,
- * trois jauges. Réutilisée par l'onglet Capacité du détail d'une infrastructure.
+ * Capacity of a target (tenant or infrastructure): nodes, vCPU, memory — current over maximum,
+ * three gauges. Reused by the Capacity tab of the detail of an infrastructure.
  */
 export function CapacityPanel({ capacity, testId }: { capacity: ContractTargetInfo; testId: string }) {
   const { t } = useTranslation();
@@ -97,13 +97,13 @@ function TenantCapacity({ tenantId }: { tenantId: string }) {
 }
 
 /**
- * Quotas et capacité (porting README #48). Chaque quota : compteur courant sur limite, en jauge ;
- * une ligne ouvre son détail, d'où l'on DEMANDE une augmentation (ticket `quota`). Au-dessus, la
- * capacité du tenant (`GET /capacity`).
+ * Quotas and capacity (porting README #48). Each quota: current counter over limit, as a gauge;
+ * a row opens its detail, from which an increase is REQUESTED (`quota` ticket). Above, the
+ * tenant capacity (`GET /capacity`).
  *
- * Les quotas sont appliqués au lancement (SEC-12) ; chaque jauge est le plafond EFFECTIF de l'organisation
- * (décision D6 : 8 vCPU / 16 Gio de runs en cours par défaut, relevés par l'administrateur de la plateforme
- * seul) contre l'usage courant, et la colonne « Portée » dit d'où vient le plafond.
+ * Quotas are enforced at launch (SEC-12); each gauge is the EFFECTIVE ceiling of the organization
+ * (decision D6: 8 vCPU / 16 GiB of running runs by default, raised by the platform administrator
+ * alone) against the current usage, and the "Scope" column says where the ceiling comes from.
  */
 export function QuotasPage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();

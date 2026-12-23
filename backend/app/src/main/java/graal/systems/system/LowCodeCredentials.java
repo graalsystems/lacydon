@@ -26,108 +26,115 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Les identifiants S3 d'un DAG low-code : des RÉFÉRENCES d'environnement, jamais des clés
- * (correctif du 2026-09-29, {@code fix/lowcode-definition}).
+ * The S3 credentials of a low-code DAG: environment REFERENCES, never keys
+ * (fix of 2026-09-29, {@code fix/lowcode-definition}).
  *
- * <p>Avant, {@code access_key} et {@code secret_key} d'un connecteur S3 étaient stockés en clair
- * dans les options du job (et le graphe qui porte le même DAG), recopiés dans la commande de
- * l'init-container {@code low-code} (lisible par {@code kubectl get pod -o yaml}) et dans le code
- * généré. Un connecteur ne porte plus que les références aux noms FIXES que le moteur
- * ({@code lowcode/}, règle 10) sait lire dans l'environnement du conteneur ; graal-api pose ces
- * variables dans le pod depuis le secret du bucket, par le Secret du run (ADR 0025).</p>
+ * <p>Before, {@code access_key} and {@code secret_key} of an S3 connector were stored in clear
+ * in the job options (and the graph that carries the same DAG), copied into the command of
+ * the {@code low-code} init container (readable with {@code kubectl get pod -o yaml}) and into the
+ * generated code. A connector now only carries references to the FIXED names that the engine
+ * ({@code lowcode/}, rule 10) knows how to read from the container environment; graal-api sets these
+ * variables in the pod from the bucket secret, through the run Secret (ADR 0025).</p>
  *
- * <p><strong>Refus, pas retrait</strong> : un DAG qui porte encore une clé est refusé en 400
- * {@code LOWCODE_LITERAL_CREDENTIALS}, à l'écriture (job, graphe) comme au lancement d'un run. Retirer
- * la clé en silence rendrait un job qui échoue plus tard, au premier accès S3, sans dire pourquoi,
- * alors que la clé aurait déjà transité ; la console, elle, émet déjà les références.</p>
+ * <p><strong>Refusal, not removal</strong>: a DAG that still carries a key is refused with 400
+ * {@code LOWCODE_LITERAL_CREDENTIALS}, on write (job, graph) as at run launch. Removing
+ * the key silently would yield a job that fails later, at the first S3 access, without saying why,
+ * when the key would already have passed through; the console already emits the references.</p>
  */
 public final class LowCodeCredentials {
 
-    /** Variables d'environnement du conteneur principal d'un run low-code (noms fixes, documentés). */
+    /** Environment variables of the main container of a low-code run (fixed, documented names). */
     public static final String ACCESS_KEY_ENV = "AWS_ACCESS_KEY_ID";
     public static final String SECRET_KEY_ENV = "AWS_SECRET_ACCESS_KEY";
     public static final String SESSION_TOKEN_ENV = "AWS_SESSION_TOKEN";
     public static final String ENDPOINT_ENV = "AWS_ENDPOINT_URL";
 
-    /** Champ du connecteur → la seule valeur admise. */
+    /** Connector field → the only admitted value. */
     static final Map<String, String> REFERENCES = Map.of(
             "access_key", ref(ACCESS_KEY_ENV),
             "secret_key", ref(SECRET_KEY_ENV),
             "session_token", ref(SESSION_TOKEN_ENV));
 
     /**
-     * Métadonnées du RUN où la définition est figée au lancement (revue du 2026-09-30, point 3) :
-     * l'init-container reçoit le code de CETTE version, pas de la définition courante du job, que
-     * son auteur peut avoir changée entre-temps. Champ existant du contrat ({@code JobRun.metadata}).
+     * RUN metadata where the definition is frozen at launch (review of 2026-09-30, point 3):
+     * the init container receives the code of THIS version, not of the job's current definition, which
+     * its author may have changed in the meantime. Existing contract field ({@code JobRun.metadata}).
      */
     /**
-     * Le label d'un bucket qui désigne le projet dont les runs low-code peuvent recevoir les clés.
-     * Le poser ou le changer exige {@code /project/edit} sur ce projet (revue de contrôle du 2026-09-30).
+     * The label of a bucket that designates the project whose low-code runs may receive the keys.
+     * Setting or changing it requires {@code /project/edit} on that project (control review of 2026-09-30).
      */
     public static final String PROJECT_LABEL = "graal.systems/project";
-    /** Le label qu'un secret de bucket porte depuis sa création : l'id du bucket propriétaire. */
+    /** The label that a bucket secret carries from its creation: the id of the owner bucket. */
     public static final String SECRET_BUCKET_LABEL = "bucket";
     public static final String RUN_DEFINITION = "lowcode_definition";
     public static final String RUN_DEFINITION_SHA256 = "lowcode_definition_sha256";
     public static final String RUN_MODE = "lowcode_mode";
     public static final String RUN_IDENTITY = "lowcode_identity_id";
     /**
-     * Les quatre métadonnées que seul le lancement écrit. L'API des runs ne les rend pas (dette 36) :
-     * la définition figée n'intéresse que l'init-container, la lire passe par {@code GET /jobs/{id}}.
+     * The four metadata that only the launch writes. The run API does not return them (debt 36):
+     * the frozen definition only interests the init container, reading it goes through {@code GET /jobs/{id}}.
      */
     public static final List<String> RUN_KEYS = List.of(RUN_DEFINITION, RUN_DEFINITION_SHA256, RUN_MODE, RUN_IDENTITY);
 
     /**
-     * Dette 34 (2026-10-02) : le {@code password} d'un connecteur SQL et le {@code sas_token} d'un
-     * connecteur Azure ne sont plus des littéraux, mais une référence {@code ${secret:<id>}} à un
-     * secret de la plateforme ({@code POST /secrets}, ADR 0015). Même règle que le moteur
+     * Debt 34 (2026-10-02): the {@code password} of a SQL connector and the {@code sas_token} of an
+     * Azure connector are no longer literals, but a {@code ${secret:<id>}} reference to a
+     * platform secret ({@code POST /secrets}, ADR 0015). Same rule as the engine
      * ({@code lowcode/src/etl/dag/codegen.py}, {@code SECRET_ID_PATTERN}).
      */
     /**
-     * Les champs qui portent un secret : {@code password} (SQL, CDC, SFTP, API REST basique),
-     * {@code sas_token} (Azure), et depuis le lot L07 {@code private_key} (SFTP) et {@code token}
-     * (API REST bearer ou en-tête).
+     * The fields that carry a secret: {@code password} (SQL, CDC, SFTP, basic REST API),
+     * {@code sas_token} (Azure), and since lot L07 {@code private_key} (SFTP) and {@code token}
+     * (REST API bearer or header).
      */
     public static final Set<String> SECRET_FIELDS = Set.of("password", "sas_token", "private_key", "token");
     static final java.util.regex.Pattern SECRET_REF = java.util.regex.Pattern.compile("\\$\\{secret:([a-z0-9][a-z0-9-]{0,63})}");
     /**
-     * Revue de sécurité du 2026-10-02 (point 2) : un secret est LIÉ à la destination qu'il ouvre. Le
-     * label {@value #SECRET_HOST_LABEL} (posé à la création, immuable : {@code SecretManager}) porte
-     * {@code <hôte>:<port>} pour une base, {@code <compte>.blob.core.windows.net} pour Azure ; il est
-     * comparé à la définition figée avant toute remise. Et la destination elle-même a une forme fermée,
-     * mêmes règles que le moteur ({@code lowcode/src/etl/dag/codegen.py}).
+     * Security review of 2026-10-02 (point 2): a secret is BOUND to the destination it opens. The
+     * {@value #SECRET_HOST_LABEL} label (set at creation, immutable: {@code SecretManager}) carries
+     * {@code <host>:<port>} for a database, {@code <account>.blob.core.windows.net} for Azure; it is
+     * compared with the frozen definition before any handover. And the destination itself has a closed shape,
+     * same rules as the engine ({@code lowcode/src/etl/dag/codegen.py}).
      */
     public static final String SECRET_HOST_LABEL = "lowcode-host";
     /**
-     * ADR 0112, revue du 2026-11-05 : le secret d'une connexion {@code http} en mode OAuth part vers l'hôte de
-     * {@code token_url} ({@value #SECRET_HOST_LABEL}), et le JETON qu'il obtient part vers l'hôte de {@code base_url} :
-     * ce second label ({@code <hôte>:<port>}, posé à la création, immuable) lie aussi celui-là. Sans lui, qui modifie la
-     * connexion sans lire le secret enverrait le jeton vers un hôte de son choix.
+     * ADR 0112, review of 2026-11-05: the secret of an {@code http} connection in OAuth mode goes to the host of
+     * {@code token_url} ({@value #SECRET_HOST_LABEL}), and the TOKEN it obtains goes to the host of {@code
+     * base_url}:
+     * this second label ({@code <host>:<port>}, set at creation, immutable) binds that one too. Without it,
+     * whoever modifies
+     * the connection without reading the secret would send the token to a host of their choice.
      */
     public static final String SECRET_API_HOST_LABEL = "lowcode-api-host";
     /**
-     * Revue de sécurité du lot H1 (ADR 0105, 2026-10-29) : la keytab d'une connexion {@code hdfs} kerbérisée porte ce
-     * label (valeur {@code true}, immuable comme les autres). Elle n'est remise qu'à l'init-container {@code kinit}
-     * ({@code KerberosConnections}) : jamais en {@code LOWCODE_SECRET_*} d'un DAG, ni en mot de passe Sqoop, ni comme
-     * secret d'une connexion non kerbérisée — sinon une keytab liée au namenode atteindrait le conteneur principal par
-     * un connecteur qui vise le même {@code hôte:port}.
+     * Security review of lot H1 (ADR 0105, 2026-10-29): the keytab of a kerberized {@code hdfs} connection
+     * carries this
+     * label (value {@code true}, immutable like the others). It is only handed to the {@code kinit} init container
+     * ({@code KerberosConnections}): never as a DAG's {@code LOWCODE_SECRET_*}, nor as a Sqoop password, nor as the
+     * secret of a non-kerberized connection — otherwise a keytab bound to the namenode would reach the main
+     * container through
+     * a connector targeting the same {@code host:port}.
      */
     public static final String SECRET_KEYTAB_LABEL = "graal.systems/kerberos-keytab";
     /**
-     * ADR 0114, lot K2 (2026-11-25) : le MOT DE PASSE d'un compte de service Kerberos (identité de source {@code password})
-     * porte ce label (valeur {@code true}) ; jamais avec {@link #SECRET_KEYTAB_LABEL}. Il ne part que vers {@code kinit}.
+     * ADR 0114, lot K2 (2026-11-25): the PASSWORD of a Kerberos service account (identity of source {@code
+     * password})
+     * carries this label (value {@code true}); never together with {@link #SECRET_KEYTAB_LABEL}. It only goes to
+     * {@code kinit}.
      */
     public static final String SECRET_PASSWORD_LABEL = "graal.systems/kerberos-password";
     /**
-     * ADR 0114, lot K2 : le realm ({@code <REALM>}) du principal dont le secret porte la clé ou le mot de passe ; une
-     * identité Kerberos ne désigne qu'un secret de SON realm. Remplace {@link #SECRET_HOST_LABEL} pour ces secrets-là.
+     * ADR 0114, lot K2: the realm ({@code <REALM>}) of the principal whose key or password the secret carries; a
+     * Kerberos identity only designates a secret of ITS realm. Replaces {@link #SECRET_HOST_LABEL} for those
+     * secrets.
      */
     public static final String SECRET_REALM_LABEL = "graal.systems/kerberos-realm";
     /**
-     * La forme canonique d'une destination : un FQDN (au moins un point) ou une adresse IPv4, en
-     * minuscules, puis {@code :port} sans zéro de tête (1 à 65535). Revue du 2026-10-02 (3, 16) :
-     * {@code db:5432}, {@code DB.example:5432} ou {@code db.example:05432} ne se comparaient pas
-     * comme l'utilisateur le croyait.
+     * The canonical form of a destination: an FQDN (at least one dot) or an IPv4 address, in
+     * lowercase, then {@code :port} without a leading zero (1 to 65535). Review of 2026-10-02 (3, 16):
+     * {@code db:5432}, {@code DB.example:5432} or {@code db.example:05432} did not compare
+     * as the user believed.
      */
     static final java.util.regex.Pattern CANONICAL_HOST = java.util.regex.Pattern.compile(
             "(?=.{1,253}:)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+:([1-9][0-9]{0,4})");
@@ -146,7 +153,7 @@ public final class LowCodeCredentials {
     static final java.util.regex.Pattern AZURE_STORAGE = java.util.regex.Pattern.compile("[a-z0-9]{3,24}");
     static final java.util.regex.Pattern AZURE_CONTAINER = java.util.regex.Pattern.compile("[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){2,62}");
 
-    /** Préfixe de la variable que lit le code généré, et de la clé du Secret du run qui la porte. */
+    /** Prefix of the variable read by the generated code, and of the key of the run Secret that carries it. */
     public static final String SECRET_ENV_PREFIX = "LOWCODE_SECRET_";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
@@ -154,7 +161,7 @@ public final class LowCodeCredentials {
     private LowCodeCredentials() {
     }
 
-    /** L'empreinte SHA-256 (hexadécimal) d'une définition figée. */
+    /** The SHA-256 fingerprint (hexadecimal) of a frozen definition. */
     public static String sha256(String definition) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(definition.getBytes(StandardCharsets.UTF_8)));
@@ -163,7 +170,7 @@ public final class LowCodeCredentials {
         }
     }
 
-    /** Une définition relue (métadonnées du run) : JSON, jamais {@code null}. */
+    /** A re-read definition (run metadata): JSON, never {@code null}. */
     public static JsonNode parse(String definition) {
         return MAPPER.readTree(definition);
     }
@@ -173,10 +180,10 @@ public final class LowCodeCredentials {
     }
 
     /**
-     * Refuse (400 {@code LOWCODE_LITERAL_CREDENTIALS}) un document qui porte une clé littérale. Le
-     * message nomme le chemin, jamais la valeur.
+     * Refuses (400 {@code LOWCODE_LITERAL_CREDENTIALS}) a document that carries a literal key. The
+     * message names the path, never the value.
      *
-     * @param what ce qui est vérifié, pour le message ({@code "job definition"}, {@code "graph metadata"})
+     * @param what what is being checked, for the message ({@code "job definition"}, {@code "graph metadata"})
      */
     public static void check(Object document, String what) {
         List<String> paths = literalCredentials(document);
@@ -186,11 +193,11 @@ public final class LowCodeCredentials {
     }
 
     /**
-     * Les chemins (pointeurs JSON) des champs {@code access_key}, {@code secret_key} ou
-     * {@code session_token} dont la valeur n'est pas la référence attendue — où qu'ils soient : un
-     * graphe range son DAG où il veut, et le legacy l'a rangé à plusieurs endroits, y compris sous
-     * forme de CHAÎNE JSON (relue ici). Et l'{@code endpoint} de tout connecteur {@code s3} qui n'est
-     * pas absent ou {@code ${AWS_ENDPOINT_URL}} : il vient du bucket, jamais du DAG (revue du
+     * The paths (JSON pointers) of the {@code access_key}, {@code secret_key} or
+     * {@code session_token} fields whose value is not the expected reference — wherever they are: a
+     * graph stores its DAG where it wants, and the legacy stored it in several places, including as a
+     * JSON STRING (re-read here). And the {@code endpoint} of any {@code s3} connector that is not
+     * absent or {@code ${AWS_ENDPOINT_URL}}: it comes from the bucket, never from the DAG (review of
      * 2026-09-30, point 2).
      */
     public static List<String> literalCredentials(Object document) {
@@ -244,7 +251,7 @@ public final class LowCodeCredentials {
         }
     }
 
-    /** Une chaîne qui contient du JSON (le legacy rangeait le DAG ainsi) est relue et balayée. */
+    /** A string that contains JSON (the legacy stored the DAG that way) is re-read and scanned. */
     private static void walkJsonString(String text, String path, List<String> paths) {
         String t = text.strip();
         if (!(t.startsWith("{") || t.startsWith("["))) {
@@ -275,7 +282,7 @@ public final class LowCodeCredentials {
         }
     }
 
-    /** Vrai si une tâche {@code write} du DAG écrit sur un connecteur S3. */
+    /** True if a {@code write} task of the DAG writes to an S3 connector. */
     public static boolean writesS3(JsonNode definition) {
         if (definition == null || definition.get("tasks") == null) {
             return false;
@@ -289,7 +296,7 @@ public final class LowCodeCredentials {
         return false;
     }
 
-    /** Les buckets ({@code options.bucket}) des connecteurs S3 du DAG, dans l'ordre. */
+    /** The buckets ({@code options.bucket}) of the DAG's S3 connectors, in order. */
     public static Set<String> s3Buckets(JsonNode definition) {
         Set<String> buckets = new LinkedHashSet<>();
         if (definition == null || definition.get("tasks") == null) {
@@ -308,9 +315,9 @@ public final class LowCodeCredentials {
     }
 
     /**
-     * Revue du 2026-10-02 (point 5) : un run low-code garde l'identité FIGÉE à son lancement
-     * ({@link #RUN_IDENTITY}). Si le job a changé d'identité depuis, les clés et secrets seraient
-     * remis sous la nouvelle : refus (400 {@code RUN_IDENTITY_CHANGED}).
+     * Review of 2026-10-02 (point 5): a low-code run keeps the identity FROZEN at its launch
+     * ({@link #RUN_IDENTITY}). If the job has changed identity since, the keys and secrets would be
+     * handed out under the new one: refusal (400 {@code RUN_IDENTITY_CHANGED}).
      */
     public static void checkFrozenIdentity(graal.systems.system.Job job, graal.systems.system.JobRun run) {
         if (run == null || run.getMetadata() == null || !run.getMetadata().any().containsKey(RUN_IDENTITY)) {
@@ -322,14 +329,14 @@ public final class LowCodeCredentials {
         }
     }
 
-    /** La variable d'environnement d'une référence : {@code LOWCODE_SECRET_<ID>} (id en majuscules, {@code -} → {@code _}). */
+    /** The environment variable of a reference: {@code LOWCODE_SECRET_<ID>} (id in uppercase, {@code -} → {@code _}). */
     public static String secretEnv(String secretId) {
         return SECRET_ENV_PREFIX + secretId.toUpperCase(java.util.Locale.ROOT).replace('-', '_');
     }
 
     /**
-     * Les ids des secrets que le DAG référence ({@code password}, {@code sas_token} de ses
-     * connecteurs), dans l'ordre. Un littéral n'est pas un id : {@link #check} l'a déjà refusé.
+     * The ids of the secrets that the DAG references ({@code password}, {@code sas_token} of its
+     * connectors), in order. A literal is not an id: {@link #check} has already refused it.
      */
     public static Set<String> secretIds(JsonNode definition) {
         Set<String> ids = new LinkedHashSet<>();
@@ -356,10 +363,10 @@ public final class LowCodeCredentials {
         }
     }
 
-    /** Un objet SQL (il porte {@code password}) ou un connecteur Azure : sa destination a une forme fermée. */
+    /** A SQL object (it carries {@code password}) or an Azure connector: its destination has a closed shape. */
     private static void destinations(JsonNode object, String path, List<String> paths) {
-        // SQL et CDC PostgreSQL : un objet qui porte `password` ET `url` (SFTP et API REST portent
-        // aussi `password`, avec une autre forme de destination, vérifiée ci-dessous).
+        // SQL and PostgreSQL CDC: an object that carries `password` AND `url` (SFTP and REST API also
+        // carry `password`, with another destination shape, checked below).
         if (object.has("password") && (object.has("url") || object.has("db"))) {
             expect(object, "url", SQL_URL, path, paths);
             expect(object, "db", SQL_DB, path, paths);
@@ -371,7 +378,7 @@ public final class LowCodeCredentials {
             expect(object.path("options"), "storage_name", AZURE_STORAGE, path + "/options", paths);
             expect(object.path("options"), "container", AZURE_CONTAINER, path + "/options", paths);
         }
-        // Lot L07 : la destination des nouveaux connecteurs a, elle aussi, une forme fermée.
+        // Lot L07: the destination of the new connectors also has a closed shape.
         if ("sftp".equals(object.path("type").asString("")) && object.path("options").isObject()) {
             expect(object.path("options"), "host", HOST, path + "/options", paths);
             if (object.path("options").has("port")) {
@@ -386,12 +393,12 @@ public final class LowCodeCredentials {
         }
     }
 
-    /** Hôte d'un connecteur SFTP ou HDFS : nom DNS ou IPv4, rien d'autre. */
+    /** Host of an SFTP or HDFS connector: DNS name or IPv4, nothing else. */
     static final java.util.regex.Pattern HOST = java.util.regex.Pattern.compile("[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?");
-    /** URL de base d'une API REST : {@code http(s)://hôte[:port]}, sans chemin ni identifiants. */
+    /** Base URL of a REST API: {@code http(s)://host[:port]}, without path or credentials. */
     static final java.util.regex.Pattern BASE_URL = java.util.regex.Pattern.compile("(https?)://([A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(?::([0-9]{1,5}))?/?");
 
-    /** Le port par défaut d'un SGBD : celui du pilote (le moteur applique le même). */
+    /** The default port of a DBMS: that of the driver (the engine applies the same). */
     static String defaultSqlPort(String scheme) {
         return switch (scheme == null ? "" : scheme) {
             case "mysql", "mariadb" -> "3306";
@@ -409,8 +416,8 @@ public final class LowCodeCredentials {
     }
 
     /**
-     * La destination que chaque secret référencé doit ouvrir, d'après la définition : {@code id →
-     * hôtes}. Un secret référencé par deux destinations différentes en a deux (et sera refusé).
+     * The destination that each referenced secret must open, according to the definition: {@code id →
+     * hosts}. A secret referenced by two different destinations has two (and will be refused).
      */
     public static Map<String, Set<String>> secretHosts(JsonNode definition) {
         Map<String, Set<String>> hosts = new java.util.LinkedHashMap<>();
@@ -473,7 +480,7 @@ public final class LowCodeCredentials {
         return host.toLowerCase(java.util.Locale.ROOT) + ":" + canonicalPort;
     }
 
-    /** {@code hôte:port} d'une URL de base d'API REST ({@code ?} si elle n'a pas la forme fermée). */
+    /** {@code host:port} of a REST API base URL ({@code ?} if it does not have the closed shape). */
     static String httpDestination(String baseUrl) {
         java.util.regex.Matcher m = BASE_URL.matcher(baseUrl == null ? "" : baseUrl);
         if (!m.matches()) {
@@ -484,9 +491,9 @@ public final class LowCodeCredentials {
     }
 
     /**
-     * Lot L07 : les destinations SANS secret qu'un DAG ouvre — namenode HDFS (WebHDFS et RPC), API
-     * REST sans authentification. Elles ne s'ouvrent dans l'egress du run que si une CONNEXION du
-     * projet les déclare ({@code LowCodeSecrets}) : un DAG ne choisit pas seul où son run parle.
+     * Lot L07: the destinations WITHOUT a secret that a DAG opens — HDFS namenode (WebHDFS and RPC), REST
+     * API without authentication. They only open in the run's egress if a CONNECTION of the
+     * project declares them ({@code LowCodeSecrets}): a DAG does not choose on its own where its run talks.
      */
     public static Set<String> connectorHosts(JsonNode definition) {
         Set<String> hosts = new LinkedHashSet<>();
@@ -494,14 +501,14 @@ public final class LowCodeCredentials {
         return hosts;
     }
 
-    /** Ports du datanode HDFS par défaut : HTTP (redirection WebHDFS) et transfert de blocs (client RPC). */
+    /** Default HDFS datanode ports: HTTP (WebHDFS redirect) and block transfer (RPC client). */
     public static final List<String> HDFS_DATANODE_PORTS = List.of("9864", "9866");
 
     /**
-     * Lot L07 : le datanode d'un HDFS mono-nœud, sur l'hôte du namenode (ports
-     * {@link #HDFS_DATANODE_PORTS}). Ouvert seulement quand ce namenode est DÉCLARÉ par une
-     * connexion du projet ; des datanodes sur d'autres hôtes passent par l'exception de
-     * l'exploitant ({@code GRAAL_RUN_NETWORK_POLICY_EGRESS_CIDRS}), jamais par le DAG.
+     * Lot L07: the datanode of a single-node HDFS, on the namenode host (ports
+     * {@link #HDFS_DATANODE_PORTS}). Opened only when that namenode is DECLARED by a
+     * connection of the project; datanodes on other hosts go through the operator's
+     * exception ({@code GRAAL_RUN_NETWORK_POLICY_EGRESS_CIDRS}), never through the DAG.
      */
     public static Set<String> hdfsDatanodeHosts(JsonNode definition) {
         Set<String> hosts = new LinkedHashSet<>();

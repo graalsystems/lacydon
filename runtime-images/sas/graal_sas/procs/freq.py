@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PROC FREQ : tables à une ou plusieurs dimensions (TABLES a a*b (a b)*c), regroupement par valeurs
-FORMATÉES (comme SAS), OUT= (COUNT, PERCENT), MISSING, WEIGHT, BY, ORDER=INTERNAL|FREQ|DATA|FORMATTED."""
+"""PROC FREQ: one- or multi-dimensional tables (TABLES a a*b (a b)*c), grouping by FORMATTED
+values (like SAS), OUT= (COUNT, PERCENT), MISSING, WEIGHT, BY, ORDER=INTERNAL|FREQ|DATA|FORMATTED."""
 
 import math
 
@@ -26,20 +26,20 @@ class ProcFreq(Proc):
     def execute(self):
         for k in ("EXACT", "TEST", "OUTPUT"):
             if self.stmt(k):
-                raise Unsupported(f"L'instruction {k} de PROC FREQ", self.line)
+                raise Unsupported(f"The {k} statement of PROC FREQ", self.line)
         if "NLEVELS" in self.flags:
             raise Unsupported("PROC FREQ NLEVELS", self.line)
         t = self.apply_format_label(self.input_table())
         order = str(self.values.get("ORDER", "INTERNAL")).upper()
         if order not in ("INTERNAL", "FREQ", "DATA", "FORMATTED"):
-            raise SasError(f"ORDER={order} invalide", self.line)
+            raise SasError(f"Invalid ORDER={order}", self.line)
         by = self.by_list(t)
         check_sorted_by(t, by, self.input_name, self.session)
         weight = None
         for _, lx, line, _ in self.stmt("WEIGHT"):
             weight = lx.expect_name()
             if not t.has(weight):
-                raise SasError(f"WEIGHT : la variable {weight} n'est pas dans la table", line)
+                raise SasError(f"WEIGHT: variable {weight} is not in the table", line)
         requests = []
         stmts = self.stmt("TABLES") + self.stmt("TABLE")
         if not stmts:
@@ -107,7 +107,7 @@ class ProcFreq(Proc):
                     out = parse_dsref(lx, allow_in=False)
                     continue
                 if k in STAT_OPTS:
-                    raise Unsupported(f"PROC FREQ TABLES / {k} (tests statistiques)", line)
+                    raise Unsupported(f"PROC FREQ TABLES / {k} (statistical tests)", line)
                 if k not in TABLE_OPTS:
                     raise Unsupported(f"PROC FREQ TABLES / {k}", line)
                 if k in ("OUTPCT", "OUTCUM", "CROSSLIST", "SPARSE"):
@@ -224,14 +224,14 @@ class ProcFreq(Proc):
             if miss_total:
                 out.append(f"Frequency Missing = {self._fmt_count(miss_total)}")
             return out
-        # croisement à deux dimensions (les dimensions supplémentaires en strates)
+        # two-dimensional crossing (additional dimensions as strata)
         strata = {}
         for lv in valid:
             strata.setdefault(lv[:-2], []).append(lv)
         out = []
         for st, lvs in strata.items():
             if st:
-                out.append("Contrôle : " + ", ".join(f"{v}={x}" for v, x in zip(vars_[:-2], st)))
+                out.append("Control: " + ", ".join(f"{v}={x}" for v, x in zip(vars_[:-2], st)))
             rvals = []
             cvals = []
             for lv in lvs:

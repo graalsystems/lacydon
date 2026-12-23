@@ -21,14 +21,14 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** F8.8 (2026-10-10) : la forme exigee par type, et sa traduction en objets Keycloak, sans reseau. */
+/** F8.8 (2026-10-10): the shape required per type, and its translation into Keycloak objects, without a network. */
 class KeycloakFederationTest {
 
     static IdentityProvider provider(String type, Map<String, Object> config, String clientId, String clientSecret) {
         IdentityProvider provider = new IdentityProvider();
         provider.setId("idp-1");
         provider.setType(type);
-        provider.setName("Nom affiche");
+        provider.setName("Display name");
         provider.setClientId(clientId);
         provider.setClientSecret(clientSecret);
         Metadata metadata = new Metadata();
@@ -38,9 +38,9 @@ class KeycloakFederationTest {
     }
 
     @Test
-    @DisplayName("forme : chaque type exige ce que Keycloak exige ; cle inconnue, URL sans hote ou avec identifiants refusees")
+    @DisplayName("shape: each type requires what Keycloak requires; unknown key, URL without a host or with credentials refused")
     void problems() {
-        assertThat(IdentityProviderTypes.problem(provider("inconnu", Map.of(), "c", "s"))).get().asString().contains("unsupported type");
+        assertThat(IdentityProviderTypes.problem(provider("unknown", Map.of(), "c", "s"))).get().asString().contains("unsupported type");
         assertThat(IdentityProviderTypes.problem(provider("oidc", Map.of(), "c", "s"))).get().asString().contains("discovery_url");
         assertThat(IdentityProviderTypes.problem(provider("oidc", Map.of("discovery_url", "https://idp.example/.well-known/openid-configuration"), null, "s")))
                 .get().asString().contains("client_id");
@@ -51,18 +51,18 @@ class KeycloakFederationTest {
                 .get().asString().contains("credentials");
         assertThat(IdentityProviderTypes.problem(provider("saml", Map.of("metadata_url", "https://idp.example/md", "ssourl", "x"), null, null)))
                 .get().asString().contains("unknown metadata key ssourl");
-        assertThat(IdentityProviderTypes.problem(provider("ldap", Map.of("connection_url", "http://annuaire"), null, null)))
+        assertThat(IdentityProviderTypes.problem(provider("ldap", Map.of("connection_url", "http://directory"), null, null)))
                 .get().asString().contains("users_dn");
-        assertThat(IdentityProviderTypes.problem(provider("ldap", Map.of("connection_url", "http://annuaire", "users_dn", "ou=p"), null, null)))
+        assertThat(IdentityProviderTypes.problem(provider("ldap", Map.of("connection_url", "http://directory", "users_dn", "ou=p"), null, null)))
                 .get().asString().contains("ldap or ldaps");
-        assertThat(IdentityProviderTypes.problem(provider("ldap", Map.of("connection_url", "ldaps://annuaire", "users_dn", "ou=p"), "cn=admin", null)))
+        assertThat(IdentityProviderTypes.problem(provider("ldap", Map.of("connection_url", "ldaps://directory", "users_dn", "ou=p"), "cn=admin", null)))
                 .get().asString().contains("go together");
         assertThat(IdentityProviderTypes.problem(provider("active-directory", Map.of("connection_url", "ldaps://ad.example:636", "users_dn", "ou=p"), "cn=svc", "pw"))).isEmpty();
         assertThat(IdentityProviderTypes.problem(provider("github", Map.of(), "c", "s"))).isEmpty();
     }
 
     @Test
-    @DisplayName("SAML : signature verifiee des qu'un certificat est la ; l'import est la base, les cles explicites l'emportent")
+    @DisplayName("SAML: signature verified as soon as a certificate is there; the import is the base, explicit keys prevail")
     void saml() {
         IdentityProviderRepresentation saml = KeycloakFederation.identityProvider(provider("saml",
                 Map.of("sso_url", "https://idp.example/sso", "entity_id", "urn:idp", "signing_certificate", "MIIC"), null, null),
@@ -78,7 +78,7 @@ class KeycloakFederationTest {
     }
 
     @Test
-    @DisplayName("LDAP et AD : composant de stockage en LECTURE SEULE, attributs par defaut selon l'annuaire, liaison simple ou anonyme")
+    @DisplayName("LDAP and AD: READ-ONLY storage component, default attributes depending on the directory, simple or anonymous bind")
     void ldap() {
         ComponentRepresentation ad = KeycloakFederation.ldap(provider("active-directory",
                 Map.of("connection_url", "ldaps://ad.example:636", "users_dn", "OU=Users,DC=ex", "search_scope", "subtree"), "CN=svc", "pw"), "realm-id");
@@ -94,7 +94,7 @@ class KeycloakFederationTest {
         assertThat(ad.getConfig().getFirst("bindDn")).isEqualTo("CN=svc");
 
         ComponentRepresentation anonymous = KeycloakFederation.ldap(provider("ldap",
-                Map.of("connection_url", "ldap://annuaire", "users_dn", "ou=people"), null, null), "realm-id");
+                Map.of("connection_url", "ldap://directory", "users_dn", "ou=people"), null, null), "realm-id");
         assertThat(anonymous.getConfig().getFirst("authType")).isEqualTo("none");
         assertThat(anonymous.getConfig().containsKey("bindCredential")).isFalse();
         assertThat(anonymous.getConfig().getFirst("usernameLDAPAttribute")).isEqualTo("uid");

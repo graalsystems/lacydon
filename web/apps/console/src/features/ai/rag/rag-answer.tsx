@@ -7,9 +7,9 @@ import type { RagAnswer, RagHit } from './rag-api';
 import { citedNumbers, splitCitations } from './citations';
 
 /**
- * Une réponse sourcée : le texte, chaque `[n]` connu devenu un bouton qui désigne son extrait, puis
- * la liste numérotée des extraits (titre, source, rang dans le document, score, passage). Les
- * extraits cités sont marqués ; les autres restent visibles — ce sont ceux que le modèle a reçus.
+ * A sourced answer: the text, each known `[n]` turned into a button that points to its excerpt, then
+ * the numbered list of excerpts (title, source, rank in the document, score, passage). The
+ * cited excerpts are marked; the others stay visible — they are the ones the model received.
  */
 export function RagAnswerView({ answer, testId = 'rag-answer' }: { answer: RagAnswer; testId?: string }) {
   const { t } = useTranslation();

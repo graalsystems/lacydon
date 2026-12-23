@@ -1,26 +1,28 @@
-# Capture des traces dlt d'un run graal (ADR 0110). Écrit par dlt.run.sh.ftl sous le nom `sitecustomize.py`
-# dans un dossier de la plateforme placé EN TÊTE du PYTHONPATH : Python l'importe au démarrage de l'interpréteur,
-# avant le code du client, qui n'est pas modifié. Un sitecustomize.py du dépôt du client, plus loin dans le
-# PYTHONPATH, n'est donc pas lu (écart documenté dans l'ADR).
+# Capture of the dlt traces of a graal run (ADR 0110). Written by dlt.run.sh.ftl under the name
+# `sitecustomize.py` in a platform folder placed AT THE HEAD of PYTHONPATH: Python imports it at interpreter
+# start-up, before the customer's code, which is not modified. A sitecustomize.py of the customer's
+# repository, further down PYTHONPATH, is therefore not read (deviation documented in the ADR).
 #
-# Le crochet est celui que dlt offre lui-même à ses modules de suivi : `dlt.pipeline.trace.TRACKING_MODULES`
-# (on_start_trace, on_start_trace_step, on_end_trace_step, on_end_trace), appelé pour CHAQUE `pipeline.run()`,
-# `extract()`, `normalize()`, `load()`, et dont chaque appel est protégé par dlt (`suppress_and_warn`) : une erreur
-# ici ne fait jamais échouer le pipeline. dlt n'est pas importé d'avance (une seconde d'import) : un chercheur de
-# `sys.meta_path` attend que le code du client importe le paquet `dlt.pipeline` — c'est lui qui REMPLACE la liste
-# (`trace.TRACKING_MODULES = [track, platform]`, dlt 1.29) — puis y ajoute le suivi, une fois le paquet exécuté.
+# The hook is the one dlt itself offers to its tracking modules: `dlt.pipeline.trace.TRACKING_MODULES`
+# (on_start_trace, on_start_trace_step, on_end_trace_step, on_end_trace), called for EVERY `pipeline.run()`,
+# `extract()`, `normalize()`, `load()`, and each call of which is protected by dlt (`suppress_and_warn`): an
+# error here never makes the pipeline fail. dlt is not imported in advance (one second of import): a
+# `sys.meta_path` finder waits for the customer's code to import the `dlt.pipeline` package — which is what
+# REPLACES the list (`trace.TRACKING_MODULES = [track, platform]`, dlt 1.29) — then adds the tracking to it,
+# once the package has executed.
 #
-# Chaque fin d'étape écrit UNE ligne JSON dans $GRAAL_DLT_TRACES (append) : pipeline, étape, horaires, exception
-# (tronquée), et ce que dlt en dit — éléments par table (extract), lignes par table (normalize), paquets de
-# chargement, tâches en échec, tables écrites et destination (load). La destination est relue de
-# `destination_displayable_credentials`, où dlt masque déjà le mot de passe ; on n'en garde que schéma, hôte,
-# port, base et chemin — jamais l'utilisateur. Le journal du run n'en voit rien : dlt_results.py et
-# dlt_openlineage.py lisent ce fichier après le programme.
+# Each step end writes ONE JSON line into $GRAAL_DLT_TRACES (append): pipeline, step, times, exception
+# (truncated), and what dlt says about it — items per table (extract), rows per table (normalize), load
+# packages, failed jobs, written tables and destination (load). The destination is read back from
+# `destination_displayable_credentials`, where dlt already masks the password; only scheme, host,
+# port, database and path are kept — never the user. The run's log sees none of it: dlt_results.py and
+# dlt_openlineage.py read this file after the program.
 #
-# Un programme qui échoue AVANT tout pipeline.run() n'écrit aucune trace : un crochet `sys.excepthook` (chaîné à
-# celui d'avant, qui imprime toujours la trace Python) écrit dans $GRAAL_DLT_EXCEPTION la seule DERNIÈRE ligne de
-# l'exception non rattrapée (« Type: première ligne du message »), jamais la pile ni les variables. dlt_results.py la
-# caviarde et la tronque avant d'en faire l'étape en échec du rapport. Un `sys.exit(n)` n'y passe pas (SystemExit).
+# A program that fails BEFORE any pipeline.run() writes no trace: a `sys.excepthook` hook (chained to the
+# previous one, which still prints the Python trace) writes into $GRAAL_DLT_EXCEPTION only the LAST line of
+# the uncaught exception ("Type: first line of the message"), never the stack or the variables. dlt_results.py
+# redacts and truncates it before turning it into the failed step of the report. A `sys.exit(n)` does not go
+# through it (SystemExit).
 import os
 import sys
 
@@ -51,7 +53,7 @@ def _text(value):
 
 
 def _destination(info):
-    """Schéma, hôte, port, base, chemin de la destination ; ni utilisateur ni mot de passe."""
+    """Scheme, host, port, database, path of the destination; neither user nor password."""
     from urllib.parse import urlsplit
     raw = getattr(info, "destination_displayable_credentials", None)
     out = {"name": getattr(info, "destination_name", None),
@@ -66,7 +68,7 @@ def _destination(info):
         out["port"] = parts.port
         path = parts.path or ""
         if parts.scheme in ("duckdb", "motherduck", "sqlite", "file") or parts.hostname is None:
-            # duckdb:////tmp/x.duckdb : urlsplit rend « //tmp/x.duckdb »
+            # duckdb:////tmp/x.duckdb: urlsplit returns "//tmp/x.duckdb"
             out["path"] = "/" + path.lstrip("/") if path.startswith("/") else path
         else:
             out["database"] = path.lstrip("/").split("/")[0] or None
@@ -95,7 +97,7 @@ def _columns(columns):
 
 
 def _schema_of(pipeline, name):
-    """Le schéma dlt `name` du pipeline (celui du paquet), sinon son schéma par défaut ; None si aucun."""
+    """The pipeline's dlt schema `name` (the package's), otherwise its default schema; None if none."""
     try:
         if name:
             return pipeline.schemas[name]
@@ -108,13 +110,14 @@ def _schema_of(pipeline, name):
 
 
 def _packages(info, pipeline=None):
-    """Paquets de chargement et, par table écrite, ses colonnes.
+    """Load packages and, per written table, its columns.
 
-    Les colonnes sont le schéma COMPLET de la table (`Schema.get_table_columns`), pas la seule évolution du
-    paquet : `schema_update` ne porte que ce que le chargement a changé, donc rien dès le deuxième run d'une
-    table stable, et une seule colonne quand une colonne s'ajoute (mesuré en prod le 2026-11-08 : 1 événement
-    dlt sur 102 portait une facette `schema`, celui d'une colonne ajoutée). L'évolution reste le repli quand le
-    schéma n'est pas lisible.
+    The columns are the FULL schema of the table (`Schema.get_table_columns`), not just the evolution of the
+    package: `schema_update` only carries what the load changed, hence nothing from the second run of a
+    stable table, and a single column when a column is added (measured in prod on 2026-11-08: 1 dlt
+    event out of 102 carried a `schema` facet, that of an added column). The evolution remains the fallback
+     when the
+    schema cannot be read.
     """
     packages = []
     tables = {}
@@ -150,7 +153,7 @@ def _packages(info, pipeline=None):
 
 
 class _GraalTracking:
-    """Un module de suivi au sens de dlt (SupportsTracking) : une ligne par fin d'étape."""
+    """A tracking module in dlt's sense (SupportsTracking): one line per step end."""
 
     def __init__(self, path):
         self.path = path
@@ -190,7 +193,7 @@ class _GraalTracking:
                 record["destination"] = _destination(info)
                 if step.step == "load":
                     record["load_packages"], record["schemas"] = _packages(info, pipeline)
-        except Exception as e:  # le détail manque, la ligne reste
+        except Exception as e:  # the detail is missing, the line remains
             record["capture_error"] = _text(type(e).__name__ + ": " + str(e))
         with open(self.path, "a", encoding="utf-8") as f:
             f.write(json.dumps(record, separators=(",", ":"), default=str) + "\n")
@@ -205,7 +208,7 @@ def _attach():
 
 
 class _TraceFinder:
-    """Attend l'import du paquet `dlt.pipeline` pour ajouter le suivi, sans importer dlt d'avance."""
+    """Waits for the import of the `dlt.pipeline` package to add the tracking, without importing dlt in advance."""
 
     def find_spec(self, name, path=None, target=None):
         if name != "dlt.pipeline":

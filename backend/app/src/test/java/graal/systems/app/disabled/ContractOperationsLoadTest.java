@@ -18,14 +18,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@code merged.yaml} n'est analysé qu'une fois par processus (chantier démarrage, 2026-11-03) :
- * {@code AuditRoutes} et {@code ContractFallbackRouting} le lisaient chacun, ~390 ms de fil
- * {@code main} pour la seconde lecture.
+ * {@code merged.yaml} is only parsed once per process (startup workstream, 2026-11-03):
+ * {@code AuditRoutes} and {@code ContractFallbackRouting} each read it, ~390 ms of the {@code main}
+ * thread for the second read.
  */
 class ContractOperationsLoadTest {
 
     @Test
-    @DisplayName("deux lectures rendent la MÊME liste, non vide et immuable")
+    @DisplayName("two reads return the SAME list, non-empty and immutable")
     void theContractIsReadOnce() {
         List<ContractOperations.Operation> first = ContractOperations.load();
         List<ContractOperations.Operation> second = ContractOperations.load();

@@ -13,13 +13,13 @@ import java.util.Base64;
 import java.util.Optional;
 
 /**
- * Les jetons de pont YARN (ADR 0054) : {@code gyt1.<charge base64url>.<HMAC-SHA256 base64url>}, émis par
- * graal-api ({@code GET /bridges/{id}} rend le fichier de jetons Hadoop) et vérifiés ici comme là-bas,
- * avec la même clé ({@code GRAAL_YARN_TOKEN_KEY}, au moins 32 octets, jamais dans git).
+ * The YARN bridge tokens (ADR 0054): {@code gyt1.<base64url payload>.<base64url HMAC-SHA256>}, issued by
+ * graal-api ({@code GET /bridges/{id}} returns the Hadoop token file) and verified here as there,
+ * with the same key ({@code GRAAL_YARN_TOKEN_KEY}, at least 32 bytes, never in git).
  *
- * <p>La charge nomme le locataire ({@code t}), le pont ({@code b}), le projet ({@code p}), l'identité
- * graal ({@code i}) au nom de laquelle les runs sont créés, et l'expiration ({@code exp}, secondes).
- * Le mot de passe Hadoop du jeton (DIGEST-MD5 de SASL) se DÉRIVE de la clé : {@link #password}.</p>
+ * <p>The payload names the tenant ({@code t}), the bridge ({@code b}), the project ({@code p}), the graal
+ * identity ({@code i}) on whose behalf the runs are created, and the expiry ({@code exp}, seconds).
+ * The Hadoop password of the token (SASL DIGEST-MD5) is DERIVED from the key: {@link #password}.</p>
  */
 public final class BridgeTokens {
 
@@ -30,7 +30,7 @@ public final class BridgeTokens {
 
     public BridgeTokens(byte[] key) {
         if (key == null || key.length < 32) {
-            throw new IllegalArgumentException("GRAAL_YARN_TOKEN_KEY doit faire au moins 32 octets");
+            throw new IllegalArgumentException("GRAAL_YARN_TOKEN_KEY must be at least 32 bytes");
         }
         this.key = key.clone();
     }
@@ -63,7 +63,7 @@ public final class BridgeTokens {
         }
     }
 
-    /** Un jeton signé (outil de test et de banc ; en production, graal-api émet). */
+    /** A signed token (test and bench tool; in production, graal-api issues). */
     public String mint(String tenant, String bridge, String project, String identity, long exp, String nonce) {
         try {
             String payload = JSON.createObjectNode().put("t", tenant).put("b", bridge).put("p", project)
@@ -75,7 +75,7 @@ public final class BridgeTokens {
         }
     }
 
-    /** Les revendications d'un jeton dont la signature est bonne et qui n'a pas expiré. */
+    /** The claims of a token whose signature is good and which has not expired. */
     public Optional<Claims> verify(String token, long nowSeconds) {
         if (token == null || !token.startsWith(PREFIX)) {
             return Optional.empty();
@@ -110,7 +110,7 @@ public final class BridgeTokens {
         }
     }
 
-    /** L'identité d'une charge, SANS vérification (voir {@link GraalYarnTokenIdentifier#getUser}). */
+    /** The identity of a payload, WITHOUT verification (see {@link GraalYarnTokenIdentifier#getUser}). */
     static String unverifiedIdentity(String token) {
         try {
             int dot = token.lastIndexOf('.');
@@ -121,7 +121,7 @@ public final class BridgeTokens {
         }
     }
 
-    /** Le mot de passe Hadoop (SASL DIGEST-MD5) d'un jeton : HMAC-SHA256(clé, "pw|" + jeton). */
+    /** The Hadoop password (SASL DIGEST-MD5) of a token: HMAC-SHA256(key, "pw|" + token). */
     public byte[] password(String token) {
         return hmac("pw|" + token);
     }

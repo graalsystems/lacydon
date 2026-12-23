@@ -36,7 +36,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** L'apply par nom (lot L6, 2026-10-21) : créer puis mettre à jour, idempotent, sans deviner en cas d'ambiguïté. */
+/** Apply by name (lot L6, 2026-10-21): create then update, idempotent, without guessing in case of ambiguity. */
 class ApplyManagerTest {
 
     private RbacService rbac;
@@ -105,7 +105,7 @@ class ApplyManagerTest {
     }
 
     @Test
-    @DisplayName("job : premier apply crée (201), le second met à jour (200) le MÊME objet, sans doublon")
+    @DisplayName("job: first apply creates (201), the second updates (200) the SAME object, without a duplicate")
     void jobCreateThenUpdate() {
         Applied<Job> first = this.apply.applyJob(this.tenant, this.project, "nightly", Mono.just(job(null, "v1"))).block();
         assertThat(first.created()).isTrue();
@@ -126,7 +126,7 @@ class ApplyManagerTest {
     }
 
     @Test
-    @DisplayName("nom du corps différent de celui du chemin : refus APPLY_NAME_MISMATCH, rien d'écrit")
+    @DisplayName("body name different from the path name: APPLY_NAME_MISMATCH refusal, nothing written")
     void nameMismatch() {
         StepVerifier.create(this.apply.applyJob(this.tenant, this.project, "nightly", Mono.just(job("other", "v1"))))
                 .expectErrorSatisfies(e -> assertThat(e).hasMessageContaining("other").hasMessageContaining("nightly")).verify();
@@ -135,7 +135,7 @@ class ApplyManagerTest {
     }
 
     @Test
-    @DisplayName("deux jobs du même nom : refus APPLY_AMBIGUOUS_NAME, aucun n'est écrasé")
+    @DisplayName("two jobs of the same name: APPLY_AMBIGUOUS_NAME refusal, neither is overwritten")
     void ambiguous() {
         Job a = job("dup", "a");
         a.setId("a");
@@ -150,7 +150,7 @@ class ApplyManagerTest {
     }
 
     @Test
-    @DisplayName("le droit d'écrire est contrôlé AVANT de lire le corps : un refus ne le consomme pas")
+    @DisplayName("the write permission is checked BEFORE reading the body: a refusal does not consume it")
     void rightBeforeBody() {
         Mockito.when(this.rbac.doIfPermission(ArgumentMatchers.any(Tenant.class), ArgumentMatchers.any(graal.systems.security.rbac.Scope.class), ArgumentMatchers.<Mono<Object>>any()))
                 .thenReturn(Mono.error(new SecurityException("denied")));
@@ -163,7 +163,7 @@ class ApplyManagerTest {
     }
 
     @Test
-    @DisplayName("connexion : create puis update par nom, secret référencé seulement")
+    @DisplayName("connection: create then update by name, secret referenced only")
     void connectionCreateThenUpdate() {
         DataConnection c1 = new DataConnection();
         c1.setSecretId("sec-1");

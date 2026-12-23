@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Formats (écriture) et informats (lecture) de la liste publiée, et les formats utilisateur de
-PROC FORMAT. Une spécification inconnue lève Unsupported : jamais de repli silencieux sur BEST."""
+"""Formats (writing) and informats (reading) of the published list, and the user formats of
+PROC FORMAT. An unknown specification raises Unsupported: never a silent fallback to BEST."""
 
 import datetime as _dt
 import math
@@ -15,7 +15,7 @@ FMT_RE = re.compile(r"^(\$?[A-Za-z_][A-Za-z0-9_]*?|\$)?(\d*)\.(\d*)$")
 
 @dataclass(frozen=True)
 class FormatSpec:
-    name: str          # en majuscules, avec le $ éventuel ; "" pour w.d
+    name: str          # uppercase, with the $ if any; "" for w.d
     w: int | None
     d: int | None
 
@@ -35,21 +35,21 @@ def parse_spec(text):
         t = t + "."
     m = FMT_RE.match(t)
     if not m:
-        raise SasError(f"Format ou informat invalide : {text}")
+        raise SasError(f"Invalid format or informat: {text}")
     name = (m.group(1) or "").upper()
     w = int(m.group(2)) if m.group(2) else None
     d = int(m.group(3)) if m.group(3) else None
     return FormatSpec(name, w, d)
 
 
-# --- registre des formats utilisateur (PROC FORMAT) ----------------------------------------------
+# --- registry of user formats (PROC FORMAT) ----------------------------------------------------
 
 class UserFormat:
-    """VALUE nom ... : des plages (bornes, inclusions) ou des valeurs, et OTHER."""
+    """VALUE name ...: ranges (bounds, inclusions) or values, and OTHER."""
 
     def __init__(self, name, ranges, other=None, default_w=None, is_informat=False):
         self.name = name.upper()
-        self.ranges = ranges  # [(low, high, low_excl, high_excl, label)] ; low/high peuvent valoir "LOW"/"HIGH"
+        self.ranges = ranges  # [(low, high, low_excl, high_excl, label)]; low/high may be "LOW"/"HIGH"
         self.other = other
         self.is_char = self.name.startswith("$")
         labels = [r[4] for r in ranges] + ([other] if other is not None else [])
@@ -72,7 +72,7 @@ class UserFormat:
             hi_ok = high == "HIGH" or (s < high if hex_ else s <= high)
             return lo_ok and hi_ok
         if V.num_missing(v):
-            # LOW n'inclut pas le manquant (comme SAS) ; seule une plage « . » le prend.
+            # LOW does not include missing (like SAS); only a "." range takes it.
             return (isinstance(low, float) and math.isnan(low))
         lo_ok = low == "LOW" or (not (isinstance(low, float) and math.isnan(low)) and (v > low if lex else v >= low))
         hi_ok = high == "HIGH" or (not (isinstance(high, float) and math.isnan(high)) and (v < high if hex_ else v <= high))
@@ -101,7 +101,7 @@ OPTIONS = {"missing": ".", "yearcutoff": 1940}
 # --- nombres ---------------------------------------------------------------------------------------
 
 def best(x, w=12):
-    """BESTw. : la meilleure représentation en au plus w caractères, sans blancs."""
+    """BESTw.: the best representation in at most w characters, without blanks."""
     if V.num_missing(x):
         return OPTIONS["missing"]
     w = w or 12
@@ -402,12 +402,12 @@ def known_format(spec):
 def check_format(spec, line=None):
     spec = parse_spec(spec)
     if not known_format(spec):
-        raise Unsupported(f"Le format {spec.text()}", line)
+        raise Unsupported(f"The format {spec.text()}", line)
     return spec
 
 
 def format_value(v, spec, align=True):
-    """La valeur écrite par un format. ``align=False`` : sans les blancs d'alignement (PUT en liste)."""
+    """The value written by a format. ``align=False``: without the alignment blanks (list PUT)."""
     spec = parse_spec(spec) if not isinstance(spec, FormatSpec) else spec
     uf = CATALOG.get(spec.name)
     if uf is not None:
@@ -425,7 +425,7 @@ def format_value(v, spec, align=True):
             w = spec.w or format_width(inner)
             return s[:w] if not align else s[:w].ljust(w)
         s = str(label)[:w]
-        # un libellé de format VALUE est cadré à gauche, numérique ou caractère
+        # a VALUE format label is left-aligned, numeric or character
         return s if not align else s.ljust(w)
     if spec.is_char:
         s = v if isinstance(v, str) else V.to_char(v).strip()
@@ -441,7 +441,7 @@ def format_value(v, spec, align=True):
         v = V.to_num(v)
     fn = NUM_FORMATS.get(spec.name)
     if fn is None:
-        raise Unsupported(f"Le format {spec.text()}")
+        raise Unsupported(f"The format {spec.text()}")
     s = fn(v, spec.w, spec.d)
     return s if align else s.strip()
 
@@ -466,7 +466,7 @@ def format_width(spec):
 
 # --- informats --------------------------------------------------------------------------------------
 
-_MON = {m: i + 1 for i, m in enumerate(V.MONTHS)}
+_MONTH = {m: i + 1 for i, m in enumerate(V.MONTHS)}
 
 
 def _parse_date_text(s, order):
@@ -496,11 +496,11 @@ def _parse_date9(s):
     if not m:
         return V.MISSING
     day, mon, yr = m.groups()
-    if mon not in _MON:
+    if mon not in _MONTH:
         return V.MISSING
     y = V.year_cutoff(int(yr), OPTIONS["yearcutoff"]) if len(yr) == 2 else int(yr)
     try:
-        return V.sas_from_date(_dt.date(y, _MON[mon], int(day)))
+        return V.sas_from_date(_dt.date(y, _MONTH[mon], int(day)))
     except ValueError:
         return V.MISSING
 
@@ -563,7 +563,7 @@ def _num_informat(s, d):
 
 
 def informat_value(text, spec, notes=None):
-    """La valeur lue par un informat. Une donnée invalide rend manquant et une NOTE (comme SAS)."""
+    """The value read by an informat. Invalid data yields missing and a NOTE (like SAS)."""
     spec = parse_spec(spec)
     uf = CATALOG.get_informat(spec.name)
     if uf is not None:
@@ -577,7 +577,7 @@ def informat_value(text, spec, notes=None):
             return text.strip()
         if name == "$UPCASE":
             return text.strip().upper()
-        raise Unsupported(f"L'informat {spec.text()}")
+        raise Unsupported(f"The informat {spec.text()}")
     s = text
     if name in ("", "F", "BEST", "BESTD", "D"):
         v = _num_informat(s, spec.d)
@@ -610,15 +610,15 @@ def informat_value(text, spec, notes=None):
     elif name == "MONYY":
         m = re.match(r"^\s*([A-Za-z]{3})[- ]?(\d{2,4})\s*$", s)
         v = V.MISSING
-        if m and m.group(1).upper() in _MON:
+        if m and m.group(1).upper() in _MONTH:
             yr = m.group(2)
             y = V.year_cutoff(int(yr), OPTIONS["yearcutoff"]) if len(yr) == 2 else int(yr)
-            v = V.sas_from_date(_dt.date(y, _MON[m.group(1).upper()], 1))
+            v = V.sas_from_date(_dt.date(y, _MONTH[m.group(1).upper()], 1))
     else:
-        raise Unsupported(f"L'informat {spec.text()}")
+        raise Unsupported(f"The informat {spec.text()}")
     if v is None or (V.num_missing(v) and s.strip() not in ("", ".")):
         if notes is not None:
-            notes.append(f"Donnée invalide pour l'informat {spec.text()} : « {s.strip()} »")
+            notes.append(f"Invalid data for informat {spec.text()}: '{s.strip()}'")
         return V.MISSING
     return v
 

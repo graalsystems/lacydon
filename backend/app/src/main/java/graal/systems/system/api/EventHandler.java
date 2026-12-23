@@ -91,7 +91,7 @@ public class EventHandler {
 
     public Mono<ServerResponse> createRunEventForRunId(ServerRequest request) {
         return request.bodyToMono(Event.class)
-                // Le locataire vient du CORPS : absent, 400 nommé (avant : bind(null), 500).
+                // The tenant comes from the BODY: absent, explicit 400 (before: bind(null), 500).
                 .flatMap(e -> e.getTenantId() == null || e.getTenantId().isBlank()
                         ? Mono.error(graal.systems.core.SharedErrorCodes.MISSING_PARAMETER.wrapAsException("tenant_id"))
                         : Mono.just(e))
@@ -108,7 +108,7 @@ public class EventHandler {
 
     public Mono<ServerResponse> createWorkflowRunEventForRunId(ServerRequest request) {
         return request.bodyToMono(Event.class)
-                // Le locataire vient du CORPS : absent, 400 nommé (avant : bind(null), 500).
+                // The tenant comes from the BODY: absent, explicit 400 (before: bind(null), 500).
                 .flatMap(e -> e.getTenantId() == null || e.getTenantId().isBlank()
                         ? Mono.error(graal.systems.core.SharedErrorCodes.MISSING_PARAMETER.wrapAsException("tenant_id"))
                         : Mono.just(e))

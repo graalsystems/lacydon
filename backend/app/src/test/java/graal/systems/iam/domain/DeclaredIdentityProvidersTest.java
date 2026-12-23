@@ -36,9 +36,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * ADR 0129 : les fournisseurs d'identité DÉCLARÉS par le déploiement. Le VRAI {@link IdentityProviderManager} (le chemin
- * de l'API : contrôles de forme, Keycloak puis base, un seul renvoi d'office), une base en mémoire, Keycloak simulé.
- * Créé s'il manque, rapproché s'il diffère, RIEN écrit s'il est conforme, JAMAIS rien supprimé, aucun secret.
+ * ADR 0129: the identity providers DECLARED by the deployment. The REAL {@link IdentityProviderManager} (the API
+ * path: shape checks, Keycloak then database, a single default redirect), an in-memory database, Keycloak mocked.
+ * Created if missing, reconciled if it differs, NOTHING written if compliant, NEVER anything deleted, no secret.
  */
 class DeclaredIdentityProvidersTest {
 
@@ -107,7 +107,7 @@ class DeclaredIdentityProvidersTest {
         entra.setType("oidc");
         entra.setName("Microsoft Entra (Diametral)");
         entra.setClientId("entra-app");
-        entra.setClientSecret("vrai-secret-entra");
+        entra.setClientSecret("true-secret-entra");
         Metadata metadata = new Metadata();
         metadata.set("discovery_url", "https://login.microsoftonline.com/x/v2.0/.well-known/openid-configuration");
         if (autoRedirect) {
@@ -117,10 +117,10 @@ class DeclaredIdentityProvidersTest {
         return entra;
     }
 
-    // ── La liste ────────────────────────────────────────────────────────────────────────────────────────────
+    // ── The list ────────────────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("liste : une entrée complète est lue ; vide, illisible ou pas une liste : aucune entrée (le démarrage ne casse pas)")
+    @DisplayName("list: a complete entry is read; empty, unreadable or not a list: no entry (startup does not break)")
     void parse() {
         List<DeclaredIdentityProviders.Declared> entries = DeclaredIdentityProviders.parse("[" + SSO + "]");
         assertThat(entries).containsExactly(new DeclaredIdentityProviders.Declared("diametral", "SSO Diametral", "keycloak-oidc",
@@ -128,8 +128,8 @@ class DeclaredIdentityProvidersTest {
         assertThat(DeclaredIdentityProviders.parse("")).isEmpty();
         assertThat(DeclaredIdentityProviders.parse(null)).isEmpty();
         assertThat(DeclaredIdentityProviders.parse("[]")).isEmpty();
-        assertThat(DeclaredIdentityProviders.parse("{pas du json")).isEmpty();
-        assertThat(DeclaredIdentityProviders.parse(SSO)).as("un objet seul, pas une liste").isEmpty();
+        assertThat(DeclaredIdentityProviders.parse("{not json")).isEmpty();
+        assertThat(DeclaredIdentityProviders.parse(SSO)).as("a single object, not a list").isEmpty();
         assertThat(DeclaredIdentityProviders.parse("[{\"tenant\":\"t\",\"name\":\"n\",\"type\":\"oidc\",\"clientId\":\"c\",\"discoveryUrl\":\""
                 + DISCOVERY + "\"}]")).singleElement().satisfies(e -> {
             assertThat(e.autoRedirect()).isFalse();
@@ -139,7 +139,7 @@ class DeclaredIdentityProvidersTest {
     }
 
     @Test
-    @DisplayName("liste : aucun secret par les valeurs, types à vrai secret refusés, champ inconnu, champ manquant, doublon : entrée ignorée, les autres restent")
+    @DisplayName("list: no secret through values, types with a real secret refused, unknown field, missing field, duplicate: entry ignored, the others remain")
     void invalidEntriesAreIgnoredOneByOne() {
         String base = "\"tenant\":\"diametral\",\"type\":\"keycloak-oidc\",\"clientId\":\"graal-data\",\"discoveryUrl\":\"" + DISCOVERY + "\"";
         String json = "[" + String.join(",",
@@ -148,19 +148,19 @@ class DeclaredIdentityProvidersTest {
                 "{\"tenant\":\"diametral\",\"name\":\"saml\",\"type\":\"saml\",\"clientId\":\"x\",\"discoveryUrl\":\"" + DISCOVERY + "\"}",
                 "{\"tenant\":\"diametral\",\"name\":\"google\",\"type\":\"google\",\"clientId\":\"x\",\"discoveryUrl\":\"" + DISCOVERY + "\"}",
                 "{" + base + ",\"name\":\"faute\",\"autoRedirection\":true}",
-                "{\"tenant\":\"diametral\",\"name\":\"sans-url\",\"type\":\"oidc\",\"clientId\":\"x\"}",
-                "{" + base + ",\"name\":\"drapeau\",\"autoRedirect\":\"oui\"}",
+                "{\"tenant\":\"diametral\",\"name\":\"without-url\",\"type\":\"oidc\",\"clientId\":\"x\"}",
+                "{" + base + ",\"name\":\"flag\",\"autoRedirect\":\"oui\"}",
                 "{\"tenant\":\"diametral\",\"name\":\"url\",\"type\":\"oidc\",\"clientId\":\"x\",\"discoveryUrl\":\"ftp://sso\"}",
-                "\"pas un objet\"",
+                "\"not an object\"",
                 "{" + base + ",\"name\":\"bon\"}",
                 "{" + base + ",\"name\":\"bon\"}") + "]";
         assertThat(DeclaredIdentityProviders.parse(json)).extracting(DeclaredIdentityProviders.Declared::name).containsExactly("bon");
     }
 
-    // ── La réconciliation ───────────────────────────────────────────────────────────────────────────────────
+    // ── The reconciliation ───────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("absent : créé par le chemin de l'API — Keycloak, renvoi d'office, base ; client public, secret de convention, liaison demandée")
+    @DisplayName("absent: created through the API path — Keycloak, forced redirect, database; public client, convention secret, linking requested")
     void createdWhenMissing() {
         List<String> changes = reconciler("[" + SSO + "]").reconcile().block();
 
@@ -174,11 +174,11 @@ class DeclaredIdentityProvidersTest {
         verify(this.keycloak).redirectByDefault(this.diametral, created.getId());
         assertThat(this.linkedSeen).containsExactly(Set.of(created.getId()));
         assertThat(this.revokeSeen).containsExactly(true);
-        assertThat(changes).singleElement().asString().contains("SSO Diametral").contains("créé");
+        assertThat(changes).singleElement().asString().contains("SSO Diametral").contains("created");
     }
 
     @Test
-    @DisplayName("conforme : un second passage n'écrit RIEN (ni Keycloak, ni base) et ne rend aucun changement")
+    @DisplayName("compliant: a second pass writes NOTHING (neither Keycloak nor database) and reports no change")
     void secondPassWritesNothing() {
         DeclaredIdentityProviders reconciler = reconciler("[" + SSO + "]");
         reconciler.reconcile().block();
@@ -196,11 +196,11 @@ class DeclaredIdentityProvidersTest {
     }
 
     @Test
-    @DisplayName("différent : la configuration déclarée est rapprochée (scope, URL, client) ; le secret et les autres clés restent")
+    @DisplayName("different: the declared configuration is reconciled (scope, URL, client); the secret and the other keys remain")
     void driftIsReconciled() {
         reconciler("[" + SSO + "]").reconcile().block();
         IdentityProvider stored = this.store.of(this.diametral).values().iterator().next();
-        stored.setClientSecret("un-secret-pose-a-la-main");
+        stored.setClientSecret("a-secret-set-by-hand");
         stored.getMetadata().set("default_scope", "openid");
         stored.getMetadata().set("sync_mode", "FORCE");
 
@@ -208,7 +208,7 @@ class DeclaredIdentityProvidersTest {
 
         IdentityProvider after = only("SSO Diametral");
         assertThat(after.getClientId()).isEqualTo("graal-data-2");
-        assertThat(after.getClientSecret()).as("le secret d'un fournisseur existant n'est jamais réécrit").isEqualTo("un-secret-pose-a-la-main");
+        assertThat(after.getClientSecret()).as("the secret of an existing provider is never rewritten").isEqualTo("a-secret-set-by-hand");
         assertThat(after.getMetadata().any()).containsEntry("default_scope", "openid email profile").containsEntry("sync_mode", "FORCE");
         verify(this.keycloak).updateIdentityProvider(eq(this.diametral), any());
         assertThat(changes).singleElement().asString().contains("client_id").contains("default_scope");
@@ -216,7 +216,7 @@ class DeclaredIdentityProvidersTest {
     }
 
     @Test
-    @DisplayName("autoRedirect passé à false dans la liste : le renvoi d'office est retiré, le fournisseur n'est pas réécrit chez Keycloak")
+    @DisplayName("autoRedirect set to false in the list: the forced redirect is removed, the provider is not rewritten in Keycloak")
     void redirectFollowsTheDeclaration() {
         reconciler("[" + SSO + "]").reconcile().block();
         reconciler("[" + SSO.replace("\"autoRedirect\": true", "\"autoRedirect\": false") + "]").reconcile().block();
@@ -227,17 +227,17 @@ class DeclaredIdentityProvidersTest {
     }
 
     @Test
-    @DisplayName("jamais de suppression : l'Entra créé à la main reste intact, une entrée retirée de la liste laisse son fournisseur")
+    @DisplayName("never any deletion: the Entra created by hand stays intact, an entry removed from the list leaves its provider")
     void nothingIsEverDeleted() {
         this.store.of(this.diametral).put("entra", entra(false));
         reconciler("[" + SSO + "]").reconcile().block();
         reconciler("[]").reconcile().block();
-        reconciler("[" + SSO.replace("SSO Diametral", "Autre SSO") + "]").reconcile().block();
+        reconciler("[" + SSO.replace("SSO Diametral", "Other SSO") + "]").reconcile().block();
 
         assertThat(this.store.of(this.diametral).values()).extracting(IdentityProvider::getName)
-                .containsExactlyInAnyOrder("Microsoft Entra (Diametral)", "SSO Diametral", "Autre SSO");
+                .containsExactlyInAnyOrder("Microsoft Entra (Diametral)", "SSO Diametral", "Other SSO");
         IdentityProvider untouched = this.store.of(this.diametral).get("entra");
-        assertThat(untouched.getClientSecret()).isEqualTo("vrai-secret-entra");
+        assertThat(untouched.getClientSecret()).isEqualTo("true-secret-entra");
         assertThat(untouched.getClientId()).isEqualTo("entra-app");
         assertThat(this.store.deletes).isZero();
         verify(this.keycloak, never()).deleteIdentityProvider(any(), any());
@@ -245,7 +245,7 @@ class DeclaredIdentityProvidersTest {
     }
 
     @Test
-    @DisplayName("un AUTRE fournisseur renvoie déjà d'office : WARN, le déclaré est créé SANS renvoi, l'autre garde le sien")
+    @DisplayName("ANOTHER provider already forces a redirect: WARN, the declared one is created WITHOUT a redirect, the other keeps its own")
     void oneRedirectPerTenantIsNotForced() {
         this.store.of(this.diametral).put("entra", entra(true));
         DeclaredIdentityProviders reconciler = reconciler("[" + SSO + "]");
@@ -255,16 +255,16 @@ class DeclaredIdentityProvidersTest {
         assertThat(IdentityProviderTypes.autoRedirect(only("SSO Diametral"))).isFalse();
         assertThat(IdentityProviderTypes.autoRedirect(this.store.of(this.diametral).get("entra"))).isTrue();
         verify(this.keycloak, never()).redirectByDefault(any(), any());
-        assertThat(second).as("le réglage non forcé n'est pas un écart à rapprocher à chaque tour").isEmpty();
+        assertThat(second).as("the setting that was not forced is not a difference to reconcile on every round").isEmpty();
         assertThat(this.store.updates).isZero();
     }
 
     @Test
-    @DisplayName("locataire introuvable : WARN, les autres locataires sont rapprochés ; locataire trouvé par son NOM")
+    @DisplayName("tenant not found: WARN, the other tenants are reconciled; tenant found by its NAME")
     void missingTenantDoesNotStopTheOthers() {
         Tenant acme = tenant("8f0c-uuid", "acme");
         when(this.tenants.findTenants()).thenReturn(Flux.just(this.diametral, acme));
-        String json = "[" + SSO.replace("\"diametral\"", "\"inconnu\"") + "," + SSO.replace("\"diametral\"", "\"acme\"") + "]";
+        String json = "[" + SSO.replace("\"diametral\"", "\"unknown\"") + "," + SSO.replace("\"diametral\"", "\"acme\"") + "]";
 
         reconciler(json).reconcile().block();
 
@@ -274,7 +274,7 @@ class DeclaredIdentityProvidersTest {
     }
 
     @Test
-    @DisplayName("erreurs isolées : une entrée en échec n'empêche pas la suivante, et aucune liaison n'est retirée ce tour-là")
+    @DisplayName("isolated errors: a failing entry does not prevent the next one, and no linking is removed in that round")
     void errorsAreIsolatedPerEntry() {
         doAnswer(call -> {
             IdentityProvider provider = call.getArgument(1);
@@ -289,7 +289,7 @@ class DeclaredIdentityProvidersTest {
     }
 
     @Test
-    @DisplayName("un fournisseur existant de même nom mais d'un autre type n'est pas touché ; deux de même nom non plus")
+    @DisplayName("an existing provider of the same name but of another type is not touched; neither are two of the same name")
     void ambiguousOrForeignProvidersAreLeftAlone() {
         IdentityProvider saml = new IdentityProvider();
         saml.setId("saml-1");
@@ -306,7 +306,7 @@ class DeclaredIdentityProvidersTest {
     }
 
     @Test
-    @DisplayName("hors leader, ou liste vide : rien n'est lu ni écrit")
+    @DisplayName("outside the leader, or empty list: nothing is read or written")
     void onlyTheLeaderWorks() {
         LeaderElection follower = mock(LeaderElection.class);
         when(follower.isLeader()).thenReturn(false);

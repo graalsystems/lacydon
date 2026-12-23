@@ -27,9 +27,9 @@ public interface MessageSenderAdapter {
 
     // Step 2
     /**
-     * Le courriel de facture payée. {@code attachment} est vide quand la facture n'a pas de
-     * document (génération PDF coupée, R3.1) : le courriel part quand même, sans pièce jointe, et
-     * renvoie à la console (dette 27, 2026-10-06).
+     * The paid-invoice email. {@code attachment} is empty when the invoice has no
+     * document (PDF generation turned off, R3.1): the email goes out anyway, without an attachment, and
+     * refers to the console (debt 27, 2026-10-06).
      */
     Mono<Void> sendInvoiceMail(Tenant tenant, Subscription subscription, Invoice invoice, Optional<Blob> attachment);
 

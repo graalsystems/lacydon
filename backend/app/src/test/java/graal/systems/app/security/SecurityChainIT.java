@@ -19,33 +19,33 @@ import org.springframework.security.web.server.util.matcher.ServerWebExchangeMat
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les routes publiques de {@code graal-api} — et seulement elles.
+ * The public routes of {@code graal-api} — and only those.
  *
- * <p>Mesure faite en montant la plateforme sur k3d :
- * {@code GET /api/v1/tenants/{id}?attribute=realm} répondait <strong>401</strong>, alors que
- * {@code GraalSecurityConfig.PUBLIC_MATCHER} la déclare publique. C'est la route dont la page de
- * login de la console a besoin <strong>avant</strong> toute authentification : sans elle, personne
- * ne peut se connecter.</p>
+ * <p>Measured while bringing up the platform on k3d:
+ * {@code GET /api/v1/tenants/{id}?attribute=realm} answered <strong>401</strong>, although
+ * {@code GraalSecurityConfig.PUBLIC_MATCHER} declares it public. It is the route that the console's
+ * login page needs <strong>before</strong> any authentication: without it, nobody
+ * can sign in.</p>
  *
- * <p>Ce test interroge le matcher <strong>directement</strong>, sans base ni contexte Spring
- * complet. C'est ce qui permet de trancher aujourd'hui une question que le rapport k3d déclarait
- * « non isolable tant qu'il n'y a pas de table {@code tenant} » : si le matcher dit
- * {@code match}, alors le 401 ne vient pas de la déclaration des routes publiques, et il faut
- * chercher ailleurs (le handler, ou l'absence de schéma).</p>
+ * <p>This test queries the matcher <strong>directly</strong>, without a database or a full Spring
+ * context. That is what makes it possible to settle today a question that the k3d report declared
+ * "cannot be isolated as long as there is no {@code tenant} table": if the matcher says
+ * {@code match}, then the 401 does not come from the declaration of public routes, and one must
+ * look elsewhere (the handler, or the absence of a schema).</p>
  */
 class SecurityChainIT {
 
     @Test
-    @DisplayName("le lookup public tenant -> realm est bien reconnu comme public")
+    @DisplayName("the public tenant -> realm lookup is indeed recognized as public")
     void theRealmLookupIsPublic() {
         assertThat(isPublic(HttpMethod.GET, "/api/v1/tenants/graal-admin?attribute=realm")).isTrue();
         assertThat(isPublic(HttpMethod.GET, "/api/v1/tenants/energie-demo?attribute=realm")).isTrue();
-        // La casse du paramètre ne doit pas décider de l'accès à la page de login.
+        // The case of the parameter must not decide access to the login page.
         assertThat(isPublic(HttpMethod.GET, "/api/v1/tenants/graal-admin?attribute=REALM")).isTrue();
     }
 
     @Test
-    @DisplayName("sans le paramètre, la même route reste authentifiée — c'est la fiche complète")
+    @DisplayName("without the parameter, the same route stays authenticated — it is the full record")
     void theFullTenantRecordStaysPrivate() {
         assertThat(isPublic(HttpMethod.GET, "/api/v1/tenants/graal-admin")).isFalse();
         assertThat(isPublic(HttpMethod.GET, "/api/v1/tenants/graal-admin?attribute=metadata")).isFalse();
@@ -54,7 +54,7 @@ class SecurityChainIT {
     }
 
     @Test
-    @DisplayName("les trois autres exceptions publiques, et rien de plus")
+    @DisplayName("the three other public exceptions, and nothing more")
     void theOtherPublicRoutes() {
         assertThat(isPublic(HttpMethod.POST, "/api/v1/devices")).isTrue();
         assertThat(isPublic(HttpMethod.POST, "/api/v1/tickets")).isTrue();
@@ -68,7 +68,7 @@ class SecurityChainIT {
     }
 
     @Test
-    @DisplayName("la signature HMAC n'est acceptée que sur les deux routes d'agent")
+    @DisplayName("the HMAC signature is only accepted on the two agent routes")
     void theHmacSignatureIsNarrow() {
         assertThat(matches(GraalSecurityConfig.DEVICE_MATCHER, HttpMethod.GET, "/api/v1/devices/device-1")).isTrue();
         assertThat(matches(GraalSecurityConfig.DEVICE_MATCHER, HttpMethod.PATCH, "/api/v1/devices/device-1")).isTrue();
@@ -79,19 +79,19 @@ class SecurityChainIT {
     }
 
     @Test
-    @DisplayName("la classe qui porte la chaîne de sécurité est bien enregistrable comme configuration")
+    @DisplayName("the class that carries the security chain can indeed be registered as a configuration")
     void theSecurityChainIsActuallyRegistered() {
-        // En Spring Security 6, @EnableWebFluxSecurity portait @Configuration en méta-annotation.
-        // En 7.1.1 elle ne le porte plus (vérifié au javap). Sans @Configuration explicite, cette
-        // classe n'est jamais enregistrée, son bean springSecurityFilterChain n'existe pas, et
-        // Spring Boot fournit sa chaîne par défaut — httpBasic, CSRF actif,
-        // anyExchange().authenticated(). Mesuré sur l'image, contre une vraie base :
+        // In Spring Security 6, @EnableWebFluxSecurity carried @Configuration as a meta-annotation.
+        // In 7.1.1 it no longer does (checked with javap). Without an explicit @Configuration, this
+        // class is never registered, its springSecurityFilterChain bean does not exist, and
+        // Spring Boot provides its default chain — httpBasic, CSRF enabled,
+        // anyExchange().authenticated(). Measured on the image, against a real database:
         //   GET /api/v1/tenants/graal-admin?attribute=realm -> 401 WWW-Authenticate: Basic
         //   POST /api/v1/devices                            -> 403 (CSRF)
-        // Toute la sécurité multi-realm était du code mort, et rien ne le disait.
+        // The whole multi-realm security was dead code, and nothing said so.
         assertThat(org.springframework.core.annotation.AnnotationUtils.findAnnotation(
                 GraalSecurityConfig.class, org.springframework.context.annotation.Configuration.class))
-                .as("GraalSecurityConfig doit être une @Configuration, sinon la chaîne n'existe pas")
+                .as("GraalSecurityConfig must be a @Configuration, otherwise the chain does not exist")
                 .isNotNull();
     }
 

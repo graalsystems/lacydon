@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LogStreamLimitsTest {
 
     @Test
-    @DisplayName("au plus 5 flux par utilisateur ; un flux fermé rend sa place")
+    @DisplayName("at most 5 streams per user; a closed stream gives back its slot")
     void perUser() {
         LogStreamLimits limits = new LogStreamLimits();
         List<LogStreamLimits.Lease> leases = new ArrayList<>();
@@ -22,28 +22,28 @@ class LogStreamLimitsTest {
             leases.add(limits.acquire("t", "alice").orElseThrow());
         }
         assertThat(limits.acquire("t", "alice")).isEmpty();
-        assertThat(limits.acquire("t", "bob")).as("un autre utilisateur").isPresent();
+        assertThat(limits.acquire("t", "bob")).as("another user").isPresent();
         leases.getFirst().release();
         leases.getFirst().release();
-        assertThat(limits.acquire("t", "alice")).as("rendu une seule fois, compté une seule fois").isPresent();
+        assertThat(limits.acquire("t", "alice")).as("returned only once, counted only once").isPresent();
         assertThat(limits.acquire("t", "alice")).isEmpty();
     }
 
     @Test
-    @DisplayName("au plus 50 flux par locataire")
+    @DisplayName("at most 50 streams per tenant")
     void perTenant() {
         LogStreamLimits limits = new LogStreamLimits();
         for (int i = 0; i < LogStreamLimits.PER_TENANT; i++) {
             assertThat(limits.acquire("t", "u" + i)).isPresent();
         }
-        Optional<LogStreamLimits.Lease> over = limits.acquire("t", "dernier");
+        Optional<LogStreamLimits.Lease> over = limits.acquire("t", "last");
         assertThat(over).isEmpty();
-        assertThat(limits.acquire("autre", "dernier")).isPresent();
+        assertThat(limits.acquire("other", "last")).isPresent();
         assertThat(limits.open()).isEqualTo(LogStreamLimits.PER_TENANT + 1);
     }
 
     @Test
-    @DisplayName("à l'arrêt de la réplique, les flux ouverts se terminent (le client reprend ailleurs)")
+    @DisplayName("when the replica stops, the open streams end (the client resumes elsewhere)")
     void closeEndsOpenStreams() {
         LogStreamLimits limits = new LogStreamLimits();
         Flux<String> stream = Flux.<String>never().takeUntilOther(limits.closing());
@@ -54,7 +54,7 @@ class LogStreamLimitsTest {
                 .then(limits::close)
                 .verifyComplete();
         StepVerifier.create(Flux.<String>never().takeUntilOther(limits.closing()))
-                .as("un flux ouvert après l'arrêt se termine aussitôt")
+                .as("a stream opened after the stop ends immediately")
                 .verifyComplete();
     }
 }

@@ -20,20 +20,20 @@ import {
 import type { RagIndexInput, RagTableInput, RagTextInput } from './rag/rag-api';
 
 /**
- * Formulaires de l'aire IA (lot L08). Purs : schémas zod, `FieldSpec` et codage vers le contrat,
- * testés par `ai-forms.test.ts`. Les messages génériques sont des clés de `patterns.form.errors`
+ * Forms of the AI area (lot L08). Pure: zod schemas, `FieldSpec` and encoding to the contract,
+ * tested by `ai-forms.test.ts`. The generic messages are keys of `patterns.form.errors`
  * (`required`, `invalid`, `tooLong`).
  *
- * Édition : le contrat n'a que des `PUT` partiels (« fields present are replaced »). Le formulaire
- * produit l'objet complet, `ResourceForm` en tire un JSON Patch (`toJsonPatch`), et
- * `partialFromPatch` le ramène aux SEULES clés de premier niveau touchées — c'est ce qui part.
+ * Editing: the contract only has partial `PUT`s ("fields present are replaced"). The form
+ * produces the complete object, `ResourceForm` derives a JSON Patch from it (`toJsonPatch`), and
+ * `partialFromPatch` reduces it to the ONLY first-level keys touched — that is what is sent.
  */
 
-// --- outils -----------------------------------------------------------------------------------
+// --- tools -----------------------------------------------------------------------------------
 
 /**
- * JSON Patch → corps d'un `PUT` partiel : chaque clé de premier niveau touchée par une opération
- * part avec sa NOUVELLE valeur entière (`next[clé]`), une clé retirée part à `null`.
+ * JSON Patch → body of a partial `PUT`: each first-level key touched by an operation
+ * is sent with its whole NEW value (`next[key]`), a removed key is sent as `null`.
  */
 export function partialFromPatch(
   operations: readonly JsonPatchOperation[],
@@ -48,7 +48,7 @@ export function partialFromPatch(
   return out;
 }
 
-/** Une liste saisie (`list`) sans ses lignes vides ni ses espaces. */
+/** A typed list (`list`) without its empty lines or its spaces. */
 export const cleanList = (value: unknown): string[] =>
   Array.isArray(value) ? value.map((item) => text(item)).filter((item) => item !== '') : [];
 
@@ -71,7 +71,7 @@ const choice = (choices: readonly string[]) =>
 const options = <V extends string>(values: readonly V[], label: (value: V) => string): FieldOption[] =>
   values.map((value) => ({ value, label: label(value) }));
 
-// --- fournisseur ------------------------------------------------------------------------------
+// --- supplier ------------------------------------------------------------------------------
 
 export const providerSchema = (t: TFunction) =>
   z.object({
@@ -101,7 +101,7 @@ export function providerFields(t: TFunction, mode: 'create' | 'edit', hasKey = f
       kind: 'text',
       label: t('ai.llm.providers.fields.baseUrl'),
       description: t('ai.llm.providers.fields.baseUrlHelp'),
-      placeholder: 'http://vllm.interne:8000/v1',
+      placeholder: 'http://vllm.internal:8000/v1',
       required: true,
       wide: true,
     },
@@ -156,7 +156,7 @@ export const providerValuesOf = (provider: LlmProvider): FormValues => ({
   description: provider.description ?? '',
 });
 
-/** Création : la clé n'est envoyée que si elle est saisie — et n'est JAMAIS rognée. */
+/** Creation: the key is only sent if it is typed — and is NEVER trimmed. */
 export function toProviderPayload(values: FormValues): LlmProviderInput {
   const apiKey = typeof values['apiKey'] === 'string' ? values['apiKey'] : '';
   const description = text(values['description']);
@@ -171,8 +171,8 @@ export function toProviderPayload(values: FormValues): LlmProviderInput {
 }
 
 /**
- * Édition : l'objet complet comparé au fournisseur lu. `api_key` n'y figure que pour un geste
- * explicite (nouvelle clé saisie, ou « retirer la clé » → `null`) : sinon la clé scellée reste.
+ * Editing: the complete object compared with the provider read. `api_key` only appears for an explicit
+ * action (new key typed, or "remove the key" → `null`): otherwise the sealed key stays.
  */
 export function toProviderEdit(provider: LlmProvider, values: FormValues): Record<string, unknown> {
   const apiKey = typeof values['apiKey'] === 'string' ? values['apiKey'] : '';
@@ -187,7 +187,7 @@ export function toProviderEdit(provider: LlmProvider, values: FormValues): Recor
   };
 }
 
-// --- modèle -----------------------------------------------------------------------------------
+// --- model ------------------------------------------------------------------------------------
 
 export const modelSchema = () =>
   z.object({
@@ -319,7 +319,7 @@ export const toBudgetPayload = (values: FormValues): LlmBudgetInput => ({
   pii_masking: values['piiMasking'] === true,
 });
 
-// --- clé d'un projet --------------------------------------------------------------------------
+// --- project key ------------------------------------------------------------------------------
 
 export const keySchema = () => z.object({ name: requiredText(), expiresInDays: integer(1, 3650) });
 
@@ -488,7 +488,7 @@ export function toTableDocumentPayload(values: FormValues): RagTableInput {
   };
 }
 
-/** Question (conversation) ou requête (recherche), et le nombre d'extraits voulus. */
+/** Question (conversation) or query (search), and the number of excerpts wanted. */
 export const askSchema = () =>
   z.object({
     question: z
@@ -591,7 +591,7 @@ export function toCodeAssistPayload(projectId: string, values: FormValues): Code
     language: text(values['language']),
     ...(mode !== 'generate' && code ? { code } : {}),
     ...(instruction ? { instruction } : {}),
-    // Sans curseur, la complétion part de la fin du code.
+    // Without a cursor, completion starts from the end of the code.
     ...(mode === 'complete' ? { cursor: cursor ?? code.length } : {}),
   };
 }
@@ -648,7 +648,7 @@ export const describeFields = (t: TFunction, projects: FieldOption[]): FieldSpec
   },
 ];
 
-// --- politiques d'agents ----------------------------------------------------------------------
+// --- policies d'agents ----------------------------------------------------------------------
 
 export const ISO_DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 export const ISO_DAY_KEYS = ['1', '2', '3', '4', '5', '6', '7'] as const;
@@ -851,7 +851,7 @@ export const policyValuesOf = (policy: AgentPolicy): FormValues => ({
     policy.compute_limits?.max_daily_cost == null ? '' : String(policy.compute_limits.max_daily_cost),
 });
 
-/** Un montant saisi : vide = `undefined` (pas de plafond), positif ou nul = le nombre, le reste = `null` (refus). */
+/** A typed amount: empty = `undefined` (no cap), zero or positive = the number, anything else = `null` (rejected). */
 function cost(value: unknown): number | undefined | null {
   if (value === undefined || value === null) return undefined;
   const raw = String(value).trim().replace(',', '.');
@@ -860,9 +860,9 @@ function cost(value: unknown): number | undefined | null {
 }
 
 /**
- * Les garde-fous de calcul. Aucune limite saisie = `null`, qui EFFACE les limites enregistrées (le backend
- * garde celles de la politique quand le champ est absent, les efface quand il vaut `null`). Une liste vide
- * n'est pas « aucun type autorisé » ici : le formulaire dit « vide = sans restriction », comme les autres.
+ * The compute guardrails. No limit typed = `null`, which ERASES the saved limits (the backend
+ * keeps those of the policy when the field is absent, erases them when it is `null`). An empty list
+ * is not "no type allowed" here: the form says "empty = no restriction", like the others.
  */
 function computeLimits(values: FormValues): AgentPolicyInput['compute_limits'] {
   const limits = {
@@ -884,7 +884,7 @@ function computeLimits(values: FormValues): AgentPolicyInput['compute_limits'] {
   return Object.keys(limits).length > 0 ? limits : null;
 }
 
-/** Liste vide = aucune restriction (`null` au contrat) ; une restriction se lit dans la liste. */
+/** Empty list = no restriction (`null` in the contract); a restriction is read in the list. */
 const listOrNull = (value: unknown): string[] | null => {
   const list = cleanList(value);
   return list.length > 0 ? list : null;
@@ -914,11 +914,11 @@ export function toPolicyPayload(values: FormValues): AgentPolicyInput {
   };
 }
 
-/** Édition : l'objet complet, `principal_id` inchangé (le backend ne le change jamais). */
+/** Editing: the complete object, `principal_id` unchanged (the backend never changes it). */
 export function toPolicyEdit(policy: AgentPolicy, values: FormValues): Record<string, unknown> {
   const payload: Record<string, unknown> = { ...toPolicyPayload(values) };
   delete payload['principal_id'];
-  // Politique sans garde-fous (champ absent ou null) et formulaire sans garde-fous : rien à émettre.
+  // Policy without guardrails (field absent or null) and form without guardrails: nothing to emit.
   if (payload['compute_limits'] === null && policy.compute_limits == null) delete payload['compute_limits'];
   return {
     ...policy,

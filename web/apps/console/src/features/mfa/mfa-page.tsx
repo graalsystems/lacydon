@@ -17,9 +17,9 @@ import {
 } from './mfa-api';
 
 /**
- * « Double facteur » du locataire (F8.8) : la politique en vigueur dans son realm (relue), puis le
- * formulaire qui la change (`PUT /mfa-policy`). Réservé à `/tenant/admin` : sans ce droit, la lecture
- * elle-même est refusée (403) et la page le dit.
+ * "Two-factor authentication" of the tenant (F8.8): the policy in force in its realm (read back), then the
+ * form that changes it (`PUT /mfa-policy`). Reserved to `/tenant/admin`: without this permission, the read
+ * itself is refused (403) and the page says so.
  */
 export function MfaPage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();

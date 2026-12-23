@@ -36,15 +36,15 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le ticket d'ouverture d'un espace (ADR 0028) est à usage unique À PLUSIEURS RÉPLIQUES (2026-10-03).
- * Deux {@link WorkspaceProxyFilter}, chacun avec son adaptateur, sur la MÊME base : avant, chaque
- * réplique tenait sa propre {@code ConcurrentHashMap}, et le ticket s'échangeait une fois par réplique.
+ * The opening ticket of a workspace (ADR 0028) is single-use WITH SEVERAL REPLICAS (2026-10-03).
+ * Two {@link WorkspaceProxyFilter}, each with its adapter, on the SAME database: before, each
+ * replica held its own {@code ConcurrentHashMap}, and the ticket was exchanged once per replica.
  */
 class WorkspaceTicketTwoReplicasTest {
 
     private static final Instant NOW = Instant.parse("2026-10-03T10:00:00Z");
     private static final String DOMAIN = "ws.test";
-    private static final WorkspaceKeys KEYS = new WorkspaceKeys("cle-de-test-des-espaces");
+    private static final WorkspaceKeys KEYS = new WorkspaceKeys("workspaces-test-key");
 
     private static ReplicaTestDatabase db;
     private static DisposableServer a;
@@ -67,7 +67,7 @@ class WorkspaceTicketTwoReplicasTest {
     private static DisposableServer replica() {
         NamespaceUtils namespaces = new NamespaceUtils();
         namespaces.setRunNamespace("graal-run");
-        // L'outil derrière l'espace n'est pas joignable : l'échange du ticket n'en a pas besoin (jupyter).
+        // The tool behind the workspace is not reachable: the ticket exchange does not need it (jupyter).
         WorkspaceProxyFilter filter = new WorkspaceProxyFilter(KEYS, null, null, namespaces, "http://127.0.0.1:1", DOMAIN,
                 new R2dbcSingleUseRepositoryAdapterImpl(db.newDatabaseClient()), Clock.fixed(NOW, ZoneOffset.UTC));
         var handler = WebHttpHandlerBuilder.webHandler(exchange -> {
@@ -93,16 +93,16 @@ class WorkspaceTicketTwoReplicasTest {
     }
 
     @Test
-    @DisplayName("un ticket échangé sur A est refusé sur B (et sur A)")
+    @DisplayName("a ticket exchanged on A is refused on B (and on A)")
     void aTicketOpensOnlyOnce() {
         String t = ticket("n-" + UUID.randomUUID());
-        assertThat(open(a, t)).as("A ouvre la session").isEqualTo(303);
-        assertThat(open(b, t)).as("B refuse le même ticket").isEqualTo(401);
-        assertThat(open(a, t)).as("A aussi").isEqualTo(401);
+        assertThat(open(a, t)).as("A opens the session").isEqualTo(303);
+        assertThat(open(b, t)).as("B refuses the same ticket").isEqualTo(401);
+        assertThat(open(a, t)).as("A too").isEqualTo(401);
     }
 
     @Test
-    @DisplayName("le même ticket présenté au même instant aux deux répliques : une seule session")
+    @DisplayName("the same ticket presented at the same instant to both replicas: a single session")
     void concurrentPresentationsOpenOneSession() {
         String t = ticket("n-" + UUID.randomUUID());
         List<Integer> statuses = Flux.range(0, 8)
@@ -110,6 +110,6 @@ class WorkspaceTicketTwoReplicasTest {
                 .collectList()
                 .block(Duration.ofSeconds(30));
         assertThat(statuses).hasSize(8);
-        assertThat(statuses.stream().filter(s -> s == 303).count()).as("une session, une seule").isEqualTo(1);
+        assertThat(statuses.stream().filter(s -> s == 303).count()).as("one session, only one").isEqualTo(1);
     }
 }

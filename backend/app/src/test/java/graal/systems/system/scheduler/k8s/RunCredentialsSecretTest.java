@@ -24,9 +24,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le Secret du run (R0.3) : créé APRÈS le Job, avec une ownerReference vers lui, pour que le
- * ramasse-miettes de Kubernetes le supprime avec son propriétaire. La première version le créait
- * sans propriétaire : il survivait au TTL du Job, au kill et à la suppression (revue du 2026-09-28).
+ * The run's Secret (R0.3): created AFTER the Job, with an ownerReference to it, so that the
+ * Kubernetes garbage collector deletes it with its owner. The first version created it
+ * without an owner: it survived the Job's TTL, the kill and the deletion (review of 2026-09-28).
  */
 class RunCredentialsSecretTest {
 
@@ -46,10 +46,10 @@ class RunCredentialsSecretTest {
     }
 
     @Test
-    @DisplayName("le Secret appartient au Job du run et porte ses labels")
+    @DisplayName("the Secret belongs to the run's Job and carries its labels")
     void secretIsOwnedByTheRunJob() throws Exception {
         io.fabric8.kubernetes.api.model.batch.v1.Job owner = new JobBuilder()
-                .withNewMetadata().withName("key-job").withNamespace("graal-run").withUid("uid-du-job").endMetadata().build();
+                .withNewMetadata().withName("key-job").withNamespace("graal-run").withUid("job-uid").endMetadata().build();
         this.server.expect().post().withPath("/api/v1/namespaces/graal-run/secrets").andReturn(201, new Secret()).once();
 
         KubernetesJobSchedulerAdapter.createRunCredentialsSecret(this.client, tenant(), job(), run(), identity(), List.of(library()), "graal-run", "key", owner);
@@ -62,17 +62,17 @@ class RunCredentialsSecretTest {
             assertThat(ref.getKind()).isEqualTo("Job");
             assertThat(ref.getApiVersion()).isEqualTo("batch/v1");
             assertThat(ref.getName()).isEqualTo("key-job");
-            assertThat(ref.getUid()).isEqualTo("uid-du-job");
+            assertThat(ref.getUid()).isEqualTo("job-uid");
         });
         assertThat(secret.getMetadata().getLabels()).containsValues("energie-demo", "project-id", "job-id", "run-id");
         assertThat(secret.getStringData()).containsKeys("GRAAL_IDENTITY_ID", "GRAAL_IDENTITY_SECRET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY");
     }
 
     @Test
-    @DisplayName("run low-code : les identifiants S3 du bucket entrent dans le Secret du run (fix/lowcode-definition)")
+    @DisplayName("low-code run: the bucket's S3 credentials go into the run Secret (fix/lowcode-definition)")
     void lowCodeS3CredentialsGoToTheRunSecret() throws Exception {
         io.fabric8.kubernetes.api.model.batch.v1.Job owner = new JobBuilder()
-                .withNewMetadata().withName("key-job").withNamespace("graal-run").withUid("uid-du-job").endMetadata().build();
+                .withNewMetadata().withName("key-job").withNamespace("graal-run").withUid("job-uid").endMetadata().build();
         this.server.expect().post().withPath("/api/v1/namespaces/graal-run/secrets").andReturn(201, new Secret()).once();
 
         KubernetesJobSchedulerAdapter.createRunCredentialsSecret(this.client, tenant(), job(), run(), identity(), List.of(), "graal-run", "key", owner,
@@ -81,43 +81,43 @@ class RunCredentialsSecretTest {
         Secret secret = Serialization.unmarshal(this.server.takeRequest().getUtf8Body(), Secret.class);
         assertThat(secret.getStringData()).containsOnlyKeys("GRAAL_IDENTITY_ID", "GRAAL_IDENTITY_SECRET",
                 "LOWCODE_S3_ACCESS_KEY_ID", "LOWCODE_S3_SECRET_ACCESS_KEY");
-        assertThat(secret.getMetadata().getOwnerReferences()).singleElement().satisfies(ref -> assertThat(ref.getUid()).isEqualTo("uid-du-job"));
+        assertThat(secret.getMetadata().getOwnerReferences()).singleElement().satisfies(ref -> assertThat(ref.getUid()).isEqualTo("job-uid"));
     }
 
     @Test
-    @DisplayName("SEC-4 : les identifiants de métriques de l'infrastructure créent le Secret du run à eux seuls (sans identité)")
+    @DisplayName("SEC-4: the infrastructure's metrics credentials create the run Secret on their own (without identity)")
     void metricsCredentialsGoToTheRunSecret() throws Exception {
         graal.systems.system.Infrastructure infrastructure = new graal.systems.system.Infrastructure();
         Metadata m = new Metadata();
-        m.any().put("metric-storage-username", "metriques");
-        m.any().put("metric-storage-password", "mot-de-passe-metriques");
+        m.any().put("metric-storage-username", "metrics");
+        m.any().put("metric-storage-password", "password-metrics");
         infrastructure.setMetadata(m);
         java.util.Map<String, String> metrics = KubernetesJobSchedulerAdapter.metricsCredentials(infrastructure);
         assertThat(metrics).containsOnlyKeys("GRAAL_METRICS_USERNAME", "GRAAL_METRICS_PASSWORD");
         assertThat(KubernetesJobSchedulerAdapter.metricsCredentials(new graal.systems.system.Infrastructure())).isEmpty();
 
         io.fabric8.kubernetes.api.model.batch.v1.Job owner = new JobBuilder()
-                .withNewMetadata().withName("key-job").withNamespace("graal-run").withUid("uid-du-job").endMetadata().build();
+                .withNewMetadata().withName("key-job").withNamespace("graal-run").withUid("job-uid").endMetadata().build();
         this.server.expect().post().withPath("/api/v1/namespaces/graal-run/secrets").andReturn(201, new Secret()).once();
 
         KubernetesJobSchedulerAdapter.createRunCredentialsSecret(this.client, tenant(), job(), run(), null, List.of(), "graal-run", "key", owner,
-                java.util.Map.of("LOWCODE_S3_ACCESS_KEY_ID", "ignore-sans-identite"), metrics);
+                java.util.Map.of("LOWCODE_S3_ACCESS_KEY_ID", "ignored-without-identity"), metrics);
 
         Secret secret = Serialization.unmarshal(this.server.takeRequest().getUtf8Body(), Secret.class);
         assertThat(secret.getStringData()).containsOnlyKeys("GRAAL_METRICS_USERNAME", "GRAAL_METRICS_PASSWORD");
-        assertThat(secret.getMetadata().getOwnerReferences()).singleElement().satisfies(ref -> assertThat(ref.getUid()).isEqualTo("uid-du-job"));
+        assertThat(secret.getMetadata().getOwnerReferences()).singleElement().satisfies(ref -> assertThat(ref.getUid()).isEqualTo("job-uid"));
     }
 
     @Test
-    @DisplayName("sans bibliothèque S3, pas d'identifiant S3 ; sans identité ni bibliothèque, pas de Secret")
+    @DisplayName("without an S3 library, no S3 credentials; without identity or library, no Secret")
     void onlyWhatTheRunNeeds() {
         assertThat(KubernetesJobSchedulerAdapter.runCredentials(tenant(), identity(), List.of()))
                 .containsOnlyKeys("GRAAL_IDENTITY_ID", "GRAAL_IDENTITY_SECRET");
         assertThat(KubernetesJobSchedulerAdapter.runCredentialsSecret(tenant(), null, List.of(), "key")).isNull();
 
         io.fabric8.kubernetes.api.model.batch.v1.Job owner = new JobBuilder()
-                .withNewMetadata().withName("key-job").withUid("uid-du-job").endMetadata().build();
-        // Aucune expectation : un POST ferait échouer l'appel (404 du serveur simulé).
+                .withNewMetadata().withName("key-job").withUid("job-uid").endMetadata().build();
+        // No expectation: a POST would make the call fail (404 from the mock server).
         KubernetesJobSchedulerAdapter.createRunCredentialsSecret(this.client, tenant(), job(), run(), null, List.of(), "graal-run", "key", owner);
         assertThat(this.server.getRequestCount()).isZero();
     }

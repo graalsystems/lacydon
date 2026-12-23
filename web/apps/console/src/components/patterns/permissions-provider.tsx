@@ -5,9 +5,9 @@ import { currentUserQuery } from '@/api/queries';
 import { PermissionsContext, type PermissionsContextValue } from './permissions';
 
 /**
- * Fournit le principal courant (`GET /me`) à tous les `Can` de l'arbre.
- * Monté une seule fois, dans `ConsoleShell` : un écran de portage n'a jamais à le poser.
- * Hors de ce fournisseur, `Can` refuse tout — c'est voulu (échouer fermé).
+ * Provides the current principal (`GET /me`) to all the `Can` of the tree.
+ * Mounted only once, in `ConsoleShell`: a porting screen never has to set it up.
+ * Outside this provider, `Can` refuses everything — this is intended (fail closed).
  */
 export function PermissionsProvider({ tenantId, children }: { tenantId: string; children: ReactNode }) {
   const me = useQuery(currentUserQuery(tenantId));
@@ -18,8 +18,8 @@ export function PermissionsProvider({ tenantId, children }: { tenantId: string; 
       principalType: 'user',
       principalId: me.data?.id,
       pending: me.isPending,
-      // `/me` coupé (501) n'est pas un échec de vérification : les droits seront alors eux aussi
-      // en 501 et `usePermission` basculera en `unenforced`. On ne bloque donc que sur une vraie erreur.
+      // A switched-off `/me` (501) is not a verification failure: permissions will then also be
+      // 501 and `usePermission` will switch to `unenforced`. So we only block on a real error.
       failed: me.isError && !isDisabled(me.error),
     }),
     [tenantId, me.data?.id, me.isPending, me.isError, me.error],

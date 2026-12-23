@@ -41,7 +41,7 @@ public class KdcKeysTest {
     private static final HexFormat HEX = HexFormat.of();
 
     @Test
-    @DisplayName("n-fold : vecteurs de la RFC 3961")
+    @DisplayName("n-fold: vectors of RFC 3961")
     void nfoldVectors() {
         assertThat(HEX.formatHex(KdcKeys.nfold("012345".getBytes(StandardCharsets.US_ASCII), 8))).isEqualTo("be072631276b1955");
         assertThat(HEX.formatHex(KdcKeys.nfold("password".getBytes(StandardCharsets.US_ASCII), 7))).isEqualTo("78a07b6caf85fa");
@@ -53,7 +53,7 @@ public class KdcKeysTest {
     }
 
     @Test
-    @DisplayName("string-to-key AES : vecteurs de la RFC 3962 (annexe B)")
+    @DisplayName("AES string-to-key: vectors of RFC 3962 (appendix B)")
     void rfc3962Vectors() {
         String salt = "ATHENA.MIT.EDUraeburn";
         assertThat(HEX.formatHex(KdcKeys.pbkdf2HmacSha1("password".getBytes(StandardCharsets.UTF_8), salt.getBytes(StandardCharsets.UTF_8), 1, 16)))
@@ -70,7 +70,7 @@ public class KdcKeysTest {
     }
 
     @Test
-    @DisplayName("dérivation : la même que graal-kdc.sh (HMAC-SHA256 de la clé racine, préfixe graal-kdc/v1|)")
+    @DisplayName("derivation: the same as graal-kdc.sh (HMAC-SHA256 of the root key, prefix graal-kdc/v1|)")
     void derivation() throws Exception {
         String root = "00".repeat(31) + "01";
         javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
@@ -87,7 +87,7 @@ public class KdcKeysTest {
     }
 
     @Test
-    @DisplayName("keytab : format 0x0502, deux entrées (aes256 puis aes128) au kvno du principal")
+    @DisplayName("keytab: format 0x0502, two entries (aes256 then aes128) at the principal's kvno")
     void keytabLayout() {
         String root = randomRoot();
         byte[] keytab = KdcKeys.keytab(root, "ACME.GRAAL", "hive/hms.ns.svc", 3);
@@ -157,9 +157,9 @@ public class KdcKeysTest {
     }
 
     @Test
-    @DisplayName("vrai KDC : kinit -k -t avec la keytab de Java, un principal run et un service au kvno 3 ; une autre keytab refusée")
+    @DisplayName("real KDC: kinit -k -t with the Java keytab, a run principal and a service at kvno 3; another keytab refused")
     void kinitAgainstTheRealKdc(@TempDir Path dir) throws Exception {
-        assumeTrue(dockerHasImage(IMAGE), "Docker ou l'image " + IMAGE + " absent (runtime-images/kdc)");
+        assumeTrue(dockerHasImage(IMAGE), "Docker or the image " + IMAGE + " absent (runtime-images/kdc)");
         String realm = "ACME.GRAAL.TEST";
         String run = "run/" + UUID.randomUUID();
         String service = "hive/hms.acme.svc.cluster.local";
@@ -202,15 +202,15 @@ public class KdcKeysTest {
             Result serviceKinit = exec(name, "kinit -k -t /kt/service.keytab " + service + "@" + realm);
             assertThat(serviceKinit.exit()).as(serviceKinit.output()).isZero();
 
-            assertThat(exec(name, "kinit -k -t /kt/stale.keytab " + service + "@" + realm).exit()).as("ancienne génération").isNotZero();
-            assertThat(exec(name, "kinit -k -t /kt/foreign.keytab " + run + "@" + realm).exit()).as("autre clé racine").isNotZero();
+            assertThat(exec(name, "kinit -k -t /kt/stale.keytab " + service + "@" + realm).exit()).as("old generation").isNotZero();
+            assertThat(exec(name, "kinit -k -t /kt/foreign.keytab " + run + "@" + realm).exit()).as("other root key").isNotZero();
         } finally {
             docker(List.of("rm", "-f", name));
         }
     }
 
     @Test
-    @DisplayName("confiance (KG3) : le mot de passe de confiance de Java est celui de l'image (même dérivation, mêmes règles)")
+    @DisplayName("trust (KG3): Java's trust password is that of the image (same derivation, same rules)")
     void trustPasswordRules() {
         String root = randomRoot();
         String password = KdcKeys.trustPassword(root, "ACME.GRAAL", "AD.ACME.FR", 2);
@@ -223,9 +223,9 @@ public class KdcKeysTest {
     }
 
     @Test
-    @DisplayName("vrai KDC (KG3) : krbtgt/REALM@PARTENAIRE aux kvno 1 et 2 = string2key du mot de passe de confiance de Java, AES seul ; aucun krbtgt sortant")
+    @DisplayName("real KDC (KG3): krbtgt/REALM@PARTNER at kvno 1 and 2 = string2key of Java's trust password, AES only; no outgoing krbtgt")
     void trustKeysOfTheRealKdc(@TempDir Path dir) throws Exception {
-        assumeTrue(dockerHasImage(IMAGE), "Docker ou l'image " + IMAGE + " absent (runtime-images/kdc)");
+        assumeTrue(dockerHasImage(IMAGE), "Docker or the image " + IMAGE + " absent (runtime-images/kdc)");
         String realm = "ACME.GRAAL.TEST";
         String partner = "AD.ACME.TEST";
         String root = randomRoot();
@@ -247,8 +247,8 @@ public class KdcKeysTest {
                 }
             }
             assertThat(up).as(docker(List.of("logs", name)).output()).isTrue();
-            // Une image antérieure au lot KG3 ignore GRAAL_KDC_TRUSTS : sautée (la CI de l'image et smoke.sh la prouvent).
-            assumeTrue(docker(List.of("logs", name)).output().contains("1 confiance(s)"), "l'image " + IMAGE + " est antérieure au lot KG3");
+            // An image older than lot KG3 ignores GRAAL_KDC_TRUSTS: skipped (the image's CI and smoke.sh prove them).
+            assumeTrue(docker(List.of("logs", name)).output().contains("1 trust(s)"), "the image " + IMAGE + " predates lot KG3");
             String principal = "krbtgt/" + realm + "@" + partner;
             Result keys = docker(List.of("exec", "-e", "KRB5_KDC_PROFILE=/var/lib/graal-kdc/kdc.conf", "-e", "KRB5_CONFIG=/var/lib/graal-kdc/krb5.conf",
                     name, "bash", "-c", "kadmin.local -r " + realm + " -q 'ktadd -norandkey -k /tmp/trust.keytab " + principal + "' >/dev/null 2>&1"

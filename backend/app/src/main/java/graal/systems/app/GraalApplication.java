@@ -38,21 +38,21 @@ import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 /**
- * L'application unique de graal : {@code graal-api}.
+ * The single graal application: {@code graal-api}.
  *
- * <p>Elle remplace les dix {@code Platform*Application} des anciens modules {@code <service>/server}.
- * Rien n'est decouvert : chaque configuration de chaque module est <strong>importee
- * explicitement</strong> par l'un des six {@code *Module} de {@code graal.systems.app.modules},
- * qui portent le tableau des drapeaux ({@code backend/FLAGS.md}).</p>
+ * <p>It replaces the ten {@code Platform*Application} of the former {@code <service>/server} modules.
+ * Nothing is discovered: every configuration of every module is <strong>imported
+ * explicitly</strong> by one of the six {@code *Module} of {@code graal.systems.app.modules},
+ * which carry the flag table ({@code backend/FLAGS.md}).</p>
  *
- * <p><strong>Une seule replique.</strong> Le websocket, le watcher Kubernetes et le cron sont en
- * memoire : le chart deploie en {@code Recreate}, a une replique. Ne rien ecrire ici qui suppose
- * plusieurs repliques.</p>
+ * <p><strong>A single replica.</strong> The websocket, the Kubernetes watcher and the cron are in
+ * memory: the chart deploys in {@code Recreate}, with one replica. Write nothing here that assumes
+ * several replicas.</p>
  */
 @Slf4j
 @SpringBootApplication(
-        // On ne balaie QUE le paquet de l'application : les beans des modules arrivent par les
-        // @Import ci-dessous, jamais par un balayage large.
+        // We scan ONLY the application package: the modules' beans come in through the
+        // @Import below, never through a broad scan.
         scanBasePackages = "graal.systems.app",
         exclude = {
                 FreeMarkerAutoConfiguration.class,
@@ -74,42 +74,42 @@ import java.util.stream.StreamSupport;
 public class GraalApplication {
 
     public static void main(String[] args) {
-        // Les Instant sont lies a des colonnes `timestamp` SANS fuseau : relus dans une JVM qui n'est
-        // pas en UTC, ils reviennent decales (2 h sur un poste en Europe/Paris, mesure le 2026-09-30).
-        // Les pods de dev tournent en UTC, pas forcement une installation client : on l'impose ici,
-        // que le chart pose -Duser.timezone ou non. La correction de fond (timestamptz) est une dette.
+        // The Instants are bound to `timestamp` columns WITHOUT a time zone: read back in a JVM that is not
+        // in UTC, they come back shifted (2 h on a Europe/Paris workstation, measured on 2026-09-30).
+        // The dev pods run in UTC, a customer installation not necessarily: we impose it here,
+        // whether the chart sets -Duser.timezone or not. The real fix (timestamptz) is a debt.
         TimeZone.setDefault(TimeZone.getTimeZone(ZoneOffset.UTC));
         NativeJavaHome.ensure();
         ConfigurableApplicationContext context = application().run(args);
 
-        log.info("graal-api demarre avec les profils : {} (defaut : {})",
+        log.info("graal-api is starting with profiles: {} (default: {})",
                 StringUtils.arrayToDelimitedString(context.getEnvironment().getActiveProfiles(), ","),
                 StringUtils.arrayToDelimitedString(context.getEnvironment().getDefaultProfiles(), ","));
-        log.info("Sources de configuration : {}",
+        log.info("Configuration sources: {}",
                 StringUtils.collectionToDelimitedString(
                         StreamSupport.stream(context.getEnvironment().getPropertySources().spliterator(), true)
                                 .map(PropertySource::getName).collect(Collectors.toList()), ","));
     }
 
     /**
-     * L'application exactement telle que {@link #main} la lance. Separee de {@code main} pour une
-     * seule raison : la matrice des drapeaux ({@code FeatureFlagsContractTest}, module {@code app})
-     * demarre un contexte par drapeau et doit le faire avec CE reglage, pas une copie.
+     * The application exactly as {@link #main} launches it. Separated from {@code main} for a
+     * single reason: the flag matrix ({@code FeatureFlagsContractTest}, module {@code app})
+     * starts one context per flag and must do it with THIS setting, not a copy.
      */
     public static SpringApplication application() {
         SpringApplication springApplication = new SpringApplication(GraalApplication.class);
-        // Les noms de beans deviennent des FQCN.
+        // Bean names become FQCNs.
         //
-        // Sans cela, le contexte unique ne demarre pas : neuf services declarent chacun une classe
-        // nommee JacksonConfiguration, DomainConfiguration, RestApiConfig... Le generateur par
-        // defaut de Spring nomme un composant balaye d'apres son nom SIMPLE decapitalise, donc
-        // neuf beans "jacksonConfiguration" en conflit. Erreur exacte relevee au premier
-        // demarrage : ConflictingBeanDefinitionException entre
-        // graal.systems.billing.domain.JacksonConfiguration et graal.systems.meta.domain.JacksonConfiguration.
+        // Without this, the single context does not start: nine services each declare a class
+        // named JacksonConfiguration, DomainConfiguration, RestApiConfig... Spring's default
+        // generator names a scanned component after its decapitalized SIMPLE name, hence
+        // nine conflicting "jacksonConfiguration" beans. Exact error recorded at the first
+        // startup: ConflictingBeanDefinitionException between
+        // graal.systems.billing.domain.JacksonConfiguration and graal.systems.meta.domain.JacksonConfiguration.
         //
-        // Ce reglage ne touche QUE les composants balayes et les classes de configuration
-        // importees. Les methodes @Bean gardent leur nom, ce qui est indispensable : WebFlux va
-        // chercher `forwardedHeaderTransformer` par son nom.
+        // This setting ONLY affects the scanned components and the imported configuration
+        // classes. The @Bean methods keep their names, which is essential: WebFlux looks up
+        // `forwardedHeaderTransformer` by its name.
         springApplication.setBeanNameGenerator(new FullyQualifiedAnnotationBeanNameGenerator());
         return springApplication;
     }

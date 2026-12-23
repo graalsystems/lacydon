@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ContractBucketUri } from './bucket-api';
 
-/** Types d'`Uri` du contrat (discriminant de `Uri` dans `merged.yaml`). */
+/** `Uri` types of the contract (discriminant of `Uri` in `merged.yaml`). */
 export const BUCKET_TYPES = ['s3', 'managed', 'azure', 'gcp', 'generic'] as const;
 export type BucketType = (typeof BUCKET_TYPES)[number];
 
@@ -9,8 +9,8 @@ export const bucketType = (uri: ContractBucketUri | undefined): BucketType | 'un
   BUCKET_TYPES.find((type) => type === uri?.type) ?? 'unknown';
 
 /**
- * Onglets du détail d'un bucket. L'onglet actif et le dossier courant vivent dans l'URL.
- * « Définition » (2026-10-23) : nom, description, étiquettes, point d'accès et région en JSON Patch.
+ * Tabs of a bucket's detail. The active tab and the current folder live in the URL.
+ * "Definition" (2026-10-23): name, description, tags, endpoint and region as JSON Patch.
  */
 export const BUCKET_TABS = ['files', 'summary', 'definition'] as const;
 export type BucketTab = (typeof BUCKET_TABS)[number];
@@ -18,5 +18,5 @@ export type BucketTab = (typeof BUCKET_TABS)[number];
 export const isBucketTab = (value: unknown): value is BucketTab =>
   typeof value === 'string' && (BUCKET_TABS as readonly string[]).includes(value);
 
-/** Au-delà, `listObjectsV2` sans jeton de continuation a coupé la liste (revue DM-06). */
+/** Beyond that, `listObjectsV2` without a continuation token has cut the list (review DM-06). */
 export const BACKEND_LISTING_CAP = 1_000;

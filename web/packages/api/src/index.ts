@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * @graal/api — client REST de la console.
+ * @graal/api — REST client of the console.
  *
- * Fondation J1 : mutator, tenant, erreurs, JSON Patch, pagination Spring, et le contrat figé
- * dans `contract/`. Le client typé (`src/generated/`) est produit par orval à partir de
- * `contract/merged.yaml` — voir `orval.config.ts` et `docs/design/spikes.md` (spike a).
+ * J1 foundation: mutator, tenant, errors, JSON Patch, Spring pagination, and the frozen contract
+ * in `contract/`. The typed client (`src/generated/`) is produced by orval from
+ * `contract/merged.yaml` — see `orval.config.ts` and `docs/design/spikes.md` (spike a).
  */
 export { ApiError, parseRetryAfter } from './http-error';
 export {

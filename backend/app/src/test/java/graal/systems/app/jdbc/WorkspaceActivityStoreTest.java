@@ -19,8 +19,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Dette 58 (2026-10-06) : la colonne {@code last_activity} (changelog {@code job-updates-1.9-workspace-activity}) et les
- * deux requêtes de l'arrêt sur inactivité, contre un vrai PostgreSQL migré par Liquibase.
+ * Debt 58 (2026-10-06): the {@code last_activity} column (changelog {@code job-updates-1.9-workspace-activity}) and the
+ * two queries of the inactivity stop, against a real PostgreSQL migrated by Liquibase.
  */
 class WorkspaceActivityStoreTest {
 
@@ -35,26 +35,26 @@ class WorkspaceActivityStoreTest {
         migrations.afterPropertiesSet();
         try (Connection connection = db.connections().open(); Statement statement = connection.createStatement()) {
             statement.executeUpdate("insert into s_system.workspace(id, tenant_id, created, name, description, owner, type, version, updated, infrastructure_id, instance_type, metadata) values "
-                    + "('ws-vieux', 't-a', '2026-10-06 06:00:00', 'v', 'd', 'u', 'vscode', '1', now(), 'i', 'S', '{}'), "
-                    + "('ws-neuf', 't-a', '2026-10-06 11:30:00', 'n', 'd', 'u', 'vscode', '1', now(), 'i', 'S', '{}'), "
-                    + "('ws-autre', 't-b', '2026-10-06 05:00:00', 'o', 'd', 'u', 'jupyter', '1', now(), 'i', 'S', '{}')");
+                    + "('ws-old', 't-a', '2026-10-06 06:00:00', 'v', 'd', 'u', 'vscode', '1', now(), 'i', 'S', '{}'), "
+                    + "('ws-new', 't-a', '2026-10-06 11:30:00', 'n', 'd', 'u', 'vscode', '1', now(), 'i', 'S', '{}'), "
+                    + "('ws-other', 't-b', '2026-10-06 05:00:00', 'o', 'd', 'u', 'jupyter', '1', now(), 'i', 'S', '{}')");
         }
     }
 
     @Test
-    @DisplayName("inactifs : TOUS les locataires, jugés sur la dernière activité, à défaut la création ; une activité récente sort de la liste ; l'heure ne recule jamais")
+    @DisplayName("inactive: ALL tenants, judged on the last activity, otherwise the creation; a recent activity drops it from the list; the time never goes back")
     void idleWorkspacesAcrossTenants() {
         R2dbcWorkspaceRepositoryAdapterImpl workspaces = new R2dbcWorkspaceRepositoryAdapterImpl(db.newDatabaseClient(), JsonMapper.builder().build());
         Instant before = NOW.minusSeconds(2 * 3600);
 
         assertThat(workspaces.findIdleWorkspaces(before).map(i -> i.tenantId() + "/" + i.workspace().getId()).collectList().block())
-                .containsExactly("t-b/ws-autre", "t-a/ws-vieux");
+                .containsExactly("t-b/ws-other", "t-a/ws-old");
 
-        workspaces.touchWorkspace("t-a", "ws-vieux", NOW.minusSeconds(60)).block();
-        workspaces.touchWorkspace("t-a", "ws-vieux", NOW.minusSeconds(3 * 3600)).block();
-        workspaces.touchWorkspace("t-b", "ws-vieux", NOW).block();
+        workspaces.touchWorkspace("t-a", "ws-old", NOW.minusSeconds(60)).block();
+        workspaces.touchWorkspace("t-a", "ws-old", NOW.minusSeconds(3 * 3600)).block();
+        workspaces.touchWorkspace("t-b", "ws-old", NOW).block();
         assertThat(workspaces.findIdleWorkspaces(before).map(IdleWorkspace::tenantId).collectList().block())
-                .as("ws-vieux actif il y a une minute ; un horodatage plus ancien ne le fait pas reculer ; un autre locataire ne le touche pas")
+                .as("ws-old active one minute ago; an older timestamp does not move it back; another tenant does not touch it")
                 .containsExactly("t-b");
     }
 }

@@ -10,7 +10,7 @@ import { loadSession, saveSession, sessionPath } from '../src/store.ts';
 import { type FakeApi, type FakeApiOptions, startFakeApi } from './support/fake-api.ts';
 import { type TestContext, testContext } from './support/context.ts';
 
-/** Le libellé PEM d'une clé PKCS#8, écrit en deux morceaux : le hook anti-secret du dépôt le chercherait. */
+/** The PEM label of a PKCS#8 key, written in two pieces: the repository’s anti-secret hook would look for it. */
 const PKCS8_LABEL = ['PRIVATE', 'KEY'].join(' ');
 
 const servers: FakeApi[] = [];
@@ -26,7 +26,7 @@ async function api(options: FakeApiOptions = {}) {
 
 type Seen = { args?: string[]; env?: NodeJS.ProcessEnv | undefined; files?: Record<string, string | number> };
 
-/** Un faux MIT : `klist -V` répond 1.21, et `kinit` relève ce qu'il reçoit (argv, env, fichiers). */
+/** A fake MIT: `klist -V` answers 1.21, and `kinit` records what it receives (argv, env, files). */
 function fakeMit(prefix: string, seen: Seen, options: { k5tls?: boolean } = {}) {
   mkdirSync(join(prefix, 'bin'), { recursive: true });
   mkdirSync(join(prefix, 'lib', 'krb5', 'plugins', 'preauth'), { recursive: true });
@@ -67,7 +67,7 @@ async function signedIn(server: FakeApi, ctx: TestContext) {
 }
 
 describe('graal login', () => {
-  it('device flow : realm du locataire, env.js de la console, session rangée, aucun jeton à l’écran', async () => {
+  it('device flow: tenant realm, console env.js, session stored, no token on screen', async () => {
     const server = await api();
     const ctx = testContext();
     const code = await main(['login', '--url', server.url, '--tenant', 'acme'], ctx);
@@ -85,14 +85,14 @@ describe('graal login', () => {
     });
     expect(session!.refreshToken).toMatch(/^refresh-/);
     expect(statSync(sessionPath(ctx)).mode & 0o777).toBe(0o600);
-    // Ni le jeton d'accès ni celui de rafraîchissement ne sortent sur stdout ou stderr.
+    // Neither the access token nor the refresh token appears on stdout or stderr.
     expect(ctx.stdout() + ctx.stderr()).not.toContain(session!.accessToken);
     expect(ctx.stdout() + ctx.stderr()).not.toContain(session!.refreshToken!);
     const lookup = server.requests.find((r) => r.path.startsWith('/api/v1/tenants/'));
     expect(lookup?.path).toBe('/api/v1/tenants/acme?attribute=realm');
   });
 
-  it('--realm et --oidc-url sautent le lookup et env.js', async () => {
+  it('--realm and --oidc-url skip the lookup and env.js', async () => {
     const server = await api();
     const ctx = testContext();
     const args = ['login', '--url', `${server.url}/api/v1`, '--tenant', 'acme', '--realm', 'acme-realm'];
@@ -104,7 +104,7 @@ describe('graal login', () => {
     );
   });
 
-  it('locataire inconnu : 4 ; arguments manquants ou http vers un hôte distant : 2', async () => {
+  it('unknown tenant: 4; missing arguments or http to a remote host: 2', async () => {
     const server = await api();
     expect(await main(['login', '--url', server.url, '--tenant', 'nobody'], testContext())).toBe(
       EXIT.refused,
@@ -114,12 +114,12 @@ describe('graal login', () => {
       EXIT.usage,
     );
     expect(
-      await main(['login', '--url', 'https://app.example.com/autre', '--tenant', 'acme'], testContext()),
+      await main(['login', '--url', 'https://app.example.com/other', '--tenant', 'acme'], testContext()),
     ).toBe(EXIT.usage);
     expect(await main(['login', '--bogus'], testContext())).toBe(EXIT.usage);
   });
 
-  it('env.js qui envoie l’API vers une autre origine : refusé avant tout jeton (revue sécurité)', async () => {
+  it('env.js that sends the API to another origin: refused before any token (security review)', async () => {
     const server = await api({ envApiUrl: 'http://api.attacker.example/api/v1' });
     const ctx = testContext();
     expect(await main(['login', '--url', server.url, '--tenant', 'acme', '--no-browser'], ctx)).toBe(
@@ -129,7 +129,7 @@ describe('graal login', () => {
     expect(server.requests.some((r) => r.path.includes('/token'))).toBe(false);
   });
 
-  it('realm hostile (lookup ou --realm) : refusé, jamais un chemin ni une URL construits avec', async () => {
+  it('hostile realm (lookup or --realm): refused, never a path or URL built with it', async () => {
     const server = await api();
     const ctx = testContext();
     const args = ['login', '--url', server.url, '--tenant', 'acme', '--realm', '../../../../tmp/x'];
@@ -137,7 +137,7 @@ describe('graal login', () => {
     expect(ctx.stderr()).toContain('unexpected realm name');
   });
 
-  it('client graal-cli absent du realm : 4 et un indice', async () => {
+  it('graal-cli client missing from the realm: 4 and a hint', async () => {
     const server = await api({ failures: { device: { status: 401, code: 'unauthorized_client' } } });
     const ctx = testContext();
     expect(await main(['login', '--url', server.url, '--tenant', 'acme', '--no-browser'], ctx)).toBe(
@@ -148,7 +148,7 @@ describe('graal login', () => {
 });
 
 describe('graal kinit', () => {
-  it('clé P-256 en mémoire, certificat de graal, krb5.conf rendu, kinit MIT sans shell, clé effacée', async () => {
+  it('P-256 key in memory, graal certificate, krb5.conf rendered, MIT kinit without a shell, key erased', async () => {
     const server = await api();
     const ctx = testContext();
     await signedIn(server, ctx);
@@ -174,25 +174,25 @@ describe('graal kinit', () => {
     expect(files['keyMode']).toBe(0o600);
     expect(files['certMode']).toBe(0o600);
     expect(String(files['key'])).toContain(`-----BEGIN ${PKCS8_LABEL}-----`);
-    // Le certificat porte la clé générée, signé par l'autorité du realm.
+    // The certificate carries the generated key, signed by the realm authority.
     const cert = new X509Certificate(String(files['cert']));
     const ca = new X509Certificate(server.authority.certificatePem);
     expect(cert.verify(ca.publicKey)).toBe(true);
     expect(cert.checkIssued(ca)).toBe(true);
-    // Le krb5.conf du poste : l'ancre est le ca.pem gardé dans ~/.config/graal/kerberos/<REALM>/.
+    // The workstation krb5.conf: the anchor is the ca.pem kept in ~/.config/graal/kerberos/<REALM>/.
     const confDir = join(ctx.home, '.config', 'graal', 'kerberos', 'ACME.GRAAL.TEST');
     expect(seen.env!['KRB5_CONFIG']).toBe(join(confDir, 'krb5.conf'));
     expect(String(files['conf'])).toContain(`pkinit_anchors = FILE:${join(confDir, 'ca.pem')}\n`);
     expect(readFileSync(join(confDir, 'ca.pem'), 'utf8')).toBe(server.authority.certificatePem);
-    // Après kinit : plus rien de la clé privée sur le disque.
+    // After kinit: nothing left of the private key on disk.
     expect(existsSync(String(files['keyPath']))).toBe(false);
     expect(existsSync(dirname(String(files['keyPath'])))).toBe(false);
-    // stdout = ce qu'un `eval` consomme ; aucun jeton ni clé.
+    // stdout = what an `eval` consumes; no token or key.
     expect(ctx.stdout()).toBe(
       `export KRB5_CONFIG='${join(confDir, 'krb5.conf')}'\nexport KRB5CCNAME='FILE:/tmp/krb5cc_graal_test'\n`,
     );
     expect(ctx.stdout() + ctx.stderr()).not.toContain(PKCS8_LABEL);
-    // La clé publique est partie en PEM SPKI dans le corps, et seulement elle.
+    // The public key went out as PEM SPKI in the body, and only it.
     const post = server.requests.find((r) => r.path.endsWith('/me/certificate'))!;
     const body = JSON.parse(post.body) as Record<string, string>;
     expect(Object.keys(body)).toEqual(['public_key']);
@@ -200,7 +200,7 @@ describe('graal kinit', () => {
     expect(post.headers['x-tenant']).toBe('acme');
   });
 
-  it('avec proxy_url (KG2c) : le kdc du krb5.conf est le relais', async () => {
+  it('with proxy_url (KG2c): the kdc of krb5.conf is the relay', async () => {
     const server = await api({
       proxyUrl: 'https://app.example.com/api/v1/kerberos/kdcproxy/0123456789abcdef',
     });
@@ -215,7 +215,7 @@ describe('graal kinit', () => {
     );
   });
 
-  it('avec proxy_url mais sans le greffon TLS de MIT (k5tls) : code 6, paquet nommé, aucun certificat demandé', async () => {
+  it('with proxy_url but without the MIT TLS plugin (k5tls): code 6, package named, no certificate requested', async () => {
     const server = await api({
       proxyUrl: 'https://app.example.com/api/v1/kerberos/kdcproxy/0123456789abcdef',
     });
@@ -225,7 +225,7 @@ describe('graal kinit', () => {
     const mit = fakeMit(join(ctx.home, 'krb5'), seen, { k5tls: false });
     ctx.run = mit.run;
     const code = await main(['kinit', '--kinit', mit.kinit], ctx);
-    // Sur un poste qui a lui-même k5tls dans /usr/lib, la recherche le trouve : c'est voulu.
+    // On a workstation that itself has k5tls in /usr/lib, the search finds it: that is intended.
     if (code === EXIT.ok) return;
     expect(code, ctx.stderr()).toBe(EXIT.kerberos);
     expect(ctx.stderr()).toContain('k5tls');
@@ -234,7 +234,7 @@ describe('graal kinit', () => {
     expect(seen.args).toBeUndefined();
   });
 
-  it("sans proxy_url, k5tls n'est pas exigé (le KDC interne se joint sans TLS)", async () => {
+  it('without proxy_url, k5tls is not required (the internal KDC is reached without TLS)', async () => {
     const server = await api();
     const ctx = testContext();
     await signedIn(server, ctx);
@@ -244,7 +244,7 @@ describe('graal kinit', () => {
     expect(await main(['kinit', '--kinit', mit.kinit], ctx), ctx.stderr()).toBe(EXIT.ok);
   });
 
-  it('kinit qui échoue : code 7, la clé est effacée quand même, un indice sur le KDC injoignable', async () => {
+  it('failing kinit: code 7, the key is erased anyway, a hint about the unreachable KDC', async () => {
     const server = await api();
     const ctx = testContext();
     await signedIn(server, ctx);
@@ -301,7 +301,7 @@ describe('graal kinit', () => {
     ['500', { certificate: { status: 500, code: 'UNKNOWN' } }, EXIT.unavailable, 'reference f00d'],
   ];
   it.each(refusals)(
-    '%s : code de sortie stable, message clair, kinit jamais lancé',
+    '%s: stable exit code, clear message, kinit never launched',
     async (_n, failures, exit, text) => {
       const server = await api({ failures });
       const ctx = testContext();
@@ -316,7 +316,7 @@ describe('graal kinit', () => {
     },
   );
 
-  it('503 Retry-After au premier certificat (principal en cours de création) : réessaie puis réussit', async () => {
+  it('503 Retry-After on the first certificate (principal being created): retries then succeeds', async () => {
     const failures = {
       certificate: { status: 503, code: 'KERBEROS_KDC_NOT_READY', retryAfter: 5, times: 1 },
     };
@@ -333,7 +333,7 @@ describe('graal kinit', () => {
     expect(server.requests.filter((r) => r.path.endsWith('/me/certificate'))).toHaveLength(2);
   });
 
-  it('jeton expiré : renouvelé par le jeton de rafraîchissement, qui tourne ; refusé : code 3', async () => {
+  it('expired token: renewed by the refresh token, which rotates; refused: code 3', async () => {
     const server = await api();
     const ctx = testContext();
     await signedIn(server, ctx);
@@ -357,7 +357,7 @@ describe('graal kinit', () => {
     expect(ctx.stderr()).toContain('graal login');
   });
 
-  it('pas de session : code 3 ; Kerberos du poste inutilisable : code 6 AVANT tout appel à graal', async () => {
+  it('no session: code 3; unusable workstation Kerberos: code 6 BEFORE any call to graal', async () => {
     const ctx = testContext();
     const mit = fakeMit(join(ctx.home, 'krb5'), {});
     ctx.run = mit.run;
@@ -375,7 +375,7 @@ describe('graal kinit', () => {
 });
 
 describe('whoami, kdestroy, logout', () => {
-  it('whoami : le locataire et l’utilisateur, jamais un jeton', async () => {
+  it('whoami: the tenant and the user, never a token', async () => {
     const server = await api();
     const ctx = testContext();
     await signedIn(server, ctx);
@@ -388,7 +388,7 @@ describe('whoami, kdestroy, logout', () => {
     expect(await main(['whoami'], testContext())).toBe(EXIT.login);
   });
 
-  it('kdestroy : kdestroy -c <cache> ; aucun cache : pas une erreur', async () => {
+  it('kdestroy: kdestroy -c <cache>; no cache: not an error', async () => {
     const calls: string[][] = [];
     const ctx = testContext({
       run: async (_command, args) => {
@@ -404,7 +404,7 @@ describe('whoami, kdestroy, logout', () => {
     expect(ctx.stderr()).toContain('No ticket');
   });
 
-  it('logout : révoque le jeton de rafraîchissement et efface la session ; deux fois : sans erreur', async () => {
+  it('logout: revokes the refresh token and erases the session; twice: no error', async () => {
     const server = await api();
     const ctx = testContext();
     await signedIn(server, ctx);
@@ -416,7 +416,7 @@ describe('whoami, kdestroy, logout', () => {
     expect(ctx.stderr()).toContain('Not signed in');
   });
 
-  it('logout d’une session trop ouverte : RÉVOQUÉE puis effacée (le jeton a pu fuiter)', async () => {
+  it('logout of an overly open session: REVOKED then erased (the token may have leaked)', async () => {
     const server = await api();
     const ctx = testContext();
     await signedIn(server, ctx);
@@ -428,7 +428,7 @@ describe('whoami, kdestroy, logout', () => {
     expect(existsSync(sessionPath(ctx))).toBe(false);
   });
 
-  it('révocation impossible : la session est GARDÉE (code 8) ; --no-revoke l’efface', async () => {
+  it('revocation impossible: the session is KEPT (code 8); --no-revoke erases it', async () => {
     const server = await api({ failures: { revoke: { status: 503 } } });
     const ctx = testContext();
     await signedIn(server, ctx);
@@ -439,7 +439,7 @@ describe('whoami, kdestroy, logout', () => {
     expect(ctx.stderr()).toContain('NOT revoked');
   });
 
-  it('kdestroy reprend le krb5.conf du realm KERBEROS du dernier kinit', async () => {
+  it('kdestroy reuses the krb5.conf of the KERBEROS realm from the last kinit', async () => {
     const server = await api();
     const ctx = testContext();
     await signedIn(server, ctx);

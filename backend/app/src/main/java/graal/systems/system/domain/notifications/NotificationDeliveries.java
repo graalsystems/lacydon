@@ -15,18 +15,20 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;
 
 /**
- * {@code graal.notifications.deliveries{channel, event, outcome}} : l'issue de chaque alerte de run ou
- * de workflow. Le canal vient du TYPE de notification ({@code webhook}, {@code mail}, {@code eventhub}),
- * l'événement est {@code start}, {@code success}, {@code failure} ou {@code alert} (SLA) — jamais la destination ni le run.
+ * {@code graal.notifications.deliveries{channel, event, outcome}}: the outcome of each run or
+ * workflow alert. The channel comes from the notification TYPE ({@code webhook}, {@code mail}, {@code
+ * eventhub}),
+ * the event is {@code start}, {@code success}, {@code failure} or {@code alert} (SLA) — never the destination or
+ * the run.
  *
- * <p>Un processeur ne lève toujours rien (une alerte ratée ne fait pas échouer le run, et ses journaux
- * n'ont pas changé) : son envoi REND son issue, et c'est elle qui est comptée.</p>
+ * <p>A processor still throws nothing (a missed alert does not make the run fail, and its logs
+ * have not changed): its send RETURNS its outcome, and that is what is counted.</p>
  */
 public final class NotificationDeliveries {
 
     public static final String SENT = "sent";
     public static final String FAILED = "failed";
-    /** Le canal n'est pas servi ici : aucun processeur pour ce type, aucun SMTP, fonction coupée. */
+    /** The channel is not served here: no processor for this type, no SMTP, feature disabled. */
     public static final String UNSUPPORTED = "unsupported";
 
     private final MeterRegistry registry;
@@ -39,7 +41,7 @@ public final class NotificationDeliveries {
         GraalMeter.NOTIFICATIONS_DELIVERIES.counter(this.registry, channel, event, outcome).increment();
     }
 
-    /** Le canal d'une notification : le nom de sa classe sans {@code Notification}, en minuscules. */
+    /** The channel of a notification: the name of its class without {@code Notification}, in lowercase. */
     public static String channel(Object notification) {
         if (notification == null) {
             return GraalMeter.UNKNOWN;
@@ -50,8 +52,8 @@ public final class NotificationDeliveries {
     }
 
     /**
-     * L'événement d'une alerte déjà construite ({@code run.started}, {@code workflow_run.complete}, {@code sla.*}…) :
-     * {@code start}, {@code success}, {@code failure}, {@code alert} (SLA) ; {@code unknown} sinon.
+     * The event of an already built alert ({@code run.started}, {@code workflow_run.complete}, {@code sla.*}…):
+     * {@code start}, {@code success}, {@code failure}, {@code alert} (SLA); {@code unknown} otherwise.
      */
     public static String event(java.util.Map<String, Object> payload) {
         String e = payload == null || payload.get("event") == null ? "" : String.valueOf(payload.get("event"));
@@ -67,7 +69,7 @@ public final class NotificationDeliveries {
         return e.startsWith("sla.") ? "alert" : GraalMeter.UNKNOWN;
     }
 
-    /** L'issue d'une réponse HTTP du destinataire : envoyée sous 400, en échec au-delà. */
+    /** The outcome of an HTTP response from the recipient: sent below 400, failed beyond. */
     public static String ofHttpStatus(int status) {
         return status >= 200 && status < 400 ? SENT : FAILED;
     }

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""acl_refresh : un droit révoqué à la source disparaît du magasin, sans rien réingérer."""
+"""acl_refresh: a right revoked at the source disappears from the store, without reingesting anything."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def test_confluence_revoked_user_disappears_without_reingestion(env: Env) -> Non
     seen_before = env.ecphoria.visible_paths(CAROL)
     assert seen_before == {cpath("1001"), cpath("1002"), cpath("1005")}
     ingested = dict(env.ecphoria.sent_content)
-    env.confluence.groups["g-eng"]["members"] = ["u-dave"]  # carol quitte le groupe
+    env.confluence.groups["g-eng"]["members"] = ["u-dave"]  # carol leaves the group
     bodies = env.confluence.calls["page"]
     summary = refresh(env, "confluence", "ENG")
     assert summary["acl_changed"] == 3 and summary["complete"] is True
@@ -46,17 +46,17 @@ def test_confluence_revoked_user_disappears_without_reingestion(env: Env) -> Non
         == {cpath("1001"), cpath("1002"), cpath("1005")} - seen_before
     )
     assert env.ecphoria.visible_paths(["user:dave@x.fr"]) >= {cpath("1001")}
-    assert env.ecphoria.sent_content == ingested  # aucun document réingéré
+    assert env.ecphoria.sent_content == ingested  # no document reingested
     assert (
         env.confluence.calls["page"] == bodies
-    )  # aucun corps relu : permissions seules
+    )  # no body reread: permissions only
     assert summary["load_sent_documents"] == 0 and summary["load_acl_updates"] == 3
 
 
 def test_confluence_page_restriction_added_at_the_source_is_applied(env: Env) -> None:
     ids = seed_confluence(env.confluence)
     confluence(env)
-    # Une restriction ne change PAS la version de la page : l'extraction ne la verrait jamais.
+    # A restriction does NOT change the page version: extraction would never see it.
     env.confluence.restrict(ids["plain"], users=["u-alice"])
     from graal_corpus.extract import run_extract
 
@@ -84,7 +84,7 @@ def test_sharepoint_revoked_user_disappears_without_reingestion(env: Env) -> Non
     downloads = list(env.graph.downloads)
     env.graph.set_perms(
         DRIVE, "f-open", [user_grant("e-bob")]
-    )  # le groupe des ventes est retiré
+    )  # the sales group is removed
     summary = refresh(env, "sharepoint", SP_CONTAINER)
     assert summary["acl_changed"] == 2
     assert env.ecphoria.visible_paths(CAROL) == set()
@@ -101,11 +101,11 @@ def test_sharepoint_refresh_in_auto_mode_uses_few_permission_calls(env: Env) -> 
     sharepoint(env)
     env.graph.perm_calls.clear()
     refresh(env, "sharepoint", SP_CONTAINER, CORPUS_FILE_PERMISSIONS="auto")
-    assert len(env.graph.perm_calls) <= 6  # 2 dossiers + sondes, pas 11 fichiers
+    assert len(env.graph.perm_calls) <= 6  # 2 folders + probes, not 11 files
 
 
 def test_sharepoint_refresh_reads_every_file_by_default(env: Env) -> None:
-    """Le défaut est exact : les droits propres d'un fichier ne sont jamais déduits du dossier."""
+    """The default is exact: a file's own permissions are never derived from the folder."""
     seed_sharepoint(env.graph)
     for n in range(8):
         env.graph.add_file(
@@ -127,7 +127,7 @@ def _cursor(env: Env) -> object:
 def test_sharepoint_file_deleted_at_the_source_is_seen_by_the_refresh(
     env: Env, mode: str
 ) -> None:
-    """Hors du mode `always`, aucun appel par fichier ne dirait la suppression : le delta la dit."""
+    """Outside `always` mode, no per-file call would tell the deletion: the delta does."""
     seed_sharepoint(env.graph)
     sharepoint(env, CORPUS_FILE_PERMISSIONS=mode)
     assert spath("i-3") in env.ecphoria.active()
@@ -142,9 +142,9 @@ def test_sharepoint_file_deleted_at_the_source_is_seen_by_the_refresh(
     assert spath("i-3") not in env.ecphoria.active()
     assert spath("i-1") in env.ecphoria.active()
     assert manifest_of(env, "sharepoint", SP_CONTAINER)[spath("i-3")]["deleted_at"]
-    assert _cursor(env) == cursor  # extract reste seul propriétaire du curseur
+    assert _cursor(env) == cursor  # extract stays the sole owner of the cursor
     assert env.ecphoria.sent_content == ingested and env.graph.downloads == downloads
-    # Une page de delta, aucun appel par fichier.
+    # One delta page, no per-file call.
     assert env.graph.calls["delta"] == 1 and env.graph.calls["item"] == 0
 
 
@@ -152,7 +152,7 @@ def test_sharepoint_file_deleted_at_the_source_is_seen_by_the_refresh(
 def test_sharepoint_deleted_folder_removes_its_files(env: Env, mode: str) -> None:
     seed_sharepoint(env.graph)
     sharepoint(env, CORPUS_FILE_PERMISSIONS=mode)
-    env.graph.delete(DRIVE, "f-open")  # le Graph ne liste que le dossier
+    env.graph.delete(DRIVE, "f-open")  # Graph only lists the folder
     cursor = _cursor(env)
     env.graph.calls.clear()
     summary = refresh(env, "sharepoint", SP_CONTAINER, CORPUS_FILE_PERMISSIONS=mode)
@@ -166,7 +166,7 @@ def test_sharepoint_deleted_folder_removes_its_files(env: Env, mode: str) -> Non
 def test_sharepoint_file_under_a_deleted_ancestor_is_found_through_its_folder(
     env: Env,
 ) -> None:
-    """Le delta ne cite que l'ancêtre supprimé : le dossier parent, introuvable, tranche."""
+    """The delta only cites the deleted ancestor: the parent folder, not found, decides."""
     seed_sharepoint(env.graph)
     env.graph.add_folder(DRIVE, "f-deep", "Profond", parent="f-open")
     env.graph.add_file(
@@ -182,7 +182,7 @@ def test_sharepoint_file_under_a_deleted_ancestor_is_found_through_its_folder(
 
 @pytest.mark.parametrize("mode", ["auto", "never"])
 def test_sharepoint_without_a_cursor_checks_each_file_once(env: Env, mode: str) -> None:
-    """Sans `delta_link` enregistré : un `GET …/items/{id}?$select=id` par fichier, rien d'écrit."""
+    """Without a recorded `delta_link`: one `GET …/items/{id}?$select=id` per file, nothing written."""
     seed_sharepoint(env.graph)
     sharepoint(env, CORPUS_FILE_PERMISSIONS=mode)
     rt = env.runtime("sharepoint", SP_CONTAINER)
@@ -223,7 +223,7 @@ def test_sharepoint_deletion_is_still_seen_by_extract_after_the_refresh(
     again = run_extract(
         env.runtime("sharepoint", SP_CONTAINER, CORPUS_FILE_PERMISSIONS="auto")
     )
-    assert again["removed"] == 0 and again["complete"] is True  # déjà constaté
+    assert again["removed"] == 0 and again["complete"] is True  # already recorded
 
 
 def test_source_failure_leaves_the_loaded_acl_untouched_and_fails_loudly(
@@ -237,13 +237,13 @@ def test_source_failure_leaves_the_loaded_acl_untouched_and_fails_loudly(
     with pytest.raises(AuthError):
         refresh(env, "confluence", "ENG")
     assert manifest_of(env, "confluence", "ENG") == before
-    assert cpath("1001") in env.ecphoria.visible_paths(CAROL)  # stale, jamais deviné
+    assert cpath("1001") in env.ecphoria.visible_paths(CAROL)  # stale, never guessed
 
 
 def test_group_that_vanishes_fails_closed_at_refresh(env: Env) -> None:
     seed_confluence(env.confluence)
     confluence(env)
-    env.confluence.groups["g-eng"]["members"] = None  # le groupe n'est plus lisible
+    env.confluence.groups["g-eng"]["members"] = None  # the group is no longer readable
     summary = refresh(env, "confluence", "ENG")
     assert summary["acl_unresolved_docs"] >= 3
     assert env.ecphoria.visible_paths(CAROL) == set()
@@ -257,13 +257,13 @@ def test_refresh_reapplies_the_equal_acl_rule_on_duplicates(env: Env) -> None:
     b = env.confluence.add_page("ENG", "Copie B", body, page_id="3002")
     confluence(env)
     kept = {cpath(a), cpath(b)} & set(env.ecphoria.active())
-    assert len(kept) == 1  # une seule copie est dans le magasin : mêmes ACL
+    assert len(kept) == 1  # only one copy is in the store: same ACLs
     env.confluence.restrict(
         b, users=["u-alice"]
-    )  # les ACL divergent : plus des doublons
+    )  # the ACLs diverge: no longer duplicates
     summary = refresh(env, "confluence", "ENG")
     assert summary["dedupe_changed"] == 1
     assert {cpath(a), cpath(b)} <= set(env.ecphoria.active())
     assert cpath(b) not in env.ecphoria.visible_paths(CAROL)
     assert cpath(a) in env.ecphoria.visible_paths(CAROL)
-    assert ids  # la graine reste utilisée
+    assert ids  # the seed stays used

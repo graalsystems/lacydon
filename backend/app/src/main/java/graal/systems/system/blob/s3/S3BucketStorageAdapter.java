@@ -67,13 +67,13 @@ public class S3BucketStorageAdapter implements BucketStorageAdapter {
     }
 
     /**
-     * Le style d'adressage d'un bucket {@code s3} déclaré par l'utilisateur. Il était codé en dur à
-     * {@code false} (virtual-hosted) : le SDK préfixait alors le nom du bucket à l'hôte, et tout
-     * stockage compatible S3 hors AWS (Ceph RGW, MinIO, SeaweedFS) sortait en
-     * {@code UnknownHostException: <bucket>.<hôte>} — mesuré le 2026-09-28 sur le bucket de la
-     * démonstration ({@code energie-demo.host.k3d.internal}), {@code GET /buckets/{id}/data} → 400.
-     * Seul AWS exige le virtual-hosted ; partout ailleurs le path-style est le mode sûr. Le contrat
-     * ({@code S3Uri}) n'a pas de champ pour le dire : on le déduit de l'endpoint, sans le modifier.
+     * The addressing style of an {@code s3} bucket declared by the user. It was hard-coded to
+     * {@code false} (virtual-hosted): the SDK then prefixed the bucket name to the host, and any
+     * non-AWS S3-compatible storage (Ceph RGW, MinIO, SeaweedFS) failed with
+     * {@code UnknownHostException: <bucket>.<host>} — measured on 2026-09-28 on the demo
+     * bucket ({@code energie-demo.host.k3d.internal}), {@code GET /buckets/{id}/data} → 400.
+     * Only AWS requires virtual-hosted; everywhere else path-style is the safe mode. The contract
+     * ({@code S3Uri}) has no field to say it: it is deduced from the endpoint, without changing it.
      */
     static boolean pathStyleFor(String endpoint) {
         if (endpoint == null || endpoint.isBlank()) {
@@ -83,17 +83,17 @@ public class S3BucketStorageAdapter implements BucketStorageAdapter {
         return host == null || !(host.equals("amazonaws.com") || host.endsWith(".amazonaws.com"));
     }
 
-    /** Origine de l'émetteur des jetons, pour l'authentification système (vide ⇒ défaut). */
+    /** Origin of the token issuer, for system authentication (empty ⇒ default). */
     @Value("${keycloak.issuers:}")
     private String issuers;
 
     /**
-     * Les deux secrets d'un bucket, lus <strong>au nom de la plateforme</strong>. L'appelant a déjà
-     * franchi {@code /bucket/read} (BucketManager) : lire le bucket ne doit pas exiger de lui un droit
-     * de lecture sur les CLÉS brutes. Sous son propre RBAC, une Application sans {@code Secret Reader}
-     * recevait un 400 (agent-mcp depuis R2.1, mesuré le 2026-09-30) — et la lui donner l'aurait laissé
-     * lire les clés par {@code GET /secrets}. La plateforme lit donc les identifiants pour son compte
-     * ({@link SystemAuthentications#runAsSystem}), sans jamais les rendre à l'appelant.
+     * The two secrets of a bucket, read <strong>in the name of the platform</strong>. The caller has already
+     * passed {@code /bucket/read} (BucketManager): reading the bucket must not require of them a read
+     * permission on the raw KEYS. Under their own RBAC, an Application without {@code Secret Reader}
+     * received a 400 (agent-mcp since R2.1, measured on 2026-09-30) — and giving it that would have let it
+     * read the keys through {@code GET /secrets}. The platform therefore reads the credentials on its behalf
+     * ({@link SystemAuthentications#runAsSystem}), without ever returning them to the caller.
      */
     private Mono<reactor.util.function.Tuple2<Secret, Secret>> credentials(Tenant tenant, String accessKeyId, String secretKeyId) {
         return SystemAuthentications.runAsSystem(
@@ -103,7 +103,7 @@ public class S3BucketStorageAdapter implements BucketStorageAdapter {
                 tenant.getId(), this.issuers);
     }
 
-    // Visible pour les tests.
+    // Visible for tests.
     Mono<Metadata> toMetadata(Tenant tenant, Bucket bucket) {
         if (bucket.getUri() instanceof ManagedS3Uri managedS3Uri) {
             return credentials(tenant, managedS3Uri.getAccessKey(), managedS3Uri.getSecretKey())
@@ -153,10 +153,10 @@ public class S3BucketStorageAdapter implements BucketStorageAdapter {
     }
 
     /**
-     * La clé S3 d'un chemin utilisateur, sous la base du bucket ({@code s3://<bucket>/<base>}).
-     * Les {@code /} de tête sont retirés des deux côtés, et la base est séparée du chemin par un
-     * {@code /} : l'ancienne concaténation brute collait {@code s3://b/base} et {@code raw} en
-     * {@code baseraw}. Visible pour les tests.
+     * The S3 key of a user path, under the bucket base ({@code s3://<bucket>/<base>}).
+     * Leading {@code /} are removed from both, and the base is separated from the path by a
+     * {@code /}: the old raw concatenation joined {@code s3://b/base} and {@code raw} into
+     * {@code baseraw}. Visible for tests.
      */
     static String keyFor(String bucketUri, String path) {
         String base = stripLeadingSlashes(URI.create(bucketUri).getPath());
@@ -167,12 +167,12 @@ public class S3BucketStorageAdapter implements BucketStorageAdapter {
     }
 
     /**
-     * Le préfixe d'une LISTE de répertoire. {@code /} (la valeur par défaut documentée de
-     * {@code GET /buckets/{id}/data}) et le chemin vide désignent la racine du bucket, soit
-     * {@code ""} — ou la base du bucket quand il en a une. Tout autre préfixe finit par {@code /} :
-     * avec le délimiteur {@code /}, S3 rendrait sinon le répertoire lui-même ({@code raw/}) au lieu
-     * de son contenu, et la racine d'un bucket à base rendrait sa base au lieu de ses fichiers.
-     * Visible pour les tests.
+     * The prefix of a directory LISTING. {@code /} (the documented default value of
+     * {@code GET /buckets/{id}/data}) and the empty path designate the bucket root, that is
+     * {@code ""} — or the bucket base when it has one. Any other prefix ends with {@code /}:
+     * with the delimiter {@code /}, S3 would otherwise return the directory itself ({@code raw/}) instead
+     * of its contents, and the root of a bucket with a base would return its base instead of its files.
+     * Visible for tests.
      */
     static String listingPrefix(String bucketUri, String path) {
         String prefix = keyFor(bucketUri, path);
@@ -214,7 +214,7 @@ public class S3BucketStorageAdapter implements BucketStorageAdapter {
                 .flatMap(metadata -> this.s3BlobStorageClient.ensureFolder(metadata, BUCKET, getBucketName(bucket), getPath(bucket, folder)));
     }
 
-    /** Au-delà, une liste de dossier s'arrête (une console ou un outil ne pagine pas au-delà). */
+    /** Beyond it, a folder listing stops (a console or a tool does not paginate further). */
     static final int MAX_LISTED = 10_000;
 
     @Override
@@ -244,8 +244,8 @@ public class S3BucketStorageAdapter implements BucketStorageAdapter {
                     String rootedPath = listingPrefix(bucket.getUri().getPath(), path);
                     String rootPath = listingPrefix(bucket.getUri().getPath(), "");
                     log.debug("Getting children for bucket {} under path {} ({})", bucket, path, rootedPath);
-                    // Lot L07 (F1.2) : TOUTES les pages de ListObjectsV2 (jeton de continuation), et plus
-                    // seulement les 1 000 premières clés que S3 rend par défaut — bornées à MAX_LISTED.
+                    // Lot L07 (F1.2): ALL the pages of ListObjectsV2 (continuation token), and no longer
+                    // only the first 1,000 keys that S3 returns by default — bounded to MAX_LISTED.
                     java.util.function.Function<String, Mono<ListObjectsV2Response>> page =
                             token -> Mono.fromFuture(this.s3BlobStorageClient.s3Client(metadata, BUCKET)
                                     .listObjectsV2(ListObjectsV2Request.builder()

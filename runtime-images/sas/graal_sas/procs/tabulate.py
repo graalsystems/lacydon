@@ -1,32 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PROC TABULATE : tableaux croisés de statistiques.
+"""PROC TABULATE: cross tables of statistics.
 
-Pris en charge : ``DATA=``, ``OUT=``, ``MISSING``, ``FORMAT=``, ``ORDER=`` ; ``CLASS`` (plusieurs instructions,
-``/ MISSING ORDER= DESCENDING``) ; ``VAR`` ; ``TABLE [page,] [ligne,] colonne / BOX= RTS= MISSTEXT=`` avec
-``*`` (croisement), blanc (concaténation), parenthèses, ``ALL``, ``F=``/``FORMAT=`` dans un croisement,
-libellés ``='Texte'`` ; statistiques ``N NMISS SUM MEAN MIN MAX RANGE STD VAR MEDIAN PCTN PCTSUM ROWPCTN
-COLPCTN ROWPCTSUM COLPCTSUM`` ; ``KEYLABEL`` ; ``BY`` ; ``WHERE`` ; ``FORMAT`` ; ``LABEL`` ; ``CLASSLEV`` et
-``KEYWORD`` (style seulement : sans effet). Cosmétiques acceptées sans effet : ``NOSEPS NOTRAP TRAP
+Supported: ``DATA=``, ``OUT=``, ``MISSING``, ``FORMAT=``, ``ORDER=``; ``CLASS`` (several statements,
+``/ MISSING ORDER= DESCENDING``); ``VAR``; ``TABLE [page,] [row,] column / BOX= RTS= MISSTEXT=`` with
+``*`` (crossing), blank (concatenation), parentheses, ``ALL``, ``F=``/``FORMAT=`` inside a crossing,
+labels ``='Text'``; statistics ``N NMISS SUM MEAN MIN MAX RANGE STD VAR MEDIAN PCTN PCTSUM ROWPCTN
+COLPCTN ROWPCTSUM COLPCTSUM``; ``KEYLABEL``; ``BY``; ``WHERE``; ``FORMAT``; ``LABEL``; ``CLASSLEV`` and
+``KEYWORD`` (style only: no effect). Cosmetics accepted without effect: ``NOSEPS NOTRAP TRAP
 CONTENTS= FORMCHAR(…)= STYLE=``, ``TABLE / RTS= INDENT= ROW= NOCONTINUED STYLE=``, ``CLASS|VAR / STYLE=``.
 
-Sémantique SAS : ORDER=UNFORMATTED par défaut, regroupement sur la valeur formatée ; une observation dont
-une variable CLASS est manquante est exclue de toute la procédure, sauf MISSING ; statistique par défaut SUM
-(variable d'analyse) ou N ; format des cellules 12.2 par défaut ; pourcentages en POURCENT (×100) ; PCTN et
-PCTSUM rapportés à la page (tout le tableau d'un groupe BY sans dimension page), ROWPCT* à la ligne, COLPCT*
-à la colonne ; seules les combinaisons de classes présentes dans les données font une ligne ou une colonne ;
-une cellule sans observation vaut manquant (MISSTEXT=).
+SAS semantics: ORDER=UNFORMATTED by default, grouping on the formatted value; an observation with
+a missing CLASS variable is excluded from the whole procedure, unless MISSING; default statistic SUM
+(analysis variable) or N; default cell format 12.2; percentages in PERCENT (×100); PCTN and
+PCTSUM relative to the page (the whole table of a BY group without a page dimension), ROWPCT* to the row, COLPCT*
+to the column; only the class combinations present in the data make a row or a column;
+a cell without observation is missing (MISSTEXT=).
 
-Rendu (choix documenté) : un tableau 2D aplati — une colonne de titre par position d'élément de la dimension
-ligne (son en-tête = le libellé de la variable de classe à cette position), une colonne par chemin de la
-dimension colonne, dont l'en-tête joint les libellés par « / » (``Région / Est / Ventes / Sum``) ; BOX= devient
-la légende du tableau ; une page = un tableau, titré par ses libellés.
+Rendering (documented choice): a flattened 2D table — one title column per item position of the row
+dimension (its header = the label of the class variable at that position), one column per path of the
+column dimension, whose header joins the labels with "/" (``Region / East / Sales / Sum``); BOX= becomes
+the table caption; one page = one table, titled by its labels.
 
-OUT= : variables BY, toutes les variables CLASS, ``_TYPE_`` (un chiffre par variable CLASS), ``_PAGE_``,
-``_TABLE_``, puis une colonne par statistique (``var_Sum``, ``N``, ``PctN_<type du dénominateur>``,
-``var_PctSum_<type>``) ; une ligne par combinaison de classes d'un TABLE (ordre des lignes : celui du tableau).
+OUT=: BY variables, all CLASS variables, ``_TYPE_`` (one digit per CLASS variable), ``_PAGE_``,
+``_TABLE_``, then one column per statistic (``var_Sum``, ``N``, ``PctN_<type of the denominator>``,
+``var_PctSum_<type>``); one row per combination of classes of a TABLE (row order: that of the table).
 
-Refusé par son nom (code 3) : dénominateurs ``PCTN<…>``, ``PRINTMISS``, ``CONDENSE``, CLASS ``MLF
-PRELOADFMT EXCLUSIVE``, ``FREQ``, ``WEIGHT``, ``CLASSDATA=``, les statistiques absentes de la liste."""
+Rejected by name (code 3): ``PCTN<…>`` denominators, ``PRINTMISS``, ``CONDENSE``, CLASS ``MLF
+PRELOADFMT EXCLUSIVE``, ``FREQ``, ``WEIGHT``, ``CLASSDATA=``, the statistics absent from the list."""
 
 import itertools
 
@@ -68,7 +68,7 @@ class ProcTabulate(Proc):
         while not lx.at_end():
             t = lx.next()
             if t.kind != "NAME":
-                raise SasError(f"PROC TABULATE : option inattendue « {lx._show(t)} »", self.line)
+                raise SasError(f"PROC TABULATE: unexpected option “{lx._show(t)}”", self.line)
             k = t.upper
             if k == "STYLE":
                 skip_style(lx, self.line, "PROC TABULATE")
@@ -77,7 +77,7 @@ class ProcTabulate(Proc):
                 if lx.accept_op("("):
                     while not lx.accept_op(")"):
                         if lx.at_end():
-                            raise SasError("FORMCHAR( non fermé", self.line)
+                            raise SasError("Unclosed FORMCHAR(", self.line)
                         lx.next()
                 lx.expect_op("=")
                 lx.next()
@@ -89,30 +89,30 @@ class ProcTabulate(Proc):
                 elif k == "FORMAT":
                     f = lx.try_format()
                     if not f:
-                        raise SasError("PROC TABULATE FORMAT= : format attendu", self.line)
+                        raise SasError("PROC TABULATE FORMAT=: format expected", self.line)
                     self.values[k] = F.check_format(f, self.line).text()
                 elif k == "ORDER":
-                    v = lx.expect_name("Valeur de ORDER=").upper()
+                    v = lx.expect_name("ORDER= value").upper()
                     self.values[k] = self._order(v)
                 elif k in COSMETIC_VALUES:
                     self.read_value(lx)
                 else:
-                    raise Unsupported(f"L'option {k}= de PROC TABULATE", self.line)
+                    raise Unsupported(f"The {k}= option of PROC TABULATE", self.line)
                 continue
             if k == "MISSING" or k in COSMETIC_FLAGS:
                 self.flags.add(k)
                 continue
-            raise Unsupported(f"L'option {k} de PROC TABULATE", self.line)
+            raise Unsupported(f"The {k} option of PROC TABULATE", self.line)
 
     def _order(self, v):
         v = {"UNFORMATTED": "INTERNAL"}.get(v, v)
         if v not in ("INTERNAL", "FORMATTED", "DATA", "FREQ"):
-            raise SasError(f"ORDER={v} invalide (INTERNAL, UNFORMATTED, FORMATTED, DATA, FREQ)", self.line)
+            raise SasError(f"Invalid ORDER={v} (INTERNAL, UNFORMATTED, FORMATTED, DATA, FREQ)", self.line)
         return v
 
     # --- instructions ---------------------------------------------------------------------------------
     def _classes(self, t):
-        classes = []      # [nom]
+        classes = []      # [name]
         opts = {}         # NOM → {missing, order, descending}
         for _, lx, line, _ in self.stmt("CLASS"):
             toks = read_varlist(lx, stop_ops=(";", "/"))
@@ -126,7 +126,7 @@ class ProcTabulate(Proc):
                         o["missing"] = True
                     elif k == "ORDER":
                         lx.expect_op("=")
-                        o["order"] = self._order(lx.expect_name("Valeur de ORDER=").upper())
+                        o["order"] = self._order(lx.expect_name("ORDER= value").upper())
                     elif k == "DESCENDING":
                         o["descending"] = True
                     elif k == "ASCENDING":
@@ -155,8 +155,8 @@ class ProcTabulate(Proc):
             for n in expand_varlist(toks, t.columns, line):
                 c = t.col(n)
                 if c.is_char:
-                    raise SasError(f"La variable {c.name} de VAR est caractère ; PROC TABULATE n'analyse que des "
-                                   "numériques.", line)
+                    raise SasError(f"Variable {c.name} in VAR is character; PROC TABULATE only analyzes "
+                                   "numerics.", line)
                 if c.name.upper() not in {v.upper() for v in out}:
                     out.append(c.name)
         return out
@@ -165,32 +165,32 @@ class ProcTabulate(Proc):
         kl = {}
         for _, lx, line, _ in self.stmt("KEYLABEL"):
             while not lx.at_end():
-                k = lx.expect_name("Mot-clé").upper()
+                k = lx.expect_name("Keyword").upper()
                 lx.expect_op("=")
                 v = lx.next()
                 if v.kind != "STR":
-                    raise SasError("KEYLABEL : libellé entre guillemets attendu", line)
+                    raise SasError("KEYLABEL: quoted label expected", line)
                 kl[_canon(k)] = v.value
         return kl
 
-    # --- l'expression TABLE ---------------------------------------------------------------------------
+    # --- the TABLE expression 
     def _parse_table(self, lx, line):
         dims = [self._dim(lx, line)]
         while lx.accept_op(","):
             dims.append(self._dim(lx, line))
         if len(dims) > 3:
-            raise SasError("TABLE : au plus trois dimensions (page, ligne, colonne)", line)
+            raise SasError("TABLE: at most three dimensions (page, row, column)", line)
         opts = {"BOX": None, "MISSTEXT": None}
         if lx.accept_op("/"):
             while not lx.at_end():
                 x = lx.next()
                 if x.kind != "NAME":
-                    raise SasError(f"TABLE / : option inattendue « {lx._show(x)} »", line)
+                    raise SasError(f"TABLE /: unexpected option “{lx._show(x)}”", line)
                 k = x.upper
                 if k == "BOX":
                     lx.expect_op("=")
                     if lx.peek().is_op("[", "{"):
-                        raise Unsupported("TABLE / BOX=[…] (boîte stylée)", line)
+                        raise Unsupported("TABLE / BOX=[…] (styled box)", line)
                     v = lx.next()
                     if v.kind == "STR":
                         opts["BOX"] = v.value
@@ -199,12 +199,12 @@ class ProcTabulate(Proc):
                     elif v.kind == "NAME":
                         opts["BOX"] = ("VAR", v.value)
                     else:
-                        raise SasError("TABLE / BOX= : texte attendu", line)
+                        raise SasError("TABLE / BOX=: text expected", line)
                 elif k == "MISSTEXT":
                     lx.expect_op("=")
                     v = lx.next()
                     if v.kind != "STR":
-                        raise SasError("TABLE / MISSTEXT= : texte attendu", line)
+                        raise SasError("TABLE / MISSTEXT=: text expected", line)
                     opts["MISSTEXT"] = v.value
                 elif k == "RTS" or k == "RTSPACE":
                     lx.expect_op("=")
@@ -222,7 +222,7 @@ class ProcTabulate(Proc):
                 else:
                     raise Unsupported(f"PROC TABULATE TABLE / {k}", line)
         if not lx.at_end():
-            raise SasError(f"TABLE : « {lx._show(lx.peek())} » inattendu", line)
+            raise SasError(f"TABLE: unexpected “{lx._show(lx.peek())}”", line)
         return dims, opts
 
     def _dim(self, lx, line):
@@ -230,7 +230,7 @@ class ProcTabulate(Proc):
         while not lx.at_end() and not lx.peek().is_op(",", "/", ")"):
             terms.append(self._term(lx, line))
         if not terms:
-            raise SasError("TABLE : dimension vide", line)
+            raise SasError("TABLE: empty dimension", line)
         return ("concat", terms)
 
     def _term(self, lx, line):
@@ -244,20 +244,20 @@ class ProcTabulate(Proc):
             d = self._dim(lx, line)
             lx.expect_op(")")
             if lx.peek().is_op("="):
-                raise Unsupported("TABLE : libellé d'un groupe entre parenthèses", line)
+                raise Unsupported("TABLE: label on a parenthesized group", line)
             return d
         t = lx.next()
         if t.kind != "NAME":
-            raise SasError(f"TABLE : élément attendu, trouvé « {lx._show(t)} »", line)
+            raise SasError(f"TABLE: element expected, found '{lx._show(t)}'", line)
         k = t.upper
         if k in ("F", "FORMAT") and lx.peek().is_op("="):
             lx.next()
             f = lx.try_format()
             if not f:
-                raise SasError("TABLE : format attendu après F=", line)
+                raise SasError("TABLE: format expected after F=", line)
             return ("elem", "fmt", F.check_format(f, line).text(), None)
         if lx.peek().is_op("<"):
-            raise Unsupported(f"TABLE : dénominateur {k}<…>", line)
+            raise Unsupported(f"TABLE: denominator {k}<…>", line)
         if k in ("STYLE", "S") and lx.peek().is_op("=", "("):
             skip_style(lx, line, "TABLE")
             return ("elem", "noop", None, None)
@@ -295,14 +295,14 @@ class ProcTabulate(Proc):
         if u in STATS:
             return [[{"k": "stat", "stat": _canon(u), "label": label}]]
         if u in REFUSED_STATS:
-            raise Unsupported(f"PROC TABULATE : la statistique {u}", line)
-        raise SasError(f"TABLE : la variable {name} n'est ni dans CLASS ni dans VAR (ni une statistique).", line)
+            raise Unsupported(f"PROC TABULATE: the {u} statistic", line)
+        raise SasError(f"TABLE: variable {name} is in neither CLASS nor VAR (nor is it a statistic).", line)
 
-    # --- exécution -------------------------------------------------------------------------------------
+    # --- execution -------------------------------------------------------------------------------------
     def execute(self):
         for k in ("FREQ", "WEIGHT"):
             if self.stmt(k):
-                raise Unsupported(f"L'instruction {k} de PROC TABULATE", self.line)
+                raise Unsupported(f"The {k} statement of PROC TABULATE", self.line)
         t = self.apply_format_label(self.input_table())
         by = self.by_list(t)
         check_sorted_by(t, by, self.input_name, self.session)
@@ -324,7 +324,7 @@ class ProcTabulate(Proc):
             self._check(paths, line)
             tables.append((paths, dims, opts, line))
         if not tables:
-            raise SasError("PROC TABULATE : instruction TABLE attendue", self.line)
+            raise SasError("PROC TABULATE: TABLE statement expected", self.line)
         self.classes, self.vars_list = classes, vars_
         self.default_fmt = self.values.get("FORMAT", "12.2")
         self.order = self.values.get("ORDER", "INTERNAL")
@@ -345,8 +345,8 @@ class ProcTabulate(Proc):
                 vals = raw[c.upper()]
                 keep = [i for i in keep if not V.is_missing(vals[i])]
             if not keep:
-                self.log.note("PROC TABULATE : aucune observation à tabuler" + (f" ({by_line(by, key)})" if by else "")
-                              + " ; pas de tableau.")
+                self.log.note("PROC TABULATE: no observations to tabulate" + (f" ({by_line(by, key)})" if by else "")
+                              + "; no table.")
                 continue
             self.raw = raw
             self.vals = {v.upper(): list(df[g.col(v).name]) for v in vars_}
@@ -378,7 +378,7 @@ class ProcTabulate(Proc):
                 r += [rec["stats"].get(name, V.MISSING) for name, _ in out_stats]
                 rows.append(tuple(r))
             self.session.store(out_ref.name, Table.from_rows(cols, rows), out_ref.options, self.line)
-        self.log.note(f"{t.nobs} observations ont été lues dans la table {self.session.qualify(self.input_name)}.")
+        self.log.note(f"{t.nobs} observations were read from table {self.session.qualify(self.input_name)}.")
 
     def _check(self, paths, line):
         stat_dims = set()
@@ -387,26 +387,26 @@ class ProcTabulate(Proc):
                 if any(e["k"] == "stat" for e in p):
                     stat_dims.add(d)
                 if sum(1 for e in p if e["k"] == "stat") > 1:
-                    raise SasError("TABLE : deux statistiques croisées dans une même cellule", line)
+                    raise SasError("TABLE: two statistics crossed in the same cell", line)
                 if sum(1 for e in p if e["k"] == "var") > 1:
-                    raise SasError("TABLE : deux variables d'analyse croisées dans une même cellule", line)
+                    raise SasError("TABLE: two analysis variables crossed in the same cell", line)
                 seen = set()
                 for e in p:
                     if e["k"] == "class":
                         if e["var"].upper() in seen:
-                            raise SasError(f"TABLE : la variable {e['var']} est croisée avec elle-même", line)
+                            raise SasError(f"TABLE: variable {e['var']} is crossed with itself", line)
                         seen.add(e["var"].upper())
         if len(stat_dims) > 1:
-            raise SasError("TABLE : des statistiques dans plus d'une dimension", line)
+            raise SasError("TABLE: statistics in more than one dimension", line)
         for pp, rp, cp in itertools.product(*paths):
             cell = pp + rp + cp
             if sum(1 for e in cell if e["k"] == "var") > 1:
-                raise SasError("TABLE : plusieurs variables d'analyse pour une même cellule", line)
+                raise SasError("TABLE: several analysis variables for the same cell", line)
             if sum(1 for e in cell if e["k"] == "stat") > 1:
-                raise SasError("TABLE : plusieurs statistiques pour une même cellule", line)
+                raise SasError("TABLE: several statistics for the same cell", line)
             classes = [e["var"].upper() for e in cell if e["k"] == "class"]
             if len(classes) != len(set(classes)):
-                raise SasError("TABLE : une variable de classe apparaît dans deux dimensions d'une même cellule",
+                raise SasError("TABLE: a class variable appears in two dimensions of the same cell",
                                line)
 
     def _levels(self, col, vals, keep, o):
@@ -445,9 +445,9 @@ class ProcTabulate(Proc):
         return {"key": key, "rank": {k: n for n, k in enumerate(lv)}, "rep": rep, "fmt": fmt}
 
     def _expand(self, node, idxs, line):
-        """Développe une dimension sur les données : [(éléments, niveaux des classes, observations)] dans
-        l'ordre de SAS — un croisement ``a*(b c)`` emboîte b et c sous chaque niveau de a ; seuls les
-        niveaux présents dans ``idxs`` font une ligne ou une colonne."""
+        """Expands a dimension over the data: [(items, class levels, observations)] in
+        SAS order — a crossing ``a*(b c)`` nests b and c under each level of a; only the
+        levels present in ``idxs`` make a row or a column."""
         if node is None:
             return [([], [], idxs)]
         kind = node[0]
@@ -474,7 +474,7 @@ class ProcTabulate(Proc):
         return [([e], [k], groups[k]) for k in sorted(groups, key=lv["rank"].get)]
 
     def _labels(self, path, combo):
-        """[(libellé, niveau ?, libellé de la classe)] des éléments d'un chemin développé."""
+        """[(label, level?, label of the class)] of the items of an expanded path."""
         return [(a.strip() if isinstance(a, str) else a, b, c.strip() if isinstance(c, str) else c)
                 for a, b, c in self._labels_raw(path, combo)]
 
@@ -562,7 +562,7 @@ class ProcTabulate(Proc):
         info["empty"] = False
         if stat in ("NMISS", "SUM", "MEAN", "MIN", "MAX", "RANGE", "STD", "VAR", "MEDIAN", "PCTSUM", "ROWPCTSUM",
                     "COLPCTSUM") and var is None:
-            raise SasError(f"TABLE : la statistique {stat} demande une variable d'analyse (VAR)", line)
+            raise SasError(f"TABLE: statistic {stat} requires an analysis variable (VAR)", line)
 
         def values(ix):
             vals = self.vals[var.upper()]

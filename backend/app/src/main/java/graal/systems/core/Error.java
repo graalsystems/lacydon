@@ -29,31 +29,31 @@ public class Error implements Serializable {
     private String hint;
 
     /**
-     * Erreurs rattachees a un champ precis de la requete — S3, arbitrage 1 du contrat.
+     * Errors attached to a precise field of the request — S3, decision 1 of the contract.
      *
-     * <p>{@code NON_EMPTY} : absent du JSON quand il n'y en a pas. C'est ce qui rend l'addition
-     * retro-compatible — une erreur globale sort exactement comme avant.</p>
+     * <p>{@code NON_EMPTY}: absent from the JSON when there is none. This is what makes the addition
+     * backward compatible — a global error comes out exactly as before.</p>
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private List<FieldError> errors;
 
     /**
-     * L'identifiant de la requête en erreur, le même que l'en-tête de réponse {@code X-Request-Id} : le
-     * {@code traceId} OpenTelemetry (sans trace, l'identifiant de requête du serveur). Rempli pour les
-     * erreurs du SERVEUR — {@code UNKNOWN} (500), {@code DATABASE_BUSY} (503), {@code DATABASE_TIMEOUT}
-     * (504) — pour qu'un utilisateur puisse citer une référence et qu'on retrouve la trace et les journaux.
-     * {@code NON_EMPTY} : absent ailleurs, une erreur de l'appelant sort exactement comme avant.
+     * The id of the failing request, the same as the {@code X-Request-Id} response header: the
+     * OpenTelemetry {@code traceId} (without a trace, the server's request id). Filled for
+     * SERVER errors — {@code UNKNOWN} (500), {@code DATABASE_BUSY} (503), {@code DATABASE_TIMEOUT}
+     * (504) — so that a user can quote a reference and the trace and logs can be found.
+     * {@code NON_EMPTY}: absent elsewhere, a caller error comes out exactly as before.
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String traceId;
 
-    /** La même erreur, avec sa référence de requête. */
+    /** The same error, with its request reference. */
     public Error withTraceId(String traceId) {
         this.traceId = traceId;
         return this;
     }
 
-    /** Raccourci : une erreur globale qui designe en plus UN champ. */
+    /** Shortcut: a global error that also points at ONE field. */
     public Error withFieldError(String field) {
         if (field != null && !field.isBlank()) {
             this.errors = List.of(new FieldError(field, getCode(), getMessage()));

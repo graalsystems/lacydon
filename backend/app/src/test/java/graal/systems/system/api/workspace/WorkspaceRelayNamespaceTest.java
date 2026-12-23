@@ -25,13 +25,13 @@ import java.util.Base64;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2026-10-26 : un espace de travail sur une infrastructure FIABLE à namespace propre est joint dans CE namespace.
- * Le namespace est inscrit par graal-api dans le ticket signé, puis dans la session ; sans lui (ou invalide),
- * {@code graal.run.namespace}, comme avant. Une session sans namespace garde l'ancien format, octet pour octet.
+ * 2026-10-26: a workspace on a TRUSTED infrastructure with its own namespace is reached in THAT namespace.
+ * The namespace is written by graal-api into the signed ticket, then into the session; without it (or invalid),
+ * {@code graal.run.namespace}, as before. A session without a namespace keeps the former format, byte for byte.
  */
 class WorkspaceRelayNamespaceTest {
 
-    static final WorkspaceKeys KEYS = new WorkspaceKeys("cle-de-test-des-espaces");
+    static final WorkspaceKeys KEYS = new WorkspaceKeys("workspaces-test-key");
     static final Instant NOW = Instant.parse("2026-10-26T10:00:00Z");
 
     private static WorkspaceProxyFilter filter() {
@@ -50,28 +50,28 @@ class WorkspaceRelayNamespaceTest {
     }
 
     @Test
-    @DisplayName("l'adresse de l'espace : le namespace signé dans la session, sinon graal.run.namespace (vide ou invalide)")
+    @DisplayName("the workspace address: the namespace signed into the session, otherwise graal.run.namespace (empty or invalid)")
     void upstreamFollowsTheSignedNamespace() {
         assertThat(host(session(""))).endsWith(".graal-run.svc");
         assertThat(host(session("graal-demo"))).endsWith(".graal-demo.svc");
-        assertThat(host(session("evil.example.com"))).as("pas un label DNS-1123 : jamais dans l'URL").endsWith(".graal-run.svc");
+        assertThat(host(session("evil.example.com"))).as("not a DNS-1123 label: never in the URL").endsWith(".graal-run.svc");
         assertThat(host(session("a/b"))).endsWith(".graal-run.svc");
     }
 
     @Test
-    @DisplayName("session signée : le namespace fait l'aller-retour ; sans namespace, l'ancien format à 6 champs")
+    @DisplayName("signed session: the namespace makes the round trip; without a namespace, the old 6-field format")
     void namespaceRoundTripsAndOldFormatIsKept() {
         String signed = KEYS.sign(WorkspaceKeys.Purpose.SESSION, session("graal-demo"));
         assertThat(KEYS.verify(WorkspaceKeys.Purpose.SESSION, signed, NOW)).hasValueSatisfying(s -> assertThat(s.namespace()).isEqualTo("graal-demo"));
 
         String plain = KEYS.sign(WorkspaceKeys.Purpose.SESSION, session(""));
         String payload = new String(Base64.getUrlDecoder().decode(plain.substring(0, plain.indexOf('.'))), StandardCharsets.UTF_8);
-        assertThat(payload.split("\\|", -1)).as("une session de graal.run.namespace : celle qu'un pod pas encore mis à jour vérifie").hasSize(6);
+        assertThat(payload.split("\\|", -1)).as("a graal.run.namespace session: the one that a not yet updated pod verifies").hasSize(6);
         assertThat(KEYS.verify(WorkspaceKeys.Purpose.SESSION, plain, NOW)).hasValueSatisfying(s -> assertThat(s.namespace()).isEmpty());
     }
 
     @Test
-    @DisplayName("le namespace est couvert par la signature : modifié, la session est refusée")
+    @DisplayName("the namespace is covered by the signature: modified, the session is refused")
     void namespaceIsSigned() {
         String signed = KEYS.sign(WorkspaceKeys.Purpose.SESSION, session("graal-demo"));
         int dot = signed.indexOf('.');
@@ -82,25 +82,25 @@ class WorkspaceRelayNamespaceTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-10-26 : un `|` dans un champ est refusé à la signature ; un 7e champ qui n'est pas un namespace, à la lecture")
+    @DisplayName("review of 2026-10-26: a `|` in a field is refused at signing; a 7th field that is not a namespace, at reading")
     void fieldsCannotShift() {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> KEYS.sign(WorkspaceKeys.Purpose.SESSION,
                 new WorkspaceKeys.Session("energie-demo", "ws-1", "jupyter", "a|99999999999", NOW.getEpochSecond() + 600)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(session("Pas.Valide").namespace()).as("withNamespace ignore un nom invalide").isEmpty();
-        // Une valeur à 7 champs dont le dernier n'est pas un label DNS-1123, correctement signée : refusée quand même.
-        String payload = "energie-demo|ws-1|jupyter|claire|" + (NOW.getEpochSecond() + 600) + "||PAS_UN_NAMESPACE";
+        assertThat(session("Pas.Valid").namespace()).as("withNamespace ignores an invalid name").isEmpty();
+        // A value with 7 fields whose last is not a DNS-1123 label, correctly signed: refused all the same.
+        String payload = "energie-demo|ws-1|jupyter|claire|" + (NOW.getEpochSecond() + 600) + "||NOT_A_NAMESPACE";
         String forged = signRaw(payload);
         assertThat(KEYS.verify(WorkspaceKeys.Purpose.SESSION, forged, NOW)).isEmpty();
-        assertThat(KEYS.verify(WorkspaceKeys.Purpose.SESSION, signRaw(payload.replace("PAS_UN_NAMESPACE", "graal-demo")), NOW))
-                .as("témoin : la même construction avec un namespace valide est acceptée").isPresent();
+        assertThat(KEYS.verify(WorkspaceKeys.Purpose.SESSION, signRaw(payload.replace("NOT_A_NAMESPACE", "graal-demo")), NOW))
+                .as("control: the same construction with a valid namespace is accepted").isPresent();
     }
 
-    /** La valeur signée d'un contenu brut, comme le ferait WorkspaceKeys.sign (même clé, même préfixe d'usage). */
+    /** The signed value of a raw content, as WorkspaceKeys.sign would do (same key, same usage prefix). */
     private static String signRaw(String payload) {
         try {
             javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
-            mac.init(new javax.crypto.spec.SecretKeySpec("cle-de-test-des-espaces".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            mac.init(new javax.crypto.spec.SecretKeySpec("workspaces-test-key".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
             byte[] signature = mac.doFinal(("session:" + payload).getBytes(StandardCharsets.UTF_8));
             Base64.Encoder b64 = Base64.getUrlEncoder().withoutPadding();
             return b64.encodeToString(payload.getBytes(StandardCharsets.UTF_8)) + "." + b64.encodeToString(signature);

@@ -11,9 +11,9 @@ import { Button } from '@/components/ui/button';
 import { formatRelative } from '@/lib/format';
 
 /**
- * Rôles — liste. Brief : `docs/porting/vague-2/securite-roles.md`. **Acte 7b.**
- * `GET /roles` est un tableau nu (49 rôles système sur graal-api, mesuré) : pagination en mémoire.
- * Le nombre de titulaires vient de `GET /assignments`, compté ici : le contrat n'a pas de compteur.
+ * Roles — list. Brief: `docs/porting/wave-2/security-roles.md`. **Act 7b.**
+ * `GET /roles` is a bare array (49 system roles on graal-api, measured): in-memory pagination.
+ * The number of holders comes from `GET /assignments`, counted here: the contract has no counter.
  */
 const roleType = (role: ContractRole): 'internal' | 'custom' =>
   role.type === 'internal' ? 'internal' : 'custom';

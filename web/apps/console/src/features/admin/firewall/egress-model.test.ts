@@ -2,13 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { destinationText, egressSearchText } from './egress-model';
 
-describe('flux sortants des connexions', () => {
-  it('une destination se lit comme la NetworkPolicy l’ouvre', () => {
+describe('outbound flows of connections', () => {
+  it('a destination reads as the NetworkPolicy opens it', () => {
     expect(destinationText({ kind: 'host', host: 'pg-conso.energie-demo.internal', port: 5432 })).toBe(
       'pg-conso.energie-demo.internal:5432',
     );
-    expect(destinationText({ kind: 'cluster', namespace: 'graal-entrepots', port: 5432 })).toBe(
-      'graal-entrepots:5432',
+    expect(destinationText({ kind: 'cluster', namespace: 'graal-warehouses', port: 5432 })).toBe(
+      'graal-warehouses:5432',
     );
     expect(destinationText({ kind: 'fqdn', host: 'odre.opendatasoft.com', port: 443 })).toBe(
       'odre.opendatasoft.com:443',
@@ -18,7 +18,7 @@ describe('flux sortants des connexions', () => {
     );
   });
 
-  it('la recherche porte sur la connexion, ses destinations et ses jobs', () => {
+  it('the search covers the connection, its destinations and its jobs', () => {
     const text = egressSearchText({
       connection_name: 'api-odre',
       connection_type: 'http',

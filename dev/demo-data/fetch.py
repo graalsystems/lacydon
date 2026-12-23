@@ -7,23 +7,23 @@
 #     "pyarrow>=17.0",
 # ]
 # ///
-"""Télécharge les jeux de données de démo graal depuis ODRÉ (Open Data Réseaux
-Énergies, opendatasoft.com) et les convertit en Parquet partitionné par année
-dans dev/data/ (gitignoré — jamais commité).
+"""Downloads graal's demo datasets from ODRÉ (Open Data Réseaux
+Énergies, opendatasoft.com) and converts them to Parquet partitioned by year
+in dev/data/ (gitignored: never committed).
 
-Jeux de données (Licence Ouverte v2.0 Etalab, voir README.md à côté) :
-  - eco2mix-regional-cons-def      : conso/prod électrique régionale, pas 30 min, RTE
-  - temperature-quotidienne-regionale : températures min/max/moy quotidiennes par région, Weathernews France
+Datasets (Licence Ouverte v2.0 Etalab, see README.md alongside):
+  - eco2mix-regional-cons-def      : regional electricity consumption/production, 30-min step, RTE
+  - temperature-quotidienne-regionale : daily min/max/mean temperatures per region, Weathernews France
 
-Usage :
+Usage:
   uv run dev/demo-data/fetch.py
   uv run dev/demo-data/fetch.py --start-year 2022 --end-year 2025
   uv run dev/demo-data/fetch.py --datasets eco2mix-regional-cons-def
 
-Sortie :
-  dev/data/<dataset_id>/year=<YYYY>/data.parquet   (un fichier par année)
+Output:
+  dev/data/<dataset_id>/year=<YYYY>/data.parquet   (one file per year)
   dev/data/eco2mix-regional-cons-def/raw/eco2mix-regional-cons-def-<RAW_CSV_YEAR>.csv
-      (une année brute non convertie, pour la démo d'ingestion — voir README.md)
+      (one raw unconverted year, for the ingestion demo: see README.md)
 """
 
 from __future__ import annotations
@@ -43,9 +43,9 @@ import requests
 BASE_URL = "https://odre.opendatasoft.com/api/v2/catalog/datasets"
 USER_AGENT = "graal-relaunch-demo-data-fetch/1.0 (+https://graal.systems)"
 OUT_DIR = Path(__file__).resolve().parent.parent / "data"
-RAW_CSV_YEAR = 2025  # dernière année pleinement "définitive" au 2026-09-24 ; gardée brute pour la démo d'ingestion
+RAW_CSV_YEAR = 2025  # last fully "final" year as of 2026-09-24; kept raw for the ingestion demo
 
-# Champ utilisé pour filtrer par année côté API (ODSQL) : nom de champ + son type.
+# Field used to filter by year on the API side (ODSQL): field name + its type.
 DATASETS: dict[str, dict] = {
     "eco2mix-regional-cons-def": {
         "date_field": "date_heure",
@@ -80,7 +80,7 @@ def _where_year(date_field: str, year: int) -> str:
 
 
 def expected_row_count(session: requests.Session, dataset_id: str, date_field: str, year: int) -> int:
-    """Interroge /records (total_count) pour vérifier le compte après téléchargement."""
+    """Queries /records (total_count) to verify the count after download."""
     r = session.get(
         f"{BASE_URL}/{dataset_id}/records",
         params={"where": _where_year(date_field, year), "limit": 1},
@@ -111,10 +111,10 @@ def fetch_year_csv(session: requests.Session, dataset_id: str, date_field: str, 
 
 
 def clean_table(table: pa.Table) -> pa.Table:
-    """Nettoie les artefacts connus de l'export Opendatasoft :
-    - colonnes 'column_N' entièrement nulles (séparateur final orphelin côté export) ;
-    - le champ 'eolien' (éCO2mix) est typé texte par l'API alors qu'il est numérique
-      (cast en best-effort ; en cas d'échec on laisse la colonne telle quelle et on log).
+    """Cleans the known artifacts of the Opendatasoft export:
+    - entirely null 'column_N' columns (orphan trailing separator on the export side);
+    - the 'eolien' field (éCO2mix) is typed as text by the API although it is numeric
+      (best-effort cast; on failure the column is left as is and logged).
     """
     drop = [
         name
@@ -131,7 +131,7 @@ def clean_table(table: pa.Table) -> pa.Table:
                 pc.cast(table.column("eolien"), pa.int64(), safe=False),
             )
         except (pa.ArrowInvalid, pa.ArrowNotImplementedError) as exc:
-            print(f"    ! cast 'eolien' -> int64 échoué ({exc}), colonne laissée en texte", file=sys.stderr)
+            print(f"    ! cast 'eolien' -> int64 failed ({exc}), column left as text", file=sys.stderr)
     return table
 
 
@@ -158,13 +158,13 @@ def run(start_year: int, end_year: int, dataset_ids: list[str], out_dir: Path, s
             size = out_path.stat().st_size
             expected = expected_row_count(session, dataset_id, date_field, year)
             results.append(YearResult(dataset_id, year, table.num_rows, size, expected))
-            flag = "OK" if expected == table.num_rows else f"ATTENDU {expected}"
-            print(f"{table.num_rows:>7} lignes, {size / 1024:>8.1f} KiB [{flag}] ({time.monotonic() - t1:.1f}s)")
+            flag = "OK" if expected == table.num_rows else f"EXPECTED {expected}"
+            print(f"{table.num_rows:>7} rows, {size / 1024:>8.1f} KiB [{flag}] ({time.monotonic() - t1:.1f}s)")
 
     if not skip_raw_csv:
         raw_dataset = "eco2mix-regional-cons-def"
         if raw_dataset in dataset_ids and start_year <= RAW_CSV_YEAR <= end_year:
-            print(f"\n=== CSV brut (démo d'ingestion) : {raw_dataset} {RAW_CSV_YEAR} ===")
+            print(f"\n=== raw CSV (ingestion demo): {raw_dataset} {RAW_CSV_YEAR} ===")
             cfg = DATASETS[raw_dataset]
             csv_bytes = fetch_year_csv(session, raw_dataset, cfg["date_field"], RAW_CSV_YEAR)
             raw_dir = out_dir / raw_dataset / "raw"
@@ -172,10 +172,10 @@ def run(start_year: int, end_year: int, dataset_ids: list[str], out_dir: Path, s
             raw_path = raw_dir / f"{raw_dataset}-{RAW_CSV_YEAR}.csv"
             raw_path.write_bytes(csv_bytes)
             rows = csv_bytes.count(b"\n") - 1
-            print(f"  {raw_path.relative_to(out_dir.parent.parent)} : {rows} lignes, {len(csv_bytes) / 1024:.1f} KiB")
+            print(f"  {raw_path.relative_to(out_dir.parent.parent)} : {rows} rows, {len(csv_bytes) / 1024:.1f} KiB")
 
     elapsed = time.monotonic() - t0
-    print(f"\n=== Résumé ({elapsed:.1f}s) ===")
+    print(f"\n=== Summary ({elapsed:.1f}s) ===")
     print(f"{'dataset':40s} {'year':>6s} {'rows':>10s} {'expected':>10s} {'size (KiB)':>12s}")
     total_rows = 0
     total_bytes = 0
@@ -189,9 +189,9 @@ def run(start_year: int, end_year: int, dataset_ids: list[str], out_dir: Path, s
             mismatches += 1
     print(f"{'TOTAL':40s} {'':>6s} {total_rows:>10d} {'':>10s} {total_bytes / 1024:>12.1f}")
     if mismatches:
-        print(f"\n{mismatches} année(s) avec un compte de lignes différent de /records — vérifier avant la démo.", file=sys.stderr)
+        print(f"\n{mismatches} year(s) with a row count different from /records — check before the demo.", file=sys.stderr)
         return 1
-    print(f"\nOK — sortie dans {out_dir}")
+    print(f"\nOK — output in {out_dir}")
     return 0
 
 
@@ -208,10 +208,10 @@ def main() -> int:
         nargs="+",
         choices=list(DATASETS),
         default=list(DATASETS),
-        help="Sous-ensemble de jeux de données à télécharger (défaut : tous).",
+        help="Subset of datasets to download (default: all).",
     )
-    p.add_argument("--out-dir", type=Path, default=OUT_DIR, help=f"Défaut : {OUT_DIR}")
-    p.add_argument("--skip-raw-csv", action="store_true", help="Ne pas télécharger l'année CSV brute.")
+    p.add_argument("--out-dir", type=Path, default=OUT_DIR, help=f"Default: {OUT_DIR}")
+    p.add_argument("--skip-raw-csv", action="store_true", help="Do not download the raw CSV year.")
     args = p.parse_args()
 
     return run(args.start_year, args.end_year, args.datasets, args.out_dir, args.skip_raw_csv)

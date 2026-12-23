@@ -14,15 +14,15 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 
 /**
- * Les jetons à usage unique, consommés EN BASE ({@code s_system.single_use}) : à plusieurs
- * répliques, un registre en mémoire laisse le même jeton passer une fois par réplique.
+ * Single-use tokens, consumed IN THE DATABASE ({@code s_system.single_use}): with several
+ * replicas, an in-memory registry lets the same token through once per replica.
  */
 public interface SingleUseRepositoryAdapter {
 
     /**
-     * Consomme {@code nonce} pour {@code purpose}. {@code true} la première fois, {@code false} ensuite —
-     * quelle que soit la réplique (insertion conditionnelle sur la clé primaire, sans lecture préalable).
-     * Purge au passage les jetons expirés avant {@code now}.
+     * Consumes {@code nonce} for {@code purpose}. {@code true} the first time, {@code false} afterwards —
+     * whatever the replica (conditional insert on the primary key, without prior read).
+     * Purges along the way the tokens expired before {@code now}.
      */
     Mono<Boolean> claim(String purpose, String nonce, Instant expiresAt, Instant now);
 }

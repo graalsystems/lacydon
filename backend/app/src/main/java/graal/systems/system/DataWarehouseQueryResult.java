@@ -20,10 +20,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Une PAGE de résultat d'une requête sur un entrepôt : les colonnes (nom, type du moteur), les
- * lignes (une liste de valeurs par ligne, dans l'ordre des colonnes), la page rendue et sa taille.
- * {@code truncated} dit qu'il reste des lignes après cette page : la console l'affiche au lieu de
- * laisser croire à un total.
+ * A result PAGE of a query on a warehouse: the columns (name, engine type), the
+ * rows (a list of values per row, in column order), the returned page and its size.
+ * {@code truncated} says that rows remain after this page: the console displays it instead of
+ * letting one believe it is a total.
  */
 @Data
 public class DataWarehouseQueryResult implements Serializable {

@@ -28,18 +28,19 @@ public class ByteBufferBlob implements Blob {
 
     @Override
     /*
-     * ┌─ POURQUOI `join` ET NON `reduce(DataBuffer::write)` ──────────────────────────────────────┐
-     * │ `reduce` ecrit tous les tampons suivants DANS LE PREMIER recu, dont la capacite est celle │
-     * │ qu'a allouee le codec — pas celle du contenu. Des que le flux depasse cette capacite :    │
+     * ┌─ WHY `join` AND NOT `reduce(DataBuffer::write)` ──────────────────────────────────────────┐
+     * │ `reduce` writes all the following buffers INTO THE FIRST one received, whose capacity is  │
+     * │ the one the codec allocated — not that of the content. As soon as the stream exceeds it:  │
      * │   java.lang.IndexOutOfBoundsException                                                      │
      * │                                                                                            │
-     * │ Mesure du 2026-09-26, par la console, sur l'export de l'acte 3 de la demonstration : le    │
-     * │ zip PySpark passait a 1 264 octets (sous le seuil), le zip Pandas echouait. Autrement dit  │
-     * │ l'export marchait « par chance », et un noeud de plus au DAG l'aurait fait tomber devant   │
-     * │ le public. Le seuil n'est ecrit nulle part : c'est une propriete du codec, pas un reglage. │
+     * │ Measured on 2026-09-26, through the console, on the export of act 3 of the demo: the       │
+     * │ PySpark zip came to 1,264 bytes (under the threshold), the Pandas zip failed. In other     │
+     * │ words the export worked "by luck", and one more node in the DAG would have brought it down │
+     * │ in front of the audience. The threshold is written nowhere: it is a codec property, not a  │
+     * │ setting.                                                                                   │
      * │                                                                                            │
-     * │ `DataBufferUtils.join` alloue un tampon a la taille du TOUT, puis recopie. C'est la forme  │
-     * │ prevue par Spring pour exactement ce cas.                                                  │
+     * │ `DataBufferUtils.join` allocates a buffer the size of the WHOLE, then copies. It is the    │
+     * │ form Spring provides for exactly this case.                                                │
      * └────────────────────────────────────────────────────────────────────────────────────────────┘
      */
     public Mono<byte[]> toBytes() {

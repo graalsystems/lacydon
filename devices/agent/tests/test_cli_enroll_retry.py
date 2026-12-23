@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""L'agent garde son code d'enrôlement sur une panne passagère, l'abandonne sur un refus."""
+"""The agent keeps its enrollment code on a transient failure, gives it up on a refusal."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def _cfg(config):
     return config
 
 
-def test_panne_passagere_reessaie_avec_le_meme_code(config, monkeypatch):
+def test_transient_outage_retries_with_the_same_code(config, monkeypatch):
     monkeypatch.setenv("GRAAL_EDGE_ENROLL_CODE", "ABCD-EF23")
     seen: list[str] = []
     sentinel = object()
@@ -37,13 +37,13 @@ def test_panne_passagere_reessaie_avec_le_meme_code(config, monkeypatch):
     assert sleeps == [10, 20]
 
 
-def test_refus_abandonne_le_code(config, monkeypatch):
+def test_refusal_abandons_the_code(config, monkeypatch):
     monkeypatch.setenv("GRAAL_EDGE_ENROLL_CODE", "ABCD-EF23")
     calls: list[str] = []
 
     def fake_enroll(cfg, api, code):
         calls.append(code)
-        raise enroll_mod.EnrollRefused("enrôlement refusé (ENROLLMENT_REFUSED)")
+        raise enroll_mod.EnrollRefused("enrollment refused (ENROLLMENT_REFUSED)")
 
     def stop_after_first_wait(_s):
         raise Stop
@@ -62,7 +62,7 @@ def test_refus_abandonne_le_code(config, monkeypatch):
         (OSError("Tunnel connection failed: 407 Proxy Authentication Required"), "PROXY"),
         (OSError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed"), "TLS"),
         (OSError("[Errno -2] Name or service not known"), "DNS"),
-        (enroll_mod.EnrollError("enrôlement : réponse HTTP 503 inattendue"), "NETWORK"),
+        (enroll_mod.EnrollError("enrollment: unexpected HTTP response 503"), "NETWORK"),
     ],
 )
 def test_raison_stable(exc, reason):

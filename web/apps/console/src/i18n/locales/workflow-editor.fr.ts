@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Textes de l'éditeur de graphe des workflows, du lancement avec paramètres et de la page d'un run
- * (ADR 0102, 2026-11-03). Branchés dans `fr.ts` sous `workflowEditor` ; `workflow-editor.en.ts` porte
- * exactement les mêmes clés. Aucun gabarit `{{ … }}` ici : i18next les interpolerait — les exemples
- * de gabarit sont des constantes de code (`features/workflows/graph/templates.ts`).
+ * Texts of the workflow graph editor, of launching with parameters and of a run's page
+ * (ADR 0102, 2026-11-03). Plugged into `fr.ts` under `workflowEditor`; `workflow-editor.en.ts` carries
+ * exactly the same keys. No `{{ … }}` template here: i18next would interpolate them; the template
+ * examples are code constants (`features/workflows/graph/templates.ts`).
  */
 export const workflowEditorFr = {
   newTitle: 'Nouveau workflow',

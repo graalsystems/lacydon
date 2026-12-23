@@ -46,7 +46,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** ADR 0071, addendum du 2026-11-04 : le gestionnaire du test d'une connexion par un run éphémère. */
+/** ADR 0071, addendum of 2026-11-04: the manager of a connection test through an ephemeral run. */
 class ConnectionTestRunManagerTest {
 
     private final Tenant tenant = new Tenant();
@@ -72,9 +72,9 @@ class ConnectionTestRunManagerTest {
             this.launchedRun.set(run);
             return Mono.just(run);
         }));
-        // Revue sécurité de K4 : aucun autre test de la connexion en base ; l'arrêt du run (tué) réussit.
+        // Security review of K4: no other test of the connection in the database; stopping the run (killed) succeeds.
         when(this.jobRepository.findRunsByJobId(any(), any())).thenReturn(Flux.empty());
-        // Revue K2/K4 : le verrou en base (locataire, clé) est libre.
+        // K2/K4 review: the database lock (tenant, key) is free.
         when(this.jobRepository.tryLockConnectionTest(any(), any())).thenReturn(Mono.just(true));
         when(this.jobManager.updateRun(any(), any(Job.class), any(JobRun.class), any(JobRun.class))).thenAnswer(inv -> Mono.just(inv.getArgument(3)));
     }
@@ -117,20 +117,20 @@ class ConnectionTestRunManagerTest {
     }
 
     @Test
-    @DisplayName("le run part avec la connexion, le secret et les réglages dans le contexte ; le résultat rangé est rendu")
+    @DisplayName("the run starts with the connection, the secret and the settings in the context; the stored result is returned")
     void launchesThenReadsTheStoredResult() {
         when(this.jobRepository.findSystemJobsByProjectAndName(this.tenant, "p-1", ConnectionTestRuns.JOB_NAME)).thenReturn(Flux.just(testJob()));
         AtomicInteger polls = new AtomicInteger();
         when(this.jobRepository.findRunByJobIdAndRunId(this.tenant, "job-1", "run-1")).thenAnswer(inv -> Mono.just(
                 polls.incrementAndGet() < 3 ? run("running", null) : run("complete", Map.of("ok", true, "status", 200, "server", "nginx", "latency_ms", 37))));
 
-        ConnectionTestResult result = manager(Duration.ofSeconds(5), "infra-1").test(this.tenant, this.project, connection(), "jeton").block();
+        ConnectionTestResult result = manager(Duration.ofSeconds(5), "infra-1").test(this.tenant, this.project, connection(), "token").block();
 
         assertThat(result.isOk()).isTrue();
         assertThat(result.getMessage()).isEqualTo("HTTP 200");
         assertThat(result.getServer()).isEqualTo("nginx");
         assertThat(result.getLatencyMs()).isEqualTo(37);
-        assertThat(this.launched.get().secret()).isEqualTo("jeton");
+        assertThat(this.launched.get().secret()).isEqualTo("token");
         assertThat(this.launched.get().connection().getId()).isEqualTo("conn-1");
         assertThat(this.launched.get().instanceType()).isEqualTo("G1");
         assertThat(this.launchedRun.get().getInfrastructureId()).isEqualTo("infra-1");
@@ -139,7 +139,7 @@ class ConnectionTestRunManagerTest {
     }
 
     @Test
-    @DisplayName("délai dépassé : ok=false, message fixe qui donne le délai, sans erreur")
+    @DisplayName("timeout exceeded: ok=false, fixed message that gives the timeout, no error")
     void timesOut() {
         when(this.jobRepository.findSystemJobsByProjectAndName(any(), any(), any())).thenReturn(Flux.just(testJob()));
         when(this.jobRepository.findRunByJobIdAndRunId(any(), any(), any())).thenAnswer(inv -> Mono.just(run("running", null)));
@@ -151,7 +151,7 @@ class ConnectionTestRunManagerTest {
     }
 
     @Test
-    @DisplayName("run fini sans ligne GRAAL_PROBE : ok=false, message fixe")
+    @DisplayName("run finished without a GRAAL_PROBE line: ok=false, fixed message")
     void endsWithoutResult() {
         when(this.jobRepository.findSystemJobsByProjectAndName(any(), any(), any())).thenReturn(Flux.just(testJob()));
         when(this.jobRepository.findRunByJobIdAndRunId(any(), any(), any())).thenAnswer(inv -> Mono.just(run("failed", null)));
@@ -163,7 +163,7 @@ class ConnectionTestRunManagerTest {
     }
 
     @Test
-    @DisplayName("premier test du projet : le job system du test est créé par le chemin ordinaire")
+    @DisplayName("first test of the project: the test's system job is created through the ordinary path")
     void createsTheTestJobOnce() {
         when(this.jobRepository.findSystemJobsByProjectAndName(any(), any(), any())).thenReturn(Flux.empty());
         AtomicReference<Job> created = new AtomicReference<>();
@@ -194,17 +194,17 @@ class ConnectionTestRunManagerTest {
     }
 
     @Test
-    @DisplayName("infrastructure : la réglée, sinon une fiable et Kubernetes, les globales d'abord ; aucune → 501")
+    @DisplayName("infrastructure: the configured one, otherwise a trusted Kubernetes one, global ones first; none → 501")
     void infrastructureChoice() {
         Infrastructure untrustedGlobal = infrastructure("a-untrusted", "kubernetes", false, Instant.EPOCH);
         Infrastructure privateOne = infrastructure("b-private", "private", true, Instant.EPOCH);
         Infrastructure global = infrastructure("c-global", "kubernetes", true, Instant.EPOCH.plusSeconds(10));
         Infrastructure restricted = infrastructure("d-restricted", "kubernetes", true, Instant.EPOCH);
-        restricted.setAllowedInstanceTypes(List.of("Autre"));
+        restricted.setAllowedInstanceTypes(List.of("Other"));
         when(this.infrastructures.findInfrastructures(this.tenant)).thenReturn(Flux.just(untrustedGlobal, privateOne, restricted, global));
 
         assertThat(manager(Duration.ofSeconds(1), "").infrastructure(this.tenant).block()).isEqualTo("c-global");
-        assertThat(manager(Duration.ofSeconds(1), "fixe").infrastructure(this.tenant).block()).isEqualTo("fixe");
+        assertThat(manager(Duration.ofSeconds(1), "fixed").infrastructure(this.tenant).block()).isEqualTo("fixed");
 
         when(this.infrastructures.findInfrastructures(this.tenant)).thenReturn(Flux.just(untrustedGlobal));
         assertThatThrownBy(() -> manager(Duration.ofSeconds(1), "").infrastructure(this.tenant).block())
@@ -212,7 +212,7 @@ class ConnectionTestRunManagerTest {
     }
 
     @Test
-    @DisplayName("ADR 0114, K4 : une connexion kerbérisée attend son propre délai ; infrastructure_id de l'appelant l'emporte")
+    @DisplayName("ADR 0114, K4: a kerberized connection waits for its own timeout; the caller's infrastructure_id takes precedence")
     void kerberizedTestHasItsOwnTimeoutAndTheCallersInfrastructure() {
         when(this.jobRepository.findSystemJobsByProjectAndName(this.tenant, "p-1", ConnectionTestRuns.JOB_NAME)).thenReturn(Flux.just(testJob()));
         when(this.jobRepository.findRunByJobIdAndRunId(this.tenant, "job-1", "run-1")).thenReturn(Mono.just(run("running", null)));
@@ -221,16 +221,16 @@ class ConnectionTestRunManagerTest {
         hdfs.setProjectId("p-1");
         hdfs.setType(DataConnection.HDFS);
         hdfs.setKerberosPrincipal("svc@EXAMPLE.COM");
-        ConnectionTestRunManager manager = manager(Duration.ofMillis(50), "fixe");
+        ConnectionTestRunManager manager = manager(Duration.ofMillis(50), "fixed");
         manager.setKerberosTimeout(Duration.ofMillis(300));
 
         long start = System.nanoTime();
-        ConnectionTestResult result = manager.test(this.tenant, this.project, hdfs, "S0VZVEFC", "infra-de-l-appelant").block(Duration.ofSeconds(5));
+        ConnectionTestResult result = manager.test(this.tenant, this.project, hdfs, "S0VZVEFC", "caller-infra").block(Duration.ofSeconds(5));
         long elapsed = (System.nanoTime() - start) / 1_000_000;
         assertThat(result.isOk()).isFalse();
         assertThat(result.getMessage()).contains("did not finish within 0 s");
-        assertThat(elapsed).as("le délai Kerberos (300 ms), pas celui du http (50 ms)").isGreaterThanOrEqualTo(250);
-        assertThat(this.launchedRun.get().getInfrastructureId()).isEqualTo("infra-de-l-appelant");
+        assertThat(elapsed).as("the Kerberos timeout (300 ms), not the http one (50 ms)").isGreaterThanOrEqualTo(250);
+        assertThat(this.launchedRun.get().getInfrastructureId()).isEqualTo("caller-infra");
         assertThat(this.launched.get().secret()).isEqualTo("S0VZVEFC");
         verify(this.infrastructures, never()).findInfrastructures(any());
 
@@ -239,12 +239,12 @@ class ConnectionTestRunManagerTest {
     }
 
     @Test
-    @DisplayName("2026-11-26 : le statut terminal arrive AVEC le résultat (EventManager#statusOf) — un terminal sans résultat conclut aussitôt, sans délai de grâce")
+    @DisplayName("2026-11-26: the terminal status arrives WITH the result (EventManager#statusOf) — a terminal status without a result concludes at once, with no grace period")
     void aTerminalStatusWithoutResultEndsAtOnce() {
         when(this.jobRepository.findSystemJobsByProjectAndName(this.tenant, "p-1", ConnectionTestRuns.JOB_NAME)).thenReturn(Flux.just(testJob()));
         when(this.jobRepository.findRunByJobIdAndRunId(this.tenant, "job-1", "run-1"))
                 .thenReturn(Mono.just(run("failed", Map.of("probe", "kerberos", "kerberos_reason", "KERBEROS_KEYTAB_NO_KEY"))));
-        ConnectionTestRunManager manager = manager(Duration.ofSeconds(3), "fixe");
+        ConnectionTestRunManager manager = manager(Duration.ofSeconds(3), "fixed");
 
         ConnectionTestResult result = manager.test(this.tenant, this.project, connection(), null).block(Duration.ofSeconds(5));
         assertThat(result.getMessage()).startsWith("Kerberos ticket not obtained (KERBEROS_KEYTAB_NO_KEY)");
@@ -253,7 +253,7 @@ class ConnectionTestRunManagerTest {
         long start = System.nanoTime();
         assertThat(manager.test(this.tenant, this.project, connection(), null).block(Duration.ofSeconds(5)).getMessage())
                 .contains("without a result");
-        assertThat((System.nanoTime() - start) / 1_000_000).as("plus d'attente de 5 s après un statut terminal").isLessThan(2_000);
+        assertThat((System.nanoTime() - start) / 1_000_000).as("no more 5 s wait after a terminal status").isLessThan(2_000);
     }
 
     @SuppressWarnings("unchecked")
@@ -267,7 +267,7 @@ class ConnectionTestRunManagerTest {
     }
 
     @Test
-    @DisplayName("revue K4 : résultat lu → les objets du run fini sont supprimés (son Secret part avec le Job), sous l'identité SYSTÈME, sans le tuer")
+    @DisplayName("K4 review: result read → the finished run's objects are deleted (its Secret goes with the Job), under the SYSTEM identity, without killing it")
     void aFinishedTestRunIsRemovedOnceItsResultIsRead() {
         when(this.jobRepository.findSystemJobsByProjectAndName(any(), any(), any())).thenReturn(Flux.just(testJob()));
         when(this.jobRepository.findRunByJobIdAndRunId(any(), any(), any())).thenAnswer(inv -> Mono.just(run("complete", Map.of("status", 200))));
@@ -281,19 +281,20 @@ class ConnectionTestRunManagerTest {
 
         verify(scheduler, org.mockito.Mockito.timeout(2_000)).cleanForRun(eq(this.tenant), org.mockito.ArgumentMatchers.argThat(j -> "job-1".equals(j.getId())),
                 org.mockito.ArgumentMatchers.argThat(r -> "run-1".equals(r.getId())));
-        // Le ménage est DÉTACHÉ de la réponse : l'appel à cleanForRun (vérifié ci-dessus) précède l'abonnement au Mono rendu,
-        // qui lit le contexte de sécurité. Rouge en CI Tekton le 2026-11-26 (graal-api-kmjtq : « identité système du
-        // locataire », who encore nul) — on attend l'abonnement, borné à 2 s, au lieu de le supposer fait.
-        long fin = System.nanoTime() + Duration.ofSeconds(2).toNanos();
-        while (who.get() == null && System.nanoTime() < fin) {
+        // Cleanup is DETACHED from the response: the call to cleanForRun (checked above) precedes the subscription to the
+        // returned Mono, which reads the security context. Red in Tekton CI on 2026-11-26 (graal-api-kmjtq: "system
+        // identity of the tenant", who still null) — we wait for the subscription, bounded to 2 s, instead of assuming
+        // it done.
+        long end = System.nanoTime() + Duration.ofSeconds(2).toNanos();
+        while (who.get() == null && System.nanoTime() < end) {
             java.util.concurrent.locks.LockSupport.parkNanos(10_000_000L);
         }
-        assertThat(graal.systems.core.SystemAuthentications.isSystem(who.get())).as("identité système du locataire").isTrue();
+        assertThat(graal.systems.core.SystemAuthentications.isSystem(who.get())).as("tenant system identity").isTrue();
         verify(this.jobManager, never()).updateRun(any(), any(Job.class), any(JobRun.class), any(JobRun.class));
     }
 
     @Test
-    @DisplayName("revue K4 : attente expirée → le run encore en cours est TUÉ (statut killed, ménage), pas laissé jusqu'à son échéance")
+    @DisplayName("K4 review: wait expired → the run still in progress is KILLED (status killed, cleanup), not left until its deadline")
     void aTestRunStillRunningWhenTheWaitExpiresIsKilled() {
         when(this.jobRepository.findSystemJobsByProjectAndName(any(), any(), any())).thenReturn(Flux.just(testJob()));
         when(this.jobRepository.findRunByJobIdAndRunId(any(), any(), any())).thenAnswer(inv -> Mono.just(run("running", null)));
@@ -310,7 +311,7 @@ class ConnectionTestRunManagerTest {
     }
 
     @Test
-    @DisplayName("revue K4 : l'appelant part avant la fin (annulation) → le run est tué quand même")
+    @DisplayName("K4 review: the caller leaves before the end (cancellation) → the run is killed anyway")
     void aCancelledWaitStillKillsTheRun() {
         when(this.jobRepository.findSystemJobsByProjectAndName(any(), any(), any())).thenReturn(Flux.just(testJob()));
         when(this.jobRepository.findRunByJobIdAndRunId(any(), any(), any())).thenAnswer(inv -> Mono.just(run("running", null)));
@@ -323,13 +324,13 @@ class ConnectionTestRunManagerTest {
 
         verify(this.jobManager, org.mockito.Mockito.timeout(2_000)).updateRun(eq(this.tenant), any(Job.class), any(JobRun.class),
                 org.mockito.ArgumentMatchers.argThat(next -> "killed".equals(next.getStatus())));
-        // La place est rendue : un nouveau test de la connexion part.
+        // The slot is released: a new test of the connection starts.
         when(this.jobRepository.findRunByJobIdAndRunId(any(), any(), any())).thenAnswer(inv -> Mono.just(run("complete", Map.of("status", 200))));
         assertThat(manager.test(this.tenant, this.project, connection(), null).block(Duration.ofSeconds(5)).getMessage()).isEqualTo("HTTP 200");
     }
 
     @Test
-    @DisplayName("revue K4 : un seul test en vol par connexion — un second rend 429 CONNECTION_TEST_IN_PROGRESS (mémoire, puis base) ; une autre connexion passe")
+    @DisplayName("K4 review: a single test in flight per connection — a second one returns 429 CONNECTION_TEST_IN_PROGRESS (memory, then database); another connection passes")
     void oneTestInFlightPerConnection() {
         when(this.jobRepository.findSystemJobsByProjectAndName(any(), any(), any())).thenReturn(Flux.just(testJob()));
         reactor.core.publisher.Sinks.One<JobRun> release = reactor.core.publisher.Sinks.one();
@@ -349,7 +350,7 @@ class ConnectionTestRunManagerTest {
         verify(this.jobManager, org.mockito.Mockito.times(1)).createRunForJob(any(), any(), any());
         first.dispose();
 
-        // Une autre réplique a lancé le test : le run de la connexion, non terminé et récent, est en base.
+        // Another replica launched the test: the connection's run, unfinished and recent, is in the database.
         JobRun running = run("running", null);
         running.setCreated(Instant.now().minusSeconds(10));
         JobRun stale = run("pending", null);
@@ -362,7 +363,7 @@ class ConnectionTestRunManagerTest {
                 .isInstanceOf(graal.systems.core.TooManyRequestsException.class);
         verify(this.jobManager, org.mockito.Mockito.times(1)).createRunForJob(any(), any(), any());
 
-        // Seuls un reste (plus vieux que l'échéance du job) et le test d'une AUTRE connexion : le test part.
+        // Only a leftover (older than the job's deadline) and the test of ANOTHER connection: the test starts.
         when(this.jobRepository.findRunsByJobId(any(), any())).thenReturn(Flux.just(stale, other));
         when(this.jobRepository.findRunByJobIdAndRunId(any(), any(), any())).thenAnswer(inv -> Mono.just(run("complete", Map.of("status", 200))));
         assertThat(elsewhere.test(this.tenant, this.project, connection(), null).block(Duration.ofSeconds(5)).getMessage()).isEqualTo("HTTP 200");
@@ -376,7 +377,7 @@ class ConnectionTestRunManagerTest {
     }
 
     @Test
-    @DisplayName("revue K2/K4 (mineur 1) : la clé est l'IDENTITÉ Kerberos — deux connexions de la même identité ne testent pas ensemble (mémoire puis base), une autre identité passe")
+    @DisplayName("K2/K4 review (minor 1): the key is the Kerberos IDENTITY — two connections with the same identity do not test together (memory then database), another identity passes")
     void oneTestInFlightPerKerberosIdentity() {
         when(this.jobRepository.findSystemJobsByProjectAndName(any(), any(), any())).thenReturn(Flux.just(testJob()));
         reactor.core.publisher.Sinks.One<JobRun> release = reactor.core.publisher.Sinks.one();
@@ -391,7 +392,7 @@ class ConnectionTestRunManagerTest {
                 .isInstanceOf(graal.systems.core.TooManyRequestsException.class);
         first.dispose();
 
-        // Une autre réplique : le run d'une AUTRE connexion de la même identité est en base, non terminé.
+        // Another replica: the run of ANOTHER connection of the same identity is in the database, unfinished.
         JobRun running = run("running", null);
         running.getMetadata().set(ConnectionTestRuns.RUN_MARKER, "conn-a");
         running.getMetadata().set(ConnectionTestRuns.RUN_LOCK, "kerberos-identity:ki-1");
@@ -400,14 +401,14 @@ class ConnectionTestRunManagerTest {
         ConnectionTestRunManager elsewhere = manager(Duration.ofSeconds(30), "infra-1");
         assertThatThrownBy(() -> elsewhere.test(this.tenant, this.project, withIdentity("conn-b", "ki-1"), null).block(Duration.ofSeconds(5)))
                 .isInstanceOf(graal.systems.core.TooManyRequestsException.class);
-        // Une autre identité : le test part.
+        // Another identity: the test starts.
         when(this.jobRepository.findRunByJobIdAndRunId(any(), any(), any())).thenAnswer(inv -> Mono.just(run("complete", Map.of("status", 200))));
         assertThat(elsewhere.test(this.tenant, this.project, withIdentity("conn-c", "ki-2"), null).block(Duration.ofSeconds(5)).getMessage()).isEqualTo("HTTP 200");
         verify(this.jobRepository).tryLockConnectionTest(this.tenant, "kerberos-identity:ki-2");
     }
 
     @Test
-    @DisplayName("revue K2/K4 (mineur 1) : verrou en base tenu par une autre réplique (création en cours, pas encore validée) → 429, aucun run créé")
+    @DisplayName("K2/K4 review (minor 1): database lock held by another replica (creation in progress, not yet committed) → 429, no run created")
     void aLockHeldByAnotherReplicaRefusesBeforeAnyRun() {
         when(this.jobRepository.findSystemJobsByProjectAndName(any(), any(), any())).thenReturn(Flux.just(testJob()));
         when(this.jobRepository.tryLockConnectionTest(any(), any())).thenReturn(Mono.just(false));
@@ -421,7 +422,7 @@ class ConnectionTestRunManagerTest {
     }
 
     @Test
-    @DisplayName("revue K2/K4 (mineur 1) : l'appelant part PENDANT createRunForJob → la création va à son terme et le run créé est tué aussitôt")
+    @DisplayName("K2/K4 review (minor 1): the caller leaves DURING createRunForJob → the creation completes and the created run is killed immediately")
     void aCallerGoneDuringTheCreationStillStopsTheRun() {
         when(this.jobRepository.findSystemJobsByProjectAndName(any(), any(), any())).thenReturn(Flux.just(testJob()));
         when(this.jobRepository.findRunByJobIdAndRunId(any(), any(), any())).thenAnswer(inv -> Mono.just(run("running", null)));
@@ -440,15 +441,15 @@ class ConnectionTestRunManagerTest {
         waiting.dispose();
         verify(this.jobManager, org.mockito.Mockito.after(200).never()).updateRun(any(), any(Job.class), any(JobRun.class), any(JobRun.class));
 
-        // L'ordonnanceur rend le run APRÈS le départ de l'appelant : il n'est pas annulé, et il est arrêté.
+        // The scheduler returns the run AFTER the caller has left: it is not cancelled, and it is stopped.
         scheduled.tryEmitValue("run-1");
-        assertThat(cancelled).as("la création n'est pas annulée par l'appelant").isFalse();
+        assertThat(cancelled).as("the creation is not canceled by the caller").isFalse();
         verify(this.jobManager, org.mockito.Mockito.timeout(2_000)).updateRun(eq(this.tenant), any(Job.class), any(JobRun.class),
                 org.mockito.ArgumentMatchers.argThat(next -> "killed".equals(next.getStatus()) && "run-1".equals(next.getId())));
     }
 
     @Test
-    @DisplayName("un délai nul ou négatif arrête le démarrage en nommant la variable")
+    @DisplayName("a zero or negative timeout stops startup, naming the variable")
     void refusesAZeroTimeout() {
         assertThatThrownBy(() -> manager(Duration.ZERO, ""))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("GRAAL_CONNECTIONS_TEST_IN_RUN_TIMEOUT");

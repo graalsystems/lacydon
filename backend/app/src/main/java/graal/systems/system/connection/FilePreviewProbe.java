@@ -15,7 +15,7 @@ import graal.systems.system.DataConnection;
 import graal.systems.system.adapter.ConnectionProbeAdapter;
 import org.springframework.stereotype.Component;
 
-/** L'aperçu d'un fichier déjà lu par le domaine (bucket S3) : {@link FilePreviews}. */
+/** The preview of a file already read by the domain (S3 bucket): {@link FilePreviews}. */
 @Component
 public class FilePreviewProbe implements ConnectionProbeAdapter {
 

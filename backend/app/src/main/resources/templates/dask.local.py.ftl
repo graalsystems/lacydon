@@ -6,12 +6,12 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Le lanceur Dask local, écrit dans /tmp/graal_dask_run.py par dask.run.sh : un FICHIER, pas un
-     script lu sur stdin — les workers (multiprocessing « spawn ») réimportent __main__, ce qu'un
-     `python3 -` ne permet pas (runtime-images/README.md, « dask, ray »). Il ne reçoit les valeurs de
-     l'utilisateur que par l'environnement et argv. Sortie : le code du programme ; si la fonction
-     appelée rend une valeur JSON (≤ 16 Kio), elle est remontée dans le run (ligne GRAAL_RUN_RESULTS,
-     relue par RunEventWatcher). -->
+<#-- The local Dask launcher, written to /tmp/graal_dask_run.py by dask.run.sh: a FILE, not a
+     script read from stdin — the workers (multiprocessing "spawn") re-import __main__, which a
+     `python3 -` does not allow (runtime-images/README.md, "dask, ray"). It receives the user's
+     values only through the environment and argv. Exit: the program's code; if the called
+     function returns a JSON value (≤ 16 KiB), it is reported in the run (GRAAL_RUN_RESULTS line,
+     read back by RunEventWatcher). -->
 <#noparse>
 import importlib
 import json
@@ -48,7 +48,7 @@ def main():
               f"memory_limit {memory}", flush=True)
         if function:
             if not module:
-                raise SystemExit("dask : function_name exige module_name")
+                raise SystemExit("dask: function_name requires module_name")
             loaded = importlib.import_module("." + module, package) if package else importlib.import_module(module)
             results(getattr(loaded, function)(client, *args))
         elif module:
@@ -60,7 +60,7 @@ def main():
             sys.argv = [target] + args
             runpy.run_path(target, run_name="__main__")
         else:
-            raise SystemExit("dask : ni module_name ni file")
+            raise SystemExit("dask: neither module_name nor file")
 
 
 if __name__ == "__main__":

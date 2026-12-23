@@ -33,7 +33,7 @@
     "realm": [
       {
         "name": "platform-admin",
-        "description": "Administrateur de la plateforme graal (API admin : tenants, capacité, runtimes). Posé sur platform-admin, graal-seed et graal-internal ; graal-api doit l'exiger sur les jetons du realm admin une fois le correctif RBAC des jetons client fait (S3)."
+        "description": "Administrator of the graal platform (admin API: tenants, capacity, runtimes). Set on platform-admin, graal-seed and graal-internal; graal-api must require it on the tokens of the admin realm once the RBAC fix for client tokens is done (S3)."
       }
     ]
   },
@@ -65,7 +65,7 @@
     {
       "clientId": "graal-ui",
       "name": "graal — console",
-      "description": "Console React (SPA). Client public, code flow + PKCE S256 uniquement.",
+      "description": "Console React (SPA). Public client, code flow + PKCE S256 only.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": true,
@@ -89,7 +89,7 @@
     {
       "clientId": "graal-seed",
       "name": "graal — seed / smoke (dev)",
-      "description": "Compte de service des scripts de seed et de smoke. client_credentials uniquement ; rôle realm platform-admin. Secret posé par dev/keycloak/bootstrap.sh.",
+      "description": "Service account of the seed and smoke scripts. client_credentials only; realm role platform-admin. Secret set by dev/keycloak/bootstrap.sh.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -104,8 +104,8 @@
     },
     {
       "clientId": "graal-internal",
-      "name": "graal — appels internes",
-      "description": "Remplace les clients *-api du legacy (code-api, iam-api, system-api…) : jeton client_credentials pour les appels loopback résiduels de graal-api (propriétés internal.*). Secret posé par dev/keycloak/bootstrap.sh.",
+      "name": "graal — internal calls",
+      "description": "Replaces the legacy *-api clients (code-api, iam-api, system-api…): client_credentials token for the remaining loopback calls of graal-api (internal.* properties). Secret set by dev/keycloak/bootstrap.sh.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -120,8 +120,8 @@
     },
     {
       "clientId": "graal-broker",
-      "name": "graal — fédération des admins plateforme",
-      "description": "Client utilisé par le fournisseur d'identité « admin » que graal-api crée dans chaque realm tenant (keycloak.federated-client-id / -secret). Redirect = endpoint broker des realms de ce Keycloak. Secret posé par dev/keycloak/bootstrap.sh.",
+      "name": "graal — platform admin federation",
+      "description": "Client used by the 'admin' identity provider that graal-api creates in each tenant realm (keycloak.federated-client-id / -secret). Redirect = broker endpoint of the realms of this Keycloak. Secret set by dev/keycloak/bootstrap.sh.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,

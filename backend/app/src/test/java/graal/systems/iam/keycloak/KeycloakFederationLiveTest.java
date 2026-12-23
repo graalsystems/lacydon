@@ -59,30 +59,30 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * F8.8 (2026-10-10) : la federation d'identite de graal contre de VRAIS serveurs — Keycloak 26.7.4 (le
- * meme que la plateforme) et un OpenLDAP en conteneur ({@code src/test/resources/federation/openldap}).
- * L'adaptateur de graal ({@link KeycloakRemoteIdentityProviderRegistryAdapter}, celui que
- * {@code POST /identity-providers} appelle) cree les fournisseurs dans le realm du locataire ; le test
- * prouve ensuite qu'un utilisateur SE CONNECTE par eux :
+ * F8.8 (2026-10-10): graal's identity federation against REAL servers — Keycloak 26.7.4 (the same as
+ * the platform's) and an OpenLDAP in a container ({@code src/test/resources/federation/openldap}).
+ * graal's adapter ({@link KeycloakRemoteIdentityProviderRegistryAdapter}, the one that
+ * {@code POST /identity-providers} calls) creates the providers in the tenant's realm; the test then
+ * proves that a user SIGNS IN through them:
  * <ul>
- *   <li>LDAP : connexion test refusee pour un mauvais mot de passe de liaison (rien n'est cree) ; puis
- *       federation creee, et un compte de l'annuaire obtient un jeton du realm du locataire avec son mot
- *       de passe LDAP (le compte est importe, en lecture seule) ; retiree, il ne se connecte plus ;</li>
- *   <li>SAML : un second realm joue l'IdP SAML de test ; graal cree le courtier SAML (URL SSO, entite
- *       et certificat de signature) ; un parcours de navigateur complet — redirection, formulaire de
- *       l'IdP, reponse SAML signee POSTee au courtier — se termine par un code puis un jeton du realm du
- *       locataire, et le compte porte le lien federe vers ce fournisseur ;</li>
- *   <li>import du descripteur SAML par {@code metadata.metadata_url}.</li>
+ *   <li>LDAP: test connection refused for a wrong bind password (nothing is created); then
+ *       federation created, and an account of the directory obtains a token of the tenant's realm with its
+ *       LDAP password (the account is imported, read-only); once removed, it no longer signs in;</li>
+ *   <li>SAML: a second realm plays the test SAML IdP; graal creates the SAML broker (SSO URL, entity
+ *       and signing certificate); a full browser journey — redirect, the IdP's form, signed SAML
+ *       response POSTed to the broker — ends with a code then a token of the tenant's realm,
+ *       and the account carries the federated link to this provider;</li>
+ *   <li>import of the SAML descriptor through {@code metadata.metadata_url}.</li>
  * </ul>
- * Mots de passe tires au hasard a chaque execution, jamais ecrits. <strong>Docker requis</strong> : sans
- * Docker (CI Tekton, qui n'a qu'un PostgreSQL), le test est SAUTE, pas vert.
+ * Passwords drawn at random on each run, never written. <strong>Docker required</strong>: without
+ * Docker (Tekton CI, which only has a PostgreSQL), the test is SKIPPED, not green.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class KeycloakFederationLiveTest {
 
     static final String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.7.4";
-    static final String LDAP_IMAGE = "graal-test/openldap:alpine3.21";
-    static final String SP = "fed-locataire";
+    static final String LDAP_IMAGE = "graal-test/openldap:alpine3.21-2";
+    static final String SP = "fed-tenant";
     static final String IDP = "fed-idp-saml";
     static final String APP = "fed-app";
     static final String CALLBACK = "http://localhost/fed-callback";
@@ -103,10 +103,10 @@ class KeycloakFederationLiveTest {
 
     @BeforeAll
     static void start() {
-        Assumptions.assumeTrue(dockerAvailable(), "Docker absent : la preuve live de la federation est sautee");
+        Assumptions.assumeTrue(dockerAvailable(), "Docker absent: the live proof of the federation is skipped");
         network = Network.newNetwork();
         ldap = new GenericContainer<>(ldapImage())
-                .withNetwork(network).withNetworkAliases("annuaire")
+                .withNetwork(network).withNetworkAliases("directory")
                 .withEnv("LDAP_ADMIN_PASSWORD", LDAP_ADMIN_PASSWORD)
                 .withEnv("LDAP_USER_PASSWORD", LDAP_USER_PASSWORD)
                 .withExposedPorts(389)
@@ -156,11 +156,12 @@ class KeycloakFederationLiveTest {
         }
     }
 
-    /** L'image du poste si elle existe, sinon construite depuis le Dockerfile versionne. */
+    /** The workstation's image if it exists, otherwise built from the versioned Dockerfile.
+     *  Bump the tag suffix when the seed or the Dockerfile changes: an existing image is reused as is. */
     static java.util.concurrent.Future<String> ldapImage() {
-        // Inspection directe, pas `listImagesCmd().withImageNameFilter` : ce filtre passe par l'ancien paramètre
-        // `filter`, ignoré par les moteurs récents (Docker Desktop 27.5, mesuré le 2026-10-21) — la liste rendait
-        // toutes les images, l'image absente passait pour présente et Testcontainers tentait de la tirer d'un registre.
+        // Direct inspection, not `listImagesCmd().withImageNameFilter`: that filter goes through the old `filter`
+        // parameter, ignored by recent engines (Docker Desktop 27.5, measured on 2026-10-21) — the list returned
+        // all images, the absent image passed for present and Testcontainers tried to pull it from a registry.
         boolean present;
         try {
             DockerClientFactory.instance().client().inspectImageCmd(LDAP_IMAGE).exec();
@@ -175,7 +176,7 @@ class KeycloakFederationLiveTest {
                 .withFileFromPath(".", Path.of("src/test/resources/federation/openldap"));
     }
 
-    /** Le realm du locataire (avec une application cliente) et le realm qui joue l'IdP SAML. */
+    /** The tenant's realm (with a client application) and the realm that plays the SAML IdP. */
     static void realms() {
         RealmRepresentation sp = new RealmRepresentation();
         sp.setRealm(SP);
@@ -207,7 +208,7 @@ class KeycloakFederationLiveTest {
         password.setTemporary(false);
         bob.setCredentials(List.of(password));
         admin.realm(IDP).users().create(bob).close();
-        // Le client SAML de l'IdP = le fournisseur de services, identifie par l'entite du realm du locataire.
+        // The IdP's SAML client = the service provider, identified by the entity of the tenant's realm.
         ClientRepresentation samlClient = new ClientRepresentation();
         samlClient.setClientId(baseUrl + "/realms/" + SP);
         samlClient.setProtocol("saml");
@@ -238,13 +239,13 @@ class KeycloakFederationLiveTest {
     }
 
     static IdentityProvider ldapProvider(String bindPassword) {
-        return provider("ldap", "Annuaire de test", Map.of(
-                        "connection_url", "ldap://annuaire:389",
+        return provider("ldap", "Test directory", Map.of(
+                        "connection_url", "ldap://directory:389",
                         "users_dn", "ou=people,dc=graal,dc=test"),
                 "cn=admin,dc=graal,dc=test", bindPassword);
     }
 
-    /** Le statut d'un grant password ; un refus porte {@code invalid_grant} (le corps est verifie). */
+    /** The status of a password grant; a refusal carries {@code invalid_grant} (the body is checked). */
     static int passwordGrant(String username, String password) throws Exception {
         HttpClient http = HttpClient.newHttpClient();
         HttpResponse<String> response = http.send(HttpRequest.newBuilder(URI.create(baseUrl + "/realms/" + SP + "/protocol/openid-connect/token"))
@@ -253,9 +254,9 @@ class KeycloakFederationLiveTest {
                         "client_secret", APP_SECRET, "username", username, "password", password, "scope", "openid"))))
                 .build(), HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() != 200) {
-            // Keycloak refuse un mot de passe faux ou un compte inconnu en 400 ou 401 selon la version :
-            // c'est invalid_grant qui fait foi, pas le code.
-            assertThat(response.body()).as("refus de %s", username).contains("invalid_grant");
+            // Keycloak refuses a wrong password or an unknown account with 400 or 401 depending on the version:
+            // invalid_grant is what counts, not the code.
+            assertThat(response.body()).as("refusal of %s", username).contains("invalid_grant");
             return 401;
         }
         return 200;
@@ -263,9 +264,9 @@ class KeycloakFederationLiveTest {
 
     @Test
     @Order(1)
-    @DisplayName("LDAP : un mot de passe de liaison refuse par l'annuaire → 400 IDENTITY_PROVIDER_INVALID, aucun composant cree")
+    @DisplayName("LDAP: a bind password refused by the directory → 400 IDENTITY_PROVIDER_INVALID, no component created")
     void aWrongBindIsRefusedBeforeCreation() {
-        IdentityProvider wrong = ldapProvider("pas-le-bon-" + UUID.randomUUID());
+        IdentityProvider wrong = ldapProvider("not-the-right-one-" + UUID.randomUUID());
         assertThatThrownBy(() -> adapter.createIdentityProvider(tenant, wrong).block())
                 .isInstanceOf(InternalException.class)
                 .satisfies(e -> assertThat(((InternalException) e).getError().getCode()).isEqualTo("IDENTITY_PROVIDER_INVALID"));
@@ -275,27 +276,27 @@ class KeycloakFederationLiveTest {
 
     @Test
     @Order(2)
-    @DisplayName("LDAP : federation creee par graal ; un compte de l'annuaire se connecte au realm du locataire, en lecture seule ; retiree, il ne se connecte plus")
+    @DisplayName("LDAP: federation created by graal; a directory account signs in to the tenant's realm, read-only; once removed, it no longer signs in")
     void anLdapUserLogsIn() throws Exception {
-        assertThat(passwordGrant("lucie", LDAP_USER_PASSWORD)).as("avant la federation").isEqualTo(401);
+        assertThat(passwordGrant("lucie", LDAP_USER_PASSWORD)).as("before the federation").isEqualTo(401);
 
         IdentityProvider directory = ldapProvider(LDAP_ADMIN_PASSWORD);
         adapter.createIdentityProvider(tenant, directory).block();
 
-        assertThat(passwordGrant("lucie", LDAP_USER_PASSWORD)).as("mot de passe LDAP").isEqualTo(200);
-        assertThat(passwordGrant("lucie", "faux-" + UUID.randomUUID())).as("mauvais mot de passe").isEqualTo(401);
+        assertThat(passwordGrant("lucie", LDAP_USER_PASSWORD)).as("LDAP password").isEqualTo(200);
+        assertThat(passwordGrant("lucie", "faux-" + UUID.randomUUID())).as("wrong password").isEqualTo(401);
         List<UserRepresentation> imported = admin.realm(SP).users().search("lucie", true);
         assertThat(imported).singleElement().satisfies(user -> {
-            assertThat(user.getEmail()).isEqualTo("lucie@annuaire.graal.test");
-            assertThat(user.getFederationLink()).as("lie a la federation").isNotBlank();
+            assertThat(user.getEmail()).isEqualTo("lucie@directory.graal.test");
+            assertThat(user.getFederationLink()).as("linked to the federation").isNotBlank();
         });
         RealmResource realm = admin.realm(SP);
         String realmId = realm.toRepresentation().getId();
         assertThat(realm.components().query(realmId, KeycloakFederation.USER_STORAGE, directory.getId()))
                 .singleElement().satisfies(c -> assertThat(c.getConfig().getFirst("editMode")).isEqualTo("READ_ONLY"));
 
-        // Renommer passe par graal (mise a jour du composant), le mot de passe de liaison reste valable.
-        directory.setName("Annuaire renomme");
+        // Renaming goes through graal (component update), the bind password stays valid.
+        directory.setName("Renamed directory");
         adapter.updateIdentityProvider(tenant, directory).block();
         assertThat(passwordGrant("marc", LDAP_USER_PASSWORD)).isEqualTo(200);
 
@@ -306,7 +307,7 @@ class KeycloakFederationLiveTest {
 
     @Test
     @Order(3)
-    @DisplayName("SAML : courtier cree par graal ; parcours navigateur complet → code, jeton du realm du locataire, compte lie au fournisseur")
+    @DisplayName("SAML: broker created by graal; full browser journey → code, token of the tenant's realm, account linked to the provider")
     void aSamlUserLogsInThroughTheBroker() throws Exception {
         String certificate = signingCertificate(IDP);
         IdentityProvider saml = provider("saml", "IdP SAML de test", Map.of(
@@ -326,7 +327,7 @@ class KeycloakFederationLiveTest {
                 .POST(HttpRequest.BodyPublishers.ofString(form(Map.of("grant_type", "authorization_code", "client_id", APP,
                         "client_secret", APP_SECRET, "code", code, "redirect_uri", CALLBACK))))
                 .build(), HttpResponse.BodyHandlers.ofString());
-        assertThat(token.statusCode()).as("echange du code : %s", token.body()).isEqualTo(200);
+        assertThat(token.statusCode()).as("code exchange: %s", token.body()).isEqualTo(200);
         assertThat(token.body()).contains("\"access_token\"");
 
         UserRepresentation bob = admin.realm(SP).users().search("bob", true).stream().findFirst().orElseThrow();
@@ -339,10 +340,10 @@ class KeycloakFederationLiveTest {
 
     @Test
     @Order(4)
-    @DisplayName("SAML : metadata.metadata_url — Keycloak importe le descripteur de l'IdP (URL SSO, certificat)")
+    @DisplayName("SAML: metadata.metadata_url — Keycloak imports the IdP descriptor (SSO URL, certificate)")
     void theSamlDescriptorIsImported() {
-        IdentityProvider saml = provider("saml", "IdP SAML par descripteur", Map.of(
-                // Joint par Keycloak lui-meme, dans son conteneur.
+        IdentityProvider saml = provider("saml", "SAML IdP by descriptor", Map.of(
+                // Reached by Keycloak itself, in its container.
                 "metadata_url", "http://localhost:8080/realms/" + IDP + "/protocol/saml/descriptor"), null, null);
         adapter.createIdentityProvider(tenant, saml).block();
         Map<String, String> config = admin.realm(SP).identityProviders().get(saml.getId()).toRepresentation().getConfig();
@@ -350,7 +351,7 @@ class KeycloakFederationLiveTest {
         assertThat(config.get("signingCertificate")).isNotBlank();
         assertThat(config).containsEntry("validateSignature", "true");
 
-        // Un descripteur injoignable : 400 nomme, rien de cree.
+        // An unreachable descriptor: explicit 400, nothing created.
         IdentityProvider unreachable = provider("saml", "IdP absent", Map.of(
                 "metadata_url", "http://idp-absent.invalid/descriptor"), null, null);
         assertThatThrownBy(() -> adapter.createIdentityProvider(tenant, unreachable).block())
@@ -361,7 +362,7 @@ class KeycloakFederationLiveTest {
 
     @Test
     @Order(5)
-    @DisplayName("F9.11 : le theme de connexion choisi par le locataire est pose sur SON realm (loginTheme, emailTheme), le reste intact")
+    @DisplayName("F9.11: the login theme chosen by the tenant is set on ITS realm (loginTheme, emailTheme), the rest intact")
     void theLoginThemeReachesTheRealm() {
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("keycloak", admin);
@@ -372,41 +373,41 @@ class KeycloakFederationLiveTest {
         assertThat(realm.getLoginTheme()).isEqualTo("keycloak.v2");
         assertThat(realm.getEmailTheme()).isEqualTo("keycloak.v2");
         assertThat(realm.isEnabled()).isTrue();
-        assertThat(admin.realm(SP).clients().findByClientId(APP)).as("le realm n'est pas reecrit").hasSize(1);
+        assertThat(admin.realm(SP).clients().findByClientId(APP)).as("the realm is not rewritten").hasSize(1);
     }
 
     @Test
     @Order(6)
-    @DisplayName("F9.11 : le domaine personnalise est admis en redirection par le client du realm ; l'ancien ne l'est plus")
+    @DisplayName("F9.11: the custom domain is admitted as a redirect by the realm client; the old one no longer is")
     void theCustomDomainIsAnAcceptedRedirect() throws Exception {
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("keycloak", admin);
         graal.systems.system.keycloak.KeycloakRealmThemeAdapter themes =
                 new graal.systems.system.keycloak.KeycloakRealmThemeAdapter(beans.getBeanProvider(Keycloak.class), APP);
         HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
-        assertThat(authorize(http, "https://console.fed.example/callback")).as("avant : domaine inconnu").isEqualTo(400);
+        assertThat(authorize(http, "https://console.fed.example/callback")).as("before: unknown domain").isEqualTo(400);
 
         themes.applyCustomDomain(tenant, null, "console.fed.example").block();
-        assertThat(authorize(http, "https://console.fed.example/callback")).as("domaine declare : page de connexion").isEqualTo(200);
-        assertThat(authorize(http, CALLBACK)).as("les redirections existantes restent").isEqualTo(200);
+        assertThat(authorize(http, "https://console.fed.example/callback")).as("declared domain: login page").isEqualTo(200);
+        assertThat(authorize(http, CALLBACK)).as("the existing redirects remain").isEqualTo(200);
         ClientRepresentation client = admin.realm(SP).clients().findByClientId(APP).getFirst();
         assertThat(client.getWebOrigins()).contains("https://console.fed.example");
 
         themes.applyCustomDomain(tenant, "console.fed.example", "data.fed.example").block();
-        assertThat(authorize(http, "https://console.fed.example/callback")).as("ancien domaine retire").isEqualTo(400);
+        assertThat(authorize(http, "https://console.fed.example/callback")).as("old domain removed").isEqualTo(400);
         assertThat(authorize(http, "https://data.fed.example/")).isEqualTo(200);
 
         themes.applyCustomDomain(tenant, "data.fed.example", null).block();
-        assertThat(authorize(http, "https://data.fed.example/")).as("domaine supprime").isEqualTo(400);
+        assertThat(authorize(http, "https://data.fed.example/")).as("domain deleted").isEqualTo(400);
         assertThat(admin.realm(SP).clients().findByClientId(APP).getFirst().getRedirectUris()).containsExactly(CALLBACK);
     }
 
     @Test
     @Order(7)
-    @DisplayName("seconde revue de DK1 : au premier passage par un fournisseur d'identite, la personne ne choisit pas son nom (il devient celui de son principal Kerberos) ; sans le correctif, elle le choisissait")
+    @DisplayName("second DK1 review: on the first pass through an identity provider, the person does not choose their name (it becomes that of their Kerberos principal); without the fix, they chose it")
     void theUsernameIsNotChosenAtTheFirstBrokerLogin() throws Exception {
         String certificate = signingCertificate(IDP);
-        IdentityProvider saml = provider("saml", "IdP SAML du premier courtage", Map.of(
+        IdentityProvider saml = provider("saml", "SAML IdP of the first brokering", Map.of(
                 "sso_url", baseUrl + "/realms/" + IDP + "/protocol/saml",
                 "entity_id", baseUrl + "/realms/" + IDP,
                 "signing_certificate", certificate,
@@ -414,14 +415,15 @@ class KeycloakFederationLiveTest {
         adapter.createIdentityProvider(tenant, saml).block();
         String carolPassword = UUID.randomUUID().toString();
         String davePassword = UUID.randomUUID().toString();
-        // Sans adresse : Keycloak montre le formulaire « Review Profile » (mode « missing » du flux first broker login).
+        // Without an address: Keycloak shows the "Review Profile" form (the "missing" mode of the first broker login
+        // flow).
         idpUser("carol", carolPassword);
         idpUser("dave", davePassword);
 
-        // Le realm tel que Keycloak le cree (avant le correctif) : le nom est EDITABLE au premier courtage.
-        samlBrowserLogin(saml.getId(), "carol", carolPassword, "usurpe-carol");
-        // Renommer par l'API d'administration etait DEJA refuse (editUsernameAllowed faux) : le correctif n'y change rien.
-        UserRepresentation carol = admin.realm(SP).users().search("usurpe-carol", true).getFirst();
+        // The realm as Keycloak creates it (before the fix): the name is EDITABLE at the first brokering.
+        samlBrowserLogin(saml.getId(), "carol", carolPassword, "forged-carol");
+        // Renaming through the admin API was ALREADY refused (editUsernameAllowed false): the fix changes nothing there.
+        UserRepresentation carol = admin.realm(SP).users().search("forged-carol", true).getFirst();
         carol.setUsername("carol.renamed");
         assertThatThrownBy(() -> admin.realm(SP).users().get(carol.getId()).update(carol))
                 .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
@@ -431,12 +433,12 @@ class KeycloakFederationLiveTest {
         assertThat(admin.realm(SP).users().userProfile().getConfiguration().getAttribute("username").getPermissions().getEdit())
                 .containsExactly("admin");
 
-        samlBrowserLogin(saml.getId(), "dave", davePassword, "usurpe-dave");
-        assertThat(admin.realm(SP).users().search("usurpe-dave", true)).as("le nom choisi n'est pas pris").isEmpty();
+        samlBrowserLogin(saml.getId(), "dave", davePassword, "forged-dave");
+        assertThat(admin.realm(SP).users().search("forged-dave", true)).as("the chosen name is not taken").isEmpty();
         UserRepresentation dave = admin.realm(SP).users().search("dave", true).stream().findFirst().orElseThrow();
         assertThat(admin.realm(SP).users().get(dave.getId()).getFederatedIdentity())
                 .singleElement().satisfies(link -> assertThat(link.getIdentityProvider()).isEqualTo(saml.getId()));
-        // L'administration (graal-api, SCIM) nomme toujours un compte qu'elle CREE ; renommer reste refuse, comme avant.
+        // Administration (graal-api, SCIM) still names an account it CREATES; renaming remains refused, as before.
         UserRepresentation created = new UserRepresentation();
         created.setUsername("erin.admin");
         created.setEmail("erin@idp.graal.test");
@@ -466,14 +468,17 @@ class KeycloakFederationLiveTest {
         admin.realm(IDP).users().create(user).close();
     }
 
-    /** Statut de la demande d'autorisation OIDC du client {@link #APP} pour cette redirection (200 = formulaire, 400 = refusee). */
+    /**
+     * Status of the OIDC authorization request of client {@link #APP} for this redirect (200 = form, 400 =
+     * refused).
+     */
     static int authorize(HttpClient http, String redirectUri) throws Exception {
         URI uri = URI.create(baseUrl + "/realms/" + SP + "/protocol/openid-connect/auth?" + form(Map.of(
                 "client_id", APP, "redirect_uri", redirectUri, "response_type", "code", "scope", "openid")));
         return http.send(HttpRequest.newBuilder(uri).GET().build(), HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 
-    // --- outillage -----------------------------------------------------------------------------
+    // --- tooling -----------------------------------------------------------------------------
 
     static String signingCertificate(String realm) {
         KeysMetadataRepresentation keys = admin.realm(realm).keys().getKeyMetadata();
@@ -487,22 +492,22 @@ class KeycloakFederationLiveTest {
     static final Pattern ATTRIBUTE = Pattern.compile("(name|value)=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE);
 
     /**
-     * Un navigateur minimal : suit les redirections a la main, soumet les formulaires auto-postes (requete
-     * et reponse SAML), remplit le formulaire de connexion de l'IdP et celui du premier courtage, jusqu'a la
-     * redirection vers l'application qui porte le code.
+     * A minimal browser: follows redirects by hand, submits auto-posted forms (SAML request
+     * and response), fills in the IdP's sign-in form and the first brokering one, until the
+     * redirect to the application that carries the code.
      */
     static String samlBrowserLogin(String alias, String username, String password) throws Exception {
         return samlBrowserLogin(alias, username, password, null);
     }
 
     /**
-     * Comme ci-dessus ; {@code chosenUsername} non nul : la personne remplace le nom propose au formulaire du premier
-     * courtage (une fois ; un formulaire rendu de nouveau garde ce que Keycloak y met).
+     * As above; {@code chosenUsername} non-null: the person replaces the name proposed on the first
+     * brokering form (once; a form rendered again keeps what Keycloak puts in it).
      */
     static String samlBrowserLogin(String alias, String username, String password, String chosenUsername) throws Exception {
         boolean chosen = false;
-        // Un pot de cookies MANUEL : Keycloak pose ses cookies de session en SameSite=None; Secure, que le
-        // CookieManager du JDK ne renvoie jamais sur http:// (un navigateur, si, sur localhost).
+        // A MANUAL cookie jar: Keycloak sets its session cookies with SameSite=None; Secure, which the
+        // JDK's CookieManager never sends back over http:// (a browser does, on localhost).
         Map<String, String> jar = new LinkedHashMap<>();
         HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
         URI next = URI.create(baseUrl + "/realms/" + SP + "/protocol/openid-connect/auth?" + form(Map.of(
@@ -514,16 +519,16 @@ class KeycloakFederationLiveTest {
                 URI target = next.resolve(location);
                 if (target.toString().startsWith(CALLBACK)) {
                     Map<String, String> query = query(target.getRawQuery());
-                    assertThat(query).as("redirection finale %s", target).containsKey("code");
+                    assertThat(query).as("redirection final %s", target).containsKey("code");
                     return query.get("code");
                 }
                 next = target;
                 response = send(http, jar, HttpRequest.newBuilder(next).GET());
                 continue;
             }
-            assertThat(response.statusCode()).as("etape %d sur %s : %s", step, next, response.body()).isEqualTo(200);
+            assertThat(response.statusCode()).as("step %d of %s: %s", step, next, response.body()).isEqualTo(200);
             Matcher form = FORM.matcher(response.body());
-            assertThat(form.find()).as("un formulaire a l'etape %d (%s) : %s", step, next, response.body()).isTrue();
+            assertThat(form.find()).as("a form at step %d (%s): %s", step, next, response.body()).isTrue();
             URI action = next.resolve(unescape(form.group(1)));
             Map<String, String> fields = new LinkedHashMap<>();
             Matcher input = INPUT.matcher(form.group(2));
@@ -541,13 +546,13 @@ class KeycloakFederationLiveTest {
                 fields.put("username", username);
                 fields.put("password", password);
             } else if (chosenUsername != null && !chosen && action.getPath().startsWith("/realms/" + SP + "/login-actions/first-broker-login")) {
-                // Le formulaire du premier courtage (Review Profile) : la personne y pose le nom de son choix. Une fois
-                // le correctif pose, le champ n'est plus rendu ; on l'envoie quand meme (Keycloak rend le formulaire de
-                // nouveau, error-user-attribute-read-only, puis le courtage se fait sous le nom donne par l'IdP).
+                // The first brokering form (Review Profile): the person puts the name of their choice there. Once the
+                // fix is in, the field is no longer rendered; we send it anyway (Keycloak renders the form again,
+                // error-user-attribute-read-only, then the brokering goes through under the name given by the IdP).
                 fields.put("username", chosenUsername);
                 chosen = true;
             }
-            // Formulaire du premier courtage (revue du profil) : on garde ce que l'IdP a donne, on complete.
+            // First brokering form (profile review): we keep what the IdP gave, and complete it.
             fields.computeIfPresent("email", (k, v) -> v.isBlank() ? username + "@idp.graal.test" : v);
             fields.computeIfPresent("firstName", (k, v) -> v.isBlank() ? "Bob" : v);
             fields.computeIfPresent("lastName", (k, v) -> v.isBlank() ? "Saml" : v);
@@ -556,13 +561,13 @@ class KeycloakFederationLiveTest {
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .POST(HttpRequest.BodyPublishers.ofString(form(fields))));
         }
-        throw new AssertionError("le parcours SAML ne s'est pas termine en 20 etapes");
+        throw new AssertionError("the SAML journey did not complete in 20 steps");
     }
 
     /**
-     * Le pot est indexe par CHEMIN puis nom : le realm du locataire et celui de l'IdP SAML vivent sur le
-     * meme hote et posent les memes noms de cookies (AUTH_SESSION_ID, KC_RESTART) sous des chemins
-     * differents (/realms/<realm>/) — un pot par nom seul ecrasait la session de l'un par celle de l'autre.
+     * The jar is indexed by PATH then name: the tenant's realm and the SAML IdP's live on the
+     * same host and set the same cookie names (AUTH_SESSION_ID, KC_RESTART) under different
+     * paths (/realms/<realm>/) — a jar by name alone overwrote one's session with the other's.
      */
     static HttpResponse<String> send(HttpClient http, Map<String, String> jar, HttpRequest.Builder request) throws Exception {
         HttpRequest built = request.build();
@@ -570,7 +575,7 @@ class KeycloakFederationLiveTest {
         Map<String, String> sent = new LinkedHashMap<>();
         jar.entrySet().stream()
                 .filter(e -> path.startsWith(e.getKey().substring(0, e.getKey().indexOf('|'))))
-                // le chemin le plus long d'abord : il gagne a nom egal
+                // the longest path first: it wins when names are equal
                 .sorted((a, b) -> Integer.compare(b.getKey().indexOf('|'), a.getKey().indexOf('|')))
                 .forEach(e -> sent.putIfAbsent(e.getKey().substring(e.getKey().indexOf('|') + 1), e.getValue()));
         HttpRequest.Builder copy = HttpRequest.newBuilder(built, (name, value) -> true);

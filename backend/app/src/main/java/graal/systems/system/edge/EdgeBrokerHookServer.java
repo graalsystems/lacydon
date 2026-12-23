@@ -19,15 +19,16 @@ import reactor.netty.http.server.HttpServer;
 import java.time.Duration;
 
 /**
- * Le hook du broker ({@code /internal/edge/broker/{user,vhost,resource,topic}}) sur un port DÉDIÉ
- * ({@code graal.edge.broker-hook.port}, revue sécurité du 2026-10-19), pour qu'une NetworkPolicy de
- * l'infra le réserve au broker. {@code 0} (défaut) : rien n'écoute ici, le hook reste sur le port de
- * l'API (comportement d'avant). Un autre port : le hook n'est servi QUE là — le port de l'API répond 404.
+ * The broker hook ({@code /internal/edge/broker/{user,vhost,resource,topic}}) on a DEDICATED port
+ * ({@code graal.edge.broker-hook.port}, security review of 2026-10-19), so that a NetworkPolicy of
+ * the infrastructure reserves it for the broker. {@code 0} (default): nothing listens here, the hook stays on
+ * the
+ * API port (previous behavior). Another port: the hook is ONLY served there — the API port answers 404.
  *
- * <p>Un second serveur Reactor Netty dans le même processus, qui ne sert QUE ces quatre routes
- * ({@link RouterFunctions#toHttpHandler}) : ni la chaîne de sécurité de l'API (la route y est publique de
- * toute façon), ni ses filtres, ni le reste du contrat. Les décisions restent celles de
- * {@link EdgeHandler#brokerDecision}, garde des en-têtes de relais comprise.</p>
+ * <p>A second Reactor Netty server in the same process, which ONLY serves these four routes
+ * ({@link RouterFunctions#toHttpHandler}): neither the API's security chain (the route is public there
+ * anyway), nor its filters, nor the rest of the contract. The decisions remain those of
+ * {@link EdgeHandler#brokerDecision}, forwarding header guard included.</p>
  */
 @Slf4j
 public class EdgeBrokerHookServer implements SmartLifecycle {
@@ -41,7 +42,7 @@ public class EdgeBrokerHookServer implements SmartLifecycle {
         this.handler = handler;
     }
 
-    /** Le hook a-t-il son propre port ? */
+    /** Does the hook have its own port? */
     public boolean dedicated() {
         return this.port > 0;
     }
@@ -59,7 +60,7 @@ public class EdgeBrokerHookServer implements SmartLifecycle {
         }
         ReactorHttpHandlerAdapter adapter = new ReactorHttpHandlerAdapter(RouterFunctions.toHttpHandler(routes(this.handler)));
         this.server = HttpServer.create().port(this.port).handle(adapter).bindNow(Duration.ofSeconds(30));
-        log.info("Edge : hook du broker sur le port dédié {} ({}/*) ; le port de l'API ne le sert plus", this.port, EdgeHandler.BROKER_PREFIX);
+        log.info("Edge: broker hook on the dedicated port {} ({}/*); the API port no longer serves it", this.port, EdgeHandler.BROKER_PREFIX);
     }
 
     @Override
@@ -75,7 +76,7 @@ public class EdgeBrokerHookServer implements SmartLifecycle {
         return this.server != null;
     }
 
-    /** Le port effectivement ouvert (tests). */
+    /** The port actually opened (tests). */
     int boundPort() {
         return this.server == null ? -1 : this.server.port();
     }

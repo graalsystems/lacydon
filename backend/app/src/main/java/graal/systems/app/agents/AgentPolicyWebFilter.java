@@ -49,25 +49,25 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * La gouvernance des agents appliquée à CHAQUE requête d'un jeton machine sous {@code /api/v1} (ADR 0080
- * §6, F8.3 à F8.6) : la politique de l'agent est relue en base à chaque requête — une révocation vaut à
- * la requête suivante.
+ * Agent governance applied to EVERY request of a machine token under {@code /api/v1} (ADR 0080
+ * §6, F8.3 to F8.6): the agent's policy is re-read from the database on each request — a revocation applies to
+ * the next request.
  *
- * <h2>Où</h2>
- * <p>Ordre {@value #ORDER} : après la chaîne de sécurité (-100), qui a authentifié le jeton, et après le
- * journal d'audit (0), qui voit donc aussi les refus et les 202 de ce filtre.</p>
+ * <h2>Where</h2>
+ * <p>Order {@value #ORDER}: after the security chain (-100), which authenticated the token, and after the
+ * audit log (0), which therefore also sees the refusals and the 202s of this filter.</p>
  *
- * <h2>Qui</h2>
- * <p>Un jeton {@code CLIENT} d'un realm de locataire : identité, Application, agent MCP. Pas un jeton
- * interne de la plateforme ({@code RbacService#isPlatformAdministrator}), ni un jeton de run (façade
- * Iceberg), ni une clé de projet de la passerelle (qui ne sert que la passerelle) : ce ne sont pas des
+ * <h2>Who</h2>
+ * <p>A {@code CLIENT} token of a tenant realm: identity, Application, MCP agent. Not a platform
+ * internal token ({@code RbacService#isPlatformAdministrator}), nor a run token (Iceberg
+ * facade), nor a gateway project key (which only serves the gateway): these are not
  * agents.</p>
  *
- * <h2>Quoi</h2>
- * <p>L'opération est celle du contrat ({@link AuditRoutes}, comme le journal d'audit) ; le projet, celui du
- * chemin, à défaut l'en-tête {@code X-Graal-Project}. Une action soumise à validation est FIGÉE ici (corps
- * lu, borné à 1 Mio, scellé) avant que rien ne l'exécute ; rejouée avec {@code X-Graal-Approval}, son corps
- * est relu, comparé à l'empreinte validée, puis rendu tel quel au handler.</p>
+ * <h2>What</h2>
+ * <p>The operation is that of the contract ({@link AuditRoutes}, like the audit log); the project, that of the
+ * path, failing that the {@code X-Graal-Project} header. An action subject to approval is FROZEN here (body
+ * read, limited to 1 MiB, sealed) before anything executes it; replayed with {@code X-Graal-Approval}, its body
+ * is re-read, compared to the approved digest, then handed as is to the handler.</p>
  */
 @Slf4j
 @Component
@@ -91,7 +91,7 @@ public class AgentPolicyWebFilter implements WebFilter, Ordered {
         this.rbac = rbac;
     }
 
-    /** {@code graal.agent.decisions{decision}} ; facultatif. */
+    /** {@code graal.agent.decisions{decision}} ; optional. */
     private MeterRegistry meterRegistry = GraalMeter.noop();
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -99,7 +99,7 @@ public class AgentPolicyWebFilter implements WebFilter, Ordered {
         this.meterRegistry = meterRegistry;
     }
 
-    /** La décision APPLIQUÉE à la requête : {@code ungoverned}, {@code allow}, {@code replay}, {@code deny}, {@code approval}. */
+    /** The APPLIED decision: {@code ungoverned}, {@code allow}, {@code replay}, {@code deny}, {@code approval}. */
     private void countDecision(String decision) {
         GraalMeter.AGENT_DECISIONS.counter(this.meterRegistry, decision).increment();
     }
@@ -122,14 +122,14 @@ public class AgentPolicyWebFilter implements WebFilter, Ordered {
                 .flatMap(authentication -> authentication.filter(InternalAuthentication.class::isInstance)
                         .map(InternalAuthentication.class::cast)
                         .filter(this::governed)
-                        // Un jeton interne de la plateforme (platform-admin du realm admin) n'est pas un agent :
-                        // c'est RbacService qui le dit (PlatformAdministratorOnlyTest), jamais l'émetteur lu ici.
+                        // A platform internal token (platform-admin of the admin realm) is not an agent:
+                        // RbacService is the one that says so (PlatformAdministratorOnlyTest), never the issuer read here.
                         .map(agent -> this.rbac.isPlatformAdministrator()
                                 .flatMap(platform -> platform ? chain.filter(exchange) : handle(exchange, chain, port, agent, path)))
                         .orElseGet(() -> chain.filter(exchange)));
     }
 
-    /** Un jeton machine d'un locataire, qui n'est ni interne, ni un jeton de run, ni une clé de passerelle. */
+    /** A machine token of a tenant, which is neither internal, nor a run token, nor a gateway key. */
     boolean governed(InternalAuthentication auth) {
         if (!AuthenticationType.CLIENT.equals(auth.getType()) || auth.isAdmin() || auth.getTenantId() == null
                 || !(auth.getPrincipal() instanceof Jwt jwt)) {
@@ -149,8 +149,8 @@ public class AgentPolicyWebFilter implements WebFilter, Ordered {
         String project = route.projectId() != null ? route.projectId() : request.getHeaders().getFirst(PROJECT_HEADER);
         AgentRequest r = new AgentRequest(agent.getTenantId(), AbstractRbacService.principalIdOf(agent), route.operationId(),
                 request.getMethod().name(), path, request.getURI().getRawQuery(), project, request.getHeaders().getFirst(APPROVAL_HEADER));
-        // Gouvernance coupée par son drapeau (domaine ou stockage du module ai) : les ports répondent 501, et
-        // l'API reste servie comme avant elle. Toute AUTRE panne (base) n'ouvre rien : elle remonte.
+        // Governance switched off by its flag (domain or storage of the ai module): the ports answer 501, and
+        // the API stays served as before it. Any OTHER failure (database) opens nothing: it propagates.
         return port.decide(r).onErrorResume(FeatureDisabledException.class, e -> Mono.just(AgentDecision.ungoverned())).flatMap(d -> switch (d.kind()) {
             case UNGOVERNED, ALLOW -> proceed(exchange, chain, port, r, d, null);
             case DENY -> refuse(exchange, port, r, d);
@@ -163,7 +163,7 @@ public class AgentPolicyWebFilter implements WebFilter, Ordered {
         });
     }
 
-    /** Le corps de la requête, borné : au-delà, un tableau vide qui fera échouer l'empreinte, jamais une mémoire saturée. */
+    /** The request body, bounded: beyond that, an empty array that will fail the digest, never a saturated memory. */
     static Mono<byte[]> body(ServerHttpRequest request) {
         return DataBufferUtils.join(request.getBody(), MAX_BODY + 1)
                 .map(buffer -> {
@@ -180,8 +180,8 @@ public class AgentPolicyWebFilter implements WebFilter, Ordered {
                                AgentDecision d, byte[] body) {
         countDecision(GraalMeter.lower(d.kind().name()));
         AtomicBoolean recorded = new AtomicBoolean();
-        // Un refus des garde-fous de calcul (lancement d'un run) survient APRÈS ce filtre, dans le gestionnaire : il le
-        // note ici, et la ligne du fil dit `denied` et le code AGENT_* plutôt qu'`allowed` suivi d'un 403.
+        // A refusal from the compute guardrails (run launch) occurs AFTER this filter, in the handler: it
+        // notes it here, and the feed line says `denied` and the AGENT_* code rather than `allowed` followed by a 403.
         AgentDenialTrail trail = new AgentDenialTrail();
         exchange.getResponse().beforeCommit(() -> {
             if (recorded.compareAndSet(false, true)) {
@@ -189,7 +189,7 @@ public class AgentPolicyWebFilter implements WebFilter, Ordered {
                 AgentDenialTrail.Denial denial = trail.denial();
                 AgentDecision recordedDecision = denial == null ? d
                         : AgentDecision.deny(d.policyId(), denial.status(), denial.code(), denial.message(), null);
-                port.record(r, recordedDecision, code == null ? 200 : code.value()).subscribe(null, e -> log.debug("Fil des agents indisponible : {}", e.toString()));
+                port.record(r, recordedDecision, code == null ? 200 : code.value()).subscribe(null, e -> log.debug("Agent feed unavailable: {}", e.toString()));
             }
             return Mono.empty();
         });

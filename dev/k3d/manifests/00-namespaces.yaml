@@ -1,7 +1,7 @@
-# Miroir local de ce que la plateforme hôte (socle de locataire + chart deploy/graal-runtime)
-# fournit à graal. Labels PSA identiques à ceux de ses namespaces de locataire.
-# graal     : plateforme (graal-api, lowcode…)
-# graal-run : workloads utilisateurs lancés par le scheduler (jobs, workspaces)
+# Local mirror of what the host platform (tenant base + deploy/graal-runtime chart)
+# provides to graal. PSA labels identical to those of its tenant namespaces.
+# graal     : platform (graal-api, lowcode…)
+# graal-run : user workloads launched by the scheduler (jobs, workspaces)
 apiVersion: v1
 kind: Namespace
 metadata:

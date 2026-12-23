@@ -6,7 +6,7 @@ import { renderWithProviders, stubFetch, type FetchRoute } from '@/test/render';
 import { EntityName, EntityRef } from './entity-ref';
 import { isOpaqueId, itemsOf, shortId } from './reference-kinds';
 
-// Pas de routeur dans les tests d'écran : un lien rend son adresse.
+// No router in screen tests: a link renders its address.
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
     to,
@@ -36,7 +36,7 @@ function stub(routes: FetchRoute[]) {
 }
 
 describe('EntityRef', () => {
-  it('montre le NOM et un lien vers la page de la référence', async () => {
+  it('shows the NAME and a link to the reference page', async () => {
     stub([{ match: /\/identities$/u, body: IDENTITIES }]);
     renderWithProviders(<EntityRef tenantId={TENANT} kind="identity" id="idn_agent_mcp" />);
     const link = await screen.findByRole('link', { name: 'agent-mcp' });
@@ -44,7 +44,7 @@ describe('EntityRef', () => {
     expect(link.getAttribute('data-reference')).toBe('identity');
   });
 
-  it('un tableau de N lignes ne lance qu’UNE requête (la liste), pas N', async () => {
+  it('a table of N rows fires only ONE request (the list), not N', async () => {
     stub([{ match: /\/identities$/u, body: IDENTITIES }]);
     renderWithProviders(
       <ul>
@@ -59,7 +59,7 @@ describe('EntityRef', () => {
     expect(calls(/\/identities/u)).toBe(1);
   });
 
-  it('absente d’une liste complète : repli lisible, sans requête de détail (qui finirait en 404)', async () => {
+  it('absent from a complete list: readable fallback, without a detail request (which would end in 404)', async () => {
     stub([{ match: /\/identities$/u, body: IDENTITIES }]);
     renderWithProviders(<EntityRef tenantId={TENANT} kind="identity" id={UUID} />);
     const fallback = await screen.findByRole('button', { name: new RegExp(UUID, 'u') });
@@ -70,19 +70,19 @@ describe('EntityRef', () => {
     expect(calls(new RegExp(`/identities/${UUID}`, 'u'))).toBe(0);
   });
 
-  it('une liste refusée (403) n’est pas une erreur : l’identifiant court reste affiché', async () => {
-    stub([{ match: /\/users$/u, status: 403, body: { code: 'FORBIDDEN', message: 'refusé' } }]);
+  it('a refused list (403) is not an error: the short id stays displayed', async () => {
+    stub([{ match: /\/users$/u, status: 403, body: { code: 'FORBIDDEN', message: 'refused' } }]);
     renderWithProviders(<EntityRef tenantId={TENANT} kind="user" id={UUID} />);
     const fallback = await screen.findByRole('button', { name: new RegExp(UUID, 'u') });
     await waitFor(() => expect(fallback.hasAttribute('aria-busy')).toBe(false));
     expect(fallback.textContent).toContain('a9607088');
   });
 
-  it('une liste PAGINÉE qui ne la contient pas passe la main au détail', async () => {
+  it('a PAGINATED list that does not contain it hands over to the detail', async () => {
     stub([
       {
         match: /\/workspaces\?/u,
-        body: { content: [{ id: 'wks_autre', name: 'autre' }], number: 0, size: 1, total: 2, pages: 2 },
+        body: { content: [{ id: 'wks_other', name: 'other' }], number: 0, size: 1, total: 2, pages: 2 },
       },
       { match: /\/workspaces\/wks_notebook$/u, body: { id: 'wks_notebook', name: 'notebook-previsions' } },
     ]);
@@ -91,7 +91,7 @@ describe('EntityRef', () => {
     expect(link.getAttribute('href')).toBe(`/${TENANT}/workspaces/wks_notebook`);
   });
 
-  it('un « principal » est cherché parmi les utilisateurs, puis parmi les identités', async () => {
+  it('a “principal” is looked up among users, then among identities', async () => {
     stub([
       { match: /\/users$/u, body: [{ id: 'usr_yanis', firstname: 'Yanis', lastname: 'Benali' }] },
       { match: /\/identities$/u, body: IDENTITIES },
@@ -110,7 +110,7 @@ describe('EntityRef', () => {
     );
   });
 
-  it('un identifiant lisible non résolu reste entier (valeur héritée, nom en clair)', async () => {
+  it('an unresolved readable id stays whole (inherited value, plain name)', async () => {
     stub([
       { match: /\/users$/u, body: [] },
       { match: /\/identities$/u, body: [] },
@@ -120,7 +120,7 @@ describe('EntityRef', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('sans identifiant : un tiret, aucune requête', () => {
+  it('without an id: a dash, no request', () => {
     stub([]);
     renderWithProviders(<EntityRef tenantId={TENANT} kind="identity" id={undefined} />);
     expect(screen.getByText('—')).toBeTruthy();
@@ -129,7 +129,7 @@ describe('EntityRef', () => {
 });
 
 describe('EntityName', () => {
-  it('lit le DÉTAIL (celui que la page charge déjà), en texte seul', async () => {
+  it('reads the DETAIL (the one the page already loads), as text only', async () => {
     stub([{ match: /\/projects\/prj_conso$/u, body: { id: 'prj_conso', name: 'client360' } }]);
     renderWithProviders(<EntityName tenantId={TENANT} kind="project" id="prj_conso" />);
     expect(await screen.findByText('client360')).toBeTruthy();
@@ -138,15 +138,15 @@ describe('EntityName', () => {
   });
 });
 
-describe('identifiants', () => {
-  it('un identifiant opaque se raccourcit, un identifiant lisible non', () => {
+describe('identifiers', () => {
+  it('an opaque identifier is shortened, a readable one is not', () => {
     expect(isOpaqueId(UUID)).toBe(true);
     expect(shortId(UUID)).toBe('a9607088');
     expect(shortId('idn_agent_mcp')).toBe('idn_agent_mcp');
     expect(shortId('energie-demo')).toBe('energie-demo');
   });
 
-  it('une liste est complète si elle tient sur une page', () => {
+  it('a list is complete if it fits on one page', () => {
     expect(itemsOf([{ id: 'a' }])).toEqual({ items: [{ id: 'a' }], complete: true });
     expect(itemsOf({ items: [{ id: 'a' }], total: 1, page: 0, size: 20, pages: 1 }).complete).toBe(true);
     expect(itemsOf({ content: [{ id: 'a' }], number: 0, size: 1, total: 3, pages: 3 }).complete).toBe(false);

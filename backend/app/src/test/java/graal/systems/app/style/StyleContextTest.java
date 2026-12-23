@@ -28,10 +28,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * F9.11 (2026-10-10) sur le vrai contexte : la marque blanche d'un locataire ({@code PATCH /style}) —
- * nom, logo https, couleur {@code #RRGGBB}, theme de connexion installe — validee (400
- * {@code STYLE_INVALID} nomme, rien d'ecrit), le theme reporte sur le realm du locataire AVANT
- * l'ecriture, et relue par {@code GET /style}. Le report dans un vrai Keycloak :
+ * F9.11 (2026-10-10) on the real context: a tenant's white label ({@code PATCH /style}) —
+ * name, https logo, color {@code #RRGGBB}, installed login theme — validated (explicit 400
+ * {@code STYLE_INVALID}, nothing written), the theme carried over to the tenant's realm BEFORE
+ * the write, and read back through {@code GET /style}. The carry-over into a real Keycloak:
  * {@code KeycloakFederationLiveTest#theLoginThemeReachesTheRealm}.
  */
 class StyleContextTest extends FullContextTest {
@@ -60,12 +60,12 @@ class StyleContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("une marque blanche valide est ecrite, le theme part au realm, GET /style la relit")
+    @DisplayName("a valid white label is written, the theme goes to the realm, GET /style reads it back")
     void aValidStyleIsWrittenAndTheThemeApplied() {
         EntityExchangeResult<String> result = patch("sub-a", "[{\"op\":\"add\",\"path\":\"/metadata\",\"value\":{"
                 + "\"brand_name\":\"Energie SA\",\"logo_url\":\"https://cdn.energie.example/logo.svg\","
                 + "\"primary_color\":\"#0A7A5B\",\"login_theme\":\"keycloak\"}}]");
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(200);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(200);
         verify(this.themes).applyLoginTheme(any(), eq("keycloak"));
         String read = this.client.get().uri("/api/v1/style").accept(STYLE)
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
@@ -75,10 +75,10 @@ class StyleContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("forme invalide : 400 STYLE_INVALID qui nomme le champ, rien d'ecrit, aucun appel a Keycloak")
+    @DisplayName("invalid shape: 400 STYLE_INVALID naming the field, nothing written, no call to Keycloak")
     void invalidStylesAreRefused() {
         String[][] cases = {
-                {"\"primary_color\":\"rouge\"", "primary_color"},
+                {"\"primary_color\":\"reddish\"", "primary_color"},
                 {"\"logo_url\":\"http://cdn.example/logo.png\"", "logo_url"},
                 {"\"logo_url\":\"javascript:alert(1)\"", "logo_url"},
                 {"\"login_theme\":\"theme-absent\"", "login_theme"},
@@ -98,22 +98,22 @@ class StyleContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("F9.11 domaine personnalise : admis par le realm AVANT l'ecriture, puis resolu publiquement vers le locataire et son realm")
+    @DisplayName("F9.11 custom domain: admitted by the realm BEFORE the write, then publicly resolved to the tenant and its realm")
     void aCustomDomainIsDeclaredThenResolvedPublicly() {
         EntityExchangeResult<String> result = patch("sub-a",
                 "[{\"op\":\"add\",\"path\":\"/metadata\",\"value\":{\"custom_domain\":\"Console.Energie.example\"}}]");
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(200);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(200);
         assertThat(result.getResponseBody()).contains("\"custom_domain\":\"console.energie.example\"");
         verify(this.themes).applyCustomDomain(any(), eq(null), eq("console.energie.example"));
 
-        // Public : sans jeton.
+        // Public: no token.
         String found = this.client.get().uri("/api/v1/domains/console.energie.example")
                 .exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
         assertThat(found).contains("\"id\":\"" + FullContext.TENANT_A + "\"").contains("\"realm\":\"" + FullContext.REALM_A + "\"");
-        this.client.get().uri("/api/v1/domains/inconnu.example").exchange().expectStatus().isNotFound()
+        this.client.get().uri("/api/v1/domains/unknown.example").exchange().expectStatus().isNotFound()
                 .expectBody(String.class).value(body -> assertThat(body).contains("DOMAIN_NOT_FOUND"));
 
-        // Changement de domaine : l'ancien sort des redirections, le nouveau y entre.
+        // Domain change: the old one leaves the redirects, the new one enters them.
         assertThat(patch("sub-a", "[{\"op\":\"replace\",\"path\":\"/metadata/custom_domain\",\"value\":\"data.energie.example\"}]")
                 .getStatus().value()).isEqualTo(200);
         verify(this.themes).applyCustomDomain(any(), eq("console.energie.example"), eq("data.energie.example"));
@@ -121,20 +121,20 @@ class StyleContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("F9.11 domaine deja pris par un autre locataire : 400 STYLE_INVALID, rien d'ecrit, realm intact")
+    @DisplayName("F9.11 domain already taken by another tenant: 400 STYLE_INVALID, nothing written, realm intact")
     void aCustomDomainIsUniqueAcrossTenants() {
         FullContext.sql("insert into s_system.style (id, created, updated, metadata) values ('" + FullContext.TENANT_B
                 + "', now(), now(), '{\"custom_domain\":\"console.energie.example\"}')");
         EntityExchangeResult<String> result = patch("sub-a",
                 "[{\"op\":\"add\",\"path\":\"/metadata\",\"value\":{\"custom_domain\":\"console.energie.example\"}}]");
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(400);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(400);
         assertThat(result.getResponseBody()).contains("STYLE_INVALID").contains("custom_domain");
         verify(this.themes, never()).applyCustomDomain(any(), any(), any());
         assertThat(FullContext.queryString("select count(*) from s_system.style where id = '" + FullContext.TENANT_A + "'")).isEqualTo("0");
     }
 
     @Test
-    @DisplayName("F9.11 Keycloak refuse la redirection : l'erreur remonte, le domaine n'est pas ecrit")
+    @DisplayName("F9.11 Keycloak refuses the redirect: the error propagates, the domain is not written")
     void aRedirectFailureWritesNothing() {
         when(this.themes.applyCustomDomain(any(), any(), any())).thenReturn(Mono.error(
                 graal.systems.system.StandardErrorCodes.TENANT_CONFIGURATION_ERROR.wrapAsException()));
@@ -144,7 +144,7 @@ class StyleContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un theme que Keycloak refuse : l'erreur remonte, rien n'est ecrit")
+    @DisplayName("a theme that Keycloak refuses: the error propagates, nothing is written")
     void aThemeFailureWritesNothing() {
         when(this.themes.applyLoginTheme(any(), any())).thenReturn(Mono.error(
                 graal.systems.system.StandardErrorCodes.TENANT_CONFIGURATION_ERROR.wrapAsException()));
@@ -154,12 +154,12 @@ class StyleContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans /tenant/admin : 403")
+    @DisplayName("without /tenant/admin: 403")
     void onlyTheTenantAdministrator() {
         assertThat(patch("sub-c", "[{\"op\":\"add\",\"path\":\"/metadata\",\"value\":{\"brand_name\":\"x\"}}]").getStatus().value()).isEqualTo(403);
     }
 
-    // ---- Marque blanche avant connexion (2026-11-17) -------------------------------------------------------
+    // ---- White label before sign-in (2026-11-17) -----------------------------------------------------------
 
     static final String SVG_OK = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\" fill=\"#0A7A5B\"/></svg>";
 
@@ -174,10 +174,10 @@ class StyleContextTest extends FullContextTest {
     private static final MediaType SVG = MediaType.parseMediaType("image/svg+xml");
 
     @Test
-    @DisplayName("logo televerse : servi SANS jeton par l'origine de l'API, inerte (nosniff, CSP), ETag ; logo_url pointe dessus")
+    @DisplayName("uploaded logo: served WITHOUT a token by the API origin, inert (nosniff, CSP), ETag; logo_url points to it")
     void anUploadedLogoIsServedPublicly() {
         EntityExchangeResult<String> result = putLogo("sub-a", SVG, SVG_OK.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(200);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(200);
         assertThat(result.getResponseBody()).contains("\"logo_url\":\"/api/v1/brand/" + FullContext.TENANT_A + "/logo?v=");
 
         var served = this.client.get().uri("/api/v1/brand/" + FullContext.TENANT_A + "/logo")
@@ -196,7 +196,7 @@ class StyleContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un logo hostile ou trop gros est refuse (400 STYLE_INVALID), rien n'est range ni pointe")
+    @DisplayName("a hostile or oversized logo is refused (400 STYLE_INVALID), nothing is stored or pointed to")
     void aHostileOrOversizedLogoIsRefused() {
         byte[] script = "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         byte[] external = "<svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"https://evil.example/x.png\"/></svg>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
@@ -218,7 +218,7 @@ class StyleContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans /tenant/admin : 403 pour televerser comme pour retirer, aucun logo range")
+    @DisplayName("without /tenant/admin: 403 for uploading as for removing, no logo stored")
     void logoWritesNeedTheTenantAdministrator() {
         assertThat(putLogo("sub-c", SVG, SVG_OK.getBytes(java.nio.charset.StandardCharsets.UTF_8)).getStatus().value()).isEqualTo(403);
         assertThat(this.client.delete().uri("/api/v1/style/logo").accept(STYLE)
@@ -229,30 +229,30 @@ class StyleContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("le lookup PUBLIC du domaine rend la marque (nom, couleur, logo same-origin) et rien d'autre ; DELETE retire le logo")
+    @DisplayName("the PUBLIC domain lookup returns the brand (name, color, same-origin logo) and nothing else; DELETE removes the logo")
     void theDomainLookupCarriesThePublicBrandOnly() {
         assertThat(patch("sub-a", "[{\"op\":\"add\",\"path\":\"/metadata\",\"value\":{\"custom_domain\":\"data.energie.example\","
                 + "\"brand_name\":\"Energie SA\",\"primary_color\":\"#0A7A5B\",\"login_theme\":\"keycloak\","
-                + "\"internal_note\":\"ne pas publier\"}}]").getStatus().value()).isEqualTo(200);
+                + "\"internal_note\":\"do not publish\"}}]").getStatus().value()).isEqualTo(200);
         assertThat(putLogo("sub-a", SVG, SVG_OK.getBytes(java.nio.charset.StandardCharsets.UTF_8)).getStatus().value()).isEqualTo(200);
 
         String found = this.client.get().uri("/api/v1/domains/data.energie.example")
                 .exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
         assertThat(found).contains("\"brand\":{\"brand_name\":\"Energie SA\",\"primary_color\":\"#0A7A5B\",\"logo_url\":\"/api/v1/brand/"
                 + FullContext.TENANT_A + "/logo?v=");
-        assertThat(found).doesNotContain("internal_note").doesNotContain("login_theme").doesNotContain("ne pas publier");
+        assertThat(found).doesNotContain("internal_note").doesNotContain("login_theme").doesNotContain("do not publish");
 
-        // Un logo_url externe (https) reste accepte a l'ecriture mais n'est JAMAIS expose avant connexion : la CSP le bloque.
+        // An external (https) logo_url is still accepted on write but is NEVER exposed before sign-in: the CSP blocks it.
         assertThat(patch("sub-a", "[{\"op\":\"replace\",\"path\":\"/metadata/logo_url\",\"value\":\"https://cdn.energie.example/logo.png\"}]")
                 .getStatus().value()).isEqualTo(200);
         assertThat(this.client.get().uri("/api/v1/domains/data.energie.example").exchange().expectStatus().isOk()
                 .expectBody(String.class).returnResult().getResponseBody()).doesNotContain("logo_url").doesNotContain("cdn.energie.example");
-        // Le chemin du logo d'un AUTRE locataire est refuse.
+        // The path of ANOTHER tenant's logo is refused.
         EntityExchangeResult<String> other = patch("sub-a", "[{\"op\":\"replace\",\"path\":\"/metadata/logo_url\",\"value\":\"/api/v1/brand/"
                 + FullContext.TENANT_B + "/logo\"}]");
         assertThat(other.getStatus().value()).isEqualTo(400);
 
-        // Retrait : le logo et le logo_url qui y pointait disparaissent.
+        // Removal: the logo and the logo_url that pointed to it disappear.
         assertThat(putLogo("sub-a", SVG, SVG_OK.getBytes(java.nio.charset.StandardCharsets.UTF_8)).getStatus().value()).isEqualTo(200);
         EntityExchangeResult<String> deleted = this.client.delete().uri("/api/v1/style/logo").accept(STYLE)
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
@@ -263,7 +263,7 @@ class StyleContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un domaine sans marque : le lookup garde sa forme d'avant (id, realm, domain), sans cle brand")
+    @DisplayName("a domain without a brand: the lookup keeps its earlier shape (id, realm, domain), without a brand key")
     void aDomainWithoutBrandKeepsItsShape() {
         assertThat(patch("sub-a", "[{\"op\":\"add\",\"path\":\"/metadata\",\"value\":{\"custom_domain\":\"nu.energie.example\"}}]")
                 .getStatus().value()).isEqualTo(200);

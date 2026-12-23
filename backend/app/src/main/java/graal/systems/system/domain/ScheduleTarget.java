@@ -22,17 +22,17 @@ import reactor.core.publisher.Mono;
 import java.util.Objects;
 
 /**
- * La cible d'une planification cron (infrastructure ou device) se LIT par qui la pose (2026-11-05) : les échéances
- * partent ensuite sous l'identité système, et sans ce contrôle {@code /job/edit} ou {@code /workflow/edit} suffisait
- * à faire tourner des runs sur une infrastructure que l'auteur ne peut pas viser à la main (le lancement manuel exige
- * {@code /infrastructure/read}). Même règle que la cible d'une étape ({@code WorkflowManager#checkTarget}).
+ * The target of a cron schedule (infrastructure or device) must be READ by whoever sets it (2026-11-05): the due
+ * runs then go under the system identity, and without this check {@code /job/edit} or {@code /workflow/edit} was
+ * enough to run on an infrastructure that the author cannot target by hand (a manual launch requires
+ * {@code /infrastructure/read}). Same rule as the target of a step ({@code WorkflowManager#checkTarget}).
  */
 final class ScheduleTarget {
 
     private ScheduleTarget() {
     }
 
-    /** À la création, ou quand la cible change : refus 400 {@code code} qui nomme la cible et le droit. */
+    /** At creation, or when the target changes: 400 {@code code} refusal that names the target and the permission. */
     static Mono<Void> check(RbacService rbacService, Tenant tenant, Schedule previous, Schedule next, StandardErrorCodes code) {
         if (!(next instanceof CronSchedule cron) || sameTarget(previous, cron)) {
             return Mono.empty();

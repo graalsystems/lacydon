@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Analyseur SSE incrémental (W3C « Server-sent events », § 9.2), le même que celui de la console
- * (`web/apps/console/src/lib/sse.ts`) : lignes terminées par LF, CR ou CRLF ; ligne vide = fin d'un
- * événement ; `:` en tête = commentaire ; plusieurs `data` se joignent par LF.
+ * Incremental SSE parser (W3C "Server-sent events", § 9.2), the same as the console's
+ * (`web/apps/console/src/lib/sse.ts`): lines ended by LF, CR or CRLF; empty line = end of an
+ * event; leading `:` = comment; several `data` are joined with LF.
  */
 export type SseMessage = { event: string; data: string; id?: string };
 

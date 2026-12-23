@@ -6,24 +6,26 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Réseau d'un magasin GÉRÉ (ADR 0120 §2). Deux règles d'entrée :
-     1. les ports CLIENTS (${clientPorts?map(p -> p.port?c)?join(", ")}), depuis :
-        - les pods de graal-api (namespace de la plateforme + platformApiLabels), rendus seulement si ces labels sont
-          posés (un sélecteur vide ouvrirait tout le namespace de la plateforme) ;
-        - les pods des RUNS du locataire (namespace des runs, label tenant_id posé par job.yaml.ftl, jamais par
-          l'utilisateur), si ce namespace est connu et n'est pas celui-ci ;
-        - les pods du LOCATAIRE qui portent le label d'appartenance de CE magasin (${clientLabel}: ${name}) ;
-     2. les ports entre PAIRS (Raft, transport), depuis les seuls MEMBRES du magasin : app, tenant_id ET datastore_id
-        (revue du 2026-11-14 : app seul se laissait imiter par un pod du namespace qui pose ce label ; les trois sont
-        ceux du gabarit de pod du StatefulSet).
-     Pour un moteur qui l'a posé (`externalClients`, Ecphoria) : un `from` de plus sur les MÊMES ports clients par client
-     externe déclaré, namespace (label `kubernetes.io/metadata.name`) ET labels de pods ; une entrée sans labels de pods
-     est refusée à la validation des options (un sélecteur vide ouvrirait tout le namespace), et ce gabarit n'en rend
-     jamais sans. Pour un moteur dont les membres se parlent aussi sur le port client (`memberClientTraffic`, Ecphoria :
-     un suiveur relaie l'écriture au chef), les membres y entrent et en sortent. Pour un fournisseur de vecteurs réseau
-     (`embeddingEgressPort`, Ecphoria), une sortie sur ce seul port.
-     Sortie : le DNS du cluster, et les ports entre pairs vers les membres (mêmes trois labels). Les NetworkPolicies s'additionnent : celle-ci
-     ne retire rien aux autres pods. Possédée par le StatefulSet (ownerReference posée en Java). -->
+<#-- Network of a MANAGED data store (ADR 0120 §2). Two ingress rules:
+     1. the CLIENT ports (${clientPorts?map(p -> p.port?c)?join(", ")}), from:
+        - the graal-api pods (platform namespace + platformApiLabels), rendered only if these labels are
+          set (an empty selector would open the whole platform namespace);
+        - the pods of the tenant's RUNS (run namespace, tenant_id label set by job.yaml.ftl, never by
+          the user), if this namespace is known and is not this one;
+       - the TENANT's pods that carry the membership label of THIS data store (${clientLabel}: ${name});
+    2. the ports between PEERS (Raft, transport), from the data store's MEMBERS only: app, tenant_id AND
+       datastore_id
+        (review of 2026-11-14: app alone could be imitated by a pod of the namespace that sets this label;
+        the three are those of the StatefulSet's pod template).
+    For an engine that set it (`externalClients`, Ecphoria): one more `from` on the SAME client ports per
+    declared external client, namespace (label `kubernetes.io/metadata.name`) AND pod labels; an entry
+    without pod labels is refused at options validation (an empty selector would open the whole namespace),
+    and this template never renders one without. For an engine whose members also talk to each other on the
+    client port (`memberClientTraffic`, Ecphoria: a follower forwards the write to the leader), members get
+    in and out through it. For a network vector provider (`embeddingEgressPort`, Ecphoria), egress on this
+    port only.
+    Egress: cluster DNS, and the peer ports to the members (same three labels). NetworkPolicies add up: this
+    one removes nothing from the other pods. Owned by the StatefulSet (ownerReference set in Java). -->
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

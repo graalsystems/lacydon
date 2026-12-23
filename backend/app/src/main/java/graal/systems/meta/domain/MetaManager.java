@@ -34,41 +34,42 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * Le catalogue de graal : couches, bases, tables, champs.
+ * The graal catalog: layers, databases, tables, fields.
  *
- * <h2>RBAC (2026-09-30, revue du 28/09 §1.6)</h2>
- * <p>Ce gestionnaire n'appelait JAMAIS {@code rbacService} : tout jeton valide d'un locataire lisait,
- * créait et supprimait tout son catalogue. La ressource protégée est désormais la COUCHE
- * ({@code catalog/<id de la couche>}) ; bases, tables et champs héritent du droit sur leur couche :</p>
+ * <h2>RBAC (2026-09-30, review of 28/09 §1.6)</h2>
+ * <p>This manager NEVER called {@code rbacService}: any valid token of a tenant read,
+ * created and deleted its whole catalog. The protected resource is now the LAYER
+ * ({@code catalog/<layer id>}); databases, tables and fields inherit the permission on their layer:</p>
  * <ul>
- *   <li>lire : {@code /catalog/read} sur la couche (le rôle Catalog Reader l'accorde sur tout le locataire ; le Tenant Member ne l'a plus depuis le 2026-10-02) ;</li>
- *   <li>créer une couche : {@code /catalog/create} sur le locataire ; le créateur reçoit
- *       {@code Catalog Owner} sur la couche ;</li>
- *   <li>créer, modifier, supprimer une base, une table, un champ, ou modifier la couche :
- *       {@code /catalog/edit} sur la couche ;</li>
- *   <li>supprimer une couche : {@code /catalog/delete} sur la couche.</li>
+ *   <li>read: {@code /catalog/read} on the layer (the Catalog Reader role grants it on the whole tenant; Tenant
+ *       Member no longer has it since 2026-10-02);</li>
+ *   <li>create a layer: {@code /catalog/create} on the tenant; the creator receives
+ *       {@code Catalog Owner} on the layer;</li>
+ *   <li>create, modify, delete a database, a table, a field, or modify the layer:
+ *       {@code /catalog/edit} on the layer;</li>
+ *   <li>delete a layer: {@code /catalog/delete} on the layer.</li>
  * </ul>
- * <p>Une affectation au niveau du LOCATAIRE vaut pour toutes ses couches (requête de permissions,
- * {@code resource_type = 'tenant'}). L'isolation entre locataires vient de la chaîne de sécurité
- * (jeton d'un autre realm refusé) ET des requêtes, toutes filtrées par {@code tenant_id}.</p>
- * <p>Une lecture n'écrit jamais (2026-10-19) : la couche et la base {@code default} ne sont plus créées à
- * la première lecture.</p>
+ * <p>An assignment at TENANT level applies to all its layers (permission query,
+ * {@code resource_type = 'tenant'}). Isolation between tenants comes from the security chain
+ * (token of another realm refused) AND from the queries, all filtered by {@code tenant_id}.</p>
+ * <p>A read never writes (2026-10-19): the {@code default} layer and database are no longer created on
+ * first read.</p>
  *
- * <h2>Gouvernance (2026-10-19)</h2>
- * <p>Propriétaire, stewards, tags, termes de glossaire, certification d'une table ; classification, tags et
- * termes d'un champ : validés par {@link CatalogGovernance} à chaque écriture, sous {@code /catalog/edit}
- * de la couche, APRÈS le contrôle de droit.</p>
+ * <h2>Governance (2026-10-19)</h2>
+ * <p>Owner, stewards, tags, glossary terms, certification of a table; classification, tags and
+ * terms of a field: validated by {@link CatalogGovernance} on every write, under the layer's
+ * {@code /catalog/edit}, AFTER the permission check.</p>
  *
- * <h2>Mises à jour (revue sécurité du 2026-10-02, point 4)</h2>
- * <p>Les {@code update*} reçoivent l'objet APRÈS application du JSON Patch du client. Un
- * {@code {"op":"replace","path":"/id",…}} faisait écrire une AUTRE ressource que celle dont le droit
- * venait d'être vérifié (une autre couche du locataire, notamment). Chaque {@code update*} remet donc
- * l'identifiant et la date de création de l'ancienne ressource sur la nouvelle, AVANT l'écriture.
- * Le périmètre de propriété (locataire, couche, base, table parentes) ne vient pas de l'objet patché
- * mais des arguments du chemin, déjà résolus : un patch ne peut pas le toucher. Restaurer plutôt que
- * refuser en 400 : un filtre de chemins JSON Patch se contourne ({@code copy}/{@code move} avec
- * {@code from}, remplacement de la racine {@code ""}, échappements {@code ~1}) ; la restauration,
- * elle, tient quelle que soit la forme du patch, et vaut aussi pour les appelants hors REST.</p>
+ * <h2>Updates (security review of 2026-10-02, point 4)</h2>
+ * <p>The {@code update*} methods receive the object AFTER the client's JSON Patch has been applied. A
+ * {@code {"op":"replace","path":"/id",…}} caused a write to ANOTHER resource than the one whose permission
+ * had just been checked (another layer of the tenant, notably). Each {@code update*} therefore puts
+ * the identifier and creation date of the old resource back on the new one, BEFORE writing.
+ * The ownership scope (parent tenant, layer, database, table) does not come from the patched object
+ * but from the path arguments, already resolved: a patch cannot touch it. Restore rather than
+ * refuse with 400: a JSON Patch path filter can be bypassed ({@code copy}/{@code move} with
+ * {@code from}, replacement of the root {@code ""}, {@code ~1} escapes); restoration,
+ * on the other hand, holds whatever the shape of the patch, and also applies to non-REST callers.</p>
  */
 @Slf4j
 @Service
@@ -85,8 +86,8 @@ public class MetaManager implements MetaManagerInputPort {
     private final graal.systems.meta.adapter.GlossaryRepositoryAdapter glossaryRepositoryAdapter;
 
     /**
-     * Le travail n'est CONSTRUIT qu'une fois le droit accordé ({@code Mono.defer}) : un adaptateur
-     * qui agit dès l'appel (et non à l'abonnement) ne doit rien faire pour un appelant refusé.
+     * The work is only BUILT once the permission is granted ({@code Mono.defer}): an adapter
+     * that acts as soon as it is called (and not at subscription) must do nothing for a refused caller.
      */
     private <T> Mono<T> onLayer(Tenant tenant, Layer layer, String permission, Supplier<Mono<T>> work) {
         return this.rbacService.doIfPermission(tenant, CommonActions.CATALOG, layer.getId(), permission, Mono.defer(work));
@@ -135,28 +136,28 @@ public class MetaManager implements MetaManagerInputPort {
 
     @Override
     public Flux<Layer> findLayers(Tenant tenant) {
-        // Une liste ne refuse pas : elle ne montre que les couches lisibles.
+        // A list does not refuse: it only shows the readable layers.
         return this.layerRepositoryAdapter.findLayers(tenant)
                 .filterWhen(l -> this.rbacService.hasPermission(tenant, CommonActions.CATALOG, l.getId(), CommonActions.CATALOG_READ));
     }
 
     @Override
     public Mono<Layer> findLayerByIdOrName(Tenant tenant, String idOrName) {
-        // Une LECTURE n'écrit plus (2026-10-19) : la couche « default » était créée à la première lecture de
-        // /layers/default, sous /catalog/create de l'appelant — un GET qui pouvait écrire. Aucun appelant
-        // de graal ne s'en servait (console, MCP, seed, ponts : relu le 2026-10-19) ; elle se crée par POST.
+        // A READ no longer writes (2026-10-19): the "default" layer was created on the first read of
+        // /layers/default, under the caller's /catalog/create — a GET that could write. No caller
+        // in graal used it (console, MCP, seed, bridges: re-read on 2026-10-19); it is created by POST.
         return this.layerRepositoryAdapter.findLayerByIdOrName(tenant, idOrName)
                 .flatMap(l -> onLayer(tenant, l, CommonActions.CATALOG_READ, () -> Mono.just(l)));
     }
 
     /**
-     * Les noms techniques des couches que la PLATEFORME tient (revue de sécurité du 2026-10-20) :
-     * {@code iceberg} (synchronisation avec le catalogue technique, {@code CatalogSyncManager}) et
-     * {@code lineage} (jeux écrits par les runs, {@code LineageManager}). La synchronisation et le lignage
-     * ADOPTENT la couche de ce nom technique : une couche créée par un utilisateur sous ce nom recevait
-     * les tables du moteur (et ses droits à lui). Seul un appel de la plateforme (pont {@code InternalCall},
-     * administrateur de la plateforme) les crée ; tout autre appelant reçoit 400 {@code LAYER_NAME_RESERVED}.
-     * Le nom technique d'une couche ne se modifie pas ({@code updateLayer} ne l'écrit pas).
+     * The technical names of the layers that the PLATFORM holds (security review of 2026-10-20):
+     * {@code iceberg} (synchronization with the technical catalog, {@code CatalogSyncManager}) and
+     * {@code lineage} (datasets written by runs, {@code LineageManager}). Synchronization and lineage
+     * ADOPT the layer with this technical name: a layer created by a user under this name received
+     * the engine tables (and the user's own permissions on them). Only a platform call ({@code InternalCall} bridge,
+     * platform administrator) creates them; any other caller gets 400 {@code LAYER_NAME_RESERVED}.
+     * The technical name of a layer cannot be modified ({@code updateLayer} does not write it).
      */
     public static final java.util.Set<String> RESERVED_LAYERS = java.util.Set.of("iceberg", "lineage", "hive");
 
@@ -170,20 +171,20 @@ public class MetaManager implements MetaManagerInputPort {
         layer.setCreated(now);
         layer.setUpdated(now);
         layer.setId(UUID.randomUUID().toString());
-        // Le droit d'abord, puis le nom (le corps n'est jugé qu'une fois le droit accordé).
+        // The permission first, then the name (the body is only judged once the permission is granted).
         return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.CATALOG_CREATE,
                 Mono.defer(() -> !reserved(layer.getTechnicalName()) ? Mono.just(true) : this.rbacService.isPlatformAdministrator())
                         .flatMap(allowed -> allowed ? Mono.defer(() -> this.layerRepositoryAdapter.createLayer(tenant, layer))
                                 : Mono.<Layer>error(StandardErrorCodes.LAYER_NAME_RESERVED.wrapAsException(layer.getTechnicalName())))
                         .flatMap(l -> this.rbacService.isPlatformAdministrator().flatMap(platform -> platform
-                                // Un appel de la plateforme (pont InternalCall, synchronisation) n'a personne à qui
-                                // affecter le rôle : c'est attendu, et dit comme tel.
-                                ? Mono.fromRunnable(() -> log.info("Couche {} créée par la plateforme : pas de Catalog Owner à affecter", l.getId()))
+                                // A platform call (InternalCall bridge, synchronization) has nobody to
+                                // assign the role to: that is expected, and said as such.
+                                ? Mono.fromRunnable(() -> log.info("Layer {} created by the platform: no Catalog Owner to assign", l.getId()))
                                 : this.rbacService.assignForCurrentUser(tenant, CommonRoles.CATALOG_OWNER, CommonActions.CATALOG, l.getId())
-                                // Un vrai échec n'est plus avalé en DEBUG (2026-10-19) : la couche existe sans
-                                // propriétaire, et seul un administrateur pourra la gérer — ERROR.
+                                // A real failure is no longer swallowed at DEBUG (2026-10-19): the layer exists without
+                                // an owner, and only an administrator will be able to manage it — ERROR.
                                 .onErrorResume(e -> {
-                                    log.error("Catalog Owner NON affecté sur la couche {} du locataire {} : la couche n'a pas de propriétaire",
+                                    log.error("Catalog Owner NOT assigned on layer {} of tenant {}: the layer has no owner",
                                             l.getId(), tenant.getId(), e);
                                     return Mono.empty();
                                 })).thenReturn(l)));
@@ -202,7 +203,7 @@ public class MetaManager implements MetaManagerInputPort {
         return this.layerRepositoryAdapter.findLayerByIdOrName(tenant, layerId)
                 .flatMap(t -> onLayer(tenant, t, CommonActions.CATALOG_DELETE,
                         () -> this.layerRepositoryAdapter.deleteLayerByIdOrName(tenant, t.getId()).thenReturn(t)))
-                // Dette 17 : les affectations portées par la ressource partent avec elle.
+                // Debt 17: the assignments carried by the resource go with it.
                 .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.CATALOG, deleted.getId()).thenReturn(deleted));
     }
 
@@ -213,7 +214,7 @@ public class MetaManager implements MetaManagerInputPort {
 
     @Override
     public Mono<Database> findDatabaseByIdOrName(Tenant tenant, Layer layer, String idOrName) {
-        // Comme pour la couche : la base « default » n'est plus créée par une lecture (2026-10-19).
+        // As for the layer: the "default" database is no longer created by a read (2026-10-19).
         return onLayer(tenant, layer, CommonActions.CATALOG_READ, () -> this.databaseRepositoryAdapter.findDatabaseByIdOrName(tenant, layer, idOrName));
     }
 
@@ -278,10 +279,10 @@ public class MetaManager implements MetaManagerInputPort {
     }
 
     /**
-     * F5.3 (lot L07), refaite le 2026-10-19 : la recherche du catalogue. Une table n'est rendue que si
-     * l'appelant lit sa couche ({@code /catalog/read}) — et ce filtre est appliqué AVANT la limite : les
-     * couches lisibles entrent dans la requête SQL. Avant, la base rendait {@code limit} tables puis le
-     * domaine retirait les illisibles : un lecteur à droits partiels recevait une liste tronquée en silence.
+     * F5.3 (lot L07), redone on 2026-10-19: the catalog search. A table is only returned if
+     * the caller reads its layer ({@code /catalog/read}) — and this filter is applied BEFORE the limit: the
+     * readable layers go into the SQL query. Before, the database returned {@code limit} tables then the
+     * domain removed the unreadable ones: a reader with partial permissions got a silently truncated list.
      */
     @Override
     public Flux<graal.systems.meta.TableSearchResult> searchTables(Tenant tenant, graal.systems.meta.TableSearchQuery query, int limit) {
@@ -294,7 +295,7 @@ public class MetaManager implements MetaManagerInputPort {
         return readableLayerIds(tenant).flatMap(ids -> this.tableRepositoryAdapter.facets(tenant, query.withReadableLayers(ids)));
     }
 
-    /** Les couches que l'appelant lit : le même filtre que {@code GET /layers}. */
+    /** The layers the caller reads: the same filter as {@code GET /layers}. */
     private Mono<java.util.List<String>> readableLayerIds(Tenant tenant) {
         return findLayers(tenant).map(Layer::getId).collectList();
     }

@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Chaque DAG de référence du dépôt produit un code qui s'analyse, dans les six langages.
+"""Every reference DAG of the repository produces code that parses, in the six languages.
 
-Chantier C2 (b), revue du 2026-09-27 : « `ast.parse` de chaque DAG de référence, cas
-« Côte d'Azur » compris ». Les références sont :
+Workstream C2 (b), 2026-09-27 review: "`ast.parse` of each reference DAG, "Côte d'Azur"
+case included". The references are:
 
-- les 24 DAG de `tests/e2e/resources/dags/` (les e2e ne sont pas joués ici, voir
-  `tests/e2e/conftest.py` ; leurs DAG, eux, sont rejoués) ;
-- les fixtures unitaires de `test_valid_dags.py` ;
-- l'exemple de `query.bash` ;
-- le DAG seedé de la démo (`dev/seed/graal_seed/etapes.py`, `flow_demo`), converti
-  comme le fait la console, puis complété des nœuds que pose l'acte 3 et d'un filtre
-  « Provence-Alpes-Côte d'Azur ».
+- the 24 DAGs of `tests/e2e/resources/dags/` (the e2e tests are not run here, see
+  `tests/e2e/conftest.py`; their DAGs, though, are replayed);
+- the unit fixtures of `test_valid_dags.py`;
+- the example of `query.bash`;
+- the seeded DAG of the demo (`dev/seed/graal_seed/steps.py`, `flow_demo`), converted
+  as the console does it, then completed with the nodes that act 3 adds and with a
+  "Provence-Alpes-Côte d'Azur" filter.
 
-Pour chaque couple (DAG, langage) : soit du code, qui doit s'analyser (`ast.parse` en
-Python, analyseur lexical et javac en Java) sans appel interdit ; soit un refus
-**connu et nommé** ci-dessous — jamais un code cassé.
+For each (DAG, language) pair: either code, which must parse (`ast.parse` in
+Python, lexical analyzer and javac in Java) with no forbidden call; or a refusal
+**known and explicit** below; never broken code.
 """
 
 import ast
@@ -48,27 +48,27 @@ from tests.unit.dag.codegen_checks import (
 LOWCODE = Path(__file__).resolve().parents[3]
 REPO = LOWCODE.parent
 E2E_DAGS = LOWCODE / "tests" / "e2e" / "resources" / "dags"
-SEED = REPO / "dev" / "seed" / "graal_seed" / "etapes.py"
+SEED = REPO / "dev" / "seed" / "graal_seed" / "steps.py"
 PACA = "Provence-Alpes-Côte d'Azur"
 
-# Refus connus, avant comme après ce chantier : le visiteur n'implémente pas la tâche.
+# Known refusals, before as after this workstream: the visitor does not implement the task.
 NOT_IMPLEMENTED = {
     (dag, language)
     for dag in ("model_save_load", "predict_model", "train_model")
     for language in ("java", "dask", "beam", "flink")
 } | {("sql_con", "beam"), ("sql_connector_no_write", "beam")}
 
-# Refusés depuis la dette 34 (2026-10-02) : la configuration Flink ne lit pas l'environnement,
-# le jeton SAS y serait écrit en clair.
+# Refused since debt 34 (2026-10-02): the Flink configuration does not read the environment,
+# the SAS token would be written there in clear text.
 REFUSED = {
-    ("azure_con", "flink"): "non disponible en Flink",
-    # Revue du 2026-10-02 (11) : le mot de passe resterait dans l'URI du graphe Dask.
-    ("sql_con", "dask"): "non disponible en Dask",
-    ("sql_connector_no_write", "dask"): "non disponible en Dask",
+    ("azure_con", "flink"): "not available in Flink",
+    # 2026-10-02 review (11): the password would stay in the URI of the Dask graph.
+    ("sql_con", "dask"): "not available in Dask",
+    ("sql_connector_no_write", "dask"): "not available in Dask",
 }
 
 
-# ── Les DAG de référence ──────────────────────────────────────────────────────
+# ── The reference DAGs ────────────────────────────────────────────────────────
 
 
 def e2e_dags() -> Dict[str, dict]:
@@ -92,14 +92,14 @@ def query_bash_request() -> dict:
 
 
 def seed_flow() -> dict:
-    """`flow_demo` lu dans le seed lui-même : le test suit le seed s'il change."""
+    """`flow_demo` read from the seed itself: the test follows the seed if it changes."""
     if not SEED.exists():
-        pytest.skip(f"seed absent : {SEED}")
+        pytest.skip(f"seed missing: {SEED}")
     module = ast.parse(SEED.read_text())
-    # `flow_demo` s'appuie sur `structure_moteur` (et sa table `_TYPE_MOTEUR`) et sur les schémas
-    # du module `donnees` (`d`) depuis e581446c : on reprend ces trois définitions, pas le module
-    # entier (ses imports relatifs tirent l'API, Keycloak et le stockage).
-    wanted = {"flow_demo", "structure_moteur", "_TYPE_MOTEUR"}
+    # `flow_demo` relies on `engine_structure` (and its `_ENGINE_TYPE` table) and on the schemas
+    # of the `data` module (`d`) since e581446c: these three definitions are taken, not the whole
+    # module (its relative imports pull in the API, Keycloak and storage).
+    wanted = {"flow_demo", "engine_structure", "_ENGINE_TYPE"}
     body = [
         node
         for node in module.body
@@ -109,12 +109,12 @@ def seed_flow() -> dict:
             and any(isinstance(t, ast.Name) and t.id in wanted for t in node.targets)
         )
     ]
-    donnees_path = SEED.parent / "donnees.py"
-    spec = importlib.util.spec_from_file_location("graal_seed_donnees", donnees_path)
-    donnees = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = donnees  # @dataclass relit son module dans sys.modules
-    spec.loader.exec_module(donnees)
-    namespace: dict = {"d": donnees}
+    data_path = SEED.parent / "data.py"
+    spec = importlib.util.spec_from_file_location("graal_seed_data", data_path)
+    dataset = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = dataset  # @dataclass rereads its module in sys.modules
+    spec.loader.exec_module(dataset)
+    namespace: dict = {"d": dataset}
     exec(
         compile(ast.Module(body=body, type_ignores=[]), str(SEED), "exec"),
         namespace,
@@ -122,10 +122,10 @@ def seed_flow() -> dict:
     return namespace["flow_demo"]("energie-demo")
 
 
-# ── Conversion canevas → DAG, portage de la console ───────────────────────────
-# Portage minimal de `toDag` (`web/apps/console/src/features/editor/dag.ts`), pour les
-# nœuds du chemin de démo. Une différence VOULUE : l'agrégation porte le tag du moteur
-# (`aggregation`) et non `agg`, que la console envoie à tort (CW-02, hors de ce lot).
+# ── Canvas → DAG conversion, port of the console ──────────────────────────────
+# Minimal port of `toDag` (`web/apps/console/src/features/editor/dag.ts`), for the
+# nodes of the demo path. One INTENDED difference: the aggregation carries the engine's tag
+# (`aggregation`) and not `agg`, which the console sends by mistake (CW-02, outside this lot).
 
 S3_CREDENTIALS = {
     "access_key": "${AWS_ACCESS_KEY_ID}",
@@ -256,7 +256,7 @@ def flow_to_dag(name: str, flow: dict) -> dict:
                 obj["partition_by"] = split_list(params["partitionBy"])
             task = {"type": "write", "params": file_params(params["path"], obj)}
         else:
-            raise AssertionError(f"nœud non porté : {kind}")
+            raise AssertionError(f"node not ported: {kind}")
         if kind != "readS3":
             task["dependency"] = inputs[node["id"]]
         tasks.append({"id": node["id"], **task})
@@ -278,7 +278,7 @@ TEMPERATURE = [
 
 
 def act3_flow() -> dict:
-    """Le DAG seedé + ce que l'acte 3 pose en direct + un filtre sur la région PACA."""
+    """The seeded DAG + what act 3 adds live + a filter on the PACA region."""
     flow = seed_flow()
     nodes = list(flow["nodes"]) + [
         {
@@ -313,7 +313,7 @@ def act3_flow() -> dict:
 
 
 def act3_dag() -> dict:
-    """Avec la `structure` des lectures, que la console ne pose pas encore (CW-02)."""
+    """With the `structure` of the reads, which the console does not set yet (CW-02)."""
     body = flow_to_dag("previsions-conso-temperature", act3_flow())
     structures = {"readS3": ECO2MIX, "readS3-2": TEMPERATURE}
     for task in body["tasks"]:
@@ -322,7 +322,7 @@ def act3_dag() -> dict:
     return body
 
 
-# ── Vérifications ─────────────────────────────────────────────────────────────
+# ── Checks ────────────────────────────────────────────────────────────────────
 
 
 JAVA_SOURCES: Dict[str, str] = {}
@@ -331,12 +331,12 @@ JAVA_SOURCES: Dict[str, str] = {}
 def check_code(name: str, language: str, files: Dict[str, str]) -> str:
     code = code_file(files)
     if language == "duckdb":
-        sql_tokens(code)  # lève SqlLexError si un littéral est mal fermé
+        sql_tokens(code)  # raises SqlLexError if a literal is not properly closed
         runner = files["src/code.py"]
         ast.parse(runner)
         assert py_forbidden_calls(runner) == []
     elif language in ("java", "flink"):
-        java_tokens(code)  # lève JavaLexError si un littéral est mal fermé
+        java_tokens(code)  # raises JavaLexError if a literal is not properly closed
         JAVA_SOURCES[f"{name}-{language}"] = code
     else:
         ast.parse(code)
@@ -345,12 +345,12 @@ def check_code(name: str, language: str, files: Dict[str, str]) -> str:
 
 
 LANGUAGES = [language.value for language in LanguageType]
-# Exports du 2026-10-27 : fichiers CSV et Parquet, local ou S3, sans modèle ni SQL.
+# Exports of 2026-10-27: CSV and Parquet files, local or S3, without model or SQL.
 EXPORTS = ("polars", "duckdb")
 
 
 def export_refusal(body: dict, language: str):
-    """Pour Polars et DuckDB : le refus NOMMÉ de la vérification, ou None."""
+    """For Polars and DuckDB: the EXPLICIT refusal of verification, or None."""
     from etl.custom_exceptions import InternalError
     from etl.dag.schemas.dag import Dag
     from etl.dag.service import verify_framework
@@ -367,7 +367,7 @@ def export_refusal(body: dict, language: str):
 def test_e2e_reference_dag(name, language):
     body = e2e_dags()[name]
     if language in EXPORTS and export_refusal(body, language) is not None:
-        # Refusé par son nom à la vérification ; le visiteur refuse aussi.
+        # Refused by name at verification; the visitor refuses too.
         with pytest.raises((NotImplementedError, ValueError)):
             generate(body, LanguageType(language))
         return
@@ -385,14 +385,14 @@ def test_e2e_reference_dag(name, language):
 @pytest.mark.parametrize("language", LANGUAGES)
 @pytest.mark.parametrize("name", sorted(unit_fixtures()))
 def test_unit_fixture_dag(name, language):
-    """Les fixtures de schéma typent leurs colonnes « int » : les langages qui émettent
-    la structure le refusent (ValueError nommant le type), Beam, qui l'ignore, émet."""
+    """The schema fixtures type their columns "int": the languages that emit
+    the structure refuse it (ValueError naming the type), Beam, which ignores it, emits."""
     body = unit_fixtures()[name]
     try:
         files = generate(body, LanguageType(language))
     except NotImplementedError:
         assert (language == "beam" and "model" in name) or language in EXPORTS
-        if language in EXPORTS:  # jamais sans un refus nommé à la vérification
+        if language in EXPORTS:  # never without an explicit refusal at verification
             assert export_refusal(body, language) is not None
         return
     except ValueError as error:
@@ -419,8 +419,8 @@ def test_query_bash_example_through_the_route():
 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_seeded_demo_dag(language):
-    """Le DAG seedé tel quel (ids `readS3-2`, sans `structure`) : Flink exige une
-    structure pour lire du Parquet et le dit ; les autres émettent un code valide."""
+    """The seeded DAG as is (ids `readS3-2`, without `structure`): Flink requires a
+    structure to read Parquet and says so; the others emit valid code."""
     body = flow_to_dag("previsions-conso-temperature", seed_flow())
     assert [task["id"] for task in body["tasks"]] == [
         "readS3",
@@ -445,7 +445,7 @@ def client() -> TestClient:
 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_act3_dag_with_cote_d_azur(client, language):
-    """L'acte 3 complet, par la vraie route, cas « Côte d'Azur » compris."""
+    """The complete act 3, through the real route, "Côte d'Azur" case included."""
     response = client.post(
         "/tasks/actions", json={"type": "code", "language": language, "dag": act3_dag()}
     )
@@ -461,8 +461,8 @@ def test_act3_dag_with_cote_d_azur(client, language):
 
 def test_java_reference_sources_parse_with_javac(tmp_path):
     if not JAVA_SOURCES:
-        pytest.skip("aucune source Java collectée (test lancé seul)")
+        pytest.skip("no Java source collected (test run alone)")
     if not java_available():
-        pytest.skip("pas de JDK : analyse lexicale seulement")
+        pytest.skip("no JDK: lexical analysis only")
     results = javac_parse(JAVA_SOURCES, tmp_path)
     assert {name: r["errors"] for name, r in results.items() if r["errors"]} == {}

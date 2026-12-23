@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { BridgeCreatePage } from '@/features/admin/bridges/bridge-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouveau bridge. */
+/** New bridge. */
 export const Route = createFileRoute('/$tenant/bridges/new')({ component: NewBridgeRoute });
 
 function NewBridgeRoute() {

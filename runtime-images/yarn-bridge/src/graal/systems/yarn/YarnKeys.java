@@ -9,14 +9,14 @@ import java.security.MessageDigest;
 import java.util.Base64;
 
 /**
- * Les clés dérivées du mode réparti (ADR 0054, phase 2), toutes de {@code GRAAL_YARN_TOKEN_KEY} par
- * HMAC-SHA256 et une étiquette — graal-api fait le même calcul ({@code YarnBridgeTokens}) :
+ * The derived keys of distributed mode (ADR 0054, phase 2), all from {@code GRAAL_YARN_TOKEN_KEY} by
+ * HMAC-SHA256 and a label — graal-api does the same computation ({@code YarnBridgeTokens}):
  * <ul>
- *   <li>{@code nm|<application>} : le jeton d'enregistrement des NodeManagers émulés d'UNE application (Secret
- *       du run, lu par {@code GRAAL_YARN_NM_TOKEN}) ;</li>
- *   <li>{@code nmkey|<application>} : la clé des NMTokens et des jetons de conteneur de cette application
- *       (Secret du run, {@code GRAAL_YARN_NM_KEY}) — une fuite ne vaut que pour elle ;</li>
- *   <li>{@code amrm} : la clé des AMRMTokens (ApplicationMaster → ordonnanceur émulé), qui ne quitte pas le pont.</li>
+ *   <li>{@code nm|<application>}: the registration token of the emulated NodeManagers of ONE application (run
+ *       Secret, read through {@code GRAAL_YARN_NM_TOKEN});</li>
+ *   <li>{@code nmkey|<application>}: the key of the NMTokens and container tokens of this application
+ *       (run Secret, {@code GRAAL_YARN_NM_KEY}) — a leak is only worth that application;</li>
+ *   <li>{@code amrm}: the key of the AMRMTokens (ApplicationMaster → emulated scheduler), which never leaves the bridge.</li>
  * </ul>
  */
 public final class YarnKeys {
@@ -60,7 +60,7 @@ public final class YarnKeys {
         return hmac(bridgeKey, "amrm");
     }
 
-    /** Comparaison à temps constant de deux jetons texte. */
+    /** Constant-time comparison of two text tokens. */
     public static boolean same(String a, String b) {
         if (a == null || b == null) {
             return false;

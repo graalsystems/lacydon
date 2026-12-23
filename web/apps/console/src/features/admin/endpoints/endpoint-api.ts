@@ -4,13 +4,13 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import type { ContractLogEntry } from '../shared/log-lines';
 
 /**
- * Endpoints de serving (F7.4, ADR 0063) — tag `endpoint`, sous un projet (`/projects/{id}/endpoints`).
+ * Serving endpoints (F7.4, ADR 0063) — `endpoint` tag, under a project (`/projects/{id}/endpoints`).
  *
- * Un endpoint sert UNE version du registre de modèles (`model_id` = `<projet>.<nom>`, `model_version`)
- * à `replicas` répliques (0 = arrêté) : graal-api crée un Deployment et un Service dans `graal-run`
- * (MLServer derrière un garde Envoy) et relaie les appels (`proxy/infer`, `proxy/metadata`) ; le pod
- * n'est jamais exposé. Le modèle, sa version, le type et le type d'instance ne changent pas après la
- * création (400) : on recrée l'endpoint.
+ * An endpoint serves ONE version of the model registry (`model_id` = `<project>.<name>`, `model_version`)
+ * with `replicas` replicas (0 = stopped): graal-api creates a Deployment and a Service in `graal-run`
+ * (MLServer behind an Envoy guard) and relays the calls (`proxy/infer`, `proxy/metadata`); the pod
+ * is never exposed. The model, its version, the type and the instance type do not change after
+ * creation (400): the endpoint is recreated.
  */
 export const ENDPOINT_TYPES = [
   'mlflow',
@@ -20,7 +20,7 @@ export const ENDPOINT_TYPES = [
   'tfserving',
   'torchserve',
 ] as const;
-/** Bornes de `replicas` (`EndpointManager.MAX_REPLICAS`). */
+/** Bounds of `replicas` (`EndpointManager.MAX_REPLICAS`). */
 export const MAX_REPLICAS = 10;
 export type EndpointType = (typeof ENDPOINT_TYPES)[number];
 
@@ -96,9 +96,9 @@ export const getEndpointLogs = (projectId: string, id: string, signal?: AbortSig
   apiFetch<ContractLogEntry[]>({ url: `${endpointUrl(projectId, id)}/logs`, method: 'GET', signal });
 
 /**
- * `POST …/proxy/infer` — corps JSON (un objet), relayé au serveur de modèle par graal-api : la forme
- * MLflow (`dataframe_split`, `dataframe_records`, `instances`, `inputs`) vers `/invocations`, des
- * tenseurs du protocole V2 vers `/v2/models/model/infer`. La réponse est celle du serveur, telle quelle.
+ * `POST …/proxy/infer` — JSON body (an object), relayed to the model server by graal-api: the
+ * MLflow form (`dataframe_split`, `dataframe_records`, `instances`, `inputs`) to `/invocations`,
+ * V2 protocol tensors to `/v2/models/model/infer`. The response is that of the server, as is.
  */
 export const inferEndpoint = (projectId: string, id: string, payload: unknown) =>
   apiFetch<unknown>({
@@ -108,7 +108,7 @@ export const inferEndpoint = (projectId: string, id: string, payload: unknown) =
     headers: { Accept: 'application/json' },
   });
 
-/** `GET …/proxy/metadata` — les métadonnées du modèle servi (protocole V2 : nom, plateforme, entrées). */
+/** `GET …/proxy/metadata` — the metadata of the served model (V2 protocol: name, platform, inputs). */
 export const endpointMetadata = (projectId: string, id: string, signal?: AbortSignal) =>
   apiFetch<Record<string, unknown>>({
     url: `${endpointUrl(projectId, id)}/proxy/metadata`,

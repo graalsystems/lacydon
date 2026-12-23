@@ -1,20 +1,20 @@
 {{- if .Values.monitoring.rules.enabled }}
 {{- /*
-Les groupes d'alertes `graal-*`, rendus en UN objet (VMRule ou PrometheusRule).
-Source unique : deploy/graal/observability/rules.yaml, lue TELLE QUELLE par `.Files.Get`
-(ni `tpl` ni `fromYaml`) : les `{{ $labels.x }}` des annotations sont pour vmalert /
-Prometheus, pas pour Helm. Seule transformation : le sélecteur `namespace="graal"` suit
+The `graal-*` alert groups, rendered as ONE object (VMRule or PrometheusRule).
+Single source: deploy/graal/observability/rules.yaml, read AS IS by `.Files.Get`
+(neither `tpl` nor `fromYaml`): the `{{ $labels.x }}` of the annotations are for vmalert /
+Prometheus, not for Helm. Only transformation: the `namespace="graal"` selector follows
 `.Values.namespace`.
-Désactivé par défaut et dans le profil de l'exploitant : voir `monitoring.rules` dans values.yaml.
+Disabled by default and in the operator profile: see `monitoring.rules` in values.yaml.
 */}}
 {{- $kind := .Values.monitoring.rules.kind }}
 {{- $api := dict "VMRule" "operator.victoriametrics.com/v1beta1" "PrometheusRule" "monitoring.coreos.com/v1" }}
 {{- if not (hasKey $api $kind) }}
-{{-   fail (printf "graal: monitoring.rules.kind = %q ; attendu VMRule ou PrometheusRule." $kind) }}
+{{-   fail (printf "graal: monitoring.rules.kind = %q ; expected_value VMRule ou PrometheusRule." $kind) }}
 {{- end }}
 {{- $src := .Files.Get "observability/rules.yaml" }}
 {{- if not (contains "groups:" $src) }}
-{{-   fail "graal: deploy/graal/observability/rules.yaml est absent ou sans `groups:`." }}
+{{-   fail "graal: deploy/graal/observability/rules.yaml is absent or has no `groups:`." }}
 {{- end }}
 {{- $src = replace "namespace=\"graal\"" (printf "namespace=%q" .Values.namespace) $src }}
 apiVersion: {{ get $api $kind }}

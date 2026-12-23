@@ -20,9 +20,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * SEC-8 (2026-10-06) : {@code POST /api/v1/tickets} est public (demande de support sans compte) et n'avait
- * aucune limite de débit. Même mécanisme que {@code POST /devices} : {@code X-Real-IP}, jamais
- * {@code X-Forwarded-For}, plafond global, 429 avec {@code Retry-After}.
+ * SEC-8 (2026-10-06): {@code POST /api/v1/tickets} is public (support request without an account) and had
+ * no rate limit. Same mechanism as {@code POST /devices}: {@code X-Real-IP}, never
+ * {@code X-Forwarded-For}, global cap, 429 with {@code Retry-After}.
  */
 class TicketCreationRateLimitTest {
 
@@ -52,7 +52,7 @@ class TicketCreationRateLimitTest {
     }
 
     @Test
-    @DisplayName("au-delà de N tickets par minute pour une même X-Real-IP : 429 avec Retry-After, le handler n'est pas appelé")
+    @DisplayName("beyond N tickets per minute for the same X-Real-IP: 429 with Retry-After, the handler is not called")
     void limitPerRealIp() {
         assertThat(post("203.0.113.7", null)).isEqualTo(HttpStatus.OK);
         assertThat(post("203.0.113.7", null)).isEqualTo(HttpStatus.OK);
@@ -63,17 +63,17 @@ class TicketCreationRateLimitTest {
     }
 
     @Test
-    @DisplayName("X-Forwarded-For ne change pas de compartiment ; le plafond global borne un balayage réparti")
+    @DisplayName("X-Forwarded-For does not change bucket; the global ceiling bounds a distributed sweep")
     void forwardedForAndGlobalCap() {
         assertThat(post(null, "198.51.100.1")).isEqualTo(HttpStatus.OK);
         assertThat(post(null, "198.51.100.2")).isEqualTo(HttpStatus.OK);
-        assertThat(post(null, "198.51.100.3")).as("même compartiment « non identifiée »").isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-        assertThat(post("203.0.113.9", null)).as("3e admise au global").isEqualTo(HttpStatus.OK);
-        assertThat(post("203.0.113.10", null)).as("plafond global de 3 atteint").isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(post(null, "198.51.100.3")).as("same “unidentified” bucket").isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(post("203.0.113.9", null)).as("3rd admitted globally").isEqualTo(HttpStatus.OK);
+        assertThat(post("203.0.113.10", null)).as("global cap of 3 reached").isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
     }
 
     @Test
-    @DisplayName("les lectures et les autres routes ne sont pas comptées")
+    @DisplayName("reads and the other routes are not counted")
     void onlyThePublicPostIsCounted() {
         for (int i = 0; i < 5; i++) {
             call(MockServerHttpRequest.get(TicketCreationRateLimit.PATH).header("X-Real-IP", "203.0.113.7"));

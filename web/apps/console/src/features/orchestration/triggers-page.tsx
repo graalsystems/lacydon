@@ -50,13 +50,13 @@ import { EntityRef } from '@/features/references/entity-ref';
 import type { ReferenceKind } from '@/features/references/reference-kinds';
 import { useReferenceName } from '@/features/references/use-reference';
 
-/** L'URL du webhook : celle que rend l'API (son adresse PUBLIQUE, `hook_url`), à défaut celle de la console. */
+/** The webhook URL: the one the API returns (its PUBLIC address, `hook_url`), failing that the console's. */
 export function triggerHookUrl(trigger: ContractTrigger): string {
   if (trigger.hook_url) return trigger.hook_url;
   return webhookUrl(runtimeEnv().apiUrl, window.location.origin, trigger.id ?? '');
 }
 
-/** La sorte de référence d'une source ou d'une cible de déclencheur (`job`, `workflow`, `bucket`). */
+/** The reference kind of a trigger source or target (`job`, `workflow`, `bucket`). */
 const targetKind = (kind: string | undefined): ReferenceKind =>
   kind === 'workflow' ? 'workflow' : kind === 'bucket' ? 'bucket' : 'job';
 
@@ -70,11 +70,11 @@ const eventStatus = (status: string | undefined): RunStatus =>
         : 'pending';
 
 /**
- * Les déclencheurs sur événement d'un projet (2026-10-10, ADR 0046) : liste, création (fin d'un run,
- * objet déposé, webhook signé), activation, suppression, journal des événements et, pour un webhook,
- * son URL, la règle de signature et la rotation du secret. Le secret n'est affiché QU'UNE fois (création,
- * rotation), dans l'état local de la fenêtre qui le montre ; aucune lecture ne le rend (caviardé).
- * Le droit exigé par le backend : `/run/create` sur la cible ou le projet (`TriggerManager`).
+ * The event triggers of a project (2026-10-10, ADR 0046): list, creation (end of a run,
+ * uploaded object, signed webhook), activation, deletion, event log and, for a webhook,
+ * its URL, the signature rule and secret rotation. The secret is shown ONLY once (creation,
+ * rotation), in the local state of the window that shows it; no read returns it (redacted).
+ * The permission required by the backend: `/run/create` on the target or the project (`TriggerManager`).
  */
 export function TriggersPage({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t, i18n } = useTranslation();
@@ -397,7 +397,7 @@ export function TriggersPage({ tenantId, projectId }: { tenantId: string; projec
   );
 }
 
-/** L'URL, la règle de signature et l'exemple d'un webhook ; le secret seulement s'il vient d'être émis. */
+/** The URL, the signature rule and the example of a webhook; the secret only if it has just been issued. */
 function WebhookDetail({ trigger, secret }: { trigger: ContractTrigger; secret?: string | undefined }) {
   const { t } = useTranslation();
   if (trigger.type !== 'webhook')

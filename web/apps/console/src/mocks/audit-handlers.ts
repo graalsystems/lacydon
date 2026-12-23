@@ -4,13 +4,13 @@ import { runtimeEnv } from '@/lib/env';
 import type { ContractAuditAction } from '@/features/security/audit-actions/audit-actions-api';
 import { NOW } from '@/features/design-lab/fixtures';
 import { auditDb } from './audit-db';
-import { forbiddenFor, sansAdmin } from './sans-admin';
+import { forbiddenFor, withoutAdmin } from './no-admin';
 
 /**
- * `GET /audit/actions` (`findAuditActions`, R2.4) : filtres serveur, pagination par curseur en
- * en-tête `X-Cursor` (absent sur la dernière page), 400 `WRONG_TYPE_PARAMETER` sur un curseur ou
- * une taille illisible — comme `AuditActionHandler`. Le curseur du mock est l'identifiant de la
- * dernière ligne rendue ; celui du backend est opaque (base64), la console ne le lit jamais.
+ * `GET /audit/actions` (`findAuditActions`, R2.4): server-side filters, cursor pagination in the
+ * `X-Cursor` header (absent on the last page), 400 `WRONG_TYPE_PARAMETER` on an unreadable cursor or
+ * size — like `AuditActionHandler`. The mock's cursor is the id of the
+ * last row returned; the backend's is opaque (base64), the console never reads it.
  */
 const MEDIA = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
 const route = (path: string) => `${runtimeEnv().apiUrl.replace(/\/+$/u, '')}${path}`;
@@ -38,7 +38,7 @@ const ENUMS: Partial<Record<(typeof FILTERS)[number], readonly string[]>> = {
   kind: ['READ', 'WRITE'],
 };
 
-/** Les filtres communs à la liste et à l'export ; une valeur d'énumération inconnue est un 400. */
+/** The filters common to the list and the export; an unknown enum value is a 400. */
 function filtered(url: URL): ContractAuditAction[] | Response {
   const from = url.searchParams.get('from');
   const to = url.searchParams.get('to');
@@ -76,7 +76,7 @@ const CSV_COLUMNS = [
   'ip',
 ] as const;
 
-/** RFC 4180, et une cellule qui commence par =, +, -, @ préfixée d'une apostrophe (comme le backend). */
+/** RFC 4180, and a cell starting with =, +, -, @ prefixed with an apostrophe (like the backend). */
 function csvCell(value: unknown): string {
   let text = value === undefined || value === null ? '' : String(value);
   if (/^[=+\-@]/u.test(text)) text = `'${text}`;
@@ -94,8 +94,8 @@ export function auditHandlers() {
       if (result instanceof Response) return result;
       let rows = result;
 
-      // Le curseur est une POSITION dans le journal, indépendante des filtres (comme au backend) :
-      // la page suivante commence strictement après la ligne qu'il désigne.
+      // The cursor is a POSITION in the log, independent of the filters (as in the backend):
+      // the next page starts strictly after the row it designates.
       const cursor = url.searchParams.get('cursor');
       if (cursor) {
         const all = auditDb.actions();
@@ -112,12 +112,12 @@ export function auditHandlers() {
     }),
 
     /**
-     * `GET /audit/actions/export` (`exportAuditActions`, F8.10) : mêmes filtres, sans curseur ni
-     * taille, en pièce jointe — `format=csv` (ou `Accept: text/csv`) ou un tableau JSON.
-     * `/tenant/admin` ou `/audit/read` exigé : le membre ordinaire des e2e reçoit 403.
+     * `GET /audit/actions/export` (`exportAuditActions`, F8.10): same filters, without cursor or
+     * size, as an attachment — `format=csv` (or `Accept: text/csv`) or a JSON array.
+     * `/tenant/admin` or `/audit/read` required: the ordinary member of the e2e receives 403.
      */
     http.get(route('/audit/actions/export'), ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/audit/read');
+      if (withoutAdmin()) return forbiddenFor('/audit/read');
       const url = new URL(request.url);
       const format =
         url.searchParams.get('format') ??

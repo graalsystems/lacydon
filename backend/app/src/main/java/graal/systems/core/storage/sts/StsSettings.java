@@ -12,35 +12,35 @@ package graal.systems.core.storage.sts;
 import java.time.Duration;
 
 /**
- * Les réglages des identifiants temporaires des runs ({@code graal.storage.sts.*}, [ADR 0101]). Les bornes de
- * charge sont des plafonds DURS : rien ne les dépasse, une demande de trop échoue nommée.
+ * The settings of the temporary credentials of runs ({@code graal.storage.sts.*}, [ADR 0101]). The load
+ * bounds are HARD ceilings: nothing exceeds them, one request too many fails explicitly.
  *
- * @param enabled           {@code graal.storage.sts.enabled} — faux par défaut : les runs reçoivent les clés
- *                          permanentes comme avant
- * @param allowUntrusted    {@code graal.storage.sts.allow-untrusted} — une infrastructure NON fiable reçoit-elle
- *                          des identifiants temporaires bornés (bibliothèques, staging hadoop) ? Faux par défaut
- * @param endpoint          l'endpoint du STS, qui est celui du stockage des buckets couverts
- * @param region            la région de signature
- * @param roleArn           le rôle unique de la plateforme (RGW) ; MinIO l'ignore
- * @param accessKey         l'identifiant de l'appelant (utilisateur {@code graal-sts}, en qui le rôle a confiance)
- * @param secretKey         son secret
- * @param maxConcurrent     appels STS simultanés au plus (toutes demandes confondues)
- * @param ratePerSecond     appels STS par seconde au plus
- * @param acquireTimeout    attente maximale d'une place ; au-delà, {@code THROTTLED} sans appel
- * @param maxDuration       durée maximale demandée (≤ {@code max_session_duration} du rôle)
- * @param reuseMargin       marge de validité exigée en plus de la durée du run pour réutiliser une entrée du cache
- * @param retries           reprises sur panne transitoire (jamais sur un refus)
- * @param backoff           attente avant la première reprise (doublée ensuite, avec gigue)
- * @param circuitFailures   échecs transitoires consécutifs qui ouvrent le disjoncteur
- * @param circuitOpen       durée d'ouverture du disjoncteur
- * @param cacheMaxEntries   entrées du cache au plus
+ * @param enabled           {@code graal.storage.sts.enabled} — false by default: runs receive the permanent
+ *                          keys as before
+ * @param allowUntrusted    {@code graal.storage.sts.allow-untrusted} — does an UNtrusted infrastructure receive
+ *                          bounded temporary credentials (libraries, hadoop staging)? False by default
+ * @param endpoint          the endpoint of the STS, which is that of the storage of the covered buckets
+ * @param region            the signing region
+ * @param roleArn           the single role of the platform (RGW); MinIO ignores it
+ * @param accessKey         the caller's access key (user {@code graal-sts}, whom the role trusts)
+ * @param secretKey         its secret
+ * @param maxConcurrent     simultaneous STS calls at most (all requests together)
+ * @param ratePerSecond     STS calls per second at most
+ * @param acquireTimeout    maximum wait for a slot; beyond it, {@code THROTTLED} without a call
+ * @param maxDuration       maximum requested duration (≤ {@code max_session_duration} of the role)
+ * @param reuseMargin       validity margin required on top of the run duration to reuse a cache entry
+ * @param retries           retries on a transient outage (never on a refusal)
+ * @param backoff           wait before the first retry (then doubled, with jitter)
+ * @param circuitFailures   consecutive transient failures that open the circuit breaker
+ * @param circuitOpen       how long the circuit breaker stays open
+ * @param cacheMaxEntries   cache entries at most
  */
 public record StsSettings(boolean enabled, boolean allowUntrusted, String endpoint, String region, String roleArn,
                           String accessKey, String secretKey, int maxConcurrent, double ratePerSecond,
                           Duration acquireTimeout, Duration maxDuration, Duration reuseMargin, int retries,
                           Duration backoff, int circuitFailures, Duration circuitOpen, int cacheMaxEntries) {
 
-    /** Le minimum d'AWS et de RGW ({@code rgw_sts_min_session_duration}, 900 s par défaut). */
+    /** The minimum of AWS and RGW ({@code rgw_sts_min_session_duration}, 900 s by default). */
     public static final Duration MIN_DURATION = Duration.ofSeconds(900);
 
     public static StsSettings disabled() {
@@ -50,11 +50,11 @@ public record StsSettings(boolean enabled, boolean allowUntrusted, String endpoi
 
     public StsSettings {
         if (maxConcurrent < 1 || ratePerSecond <= 0 || retries < 0 || circuitFailures < 1 || cacheMaxEntries < 1) {
-            throw new IllegalArgumentException("graal.storage.sts : plafonds invalides (max-concurrent ≥ 1, rate-per-second > 0, "
+            throw new IllegalArgumentException("graal.storage.sts: invalid limits (max-concurrent ≥ 1, rate-per-second > 0, "
                     + "retries ≥ 0, circuit-failures ≥ 1, cache-max-entries ≥ 1)");
         }
         if (maxDuration == null || maxDuration.compareTo(MIN_DURATION) < 0) {
-            throw new IllegalArgumentException("graal.storage.sts.max-duration doit valoir au moins 900 s (PT15M)");
+            throw new IllegalArgumentException("graal.storage.sts.max-duration must be at least 900 s (PT15M)");
         }
     }
 }

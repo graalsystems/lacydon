@@ -43,13 +43,13 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
 
     private final SharedPublicUrlsUtils sharedPublicUrlsUtils;
     private final Keycloak keycloakAdminClient;
-    /** Le coffre des locataires (ADR 0015) : les secrets des clients `proxy` et agent y sont scelles, jamais ecrits en clair. */
+    /** The tenant vault (ADR 0015): `proxy` and agent client secrets are sealed in it, never written in clear text. */
     private final TenantSecretStore tenantSecretStore;
 
     @Value("${keycloak.ui-client-id}")
     private String uiClientId;
 
-    /** Le client public de la CLI (lot KG2b) : {@link CliClient}. Vide : aucun. */
+    /** The CLI's public client (lot KG2b): {@link CliClient}. Empty: none. */
     @Setter
     @Value("${keycloak.cli-client-id:graal-cli}")
     private String cliClientId;
@@ -70,42 +70,42 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
     private String backchannelEndpoint;
 
     /**
-     * Client confidentiel {@code client_credentials} de l'« Application graal » du locataire —
-     * l'identite des agents ({@code dev/keycloak/README.md} §5, point manquant releve par le
-     * chantier MCP : « sans ce geste, l'acte 7 n'a pas d'identite »).
+     * Confidential {@code client_credentials} client of the tenant's "graal Application" —
+     * the agents' identity ({@code dev/keycloak/README.md} §5, missing point raised by the
+     * MCP workstream: "without this step, act 7 has no identity").
      */
     @Setter
     @Value("${keycloak.agent-client-id:graal-agent}")
     private String agentClientId;
 
     /**
-     * URI de redirection autorisees pour {@code graal-ui}, en CSV. Le legacy posait {@code *} :
-     * n'importe quelle URL pouvait recevoir un code d'autorisation. Vide ⇒ on retombe sur
-     * {@code *} avec un AVERTISSEMENT, pour ne pas casser une installation non configuree.
+     * Allowed redirect URIs for {@code graal-ui}, as CSV. The legacy code set {@code *}:
+     * any URL could receive an authorization code. Empty ⇒ we fall back to
+     * {@code *} with a WARNING, so as not to break an unconfigured installation.
      */
     @Setter
     @Value("${keycloak.ui-redirect-uris:}")
     private String uiRedirectUris;
 
     /**
-     * Rappels EXACTS (CSV, sans {@code /*}) ajoutés aux {@code redirectUris} de {@code graal-ui} à la création :
-     * ceux du connecteur claude.ai du serveur MCP. Les realms existants les reçoivent de
-     * {@code KeycloakRealmSync}. Jamais ajoutés aux {@code webOrigins}.
+     * EXACT callbacks (CSV, without {@code /*}) added to the {@code redirectUris} of {@code graal-ui} at creation:
+     * those of the MCP server's claude.ai connector. Existing realms receive them from
+     * {@code KeycloakRealmSync}. Never added to {@code webOrigins}.
      */
     @Setter
     @Value("${keycloak.ui-extra-redirect-uris:}")
     private String uiExtraRedirectUris;
 
-    /** Grant {@code password} (ROPC) sur le client public de la console. Coupe par defaut. */
+    /** {@code password} grant (ROPC) on the console's public client. Off by default. */
     @Setter
     @Value("${keycloak.ui-direct-access-grants:false}")
     private boolean uiDirectAccessGrants;
 
     /**
-     * Themes du realm tenant. Le legacy posait {@code clarity} en dur : un theme de l'ancienne
-     * plateforme, absent du Keycloak 26 du compose comme de celui du chart. Defaut {@code keycloak}
-     * (le theme natif) ; {@code graal} quand le theme de {@code web/tools/keycloak-theme} est monte.
-     * Ce que fait Keycloak 26 quand le theme reference n'existe pas est mesure dans
+     * Tenant realm themes. The legacy code hard-coded {@code clarity}: a theme from the old
+     * platform, absent from the compose Keycloak 26 as well as from the chart's. Default {@code keycloak}
+     * (the native theme); {@code graal} when the theme from {@code web/tools/keycloak-theme} is mounted.
+     * What Keycloak 26 does when the referenced theme does not exist is measured in
      * {@code docs/handoff/J3-11.md}.
      */
     @Setter
@@ -138,8 +138,8 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
                 // Create realm
                 log.info("Create realm {} for {}/{},", tenant.getRealm(), tenant.getName(), tenant.getId());
                 this.keycloakAdminClient.realms().create(mapToRealmRepresentation(tenant));
-                // Seconde revue de DK1 (2026-12-07) : le nom d'un compte n'est jamais choisi par la personne (premier
-                // passage par un fournisseur d'identité compris) — il devient le nom de son principal Kerberos.
+                // Second review of DK1 (2026-12-07): an account's name is never chosen by the person (including at the first
+                // pass through an identity provider) — it becomes the name of their Kerberos principal.
                 UsernameNotEditable.ensure(this.keycloakAdminClient.realms().realm(tenant.getRealm()));
 
                 // Create Proxy client
@@ -190,7 +190,7 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
                 ClientRepresentation uiClientRepresentation = createUIClient(tenant);
                 this.keycloakAdminClient.realms().realm(tenant.getRealm()).clients().create(uiClientRepresentation);
 
-                // Lot KG2b (ADR 0114) : le client public de la CLI, device flow seul (CliClient)
+                // Lot KG2b (ADR 0114): the CLI's public client, device flow only (CliClient)
                 if (this.cliClientId != null && !this.cliClientId.isBlank()) {
                     log.debug("Create CLI client {} for {}/{}", this.cliClientId, tenant.getName(), tenant.getId());
                     CliClient.ensure(this.keycloakAdminClient.realms().realm(tenant.getRealm()), this.cliClientId.trim());
@@ -202,13 +202,13 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
                 // Enable events
                 enableEvents(tenant);
             } catch (Exception e) {
-                // ┌─ L'ECHEC N'ETAIT PAS UN ECHEC ─────────────────────────────────────────────┐
-                // │ Jusqu'au chantier 11 (2026-09-25) cette branche journalisait et RENDAIT le │
-                // │ locataire : Keycloak injoignable, realm en doublon, client refuse — le      │
-                // │ locataire naissait quand meme en base, sans realm, sans clients, et la     │
-                // │ compensation de TenantManager (qui ne voit qu'un succes) ne se declenchait │
-                // │ jamais. On repropage, avec un code qui nomme le realm et la cause : la     │
-                // │ compensation supprime ce qui a pu etre cree, et l'appelant sait pourquoi.  │
+                // ┌─ THE FAILURE WAS NOT A FAILURE ────────────────────────────────────────────┐
+                // │ Until workstream 11 (2026-09-25) this branch logged and RETURNED the       │
+                // │ tenant: Keycloak unreachable, duplicate realm, client refused — the        │
+                // │ tenant was still created in the database, with no realm and no clients,    │
+                // │ and TenantManager's compensation (which only sees a success) never         │
+                // │ triggered. We rethrow, with a code that names the realm and the cause: the │
+                // │ compensation deletes what may have been created, and the caller knows why. │
                 // └────────────────────────────────────────────────────────────────────────────┘
                 log.error("Can not create tenant {}/{}", tenant.getId(), tenant.getRealm(), e);
                 throw StandardErrorCodes.IDENTITY_PROVISIONING_FAILED.wrapAsException(tenant.getRealm(), String.valueOf(e.getMessage()));
@@ -307,32 +307,32 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
     }
 
     /**
-     * L'« Application graal » du locataire : un client confidentiel {@code client_credentials},
-     * sans aucun flux interactif, qui donne une <strong>identite</strong> aux agents MCP.
+     * The tenant's "graal Application": a confidential {@code client_credentials} client,
+     * with no interactive flow, which gives MCP agents an <strong>identity</strong>.
      *
-     * <p>C'est le geste que {@code dev/keycloak/README.md} §5 ne prevoyait pas : le
-     * provisionnement creait {@code graal-ui}, {@code proxy}, le scope broker et le fournisseur
-     * d'identite, mais rien pour un agent. Sans lui, l'acte 7 de la demo n'a pas d'identite.</p>
+     * <p>This is the step that {@code dev/keycloak/README.md} §5 did not provide for: provisioning
+     * created {@code graal-ui}, {@code proxy}, the broker scope and the identity provider,
+     * but nothing for an agent. Without it, act 7 of the demo has no identity.</p>
      *
-     * <h2>Ce qu'il porte, et ce qu'il ne porte PAS</h2>
-     * <p>Il porte la revendication {@code tenant}, figee sur l'identifiant du locataire : le
-     * jeton dit de quel locataire il parle, l'agent ne le choisit pas. Il <strong>ne porte pas</strong>
-     * de revendication {@code user} — contrairement aux Applications creees par
-     * {@code POST /applications}, il n'agit pour le compte de personne. Il est donc classe
-     * {@code CLIENT} par le resolveur et, depuis le correctif RBAC du S3, il arrive au monde avec
-     * <strong>zero droit</strong> : c'est une affectation explicite
-     * ({@code principal_type = 'client'}, {@code principal_id = } son {@code clientId}) qui lui en
-     * donne. « Agents gouvernes » devient vrai par construction, pas par confiance.</p>
+     * <h2>What it carries, and what it does NOT carry</h2>
+     * <p>It carries the {@code tenant} claim, pinned to the tenant's identifier: the
+     * token says which tenant it speaks for, the agent does not choose it. It <strong>does not carry</strong>
+     * a {@code user} claim — unlike the Applications created by
+     * {@code POST /applications}, it acts on behalf of no one. It is therefore classified
+     * {@code CLIENT} by the resolver and, since the S3 RBAC fix, it comes into the world with
+     * <strong>zero permissions</strong>: it is an explicit assignment
+     * ({@code principal_type = 'client'}, {@code principal_id = } its {@code clientId}) that gives it
+     * some. "Governed agents" becomes true by construction, not by trust.</p>
      *
-     * <p>Son secret est range dans les metadonnees du locataire, comme celui du client
-     * {@code proxy} — jamais journalise.</p>
+     * <p>Its secret is stored in the tenant metadata, like that of the {@code proxy}
+     * client — never logged.</p>
      */
     private void createAgentClient(Tenant tenant) {
         log.debug("Create agent client {} for {}/{}", this.agentClientId, tenant.getName(), tenant.getId());
         ClientRepresentation agent = new ClientRepresentation();
         agent.setClientId(this.agentClientId);
         agent.setName("Application graal");
-        agent.setDescription("Identite des agents MCP de ce locataire");
+        agent.setDescription("Identity of the MCP agents of this tenant");
         agent.setEnabled(true);
         agent.setPublicClient(false);
         agent.setBearerOnly(false);
@@ -365,7 +365,7 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
         this.tenantSecretStore.sealInto(tenant, "agent-client-secret", resource.getSecret().getValue());
     }
 
-    /** Fige la revendication {@code tenant} : le jeton dit de quel locataire il parle. */
+    /** Pins the {@code tenant} claim: the token says which tenant it speaks for. */
     private ProtocolMapperRepresentation hardcodedTenantMapper(Tenant tenant) {
         ProtocolMapperRepresentation mapper = new ProtocolMapperRepresentation();
         mapper.setProtocol("openid-connect");
@@ -383,10 +383,10 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
     }
 
     /**
-     * URI de redirection de {@code graal-ui}. Le legacy posait {@code *} : n'importe quelle URL
-     * pouvait recevoir un code d'autorisation, donc un jeton. On prend
-     * {@code keycloak.ui-redirect-uris} quand elle est renseignee ; sinon on garde l'ancien
-     * comportement en le DISANT, plutot que de casser une installation non configuree.
+     * Redirect URIs of {@code graal-ui}. The legacy code set {@code *}: any URL
+     * could receive an authorization code, and therefore a token. We take
+     * {@code keycloak.ui-redirect-uris} when it is set; otherwise we keep the old
+     * behavior and SAY so, rather than break an unconfigured installation.
      */
     List<String> uiRedirectUris(Tenant tenant) {
         if (this.uiRedirectUris == null || this.uiRedirectUris.isBlank()) {
@@ -401,7 +401,7 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
                 .toList();
     }
 
-    /** {@link #uiRedirectUris} plus les rappels exacts supplementaires ; le joker {@code *} reste seul. */
+    /** {@link #uiRedirectUris} plus the additional exact callbacks; the {@code *} wildcard stays alone. */
     List<String> uiRedirectUrisWithExtras(Tenant tenant) {
         List<String> uris = uiRedirectUris(tenant);
         if (uris.equals(List.of("*")) || this.uiExtraRedirectUris == null || this.uiExtraRedirectUris.isBlank()) {
@@ -413,7 +413,7 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
                 .toList();
     }
 
-    /** Origines web autorisees : les memes hotes que les URI de redirection, sans le chemin. */
+    /** Allowed web origins: the same hosts as the redirect URIs, without the path. */
     List<String> uiWebOrigins(Tenant tenant) {
         List<String> uris = uiRedirectUris(tenant);
         if (uris.equals(List.of("*"))) {
@@ -438,8 +438,8 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
         clientRepresentation.setClientId(this.uiClientId);
         clientRepresentation.setEnabled(true);
         clientRepresentation.setPublicClient(true);
-        // ROPC sur un client public : le legacy l'activait. Coupe par defaut (cf. le contrat du
-        // realm plateforme, dev/keycloak/README.md §3, ou graal-ui n'a que le code flow).
+        // ROPC on a public client: the legacy code enabled it. Off by default (see the contract of the
+        // platform realm, dev/keycloak/README.md §3, where graal-ui only has the code flow).
         clientRepresentation.setDirectAccessGrantsEnabled(this.uiDirectAccessGrants);
         clientRepresentation.setImplicitFlowEnabled(false);
         clientRepresentation.setWebOrigins(uiWebOrigins(tenant));
@@ -461,9 +461,9 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
         ));
         clientRepresentation.setAttributes(Map.of(
                 "exclude.issuer.from.auth.response", "true",
-                // PKCE S256 IMPOSE : un client public sans PKCE laisse un code d'autorisation
-                // intercepte utilisable. dev/keycloak/README.md §5.2 le demande explicitement,
-                // « que le legacy ne posait pas ».
+                // PKCE S256 ENFORCED: a public client without PKCE leaves an intercepted authorization
+                // code usable. dev/keycloak/README.md §5.2 asks for it explicitly,
+                // "which the legacy code did not set".
                 "pkce.code.challenge.method", "S256",
                 "oauth2.device.authorization.grant.enabled", "false"
         ));
@@ -539,14 +539,14 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
     }
 
     /**
-     * Le SMTP du realm d'un locataire (courriels de Keycloak : mot de passe oublié, vérification). L'ancien
-     * {@code // TODO} (2026-10-06) posait {@code auth=true} et un hôte quels que soient les réglages : avec
-     * {@code GRAAL_SMTP_HOST} vide (« fonction non configurée », graal-defaults.yml), chaque realm recevait un
-     * SMTP sans hôte, et avec un relais sans compte (Mailpit, relais interne) Keycloak exigeait une
-     * authentification impossible — l'envoi échouait au premier « mot de passe oublié ». Désormais : pas
-     * d'hôte, pas de SMTP (Keycloak dit « non configuré ») ; {@code auth} seulement avec un compte ;
-     * {@code null} pour une valeur absente plutôt que la chaîne vide ({@code Map.of} refusait déjà {@code null}).
-     * L'expéditeur reste {@code no-reply@graal.systems}, comme les autres courriels de la plateforme.
+     * The SMTP of a tenant realm (Keycloak emails: forgotten password, verification). The old
+     * {@code // TODO} (2026-10-06) set {@code auth=true} and a host whatever the settings: with an
+     * empty {@code GRAAL_SMTP_HOST} ("feature not configured", graal-defaults.yml), every realm got an
+     * SMTP with no host, and with a relay without an account (Mailpit, internal relay) Keycloak required an
+     * impossible authentication — sending failed at the first "forgotten password". From now on: no
+     * host, no SMTP (Keycloak says "not configured"); {@code auth} only with an account;
+     * {@code null} for a missing value rather than the empty string ({@code Map.of} already refused {@code null}).
+     * The sender remains {@code no-reply@graal.systems}, like the platform's other emails.
      */
     Map<String, String> realmSmtpServer() {
         if (this.smtpHost == null || this.smtpHost.isBlank()) {
@@ -576,7 +576,7 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
         realmRepresentation.setRealm(tenant.getRealm());
         realmRepresentation.setEnabled(true);
         realmRepresentation.setResetPasswordAllowed(true);
-        // D9 (2026-11-15) : jamais d'auto-inscription dans le realm d'un locataire (les utilisateurs sont créés par graal-api).
+        // D9 (2026-11-15): never self-registration in a tenant realm (users are created by graal-api).
         realmRepresentation.setRegistrationAllowed(false);
         realmRepresentation.setLoginTheme(this.loginTheme);
         realmRepresentation.setEmailTheme(this.emailTheme);
@@ -603,9 +603,9 @@ public class KeycloakTenantIdentityAdapter implements TenantIdentityAdapter {
         IdentityProviderRepresentation identityProviderRepresentation = new IdentityProviderRepresentation();
         identityProviderRepresentation.setEnabled(true);
         identityProviderRepresentation.setProviderId("keycloak-oidc");
-        // L'alias EST la cle de route de /realms/<realm>/broker/<alias>/token. Une constante
-        // partagee avec TenantBasedReactiveAuthenticationManagerResolver, qui allait chercher
-        // « keycloak-admin » (le nom d'affichage) et recevait donc un 404 silencieux.
+        // The alias IS the route key of /realms/<realm>/broker/<alias>/token. A constant
+        // shared with TenantBasedReactiveAuthenticationManagerResolver, which was looking for
+        // "keycloak-admin" (the display name) and therefore got a silent 404.
         identityProviderRepresentation.setAlias(SharedConstants.ADMIN_IDP_ALIAS);
         identityProviderRepresentation.setDisplayName("keycloak-admin");
         identityProviderRepresentation.setUpdateProfileFirstLoginMode("on");

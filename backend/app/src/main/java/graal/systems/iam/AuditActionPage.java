@@ -12,8 +12,8 @@ package graal.systems.iam;
 import java.util.List;
 
 /**
- * Une page du journal. {@code next} est le curseur de la page suivante, {@code null} sur la
- * derniere : il part dans l'en-tete {@code X-Cursor}, comme pour les logs d'un run.
+ * A page of the log. {@code next} is the cursor of the next page, {@code null} on the
+ * last one: it goes in the {@code X-Cursor} header, as for the logs of a run.
  */
 public record AuditActionPage(List<AuditAction> actions, AuditActionCursor next) {
 }

@@ -2,7 +2,7 @@
    exit: 0
    tables: WORK.N
 */
-/* une variable caractère lue en liste a une longueur de 8 par défaut */
+/* a character variable read in list input has a default length of 8 */
 data n;
   input name $ city :$20.;
   len = length(name);

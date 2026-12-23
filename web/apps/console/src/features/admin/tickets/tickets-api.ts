@@ -3,14 +3,14 @@ import { apiFetch, type JsonPatchOperation } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Support (lot L5) — tag `ticket` : liste, création, détail, clôture (`PATCH /status`),
- * suppression. TODO client généré : appels typés locaux tant que C7 n'a pas régénéré `@graal/api`.
+ * Support (lot L5) — `ticket` tag: list, creation, detail, closing (`PATCH /status`),
+ * deletion. TODO generated client: local typed calls as long as C7 has not regenerated `@graal/api`.
  *
- * Trois sortes de ticket au contrat (discriminant `details.type`) : `issue` (un incident), `quota`
- * (relever une limite, ouvert depuis l'écran d'un quota) et `subscription` (souscription d'une
- * offre : exige un défi et un moyen de paiement, `TicketManager#createTicket` — hors console).
- * `POST /tickets/{id}/actions` n'exécute QUE l'approbation d'un abonnement (`ActionManager`) : la
- * console ne l'appelle pas.
+ * Three kinds of ticket in the contract (discriminant `details.type`): `issue` (an incident), `quota`
+ * (raising a limit, opened from the screen of a quota) and `subscription` (subscription to an
+ * offer: requires a challenge and a means of payment, `TicketManager#createTicket` — outside the console).
+ * `POST /tickets/{id}/actions` only executes the approval of a subscription (`ActionManager`): the
+ * console does not call it.
  */
 export const TICKET_SEVERITIES = ['p1_minimal', 'p2_moderate', 'p3_critical'] as const;
 export type TicketSeverity = (typeof TICKET_SEVERITIES)[number];

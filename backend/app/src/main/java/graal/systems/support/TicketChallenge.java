@@ -15,10 +15,10 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Un défi ALTCHA (format v1, que le widget {@code altcha} lit tel quel) : retrouver {@code number} tel
- * que {@code SHA-256(salt + number) = challenge}. {@code signature} = HMAC-SHA-256 de {@code challenge}
- * par la clé de la plateforme : le serveur ne garde rien à l'émission, il revérifie tout au retour.
- * {@code salt} porte l'échéance ({@code …?expires=<secondes epoch>}).
+ * An ALTCHA challenge (v1 format, which the {@code altcha} widget reads as is): find {@code number} such
+ * that {@code SHA-256(salt + number) = challenge}. {@code signature} = HMAC-SHA-256 of {@code challenge}
+ * with the platform key: the server keeps nothing at issue time, it re-checks everything on return.
+ * {@code salt} carries the expiry ({@code …?expires=<epoch seconds>}).
  */
 @Data
 @NoArgsConstructor

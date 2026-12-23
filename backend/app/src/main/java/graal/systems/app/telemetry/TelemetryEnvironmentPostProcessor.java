@@ -19,20 +19,20 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * F9.8 (ADR 0053) : l'export OTLP des traces de graal-api est ARMÉ si, et seulement si, un collecteur
- * est configuré ({@code graal.otel.exporter.endpoint} ← {@code GRAAL_OTEL_EXPORTER_OTLP_ENDPOINT}).
+ * F9.8 (ADR 0053): the OTLP export of graal-api traces is ARMED if, and only if, a collector
+ * is configured ({@code graal.otel.exporter.endpoint} ← {@code GRAAL_OTEL_EXPORTER_OTLP_ENDPOINT}).
  *
- * <h2>Pourquoi un post-processeur et pas trois lignes d'{@code application.yml}</h2>
- * <p>Spring Boot crée l'exportateur OTLP dès que {@code management.opentelemetry.tracing.export.otlp.endpoint}
- * EXISTE — un {@code ${GRAAL_…:}} vide compte comme présent (une valeur vide n'est pas « pas de valeur »,
- * règle 7 de {@code backend/CLAUDE.md}). L'exportateur viserait alors une URL vide et journaliserait
- * une erreur à chaque lot de spans. Ici, la propriété de Boot n'est posée que si l'adresse n'est pas
- * vide ; sinon {@code management.tracing.export.enabled=false} : les traces existent (identifiants
- * dans les journaux, propagation W3C vers les appels sortants et les runs), rien ne part sur le réseau.
- * L'export des JOURNAUX et des MÉTRIQUES en OTLP reste coupé : les journaux vont sur la sortie standard
- * (Loki), les métriques sont lues par VictoriaMetrics sur {@code /actuator/prometheus}.</p>
+ * <h2>Why a post-processor and not three lines of {@code application.yml}</h2>
+ * <p>Spring Boot creates the OTLP exporter as soon as {@code
+ * management.opentelemetry.tracing.export.otlp.endpoint} EXISTS — an empty {@code ${GRAAL_…:}} counts as present
+ * (an empty value is not "no value", rule 7 of {@code backend/CLAUDE.md}). The exporter would then target an
+ * empty URL and log an error for every batch of spans. Here, Boot's property is only set if the address is not
+ * empty; otherwise {@code management.tracing.export.enabled=false}: the traces exist (identifiers
+ * in the logs, W3C propagation to outbound calls and runs), nothing goes out on the network.
+ * The OTLP export of LOGS and METRICS stays off: logs go to standard output
+ * (Loki), metrics are read by VictoriaMetrics on {@code /actuator/prometheus}.</p>
  *
- * <p>L'adresse est la racine OTLP/HTTP du collecteur ; {@code /v1/traces} est ajouté s'il manque.</p>
+ * <p>The address is the OTLP/HTTP root of the collector; {@code /v1/traces} is added if missing.</p>
  */
 public class TelemetryEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 
@@ -48,11 +48,11 @@ public class TelemetryEnvironmentPostProcessor implements EnvironmentPostProcess
 
     static Map<String, Object> properties(String endpoint, String headers) {
         Map<String, Object> properties = new HashMap<>();
-        // Les journaux ne partent jamais en OTLP : la sortie standard est la source (Loki).
+        // Logs never go out over OTLP: standard output is the source (Loki).
         properties.put("management.logging.export.otlp.enabled", "false");
-        // Les MÉTRIQUES non plus : VictoriaMetrics les lit sur /actuator/prometheus (VMPodScrape du chart).
-        // Sans cette ligne, micrometer-registry-otlp poussait chaque minute vers localhost:4318 et
-        // journalisait un WARN « Failed to publish metrics to OTLP receiver » (dev, 2026-10-15).
+        // Nor do METRICS: VictoriaMetrics reads them on /actuator/prometheus (the chart's VMPodScrape).
+        // Without this line, micrometer-registry-otlp pushed every minute to localhost:4318 and
+        // logged a WARN "Failed to publish metrics to OTLP receiver" (dev, 2026-10-15).
         properties.put("management.otlp.metrics.export.enabled", "false");
         String root = endpoint == null ? "" : endpoint.trim();
         if (root.isEmpty()) {
@@ -62,7 +62,7 @@ public class TelemetryEnvironmentPostProcessor implements EnvironmentPostProcess
         String traces = root.endsWith("/v1/traces") ? root : root.replaceAll("/+$", "") + "/v1/traces";
         properties.put("management.tracing.export.enabled", "true");
         properties.put("management.opentelemetry.tracing.export.otlp.endpoint", traces);
-        // `clé=valeur,clé=valeur` (convention OTEL_EXPORTER_OTLP_HEADERS) : un jeton de collecteur vient du coffre.
+        // `key=value,key=value` (OTEL_EXPORTER_OTLP_HEADERS convention): a collector token comes from the vault.
         if (headers != null && !headers.isBlank()) {
             for (String pair : headers.split(",")) {
                 int eq = pair.indexOf('=');
@@ -75,7 +75,7 @@ public class TelemetryEnvironmentPostProcessor implements EnvironmentPostProcess
         return properties;
     }
 
-    /** Après le chargement des fichiers de configuration (ConfigDataEnvironmentPostProcessor). */
+    /** After the configuration files are loaded (ConfigDataEnvironmentPostProcessor). */
     @Override
     public int getOrder() {
         return Ordered.LOWEST_PRECEDENCE;

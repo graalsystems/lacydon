@@ -5,8 +5,9 @@ import { egressFlows, egressOf } from './egress-handlers';
 import { resetL07Db, type MockConnection } from './l07-db';
 
 /**
- * Le mock de `GET /connections/egress-flows` suit les règles de `RunConnections#of` du backend (lecture du code
- * du 2026-11-06) : ce que l'écran du pare-feu montre en dépend.
+ * The `GET /connections/egress-flows` mock follows the rules of the backend's `RunConnections#of` (reading
+ * of the
+ * code of 2026-11-06): what the firewall screen shows depends on it.
  */
 const connection = (patch: Partial<MockConnection>): MockConnection => ({
   id: 'cnx_x',
@@ -24,8 +25,8 @@ beforeEach(() => {
   resetL07Db();
 });
 
-describe('flux sortants des connexions (mock)', () => {
-  it('http : nom exact en 443 ; une IP ou du http clair est refusé, avec la raison du backend', () => {
+describe('connection egress flows (mock)', () => {
+  it('http: exact name on 443; an IP or plain http is refused, with the backend’s reason', () => {
     expect(egressOf(connection({ base_url: 'https://odre.opendatasoft.com' })).destinations).toEqual([
       { kind: 'fqdn', host: 'odre.opendatasoft.com', port: 443 },
     ]);
@@ -33,21 +34,21 @@ describe('flux sortants des connexions (mock)', () => {
     expect(egressOf(connection({ base_url: 'http://api.example.fr' })).refused).toContain('443/TCP only');
   });
 
-  it('une base : hôte:port, ou namespace:port pour un service du cluster ; s3 : rien', () => {
+  it('a database: host:port, or namespace:port for a cluster service; s3: nothing', () => {
     expect(
-      egressOf(connection({ type: 'postgresql', host: 'dw-5f1c0a9e2b7d.graal-entrepots.svc', port: 5432 }))
+      egressOf(connection({ type: 'postgresql', host: 'dw-5f1c0a9e2b7d.graal-warehouses.svc', port: 5432 }))
         .destinations,
-    ).toEqual([{ kind: 'cluster', namespace: 'graal-entrepots', port: 5432 }]);
+    ).toEqual([{ kind: 'cluster', namespace: 'graal-warehouses', port: 5432 }]);
     expect(egressOf(connection({ type: 's3', bucket_id: 'bkt' })).destinations).toEqual([]);
   });
 
-  it('chaque connexion de la graine, avec les jobs qui la lient', () => {
+  it('every seed connection, with the jobs that bind it', () => {
     const flows = egressFlows();
     const odre = flows.find((flow) => flow.connection_id === 'cnx_api_odre');
     expect(odre?.destinations).toEqual([{ kind: 'fqdn', host: 'odre.opendatasoft.com', port: 443 }]);
     expect(odre?.jobs?.map((use) => use.job_id).sort()).toEqual(['job_4b91', 'job_dlt1']);
     expect(odre?.jobs?.find((use) => use.job_id === 'job_4b91')?.bindings).toEqual(['source']);
-    // Le job dlt de la graine cite la connexion (egress) ET la lie.
+    // The seed dlt job cites the connection (egress) AND binds it.
     expect(odre?.jobs?.find((use) => use.job_id === 'job_dlt1')).toMatchObject({
       cited: true,
       bindings: ['source'],

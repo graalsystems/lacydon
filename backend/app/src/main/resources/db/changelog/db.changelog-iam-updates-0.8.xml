@@ -13,13 +13,13 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-iam-updates-0.8.xml">
 
-    <!-- R2.4 (revue du 2026-09-28, §1.10) : le journal d'audit des ACTIONS, humaines et d'agents.
-         Une ligne par operation d'ecriture de l'API (POST, PUT, PATCH, DELETE) et par refus RBAC,
-         ecrite par AuditActionWebFilter. Aucune donnee sensible : ni corps, ni query, ni jeton.
+    <!-- R2.4 (review of 2026-09-28, §1.10): the audit log of ACTIONS, human and agent.
+         One row per write operation of the API (POST, PUT, PATCH, DELETE) and per RBAC refusal,
+         written by AuditActionWebFilter. No sensitive data: no body, no query, no token.
 
-         ADDITIF, et SANS ROLLBACK DESTRUCTIF : le rollback de chaque changeSet est vide, un
-         `liquibase rollback` ne supprime jamais le journal (le rollback automatique d'un
-         createTable serait un DROP TABLE). -->
+         ADDITIVE, and with NO DESTRUCTIVE ROLLBACK: the rollback of each changeSet is empty, a
+         `liquibase rollback` never deletes the log (the automatic rollback of a
+         createTable would be a DROP TABLE). -->
     <changeSet author="graal" id="updates-0.8-audit_action-1-table">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -33,7 +33,7 @@
             <column name="tenant_id" type="VARCHAR(255)">
                 <constraints nullable="false"/>
             </column>
-            <!-- UTC, sans fuseau comme les 99 autres colonnes de date (dette 9 de backend/CLAUDE.md) -->
+            <!-- UTC, without time zone like the 99 other date columns (debt 9 of backend/CLAUDE.md) -->
             <column name="created" type="${timestamp.type}">
                 <constraints nullable="false"/>
             </column>
@@ -63,7 +63,7 @@
             <column name="request_id" type="VARCHAR(255)"/>
             <column name="ip" type="VARCHAR(64)"/>
         </createTable>
-        <!-- L'ordre de lecture ET de pagination : (created, id) decroissants, par locataire. -->
+        <!-- The read AND pagination order: (created, id) descending, per tenant. -->
         <createIndex tableName="audit_action" indexName="idx_audit_action_tenant_created">
             <column name="tenant_id"/>
             <column name="created" descending="true"/>
@@ -74,14 +74,14 @@
             <column name="principal_id"/>
         </createIndex>
         <rollback>
-            <!-- Volontairement vide : un journal d'audit ne se supprime pas par un rollback. -->
+            <!-- Deliberately empty: an audit log is not deleted by a rollback. -->
         </rollback>
     </changeSet>
 
-    <!-- En ajout SEUL, tenu par la base et pas seulement par le code : UPDATE, DELETE et TRUNCATE
-         sont refuses par un declencheur. Garde-fou contre une erreur de code ou une requete a la
-         main ; ce n'est pas une preuve contre le proprietaire de la base, qui peut retirer le
-         declencheur. -->
+    <!-- Append ONLY, enforced by the database and not only by the code: UPDATE, DELETE and TRUNCATE
+         are refused by a trigger. A guardrail against a code error or a manual
+         query; it is not proof against the database owner, who can remove the
+         trigger. -->
     <changeSet author="graal" id="updates-0.8-audit_action-2-append-only" dbms="postgresql">
         <sql splitStatements="false">
             create or replace function s_iam.audit_action_append_only() returns trigger
@@ -102,7 +102,7 @@
                 for each statement execute function s_iam.audit_action_append_only()
         </sql>
         <rollback>
-            <!-- Volontairement vide, comme la table. -->
+            <!-- Deliberately empty, like the table. -->
         </rollback>
     </changeSet>
 

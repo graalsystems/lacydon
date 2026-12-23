@@ -33,7 +33,7 @@ import java.util.function.Function;
 import static graal.systems.ai.api.AiResponses.iso;
 import static graal.systems.ai.api.LlmOpenAiHandler.body;
 
-/** Les routes du RAG (F7.7) : {@code /rag/indexes…}. */
+/** The RAG routes (F7.7): {@code /rag/indexes…}. */
 @Component
 public class RagHandler {
 

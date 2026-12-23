@@ -20,7 +20,7 @@ import java.util.Map;
 @JsonTypeName("knime")
 public abstract class KnimeOptionsMixin {
 
-    /** Contrat : une liste de {@code "clé=valeur"} ; table côté backend (lot L05, {@link KnimePreferencesJson}). */
+    /** Contract: a list of {@code "key=value"}; map on the backend side (lot L05, {@link KnimePreferencesJson}). */
     @JsonDeserialize(using = KnimePreferencesJson.Deserializer.class)
     @JsonSerialize(using = KnimePreferencesJson.Serializer.class)
     private Map<String, String> preferences;

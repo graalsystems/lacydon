@@ -21,17 +21,17 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Une ressource RÉELLE de chaque type dans le locataire A, propriété d'alice, pour le balayage des
- * écritures : un 404 sur un identifiant inventé ne prouve rien — l'écriture pourrait n'avoir aucun
- * contrôle de droit et échouer seulement parce que la ressource n'existe pas (c'est ainsi que les
- * graphes, sans aucun contrôle, passaient). Lignes écrites en SQL, colonnes obligatoires remplies
- * d'après le schéma ({@code information_schema}) : la table change, le jeu suit.
+ * One REAL resource of each type in tenant A, owned by alice, for the sweep of writes: a 404 on a
+ * made-up id proves nothing — the write could have no permission check at all and fail only because
+ * the resource does not exist (that is how graphs, with no check whatsoever, got through). Rows
+ * written in SQL, mandatory columns filled in from the schema ({@code information_schema}): when the
+ * table changes, the data set follows.
  */
 final class RealResources {
 
     static final String TENANT_A = FullContext.TENANT_A;
 
-    /** paramètre de chemin → (table, identifiant). Plusieurs noms pour le même type (camel et snake). */
+    /** path parameter → (table, id). Several names for the same type (camel and snake). */
     record Target(String table, String id) {
     }
 
@@ -60,8 +60,8 @@ final class RealResources {
         put("s_billing.subscription", "bal-subscription", "subscriptionId");
         put("s_billing.invoice", "bal-invoice", "invoiceId");
         put("s_billing.price", "bal-price", "priceId");
-        // un usage (facturation) rattaché au projet : sans lui, la lecture de /usages ne se mesure que si un autre
-        // test de la même JVM en a laissé (le paramètre n'existe pas au contrat : seul l'insert compte)
+        // a usage (billing) attached to the project: without it, reading /usages is only measured if another
+        // test in the same JVM left one behind (the parameter is not in the contract: only the insert matters)
         put("s_billing.usage", "bal-usage", "usageId");
         put("s_system.enrollment", "bal-enrollment", "enrollmentId");
         put("s_iam.role", "bal-role", "roleId");
@@ -73,16 +73,16 @@ final class RealResources {
         put("s_meta.database", "bal-database", "database_name");
         put("s_meta.table", "bal-table", "table_name");
         put("s_meta.field", "bal-field", "field_name");
-        // 2026-10-19 : un terme du glossaire du locataire A
+        // 2026-10-19: a term of tenant A's glossary
         put("s_meta.glossary_term", "bal-term", "term_id");
-        // Orchestration (2026-10-10) : un déclencheur (webhook, cible bal-job) et un backfill de bal-job.
+        // Orchestration (2026-10-10): a trigger (webhook, target bal-job) and a backfill of bal-job.
         put("s_system.run_trigger", "bal-trigger", "triggerId", "trigger_id");
         put("s_system.backfill", "bal-backfill", "backfillId", "backfill_id");
-        // lot L07 (2026-10-10) : une connexion de données du projet A
+        // lot L07 (2026-10-10): a data connection of project A
         put("s_system.data_connection", "bal-connection", "connectionId");
-        // ADR 0114, lot K2 (2026-11-25) : un realm Kerberos déclaré du locataire A, et une identité du projet A qui le
-        // désigne (son paramètre n'est pas celui du contrat, {identityId} étant pris par l'IAM : seul l'insert compte —
-        // il rend le realm « en usage » et la liste des identités non vide).
+        // ADR 0114, lot K2 (2026-11-25): a declared Kerberos realm of tenant A, and an identity of project A that
+        // references it (its parameter is not the contract's, {identityId} being taken by IAM: only the insert matters —
+        // it makes the realm "in use" and the list of identities non-empty).
         put("s_system.kerberos_realm", "bal-realm", "realmId");
         put("s_system.kerberos_identity", "bal-kidentity", "kerberosIdentityId");
     }
@@ -93,59 +93,59 @@ final class RealResources {
         }
     }
 
-    /** Valeurs imposées par nom de colonne : les rattachements, et les noms que la route lit (couches…). */
+    /** Values forced by column name: the attachments, and the names the route reads (layers…). */
     static final Map<String, String> LINKS = Map.ofEntries(
-            Map.entry("tenant_id", TENANT_A), Map.entry("project_id", "c7-projet-a"), Map.entry("job_id", "bal-job"),
+            Map.entry("tenant_id", TENANT_A), Map.entry("project_id", "c7-project-a"), Map.entry("job_id", "bal-job"),
             Map.entry("workflow_id", "bal-workflow"), Map.entry("experiment_id", "bal-experiment"),
             Map.entry("runtime_id", "bal-runtime"), Map.entry("layer_id", "bal-layer"), Map.entry("database_id", "bal-database"),
             Map.entry("table_id", "bal-table"), Map.entry("infrastructure_id", "bal-infrastructure"),
             Map.entry("identity_id", FullContext.IDENTITY_A), Map.entry("owner", "c7-user-a"), Map.entry("user_id", "c7-user-a"),
             Map.entry("role_id", "0000-0000-0000-0007"), Map.entry("principal_type", "user"), Map.entry("principal_id", "c7-user-a"),
-            Map.entry("resource_type", "project"), Map.entry("resource_id", "c7-projet-a"), Map.entry("scope", "user"));
+            Map.entry("resource_type", "project"), Map.entry("resource_id", "c7-project-a"), Map.entry("scope", "user"));
 
-    /** Valeurs que l'application relit et VALIDE (énumérations, devises, sous-types JSON) : sinon un 500 d'artefact. */
+    /** Values that the application reads back and VALIDATES (enums, currencies, JSON subtypes): else an artificial 500. */
     static final Map<String, String> VALID = Map.ofEntries(
             Map.entry("s_support.ticket.status", "OPEN"),
             Map.entry("s_billing.payment_method.details", "{\"type\":\"credit_card\"}"),
             Map.entry("s_iam.identity_provider.type", "oidc"),
-            // une infrastructure de locataire n'est lue et écrite que `private`
+            // a tenant infrastructure is only read and written as `private`
             Map.entry("s_system.infrastructure.type", "private"),
-            // Fixtures RÉALISTES (2026-10-03) : sans elles, le mappeur levait (JSON invalide, type
-            // polymorphe absent, certificat factice) et les gardes WritesAreRealTest et
-            // WritesRequireAPermissionTest se taisaient sur cinq familles (500 d'artefact).
+            // REALISTIC fixtures (2026-10-03): without them, the mapper threw (invalid JSON, missing
+            // polymorphic type, dummy certificate) and the WritesAreRealTest and
+            // WritesRequireAPermissionTest guards stayed silent on five families (artificial 500).
             Map.entry("s_system.bucket.uri", "{\"type\":\"generic\"}"),
             Map.entry("s_system.endpoint.uri", "{\"type\":\"generic\"}"),
-            // `external` : rien à provisionner (ni Kubernetes, ni Trino) dans le harnais
+            // `external`: nothing to provision (neither Kubernetes nor Trino) in the harness
             Map.entry("s_system.datawarehouse.type", "external"),
             Map.entry("s_system.datawarehouse.options", "{\"type\":\"postgresql\"}"),
             Map.entry("s_system.stream.type", "external"),
             Map.entry("s_system.stream.options", "{\"type\":\"kafka\"}"),
-            // une connexion relue et revalidée par un PATCH : une base complète, secret compris
+            // a connection read back and revalidated by a PATCH: a complete database, secret included
             Map.entry("s_system.data_connection.type", "postgresql"),
             Map.entry("s_system.data_connection.host", "db.example.com"),
             Map.entry("s_system.data_connection.database_name", "ventes"),
-            Map.entry("s_system.data_connection.username", "lecteur"),
+            Map.entry("s_system.data_connection.username", "reader"),
             Map.entry("s_system.data_connection.secret_id", "bal-secret"),
-            // un realm relu et revalidé par un PATCH : un KDC valide ; une identité keytab de ce realm
-            Map.entry("s_system.kerberos_realm.kdcs", "kdc.balayage.test"),
+            // a realm read back and revalidated by a PATCH: a valid KDC; a keytab identity of this realm
+            Map.entry("s_system.kerberos_realm.kdcs", "kdc.sweep.test"),
             Map.entry("s_system.kerberos_identity.realm_id", "bal-realm"),
             Map.entry("s_system.kerberos_identity.source", "keytab"),
             Map.entry("s_system.enrollment.device_certificate", EnrollmentMaterial.DEVICE_CERTIFICATE),
             Map.entry("s_system.enrollment.platform_public_key", EnrollmentMaterial.PLATFORM_PUBLIC_KEY),
-            // Colonnes SENSIBLES remplies (2026-10-04) : un PATCH qui les efface doit se voir
-            // (WritesAreRealTest, comparaison de la ligne avant et après).
-            // une règle de pare-feu vise un CIDR, pas du JSON
+            // SENSITIVE columns filled in (2026-10-04): a PATCH that erases them must be visible
+            // (WritesAreRealTest, comparison of the row before and after).
+            // a firewall rule targets a CIDR, not JSON
             Map.entry("s_firewall.firewall_rule.target", "10.0.0.0/8"),
-            // ... et une règle VALIDE (2026-10-06, FirewallRuleValidation) : un PATCH revalide la règle entière
+            // ... and a VALID rule (2026-10-06, FirewallRuleValidation): a PATCH revalidates the whole rule
             Map.entry("s_firewall.firewall_rule.type", "egress"),
             Map.entry("s_firewall.firewall_rule.source", "internal"),
             Map.entry("s_firewall.firewall_rule.ports", "443"),
             Map.entry("s_firewall.firewall_rule.protocol", "tcp"),
-            Map.entry("s_iam.identity_provider.client_secret", "secret-de-balayage"),
-            Map.entry("s_iam.identity.secret", "secret-de-balayage"),
-            Map.entry("s_iam.user.password", "mot-de-passe-de-balayage"),
-            Map.entry("s_system.datawarehouse.password", "mot-de-passe-de-balayage"),
-            Map.entry("s_system.stream.password", "mot-de-passe-de-balayage"),
+            Map.entry("s_iam.identity_provider.client_secret", "sweep-secret"),
+            Map.entry("s_iam.identity.secret", "sweep-secret"),
+            Map.entry("s_iam.user.password", "sweep-password"),
+            Map.entry("s_system.datawarehouse.password", "sweep-password"),
+            Map.entry("s_system.stream.password", "sweep-password"),
             Map.entry("s_system.run_trigger.type", "webhook"),
             Map.entry("s_system.run_trigger.target_kind", "job"),
             Map.entry("s_system.run_trigger.target_id", "bal-job"),
@@ -156,9 +156,9 @@ final class RealResources {
             Map.entry("product_type", "INSTANCE"));
 
     /**
-     * Un vrai certificat d'enrôlement de test, au format que relit {@code R2dbcEnrollmentRepositoryAdapterImpl} :
-     * un PKCS#12 (fournisseur SUN, mot de passe vide) qui porte le certificat sous l'alias {@code device},
-     * et la clé publique de la plateforme en X.509, les deux en base64. Clés EC prime256v1, comme en production.
+     * A real test enrollment certificate, in the format read back by {@code R2dbcEnrollmentRepositoryAdapterImpl}:
+     * a PKCS#12 (SUN provider, empty password) that carries the certificate under the alias {@code device},
+     * and the platform's public key in X.509, both in base64. EC prime256v1 keys, as in production.
      */
     static final class EnrollmentMaterial {
         static final String DEVICE_CERTIFICATE;
@@ -171,7 +171,7 @@ final class RealResources {
                 java.security.KeyPair device = generator.generateKeyPair();
                 java.security.KeyPair platform = generator.generateKeyPair();
                 java.util.Date now = new java.util.Date();
-                org.bouncycastle.asn1.x500.X500Name name = new org.bouncycastle.asn1.x500.X500Name("CN=balayage");
+                org.bouncycastle.asn1.x500.X500Name name = new org.bouncycastle.asn1.x500.X500Name("CN=sweep");
                 org.bouncycastle.cert.X509CertificateHolder holder = new org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder(
                         name, java.math.BigInteger.ONE, now, new java.util.Date(now.getTime() + 86_400_000L), name, device.getPublic())
                         .build(new org.bouncycastle.operator.jcajce.JcaContentSignerBuilder("SHA256withECDSA").build(device.getPrivate()));
@@ -184,25 +184,25 @@ final class RealResources {
                 DEVICE_CERTIFICATE = java.util.Base64.getEncoder().encodeToString(out.toByteArray());
                 PLATFORM_PUBLIC_KEY = java.util.Base64.getEncoder().encodeToString(platform.getPublic().getEncoded());
             } catch (Exception e) {
-                throw new IllegalStateException("matériel d'enrôlement de test", e);
+                throw new IllegalStateException("test enrollment material", e);
             }
         }
     }
 
-    /** Colonnes texte qui portent du JSON (lu par l'application) : un objet ou une liste vides. */
+    /** Text columns that carry JSON (read by the application): an empty object or list. */
     static final Set<String> JSON_OBJECT = Set.of("metadata", "labels", "target", "settings", "configuration", "notifications",
             "definition", "details", "schema", "spec", "vars", "options", "company", "contact");
     static final Set<String> JSON_ARRAY = Set.of("libraries", "secrets", "parameters", "tasks", "requests", "items", "tags");
 
     private static boolean seeded;
 
-    /** Réécrit les lignes qu'un test a supprimées ({@code on conflict do nothing} garde les autres). */
+    /** Rewrites the rows that a test deleted ({@code on conflict do nothing} keeps the others). */
     static synchronized List<String> reseed() throws Exception {
         seeded = false;
         return seed();
     }
 
-    /** Écrit une ligne par type, une fois par JVM ; {@code on conflict do nothing}. Rend les erreurs d'insertion. */
+    /** Writes one row per type, once per JVM; {@code on conflict do nothing}. Returns the insert errors. */
     static synchronized List<String> seed() throws Exception {
         List<String> errors = new ArrayList<>();
         if (seeded) {
@@ -217,7 +217,7 @@ final class RealResources {
                 try (PreparedStatement statement = c.prepareStatement(sql)) {
                     statement.execute();
                 } catch (Exception e) {
-                    errors.add(t.table() + " : " + e.getMessage());
+                    errors.add(t.table() + ": " + e.getMessage());
                 }
             }
         }
@@ -225,10 +225,10 @@ final class RealResources {
     }
 
     /**
-     * Retire les lignes du balayage, dans l'ordre inverse de leur écriture (les enfants d'abord). Sans
-     * cela, elles restent dans la base partagée par toute la JVM de test : la clé publique factice de
-     * {@code bal-device} faisait tomber en 500 toute suppression de job du locataire
-     * ({@code OrphanAssignmentsContextTest}, qui lit les devices). Rend les erreurs.
+     * Removes the sweep's rows, in the reverse order of their writing (children first). Without
+     * this, they stay in the database shared by the whole test JVM: the dummy public key of
+     * {@code bal-device} made every job deletion of the tenant fail with a 500
+     * ({@code OrphanAssignmentsContextTest}, which reads devices). Returns the errors.
      */
     static synchronized List<String> purge() throws Exception {
         List<String> errors = new ArrayList<>();
@@ -242,7 +242,7 @@ final class RealResources {
                     statement.setString(1, t.id());
                     statement.execute();
                 } catch (Exception e) {
-                    errors.add(t.table() + " : " + e.getMessage());
+                    errors.add(t.table() + ": " + e.getMessage());
                 }
             }
         }
@@ -250,13 +250,13 @@ final class RealResources {
         return errors;
     }
 
-    /** Suffixe de la copie SANS locataire d'une ligne ({@code tenant_id} NULL), là où la colonne l'admet. */
+    /** Suffix of the copy of a row WITHOUT a tenant ({@code tenant_id} NULL), where the column allows it. */
     static final String GLOBAL = "-global";
 
     /**
-     * Écrit, pour chaque type dont {@code tenant_id} admet NULL, une copie sans locataire
-     * ({@code <id>-global}) : le cas de la dette 29 (une lecture qui la voit, une écriture qui ne la
-     * touche pas). Rend les cibles écrites.
+     * Writes, for each type whose {@code tenant_id} allows NULL, a copy without a tenant
+     * ({@code <id>-global}): the case of debt 29 (a read that sees it, a write that does not
+     * touch it). Returns the targets written.
      */
     static synchronized List<Target> seedGlobals() throws Exception {
         List<Target> written = new ArrayList<>();
@@ -273,7 +273,7 @@ final class RealResources {
                     statement.execute();
                     written.add(global);
                 } catch (Exception e) {
-                    // une copie impossible (contrainte) n'est pas un constat : elle n'est pas mesurée
+                    // an impossible copy (constraint) is not a finding: it is not measured
                 }
             }
         }
@@ -289,7 +289,7 @@ final class RealResources {
                     statement.setString(1, t.id() + GLOBAL);
                     statement.execute();
                 } catch (Exception ignored) {
-                    // table sans colonne id ou ligne absente
+                    // table without an id column, or missing row
                 }
             }
         }
@@ -299,7 +299,7 @@ final class RealResources {
         return insert(c, t, false);
     }
 
-    /** {@code global} : {@code tenant_id} laissé NULL ; {@code null} si la colonne ne l'admet pas. */
+    /** {@code global}: {@code tenant_id} left NULL; {@code null} if the column does not allow it. */
     private static String insert(Connection c, Target t, boolean global) throws Exception {
         String[] parts = t.table().replace("\"", "").split("\\.");
         List<String> cols = new ArrayList<>();
@@ -351,7 +351,7 @@ final class RealResources {
                     } else if (JSON_OBJECT.contains(col)) {
                         value = "'{}'";
                     } else {
-                        String text = "balayage";
+                        String text = "sweep";
                         value = quote(max > 0 && text.length() > max ? text.substring(0, max) : text);
                     }
                     cols.add("\"" + col + "\"");

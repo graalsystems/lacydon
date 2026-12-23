@@ -25,16 +25,16 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Authentifie une clé de projet de la passerelle ({@code Authorization: Bearer gk1.…}), et SEULEMENT
- * sous {@code /api/v1/llm/v1/} : la chaîne de sécurité ne la lui présente que là (ADR 0080 §2), comme
- * un jeton de run sous {@code /iceberg/} (ADR 0029).
+ * Authenticates a gateway project key ({@code Authorization: Bearer gk1.…}), and ONLY
+ * under {@code /api/v1/llm/v1/}: the security chain only presents it there (ADR 0080 §2), like
+ * a run token under {@code /iceberg/} (ADR 0029).
  *
- * <p>Une clé est acceptée si son locataire est celui de la requête, si son secret correspond à
- * l'empreinte gardée (comparaison en temps constant), et si elle n'est ni révoquée ni expirée — relu
- * en base à CHAQUE requête : une révocation vaut à la requête suivante. L'authentification produite
- * est un jeton {@code CLIENT} d'un émetteur propre ({@link LlmKeys#ISSUER}) : jamais celui d'un realm,
- * donc jamais un jeton de plateforme, et sans aucune affectation — la clé ne donne accès qu'à la
- * passerelle, au compte de son projet.</p>
+ * <p>A key is accepted if its tenant is that of the request, if its secret matches
+ * the stored digest (constant-time comparison), and if it is neither revoked nor expired — re-read
+ * from the database on EVERY request: a revocation applies to the next request. The authentication produced
+ * is a {@code CLIENT} token from its own issuer ({@link LlmKeys#ISSUER}): never that of a realm,
+ * hence never a platform token, and without any assignment — the key only gives access to the
+ * gateway, on behalf of its project.</p>
  */
 @Slf4j
 @Component
@@ -53,20 +53,20 @@ public class LlmKeyAuthenticator {
         this.clock = clock;
     }
 
-    /** @param tenantId le locataire de la requête ({@code X-Tenant}, posé d'après la clé avant la chaîne) */
+    /** @param tenantId the tenant of the request ({@code X-Tenant}, set from the key before the chain) */
     public Mono<Authentication> authenticate(String tenantId, String token) {
         LlmKeys.Parsed parsed = LlmKeys.parse(token).orElse(null);
         if (parsed == null) {
-            return Mono.error(new BadCredentialsException("Clé de passerelle illisible"));
+            return Mono.error(new BadCredentialsException("Unreadable gateway key"));
         }
         if (!parsed.tenantId().equals(tenantId)) {
-            return Mono.error(new BadCredentialsException("Clé de passerelle d'un autre locataire"));
+            return Mono.error(new BadCredentialsException("Gateway key belongs to another tenant"));
         }
         Instant now = this.clock.instant();
         return this.repository.findKey(parsed.tenantId(), parsed.keyId())
                 .filter(key -> LlmKeys.matches(parsed.secret(), key.secretHash()))
                 .filter(key -> key.usableAt(now))
-                .switchIfEmpty(Mono.error(() -> new BadCredentialsException("Clé de passerelle inconnue, révoquée ou expirée")))
+                .switchIfEmpty(Mono.error(() -> new BadCredentialsException("Unknown, revoked or expired gateway key")))
                 .map(key -> (Authentication) authenticationOf(key.tenantId(), key.id(), key.projectId(), token, now));
     }
 

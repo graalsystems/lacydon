@@ -6,9 +6,9 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Le point d'entrée du cluster Flink STANDALONE du run (ADR 0044 ; RunFlinkCluster) : RPC (TaskManagers),
-     blob (jars des jobs), REST (le client `flink run -m`, le pilote Beam). ClusterIP, nom DNS-1035
-     (`fjm-<clé>` : une lettre d'abord). Possédé par le Job du run, comme les Deployments. -->
+<#-- The entry point of the run's STANDALONE Flink cluster (ADR 0044; RunFlinkCluster): RPC (TaskManagers),
+     blob (job jars), REST (the `flink run -m` client, the Beam driver). ClusterIP, DNS-1035 name
+     (`fjm-<key>`: a letter first). Owned by the run's Job, like the Deployments. -->
 <#assign fc = flinkCluster>
 ---
 apiVersion: v1

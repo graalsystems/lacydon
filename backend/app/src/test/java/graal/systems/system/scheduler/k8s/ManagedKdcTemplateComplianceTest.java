@@ -95,7 +95,7 @@ class ManagedKdcTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("Deployment : PSA restricted, uid 10001, racine en lecture seule, base en mémoire, clé racine 0440, zéro réplique, sans coupure")
+    @DisplayName("Deployment: PSA restricted, uid 10001, read-only root, in-memory database, root key 0440, zero replicas, non-disruptive")
     void theDeploymentIsRestricted() {
         Map<String, Object> d = load(this.renderer.renderFromTemplateAsString("kdc.deployment.yaml.ftl", model("graal-run")));
         String name = KubernetesManagedKdcSchedulerAdapter.resourceName(KDC_ID);
@@ -148,7 +148,7 @@ class ManagedKdcTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("la génération change avec la liste ou le kvno, pas avec l'ordre")
+    @DisplayName("the generation changes with the list or the kvno, not with the order")
     void theGenerationFollowsTheList() {
         String a = KubernetesManagedKdcSchedulerAdapter.principals(principals());
         assertThat(KubernetesManagedKdcSchedulerAdapter.principals(principals().reversed())).isEqualTo(a);
@@ -159,7 +159,7 @@ class ManagedKdcTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("PKINIT (KG2a) : sso_users pose GRAAL_KDC_PKINIT=1 et change la génération ; sans lui, gabarit et génération de KG1 ; le Secret reste la seule clé racine")
+    @DisplayName("PKINIT (KG2a): sso_users sets GRAAL_KDC_PKINIT=1 and changes the generation; without it, KG1 template and generation; the Secret remains the only root key")
     void pkinitFollowsSsoUsers() {
         Map<String, Object> off = load(this.renderer.renderFromTemplateAsString("kdc.deployment.yaml.ftl", model("graal-run")));
         List<Map<String, Object>> offEnv = at(off, "spec", "template", "spec", "containers", 0, "env");
@@ -193,7 +193,7 @@ class ManagedKdcTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("revue de DK1 : la durée maximale des tickets d'utilisateur — 8 h (défaut) : ni variable ni changement de génération (aucun rollout à la montée de version) ; PT1H : GRAAL_KDC_USER_MAXLIFE=1h et génération changée ; hors de 5 min..10 h ou minutes non entières : refus de démarrer")
+    @DisplayName("review of DK1: the maximum lifetime of user tickets — 8 h (default): no variable and no generation change (no rollout at version upgrade); PT1H: GRAAL_KDC_USER_MAXLIFE=1h and generation changed; outside 5 min..10 h or non-integer minutes: refusal to start")
     void userMaxLife() {
         String list = "hive/hms.acme.svc.cluster.local:3 run/p1:1";
         KubernetesManagedKdcSchedulerAdapter adapter = adapter("graal-run", RunNetworkPolicies.defaults());
@@ -224,7 +224,7 @@ class ManagedKdcTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("confiances (KG3) : GRAAL_KDC_TRUSTS triée, sans secret, génération changée ; sans confiance, gabarit et génération de KG2 ; entrée que l'image refuserait : refusée avant tout patch")
+    @DisplayName("trusts (KG3): GRAAL_KDC_TRUSTS sorted, without secrets, generation changed; without a trust, KG2 template and generation; an entry the image would refuse: refused before any patch")
     void trustsFollowTheRow() {
         String list = "hive/hms.acme.svc.cluster.local:3 run/p1:1";
         Map<String, Object> none = load(this.renderer.renderFromTemplateAsString("kdc.deployment.yaml.ftl", model("graal-run")));
@@ -261,7 +261,7 @@ class ManagedKdcTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("Service : 88 TCP et UDP vers 8888")
+    @DisplayName("Service: 88 TCP and UDP to 8888")
     void theService() {
         Map<String, Object> s = load(this.renderer.renderFromTemplateAsString("kdc.service.yaml.ftl", model("graal-run")));
         assertThat((Object) at(s, "spec", "type")).isEqualTo("ClusterIP");
@@ -272,7 +272,7 @@ class ManagedKdcTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("NetworkPolicy : runs du locataire (namespace des runs ET ce namespace avec graal.systems/run-id), membres, graal-api ; aucune sortie")
+    @DisplayName("NetworkPolicy: tenant runs (runs namespace AND this namespace with graal.systems/run-id), members, graal-api; no egress")
     void theNetworkPolicy() {
         String name = KubernetesManagedKdcSchedulerAdapter.resourceName(KDC_ID);
         Map<String, Object> p = load(this.renderer.renderFromTemplateAsString("kdc.network-policy.yaml.ftl", model("graal-run")));
@@ -302,7 +302,7 @@ class ManagedKdcTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("NetworkPolicy : runs dans le namespace du KDC — pas de règle de namespace des runs, la règle run-id reste ; sans labels de l'API, pas de règle vide")
+    @DisplayName("NetworkPolicy: runs in the KDC namespace — no runs-namespace rule, the run-id rule remains; without API labels, no empty rule")
     void theNetworkPolicyWhenRunsExecuteHere() {
         RunNetworkPolicies noApiLabels = new RunNetworkPolicies(true, "kube-system", "graal", "", "", "");
         Map<String, Object> root = adapter(NAMESPACE, noApiLabels).model(tenant(), kdc(), NAMESPACE, principals());
@@ -315,7 +315,7 @@ class ManagedKdcTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("déployé seulement quand rollout fini : génération, réplicas à jour et disponibles, plus aucun ancien pod")
+    @DisplayName("deployed only once the rollout is finished: generation, replicas up to date and available, no old pod left")
     void rolledOut() {
         String g = "abc";
         Deployment d = new DeploymentBuilder()
@@ -335,7 +335,7 @@ class ManagedKdcTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("lot KG2c, relayAddress : le Service de CE KDC (nom calculé, port 88) ; infrastructure refusée, autre cluster ou fonction coupée : rien")
+    @DisplayName("lot KG2c, relayAddress: the Service of THIS KDC (computed name, port 88); infrastructure refused, other cluster or feature off: nothing")
     void relayAddress() {
         KubernetesClientFactory factory = Mockito.mock(KubernetesClientFactory.class);
         InfrastructureManagerInputPort infrastructures = Mockito.mock(InfrastructureManagerInputPort.class);
@@ -376,7 +376,7 @@ class ManagedKdcTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("501 kerberos.kdc sans image, ou sans NetworkPolicy")
+    @DisplayName("501 kerberos.kdc without image, or without NetworkPolicy")
     void unavailable() {
         NamespaceUtils namespaces = new NamespaceUtils();
         namespaces.setRunNamespace("graal-run");

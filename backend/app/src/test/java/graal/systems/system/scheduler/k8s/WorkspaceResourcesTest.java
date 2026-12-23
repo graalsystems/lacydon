@@ -7,13 +7,13 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2026-10-19 (dev) : Metabase sur l'instance D0 (250m / 512M) avait 121 Mo de tas et ne devenait jamais
- * prêt. Les outils JVM ont un plancher ; tout reste sous le LimitRange (2 CPU / 4096 Mo par conteneur).
+ * 2026-10-19 (dev): Metabase on the D0 instance (250m / 512M) had 121 MB of heap and never became
+ * ready. JVM tools have a floor; everything stays under the LimitRange (2 CPU / 4096 MB per container).
  */
 class WorkspaceResourcesTest {
 
     @Test
-    @DisplayName("metabase et zeppelin sont relevés à 1 CPU / 2048 Mo sur une petite instance")
+    @DisplayName("metabase and zeppelin are raised to 1 CPU / 2048 MB on a small instance")
     void jvmToolsHaveAFloor() {
         assertThat(KubernetesWorkspaceSchedulerAdapter.resources("metabase", 0.25, 512)).containsExactly(1, 2048);
         assertThat(KubernetesWorkspaceSchedulerAdapter.resources("zeppelin", 0.25, 512)).containsExactly(1, 2048);
@@ -21,7 +21,7 @@ class WorkspaceResourcesTest {
     }
 
     @Test
-    @DisplayName("les autres outils gardent leur type d'instance ; une grande instance n'est jamais rabaissée")
+    @DisplayName("the other tools keep their instance type; a large instance is never lowered")
     void otherToolsKeepTheirInstanceType() {
         assertThat(KubernetesWorkspaceSchedulerAdapter.resources("vscode", 0.25, 512)).containsExactly(0.25, 512);
         assertThat(KubernetesWorkspaceSchedulerAdapter.resources("grafana", 0.25, 512)).containsExactly(0.25, 512);
@@ -29,7 +29,7 @@ class WorkspaceResourcesTest {
     }
 
     @Test
-    @DisplayName("jamais au-delà du LimitRange : 2 CPU / 4096 Mo par conteneur")
+    @DisplayName("never beyond the LimitRange: 2 CPU / 4096 MB per container")
     void neverAboveTheLimitRange() {
         assertThat(KubernetesWorkspaceSchedulerAdapter.resources("jupyter", 8, 16384)).containsExactly(2, 4096);
     }

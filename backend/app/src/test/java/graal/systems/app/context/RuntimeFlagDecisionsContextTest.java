@@ -30,18 +30,19 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Chantier natif (ADR 0107, lots 3 à 6) : {@link RuntimeFlagGate} retire au démarrage les définitions d'un drapeau coupé
- * ou d'une condition fausse. C'est équivalent à l'ancienne condition évaluée au build À UNE CONDITION : qu'aucune autre
- * condition n'ait regardé ces définitions. Une {@code @ConditionalOnBean} ou {@code @ConditionalOnMissingBean} est
- * évaluée à l'analyse, quand la définition est encore là ; la retirer ensuite ne réveille pas l'alternative qu'elle a
- * écartée, ni n'éteint ce qu'elle a allumé. Mesuré deux fois le 2026-11-05 : la {@code DataSource} JDBC de
- * {@code PostgresR2dbcConfiguration} (santé JDBC de Boot allumée, puis vide) et {@code R2dbcConfiguration} (l'auto-
- * configuration R2DBC de Boot écartée, plus de {@code DatabaseClient}). La première reste figée par choix ; la
- * seconde n'est plus sous drapeau (le socle est importé sans condition depuis le lot 6).
+ * Native workstream (ADR 0107, lots 3 to 6): {@link RuntimeFlagGate} removes at startup the definitions of a
+ * disabled flag or of a false condition. This is equivalent to the old condition evaluated at build time ON
+ * ONE CONDITION: that no other condition has looked at these definitions. A {@code @ConditionalOnBean} or
+ * {@code @ConditionalOnMissingBean} is evaluated at analysis time, when the definition is still there;
+ * removing it afterwards neither wakes up the alternative it ruled out, nor turns off what it switched on.
+ * Measured twice on 2026-11-05: the JDBC {@code DataSource} of {@code PostgresR2dbcConfiguration} (Boot's JDBC
+ * health switched on, then empty) and {@code R2dbcConfiguration} (Boot's R2DBC auto-configuration ruled out,
+ * no more {@code DatabaseClient}). The first remains frozen by choice; the second is no longer behind a flag
+ * (the foundation has been imported unconditionally since lot 6).
  *
- * <p>Ce test lit le rapport d'évaluation des conditions de Boot, qui nomme les beans trouvés par chaque condition sur
- * bean — y compris pour les alternatives écartées, absentes du contexte — et refuse qu'un seul soit décidé au
- * démarrage.</p>
+ * <p>This test reads Boot's condition evaluation report, which names the beans found by each bean
+ * condition — including for the ruled out alternatives, absent from the context — and refuses that a single
+ * one be decided at startup.</p>
  */
 class RuntimeFlagDecisionsContextTest extends FullContextTest {
 
@@ -49,16 +50,16 @@ class RuntimeFlagDecisionsContextTest extends FullContextTest {
     private static final Pattern QUOTED = Pattern.compile("'([^']+)'");
 
     @Test
-    @DisplayName("drapeaux par défaut : la porte ne retire que des conditions fausses ou des bouchons, aucun drapeau")
+    @DisplayName("default flags: the gate only removes false conditions or stubs, no flag")
     void withDefaultFlagsNothingFlaggedIsRemoved() {
         RuntimeFlagGate gate = this.context.getBean(RuntimeFlagGate.class);
-        System.out.printf("RuntimeFlagDecisionsContextTest : index %s, retirées %s%n", gate.source(), gate.removed());
-        assertThat(gate.removed().values()).allSatisfy(reason -> assertThat(reason).doesNotStartWith("drapeau "));
+        System.out.printf("RuntimeFlagDecisionsContextTest: index %s, removed %s%n", gate.source(), gate.removed());
+        assertThat(gate.removed().values()).allSatisfy(reason -> assertThat(reason).doesNotStartWith("flag "));
         assertThat(gate.stubs()).isEmpty();
     }
 
     @Test
-    @DisplayName("aucune définition décidée au démarrage n'a pesé sur une @ConditionalOnBean / @ConditionalOnMissingBean")
+    @DisplayName("no definition decided at startup weighed on a @ConditionalOnBean / @ConditionalOnMissingBean")
     void noRuntimeDecidedDefinitionIsObservedByABeanCondition() {
         RuntimeFlagGate gate = this.context.getBean(RuntimeFlagGate.class);
         DisabledModulePorts probe = new DisabledModulePorts();
@@ -69,7 +70,7 @@ class RuntimeFlagDecisionsContextTest extends FullContextTest {
                 .merge(RuntimeFlagIndex.flags(probe));
         Set<String> decided = new TreeSet<>(index.entries().keySet());
         decided.addAll(gate.removed().keySet());
-        assertThat(decided).as("définitions décidées au démarrage").hasSizeGreaterThan(500);
+        assertThat(decided).as("definitions decided at startup").hasSizeGreaterThan(500);
 
         Map<String, List<String>> observed = new TreeMap<>();
         ConditionEvaluationReport report = ConditionEvaluationReport.get(this.context.getBeanFactory());
@@ -83,26 +84,26 @@ class RuntimeFlagDecisionsContextTest extends FullContextTest {
                 Matcher quoted = QUOTED.matcher(found.group(1));
                 while (quoted.find()) {
                     String bean = quoted.group(1);
-                    // Une définition qui se regarde elle-même (@ConditionalOnMissingBean sur son propre type) : retirée,
-                    // elle laisse l'état d'avant (absente), rien d'autre n'en dépendait.
+                    // A definition that looks at itself (@ConditionalOnMissingBean on its own type): removed,
+                    // it leaves the previous state (absent), nothing else depended on it.
                     if (decided.contains(bean) && !source.contains(bean)) {
-                        observed.computeIfAbsent(bean, k -> new ArrayList<>()).add(source + " : " + message);
+                        observed.computeIfAbsent(bean, k -> new ArrayList<>()).add(source + ": " + message);
                     }
                 }
             }
         }));
-        // Un dependsOn vers une définition décidée au démarrage : l'AOT le grave au build (l'initialisation de base de
-        // Boot calcule ainsi un dependsOn « liquibase » des beans R2DBC), et la retirer casse le démarrage.
+        // A dependsOn towards a definition decided at startup: AOT bakes it in at build time (Boot's database
+        // initialization thus computes a "liquibase" dependsOn of the R2DBC beans), and removing it breaks startup.
         for (String name : this.context.getBeanFactory().getBeanDefinitionNames()) {
             String[] dependsOn = this.context.getBeanFactory().getBeanDefinition(name).getDependsOn();
             for (String dependency : dependsOn == null ? new String[0] : dependsOn) {
                 if (decided.contains(dependency)) {
-                    observed.computeIfAbsent(dependency, k -> new ArrayList<>()).add(name + " : dependsOn");
+                    observed.computeIfAbsent(dependency, k -> new ArrayList<>()).add(name + ": dependsOn");
                 }
             }
         }
-        observed.forEach((bean, sources) -> System.out.printf("RuntimeFlagDecisionsContextTest : %s observé par %s%n", bean, sources));
-        assertThat(observed.keySet()).as("définitions décidées au démarrage qu'une condition sur bean a regardées").isEmpty();
+        observed.forEach((bean, sources) -> System.out.printf("RuntimeFlagDecisionsContextTest: %s observed by %s%n", bean, sources));
+        assertThat(observed.keySet()).as("definitions decided at startup that a bean condition looked at").isEmpty();
         assertThat(RuntimeFlags.flags()).isNotEmpty();
     }
 }

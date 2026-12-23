@@ -25,26 +25,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Les fournisseurs de l'étape {@code agent} sont FIGÉS à {@code llm} et {@code a2a} (ADR 0102 §7, 2026-11-12 ;
- * critère IND-4 de l'indépendance des deux produits, ADR 0082 §2) : un fournisseur est un protocole public, jamais
- * l'API privée d'un autre produit. Ajouter un fournisseur, c'est changer ce test, donc le dire dans une revue.
+ * The providers of the {@code agent} step are FROZEN to {@code llm} and {@code a2a} (ADR 0102 §7, 2026-11-12;
+ * criterion IND-4 of the independence of the two products, ADR 0082 §2): a provider is a public protocol, never
+ * another product's private API. Adding a provider means changing this test, hence saying so in a review.
  *
- * <p>Ce que le test tient, en quatre endroits qui doivent dire la même chose : la constante {@link AgentTask#PROVIDERS},
- * les constantes de {@link AgentTask}, l'énumération du contrat {@code merged.yaml}, et la validation
- * ({@link WorkflowDag}). Le cinquième, l'exécuteur, est couvert par {@code StepExecutorsTest#unknownProviderFailsNamed}.</p>
+ * <p>What the test holds, in four places that must say the same thing: the constant {@link AgentTask#PROVIDERS},
+ * the constants of {@link AgentTask}, the enum of the {@code merged.yaml} contract, and validation
+ * ({@link WorkflowDag}). The fifth, the executor, is covered by
+ * {@code StepExecutorsTest#unknownProviderFailsNamed}.</p>
  */
 class AgentProvidersTest {
 
     private static final Set<String> FROZEN = Set.of("llm", "a2a");
 
     @Test
-    @DisplayName("AgentTask.PROVIDERS vaut exactement {llm, a2a}")
+    @DisplayName("AgentTask.PROVIDERS is exactly {llm, a2a}")
     void theSetIsFrozen() {
         assertThat(AgentTask.PROVIDERS).containsExactlyInAnyOrderElementsOf(FROZEN);
     }
 
     @Test
-    @DisplayName("AgentTask ne déclare aucune autre constante de fournisseur")
+    @DisplayName("AgentTask declares no other provider constant")
     void noOtherProviderConstant() {
         Set<String> constants = Arrays.stream(AgentTask.class.getDeclaredFields())
                 .filter(f -> Modifier.isStatic(f.getModifiers()) && Modifier.isFinal(f.getModifiers()) && f.getType() == String.class)
@@ -54,12 +55,12 @@ class AgentProvidersTest {
     }
 
     @Test
-    @DisplayName("le contrat : AgentTask.provider énumère exactement llm et a2a, et AgentTask ne porte aucun champ d'un contrat tiers")
+    @DisplayName("the contract: AgentTask.provider enumerates exactly llm and a2a, and AgentTask carries no field of a third-party contract")
     @SuppressWarnings("unchecked")
     void theContractSaysTheSame() throws Exception {
         Map<String, Object> merged;
         try (InputStream in = AgentProvidersTest.class.getClassLoader().getResourceAsStream("merged.yaml")) {
-            assertThat(in).as("merged.yaml sur le classpath").isNotNull();
+            assertThat(in).as("merged.yaml on the classpath").isNotNull();
             merged = (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).load(in);
         }
         Map<String, Object> schemas = (Map<String, Object>) ((Map<String, Object>) merged.get("components")).get("schemas");
@@ -68,14 +69,14 @@ class AgentProvidersTest {
         Map<String, Object> properties = (Map<String, Object>) own.get("properties");
         List<Object> providers = (List<Object>) ((Map<String, Object>) properties.get("provider")).get("enum");
         assertThat(providers).map(String::valueOf).containsExactlyInAnyOrderElementsOf(FROZEN);
-        // Les champs d'un work item d'un produit tiers sont sortis du schéma avec leur fournisseur.
+        // The fields of a work item of a third-party product left the schema with their provider.
         assertThat(properties).doesNotContainKeys("agent_project", "agent_workflow", "title", "fields", "labels",
                 "budget_usd", "accept_outcomes");
         assertThat(String.valueOf(own.get("description"))).doesNotContain("work item");
     }
 
     @Test
-    @DisplayName("la validation accepte llm et a2a, refuse tout autre fournisseur en le nommant — à l'écriture comme au lancement")
+    @DisplayName("validation accepts llm and a2a, refuses any other provider and names it — on write as on launch")
     void theValidationSaysTheSame() {
         for (String provider : FROZEN) {
             WorkflowDag.checkWritable(workflow(agent(provider)));
@@ -83,29 +84,29 @@ class AgentProvidersTest {
         }
         WorkflowDag.checkWritable(workflow(agent(null)));
         WorkflowDag.of(workflow(agent(null)));
-        for (String other : List.of("plateforme_tierce", "LLM", "A2A", "", " a2a", "rest")) {
-            String named = "provider « " + other + " » inconnu (a2a, llm)";
-            assertThatThrownBy(() -> WorkflowDag.checkWritable(workflow(agent(other)))).as("écriture, « %s »", other).hasMessageContaining(named);
-            assertThatThrownBy(() -> WorkflowDag.of(workflow(agent(other)))).as("lancement, « %s »", other).hasMessageContaining(named);
+        for (String other : List.of("platform_third", "LLM", "A2A", "", " a2a", "rest")) {
+            String named = "unknown provider '" + other + "' (a2a, llm)";
+            assertThatThrownBy(() -> WorkflowDag.checkWritable(workflow(agent(other)))).as("write, “%s”", other).hasMessageContaining(named);
+            assertThatThrownBy(() -> WorkflowDag.of(workflow(agent(other)))).as("launch, '%s'", other).hasMessageContaining(named);
         }
     }
 
     @Test
-    @DisplayName("un workflow écrit avant le retrait se relit (champs d'un contrat tiers ignorés), puis refuse de se lancer en nommant son fournisseur")
+    @DisplayName("a workflow written before the removal can be read back (fields of a third-party contract ignored), then refuses to launch, naming its provider")
     void aStoredWorkflowStillReadsThenFailsClosed() {
         JsonMapper.Builder builder = JsonMapper.builder();
         SharedJacksonConfigurer.configure(builder);
         CoreJacksonConfigurer.configure(builder);
         JsonMapper mapper = builder.build();
-        // La forme d'une étape écrite avant le 2026-11-12 par un fournisseur aujourd'hui retiré : ses champs propres
-        // (projet, workflow, titre, champs, étiquettes, budget, issues acceptées) ne sont plus déclarés.
-        String stored = "[{\"type\":\"agent\",\"name\":\"fix\",\"provider\":\"plateforme_tierce\",\"prompt\":\"Corriger\","
+        // The shape of a step written before 2026-11-12 by a provider now removed: its own fields
+        // (project, workflow, title, fields, labels, budget, accepted outcomes) are no longer declared.
+        String stored = "[{\"type\":\"agent\",\"name\":\"fix\",\"provider\":\"platform_third\",\"prompt\":\"Fix it\","
                 + "\"connection_id\":\"c-1\",\"agent_project\":\"acme:data\",\"agent_workflow\":\"triage\",\"title\":\"t\","
                 + "\"fields\":{\"k\":\"v\"},\"labels\":[\"x\"],\"budget_usd\":1.5,\"accept_outcomes\":[\"success\"]}]";
         List<Task> tasks = mapper.readValue(stored, new TypeReference<List<Task>>() {
         });
         assertThat(tasks).singleElement().isInstanceOfSatisfying(AgentTask.class, a -> {
-            assertThat(a.getProvider()).isEqualTo("plateforme_tierce");
+            assertThat(a.getProvider()).isEqualTo("platform_third");
             assertThat(a.getConnectionId()).isEqualTo("c-1");
         });
         assertThat(mapper.writeValueAsString(tasks)).doesNotContain("agent_project", "budget_usd", "accept_outcomes");
@@ -113,7 +114,7 @@ class AgentProvidersTest {
         workflow.setId("wf");
         workflow.setTasks(tasks);
         assertThatThrownBy(() -> WorkflowDag.of(workflow))
-                .hasMessageContaining("étape « fix » : provider « plateforme_tierce » inconnu (a2a, llm)");
+                .hasMessageContaining("step 'fix': unknown provider 'platform_third' (a2a, llm)");
     }
 
     private static AgentTask agent(String provider) {

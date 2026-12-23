@@ -14,10 +14,10 @@ import graal.systems.core.storage.sts.RunStorageCredentialsException;
 import graal.systems.system.StandardErrorCodes;
 
 /**
- * Le refus NOMMÉ d'un run qui n'a pas obtenu ses identifiants temporaires ([ADR 0101]) : une panne, un plafond ou le
- * disjoncteur → 503 {@code RUN_STORAGE_CREDENTIALS_UNAVAILABLE} avec {@code Retry-After} (le client sait quand
- * revenir, rien ne réessaie tout seul) ; une configuration ou une portée refusée → 400
- * {@code RUN_STORAGE_CREDENTIALS_REFUSED}. Jamais un repli sur les clés permanentes.
+ * The EXPLICIT refusal of a run that did not get its temporary credentials ([ADR 0101]): an outage, a cap or the
+ * circuit breaker → 503 {@code RUN_STORAGE_CREDENTIALS_UNAVAILABLE} with {@code Retry-After} (the client knows
+ * when to come back, nothing retries on its own); a refused configuration or scope → 400
+ * {@code RUN_STORAGE_CREDENTIALS_REFUSED}. Never a fallback to the permanent keys.
  */
 final class RunStorageErrors {
 
@@ -32,7 +32,7 @@ final class RunStorageErrors {
         return StandardErrorCodes.RUN_STORAGE_CREDENTIALS_REFUSED.wrapAsException(e.getMessage());
     }
 
-    /** Une clé ou un nom de bucket que la portée ne sait pas accorder (joker, nom invalide) : refus, sans appel. */
+    /** A bucket key or name that the scope cannot grant (wildcard, invalid name): refusal, without a call. */
     static RuntimeException ungrantable(IllegalArgumentException e) {
         return StandardErrorCodes.RUN_STORAGE_CREDENTIALS_REFUSED.wrapAsException(
                 "INVALID_SCOPE: " + e.getMessage());

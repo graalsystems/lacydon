@@ -31,8 +31,8 @@ import static graal.systems.tenant.api.Constants.DATA_ERROR;
 import static graal.systems.tenant.api.Constants.DATA_TENANT;
 import static org.mockito.Mockito.when;
 
-// S1 : en Boot 4, le bean WebTestClient ne vient plus d'un ContextCustomizer implicite ;
-// il faut importer WebTestClientAutoConfiguration par @AutoConfigureWebTestClient.
+// S1: in Boot 4, the WebTestClient bean no longer comes from an implicit ContextCustomizer;
+// WebTestClientAutoConfiguration must be imported through @AutoConfigureWebTestClient.
 @AutoConfigureWebTestClient
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -48,7 +48,7 @@ public class TenantHandlerTests {
     @MockitoBean
     private TenantManagerInputPort tenantManagerInputPort;
 
-    // /tenants est l'API de la plateforme (2026-10-03) : ces cas jouent l'administrateur.
+    // /tenants is the platform's API (2026-10-03): these cases play the administrator.
     @MockitoBean
     private graal.systems.security.rbac.RbacService rbacService;
 
@@ -152,7 +152,7 @@ public class TenantHandlerTests {
     }
 
     @Test
-    @DisplayName("Hors administrateur de la plateforme : la liste est refusée sans lire le registre")
+    @DisplayName("Outside the platform administrator: the list is refused without reading the registry")
     public void findTenants_refusedOutsideThePlatform() {
         when(this.rbacService.isPlatformAdministrator()).thenReturn(Mono.just(false));
 
@@ -161,10 +161,10 @@ public class TenantHandlerTests {
                 .uri(getBase() + "/tenants")
                 .accept(DATA_TENANT)
                 .exchange()
-                // ce banc n'a pas le gestionnaire d'erreurs unique de l'application : le 403 est
-                // prouvé par TenantsArePlatformOnlyContextTest ; ici, aucun succès
+                // this test bench does not have the application's single error handler: the 403 is
+                // proven by TenantsArePlatformOnlyContextTest; here, no success
                 .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isGreaterThanOrEqualTo(400));
-        // verifyNoMoreInteractions (after) : le port n'a pas été appelé
+        // verifyNoMoreInteractions (after): the port was not called
     }
 
     private String getBase() {

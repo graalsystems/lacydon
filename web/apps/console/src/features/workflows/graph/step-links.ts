@@ -3,16 +3,16 @@ import type { TFunction } from 'i18next';
 import type { ContractTask, ContractWorkflowRunStep } from '@/api/contract';
 
 /**
- * Où mène une étape (retour de Vincent du 2026-11-05, règle 21 des références) : une étape `job` mène à
- * son job, une étape `workflow` à son sous-workflow ; dans la vue d'un run (graphe coloré par le dernier
- * run, page d'un run), au RUN que l'étape a lancé quand il existe (`WorkflowRunStep.job_id` +
- * `job_run_id` de sa dernière tentative — pour un sous-workflow, `job_id` est le workflow et
- * `job_run_id` son run), sinon à la définition. Les autres types (condition, attente, appel HTTP…) ne
- * désignent aucun objet de la console : pas de lien.
+ * Where a step leads (feedback from Vincent of 2026-11-05, rule 21 of references): a `job` step leads to
+ * its job, a `workflow` step to its sub-workflow; in the view of a run (graph colored by the last
+ * run, page of a run), to the RUN the step launched when it exists (`WorkflowRunStep.job_id` +
+ * `job_run_id` of its last attempt — for a sub-workflow, `job_id` is the workflow and
+ * `job_run_id` its run), otherwise to the definition. The other types (condition, wait, HTTP call…) point
+ * to no console object: no link.
  */
 export type StepTarget = { kind: 'job' | 'workflow'; id: string };
 
-/** L'objet que l'étape LANCE (le `ref` d'une étape `job` ou `workflow`), s'il est posé. */
+/** The object the step LAUNCHES (the `ref` of a `job` or `workflow` step), if set. */
 export function stepTarget(task: ContractTask): StepTarget | undefined {
   const ref = typeof task.ref === 'string' ? task.ref.trim() : '';
   if (!ref) return undefined;
@@ -23,9 +23,9 @@ export function stepTarget(task: ContractTask): StepTarget | undefined {
 
 export type StepLink = {
   href: string;
-  /** `run` : le lien mène au run lancé par l'étape ; `definition` : au job ou au workflow. */
+  /** `run`: the link leads to the run launched by the step; `definition`: to the job or workflow. */
   via: 'run' | 'definition';
-  /** Ce que le lien ouvre, pour son libellé : un job, un workflow, ou leur run. */
+  /** What the link opens, for its label: a job, a workflow, or their run. */
   kind: 'job' | 'workflow';
 };
 
@@ -58,7 +58,7 @@ export function stepLink(
   };
 }
 
-/** La dernière tentative de chaque étape (la plus haute `attempt`), éléments d'éventail exclus. */
+/** The last attempt of each step (the highest `attempt`), fan-out elements excluded. */
 export function latestAttempts(
   attempts: readonly ContractWorkflowRunStep[],
 ): Map<string, ContractWorkflowRunStep> {
@@ -71,7 +71,7 @@ export function latestAttempts(
   return latest;
 }
 
-/** Le libellé du lien d'une étape (infobulle et nom accessible). */
+/** The label of a step link (tooltip and accessible name). */
 export function stepLinkLabel(t: TFunction, step: string, link: StepLink): string {
   if (link.via === 'run')
     return link.kind === 'workflow'
@@ -82,7 +82,7 @@ export function stepLinkLabel(t: TFunction, step: string, link: StepLink): strin
     : t('workflowEditor.links.job', { step });
 }
 
-/** Ce qu'un graphe en LECTURE pose sur le nœud d'une étape : le nom de ce qu'elle lance, et son lien. */
+/** What a graph in READ mode puts on a step node: the name of what it launches, and its link. */
 export function readOnlyNodeLinks(
   t: TFunction,
   tenantId: string,

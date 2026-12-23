@@ -36,8 +36,8 @@ import static graal.systems.support.api.Constants.DATA_ERROR;
 import static graal.systems.support.api.Constants.DATA_TICKET;
 import static org.mockito.Mockito.when;
 
-// S1 : en Boot 4, le bean WebTestClient ne vient plus d'un ContextCustomizer implicite ;
-// il faut importer WebTestClientAutoConfiguration par @AutoConfigureWebTestClient.
+// S1: in Boot 4, the WebTestClient bean no longer comes from an implicit ContextCustomizer;
+// WebTestClientAutoConfiguration must be imported through @AutoConfigureWebTestClient.
 @AutoConfigureWebTestClient
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -353,14 +353,14 @@ public class TicketHandlerTests extends BaseHandlerTests {
         return ticket;
     }
 
-    /** Un ticket d'abonnement SEPA tel qu'il est STOCKÉ : IBAN masqué, scellé et preuve en métadonnées. */
+    /** A SEPA subscription ticket as it is STORED: masked IBAN, sealed value and proof in metadata. */
     private static Ticket sepaTicket(String id) {
         SepaDetails sepa = new SepaDetails();
         sepa.setHolderName("Energie SA");
         sepa.setIban("FR76*******************0189");
         sepa.setCountry("FR");
         Metadata metadata = new Metadata();
-        metadata.set(graal.systems.support.SubscriptionTicketSecrets.SEALED_IBAN, "enc:v2:SCELLE-DE-TEST");
+        metadata.set(graal.systems.support.SubscriptionTicketSecrets.SEALED_IBAN, "enc:v2:TEST-SEALED");
         metadata.set(graal.systems.support.SubscriptionTicketSecrets.SIGNED_IP, "203.0.113.7");
         metadata.set(graal.systems.support.SubscriptionTicketSecrets.SIGNED_USER_AGENT, "Mozilla/5.0 (test)");
         PaymentMethod paymentMethod = new PaymentMethod();
@@ -372,11 +372,11 @@ public class TicketHandlerTests extends BaseHandlerTests {
         Contact contact = new Contact();
         contact.setEmail("claire@energie.test");
         contact.setFirstName("Claire");
-        contact.setPassword("enc:v2:MDP-SCELLE");
+        contact.setPassword("enc:v2:MDP-SEALED");
         details.setContact(contact);
         Ticket ticket = new Ticket();
         ticket.setId(id);
-        ticket.setTitle("Abonnement");
+        ticket.setTitle("Subscription");
         ticket.setDetails(details);
         return ticket;
     }
@@ -384,15 +384,15 @@ public class TicketHandlerTests extends BaseHandlerTests {
     private static void assertNoMandateInternals(String body) {
         org.assertj.core.api.Assertions.assertThat(body)
                 .contains("FR76*******************0189")
-                .doesNotContain("sepa_sealed_iban").doesNotContain("SCELLE-DE-TEST")
+                .doesNotContain("sepa_sealed_iban").doesNotContain("TEST-SEALED")
                 .doesNotContain("sepa_signed_ip").doesNotContain("203.0.113.7")
                 .doesNotContain("sepa_signed_user_agent").doesNotContain("Mozilla/5.0 (test)")
-                .doesNotContain("\"password\":\"").doesNotContain("MDP-SCELLE")
+                .doesNotContain("\"password\":\"").doesNotContain("MDP-SEALED")
                 .contains("claire@energie.test");
     }
 
     @Test
-    @DisplayName("SEPA déclaré : GET /tickets/{id} et GET /tickets ne rendent ni le scellé ni la preuve, seulement l'IBAN masqué")
+    @DisplayName("declared SEPA: GET /tickets/{id} and GET /tickets return neither the sealed value nor the proof, only the masked IBAN")
     public void sepaMandateInternalsAreNeverRead() {
         Ticket stored = sepaTicket("id-sepa");
         when(this.ticketManagerInputPort.findTicketByTicketId(this.tenant, "id-sepa")).thenReturn(Mono.just(stored));
@@ -405,7 +405,7 @@ public class TicketHandlerTests extends BaseHandlerTests {
 
         assertNoMandateInternals(one);
         assertNoMandateInternals(all);
-        // L'objet du domaine garde le scellé : il sert à signer le mandat à la création du locataire.
+        // The domain object keeps the sealed value: it is used to sign the mandate when the tenant is created.
         org.assertj.core.api.Assertions.assertThat(stored.getDetails()).isInstanceOfSatisfying(SubscriptionDetails.class,
                 d -> org.assertj.core.api.Assertions.assertThat(d.getPaymentMethod().getMetadata().any())
                         .containsKey(graal.systems.support.SubscriptionTicketSecrets.SEALED_IBAN));
@@ -414,7 +414,7 @@ public class TicketHandlerTests extends BaseHandlerTests {
     }
 
     @Test
-    @DisplayName("SEPA déclaré : la réponse 201 de POST /tickets ne rend ni le scellé ni l'IP du signataire")
+    @DisplayName("declared SEPA: the 201 response of POST /tickets returns neither the sealed value nor the signatory's IP")
     public void sepaMandateInternalsAreNotInTheCreationResponse() {
         when(this.tenantWebArgumentResolver.getOptionalTenant(Mockito.any())).thenReturn(Mono.just(Optional.empty()));
         when(this.ticketManagerInputPort.createTicket(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
@@ -423,7 +423,7 @@ public class TicketHandlerTests extends BaseHandlerTests {
         String body = this.webTestClient.post().uri(getBase() + "/tickets").accept(DATA_TICKET).contentType(DATA_TICKET)
                 .header("X-Real-IP", "203.0.113.7")
                 .bodyValue("""
-                        {"title":"Abonnement","details":{"type":"subscription","support_plan":"basic",
+                        {"title":"Subscription","details":{"type":"subscription","support_plan":"basic",
                          "payment_method":{"details":{"type":"sepa","holder_name":"Energie SA","iban":"FR7630006000011234567890189"}}}}
                         """)
                 .exchange().expectStatus().isCreated().expectBody(String.class).returnResult().getResponseBody();
@@ -432,11 +432,11 @@ public class TicketHandlerTests extends BaseHandlerTests {
         org.mockito.ArgumentCaptor<graal.systems.support.SignatureEvidence> evidence =
                 org.mockito.ArgumentCaptor.forClass(graal.systems.support.SignatureEvidence.class);
         Mockito.verify(this.ticketManagerInputPort).createTicket(Mockito.any(), Mockito.any(), Mockito.any(), evidence.capture());
-        org.assertj.core.api.Assertions.assertThat(evidence.getValue().ip()).as("X-Real-IP transmis au domaine").isEqualTo("203.0.113.7");
+        org.assertj.core.api.Assertions.assertThat(evidence.getValue().ip()).as("X-Real-IP passed to the domain").isEqualTo("203.0.113.7");
     }
 
     @Test
-    @DisplayName("POST /signup-invitations (D9) : 201, jeton rendu, jamais mis en cache ; refus du port propagé")
+    @DisplayName("POST /signup-invitations (D9): 201, token returned, never cached; refusal of the port propagated")
     public void signupInvitationIsIssuedNoStore() {
         Instant exp = Instant.parse("2026-11-22T10:00:00Z");
         when(this.signupGate.invite("a@b.c", java.time.Duration.ofHours(48)))
@@ -457,23 +457,23 @@ public class TicketHandlerTests extends BaseHandlerTests {
     }
 
     @Test
-    @DisplayName("Mot de passe EN CLAIR (ticket d'avant le scellement) : ni GET /tickets/{id} ni la liste ne le rendent")
+    @DisplayName("CLEAR-TEXT password (ticket from before sealing): neither GET /tickets/{id} nor the list returns it")
     public void aPlaintextPasswordIsNeverRead() {
         Ticket legacy = getTicket();
         legacy.setId("id-old");
-        ((SubscriptionDetails) legacy.getDetails()).getContact().setPassword("mot-de-passe-en-clair");
+        ((SubscriptionDetails) legacy.getDetails()).getContact().setPassword("clear-text-password");
         when(this.ticketManagerInputPort.findTicketByTicketId(this.tenant, "id-old")).thenReturn(Mono.just(legacy));
 
         String one = this.webTestClient.get().uri(getBase() + "/tickets/id-old").accept(DATA_TICKET).exchange()
                 .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
 
-        org.assertj.core.api.Assertions.assertThat(one).doesNotContain("\"password\":\"").doesNotContain("mot-de-passe-en-clair")
+        org.assertj.core.api.Assertions.assertThat(one).doesNotContain("\"password\":\"").doesNotContain("clear-text-password")
                 .contains("me@me.me");
         Mockito.verify(this.ticketManagerInputPort).findTicketByTicketId(this.tenant, "id-old");
     }
 
     @Test
-    @DisplayName("PATCH /tickets/{id} : la réponse ne rend ni mot de passe ni scellé")
+    @DisplayName("PATCH /tickets/{id}: the response returns neither password nor sealed value")
     public void thePatchResponseCarriesNoSecret() {
         when(this.ticketManagerInputPort.findTicketByTicketId(this.tenant, "id-sepa")).thenReturn(Mono.just(sepaTicket("id-sepa")));
         when(this.ticketManagerInputPort.updateTicket(Mockito.eq(this.tenant), Mockito.any(), Mockito.any()))
@@ -481,16 +481,16 @@ public class TicketHandlerTests extends BaseHandlerTests {
 
         String body = this.webTestClient.patch().uri(getBase() + "/tickets/id-sepa").accept(DATA_TICKET)
                 .contentType(Constants.DATA_PATCH)
-                .bodyValue("[{\"op\":\"replace\",\"path\":\"/title\",\"value\":\"Abonnement relu\"}]")
+                .bodyValue("[{\"op\":\"replace\",\"path\":\"/title\",\"value\":\"Subscription reviewed\"}]")
                 .exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
 
         assertNoMandateInternals(body);
-        org.assertj.core.api.Assertions.assertThat(body).contains("Abonnement relu");
-        // Ce que le domaine reçoit garde ses scellés : le PATCH ne les efface pas.
+        org.assertj.core.api.Assertions.assertThat(body).contains("Subscription reviewed");
+        // What the domain receives keeps its sealed values: the PATCH does not erase them.
         org.mockito.ArgumentCaptor<Ticket> written = org.mockito.ArgumentCaptor.forClass(Ticket.class);
         Mockito.verify(this.ticketManagerInputPort).findTicketByTicketId(this.tenant, "id-sepa");
         Mockito.verify(this.ticketManagerInputPort).updateTicket(Mockito.eq(this.tenant), Mockito.any(), written.capture());
         org.assertj.core.api.Assertions.assertThat(((SubscriptionDetails) written.getValue().getDetails()).getContact().getPassword())
-                .isEqualTo("enc:v2:MDP-SCELLE");
+                .isEqualTo("enc:v2:MDP-SEALED");
     }
 }

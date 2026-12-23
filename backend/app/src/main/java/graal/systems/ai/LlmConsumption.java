@@ -11,7 +11,7 @@ package graal.systems.ai;
 
 import java.time.Instant;
 
-/** Ce qu'un projet a consommé dans la fenêtre courante de son budget. */
+/** What a project has consumed in the current window of its budget. */
 public record LlmConsumption(String projectId, String period, Instant windowStart, Instant windowEnd, long used,
                              long reserved, long tokenLimit) {
 }

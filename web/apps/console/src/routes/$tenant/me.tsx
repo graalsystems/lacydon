@@ -6,8 +6,8 @@ import { isProfileTab, type ProfileTab } from '@/features/social/profile-tabs';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * Profil de l'utilisateur courant (volet social) : « Mon fil » et « Abonnements », ouverts par le menu
- * utilisateur. L'onglet vit dans l'URL (`?tab=following`) ; le premier ne l'écrit pas.
+ * Profile of the current user (social panel): "My feed" and "Following", opened by the user
+ * menu. The tab lives in the URL (`?tab=following`); the first does not write it.
  */
 export const Route = createFileRoute('/$tenant/me')({
   validateSearch: (search: Record<string, unknown>): { tab?: ProfileTab } =>

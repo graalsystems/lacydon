@@ -6,14 +6,14 @@ import { policyIssues, policyValues, toPolicyInput } from './engine-policy';
 const OPENSEARCH = { max_replicas: 9, forbidden_replicas: [2], copies: true, max_copies: 9 };
 const NEO4J = { max_replicas: 7, forbidden_replicas: [2], copies: true, max_copies: 3 };
 
-describe('politique d’un moteur (ADR 0120, D4) : mêmes refus que DataStorePolicies.validatePolicy', () => {
+describe('engine policy (ADR 0120, D4): same refusals as DataStorePolicies.validatePolicy', () => {
   const values = { enabled: true, minReplicas: 1, defaultReplicas: 3, maxReplicas: 5, maxCopies: 3 };
 
-  it('accepte une politique dans la capacité du moteur', () => {
+  it('accepts a policy within the engine capacity', () => {
     expect(policyIssues('opensearch', 'default', OPENSEARCH, values)).toEqual([]);
   });
 
-  it('refuse au-delà de la capacité, un défaut interdit, des copies au-dessus du max', () => {
+  it('refuses beyond capacity, a forbidden default, copies above the max', () => {
     expect(policyIssues('opensearch', 'default', OPENSEARCH, { ...values, maxReplicas: 12 })[0]?.key).toBe(
       'capacity',
     );
@@ -25,7 +25,7 @@ describe('politique d’un moteur (ADR 0120, D4) : mêmes refus que DataStorePol
     );
   });
 
-  it('Neo4j Enterprise : sur la ligne d’un locataire seulement, et avec une référence de licence', () => {
+  it('Neo4j Enterprise: on a tenant’s line only, and with a license reference', () => {
     const tenant = { ...values, community: true, enterprise: true, licenceReference: '' };
     expect(policyIssues('neo4j', 'tenant', NEO4J, tenant).map((issue) => issue.key)).toEqual([
       'licenceRequired',
@@ -40,7 +40,7 @@ describe('politique d’un moteur (ADR 0120, D4) : mêmes refus que DataStorePol
       editions: ['community', 'enterprise'],
       licence_reference: 'NEO4J-ENT-2026-0042',
     });
-    // La politique par défaut n'écrit jamais Enterprise ni une licence.
+    // The default policy never writes Enterprise or a license.
     expect(toPolicyInput('neo4j', 'default', attested)).toEqual({
       enabled: true,
       min_replicas: 1,
@@ -51,7 +51,7 @@ describe('politique d’un moteur (ADR 0120, D4) : mêmes refus que DataStorePol
     });
   });
 
-  it('part de la politique effective', () => {
+  it('starts from the effective policy', () => {
     expect(
       policyValues(
         {
@@ -68,8 +68,8 @@ describe('politique d’un moteur (ADR 0120, D4) : mêmes refus que DataStorePol
   });
 });
 
-describe('capacité d’un moteur dans la liste des politiques', () => {
-  it('Milvus standalone (1 réplique) ne se lit pas « 1 répliques » (relevé sur la vraie API, 2026-11-14)', () => {
+describe('capacity of an engine in the policy list', () => {
+  it('Milvus standalone (1 replica) does not read “1 répliques” (observed on the real API, 2026-11-14)', () => {
     expect(i18n.t('datastores.policy.capabilityShort', { lng: 'fr', max: 1, copies: 1 })).toBe(
       'jusqu’à 1 réplique(s), 1 copie(s)',
     );

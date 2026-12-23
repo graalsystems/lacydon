@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Repères visuels d'un projet (champ `badge` du schéma `Project`). La palette vit dans
- * `lib/project-colors.ts` : la barre latérale (`components/shell`) la lit aussi. Couleurs par tokens
- * uniquement : la valeur stockée est un nom de ton, jamais une couleur.
+ * Visual markers of a project (`badge` field of the `Project` schema). The palette lives in
+ * `lib/project-colors.ts`: the sidebar (`components/shell`) reads it too. Colors through tokens
+ * only: the stored value is a tone name, never a color.
  */
 import { PROJECT_COLORS, projectColorTone } from '@/lib/project-colors';
 

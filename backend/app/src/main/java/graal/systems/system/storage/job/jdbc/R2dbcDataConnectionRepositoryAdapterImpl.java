@@ -31,8 +31,8 @@ import java.time.ZoneOffset;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * {@code s_system.data_connection} (changelog {@code db.changelog-job-updates-l07-donnees.xml}). Une
- * ligne par connexion, rattachée à son locataire ET à son projet : toute lecture filtre les deux.
+ * {@code s_system.data_connection} (changelog {@code db.changelog-job-updates-l07-donnees.xml}). One
+ * row per connection, attached to its tenant AND its project: every read filters on both.
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -77,7 +77,7 @@ public class R2dbcDataConnectionRepositoryAdapterImpl implements DataConnectionR
         c.setDataWarehouseId(row.get("data_warehouse_id", String.class));
         c.setStreamId(row.get("stream_id", String.class));
         c.setDataStoreId(row.get("data_store_id", String.class));
-        // NON_EMPTY : `false` serait écrit dans chaque réponse ; une connexion ordinaire n'en porte pas (ADR 0108).
+        // NON_EMPTY: `false` would be written in every response; an ordinary connection carries none (ADR 0108).
         c.setManaged(Boolean.TRUE.equals(row.get("managed", Boolean.class)) ? Boolean.TRUE : null);
         c.setOwner(row.get("owner", String.class));
         c.setCreated(instant(row.get("created", OffsetDateTime.class)));
@@ -85,7 +85,7 @@ public class R2dbcDataConnectionRepositoryAdapterImpl implements DataConnectionR
         return c;
     }
 
-    /** Les listes (KDC, datanodes) sont rangées jointes par des virgules : leurs éléments validés n'en portent pas. */
+    /** The lists (KDCs, datanodes) are stored joined by commas: their validated items contain none. */
     private static java.util.List<String> split(String value) {
         return value == null || value.isBlank() ? null : java.util.List.of(value.split(","));
     }
@@ -139,7 +139,7 @@ public class R2dbcDataConnectionRepositoryAdapterImpl implements DataConnectionR
 
     @Override
     public Flux<DataConnection> findConnectionsByResource(Tenant tenant, ManagedResource kind, String resourceId) {
-        // La colonne vient d'une énumération fermée, jamais d'un texte reçu.
+        // The column comes from a closed enumeration, never from a received text.
         String column = switch (kind) {
             case DATAWAREHOUSE -> "data_warehouse_id";
             case STREAM -> "stream_id";

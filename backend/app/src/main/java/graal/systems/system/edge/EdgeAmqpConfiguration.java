@@ -25,16 +25,16 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Duration;
 
 /**
- * Ce qui parle au broker (ADR 0085 : RabbitMQ 4, AMQP 0.9.1 vers {@code amq.topic}), SEULEMENT si
- * {@code graal.edge.enabled=true}. Le compte est un utilisateur INTERNE au broker
- * ({@code graal.edge.broker.username|password}, valeurs dans Infisical, jamais dans le dépôt), jamais
- * délégué au hook HTTP.
+ * What talks to the broker (ADR 0085: RabbitMQ 4, AMQP 0.9.1 to {@code amq.topic}), ONLY if
+ * {@code graal.edge.enabled=true}. The account is a user INTERNAL to the broker
+ * ({@code graal.edge.broker.username|password}, values in Infisical, never in the repository), never
+ * delegated to the HTTP hook.
  *
- * <p>Broker absent : l'application démarre quand même. La connexion se fait au premier usage et se
- * reprend toute seule ; la file {@code graal.edge.events} (quorum) et sa liaison
- * {@code graal.v1.*.*.evt.#} sont déclarées à chaque connexion ({@link RabbitAdmin}) ; le consommateur
- * réessaie (ni file absente ni refus d'authentification ne l'arrêtent) ; l'éditeur garde les commandes
- * en file.</p>
+ * <p>Broker absent: the application starts anyway. The connection is made on first use and
+ * resumes by itself; the {@code graal.edge.events} queue (quorum) and its binding
+ * {@code graal.v1.*.*.evt.#} are declared on each connection ({@link RabbitAdmin}); the consumer
+ * retries (neither a missing queue nor an authentication refusal stops it); the publisher keeps commands
+ * queued.</p>
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
@@ -61,10 +61,10 @@ public class EdgeAmqpConfiguration {
                 factory.getRabbitConnectionFactory().useSslProtocol(javax.net.ssl.SSLContext.getDefault());
                 factory.getRabbitConnectionFactory().enableHostnameVerification();
             } catch (java.security.GeneralSecurityException e) {
-                throw new IllegalStateException("graal.edge.broker.ssl : contexte TLS indisponible", e);
+                throw new IllegalStateException("graal.edge.broker.ssl: TLS context unavailable", e);
             }
         }
-        log.info("Edge : broker AMQP {}:{} vhost {} (utilisateur {}{})", host, port, vhost, username, ssl ? ", TLS" : "");
+        log.info("Edge: AMQP broker {}:{} vhost {} (user {}{})", host, port, vhost, username, ssl ? ", TLS" : "");
         return factory;
     }
 
@@ -75,28 +75,29 @@ public class EdgeAmqpConfiguration {
         return template;
     }
 
-    /** La file des messages qu'on n'a pas pu traiter après {@code x-delivery-limit} livraisons. */
+    /** The queue of messages that could not be processed after {@code x-delivery-limit} deliveries. */
     public static final String EVENTS_DLQ = EdgeSettings.EVENTS_QUEUE + ".dlq";
 
     /**
-     * L'échange de dead-letter, DÉDIÉ : l'échange par défaut ({@code ""}) exigeait le droit d'écrire sur
-     * {@code amq.default}, que le chart n'accorde pas — la file n'était jamais déclarée et aucun événement
-     * n'était consommé (preuve e2e du 2026-10-19). Ce nom tombe sous {@code graal.edge.*}, déjà accordé.
+     * The dead-letter exchange, DEDICATED: the default exchange ({@code ""}) required the permission to write on
+     * {@code amq.default}, which the chart does not grant — the queue was never declared and no event
+     * was consumed (e2e proof of 2026-10-19). This name falls under {@code graal.edge.*}, already granted.
      */
     public static final String EVENTS_DLX = EdgeSettings.EVENTS_QUEUE + ".dlx";
 
     /**
-     * La file quorum des événements, BORNÉE (revue sécurité, 2026-10-19) : au-delà de
-     * {@code graal.edge.events.delivery-limit} livraisons (défaut 10), un message part en dead-letter
-     * ({@link #EVENTS_DLQ}, par l'échange {@link #EVENTS_DLX}) au lieu d'être redonné sans fin — un message
-     * empoisonné ne bloque plus les consommateurs de tous les locataires.
+     * The quorum queue of events, BOUNDED (security review, 2026-10-19): beyond
+     * {@code graal.edge.events.delivery-limit} deliveries (default 10), a message goes to dead-letter
+     * ({@link #EVENTS_DLQ}, through the {@link #EVENTS_DLX} exchange) instead of being redelivered endlessly — a
+     * poisoned message no longer blocks the consumers of all tenants.
      *
-     * <p><strong>Redéclaration.</strong> Les arguments d'une file quorum ne changent pas après coup : une
-     * file {@code graal.edge.events} déclarée SANS eux (banc E0, {@code plat.py setup}) fait échouer la
-     * déclaration ({@code PRECONDITION_FAILED}, arguments inéquivalents). Choix : le NOM reste (le lot E1
-     * n'est déployé ni en dev ni en prod, aucune file n'y existe) ; l'échec est dit en ERROR avec le remède
-     * ({@link #declarationRefused}), la file existante reste consommée, et RabbitMQ 4 la borne déjà à 20
-     * livraisons par défaut (sans dead-letter : le message est alors écarté).</p>
+     * <p><strong>Redeclaration.</strong> The arguments of a quorum queue do not change after the fact: a
+     * {@code graal.edge.events} queue declared WITHOUT them (bench E0, {@code plat.py setup}) makes the
+     * declaration fail ({@code PRECONDITION_FAILED}, inequivalent arguments). Choice: the NAME stays (lot E1
+     * is deployed neither on dev nor on prod, no queue exists there); the failure is reported as ERROR with the
+     * remedy
+     * ({@link #declarationRefused}), the existing queue is still consumed, and RabbitMQ 4 already bounds it to 20
+     * deliveries by default (without dead-letter: the message is then discarded).</p>
      */
     @Bean
     public Queue edgeEventsQueue(@Value("${graal.edge.events.delivery-limit:10}") int deliveryLimit) {
@@ -126,17 +127,17 @@ public class EdgeAmqpConfiguration {
         return new Binding(EVENTS_DLQ, Binding.DestinationType.QUEUE, EVENTS_DLX, EVENTS_DLQ, null);
     }
 
-    /** Une déclaration refusée par le broker : dite, avec le remède, au lieu d'un WARN noyé. */
+    /** A declaration refused by the broker: reported, with the remedy, instead of a buried WARN. */
     @org.springframework.context.event.EventListener
     public void declarationRefused(org.springframework.amqp.rabbit.core.DeclarationExceptionEvent event) {
         if (event.getDeclarable() instanceof Queue queue && queue.getName().startsWith(EdgeSettings.EVENTS_QUEUE)) {
-            // Deux causes possibles, dites toutes les deux : un refus de droits (ACCESS_REFUSED) ou une file du même
-            // nom déjà déclarée avec d'autres arguments (PRECONDITION_FAILED).
-            log.error("Edge : la file {} n'a pas pu être déclarée avec ses arguments ({}) : {}. ACCESS_REFUSED → les droits "
-                            + "du compte AMQP de graal-api (chart : configure/write/read sur graal.edge.*) ; PRECONDITION_FAILED → "
-                            + "une file du même nom existe avec d'autres arguments : broker vide de messages en attente, "
-                            + "rabbitmqctl delete_queue {} puis redémarrer graal-api (ou une policy dead-letter-exchange={} / "
-                            + "dead-letter-routing-key={} / delivery-limit sur ce nom).",
+            // Two possible causes, both stated: a permissions refusal (ACCESS_REFUSED) or a queue of the same
+            // name already declared with other arguments (PRECONDITION_FAILED).
+            log.error("Edge: queue {} could not be declared with its arguments ({}): {}. ACCESS_REFUSED → the permissions "
+                            + "of graal-api's AMQP account (chart: configure/write/read on graal.edge.*); PRECONDITION_FAILED → "
+                            + "a queue of the same name exists with other arguments: with a broker empty of pending messages, "
+                            + "rabbitmqctl delete_queue {} then restart graal-api (or a policy dead-letter-exchange={} / "
+                            + "dead-letter-routing-key={} / delivery-limit on that name).",
                     queue.getName(), queue.getArguments(), rootMessage(event.getThrowable()), queue.getName(), EVENTS_DLX, EVENTS_DLQ);
         }
     }
@@ -146,7 +147,7 @@ public class EdgeAmqpConfiguration {
         while (root != null && root.getCause() != null && root.getCause() != root) {
             root = root.getCause();
         }
-        return root == null ? "cause inconnue" : String.valueOf(root.getMessage());
+        return root == null ? "unknown cause" : String.valueOf(root.getMessage());
     }
 
     @Bean
@@ -158,7 +159,7 @@ public class EdgeAmqpConfiguration {
     public RabbitAdmin edgeRabbitAdmin(CachingConnectionFactory edgeConnectionFactory,
                                        @Value("${graal.edge.broker.auto-startup:true}") boolean autoStartup) {
         RabbitAdmin admin = new RabbitAdmin(edgeConnectionFactory);
-        // amq.topic est prédéclaré par le broker (un nom amq.* ne se déclare pas) : seules la file et la liaison.
+        // amq.topic is predeclared by the broker (an amq.* name is not declared): only the queue and the binding.
         admin.setIgnoreDeclarationExceptions(true);
         admin.setAutoStartup(autoStartup);
         return admin;
@@ -192,7 +193,8 @@ public class EdgeAmqpConfiguration {
         container.setQueueNames(EdgeSettings.EVENTS_QUEUE);
         container.setConcurrentConsumers(Math.max(1, concurrency));
         container.setPrefetchCount(25);
-        // Acquittement MANUEL (EdgeEventsListener) : reject(requeue) et non nack, seul compté par x-delivery-limit.
+        // MANUAL acknowledgement (EdgeEventsListener): reject(requeue) and not nack, the only one counted by
+        // x-delivery-limit.
         container.setAcknowledgeMode(org.springframework.amqp.core.AcknowledgeMode.MANUAL);
         container.setDefaultRequeueRejected(true);
         container.setMissingQueuesFatal(false);

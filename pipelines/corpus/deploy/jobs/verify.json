@@ -1,6 +1,6 @@
 {
   "name": "corpus-verify",
-  "description": "Compare les manifestes à GET /documents/stats ; échoue (code 3) en cas de dérive.",
+  "description": "Compares the manifests with GET /documents/stats; fails (code 3) on drift.",
   "timeout_seconds": 900,
   "max_retries": 0,
   "labels": {
@@ -18,23 +18,23 @@
     "project_dir": "pipelines/corpus",
     "python_path": "pipelines/corpus/src",
     "module": "graal_corpus.verify",
-    "docker_image": "registry.example.com/graal-runtime/corpus:<SHA_DU_COMMIT_DE_L_IMAGE>",
+    "docker_image": "registry.example.com/graal-runtime/corpus:<IMAGE_COMMIT_SHA>",
     "env": {
       "CORPUS_ECPHORIA_PROJECT": "kb",
       "CORPUS_MAX_RUNTIME_MINUTES": "45",
       "CORPUS_PUBLIC_AS_UNRESTRICTED": "0"
     },
     "connections": [
-      "<ID_CONNEXION_HTTP_DU_DEPOT_GIT>"
+      "<GIT_REPOSITORY_HTTP_CONNECTION_ID>"
     ],
     "connection_bindings": [
       {
-        "connection_id": "<ID_CONNEXION_S3_DU_CORPUS>",
+        "connection_id": "<CORPUS_S3_CONNECTION_ID>",
         "role": "destination",
         "prefix": "STORE"
       },
       {
-        "connection_id": "<ID_CONNEXION_DU_MAGASIN_ECPHORIA>",
+        "connection_id": "<ECPHORIA_STORE_CONNECTION_ID>",
         "role": "destination",
         "prefix": "ECPHORIA"
       }

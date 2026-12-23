@@ -1,7 +1,7 @@
 /* graal-corpus
    exit: 0
    tables: WORK.BACK, WORK.META, WORK.LISTE
-   construct: LIBNAME (écriture Parquet), attributs conservés, LIBNAME CLEAR
+   construct: LIBNAME (Parquet writing), attributes kept, LIBNAME CLEAR
 */
 libname perm 'entrepot';
 data perm.ventes(label='Ventes 2024');

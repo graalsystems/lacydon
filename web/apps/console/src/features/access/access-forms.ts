@@ -7,14 +7,14 @@ import type { ContractRoleAssignment } from '@/api/contract';
 import type { TokenKind } from './access-api';
 
 /**
- * Formulaires de l'aire **Accès et gouvernance** (lot L4) : jeton (assistant), octroi d'un rôle,
- * secret (création, définition, remplacement de la valeur), utilisateur, groupe, fournisseur
- * d'identité. Pur : schémas zod, `FieldSpec` et codage vers le contrat, testés par
- * `access-forms.test.ts`. Les messages génériques sont des clés de `patterns.form.errors`
- * (`required`, `invalid`, `tooLong`) ; les messages propres à un champ arrivent déjà traduits.
+ * Forms of the **Access and governance** area (lot L4): token (wizard), role grant,
+ * secret (creation, definition, value replacement), user, group, identity
+ * provider. Pure: zod schemas, `FieldSpec` and encoding to the contract, tested by
+ * `access-forms.test.ts`. Generic messages are keys of `patterns.form.errors`
+ * (`required`, `invalid`, `tooLong`); field-specific messages arrive already translated.
  *
- * Une valeur secrète (valeur d'un secret, mot de passe, `client_secret`) n'est JAMAIS rognée : un
- * espace en tête peut en faire partie.
+ * A secret value (value of a secret, password, `client_secret`) is NEVER trimmed: a
+ * leading space may be part of it.
  */
 export const NAME_MAX = 128;
 
@@ -27,15 +27,15 @@ const requiredName = z
   .refine((value) => text(value).length <= NAME_MAX, 'tooLong');
 const optional = z.unknown().optional();
 
-/** Ajoute `description` au corps seulement si elle n'est pas vide. */
+/** Adds `description` to the body only if it is not empty. */
 const withDescription = (values: FormValues) => {
   const description = text(values['description']);
   return description ? { description } : {};
 };
 
 /**
- * Objet COMPLET édité (`toJsonPatch` compare à l'original) : les clés non éditées restent, un champ
- * vidé est retiré — jamais mis à `''`.
+ * COMPLETE edited object (`toJsonPatch` compares with the original): unedited keys stay, an emptied
+ * field is removed — never set to `''`.
  */
 function edited(entry: Record<string, unknown>, values: FormValues, keys: readonly string[]) {
   const next: Record<string, unknown> = { ...entry };
@@ -62,12 +62,12 @@ const descriptionField = (t: TFunction, prefix: DescriptionPrefix): FieldSpec =>
   wide: true,
 });
 
-// --- octroi d'un rôle (affectation) -----------------------------------------------
+// --- role grant (assignment) -----------------------------------------------
 
 /**
- * Types de principal qu'on peut viser depuis la console. `client` est un jeton machine (identité ou
- * Application) : c'est le type que le RBAC du backend évalue pour un jeton `client_credentials`
- * (mesuré au chantier 11). `identity` n'ouvre aucun droit, on ne le propose donc pas.
+ * Principal types that can be targeted from the console. `client` is a machine token (identity or
+ * Application): it is the type the backend RBAC evaluates for a `client_credentials` token
+ * (measured in workstream 11). `identity` grants no permission, so we do not offer it.
  */
 export const GRANT_PRINCIPAL_TYPES = ['user', 'group', 'client'] as const;
 export type GrantPrincipalType = (typeof GRANT_PRINCIPAL_TYPES)[number];
@@ -79,8 +79,8 @@ const PRINCIPAL_FIELD: Record<GrantPrincipalType, string> = {
 };
 
 /**
- * Tout est vérifié dans UN raffinement : zod ne raffine pas un objet dont un champ a déjà échoué, et
- * l'utilisateur découvrirait sinon l'erreur du principal seulement après avoir choisi le rôle.
+ * Everything is checked in ONE refinement: zod does not refine an object one of whose fields already failed, and
+ * the user would otherwise discover the principal error only after choosing the role.
  */
 export const grantSchema = z
   .object({
@@ -137,7 +137,7 @@ export function grantFields(
   ];
 }
 
-/** Valeurs de l'octroi → corps `RoleAssignment` du contrat (`POST /assignments`). */
+/** Grant values → contract `RoleAssignment` body (`POST /assignments`). */
 export function toGrantPayload(
   resource: { type: string; id: string },
   values: FormValues,
@@ -152,22 +152,22 @@ export function toGrantPayload(
   };
 }
 
-// --- jeton (assistant) --------------------------------------------------------------
+// --- token (wizard) --------------------------------------------------------------
 
 export const TOKEN_KINDS = ['agent', 'api'] as const satisfies readonly TokenKind[];
 
 /**
- * Sortes qu'un utilisateur peut créer. Un jeton API personnel est ouvert à TOUT utilisateur :
- * `ApplicationManager#createApplication` ne vérifie aucun droit, il rattache l'Application à son
- * créateur (et le legacy l'offrait à chacun, menu utilisateur › « Personal access tokens »). Un jeton
- * d'agent crée une identité du TENANT : il demande `/identity/create`. Sans elle, l'assistant ne
- * propose que le jeton API — il ne se ferme pas.
+ * Kinds a user can create. A personal API token is open to ANY user:
+ * `ApplicationManager#createApplication` checks no permission, it attaches the Application to its
+ * creator (and the legacy offered it to everyone, user menu › "Personal access tokens"). An agent
+ * token creates a TENANT identity: it requires `/identity/create`. Without it, the wizard only
+ * offers the API token — it does not close.
  */
 export function tokenKindsFor(canCreateAgent: boolean): readonly TokenKind[] {
   return canCreateAgent ? TOKEN_KINDS : ['api'];
 }
 
-/** Seule une sorte OFFERTE passe : un agent n'est pas accepté quand il n'est pas proposé. */
+/** Only an OFFERED kind passes: an agent is not accepted when it is not offered. */
 export const tokenKindSchemaFor = (kinds: readonly TokenKind[]) =>
   z.object({
     kind: z.custom<TokenKind>((value) => kinds.some((kind) => kind === value), 'required'),
@@ -177,7 +177,7 @@ export const tokenKindSchema = tokenKindSchemaFor(TOKEN_KINDS);
 
 export const tokenIdentitySchema = z.object({ name: requiredName, description: optional });
 
-/** Un jeton d'agent n'a AUCUN droit sans affectation : projet et rôle sont exigés pour lui seul. */
+/** An agent token has NO permission without an assignment: project and role are required for it alone. */
 export const tokenRightsSchema = z
   .object({ kind: z.enum(TOKEN_KINDS).optional(), projectId: optional, roleId: optional })
   .superRefine((values, context) => {
@@ -186,7 +186,7 @@ export const tokenRightsSchema = z
       if (!nonEmpty(values[field])) context.addIssue({ code: 'custom', path: [field], message: 'required' });
   });
 
-/** La première sorte offerte est présélectionnée : l'agent quand il est permis, sinon le jeton API. */
+/** The first offered kind is preselected: the agent when permitted, otherwise the API token. */
 export function tokenDefaults(kinds: readonly TokenKind[] = TOKEN_KINDS): FormValues {
   return { kind: kinds[0] ?? 'api', name: '', description: '', projectId: '', roleId: '' };
 }
@@ -244,14 +244,14 @@ export function tokenRightsFields(t: TFunction, projects: FieldOption[], roles: 
 
 export const tokenKindOf = (values: FormValues): TokenKind => (values['kind'] === 'api' ? 'api' : 'agent');
 
-/** Corps `Identity` / `Application` : les deux ne portent que `name` et `description` à la création. */
+/** `Identity` / `Application` body: both only carry `name` and `description` at creation. */
 export function toTokenPayload(values: FormValues): { name: string; description?: string } {
   return { name: text(values['name']), ...withDescription(values) };
 }
 
 /**
- * L'affectation qui borne un jeton d'agent à un projet : `principal_type = client`,
- * `principal_id` = l'identifiant du client Keycloak (l'`id` de l'identité). Aucune pour un jeton API.
+ * The assignment that bounds an agent token to a project: `principal_type = client`,
+ * `principal_id` = the Keycloak client id (the identity's `id`). None for an API token.
  */
 export function toTokenGrant(values: FormValues, clientId: string): ContractRoleAssignment | undefined {
   if (tokenKindOf(values) !== 'agent' || !clientId) return undefined;
@@ -264,7 +264,7 @@ export function toTokenGrant(values: FormValues, clientId: string): ContractRole
   };
 }
 
-/** Définition d'un jeton d'agent (`PATCH /identities/{id}`) : nom et description. */
+/** Definition of an agent token (`PATCH /identities/{id}`): name and description. */
 export const tokenEditSchema = tokenIdentitySchema;
 export const toTokenEditPayload = (entry: Record<string, unknown>, values: FormValues) =>
   edited(entry, values, ['name', 'description']);
@@ -272,11 +272,11 @@ export const toTokenEditPayload = (entry: Record<string, unknown>, values: FormV
 // --- secrets ------------------------------------------------------------------------
 
 /**
- * Le nom d'un secret est la CLÉ que lit un job (`unseal.properties.ftl` : `${secret.name}=${secret.data}`) :
- * ni espace, ni `=`, ni `:`, sinon le fichier de propriétés est faux.
+ * The name of a secret is the KEY a job reads (`unseal.properties.ftl`: `${secret.name}=${secret.data}`):
+ * no space, no `=`, no `:`, otherwise the properties file is wrong.
  */
 export const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_.-]*$/u;
-/** Une ligne par secret dans ce même fichier : une valeur sur plusieurs lignes le casserait. */
+/** One line per secret in this same file: a multi-line value would break it. */
 const SINGLE_LINE = /^[^\r\n]*$/u;
 
 const secretName = requiredName.refine((value) => SECRET_NAME.test(text(value)), 'invalid');
@@ -316,7 +316,7 @@ export function secretValueFields(t: TFunction, label: 'value' | 'newValue'): Fi
   ];
 }
 
-/** Création : la valeur part dans `data`, telle que saisie (jamais rognée). */
+/** Creation: the value goes in `data`, as typed (never trimmed). */
 export function toSecretCreatePayload(values: FormValues): {
   name: string;
   data: string;
@@ -328,17 +328,17 @@ export function toSecretCreatePayload(values: FormValues): {
 export const toSecretEditPayload = (entry: Record<string, unknown>, values: FormValues) =>
   edited(entry, values, ['name', 'description']);
 
-/** Remplacer la valeur : un seul `replace /data`. L'ancienne valeur n'est jamais lue. */
+/** Replace the value: a single `replace /data`. The old value is never read. */
 export const toSecretRotatePatch = (values: FormValues): JsonPatchOperation[] => [
   { op: 'replace', path: '/data', value: raw(values['value']) },
 ];
 
-// --- utilisateurs -------------------------------------------------------------------
+// --- users -------------------------------------------------------------------
 
-/** Identifiant Keycloak : minuscules, chiffres, `.`, `_`, `-` (Keycloak met les logins en minuscules). */
+/** Keycloak login: lowercase, digits, `.`, `_`, `-` (Keycloak lowercases logins). */
 export const USERNAME = /^[a-z0-9][a-z0-9._-]{1,62}$/u;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
-/** Longueur minimale d'un mot de passe initial (recommandation ANSSI : 12 caractères et plus). */
+/** Minimum length of an initial password (ANSSI recommendation: 12 characters and more). */
 export const PASSWORD_MIN = 12;
 
 export function memberCreateSchema(t: TFunction) {
@@ -387,7 +387,7 @@ export function memberFields(t: TFunction, mode: 'create' | 'edit'): FieldSpec[]
       kind: 'text',
       label: t('access.members.fields.email'),
       required: true,
-      placeholder: 'prenom.nom@exemple.fr',
+      placeholder: 'first.last@example.com',
       wide: mode === 'edit',
     },
   ];
@@ -428,7 +428,7 @@ export function toMemberCreatePayload(values: FormValues) {
 export const toMemberEditPayload = (entry: Record<string, unknown>, values: FormValues) =>
   edited(entry, values, ['firstname', 'lastname', 'email', 'description']);
 
-// --- groupes ------------------------------------------------------------------------
+// --- groups ------------------------------------------------------------------------
 
 export const groupSchema = z.object({ name: requiredName, description: optional });
 
@@ -451,23 +451,23 @@ export const toGroupPayload = (values: FormValues) => ({
   ...withDescription(values),
 });
 
-// --- fournisseurs d'identité --------------------------------------------------------
+// --- identity providers --------------------------------------------------------
 
 /**
- * Types de fournisseur que le backend sait créer dans le realm Keycloak du locataire (F8.8,
- * 2026-10-10, `IdentityProviderTypes.java`) — et ce que chacun exige :
+ * Provider types the backend can create in the tenant's Keycloak realm (F8.8,
+ * 2026-10-10, `IdentityProviderTypes.java`) — and what each one requires:
  *
- * | Famille     | Types                                               | Exige                                                                   |
+ * | Family      | Types                                               | Requires                                                                |
  * | ----------- | --------------------------------------------------- | ----------------------------------------------------------------------- |
  * | `social`    | google, github, gitlab, microsoft, linkedin-oidc    | `client_id`, `client_secret`                                            |
- * | `oidc`      | oidc, keycloak-oidc                                 | les deux, et `discovery_url` OU `authorization_url` + `token_url`       |
- * | `saml`      | saml                                                | `metadata_url` OU `sso_url` + `entity_id`                               |
- * | `directory` | ldap, active-directory (fédération en lecture seule) | `connection_url` (ldap:// ou ldaps://), `users_dn` ; DN de liaison et mot de passe ENSEMBLE ou pas du tout |
+ * | `oidc`      | oidc, keycloak-oidc                                 | both, and `discovery_url` OR `authorization_url` + `token_url`          |
+ * | `saml`      | saml                                                | `metadata_url` OR `sso_url` + `entity_id`                               |
+ * | `directory` | ldap, active-directory (read-only federation)       | `connection_url` (ldap:// or ldaps://), `users_dn`; bind DN and password TOGETHER or not at all |
  *
- * La configuration propre au type part dans `metadata`, sous les clés EXACTES du backend (une clé
- * inconnue est refusée en 400 `IDENTITY_PROVIDER_INVALID`) ; `client_id` porte l'identifiant client
- * OIDC ou le DN de liaison, `client_secret` le secret client ou le mot de passe de liaison (écriture
- * seule, jamais relu). Bitbucket (liste du legacy) n'est plus proposé : le backend le refuse.
+ * The type-specific configuration goes in `metadata`, under the EXACT backend keys (an unknown
+ * key is refused with 400 `IDENTITY_PROVIDER_INVALID`); `client_id` carries the OIDC client
+ * id or the bind DN, `client_secret` the client secret or the bind password (write
+ * only, never read back). Bitbucket (legacy list) is no longer offered: the backend refuses it.
  */
 export const IDENTITY_PROVIDER_TYPES = [
   'microsoft',
@@ -493,7 +493,7 @@ export function identityProviderFamily(type: unknown): IdentityProviderFamily {
   return 'social';
 }
 
-/** Champ du formulaire → clé de `metadata`, par famille (clés EXACTES du backend). */
+/** Form field → `metadata` key, per family (EXACT backend keys). */
 export const IDENTITY_PROVIDER_METADATA: Record<
   Exclude<IdentityProviderFamily, 'social'>,
   Record<string, string>
@@ -567,7 +567,7 @@ type IdentityProviderFieldKey =
 export const SAML_PRINCIPAL_TYPES = ['SUBJECT', 'ATTRIBUTE', 'FRIENDLY_ATTRIBUTE'] as const;
 export const LDAP_SEARCH_SCOPES = ['subtree', 'one'] as const;
 
-/** URL absolue d'un des schémas donnés, sans identifiants (comme `IdentityProviderTypes#urls`). */
+/** Absolute URL of one of the given schemes, without credentials (like `IdentityProviderTypes#urls`). */
 function isUrl(value: unknown, schemes: readonly string[]): boolean {
   try {
     const url = new URL(text(value));
@@ -585,9 +585,9 @@ const HTTP = ['https', 'http'] as const;
 const LDAP = ['ldap', 'ldaps'] as const;
 
 /**
- * Le schéma d'un fournisseur. En ÉDITION, les secrets ne sont pas exigés (vide = garder celui en
- * place, le backend ne le relit jamais) et un type hors liste (fournisseur d'avant F8.8) passe : il ne
- * se change pas en place.
+ * The schema of a provider. When EDITING, secrets are not required (empty = keep the current
+ * one, the backend never reads it back) and a type outside the list (provider from before F8.8) passes: it is not
+ * changed in place.
  */
 const identityProviderSchema = (mode: 'create' | 'edit') =>
   z
@@ -635,8 +635,8 @@ const identityProviderSchema = (mode: 'create' | 'edit') =>
         if (!nonEmpty(values['connectionUrl'])) issue('connectionUrl', 'required');
         else url('connectionUrl', LDAP);
         if (!nonEmpty(values['usersDn'])) issue('usersDn', 'required');
-        // DN de liaison et mot de passe vont ENSEMBLE (sans eux : liaison anonyme). En édition, le mot
-        // de passe en place n'est pas connu de la console : seul un mot de passe sans DN est refusé.
+        // Bind DN and password go TOGETHER (without them: anonymous bind). When editing, the current
+        // password is not known to the console: only a password without a DN is refused.
         const dn = nonEmpty(values['bindDn']);
         const credential = raw(values['bindCredential']) !== '';
         if (creating && dn && !credential) issue('bindCredential', 'required');
@@ -650,7 +650,7 @@ export const identityProviderEditSchema = identityProviderSchema('edit');
 const usesPrincipalAttribute = (values: Record<string, unknown>) =>
   values['principalType'] === 'ATTRIBUTE' || values['principalType'] === 'FRIENDLY_ATTRIBUTE';
 
-/** Valeurs initiales du formulaire de création : tous les champs de toutes les familles. */
+/** Initial values of the creation form: all fields of all families. */
 export const identityProviderDefaults = (): FormValues => ({
   name: '',
   description: '',
@@ -681,8 +681,8 @@ const when =
     families.includes(identityProviderFamily(values['type']));
 
 /**
- * Les champs du formulaire. En édition, le type est figé (le backend refuse de le changer) : seuls
- * les champs de SA famille sont proposés, secrets facultatifs (vide = inchangé).
+ * The form fields. When editing, the type is frozen (the backend refuses to change it): only
+ * the fields of ITS family are offered, secrets optional (empty = unchanged).
  */
 export function identityProviderFields(t: TFunction, mode: 'create' | 'edit', type?: string): FieldSpec[] {
   const labels: FieldSpec[] = [
@@ -707,9 +707,9 @@ export function identityProviderFields(t: TFunction, mode: 'create' | 'edit', ty
         .filter((field) => !field.visibleWhen || field.visibleWhen({ ...EDIT_PROBE, type }))
         .map((field) => ({
           ...field,
-          // Un secret ne se relit pas : vide = garder celui en place.
+          // A secret is not read back: empty = keep the current one.
           ...(field.kind === 'secret' ? { required: false, description: f('secretKeepHelp') } : {}),
-          // Le reste de la famille reste conditionnel (attribut SAML selon l'identifiant choisi).
+          // The rest of the family stays conditional (SAML attribute according to the chosen identifier).
           ...(field.name === 'principalAttribute' ? {} : { visibleWhen: undefined }),
         }))
         .filter((field) => family !== 'social' || field.name === 'clientId' || field.name === 'clientSecret'),
@@ -733,7 +733,7 @@ export function identityProviderFields(t: TFunction, mode: 'create' | 'edit', ty
   ];
 }
 
-/** Valeur de sondage : `principalAttribute` est de la famille SAML quel que soit l'identifiant. */
+/** Probe value: `principalAttribute` belongs to the SAML family whatever the identifier. */
 const EDIT_PROBE = { principalType: 'ATTRIBUTE' };
 
 function identityProviderSpecificFields(
@@ -741,7 +741,7 @@ function identityProviderSpecificFields(
   f: (key: IdentityProviderFieldKey) => string,
 ): FieldSpec[] {
   return [
-    // Social et OIDC : l'application déclarée chez le fournisseur.
+    // Social and OIDC: the application declared at the provider.
     {
       name: 'clientId',
       kind: 'text',
@@ -758,7 +758,7 @@ function identityProviderSpecificFields(
       required: true,
       visibleWhen: when('social', 'oidc'),
     },
-    // OIDC générique : la découverte, ou les deux URL.
+    // Generic OIDC: discovery, or both URLs.
     {
       name: 'discoveryUrl',
       kind: 'text',
@@ -782,7 +782,7 @@ function identityProviderSpecificFields(
       placeholder: 'https://idp.example.org/token',
       visibleWhen: when('oidc'),
     },
-    // SAML 2.0 : le descripteur de l'IdP, ou son point SSO et son entité.
+    // SAML 2.0: the IdP descriptor, or its SSO endpoint and its entity.
     {
       name: 'metadataUrl',
       kind: 'text',
@@ -843,7 +843,7 @@ function identityProviderSpecificFields(
       placeholder: 'uid',
       visibleWhen: (values) => when('saml')(values) && usesPrincipalAttribute(values),
     },
-    // LDAP / Active Directory : fédération d'utilisateurs, en lecture seule.
+    // LDAP / Active Directory: user federation, read-only.
     {
       name: 'connectionUrl',
       kind: 'text',
@@ -900,10 +900,10 @@ function identityProviderSpecificFields(
 }
 
 /**
- * Le corps de `POST /identity-providers` : seuls les champs de la famille du type choisi partent
- * (un champ saisi puis masqué par un changement de type ne fuit pas dans `metadata`, où il serait
- * refusé), sous les clés exactes du backend ; une valeur vide n'est pas envoyée. Un secret n'est
- * JAMAIS rogné ; un certificat garde ses retours à la ligne.
+ * The body of `POST /identity-providers`: only the fields of the chosen type's family are sent
+ * (a field typed then hidden by a type change does not leak into `metadata`, where it would be
+ * refused), under the exact backend keys; an empty value is not sent. A secret is
+ * NEVER trimmed; a certificate keeps its line breaks.
  */
 export function toIdentityProviderCreatePayload(values: FormValues) {
   const type = asIdentityProviderType(values['type']) ?? 'microsoft';
@@ -929,7 +929,7 @@ export function toIdentityProviderCreatePayload(values: FormValues) {
   };
 }
 
-/** Valeurs initiales de l'édition : nom, description, type figé, et la configuration en place. */
+/** Initial values of editing: name, description, frozen type, and the current configuration. */
 export function identityProviderEditValues(provider: {
   name?: string;
   description?: string;
@@ -944,7 +944,7 @@ export function identityProviderEditValues(provider: {
     type: provider.type ?? '',
   };
   if (family === 'saml') {
-    // SAML n'a ni identifiant ni secret client.
+    // SAML has neither client id nor client secret.
   } else if (family === 'directory') {
     values['bindDn'] = provider.client_id ?? '';
     values['bindCredential'] = '';
@@ -961,10 +961,10 @@ export function identityProviderEditValues(provider: {
 }
 
 /**
- * L'objet COMPLET édité (`toJsonPatch` le compare à l'original) : seuls les champs PRÉSENTS dans le
- * formulaire sont touchés — une clé de `metadata` que la console ne connaît pas reste en place, un
- * champ vidé la retire. Un secret saisi est posé (`client_secret`, écriture seule : le backend le
- * reporte à Keycloak) ; vide, il n'apparaît pas dans le patch.
+ * The COMPLETE edited object (`toJsonPatch` compares it with the original): only the fields PRESENT in the
+ * form are touched — a `metadata` key the console does not know stays in place, an
+ * emptied field removes it. A typed secret is set (`client_secret`, write only: the backend
+ * forwards it to Keycloak); empty, it does not appear in the patch.
  */
 export function toIdentityProviderEditPayload(entry: Record<string, unknown>, values: FormValues) {
   const next = edited(entry, values, ['name', 'description']);

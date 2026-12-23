@@ -12,15 +12,15 @@ package graal.systems.ai;
 import java.time.Instant;
 
 /**
- * Un serveur de modèles compatible OpenAI (vLLM, Ollama, llama.cpp, TGI…) déclaré par un locataire,
- * ou celui de la plateforme ({@link #platform()}, composant {@code llm} du chart, jamais en base).
+ * An OpenAI-compatible model server (vLLM, Ollama, llama.cpp, TGI…) declared by a tenant,
+ * or the platform's ({@link #platform()}, {@code llm} component of the chart, never in the database).
  *
- * @param apiKey la clé de l'amont, SCELLÉE par le coffre des locataires (ADR 0015) ; jamais rendue
+ * @param apiKey the upstream key, SEALED by the tenant vault (ADR 0015); never returned
  */
 public record LlmProvider(String id, String tenantId, String name, String kind, String baseUrl, String apiKey,
                           boolean enabled, String description, Instant created, Instant updated, boolean platform) {
 
-    /** Identifiant réservé du fournisseur de plateforme. */
+    /** Reserved identifier of the platform provider. */
     public static final String PLATFORM_ID = "platform";
 
     public LlmProvider withApiKey(String sealed) {

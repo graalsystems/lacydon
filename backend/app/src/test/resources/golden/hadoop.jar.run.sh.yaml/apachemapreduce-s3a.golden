@@ -18,15 +18,15 @@ data:
     if [ -f /workspace/secrets/unseal.properties ]; then
       COUNT=0
       while IFS= read -r LINE || [ -n "$LINE" ]; do
-        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
-        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        # A line without an equals sign (continuation of a value with a line break) is not an entry: without this
+        # guardrail, it became the variable NAME=NAME (the whole line served as name AND value).
         case "$LINE" in *=*) ;; *) continue ;; esac
         NAME=${LINE%%=*}
         case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
         export "$NAME=${LINE#*=}"
         COUNT=$((COUNT + 1))
       done < /workspace/secrets/unseal.properties
-      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+      echo "$COUNT job secret(s) exposed as environment variables"
     fi
     if [ -d /var/run/graal-connection-tokens ]; then
       for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
@@ -46,7 +46,7 @@ data:
     mkdir -p /tmp/graal-hadoop-conf
     cp -R /opt/hadoop/etc/hadoop/. /tmp/graal-hadoop-conf/
     {
-      printf '%s\n' '<?xml version="1.0"?>' '<!-- Rendu par graal : S3A du run, sans identifiant (Secret du run, environnement). -->' '<configuration>'
+      printf '%s\n' '<?xml version="1.0"?>' '<!-- Rendered by graal: S3A settings of the run, without credentials (Secret of the run, environment). -->' '<configuration>'
       printf '  <property><name>%s</name><value>%s</value></property>\n' 'fs.s3a.endpoint' 'http://10.0.40.10:7480'
       printf '  <property><name>%s</name><value>%s</value></property>\n' 'fs.s3a.connection.ssl.enabled' 'false'
       printf '  <property><name>%s</name><value>%s</value></property>\n' 'fs.s3a.endpoint.region' 'us-east-1'
@@ -59,9 +59,9 @@ data:
     } > /tmp/graal-hadoop-conf/core-site.xml
     export HADOOP_CONF_DIR=/tmp/graal-hadoop-conf
     if [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ]; then
-      echo "S3A : identifiants du bucket du run présents (Secret du run), endpoint "'http://10.0.40.10:7480'
+      echo "S3A: credentials of the run's bucket present (run's Secret), endpoint "'http://10.0.40.10:7480'
     else
-      echo "S3A : identifiants du bucket ABSENTS de l'environnement — les chemins s3a:// seront refusés" >&2
+      echo "S3A: bucket credentials ABSENT from the environment — s3a:// paths will be refused" >&2
     fi
     export HADOOP_CLASSPATH="${HADOOP_CLASSPATH:+$HADOOP_CLASSPATH:}"'/workspace/lib/extra.jar'
     GRAAL_RE_RUNNING='Running job: (job_[A-Za-z0-9_]+)'
@@ -84,7 +84,7 @@ data:
         if [[ -n "$GRAAL_JOB_ID" && "$line" =~ $GRAAL_RE_COUNTERS ]]; then
           GRAAL_IN_COUNTERS=1
         elif [[ "$line" =~ $GRAAL_RE_RUNNING ]]; then
-          graal_hadoop_job_fin
+          graal_hadoop_job_end
           GRAAL_JOB_ID=${BASH_REMATCH[1]}
           GRAAL_JOB_STATE=running
         elif [[ "$line" =~ $GRAAL_RE_SUCCEEDED ]]; then
@@ -115,9 +115,9 @@ data:
           fi
         fi
       done
-      graal_hadoop_job_fin
+      graal_hadoop_job_end
     }
-    graal_hadoop_job_fin() {
+    graal_hadoop_job_end() {
       if [ -n "$GRAAL_JOB_ID" ]; then
         GRAAL_JOBS="${GRAAL_JOBS:+$GRAAL_JOBS,}{\"id\":\"$GRAAL_JOB_ID\",\"state\":\"$GRAAL_JOB_STATE\",\"counters\":{$GRAAL_JOB_COUNTERS}}"
       fi

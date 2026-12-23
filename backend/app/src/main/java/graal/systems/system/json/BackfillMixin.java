@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
 
-/** Le JSON d'un backfill (contrat, schéma {@code Backfill}), en snake_case comme le reste. */
+/** The JSON of a backfill (contract, {@code Backfill} schema), in snake_case like the rest. */
 public abstract class BackfillMixin {
 
     @JsonProperty(value = "kind", access = JsonProperty.Access.READ_ONLY)

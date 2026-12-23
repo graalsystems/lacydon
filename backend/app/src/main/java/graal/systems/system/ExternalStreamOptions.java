@@ -19,8 +19,8 @@ import lombok.Setter;
 public abstract class ExternalStreamOptions extends StreamOptions {
     private String host;
     private Integer port;
-    // Pas de champ `type` (2026-10-03) : c'est le discriminant polymorphe de StreamOptions
-    // (@JsonTypeInfo property = "type"). Le champ homonyme, jamais lu (le pilote se choisit par
-    // instanceof, ExternalJdbc), s'écrivait APRÈS le discriminant, à null : un aller-retour JSON
-    // perdait le type, et tout PATCH d'un entrepôt externe sortait en 500 (InvalidTypeIdException).
+    // No `type` field (2026-10-03): it is the polymorphic discriminator of StreamOptions
+    // (@JsonTypeInfo property = "type"). The field of the same name, never read (the driver is chosen by
+    // instanceof, ExternalJdbc), was written AFTER the discriminator, as null: a JSON round trip
+    // lost the type, and every PATCH of an external warehouse came out as 500 (InvalidTypeIdException).
 }

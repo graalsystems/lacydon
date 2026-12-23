@@ -16,8 +16,8 @@ import graal.systems.meta.port.MetaManagerInputPort;
 import graal.systems.meta.port.TenantManagerInputPort;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-// Dette 13 : le gestionnaire des InternalException est UNIQUE (app.errors) ; il venait avant
-// d'une copie dans le paquet api de chaque module, que le contexte de tranche ramassait.
+// Debt 13: the InternalException handler is UNIQUE (app.errors); it used to come
+// from a copy in each module's api package, which the slice context picked up.
 @org.springframework.context.annotation.Import(graal.systems.app.errors.InternalErrorWebExceptionHandler.class)
 public abstract class BaseHandlerTests {
 

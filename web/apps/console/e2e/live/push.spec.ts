@@ -3,18 +3,16 @@ import { expect, test } from '@playwright/test';
 import { ensureShots, LIVE, ORIGIN, shoot, signInLive, TENANT, watchConsole } from './live';
 
 /**
- * Le websocket `/push` en vrai (dette 16) : après la connexion, la console ouvre
- * `ws(s)://<origine>/push?tenant=<t>` avec les sous-protocoles `graal.push.v1` et
- * `graal.bearer.<jeton>`, le serveur l'accepte (aucune fermeture), et l'interrogation de
- * `GET /notifications` toutes les 4 s s'arrête tant qu'il est ouvert.
+ * The `/push` websocket for real (debt 16): after sign-in, the console opens
+ * `ws(s)://<origin>/push?tenant=<t>` with the subprotocols `graal.push.v1` and
+ * `graal.bearer.<token>`, the server accepts it (no closing), and the polling of
+ * `GET /notifications` every 4 s stops while it is open.
  */
-test.skip(!LIVE, 'GRAAL_KC_PASSWORD absent : smoke live sauté');
+test.skip(!LIVE, 'GRAAL_KC_PASSWORD not set: live smoke test skipped');
 
 test.beforeAll(ensureShots);
 
-test('notifications : websocket /push ouvert, plus d’interrogation de GET /notifications', async ({
-  page,
-}) => {
+test('notifications: /push websocket open, no more polling of GET /notifications', async ({ page }) => {
   const { errors } = watchConsole(page);
   const sockets: { url: string; closed: boolean }[] = [];
   page.on('websocket', (socket) => {
@@ -33,11 +31,11 @@ test('notifications : websocket /push ouvert, plus d’interrogation de GET /not
   await signInLive(page, `/${TENANT}/overview`);
 
   await expect.poll(() => sockets.length, { timeout: 15_000 }).toBeGreaterThan(0);
-  // Laisser à l'ouverture le temps de couper l'interrogation, puis compter sur trois périodes.
+  // Give the opening time to cut the polling, then count over three periods.
   await page.waitForTimeout(3_000);
-  // Le DERNIER websocket : la console peut rouvrir `/push` juste après la connexion (mesuré sur dev
-  // le 2026-10-15 : un premier socket fermé après ~130 ms, un second qui reste ouvert). Le prendre
-  // dès le premier `expect.poll` confondait cette réouverture avec une fermeture par le serveur.
+  // The LAST websocket: the console may reopen `/push` right after sign-in (measured on dev
+  // on 2026-10-15: a first socket closed after ~130 ms, a second one that stays open). Taking it
+  // at the first `expect.poll` confused this reopening with a closing by the server.
   const socket = sockets.at(-1)!;
   expect(socket.url).toBe(`${ORIGIN.replace(/^http/u, 'ws')}/push?tenant=${TENANT}`);
   expect(socket.url).not.toContain('token');

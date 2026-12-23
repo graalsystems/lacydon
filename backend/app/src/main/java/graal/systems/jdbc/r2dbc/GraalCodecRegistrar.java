@@ -21,18 +21,18 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 
 /**
- * Enregistre {@link GraalInstantCodec} en tête du registre, devant le codec {@link java.time.Instant}
- * natif de r2dbc-postgresql.
+ * Registers {@link GraalInstantCodec} at the head of the registry, before the native {@link java.time.Instant}
+ * codec of r2dbc-postgresql.
  * <p>
- * Découvert automatiquement par {@code ServiceLoader} (voir
- * {@code META-INF/services/io.r2dbc.postgresql.extension.Extension}) : l'auto-détection des
- * extensions est active par défaut, y compris quand la {@code ConnectionFactory} est construite à
- * partir d'une URL R2DBC par Spring Boot.
+ * Discovered automatically by {@code ServiceLoader} (see
+ * {@code META-INF/services/io.r2dbc.postgresql.extension.Extension}): auto-detection of
+ * extensions is active by default, including when the {@code ConnectionFactory} is built from
+ * an R2DBC URL by Spring Boot.
  * <p>
- * Le fuseau utilisé au décodage est <strong>UTC, fixe</strong> (ADR 0031, étape 1, 2026-10-03) :
- * le codec écrit en UTC, il relit en UTC. Avant, {@link ZoneId#systemDefault()} : juste sous
- * {@code GraalApplication.main()} (qui force l'UTC), décalé d'une à deux heures hors de lui — tests
- * unitaires sous surefire, contexte démarré par {@code application()}, poste en {@code Europe/Paris}.
+ * The time zone used when decoding is <strong>UTC, fixed</strong> (ADR 0031, step 1, 2026-10-03):
+ * the codec writes in UTC, it reads back in UTC. Before, {@link ZoneId#systemDefault()}: right under
+ * {@code GraalApplication.main()} (which forces UTC), shifted by one or two hours outside it — unit
+ * tests under surefire, context started by {@code application()}, workstation in {@code Europe/Paris}.
  */
 public final class GraalCodecRegistrar implements CodecRegistrar {
 

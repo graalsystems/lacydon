@@ -5,12 +5,12 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-24-infrastructure-trusted.xml">
 
-    <!-- 2026-10-24 (revue sécurité de l'infrastructure par kubeconfig, ADR 0025) : une infrastructure dont la
-         cible (kubeconfig, namespace, contexte, mode) a été écrite par un NON-administrateur de la plateforme
-         vise un cluster contrôlé par le locataire : `trusted = false`, et aucun secret de la plateforme ni du
-         locataire n'y part. Les lignes existantes ont toutes été écrites sous l'ancienne règle (kubeconfig
-         réservé à la plateforme) : `true` par défaut. Colonne ADDITIVE, jamais lue d'un corps de requête ;
-         rollback : la supprimer. -->
+    <!-- 2026-10-24 (security review of infrastructure by kubeconfig, ADR 0025): an infrastructure whose
+         target (kubeconfig, namespace, context, mode) was written by someone who is NOT a platform
+         administrator targets a cluster controlled by the tenant: `trusted = false`, and no secret of the
+         platform or of the tenant goes there. Existing rows were all written under the old rule (kubeconfig
+         reserved to the platform): `true` by default. ADDITIVE column, never read from a request body;
+         rollback: drop it. -->
     <changeSet author="graal" id="2026-10-24-infrastructure-trusted-1-column">
         <preConditions onFail="MARK_RAN">
             <not>

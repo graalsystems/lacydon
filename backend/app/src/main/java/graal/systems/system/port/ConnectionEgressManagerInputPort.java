@@ -13,12 +13,12 @@ import graal.systems.core.Tenant;
 import graal.systems.system.ConnectionEgressFlow;
 import reactor.core.publisher.Flux;
 
-/** {@code GET /connections/egress-flows} : les flux sortants ouverts par les connexions du locataire (2026-11-06). */
+/** {@code GET /connections/egress-flows}: the outbound flows opened by the tenant's connections (2026-11-06). */
 public interface ConnectionEgressManagerInputPort {
 
     /**
-     * Une ligne par connexion d'un projet que l'appelant LIT ({@code /project/read}), tous projets confondus ; les
-     * jobs qu'elle nomme sont ceux qu'il lit aussi ({@code /job/read} sur le job ou son projet).
+     * One row per connection of a project the caller READS ({@code /project/read}), all projects combined; the
+     * jobs it names are those they also read ({@code /job/read} on the job or its project).
      */
     Flux<ConnectionEgressFlow> findEgressFlows(Tenant tenant);
 }

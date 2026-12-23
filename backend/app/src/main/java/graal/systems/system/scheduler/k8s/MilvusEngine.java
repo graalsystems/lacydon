@@ -24,35 +24,36 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Milvus 2.5 STANDALONE (Apache 2.0), magasin géré de vecteurs (ADR 0120, lot 8) : UNE réplique (la politique et la
- * capacité imposent max = 1), etcd EMBARQUÉ (écoute sur la boucle locale du pod) et stockage LOCAL sur le volume ; le
- * mode distribué (etcd ×3, stockage objet, file de messages) est hors v1.
+ * Milvus 2.5 STANDALONE (Apache 2.0), managed vector store (ADR 0120, lot 8): ONE replica (policy and capacity
+ * require max = 1), EMBEDDED etcd (listening on the pod loopback) and LOCAL storage on the volume;
+ * distributed mode (etcd ×3, object storage, message queue) is out of v1.
  *
- * <p>Authentification ({@code common.security.authorizationEnabled}) : {@code root} = administration (mot de passe
- * tiré par graal-api, {@code common.security.defaultRootPassword}, appliqué au PREMIER démarrage ; secret TENU, remis à
- * personne), {@code graal_rw} (privilèges {@code DatabaseAdmin} + {@code CollectionAdmin} : créer, écrire, supprimer des
- * collections ; secret tenu) et {@code graal_ro} ({@code DatabaseReadOnly} + {@code CollectionReadOnly} ; secret tenu,
- * {@code /datastore/read}), posés et réalignés par le conteneur {@code accounts} (REST v2, curl de l'image). TLS à sens unique
- * ({@code tlsMode 1}) sur le certificat du magasin, gRPC 19530 et REST v2 sur un port DISTINCT, 19560 (sur le port
- * partagé, Milvus 2.5 refuse tout TLS : « tls mode must be 0 »).</p>
+ * <p>Authentication ({@code common.security.authorizationEnabled}): {@code root} = administration (password
+ * drawn by graal-api, {@code common.security.defaultRootPassword}, applied at the FIRST start; HELD secret,
+ * handed to no one), {@code graal_rw} (privileges {@code DatabaseAdmin} + {@code CollectionAdmin}: create,
+ * write, delete collections; held secret) and {@code graal_ro} ({@code DatabaseReadOnly} + {@code
+ * CollectionReadOnly}; held secret, {@code /datastore/read}), set and realigned by the {@code accounts}
+ * container (REST v2, the image's curl). One-way TLS ({@code tlsMode 1}) on the store's certificate, gRPC 19530
+ * and REST v2 on a DISTINCT port, 19560 (on the shared port, Milvus 2.5 refuses any TLS: "tls mode must be
+ * 0").</p>
  *
- * <p><b>Non-root, mais avec le groupe 0</b> : l'image officielle tourne en root, et ses dossiers {@code /milvus/lib} et
- * {@code /milvus/configs} sont {@code drwxrwxr--} (root:root) — un uid quelconque ne les traverse pas
- * (« exec: milvus: Permission denied », mesuré). Le pod tourne en uid/gid 1000 avec le groupe SUPPLÉMENTAIRE 0
- * ({@code supplementalGroups: [0]}) : compatible PSA restricted (runAsNonRoot, capacités retirées, seccomp
- * RuntimeDefault, racine en lecture seule). Kyverno, à la lecture des politiques de la plateforme
- * de l'exploitant (2026-11-16) : aucune règle ne porte sur
- * {@code supplementalGroups} ({@code tenant-guardrails} : images Harbor, privileged, espaces de l'hôte) ; pas encore
- * créé sur dev. Une image dérivée sans ce groupe est l'alternative (ADR 0120 §3).</p>
+ * <p><b>Non-root, but with group 0</b>: the official image runs as root, and its folders {@code /milvus/lib} and
+ * {@code /milvus/configs} are {@code drwxrwxr--} (root:root) — an arbitrary uid cannot traverse them
+ * ("exec: milvus: Permission denied", measured). The pod runs as uid/gid 1000 with SUPPLEMENTAL group 0
+ * ({@code supplementalGroups: [0]}): compatible with PSA restricted (runAsNonRoot, capabilities dropped, seccomp
+ * RuntimeDefault, read-only root). Kyverno, from reading the policies of the operator's
+ * platform (2026-11-16): no rule applies to
+ * {@code supplementalGroups} ({@code tenant-guardrails}: Harbor images, privileged, host namespaces); not yet
+ * created on dev. A derived image without this group is the alternative (ADR 0120 §3).</p>
  *
- * <p><b>Inspection : 501</b> {@code datastore.milvus.inspect} — mesuré : avec etcd embarqué et l'authentification, la
- * liste des collections d'un compte autre que root échoue (« etcdserver: invalid auth token », le jeton gRPC de
- * l'appelant part vers l'etcd embarqué) ; décrire et interroger une collection NOMMÉE marchent.</p>
+ * <p><b>Inspection: 501</b> {@code datastore.milvus.inspect} — measured: with embedded etcd and authentication,
+ * listing the collections from an account other than root fails ("etcdserver: invalid auth token", the caller's
+ * gRPC token goes to the embedded etcd); describing and querying a NAMED collection work.</p>
  *
- * <p>Mesuré le 2026-11-14 sous Docker, {@code milvusdb/milvus:v2.5.18}, uid 1000 + groupe 0, racine en lecture seule,
- * toutes capacités retirées, seccomp par défaut : démarrage, REST TLS sur 19560 (clair refusé), {@code root:Milvus}
- * refusé, le mot de passe tiré accepté, conteneur {@code accounts} idempotent, {@code graal_ro} refusé en création et
- * en insertion, {@code graal_rw} crée et insère.</p>
+ * <p>Measured on 2026-11-14 under Docker, {@code milvusdb/milvus:v2.5.18}, uid 1000 + group 0, read-only root,
+ * all capabilities dropped, default seccomp: startup, REST TLS on 19560 (plaintext refused), {@code root:Milvus}
+ * refused, the drawn password accepted, {@code accounts} container idempotent, {@code graal_ro} refused on
+ * creation and on insert, {@code graal_rw} creates and inserts.</p>
  */
 @Component
 public class MilvusEngine implements DataStoreEngine {
@@ -64,7 +65,7 @@ public class MilvusEngine implements DataStoreEngine {
     static final String WRITE_USER = "graal_rw";
     static final String READ_USER = "graal_ro";
 
-    /** Le démarrage : la configuration de l'etcd embarqué (boucle locale du pod seulement) sous /tmp, puis Milvus standalone. */
+    /** Startup: the embedded etcd configuration (pod loopback only) under /tmp, then standalone Milvus. */
     static final String START_SCRIPT = String.join("\n",
             "set -eu",
             "cat > /tmp/embedEtcd.yaml <<EOF",
@@ -77,9 +78,9 @@ public class MilvusEngine implements DataStoreEngine {
             "exec milvus run standalone");
 
     /**
-     * Le conteneur {@code accounts} : sur la boucle locale du pod (REST v2 en TLS, certificat épinglé, nom du Service
-     * résolu vers 127.0.0.1), crée {@code graal_rw} et {@code graal_ro} s'ils manquent, leurs rôles et privilèges, puis
-     * attend. Idempotent, ne sort jamais en erreur ; mots de passe alphanumériques lus des variables.
+     * The {@code accounts} container: on the pod loopback (REST v2 over TLS, pinned certificate, Service name
+     * resolved to 127.0.0.1), creates {@code graal_rw} and {@code graal_ro} if missing, their roles and privileges,
+     * then waits. Idempotent, never exits with an error; alphanumeric passwords read from the variables.
      */
     static final String ACCOUNTS_SCRIPT = String.join("\n",
             "set -u",
@@ -111,10 +112,10 @@ public class MilvusEngine implements DataStoreEngine {
             "attempt=0",
             "until reconcile >/dev/null 2>&1; do",
             "  attempt=$((attempt + 1))",
-            "  if [ \"$attempt\" -eq 24 ]; then echo \"graal: comptes graal_ro et graal_rw toujours pas poses, nouvel essai chaque minute\" >&2; fi",
+            "  if [ \"$attempt\" -eq 24 ]; then echo \"graal: accounts graal_ro and graal_rw still not set up, retrying every minute\" >&2; fi",
             "  if [ \"$attempt\" -lt 24 ]; then sleep 5 & wait $!; else sleep 60 & wait $!; fi",
             "done",
-            "echo \"graal: comptes graal_ro et graal_rw poses\"",
+            "echo \"graal: accounts graal_ro and graal_rw set up\"",
             "while :; do sleep 3600 & wait $!; done",
             "");
 
@@ -122,7 +123,7 @@ public class MilvusEngine implements DataStoreEngine {
 
     private java.util.List<String> imageRegistries = java.util.List.of();
 
-    /** Registres admis ({@value EngineImages#IMAGE_REGISTRIES}) ; vide : aucune contrainte (DP-1). */
+    /** Allowed registries ({@value EngineImages#IMAGE_REGISTRIES}); empty: no constraint (DP-1). */
     @Value("${" + EngineImages.IMAGE_REGISTRIES + ":}")
     public void setImageRegistries(String imageRegistries) {
         this.imageRegistries = EngineImages.registries(imageRegistries);
@@ -167,7 +168,7 @@ public class MilvusEngine implements DataStoreEngine {
         return 1000;
     }
 
-    /** Le groupe 0 : l'image ne se lit QUE par lui ({@code /milvus/lib} et {@code /milvus/configs} en {@code drwxrwxr--}). */
+    /** Group 0: the image can ONLY be read through it ({@code /milvus/lib}, {@code /milvus/configs}: {@code drwxrwxr--}). */
     @Override
     public List<Integer> supplementalGroups() {
         return List.of(0);
@@ -189,7 +190,7 @@ public class MilvusEngine implements DataStoreEngine {
         return new DataStoreCredentials(EngineImages.password(), EngineImages.password(), EngineImages.password());
     }
 
-    /** En clair : {@code common.security.defaultRootPassword} et le conteneur {@code accounts} les lisent (secretKeyRef). */
+    /** In plaintext: {@code common.security.defaultRootPassword} and the {@code accounts} container read them (env). */
     @Override
     public Map<String, String> secretData(DataStoreCredentials credentials) {
         Map<String, String> data = new LinkedHashMap<>();
@@ -199,7 +200,7 @@ public class MilvusEngine implements DataStoreEngine {
         return data;
     }
 
-    /** gRPC d'abord (la connexion gérée), puis REST v2 (que joint le low-code). */
+    /** gRPC first (the managed connection), then REST v2 (which low-code connects to). */
     @Override
     public List<DataStoreEndpoint> endpoints(DataStore dataStore, String host) {
         return List.of(

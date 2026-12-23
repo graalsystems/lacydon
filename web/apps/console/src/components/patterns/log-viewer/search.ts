@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Recherche plein texte (insensible à la casse) dans les lignes de log, sans les séquences ANSI. */
+/** Full-text search (case-insensitive) in log lines, without the ANSI sequences. */
 export type LogMatch = { line: number; start: number; end: number };
 
 export function findMatches(lines: readonly string[], query: string, limit = 10_000): LogMatch[] {
@@ -21,8 +21,8 @@ export function findMatches(lines: readonly string[], query: string, limit = 10_
 export type Piece = { text: string; start: number; match: 'none' | 'match' | 'current' };
 
 /**
- * Coupe un texte [offset, offset + text.length[ selon les correspondances de la ligne.
- * `current` = index (dans `ranges`) de la correspondance active, ou -1.
+ * Cuts a text [offset, offset + text.length[ according to the line's matches.
+ * `current` = index (in `ranges`) of the active match, or -1.
  */
 export function splitByMatches(
   text: string,

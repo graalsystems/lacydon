@@ -17,8 +17,8 @@ const issues = (result: {
   error?: { issues: { path: PropertyKey[]; message: string }[] };
 }) => Object.fromEntries((result.error?.issues ?? []).map((issue) => [issue.path.join('.'), issue.message]));
 
-describe('catalogue — schémas de création', () => {
-  it('le nom technique suit le validateur du legacy : minuscules, chiffres et « _ »', () => {
+describe('catalog — creation schemas', () => {
+  it('the technical name follows the legacy validator: lowercase letters, digits and “_”', () => {
     const schema = createSchema('layer');
     expect(schema.safeParse({ technicalName: 'curated' }).success).toBe(true);
     expect(schema.safeParse({ technicalName: 'energie_demo_2026' }).success).toBe(true);
@@ -28,14 +28,14 @@ describe('catalogue — schémas de création', () => {
     expect(issues(schema.safeParse({ technicalName: 'a'.repeat(64) }))).toEqual({ technicalName: 'tooLong' });
   });
 
-  it('une table accepte un emplacement vide ou une URI, pas un chemin nu', () => {
+  it('a table accepts an empty location or a URI, not a bare path', () => {
     const schema = createSchema('table');
     expect(schema.safeParse({ technicalName: 't', uri: '' }).success).toBe(true);
     expect(schema.safeParse({ technicalName: 't', uri: 's3://energie-demo/curated/t/' }).success).toBe(true);
     expect(issues(schema.safeParse({ technicalName: 't', uri: 'curated/t/' }))).toEqual({ uri: 'invalid' });
   });
 
-  it('un champ exige son type', () => {
+  it('a field requires its type', () => {
     const schema = createSchema('field');
     expect(issues(schema.safeParse({ technicalName: 'tmoy', fieldType: ' ' }))).toEqual({
       fieldType: 'required',
@@ -46,8 +46,8 @@ describe('catalogue — schémas de création', () => {
   });
 });
 
-describe('catalogue — corps envoyés au contrat', () => {
-  it('le libellé retombe sur le nom technique ; une description vide n’est pas envoyée', () => {
+describe('catalog — bodies sent to the contract', () => {
+  it('the label falls back to the technical name; an empty description is not sent', () => {
     expect(toCreatePayload('layer', { ...createDefaults('layer'), technicalName: ' gold ' })).toEqual({
       technical_name: 'gold',
       name: 'gold',
@@ -57,24 +57,24 @@ describe('catalogue — corps envoyés au contrat', () => {
     ).toEqual({ technical_name: 'meteo', name: 'Météo', description: 'Stations.' });
   });
 
-  it('une table porte emplacement, type et format (`Table1`)', () => {
+  it('a table carries location, type and format (`Table1`)', () => {
     expect(
       toCreatePayload('table', {
         ...createDefaults('table'),
-        technicalName: 'conso_mensuelle',
-        uri: 's3://energie-demo/curated/conso_mensuelle/',
+        technicalName: 'conso_monthly',
+        uri: 's3://energie-demo/curated/conso_monthly/',
         format: 'iceberg',
       }),
     ).toEqual({
-      technical_name: 'conso_mensuelle',
-      name: 'conso_mensuelle',
-      uri: 's3://energie-demo/curated/conso_mensuelle/',
+      technical_name: 'conso_monthly',
+      name: 'conso_monthly',
+      uri: 's3://energie-demo/curated/conso_monthly/',
       type: 'file',
       format: 'iceberg',
     });
   });
 
-  it('un champ porte son type et `nullable` (vrai par défaut)', () => {
+  it('a field carries its type and `nullable` (true by default)', () => {
     expect(
       toCreatePayload('field', { ...createDefaults('field'), technicalName: 'tmoy', fieldType: 'double' }),
     ).toEqual({ technical_name: 'tmoy', name: 'tmoy', type: 'double', nullable: true });
@@ -84,7 +84,7 @@ describe('catalogue — corps envoyés au contrat', () => {
   });
 });
 
-describe('catalogue — édition en JSON Patch', () => {
+describe('catalog — editing as JSON Patch', () => {
   const table = {
     id: 'c4a9',
     technical_name: 'eco2mix',
@@ -96,13 +96,13 @@ describe('catalogue — édition en JSON Patch', () => {
     created: '2026-09-21T10:00:00Z',
   };
 
-  it('sans modification, aucune opération ; le nom technique et l’identifiant ne bougent jamais', () => {
+  it('without changes, no operation; the technical name and id never move', () => {
     expect(toJsonPatch(table, toEditPayload('table', table, editDefaults('table', table)))).toEqual([]);
     const edited = toEditPayload('table', table, { ...editDefaults('table', table), format: 'iceberg' });
     expect(toJsonPatch(table, edited)).toEqual([{ op: 'replace', path: '/format', value: 'iceberg' }]);
   });
 
-  it('un champ vidé est RETIRÉ (remove), pas mis à chaîne vide ; un libellé vidé retombe sur le nom technique', () => {
+  it('an emptied field is REMOVED (remove), not set to an empty string; an emptied label falls back to the technical name', () => {
     const operations = toJsonPatch(
       table,
       toEditPayload('table', table, { ...editDefaults('table', table), description: '', name: '' }),
@@ -110,7 +110,7 @@ describe('catalogue — édition en JSON Patch', () => {
     expect(operations).toEqual([{ op: 'remove', path: '/description' }]);
   });
 
-  it('un champ bascule `nullable`', () => {
+  it('a field toggles `nullable`', () => {
     const field = { id: 'f1', technical_name: 'tmoy', name: 'tmoy', type: 'double', nullable: true };
     expect(
       toJsonPatch(field, toEditPayload('field', field, { ...editDefaults('field', field), nullable: false })),
@@ -119,10 +119,10 @@ describe('catalogue — édition en JSON Patch', () => {
   });
 });
 
-describe('catalogue — champs des formulaires', () => {
+describe('catalog — form fields', () => {
   const t = ((key: string) => key) as never;
 
-  it('création : nom technique requis en tête, puis les champs propres au niveau', () => {
+  it('creation: required technical name first, then the fields specific to the level', () => {
     expect(createFields('layer', t).map((field) => field.name)).toEqual([
       'technicalName',
       'name',
@@ -139,7 +139,7 @@ describe('catalogue — champs des formulaires', () => {
     expect(createFields('field', t).find((field) => field.name === 'technicalName')?.required).toBe(true);
   });
 
-  it('édition : le nom technique n’est jamais un champ éditable', () => {
+  it('editing: the technical name is never an editable field', () => {
     for (const level of ['layer', 'database', 'table', 'field'] as const)
       expect(editFields(level, t).some((field) => field.name === 'technicalName')).toBe(false);
   });

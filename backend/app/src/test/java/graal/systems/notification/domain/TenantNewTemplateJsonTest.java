@@ -22,10 +22,10 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code tenant_new.html} est une carte JSON (MessageCard) postée au webhook des équipes internes. Les valeurs y
- * viennent du formulaire d'inscription — prénom, nom, société, courriel, téléphone : avant la revue sécurité de
- * #1035, elles y étaient insérées telles quelles. Un {@code "} ou un saut de ligne cassait la carte, ou y ajoutait
- * des clés (lien {@code potentialAction} vers un autre site). Désormais échappées pour JSON au rendu
+ * {@code tenant_new.html} is a JSON card (MessageCard) posted to the internal teams' webhook. Its values
+ * come from the signup form — first name, last name, company, email, phone: before the security review of
+ * #1035, they were inserted into it as is. A {@code "} or a line break broke the card, or added
+ * keys to it (a {@code potentialAction} link to another site). Now escaped for JSON at rendering
  * ({@code ?json_string}).
  */
 class TenantNewTemplateJsonTest {
@@ -33,10 +33,10 @@ class TenantNewTemplateJsonTest {
     private final FreemarkerRenderer renderer = new FreemarkerRenderer(Optional.empty());
 
     @Test
-    @DisplayName("valeurs avec \" et \\n : la carte reste un JSON valide et chaque valeur revient telle quelle")
+    @DisplayName("values with \" and \\n: the map remains valid JSON and each value comes back as is")
     void userValuesAreJsonEscaped() {
         String firstname = "Eve\", \"potentialAction\": [{\"@type\": \"OpenUri\"}], \"x\": \"";
-        String lastname = "Ligne1\nLigne2\\";
+        String lastname = "Line1\nLine2\\";
         String company = "ACME \"SA\"\t</script>";
         Map<String, Object> vars = new HashMap<>(Map.of(
                 "company", company,

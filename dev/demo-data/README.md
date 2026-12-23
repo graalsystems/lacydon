@@ -1,121 +1,121 @@
-# dev/demo-data — données de démo (ODRÉ)
+# dev/demo-data — demo data (ODRÉ)
 
-Scripts dans ce dossier (suivis par git). Les données téléchargées vont dans
-`dev/data/` (gitignoré, jamais commité — voir `.gitignore:45`).
+Scripts in this folder (tracked by git). Downloaded data goes into
+`dev/data/` (gitignored, never committed — see `.gitignore:45`).
 
 ## Sources
 
-| Jeu de données | Id | Éditeur | URL fiche | Export API |
+| Dataset | Id | Publisher | Record URL | Export API |
 |---|---|---|---|---|
 | Données éCO2mix régionales consolidées et définitives | `eco2mix-regional-cons-def` | RTE | https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-cons-def/ | https://odre.opendatasoft.com/api/v2/catalog/datasets/eco2mix-regional-cons-def/exports/parquet |
-| Température quotidienne régionale (depuis janvier 2016) | `temperature-quotidienne-regionale` | Weathernews France | https://odre.opendatasoft.com/explore/dataset/temperature-quotidienne-regionale/ | https://odre.opendatasoft.com/api/v2/catalog/datasets/temperature-quotidienne-regionale/exports/parquet |
+| Température quotidienne régionale (since January 2016) | `temperature-quotidienne-regionale` | Weathernews France | https://odre.opendatasoft.com/explore/dataset/temperature-quotidienne-regionale/ | https://odre.opendatasoft.com/api/v2/catalog/datasets/temperature-quotidienne-regionale/exports/parquet |
 
-Les deux ids ont été vérifiés directement via l'API catalogue Opendatasoft
-(`GET /api/v2/catalog/datasets/<id>`) le 2026-09-24, pas seulement supposés.
+Both ids were verified directly through the Opendatasoft catalog API
+(`GET /api/v2/catalog/datasets/<id>`) on 2026-09-24, not merely assumed.
 
-## Licence et attribution
+## License and attribution
 
-**Licence Ouverte v2.0 (Etalab)** pour les deux jeux de données —
+**Licence Ouverte v2.0 (Etalab)** for both datasets —
 https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf
 
-Texte d'attribution à reprendre dans la démo / le site (fr) :
+Attribution text to reuse in the demo / on the site (fr):
 
 > Données : « Données éCO2mix régionales consolidées et définitives », RTE, et
-> « Température quotidienne régionale », Weathernews France — mises à disposition
+> « Température quotidienne régionale », Weathernews France — made available
 > par Open Data Réseaux Énergies (ODRÉ, odre.opendatasoft.com) sous
 > Licence Ouverte v2.0 (Etalab).
 
-éCO2mix précise un quota de 50 000 appels API/mois/utilisateur (anti-abus). Un run
-complet de `fetch.py` (2019-2025, 2 jeux, + 1 année CSV brute) = 29 requêtes HTTP —
-largement sous le quota.
+éCO2mix specifies a quota of 50,000 API calls/month/user (anti-abuse). A full run
+of `fetch.py` (2019-2025, 2 datasets, + 1 year of raw CSV) = 29 HTTP requests —
+well under the quota.
 
-## Champs conservés
+## Fields kept
 
-Tous les champs renvoyés par l'export Opendatasoft sont conservés, avec 2 retouches
-faites par `fetch.py` (`clean_table()`) :
-- la colonne `column_30` (éCO2mix) est un artefact d'export entièrement vide
-  (séparateur final orphelin côté Opendatasoft) → supprimée ;
-- le champ `eolien` (éCO2mix) est typé texte côté API alors qu'il est numérique →
-  recasté en `int64` en best-effort (si le cast échoue sur une année donnée, la
-  colonne est laissée en texte et un avertissement est loggé).
+All fields returned by the Opendatasoft export are kept, with 2 touch-ups
+made by `fetch.py` (`clean_table()`):
+- the `column_30` column (éCO2mix) is an entirely empty export artifact
+  (orphan trailing separator on the Opendatasoft side) → removed;
+- the `eolien` field (éCO2mix) is typed as text on the API side although it is numeric →
+  recast to `int64` on a best-effort basis (if the cast fails for a given year, the
+  column is left as text and a warning is logged).
 
-**éCO2mix régional** (pas 30 min, ~12 régions métropolitaines — la Corse n'est pas
-gérée par RTE) : `code_insee_region`, `libelle_region`, `nature`, `date`, `heure`,
+**Regional éCO2mix** (30 min step, ~12 metropolitan regions — Corsica is not
+managed by RTE): `code_insee_region`, `libelle_region`, `nature`, `date`, `heure`,
 `date_heure`, `consommation`, `thermique`, `nucleaire`, `eolien`, `solaire`,
 `hydraulique`, `pompage`, `bioenergies`, `ech_physiques`, `stockage_batterie`,
-`destockage_batterie`, `eolien_terrestre`, `eolien_offshore`, et les taux
-`tco_*`/`tch_*` par filière (couverture / charge, en %).
+`destockage_batterie`, `eolien_terrestre`, `eolien_offshore`, and the
+`tco_*`/`tch_*` rates per generation type (coverage / load, in %).
 
-**Température quotidienne régionale** (13 régions, dont Corse) : `id`, `date`,
+**Daily regional temperature** (13 regions, Corsica included): `id`, `date`,
 `code_insee_region`, `region`, `tmin`, `tmax`, `tmoy` (°C).
 
-## Comment lancer
+## How to run
 
 ```bash
-uv run dev/demo-data/fetch.py                                   # 2019-2025, les 2 jeux, + 1 année CSV brute
-uv run dev/demo-data/fetch.py --start-year 2022 --end-year 2025 # sous-période
+uv run dev/demo-data/fetch.py                                   # 2019-2025, both datasets, + 1 year of raw CSV
+uv run dev/demo-data/fetch.py --start-year 2022 --end-year 2025 # sub-period
 uv run dev/demo-data/fetch.py --datasets eco2mix-regional-cons-def
 uv run dev/demo-data/fetch.py --skip-raw-csv
 ```
 
-Script = `uv run` avec métadonnées de dépendances inline (PEP 723, `requests` +
-`pyarrow`) — aucune installation préalable requise au-delà de `uv`.
+Script = `uv run` with inline dependency metadata (PEP 723, `requests` +
+`pyarrow`) — no prior installation required beyond `uv`.
 
-Sortie : `dev/data/<dataset_id>/year=<YYYY>/data.parquet` (partitionné Hive,
-compression zstd), plus `dev/data/eco2mix-regional-cons-def/raw/
-eco2mix-regional-cons-def-2025.csv` (une année brute, non convertie, gardée pour
-l'étape d'ingestion de la démo — 2025 est la dernière année pleinement
-« définitive » au 2026-09-24, cf. le décalage de publication décrit sur la fiche
-ODRÉ). Choix : une seule année brute, sur éCO2mix (le jeu utilisé dans le pipeline
-de démo « éditeur → export PySpark/Pandas ») ; la température n'a pas besoin de
-version brute (elle est ~50x plus petite et n'est utilisée que déjà en Parquet dans
-la régression consommation~température).
+Output: `dev/data/<dataset_id>/year=<YYYY>/data.parquet` (Hive partitioned,
+zstd compression), plus `dev/data/eco2mix-regional-cons-def/raw/
+eco2mix-regional-cons-def-2025.csv` (one raw year, not converted, kept for
+the ingestion step of the demo — 2025 is the last year that is fully
+"definitive" as of 2026-09-24, cf. the publication lag described on the ODRÉ
+record). Choice: a single raw year, on éCO2mix (the dataset used in the demo
+pipeline "editor → PySpark/Pandas export"); the temperature data needs no
+raw version (it is ~50x smaller and is only used, already as Parquet, in
+the consumption~temperature regression).
 
-Chaque année est vérifiée après téléchargement contre `GET .../records?limit=1`
-(`total_count`) — le script sort en erreur (code 1) si un compte ne correspond pas.
+Each year is checked after download against `GET .../records?limit=1`
+(`total_count`) — the script exits with an error (code 1) if a count does not match.
 
-## Résultat du run du 2026-09-24 (référence, valeurs réelles)
+## Result of the 2026-09-24 run (reference, actual values)
 
-| Dataset | Années | Lignes | Taille Parquet |
+| Dataset | Years | Rows | Parquet size |
 |---|---|---|---|
-| eco2mix-regional-cons-def | 2019-2025 | 1 472 832 | 41,9 MiB (7 fichiers, 2,6-6,8 MiB/an) |
-| temperature-quotidienne-regionale | 2019-2025 | 32 851 | 0,4 MiB (7 fichiers, ~58 KiB/an) |
-| **Total Parquet** | | **1 505 683** | **42,4 MiB** |
-| + CSV brut eco2mix 2025 | 2025 | 210 240 | 38,4 MiB |
+| eco2mix-regional-cons-def | 2019-2025 | 1,472,832 | 41.9 MiB (7 files, 2.6-6.8 MiB/year) |
+| temperature-quotidienne-regionale | 2019-2025 | 32,851 | 0.4 MiB (7 files, ~58 KiB/year) |
+| **Total Parquet** | | **1,505,683** | **42.4 MiB** |
+| + raw eco2mix 2025 CSV | 2025 | 210,240 | 38.4 MiB |
 
-Durée totale du run initial (premier poste, 2026-09-24) : 215 s, 0 écart. Taille totale
-de `dev/data/` : 80 Mio.
+Total duration of the initial run (first workstation, 2026-09-24): 215 s, 0 discrepancies. Total size
+of `dev/data/`: 80 MiB.
 
-**Re-vérifié le 2026-09-24 sur un second poste** : `uv run dev/demo-data/fetch.py`
-relancé en entier, **mêmes lignes, mêmes tailles à l'octet près** que ci-dessus
-(1 505 683 lignes Parquet, 42,4 MiB ; CSV brut 2025 : 210 240 lignes, 39 339,2 KiB ≈
-38,4 MiB) — la donnée est stable et reproductible. Deux différences par rapport au
-run initial :
-1. **Durée : 599 s (~10 min)**, contre 215 s sur le premier poste — réseau sortant nettement
-   plus lent sur ce poste vers `odre.opendatasoft.com` (constaté aussi vers
-   `dl-cdn.alpinelinux.org` et `pypi.org` pendant les builds d'images : quelques
-   dizaines à ~150 KiB/s en pointe, pas de coupure, juste lent). À anticiper pour
-   tout re-run futur sur ce poste.
-2. **Faux positif de vérification sur eco2mix 2019** : le script a affiché
-   `MISMATCH` (210 240 lignes téléchargées vs 202 720 `total_count` attendu) et est
-   sorti en code 1 — **⚠ mais la commande complète était
-   `uv run dev/demo-data/fetch.py 2>&1 | tail -100`, et le code de sortie du pipe
-   est celui de `tail` (0), pas celui de `fetch.py` : un run scripté qui ne
-   regarderait que `$?` verrait un succès alors que le script signale un écart.**
-   Vérifié : les 210 240 lignes sont **correctes**, pas un bug de téléchargement —
-   confirmé par une requête d'agrégation `group_by=libelle_region` sur la même
-   période (12 régions × 17 520 lignes = 210 240, une seule valeur de `nature`
-   = "Données définitives"), qui correspond exactement au Parquet téléchargé. Le
-   `total_count` renvoyé par `/records?limit=1` est donc lui-même une estimation
-   Opendatasoft (agrégation Elasticsearch approximative), pas une vérité absolue —
-   il a été juste dans 13 cas sur 14 ce jour-là, faux sur le 14e. **Recommandation
-   pour un futur run** : ne pas traiter la sortie non-nulle de `fetch.py` comme une
-   alerte automatique bloquante sans revérifier par agrégation (`group_by`) comme
-   fait ici ; et ne jamais piper `fetch.py` dans `tail`/`head` sans vérifier
-   `${PIPESTATUS[0]}` (zsh : `$pipestatus[1]`), sous peine de perdre le vrai code
-   de sortie.
+**Re-verified on 2026-09-24 on a second workstation**: `uv run dev/demo-data/fetch.py`
+rerun in full, **same rows, same sizes to the byte** as above
+(1,505,683 Parquet rows, 42.4 MiB; raw 2025 CSV: 210,240 rows, 39,339.2 KiB ≈
+38.4 MiB) — the data is stable and reproducible. Two differences from the
+initial run:
+1. **Duration: 599 s (~10 min)**, versus 215 s on the first workstation — much slower
+   outbound network on this workstation towards `odre.opendatasoft.com` (also observed towards
+   `dl-cdn.alpinelinux.org` and `pypi.org` during image builds: a few
+   tens to ~150 KiB/s at peak, no drops, just slow). To be anticipated for
+   any future re-run on this workstation.
+2. **False positive of the verification on eco2mix 2019**: the script printed
+   `MISMATCH` (210,240 rows downloaded vs 202,720 expected `total_count`) and
+   exited with code 1 — **⚠ but the full command was
+   `uv run dev/demo-data/fetch.py 2>&1 | tail -100`, and the exit code of the pipe
+   is that of `tail` (0), not that of `fetch.py`: a scripted run that only
+   looked at `$?` would see a success although the script reports a discrepancy.**
+   Checked: the 210,240 rows are **correct**, not a download bug —
+   confirmed by a `group_by=libelle_region` aggregation query over the same
+   period (12 regions × 17,520 rows = 210,240, a single value of `nature`
+   = "Données définitives"), which matches the downloaded Parquet exactly. So the
+   `total_count` returned by `/records?limit=1` is itself an Opendatasoft
+   estimate (approximate Elasticsearch aggregation), not an absolute truth —
+   it was right in 13 cases out of 14 that day, wrong on the 14th. **Recommendation
+   for a future run**: do not treat the non-zero exit of `fetch.py` as a
+   blocking automatic alert without rechecking by aggregation (`group_by`) as
+   done here; and never pipe `fetch.py` into `tail`/`head` without checking
+   `${PIPESTATUS[0]}` (zsh: `$pipestatus[1]`), or you lose the real exit
+   code.
 
-Note : l'année 2019 pèse ~2,7 MiB contre 6-7 MiB pour 2020-2025 — pas une anomalie,
-plusieurs colonnes (`stockage_batterie`, `eolien_terrestre`/`eolien_offshore`) sont
-majoritairement vides/constantes en 2019 (introduites plus tard) et compressent
-beaucoup mieux en zstd.
+Note: year 2019 weighs ~2.7 MiB versus 6-7 MiB for 2020-2025 — not an anomaly,
+several columns (`stockage_batterie`, `eolien_terrestre`/`eolien_offshore`) are
+mostly empty/constant in 2019 (introduced later) and compress
+much better with zstd.

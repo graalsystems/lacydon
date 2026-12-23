@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Journal de l'agent : une ligne JSON par événement, sur stdout, jamais de secret.
+"""Agent log: one JSON line per event, on stdout, never a secret.
 
-Les secrets que l'agent manipule (clé privée, jeton broker, code d'enrôlement) ne sont jamais passés
-au journal ; le filtre ci-dessous est une ceinture en plus des bretelles : il masque une clé PEM,
-un jeton ``GRAAL-EDGE-V1.…`` et un code ``XXXX-XXXX`` qui s'y glisseraient par une exception.
+The secrets the agent handles (private key, broker token, enrollment code) are never passed
+to the log; the filter below is belt and braces: it masks a PEM key,
+a ``GRAAL-EDGE-V1.…`` token and an ``XXXX-XXXX`` code that would slip in through an exception.
 """
 
 from __future__ import annotations
@@ -16,18 +16,18 @@ import time
 
 _PEM = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S)
 _TOKEN = re.compile(r"GRAAL-EDGE-V1\.[A-Za-z0-9_.\-]+")
-# Pas collé à un autre segment : sans cela, deux groupes de chiffres d'un UUID étaient masqués
-# (« 47c9ad43-[code masqué]-… ») et l'identifiant devenait introuvable dans le journal.
+# Not stuck to another segment: without this, two groups of digits of a UUID were masked
+# ("47c9ad43-[code masked]-…") and the identifier became impossible to find in the log.
 _CODE = re.compile(r"(?<![\w-])[A-Z2-9]{4}-[A-Z2-9]{4}(?![\w-])")
 
-# Attributs standard d'un LogRecord : tout le reste est un champ « extra » à sérialiser.
+# Standard attributes of a LogRecord: everything else is an "extra" field to serialize.
 _STANDARD = set(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {"message", "asctime"}
 
 
 def redact(text: str) -> str:
-    text = _PEM.sub("[clé privée masquée]", text)
-    text = _TOKEN.sub("GRAAL-EDGE-V1.[jeton masqué]", text)
-    return _CODE.sub("[code masqué]", text)
+    text = _PEM.sub("[private key masked]", text)
+    text = _TOKEN.sub("GRAAL-EDGE-V1.[token masked]", text)
+    return _CODE.sub("[code masked]", text)
 
 
 class JsonFormatter(logging.Formatter):
@@ -53,6 +53,6 @@ def setup(level: str = "INFO") -> None:
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level.upper())
-    # Les bibliothèques bavardes restent au niveau WARNING (urllib3 journalise les URL).
+    # Chatty libraries stay at WARNING level (urllib3 logs URLs).
     for noisy in ("urllib3", "kubernetes"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

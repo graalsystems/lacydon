@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Outils de test : écrire directement des entrées de manifeste, fabriquer des fichiers minimaux."""
+"""Test tools: write manifest entries directly, build minimal files."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def seed(
     source: str = "confluence",
     container: str = "ENG",
 ) -> Manifest:
-    """Écrit des octets bruts et des lignes de manifeste, comme l'aurait fait `extract`."""
+    """Writes raw bytes and manifest lines, as `extract` would have."""
     manifest = Manifest.load(rt.store, source, container)
     for doc in docs:
         data: bytes = doc["data"]
@@ -42,7 +42,7 @@ def seed(
 
 
 def minimal_docx(text: str) -> bytes:
-    """Un .docx minimal valide (assez pour mammoth)."""
+    """A minimal valid .docx (enough for mammoth)."""
     body = "".join(
         f"<w:p><w:r><w:t>{line}</w:t></w:r></w:p>" for line in text.split("\n")
     )
@@ -71,7 +71,7 @@ def minimal_docx(text: str) -> bytes:
 
 
 def blank_pdf() -> bytes:
-    """Un PDF d'une page blanche : valide, sans aucun texte (un « scan »)."""
+    """A one blank page PDF: valid, with no text at all (a "scan")."""
     objs = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",

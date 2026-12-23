@@ -5,10 +5,10 @@ import { renderWithProviders } from '@/test/render';
 import { citedNumbers, splitCitations } from './citations';
 import { RagAnswerView } from './rag-answer';
 
-describe('citations d’une réponse sourcée', () => {
+describe('citations of a sourced answer', () => {
   const known = new Set([1, 2, 3]);
 
-  it('[1], [2, 3] et [1][3] deviennent des renvois ; le texte autour est gardé', () => {
+  it('[1], [2, 3] and [1][3] become references; the surrounding text is kept', () => {
     expect(splitCitations('Isoler le départ [1]. Puis réalimenter [2, 3] ou [1][3].', known)).toEqual([
       { kind: 'text', text: 'Isoler le départ ' },
       { kind: 'cite', n: 1 },
@@ -22,7 +22,7 @@ describe('citations d’une réponse sourcée', () => {
     ]);
   });
 
-  it('un numéro sans source rendue reste du texte : la console n’invente pas de lien', () => {
+  it('a number without a returned source stays text: the console does not invent a link', () => {
     expect(splitCitations('Voir [9] et [2, 9].', known)).toEqual([
       { kind: 'text', text: 'Voir [9] et [2, 9].' },
     ]);
@@ -31,11 +31,11 @@ describe('citations d’une réponse sourcée', () => {
     ]);
   });
 
-  it('numéros cités, dans l’ordre, sans doublon', () => {
+  it('cited numbers, in order, without duplicates', () => {
     expect(citedNumbers(splitCitations('[2] puis [1] puis [2]', known))).toEqual([2, 1]);
   });
 
-  it('rendu : chaque [n] est un bouton vers sa source, les sources citées sont marquées', () => {
+  it('rendering: each [n] is a button to its source, cited sources are marked', () => {
     renderWithProviders(
       <RagAnswerView
         answer={{
@@ -53,7 +53,7 @@ describe('citations d’une réponse sourcée', () => {
     );
     expect(screen.getByTestId('rag-answer-cite-1')).toBeTruthy();
     expect(screen.getByTestId('rag-answer-cite-2')).toBeTruthy();
-    // [7] n'est pas une source rendue : du texte, pas un bouton.
+    // [7] is not a returned source: text, not a button.
     expect(screen.queryByTestId('rag-answer-cite-7')).toBeNull();
     expect(screen.getByTestId('rag-answer-text').textContent).toContain('[7]');
     expect(screen.getByTestId('rag-answer-source-1').getAttribute('data-cited')).toBe('true');

@@ -21,7 +21,7 @@ class RunLogReaderTest {
     private static final String KEY = "k";
     private static final Instant CREATED = Instant.parse("2026-10-19T10:00:00Z");
 
-    /** Faux kubelet : un journal par « pod/conteneur », filtré par sinceTime comme le vrai. */
+    /** Fake kubelet: one log per "pod/container", filtered by sinceTime like the real one. */
     private static final class Kubelet implements RunLogReader.ContainerLog {
         final Map<String, String> logs = new HashMap<>();
         final List<String> reads = new ArrayList<>();
@@ -64,7 +64,7 @@ class RunLogReaderTest {
     }
 
     @Test
-    @DisplayName("Spark distribué : master, workers et conteneurs d'init sont lus (avant : vide, sans le dire)")
+    @DisplayName("distributed Spark: master, workers and init containers are read (before: empty, without saying so)")
     void readsEveryContainerOfEveryPod() {
         Kubelet kubelet = new Kubelet();
         kubelet.logs.put("k-abcde/fetch-job-xml", "2026-10-19T10:00:01Z fetched\n");
@@ -81,12 +81,12 @@ class RunLogReaderTest {
 
         assertThat(sources(logs)).isEqualTo("abcde,abcde/fetch-job-xml,abcde/sidecar,master,worker-0");
         assertThat(logs.getLogs()).extracting(LogEntry::getMessage)
-                .as("fusionnées par horodatage").containsExactly("fetched", "driver up", "sidecar", "master up", "WARN worker slow");
+                .as("merged by timestamp").containsExactly("fetched", "driver up", "sidecar", "master up", "WARN worker slow");
         assertThat(logs.getLogs().get(4).getLevel()).isEqualTo("warn");
     }
 
     @Test
-    @DisplayName("lecture suivante avec le curseur : rien de relu, les lignes de même horodatage arrivent")
+    @DisplayName("next read with the cursor: nothing re-read, lines with the same timestamp arrive")
     void cursorFollowsEachSource() {
         Kubelet kubelet = new Kubelet();
         kubelet.logs.put("k-abcde/k-driver", "2026-10-19T10:00:02Z a\n2026-10-19T10:00:02Z b\n");
@@ -104,7 +104,7 @@ class RunLogReaderTest {
     }
 
     @Test
-    @DisplayName("lecture bornée : la ligne coupée attend la lecture suivante, le milieu n'est plus perdu")
+    @DisplayName("bounded read: the cut line waits for the next read, the middle is no longer lost")
     void boundedReadResumes() {
         Kubelet kubelet = new Kubelet();
         StringBuilder all = new StringBuilder();
@@ -124,11 +124,11 @@ class RunLogReaderTest {
     }
 
     @Test
-    @DisplayName("image introuvable, pod non planifié, journal illisible : une ligne [graal] au lieu d'un journal vide")
+    @DisplayName("image not found, pod not scheduled, unreadable log: a [graal] line instead of an empty log")
     void blockedContainersSaySo() {
         Pod pulling = new PodBuilder(pod("k-abcde", List.of(), List.of())).editSpec().addNewContainer().withName("k-driver").endContainer().endSpec()
                 .editStatus().addToContainerStatuses(new ContainerStatusBuilder().withName("k-driver")
-                        .withNewState().withNewWaiting().withReason("ImagePullBackOff").withMessage("image absente").endWaiting().endState().build())
+                        .withNewState().withNewWaiting().withReason("ImagePullBackOff").withMessage("image missing").endWaiting().endState().build())
                 .endStatus().build();
         Pod creating = new PodBuilder(pod("k-fghij", List.of(), List.of())).editSpec().addNewContainer().withName("k-driver").endContainer().endSpec()
                 .editStatus().addToContainerStatuses(new ContainerStatusBuilder().withName("k-driver")
@@ -143,18 +143,18 @@ class RunLogReaderTest {
         PagedLogs logs = RunLogReader.read(List.of(pulling, creating, pending, broken), KEY, CREATED, LogCursor.start(), 1 << 20, kubelet);
 
         assertThat(logs.getLogs()).extracting(LogEntry::getMessage).containsExactlyInAnyOrder(
-                "[graal] conteneur k-driver en attente : ImagePullBackOff — image absente",
-                "[graal] pod non planifié : Unschedulable — 0/3 nodes",
-                "[graal] journal du conteneur k-driver illisible : container k-driver is not valid for pod k-broken");
+                "[graal] container k-driver waiting: ImagePullBackOff — image missing",
+                "[graal] pod not scheduled: Unschedulable — 0/3 nodes",
+                "[graal] log of container k-driver unreadable: container k-driver is not valid for pod k-broken");
         assertThat(logs.getLogs()).allMatch(l -> "warn".equals(l.getLevel()));
-        assertThat(kubelet.reads).as("un conteneur qui attend n'est pas lu").containsExactly("k-broken/k-driver");
+        assertThat(kubelet.reads).as("a waiting container is not read").containsExactly("k-broken/k-driver");
 
         PagedLogs again = RunLogReader.read(List.of(pulling, pending), KEY, CREATED, LogCursor.parse(logs.getCursor()), 1 << 20, kubelet);
-        assertThat(again.getLogs()).as("signalé une fois").isEmpty();
+        assertThat(again.getLogs()).as("reported once").isEmpty();
     }
 
     @Test
-    @DisplayName("reprise par la fin du journal ; plus de lignes nouvelles que la fin lue : relecture complète, rien de perdu")
+    @DisplayName("resume from the end of the log; more new lines than the tail read: full re-read, nothing lost")
     void tailThenFullReadOnGap() {
         Kubelet kubelet = new Kubelet();
         kubelet.logs.put("k-abcde/k-driver", "2026-10-19T10:00:00Z first\n");
@@ -176,6 +176,6 @@ class RunLogReaderTest {
 
         kubelet.reads.clear();
         RunLogReader.read(pods, KEY, CREATED, LogCursor.parse(second.getCursor()), 1 << 24, kubelet);
-        assertThat(kubelet.reads).as("rien de nouveau : la fin suffit").containsExactly("k-abcde/k-driver@tail");
+        assertThat(kubelet.reads).as("nothing new: the tail is enough").containsExactly("k-abcde/k-driver@tail");
     }
 }

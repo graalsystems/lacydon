@@ -93,7 +93,7 @@ class DedicatedTrinoK3dLiveTest {
     }
 
     @Test
-    @DisplayName("k3d : Trino dédié PSA restricted sous le Role graal-scheduler, SELECT 1 par graal_ro en HTTPS épinglé, NetworkPolicy mesurée, démontage")
+    @DisplayName("k3d: dedicated PSA restricted Trino under the graal-scheduler Role, SELECT 1 by graal_ro over pinned HTTPS, NetworkPolicy measured, teardown")
     @SuppressWarnings("unchecked")
     void dedicatedTrinoOnK3d() throws Exception {
         String namespace = System.getenv("GRAAL_TEST_K3D_NAMESPACE");
@@ -106,11 +106,11 @@ class DedicatedTrinoK3dLiveTest {
             KubernetesTarget target = new KubernetesTarget();
             target.setNamespace(namespace);
             Infrastructure infrastructure = new Infrastructure();
-            infrastructure.setId("k3d-preuve");
+            infrastructure.setId("k3d-proof");
             infrastructure.setType("private");
             infrastructure.setTarget(target);
             InfrastructureManagerInputPort infrastructures = Mockito.mock(InfrastructureManagerInputPort.class);
-            Mockito.when(infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("k3d-preuve"))).thenReturn(Mono.just(infrastructure));
+            Mockito.when(infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("k3d-proof"))).thenReturn(Mono.just(infrastructure));
             InstanceType small = new InstanceType();
             small.setId("k3d-small");
             small.setCpus(1);
@@ -124,12 +124,12 @@ class DedicatedTrinoK3dLiveTest {
                     image(), "483", 4, "", "");
 
             Tenant tenant = new Tenant();
-            tenant.setId("k3d-preuve");
+            tenant.setId("k3d-proof");
             DataWarehouse dw = new DataWarehouse();
             dw.setId(UUID.randomUUID().toString());
             dw.setName("trino-dedie-k3d");
             dw.setType("managed");
-            dw.setInfrastructureId("k3d-preuve");
+            dw.setInfrastructureId("k3d-proof");
             TrinoOptions options = new TrinoOptions();
             options.setInstanceType("k3d-small");
             options.setNumberWorkers(Integer.parseInt(workers));
@@ -144,7 +144,7 @@ class DedicatedTrinoK3dLiveTest {
             adapter.create(tenant, dw, password).block(Duration.ofMinutes(2));
             String name = KubernetesManagedSqlEngineSchedulerAdapter.resourceName(dw.getId());
             String host = ((ManagedDataWarehouseOptions) dw.getOptions()).getHost();
-            log.info("k3d : moteur {} créé dans {} ({} worker(s)), hôte {}", name, namespace, workers, host);
+            log.info("k3d: engine {} created in {} ({} worker(s)), host {}", name, namespace, workers, host);
             try {
                 Instant deadline = Instant.now().plus(Duration.ofMinutes(Integer.parseInt(System.getenv().getOrDefault("GRAAL_TEST_K3D_WAIT_MINUTES", "10"))));
                 String status = "unknown";
@@ -155,7 +155,7 @@ class DedicatedTrinoK3dLiveTest {
                     }
                     TimeUnit.SECONDS.sleep(5);
                 }
-                log.info("k3d : état du coordinateur : {}", status);
+                log.info("k3d: coordinator state: {}", status);
                 assertThat(status).isEqualTo("running");
                 if (!"0".equals(workers)) {
                     awaitWorkers(admin, namespace, name, Integer.parseInt(workers));
@@ -182,7 +182,7 @@ class DedicatedTrinoK3dLiveTest {
                         try (ResultSet rs = c.getMetaData().getTables("tpch", "tiny", "nation", null)) {
                             assertThat(rs.next()).isTrue();
                         }
-                        log.info("k3d : SELECT 1, current_user = graal_ro, tpch.tiny.nation = 25, listage JDBC (system.jdbc) : verts");
+                        log.info("k3d: SELECT 1, current_user = graal_ro, tpch.tiny.nation = 25, listage JDBC (system.jdbc): verts");
                         // …but system.runtime (the text of every query, the nodes) is refused to graal_ro (review of #439).
                         // Every outcome is measured and logged FIRST, then asserted: one run says them all.
                         Map<String, String> outcomes = new java.util.LinkedHashMap<>();
@@ -192,24 +192,24 @@ class DedicatedTrinoK3dLiveTest {
                                 "SELECT count(*) FROM tpch.information_schema.tables")) {
                             outcomes.put(query, outcome(s, query));
                         }
-                        outcomes.forEach((query, result) -> log.info("k3d : graal_ro, {} → {}", query, result));
-                        assertThat(outcomes.get("SELECT * FROM system.runtime.queries")).startsWith("refus").contains("Access Denied");
-                        assertThat(outcomes.get("SELECT count(*) FROM system.runtime.nodes")).startsWith("refus").contains("Access Denied");
-                        assertThat(outcomes.get("SELECT * FROM system.runtime.tasks")).startsWith("refus").contains("Access Denied");
+                        outcomes.forEach((query, result) -> log.info("k3d: graal_ro, {} → {}", query, result));
+                        assertThat(outcomes.get("SELECT * FROM system.runtime.queries")).startsWith("refusal").contains("Access Denied");
+                        assertThat(outcomes.get("SELECT count(*) FROM system.runtime.nodes")).startsWith("refusal").contains("Access Denied");
+                        assertThat(outcomes.get("SELECT * FROM system.runtime.tasks")).startsWith("refusal").contains("Access Denied");
                         // information_schema is always readable in Trino, FILTERED by the rules: runtime does not show.
                         assertThat(outcomes.get("SELECT count(*) FROM system.information_schema.tables WHERE table_schema = 'runtime'"))
-                                .matches(v -> v.equals("valeur 0") || v.startsWith("refus"), "runtime absent ou refusé");
-                        log.info("k3d : system.runtime (queries, nodes, tasks) : Access Denied pour graal_ro");
+                                .matches(v -> v.equals("value 0") || v.startsWith("refusal"), "runtime absent or refused");
+                        log.info("k3d: system.runtime (queries, nodes, tasks): Access Denied for graal_ro");
                         // A catalog the account may not use, and a write: refused by the ENGINE.
                         assertThatThrownBy(() -> s.executeQuery("SET SESSION AUTHORIZATION 'admin'").close()).isInstanceOf(SQLException.class);
-                        assertThatThrownBy(() -> s.executeQuery("CREATE SCHEMA tpch.graal_ecriture").close()).isInstanceOf(SQLException.class);
+                        assertThatThrownBy(() -> s.executeQuery("CREATE SCHEMA tpch.graal_write").close()).isInstanceOf(SQLException.class);
                     }
                     Secret wrong = new Secret();
-                    wrong.setData(Base64.getEncoder().encodeToString("mauvais".getBytes(StandardCharsets.UTF_8)));
+                    wrong.setData(Base64.getEncoder().encodeToString("bad".getBytes(StandardCharsets.UTF_8)));
                     assertThatThrownBy(() -> sql.dedicatedConnection(dw, wrong, "127.0.0.1", forward.getLocalPort(), host, 60)
                             .createStatement().executeQuery("SELECT 1")).isInstanceOf(SQLException.class)
                             .hasMessageContaining("Authentication failed");
-                    log.info("k3d : mauvais mot de passe refusé (Authentication failed)");
+                    log.info("k3d: wrong password refused (Authentication failed)");
                 }
 
                 // 2. The NetworkPolicy, from pods of the namespace (PSA restricted admits them only if compliant).
@@ -219,34 +219,34 @@ class DedicatedTrinoK3dLiveTest {
                 // The NetworkPolicy controller of k3s (kube-router) admits a NEW pod a few seconds after it starts (its
                 // address joins the policy's ipset on the next sync): measured on 2026-10-28, a single 8-second try from a
                 // fresh member pod gave 000. Each probe therefore retries for ~40 s: a refusal is a refusal on EVERY try.
-                String member8443 = probe(admin, namespace, "probe-membre-https", member, https);
-                String anonymous8443 = probe(admin, namespace, "probe-anonyme-https", Map.of(), https);
-                String member8080 = probe(admin, namespace, "probe-membre-http", member, http);
-                assertThat(member8443).as("membre → 8443").startsWith("200 ");
-                assertThat(anonymous8443).as("pod sans label → 8443").doesNotStartWith("200 ");
-                assertThat(member8080).as("membre → 8080 (X-Trino-User)").doesNotStartWith("200 ");
-                log.info("k3d : NetworkPolicy : membre → 8443 200 ; sans label → refusé ; membre → 8080 refusé");
+                String member8443 = probe(admin, namespace, "probe-member-https", member, https);
+                String anonymous8443 = probe(admin, namespace, "probe-anonymous-https", Map.of(), https);
+                String member8080 = probe(admin, namespace, "probe-member-http", member, http);
+                assertThat(member8443).as("member → 8443").startsWith("200 ");
+                assertThat(anonymous8443).as("pod without label → 8443").doesNotStartWith("200 ");
+                assertThat(member8080).as("member → 8080 (X-Trino-User)").doesNotStartWith("200 ");
+                log.info("k3d: NetworkPolicy: member → 8443 200; without label → refused; member → 8080 refused");
             } finally {
                 adapter.delete(tenant, dw).block(Duration.ofMinutes(1));
                 awaitGone(admin, namespace, name);
-                log.info("k3d : démontage : plus aucun objet {} dans {}", name, namespace);
+                log.info("k3d: teardown: no {} object left in {}", name, namespace);
             }
         }
     }
 
-    /** "refus: <message>", "valeur <first column of the first row>" for a single value, or "lignes <n>". */
+    /** "refusal: <message>", "value <first column of the first row>" for a single value, or "lines <n>". */
     private static String outcome(Statement s, String query) {
         try (ResultSet rs = s.executeQuery(query)) {
             if (rs.getMetaData().getColumnCount() == 1 && query.contains("count(*)")) {
-                return rs.next() ? "valeur " + rs.getLong(1) : "valeur absente";
+                return rs.next() ? "value " + rs.getLong(1) : "value absent";
             }
             int rows = 0;
             while (rs.next()) {
                 rows++;
             }
-            return "lignes " + rows;
+            return "lines " + rows;
         } catch (SQLException e) {
-            return "refus: " + e.getMessage();
+            return "refusal: " + e.getMessage();
         }
     }
 
@@ -293,7 +293,7 @@ class DedicatedTrinoK3dLiveTest {
                 if ("Succeeded".equals(phase) || "Failed".equals(phase)) {
                     String out = admin.pods().inNamespace(namespace).withName(podName).getLog().trim();
                     String last = out.isEmpty() ? "" : out.lines().reduce((a, b) -> b).orElse("");
-                    log.info("k3d : sonde {} → {}", podName, last);
+                    log.info("k3d: probe {} → {}", podName, last);
                     return last;
                 }
                 TimeUnit.SECONDS.sleep(2);

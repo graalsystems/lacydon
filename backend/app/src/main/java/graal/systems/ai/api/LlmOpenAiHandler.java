@@ -21,9 +21,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * L'API compatible OpenAI de la passerelle, sous {@code /api/v1/llm/v1/} : un client OpenAI s'y branche
- * par son URL de base ({@code https://app.<domaine>/api/v1/llm/v1}) et sa clé (une clé de projet
- * {@code gk1.…}). Avec un jeton graal, le projet se nomme par l'en-tête {@value #PROJECT_HEADER}.
+ * The OpenAI-compatible API of the gateway, under {@code /api/v1/llm/v1/}: an OpenAI client plugs into it
+ * with its base URL ({@code https://app.<domain>/api/v1/llm/v1}) and its key (a project key
+ * {@code gk1.…}). With a graal token, the project is named by the {@value #PROJECT_HEADER} header.
  */
 @Component
 public class LlmOpenAiHandler {

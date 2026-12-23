@@ -27,10 +27,10 @@ def mock_full_dag_check():
 
 @pytest.fixture
 def low_code_client():
-    # TestClient exige une APPLICATION, pas un APIRouter : un routeur seul n'a
-    # pas la pile de middlewares que FastAPI installe (« fastapi_middleware_astack
-    # not found in request scope »). Le legacy passait le routeur directement —
-    # ça ne marchait que par accident sur FastAPI 0.95.
+    # TestClient requires an APPLICATION, not an APIRouter: a router alone does not have
+    # the middleware stack that FastAPI installs ("fastapi_middleware_astack
+    # not found in request scope"). The legacy code passed the router directly;
+    # it only worked by accident on FastAPI 0.95.
     app = FastAPI()
     app.include_router(router)
     return TestClient(app)
@@ -52,10 +52,10 @@ def test_get_task_metadata_valid_response(
 
 
 def test_get_task_metadata_invalid_response(low_code_client: TestClient, empty_dag):
-    # Le DAG ne contient pas `task1` : le routeur transforme l'erreur en
-    # HTTPException 400. Derrière une vraie application, ce 400 est RENDU au
-    # client, il ne remonte pas dans le test — l'ancienne version guettait une
-    # exception parce qu'elle testait un APIRouter nu.
+    # The DAG does not contain `task1`: the router turns the error into an
+    # HTTPException 400. Behind a real application, this 400 is RETURNED to the
+    # client, it does not propagate into the test; the old version watched for an
+    # exception because it was testing a bare APIRouter.
     response = low_code_client.post("/tasks/task1/metadata", json=empty_dag)
     assert response.status_code == 400
     assert "task1" in response.json()["detail"]
@@ -80,9 +80,9 @@ def test_verify_dag_validity_valid_response(
 
 
 def test_verify_dag_validity_invalid_response(low_code_client: TestClient, empty_dag):
-    # `tasks` contient des chaînes : pydantic refuse le corps et FastAPI répond
-    # 422 (RequestValidationError est interceptée par le gestionnaire par
-    # défaut de l'application).
+    # `tasks` contains strings: pydantic refuses the body and FastAPI answers
+    # 422 (RequestValidationError is caught by the application's default
+    # handler).
     response = low_code_client.post(
         "/tasks/actions",
         json={

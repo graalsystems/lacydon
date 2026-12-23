@@ -8,23 +8,23 @@
 -->
 <#import "securitycontext.ftl" as securitycontext>
 <#import "_otel-env.ftl" as otelenv>
-<#-- Un endpoint de serving (F7.4, ADR 0063) : un Deployment à N répliques dans graal-run, sans CRD,
-     sans Secret, sans ServiceAccount dédié, sans Ingress.
-     - init `fetch-model` : télécharge l'archive de LA version du registre que sert l'endpoint, par
-       graal-api (`/serving/<locataire>/<endpoint>/model.zip`, identifiant dérivé MODEL), l'extrait sans
-       chemin absolu ni `..`, puis le prépare pour le serveur (`server`, choisi par le type) :
-         mlserver   → `model-settings.json` (runtime MLflow de MLServer) ;
-         tfserving  → le SavedModel le moins profond (`saved_model.pb`) sous /models/model/<version> ;
-         torchserve → l'archive `.mar` la moins profonde, en /models/model.mar ;
-       toujours dans l'image MLServer (Python), que l'image de TF Serving n'a pas ;
-     - `server` : le serveur du type, sur 127.0.0.1:8080 — MLServer (MLSERVER_HOST), TorchServe
-       (config.properties de l'image). TF Serving n'a AUCUNE option d'adresse : son REST écoute sur
-       0.0.0.0:8080 (runtime-images/tfserving), joignable dans le pod et par ce que la NetworkPolicy
-       admet (graal-api), jamais par le Service, qui ne porte que 8443 ;
-     - `guard` : Envoy (unit-guard), seul port exposé (8443), qui n'admet que l'en-tête
-       `Authorization: Bearer <identifiant dérivé SERVE>` — celui que présente graal-api, le relais — et le
-       retire avant de relayer ; tout le reste : 401.
-     Racine du conteneur en lecture seule ; /models et /tmp en emptyDir bornés. -->
+<#-- A serving endpoint (F7.4, ADR 0063): a Deployment with N replicas in graal-run, without a CRD,
+     without a Secret, without a dedicated ServiceAccount, without Ingress.
+     - init `fetch-model`: downloads the archive of THE registry version that the endpoint serves, through
+       graal-api (`/serving/<tenant>/<endpoint>/model.zip`, derived credential MODEL), extracts it without
+       absolute paths or `..`, then prepares it for the server (`server`, chosen by the type):
+         mlserver   → `model-settings.json` (MLServer's MLflow runtime);
+         tfserving  → the shallowest SavedModel (`saved_model.pb`) under /models/model/<version>;
+         torchserve → the shallowest `.mar` archive, as /models/model.mar;
+       always in the MLServer image (Python), which the TF Serving image lacks;
+     - `server`: the server of the type, on 127.0.0.1:8080 — MLServer (MLSERVER_HOST), TorchServe
+       (the image's config.properties). TF Serving has NO address option: its REST listens on
+       0.0.0.0:8080 (runtime-images/tfserving), reachable within the pod and by what the NetworkPolicy
+       admits (graal-api), never through the Service, which only carries 8443;
+     - `guard`: Envoy (unit-guard), the only exposed port (8443), which only admits the header
+       `Authorization: Bearer <derived credential SERVE>` — the one presented by graal-api, the relay — and
+       removes it before forwarding; everything else: 401.
+     Read-only container root; /models and /tmp as bounded emptyDirs. -->
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -63,7 +63,7 @@ spec:
             sizeLimit: 4Gi
         - name: tmp
           emptyDir:
-            <#-- TorchServe extrait l'archive .mar (poids compris) sous /tmp. -->
+            <#-- TorchServe extracts the .mar archive (weights included) under /tmp. -->
             sizeLimit: ${(server == "torchserve")?then("4Gi", "1Gi")}
       initContainers:
         - name: fetch-model
@@ -89,7 +89,7 @@ spec:
                   for member in z.infolist():
                       path = pathlib.PurePosixPath(member.filename)
                       if path.is_absolute() or ".." in path.parts:
-                          sys.exit("fetch-model: chemin refusé dans l'archive : " + member.filename)
+                          sys.exit("fetch-model: path refused in the archive: " + member.filename)
                   z.extractall(dest)
               os.remove(archive)
               def shallowest(pattern):
@@ -98,29 +98,29 @@ spec:
 <#if server == "tfserving">
               found = shallowest("saved_model.pb")
               if found is None:
-                  sys.exit("fetch-model: aucun saved_model.pb (SavedModel TensorFlow) dans l'archive du modèle")
+                  sys.exit("fetch-model: no saved_model.pb (TensorFlow SavedModel) in the model archive")
               source = found.parent
               version = source.name if source != dest and source.name.isdigit() else "1"
               base = pathlib.Path("/models/model")
               base.mkdir(parents=True, exist_ok=True)
               shutil.move(str(source), str(base / version))
               shutil.rmtree(dest, ignore_errors=True)
-              print("fetch-model: SavedModel prêt dans", base / version, flush=True)
+              print("fetch-model: SavedModel ready in", base / version, flush=True)
 <#elseif server == "torchserve">
               found = shallowest("*.mar")
               if found is None:
-                  sys.exit("fetch-model: aucune archive .mar (torch-model-archiver) dans l'archive du modèle")
+                  sys.exit("fetch-model: no .mar archive (torch-model-archiver) in the model archive")
               shutil.move(str(found), "/models/model.mar")
               shutil.rmtree(dest, ignore_errors=True)
-              print("fetch-model: archive", found.name, "prête en /models/model.mar", flush=True)
+              print("fetch-model: archive", found.name, "ready at /models/model.mar", flush=True)
 <#else>
               roots = sorted((p.parent for p in dest.rglob("MLmodel")), key=lambda p: len(p.parts))
               if not roots:
-                  sys.exit("fetch-model: aucun fichier MLmodel dans l'archive du modèle")
+                  sys.exit("fetch-model: no MLmodel file in the model archive")
               with open("/models/model-settings.json", "w") as settings:
                   json.dump({"name": "model", "implementation": "mlserver_mlflow.MLflowRuntime",
                              "parameters": {"uri": str(roots[0])}}, settings)
-              print("fetch-model: modèle prêt dans", roots[0], flush=True)
+              print("fetch-model: model ready in", roots[0], flush=True)
 </#if>
           env:
             - name: GRAAL_MODEL_URL
@@ -145,8 +145,8 @@ spec:
           imagePullPolicy: IfNotPresent
           <@indent count=10><@securitycontext.containerSecurityContext readOnlyRootFilesystem=true/></@indent>
 <#if server == "tfserving">
-          <#-- Commande de l'image (tini → graal-tfserving-start) : gRPC en socket UNIX, REST sur 8080,
-               modèle /models/model/<version>. -->
+          <#-- Image command (tini → graal-tfserving-start): gRPC on a UNIX socket, REST on 8080,
+               model /models/model/<version>. -->
           env:
             - name: MODEL_BASE_PATH
               value: "/models"
@@ -173,8 +173,8 @@ spec:
             periodSeconds: 20
             timeoutSeconds: 5
 <#elseif server == "torchserve">
-          <#-- La commande de l'image (config.properties : tout sur 127.0.0.1, jeton TorchServe coupé, API
-               d'enregistrement fermée), avec le seul modèle de l'endpoint, nommé `model`. -->
+          <#-- The image's command (config.properties: everything on 127.0.0.1, TorchServe token turned off, registration
+               API closed), with only the endpoint's model, named `model`. -->
           args: ["torchserve", "--start", "--foreground", "--model-store", "/models", "--ts-config", "/etc/torchserve/config.properties", "--ncs", "--disable-token-auth", "--models", "model=model.mar"]
           env:
             - name: HOME
@@ -217,8 +217,9 @@ spec:
               value: "/tmp/mlserver-metrics"
             - name: MLSERVER_PARALLEL_WORKERS
               value: "1"
-            <#-- MLServer crée ses environnements sous le répertoire courant (WORKDIR /home/graal), en lecture seule
-                 sous PSA restricted : « OSError: Read-only file system: '/home/graal/.envs' », pod jamais prêt (dev, 2026-10-26). -->
+            <#-- MLServer creates its environments under the current directory (WORKDIR /home/graal), read-only
+                under PSA restricted: "OSError: Read-only file system: '/home/graal/.envs'", pod never ready (dev,
+                2026-10-26). -->
             - name: MLSERVER_ENVIRONMENTS_DIR
               value: "/tmp/mlserver-envs"
             - name: HOME

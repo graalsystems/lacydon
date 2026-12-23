@@ -45,34 +45,34 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
- * Le pilote Snowflake (snowflake-jdbc) inscrivait SA copie ombrée de BouncyCastle sous le nom
- * « BC » dès son initialisation statique, si le nom était libre. Cette copie lisait
- * {@code net.snowflake.client.jdbc.internal.org.bouncycastle.pkcs12.max_it_count} (chaîne relogée
- * par le shade), pas {@code org.bouncycastle.pkcs12.max_it_count} : un PKCS#12 chargé « par nom »
- * échappait alors au plafond d'itérations de la route publique POST /devices.
+ * The Snowflake driver (snowflake-jdbc) registered ITS shaded copy of BouncyCastle under the name
+ * "BC" as early as its static initialization, if the name was free. That copy read
+ * {@code net.snowflake.client.jdbc.internal.org.bouncycastle.pkcs12.max_it_count} (string relocated
+ * by the shade), not {@code org.bouncycastle.pkcs12.max_it_count}: a PKCS#12 loaded "by name"
+ * then escaped the iteration cap of the public route POST /devices.
  *
- * <p>Dette 11 (2026-10-03) : snowflake-jdbc retiré de l'image ; revenu le 2026-10-27 (ADR 0094). La leçon reste : le nom « BC »
- * du registre global n'appartient à personne, n'importe quelle bibliothèque peut l'occuper. Ce
- * test y inscrit un fournisseur ÉTRANGER, sans aucun service, et exige que la route publique lise
- * quand même un magasin normal (elle ne passe pas par le nom) et refuse vite un magasin hostile.</p>
+ * <p>Debt 11 (2026-10-03): snowflake-jdbc removed from the image; it came back on 2026-10-27 (ADR 0094). The
+ * lesson remains: the name "BC" in the global registry belongs to nobody, any library can take it. This
+ * test registers a FOREIGN provider there, with no service at all, and requires that the public route still
+ * read a normal store (it does not go through the name) and quickly refuse a hostile store.</p>
  */
 class DeviceEnrollmentShadedBouncyCastleTest {
 
-    /** Bien au-delà du plafond (100 000) : sans lui, des secondes de CPU par requête. */
+    /** Far beyond the cap (100,000): without it, seconds of CPU per request. */
     static final int HOSTILE_ITERATIONS = 10_000_000;
 
     private static Provider previousBc;
 
-    /** Un « BC » qui n'est pas BouncyCastle et ne fournit rien. */
+    /** A "BC" that is not BouncyCastle and provides nothing. */
     static final class ForeignBc extends Provider {
         ForeignBc() {
-            super(BouncyCastleProvider.PROVIDER_NAME, "0", "fournisseur étranger nommé BC (test)");
+            super(BouncyCastleProvider.PROVIDER_NAME, "0", "foreign provider named BC (test)");
         }
     }
 
     @BeforeAll
     static void foreignBcFirst() throws Exception {
-        // Le plafond est posé par l'initialisation statique de DeviceManager.
+        // The cap is set by the static initialization of DeviceManager.
         Class.forName(DeviceManager.class.getName());
         previousBc = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME);
         Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME);
@@ -88,7 +88,7 @@ class DeviceEnrollmentShadedBouncyCastleTest {
     }
 
     @Test
-    @DisplayName("« BC » du registre global est le fournisseur étranger")
+    @DisplayName("the global registry's 'BC' is the foreign provider")
     void bcIsForeign() {
         Provider bc = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME);
         assertThat(bc).isInstanceOf(ForeignBc.class);
@@ -96,7 +96,7 @@ class DeviceEnrollmentShadedBouncyCastleTest {
     }
 
     @Test
-    @DisplayName("route publique, « BC » étranger inscrit : un PKCS#12 à 10 000 000 d'itérations est refusé vite ; un normal passe")
+    @DisplayName("public route, foreign 'BC' registered: a PKCS#12 with 10,000,000 iterations is refused quickly; a normal one passes")
     void hostilePkcs12IsRefusedQuicklyEvenWithForeignBc() throws Exception {
         assertThat(System.getProperty(DeviceManager.PKCS12_MAX_ITERATIONS_PROPERTY)).isEqualTo(DeviceManager.PKCS12_MAX_ITERATIONS);
         X509Certificate certificate = selfSigned();
@@ -108,10 +108,10 @@ class DeviceEnrollmentShadedBouncyCastleTest {
                 assertThatThrownBy(() -> DeviceManager.readEnrollmentCertificate(hostile))
                         .isInstanceOf(InternalException.class)
                         .satisfies(e -> assertThat(((InternalException) e).getError().getCode()).isEqualTo("ENROLLMENT_REFUSED")),
-                "le plafond d'itérations doit refuser le magasin avant toute dérivation de clé");
+                "the iteration cap must refuse the store before any key derivation");
     }
 
-    /** Certificat auto-signé jetable, alias « device », sans aucun secret. */
+    /** Disposable self-signed certificate, alias "device", without any secret. */
     static X509Certificate selfSigned() throws Exception {
         Provider bc = new BouncyCastleProvider();
         KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", bc);
@@ -124,7 +124,10 @@ class DeviceEnrollmentShadedBouncyCastleTest {
                         .build(new JcaContentSignerBuilder(CryptoUtils.SIGNATURE_ALGORITHM).setProvider(bc).build(keys.getPrivate())));
     }
 
-    /** PKCS#12 non chiffré, MAC au mot de passe vide (celui qu'attend la route), au nombre d'itérations choisi. */
+    /**
+     * Unencrypted PKCS#12, MAC with an empty password (the one the route expects), with the chosen number of
+     * iterations.
+     */
     static byte[] pkcs12(X509Certificate certificate, int iterations) throws Exception {
         JcaPKCS12SafeBagBuilder bag = new JcaPKCS12SafeBagBuilder(certificate);
         bag.addBagAttribute(PKCSObjectIdentifiers.pkcs_9_at_friendlyName, new DERBMPString(CryptoUtils.CERTIFICATE_NAME));
@@ -135,8 +138,8 @@ class DeviceEnrollmentShadedBouncyCastleTest {
     }
 
     /**
-     * Le même magasin dont le MacData annonce {@code iterations} : le calculer vraiment coûterait au
-     * test ce qu'il coûte au serveur. Sans plafond, le serveur dérive la clé (lent) puis rejette le MAC.
+     * The same store whose MacData announces {@code iterations}: really computing it would cost the
+     * test what it costs the server. Without a cap, the server derives the key (slow) then rejects the MAC.
      */
     static byte[] withMacIterations(byte[] pkcs12, int iterations) throws Exception {
         Pfx pfx = Pfx.getInstance(pkcs12);

@@ -24,8 +24,8 @@ const revision: ContractWorkflow = {
   tasks: [{ name: 'a', type: 'job', ref: 'job_1' }],
 };
 
-describe('restaurer une révision', () => {
-  it('reprend la définition de la révision et garde ce que pose le serveur', () => {
+describe('restoring a revision', () => {
+  it('takes up the revision definition and keeps what the server sets', () => {
     const restored = restoredWorkflow(current, revision);
     expect(restored).toEqual({
       id: 'wf_1',
@@ -37,7 +37,7 @@ describe('restaurer une révision', () => {
     });
   });
 
-  it('un JSON Patch contre le workflow courant : ce qui manque à la révision est retiré', () => {
+  it('a JSON Patch against the current workflow: what the revision lacks is removed', () => {
     expect(restorePatch(current, revision)).toEqual([
       { op: 'remove', path: '/sla' },
       { op: 'replace', path: '/tasks', value: [{ name: 'a', type: 'job', ref: 'job_1' }] },
@@ -45,7 +45,7 @@ describe('restaurer une révision', () => {
     expect(restorePatch(current, { ...current, updated: '2026-01-01T00:00:00Z' })).toEqual([]);
   });
 
-  it('la plus récente, quel que soit l’ordre reçu', () => {
+  it('the most recent, whatever the order received', () => {
     expect(latestRevision([{ revision: 2 }, { revision: 5 }, { revision: 1 }])).toBe(5);
     expect(latestRevision([])).toBeUndefined();
   });

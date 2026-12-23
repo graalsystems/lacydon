@@ -15,11 +15,14 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Lot KG2c : débits de {@code me/*} et du relais KKDCP, compartiment de l'adresse ({@code X-Real-IP}), krb5.conf du relais. */
+/**
+ * Lot KG2c: rates of {@code me/*} and of the KKDCP relay, address bucket ({@code X-Real-IP}), the relay's
+ * krb5.conf.
+ */
 class KdcRateLimitsTest {
 
     @Test
-    @DisplayName("me/* : N appels par (locataire, sub) puis refus ; un autre sub ou un autre locataire a son propre compte")
+    @DisplayName("me/*: N calls per (tenant, sub) then refusal; another sub or another tenant has its own count")
     void me() {
         KdcRateLimits limits = new KdcRateLimits(3, 10, 10, 10);
         for (int i = 0; i < 3; i++) {
@@ -31,7 +34,7 @@ class KdcRateLimitsTest {
     }
 
     @Test
-    @DisplayName("relais : par adresse ; puis par proxyId CONNU ; les inconnus dans un budget à part — un balayage ne mange pas celui des KDC servis")
+    @DisplayName("relay: by address; then by KNOWN proxyId; the unknown ones in a separate budget — a sweep does not eat that of the served KDCs")
     void proxy() {
         KdcRateLimits limits = new KdcRateLimits(1, 2, 3, 4);
         assertThat(limits.admitClient("1.1.1.1")).isTrue();
@@ -51,7 +54,7 @@ class KdcRateLimitsTest {
     }
 
     @Test
-    @DisplayName("X-Real-IP : IPv4 telle quelle, IPv6 par son /56, IPv4 mappée comme l'IPv4 ; absente ou illisible : un seul compartiment")
+    @DisplayName("X-Real-IP: IPv4 as is, IPv6 by its /56, mapped IPv4 like the IPv4; absent or unreadable: a single bucket")
     void clientKey() {
         assertThat(KdcRateLimits.clientKey("203.0.113.7")).isEqualTo("203.0.113.7");
         assertThat(KdcRateLimits.clientKey("2001:db8:1:2:3:4:5:6")).isEqualTo(KdcRateLimits.clientKey("2001:db8:1:ff:ffff::1")).endsWith("/56")
@@ -63,7 +66,7 @@ class KdcRateLimitsTest {
     }
 
     @Test
-    @DisplayName("krb5.conf : avec le relais, kdc = https://…/api/v1/kerberos/kdcproxy/<id> à la place du KDC du cluster ; une URL hors règle est refusée")
+    @DisplayName("krb5.conf: with the relay, kdc = https://…/api/v1/kerberos/kdcproxy/<id> instead of the cluster KDC; a URL outside the rule is refused")
     void krb5ConfWithTheProxy() {
         String proxy = "https://app.graal.test/api/v1/kerberos/kdcproxy/" + "0123456789abcdef".repeat(2);
         String conf = KerberosUserSso.krb5Conf("ACME.GRAAL", "kdc-x.ns.svc.cluster.local:88", proxy);

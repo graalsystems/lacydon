@@ -5,7 +5,7 @@ import { asAgentsTab, type AgentsTab } from '@/features/ai/ai-href';
 import { ProjectAgentsPage } from '@/features/ai/agents/agents-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Projet → « Agents » : agents connectés, fil en direct (SSE), validations. */
+/** Project → "Agents": connected agents, live feed (SSE), approvals. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/agents')({
   validateSearch: (search: Record<string, unknown>): { tab: AgentsTab } => ({
     tab: asAgentsTab(search['tab']),

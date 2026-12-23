@@ -34,13 +34,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * L'usage courant d'un locataire (SEC-12, 2026-10-06) : ses runs en cours sur une infrastructure
- * ({@link RunActivity#occupies}, dimensionnés par {@link RunFootprint#of}) et ses espaces de travail
- * en marche sur une infrastructure (colonne {@code stopped}, posée par {@code /start} et {@code /stop} ;
- * un pod de leur {@code instanceType}) ; depuis le 2026-10-30 (ADR 0100 §4), ses entrepôts GÉRÉS en marche
- * (colonne {@code stopped} de {@code s_system.datawarehouse}, {@link RunFootprint#ofDataWarehouse}) ; et, depuis l'ADR
- * 0105 (lot H7), les conteneurs YARN réservés par ces runs ({@code s_system.yarn_container}). Lecture seule, sans
- * contrôle de droit : c'est une somme, pas une liste ; les appelants (quotas) la bornent au locataire.
+ * The current usage of a tenant (SEC-12, 2026-10-06): its runs in progress on an infrastructure
+ * ({@link RunActivity#occupies}, sized by {@link RunFootprint#of}) and its workspaces
+ * running on an infrastructure ({@code stopped} column, set by {@code /start} and {@code /stop};
+ * one pod of their {@code instanceType}); since 2026-10-30 (ADR 0100 §4), its MANAGED warehouses running
+ * ({@code stopped} column of {@code s_system.datawarehouse}, {@link RunFootprint#ofDataWarehouse}); and, since
+ * ADR
+ * 0105 (lot H7), the YARN containers reserved by these runs ({@code s_system.yarn_container}). Read only,
+ * without
+ * a permission check: it is a sum, not a list; the callers (quotas) bound it to the tenant.
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -51,7 +53,7 @@ public class ResourceUsageManager implements ResourceUsageInputPort {
     private final InstanceTypeManagerInputPort instanceTypeManagerInputPort;
     private final InstantFactory instantFactory;
 
-    /** ADR 0105, lot H7 : les conteneurs YARN réservés par les runs (absent des tests qui construisent ce gestionnaire). */
+    /** ADR 0105, lot H7: the YARN containers reserved by the runs (absent from the tests that build this manager). */
     private graal.systems.system.adapter.YarnContainerRepositoryAdapter yarnContainers;
 
     @Autowired(required = false)
@@ -59,7 +61,7 @@ public class ResourceUsageManager implements ResourceUsageInputPort {
         this.yarnContainers = yarnContainers;
     }
 
-    /** Les entrepôts gérés (ADR 0100 §4) ; absent des tests qui construisent ce calcul à la main. */
+    /** The managed warehouses (ADR 0100 §4); absent from the tests that build this computation by hand. */
     private DataWarehouseRepositoryAdapter dataWarehouseRepositoryAdapter;
 
     @Autowired(required = false)
@@ -67,7 +69,7 @@ public class ResourceUsageManager implements ResourceUsageInputPort {
         this.dataWarehouseRepositoryAdapter = dataWarehouseRepositoryAdapter;
     }
 
-    /** Les magasins gérés (ADR 0120 §3) ; absent des tests qui construisent ce calcul à la main. */
+    /** The managed stores (ADR 0120 §3); absent from the tests that build this computation by hand. */
     private graal.systems.system.adapter.DataStoreRepositoryAdapter dataStoreRepositoryAdapter;
 
     @Autowired(required = false)
@@ -81,8 +83,8 @@ public class ResourceUsageManager implements ResourceUsageInputPort {
     }
 
     /**
-     * ADR 0120 : les réplicas des magasins NON arrêtés s'ajoutent à la somme (chacune de son type d'instance), comme un
-     * entrepôt en marche ; ni un run ni un espace dans les compteurs.
+     * ADR 0120: the replicas of the NON-stopped stores are added to the sum (each of its instance type), like a
+     * running warehouse; neither a run nor a workspace in the counters.
      */
     private Mono<ResourceUsage> withDataStores(Tenant tenant, Mono<ResourceUsage> usage) {
         if (this.dataStoreRepositoryAdapter == null) {
@@ -115,7 +117,7 @@ public class ResourceUsageManager implements ResourceUsageInputPort {
                         .map(c -> usage(t.getT1(), t.getT2(), t.getT3(), t.getT4(), c)));
     }
 
-    /** Les conteneurs YARN des runs qui occupent : une lecture pour tous (pods créés pendant le run, ADR 0105 H7). */
+    /** The YARN containers of the runs that occupy: one read for all (pods created during the run, ADR 0105 H7). */
     private Mono<List<graal.systems.system.YarnContainer>> containers(Tenant tenant, List<RunWithJob> runs) {
         if (this.yarnContainers == null || runs.isEmpty()) {
             return Mono.just(List.of());
@@ -136,18 +138,18 @@ public class ResourceUsageManager implements ResourceUsageInputPort {
                                List<DataWarehouse> dataWarehouses, List<graal.systems.system.YarnContainer> containers) {
         RunFootprint total = RunFootprint.ZERO;
         for (RunWithJob run : runs) {
-            // Lot L05 (F4.2) : un run compte à la taille qu'il a demandée au lancement.
+            // Lot L05 (F4.2): a run counts at the size it requested at launch.
             total = total.plus(RunFootprint.of(RunInstanceType.applyTo(run.getJob(), run.getRun()), instanceTypes));
         }
         for (Workspace workspace : workspaces) {
             total = total.plus(RunFootprint.ofInstanceType(workspace.getInstanceType(), instanceTypes));
         }
         for (DataWarehouse dataWarehouse : dataWarehouses) {
-            // Comme un espace en marche : ni un run, ni un espace dans les compteurs, mais ses pods dans la somme.
+            // Like a running workspace: neither a run nor a workspace in the counters, but its pods in the sum.
             total = total.plus(RunFootprint.ofDataWarehouse(dataWarehouse, instanceTypes));
         }
         for (graal.systems.system.YarnContainer container : containers) {
-            // la `request` du pod : vcores et mémoire du conteneur + NodeManager émulé (yarn.container.job.yaml.ftl)
+            // the pod's `request`: vcores and memory of the container + emulated NodeManager (yarn.container.job.yaml.ftl)
             total = total.plus(new RunFootprint(container.milliCpus(), container.podMemoryMb()));
         }
         return new ResourceUsage(runs.size(), workspaces.size(), total.milliCpus(), total.memoryMb());

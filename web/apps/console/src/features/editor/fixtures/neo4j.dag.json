@@ -2,7 +2,7 @@
   "id": "neo4j",
   "tasks": [
     {
-      "id": "personnes",
+      "id": "people",
       "type": "read",
       "dependency": [],
       "params": {
@@ -26,14 +26,14 @@
         "object": {
           "type": "neo4j",
           "mode": "nodes",
-          "label": "Personne",
+          "label": "Person",
           "properties": ["id", "nom"],
           "limit": 5000
         }
       }
     },
     {
-      "id": "liens",
+      "id": "links",
       "type": "read",
       "dependency": [],
       "params": {
@@ -54,7 +54,7 @@
             "type": "int64"
           },
           {
-            "name": "depuis",
+            "name": "since",
             "type": "int64"
           }
         ],
@@ -62,18 +62,18 @@
           "type": "neo4j",
           "mode": "relationships",
           "relationship": "CONNAIT",
-          "from_label": "Personne",
+          "from_label": "Person",
           "from_key": "id",
-          "to_label": "Personne",
+          "to_label": "Person",
           "to_key": "id",
-          "properties": ["depuis"]
+          "properties": ["since"]
         }
       }
     },
     {
       "id": "fusion",
       "type": "write",
-      "dependency": ["personnes"],
+      "dependency": ["people"],
       "params": {
         "type": "neo4j",
         "connector": {
@@ -84,9 +84,9 @@
         },
         "object": {
           "type": "neo4j",
-          "database": "graphe",
+          "database": "graph",
           "mode": "nodes",
-          "label": "Personne",
+          "label": "Person",
           "properties": ["nom"],
           "key": "id",
           "batch_size": 200,
@@ -97,7 +97,7 @@
     {
       "id": "relations",
       "type": "write",
-      "dependency": ["liens"],
+      "dependency": ["links"],
       "params": {
         "type": "neo4j",
         "connector": {
@@ -110,11 +110,11 @@
           "type": "neo4j",
           "mode": "relationships",
           "relationship": "CONNAIT",
-          "from_label": "Personne",
+          "from_label": "Person",
           "from_key": "id",
-          "to_label": "Personne",
+          "to_label": "Person",
           "to_key": "id",
-          "properties": ["depuis"]
+          "properties": ["since"]
         }
       }
     }

@@ -34,16 +34,16 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les objets d'un magasin GÉRÉ Qdrant (ADR 0120, lot 3), pour 1 et 3 pairs : StatefulSet PSA restricted en
- * {@code Parallel}, image Harbor non-root, volumes {@code Retain} ; Service ClusterIP sur les seuls ports clients ;
- * Service headless {@code publishNotReadyAddresses} ; NetworkPolicy : ports clients depuis graal-api, les runs du
- * locataire et les pods membres, port p2p entre membres seulement ; aucun Secret ni ServiceAccount dans un gabarit.
- * Le YAML est PARSÉ, pas cherché par chaînes.
+ * The objects of a MANAGED Qdrant store (ADR 0120, lot 3), for 1 and 3 peers: PSA restricted StatefulSet in
+ * {@code Parallel}, non-root Harbor image, {@code Retain} volumes; ClusterIP Service on the client ports only;
+ * headless Service {@code publishNotReadyAddresses}; NetworkPolicy: client ports from graal-api, the tenant's
+ * runs and the member pods, p2p port between members only; no Secret or ServiceAccount in a template.
+ * The YAML is PARSED, not searched with strings.
  */
 class DataStoreTemplateComplianceTest {
 
     static final String DS_ID = "3c9d1e2f-4a5b-4c6d-8e7f-90a1b2c3d4e5";
-    static final String NAMESPACE = "equipe-data";
+    static final String NAMESPACE = "team-data";
     static final String IMAGE = "registry.example.com/dockerhub-proxy/qdrant/qdrant:v1.15.5-unprivileged";
 
     private final FreemarkerRenderer renderer = new FreemarkerRenderer(Optional.empty());
@@ -58,7 +58,7 @@ class DataStoreTemplateComplianceTest {
     static DataStore qdrant(int replicas) {
         DataStore d = new DataStore();
         d.setId(DS_ID);
-        d.setName("vecteurs");
+        d.setName("vectors");
         d.setEngine("qdrant");
         d.setInfrastructureId("infra-1");
         d.setInstanceType(TemplateModels.INSTANCE_TYPE);
@@ -92,7 +92,7 @@ class DataStoreTemplateComplianceTest {
         return load(this.renderer.renderFromTemplateAsString(template, model(replicas)));
     }
 
-    @ParameterizedTest(name = "{0} pair(s) : StatefulSet Parallel, PSA restricted, image Harbor non-root, Retain, aucun jeton")
+    @ParameterizedTest(name = "{0} peer(s): StatefulSet Parallel, PSA restricted, non-root Harbor image, Retain, no token")
     @ValueSource(ints = {1, 3})
     @SuppressWarnings("unchecked")
     void theStatefulSetIsRestricted(int replicas) {
@@ -131,7 +131,7 @@ class DataStoreTemplateComplianceTest {
             assertThat((Map<String, Object>) security.get("seccompProfile")).containsEntry("type", "RuntimeDefault");
             Map<String, Object> resources = (Map<String, Object>) c.get("resources");
             assertThat((Map<String, Object>) resources.get("limits")).isEqualTo(resources.get("requests"));
-            // Les clés d'API viennent d'un secretKeyRef, jamais d'une valeur littérale.
+            // The API keys come from a secretKeyRef, never from a literal value.
             List<Map<String, Object>> env = (List<Map<String, Object>>) c.get("env");
             assertThat(env).filteredOn(e -> String.valueOf(e.get("name")).endsWith("API_KEY")).hasSize(2)
                     .allSatisfy(e -> assertThat(e).doesNotContainKey("value").containsKey("valueFrom"));
@@ -139,18 +139,19 @@ class DataStoreTemplateComplianceTest {
                     .satisfies(e -> assertThat(e.get("value")).isEqualTo("true"));
             assertThat(env).filteredOn(e -> "QDRANT__CLUSTER__P2P__ENABLE_TLS".equals(e.get("name"))).singleElement()
                     .satisfies(e -> assertThat(e.get("value")).isEqualTo("true"));
-            // replication.copies = le facteur de réplication PAR DÉFAUT des collections (contrat de DataStoreReplication). Mesuré
-            // le 2026-11-14 sur k3s (datastores-bout-en-bout.sh) : un magasin à 2 copies, une collection créée par le low-code
-            // sans replication_factor (« default: the store's ») → replication_factor 1 ; Qdrant le lit dans sa configuration.
+            // replication.copies = the DEFAULT replication factor of collections (DataStoreReplication contract). Measured
+            // on 2026-11-14 on k3s (datastores-bout-en-bout.sh): a 2-copy store, a collection created by the low-code
+            // without replication_factor ("default: the store's") → replication_factor 1; Qdrant reads it from its
+            // configuration.
             assertThat(env).filteredOn(e -> "QDRANT__STORAGE__COLLECTION__REPLICATION_FACTOR".equals(e.get("name"))).singleElement()
                     .satisfies(e -> assertThat(e.get("value")).isEqualTo(Integer.toString(Math.min(2, replicas))));
             assertThat(env).filteredOn(e -> "GRAAL_PEERS_DOMAIN".equals(e.get("name"))).singleElement()
                     .satisfies(e -> assertThat(e.get("value")).isEqualTo(KubernetesDataStoreSchedulerAdapter.headlessName(DS_ID) + "." + NAMESPACE + ".svc"));
-            // Le script de démarrage : pod 0 en --uri, les autres en --bootstrap vers le pod 0 ; aucune valeur de l'utilisateur.
+            // The startup script: pod 0 with --uri, the others with --bootstrap to pod 0; no user value.
             assertThat((List<String>) c.get("command")).containsExactly("/bin/sh", "-c");
             String script = ((List<String>) c.get("args")).get(0);
             assertThat(script).isEqualTo(QdrantEngine.START_SCRIPT).contains("--bootstrap").contains("--uri").contains("${HOSTNAME##*-}");
-            // Sondes sans clé, en HTTPS.
+            // Probes without a key, over HTTPS.
             assertThat(at(c, "readinessProbe", "httpGet")).containsEntry("path", "/readyz").containsEntry("scheme", "HTTPS");
         });
         List<Map<String, Object>> claims = (List<Map<String, Object>>) spec.get("volumeClaimTemplates");
@@ -160,7 +161,7 @@ class DataStoreTemplateComplianceTest {
         });
     }
 
-    @ParameterizedTest(name = "{0} pair(s) : Service ClusterIP sur les ports clients seulement, headless publishNotReadyAddresses")
+    @ParameterizedTest(name = "{0} peer(s): ClusterIP Service on client ports only, headless publishNotReadyAddresses")
     @ValueSource(ints = {1, 3})
     @SuppressWarnings("unchecked")
     void theServices(int replicas) {
@@ -175,7 +176,7 @@ class DataStoreTemplateComplianceTest {
         assertThat((List<Map<String, Object>>) at(headless, "spec").get("ports")).extracting(p -> p.get("port")).containsExactly(6333, 6334, 6335);
     }
 
-    @ParameterizedTest(name = "{0} pair(s) : NetworkPolicy — clients depuis graal-api, les runs, les membres ; p2p entre membres seulement")
+    @ParameterizedTest(name = "{0} peer(s): NetworkPolicy — clients from graal-api, runs, members; p2p between members only")
     @ValueSource(ints = {1, 3})
     @SuppressWarnings("unchecked")
     void theNetworkPolicy(int replicas) {
@@ -190,7 +191,7 @@ class DataStoreTemplateComplianceTest {
         Map<String, Object> clients = ingress.get(0);
         assertThat((List<Map<String, Object>>) clients.get("ports")).extracting(p -> p.get("port")).containsExactly(6333, 6334);
         List<Map<String, Object>> from = (List<Map<String, Object>>) clients.get("from");
-        // graal-api (namespace de la plateforme + ses labels), les runs du locataire (namespace des runs), les membres.
+        // graal-api (platform namespace + its labels), the tenant's runs (runs namespace), the members.
         assertThat(from).anySatisfy(f -> assertThat(at(f, "namespaceSelector", "matchLabels"))
                 .containsEntry("kubernetes.io/metadata.name", "graal"));
         assertThat(from).anySatisfy(f -> {
@@ -203,7 +204,8 @@ class DataStoreTemplateComplianceTest {
                         .containsEntry("tenant_id", TemplateModels.tenant().getId())));
         assertThat(from).allSatisfy(f -> assertThat(f).containsKey("podSelector"));
 
-        // Revue du 2026-11-14 : les pairs se reconnaissent à app, tenant_id ET datastore_id (app seul s'imitait).
+        // Review of 2026-11-14: peers recognize each other by app, tenant_id AND datastore_id (app alone could be
+        // imitated).
         Map<String, Object> peerLabels = Map.of("app", name, "tenant_id", TemplateModels.tenant().getId(), "datastore_id", DS_ID);
         Map<String, Object> peers = ingress.get(1);
         assertThat((List<Map<String, Object>>) peers.get("ports")).extracting(p -> p.get("port")).containsExactly(6335);
@@ -217,13 +219,13 @@ class DataStoreTemplateComplianceTest {
         assertThat((List<Map<String, Object>>) egress.get(1).get("ports")).extracting(p -> p.get("port")).containsExactly(6335);
         assertThat((List<Map<String, Object>>) egress.get(1).get("to")).singleElement()
                 .satisfies(t -> assertThat(at(t, "podSelector", "matchLabels")).containsExactlyInAnyOrderEntriesOf(peerLabels));
-        // Les pods du StatefulSet portent bien ces trois labels : la règle des pairs les sélectionne, et eux seuls.
+        // The StatefulSet's pods do carry these three labels: the peer rule selects them, and only them.
         Map<String, Object> sts = render("datastore.qdrant.statefulset.yaml.ftl", replicas);
         assertThat(at(sts, "spec", "template", "metadata", "labels")).containsAllEntriesOf(peerLabels);
     }
 
     @Test
-    @DisplayName("aucun gabarit de magasin ne rend un Secret ni un ServiceAccount (les secrets sont posés par le code, possédés par le StatefulSet)")
+    @DisplayName("no store template renders a Secret or a ServiceAccount (the secrets are set by the code, owned by the StatefulSet)")
     void noTemplateRendersASecret() throws IOException {
         Path templates = Path.of("src/main/resources/templates");
         List<Path> files;
@@ -235,7 +237,7 @@ class DataStoreTemplateComplianceTest {
         for (Path file : files) {
             String fileName = file.getFileName().toString();
             if (fileName.endsWith(".statefulset.yaml.ftl") && !fileName.equals("datastore.qdrant.statefulset.yaml.ftl")) {
-                // Les gabarits des autres moteurs : DataStoreEnginesComplianceTest, avec le modèle de leur moteur.
+                // The templates of the other engines: DataStoreEnginesComplianceTest, with their engine's model.
                 continue;
             }
             for (int replicas : new int[]{1, 3}) {
@@ -245,14 +247,14 @@ class DataStoreTemplateComplianceTest {
                         assertThat(map.get("kind")).as(file.getFileName().toString()).isNotIn("Secret", "ServiceAccount", "Role", "RoleBinding");
                     }
                 }
-                assertThat(rendered).as("aucune valeur de secret").doesNotContain("api-key:");
+                assertThat(rendered).as("no secret value").doesNotContain("api-key:");
             }
         }
         assertThat(Files.readString(templates.resolve("datastore.qdrant.statefulset.yaml.ftl"), StandardCharsets.UTF_8)).doesNotContain("privileged: true");
     }
 
     @Test
-    @DisplayName("le certificat nomme le Service, le headless et chaque membre (*.<headless>.<ns>.svc)")
+    @DisplayName("the certificate names the Service, the headless one and each member (*.<headless>.<ns>.svc)")
     void theCertificateNamesEveryMember() {
         assertThat(KubernetesDataStoreSchedulerAdapter.dnsNames(DS_ID, NAMESPACE)).startsWith(KubernetesDataStoreSchedulerAdapter.host(DS_ID, NAMESPACE))
                 .contains("*." + KubernetesDataStoreSchedulerAdapter.headlessName(DS_ID) + "." + NAMESPACE + ".svc");

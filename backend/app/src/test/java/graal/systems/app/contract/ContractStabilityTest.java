@@ -23,93 +23,95 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le contrat REST est stable (CLAUDE.md, regle 2) : une evolution est <strong>additive</strong>,
- * jamais une suppression. Ce test transforme cette regle en controle rejouable.
+ * The REST contract is stable (CLAUDE.md, rule 2): a change is <strong>additive</strong>,
+ * never a removal. This test turns that rule into a replayable check.
  *
- * <p>Les trois nombres viennent du S1, qui les avait mesures avant et apres la correction des 91
- * {@code style: simple} : <strong>198 chemins, 342 operations, 263 schemas</strong>. Le C7
- * (2026-09-28) y a ajoute {@code /data} et {@code /data?download} — quatre operations que
- * {@code DataHandler} servait sans que le contrat les declare : <strong>200 chemins, 346
- * operations</strong> ; le 2026-09-29, {@code POST /identities/{identityId}/secret}
- * ({@code rotateIdentitySecret}) : <strong>201 chemins, 347 operations</strong> ; le 2026-09-30,
- * {@code GET /audit/actions} ({@code findAuditActions}, R2.4) et ses trois schemas
- * ({@code AuditAction}, {@code AuditPrincipalType}, {@code AuditResult}) : <strong>202 chemins,
- * 348 operations, 266 schemas</strong> ; le 2026-10-01, {@code POST /datawarehouses/{datawarehouseId}/queries}
- * ({@code queryDataWarehouse}, ADR 0020 §5) et ses trois schemas : <strong>203 chemins, 349 operations,
- * 269 schemas</strong> ; le 2026-10-03, l'appartenance a un groupe ({@code findGroupMembers},
- * {@code addGroupMember}, {@code removeGroupMember}, dette 18) : <strong>205 chemins, 352 operations</strong> ; le 2026-10-03 encore, huit routes servies hors contrat y
- * entrent (dette 52 : PATCH de bridge, de groupe, de runtime, versions de runtime, changes d'entrepot, logs de stream) :
- * <strong>206 chemins, 360 operations</strong> ; le 2026-10-03 enfin, le reprovisionnement du stockage d'un locataire ({@code reprovisionTenantStorage}) : <strong>207 chemins, 361 operations</strong> ;
- * le 2026-10-06, le defi ALTCHA des tickets ({@code TicketChallenge}, #67) : <strong>210 chemins,
- * 364 operations, 270 schemas</strong> ; puis quatre schemas ({@code FollowedResource},
+ * <p>The three numbers come from S1, which had measured them before and after the fix of the 91
+ * {@code style: simple}: <strong>198 paths, 342 operations, 263 schemas</strong>. C7
+ * (2026-09-28) added {@code /data} and {@code /data?download} — four operations that
+ * {@code DataHandler} served without the contract declaring them: <strong>200 paths, 346
+ * operations</strong>; on 2026-09-29, {@code POST /identities/{identityId}/secret}
+ * ({@code rotateIdentitySecret}): <strong>201 paths, 347 operations</strong>; on 2026-09-30,
+ * {@code GET /audit/actions} ({@code findAuditActions}, R2.4) and its three schemas
+ * ({@code AuditAction}, {@code AuditPrincipalType}, {@code AuditResult}): <strong>202 paths,
+ * 348 operations, 266 schemas</strong>; on 2026-10-01, {@code POST /datawarehouses/{datawarehouseId}/queries}
+ * ({@code queryDataWarehouse}, ADR 0020 §5) and its three schemas: <strong>203 paths, 349 operations,
+ * 269 schemas</strong>; on 2026-10-03, group membership ({@code findGroupMembers},
+ * {@code addGroupMember}, {@code removeGroupMember}, debt 18): <strong>205 paths, 352 operations</strong>; on 2026-10-03 again, eight routes served outside the contract
+ * enter it (debt 52: PATCH of bridge, group, runtime, runtime versions, warehouse changes, stream logs):
+ * <strong>206 paths, 360 operations</strong>; on 2026-10-03 finally, the reprovisioning of a tenant's storage ({@code reprovisionTenantStorage}): <strong>207 paths, 361 operations</strong>;
+ * on 2026-10-06, the ALTCHA challenge of tickets ({@code TicketChallenge}, #67): <strong>210 paths,
+ * 364 operations, 270 schemas</strong>; then four schemas ({@code FollowedResource},
  * {@code LowCodeTemplateParameter}, {@code LowCodeTemplateMetadata}, {@code LowCodeVerifyReport},
- * {@code fix/contrat-social-lowcode}) : <strong>274 schemas</strong> ; le 2026-10-10 (lot L01, facturation), le
- * webhook Stripe ({@code stripeWebhook}), le reglement d'une transaction ({@code updateTransaction}) et trois
- * schemas ({@code PaymentProviderConfiguration}, {@code BankTransferCoordinates}, {@code PaymentSetup}) entrent,
- * et {@code POST /unused} ({@code weird}) SORT — la seule operation jamais retiree, par l'ADR 0035 : chemin
- * factice que le legacy n'avait ecrit que pour faire emettre le modele {@code Message} par son generateur,
- * jamais route. <strong>210 chemins, 365 operations, 277 schemas</strong> ; puis (vague 2, 2026-10-11, ADR 0038)
- * l'avoir ({@code cancelInvoice}) et le fichier SEPA ({@code createSepaDirectDebits}) : <strong>212 chemins,
+ * {@code fix/contrat-social-lowcode}): <strong>274 schemas</strong>; on 2026-10-10 (lot L01, billing), the
+ * Stripe webhook ({@code stripeWebhook}), the settlement of a transaction ({@code updateTransaction}) and three
+ * schemas ({@code PaymentProviderConfiguration}, {@code BankTransferCoordinates}, {@code PaymentSetup}) come in,
+ * and {@code POST /unused} ({@code weird}) GOES OUT — the only operation ever removed, by ADR 0035: a dummy
+ * path that the legacy had written only to make its generator emit the {@code Message} model,
+ * never routed. <strong>210 paths, 365 operations, 277 schemas</strong>; then (wave 2, 2026-10-11, ADR 0038)
+ * the credit note ({@code cancelInvoice}) and the SEPA file ({@code createSepaDirectDebits}): <strong>212 paths,
  * 367 operations</strong>.
- * Une addition les
- * laisse identiques ou les augmente ; une disparition les
- * fait baisser, et c'est un bug.</p>
+ * An addition leaves them
+ * identical or increases them; a disappearance makes
+ * them go down, and that is a bug.</p>
  *
- * <p>Les assertions qui suivent verifient en plus, une par une, les quatre arbitrages de contrat
- * du S3 — pour que la prochaine regeneration de {@code merged.yaml} ne les perde pas en silence.
- * Le pendant cote implementation est dans {@link ContractImplementationTest}.</p>
+ * <p>The assertions that follow also check, one by one, the four contract decisions
+ * of S3 — so that the next regeneration of {@code merged.yaml} does not lose them silently.
+ * The counterpart on the implementation side is in {@link ContractImplementationTest}.</p>
  */
 class ContractStabilityTest {
 
-    // 2026-10-10 (ADR 0053) : getMetricsForWorkspace et getMetricsForEndpoint, deux chemins ; lot L01 :
-    // stripeWebhook et updateTransaction entrent, weird sort ; L01 vague 2 (ADR 0038) : cancelInvoice et
-    // createSepaDirectDebits ; lot L09 : exportAuditActions, coûts par projet, rotation du coffre (ADR 0039).
-    // L09 vague 2 (domaines, MFA), L05 (types d'instance), L06 (orchestration), L08 (contexte ai), L07
-    // (connexions, lignage, qualité, aperçu), L12. Intégration integ/complet du 2026-10-14 : recompté sur
-    // merged.yaml (276 chemins, 462 opérations, 354 schémas) ; HEAD d'intégration : 278, 464, 354. 2026-10-19
-    // (chantier P2 « erreurs client ») : POST /client-errors (reportClientError) et son schéma
-    // ClientErrorReport — 279, 465, 355. Couche de gouvernance du catalogue (2026-10-19, feat/catalogue-backend) :
-    // synchronisation, snapshots, statistiques, aperçu, usages, facettes, glossaire (+9 chemins, +13 opérations,
-    // +17 schémas) — 288, 478, 372. Recompté le 2026-10-23 sur merged.yaml : 297, 487, 389 ; infrastructure par
-    // kubeconfig et namespace (feat/infra-kubeconfig-namespace) : POST /infrastructures/{id}/check
-    // (checkInfrastructure) et ses deux schémas InfrastructureCheck, InfrastructureRightCheck — 298, 488, 391.
-    // 2026-10-26 (ADR 0089, chantiers 4 et 5) : getSubscriptionUsage (GET /subscription-usage) et son schéma
-    // SubscriptionUsage ; les champs du taux d'utilisation de ProjectCost — 299, 489, 392. 2026-10-27 (décision D6) :
-    // le plafond d'un locataire par l'administrateur de la plateforme — findTenantQuotas, setTenantQuota,
-    // deleteTenantQuota et le schéma QuotaLimit ; recompté sur merged.yaml : 301, 492, 394.
-    // 2026-10-27 (ADR 0095) : le coffre externe du locataire, /secret-store (+3 chemins, +5 opérations, +7 schémas
-    // SecretStore*), et la réponse 502 des opérations de /secrets — recompté au parseur après rebase sur main : 307, 500, 401.
-    // 2026-10-30 : StreamPage (GET /streams déclarait un tableau, le serveur rend une page) — recompté : 309, 502, 402.
-    // 2026-11-03 (ADR 0102) : décision d'une approbation, validation d'un workflow, dix schémas d'étape — 311, 504, 412.
-    // 2026-11-04 (ADR 0102 §6) : révisions d'un workflow (liste, une révision) et WorkflowRevision — 313, 506, 413.
-    // 2026-11-05 (ADR 0111) : mesures d'un run — getRunMeasures, getJobMeasureNames, getJobMeasureSeries et cinq
-    // schémas RunMeasure* ; recompté au parseur sur merged.yaml : 319, 512, 437.
-    // 2026-11-06 : les flux sortants des connexions (findConnectionEgressFlows, GET /connections/egress-flows) et ses
-    // trois schémas ConnectionEgress* — recompté au parseur (PyYAML) sur merged.yaml : 321, 514, 444.
-    // 2026-11-09 (ADR 0114, lot KG2b) : PATCH /kerberos/kdc, GET /kerberos/kdc/me/client-config, POST /kerberos/kdc/me/certificate
-    // et quatre schémas (ManagedKdcUpdate, KerberosClientConfig, KerberosCertificateRequest, KerberosCertificate) — recompté au
-    // parseur (PyYAML) sur merged.yaml : 328, 525, 452.
-    // 2026-11-09 (ADR 0114, lot KG2c) : POST /kerberos/kdcproxy/{proxyId} (relais KKDCP, anonyme) et
-    // POST /kerberos/kdc/principals/{principalId}/restore, sans schéma nommé — recompté au parseur (PyYAML) : 330, 527, 452.
-    // 2026-11-10 (ADR 0113, suite 3) : POST /datawarehouses/{datawarehouseId}/rotate (rotateDataWarehouse), sans schéma —
-    // recompté au parseur (PyYAML) sur merged.yaml : 334, 532, 456 (333, 531, 456 sur main avant ce lot).
-    // 2026-11-14 (ADR 0120, lot 2) : les magasins gérés non SQL — /datastores (CRUD, start, stop, logs, inspect),
-    // /datastore-engines et /tenants/{tenantId}/datastore-engines/{engine} (+9 chemins, +13 opérations) et douze schémas
-    // DataStore* — recompté au parseur (PyYAML) sur merged.yaml : 343, 545, 468.
-    // 2026-11-14 (ADR 0119) : POST /datawarehouses/{datawarehouseId}/promote et le schéma AdoptOptions — 344, 546, 470.
-    // 2026-11-16 (ADR 0121) : le provisionnement SCIM d'un locataire — /scim/configuration (GET, PUT, DELETE),
-    // /scim/configuration/token (POST) et le serveur SCIM /scim/v2/{tenantId}/{Users,Groups,ServiceProviderConfig,
-    // ResourceTypes,Schemas} (15 opérations publiques), quatorze schémas Scim* — recompté au parseur (PyYAML) sur
-    // merged.yaml : 354, 566, 484 (345, 547, 470 sur main avant ce lot).
-    // 2026-11-25 (ADR 0114, lot K2, PR du contrat) : /kerberos/realms[/{realmId}] et
-    // /projects/{projectId}/kerberos-identities[/{identityId}] (+4 chemins, +10 opérations, servies en 501
-    // kerberos.realms / kerberos.identities jusqu'à la PR des ressources) et les schémas KerberosRealm, KerberosIdentity —
-    // recompté au parseur (PyYAML) sur merged.yaml : 360, 579, 487 (356, 569, 485 sur main avant ce lot).
+    // 2026-10-10 (ADR 0053): getMetricsForWorkspace and getMetricsForEndpoint, two paths; lot L01:
+    // stripeWebhook and updateTransaction come in, weird goes out; L01 wave 2 (ADR 0038): cancelInvoice and
+    // createSepaDirectDebits; lot L09: exportAuditActions, costs per project, vault rotation (ADR 0039).
+    // L09 wave 2 (domains, MFA), L05 (instance types), L06 (orchestration), L08 (ai context), L07
+    // (connections, lineage, quality, preview), L12. Integration integ/complet of 2026-10-14: recounted on
+    // merged.yaml (276 paths, 462 operations, 354 schemas); integration HEAD: 278, 464, 354. 2026-10-19
+    // (workstream P2 "client errors"): POST /client-errors (reportClientError) and its schema
+    // ClientErrorReport — 279, 465, 355. Catalog governance layer (2026-10-19, feat/catalogue-backend):
+    // synchronization, snapshots, statistics, preview, usages, facets, glossary (+9 paths, +13 operations,
+    // +17 schemas) — 288, 478, 372. Recounted on 2026-10-23 on merged.yaml: 297, 487, 389; infrastructure by
+    // kubeconfig and namespace (feat/infra-kubeconfig-namespace): POST /infrastructures/{id}/check
+    // (checkInfrastructure) and its two schemas InfrastructureCheck, InfrastructureRightCheck — 298, 488, 391.
+    // 2026-10-26 (ADR 0089, workstreams 4 and 5): getSubscriptionUsage (GET /subscription-usage) and its schema
+    // SubscriptionUsage; the utilization rate fields of ProjectCost — 299, 489, 392. 2026-10-27 (decision D6):
+    // the cap of a tenant by the platform administrator — findTenantQuotas, setTenantQuota,
+    // deleteTenantQuota and the schema QuotaLimit; recounted on merged.yaml: 301, 492, 394.
+    // 2026-10-27 (ADR 0095): the tenant's external vault, /secret-store (+3 paths, +5 operations, +7 schemas
+    // SecretStore*), and the 502 response of the /secrets operations — recounted with the parser after rebase on
+    // main: 307, 500, 401. 2026-10-30: StreamPage (GET /streams declared an array, the server returns a page) —
+    // recounted: 309, 502, 402. 2026-11-03 (ADR 0102): decision on an approval, validation of a workflow, ten step
+    // schemas — 311, 504, 412. 2026-11-04 (ADR 0102 §6): revisions of a workflow (list, one revision) and
+    // WorkflowRevision — 313, 506, 413. 2026-11-05 (ADR 0111): measures of a run — getRunMeasures,
+    // getJobMeasureNames, getJobMeasureSeries and five RunMeasure* schemas; recounted with the parser on
+    // merged.yaml: 319, 512, 437. 2026-11-06: the outbound flows of connections (findConnectionEgressFlows, GET
+    // /connections/egress-flows) and its three ConnectionEgress* schemas — recounted with the parser (PyYAML) on
+    // merged.yaml: 321, 514, 444. 2026-11-09 (ADR 0114, lot KG2b): PATCH /kerberos/kdc, GET
+    // /kerberos/kdc/me/client-config, POST /kerberos/kdc/me/certificate and four schemas (ManagedKdcUpdate,
+    // KerberosClientConfig, KerberosCertificateRequest, KerberosCertificate) — recounted with the parser (PyYAML)
+    // on merged.yaml: 328, 525, 452. 2026-11-09 (ADR 0114, lot KG2c): POST /kerberos/kdcproxy/{proxyId} (KKDCP
+    // relay, anonymous) and POST /kerberos/kdc/principals/{principalId}/restore, without named schema — recounted
+    // with the parser (PyYAML): 330, 527, 452. 2026-11-10 (ADR 0113, follow-up 3): POST
+    // /datawarehouses/{datawarehouseId}/rotate (rotateDataWarehouse), without schema — recounted with the parser
+    // (PyYAML) on merged.yaml: 334, 532, 456 (333, 531, 456 on main before this lot). 2026-11-14 (ADR 0120, lot
+    // 2): the non-SQL managed stores — /datastores (CRUD, start, stop, logs, inspect), /datastore-engines and
+    // /tenants/{tenantId}/datastore-engines/{engine} (+9 paths, +13 operations) and twelve DataStore*
+    // schemas — recounted with the parser (PyYAML) on merged.yaml: 343, 545, 468.
+    // 2026-11-14 (ADR 0119): POST /datawarehouses/{datawarehouseId}/promote and the AdoptOptions schema — 344,
+    // 546, 470. 2026-11-16 (ADR 0121): SCIM provisioning of a tenant — /scim/configuration (GET, PUT, DELETE),
+    // /scim/configuration/token (POST) and the SCIM server /scim/v2/{tenantId}/{Users,Groups,ServiceProviderConfig,
+    // ResourceTypes,Schemas} (15 public operations), fourteen Scim* schemas — recounted with the parser (PyYAML) on
+    // merged.yaml: 354, 566, 484 (345, 547, 470 on main before this lot).
+    // 2026-11-25 (ADR 0114, lot K2, contract PR): /kerberos/realms[/{realmId}] and
+    // /projects/{projectId}/kerberos-identities[/{identityId}] (+4 paths, +10 operations, served as 501
+    // kerberos.realms / kerberos.identities until the resources PR) and the schemas KerberosRealm,
+    // KerberosIdentity — recounted with the parser (PyYAML) on merged.yaml: 360, 579, 487 (356, 569, 485 on main
+    // before this lot).
     private static final int PATHS = 360;
     private static final int OPERATIONS = 579;
-    // 2026-11-14 (ADR 0118) : DbmateOptions (+1 schéma) — 343, 545, 469.
-    // 2026-12-12 (ADR 0120) : le moteur ecphoria — EcphoriaDataStoreOptions, EcphoriaEmbedding, EcphoriaClientKey,
-    // EcphoriaExternalClient (+4 schémas, aucun chemin) — recompté au parseur (PyYAML) sur merged.yaml : 360, 579, 492.
+    // 2026-11-14 (ADR 0118): DbmateOptions (+1 schema) — 343, 545, 469.
+    // 2026-12-12 (ADR 0120): the ecphoria engine — EcphoriaDataStoreOptions, EcphoriaEmbedding, EcphoriaClientKey,
+    // EcphoriaExternalClient (+4 schemas, no path) — recounted with the parser (PyYAML) on merged.yaml: 360, 579, 492.
     private static final int SCHEMAS = 492;
 
     private static final Set<String> HTTP_METHODS =
@@ -119,7 +121,7 @@ class ContractStabilityTest {
     private static final Map<String, Object> COMMON = load("common-v100.yaml");
 
     @Test
-    @DisplayName("le contrat n'a perdu ni chemin, ni operation, ni schema")
+    @DisplayName("the contract has lost neither a path, nor an operation, nor a schema")
     void theContractHasLostNothing() {
         Map<String, Object> paths = section(MERGED, "paths");
         long operations = paths.values().stream()
@@ -128,13 +130,13 @@ class ContractStabilityTest {
                 .filter(key -> HTTP_METHODS.contains(String.valueOf(key)))
                 .count();
 
-        assertThat(paths).as("chemins de merged.yaml").hasSizeGreaterThanOrEqualTo(PATHS);
+        assertThat(paths).as("paths of merged.yaml").hasSizeGreaterThanOrEqualTo(PATHS);
         assertThat(operations).as("operations de merged.yaml").isGreaterThanOrEqualTo(OPERATIONS);
         assertThat(schemas(MERGED)).as("schemas de merged.yaml").hasSizeGreaterThanOrEqualTo(SCHEMAS);
     }
 
     @Test
-    @DisplayName("arbitrage 1 — Error porte un niveau champ (FieldError)")
+    @DisplayName("decision 1 — Error carries a field level (FieldError)")
     void errorCarriesAFieldLevel() {
         Map<String, Object> error = schema(COMMON, "Error");
         Map<String, Object> properties = section(error, "properties");
@@ -149,35 +151,35 @@ class ContractStabilityTest {
     }
 
     @Test
-    @DisplayName("arbitrage 2 — GET /projects rend bien un TABLEAU, comme le handler")
+    @DisplayName("decision 2 — GET /projects does return an ARRAY, like the handler")
     void findProjectsReturnsAnArray() {
         Map<String, Object> get = section(section(section(MERGED, "paths"), "/projects"), "get");
         Map<String, Object> ok = section(section(get, "responses"), "200");
         Map<String, Object> media = section(section(ok, "content"), "application/vnd.graal.systems.v1.project+json");
         Map<String, Object> schema = section(media, "schema");
 
-        // ProjectHandler#findProjects fait collectList().bodyValue(List<Project>) : un tableau nu.
-        // Ce n'est donc PAS le contrat qui etait faux, c'est le mock MSW de la console, qui rend
-        // une page Spring avec des parametres que le contrat ne declare meme pas.
+        // ProjectHandler#findProjects does collectList().bodyValue(List<Project>): a bare array.
+        // So it is NOT the contract that was wrong, it is the console's MSW mock, which returns
+        // a Spring page with parameters that the contract does not even declare.
         assertThat(schema).containsEntry("type", "array");
         assertThat(section(schema, "items")).containsEntry("$ref", "#/components/schemas/Project");
         assertThat(get).doesNotContainKey("parameters_page");
     }
 
     /**
-     * 2026-10-30 — la seule correction NON additive d'une reponse, et pourquoi elle est permise.
+     * 2026-10-30 — the only NON-additive fix of a response, and why it is allowed.
      *
-     * <p>{@code StreamHandler#findStreams} rend {@code Mono<Page<Stream>>} (via {@code PageUtils}, 20 par
-     * defaut) depuis l'import du legacy : le serveur n'a JAMAIS emis le tableau nu que {@code merged.yaml}
-     * declarait (le {@code system-v100.yaml} d'origine declarait deja {@code StreamPage}, perdu a la fusion).
-     * Un client genere sur le tableau cassait des la premiere reponse — la console est tombee en prod le
-     * 2026-10-30. Corriger la declaration ne change donc aucun octet servi ; c'est le contrat qui rejoint
-     * le fil, comme pour les 18 autres listes paginees ({@code JobPage}, {@code BridgePage}…), avec leurs
-     * {@code page}/{@code size}. La garde d'execution est {@code ListShapeContractTest}, qui compare la
-     * forme REELLEMENT servie par chaque liste du contrat a sa declaration.</p>
+     * <p>{@code StreamHandler#findStreams} has returned {@code Mono<Page<Stream>>} (through {@code PageUtils}, 20 by
+     * default) since the legacy import: the server has NEVER emitted the bare array that {@code merged.yaml}
+     * declared (the original {@code system-v100.yaml} already declared {@code StreamPage}, lost in the merge).
+     * A client generated on the array broke on the first response — the console went down in prod on
+     * 2026-10-30. Fixing the declaration therefore changes no served byte; it is the contract that catches up with
+     * the wire, as for the 18 other paginated lists ({@code JobPage}, {@code BridgePage}…), with their
+     * {@code page}/{@code size}. The runtime guard is {@code ListShapeContractTest}, which compares the
+     * shape REALLY served by each list of the contract with its declaration.</p>
      */
     @Test
-    @DisplayName("GET /streams rend une StreamPage, comme le handler, et declare page et size (2026-10-30)")
+    @DisplayName("GET /streams returns a StreamPage, like the handler, and declares page and size (2026-10-30)")
     void findStreamsReturnsAPage() {
         Map<String, Object> get = section(section(section(MERGED, "paths"), "/streams"), "get");
         Map<String, Object> ok = section(section(get, "responses"), "200");
@@ -200,12 +202,12 @@ class ContractStabilityTest {
         assertThat(properties).containsKey("compatible_framework");
         assertThat(section(properties, "compatible_framework")).containsEntry("type", "array");
         assertThat(section(section(properties, "compatible_framework"), "items")).containsEntry("type", "string");
-        // Le stockage historique reste declare : l'addition ne remplace rien.
+        // The historical storage remains declared: the addition replaces nothing.
         assertThat(properties).containsKey("metadata");
     }
 
     @Test
-    @DisplayName("arbitrage 4 — Notification1.vars est un objet, plus une chaine")
+    @DisplayName("decision 4 — Notification1.vars is an object, no longer a string")
     void notificationVarsIsAnObject() {
         Map<String, Object> vars = section(section(schema(MERGED, "Notification1"), "properties"), "vars");
 
@@ -214,7 +216,7 @@ class ContractStabilityTest {
     }
 
     @Test
-    @DisplayName("findPermissions declare bien principal_type et principal_id en parametres de requete")
+    @DisplayName("findPermissions does declare principal_type and principal_id as query parameters")
     void findPermissionsDeclaresItsPrincipal() {
         Map<String, Object> get = section(section(section(MERGED, "paths"), "/permissions"), "get");
         List<?> parameters = (List<?>) get.get("parameters");
@@ -228,18 +230,18 @@ class ContractStabilityTest {
     }
 
     /**
-     * 2026-11-12 — la seconde correction NON additive d'un schéma de requête, et pourquoi elle est permise (ADR 0102 §7).
+     * 2026-11-12 — the second NON-additive fix of a request schema, and why it is allowed (ADR 0102 §7).
      *
-     * <p>L'étape {@code agent} avait un troisième fournisseur, ajouté le 2026-11-04, qui déposait un ticket dans l'API
-     * REST PRIVÉE d'un autre produit (son contrat recopié ici, un jeton de personne à portée totale dans la connexion).
-     * Il n'a jamais été joué contre ce produit, aucun client ne l'utilise, et il contredisait la règle des deux produits
-     * (ADR 0082 §2 : ils ne se parlent que par des protocoles publics). Il sort de l'énumération, avec les sept champs
-     * qui n'existaient que pour lui. Ce que voit un client qui l'enverrait encore : 400 {@code WORKFLOW_INVALID} qui
-     * nomme le fournisseur et ceux qui existent, à l'écriture comme au lancement — jamais un repli sur {@code llm}, ni
-     * un 501 (rien n'est « éteint » : la valeur n'existe plus). Garde du reste : {@code AgentProvidersTest}.</p>
+     * <p>The {@code agent} step had a third provider, added on 2026-11-04, which filed a ticket in the PRIVATE
+     * REST API of another product (its contract copied here, a personal token with full scope in the connection).
+     * It was never run against that product, no client uses it, and it contradicted the two-products rule
+     * (ADR 0082 §2: they only talk to each other through public protocols). It leaves the enumeration, with the
+     * seven fields that existed only for it. What a client that still sends it sees: 400 {@code WORKFLOW_INVALID}
+     * that names the provider and those that exist, on write as on launch — never a fallback to {@code llm}, nor
+     * a 501 (nothing is "off": the value no longer exists). Guard of the rest: {@code AgentProvidersTest}.</p>
      */
     @Test
-    @DisplayName("AgentTask.provider n'énumère plus que llm et a2a ; les champs du fournisseur retiré sont sortis (2026-11-12)")
+    @DisplayName("AgentTask.provider now enumerates only llm and a2a; the fields of the removed provider are gone (2026-11-12)")
     @SuppressWarnings("unchecked")
     void agentProvidersAreLlmAndA2aOnly() {
         java.util.List<Map<String, Object>> allOf = (java.util.List<Map<String, Object>>) schema(MERGED, "AgentTask").get("allOf");
@@ -257,7 +259,7 @@ class ContractStabilityTest {
     private static Map<String, Object> load(String name) {
         try (InputStream in = ContractStabilityTest.class.getClassLoader().getResourceAsStream(name)) {
             if (in == null) {
-                throw new IllegalStateException(name + " absent du classpath (module protocol)");
+                throw new IllegalStateException(name + " missing from the classpath (protocol module)");
             }
             return (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).load(in);
         } catch (Exception e) {
@@ -273,15 +275,15 @@ class ContractStabilityTest {
     }
 
     @Test
-    @DisplayName("aucun champ secret dans le contrat : ni cvc de carte, ni identifiants SMTP dans MailNotification (2026-10-02)")
+    @DisplayName("no secret field in the contract: neither card cvc nor SMTP credentials in MailNotification (2026-10-02)")
     void noSecretFieldsInTheContract() {
-        // MailNotification : allOf [Notification, {properties}] ; l'expéditeur et le serveur SMTP
-        // viennent des métadonnées du locataire, jamais d'une requête.
+        // MailNotification: allOf [Notification, {properties}]; the sender and the SMTP server
+        // come from the tenant metadata, never from a request.
         @SuppressWarnings("unchecked")
         java.util.List<Map<String, Object>> allOf = (java.util.List<Map<String, Object>>) schema(MERGED, "MailNotification").get("allOf");
         Map<String, Object> mail = section(allOf.get(1), "properties");
         assertThat(mail).containsKeys("to", "subject").doesNotContainKeys("from", "username", "password", "host", "port");
-        // PCI : un cvc n'est jamais demandé, ni gardé (CreditCardDetailsMixin l'ignore).
+        // PCI: a cvc is never requested nor kept (CreditCardDetailsMixin ignores it).
         assertThat(load("common-v100.yaml").toString()).doesNotContain("cvc");
         assertThat(MERGED.toString()).doesNotContain("cvc=");
     }
@@ -294,18 +296,18 @@ class ContractStabilityTest {
         return section(schemas(document), name);
     }
 
-    /** Les fichiers du protocole qui décrivent des opérations (common-v100.yaml n'en a aucune). */
+    /** The protocol files that describe operations (common-v100.yaml has none). */
     static final java.util.List<String> PROTOCOL = java.util.List.of("merged.yaml", "admin-code-v100.yaml", "billing-v100.yaml",
             "code-v100.yaml", "firewall-v100.yaml", "iam-v100.yaml", "internal-code-v100.yaml", "internal-timeline-v100.yaml",
             "meta-v100.yaml", "notification-v100.yaml", "quota-v100.yaml", "search-v100.yaml", "support-v100.yaml",
             "system-v100.yaml", "tenant-v100.yaml", "timeline-v100.yaml");
 
     @Test
-    @DisplayName("toute opération déclare 503 DATABASE_BUSY et 504 DATABASE_TIMEOUT, avec Retry-After (2026-10-03)")
+    @DisplayName("every operation declares 503 DATABASE_BUSY and 504 DATABASE_TIMEOUT, with Retry-After (2026-10-03)")
     @SuppressWarnings("unchecked")
     void everyOperationDeclaresDatabaseUnavailability() {
-        // Toutes les opérations touchent la base, publiques comprises (POST /devices, POST /tickets,
-        // recherche de realm) : graal-api rend 503/504 nommés quand elle ne sert pas à temps
+        // All operations touch the database, public ones included (POST /devices, POST /tickets,
+        // realm lookup): graal-api returns explicit 503/504 when it does not serve in time
         // (DatabaseUnavailable, lock_timeout, statement_timeout, pool).
         java.util.List<String> missing = new java.util.ArrayList<>();
         for (String file : PROTOCOL) {
@@ -321,23 +323,24 @@ class ContractStabilityTest {
                 }
             }));
         }
-        assertThat(missing).as("opérations sans 503/504 (avec Retry-After)").isEmpty();
+        assertThat(missing).as("operations without 503/504 (with Retry-After)").isEmpty();
     }
 
     /**
-     * #484 (2026-10-30) a relevé que 18 listes paginées déclaraient {@code size} par défaut à 200 quand le serveur en sert
-     * 20 ({@code PageUtils}, {@code SharedRestConstants.DEFAULT_SIZE_PARAMETER_VALUE}, depuis le legacy). Arbitrage du
-     * 2026-10-31 : c'est la DÉCLARATION qui rejoint le serveur, pas l'inverse. Aucun octet servi ne change ; passer le
-     * serveur à 200 aurait décuplé sans prévenir la réponse de tout client qui omet {@code size} (les outils MCP, dont
-     * la réponse part dans le contexte d'un modèle), alors qu'aucun client connu ne comptait sur 200 (le seul appelant
-     * de la console sans {@code size}, {@code listGraphs}, lit désormais toutes les pages). Le défaut d'un paramètre est
-     * documentaire ; un client généré ne l'envoie pas. {@code findTables} ignore {@code page}/{@code size} (toutes les
-     * tables, un tableau) : il ne déclare plus de défaut de taille, et le dit. La garde d'exécution est
-     * {@code ListShapeContractTest}, qui compare la {@code size} servie sans paramètre au défaut déclaré.
+     * #484 (2026-10-30) found that 18 paginated lists declared a default {@code size} of 200 while the server serves
+     * 20 ({@code PageUtils}, {@code SharedRestConstants.DEFAULT_SIZE_PARAMETER_VALUE}, since the legacy). Decision
+     * of 2026-10-31: it is the DECLARATION that catches up with the server, not the reverse. No served byte
+     * changes; moving the server to 200 would have multiplied by ten, without warning, the response of any client
+     * that omits {@code size} (the MCP tools, whose response goes into a model's context), while no known client
+     * counted on 200 (the only console caller without {@code size}, {@code listGraphs}, now reads all pages). The
+     * default of a parameter is documentation; a generated client does not send it. {@code findTables} ignores
+     * {@code page}/{@code size} (all the tables, an array): it no longer declares a size default, and says so. The
+     * runtime guard is {@code ListShapeContractTest}, which compares the {@code size} served without parameter
+     * with the declared default.
      */
     @Test
     @SuppressWarnings("unchecked")
-    @DisplayName("le défaut déclaré de size est celui que sert le serveur (20), dans chaque fichier du contrat (2026-10-31)")
+    @DisplayName("the declared default of size is the one the server serves (20), in each contract file (2026-10-31)")
     void declaredPageSizeDefaultIsTheServedOne() {
         String served = graal.systems.rest.SharedRestConstants.DEFAULT_SIZE_PARAMETER_VALUE;
         java.util.List<String> wrong = new java.util.ArrayList<>();
@@ -362,14 +365,14 @@ class ContractStabilityTest {
                         checked++;
                         Object declared = schema.get("default");
                         if (declared != null && !served.equals(String.valueOf(declared))) {
-                            wrong.add(file + " " + method.getKey() + " " + path.getKey() + " : " + declared);
+                            wrong.add(file + " " + method.getKey() + " " + path.getKey() + ": " + declared);
                         }
                     }
                 }
             }
         }
-        assertThat(wrong).as("size déclaré par défaut à autre chose que %s", served).isEmpty();
-        assertThat(checked).as("paramètres size relus").isGreaterThanOrEqualTo(20);
+        assertThat(wrong).as("size declared by default as something other than %s", served).isEmpty();
+        assertThat(checked).as("size parameters reviewed").isGreaterThanOrEqualTo(20);
 
         Map<String, Object> tables = section(section(section(MERGED, "paths"), "/datawarehouses/{datawarehouseId}/tables"), "get");
         Map<?, ?> size = ((List<?>) tables.get("parameters")).stream()

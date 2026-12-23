@@ -3,17 +3,17 @@ import { apiFetch, apiRequest } from '@graal/api';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 
 /**
- * Volet social (#52, 2026-10-06) — tags `activity` et `follow` du contrat. Appels typés locaux,
- * strictement sur `packages/api/contract/merged.yaml` (même décision que `src/api/contract.ts` : la
- * console n'importe pas le client orval, gitignoré).
+ * Social panel (#52, 2026-10-06) — `activity` and `follow` tags of the contract. Local typed calls,
+ * strictly on `packages/api/contract/merged.yaml` (same decision as `src/api/contract.ts`: the
+ * console does not import the orval client, gitignored).
  *
- * Le backend (`SocialHandler`, `SocialRestApiConfig`) rend tout en `application/json`, sans
- * prédicat d'`Accept` ni de `Content-Type` : l'`Accept` par défaut du mutator (`application/*+json`)
- * convient, et les corps partent en `application/json` (aucune `resource`).
+ * The backend (`SocialHandler`, `SocialRestApiConfig`) returns everything as `application/json`, with no
+ * `Accept` or `Content-Type` predicate: the mutator's default `Accept` (`application/*+json`)
+ * fits, and bodies go out as `application/json` (no `resource`).
  *
- * Droits (lecture du backend) : lire, commenter, réagir, suivre = le droit de LECTURE de la
- * ressource ; seul l'auteur modifie ou supprime son commentaire (403 sinon) ; une activité qu'on ne
- * peut pas lire répond 404. La console garde donc ces gestes par `/<type>/read`.
+ * Permissions (backend's reading): reading, commenting, reacting, following = the READ permission of the
+ * resource; only the author edits or deletes their comment (403 otherwise); an activity one
+ * cannot read answers 404. The console therefore guards these actions by `/<type>/read`.
  */
 export const SOCIAL_RESOURCE_TYPES = [
   'catalog',
@@ -28,7 +28,7 @@ export const SOCIAL_RESOURCE_TYPES = [
 ] as const;
 export type SocialResourceType = (typeof SOCIAL_RESOURCE_TYPES)[number];
 
-/** Segment de chemin de chaque type qu'on suit (`SocialRestApiConfig.FOLLOWABLE`). */
+/** Path segment of each type that can be followed (`SocialRestApiConfig.FOLLOWABLE`). */
 const SEGMENTS: Record<SocialResourceType, string> = {
   catalog: 'catalogs',
   database: 'databases',
@@ -41,7 +41,7 @@ const SEGMENTS: Record<SocialResourceType, string> = {
   endpoint: 'endpoints',
 };
 
-/** Le droit de LECTURE qui ouvre les gestes sociaux sur une ressource (`SocialManager`). */
+/** The READ permission that opens the social actions on a resource (`SocialManager`). */
 export const READ_PERMISSION: Record<SocialResourceType, string> = {
   catalog: '/catalog/read',
   database: '/catalog/read',
@@ -54,15 +54,15 @@ export const READ_PERMISSION: Record<SocialResourceType, string> = {
   endpoint: '/endpoint/read',
 };
 
-/** `{type, id, name?}` tel que `SocialManager#activity` le range dans `data`. */
+/** `{type, id, name?}` as `SocialManager#activity` stores it in `data`. */
 export type ActivityRef = { type?: string; id?: string; name?: string };
 export type ActivityActor = { id?: string; username?: string; firstname?: string; lastname?: string };
 
 /**
- * `data` d'une activité : un document libre au contrat. Ce que le backend y écrit
- * (`SocialManager#activity`, `R2dbcActivityRepositoryAdapterImpl`) : `verb` (`projectcreation`,
- * `jobrun`…), `type`, `target`, `parent`, `actor`, et pour un run `run` ; en mode agrégé, `times`.
- * Tout y est facultatif : un champ absent s'affiche « — », jamais inventé.
+ * `data` of an activity: a free-form document in the contract. What the backend writes in it
+ * (`SocialManager#activity`, `R2dbcActivityRepositoryAdapterImpl`): `verb` (`projectcreation`,
+ * `jobrun`…), `type`, `target`, `parent`, `actor`, and for a run `run`; in aggregated mode, `times`.
+ * Everything there is optional: an absent field shows "—", never made up.
  */
 export type ActivityData = {
   verb?: string;
@@ -75,18 +75,18 @@ export type ActivityData = {
   [key: string]: unknown;
 };
 
-/** Schéma `Activity`. */
+/** `Activity` schema. */
 export type ContractActivity = {
   id?: string;
   time?: string;
   data?: ActivityData;
   reaction_count?: ContractReactionCount[];
 };
-/** Schéma `ReactionCount` (`id` = le nom de la réaction). */
+/** `ReactionCount` schema (`id` = the name of the reaction). */
 export type ContractReactionCount = { id: string; count?: number };
-/** Schéma `Reaction` : le compte ET ceux qui l'ont posée. */
+/** `Reaction` schema: the count AND those who put it. */
 export type ContractReaction = ContractReactionCount & { users?: { id: string; type?: string }[] };
-/** Schéma `CommentActivity`. */
+/** `CommentActivity` schema. */
 export type ContractComment = {
   id?: string;
   comment?: string;
@@ -94,14 +94,14 @@ export type ContractComment = {
   last_update?: string;
   user_id?: string;
 };
-/** Schéma `Follow` (son `id` est une addition du 2026-10-06). */
+/** `Follow` schema (its `id` is an addition of 2026-10-06). */
 export type ContractFollow = {
   id?: string;
   tenant_id?: string;
   resource?: { id: string; type?: string };
   follower?: { id: string; type?: string };
 };
-/** Schéma `TimelineCountResponse`. */
+/** `TimelineCountResponse` schema. */
 export type ContractTimelineSummary = {
   min_date: string;
   max_date: string;
@@ -109,7 +109,7 @@ export type ContractTimelineSummary = {
   timeline_summary: { date: string; count: number }[];
 };
 
-/** Taille d'une page de la timeline (`batch_size`, 1 à 100 au backend). */
+/** Size of a timeline page (`batch_size`, 1 to 100 in the backend). */
 export const TIMELINE_BATCH = 20;
 
 export type TimelinePage = { items: ContractActivity[]; cursor: string | undefined };
@@ -117,9 +117,9 @@ export type TimelinePage = { items: ContractActivity[]; cursor: string | undefin
 const enc = encodeURIComponent;
 
 /**
- * `GET /activities` — la timeline d'une ressource. Le curseur voyage dans les DEUX sens en en-tête
- * `X-Cursor` (le contrat le déclare en paramètre d'en-tête de la requête ; la réponse le rend,
- * absent sur la dernière page) : jamais en query.
+ * `GET /activities` — the timeline of a resource. The cursor travels BOTH ways in the
+ * `X-Cursor` header (the contract declares it as a header parameter of the request; the response returns it,
+ * absent on the last page): never as a query parameter.
  */
 export async function findTimeline(
   resourceType: SocialResourceType,
@@ -155,7 +155,7 @@ const activityUrl = (activityId: string) => `/activities/${enc(activityId)}`;
 export const getComments = (activityId: string, signal?: AbortSignal) =>
   apiFetch<ContractComment[]>({ url: `${activityUrl(activityId)}/comments`, method: 'GET', signal });
 
-/** 200 et TOUS les commentaires de l'activité, le nouveau compris. */
+/** 200 and ALL the comments of the activity, the new one included. */
 export const createComment = (activityId: string, comment: string) =>
   apiFetch<ContractComment[]>({
     url: `${activityUrl(activityId)}/comments`,
@@ -164,8 +164,8 @@ export const createComment = (activityId: string, comment: string) =>
   });
 
 /**
- * `PUT …/comments/{id}` : le contrat déclare un PUT avec le corps `Comment` complet (une seule clé),
- * pas un PATCH — c'est l'exception assumée à la règle « éditions en JSON Patch ». Seul l'auteur.
+ * `PUT …/comments/{id}`: the contract declares a PUT with the complete `Comment` body (a single key),
+ * not a PATCH — this is the accepted exception to the "edits as JSON Patch" rule. Author only.
  */
 export const updateComment = (activityId: string, commentId: string, comment: string) =>
   apiFetch<ContractComment[]>({
@@ -180,7 +180,7 @@ export const deleteComment = (activityId: string, commentId: string) =>
 export const getReactions = (activityId: string, signal?: AbortSignal) =>
   apiFetch<ContractReaction[]>({ url: `${activityUrl(activityId)}/reactions`, method: 'GET', signal });
 
-/** Une réaction par utilisateur : en poser une autre REMPLACE la sienne (201), la même ne change rien (200). */
+/** One reaction per user: putting another REPLACES yours (201), the same one changes nothing (200). */
 export const react = (activityId: string, reaction: string) =>
   apiFetch<ContractReactionCount[]>({
     url: `${activityUrl(activityId)}/reactions`,
@@ -188,7 +188,7 @@ export const react = (activityId: string, reaction: string) =>
     data: { id: reaction },
   });
 
-/** Retire SA réaction (le `reaction_id` du chemin est le nom de la réaction). */
+/** Removes ONE'S OWN reaction (the `reaction_id` of the path is the name of the reaction). */
 export const deleteReaction = (activityId: string, reaction: string) =>
   apiFetch<void>({ url: `${activityUrl(activityId)}/reactions/${enc(reaction)}`, method: 'DELETE' });
 
@@ -199,17 +199,17 @@ export const getFollowers = (type: SocialResourceType, id: string, signal?: Abor
     signal,
   });
 
-/** 201 et l'abonnement, 200 s'il existait déjà : rejouable. */
+/** 201 and the subscription, 200 if it already existed: replayable. */
 export const follow = (type: SocialResourceType, id: string) =>
   apiFetch<ContractFollow>({ url: `/${SEGMENTS[type]}/${enc(id)}/followers`, method: 'POST' });
 
-/** Ne touche que SA ligne ; 404 si on ne suivait pas. */
+/** Touches only ONE'S OWN row; 404 if not following. */
 export const unfollow = (type: SocialResourceType, id: string) =>
   apiFetch<void>({ url: `/following/${SEGMENTS[type]}/${enc(id)}`, method: 'DELETE' });
 
 /**
- * `GET /users/{id}/following` : ce que l'utilisateur suit, en références `{id, type}` (le backend ne
- * rend que les ressources que l'APPELANT peut lire). Pas de nom : l'écran le résout par type.
+ * `GET /users/{id}/following`: what the user follows, as `{id, type}` references (the backend returns
+ * only the resources the CALLER can read). No name: the screen resolves it by type.
  */
 export const getUserFollowing = (userId: string, signal?: AbortSignal) =>
   apiFetch<{ id: string; type?: string }[]>({
@@ -218,7 +218,7 @@ export const getUserFollowing = (userId: string, signal?: AbortSignal) =>
     signal,
   });
 
-/** Un type renvoyé par le backend, ramené aux types connus (sinon `undefined` : affiché tel quel). */
+/** A type returned by the backend, brought back to the known types (otherwise `undefined`: shown as is). */
 export const asSocialType = (type: unknown): SocialResourceType | undefined =>
   SOCIAL_RESOURCE_TYPES.find((known) => known === type);
 
@@ -234,7 +234,7 @@ export const socialKeys = {
   following: (tenant: string, userId: string) => [tenant, 'social', 'following', userId] as const,
 };
 
-/** Une fonction coupée (501) ne se retente pas ; le reste suit la politique de `queries.ts`. */
+/** A disabled feature (501) is not retried; the rest follows the policy of `queries.ts`. */
 const noRetryWhenDisabled = (failures: number, error: unknown) =>
   !(typeof error === 'object' && error !== null && (error as { status?: number }).status === 501) &&
   failures < 2;
@@ -289,13 +289,13 @@ export const followersQuery = (tenant: string, type: SocialResourceType, id: str
     retry: noRetryWhenDisabled,
   });
 
-// --- présentation (pur, testé) ---------------------------------------------------------------
+// --- presentation (pure, tested) -------------------------------------------------------------
 
-/** Les réactions proposées. Le backend accepte tout nom `[A-Za-z0-9_+:-]{1,64}` ; on en propose quatre. */
+/** The reactions offered. The backend accepts any name `[A-Za-z0-9_+:-]{1,64}`; we offer four. */
 export const REACTIONS = ['like', 'celebrate', 'insightful', 'eyes'] as const;
 export type ReactionName = (typeof REACTIONS)[number];
 
-/** Les verbes que le backend écrit et que la console sait dire ; un autre verbe tombe sur « a agi sur ». */
+/** The verbs the backend writes and the console can say; another verb falls back to "acted on". */
 export const KNOWN_VERBS = [
   'projectcreation',
   'projectupdate',
@@ -321,7 +321,7 @@ export type KnownVerb = (typeof KNOWN_VERBS)[number];
 export const knownVerb = (verb: unknown): KnownVerb | undefined =>
   KNOWN_VERBS.find((known) => known === verb);
 
-/** Abonnement et désabonnement : `<type>follow` / `<type>unfollow` (`SocialManager#follow`). */
+/** Follow and unfollow: `<type>follow` / `<type>unfollow` (`SocialManager#follow`). */
 export function followVerb(verb: unknown): { follow: boolean; type: string } | undefined {
   if (typeof verb !== 'string') return undefined;
   const match = /^([a-z]+?)(un)?follow$/u.exec(verb);
@@ -329,14 +329,14 @@ export function followVerb(verb: unknown): { follow: boolean; type: string } | u
   return { follow: !match[2], type: match[1] ?? '' };
 }
 
-/** Le nom à afficher pour l'auteur : prénom nom, sinon identifiant de connexion, sinon id. */
+/** The name to show for the author: first and last name, otherwise login, otherwise id. */
 export function actorName(actor: ActivityActor | undefined): string | undefined {
   if (!actor) return undefined;
   const full = [actor.firstname, actor.lastname].filter(Boolean).join(' ').trim();
   return full || actor.username || actor.id;
 }
 
-/** Les réactions de l'utilisateur courant (une au plus au backend ; on n'en suppose pas moins). */
+/** The reactions of the current user (at most one in the backend; we do not assume so). */
 export const myReactions = (reactions: ContractReaction[] | undefined, userId: string | undefined) =>
   userId
     ? (reactions ?? [])
@@ -344,7 +344,7 @@ export const myReactions = (reactions: ContractReaction[] | undefined, userId: s
         .map((reaction) => reaction.id)
     : [];
 
-/** Compte d'une réaction : celui de la lecture détaillée s'il est là, sinon celui de la timeline. */
+/** Count of a reaction: that of the detailed read if present, otherwise that of the timeline. */
 export function reactionCount(
   name: string,
   detailed: ContractReaction[] | undefined,
@@ -354,6 +354,6 @@ export function reactionCount(
   return source.find((reaction) => reaction.id === name)?.count ?? 0;
 }
 
-/** Suit-on la ressource ? Les abonnés sont des `{id, type: 'user'}`. */
+/** Is the resource followed? The followers are `{id, type: 'user'}`. */
 export const isFollowing = (followers: { id: string }[] | undefined, userId: string | undefined) =>
   Boolean(userId && followers?.some((follower) => follower.id === userId));

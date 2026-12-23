@@ -34,9 +34,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * SEC-12 (2026-10-06) : {@code GET /quotas} rend, pour {@code run.max.parallel}, {@code runs.cpu.max} et
- * {@code runs.memory.max}, l'usage CALCULÉ (runs en cours, espaces en marche) et non le compteur
- * {@code quota_current}, que rien n'incrémente pour elles. Les autres clés gardent leur compteur.
+ * SEC-12 (2026-10-06): {@code GET /quotas} returns, for {@code run.max.parallel}, {@code runs.cpu.max} and
+ * {@code runs.memory.max}, the COMPUTED usage (running runs, running workspaces) and not the
+ * {@code quota_current} counter, which nothing increments for them. The other keys keep their counter.
  */
 class QuotaManagerLiveUsageTest {
 
@@ -48,7 +48,7 @@ class QuotaManagerLiveUsageTest {
     final Tenant tenant = tenant();
 
     @Test
-    @DisplayName("les clés d'usage lisent l'usage courant (vCPU et Gio arrondis au-dessus), les compteurs restent")
+    @DisplayName("the usage keys read current usage (vCPU and GiB rounded up), the counters remain")
     void liveKeysReadTheCurrentUsage() {
         when(this.quotas.findQuotas(any())).thenReturn(Flux.just(
                 quota(Quotas.RUN_MAX_PARALLEL, 100), quota(Quotas.RUNS_CPU_MAX, 4),
@@ -61,14 +61,14 @@ class QuotaManagerLiveUsageTest {
                 .stream().collect(Collectors.toMap(Quota::getKey, Quota::getCurrent));
 
         assertThat(current).containsEntry(Quotas.RUN_MAX_PARALLEL, 2)
-                .containsEntry(Quotas.RUNS_CPU_MAX, 3)      // 2,5 vCPU → 3, et pas le compteur périmé (99)
-                .containsEntry(Quotas.RUNS_MEMORY_MAX, 3)   // 3000 Mio → 3 Gio
-                .containsEntry(Quotas.JOBS_MAX, 3)          // compteur inchangé
-                .containsEntry(Quotas.JOB_CPU_MAX, 0);      // borne d'UN run : pas de valeur courante
+                .containsEntry(Quotas.RUNS_CPU_MAX, 3)      // 2.5 vCPU → 3, and not the stale counter (99)
+                .containsEntry(Quotas.RUNS_MEMORY_MAX, 3)   // 3000 MiB → 3 GiB
+                .containsEntry(Quotas.JOBS_MAX, 3)          // counter unchanged
+                .containsEntry(Quotas.JOB_CPU_MAX, 0);      // bound of ONE run: no current value
     }
 
     @Test
-    @DisplayName("D6 : sans ligne en base, runs.cpu.max et runs.memory.max ont quand même leur défaut réglé, et leur usage")
+    @DisplayName("D6: without a database row, runs.cpu.max and runs.memory.max still have their configured default, and their usage")
     void theRunDefaultsAlwaysApply() {
         when(this.quotas.findQuotas(any())).thenReturn(Flux.just(quota(Quotas.JOBS_MAX, 1000)));
         when(this.counters.findCurrentValueForQuotas(any(), any())).thenReturn(Flux.just(Tuples.of(Quotas.JOBS_MAX, 3)));
@@ -85,7 +85,7 @@ class QuotaManagerLiveUsageTest {
     }
 
     @Test
-    @DisplayName("sans clé d'usage demandée (une autre clé), l'usage n'est pas calculé")
+    @DisplayName("without a usage key requested (another key), usage is not computed")
     void noLiveKeyNoUsageRead() {
         when(this.quotas.findQuotaByKey(any(), any())).thenReturn(Flux.just(quota(Quotas.JOBS_MAX, 1000)));
         when(this.counters.findCurrentValueForQuota(any(), any())).thenReturn(Mono.just(Tuples.of(Quotas.JOBS_MAX, 3)));
@@ -97,7 +97,7 @@ class QuotaManagerLiveUsageTest {
     }
 
     @Test
-    @DisplayName("D6 : la ligne default prend le défaut réglé ; une ligne tenant (posée par la plateforme) l'emporte")
+    @DisplayName("D6: the default row takes the configured default; a tenant row (set by the platform) takes precedence")
     void theTenantRowWinsOverTheConfiguredDefault() {
         Quota tenantRow = quota(Quotas.RUNS_MEMORY_MAX, 32);
         tenantRow.setScope("tenant");
@@ -107,12 +107,12 @@ class QuotaManagerLiveUsageTest {
         Map<String, Integer> limits = this.manager.findQuotaLimitsForTenantOrSkuOrDefault(this.tenant).collectList().block()
                 .stream().collect(Collectors.toMap(Quota::getKey, Quota::getLimit));
 
-        assertThat(limits).containsEntry(Quotas.RUNS_CPU_MAX, 8)      // la ligne seedée à 4 suit le réglage
-                .containsEntry(Quotas.RUNS_MEMORY_MAX, 32);            // la surcharge du locataire reste
+        assertThat(limits).containsEntry(Quotas.RUNS_CPU_MAX, 8)      // the row seeded at 4 follows the setting
+                .containsEntry(Quotas.RUNS_MEMORY_MAX, 32);            // the tenant's override stays
     }
 
     @Test
-    @DisplayName("les limites seules (contrôle au lancement) ne lisent ni compteur ni usage")
+    @DisplayName("the limits alone (check at launch) read neither counter nor usage")
     void limitsOnly() {
         when(this.quotas.findQuotas(any())).thenReturn(Flux.just(quota(Quotas.JOB_CPU_MAX, 4)));
 
@@ -121,7 +121,7 @@ class QuotaManagerLiveUsageTest {
                 .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple(Quotas.JOB_CPU_MAX, 4),
                         org.assertj.core.groups.Tuple.tuple(Quotas.RUNS_CPU_MAX, 8),
                         org.assertj.core.groups.Tuple.tuple(Quotas.RUNS_MEMORY_MAX, 16),
-                        // ADR 0105, H7 : les plafonds du pont YARN tiennent lieu de ligne default des clés yarn.*.
+                        // ADR 0105, H7: the caps of the YARN bridge stand in for the default row of the yarn.* keys.
                         org.assertj.core.groups.Tuple.tuple(Quotas.YARN_CONTAINERS_MAX, 8),
                         org.assertj.core.groups.Tuple.tuple(Quotas.YARN_CONTAINER_MEMORY_MAX, 4096),
                         org.assertj.core.groups.Tuple.tuple(Quotas.YARN_CONTAINER_VCORES_MAX, 2));

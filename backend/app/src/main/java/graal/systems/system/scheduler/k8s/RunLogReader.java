@@ -22,37 +22,37 @@ import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Le journal d'un run tel que Kubernetes le garde : <strong>tous</strong> les pods du run et
- * <strong>tous</strong> leurs conteneurs, init compris.
+ * A run's log as Kubernetes keeps it: <strong>all</strong> the pods of the run and
+ * <strong>all</strong> their containers, init included.
  *
- * <p>Avant : sur un pod étiqueté {@code pod_type}, seul le conteneur {@code <clé>-driver} était lu.
- * Les membres Spark distribué, le JobManager et les TaskManagers Flink et les conteneurs YARN
- * rendaient un journal vide sans le dire ; un échec dans un init container n'avait pas de journal du
- * tout. Un conteneur illisible ou bloqué ({@code ImagePullBackOff}…) le dit maintenant par une ligne
- * {@code [graal]} au lieu d'un journal vide.
+ * <p>Before: on a pod labeled {@code pod_type}, only the {@code <key>-driver} container was read.
+ * Distributed Spark members, the Flink JobManager and TaskManagers and YARN containers
+ * returned an empty log without saying so; a failure in an init container had no log at
+ * all. An unreadable or stuck container ({@code ImagePullBackOff}…) now says so with a
+ * {@code [graal]} line instead of an empty log.
  *
- * <p>Lecture bornée par conteneur ({@code limitBytes}) <em>depuis</em> le curseur : la lecture
- * suivante reprend où celle-ci s'est arrêtée. L'ancien {@code tailingLines(10000)} gardait la fin et
- * perdait le milieu sans le dire.
+ * <p>Reading bounded per container ({@code limitBytes}) <em>from</em> the cursor: the next
+ * read resumes where this one stopped. The old {@code tailingLines(10000)} kept the end and
+ * lost the middle without saying so.
  */
 @Slf4j
 final class RunLogReader {
 
-    /** Lecture d'un conteneur, {@code since} null : depuis le début ; {@code tailLines} 0 : sans borne de fin. */
+    /** Reading a container, {@code since} null: from the beginning; {@code tailLines} 0: no tail bound. */
     @FunctionalInterface
     interface ContainerLog {
         String read(String pod, String container, Instant since, int limitBytes, int tailLines) throws Exception;
     }
 
     /**
-     * Une source déjà lue est relue par sa fin ({@code tailLines}) : avec {@code sinceTime} seul, le
-     * kubelet parcourt le fichier depuis le début à chaque lecture ; avec {@code tailLines}, il repart
-     * de la fin. Si toutes les lignes de cette fin sont nouvelles, il peut en manquer avant : on relit
-     * alors depuis le curseur, borné en octets.
+     * A source already read is re-read from its end ({@code tailLines}): with {@code sinceTime} alone, the
+     * kubelet goes through the file from the beginning on every read; with {@code tailLines}, it starts
+     * from the end. If all the lines of that tail are new, some may be missing before them: we then re-read
+     * from the cursor, bounded in bytes.
      */
     static final int TAIL_LINES = 2000;
 
-    /** Attentes normales d'un conteneur qui démarre : rien à signaler. */
+    /** Normal waiting states of a starting container: nothing to report. */
     private static final Set<String> STARTING = Set.of("ContainerCreating", "PodInitializing");
 
     private RunLogReader() {
@@ -63,7 +63,7 @@ final class RunLogReader {
         for (Pod pod : pods.stream().sorted(Comparator.comparing(p -> p.getMetadata().getName())).toList()) {
             entries.addAll(readPod(pod, key, runCreated, cursor, limitBytes, logs));
         }
-        // Tri stable : dans une source, l'ordre du kubelet est gardé à horodatage égal.
+        // Stable sort: within a source, the kubelet's order is kept for equal timestamps.
         entries.sort(Comparator.comparing(LogEntry::getAt));
         PagedLogs result = new PagedLogs();
         result.setLogs(entries);
@@ -82,21 +82,21 @@ final class RunLogReader {
                 .filter(c -> "PodScheduled".equals(c.getType()) && "False".equals(c.getStatus()))
                 .findFirst();
         if (unschedulable.isPresent()) {
-            notice(entries, cursor, podSource, created, "pod non planifié : " + describe(unschedulable.get().getReason(), unschedulable.get().getMessage()));
+            notice(entries, cursor, podSource, created, "pod not scheduled: " + describe(unschedulable.get().getReason(), unschedulable.get().getMessage()));
             return entries;
         }
 
         List<Container> inits = Optional.ofNullable(pod.getSpec().getInitContainers()).orElse(List.of());
-        List<Container> mains = Optional.ofNullable(pod.getSpec().getContainers()).orElse(List.of());
+        List<Container> currentLines = Optional.ofNullable(pod.getSpec().getContainers()).orElse(List.of());
         Map<String, ContainerStatus> statuses = new HashMap<>();
         Optional.ofNullable(pod.getStatus()).ifPresent(s -> Stream.concat(
                         Optional.ofNullable(s.getInitContainerStatuses()).orElse(List.of()).stream(),
                         Optional.ofNullable(s.getContainerStatuses()).orElse(List.of()).stream())
                 .forEach(c -> statuses.put(c.getName(), c)));
 
-        for (Container container : Stream.concat(inits.stream(), mains.stream()).toList()) {
+        for (Container container : Stream.concat(inits.stream(), currentLines.stream()).toList()) {
             String name = container.getName();
-            boolean main = !inits.contains(container) && (mains.size() == 1 || name.equals(key + "-driver"));
+            boolean main = !inits.contains(container) && (currentLines.size() == 1 || name.equals(key + "-driver"));
             String source = main ? podSource : podSource + "/" + name.replace(key + "-", "");
             ContainerStatus status = statuses.get(name);
             if (status == null || (status.getState() != null && status.getState().getWaiting() != null
@@ -104,7 +104,7 @@ final class RunLogReader {
                 String reason = status == null || status.getState() == null || status.getState().getWaiting() == null
                         ? null : status.getState().getWaiting().getReason();
                 if (reason != null && !STARTING.contains(reason)) {
-                    notice(entries, cursor, source, created, "conteneur " + name + " en attente : "
+                    notice(entries, cursor, source, created, "container " + name + " waiting: "
                             + describe(reason, status.getState().getWaiting().getMessage()));
                 }
                 continue;
@@ -118,14 +118,14 @@ final class RunLogReader {
                 }
                 entries.addAll(read);
             } catch (Exception e) {
-                log.warn("Journal illisible : {}/{} : {}", podName, name, e.getMessage());
-                notice(entries, cursor, source, created, "journal du conteneur " + name + " illisible : " + e.getMessage());
+                log.warn("Unreadable log: {}/{}: {}", podName, name, e.getMessage());
+                notice(entries, cursor, source, created, "log of container " + name + " unreadable: " + e.getMessage());
             }
         }
         return entries;
     }
 
-    /** Les lignes nouvelles d'un conteneur ; lecture tronquée : la dernière ligne, coupée, attend la suivante. */
+    /** The new lines of a container; truncated read: the last line, cut off, waits for the next one. */
     static List<LogEntry> lines(String raw, String source, LogCursor cursor, int limitBytes) {
         if (raw == null || raw.isEmpty()) {
             return List.of();
@@ -145,7 +145,7 @@ final class RunLogReader {
             Instant at = LogLines.timestamp(line);
             String message = at == null ? line : LogLines.message(line);
             if (at == null) {
-                // Sans horodatage (ne devrait pas arriver avec timestamps=true) : rattachée à la précédente.
+                // Without a timestamp (should not happen with timestamps=true): attached to the previous one.
                 if (previous == null) {
                     continue;
                 }

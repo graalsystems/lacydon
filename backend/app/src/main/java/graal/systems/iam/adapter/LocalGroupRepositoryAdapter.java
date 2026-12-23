@@ -32,13 +32,13 @@ public interface LocalGroupRepositoryAdapter {
 
     Mono<Group> findGroupByName(Tenant tenant, String name);
 
-    /** Les identifiants des membres du groupe ({@code s_iam.group_member}, dette 18). */
+    /** The ids of the group members ({@code s_iam.group_member}, debt 18). */
     Flux<String> findMemberIds(Tenant tenant, String groupId);
 
-    /** Idempotent : un membre déjà présent n'est pas une erreur. */
+    /** Idempotent: a member already present is not an error. */
     Mono<Void> addMember(Tenant tenant, String groupId, String userId);
 
-    /** {@code true} si une appartenance a été retirée, {@code false} si l'utilisateur n'était pas membre. */
+    /** {@code true} if a membership was removed, {@code false} if the user was not a member. */
     Mono<Boolean> removeMember(Tenant tenant, String groupId, String userId);
 
 }

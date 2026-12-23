@@ -31,18 +31,18 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Une création qui répond 201 doit être DÉCLARÉE à 201 par le contrat (2026-10-03).
+ * A creation that answers 201 must be DECLARED as 201 by the contract (2026-10-03).
  *
- * <p>Mesuré ce jour-là : 45 méthodes de handler répondent {@code ServerResponse.created(…)}, et 41
- * de leurs opérations n'annonçaient que {@code 200} — un client généré depuis {@code merged.yaml}
- * attendait un code que l'API n'envoie jamais (dette 14, qui ne visait que {@code createProject}).
- * Le contrat déclare désormais {@code 201} (avec {@code Location}) en plus du {@code 200}
- * historique, addition pure.</p>
+ * <p>Measured that day: 45 handler methods answer {@code ServerResponse.created(…)}, and 41
+ * of their operations only announced {@code 200} — a client generated from {@code merged.yaml}
+ * expected a code that the API never sends (debt 14, which only targeted {@code createProject}).
+ * The contract now declares {@code 201} (with {@code Location}) in addition to the historical
+ * {@code 200}, a pure addition.</p>
  *
- * <p>Le test LIT LES SOURCES : chaque méthode {@code public Mono<ServerResponse> x(ServerRequest)}
- * dont le corps appelle {@code .created(} doit figurer dans {@code contract/creations-201.tsv}, avec
- * l'{@code operationId} qu'elle sert (ou « - » pour une route hors contrat, dette 52), et cette
- * opération doit déclarer {@code 201}. Un nouveau {@code created()} non déclaré fait échouer le build.</p>
+ * <p>The test READS THE SOURCES: each {@code public Mono<ServerResponse> x(ServerRequest)} method
+ * whose body calls {@code .created(} must appear in {@code contract/creations-201.tsv}, with
+ * the {@code operationId} it serves (or "-" for a route outside the contract, debt 52), and that
+ * operation must declare {@code 201}. A new undeclared {@code created()} makes the build fail.</p>
  */
 class CreationsDeclare201Test {
 
@@ -52,14 +52,14 @@ class CreationsDeclare201Test {
     private static final Pattern CREATED = Pattern.compile("\\.created\\(");
 
     @Test
-    @DisplayName("chaque created() d'un handler est inventorié, et son opération déclare 201")
+    @DisplayName("every created() of a handler is inventoried, and its operation declares 201")
     void everyCreationIsDeclared() throws Exception {
         Map<String, String> table = table();
         TreeSet<String> found = createdHandlers();
 
-        assertThat(found).as("méthodes qui répondent 201 absentes de contract/creations-201.tsv")
+        assertThat(found).as("methods that answer 201 absent from contract/creations-201.tsv")
                 .isSubsetOf(table.keySet());
-        assertThat(table.keySet()).as("lignes de contract/creations-201.tsv sans created() dans le code")
+        assertThat(table.keySet()).as("lines of contract/creations-201.tsv without a created() in the code")
                 .isSubsetOf(found);
 
         Map<String, List<String>> responses = responsesByOperation();
@@ -75,7 +75,7 @@ class CreationsDeclare201Test {
                 missing.add(method + " → " + operation + " " + codes);
             }
         });
-        assertThat(missing).as("opérations servies en 201 sans 201 au contrat").isEmpty();
+        assertThat(missing).as("operations served with 201 without a 201 in the contract").isEmpty();
     }
 
     private static TreeSet<String> createdHandlers() throws Exception {
@@ -98,7 +98,7 @@ class CreationsDeclare201Test {
         return found;
     }
 
-    /** Le corps de la méthode : de l'accolade ouvrante (déjà lue) à sa fermante. */
+    /** The method body: from the opening brace (already read) to its closing one. */
     private static String body(String source, int start) {
         int depth = 1;
         int i = start;

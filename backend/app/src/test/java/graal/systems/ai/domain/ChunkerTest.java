@@ -19,12 +19,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ChunkerTest {
 
     @Test
-    @DisplayName("un texte court tient en un morceau ; un long se coupe aux phrases, avec recouvrement, sans perdre de mot")
+    @DisplayName("a short text fits in one chunk; a long one is cut at sentences, with overlap, without losing a word")
     void splitsOnSentencesWithOverlap() {
         assertThat(Chunker.split("Une phrase.", 1000, 100)).containsExactly("Une phrase.");
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < 60; i++) {
-            text.append("Phrase numéro ").append(i).append(" du document de test. ");
+            text.append("Sentence number ").append(i).append(" of the test document. ");
         }
         List<String> chunks = Chunker.split(text.toString(), 300, 60);
         assertThat(chunks.size()).isGreaterThan(5);
@@ -33,14 +33,14 @@ class ChunkerTest {
         }
         assertThat(chunks.getFirst()).endsWith(".");
         for (int i = 0; i < 60; i++) {
-            String sentence = "Phrase numéro " + i + " du document de test.";
+            String sentence = "Sentence number " + i + " of the test document.";
             assertThat(chunks.stream().anyMatch(c -> c.contains(sentence))).as(sentence).isTrue();
         }
-        assertThat(Chunker.split(text.toString(), 300, 60)).as("déterministe").isEqualTo(chunks);
+        assertThat(Chunker.split(text.toString(), 300, 60)).as("deterministic").isEqualTo(chunks);
     }
 
     @Test
-    @DisplayName("vide, blanc ou nul : aucun morceau ; un mot plus long qu'un morceau ne bloque pas")
+    @DisplayName("empty, blank or null: no chunk; a word longer than a chunk does not block")
     void degenerateInputs() {
         assertThat(Chunker.split(null, 500, 50)).isEmpty();
         assertThat(Chunker.split("   \n\n  ", 500, 50)).isEmpty();

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Source des textes de la console (français = langue de référence).
- * en.ts doit avoir exactement les mêmes clés (vérifié par le typage et par i18n.test.ts).
+ * Source of the console texts (French = reference language).
+ * en.ts must have exactly the same keys (checked by typing and by i18n.test.ts).
  */
-import { connectionBindingsFr } from './liaisons.fr';
-import { projectColorFr, projectContentsFr, secretUsageFr } from './vue-projet.fr';
+import { connectionBindingsFr } from './bindings.fr';
+import { projectColorFr, projectContentsFr, secretUsageFr } from './project-overview.fr';
 import { aiFr } from './ai.fr';
 import { adminFr } from './admin.fr';
 import { secretStoreFr } from './secret-store.fr';
@@ -12,17 +12,17 @@ import { kerberosFr } from './kerberos.fr';
 import { kerberosK2Fr } from './kerberos-k2.fr';
 import { scimFr } from './scim.fr';
 import { billingFr } from './billing.fr';
-import { catalogTableFr, glossaryFr } from './catalogue.fr';
-import { catalogSearchFr, connectionsFr, lineageFr, previewFr, qualityFr } from './donnees.fr';
+import { catalogTableFr, glossaryFr } from './catalog.fr';
+import { catalogSearchFr, connectionsFr, lineageFr, previewFr, qualityFr } from './data.fr';
 import { galleryFr, socialFr } from './social.fr';
 import { searchFr } from './search.fr';
 import { resourceUsageFr } from './usage.fr';
-import { filePreviewFr } from './apercu-fichier.fr';
+import { filePreviewFr } from './file-preview.fr';
 import { orchestrationFr } from './orchestration.fr';
 import { referencesFr } from './references.fr';
 import { workflowEditorFr } from './workflow-editor.fr';
 import { alertsFr } from './alerts.fr';
-import { managedWarehouseFr } from './entrepots-geres.fr';
+import { managedWarehouseFr } from './managed-warehouses.fr';
 import { datastoresFr } from './datastores.fr';
 import {
   bucketManageFr,
@@ -30,7 +30,7 @@ import {
   projectMetricsFr,
   projectSettingsFr,
   warehouseManageFr,
-} from './gestes.fr';
+} from './gestures.fr';
 
 export const fr = {
   common: {
@@ -234,10 +234,10 @@ export const fr = {
   nav: {
     label: 'Navigation principale',
     collapse: 'Réduire la barre latérale',
-    /** Libellé VISIBLE (le nom accessible reste `collapse`) : en Geist Mono, la phrase entière dépassait 240 px. */
+    /** VISIBLE label (the accessible name stays `collapse`): in Geist Mono, the whole sentence exceeded 240 px. */
     collapseShort: 'Réduire',
     expand: 'Déplier la barre latérale',
-    /** Bloc « Projet » en tête de la barre latérale : il nomme le projet ouvert et coiffe ses entrées. */
+    /** "Project" block at the top of the sidebar: it names the open project and heads its entries. */
     project: {
       caption: 'Projet',
       choose: 'Choisir un projet',
@@ -248,7 +248,7 @@ export const fr = {
       resume: 'Reprendre {{name}}',
       noneEmpty: 'Aucun projet ouvert : l’organisation n’en a pas encore.',
     },
-    /** Les entrées du locataire, regroupées sous son nom. */
+    /** The tenant entries, grouped under its name. */
     organisation: {
       caption: 'Organisation',
       group: 'Organisation {{name}}',
@@ -1326,7 +1326,7 @@ export const fr = {
     empty: 'Aucun résultat.',
     groups: {
       suggestions: 'Suggestions',
-      /** Les entrées de navigation, par portée : celles du projet ouvert, puis celles de l'organisation. */
+      /** The navigation entries, by scope: those of the open project, then those of the organization. */
       project: 'Projet',
       projectOf: 'Projet · {{name}}',
       organisation: 'Organisation',
@@ -3080,31 +3080,31 @@ export const fr = {
       archived_other: '{{count}} autres versions archivées.',
     },
   },
-  // Lot L5 — administration et exécution : textes dans `admin.fr.ts`.
+  // Lot L5 — administration and execution: texts in `admin.fr.ts`.
   admin: adminFr,
   secretStore: secretStoreFr,
-  // 2026-11-09 — Kerberos géré (ADR 0114, KG2e) : administration et carte du membre, `kerberos.fr.ts`.
+  // 2026-11-09 — managed Kerberos (ADR 0114, KG2e): administration and member card, `kerberos.fr.ts`.
   kerberos: kerberosFr,
-  // 2026-11-25 — realms et identités Kerberos (ADR 0114, lot K2) : `kerberos-k2.fr.ts`.
+  // 2026-11-25 — Kerberos realms and identities (ADR 0114, lot K2): `kerberos-k2.fr.ts`.
   kerberosK2: kerberosK2Fr,
-  // 2026-10-06 — volet social (#52) et galerie de gabarits low-code (#54) : `social.fr.ts`.
-  // Lot L08 — agents gouvernés et IA souveraine (ADR 0080) : `ai.fr.ts`.
+  // 2026-10-06 — social panel (#52) and low-code template gallery (#54): `social.fr.ts`.
+  // Lot L08 — governed agents and sovereign AI (ADR 0080): `ai.fr.ts`.
   ai: aiFr,
   social: socialFr,
-  // 2026-10-10 — lot L01, facturation (factures, transactions, moyens de paiement) : `billing.fr.ts`.
+  // 2026-10-10 — lot L01, billing (invoices, transactions, payment methods): `billing.fr.ts`.
   billing: billingFr,
   gallery: galleryFr,
-  // 2026-10-10 — recherche globale (ADR 0043) : `search.fr.ts`.
+  // 2026-10-10: global search (ADR 0043): `search.fr.ts`.
   search: searchFr,
-  // 2026-10-10 — usage CPU et mémoire (ADR 0053) : `usage.fr.ts`.
+  // 2026-10-10 — CPU and memory usage (ADR 0053): `usage.fr.ts`.
   resourceUsage: resourceUsageFr,
-  // 2026-10-10 — orchestration (reprises, rattrapage, backfills, déclencheurs) : `orchestration.fr.ts`.
+  // 2026-10-10 — orchestration (retries, backfill, backfills, triggers): `orchestration.fr.ts`.
   orchestration: orchestrationFr,
-  // 2026-11-03 — éditeur de graphe des workflows, lancement avec paramètres, run (ADR 0102).
+  // 2026-11-03 — workflow graph editor, launch with parameters, run (ADR 0102).
   workflowEditor: workflowEditorFr,
-  // 2026-10-19 — alertes d'un job (webhooks signés, derniers envois) : `alerts.fr.ts`.
+  // 2026-10-19 — job alerts (signed webhooks, last deliveries): `alerts.fr.ts`.
   alerts: alertsFr,
-  // Lot L07 — connexions, lignage, qualité, aperçu par étape, recherche du catalogue : `donnees.fr.ts`.
+  // Lot L07 — connections, lineage, quality, per-step preview, catalog search: `data.fr.ts`.
   connections: connectionsFr,
   lineage: lineageFr,
   quality: qualityFr,
@@ -3112,23 +3112,23 @@ export const fr = {
   catalogSearch: catalogSearchFr,
   catalogTable: catalogTableFr,
   glossary: glossaryFr,
-  // 2026-10-23 — écarts avec la console Angular (réglages et métriques d'un projet, buckets,
-  // entrepôts, préférences) : `gestes.fr.ts`.
+  // 2026-10-23 — gaps with the Angular console (project settings and metrics, buckets,
+  // warehouses, preferences): `gestures.fr.ts`.
   projectSettings: projectSettingsFr,
   projectMetrics: projectMetricsFr,
   bucketManage: bucketManageFr,
   warehouseManage: warehouseManageFr,
   managedWarehouse: managedWarehouseFr,
-  // 2026-11-14 — magasins gérés non SQL (ADR 0120) : `datastores.fr.ts`.
+  // 2026-11-14 — non-SQL managed stores (ADR 0120): `datastores.fr.ts`.
   datastores: datastoresFr,
   preferences: preferencesFr,
-  // 2026-10-30 — aperçu d'un fichier (buckets, librairies) : `apercu-fichier.fr.ts`.
+  // 2026-10-30 — file preview (buckets, libraries): `file-preview.fr.ts`.
   filePreview: filePreviewFr,
-  // 2026-11-04 — références entre objets (nom + lien) : `references.fr.ts`.
+  // 2026-11-04 — references between objects (name + link): `references.fr.ts`.
   references: referencesFr,
-  // 2026-11-05 — connexions liées à un job (ADR 0109) : `liaisons.fr.ts`.
+  // 2026-11-05 — connections bound to a job (ADR 0109): `bindings.fr.ts`.
   connectionBindings: connectionBindingsFr,
-  // 2026-11-06 — contenu d'un projet, couleur d'un projet, rattachement des secrets : `vue-projet.fr.ts`.
+  // 2026-11-06 — project contents, project color, attachment of secrets: `project-overview.fr.ts`.
   projectContents: projectContentsFr,
   projectColor: projectColorFr,
   secretUsage: secretUsageFr,

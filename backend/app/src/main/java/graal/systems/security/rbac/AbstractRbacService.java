@@ -38,30 +38,30 @@ import java.util.stream.Collectors;
 public abstract class AbstractRbacService implements RbacService {
 
     /**
-     * Type de principal d'un jeton machine : une ligne {@code s_iam.role_assignment} dont
-     * {@code principal_type = 'client'} et {@code principal_id} = le {@code clientId} Keycloak
-     * (qui est aussi l'identifiant de l'« Application graal », cf.
+     * Principal type of a machine token: an {@code s_iam.role_assignment} row whose
+     * {@code principal_type = 'client'} and {@code principal_id} = the Keycloak {@code clientId}
+     * (which is also the identifier of the "graal Application", see
      * {@code KeycloakRemoteApplicationRegistryAdapter#mapToClientRepresentation}).
      */
     public static final String PRINCIPAL_TYPE_CLIENT = "client";
 
     public static final String PRINCIPAL_TYPE_USER = "user";
 
-    /** Affectation portee par un groupe : evaluee pour chacun de ses membres (R2.1). */
+    /** Assignment carried by a group: evaluated for each of its members (R2.1). */
     public static final String PRINCIPAL_TYPE_GROUP = "group";
 
     /**
-     * Les groupes dont l'utilisateur est membre. Par defaut aucun ; {@code LocalRbacServiceImpl}
-     * les lit dans {@code s_iam.group_member}.
+     * The groups the user is a member of. None by default; {@code LocalRbacServiceImpl}
+     * reads them from {@code s_iam.group_member}.
      */
     protected Flux<String> groupsOf(Tenant tenant, String userId) {
         return Flux.empty();
     }
 
     /**
-     * Role realm exige sur les jetons <strong>machine</strong> du realm plateforme ({@code admin})
-     * pour qu'ils soient traites comme des appels internes omnipotents. Vide = aucun role exige
-     * (comportement du legacy). Contrat du realm : {@code dev/keycloak/README.md} §3.
+     * Realm role required on the <strong>machine</strong> tokens of the platform realm ({@code admin})
+     * for them to be treated as omnipotent internal calls. Empty = no role required
+     * (legacy behavior). Realm contract: {@code dev/keycloak/README.md} §3.
      */
     @Setter
     @Value("${graal.security.rbac.admin-realm-role:platform-admin}")
@@ -127,12 +127,12 @@ public abstract class AbstractRbacService implements RbacService {
     }
 
     /**
-     * Les droits manquants, en clair, dans le message du 400.
+     * The missing permissions, in clear text, in the 400 message.
      *
-     * <p>Le {@code joining()} etait <strong>sans separateur</strong> : deux droits sortaient collos
-     * l'un a l'autre — {@code « /run/create on project 30070f44…/run/create on job 76a8339c… »} —
-     * et on lisait un seul droit sur une ressource au nom absurde. Le message annonce « at one of
-     * the following action » : il faut pouvoir les compter.</p>
+     * <p>The {@code joining()} was <strong>without a separator</strong>: two permissions came out glued
+     * together — {@code "/run/create on project 30070f44…/run/create on job 76a8339c…"} —
+     * and one read a single permission on a resource with an absurd name. The message announces "at one of
+     * the following action": one must be able to count them.</p>
      */
     static String describe(List<Scope> scopes) {
         return scopes.stream()
@@ -141,7 +141,7 @@ public abstract class AbstractRbacService implements RbacService {
     }
 
     private <T> Function<Boolean, Mono<? extends T>> returnOrError(Mono<T> mono, List<Scope> scopes) {
-        // R2.4 : le refus est note dans le journal d'audit de la requete (AuditTrail) avant l'erreur.
+        // R2.4: the refusal is recorded in the request's audit log (AuditTrail) before the error.
         return b -> b ? mono : AuditTrail.markDenied(scopes)
                 .then(Mono.<T>error(SharedErrorCodes.UNAUTHORIZED.wrapAsException(describe(scopes))));
     }
@@ -160,20 +160,20 @@ public abstract class AbstractRbacService implements RbacService {
                     String principalType = principalType(authentication);
                     String principalId = principalId(authentication);
                     if (principalId == null) {
-                        // Jeton sans sujet identifiable : rien a qui affecter le role. Avant le
-                        // correctif RBAC, cette ligne levait un NPE sur getUser() pour tout jeton
-                        // machine (type CLIENT, user == null).
+                        // Token without an identifiable subject: nobody to assign the role to. Before the
+                        // RBAC fix, this line raised an NPE on getUser() for every machine
+                        // token (CLIENT type, user == null).
                         log.warn("Can not assign role {} on {}/{}: no identifiable principal", roleId, resourceType, resourceId);
                         return Mono.error(SharedErrorCodes.UNAUTHORIZED.wrapAsException("assign " + roleId));
                     }
-                    // Ordre des arguments : assign(tenant, ROLE, principalType, principalId, ...).
-                    // Le legacy passait (principalType, principalId, roleId) a une signature
-                    // (roleId, principalType, principalId) : chaque affectation automatique creee a
-                    // la creation d'un projet, d'un bucket, d'une experience... partait en base avec
-                    // role_id = "user", principal_type = <id de l'utilisateur> et
-                    // principal_id = "project-owner". Donc INTROUVABLE par
-                    // findPermissionsForPrincipalAndResource, qui filtre sur principal_type /
-                    // principal_id : le createur n'avait aucun droit sur ce qu'il venait de creer.
+                    // Argument order: assign(tenant, ROLE, principalType, principalId, ...).
+                    // The legacy passed (principalType, principalId, roleId) to a signature of
+                    // (roleId, principalType, principalId): every automatic assignment created at
+                    // the creation of a project, a bucket, an experiment... went into the database with
+                    // role_id = "user", principal_type = <user id> and
+                    // principal_id = "project-owner". Hence NOT FOUND by
+                    // findPermissionsForPrincipalAndResource, which filters on principal_type /
+                    // principal_id: the creator had no permission on what they had just created.
                     return assign(tenant, roleId, principalType, principalId, resourceType, resourceId);
                 });
     }
@@ -197,36 +197,36 @@ public abstract class AbstractRbacService implements RbacService {
     }
 
     /**
-     * Decide si le sujet authentifie a le droit {@code scope.permission} sur
+     * Decides whether the authenticated subject has the {@code scope.permission} permission on
      * {@code scope.type}/{@code scope.id}.
      *
-     * <h2>Ce qui a change (correctif S3, {@code docs/plan-relance.md} §2 « correctifs obligatoires »)</h2>
-     * <p>Le legacy accordait <strong>tout</strong> a n'importe quel jeton de type {@code CLIENT}
-     * — un commentaire {@code // TODO check the permissions of the identity!!!!} suivi d'un
-     * {@code return Mono.just(true)}. Concretement : tout client confidentiel d'un realm
-     * <em>tenant</em> (un agent MCP, le client {@code proxy} des espaces de travail, n'importe
-     * quel client cree a la main dans Keycloak) etait administrateur de son locataire. C'est le
-     * prealable n° 1 de l'acte MCP : sans lui, « agents gouvernes » est faux.</p>
+     * <h2>What changed (S3 fix, {@code docs/relaunch-plan.md} §2 "mandatory fixes")</h2>
+     * <p>The legacy granted <strong>everything</strong> to any {@code CLIENT} type token
+     * — a comment {@code // TODO check the permissions of the identity!!!!} followed by a
+     * {@code return Mono.just(true)}. Concretely: any confidential client of a <em>tenant</em>
+     * realm (an MCP agent, the workspaces' {@code proxy} client, any
+     * client created by hand in Keycloak) was administrator of its tenant. It is
+     * prerequisite no. 1 of the MCP act: without it, "governed agents" is false.</p>
      *
-     * <p>Desormais, trois chemins et trois seulement :</p>
+     * <p>From now on, three paths and three only:</p>
      * <ol>
-     *   <li><strong>Administrateur plateforme</strong> ({@code isAdmin}) : accorde. Le drapeau
-     *       n'est pose que par {@code TenantBasedReactiveAuthenticationManagerResolver} apres
-     *       avoir resolu le sujet dans les utilisateurs du locataire {@code graal-admin}.</li>
-     *   <li><strong>Jeton machine du realm plateforme</strong> ({@code iss} = .../realms/admin) :
-     *       accorde, <em>si</em> le jeton porte le role realm exige ({@code platform-admin} par
-     *       defaut). Ce sont les appels internes ({@code graal-internal}, {@code graal-seed}).</li>
-     *   <li><strong>Tout le reste</strong> — y compris un jeton machine d'un realm tenant — passe
-     *       par les affectations en base, exactement comme un utilisateur. Pas d'affectation,
-     *       pas de droit.</li>
+     *   <li><strong>Platform administrator</strong> ({@code isAdmin}): granted. The flag
+     *       is only set by {@code TenantBasedReactiveAuthenticationManagerResolver} after
+     *       resolving the subject among the users of the {@code graal-admin} tenant.</li>
+     *   <li><strong>Platform realm machine token</strong> ({@code iss} = .../realms/admin):
+     *       granted, <em>if</em> the token carries the required realm role ({@code platform-admin} by
+     *       default). These are the internal calls ({@code graal-internal}, {@code graal-seed}).</li>
+     *   <li><strong>Everything else</strong> — including a machine token of a tenant realm — goes
+     *       through the assignments in the database, exactly like a user. No assignment,
+     *       no permission.</li>
      * </ol>
      *
-     * <p>Note sur les « Applications graal » (R2.1, revue du 2026-09-28) : elles n'heritent PLUS
-     * des droits de leur createur. Le resolveur ignore la revendication {@code user} que portaient
-     * leurs clients Keycloak ; une Application est un jeton {@code CLIENT}, verifie sous
-     * {@code ("client", azp)} — ses propres affectations, rien d'autre (cas 3).</p>
+     * <p>Note on "graal Applications" (R2.1, review of 2026-09-28): they NO LONGER inherit
+     * the permissions of their creator. The resolver ignores the {@code user} claim that
+     * their Keycloak clients carried; an Application is a {@code CLIENT} token, checked under
+     * {@code ("client", azp)} — its own assignments, nothing else (case 3).</p>
      *
-     * <p>Un utilisateur obtient aussi ce que portent les groupes dont il est membre
+     * <p>A user also gets what is carried by the groups they are a member of
      * ({@link #groupsOf}).</p>
      */
     @Override
@@ -258,7 +258,7 @@ public abstract class AbstractRbacService implements RbacService {
                             return this.hasPermission(tenant, scope, principalType, principalId)
                                     .flatMap(direct -> direct || !PRINCIPAL_TYPE_USER.equals(principalType)
                                             ? Mono.just(direct)
-                                            // R2.1 : une affectation au GROUPE vaut pour ses membres.
+                                            // R2.1: an assignment to the GROUP applies to its members.
                                             : groupsOf(tenant, principalId)
                                                     .concatMap(groupId -> this.hasPermission(tenant, scope, PRINCIPAL_TYPE_GROUP, groupId))
                                                     .any(granted -> granted))
@@ -292,14 +292,14 @@ public abstract class AbstractRbacService implements RbacService {
                 .defaultIfEmpty(false);
     }
 
-    /** Le jeton construit par {@code InternalCall} (ponts en mémoire) : jamais un humain. */
+    /** The token built by {@code InternalCall} (in-memory bridges): never a human. */
     static final String INTERNAL_CALL_TOKEN = "graal-internal-call";
 
     /**
-     * Un UTILISATEUR du locataire plateforme ({@code isAdmin}, type {@code USER}, utilisateur résolu), jamais un jeton
-     * machine : l'identité système du watcher porte {@code isAdmin} mais est un {@code CLIENT}, l'appel interne des
-     * ponts et {@code graal-seed} sont des {@code CLIENT} ; le jeton {@code graal-internal-call} est exclu en plus,
-     * quel que soit son type.
+     * A USER of the platform tenant ({@code isAdmin}, type {@code USER}, resolved user), never a machine
+     * token: the watcher's system identity carries {@code isAdmin} but is a {@code CLIENT}, the bridges'
+     * internal call and {@code graal-seed} are {@code CLIENT}s; the {@code graal-internal-call} token is excluded in
+     * addition, whatever its type.
      */
     static boolean isHumanPlatformAdministrator(InternalAuthentication authentication) {
         if (!authentication.isAdmin() || !AuthenticationType.USER.equals(authentication.getType()) || authentication.getUser() == null) {
@@ -309,26 +309,26 @@ public abstract class AbstractRbacService implements RbacService {
     }
 
     /**
-     * Type de principal tel qu'il est stocke dans {@code s_iam.role_assignment.principal_type} :
-     * {@code user}, {@code client} ou {@code device}, en minuscules.
+     * Principal type as stored in {@code s_iam.role_assignment.principal_type}:
+     * {@code user}, {@code client} or {@code device}, lowercase.
      */
     protected static String principalType(InternalAuthentication authentication) {
         return authentication.getType().toString().toLowerCase(Locale.ROOT);
     }
 
     /**
-     * Identifiant du principal tel qu'il est stocke dans
-     * {@code s_iam.role_assignment.principal_id} :
+     * Identifier of the principal as stored in
+     * {@code s_iam.role_assignment.principal_id}:
      * <ul>
-     *   <li>un utilisateur (y compris une Application qui porte la revendication {@code user}) :
-     *       l'identifiant <strong>interne</strong> de l'utilisateur — celui que rend
-     *       {@code GET /me} ;</li>
-     *   <li>un jeton machine sans utilisateur : le {@code azp} du jeton, a defaut son {@code sub}.
-     *       Pour une Application graal, {@code azp} <em>est</em> son identifiant.</li>
+     *   <li>a user (including an Application that carries the {@code user} claim):
+     *       the <strong>internal</strong> identifier of the user — the one returned by
+     *       {@code GET /me};</li>
+     *   <li>a machine token without a user: the token's {@code azp}, failing that its {@code sub}.
+     *       For a graal Application, {@code azp} <em>is</em> its identifier.</li>
      * </ul>
-     * {@code null} si rien n'est identifiable : l'appelant doit alors refuser.
+     * {@code null} if nothing is identifiable: the caller must then refuse.
      */
-    /** {@link #principalId}, pour les domaines : l'identite sous laquelle le RBAC verifie l'appelant. */
+    /** {@link #principalId}, for the domains: the identity under which RBAC checks the caller. */
     public static String principalIdOf(InternalAuthentication authentication) {
         return principalId(authentication);
     }
@@ -345,9 +345,9 @@ public abstract class AbstractRbacService implements RbacService {
     }
 
     /**
-     * Vrai si le jeton est un jeton machine emis par le realm <strong>plateforme</strong> et
-     * portant le role realm exige. C'est le seul cas ou un jeton client garde un blanc-seing :
-     * les appels internes de {@code graal-api} vers lui-meme.
+     * True if the token is a machine token issued by the <strong>platform</strong> realm and
+     * carrying the required realm role. It is the only case where a client token keeps a blank check:
+     * the internal calls from {@code graal-api} to itself.
      */
     private boolean isInternalPlatformToken(InternalAuthentication authentication) {
         if (!(authentication.getPrincipal() instanceof Jwt jwt)) {

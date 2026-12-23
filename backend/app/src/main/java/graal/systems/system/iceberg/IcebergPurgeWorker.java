@@ -25,11 +25,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
 /**
- * La boucle des purges (ADR 0117, #446) : à chaque pas, au plus UNE purge par réplique, prise sous bail dans
- * {@code s_system.iceberg_table_purge} (une seule par locataire à la fois, toutes répliques confondues), faite par
- * {@link IcebergTablePurger}. Échec transitoire : reprise après 1, 2, 4… minutes (au plus une heure) ; au-delà de
- * {@link IcebergPurgeSettings#maxAttempts()}, ou sur un refus ({@link IcebergTablePurger.Refused}), la demande passe
- * {@code failed} et le journal le dit en ERREUR : ses fichiers restent, rien d'autre n'est touché.
+ * The purge loop (ADR 0117, #446): at each step, at most ONE purge per replica, taken under a lease in
+ * {@code s_system.iceberg_table_purge} (a single one per tenant at a time, all replicas together), done by
+ * {@link IcebergTablePurger}. Transient failure: retry after 1, 2, 4… minutes (at most one hour); beyond
+ * {@link IcebergPurgeSettings#maxAttempts()}, or on a refusal ({@link IcebergTablePurger.Refused}), the request
+ * goes
+ * {@code failed} and the log says so as ERROR: its files remain, nothing else is touched.
  */
 @Slf4j
 public class IcebergPurgeWorker implements DisposableBean {
@@ -37,54 +38,54 @@ public class IcebergPurgeWorker implements DisposableBean {
     static final Duration MAX_BACKOFF = Duration.ofHours(1);
 
     private final IcebergPurgeStore store;
-    private final IcebergTablePurger purger;
+    private final IcebergTablePurger purgeTables;
     private final IcebergPurgeSettings settings;
     private final BooleanSupplier armed;
     private final AtomicBoolean running = new AtomicBoolean();
     private volatile Disposable loop;
 
-    /** {@code armed} : Polaris armé en mode {@code rest} et un accès S3 configuré ; faux, la boucle ne part pas. */
-    public IcebergPurgeWorker(IcebergPurgeStore store, IcebergTablePurger purger, IcebergPurgeSettings settings, BooleanSupplier armed) {
+    /** {@code armed}: Polaris armed in {@code rest} mode and an S3 access configured; false, the loop does not start. */
+    public IcebergPurgeWorker(IcebergPurgeStore store, IcebergTablePurger purgeTables, IcebergPurgeSettings settings, BooleanSupplier armed) {
         this.store = store;
-        this.purger = purger;
+        this.purgeTables = purgeTables;
         this.settings = settings;
         this.armed = armed;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
-        if (this.loop != null || !this.settings.enabled() || this.purger == null || !this.armed.getAsBoolean()) {
-            log.info("Purge Iceberg : boucle non démarrée (graal.iceberg.purge.enabled={}, accès S3 {}, Polaris en mode rest : {})",
-                    this.settings.enabled(), this.purger == null ? "absent" : "présent", this.armed.getAsBoolean());
+        if (this.loop != null || !this.settings.enabled() || this.purgeTables == null || !this.armed.getAsBoolean()) {
+            log.info("Iceberg purge: loop not started (graal.iceberg.purge.enabled={}, S3 access {}, Polaris in rest mode: {})",
+                    this.settings.enabled(), this.purgeTables == null ? "absent" : "present", this.armed.getAsBoolean());
             return;
         }
         this.loop = Flux.interval(this.settings.interval(), this.settings.interval(), Schedulers.boundedElastic())
                 .concatMap(t -> once().onErrorResume(e -> {
-                    log.warn("Purge Iceberg : pas en échec ({})", e.toString());
+                    log.warn("Iceberg purge: step failed ({})", e.toString());
                     return Mono.empty();
                 }))
                 .subscribe();
-        log.info("Purge Iceberg : une purge au plus toutes les {}, lots de {} clés, {} objets/s au plus (ADR 0117)",
+        log.info("Iceberg purge: at most one purge every {}, batches of {} keys, at most {} objects/s (ADR 0117)",
                 this.settings.interval(), this.settings.batchSize(), this.settings.objectsPerSecond());
     }
 
-    /** Une purge due, s'il y en a une ; vide sinon, ou si une autre tourne déjà sur cette réplique. */
+    /** A due purge, if there is one; empty otherwise, or if another is already running on this replica. */
     Mono<IcebergPurgeStore.Purge> once() {
         if (!this.running.compareAndSet(false, true)) {
             return Mono.empty();
         }
         return this.store.claim(Instant.now(), this.settings.lease())
-                .flatMap(p -> Blocking.call(() -> this.purger.purge(p.tenantId(), p.metadataLocation(), p.location(),
+                .flatMap(p -> Blocking.call(() -> this.purgeTables.purge(p.tenantId(), p.metadataLocation(), p.location(),
                                 total -> this.store.renew(p.id(), Instant.now(), this.settings.lease(), total).block(Duration.ofSeconds(30))))
                         .flatMap(r -> {
-                            log.info("Purge Iceberg : {} du locataire {} effacée ({} objets supprimés, {} laissés, tentative {})",
+                            log.info("Iceberg purge: {} of tenant {} erased ({} objects deleted, {} left, attempt {})",
                                     p.table(), p.tenantId(), r.deleted(), r.skipped(), p.attempts());
                             return this.store.complete(p.id(), Instant.now(), r.deleted(), r.skipped());
                         })
                         .onErrorResume(e -> fail(p, e))
                         .thenReturn(p))
-                // AVANT que la fin ne parte vers l'abonné (doFinally passe après : un appel suivant, enchaîné aussitôt,
-                // trouverait encore la place prise et rendrait vide — mesuré sur le banc).
+                // BEFORE the completion goes to the subscriber (doFinally runs after: a following call, chained right away,
+                // would still find the slot taken and return empty — measured on the bench).
                 .doOnTerminate(() -> this.running.set(false))
                 .doOnCancel(() -> this.running.set(false));
     }
@@ -97,10 +98,10 @@ public class IcebergPurgeWorker implements DisposableBean {
             backoff = MAX_BACKOFF;
         }
         if (terminal) {
-            log.error("Purge Iceberg : {} du locataire {} ABANDONNÉE après {} tentative(s) — ses fichiers restent sous {} ({})",
+            log.error("Iceberg purge: {} of tenant {} ABANDONED after {} attempt(s) — its files remain under {} ({})",
                     p.table(), p.tenantId(), p.attempts(), p.location(), e.toString());
         } else {
-            log.warn("Purge Iceberg : {} du locataire {} en échec (tentative {}), reprise dans {} ({})", p.table(), p.tenantId(),
+            log.warn("Iceberg purge: {} of tenant {} failed (attempt {}), retried in {} ({})", p.table(), p.tenantId(),
                     p.attempts(), backoff, e.toString());
         }
         return this.store.fail(p.id(), now, now.plus(backoff), e.toString(), terminal);

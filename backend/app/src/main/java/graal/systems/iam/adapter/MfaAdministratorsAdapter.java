@@ -12,9 +12,9 @@ package graal.systems.iam.adapter;
 import graal.systems.core.Tenant;
 import reactor.core.publisher.Flux;
 
-/** F8.8 (2026-10-11) : les comptes Keycloak des Tenant Administrators d'un locataire. */
+/** F8.8 (2026-10-11): the Keycloak accounts of the Tenant Administrators of a tenant. */
 public interface MfaAdministratorsAdapter {
 
-    /** Les {@code remote_user_id} des utilisateurs qui portent le role Tenant Administrator sur le locataire. */
+    /** The {@code remote_user_id}s of the users who hold the Tenant Administrator role on the tenant. */
     Flux<String> findAdministratorAccounts(Tenant tenant);
 }

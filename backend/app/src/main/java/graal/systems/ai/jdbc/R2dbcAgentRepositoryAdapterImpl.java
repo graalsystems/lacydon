@@ -32,9 +32,9 @@ import static graal.systems.ai.jdbc.R2dbcLlmRepositoryAdapterImpl.utc;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * Le stockage de la gouvernance des agents ({@code db.changelog-ai-updates-0.2-agents.xml}). Les
- * transitions d'une validation sont conditionnelles ({@code where status = :from}) : deux décisions
- * concurrentes, ou deux rejeux, n'en font passer qu'une.
+ * The storage of agent governance ({@code db.changelog-ai-updates-0.2-agents.xml}). The
+ * transitions of an approval are conditional ({@code where status = :from}): of two concurrent
+ * decisions, or two replays, only one gets through.
  */
 @Service
 public class R2dbcAgentRepositoryAdapterImpl implements AgentRepositoryAdapter {
@@ -59,7 +59,7 @@ public class R2dbcAgentRepositoryAdapterImpl implements AgentRepositoryAdapter {
         return text == null || text.isBlank() ? null : this.json.readValue(text, STRINGS);
     }
 
-    // --- politiques ------------------------------------------------------------------------------
+    // --- policies ------------------------------------------------------------------------------
 
     private AgentPolicy policy(Row row) {
         String hours = row.get("active_hours", String.class);
@@ -213,7 +213,7 @@ public class R2dbcAgentRepositoryAdapterImpl implements AgentRepositoryAdapter {
                 .bind("status", status).bind("tenant_id", tenantId).bind("id", id).then();
     }
 
-    // --- fil des appels --------------------------------------------------------------------------
+    // --- call feed -------------------------------------------------------------------------------
 
     @Override
     public Mono<Void> recordEvent(AgentEvent e) {
@@ -272,7 +272,7 @@ public class R2dbcAgentRepositoryAdapterImpl implements AgentRepositoryAdapter {
                 .map((row, meta) -> row.get("n", Long.class)).one().defaultIfEmpty(0L);
     }
 
-    /** Lecture de rattachement seule, dans {@code s_iam}, comme {@code R2dbcSocialRepositoryAdapterImpl}. */
+    /** Membership read only, in {@code s_iam}, like {@code R2dbcSocialRepositoryAdapterImpl}. */
     @Override
     public Mono<Boolean> ownsPrincipal(String tenantId, String userId, String principalId) {
         return this.db.sql("""

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# meta-dirs.py <dépôt de métadonnées décompressé> <dossier lib/> : pour chaque jar, le dossier de métadonnées
-# d’accessibilité GraalVM de sa version (testée, sinon la plus haute qui ne la dépasse pas). Ce que fait le
-# native-maven-plugin, sans lui (chantier natif, ADR 0107).
+# meta-dirs.py <unpacked metadata repository> <lib/ folder>: for each jar, the GraalVM reachability
+# metadata folder of its version (the tested one, otherwise the highest that does not exceed it). What the
+# native-maven-plugin does, without it (native workstream, ADR 0107).
 import json, os, re, sys, zipfile
 meta, lib = sys.argv[1], sys.argv[2]
 dirs = []

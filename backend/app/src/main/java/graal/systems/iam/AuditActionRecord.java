@@ -9,6 +9,6 @@ package graal.systems.iam;
  * #L%
  */
 
-/** Une ligne relue du journal, et sa position (le curseur qui designe la page qui la suit). */
+/** A row read back from the log, and its position (the cursor that designates the page following it). */
 public record AuditActionRecord(AuditAction action, AuditActionCursor position) {
 }

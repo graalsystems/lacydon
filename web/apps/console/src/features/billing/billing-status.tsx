@@ -12,8 +12,8 @@ import {
 } from './billing-model';
 
 /**
- * Pastilles de statut de la facturation. Le contrat laisse les statuts en `string` : une valeur
- * inconnue s'affiche TELLE QUELLE en ton neutre, jamais maquillée en « payée ».
+ * Billing status badges. The contract leaves statuses as `string`: an unknown value
+ * is shown AS IS in a neutral tone, never disguised as "paid".
  */
 function Unknown({ value }: { value: string | undefined }) {
   const { t } = useTranslation();

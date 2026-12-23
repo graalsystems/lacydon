@@ -7,15 +7,15 @@ import { EntityRef } from '@/features/references/entity-ref';
 import { referenceKindOf } from '@/features/references/reference-kinds';
 
 /**
- * Le principal d'une affectation : utilisateur, groupe, **identité** ou **client** (jeton machine,
- * donc agent MCP). C'est cette distinction qui allume le badge « Agent » de l'acte 7 dans les écrans
- * de gouvernance — le même badge que la liste des jobs.
+ * The principal of an assignment: user, group, **identity** or **client** (machine token,
+ * hence MCP agent). This distinction is what lights the "Agent" badge of act 7 in the governance
+ * screens — the same badge as the job list.
  *
- * `client` (lot L4) : c'est le type que le RBAC du backend évalue pour un jeton `client_credentials`
- * (`AbstractRbacService.PRINCIPAL_TYPE_CLIENT`, mesuré au chantier 11 : `principal_type=client` →
- * 200). Une affectation `identity` est lue par `GET /identities/{id}/roles` mais n'ouvre aucun droit.
- * Avant ce lot, `asPrincipalType('client')` retombait sur `user` : un agent s'affichait
- * « Utilisateur » dans les écrans de gouvernance.
+ * `client` (lot L4): this is the type the backend RBAC evaluates for a `client_credentials` token
+ * (`AbstractRbacService.PRINCIPAL_TYPE_CLIENT`, measured in workstream 11: `principal_type=client` →
+ * 200). An `identity` assignment is read by `GET /identities/{id}/roles` but grants no permission.
+ * Before this lot, `asPrincipalType('client')` fell back to `user`: an agent showed up as
+ * "User" in the governance screens.
  */
 export const PRINCIPAL_TYPES = ['user', 'group', 'identity', 'client'] as const;
 export type PrincipalType = (typeof PRINCIPAL_TYPES)[number];
@@ -27,7 +27,7 @@ export type KnownResourceType = (typeof RESOURCE_TYPES)[number];
 export const asResourceType = (value: unknown): KnownResourceType | undefined =>
   RESOURCE_TYPES.find((type) => type === value);
 
-/** Nom lisible : « Prénom Nom », sinon le login, sinon le nom de l'identité, sinon l'identifiant. */
+/** Readable name: "First Last", otherwise the login, otherwise the identity name, otherwise the id. */
 export function principalName(row: ContractAssignmentRow, fallback: string): string {
   const principal = row.principal;
   if (!principal) return row.assignment?.principal_id ?? fallback;
@@ -37,7 +37,7 @@ export function principalName(row: ContractAssignmentRow, fallback: string): str
   return full || principal.username || principal.name || principal.id || fallback;
 }
 
-/** Un jeton machine : identité (`identity`) ou client OAuth (`client`). */
+/** A machine token: identity (`identity`) or OAuth client (`client`). */
 const isMachinePrincipal = (type: PrincipalType): boolean => type === 'identity' || type === 'client';
 
 export const isAgent = (row: ContractAssignmentRow): boolean =>
@@ -78,7 +78,7 @@ export function ResourceCell({
   const type = asResourceType(row.assignment?.resource_type);
   const id = row.assignment?.resource_id ?? '';
   const label = type === 'project' ? (projectNames.get(id) ?? id) : id;
-  // Un objet qui a sa page (projet, job, secret…) : son nom et un lien ; le tenant garde son identifiant.
+  // An object that has its page (project, job, secret…): its name and a link; the tenant keeps its id.
   const kind = referenceKindOf(row.assignment?.resource_type);
   return (
     <span className="inline-flex min-w-0 items-center gap-2">

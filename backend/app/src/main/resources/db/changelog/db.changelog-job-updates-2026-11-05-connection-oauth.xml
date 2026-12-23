@@ -5,10 +5,12 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-05-connection-oauth.xml">
 
-    <!-- ADR 0112 (2026-11-05) : les modes OAuth d'une connexion `http` (oauth2-client-credentials, oauth2-jwt-bearer).
-         `auth_type` passe de 16 à 32 caractères (`oauth2-client-credentials` en fait 25 ; élargir un VARCHAR ne réécrit
-         pas la table sous PostgreSQL), et quatre colonnes ADDITIVES, nulles pour toutes les connexions existantes
-         (comportement inchangé). Aucun secret : le secret client ou la clé restent dans le secret désigné (`secret_id`). -->
+    <!-- ADR 0112 (2026-11-05): the OAuth modes of an `http` connection (oauth2-client-credentials,
+ oauth2-jwt-bearer).
+         `auth_type` goes from 16 to 32 characters (`oauth2-client-credentials` is 25; widening a VARCHAR
+         does not rewrite the table under PostgreSQL), and four ADDITIVE columns, null for all existing
+         connections (behavior unchanged). No secret: the client secret or the key stay in the designated
+         secret (`secret_id`). -->
     <changeSet author="graal" id="2026-11-05-connection-oauth-1-auth-type">
         <modifyDataType tableName="data_connection" columnName="auth_type" newDataType="VARCHAR(32)"/>
         <rollback>

@@ -17,9 +17,10 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * De quoi joindre le coffre externe d'un locataire (ADR 0095) : les paramètres non secrets et les identifiants
- * OUVERTS, en mémoire le temps d'un appel. {@link #toString()} ne les nomme jamais ; {@link #fingerprint()} sert de
- * clé aux caches de clients sans les porter.
+ * What is needed to reach a tenant's external vault (ADR 0095): the non-secret parameters and the OPENED
+ * credentials, in memory for the duration of one call. {@link #toString()} never names them; {@link
+ * #fingerprint()} serves
+ * as the key of client caches without carrying them.
  */
 public record SecretStoreConnection(String provider, String tenantId, Map<String, String> parameters,
                                     Map<String, String> credentials) {
@@ -43,7 +44,7 @@ public record SecretStoreConnection(String provider, String tenantId, Map<String
         return value == null || value.isBlank() ? null : value;
     }
 
-    /** Une empreinte SHA-256 de toute la connexion, identifiants compris : change dès qu'un identifiant tourne. */
+    /** A SHA-256 fingerprint of the whole connection, credentials included: changes as soon as a credential rotates. */
     public String fingerprint() {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

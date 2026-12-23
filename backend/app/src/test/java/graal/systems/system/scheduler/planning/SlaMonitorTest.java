@@ -44,7 +44,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** L'évaluation planifiée de service à horloge injectée (lot L5, 2026-10-21) : alerte, dé-duplication, reprise. */
+/** The scheduled service evaluation with an injected clock (lot L5, 2026-10-21): alert, de-duplication, recovery. */
 class SlaMonitorTest {
 
     private static final Instant T0 = Instant.parse("2026-10-21T12:00:00Z");
@@ -107,7 +107,7 @@ class SlaMonitorTest {
     }
 
     @Test
-    @DisplayName("retard : une alerte, puis aucune tant que la condition tient (dé-dup), puis une reprise")
+    @DisplayName("delay: one alert, then none while the condition holds (dedup), then a recovery")
     void lateDedupAndRecovery() {
         this.window.set(lateWindow());
         assertThat(this.monitor.sweep(T0).block()).isEqualTo(1L);
@@ -120,13 +120,13 @@ class SlaMonitorTest {
         assertThat(this.monitor.sweep(T0.plusSeconds(180)).block()).isEqualTo(1L);
         assertThat(this.open).isEmpty();
         assertThat(sent(2).get(1)).containsEntry("status", "recovered");
-        // Rien de plus une fois la reprise notifiée.
+        // Nothing more once the recovery is notified.
         assertThat(this.monitor.sweep(T0.plusSeconds(240)).block()).isZero();
         sent(2);
     }
 
     @Test
-    @DisplayName("une nouvelle alerte peut s'ouvrir après une reprise")
+    @DisplayName("a new alert can open after a recovery")
     void reopensAfterRecovery() {
         this.window.set(lateWindow());
         this.monitor.sweep(T0).block();
@@ -138,7 +138,7 @@ class SlaMonitorTest {
     }
 
     @Test
-    @DisplayName("une réplique qui n'est pas leader ne balaie pas")
+    @DisplayName("a replica that is not the leader does not sweep")
     void notLeader() {
         SlaMonitor follower = new SlaMonitor(this.slas, Mockito.mock(JobRepositoryAdapter.class), Mockito.mock(WorkflowRepositoryAdapter.class),
                 Mockito.mock(TenantRegistryAdapter.class), this.notifier, new LeaderElection() {

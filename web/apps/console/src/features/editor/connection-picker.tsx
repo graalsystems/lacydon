@@ -16,21 +16,21 @@ import type { GraalNode } from './graph-flow';
 import type { NodeParams } from './node-types';
 
 /**
- * Choix d'une connexion du projet pour pré-remplir une boîte de connecteur (lot L07).
+ * Choice of a project connection to prefill a connector box (lot L07).
  *
- * L'éditeur vit au niveau du locataire (pas de projet dans l'URL) : le projet est celui que l'éditeur
- * retient déjà pour « Créer un job » (`recallProject`, sinon le premier du locataire), et il est NOMMÉ
- * dans l'aide du champ. Sans projet connu, rien n'est affiché. Le choix n'est pas rangé dans le
- * graphe : il recopie les champs de la connexion dans le nœud (`prefillFromConnection`), le DAG ne
- * référence jamais une connexion.
+ * The editor lives at the tenant level (no project in the URL): the project is the one the editor
+ * already remembers for "Create a job" (`recallProject`, otherwise the tenant's first), and it is NAMED
+ * in the field help. Without a known project, nothing is displayed. The choice is not stored in the
+ * graph: it copies the connection's fields into the node (`prefillFromConnection`), the DAG never
+ * references a connection.
  *
- * Le champ est un `select` des patterns (`FormFields`), sur un `FormApi` local : aucune saisie à la
- * main ici, et la liste ne propose que les connexions du TYPE accepté par la boîte.
+ * The field is a `select` of the patterns (`FormFields`), on a local `FormApi`: nothing hand-typed
+ * here, and the list only offers the connections of the TYPE accepted by the box.
  */
 /**
- * Nom du champ du sélecteur, donc de son id (`field-projectConnection`). Pas `connection` : une boîte de magasin géré
- * (ADR 0120) a son PROPRE paramètre `connection`, rendu juste dessous, et deux `id="field-connection"` dans le panneau
- * rattachaient le libellé « Connexion du magasin » au sélecteur.
+ * Name of the selector field, hence of its id (`field-projectConnection`). Not `connection`: a managed store box
+ * (ADR 0120) has its OWN `connection` parameter, rendered just below, and two `id="field-connection"` in the panel
+ * attached the "Store connection" label to the selector.
  */
 const PICKER_FIELD = 'projectConnection';
 
@@ -81,7 +81,7 @@ function ProjectConnections({
       ),
     [connections.data, node.data.nodeType],
   );
-  // Le choix est un geste, pas un paramètre du nœud : il vit ici, le temps de la sélection du nœud.
+  // The choice is an action, not a node parameter: it lives here, for as long as the node is selected.
   const [chosen, setChosen] = useState('');
 
   const form = useMemo<FormApi>(

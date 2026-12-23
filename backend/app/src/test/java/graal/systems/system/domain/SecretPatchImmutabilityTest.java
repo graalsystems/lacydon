@@ -26,9 +26,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Revue de sécurité du 2026-10-02 : les droits de PATCH /secrets/{id} étaient vérifiés sur le secret
- * de l'URL, mais l'écriture visait l'id du patch — `replace /id` réécrivait un AUTRE secret, labels
- * compris (dont le label `bucket` qui fait remettre des clés S3 à un run).
+ * Security review of 2026-10-02: the permissions of PATCH /secrets/{id} were checked on the secret
+ * of the URL, but the write targeted the patch's id — `replace /id` rewrote ANOTHER secret, labels
+ * included (among them the `bucket` label that gets S3 keys handed to a run).
  */
 class SecretPatchImmutabilityTest {
 
@@ -50,7 +50,7 @@ class SecretPatchImmutabilityTest {
         return none;
     }
 
-    /** Aucun bucket connu : le refus des clés de bucket managé (SECRET_MANAGED) n'est pas l'objet de ce test. */
+    /** No known bucket: the refusal of managed bucket keys (SECRET_MANAGED) is not the subject of this test. */
     private static graal.systems.system.adapter.BucketRepositoryAdapter noBucket() {
         graal.systems.system.adapter.BucketRepositoryAdapter buckets = Mockito.mock(graal.systems.system.adapter.BucketRepositoryAdapter.class);
         Mockito.when(buckets.findBucketByBucketId(Mockito.any(), Mockito.any())).thenReturn(reactor.core.publisher.Mono.empty());
@@ -60,8 +60,8 @@ class SecretPatchImmutabilityTest {
 
     private static Secret mine() {
         Secret secret = new Secret();
-        secret.setId("le-mien");
-        secret.setName("mot de passe");
+        secret.setId("mine");
+        secret.setName("password");
         secret.setData("dmFsZXVy");
         secret.setCreated(Instant.parse("2026-10-01T00:00:00Z"));
         secret.setLabels(Map.of(LowCodeCredentials.SECRET_BUCKET_LABEL, "b-mien", LowCodeCredentials.PROJECT_LABEL, "p-mien",
@@ -72,7 +72,7 @@ class SecretPatchImmutabilityTest {
     private Secret patched(String patch) {
         Secret old = mine();
         Secret patchedSecret = JsonUtils.applyPatch(MAPPER, JsonUtils.toJsonPatch(MAPPER.readTree(patch)), old, Secret.class);
-        Mockito.when(this.rbac.doIfPermission(eq(this.tenant), eq("secret"), eq("le-mien"), any(), Mockito.<Mono<Secret>>any()))
+        Mockito.when(this.rbac.doIfPermission(eq(this.tenant), eq("secret"), eq("mine"), any(), Mockito.<Mono<Secret>>any()))
                 .thenAnswer(a -> a.getArgument(4));
         Mockito.when(this.store.isSealed(any())).thenReturn(true);
         Mockito.when(this.search.update(any(), any())).thenReturn(Mono.empty());
@@ -84,23 +84,23 @@ class SecretPatchImmutabilityTest {
     }
 
     @Test
-    @DisplayName("PATCH replace /id : l'écriture vise toujours le secret vérifié, jamais l'id du patch")
+    @DisplayName("PATCH replace /id: the write always targets the verified secret, never the id of the patch")
     void idCannotBeRetargeted() {
-        Secret written = patched("[{\"op\":\"replace\",\"path\":\"/id\",\"value\":\"le-secret-d-un-autre\"}]");
-        assertThat(written.getId()).isEqualTo("le-mien");
+        Secret written = patched("[{\"op\":\"replace\",\"path\":\"/id\",\"value\":\"another-ones-secret\"}]");
+        assertThat(written.getId()).isEqualTo("mine");
         assertThat(written.getCreated()).isEqualTo(Instant.parse("2026-10-01T00:00:00Z"));
     }
 
     @Test
-    @DisplayName("PATCH des labels : bucket et projet ne changent ni ne disparaissent ; les autres labels, si")
+    @DisplayName("PATCH of the labels: bucket and project neither change nor disappear; the other labels do")
     void bindingLabelsAreImmutable() {
-        Secret written = patched("[{\"op\":\"replace\",\"path\":\"/labels\",\"value\":{\"bucket\":\"b-autre\",\"lowcode-host\":\"evil.example:5432\",\"libre\":\"y\",\"nouveau\":\"z\"}}]");
+        Secret written = patched("[{\"op\":\"replace\",\"path\":\"/labels\",\"value\":{\"bucket\":\"b-other\",\"lowcode-host\":\"evil.example:5432\",\"libre\":\"y\",\"new\":\"z\"}}]");
         assertThat(written.getLabels())
                 .containsEntry(LowCodeCredentials.SECRET_BUCKET_LABEL, "b-mien")
                 .containsEntry(LowCodeCredentials.PROJECT_LABEL, "p-mien")
                 .containsEntry(LowCodeCredentials.SECRET_HOST_LABEL, "base:5432")
                 .containsEntry("libre", "y")
-                .containsEntry("nouveau", "z");
+                .containsEntry("new", "z");
     }
 
     private Secret toCreate(Map<String, String> labels) {
@@ -112,7 +112,7 @@ class SecretPatchImmutabilityTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-10-02 (3, 16) : lowcode-host canonique à la création — FQDN ou IP, minuscules, port sans zéro de tête")
+    @DisplayName("2026-10-02 review (3, 16): lowcode-host canonicalized at creation — FQDN or IP, lowercase, port without leading zero")
     void hostLabelMustBeCanonical() {
         for (String wrong : java.util.List.of("db:5432", "DB.example:5432", "db.example:05432", "db.example", "db.example:70000", "db.example:5432/x")) {
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> this.manager.createSecret(this.tenant,
@@ -125,10 +125,10 @@ class SecretPatchImmutabilityTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-10-02 (6) : rattacher un secret à un projet exige /project/edit sur ce projet, comme un bucket")
+    @DisplayName("2026-10-02 review (6): attaching a secret to a project requires /project/edit on that project, like a bucket")
     void projectLabelRequiresProjectEdit() {
         Mockito.when(this.rbac.doIfPermission(eq(this.tenant), eq("project"), eq("p-1"), eq("/project/edit"), Mockito.<Mono<Secret>>any()))
-                .thenReturn(Mono.error(new IllegalStateException("refusé : /project/edit")));
+                .thenReturn(Mono.error(new IllegalStateException("refused: /project/edit")));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> this.manager.createSecret(this.tenant,
                         toCreate(Map.of(LowCodeCredentials.PROJECT_LABEL, "p-1", LowCodeCredentials.SECRET_HOST_LABEL, "db.example:5432"))).block())
                 .hasMessageContaining("/project/edit");
@@ -136,14 +136,14 @@ class SecretPatchImmutabilityTest {
     }
 
     @Test
-    @DisplayName("ADR 0114, K2 (PR 3, écart n° 2 de #941) : kerberos-password et kerberos-realm sont IMMUABLES — ni retirés, ni changés, ni ajoutés après coup")
+    @DisplayName("ADR 0114, K2 (PR 3, discrepancy no. 2 of #941): kerberos-password and kerberos-realm are IMMUTABLE — neither removed, changed, nor added afterwards")
     void kerberosIdentityLabelsAreImmutable() {
         Secret old = new Secret();
         old.setId("pw");
         old.setLabels(Map.of(LowCodeCredentials.PROJECT_LABEL, "p-mien", LowCodeCredentials.SECRET_PASSWORD_LABEL, "true",
                 LowCodeCredentials.SECRET_REALM_LABEL, "AD.ACME.FR"));
         Secret patched = new Secret();
-        patched.setLabels(Map.of(LowCodeCredentials.PROJECT_LABEL, "p-mien", LowCodeCredentials.SECRET_REALM_LABEL, "AUTRE.FR",
+        patched.setLabels(Map.of(LowCodeCredentials.PROJECT_LABEL, "p-mien", LowCodeCredentials.SECRET_REALM_LABEL, "OTHER.FR",
                 "libre", "y"));
         SecretManager.keepImmutable(old, patched);
         assertThat(patched.getLabels()).containsEntry(LowCodeCredentials.SECRET_PASSWORD_LABEL, "true")
@@ -156,12 +156,12 @@ class SecretPatchImmutabilityTest {
         relabelled.setLabels(Map.of(LowCodeCredentials.PROJECT_LABEL, "p-mien", LowCodeCredentials.SECRET_PASSWORD_LABEL, "true",
                 LowCodeCredentials.SECRET_REALM_LABEL, "AD.ACME.FR"));
         SecretManager.keepImmutable(plain, relabelled);
-        assertThat(relabelled.getLabels()).as("un secret existant ne devient pas après coup le mot de passe d'une identité")
+        assertThat(relabelled.getLabels()).as("an existing secret does not become an identity's password after the fact")
                 .doesNotContainKeys(LowCodeCredentials.SECRET_PASSWORD_LABEL, LowCodeCredentials.SECRET_REALM_LABEL);
     }
 
     @Test
-    @DisplayName("revue K2/K4 (mineur 6) : kerberos-keytab est IMMUABLE — un PATCH ne le retire pas (la keytab ne devient pas un secret ordinaire, remis en LOWCODE_SECRET_*), ni ne le change, ni ne l'ajoute")
+    @DisplayName("K2/K4 review (minor 6): kerberos-keytab is IMMUTABLE — a PATCH does not remove it (the keytab does not become an ordinary secret, handed out as LOWCODE_SECRET_*), nor change it, nor add it")
     void keytabLabelIsImmutable() {
         Secret old = new Secret();
         old.setId("kt");

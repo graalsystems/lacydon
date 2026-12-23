@@ -80,9 +80,9 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
 
     private static final Pattern REALM = Pattern.compile("^[A-Z0-9][A-Z0-9.-]{0,62}$");
     /**
-     * {@code service/hôte} en minuscules, sauf le service {@code HTTP}, admis tel quel : SPNEGO (RFC 4559) demande
-     * {@code HTTP/<hôte>} en majuscules (Hadoop, curl --negotiate, navigateurs), et un nom Kerberos est sensible à la
-     * casse — une keytab {@code http/…} ne sert aucun client (banc K0, 2026-11-08).
+     * {@code service/host} in lowercase, except the {@code HTTP} service, admitted as is: SPNEGO (RFC 4559) asks for
+     * {@code HTTP/<host>} in uppercase (Hadoop, curl --negotiate, browsers), and a Kerberos name is case
+     * sensitive — an {@code http/…} keytab serves no client (bench K0, 2026-11-08).
      */
     private static final Pattern SERVICE_NAME = Pattern.compile("^(HTTP|[a-z][a-z0-9-]{0,30})/[a-z0-9][a-z0-9.-]{0,200}$");
     private static final List<String> RESERVED_PREFIXES = List.of("krbtgt", "kadmin", "kiprop", "k/m", "run/");
@@ -160,7 +160,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
         if (url.isEmpty()) {
             this.proxyPublicUrl = null;
         } else if (!PUBLIC_URL.matcher(url).matches()) {
-            log.warn("graal.kerberos.kdcproxy.public-url n'est pas une URL https sans requête : aucun proxy_url n'est rendu");
+            log.warn("graal.kerberos.kdcproxy.public-url is not an https URL without a query: no proxy_url is returned");
             this.proxyPublicUrl = null;
         } else {
             this.proxyPublicUrl = url;
@@ -294,7 +294,8 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     }
 
     /**
-     * ADR 0114, lot K2 : the realms DECLARED by the tenant ({@code /kerberos/realms}); absent from the unit tests that build
+     * ADR 0114, lot K2 : the realms DECLARED by the tenant ({@code /kerberos/realms}); absent from the unit tests
+     * that build
      * this manager by hand.
      */
     private graal.systems.system.adapter.KerberosIdentityRepositoryAdapter declaredRealms;
@@ -335,7 +336,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                             .then(Mono.defer(() -> this.repository.createKdc(kdc)))
                             .onErrorResume(e -> this.scheduler.delete(tenant, kdc)
                                     .onErrorResume(cleanup -> {
-                                        log.error("KDC géré {} : objets du cluster non retirés après l'échec de la création", kdc.getId(), cleanup);
+                                        log.error("Managed KDC {}: cluster objects not removed after the creation failure", kdc.getId(), cleanup);
                                         return Mono.empty();
                                     })
                                     .then(dropSecret(tenant, sealed.getId()))
@@ -361,7 +362,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
         }
         return this.secrets.internalDeleteHeldSecret(tenant, secretId)
                 .onErrorResume(e -> {
-                    log.error("KDC géré : secret scellé {} non retiré", secretId, e);
+                    log.error("Managed KDC: sealed secret {} not removed", secretId, e);
                     return Mono.empty();
                 })
                 .then();
@@ -413,12 +414,12 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                             kdc.setSsoUsers(before);
                             return this.repository.setSsoUsers(tenant.getId(), kdc.getId(), before, this.instantFactory.now())
                                     .onErrorResume(back -> {
-                                        log.error("KDC géré {} : sso_users non remis à {} après un patch refusé", kdc.getId(), before, back);
+                                        log.error("Managed KDC {}: sso_users not restored to {} after a refused patch", kdc.getId(), before, back);
                                         return Mono.empty();
                                     })
                                     .then(Mono.<List<ManagedKdcPrincipal>>error(e));
                         })
-                        .doOnSuccess(list -> log.info("KDC géré {} : sso_users = {}", kdc.getId(), ssoUsers))
+                        .doOnSuccess(list -> log.info("Managed KDC {}: sso_users = {}", kdc.getId(), ssoUsers))
                         .then(Mono.defer(() -> this.scheduler.describe(tenant, kdc)));
             });
         })));
@@ -432,8 +433,9 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     // --- the users (lot KG2b) ------------------------------------------------------------------------------------------
 
     /**
-     * The human caller: its {@code sub}, its {@code preferred_username} — the user name of its KEYCLOAK account, never the one
-     * of graal's record, which a PATCH may change (revue de DK1, 2026-12-06) — and the id of its record in graal.
+     * The human caller: its {@code sub}, its {@code preferred_username} — the user name of its KEYCLOAK account,
+     * never the one
+     * of graal's record, which a PATCH may change (review of DK1, 2026-12-06) — and the id of its record in graal.
      */
     record HumanCaller(String subject, String username, String userId) {
     }
@@ -478,7 +480,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                             || !jwt.getSubject().equals(auth.getUser().getRemoteUserId())) {
                         return Mono.empty();
                     }
-                    // Revue de DK1 (2026-12-06) : the token's preferred_username ONLY (the Keycloak account); without it,
+                    // Review of DK1 (2026-12-06): the token's preferred_username ONLY (the Keycloak account); without it,
                     // no name (400 KERBEROS_USER_NAME_INVALID) — never the user name of graal's record.
                     return Mono.just(new HumanCaller(jwt.getSubject(), jwt.getClaimAsString("preferred_username"), auth.getUser().getId()));
                 })
@@ -515,7 +517,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
         return rateLimitedHumanCaller(tenant).flatMap(caller -> ssoKdc(tenant).flatMap(kdc ->
                 this.repository.findUserPrincipalBySubject(tenant.getId(), kdc.getId(), caller.subject())
                         .filter(p -> !p.isRetired())
-                        // Revue de DK1 (2026-12-06) : the proxy_url carries the caller's OWN proxyId — its principal must
+                        // Review of DK1 (2026-12-06): the proxy_url carries the caller's OWN proxyId — its principal must
                         // exist. Without one yet (a newcomer between two rounds, or revoked by the directory and active
                         // again), its row is prepared here, as its certificate would (the next round, or its certificate,
                         // patches the KDC); a refusal (name taken, limit, revoked by an administrator) keeps the former
@@ -540,7 +542,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
 
     /**
      * The row of the caller's principal, created or put back (KG2b rules), WITHOUT the patch of {@code me/certificate}: the
-     * KDC is marked « list to push » and the next round (or the caller's certificate) patches it. A named refusal of KG2b:
+     * KDC is marked "list to push" and the next round (or the caller's certificate) patches it. A named refusal of KG2b:
      * empty.
      */
     private Mono<ManagedKdcPrincipal> prepare(Tenant tenant, ManagedKdc kdc, HumanCaller caller) {
@@ -550,8 +552,9 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     }
 
     /**
-     * The PKINIT authority of a KDC (public: the anchor of every workstation), computed once per KDC and realm (revue
-     * sécurité du 2026-11-09 : sans cache, chaque appel ouvrait la clé racine). A KDC created again has a new id.
+     * The PKINIT authority of a KDC (public: the anchor of every workstation), computed once per KDC and realm
+     * (security
+     * review of 2026-11-09: without a cache, every call opened the root key). A KDC created again has a new id.
      */
     private final Map<String, String> authorities = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(16, 0.75f, true) {
         @Override
@@ -582,10 +585,12 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     }
 
     /**
-     * Revue de KG2e (2026-11-09) : un certificat n'est émis qu'à un jeton de la CLI ({@code azp} = le client
-     * {@code graal-cli}). Le jeton de la console ({@code graal-ui}, aussi celui du connecteur MCP) lit {@code client-config}
-     * mais n'obtient JAMAIS de certificat : une XSS de la console, ou un agent qui porte ce jeton, ne fabrique pas de ticket.
-     * Ni CLI configurée, ni autre client : 403, avant le corps.
+     * Review of KG2e (2026-11-09): a certificate is only issued to a CLI token ({@code azp} = the client
+     * {@code graal-cli}). The console token ({@code graal-ui}, also that of the MCP connector) reads {@code
+     * client-config}
+     * but NEVER obtains a certificate: an XSS of the console, or an agent carrying this token, cannot forge a
+     * ticket.
+     * Neither a configured CLI, nor another client: 403, before the body.
      */
     static Mono<Void> issuedToTheCli(String cliClientId) {
         return ReactiveSecurityContextHolder.getContext()
@@ -626,7 +631,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                             .map(root -> {
                                 X509Certificate certificate = new KdcPkinit(root).issueClientCertificate(publicKey, p.getName(), kdc.getRealm(),
                                         KdcPkinit.MAX_CLIENT_VALIDITY);
-                                log.info("KDC géré {} : certificat PKINIT de 5 min émis pour {}@{}", kdc.getId(), p.getName(), kdc.getRealm());
+                                log.info("Managed KDC {}: 5 min PKINIT certificate issued for {}@{}", kdc.getId(), p.getName(), kdc.getRealm());
                                 return new ManagedKdcManagerInputPort.UserCertificate(p.getName() + "@" + kdc.getRealm(), KdcPkinit.pem(certificate),
                                         certificate.getNotAfter().toInstant());
                             }));
@@ -654,14 +659,14 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                         // is an active user of the tenant (humanCaller) — put back now, under the cap, without waiting for
                         // the next round. Revoked by the administrator, or gone from Keycloak: 409, as before.
                         : ManagedKdcPrincipal.REVOKED_BY_DIRECTORY.equals(found.getRetiredReason())
-                        // Revue de DK1 (2026-12-06) : the records of graal read AGAIN just before (the authentication may
+                        // Review of DK1 (2026-12-06): the records of graal read AGAIN just before (the authentication may
                         // be older than a lock): every record of this sub unlocked, at least one.
                         ? stillActive(tenant, caller.subject())
                         .flatMap(active -> !active ? Mono.<ManagedKdcPrincipal>error(StandardErrorCodes.KERBEROS_USER_REVOKED.conflict(found.getName() + "@" + kdc.getRealm()))
                                 : this.repository.restoreUserPrincipal(tenant.getId(), kdc.getId(), found.getId(), MAX_USERS))
                                 .onErrorMap(ManagedKdcRepositoryAdapter.UserLimitReached.class,
                                         e -> StandardErrorCodes.KERBEROS_USER_LIMIT.conflict(MAX_USERS))
-                                .doOnNext(restored -> log.info("KDC géré {} : principal d'utilisateur {} rétabli, son utilisateur est de nouveau actif",
+                                .doOnNext(restored -> log.info("Managed KDC {}: user principal {} restored, its user is active again",
                                         kdc.getId(), restored.getId()))
                                 .switchIfEmpty(Mono.defer(() -> bySubject.filter(p -> !p.isRetired())))
                                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.KERBEROS_USER_REVOKED.conflict(found.getName() + "@" + kdc.getRealm())))
@@ -670,7 +675,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                     Mono<ManagedKdcPrincipal> taken = Mono.error(() -> StandardErrorCodes.KERBEROS_USER_NAME_TAKEN.conflict(name + "@" + kdc.getRealm()));
                     return this.repository.findPrincipalByName(tenant.getId(), kdc.getId(), name)
                             .flatMap(other -> taken)
-                            // Revue de DK1 : nor the first component of a run or service principal (auth_to_local DEFAULT).
+                            // Review of DK1: nor the first component of a run or service principal (auth_to_local DEFAULT).
                             .switchIfEmpty(Mono.defer(() -> this.repository.nameShadowsAServicePrincipal(tenant.getId(), kdc.getId(), name)
                                     .flatMap(shadow -> shadow ? taken : Mono.<ManagedKdcPrincipal>empty())))
                             .switchIfEmpty(Mono.defer(() -> underCap(tenant, kdc)
@@ -692,9 +697,11 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     }
 
     /**
-     * Every record of graal whose {@code remoteUserId} is {@code subject} is unlocked, and there is at least one (revue de DK1:
-     * two records may share a {@code sub}; one locked suffices to keep the principal revoked). Without the users' bridge (unit
-     * tests): true.
+     * Every record of graal whose {@code remoteUserId} is {@code subject} is unlocked, and there is at least one
+     * (review of
+     * DK1: two records may share a {@code sub}; one locked suffices to keep the principal revoked). Without the
+     * users' bridge
+     * (unit tests): true.
      */
     private Mono<Boolean> stillActive(Tenant tenant, String subject) {
         if (this.users == null) {
@@ -736,7 +743,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                 this.repository.restoreUserPrincipal(tenant.getId(), kdc.getId(), principalId, MAX_USERS)
                         .onErrorMap(ManagedKdcRepositoryAdapter.UserLimitReached.class, e -> StandardErrorCodes.KERBEROS_USER_LIMIT.conflict(MAX_USERS))
                         .flatMap(restored -> {
-                            log.info("KDC géré {} : principal d'utilisateur {} rétabli par un administrateur", kdc.getId(), restored.getId());
+                            log.info("Managed KDC {}: user principal {} restored by an administrator", kdc.getId(), restored.getId());
                             return patch(tenant, kdc).thenReturn(view(kdc, restored));
                         })
                         .switchIfEmpty(Mono.defer(() -> this.repository.findPrincipal(tenant.getId(), kdc.getId(), principalId)
@@ -779,7 +786,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                 return Mono.error(StandardErrorCodes.KERBEROS_KDC_INVALID.wrapAsException(problem));
             }
             ManagedKdcPrincipal principal = principal(kdc, name, ManagedKdcPrincipal.SERVICE, null);
-            // Revue de DK1 (2026-12-06) : auth_to_local DEFAULT maps `x/host@REALM` and `x@REALM` to the same local user —
+            // Review of DK1 (2026-12-06): auth_to_local DEFAULT maps `x/host@REALM` and `x@REALM` to the same local user —
             // a service never takes the name of a person of this KDC.
             String first = name.substring(0, name.indexOf('/')).toLowerCase(Locale.ROOT);
             return this.repository.findPrincipalByName(tenant.getId(), kdc.getId(), first)
@@ -803,7 +810,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
         p.setKvno(1);
         p.setCreated(this.instantFactory.now());
         if (ManagedKdcPrincipal.USER.equals(kind)) {
-            // Revue de DK1 (2026-12-06) : the user's own KKDCP routing key.
+            // Review of DK1 (2026-12-06): the user's own KKDCP routing key.
             p.setProxyId(generateProxyId());
         }
         return p;
@@ -811,10 +818,10 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
 
     /** The current list of the row, to the Deployment; the response does not wait for the rollout. */
     private Mono<List<ManagedKdcPrincipal>> patch(Tenant tenant, ManagedKdc kdc) {
-        // sso_users read AGAIN (revue sécurité du 2026-11-09) : a request begun before a PATCH sso_users=false must not
+        // sso_users read AGAIN (security review of 2026-11-09): a request begun before a PATCH sso_users=false must not
         // put PKINIT and the users back on the Deployment with the value it read at its start.
         // Lot KG3 : its trusts read again too — a principal added must never drop a trust from the Deployment. And the
-        // whole read → render → patch runs under the lock of the KDC (revue KG3 n° 2) : a JSON merge patch is
+        // whole read → render → patch runs under the lock of the KDC (KG3 review, no. 2): a JSON merge patch is
         // last-writer-wins, so without it a patch begun before the retirement of a trust could put it back in the pod.
         return this.repository.underKdcLock(kdc.getId(), Mono.defer(() -> this.repository.findKdc(tenant.getId())
                 .filter(fresh -> kdc.getId().equals(fresh.getId()))
@@ -823,13 +830,13 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                     kdc.setTrustEntries(fresh.getTrustEntries());
                 })
                 .then(this.repository.findPrincipals(tenant.getId(), kdc.getId()).collectList())
-                // Revue de DK1 (2026-12-06, constat sur dev) : no more `touchKdc` here. This patch may run inside the
+                // Review of DK1 (2026-12-06, observed on dev): no more `touchKdc` here. This patch may run inside the
                 // transaction of a run that creates its principal (runIdentity → served), held for the whole launch
                 // (10-13 s measured on dev): the UPDATE of the KDC's row locked it that long, and the round of the leader
                 // (`users_synced_at`) fell on lock_timeout (55P03) at every launch. `updated` is the change of the KDC
                 // itself (sso_users), no longer of its list.
                 .flatMap(list -> this.scheduler.updatePrincipals(tenant, kdc, list).thenReturn(list))))
-                // Revue de DK1 : a refused patch leaves the KDC « list to push », read by every round of the leader (any
+                // Review of DK1: a refused patch leaves the KDC "list to push", read by every round of the leader (any
                 // leader): the next one pushes it again. Best effort — the caller gets the error of the patch.
                 .onErrorResume(e -> this.repository.markPrincipalsPending(tenant.getId(), kdc.getId())
                         .onErrorResume(mark -> Mono.empty())
@@ -840,7 +847,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     public Mono<Boolean> deletePrincipal(Tenant tenant, String principalId) {
         return asTenantAdmin(tenant, Mono.defer(() -> existing(tenant).flatMap(kdc ->
                 this.repository.findPrincipal(tenant.getId(), kdc.getId(), principalId)
-                        // Revue de DK1 (2026-12-06, bloquant) : a user principal ALREADY revoked (by the directory) is the
+                        // Review of DK1 (2026-12-06, blocking): a user principal ALREADY revoked (by the directory) is the
                         // administrator's from now on — before, 404 and nothing written, and the round put it back at the
                         // person's reactivation. Out of the KDC already: no patch.
                         .switchIfEmpty(Mono.defer(() -> this.repository.findPrincipalIncludingRetired(tenant.getId(), kdc.getId(), principalId)
@@ -849,7 +856,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                                 .then(Mono.defer(() -> p.isRetired() ? Mono.empty() : patch(tenant, kdc)))
                                 .doOnSuccess(done -> {
                                     if (p.isRetired()) {
-                                        log.info("KDC géré {} : principal d'utilisateur {} déjà révoqué ({}), révoqué désormais par un administrateur",
+                                        log.info("Managed KDC {}: user principal {} already revoked ({}), now revoked by an administrator",
                                                 kdc.getId(), p.getId(), p.revokedBy());
                                     }
                                 })
@@ -914,7 +921,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                     return Mono.error(StandardErrorCodes.KERBEROS_TRUST_INVALID.wrapAsException("direction must be in, out or both"));
                 }
                 if ("out".equals(direction) || "both".equals(direction)) {
-                    // Mesuré (ADR 0114, KG3) : Samba AD 4.20.6 refuse tout TGT de renvoi d'un realm MIT ; Windows non vérifié.
+                    // Measured (ADR 0114, KG3): Samba AD 4.20.6 refuses any referral TGT from an MIT realm; Windows not verified.
                     return Mono.error(new FeatureDisabledException(FEATURE_OUTBOUND));
                 }
                 if (direction != null && !graal.systems.system.ManagedKdcTrust.IN.equals(direction)) {
@@ -944,20 +951,20 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                         .flatMap(created -> patch(tenant, kdc)
                                 .onErrorResume(e -> this.repository.retireTrust(tenant.getId(), kdc.getId(), created.getId(), this.instantFactory.now())
                                         .onErrorResume(back -> {
-                                            log.error("KDC géré {} : confiance {} non retirée après un patch refusé", kdc.getId(), created.getId(), back);
+                                            log.error("Managed KDC {}: trust {} not removed after a refused patch", kdc.getId(), created.getId(), back);
                                             return Mono.empty();
                                         })
                                         .then(Mono.error(e)))
                                 .then(Mono.defer(() -> trustSecret(tenant, kdc, created))))
-                        .doOnSuccess(s -> log.info("KDC géré {} : confiance {} ajoutée (partenaire {}, kvno {})", kdc.getId(),
+                        .doOnSuccess(s -> log.info("Managed KDC {}: trust {} added (partner {}, kvno {})", kdc.getId(),
                                 trust.getId(), trust.getPartnerRealm(), trust.getKvno()));
             });
         })));
     }
 
     /**
-     * The trust leaves the row, then the Deployment. A refused patch puts the row back (revue KG3 n° 1) : a revocation that
-     * did not reach the KDC stays listed, and the DELETE can be played again — never « gone from the API, alive in the pod ».
+     * The trust leaves the row, then the Deployment. A refused patch puts the row back (KG3 review, no. 1): a revocation that
+     * did not reach the KDC stays listed, and the DELETE can be played again — never "gone from the API, alive in the pod".
      */
     @Override
     public Mono<Boolean> deleteTrust(Tenant tenant, String trustId) {
@@ -970,12 +977,12 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                     .flatMap(retired -> patch(tenant, kdc)
                             .onErrorResume(e -> this.repository.unretireTrust(tenant.getId(), kdc.getId(), trustId)
                                     .onErrorResume(back -> {
-                                        log.error("KDC géré {} : confiance {} non remise après un patch refusé", kdc.getId(), trustId, back);
+                                        log.error("Managed KDC {}: trust {} not restored after a refused patch", kdc.getId(), trustId, back);
                                         return Mono.empty();
                                     })
                                     .then(Mono.error(e)))
                             .thenReturn(Boolean.TRUE))
-                    .doOnNext(r -> log.info("KDC géré {} : confiance {} retirée", kdc.getId(), trustId));
+                    .doOnNext(r -> log.info("Managed KDC {}: trust {} removed", kdc.getId(), trustId));
         })));
     }
 
@@ -1000,7 +1007,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                 if (!(keep instanceof Boolean keepPrevious)) {
                     return Mono.error(StandardErrorCodes.KERBEROS_TRUST_INVALID.wrapAsException("keep_previous must be true or false"));
                 }
-                // The keys before the rotation: a refused patch puts them back (revue KG3 n° 6), the API and the pod agree.
+                // The keys before the rotation: a refused patch puts them back (KG3 review, no. 6), the API and the pod agree.
                 return this.repository.findTrust(tenant.getId(), kdc.getId(), trustId)
                         .switchIfEmpty(Mono.error(() -> notFound(StandardErrorCodes.KERBEROS_TRUST_NOT_FOUND, trustId)))
                         .flatMap(before -> this.repository.rotateTrust(tenant.getId(), kdc.getId(), trustId, keepPrevious, this.instantFactory.now())
@@ -1009,13 +1016,13 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                                         .onErrorResume(e -> this.repository.setTrustKeys(tenant.getId(), kdc.getId(), trustId,
                                                         before.getKvno(), before.getPreviousKvno())
                                                 .onErrorResume(back -> {
-                                                    log.error("KDC géré {} : clés de la confiance {} non remises après un patch refusé",
+                                                    log.error("Managed KDC {}: keys of trust {} not restored after a refused patch",
                                                             kdc.getId(), trustId, back);
                                                     return Mono.empty();
                                                 })
                                                 .then(Mono.error(e)))
                                         .then(Mono.defer(() -> trustSecret(tenant, kdc, rotated)))))
-                        .doOnSuccess(s -> log.info("KDC géré {} : confiance {} tournée (kvno {}, précédent gardé : {})", kdc.getId(), trustId,
+                        .doOnSuccess(s -> log.info("Managed KDC {}: trust {} rotated (kvno {}, previous one kept: {})", kdc.getId(), trustId,
                                 s == null ? null : s.trust().getKvno(), keepPrevious));
             });
         })));
@@ -1023,7 +1030,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
 
     /**
      * The password of the trust at its kvno (derived, never stored), and the fragment of krb5.conf of the partner's clients:
-     * the KDC INSIDE the cluster, never the KKDCP relay (revue KG3 n° 4 : the fragment lands in the krb5.conf of every
+     * the KDC INSIDE the cluster, never the KKDCP relay (KG3 review, no. 4: the fragment lands in the krb5.conf of every
      * workstation of the AD, and the proxyId it would carry opens the whole KDC from the Internet).
      */
     private Mono<ManagedKdcManagerInputPort.TrustSecret> trustSecret(Tenant tenant, ManagedKdc kdc, graal.systems.system.ManagedKdcTrust trust) {
@@ -1137,7 +1144,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                         try {
                             return KdcProxyMessage.encodeReply(reply);
                         } catch (KdcProxyMessage.Invalid e) {
-                            log.debug("relais KKDCP : réponse du KDC mal formée ({})", e.getMessage());
+                            log.debug("KKDCP relay: malformed KDC response ({})", e.getMessage());
                             throw StandardErrorCodes.KERBEROS_KDC_UNREACHABLE.badGateway();
                         }
                     });
@@ -1145,23 +1152,37 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     }
 
     /**
-     * The address a {@code proxyId} is relayed to, or empty (the uniform 404). Revue de DK1 (2026-12-06), énumération :
+     * The address a {@code proxyId} is relayed to, or empty (the uniform 404). Review of DK1 (2026-12-06),
+     * enumeration:
      * <ul>
-     *   <li>the {@code proxyId} of a USER (its active principal, {@link ManagedKdcPrincipal#getProxyId()}, renewed at each
-     *       revocation and restoration): its KDC, if it issues to users and {@code target-domain} is its realm; an AS-REQ
-     *       must name THAT principal ({@code cname} read in the DER, {@link KdcProxyMessage.Request#asReqClient()}) and
-     *       carry no FAST armor (padata 136, second review of DK1, 2026-12-07: MIT would replace the outer request by the
-     *       encrypted inner one, whose {@code cname} graal cannot read) — any other, or none readable, is the same 404,
-     *       never relayed (the KDC tells « unknown » from « pre-authentication required »: that was the oracle). A TGS-REQ
-     *       passes (it needs a TGT, which Kerberos checks). The name is checked BEFORE any budget of the user or of the KDC
-     *       (second review, n° 5): a refused AS-REQ is counted with the unknown ones ({@code proxy-global}) only. Budgets:
-     *       the user's ({@code proxy-per-user}), then its KDC's ({@code proxy-per-kdc}, all its users together);</li>
-     *   <li>the former {@code proxyId} of the KDC (KG2c, still in the {@code krb5.conf} of a workstation until its next
-     *       {@code graal kinit}, which reads {@code client-config} again): TGS-REQ ONLY — the tickets already issued keep
+     *   <li>the {@code proxyId} of a USER (its active principal, {@link ManagedKdcPrincipal#getProxyId()}, renewed
+     *     at each
+     *       revocation and restoration): its KDC, if it issues to users and {@code target-domain} is its realm; an
+     *       AS-REQ
+     *       must name THAT principal ({@code cname} read in the DER, {@link KdcProxyMessage.Request#asReqClient()})
+     *       and
+     *       carry no FAST armor (padata 136, second review of DK1, 2026-12-07: MIT would replace the outer request
+     *       by the
+     *       encrypted inner one, whose {@code cname} graal cannot read) — any other, or none readable, is the same
+     *       404,
+     *       never relayed (the KDC tells "unknown" from "pre-authentication required": that was the oracle). A
+     *       TGS-REQ
+     *       passes (it needs a TGT, which Kerberos checks). The name is checked BEFORE any budget of the user or of
+     *       the KDC
+     *       (second review, no. 5): a refused AS-REQ is counted with the unknown ones ({@code proxy-global}) only.
+     *       Budgets:
+     *       the user's ({@code proxy-per-user}), then its KDC's ({@code proxy-per-kdc}, all its users
+     *       together);</li>
+     *   <li>the former {@code proxyId} of the KDC (KG2c, still in the {@code krb5.conf} of a workstation until its
+     *     next
+     *       {@code graal kinit}, which reads {@code client-config} again): TGS-REQ ONLY — the tickets already issued
+     *       keep
      *       working, no AS-REQ (no name tried) goes through it — and only until its deadline
-     *       ({@code s_system.kerberos_kdc.proxy_id_until}, compared with the clock of PostgreSQL by the lookup; then the
+     *       ({@code s_system.kerberos_kdc.proxy_id_until}, compared with the clock of PostgreSQL by the lookup; then
+     *       the
      *       leader sets the key to NULL). Second review of DK1 (2026-12-07): a budget of its OWN per KDC
-     *       ({@code proxy-per-former-kdc-key}, 60/min), outside the KDC's — ten addresses sending TGS-REQ by that key no
+     *       ({@code proxy-per-former-kdc-key}, 60/min), outside the KDC's — ten addresses sending TGS-REQ by that
+     *       key no
      *       longer exhaust the budget of the KDC's users.</li>
      * </ul>
      */
@@ -1223,7 +1244,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
 
     /**
      * The address of the Service of the KDC, asked as the SYSTEM of ITS tenant (the infrastructure re-read under the rule of
-     * its creation), kept {@link #RELAY_ADDRESS_TTL} (revue KG2c n° 5-6 : no re-read of the infrastructure nor of its
+     * its creation), kept {@link #RELAY_ADDRESS_TTL} (review KG2c n° 5-6 : no re-read of the infrastructure nor of its
      * kubeconfig, and no warning, per anonymous request). Keyed by the KDC id: a KDC created again has another one.
      */
     private Mono<ManagedKdcSchedulerAdapter.KdcAddress> relayAddress(ManagedKdc kdc) {
@@ -1257,9 +1278,11 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     }
 
     /**
-     * How long ONE KDC may take in a round (revue de DK1, 2026-12-06, {@code graal.kerberos.kdc.user-sync.kdc-timeout}):
-     * beyond, it is abandoned for this round — a stuck patch or a slow cluster no longer holds the round of the other
-     * tenants — and its list stays « to push » for the next one.
+     * How long ONE KDC may take in a round (review of DK1, 2026-12-06, {@code
+     * graal.kerberos.kdc.user-sync.kdc-timeout}):
+     * beyond, it is abandoned for this round — a stuck patch or a slow cluster no longer holds the round of the
+     * other
+     * tenants — and its list stays "to push" for the next one.
      */
     private Duration userSyncKdcTimeout = Duration.ofSeconds(30);
 
@@ -1270,23 +1293,28 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
 
     /** From this many consecutive failed rounds (or patches) of a KDC on this leader: WARN; before, INFO (transient). */
     static final int WARN_AFTER_ROUNDS = 3;
-    /** Consecutive failed rounds per KDC, on this leader (lost with it: the « list to push » is in the row). */
+    /** Consecutive failed rounds per KDC, on this leader (lost with it: the "list to push" is in the row). */
     private final Map<String, Integer> failedRounds = new java.util.concurrent.ConcurrentHashMap<>();
     /** Consecutive refused patches per KDC, on this leader. */
     private final Map<String, Integer> failedPatches = new java.util.concurrent.ConcurrentHashMap<>();
     /**
-     * The subjects of the accounts a PLATFORM administrator gets in a tenant's realm through the broker {@code admin} (revue
-     * de DK1): never a person of the tenant, never a principal created in advance. Read once per leader.
+     * The subjects of the accounts a PLATFORM administrator gets in a tenant's realm through the broker {@code
+     * admin} (review
+     * of DK1): never a person of the tenant, never a principal created in advance. Read once per leader.
      */
     private final java.util.Set<String> notPersons = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /**
-     * A person a KDC follows: the records of graal of ONE account of the realm of the tenant ({@code remoteUserId} = the
-     * {@code sub} of its tokens), grouped by {@code sub} (revue de DK1 : two records may share a {@code sub}; ONE locked
+     * A person a KDC follows: the records of graal of ONE account of the realm of the tenant ({@code remoteUserId} =
+     * the
+     * {@code sub} of its tokens), grouped by {@code sub} (review of DK1: two records may share a {@code sub}; ONE
+     * locked
      * suffices to make the person inactive). Agents, Applications and job identities have no record. A platform
      * administrator authenticated through the broker {@code admin} has none in the tenant in the ordinary path
-     * (its record is the platform tenant's); the account of that broker in the realm is excluded when graal would create its
-     * principal ({@link #notPersons}). {@code username} is the record's, for nothing but the tests: the NAME of a principal
+     * (its record is the platform tenant's); the account of that broker in the realm is excluded when graal would
+     * create its
+     * principal ({@link #notPersons}). {@code username} is the record's, for nothing but the tests: the NAME of a
+     * principal
      * is the user name of the Keycloak account.
      */
     record Person(String userId, String subject, String username, boolean active, java.time.Instant created) {
@@ -1318,9 +1346,12 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     }
 
     /**
-     * What a round changes for one KDC, decided from the rows alone: {@code locked} (an active principal whose person is
-     * deactivated or locked: revoked, an explicit event), {@code absent} (an active principal whose person is no longer a
-     * user of graal: revoked, under the guard of a mass removal), {@code restore} (a principal revoked by the directory whose
+     * What a round changes for one KDC, decided from the rows alone: {@code locked} (an active principal whose
+     * person is
+     * deactivated or locked: revoked, an explicit event), {@code absent} (an active principal whose person is no
+     * longer a
+     * user of graal: revoked, under the guard of a mass removal), {@code restore} (a principal revoked by the
+     * directory whose
      * person is active again), {@code create} (an active person without principal, when the KDC issues to users).
      */
     record Plan(List<ManagedKdcPrincipal> locked, List<ManagedKdcPrincipal> absent, List<ManagedKdcPrincipal> restore, List<Person> create) {
@@ -1364,7 +1395,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
         int created;
         int revoked;
         int restored;
-        /** The KDC was marked « list to push » by this round. */
+        /** The KDC was marked "list to push" by this round. */
         boolean marked;
         final List<graal.systems.system.ManagedKdcUserIssue> issues = new java.util.ArrayList<>();
 
@@ -1405,21 +1436,24 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
         return this.repository.retireFormerKdcProxyIds()
                 .doOnNext(count -> {
                     if (count > 0) {
-                        log.info("relais KKDCP : ancienne clé retirée de {} KDC géré(s), date butoir passée", count);
+                        log.info("KKDCP relay: old key removed from {} managed KDC(s), deadline passed", count);
                     }
                 })
                 .onErrorResume(e -> {
-                    log.info("relais KKDCP : anciennes clés des KDC non retirées ce tour-ci ({})", e.getClass().getSimpleName());
+                    log.info("KKDCP relay: old KDC keys not removed this round ({})", e.getClass().getSimpleName());
                     return Mono.empty();
                 })
                 .then();
     }
 
     /**
-     * Constat sur DEV (2026-12-06, graal-api f08e349c) : « utilisateurs non synchronisés ce tour-ci
-     * (DataAccessResourceFailureException) » at the round that followed each launch of a run with a {@code kerberos_managed}
-     * connection — PostgreSQL : {@code 55P03 canceling statement due to lock timeout} on {@code update kerberos_kdc set
-     * users_synced_at}, the row locked by the transaction of the launch ({@code touchKdc} of {@link #patch}, now removed).
+     * Observed on DEV (2026-12-06, graal-api f08e349c): "users not synchronized this round
+     * (DataAccessResourceFailureException)" at the round that followed each launch of a run with a {@code
+     * kerberos_managed}
+     * connection — PostgreSQL: {@code 55P03 canceling statement due to lock timeout} on {@code update kerberos_kdc
+     * set
+     * users_synced_at}, the row locked by the transaction of the launch ({@code touchKdc} of {@link #patch}, now
+     * removed).
      * A KDC deleted meanwhile: skipped, nothing said above DEBUG.
      */
     private Mono<String> roundFailed(ManagedKdc kdc, Throwable e) {
@@ -1431,14 +1465,14 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                     if (!still) {
                         this.failedRounds.remove(kdc.getId());
                         this.failedPatches.remove(kdc.getId());
-                        log.debug("KDC géré {} : supprimé pendant le tour des utilisateurs, sauté", kdc.getId());
+                        log.debug("Managed KDC {}: deleted during the user round, skipped", kdc.getId());
                         return Mono.<String>empty();
                     }
                     int rounds = this.failedRounds.merge(kdc.getId(), 1, Integer::sum);
                     if (!transientFailure(e) || rounds >= WARN_AFTER_ROUNDS) {
-                        log.warn("KDC géré {} : utilisateurs non synchronisés ({} tour(s) de suite, {})", kdc.getId(), rounds, e.getClass().getSimpleName());
+                        log.warn("Managed KDC {}: users not synchronized ({} round(s) in a row, {})", kdc.getId(), rounds, e.getClass().getSimpleName());
                     } else {
-                        log.info("KDC géré {} : tour des utilisateurs reporté, base ou cluster occupé ({}) ; repris au tour suivant",
+                        log.info("Managed KDC {}: user round postponed, database or cluster busy ({}); resumed on the next round",
                                 kdc.getId(), e.getClass().getSimpleName());
                     }
                     return Mono.<String>empty();
@@ -1490,10 +1524,11 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
         long activeUsers = principals.stream().filter(p -> ManagedKdcPrincipal.USER.equals(p.getKind()) && !p.isRetired()).count();
         List<ManagedKdcPrincipal> absent = plan.absent();
         if (absent.size() > maxRevocationsPerRound((int) activeUsers)) {
-            // La garde de KG2c : un annuaire vidé (realm recréé, panne) ne retire pas tout le monde. Une désactivation, elle,
-            // est un événement explicite (verrou de la fiche) et passe.
-            log.warn("KDC géré {} : {} principaux d'utilisateur sur {} sans personne dans graal, au-delà du plafond d'un tour ({}) : "
-                    + "aucun retrait, à vérifier par un administrateur", kdc.getId(), absent.size(), activeUsers, maxRevocationsPerRound((int) activeUsers));
+            // The KG2c guard: an emptied directory (recreated realm, outage) does not remove everyone. A deactivation, for
+            // its
+            // part, is an explicit event (lock of the record) and passes.
+            log.warn("Managed KDC {}: {} user principals out of {} with no person in graal, above the cap of one round ({}): "
+                    + "no removal, to be checked by an administrator", kdc.getId(), absent.size(), activeUsers, maxRevocationsPerRound((int) activeUsers));
             absent = List.of();
         }
         java.time.Instant now = this.instantFactory.now();
@@ -1504,7 +1539,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                         .filter(Boolean::booleanValue)
                         .doOnNext(r -> {
                             round.revoked++;
-                            log.info("KDC géré {} : principal d'utilisateur {} révoqué, son utilisateur est désactivé, verrouillé ou retiré",
+                            log.info("Managed KDC {}: user principal {} revoked, its user is disabled, locked or removed",
                                     kdc.getId(), p.getId());
                         }))
                 .then();
@@ -1512,7 +1547,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                 .concatMap(p -> this.repository.restoreUserPrincipal(tenant.getId(), kdc.getId(), p.getId(), MAX_USERS)
                         .doOnNext(r -> {
                             round.restored++;
-                            log.info("KDC géré {} : principal d'utilisateur {} rétabli, son utilisateur est de nouveau actif", kdc.getId(), p.getId());
+                            log.info("Managed KDC {}: user principal {} restored, its user is active again", kdc.getId(), p.getId());
                         })
                         .onErrorResume(ManagedKdcRepositoryAdapter.UserLimitReached.class, e -> {
                             persons.stream().filter(person -> person.subject().equals(p.getUserSubject())).findFirst()
@@ -1522,7 +1557,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                 .then();
         Mono<Void> creations = Mono.defer(() -> createAll(tenant, kdc, plan.create(), activeUsers - round.revoked + round.restored, before, round, now));
         return revocations.then(restorations)
-                // The rows changed: the KDC is « to push » BEFORE its patch — a leader that stops here, or a patch that
+                // The rows changed: the KDC is "to push" BEFORE its patch — a leader that stops here, or a patch that
                 // fails, leaves it marked, and the next round (any leader) pushes it.
                 .then(Mono.defer(() -> markIfChanged(tenant, kdc, round)))
                 .then(creations)
@@ -1542,9 +1577,12 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     }
 
     /**
-     * The creations of a round. Revue de DK1 : a person already named {@code limit} is NOT tried again while the KDC still
-     * serves {@value #MAX_USERS} users (no Keycloak call, no lock: its issue is kept as it was); once the count has gone
-     * down, it is tried like the others — the cap is counted under the lock of the KDC anyway. The Keycloak accounts are
+     * The creations of a round. Review of DK1: a person already named {@code limit} is NOT tried again while the KDC
+     * still
+     * serves {@value #MAX_USERS} users (no Keycloak call, no lock: its issue is kept as it was); once the count has
+     * gone
+     * down, it is tried like the others — the cap is counted under the lock of the KDC anyway. The Keycloak accounts
+     * are
      * read once for the persons tried; Keycloak silent: no creation this round, their former issues kept.
      */
     private Mono<Void> createAll(Tenant tenant, ManagedKdc kdc, List<Person> create, long served,
@@ -1567,13 +1605,13 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
             return Mono.empty();
         }
         if (this.directory == null) {
-            log.debug("KDC géré {} : aucun annuaire Keycloak, aucune création d'avance", kdc.getId());
+            log.debug("Managed KDC {}: no Keycloak directory, no creation in advance", kdc.getId());
             return Mono.empty();
         }
         return this.directory.accounts(tenant, tried.stream().map(Person::subject).toList())
                 .map(java.util.Optional::of)
                 .onErrorResume(e -> {
-                    log.info("KDC géré {} : comptes Keycloak illisibles ({}) : aucune création d'avance ce tour-ci", kdc.getId(), e.getClass().getSimpleName());
+                    log.info("Managed KDC {}: unreadable Keycloak accounts ({}): no creation in advance this round", kdc.getId(), e.getClass().getSimpleName());
                     tried.forEach(person -> java.util.Optional.ofNullable(before.get(person.subject())).ifPresent(round.issues::add));
                     return Mono.just(java.util.Optional.empty());
                 })
@@ -1593,11 +1631,16 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     }
 
     /**
-     * The principal of an active person, created in advance under the KG2b rules: the name frozen to its {@code sub} in the
-     * tenant, else the normalised user name of its KEYCLOAK account ({@link KerberosUserSso#normalise}; revue de DK1 : never
-     * the user name of graal's record, which a PATCH may change), bound to it now; the first arrived keeps a name; a name
-     * that is the first component of a run or service principal is taken; the cap counted under the lock of the KDC. Emits
-     * an issue with a null reason when created, a named one otherwise; empty when there is nothing to create (an account
+     * The principal of an active person, created in advance under the KG2b rules: the name frozen to its {@code sub}
+     * in the
+     * tenant, else the normalised user name of its KEYCLOAK account ({@link KerberosUserSso#normalise}; review of
+     * DK1: never
+     * the user name of graal's record, which a PATCH may change), bound to it now; the first arrived keeps a name; a
+     * name
+     * that is the first component of a run or service principal is taken; the cap counted under the lock of the KDC.
+     * Emits
+     * an issue with a null reason when created, a named one otherwise; empty when there is nothing to create (an
+     * account
      * unknown to the realm, disabled, or the broker of a platform administrator) or when a concurrent path (its
      * {@code graal kinit}) created it meanwhile.
      */
@@ -1608,7 +1651,7 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
         }
         if (account.platformAdministrator()) {
             this.notPersons.add(person.subject());
-            log.info("KDC géré {} : la fiche {} est le compte d'un administrateur de la plateforme (broker admin) : jamais de principal",
+            log.info("Managed KDC {}: record {} is the account of a platform administrator (broker admin): never a principal",
                     kdc.getId(), person.userId());
             return Mono.empty();
         }
@@ -1648,12 +1691,18 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     }
 
     /**
-     * ONE patch of the KDC's Deployment for the whole round, as its system: when this round changed the user principals of
-     * a KDC that issues to users, or when the KDC is still « to push » (a former patch refused, by any path, on any leader —
-     * revue de DK1 : the mark is in the row, no longer in the memory of the leader). Success: the mark is cleared up to the
-     * instant taken BEFORE the patch read the list (a mark set later, by a change this patch may not carry, stays). Second
-     * review of DK1 (2026-12-07): that instant and every mark are read from the clock of PostgreSQL, never from the clocks of
-     * the replicas — a replica behind by a few seconds no longer clears a mark set after its patch read the list. Refused:
+     * ONE patch of the KDC's Deployment for the whole round, as its system: when this round changed the user
+     * principals of
+     * a KDC that issues to users, or when the KDC is still "to push" (a former patch refused, by any path, on any
+     * leader —
+     * review of DK1: the mark is in the row, no longer in the memory of the leader). Success: the mark is cleared up
+     * to the
+     * instant taken BEFORE the patch read the list (a mark set later, by a change this patch may not carry, stays).
+     * Second
+     * review of DK1 (2026-12-07): that instant and every mark are read from the clock of PostgreSQL, never from the
+     * clocks of
+     * the replicas — a replica behind by a few seconds no longer clears a mark set after its patch read the list.
+     * Refused:
      * the mark stays; INFO, then WARN from {@value #WARN_AFTER_ROUNDS} refused patches in a row.
      */
     private Mono<Void> push(Tenant tenant, ManagedKdc kdc, Round round) {
@@ -1665,17 +1714,17 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                 .flatMap(list -> this.repository.clearPrincipalsPending(tenant.getId(), kdc.getId(), upTo).thenReturn(list)))
                 .doOnNext(list -> {
                     this.failedPatches.remove(kdc.getId());
-                    log.info("KDC géré {} : liste des principaux patchée une fois pour ce tour ({} créé(s), {} révoqué(s), {} rétabli(s){})",
-                            kdc.getId(), round.created, round.revoked, round.restored, pending ? ", liste en attente repoussée" : "");
+                    log.info("Managed KDC {}: principal list patched once for this round ({} created, {} revoked, {} restored{})",
+                            kdc.getId(), round.created, round.revoked, round.restored, pending ? ", pending list postponed" : "");
                 })
                 .onErrorResume(e -> {
                     int refused = this.failedPatches.merge(kdc.getId(), 1, Integer::sum);
                     if (refused >= WARN_AFTER_ROUNDS) {
-                        log.warn("KDC géré {} : la liste des principaux n'atteint plus le KDC ({} patchs refusés de suite, {}, liste en attente depuis {}) : "
-                                + "un principal révoqué peut encore y être servi", kdc.getId(), refused, e.getClass().getSimpleName(),
+                        log.warn("Managed KDC {}: the principal list no longer reaches the KDC ({} patches refused in a row, {}, list pending since {}): "
+                                + "a revoked principal may still be served there", kdc.getId(), refused, e.getClass().getSimpleName(),
                                 kdc.getPrincipalsPendingSince() == null ? "ce tour" : kdc.getPrincipalsPendingSince());
                     } else {
-                        log.info("KDC géré {} : patch du tour refusé ({}), repoussé au tour suivant", kdc.getId(), e.getClass().getSimpleName());
+                        log.info("Managed KDC {}: round patch refused ({}), postponed to the next round", kdc.getId(), e.getClass().getSimpleName());
                     }
                     return Mono.empty();
                 })
@@ -1683,9 +1732,11 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     }
 
     /**
-     * The persons this KDC does not publish, replaced (as a diff, by the repository). Its {@code since} is kept from round to
-     * round while the reason stays the same. The NEW ones are summed up in ONE line per KDC, by reason with their count
-     * (revue de DK1 : never a name, never a line per person).
+     * The persons this KDC does not publish, replaced (as a diff, by the repository). Its {@code since} is kept from
+     * round to
+     * round while the reason stays the same. The NEW ones are summed up in ONE line per KDC, by reason with their
+     * count
+     * (review of DK1: never a name, never a line per person).
      */
     private Mono<Void> recordIssues(Tenant tenant, ManagedKdc kdc, List<graal.systems.system.ManagedKdcUserIssue> previous,
                                     List<graal.systems.system.ManagedKdcUserIssue> issues, java.time.Instant now) {
@@ -1701,8 +1752,8 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
             }
         }
         if (!fresh.isEmpty()) {
-            log.warn("KDC géré {} : personnes sans principal créé d'avance, nouvelles ce tour-ci : {} ; détail par l'administrateur "
-                    + "(GET /kerberos/kdc, user_sync.issues), leur graal kinit le dira", kdc.getId(),
+            log.warn("Managed KDC {}: people without a principal created in advance, new this round: {}; details from the administrator "
+                    + "(GET /kerberos/kdc, user_sync.issues), their graal kinit will tell", kdc.getId(),
                     fresh.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).collect(java.util.stream.Collectors.joining(", ")));
         }
         return this.repository.replaceUserIssues(tenant.getId(), kdc.getId(), issues, now);
@@ -1711,11 +1762,14 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
     // --- the daily reconciliation of the users (lot KG2c) --------------------------------------------------------------
 
     /**
-     * Every user principal whose {@code sub} Keycloak no longer knows is REVOKED (as by the administrator's DELETE: out of
-     * the KDC, its name kept), then its KDC patched as the system of the tenant. Idempotent (a revoked principal is not
-     * asked again — except one revoked by the DIRECTORY, whose reason becomes {@code deleted}: revue de DK1, its
-     * reactivation in graal never puts it back). A tenant whose directory does not answer, or whose realm is not found, is
-     * skipped whole — never « every user is gone ». Returns what was revoked ({@code tenant: id}).
+     * Every user principal whose {@code sub} Keycloak no longer knows is REVOKED (as by the administrator's DELETE:
+     * out of
+     * the KDC, its name kept), then its KDC patched as the system of the tenant. Idempotent (a revoked principal is
+     * not
+     * asked again — except one revoked by the DIRECTORY, whose reason becomes {@code deleted}: review of DK1, its
+     * reactivation in graal never puts it back). A tenant whose directory does not answer, or whose realm is not
+     * found, is
+     * skipped whole — never "every user is gone". Returns what was revoked ({@code tenant: id}).
      */
     @Override
     public Mono<List<String>> reconcileDeletedUsers() {
@@ -1724,12 +1778,12 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
         }
         return this.repository.findAllKdcs()
                 .concatMap(kdc -> reconcile(kdc).onErrorResume(e -> {
-                    log.warn("KDC géré {} : utilisateurs non rapprochés ce tour-ci ({})", kdc.getId(), e.getClass().getSimpleName());
+                    log.warn("Managed KDC {}: users not reconciled this round ({})", kdc.getId(), e.getClass().getSimpleName());
                     return Mono.just(List.of());
                 }))
                 .flatMapIterable(revoked -> revoked)
                 .collectList()
-                .doOnNext(revoked -> revoked.forEach(r -> log.info("KDC géré : principal d'utilisateur révoqué, son utilisateur n'existe plus dans Keycloak : {}", r)));
+                .doOnNext(revoked -> revoked.forEach(r -> log.info("Managed KDC: user principal revoked, its user no longer exists in Keycloak: {}", r)));
     }
 
     /** At most this many revocations per KDC and per round: 5, or a fifth of its users if more. */
@@ -1751,10 +1805,10 @@ public class ManagedKdcManager implements ManagedKdcManagerInputPort {
                                         return Mono.just(List.<String>of());
                                     }
                                     if (gone.size() > maxRevocationsPerRound(users.size())) {
-                                        // Revue KG2c n° 4 : un realm recréé sous le même nom, un annuaire LDAP qui répond 404 en panne…
-                                        // donneraient 100 % d'absents. Rien n'est révoqué ; un administrateur tranche.
-                                        log.warn("KDC géré {} : {} utilisateurs sur {} absents de Keycloak, au-delà du plafond d'un tour ({}) : "
-                                                + "aucune révocation, à vérifier par un administrateur", kdc.getId(), gone.size(), users.size(),
+                                        // Review KG2c no. 4: a realm recreated under the same name, an LDAP directory answering 404 during an outage…
+                                        // would give 100% absent. Nothing is revoked; an administrator decides.
+                                        log.warn("Managed KDC {}: {} users out of {} missing from Keycloak, above the cap of one round ({}): "
+                                                + "no revocation, to be checked by an administrator", kdc.getId(), gone.size(), users.size(),
                                                 maxRevocationsPerRound(users.size()));
                                         return Mono.just(List.<String>of());
                                     }

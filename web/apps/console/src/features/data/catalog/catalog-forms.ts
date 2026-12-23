@@ -5,17 +5,17 @@ import type { FieldSpec, FormValues } from '@/components/patterns';
 import type { CatalogLevel, ContractCatalogField, ContractCatalogTable } from './catalog-api';
 
 /**
- * Formulaires du catalogue — création (les 4 niveaux) et édition (onglet Définition). Pur : les
- * schémas zod, les `FieldSpec` et le codage vers le contrat, testés par `catalog-forms.test.ts`.
+ * Catalog forms — creation (the 4 levels) and editing (Definition tab). Pure: the
+ * zod schemas, the `FieldSpec` and the encoding to the contract, tested by `catalog-forms.test.ts`.
  *
- * `technical_name` suit le `technicalNameValidator` du legacy (`^[0-9a-z_]+$`) : c'est la clé des
- * URL (`/layers/{layer_name}/…`) et un nom de schéma SQL côté moteur. Il ne s'édite pas ensuite —
- * le renommer casserait les URL et les références des niveaux inférieurs.
+ * `technical_name` follows the legacy `technicalNameValidator` (`^[0-9a-z_]+$`): it is the key of the
+ * URLs (`/layers/{layer_name}/…`) and a SQL schema name on the engine side. It is not editable afterwards —
+ * renaming it would break the URLs and the references of the lower levels.
  */
 export const TECHNICAL_NAME = /^[0-9a-z_]+$/u;
 export const TECHNICAL_NAME_MAX = 63;
 
-/** Formats proposés pour une table : ce que lisent Spark, Trino et PyIceberg (ADR 0020). */
+/** Formats offered for a table: what Spark, Trino and PyIceberg read (ADR 0020). */
 export const TABLE_FORMATS = ['parquet', 'iceberg', 'csv', 'json', 'orc', 'avro'] as const;
 
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
@@ -25,7 +25,7 @@ const technicalName = z
   .refine((value) => TECHNICAL_NAME.test(value), 'invalid')
   .refine((value) => value.length <= TECHNICAL_NAME_MAX, 'tooLong');
 
-/** Un emplacement de table est une URI (`s3://…`, `abfs://…`) ou rien. */
+/** A table location is a URI (`s3://…`, `abfs://…`) or nothing. */
 const optionalUri = z.custom<string>(
   (value) =>
     value === undefined ||
@@ -70,7 +70,7 @@ export function editSchema(level: CatalogLevel) {
   return base;
 }
 
-/** Champs propres à un niveau (après nom et description), communs à la création et à l'édition. */
+/** Fields specific to a level (after name and description), common to creation and editing. */
 function levelFields(level: CatalogLevel, t: TFunction): FieldSpec[] {
   if (level === 'table')
     return [
@@ -166,7 +166,7 @@ export function createDefaults(level: CatalogLevel): FormValues {
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-/** Valeurs du formulaire de création → corps `Layer` / `Database` / `Table1` / `Field`. */
+/** Creation form values → `Layer` / `Database` / `Table1` / `Field` body. */
 export function toCreatePayload(level: CatalogLevel, values: FormValues): Record<string, unknown> {
   const technical = text(values['technicalName']);
   const description = text(values['description']);
@@ -189,7 +189,7 @@ function levelPayload(level: CatalogLevel, values: FormValues): Record<string, u
   return {};
 }
 
-/** Valeurs initiales de l'onglet Définition, lues sur l'entrée du contrat. */
+/** Initial values of the Definition tab, read from the contract entry. */
 export function editDefaults(
   level: CatalogLevel,
   entry: ContractCatalogTable & ContractCatalogField,
@@ -202,8 +202,8 @@ export function editDefaults(
 }
 
 /**
- * Objet COMPLET édité : `toJsonPatch` compare à l'original, il ne doit pas voir disparaître les
- * clés non éditées (`id`, `technical_name`, `created`…). Un champ vidé est retiré, pas mis à `''`.
+ * COMPLETE edited object: `toJsonPatch` compares with the original, it must not see the
+ * unedited keys disappear (`id`, `technical_name`, `created`…). A cleared field is removed, not set to `''`.
  */
 export function toEditPayload(
   level: CatalogLevel,

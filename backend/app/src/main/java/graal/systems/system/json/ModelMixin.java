@@ -14,8 +14,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * Le modèle du registre (ADR 0042) : {@code project_id} est une addition de contrat, {@code NON_EMPTY}
- * pour que le JSON d'avant reste identique octet pour octet.
+ * The registry model (ADR 0042): {@code project_id} is a contract addition, {@code NON_EMPTY}
+ * so that the previous JSON remains identical byte for byte.
  */
 public abstract class ModelMixin {
 

@@ -28,42 +28,42 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * La recherche globale sur les TABLES SOURCES, en PostgreSQL plein texte (ADR 0043, qui remplit les
- * conditions de retour de l'ADR 0026).
+ * Global search over the SOURCE TABLES, in PostgreSQL full text (ADR 0043, which meets the
+ * return conditions of ADR 0026).
  *
  * <ul>
- *   <li><strong>Pas d'index séparé.</strong> Chaque requête lit {@code s_system.project}, {@code job},
- *       {@code workflow}, {@code infrastructure}, {@code endpoint} et {@code s_meta.layer},
- *       {@code database}, {@code table}, dans le locataire. Ce qui n'existe plus ne peut pas être
- *       trouvé, et il n'y a rien à réindexer : les écritures du port ne font rien.</li>
- *   <li><strong>Pertinence.</strong> {@code to_tsvector('simple', nom || ' ' || description)} contre un
- *       {@code tsquery} de préfixes ({@code mot:*}, tous exigés), classé par {@code ts_rank} ; plus un
- *       {@code ILIKE} sur le nom, pour une sous-chaîne au milieu d'un mot ({@code "ventes"} trouve
- *       {@code "previsions-ventes-2026"}). Dictionnaire {@code simple} : pas de racinisation, les
- *       noms techniques et les deux langues de la console sont traités pareil.</li>
- *   <li><strong>Jamais de droit ici</strong> : le domaine retire chaque résultat que l'appelant ne
- *       peut pas lire. Ce dépôt ne connaît que le locataire, lié en paramètre à chaque branche.</li>
- *   <li>Jamais {@code secret}, {@code identity}, {@code user} : aucune branche ne lit ces tables.</li>
+ *   <li><strong>No separate index.</strong> Each query reads {@code s_system.project}, {@code job},
+ *       {@code workflow}, {@code infrastructure}, {@code endpoint} and {@code s_meta.layer},
+ *       {@code database}, {@code table}, within the tenant. What no longer exists cannot be
+ *       found, and there is nothing to reindex: the port's writes do nothing.</li>
+ *   <li><strong>Relevance.</strong> {@code to_tsvector('simple', name || ' ' || description)} against a
+ *       prefix {@code tsquery} ({@code word:*}, all required), ranked by {@code ts_rank}; plus an
+ *       {@code ILIKE} on the name, for a substring in the middle of a word ({@code "ventes"} finds
+ *       {@code "previsions-ventes-2026"}). {@code simple} dictionary: no stemming, technical
+ *       names and both languages of the console are treated alike.</li>
+ *   <li><strong>Never any permission here</strong>: the domain removes each result that the caller
+ *       cannot read. This repository only knows the tenant, bound as a parameter in every branch.</li>
+ *   <li>Never {@code secret}, {@code identity}, {@code user}: no branch reads these tables.</li>
  * </ul>
  *
- * <p>Rangé avec le stockage du volet social ({@code timeline.local}) : comme lui, il lit {@code s_system}
- * ET {@code s_meta} en lecture seule ({@code StorageSchemaIsolationTest} réserve chaque paquet de stockage
- * proprement dit à son schéma). Coupé avec lui ({@code graal.system.jdbc-timeline.enabled=false}) : 501.</p>
+ * <p>Stored with the storage of the social part ({@code timeline.local}): like it, it reads {@code s_system}
+ * AND {@code s_meta} read-only ({@code StorageSchemaIsolationTest} reserves each storage package proper
+ * to its schema). Turned off with it ({@code graal.system.jdbc-timeline.enabled=false}): 501.</p>
  *
- * <p>Le terme n'entre JAMAIS dans le texte SQL : les mots sont réduits à des lettres, chiffres et
- * {@code _} avant de former le {@code tsquery}, lié en paramètre comme le motif {@code ILIKE}, dont
- * {@code %}, {@code _} et {@code \} sont échappés.</p>
+ * <p>The term NEVER goes into the SQL text: words are reduced to letters, digits and
+ * {@code _} before forming the {@code tsquery}, bound as a parameter like the {@code ILIKE} pattern, whose
+ * {@code %}, {@code _} and {@code \} are escaped.</p>
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class R2dbcSearchOperationAdapterImpl implements SearchOperationAdapter {
 
-    /** Au plus ce nombre de mots dans le {@code tsquery} : au-delà, la requête ne gagne rien. */
+    /** At most this number of words in the {@code tsquery}: beyond that, the query gains nothing. */
     static final int MAX_TERMS = 8;
 
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}_]+");
 
-    /** Une branche par type : {@code type, id, name, description, project_id, layer_id, database_id, updated, document}. */
+    /** One branch per type: {@code type, id, name, description, project_id, layer_id, database_id, updated, document}. */
     private static final List<String> BRANCHES = List.of(
             branch(SearchHit.PROJECT, "s_system.project x", "null", "null", "null"),
             branch(SearchHit.JOB, "s_system.job x", "x.project_id", "null", "null"),
@@ -72,9 +72,9 @@ public class R2dbcSearchOperationAdapterImpl implements SearchOperationAdapter {
             branch(SearchHit.ENDPOINT, "s_system.endpoint x", "x.project_id", "null", "null"),
             branch(SearchHit.CATALOG, "s_meta.layer x", "null", "x.id", "null"),
             branch(SearchHit.DATABASE, "s_meta.database x", "null", "x.layer_id", "x.id"),
-            // Une table se lit par son catalogue : la couche vient de sa base (jointure DANS le locataire).
-            // 2026-10-19 : ses tags et ses termes de glossaire entrent dans le document (« pii », « chiffre
-            // d'affaires » trouvent la table) ; une table disparue du moteur (dropped) n'est plus trouvée.
+            // A table is read through its catalog: the layer comes from its database (join WITHIN the tenant).
+            // 2026-10-19: its tags and glossary terms go into the document ("pii", "chiffre
+            // d'affaires" find the table); a table gone from the engine (dropped) is no longer found.
             "select '" + SearchHit.TABLE + "' as type, x.id, x.name, x.description, null as project_id, d.layer_id, x.database_id, "
                     + "x.updated::timestamptz as updated, "
                     + "to_tsvector('simple', coalesce(x.name, '') || ' ' || coalesce(x.description, '') || ' ' "
@@ -101,7 +101,7 @@ public class R2dbcSearchOperationAdapterImpl implements SearchOperationAdapter {
                 + "from " + table + " where x.tenant_id = :tenant_id";
     }
 
-    /** {@code "Prévisions ventes"} → {@code "prévisions:* & ventes:*"} ; rien de cherchable → chaîne vide. */
+    /** {@code "Prévisions ventes"} → {@code "prévisions:* & ventes:*"}; nothing searchable → empty string. */
     static String tsquery(String query) {
         List<String> terms = new ArrayList<>();
         Matcher matcher = WORD.matcher(query == null ? "" : query);
@@ -111,7 +111,7 @@ public class R2dbcSearchOperationAdapterImpl implements SearchOperationAdapter {
         return String.join(" & ", terms);
     }
 
-    /** Le motif {@code ILIKE} d'une sous-chaîne, métacaractères échappés. */
+    /** The {@code ILIKE} pattern of a substring, metacharacters escaped. */
     static String pattern(String query) {
         String trimmed = query == null ? "" : query.trim();
         return "%" + trimmed.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
@@ -139,7 +139,7 @@ public class R2dbcSearchOperationAdapterImpl implements SearchOperationAdapter {
                 .all();
     }
 
-    // --- l'ancien index : plus rien à tenir (ADR 0043) ------------------------------------------
+    // --- the old index: nothing left to maintain (ADR 0043) -------------------------------------
 
     @Override
     public Mono<Void> indexAll(Tenant tenant) {

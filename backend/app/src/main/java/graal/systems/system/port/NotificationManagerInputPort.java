@@ -21,9 +21,9 @@ import java.util.List;
 public interface NotificationManagerInputPort {
 
     /**
-     * Les derniers envois d'alertes d'un job ou d'un workflow ({@code kind} = {@code job} ou
-     * {@code workflow}), du plus récent au plus ancien (2026-10-19). Le droit de LIRE la source est
-     * vérifié par l'appelant, qui l'a relue sous ce droit.
+     * The latest alert sends of a job or a workflow ({@code kind} = {@code job} or
+     * {@code workflow}), most recent first (2026-10-19). The permission to READ the source is
+     * checked by the caller, which re-read it under that permission.
      */
     Flux<NotificationDelivery> findDeliveries(Tenant tenant, String kind, String sourceId);
 
@@ -39,6 +39,6 @@ public interface NotificationManagerInputPort {
 
     void onFailure(List<Notification> notifications, Tenant tenant, Workflow workflow, WorkflowRun workflowRun);
 
-    /** Alerte de SLA (lot L5, 2026-10-21) : {@code payload} vient de {@code AlertPayload.sla}. */
+    /** SLA alert (lot L5, 2026-10-21): {@code payload} comes from {@code AlertPayload.sla}. */
     void onAlert(List<Notification> notifications, Tenant tenant, java.util.Map<String, Object> payload);
 }

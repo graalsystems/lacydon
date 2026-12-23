@@ -25,9 +25,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Dette 1 de {@code deploy/CLAUDE.md} (2026-10-06) : le tour de réconciliation contre un Keycloak
- * SIMULÉ (serveur HTTP du JDK) — les vrais chemins de l'API d'administration, le jeton porté, le
- * document entier renvoyé ; et rien hors du leader.
+ * Debt 1 of {@code deploy/CLAUDE.md} (2026-10-06): the reconciliation round against a SIMULATED Keycloak
+ * (JDK HTTP server) — the real admin API paths, the token carried, the
+ * whole document sent back; and nothing outside the leader.
  */
 class KeycloakRealmSyncTest {
 
@@ -46,9 +46,9 @@ class KeycloakRealmSyncTest {
             String body;
             int status = 200;
             if ("GET".equals(exchange.getRequestMethod()) && path.equals("/admin/realms/admin")) {
-                body = "{\"realm\":\"admin\",\"displayName\":\"graal — administration\",\"champInconnuDuServeur\":42}";
+                body = "{\"realm\":\"admin\",\"displayName\":\"graal — administration\",\"fieldUnknownDuServer\":42}";
             } else if ("GET".equals(exchange.getRequestMethod()) && path.equals("/admin/realms/admin/clients")) {
-                body = "[{\"id\":\"u-1\",\"clientId\":\"graal-ui\",\"publicClient\":true,\"redirectUris\":[\"https://app.ancien.test/*\"],\"secret\":\"jamais-lu\"}]";
+                body = "[{\"id\":\"u-1\",\"clientId\":\"graal-ui\",\"publicClient\":true,\"redirectUris\":[\"https://app.old.test/*\"],\"secret\":\"never-read\"}]";
             } else if ("GET".equals(exchange.getRequestMethod()) && path.startsWith("/admin/realms/admin/roles/")) {
                 status = 404;
                 body = "{}";
@@ -94,30 +94,30 @@ class KeycloakRealmSyncTest {
     }
 
     private RealmAdmin admin() {
-        return new HttpRealmAdmin(base(), () -> "jeton-admin", JsonMapper.builder().build());
+        return new HttpRealmAdmin(base(), () -> "token-admin", JsonMapper.builder().build());
     }
 
     @Test
-    @DisplayName("leader : le client relu par son clientId, renvoyé ENTIER (champs inconnus compris) avec la nouvelle URI, jeton porté ; rôle absent créé")
+    @DisplayName("leader: the client read back by its clientId, sent back WHOLE (unknown fields included) with the new URI, token carried; absent role created")
     void theLeaderReconcilesThroughTheAdminApi(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("realm-export.admin.json");
         Files.writeString(file, "{\"realm\":\"admin\",\"displayName\":\"graal — administration\","
                 + "\"roles\":{\"realm\":[{\"name\":\"platform-admin\"}]},"
-                + "\"clients\":[{\"clientId\":\"graal-ui\",\"publicClient\":true,\"redirectUris\":[\"https://app.nouveau.test/*\"]}]}");
+                + "\"clients\":[{\"clientId\":\"graal-ui\",\"publicClient\":true,\"redirectUris\":[\"https://app.new.test/*\"]}]}");
 
         List<String> changes = sync(file, true).syncOnce(admin());
 
-        assertThat(changes).containsExactly("rôle platform-admin : créé", "client graal-ui : redirectUris");
-        assertThat(this.calls).allSatisfy(c -> assertThat(c).endsWith("Bearer jeton-admin"));
+        assertThat(changes).containsExactly("role platform-admin: created", "client graal-ui: redirectUris");
+        assertThat(this.calls).allSatisfy(c -> assertThat(c).endsWith("Bearer token-admin"));
         assertThat(this.calls).anySatisfy(c -> assertThat(c).startsWith("GET /admin/realms/admin/clients?clientId=graal-ui"));
         assertThat(this.calls).noneSatisfy(c -> assertThat(c).startsWith("PUT /admin/realms/admin "));
         String put = this.bodies.get("PUT /admin/realms/admin/clients/u-1");
-        assertThat(put).contains("https://app.nouveau.test/*").doesNotContain("app.ancien.test").contains("\"secret\":\"jamais-lu\"");
+        assertThat(put).contains("https://app.new.test/*").doesNotContain("app.old.test").contains("\"secret\":\"never-read\"");
         assertThat(this.bodies.get("POST /admin/realms/admin/roles")).contains("platform-admin");
     }
 
     @Test
-    @DisplayName("hors du leader : aucun appel à Keycloak ; export absent : rien, sans erreur")
+    @DisplayName("outside the leader: no call to Keycloak; export absent: nothing, without error")
     void followersAndMissingFilesDoNothing(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("realm-export.admin.json");
         Files.writeString(file, "{\"realm\":\"admin\"}");

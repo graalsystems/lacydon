@@ -22,7 +22,7 @@ class AGGVisitor(AbstractVisitor):
         self.task = task
 
     def aliased(self, template: str, columns, prefix: str):
-        """`$("x").max().as("max_x"), …` — colonne et alias sont des littéraux Java."""
+        """`$("x").max().as("max_x"), …`: column and alias are Java literals."""
         expressions = [
             f"$({java_str(col)}){template}.as({java_str(prefix + col)})"
             for col in columns

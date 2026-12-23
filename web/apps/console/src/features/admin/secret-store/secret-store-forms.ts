@@ -13,32 +13,32 @@ import {
 } from './secret-store-api';
 
 /**
- * Formulaire « Coffre des secrets » (ADR 0095) : des valeurs PLATES (`<préfixe>_<clé>`), une table
- * déclarative par fournisseur, et `toSecretStoreInput` qui reconstruit `SecretStoreInput`. Pur, testé
- * par `secret-store-forms.test.ts`. Mêmes règles que le serveur AVANT le réseau ; le serveur reste juge
- * (400 `SECRET_STORE_INVALID`, et sa vérification de connexion avant d'enregistrer).
+ * "Secret store" form (ADR 0095): FLAT values (`<prefix>_<key>`), a declarative
+ * table per provider, and `toSecretStoreInput` which rebuilds `SecretStoreInput`. Pure, tested
+ * by `secret-store-forms.test.ts`. Same rules as the server BEFORE the network; the server remains the judge
+ * (400 `SECRET_STORE_INVALID`, and its connection check before saving).
  *
- * Les identifiants ne sont JAMAIS pré-remplis (le serveur ne rend que leurs noms) : un champ laissé vide
- * n'est pas envoyé, et le serveur garde la valeur précédente — sauf changement de fournisseur, où il les
- * exige tous.
+ * Credentials are NEVER pre-filled (the server only returns their names): a field left empty
+ * is not sent, and the server keeps the previous value — except on a change of provider, where it
+ * requires them all.
  */
 type StoreKey = keyof typeof secretStoreFr.keys;
 type StoreAuth = keyof typeof secretStoreFr.auths;
 
 type Field = {
-  /** Clé du contrat (`parameters` ou `credentials`). */
+  /** Contract key (`parameters` or `credentials`). */
   key: StoreKey;
   kind: 'parameter' | 'credential';
-  /** Visible seulement pour ces méthodes d'authentification (absent = toujours). */
+  /** Visible only for these authentication methods (absent = always). */
   auth?: StoreAuth[];
-  /** Obligatoire (un identifiant ne l'est qu'à la première désignation de ce fournisseur). */
+  /** Mandatory (a credential is only so at the first designation of this provider). */
   required?: boolean;
   placeholder?: string;
 };
 
 type ProviderSpec = { prefix: string; auths: StoreAuth[]; ambientAuth: StoreAuth | ''; fields: Field[] };
 
-/** Les paramètres et identifiants de chaque fournisseur, tels que les décrit `SecretStore.parameters`. */
+/** The parameters and credentials of each provider, as `SecretStore.parameters` describes them. */
 export const PROVIDER_SPECS: Record<ExternalProvider, ProviderSpec> = {
   'azure-key-vault': {
     prefix: 'azure',
@@ -88,13 +88,13 @@ export const fieldName = (provider: ExternalProvider, key: string) =>
   `${PROVIDER_SPECS[provider].prefix}_${key}`;
 export const authFieldName = (provider: ExternalProvider) => `${PROVIDER_SPECS[provider].prefix}_auth`;
 
-/** Les fournisseurs que propose le formulaire : ceux qu'admet la plateforme (`providers`). */
+/** The providers the form offers: those the platform allows (`providers`). */
 export function offeredProviders(store: SecretStore | undefined): ExternalProvider[] {
   const allowed = store?.providers ?? [];
   return SECRET_STORE_PROVIDERS.filter((provider) => allowed.includes(provider));
 }
 
-/** Les méthodes d'authentification proposées : l'identité ambiante seulement si la plateforme l'ouvre. */
+/** The offered authentication methods: the ambient identity only if the platform opens it. */
 export function offeredAuths(provider: ExternalProvider, store: SecretStore | undefined): StoreAuth[] {
   const spec = PROVIDER_SPECS[provider];
   return spec.auths.filter((auth) => auth !== spec.ambientAuth || store?.ambient_identity === true);
@@ -108,8 +108,8 @@ function visible(field: Field, values: FormValues, provider: ExternalProvider): 
 }
 
 /**
- * Un identifiant manque s'il est requis par la méthode choisie ET que le serveur ne l'a pas déjà
- * (même fournisseur, nom dans `credentials_set`).
+ * A credential is missing if it is required by the chosen method AND the server does not already have it
+ * (same provider, name in `credentials_set`).
  */
 function credentialKept(store: SecretStore | undefined, provider: ExternalProvider, key: string): boolean {
   return store?.provider === provider && (store.credentials_set ?? []).includes(key);
@@ -138,11 +138,11 @@ export function secretStoreSchema(store: SecretStore | undefined) {
   });
 }
 
-/** Les valeurs de départ : celles du coffre désigné (paramètres seulement, jamais d'identifiant). */
+/** The starting values: those of the designated vault (parameters only, never a credential). */
 export function secretStoreValues(store: SecretStore | undefined): FormValues {
   const offered = offeredProviders(store);
   const current = isExternal(store?.provider) ? store.provider : offered[0];
-  // Une première désignation écrit dans le coffre externe ; ensuite, le réglage du coffre désigné.
+  // A first designation writes into the external vault; after that, the setting of the designated vault.
   const writes = isExternal(store?.provider) && store.writes === 'database' ? 'database' : 'external';
   const values: FormValues = { provider: current ?? '', writes };
   for (const provider of SECRET_STORE_PROVIDERS) {
@@ -214,8 +214,8 @@ export function secretStoreFields(t: TFunction, store: SecretStore | undefined):
 }
 
 /**
- * `SecretStoreInput` : les paramètres non vides du fournisseur choisi et de sa méthode, et les seuls
- * identifiants SAISIS (un champ vide garde la valeur précédente côté serveur).
+ * `SecretStoreInput`: the non-empty parameters of the chosen provider and its method, and only the
+ * TYPED credentials (an empty field keeps the previous value on the server side).
  */
 export function toSecretStoreInput(values: FormValues): SecretStoreInput {
   const provider = values['provider'];
@@ -241,14 +241,14 @@ export function toSecretStoreInput(values: FormValues): SecretStoreInput {
   return input;
 }
 
-/** Les paramètres d'un coffre tels qu'on peut les afficher (aucun n'est secret, ADR 0095 §3). */
+/** The parameters of a vault as they can be displayed (none is secret, ADR 0095 §3). */
 export function displayedParameters(store: SecretStore): [string, string][] {
   return Object.entries(store.parameters ?? {}).sort(([a], [b]) => a.localeCompare(b));
 }
 
 /**
- * Un refus nommé du coffre → son texte traduit (bandeau du formulaire), et, pour
- * `SECRET_STORE_INVALID`, le champ qu'il nomme (`vault_url`, `address`…) quand on le reconnaît.
+ * A named refusal of the vault → its translated text (form banner), and, for
+ * `SECRET_STORE_INVALID`, the field it names (`vault_url`, `address`…) when it is recognized.
  */
 export function secretStoreServerError(
   t: TFunction,
@@ -263,7 +263,7 @@ export function secretStoreServerError(
       message?: unknown;
     };
     const raw = typeof body.message === 'string' ? body.message : '';
-    // La clé la plus longue d'abord : « approle_mount » ne doit pas être prise pour « mount ».
+    // The longest key first: "approle_mount" must not be taken for "mount".
     const field = [...PROVIDER_SPECS[provider].fields]
       .sort((a, b) => b.key.length - a.key.length)
       .find((candidate) => raw.includes(candidate.key));

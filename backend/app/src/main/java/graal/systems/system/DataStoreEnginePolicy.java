@@ -17,17 +17,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * La politique d'un moteur de magasin géré (ADR 0120 §3, décision D4) : l'administrateur de la PLATEFORME borne chaque
- * moteur (activé, réplicas min / max / défaut, copies max, éditions admises), par défaut ({@code tenant_id} absent) ou
- * pour un locataire ; l'utilisateur choisit dans ces bornes. Table {@code s_system.datastore_engine_policy}, lue
- * locataire d'abord, puis défaut.
+ * The policy of a managed store engine (ADR 0120 §3, decision D4): the PLATFORM administrator bounds each
+ * engine (enabled, min / max / default replicas, max copies, admitted editions), by default ({@code
+ * tenant_id} absent) or
+ * for a tenant; the user chooses within these bounds. Table {@code s_system.datastore_engine_policy}, read
+ * tenant first, then default.
  *
- * <p>Neo4j Enterprise (BYOL) : {@code licence_reference} posée par l'administrateur pour UN locataire ; graal note qui
- * l'a attestée et quand ({@code licence_attested_by}, {@code licence_attested_at}). Une attestation, pas une
- * vérification technique de la licence.</p>
+ * <p>Neo4j Enterprise (BYOL): {@code licence_reference} set by the administrator for ONE tenant; graal
+ * records who
+ * attested it and when ({@code licence_attested_by}, {@code licence_attested_at}). An attestation, not a
+ * technical verification of the license.</p>
  *
- * <p>En lecture ({@code GET /datastore-engines}), le serveur ajoute {@code family}, {@code scope} ({@code default} ou
- * {@code tenant}), {@code capability} et {@code available} / {@code unavailable_reason}.</p>
+ * <p>On read ({@code GET /datastore-engines}), the server adds {@code family}, {@code scope} ({@code default} or
+ * {@code tenant}), {@code capability} and {@code available} / {@code unavailable_reason}.</p>
  */
 @Data
 public class DataStoreEnginePolicy implements Serializable {
@@ -44,14 +46,14 @@ public class DataStoreEnginePolicy implements Serializable {
     private Instant licenceAttestedAt;
     private Instant updated;
 
-    // --- posés par le serveur, à la lecture ---------------------------------------------------------
+    // --- set by the server, on read ---------------------------------------------------------
     private String family;
     private String scope;
     private Capability capability;
     private Boolean available;
     private String unavailableReason;
 
-    /** Ce que le MOTEUR sait faire, quelle que soit la politique (constantes du code). */
+    /** What the ENGINE can do, whatever the policy (code constants). */
     @Data
     public static class Capability implements Serializable {
         private int maxReplicas;

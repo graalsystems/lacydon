@@ -30,7 +30,7 @@
             "type": "str"
           },
           {
-            "name": "produit",
+            "name": "product",
             "type": "str"
           },
           {
@@ -38,7 +38,7 @@
             "type": "double"
           },
           {
-            "name": "prix",
+            "name": "price",
             "type": "double"
           },
           {
@@ -49,12 +49,12 @@
         "object": {
           "type": "csv",
           "header": true,
-          "path": "brut/"
+          "path": "raw/"
         }
       }
     },
     {
-      "id": "autres",
+      "id": "others",
       "type": "read",
       "dependency": [],
       "params": {
@@ -82,7 +82,7 @@
             "type": "str"
           },
           {
-            "name": "produit",
+            "name": "product",
             "type": "str"
           },
           {
@@ -90,7 +90,7 @@
             "type": "double"
           },
           {
-            "name": "prix",
+            "name": "price",
             "type": "double"
           },
           {
@@ -101,12 +101,12 @@
         "object": {
           "type": "csv",
           "header": true,
-          "path": "brut/"
+          "path": "raw/"
         }
       }
     },
     {
-      "id": "sans_nulls",
+      "id": "no_nulls",
       "type": "drop_null",
       "dependency": ["ventes"],
       "params": {
@@ -115,9 +115,9 @@
       }
     },
     {
-      "id": "toutes",
+      "id": "all",
       "type": "union",
-      "dependency": ["ventes", "autres"],
+      "dependency": ["ventes", "others"],
       "params": {
         "distinct": true
       }
@@ -125,38 +125,38 @@
     {
       "id": "long",
       "type": "unpivot",
-      "dependency": ["autres"],
+      "dependency": ["others"],
       "params": {
         "id_columns": ["ville"],
-        "value_columns": ["qte", "prix"],
-        "variable_column": "mesure",
-        "value_column": "valeur"
+        "value_columns": ["qte", "price"],
+        "variable_column": "measure",
+        "value_column": "value"
       }
     },
     {
       "id": "tags",
       "type": "fill_null",
-      "dependency": ["sans_nulls"],
+      "dependency": ["no_nulls"],
       "params": {
         "values": {
-          "tags": "aucun"
+          "tags": "none"
         }
       }
     },
     {
       "id": "croise",
       "type": "pivot",
-      "dependency": ["toutes"],
+      "dependency": ["all"],
       "params": {
         "index": ["region"],
-        "pivot_column": "produit",
+        "pivot_column": "product",
         "value_column": "qte",
         "aggregation": "sum",
-        "pivot_values": ["pomme", "poire"]
+        "pivot_values": ["apple", "pear"]
       }
     },
     {
-      "id": "sortie_long",
+      "id": "output_long",
       "type": "write",
       "dependency": ["long"],
       "params": {
@@ -178,11 +178,11 @@
       }
     },
     {
-      "id": "montant",
+      "id": "amount",
       "type": "compute",
       "dependency": ["tags"],
       "params": {
-        "column": "montant",
+        "column": "amount",
         "expression": {
           "type": "multiply",
           "left": {
@@ -193,7 +193,7 @@
             "type": "add",
             "left": {
               "type": "column",
-              "name": "prix"
+              "name": "price"
             },
             "right": {
               "type": "literal",
@@ -204,7 +204,7 @@
       }
     },
     {
-      "id": "sortie_pivot",
+      "id": "output_pivot",
       "type": "write",
       "dependency": ["croise"],
       "params": {
@@ -228,7 +228,7 @@
     {
       "id": "entier",
       "type": "cast",
-      "dependency": ["montant"],
+      "dependency": ["amount"],
       "params": {
         "columns": [
           {
@@ -270,7 +270,7 @@
       }
     },
     {
-      "id": "masque",
+      "id": "mask",
       "type": "regex",
       "dependency": ["initiale"],
       "params": {
@@ -283,7 +283,7 @@
     {
       "id": "mois_iso",
       "type": "date_parse",
-      "dependency": ["masque"],
+      "dependency": ["mask"],
       "params": {
         "column": "mois",
         "format": "YYYY-MM-DD",
@@ -295,7 +295,7 @@
       "type": "bin",
       "dependency": ["mois_iso"],
       "params": {
-        "column": "prix",
+        "column": "price",
         "edges": [0, 1.5, 10],
         "labels": ["bas", "haut"],
         "output": "gamme"
@@ -314,9 +314,9 @@
             "direction": "asc"
           }
         ],
-        "column": "prix",
+        "column": "price",
         "offset": 1,
-        "output": "prix_precedent"
+        "output": "price_precedent"
       }
     },
     {
@@ -334,11 +334,11 @@
         ],
         "column": "qte",
         "size": 3,
-        "output": "qte_moyenne"
+        "output": "qte_average"
       }
     },
     {
-      "id": "rang",
+      "id": "rank",
       "type": "window",
       "dependency": ["glissant"],
       "params": {
@@ -350,13 +350,13 @@
             "direction": "desc"
           }
         ],
-        "output": "rang"
+        "output": "rank"
       }
     },
     {
       "id": "eclate",
       "type": "explode",
-      "dependency": ["rang"],
+      "dependency": ["rank"],
       "params": {
         "column": "tags",
         "separator": "|"
@@ -373,7 +373,7 @@
             "direction": "asc"
           },
           {
-            "name": "rang",
+            "name": "rank",
             "direction": "desc"
           }
         ]
@@ -395,7 +395,7 @@
       }
     },
     {
-      "id": "dernier",
+      "id": "last",
       "type": "deduplicate",
       "dependency": ["commune"],
       "params": {
@@ -406,32 +406,32 @@
             "direction": "desc"
           },
           {
-            "name": "rang",
+            "name": "rank",
             "direction": "asc"
           }
         ]
       }
     },
     {
-      "id": "sans_tags",
+      "id": "no_tags",
       "type": "drop",
-      "dependency": ["dernier"],
+      "dependency": ["last"],
       "params": {
         "columns": ["tags"]
       }
     },
     {
-      "id": "colonnes",
+      "id": "columns",
       "type": "select",
-      "dependency": ["sans_tags"],
+      "dependency": ["no_tags"],
       "params": {
-        "columns": ["region", "commune", "annee", "montant", "rang"]
+        "columns": ["region", "commune", "annee", "amount", "rank"]
       }
     },
     {
-      "id": "premiers",
+      "id": "first",
       "type": "limit",
-      "dependency": ["colonnes"],
+      "dependency": ["columns"],
       "params": {
         "n": 1000
       }
@@ -439,14 +439,14 @@
     {
       "id": "tirage",
       "type": "sample",
-      "dependency": ["premiers"],
+      "dependency": ["first"],
       "params": {
         "fraction": 0.5,
         "seed": 7
       }
     },
     {
-      "id": "sortie",
+      "id": "output",
       "type": "write",
       "dependency": ["tirage"],
       "params": {

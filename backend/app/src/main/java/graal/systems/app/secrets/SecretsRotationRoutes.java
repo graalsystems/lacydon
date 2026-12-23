@@ -23,11 +23,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * {@code GET} et {@code POST /api/v1/secrets-rotation} (ADR 0039, 2026-10-10) : l'etat de la rotation
- * de la racine du coffre des locataires, et un passage a la demande. Administrateur de la PLATEFORME
- * seul ({@link RbacService#isPlatformAdministrator()}) : la racine couvre tous les locataires ; un
- * Tenant Administrator recoit 403 comme un membre. Aucune valeur, ni claire ni scellee, n'est rendue :
- * des identifiants de racine et des comptes.
+ * {@code GET} and {@code POST /api/v1/secrets-rotation} (ADR 0039, 2026-10-10): the state of the rotation
+ * of the tenant vault root, and a pass on demand. PLATFORM administrator only
+ * ({@link RbacService#isPlatformAdministrator()}): the root covers all tenants; a
+ * Tenant Administrator gets 403 like a member. No value, neither cleartext nor sealed, is returned:
+ * root identifiers and counts.
  */
 @Configuration
 public class SecretsRotationRoutes {

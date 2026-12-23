@@ -1,5 +1,5 @@
 /* graal-corpus
    exit: 2
-   error: attendu
+   error: expected
 */
 data a; x = (1 + ; run;

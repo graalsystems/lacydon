@@ -32,7 +32,7 @@ class LiquibaseReflectionHintsTest {
 
     @Test
     void everyOverloadOfAReflectiveSetterIsInvocable() {
-        // Les DEUX surcharges : le binaire du tour 18 a pris celle que l'agent n'avait pas vue (2026-11-07).
+        // BOTH overloads: the binary of round 18 took the one the agent had not seen (2026-11-07).
         Method[] setOnFail = Arrays.stream(PreconditionContainer.class.getMethods())
                 .filter(m -> m.getName().equals("setOnFail")).toArray(Method[]::new);
         assertThat(setOnFail).hasSizeGreaterThanOrEqualTo(2);

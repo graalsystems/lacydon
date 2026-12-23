@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * État MSW de l'aire **ML** : expériences et leurs runs (métriques, paramètres), registre de modèles
- * (modèles, versions, étapes). Même principe que `db.ts` et `data-db.ts` : formes du contrat du
- * backend (`backend/protocol/src/main/resources/merged.yaml`), validées par
+ * MSW state of the **ML** area: experiments and their runs (metrics, parameters), model registry
+ * (models, versions, stages). Same principle as `db.ts` and `data-db.ts`: shapes of the backend
+ * contract (`backend/protocol/src/main/resources/merged.yaml`), validated by
  * `handlers.contract.test.ts`.
  *
- * Les noms reprennent la graine de la démo (`dev/seed/graal_seed/etapes.py`, `EtapeExperience`) :
- * expérience `previsions-conso` du projet de la démo, runs `regression-lineaire` (rmse 412,7 ;
- * r2 0,81) et `gradient-boosting` (rmse 358,2 ; r2 0,86), plus un troisième run EN COURS — l'acte 6
- * lance le troisième en direct. Le modèle `conso-temperature` a deux versions, dont une en
- * production (convention `metadata.stage` de `features/ml/models/model-stage.ts`).
+ * The names follow the demo seed (`dev/seed/graal_seed/steps.py`, `ExperimentStep`):
+ * experiment `previsions-conso` of the demo project, runs `regression-lineaire` (rmse 412.7;
+ * r2 0.81) and `gradient-boosting` (rmse 358.2; r2 0.86), plus a third run IN PROGRESS — act 6
+ * launches the third live. The `conso-temperature` model has two versions, one of them in
+ * production (`metadata.stage` convention of `features/ml/models/model-stage.ts`).
  *
- * Trois formes suivent le BACKEND et non le contrat, parce que c'est ce que la console recevra ; les
- * écarts sont déclarés (et gardés) dans `handlers.contract.test.ts` :
- *   - `RunMetric.timestamp` en millisecondes (`RunMetric.java` : `Long timestamp`) ;
- *   - `RunParam.value` en chaîne (`RunParam.java` : `String value`) ;
- *   - `BlobMetadata.size` en nombre (`BlobMetadata.java` : `Long size`).
+ * Three shapes follow the BACKEND and not the contract, because that is what the console will receive; the
+ * deviations are declared (and kept) in `handlers.contract.test.ts`:
+ *   - `RunMetric.timestamp` in milliseconds (`RunMetric.java`: `Long timestamp`);
+ *   - `RunParam.value` as a string (`RunParam.java`: `String value`);
+ *   - `BlobMetadata.size` as a number (`BlobMetadata.java`: `Long size`).
  */
 import { NOW } from '@/features/design-lab/fixtures';
 import { applyPatch, EMPTY_TENANTS, MOCK_PROJECT_ID, page, type ContractPage } from './db';
 
-// --- formes du contrat ------------------------------------------------------
+// --- contract shapes ------------------------------------------------------
 
 export type MockExperiment = {
   id: string;
@@ -46,14 +46,14 @@ export type MockExperimentRun = {
   artifact_uri: string;
   labels?: Record<string, string>;
 };
-/** `timestamp` en millisecondes : forme du backend (écart déclaré). */
+/** `timestamp` in milliseconds: backend shape (declared deviation). */
 export type MockRunMetric = { key: string; value: number; step: number; timestamp: number };
-/** `value` en chaîne : forme du backend (écart déclaré). */
+/** `value` as a string: backend shape (declared deviation). */
 export type MockRunParam = { key: string; value: string };
 export type MockModel = {
   id: string;
   name: string;
-  /** Le projet du modèle (ADR 0042) : la création d'un endpoint ne propose que ceux de SON projet. */
+  /** The project of the model (ADR 0042): the creation of an endpoint offers only those of ITS project. */
   project_id?: string;
   description?: string;
   created: string;
@@ -69,7 +69,7 @@ export type MockModelVersion = {
   updated: string;
   metadata?: Record<string, unknown>;
 };
-/** `BlobMetadata` : `size` en nombre, forme du backend (écart déclaré). */
+/** `BlobMetadata`: `size` as a number, backend shape (declared deviation). */
 export type MockBlobMetadata = {
   key: string;
   filename: string;
@@ -96,17 +96,17 @@ function seedExperiments(): MockExperiment[] {
     {
       id: MOCK_EXPERIMENT_ID,
       name: 'previsions-conso',
-      description: 'Régression : consommation régionale en fonction de la température (thermosensibilité).',
+      description: 'Regression: regional consumption as a function of temperature (thermal sensitivity).',
       owner: OWNER,
       project_id: MOCK_PROJECT_ID,
       created: at(-12 * DAY),
       updated: at(-4 * MINUTE),
-      labels: { domaine: 'energie', acte: '6' },
+      labels: { domain: 'energie', act: '6' },
     },
     {
       id: 'exp_detection_anomalies',
       name: 'detection-anomalies',
-      description: 'Compteurs dont la courbe de charge s’écarte du profil attendu.',
+      description: 'Meters whose load curve departs from the expected profile.',
       owner: 'Yanis Benali',
       project_id: MOCK_PROJECT_ID,
       created: at(-3 * DAY),
@@ -123,12 +123,12 @@ type RunSeed = {
   durationMs?: number;
   description: string;
   params: Record<string, string>;
-  /** Pas (itérations) et courbes : `rmse`, `r2`, `mae` en fonction du pas. */
+  /** Steps (iterations) and curves: `rmse`, `r2`, `mae` as a function of the step. */
   steps: number[];
   curve: (progress: number) => { rmse: number; r2: number; mae: number };
 };
 
-/** Une courbe d'apprentissage qui converge vers `end` : valeur = end + (start − end) · (1 − p)². */
+/** A learning curve that converges to `end`: value = end + (start − end) · (1 − p)². */
 const converge = (start: number, end: number, progress: number) =>
   Number((end + (start - end) * (1 - progress) ** 2).toFixed(4));
 
@@ -139,9 +139,9 @@ const RUN_SEEDS: RunSeed[] = [
     status: 'FINISHED',
     startOffset: -2 * DAY,
     durationMs: 38_000,
-    description: 'Run seedé : LinearRegression sur la température moyenne.',
-    params: { modele: 'LinearRegression', features: 'tmoy', fit_intercept: 'true' },
-    // Un modèle linéaire n'itère pas : un seul point par métrique, au pas 0 (comme la graine).
+    description: 'Seeded run: LinearRegression on the average temperature.',
+    params: { modelName: 'LinearRegression', features: 'tmoy', fit_intercept: 'true' },
+    // A linear model does not iterate: a single point per metric, at step 0 (like the seed).
     steps: [0],
     curve: () => ({ rmse: 412.7, r2: 0.81, mae: 318.6 }),
   },
@@ -151,9 +151,9 @@ const RUN_SEEDS: RunSeed[] = [
     status: 'FINISHED',
     startOffset: -1 * DAY,
     durationMs: 44_000,
-    description: 'Run seedé : GradientBoosting sur tmoy, tmin et tmax.',
+    description: 'Seeded run: GradientBoosting on tmoy, tmin and tmax.',
     params: {
-      modele: 'GradientBoostingRegressor',
+      modelName: 'GradientBoostingRegressor',
       features: 'tmoy,tmin,tmax',
       n_estimators: '200',
       learning_rate: '0.05',
@@ -171,14 +171,14 @@ const RUN_SEEDS: RunSeed[] = [
     name: 'random-forest',
     status: 'RUNNING',
     startOffset: -4 * MINUTE,
-    description: 'Lancé en direct pendant l’acte 6.',
+    description: 'Launched live during act 6.',
     params: {
-      modele: 'RandomForestRegressor',
+      modelName: 'RandomForestRegressor',
       features: 'tmoy,tmin,tmax',
       n_estimators: '300',
       max_depth: '8',
     },
-    // En cours : 6 points sur les 12 attendus (300 arbres, un point tous les 25).
+    // In progress: 6 points out of the 12 expected (300 trees, one point every 25).
     steps: [25, 50, 75, 100, 125, 150],
     curve: (p) => ({
       rmse: converge(452.3, 371.9, p),
@@ -189,8 +189,8 @@ const RUN_SEEDS: RunSeed[] = [
 ];
 
 /**
- * Origine des temps d'un run : l'horloge figée des captures (`NOW`), sauf pour le run EN COURS,
- * daté de l'horloge réelle — sinon il afficherait « en cours depuis 4 jours » dès le lendemain.
+ * Time origin of a run: the frozen clock of the screenshots (`NOW`), except for the run IN PROGRESS,
+ * dated from the real clock — otherwise it would show "running for 4 days" from the next day.
  */
 const originOf = (seed: RunSeed) => (seed.status === 'RUNNING' ? Date.now() : NOW.getTime());
 const stamp = (seed: RunSeed, offsetMs: number) => new Date(originOf(seed) + offsetMs).toISOString();
@@ -215,7 +215,7 @@ function seedMetrics(): Record<string, MockRunMetric[]> {
   return Object.fromEntries(
     RUN_SEEDS.map((seed) => {
       const last = seed.steps.at(-1) ?? 0;
-      // Le run en cours n'est qu'à mi-parcours de sa courbe (150 arbres sur 300).
+      // The running run is only halfway through its curve (150 trees out of 300).
       const horizon = seed.status === 'RUNNING' ? last * 2 : last;
       const points = seed.steps.flatMap((step, index) => {
         const values = seed.curve(horizon === 0 ? 1 : step / horizon);
@@ -239,15 +239,15 @@ function seedModels(): MockModel[] {
       id: MOCK_MODEL_ID,
       name: 'conso-temperature',
       project_id: MOCK_PROJECT_ID,
-      description: 'Consommation régionale en fonction de la température — sert les prévisions J+1.',
+      description: 'Regional consumption as a function of temperature — serves the D+1 forecasts.',
       created: at(-20 * DAY),
       updated: at(-1 * DAY + 2 * MINUTE),
-      labels: { domaine: 'energie' },
+      labels: { domain: 'energie' },
     },
     {
       id: 'mdl_anomalies',
-      name: 'detection-anomalies-compteurs',
-      description: 'Isolation Forest sur les courbes de charge des compteurs.',
+      name: 'detection-anomalies-counters',
+      description: 'Isolation Forest on meter load curves.',
       created: at(-3 * DAY),
       updated: at(-3 * DAY),
     },
@@ -285,7 +285,7 @@ function seedVersions(): Record<string, MockModelVersion[]> {
         'run_reglin',
         'Archived',
         -2 * DAY + 2 * MINUTE,
-        'Régression linéaire, température moyenne seule.',
+        'Linear regression, average temperature only.',
       ),
       versionOf(
         'mv_conso_2',
@@ -293,7 +293,7 @@ function seedVersions(): Record<string, MockModelVersion[]> {
         'run_gbr',
         'Production',
         -1 * DAY + 2 * MINUTE,
-        'Gradient boosting sur tmoy, tmin et tmax.',
+        'Gradient boosting on tmoy, tmin and tmax.',
       ),
     ],
     mdl_anomalies: [],
@@ -340,7 +340,7 @@ function patched<T extends { updated?: string; update?: string }>(entry: T, oper
 }
 
 export const mlDb = {
-  // --- expériences -----------------------------------------------------------
+  // --- experiments -----------------------------------------------------------
   experiments: (projectId: string, pageNumber: number, size: number): ContractPage<MockExperiment> =>
     page(
       state.experiments.filter((experiment) => experiment.project_id === projectId),
@@ -374,13 +374,13 @@ export const mlDb = {
       delete state.params[runId];
     }
   },
-  /** `getExperimentMetrics` : les points de tous les runs — SANS le run d'origine (le contrat n'en a pas). */
+  /** `getExperimentMetrics`: the points of all runs — WITHOUT the source run (the contract has none). */
   experimentMetrics: (experiment: MockExperiment): MockRunMetric[] =>
     state.runs
       .filter((run) => run.experiment_id === experiment.id)
       .flatMap((run) => state.metrics[run.id] ?? []),
 
-  // --- runs d'expérience -----------------------------------------------------
+  // --- experiment runs -------------------------------------------------------
   runs: (experiment: MockExperiment, pageNumber: number, size: number): ContractPage<MockExperimentRun> =>
     page(
       state.runs
@@ -399,7 +399,7 @@ export const mlDb = {
   runMetrics: (run: MockExperimentRun): MockRunMetric[] => state.metrics[run.id] ?? [],
   runParams: (run: MockExperimentRun): MockRunParam[] => state.params[run.id] ?? [],
 
-  // --- registre de modèles ---------------------------------------------------
+  // --- model registry --------------------------------------------------------
   models: (tenant: string | null, pageNumber: number, size: number, name?: string | null) =>
     page(
       empty(tenant) ? [] : state.models.filter((model) => !name || model.name.includes(name)),
@@ -452,7 +452,7 @@ export const mlDb = {
   deleteVersion: (model: MockModel, version: MockModelVersion) => {
     state.versions[model.id] = (state.versions[model.id] ?? []).filter((entry) => entry.id !== version.id);
   },
-  /** Métadonnées de l'artefact d'une version (`findModelVersionMetadata`) : un pickle scikit-learn. */
+  /** Metadata of a version's artifact (`findModelVersionMetadata`): a scikit-learn pickle. */
   versionMetadata: (model: MockModel, version: MockModelVersion): MockBlobMetadata => ({
     key: `models/${model.id}/${version.name}/model.pkl`,
     filename: 'model.pkl',

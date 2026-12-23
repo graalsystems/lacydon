@@ -20,17 +20,17 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * L'état, EN MÉMOIRE, d'une application YARN en mode réparti (ADR 0054, phase 2) : ce que le
- * ResourceManager émulé sait d'elle. Un redémarrage du pont fait échouer les applications en cours (comme un
- * ResourceManager sans magasin d'état) ; graal garde le run, qui finit en échec.
+ * The IN-MEMORY state of a YARN application in distributed mode (ADR 0054, phase 2): what the
+ * emulated ResourceManager knows about it. A restart of the bridge makes the running applications fail (like a
+ * ResourceManager without a state store); graal keeps the run, which ends in failure.
  *
- * <p>Chaque conteneur YARN est un POD du run (un NodeManager émulé, {@link NodeManagerShim}, par pod) : le pod
- * {@code am} (le pod principal du run) porte l'ApplicationMaster ; les pods {@code c<N>} sont créés par
- * graal-api à la demande de l'ordonnanceur émulé, un par conteneur demandé.</p>
+ * <p>Each YARN container is a POD of the run (one emulated NodeManager, {@link NodeManagerShim}, per pod): the
+ * {@code am} pod (the main pod of the run) carries the ApplicationMaster; the {@code c<N>} pods are created by
+ * graal-api at the request of the emulated scheduler, one per requested container.</p>
  */
 final class YarnApp {
 
-    /** Un NodeManager émulé enregistré : un pod du run. */
+    /** A registered emulated NodeManager: a pod of the run. */
     static final class Node {
         final String slot;
         final String host;
@@ -55,7 +55,7 @@ final class YarnApp {
         }
     }
 
-    /** La forme d'une demande de conteneur : priorité et capacité. */
+    /** The shape of a container request: priority and capability. */
     static final class Ask {
         final int priority;
         final long memoryMb;
@@ -102,18 +102,18 @@ final class YarnApp {
     final AtomicInteger responseId = new AtomicInteger();
 
     final Map<String, Node> nodes = new ConcurrentHashMap<>();
-    /** Les slots demandés à graal-api et pas encore enregistrés, avec la forme pour laquelle ils l'ont été. */
+    /** The slots requested from graal-api and not yet registered, with the shape they were requested for. */
     final Map<String, Ask> pendingSlots = new ConcurrentHashMap<>();
-    /** La forme pour laquelle chaque slot (pod) a été demandé. */
+    /** The shape each slot (pod) was requested for. */
     final Map<String, Ask> slotAsk = new ConcurrentHashMap<>();
-    /** Les demandes en cours, « * » seulement (la localité n'a pas de sens : un pod par conteneur). */
+    /** The pending requests, "*" only (locality is meaningless: one pod per container). */
     final Map<Ask, Integer> asks = new LinkedHashMap<>();
     final List<ContainerStatus> completed = new ArrayList<>();
     final Map<ContainerId, Node> containerNodes = new ConcurrentHashMap<>();
 
     volatile boolean amLaunched;
     volatile boolean amRegistered;
-    /** Relue après un redémarrage du pont : l'ApplicationMaster doit se réenregistrer et redemander ses conteneurs. */
+    /** Reread after a restart of the bridge: the ApplicationMaster must re-register and request its containers again. */
     volatile boolean resync;
     volatile boolean finished;
     volatile FinalApplicationStatus finalStatus = FinalApplicationStatus.UNDEFINED;

@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tables de faits Parquet (`corpus_documents`, `corpus_permissions`, `corpus_rejections`, `corpus_runs`).
+"""Parquet fact tables (`corpus_documents`, `corpus_permissions`, `corpus_rejections`, `corpus_runs`).
 
-Elles servent à profiler le corpus en SQL (DuckDB, Trino) et à rendre compte des exécutions. Elles
-sont publiées, en ajout seulement, par `dlt` (destination `filesystem`, format Parquet) sous
-`<stockage>/tables/corpus/<table>/` : la trace de dlt de la plateforme (ADR 0110) les compte et les
-rattache au lignage du run.
+They are used to profile the corpus in SQL (DuckDB, Trino) and to report on the runs. They
+are published, append only, by `dlt` (`filesystem` destination, Parquet format) under
+`<storage>/tables/corpus/<table>/`: the platform's dlt trace (ADR 0110) counts them and
+attaches them to the run lineage.
 
-**Les manifestes, pas ces tables, sont la vérité.** Une publication qui échoue est journalisée et
-signalée dans le résumé (`tables_published: false`) ; elle ne fait jamais échouer l'étape.
-Si dlt ne pouvait pas écrire, `publish_with_pyarrow` écrit les mêmes tables en Parquet à la main.
+**The manifests, not these tables, are the truth.** A publication that fails is logged and
+reported in the summary (`tables_published: false`); it never makes the step fail.
+If dlt could not write, `publish_with_pyarrow` writes the same tables to Parquet by hand.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ def _flat(value: Any) -> Any:
 
 
 class Facts:
-    """Collecte les lignes d'une étape puis les publie une fois."""
+    """Collects the rows of a step then publishes them once."""
 
     def __init__(self, rt: Runtime, stage: str) -> None:
         self.rt = rt
@@ -113,7 +113,7 @@ class Facts:
         try:
             self._publish_dlt(rows)
             return True
-        except Exception as err:  # noqa: BLE001 - la publication ne fait jamais échouer l'étape
+        except Exception as err:  # noqa: BLE001 - publishing never makes the step fail
             log_event("tables_failed", error=f"{type(err).__name__}: {err}")
             return False
 
@@ -138,11 +138,11 @@ class Facts:
         ]
         info = pipeline.run(resources, loader_file_format="parquet")
         if info.has_failed_jobs:
-            raise RuntimeError("dlt : tâches de chargement en échec")
+            raise RuntimeError("dlt: load jobs failed")
 
 
 def _credentials(s: Any) -> Any:
-    """Identifiants S3 de la liaison (les mêmes que ceux du stockage) ; rien pour `file://`."""
+    """S3 credentials of the binding (the same as the storage's); nothing for `file://`."""
     opts = s.storage_options
     if "key" not in opts:
         return None

@@ -31,7 +31,7 @@ import java.util.List;
 
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
-/** Le glossaire métier ({@code s_meta.glossary_term}, 2026-10-19). Synonymes en JSON dans une colonne TEXT. */
+/** The business glossary ({@code s_meta.glossary_term}, 2026-10-19). Synonyms as JSON in a TEXT column. */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class R2DbcGlossaryRepositoryAdapterImpl implements GlossaryRepositoryAdapter {

@@ -67,9 +67,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @EnabledIfEnvironmentVariable(named = "GRAAL_TEST_K3D_KDC_SCHEDULER_KUBECONFIG", matches = ".+")
 class ManagedKdcK3dLiveTest {
 
-    static final String REALM = "KDC-PREUVE.GRAAL";
-    static final String SERVICE = "hive/hms.preuve.svc.cluster.local";
-    private static final String ADDED = "HTTP/added.preuve.svc.cluster.local";
+    static final String REALM = "KDC-PROOF.GRAAL";
+    static final String SERVICE = "hive/hms.proof.svc.cluster.local";
+    private static final String ADDED = "HTTP/added.proof.svc.cluster.local";
 
     static String env(String name) {
         return System.getenv(name);
@@ -92,7 +92,7 @@ class ManagedKdcK3dLiveTest {
     }
 
     @Test
-    @DisplayName("k3d : KDC géré sous le Role graal-scheduler — kinit d'un run, NetworkPolicy, ajout sans coupure, rotation, démontage")
+    @DisplayName("k3d: managed KDC under the graal-scheduler Role — kinit from a run, NetworkPolicy, non-disruptive addition, rotation, teardown")
     @SuppressWarnings("unchecked")
     void managedKdcOnK3d() throws Exception {
         String namespace = env("GRAAL_TEST_K3D_KDC_NAMESPACE");
@@ -113,8 +113,8 @@ class ManagedKdcK3dLiveTest {
             Mockito.when(infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("k3d-kdc"))).thenReturn(Mono.just(infrastructure));
             NamespaceUtils namespaces = new NamespaceUtils();
             namespaces.setRunNamespace(runNamespace);
-            // Lot KG2c : la « plateforme » est le namespace des runs simulé — un pod `app: graal-api` y joue graal-api,
-            // qui relaie le KKDCP en TCP vers le Service du KDC (KubernetesManagedKdcSchedulerAdapter#relayAddress).
+            // Lot KG2c: the "platform" is the mock run namespace — an `app: graal-api` pod plays graal-api there,
+            // and relays the KKDCP over TCP to the KDC's Service (KubernetesManagedKdcSchedulerAdapter#relayAddress).
             Mockito.when(factory.isPlatformCluster(ArgumentMatchers.any())).thenReturn(true);
             KubernetesManagedKdcSchedulerAdapter adapter = new KubernetesManagedKdcSchedulerAdapter(factory,
                     new FreemarkerRenderer(java.util.Optional.empty()), infrastructures, namespaces,
@@ -143,11 +143,11 @@ class ManagedKdcK3dLiveTest {
             try {
                 boolean ready = adapter.awaitPrincipals(tenant, kdc, principals, Duration.ofMinutes(3)).block(Duration.ofMinutes(4));
                 if (!ready) {
-                    log.error("k3d : KDC pas prêt : {}", diagnose(namespace, name));
+                    log.error("k3d: KDC not ready: {}", diagnose(namespace, name));
                 }
                 assertThat(ready).isTrue();
                 assertThat(adapter.describe(tenant, kdc).block(Duration.ofSeconds(30)).getState()).isEqualTo(ManagedKdc.RUNNING);
-                log.info("k3d : KDC {} prêt en {} s ({})", name, Duration.between(start, Instant.now()).toSeconds(), host);
+                log.info("k3d: KDC {} ready in {} s ({})", name, Duration.between(start, Instant.now()).toSeconds(), host);
 
                 // The keytabs, from Java (KdcKeys), handed to the client pods as environment (throw-away namespaces and root).
                 Map<String, String> keytabs = Map.of(
@@ -162,8 +162,8 @@ class ManagedKdcK3dLiveTest {
                 String sameNsRun = clientPod(admin, namespace, "kdc-run-here", Map.of("tenant_id", tenant.getId(), "graal.systems/run-id", "r3"), host, keytabs);
                 String member = clientPod(admin, namespace, "kdc-member", Map.of("tenant_id", tenant.getId(), KubernetesManagedKdcSchedulerAdapter.CLIENT_LABEL, name), host, keytabs);
                 String bare = clientPod(admin, namespace, "kdc-bare", Map.of("tenant_id", tenant.getId()), host, keytabs);
-                // Lot KG2c : graal-api (pod `app: graal-api` du namespace de la plateforme) joint le KDC en TCP — le chemin du
-                // relais KKDCP ; la même étiquette dans un AUTRE namespace ne passe pas.
+                // Lot KG2c: graal-api (`app: graal-api` pod of the platform namespace) reaches the KDC over TCP — the path of the
+                // KKDCP relay; the same label in ANOTHER namespace does not get through.
                 String api = clientPod(admin, runNamespace, "kdc-graal-api", Map.of("app", "graal-api"), host, keytabs);
                 String fakeApi = clientPod(admin, namespace, "kdc-fake-api", Map.of("app", "graal-api"), host, keytabs);
                 clients.addAll(List.of(runNamespace + "/" + runA, runNamespace + "/" + runB, namespace + "/" + sameNsRun, namespace + "/" + member, namespace + "/" + bare,
@@ -173,31 +173,31 @@ class ManagedKdcK3dLiveTest {
                 }
                 String kinit = "for i in 1 2 3 4 5 6 7 8; do if timeout 6 kinit -k -t /tmp/run.keytab " + run + "@" + REALM + " 2>/tmp/err; then echo KINIT_OK; exit 0; fi; sleep 3; done; echo KINIT_KO; tail -1 /tmp/err; exit 1";
                 Exec a = exec(admin, runNamespace, runA, kinit + "");
-                assertThat(a.output()).as("run du locataire (namespace des runs)").contains("KINIT_OK");
+                assertThat(a.output()).as("tenant run (runs namespace)").contains("KINIT_OK");
                 Exec ticket = exec(admin, runNamespace, runA, "kvno -k /tmp/svc1.keytab " + SERVICE + "@" + REALM);
                 assertThat(ticket.exit()).as(ticket.output()).isZero();
                 assertThat(ticket.output()).contains("kvno = 1").contains("keytab entry valid");
-                log.info("k3d : run du locataire (namespace {}) : kinit -k -t (keytab de KdcKeys) puis ticket de service vérifié par sa keytab", runNamespace);
-                assertThat(exec(admin, namespace, sameNsRun, kinit).output()).as("run du locataire dans le namespace du KDC").contains("KINIT_OK");
-                assertThat(exec(admin, namespace, member, kinit).output()).as("pod membre").contains("KINIT_OK");
+                log.info("k3d: tenant run (namespace {}): kinit -k -t (keytab from KdcKeys) then service ticket verified with its keytab", runNamespace);
+                assertThat(exec(admin, namespace, sameNsRun, kinit).output()).as("tenant run in the KDC namespace").contains("KINIT_OK");
+                assertThat(exec(admin, namespace, member, kinit).output()).as("pod member").contains("KINIT_OK");
                 String blocked = kinit.replace("1 2 3 4 5 6 7 8", "1 2 3");
                 Exec other = exec(admin, runNamespace, runB, blocked);
-                assertThat(other.output()).as("run d'un AUTRE locataire").contains("KINIT_KO").doesNotContain("KINIT_OK");
+                assertThat(other.output()).as("run of ANOTHER tenant").contains("KINIT_KO").doesNotContain("KINIT_OK");
                 Exec unlabelled = exec(admin, namespace, bare, blocked);
-                assertThat(unlabelled.output()).as("pod du locataire sans run-id ni label client").contains("KINIT_KO").doesNotContain("KINIT_OK");
+                assertThat(unlabelled.output()).as("tenant pod without run-id or client label").contains("KINIT_KO").doesNotContain("KINIT_OK");
                 ManagedKdcSchedulerAdapter.KdcAddress relay = adapter.relayAddress(tenant, kdc).block(Duration.ofSeconds(30));
                 assertThat(relay).isEqualTo(new ManagedKdcSchedulerAdapter.KdcAddress(host, 88));
-                assertThat(exec(admin, runNamespace, api, kinit).output()).as("graal-api (namespace de la plateforme), TCP : le relais KKDCP").contains("KINIT_OK");
+                assertThat(exec(admin, runNamespace, api, kinit).output()).as("graal-api (platform namespace), TCP: the KKDCP relay").contains("KINIT_OK");
                 Exec impostor = exec(admin, namespace, fakeApi, blocked);
-                assertThat(impostor.output()).as("app: graal-api hors du namespace de la plateforme").contains("KINIT_KO").doesNotContain("KINIT_OK");
+                assertThat(impostor.output()).as("app: graal-api outside the platform namespace").contains("KINIT_KO").doesNotContain("KINIT_OK");
                 Mockito.when(factory.isPlatformCluster(ArgumentMatchers.any())).thenReturn(false);
-                assertThat(adapter.relayAddress(tenant, kdc).blockOptional(Duration.ofSeconds(30))).as("un autre cluster : pas de relais").isEmpty();
+                assertThat(adapter.relayAddress(tenant, kdc).blockOptional(Duration.ofSeconds(30))).as("another cluster: no relay").isEmpty();
                 Mockito.when(factory.isPlatformCluster(ArgumentMatchers.any())).thenReturn(true);
-                log.info("k3d : relais KKDCP : adresse {}:{} ; pod graal-api → kinit TCP ok ; même étiquette hors plateforme → {}",
+                log.info("k3d: KKDCP relay: address {}:{}; graal-api pod → kinit TCP ok; same label outside the platform → {}",
                         relay.host(), relay.port(), lastLine(impostor.output()));
                 assertThat(exec(admin, runNamespace, runA, "timeout 6 kinit -k -t /tmp/foreign.keytab " + run + "@" + REALM).exit())
-                        .as("keytab d'une autre clé racine").isNotZero();
-                log.info("k3d : NetworkPolicy : run du locataire (namespace des runs, namespace du KDC), membre → kinit ; autre locataire, pod sans label → bloqués ({} / {})",
+                        .as("keytab from another root key").isNotZero();
+                log.info("k3d: NetworkPolicy: tenant run (runs namespace, KDC namespace), member → kinit; other tenant, pod without label → blocked ({} / {})",
                         lastLine(other.output()), lastLine(unlabelled.output()));
 
                 // 2. A principal added: rollout without outage, the TGT issued before is honoured by the new pod.
@@ -209,15 +209,15 @@ class ManagedKdcK3dLiveTest {
                 Instant patched = Instant.now();
                 adapter.updatePrincipals(tenant, kdc, principals).block(Duration.ofSeconds(30));
                 assertThat(adapter.awaitPrincipals(tenant, kdc, principals, Duration.ofSeconds(60)).block(Duration.ofSeconds(90))).isTrue();
-                log.info("k3d : ajout d'un principal : rollout prêt en {} s", Duration.between(patched, Instant.now()).toSeconds());
+                log.info("k3d: adding a principal: rollout ready in {} s", Duration.between(patched, Instant.now()).toSeconds());
                 // the old pod answers through its preStop (5 s) then stops: the loop must cover that too
                 TimeUnit.SECONDS.sleep(10);
                 Exec loop = exec(admin, runNamespace, runA, "sort /tmp/loop.log | uniq -c");
-                log.info("k3d : TGS pendant le rollout, avec le TGT d'avant : {}", loop.output().replace('\n', ' ').trim());
+                log.info("k3d: TGS during the rollout, with the earlier TGT: {}", loop.output().replace('\n', ' ').trim());
                 assertThat(loop.output()).contains("ok").doesNotContain("ko");
                 Exec added = exec(admin, runNamespace, runA, "cp /tmp/tgt /tmp/cc-added && KRB5CCNAME=FILE:/tmp/cc-added kvno " + ADDED + "@" + REALM);
                 assertThat(added.exit()).as(added.output()).isZero();
-                log.info("k3d : le TGT d'avant le rollout obtient un ticket pour le principal ajouté (servi par le nouveau pod)");
+                log.info("k3d: the TGT from before the rollout gets a ticket for the added principal (served by the new pod)");
 
                 // 3. Rotation: kvno 2, the old keytab is refused, the new one accepted.
                 principals.removeIf(p -> p.getName().equals(SERVICE));
@@ -225,24 +225,24 @@ class ManagedKdcK3dLiveTest {
                 adapter.updatePrincipals(tenant, kdc, principals).block(Duration.ofSeconds(30));
                 assertThat(adapter.awaitPrincipals(tenant, kdc, principals, Duration.ofSeconds(60)).block(Duration.ofSeconds(90))).isTrue();
                 Exec old = exec(admin, runNamespace, runA, "KRB5CCNAME=FILE:/tmp/cc-old timeout 6 kinit -k -t /tmp/svc1.keytab " + SERVICE + "@" + REALM);
-                assertThat(old.exit()).as("ancienne keytab : " + old.output()).isNotZero();
+                assertThat(old.exit()).as("old keytab: " + old.output()).isNotZero();
                 Exec fresh = exec(admin, runNamespace, runA, "KRB5CCNAME=FILE:/tmp/cc-new timeout 6 kinit -k -t /tmp/svc2.keytab " + SERVICE + "@" + REALM
                         + " && kinit -k -t /tmp/run.keytab " + run + "@" + REALM + " && kvno -k /tmp/svc2.keytab " + SERVICE + "@" + REALM);
                 assertThat(fresh.exit()).as(fresh.output()).isZero();
                 assertThat(fresh.output()).contains("kvno = 2").contains("keytab entry valid");
-                log.info("k3d : rotation : keytab kvno 1 refusée ({}), keytab kvno 2 acceptée", lastLine(old.output()));
+                log.info("k3d: rotation: keytab kvno 1 refused ({}), keytab kvno 2 accepted", lastLine(old.output()));
 
-                // 3bis. Lot KG2b : sso_users (PKINIT dans le pod) puis un principal d'UTILISATEUR ajouté — deux rollouts, chacun
-                // sans TGS refusé (même boucle qu'en 2) ; puis le certificat de 5 min de KdcPkinit et le krb5.conf rendu
-                // par graal (KerberosUserSso, celui de GET /kerberos/kdc/me/client-config) donnent un TGT alice@REALM
-                // depuis un pod du locataire, et ce TGT obtient un ticket de service.
+                // 3bis. Lot KG2b: sso_users (PKINIT in the pod) then a USER principal added — two rollouts, each
+                // without a refused TGS (same loop as in 2); then the 5 min certificate of KdcPkinit and the krb5.conf rendered
+                // by graal (KerberosUserSso, that of GET /kerberos/kdc/me/client-config) give an alice@REALM TGT
+                // from a tenant pod, and that TGT obtains a service ticket.
                 kdc.setSsoUsers(true);
-                assertThat(tgsDuringRollout(admin, runNamespace, runA, run, adapter, tenant, kdc, principals, "PKINIT activé")).doesNotContain("ko");
+                assertThat(tgsDuringRollout(admin, runNamespace, runA, run, adapter, tenant, kdc, principals, "PKINIT enabled")).doesNotContain("ko");
                 ManagedKdcPrincipal alice = principal("alice", 1);
                 alice.setKind(ManagedKdcPrincipal.USER);
                 alice.setUserSubject("sub-alice");
                 principals.add(alice);
-                assertThat(tgsDuringRollout(admin, runNamespace, runA, run, adapter, tenant, kdc, principals, "utilisateur ajouté")).doesNotContain("ko");
+                assertThat(tgsDuringRollout(admin, runNamespace, runA, run, adapter, tenant, kdc, principals, "user added")).doesNotContain("ko");
                 java.security.KeyPairGenerator generator = java.security.KeyPairGenerator.getInstance("EC");
                 generator.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
                 java.security.KeyPair keys = generator.generateKeyPair();
@@ -263,46 +263,46 @@ class ManagedKdcK3dLiveTest {
                 assertThat(sso.exit()).as(sso.output()).isZero();
                 assertThat(sso.output()).contains("Default principal: alice@" + REALM).contains("krbtgt/" + REALM + "@" + REALM)
                         .contains(ADDED + "@" + REALM + ": kvno = 1");
-                log.info("k3d : KG2b : certificat PKINIT de 5 min + krb5.conf rendu par graal → TGT alice@{} puis ticket de service ({})", REALM, ADDED);
+                log.info("k3d: KG2b: 5 min PKINIT certificate + krb5.conf rendered by graal → TGT alice@{} then service ticket ({})", REALM, ADDED);
 
-                // 4. Le VRAI gabarit de job (job.yaml.ftl, lot K1) : init-container kinit + sidecar natif krb5-renew, avec
-                // le krb5.conf du KDC géré (Krb5Conf : AES seul, tickets de 60 s ici) et la keytab de KdcKeys dans le Secret
-                // du run. Le conteneur principal lit le cache EN LECTURE SEULE et demande un ticket de service toutes les
-                // 10 s pendant 150 s, plus de deux vies du ticket : le sidecar l'a renouvelé ; la keytab n'est pas dans
-                // le conteneur du run ; le sidecar n'empêche pas la fin du pod.
+                // 4. The REAL job template (job.yaml.ftl, lot K1): kinit init container + native krb5-renew sidecar, with
+                // the managed KDC's krb5.conf (Krb5Conf: AES only, 60 s tickets here) and the keytab from KdcKeys in the run's
+                // Secret. The main container reads the cache READ-ONLY and requests a service ticket every
+                // 10 s for 150 s, more than two ticket lifetimes: the sidecar renewed it; the keytab is not in
+                // the run's container; the sidecar does not prevent the pod from ending.
                 TemplatePod renewed = runPodFromTheJobTemplate(admin, runNamespace, tenant, host, run,
-                        b64(KdcKeys.keytab(root, REALM, run, 1)), Duration.ofSeconds(60), 150, "kdc-run-gabarit");
-                log.info("k3d : K1 : pod du gabarit {} — kinit « {} » ; sidecar : {} ; TGT distincts vus par le conteneur principal : {} ; "
-                                + "kvno ok {} / ko {} ; sidecar sorti en {} ; pod terminé {} s après le conteneur principal",
+                        b64(KdcKeys.keytab(root, REALM, run, 1)), Duration.ofSeconds(60), 150, "kdc-run-template");
+                log.info("k3d: K1: pod from template {} — kinit '{}'; sidecar: {}; distinct TGTs seen by the main container: {}; "
+                                + "kvno ok {} / ko {}; sidecar exited with {}; pod finished {} s after the main container",
                         renewed.phase(), renewed.kinit().strip(), renewed.renew().strip().replace("\n", " | "), renewed.starts(),
                         renewed.kvnoOk(), renewed.kvnoKo(), renewed.renewExit(), renewed.completionSeconds());
-                log.info("k3d : K1 : keytab dans le conteneur du run (kubectl exec) : {} ; dans le sidecar : {}",
+                log.info("k3d: K1: keytab in the run container (kubectl exec): {}; in the sidecar: {}",
                         renewed.keytabInMain().strip().replace("\n", " | "), renewed.keytabInSidecar().strip().replace("\n", " | "));
                 assertThat(renewed.phase()).as(renewed.main() + renewed.kinit() + renewed.renew()).isEqualTo("Succeeded");
-                assertThat(renewed.main()).contains("Default principal: " + run + "@" + REALM).contains("ECRITURE refusee");
-                assertThat(renewed.starts()).as("plus de deux vies de 60 s : au moins trois TGT distincts").hasSizeGreaterThanOrEqualTo(3);
-                assertThat(renewed.kvnoKo()).as("aucun ticket de service refusé pendant les renouvellements").isZero();
+                assertThat(renewed.main()).contains("Default principal: " + run + "@" + REALM).contains("WRITE refused");
+                assertThat(renewed.starts()).as("more than two 60 s lifetimes: at least three distinct TGTs").hasSizeGreaterThanOrEqualTo(3);
+                assertThat(renewed.kvnoKo()).as("no service ticket refused during the renewals").isZero();
                 assertThat(renewed.kvnoOk()).isGreaterThanOrEqualTo(14);
-                assertThat(renewed.renew()).contains("ticket renouvelé pour " + run, "fin du run, keytab effacée");
+                assertThat(renewed.renew()).contains("ticket renewed for " + run, "end of run, keytab erased");
                 assertThat(renewed.renewExit()).isZero();
                 assertThat(renewed.keytabInMain()).contains("No such file or directory").doesNotContain("run.keytab")
                         .contains("ccache", "krb5.conf");
                 assertThat(renewed.keytabInSidecar()).contains("run.keytab");
 
-                // 5. Une erreur NOMMÉE : la keytab d'un autre kvno (clé que le KDC n'a pas) → kinit sort en 3, le pod
-                // échoue avant le conteneur principal, et le message de fin porte KERBEROS_KEY_MISMATCH.
+                // 5. A NAMED error: the keytab of another kvno (a key the KDC does not have) → kinit exits with 3, the pod
+                // fails before the main container, and the end message carries KERBEROS_KEY_MISMATCH.
                 TemplatePod refused = runPodFromTheJobTemplate(admin, runNamespace, tenant, host, run,
-                        b64(KdcKeys.keytab(root, REALM, run, 7)), Duration.ofSeconds(60), 5, "kdc-run-cle-fausse");
+                        b64(KdcKeys.keytab(root, REALM, run, 7)), Duration.ofSeconds(60), 5, "kdc-run-key-fausse");
                 java.util.Optional<KerberosRunFailures.Failure> failure = KerberosRunFailures.of(List.of(refused.pod()));
-                log.info("k3d : K1 : keytab au mauvais kvno → pod {}, raison nommée : {}", refused.phase(),
-                        failure.map(KerberosRunFailures.Failure::eventMessage).orElse("aucune"));
+                log.info("k3d: K1: keytab with the wrong kvno → pod {}, explicit reason: {}", refused.phase(),
+                        failure.map(KerberosRunFailures.Failure::eventMessage).orElse("none"));
                 assertThat(refused.phase()).isEqualTo("Failed");
                 assertThat(failure).hasValueSatisfying(f -> assertThat(f.code()).isEqualTo("KERBEROS_KEY_MISMATCH"));
                 assertThat(refused.pod().getStatus().getInitContainerStatuses().getFirst().getState().getTerminated().getExitCode()).isEqualTo(3);
                 assertThat(refused.main()).doesNotContain("TGT");
 
                 Exec top = runKubectl("top", "pod", "-n", namespace, "-l", "app=" + name, "--no-headers");
-                log.info("k3d : consommation du KDC (metrics-server) : {}", top.output().trim());
+                log.info("k3d: KDC consumption (metrics-server): {}", top.output().trim());
             } finally {
                 for (String c : clients) {
                     String[] parts = c.split("/");
@@ -310,31 +310,31 @@ class ManagedKdcK3dLiveTest {
                 }
                 adapter.delete(tenant, kdc).block(Duration.ofMinutes(1));
                 awaitGone(admin, namespace, name);
-                log.info("k3d : démontage : plus aucun objet {} dans {}", name, namespace);
+                log.info("k3d: teardown: no {} object left in {}", name, namespace);
             }
         }
     }
 
-    /** Ce que le pod du gabarit a montré : sortie du conteneur principal, tickets vus, keytab vue ou non, arrêt. */
+    /** What the template's pod showed: exit of the main container, tickets seen, keytab seen or not, stop. */
     record TemplatePod(String phase, String main, String kinit, String renew, java.util.Set<String> starts, int kvnoOk, int kvnoKo,
                        String keytabInMain, String keytabInSidecar, int renewExit, long completionSeconds, Pod pod) {
     }
 
     /**
-     * Un pod tiré du rendu RÉEL de {@code job.yaml.ftl} (modèle de {@link TemplateComplianceTest#model}, lot K1) : son
-     * init-container {@code kinit} et son sidecar NATIF {@code krb5-renew} tels quels (image de la boîte à outils
-     * remplacée par celle du KDC, qui porte kinit, klist et busybox), ses volumes {@code krb5*} en mémoire, le contexte de
-     * sécurité du pod, le montage EN LECTURE SEULE et les variables Kerberos du conteneur principal ; le Secret du run
-     * porte {@code keytab} (base64). Le {@code krb5.conf} demande des tickets de {@code lifetime} : le conteneur principal
-     * lit le cache et demande un ticket de service toutes les 10 s pendant {@code seconds} ; pendant ce temps, un
-     * {@code kubectl exec} cherche la keytab dans le conteneur principal (absente) et dans le sidecar (présente).
+     * A pod taken from the REAL rendering of {@code job.yaml.ftl} (model of {@link TemplateComplianceTest#model}, lot K1):
+     * its {@code kinit} init container and its NATIVE {@code krb5-renew} sidecar as is (toolbox image
+     * replaced by the KDC's, which carries kinit, klist and busybox), its in-memory {@code krb5*} volumes, the pod's
+     * security context, the READ-ONLY mount and the main container's Kerberos variables; the run's Secret
+     * carries {@code keytab} (base64). The {@code krb5.conf} requests tickets of {@code lifetime}: the main container
+     * reads the cache and requests a service ticket every 10 s for {@code seconds}; meanwhile, a
+     * {@code kubectl exec} looks for the keytab in the main container (absent) and in the sidecar (present).
      */
     @SuppressWarnings("unchecked")
     private static TemplatePod runPodFromTheJobTemplate(KubernetesClient admin, String namespace, Tenant tenant, String host, String run,
                                                         String keytab, Duration lifetime, int seconds, String podName) throws Exception {
         String secretName = podName + "-run-credentials";
         graal.systems.system.BashOptions bash = new graal.systems.system.BashOptions();
-        bash.setDockerImage("registry.example.com/graal-runtime/python:3.11"); // rendu seulement : les images du pod sont remplacées
+        bash.setDockerImage("registry.example.com/graal-runtime/python:3.11"); // rendering only: the pod's images are replaced
         bash.setLines(List.of("true"));
         bash.setInstanceType("Standard_General_G4_v1");
         Map<String, Object> model = TemplateComplianceTest.model(bash);
@@ -363,7 +363,7 @@ class ManagedKdcK3dLiveTest {
         String loop = "end=$(( $(date +%s) + " + seconds + " )); while [ $(date +%s) -lt $end ]; do "
                 + "echo \"TGT $(klist 2>&1 | grep -m1 ' krbtgt/')\"; "
                 + "if kvno -q " + SERVICE + "@" + REALM + " >/dev/null 2>&1; then echo KVNO ok; else echo KVNO ko; fi; sleep 10; done; "
-                + "klist | head -2; if touch /etc/graal-krb5/x 2>/dev/null; then echo ECRITURE possible; else echo ECRITURE refusee; fi";
+                + "klist | head -2; if touch /etc/graal-krb5/x 2>/dev/null; then echo WRITE possible; else echo WRITE refused; fi";
         Pod pod = new PodBuilder()
                 .withNewMetadata().withName(podName).withNamespace(namespace)
                 .withLabels(Map.of("tenant_id", tenant.getId(), "graal.systems/run-id", "r-" + podName)).endMetadata()
@@ -392,7 +392,7 @@ class ManagedKdcK3dLiveTest {
                 boolean mainRunning = p != null && p.getStatus() != null && p.getStatus().getContainerStatuses() != null
                         && p.getStatus().getContainerStatuses().stream().anyMatch(s -> s.getState() != null && s.getState().getRunning() != null);
                 if (mainRunning && keytabInMain.isEmpty()) {
-                    // La keytab : jamais dans le conteneur du run, ni par son volume ni par son chemin ; présente dans le sidecar.
+                    // The keytab: never in the run's container, neither by its volume nor by its path; present in the sidecar.
                     keytabInMain = runKubectl("-n", namespace, "exec", podName, "-c", "main", "--", "sh", "-c",
                             "ls -la /etc/graal-krb5; ls -la /krb5-keytab 2>&1; grep -c krb5-keytab /proc/mounts").output();
                     keytabInSidecar = runKubectl("-n", namespace, "exec", podName, "-c", "krb5-renew", "--", "sh", "-c",
@@ -445,7 +445,7 @@ class ManagedKdcK3dLiveTest {
         long seconds = Duration.between(patched, Instant.now()).toSeconds();
         TimeUnit.SECONDS.sleep(10);
         String counts = exec(admin, namespace, pod, "sort " + logFile + " | uniq -c").output().replace('\n', ' ').trim();
-        log.info("k3d : {} : rollout prêt en {} s, TGS pendant le rollout avec le TGT d'avant : {}", what, seconds, counts);
+        log.info("k3d: {}: rollout ready in {} s, TGS during the rollout with the earlier TGT: {}", what, seconds, counts);
         assertThat(counts).as(what).contains("ok");
         return counts;
     }

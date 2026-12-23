@@ -17,15 +17,15 @@ import java.util.regex.Pattern;
 /**
  * The envelope of the HTTPS KDC proxy (MS-KKDCP §2.2.2, lot KG2c, ADR 0114 addendum point 5): graal-api decodes THIS DER
  * structure and nothing else — the Kerberos message it carries stays opaque bytes, never parsed, except its FIRST octet
- * (revue du relais, 2026-11-27): {@code 0x6a} (AS-REQ, [APPLICATION 10]) or {@code 0x6c} (TGS-REQ, [APPLICATION 12]) only.
+ * (relay review, 2026-11-27): {@code 0x6a} (AS-REQ, [APPLICATION 10]) or {@code 0x6c} (TGS-REQ, [APPLICATION 12]) only.
  * krb5kdc (MIT) closes the TCP connection without a reply to any other message, which the relay would take for a
  * transport failure and try again ({@code TcpManagedKdcRelayAdapter}): two connections to the KDC per request, at will.
  * Checked here, with the envelope, so before any lookup of the {@code proxyId} (KG2c's order without an oracle).
- * Revue de DK1 (2026-12-06, ADR 0114 « un proxyId par utilisateur ») : of an AS-REQ, its {@code cname} and {@code realm} are
+ * DK1 review (2026-12-06, ADR 0114 "one proxyId per user"): of an AS-REQ, its {@code cname} and {@code realm} are
  * read too ({@link Request#asReqClient()}), AFTER the lookup and never as a 400 — the relay sends an AS-REQ only for the
  * user of the {@code proxyId}; anything it cannot read is the uniform 404. Second review of DK1 (2026-12-07): the types of
- * its {@code padata} too — an AS-REQ armored by FAST ({@code PA-FX-FAST}, type {@value #PA_FX_FAST}) is read as « no
- * client »: MIT replaces the outer request by the inner, ENCRYPTED one (RFC 6113 §5.4.2), whose {@code cname} graal cannot
+ * its {@code padata} too — an AS-REQ armored by FAST ({@code PA-FX-FAST}, type {@value #PA_FX_FAST}) is read as "no
+ * client": MIT replaces the outer request by the inner, ENCRYPTED one (RFC 6113 §5.4.2), whose {@code cname} graal cannot
  * read, so the outer {@code cname} proves nothing.
  *
  * <pre>
@@ -81,7 +81,7 @@ public final class KdcProxyMessage {
         }
 
         /**
-         * The client an AS-REQ names (revue de DK1, 2026-12-06): {@code req-body.cname} and {@code req-body.realm}, read in
+         * The client an AS-REQ names (DK1 review, 2026-12-06): {@code req-body.cname} and {@code req-body.realm}, read in
          * the DER and nothing else of the Kerberos message (RFC 4120 §5.4.1) but the TYPES of its {@code padata}. Empty for a
          * TGS-REQ, for an AS-REQ without {@code cname} or that this strict reading cannot follow, and for an AS-REQ whose
          * {@code padata} holds {@code PA-FX-FAST} (136, second review of DK1, 2026-12-07: the KDC would serve the client of
@@ -234,8 +234,8 @@ public final class KdcProxyMessage {
     /** The DER of the reply: {@code KDC-PROXY-MESSAGE} with {@code kerb-message} only (what MIT and Windows send back). */
     public static byte[] encodeReply(byte[] framedReply) {
         checkFraming(framedReply, MAX_REPLY, "the KDC reply");
-        byte[] octets = tlv(OCTET_STRING, framedReply);
-        return tlv(SEQUENCE, tlv(0xA0, octets));
+        byte[] byteArray = tlv(OCTET_STRING, framedReply);
+        return tlv(SEQUENCE, tlv(0xA0, byteArray));
     }
 
     /** The DER of a request (for the tests and a client of graal): {@code kerb-message} and {@code target-domain}. */
@@ -405,18 +405,18 @@ public final class KdcProxyMessage {
             } else if (first == 0x80) {
                 throw new Invalid("indefinite DER length");
             } else {
-                int octets = first & 0x7F;
-                if (octets > 3) {
+                int byteArray = first & 0x7F;
+                if (byteArray > 3) {
                     throw new Invalid("DER length too long");
                 }
-                if (this.end - this.position < octets) {
+                if (this.end - this.position < byteArray) {
                     throw new Invalid("truncated DER length");
                 }
                 if ((this.bytes[this.position] & 0xFF) == 0) {
                     throw new Invalid("DER length not minimal");
                 }
                 length = 0;
-                for (int i = 0; i < octets; i++) {
+                for (int i = 0; i < byteArray; i++) {
                     length = (length << 8) | (this.bytes[this.position++] & 0xFF);
                 }
                 if (length < 0x80) {

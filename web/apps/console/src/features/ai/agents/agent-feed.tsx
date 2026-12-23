@@ -43,7 +43,7 @@ function ModeIndicator({ mode }: { mode: FeedMode }) {
   );
 }
 
-/** Une ligne du fil : heure, agent, méthode et chemin, opération, issue de la gouvernance. */
+/** A line of the feed: time, agent, method and path, operation, governance outcome. */
 export function AgentEventRow({
   event,
   agents,
@@ -85,9 +85,9 @@ export function AgentEventRow({
 }
 
 /**
- * Fil d'activité EN DIRECT des agents d'un projet (SSE `GET /agent-activity/stream`, repli sur la
- * liste interrogée toutes les 5 s, `use-agent-feed.ts`). Un fil n'est pas un tableau : liste
- * chronologique, états des patterns.
+ * LIVE activity feed of a project's agents (SSE `GET /agent-activity/stream`, fallback to the
+ * list polled every 5 s, `use-agent-feed.ts`). A feed is not a table: chronological
+ * list, pattern states.
  */
 export function AgentFeed({
   tenantId,

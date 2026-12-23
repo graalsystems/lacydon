@@ -36,23 +36,24 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le modèle de droits des ressources de données instanciables (ADR 0096), dans le VRAI contexte, avec le
- * catalogue seedé par Liquibase ({@code iam-updates-1.9-ressources-donnees}) et dans un locataire ORDINAIRE
- * ({@code c7-locataire-a}, realm {@code c7-realm-a}) : aucun de ces jetons n'est administrateur de la
- * plateforme, un refus prouvé ici en est un.
+ * The permission model of instantiable data resources (ADR 0096), in the REAL context, with the
+ * catalog seeded by Liquibase ({@code iam-updates-1.9-ressources-donnees}) and in an ORDINARY tenant
+ * ({@code c7-tenant-a}, realm {@code c7-realm-a}): none of these tokens is a platform
+ * administrator, a refusal proven here is one.
  *
- * <p>Prouvé : le Data Engineer instancie et déclare flux, entrepôts, buckets et couches (201), en devient
- * propriétaire, sans lire ceux des autres ; le Tenant Privileged (claire sur dev) crée un flux ; le Tenant
- * Member ne crée rien (403, rien d'écrit) ; un Project Owner déclare une ressource EXTERNE rattachée à SON
- * projet mais ni une ressource gérée, ni une ressource hors projet, ni dans le projet d'un autre ; rattacher
- * exige {@code /project/edit} ; la création d'un bucket ne demande plus {@code /bucket/edit}, et la migration
- * a posé {@code /bucket/create} sur les rôles qui portaient {@code /bucket/edit}.</p>
+ * <p>Proven: the Data Engineer instantiates and declares streams, warehouses, buckets and layers (201),
+ * becomes their owner, without reading those of others; the Tenant Privileged (claire on dev) creates a
+ * stream; the Tenant Member creates nothing (403, nothing written); a Project Owner declares an EXTERNAL
+ * resource attached to THEIR project but neither a managed resource, nor a resource outside a project, nor in
+ * another's project; attaching requires {@code /project/edit}; creating a bucket no longer asks for {@code
+ * /bucket/edit}, and the migration set {@code /bucket/create} on the roles that carried {@code
+ * /bucket/edit}.</p>
  */
 class DataResourceRightsContextTest extends FullContextTest {
 
     static final String TENANT_A = FullContext.TENANT_A;
-    static final String PROJECT = "rd-projet";
-    static final String OTHER_PROJECT = "rd-projet-autre";
+    static final String PROJECT = "rd-project";
+    static final String OTHER_PROJECT = "rd-project-other";
     static final String STREAM_ALICE = "rd-stream-alice";
     static final String IDENTITY = FullContext.IDENTITY_A;
     static final String PROJECT_LABEL = "graal.systems/project";
@@ -72,29 +73,29 @@ class DataResourceRightsContextTest extends FullContextTest {
                         + "('rd-pown', '" + TENANT_A + "', 'sub-rd-pown', 'rd-pown', '***************', 'rd-pown@graal.test', false, now(), now()) "
                         + "on conflict do nothing",
                 "insert into s_system.project(id, tenant_id, name, description, scope, created, updated, locked, favorite, badge, owner) values "
-                        + "('" + PROJECT + "', '" + TENANT_A + "', 'rd-projet', 'rd', 'user', now(), now(), false, false, '#0a0a0a', 'rd-pown'), "
-                        + "('" + OTHER_PROJECT + "', '" + TENANT_A + "', 'rd-projet-autre', 'rd', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-a') "
+                        + "('" + PROJECT + "', '" + TENANT_A + "', 'rd-project', 'rd', 'user', now(), now(), false, false, '#0a0a0a', 'rd-pown'), "
+                        + "('" + OTHER_PROJECT + "', '" + TENANT_A + "', 'rd-project-other', 'rd', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-a') "
                         + "on conflict do nothing",
-                // Data Engineer, Tenant Privileged, Tenant Member sur le locataire ; rd-pown est Tenant Member ET
-                // Project Owner de rd-projet (rien sur rd-projet-autre).
+                // Data Engineer, Tenant Privileged, Tenant Member on the tenant; rd-pown is Tenant Member AND
+                // Project Owner of rd-project (nothing on rd-project-other).
                 "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
                         + "('rd-ra-eng', '" + TENANT_A + "', '0000-0000-0000-0052', 'rd-eng', 'user', '" + TENANT_A + "', 'tenant', now(), now()), "
                         + "('rd-ra-priv', '" + TENANT_A + "', '0000-0000-0000-0002', 'rd-priv', 'user', '" + TENANT_A + "', 'tenant', now(), now()), "
                         + "('rd-ra-mem', '" + TENANT_A + "', '0000-0000-0000-0003', 'rd-mem', 'user', '" + TENANT_A + "', 'tenant', now(), now()), "
                         + "('rd-ra-pown-t', '" + TENANT_A + "', '0000-0000-0000-0003', 'rd-pown', 'user', '" + TENANT_A + "', 'tenant', now(), now()), "
                         + "('rd-ra-pown-p', '" + TENANT_A + "', '0000-0000-0000-0004', 'rd-pown', 'user', '" + PROJECT + "', 'project', now(), now()), "
-                        // Un flux porte une identité (colonne NOT NULL) qu'on doit pouvoir UTILISER (IdentityUse) :
-                        // Identity User sur l'identité du locataire, pour que les refus ci-dessous soient ceux de
-                        // /stream/create et pas ceux de /identity/use. Le Tenant Privileged a /identity/*.
+                        // A stream carries an identity (NOT NULL column) that one must be able to USE (IdentityUse):
+                        // Identity User on the tenant identity, so that the refusals below are those of
+                        // /stream/create and not those of /identity/use. The Tenant Privileged has /identity/*.
                         + "('rd-ra-eng-id', '" + TENANT_A + "', '0000-0000-0000-0051', 'rd-eng', 'user', '" + IDENTITY + "', 'identity', now(), now()), "
                         + "('rd-ra-mem-id', '" + TENANT_A + "', '0000-0000-0000-0051', 'rd-mem', 'user', '" + IDENTITY + "', 'identity', now(), now()), "
                         + "('rd-ra-pown-id', '" + TENANT_A + "', '0000-0000-0000-0051', 'rd-pown', 'user', '" + IDENTITY + "', 'identity', now(), now()) "
                         + "on conflict do nothing",
-                // Le flux d'un collègue (alice, Tenant Administrator) : personne d'autre ne le lit.
+                // A colleague's stream (alice, Tenant Administrator): nobody else reads it.
                 "insert into s_system.stream(id, tenant_id, created, name, description, owner, type, version, updated, metadata, labels, identity_id) values "
                         + "('" + STREAM_ALICE + "', '" + TENANT_A + "', now(), 'rd-alice', 'rd', 'c7-user-a', 'external', 'unknown', now(), '{}', '{}', '" + IDENTITY + "') "
                         + "on conflict do nothing",
-                // Des plafonds hauts : le contexte est partagé.
+                // High caps: the context is shared.
                 "insert into s_system.quota(id, tenant_id, key, level, scope, name, description, sku, \"limit\") values "
                         + "('rd-streams', '" + TENANT_A + "', 'streams.max', 'tenant', 'tenant', 'Streams', 'rd', null, 100000), "
                         + "('rd-dw', '" + TENANT_A + "', 'datawarehouses.max', 'tenant', 'tenant', 'Datawarehouses', 'rd', null, 100000), "
@@ -102,11 +103,11 @@ class DataResourceRightsContextTest extends FullContextTest {
                         + "('rd-secrets', '" + TENANT_A + "', 'secrets.max', 'tenant', 'tenant', 'Secrets', 'rd', null, 100000) "
                         + "on conflict do nothing");
 
-        // Un flux GÉRÉ sans cluster : l'ordonnanceur est remplacé le temps du test.
+        // A MANAGED stream without a cluster: the scheduler is replaced for the duration of the test.
         this.streams = AopTestUtils.getUltimateTargetObject(this.context.getBean(StreamManager.class));
         this.realScheduler = ReflectionTestUtils.getField(this.streams, "streamSchedulerAdapter");
         ReflectionTestUtils.setField(this.streams, "streamSchedulerAdapter", new StreamSchedulerAdapter() {
-            /** Le vrai pose la version du moteur de l'image ; le dépôt l'exige. */
+            /** The real one sets the engine version of the image; the repository requires it. */
             @Override
             public Mono<Void> prepare(Tenant tenant, Stream stream) {
                 stream.setVersion("4.3.1");
@@ -155,7 +156,7 @@ class DataResourceRightsContextTest extends FullContextTest {
         ReflectionTestUtils.setField(this.streams, "streamSchedulerAdapter", this.realScheduler);
         FullContext.sql(
                 "delete from s_iam.role_assignment where resource_type in ('stream', 'datawarehouse', 'bucket', 'catalog') and principal_id like 'rd-%'",
-                // Les secrets compagnons portent le nom de leur ressource (« … stream rd-eng-flux »).
+                // The companion secrets carry the name of their resource ("… stream rd-eng-flux").
                 "delete from s_system.secret where tenant_id = '" + TENANT_A + "' and name like '% rd-%'",
                 "delete from s_system.stream where name like 'rd-%' and id <> '" + STREAM_ALICE + "'",
                 "delete from s_system.datawarehouse where name like 'rd-%'",
@@ -163,7 +164,7 @@ class DataResourceRightsContextTest extends FullContextTest {
                 "delete from s_meta.layer where technical_name like 'rd_%'");
     }
 
-    // --- requêtes -------------------------------------------------------------------------------
+    // --- requests ------------------------------------------------------------------------------
 
     private static String token(String subject) {
         return FullContext.userToken(FullContext.REALM_A, subject);
@@ -188,12 +189,12 @@ class DataResourceRightsContextTest extends FullContextTest {
     }
 
     private EntityExchangeResult<String> externalStream(String subject, String name, String project) {
-        return post(subject, "/streams", "stream", "{\"name\":\"" + name + "\",\"identity_id\":\"" + IDENTITY + "\",\"type\":\"external\",\"username\":\"rd\",\"password\":\"rd-mot-de-passe\""
+        return post(subject, "/streams", "stream", "{\"name\":\"" + name + "\",\"identity_id\":\"" + IDENTITY + "\",\"type\":\"external\",\"username\":\"rd\",\"password\":\"rd-password\""
                 + labels(project) + "}");
     }
 
     @Test
-    @DisplayName("ADR 0105, H10 : un Kafka externe raccordé avec ses options (external-kafka) se crée et se relit normalisé ; hors forme : 400")
+    @DisplayName("ADR 0105, H10: an external Kafka connected with its options (external-kafka) is created and read back normalized; malformed: 400")
     void anExternalKafkaWithOptions() {
         EntityExchangeResult<String> ok = post("sub-rd-eng", "/streams", "stream", "{\"name\":\"rd-eng-kafka-ext\",\"identity_id\":\"" + IDENTITY
                 + "\",\"type\":\"external\",\"options\":{\"type\":\"external-kafka\",\"bootstrap_servers\":[\"K1.corp.example:9093\"],"
@@ -215,13 +216,13 @@ class DataResourceRightsContextTest extends FullContextTest {
 
     private EntityExchangeResult<String> externalWarehouse(String subject, String name, String project) {
         return post(subject, "/datawarehouses", "datawarehouse", "{\"name\":\"" + name + "\",\"identity_id\":\"" + IDENTITY + "\",\"type\":\"external\",\"username\":\"rd\","
-                + "\"password\":\"rd-mot-de-passe\",\"options\":{\"type\":\"postgresql\",\"host\":\"pg.rd.test\",\"port\":5432,\"database\":\"rd\"}"
+                + "\"password\":\"rd-password\",\"options\":{\"type\":\"postgresql\",\"host\":\"pg.rd.test\",\"port\":5432,\"database\":\"rd\"}"
                 + labels(project) + "}");
     }
 
     private EntityExchangeResult<String> s3Bucket(String subject, String name, String project) {
         return post(subject, "/buckets", "bucket", "{\"name\":\"" + name + "\",\"uri\":{\"type\":\"s3\",\"path\":\"s3://" + name + "\","
-                + "\"endpoint\":\"https://s3.rd.test\",\"access_key\":\"rd-cle\",\"secret_key\":\"rd-secret\"}"
+                + "\"endpoint\":\"https://s3.rd.test\",\"access_key\":\"rd-key\",\"secret_key\":\"rd-secret\"}"
                 + labels(project) + "}");
     }
 
@@ -234,7 +235,7 @@ class DataResourceRightsContextTest extends FullContextTest {
     }
 
     private static void assertStatus(EntityExchangeResult<String> result, int status) {
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(status);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(status);
     }
 
     private static String ownerRole(String type, String id, String principal) {
@@ -242,7 +243,7 @@ class DataResourceRightsContextTest extends FullContextTest {
                 + id + "' and principal_type = 'user' and principal_id = '" + principal + "'");
     }
 
-    /** Ce que la console lit pour garder ses boutons (GET /permissions sur le locataire). */
+    /** What the console reads to guard its buttons (GET /permissions on the tenant). */
     private List<String> tenantPermissions(String userId) {
         EntityExchangeResult<String> result = get("sub-a", "/permissions?resource_type=tenant&resource_id=" + TENANT_A
                 + "&principal_type=user&principal_id=" + userId);
@@ -252,10 +253,10 @@ class DataResourceRightsContextTest extends FullContextTest {
         return permissions;
     }
 
-    // --- les cas ----------------------------------------------------------------------------------
+    // --- the cases ---------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("Data Engineer : crée flux (externe et géré), entrepôt, bucket et couche (201), en est propriétaire, sans /secret/create ; ne lit pas le flux d'alice")
+    @DisplayName("Data Engineer: creates stream (external and managed), warehouse, bucket and layer (201), owns them, without /secret/create; does not read alice's stream")
     void aDataEngineerInstantiatesAndOwns() {
         assertThat(tenantPermissions("rd-eng"))
                 .contains("/stream/create", "/datawarehouse/create", "/bucket/create", "/catalog/create")
@@ -266,7 +267,7 @@ class DataResourceRightsContextTest extends FullContextTest {
         String streamId = idOf(stream);
         assertThat(ownerRole("stream", streamId, "rd-eng")).isEqualTo("0000-0000-0000-0026");
         assertStatus(get("sub-rd-eng", "/streams/" + streamId), 200);
-        // Le mot de passe est scellé dans un secret créé par la plateforme : aucun /secret/create exigé.
+        // The password is sealed in a secret created by the platform: no /secret/create required.
         assertThat(FullContext.queryString("select count(*) from s_system.secret where labels like '%" + streamId + "%'")).isEqualTo("1");
 
         EntityExchangeResult<String> managed = managedStream("sub-rd-eng", "rd-eng-kafka", null);
@@ -281,16 +282,16 @@ class DataResourceRightsContextTest extends FullContextTest {
         assertStatus(bucket, 201);
         assertThat(ownerRole("bucket", idOf(bucket), "rd-eng")).isEqualTo("0000-0000-0000-0020");
 
-        EntityExchangeResult<String> layer = layer("sub-rd-eng", "rd_eng_brut");
+        EntityExchangeResult<String> layer = layer("sub-rd-eng", "rd_eng_raw");
         assertStatus(layer, 201);
         assertThat(ownerRole("catalog", idOf(layer), "rd-eng")).isEqualTo("0000-0000-0000-0047");
 
-        // La portée reste par ressource : le flux d'un collègue ne se lit pas.
+        // The scope remains per resource: a colleague's stream cannot be read.
         assertStatus(get("sub-rd-eng", "/streams/" + STREAM_ALICE), 403);
     }
 
     @Test
-    @DisplayName("Tenant Privileged (claire sur dev) : /stream/* et /bucket/* comme /datawarehouse/* et /catalog/* ; crée un flux et un bucket")
+    @DisplayName("Tenant Privileged (claire on dev): /stream/* and /bucket/* like /datawarehouse/* and /catalog/*; creates a stream and a bucket")
     void aTenantPrivilegedCreatesAStream() {
         assertThat(tenantPermissions("rd-priv")).contains("/stream/*", "/bucket/*", "/datawarehouse/*", "/catalog/*");
         assertStatus(externalStream("sub-rd-priv", "rd-priv-flux", null), 201);
@@ -298,7 +299,7 @@ class DataResourceRightsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("Tenant Member : ne crée ni flux, ni entrepôt, ni bucket, ni couche (403, rien d'écrit)")
+    @DisplayName("Tenant Member: creates neither stream, nor warehouse, nor bucket, nor layer (403, nothing written)")
     void aTenantMemberCreatesNothing() {
         assertThat(tenantPermissions("rd-mem"))
                 .doesNotContain("/stream/create", "/datawarehouse/create", "/bucket/create", "/catalog/create", "/bucket/edit", "/*");
@@ -308,16 +309,16 @@ class DataResourceRightsContextTest extends FullContextTest {
         assertThat(stream.getResponseBody()).contains("UNAUTHORIZED");
         assertStatus(externalWarehouse("sub-rd-mem", "rd-mem-pg", null), 403);
         assertStatus(s3Bucket("sub-rd-mem", "rd-mem-bucket", null), 403);
-        assertStatus(layer("sub-rd-mem", "rd_mem_brut"), 403);
+        assertStatus(layer("sub-rd-mem", "rd_mem_raw"), 403);
 
         assertThat(FullContext.queryString("select count(*) from s_system.stream where name = 'rd-mem-flux'")).isEqualTo("0");
         assertThat(FullContext.queryString("select count(*) from s_system.datawarehouse where name = 'rd-mem-pg'")).isEqualTo("0");
         assertThat(FullContext.queryString("select count(*) from s_system.bucket where name = 'rd-mem-bucket'")).isEqualTo("0");
-        assertThat(FullContext.queryString("select count(*) from s_meta.layer where technical_name = 'rd_mem_brut'")).isEqualTo("0");
+        assertThat(FullContext.queryString("select count(*) from s_meta.layer where technical_name = 'rd_mem_raw'")).isEqualTo("0");
     }
 
     @Test
-    @DisplayName("Project Owner : déclare une ressource EXTERNE rattachée à son projet (201) ; ni hors projet, ni dans un autre projet, ni gérée (403)")
+    @DisplayName("Project Owner: declares an EXTERNAL resource attached to their project (201); neither outside a project, nor in another project, nor managed (403)")
     void aProjectOwnerDeclaresExternalResourcesOfItsProject() {
         assertStatus(externalStream("sub-rd-pown", "rd-pown-flux", PROJECT), 201);
         assertStatus(externalWarehouse("sub-rd-pown", "rd-pown-pg", PROJECT), 201);
@@ -325,32 +326,32 @@ class DataResourceRightsContextTest extends FullContextTest {
         assertStatus(bucket, 201);
         assertThat(ownerRole("bucket", idOf(bucket), "rd-pown")).isEqualTo("0000-0000-0000-0020");
 
-        // Sans rattachement : le droit sur le locataire manque.
+        // Without attachment: the permission on the tenant is missing.
         assertStatus(externalStream("sub-rd-pown", "rd-pown-libre", null), 403);
-        // Le projet d'un autre : ni /stream/create ni /project/edit sur lui.
-        assertStatus(externalStream("sub-rd-pown", "rd-pown-ailleurs", OTHER_PROJECT), 403);
-        // Une ressource GÉRÉE consomme la plateforme : le droit sur le locataire seulement.
+        // Another's project: neither /stream/create nor /project/edit on it.
+        assertStatus(externalStream("sub-rd-pown", "rd-pown-elsewhere", OTHER_PROJECT), 403);
+        // A MANAGED resource consumes the platform: the permission on the tenant only.
         assertStatus(managedStream("sub-rd-pown", "rd-pown-kafka", PROJECT), 403);
-        assertThat(FullContext.queryString("select count(*) from s_system.stream where name in ('rd-pown-libre', 'rd-pown-ailleurs', 'rd-pown-kafka')"))
+        assertThat(FullContext.queryString("select count(*) from s_system.stream where name in ('rd-pown-libre', 'rd-pown-elsewhere', 'rd-pown-kafka')"))
                 .isEqualTo("0");
     }
 
     @Test
-    @DisplayName("rattacher exige /project/edit : un Data Engineer ne rattache pas une ressource à un projet où il n'a rien (403)")
+    @DisplayName("attaching requires /project/edit: a Data Engineer does not attach a resource to a project where they have nothing (403)")
     void attachingRequiresProjectEdit() {
-        assertStatus(externalStream("sub-rd-eng", "rd-eng-rattache", PROJECT), 403);
-        assertStatus(externalWarehouse("sub-rd-eng", "rd-eng-pg-rattache", PROJECT), 403);
-        assertStatus(s3Bucket("sub-rd-eng", "rd-eng-bucket-rattache", PROJECT), 403);
-        // Le Tenant Privileged (/project/*) le peut.
-        assertStatus(externalStream("sub-rd-priv", "rd-priv-rattache", PROJECT), 201);
+        assertStatus(externalStream("sub-rd-eng", "rd-eng-attached", PROJECT), 403);
+        assertStatus(externalWarehouse("sub-rd-eng", "rd-eng-pg-attached", PROJECT), 403);
+        assertStatus(s3Bucket("sub-rd-eng", "rd-eng-bucket-attached", PROJECT), 403);
+        // The Tenant Privileged (/project/*) can.
+        assertStatus(externalStream("sub-rd-priv", "rd-priv-attached", PROJECT), 201);
     }
 
     @Test
-    @DisplayName("migration sans perte : chaque rôle qui portait /bucket/edit porte /bucket/create (Bucket Contributor du seed)")
+    @DisplayName("lossless migration: every role that carried /bucket/edit carries /bucket/create (Bucket Contributor of the seed)")
     void bucketEditRolesKeepTheCreation() {
         assertThat(FullContext.queryString("select count(*) from s_iam.permission where role_id = '0000-0000-0000-0021' and permission = '/bucket/create'"))
                 .isEqualTo("1");
-        // Les rôles LIVRÉS seulement : le contexte est partagé, d'autres tests créent des rôles après la migration.
+        // The DELIVERED roles only: the context is shared, other tests create roles after the migration.
         assertThat(FullContext.queryString("select count(*) from s_iam.permission p join s_iam.role r on r.id = p.role_id "
                 + "where r.type = 'internal' and p.permission = '/bucket/edit' and not exists "
                 + "(select 1 from s_iam.permission c where c.role_id = p.role_id and c.permission = '/bucket/create')"))

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PROC IMPORT et PROC EXPORT : texte délimité (DBMS=CSV, TAB, DLM) et classeurs Excel (DBMS=XLSX, EXCEL :
-SHEET=, RANGE=, GETNAMES, DATAROW ; lus et écrits par openpyxl, sans Excel). Access, XLS (format binaire
-d'avant 2007), JMP, SPSS et les autres moteurs sont hors liste (code 3)."""
+"""PROC IMPORT and PROC EXPORT: delimited text (DBMS=CSV, TAB, DLM) and Excel workbooks (DBMS=XLSX, EXCEL:
+SHEET=, RANGE=, GETNAMES, DATAROW; read and written by openpyxl, without Excel). Access, XLS (pre-2007
+binary format), JMP, SPSS and the other engines are outside the list (code 3)."""
 
 import csv
 import io
@@ -37,7 +37,7 @@ def sas_name(s, used):
 
 
 def infer_column(values):
-    """Le type d'une colonne importée : numérique, date (avec son format), ou caractère."""
+    """The type of an imported column: numeric, date (with its format), or character."""
     vals = [v for v in values if v is not None and v.strip() != ""]
     if not vals:
         return "N", None, None
@@ -69,7 +69,7 @@ class ProcImport(Proc):
             return
         k = lx.next().upper
         if k not in self.statements:
-            raise Unsupported(f"L'instruction {k} de PROC IMPORT", line)
+            raise Unsupported(f"The {k} statement of PROC IMPORT", line)
         if k == "MIXED":
             raise Unsupported("PROC IMPORT MIXED", line)
         lx.expect_op("=")
@@ -92,27 +92,27 @@ class ProcImport(Proc):
             raise Unsupported(f"PROC IMPORT DBMS={dbms}", self.line)
         path_v = self.values.get("DATAFILE") or self.values.get("FILE")
         if path_v is None:
-            raise SasError("PROC IMPORT exige DATAFILE=", self.line)
+            raise SasError("PROC IMPORT requires DATAFILE=", self.line)
         is_ref = "DATAFILE" not in self.values and str(path_v).upper() in self.session.filerefs
         path = self.session.resolve_input(None if is_ref else path_v, path_v if is_ref else None, self.line)
         out = self.dsrefs.get("OUT")
         if out is None:
-            raise SasError("PROC IMPORT exige OUT=", self.line)
+            raise SasError("PROC IMPORT requires OUT=", self.line)
         lib, member = self.session.split_name(out.name)
         if self.session.library(lib).exists(member) and "REPLACE" not in self.flags:
-            self.log.warning(f"La table {lib.upper()}.{member.upper()} existe déjà ; ajouter REPLACE pour l'écraser.")
+            self.log.warning(f"The table {lib.upper()}.{member.upper()} already exists; add REPLACE to overwrite it.")
             return
         getnames = str(self.opt("GETNAMES", "YES")).upper() in ("YES", "Y")
         datarow = int(self.opt("DATAROW", 2 if getnames else 1))
         if dbms in XLSX:
             return self._xlsx(path, out, getnames, datarow)
         if self.opt("SHEET") is not None or self.opt("RANGE") is not None:
-            raise SasError(f"PROC IMPORT : SHEET= et RANGE= ne valent que pour DBMS=XLSX", self.line)
+            raise SasError(f"PROC IMPORT: SHEET= and RANGE= only apply to DBMS=XLSX", self.line)
         dlm = self.opt("DELIMITER", DBMS[dbms])
         with open(path, encoding="utf-8-sig", errors="replace", newline="") as f:
             rows = list(csv.reader(f, delimiter=dlm))
         if not rows:
-            raise SasError(f"PROC IMPORT : le fichier {path} est vide", self.line)
+            raise SasError(f"PROC IMPORT: the file {path} is empty", self.line)
         header = rows[0] if getnames else [f"VAR{i + 1}" for i in range(len(rows[0]))]
         data = rows[datarow - 1:]
         used = set()
@@ -137,15 +137,15 @@ class ProcImport(Proc):
         self.session.store(out.name, t, out.options, self.line)
 
     def _xlsx(self, path, out, getnames, datarow):
-        """Une feuille (SHEET=, la première sinon), ou une plage (RANGE='Feuille$A1:D20' ou 'A1:D20'). Un nombre
-        reste un nombre, une date Excel devient une date SAS (DATE9.), une date-heure une date-heure SAS ; une
-        colonne mêlant texte et nombres est caractère, comme le fait SAS (MIXED=YES)."""
+        """A sheet (SHEET=, the first otherwise), or a range (RANGE='Sheet$A1:D20' or 'A1:D20'). A number
+        stays a number, an Excel date becomes a SAS date (DATE9.), a date-time a SAS date-time; a
+        column mixing text and numbers is character, as SAS does (MIXED=YES)."""
         import datetime as dt
         from openpyxl import load_workbook
         try:
             wb = load_workbook(path, read_only=True, data_only=True)
-        except Exception as e:  # zipfile.BadZipFile, KeyError… : un fichier qui n'est pas un classeur xlsx
-            raise SasError(f"PROC IMPORT : {path} n'est pas un classeur XLSX lisible ({e.__class__.__name__})", self.line)
+        except Exception as e:  # zipfile.BadZipFile, KeyError…: a file that is not an xlsx workbook
+            raise SasError(f"PROC IMPORT: {path} is not a readable XLSX workbook ({e.__class__.__name__})", self.line)
         sheet, rng = self.opt("SHEET"), self.opt("RANGE")
         if rng and "$" in str(rng):
             sheet, _, rng = str(rng).partition("$")
@@ -153,8 +153,8 @@ class ProcImport(Proc):
         if sheet is not None:
             names = {n.upper(): n for n in wb.sheetnames}
             if str(sheet).upper() not in names:
-                raise SasError(f"PROC IMPORT : la feuille « {sheet} » n'existe pas dans {path} "
-                               f"(feuilles : {', '.join(wb.sheetnames)})", self.line)
+                raise SasError(f"PROC IMPORT: sheet '{sheet}' does not exist in {path} "
+                               f"(sheets: {', '.join(wb.sheetnames)})", self.line)
             ws = wb[names[str(sheet).upper()]]
         else:
             ws = wb[wb.sheetnames[0]]
@@ -163,7 +163,7 @@ class ProcImport(Proc):
         wb.close()
         rows = [r for r in rows if any(v is not None and str(v).strip() != "" for v in r)]
         if not rows:
-            raise SasError(f"PROC IMPORT : la feuille de {path} est vide", self.line)
+            raise SasError(f"PROC IMPORT: the sheet of {path} is empty", self.line)
         width = max(len(r) for r in rows)
         rows = [(list(r) + [None] * width)[:width] for r in rows]
         header = [("" if v is None else str(v)) for v in rows[0]] if getnames else [f"VAR{i + 1}" for i in range(width)]
@@ -218,7 +218,7 @@ class ProcExport(Proc):
             return
         k = lx.next().upper
         if k not in self.statements:
-            raise Unsupported(f"L'instruction {k} de PROC EXPORT", line)
+            raise Unsupported(f"The {k} statement of PROC EXPORT", line)
         lx.expect_op("=")
         t = lx.next()
         v = t.value
@@ -234,15 +234,15 @@ class ProcExport(Proc):
         t = self.input_table()
         target = self.values.get("OUTFILE") or self.values.get("FILE")
         if target is None:
-            raise SasError("PROC EXPORT exige OUTFILE=", self.line)
+            raise SasError("PROC EXPORT requires OUTFILE=", self.line)
         is_ref = "OUTFILE" not in self.values and str(target).upper() in self.session.filerefs
         path = self.session.resolve_output(None if is_ref else target, target if is_ref else None, self.line)
         import os
         if dbms in XLSX:
-            # un classeur existant reçoit une feuille de plus ; REPLACE ne vaut que pour une feuille déjà là
+            # an existing workbook gets one more sheet; REPLACE only applies to a sheet that is already there
             return self._xlsx(t, path)
         if os.path.exists(path) and "REPLACE" not in self.flags:
-            self.log.warning(f"Le fichier {path} existe déjà ; ajouter REPLACE pour l'écraser.")
+            self.log.warning(f"The file {path} already exists; add REPLACE to overwrite it.")
             return
         dlm = DBMS[dbms]
         putnames = True
@@ -267,25 +267,25 @@ class ProcExport(Proc):
             w.writerow(out)
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(buf.getvalue())
-        self.log.note(f"{t.nobs} observations écrites dans {path}.")
+        self.log.note(f"{t.nobs} observations written to {path}.")
 
     def _xlsx(self, t, path):
-        """Une feuille par table (SHEET=, le nom de la table sinon) ; un classeur existant reçoit la feuille de
-        plus (REPLACE remplace la feuille du même nom). Nombres et dates restent des nombres et des dates."""
+        """One sheet per table (SHEET=, the table name otherwise); an existing workbook gets one more
+        sheet (REPLACE replaces the sheet of the same name). Numbers and dates stay numbers and dates."""
         import datetime as dt
         import os
         from openpyxl import Workbook, load_workbook
         from openpyxl.styles import Font
         data = self.dsrefs.get("DATA")
         sheet = next((str(v) for k, v, _, _ in self.stmts if k == "SHEET"), None) or \
-            (data.name.split(".")[-1] if data is not None else "Feuille1")
+            (data.name.split(".")[-1] if data is not None else "Sheet1")
         sheet = re.sub(r"[\[\]\*\?/\\:]", "_", sheet)[:31]
         wb = load_workbook(path) if os.path.exists(path) else Workbook()
         if not os.path.exists(path):
             wb.remove(wb.active)
         if sheet in wb.sheetnames:
             if "REPLACE" not in self.flags:
-                self.log.warning(f"La feuille {sheet} existe déjà dans {path} ; ajouter REPLACE pour l'écraser.")
+                self.log.warning(f"Sheet {sheet} already exists in {path}; add REPLACE to overwrite it.")
                 return
             del wb[sheet]
         ws = wb.create_sheet(sheet)
@@ -316,6 +316,6 @@ class ProcExport(Proc):
         try:
             wb.save(path)
         except OSError as e:
-            raise SasError(f"PROC EXPORT : {path} ne peut pas être écrit ({e.strerror})", self.line)
+            raise SasError(f"PROC EXPORT: {path} cannot be written ({e.strerror})", self.line)
         self.session.ods.outputs.append({"kind": "XLSX", "path": path, "bytes": os.path.getsize(path)})
-        self.log.note(f"{t.nobs} observations écrites dans {path} (feuille {sheet}).")
+        self.log.note(f"{t.nobs} observations written to {path} (sheet {sheet}).")

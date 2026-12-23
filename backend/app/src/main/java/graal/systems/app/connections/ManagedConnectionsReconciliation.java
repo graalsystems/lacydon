@@ -23,13 +23,13 @@ import reactor.core.publisher.Mono;
 import java.time.Duration;
 
 /**
- * Le RATTRAPAGE des connexions des ressources gérées (ADR 0108) : les entrepôts, flux et buckets gérés créés AVANT
- * l'ADR reçoivent leur connexion de la plateforme. Une fois par
- * processus, sur la réplique LEADER (dès qu'elle le devient : l'élection n'est pas forcément faite à
- * {@code ApplicationReadyEvent}), borné par {@code graal.connections.managed.reconcile-timeout}. Idempotent : une
- * ressource qui a déjà sa connexion n'est pas touchée ; deux leaders pendant la fenêtre de bascule ne posent pas deux
- * lignes (index uniques). Le journal ne porte que des COMPTES. {@code graal.connections.managed.reconcile-on-startup=false}
- * le coupe.
+ * The BACKFILL of the connections of managed resources (ADR 0108): managed warehouses, streams and buckets
+ * created BEFORE the ADR receive their connection from the platform. Once per
+ * process, on the LEADER replica (as soon as it becomes one: the election is not necessarily done at
+ * {@code ApplicationReadyEvent}), bounded by {@code graal.connections.managed.reconcile-timeout}. Idempotent: a
+ * resource that already has its connection is not touched; two leaders during the switchover window do not
+ * create two rows (unique indexes). The log only carries COUNTS. {@code
+ * graal.connections.managed.reconcile-on-startup=false} switches it off.
  */
 @Slf4j
 @Component
@@ -64,11 +64,11 @@ public class ManagedConnectionsReconciliation {
                 .subscribe(
                         report -> {
                             if (report.created() + report.removed() + report.failed() > 0) {
-                                log.info("Connexions des ressources gérées : {} créée(s), {} déjà là, {} ressource(s) sans projet, {} retirée(s), {} en échec",
+                                log.info("Connections of managed resources: {} created, {} already there, {} resource(s) without a project, {} removed, {} failed",
                                         report.created(), report.present(), report.unattached(), report.removed(), report.failed());
                             }
                         },
-                        error -> log.error("Rattrapage des connexions des ressources gérées interrompu ({})", error.getClass().getSimpleName()));
+                        error -> log.error("Backfill of managed resource connections interrupted ({})", error.getClass().getSimpleName()));
     }
 
     Mono<ManagedConnectionsInputPort.Report> run(ManagedConnectionsInputPort managed) {

@@ -70,23 +70,24 @@ import java.time.Instant;
 import java.util.*;
 
 /**
- * La façade REST Iceberg de graal-api (ADR 0021 D-O1, ADR 0029) : le sous-ensemble du protocole
- * REST Catalog d'Iceberg dont PyIceberg et Spark ont besoin pour lire et écrire des tables, servi sous
- * {@code /iceberg/<locataire>/v1/**}, HORS du contrat {@code /api/v1}, au-dessus du catalogue JDBC que
- * lit Trino. Un run ne joint jamais PostgreSQL ; il ne reçoit jamais de clé S3.
+ * graal-api's Iceberg REST facade (ADR 0021 D-O1, ADR 0029): the subset of Iceberg's
+ * REST Catalog protocol that PyIceberg and Spark need to read and write tables, served under
+ * {@code /iceberg/<tenant>/v1/**}, OUTSIDE the {@code /api/v1} contract, on top of the JDBC catalog that
+ * Trino reads. A run never reaches PostgreSQL; it never receives an S3 key.
  *
  * <h2>Isolation</h2>
  * <ul>
- *   <li><strong>Namespace</strong> : un locataire ne voit, ne crée et ne modifie QUE
- *       {@code t_<locataire>} ({@link TenantSchemas}). Tout autre namespace → 403 en écriture, 404 en
- *       lecture (sondes d'existence des moteurs, 2026-10-19).</li>
- *   <li><strong>Droits</strong> : lire exige {@code /catalog/read}, écrire {@code /catalog/edit}, sur le
- *       locataire (rôles Catalog Reader / Contributor ; le Tenant Member n'a plus la lecture depuis le 2026-10-02).</li>
- *   <li><strong>Stockage</strong> : la signature S3 déportée ({@code /v1/aws/s3/sign}) ne signe que des
- *       requêtes vers le bucket de l'entrepôt, sous le préfixe {@code <entrepôt>/t_<locataire>/} ; un
- *       emplacement de table, une propriété d'emplacement d'écriture ou un fichier de snapshot hors de
- *       ce préfixe est refusé au commit — sans quoi un locataire pourrait faire lire par Trino (qui a
- *       les clés de tout l'entrepôt) les fichiers d'un autre.</li>
+ *   <li><strong>Namespace</strong>: a tenant sees, creates and modifies ONLY
+ *       {@code t_<tenant>} ({@link TenantSchemas}). Any other namespace → 403 on write, 404 on
+ *       read (existence probes of engines, 2026-10-19).</li>
+ *   <li><strong>Permissions</strong>: reading requires {@code /catalog/read}, writing {@code /catalog/edit}, on
+ *     the
+ *       tenant (Catalog Reader / Contributor roles; the Tenant Member no longer has read since 2026-10-02).</li>
+ *   <li><strong>Storage</strong>: remote S3 signing ({@code /v1/aws/s3/sign}) only signs
+ *       requests toward the warehouse bucket, under the prefix {@code <warehouse>/t_<tenant>/}; a
+ *       table location, a write location property or a snapshot file outside
+ *       this prefix is refused at commit — otherwise a tenant could have Trino (which has
+ *       the keys of the whole warehouse) read another's files.</li>
  * </ul>
  */
 @Slf4j
@@ -103,9 +104,9 @@ public class IcebergRestHandler {
     private final JobManagerInputPort jobs;
     private TenantS3Isolation isolation;
     private boolean isolationRequired = true;
-    /** ADR 0087 : Polaris ; {@code null} = absent (tests, boucle locale). */
+    /** ADR 0087: Polaris; {@code null} = absent (tests, local loop). */
     private PolarisCatalog polaris;
-    /** Mode rest : les runs joignent Polaris par le relais de graal-api ({@link IcebergPolarisRelay}), pas en direct. */
+    /** Rest mode: runs reach Polaris through graal-api's relay ({@link IcebergPolarisRelay}), not directly. */
     private boolean polarisRelay;
     private final ObjectMapper mapper;
     private final JsonMapper json = JsonMapper.builder().build();
@@ -114,28 +115,28 @@ public class IcebergRestHandler {
         this(catalogs, rbacService, tenants, null, null);
     }
 
-    /** L'isolation S3 par locataire ; {@code required=false} : boucle locale seulement. */
+    /** S3 isolation per tenant; {@code required=false}: local loopback only. */
     public IcebergRestHandler withIsolation(TenantS3Isolation isolation, boolean required) {
         this.isolation = isolation;
         this.isolationRequired = required;
         if (!required) {
-            log.warn("Façade Iceberg : isolation S3 par locataire DÉSACTIVÉE (graal.iceberg.tenant-isolation-required=false) — "
-                    + "les signatures utilisent la clé de l'entrepôt entier. Boucle locale seulement, jamais en cluster.");
+            log.warn("Iceberg facade: per-tenant S3 isolation DISABLED (graal.iceberg.tenant-isolation-required=false) — "
+                    + "signatures use the key of the whole warehouse. Local loop only, never in a cluster.");
         }
         return this;
     }
 
-    /** L'isolation S3 posée par {@link #withIsolation} ({@code null} sans entrepôt). */
+    /** The S3 isolation set by {@link #withIsolation} ({@code null} without a warehouse). */
     TenantS3Isolation isolation() {
         return this.isolation;
     }
 
-    /** Polaris (ADR 0087) : bloc {@code catalog} du jeton de run, gel de la façade. */
+    /** Polaris (ADR 0087): {@code catalog} block of the run token, freeze of the facade. */
     public IcebergRestHandler withPolaris(PolarisCatalog polaris) {
         return withPolaris(polaris, false);
     }
 
-    /** {@code relay} : le bloc {@code catalog} désigne le relais de graal-api plutôt que Polaris lui-même. */
+    /** {@code relay}: the {@code catalog} block designates graal-api's relay rather than Polaris itself. */
     public IcebergRestHandler withPolaris(PolarisCatalog polaris, boolean relay) {
         this.polaris = polaris;
         this.polarisRelay = relay;
@@ -143,9 +144,9 @@ public class IcebergRestHandler {
     }
 
     /**
-     * La façade JDBC n'écrit plus (ADR 0084 §5) : gelée pour la bascule (étape 4.1), ou drapeau à
-     * {@code rest} — Polaris est alors maître, et une écriture ici le contredirait. 503 NOMMÉ ;
-     * les lectures restent servies (un run d'avant la bascule finit de lire).
+     * The JDBC facade no longer writes (ADR 0084 §5): frozen for the switchover (step 4.1), or flag set to
+     * {@code rest} — Polaris is then master, and a write here would contradict it. EXPLICIT 503;
+     * reads are still served (a run from before the switchover finishes reading).
      */
     boolean facadeWritesRefused() {
         return this.polaris != null && (this.polaris.rest() || this.polaris.settings().facadeFrozen());
@@ -157,8 +158,8 @@ public class IcebergRestHandler {
     }
 
     /**
-     * @param runTokens les jetons de run (ADR 0029) ; {@code null} = {@code POST .../run-token} répond 501
-     * @param jobs      pour vérifier, à l'émission, que le run appartient à un job de l'identité appelante
+     * @param runTokens the run tokens (ADR 0029); {@code null} = {@code POST .../run-token} answers 501
+     * @param jobs      to check, at issuance, that the run belongs to a job of the calling identity
      */
     public IcebergRestHandler(IcebergCatalogs catalogs, RbacService rbacService, TenantManagerInputPort tenants,
                               RunTokens runTokens, JobManagerInputPort jobs) {
@@ -167,12 +168,12 @@ public class IcebergRestHandler {
         this.tenants = tenants;
         this.runTokens = runTokens;
         this.jobs = jobs;
-        // Le mapper OFFICIEL du protocole REST d'Iceberg : visibilité des champs, nommage kebab-case et
-        // sérialiseurs REST. Un ObjectMapper neuf + RESTSerializers ne suffit pas : les champs privés
-        // des requêtes (CreateTableRequest.name…) restaient null → 400 « Invalid table name: null »
-        // sur create_table de PyIceberg (mesuré le 2026-10-02).
-        // RESTObjectMapper n'est pas public (paquet d'Iceberg) : sa configuration, relevée au bytecode
-        // d'iceberg-core 1.11.0, est reproduite à l'identique.
+        // The OFFICIAL mapper of the Iceberg REST protocol: field visibility, kebab-case naming and REST
+        // serializers. A fresh ObjectMapper + RESTSerializers is not enough: the private request fields
+        // (CreateTableRequest.name…) stayed null → 400 "Invalid table name: null" on PyIceberg's
+        // create_table (measured on 2026-10-02).
+        // RESTObjectMapper is not public (Iceberg package): its configuration, read from the bytecode of
+        // iceberg-core 1.11.0, is reproduced identically.
         ObjectMapper m = new ObjectMapper(new com.fasterxml.jackson.core.JsonFactoryBuilder()
                 .configure(com.fasterxml.jackson.core.JsonFactory.Feature.INTERN_FIELD_NAMES, false)
                 .configure(com.fasterxml.jackson.core.JsonFactory.Feature.FAIL_ON_SYMBOL_HASH_OVERFLOW, false)
@@ -270,14 +271,14 @@ public class IcebergRestHandler {
     }
 
     /**
-     * {@code POST /iceberg/<locataire>/run-token} {@code {"job_id", "run_id"}} — HORS du protocole
-     * Iceberg (ADR 0029). Appelé par l'init-container {@code pull-secrets-and-files} avec le jeton
-     * Keycloak de l'identité du job ; rend un jeton de run valable tant que le run n'est pas terminé,
-     * que le run dépose dans {@code /workspace/secrets/iceberg.json} à la place du jeton Keycloak, qui
-     * expire en quelques minutes.
+     * {@code POST /iceberg/<tenant>/run-token} {@code {"job_id", "run_id"}} — OUTSIDE the Iceberg
+     * protocol (ADR 0029). Called by the {@code pull-secrets-and-files} init container with the Keycloak
+     * token of the job's identity; returns a run token valid as long as the run has not finished,
+     * which the run writes to {@code /workspace/secrets/iceberg.json} in place of the Keycloak token,
+     * which expires within a few minutes.
      *
-     * <p>Refusé (403) si l'appelant n'est pas l'identité du job, si le run est terminé ou inconnu, ou
-     * si l'appel est lui-même authentifié par un jeton de run : un jeton de run n'en émet pas d'autre.</p>
+     * <p>Refused (403) if the caller is not the job's identity, if the run is finished or unknown, or
+     * if the call itself is authenticated by a run token: a run token does not issue another one.</p>
      */
     public Mono<ServerResponse> runToken(ServerRequest request) {
         if (this.runTokens == null || this.jobs == null) {
@@ -323,12 +324,12 @@ public class IcebergRestHandler {
     }
 
     /**
-     * Ce que le run doit configurer (ADR 0084 §2, §5), ADDITIF à {@code token} : en mode {@code jdbc},
-     * la façade (forme d'avant, inchangée) ; en mode {@code rest}, Polaris — {@code uri},
-     * {@code warehouse}, et le jeton de run comme {@code credential} OAuth2 auprès de
-     * {@code oauth2-server-uri} (graal-api), qui rend un JWT Polaris de 10 min tant que le run vit.
-     * C'est le SEUL point que les gabarits ({@code pull-secrets-and-files}, {@code iceberg.catalog.sh})
-     * ont à lire pour basculer : {@code /workspace/secrets/iceberg.json} garde sa forme.
+     * What the run must configure (ADR 0084 §2, §5), ADDITIVE to {@code token}: in {@code jdbc} mode,
+     * the facade (previous shape, unchanged); in {@code rest} mode, Polaris — {@code uri},
+     * {@code warehouse}, and the run token as OAuth2 {@code credential} against
+     * {@code oauth2-server-uri} (graal-api), which returns a 10-minute Polaris JWT while the run lives.
+     * This is the ONLY point the templates ({@code pull-secrets-and-files}, {@code iceberg.catalog.sh})
+     * have to read to switch over: {@code /workspace/secrets/iceberg.json} keeps its shape.
      */
     Map<String, Object> catalogBlock(Tenant tenant, String token) {
         Map<String, Object> c = new LinkedHashMap<>();
@@ -336,8 +337,8 @@ public class IcebergRestHandler {
         c.put("namespace", TenantSchemas.of(tenant));
         if (this.polaris != null && this.polaris.rest()) {
             c.put("mode", "rest");
-            // Le relais (IcebergPolarisRelay) : joignable partout où graal-api l'est, y compris d'un namespace
-            // d'infrastructure par kubeconfig ; sans lui, Polaris en direct (namespace graal-run seulement).
+            // The relay (IcebergPolarisRelay): reachable wherever graal-api is, including from an infrastructure
+            // namespace through a kubeconfig; without it, Polaris directly (graal-run namespace only).
             c.put("uri", this.polarisRelay ? api + "/iceberg/" + tenant.getId() + "/polaris" : this.polaris.settings().catalogUri());
             c.put("warehouse", this.polaris.settings().catalog());
             c.put("credential", token);
@@ -352,7 +353,7 @@ public class IcebergRestHandler {
         return c;
     }
 
-    /** L'identité (jeton CLIENT Keycloak, {@code azp}) — {@code null} pour un utilisateur ou un jeton de run. */
+    /** The identity (Keycloak CLIENT token, {@code azp}) — {@code null} for a user or a run token. */
     static String callerClientId(org.springframework.security.core.Authentication auth) {
         if (!(auth instanceof InternalAuthentication internal) || internal.getType() != AuthenticationType.CLIENT
                 || internal.getUser() != null || RunTokenAuthenticator.isRunToken(auth)
@@ -363,7 +364,7 @@ public class IcebergRestHandler {
         return StringUtils.isBlank(azp) ? null : azp.trim();
     }
 
-    /** Rapports de métriques des clients Java : acceptés, ignorés (aucune donnée n'est stockée). */
+    /** Metrics reports from Java clients: accepted, ignored (no data is stored). */
     public Mono<ServerResponse> reportMetrics(ServerRequest request) {
         return read(request, (tenant, catalog) -> {
             table(request, tenant);
@@ -372,9 +373,9 @@ public class IcebergRestHandler {
     }
 
     /**
-     * Signature S3 déportée : la requête que le run veut faire, signée avec les clés de l'entrepôt si
-     * — et seulement si — elle vise le préfixe du locataire. Lecture ({@code GET}, {@code HEAD}) sous
-     * {@code /catalog/read}, tout le reste sous {@code /catalog/edit}.
+     * Remote S3 signing: the request the run wants to make, signed with the warehouse keys if —
+     * and only if — it targets the tenant's prefix. Reads ({@code GET}, {@code HEAD}) under
+     * {@code /catalog/read}, everything else under {@code /catalog/edit}.
      */
     public Mono<ServerResponse> sign(ServerRequest request) {
         return request.bodyToMono(String.class).defaultIfEmpty("")
@@ -411,10 +412,10 @@ public class IcebergRestHandler {
     }
 
     /**
-     * Le signataire du locataire : identifiants STS bornés à son préfixe (ADR 0029 §5). Isolation exigée
-     * et non configurée ⇒ 501 ; STS ou politique du bucket en échec ⇒ 503 : on ne signe JAMAIS avec la
-     * clé de l'entrepôt entier, sauf boucle locale déclarée ({@code tenant-isolation-required=false},
-     * SeaweedFS n'a pas de STS).
+     * The tenant's signer: STS credentials bounded to its prefix (ADR 0029 §5). Isolation required
+     * and not configured ⇒ 501; STS or bucket policy failing ⇒ 503: we NEVER sign with the key
+     * of the whole warehouse, except on a declared local loop ({@code tenant-isolation-required=false},
+     * SeaweedFS has no STS).
      */
     S3RequestSigner signerFor(Tenant tenant) {
         if (!this.isolationRequired) {
@@ -428,13 +429,13 @@ public class IcebergRestHandler {
         try {
             c = this.isolation.credentials(keyPrefix);
         } catch (RuntimeException e) {
-            log.warn("Façade Iceberg : identifiants STS ou politique du bucket indisponibles pour {} : {}", keyPrefix, e.toString());
+            log.warn("Iceberg facade: STS credentials or bucket policy unavailable for {}: {}", keyPrefix, e.toString());
             throw new org.apache.iceberg.exceptions.ServiceUnavailableException("Tenant storage isolation is unavailable");
         }
         return new S3RequestSigner(c.accessKey(), c.secretKey(), c.sessionToken());
     }
 
-    // ── Gardes ─────────────────────────────────────────────────────────────────────────────────
+    // ── Guards ─────────────────────────────────────────────────────────────────────────────────
 
     static Namespace namespaceOf(Tenant tenant) {
         return Namespace.of(TenantSchemas.of(tenant));
@@ -451,12 +452,12 @@ public class IcebergRestHandler {
     }
 
     /**
-     * LIRE un namespace ou une table : hors du namespace du locataire, 404 (« n'existe pas ») et non 403.
-     * Les moteurs SONDENT des noms qui ne sont pas des namespaces : Flink (Calcite) résout
-     * {@code graal.t_x.t} en essayant aussi le namespace {@code graal}, et seul un 404 vaut « non »
-     * ({@code FlinkCatalog.databaseExists}) — un 403 faisait échouer toute requête Flink (mesuré sur k3d le
-     * 2026-10-19). 404 ne dit pas davantage qu'un 403 : ni qu'un autre locataire existe, ni ce qu'il a.
-     * Écrire, créer, supprimer hors du namespace reste 403 ({@link #namespace}).
+     * READING a namespace or a table: outside the tenant's namespace, 404 ("does not exist") and not 403.
+     * Engines PROBE names that are not namespaces: Flink (Calcite) resolves
+     * {@code graal.t_x.t} by also trying the {@code graal} namespace, and only a 404 means "no"
+     * ({@code FlinkCatalog.databaseExists}) — a 403 made every Flink query fail (measured on k3d on
+     * 2026-10-19). A 404 says no more than a 403: neither that another tenant exists, nor what it has.
+     * Writing, creating, deleting outside the namespace remains 403 ({@link #namespace}).
      */
     static void guardProbedNamespace(Tenant tenant, Namespace ns) {
         if (!namespaceOf(tenant).equals(ns)) {
@@ -485,7 +486,7 @@ public class IcebergRestHandler {
         }
     }
 
-    /** Le namespace du locataire, et son emplacement (racine par défaut de ses tables) sous son préfixe. */
+    /** The tenant's namespace, and its location (default root of its tables) under its prefix. */
     void guardNamespaceCreation(Tenant tenant, CreateNamespaceRequest create) {
         guardNamespace(tenant, create.namespace());
         if (create.properties() != null && create.properties().get("location") != null) {
@@ -494,7 +495,7 @@ public class IcebergRestHandler {
         guardProperties(tenant, create.properties());
     }
 
-    /** {@code s3://<bucket>/[<préfixe de l'entrepôt>/]t_<locataire>/} */
+    /** {@code s3://<bucket>/[<warehouse prefix>/]t_<tenant>/} */
     String allowedPrefix(Tenant tenant) {
         String p = this.catalogs.warehousePrefix();
         return "s3://" + this.catalogs.warehouseBucket() + "/" + (p.isEmpty() ? "" : p + "/") + TenantSchemas.of(tenant) + "/";
@@ -504,7 +505,7 @@ public class IcebergRestHandler {
         checkUnder(allowedPrefix(tenant), location);
     }
 
-    /** {@code location} est sous {@code prefix} ({@code s3://…/}), sans {@code ..} ; sinon 403. Partagé avec la réconciliation inverse. */
+    /** {@code location} under {@code prefix} ({@code s3://…/}), no {@code ..}; else 403. Shared with reverse reconcile. */
     static void checkUnder(String prefix, String location) {
         String normalized = StringUtils.removeEnd(location.replaceFirst("^s3a?://", "s3://"), "/") + "/";
         if (!normalized.startsWith(prefix) || normalized.contains("/../")) {
@@ -524,9 +525,9 @@ public class IcebergRestHandler {
     }
 
     /**
-     * Un commit ne peut ni déplacer la table, ni écrire hors du préfixe, ni ajouter un snapshot dont
-     * un fichier (liste de manifestes, manifeste, fichier de données ou de suppression) est hors du
-     * préfixe du locataire.
+     * A commit can neither move the table, nor write outside the prefix, nor add a snapshot with a
+     * file (manifest list, manifest, data or delete file) that is outside the tenant's
+     * prefix.
      */
     void guardUpdates(Tenant tenant, FileIO io, List<MetadataUpdate> updates) {
         for (MetadataUpdate update : updates) {
@@ -537,7 +538,7 @@ public class IcebergRestHandler {
             } else if (update instanceof MetadataUpdate.AddSnapshot add) {
                 guardSnapshot(tenant, io, add.snapshot());
             } else if (update instanceof MetadataUpdate.SetStatistics stats && stats.statisticsFile() != null) {
-                // Un fichier de statistiques (Puffin) est lu par Trino : même préfixe que les données.
+                // A statistics file (Puffin) is read by Trino: same prefix as the data.
                 guardLocation(tenant, stats.statisticsFile().path());
             } else if (update instanceof MetadataUpdate.SetPartitionStatistics stats && stats.partitionStatisticsFile() != null) {
                 guardLocation(tenant, stats.partitionStatisticsFile().path());
@@ -546,9 +547,9 @@ public class IcebergRestHandler {
     }
 
     /**
-     * Bornes de la lecture des manifestes d'un commit (dette 49, 2026-10-02) : un commit géant ne doit
-     * pas tenir un fil de graal-api indéfiniment. Au-delà, le commit est refusé (400) — un écrivain
-     * légitime découpe ses commits bien en deçà.
+     * Bounds on reading the manifests of a commit (debt 49, 2026-10-02): a giant commit must not
+     * hold a graal-api thread indefinitely. Beyond them, the commit is refused (400) — a legitimate
+     * writer splits its commits well below that.
      */
     static final int MAX_MANIFESTS_PER_COMMIT = 10_000;
     static final long MAX_FILES_PER_COMMIT = 1_000_000L;
@@ -559,9 +560,9 @@ public class IcebergRestHandler {
     }
 
     /**
-     * Chaque fichier d'un snapshot (liste de manifestes, manifestes, fichiers de données et de
-     * suppression) passe {@code guard}, dans les bornes ci-dessus. Partagé par la façade (commit) et la
-     * réconciliation inverse de Polaris (snapshots postérieurs à la bascule).
+     * Every file of a snapshot (manifest list, manifests, data and delete files) goes through
+     * {@code guard}, within the bounds above. Shared by the facade (commit) and the reverse
+     * reconciliation of Polaris (snapshots after the switchover).
      */
     static void checkSnapshotFiles(FileIO io, Snapshot snapshot, java.util.function.Consumer<String> guard) {
         if (snapshot.manifestListLocation() != null) {
@@ -605,16 +606,16 @@ public class IcebergRestHandler {
         }
     }
 
-    /** Paramètres admis sur une requête d'OBJET : lecture, versions, et téléversement en plusieurs parties. */
+    /** Parameters accepted on an OBJECT request: read, versions, and multipart upload. */
     static final Set<String> OBJECT_PARAMS = Set.of("versionId", "partNumber", "uploadId", "uploads");
-    /** Paramètres admis sur la LISTE du bucket (seule opération de bucket signée). */
+    /** Parameters accepted on the bucket LIST (the only bucket operation signed). */
     static final Set<String> LIST_PARAMS = Set.of(
             "list-type", "prefix", "delimiter", "max-keys", "continuation-token", "start-after", "encoding-type", "marker");
     /**
-     * En-têtes qui changent la NATURE d'une requête S3 et que la signature n'autorise jamais : copie
-     * depuis une autre clé (lecture des données d'un autre locataire), ACL et droits (objet rendu
-     * public), site web, étiquettes, verrouillage. Refusés (403) même si le client ne demande pas à les
-     * signer : S3 exige que tout {@code x-amz-*} présent soit signé, mais on ne parie pas là-dessus.
+     * Headers that change the NATURE of an S3 request and that the signature never allows: copy
+     * from another key (reading another tenant's data), ACLs and permissions (object made
+     * public), website, tags, locking. Refused (403) even if the client does not ask for them to be
+     * signed: S3 requires every {@code x-amz-*} present to be signed, but we do not bet on it.
      */
     static boolean forbiddenHeader(String lower) {
         return lower.startsWith("x-amz-copy-source") || lower.equals("x-amz-acl") || lower.startsWith("x-amz-grant-")
@@ -623,11 +624,11 @@ public class IcebergRestHandler {
     }
 
     /**
-     * Une requête S3 n'est signée que si elle vise le bucket de l'entrepôt sous {@code t_<locataire>/},
-     * avec une méthode, des paramètres et des en-têtes d'une liste blanche (revue sécurité du
-     * 2026-10-02) : sans quoi une signature valide autorise la copie d'une clé d'un autre locataire
-     * ({@code x-amz-copy-source}), une ACL publique, ou une sous-ressource ({@code ?acl}, {@code ?policy},
-     * {@code ?tagging}, {@code ?retention}, {@code ?legal-hold}…) que la garde du chemin ne voit pas.
+     * An S3 request is signed only if it targets the warehouse bucket under {@code t_<tenant>/},
+     * with a method, parameters and headers from an allowlist (security review of
+     * 2026-10-02): otherwise a valid signature allows copying another tenant's key
+     * ({@code x-amz-copy-source}), a public ACL, or a subresource ({@code ?acl}, {@code ?policy},
+     * {@code ?tagging}, {@code ?retention}, {@code ?legal-hold}…) that the path guard does not see.
      */
     void guardS3Request(Tenant tenant, String method, URI uri, Map<String, List<String>> headers) {
         String m = StringUtils.defaultString(method).toUpperCase(java.util.Locale.ROOT);
@@ -644,8 +645,8 @@ public class IcebergRestHandler {
         Map<String, String> params = queryParams(uri.getRawQuery());
         String bucket = this.catalogs.warehouseBucket();
         URI endpoint = URI.create(this.catalogs.settings.s3PublicEndpoint());
-        // Même schéma et même port que le S3 de l'entrepôt, sans identifiants dans l'URI (dette 50) :
-        // un hôte identique sur un autre port peut être un autre service.
+        // Same scheme and same port as the warehouse S3, without credentials in the URI (debt 50):
+        // an identical host on another port can be another service.
         if (uri.getRawUserInfo() != null || !StringUtils.equalsIgnoreCase(uri.getScheme(), endpoint.getScheme())
                 || effectivePort(uri) != effectivePort(endpoint)) {
             throw new ForbiddenException("Refusing to sign a request outside of the warehouse endpoint");
@@ -667,9 +668,9 @@ public class IcebergRestHandler {
             throw new ForbiddenException("Refusing to sign a request with a relative path");
         }
         if (decodedKey.isEmpty()) {
-            // Opération sur le BUCKET : seule la liste, bornée au préfixe du locataire.
-            // Le multi-delete (`POST /<bucket>?delete`) en est exclu : son corps nommerait des clés
-            // que la signature (UNSIGNED-PAYLOAD) ne verrait pas.
+            // Operation on the BUCKET: only the list, bounded to the tenant's prefix.
+            // Multi-delete (`POST /<bucket>?delete`) is excluded: its body would name keys
+            // that the signature (UNSIGNED-PAYLOAD) would not see.
             if (!"GET".equals(m)) {
                 throw new ForbiddenException("Refusing to sign a bucket-level %s request", method);
             }
@@ -704,8 +705,8 @@ public class IcebergRestHandler {
     }
 
     /**
-     * Les paramètres de la requête, décodés. Un paramètre en DOUBLE est refusé (400) : le signataire et
-     * S3 pourraient ne pas retenir la même occurrence (par exemple deux {@code prefix}).
+     * The request parameters, decoded. A DUPLICATE parameter is refused (400): the signer and
+     * S3 might not keep the same occurrence (for example two {@code prefix}).
      */
     static Map<String, String> queryParams(String rawQuery) {
         Map<String, String> out = new LinkedHashMap<>();
@@ -726,7 +727,7 @@ public class IcebergRestHandler {
         return out;
     }
 
-    /** Ce qu'un client doit savoir pour lire et écrire les fichiers : signature déportée, jamais de clé. */
+    /** What a client needs to know to read and write the files: remote signing, never a key. */
     Map<String, String> ioProperties(Tenant tenant) {
         String base = StringUtils.removeEnd(this.catalogs.settings.apiUrl(), "/") + "/iceberg/" + tenant.getId();
         Map<String, String> p = new LinkedHashMap<>();
@@ -734,7 +735,7 @@ public class IcebergRestHandler {
         p.put("s3.region", this.catalogs.settings.s3Region());
         p.put("client.region", this.catalogs.settings.s3Region());
         p.put("s3.path-style-access", "true");
-        // PyIceberg (FsspecFileIO) et Iceberg Java (S3FileIO) : signature par la façade.
+        // PyIceberg (FsspecFileIO) and Iceberg Java (S3FileIO): signing by the facade.
         p.put("py-io-impl", "pyiceberg.io.fsspec.FsspecFileIO");
         p.put("s3.signer", "S3V4RestSigner");
         p.put("s3.signer.uri", base);
@@ -773,27 +774,27 @@ public class IcebergRestHandler {
                 .transform(m -> respond(request.method().name(), m));
     }
 
-    /** Locataire relu, droit vérifié sur le locataire, puis le travail BLOQUANT sur un fil élastique. */
+    /** Tenant re-read, permission checked on the tenant, then the BLOCKING work on an elastic thread. */
     private <T> Mono<T> guarded(ServerRequest request, String permission, java.util.function.Function<Tenant, T> work) {
         if (!this.catalogs.enabled()) {
             return Mono.error(new FeatureDisabledException(IcebergCatalogs.FEATURE));
         }
         String tenantId = request.pathVariable("tenant_id");
         return this.tenants.findTenantById(tenantId)
-                .switchIfEmpty(Mono.error(() -> new ForbiddenException("Not allowed")))  // uniforme : ni « locataire inconnu », ni 404 (dette 43)
+                .switchIfEmpty(Mono.error(() -> new ForbiddenException("Not allowed")))  // uniform: neither "unknown tenant" nor 404 (debt 43)
                 .flatMap(tenant -> this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), permission,
                         Blocking.call(() -> Optional.ofNullable(work.apply(tenant))))
                         .flatMap(o -> o.map(Mono::just).orElseGet(Mono::empty)));
     }
 
-    /** {@link #guarded}, pour un travail déjà réactif. */
+    /** {@link #guarded}, for work that is already reactive. */
     private <T> Mono<T> guardedReactive(ServerRequest request, String permission, java.util.function.Function<Tenant, Mono<T>> work) {
         if (!this.catalogs.enabled()) {
             return Mono.error(new FeatureDisabledException(IcebergCatalogs.FEATURE));
         }
         String tenantId = request.pathVariable("tenant_id");
         return this.tenants.findTenantById(tenantId)
-                .switchIfEmpty(Mono.error(() -> new ForbiddenException("Not allowed")))  // uniforme : ni « locataire inconnu », ni 404 (dette 43)
+                .switchIfEmpty(Mono.error(() -> new ForbiddenException("Not allowed")))  // uniform: neither "unknown tenant" nor 404 (debt 43)
                 .flatMap(tenant -> this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), permission,
                         Mono.defer(() -> work.apply(tenant))));
     }
@@ -857,7 +858,7 @@ public class IcebergRestHandler {
             status = HttpStatus.BAD_REQUEST;
             type = "BadRequestException";
         } else {
-            log.warn("Façade Iceberg : erreur inattendue", t);
+            log.warn("Iceberg facade: unexpected error", t);
             status = HttpStatus.INTERNAL_SERVER_ERROR;
             type = "ServiceFailureException";
         }

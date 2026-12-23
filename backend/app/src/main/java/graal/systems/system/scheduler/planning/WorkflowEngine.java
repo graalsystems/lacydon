@@ -72,50 +72,50 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Le moteur des workflows, DANS graal-api et EN BASE (2026-10-10, registre F3.7/F3.9 ; ADR 0018).
+ * The workflow engine, INSIDE graal-api and IN THE DATABASE (2026-10-10, register F3.7/F3.9; ADR 0018).
  *
- * <p>Avant, l'exécution d'un run de workflow vivait dans la mémoire de la réplique qui l'avait accepté
- * ({@code InProcessWorkflowSchedulerAdapter}, R2.3) : un redémarrage ou un rollout le laissait
- * {@code running} pour toujours. Désormais un run accepté est seulement écrit {@code running} ; à chaque
- * tic ({@code graal.system.workflow-runner.poll}, 5 s), la réplique LEADER (même élection que le suivi
- * des runs) relit en base les runs en cours et leurs tentatives d'étape
- * ({@code s_system.workflow_run_step}), et fait avancer chacun :
+ * <p>Before, the execution of a workflow run lived in the memory of the replica that had accepted it
+ * ({@code InProcessWorkflowSchedulerAdapter}, R2.3): a restart or a rollout left it
+ * {@code running} forever. Now an accepted run is merely written as {@code running}; at each
+ * tick ({@code graal.system.workflow-runner.poll}, 5 s), the LEADER replica (same election as run
+ * watching) re-reads from the database the runs in progress and their step attempts
+ * ({@code s_system.workflow_run_step}), and moves each one forward:
  * <ol>
- *   <li>relit le statut des runs (de job, ou de sous-workflow) des étapes en cours, et termine leurs
- *   tentatives ; termine les attentes échues ;</li>
- *   <li>une tentative réservée dont le run n'a jamais été noté ({@code graal.system.workflow-runner.start-timeout},
- *   2 min) est perdue : graal-api est mort entre la réservation et le lancement. Elle compte comme un
- *   ÉCHEC (au plus une fois : jamais deux runs pour une tentative), donc la reprise s'applique ;</li>
- *   <li>une étape en échec est reprise tant qu'elle a des tentatives ({@code retries}, délai
- *   {@code retry_delay_seconds}) — chaque tentative est un nouveau run, qui reçoit
- *   {@code GRAAL_ATTEMPT} ;</li>
- *   <li>une étape en échec SANS tentative restante arrête la suite : plus rien n'est lancé, les étapes
- *   en cours vont à leur terme, puis le run finit {@code failed}. Tout réussi ou sauté :
- *   {@code complete} ; au-delà du délai ({@code graal.system.workflow-runner.timeout}, 24 h) :
- *   {@code failed} ;</li>
- *   <li>lance les étapes prêtes (toutes leurs dépendances réussies ou sautées), ou les saute
+ *   <li>re-reads the status of the runs (job or sub-workflow runs) of the steps in progress, and finishes their
+ *   attempts; finishes the waits that are due;</li>
+ *   <li>a reserved attempt whose run was never recorded ({@code graal.system.workflow-runner.start-timeout},
+ *   2 min) is lost: graal-api died between the reservation and the launch. It counts as a
+ *   FAILURE (at most once: never two runs for one attempt), so the retry applies;</li>
+ *   <li>a failed step is retried as long as it has attempts left ({@code retries}, delay
+ *   {@code retry_delay_seconds}) — each attempt is a new run, which receives
+ *   {@code GRAAL_ATTEMPT};</li>
+ *   <li>a failed step with NO attempt left stops what follows: nothing more is launched, the steps
+ *   in progress run to completion, then the run ends {@code failed}. All succeeded or skipped:
+ *   {@code complete}; beyond the timeout ({@code graal.system.workflow-runner.timeout}, 24 h):
+ *   {@code failed};</li>
+ *   <li>launches the ready steps (all their dependencies succeeded or skipped), or skips them
  *   ({@link WorkflowDag#skipped}).</li>
  * </ol>
  *
- * <p><b>Les types d'étape</b> (2026-10-19, voir {@link WorkflowDag}) : un {@link JobTask} et un
- * {@link ScriptTask} sont des runs de job (le second, d'un job bash géré, {@link WorkflowScriptJobs}) ;
- * un {@link WorkflowTask} est un run du workflow {@code ref}, créé {@code running} et avancé par ce même
- * moteur, son statut relu comme celui d'un run de job ({@code job_id} = le workflow, {@code job_run_id}
- * = son run, dans la ligne de l'étape) ; un {@link TimeTask} est une étape {@code running} sans run,
- * terminée au premier tic après son échéance ; une {@link ConditionTask} et une {@link ErrorTask} se
- * terminent à leur réservation.
+ * <p><b>The step types</b> (2026-10-19, see {@link WorkflowDag}): a {@link JobTask} and a
+ * {@link ScriptTask} are job runs (the second, of a managed bash job, {@link WorkflowScriptJobs});
+ * a {@link WorkflowTask} is a run of the workflow {@code ref}, created {@code running} and moved forward by
+ * this same engine, its status read like that of a job run ({@code job_id} = the workflow, {@code job_run_id}
+ * = its run, in the step's row); a {@link TimeTask} is a {@code running} step without a run,
+ * finished at the first tick after its due time; a {@link ConditionTask} and an {@link ErrorTask} finish
+ * when they are reserved.
  *
- * <p><b>Une seule exécution, à deux répliques.</b> Seul le leader tique ; et si deux répliques se
- * croyaient leader un instant, la clé primaire {@code (run, étape, tentative)} n'admet qu'une
- * réservation : seule celle qui l'a écrite lance le run. La fin du run est une écriture
- * conditionnelle ({@code where status = 'running'}) : une seule appelante émet l'événement de fin, donc
- * les alertes ({@code notifications.on_failure} / {@code on_success} du workflow, boîte du lanceur).
+ * <p><b>A single execution, with two replicas.</b> Only the leader ticks; and if two replicas
+ * thought they were leader for a moment, the primary key {@code (run, step, attempt)} only allows one
+ * reservation: only the one that wrote it launches the run. The end of the run is a conditional
+ * write ({@code where status = 'running'}): only one caller emits the end event, hence
+ * the alerts (the workflow's {@code notifications.on_failure} / {@code on_success}, the launcher's inbox).
  *
- * <p><b>Droits.</b> Les étapes partent sous l'identité système, APRÈS le contrôle fait au lancement
- * sous l'autorisation du lanceur ({@code WorkflowManager#checkTasks}, récursif pour les
- * sous-workflows) ; avant chaque étape, le rattachement du job ou du sous-workflow au projet du run est
- * revérifié, et un sous-workflow ne se lance jamais s'il figure déjà dans la chaîne de ses parents
- * ({@value #META_CHAIN}) ou au-delà de {@link WorkflowDag#MAX_NESTING} niveaux.
+ * <p><b>Permissions.</b> Steps start under the system identity, AFTER the check done at launch
+ * under the launcher's authorization ({@code WorkflowManager#checkTasks}, recursive for
+ * sub-workflows); before each step, the attachment of the job or sub-workflow to the run's project is
+ * re-verified, and a sub-workflow is never launched if it already appears in the chain of its parents
+ * ({@value #META_CHAIN}) or beyond {@link WorkflowDag#MAX_NESTING} levels.
  */
 @Slf4j
 @Service
@@ -123,22 +123,22 @@ public class WorkflowEngine implements SmartLifecycle {
 
     static final Set<String> SUCCESS = Set.of("complete", "completed", "succeeded");
     static final Set<String> FAILURE = Set.of("failed", "error", "killed", "cancelled", "canceled");
-    /** La raison d'une étape sautée en aval d'un échec ({@code failure_policy=downstream}) : relue d'un tic à l'autre. */
-    static final String BLOCKED_BY_FAILURE = "en aval d'une étape en échec : étape non lancée";
+    /** Reason of a step skipped downstream of a failure ({@code failure_policy=downstream}): re-read on each tick. */
+    static final String BLOCKED_BY_FAILURE = "downstream of a failed step: step not launched";
 
-    /** Réveil du leader quand un run est accepté par une autre réplique : charge utile = l'id du run. */
+    /** Wake-up of the leader when a run is accepted by another replica: payload = the run's id. */
     public static final String WAKE_CHANNEL = "graal_workflow_wake";
-    /** Métadonnées posées sur le run de job d'une étape. */
+    /** Metadata set on the job run of a step. */
     public static final String META_WORKFLOW_RUN = "graal.systems/workflow-run";
-    /** Le workflow du run d'étape (2026-10-26) : dimension {@code workflow_id} de son usage facturé. */
+    /** The workflow of the step's run (2026-10-26): {@code workflow_id} dimension of its billed usage. */
     public static final String META_WORKFLOW = "graal.systems/workflow";
     public static final String META_STEP = "graal.systems/workflow-step";
     public static final String META_ATTEMPT = "graal.systems/attempt";
-    /** Sur le run d'un sous-workflow : les workflows parents, du plus haut au plus proche, séparés par des virgules. */
+    /** On a sub-workflow's run: the parent workflows, from the highest to the closest, comma-separated. */
     public static final String META_CHAIN = "graal.systems/workflow-chain";
-    /** Sur le run d'un sous-workflow : le run de workflow parent. */
+    /** On a sub-workflow's run: the parent workflow run. */
     public static final String META_PARENT_RUN = "graal.systems/parent-workflow-run";
-    /** La clé des résultats d'un run de job ({@code GRAAL_RUN_RESULTS}, rangés par {@code EventManager}). */
+    /** The key of a job run's results ({@code GRAAL_RUN_RESULTS}, stored by {@code EventManager}). */
     static final String RESULTS = "results";
 
     private final WorkflowRunStepRepositoryAdapter steps;
@@ -156,20 +156,20 @@ public class WorkflowEngine implements SmartLifecycle {
     private final Duration startTimeout;
     private final int batch;
     private final String issuers;
-    /** ADR 0102 : les exécuteurs des étapes externes, et les appels en vol sur cette réplique. */
+    /** ADR 0102: the executors of external steps, and the calls in flight on this replica. */
     private List<StepExecutor> executors = List.of();
     private boolean detachedCalls = true;
     private final Set<String> callsInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    /** Appels en vol par locataire sur cette réplique : un locataire ne prend pas tout le pool d'appels. */
+    /** Calls in flight per tenant on this replica: one tenant does not take the whole call pool. */
     private final Map<String, java.util.concurrent.atomic.AtomicInteger> callsPerTenant = new java.util.concurrent.ConcurrentHashMap<>();
     private int maxCallsPerTenant = 8;
     /**
-     * Étapes en vol à la fois dans un run qui ne dit pas son {@code max_parallel_tasks} (décision du 2026-11-05) :
-     * sans borne, un {@code for_each} de 500 éléments lançait 500 runs, refusés au-delà du quota du locataire, donc
-     * des étapes en ÉCHEC au lieu d'une file. Un workflow peut demander plus, jusqu'à {@link WorkflowDag#MAX_PARALLEL_TASKS}.
+     * Steps in flight at once in a run that does not state its {@code max_parallel_tasks} (decision of 2026-11-05):
+     * without a bound, a {@code for_each} of 500 items launched 500 runs, refused beyond the tenant's quota, so
+     * FAILED steps instead of a queue. A workflow may ask for more, up to {@link WorkflowDag#MAX_PARALLEL_TASKS}.
      */
     private int defaultMaxParallelTasks = 16;
-    /** L'état d'une étape externe : démarrage noté avant l'appel, puis démarrée ; l'élément d'un for_each. */
+    /** The state of an external step: start recorded before the call, then started; the item of a for_each. */
     static final String STATE_STARTING = "starting";
     static final String STATE_STARTED = "started";
     static final String STATE_ITEM = "item";
@@ -243,12 +243,12 @@ public class WorkflowEngine implements SmartLifecycle {
         this.defaultMaxParallelTasks = Math.clamp(max, 1, WorkflowDag.MAX_PARALLEL_TASKS);
     }
 
-    /** Tests : les appels des étapes externes se font dans le tic, pas détachés. */
+    /** Tests: the calls of external steps are made within the tick, not detached. */
     public void setDetachedCalls(boolean detachedCalls) {
         this.detachedCalls = detachedCalls;
     }
 
-    /** {@code graal.workflow.ticks} et {@code graal.workflow.steps} ; facultatif (tests construits à la main). */
+    /** {@code graal.workflow.ticks} and {@code graal.workflow.steps}; optional (tests built by hand). */
     private MeterRegistry meterRegistry = GraalMeter.noop();
 
     @Autowired(required = false)
@@ -256,7 +256,7 @@ public class WorkflowEngine implements SmartLifecycle {
         this.meterRegistry = meterRegistry;
     }
 
-    /** Le span {@code graal.trace.workflow.tick} ; facultatif. */
+    /** Le span {@code graal.trace.workflow.tick} ; optional. */
     private ObservationRegistry observationRegistry = ObservationRegistry.NOOP;
 
     @Autowired(required = false)
@@ -268,13 +268,13 @@ public class WorkflowEngine implements SmartLifecycle {
         GraalMeter.WORKFLOW_STEPS.counter(this.meterRegistry, outcome).increment();
     }
 
-    /** Demande un tic rapide (un run vient d'être accepté) : localement, et au leader s'il est ailleurs. */
+    /** Asks for a quick tick (a run has just been accepted): locally, and to the leader if it is elsewhere. */
     public Mono<Void> wake(String workflowRunId) {
         this.wakes.tryEmitNext(workflowRunId);
         return this.bus.publish(WAKE_CHANNEL, workflowRunId).onErrorResume(e -> Mono.empty());
     }
 
-    /** Un tic : fait avancer chaque run en cours. Rien si la réplique n'est pas leader. */
+    /** One tick: moves each run in progress forward. Nothing if the replica is not leader. */
     public Mono<Void> tick(Instant now) {
         if (!this.leadership.isLeader()) {
             return Mono.empty();
@@ -284,13 +284,13 @@ public class WorkflowEngine implements SmartLifecycle {
                 KeyValues.empty(), KeyValues.empty(), null,
                 observation -> observation.lowCardinalityKeyValue("outcome", outcome.get()),
                 () -> Mono.<Void>defer(() -> {
-            // Durée d'un tic du leader : `ok` même si un run y a échoué (il est journalisé et repris au tic
-            // suivant) ; `error` si le tic lui-même n'a pas pu lire les runs en cours.
+            // Duration of a leader tick: `ok` even if a run failed in it (it is logged and retried at the next
+            // tick); `error` if the tick itself could not read the runs in progress.
             Timer.Sample sample = Timer.start(this.meterRegistry);
             return this.steps.findRunning(this.batch)
                     .concatMap(running -> SystemAuthentications.runAsSystem(reconcile(running, now), running.tenantId(), this.issuers)
                             .onErrorResume(e -> {
-                                log.warn("workflow run {} : tic en échec ({})", running.runId(), e.toString());
+                                log.warn("workflow run {}: tick failed ({})", running.runId(), e.toString());
                                 return Mono.empty();
                             }))
                     .then()
@@ -304,13 +304,13 @@ public class WorkflowEngine implements SmartLifecycle {
 
     Mono<Void> reconcile(RunningWorkflowRun running, Instant now) {
         return this.tenants.findTenantById(running.tenantId())
-                // Optional d'abord : `advance` rend un Mono VIDE quand il n'y a rien à faire, qu'un
-                // switchIfEmpty placé après lui prendrait pour un workflow disparu.
+                // Optional first: `advance` returns an EMPTY Mono when there is nothing to do, which a
+                // switchIfEmpty placed after it would take for a vanished workflow.
                 .flatMap(tenant -> this.workflows.findWorkflowById(tenant, running.workflowId())
                         .map(Optional::of)
                         .defaultIfEmpty(Optional.empty())
                         .flatMap(found -> found.isEmpty()
-                                ? finish(tenant, null, running, "failed", "workflow supprimé", now)
+                                ? finish(tenant, null, running, "failed", "workflow deleted", now)
                                 : this.workflows.findRunByWorkflowIdAndRunId(tenant, found.get().getId(), running.runId())
                                 .flatMap(run -> this.steps.findSteps(running.runId()).collectList()
                                         .flatMap(list -> advance(tenant, found.get(), run, running, list, now)))));
@@ -330,10 +330,10 @@ public class WorkflowEngine implements SmartLifecycle {
         try {
             dag = WorkflowDag.of(workflow);
         } catch (RuntimeException e) {
-            return finish(tenant, workflow, running, "failed", "graphe invalide : " + e.getMessage(), now);
+            return finish(tenant, workflow, running, "failed", "invalid graph: " + e.getMessage(), now);
         }
         Map<String, WorkflowRunStep> latest = latest(all);
-        // Premier tic d'un run : l'événement « started » (frise du run, boîte du lanceur, notifications.on_start).
+        // First tick of a run: the "started" event (run timeline, launcher's inbox, notifications.on_start).
         Mono<Void> started = all.isEmpty()
                 ? event(tenant, new RunningWorkflowRun(tenant.getId(), workflow.getId(), run.getId(), null, null),
                 "started", "Workflow started", null, "running", now)
@@ -343,7 +343,7 @@ public class WorkflowEngine implements SmartLifecycle {
                 .then(Mono.defer(() -> decide(tenant, workflow, run, running, dag, latest, now)));
     }
 
-    /** Relit une tentative en cours ; rend la tentative à jour si elle vient de finir. */
+    /** Re-reads an attempt in progress; returns the up-to-date attempt if it has just finished. */
     private Mono<WorkflowRunStep> refresh(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowDag dag, WorkflowRunStep step,
                                           Map<String, WorkflowRunStep> latest, Instant now) {
         if (WorkflowRunStep.STARTING.equals(step.status())) {
@@ -360,7 +360,7 @@ public class WorkflowEngine implements SmartLifecycle {
         }
         Task task = dag.taskOf(step.taskName());
         if (task == null || isFanOutParent(task, step.taskName())) {
-            return Mono.empty(); // une étape retirée, ou la ligne mère d'un for_each (avancée par fanOut)
+            return Mono.empty(); // a removed step, or the parent row of a for_each (moved forward by fanOut)
         }
         if (task instanceof TimeTask time) {
             if (deadline(time, step).isAfter(now)) {
@@ -374,7 +374,7 @@ public class WorkflowEngine implements SmartLifecycle {
         if (step.jobId() == null || step.jobRunId() == null) {
             return Mono.empty();
         }
-        // [statut, sorties] : les résultats publiés par un run de job deviennent les sorties de l'étape (ADR 0102).
+        // [status, outputs]: the results published by a job run become the step's outputs (ADR 0102).
         Mono<Object[]> observed = task instanceof WorkflowTask
                 ? this.workflows.findRunByWorkflowIdAndRunId(tenant, step.jobId(), step.jobRunId())
                 .filter(r -> r.getStatus() != null)
@@ -384,7 +384,7 @@ public class WorkflowEngine implements SmartLifecycle {
                 .map(r -> new Object[]{r.getStatus(), resultsOf(r)});
         String what = task instanceof WorkflowTask ? "workflow run " : "job run ";
         return observed
-                // Un run disparu (supprimé à la main) : l'étape échoue, elle ne reste pas en cours.
+                // A vanished run (deleted by hand): the step fails, it does not stay in progress.
                 .defaultIfEmpty(new Object[]{"failed", null})
                 .flatMap(pair -> {
                     String s = String.valueOf(pair[0]).toLowerCase(Locale.ROOT);
@@ -398,10 +398,10 @@ public class WorkflowEngine implements SmartLifecycle {
                     @SuppressWarnings("unchecked")
                     Map<String, Object> outputs = pair[1] instanceof Map<?, ?> map && !map.isEmpty() ? (Map<String, Object>) map : null;
                     if (WorkflowRunStep.SUCCEEDED.equals(finished) && WorkflowDag.successCondition(task) != null) {
-                        // Plus de délai de grâce (2026-11-26) : `prestop` posait « complete » sans résultats, l'événement
-                        // `complete` les posait ~1 s après (mesuré sur dev le 2026-11-05). Désormais le statut terminal et
-                        // les résultats sont écrits par la même mise à jour (EventManager#statusOf).
-                        // 2026-11-05 : le run de job est complete, la TENTATIVE ne réussit que si sa condition tient.
+                        // No more grace period (2026-11-26): `prestop` set "complete" without results, the `complete`
+                        // event set them ~1 s later (measured on dev on 2026-11-05). Now the terminal status and
+                        // the results are written by the same update (EventManager#statusOf).
+                        // 2026-11-05: the job run is complete, the ATTEMPT only succeeds if its condition holds.
                         return successConditionFailure(tenant, workflow, run, dag, task, step, outputs, latest)
                                 .flatMap(failure -> finishStep(tenant, workflow, step,
                                         failure.isEmpty() ? WorkflowRunStep.SUCCEEDED : WorkflowRunStep.FAILED, failure.orElse(null), outputs, now));
@@ -409,21 +409,21 @@ public class WorkflowEngine implements SmartLifecycle {
                     return finishStep(tenant, workflow, step, finished, WorkflowRunStep.FAILED.equals(finished) ? what + s : null, outputs, now);
                })
                 .onErrorResume(e -> {
-                    log.warn("workflow run {} : statut de l'étape « {} » illisible ({})", step.workflowRunId(), step.taskName(), e.toString());
+                    log.warn("workflow run {}: unreadable status of step '{}' ({})", step.workflowRunId(), step.taskName(), e.toString());
                     return Mono.empty();
                 });
     }
 
     /**
-     * La condition de réussite d'une étape job ou script (2026-11-05), quand son run de job a fini {@code complete} :
-     * vide si elle tient, sinon la raison de l'échec de la TENTATIVE — fausse (« success_condition false:
-     * results.rows = 0 »), ou non évaluable, dont un résultat lu ABSENT (« results.rows is absent »). Le run de job,
-     * lui, reste {@code complete} : il a fait ce qu'on lui demandait, c'est l'étape du workflow qui refuse son résultat ;
-     * les reprises ({@code retries}) s'appliquent comme à tout échec, chacune par un nouveau run.
+     * The success condition of a job or script step (2026-11-05), when its job run ended {@code complete}:
+     * empty if it holds, otherwise the reason for the failure of the ATTEMPT — false ("success_condition false:
+     * results.rows = 0"), or not evaluable, including a result read as ABSENT ("results.rows is absent"). The job
+     * run itself stays {@code complete}: it did what it was asked, it is the workflow step that refuses its result;
+     * retries ({@code retries}) apply as for any failure, each with a new run.
      *
-     * <p>Elle lit {@code results.<clé>} (alias {@code outputs}) : les résultats du run, caviardés comme les sorties
-     * gardées de l'étape ({@link WorkflowHttp#redact}) — donc ce que liront les étapes aval — ; et les racines de toute
-     * expression : étapes en amont, {@code params}, {@code run}, {@code item} d'un for_each…
+     * <p>It reads {@code results.<key>} (alias {@code outputs}): the run's results, redacted like the retained
+     * outputs of the step ({@link WorkflowHttp#redact}) — so what the downstream steps will read —; and the roots
+     * of any expression: upstream steps, {@code params}, {@code run}, a for_each's {@code item}…
      */
     @SuppressWarnings("unchecked")
     private Mono<java.util.Optional<String>> successConditionFailure(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowDag dag,
@@ -457,25 +457,25 @@ public class WorkflowEngine implements SmartLifecycle {
                 });
     }
 
-    /** La ligne mère d'une étape à for_each (ses éléments sont les lignes {@code nom[i]}). */
+    /** The parent row of a for_each step (its items are the {@code name[i]} rows). */
     static boolean isFanOutParent(Task task, String stepName) {
         return task.getForEach() != null && task.getName().equals(stepName);
     }
 
-    /** Vrai quand la tentative en cours d'une étape qui lance un run a dépassé son {@code timeout_seconds} (lot L2, 2026-10-21). */
+    /** True when the current attempt of a run-launching step has exceeded {@code timeout_seconds} (lot L2, 2026-10-21). */
     static boolean timedOut(Task task, WorkflowRunStep step, Instant now) {
         return task != null && WorkflowDag.launches(task) && task.getTimeoutSeconds() != null && step.created() != null
                 && step.created().plusSeconds(task.getTimeoutSeconds()).isBefore(now);
     }
 
     /**
-     * Le délai de l'étape est dépassé : son run (de job, ou de sous-workflow) est TUÉ — le même arrêt que celui
-     * d'un run arrêté ou en dépassement de délai — et la tentative est marquée en échec avec la raison ; la
-     * reprise ({@code retries}) s'applique ensuite comme à tout échec.
+     * The step's timeout is exceeded: its run (job or sub-workflow run) is KILLED — the same stop as that
+     * of a run stopped or over its timeout — and the attempt is marked failed with the reason;
+     * the retry ({@code retries}) then applies as for any failure.
      */
     private Mono<WorkflowRunStep> timeout(Tenant tenant, Workflow workflow, Task task, WorkflowRunStep step, Instant now) {
         String error = "timeout: step exceeded " + task.getTimeoutSeconds() + " s (attempt " + step.attempt() + "), run killed";
-        log.warn("workflow run {} : étape « {} » tentative {} : {}", step.workflowRunId(), step.taskName(), step.attempt(), error);
+        log.warn("workflow run {}: step '{}' attempt {}: {}", step.workflowRunId(), step.taskName(), step.attempt(), error);
         Mono<Void> kill = task instanceof WorkflowTask
                 ? killChild(tenant, step.jobId(), step.jobRunId())
                 : kill(tenant, step.jobId(), step.jobRunId());
@@ -499,7 +499,7 @@ public class WorkflowEngine implements SmartLifecycle {
                 });
     }
 
-    /** L'échéance d'une attente : sa date, ou le début de l'étape plus sa durée. */
+    /** The due time of a wait: its date, or the start of the step plus its duration. */
     static Instant deadline(TimeTask task, WorkflowRunStep step) {
         if (task.getUntil() != null) {
             return task.getUntil();
@@ -512,7 +512,7 @@ public class WorkflowEngine implements SmartLifecycle {
         return step.finished(status, error, null, now);
     }
 
-    // ---------------------------------------------------------------- étapes externes (ADR 0102)
+    // ---------------------------------------------------------------- external steps (ADR 0102)
 
     private StepExecutor executor(Task task) {
         for (StepExecutor executor : this.executors) {
@@ -523,7 +523,7 @@ public class WorkflowEngine implements SmartLifecycle {
         return null;
     }
 
-    /** Une étape exécutée par graal-api : délai, puis appel si son interrogation est due et son bail libre. */
+    /** A step executed by graal-api: timeout, then call if its poll is due and its lease free. */
     private Mono<WorkflowRunStep> refreshExternal(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowDag dag, Task task,
                                                   WorkflowRunStep step, Map<String, WorkflowRunStep> latest, Instant now) {
         if (task.getTimeoutSeconds() != null && step.created() != null && step.created().plusSeconds(task.getTimeoutSeconds()).isBefore(now)) {
@@ -537,7 +537,7 @@ public class WorkflowEngine implements SmartLifecycle {
         return dispatch(tenant, workflow, run, dag, task, step, latest, now);
     }
 
-    /** Le délai d'une étape externe : une approbation suit {@code on_timeout}, un capteur {@code soft_fail}. */
+    /** The timeout of an external step: an approval follows {@code on_timeout}, a sensor {@code soft_fail}. */
     private Mono<WorkflowRunStep> timeoutExternal(Tenant tenant, Workflow workflow, Task task, WorkflowRunStep step, Instant now) {
         String after = task.getTimeoutSeconds() + " s";
         if (task instanceof ApprovalTask approval) {
@@ -562,9 +562,9 @@ public class WorkflowEngine implements SmartLifecycle {
     }
 
     /**
-     * Un appel d'une étape externe, sous son BAIL : seule l'appelante qui le prend appelle. Détaché du tic en
-     * production (un appel lent ne retient pas les autres runs). Un démarrage noté {@code starting} sans résultat
-     * (graal-api arrêté pendant l'appel) fait échouer la tentative : au plus une fois, la reprise s'applique.
+     * A call of an external step, under its LEASE: only the caller that takes it calls. Detached from the tick in
+     * production (a slow call does not hold back the other runs). A start recorded {@code starting} without a result
+     * (graal-api stopped during the call) fails the attempt: at most once, the retry applies.
      */
     private Mono<WorkflowRunStep> dispatch(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowDag dag, Task task,
                                            WorkflowRunStep step, Map<String, WorkflowRunStep> latest, Instant now) {
@@ -577,7 +577,7 @@ public class WorkflowEngine implements SmartLifecycle {
         java.util.concurrent.atomic.AtomicInteger tenantCalls = this.callsPerTenant.computeIfAbsent(tenant.getId(), t -> new java.util.concurrent.atomic.AtomicInteger());
         if (tenantCalls.incrementAndGet() > this.maxCallsPerTenant) {
             tenantCalls.decrementAndGet();
-            return Mono.empty(); // au tic suivant : le locataire a déjà ses appels en vol
+            return Mono.empty(); // at the next tick: the tenant already has its calls in flight
         }
         if (!this.callsInFlight.add(key)) {
             tenantCalls.decrementAndGet();
@@ -621,7 +621,7 @@ public class WorkflowEngine implements SmartLifecycle {
         }
         SystemAuthentications.runAsSystem(work.then(), tenant.getId(), this.issuers)
                 .subscribeOn(Schedulers.boundedElastic())
-                .subscribe(null, e -> log.warn("workflow run {} : appel de l'étape « {} » en échec ({})", step.workflowRunId(), step.taskName(), e.toString()));
+                .subscribe(null, e -> log.warn("workflow run {}: call of step '{}' failed ({})", step.workflowRunId(), step.taskName(), e.toString()));
         return Mono.empty();
     }
 
@@ -639,7 +639,7 @@ public class WorkflowEngine implements SmartLifecycle {
         return message.length() > 2000 ? message.substring(0, 2000) : message;
     }
 
-    /** Ce qu'un appel a décidé : fin (réussite, échec, saut) ou attente, avec son état et sa prochaine interrogation. */
+    /** What a call decided: end (success, failure, skip) or wait, with its state and its next poll. */
     private Mono<WorkflowRunStep> apply(Tenant tenant, Workflow workflow, Task task, WorkflowRunStep step, Map<String, Object> state,
                                         StepResult result, Instant now) {
         return switch (result) {
@@ -667,7 +667,7 @@ public class WorkflowEngine implements SmartLifecycle {
         };
     }
 
-    /** Les sorties gardées : 64 Kio au plus une fois en JSON, sinon leur début. */
+    /** The retained outputs: 64 KiB at most once in JSON, otherwise their beginning. */
     static Map<String, Object> keep(Map<String, Object> outputs) {
         if (outputs == null) {
             return null;
@@ -679,7 +679,7 @@ public class WorkflowEngine implements SmartLifecycle {
         return Map.of("truncated", true, "text", json.substring(0, WorkflowHttp.MAX_KEPT));
     }
 
-    /** Les étapes que citent les gabarits et les expressions d'une étape. */
+    /** The steps that the templates and expressions of a step cite. */
     static Set<String> cited(Task task) {
         Set<String> cited = new HashSet<>();
         for (String text : WorkflowDag.templates(task).values()) {
@@ -701,9 +701,9 @@ public class WorkflowEngine implements SmartLifecycle {
     }
 
     /**
-     * Ce que lisent les gabarits d'une étape (ADR 0102) : les étapes citées (statut, sorties, erreur), les paramètres du
-     * run, le run, le workflow, la tentative, et l'élément d'un for_each. Les sorties d'une ligne d'avant l'ADR 0102 (sans
-     * {@code outputs}) sont relues dans les résultats de son run de job.
+     * What the templates of a step read (ADR 0102): the cited steps (status, outputs, error), the parameters of the
+     * run, the run, the workflow, the attempt, and the item of a for_each. The outputs of a row from before ADR 0102
+     * (without {@code outputs}) are re-read from the results of its job run.
      */
     Mono<WorkflowCondition.Context> context(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowDag dag, Task task,
                                             Set<String> cited, Object item, Integer index, int attempt,
@@ -713,7 +713,7 @@ public class WorkflowEngine implements SmartLifecycle {
         try {
             params.putAll(WorkflowDag.parameters(run.getParameters()));
         } catch (IllegalArgumentException e) {
-            // des paramètres illisibles ont été refusés au lancement ; rien à lire
+            // unreadable parameters were refused at launch; nothing to read
         }
         roots.put("params", params);
         Map<String, Object> runRoot = new HashMap<>();
@@ -750,15 +750,15 @@ public class WorkflowEngine implements SmartLifecycle {
                 .map(steps -> new WorkflowCondition.Context(steps, roots));
     }
 
-    /** L'élément {@code index} d'une ligne mère de for_each. */
+    /** The item {@code index} of a for_each parent row. */
     static Object itemOf(WorkflowRunStep parent, int index) {
         Object items = parent.state() == null ? null : parent.state().get(STATE_ITEMS);
         return items instanceof List<?> list && index < list.size() ? list.get(index) : null;
     }
 
-    // ---------------------------------------------------------------- décision
+    // ---------------------------------------------------------------- decision
 
-    /** Ce qu'un tic permet encore de lancer : le plafond {@code max_parallel_tasks} et les verrous nommés. */
+    /** What a tick still allows launching: the {@code max_parallel_tasks} cap and the named locks. */
     static final class Plan {
         final List<Mono<Void>> starts = new ArrayList<>();
         int budget;
@@ -772,7 +772,7 @@ public class WorkflowEngine implements SmartLifecycle {
             this.locks = locks;
         }
 
-        /** Vrai si une tentative de cette étape peut partir maintenant ; elle consomme alors une place et son verrou. */
+        /** True if an attempt of this step can start now; it then consumes a slot and its lock. */
         boolean admit(Task task) {
             if (this.budget <= 0) {
                 this.deferred = true;
@@ -815,7 +815,7 @@ public class WorkflowEngine implements SmartLifecycle {
         Set<String> inFlight = new HashSet<>();
         List<String> exhausted = new ArrayList<>();
         Set<String> failed = new HashSet<>();
-        // failure_policy=downstream : les étapes sautées PARCE QU'un amont a échoué (elles bloquent leur propre aval).
+        // failure_policy=downstream: the steps skipped BECAUSE an upstream one failed (they block their own downstream).
         Set<String> blocked = new HashSet<>();
         boolean downstream = graal.systems.system.Workflow.FAILURE_POLICY_DOWNSTREAM.equals(workflow.getFailurePolicy());
         List<WorkflowRunStep> toRetry = new ArrayList<>();
@@ -833,7 +833,7 @@ public class WorkflowEngine implements SmartLifecycle {
         for (WorkflowRunStep step : latest.values()) {
             Task task = dag.task(step.taskName());
             if (task == null) {
-                continue; // une étape retirée du workflow depuis, ou un élément de for_each (avancé par sa ligne mère)
+                continue; // a step since removed from the workflow, or a for_each item (moved forward by its parent row)
             }
             switch (step.status()) {
                 case WorkflowRunStep.SUCCEEDED -> succeeded.add(step.taskName());
@@ -846,7 +846,7 @@ public class WorkflowEngine implements SmartLifecycle {
                 case WorkflowRunStep.FAILED -> {
                     if (task.getForEach() != null || step.attempt() >= WorkflowDag.maxAttempts(task)) {
                         failed.add(step.taskName());
-                        // Le message d'une ErrorTask, d'une condition, d'une étape externe ou d'un for_each est la raison du run.
+                        // The message of an ErrorTask, a condition, an external step or a for_each is the run's reason.
                         exhausted.add(step.error() != null && (task instanceof ErrorTask || task instanceof ConditionTask
                                 || WorkflowDag.external(task) || task.getForEach() != null)
                                 ? step.taskName() + " (" + step.error() + ")" : step.taskName());
@@ -864,11 +864,11 @@ public class WorkflowEngine implements SmartLifecycle {
                 }
             }
         }
-        // Sans aucune règle de déclenchement dans le graphe, un échec définitif arrête la SUITE (le comportement
-        // d'avant le lot L2) : rien de nouveau ; on attend la fin des étapes en cours.
+        // Without any trigger rule in the graph, a final failure stops WHAT FOLLOWS (the behavior
+        // before lot L2): nothing new; we wait for the steps in progress to finish.
         if (!exhausted.isEmpty() && !dag.usesTriggerRules() && !downstream) {
             return inFlight.isEmpty()
-                    ? finish(tenant, workflow, running, "failed", "étape(s) en échec : " + String.join(", ", exhausted), now)
+                    ? finish(tenant, workflow, running, "failed", "failed step(s): " + String.join(", ", exhausted), now)
                     : Flux.fromIterable(fanOuts).concatMap(parent -> fanOut(tenant, workflow, run, dag, parent, latest, now, plan, true)).then();
         }
         Set<String> done = new HashSet<>(succeeded);
@@ -879,7 +879,7 @@ public class WorkflowEngine implements SmartLifecycle {
         Instant created = running.created() == null ? run.getCreated() : running.created();
         if (created != null && created.plus(this.timeout).isBefore(now)) {
             return killInFlight(tenant, dag, latest.values())
-                    .then(finish(tenant, workflow, running, "failed", "délai de " + this.timeout + " dépassé", now));
+                    .then(finish(tenant, workflow, running, "failed", "timeout of " + this.timeout + " exceeded", now));
         }
         for (WorkflowRunStep parent : fanOuts) {
             plan.starts.add(fanOut(tenant, workflow, run, dag, parent, latest, now, plan, false));
@@ -892,9 +892,9 @@ public class WorkflowEngine implements SmartLifecycle {
                 plan.waitingRetry = true;
             }
         }
-        // Lot L2 (2026-10-21), règles de déclenchement. Une étape `all_success` n'est plus lancée dès qu'une étape
-        // a échoué définitivement (elle est sautée) ; `all_done` et `one_failed` le sont, une fois leurs dépendances
-        // terminées. La fermeture est calculée en mémoire : une étape sautée termine ses dépendantes dans le même tic.
+        // Lot L2 (2026-10-21), trigger rules. An `all_success` step is no longer launched once a step
+        // has failed for good (it is skipped); `all_done` and `one_failed` are, once their dependencies
+        // are finished. The closure is computed in memory: a skipped step finishes its dependents in the same tick.
         boolean failing = !failed.isEmpty();
         Set<String> started = new HashSet<>(latest.keySet());
         Set<String> settled = new HashSet<>(done);
@@ -904,14 +904,14 @@ public class WorkflowEngine implements SmartLifecycle {
             progressed = false;
             for (Task task : dag.ready(settled, failed, started)) {
                 boolean allSuccess = WorkflowDag.rule(task) == WorkflowDag.TriggerRule.ALL_SUCCESS;
-                // stop (défaut) : un échec n'importe où arrête toute étape all_success. downstream : seulement celles
-                // dont une dépendance directe a échoué, ou a été sautée pour cette raison (l'aval de l'échec).
+                // stop (default): a failure anywhere stops every all_success step. downstream: only those
+                // of which a direct dependency failed, or was skipped for that reason (the downstream of the failure).
                 boolean halted = downstream
                         ? allSuccess && WorkflowDag.dependsOf(task).stream().anyMatch(d -> failed.contains(d) || blocked.contains(d))
                         : failing && allSuccess;
                 if (halted || dag.skipped(task, skippedNow, failed)) {
                     started.add(task.getName());
-                    plan.starts.add(skip(tenant, run, task, halted ? (downstream ? BLOCKED_BY_FAILURE : "run en échec : étape non lancée") : null, now));
+                    plan.starts.add(skip(tenant, run, task, halted ? (downstream ? BLOCKED_BY_FAILURE : "run failed: step not launched") : null, now));
                     if (halted && downstream) {
                         blocked.add(task.getName());
                     }
@@ -919,7 +919,7 @@ public class WorkflowEngine implements SmartLifecycle {
                     settled.add(task.getName());
                     progressed = true;
                 } else if (task.getForEach() != null) {
-                    // La ligne mère ne consomme pas de place : ses éléments, eux, en consomment.
+                    // The parent row does not consume a slot: its items do.
                     started.add(task.getName());
                     plan.starts.add(launch(tenant, workflow, run, dag, task, 1, latest, now));
                 } else if (plan.admit(task)) {
@@ -929,21 +929,22 @@ public class WorkflowEngine implements SmartLifecycle {
             }
         } while (progressed);
         if (plan.starts.isEmpty() && inFlight.isEmpty() && !plan.waitingRetry && !plan.deferred) {
-            // Rien en cours, rien à lancer, rien à reprendre. Une étape en échec : le run est en échec, même si
-            // une étape all_done a réussi ensuite. Sinon, graphe bloqué.
+            // Nothing in progress, nothing to launch, nothing to retry. A failed step: the run is failed, even if
+            // an all_done step succeeded afterwards. Otherwise, stuck graph.
             return exhausted.isEmpty()
-                    ? finish(tenant, workflow, running, "failed", "aucune étape ne peut plus démarrer", now)
-                    : finish(tenant, workflow, running, "failed", "étape(s) en échec : " + String.join(", ", exhausted), now);
+                    ? finish(tenant, workflow, running, "failed", "no step can start anymore", now)
+                    : finish(tenant, workflow, running, "failed", "failed step(s): " + String.join(", ", exhausted), now);
         }
         return Flux.concat(plan.starts).then();
     }
 
     /**
-     * Fait avancer un for_each (ADR 0102) : relit ses éléments ({@code nom[i]}), relance ceux qui ont des reprises,
-     * lance les suivants dans la limite de {@code max_parallel}, du plafond du run et du verrou ; termine la ligne mère
-     * quand tout est fini — en échec dès qu'un élément a épuisé ses tentatives (plus rien de nouveau n'est lancé).
+     * Moves a for_each forward (ADR 0102): re-reads its items ({@code name[i]}), reruns those that have retries,
+     * launches the next ones within the limit of {@code max_parallel}, of the run's cap and of the lock; finishes
+     * the parent row when everything is done — as failed as soon as an item has exhausted its attempts (nothing new
+     * is launched).
      *
-     * @param draining le run s'arrête : ne rien lancer, terminer la ligne mère quand ses éléments sont finis
+     * @param draining the run is stopping: launch nothing, finish the parent row when its items are done
      */
     private Mono<Void> fanOut(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowDag dag, WorkflowRunStep parent,
                               Map<String, WorkflowRunStep> latest, Instant now, Plan plan, boolean draining) {
@@ -974,7 +975,7 @@ public class WorkflowEngine implements SmartLifecycle {
                     } else if (item.updated() == null || !item.updated().plus(WorkflowDag.retryDelay(task)).isAfter(now)) {
                         retries.add(item);
                     } else {
-                        active++; // en attente de reprise : occupe sa place
+                        active++; // waiting for retry: occupies its slot
                         plan.waitingRetry = true;
                     }
                 }
@@ -985,7 +986,7 @@ public class WorkflowEngine implements SmartLifecycle {
         result.put("count", items.size());
         result.put("items", outputs);
         if (!failedItems.isEmpty() || draining) {
-            // Plus rien de nouveau : on attend les éléments en vol, puis la ligne mère échoue.
+            // Nothing new any more: we wait for the items in flight, then the parent row fails.
             if (active > 0) {
                 return Mono.empty();
             }
@@ -1026,21 +1027,21 @@ public class WorkflowEngine implements SmartLifecycle {
         return reserveFinished(tenant, run, task.getName(), 1, WorkflowRunStep.SKIPPED, why, null, now);
     }
 
-    /** Une tentative terminée dès sa réservation (jalon, condition, erreur, saut). */
+    /** An attempt finished as soon as it is reserved (milestone, condition, error, skip). */
     private Mono<Void> reserveFinished(Tenant tenant, WorkflowRun run, String name, int attempt, String status, String error,
                                        Map<String, Object> outputs, Instant now) {
         return this.steps.reserve(new WorkflowRunStep(run.getId(), tenant.getId(), name, attempt, null, null,
                 status, error, now, now, outputs, null, null, null, null, null)).then();
     }
 
-    /** Une étape, ou un élément {@code nom[i]} d'un for_each avec son élément. */
+    /** A step, or an item {@code name[i]} of a for_each with its item. */
     record Instance(Task task, String name, Object item, Integer index) {
         static Instance of(Task task) {
             return new Instance(task, task.getName(), null, null);
         }
     }
 
-    /** Lance UNE tentative d'étape, si cette appelante en obtient la réservation. */
+    /** Launches ONE step attempt, if this caller obtains its reservation. */
     Mono<Void> launch(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowDag dag, Task task, int attempt,
                       Map<String, WorkflowRunStep> latest, Instant now) {
         if (task.getForEach() != null) {
@@ -1049,7 +1050,7 @@ public class WorkflowEngine implements SmartLifecycle {
         return launchInstance(tenant, workflow, run, dag, Instance.of(task), attempt, latest, now);
     }
 
-    /** La ligne mère d'un for_each : la liste rendue, gardée dans son état ; ses éléments partent aux tics suivants. */
+    /** The parent row of a for_each: the returned list, kept in its state; its items start at the following ticks. */
     private Mono<Void> launchFanOut(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowDag dag, Task task,
                                     Map<String, WorkflowRunStep> latest, Instant now) {
         String text = task.getForEach().strip();
@@ -1088,7 +1089,7 @@ public class WorkflowEngine implements SmartLifecycle {
                 });
     }
 
-    /** Lance une étape, ou un élément d'un for_each. */
+    /** Launches a step, or an item of a for_each. */
     private Mono<Void> launchInstance(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowDag dag, Instance instance,
                                       int attempt, Map<String, WorkflowRunStep> latest, Instant now) {
         Task task = instance.task();
@@ -1115,7 +1116,7 @@ public class WorkflowEngine implements SmartLifecycle {
             case TimeTask time -> {
                 WorkflowRunStep waiting = new WorkflowRunStep(run.getId(), tenant.getId(), instance.name(), attempt, null, null,
                         WorkflowRunStep.RUNNING, null, now, now);
-                // Une échéance déjà passée (until dans le passé, durée nulle) : l'étape réussit aussitôt.
+                // A due time already past (until in the past, zero duration): the step succeeds immediately.
                 yield deadline(time, waiting).isAfter(now)
                         ? this.steps.reserve(waiting).then()
                         : reserveFinished(tenant, run, instance.name(), attempt, WorkflowRunStep.SUCCEEDED, null, null, now);
@@ -1124,15 +1125,15 @@ public class WorkflowEngine implements SmartLifecycle {
                     .flatMap(result -> reserveFinished(tenant, run, instance.name(), attempt,
                             result ? WorkflowRunStep.SUCCEEDED : WorkflowRunStep.SKIPPED, null, Map.of("value", result), now))
                     .onErrorResume(e -> reserveFinished(tenant, run, instance.name(), attempt, WorkflowRunStep.FAILED,
-                            "condition : " + e.getMessage(), null, now));
+                            "condition: " + e.getMessage(), null, now));
             case ErrorTask error -> reserveFinished(tenant, run, instance.name(), attempt, WorkflowRunStep.FAILED,
                     error.getMessage() == null || error.getMessage().isBlank() ? "error step " + task.getName() : error.getMessage(), null, now);
-            // Un jalon (début, fin) réussit sans rien lancer.
+            // A milestone (start, end) succeeds without launching anything.
             default -> reserveFinished(tenant, run, instance.name(), attempt, WorkflowRunStep.SUCCEEDED, null, null, now);
         };
     }
 
-    /** Les paramètres d'une étape (job, script, sous-workflow), rendus : {@code nom=valeur} dans l'ordre. */
+    /** The parameters of a step (job, script, sub-workflow), rendered: {@code name=value} in order. */
     private Mono<Map<String, String>> renderParameters(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowDag dag,
                                                        Instance instance, int attempt, Map<String, WorkflowRunStep> latest) {
         List<String> declared = WorkflowDag.stepParameters(instance.task());
@@ -1144,12 +1145,12 @@ public class WorkflowEngine implements SmartLifecycle {
                     Map<String, String> rendered = new LinkedHashMap<>();
                     WorkflowDag.parameters(declared).forEach((name, value) -> rendered.put(name,
                             WorkflowTemplate.isTemplate(value) ? WorkflowTemplate.parse(value).render(ctx) : value));
-                    WorkflowDag.parametersJson(rendered); // borne, comme au lancement
+                    WorkflowDag.parametersJson(rendered); // bounded, as at launch
                     return rendered;
                 });
     }
 
-    /** Une étape exécutée par graal-api (ADR 0102) : réservée en cours, son premier appel part aussitôt. */
+    /** A step executed by graal-api (ADR 0102): reserved as in progress, its first call goes out at once. */
     private Mono<Void> launchExternal(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowDag dag, Instance instance, int attempt,
                                       Map<String, WorkflowRunStep> latest, Instant now) {
         Map<String, Object> state = new LinkedHashMap<>();
@@ -1169,7 +1170,7 @@ public class WorkflowEngine implements SmartLifecycle {
                 });
     }
 
-    /** Évalue une condition sur les étapes qu'elle cite (statut, sorties, erreur) et les autres racines. */
+    /** Evaluates a condition on the steps it cites (status, outputs, error) and the other roots. */
     private Mono<Boolean> evaluate(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowDag dag, ConditionTask task,
                                    Map<String, WorkflowRunStep> latest) {
         WorkflowCondition condition = dag.condition(task.getName());
@@ -1183,7 +1184,7 @@ public class WorkflowEngine implements SmartLifecycle {
         return results instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
     }
 
-    /** Un run de job pour une tentative (JobTask, ScriptTask), après {@code prepare} (le job géré d'un script). */
+    /** A job run for an attempt (JobTask, ScriptTask), after {@code prepare} (the managed job of a script). */
     private Mono<Void> launchJob(Tenant tenant, Workflow workflow, WorkflowRun run, Instance instance, String jobId, int attempt,
                                  Mono<Void> prepare, Map<String, String> parameters, Instant now) {
         Task task = instance.task();
@@ -1192,12 +1193,12 @@ public class WorkflowEngine implements SmartLifecycle {
         return this.steps.reserve(step)
                 .filter(Boolean::booleanValue)
                 .flatMap(reserved -> prepare
-                        // defer : le job géré d'un script n'existe qu'APRÈS prepare.
+                        // defer: the managed job of a script only exists AFTER prepare.
                         .then(Mono.defer(() -> this.jobManager.findJobByJobId(tenant, jobId)))
-                        // Dernier garde-fou avant un lancement en système : le job est toujours celui du projet
-                        // du workflow. Les droits du lanceur ont été vérifiés au lancement (checkTasks).
+                        // Last guardrail before a launch as system: the job is still that of the workflow's
+                        // project. The launcher's permissions were checked at launch (checkTasks).
                         .filter(job -> job.getProjectId() != null && job.getProjectId().equals(run.getProjectId()))
-                        .switchIfEmpty(Mono.error(() -> new IllegalStateException("job " + jobId + " hors du projet " + run.getProjectId())))
+                        .switchIfEmpty(Mono.error(() -> new IllegalStateException("job " + jobId + " outside project " + run.getProjectId())))
                         .flatMap(job -> this.jobManager.createRunForJob(tenant, jobId, stepRun(run, task, instance.name(), attempt, parameters)))
                         .flatMap(created -> this.steps.markRunning(run.getId(), instance.name(), attempt, created.getId(), this.instantFactory.now())
                                 .then(event(tenant, new RunningWorkflowRun(tenant.getId(), workflow.getId(), run.getId(), null, null), "step",
@@ -1206,7 +1207,7 @@ public class WorkflowEngine implements SmartLifecycle {
                                                 created.getId(), WorkflowRunStep.RUNNING, null, now, now), WorkflowRunStep.RUNNING, now))
                                 .then(killIfStopped(tenant, run, jobId, created)))
                         .doOnSuccess(v -> {
-                            log.info("workflow run {} : étape « {} » tentative {} lancée", run.getId(), instance.name(), attempt);
+                            log.info("workflow run {}: step '{}' attempt {} launched", run.getId(), instance.name(), attempt);
                             countStep("launched");
                         })
                         .onErrorResume(e -> failLaunch(run, instance.name(), attempt, e)))
@@ -1214,13 +1215,13 @@ public class WorkflowEngine implements SmartLifecycle {
     }
 
     private Mono<Void> failLaunch(WorkflowRun run, String name, int attempt, Throwable e) {
-        log.warn("workflow run {} : étape « {} » tentative {} non lancée : {}", run.getId(), name, attempt, e.toString());
+        log.warn("workflow run {}: step '{}' attempt {} not launched: {}", run.getId(), name, attempt, e.toString());
         countStep("launch_failed");
         return this.steps.markFinished(run.getId(), name, attempt, WorkflowRunStep.FAILED,
                 String.valueOf(e.getMessage()), this.instantFactory.now());
     }
 
-    /** Les workflows parents d'un run (lus dans ses métadonnées), du plus haut au plus proche. */
+    /** The parent workflows of a run (read from its metadata), from the highest to the closest. */
     static List<String> chainOf(WorkflowRun run) {
         Object chain = run.getMetadata() == null || run.getMetadata().any() == null ? null : run.getMetadata().any().get(META_CHAIN);
         if (!(chain instanceof String text) || text.isBlank()) {
@@ -1229,7 +1230,7 @@ public class WorkflowEngine implements SmartLifecycle {
         return Arrays.stream(text.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
     }
 
-    /** Un run du workflow {@code ref} pour une tentative, créé {@code running} : ce moteur l'avance. */
+    /** A run of the workflow {@code ref} for an attempt, created {@code running}: this engine moves it forward. */
     private Mono<Void> launchWorkflow(Tenant tenant, Workflow workflow, WorkflowRun run, WorkflowTask task, Instance instance, int attempt,
                                       Map<String, String> parameters, Instant now) {
         WorkflowRunStep step = new WorkflowRunStep(run.getId(), tenant.getId(), instance.name(), attempt, task.getRef(),
@@ -1239,20 +1240,20 @@ public class WorkflowEngine implements SmartLifecycle {
         return this.steps.reserve(step)
                 .filter(Boolean::booleanValue)
                 .flatMap(reserved -> this.workflows.findWorkflowById(tenant, task.getRef())
-                        // Mêmes garde-fous qu'un job : le sous-workflow est du projet du run ; jamais un cycle,
-                        // jamais plus profond que MAX_NESTING. Les droits du lanceur sont vérifiés au lancement.
+                        // Same guardrails as a job: the sub-workflow belongs to the run's project; never a cycle,
+                        // never deeper than MAX_NESTING. The launcher's permissions are checked at launch.
                         .filter(sub -> sub.getProjectId() != null && sub.getProjectId().equals(run.getProjectId()))
-                        .switchIfEmpty(Mono.error(() -> new IllegalStateException("workflow " + task.getRef() + " hors du projet " + run.getProjectId())))
+                        .switchIfEmpty(Mono.error(() -> new IllegalStateException("workflow " + task.getRef() + " outside project " + run.getProjectId())))
                         .flatMap(sub -> {
                             if (chain.contains(sub.getId())) {
-                                return Mono.error(new IllegalStateException("cycle : " + String.join(" -> ", chain) + " -> " + sub.getId()));
+                                return Mono.error(new IllegalStateException("cycle: " + String.join(" -> ", chain) + " -> " + sub.getId()));
                             }
                             if (chain.size() > WorkflowDag.MAX_NESTING) {
-                                return Mono.error(new IllegalStateException("sous-workflows imbriqués sur plus de " + WorkflowDag.MAX_NESTING + " niveaux"));
+                                return Mono.error(new IllegalStateException("sub-workflows nested more than " + WorkflowDag.MAX_NESTING + " levels deep"));
                             }
-                            WorkflowDag.of(sub); // un graphe invalide échoue ici, pas dans le run enfant
+                            WorkflowDag.of(sub); // an invalid graph fails here, not in the child run
                             WorkflowRun child = childRun(run, sub, task, instance.name(), attempt, chain, parameters, this.instantFactory.now());
-                            // Les paramètres déclarés du sous-workflow : défauts posés, valeurs vérifiées (ADR 0102).
+                            // The declared parameters of the sub-workflow: defaults set, values checked (ADR 0102).
                             child.setParameters(graal.systems.system.domain.WorkflowInputs.apply(sub.getInputs(), child.getParameters()));
                             return this.workflows.createRunForWorkflow(tenant, sub, child);
                         })
@@ -1265,28 +1266,28 @@ public class WorkflowEngine implements SmartLifecycle {
                                 .then(this.steps.runStatus(tenant.getId(), run.getId())
                                         .filter(status -> !"running".equals(status))
                                         .flatMap(status -> killChild(tenant, task.getRef(), child.getId()))))
-                        .doOnSuccess(v -> log.info("workflow run {} : sous-workflow « {} » tentative {} lancé", run.getId(), instance.name(), attempt))
+                        .doOnSuccess(v -> log.info("workflow run {}: sub-workflow '{}' attempt {} launched", run.getId(), instance.name(), attempt))
                         .onErrorResume(e -> failLaunch(run, instance.name(), attempt, e)))
                 .then();
     }
 
-    /** Le run d'un sous-workflow : même infrastructure, même lanceur, la chaîne de ses parents. */
+    /** The run of a sub-workflow: same infrastructure, same launcher, the chain of its parents. */
     static WorkflowRun childRun(WorkflowRun parent, Workflow sub, Task task, int attempt, List<String> chain, Instant now) {
         return childRun(parent, sub, task, task.getName(), attempt, chain, Map.of(), now);
     }
 
-    /** Le run d'un sous-workflow, ses paramètres = ceux du parent, ceux de l'étape l'emportant (ADR 0102). */
+    /** The run of a sub-workflow, its parameters = those of the parent, those of the step winning (ADR 0102). */
     static WorkflowRun childRun(WorkflowRun parent, Workflow sub, Task task, String name, int attempt, List<String> chain,
                                 Map<String, String> parameters, Instant now) {
         WorkflowRun child = new WorkflowRun();
         child.setWorkflowId(sub.getId());
         child.setProjectId(sub.getProjectId());
         child.setName(parent.getName() + "/" + name + (attempt > 1 ? "#" + attempt : ""));
-        child.setDescription("Étape « " + name + " » (tentative " + attempt + ") du run de workflow " + parent.getId());
+        child.setDescription("Step '" + name + "' (attempt " + attempt + ") of workflow run " + parent.getId());
         child.setInfrastructureId(parent.getInfrastructureId());
         child.setDeviceId(parent.getDeviceId());
-        // Le lanceur du parent : c'est sous SON autorisation que le sous-workflow a été contrôlé (checkTasks),
-        // et c'est lui que les notifications du sous-workflow préviennent.
+        // The parent's launcher: it is under THEIR authorization that the sub-workflow was checked (checkTasks),
+        // and they are the one the sub-workflow's notifications inform.
         child.setOwner(parent.getOwner());
         child.setStatus("running");
         child.setCreated(now);
@@ -1318,20 +1319,20 @@ public class WorkflowEngine implements SmartLifecycle {
         return child;
     }
 
-    /** Le run de job d'une tentative : nom, propriétaire système, date logique, tentative. */
+    /** The job run of an attempt: name, system owner, logical date, attempt. */
     static JobRun stepRun(WorkflowRun run, Task task, int attempt) {
         Map<String, String> parameters = task instanceof JobTask job ? WorkflowDag.parameters(job.getParameters()) : Map.of();
         return stepRun(run, task, task.getName(), attempt, parameters);
     }
 
     /**
-     * Le run de job d'une tentative (ADR 0102) : {@code name} est celui de l'étape ou de l'élément de for_each,
-     * {@code parameters} ceux de l'étape déjà rendus ; la cible de l'étape remplace celle du run.
+     * The job run of an attempt (ADR 0102): {@code name} is that of the step or of the for_each item,
+     * {@code parameters} those of the step already rendered; the step's target replaces that of the run.
      */
     static JobRun stepRun(WorkflowRun run, Task task, String name, int attempt, Map<String, String> parameters) {
         JobRun jobRun = new JobRun();
         jobRun.setName(run.getName() + "/" + name + (attempt > 1 ? "#" + attempt : ""));
-        jobRun.setDescription("Étape « " + name + " » (tentative " + attempt + ") du run de workflow " + run.getId());
+        jobRun.setDescription("Step '" + name + "' (attempt " + attempt + ") of workflow run " + run.getId());
         jobRun.setInfrastructureId(run.getInfrastructureId());
         jobRun.setDeviceId(run.getDeviceId());
         if (task.getInfrastructureId() != null && !task.getInfrastructureId().isBlank()) {
@@ -1341,10 +1342,10 @@ public class WorkflowEngine implements SmartLifecycle {
             jobRun.setDeviceId(task.getDeviceId());
             jobRun.setInfrastructureId(null);
         }
-        jobRun.setOwner(SystemAuthentications.SUBJECT); // l'appelant lui-même (checkClientOwner), comme JobPlanner
+        jobRun.setOwner(SystemAuthentications.SUBJECT); // the caller itself (checkClientOwner), like JobPlanner
         Metadata metadata = new Metadata();
         LogicalDate.of(run).ifPresent(date -> metadata.set(LogicalDate.KEY, date));
-        // Un run de workflow lancé par un déclencheur transmet son événement à chaque étape.
+        // A workflow run launched by a trigger passes its event on to each step.
         if (run.getMetadata() != null && run.getMetadata().any() != null) {
             for (String key : new String[]{graal.systems.system.TriggerContext.TRIGGER_KEY, graal.systems.system.TriggerContext.EVENT_KEY}) {
                 Object value = run.getMetadata().any().get(key);
@@ -1359,9 +1360,9 @@ public class WorkflowEngine implements SmartLifecycle {
         }
         metadata.set(META_STEP, name);
         metadata.set(META_ATTEMPT, String.valueOf(attempt));
-        // Lot L2 (2026-10-21) : les paramètres du run de workflow (et ceux de l'étape, que le lancement
-        // l'emporte sur) arrivent au pod dans GRAAL_WORKFLOW_PARAMETERS, comme GRAAL_ATTEMPT : métadonnée du
-        // run → modèle du gabarit → variable d'environnement (jamais un Secret).
+        // Lot L2 (2026-10-21): the parameters of the workflow run (and those of the step, which the launch
+        // overrides) reach the pod in GRAAL_WORKFLOW_PARAMETERS, like GRAAL_ATTEMPT: run
+        // metadata → template model → environment variable (never a Secret).
         Map<String, String> merged = new LinkedHashMap<>();
         if (parameters != null) {
             merged.putAll(parameters);
@@ -1374,7 +1375,7 @@ public class WorkflowEngine implements SmartLifecycle {
         return jobRun;
     }
 
-    /** Le run a pu être arrêté PENDANT le lancement : son étape tout juste créée est alors tuée. */
+    /** The run may have been stopped DURING the launch: its freshly created step is then killed. */
     private Mono<Void> killIfStopped(Tenant tenant, WorkflowRun run, String jobId, JobRun created) {
         return this.steps.runStatus(tenant.getId(), run.getId())
                 .filter(status -> !"running".equals(status))
@@ -1382,29 +1383,29 @@ public class WorkflowEngine implements SmartLifecycle {
                 .then();
     }
 
-    /** Tue les runs (de job, de sous-workflow) des tentatives encore en cours d'un run de workflow (arrêt, délai). */
+    /** Kills the runs (job, sub-workflow runs) of the attempts still in progress of a workflow run (stop, timeout). */
     public Mono<Void> killInFlight(Tenant tenant, WorkflowDag dag, Iterable<WorkflowRunStep> steps) {
         return Flux.fromIterable(steps)
                 .filter(step -> WorkflowRunStep.RUNNING.equals(step.status()) || WorkflowRunStep.STARTING.equals(step.status()))
                 .concatMap(step -> (step.jobId() == null || step.jobRunId() == null
-                        // Une étape sans run (externe, attente, ligne mère de for_each) : rien à tuer, elle s'arrête.
+                        // A step without a run (external, wait, for_each parent row): nothing to kill, it stops.
                         ? Mono.<Void>empty()
                         : dag != null && dag.taskOf(step.taskName()) instanceof WorkflowTask
                         ? killChild(tenant, step.jobId(), step.jobRunId())
                         : kill(tenant, step.jobId(), step.jobRunId()))
-                        // L'étape elle-même : le run de workflow est déjà terminé, aucun tic ne la relira — elle
-                        // restait « running » sous un run « killed » (mesuré sur dev le 2026-10-27).
+                        // The step itself: the workflow run is already finished, no tick will re-read it — it
+                        // stayed "running" under a "killed" run (measured on dev on 2026-10-27).
                         .then(this.steps.markFinished(step.workflowRunId(), step.taskName(), step.attempt(),
                                 WorkflowRunStep.FAILED, "stopped with its workflow run", this.instantFactory.now())))
                 .then();
     }
 
-    /** Arrêt d'un run de workflow (PATCH status=killed, suppression) : ses étapes en cours sont tuées. */
+    /** Stop of a workflow run (PATCH status=killed, deletion): its steps in progress are killed. */
     public Mono<Void> stop(Tenant tenant, String workflowRunId) {
         return stop(tenant, null, workflowRunId);
     }
 
-    /** Arrêt d'un run du workflow {@code workflow} : ses étapes en cours sont tuées, sous-workflows compris. */
+    /** Stop of a run of the workflow {@code workflow}: its steps in progress are killed, sub-workflows included. */
     public Mono<Void> stop(Tenant tenant, Workflow workflow, String workflowRunId) {
         WorkflowDag dag;
         try {
@@ -1417,7 +1418,7 @@ public class WorkflowEngine implements SmartLifecycle {
                 .flatMap(all -> killInFlight(tenant, known, latest(all).values())), tenant.getId(), this.issuers);
     }
 
-    /** Arrête le run d'un sous-workflow, puis ses propres étapes en cours. */
+    /** Stops the run of a sub-workflow, then its own steps in progress. */
     private Mono<Void> killChild(Tenant tenant, String workflowId, String workflowRunId) {
         return this.steps.finishRun(tenant.getId(), workflowRunId, "killed", this.instantFactory.now())
                 .then(this.workflows.findWorkflowById(tenant, workflowId)
@@ -1425,12 +1426,12 @@ public class WorkflowEngine implements SmartLifecycle {
                         .defaultIfEmpty(Optional.empty()))
                 .flatMap(sub -> stop(tenant, sub.orElse(null), workflowRunId))
                 .onErrorResume(e -> {
-                    log.warn("run de sous-workflow {}/{} non arrêté : {}", workflowId, workflowRunId, e.toString());
+                    log.warn("sub-workflow run {}/{} not stopped: {}", workflowId, workflowRunId, e.toString());
                     return Mono.empty();
                 });
     }
 
-    /** Suppression d'un workflow : les jobs gérés de ses étapes script partent avec lui. */
+    /** Deletion of a workflow: the managed jobs of its script steps go away with it. */
     public Mono<Void> forget(Tenant tenant, Workflow workflow) {
         return SystemAuthentications.runAsSystem(this.scriptJobs.forget(tenant, workflow), tenant.getId(), this.issuers);
     }
@@ -1447,7 +1448,7 @@ public class WorkflowEngine implements SmartLifecycle {
                         }))
                 .then()
                 .onErrorResume(e -> {
-                    log.warn("run {}/{} non tué : {}", jobId, jobRunId, e.toString());
+                    log.warn("run {}/{} not killed: {}", jobId, jobRunId, e.toString());
                     return Mono.empty();
                 });
     }
@@ -1472,14 +1473,14 @@ public class WorkflowEngine implements SmartLifecycle {
     }
 
     /**
-     * Termine le run (écriture conditionnelle) puis, si CETTE appelante l'a terminé, émet l'événement de
-     * fin : c'est lui qui déclenche les alertes du workflow et la boîte de son lanceur.
+     * Finishes the run (conditional write) then, if THIS caller finished it, emits the end
+     * event: it is what triggers the workflow's alerts and its launcher's inbox.
      */
     private Mono<Void> finish(Tenant tenant, Workflow workflow, RunningWorkflowRun running, String status, String why, Instant now) {
         return this.steps.finishRun(tenant.getId(), running.runId(), status, now)
                 .filter(Boolean::booleanValue)
                 .flatMap(won -> {
-                    log.info("workflow run {} : {}{}", running.runId(), status, why == null ? "" : " (" + why + ")");
+                    log.info("workflow run {}: {}{}", running.runId(), status, why == null ? "" : " (" + why + ")");
                     if (workflow == null) {
                         return Mono.<Void>empty();
                     }
@@ -1490,8 +1491,8 @@ public class WorkflowEngine implements SmartLifecycle {
     }
 
     /**
-     * Un événement {@code workflowrun} : de fin (il fixe le statut et déclenche les alertes), ou
-     * d'étape ({@code step} dans les métadonnées : ni statut ni alerte, la frise du run seulement).
+     * A {@code workflowrun} event: an end one (it sets the status and triggers the alerts), or
+     * a step one ({@code step} in the metadata: neither status nor alert, the run timeline only).
      */
     private Mono<Void> event(Tenant tenant, RunningWorkflowRun running, String type, String message,
                              WorkflowRunStep step, String status, Instant at) {
@@ -1522,7 +1523,7 @@ public class WorkflowEngine implements SmartLifecycle {
                 })
                 .then()
                 .onErrorResume(e -> {
-                    log.warn("workflow run {} : événement {} non écrit ({})", running.runId(), type, e.toString());
+                    log.warn("workflow run {}: event {} not written ({})", running.runId(), type, e.toString());
                     return Mono.empty();
                 });
     }
@@ -1530,10 +1531,10 @@ public class WorkflowEngine implements SmartLifecycle {
     @Override
     public void start() {
         if (!this.enabled) {
-            log.info("moteur des workflows : coupé (graal.system.workflow-runner.enabled=false)");
+            log.info("workflow engine: disabled (graal.system.workflow-runner.enabled=false)");
             return;
         }
-        log.info("moteur des workflows : tic toutes les {}, délai {}, {} run(s) au plus par tic", this.poll, this.timeout, this.batch);
+        log.info("workflow engine: tick every {}, timeout {}, at most {} run(s) per tick", this.poll, this.timeout, this.batch);
         this.wakeListener = this.bus.listen(WAKE_CHANNEL)
                 .retryWhen(Retry.backoff(Long.MAX_VALUE, Duration.ofSeconds(1)).maxBackoff(Duration.ofSeconds(30)))
                 .subscribe(this.wakes::tryEmitNext);
@@ -1544,7 +1545,7 @@ public class WorkflowEngine implements SmartLifecycle {
                 .onBackpressureDrop()
                 .concatMap(t -> tick(this.instantFactory.now())
                         .onErrorResume(e -> {
-                            log.error("moteur des workflows : tic en échec", e);
+                            log.error("workflow engine: tick failed", e);
                             return Mono.empty();
                         }), 1)
                 .subscribe();

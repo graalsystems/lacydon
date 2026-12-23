@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Enveloppe commune des étapes : réglages, journal, résumé JSON, codes de sortie.
+"""Common wrapper of the steps: settings, log, JSON summary, exit codes.
 
-Codes : 0 terminé (y compris arrêté proprement par la boîte de temps, `complete: false`) ;
-1 erreur d'exécution ou d'authentification ; 2 configuration ; 3 dérive détectée (`verify`) ;
-75 conteneur verrouillé par un autre run.
+Codes: 0 finished (including stopped cleanly by the time box, `complete: false`);
+1 execution or authentication error; 2 configuration; 3 drift detected (`verify`);
+75 container locked by another run.
 """
 
 from __future__ import annotations

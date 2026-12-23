@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { db, resetDb } from '@/mocks/db';
 import { validateJsonSchema, type JsonSchema } from '@/test/json-schema';
 import { DagConversionError, parseCondition, parseStructure, SPARK_TYPES, taskIds, toDag } from './dag';
-import acte3 from './fixtures/acte3.dag.json';
-import mockConso from './fixtures/mock-conso.dag.json';
+import act3 from './fixtures/acte3.dag.json';
+import mockConsumption from './fixtures/mock-conso.dag.json';
 import lowcodeSchema from './fixtures/lowcode-dag.schema.json';
 import { toEdges, toNodes, type GraalNode } from './graph-flow';
 import { NODE_TYPES, type NodeParams, type NodeTypeId } from './node-types';
@@ -23,7 +23,7 @@ const node = (id: string, nodeType: NodeTypeId, params: NodeParams): GraalNode =
 });
 const edge = (source: string, target: string): Edge => ({ id: `${source}-${target}`, source, target });
 
-/** Le pipeline de l'acte 3 : consommation ⋈ température par région et jour, agrégé, écrit en Parquet. */
+/** The pipeline of act 3: consumption ⋈ temperature by region and day, aggregated, written as Parquet. */
 const DEMO = {
   nodes: [
     node('conso', 'readS3', {
@@ -36,39 +36,39 @@ const DEMO = {
       format: 'csv',
       structure: 'code_insee_region:string, date:string, tmoy:DoubleType',
     }),
-    node('filtre', 'filter', { condition: "eolien != 'ND' and nature == 'Données définitives'" }),
-    node('jointure', 'join', { on: 'code_insee_region, date', how: 'inner' }),
+    node('filter', 'filter', { condition: "eolien != 'ND' and nature == 'Données définitives'" }),
+    node('join', 'join', { on: 'code_insee_region, date', how: 'inner' }),
     node('agregat', 'aggregate', {
       groupBy: 'code_insee_region, date',
       aggregations: 'mean(consommation), mean(tmoy)',
     }),
     node('curated', 'writeParquet', {
-      path: 's3://energie-demo/curated/conso_temp_quotidien',
+      path: 's3://energie-demo/curated/conso_temp_daily',
       partitionBy: 'code_insee_region',
       mode: 'overwrite',
     }),
   ],
   edges: [
-    edge('conso', 'filtre'),
-    edge('filtre', 'jointure'),
-    edge('temperature', 'jointure'),
-    edge('jointure', 'agregat'),
+    edge('conso', 'filter'),
+    edge('filter', 'join'),
+    edge('temperature', 'join'),
+    edge('join', 'agregat'),
     edge('agregat', 'curated'),
   ],
 };
 
 const SCHEMA = lowcodeSchema as JsonSchema;
 
-describe('toDag — aligné sur le schéma du moteur low-code', () => {
-  it('convertit le pipeline de démo en DAG low-code, en ordre topologique', () => {
+describe('toDag — aligned with the low-code engine schema', () => {
+  it('converts the demo pipeline into a low-code DAG, in topological order', () => {
     const dag = toDag('conso-regionale', DEMO.nodes, DEMO.edges);
     expect(dag.id).toBe('conso-regionale');
-    // `aggregation`, pas `agg` : c'est le `TaskType.AGG` du moteur (422 sinon, revue du 27/09).
+    // `aggregation`, not `agg`: it is the engine's `TaskType.AGG` (422 otherwise, review of 27/09).
     expect(dag.tasks.map((task) => `${task.id}:${task.type}`)).toEqual([
       'conso:read',
       'temperature:read',
-      'filtre:filter',
-      'jointure:join',
+      'filter:filter',
+      'join:join',
       'agregat:aggregation',
       'curated:write',
     ]);
@@ -83,7 +83,7 @@ describe('toDag — aligné sur le schéma du moteur low-code', () => {
           endpoint: '${AWS_ENDPOINT_URL}',
         },
       },
-      // La structure des lectures (400 sinon, `SchemaVisitor`), aux types `SparkTypes`.
+      // The structure of the reads (400 otherwise, `SchemaVisitor`), in `SparkTypes`.
       structure: [
         { name: 'code_insee_region', type: 'str' },
         { name: 'date', type: 'str' },
@@ -93,16 +93,16 @@ describe('toDag — aligné sur le schéma du moteur low-code', () => {
       ],
       object: { type: 'parquet', path: 'raw/eco2mix/' },
     });
-    // Les noms usuels sont ramenés aux `SparkTypes` : string → str, DoubleType → double.
+    // Usual names are mapped to `SparkTypes`: string → str, DoubleType → double.
     expect(dag.tasks[1]!.params['structure']).toEqual([
       { name: 'code_insee_region', type: 'str' },
       { name: 'date', type: 'str' },
       { name: 'tmoy', type: 'double' },
     ]);
     expect(dag.tasks[3]).toEqual({
-      id: 'jointure',
+      id: 'join',
       type: 'join',
-      dependency: ['filtre', 'temperature'],
+      dependency: ['filter', 'temperature'],
       params: {
         join_type: 'inner',
         columns: [
@@ -123,14 +123,14 @@ describe('toDag — aligné sur le schéma du moteur low-code', () => {
         type: 'parquet',
         mode: 'overwrite',
         partition_by: ['code_insee_region'],
-        path: 'curated/conso_temp_quotidien',
+        path: 'curated/conso_temp_daily',
       },
     });
-    // Aucun identifiant dans le graphe : le code exporté lit des variables d'environnement.
+    // No credential in the graph: the exported code reads environment variables.
     expect(JSON.stringify(dag)).not.toMatch(/AKIA|secret[^_]/u);
   });
 
-  it('chaque type de colonne émis appartient à SparkTypes', () => {
+  it('each emitted column type belongs to SparkTypes', () => {
     const dag = toDag('conso-regionale', DEMO.nodes, DEMO.edges);
     const types = dag.tasks.flatMap((task) =>
       ((task.params['structure'] as { type: string }[] | undefined) ?? []).map((item) => item.type),
@@ -140,46 +140,46 @@ describe('toDag — aligné sur le schéma du moteur low-code', () => {
   });
 
   /**
-   * Jeu de DAG partagé console ↔ moteur : ces fichiers sont ceux que `scripts/lowcode-dag-check.py`
-   * fait passer dans le VRAI moteur (pydantic, `SchemaVisitor`, génération PySpark et Pandas,
-   * `ast.parse`). Si `toDag` change, ce test casse tant que les fixtures — donc la preuve Python —
-   * n'ont pas été rejouées.
+   * DAG set shared console ↔ engine: these files are the ones `scripts/lowcode-dag-check.py`
+   * runs through the REAL engine (pydantic, `SchemaVisitor`, PySpark and Pandas generation,
+   * `ast.parse`). If `toDag` changes, this test breaks until the fixtures — hence the Python proof —
+   * have been replayed.
    */
-  it('le DAG de démo est exactement la fixture rejouée contre le moteur', () => {
-    expect(toDag('conso-regionale', DEMO.nodes, DEMO.edges)).toEqual(acte3);
+  it('the demo DAG is exactly the fixture replayed against the engine', () => {
+    expect(toDag('conso-regionale', DEMO.nodes, DEMO.edges)).toEqual(act3);
   });
 
-  it('le graphe servi par les mocks (gph_conso) donne la fixture rejouée contre le moteur', () => {
+  it('the graph served by the mocks (gph_conso) gives the fixture replayed against the engine', () => {
     resetDb();
     const graph = db.graph('gph_conso');
-    expect(toDag(graph!.name, toNodes(graph), toEdges(graph))).toEqual(mockConso);
+    expect(toDag(graph!.name, toNodes(graph), toEdges(graph))).toEqual(mockConsumption);
   });
 
   it.each([
-    ['acte3', acte3],
-    ['mock-conso', mockConso],
-  ])('la fixture %s respecte le schéma pydantic du moteur (instantané JSON Schema)', (_name, dag) => {
+    ['acte3', act3],
+    ['mock-conso', mockConsumption],
+  ])('fixture %s respects the engine’s pydantic schema (JSON Schema snapshot)', (_name, dag) => {
     expect(validateJsonSchema(dag, SCHEMA).join('\n')).toBe('');
   });
 
-  it('le validateur refuse l’ancien DAG (tag « agg », clé inventée)', () => {
+  it('the validator refuses the old DAG (tag “agg”, invented key)', () => {
     const dag = toDag('conso-regionale', DEMO.nodes, DEMO.edges);
     const legacy = {
       ...dag,
       tasks: dag.tasks.map((task) => (task.type === 'aggregation' ? { ...task, type: 'agg' } : task)),
     };
-    expect(validateJsonSchema(legacy, SCHEMA).join('\n')).toMatch(/"agg" hors de/u);
+    expect(validateJsonSchema(legacy, SCHEMA).join('\n')).toMatch(/"agg" not in/u);
     const typo = {
       ...dag,
       tasks: dag.tasks.map((task) =>
         task.type === 'write' ? { ...task, params: { ...task.params, partitionBy: ['x'] } } : task,
       ),
     };
-    expect(validateJsonSchema(typo, SCHEMA).join('\n')).toMatch(/partitionBy : propriété inconnue/u);
+    expect(validateJsonSchema(typo, SCHEMA).join('\n')).toMatch(/partitionBy: property unknown/u);
   });
 
-  it('nomme le nœud qui ne peut pas être exporté', () => {
-    // Un type inconnu du registre (graphe écrit par une version future, ou par un agent).
+  it('names the node that cannot be exported', () => {
+    // A type unknown to the registry (graph written by a future version, or by an agent).
     const nodes = [
       node('src', 'readS3', { path: 's3://b/a', structure: 'x:str' }),
       {
@@ -198,7 +198,7 @@ describe('toDag — aligné sur le schéma du moteur low-code', () => {
     }
   });
 
-  it('la lecture SQL d’un graphe d’avant le lot L07 (champ « path » seul) est refusée en nommant le nœud', () => {
+  it('the SQL read of a graph from before lot L07 (“path” field only) is refused naming the node', () => {
     const nodes = [
       node('src', 'readSql', { path: 'meteo.normales_saisonnieres' }),
       node('out', 'writeParquet', { path: 's3://b/k' }),
@@ -212,7 +212,7 @@ describe('toDag — aligné sur le schéma du moteur low-code', () => {
     }
   });
 
-  it('refuse une jointure sans ses deux entrées et une écriture sans entrée', () => {
+  it('refuses a join without its two inputs and a write without an input', () => {
     const join = node('j', 'join', { on: 'a' });
     expect(() => toDag('x', [node('a', 'readS3', { path: 's3://b/k' }), join], [edge('a', 'j')])).toThrow(
       /missingInput/u,
@@ -220,11 +220,11 @@ describe('toDag — aligné sur le schéma du moteur low-code', () => {
     expect(() => toDag('x', [node('w', 'writeParquet', { path: 's3://b/k' })], [])).toThrow(/missingInput/u);
   });
 
-  it('refuse un chemin qui n’est ni S3 ni local', () => {
-    expect(() => toDag('x', [node('a', 'readS3', { path: 'https://exemple' })], [])).toThrow(/badPath/u);
+  it('refuses a path that is neither S3 nor local', () => {
+    expect(() => toDag('x', [node('a', 'readS3', { path: 'https://example' })], [])).toThrow(/badPath/u);
   });
 
-  it('exige la structure des lectures en amont d’une jointure ou d’une agrégation', () => {
+  it('requires the structure of reads upstream of a join or an aggregation', () => {
     const nodes = [
       node('a', 'readS3', { path: 's3://b/a' }),
       node('g', 'aggregate', { groupBy: 'x', aggregations: 'sum(y)' }),
@@ -232,7 +232,7 @@ describe('toDag — aligné sur le schéma du moteur low-code', () => {
     ];
     const edges = [edge('a', 'g'), edge('g', 'w')];
     expect(() => toDag('x', nodes, edges)).toThrow(/g: missingStructure/u);
-    // Lecture → filtre → écriture n'en a pas besoin : le moteur l'accepte sans structure.
+    // Read → filter → write does not need it: the engine accepts it without a structure.
     const simple = toDag(
       'x',
       [
@@ -245,7 +245,7 @@ describe('toDag — aligné sur le schéma du moteur low-code', () => {
     expect(simple.tasks[0]!.params).not.toHaveProperty('structure');
   });
 
-  it('refuse une colonne absente des données qui arrivent au nœud, et la nomme', () => {
+  it('refuses a column absent from the data reaching the node, and names it', () => {
     const nodes = [
       node('a', 'readS3', { path: 's3://b/a', structure: 'region:str, conso:double' }),
       node('g', 'aggregate', { groupBy: 'region', aggregations: 'sum(consommation)' }),
@@ -261,7 +261,7 @@ describe('toDag — aligné sur le schéma du moteur low-code', () => {
     }
   });
 
-  it('propage le schéma de l’agrégation comme le moteur (groupes, puis fonction_colonne)', () => {
+  it('propagates the aggregation schema like the engine (groups, then function_column)', () => {
     const nodes = [
       node('a', 'readS3', { path: 's3://b/a', structure: 'region:str, conso:double' }),
       node('g', 'aggregate', { groupBy: 'region', aggregations: 'sum(conso)' }),
@@ -272,7 +272,7 @@ describe('toDag — aligné sur le schéma du moteur low-code', () => {
     expect(() => toDag('x', nodes, [edge('a', 'g'), edge('g', 'w')])).toThrow(/unknownColumn/u);
   });
 
-  it('ramène les identifiants de tâche à des noms de variable Python valides et uniques', () => {
+  it('turns task ids into valid and unique Python variable names', () => {
     const ids = taskIds(['filter', 'filter-2', 'filter_2', '3d']);
     expect([...ids.values()]).toEqual(['filter', 'filter_2', 'filter_2_2', 't_3d']);
     const dag = toDag(
@@ -293,27 +293,27 @@ describe('toDag — aligné sur le schéma du moteur low-code', () => {
 });
 
 describe('parseStructure', () => {
-  it('lit « colonne:type » et ramène les types aux SparkTypes', () => {
-    expect(parseStructure('a', 'id:long, nom:string, actif:boolean, n:integer, v:float')).toEqual([
+  it('reads “column:type” and maps types to SparkTypes', () => {
+    expect(parseStructure('a', 'id:long, nom:string, active:boolean, n:integer, v:float')).toEqual([
       { name: 'id', type: 'int64' },
       { name: 'nom', type: 'str' },
-      { name: 'actif', type: 'bool' },
+      { name: 'active', type: 'bool' },
       { name: 'n', type: 'int32' },
       { name: 'v', type: 'double' },
     ]);
     expect(parseStructure('a', '')).toBeUndefined();
   });
 
-  it('refuse un type inconnu du moteur, une paire mal formée, un doublon et un nom invalide', () => {
-    expect(() => parseStructure('a', 'jour:date')).toThrow(/badStructure \(date\)/u);
-    expect(() => parseStructure('a', 'jour')).toThrow(/badStructure/u);
+  it('refuses a type unknown to the engine, a malformed pair, a duplicate and an invalid name', () => {
+    expect(() => parseStructure('a', 'day:date')).toThrow(/badStructure \(date\)/u);
+    expect(() => parseStructure('a', 'day')).toThrow(/badStructure/u);
     expect(() => parseStructure('a', 'x:str, x:int')).toThrow(/badStructure \(x\)/u);
     expect(() => parseStructure('a', 'code insee:str')).toThrow(/badColumn/u);
   });
 });
 
 describe('parseCondition', () => {
-  it('lit les opérateurs relationnels et les combine en « and »', () => {
+  it('reads relational operators and combines them with “and”', () => {
     expect(parseCondition('f', "eolien != 'ND'")).toEqual({ type: 'not_equal', left: 'eolien', right: 'ND' });
     expect(parseCondition('f', 'consommation >= 1000 and tmoy < 5')).toEqual({
       type: 'and',
@@ -330,7 +330,7 @@ describe('parseCondition', () => {
     expect(parseCondition('f', 'eolien is not null')).toEqual({ type: 'not_null', left: 'eolien' });
   });
 
-  it('ne coupe pas sur un « and » à l’intérieur d’une valeur entre guillemets', () => {
+  it('does not split on an “and” inside a quoted value', () => {
     expect(parseCondition('f', "filiere == 'eolien and solaire'")).toEqual({
       type: 'equal',
       left: 'filiere',
@@ -338,12 +338,12 @@ describe('parseCondition', () => {
     });
   });
 
-  it('refuse une condition vide ou illisible', () => {
+  it('refuses an empty or unreadable condition', () => {
     expect(() => parseCondition('f', '')).toThrow(/badCondition/u);
     expect(() => parseCondition('f', 'n importe quoi')).toThrow(/badCondition/u);
   });
 
-  it('refuse une valeur que le moteur insérerait sans échappement (injection, CW-03)', () => {
+  it('refuses a value that the engine would insert without escaping (injection, CW-03)', () => {
     expect(() => parseCondition('f', `region == "Côte d'Azur"`)).toThrow(/badLiteral/u);
     expect(() => parseCondition('f', `col == "x') ; __import__('os').system('id') ; ('"`)).toThrow(
       /badLiteral/u,

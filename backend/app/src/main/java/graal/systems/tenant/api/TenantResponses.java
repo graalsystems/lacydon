@@ -17,18 +17,18 @@ import graal.systems.core.Tenant;
 import java.util.Map;
 
 /**
- * Ce que l'API rend d'un locataire (ADR 0015) : tout, sauf ses secrets.
+ * What the API returns of a tenant (ADR 0015): everything, except its secrets.
  *
- * <p>Le registre ouvre les secrets a la lecture pour que le domaine (scheduler, stockage) recoive
- * des identifiants utilisables ; l'objet qui arrive ici porte donc du CLAIR, marque comme tel
- * ({@link Metadata#isSecret}). {@code Views.Internal} ne filtre rien dans une {@code Metadata} —
- * c'est une carte libre, sans vue par cle — et rendait tout. Mesure sur l'image le 2026-09-25,
- * avant ce filtre : {@code GET /tenants/{id}} avec un jeton {@code platform-admin} montrait
- * {@code libraries-blob-storage-access-secret} en clair.</p>
+ * <p>The registry opens the secrets on read so that the domain (scheduler, storage) receives
+ * usable credentials; the object arriving here therefore carries PLAINTEXT, marked as such
+ * ({@link Metadata#isSecret}). {@code Views.Internal} filters nothing in a {@code Metadata} —
+ * it is a free map, without a per-key view — and returned everything. Measured on the image on 2026-09-25,
+ * before this filter: {@code GET /tenants/{id}} with a {@code platform-admin} token showed
+ * {@code libraries-blob-storage-access-secret} in plaintext.</p>
  *
- * <p>La valeur est remplacee par {@value #MASK}, comme {@code UserManager} le fait du mot de passe :
- * le lecteur sait qu'une valeur existe, jamais laquelle. L'objet du domaine n'est pas touche (il est
- * en cache dans {@code TenantManager}) : c'est une copie qui sort.</p>
+ * <p>The value is replaced with {@value #MASK}, as {@code UserManager} does for the password:
+ * the reader knows that a value exists, never which one. The domain object is not touched (it is
+ * cached in {@code TenantManager}): what goes out is a copy.</p>
  */
 final class TenantResponses {
 

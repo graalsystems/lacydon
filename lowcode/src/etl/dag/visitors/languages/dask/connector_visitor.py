@@ -21,7 +21,7 @@ class ConnectorVisitor(AbstractVisitor):
 
     @dispatch(S3Connector)
     def visit(self, connector):
-        # Les identifiants sont lus par `os.environ` (S3ConnectorOptions.storage_options_py).
+        # The credentials are read through `os.environ` (S3ConnectorOptions.storage_options_py).
         self.buffer.modules.append("import os")
 
     @dispatch(LocalConnector)

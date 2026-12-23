@@ -36,8 +36,9 @@ public abstract class InstanceTypeMixin {
     @JsonProperty("gpu_memory")
     private DataSize gpuMemory;
 
-    // Issue tranibor-agents#104 : lus par l'agent pour borner sa dépense AVANT de lancer. Lecture seule (un POST qui
-    // les porte ne les écrit pas) ; NON_EMPTY (ADR 0014) : absents quand la grille n'a pas de prix pour ce type.
+    // Issue tranibor-agents#104: read by the agent to bound its spend BEFORE launching. Read-only (a POST that
+    // carries them does not write them); NON_EMPTY (ADR 0014): absent when the price grid has no price for this
+    // type.
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonProperty(value = "price_per_minute", access = JsonProperty.Access.READ_ONLY)
     private BigDecimal pricePerMinute;

@@ -35,20 +35,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Les ponts du catalogue de GOUVERNANCE (meta) vers le catalogue TECHNIQUE et le moteur de requête
+ * The bridges from the GOVERNANCE catalog (meta) to the TECHNICAL catalog and the query engine
  * (system), 2026-10-19.
  *
  * <ul>
- *   <li>{@link TechnicalCatalogAdapter} → {@code system.iceberg} ({@link IcebergTableCatalogAdapter}) : le
- *       namespace est TOUJOURS celui du locataire ({@link TenantSchemas}) ; un autre namespace demandé rend
- *       vide. Le premier segment des noms complets est le catalogue Trino de l'entrepôt de la plateforme
- *       ({@code graal.datawarehouse.trino.catalog}, celui de {@code JdbcDataWarehouseSqlAdapter}) ;</li>
- *   <li>{@link TablePreviewAdapter} → {@code queryDataWarehouse} de {@code system}, SOUS L'IDENTITÉ DE
- *       L'APPELANT (pas d'{@link InternalCall}) : droit {@code /datawarehouse/read}, garde lecture seule,
- *       contrôle du plan, plafonds. Seule la RECHERCHE de l'entrepôt trino du locataire se fait sous
- *       l'identité de la plateforme, pour distinguer « pas d'entrepôt » (501) de « pas le droit » (403).
- *       {@link TablePreviewAdapter#allowsPreview} rend ce même droit, vérifié sous l'identité de l'appelant,
- *       sans requête : il décide des bornes min/max des statistiques (revue de sécurité du 2026-10-20).</li>
+ *   <li>{@link TechnicalCatalogAdapter} → {@code system.iceberg} ({@link IcebergTableCatalogAdapter}): the
+ *       namespace is ALWAYS the tenant's ({@link TenantSchemas}); another requested namespace returns
+ *       empty. The first segment of full names is the Trino catalog of the platform warehouse
+ *       ({@code graal.datawarehouse.trino.catalog}, that of {@code JdbcDataWarehouseSqlAdapter});</li>
+ *   <li>{@link TablePreviewAdapter} → {@code queryDataWarehouse} of {@code system}, UNDER THE CALLER'S
+ *       IDENTITY (no {@link InternalCall}): {@code /datawarehouse/read} permission, read-only guard,
+ *       plan check, caps. Only the LOOKUP of the tenant's trino warehouse is done under
+ *       the platform's identity, to distinguish "no warehouse" (501) from "no permission" (403).
+ *       {@link TablePreviewAdapter#allowsPreview} returns this same permission, checked under the caller's
+ *       identity, without a query: it decides the min/max bounds of the statistics (security review of
+ *       2026-10-20).</li>
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
@@ -70,9 +71,10 @@ public class CatalogBridges {
     }
 
     /**
-     * Les connexions {@code hive-metastore} publiées au catalogue (ADR 0106, lot H2b), sous l'identité de la PLATEFORME :
-     * la récolte est un tour de fond, sans appelant. La publication elle-même a exigé {@code /catalog/create} sur le
-     * locataire ; la liaison du secret (projet, destination, label de keytab) est revérifiée à chaque récolte.
+     * The {@code hive-metastore} connections published to the catalog (ADR 0106, lot H2b), under the PLATFORM's
+     * identity: harvesting is a background round, without a caller. Publication itself required {@code
+     * /catalog/create} on the tenant; the secret binding (project, destination, keytab label) is re-checked at each
+     * harvest.
      */
     @Bean
     public graal.systems.meta.adapter.ExternalCatalogAdapter metaExternalCatalogBridge(
@@ -145,8 +147,8 @@ public class CatalogBridges {
     }
 
     /**
-     * Le Trino du locataire (ADR 0104, lot 2, D3 : le plus ancien Trino dédié {@code running}), cherché sous l'identité de
-     * la plateforme ; vide s'il n'y en a pas.
+     * The tenant's Trino (ADR 0104, lot 2, D3: the oldest {@code running} dedicated Trino), looked up under the
+     * platform's identity; empty if there is none.
      */
     Mono<DataWarehouse> trinoWarehouse(Tenant tenant) {
         return this.internalCall.as(tenant.getId(), this.warehouses.findTenantTrino(tenant));
@@ -161,7 +163,7 @@ public class CatalogBridges {
                         .switchIfEmpty(Mono.error(() -> new FeatureDisabledException("catalog.preview")))
                         .flatMap(warehouse -> {
                             DataWarehouseQuery query = new DataWarehouseQuery();
-                            // le nom vient de la référence moteur (posée par la synchronisation), chaque partie entre guillemets
+                            // the name comes from the engine reference (set by synchronization), each part in quotes
                             query.setSql(previewSql(engine, limit));
                             query.setLimit(limit);
                             query.setPage(0);
@@ -176,10 +178,10 @@ public class CatalogBridges {
 
             @Override
             public Mono<Boolean> allowsPreview(Tenant tenant) {
-                // La RECHERCHE de l'entrepôt sous l'identité de la plateforme (comme l'aperçu) ; le DROIT, après le
-                // as(...), sous celle de l'appelant — le même que queryDataWarehouse vérifie.
-                // Un Trino dédié lit le lac sous le compte interne du moteur : l'aperçu exige AUSSI /catalog/read
-                // (queryDataWarehouse le vérifie, ADR 0113) ; les bornes min/max suivent le même droit.
+                // The LOOKUP of the warehouse under the platform's identity (like the preview); the PERMISSION, after the
+                // as(...), under the caller's — the same one that queryDataWarehouse checks.
+                // A dedicated Trino reads the lake under the engine's internal account: the preview ALSO requires /catalog/read
+                // (queryDataWarehouse checks it, ADR 0113); the min/max bounds follow the same permission.
                 return trinoWarehouse(tenant)
                         .flatMap(warehouse -> CatalogBridges.this.rbacService.hasPermission(tenant, CommonActions.DATAWAREHOUSE, warehouse.getId(),
                                         CommonActions.DATAWAREHOUSE_READ)
@@ -191,7 +193,7 @@ public class CatalogBridges {
         };
     }
 
-    /** Pour les tests : le texte SQL d'un aperçu. */
+    /** For tests: the SQL text of a preview. */
     static String previewSql(TableEngine engine, int limit) {
         return "SELECT * FROM " + engine.quotedName() + " LIMIT " + limit;
     }

@@ -36,20 +36,20 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Les règles de gouvernance d'une table et d'un champ (2026-10-19), appliquées à CHAQUE écriture
- * (création et PATCH), quel qu'en soit l'appelant :
+ * The governance rules of a table and a field (2026-10-19), applied to EVERY write
+ * (creation and PATCH), whoever the caller:
  * <ul>
- *   <li>tags : minuscules, {@code [a-z0-9_.:-]}, 64 caractères, 50 au plus, sans doublon ;</li>
- *   <li>propriétaire et stewards : {@code user} ou {@code group}, identifiant non vide (50 stewards au plus) ;</li>
- *   <li>certification : {@code certified}, {@code deprecated} ou {@code none} ; l'AUTEUR et la DATE sont posés
- *       par le serveur quand le statut change, jamais repris du corps ;</li>
- *   <li>classification d'une colonne : liste fermée ({@link Field#CLASSIFICATIONS}) ;</li>
- *   <li>termes de glossaire : des identifiants du locataire (400 sinon) ; le nom est relu ;</li>
- *   <li>référence moteur, nom complet, état, propriétés : posés par la synchronisation, RESTAURÉS depuis
- *       l'ancienne table sur un PATCH (comme l'identifiant) : ils désignent ce que lisent l'aperçu et les
- *       statistiques, un client ne doit pas pouvoir les pointer ailleurs.</li>
+ *   <li>tags: lowercase, {@code [a-z0-9_.:-]}, 64 characters, 50 at most, no duplicates;</li>
+ *   <li>owner and stewards: {@code user} or {@code group}, non-empty identifier (50 stewards at most);</li>
+ *   <li>certification: {@code certified}, {@code deprecated} or {@code none}; the AUTHOR and DATE are set
+ *       by the server when the status changes, never taken from the body;</li>
+ *   <li>classification of a column: closed list ({@link Field#CLASSIFICATIONS});</li>
+ *   <li>glossary terms: identifiers of the tenant (400 otherwise); the name is re-read;</li>
+ *   <li>engine reference, full name, state, properties: set by the synchronization, RESTORED from
+ *       the old table on a PATCH (like the identifier): they designate what the preview and the
+ *       statistics read, a client must not be able to point them elsewhere.</li>
  * </ul>
- * Une valeur refusée : 400 {@code INVALID_GOVERNANCE}.
+ * A refused value: 400 {@code INVALID_GOVERNANCE}.
  */
 final class CatalogGovernance {
 
@@ -108,7 +108,7 @@ final class CatalogGovernance {
         return new ArrayList<>(distinct.values());
     }
 
-    /** La certification écrite : l'auteur et la date ne viennent que du serveur, et seulement quand le statut change. */
+    /** The written certification: author and date come only from the server, and only when the status changes. */
     static TableCertification certification(TableCertification old, TableCertification requested, String actor, Instant now) {
         if (requested == null || requested.status() == null) {
             return null;
@@ -136,7 +136,7 @@ final class CatalogGovernance {
         return c;
     }
 
-    /** Les termes demandés, relus dans le locataire (id, nom) ; un identifiant inconnu : 400. */
+    /** The requested terms, re-read in the tenant (id, name); an unknown identifier: 400. */
     static Mono<List<GlossaryTermRef>> terms(GlossaryRepositoryAdapter glossary, Tenant tenant, List<GlossaryTermRef> raw) {
         if (raw == null || raw.isEmpty()) {
             return Mono.just(List.of());
@@ -164,7 +164,7 @@ final class CatalogGovernance {
         });
     }
 
-    /** Prépare une table à écrire : gouvernance validée, champs du moteur restaurés depuis {@code old} (null : création). */
+    /** Prepares a table to be written: governance validated, engine fields restored from {@code old} (null: creation). */
     static Mono<Table> table(GlossaryRepositoryAdapter glossary, Tenant tenant, Table old, Table table, Instant now) {
         return Mono.defer(() -> {
             table.setTags(tags(table.getTags()));
@@ -178,7 +178,7 @@ final class CatalogGovernance {
                 table.setProperties(old.getProperties());
                 table.setEngineMetadataLocation(old.getEngineMetadataLocation());
             } else {
-                // une création manuelle n'a pas de référence moteur : seule la synchronisation en pose
+                // a manual creation has no engine reference: only the synchronization sets one
                 table.setEngine(null);
                 table.setQualifiedName(null);
                 table.setStatus("active");
@@ -197,7 +197,7 @@ final class CatalogGovernance {
         });
     }
 
-    /** Prépare un champ à écrire ; état, type Trino et position restaurés depuis {@code old} (le moteur les pose). */
+    /** Prepares a field to be written; state, Trino type and position restored from {@code old} (the engine sets them). */
     static Mono<Field> field(GlossaryRepositoryAdapter glossary, Tenant tenant, Field old, Field field) {
         return Mono.defer(() -> {
             field.setTags(tags(field.getTags()));
@@ -208,8 +208,8 @@ final class CatalogGovernance {
                 field.setTrinoType(old.getTrinoType());
                 field.setPosition(old.getPosition());
             } else {
-                // une création manuelle ne porte ni type Trino ni position : seule la synchronisation les pose
-                // (revue de sécurité du 2026-10-20 ; le client pouvait les choisir)
+                // a manual creation carries neither Trino type nor position: only the synchronization sets them
+                // (security review of 2026-10-20; the client could choose them)
                 field.setStatus("active");
                 field.setDroppedAt(null);
                 field.setTrinoType(null);
@@ -222,7 +222,7 @@ final class CatalogGovernance {
         });
     }
 
-    /** L'auteur d'un geste : l'utilisateur interne du jeton, sinon le client ({@code azp}) ou le sujet. */
+    /** The author of an action: the token's internal user, otherwise the client ({@code azp}) or the subject. */
     static Mono<String> actor() {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)

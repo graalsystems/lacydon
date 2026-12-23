@@ -13,19 +13,19 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-billing-updates-0.2-prix-unique.xml">
-    <!-- Un seul prix par produit (2026-10-06, `fix/prix-doublon`, dette 60). La grille est GLOBALE et
-         `CostManager` l'indexe par (type, référence) avec `Collectors.toMap`, qui LÈVE sur un doublon :
-         deux prix pour un même produit cassaient le calcul des coûts de tous les locataires. Le code
-         refuse déjà le doublon (400 PRICE_INVALID, `PriceManager`) ; cet index le refuse aussi dans la
-         base, contre deux créations concurrentes.
+    <!-- A single price per product (2026-10-06, `fix/prix-doublon`, debt 60). The price list is GLOBAL and
+         `CostManager` indexes it by (type, reference) with `Collectors.toMap`, which THROWS on a duplicate:
+         two prices for the same product broke the cost computation of all tenants. The code
+         already refuses the duplicate (400 PRICE_INVALID, `PriceManager`); this index also refuses it in the
+         database, against two concurrent creations.
 
-         ADDITIF et SÛR sur une base existante : les CSV de seed des cinq contextes n'ont aucun doublon
-         (vérifié le 2026-10-06 en rejouant `loadUpdateData`, clé `id`), et `dev/seed` ne crée un prix que
-         si son produit est absent. Mais une base a pu recevoir un doublon par `POST /prices` avant ce
-         correctif : la précondition compte les produits en double ; s'il y en a, le changeset est SAUTÉ
-         (`CONTINUE` : retenté à chaque démarrage, jamais marqué joué), le démarrage n'échoue pas, et
-         l'application refuse quand même tout nouveau doublon. Pour le poser : retirer les doublons
-         (`DELETE /prices/{id}`, refusé si le prix est en usage), puis redémarrer. Contrôle :
+         ADDITIVE and SAFE on an existing database: the seed CSVs of the five contexts have no duplicate
+         (checked on 2026-10-06 by replaying `loadUpdateData`, key `id`), and `dev/seed` only creates a price
+         if its product is absent. But a database may have received a duplicate through `POST /prices`
+         before this fix: the precondition counts the duplicated products; if there are any, the changeset
+         is SKIPPED (`CONTINUE`: retried at each start-up, never marked as run), start-up does not fail, and
+         the application still refuses any new duplicate. To apply it: remove the duplicates
+         (`DELETE /prices/{id}`, refused if the price is in use), then restart. Check:
          `PriceUniquenessMigrationTest`. -->
     <changeSet author="graal" id="billing-updates-0.2-prix-unique" dbms="postgresql">
         <preConditions onFail="CONTINUE" onFailMessage="s_billing.price porte des produits en double : index unique non posé (dette 60)">

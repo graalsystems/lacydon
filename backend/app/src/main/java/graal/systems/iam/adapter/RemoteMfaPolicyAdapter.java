@@ -15,15 +15,15 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 
-/** F8.8 (2026-10-11) : la politique de double facteur, telle que le serveur d'identite l'applique. */
+/** F8.8 (2026-10-11): the two-factor policy, as the identity server applies it. */
 public interface RemoteMfaPolicyAdapter {
 
-    /** La politique en place dans le realm du locataire (relue, jamais supposee). */
+    /** The policy in place in the tenant's realm (read back, never assumed). */
     Mono<MfaPolicy> findPolicy(Tenant tenant);
 
     /**
-     * Applique {@code policy} au realm ; pour {@code ADMINS}, {@code administrators} sont les comptes
-     * (identifiants Keycloak) a soumettre — les autres en sont retires.
+     * Applies {@code policy} to the realm; for {@code ADMINS}, {@code administrators} are the accounts
+     * (Keycloak ids) to make subject — the others are removed from it.
      */
     Mono<Void> applyPolicy(Tenant tenant, MfaPolicy policy, List<String> administrators);
 }

@@ -26,26 +26,26 @@ public interface InfrastructureRepositoryAdapter {
 
     Mono<Infrastructure> createInfrastructure(Tenant tenant, Infrastructure infrastructure);
 
-    /** {@code true} si une ligne a été supprimée ; {@code tenant} nul = une infrastructure globale. */
+    /** {@code true} if a row was deleted; null {@code tenant} = a global infrastructure. */
     Mono<Boolean> deleteInfrastructure(Tenant tenant, Infrastructure infrastructure);
 
     /**
-     * Le locataire PROPRIÉTAIRE de l'infrastructure (2026-10-23) : son identifiant pour une infrastructure
-     * privée, chaîne vide pour une infrastructure globale (partagée), vide si elle n'existe pas. Sert à la
-     * règle « qui peut poser un kubeconfig » et au suivi des runs, qui n'accepte d'une infrastructure
-     * privée que les runs de son locataire.
+     * The OWNER tenant of the infrastructure (2026-10-23): its id for a private infrastructure, empty string for
+     * a global (shared) infrastructure, empty if it does not exist. Used for the "who can set a kubeconfig" rule
+     * and for run tracking, which only accepts from a private infrastructure the runs of its tenant.
      */
     Mono<String> findOwnerTenantId(String id);
 
-    /** Espaces de travail, endpoints, flux et entrepôts posés sur cette infrastructure, tous locataires (2026-10-24). */
+    /** Workspaces, endpoints, streams and warehouses placed on this infrastructure, all tenants (2026-10-24). */
     Mono<Long> countWorkloads(String id);
 
     /**
-     * ADR 0114, lot K3 : les AUTRES infrastructures (tous locataires, globales comprises) dont la cible nomme ce
-     * {@code namespace} (champ en clair de {@code target}, jamais le kubeconfig d'une autre) SUR LE MÊME CLUSTER — empreinte
-     * {@code cluster_fingerprint} (revue sécurité de #954, mineur 2), comptées à part selon leur locataire. L'empreinte de
-     * {@code infrastructure} elle-même : calculée de sa cible si elle se lit, sinon celle de sa ligne. Un Secret de ce
-     * namespace ne porte une identité Kerberos {@code cluster-secret} que si aucune autre infrastructure n'y lance de runs.
+     * ADR 0114, lot K3: the OTHER infrastructures (all tenants, global ones included) whose target names this
+     * {@code namespace} (clear-text field of {@code target}, never another's kubeconfig) ON THE SAME CLUSTER —
+     * digest {@code cluster_fingerprint} (security review of #954, minor 2), counted separately by tenant. The
+     * digest of {@code infrastructure} itself: computed from its target if it can be read, otherwise that of its
+     * row. A Secret of this namespace only carries a {@code cluster-secret} Kerberos identity if no other
+     * infrastructure launches runs there.
      */
     Mono<graal.systems.system.KerberosClusterSecrets.NamespaceSharing> namespaceSharing(Infrastructure infrastructure, String namespace);
 }

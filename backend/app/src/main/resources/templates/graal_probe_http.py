@@ -1,23 +1,24 @@
-"""La sonde du test d'une connexion http, exécutée dans un run de graal-run (ADR 0071, addendum du 2026-11-04).
+"""The probe of the test of an http connection, executed in a run of graal-run (ADR 0071, addendum of 2026-11-04).
 
-Écrite par connection-probe.run.sh.ftl, lancée par
+Written by connection-probe.run.sh.ftl, launched by
 `python3 -I probe_http.py URL AUTH USER HEADER SECRET_ENV [TOKEN_URL CLIENT_ID SCOPE]`.
-Bibliothèque standard seule : l'image python de runtime n'a rien à installer.
+Standard library only: the python runtime image has nothing to install.
 
-- UN GET sur URL, sans suivre de redirection (une redirection vers un autre hôte emporterait le jeton) ;
-- délais : 10 s pour se connecter (TLS compris), 30 s au total jusqu'aux en-têtes de la réponse ;
-- authentification : none, bearer, basic (USER + secret) ou header (en-tête HEADER = secret) ; le secret est lu
-  dans la variable d'environnement SECRET_ENV (Secret du run), jamais en argument ;
-- modes OAuth (ADR 0112) : `oauth2-client-credentials` poste au point de jeton TOKEN_URL `client_id`, `scope` et le
-  secret client (SECRET_ENV) ; `oauth2-jwt-bearer` y poste l'assertion déjà signée par graal-api (SECRET_ENV) ; puis
-  le GET part avec `Authorization: Bearer <jeton>`. https seulement, sans redirection, mêmes délais ; un refus du point
-  de jeton rend `error=token` et `token_status` ; ni le jeton, ni le corps ne sont imprimés ;
-- imprime UNE ligne `GRAAL_PROBE {"ok","status","server","latency_ms","error","token_status"}` : jamais le corps (il
-  n'est pas lu), jamais la valeur d'un en-tête envoyé, jamais l'URL ; `server` = l'en-tête Server de la réponse, ASCII
-  imprimable, 64 caractères au plus ; `error` dans une liste fermée (unreachable, timeout, tls, config, token) ;
-- sort toujours en 0 : le résultat est dans la ligne, le run finit `complete`.
+- ONE GET on URL, without following redirects (a redirect to another host would take the token with it);
+- timeouts: 10 s to connect (TLS included), 30 s in total up to the response headers;
+- authentication: none, bearer, basic (USER + secret) or header (header HEADER = secret); the secret is read
+  from the SECRET_ENV environment variable (run's Secret), never as an argument;
+- OAuth modes (ADR 0112): `oauth2-client-credentials` posts `client_id`, `scope` and the client secret
+  (SECRET_ENV) to the TOKEN_URL token endpoint; `oauth2-jwt-bearer` posts there the assertion already signed by
+  graal-api (SECRET_ENV); then the GET goes with `Authorization: Bearer <token>`. https only, without redirects,
+  same timeouts; a refusal from the token endpoint returns `error=token` and `token_status`; neither the token nor
+  the body is printed;
+- prints ONE line `GRAAL_PROBE {"ok","status","server","latency_ms","error","token_status"}`: never the body (it
+  is not read), never the value of a sent header, never the URL; `server` = the response's Server header, printable
+  ASCII, 64 characters at most; `error` from a closed list (unreachable, timeout, tls, config, token);
+- always exits 0: the result is in the line, the run ends `complete`.
 
-Tests : backend/app/src/test/python/test_graal_probe_http.py (hors Maven).
+Tests: backend/app/src/test/python/test_graal_probe_http.py (outside Maven).
 """
 
 import base64
@@ -44,11 +45,11 @@ _UNPRINTABLE = re.compile(r"[^\x20-\x7e]")
 
 
 class ConfigError(Exception):
-    """La connexion ne peut pas être testée telle qu'elle est déclarée (rien n'est envoyé)."""
+    """The connection cannot be tested as declared (nothing is sent)."""
 
 
 class TokenError(Exception):
-    """Le point de jeton a refusé, ou n'a rendu aucun jeton porteur utilisable (ADR 0112)."""
+    """The token endpoint refused, or returned no usable bearer token (ADR 0112)."""
 
     def __init__(self, status=None):
         super().__init__()
@@ -63,7 +64,7 @@ def _connection(parts, connect_timeout, context):
 
 
 def _token(token_url, auth, client_id, scope, secret, connect_timeout, deadline, context):
-    """Le jeton porteur obtenu auprès de TOKEN_URL (une requête, sans redirection) ; TokenError sinon."""
+    """The bearer token obtained from TOKEN_URL (one request, without redirects); TokenError otherwise."""
     parts = urllib.parse.urlsplit(token_url or "")
     if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment:
         raise ConfigError()
@@ -145,7 +146,7 @@ def _server(value):
 def probe(url, auth="none", username="", header="", secret=None,
           connect_timeout=CONNECT_TIMEOUT, total_timeout=TOTAL_TIMEOUT, context=None,
           token_url="", client_id="", scope=""):
-    """Le résultat de la sonde, sans rien imprimer. Ne lève jamais."""
+    """The probe's result, without printing anything. Never raises."""
     start = time.monotonic()
 
     def done(**fields):
@@ -191,14 +192,14 @@ def probe(url, auth="none", username="", header="", secret=None,
         connection.sock.settimeout(remaining)
         connection.request("GET", target, headers=headers)
         response = connection.getresponse()
-        # Le corps n'est pas lu : la connexion est fermée tout de suite.
+        # The body is not read: the connection is closed right away.
         return done(status=response.status, server=_server(response.getheader("Server")))
     except (socket.timeout, TimeoutError):
         return done(error="timeout")
     except (ssl.SSLError, ssl.CertificateError):
         return done(error="tls")
     except ValueError:
-        # http.client refuse un en-tête invalide AVANT tout envoi.
+        # http.client refuses an invalid header BEFORE anything is sent.
         return done(error="config")
     except (OSError, http.client.HTTPException):
         return done(error="unreachable")

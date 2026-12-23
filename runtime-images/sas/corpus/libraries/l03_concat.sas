@@ -1,11 +1,11 @@
 /* graal-corpus
    exit: 0
    tables: WORK.A, WORK.B, WORK.C
-   construct: LIBNAME concaténée (bibliothèques déjà affectées), LENGTH numérique après SET
+   construct: concatenated LIBNAME (already assigned libraries), numeric LENGTH after SET
 */
-/* LIBNAME x (a b) : lecture dans la première bibliothèque qui a la table, écriture dans la première.
-   Forme des programmes qui appellent cdc-source-code.sas (refdir.CDCref_d lu dans WORK). LENGTH d'une
-   variable numérique déjà lue : sans effet ni avertissement. */
+/* LIBNAME x (a b): reads from the first library that has the table, writes to the first one.
+   Shape of the programs that call cdc-source-code.sas (refdir.CDCref_d read in WORK). LENGTH of an
+   already read numeric variable: no effect and no warning. */
 libname perm 'concat';
 data perm.ref; x = 1; run;
 data a; x = 2; run;

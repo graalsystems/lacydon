@@ -16,10 +16,10 @@ import org.springframework.web.reactive.function.server.RouterFunctions;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
 /**
- * Le routeur des connexions de données (lot L07, 2026-10-10). Balayé avec le paquet
- * {@code graal.systems.system.api} par {@link RestApiConfig}, donc sous le même drapeau
- * ({@code graal.system.rest-api.enabled}). Sans prédicat d'{@code Accept} ni de {@code Content-Type},
- * comme le volet social : la console envoie {@code application/json}.
+ * The router of data connections (lot L07, 2026-10-10). Scanned with the
+ * {@code graal.systems.system.api} package by {@link RestApiConfig}, hence under the same flag
+ * ({@code graal.system.rest-api.enabled}). No {@code Accept} or {@code Content-Type} predicate,
+ * like the social area: the console sends {@code application/json}.
  */
 @Configuration
 public class DataConnectionRestApiConfig {
@@ -28,7 +28,7 @@ public class DataConnectionRestApiConfig {
     public RouterFunction<ServerResponse> dataConnectionApiRouterFunction(DataConnectionHandler handler, ConnectionEgressHandler egress) {
         String base = Constants.V1 + "/projects/{project_id}/connections";
         return RouterFunctions.route()
-                // 2026-11-06 : les flux sortants ouverts par les connexions de TOUS les projets lus (écran Pare-feu).
+                // 2026-11-06: the outbound flows opened by the connections of ALL the projects read (Firewall screen).
                 .GET(Constants.V1 + "/connections/egress-flows", egress::findEgressFlows)
                 .GET(base, handler::findConnections)
                 .POST(base, handler::createConnection)

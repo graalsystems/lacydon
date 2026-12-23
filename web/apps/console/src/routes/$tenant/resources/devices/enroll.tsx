@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { DeviceEnrollPage } from '@/features/admin/devices/device-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Ajouter un site edge (ADR 0085) ; le mode kubeconfig (PKCS#12) reste replié ; enrôlements en attente. */
+/** Add an edge site (ADR 0085); the kubeconfig mode (PKCS#12) stays collapsed; pending enrollments. */
 export const Route = createFileRoute('/$tenant/resources/devices/enroll')({ component: EnrollDeviceRoute });
 
 function EnrollDeviceRoute() {

@@ -3,12 +3,12 @@ import { apiFetch } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Sessions interactives — tag `sessions` de `merged.yaml` (ADR 0042 §5). Une session est un noyau
- * Jupyter vivant, porté par un espace de travail de type `kernel` (droits, quota, arrêt sur
- * inactivité : ceux de l'espace) ; chaque cellule est relayée PAR graal-api, le navigateur ne joint
- * jamais le pod. Contrat legacy du moteur low-code : `application/json`, paramètres en query ; les
- * additions sont des types de média (`session+json` pour la session entière, `sessioncell+json` →
- * `sessionresult+json` pour une cellule). Appels typés locaux, comme le reste de la console.
+ * Interactive sessions — `sessions` tag of `merged.yaml` (ADR 0042 §5). A session is a live
+ * Jupyter kernel, carried by a workspace of type `kernel` (permissions, quota, idle
+ * shutdown: those of the workspace); each cell is relayed BY graal-api, the browser never
+ * reaches the pod. Legacy contract of the low-code engine: `application/json`, parameters as query; the
+ * additions are media types (`session+json` for the whole session, `sessioncell+json` →
+ * `sessionresult+json` for a cell). Local typed calls, like the rest of the console.
  */
 export type ContractSession = {
   id?: string;
@@ -17,13 +17,13 @@ export type ContractSession = {
   name?: string;
   kernel?: string;
   owner?: string;
-  /** État du pod de l'espace (`starting`, `running`, `stopped`…, `unknown` si le cluster ne répond pas). */
+  /** State of the workspace pod (`starting`, `running`, `stopped`…, `unknown` if the cluster does not answer). */
   status?: string;
   created?: string;
   last_time_used?: string;
 };
 
-/** Une sortie nbformat : `stream`, `execute_result`, `display_data` ou `error`. */
+/** An nbformat output: `stream`, `execute_result`, `display_data` or `error`. */
 export type SessionOutput = {
   output_type?: string;
   name?: string;
@@ -39,7 +39,7 @@ export type SessionResult = {
   execution_count?: number | null;
   outputs?: SessionOutput[];
   duration_ms?: number;
-  /** Rempli quand la session a exécuté un DAG low-code : le pandas généré. */
+  /** Filled when the session has executed a low-code DAG: the generated pandas. */
   code?: string;
 };
 
@@ -56,7 +56,7 @@ const CELL = 'application/vnd.graal.systems.v1.sessioncell+json';
 const RESULT = 'application/vnd.graal.systems.v1.sessionresult+json';
 const sessionUrl = (id: string) => `/sessions/${encodeURIComponent(id)}`;
 
-/** `GET /sessions` — un tableau nu (contrat legacy). */
+/** `GET /sessions` — a bare array (legacy contract). */
 export const listSessions = (signal?: AbortSignal) =>
   apiFetch<ContractSession[]>({
     url: '/sessions',
@@ -65,11 +65,11 @@ export const listSessions = (signal?: AbortSignal) =>
     signal,
   });
 
-/** `GET /sessions/{id}` avec `Accept: …session+json` : la session entière (sans cet en-tête : son état seul). */
+/** `GET /sessions/{id}` with `Accept: …session+json`: the whole session (without this header: its state only). */
 export const getSession = (id: string, signal?: AbortSignal) =>
   apiFetch<ContractSession>({ url: sessionUrl(id), method: 'GET', headers: { Accept: SESSION }, signal });
 
-/** `POST /sessions?workspace_name=&infrastructure_id=&instance_type=[&project_id=&kernel=]`, sans corps. */
+/** `POST /sessions?workspace_name=&infrastructure_id=&instance_type=[&project_id=&kernel=]`, without body. */
 export const createSession = (input: SessionInput) =>
   apiFetch<ContractSession>({
     url: '/sessions',
@@ -78,7 +78,7 @@ export const createSession = (input: SessionInput) =>
     headers: { Accept: SESSION },
   });
 
-/** `POST /sessions/{id}` : une cellule de code, exécutée dans le noyau. 503 tant que le noyau démarre. */
+/** `POST /sessions/{id}`: a code cell, executed in the kernel. 503 while the kernel is starting. */
 export const runCell = (id: string, code: string, timeoutSeconds?: number) =>
   apiFetch<SessionResult>({
     url: sessionUrl(id),
@@ -87,7 +87,7 @@ export const runCell = (id: string, code: string, timeoutSeconds?: number) =>
     headers: { 'Content-Type': CELL, Accept: RESULT },
   });
 
-/** `DELETE /sessions/{id}` : la session ET son espace (noyau, ConfigMap, NetworkPolicy). */
+/** `DELETE /sessions/{id}`: the session AND its workspace (kernel, ConfigMap, NetworkPolicy). */
 export const deleteSession = (id: string) =>
   apiFetch<string>({ url: sessionUrl(id), method: 'DELETE', headers: { Accept: 'application/json' } });
 
@@ -103,7 +103,7 @@ export const sessionQuery = (tenant: string, id: string) =>
   queryOptions({
     queryKey: sessionKeys.one(tenant, id),
     queryFn: ({ signal }) => getSession(id, signal),
-    // Un noyau qui démarre est relu toutes les 3 s, comme un espace de travail.
+    // A starting kernel is re-read every 3 s, like a workspace.
     refetchInterval: (query) => (isStarting(query.state.data?.status) ? 3_000 : false),
   });
 
@@ -114,15 +114,15 @@ export const sessionsHref = (tenant: string) => `/${tenant}/sessions`;
 export const sessionHref = (tenant: string, id: string) =>
   `${sessionsHref(tenant)}/${encodeURIComponent(id)}`;
 
-/** Séquences de couleur ANSI (ESC `[` … `m`), construites sans caractère de contrôle littéral. */
+/** ANSI color sequences (ESC `[` … `m`), built without a literal control character. */
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'gu');
 
 const joined = (value: unknown) =>
   Array.isArray(value) ? value.join('') : typeof value === 'string' ? value : '';
 
 /**
- * Une sortie nbformat → ce que l'écran affiche : un texte et sa nature. Une image ou du HTML ne sont
- * PAS rendus (pas d'`innerHTML` d'une sortie de noyau) : leur repli `text/plain` l'est.
+ * An nbformat output → what the screen shows: a text and its nature. An image or HTML are NOT
+ * rendered (no `innerHTML` of a kernel output): their `text/plain` fallback is.
  */
 export function renderOutput(output: SessionOutput): {
   kind: 'stdout' | 'stderr' | 'result' | 'error';
@@ -132,7 +132,7 @@ export function renderOutput(output: SessionOutput): {
     case 'stream':
       return { kind: output.name === 'stderr' ? 'stderr' : 'stdout', text: joined(output.text) };
     case 'error': {
-      // Les tracebacks d'IPython portent des séquences ANSI : retirées pour l'affichage.
+      // IPython tracebacks carry ANSI sequences: stripped for display.
       const trace = (output.traceback ?? []).join('\n').replace(ANSI, '');
       return { kind: 'error', text: trace || `${output.ename ?? 'Error'}: ${output.evalue ?? ''}` };
     }

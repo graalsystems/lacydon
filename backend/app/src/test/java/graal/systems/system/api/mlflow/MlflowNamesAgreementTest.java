@@ -18,15 +18,15 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le proxy ({@code system.api.mlflow}) et le magasin ({@code system.mlflow}, ADR 0042) nomment et
- * marquent les objets MLflow de la MÊME façon : sinon ce que le client {@code mlflow} écrit par le proxy
- * disparaîtrait de {@code /api/v1}. Les deux adaptateurs ne dépendent pas l'un de l'autre (règle 3 de
- * {@code HexagonalArchitectureTest}) : ce test les compare.
+ * The proxy ({@code system.api.mlflow}) and the store ({@code system.mlflow}, ADR 0042) name and
+ * mark MLflow objects the SAME way: otherwise what the {@code mlflow} client writes through the proxy
+ * would disappear from {@code /api/v1}. The two adapters do not depend on each other (rule 3 of
+ * {@code HexagonalArchitectureTest}): this test compares them.
  */
 class MlflowNamesAgreementTest {
 
     @Test
-    @DisplayName("mêmes tags d'appartenance, même préfixe d'expérience et de modèle enregistré")
+    @DisplayName("same membership tags, same experiment and registered model prefix")
     void proxyAndStoreAgree() {
         assertThat(MlflowNames.TAG_TENANT).isEqualTo(MlflowProxyHandler.TAG_TENANT);
         assertThat(MlflowNames.TAG_PROJECT).isEqualTo(MlflowProxyHandler.TAG_PROJECT);

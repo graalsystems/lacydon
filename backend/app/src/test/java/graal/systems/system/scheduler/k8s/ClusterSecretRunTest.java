@@ -64,12 +64,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
- * ADR 0114, lot K3 — GARDE : graal ne lit JAMAIS le Secret d'une identité {@code cluster-secret}. Un run réel de
- * l'ordonnanceur, sur un apiserver simulé qui ENREGISTRE chaque requête, vers une infrastructure NON fiable dont le
- * namespace porte le Secret de la keytab : le Job part, son pod monte le Secret (volume, kubelet) dans {@code kinit}
- * seul, et AUCUNE requête fabric8 ne vise un Secret — ni ce Secret (get, list, watch), ni un Secret du run (aucune clé à
- * y mettre). Les jetons de délégation (K3b) : idem, sans {@code kinit}. Une keytab du coffre vers la même infrastructure
- * est refusée avant tout objet.
+ * ADR 0114, lot K3 — GUARD: graal NEVER reads the Secret of a {@code cluster-secret} identity. A real run of
+ * the scheduler, on a simulated apiserver that RECORDS each request, to an UNTRUSTED infrastructure whose
+ * namespace holds the keytab Secret: the Job goes, its pod mounts the Secret (volume, kubelet) in {@code kinit}
+ * alone, and NO fabric8 request targets a Secret — neither this Secret (get, list, watch), nor a Secret of the
+ * run (no key to put in it). Delegation tokens (K3b): same, without {@code kinit}. A vault keytab to the same
+ * infrastructure is refused before any object.
  */
 @EnableKubernetesMockClient(crud = true)
 class ClusterSecretRunTest {
@@ -77,11 +77,11 @@ class ClusterSecretRunTest {
     static KubernetesClient client;
     static KubernetesMockServer server;
 
-    private static final String NAMESPACE = "equipe-client";
+    private static final String NAMESPACE = "team-client";
     private static final String SECRET = "svc-graal-keytab";
 
     @Test
-    @DisplayName("keytab du cluster du client sur une infrastructure NON fiable : le run part, aucune requête sur un Secret, kinit seul monte le volume")
+    @DisplayName("keytab from the customer's cluster on an UNTRUSTED infrastructure: the run starts, no request on a Secret, only kinit mounts the volume")
     void theSchedulerNeverTouchesTheSecretOfAnIdentity() throws Exception {
         PodSpec pod = launch("keytab");
         assertThat(pod.getVolumes()).filteredOn(v -> "krb5-keytab-source".equals(v.getName())).singleElement().satisfies(v -> {
@@ -94,7 +94,7 @@ class ClusterSecretRunTest {
     }
 
     @Test
-    @DisplayName("jetons de délégation du cluster du client : le run part, aucune requête sur un Secret, ni kinit ni sidecar")
+    @DisplayName("delegation tokens from the customer's cluster: the run starts, no request on a Secret, neither kinit nor sidecar")
     void delegationTokensAreNeverReadEither() throws Exception {
         PodSpec pod = launch("delegation-token");
         assertThat(pod.getInitContainers()).extracting(io.fabric8.kubernetes.api.model.Container::getName)
@@ -102,7 +102,7 @@ class ClusterSecretRunTest {
     }
 
     @Test
-    @DisplayName("une keytab du COFFRE vers la même infrastructure non fiable : INFRASTRUCTURE_NOT_TRUSTED, aucun objet, aucun secret lu")
+    @DisplayName("a VAULT keytab to the same untrusted infrastructure: INFRASTRUCTURE_NOT_TRUSTED, no object, no secret read")
     void aVaultKeytabIsRefusedBeforeAnything() {
         LowCodeSecrets secrets = Mockito.mock(LowCodeSecrets.class);
         KerberosIdentity vault = identity("keytab");
@@ -120,9 +120,9 @@ class ClusterSecretRunTest {
     }
 
     private PodSpec launch(String content) throws Exception {
-        // Un cluster récent (sidecar natif, ≥ 1.29).
+        // A recent cluster (native sidecar, ≥ 1.29).
         server.setVersionInfo(new io.fabric8.kubernetes.client.VersionInfo.Builder().withMajor("1").withMinor("31").build());
-        // Le Secret du client existe dans son namespace (posé par lui, par kubectl) — graal ne doit jamais le demander.
+        // The customer's Secret exists in their namespace (set by them, with kubectl) — graal must never ask for it.
         client.batch().v1().jobs().inNamespace(NAMESPACE).delete();
         client.configMaps().inNamespace(NAMESPACE).delete();
         client.network().networkPolicies().inNamespace(NAMESPACE).delete();
@@ -130,7 +130,7 @@ class ClusterSecretRunTest {
         client.secrets().inNamespace(NAMESPACE).resource(new SecretBuilder().withNewMetadata().withName(SECRET).withNamespace(NAMESPACE)
                 .endMetadata().addToData("svc-graal.keytab", "BQI=").build()).create();
         while (server.takeRequest(10, TimeUnit.MILLISECONDS) != null) {
-            // les requêtes du décor
+            // the setting's requests
         }
         LowCodeSecrets secrets = Mockito.mock(LowCodeSecrets.class);
         JobRun result = scheduler(untrusted(), connection(identity(content)), secrets)
@@ -140,14 +140,14 @@ class ClusterSecretRunTest {
         for (RecordedRequest r = server.takeRequest(100, TimeUnit.MILLISECONDS); r != null; r = server.takeRequest(100, TimeUnit.MILLISECONDS)) {
             requests.add(r.getMethod() + " " + r.getPath());
         }
-        assertThat(requests).as("le run a parlé à l'apiserver").anyMatch(r -> r.startsWith("POST") && r.contains("/jobs"));
-        assertThat(requests).as("AUCUNE requête sur un Secret : ni celui de l'identité, ni un Secret du run")
+        assertThat(requests).as("the run talked to the apiserver").anyMatch(r -> r.startsWith("POST") && r.contains("/jobs"));
+        assertThat(requests).as("NO request on a Secret: neither the identity's nor a Secret of the run")
                 .noneMatch(r -> r.contains("/secrets"));
         Mockito.verifyNoInteractions(secrets);
         List<io.fabric8.kubernetes.api.model.batch.v1.Job> jobs = client.batch().v1().jobs().inNamespace(NAMESPACE).list().getItems();
         assertThat(jobs).hasSize(1);
         assertThat(client.secrets().inNamespace(NAMESPACE).list().getItems()).extracting(s -> s.getMetadata().getName())
-                .as("aucun <key>-run-credentials").containsExactly(SECRET);
+                .as("no <key>-run-credentials").containsExactly(SECRET);
         PodSpec pod = jobs.getFirst().getSpec().getTemplate().getSpec();
         for (io.fabric8.kubernetes.api.model.Container c : pod.getContainers()) {
             assertThat(c.getVolumeMounts()).as(c.getName()).noneMatch(m -> m.getName().endsWith("-source"));
@@ -179,7 +179,7 @@ class ClusterSecretRunTest {
         return i;
     }
 
-    /** La connexion hdfs, telle que la projette la lecture d'un run ({@code DataConnectionManager#project}). */
+    /** The hdfs connection, as the read of a run projects it ({@code DataConnectionManager#project}). */
     private static DataConnection connection(KerberosIdentity identity) {
         KerberosRealm realm = new KerberosRealm();
         realm.setId("realm-ad");

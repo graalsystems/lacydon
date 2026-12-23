@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { startFakeApi } from '../test/support/fake-api.ts';
 
 /**
- * Le faux graal-api, en processus autonome, pour `scripts/live-proof.sh` (`node scripts/fake-api.ts`).
- * Réglages par variables (aucun secret de valeur réelle : la clé racine est celle d'un KDC jetable) :
+ * The fake graal-api, as a standalone process, for `scripts/live-proof.sh` (`node scripts/fake-api.ts`).
+ * Settings through variables (no secret with a real value: the root key is that of a throwaway KDC):
  *   FAKE_PORT, FAKE_HOST, FAKE_TENANT, FAKE_REALM, FAKE_KRB_REALM, FAKE_KDC, FAKE_ROOT_FILE, FAKE_CA_FILE,
  *   FAKE_PROXY_URL, FAKE_USERNAME, FAKE_KEYCLOAK_URL
  */

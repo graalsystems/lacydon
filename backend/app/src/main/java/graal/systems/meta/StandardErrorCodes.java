@@ -28,15 +28,15 @@ public enum StandardErrorCodes {
     NOT_IMPLEMENTED("NOT_IMPLEMENTED", "Not implemented"),
     UNAUTHORIZED("UNAUTHORIZED", "Not authorized, %s required"),
     UNKNOWN("UNKNOWN", "Unknown error"),
-    // 2026-10-19 : la couche de gouvernance.
+    // 2026-10-19: the governance layer.
     TABLE_WITHOUT_ENGINE("TABLE_WITHOUT_ENGINE", "Table %s has no engine reference (only tables of the engine catalog have snapshots, statistics and a preview)"),
     LAYER_NOT_SYNCHRONIZED("LAYER_NOT_SYNCHRONIZED", "Layer %s is not synchronized with an engine catalog (only the iceberg layer is)"),
     GLOSSARY_TERM_NOT_FOUND("GLOSSARY_TERM_NOT_FOUND", "Glossary term not found"),
     GLOSSARY_TERM_ALREADY_EXISTS("GLOSSARY_TERM_ALREADY_EXISTS", "A glossary term named %s exists"),
     INVALID_GOVERNANCE("INVALID_GOVERNANCE", "Invalid %s: %s"),
-    // 2026-10-20 (revue de sécurité du catalogue) : les noms techniques des couches tenues par la plateforme.
+    // 2026-10-20 (catalog security review): the technical names of the layers held by the platform.
     LAYER_NAME_RESERVED("LAYER_NAME_RESERVED", "Layer technical name %s is reserved for the platform"),
-    // 2026-10-20 : le compte rendu d'une synchronisation en échec ne porte plus le message de l'exception.
+    // 2026-10-20: the report of a failed synchronization no longer carries the exception message.
     SYNCHRONIZATION_FAILED("SYNCHRONIZATION_FAILED", "Synchronization with the engine catalog failed");
 
     private final String code;

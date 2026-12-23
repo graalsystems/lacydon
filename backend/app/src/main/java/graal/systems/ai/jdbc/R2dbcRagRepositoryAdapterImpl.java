@@ -37,17 +37,17 @@ import static graal.systems.ai.jdbc.R2dbcLlmRepositoryAdapterImpl.utc;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * Le stockage du RAG (F7.7), schéma {@code s_ai} ({@code db.changelog-ai-updates-0.1-rag.xml}).
+ * The RAG storage (F7.7), schema {@code s_ai} ({@code db.changelog-ai-updates-0.1-rag.xml}).
  *
- * <h2>Deux moteurs de recherche, un seul stockage</h2>
- * <p>Les vecteurs sont en {@code real[]}. Si l'extension {@code vector} (pgvector) est installée — ou
- * si graal-api peut l'installer —, chaque index RAG reçoit, quand sa dimension est connue, un index
- * HNSW PARTIEL sur l'expression {@code (embedding::vector(D))}, et la recherche passe par l'opérateur
- * de distance cosinus {@code <=>}. Sinon (PostgreSQL sans pgvector, comme celui de la boucle locale),
- * la similarité cosinus est calculée en SQL sur les tableaux : la fonction est la même, plus lente sur
- * un gros corpus. L'identifiant de l'index et la dimension sont écrits dans le SQL (l'index partiel
- * n'est retenu par le planificateur que sur une constante) : l'identifiant est un UUID vérifié, la
- * dimension un entier.</p>
+ * <h2>Two search engines, a single storage</h2>
+ * <p>The vectors are in {@code real[]}. If the {@code vector} extension (pgvector) is installed — or
+ * if graal-api can install it —, each RAG index receives, once its dimension is known, a PARTIAL
+ * HNSW index on the expression {@code (embedding::vector(D))}, and the search goes through the cosine
+ * distance operator {@code <=>}. Otherwise (PostgreSQL without pgvector, like that of the local loop),
+ * cosine similarity is computed in SQL on the arrays: the function is the same, slower on
+ * a large corpus. The index identifier and the dimension are written into the SQL (the partial index
+ * is only picked by the planner on a constant): the identifier is a verified UUID, the
+ * dimension an integer.</p>
  */
 @Slf4j
 @Service
@@ -75,11 +75,11 @@ public class R2dbcRagRepositoryAdapterImpl implements RagRepositoryAdapter {
                         .then()
                         .thenReturn("pgvector")
                         .onErrorResume(e -> {
-                            log.info("RAG : extension vector indisponible ({}), recherche portable", e.getMessage());
+                            log.info("RAG: vector extension unavailable ({}), portable search", e.getMessage());
                             return Mono.just("portable");
                         }))
                 .onErrorResume(e -> Mono.just("portable"))
-                .doOnNext(b -> log.info("RAG : moteur de recherche {}", b));
+                .doOnNext(b -> log.info("RAG: search engine {}", b));
     }
 
     @Override
@@ -152,13 +152,13 @@ public class R2dbcRagRepositoryAdapterImpl implements RagRepositoryAdapter {
     }
 
     /**
-     * L'identifiant d'un index RAG en littéral SQL : SEULEMENT un UUID (vérifié par {@link #UUID_TEXT}, que
-     * le serveur tire lui-même), parce que l'index HNSW partiel n'est retenu par le planificateur que sur
-     * une constante. Toute autre valeur lève : elle ne peut pas atteindre le SQL.
+     * The identifier of a RAG index as an SQL literal: ONLY a UUID (verified by {@link #UUID_TEXT}, which
+     * the server draws itself), because the partial HNSW index is only picked by the planner on
+     * a constant. Any other value throws: it cannot reach the SQL.
      */
     static String uuidLiteral(String id) {
         if (id == null || !UUID_TEXT.matcher(id).matches()) {
-            throw new IllegalArgumentException("identifiant d'index RAG invalide");
+            throw new IllegalArgumentException("invalid RAG index identifier");
         }
         return "'" + id + "'";
     }
@@ -175,7 +175,7 @@ public class R2dbcRagRepositoryAdapterImpl implements RagRepositoryAdapter {
                         + dimension + ")) vector_cosine_ops) where index_id = " + uuidLiteral(indexId))
                 .then()
                 .onErrorResume(e -> {
-                    log.warn("RAG : index HNSW non créé pour {} ({}), la recherche reste exacte", indexId, e.getMessage());
+                    log.warn("RAG: HNSW index not created for {} ({}), search stays exact", indexId, e.getMessage());
                     return Mono.empty();
                 });
     }
@@ -249,7 +249,7 @@ public class R2dbcRagRepositoryAdapterImpl implements RagRepositoryAdapter {
         return this.tx.transactional(work).map(n -> n > 0);
     }
 
-    // --- recherche -------------------------------------------------------------------------------
+    // --- search -------------------------------------------------------------------------------
 
     private static RagHit hit(Row row) {
         Double score = row.get("score", Double.class);

@@ -52,10 +52,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * ADR 0097 (2026-10-27) : la construction d'image de runtime PAR LE LOCATAIRE, côté domaine. Le chemin kaniko de
- * la dette 53 (Dockerfile libre, job {@code gcr.io/kaniko-project/executor}) reste retiré : un runtime du locataire
- * est une base de la plateforme plus des paquets pip épinglés, et ne se construit que par
- * {@code PATCH /runtimes/{id}/builds}. Chaque refus est nommé ; rien n'est écrit avant les contrôles.
+ * ADR 0097 (2026-10-27): building a runtime image BY THE TENANT, domain side. The kaniko path of
+ * debt 53 (free Dockerfile, {@code gcr.io/kaniko-project/executor} job) remains removed: a tenant runtime
+ * is a platform base plus pinned pip packages, and is only built through
+ * {@code PATCH /runtimes/{id}/builds}. Each refusal is named; nothing is written before the checks.
  */
 class RuntimeBuildDomainTest {
 
@@ -93,10 +93,10 @@ class RuntimeBuildDomainTest {
     }
 
     private RuntimeManager manager(RbacService rbac) {
-        return manager(rbac, "https://packages.build.operateur.com/pypi/pypi-org/simple/");
+        return manager(rbac, "https://packages.build.operator.com/pypi/pypi-org/simple/");
     }
 
-    /** Administrateur de la plateforme ou non ; administrateur du locataire ({@code /tenant/admin}) ou non. */
+    /** Platform administrator or not; tenant administrator ({@code /tenant/admin}) or not. */
     @SuppressWarnings("unchecked")
     private static RbacService rbac(boolean platformAdmin, boolean tenantAdmin) {
         RbacService rbac = Mockito.mock(RbacService.class);
@@ -138,10 +138,10 @@ class RuntimeBuildDomainTest {
         return d;
     }
 
-    // --- création ---------------------------------------------------------------------------------
+    // --- creation ----------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("POST /runtimes par l'administrateur de la plateforme sans base : le catalogue, métadonnées seules, comme avant")
+    @DisplayName("POST /runtimes by the platform administrator without a base: the catalog, metadata only, as before")
     void thePlatformAdminStillDeclaresTheCatalog() {
         Mockito.when(this.repository.createRuntime(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
         Runtime runtime = new Runtime();
@@ -149,7 +149,7 @@ class RuntimeBuildDomainTest {
         StepVerifier.create(manager(rbac(true, false)).createRuntime(this.tenant, runtime)
                         .contextWrite(ReactiveSecurityContextHolder.withAuthentication(user(SharedConstants.ADMIN_REALM))))
                 .assertNext(r -> {
-                    assertThat(r.getJobId()).as("aucun job de construction").isNull();
+                    assertThat(r.getJobId()).as("no build job").isNull();
                     assertThat(r.getTenantId()).as("catalogue").isNull();
                     assertThat(r.getScope()).isEqualTo(Runtime.SCOPE_PLATFORM);
                 })
@@ -157,7 +157,7 @@ class RuntimeBuildDomainTest {
     }
 
     @Test
-    @DisplayName("POST /runtimes par un locataire sans dépôt ni identifiant de poussée : 501 runtime-build, rien d'écrit")
+    @DisplayName("POST /runtimes by a tenant without a repository or push credential: 501 runtime-build, nothing written")
     void aTenantWithoutBuildConfigurationGets501() {
         Runtime runtime = tenantRuntime();
         runtime.setTenantId(null);
@@ -167,7 +167,7 @@ class RuntimeBuildDomainTest {
     }
 
     @Test
-    @DisplayName("POST /runtimes sans index pip de la plateforme : 501 runtime-build (jamais PyPI direct)")
+    @DisplayName("POST /runtimes without a platform pip index: 501 runtime-build (never direct PyPI)")
     void noPackageIndexIs501() {
         configured();
         StepVerifier.create(manager(rbac(false, true), "").createRuntime(this.tenant, tenantRuntime()))
@@ -176,7 +176,7 @@ class RuntimeBuildDomainTest {
     }
 
     @Test
-    @DisplayName("POST /runtimes d'un locataire avec un Dockerfile : 400, le chemin kaniko reste retiré (dette 53)")
+    @DisplayName("POST /runtimes by a tenant with a Dockerfile: 400, the kaniko path remains removed (debt 53)")
     void aDockerfileIsRefused() {
         configured();
         Runtime runtime = tenantRuntime();
@@ -187,7 +187,7 @@ class RuntimeBuildDomainTest {
     }
 
     @Test
-    @DisplayName("POST /runtimes d'un locataire sur une base hors liste : 400, la base est un NOM de la table, jamais une image")
+    @DisplayName("POST /runtimes by a tenant on a base not in the list: 400, the base is a NAME from the table, never an image")
     void anImageReferenceIsNotABase() {
         configured();
         Runtime runtime = tenantRuntime();
@@ -197,7 +197,7 @@ class RuntimeBuildDomainTest {
     }
 
     @Test
-    @DisplayName("POST /runtimes par un membre qui n'administre pas le locataire : refusé, rien d'écrit")
+    @DisplayName("POST /runtimes by a member who does not administer the tenant: refused, nothing written")
     void aMemberIsRefused() {
         configured();
         StepVerifier.create(manager(rbac(false, false)).createRuntime(this.tenant, tenantRuntime()))
@@ -206,13 +206,13 @@ class RuntimeBuildDomainTest {
     }
 
     @Test
-    @DisplayName("POST /runtimes par l'administrateur du locataire : propriétaire = le locataire de l'appel, jamais celui du corps")
+    @DisplayName("POST /runtimes by the tenant administrator: owner = the tenant of the call, never that of the body")
     void theOwnerIsTheCallingTenant() {
         configured();
         Mockito.when(this.projects.findProjectById(any(), eq("p-1"))).thenReturn(Mono.just(new Project()));
         Mockito.when(this.repository.createRuntime(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
         Runtime runtime = tenantRuntime();
-        runtime.setTenantId("un-autre-locataire");
+        runtime.setTenantId("another-tenant");
         StepVerifier.create(manager(rbac(false, true)).createRuntime(this.tenant, runtime))
                 .assertNext(r -> {
                     assertThat(r.getTenantId()).isEqualTo("energie-demo");
@@ -225,7 +225,7 @@ class RuntimeBuildDomainTest {
     // --- versions ---------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("POST …/versions d'un runtime du locataire : dépendances validées (version EXACTE) et écrites avec la version")
+    @DisplayName("POST …/versions of a tenant runtime: dependencies validated (EXACT version) and written with the version")
     void aVersionCarriesPinnedDependencies() {
         Mockito.when(this.repository.findRuntimeById(any(), eq("rt-1"))).thenReturn(Mono.just(tenantRuntime()));
         Mockito.when(this.repository.createVersionForRuntime(any(), eq("rt-1"), any())).thenAnswer(i -> Mono.just(i.getArgument(2)));
@@ -233,11 +233,11 @@ class RuntimeBuildDomainTest {
         RuntimeVersion version = new RuntimeVersion();
         version.setName("v1");
         version.setTechnicalName("v1");
-        version.setImage("registry.example.com/ailleurs@sha256:" + "0".repeat(64));
+        version.setImage("registry.example.com/elsewhere@sha256:" + "0".repeat(64));
         version.setDependencies(List.of(dependency("pandas", "2.2.3"), dependency("pyarrow", "17.0.0")));
         StepVerifier.create(manager(rbac(false, true)).createVersionForRuntime(this.tenant, "rt-1", version))
                 .assertNext(v -> {
-                    assertThat(v.getImage()).as("l'image n'est jamais écrite par l'appelant").isNull();
+                    assertThat(v.getImage()).as("the image is never written by the caller").isNull();
                     assertThat(v.getDependencies()).extracting(Dependency::getReference).containsExactly("pandas", "pyarrow");
                 })
                 .verifyComplete();
@@ -249,18 +249,18 @@ class RuntimeBuildDomainTest {
     }
 
     @Test
-    @DisplayName("Les versions d'un runtime INVISIBLE (d'un autre locataire) : rien, jamais ses versions")
+    @DisplayName("The versions of an INVISIBLE runtime (from another tenant): nothing, never its versions")
     void versionsOfAnInvisibleRuntimeAreEmpty() {
-        Mockito.when(this.repository.findRuntimeById(any(), eq("rt-autre"))).thenReturn(Mono.empty());
-        StepVerifier.create(manager(rbac(false, false)).findVersionsByRuntimeId(this.tenant, "rt-autre")).verifyComplete();
-        StepVerifier.create(manager(rbac(false, false)).findDependenciesByRuntimeVersionId(this.tenant, "rt-autre", "v")).verifyComplete();
+        Mockito.when(this.repository.findRuntimeById(any(), eq("rt-other"))).thenReturn(Mono.empty());
+        StepVerifier.create(manager(rbac(false, false)).findVersionsByRuntimeId(this.tenant, "rt-other")).verifyComplete();
+        StepVerifier.create(manager(rbac(false, false)).findDependenciesByRuntimeVersionId(this.tenant, "rt-other", "v")).verifyComplete();
         Mockito.verify(this.repository, Mockito.never()).findVersionsByRuntimeId(any(), anyString());
     }
 
     // --- construction -----------------------------------------------------------------------------
 
     @Test
-    @DisplayName("PATCH …/builds d'un runtime du CATALOGUE : 400, le catalogue est construit par la CI de la plateforme")
+    @DisplayName("PATCH …/builds of a CATALOG runtime: 400, the catalog is built by the platform CI")
     void theCatalogIsNotBuiltHere() {
         Runtime catalog = tenantRuntime();
         catalog.setTenantId(null);
@@ -271,7 +271,7 @@ class RuntimeBuildDomainTest {
     }
 
     @Test
-    @DisplayName("PATCH …/builds sans outil de construction configuré : 501 runtime-image/image-builder, aucun run")
+    @DisplayName("PATCH …/builds without a configured build tool: 501 runtime-image/image-builder, no run")
     void noBuilderImageIs501() {
         configured();
         Mockito.when(this.images.image("image-builder")).thenReturn(Optional.empty());
@@ -282,7 +282,7 @@ class RuntimeBuildDomainTest {
     }
 
     @Test
-    @DisplayName("PATCH …/builds sans infrastructure : 400 MISSING_PARAMETER infrastructure_id")
+    @DisplayName("PATCH …/builds without infrastructure: 400 MISSING_PARAMETER infrastructure_id")
     void anInfrastructureIsRequired() {
         configured();
         stubVersion();
@@ -307,7 +307,7 @@ class RuntimeBuildDomainTest {
     }
 
     @Test
-    @DisplayName("PATCH …/builds : job de construction créé (une fois) dans le projet du runtime, run lancé sous le marqueur interne avec la spécification calculée")
+    @DisplayName("PATCH …/builds: build job created (once) in the runtime's project, run launched under the internal marker with the computed specification")
     void aBuildLaunchesARunWithItsSpecification() {
         configured();
         stubVersion();
@@ -315,18 +315,18 @@ class RuntimeBuildDomainTest {
         Job created = new Job();
         created.setId("job-build");
         Mockito.when(this.jobs.createJob(any(), any(), any())).thenAnswer(i -> Mono.deferContextual(ctx -> {
-            assertThat(ctx.hasKey(RuntimeBuilds.InternalLaunch.class)).as("créé sous le marqueur interne").isTrue();
+            assertThat(ctx.hasKey(RuntimeBuilds.InternalLaunch.class)).as("created under the internal marker").isTrue();
             Job job = i.getArgument(2);
             assertThat(job.getOptions()).isInstanceOf(RuntimeOptions.class);
-            assertThat(job.getOptions().getDockerImage()).as("aucune image portée par le job").isNull();
+            assertThat(job.getOptions().getDockerImage()).as("no image carried by the job").isNull();
             assertThat(job.getMaxRetries()).isZero();
-            assertThat(job.getScope()).as("hors des listes de jobs du projet ; colonne NOT NULL").isEqualTo("system");
+            assertThat(job.getScope()).as("outside the project's job lists; NOT NULL column").isEqualTo("system");
             return Mono.just(created);
         }));
         Mockito.when(this.repository.setJobId(any(), eq("rt-1"), eq("job-build"))).thenReturn(Mono.empty());
         ArgumentCaptor<JobRun> run = ArgumentCaptor.forClass(JobRun.class);
         Mockito.when(this.jobs.createRunForJob(any(), eq("job-build"), run.capture())).thenAnswer(i -> Mono.deferContextual(ctx -> {
-            assertThat(ctx.hasKey(RuntimeBuilds.InternalLaunch.class)).as("lancé sous le marqueur interne").isTrue();
+            assertThat(ctx.hasKey(RuntimeBuilds.InternalLaunch.class)).as("launched under the internal marker").isTrue();
             return Mono.just(i.<JobRun>getArgument(2));
         }));
 
@@ -343,8 +343,8 @@ class RuntimeBuildDomainTest {
     }
 
     @Test
-    @DisplayName("PATCH …/builds par un jeton MACHINE : il est le propriétaire du job et du run de construction (sinon 400 MISSING_OWNER) ; "
-            + "par un utilisateur : aucun propriétaire posé ici, JobManager pose le sien")
+    @DisplayName("PATCH …/builds by a MACHINE token: it is the owner of the build job and run (otherwise 400 MISSING_OWNER); "
+            + "by a user: no owner set here, JobManager sets its own")
     void aMachineTokenOwnsItsBuild() {
         configured();
         stubVersion();
@@ -381,10 +381,10 @@ class RuntimeBuildDomainTest {
         assertThat(run.getValue().getOwner()).isNull();
     }
 
-    // --- fin de construction ----------------------------------------------------------------------
+    // --- end of build ------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("Fin de construction : l'image épinglée part dans la version ; le dépôt vient du LOCATAIRE, jamais du run")
+    @DisplayName("End of build: the pinned image goes into the version; the repository comes from the TENANT, never from the run")
     void theImageIsPinnedFromTheTenantRepository() {
         configured();
         Mockito.when(this.repository.recordVersionImage(any(), anyString(), anyString(), anyString(), anyString())).thenReturn(Mono.just(1L));
@@ -393,14 +393,14 @@ class RuntimeBuildDomainTest {
         JobRun run = new JobRun();
         run.setId("run-9");
         run.setMetadata(new Metadata());
-        Map<String, Object> forged = RuntimeBuilds.spec("rt-1", "v1", "python", BASE_IMAGE, "registry.example.com/graal-builds/un-autre/runtime-x", List.of("a==1"));
+        Map<String, Object> forged = RuntimeBuilds.spec("rt-1", "v1", "python", BASE_IMAGE, "registry.example.com/graal-builds/another/runtime-x", List.of("a==1"));
         run.getMetadata().set(RuntimeBuilds.RUN_METADATA, forged);
         String digest = "sha256:" + "a".repeat(64);
 
         StepVerifier.create(manager(rbac(false, false)).recordBuild(this.tenant, job, run, Map.of("digest", digest))).verifyComplete();
         Mockito.verify(this.repository).recordVersionImage(any(), eq("rt-1"), eq("v1"), eq(REPOSITORY + "/runtime-rt-1@" + digest), eq("run-9"));
 
-        // Un digest mal formé n'est jamais recopié ; un job ordinaire n'est pas une construction.
+        // A malformed digest is never copied; an ordinary job is not a build.
         Mockito.clearInvocations(this.repository);
         StepVerifier.create(manager(rbac(false, false)).recordBuild(this.tenant, job, run, Map.of("digest", "sha256:court"))).verifyComplete();
         Job python = new Job();
@@ -409,10 +409,10 @@ class RuntimeBuildDomainTest {
         Mockito.verifyNoInteractions(this.repository);
     }
 
-    // --- le job de construction n'est pas un job public -------------------------------------------
+    // --- the build job is not a public job ---------------------------------------------------------
 
     @Test
-    @DisplayName("POST et PATCH d'un job de type runtime par l'API : 400 JOB_INVALID ; sous le marqueur interne : admis")
+    @DisplayName("POST and PATCH of a runtime-type job through the API: 400 JOB_INVALID; under the internal marker: accepted")
     void aRuntimeJobIsNotAPublicJob() {
         JobManager jobManager = new JobManager(new DefaultInstantFactory(), null, null, null, null, null,
                 Collections.emptyList(), Collections.emptyList(), null, null, null, null, null, null,

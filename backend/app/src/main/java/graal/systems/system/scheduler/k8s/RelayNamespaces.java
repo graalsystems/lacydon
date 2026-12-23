@@ -28,20 +28,21 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Le namespace où graal-api JOINT une charge servie — espace de travail, noyau, endpoint, flux (2026-10-26) :
- * celui de son infrastructure FIABLE ({@link NamespaceUtils#getRunNamespace(Tenant, KubernetesTarget)}), sinon
- * {@code graal.run.namespace}. Avant, ces relais visaient toujours {@code graal.run.namespace}, et une charge
- * créée dans le namespace d'une infrastructure n'était jointe par rien ({@link RelayedWorkloads} la refusait).
+ * The namespace where graal-api REACHES a served workload — workspace, kernel, endpoint, stream (2026-10-26):
+ * that of its TRUSTED infrastructure ({@link NamespaceUtils#getRunNamespace(Tenant, KubernetesTarget)}),
+ * otherwise {@code graal.run.namespace}. Before, these relays always targeted {@code graal.run.namespace}, and
+ * a workload created in an infrastructure's namespace was reached by nothing ({@link RelayedWorkloads} refused
+ * it).
  *
- * <p>Gardes (revue du 2026-10-26) : une infrastructure NON fiable (namespace choisi par un locataire) n'est
- * jamais suivie — graal-api y porterait ses identifiants ; ni le namespace de la plateforme, ni {@code kube-*},
- * ni un nom qui n'est pas un label DNS-1123. Dans ces cas, et pour une infrastructure introuvable (journalisé),
+ * <p>Guards (review of 2026-10-26): an UNTRUSTED infrastructure (namespace chosen by a tenant) is
+ * never followed — graal-api would carry its credentials there; nor the platform namespace, nor {@code kube-*},
+ * nor a name that is not a DNS-1123 label. In these cases, and for an infrastructure not found (logged),
  * {@code graal.run.namespace}.</p>
  *
- * <p>Lu au dépôt, sans droit de l'appelant : celui qui interroge un endpoint n'a pas à lire l'infrastructure, et
- * seul le nom du namespace sert. Gardé {@value #TTL_SECONDS} s par (locataire, infrastructure) : le namespace d'une
- * infrastructure qui porte des charges ne change pas (409 {@code INFRASTRUCTURE_TARGET_IN_USE}), et l'inférence ou
- * la cellule n'ajoutent pas une requête à chaque appel.</p>
+ * <p>Read from the repository, without the caller's permission: whoever queries an endpoint does not need to
+ * read the infrastructure, and only the namespace name is used. Kept for {@value #TTL_SECONDS} s per (tenant,
+ * infrastructure): the namespace of an infrastructure that carries workloads does not change (409 {@code
+ * INFRASTRUCTURE_TARGET_IN_USE}), and inference or the cell do not add a query on every call.</p>
  */
 @Slf4j
 @Component
@@ -83,7 +84,7 @@ public class RelayNamespaces implements RelayNamespacePort {
         return this.infrastructures.findInfrastructureById(tenant, infrastructureId)
                 .map(infrastructure -> followed(tenant, infrastructure, platform))
                 .switchIfEmpty(Mono.fromSupplier(() -> {
-                    log.warn("relais : infrastructure {} introuvable pour le locataire {}, repli sur {}", infrastructureId, tenant.getId(), platform);
+                    log.warn("relay: infrastructure {} not found for tenant {}, falling back to {}", infrastructureId, tenant.getId(), platform);
                     return platform;
                 }))
                 .doOnNext(namespace -> {

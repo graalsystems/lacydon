@@ -26,10 +26,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code GET /connections/egress-flows} (2026-11-06) dans le VRAI contexte : les flux sortants qu'ouvrent les
- * connexions de TOUS les projets que l'appelant lit, avec les jobs qui les citent ou les lient. Une administratrice
- * du locataire voit les deux projets ; un lecteur d'UN projet ne voit que celui-là ; un membre sans affectation
- * reçoit une liste vide (pas un 403 : la route est une liste filtrée, comme {@code GET /projects}).
+ * {@code GET /connections/egress-flows} (2026-11-06) in the REAL context: the outbound flows opened by the
+ * connections of ALL the projects the caller reads, with the jobs that name or bind them. A tenant
+ * administrator sees both projects; a reader of ONE project only sees that one; a member without assignment
+ * receives an empty list (not a 403: the route is a filtered list, like {@code GET /projects}).
  */
 class ConnectionEgressContextTest extends FullContextTest {
 
@@ -39,8 +39,8 @@ class ConnectionEgressContextTest extends FullContextTest {
     private final String suffix = UUID.randomUUID().toString().substring(0, 8);
     private final String tenant = "ce-" + this.suffix;
     private final String realm = "ce-realm-" + this.suffix;
-    private final String project = "ce-projet-" + this.suffix;
-    private final String other = "ce-autre-" + this.suffix;
+    private final String project = "ce-project-" + this.suffix;
+    private final String other = "ce-other-" + this.suffix;
 
     @BeforeEach
     void seed() {
@@ -48,19 +48,19 @@ class ConnectionEgressContextTest extends FullContextTest {
         String t = "'" + this.tenant + "'";
         FullContext.sql(
                 "insert into s_tenant.tenant(id, type, name, realm, sku, email, description, metadata, created, updated) values "
-                        + "(" + t + ", 'standard', 'Locataire flux', '" + this.realm + "', 'free', 'ce@graal.test', 'flux', '{}', now(), now())",
+                        + "(" + t + ", 'standard', 'Tenant flux', '" + this.realm + "', 'free', 'ce@graal.test', 'flux', '{}', now(), now())",
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
                         + "('" + this.tenant + "-admin', " + t + ", 'sub-" + this.tenant + "', 'admin-ce', '***', 'admin-ce@graal.test', false, now(), now()), "
-                        + "('" + this.tenant + "-lecteur', " + t + ", 'sub-lecteur-" + this.tenant + "', 'lecteur-ce', '***', 'lecteur-ce@graal.test', false, now(), now()), "
-                        + "('" + this.tenant + "-sans', " + t + ", 'sub-sans-" + this.tenant + "', 'sans-ce', '***', 'sans-ce@graal.test', false, now(), now())",
-                // Tenant Administrator (CommonRoles.TENANT_ADMINISTRATOR) ; Project Reader (0007) sur le SEUL projet lié.
+                        + "('" + this.tenant + "-reader', " + t + ", 'sub-reader-" + this.tenant + "', 'reader-ce', '***', 'reader-ce@graal.test', false, now(), now()), "
+                        + "('" + this.tenant + "-without', " + t + ", 'sub-without-" + this.tenant + "', 'without-ce', '***', 'without-ce@graal.test', false, now(), now())",
+                // Tenant Administrator (CommonRoles.TENANT_ADMINISTRATOR); Project Reader (0007) on the ONLY linked project.
                 "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
                         + "('" + this.tenant + "-ra', " + t + ", '0000-0000-0000-0001', '" + this.tenant + "-admin', 'user', " + t + ", 'tenant', now(), now()), "
-                        + "('" + this.tenant + "-ra-lecteur', " + t + ", '0000-0000-0000-0007', '" + this.tenant + "-lecteur', 'user', '"
+                        + "('" + this.tenant + "-ra-reader', " + t + ", '0000-0000-0000-0007', '" + this.tenant + "-reader', 'user', '"
                         + this.project + "', 'project', now(), now())",
                 "insert into s_system.project(id, tenant_id, name, description, scope, created, updated, locked, favorite, badge, owner) values "
-                        + "('" + this.project + "', " + t + ", 'Énergie', 'flux', 'user', now(), now(), false, false, '#0a0a0a', '" + this.tenant + "-admin'), "
-                        + "('" + this.other + "', " + t + ", 'Météo', 'flux', 'user', now(), now(), false, false, '#0a0a0a', '" + this.tenant + "-admin')",
+                        + "('" + this.project + "', " + t + ", 'Energy', 'flux', 'user', now(), now(), false, false, '#0a0a0a', '" + this.tenant + "-admin'), "
+                        + "('" + this.other + "', " + t + ", 'Weather', 'flux', 'user', now(), now(), false, false, '#0a0a0a', '" + this.tenant + "-admin')",
                 "insert into s_system.instance_type(id, cpus, family, generation, gpus, memory, storage) values "
                         + "('ce-s', 1, 'ce', 1, 0, '2048MB', '10240MB') on conflict do nothing");
     }
@@ -118,16 +118,17 @@ class ConnectionEgressContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("administratrice : les deux projets, destinations FQDN:443, le job qui cite la connexion ; lecteur : son projet ; sans affectation : []")
+    @DisplayName("administrator: both projects, FQDN:443 destinations, the job that cites the connection; reader: their project; without an assignment: []")
     void flowsFollowTheReadRights() {
         String odre = connection(this.project, "api-odre", "https://odre.opendatasoft.com");
-        String meteo = connection(this.other, "meteo-france", "https://public-api.meteofrance.fr");
+        String weather = connection(this.other, "meteo-france", "https://public-api.meteofrance.fr");
         EntityExchangeResult<String> job = call(HttpMethod.POST, "/projects/" + this.project + "/jobs", alice(), JOB,
                 "{\"name\":\"export-hebdo\",\"options\":{\"type\":\"bash\",\"instance_type\":\"ce-s\",\"lines\":[\"env\"]}}");
         assertThat(job.getStatus().value()).as(job.getResponseBody()).isIn(200, 201);
         String jobId = body(job).get("id").asString();
-        // Citer une connexion `http` (nom exact en 443) exige Cilium à l'écriture (501 `run-egress/fqdn`), absent du
-        // harnais : la citation est posée en base, comme elle l'est sur une installation où Cilium est armé.
+        // Naming an `http` connection (exact name on 443) requires Cilium at write time (501 `run-egress/fqdn`),
+        // absent from the harness: the reference is set in the database, as it is on an installation where Cilium is
+        // armed.
         FullContext.sql("update s_system.job set options = (options::jsonb || '{\"connections\":[\"" + odre
                 + "\"]}'::jsonb)::text where id = '" + jobId + "'");
 
@@ -135,7 +136,7 @@ class ConnectionEgressContextTest extends FullContextTest {
         assertThat(admin.getStatus().value()).as(admin.getResponseBody()).isEqualTo(200);
         assertThat(admin.getResponseHeaders().getContentType().toString()).startsWith("application/vnd.graal.systems.v1.connection+json");
         JsonNode all = body(admin);
-        assertThat(ids(all)).as("Énergie avant Météo").containsExactly(odre, meteo);
+        assertThat(ids(all)).as("Energy before Weather").containsExactly(odre, weather);
         JsonNode first = all.get(0);
         assertThat(first.get("connection_name").asString()).isEqualTo("api-odre");
         assertThat(first.get("connection_type").asString()).isEqualTo("http");
@@ -146,24 +147,24 @@ class ConnectionEgressContextTest extends FullContextTest {
         assertThat(first.get("jobs").get(0).get("job_id").asString()).isEqualTo(jobId);
         assertThat(first.get("jobs").get(0).get("job_name").asString()).isEqualTo("export-hebdo");
         assertThat(first.get("jobs").get(0).get("cited").asBoolean()).isTrue();
-        assertThat(all.get(1).has("jobs")).as("aucun job : champ absent (NON_EMPTY)").isFalse();
+        assertThat(all.get(1).has("jobs")).as("no job: field absent (NON_EMPTY)").isFalse();
 
-        JsonNode reader = body(flows(token("sub-lecteur-" + this.tenant)));
-        assertThat(ids(reader)).as("le lecteur d'Énergie seulement").containsExactly(odre);
-        // Project Reader (0007) porte `/project/read` sans `/job/read` : la connexion se voit, le job qui la cite ne
-        // se nomme pas (même règle que GET /jobs).
-        assertThat(reader.get(0).has("jobs")).as("le job n'est pas nommé sans /job/read").isFalse();
+        JsonNode reader = body(flows(token("sub-reader-" + this.tenant)));
+        assertThat(ids(reader)).as("the reader of Energy only").containsExactly(odre);
+        // Project Reader (0007) carries `/project/read` without `/job/read`: the connection is visible, the job that
+        // names it is not named (same rule as GET /jobs).
+        assertThat(reader.get(0).has("jobs")).as("the job is not named without /job/read").isFalse();
 
-        EntityExchangeResult<String> none = flows(token("sub-sans-" + this.tenant));
+        EntityExchangeResult<String> none = flows(token("sub-without-" + this.tenant));
         assertThat(none.getStatus().value()).as(none.getResponseBody()).isEqualTo(200);
         assertThat(body(none).isEmpty()).as(none.getResponseBody()).isTrue();
     }
 
     @Test
-    @DisplayName("deux locataires : les connexions de B n'apparaissent pas chez A ; un jeton de A présenté à B est refusé (401)")
+    @DisplayName("two tenants: B's connections do not appear in A; a token of A presented to B is refused (401)")
     void flowsStayInsideTheirTenant() {
         String bob = FullContext.userToken(FullContext.REALM_B, "sub-b");
-        EntityExchangeResult<String> created = call(FullContext.TENANT_B, HttpMethod.POST, "/projects/c7-projet-b/connections", bob,
+        EntityExchangeResult<String> created = call(FullContext.TENANT_B, HttpMethod.POST, "/projects/c7-project-b/connections", bob,
                 MediaType.APPLICATION_JSON, "{\"name\":\"api-b-" + this.suffix + "\",\"type\":\"http\",\"base_url\":\"https://b.example.org\",\"auth_type\":\"none\"}");
         assertThat(created.getStatus().value()).as(created.getResponseBody()).isEqualTo(201);
         String ofB = body(created).get("id").asString();

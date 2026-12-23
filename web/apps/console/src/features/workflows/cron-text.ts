@@ -2,9 +2,9 @@
 import type { TFunction } from 'i18next';
 
 /**
- * Une expression cron en clair (« Tous les jours à 02:17 », « Du lundi au vendredi à 06:00 »), pour les
- * formes courantes seulement. Toute autre forme rend `null` : l'écran montre alors l'expression telle
- * quelle plutôt qu'une phrase approximative. Les secondes (forme à 6 champs) doivent valoir 0.
+ * A cron expression in plain words ("Every day at 02:17", "Monday to Friday at 06:00"), for the
+ * common shapes only. Any other shape returns `null`: the screen then shows the expression as is
+ * rather than an approximate sentence. Seconds (6-field form) must be 0.
  */
 export function describeCron(t: TFunction, expression: string | undefined, locale: string): string | null {
   const parts = (expression ?? '').trim().split(/\s+/u).filter(Boolean);
@@ -47,7 +47,7 @@ const isNumber = (value: string, max: number) => /^\d{1,2}$/u.test(value) && Num
 
 const DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
-/** `1-5` → « du lundi au vendredi », `1,3` → « lundi, mercredi » ; `null` pour une forme non lue. */
+/** `1-5` → "Monday to Friday", `1,3` → "Monday, Wednesday"; `null` for a shape not read. */
 function weekdays(t: TFunction, field: string, locale: string): string | null {
   const range = /^(\w+)-(\w+)$/u.exec(field);
   if (range) {
@@ -72,7 +72,7 @@ function dayIndex(value: string): number | null {
   return index >= 0 ? index : null;
 }
 
-/** Le nom du jour dans la langue de l'écran : le 2023-01-01 était un dimanche. */
+/** The day name in the screen language: 2023-01-01 was a Sunday. */
 const dayName = (index: number, locale: string) =>
   new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(
     new Date(Date.UTC(2023, 0, 1 + index)),

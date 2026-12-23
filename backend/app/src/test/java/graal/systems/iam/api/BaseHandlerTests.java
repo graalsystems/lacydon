@@ -15,8 +15,8 @@ import graal.systems.core.date.InstantFactory;
 import graal.systems.iam.port.*;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-// Dette 13 : le gestionnaire des InternalException est UNIQUE (app.errors) ; il venait avant
-// d'une copie dans le paquet api de chaque module, que le contexte de tranche ramassait.
+// Debt 13: the InternalException handler is UNIQUE (app.errors); it used to come
+// from a copy in each module's api package, which the slice context picked up.
 @org.springframework.context.annotation.Import(graal.systems.app.errors.InternalErrorWebExceptionHandler.class)
 public abstract class BaseHandlerTests {
 
@@ -47,19 +47,19 @@ public abstract class BaseHandlerTests {
     @MockitoBean
     protected TenantManagerInputPort tenantManagerInputPort;
 
-    /** R2.4 : le routeur de l'iam sert aussi GET /audit/actions (AuditActionHandler). */
+    /** R2.4: the iam router also serves GET /audit/actions (AuditActionHandler). */
     @MockitoBean
     protected graal.systems.iam.port.AuditActionManagerInputPort auditActionManagerInputPort;
 
-    /** F8.8 (2026-10-11) : la route /mfa-policy du routeur iam. */
+    /** F8.8 (2026-10-11): the /mfa-policy route of the iam router. */
     @MockitoBean
     protected graal.systems.iam.port.MfaPolicyManagerInputPort mfaPolicyManagerInputPort;
 
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     protected graal.systems.security.rbac.RbacService rbacService;
 
-    // « administrateur » = isPlatformAdministrator (2026-10-03) : un mock nu rendrait null ; par défaut,
-    // pas l'administrateur de la plateforme.
+    // "administrator" = isPlatformAdministrator (2026-10-03): a bare mock would return null; by default,
+    // not the platform administrator.
     @org.junit.jupiter.api.BeforeEach
     void notThePlatformByDefault() {
         org.mockito.Mockito.when(this.rbacService.isPlatformAdministrator()).thenReturn(reactor.core.publisher.Mono.just(false));

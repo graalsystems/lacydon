@@ -14,21 +14,21 @@ import graal.systems.ai.AgentRequest;
 import reactor.core.publisher.Mono;
 
 /**
- * Ce que le filtre d'assemblage ({@code AgentPolicyWebFilter}) demande à la gouvernance pour chaque
- * requête d'un jeton machine (ADR 0080 §6). Appelé hors de tout contrôle de droit : la décision ne lit
- * que la politique du principal lui-même.
+ * What the assembly filter ({@code AgentPolicyWebFilter}) asks governance for each
+ * request of a machine token (ADR 0080 §6). Called outside any permission check: the decision only reads
+ * the policy of the principal itself.
  */
 public interface AgentGovernanceInputPort {
 
-    /** La décision AVANT le corps : sans politique, {@code UNGOVERNED}. */
+    /** The decision BEFORE the body: without a policy, {@code UNGOVERNED}. */
     Mono<AgentDecision> decide(AgentRequest request);
 
-    /** Fige la requête (corps scellé, empreinte) : la décision {@code APPROVAL} porte l'identifiant de la validation. */
+    /** Freezes the request (sealed body, digest): the {@code APPROVAL} decision carries the approval identifier. */
     Mono<AgentDecision> requestApproval(AgentRequest request, AgentDecision decision, byte[] body, String contentType);
 
-    /** Consomme la validation présentée si elle est accordée et que l'empreinte est la même ; sinon refus nommé. */
+    /** Consumes the presented approval if it is granted and the digest is the same; otherwise explicit refusal. */
     Mono<AgentDecision> consumeApproval(AgentRequest request, AgentDecision decision, byte[] body);
 
-    /** Une ligne du fil des appels (et sa diffusion en direct), une fois la réponse connue. */
+    /** A line of the call feed (and its live broadcast), once the response is known. */
     Mono<Void> record(AgentRequest request, AgentDecision decision, int status);
 }

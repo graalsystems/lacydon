@@ -36,12 +36,12 @@ import java.util.TreeMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Un run Spark en mode LOCAL (décision D1, 2026-09-29) ne crée QUE ses trois ConfigMaps, puis le Job
- * de {@code job.yaml.ftl} : aucun ServiceAccount, aucun RoleBinding, aucun pod template, aucun Secret.
+ * A Spark run in LOCAL mode (decision D1, 2026-09-29) creates ONLY its three ConfigMaps, then the Job
+ * from {@code job.yaml.ftl}: no ServiceAccount, no RoleBinding, no pod template, no Secret.
  *
- * <p>L'apiserver simulé n'accepte que {@code POST …/configmaps} : toute autre création (un SA
- * {@code <jobId>-sa}, un RoleBinding, le Secret {@code <clé>-secret} d'avant) lui arrive en 404 et fait
- * échouer {@code createSparkLocalResources}. Chaque requête reçue est ensuite relue une à une.</p>
+ * <p>The mock apiserver accepts only {@code POST …/configmaps}: any other creation (an SA
+ * {@code <jobId>-sa}, a RoleBinding, the former {@code <key>-secret} Secret) gets a 404 and makes
+ * {@code createSparkLocalResources} fail. Each received request is then reread one by one.</p>
  */
 class SparkLocalRunObjectsTest {
 
@@ -66,7 +66,7 @@ class SparkLocalRunObjectsTest {
     }
 
     @Test
-    @DisplayName("un run spark ne crée que ses ConfigMaps : ni SA, ni RoleBinding, ni pod template, ni Secret")
+    @DisplayName("a spark run creates only its ConfigMaps: no SA, no RoleBinding, no pod template, no Secret")
     void onlyConfigMapsAreCreated() throws Exception {
         SparkOptions options = (SparkOptions) TemplateModels.options("spark");
         Job job = TemplateModels.job(options);
@@ -90,21 +90,21 @@ class SparkLocalRunObjectsTest {
     }
 
     @Test
-    @DisplayName("run.sh soumet en local[N], sans k8s:// ni jeton de ServiceAccount, et écarte les conf spark.kubernetes.*")
+    @DisplayName("run.sh submits in local[N], without k8s:// or ServiceAccount token, and discards the spark.kubernetes.* conf")
     void runShSubmitsLocally() throws Exception {
         SparkOptions options = (SparkOptions) TemplateModels.options("spark");
-        options.setNumberExecutors(1); // un seul exécuteur demandé : le mode LOCAL (le distribué : SparkDistributedRunObjectsTest)
+        options.setNumberExecutors(1); // a single executor requested: LOCAL mode (distributed: SparkDistributedRunObjectsTest)
         options.setConf(new TreeMap<>(Map.of(
                 "spark.sql.shuffle.partitions", "8",
-                "spark.kubernetes.namespace", "autre",
-                "spark.master", "k8s://https://ailleurs",
+                "spark.kubernetes.namespace", "other",
+                "spark.master", "k8s://https://elsewhere",
                 "spark.executor.instances", "12")));
         Job job = TemplateModels.job(options);
         Map<String, Object> root = TemplateModels.prepared(job);
 
         String runSh = this.renderer.renderFromTemplateAsString("spark.run.sh.ftl", root);
 
-        // L'instance du pod du modèle (Standard_General_G4_v1) : 2 cœurs, 8 Go → 60 % pour le tas.
+        // The instance of the model's pod (Standard_General_G4_v1): 2 cores, 8 GB → 60 % for the heap.
         assertThat(runSh).startsWith("#!/bin/bash")
                 .contains("--master local[2]")
                 .contains("--driver-memory 4915m")
@@ -119,32 +119,32 @@ class SparkLocalRunObjectsTest {
                 .doesNotContainPattern("--conf '?spark\\.executor\\.instances")
                 .doesNotContainPattern("--conf '?spark\\.master")
                 .doesNotContain("spark.authenticate");
-        assertThat(runSh).contains("conf ignorée (sans objet dans un seul pod) : %s\\n' 'spark.executor.instances, spark.kubernetes.namespace, spark.master'");
+        assertThat(runSh).contains("conf ignored (not applicable in a single pod): %s\\n' 'spark.executor.instances, spark.kubernetes.namespace, spark.master'");
     }
 
     @Test
-    @DisplayName("spark.redaction.regex de l'utilisateur écarté (Spark et hive) : il ne peut pas démasquer le jeton du run (revue du 2026-10-20)")
+    @DisplayName("user spark.redaction.regex discarded (Spark and hive): it cannot unmask the run token (review of 2026-10-20)")
     void userConfCannotRedefineTheRedactionRegex() throws Exception {
         SparkOptions options = (SparkOptions) TemplateModels.options("spark");
         options.setNumberExecutors(1);
-        options.setConf(new TreeMap<>(Map.of("spark.redaction.regex", "(?i)rien", " spark.redaction.regex ", "x",
+        options.setConf(new TreeMap<>(Map.of("spark.redaction.regex", "(?i)nothing", " spark.redaction.regex ", "x",
                 "spark.sql.shuffle.partitions", "8")));
         String runSh = this.renderer.renderFromTemplateAsString("spark.run.sh.ftl", TemplateModels.prepared(TemplateModels.job(options)));
         assertThat(runSh).doesNotContainPattern("--conf '?\\s*spark\\.redaction")
                 .contains("--conf 'spark.sql.shuffle.partitions=8'")
-                .contains("conf réservée à la plateforme, ignorée (masquage des secrets du run dans les journaux) : %s\\n' ' spark.redaction.regex , spark.redaction.regex'");
+                .contains("conf reserved by the platform, ignored (masking of run secrets in the logs): %s\\n' ' spark.redaction.regex , spark.redaction.regex'");
         assertThat(SparkLocalMode.model(options, TemplateModels.instanceTypes()))
                 .containsEntry("reservedConf", List.of(" spark.redaction.regex ", "spark.redaction.regex"));
 
         graal.systems.system.HiveOptions hive = (graal.systems.system.HiveOptions) TemplateModels.options("hive");
-        hive.setConf(new java.util.HashMap<>(Map.of("spark.redaction.regex", "(?i)rien")));
+        hive.setConf(new java.util.HashMap<>(Map.of("spark.redaction.regex", "(?i)nothing")));
         Map<String, Object> model = JvmRuntimeMode.model("k", hive, TemplateModels.instanceTypes());
         assertThat(model).containsEntry("reservedConf", List.of("spark.redaction.regex"));
         assertThat(((Map<?, ?>) model.get("conf")).containsKey("spark.redaction.regex")).isFalse();
     }
 
     @Test
-    @DisplayName("le Job spark : SA de la plateforme sans jeton, pas de volume de pod templates, rootfs en lecture seule")
+    @DisplayName("the spark Job: platform SA without token, no pod template volume, read-only rootfs")
     @SuppressWarnings("unchecked")
     void jobHasNoPodTemplateAndAReadOnlyRootfs() throws Exception {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("spark")));

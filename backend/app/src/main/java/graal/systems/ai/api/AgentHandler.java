@@ -33,7 +33,7 @@ import java.util.function.Function;
 import static graal.systems.ai.api.AiResponses.iso;
 import static graal.systems.ai.api.LlmOpenAiHandler.body;
 
-/** Les écrans « Agents » et « Validations » : politiques, révocation, validations, fil des appels (SSE). */
+/** The "Agents" and "Approvals" screens: policies, revocation, approvals, call feed (SSE). */
 @Component
 public class AgentHandler {
 
@@ -71,7 +71,7 @@ public class AgentHandler {
         return out;
     }
 
-    /** Les garde-fous de calcul (2026-12-05) ; absents = {@code null}, comme les autres bornes de la politique. */
+    /** The compute guardrails (2026-12-05); absent = {@code null}, like the other limits of the policy. */
     static Map<String, Object> computeLimits(graal.systems.ai.ComputeLimits c) {
         if (c == null) {
             return null;
@@ -129,7 +129,7 @@ public class AgentHandler {
         return out;
     }
 
-    // --- politiques ------------------------------------------------------------------------------
+    // --- policies ------------------------------------------------------------------------------
 
     public Mono<ServerResponse> findPolicies(ServerRequest request) {
         return withTenant(request, t -> this.agents.findPolicies(t).map(AgentHandler::policy).collectList().flatMap(AiResponses::ok));
@@ -199,7 +199,7 @@ public class AgentHandler {
                 .map(a -> approval(a, false)).flatMap(AiResponses::ok));
     }
 
-    // --- fil des appels --------------------------------------------------------------------------
+    // --- call feed -------------------------------------------------------------------------------
 
     public Mono<ServerResponse> findEvents(ServerRequest request) {
         Instant since;
@@ -215,14 +215,14 @@ public class AgentHandler {
     }
 
     /**
-     * {@code GET /agent-activity/stream} : le fil en direct, en SSE. Le droit est vérifié à l'ouverture
-     * (refus : 403 nommé, avant tout octet) ; un commentaire {@code keep-alive} part toutes les 20 s pour
-     * que les relais ne coupent pas une connexion calme.
+     * {@code GET /agent-activity/stream}: the live feed, over SSE. The permission is checked at opening
+     * (refusal: explicit 403, before any byte); a {@code keep-alive} comment is sent every 20 s so
+     * that relays do not cut a quiet connection.
      */
     public Mono<ServerResponse> stream(ServerRequest request) {
         return withTenant(request, t -> this.agents.stream(t, request.queryParam("project_id").orElse(null))
                 .flatMap(flux -> ServerResponse.ok().contentType(MediaType.TEXT_EVENT_STREAM)
-                    // Le fil d'abord (abonné avant tout octet), puis un commentaire immédiat qui pousse les en-têtes.
+                    // The feed first (subscribed before any byte), then an immediate comment that pushes the headers.
                     .body(Flux.merge(
                             flux.map(e -> ServerSentEvent.builder(event(e)).id(e.id()).event("agent-call").build()),
                             Mono.just(ServerSentEvent.<Map<String, Object>>builder().comment("connected").build()),

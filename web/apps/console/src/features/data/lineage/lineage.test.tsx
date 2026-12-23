@@ -7,8 +7,8 @@ import { asQualityStatus } from './lineage-api';
 import { datasetLabel, layoutLineage, parseNodeId } from './lineage-layout';
 import { orderChecks, runDatasets, RunQualityTab } from './run-tabs-l07';
 
-describe('lignage — mise en page du graphe', () => {
-  it('jeux lus à gauche, job au milieu, jeu écrit à droite', () => {
+describe('lineage — graph layout', () => {
+  it('datasets read on the left, job in the middle, dataset written on the right', () => {
     const placed = layoutLineage({
       nodes: [
         { id: 'dataset:s3://b|out', kind: 'dataset' },
@@ -29,12 +29,12 @@ describe('lignage — mise en page du graphe', () => {
       'job:j': 1,
       'dataset:s3://b|in2': 0,
     });
-    // Deux nœuds dans la même couche ne se superposent pas.
+    // Two nodes in the same layer do not overlap.
     const firstLayer = placed.filter((item) => item.layer === 0).map((item) => item.y);
     expect(new Set(firstLayer).size).toBe(2);
   });
 
-  it('un cycle ne boucle pas', () => {
+  it('a cycle does not loop', () => {
     const placed = layoutLineage({
       nodes: [{ id: 'job:a' }, { id: 'dataset:n|x' }],
       edges: [
@@ -45,27 +45,27 @@ describe('lignage — mise en page du graphe', () => {
     expect(placed).toHaveLength(2);
   });
 
-  it('identifiants de nœud du backend (`dataset:<namespace>|<name>`, `job:<id>`)', () => {
+  it('backend node ids (`dataset:<namespace>|<name>`, `job:<id>`)', () => {
     expect(parseNodeId('dataset:s3://energie-demo|curated/conso')).toEqual({
       kind: 'dataset',
       namespace: 's3://energie-demo',
       name: 'curated/conso',
     });
     expect(parseNodeId('job:job_2e44')).toEqual({ kind: 'job', jobId: 'job_2e44' });
-    expect(parseNodeId('autre')).toBeUndefined();
+    expect(parseNodeId('other')).toBeUndefined();
     expect(datasetLabel('dataset:s3://b|raw/eco2mix')).toBe('raw/eco2mix');
     expect(asQualityStatus('WARNING')).toBe('warning');
-    expect(asQualityStatus('inconnu')).toBeUndefined();
+    expect(asQualityStatus('bogus')).toBeUndefined();
   });
 });
 
-describe('run — qualité et lignage', () => {
+describe('run — quality and lineage', () => {
   afterEach(() => {
     resetRuntimeEnv();
     vi.unstubAllGlobals();
   });
 
-  it('les contrôles en échec en tête, puis par gravité', () => {
+  it('failed checks first, then by severity', () => {
     const ordered = orderChecks([
       { check: 'a', status: 'passed', severity: 'error' },
       { check: 'b', status: 'failed', severity: 'warning' },
@@ -75,7 +75,7 @@ describe('run — qualité et lignage', () => {
     expect(ordered.map((check) => check.check)).toEqual(['c', 'b', 'a', 'd']);
   });
 
-  it('jeux lus et écrits de tous les événements, dédoublonnés', () => {
+  it('datasets read and written by all events, deduplicated', () => {
     const { inputs, outputs } = runDatasets([
       { inputs: [{ namespace: 'n', name: 'a' }], outputs: [] },
       {
@@ -88,7 +88,7 @@ describe('run — qualité et lignage', () => {
     expect(outputs.map((dataset) => dataset.name)).toEqual(['b']);
   });
 
-  it('un run sans rapport (404 du backend) : « pas de rapport », pas une erreur', async () => {
+  it('a run without a report (backend 404): “pas de rapport”, not an error', async () => {
     stubFetch([
       {
         match: /\/quality$/u,
@@ -102,7 +102,7 @@ describe('run — qualité et lignage', () => {
     expect(screen.queryByTestId('resource-state-error')).toBeNull();
   });
 
-  it('un rapport : statut, résumé, contrôle en échec en première ligne', async () => {
+  it('a report: status, summary, failed check on the first line', async () => {
     stubFetch([
       {
         match: /\/quality$/u,

@@ -1,6 +1,6 @@
-# deploy/postgres — valeurs partagées. L'opérateur Zalando est un ADDON de la
-# plateforme (installé à l'échelle du cluster) ; ce chart ne déclare que le CR
-# `postgresql`, qui est namespacé.
+# deploy/postgres: shared values. The Zalando operator is an ADDON of the
+# platform (installed cluster-wide); this chart only declares the `postgresql`
+# CR, which is namespaced.
 
 environment: dev
 namespace: graal
@@ -9,33 +9,33 @@ clusterName: graal-postgres-cluster
 
 instances: 1
 
-# ┌─ L'IMAGE SPILO : CELLE DE L'AMONT PAR DÉFAUT, ET LA VERSION VISÉE ─────────┐
-# │ Défaut = l'image AMONT de Zalando (DP-1, 2026-11-12 : aucun registre       │
-# │ d'exploitant dans le chart). Un cluster qui n'admet que son registre      │
-# │ (règle d'admission de la plateforme hôte) pose la sienne dans              │
-# │ values-<env>.yaml — un proxy-cache résout n'importe quel tag amont.        │
+# ┌─ THE SPILO IMAGE: THE UPSTREAM ONE BY DEFAULT, AND THE TARGET VERSION ─────┐
+# │ Default = Zalando's UPSTREAM image (DP-1, 2026-11-12: no operator          │
+# │ registry in the chart). A cluster that only admits its registry            │
+# │ (admission rule of the host platform) sets its own in                      │
+# │ values-<env>.yaml: a proxy cache resolves any upstream tag.                │
 # │                                                                            │
-# │ Version : monter `postgresVersion` sans monter l'image fait échouer        │
-# │ `pg_upgrade` (« /usr/lib/postgresql/17/bin/postgres » introuvable), ET     │
-# │ l'échec est COLLANT — l'opérateur pose une annotation                      │
-# │ `last-major-upgrade-failure` et ne réessaie plus, même l'image corrigée,   │
-# │ tant qu'elle n'est pas retirée à la main.                                  │
+# │ Version: raising `postgresVersion` without raising the image makes         │
+# │ `pg_upgrade` fail ("/usr/lib/postgresql/17/bin/postgres" not found), AND   │
+# │ the failure is STICKY: the operator sets a                                 │
+# │ `last-major-upgrade-failure` annotation and no longer retries, even with   │
+# │ the image fixed, until it is removed by hand.                              │
 # │                                                                            │
-# │ 4.0-p3 = le défaut `docker_image` de l'opérateur du cluster dev, lu le     │
-# │ 2026-09-24 (`kubectl --context dev -n postgres-operator get               │
-# │ operatorconfigurations`). Aligner dessus évite l'écart silencieux « ça     │
-# │ marche ici et pas là » qui vient d'un défaut d'opérateur différent.        │
+# │ 4.0-p3 = the `docker_image` default of the dev cluster's operator, read on │
+# │ 2026-09-24 (`kubectl --context dev -n postgres-operator get                │
+# │ operatorconfigurations`). Aligning on it avoids the silent "it works       │
+# │ here and not there" gap that comes from a different operator default.      │
 # └────────────────────────────────────────────────────────────────────────────┘
 dockerImage: ghcr.io/zalando/spilo-17:4.0-p3
 postgresVersion: "17"
 
 volume:
   size: 10Gi
-  # Volume local au nœud, comme tous les CR PostgreSQL de la plateforme :
-  # l'opérateur porte la réplication, la perte d'un nœud coûte une réplique et
-  # non les données (à partir de `instances: 2`).
-  # Vide = la classe par défaut du cluster. `local-path` est le nom sur
-  # k3s ; ailleurs : `kubectl get storageclass`.
+  # Node-local volume, like all the PostgreSQL CRs of the platform:
+  # the operator carries the replication, losing a node costs a replica and
+  # not the data (from `instances: 2` up).
+  # Empty = the cluster's default class. `local-path` is its name on
+  # k3s; elsewhere: `kubectl get storageclass`.
   storageClass: local-path
 
 resources:
@@ -50,95 +50,95 @@ postgresql:
     effective_cache_size: 768MB
     work_mem: 8MB
     maintenance_work_mem: 64MB
-    # Plafond du RPO quand la base est CALME : un segment WAL n'est archivé que
-    # plein (16 MiB) ou au bout de `archive_timeout`. Spilo met 1800s par défaut,
-    # soit jusqu'à 30 min de transactions validées perdues avec le volume.
-    # 300s : RPO borné à 5 min, pour ~300 segments/jour presque vides
-    # (compressés). Mesuré : docs/runbooks/restauration-postgres.md.
+    # RPO ceiling when the database is QUIET: a WAL segment is only archived when
+    # full (16 MiB) or after `archive_timeout`. Spilo sets 1800s by default,
+    # that is up to 30 min of committed transactions lost with the volume.
+    # 300s: RPO bounded to 5 min, for ~300 almost empty segments/day
+    # (compressed). Measured: docs/runbooks/postgres-restore.md.
     archive_timeout: 300s
 
-# Service maître en LoadBalancer. Le défaut de l'opérateur DIFFÈRE d'un cluster
-# à l'autre (dev : `enable_master_load_balancer: false`, lu le 2026-09-24) : on
-# le déclare explicitement plutôt que d'en hériter.
+# Master service as LoadBalancer. The operator default DIFFERS from one cluster
+# to another (dev: `enable_master_load_balancer: false`, read on 2026-09-24): we
+# declare it explicitly rather than inherit it.
 enableMasterLoadBalancer: false
 
-# ⚠️ SANS CETTE LISTE, UN LoadBalancer N'EXPOSE RIEN : l'opérateur Zalando
-# remplit alors `loadBalancerSourceRanges: ["127.0.0.1/32"]`, et Cilium JETTE le
-# SYN sans émettre de refus — le client voit un timeout, jamais une erreur.
-# `100.66.0.0/16` est l'overlay VPN de l'exploitant ; le grain fin est porté
-# par ce VPN, pas ici.
+# ⚠️ WITHOUT THIS LIST, A LoadBalancer EXPOSES NOTHING: the Zalando operator then
+# fills `loadBalancerSourceRanges: ["127.0.0.1/32"]`, and Cilium DROPS the
+# SYN without sending a refusal: the client sees a timeout, never an error.
+# `100.66.0.0/16` is the operator's VPN overlay; the fine grain is carried
+# by that VPN, not here.
 allowedSourceRanges: []
 
-# ── Identité S3 propre au cluster (WAL-G) ────────────────────────────────────
-# VIDE = le pod hérite des credentials WAL-G PARTAGÉS que l'opérateur injecte à
-# l'échelle du cluster, lesquels ouvrent TOUT le bucket commun : les sauvegardes
-# de tous les autres clusters, en lecture ET en suppression — et la clé figure
-# en clair dans le spec du pod.
-# Le Secret est créé hors GitOps par l'exploitant — il contient des clés S3,
-# il n'a rien à faire dans git. Posé dans values-<env>.yaml :
+# ── S3 identity specific to the cluster (WAL-G) ──────────────────────────────
+# EMPTY = the pod inherits the SHARED WAL-G credentials the operator injects
+# cluster-wide, which open the WHOLE common bucket: the backups
+# of all the other clusters, for reading AND deletion; and the key appears
+# in clear text in the pod spec.
+# The Secret is created outside GitOps by the operator: it contains S3 keys,
+# it has no place in git. Set in values-<env>.yaml:
 # `graal-postgres-cluster-walg-<env>`.
-# Ce même Secret sert aussi au CLONE de restauration (`clone.secretName`).
+# This same Secret also serves the restore CLONE (`clone.secretName`).
 walgSecretName: ""
 
-# Variables Spilo ajoutées à `spec.env` (surchargent le `pod-config` de l'opérateur). Jamais un secret ici.
+# Spilo variables added to `spec.env` (override the operator's `pod-config`). Never a secret here.
 extraEnv: []
 
-# Base backup complet et rétention, PROPRES à ce cluster (surchargent le
-# `00 10 * * *` / 5 du `pod-config` partagé). Procédure et RPO/RTO mesurés :
-# docs/runbooks/restauration-postgres.md.
+# Full base backup and retention, SPECIFIC to this cluster (override the
+# `00 10 * * *` / 5 of the shared `pod-config`). Procedure and measured RPO/RTO:
+# docs/runbooks/postgres-restore.md.
 backup:
-  # Heure UTC, format cron de Spilo. Entre deux base backups, ce sont les WAL qui
-  # portent la reprise à un point dans le temps. 02:00 UTC : hors des heures
-  # ouvrées, et décalé du 10:00 du `pod-config` partagé, que suivent les autres
-  # bases du RGW.
+  # UTC time, Spilo cron format. Between two base backups, the WAL is what
+  # carries point-in-time recovery. 02:00 UTC: outside business
+  # hours, and offset from the 10:00 of the shared `pod-config`, which the other
+  # databases of the RGW follow.
   schedule: "00 02 * * *"
-  # Nombre de base backups gardés ; Spilo supprime aussi les WAL antérieurs au
-  # plus ancien. Avec un base backup quotidien : fenêtre de reprise = `retain`
-  # jours (au moins — `postgres_backup.sh` garde aussi tout ce qui a moins de
-  # `retain` jours). ⚠️ Sur `spilo-16:3.3-p1` la rétention ne s'appliquait PAS
-  # (bug de parsing de Spilo) ; sur `spilo-17:4.0-p3` sa
-  # boucle voit bien les base backups — vérifié en k3d le 2026-10-02.
+  # Number of base backups kept; Spilo also deletes the WAL older than the
+  # oldest one. With a daily base backup: recovery window = `retain`
+  # days (at least: `postgres_backup.sh` also keeps everything younger than
+  # `retain` days). ⚠️ On `spilo-16:3.3-p1` retention did NOT apply
+  # (Spilo parsing bug); on `spilo-17:4.0-p3` its
+  # loop does see the base backups; verified in k3d on 2026-10-02.
   retain: 7
 
-# ── Clone : restauration à un point dans le temps ────────────────────────────
-# ÉTEINT dans la release vivante, et il doit le rester : un clone est un AUTRE
-# cluster (autre `clusterName`), rendu par une AUTRE release de ce chart. Un
-# `clone:` posé sur le CR existant est ignoré par l'opérateur (il ne réinitialise
-# jamais un cluster qui a déjà des données). Mode d'emploi :
-# docs/runbooks/restauration-postgres.md.
+# ── Clone: point-in-time recovery ────────────────────────────────────────────
+# OFF in the live release, and it must stay so: a clone is ANOTHER
+# cluster (another `clusterName`), rendered by ANOTHER release of this chart. A
+# `clone:` set on the existing CR is ignored by the operator (it never
+# reinitializes a cluster that already holds data). Instructions:
+# docs/runbooks/postgres-restore.md.
 clone:
   enabled: false
-  # Le cluster SOURCE, celui dont on lit les WAL.
+  # The SOURCE cluster, the one whose WAL is read.
   cluster: graal-postgres-cluster
-  # RFC 3339 AVEC décalage horaire, ex. "2026-10-02T09:41:00+00:00". Sans
-  # décalage, l'opérateur refuse le CR.
+  # RFC 3339 WITH time offset, e.g. "2026-10-02T09:41:00+00:00". Without
+  # an offset, the operator refuses the CR.
   timestamp: ""
-  # Secret WAL-G du cluster SOURCE (son bucket, son identité). Vide =
-  # `walgSecretName`. Les deux vides = rendu refusé : le `pod-config` partagé ne
-  # fournit AUCUNE variable `CLONE_AWS_*`, le clone n'aurait pas de quoi lire.
+  # WAL-G Secret of the SOURCE cluster (its bucket, its identity). Empty =
+  # `walgSecretName`. Both empty = render refused: the shared `pod-config` provides
+  # NO `CLONE_AWS_*` variable, the clone would have nothing to read with.
   secretName: ""
-  # ⚠️ Le `pod-config` de l'opérateur ne pose AUCUNE variable `CLONE_AWS_*` : sans
-  # celle-ci, Spilo cherche le bucket du clone chez AWS (pas d'endpoint) et la
-  # restauration échoue. C'est l'endpoint S3 qu'utilise WAL-G (`awsEndpoint` de
-  # l'opérateur Zalando), ouvert en egress au namespace. Vide = le rendu d'un
-  # clone échoue (requis) : à poser dans values-<env>.yaml.
+  # ⚠️ The operator's `pod-config` sets NO `CLONE_AWS_*` variable: without
+  # this one, Spilo looks for the clone bucket at AWS (no endpoint) and the
+  # restore fails. This is the S3 endpoint WAL-G uses (the Zalando operator's
+  # `awsEndpoint`), opened in egress to the namespace. Empty = the render of a
+  # clone fails (required): set it in values-<env>.yaml.
   endpoint: ""
 
-# Les bases et leurs propriétaires. Un rôle par base, aucun privilège en plus.
-# ⚠️ Les ~10 SCHÉMAS du monolithe (`s_system`, `s_tenant`, `s_iam`, …) ne sont
-# PAS créés ici : c'est Liquibase qui les pose (`CREATE SCHEMA IF NOT EXISTS`),
-# comme le fait `dev/postgres/init/10-graal-databases.sh` en local. On n'utilise
-# pas `preparedDatabases` de l'opérateur, qui imposerait son propre modèle de
-# rôles `<db>_<schema>_owner` et sortirait du contrat de la boucle locale.
+# The databases and their owners. One role per database, no extra privilege.
+# ⚠️ The ~10 SCHEMAS of the monolith (`s_system`, `s_tenant`, `s_iam`, …) are
+# NOT created here: Liquibase sets them (`CREATE SCHEMA IF NOT EXISTS`),
+# as `dev/postgres/init/10-graal-databases.sh` does locally. We do not use
+# the operator's `preparedDatabases`, which would impose its own model of
+# `<db>_<schema>_owner` roles and leave the contract of the local loop.
 #
-# `iceberg` / `trino` (ADR 0020 §2, 2026-09-30) : le CATALOGUE Iceberg JDBC. Une base
-# à part, un rôle à part, parce que le seul client légitime est Trino (et la façade
-# REST Iceberg de graal-api — ADR 0021 D-O1). Le rôle `trino` ne lit pas la base
-# `graal`. L'opérateur génère le Secret `trino.<cluster>.credentials.postgresql.acid.zalan.do`,
-# que `deploy/graal` référence — aucun mot de passe dans le dépôt ni dans Infisical (ADR 0003).
-# `mlflow` (décision D3) : le magasin du serveur MLflow OSS (deploy/graal,
-# composant `mlflow`), dans sa PROPRE base et sous son PROPRE rôle — MLflow gère
-# son schéma par alembic, sans rapport avec les migrations Liquibase de graal.
+# `iceberg` / `trino` (ADR 0020 §2, 2026-09-30): the Iceberg JDBC CATALOG. A separate
+# database, a separate role, because the only legitimate client is Trino (and graal-api's
+# Iceberg REST façade, ADR 0021 D-O1). The `trino` role does not read the `graal`
+# database. The operator generates the Secret `trino.<cluster>.credentials.postgresql.acid.zalan.do`,
+# which `deploy/graal` references: no password in the repository or in Infisical (ADR 0003).
+# `mlflow` (decision D3): the store of the OSS MLflow server (deploy/graal,
+# `mlflow` component), in its OWN database and under its OWN role: MLflow manages
+# its schema with alembic, unrelated to graal's Liquibase migrations.
 databases:
   graal: graal
   keycloak: keycloak
@@ -150,14 +150,14 @@ users:
   trino: []
   mlflow: []
 
-# ── Catalogue Iceberg REST (ADR 0084 ; produit : ADR 0087, Apache Polaris) ───
-# La base de Polaris, dans CE cluster (même point de restauration WAL-G que les autres). Rôle dédié
-# `polaris`, PROPRIÉTAIRE de la base, Secret généré par l'opérateur (ADR 0003), lu par deploy/graal
-# (`polaris.database`). Aucun geste de DBA : l'amorce de Polaris crée ses tables dans le schéma
-# `public`, qui appartient au propriétaire de la base depuis PostgreSQL 15 (mesuré sur 17 le
-# 2026-10-23 avec un rôle propriétaire non superutilisateur). Remplace les bases `lakekeeper` et
-# `openfga` de l'ADR 0084, jamais armées.
-# À armer AVEC `polaris.enabled` de deploy/graal (même overlay d'environnement).
+# ── Iceberg REST catalog (ADR 0084; product: ADR 0087, Apache Polaris) ───────
+# Polaris's database, in THIS cluster (same WAL-G restore point as the others). Dedicated role
+# `polaris`, OWNER of the database, Secret generated by the operator (ADR 0003), read by deploy/graal
+# (`polaris.database`). No DBA gesture: Polaris's bootstrap creates its tables in the
+# `public` schema, which belongs to the database owner since PostgreSQL 15 (measured on 17 on
+# 2026-10-23 with a non-superuser owner role). Replaces the `lakekeeper` and
+# `openfga` databases of ADR 0084, never armed.
+# To be armed TOGETHER with `polaris.enabled` of deploy/graal (same environment overlay).
 catalogueRest:
   enabled: false
   databases:

@@ -18,13 +18,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
 /**
- * ADR 0054 : un client Hadoop externe reçoit les clés S3 du bucket du pont dans {@code graal-s3.env}, avec le fichier
- * de jetons seulement, et si l'identité du pont y a droit ({@link BucketKeysPort}) — jamais dans un XML, que
- * {@code job.xml} recopie dans le staging. Valeurs factices.
+ * ADR 0054: an external Hadoop client receives the S3 keys of the bridge's bucket in {@code graal-s3.env}, with the
+ * token file only, and if the bridge's identity is entitled to them ({@link BucketKeysPort}) — never in an XML, which
+ * {@code job.xml} copies into staging. Dummy values.
  */
 class YarnClientS3KeysTest {
 
-    private static final byte[] KEY = "clé-de-test-du-pont-yarn-32-octets-au-moins".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] KEY = "yarn-bridge-test-key-of-at-least-32-bytes".getBytes(StandardCharsets.UTF_8);
     private final BucketKeysPort port = Mockito.mock(BucketKeysPort.class);
     private final YarnApplications apps = new YarnApplications(new YarnBridgeTokens(KEY),
             new YarnBridgeSettings("graal-yarn-bridge:8032", 10020, 3600, "img", 600), null, null, null, null, null)
@@ -45,13 +45,13 @@ class YarnClientS3KeysTest {
         m.set(YarnApplications.META_BUCKET, "energie-demo");
         m.set(YarnApplications.META_IDENTITY, "identity-1");
         m.set(YarnApplications.META_PROJECT, "project-1");
-        m.set("s3_endpoint", "http://s3.interne:8333");
+        m.set("s3_endpoint", "http://s3.internal:8333");
         bridge.setMetadata(m);
         return bridge;
     }
 
     @Test
-    @DisplayName("avec le jeton : graal-s3.env porte les clés du bucket, demandées pour l'identité, le projet et le bucket du pont")
+    @DisplayName("with the token: graal-s3.env carries the bucket keys, requested for the identity, project and bucket of the bridge")
     void keysComeWithTheToken() {
         Mockito.when(this.port.keysFor(any(), any(), any(), any()))
                 .thenReturn(Mono.just(Optional.of(new BucketKeysPort.Keys("FAKEACCESS", "fake/secret+key="))));
@@ -66,7 +66,7 @@ class YarnClientS3KeysTest {
     }
 
     @Test
-    @DisplayName("un bucket déclaré avec la clé S3 d'administration de la plateforme : le jeton, aucune clé remise")
+    @DisplayName("a bucket declared with the platform's S3 administration key: the token, no key handed over")
     void platformAdminKeysNeverLeave() {
         Mockito.when(this.port.keysFor(any(), any(), any(), any()))
                 .thenReturn(Mono.just(Optional.of(new BucketKeysPort.Keys(" ADMINACCESS ", "admin/secret="))));
@@ -77,7 +77,7 @@ class YarnClientS3KeysTest {
     }
 
     @Test
-    @DisplayName("la garde ne touche pas une clé de bucket ordinaire")
+    @DisplayName("the guard does not touch an ordinary bucket key")
     void ordinaryKeysStillLeave() {
         Mockito.when(this.port.keysFor(any(), any(), any(), any()))
                 .thenReturn(Mono.just(Optional.of(new BucketKeysPort.Keys("FAKEACCESS", "fake/secret+key="))));
@@ -87,7 +87,7 @@ class YarnClientS3KeysTest {
     }
 
     @Test
-    @DisplayName("sans le jeton (simple lecteur) : ni jeton ni clé, et les clés ne sont même pas lues")
+    @DisplayName("without the token (plain reader): neither token nor key, and the keys are not even read")
     void noTokenNoKeys() {
         Map<String, String> files = this.apps.clientConfiguration(this.tenant, bridge(), false, false).block();
         assertThat(files).containsKey("core-site.xml").doesNotContainKeys(YarnClientConfig.TOKEN_FILE, YarnClientConfig.S3_FILE);
@@ -95,7 +95,7 @@ class YarnClientS3KeysTest {
     }
 
     @Test
-    @DisplayName("le jeton sans les clés (appelant qui n'est pas un utilisateur) : les clés ne sont même pas lues")
+    @DisplayName("the token without the keys (caller that is not a user): the keys are not even read")
     void tokenWithoutKeys() {
         assertThat(this.apps.clientConfiguration(this.tenant, bridge(), true, false).block())
                 .containsKey(YarnClientConfig.TOKEN_FILE).doesNotContainKey(YarnClientConfig.S3_FILE);
@@ -103,7 +103,7 @@ class YarnClientS3KeysTest {
     }
 
     @Test
-    @DisplayName("identité sans droit sur le bucket : le jeton, pas de clé ; pont sans clé de jetons : ni l'un ni l'autre")
+    @DisplayName("identity without permission on the bucket: the token, no key; bridge without token key: neither")
     void refusedOrDisabled() {
         Mockito.when(this.port.keysFor(any(), any(), any(), any())).thenReturn(Mono.just(Optional.empty()));
         assertThat(this.apps.clientConfiguration(this.tenant, bridge(), true, true).block())
@@ -119,7 +119,7 @@ class YarnClientS3KeysTest {
     }
 
     @Test
-    @DisplayName("une clé qu'un shell ou --env-file interpréterait (blanc, $, guillemet, saut de ligne) : pas de fichier")
+    @DisplayName("a key that a shell or --env-file would interpret (blank, $, quote, newline): no file")
     void unsafeKeysAreNotWritten() {
         for (String bad : new String[]{"a b", "a$b", "a\"b", "a\nB=c", "a`b", ""}) {
             assertThat(YarnClientConfig.s3Env(new BucketKeysPort.Keys("FAKEACCESS", bad))).as(bad).isEmpty();
@@ -128,56 +128,56 @@ class YarnClientS3KeysTest {
         assertThat(new BucketKeysPort.Keys("FAKEACCESS", "fakesecret").toString()).doesNotContain("FAKE").doesNotContain("fake");
     }
 
-    // --- H11 (ADR 0105) : clés TEMPORAIRES (STS GetSessionToken) ------------------------------------------------
+    // --- H11 (ADR 0105): TEMPORARY keys (STS GetSessionToken) ----------------------------------------------------
 
     private static BucketKeysPort.Keys bucketKeys(String endpoint) {
         return new BucketKeysPort.Keys("FAKEACCESS", "fake/secret+key=", null, endpoint, null);
     }
 
     @Test
-    @DisplayName("H11 : STS armé, bucket du même hôte : graal-s3.env porte des clés temporaires ET leur jeton, jamais les clés du bucket")
+    @DisplayName("H11: STS armed, bucket on the same host: graal-s3.env carries temporary keys AND their token, never the bucket keys")
     void temporaryKeysReplaceTheBucketKeys() {
         java.util.List<String> calls = new java.util.ArrayList<>();
-        YarnS3SessionTokens sts = new YarnS3SessionTokens("https://S3.interne:8333", 3600, (endpoint, keys, seconds) -> {
+        YarnS3SessionTokens sts = new YarnS3SessionTokens("https://S3.internal:8333", 3600, (endpoint, keys, seconds) -> {
             calls.add(endpoint + " " + keys.accessKey() + " " + seconds);
             return new BucketKeysPort.Keys("TMPACCESS", "tmp/secret", "FwoGZXIvYXdzEJr//////////wEaD+token=", keys.endpoint(), null);
         });
-        Mockito.when(this.port.keysFor(any(), any(), any(), any())).thenReturn(Mono.just(Optional.of(bucketKeys("https://s3.interne:8333"))));
+        Mockito.when(this.port.keysFor(any(), any(), any(), any())).thenReturn(Mono.just(Optional.of(bucketKeys("https://s3.internal:8333"))));
         String env = this.apps.withSessionTokens(sts).clientConfiguration(this.tenant, bridge(), true, true).block().get(YarnClientConfig.S3_FILE);
-        assertThat(env).contains("TEMPORAIRES").contains("\nAWS_ACCESS_KEY_ID=TMPACCESS\n").contains("\nAWS_SECRET_ACCESS_KEY=tmp/secret\n")
+        assertThat(env).contains("TEMPORARY").contains("\nAWS_ACCESS_KEY_ID=TMPACCESS\n").contains("\nAWS_SECRET_ACCESS_KEY=tmp/secret\n")
                 .endsWith("\nAWS_SESSION_TOKEN=FwoGZXIvYXdzEJr//////////wEaD+token=\n")
                 .doesNotContain("FAKEACCESS").doesNotContain("fake/secret");
-        assertThat(calls).containsExactly("https://S3.interne:8333 FAKEACCESS 3600");
+        assertThat(calls).containsExactly("https://S3.internal:8333 FAKEACCESS 3600");
     }
 
     @Test
-    @DisplayName("H11 : fermé sur échec — bucket d'un autre hôte (STS jamais appelé), STS en erreur : aucun graal-s3.env")
+    @DisplayName("H11: fails closed — bucket on another host (STS never called), STS in error: no graal-s3.env")
     void failsClosed() {
         java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
-        YarnS3SessionTokens sts = new YarnS3SessionTokens("https://s3.interne:8333", 3600, (endpoint, keys, seconds) -> {
+        YarnS3SessionTokens sts = new YarnS3SessionTokens("https://s3.internal:8333", 3600, (endpoint, keys, seconds) -> {
             calls.incrementAndGet();
-            throw new IllegalStateException("STS indisponible");
+            throw new IllegalStateException("STS unavailable");
         });
         this.apps.withSessionTokens(sts);
-        Mockito.when(this.port.keysFor(any(), any(), any(), any())).thenReturn(Mono.just(Optional.of(bucketKeys("https://s3.ailleurs.example"))));
+        Mockito.when(this.port.keysFor(any(), any(), any(), any())).thenReturn(Mono.just(Optional.of(bucketKeys("https://s3.elsewhere.example"))));
         assertThat(this.apps.clientConfiguration(this.tenant, bridge(), true, true).block())
                 .containsKey(YarnClientConfig.TOKEN_FILE).doesNotContainKey(YarnClientConfig.S3_FILE);
         assertThat(calls).hasValue(0);
-        Mockito.when(this.port.keysFor(any(), any(), any(), any())).thenReturn(Mono.just(Optional.of(bucketKeys("s3.interne:8333"))));
+        Mockito.when(this.port.keysFor(any(), any(), any(), any())).thenReturn(Mono.just(Optional.of(bucketKeys("s3.internal:8333"))));
         assertThat(this.apps.clientConfiguration(this.tenant, bridge(), true, true).block()).doesNotContainKey(YarnClientConfig.S3_FILE);
         assertThat(calls).hasValue(1);
     }
 
     @Test
-    @DisplayName("H11 : STS non armé = clés du bucket (inchangé) ; réglages hors bornes refusés au démarrage ; jeton hostile non écrit")
+    @DisplayName("H11: STS not armed = bucket keys (unchanged); out-of-range settings refused at startup; hostile token not written")
     void settingsAndUnsafeToken() {
         assertThat(new YarnS3SessionTokens("", 43200).enabled()).isFalse();
         assertThat(new YarnS3SessionTokens("", 43200).exchange(Optional.of(bucketKeys(null))).block()).contains(bucketKeys(null));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new YarnS3SessionTokens("https://s3:8333", 60))
                 .hasMessageContaining("GRAAL_YARN_S3_SESSION_SECONDS");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new YarnS3SessionTokens("s3.interne", 3600))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new YarnS3SessionTokens("s3.internal", 3600))
                 .hasMessageContaining("GRAAL_YARN_S3_STS_ENDPOINT");
-        assertThat(YarnClientConfig.s3Env(new BucketKeysPort.Keys("A", "B", "x\nAWS_ACCESS_KEY_ID=autre", null, null))).isEmpty();
-        assertThat(new BucketKeysPort.Keys("A", "B", "jeton", "e", "r").toString()).doesNotContain("jeton");
+        assertThat(YarnClientConfig.s3Env(new BucketKeysPort.Keys("A", "B", "x\nAWS_ACCESS_KEY_ID=other", null, null))).isEmpty();
+        assertThat(new BucketKeysPort.Keys("A", "B", "token", "e", "r").toString()).doesNotContain("token");
     }
 }

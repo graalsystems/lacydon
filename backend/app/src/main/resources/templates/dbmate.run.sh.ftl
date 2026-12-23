@@ -6,19 +6,23 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- dbmate tiré de git (ADR 0118, DbmateRunModel). Le dépôt est DÉJÀ là : l'init-container `git-clone` de job.yaml.ftl
-     (image de la plateforme, seul porteur de GRAAL_GIT_PASSWORD) l'a cloné en profondeur 1 dans /workspace/repo.
-     1. les secrets du job (unseal.properties) et les connexions liées (ADR 0109) sont l'environnement du programme ;
-     2. la base visée : la variable <préfixe>_URL de la liaison `destination` devient DATABASE_URL (lue par dbmate, JAMAIS
-        passée en argument : un argument se lit dans la liste des processus) ; sans liaison, DATABASE_URL de l'environnement
-        ou des secrets du job. Une liaison doit être une base PostgreSQL (le DSN est postgresql://…) ;
-     3. dbmate --env-file /dev/null (aucun .env du dépôt) --migrations-dir <dépôt>/<migrations_dir> [--no-dump-schema]
-        <up|status|rollback> : le dépôt est monté en écriture seule dans l'emptyDir, jamais de schema.sql ;
-     4. la sortie de dbmate est gardée (tee) pour GRAAL_RUN_RESULTS : migrations appliquées ou annulées, lues par
-        `python3 -I` (ni PYTHONPATH du client) ; jamais bloquant ;
-     5. avec `after` (commande up) et si dbmate a réussi : `python3 <dépôt>/<after>` dans le dépôt, PYTHONPATH =
-        <dépôt>/<python_path> ; le code de sortie est celui de dbmate, puis celui du script `after`.
-     Rootfs en lecture seule : HOME sous /tmp. -->
+<#-- dbmate pulled from git (ADR 0118, DbmateRunModel). The repository is ALREADY there: the `git-clone` init
+    container of job.yaml.ftl (platform image, sole holder of GRAAL_GIT_PASSWORD) cloned it at depth 1 into
+    /workspace/repo.
+     1. the job's secrets (unseal.properties) and the linked connections (ADR 0109) are the program's
+        environment;
+     2. the target database: the <prefix>_URL variable of the `destination` link becomes DATABASE_URL (read by
+        dbmate, NEVER passed as an argument: an argument can be read in the process list); without a link,
+        DATABASE_URL from the environment or the job's secrets. A link must be a PostgreSQL database (the
+        DSN is postgresql://…);
+     3. dbmate --env-file /dev/null (no .env from the repository) --migrations-dir <repo>/<migrations_dir>
+        [--no-dump-schema] <up|status|rollback>: the repository is mounted write-only in the emptyDir, never a
+        schema.sql;
+     4. dbmate's output is kept (tee) for GRAAL_RUN_RESULTS: migrations applied or rolled back, read by
+        `python3 -I` (no customer PYTHONPATH either); never blocking;
+     5. with `after` (command up) and if dbmate succeeded: `python3 <repo>/<after>` in the repository,
+        PYTHONPATH = <repo>/<python_path>; the exit code is that of dbmate, then that of the `after` script.
+     Read-only rootfs: HOME under /tmp. -->
 <#assign dm = dbmateRun>
 #!/bin/bash
 <#include "debug.sh.ftl">
@@ -27,7 +31,7 @@ export PYTHONDONTWRITEBYTECODE=1
 mkdir -p "$HOME" /tmp/graal-dbmate
 REPO=/workspace/repo
 if [ ! -d "$REPO/.git" ]; then
-  echo "dbmate : le dépôt n'a pas été cloné dans $REPO (voir le journal de l'init-container git-clone)" >&2
+  echo "dbmate: the repository was not cloned into $REPO (see the log of the git-clone init container)" >&2
   exit 2
 fi
 <#include "secrets.env.sh.ftl">
@@ -36,18 +40,18 @@ GRAAL_DM_URL_VAR=${shq(dm.urlVar)}
 DATABASE_URL="${r"${!GRAAL_DM_URL_VAR:-}"}"
 case "$DATABASE_URL" in
   postgres://*|postgresql://*) ;;
-  *) echo "dbmate : la liaison destination n'est pas une base PostgreSQL (variable $GRAAL_DM_URL_VAR)" >&2; exit 2 ;;
+  *) echo "dbmate: the destination link is not a PostgreSQL database (variable $GRAAL_DM_URL_VAR)" >&2; exit 2 ;;
 esac
 export DATABASE_URL
 </#if>
 if [ -z "${r"${DATABASE_URL:-}"}" ]; then
-  echo "dbmate : aucune base visée (liaison destination, env ou secret DATABASE_URL)" >&2
+  echo "dbmate: no target database (destination link, env or secret DATABASE_URL)" >&2
   exit 2
 fi
-<#-- Chemins validés par DbmatePrograms (relatifs, [A-Za-z0-9._/-], sans segment ..), passés quand même par shq. -->
+<#-- Paths validated by DbmatePrograms (relative, [A-Za-z0-9._/-], no .. segment), still passed through shq. -->
 MIGRATIONS="$REPO/"${shq(dm.migrationsDir)}
 if [ ! -d "$MIGRATIONS" ]; then
-  echo "dbmate : dossier des migrations absent du dépôt : $MIGRATIONS (option migrations_dir)" >&2
+  echo "dbmate: migrations folder missing from the repository: $MIGRATIONS (option migrations_dir)" >&2
   exit 2
 fi
 cat > /tmp/graal-dbmate/graal-results.py <<'GRAAL_DBMATE_RESULTS'
@@ -86,15 +90,15 @@ else:
 print("GRAAL_RUN_RESULTS " + json.dumps(payload), flush=True)
 GRAAL_DBMATE_RESULTS
 
-echo "dbmate : dépôt $(cat /workspace/.graal-git-commit 2>/dev/null || echo '?'), migrations $MIGRATIONS, commande "${shq(dm.command)}
+echo "dbmate: repository $(cat /workspace/.graal-git-commit 2>/dev/null || echo '?'), migrations $MIGRATIONS, command "${shq(dm.command)}
 dbmate --env-file /dev/null --migrations-dir "$MIGRATIONS"<#if dm.noDumpSchema> --no-dump-schema</#if> ${shq(dm.command)} 2>&1 | tee /tmp/graal-dbmate/out.txt
 EXIT_CODE=${r"${PIPESTATUS[0]}"}
-python3 -I /tmp/graal-dbmate/graal-results.py ${shq(dm.command)} "$EXIT_CODE" || echo "dbmate : résultats non émis (sans effet sur le run)"
+python3 -I /tmp/graal-dbmate/graal-results.py ${shq(dm.command)} "$EXIT_CODE" || echo "dbmate: results not emitted (no effect on the run)"
 <#if (dm.after!"")?has_content>
 if [ "$EXIT_CODE" -eq 0 ]; then
   cd "$REPO" || exit 2
   export PYTHONPATH="$REPO<#if (dm.pythonPath!"")?has_content>/"${shq(dm.pythonPath)}"</#if>"
-  echo "dbmate : script après les migrations : "${shq(dm.after)}
+  echo "dbmate: script after the migrations: "${shq(dm.after)}
   python3 ${shq(dm.after)}
   EXIT_CODE=$?
 fi

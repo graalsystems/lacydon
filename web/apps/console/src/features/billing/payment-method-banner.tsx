@@ -13,21 +13,21 @@ import { missingPaymentMethod } from './billing-model';
 import { billingGuard } from './billing-shared';
 
 /**
- * « Toujours une méthode » (2026-11-06) : bandeau persistant des écrans de facturation quand le locataire n'a
- * AUCUN moyen de paiement valide. Il ne dit rien pendant le chargement ni sur un refus (la page montre déjà
- * « accès refusé ») : seulement quand la liste est lue et vide, ou sans moyen valide.
+ * "Always a method" (2026-11-06): persistent banner of the billing screens when the tenant has
+ * NO valid payment method. It says nothing while loading or on a refusal (the page already shows
+ * "access denied"): only when the list has been read and is empty, or has no valid method.
  *
- * L'appel à l'action (ajouter un moyen) est gardé par `/tenant/admin`, comme le geste ; un `Button` qui
- * navigue, pas un lien (`Can mode="disable"` ne désarme pas une ancre). L'administrateur de la PLATEFORME a
- * en plus « Poser un essai ». Le refus des runs d'un locataire sans moyen de paiement n'est PAS appliqué par
- * le backend : le bandeau prévient, il n'annonce aucun blocage.
+ * The call to action (add a method) is guarded by `/tenant/admin`, like the action; a `Button` that
+ * navigates, not a link (`Can mode="disable"` does not disarm an anchor). The PLATFORM administrator also has
+ * "Set a trial". Refusing the runs of a tenant without a payment method is NOT applied by
+ * the backend: the banner warns, it announces no blocking.
  */
 export function PaymentMethodBanner({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { isPlatformAdmin } = usePlatformAdmin();
   const guard = billingGuard(tenantId);
-  // Sans `/tenant/admin`, la liste répondrait 403 : on ne la demande pas (aucune erreur réseau en console).
+  // Without `/tenant/admin`, the list would answer 403: we do not request it (no network error in the console).
   const access = usePermission(guard.permission, guard.resource);
   const methods = useQuery({ ...paymentMethodsQuery(tenantId), enabled: access.allowed || isPlatformAdmin });
   const missing = missingPaymentMethod(methods.data);
@@ -77,7 +77,7 @@ export function PaymentMethodBanner({ tenantId }: { tenantId: string }) {
   );
 }
 
-/** Une liste de facturation sous son bandeau : le bandeau en tête, la liste prend le reste de la hauteur. */
+/** A billing list under its banner: the banner at the top, the list takes the rest of the height. */
 export function BillingFrame({ tenantId, children }: { tenantId: string; children: ReactNode }) {
   return (
     <div className="flex h-full min-h-0 flex-col">

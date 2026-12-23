@@ -83,8 +83,8 @@ public class R2dbcTenantRegistryAdapterImplIntegrationTests {
         Mono<Tenant> result = this.tenantRegistryAdapter.findTenantById(tenant.getId());
 
         // Then
-        // Un locataire absent rend un Mono VIDE : c'est le gestionnaire qui en décide (TenantManager,
-        // switchIfEmpty) ; l'erreur TENANT_NOT_FOUND du dépôt est retirée à dessein.
+        // An absent tenant returns an EMPTY Mono: the manager decides (TenantManager,
+        // switchIfEmpty); the repository's TENANT_NOT_FOUND error is removed on purpose.
         StepVerifier
                 .create(result)
                 .verifyComplete();
@@ -100,7 +100,7 @@ public class R2dbcTenantRegistryAdapterImplIntegrationTests {
         tenant.setEmail("root@graal.systems");
         tenant.setRealm("idddppp");
         tenant.setSku("demo");
-        tenant.setType("standard"); // NOT NULL en base, posé par le domaine avant le dépôt
+        tenant.setType("standard"); // NOT NULL in the database, set by the domain before the repository
         Metadata metadata = new Metadata();
         metadata.set("key1", "value1");
         metadata.set("subobject1", Collections.singletonMap("subkey1", "subvalue1"));

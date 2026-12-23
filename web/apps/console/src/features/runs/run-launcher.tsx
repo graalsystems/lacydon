@@ -14,22 +14,22 @@ import {
   type UsableInfrastructure,
 } from './infrastructure-choice';
 
-/** `instanceType` : le type d'instance choisi AU LANCEMENT (F4.2, lot L05) ; absent, celui du job. */
+/** `instanceType`: the instance type chosen AT LAUNCH (F4.2, lot L05); absent, the job's. */
 type Launch<T> = (infrastructureId: string, instanceType?: string) => Promise<T>;
 
-/** Valeur du sélecteur qui veut dire « le type d'instance du job » (rien n'est envoyé). */
+/** Selector value meaning "the job's instance type" (nothing is sent). */
 export const JOB_INSTANCE_TYPE = '__job__';
 
 /**
- * Lancement d'un run (job, workflow, relance) avec l'infrastructure du tenant.
+ * Launch of a run (job, workflow, rerun) with the tenant's infrastructure.
  *
- * Le bouton « Exécuter » envoyait `{}` et recevait un 400 `infrastructure_id` (revue du 27/09,
- * `contract.ts` l.167-168). L'infrastructure est désormais lue au clic (`GET /infrastructures`) :
- * seule, elle est implicite ; plusieurs, un dialogue `ResourceForm` demande laquelle ; aucune,
- * on le dit au lieu d'envoyer une requête perdue d'avance. Voir `infrastructure-choice.ts`.
+ * The "Run" button sent `{}` and received a 400 `infrastructure_id` (27/09 review,
+ * `contract.ts` l.167-168). The infrastructure is now read on click (`GET /infrastructures`):
+ * alone, it is implicit; several, a `ResourceForm` dialog asks which one; none,
+ * we say so instead of sending a request lost in advance. See `infrastructure-choice.ts`.
  *
- * `start(launch)` reçoit la fonction qui crée le run pour une infrastructure donnée : le même
- * crochet sert au job, au workflow et à « Relancer ».
+ * `start(launch)` receives the function that creates the run for a given infrastructure: the same
+ * hook serves the job, the workflow and "Rerun".
  */
 const PAYMENT_REFUSALS = ['NO_VALID_PAYMENT_METHOD', 'PAYMENT_VALID_METHOD_NOT_FOUND'];
 
@@ -40,7 +40,7 @@ export function useRunLauncher<T>({
 }: {
   tenantId: string;
   onLaunched: (created: T) => void | Promise<void>;
-  /** Message du toast quand le lancement implicite échoue (déjà traduit). */
+  /** Toast message when the implicit launch fails (already translated). */
   failureMessage: string;
 }): {
   start: (launch: Launch<T>, preferred?: string, options?: { askInstanceType?: boolean }) => Promise<void>;
@@ -53,12 +53,13 @@ export function useRunLauncher<T>({
   const [choice, setChoice] = useState<{
     options: UsableInfrastructure[];
     launch: Launch<T>;
-    /** Types d'instance proposés (F4.2) ; absent : le dialogue ne demande que l'infrastructure. */
+    /** Instance types offered (F4.2); absent: the dialog asks only for the infrastructure. */
     instanceTypes?: string[];
   } | null>(null);
 
-  // Garde du moyen de paiement (SaaS, `GRAAL_PAYMENT_METHOD_GATE`), dite en clair. Deux codes : `NO_VALID_PAYMENT_METHOD`
-  // (aucune ligne) et `PAYMENT_VALID_METHOD_NOT_FOUND` (des lignes, aucune `succeeded` : PaymentMethodManager lève).
+  // Payment method guard (SaaS, `GRAAL_PAYMENT_METHOD_GATE`), said in plain words. Two codes:
+  // `NO_VALID_PAYMENT_METHOD` (no row) and `PAYMENT_VALID_METHOD_NOT_FOUND` (rows, none `succeeded`:
+  // PaymentMethodManager throws).
   const launchFailed = (error: unknown) =>
     PAYMENT_REFUSALS.includes(errorCode(error) ?? '')
       ? toast.error(t('run.launch.noPaymentMethod'), { description: t('run.launch.noPaymentMethodHelp') })
@@ -79,10 +80,10 @@ export function useRunLauncher<T>({
     },
   });
 
-  /** `preferred` : infrastructure déjà connue (« Relancer » reprend celle du run) — aucune lecture. */
+  /** `preferred`: infrastructure already known ("Rerun" reuses the run's) — no read. */
   const start = async (launch: Launch<T>, preferred?: string, options?: { askInstanceType?: boolean }) => {
     if (options?.askInstanceType) {
-      // F4.2 : le dialogue s'ouvre toujours, avec l'infrastructure ET le type d'instance du run.
+      // F4.2: the dialog always opens, with the infrastructure AND the instance type of the run.
       setResolving(true);
       try {
         const [infrastructures, instanceTypes] = await Promise.all([
@@ -128,7 +129,7 @@ export function useRunLauncher<T>({
         setChoice({ options: decision.options, launch });
       }
     } catch (error) {
-      // 501 compris : une lecture coupée n'est pas « une erreur », mais le run ne partira pas.
+      // 501 included: a disabled read is not "an error", but the run will not start.
       toast.error(
         classifyError(error) === 'unavailable'
           ? t('patterns.states.unavailable.title')

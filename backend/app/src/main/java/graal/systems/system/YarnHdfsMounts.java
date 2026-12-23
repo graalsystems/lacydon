@@ -16,13 +16,14 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * La table de montage HDFS facultative d'un pont {@code yarn} (ADR 0105, lot H12) : métadonnée {@value #KEY},
- * {@code <hôte>/<chemin>=<préfixe>} séparés par des virgules, par exemple {@code nn/data=hdfs/data,nn/warehouse=wh}.
- * Rendue dans le {@code core-site.xml} du client (et donc dans le {@code job.xml} que relit le run) par
- * {@code ViewFileSystemOverloadScheme} : un job qui lit {@code hdfs://nn/data/…} lit {@code s3a://<seau du pont>/hdfs/data/…},
- * sans namenode et sans réécrire le job. Éprouvé par le banc {@code runtime-images/yarn-bridge/compat} (clients
- * Hadoop 3.4.3 ; la classe n'existe pas en 3.1). Le préfixe est TOUJOURS relatif au seau du pont : aucun autre seau
- * n'est joignable par une table de montage. L'hôte est celui de l'URI sans port (la table est nommée par l'hôte).
+ * The optional HDFS mount table of a {@code yarn} bridge (ADR 0105, lot H12): metadata {@value #KEY}, {@code
+ * <host>/<path>=<prefix>} comma separated, for example {@code nn/data=hdfs/data,nn/warehouse=wh}. Rendered
+ * into the client's {@code core-site.xml} (and therefore into the {@code job.xml} the run reads back) by
+ * {@code ViewFileSystemOverloadScheme}: a job that reads {@code hdfs://nn/data/…} reads {@code s3a://<bridge
+ * bucket>/hdfs/data/…}, without a namenode and without rewriting the job. Proven by the test bench {@code
+ * runtime-images/yarn-bridge/compat} (Hadoop 3.4.3 clients; the class does not exist in 3.1). The prefix is
+ * ALWAYS relative to the bridge bucket: no other bucket is reachable through a mount table. The host is that
+ * of the URI without port (the table is named by the host).
  */
 public final class YarnHdfsMounts {
 
@@ -32,7 +33,7 @@ public final class YarnHdfsMounts {
     private static final Pattern PATH = Pattern.compile("(?:/[A-Za-z0-9._-]+)+");
     private static final Pattern PREFIX = Pattern.compile("(?:[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)?");
 
-    /** Un montage : {@code hdfs://<host><path>} vers {@code s3a://<seau>/<prefix>}. */
+    /** A mount: {@code hdfs://<host><path>} to {@code s3a://<bucket>/<prefix>}. */
     public record Mount(String host, String path, String prefix) {
     }
 
@@ -40,9 +41,9 @@ public final class YarnHdfsMounts {
     }
 
     /**
-     * Les montages déclarés ; liste vide si la métadonnée est absente ou vide.
+     * The declared mounts; empty list if the metadata is absent or empty.
      *
-     * @throws IllegalArgumentException une entrée hors forme, un chemin monté deux fois, plus de {@value #MAX} entrées
+     * @throws IllegalArgumentException a malformed entry, a path mounted twice, more than {@value #MAX} entries
      */
     public static List<Mount> parse(String value) {
         List<Mount> mounts = new ArrayList<>();
@@ -55,7 +56,7 @@ public final class YarnHdfsMounts {
             int eq = entry.indexOf('=');
             int slash = entry.indexOf('/');
             if (eq < 0 || slash <= 0 || slash > eq) {
-                throw new IllegalArgumentException("hdfs_mounts : « " + entry + " » n'a pas la forme <hôte>/<chemin>=<préfixe>");
+                throw new IllegalArgumentException("hdfs_mounts: '" + entry + "' is not of the form <host>/<path>=<prefix>");
             }
             String host = entry.substring(0, slash).toLowerCase(java.util.Locale.ROOT);
             String path = entry.substring(slash, eq);
@@ -63,16 +64,16 @@ public final class YarnHdfsMounts {
             if (!HOST.matcher(host).matches() || !PATH.matcher(path).matches() || !PREFIX.matcher(prefix).matches()
                     || (path + "/").contains("/../") || (path + "/").contains("/./") || ("/" + prefix + "/").contains("/../")
                     || ("/" + prefix + "/").contains("/./")) {
-                throw new IllegalArgumentException("hdfs_mounts : « " + entry + " » hors forme (hôte sans port, chemin absolu "
-                        + "et préfixe relatif au seau du pont, sans « .. »)");
+                throw new IllegalArgumentException("hdfs_mounts: '" + entry + "' is malformed (host without a port, absolute path "
+                        + "and prefix relative to the bridge bucket, without '..')");
             }
             if (!seen.add(host + path)) {
-                throw new IllegalArgumentException("hdfs_mounts : hdfs://" + host + path + " est monté deux fois");
+                throw new IllegalArgumentException("hdfs_mounts: hdfs://" + host + path + " is mounted twice");
             }
             mounts.add(new Mount(host, path, prefix));
         }
         if (mounts.size() > MAX) {
-            throw new IllegalArgumentException("hdfs_mounts : " + mounts.size() + " montages, " + MAX + " au plus");
+            throw new IllegalArgumentException("hdfs_mounts: " + mounts.size() + " mounts, " + MAX + " at most");
         }
         return mounts;
     }

@@ -35,10 +35,13 @@ public interface JobRepositoryAdapter {
 
     Mono<Job> findJobByJobId(Tenant tenant, String jobId);
 
-    /** Les jobs {@code user} d'un projet portant ce nom (lot L6, apply par nom) : zéro, un, ou plusieurs (ambigu). */
+    /** The {@code user} jobs of a project with this name (lot L6, apply by name): zero, one, or several (ambiguous). */
     Flux<Job> findUserJobsByProjectAndName(Tenant tenant, String projectId, String name);
 
-    /** Les jobs {@code system} d'un projet portant ce nom (le job du test des connexions, ADR 0071 addendum) ; vide par défaut. */
+    /**
+     * The {@code system} jobs of a project with this name (the connection test job, ADR 0071 addendum); empty by
+     * default.
+     */
     default Flux<Job> findSystemJobsByProjectAndName(Tenant tenant, String projectId, String name) {
         return Flux.empty();
     }
@@ -47,34 +50,37 @@ public interface JobRepositoryAdapter {
 
     Mono<JobRun> updateRun(Tenant tenant, Job job, JobRun jobRun);
 
-    /** Comme {@link #updateRun}, mais zéro ligne écrite lève NothingWrittenException (RUN_NOT_FOUND) : le PATCH de l'API (dette 29). */
+    /**
+     * Like {@link #updateRun}, but zero rows written raises NothingWrittenException (RUN_NOT_FOUND): the API PATCH
+     * (debt 29).
+     */
     Mono<JobRun> updateExistingRun(Tenant tenant, Job job, JobRun jobRun);
 
     /**
-     * Pose le statut d'un run pour un événement (ADR 0085, revue sécurité du 2026-10-19), en UNE
-     * instruction conditionnelle : la ligne n'est écrite que si le run n'est pas encore FINI et que son
-     * statut n'est pas un statut terminal AUTRE que celui posé. {@code finishing} (événement
-     * {@code complete}, {@code failed}, {@code killed}) marque le run fini. Rend {@code true} si la ligne a
-     * été écrite : seul ce gagnant déclenche les effets (résultats, usage, notifications, déclencheurs),
-     * même à deux répliques et même si un device rejoue sa fin.
+     * Sets the status of a run for an event (ADR 0085, security review of 2026-10-19), in ONE conditional
+     * statement: the row is only written if the run is not yet FINISHED and its status is not a terminal status
+     * OTHER than the one being set. {@code finishing} (event {@code complete}, {@code failed}, {@code killed})
+     * marks the run finished. Returns {@code true} if the row was written: only this winner triggers the effects
+     * (results, usage, notifications, triggers), even with two replicas and even if a device replays its end.
      */
     Mono<Boolean> transitionRun(Tenant tenant, Job job, JobRun jobRun, boolean finishing);
 
     Flux<JobRun> findRunsByJobId(Tenant tenant, Job job);
 
     /**
-     * Où les runs du job ont tourné : les couples ({@code infrastructure_id}, {@code device_id}) DISTINCTS, rendus en
-     * {@link JobRun} réduits à ces deux champs (2026-11-25 : le ménage d'un job supprimé ne lit plus tous ses runs).
-     * Par défaut, tous les runs (adaptateurs de test).
+     * Where the job's runs have run: the DISTINCT ({@code infrastructure_id}, {@code device_id}) pairs, returned
+     * as {@link JobRun} reduced to these two fields (2026-11-25: the cleanup of a deleted job no longer reads
+     * all its runs). By default, all the runs (test adapters).
      */
     default Flux<JobRun> findRunTargetsByJobId(Tenant tenant, Job job) {
         return findRunsByJobId(tenant, job);
     }
 
     /**
-     * Où les runs du PROJET ont tourné (2026-11-25, ménage d'un projet supprimé) : les couples ({@code infrastructure_id},
-     * {@code device_id}) DISTINCTS de {@code s_system.run}, bornés au locataire et au projet, en {@link JobRun} réduits à
-     * ces deux champs. Par défaut (adaptateurs de test) : un run sans cible, soit le balayage de toutes, bornées.
+     * Where the PROJECT's runs have run (2026-11-25, cleanup of a deleted project): the DISTINCT ({@code
+     * infrastructure_id}, {@code device_id}) pairs of {@code s_system.run}, bounded to the tenant and the
+     * project, as {@link JobRun} reduced to these two fields. By default (test adapters): a run without a
+     * target, that is, a sweep of all of them, bounded.
      */
     default Flux<JobRun> findRunTargetsByProject(Tenant tenant, graal.systems.system.Project project) {
         return Flux.just(new JobRun());
@@ -88,7 +94,7 @@ public interface JobRepositoryAdapter {
         return findLatestRunsWithUserScope(tenant, number, status, Optional.empty());
     }
 
-    /** {@code externalRef} : seulement les runs lancés avec cette référence externe. */
+    /** {@code externalRef}: only the runs launched with this external reference. */
     Flux<RunWithJob> findLatestRunsWithUserScope(Tenant tenant, Integer number, Optional<String> status, Optional<String> externalRef);
 
     Mono<RunStats> getStatsByJobId(Tenant tenant, String jobId);
@@ -101,39 +107,39 @@ public interface JobRepositoryAdapter {
 
     Mono<Void> deleteJobForProject(Tenant tenant, Project project);
 
-    /** Les identifiants des jobs du projet : de quoi retirer leurs affectations avant de les supprimer. */
+    /** The ids of the project's jobs: what is needed to remove their assignments before deleting them. */
     Flux<String> findJobIdsForProject(Tenant tenant, Project project);
 
     Mono<Void> deleteRunForJob(Tenant tenant, Job job);
 
     /**
-     * Les runs du locataire lancés sur une INFRASTRUCTURE (pas sur un device) dont le statut est dans
-     * {@code statuses}, chacun avec son job — tous scopes confondus (un run d'étape de workflow
-     * consomme autant qu'un autre). Base des quotas de ressources des runs (SEC-12).
+     * The tenant's runs launched on an INFRASTRUCTURE (not on a device) whose status is in
+     * {@code statuses}, each with its job — all scopes together (a workflow step run
+     * consumes as much as any other). Basis of the run resource quotas (SEC-12).
      */
     /**
-     * Sérialise les lancements de runs d'UN locataire jusqu'à la fin de la transaction courante
-     * (SEC-12) : {@code pg_advisory_xact_lock}. Pris avant de compter les runs en cours, il couvre le
-     * contrôle des quotas ET l'écriture du run : deux lancements simultanés ne prennent plus ensemble
-     * le dernier créneau. Sans transaction englobante, le verrou tombe aussitôt : l'appelant doit en
-     * avoir une ({@code JobManager#createRunForJob} est {@code @Transactional}).
+     * Serializes the run launches of ONE tenant until the end of the current transaction
+     * (SEC-12): {@code pg_advisory_xact_lock}. Taken before counting the running runs, it covers the
+     * quota check AND the write of the run: two simultaneous launches no longer both take
+     * the last slot. Without an enclosing transaction, the lock is released immediately: the caller must
+     * have one ({@code JobManager#createRunForJob} is {@code @Transactional}).
      */
     Mono<Void> lockRunLaunches(Tenant tenant);
 
     /**
-     * Les runs du locataire dont {@code owner} est le propriétaire (le principal qui les a lancés : un jeton machine ne
-     * lance que sous son propre nom, {@code JobManager#checkClientOwner}) créés depuis {@code since}, chacun avec son
-     * job, plus récents en premier. Base des garde-fous de calcul d'une politique d'agent (runs simultanés, dépense du
-     * jour).
+     * The tenant's runs whose {@code owner} is the owner (the principal that launched them: a machine token only
+     * launches under its own name, {@code JobManager#checkClientOwner}) created since {@code since}, each with
+     * its job, most recent first. Basis of the compute guardrails of an agent policy (concurrent runs, spending
+     * of the day).
      */
     Flux<RunWithJob> findRunsByOwnerSince(Tenant tenant, String owner, java.time.Instant since);
 
     /**
-     * Revue sécurité de K2/K4 (2026-11-25, mineur 1) : le verrou « un seul test de connexion en vol » de {@code key}
-     * (identité Kerberos ou connexion, {@code ConnectionTestRuns#lockKey}) dans le locataire, SANS attente
-     * ({@code pg_try_advisory_xact_lock}) : vrai s'il est pris, faux si une autre transaction — une autre réplique — le
-     * tient. Tenu jusqu'à la fin de la transaction courante, qui doit couvrir le contrôle des runs en cours ET l'écriture
-     * du run ({@code ConnectionTestRunManager}). Hors PostgreSQL : vrai.
+     * Security review of K2/K4 (2026-11-25, minor 1): the "only one connection test in flight" lock of
+     * {@code key} (Kerberos identity or connection, {@code ConnectionTestRuns#lockKey}) in the tenant, WITHOUT waiting
+     * ({@code pg_try_advisory_xact_lock}): true if it is taken, false if another transaction — another replica —
+     * holds it. Held until the end of the current transaction, which must cover the check of the running runs
+     * AND the write of the run ({@code ConnectionTestRunManager}). Outside PostgreSQL: true.
      */
     Mono<Boolean> tryLockConnectionTest(Tenant tenant, String key);
 

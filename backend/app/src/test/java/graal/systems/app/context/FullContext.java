@@ -46,39 +46,39 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * L'environnement du <strong>vrai</strong> contexte de {@code graal-api} en test : une base
- * PostgreSQL jetable (Testcontainers) et un Keycloak simule, reduit a ce que la chaine de securite
- * lui demande — les cles publiques d'un realm ({@code /realms/<realm>/protocol/openid-connect/certs}).
+ * The environment of the <strong>real</strong> {@code graal-api} context in tests: a throwaway
+ * PostgreSQL database (Testcontainers) and a simulated Keycloak, reduced to what the security chain
+ * asks of it — the public keys of a realm ({@code /realms/<realm>/protocol/openid-connect/certs}).
  *
- * <h2>Pourquoi un Keycloak simule suffit</h2>
- * <p>{@code TenantBasedReactiveAuthenticationManagerResolver} ne parle a Keycloak que pour
- * telecharger le JWKS du realm (et, pour un administrateur federe, l'echange de jeton du broker,
- * que ces tests n'utilisent pas). Avec {@code keycloak.jwks-endpoint} pose, il construit son
- * decodeur par {@code NimbusJwtDecoder.withJwkSetUri(...)} : un serveur HTTP local qui rend une
- * cle RSA generee ici, et des jetons signes par cette cle, font passer la verification de signature,
- * d'expiration et d'emetteur EXACTEMENT comme en production. Rien n'est court-circuite.</p>
+ * <h2>Why a simulated Keycloak is enough</h2>
+ * <p>{@code TenantBasedReactiveAuthenticationManagerResolver} only talks to Keycloak to
+ * download the realm's JWKS (and, for a federated administrator, the broker token exchange,
+ * which these tests do not use). With {@code keycloak.jwks-endpoint} set, it builds its
+ * decoder with {@code NimbusJwtDecoder.withJwkSetUri(...)}: a local HTTP server that returns an
+ * RSA key generated here, and tokens signed with that key, pass the signature,
+ * expiry and issuer verification EXACTLY as in production. Nothing is short-circuited.</p>
  *
- * <p>Ce serveur est celui du JDK ({@link HttpServer}), pas {@code okhttp3.mockwebserver} : en 4.x,
- * {@code MockWebServer} herite d'une regle JUnit 4 et tire {@code junit:junit} sur le classpath de
- * test. Surefire y detecte alors le moteur vintage et lit {@code groups}/{@code excludedGroups}
- * comme des categories JUnit 4, plus comme des tags : l'execution bloquante {@code gardes}
- * (tag {@code garde}) ne trouvait plus aucun test (mesure au C7, 2026-09-28).</p>
+ * <p>That server is the JDK one ({@link HttpServer}), not {@code okhttp3.mockwebserver}: in 4.x,
+ * {@code MockWebServer} inherits from a JUnit 4 rule and pulls {@code junit:junit} onto the test
+ * classpath. Surefire then detects the vintage engine there and reads {@code groups}/{@code excludedGroups}
+ * as JUnit 4 categories, no longer as tags: the blocking execution {@code guards}
+ * (tag {@code guard}) no longer found any test (measured at C7, 2026-09-28).</p>
  *
- * <h2>Pourquoi des singletons</h2>
- * <p>Le conteneur, le serveur et la cle sont partages par toutes les classes de test qui montent le
- * contexte complet (contexte de Spring mis en cache, base migree une fois). Ils vivent le temps de la
- * JVM de test ; Testcontainers (Ryuk) retire le conteneur a la sortie. Aucun conteneur existant sur
- * le poste n'est touche : Testcontainers ne supprime que ce qu'il a cree.</p>
+ * <h2>Why singletons</h2>
+ * <p>The container, the server and the key are shared by all the test classes that bring up the
+ * full context (Spring context cached, database migrated once). They live as long as the
+ * test JVM; Testcontainers (Ryuk) removes the container on exit. No existing container on
+ * the workstation is touched: Testcontainers only removes what it created.</p>
  */
 public final class FullContext {
 
-    /** L'origine publique de Keycloak : c'est elle qui fait l'{@code iss} des jetons. */
+    /** The public origin of Keycloak: it is what makes the {@code iss} of the tokens. */
     public static final String ISSUER_ORIGIN = "http://keycloak.graal.test";
 
-    /** Le client OIDC de la console : {@code azp} = lui => jeton d'UTILISATEUR. */
+    /** The console's OIDC client: {@code azp} = it => USER token. */
     public static final String UI_CLIENT = "graal-ui";
 
-    /** Image deja presente sur le poste (aucun pull) ; meme majeure que la base de dev. */
+    /** Image already present on the workstation (no pull); same major as the dev database. */
     private static final String POSTGRES_IMAGE = "postgres:16-alpine";
 
     private static final Pattern CERTS = Pattern.compile("^/realms/([^/]+)/protocol/openid-connect/certs$");
@@ -92,11 +92,11 @@ public final class FullContext {
     private FullContext() {
     }
 
-    /** {@code exploitant-de-test.properties} : les défauts d'avant DP-1, posés explicitement (ordre du fichier). */
+    /** {@code test-operator.properties}: the pre-DP-1 defaults, set explicitly (file order). */
     static Map<String, String> operatorDefaults() {
         java.util.Properties file = new java.util.Properties();
-        try (java.io.InputStream in = FullContext.class.getResourceAsStream("/exploitant-de-test.properties")) {
-            file.load(new java.io.InputStreamReader(java.util.Objects.requireNonNull(in, "exploitant-de-test.properties"),
+        try (java.io.InputStream in = FullContext.class.getResourceAsStream("/test-operator.properties")) {
+            file.load(new java.io.InputStreamReader(java.util.Objects.requireNonNull(in, "test-operator.properties"),
                     java.nio.charset.StandardCharsets.UTF_8));
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
@@ -106,94 +106,95 @@ public final class FullContext {
         return out;
     }
 
-    /** Demarre (une fois) la base et le Keycloak simule, et pose les proprietes du contexte. */
+    /** Starts (once) the database and the simulated Keycloak, and sets the context properties. */
     public static synchronized void register(DynamicPropertyRegistry registry) {
         properties().forEach((name, value) -> registry.add(name, () -> value));
     }
 
-    /** Les proprietes du contexte complet, pour un {@code SpringApplication} lance a la main. */
+    /** The properties of the full context, for a {@code SpringApplication} started by hand. */
     public static synchronized Map<String, String> properties() {
         start();
         String keycloakUrl = "http://" + keycloak.getAddress().getAddress().getHostAddress() + ":" + keycloak.getAddress().getPort();
         Map<String, String> properties = new java.util.LinkedHashMap<>();
-        // DP-1 (2026-11-12) : registre et images de l'exploitant, que le code ne porte plus par défaut.
+        // DP-1 (2026-11-12): the operator's registry and images, which the code no longer carries by default.
         properties.putAll(operatorDefaults());
         properties.put("spring.r2dbc.url", database.r2dbcUrl());
         properties.put("spring.r2dbc.username", database.username());
         properties.put("spring.r2dbc.password", database.password());
         properties.put("graal.liquibase.jdbc-url", database.jdbcUrl());
-        // SEC-8 (2026-10-06) : POST /tickets est limité à 5 par minute et par adresse ; les balayages du harnais
-        // l'appellent depuis la même « adresse » (aucun X-Real-IP) — la limite elle-même : TicketCreationRateLimitTest.
+        // SEC-8 (2026-10-06): POST /tickets is limited to 5 per minute and per address; the harness sweeps
+        // call it from the same "address" (no X-Real-IP) — the limit itself: TicketCreationRateLimitTest.
         properties.put("graal.security.ticket-creation.max-attempts-per-minute", "1000");
         properties.put("graal.security.ticket-creation.max-attempts-per-minute-global", "1000");
-        // Lot KG2c : les routes me/* et le relais KKDCP sont bornés par minute ; le harnais les appelle depuis les mêmes
-        // utilisateurs et la même « adresse ». Le budget des proxyId INCONNUS reste bas : ManagedKdcSsoContextTest le mesure (429).
+        // Lot KG2c: the me/* routes and the KKDCP relay are bounded per minute; the harness calls them from the same
+        // users and the same "address". The budget for UNKNOWN proxyIds remains low: ManagedKdcSsoContextTest measures it (429).
         properties.put("graal.kerberos.rate.me-per-minute", "10000");
         properties.put("graal.kerberos.rate.proxy-per-client-per-minute", "10000");
         properties.put("graal.kerberos.rate.proxy-per-kdc-per-minute", "10000");
         properties.put("graal.kerberos.rate.proxy-global-per-minute", "40");
-        // Lot DK1 : la synchronisation des utilisateurs avec les KDC gérés tourne chaque minute sur le leader ; dans le harnais,
-        // elle créerait d'avance les principaux des utilisateurs semés pendant les tests KG2b. Les tests de DK1 l'appellent.
+        // Lot DK1: the synchronization of users with the managed KDCs runs every minute on the leader; in the harness,
+        // it would create in advance the principals of the users seeded during the KG2b tests. The DK1 tests call it.
         properties.put("graal.kerberos.kdc.user-sync.enabled", "false");
         properties.put("keycloak.auth-endpoint", ISSUER_ORIGIN);
         properties.put("keycloak.issuers", ISSUER_ORIGIN);
         properties.put("keycloak.jwks-endpoint", keycloakUrl);
         properties.put("keycloak.backchannel-endpoint", keycloakUrl);
         properties.put("keycloak.ui-client-id", UI_CLIENT);
-        // Le coffre des locataires refuse de demarrer sans sel (ADR 0015). Valeur de TEST, sans
-        // aucune portee : la base est jetable et detruite a la fin de la JVM.
-        properties.put("graal.secrets.salt-key", "sel-de-test-du-contexte-complet");
-        // ADR 0028 : la clé des espaces de travail (cookie de session, identifiant dérivé de l'outil).
-        properties.put("platform.workspace.proxy-cookie-secret", "cle-des-espaces-du-contexte-complet");
+        // The tenant vault refuses to start without a salt (ADR 0015). TEST value, without
+        // any bearing: the database is throwaway and destroyed at the end of the JVM.
+        properties.put("graal.secrets.salt-key", "full-context-test-salt");
+        // ADR 0028: the workspaces key (session cookie, derived tool credential).
+        properties.put("platform.workspace.proxy-cookie-secret", "full-context-workspace-key");
         properties.put("platform.workspace.domain", "ws.graal.test");
-        // SEC-8 (2026-10-06) : le défi ALTCHA des tickets sans compte ; petit travail, pour que les tests le résolvent vite.
-        properties.put("graal.support.altcha.hmac-key", "cle-altcha-du-contexte-complet-de-test");
+        // SEC-8 (2026-10-06): the ALTCHA challenge of tickets without an account; small work, so that tests solve it
+        //     quickly.
+        properties.put("graal.support.altcha.hmac-key", "full-context-altcha-test-key-long-enough");
         properties.put("graal.support.altcha.max-number", "2000");
-        // L01 vague 2 (ADR 0038) : l'émetteur des factures et le créancier SEPA de l'opérateur (valeurs de TEST,
-        // IBAN de l'exemple officiel d'ISO 13616) — sans eux, le fichier pain.008 répond 400.
-        properties.put("graal.billing.us.name", "Operateur graal de test");
+        // L01 wave 2 (ADR 0038): the invoice issuer and SEPA creditor of the operator (TEST values,
+        // IBAN from the official ISO 13616 example) — without them, the pain.008 file answers 400.
+        properties.put("graal.billing.us.name", "graal test operator");
         properties.put("graal.billing.us.country-code", "FR");
         properties.put("graal.billing.us.vat-id", "FR00123456789");
         properties.put("graal.billing.bank.iban", "FR7630006000011234567890189");
         properties.put("graal.billing.bank.bic", "AGRIFRPP");
         properties.put("graal.billing.sepa-creditor-identifier", "FR12ZZZ123456");
         properties.put("graal.billing.issuer-siren", "123456789");
-        // ADR 0089 : le contexte partagé est celui de l'ÉDITEUR (saas) — les tests de facturation y émettent, paient et
-        // annulent des factures. Le défaut de l'application (self-hosted) a son propre contexte :
-        // BillingSelfHostedContextTest. L'émission AUTOMATIQUE est coupée ici : à l'heure réelle, elle facturerait le
-        // mois précédent des locataires de test au milieu d'un autre test (MonthlyInvoiceIssuerTest l'éprouve).
+        // ADR 0089: the shared context is that of the VENDOR (saas) — the billing tests issue, pay and
+        // cancel invoices there. The application default (self-hosted) has its own context:
+        // BillingSelfHostedContextTest. AUTOMATIC issuing is disabled here: at the real hour, it would invoice the
+        // previous month of the test tenants in the middle of another test (MonthlyInvoiceIssuerTest exercises it).
         properties.put("graal.billing.mode", "saas");
         properties.put("graal.billing.invoices.auto.enabled", "false");
-        // Aucun SMTP en test (localhost:587) : un poste qui JETTE les paquets vers ce port au lieu de les refuser (mesuré
-        // le 2026-10-26 sous WSL : 127.0.0.1:587 muet 40 s, ::1 refusé en 0,1 s) faisait attendre chaque courriel de
-        // facture les 10 s de connexion de l'application — trois à la suite dépassaient les 30 s des appels de test.
+        // No SMTP in tests (localhost:587): a workstation that DROPS packets to that port instead of refusing them
+        // (measured on 2026-10-26 under WSL: 127.0.0.1:587 silent for 40 s, ::1 refused in 0.1 s) made each invoice
+        // email wait the application's 10 s connection timeout — three in a row exceeded the 30 s of the test calls.
         properties.put("spring.mail.properties.mail.smtp.connectiontimeout", "500");
         properties.put("spring.mail.properties.mail.smtp.timeout", "500");
         properties.put("spring.mail.properties.mail.smtp.writetimeout", "500");
-        // ADR 0080 : le fournisseur de PLATEFORME de la passerelle LLM est un faux serveur OpenAI déterministe.
+        // ADR 0080: the PLATFORM provider of the LLM gateway is a deterministic fake OpenAI server.
         properties.put("graal.ai.platform-provider.url", FakeLlmServer.get().baseUrl());
-        properties.put("graal.ai.platform-provider.chat-models", FakeLlmServer.CHAT_MODEL + ",panne");
+        properties.put("graal.ai.platform-provider.chat-models", FakeLlmServer.CHAT_MODEL + ",outage");
         properties.put("graal.ai.platform-provider.embedding-models", FakeLlmServer.EMBEDDING_MODEL);
-        // Lot L07 : graal-api refuse les adresses privées ; le harnais ouvre CELLE du poste (/32), pour que
-        // le test et l'inspection d'une connexion joignent une vraie base (DataConnectionContextTest).
+        // Lot L07: graal-api refuses private addresses; the harness opens THAT of the workstation (/32), so that
+        // the test and inspection of a connection reach a real database (DataConnectionContextTest).
         hostAddress().ifPresent(ip -> properties.put("graal.connections.allowed-cidrs", ip + "/32"));
-        // Fermer un contexte coutait 2 s (mesure le 2026-11-03, run graal-api-rffbr) : ReactorResourceFactory
-        // libere les boucles Netty GLOBALES avec la periode de silence par defaut de Reactor Netty (2 s), et
-        // bloque dessus. Soixante fermetures dans FeatureFlagsContractTest (2 min), et la quinzaine de
-        // contextes mis en cache fermes un par un par le crochet d'arret de la JVM de test : 2,5 s chacun,
-        // au point que surefire tuait le fork apres 30 s (« Surefire is going to kill self fork JVM »).
-        // Aucune requete ne traine a la fermeture d'un contexte de test : zero suffit.
+        // Closing a context cost 2 s (measured on 2026-11-03, run graal-api-rffbr): ReactorResourceFactory
+        // releases the GLOBAL Netty loops with Reactor Netty's default quiet period (2 s), and
+        // blocks on it. Sixty closings in FeatureFlagsContractTest (2 min), and the fifteen or so
+        // cached contexts closed one by one by the shutdown hook of the test JVM: 2.5 s each,
+        // to the point that surefire killed the fork after 30 s ("Surefire is going to kill self fork JVM").
+        // No request lingers when a test context closes: zero is enough.
         properties.put("spring.reactor.netty.shutdown-quiet-period", "0s");
-        // Arret IMMEDIAT, comme FeatureFlagsContractTest le pose deja (2026-10-03) : GracefulShutdown.abort() de
-        // Spring Boot 4.1.1 peut boucler pour toujours (docs/handoff/spring-boot-graceful-shutdown-abort.md), et
-        // aucun test du contexte complet ne mesure l'arret gracieux.
+        // IMMEDIATE shutdown, as FeatureFlagsContractTest already sets it (2026-10-03): Spring Boot 4.1.1's
+        // GracefulShutdown.abort() can loop forever (docs/handoff/spring-boot-graceful-shutdown-abort.md), and
+        // no full context test measures graceful shutdown.
         properties.put("server.shutdown", "immediate");
         return properties;
     }
 
     /**
-     * Une adresse IPv4 privée de ce poste (pas la boucle locale, que rien ne rouvre) : les ports
-     * publiés par Docker y répondent. Vide sur un poste sans interface privée.
+     * A private IPv4 address of this workstation (not the loopback, which nothing reopens): the ports
+     * published by Docker answer there. Empty on a workstation without a private interface.
      */
     public static java.util.Optional<String> hostAddress() {
         try {
@@ -213,7 +214,7 @@ public final class FullContext {
         return java.util.Optional.empty();
     }
 
-    /** L'URL JDBC de la base du contexte (pour joindre la base « comme une source externe »). */
+    /** The JDBC URL of the context database (to reach the database "as an external source"). */
     public static String jdbcUrl() {
         start();
         return database.jdbcUrl();
@@ -236,7 +237,7 @@ public final class FullContext {
         try {
             key = new RSAKeyGenerator(2048).keyUse(KeyUse.SIGNATURE).keyID("graal-test").generate();
         } catch (Exception e) {
-            throw new IllegalStateException("generation de la cle RSA de test", e);
+            throw new IllegalStateException("generation of the test RSA key", e);
         }
         byte[] jwks = new JWKSet(key.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
 
@@ -263,9 +264,9 @@ public final class FullContext {
         keycloak.start();
 
         database = Database.external().orElseGet(() -> {
-            // max_connections : chaque contexte mis en cache par Spring garde son pool R2DBC et sa connexion
-            // LISTEN ; avec les lots du 2026-10-14 (ai, orchestration, connexions…), les 100 connexions par
-            // défaut de PostgreSQL ne suffisent plus (« sorry, too many clients already »).
+            // max_connections: each context cached by Spring keeps its R2DBC pool and its LISTEN
+            // connection; with the lots of 2026-10-14 (ai, orchestration, connections…), PostgreSQL's default
+            // 100 connections are no longer enough ("sorry, too many clients already").
             postgres = new PostgreSQLContainer(POSTGRES_IMAGE)
                     .withDatabaseName("graal")
                     .withUsername("graal")
@@ -279,12 +280,12 @@ public final class FullContext {
     }
 
     /**
-     * La base du contexte. Par defaut un conteneur Testcontainers ; sinon, si
-     * {@code GRAAL_TEST_POSTGRES_URL} ({@code jdbc:postgresql://hote:port/base}),
-     * {@code GRAAL_TEST_POSTGRES_USER} et {@code GRAAL_TEST_POSTGRES_PASSWORD} sont poses
-     * (environnement ou proprietes systeme du meme nom en minuscules pointees), une base EXTERNE —
-     * pour une CI sans Docker, avec un PostgreSQL de service. <strong>Une base jetable
-     * uniquement</strong> : ces tests y jouent les migrations et y ecrivent des locataires.
+     * The context database. By default a Testcontainers container; otherwise, if
+     * {@code GRAAL_TEST_POSTGRES_URL} ({@code jdbc:postgresql://host:port/base}),
+     * {@code GRAAL_TEST_POSTGRES_USER} and {@code GRAAL_TEST_POSTGRES_PASSWORD} are set
+     * (environment or system properties of the same name in dotted lowercase), an EXTERNAL database —
+     * for a CI without Docker, with a PostgreSQL service. <strong>A throwaway database
+     * only</strong>: these tests run the migrations there and write tenants into it.
      */
     record Database(String jdbcUrl, String r2dbcUrl, String username, String password) {
 
@@ -294,8 +295,8 @@ public final class FullContext {
                 return java.util.Optional.empty();
             }
             String r2dbc = url.replaceFirst("^jdbc:", "r2dbc:") + (url.contains("?") ? "&" : "?") + "sslMode=disable";
-            // Mot de passe vide admis : un PostgreSQL de service en « trust » sur 127.0.0.1 (le
-            // sidecar de la Task Tekton graal-maven-verify) n'en demande pas, et git n'en porte aucun.
+            // Empty password allowed: a PostgreSQL service in "trust" on 127.0.0.1 (the
+            // sidecar of the Tekton Task graal-maven-verify) does not ask for one, and git carries none.
             return java.util.Optional.of(new Database(url, r2dbc,
                     java.util.Objects.requireNonNullElse(setting("GRAAL_TEST_POSTGRES_USER"), "postgres"),
                     java.util.Objects.requireNonNullElse(setting("GRAAL_TEST_POSTGRES_PASSWORD"), "")));
@@ -310,9 +311,9 @@ public final class FullContext {
     private static boolean migrated;
 
     /**
-     * Joue les neuf migrations sur la base, par {@link GraalMigrations} — la classe que
-     * l'application utilise, avec le contexte de seed {@code graal}. Idempotent : sur une base deja
-     * migree (par un contexte complet demarre avant), Liquibase ne fait que verifier.
+     * Runs the nine migrations on the database, through {@link GraalMigrations} — the class the
+     * application uses, with the seed context {@code graal}. Idempotent: on an already
+     * migrated database (by a full context started before), Liquibase only verifies.
      */
     public static synchronized void migrate() {
         start();
@@ -327,34 +328,34 @@ public final class FullContext {
             migrations.setResourceLoader(new DefaultResourceLoader());
             migrations.afterPropertiesSet();
         } catch (Exception e) {
-            throw new IllegalStateException("migrations de la base de test", e);
+            throw new IllegalStateException("migrations of the test database", e);
         }
         migrated = true;
     }
 
-    /** Deux locataires jetables, chacun son realm : ceux des cas d'acces croise. */
-    public static final String TENANT_A = "c7-locataire-a";
+    /** Two throwaway tenants, each with its realm: those of the cross-access cases. */
+    public static final String TENANT_A = "c7-tenant-a";
 
-    /** Une identité du locataire A, sans affectation : la route de rotation doit la refuser à qui n'a pas IDENTITY_EDIT. */
-    public static final String IDENTITY_A = "c7-identite-a";
-    public static final String TENANT_B = "c7-locataire-b";
+    /** An identity of tenant A, without assignment: the rotation route must refuse it to whoever lacks IDENTITY_EDIT. */
+    public static final String IDENTITY_A = "c7-identity-a";
+    public static final String TENANT_B = "c7-tenant-b";
     public static final String REALM_A = "c7-realm-a";
     public static final String REALM_B = "c7-realm-b";
 
-    /** Le locataire plateforme du seed Liquibase, celui du jeton {@link #platformAdminToken()}. */
+    /** The platform tenant of the Liquibase seed, the one of the {@link #platformAdminToken()} token. */
     public static final String ADMIN_TENANT = "graal-admin";
-    public static final String ADMIN_PROJECT = "c7-projet-admin";
+    public static final String ADMIN_PROJECT = "c7-project-admin";
     public static final String ADMIN_INFRASTRUCTURE = "c7-infra";
 
     private static boolean seeded;
 
     /**
-     * Deux locataires, un utilisateur administrateur de chacun ({@code sub-a}, {@code sub-b}), une
-     * utilisatrice de A SANS aucune affectation ({@code sub-c}), un projet chacun ; et, dans le
-     * locataire plateforme {@value #ADMIN_TENANT}, un projet et une infrastructure privee. Ecrit en SQL, pas
-     * par l'API : creer un locataire par l'API cree un realm Keycloak, que ces tests n'ont pas.
-     * Sur une base migree ({@link #migrate()} ou un contexte complet deja demarre), une seule fois
-     * par JVM ; idempotent sur une base qui l'a deja ({@code on conflict do nothing}).
+     * Two tenants, an administrator user for each ({@code sub-a}, {@code sub-b}), a
+     * user of A WITHOUT any assignment ({@code sub-c}), one project each; and, in the
+     * platform tenant {@value #ADMIN_TENANT}, a project and a private infrastructure. Written in SQL, not
+     * through the API: creating a tenant through the API creates a Keycloak realm, which these tests do not have.
+     * On a migrated database ({@link #migrate()} or a full context already started), only once
+     * per JVM; idempotent on a database that already has it ({@code on conflict do nothing}).
      */
     public static synchronized void seedTwoTenants() {
         if (seeded) {
@@ -362,51 +363,51 @@ public final class FullContext {
         }
         sql(
                 "insert into s_tenant.tenant(id, type, name, realm, sku, email, description, metadata, created, updated) values "
-                        + "('" + TENANT_A + "', 'standard', 'Locataire A', '" + REALM_A + "', 'free', 'a@graal.test', 'A', '{}', now(), now()), "
-                        + "('" + TENANT_B + "', 'standard', 'Locataire B', '" + REALM_B + "', 'free', 'b@graal.test', 'B', '{}', now(), now()) "
+                        + "('" + TENANT_A + "', 'standard', 'Tenant A', '" + REALM_A + "', 'free', 'a@graal.test', 'A', '{}', now(), now()), "
+                        + "('" + TENANT_B + "', 'standard', 'Tenant B', '" + REALM_B + "', 'free', 'b@graal.test', 'B', '{}', now(), now()) "
                         + "on conflict do nothing",
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
                         + "('c7-user-a', '" + TENANT_A + "', 'sub-a', 'alice', '***************', 'alice@graal.test', false, now(), now()), "
                         + "('c7-user-b', '" + TENANT_B + "', 'sub-b', 'bob', '***************', 'bob@graal.test', false, now(), now()), "
-                        // Carole : utilisatrice du locataire A, SANS aucune affectation.
+                        // Carole: user of tenant A, WITHOUT any assignment.
                         + "('c7-user-c', '" + TENANT_A + "', 'sub-c', 'carole', '***************', 'carole@graal.test', false, now(), now()) "
                         + "on conflict do nothing",
-                // Tenant Administrator (CommonRoles.TENANT_ADMINISTRATOR) de SON locataire, et de lui seul.
+                // Tenant Administrator (CommonRoles.TENANT_ADMINISTRATOR) of THEIR tenant, and of it alone.
                 "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
                         + "('c7-ra-a', '" + TENANT_A + "', '0000-0000-0000-0001', 'c7-user-a', 'user', '" + TENANT_A + "', 'tenant', now(), now()), "
                         + "('c7-ra-b', '" + TENANT_B + "', '0000-0000-0000-0001', 'c7-user-b', 'user', '" + TENANT_B + "', 'tenant', now(), now()) "
                         + "on conflict do nothing",
                 "insert into s_system.project(id, tenant_id, name, description, scope, created, updated, locked, favorite, badge, owner) values "
-                        + "('c7-projet-a', '" + TENANT_A + "', 'Projet A', 'le projet du locataire A', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-a'), "
-                        + "('c7-projet-b', '" + TENANT_B + "', 'Projet B', 'le projet du locataire B', 'user', now(), now(), false, false, '#0b0b0b', 'c7-user-b'), "
-                        // Le projet du locataire PLATEFORME : celui que la matrice des drapeaux
-                        // interroge avec le jeton platform-admin (banniere, stockage de projets).
-                        + "('" + ADMIN_PROJECT + "', '" + ADMIN_TENANT + "', 'Projet plateforme', 'le projet de graal-admin', 'user', now(), now(), false, false, '#0c0c0c', 'c7-admin') "
+                        + "('c7-project-a', '" + TENANT_A + "', 'Project A', 'the project of tenant A', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-a'), "
+                        + "('c7-project-b', '" + TENANT_B + "', 'Project B', 'the project of tenant B', 'user', now(), now(), false, false, '#0b0b0b', 'c7-user-b'), "
+                        // The project of the PLATFORM tenant: the one the flag matrix
+                        // queries with the platform-admin token (banner, project storage).
+                        + "('" + ADMIN_PROJECT + "', '" + ADMIN_TENANT + "', 'Platform project', 'the project of graal-admin', 'user', now(), now(), false, false, '#0c0c0c', 'c7-admin') "
                         + "on conflict do nothing",
-                // Une infrastructure PRIVEE de graal-admin : la matrice y lit la capacite
-                // (baremetal-k8s) et les IP publiques (public-ips). Aucune n'est seedee par Liquibase.
-                // Cible « admin », PAS « kubernetes » : le RunEventWatcher surveille toute
-                // infrastructure Kubernetes, et un client sans kubeconfig lirait celui du poste —
-                // un cluster reel. Une cible admin n'est surveillee par personne.
+                // A PRIVATE infrastructure of graal-admin: the matrix reads capacity there
+                // (baremetal-k8s) and the public IPs (public-ips). None is seeded by Liquibase.
+                // "admin" target, NOT "kubernetes": the RunEventWatcher watches every
+                // Kubernetes infrastructure, and a client without kubeconfig would read the workstation's —
+                // a real cluster. An admin target is watched by nobody.
                 "insert into s_system.infrastructure(id, tenant_id, type, location, country, name, description, target, labels, "
                         + "created, updated, allowed_instance_types, metadata, locked) values "
-                        + "('" + ADMIN_INFRASTRUCTURE + "', '" + ADMIN_TENANT + "', 'private', 'eu-west-3', 'FR', 'Infrastructure C7', "
-                        + "'celle de la matrice des drapeaux', '{\"type\":\"admin\"}', '{}', now(), now(), '[]', '{}', false) "
+                        + "('" + ADMIN_INFRASTRUCTURE + "', '" + ADMIN_TENANT + "', 'private', 'eu-west-3', 'FR', 'C7 infrastructure', "
+                        + "'the one of the flag matrix', '{\"type\":\"admin\"}', '{}', now(), now(), '[]', '{}', false) "
                         + "on conflict do nothing",
-                // Une IDENTITE du locataire A : cible de la route de rotation (rotateIdentitySecret).
+                // An IDENTITY of tenant A: target of the rotation route (rotateIdentitySecret).
                 "insert into s_iam.identity(id, tenant_id, type, name, description, secret, created, updated, labels, metadata, locked) values "
-                        + "('" + IDENTITY_A + "', '" + TENANT_A + "', 'internal', 'runner A', 'identite de test', "
-                        + "'secret-initial-de-test', now(), now(), '{}', '{}', false) "
+                        + "('" + IDENTITY_A + "', '" + TENANT_A + "', 'internal', 'runner A', 'test identity', "
+                        + "'initial-test-secret', now(), now(), '{}', '{}', false) "
                         + "on conflict do nothing");
         seeded = true;
     }
 
-    /** Nombre de telechargements du JWKS : preuve que la signature est verifiee par le vrai chemin. */
+    /** Number of JWKS downloads: proof that the signature is checked through the real path. */
     public static int jwksCalls() {
         return JWKS_CALLS.get();
     }
 
-    /** Execute du SQL sur la base du contexte (donnees de test : locataires, utilisateurs, roles). */
+    /** Executes SQL on the context database (test data: tenants, users, roles). */
     public static void sql(String... statements) {
         start();
         try (Connection connection = DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -419,13 +420,13 @@ public final class FullContext {
         }
     }
 
-    /** Une connexion JDBC à la base du contexte, que l'appelant garde ouverte (tenir un verrou, par exemple). */
+    /** A JDBC connection to the context database, which the caller keeps open (to hold a lock, for example). */
     public static Connection connection() throws SQLException {
         start();
         return DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
     }
 
-    /** Lit une valeur texte (première colonne, première ligne) sur la base du contexte. */
+    /** Reads a text value (first column, first row) on the context database. */
     public static String queryString(String sql) {
         start();
         try (Connection connection = DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -437,21 +438,21 @@ public final class FullContext {
         }
     }
 
-    /** Un jeton d'UTILISATEUR de la console ({@code azp} = {@value #UI_CLIENT}) dans {@code realm}. */
+    /** A console USER token ({@code azp} = {@value #UI_CLIENT}) in {@code realm}. */
     public static String userToken(String realm, String subject) {
         return token(realm, subject, UI_CLIENT, Map.of());
     }
 
-    /** Un jeton MACHINE ({@code client_credentials}) : ni {@code user}, ni {@code azp} de la console. */
+    /** A MACHINE token ({@code client_credentials}): neither {@code user}, nor the console's {@code azp}. */
     public static String clientToken(String realm, String clientId) {
         return token(realm, "service-account-" + clientId, clientId, Map.of());
     }
 
     /**
-     * Le jeton machine du realm PLATEFORME ({@code admin}) portant le role realm
-     * {@code platform-admin} : le seul jeton client qui garde un blanc-seing
-     * ({@code AbstractRbacService#isInternalPlatformToken}). A presenter avec
-     * {@code X-Tenant: graal-admin}, le locataire plateforme du seed.
+     * The machine token of the PLATFORM realm ({@code admin}) carrying the realm role
+     * {@code platform-admin}: the only client token that keeps a blank check
+     * ({@code AbstractRbacService#isInternalPlatformToken}). To be presented with
+     * {@code X-Tenant: graal-admin}, the platform tenant of the seed.
      */
     public static String platformAdminToken() {
         return token("admin", "service-account-graal-internal", "graal-internal",
@@ -477,7 +478,7 @@ public final class FullContext {
             jwt.sign(new RSASSASigner(key));
             return jwt.serialize();
         } catch (Exception e) {
-            throw new IllegalStateException("signature du jeton de test", e);
+            throw new IllegalStateException("signing of the test token", e);
         }
     }
 }

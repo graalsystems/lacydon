@@ -36,7 +36,7 @@ class ScheduleTargetTest {
     }
 
     @Test
-    @DisplayName("poser une infrastructure qu'on ne lit pas est refusé en 400 qui la nomme ; la lire suffit")
+    @DisplayName("setting an infrastructure one cannot read is refused with a 400 that names it; reading it is enough")
     void infrastructure() {
         when(this.rbac.hasPermission(any(), eq(Scope.of(CommonActions.INFRASTRUCTURE, "inf_b", CommonActions.INFRASTRUCTURE_READ)))).thenReturn(Mono.just(false));
         when(this.rbac.hasPermission(any(), eq(Scope.of(CommonActions.INFRASTRUCTURE, "inf_a", CommonActions.INFRASTRUCTURE_READ)))).thenReturn(Mono.just(true));
@@ -48,7 +48,7 @@ class ScheduleTargetTest {
     }
 
     @Test
-    @DisplayName("un device se lit de même ; une cible inchangée ou un lancement manuel ne demandent rien")
+    @DisplayName("a device is read likewise; an unchanged target or a manual launch require nothing")
     void deviceUnchangedAndManual() {
         when(this.rbac.hasPermission(any(), eq(Scope.of(CommonActions.DEVICE, "dev_a", CommonActions.DEVICE_READ)))).thenReturn(Mono.just(false));
         StepVerifier.create(ScheduleTarget.check(this.rbac, this.tenant, null, cron(null, "dev_a"), StandardErrorCodes.JOB_INVALID))

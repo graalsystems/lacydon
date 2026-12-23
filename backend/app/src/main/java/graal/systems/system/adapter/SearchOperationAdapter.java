@@ -18,16 +18,16 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * La recherche globale. Depuis l'ADR 0043, elle lit les tables SOURCES (PostgreSQL plein texte) : il
- * n'y a plus d'index à tenir, et les écritures ({@code save}, {@code update}, {@code delete},
- * {@code indexAll}), que les gestionnaires appellent en effet de bord, ne font rien.
+ * The global search. Since ADR 0043, it reads the SOURCE tables (PostgreSQL full text): there
+ * is no longer an index to maintain, and the writes ({@code save}, {@code update}, {@code delete},
+ * {@code indexAll}), which the managers call as a side effect, do nothing.
  */
 public interface SearchOperationAdapter {
 
     /**
-     * Les objets du locataire dont le nom ou la description répond à {@code query}, du plus pertinent
-     * au moins pertinent, {@code limit} au plus. AUCUN filtre de droit ici : c'est au domaine
-     * ({@code SearchManager}) de retirer ce que l'appelant ne peut pas lire.
+     * The tenant's objects whose name or description matches {@code query}, from most relevant
+     * to least relevant, {@code limit} at most. NO permission filter here: it is up to the domain
+     * ({@code SearchManager}) to remove what the caller cannot read.
      */
     Flux<SearchHit> findByQuery(Tenant tenant, String query, int limit);
 

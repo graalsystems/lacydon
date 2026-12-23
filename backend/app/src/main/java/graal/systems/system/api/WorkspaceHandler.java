@@ -95,14 +95,17 @@ public class WorkspaceHandler {
                                 ));
     }
 
-    /** {@code POST /workspaces/{id}/start} (dette 58) : 202, le pod démarre en arrière-plan ; 404 si l'espace n'existe pas. */
+    /**
+     * {@code POST /workspaces/{id}/start} (debt 58): 202, the pod starts in the background; 404 if the workspace
+     * does not exist.
+     */
     public Mono<ServerResponse> startWorkspace(ServerRequest request) {
         String workspaceId = request.pathVariable("workspace_id");
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant -> accepted(this.workspaceManagerInputPort.startWorkspace(tenant, workspaceId), workspaceId));
     }
 
-    /** {@code POST /workspaces/{id}/stop} (dette 58) : 202, le pod s'arrête ; ses fichiers restent. */
+    /** {@code POST /workspaces/{id}/stop} (debt 58): 202, the pod stops; its files remain. */
     public Mono<ServerResponse> stopWorkspace(ServerRequest request) {
         String workspaceId = request.pathVariable("workspace_id");
         return this.tenantWebArgumentResolver.getTenant(request)
@@ -140,9 +143,9 @@ public class WorkspaceHandler {
     }
 
     /**
-     * Déposer un fichier dans un espace, c'est écrire dans l'environnement où son propriétaire exécute
-     * du code : même droit que l'ouvrir (ADR 0028, {@code /workspace/edit} sur l'espace ou
-     * {@code /project/edit} sur son projet), jamais la seule lecture (dette 41, fermée le 2026-10-16).
+     * Uploading a file into a workspace means writing into the environment where its owner executes
+     * code: same permission as opening it (ADR 0028, {@code /workspace/edit} on the workspace or
+     * {@code /project/edit} on its project), never read alone (debt 41, closed on 2026-10-16).
      */
     public Mono<ServerResponse> uploadFile(ServerRequest request) {
         String workspaceId = request.pathVariable("workspace_id");

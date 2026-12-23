@@ -9,8 +9,8 @@ import {
 } from './catalog-api';
 import { catalogSearch, defaultCatalogTab, resolveCatalogTab, tabsFor } from './catalog-tabs';
 
-describe('onglets du catalogue', () => {
-  it('une table a les huit onglets du standard, Vue d’ensemble par défaut', () => {
+describe('catalog tabs', () => {
+  it('a table has the eight standard tabs, “Vue d’ensemble” by default', () => {
     expect(tabsFor('table')).toEqual([
       'overview',
       'schema',
@@ -26,7 +26,7 @@ describe('onglets du catalogue', () => {
     expect(tabsFor('field')).toEqual(['summary', 'definition']);
   });
 
-  it('les anciens liens d’une table tombent sur leurs successeurs', () => {
+  it('old links of a table land on their successors', () => {
     expect(resolveCatalogTab('table', 'content')).toBe('schema');
     expect(resolveCatalogTab('table', 'summary')).toBe('overview');
     expect(resolveCatalogTab('database', 'preview')).toBe('content');
@@ -36,22 +36,22 @@ describe('onglets du catalogue', () => {
   });
 });
 
-describe('recherche du catalogue', () => {
-  it('l’URL porte chaque critère, une valeur vide est retirée', () => {
+describe('catalog search', () => {
+  it('the URL carries each criterion, an empty value is removed', () => {
     expect(
       parseCatalogSearch({
         search: ' conso ',
         column: '',
         tag: 'energie',
         include_dropped: 'true',
-        autre: 'x',
+        otherValue: 'x',
       }),
     ).toEqual({ search: 'conso', tag: 'energie', include_dropped: true });
     expect(hasSearchCriteria({})).toBe(false);
     expect(hasSearchCriteria({ certification: 'certified' })).toBe(true);
   });
 
-  it('seuls les critères posés partent au serveur', () => {
+  it('only the set criteria are sent to the server', () => {
     expect(searchQueryParams({ search: 'conso', owner: 'user:u1', include_dropped: true })).toEqual({
       search: 'conso',
       owner: 'user:u1',
@@ -59,7 +59,7 @@ describe('recherche du catalogue', () => {
     });
   });
 
-  it('un principal se lit et s’écrit en user:<id> / group:<id>', () => {
+  it('a principal is read and written as user:<id> / group:<id>', () => {
     expect(parsePrincipal('group:grp_dsi')).toEqual({ type: 'group', id: 'grp_dsi' });
     expect(parsePrincipal('none')).toBeUndefined();
     expect(principalKey({ type: 'user', id: 'u1' })).toBe('user:u1');

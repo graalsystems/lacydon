@@ -3,9 +3,9 @@ import { apiFetch } from '@graal/api';
 import type { ContractMetric } from '@/api/contract';
 
 /**
- * Séries d'usage CPU et mémoire (ADR 0053) : relevées par graal-api sur l'API `metrics.k8s.io`
- * toutes les 30 s, sommées sur les pods du périmètre. `cpu` en cœurs, `memory` en Mio. Les séries
- * disque et réseau du legacy ne sont plus servies (400).
+ * CPU and memory usage series (ADR 0053): read by graal-api from the `metrics.k8s.io` API
+ * every 30 s, summed over the pods of the scope. `cpu` in cores, `memory` in MiB. The legacy disk
+ * and network series are no longer served (400).
  */
 export const USAGE_METRICS = ['cpu', 'memory'] as const;
 export type UsageMetric = (typeof USAGE_METRICS)[number];
@@ -34,7 +34,7 @@ export const getUsage = (
   signal?: AbortSignal,
 ) => apiFetch<ContractMetric[]>({ url: usageUrl(scope), method: 'GET', params, signal });
 
-/** La fenêtre d'une lecture : la dernière heure par défaut, arrondie à la minute pour le cache. */
+/** The window of a read: the last hour by default, rounded to the minute for the cache. */
 export function lastWindow(now: Date, minutes = 60): { from: string; to: string } {
   const to = new Date(Math.ceil(now.getTime() / 60_000) * 60_000);
   return { from: new Date(to.getTime() - minutes * 60_000).toISOString(), to: to.toISOString() };

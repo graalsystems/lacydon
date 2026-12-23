@@ -6,9 +6,9 @@ import { cellText } from './warehouses/sql-query';
 type Row = { index: number; cells: unknown[] };
 
 /**
- * Des lignes rendues par le serveur (aperçu d'une connexion, d'une étape low-code) : colonnes
- * construites depuis la réponse, tableau par `ResourceListPage` comme le résultat d'une requête SQL
- * (`sql-query-page.tsx`) — aucune grille écrite à la main. Pagination en mémoire.
+ * Rows returned by the server (preview of a connection, of a low-code step): columns
+ * built from the response, table through `ResourceListPage` like the result of a SQL query
+ * (`sql-query-page.tsx`) — no hand-written grid. Pagination in memory.
  */
 export function ResultGrid({
   title,

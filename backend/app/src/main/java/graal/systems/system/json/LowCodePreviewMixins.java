@@ -12,7 +12,7 @@ package graal.systems.system.json;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** Formes de l'aperçu au contrat (lot L07) : snake_case. */
+/** Shapes of the preview in the contract (lot L07): snake_case. */
 public final class LowCodePreviewMixins {
 
     private LowCodePreviewMixins() {

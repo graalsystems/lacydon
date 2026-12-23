@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Étape « pipeline dlt réel » de smoke.sh et de smoke-local.sh (lu sur l'entrée standard).
+# "Real dlt pipeline" step of smoke.sh and smoke-local.sh (read from standard input).
 import dlt
 from dlt.destinations import filesystem
 

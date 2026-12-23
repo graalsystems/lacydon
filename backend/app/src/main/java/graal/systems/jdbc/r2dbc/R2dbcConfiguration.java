@@ -39,11 +39,11 @@ public class R2dbcConfiguration extends AbstractR2dbcConfiguration {
     private final R2dbcProperties properties;
 
     /**
-     * S1 : {@code ConnectionFactoryBuilder.of(R2dbcProperties, Supplier)} n'existe plus en Boot 4 ;
-     * l'assemblage depuis les propriétés est passé dans une classe de visibilité paquet
-     * ({@code ConnectionFactoryOptionsInitializer}). On repart donc de l'URL, qui est le seul
-     * réglage réellement utilisé par les {@code platform-*.yml} du projet, en y ajoutant
-     * l'identifiant et le mot de passe (celui-ci vient d'Infisical, {@code POSTGRES_PASSWORD}).
+     * S1: {@code ConnectionFactoryBuilder.of(R2dbcProperties, Supplier)} no longer exists in Boot 4;
+     * the assembly from properties moved into a package-private class
+     * ({@code ConnectionFactoryOptionsInitializer}). So we start again from the URL, which is the only
+     * setting actually used by the project's {@code platform-*.yml}, adding to it
+     * the user name and password (the latter comes from Infisical, {@code POSTGRES_PASSWORD}).
      */
     @org.springframework.beans.factory.annotation.Value("${graal.db.statement-timeout:30s}")
     private String statementTimeout = "30s";
@@ -52,22 +52,23 @@ public class R2dbcConfiguration extends AbstractR2dbcConfiguration {
     private String lockTimeout = "5s";
 
     /**
-     * Un VRAI pool (2026-10-03). Jusque-là, cette méthode rendait la fabrique nue de l'URL
-     * ({@code r2dbc:postgresql://…}) : AUCUN pool — une connexion (TLS compris face à Spilo) par
-     * opération, sans plafond — et, l'autoconfiguration de Boot étant court-circuitée par ce bean,
-     * {@code spring.r2dbc.pool.*} comme les {@code ConnectionFactoryOptionsBuilderCustomizer} étaient
-     * ignorés en silence. Désormais :
+     * A REAL pool (2026-10-03). Until then, this method returned the bare factory of the URL
+     * ({@code r2dbc:postgresql://…}): NO pool — one connection (TLS included against Spilo) per
+     * operation, without a ceiling — and, Boot's autoconfiguration being bypassed by this bean,
+     * {@code spring.r2dbc.pool.*} as well as the {@code ConnectionFactoryOptionsBuilderCustomizer}s were
+     * silently ignored. Now:
      * <ul>
-     *   <li>{@code ConnectionPool} réglé par {@code spring.r2dbc.pool.*} (délai d'acquisition : 503 au-delà) ;</li>
-     *   <li>options de démarrage de session : {@code TimeZone=UTC} (ADR 0031), {@code statement_timeout}
-     *       et {@code lock_timeout} ({@code graal.db.*}) — une requête bloquée par un verrou échoue au lieu
-     *       d'attendre sans limite en gardant sa connexion.</li>
+     *   <li>{@code ConnectionPool} configured by {@code spring.r2dbc.pool.*} (acquisition timeout: 503 beyond
+     *   it);</li>
+     *   <li>session startup options: {@code TimeZone=UTC} (ADR 0031), {@code statement_timeout}
+     *       and {@code lock_timeout} ({@code graal.db.*}) — a query blocked by a lock fails instead
+     *       of waiting without limit while holding its connection.</li>
      * </ul>
      */
-    // Type de retour EXACT (covariant) : l'AOT de Spring pose l'indice de réflexion de la méthode de
-    // destruction sur le type DÉCLARÉ du bean. Déclaré `ConnectionFactory`, le binaire natif ne trouvait
-    // pas `dispose` et refusait de démarrer (« Could not find a destroy method named 'dispose' »,
-    // 2026-11-06, ADR 0107 « Natif »).
+    // EXACT (covariant) return type: Spring AOT puts the reflection hint of the destroy
+    // method on the DECLARED type of the bean. Declared as `ConnectionFactory`, the native binary did not find
+    // `dispose` and refused to start ("Could not find a destroy method named 'dispose'",
+    // 2026-11-06, ADR 0107 "Native").
     @Bean(destroyMethod = "dispose")
     @Override
     public io.r2dbc.pool.ConnectionPool connectionFactory() {
@@ -106,38 +107,38 @@ public class R2dbcConfiguration extends AbstractR2dbcConfiguration {
         if (StringUtils.hasText(pool.getValidationQuery())) {
             configuration.validationQuery(pool.getValidationQuery());
         }
-        // Défense en profondeur (2026-10-15) : une connexion ne sort ni ne rentre au pool dans une
-        // transaction. La cause connue est fermée par CancelSafeR2dbcTransactionManager ; ceci rattrape
-        // toute autre fuite au lieu d'empoisonner les requêtes suivantes (25P02).
-        configuration.postAllocate(connection -> endLeakedTransaction(connection, "à la sortie du pool"));
-        configuration.preRelease(connection -> endLeakedTransaction(connection, "au retour au pool"));
+        // Defense in depth (2026-10-15): a connection neither leaves nor returns to the pool inside a
+        // transaction. The known cause is closed by CancelSafeR2dbcTransactionManager; this catches
+        // any other leak instead of poisoning the following queries (25P02).
+        configuration.postAllocate(connection -> endLeakedTransaction(connection, "on leaving the pool"));
+        configuration.preRelease(connection -> endLeakedTransaction(connection, "on return to the pool"));
         return new io.r2dbc.pool.ConnectionPool(configuration.build());
     }
 
     /**
-     * Termine ({@code ROLLBACK}) une transaction qu'une connexion porte encore en entrant ou en sortant du
-     * pool, avec un WARN : c'est un défaut de l'appelant précédent (2026-10-15, `fix/connexion-transaction-avortee`).
+     * Ends ({@code ROLLBACK}) a transaction that a connection still carries when entering or leaving the
+     * pool, with a WARN: it is a defect of the previous caller (2026-10-15, `fix/connexion-transaction-avortee`).
      *
-     * <p>Sans cela, la transaction fuyante passait à l'emprunteur suivant : ses instructions
-     * s'exécutaient dedans (jamais validées en auto-commit, refusées en lecture seule), et dès que l'une
-     * échouait, chaque requête servie par la connexion tombait en {@code 25P02 current transaction is
-     * aborted} dès sa première instruction. {@code PooledConnection} ne rattrape que les transactions
-     * ouvertes par SON {@code beginTransaction} et rendues par SON {@code close} — pas une connexion rendue
-     * au pool par l'annulation d'une acquisition (voir {@link CancelSafeR2dbcTransactionManager}).</p>
+     * <p>Without this, the leaking transaction was passed to the next borrower: its statements ran
+     * inside it (never committed in auto-commit, refused in read-only), and as soon as one of them
+     * failed, every request served by the connection fell into {@code 25P02 current transaction is
+     * aborted} from its first statement. {@code PooledConnection} only catches up transactions
+     * opened by ITS {@code beginTransaction} and released by ITS {@code close} — not a connection returned
+     * to the pool by the cancellation of an acquisition (see {@link CancelSafeR2dbcTransactionManager}).</p>
      *
-     * <p>L'état est celui du dernier {@code ReadyForQuery} reçu par le pilote : aucun aller-retour vers la base
-     * pour une connexion saine.</p>
+     * <p>The state is that of the last {@code ReadyForQuery} received by the driver: no round trip to the
+     * database for a healthy connection.</p>
      */
     static org.reactivestreams.Publisher<Void> endLeakedTransaction(io.r2dbc.spi.Connection connection, String moment) {
         if (connection.isAutoCommit()) {
             return reactor.core.publisher.Mono.empty();
         }
         org.slf4j.LoggerFactory.getLogger(R2dbcConfiguration.class)
-                .warn("Connexion R2DBC dans une transaction {} : ROLLBACK (une transaction a fui de la requête précédente)", moment);
+                .warn("R2DBC connection in a transaction {}: ROLLBACK (a transaction leaked from the previous request)", moment);
         return connection.rollbackTransaction();
     }
 
-    /** Les paramètres de démarrage d'une session R2DBC de graal-api. */
+    /** The startup parameters of a graal-api R2DBC session. */
     static java.util.Map<String, String> sessionOptions(String statementTimeout, String lockTimeout) {
         java.util.Map<String, String> options = new java.util.LinkedHashMap<>(graal.systems.jdbc.SessionTimeZone.R2DBC_OPTIONS);
         options.put("statement_timeout", statementTimeout);
@@ -169,8 +170,8 @@ public class R2dbcConfiguration extends AbstractR2dbcConfiguration {
 
     @Bean
     public ReactiveTransactionManager transactionManager(ConnectionFactory connectionFactory) {
-        // Pas le R2dbcTransactionManager nu : une annulation pendant son BEGIN rendait la connexion au
-        // pool dans une transaction ouverte (2026-10-15, voir la classe).
+        // Not the bare R2dbcTransactionManager: a cancellation during its BEGIN returned the connection to the
+        // pool inside an open transaction (2026-10-15, see the class).
         return new CancelSafeR2dbcTransactionManager(connectionFactory);
     }
 

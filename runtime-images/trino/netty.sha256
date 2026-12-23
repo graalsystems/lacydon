@@ -1,5 +1,5 @@
-# netty 4.2.18.Final (Maven Central, io.netty) — remplace les 4.2.16.Final des greffons de Trino 483.
-# sha256  artefact  classificateur (- = aucun). Relevé le 2026-10-05 ; sha1 publié par Maven Central vérifié.
+# netty 4.2.18.Final (Maven Central, io.netty) — replaces the 4.2.16.Final of the Trino 483 plugins.
+# sha256  artifact  classifier (- = none). Recorded on 2026-10-05; sha1 published by Maven Central checked.
 e27d429527d65e6eff0c3f3ed8badbf8af25ec47db682b748bab256feda8fb65  netty-all  -
 fdf236d2b76aa9710684401fdad7dff9dec56e43da5d39172c9a55ba5f14b360  netty-buffer  -
 439645eb5061f8f50fbf27afacce394e4cecc4d373e1f7a384837e4661d5f430  netty-codec  -

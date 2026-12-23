@@ -8,10 +8,11 @@ package graal.systems.billing;
  */
 
 /**
- * Le plafond CPU du namespace des runs, lu sur son ResourceQuota (ADR 0089, décision 4 : l'unité de l'abonnement est le
- * vCPU de ce quota). {@code status} vaut {@code ok} quand {@code hardVcpu} est connu, sinon la raison :
- * {@code forbidden} (graal-api n'a pas le droit de lire les ResourceQuota — geste d'infrastructure), {@code absent}
- * (aucun ResourceQuota CPU), {@code no_infrastructure}, {@code error}, {@code unavailable} (lecteur coupé).
+ * The CPU ceiling of the runs namespace, read from its ResourceQuota (ADR 0089, decision 4: the subscription
+ * unit is the
+ * vCPU of this quota). {@code status} is {@code ok} when {@code hardVcpu} is known, otherwise the reason:
+ * {@code forbidden} (graal-api is not allowed to read ResourceQuotas — an infrastructure action), {@code absent}
+ * (no CPU ResourceQuota), {@code no_infrastructure}, {@code error}, {@code unavailable} (reader turned off).
  */
 public record RunQuota(String namespace, String status, String key, Double hardVcpu, Double usedVcpu) {
 

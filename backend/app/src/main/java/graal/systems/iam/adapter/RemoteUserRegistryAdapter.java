@@ -37,26 +37,27 @@ public interface RemoteUserRegistryAdapter {
 
 
     /**
-     * ADR 0121 : un compte existant du realm dont le nom OU l'adresse est exactement celui-ci (comparaison sans
-     * casse), pour l'adopter au lieu d'en créer un double. Vide si aucun, ou si plusieurs comptes se partagent ces
-     * valeurs (l'adoption serait un pari).
+     * ADR 0121: an existing realm account whose name OR address is exactly this one (case-insensitive
+     * comparison), to adopt it instead of creating a duplicate. Empty if none, or if several accounts share these
+     * values (adoption would be a gamble).
      */
     Mono<User> findUserByUsernameOrEmail(Tenant tenant, String username, String email);
 
     /**
-     * ADR 0121 : un compte du realm SANS mot de passe, adresse vérifiée, actif ou non. Il ne s'ouvre que par un
-     * fournisseur lié ({@link #linkFederatedIdentity}). Rend l'utilisateur avec son {@code remoteUserId}.
+     * ADR 0121: a realm account WITHOUT a password, address verified, active or not. It is only opened through a
+     * linked provider ({@link #linkFederatedIdentity}). Returns the user with their {@code remoteUserId}.
      */
     Mono<User> createProvisionedUser(Tenant tenant, User user, boolean enabled);
 
-    /** Active ou désactive le compte du realm (une personne désactivée dans l'annuaire ne se connecte plus). */
+    /** Enables or disables the realm account (a person disabled in the directory no longer logs in). */
     Mono<Void> setEnabled(Tenant tenant, String remoteUserId, boolean enabled);
 
-    /** Les liens fédérés du compte. */
+    /** The federated links of the account. */
     Flux<FederatedIdentityLink> findFederatedIdentities(Tenant tenant, String remoteUserId);
 
     /**
-     * Lie le compte à une identité d'un fournisseur courtier. Une identité déjà liée à un AUTRE compte du realm :
+     * Links the account to an identity of a brokered provider. An identity already linked to ANOTHER account of the
+     * realm:
      * {@code ConflictException} {@code FEDERATED_IDENTITY_TAKEN}.
      */
     Mono<Void> linkFederatedIdentity(Tenant tenant, String remoteUserId, FederatedIdentityLink link);

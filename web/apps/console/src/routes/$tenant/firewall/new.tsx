@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { FirewallRuleCreatePage } from '@/features/admin/firewall/firewall-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouvelle règle de pare-feu (porting README #21). */
+/** New firewall rule (porting README #21). */
 export const Route = createFileRoute('/$tenant/firewall/new')({ component: NewFirewallRuleRoute });
 
 function NewFirewallRuleRoute() {

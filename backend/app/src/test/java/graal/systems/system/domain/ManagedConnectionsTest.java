@@ -44,16 +44,16 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * ADR 0108, point B du retour de Vincent du 2026-11-04 : chaque ressource de données GÉRÉE rattachée à un projet a UNE
- * connexion de la plateforme, liée dans les deux sens ; sans projet, aucune ; changement de projet, elle suit ;
- * suppression, elle part avec son secret ; le rattrapage est idempotent.
+ * ADR 0108, point B of Vincent's feedback of 2026-11-04: every MANAGED data resource attached to a project has ONE
+ * platform connection, linked in both directions; without a project, none; on a project change, it follows;
+ * on deletion, it goes with its secret; the backfill is idempotent.
  */
 class ManagedConnectionsTest {
 
     static final String PROJECT = "a9607088-d68f-4f78-b2ae-521453a0a8bd";
     static final String DW = "4c699448-0000-4000-8000-000000000001";
 
-    /** Le stockage des connexions, en mémoire, avec la contrainte d'unicité des index partiels. */
+    /** The connections storage, in memory, with the uniqueness constraint of the partial indexes. */
     static final class Connections implements DataConnectionRepositoryAdapter {
         final List<DataConnection> rows = new CopyOnWriteArrayList<>();
 
@@ -118,7 +118,7 @@ class ManagedConnectionsTest {
     private final Map<String, Secret> vault = new HashMap<>();
     private final List<String> deletedSecrets = new ArrayList<>();
     private final java.util.concurrent.atomic.AtomicInteger sequence = new java.util.concurrent.atomic.AtomicInteger();
-    private final Tenant tenant = tenant("operateur");
+    private final Tenant tenant = tenant("operator");
     private ManagedConnections managed;
 
     static Tenant tenant(String id) {
@@ -178,7 +178,7 @@ class ManagedConnectionsTest {
     }
 
     @Test
-    @DisplayName("entrepôt GÉRÉ créé dans un projet : une connexion de la plateforme, liée, avec SON secret scellé et lié à la destination")
+    @DisplayName("MANAGED warehouse created in a project: a platform connection, linked, with ITS sealed secret bound to the destination")
     void aManagedWarehouseGetsItsConnection() {
         DataConnection c = this.managed.ensure(this.tenant, postgres(PROJECT)).block();
 
@@ -190,7 +190,7 @@ class ManagedConnectionsTest {
         assertThat(c.getHost()).isEqualTo("dw-4c699448e00e156235946ff42585ece5a7602adb.graal-c360.svc");
         assertThat(c.getPort()).isEqualTo(5432);
         assertThat(c.getDatabase()).isEqualTo("analytics");
-        assertThat(c.getUsername()).as("le compte en LECTURE SEULE, jamais le superutilisateur").isEqualTo("graal_ro");
+        assertThat(c.getUsername()).as("the READ-ONLY account, never the superuser").isEqualTo("graal_ro");
         assertThat(c.getSecretId()).isNotEqualTo("dw-secret").isNotNull();
         Secret companion = this.vault.get(c.getSecretId());
         assertThat(companion.getData()).isEqualTo(this.vault.get("dw-secret").getData());
@@ -198,11 +198,11 @@ class ManagedConnectionsTest {
                 .containsEntry(LowCodeCredentials.PROJECT_LABEL, PROJECT)
                 .containsEntry(LowCodeCredentials.SECRET_HOST_LABEL, "dw-4c699448e00e156235946ff42585ece5a7602adb.graal-c360.svc:5432")
                 .containsEntry(ManagedConnections.CONNECTION_LABEL, c.getId());
-        assertThat(this.managed.connectionIdOf(this.tenant, ManagedResource.DATAWAREHOUSE, DW).block()).as("la ressource dit sa connexion").isEqualTo(c.getId());
+        assertThat(this.managed.connectionIdOf(this.tenant, ManagedResource.DATAWAREHOUSE, DW).block()).as("the resource names its connection").isEqualTo(c.getId());
     }
 
     @Test
-    @DisplayName("idempotent : un second appel (rattrapage, seconde réplique) ne crée ni ligne ni secret")
+    @DisplayName("idempotent: a second call (backfill, second replica) creates neither row nor secret")
     void ensureIsIdempotent() {
         DataConnection first = this.managed.ensure(this.tenant, postgres(PROJECT)).block();
         DataConnection second = this.managed.ensure(this.tenant, postgres(PROJECT)).block();
@@ -212,10 +212,10 @@ class ManagedConnectionsTest {
     }
 
     @Test
-    @DisplayName("course : l'index unique refuse la seconde ligne, son secret part, la première est rendue")
+    @DisplayName("race: the unique index refuses the second row, its secret goes, the first one is returned")
     void aConcurrentCreationKeepsOneRow() {
         DataConnection first = this.managed.ensure(this.tenant, postgres(PROJECT)).block();
-        // La création concurrente ne voit pas encore la ligne : elle tente d'insérer.
+        // The concurrent creation does not see the row yet: it tries to insert.
         DataConnectionRepositoryAdapter blind = Mockito.spy(this.connections);
         Mockito.doReturn(Flux.empty()).doCallRealMethod().when(blind).findConnectionsByResource(any(), eq(ManagedResource.DATAWAREHOUSE), eq(DW));
         ManagedConnections racing = new ManagedConnections(blind, this.secrets, this.clock,
@@ -229,14 +229,14 @@ class ManagedConnectionsTest {
     }
 
     @Test
-    @DisplayName("sans projet : aucune connexion ; détachée, elle part ; changée de projet, elle suit")
+    @DisplayName("without a project: no connection; detached, it goes; moved to another project, it follows")
     void theConnectionFollowsTheProject() {
         assertThat(this.managed.ensure(this.tenant, postgres(null)).block()).isNull();
         assertThat(this.connections.rows).isEmpty();
 
         DataConnection inFirst = this.managed.ensure(this.tenant, postgres(PROJECT)).block();
-        DataConnection inSecond = this.managed.ensure(this.tenant, postgres("autre-projet")).block();
-        assertThat(inSecond.getProjectId()).isEqualTo("autre-projet");
+        DataConnection inSecond = this.managed.ensure(this.tenant, postgres("other-project")).block();
+        assertThat(inSecond.getProjectId()).isEqualTo("other-project");
         assertThat(this.connections.rows).extracting(DataConnection::getId).containsExactly(inSecond.getId());
         assertThat(this.deletedSecrets).containsExactly(inFirst.getSecretId());
 
@@ -245,7 +245,7 @@ class ManagedConnectionsTest {
     }
 
     @Test
-    @DisplayName("la ressource part : sa connexion et le secret de celle-ci partent ; une connexion d'UTILISATEUR qui la désigne reste")
+    @DisplayName("the resource goes: its connection and that connection's secret go; a USER connection that designates it stays")
     void forgetRemovesThePlatformConnectionOnly() {
         DataConnection platform = this.managed.ensure(this.tenant, postgres(PROJECT)).block();
         DataConnection user = new DataConnection();
@@ -264,7 +264,7 @@ class ManagedConnectionsTest {
     }
 
     @Test
-    @DisplayName("ni externe, ni schéma de la plateforme : pas de connexion de la plateforme")
+    @DisplayName("neither external nor a platform schema: no platform connection")
     void unmanagedWarehousesGetNothing() {
         DataWarehouse external = postgres(PROJECT);
         external.setType("external");
@@ -276,7 +276,7 @@ class ManagedConnectionsTest {
     }
 
     @Test
-    @DisplayName("Trino dédié : type trino, hôte et port du coordinateur, compte en lecture seule")
+    @DisplayName("dedicated Trino: type trino, coordinator host and port, read-only account")
     void aDedicatedTrinoGetsATrinoConnection() {
         TrinoOptions o = new TrinoOptions();
         o.setHost("dw-abc.graal-c360.svc");
@@ -292,11 +292,11 @@ class ManagedConnectionsTest {
     }
 
     @Test
-    @DisplayName("flux Kafka et Pulsar gérés : leur adresse d'amorçage, pas de secret (le moteur n'en a pas)")
+    @DisplayName("managed Kafka and Pulsar streams: their bootstrap address, no secret (the engine has none)")
     void managedStreamsGetTheirBootstrapAddress() {
         Stream kafka = new Stream();
         kafka.setId("s-kafka");
-        kafka.setName("evenements");
+        kafka.setName("events");
         kafka.setType("managed");
         kafka.setOptions(new KafkaOptions());
         kafka.getLabels().put(LowCodeCredentials.PROJECT_LABEL, PROJECT);
@@ -321,17 +321,17 @@ class ManagedConnectionsTest {
     }
 
     @Test
-    @DisplayName("bucket GÉRÉ : une connexion s3 sur bucket_id ; un bucket S3 externe déclaré n'en reçoit pas")
+    @DisplayName("MANAGED bucket: an s3 connection on bucket_id; a declared external S3 bucket does not get one")
     void managedBucketsGetAnS3Connection() {
         Bucket bucket = new Bucket();
         bucket.setId("b-1");
-        bucket.setName("brut");
+        bucket.setName("raw");
         bucket.setUri(new ManagedS3Uri());
         bucket.getLabels().put(LowCodeCredentials.PROJECT_LABEL, PROJECT);
         DataConnection c = this.managed.ensure(this.tenant, bucket).block();
         assertThat(c.getType()).isEqualTo("s3");
         assertThat(c.getBucketId()).isEqualTo("b-1");
-        assertThat(c.getSecretId()).as("le bucket porte ses identifiants").isNull();
+        assertThat(c.getSecretId()).as("the bucket carries its credentials").isNull();
 
         Bucket external = new Bucket();
         external.setId("b-2");
@@ -341,12 +341,12 @@ class ManagedConnectionsTest {
     }
 
     @Test
-    @DisplayName("rattrapage : chaque locataire, chaque ressource gérée ; rejoué, il ne crée plus rien")
+    @DisplayName("backfill: every tenant, every managed resource; replayed, it creates nothing more")
     void reconcileIsIdempotent() {
         Mockito.when(this.tenants.findTenants()).thenReturn(Flux.just(this.tenant));
         Mockito.when(this.warehouses.findAllDataWarehouses(any())).thenAnswer(inv -> {
             DataWarehouse unattached = postgres(null);
-            unattached.setId("dw-sans-projet");
+            unattached.setId("dw-without-project");
             return Flux.just(postgres(PROJECT), unattached);
         });
         Mockito.when(this.streams.findAllStreams(any())).thenReturn(Flux.empty());
@@ -364,12 +364,12 @@ class ManagedConnectionsTest {
     }
 
     @Test
-    @DisplayName("magasin GÉRÉ (revue du 2026-11-14) : une connexion qui le désigne, SANS secret — ni le compte de lecture, ni le compte unique de Neo4j Community ne sont recopiés")
+    @DisplayName("MANAGED store (2026-11-14 review): a connection that designates it, WITHOUT a secret — neither the read account nor the single account of Neo4j Community is copied")
     void aManagedDataStoreConnectionCarriesNoSecret() {
         for (String engine : List.of("qdrant", "neo4j")) {
             DataStore d = new DataStore();
             d.setId("ds-" + engine);
-            d.setName("magasin " + engine);
+            d.setName("store " + engine);
             d.setEngine(engine);
             d.setProjectId(PROJECT);
             d.setOwner("vincent");
@@ -380,7 +380,7 @@ class ManagedConnectionsTest {
             assertThat(c).isNotNull();
             assertThat(c.getDataStoreId()).isEqualTo(d.getId());
             assertThat(c.getType()).isEqualTo(engine);
-            assertThat(c.getSecretId()).as("aucun secret lisible par /secret/read").isNull();
+            assertThat(c.getSecretId()).as("no secret readable through /secret/read").isNull();
         }
         Mockito.verify(this.secrets, Mockito.never()).findSecretById(any(), any());
         Mockito.verify(this.secrets, Mockito.never()).createSecret(any(), any());

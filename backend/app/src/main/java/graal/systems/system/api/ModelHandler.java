@@ -41,9 +41,10 @@ import static graal.systems.system.api.Constants.DATA_BLOBMETADATA;
 import static graal.systems.system.api.Constants.DATA_ERROR;
 
 /**
- * Le registre de modèles ({@code /models}, tag {@code model} du contrat), sur celui de MLflow (ADR 0042).
- * Les droits sont au gestionnaire ; ici l'ordre : la ressource est lue (sous le droit de LECTURE) AVANT
- * le corps, qui n'est donc jamais validé pour qui ne peut pas la voir ({@code RightBeforeValidationTest}).
+ * The model registry ({@code /models}, tag {@code model} of the contract), on top of MLflow's (ADR 0042).
+ * Permissions are the manager's business; here the order: the resource is read (under the READ permission)
+ * BEFORE the body, which is therefore never validated for someone who cannot see it
+ * ({@code RightBeforeValidationTest}).
  */
 @Slf4j
 @Component

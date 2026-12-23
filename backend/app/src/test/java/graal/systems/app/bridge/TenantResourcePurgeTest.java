@@ -40,7 +40,7 @@ import java.util.Optional;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
-/** 2026-11-03 : supprimer un locataire retire aussi ses ressources (client360 en laissait 49, retirées à la main). */
+/** 2026-11-03: deleting a tenant also removes its resources (client360 left 49 behind, removed by hand). */
 class TenantResourcePurgeTest {
 
     private final Tenant tenant = new Tenant();
@@ -119,7 +119,7 @@ class TenantResourcePurgeTest {
     }
 
     @Test
-    @DisplayName("tout part, dans l'ordre : workflows, jobs, entrepôts PURGÉS (volumes compris), connexions, projets, realms Kerberos déclarés (jamais la projection du KDC géré), KDC géré, secrets, infrastructures privées")
+    @DisplayName("everything goes, in order: workflows, jobs, warehouses PURGED (volumes included), connections, projects, declared Kerberos realms (never the projection of the managed KDC), managed KDC, secrets, private infrastructures")
     void removesEverythingInOrder() {
         StepVerifier.create(purge().purge(this.tenant)).verifyComplete();
 
@@ -131,7 +131,7 @@ class TenantResourcePurgeTest {
         order.verify(this.connections).deleteConnection(this.tenant, this.project, "c-1");
         order.verify(this.connections).deleteConnection(this.tenant, this.project, "c-2");
         order.verify(this.projects).deleteProjectById(this.tenant, "p-1");
-        // Revue sécurité de #941, n° 3 : TOUTES les identités du locataire, juste avant ses realms.
+        // Security review of #941, no. 3: ALL the tenant's identities, right before its realms.
         order.verify(this.realms).internalPurgeTenantIdentities(this.tenant);
         order.verify(this.realms).deleteRealm(this.tenant, "r-1");
         order.verify(this.kdcs).deleteKdc(this.tenant);
@@ -141,12 +141,12 @@ class TenantResourcePurgeTest {
     }
 
     @Test
-    @DisplayName("un objet qui refuse (projet verrouillé, entrepôt injoignable) n'arrête pas les autres")
+    @DisplayName("an object that refuses (locked project, unreachable warehouse) does not stop the others")
     void aFailureIsIsolated() {
-        Mockito.when(this.workflows.deleteWorkflowById(this.tenant, "w-1")).thenReturn(Mono.error(new IllegalStateException("refus")));
+        Mockito.when(this.workflows.deleteWorkflowById(this.tenant, "w-1")).thenReturn(Mono.error(new IllegalStateException("refusal")));
         Mockito.when(this.warehouses.findDataWarehouses(eq(this.tenant), any())).thenReturn(Mono.error(new IllegalStateException("base")));
         Mockito.when(this.projects.deleteProjectById(this.tenant, "p-1")).thenReturn(Mono.error(new IllegalStateException("PROJECT_LOCKED")));
-        Mockito.when(this.kdcs.deleteKdc(this.tenant)).thenReturn(Mono.error(new IllegalStateException("cluster injoignable")));
+        Mockito.when(this.kdcs.deleteKdc(this.tenant)).thenReturn(Mono.error(new IllegalStateException("cluster unreachable")));
         Mockito.when(this.realms.internalPurgeTenantIdentities(this.tenant)).thenReturn(Mono.error(new IllegalStateException("base")));
 
         StepVerifier.create(purge().purge(this.tenant)).verifyComplete();
@@ -159,7 +159,7 @@ class TenantResourcePurgeTest {
     }
 
     @Test
-    @DisplayName("contexte system coupé (aucun port) : la purge aboutit sans rien faire")
+    @DisplayName("system context disabled (no port): the purge completes without doing anything")
     @SuppressWarnings("unchecked")
     void withoutPortsItCompletes() {
         ObjectProvider<Object> none = Mockito.mock(ObjectProvider.class);

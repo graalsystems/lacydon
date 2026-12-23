@@ -22,8 +22,8 @@ logger = logging.getLogger(__name__)
 
 
 def database_url(reader) -> str:
-    """URL JDBC (PostgreSQL seulement en Flink, lot L07) : une seule chaîne, émise par
-    `java_str`. `ssl_mode` devient le paramètre `sslmode` de pgjdbc, valeur FIXE."""
+    """JDBC URL (PostgreSQL only in Flink, lot L07): a single string, emitted by
+    `java_str`. `ssl_mode` becomes pgjdbc's `sslmode` parameter, a FIXED value."""
     sql_dialects.check_language(reader, "Flink")
     url = sql_dialects.jdbc_url(reader)
     properties = sql_dialects.jdbc_properties(reader)
@@ -33,7 +33,7 @@ def database_url(reader) -> str:
 
 
 def dbtable(reader) -> str:
-    """`schema.table` ou `table` : identifiants validés par le modèle."""
+    """`schema.table` or `table`: identifiers validated by the model."""
     return sql_dialects.qualified_table(reader)
 
 
@@ -118,9 +118,9 @@ class IOVisitor(AbstractVisitor):
         else:
             buffer2.append('.option("field-delimiter", ",")')
 
-        # `null-literal` vide : un champ vide est un null, comme pour Spark et pandas.
-        # Sans lui, une colonne texte vide restait "" et `fill_null` ne la voyait pas
-        # (constaté le 2026-09-28 en exécutant le code Flink généré).
+        # Empty `null-literal`: an empty field is a null, as for Spark and pandas.
+        # Without it, an empty text column stayed "" and `fill_null` did not see it
+        # (observed on 2026-09-28 when running the generated Flink code).
         buffer2.append('.option("ignore-parse-errors", "true")').append(
             '.option("null-literal", "")'
         ).append(".build())").append(".build());")
@@ -200,11 +200,11 @@ class IOVisitor(AbstractVisitor):
                 f"final Schema {var('schema', self.task.id)} = Schema.newBuilder()"
             )
 
-            # `structure` est une LISTE de {"name": ..., "type": ...} (schéma
-            # `ReadFileParams.structure`), pas un dict : `.items()` levait
-            # systématiquement AttributeError et rendait un 400 sur tout export
-            # Flink d'une lecture parquet. Les deux autres boucles de ce fichier
-            # (CSV l.82, JDBC l.237) avaient déjà la bonne forme.
+            # `structure` is a LIST of {"name": ..., "type": ...} (the
+            # `ReadFileParams.structure` schema), not a dict: `.items()`
+            # systematically raised AttributeError and returned a 400 on every Flink
+            # export of a parquet read. The other two loops of this file
+            # (CSV l.82, JDBC l.237) already had the right form.
             for column in self.task.params.structure:
                 schema_buffer.append(
                     f".column({java_str(column['name'])}, "

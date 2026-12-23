@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Textes des alertes d'un job (chantier P2 « alertes produit », 2026-10-19) : éditeur, secret de
- * signature affiché une fois, derniers envois. Branchés dans `fr.ts` sous `alerts` ;
- * `alerts.en.ts` porte exactement les mêmes clés (typage + `i18n.test.ts`).
+ * Texts of a job's alerts (workstream P2 "product alerts", 2026-10-19): editor, signing secret
+ * shown once, latest deliveries. Plugged into `fr.ts` under `alerts`;
+ * `alerts.en.ts` carries exactly the same keys (typing + `i18n.test.ts`).
  */
 export const alertsFr = {
   title: 'Alertes',

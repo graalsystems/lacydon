@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** ADR 0110 : les règles d'un job {@code dlt}, refusées en 400 INVALID_DEFINITION qui nomme le champ. */
+/** ADR 0110: the rules of a {@code dlt} job, refused with a 400 INVALID_DEFINITION that names the field. */
 class DltProgramsTest {
 
     private static DltOptions options(Consumer<DltOptions> setup) {
@@ -46,7 +46,7 @@ class DltProgramsTest {
     }
 
     @Test
-    @DisplayName("valides : module avec paramètres ; fichier sans project_dir ; dépôt privé ; pipeline_name")
+    @DisplayName("valid: module with parameters; file without project_dir; private repository; pipeline_name")
     void validJobs() {
         assertThatCode(() -> DltPrograms.check(options(o -> o.setParameters(List.of("--since", "2026-11-01 00:00")))))
                 .doesNotThrowAnyException();
@@ -58,14 +58,14 @@ class DltProgramsTest {
         }))).doesNotThrowAnyException();
         assertThatCode(() -> DltPrograms.check(options(o -> {
             o.getRepository().setUsername("graal-ci");
-            o.getRepository().setPassword("un mot de passe à espaces et 'apostrophes'");
+            o.getRepository().setPassword("a password with spaces and 'apostrophes'");
             o.getRepository().setRevision("3f1c2a7d9e0b4c6a8f2e1d0c9b8a7f6e5d4c3b2a");
             o.setPipelineName("entra_users.v2");
         }))).doesNotThrowAnyException();
     }
 
     @Test
-    @DisplayName("le dépôt : obligatoire, https sans identifiant dans l'URL, révision sans - en tête, path sans objet")
+    @DisplayName("the repository: mandatory, https without credentials in the URL, revision without a leading -, path without an object")
     void theRepository() {
         refused(options(o -> o.setRepository(null)), "options.repository");
         refused(options(o -> o.getRepository().setUrl("git@github.com:org/repo.git")), "options.repository.url");
@@ -77,15 +77,15 @@ class DltProgramsTest {
         refused(options(o -> o.getRepository().setPassword("a\0b")), "options.repository.password");
     }
 
-    @ParameterizedTest(name = "project_dir {0} : refusé")
-    @ValueSource(strings = {"/etc", "../autre", "a/../../b", "-x", "a b", "a:b", "src\\x", "a\nb"})
+    @ParameterizedTest(name = "project_dir {0}: refused")
+    @ValueSource(strings = {"/etc", "../other", "a/../../b", "-x", "a b", "a:b", "src\\x", "a\nb"})
     void unsafeDirectories(String path) {
         refused(options(o -> o.setProjectDir(path)), "options.project_dir");
         refused(options(o -> o.setPythonPath(path)), "options.python_path");
     }
 
     @Test
-    @DisplayName("un point d'entrée, et un seul : module pointé OU fichier .py relatif")
+    @DisplayName("one entry point, and only one: dotted module OR relative .py file")
     void exactlyOneEntryPoint() {
         refused(options(o -> o.setModule(null)), "options.module, options.file");
         refused(options(o -> o.setFile("main.py")), "options.module, options.file");
@@ -102,7 +102,7 @@ class DltProgramsTest {
     }
 
     @Test
-    @DisplayName("paramètres et nom de pipeline bornés")
+    @DisplayName("parameters and pipeline name bounded")
     void boundedParametersAndPipelineName() {
         refused(options(o -> o.setParameters(Collections.nCopies(DltPrograms.MAX_PARAMETERS + 1, "x"))), "options.parameters");
         refused(options(o -> o.setParameters(List.of("ok", "a\0b"))), "options.parameters[1]");
@@ -115,7 +115,7 @@ class DltProgramsTest {
     }
 
     @Test
-    @DisplayName("le mot de passe git d'un job dlt suit les règles de scellement des projets SAS (GitRepositories)")
+    @DisplayName("the git password of a dlt job follows the sealing rules of SAS projects (GitRepositories)")
     void thePasswordIsTheJobOne() {
         DltOptions o = options(x -> x.getRepository().setPassword("secret"));
         assertThat(GitRepositories.password(o)).contains("secret");

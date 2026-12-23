@@ -5,10 +5,10 @@ import type { ServerConfig } from '../config.ts';
 import { openSession } from '../server.ts';
 
 /**
- * Transport stdio — c'est la forme utilisée par le dogfooding (`.mcp.json` à la racine du dépôt).
- * Le tenant vient de l'environnement : une session stdio = un tenant, point.
+ * stdio transport — it is the shape used by dogfooding (`.mcp.json` at the root of the repository).
+ * The tenant comes from the environment: one stdio session = one tenant, period.
  *
- * Rien ne doit jamais être écrit sur stdout : c'est le canal JSON-RPC. Les traces vont sur stderr.
+ * Nothing must ever be written to stdout: it is the JSON-RPC channel. Traces go to stderr.
  */
 export async function startStdio(config: ServerConfig): Promise<void> {
   const tokens = new TokenProvider(config);

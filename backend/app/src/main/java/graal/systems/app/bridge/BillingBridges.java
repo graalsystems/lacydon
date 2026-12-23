@@ -41,61 +41,61 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Les ponts vers le domaine <strong>billing</strong> : ce que le support cree a l'inscription d'un
- * locataire, et ce que {@code system} consomme pendant les runs (usages, moyen de paiement).
+ * The bridges to the <strong>billing</strong> domain: what support creates when a tenant signs
+ * up, and what {@code system} consumes during runs (usage, payment method).
  *
- * <h2>Ce qui est remplace</h2>
- * <p>{@code support/extensions/remote-billing} et {@code system/extensions/remote-billing} :
- * 5 adaptateurs, 7 methodes, vers {@code /api/v1/paymentmethods}, {@code /subscriptions},
- * {@code /costs} et {@code /usages} du meme processus. {@code createUsage} est appele a CHAQUE
- * evenement {@code complete} d'un run : c'etait un auto-appel HTTP par run termine.</p>
+ * <h2>What is replaced</h2>
+ * <p>{@code support/extensions/remote-billing} and {@code system/extensions/remote-billing}:
+ * 5 adapters, 7 methods, to {@code /api/v1/paymentmethods}, {@code /subscriptions},
+ * {@code /costs} and {@code /usages} of the same process. {@code createUsage} is called on EVERY
+ * {@code complete} event of a run: it was an HTTP self-call per finished run.</p>
  *
- * <h2>Meme semantique que l'appel HTTP</h2>
+ * <h2>Same semantics as the HTTP call</h2>
  * <ul>
- *   <li><strong>Identite</strong> : {@code SubscriptionManager.createSubscription} n'accepte que
- *       l'emetteur plateforme ; l'inscription publique ({@code POST /tickets}, sans utilisateur)
- *       n'aboutissait que grace au jeton interne. {@link InternalCall} le reproduit ;</li>
- *   <li><strong>Locataire</strong> : relu par le {@link TenantManagerInputPort} de billing,
- *       {@code TENANT_NOT_FOUND} s'il manque ;</li>
- *   <li><strong>Absence</strong> : {@code GET /paymentmethods?favorite|random} sans resultat
- *       repondait 200 sans corps, que l'adaptateur rendait en {@code Mono} vide : le pont aussi.
- *       Une erreur du gestionnaire ({@code PAYMENT_VALID_METHOD_NOT_FOUND}) remonte telle quelle ;</li>
- *   <li><strong>Lot d'usages</strong> : un par un, dans l'ordre ; un echec n'arrete pas les
- *       suivants, et la derniere erreur est levee a la fin — la boucle de l'adaptateur Feign ;</li>
- *   <li><strong>Copies</strong> : billing ecrit dans le moyen de paiement et l'usage qu'il recoit ;
- *       l'appelant garde les siens intacts ({@link BridgeCopies}).</li>
+ *   <li><strong>Identity</strong>: {@code SubscriptionManager.createSubscription} only accepts
+ *       the platform issuer; public sign-up ({@code POST /tickets}, without a user)
+ *       only succeeded thanks to the internal token. {@link InternalCall} reproduces it;</li>
+ *   <li><strong>Tenant</strong>: re-read by billing's {@link TenantManagerInputPort},
+ *       {@code TENANT_NOT_FOUND} if missing;</li>
+ *   <li><strong>Absence</strong>: {@code GET /paymentmethods?favorite|random} without a result
+ *       answered 200 without a body, which the adapter returned as an empty {@code Mono}: so does the bridge.
+ *       A handler error ({@code PAYMENT_VALID_METHOD_NOT_FOUND}) propagates as is;</li>
+ *   <li><strong>Usage batch</strong>: one by one, in order; a failure does not stop the
+ *       following ones, and the last error is thrown at the end — the loop of the Feign adapter;</li>
+ *   <li><strong>Copies</strong>: billing writes into the payment method and the usage it receives;
+ *       the caller keeps its own intact ({@link BridgeCopies}).</li>
  * </ul>
  *
- * <h2>Ecarts assumes, tous dans le sens de l'exactitude</h2>
+ * <h2>Accepted deviations, all toward accuracy</h2>
  * <ul>
- *   <li>Societe et contact d'un abonnement : le modele d'echange genere perdait {@code website},
- *       {@code countryCode} et {@code vatId} (il ecrivait {@code vat}), et typait {@code city} en
- *       nombre — la conversion MapStruct {@code new BigDecimal(city)} levait donc
- *       {@code NumberFormatException} sur toute ville ecrite en lettres, et l'inscription d'une
- *       entreprise echouait. Le pont transmet les objets du domaine, champs compris.</li>
- *   <li>{@code findCumulativeCosts} : {@code CostStatsMixin} deroule le montant
- *       ({@code @JsonUnwrapped} : {@code amount}, {@code currency}) alors que le modele d'echange
- *       attendait une cle {@code total} : l'adaptateur rendait TOUJOURS un {@code Mono} vide. Le
- *       pont rend le total. Le port n'a aucun appelant ({@code JobManager} l'injecte sans
- *       l'utiliser).</li>
- *   <li>{@code deletePaymentMethod} : l'adaptateur rendait {@code null} — un
- *       {@code NullPointerException} des l'abonnement — sans aucun appel HTTP derriere, et sans
- *       appelant ; le pont a repondu {@code feature_disabled} jusqu'au 2026-10-19. La methode est
- *       RETIREE du port {@code TenantBillingAdapter} : elle ne disait pas quel moyen de paiement
- *       supprimer, n'avait aucun appelant, et la suppression est servie par
+ *   <li>Company and contact of a subscription: the generated exchange model lost {@code website},
+ *       {@code countryCode} and {@code vatId} (it wrote {@code vat}), and typed {@code city} as a
+ *       number — the MapStruct conversion {@code new BigDecimal(city)} therefore threw
+ *       {@code NumberFormatException} on any city written in letters, and a company's sign-up
+ *       failed. The bridge passes the domain objects, fields included.</li>
+ *   <li>{@code findCumulativeCosts}: {@code CostStatsMixin} unwraps the amount
+ *       ({@code @JsonUnwrapped}: {@code amount}, {@code currency}) while the exchange model
+ *       expected a {@code total} key: the adapter ALWAYS returned an empty {@code Mono}. The
+ *       bridge returns the total. The port has no caller ({@code JobManager} injects it without
+ *       using it).</li>
+ *   <li>{@code deletePaymentMethod}: the adapter returned {@code null} — a
+ *       {@code NullPointerException} upon subscription — with no HTTP call behind it, and no
+ *       caller; the bridge answered {@code feature_disabled} until 2026-10-19. The method is
+ *       REMOVED from the {@code TenantBillingAdapter} port: it did not say which payment method to
+ *       delete, had no caller, and deletion is served by
  *       {@code DELETE /paymentmethods/{id}} ({@code PaymentMethodManager.deletePaymentMethodById},
- *       {@code /tenant/admin}, mandat SEPA revoque, favori protege).</li>
- *   <li>{@code declareSepaMandate} (2026-10-19) : un prelevement SEPA declare sur le formulaire
- *       d'abonnement est signe par le fournisseur MANUEL a la creation du locataire.</li>
- *   <li>L'usage rendu par {@code createUsage} porte son {@code id} ; le modele d'echange n'en avait
- *       pas.</li>
+ *       {@code /tenant/admin}, SEPA mandate revoked, favorite protected).</li>
+ *   <li>{@code declareSepaMandate} (2026-10-19): a SEPA direct debit declared on the subscription
+ *       form is signed by the MANUAL provider when the tenant is created.</li>
+ *   <li>The usage returned by {@code createUsage} carries its {@code id}; the exchange model had
+ *       none.</li>
  * </ul>
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
 public class BillingBridges {
 
-    /** Fenetre de {@code findCumulativeCosts}, reprise de l'adaptateur Feign ({@code // TODO} compris). */
+    /** Window of {@code findCumulativeCosts}, taken over from the Feign adapter ({@code // TODO} included). */
     static final int CUMULATIVE_COSTS_DAYS = 3650;
 
     private final InternalCall internalCall;
@@ -122,25 +122,25 @@ public class BillingBridges {
         this.instantFactory = instantFactory;
     }
 
-    // ── Les operations, une par route REST jadis appelee ────────────────────────────────────────
+    // ── The operations, one per REST route formerly called ──────────────────────────────────────
 
     /**
-     * {@code POST /paymentmethods}. Le convertisseur de l'adaptateur Feign refusait en
-     * {@code UNKNOWN} des details qui ne sont pas l'un des cinq types connus : refus conserve.
+     * {@code POST /paymentmethods}. The converter of the Feign adapter refused as
+     * {@code UNKNOWN} details that are not one of the five known types: refusal kept.
      */
     Mono<Void> createPaymentMethod(Tenant tenant, PaymentMethod paymentMethod) {
         return this.internalCall.as(tenant.getId(), Mono.defer(() -> {
             if (paymentMethod == null) {
-                // Corps vide : le handler ne recevait rien a creer, et repondait sans rien faire.
+                // Empty body: the handler received nothing to create, and answered without doing anything.
                 return Mono.empty();
             }
             if (!isKnown(paymentMethod.getDetails())) {
                 return Mono.error(StandardErrorCodes.UNKNOWN.wrapAsException());
             }
             PaymentMethod copy = BridgeCopies.copy(paymentMethod);
-            // L'inscription est PUBLIQUE et ce pont agit sous l'identité interne, que billing tient pour
-            // l'administrateur de la plateforme : un essai venu d'elle ne choisit ni « sans limite », ni son
-            // échéance, ni son plafond (2026-11-06) — billing lui pose les défauts (30 jours, 200 €).
+            // Sign-up is PUBLIC and this bridge acts under the internal identity, which billing treats as
+            // the platform administrator: a trial coming from it chooses neither "no limit", nor its
+            // expiry date, nor its cap (2026-11-06) — billing sets the defaults for it (30 days, 200 €).
             if (copy.getDetails() instanceof TrialDetails trial) {
                 trial.setUnlimited(null);
                 trial.setExpire(null);
@@ -151,10 +151,10 @@ public class BillingBridges {
     }
 
     /**
-     * Un prélèvement SEPA déclaré à l'inscription (2026-10-19) : le fournisseur manuel tire la RUM du
-     * locataire et la signe ({@code PaymentMethodManager.createPaymentMethodUnderNewMandate}), sous
-     * l'identité interne comme {@link #createPaymentMethod}. L'IBAN reçu est en clair : il est scellé
-     * par billing sous le coffre du locataire, jamais journalisé ici.
+     * A SEPA direct debit declared at sign-up (2026-10-19): the manual provider draws the tenant's RUM
+     * and signs it ({@code PaymentMethodManager.createPaymentMethodUnderNewMandate}), under
+     * the internal identity like {@link #createPaymentMethod}. The IBAN received is in clear text: it is sealed
+     * by billing under the tenant's vault, never logged here.
      */
     Mono<Void> declareSepaMandate(Tenant tenant, PaymentMethod paymentMethod, graal.systems.support.SignatureEvidence evidence) {
         return this.internalCall.as(tenant.getId(), Mono.defer(() -> {
@@ -176,7 +176,7 @@ public class BillingBridges {
                 || details instanceof CreditCardDetails;
     }
 
-    /** {@code POST /subscriptions} : un abonnement neuf, societe et contact de l'inscription. */
+    /** {@code POST /subscriptions}: a new subscription, company and contact from the sign-up. */
     Mono<Void> createSubscription(Tenant tenant, SubscriptionDetails details) {
         return this.internalCall.as(tenant.getId(), tenant(tenant)
                 .flatMap(t -> {
@@ -195,7 +195,7 @@ public class BillingBridges {
                 .flatMap(this.paymentMethods::findFavoriteOrRandomValidPaymentMethod));
     }
 
-    /** {@code GET /costs?for=tenant} sur dix ans. */
+    /** {@code GET /costs?for=tenant} over ten years. */
     Mono<Double> findCumulativeCosts(Tenant tenant) {
         return this.internalCall.as(tenant.getId(), tenant(tenant)
                 .flatMap(t -> {
@@ -212,12 +212,12 @@ public class BillingBridges {
     Mono<Usage> createUsage(Tenant tenant, Usage usage) {
         log.debug("Create usage {} in memory", usage);
         return this.internalCall.as(tenant.getId(), tenant(tenant)
-                // recordUsage, pas createUsage : l'usage d'une période garde sa date de fin (2026-10-26) — la
-                // clôture du mois, écrite le 1er à 0 h 05, appartient au mois qui s'achève.
+                // recordUsage, not createUsage: a period's usage keeps its end date (2026-10-26) — the
+                // month-end closing, written on the 1st at 0:05, belongs to the month that is ending.
                 .flatMap(t -> this.usages.recordUsage(t, BridgeCopies.copy(usage))));
     }
 
-    /** {@code POST /usages} en boucle, comme l'adaptateur Feign : voir la javadoc de la classe. */
+    /** {@code POST /usages} in a loop, like the Feign adapter: see the class javadoc. */
     Mono<List<Usage>> createUsages(Tenant tenant, List<Usage> usages) {
         log.debug("Create usages {} in memory", usages);
         return Mono.defer(() -> {
@@ -237,7 +237,7 @@ public class BillingBridges {
         });
     }
 
-    /** Ce que {@code TenantWebArgumentResolver} de billing faisait de l'en-tete {@code X-Tenant}. */
+    /** What billing's {@code TenantWebArgumentResolver} did with the {@code X-Tenant} header. */
     private Mono<Tenant> tenant(Tenant tenant) {
         return this.tenants.findTenantById(tenant.getId())
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.TENANT_NOT_FOUND.wrapAsException(tenant.getId())));

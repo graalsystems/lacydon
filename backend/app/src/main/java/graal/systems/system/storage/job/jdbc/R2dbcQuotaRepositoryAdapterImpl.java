@@ -146,8 +146,9 @@ public class R2dbcQuotaRepositoryAdapterImpl implements QuotaRepositoryAdapter {
     }
 
     /**
-     * Classe du verrou consultatif des plafonds d'un locataire (D6, « QLIM ») : distincte de celle des lancements de
-     * run ({@code R2dbcJobRepositoryAdapterImpl.RUN_LAUNCH_LOCK_CLASS}, « QUOT »), pour ne jamais attendre un lancement.
+     * Class of the advisory lock of a tenant's caps (D6, "QLIM"): distinct from that of run
+     * launches ({@code R2dbcJobRepositoryAdapterImpl.RUN_LAUNCH_LOCK_CLASS}, "QUOT"), so as never to wait for a
+     * launch.
      */
     static final int TENANT_QUOTA_LOCK_CLASS = 0x514C494D;
 

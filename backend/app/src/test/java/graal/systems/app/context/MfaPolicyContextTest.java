@@ -28,10 +28,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * F8.8 (2026-10-11) sur le vrai contexte : {@code GET}/{@code PUT /mfa-policy} — {@code /tenant/admin}
- * seul (403 avant toute forme), politique et methode validees (400 {@code MFA_POLICY_INVALID}), et pour
- * {@code ADMINS} les comptes Keycloak des Tenant Administrators lus en base sont ceux passes au serveur
- * d'identite. Le realm reel : {@code KeycloakMfaPolicyLiveTest}.
+ * F8.8 (2026-10-11) on the real context: {@code GET}/{@code PUT /mfa-policy} — {@code /tenant/admin}
+ * only (403 before any validation), policy and method validated (400 {@code MFA_POLICY_INVALID}), and for
+ * {@code ADMINS} the Keycloak accounts of the Tenant Administrators read from the database are those passed to the
+ * identity server. The real realm: {@code KeycloakMfaPolicyLiveTest}.
  */
 class MfaPolicyContextTest extends FullContextTest {
 
@@ -57,10 +57,10 @@ class MfaPolicyContextTest extends FullContextTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    @DisplayName("ADMINS : les comptes Keycloak des Tenant Administrators du locataire partent au serveur d'identite ; la politique relue est rendue")
+    @DisplayName("ADMINS: the Keycloak accounts of the tenant's Tenant Administrators are sent to the identity server; the policy read back is returned")
     void administratorsArePassed() {
         EntityExchangeResult<String> result = put("sub-a", "{\"policy\":\"admins\",\"method\":\"otp\"}");
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(200);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(200);
         assertThat(result.getResponseBody()).contains("\"policy\":\"ADMINS\"").contains("\"administrators\":1");
         ArgumentCaptor<List<String>> accounts = ArgumentCaptor.forClass(List.class);
         Mockito.verify(this.keycloak).applyPolicy(any(), eq(new MfaPolicy(MfaPolicy.ADMINS, MfaPolicy.OTP, null)), accounts.capture());
@@ -71,7 +71,7 @@ class MfaPolicyContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("forme invalide : 400 MFA_POLICY_INVALID, aucun appel au serveur d'identite")
+    @DisplayName("invalid shape: 400 MFA_POLICY_INVALID, no call to the identity server")
     void invalidPoliciesAreRefused() {
         for (String body : new String[]{"{}", "{\"policy\":\"parfois\"}", "{\"policy\":\"ALL\",\"method\":\"sms\"}"}) {
             EntityExchangeResult<String> result = put("sub-a", body);
@@ -82,7 +82,7 @@ class MfaPolicyContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans /tenant/admin : 403 en lecture comme en ecriture, meme pour un corps invalide")
+    @DisplayName("without /tenant/admin: 403 on read as on write, even for an invalid body")
     void onlyTheTenantAdministrator() {
         assertThat(put("sub-c", "{\"policy\":\"parfois\"}").getStatus().value()).isEqualTo(403);
         this.client.get().uri("/api/v1/mfa-policy").accept(MFA)

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { DataStoreEnginesPage } from '@/features/admin/datastore-engines/datastore-engine-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Politique des moteurs de magasins gérés (ADR 0120, D4) : administrateur de la plateforme seulement. */
+/** Policy of the managed store engines (ADR 0120, D4): platform administrator only. */
 export const Route = createFileRoute('/$tenant/resources/datastore-engines/')({ component: EnginesRoute });
 
 function EnginesRoute() {

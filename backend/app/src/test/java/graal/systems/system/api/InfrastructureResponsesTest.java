@@ -32,7 +32,7 @@ class InfrastructureResponsesTest {
     }
 
     @Test
-    @DisplayName("la réponse caviarde les clés marquées ou nommées comme un secret ; l'objet du domaine n'est pas touché")
+    @DisplayName("the response redacts the keys marked or named as a secret; the domain object is not touched")
     void redacts() {
         Infrastructure domain = infrastructure("s3-clair");
         Infrastructure out = InfrastructureResponses.redacted(domain);
@@ -43,12 +43,12 @@ class InfrastructureResponsesTest {
     }
 
     @Test
-    @DisplayName("un PATCH qui renvoie le masque garde la valeur d'avant ; une vraie valeur passe")
+    @DisplayName("a PATCH that sends the mask back keeps the previous value; a real value passes")
     void keepsMaskedSecrets() {
         Infrastructure before = infrastructure("s3-clair");
         assertThat(InfrastructureResponses.keepMaskedSecrets(before, infrastructure("***")).getMetadata().any())
                 .containsEntry("custom-blob-storage-access-secret", "s3-clair");
-        assertThat(InfrastructureResponses.keepMaskedSecrets(before, infrastructure("nouveau")).getMetadata().any())
-                .containsEntry("custom-blob-storage-access-secret", "nouveau");
+        assertThat(InfrastructureResponses.keepMaskedSecrets(before, infrastructure("new")).getMetadata().any())
+                .containsEntry("custom-blob-storage-access-secret", "new");
     }
 }

@@ -18,22 +18,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Les drapeaux DÉCIDÉS À L'EXÉCUTION ({@link RuntimeFlag}) des {@code *Module} (chantier natif, ADR 0107) : leurs
- * propriétés, leurs configurations, et les configurations importées SANS drapeau.
+ * The flags DECIDED AT RUN TIME ({@link RuntimeFlag}) of the {@code *Module} (native workstream, ADR 0107):
+ * their properties, their configurations, and the configurations imported WITHOUT a flag.
  *
- * <p>Qui fournit quoi n'est plus déduit d'une règle par paquet (lots 1 et 2) : les configurations S3 de quatre drapeaux
- * partagent un paquet, et une classe importée par plusieurs drapeaux n'appartient à aucun seul. C'est
- * {@link RuntimeFlagIndex} qui le dit, d'après l'analyse exacte de {@link DisabledModulePorts#provided}.</p>
+ * <p>Who provides what is no longer derived from a per-package rule (lots 1 and 2): the S3 configurations of
+ * four flags share one package, and a class imported by several flags belongs to no single one. It is
+ * {@link RuntimeFlagIndex} that says it, according to the exact analysis of {@link
+ * DisabledModulePorts#provided}.</p>
  */
 public final class RuntimeFlags {
 
     private RuntimeFlags() {
     }
 
-    /** Un drapeau à l'exécution : ses propriétés (cascade comprise) et ses configurations. */
+    /** A run-time flag: its properties (cascade included) and its configurations. */
     public record Flag(List<String> properties, List<Class<?>> configurations) {
 
-        /** La propriété qui nomme le drapeau (première de la cascade). */
+        /** The property that names the flag (first of the cascade). */
         public String name() {
             return this.properties.get(0);
         }
@@ -49,7 +50,7 @@ public final class RuntimeFlags {
             Import top = module.getAnnotation(Import.class);
             if (top != null) {
                 for (Class<?> imported : top.value()) {
-                    // Les classes internes du module sont aussi dans cette liste : ce sont des porteurs de drapeau.
+                    // The inner classes of the module are also in this list: they are flag holders.
                     if (imported.getEnclosingClass() != module) {
                         always.add(imported);
                     }
@@ -72,24 +73,24 @@ public final class RuntimeFlags {
         ALWAYS = List.copyOf(always);
     }
 
-    /** Les drapeaux à l'exécution des {@code *Module}. */
+    /** The run-time flags of the {@code *Module}. */
     public static List<Flag> flags() {
         return FLAGS;
     }
 
-    /** Le drapeau qui porte ce nom (sa première propriété), ou {@code null}. */
+    /** The flag that bears this name (its first property), or {@code null}. */
     public static Flag named(String name) {
         return FLAGS.stream().filter(f -> f.name().equals(name)).findFirst().orElse(null);
     }
 
-    /** Les configurations importées par les {@code *Module} SANS drapeau : ce qu'elles fournissent n'est jamais retiré. */
+    /** The configurations imported by the {@code *Module} WITHOUT a flag: what they provide is never removed. */
     public static List<Class<?>> alwaysConfigurations() {
         return ALWAYS;
     }
 
     /**
-     * La propriété qui coupe ce drapeau dans cet environnement, ou {@code null} s'il est actif. Même règle que
-     * {@code @ConditionalOnProperty(havingValue = "true", matchIfMissing = true)}, cascade comprise.
+     * The property that switches this flag off in this environment, or {@code null} if it is on. Same rule as
+     * {@code @ConditionalOnProperty(havingValue = "true", matchIfMissing = true)}, cascade included.
      */
     public static String disablingProperty(Flag flag, Environment environment) {
         for (String property : flag.properties()) {

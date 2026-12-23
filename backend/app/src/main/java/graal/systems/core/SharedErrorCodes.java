@@ -22,11 +22,11 @@ public enum SharedErrorCodes {
     WRONG_TYPE_PARAMETER("WRONG_TYPE_PARAMETER", "Parameter %s is expected to be %s, got value: %s", true),
     TENANT_CONFIGURATION_ERROR("TENANT_CONFIGURATION_ERROR", "Tenant is misconfigured"),
     INFRASTRUCTURE_CONFIGURATION_ERROR("INFRASTRUCTURE_CONFIGURATION_ERROR", "Infrastructure is misconfigured: %s"),
-    /** 400 : un JSON Patch qui ne s'applique pas au document (chemin absent, test échoué). */
+    /** 400: a JSON Patch that does not apply to the document (missing path, failed test). */
     INVALID_PATCH("INVALID_PATCH", "The patch can not be applied: %s"),
-    /** 503 : la base n'a pas pu servir à temps (verrou tenu, pool épuisé) ; à réessayer. */
+    /** 503: the database could not serve in time (lock held, pool exhausted); retry. */
     DATABASE_BUSY("DATABASE_BUSY", "The database is busy (%s): retry later"),
-    /** 504 : une requête a dépassé statement_timeout. */
+    /** 504: a query exceeded statement_timeout. */
     DATABASE_TIMEOUT("DATABASE_TIMEOUT", "A database query took too long and was cancelled"),
     UNKNOWN("UNKNOWN", "Unknown error");
 
@@ -34,8 +34,8 @@ public enum SharedErrorCodes {
     private final String message;
 
     /**
-     * Vrai quand le premier argument du message EST le nom du champ fautif. Ces codes-la peuvent
-     * donc remplir {@code Error.errors} tout seuls — S3, arbitrage 1 du contrat.
+     * True when the first argument of the message IS the name of the faulty field. Those codes can
+     * therefore fill {@code Error.errors} on their own — S3, decision 1 of the contract.
      */
     private final boolean firstArgumentIsField;
 

@@ -1429,7 +1429,7 @@ paths:
         - device
       summary: Enroll an edge device with a one-time code and a CSR
       description: >-
-        ADR 0085 §7, devices/protocole-v1.md §7. PUBLIC (the device has no token yet), body and rate bounded
+        ADR 0085 §7, devices/protocol-v1.md §7. PUBLIC (the device has no token yet), body and rate bounded
         like `POST /devices`. The code (`XXXX-XXXX`, one use, 24 h) comes from `POST /enrollments`; the CSR is a
         PEM PKCS#10 on an EC P-256 key, signed by that key (proof of possession). The code is consumed BEFORE the
         device is created, in mode `agent`, not trusted, without owner. Every refusal is the same 400
@@ -1499,7 +1499,7 @@ paths:
         - device
       summary: The public keys that sign the edge commands
       description: >-
-        devices/protocole-v1.md §3.1 and §7. Public. A signed envelope (§3) of `kind: keys` carrying the
+        devices/protocol-v1.md §3.1 and §7. Public. A signed envelope (§3) of `kind: keys` carrying the
         complete list: the current key first; a previous key stays listed while it signs commands that are not
         expired (rotation). Signed by `GRAAL_EDGE_ENDORSING_KEY` when set (the previous private key, which only
         signs this list), else by the current key. `kid` = first 16 hex characters of the SHA-256 of the
@@ -1749,13 +1749,13 @@ paths:
           required: true
         - in: header
           name: X-Graal-Date
-          description: Requête signée par un device (ADR 0027) — instant de la signature, secondes Unix. Fenêtre de 5 minutes.
+          description: Request signed by a device (ADR 0027) — signature instant, Unix seconds. 5-minute window.
           required: false
           schema:
             type: string
         - in: header
           name: X-Graal-Nonce
-          description: Requête signée par un device (ADR 0027) — valeur à usage unique, 16 à 128 caractères [A-Za-z0-9_-].
+          description: Request signed by a device (ADR 0027) — single-use value, 16 to 128 characters [A-Za-z0-9_-].
           required: false
           schema:
             type: string
@@ -1883,19 +1883,19 @@ paths:
           required: true
         - in: header
           name: X-Graal-Date
-          description: Requête signée par un device (ADR 0027) — instant de la signature, secondes Unix. Fenêtre de 5 minutes.
+          description: Request signed by a device (ADR 0027) — signature instant, Unix seconds. 5-minute window.
           required: false
           schema:
             type: string
         - in: header
           name: X-Graal-Nonce
-          description: Requête signée par un device (ADR 0027) — valeur à usage unique, 16 à 128 caractères [A-Za-z0-9_-].
+          description: Request signed by a device (ADR 0027) — single-use value, 16 to 128 characters [A-Za-z0-9_-].
           required: false
           schema:
             type: string
         - in: header
           name: X-Graal-Content-SHA256
-          description: PATCH signé par un device (ADR 0027) — SHA-256 hexadécimal du corps exact ; obligatoire avec une signature.
+          description: PATCH signed by a device (ADR 0027) — hexadecimal SHA-256 of the exact body; mandatory with a signature.
           required: false
           schema:
             type: string
@@ -7896,13 +7896,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Stream'
         '400':
-          description: "Bad Request: STREAM_INVALID (type inconnu, clé de configuration réservée, conf Pulsar), WRONG_TYPE_PARAMETER (type d'instance inconnu), MISSING_PARAMETER"
+          description: "Bad Request: STREAM_INVALID (unknown type, reserved configuration key, Pulsar conf), WRONG_TYPE_PARAMETER (unknown instance type), MISSING_PARAMETER"
           content:
             application/vnd.graal.systems.v1.error+json:
               schema:
                 $ref: common-v100.yaml#/components/schemas/Error
         '501':
-          description: "Not Implemented: feature_disabled — plus d'un nœud (stream.multi-node), image du moteur non configurée (runtime-image/kafka, runtime-image/pulsar)"
+          description: "Not Implemented: feature_disabled — more than one node (stream.multi-node), engine image not configured (runtime-image/kafka, runtime-image/pulsar)"
           content:
             application/vnd.graal.systems.v1.error+json:
               schema:
@@ -45163,14 +45163,14 @@ components:
             number_task_managers:
               type: number
             conf:
-              description: Configuration Flink (`-D<clé>=<valeur>`). Les clés de déploiement
-                (`execution.target`, `kubernetes.*`, `high-availability*`, `jobmanager.rpc.*`, slots et
-                parallélisme) sont écartées et nommées dans le journal du run.
+              description: Flink configuration (`-D<key>=<value>`). Deployment keys
+                (`execution.target`, `kubernetes.*`, `high-availability*`, `jobmanager.rpc.*`, slots and
+                parallelism) are discarded and named in the run log.
               type: object
               additionalProperties:
                 type: string
     SpringBatchOptions:
-      description: "Une application Spring Batch, pod JVM générique (image jvm)."
+      description: "A Spring Batch application, generic JVM pod (jvm image)."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -45181,15 +45181,15 @@ components:
             main_library:
               $ref: '#/components/schemas/Library'
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
     SpringCloudDataFlowOptions:
-      description: "Une tâche Spring Cloud Data Flow (Spring Cloud Task) lancée par graal, sans serveur SCDF (image jvm)."
+      description: "A Spring Cloud Data Flow task (Spring Cloud Task) launched by graal, without an SCDF server (jvm image)."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -45200,18 +45200,18 @@ components:
             main_library:
               $ref: '#/components/schemas/Library'
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
             task_name:
-              description: "spring.cloud.task.name ; vide = le nom du job."
+              description: "spring.cloud.task.name; empty = the job name."
               type: string
     PekkoOptions:
-      description: "Un pipeline Apache Pekko (successeur d'Akka, Apache-2.0), pod JVM générique (image jvm)."
+      description: "An Apache Pekko pipeline (successor of Akka, Apache-2.0), generic JVM pod (jvm image)."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -45222,10 +45222,10 @@ components:
             main_library:
               $ref: '#/components/schemas/Library'
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
@@ -45241,10 +45241,10 @@ components:
             main_library:
               $ref: '#/components/schemas/Library'
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
@@ -45260,15 +45260,15 @@ components:
             main_library:
               $ref: '#/components/schemas/Library'
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
     BeamOptions:
-      description: "Un pipeline Apache Beam, en Java (jar main_library, image beam-java) ou en Python (file ou module, image beam-python) : DirectRunner dans le pod, ou FlinkRunner sur un cluster Flink standalone créé pour le run (TaskManagers sur l'image flink-beam en Python)."
+      description: "An Apache Beam pipeline, in Java (main_library jar, beam-java image) or in Python (file or module, beam-python image): DirectRunner in the pod, or FlinkRunner on a standalone Flink cluster created for the run (TaskManagers on the flink-beam image in Python)."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -45279,10 +45279,10 @@ components:
             main_library:
               $ref: '#/components/schemas/Library'
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
@@ -45296,17 +45296,17 @@ components:
             number_task_managers:
               type: number
             language:
-              description: "Langage du pipeline : java (défaut, main_library requis) ou python (file ou module requis ; main_library, main_class_name et properties refusés)."
+              description: "Pipeline language: java (default, main_library required) or python (file or module required; main_library, main_class_name and properties refused)."
               type: string
               enum: [java, python]
             file:
-              description: "Python : le fichier du pipeline, relatif à /workspace (une bibliothèque du job), lancé par python3 /workspace/<file>."
+              description: "Python: the pipeline file, relative to /workspace (a library of the job), run by python3 /workspace/<file>."
               type: string
             module:
-              description: "Python : le module du pipeline, lancé par python3 -m <module>, à la place de file."
+              description: "Python: the pipeline module, run by python3 -m <module>, instead of file."
               type: string
     PulsarJobOptions:
-      description: "Un programme Pulsar : graal démarre un Pulsar standalone dans le pod du run, crée les sujets, lance le jar, arrête le broker."
+      description: "A Pulsar program: graal starts a standalone Pulsar in the run's pod, creates the topics, runs the jar, stops the broker."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -45317,20 +45317,20 @@ components:
             main_library:
               $ref: '#/components/schemas/Library'
             main_class_name:
-              description: "Classe principale ; vide = le Main-Class du manifeste du jar."
+              description: "Main class; empty = the Main-Class of the jar manifest."
               type: string
             properties:
-              description: "Propriétés -D passées à la JVM (options génériques -D pour hadoop jar)."
+              description: "-D properties passed to the JVM (-D generic options for hadoop jar)."
               type: object
               additionalProperties:
                 type: string
             topics:
-              description: "Sujets créés avant le programme (nom court ou persistent://tenant/namespace/sujet)."
+              description: "Topics created before the program (short name or persistent://tenant/namespace/topic)."
               type: array
               items:
                 type: string
     HiveOptions:
-      description: "Du HiveQL exécuté par spark-sql en local, sur le catalogue Iceberg du locataire (ou un catalogue éphémère du run)."
+      description: "HiveQL run by spark-sql locally, on the tenant's Iceberg catalog (or an ephemeral catalog of the run)."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -45339,7 +45339,7 @@ components:
               type: string
               default: hive
             lines:
-              description: "Le script HiveQL, une ligne par entrée."
+              description: "The HiveQL script, one line per entry."
               type: array
               items:
                 type: string
@@ -45348,13 +45348,13 @@ components:
               additionalProperties:
                 type: string
             number_executors:
-              description: "Spark DISTRIBUÉ (ADR 0047, ADR 0105 lot H7) : à partir de 2, un cluster Spark standalone du run (master et workers, 16 au plus) ; absent ou 1 : en local, dans un seul pod."
+              description: "DISTRIBUTED Spark (ADR 0047, ADR 0105 lot H7): from 2, a standalone Spark cluster for the run (master and workers, 16 at most); absent or 1: local, in a single pod."
               type: integer
             executor_instance_type:
-              description: "Type d'instance des workers Spark (à défaut instance_type)."
+              description: "Instance type of the Spark workers (instance_type by default)."
               type: string
     SqoopOptions:
-      description: "Une ligne Sqoop (import, export, eval, list-tables, list-databases) exécutée par la façade Sqoop de graal (Spark JDBC en local, ADR 0045). En distribué (number_executors ≥ 2) : import vers une table Iceberg (--hive-import) seulement."
+      description: "A Sqoop line (import, export, eval, list-tables, list-databases) run by graal's Sqoop facade (local Spark JDBC, ADR 0045). Distributed (number_executors ≥ 2): import into an Iceberg table (--hive-import) only."
       allOf:
         - $ref: '#/components/schemas/Options'
         - type: object
@@ -45363,19 +45363,19 @@ components:
               type: string
               default: apachesqoop
             command:
-              description: "La ligne Sqoop sans le mot sqoop (ex. import --connect … --table … --target-dir s3a://…). Aucun mot de passe sur la ligne."
+              description: "The Sqoop line without the word sqoop (e.g. import --connect … --table … --target-dir s3a://…). No password on the line."
               type: string
             password_env:
-              description: "Nom du secret du job qui porte le mot de passe JDBC."
+              description: "Name of the job secret that carries the JDBC password."
               type: string
             connection_id:
-              description: "Connexion de données du projet (ADR 0071, base postgresql, mysql, mariadb, sqlserver ou oracle) qui fournit --connect, --username et le mot de passe : graal construit l'URL JDBC, remet le mot de passe par le Secret du run (jamais en clair) et ouvre l'egress du run vers elle. Exclut --connect, --username et password_env dans la ligne."
+              description: "Data connection of the project (ADR 0071, postgresql, mysql, mariadb, sqlserver or oracle database) that provides --connect, --username and the password: graal builds the JDBC URL, hands over the password through the run's Secret (never in clear) and opens the run's egress to it. Excludes --connect, --username and password_env in the line."
               type: string
             number_executors:
-              description: "Spark DISTRIBUÉ (ADR 0047, ADR 0105 lot H7) : à partir de 2, un cluster Spark standalone du run (master et workers, 16 au plus) ; absent ou 1 : en local, dans un seul pod."
+              description: "DISTRIBUTED Spark (ADR 0047, ADR 0105 lot H7): from 2, a standalone Spark cluster for the run (master and workers, 16 at most); absent or 1: local, in a single pod."
               type: integer
             executor_instance_type:
-              description: "Type d'instance des workers Spark (à défaut instance_type)."
+              description: "Instance type of the Spark workers (instance_type by default)."
               type: string
     MXNetOptions:
       allOf:
@@ -45491,17 +45491,17 @@ components:
               items:
                 type: string
             program:
-              description: "Programme principal DANS le projet (archive ou repository) : chemin relatif, sans .. ni / initial, finit par .sas. Avec program, lines est facultatif et s'exécute avant (autoexec : %LET, OPTIONS, LIBNAME)."
+              description: "Main program INSIDE the project (archive or repository): relative path, without .. or a leading /, ending in .sas. With program, lines is optional and runs first (autoexec: %LET, OPTIONS, LIBNAME)."
               type: string
-            # Archive zip du projet SAS (clé d'une bibliothèque du locataire), extraite dans le run. Exclut repository.
+            # Zip archive of the SAS project (key of a tenant library), extracted in the run. Excludes repository.
             archive:
               $ref: '#/components/schemas/FileLibrary'
-            # Dépôt git du projet SAS (url https seulement ; path = sous-dossier racine du projet). Le mot de passe est
-            # scellé à l'écriture : une lecture rend enc:v1:…, jamais le clair. Exclut archive.
+            # Git repository of the SAS project (https url only; path = root subfolder of the project). The password is
+            # sealed on write: a read returns enc:v1:…, never the clear text. Excludes archive.
             repository:
               $ref: '#/components/schemas/GitLibrary'
             output:
-              description: "s3://<bucket du projet>/<préfixe> : où le run publie ses sorties (listing, rapports ODS, exports), sous <préfixe>/<nom du job>/<id du run>."
+              description: "s3://<project bucket>/<prefix>: where the run publishes its outputs (listing, ODS reports, exports), under <prefix>/<job name>/<run id>."
               type: string
     LowCodeOptions:
       allOf:
@@ -46004,12 +46004,12 @@ components:
         updated:
           type: string
           format: date-time
-        # 2026-10-19 (feat/flux-geres-console) : additions qui décrivent ce que l'API acceptait et rendait
-        # déjà (Stream.java, StreamMixin) — sans elles, la console ne pouvait créer qu'un flux sans type,
-        # que StreamManager refuse (400 STREAM_INVALID).
+        # 2026-10-19 (feat/flux-geres-console): additions that describe what the API already accepted and returned
+        # (Stream.java, StreamMixin) — without them, the console could only create a stream without a type,
+        # which StreamManager refuses (400 STREAM_INVALID).
         type:
           type: string
-          description: "`managed` : graal déploie le moteur dans graal-run (options obligatoires) ; `external` : un flux existant, déclaré."
+          description: "`managed`: graal deploys the engine in graal-run (options mandatory); `external`: an existing stream, declared."
           enum:
             - managed
             - external
@@ -46017,30 +46017,30 @@ components:
           $ref: '#/components/schemas/StreamOptions'
         infrastructure_id:
           type: string
-          description: Infrastructure Kubernetes où déployer un flux géré.
+          description: Kubernetes infrastructure where a managed stream is deployed.
         identity_id:
           type: string
         version:
           type: string
           readOnly: true
-          description: Version du moteur, posée par le serveur (Kafka 4.3.1, Pulsar 4.0.14) ; `unknown` pour un flux externe.
+          description: Engine version, set by the server (Kafka 4.3.1, Pulsar 4.0.14); `unknown` for an external stream.
         status:
           type: string
           readOnly: true
-          description: "État d'un flux géré, lu sur son pod : `starting` (pas encore prêt), `running`, `stopped`, `failed`, `unknown`."
+          description: "State of a managed stream, read on its pod: `starting` (not yet ready), `running`, `stopped`, `failed`, `unknown`."
         public_url:
           type: string
           readOnly: true
-          description: "Adresse d'amorçage d'un flux géré telle qu'un run du locataire la joint (`<service>.graal-run.svc:9092`, `pulsar://<service>.graal-run.svc:6650`)."
+          description: "Bootstrap address of a managed stream as a run of the tenant reaches it (`<service>.graal-run.svc:9092`, `pulsar://<service>.graal-run.svc:6650`)."
         owner:
           type: string
           readOnly: true
         username:
           type: string
-          description: Identifiant de connexion d'un flux externe.
+          description: Connection identifier of an external stream.
         password:
           type: string
-          description: "À la création d'un flux externe : son mot de passe, scellé aussitôt dans le coffre du locataire. En lecture : l'identifiant de ce secret, jamais la valeur."
+          description: "When creating an external stream: its password, immediately sealed in the tenant's vault. On read: the identifier of that secret, never the value."
         labels:
           type: object
           description: "Labels. `graal.systems/project` attaches the stream to a project (ADR 0096): setting or changing it requires /project/edit on that project."
@@ -46052,7 +46052,7 @@ components:
           description: 'the connection graal created for this MANAGED stream in its project (ADR 0108); absent for an external one or one without project'
     StreamOptions:
       type: object
-      description: "Options d'un flux GÉRÉ, discriminées par `type`. Un seul nœud est servi : `number_brokers` > 1 répond 501 `stream.multi-node`."
+      description: "Options of a MANAGED stream, discriminated by `type`. Only one node is served: `number_brokers` > 1 answers 501 `stream.multi-node`."
       oneOf:
         - $ref: '#/components/schemas/KafkaStreamOptions'
         - $ref: '#/components/schemas/PulsarStreamOptions'
@@ -46108,14 +46108,14 @@ components:
           type: string
         broker_instance_type:
           type: string
-          description: Type d'instance du nœud (à défaut `instance_type`) ; plafonné à 2 CPU et 4 Gi.
+          description: Instance type of the node (`instance_type` by default); capped at 2 CPU and 4 Gi.
         number_brokers:
           type: integer
           minimum: 1
           maximum: 1
         conf:
           type: object
-          description: "Configuration du broker (`log.retention.hours`…). Les clés posées par la plateforme (écoutes, quorum, répertoires, tas) répondent 400 `STREAM_INVALID`."
+          description: "Broker configuration (`log.retention.hours`…). Keys set by the platform (listeners, quorum, directories, heap) answer 400 `STREAM_INVALID`."
           additionalProperties:
             type: string
         env:
@@ -46135,14 +46135,14 @@ components:
           type: string
         broker_instance_type:
           type: string
-          description: Type d'instance du nœud standalone (à défaut `instance_type`) ; plafonné à 2 CPU et 4 Gi.
+          description: Instance type of the standalone node (`instance_type` by default); capped at 2 CPU and 4 Gi.
         number_brokers:
           type: integer
           minimum: 1
           maximum: 1
         conf:
           type: object
-          description: Non appliquée par le mode standalone ; une conf non vide répond 400 `STREAM_INVALID`.
+          description: Not applied by standalone mode; a non-empty conf answers 400 `STREAM_INVALID`.
           additionalProperties:
             type: string
         env:
@@ -46626,7 +46626,7 @@ components:
     EdgeKeys:
       type: object
       description: >-
-        devices/protocole-v1.md §3.1 : a signed envelope (§3) whose `payload` is the base64 of the JSON bytes of
+        devices/protocol-v1.md §3.1 : a signed envelope (§3) whose `payload` is the base64 of the JSON bytes of
         the message `{"v": 1, "id": <uuid>, "kind": "keys", "at": <ms Unix, signing time>, "body": {"keys":
         [EdgeKey]}}`, signed (`sig`, base64 DER ECDSA P-256/SHA-256 over those bytes) by a key the devices already
         trust (during a rotation, the previous one). The agent reads only `payload`, `sig` and `kid`; `keys` in
@@ -46687,10 +46687,10 @@ components:
         private_key:
           type: string
           readOnly: true
-          description: Clé privée du device (PEM PKCS#8), rendue UNE fois par POST /devices, jamais stockée (ADR 0027).
+          description: Device private key (PEM PKCS#8), returned ONCE by POST /devices, never stored (ADR 0027).
         trusted:
           type: boolean
-          description: Le device peut recevoir l'identité d'un job (ADR 0025 « cluster externe ») ; posé par l'administrateur de la plateforme seul.
+          description: The device can receive a job's identity (ADR 0025 "external cluster"); set by the platform administrator only.
         allowed_instance_types:
           type: array
           items:
@@ -47201,11 +47201,11 @@ components:
           type: object
           additionalProperties:
             type: object
-        # S3 — arbitrage 3. Le legacy lisait les modes d'execution possibles d'un graphe dans
-        # `metadata.compatible_framework` (une map framework -> booleen posee par l'editeur a
-        # partir de la reponse du low-code). Rien ne le declarait, donc la console a du figer
-        # ['pyspark', 'pandas'] faute de mieux. Addition : la projection TYPEE de cette meme
-        # donnee. Le stockage ne change pas (toujours `metadata`), c'est une lecture derivee.
+        # S3 — decision 3. The legacy read a graph's possible execution modes from
+        # `metadata.compatible_framework` (a framework -> boolean map set by the editor from
+        # the low-code response). Nothing declared it, so the console had to hard-code
+        # ['pyspark', 'pandas'] for lack of anything better. Addition: the TYPED projection of that same
+        # data. Storage does not change (still `metadata`), it is a derived read.
         compatible_framework:
           type: array
           items:
@@ -48609,8 +48609,8 @@ components:
           type: string
         body:
           type: string
-        # S3 — arbitrage 4. `type: string` + `additionalProperties` etait incoherent, et c'est le
-        # `type` que les generateurs suivent. Le handler lie ce champ a un Map<String, Object>.
+        # S3 — decision 4. `type: string` + `additionalProperties` was inconsistent, and it is the
+        # `type` that generators follow. The handler binds this field to a Map<String, Object>.
         vars:
           type: object
           additionalProperties:

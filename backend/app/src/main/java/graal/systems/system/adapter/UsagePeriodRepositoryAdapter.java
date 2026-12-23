@@ -14,30 +14,31 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * Jusqu'où une ressource qui DURE (endpoint, espace de travail en marche, flux et entrepôt gérés) a été
- * facturée ({@code s_system.usage_period}, 2026-10-26). Chaque période se clôt à l'arrêt, à la suppression
- * et à chaque changement de mois ; la réservation d'une période est atomique.
+ * Up to when a resource that LASTS (endpoint, running workspace, managed stream and warehouse) has been
+ * billed ({@code s_system.usage_period}, 2026-10-26). Each period closes on stop, on deletion
+ * and at each change of month; reserving a period is atomic.
  */
 public interface UsagePeriodRepositoryAdapter {
 
     /**
-     * Réserve la facturation de la ressource jusqu'à {@code until}, en UNE instruction. Rend :
+     * Reserves the billing of the resource up to {@code until}, in ONE statement. Returns:
      * <ul>
-     *   <li>vide : déjà facturée jusqu'à {@code until} ou au-delà (un autre l'a fait) — rien à écrire ;</li>
-     *   <li>{@code Optional.empty()} : première réservation — la période part du début de la ressource ;</li>
-     *   <li>{@code Optional.of(t)} : la période part de {@code t} (fin de la précédente), ou du début de la
-     *       marche s'il est postérieur.</li>
+     *   <li>empty: already billed up to {@code until} or beyond (someone else did it) — nothing to write;</li>
+     *   <li>{@code Optional.empty()}: first reservation — the period starts at the beginning of the
+     *   resource;</li>
+     *   <li>{@code Optional.of(t)}: the period starts at {@code t} (end of the previous one), or at the start of
+     *       running if that is later.</li>
      * </ul>
      */
     Mono<Optional<Instant>> claim(String tenantId, String kind, String resourceId, Instant until);
 
     /**
-     * Les ressources de TOUS les locataires qui tournaient avant {@code boundary} et ne sont pas encore
-     * facturées jusqu'à elle : endpoints, espaces non arrêtés, flux et entrepôts {@code managed}.
+     * The resources of ALL tenants that were running before {@code boundary} and are not yet
+     * billed up to it: endpoints, non-stopped workspaces, {@code managed} streams and warehouses.
      */
     Flux<OpenResource> findOpenResources(Instant boundary);
 
-    /** Une ressource à clore ; {@code projectId} peut être nul. */
+    /** A resource to close; {@code projectId} may be null. */
     record OpenResource(String kind, String tenantId, String resourceId, String projectId) {
     }
 }

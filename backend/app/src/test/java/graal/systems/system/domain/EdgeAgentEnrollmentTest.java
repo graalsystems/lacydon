@@ -39,7 +39,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
-/** {@code DeviceManager#enrollAgent} (ADR 0085 §7) : mêmes règles que l'ADR 0027, device en mode agent. */
+/** {@code DeviceManager#enrollAgent} (ADR 0085 §7): same rules as ADR 0027, device in agent mode. */
 class EdgeAgentEnrollmentTest {
 
     static final Instant NOW = Instant.parse("2026-10-19T10:00:00Z");
@@ -78,7 +78,7 @@ class EdgeAgentEnrollmentTest {
     }
 
     @Test
-    @DisplayName("le device naît en mode agent, non fiable, avec la clé de sa CSR ; code PUIS enrôlement consommés")
+    @DisplayName("the device starts in agent mode, untrusted, with the key from its CSR; code THEN enrollment consumed")
     void createsAnAgentDevice() {
         Mockito.when(this.quotas.canUpdateQuota(this.tenant, Quotas.DEVICES_MAX, 1)).thenReturn(Mono.just(Tuples.of(true, 0, 1, 10)));
         AtomicBoolean codeConsumed = new AtomicBoolean();
@@ -90,36 +90,36 @@ class EdgeAgentEnrollmentTest {
         assertThat(DeviceModes.isAgent(device)).isTrue();
         assertThat(device.isTrusted()).isFalse();
         assertThat(device.getPublicKey()).isEqualTo(this.key);
-        assertThat(device.getName()).as("le nom saisi par l'admin (description) l'emporte sur le nom d'hôte").isEqualTo("Usine de Lyon");
+        assertThat(device.getName()).as("the name entered by the admin (description) takes precedence over the hostname").isEqualTo("Usine de Lyon");
         assertThat(device.getProperties()).containsEntry("hostname", "site-nord");
         assertThat(device.getAgentVersion()).isEqualTo("0.1.0");
         assertThat(device.getOnline()).isFalse();
         Mockito.verify(this.enrollments).consumeEnrollment(this.tenant, "enr-1");
         ArgumentCaptor<Device> created = ArgumentCaptor.forClass(Device.class);
         Mockito.verify(this.devices).createDevice(eq(this.tenant), created.capture());
-        assertThat(created.getValue().getPrivateKey()).as("la clé privée ne quitte jamais le boîtier").isNull();
+        assertThat(created.getValue().getPrivateKey()).as("the private key never leaves the box").isNull();
         Mockito.verify(this.rbac).assignForCurrentUser(eq(this.tenant), anyString(), anyString(), eq(device.getId()));
     }
 
     @Test
-    @DisplayName("lot E4 : metadata.name et metadata.location de POST /enrollments l'emportent ; sans rien de l'admin, le nom d'hôte sert de repli")
+    @DisplayName("lot E4: metadata.name and metadata.location of POST /enrollments take precedence; with nothing from the admin, the hostname serves as fallback")
     void theAdministratorNamesAndPlacesTheDevice() {
         Mockito.when(this.quotas.canUpdateQuota(this.tenant, Quotas.DEVICES_MAX, 1)).thenReturn(Mono.just(Tuples.of(true, 0, 1, 10)));
         Enrollment declared = new Enrollment();
         declared.setId("enr-3");
-        declared.setDescription("un texte libre");
+        declared.setDescription("some free text");
         declared.setCreated(NOW.minusSeconds(60));
         graal.systems.core.Metadata metadata = new graal.systems.core.Metadata();
-        metadata.set("name", "Poste de Vénissieux");
-        metadata.set("location", "Lyon, bâtiment B");
+        metadata.set("name", "Vénissieux substation");
+        metadata.set("location", "Lyon, building B");
         metadata.set("country", "fr");
         declared.setMetadata(metadata);
         Mockito.when(this.enrollments.findEnrollmentById(this.tenant, "enr-3")).thenReturn(Mono.just(declared));
         Mockito.when(this.enrollments.consumeEnrollment(this.tenant, "enr-3")).thenReturn(Mono.just(true));
 
         Device device = this.manager.enrollAgent(this.tenant, "enr-3", this.key, "raspberrypi", "0.1.0", Mono.just(true)).block();
-        assertThat(device.getName()).isEqualTo("Poste de Vénissieux");
-        assertThat(device.getLocation()).isEqualTo("Lyon, bâtiment B");
+        assertThat(device.getName()).isEqualTo("Vénissieux substation");
+        assertThat(device.getLocation()).isEqualTo("Lyon, building B");
         assertThat(device.getCountry()).isEqualTo("fr");
         assertThat(device.getProperties()).containsEntry("hostname", "raspberrypi");
 
@@ -129,12 +129,12 @@ class EdgeAgentEnrollmentTest {
         Mockito.when(this.enrollments.findEnrollmentById(this.tenant, "enr-4")).thenReturn(Mono.just(bare));
         Mockito.when(this.enrollments.consumeEnrollment(this.tenant, "enr-4")).thenReturn(Mono.just(true));
         Device fallback = this.manager.enrollAgent(this.tenant, "enr-4", this.key, "raspberrypi", "0.1.0", Mono.just(true)).block();
-        assertThat(fallback.getName()).as("repli : le nom d'hôte").isEqualTo("raspberrypi");
+        assertThat(fallback.getName()).as("fallback: the hostname").isEqualTo("raspberrypi");
         assertThat(fallback.getLocation()).isNull();
     }
 
     @Test
-    @DisplayName("code déjà consommé (concurrence) : refusé, rien n'est créé, l'enrôlement reste")
+    @DisplayName("code already consumed (concurrency): refused, nothing is created, the enrollment remains")
     void aConsumedCodeCreatesNothing() {
         Mockito.when(this.quotas.canUpdateQuota(this.tenant, Quotas.DEVICES_MAX, 1)).thenReturn(Mono.just(Tuples.of(true, 0, 1, 10)));
         assertThatThrownBy(() -> this.manager.enrollAgent(this.tenant, "enr-1", this.key, null, null, Mono.just(false)).block())
@@ -144,7 +144,7 @@ class EdgeAgentEnrollmentTest {
     }
 
     @Test
-    @DisplayName("quota de devices atteint : refusé AVANT de consommer le code (il reste utilisable)")
+    @DisplayName("device quota reached: refused BEFORE consuming the code (it remains usable)")
     void quotaBeforeTheCode() {
         Mockito.when(this.quotas.canUpdateQuota(this.tenant, Quotas.DEVICES_MAX, 1)).thenReturn(Mono.just(Tuples.of(false, 10, 1, 10)));
         AtomicBoolean codeConsumed = new AtomicBoolean();
@@ -154,7 +154,7 @@ class EdgeAgentEnrollmentTest {
     }
 
     @Test
-    @DisplayName("enrôlement inconnu ou déjà utilisé (par son PKCS#12) : refusé")
+    @DisplayName("enrollment unknown or already used (through its PKCS#12): refused")
     void unknownEnrollment() {
         Mockito.when(this.enrollments.findEnrollmentById(this.tenant, "enr-2")).thenReturn(Mono.empty());
         assertThatThrownBy(() -> this.manager.enrollAgent(this.tenant, "enr-2", this.key, null, null, Mono.just(true)).block())

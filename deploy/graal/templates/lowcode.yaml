@@ -10,9 +10,9 @@ metadata:
 spec:
   replicas: {{ .Values.lowcode.replicaCount }}
   revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
-  # Sans état et sans client externe : un RollingUpdate classique convient.
-  # `maxUnavailable: 0` parce que graal-api est son SEUL appelant et qu'il
-  # n'aime pas un 502 au milieu d'un export de code.
+  # Stateless and without external clients: a classic RollingUpdate suits.
+  # `maxUnavailable: 0` because graal-api is its ONLY caller and it
+  # does not like a 502 in the middle of a code export.
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -28,17 +28,17 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/lowcode-configmap.yaml") . | sha256sum }}
     spec:
-      # Jeton NON monté : ce service n'a rien à demander à l'API Kubernetes.
+      # Token NOT mounted: this service has nothing to ask the Kubernetes API.
       serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
       terminationGracePeriodSeconds: 20
-      # Rien ici ne lit les liens de service (tout passe par le DNS) : on ferme
-      # la même classe de pannes que sur graal-api.
+      # Nothing here reads the service links (everything goes through DNS): we close
+      # the same class of failures as on graal-api.
       enableServiceLinks: false
-      # ⚠️ L'uid est IMPOSÉ ICI parce que `lowcode/Dockerfile` n'a pas de
-      # `USER` : l'image tourne en root par défaut et PodSecurity `restricted`
-      # la refuserait. Correction durable = `USER 10001` dans le Dockerfile
-      # (worktree `assets`). Tant que ce n'est pas fait, ce bloc est la seule
-      # chose qui rend le pod admissible.
+      # ⚠️ The uid is IMPOSED HERE because `lowcode/Dockerfile` has no
+      # `USER`: the image runs as root by default and PodSecurity `restricted`
+      # would refuse it. Lasting fix = `USER 10001` in the Dockerfile
+      # (`assets` worktree). Until that is done, this block is the only
+      # thing that makes the pod admissible.
       securityContext:
         {{- include "graal.podSecurityContext" (dict "ctx" . "uid" .Values.lowcode.runAsUser) | nindent 8 }}
       containers:
@@ -52,10 +52,10 @@ spec:
               containerPort: {{ .Values.lowcode.port }}
               protocol: TCP
           {{- if .Values.probes.enabled }}
-          # Sondes dédiées, VÉRIFIÉES au smoke de l'image (chantier lowcode) :
-          # elles répondent et sont exclues des métriques. On ne sonde plus
-          # `/docs` — une sonde qui dépend de la doc OpenAPI générée tombe dès
-          # qu'on désactive la doc en production, ce qui est une bonne pratique.
+          # Dedicated probes, VERIFIED by the image smoke test (lowcode workstream):
+          # they answer and are excluded from the metrics. We no longer probe
+          # `/docs` — a probe that depends on the generated OpenAPI doc fails as soon as
+          # the doc is disabled in production, which is a good practice.
           startupProbe:
             httpGet: { path: {{ .Values.lowcode.probePaths.readiness }}, port: http }
             periodSeconds: 5
@@ -74,13 +74,13 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "graal.fullname" . }}-lowcode-config
-          # PAS de `secretRef` : ce service n'a besoin d'AUCUN secret. Lui
-          # injecter `graal-app-secrets` « au cas où » donnerait les clés S3 et
-          # Keycloak à un processus qui exécute des visiteurs de DAG fournis par
-          # l'utilisateur.
+          # NO `secretRef`: this service needs NO secret. Injecting
+          # `graal-app-secrets` into it "just in case" would give the S3 and
+          # Keycloak keys to a process that runs DAG visitors provided by
+          # the user.
           volumeMounts:
-            # `poetry run` et FastAPI écrivent dans des caches sous $HOME ou
-            # /tmp. Un emptyDir, donc rien de persistant et rien à sauvegarder.
+            # `poetry run` and FastAPI write into caches under $HOME or
+            # /tmp. An emptyDir, so nothing persistent and nothing to back up.
             - name: tmp
               mountPath: /tmp
           resources:
@@ -94,10 +94,10 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
 ---
-# INTERNE. Pas de VirtualServer, pas de route publique, pas d'entrée DNS : le
-# seul client est graal-api, dans le même namespace, et l'éditeur low-code de la
-# console passe PAR l'API (proxy `/lowcode`, S4). Exposer ce service
-# publiquement donnerait un générateur de code non authentifié.
+# INTERNAL. No VirtualServer, no public route, no DNS entry: the
+# only client is graal-api, in the same namespace, and the low-code editor of the
+# console goes THROUGH the API (`/lowcode` proxy, S4). Exposing this service
+# publicly would give an unauthenticated code generator.
 apiVersion: v1
 kind: Service
 metadata:

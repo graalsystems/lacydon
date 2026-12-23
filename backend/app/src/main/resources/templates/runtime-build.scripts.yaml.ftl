@@ -6,8 +6,8 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 
- ADR 0097 — la ConfigMap d'une construction d'image de runtime : les deux scripts (fixes, sans interpolation)
- et les exigences pip, lignes `nom==version` validées par la plateforme (RuntimeBuilds.validate).
+ ADR 0097 — the ConfigMap of a runtime image build: the two scripts (fixed, without interpolation)
+ and the pip requirements, `name==version` lines validated by the platform (RuntimeBuilds.validate).
 -->
 ---
 apiVersion: v1

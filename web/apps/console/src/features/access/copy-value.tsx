@@ -6,9 +6,9 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 
 /**
- * Une valeur non secrète à recopier ailleurs (identifiant client, URI de redirection) : texte à
- * chasse fixe et bouton « Copier ». Un secret ne passe JAMAIS par ici : il vit dans `SecretReveal`,
- * le temps d'un seul affichage.
+ * A non-secret value to copy elsewhere (client id, redirect URI): monospaced
+ * text and "Copy" button. A secret NEVER goes through here: it lives in `SecretReveal`,
+ * for the time of a single display.
  */
 export function CopyValue({ value, label, testId }: { value: string; label: string; testId?: string }) {
   const { t } = useTranslation();

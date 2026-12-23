@@ -19,24 +19,24 @@ import org.springframework.web.server.adapter.WebHttpHandlerBuilder;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * L'appelant d'un test de handler contre un VRAI serveur ({@code RANDOM_PORT}).
+ * The caller of a handler test against a REAL server ({@code RANDOM_PORT}).
  *
- * <p>{@code SecurityMockServerConfigurers.mockAuthentication} ne s'applique qu'à un client lié à
- * l'application ({@code bindToApplicationContext}) : contre un serveur, il lève « Cannot apply
- * Spring Security Test Support to null WebHttpHandlerBuilder ». Et sans appelant du tout, le
- * {@code isAdmin()} des handlers est un Mono VIDE — le handler rend alors une réponse vide, 200
- * sans Content-Type. Ce filtre pose l'authentification dans le contexte réactif, côté serveur :
- * un utilisateur NON admin par défaut, ou celle d'un {@code mutateWith(TestAuthentication.as(…))},
- * pour la requête suivante seulement.</p>
+ * <p>{@code SecurityMockServerConfigurers.mockAuthentication} only applies to a client bound to the
+ * application ({@code bindToApplicationContext}): against a server, it raises "Cannot apply
+ * Spring Security Test Support to null WebHttpHandlerBuilder". And with no caller at all, the
+ * handlers' {@code isAdmin()} is an EMPTY Mono — the handler then returns an empty response, 200
+ * without Content-Type. This filter puts the authentication in the reactive context, server side:
+ * a NON-admin user by default, or that of a {@code mutateWith(TestAuthentication.as(…))},
+ * for the next request only.</p>
  *
- * <p>À importer : {@code @Import(TestAuthentication.class)}.</p>
+ * <p>To import: {@code @Import(TestAuthentication.class)}.</p>
  */
 @TestConfiguration
 public class TestAuthentication {
 
     private static final AtomicReference<Authentication> NEXT = new AtomicReference<>();
 
-    /** Un utilisateur du locataire, hors realm admin. */
+    /** A user of the tenant, outside the admin realm. */
     public static Authentication user(String tenantId) {
         return new InternalAuthentication(tenantId, AuthenticationType.USER, null, jwt("http://host/realms/" + tenantId), null, false, "");
     }
@@ -45,7 +45,7 @@ public class TestAuthentication {
         return Jwt.withTokenValue("test").header("alg", "none").issuer(issuer).subject("test").build();
     }
 
-    /** L'appelant de la PROCHAINE requête de ce client. */
+    /** The caller of this client's NEXT request. */
     public static WebTestClientConfigurer as(Authentication authentication) {
         return new WebTestClientConfigurer() {
             @Override

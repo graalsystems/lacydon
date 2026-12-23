@@ -9,7 +9,7 @@ package graal.systems.app.context;
  * #L%
  */
 
-import graal.systems.app.Garde;
+import graal.systems.app.Guard;
 import graal.systems.app.GraalApplication;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,20 +20,20 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
- * Le socle des tests qui demarrent le <strong>vrai</strong> {@code graal-api} : par son
- * {@code main} ({@code useMainMethod = ALWAYS}, donc avec le generateur de noms de beans de
- * {@link GraalApplication#application()}), avec {@code application.yml}, {@code graal-defaults.yml},
- * les drapeaux par defaut, les neuf migrations Liquibase, la chaine de securite unique et un vrai
- * serveur Netty sur un port libre.
+ * The foundation of the tests that start the <strong>real</strong> {@code graal-api}: through its
+ * {@code main} ({@code useMainMethod = ALWAYS}, hence with the bean name generator of
+ * {@link GraalApplication#application()}), with {@code application.yml}, {@code graal-defaults.yml},
+ * the default flags, the nine Liquibase migrations, the single security chain and a real
+ * Netty server on a free port.
  *
- * <p>Tous les tests qui heritent d'ici partagent LE MEME contexte (cache du TestContext de Spring :
- * memes annotations, memes proprietes) : il ne demarre qu'une fois par JVM de test.</p>
+ * <p>All tests that inherit from here share THE SAME context (Spring TestContext cache:
+ * same annotations, same properties): it only starts once per test JVM.</p>
  */
 @SpringBootTest(classes = GraalApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @AutoConfigureWebTestClient(timeout = "PT30S")
-@Garde
+@Guard
 public abstract class FullContextTest {
 
     @DynamicPropertySource

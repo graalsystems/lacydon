@@ -48,7 +48,7 @@ const initialsOf = (name: string) =>
     .toLocaleUpperCase() || '?';
 
 function OwnerCell({ owner, tenantId }: { owner: Owner; tenantId: string }) {
-  // Le backend rend l'IDENTIFIANT de l'utilisateur (`initiator`, `owner`) : son nom, s'il est connu.
+  // The backend returns the user's ID (`initiator`, `owner`): their name, if known.
   const resolved = useReferenceName(tenantId, 'principal', owner.kind === 'user' ? owner.name : undefined);
   if (owner.kind === 'agent') {
     return (
@@ -76,8 +76,8 @@ function OwnerCell({ owner, tenantId }: { owner: Owner; tenantId: string }) {
 }
 
 /**
- * Liste de jobs dense (13 px, lignes de 32 px). Préfigure le pattern ResourceListPage (J3) :
- * vues enregistrées, filtre, sélection, pagination serveur.
+ * Dense job list (13 px, 32 px rows). Prefigures the ResourceListPage pattern (J3):
+ * saved views, filter, selection, server pagination.
  */
 export function JobsTable({
   tenantId,
@@ -92,29 +92,29 @@ export function JobsTable({
   onRunNow,
   onRefresh,
 }: {
-  /** Résout les propriétaires (identifiants d'utilisateur) en noms ; absent dans le design lab. */
+  /** Resolves owners (user ids) into names; absent in the design lab. */
   tenantId?: string;
   jobs: Job[];
   total: number;
-  /** Nom du projet ; absent tant qu'il n'est pas lu (la phrase se dit alors sans lui). */
+  /** Project name; absent as long as it is not read (the sentence is then phrased without it). */
   project: string | undefined;
   now: Date;
   /**
-   * Cible de la colonne « Dernier run » (le run lui-même). `undefined` : le job n'a jamais tourné, la cellule dit
-   * « — ». Absent (design lab) : rendu de maquette inchangé.
+   * Target of the "Last run" column (the run itself). `undefined`: the job has never run, the cell says
+   * "—". Absent (design lab): mockup rendering unchanged.
    */
   runHrefFor?: (job: Job) => string | undefined;
   /**
-   * Détail du job : cible du NOM (toujours cliquable, qu'il ait tourné ou non), et de « Voir les runs » et
-   * « Modifier » (onglets `runs` et `definition`). Avant le 2026-10-30, le nom menait au DERNIER RUN et n'était
-   * pas cliquable sur un job jamais lancé.
-   * Présent (application), un geste n'est affiché que s'il a sa cible — aucune entrée inerte.
-   * Absent (design lab), rendu de maquette inchangé.
+   * Job detail: target of the NAME (always clickable, whether it has run or not), and of "View runs" and
+   * "Edit" (tabs `runs` and `definition`). Before 2026-10-30, the name led to the LAST RUN and was not
+   * clickable on a job never launched.
+   * Present (application), an action is only displayed if it has its target — no inert entry.
+   * Absent (design lab), mockup rendering unchanged.
    */
   jobHrefFor?: (job: Job) => string;
-  /** « Nouveau job » → l'assistant `jobs/new`. */
+  /** "New job" → l'assistant `jobs/new`. */
   newJobHref?: string;
-  /** « Dupliquer » → l'assistant prérempli (`jobs/new?from=<job>`). */
+  /** "Duplicate" → the prefilled wizard (`jobs/new?from=<job>`). */
   duplicateHrefFor?: (job: Job) => { to: string; search: Record<string, string> };
   onRunNow?: (job: Job) => void;
   onRefresh?: () => void;
@@ -186,10 +186,10 @@ export function JobsTable({
         />
 
         {/*
-          `flex-wrap` + `whitespace-nowrap` : avec le panneau Agents ouvert (⌘J, 400 px), la ligne n'a
-          plus la place des onglets ET des filtres. Avant le 2026-10-19, les libellés des onglets se
-          cassaient sur trois lignes (« Créés / par un / agent ») et « Propriétaire » sortait du cadre ;
-          désormais les filtres passent à la ligne, à droite.
+          `flex-wrap` + `whitespace-nowrap`: with the Agents panel open (⌘J, 400 px), the row no
+          longer has room for the tabs AND the filters. Before 2026-10-19, the tab labels
+          broke over three lines ("Created / by an / agent") and "Owner" went out of the frame;
+          now the filters wrap to the next line, on the right.
         */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <div
@@ -305,7 +305,7 @@ export function JobsTable({
                         data-testid={`last-run-link-${job.id}`}
                       >
                         {formatRelative(new Date(job.lastRunAt), now, locale)}
-                        {/* Un run que l'API ne numérote pas (dlt) : pas de « #0 ». */}
+                        {/* A run the API does not number (dlt): no "#0". */}
                         {job.lastRunNumber > 0 && (
                           <span className="ml-2 font-mono text-2xs">#{job.lastRunNumber}</span>
                         )}

@@ -21,23 +21,23 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Les URL de la console ({@code keycloak.ui-redirect-uris} : l'hôte applicatif PUIS ses alias, ADR 0128)
- * admises par le client public {@code graal-ui} de CHAQUE realm — y compris ceux créés avant un changement
- * d'hôte. Le provisionnement d'un locataire ne pose ces URL qu'à la création du realm : sans cette
- * convergence, un locataire existant ne pourrait plus se connecter depuis le nouvel hôte
- * ({@code invalid_redirect_uri}, puis CORS refusé sur l'échange du code).
+ * The console URLs ({@code keycloak.ui-redirect-uris}: the application host THEN its aliases, ADR 0128)
+ * accepted by the public client {@code graal-ui} of EVERY realm — including those created before a change
+ * of host. Tenant provisioning only sets these URLs when the realm is created: without this
+ * convergence, an existing tenant could no longer log in from the new host
+ * ({@code invalid_redirect_uri}, then CORS refused on the code exchange).
  *
- * <p>Pour chaque URL {@code <console>} : la redirection {@code <console>/*}, l'origine web
- * {@code <schéma>://<hôte>[:port]} et — quand le client tient une liste explicite de retours de
- * déconnexion ({@code post.logout.redirect.uris}) — le retour {@code <console>/*}. Une liste absente ou
- * {@code +} (« les mêmes que les redirections », le défaut de Keycloak pour un client créé par l'API) suit
- * déjà les redirections : elle n'est pas touchée.</p>
+ * <p>For each URL {@code <console>}: the redirect {@code <console>/*}, the web origin
+ * {@code <scheme>://<host>[:port]} and — when the client holds an explicit list of logout
+ * returns ({@code post.logout.redirect.uris}) — the return {@code <console>/*}. An absent list or
+ * {@code +} ("the same as the redirects", Keycloak's default for a client created through the API) already
+ * follows the redirects: it is not touched.</p>
  *
- * <p>ADDITIF et idempotent, comme {@link UiClientRedirects} : le document client est relu entier et
- * renvoyé entier ; rien n'est retiré (l'ancien hôte, le domaine personnalisé d'un locataire, les rappels du
- * connecteur MCP restent) ; aucun client n'est créé ; un realm sans client public {@code graal-ui}, ou dont
- * les redirections valent {@code *} (installation non configurée), est laissé tel quel. Rien n'est écrit
- * quand le realm est conforme.</p>
+ * <p>ADDITIVE and idempotent, like {@link UiClientRedirects}: the client document is read whole and
+ * sent back whole; nothing is removed (the old host, a tenant's custom domain, the callbacks of the
+ * MCP connector remain); no client is created; a realm without a public client {@code graal-ui}, or whose
+ * redirects are {@code *} (unconfigured installation), is left as is. Nothing is written
+ * when the realm conforms.</p>
  */
 @Slf4j
 public final class UiClientConsoleUrls {
@@ -48,9 +48,9 @@ public final class UiClientConsoleUrls {
     }
 
     /**
-     * Les URL de console d'un CSV ({@code https://data.example.com,https://app.example.com}) : schéma
-     * {@code http(s)} et hôte exigés, {@code /} ou {@code /*} final retiré, doublons écartés. Une entrée
-     * qui n'est pas une URL de console (joker au milieu, autre schéma) est ignorée et le dit.
+     * The console URLs from a CSV ({@code https://data.example.com,https://app.example.com}): scheme
+     * {@code http(s)} and host required, trailing {@code /} or {@code /*} removed, duplicates discarded. An entry
+     * that is not a console URL (wildcard in the middle, other scheme) is ignored and says so.
      */
     public static List<String> parse(String csv) {
         if (csv == null || csv.isBlank()) {
@@ -69,7 +69,7 @@ public final class UiClientConsoleUrls {
                 continue;
             }
             if (origin(url).isEmpty() || url.contains("*")) {
-                log.warn("keycloak.ui-redirect-uris : {} n'est pas une URL de console (http(s)://hôte[:port][/chemin]) — ignorée", raw.trim());
+                log.warn("keycloak.ui-redirect-uris: {} is not a console URL (http(s)://host[:port][/path]) — ignored", raw.trim());
                 continue;
             }
             urls.add(url);
@@ -77,7 +77,7 @@ public final class UiClientConsoleUrls {
         return List.copyOf(urls);
     }
 
-    /** {@code <schéma>://<hôte>[:port]} d'une URL de console, vide si ce n'en est pas une. */
+    /** {@code <scheme>://<host>[:port]} of a console URL, empty if it is not one. */
     static Optional<String> origin(String url) {
         try {
             URI uri = URI.create(url);
@@ -91,7 +91,7 @@ public final class UiClientConsoleUrls {
         }
     }
 
-    /** Un tour sur tous les realms hors {@code master}. Rend les changements faits. */
+    /** A round over all the realms except {@code master}. Returns the changes made. */
     public static List<String> converge(RealmAdmin admin, String uiClientId, List<String> consoleUrls) {
         List<String> changes = new ArrayList<>();
         if (consoleUrls.isEmpty() || uiClientId.isBlank()) {
@@ -104,8 +104,8 @@ public final class UiClientConsoleUrls {
             try {
                 convergeRealm(admin, realm, uiClientId, consoleUrls).ifPresent(changes::add);
             } catch (RuntimeException e) {
-                // Un realm en défaut ne doit pas empêcher les suivants ; le tour suivant réessaie.
-                log.warn("realm {} : URL de console non ajoutées à {} ce tour-ci : {}", realm, uiClientId, e.toString());
+                // A faulty realm must not block the following ones; the next round retries.
+                log.warn("realm {}: console URLs not added to {} this round: {}", realm, uiClientId, e.toString());
             }
         }
         return changes;
@@ -159,7 +159,7 @@ public final class UiClientConsoleUrls {
             return Optional.empty();
         }
         admin.updateClient(realm, live.path("id").asString(), live);
-        return Optional.of("realm " + realm + " : client " + uiClientId + " : " + String.join(", ", added) + " (URL de console)");
+        return Optional.of("realm " + realm + ": client " + uiClientId + ": " + String.join(", ", added) + " (console URL)");
     }
 
     private static Set<String> strings(JsonNode array) {

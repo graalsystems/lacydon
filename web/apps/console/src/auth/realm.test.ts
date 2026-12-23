@@ -15,7 +15,7 @@ describe('lookup tenant → realm', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('appelle le chemin public du contrat, sans en-tête de tenant', async () => {
+  it('calls the public path of the contract, without a tenant header', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(json({ id: 'energie-demo', name: 'Énergie', realm: 'energie-demo' }));
@@ -30,7 +30,7 @@ describe('lookup tenant → realm', () => {
     expect(new Headers(init?.headers).has('Authorization')).toBe(false);
   });
 
-  it('ne rappelle pas le backend pour un tenant déjà résolu', async () => {
+  it('does not call the backend again for an already resolved tenant', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(json({ id: 't', name: 't', realm: 'r' }));
@@ -39,18 +39,18 @@ describe('lookup tenant → realm', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('remonte un 404 en ApiError — c’est ce que /login affiche', async () => {
+  it('surfaces a 404 as ApiError — that is what /login displays', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ code: 'tenant_not_found' }, 404));
-    await expect(lookupRealm('inconnu')).rejects.toBeInstanceOf(ApiError);
+    await expect(lookupRealm('unknown')).rejects.toBeInstanceOf(ApiError);
   });
 
-  it('refuse un 200 sans realm : le tenant serait inutilisable', async () => {
+  it('refuses a 200 without a realm: the tenant would be unusable', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ id: 't', name: 't' }));
     await expect(lookupRealm('t')).rejects.toBeInstanceOf(ApiError);
   });
 });
 
-describe('domaine personnalisé → locataire (F9.11)', () => {
+describe('custom domain → tenant (F9.11)', () => {
   beforeEach(() => {
     clearRealmCache();
     clearDomainCache();
@@ -59,7 +59,7 @@ describe('domaine personnalisé → locataire (F9.11)', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('résout l’hôte par la route publique, sans tenant ni jeton, et retient le realm', async () => {
+  it('resolves the host through the public route, with no tenant or token, and remembers the realm', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(
@@ -73,12 +73,12 @@ describe('domaine personnalisé → locataire (F9.11)', () => {
     expect(url).toBe('/api/domains/console.energie.example');
     expect(new Headers(init?.headers).has('X-Tenant')).toBe(false);
     expect(new Headers(init?.headers).has('Authorization')).toBe(false);
-    // Le realm est connu : le lookup tenant → realm ne repart pas au réseau.
+    // The realm is known: the tenant → realm lookup does not go to the network again.
     await lookupRealm('energie-demo');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('boucle locale, adresse IP ou domaine inconnu : pas de locataire, le parcours ordinaire reprend', async () => {
+  it('loopback, IP address or unknown domain: no tenant, the ordinary journey resumes', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(json({ code: 'DOMAIN_NOT_FOUND', message: 'No tenant' }, 404));
@@ -91,7 +91,7 @@ describe('domaine personnalisé → locataire (F9.11)', () => {
   });
 });
 
-describe('lookup par domaine — la marque publique avant la connexion', () => {
+describe('lookup by domain — the public branding before sign-in', () => {
   beforeEach(() => {
     clearDomainCache();
     clearRealmCache();
@@ -100,7 +100,7 @@ describe('lookup par domaine — la marque publique avant la connexion', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('rend la marque : nom, couleur, logo du même hôte', async () => {
+  it('returns the branding: name, color, logo from the same host', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       json({
         id: 'energie-demo',
@@ -122,7 +122,7 @@ describe('lookup par domaine — la marque publique avant la connexion', () => {
     expect(cachedDomain('DATA.client.com')?.brand?.brandName).toBe('Énergie Démo');
   });
 
-  it('écarte un logo d’un autre hôte, une couleur mal formée ; sans marque : pas de brand', async () => {
+  it('discards a logo from another host, a malformed color; without branding: no brand', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       json({
         id: 't',

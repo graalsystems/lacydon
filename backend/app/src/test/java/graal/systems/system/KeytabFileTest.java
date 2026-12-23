@@ -24,38 +24,41 @@ import static graal.systems.system.TestKeytabs.RC4;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** ADR 0114, lot K2 : ce que graal lit d'une keytab à l'écriture d'une identité — jamais une clé, jamais un octet au message. */
+/**
+ * ADR 0114, lot K2: what graal reads from a keytab when an identity is written — never a key, never a byte in the
+ * message.
+ */
 class KeytabFileTest {
 
     @Test
-    @DisplayName("la keytab que graal écrit lui-même (KdcKeys, MIT 0x0502) : principal, kvno 32 bits, aes256 puis aes128")
+    @DisplayName("the keytab graal writes itself (KdcKeys, MIT 0x0502): principal, 32-bit kvno, aes256 then aes128")
     void readsTheKeytabsOfTheManagedKdc() {
-        byte[] keytab = KdcKeys.keytab(KdcKeysTest.randomRoot(), "C7.GRAAL", "svc/hote.c7.test", 3);
+        byte[] keytab = KdcKeys.keytab(KdcKeysTest.randomRoot(), "C7.GRAAL", "svc/host.c7.test", 3);
         KeytabFile file = KeytabFile.parse(keytab);
-        assertThat(file.entries()).extracting(KeytabFile.Entry::principal).containsOnly("svc/hote.c7.test@C7.GRAAL");
-        KeytabFile.Observed seen = file.observe("svc/hote.c7.test@C7.GRAAL").orElseThrow();
+        assertThat(file.entries()).extracting(KeytabFile.Entry::principal).containsOnly("svc/host.c7.test@C7.GRAAL");
+        KeytabFile.Observed seen = file.observe("svc/host.c7.test@C7.GRAAL").orElseThrow();
         assertThat(seen.kvno()).isEqualTo(3);
         assertThat(seen.enctypes()).containsExactly("aes256-cts-hmac-sha1-96", "aes128-cts-hmac-sha1-96");
         assertThat(seen.aes()).isTrue();
     }
 
     @Test
-    @DisplayName("le kvno le plus haut du principal, ses seuls types ; un autre principal ou une autre casse : rien")
+    @DisplayName("the highest kvno of the principal, its types only; another principal or another case: nothing")
     void observesTheHighestKvnoOfThePrincipalOnly() {
         KeytabFile file = KeytabFile.parse(TestKeytabs.of(
                 new TestKeytabs.Key("svc-graal@AD.ACME.FR", 4, RC4),
                 new TestKeytabs.Key("svc-graal@AD.ACME.FR", 5, AES128),
                 new TestKeytabs.Key("svc-graal@AD.ACME.FR", 5, AES256),
-                new TestKeytabs.Key("autre@AD.ACME.FR", 9, AES256)));
+                new TestKeytabs.Key("other@AD.ACME.FR", 9, AES256)));
         KeytabFile.Observed seen = file.observe("svc-graal@AD.ACME.FR").orElseThrow();
         assertThat(seen.kvno()).isEqualTo(5);
         assertThat(seen.enctypes()).containsExactly("aes256-cts-hmac-sha1-96", "aes128-cts-hmac-sha1-96");
-        assertThat(file.observe("SVC-GRAAL@AD.ACME.FR")).as("un nom Kerberos est sensible à la casse").isEmpty();
-        assertThat(file.observe("svc-graal@AUTRE.FR")).isEmpty();
+        assertThat(file.observe("SVC-GRAAL@AD.ACME.FR")).as("a Kerberos name is case-sensitive").isEmpty();
+        assertThat(file.observe("svc-graal@OTHER.FR")).isEmpty();
     }
 
     @Test
-    @DisplayName("RC4 ou DES seulement : lu, mais aes faux (l'identité le refuse en 400)")
+    @DisplayName("RC4 or DES only: read, but aes false (the identity refuses it with 400)")
     void rc4OnlyIsSeenAsNotAes() {
         KeytabFile.Observed seen = KeytabFile.parse(TestKeytabs.of(
                 new TestKeytabs.Key("svc@AD.ACME.FR", 2, RC4), new TestKeytabs.Key("svc@AD.ACME.FR", 2, DES_CBC_MD5)))
@@ -65,7 +68,7 @@ class KeytabFileTest {
     }
 
     @Test
-    @DisplayName("un trou (entrée retirée par ktutil, taille négative) est sauté ; sans kvno 32 bits, le kvno de 8 bits")
+    @DisplayName("a hole (entry removed by ktutil, negative size) is skipped; without a 32-bit kvno, the 8-bit kvno")
     void skipsHolesAndReadsTheShortKvno() throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         DataOutputStream data = new DataOutputStream(out);
@@ -80,7 +83,7 @@ class KeytabFileTest {
     }
 
     @Test
-    @DisplayName("refus à texte FIXE : vide, autre format, 0x0501, tronquée, trop grande — jamais un octet ni un nom de la keytab")
+    @DisplayName("FIXED-text refusals: empty, other format, 0x0501, truncated, too large — never a byte nor a name from the keytab")
     void refusesWithAFixedText() {
         byte[] keytab = TestKeytabs.of(new TestKeytabs.Key("secret-name@AD.ACME.FR", 1, AES256));
         List<byte[]> bad = List.of(new byte[0], "not a keytab".getBytes(), new byte[]{5, 1, 0, 0, 0, 0},
@@ -89,7 +92,7 @@ class KeytabFileTest {
             assertThatThrownBy(() -> KeytabFile.parse(bytes))
                     .isInstanceOf(KeytabFile.InvalidKeytabException.class)
                     .satisfies(e -> assertThat(e.getMessage()).doesNotContain("secret-name").doesNotContain("AD.ACME.FR"))
-                    .satisfies(e -> assertThat(e.getStackTrace()).as("sans trace : rien à journaliser").isEmpty());
+                    .satisfies(e -> assertThat(e.getStackTrace()).as("no trace: nothing to log").isEmpty());
         }
     }
 }

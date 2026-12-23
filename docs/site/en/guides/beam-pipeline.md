@@ -55,7 +55,7 @@ JOB_ID=$(graalctl jobs create --project "$PROJECT_ID" -f job.json -o id)
 graalctl jobs run "$JOB_ID" --follow
 ```
 
-graal adds `--runner=DirectRunner --targetParallelism=<cœurs>` before the job's `parameters`, which
+graal adds `--runner=DirectRunner --targetParallelism=<cores>` before the job's `parameters`, which
 are your pipeline's options. With `main_class_name` empty, the `Main-Class` from the jar's manifest
 is used.
 
@@ -105,17 +105,17 @@ A Beam pipeline in Python is declared with `"language": "python"` and the file t
 
 ```json
 {
-  "name": "beam-python-comptage",
+  "name": "beam-python-count",
   "identity_id": "<IDENTITY_ID>",
-  "parameters": ["--input", "/workspace/texte.txt"],
+  "parameters": ["--input", "/workspace/text.txt"],
   "libraries": [
-    { "type": "file", "key": "<CLE_DU_PIPELINE>" },
-    { "type": "file", "key": "<CLE_DU_TEXTE>" }
+    { "type": "file", "key": "<PIPELINE_KEY>" },
+    { "type": "file", "key": "<TEXT_KEY>" }
   ],
   "options": {
     "type": "beam",
     "language": "python",
-    "file": "comptage.py",
+    "file": "count.py",
     "runner": "flink",
     "job_manager_instance_type": "Standard_Development_D1_v1",
     "task_manager_instance_type": "Standard_Development_D1_v1",

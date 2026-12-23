@@ -22,22 +22,22 @@ import java.util.TreeSet;
 import static org.assertj.core.api.Assertions.fail;
 
 /**
- * Un <strong>cliquet</strong> : une liste d'ecarts versionnee qui ne peut que baisser.
+ * A <strong>ratchet</strong>: a versioned list of deviations that can only go down.
  *
- * <p>Les ecarts OBSERVES sont compares a ceux du fichier :</p>
+ * <p>The OBSERVED deviations are compared with those of the file:</p>
  * <ul>
- *   <li>un ecart observe et absent du fichier est NOUVEAU : echec, il faut le corriger ;</li>
- *   <li>un ecart du fichier qui n'est plus observe a ete CORRIGE : echec aussi, tant que sa ligne
- *       reste — pour que la liste baisse vraiment. {@code ECARTS_UPDATE=true} retire ces lignes ;
- *       il n'en ajoute JAMAIS (un nouvel ecart reste un echec dans ce mode).</li>
+ *   <li>a deviation observed and absent from the file is NEW: failure, it must be fixed;</li>
+ *   <li>a deviation of the file that is no longer observed has been FIXED: failure too, as long as its line
+ *       remains — so that the list really goes down. {@code GAPS_UPDATE=true} removes those lines;
+ *       it NEVER adds any (a new deviation remains a failure in this mode).</li>
  * </ul>
- * <p>Ajouter un ecart demande donc d'editer le fichier a la main : c'est voulu, et ca se voit en
- * revue.</p>
+ * <p>Adding a deviation therefore requires editing the file by hand: this is intended, and it shows in
+ * review.</p>
  */
 final class Ratchet {
 
-    static final boolean UPDATE = Boolean.getBoolean("ecarts.update")
-            || Boolean.parseBoolean(System.getenv("ECARTS_UPDATE"));
+    static final boolean UPDATE = Boolean.getBoolean("gaps.update")
+            || Boolean.parseBoolean(System.getenv("GAPS_UPDATE"));
 
     private Ratchet() {
     }
@@ -65,7 +65,7 @@ final class Ratchet {
         TreeSet<String> fixed = new TreeSet<>(expected);
         fixed.removeAll(current);
 
-        System.out.printf("%s : %d ecarts observes, %d dans %s (%d nouveaux, %d corriges)%n",
+        System.out.printf("%s: %d violations observed, %d in %s (%d new, %d fixed)%n",
                 what, current.size(), expected.size(), file, added.size(), fixed.size());
 
         if (UPDATE && added.isEmpty() && !fixed.isEmpty()) {
@@ -80,9 +80,9 @@ final class Ratchet {
             return;
         }
         if (!added.isEmpty() || !fixed.isEmpty()) {
-            fail(String.format("%s : la liste des ecarts (%s) a change.%n"
-                            + "NOUVEAUX ECARTS (%d) — a corriger, la liste ne peut que baisser :%n  %s%n"
-                            + "ECARTS CORRIGES (%d) — retirer leur ligne (ECARTS_UPDATE=true) :%n  %s%n",
+            fail(String.format("%s: the list of violations (%s) has changed.%n"
+                            + "NEW VIOLATIONS (%d) — to be fixed, the list can only shrink:%n  %s%n"
+                            + "FIXED VIOLATIONS (%d) — remove their line (GAPS_UPDATE=true):%n  %s%n",
                     what, file, added.size(), String.join("\n  ", added), fixed.size(), String.join("\n  ", fixed)));
         }
     }

@@ -30,15 +30,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * GET /assignments enrichit chaque affectation de son principal DANS une transaction, donc sur une
- * seule connexion R2DBC. Un flatMap sans borne y empilait une requête par affectation et débordait
- * la file de la connexion (« request queue limit is exceeded », 500, mesuré le 2026-10-01). Les
- * lectures doivent partir une à une.
+ * GET /assignments enriches each assignment with its principal INSIDE a transaction, hence on a
+ * single R2DBC connection. An unbounded flatMap stacked one query per assignment there and overflowed
+ * the connection's queue ("request queue limit is exceeded", 500, measured on 2026-10-01). The
+ * reads must go out one by one.
  */
 class RoleManagerAssignmentsConcurrencyTest {
 
     @Test
-    @DisplayName("500 affectations : au plus UNE lecture de principal en vol, et toutes rendues dans l'ordre")
+    @DisplayName("500 assignments: at most ONE principal read in flight, and all returned in order")
     void principalsAreReadOneAtATime() {
         Tenant tenant = new Tenant();
         tenant.setId("energie-demo");
@@ -59,8 +59,8 @@ class RoleManagerAssignmentsConcurrencyTest {
             u.setId(invocation.getArgument(1));
             return Mono.just(u).delayElement(Duration.ofMillis(1)).doOnSuccess(x -> enVol.decrementAndGet());
         }));
-        // l'objet du test est la lecture des principaux un à un, pas le droit : le Tenant Administrator passe
-        // (la liste globale lui est réservée depuis le 2026-10-05)
+        // what this test is about is reading principals one by one, not the permission: the Tenant Administrator passes
+        // (the global list has been reserved to them since 2026-10-05)
         RbacService rbac = mock(RbacService.class);
         when(rbac.doIfPermission(org.mockito.ArgumentMatchers.any(graal.systems.core.Tenant.class), org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.<Flux<Object>>any()))
@@ -76,6 +76,6 @@ class RoleManagerAssignmentsConcurrencyTest {
                     assertThat(ids.get(499)).isEqualTo("a-499");
                 })
                 .verifyComplete();
-        assertThat(max.get()).as("lectures de principal simultanées sur la connexion").isEqualTo(1);
+        assertThat(max.get()).as("simultaneous principal reads on the connection").isEqualTo(1);
     }
 }

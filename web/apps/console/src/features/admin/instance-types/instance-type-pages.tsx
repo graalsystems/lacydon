@@ -23,9 +23,9 @@ import {
 import { INSTANCE_TYPE_TABS, type InstanceTypeTab } from '../shared/tabs';
 
 /**
- * Types d'instance (porting README #49) : le catalogue des gabarits de ressources qu'un job, un
- * espace de travail ou un endpoint demande. Lecture seule au contrat (`GET /instance-types`) ; ce
- * qu'une infrastructure ACCEPTE se règle sur l'infrastructure (`allowed_instance_types`).
+ * Instance types (porting README #49): the catalog of resource templates that a job, a
+ * workspace or an endpoint requests. Read-only in the contract (`GET /instance-types`); what
+ * an infrastructure ACCEPTS is set on the infrastructure (`allowed_instance_types`).
  */
 export function InstanceTypesPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -66,7 +66,7 @@ export function InstanceTypesPage({ tenantId }: { tenantId: string }) {
       id: 'memory',
       header: t('admin.instanceTypes.columns.memory'),
       align: 'end',
-      // Le serveur rend des octets (« 17179869184B ») : triés par taille réelle, affichés « 16 Go ».
+      // The server returns bytes ("17179869184B"): sorted by real size, displayed "16 Go".
       sortValue: (type) => parseDataSize(type.memory) ?? 0,
       cell: (type) => <span className="tabular-nums">{formatDataSize(type.memory, locale)}</span>,
     },

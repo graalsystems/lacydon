@@ -34,7 +34,7 @@ role's permissions.
 
 ```bash
 DS=$(graalctl api /groups -k group -d '{"name":"data-science"}' -o json | jq -r .id)
-LECT=$(graalctl api /groups -k group -d '{"name":"metier-lecture"}' -o json | jq -r .id)
+LECT=$(graalctl api /groups -k group -d '{"name":"metier-read"}' -o json | jq -r .id)
 
 grant "Project Contributor" group "$DS"   project "$PROJECT_ID"
 grant "Project Reader"      group "$LECT" project "$PROJECT_ID"
@@ -50,7 +50,7 @@ Jobs do not run under the account of whoever created them, but under an **identi
 the runs need, nothing more:
 
 ```bash
-RUNNER=$(graalctl api /identities -k identity -d '{"name":"ventes-runner"}' -o json | jq -r .id)
+RUNNER=$(graalctl api /identities -k identity -d '{"name":"sales-runner"}' -o json | jq -r .id)
 TENANT=$(graalctl whoami -o json | jq -r .tenant)
 
 grant "Catalog Reader"        client "$RUNNER" tenant         "$TENANT"     # read tables by their name
@@ -77,7 +77,7 @@ grant "Secret Reader" client "$RUNNER" secret "$SECRET"
 # 3. the job references it by its identifier
 graalctl jobs patch "$JOB_ID" -f - <<JSON
 [{ "op": "add", "path": "/secrets", "value": ["$SECRET"] },
- { "op": "add", "path": "/options/env", "value": { "PG_HOST": "pg.example.internal", "PG_USER": "lecture" } }]
+ { "op": "add", "path": "/options/env", "value": { "PG_HOST": "pg.example.internal", "PG_USER": "read" } }]
 JSON
 ```
 

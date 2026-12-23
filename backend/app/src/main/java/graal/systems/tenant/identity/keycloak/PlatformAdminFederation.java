@@ -22,50 +22,51 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Federation « administrateur plateforme » d'un realm de locataire.
+ * "Platform administrator" federation of a tenant realm.
  *
- * <p>Deux moities :</p>
+ * <p>Two halves:</p>
  * <ul>
- *   <li>{@link #ensure} (ecriture, IDEMPOTENTE) : le role {@link SharedConstants#ADMIN_IDP_ROLE} et le
- *   mappeur d'IdP qui le pose sur tout utilisateur federe depuis le realm {@code admin} (FORCE : refait a
- *   chaque connexion). Appelee a la creation du locataire ET par {@link PlatformAdminFederationSync} sur
- *   les realms existants ;</li>
- *   <li>{@code PlatformAdminHint} (cote rest) lit l'indice ; la preuve reste l'echange de jeton du broker.</li>
+ *   <li>{@link #ensure} (write, IDEMPOTENT): the {@link SharedConstants#ADMIN_IDP_ROLE} role and the
+ *   IdP mapper that puts it on every user federated from the {@code admin} realm (FORCE: redone at
+ *   each login). Called at tenant creation AND by {@link PlatformAdminFederationSync} on
+ *   existing realms;</li>
+ *   <li>{@code PlatformAdminHint} (rest side) reads the hint; the proof remains the broker's token
+ *   exchange.</li>
  * </ul>
  */
 public final class PlatformAdminFederation {
 
     public static final String MAPPER_NAME = "graal-platform-admin";
 
-    /** Le client amont du realm {@code admin} (deploy/keycloak/realm-export.admin.json). */
+    /** The upstream client of the {@code admin} realm (deploy/keycloak/realm-export.admin.json). */
     public static final String DEFAULT_BROKER_CLIENT_ID = "graal-broker";
 
     private PlatformAdminFederation() {
     }
 
     /**
-     * Ou l'IdP {@code admin} d'un realm de locataire va chercher le realm {@code admin}.
+     * Where the {@code admin} IdP of a tenant realm goes to find the {@code admin} realm.
      *
-     * <p>Les IdP poses jusqu'au 2026-11-03 n'avaient NI URL NI {@code clientId} (la cle Infisical
-     * {@code KEYCLOAK_FEDERATED_CLIENT_ID} n'existe pas, et Keycloak ecarte une valeur vide) : le bouton
-     * « Administrateur de la plateforme » rendait « Could not send authentication request to identity
-     * provider » ({@code IllegalArgumentException: Param was null}).</p>
+     * <p>IdPs set up until 2026-11-03 had NEITHER URL NOR {@code clientId} (the Infisical key
+     * {@code KEYCLOAK_FEDERATED_CLIENT_ID} does not exist, and Keycloak discards an empty value): the
+     * "Platform administrator" button returned "Could not send authentication request to identity
+     * provider" ({@code IllegalArgumentException: Param was null}).</p>
      *
-     * <p>Le navigateur suit {@code authorizationUrl} et {@code logoutUrl} : URL publique. Keycloak appelle
-     * lui-meme {@code tokenUrl}, {@code jwksUrl} et {@code userInfoUrl} : URL de service interne, le pod
-     * Keycloak n'a pas d'egress vers l'ingress public (mesure en prod le 2026-11-03). L'{@code issuer} reste
-     * public : {@code KC_HOSTNAME} est une URL complete, l'{@code iss} ne depend pas du trajet.</p>
+     * <p>The browser follows {@code authorizationUrl} and {@code logoutUrl}: public URL. Keycloak itself
+     * calls {@code tokenUrl}, {@code jwksUrl} and {@code userInfoUrl}: internal service URL, the Keycloak
+     * pod has no egress to the public ingress (measured in prod on 2026-11-03). The {@code issuer} stays
+     * public: {@code KC_HOSTNAME} is a full URL, the {@code iss} does not depend on the route.</p>
      *
-     * @param publicBase      {@code keycloak.auth-endpoint} ; vide ⇒ aucune URL posee ni reparee
-     * @param backchannelBase {@code keycloak.backchannel-endpoint} ; vide ⇒ {@code publicBase}
-     * @param clientId        {@code keycloak.federated-client-id} ; vide ⇒ {@link #DEFAULT_BROKER_CLIENT_ID}
-     * @param clientSecret    {@code keycloak.federated-client-secret} ; vide ⇒ le secret en place est garde
+     * @param publicBase      {@code keycloak.auth-endpoint}; empty ⇒ no URL set or repaired
+     * @param backchannelBase {@code keycloak.backchannel-endpoint}; empty ⇒ {@code publicBase}
+     * @param clientId        {@code keycloak.federated-client-id}; empty ⇒ {@link #DEFAULT_BROKER_CLIENT_ID}
+     * @param clientSecret    {@code keycloak.federated-client-secret}; empty ⇒ the existing secret is kept
      */
     public record Endpoints(String publicBase, String backchannelBase, String clientId, String clientSecret) {
 
         public static final Endpoints NONE = new Endpoints("", "", "", "");
 
-        /** Les cles de configuration OIDC qui doivent valoir exactement ceci (secret exclu). */
+        /** The OIDC configuration keys that must be exactly this (secret excluded). */
         Map<String, String> expected() {
             Map<String, String> config = new LinkedHashMap<>();
             config.put("clientId", isBlank(clientId) ? DEFAULT_BROKER_CLIENT_ID : clientId);
@@ -77,7 +78,7 @@ public final class PlatformAdminFederation {
             config.put("pkceMethod", "S256");
             config.put("defaultScope", "openid profile email");
             if (!isBlank(publicBase)) {
-                // Des URL de configuration, pas un controle d'administrateur (PlatformAdministratorOnlyTest).
+                // Configuration URLs, not an administrator check (PlatformAdministratorOnlyTest).
                 String front = "%s/realms/%s".formatted(trim(publicBase), SharedConstants.ADMIN_REALM);
                 String back = "%s/realms/%s".formatted(trim(isBlank(backchannelBase) ? publicBase : backchannelBase), SharedConstants.ADMIN_REALM);
                 config.put("issuer", front);
@@ -90,7 +91,7 @@ public final class PlatformAdminFederation {
             return config;
         }
 
-        /** La configuration complete d'un IdP neuf. */
+        /** The complete configuration of a new IdP. */
         public Map<String, String> config() {
             Map<String, String> config = new HashMap<>(expected());
             if (!isBlank(clientSecret)) {
@@ -108,14 +109,14 @@ public final class PlatformAdminFederation {
         }
     }
 
-    /** {@link #ensure(RealmResource, Endpoints)} sans reparation de la configuration de l'IdP. */
+    /** {@link #ensure(RealmResource, Endpoints)} without repairing the IdP configuration. */
     public static List<String> ensure(RealmResource realm) {
         return ensure(realm, Endpoints.NONE);
     }
 
     /**
-     * Pose ce qui manque. Rend les changements faits ; vide si le realm n'a pas l'IdP {@code admin}.
-     * Avec des {@code endpoints} renseignes, remet aussi la configuration OIDC de l'IdP d'aplomb.
+     * Sets up what is missing. Returns the changes made; empty if the realm does not have the {@code admin} IdP.
+     * With {@code endpoints} set, also puts the IdP's OIDC configuration back in order.
      */
     public static List<String> ensure(RealmResource realm, Endpoints endpoints) {
         List<String> changes = new ArrayList<>();
@@ -147,7 +148,7 @@ public final class PlatformAdminFederation {
         if (!roleExists) {
             RoleRepresentation role = new RoleRepresentation();
             role.setName(SharedConstants.ADMIN_IDP_ROLE);
-            role.setDescription("Federe depuis le realm de la plateforme (indice, verifie par le broker)");
+            role.setDescription("Federated from the platform realm (hint, verified by the broker)");
             realm.roles().create(role);
             changes.add("role " + SharedConstants.ADMIN_IDP_ROLE);
         }
@@ -159,7 +160,7 @@ public final class PlatformAdminFederation {
             mapper.setIdentityProviderMapper("oidc-hardcoded-role-idp-mapper");
             mapper.setConfig(Map.of("role", SharedConstants.ADMIN_IDP_ROLE, "syncMode", "FORCE"));
             idp.addMapper(mapper);
-            changes.add("mappeur " + MAPPER_NAME);
+            changes.add("mapper " + MAPPER_NAME);
         }
         return changes;
     }

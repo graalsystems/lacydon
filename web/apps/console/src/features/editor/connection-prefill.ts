@@ -8,16 +8,16 @@ import {
 import type { NodeParams, NodeTypeId } from './node-types';
 
 /**
- * « Connexion » du panneau de propriétés (lot L07) : une connexion du projet PRÉ-REMPLIT les champs
- * d'une boîte de connecteur — hôte, port, base, utilisateur, référence `${secret:<id>}`… Le DAG ne
- * référence PAS la connexion : il en recopie les champs, et reste exécutable tel quel par le moteur
- * (qui ne connaît pas les connexions). Changer la connexion plus tard ne change donc pas le graphe.
+ * "Connection" of the properties panel (lot L07): a project connection PREFILLS the fields
+ * of a connector box — host, port, database, user, `${secret:<id>}` reference… The DAG does not
+ * reference the connection: it copies its fields, and stays executable as is by the engine
+ * (which does not know connections). Changing the connection later therefore does not change the graph.
  *
- * Exception (ADR 0120) : une boîte de magasin géré RÉFÉRENCE la connexion (son id, `options.connection`) — le moteur
- * low-code n'en reçoit jamais l'hôte ni le secret, graal-api les remet au run.
+ * Exception (ADR 0120): a managed store box REFERENCES the connection (its id, `options.connection`) — the
+ * low-code engine never receives its host or secret, graal-api hands them over at run time.
  *
- * Aucune valeur secrète ne passe : `DataConnection` ne porte que `secret_id`, le NOM d'un secret de
- * la plateforme, que graal-api remet au run après avoir vérifié ses labels (projet, `hôte:port`).
+ * No secret value passes: `DataConnection` only carries `secret_id`, the NAME of a platform
+ * secret, which graal-api hands to the run after checking its labels (project, `host:port`).
  */
 export const CONNECTION_TARGETS: Partial<
   Record<NodeTypeId, readonly (ConnectionType | DatastoreConnectionType)[]>
@@ -30,7 +30,7 @@ export const CONNECTION_TARGETS: Partial<
   readHdfs: ['hdfs'],
   writeHdfs: ['hdfs'],
   readHttp: ['http'],
-  // ADR 0120 : la connexion GÉRÉE d'un magasin porte le nom de son moteur ; le DAG n'en garde que l'id.
+  // ADR 0120: the MANAGED connection of a store carries its engine's name; the DAG only keeps its id.
   readNeo4j: ['neo4j'],
   writeNeo4j: ['neo4j'],
   readQdrant: ['qdrant'],
@@ -42,9 +42,9 @@ export const CONNECTION_TARGETS: Partial<
 };
 
 /**
- * Le type d'une connexion tel que le libelle le sélecteur du panneau (`editor.connection.types.*`). Chaque type que
- * `CONNECTION_TARGETS` accepte a son libellé — un magasin géré (ADR 0120) se lit « Qdrant », pas « API REST » ; un
- * type inconnu retombe sur `http`.
+ * The type of a connection as the panel selector labels it (`editor.connection.types.*`). Each type that
+ * `CONNECTION_TARGETS` accepts has its label — a managed store (ADR 0120) reads "Qdrant", not "REST API"; an
+ * unknown type falls back to `http`.
  */
 const CONNECTION_TYPE_LABELS = [
   'postgresql',
@@ -70,8 +70,8 @@ export const acceptsConnection = (nodeType: NodeTypeId, connection: ContractConn
   (CONNECTION_TARGETS[nodeType] ?? []).some((type) => type === connection.type);
 
 /**
- * Boîtes de magasin géré (ADR 0120) : le DAG RÉFÉRENCE la connexion par son id (`options.connection`), il n'en
- * recopie pas les valeurs — l'aide du sélecteur le dit autrement que pour les autres boîtes.
+ * Managed store boxes (ADR 0120): the DAG REFERENCES the connection by its id (`options.connection`), it does not
+ * copy its values — the selector help says so differently from the other boxes.
  */
 export const REFERENCED_CONNECTION_NODES: readonly NodeTypeId[] = [
   'readNeo4j',
@@ -87,13 +87,13 @@ export const REFERENCED_CONNECTION_NODES: readonly NodeTypeId[] = [
 export const referencesConnection = (nodeType: NodeTypeId): boolean =>
   REFERENCED_CONNECTION_NODES.includes(nodeType);
 
-/** `${secret:<id>}`, ou vide quand la connexion n'a pas de secret. */
+/** `${secret:<id>}`, or empty when the connection has no secret. */
 export const secretReference = (secretId: string | undefined): string =>
   secretId ? `\${secret:${secretId}}` : '';
 
 const text = (value: string | number | undefined): string => (value === undefined ? '' : String(value));
 
-/** `/api/v1/mesures?limit=20` → chemin et requête (`a=b&c=d`), comme les relit `toDag`. */
+/** `/api/v1/measurements?limit=20` → path and query (`a=b&c=d`), as `toDag` reads them back. */
 function splitPath(path: string | undefined): { path: string; query: string } {
   const value = path ?? '';
   const at = value.indexOf('?');
@@ -101,9 +101,9 @@ function splitPath(path: string | undefined): { path: string; query: string } {
 }
 
 /**
- * Les paramètres du nœud, complétés par ceux de la connexion. Seuls les champs que la connexion
- * connaît sont écrits ; les autres (table, format, structure…) restent ceux du nœud. Le chemin d'un
- * fichier n'est pris de la connexion que si le nœud n'en a pas encore.
+ * The node's parameters, completed by those of the connection. Only the fields the connection
+ * knows are written; the others (table, format, structure…) stay those of the node. A file's path
+ * is only taken from the connection if the node does not have one yet.
  */
 export function prefillFromConnection(
   nodeType: NodeTypeId,
@@ -141,8 +141,8 @@ export function prefillFromConnection(
         host: text(connection.host),
         port: text(connection.port ?? 22),
         user: text(connection.username),
-        // Le contrat ne dit pas si le secret est un mot de passe ou une clé : mot de passe par défaut,
-        // à déplacer dans « Clé privée » le cas échéant (exactement un des deux).
+        // The contract does not say whether the secret is a password or a key: password by default,
+        // to be moved to "Private key" if needed (exactly one of the two).
         password: secret,
         privateKey: '',
         hostKey: text(connection.host_key),
@@ -155,7 +155,7 @@ export function prefillFromConnection(
         namenode: text(connection.host),
         httpPort: text(connection.port ?? 9870),
         rpcPort: text(connection.rpc_port ?? 8020),
-        // Kerberos (ADR 0105, lot H1) : le run reçoit le ticket de la connexion, pas un utilisateur.
+        // Kerberos (ADR 0105, lot H1): the run receives the connection's ticket, not a user.
         kerberos: connection.kerberos_principal ? 'true' : 'false',
         user: connection.kerberos_principal ? '' : text(connection.username),
         servicePrincipal: text(connection.kerberos_service_principal),
@@ -176,8 +176,8 @@ export function prefillFromConnection(
         token: auth === 'bearer' || auth === 'header' ? secret : '',
       };
     }
-    // ADR 0120 : un magasin géré se désigne par l'id de sa connexion, jamais par son hôte ni son secret
-    // (graal-api pose `LOWCODE_CONN_<ID>_*` dans le pod du run, liaison implicite de l'ADR 0109).
+    // ADR 0120: a managed store is designated by its connection's id, never by its host or secret
+    // (graal-api sets `LOWCODE_CONN_<ID>_*` in the run's pod, implicit binding of ADR 0109).
     case 'readNeo4j':
     case 'writeNeo4j':
     case 'readQdrant':

@@ -18,8 +18,8 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Lectures et état du suivi de service (lot L5, 2026-10-21) : fenêtre de runs d'un job ou d'un workflow,
- * cibles ayant un engagement, alertes ouvertes (dé-duplication) et dernier succès par job (gauge).
+ * Reads and state of service tracking (lot L5, 2026-10-21): window of runs of a job or a workflow,
+ * targets with a commitment, open alerts (de-duplication) and last success per job (gauge).
  */
 public interface SlaRepositoryAdapter {
 
@@ -39,8 +39,8 @@ public interface SlaRepositoryAdapter {
     }
 
     /**
-     * Ce que le suivi lit d'une cible : les runs terminés de la fenêtre, le dernier succès (toutes dates),
-     * le résultat du dernier run terminé et le début du plus ancien run encore actif.
+     * What tracking reads of a target: the finished runs of the window, the last success (all dates),
+     * the result of the last finished run and the start of the oldest run still active.
      */
     record Window(List<graal.systems.system.FinishedRun> finished, Instant lastSuccessAt, Boolean lastFinishedFailed, Instant activeSince) {
     }
@@ -48,27 +48,27 @@ public interface SlaRepositoryAdapter {
     record Target(String tenantId, Kind kind, String id) {
     }
 
-    /** Une alerte ouverte : {@code type} vaut {@code late}, {@code slow} ou {@code failed}. */
+    /** An open alert: {@code type} is {@code late}, {@code slow} or {@code failed}. */
     record OpenAlert(String type, Instant openedAt) {
     }
 
-    /** Le dernier succès d'un job, pour la série {@code graal_run_last_success_timestamp_seconds}. */
+    /** The last success of a job, for the {@code graal_run_last_success_timestamp_seconds} series. */
     record LastSuccess(String tenantId, String projectId, String jobId, Instant at) {
     }
 
     Mono<Window> window(String tenantId, Kind kind, String targetId, Instant since);
 
-    /** Les jobs et workflows de tous les locataires qui déclarent un engagement de service. */
+    /** The jobs and workflows of all tenants that declare a service level commitment. */
     Flux<Target> findTargetsWithSla();
 
     Flux<OpenAlert> findOpenAlerts(String tenantId, Kind kind, String targetId);
 
-    /** Vrai si l'alerte vient d'être ouverte (première insertion) : seule cette réplique la notifie. */
+    /** True if the alert has just been opened (first insert): only this replica notifies it. */
     Mono<Boolean> openAlert(String tenantId, Kind kind, String targetId, String type, Instant now);
 
-    /** Vrai si l'alerte était ouverte et vient d'être fermée. */
+    /** True if the alert was open and has just been closed. */
     Mono<Boolean> closeAlert(String tenantId, Kind kind, String targetId, String type);
 
-    /** Au plus {@code limit} jobs ayant déjà réussi, les plus récemment réussis d'abord. */
+    /** At most {@code limit} jobs that have already succeeded, most recently successful first. */
     Flux<LastSuccess> findLastSuccessByJob(int limit);
 }

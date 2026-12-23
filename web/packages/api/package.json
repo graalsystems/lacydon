@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Client REST graal (orval → TanStack Query + zod + MSW) — fondation J1 : mutator + contrat ; génération en spike.",
+  "description": "graal REST client (orval → TanStack Query + zod + MSW) — J1 foundation: mutator + contract; generation as a spike.",
   "exports": {
     ".": "./src/index.ts"
   },

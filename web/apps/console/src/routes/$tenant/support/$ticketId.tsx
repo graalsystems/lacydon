@@ -6,7 +6,7 @@ import { TicketDetailPage } from '@/features/admin/tickets/tickets-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Détail d'un ticket (porting README #92). L'onglet actif vit dans l'URL (`?tab=`). */
+/** Detail of a ticket (porting README #92). The active tab lives in the URL (`?tab=`). */
 export const Route = createFileRoute('/$tenant/support/$ticketId')({
   validateSearch: (search: Record<string, unknown>): { tab: TicketTab } => ({
     tab: TICKET_TABS.parse(search['tab']),

@@ -27,8 +27,8 @@ import { EntityRef } from '@/features/references/entity-ref';
 type RunRef = { tenantId: string; jobId: string; runId: string };
 
 /**
- * Onglet Événements — `GET /jobs/{jobId}/runs/{runId}/events`. Même lecture que le legacy
- * (`findEventsByJobIdAndRunId`, rafraîchi toutes les 5 s) mais seulement tant que le run vit.
+ * Events tab — `GET /jobs/{jobId}/runs/{runId}/events`. Same read as the legacy
+ * (`findEventsByJobIdAndRunId`, refreshed every 5 s) but only while the run is alive.
  */
 export function RunEventsTab({ tenantId, jobId, runId, live }: RunRef & { live: boolean }) {
   const { t, i18n } = useTranslation();
@@ -42,8 +42,8 @@ export function RunEventsTab({ tenantId, jobId, runId, live }: RunRef & { live: 
       id: 'at',
       header: t('run.events.columns.at'),
       sortValue: (event) => event.at ?? '',
-      // Historique d'événements : un rail vertical et un point teinté par type, dans la cellule
-      // (la ligne reste un `row` du tableau — les e2e comptent les lignes).
+      // Event history: a vertical rail and a dot tinted by type, in the cell
+      // (the line stays a `row` of the table — the e2e tests count the rows).
       className: 'relative pl-10',
       headClassName: 'pl-10',
       cell: (event) => (
@@ -91,9 +91,9 @@ export function RunEventsTab({ tenantId, jobId, runId, live }: RunRef & { live: 
 }
 
 /**
- * Onglet Métriques — une requête `getMetricsForRun` par série, sur la fenêtre du run
- * (`created` → `updated`, ou maintenant s'il tourne). Aujourd'hui le backend coupe les métriques
- * (`DisabledAdapters`, 501 `feature_disabled`) : l'onglet le dit en ton neutre, il ne disparaît pas.
+ * Metrics tab — one `getMetricsForRun` request per series, over the run window
+ * (`created` → `updated`, or now if it is running). Today the backend disables metrics
+ * (`DisabledAdapters`, 501 `feature_disabled`): the tab says so in a neutral tone, it does not disappear.
  */
 export function RunMetricsTab({
   tenantId,
@@ -113,7 +113,7 @@ export function RunMetricsTab({
 
   if (series.every((query) => query.isPending)) return <ResourceState kind="loading" rows={3} />;
   const failed = series.find((query) => query.error)?.error;
-  // Une fonction coupée l'est pour toutes les séries : un seul état, pas six bandeaux.
+  // A disabled feature is disabled for all series: a single state, not six banners.
   if (failed && (isFeatureDisabled(failed) || series.every((query) => query.error))) {
     return <ResourceState kind={classifyError(failed)} detail={errorDetail(failed)} error={failed} />;
   }
@@ -141,9 +141,9 @@ export function RunMetricsTab({
 }
 
 /**
- * Onglet Fichiers — `GET /jobs/{jobId}/runs/{runId}/files`, puis `…/files/{filename}` au clic.
- * La console affiche ce que le contrat rend ; ce que le backend y met (le préfixe de stockage du
- * run) est son affaire — voir le tableau des dépendances de la PR.
+ * Files tab — `GET /jobs/{jobId}/runs/{runId}/files`, then `…/files/{filename}` on click.
+ * The console shows what the contract returns; what the backend puts there (the run's storage
+ * prefix) is its business — see the dependency table of the PR.
  */
 export function RunFilesTab({ tenantId, jobId, runId }: RunRef) {
   const { t } = useTranslation();
@@ -198,7 +198,7 @@ export function RunFilesTab({ tenantId, jobId, runId }: RunRef) {
   );
 }
 
-/** Onglet Paramètres — ce que le run a reçu (`JobRun.parameters`) et où il s'exécute. */
+/** Parameters tab — what the run received (`JobRun.parameters`) and where it executes. */
 export function RunParametersTab({
   tenantId,
   run,

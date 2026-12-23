@@ -3,32 +3,32 @@ import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
 import { hostnameOf, originOf, type ServerConfig } from '../config.ts';
 
 /**
- * Gardes du transport HTTP, appliquées AVANT toute ouverture de session, tout jeton et tout appel
- * à `graal-api` :
+ * HTTP transport guards, applied BEFORE any session opening, any token and any call
+ * to `graal-api`:
  *
- * 1. **DNS rebinding** — équivalent du middleware `hostHeaderValidation` du SDK MCP (les options
- *    `enableDnsRebindingProtection` / `allowedHosts` du transport sont dépréciées par le SDK 1.30.1
- *    au profit d'un middleware, et ce serveur n'a pas d'Express) : le NOM porté par `Host` doit
- *    être dans `allowedHosts`, et un `Origin`, s'il est présent, dans `allowedOrigins`. Mesuré par
- *    la revue du 2026-09-27 avant ce correctif : `Host: attaquant.example` + `Origin:
- *    http://attaquant.example` → 200, `list_projects` exécuté avec le jeton de l'agent.
- * 2. **Taille du corps** — 413 au-delà de `maxBodyBytes`, annoncé (`Content-Length`) ou constaté
- *    en cours de lecture (corps `chunked`). Rien n'est mis en mémoire au-delà de la limite.
+ * 1. **DNS rebinding** — equivalent of the MCP SDK's `hostHeaderValidation` middleware (the
+ *    transport's `enableDnsRebindingProtection` / `allowedHosts` options are deprecated by SDK 1.30.1
+ *    in favor of a middleware, and this server has no Express): the NAME carried by `Host` must
+ *    be in `allowedHosts`, and an `Origin`, if present, in `allowedOrigins`. Measured by
+ *    the review of 2026-09-27 before this fix: `Host: attacker.example` + `Origin:
+ *    http://attacker.example` → 200, `list_projects` executed with the agent's token.
+ * 2. **Body size** — 413 beyond `maxBodyBytes`, whether announced (`Content-Length`) or observed
+ *    while reading (`chunked` body). Nothing is held in memory beyond the limit.
  */
 
 export type Refusal = { status: 403; reason: 'host' | 'origin'; message: string; value: string };
 
-/** Première valeur d'un en-tête (Node joint les doublons de certains en-têtes, pas de tous). */
+/** First value of a header (Node joins the duplicates of some headers, not of all). */
 function single(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-/** `undefined` : la requête peut continuer. Sinon, le refus à rendre tel quel. */
+/** `undefined`: the request can continue. Otherwise, the refusal to return as is. */
 export function checkHostAndOrigin(config: ServerConfig, headers: IncomingHttpHeaders): Refusal | undefined {
   return checkHost(config, headers) ?? checkOrigin(headers.origin, config.allowedOrigins);
 }
 
-/** Garde `Host` seule : les routes de découverte OAuth (publiques, sans effet) la gardent, pas l'`Origin`. */
+/** `Host` guard only: the OAuth discovery routes (public, without effect) keep it, not the `Origin` one. */
 export function checkHost(config: ServerConfig, headers: IncomingHttpHeaders): Refusal | undefined {
   const host = single(headers.host) ?? '';
   const hostname = hostnameOf(host);
@@ -38,15 +38,15 @@ export function checkHost(config: ServerConfig, headers: IncomingHttpHeaders): R
       reason: 'host',
       value: host,
       message:
-        `Hôte refusé : « ${host || '(absent)'} ». Ce serveur MCP ne répond qu'aux noms déclarés ` +
-        '(GRAAL_MCP_ALLOWED_HOSTS) — protection contre le DNS rebinding.',
+        `Host refused: "${host || '(absent)'}". This MCP server only answers to declared names ` +
+        '(GRAAL_MCP_ALLOWED_HOSTS) — protection against DNS rebinding.',
     };
   }
 
   return undefined;
 }
 
-/** Garde `Origin` : s'il est présent, il doit être dans `allowed`. `null` et les schémas non http(s) sont refusés. */
+/** `Origin` guard: if present, it must be in `allowed`. `null` and non-http(s) schemes are refused. */
 export function checkOrigin(
   rawOrigin: string | string[] | undefined,
   allowed: readonly string[],
@@ -60,41 +60,41 @@ export function checkOrigin(
         reason: 'origin',
         value: origin,
         message:
-          `Origine refusée : « ${origin} ». Une page web ne pilote pas ce serveur MCP sans être ` +
-          'déclarée (GRAAL_MCP_ALLOWED_ORIGINS) — protection contre le DNS rebinding.',
+          `Origin refused: "${origin}". A web page does not drive this MCP server without being ` +
+          'declared (GRAAL_MCP_ALLOWED_ORIGINS) — protection against DNS rebinding.',
       };
     }
   }
   return undefined;
 }
 
-/** Le corps dépasse la limite : 413. */
+/** The body exceeds the limit: 413. */
 export class BodyTooLarge extends Error {
   readonly limit: number;
   constructor(limit: number, announced?: number) {
     super(
-      `Corps de requête trop volumineux : ${announced === undefined ? 'plus de' : `${announced} octets annoncés, limite`} ` +
-        `${limit} octets (GRAAL_MCP_MAX_BODY_BYTES).`,
+      `Request body too large: ${announced === undefined ? 'more than' : `${announced} bytes announced, limit`} ` +
+        `${limit} bytes (GRAAL_MCP_MAX_BODY_BYTES).`,
     );
     this.name = 'BodyTooLarge';
     this.limit = limit;
   }
 }
 
-/** Le corps n'est pas du JSON : erreur d'analyse JSON-RPC (-32700), 400. */
+/** The body is not JSON: JSON-RPC parse error (-32700), 400. */
 export class BodyNotJson extends Error {
   constructor() {
-    super('Corps de requête illisible : JSON attendu (JSON-RPC 2.0).');
+    super('Unreadable request body: JSON expected (JSON-RPC 2.0).');
     this.name = 'BodyNotJson';
   }
 }
 
 /**
- * Lit et analyse le corps JSON, sans jamais garder plus de `limit` octets.
+ * Reads and parses the JSON body, never keeping more than `limit` bytes.
  *
- * Par écouteurs et non par `for await` : sortir d'une boucle `for await` sur la requête la
- * DÉTRUIT, socket compris, et le 413 ne partirait jamais. Ici, la lecture s'arrête de mémoriser
- * au dépassement ; l'appelant répond 413 avec `Connection: close`.
+ * With listeners and not with `for await`: leaving a `for await` loop over the request
+ * DESTROYS it, socket included, and the 413 would never go out. Here, reading stops buffering
+ * on overflow; the caller answers 413 with `Connection: close`.
  */
 export function readJsonBody(req: IncomingMessage, limit: number): Promise<unknown> {
   const announced = Number(req.headers['content-length']);

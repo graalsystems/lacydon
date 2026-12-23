@@ -25,7 +25,7 @@ rm /usr/local/hadoop/share/hadoop/common/lib/jul-to-slf4j-1.7.25.jar
 <#--mvn dependency:copy -Dartifact=commons-logging:commons-logging:1.1.3 -DoutputDirectory=/usr/local/hadoop/share/hadoop/hdfs/-->
 echo "----------------------------------------------------------------------------------"
 echo "* export:"
-<#-- SEC-5 (2026-10-06) : nom et valeur en UN mot inerte (`shq`). -->
+<#-- SEC-5 (2026-10-06): name and value as ONE inert word (`shq`). -->
 <#list env as entry>
 printf 'export %s\n' ${shq(entry.name + "=" + entry.value)}
 </#list>

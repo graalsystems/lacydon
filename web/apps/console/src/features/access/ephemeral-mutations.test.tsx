@@ -8,11 +8,11 @@ import { ResourceForm, type FieldSpec } from '@/components/patterns';
 import { renderWithProviders } from '@/test/render';
 import { EphemeralMutations } from './ephemeral-mutations';
 
-const VALUE = 'valeur-factice-rotation';
+const VALUE = 'dummy-value-rotation';
 const schema = z.object({ value: z.custom<string>((value) => typeof value === 'string' && value !== '') });
 const fields: FieldSpec[] = [{ name: 'value', kind: 'secret', label: 'Valeur', required: true }];
 
-/** Toutes les `variables` des mutations d'un cache, sérialisées : on y cherche la valeur saisie. */
+/** All the `variables` of the mutations of a cache, serialized: we look for the typed value in them. */
 const retained = (client: QueryClient) =>
   JSON.stringify(
     client
@@ -48,17 +48,17 @@ async function submit(container: HTMLElement, onCreate: ReturnType<typeof vi.fn>
   await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
 }
 
-describe('EphemeralMutations — la valeur saisie ne survit pas au formulaire', () => {
-  it('témoin : sans lui, la mutation de ResourceForm garde la valeur APRÈS la fermeture du formulaire', async () => {
+describe('EphemeralMutations — the typed value does not survive the form', () => {
+  it('control: without it, ResourceForm’s mutation keeps the value AFTER the form is closed', async () => {
     const onCreate = vi.fn(async () => undefined);
     const { container, client, unmount } = renderWithProviders(<SecretForm onCreate={onCreate} />);
     await submit(container, onCreate);
     unmount();
-    // C'est le défaut corrigé : 5 minutes de `gcTime` par défaut, la valeur en clair dedans.
+    // This is the fixed defect: 5 minutes of default `gcTime`, the clear value inside.
     expect(retained(client)).toContain(VALUE);
   });
 
-  it('avec lui : rien dans le cache de l’application, et plus rien nulle part une fois fermé', async () => {
+  it('with it: nothing in the application cache, and nothing anywhere once closed', async () => {
     const onCreate = vi.fn(async () => undefined);
     const seen: QueryClient[] = [];
     const { container, client, unmount } = renderWithProviders(
@@ -70,9 +70,9 @@ describe('EphemeralMutations — la valeur saisie ne survit pas au formulaire', 
     await submit(container, onCreate);
     const inner = seen.at(-1)!;
     expect(inner).not.toBe(client);
-    // Les requêtes restent celles de l'application : même cache, rien n'est rechargé.
+    // Queries remain those of the application: same cache, nothing is reloaded.
     expect(inner.getQueryCache()).toBe(client.getQueryCache());
-    // Formulaire ouvert : la mutation est dans le cache à part, jamais dans celui de l'application.
+    // Form open: the mutation is in the separate cache, never in the application's one.
     expect(retained(inner)).toContain(VALUE);
     expect(retained(client)).not.toContain(VALUE);
 

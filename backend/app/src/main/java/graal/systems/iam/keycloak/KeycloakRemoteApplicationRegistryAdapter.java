@@ -61,8 +61,8 @@ public class KeycloakRemoteApplicationRegistryAdapter implements RemoteApplicati
     }
 
     /**
-     * Un 404 de l'administration Keycloak, nu ({@code NotFoundException}) ou enveloppé par resteasy
-     * ({@code ProcessingException} dont la cause l'est) — le cas mesuré le 2026-10-03.
+     * A 404 from the Keycloak administration, bare ({@code NotFoundException}) or wrapped by resteasy
+     * ({@code ProcessingException} whose cause is one) — the case measured on 2026-10-03.
      */
     static boolean isNotFound(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
@@ -88,9 +88,9 @@ public class KeycloakRemoteApplicationRegistryAdapter implements RemoteApplicati
                             if (clients != null && clients.size() == 1) {
                                 this.keycloakAdminClient.realms().realm(tenant.getRealm()).clients().get(clients.get(0).getId()).remove();
                             } else if (clients == null || clients.isEmpty()) {
-                                // Déjà absent : l'objectif est atteint côté Keycloak (2026-10-03). Avant, la
-                                // suppression échouait et l'application ne pouvait plus JAMAIS être supprimée.
-                                log.warn("Client {}/{} absent de Keycloak ({}/{}) : déjà supprimé, la suppression continue",
+                                // Already absent: the goal is reached on the Keycloak side (2026-10-03). Before, the
+                                // deletion failed and the application could NEVER be deleted again.
+                                log.warn("Client {}/{} missing from Keycloak ({}/{}): already deleted, deletion continues",
                                         application.getId(), application.getName(), tenant.getName(), tenant.getId());
                             } else {
                                 log.warn("Can not delete client {}/{} on {}/{}, {} clients match", application.getId(), application.getName(), tenant.getName(), tenant.getId(), clients.size());
@@ -100,7 +100,7 @@ public class KeycloakRemoteApplicationRegistryAdapter implements RemoteApplicati
                         return true;
                     } catch (RuntimeException e) {
                         if (isNotFound(e)) {
-                            log.warn("Client {}/{} absent de Keycloak ({}/{}) : déjà supprimé, la suppression continue",
+                            log.warn("Client {}/{} missing from Keycloak ({}/{}): already deleted, deletion continues",
                                     application.getId(), application.getName(), tenant.getName(), tenant.getId());
                             return true;
                         }
@@ -131,9 +131,9 @@ public class KeycloakRemoteApplicationRegistryAdapter implements RemoteApplicati
         clientRepresentation.setDirectAccessGrantsEnabled(false);
         clientRepresentation.setAuthorizationServicesEnabled(false);
         clientRepresentation.setPublicClient(false);
-        // R2.1 (revue du 2026-09-28) : plus de mappeur `user`. Il figeait la revendication `user`
-        // sur le CREATEUR de l'Application, qui heritait ainsi de tous ses droits. Le jeton ne porte
-        // plus que `tenant` ; l'Application n'a que ses propres affectations (`client`, son id).
+        // R2.1 (review of 2026-09-28): no more `user` mapper. It froze the `user` claim
+        // on the CREATOR of the Application, which thus inherited all their permissions. The token now only
+        // carries `tenant`; the Application only has its own assignments (`client`, its id).
         ProtocolMapperRepresentation tenantMapper = getTenantMaper(tenant);
         clientRepresentation.setProtocolMappers(Lists.newArrayList(tenantMapper));
         clientRepresentation.setProtocol("openid-connect");

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { LogLine } from '@/components/patterns';
 
-/** `LogEntry` du contrat (`common-v100.yaml`) : horodatage, message, source, niveau. */
+/** `LogEntry` of the contract (`common-v100.yaml`): timestamp, message, source, level. */
 export type ContractLogEntry = { at?: string; message?: string; source?: string; level?: string };
 
-/** Entrées du contrat → lignes du `LogViewer` (heure locale, source en préfixe, niveau lisible). */
+/** Contract entries → lines of the `LogViewer` (local time, source as prefix, readable level). */
 export function toLogLines(entries: readonly ContractLogEntry[], locale: string): LogLine[] {
   const time = new Intl.DateTimeFormat(locale, {
     hour: '2-digit',

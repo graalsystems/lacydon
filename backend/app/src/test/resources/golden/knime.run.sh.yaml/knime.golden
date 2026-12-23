@@ -12,8 +12,8 @@ metadata:
 data:
   run.sh: |-
     #!/bin/bash
-    # user.home de la JVM vient de /etc/passwd (/home/graal, rootfs en lecture seule) et non de $HOME :
-    # KNIME y écrivait ~/.knime (« Read-only file system », run de dev du 2026-12-06). -Duser.home ci-dessous.
+    # The JVM user.home comes from /etc/passwd (/home/graal, read-only rootfs) and not from $HOME:
+    # KNIME wrote ~/.knime there ("Read-only file system", dev run of 2026-12-06). -Duser.home below.
     export HOME=/tmp/knime-home
     mkdir -p "$HOME" /tmp/knime-workspace
     cd /workspace
@@ -21,14 +21,14 @@ data:
     ls /workspace
     WORKFLOW='/workspace/workflow.knwf'
     if [ ! -f "$WORKFLOW" ]; then
-      echo "knime : archive du workflow introuvable : $WORKFLOW" >&2
+      echo "knime: workflow archive not found: $WORKFLOW" >&2
       exit 2
     fi
     PREFERENCES=()
     : > /tmp/knime-preferences.epf
     printf '%s=%s\n' '/instance/org.knime.workbench.core/logging.logfile.location' '/tmp' >> /tmp/knime-preferences.epf
     PREFERENCES=(-preferences=/tmp/knime-preferences.epf)
-    echo "knime : batch de $WORKFLOW (tas 5734 Mio)"
+    echo "knime : batch de $WORKFLOW (tas 5734 MiB)"
     knime -nosplash -consoleLog -reset -nosave -data /tmp/knime-workspace \
       -application org.knime.product.KNIME_BATCH_APPLICATION \
       -workflowFile="$WORKFLOW" "${PREFERENCES[@]}" -vmargs -Xmx5734m -Duser.home="$HOME"

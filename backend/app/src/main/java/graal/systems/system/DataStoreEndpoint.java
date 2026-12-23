@@ -16,9 +16,10 @@ import lombok.AllArgsConstructor;
 import java.io.Serializable;
 
 /**
- * Une adresse d'un magasin géré, posée par le serveur (ADR 0120) : joignable DANS le cluster seulement
- * ({@code <service>.<namespace>.svc}), en TLS sur le certificat auto-signé du magasin ({@code tls_certificate}).
- * {@code name} : {@code rest}, {@code grpc}, {@code bolt}… ; {@code url} : la forme qu'un client prend telle quelle.
+ * An address of a managed store, set by the server (ADR 0120): reachable INSIDE the cluster only
+ * ({@code <service>.<namespace>.svc}), over TLS on the store's self-signed certificate ({@code
+ * tls_certificate}).
+ * {@code name}: {@code rest}, {@code grpc}, {@code bolt}…; {@code url}: the form a client takes as is.
  */
 @Data
 @NoArgsConstructor

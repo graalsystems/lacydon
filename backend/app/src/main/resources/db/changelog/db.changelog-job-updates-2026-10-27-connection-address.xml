@@ -5,9 +5,9 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-27-connection-address.xml">
 
-    <!-- 2026-10-27 : data_connection.address, l'adresse IP épinglée d'une connexion `http` (DataConnection#address) :
-         le run la reçoit en hostAliases et en egress /32 au lieu de résoudre le nom. Nulle pour toutes les
-         connexions existantes (comportement inchangé). Colonne ADDITIVE ; rollback : la supprimer. -->
+    <!-- 2026-10-27: data_connection.address, the pinned IP address of an `http` connection (DataConnection#address):
+         the run receives it as hostAliases and as /32 egress instead of resolving the name. Null for all
+         existing connections (behavior unchanged). ADDITIVE column; rollback: drop it. -->
     <changeSet author="graal" id="2026-10-27-connection-address-1-column">
         <preConditions onFail="MARK_RAN">
             <not>

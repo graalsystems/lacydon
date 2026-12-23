@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * État MSW du volet social (#52) : activités, commentaires, réactions et abonnements, aux formes du
- * contrat (`Activity`, `CommentActivity`, `Reaction`, `Follow`), validées par
+ * MSW state of the social panel (#52): activities, comments, reactions and subscriptions, in the shapes of
+ * the contract (`Activity`, `CommentActivity`, `Reaction`, `Follow`), validated by
  * `handlers.contract.test.ts`.
  *
- * Comme `SocialManager` : la timeline d'une ressource SE CALCULE (cible, parent ou ancêtre de
- * l'activité = la ressource), une réaction par utilisateur et par activité, seul l'auteur modifie ou
- * supprime son commentaire. L'horloge est celle des fixtures (`NOW`) : les captures sont stables.
+ * Like `SocialManager`: the timeline of a resource IS COMPUTED (target, parent or ancestor of
+ * the activity = the resource), one reaction per user and per activity, only the author edits or
+ * deletes their comment. The clock is that of the fixtures (`NOW`): the screenshots are stable.
  */
 import { JOBS, NOW, PROJECT as PROJECT_NAME } from '@/features/design-lab/fixtures';
 import { CURRENT_USER, MOCK_PROJECT_ID, OTHER_USERS } from './db';
@@ -64,7 +64,7 @@ const CLAIRE: Actor = {
 function seedActivities(): MockActivity[] {
   const job = { type: 'job', id: MOCK_JOB_ID, name: JOBS[0]!.name };
   const ingest = { type: 'job', id: JOBS[1]!.id, name: JOBS[1]!.name };
-  const workflow = { type: 'workflow', id: MOCK_WORKFLOW_ID, name: 'conso-quotidien' };
+  const workflow = { type: 'workflow', id: MOCK_WORKFLOW_ID, name: 'conso-daily' };
   const items: MockActivity[] = [
     {
       id: 'act-0001',
@@ -83,7 +83,7 @@ function seedActivities(): MockActivity[] {
       actor: CLAIRE,
       target: workflow,
       parent: PROJECT,
-      extra: { run: { id: 'wfr_conso_42', name: 'conso-quotidien #42' } },
+      extra: { run: { id: 'wfr_conso_42', name: 'conso-daily #42' } },
     },
     { id: 'act-0004', time: at(-DAY), verb: 'jobfollow', actor: CLAIRE, target: job, parent: PROJECT },
     {
@@ -104,7 +104,7 @@ function seedActivities(): MockActivity[] {
     },
     { id: 'act-0007', time: at(-4 * DAY), verb: 'projectupdate', actor: CAMILLE, target: PROJECT },
   ];
-  // Une traîne plus ancienne : de quoi tenir plus d'une page (`batch_size` = 20) et éprouver le curseur.
+  // An older tail: enough to hold more than one page (`batch_size` = 20) and exercise the cursor.
   for (let index = 0; index < 18; index += 1)
     items.push({
       id: `act-${String(100 + index).padStart(4, '0')}`,
@@ -130,7 +130,7 @@ const seedComments = (): MockComment[] => [
     id: 'cmt-0001',
     activity_id: 'act-0001',
     user_id: YANIS.id,
-    comment: 'Le run de 6 h passe enfin sous les cinq minutes.',
+    comment: 'The 6 a.m. run finally gets under five minutes.',
     create_time: at(-20 * MINUTE),
     last_update: at(-20 * MINUTE),
   },
@@ -138,19 +138,19 @@ const seedComments = (): MockComment[] => [
     id: 'cmt-0002',
     activity_id: 'act-0001',
     user_id: CAMILLE.id,
-    comment: 'Merci : le partitionnement par région a fait le gros du travail.',
+    comment: 'Thanks: partitioning by region did most of the work.',
     create_time: at(-15 * MINUTE),
     last_update: at(-15 * MINUTE),
   },
 ];
 
-/** `activité → (utilisateur → réaction)` : une seule par utilisateur. */
+/** `activity → (user → reaction)`: only one per user. */
 const seedReactions = (): Record<string, Record<string, string>> => ({
   'act-0001': { [YANIS.id]: 'celebrate', [CLAIRE.id]: 'celebrate' },
   'act-0003': { [CAMILLE.id]: 'like' },
 });
 
-/** Camille suit son projet (le créateur suit, comme au backend) ; Claire suit le job. */
+/** Camille follows their project (the creator follows, as in the backend); Claire follows the job. */
 const seedFollows = (): MockFollow[] => [
   { id: 'fol-0001', type: 'project', resource_id: MOCK_PROJECT_ID, follower_id: CAMILLE.id },
   { id: 'fol-0002', type: 'project', resource_id: MOCK_PROJECT_ID, follower_id: YANIS.id },
@@ -184,10 +184,10 @@ const next = (prefix: string) => {
   return `${prefix}-${String(5000 + state.sequence)}`;
 };
 
-/** Instant d'un geste de la session : après `NOW`, croissant (les captures restent ordonnées). */
+/** Instant of an action of the session: after `NOW`, increasing (screenshots stay ordered). */
 const stamp = () => at(state.sequence * 1000);
 
-/** `Activity.data` comme `SocialManager#activity` le range. */
+/** `Activity.data` as `SocialManager#activity` stores it. */
 export function activityData(activity: MockActivity): Record<string, unknown> {
   return {
     verb: activity.verb,
@@ -201,8 +201,8 @@ export function activityData(activity: MockActivity): Record<string, unknown> {
 
 export const socialDb = {
   /**
-   * Timeline : l'activité vise la ressource, ou l'a pour parent ; la plus récente d'abord. Pour un
-   * UTILISATEUR (`SocialManager`) : aussi ses propres gestes et l'activité de ce qu'il suit.
+   * Timeline: the activity targets the resource, or has it as parent; most recent first. For a
+   * USER (`SocialManager`): also their own actions and the activity of what they follow.
    */
   timeline(type: string, id: string) {
     const concerns = (activity: MockActivity, kind: string, key: string) =>
@@ -234,7 +234,7 @@ export const socialDb = {
     return activity;
   },
 
-  /** `[{id, count, users}]` ; ordre stable (nom). */
+  /** `[{id, count, users}]`; stable order (name). */
   reactions(activityId: string) {
     const byUser = state.reactions[activityId] ?? {};
     const names = [...new Set(Object.values(byUser))].sort();
@@ -246,7 +246,7 @@ export const socialDb = {
       return { id: name, count: users.length, users };
     });
   },
-  /** Pose (ou remplace) la réaction de l'utilisateur ; `changed` faux si c'était déjà la sienne. */
+  /** Sets (or replaces) the user's reaction; `changed` false if it was already theirs. */
   react(activityId: string, userId: string, reaction: string) {
     const byUser = (state.reactions[activityId] ??= {});
     const changed = byUser[userId] !== reaction;

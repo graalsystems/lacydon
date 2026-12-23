@@ -16,8 +16,8 @@ import java.nio.charset.StandardCharsets;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue sécurité du 2026-10-01, point 14 : le corps d'un PATCH signé doit être celui dont
- * l'empreinte a été signée — empreinte absente ou fausse : refus.
+ * Security review of 2026-10-01, item 14: the body of a signed PATCH must be the one whose
+ * digest was signed — missing or wrong digest: refusal.
  */
 class DeviceSignedBodyTest {
 
@@ -28,22 +28,22 @@ class DeviceSignedBodyTest {
     }
 
     @Test
-    @DisplayName("empreinte juste : accepté")
+    @DisplayName("correct digest: accepted")
     void matchingBody() {
         assertThat(DeviceHandler.signedBodyViolation(token(SignatureAuthenticationToken.sha256Hex(BODY)), BODY)).isEmpty();
     }
 
     @Test
-    @DisplayName("empreinte absente sur un PATCH signé : refusé")
+    @DisplayName("digest absent on a signed PATCH: refused")
     void missingDigest() {
         assertThat(DeviceHandler.signedBodyViolation(token(null), BODY)).hasValueSatisfying(r -> assertThat(r).contains("required"));
     }
 
     @Test
-    @DisplayName("empreinte d'un AUTRE corps (le kubeconfig substitué) : refusé")
+    @DisplayName("digest of ANOTHER body (the substituted kubeconfig): refused")
     void wrongDigest() {
-        byte[] autre = "[{\"op\":\"add\",\"path\":\"/target\",\"value\":{}}]".getBytes(StandardCharsets.UTF_8);
-        assertThat(DeviceHandler.signedBodyViolation(token(SignatureAuthenticationToken.sha256Hex(BODY)), autre))
+        byte[] another = "[{\"op\":\"add\",\"path\":\"/target\",\"value\":{}}]".getBytes(StandardCharsets.UTF_8);
+        assertThat(DeviceHandler.signedBodyViolation(token(SignatureAuthenticationToken.sha256Hex(BODY)), another))
                 .hasValueSatisfying(r -> assertThat(r).contains("does not match"));
         assertThat(DeviceHandler.signedBodyViolation(token(SignatureAuthenticationToken.EMPTY_BODY_SHA256), BODY)).isPresent();
     }

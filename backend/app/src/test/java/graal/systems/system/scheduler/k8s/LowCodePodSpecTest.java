@@ -21,27 +21,27 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * fix/lowcode-definition (2026-09-29) : le pod d'un run low-code ne porte NI la définition du DAG, NI
- * ses clés S3. Avant, {@code preLowCode} recopiait la définition dans le modèle et
- * {@code low-code.yaml.ftl} la collait dans la commande de l'init-container (heredoc {@code OTT}) :
- * lisible par {@code kubectl get pod -o yaml} depuis {@code graal-run}, où les espaces de travail ont
- * un RoleBinding {@code edit}.
+ * fix/lowcode-definition (2026-09-29): the pod of a low-code run carries NEITHER the DAG definition NOR
+ * its S3 keys. Before, {@code preLowCode} copied the definition into the model and
+ * {@code low-code.yaml.ftl} pasted it into the init container's command (heredoc {@code OTT}):
+ * readable with {@code kubectl get pod -o yaml} from {@code graal-run}, where workspaces have
+ * an {@code edit} RoleBinding.
  *
- * <p>Le job du test porte encore des clés dans sa définition — le cas d'un job écrit avant le
- * correctif. Le rendu passe par la MÊME traduction que la production
- * ({@code KubernetesJobSchedulerAdapter#lowCodeTranslation}). Les valeurs sont des marqueurs inertes.</p>
+ * <p>The test's job still carries keys in its definition — the case of a job written before the
+ * fix. The rendering goes through the SAME translation as production
+ * ({@code KubernetesJobSchedulerAdapter#lowCodeTranslation}). The values are inert markers.</p>
  */
 class LowCodePodSpecTest {
 
     private static final String ACCESS = "PLACEHOLDER-ACCESS-NOT-A-KEY";
     private static final String SECRET = "PLACEHOLDER-SECRET-NOT-A-KEY";
-    private static final String MARKER = "tache-marqueur-du-dag";
+    private static final String MARKER = "dag-marker-task";
 
     private final FreemarkerRenderer renderer = new FreemarkerRenderer(Optional.empty());
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"pandas", "pyspark"})
-    @DisplayName("le pod rendu ne contient ni secret_key, ni access_key, ni la définition")
+    @DisplayName("the rendered pod contains neither secret_key, nor access_key, nor the definition")
     void renderedPodCarriesNeitherDefinitionNorKeys(String mode) throws Exception {
         LowCodeOptions options = (LowCodeOptions) TemplateModels.options("lowcode-" + mode);
         options.setDefinition(JsonMapper.builder().build().readTree("""
@@ -63,11 +63,11 @@ class LowCodePodSpecTest {
         Map<String, Object> spec = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>)
                 ((Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).load(pod)).get("spec")).get("template")).get("spec");
 
-        // L'init-container n'envoie que la référence de son run.
+        // The init container sends only the reference of its run.
         @SuppressWarnings("unchecked")
         Map<String, Object> lowCode = ((List<Map<String, Object>>) spec.get("initContainers")).stream()
                 .filter(c -> "low-code".equals(c.get("name"))).findFirst().orElseThrow();
-        // SEC-5 (2026-10-06) : le script est fixe, les valeurs arrivent par l'environnement.
+        // SEC-5 (2026-10-06): the script is fixed, the values arrive through the environment.
         assertThat(String.valueOf(lowCode.get("command")))
                 .contains("--form \"job_id=$GRAAL_JOB_ID\"").contains("--form \"run_id=$GRAAL_RUN_ID\"")
                 .contains("/api/v1/code?download&source=etl&destination=$GRAAL_LOWCODE_MODE")
@@ -78,7 +78,7 @@ class LowCodePodSpecTest {
         assertThat(lowCodeEnv).anySatisfy(e -> assertThat(e).containsEntry("name", "GRAAL_RUN_ID").containsEntry("value", "run-id"));
         assertThat(lowCodeEnv).anySatisfy(e -> assertThat(e).containsEntry("name", "GRAAL_LOWCODE_MODE").containsEntry("value", mode));
 
-        // Le conteneur principal lit ses identifiants S3 par secretKeyRef vers le Secret du run.
+        // The main container reads its S3 credentials by secretKeyRef to the run's Secret.
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> env = (List<Map<String, Object>>) ((List<Map<String, Object>>) spec.get("containers")).get(0).get("env");
         assertThat(env).filteredOn(e -> String.valueOf(e.get("name")).startsWith("AWS_ACCESS_KEY_ID") || String.valueOf(e.get("name")).startsWith("AWS_SECRET_ACCESS_KEY"))
@@ -98,7 +98,7 @@ class LowCodePodSpecTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"pandas", "pyspark"})
-    @DisplayName("la traduction du job low-code ne porte plus la définition")
+    @DisplayName("the translation of the low-code job no longer carries the definition")
     void translationDropsTheDefinition(String mode) {
         LowCodeOptions options = (LowCodeOptions) TemplateModels.options("lowcode-" + mode);
         Job translated = KubernetesJobSchedulerAdapter.lowCodeTranslation(TemplateModels.job(options), options);

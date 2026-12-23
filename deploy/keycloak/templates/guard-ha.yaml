@@ -1,0 +1,14 @@
+{{- /*
+High availability guard (register F9.3, 2026-10-10). Renders NO object.
+
+The PodDisruptionBudget is that of the subchart (`keycloakx.podDisruptionBudget`), rendered as soon as the
+value is not empty: the subchart does not look at the number of replicas. Yet a PDB with ONE replica
+protects nothing (`maxUnavailable: 1`) or blocks the drain of a node (`minAvailable: 1`,
+`maxUnavailable: 0`). Same rule as `api.podDisruptionBudget` of deploy/graal: a PDB only exists
+from two replicas up. An overlay that brought `replicas` back to 1 while keeping the PDB fails
+here, at render time, instead of blocking a drain on a maintenance day.
+*/ -}}
+{{- $kc := .Values.keycloakx -}}
+{{- if and $kc.podDisruptionBudget (not $kc.autoscaling.enabled) (lt (int $kc.replicas) 2) -}}
+{{- fail (printf "keycloak: keycloakx.podDisruptionBudget is set with keycloakx.replicas=%v — a PDB with one replica protects nothing and can block the drain of a node. Set replicas to 2 (or more), or remove the PDB (podDisruptionBudget: {})." $kc.replicas) -}}
+{{- end -}}

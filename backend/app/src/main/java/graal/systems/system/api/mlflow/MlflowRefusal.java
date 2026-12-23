@@ -17,15 +17,15 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Un refus du proxy, rendu au FORMAT DE MLFLOW ({@code {"error_code", "message"}}) : c'est le
- * client {@code mlflow} qui le lit. Il en tire son {@code MlflowException} et, pour
- * {@code RESOURCE_DOES_NOT_EXIST}, sa logique « l'experience n'existe pas, je la cree » de
+ * A refusal from the proxy, returned in MLFLOW'S FORMAT ({@code {"error_code", "message"}}): it is the
+ * {@code mlflow} client that reads it. It derives its {@code MlflowException} from it and, for
+ * {@code RESOURCE_DOES_NOT_EXIST}, its "the experiment does not exist, I create it" logic of
  * {@code set_experiment}.
  *
- * <p>Une ressource d'un AUTRE projet rend {@code RESOURCE_DOES_NOT_EXIST} (404), pas
- * {@code PERMISSION_DENIED} : le proxy ne dit pas a un porteur de jeton qu'un identifiant
- * existe ailleurs. {@code PERMISSION_DENIED} (403) est reserve au projet lui-meme : pas de
- * droit {@code /experiment/...} sur le projet vise par l'URL.</p>
+ * <p>A resource of ANOTHER project returns {@code RESOURCE_DOES_NOT_EXIST} (404), not
+ * {@code PERMISSION_DENIED}: the proxy does not tell a token bearer that an identifier
+ * exists elsewhere. {@code PERMISSION_DENIED} (403) is reserved for the project itself: no
+ * {@code /experiment/...} permission on the project targeted by the URL.</p>
  */
 final class MlflowRefusal extends RuntimeException {
 

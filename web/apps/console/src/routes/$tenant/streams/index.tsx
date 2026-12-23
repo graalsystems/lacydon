@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { StreamsPage } from '@/features/admin/streams/stream-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Streams du tenant. */
+/** Streams of the tenant. */
 export const Route = createFileRoute('/$tenant/streams/')({ component: StreamsRoute });
 
 function StreamsRoute() {

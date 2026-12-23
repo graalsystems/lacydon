@@ -15,13 +15,13 @@ import java.util.Base64;
 import java.util.regex.Pattern;
 
 /**
- * La position d'une activité dans une timeline, lue du plus récent au plus ancien ({@code time}
- * décroissant, puis {@code id}) : la page suivante commence strictement après elle. Opaque pour
- * l'appelant ({@code X-Cursor}, comme le journal d'audit) : {@code base64url("v1|<microsecondes>|<id>")}.
+ * The position of an activity in a timeline, read from newest to oldest ({@code time}
+ * descending, then {@code id}): the next page starts strictly after it. Opaque to
+ * the caller ({@code X-Cursor}, like the audit log): {@code base64url("v1|<microseconds>|<id>")}.
  *
- * <p>Des microsecondes depuis l'époque, pas un horodatage texte : la colonne est un
- * {@code timestamptz} (précision de la microseconde), l'aller-retour est exact quel que soit le fuseau
- * de la JVM.</p>
+ * <p>Microseconds since the epoch, not a text timestamp: the column is a
+ * {@code timestamptz} (microsecond precision), the round trip is exact whatever the JVM time
+ * zone.</p>
  */
 public record TimelineCursor(long micros, String id) {
 
@@ -42,7 +42,7 @@ public record TimelineCursor(long micros, String id) {
     }
 
     /**
-     * @throws IllegalArgumentException si la valeur n'est pas un curseur rendu par {@link #encode()}
+     * @throws IllegalArgumentException if the value is not a cursor returned by {@link #encode()}
      */
     public static TimelineCursor decode(String value) {
         String raw;

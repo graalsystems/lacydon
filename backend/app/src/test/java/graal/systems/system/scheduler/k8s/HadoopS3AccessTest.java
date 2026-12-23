@@ -24,7 +24,7 @@ import java.util.TreeMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** {@link HadoopS3Access} : quels buckets un run Hadoop ou Sqoop nomme, et la configuration S3A qu'il reçoit. */
+/** {@link HadoopS3Access}: which buckets a Hadoop or Sqoop run names, and the S3A configuration it receives. */
 class HadoopS3AccessTest {
 
     private static Job job(String type, List<String> parameters) {
@@ -34,7 +34,7 @@ class HadoopS3AccessTest {
     }
 
     @Test
-    @DisplayName("les types concernés : apachehadoop, apachemapreduce, apachesqoop — pas hive (Iceberg, signature déportée), ni hadoop (YARN)")
+    @DisplayName("the types concerned: apachehadoop, apachemapreduce, apachesqoop — not hive (Iceberg, remote signing), nor hadoop (YARN)")
     void appliesToHadoopAndSqoopOnly() {
         assertThat(HadoopS3Access.applies(TemplateModels.options("apachehadoop"))).isTrue();
         assertThat(HadoopS3Access.applies(TemplateModels.options("apachemapreduce"))).isTrue();
@@ -45,21 +45,21 @@ class HadoopS3AccessTest {
     }
 
     @Test
-    @DisplayName("paramètres du job, du run et valeurs des propriétés : chaque s3a://<bucket>, une fois")
+    @DisplayName("job parameters, run parameters and property values: each s3a://<bucket>, once")
     void bucketsFromParametersRunAndProperties() {
         Job job = job("apachemapreduce", List.of("grep", "s3a://energie-demo/raw/eco2mix-brut/x.csv", "s3a://energie-demo/hadoop/out", "^[0-9]+;"));
-        ((JvmOptions) job.getOptions()).setProperties(new TreeMap<>(Map.of("mapreduce.output.fileoutputformat.outputdir", "s3a://autre/sortie")));
+        ((JvmOptions) job.getOptions()).setProperties(new TreeMap<>(Map.of("mapreduce.output.fileoutputformat.outputdir", "s3a://other/output")));
         JobRun run = TemplateModels.jobRun();
         run.setParameters(List.of("--extra=s3a://troisieme.bucket"));
 
-        assertThat(HadoopS3Access.buckets(job, run)).containsExactly("autre", "energie-demo", "troisieme.bucket");
+        assertThat(HadoopS3Access.buckets(job, run)).containsExactly("energie-demo", "other", "troisieme.bucket");
         assertThat(HadoopS3Access.buckets(job("apachehadoop", List.of("pi", "2", "20")), null)).isEmpty();
-        assertThat(HadoopS3Access.buckets(job("apachehadoop", List.of("s3://pas-s3a/x", "hdfs://nn/x")), null))
-                .as("seul s3a:// est S3A dans Hadoop 3.4").isEmpty();
+        assertThat(HadoopS3Access.buckets(job("apachehadoop", List.of("s3://not-s3a/x", "hdfs://nn/x")), null))
+                .as("only s3a:// is S3A in Hadoop 3.4").isEmpty();
     }
 
     @Test
-    @DisplayName("sqoop : la ligne de commande compte (--target-dir, --warehouse-dir)")
+    @DisplayName("sqoop: the command line counts (--target-dir, --warehouse-dir)")
     void sqoopCommand() {
         Job job = job("apachesqoop", List.of());
         ((SqoopOptions) job.getOptions()).setCommand("import --connect jdbc:x --table t --warehouse-dir 's3a://energie-demo/sqoop' -m 1");
@@ -67,16 +67,16 @@ class HadoopS3AccessTest {
     }
 
     @Test
-    @DisplayName("un nom qui n'est pas un nom de bucket S3 : 400 LOWCODE_S3_BUCKET, pas un run sans clés")
+    @DisplayName("a name that is not an S3 bucket name: 400 LOWCODE_S3_BUCKET, not a run without keys")
     void invalidBucketName() {
-        for (String bad : List.of("s3a://Majuscules/x", "s3a://$(graal_pwned)/x", "s3a://a/x", "s3a:///x", "s3a://cle:secret@b/x")) {
+        for (String bad : List.of("s3a://Majuscules/x", "s3a://$(graal_pwned)/x", "s3a://a/x", "s3a:///x", "s3a://key:secret@b/x")) {
             assertThatThrownBy(() -> HadoopS3Access.buckets(job("apachemapreduce", List.of(bad)), null))
                     .as(bad).isInstanceOf(InternalException.class).hasMessageContaining("LOWCODE_S3_BUCKET");
         }
     }
 
     @Test
-    @DisplayName("la configuration S3A : endpoint, région, style de chemin, fournisseur de l'environnement — aucun identifiant")
+    @DisplayName("the S3A configuration: endpoint, region, path style, environment provider — no credential")
     void propertiesCarryNoCredential() {
         Map<String, String> p = HadoopS3Access.properties(
                 new LowCodeS3Credentials.Resolved("ACCESS-MARKER", "SECRET-MARKER", "https://s3.dev.graal.example", null, null));
@@ -96,7 +96,7 @@ class HadoopS3AccessTest {
     }
 
     @Test
-    @DisplayName("endpoint ou région qu'un core-site.xml ou un shell interpréterait : 400")
+    @DisplayName("endpoint or region that a core-site.xml or a shell would interpret: 400")
     void invalidEndpointOrRegion() {
         for (String endpoint : List.of("http://rgw\"><x>", "http://user:pass@rgw", "ftp://rgw", "http://rgw/a b", "http://rgw/$(x)")) {
             assertThatThrownBy(() -> HadoopS3Access.properties(new LowCodeS3Credentials.Resolved("a", "s", endpoint, null, null)))

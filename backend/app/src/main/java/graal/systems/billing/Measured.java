@@ -8,8 +8,9 @@ package graal.systems.billing;
  */
 
 /**
- * La consommation MESURÉE d'une {@link MeasureRequest} : {@code samples} relevés de pod (0 = jamais relevé, PAS « rien
- * consommé »), vCPU × heures et Gio × heures réellement consommés.
+ * The MEASURED consumption of a {@link MeasureRequest}: {@code samples} pod readings (0 = never measured, NOT
+ * "nothing
+ * consumed"), vCPU × hours and GiB × hours actually consumed.
  */
 public record Measured(long samples, double cpuCoreHours, double memoryGibHours) {
 

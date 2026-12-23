@@ -1,19 +1,18 @@
-# Verrou pip de l'image beam-python : apache-beam[aws]==2.76.0 et toutes ses dépendances, versions ET
-# sha256 figées (pip install --require-hashes : un fichier au condensat inconnu fait échouer le
-# build). Généré le 2026-09-28 par :
+# pip lock of the beam-python image: apache-beam[aws]==2.76.0 and all its dependencies, versions AND
+# sha256 pinned (pip install --require-hashes: a file with an unknown digest fails the build).
+# Generated on 2026-09-28 by:
 #   uv pip compile requirements.in --python-version 3.11 --python-platform x86_64-manylinux_2_28 \
 #       --generate-hashes --no-header
-# avec requirements.in = « apache-beam[aws]==2.76.0 ». 2026-11-08 : extra `dataframe` ajouté (pandas 2.3.3, tzdata
-# 2026.6) — le low-code `beam` génère `apache_beam.dataframe.io.read_csv`, qui importe pandas : sans lui, tout run
-# low-code beam sortait en ModuleNotFoundError (mesuré sur dev, run 3f7c3403). Recompilé avec les versions de ce
-# verrou en contraintes (`-c`, aucune autre version ne bouge) et `--override` pillow==13.0.0 (voir le Dockerfile).
-# beam-python et flink-beam doivent garder
-# le MÊME verrou et le même Python (3.11) : le pipeline est sérialisé par le pilote et relu par le
-# harnais SDK du taskmanager.
-# Pas de ligne --index-url ici (retirée le 2026-10-22) : pip donne la priorité à une option
-# écrite dans le fichier sur PIP_INDEX_URL et même sur sa ligne de commande (mesuré, pip 24.0
-# et 26.2.2). Elle contournait donc le cache de paquets de la plateforme. L'index vient du
-# Dockerfile (ARG PIP_INDEX_URL) ; les hashes, eux, ne dépendent pas de l'index.
+# with requirements.in = "apache-beam[aws]==2.76.0". 2026-11-08: `dataframe` extra added (pandas 2.3.3, tzdata
+# 2026.6) — the `beam` low-code generates `apache_beam.dataframe.io.read_csv`, which imports pandas: without
+# it, every low-code beam run ended in ModuleNotFoundError (measured on dev, run 3f7c3403). Recompiled with
+# the versions of this lock as constraints (`-c`, no other version moves) and `--override` pillow==13.0.0
+# (see the Dockerfile). beam-python and flink-beam must keep the SAME lock and the same Python (3.11): the
+# pipeline is serialized by the driver and read back by the taskmanager's SDK harness.
+# No --index-url line here (removed on 2026-10-22): pip gives an option written in the file
+# priority over PIP_INDEX_URL and even over its command line (measured, pip 24.0 and 26.2.2). It
+# therefore bypassed the platform's package cache. The index comes from the Dockerfile
+# (ARG PIP_INDEX_URL); the hashes do not depend on the index.
 
 apache-beam==2.76.0 \
     --hash=sha256:0a925bae21078e06917ac798951eaf3c8e62cda2343062c5d61ac151e5f6a21c \

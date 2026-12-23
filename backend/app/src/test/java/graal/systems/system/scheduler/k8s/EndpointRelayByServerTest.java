@@ -37,22 +37,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Le relais d'inférence de graal-api vers le garde d'un endpoint, PAR SERVEUR (ADR 0063) : chemin, corps
- * traduit, identifiant SERVE, réponse remise en objet. Le garde est un faux serveur HTTP qui note ce qu'il reçoit
- * et répond comme le serveur du type.
+ * graal-api's inference relay to an endpoint's guard, PER SERVER (ADR 0063): path, translated
+ * body, SERVE identifier, response turned back into an object. The guard is a fake HTTP server that records what it
+ * receives and answers like the type's server.
  */
 class EndpointRelayByServerTest {
 
-    private static final EndpointKeys KEYS = new EndpointKeys("cle-de-test-des-endpoints-0123456789");
+    private static final EndpointKeys KEYS = new EndpointKeys("endpoints-test-key-0123456789");
     private final JsonMapper json = JsonMapper.builder().build();
 
-    /** Une requête reçue par le faux garde. */
+    /** A request received by the fake guard. */
     record Call(String method, String path, String authorization, String body) {
     }
 
     private final List<Call> calls = new CopyOnWriteArrayList<>();
     private HttpServer guard;
-    /** La réponse du faux garde : (appel) → {statut, corps}. */
+    /** The fake guard's answer: (call) → {status, body}. */
     private Function<Call, Object[]> answer = call -> new Object[]{200, "{}"};
 
     @BeforeEach
@@ -112,7 +112,7 @@ class EndpointRelayByServerTest {
     }
 
     @Test
-    @DisplayName("TF Serving : POST /v1/models/model:predict, forme MLflow à une colonne traduite en instances scalaires, réponse telle quelle")
+    @DisplayName("TF Serving: POST /v1/models/model:predict, single-column MLflow form translated into scalar instances, response as is")
     void tfServingPredictFromAMlflowSplit() {
         this.answer = call -> new Object[]{200, "{\"predictions\":[2.5,3.0,4.5]}"};
         JsonNode answer = infer("tfserving", "{\"dataframe_split\":{\"columns\":[\"x\"],\"data\":[[1.0],[2.0],[5.0]]}}");
@@ -125,10 +125,10 @@ class EndpointRelayByServerTest {
     }
 
     @Test
-    @DisplayName("TF Serving : corps natifs inchangés, colonnes multiples en objets, enregistrements, tenseurs V2 remis à leur forme")
+    @DisplayName("TF Serving: native bodies unchanged, multiple columns as objects, records, V2 tensors restored to their shape")
     void tfServingTranslations() {
         KubernetesEndpointSchedulerAdapter adapter = adapter();
-        // Déjà la forme de TF Serving : inchangée (instances, inputs en colonnes, signature).
+        // Already TF Serving's shape: unchanged (instances, columnar inputs, signature).
         for (String native_ : List.of("{\"instances\":[[1,2]],\"signature_name\":\"serving_default\"}", "{\"inputs\":{\"x\":[[1],[2]]}}",
                 "{\"inputs\":[[1,2]]}")) {
             assertThat(adapter.toTfServing(this.json.readTree(native_))).isEqualTo(this.json.readTree(native_));
@@ -140,21 +140,21 @@ class EndpointRelayByServerTest {
                 .isEqualTo(this.json.readTree("{\"instances\":[1,2]}"));
         assertThat(adapter.toTfServing(this.json.readTree("{\"dataframe_records\":[{\"a\":1,\"b\":2}]}")))
                 .isEqualTo(this.json.readTree("{\"instances\":[{\"a\":1,\"b\":2}]}"));
-        // Protocole V2 : en colonnes, la donnée à plat remise à la forme shape.
+        // V2 protocol: columnar, the flat data restored to the shape.
         assertThat(adapter.toTfServing(this.json.readTree(
                 "{\"inputs\":[{\"name\":\"x\",\"shape\":[2,3],\"datatype\":\"FP32\",\"data\":[1,2,3,4,5,6]},"
                         + "{\"name\":\"y\",\"shape\":[3],\"datatype\":\"FP32\",\"data\":[7,8,9]}]}")))
                 .isEqualTo(this.json.readTree("{\"inputs\":{\"x\":[[1,2,3],[4,5,6]],\"y\":[7,8,9]}}"));
-        // Forme qui ne colle pas au nombre de valeurs, ou donnée déjà imbriquée : inchangée.
+        // A shape that does not match the number of values, or already nested data: unchanged.
         assertThat(adapter.reshape(this.json.readTree("[1,2,3]"), this.json.readTree("[2,2]"))).isEqualTo(this.json.readTree("[1,2,3]"));
         assertThat(adapter.reshape(this.json.readTree("[[1,2]]"), this.json.readTree("[1,2]"))).isEqualTo(this.json.readTree("[[1,2]]"));
         assertThat(adapter.reshape(this.json.readTree("[1,2]"), this.json.readTree("[-1,2]"))).isEqualTo(this.json.readTree("[1,2]"));
-        // Inconnu de TF Serving : part tel quel (il répondra 400).
-        assertThat(adapter.toTfServing(this.json.readTree("{\"autre\":1}"))).isEqualTo(this.json.readTree("{\"autre\":1}"));
+        // Unknown to TF Serving: sent as is (it will answer 400).
+        assertThat(adapter.toTfServing(this.json.readTree("{\"other\":1}"))).isEqualTo(this.json.readTree("{\"other\":1}"));
     }
 
     @Test
-    @DisplayName("TF Serving : métadonnée par GET /v1/models/model/metadata ; un 400 du modèle devient ENDPOINT_INFERENCE_INVALID")
+    @DisplayName("TF Serving: metadata through GET /v1/models/model/metadata; a 400 from the model becomes ENDPOINT_INFERENCE_INVALID")
     void tfServingMetadataAndRefusal() {
         this.answer = call -> call.path().endsWith("/metadata")
                 ? new Object[]{200, "{\"model_spec\":{\"name\":\"model\",\"version\":\"1\"},\"metadata\":{}}"}
@@ -169,7 +169,7 @@ class EndpointRelayByServerTest {
     }
 
     @Test
-    @DisplayName("TorchServe : POST /predictions/model, corps inchangé pour le handler, réponse non objet rangée sous predictions")
+    @DisplayName("TorchServe: POST /predictions/model, body unchanged for the handler, non-object response stored under predictions")
     void torchServePredict() {
         this.answer = call -> new Object[]{200, "21.0"};
         JsonNode answer = infer("torchserve", "{\"x\":10}");
@@ -179,14 +179,14 @@ class EndpointRelayByServerTest {
         assertThat(call.path()).isEqualTo(prefix("torchserve") + "/predictions/model");
         assertThat(call.authorization()).isEqualTo(serve("torchserve"));
         assertThat(this.json.readTree(call.body())).isEqualTo(this.json.readTree("{\"x\":10}"));
-        // Une liste, du texte : sous predictions ; un objet : tel quel.
+        // A list, text: under predictions; an object: as is.
         this.answer = c -> new Object[]{200, "[1,2]"};
         assertThat(infer("torchserve", "{\"x\":1}")).isEqualTo(this.json.readTree("{\"predictions\":[1,2]}"));
         this.answer = c -> new Object[]{200, "chat"};
         assertThat(infer("torchserve", "{\"x\":1}")).isEqualTo(this.json.readTree("{\"predictions\":\"chat\"}"));
         this.answer = c -> new Object[]{200, "{\"label\":\"chat\",\"score\":0.9}"};
         assertThat(infer("torchserve", "{\"x\":1}").get("label").asString()).isEqualTo("chat");
-        // Même une forme MLflow ou V2 part telle quelle : c'est le handler de l'archive qui la lit.
+        // Even an MLflow or V2 shape is sent as is: the archive's handler is what reads it.
         String v2 = "{\"inputs\":[{\"name\":\"x\",\"shape\":[1],\"datatype\":\"FP32\",\"data\":[1]}]}";
         infer("torchserve", v2);
         assertThat(this.calls.get(this.calls.size() - 1).path()).endsWith("/predictions/model");
@@ -194,7 +194,7 @@ class EndpointRelayByServerTest {
     }
 
     @Test
-    @DisplayName("TorchServe : métadonnée par GET /models/model (la seule route de gestion du garde) ; 5xx → 503")
+    @DisplayName("TorchServe: metadata through GET /models/model (the only management route of the guard); 5xx → 503")
     void torchServeMetadataAndOutage() {
         this.answer = call -> call.method().equals("GET")
                 ? new Object[]{200, "[{\"modelName\":\"model\",\"modelVersion\":\"1.0\",\"workers\":[{\"status\":\"READY\"}]}]"}
@@ -207,7 +207,7 @@ class EndpointRelayByServerTest {
     }
 
     @Test
-    @DisplayName("MLServer : inchangé — V2 vers /v2/models/model/infer, MLflow vers /invocations, métadonnée /v2/models/model")
+    @DisplayName("MLServer: unchanged — V2 to /v2/models/model/infer, MLflow to /invocations, metadata /v2/models/model")
     void mlServerIsUnchanged() {
         this.answer = call -> new Object[]{200, "{\"predictions\":[20.0]}"};
         infer("sklearn", "{\"dataframe_split\":{\"columns\":[\"x\"],\"data\":[[10]]}}");
@@ -219,7 +219,7 @@ class EndpointRelayByServerTest {
     }
 
     @Test
-    @DisplayName("type non servi : 501 endpoints/<type>, rien n'est relayé")
+    @DisplayName("type not served: 501 endpoints/<type>, nothing is relayed")
     void unservedTypeIsNotRelayed() {
         assertThatThrownBy(() -> infer("tensorflow", "{\"instances\":[1]}"))
                 .isInstanceOf(graal.systems.core.FeatureDisabledException.class).hasMessageContaining("endpoints/tensorflow");

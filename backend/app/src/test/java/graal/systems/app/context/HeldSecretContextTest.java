@@ -27,10 +27,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La clé racine d'un KDC géré (ADR 0114, KG1) est TENUE par la plateforme : qui la lit fabrique n'importe quel ticket
- * du realm. Avant (2026-11-08), {@code /secret/read} suffisait à l'obtenir en la citant dans les secrets d'un job
- * ({@code unseal.properties}), et {@code /secret/edit} ou {@code /secret/delete} cassaient le KDC. Désormais, même pour
- * un Tenant Administrator : 400 {@code SECRET_HELD}, rien n'est écrit ni retiré ; seul le gestionnaire du KDC l'ouvre.
+ * The root key of a managed KDC (ADR 0114, KG1) is HELD by the platform: whoever reads it can forge any ticket
+ * of the realm. Before (2026-11-08), {@code /secret/read} was enough to obtain it by naming it in the secrets of a job
+ * ({@code unseal.properties}), and {@code /secret/edit} or {@code /secret/delete} broke the KDC. From now on, even for
+ * a Tenant Administrator: 400 {@code SECRET_HELD}, nothing is written or removed; only the KDC manager opens it.
  */
 class HeldSecretContextTest extends FullContextTest {
 
@@ -46,14 +46,14 @@ class HeldSecretContextTest extends FullContextTest {
         String a = FullContext.TENANT_A;
         FullContext.sql(
                 "insert into s_system.secret(id, tenant_id, name, data, created, updated, labels) values "
-                        + "('" + this.held + "', '" + a + "', 'Root key of the managed Kerberos KDC', 'cle-racine', now(), now(), '{\"kerberos_kdc\":\"kdc-1\"}'), "
-                        + "('" + this.plain + "', '" + a + "', 'ordinaire', 'valeur', now(), now(), '{}')");
+                        + "('" + this.held + "', '" + a + "', 'Root key of the managed Kerberos KDC', 'key-root', now(), now(), '{\"kerberos_kdc\":\"kdc-1\"}'), "
+                        + "('" + this.plain + "', '" + a + "', 'ordinaire', 'value', now(), now(), '{}')");
     }
 
     @AfterEach
     void clean() {
         FullContext.sql("delete from s_system.secret where id in ('" + this.held + "', '" + this.plain + "')",
-                "delete from s_system.secret where tenant_id = '" + FullContext.TENANT_A + "' and name = 'usurpe'");
+                "delete from s_system.secret where tenant_id = '" + FullContext.TENANT_A + "' and name = 'forged'");
     }
 
     private String admin() {
@@ -71,53 +71,53 @@ class HeldSecretContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("PATCH de la valeur ou des labels : 400 SECRET_HELD, rien d'écrit")
+    @DisplayName("PATCH of the value or of the labels: 400 SECRET_HELD, nothing written")
     void itIsNotPatched() {
         EntityExchangeResult<String> r = this.client.patch().uri("/api/v1/secrets/" + this.held).accept(SECRET).contentType(PATCH)
                 .header("X-Tenant", FullContext.TENANT_A).header("Authorization", admin())
-                .bodyValue("[{\"op\":\"replace\",\"path\":\"/data\",\"value\":\"autre\"}]")
+                .bodyValue("[{\"op\":\"replace\",\"path\":\"/data\",\"value\":\"other\"}]")
                 .exchange().expectBody(String.class).returnResult();
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(400);
         assertThat(r.getResponseBody()).contains("SECRET_HELD");
-        assertThat(stored(this.held)).isEqualTo("cle-racine");
+        assertThat(stored(this.held)).isEqualTo("key-root");
     }
 
     @Test
-    @DisplayName("DELETE : 400 SECRET_HELD, le secret reste")
+    @DisplayName("DELETE: 400 SECRET_HELD, the secret remains")
     void itIsNotDeleted() {
         EntityExchangeResult<String> r = this.client.delete().uri("/api/v1/secrets/" + this.held).accept(SECRET)
                 .header("X-Tenant", FullContext.TENANT_A).header("Authorization", admin())
                 .exchange().expectBody(String.class).returnResult();
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(400);
         assertThat(r.getResponseBody()).contains("SECRET_HELD");
-        assertThat(stored(this.held)).isEqualTo("cle-racine");
+        assertThat(stored(this.held)).isEqualTo("key-root");
     }
 
     @Test
-    @DisplayName("GET : les métadonnées seulement, jamais la valeur")
+    @DisplayName("GET: the metadata only, never the value")
     void itsMetadataIsListed() {
         EntityExchangeResult<String> r = this.client.get().uri("/api/v1/secrets/" + this.held).accept(SECRET)
                 .header("X-Tenant", FullContext.TENANT_A).header("Authorization", admin())
                 .exchange().expectBody(String.class).returnResult();
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(200);
-        assertThat(r.getResponseBody()).contains(this.held).doesNotContain("cle-racine");
+        assertThat(r.getResponseBody()).contains(this.held).doesNotContain("key-root");
     }
 
     @Test
-    @DisplayName("un secret ne se crée pas à la main avec le label réservé : 400 SECRET_HELD")
+    @DisplayName("a secret is not created by hand with the reserved label: 400 SECRET_HELD")
     void theLabelIsReserved() {
         EntityExchangeResult<String> r = this.client.post().uri("/api/v1/secrets").contentType(SECRET).accept(SECRET)
                 .header("X-Tenant", FullContext.TENANT_A).header("Authorization", admin())
-                .bodyValue("{\"name\":\"usurpe\",\"data\":\"x\",\"labels\":{\"kerberos_kdc\":\"kdc-1\"}}")
+                .bodyValue("{\"name\":\"forged\",\"data\":\"x\",\"labels\":{\"kerberos_kdc\":\"kdc-1\"}}")
                 .exchange().expectBody(String.class).returnResult();
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(400);
         assertThat(r.getResponseBody()).contains("SECRET_HELD");
         assertThat(FullContext.queryString("select count(*) from s_system.secret where tenant_id = '" + FullContext.TENANT_A
-                + "' and name = 'usurpe'")).isEqualTo("0");
+                + "' and name = 'forged'")).isEqualTo("0");
     }
 
     @Test
-    @DisplayName("cité par un job (unseal.properties) ou ouvert par un chemin ordinaire, même comme système : refusé ; le gestionnaire du KDC l'ouvre")
+    @DisplayName("cited by a job (unseal.properties) or opened by an ordinary path, even as system: refused; the KDC manager opens it")
     void onlyTheKdcManagerOpensIt() {
         SecretManagerInputPort port = this.context.getBean(SecretManagerInputPort.class);
         Tenant tenant = tenant();
@@ -129,7 +129,7 @@ class HeldSecretContextTest extends FullContextTest {
                 .expectErrorSatisfies(e -> assertThat(e.getMessage()).contains("held by the platform"))
                 .verify();
         StepVerifier.create(port.internalOpenHeldSecret(tenant, this.held).map(Secret::getData))
-                .expectNext("cle-racine")
+                .expectNext("key-root")
                 .verifyComplete();
         StepVerifier.create(port.internalOpenHeldSecret(tenant, this.plain)).verifyComplete();
     }

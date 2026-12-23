@@ -7,15 +7,15 @@ import { runtimeEnv } from '@/lib/env';
 import { apiDocsUrl, sessionMessage, isReadyMessage } from './api-docs-session';
 
 /**
- * Documentation interactive de l'API (dette 24, décision D3 du 2026-10-27). La page vient de graal-api
- * (`GET {apiUrl}/docs` : Swagger UI embarqué, aucun CDN, CSP `default-src 'none'`) et s'affiche ici dans
- * un cadre de MÊME origine (ADR 0006). Le contrat qu'elle lit est derrière un jeton : la console lui
- * passe la session par `postMessage` (cible = sa propre origine, jamais `*`), à son signal « prête » et
- * à chaque renouvellement du jeton. Le jeton ne quitte pas l'origine et n'entre ni dans l'URL ni dans
- * un stockage.
+ * Interactive API documentation (debt 24, decision D3 of 2026-10-27). The page comes from graal-api
+ * (`GET {apiUrl}/docs`: embedded Swagger UI, no CDN, CSP `default-src 'none'`) and is displayed here in
+ * a SAME-origin frame (ADR 0006). The contract it reads is behind a token: the console passes
+ * it the session by `postMessage` (target = its own origin, never `*`), on its "ready" signal and
+ * on each token renewal. The token does not leave the origin and goes neither into the URL nor into
+ * storage.
  *
- * En mode maquette (MSW), graal-api n'est pas là : la page dit « fonction indisponible » au lieu
- * d'embarquer la console dans son propre cadre (repli SPA de Vite).
+ * In mock mode (MSW), graal-api is not there: the page says "feature unavailable" instead
+ * of embedding the console in its own frame (Vite SPA fallback).
  */
 export function ApiDocsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -37,7 +37,7 @@ export function ApiDocsPage({ tenantId }: { tenantId: string }) {
         send();
     };
     window.addEventListener('message', onMessage);
-    // Jeton renouvelé alors que la page est déjà prête : elle le reçoit tout de suite.
+    // Token renewed while the page is already ready: it receives it right away.
     send();
     return () => window.removeEventListener('message', onMessage);
   }, [env.mocks, token, tenantId, lang]);

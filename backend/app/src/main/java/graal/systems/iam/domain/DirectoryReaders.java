@@ -31,16 +31,19 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Qui lit l'annuaire du locataire ({@code GET /users}, {@code GET /groups}) — ADR 0121 §5.
+ * Who reads the tenant's directory ({@code GET /users}, {@code GET /groups}) — ADR 0121 §5.
  *
- * <p>Les droits de l'annuaire ({@code /user/read}, {@code /group/read} sur le locataire : Tenant Member et au-dessus),
- * OU {@code /project/grant} sur AU MOINS UN projet du locataire. Le lead d'un projet (Project Owner) doit pouvoir
- * choisir à qui donner un rôle sur SON projet sans recevoir Tenant Member, qui ouvre la lecture de tout le locataire
- * (jobs, secrets, entrepôts…). Aucun autre droit ne change : les fiches restent anonymisées comme pour un membre.</p>
+ * <p>The directory permissions ({@code /user/read}, {@code /group/read} on the tenant: Tenant Member and above),
+ * OR {@code /project/grant} on AT LEAST ONE project of the tenant. A project lead (Project Owner) must be able
+ * to
+ * choose whom to give a role on THEIR project without receiving Tenant Member, which opens reading the whole
+ * tenant
+ * (jobs, secrets, warehouses…). No other permission changes: records stay anonymized as for a member.</p>
  *
- * <p>Les projets candidats sont ceux où l'utilisateur porte une affectation, directement ou par un de ses groupes ;
- * le droit est ensuite vérifié par le RBAC sur chacun (le rôle doit vraiment porter {@code /project/grant} : un
- * Project Contributor n'ouvre rien).</p>
+ * <p>The candidate projects are those where the user holds an assignment, directly or through one of their
+ * groups;
+ * the permission is then checked by RBAC on each one (the role must really carry {@code /project/grant}: a
+ * Project Contributor opens nothing).</p>
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -49,14 +52,14 @@ public class DirectoryReaders {
     private final RbacService rbacService;
     private final RoleRepositoryAdapter roleRepositoryAdapter;
 
-    /** {@code action} si l'appelant lit l'annuaire ; sinon le refus habituel du RBAC (403, noté au journal d'audit). */
+    /** {@code action} if the caller reads the directory; otherwise the usual RBAC refusal (403, in the audit log). */
     public <T> Mono<T> doIfDirectoryReader(Tenant tenant, List<Scope> directory, Mono<T> action) {
         return this.rbacService.hasAnyPermissions(tenant, directory)
                 .flatMap(allowed -> allowed ? Mono.just(true) : leadsAProject(tenant))
                 .flatMap(allowed -> allowed ? action : this.rbacService.doIfAnyPermissions(tenant, directory, action));
     }
 
-    /** Vrai si l'appelant, un UTILISATEUR, détient {@code /project/grant} sur au moins un projet du locataire. */
+    /** True if the caller, a USER, holds {@code /project/grant} on at least one project of the tenant. */
     Mono<Boolean> leadsAProject(Tenant tenant) {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)

@@ -5,12 +5,12 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.10-workspace-stopped.xml">
 
-    <!-- 2026-10-06, SEC-12 (suite) : les espaces de travail en marche comptent dans la somme des
-         ressources d'un locataire (runs.cpu.max, runs.memory.max). Leur état n'était lu qu'au cluster
-         (findStatus) ; cette colonne garde l'état VOULU, posé par POST /workspaces/{id}/stop et /start.
-         Hors contrat et jamais écrite par un PATCH (un espace ne sort pas des quotas en se déclarant
-         arrêté). Les espaces existants sont « en marche » (false), même ceux arrêtés avant ce changement :
-         les arrêter de nouveau les sort du compte. Additive. -->
+    <!-- 2026-10-06, SEC-12 (continued): running workspaces count in the sum of a
+         tenant's resources (runs.cpu.max, runs.memory.max). Their state was only read from the cluster
+         (findStatus); this column keeps the WANTED state, set by POST /workspaces/{id}/stop and /start.
+         Outside the contract and never written by a PATCH (a workspace does not leave the quotas by declaring
+         itself stopped). Existing workspaces are "running" (false), even those stopped before this change:
+         stopping them again takes them out of the count. Additive. -->
     <changeSet author="graal" id="updates-1.10-workspace-stopped-1-column">
         <preConditions onFail="MARK_RAN">
             <not>

@@ -85,7 +85,7 @@ public class Job implements Serializable, Persistable<String> {
 
     private Notifications notifications;
 
-    /** Engagement de service (lot L5) : facultatif. */
+    /** Service commitment (lot L5): optional. */
     private Sla sla;
 
     @Transient

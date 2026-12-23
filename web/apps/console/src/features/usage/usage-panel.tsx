@@ -5,14 +5,14 @@ import { classifyError, errorDetail, isFeatureDisabled, ResourceState } from '@/
 import { MetricChart, type MetricPoint } from '@/features/runs/metric-chart';
 import { getUsage, lastWindow, USAGE_METRICS, usageUrl, type UsageScope } from './usage-api';
 
-/** Relecture des séries : le pas de relevé de graal-api. */
+/** Re-reading of the series: the sampling step of graal-api. */
 export const USAGE_POLL_MS = 30_000;
 
 /**
- * L'usage CPU et mémoire d'un espace de travail, d'un endpoint ou d'un projet (ADR 0053), sur la
- * dernière heure par défaut. `windowMinutes` élargit la fenêtre (31 jours au plus, `ResourceMetrics`) ;
- * `help` remplace alors le texte « dernière heure ». Une série vide n'est pas une erreur : le relevé
- * n'a rien vu (unité arrêtée, ou metrics-server absent du cluster).
+ * The CPU and memory usage of a workspace, an endpoint or a project (ADR 0053), over the
+ * last hour by default. `windowMinutes` widens the window (31 days at most, `ResourceMetrics`);
+ * `help` then replaces the "last hour" text. An empty series is not an error: the sampling
+ * saw nothing (unit stopped, or metrics-server absent from the cluster).
  */
 export function UsagePanel({
   tenantId,

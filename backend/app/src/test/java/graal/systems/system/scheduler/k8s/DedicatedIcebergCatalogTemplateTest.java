@@ -27,14 +27,14 @@ import static graal.systems.system.scheduler.k8s.DedicatedSqlEngineTemplateCompl
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le catalogue {@code iceberg} d'un Trino DÉDIÉ rendu (ADR 0104, lot 2, D2) : bornes du compte lecteur et du compte
- * d'écriture au schéma du locataire, aucun secret en clair dans les manifestes, egress = relais graal-api + RGW en /32.
+ * The rendered {@code iceberg} catalog of a DEDICATED Trino (ADR 0104, lot 2, D2): bounds of the reader account and
+ * the writer account on the tenant's schema, no clear-text secret in the manifests, egress = graal-api relay + RGW as /32.
  */
 class DedicatedIcebergCatalogTemplateTest {
 
-    private static final String CREDENTIAL_PLAIN = "t~engine-x:" + String.join("-", "secret", "factice", "du", "test");
-    private static final String WRITER_PLAIN = String.join("-", "ecriture", "factice", "du", "test");
-    private static final String READER_PLAIN = String.join("-", "lecture", "factice", "du", "test");
+    private static final String CREDENTIAL_PLAIN = "t~engine-x:" + String.join("-", "secret", "dummy", "of", "test");
+    private static final String WRITER_PLAIN = String.join("-", "write", "dummy", "of", "test");
+    private static final String READER_PLAIN = String.join("-", "read", "dummy", "of", "test");
 
     private final FreemarkerRenderer renderer = new FreemarkerRenderer(Optional.empty());
 
@@ -60,14 +60,14 @@ class DedicatedIcebergCatalogTemplateTest {
                 new DedicatedEngineCatalogAdapter.Resolved(iceberg, CREDENTIAL_PLAIN, WRITER_PLAIN, READER_PLAIN, destinations));
         assertThat(secret).containsKey(DedicatedEngineCatalogAdapter.CREDENTIAL_KEY);
         assertThat(new String(java.util.Base64.getDecoder().decode(secret.get("password.db")))).contains("graal_writer:$2");
-        // le compte de lecture interne de graal-api : son hachage seul va au moteur
+        // graal-api's internal read account: only its hash goes to the engine
         assertThat(new String(java.util.Base64.getDecoder().decode(secret.get("password.db")))).contains("graal_reader:$2");
         assertThat(secret.toString()).doesNotContain(WRITER_PLAIN).doesNotContain(READER_PLAIN);
         return root;
     }
 
     @Test
-    @DisplayName("iceberg : lecteur en lecture seule, compte d'écriture borné au schéma du locataire, secret hors ConfigMap")
+    @DisplayName("iceberg: read-only reader, write account bounded to the tenant schema, secret outside the ConfigMap")
     @SuppressWarnings("unchecked")
     void rightsAreBoundedToTheTenantSchema() {
         String config = this.renderer.renderFromTemplateAsString("dwh.configmap.yaml.ftl", icebergModel("coordinator"));
@@ -79,10 +79,10 @@ class DedicatedIcebergCatalogTemplateTest {
         assertThat(rules).contains("\"user\": \"graal_writer\", \"catalog\": \"iceberg\", \"schema\": \"t_acme\", "
                         + "\"privileges\": [\"SELECT\", \"INSERT\", \"OWNERSHIP\"]")
                 .doesNotContain("\"schema\": \"t_other\"").doesNotContain("DELETE").doesNotContain("UPDATE");
-        // le compte en lecture seule n'a JAMAIS le lac (son mot de passe sort de graal)
+        // the read-only account NEVER gets the lake (its password leaves graal)
         assertThat(rules).doesNotContain("\"catalog\": \"iceberg\", \"privileges\": [\"SELECT\"]");
         assertThat(rules).doesNotContain("(iceberg").doesNotContain("|iceberg");
-        // graal_reader (lecture du lac par graal-api, après /catalog/read) : SELECT seul, sur le schéma du locataire, jamais d'écriture
+        // graal_reader (graal-api reading the lake, after /catalog/read): SELECT only, on the tenant's schema, never a write
         assertThat(rules).contains("\"user\": \"graal_reader\", \"catalog\": \"iceberg\", \"allow\": \"read-only\"",
                 "\"user\": \"graal_reader\", \"catalog\": \"iceberg\", \"schema\": \"t_acme\", \"privileges\": [\"SELECT\"]");
         assertThat(rules).doesNotContain("\"user\": \"graal_reader\", \"catalog\": \"iceberg\", \"schema\": \"t_acme\", \"privileges\": [\"SELECT\", ");
@@ -90,7 +90,7 @@ class DedicatedIcebergCatalogTemplateTest {
     }
 
     @Test
-    @DisplayName("iceberg : l'identifiant vient du Secret (secretKeyRef), sur le coordinateur comme sur les workers")
+    @DisplayName("iceberg: the id comes from the Secret (secretKeyRef), on the coordinator as on the workers")
     void theCredentialComesFromTheSecret() {
         for (String role : List.of("coordinator", "worker")) {
             String deployment = this.renderer.renderFromTemplateAsString("dwh.deployment.yaml.ftl", icebergModel(role));
@@ -100,7 +100,7 @@ class DedicatedIcebergCatalogTemplateTest {
     }
 
     @Test
-    @DisplayName("iceberg : NetworkPolicy = DNS + moteur + relais graal-api + RGW en /32, rien d'autre")
+    @DisplayName("iceberg: NetworkPolicy = DNS + engine + graal-api relay + RGW as /32, nothing else")
     @SuppressWarnings("unchecked")
     void egressIsTheRelayAndTheS3EndpointOnly() {
         Map<String, Object> root = icebergModel("coordinator");
@@ -115,7 +115,7 @@ class DedicatedIcebergCatalogTemplateTest {
     }
 
     @Test
-    @DisplayName("iceberg : sans catalogue, aucune règle ni egress iceberg")
+    @DisplayName("iceberg: without a catalog, no iceberg rule or egress")
     @SuppressWarnings("unchecked")
     void withoutTheCatalogNothingIcebergIsRendered() {
         String config = this.renderer.renderFromTemplateAsString("dwh.configmap.yaml.ftl", model("trino", "coordinator"));

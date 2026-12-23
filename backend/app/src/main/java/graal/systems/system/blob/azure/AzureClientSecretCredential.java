@@ -29,14 +29,14 @@ import java.time.OffsetDateTime;
 import java.util.regex.Pattern;
 
 /**
- * Le jeton Entra ID d'un principal de service, par le flux OAuth 2.0 « client credentials »
- * ({@code POST <autorité>/<tenant>/oauth2/v2.0/token}) — ce que fait {@code ClientSecretCredential}
- * d'azure-identity, sans MSAL ni ses dépendances : le SDK de stockage n'a besoin que d'un
- * {@link TokenCredential}. Passe par le client HTTP d'azure-core qu'utilise déjà le SDK.
+ * The Entra ID token of a service principal, through the OAuth 2.0 "client credentials" flow
+ * ({@code POST <authority>/<tenant>/oauth2/v2.0/token}) — what {@code ClientSecretCredential}
+ * of azure-identity does, without MSAL or its dependencies: the storage SDK only needs a
+ * {@link TokenCredential}. Goes through the azure-core HTTP client the SDK already uses.
  *
- * <p>Le jeton est gardé jusqu'à cinq minutes de son expiration. Un refus d'Entra ID devient un 400
- * {@code BUCKET_STORAGE_REFUSED} qui ne nomme que le code OAuth ({@code invalid_client}…) : ni le secret, ni
- * la description d'Entra ID ne sortent.</p>
+ * <p>The token is kept until five minutes from its expiry. A refusal from Entra ID becomes a 400
+ * {@code BUCKET_STORAGE_REFUSED} that only names the OAuth code ({@code invalid_client}…): neither the
+ * secret nor the Entra ID description gets out.</p>
  */
 final class AzureClientSecretCredential implements TokenCredential {
 

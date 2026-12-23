@@ -30,18 +30,18 @@ public final class WorkflowInputs {
             return;
         }
         if (inputs.size() > MAX_INPUTS) {
-            throw new IllegalArgumentException("au plus " + MAX_INPUTS + " paramètres déclarés");
+            throw new IllegalArgumentException("at most " + MAX_INPUTS + " declared parameters");
         }
         Set<String> names = new HashSet<>();
         for (WorkflowInput input : inputs) {
             if (input == null || input.getName() == null || !NAME.matcher(input.getName()).matches()) {
-                throw new IllegalArgumentException("nom de paramètre invalide : " + (input == null ? null : input.getName()));
+                throw new IllegalArgumentException("invalid parameter name: " + (input == null ? null : input.getName()));
             }
             if (!names.add(input.getName())) {
-                throw new IllegalArgumentException("paramètre « " + input.getName() + " » déclaré deux fois");
+                throw new IllegalArgumentException("parameter '" + input.getName() + "' declared twice");
             }
             if (input.getType() != null && !TYPES.contains(input.getType())) {
-                throw new IllegalArgumentException("« " + input.getName() + " » : type « " + input.getType() + " » inconnu (string, number, boolean, json, date)");
+                throw new IllegalArgumentException("'" + input.getName() + "': type '" + input.getType() + "' unknown (string, number, boolean, json, date)");
             }
             if (input.getAllowed() != null) {
                 for (String value : input.getAllowed()) {
@@ -50,7 +50,7 @@ public final class WorkflowInputs {
             }
             if (input.getDefaultValue() != null) {
                 if (input.getDefaultValue().length() > WorkflowDag.MAX_PARAMETER_VALUE) {
-                    throw new IllegalArgumentException("« " + input.getName() + " » : défaut trop long");
+                    throw new IllegalArgumentException("'" + input.getName() + "': default too long");
                 }
                 conform(input, input.getDefaultValue());
             }
@@ -74,7 +74,7 @@ public final class WorkflowInputs {
                     continue;
                 }
                 if (Boolean.TRUE.equals(input.getRequired())) {
-                    throw new IllegalArgumentException("le paramètre « " + input.getName() + " » est obligatoire");
+                    throw new IllegalArgumentException("parameter '" + input.getName() + "' is required");
                 }
                 continue;
             }
@@ -102,10 +102,10 @@ public final class WorkflowInputs {
             default -> true;
         };
         if (!ok) {
-            throw new IllegalArgumentException("« " + input.getName() + " » : « " + value + " » n'est pas de type " + type);
+            throw new IllegalArgumentException("'" + input.getName() + "': '" + value + "' is not of type " + type);
         }
         if (input.getAllowed() != null && !input.getAllowed().isEmpty() && !input.getAllowed().contains(value)) {
-            throw new IllegalArgumentException("« " + input.getName() + " » : « " + value + " » n'est pas une valeur permise");
+            throw new IllegalArgumentException("'" + input.getName() + "': '" + value + "' is not an allowed value");
         }
     }
 

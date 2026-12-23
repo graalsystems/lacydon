@@ -37,7 +37,7 @@ const KIND_CLASSES: Record<FlowNodeData['kind'], string> = {
 
 type GraalNode = Node<FlowNodeData, 'graal'>;
 
-/** Nœud du pipeline : type, paramètres et volumétrie estimée. Couleurs par nature (source / transformation / destination). */
+/** Pipeline node: type, parameters and estimated volume. Colors by nature (source / transformation / destination). */
 function PipelineNode({ data, selected }: NodeProps<GraalNode>) {
   const { t } = useTranslation();
   const Icon = NODE_ICONS[data.nodeType];
@@ -45,7 +45,7 @@ function PipelineNode({ data, selected }: NodeProps<GraalNode>) {
     <div
       className={cn(
         'w-60 rounded-xl border bg-surface-1 text-left shadow-sm transition-colors',
-        selected && 'border-signal-text', // sélection = signal (Graphite)
+        selected && 'border-signal-text', // selection = signal (Graphite)
       )}
     >
       {data.kind !== 'source' && <Handle type="target" position={Position.Left} />}
@@ -84,7 +84,7 @@ function PipelineNode({ data, selected }: NodeProps<GraalNode>) {
 
 const nodeTypes: Record<string, ComponentType<NodeProps<GraalNode>>> = { graal: PipelineNode };
 
-/** Éditeur low-code : canevas @xyflow/react 12 (Lire S3 → Filtrer → Agréger → Écrire Parquet). */
+/** Low-code editor: @xyflow/react 12 canvas (Read S3 → Filter → Aggregate → Write Parquet). */
 export function FlowCanvas() {
   const { t } = useTranslation();
   const nodes = useMemo<GraalNode[]>(

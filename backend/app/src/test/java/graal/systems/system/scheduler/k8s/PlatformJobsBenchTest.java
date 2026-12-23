@@ -36,15 +36,15 @@ import java.util.function.Consumer;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Banc des cinq types de PLATEFORME de l'ADR 0105 ({@code hadoop-assess}, {@code hdfs-copy}, {@code iceberg-migration},
- * {@code compare}, {@code kafka-mirror}) : le modèle de chaque run est calculé par le MÊME code que l'ordonnanceur au
- * lancement ({@code *Sources.build}) depuis des connexions qui désignent les services du banc
- * ({@code dev/smoke/types-plateforme-banc.sh} : Hadoop, métastore Hive, deux Kafka, S3), puis rendu par le MÊME gabarit
- * {@code <type>.run.sh.yaml.ftl}. Le {@code configmap.yaml} obtenu est exécuté dans l'image de runtime en conditions de
- * pod par {@code dev/smoke/exemples/run-example.sh}.
+ * Test bench for the five PLATFORM types of ADR 0105 ({@code hadoop-assess}, {@code hdfs-copy}, {@code iceberg-migration},
+ * {@code compare}, {@code kafka-mirror}): each run's model is computed by the SAME code as the scheduler at
+ * launch ({@code *Sources.build}) from connections that designate the test bench's services
+ * ({@code dev/smoke/types-plateforme-banc.sh}: Hadoop, Hive metastore, two Kafka, S3), then rendered by the SAME
+ * {@code <type>.run.sh.yaml.ftl} template. The resulting {@code configmap.yaml} is executed in the runtime image under
+ * pod conditions by {@code dev/smoke/exemples/run-example.sh}.
  *
- * <p>Sauté sans {@code -Dbench.platform.out=<dossier>}. Les noms d'hôte du banc se changent par
- * {@code -Dbench.<rôle>=hôte} (rôles : {@code nn}, {@code rm}, {@code hms}, {@code kafka-a}, {@code kafka-b},
+ * <p>Skipped without {@code -Dbench.platform.out=<folder>}. The test bench's host names are changed with
+ * {@code -Dbench.<role>=host} (roles: {@code nn}, {@code rm}, {@code hms}, {@code kafka-a}, {@code kafka-b},
  * {@code s3}).</p>
  */
 class PlatformJobsBenchTest {
@@ -59,7 +59,7 @@ class PlatformJobsBenchTest {
         DataConnection c = new DataConnection();
         c.setId(id);
         c.setType(type);
-        c.setProjectId("banc");
+        c.setProjectId("bench");
         setup.accept(c);
         return c;
     }
@@ -77,7 +77,7 @@ class PlatformJobsBenchTest {
     @Test
     void rendersTheRunScriptOfEveryPlatformJob() throws IOException {
         String dir = System.getProperty("bench.platform.out");
-        Assumptions.assumeTrue(dir != null && !dir.isBlank(), "-Dbench.platform.out absent : banc des types de plateforme sauté");
+        Assumptions.assumeTrue(dir != null && !dir.isBlank(), "-Dbench.platform.out absent: platform types bench skipped");
         Path out = Path.of(dir);
         Map<String, DataConnection> byId = new LinkedHashMap<>();
         byId.put("conn-rm", connection("conn-rm", DataConnection.HTTP, c -> c.setBaseUrl("http://" + host("rm") + ":8088/")));
@@ -87,7 +87,7 @@ class PlatformJobsBenchTest {
             c.setRpcPort(8020);
             c.setUsername("hadoop");
         }));
-        // -Dbench.hive.version=4 : un métastore Hive 4.x, que les runs lisent avec le client 3.1.3 isolé de spark-py.
+        // -Dbench.hive.version=4: a Hive 4.x metastore, which the runs read with spark-py's isolated 3.1.3 client.
         String hiveVersion = System.getProperty("bench.hive.version");
         byId.put("conn-hms", connection("conn-hms", DataConnection.HIVE_METASTORE, c -> {
             c.setHost(host("hms"));
@@ -102,15 +102,15 @@ class PlatformJobsBenchTest {
         assess.setHdfsPaths(List.of("/data"));
         assess.setConnections(List.of("conn-rm", "conn-nn"));
         rendered.add(write(out, "hadoop-assess", "hadoop-assess.run.sh.yaml.ftl", assess, root -> root.put(HadoopAssessSources.MODEL,
-                HadoopAssessSources.json(HadoopAssessSources.build(assess, byId, "banc")))));
+                HadoopAssessSources.json(HadoopAssessSources.build(assess, byId, "bench")))));
 
         HdfsCopyOptions copy = new HdfsCopyOptions();
         copy.setHdfsConnectionId("conn-nn");
         copy.setSources(List.of("/data/raw", "/data/ref"));
-        copy.setTarget("s3a://banc-hdfs/copie");
+        copy.setTarget("s3a://bench-hdfs/copy");
         copy.setConnections(List.of("conn-nn"));
         rendered.add(write(out, "hdfs-copy", "hdfs-copy.run.sh.yaml.ftl", copy, root -> {
-            Map<String, Object> model = HdfsCopySources.build(copy, byId, "banc");
+            Map<String, Object> model = HdfsCopySources.build(copy, byId, "bench");
             root.put(HdfsCopySources.MODEL, model);
             root.put(HdfsCopySources.CONF_MODEL, model.get("conf"));
             s3(root);
@@ -118,62 +118,62 @@ class PlatformJobsBenchTest {
 
         IcebergMigrationOptions migration = new IcebergMigrationOptions();
         migration.setMetastoreConnectionId("conn-hms");
-        migration.setTables(List.of("ventes.commandes", "ventes.clients"));
+        migration.setTables(List.of("ventes.orders", "ventes.clients"));
         migration.setConnections(List.of("conn-hms"));
         rendered.add(write(out, "iceberg-migration", "iceberg-migration.run.sh.yaml.ftl", migration,
-                root -> root.put(IcebergMigrationSources.MODEL, IcebergMigrationSources.build(migration, byId, "banc"))));
-        // snapshot et add_files (2026-11-07) : la table Iceberg RÉFÉRENCE les fichiers Hive en place.
+                root -> root.put(IcebergMigrationSources.MODEL, IcebergMigrationSources.build(migration, byId, "bench"))));
+        // snapshot and add_files (2026-11-07): the Iceberg table REFERENCES the Hive files in place.
         for (String action : List.of("snapshot", "add_files")) {
             IcebergMigrationOptions procedure = new IcebergMigrationOptions();
             procedure.setMetastoreConnectionId("conn-hms");
-            procedure.setTables(List.of("ventes.commandes"));
+            procedure.setTables(List.of("ventes.orders"));
             procedure.setAction(action);
             procedure.setConnections(List.of("conn-hms"));
             rendered.add(write(out, "iceberg-migration-" + action, "iceberg-migration", "iceberg-migration.run.sh.yaml.ftl", procedure,
-                    root -> root.put(IcebergMigrationSources.MODEL, IcebergMigrationSources.build(procedure, byId, "banc"))));
+                    root -> root.put(IcebergMigrationSources.MODEL, IcebergMigrationSources.build(procedure, byId, "bench"))));
         }
         if (byId.get("conn-hms").hive4()) {
             IcebergMigrationOptions migrate = new IcebergMigrationOptions();
             migrate.setMetastoreConnectionId("conn-hms");
-            migrate.setTables(List.of("ventes.commandes"));
+            migrate.setTables(List.of("ventes.orders"));
             migrate.setAction("migrate");
             migrate.setAllowMigrate(true);
             migrate.setConnections(List.of("conn-hms"));
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> IcebergMigrationSources.build(migrate, byId, "banc"))
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> IcebergMigrationSources.build(migrate, byId, "bench"))
                     .hasMessageContaining("cannot read a Hive 4.x metastore");
         }
 
         CompareOptions compare = new CompareOptions();
-        compare.setLeft("hive:ventes.commandes");
-        compare.setRight("graal:lac.commandes");
+        compare.setLeft("hive:ventes.orders");
+        compare.setRight("graal:lac.orders");
         compare.setKeys(List.of("id"));
         compare.setMetastoreConnectionId("conn-hms");
         compare.setConnections(List.of("conn-hms"));
         rendered.add(write(out, "compare", "compare.run.sh.yaml.ftl", compare,
-                root -> root.put(CompareSources.MODEL, CompareSources.build(compare, byId, "banc"))));
+                root -> root.put(CompareSources.MODEL, CompareSources.build(compare, byId, "bench"))));
 
         KafkaMirrorOptions mirror = new KafkaMirrorOptions();
         mirror.setSourceStreamId("src");
         mirror.setTargetStreamId("dst");
-        mirror.setTopics(List.of("ventes\\..*", "commandes"));
+        mirror.setTopics(List.of("ventes\\..*", "orders"));
         mirror.setDurationSeconds(Integer.getInteger("bench.mirror.seconds", 60));
-        // Le modèle des golden (TemplateModels.prepared) pose d'abord SON flux SASL, qui exige ce nom ; le flux du
-        // banc (PLAINTEXT) le remplace ensuite et ne le lit pas.
+        // The golden model (TemplateModels.prepared) first sets ITS SASL stream, which requires this name; the test
+        // bench's stream (PLAINTEXT) then replaces it and does not read it.
         mirror.setSourcePasswordEnv("KAFKA_SRC_PASSWORD");
         rendered.add(write(out, "kafka-mirror", "kafka-mirror.run.sh.yaml.ftl", mirror,
                 root -> root.put(KafkaMirrorSources.MODEL, KafkaMirrorSources.build(mirror, kafka("src", "kafka-a"), kafka("dst", "kafka-b")))));
 
-        System.out.println("[types de plateforme] rendus : " + rendered);
+        System.out.println("[platform types] rendered: " + rendered);
         assertThat(rendered).hasSize(7);
     }
 
-    /** S3A du bucket du run, comme {@link HadoopS3Access} : endpoint du banc, clés par l'environnement (Secret du run). */
+    /** S3A for the run's bucket, like {@link HadoopS3Access}: test bench endpoint, keys from the environment (run Secret). */
     private static void s3(Map<String, Object> root) {
         String endpoint = "http://" + host("s3") + ":8333";
         root.put("lowcodeS3", true);
         root.put("lowcodeS3Endpoint", endpoint);
         root.put(HadoopS3Access.MODEL, HadoopS3Access.properties(
-                new LowCodeS3Credentials.Resolved("non-rendue", "non-rendue", endpoint, null, null)));
+                new LowCodeS3Credentials.Resolved("not-rendered", "not-rendered", endpoint, null, null)));
     }
 
     private String write(Path out, String type, String template, Options options, Consumer<Map<String, Object>> model)
@@ -181,10 +181,10 @@ class PlatformJobsBenchTest {
         return write(out, type, type, template, options, model);
     }
 
-    /** {@code name} : le dossier du rendu (un même type peut être rendu plusieurs fois, une action par dossier). */
+    /** {@code name}: the rendering's folder (the same type can be rendered several times, one action per folder). */
     private String write(Path out, String name, String type, String template, Options options, Consumer<Map<String, Object>> model)
             throws IOException {
-        options.setDockerImage("registry.example.com/graal-runtime/" + type + ":banc");
+        options.setDockerImage("registry.example.com/graal-runtime/" + type + ":bench");
         options.setInstanceType(TemplateModels.INSTANCE_TYPE);
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(options));
         model.accept(root);

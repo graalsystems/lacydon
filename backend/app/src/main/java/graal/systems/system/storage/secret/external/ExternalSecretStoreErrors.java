@@ -16,12 +16,12 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Les échecs nommés des coffres externes (ADR 0095). Un message ne porte jamais un identifiant ni un corps de réponse
- * du coffre : le statut HTTP, le type d'erreur, la référence de la valeur — rien d'autre.
+ * The explicit failures of external vaults (ADR 0095). A message never carries an ID or a response body
+ * from the vault: the HTTP status, the error type, the value's reference — nothing else.
  */
 final class ExternalSecretStoreErrors {
 
-    /** Un segment de chemin ou de nom sûr : lettres, chiffres, {@code _ - .}. */
+    /** A safe path or name segment: letters, digits, {@code _ - .}. */
     static final Pattern SEGMENT = Pattern.compile("[A-Za-z0-9_.-]{1,64}");
 
     private ExternalSecretStoreErrors() {
@@ -43,7 +43,7 @@ final class ExternalSecretStoreErrors {
         return StandardErrorCodes.SECRET_STORE_VALUE_MISSING.badGateway(provider, reference);
     }
 
-    /** Le statut d'une réponse du coffre, nommé : 401/403 refus, 404 absence, le reste injoignable. */
+    /** The status of a vault response, named: 401/403 refusal, 404 absence, the rest unreachable. */
     static InternalException ofStatus(String provider, int status, String reference) {
         if (status == 401 || status == 403) {
             return denied(provider, "HTTP " + status + " (credentials refused or rights missing)");
@@ -54,7 +54,7 @@ final class ExternalSecretStoreErrors {
         return unavailable(provider, "HTTP " + status);
     }
 
-    /** Refuse un paramètre inconnu : une faute de frappe ne doit pas passer pour un défaut. */
+    /** Refuses an unknown parameter: a typo must not pass for a default. */
     static void onlyKnown(java.util.Map<String, String> parameters, Set<String> known) {
         for (String key : parameters.keySet()) {
             if (!known.contains(key)) {
@@ -63,7 +63,7 @@ final class ExternalSecretStoreErrors {
         }
     }
 
-    /** Un segment d'identifiant (locataire, secret) rendu sûr pour un chemin ou un nom. */
+    /** An ID segment (tenant, secret) made safe for a path or a name. */
     static String safe(String raw) {
         String s = raw.replaceAll("[^A-Za-z0-9_.-]", "-");
         return s.isEmpty() ? "-" : s;

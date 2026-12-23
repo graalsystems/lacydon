@@ -23,9 +23,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue sécurité du 2026-10-01, N1 : SSRF par redirection. Un « apiserver » qui répond 302 vers
- * une adresse interne (service low-code, Keycloak, 169.254.169.254) ne doit pas être suivi —
- * {@code getLog} rendait sinon le corps de la cible à l'utilisateur.
+ * Security review of 2026-10-01, N1: SSRF by redirect. An "apiserver" that answers 302 to
+ * an internal address (low-code service, Keycloak, 169.254.169.254) must not be followed —
+ * otherwise {@code getLog} returned the body of the target to the user.
  */
 class NoRedirectTest {
 
@@ -35,15 +35,15 @@ class NoRedirectTest {
     @BeforeEach
     void start() throws Exception {
         this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        // Le faux apiserver : toute requête est redirigée vers la « cible interne ».
+        // The fake apiserver: every request is redirected to the "internal target".
         this.server.createContext("/api", exchange -> {
-            exchange.getResponseHeaders().add("Location", "/interne/secret");
+            exchange.getResponseHeaders().add("Location", "/internal/secret");
             exchange.sendResponseHeaders(302, -1);
             exchange.close();
         });
-        this.server.createContext("/interne", exchange -> {
+        this.server.createContext("/internal", exchange -> {
             this.internalHits.incrementAndGet();
-            byte[] body = "DONNEE-INTERNE".getBytes(StandardCharsets.UTF_8);
+            byte[] body = "INTERNAL-DATA".getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, body.length);
             exchange.getResponseBody().write(body);
             exchange.close();
@@ -57,13 +57,13 @@ class NoRedirectTest {
     }
 
     @Test
-    @DisplayName("un apiserver qui répond 302 vers une adresse interne : la redirection n'est PAS suivie")
+    @DisplayName("an apiserver that answers 302 to an internal address: the redirect is NOT followed")
     void redirectIsNotFollowed() {
         String yaml = """
                 apiVersion: v1
                 kind: Config
                 clusters: [{name: faux, cluster: {server: "http://127.0.0.1:%d"}}]
-                users: [{name: graal, user: {token: jeton-de-test}}]
+                users: [{name: graal, user: {token: test-token}}]
                 contexts: [{name: faux, context: {cluster: faux, user: graal, namespace: graal-run}}]
                 current-context: faux
                 """.formatted(this.server.getAddress().getPort());
@@ -74,13 +74,13 @@ class NoRedirectTest {
         KubernetesClient client = factory.getKubernetesClientFromCache(target).block();
         String log;
         try {
-            log = client.pods().inNamespace("graal-run").withName("pod-du-run").getLog();
+            log = client.pods().inNamespace("graal-run").withName("run-pod").getLog();
         } catch (RuntimeException e) {
             log = null;
         } finally {
             client.close();
         }
-        assertThat(this.internalHits).as("la cible de la redirection n'est jamais appelée").hasValue(0);
-        assertThat(log).as("le corps de la cible ne revient pas à l'utilisateur").isNotEqualTo("DONNEE-INTERNE");
+        assertThat(this.internalHits).as("the redirect target is never called").hasValue(0);
+        assertThat(log).as("the target's body does not come back to the user").isNotEqualTo("INTERNAL-DATA");
     }
 }

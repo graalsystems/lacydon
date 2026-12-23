@@ -1,7 +1,7 @@
 /* graal-corpus
    exit: 0
    tables: WORK.F, WORK.FQ
-   construct: PROC FORMAT, VALUE, LOW, HIGH, OTHER, plages exclues, formats caractère
+   construct: PROC FORMAT, VALUE, LOW, HIGH, OTHER, excluded ranges, character formats
 */
 proc format;
   value agef low-<13 = 'enfant' 13-<18 = 'ado' 18-high = 'adulte' other = '?';

@@ -71,7 +71,7 @@ class RunLogArchiverTest {
     }
 
     @Test
-    @DisplayName("archive : le journal lu jusqu'au bout, lecture après lecture, puis rangé")
+    @DisplayName("archive: the log read to the end, read after read, then stored")
     void archivesTheWholeLog() {
         when(scheduler.getLogs(any(), any(), any(), isNull())).thenReturn(Mono.just(page("c1", "a", "b")));
         when(scheduler.getLogs(any(), any(), any(), eq("c1"))).thenReturn(Mono.just(page("c2", "c")));
@@ -90,11 +90,11 @@ class RunLogArchiverTest {
     }
 
     @Test
-    @DisplayName("archive au mieux : S3 en échec ou journal illisible → rien ne remonte, le ménage du run passe")
+    @DisplayName("best-effort archive: S3 failing or unreadable log → nothing propagates, the run cleanup goes on")
     void neverFails() {
         when(scheduler.getLogs(any(), any(), any(), isNull())).thenReturn(Mono.just(page("c1", "a")));
         when(scheduler.getLogs(any(), any(), any(), eq("c1"))).thenReturn(Mono.just(page("c1")));
-        when(archive.write(any(), any(), any(), anyList())).thenReturn(Mono.error(new IllegalStateException("S3 injoignable")));
+        when(archive.write(any(), any(), any(), anyList())).thenReturn(Mono.error(new IllegalStateException("S3 unreachable")));
         archiver.archive(tenant, job, run).block(Duration.ofSeconds(5));
 
         when(scheduler.getLogs(any(), any(), any(), isNull())).thenReturn(Mono.error(new IllegalStateException("apiserver")));
@@ -103,7 +103,7 @@ class RunLogArchiverTest {
     }
 
     @Test
-    @DisplayName("journal vide (pods déjà partis) ou locataire sans stockage objet : rien n'est écrit")
+    @DisplayName("empty log (pods already gone) or tenant without object storage: nothing is written")
     void nothingToArchive() {
         when(scheduler.getLogs(any(), any(), any(), isNull())).thenReturn(Mono.just(page(null)));
         archiver.archive(tenant, job, run).block(Duration.ofSeconds(5));
@@ -115,7 +115,7 @@ class RunLogArchiverTest {
     }
 
     @Test
-    @DisplayName("lecture de l'archive par curseur : mêmes règles que le direct (source, horodatage, rang), page bornée")
+    @DisplayName("reading the archive by cursor: same rules as live (source, timestamp, rank), bounded page")
     void pagesTheArchiveWithTheCursor() {
         List<LogEntry> entries = new ArrayList<>(List.of(
                 LogLines.entry(T, "driver", "a", "info"),
@@ -137,10 +137,10 @@ class RunLogArchiverTest {
     }
 
     @Test
-    @DisplayName("journal entier : l'archive si elle existe, sinon Kubernetes")
+    @DisplayName("whole log: the archive if it exists, otherwise Kubernetes")
     void fullLogPrefersTheArchive() {
-        when(archive.read(any(), eq("prj"), eq("run"))).thenReturn(Mono.just(List.of(LogLines.entry(T, "driver", "archivé", "info"))));
-        assertThat(archiver.fullLog(tenant, job, run).block()).extracting(LogEntry::getMessage).containsExactly("archivé");
+        when(archive.read(any(), eq("prj"), eq("run"))).thenReturn(Mono.just(List.of(LogLines.entry(T, "driver", "archived", "info"))));
+        assertThat(archiver.fullLog(tenant, job, run).block()).extracting(LogEntry::getMessage).containsExactly("archived");
         verify(scheduler, never()).getLogs(any(), any(), any(), any());
 
         when(archive.read(any(), any(), any())).thenReturn(Mono.empty());

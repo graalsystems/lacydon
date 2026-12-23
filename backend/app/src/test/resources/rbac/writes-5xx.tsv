@@ -1,0 +1,10 @@
+# Writes that return 5xx to a Tenant Administrator with a plausible body (NoServerErrorOnWritesTest, 2026-10-05).
+# One line = a dependency MISSING FROM THE HARNESS, never a code defect. method path<TAB>status<TAB>reason.
+# This list CAN ONLY SHRINK.
+#
+# — The harness has no Keycloak administration (it answers 404): these writes can only fail here.
+#   Their real path is proven on k3d (seed, live suites).
+POST /users	500	creates the user's Keycloak account
+POST /identities	500	creates the identity's Keycloak client
+POST /identities/{identityId}/secret	500	regenerates the secret of the Keycloak client (rotateIdentitySecret)
+POST /applications	500	creates the application's Keycloak client

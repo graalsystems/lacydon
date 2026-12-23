@@ -69,20 +69,20 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
         }));
         jobRun.setContinuous(row.get("is_continuous", Boolean.class));
         jobRun.setOwner(row.get("owner", String.class));
-        // Lot L05 (F4.2) : le type d'instance choisi au lancement (colonne de job-updates-1.16-run-instance-type-gpu).
+        // Lot L05 (F4.2): the instance type chosen at launch (column of job-updates-1.16-run-instance-type-gpu).
         if (meta.contains("instance_type")) {
             jobRun.setInstanceType(row.get("instance_type", String.class));
         }
-        // 2026-12-05 : la référence externe posée au lancement (job-updates-2026-12-05-run-external-ref).
+        // 2026-12-05: the external reference set at launch (job-updates-2026-12-05-run-external-ref).
         if (meta.contains("external_ref")) {
             jobRun.setExternalRef(row.get("external_ref", String.class));
         }
-        // 2026-10-26 : le démarrage effectif, début de la durée facturée (job-updates-2026-10-26-run-started-at).
+        // 2026-10-26: the actual start, beginning of the billed duration (job-updates-2026-10-26-run-started-at).
         if (meta.contains("started_at")) {
             java.time.OffsetDateTime started = row.get("started_at", java.time.OffsetDateTime.class);
             jobRun.setStartedAt(started == null ? null : started.toInstant());
         }
-        // ADR 0085 (lot E4) : la livraison au device agent, jointe par RUN_DELIVERY_JOIN (pas de N+1).
+        // ADR 0085 (lot E4): the delivery to the agent device, joined through RUN_DELIVERY_JOIN (no N+1).
         if (meta.contains("delivery_state") && row.get("delivery_state", String.class) != null) {
             java.time.OffsetDateTime at = row.get("delivery_at", java.time.OffsetDateTime.class);
             jobRun.setDelivery(new graal.systems.system.RunDelivery(graal.systems.system.RunDelivery.state(row.get("delivery_state", String.class)),
@@ -173,14 +173,14 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
 
     @Override
     public Mono<Page<Job>> findJobsWithUserScopeByProject(Tenant tenant, Project project, Optional<String> type, Pageable pageable) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String resultsSql = "select * from s_system.job where tenant_id = :tenant_id and project_id = :project_id and scope = 'user'";
         String countSql = "select count(*) as total from s_system.job where tenant_id = :tenant_id and project_id = :project_id and scope = 'user'";
 
         if (type.isPresent()) {
             resultsSql += " and options::json ->> 'type' = :f_type";
-            filtres.put("f_type", type.get());
+            filters.put("f_type", type.get());
             countSql += " and options::json ->> 'type' = :f_type";
         }
         resultsSql += " order by created desc";
@@ -188,7 +188,7 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
         return Mono.zip(
                         this.databaseClient
                                 .sql(resultsSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .bind("project_id", project.getId())
                                 .bind("limit", pageable.getPageSize())
@@ -198,7 +198,7 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
                                 .collectList(),
                         this.databaseClient
                                 .sql(countSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .bind("project_id", project.getId())
                                 .map(this.totalMapper)
@@ -260,13 +260,13 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
                         )
                         """)
                 .bind("id", job.getId())
-                // S6 — `bind` REFUSE null (« Value for parameter identity_id must not be null. Use
-                // bindNull(…) instead »), et l'exception sortait en 500 `UNKNOWN` : mesuré le
-                // 2026-09-26 sur k3d, `POST /projects/{id}/jobs` avec un job sans `identity_id`.
-                // Or l'identité est OPTIONNELLE — un job qui n'appelle pas l'API n'en a pas besoin
-                // (voir KubernetesJobSchedulerAdapter#findOptionalIdentity). Même piège pour
-                // `scope` et `schedule`, nullables tous les deux : `fromOrEmpty` est le patron déjà
-                // utilisé pour les dix autres colonnes de cette requête.
+                // S6 — `bind` REFUSES null ("Value for parameter identity_id must not be null. Use
+                // bindNull(…) instead"), and the exception came out as a 500 `UNKNOWN`: measured on
+                // 2026-09-26 on k3d, `POST /projects/{id}/jobs` with a job without `identity_id`.
+                // Yet the identity is OPTIONAL — a job that does not call the API does not need one
+                // (see KubernetesJobSchedulerAdapter#findOptionalIdentity). Same trap for
+                // `scope` and `schedule`, both nullable: `fromOrEmpty` is the pattern already
+                // used for the ten other columns of this query.
                 .bind("identity_id", fromOrEmpty(job.getIdentityId(), String.class))
                 .bind("scope", fromOrEmpty(job.getScope(), String.class))
                 .bind("tenant_id", tenant.getId())
@@ -291,8 +291,8 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
                 }))
                 .bind("parameters", fromOrEmpty(JsonUtils.toJson(this.objectMapper, job.getParameters(), new TypeReference<>() {
                 }), String.class))
-                // `toJson` rend null pour un schedule absent, et un job SANS planification est le cas
-                // courant : sans `fromOrEmpty`, aucun job non planifié n'aurait pu être écrit.
+                // `toJson` returns null for an absent schedule, and a job WITHOUT a schedule is the common
+                // case: without `fromOrEmpty`, no unscheduled job could have been written.
                 .bind("schedule", fromOrEmpty(JsonUtils.toJson(this.objectMapper, job.getSchedule(), new TypeReference<>() {
                 }), String.class))
                 .bind("timeout_seconds", job.getTimeoutSeconds())
@@ -347,38 +347,38 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
                 .bind("tenant_id", tenant.getId())
                 .bind("id", job.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.JOB_NOT_FOUND.getError(job.getId())));
     }
 
     @Transactional(readOnly = true)
     @Override
     public Flux<Job> findJobsWithUserScope(Tenant tenant, Optional<String> type) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String sql = "select * from s_system.job where tenant_id = :tenant_id and scope = 'user'";
         if (type.isPresent()) {
             sql += " and options::json ->> 'type' = :f_type";
-            filtres.put("f_type", type.get());
+            filters.put("f_type", type.get());
         }
         sql += " order by created desc";
         return this.databaseClient
                 .sql(sql)
-                .bindValues(filtres)
+                .bindValues(filters)
                 .bind("tenant_id", tenant.getId())
                 .map(this.jobMapper)
                 .all();
     }
 
     public Mono<Page<Job>> findJobsWithUserScope(Tenant tenant, Optional<String> type, Pageable pageable) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String resultsSql = "select * from s_system.job where tenant_id = :tenant_id and scope = 'user'";
         String countSql = "select count(*) as total from s_system.job where tenant_id = :tenant_id and scope = 'user'";
 
         if (type.isPresent()) {
             resultsSql += " and options::json ->> 'type' = :f_type";
-            filtres.put("f_type", type.get());
+            filters.put("f_type", type.get());
             countSql += " and options::json ->> 'type' = :f_type";
         }
         resultsSql += " order by created desc";
@@ -387,7 +387,7 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
         return Mono.zip(
                         this.databaseClient
                                 .sql(resultsSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .bind("limit", pageable.getPageSize())
                                 .bind("offset", pageable.getOffset())
@@ -396,7 +396,7 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
                                 .collectList(),
                         this.databaseClient
                                 .sql(countSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .map(this.totalMapper)
                                 .one()
@@ -406,18 +406,18 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
 
     @Override
     public Flux<RunWithJob> findLatestRunsByProjectWithUserScope(Tenant tenant, Project project, Integer number, Optional<String> status, Optional<String> externalRef) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String sql = "select * from s_system.run left join s_system.job on job.id = job_id where run.tenant_id = :tenant_id and run.project_id = :project_id and scope = 'user'";
 
         if (status.isPresent()) {
             sql += " and status = :f_status";
-            filtres.put("f_status", status.get());
+            filters.put("f_status", status.get());
         }
         if (externalRef.isPresent()) {
-            // Colonne de run (la jointure sur job n'en a pas de même nom) ; valeur LIÉE comme les autres filtres.
+            // Run column (the join on job has none of the same name); value BOUND like the other filters.
             sql += " and run.external_ref = :f_external_ref";
-            filtres.put("f_external_ref", externalRef.get());
+            filters.put("f_external_ref", externalRef.get());
         }
 
         sql = sql + " order by run.created desc";
@@ -429,13 +429,13 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
 
         DatabaseClient.GenericExecuteSpec spec = this.databaseClient
                 .sql(sql)
-                .bindValues(filtres)
+                .bindValues(filters)
                 .bind("tenant_id", tenant.getId())
                 .bind("project_id", project.getId());
         return getRunWithJob(tenant, spec);
     }
 
-    /** Espace de clés des verrous consultatifs des lancements (« QUOT ») : ne croise ni l'élection ni les migrations. */
+    /** Key space of the advisory locks of launches ("QUOT"): collides neither with the election nor with migrations. */
     static final int RUN_LAUNCH_LOCK_CLASS = 0x51554F54;
 
     @Override
@@ -443,8 +443,8 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
         if (!"PostgreSQL".equalsIgnoreCase(this.databaseClient.getConnectionFactory().getMetadata().getName())) {
             return Mono.empty();
         }
-        // Attente bornée par lock_timeout (graal.db.lock-timeout, 5 s) : au-delà, 503 DATABASE_BUSY
-        // avec Retry-After — un locataire qui lance en rafale n'immobilise pas le pool.
+        // Wait bounded by lock_timeout (graal.db.lock-timeout, 5 s): beyond that, 503 DATABASE_BUSY
+        // with Retry-After — a tenant launching in bursts does not tie up the pool.
         return this.databaseClient
                 .sql("select pg_advisory_xact_lock(:lock_class, hashtext(:tenant_id))")
                 .bind("lock_class", RUN_LAUNCH_LOCK_CLASS)
@@ -453,7 +453,7 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
                 .then();
     }
 
-    /** Espace de clés du verrou des tests de connexion (« CTST ») : ne croise ni les lancements ni l'élection. */
+    /** Key space of the lock of connection tests ("CTST"): collides neither with launches nor with the election. */
     static final int CONNECTION_TEST_LOCK_CLASS = 0x43545354;
 
     @Override
@@ -476,8 +476,8 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
         if (statuses == null || statuses.isEmpty()) {
             return Flux.empty();
         }
-        // `run.*` seul : une jointure `select *` rendrait deux colonnes `id`. Le job est relu ensuite
-        // par getRunWithJob (un run dont le job a disparu n'est pas rendu).
+        // `run.*` only: a `select *` join would return two `id` columns. The job is re-read afterwards
+        // by getRunWithJob (a run whose job has disappeared is not returned).
         DatabaseClient.GenericExecuteSpec spec = this.databaseClient
                 .sql("select run.* from s_system.run as run where run.tenant_id = :tenant_id "
                         + "and run.infrastructure_id is not null and lower(run.status) in (:statuses)")
@@ -503,18 +503,18 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
 
     @Override
     public Flux<RunWithJob> findLatestRunsWithUserScope(Tenant tenant, Integer number, Optional<String> status, Optional<String> externalRef) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String sql = "select * from s_system.run left join s_system.job on job.id = job_id where run.tenant_id = :tenant_id and scope = 'user'";
 
         if (status.isPresent()) {
             sql += " and status = :f_status";
-            filtres.put("f_status", status.get());
+            filters.put("f_status", status.get());
         }
         if (externalRef.isPresent()) {
-            // Colonne de run (la jointure sur job n'en a pas de même nom) ; valeur LIÉE comme les autres filtres.
+            // Run column (the join on job has none of the same name); value BOUND like the other filters.
             sql += " and run.external_ref = :f_external_ref";
-            filtres.put("f_external_ref", externalRef.get());
+            filters.put("f_external_ref", externalRef.get());
         }
 
         sql = sql + " order by run.created desc";
@@ -526,7 +526,7 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
 
         DatabaseClient.GenericExecuteSpec spec = this.databaseClient
                 .sql(sql)
-                .bindValues(filtres)
+                .bindValues(filters)
                 .bind("tenant_id", tenant.getId());
         return getRunWithJob(tenant, spec);
     }
@@ -541,14 +541,14 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
                 .all()
                 .flatMap(t2 ->
                         findJobByJobId(tenant, t2.getT1())
-                                // Un job que CE binaire ne sait pas relire (type d'options d'une autre
-                                // version, ligne abîmée) ne doit pas faire échouer toute la liste : elle
-                                // sert au quota de CHAQUE lancement du locataire, qui sortait alors en 500
-                                // (mesuré le 2026-10-11 sur la pile partagée : un run `spring-batch` en
-                                // cours, écrit par une autre branche, bloquait tous les lancements). Il est
-                                // compté sans options (RunFootprint : aucun pod connu) et nommé au journal.
+                                // A job that THIS binary cannot re-read (options type from another
+                                // version, damaged row) must not fail the whole list: it serves the quota
+                                // of EVERY launch of the tenant, which then came out as a 500
+                                // (measured on 2026-10-11 on the shared stack: a `spring-batch` run in
+                                // progress, written by another branch, blocked every launch). It is
+                                // counted without options (RunFootprint: no known pod) and named in the log.
                                 .onErrorResume(e -> {
-                                    log.warn("Job {} illisible pour le run {} ({}) : compté sans options", t2.getT1(),
+                                    log.warn("Job {} unreadable for run {} ({}): counted without options", t2.getT1(),
                                             t2.getT2().getId(), e.getMessage());
                                     Job unreadable = new Job();
                                     unreadable.setId(t2.getT1());
@@ -667,8 +667,8 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
 
     @Override
     public Mono<JobRun> updateRun(Tenant tenant, Job job, JobRun jobRun) {
-        // Écriture de l'ordonnanceur (watcher d'événements, lancement) : zéro ligne n'y est pas une
-        // erreur — la couper interromprait l'usage facturé qui suit (dette 29, 2026-10-06).
+        // Write by the scheduler (event watcher, launch): zero rows is not an
+        // error there — cutting it off would interrupt the billed usage that follows (debt 29, 2026-10-06).
         return runUpdate(tenant, job, jobRun)
                 .then()
                 .thenReturn(jobRun);
@@ -676,14 +676,14 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
 
     @Override
     public Mono<JobRun> updateExistingRun(Tenant tenant, Job job, JobRun jobRun) {
-        // PATCH de l'API : la ligne lue par le handler a pu disparaître avant l'écriture (DELETE
-        // concurrent) ; zéro ligne = 404 RUN_NOT_FOUND, plus un 200 sur un run qui n'existe plus.
+        // API PATCH: the row read by the handler may have disappeared before the write (concurrent
+        // DELETE); zero rows = 404 RUN_NOT_FOUND, no longer a 200 on a run that no longer exists.
         return runUpdate(tenant, job, jobRun)
                 .fetch().rowsUpdated()
                 .flatMap(NothingWrittenException.atLeastOne(jobRun, () -> StandardErrorCodes.RUN_NOT_FOUND.getError(jobRun.getId(), job.getId())));
     }
 
-    /** Les statuts terminaux en littéraux SQL (constantes du code, jamais une entrée). */
+    /** The terminal statuses as SQL literals (code constants, never an input). */
     static final String TERMINAL_SQL = graal.systems.system.RunStatuses.TERMINAL.stream().sorted()
             .map(s -> "'" + s + "'").collect(java.util.stream.Collectors.joining(", "));
 
@@ -691,7 +691,7 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
     public Mono<Boolean> transitionRun(Tenant tenant, Job job, JobRun jobRun, boolean finishing) {
         return this.databaseClient
                 .sql("update s_system.run set status = :status, metadata = :metadata, updated = :updated"
-                        // Le démarrage n'est posé qu'une fois : le premier `started` gagne, un rejeu ne le déplace pas.
+                        // The start is set only once: the first `started` wins, a replay does not move it.
                         + ", started_at = coalesce(started_at, :started_at)"
                         + (finishing ? ", finished_at = :updated" : "")
                         + " where tenant_id = :tenant_id and job_id = :job_id and id = :id and finished_at is null"
@@ -777,21 +777,21 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
                 }))
                 .bind("parameters", fromOrEmpty(JsonUtils.toJson(this.objectMapper, job.getParameters(), new TypeReference<>() {
                 }), String.class))
-                // `toJson` rend null pour un schedule absent, et un job SANS planification est le cas
-                // courant : sans `fromOrEmpty`, aucun job non planifié n'aurait pu être écrit.
+                // `toJson` returns null for an absent schedule, and a job WITHOUT a schedule is the common
+                // case: without `fromOrEmpty`, no unscheduled job could have been written.
                 .bind("schedule", fromOrEmpty(JsonUtils.toJson(this.objectMapper, job.getSchedule(), new TypeReference<>() {
                 }), String.class))
                 .bind("timeout_seconds", job.getTimeoutSeconds())
                 .bind("updated", job.getUpdated())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(job, () -> StandardErrorCodes.JOB_NOT_FOUND.getError(job.getId())))
                 ;
     }
 
     /**
-     * La dernière commande {@code run} (ou {@code desired}, pour un service) d'un run sur device agent, jointe
-     * au run dans la MÊME requête (index {@code device_message(run_id)}) : la liste des runs reste une requête.
+     * The last {@code run} command (or {@code desired}, for a service) of a run on an agent device, joined
+     * to the run in the SAME query ({@code device_message(run_id)} index): the list of runs remains a single query.
      */
     static final String RUN_DELIVERY_SELECT = "select r.*, d.state as delivery_state, d.reason as delivery_reason, d.at as delivery_at"
             + " from s_system.run r left join lateral (select m.state, m.reason, coalesce(m.acked_at, m.sent_at, m.updated) as at"
@@ -861,7 +861,7 @@ public class R2dbcJobRepositoryAdapterImpl implements JobRepositoryAdapter {
                 .bind("job_id", job.getId())
                 .bind("run_id", jobRun.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.RUN_NOT_FOUND.getError(jobRun.getId(), job.getId())));
     }
 }

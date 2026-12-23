@@ -19,43 +19,44 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Les types que Jackson et RESTEasy lient par réflexion sur des chemins AUTHENTIFIÉS, que l'agent de traçage d'une CI
- * sans Keycloak ne joue jamais (ADR 0107 « Natif »). Mesuré le 2026-11-07 par {@code dev/smoke/smoke.sh} contre le
- * binaire : {@code GET /tenants} rendait {@code [{}]}, {@code /me} un objet vide, {@code POST /tenants} un 500
- * (« Cannot construct instance of graal.systems.core.Tenant … native image »), et la création d'un realm échouait sur
- * le mandataire RESTEasy de {@code RealmResource}.
+ * The types that Jackson and RESTEasy bind by reflection on AUTHENTICATED paths, which the tracing agent of a CI
+ * without Keycloak never exercises (ADR 0107 "Native"). Measured on 2026-11-07 by {@code dev/smoke/smoke.sh}
+ * against the binary: {@code GET /tenants} returned {@code [{}]}, {@code /me} an empty object, {@code POST
+ * /tenants} a 500 ("Cannot construct instance of graal.systems.core.Tenant … native image"), and realm creation
+ * failed on the RESTEasy proxy of {@code RealmResource}.
  *
  * <ul>
- *   <li>{@code graal.systems}, {@code org.keycloak.representations} et {@code org.keycloak.json} (ses désérialiseurs,
- *       nommés par {@code @JsonDeserialize} : {@code StringListMapDeserializer} des attributs d'un utilisateur ou d'un
- *       realm), {@code org.springframework.data.domain} (les pages, sérialisées par mixins : sans réflexion, Jackson
- *       écrivait {@code PageImpl} comme un simple tableau) et {@code org.springframework.data.util}
- *       ({@code Streamable#isEmpty}, méthode par défaut appelée par réflexion), {@code com.github.fge.jsonpatch} (les
- *       opérations d'un PATCH, désérialisées par Jackson 2 : un PATCH rendait 200 sans rien écrire), {@code io.minio}
- *       (chaque {@code *Args.builder()} instancie sa classe par réflexion : « BucketExistsArgs must have no argument
- *       constructor » à la création d'un locataire) : constructeurs, méthodes et champs DÉCLARÉS ;</li>
- *   <li>{@code org.springframework.util.unit} : {@code DataSize}, dont FreeMarker appelle {@code toMegabytes()} par
- *       réflexion dans {@code job.yaml.ftl} (mesuré le 2026-11-07 : tout lancement de run en 500) ; et le type TABLEAU
- *       de chaque classe de {@code graal.systems} ({@link #registerArray}) ; et les méthodes publiques du type de
- *       chaque point d'injection {@code @Lazy} de graal ({@link #lazyInjectionTypes}) ;</li>
- *   <li>le modèle de fabric8 que graal-api lit ou écrit (mesuré le 2026-11-07, preuve Kubernetes du binaire : « Cannot
- *       construct instance of io.fabric8.kubernetes.api.model.Config … native image » à l'enregistrement de toute
- *       infrastructure par kubeconfig) : le paquet {@code io.fabric8.kubernetes.api.model} LUI-MÊME (Config du
- *       kubeconfig, Pod, ConfigMap, Secret, Service, Node, Event…) et les groupes {@code apps}, {@code batch},
- *       {@code networking}, {@code rbac}, {@code authorization}, {@code metrics} — pas les 6 000 classes des autres
- *       groupes ni les {@code *Builder}/{@code *Fluent}, que Jackson ne lie jamais ;</li>
- *   <li>{@code org.keycloak.admin.client.resource} : méthodes publiques des interfaces et leurs mandataires JDK avec
- *       {@code ResteasyClientProxy}, comme les construit {@code ProxyBuilder} de RESTEasy.</li>
+ *   <li>{@code graal.systems}, {@code org.keycloak.representations} and {@code org.keycloak.json} (its
+ *       deserializers, named by {@code @JsonDeserialize}: {@code StringListMapDeserializer} for the attributes
+ *       of a user or a realm), {@code org.springframework.data.domain} (the pages, serialized by mixins: without
+ *       reflection, Jackson wrote {@code PageImpl} as a plain array) and {@code org.springframework.data.util}
+ *       ({@code Streamable#isEmpty}, a default method called by reflection), {@code com.github.fge.jsonpatch}
+ *       (the operations of a PATCH, deserialized by Jackson 2: a PATCH returned 200 without writing anything),
+ *       {@code io.minio} (each {@code *Args.builder()} instantiates its class by reflection: "BucketExistsArgs
+ *       must have no argument constructor" at tenant creation): DECLARED constructors, methods and fields;</li>
+ *   <li>{@code org.springframework.util.unit}: {@code DataSize}, whose {@code toMegabytes()} FreeMarker calls by
+ *       reflection in {@code job.yaml.ftl} (measured on 2026-11-07: every run launch ended in 500); and the
+ *       ARRAY type of each class of {@code graal.systems} ({@link #registerArray}); and the public methods of
+ *       the type of each {@code @Lazy} injection point of graal ({@link #lazyInjectionTypes});</li>
+ *   <li>the fabric8 model that graal-api reads or writes (measured on 2026-11-07, Kubernetes proof of the
+ *       binary: "Cannot construct instance of io.fabric8.kubernetes.api.model.Config … native image" when
+ *       registering any infrastructure by kubeconfig): the {@code io.fabric8.kubernetes.api.model} package
+ *       ITSELF (Config of the kubeconfig, Pod, ConfigMap, Secret, Service, Node, Event…) and the groups {@code
+ *       apps}, {@code batch}, {@code networking}, {@code rbac}, {@code authorization}, {@code metrics} — not the
+ *       6,000 classes of the other groups nor the {@code *Builder}/{@code *Fluent}, which Jackson never
+ *       binds;</li>
+ *   <li>{@code org.keycloak.admin.client.resource}: public methods of the interfaces and their JDK proxies with
+ *       {@code ResteasyClientProxy}, as RESTEasy's {@code ProxyBuilder} builds them.</li>
  * </ul>
- * Plus large que nécessaire, et c'est voulu : un type oublié ici se voit en production, pas au build.
+ * Broader than necessary, and on purpose: a type forgotten here shows up in production, not at build.
  */
 public class BoundTypesReflectionHints implements RuntimeHintsRegistrar {
 
     static final List<String> JACKSON = List.of("graal/systems/", "org/keycloak/representations/", "org/keycloak/json/",
             "org/springframework/data/domain/", "org/springframework/data/util/", "com/github/fge/jsonpatch/",
             "io/minio/", "org/springframework/util/unit/",
-            // La façade REST Iceberg lie requêtes et réponses du protocole par leurs CHAMPS privés (mapper d'Iceberg,
-            // visibilité ANY) : sur le binaire, « Cannot construct instance of CreateNamespaceRequest » (2026-11-08).
+            // The Iceberg REST facade binds the protocol's requests and responses through their private FIELDS (Iceberg's
+            // mapper, ANY visibility): on the binary, "Cannot construct instance of CreateNamespaceRequest" (2026-11-08).
             "org/apache/iceberg/rest/");
     static final List<String> FABRIC8_CORE = List.of("io/fabric8/kubernetes/api/model/");
     static final List<String> FABRIC8_GROUPS = List.of("io/fabric8/kubernetes/api/model/apps/",
@@ -64,24 +65,24 @@ public class BoundTypesReflectionHints implements RuntimeHintsRegistrar {
             "io/fabric8/kubernetes/api/model/metrics/");
     static final List<String> KEYCLOAK_RESOURCES = List.of("org/keycloak/admin/client/resource/");
     /**
-     * Ce qu'Iceberg instancie PAR SON NOM (DynConstructors/DynMethods de CatalogUtil, AwsClientFactories,
-     * HttpClientProperties…) dans la façade REST de graal-api : mesuré le 2026-11-08 sur le binaire, une écriture
-     * SAS vers Iceberg rendait « Cannot initialize FileIO implementation org.apache.iceberg.aws.s3.S3FileIO »
-     * (ClassNotFoundException). Les FileIO, les fabriques de clients AWS, les configurations HTTP, les rapporteurs
-     * de métriques.
+     * What Iceberg instantiates BY NAME (DynConstructors/DynMethods of CatalogUtil, AwsClientFactories,
+     * HttpClientProperties…) in the REST facade of graal-api: measured on 2026-11-08 on the binary, a SAS
+     * write to Iceberg returned "Cannot initialize FileIO implementation org.apache.iceberg.aws.s3.S3FileIO"
+     * (ClassNotFoundException). The FileIOs, the AWS client factories, the HTTP configurations, the metrics
+     * reporters.
      */
     /**
-     * Caffeine 3.2 instancie ses classes de cache et de nœud GÉNÉRÉES par leur nom (LocalCacheFactory, NodeFactory :
-     * Class.forName puis un constructeur trouvé par MethodHandles) ; le dépôt de métadonnées ne couvre que 3.1.x.
-     * Mesuré le 2026-11-08 sur le binaire : « ClassNotFoundException: com.github.benmanes.caffeine.cache.SI » dans le
-     * cache de schémas d'Iceberg (création d'une table par la façade REST).
+     * Caffeine 3.2 instantiates its GENERATED cache and node classes by name (LocalCacheFactory, NodeFactory:
+     * Class.forName then a constructor found through MethodHandles); the metadata repository only covers 3.1.x.
+     * Measured on 2026-11-08 on the binary: "ClassNotFoundException: com.github.benmanes.caffeine.cache.SI" in
+     * Iceberg's schema cache (creating a table through the REST facade).
      */
     static final List<String> CAFFEINE_GENERATED = List.of("com/github/benmanes/caffeine/cache/");
     /**
-     * Le fournisseur BouncyCastle enregistre ses algorithmes par NOM de classe ({@code …$Mappings}, puis chaque SPI,
-     * instanciés par réflexion) ; le dépôt de métadonnées n'a rien pour bcprov 1.86. Mesuré le 2026-11-08 sur le binaire :
-     * la clé de signature de l'edge (PEM EC P-256, {@code JcaPEMKeyConverter}) « unreadable PEM », mode agent coupé,
-     * {@code POST /enrollments} en 400. Asymétrique (EC, RSA…), condensés, DRBG ; pas les chiffrements symétriques.
+     * The BouncyCastle provider registers its algorithms by class NAME ({@code …$Mappings}, then each SPI,
+     * instantiated by reflection); the metadata repository has nothing for bcprov 1.86. Measured on 2026-11-08 on
+     * the binary: the edge signing key (PEM EC P-256, {@code JcaPEMKeyConverter}) "unreadable PEM", agent mode off,
+     * {@code POST /enrollments} returning 400. Asymmetric (EC, RSA…), digests, DRBG; not the symmetric ciphers.
      */
     static final List<String> BOUNCY_CASTLE_PROVIDER = List.of("org/bouncycastle/jcajce/provider/asymmetric/",
             "org/bouncycastle/jcajce/provider/digest/", "org/bouncycastle/jcajce/provider/drbg/",
@@ -96,7 +97,7 @@ public class BoundTypesReflectionHints implements RuntimeHintsRegistrar {
             hints.reflection().registerType(TypeReference.of(type), MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
                     MemberCategory.INVOKE_DECLARED_METHODS, MemberCategory.ACCESS_DECLARED_FIELDS);
             if (type.startsWith("graal.systems.") || type.startsWith("org.springframework.util.unit.")) {
-                // FreeMarker (les gabarits des runs) lit les modèles par getMethods() : publiques, héritées comprises.
+                // FreeMarker (the run templates) reads models through getMethods(): public ones, inherited included.
                 hints.reflection().registerType(TypeReference.of(type), MemberCategory.INVOKE_PUBLIC_METHODS);
                 registerArray(hints, classLoader, type);
             }
@@ -109,11 +110,11 @@ public class BoundTypesReflectionHints implements RuntimeHintsRegistrar {
                         MemberCategory.INVOKE_DECLARED_METHODS, MemberCategory.ACCESS_DECLARED_FIELDS);
             }
         }
-        // La version d'Iceberg (en-têtes du protocole REST) : lue dans cette ressource, absente du binaire sinon.
+        // The Iceberg version (REST protocol headers): read from this resource, absent from the binary otherwise.
         hints.resources().registerPattern("iceberg-build.properties");
-        // Les enregistrements Avro d'Iceberg (manifestes, listes de manifestes) : InternalReader instancie leur classe
-        // par DynConstructors — (StructType) puis () — à la relecture d'une table (validation d'une écriture SAS par la
-        // façade REST, 2026-11-08 : « Missing org.apache.iceberg.GenericPartitionFieldSummary(Types$StructType) »).
+        // Iceberg's Avro records (manifests, manifest lists): InternalReader instantiates their class
+        // through DynConstructors — (StructType) then () — when re-reading a table (validation of a SAS write through
+        // the REST facade, 2026-11-08: "Missing org.apache.iceberg.GenericPartitionFieldSummary(Types$StructType)").
         registerIcebergStructLikes(hints, classLoader);
         for (String type : ClasspathTypes.in(classLoader, BOUNCY_CASTLE_PROVIDER)) {
             hints.reflection().registerType(TypeReference.of(type), MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
@@ -135,45 +136,45 @@ public class BoundTypesReflectionHints implements RuntimeHintsRegistrar {
                     hints.proxies().registerJdkProxy(TypeReference.of(type), TypeReference.of(RESTEASY_PROXY));
                 }
             } catch (ClassNotFoundException | LinkageError e) {
-                // Une classe du paquet qui ne se charge pas ici ne sera pas non plus mandatée à l'exécution.
+                // A class of the package that does not load here will not be proxied at run time either.
             }
         }
     }
 
     /**
-     * Le type TABLEAU d'une classe de graal : Jackson le construit par réflexion en résolvant les types d'un créateur
-     * (mesuré le 2026-11-07 : « Cannot reflectively instantiate the array class InfrastructureCheck$Check[] », la
-     * vérification d'une infrastructure ne répondait jamais).
+     * The ARRAY type of a graal class: Jackson builds it by reflection while resolving the types of a creator
+     * (measured on 2026-11-07: "Cannot reflectively instantiate the array class InfrastructureCheck$Check[]", the
+     * verification of an infrastructure never answered).
      */
     private static void registerArray(RuntimeHints hints, ClassLoader classLoader, String type) {
         try {
             Class<?> c = Class.forName(type, false, classLoader);
             hints.reflection().registerType(c.arrayType());
             for (Class<?> handler : jacksonHandlerTypes(c)) {
-                // Jackson instancie PAR RÉFLEXION la classe que nomme @JsonSerialize/@JsonDeserialize (constructeur sans
-                // argument) : mesuré le 2026-11-08, « ZoneIdSerializer.<init>() » introuvable sur le binaire, 500 sur
-                // tout POST /jobs planifié (CronScheduleMixin).
+                // Jackson instantiates BY REFLECTION the class named by @JsonSerialize/@JsonDeserialize (no-argument
+                // constructor): measured on 2026-11-08, "ZoneIdSerializer.<init>()" not found on the binary, 500 on
+                // every scheduled POST /jobs (CronScheduleMixin).
                 hints.reflection().registerType(handler, MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
                         MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS);
             }
             for (Class<?> lazy : lazyInjectionTypes(c)) {
-                // Un mandataire CGLIB (type de classe) relaie AUSSI les méthodes non publiques, par réflexion : sur la
-                // classe et ses mères (MeterRegistry#timer(Meter.Id, …), de visibilité paquet, 2026-11-07).
+                // A CGLIB proxy (class type) ALSO relays non-public methods, by reflection: on the
+                // class and its parents (MeterRegistry#timer(Meter.Id, …), package visibility, 2026-11-07).
                 for (Class<?> t = lazy; t != null && t != Object.class; t = t.getSuperclass()) {
                     hints.reflection().registerType(t, MemberCategory.INVOKE_PUBLIC_METHODS,
                             MemberCategory.INVOKE_DECLARED_METHODS);
                 }
             }
         } catch (ClassNotFoundException | LinkageError e) {
-            // Une classe qui ne se charge pas ici ne sera pas non plus liée à l'exécution.
+            // A class that does not load here will not be bound at run time either.
         }
     }
 
     /**
-     * Les types des points d'injection {@code @Lazy} d'une classe : Spring y injecte un mandataire qui appelle la cible
-     * PAR RÉFLEXION ({@code AopUtils#invokeJoinpointUsingReflection}), méthodes que l'AOT ne déclare pas. Mesuré le
-     * 2026-11-07 : {@code @Lazy MeterRegistry} de {@code RunSlaMetrics}, « Cannot reflectively invoke
-     * MeterRegistry.config() » à chaque fin de run sur le binaire.
+     * The types of the {@code @Lazy} injection points of a class: Spring injects there a proxy that calls the target
+     * BY REFLECTION ({@code AopUtils#invokeJoinpointUsingReflection}), methods that AOT does not declare. Measured
+     * on 2026-11-07: {@code @Lazy MeterRegistry} of {@code RunSlaMetrics}, "Cannot reflectively invoke
+     * MeterRegistry.config()" at every run end on the binary.
      */
     static Set<Class<?>> lazyInjectionTypes(Class<?> c) {
         Set<Class<?>> types = new java.util.LinkedHashSet<>();
@@ -191,12 +192,12 @@ public class BoundTypesReflectionHints implements RuntimeHintsRegistrar {
                 }
             }
         } catch (LinkageError e) {
-            // Signature qui ne se résout pas ici : la classe ne sera pas instanciée non plus.
+            // Signature that does not resolve here: the class will not be instantiated either.
         }
         return types;
     }
 
-    /** Chaque classe concrète de {@code org.apache.iceberg} (ce paquet seul) qui implémente {@code StructLike}. */
+    /** Each concrete class of {@code org.apache.iceberg} (this package only) that implements {@code StructLike}. */
     static void registerIcebergStructLikes(RuntimeHints hints, ClassLoader classLoader) {
         Class<?> structLike;
         try {
@@ -211,16 +212,16 @@ public class BoundTypesReflectionHints implements RuntimeHintsRegistrar {
                     hints.reflection().registerType(c, MemberCategory.INVOKE_DECLARED_CONSTRUCTORS);
                 }
             } catch (ClassNotFoundException | LinkageError unloadable) {
-                // Une classe qui ne se charge pas ici ne sera pas lue non plus à l'exécution.
+                // A class that does not load here will not be read at run time either.
             }
         }
     }
 
     /**
-     * Les classes que les annotations {@code @JsonSerialize} / {@code @JsonDeserialize} d'une classe (elle, ses champs,
-     * ses méthodes — les mixins de graal les portent sur des méthodes abstraites) nomment par un attribut de type
-     * {@code Class} : {@code using}, {@code contentUsing}, {@code keyUsing}, {@code converter}… Jackson 2 et 3. Les
-     * marqueurs « aucun » ({@code None}, {@code NoClass}, {@code Void}) sont écartés.
+     * The classes that the {@code @JsonSerialize} / {@code @JsonDeserialize} annotations of a class (itself, its
+     * fields, its methods — graal's mixins carry them on abstract methods) name through an attribute of type
+     * {@code Class}: {@code using}, {@code contentUsing}, {@code keyUsing}, {@code converter}… Jackson 2 and 3. The
+     * "none" markers ({@code None}, {@code NoClass}, {@code Void}) are discarded.
      */
     static Set<Class<?>> jacksonHandlerTypes(Class<?> type) {
         Set<Class<?>> handlers = new java.util.LinkedHashSet<>();
@@ -230,7 +231,7 @@ public class BoundTypesReflectionHints implements RuntimeHintsRegistrar {
             elements.addAll(List.of(type.getDeclaredFields()));
             elements.addAll(List.of(type.getDeclaredMethods()));
         } catch (LinkageError unresolvable) {
-            // Une signature qui ne se résout pas ici : la classe ne sera pas liée non plus.
+            // A signature that does not resolve here: the class will not be bound either.
         }
         for (java.lang.reflect.AnnotatedElement element : elements) {
             for (java.lang.annotation.Annotation annotation : element.getDeclaredAnnotations()) {
@@ -250,7 +251,7 @@ public class BoundTypesReflectionHints implements RuntimeHintsRegistrar {
                             handlers.add(value);
                         }
                     } catch (ReflectiveOperationException | RuntimeException ignored) {
-                        // Un attribut illisible ne désigne rien qu'on puisse déclarer.
+                        // An unreadable attribute designates nothing that could be declared.
                     }
                 }
             }
@@ -265,7 +266,7 @@ public class BoundTypesReflectionHints implements RuntimeHintsRegistrar {
         return all;
     }
 
-    /** Les {@code *Builder} et {@code *Fluent} de fabric8 (classes imbriquées comprises) : construits par du code. */
+    /** The {@code *Builder} and {@code *Fluent} of fabric8 (nested classes included): built by code. */
     static boolean isBuilder(String type) {
         String simple = type.substring(type.lastIndexOf('.') + 1);
         String outer = simple.contains("$") ? simple.substring(0, simple.indexOf('$')) : simple;

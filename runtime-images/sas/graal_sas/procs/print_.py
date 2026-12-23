@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PROC PRINT : DATA= (OBS=, FIRSTOBS=), VAR, ID, BY, SUM, NOOBS, LABEL, N. Les N PREMIÈRES
-observations (le legacy tirait un échantillon aléatoire)."""
+"""PROC PRINT: DATA= (OBS=, FIRSTOBS=), VAR, ID, BY, SUM, NOOBS, LABEL, N. The FIRST N
+observations (the legacy drew a random sample)."""
 
 import math
 
@@ -27,7 +27,7 @@ class ProcPrint(Proc):
         obs_label = self.values.get("OBS", "Obs") if isinstance(self.values.get("OBS"), str) else "Obs"
         lines = []
         if t.nobs == 0:
-            self.log.note(f"Aucune observation dans la table {self.session.qualify(self.input_name)}.")
+            self.log.note(f"No observations in table {self.session.qualify(self.input_name)}.")
             return
         cols = [t.col(n) for n in ids + [v for v in varnames if v.upper() not in {i.upper() for i in ids}
                                           and v.upper() not in {b.upper() for b, _ in by}]]
@@ -66,4 +66,4 @@ class ProcPrint(Proc):
                 lines.append("")
                 lines.append(f"N = {g.nobs}")
         self.session.listing_write(lines, self)
-        self.log.note(f"{obs_no} observations ont été lues dans la table {self.session.qualify(self.input_name)}.")
+        self.log.note(f"{obs_no} observations were read from table {self.session.qualify(self.input_name)}.")

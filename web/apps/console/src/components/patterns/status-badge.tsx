@@ -43,8 +43,8 @@ const badge = cva(
 export type StatusTone = 'neutral' | 'info' | 'success' | 'danger' | 'warning' | 'scheduled';
 
 /**
- * Teinte par état, façon console d'orchestration : en cours = bleu, réussi = vert, échec = rouge,
- * nouvelle tentative = orange, planifié (en file, en attente) = ambre, annulé / ignoré = gris.
+ * Hue per state, orchestration console style: running = blue, succeeded = green, failed = red,
+ * retrying = orange, scheduled (queued, waiting) = amber, canceled / skipped = gray.
  */
 export const STATUS_TONES: Record<RunStatus, StatusTone> = {
   queued: 'scheduled',
@@ -57,7 +57,7 @@ export const STATUS_TONES: Record<RunStatus, StatusTone> = {
   skipped: 'neutral',
 };
 
-/** Une icône par état : la couleur n'est jamais seule (WCAG 1.4.1). `running` garde son point pulsé. */
+/** One icon per state: color is never alone (WCAG 1.4.1). `running` keeps its pulsing dot. */
 const ICONS: Record<Exclude<RunStatus, 'running'>, LucideIcon> = {
   queued: ClockIcon,
   pending: ClockIcon,
@@ -69,9 +69,9 @@ const ICONS: Record<Exclude<RunStatus, 'running'>, LucideIcon> = {
 };
 
 /**
- * Pattern StatusBadge : seul composant autorisé pour afficher un statut de run/job. Pastille
- * arrondie, teintée par état, avec icône. RUNNING = point bleu pulsé (animation coupée si
- * prefers-reduced-motion). Warning = orange, planifié = ambre.
+ * StatusBadge pattern: the only component allowed to display a run/job status. Rounded
+ * chip, tinted by state, with icon. RUNNING = pulsing blue dot (animation cut if
+ * prefers-reduced-motion). Warning = orange, scheduled = amber.
  */
 export function StatusBadge({ status, className }: { status: RunStatus; className?: string }) {
   const { t } = useTranslation();

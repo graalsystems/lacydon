@@ -16,10 +16,12 @@ import lombok.AllArgsConstructor;
 import java.io.Serializable;
 
 /**
- * La réplication d'un magasin géré (ADR 0120 §3) : {@code replicas} = les membres du cluster rendus par graal (pairs
- * Raft de Qdrant, nœuds d'OpenSearch, serveurs de Neo4j Enterprise) ; {@code copies} = le facteur de réplication PAR
- * DÉFAUT des données (Qdrant : {@code replication_factor} des collections ; OpenSearch : {@code auto_expand_replicas}).
- * Bornés par la politique du moteur ({@link DataStoreEnginePolicy}) et par sa capacité ; {@code copies <= replicas}.
+ * The replication of a managed store (ADR 0120 §3): {@code replicas} = the cluster members rendered by graal
+ * (Qdrant
+ * Raft peers, OpenSearch nodes, Neo4j Enterprise servers); {@code copies} = the DEFAULT replication factor
+ * of the data (Qdrant: the collections' {@code replication_factor}; OpenSearch: {@code auto_expand_replicas}).
+ * Bounded by the engine policy ({@link DataStoreEnginePolicy}) and by its capability; {@code copies <=
+ * replicas}.
  */
 @Data
 @NoArgsConstructor

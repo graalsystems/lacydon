@@ -18,11 +18,11 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * F8.8 (2026-10-10) sur le vrai contexte : {@code POST /identity-providers} refuse en 400
- * {@code IDENTITY_PROVIDER_INVALID} nomme un fournisseur incomplet pour son type (SAML sans URL,
- * LDAP sans base ni URL ldap://, cle de configuration inconnue) AVANT tout appel a Keycloak, et APRES le
- * droit : sans {@code /identity-provider/create}, 403 — quel que soit le corps. La creation reelle dans un
- * vrai Keycloak est prouvee par {@code KeycloakFederationLiveTest}.
+ * F8.8 (2026-10-10) on the real context: {@code POST /identity-providers} refuses with an explicit 400
+ * {@code IDENTITY_PROVIDER_INVALID} a provider incomplete for its type (SAML without URL,
+ * LDAP without base or ldap:// URL, unknown configuration key) BEFORE any call to Keycloak, and AFTER the
+ * permission: without {@code /identity-provider/create}, 403 — whatever the body. The real creation in a
+ * real Keycloak is proven by {@code KeycloakFederationLiveTest}.
  */
 class IdentityProviderTypesContextTest extends FullContextTest {
 
@@ -42,12 +42,12 @@ class IdentityProviderTypesContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un fournisseur incomplet pour son type : 400 IDENTITY_PROVIDER_INVALID qui nomme ce qui manque, rien d'ecrit")
+    @DisplayName("a provider incomplete for its type: 400 IDENTITY_PROVIDER_INVALID naming what is missing, nothing written")
     void incompleteProvidersAreRefused() {
         String[][] cases = {
                 {"{\"name\":\"t-saml\",\"type\":\"saml\"}", "metadata_url"},
-                {"{\"name\":\"t-ldap\",\"type\":\"ldap\",\"metadata\":{\"connection_url\":\"ldap://annuaire\"}}", "users_dn"},
-                {"{\"name\":\"t-ldap\",\"type\":\"ldap\",\"metadata\":{\"connection_url\":\"http://annuaire\",\"users_dn\":\"ou=p\"}}", "ldap or ldaps"},
+                {"{\"name\":\"t-ldap\",\"type\":\"ldap\",\"metadata\":{\"connection_url\":\"ldap://directory\"}}", "users_dn"},
+                {"{\"name\":\"t-ldap\",\"type\":\"ldap\",\"metadata\":{\"connection_url\":\"http://directory\",\"users_dn\":\"ou=p\"}}", "ldap or ldaps"},
                 {"{\"name\":\"t-saml\",\"type\":\"saml\",\"metadata\":{\"metadata_url\":\"https://idp.example/md\",\"sso\":\"x\"}}", "unknown metadata key sso"},
                 {"{\"name\":\"t-oidc\",\"type\":\"oidc\",\"client_id\":\"c\",\"client_secret\":\"s\"}", "discovery_url"},
                 {"{\"name\":\"t-x\",\"type\":\"kerberos\"}", "unsupported type"},
@@ -61,9 +61,9 @@ class IdentityProviderTypesContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans droit : 403, meme pour un corps invalide (le droit d'abord)")
+    @DisplayName("without the permission: 403, even for an invalid body (the permission comes first)")
     void theRightComesFirst() {
         EntityExchangeResult<String> result = create("sub-c", "{\"name\":\"t-saml\",\"type\":\"saml\"}");
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(403);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(403);
     }
 }

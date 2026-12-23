@@ -36,13 +36,13 @@ const wizard = (onSubmit = vi.fn(async () => undefined)) => {
 };
 
 describe('Wizard', () => {
-  it('refuse de passer à l’étape suivante tant que l’étape courante est invalide', () => {
+  it('refuses to move to the next step while the current step is invalid', () => {
     wizard();
     fireEvent.click(screen.getByTestId('wizard-next'));
     expect(screen.getByTestId('wizard').getAttribute('data-step')).toBe('basics');
   });
 
-  it('ne perd rien au retour en arrière', () => {
+  it('loses nothing when going back', () => {
     wizard();
     fireEvent.change(screen.getByLabelText(/Nom/), { target: { value: 'conso' } });
     fireEvent.click(screen.getByTestId('wizard-next'));
@@ -51,7 +51,7 @@ describe('Wizard', () => {
     expect((screen.getByLabelText(/Nom/) as HTMLInputElement).value).toBe('conso');
   });
 
-  it('valide le cron de l’étape 2 avant d’appeler onSubmit', async () => {
+  it('validates the cron of step 2 before calling onSubmit', async () => {
     const onSubmit = wizard();
     fireEvent.change(screen.getByLabelText(/Nom/), { target: { value: 'conso' } });
     fireEvent.click(screen.getByTestId('wizard-next'));
@@ -66,12 +66,12 @@ describe('Wizard', () => {
     expect(onSubmit).toHaveBeenCalledWith({ name: 'conso', cronExpression: '0 6 * * *' });
   });
 
-  it('ramène à la première étape fautive lors de la validation finale', () => {
+  it('brings back to the first faulty step on final validation', () => {
     wizard();
     fireEvent.change(screen.getByLabelText(/Nom/), { target: { value: 'conso' } });
     fireEvent.click(screen.getByTestId('wizard-next'));
     fireEvent.change(screen.getByLabelText(/Cron/), { target: { value: '0 6 * * *' } });
-    // L'étape 1 est vidée après coup : la validation finale doit y revenir.
+    // Step 1 is emptied afterwards: the final validation must come back to it.
     fireEvent.click(screen.getByTestId('wizard-previous'));
     fireEvent.change(screen.getByLabelText(/Nom/), { target: { value: '' } });
     fireEvent.click(screen.getByTestId('wizard-next'));

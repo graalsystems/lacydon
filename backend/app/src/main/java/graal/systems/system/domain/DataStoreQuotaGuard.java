@@ -30,13 +30,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * ADR 0120 §3 : un magasin géré compte dans {@code runs.cpu.max} / {@code runs.memory.max} comme un entrepôt géré
- * ({@link DataWarehouseQuotaGuard}), mais CHAQUE réplique compte ({@link RunFootprint#ofDataStore}). Vérifié à la création
- * et au {@code start} (toutes ses réplicas), et sur l'ÉCART d'une montée d'échelle d'un magasin en marche ; refusé en 400
- * {@code QUOTA_EXCEEDED} qui nomme la clé. Même verrou que le lancement d'un run, un espace et un entrepôt
- * ({@code pg_advisory_xact_lock} par locataire, {@link JobRepositoryAdapter#lockRunLaunches}), tenu jusqu'à la fin de la
- * transaction de l'appelant : deux créations simultanées ne passent pas toutes deux sous le plafond. Un magasin arrêté
- * sort de la somme (colonne {@code stopped}).
+ * ADR 0120 §3: a managed data store counts in {@code runs.cpu.max} / {@code runs.memory.max} like a managed
+ * warehouse ({@link DataWarehouseQuotaGuard}), but EACH replica counts ({@link RunFootprint#ofDataStore}).
+ * Checked at creation and at {@code start} (all its replicas), and on the DIFFERENCE of a scale-up of a
+ * running data store; refused with 400 {@code QUOTA_EXCEEDED} naming the key. Same lock as the launch of a
+ * run, a workspace and a warehouse ({@code pg_advisory_xact_lock} per tenant,
+ * {@link JobRepositoryAdapter#lockRunLaunches}), held until the end of the caller's transaction: two
+ * simultaneous creations do not both pass under the cap. A stopped data store leaves the sum (column
+ * {@code stopped}).
  */
 @Slf4j
 @Service
@@ -50,12 +51,12 @@ public class DataStoreQuotaGuard {
     private final JobRepositoryAdapter jobRepositoryAdapter;
     private final ResourceUsageInputPort resourceUsageInputPort;
 
-    /** Toutes les réplicas du magasin : création, reprise. */
+    /** All the replicas of the data store: creation, resume. */
     public Mono<Void> admit(Tenant tenant, DataStore dataStore) {
         return admit(tenant, dataStore, dataStore.wantedReplicas());
     }
 
-    /** {@code replicas} réplicas EN PLUS de ce qui tourne (l'écart d'une montée d'échelle). */
+    /** {@code replicas} replicas ON TOP OF what is running (the difference of a scale-up). */
     public Mono<Void> admit(Tenant tenant, DataStore dataStore, int replicas) {
         if (replicas <= 0) {
             return Mono.empty();
@@ -74,7 +75,7 @@ public class DataStoreQuotaGuard {
                 .then(this.resourceUsageInputPort.currentUsage(tenant))
                 .flatMap(usage -> ResourceQuotaRules.tenantWide(limits, usage, requested, false)
                         .<Mono<Void>>map(e -> {
-                            log.info("Magasin {} refusé pour le locataire {} : {}", dataStore.getId(), tenant.getId(), e.getMessage());
+                            log.info("Data store {} refused for tenant {}: {}", dataStore.getId(), tenant.getId(), e.getMessage());
                             return Mono.error(e);
                         })
                         .orElseGet(Mono::empty));

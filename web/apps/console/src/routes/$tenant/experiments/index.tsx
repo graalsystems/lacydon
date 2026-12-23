@@ -5,8 +5,8 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { ProjectResolver } from '@/features/shell/project-resolver';
 
 /**
- * `/$tenant/experiments` — entrée « Expériences » hors projet : redirige vers
- * `/$tenant/projects/$projectId/experiments` (les expériences sont portées par un projet au contrat).
+ * `/$tenant/experiments` — "Experiments" entry outside a project: redirects to
+ * `/$tenant/projects/$projectId/experiments` (experiments are held by a project in the contract).
  */
 export const Route = createFileRoute('/$tenant/experiments/')({ component: ExperimentsRoute });
 

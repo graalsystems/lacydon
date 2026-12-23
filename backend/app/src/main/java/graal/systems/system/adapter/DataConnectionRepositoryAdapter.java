@@ -14,18 +14,18 @@ import graal.systems.system.DataConnection;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** Le stockage des connexions de données ({@code s_system.data_connection}, lot L07). */
+/** The storage of data connections ({@code s_system.data_connection}, lot L07). */
 public interface DataConnectionRepositoryAdapter {
 
     Flux<DataConnection> findConnections(Tenant tenant, String projectId);
 
-    /** Les connexions du locataire, tous projets, dont les tables sont publiées au catalogue (ADR 0106, lot H2b). */
+    /** The tenant's connections, all projects, whose tables are published to the catalog (ADR 0106, lot H2b). */
     Flux<DataConnection> findPublishedConnections(Tenant tenant);
 
     /**
-     * Toutes les connexions du locataire, tous projets (2026-11-06, {@code GET /connections/egress-flows}) : UNE
-     * requête, que le domaine filtre par les projets lus. Défaut : refus, pour qu'une doublure qui ne la sert pas le
-     * dise au lieu de rendre une liste vide.
+     * All the tenant's connections, all projects (2026-11-06, {@code GET /connections/egress-flows}): ONE query,
+     * which the domain filters by the projects read. Default: refusal, so that a test double that does not serve
+     * it says so instead of returning an empty list.
      */
     default Flux<DataConnection> findTenantConnections(Tenant tenant) {
         return Flux.error(new UnsupportedOperationException("findTenantConnections"));
@@ -34,8 +34,8 @@ public interface DataConnectionRepositoryAdapter {
     Mono<DataConnection> findConnectionById(Tenant tenant, String projectId, String id);
 
     /**
-     * Les connexions du locataire, TOUS projets confondus, qui désignent cette ressource gérée (ADR 0108) ; celle de la
-     * plateforme ({@code managed}) d'abord.
+     * The tenant's connections, ALL projects together, that designate this managed resource (ADR 0108); the
+     * platform's ({@code managed}) first.
      */
     Flux<DataConnection> findConnectionsByResource(Tenant tenant, graal.systems.system.ManagedResource kind, String resourceId);
 

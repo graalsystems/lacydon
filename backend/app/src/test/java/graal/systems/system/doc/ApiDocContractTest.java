@@ -27,8 +27,8 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le document de la documentation interactive ({@link ApiDocContract}) : le contrat tel quel, en un seul
- * fichier, avec ses seuls ajustements de présentation (D3, 2026-10-27).
+ * The interactive documentation's document ({@link ApiDocContract}): the contract as it is, in a single
+ * file, with only its presentation adjustments (D3, 2026-10-27).
  */
 class ApiDocContractTest {
 
@@ -43,7 +43,7 @@ class ApiDocContractTest {
     }
 
     @Test
-    @DisplayName("autonome : plus aucune référence à common-v100.yaml, et ses schémas sont dans le document")
+    @DisplayName("self-contained: no more reference to common-v100.yaml, and its schemas are in the document")
     void selfContained() {
         assertThat(json).doesNotContain("common-v100.yaml#");
         assertThat(document.at("/components/schemas/Error").isObject()).isTrue();
@@ -51,7 +51,7 @@ class ApiDocContractTest {
     }
 
     @Test
-    @DisplayName("toutes les opérations du contrat, ni plus ni moins (même compte que le repli du contrat)")
+    @DisplayName("all the contract operations, no more no less (same count as the contract fallback)")
     void everyOperation() {
         int operations = 0;
         Set<String> methods = Set.of("get", "put", "post", "delete", "patch");
@@ -66,7 +66,7 @@ class ApiDocContractTest {
     }
 
     @Test
-    @DisplayName("X-Tenant : retiré des opérations, porté par le schéma de sécurité tenant ; serveur = cette API")
+    @DisplayName("X-Tenant: removed from the operations, carried by the tenant security scheme; server = this API")
     void tenantHeaderBecomesASecurityScheme() {
         List<String> offenders = new ArrayList<>();
         for (Map.Entry<String, JsonNode> path : document.get("paths").properties()) {
@@ -86,13 +86,13 @@ class ApiDocContractTest {
         assertThat(document.at("/components/securitySchemes/tenant/in").asString()).isEqualTo("header");
         assertThat(document.at("/components/securitySchemes/bearer/scheme").asString()).isEqualTo("bearer");
         assertThat(document.at("/components/securitySchemes/internal").isMissingNode()).isTrue();
-        // Une opération publique le reste.
+        // A public operation stays public.
         assertThat(document.at("/paths/~1docs/get/security").isArray()).isTrue();
         assertThat(document.at("/paths/~1docs/get/security").size()).isZero();
     }
 
     @Test
-    @DisplayName("le contrat ne change pas : une date reste une chaîne, on/off/yes/no aussi (YAML 1.2)")
+    @DisplayName("the contract does not change: a date stays a string, on/off/yes/no too (YAML 1.2)")
     void scalarsAreUnchanged() {
         String yaml = """
                 openapi: 3.0.3
@@ -120,10 +120,10 @@ class ApiDocContractTest {
     }
 
     @Test
-    @DisplayName("un schéma commun homonyme d'un schéma du contrat, au contenu différent : renommé Common<Nom>, jamais écrasé")
+    @DisplayName("a common schema with the same name as a contract schema, with different content: renamed Common<Name>, never overwritten")
     @SuppressWarnings("unchecked")
     void aCollisionIsRenamed() {
-        // merged : Details (local) et une référence à common#Details ; common : Details, référencé par Payment.
+        // merged: Details (local) and a reference to common#Details; common: Details, referenced by Payment.
         Map<String, Object> merged = Map.of(
                 "paths", Map.of("/a", Map.of("get", Map.of("responses", Map.of("200", Map.of("content", Map.of("application/json",
                         Map.of("schema", Map.of("$ref", "common-v100.yaml#/components/schemas/Details")))))))),
@@ -145,14 +145,14 @@ class ApiDocContractTest {
         assertThat(node.at("/paths/~1a/get/responses/200/content/application~1json/schema/$ref").asString())
                 .isEqualTo("#/components/schemas/CommonDetails");
 
-        // Le même contenu des deux côtés : un seul schéma, pas de renommage.
+        // The same content on both sides: a single schema, no renaming.
         Map<String, Object> same = Map.of("components", Map.of("schemas", Map.of("Details", Map.of("type", "string"))));
         Map<String, Object> once = ApiDocContract.assemble(merged, same, "/api/v1");
         assertThat((Map<String, Object>) ((Map<String, Object>) once.get("components")).get("schemas")).doesNotContainKey("CommonDetails");
     }
 
     @Test
-    @DisplayName("le vrai contrat : common#Details (moyen de paiement) entre sous CommonDetails, Details du contrat intact")
+    @DisplayName("the real contract: common#Details (payment method) goes in as CommonDetails, the contract's Details intact")
     void theRealCollision() {
         assertThat(document.at("/components/schemas/CommonDetails").isObject()).isTrue();
         assertThat(document.at("/components/schemas/Details").isObject()).isTrue();

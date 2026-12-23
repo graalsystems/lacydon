@@ -16,44 +16,44 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Spark DISTRIBUÉ (2026-10-10, registre F4.1, ADR 0018 et fiche {@code docs/design/orchestrateur-runs.md}
- * §3.3) : un master et des workers Spark <em>standalone</em> créés par graal-api pour le run, le driver
- * en mode CLIENT dans le pod du Job du run. Aucun opérateur, aucune CRD, aucun pod créé par un pod :
- * uniquement des objets standard que le Role {@code graal-scheduler} accorde (Job, Service).
+ * DISTRIBUTED Spark (2026-10-10, register F4.1, ADR 0018 and record {@code docs/design/run-orchestrator.md}
+ * §3.3): a <em>standalone</em> Spark master and workers created by graal-api for the run, the driver
+ * in CLIENT mode in the pod of the run's Job. No operator, no CRD, no pod created by a pod:
+ * only standard objects that the {@code graal-scheduler} Role grants (Job, Service).
  *
- * <p>Choisi quand {@code numberExecutors} ≥ {@value #MIN_EXECUTORS} ; sinon le mode local
- * ({@link SparkLocalMode}). Les objets, possédés par le Job du driver (le GC les supprime avec lui) :
+ * <p>Chosen when {@code numberExecutors} ≥ {@value #MIN_EXECUTORS}; otherwise local mode
+ * ({@link SparkLocalMode}). The objects, owned by the driver's Job (the GC deletes them with it):
  * <ul>
- *   <li>un Service SANS IP {@code r-<clé>} ({@code publishNotReadyAddresses}) qui donne au master son nom
- *   DNS {@code master.r-<clé>.<namespace>.svc.cluster.local} ;</li>
- *   <li>le Job {@code <clé>-master} (1 pod, {@code hostname: master}), taille fixe ;</li>
- *   <li>le Job indexé {@code <clé>-worker} ({@code numberExecutors} pods), à la taille de
- *   {@code executorInstanceType} (à défaut {@code instanceType}) ; chaque worker héberge UN exécuteur ;</li>
+ *   <li>a headless Service {@code r-<key>} ({@code publishNotReadyAddresses}) that gives the master its
+ *   DNS name {@code master.r-<key>.<namespace>.svc.cluster.local};</li>
+ *   <li>the Job {@code <key>-master} (1 pod, {@code hostname: master}), fixed size;</li>
+ *   <li>the indexed Job {@code <key>-worker} ({@code numberExecutors} pods), at the size of
+ *   {@code executorInstanceType} (failing that {@code instanceType}); each worker hosts ONE executor;</li>
  * </ul>
- * Le driver ({@code spark-submit --master spark://master… --deploy-mode client}) attend le master,
- * puis tourne à la taille de {@code instanceType} (à défaut {@code driverInstanceType}). Fin du run =
- * fin du driver ; master et workers sont alors supprimés ({@code RunEventWatcher}). Un worker ou le
- * master qui échoue fait échouer le run.
+ * The driver ({@code spark-submit --master spark://master… --deploy-mode client}) waits for the master,
+ * then runs at the size of {@code instanceType} (failing that {@code driverInstanceType}). End of the run =
+ * end of the driver; master and workers are then deleted ({@code RunEventWatcher}). A worker or the
+ * master failing fails the run.
  *
- * <p><b>Authentification.</b> {@code spark.authenticate=true} partout, secret tiré au hasard PAR RUN,
- * porté par le Secret du run ({@code <clé>-run-credentials}, ADR 0025) sous {@value #AUTH_SECRET_KEY} et
- * lu par {@code secretKeyRef} dans la variable {@code _SPARK_AUTH_SECRET} que Spark lit à défaut de
- * {@code spark.authenticate.secret} (jamais en ligne de commande) ; le worker le transmet à ses
- * exécuteurs. La NetworkPolicy du run (ADR 0019) n'admet que les pods du run ; le secret couvre le cas où
- * la politique de base de la plateforme ouvre l'intra-namespace. Décision : ADR 0047.
+ * <p><b>Authentication.</b> {@code spark.authenticate=true} everywhere, secret drawn at random PER RUN,
+ * carried by the run's Secret ({@code <key>-run-credentials}, ADR 0025) under {@value #AUTH_SECRET_KEY} and
+ * read through {@code secretKeyRef} into the {@code _SPARK_AUTH_SECRET} variable that Spark reads in the
+ * absence of {@code spark.authenticate.secret} (never on the command line); the worker passes it on to its
+ * executors. The run's NetworkPolicy (ADR 0019) only admits the run's pods; the secret covers the case where
+ * the platform's base policy opens intra-namespace traffic. Decision: ADR 0047.
  */
 @Slf4j
 final class SparkDistributedMode {
 
     static final int MIN_EXECUTORS = graal.systems.system.SparkClusterSpec.MIN_EXECUTORS;
-    /** Plafond des workers d'un run : au-delà, la demande est ramenée (journal du run). */
+    /** Cap on a run's workers: beyond it, the request is reduced (run log). */
     static final int MAX_EXECUTORS = graal.systems.system.SparkClusterSpec.MAX_EXECUTORS;
     static final String AUTH_SECRET_KEY = "SPARK_AUTH_SECRET";
     static final int MASTER_PORT = 7077;
     static final int MASTER_UI_PORT = 8080;
     static final int DRIVER_PORT = 7078;
     static final int BLOCK_MANAGER_PORT = 7079;
-    /** Mémoire du démon worker (sa JVM, pas l'exécuteur). */
+    /** Memory of the worker daemon (its JVM, not the executor). */
     static final long WORKER_DAEMON_MB = 256;
 
     static final java.util.Set<String> RESERVED = new java.util.TreeSet<>(java.util.Set.of(
@@ -64,42 +64,42 @@ final class SparkDistributedMode {
     private SparkDistributedMode() {
     }
 
-    /** Vrai si les options demandent le mode distribué. */
+    /** True if the options ask for distributed mode. */
     static boolean requested(SparkOptions options) {
         return options != null && options.getNumberExecutors() != null && options.getNumberExecutors() >= MIN_EXECUTORS;
     }
 
-    /** Le nom du Service sans IP du run : un label DNS-1035 (une lettre d'abord). */
+    /** The name of the run's headless Service: a DNS-1035 label (a letter first). */
     static String serviceName(String key) {
         return "r-" + key;
     }
 
-    /** Le nom DNS complet du master. */
+    /** The full DNS name of the master. */
     static String masterHost(String key, String namespace) {
         return "master." + serviceName(key) + "." + namespace + ".svc.cluster.local";
     }
 
     /**
-     * Le modèle {@code sparkDistributed} de {@code spark.run.sh.ftl} et {@code spark.distributed.yaml.ftl},
-     * vide si le mode distribué n'est pas demandé.
+     * The {@code sparkDistributed} model of {@code spark.run.sh.ftl} and {@code spark.distributed.yaml.ftl},
+     * empty if distributed mode is not requested.
      */
     static Optional<Map<String, Object>> model(graal.systems.system.Options options, Map<String, InstanceType> instanceTypes,
                                                String key, String namespace) {
-        // Spark, et depuis l'ADR 0105 (lot H7) hive et apachesqoop : la MÊME spec que les quotas et la facturation.
+        // Spark, and since ADR 0105 (lot H7) hive and apachesqoop: the SAME spec as quotas and billing.
         Optional<graal.systems.system.SparkClusterSpec> spec = graal.systems.system.SparkClusterSpec.of(options);
         if (spec.isEmpty()) {
             return Optional.empty();
         }
         int workers = spec.get().executors();
         if (workers < spec.get().requested()) {
-            log.info("Spark distribué : numberExecutors={} ramené à {}", spec.get().requested(), workers);
+            log.info("Distributed Spark: numberExecutors={} reduced to {}", spec.get().requested(), workers);
         }
         String executorType = spec.get().executorInstanceType();
         InstanceType executor = instanceTypes == null || executorType == null ? null : instanceTypes.get(executorType);
         int cores = executor == null ? 1 : Math.max(1, (int) Math.ceil(executor.getCpus()));
         long workerMemoryMb = executor == null || executor.getMemory() == null ? 1024 : executor.getMemory().toMegabytes();
-        // Le conteneur porte la JVM du worker ET celle de l'exécuteur : tas de l'exécuteur à 55 % de la
-        // limite, le reste au démon, au surcoût hors tas et aux workers Python de PySpark.
+        // The container carries the worker's JVM AND the executor's: executor heap at 55% of the
+        // limit, the rest to the daemon, the off-heap overhead and PySpark's Python workers.
         long executorMemoryMb = Math.max(384, workerMemoryMb * 55 / 100);
         long offeredMemoryMb = executorMemoryMb + 64;
 
@@ -120,7 +120,7 @@ final class SparkDistributedMode {
         model.put("driverPort", DRIVER_PORT);
         model.put("blockManagerPort", BLOCK_MANAGER_PORT);
         model.put("authSecretKey", AUTH_SECRET_KEY);
-        // Clés posées par le mode distribué : celles de options.conf qui les contrediraient sont écartées.
+        // Keys set by distributed mode: those of options.conf that would contradict them are dropped.
         model.put("reserved", java.util.List.copyOf(RESERVED));
         return Optional.of(model);
     }

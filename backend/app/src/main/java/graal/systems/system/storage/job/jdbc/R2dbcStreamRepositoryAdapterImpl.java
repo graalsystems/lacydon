@@ -89,7 +89,7 @@ public class R2dbcStreamRepositoryAdapterImpl implements StreamRepositoryAdapter
                         where tenant_id = :tenant_id and id = :id
                         """)
                 .bind("name", stream.getName())
-                // Un flux EXTERNE n'a ni options ni, sans authentification, d'identifiant (ADR 0096, 2026-10-27).
+                // An EXTERNAL stream has neither options nor, without authentication, a credential ID (ADR 0096, 2026-10-27).
                 .bind("username", fromOrEmpty(stream.getUsername(), String.class))
                 .bind("description", fromOrEmpty(stream.getDescription(), String.class))
                 .bind("metadata", fromOrEmpty(JsonUtils.toJson(this.objectMapper, stream.getMetadata(), new TypeReference<>() {
@@ -102,7 +102,7 @@ public class R2dbcStreamRepositoryAdapterImpl implements StreamRepositoryAdapter
                 .bind("tenant_id", tenant.getId())
                 .bind("id", stream.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(stream, () -> StandardErrorCodes.STREAM_NOT_FOUND.getError(stream.getId())))
                 ;
     }
@@ -156,9 +156,9 @@ public class R2dbcStreamRepositoryAdapterImpl implements StreamRepositoryAdapter
                 .bind("type", stream.getType())
                 .bind("version", stream.getVersion())
 //                .bind("type", stream.getType())
-                // Un flux EXTERNE n'a ni infrastructure ni options, et sans authentification ni identifiant ni
-                // mot de passe : un `bind(null)` sortait en 500 « Value must not be null » (ADR 0096, 2026-10-27,
-                // DataResourceRightsContextTest) — colonnes relâchées par job-updates-2026-10-27-flux-externe.
+                // An EXTERNAL stream has neither infrastructure nor options, and without authentication neither credential nor
+                // password: a `bind(null)` came out as a 500 "Value must not be null" (ADR 0096, 2026-10-27,
+                // DataResourceRightsContextTest) — columns relaxed by job-updates-2026-10-27-flux-externe.
                 .bind("infrastructure_id", fromOrEmpty(stream.getInfrastructureId(), String.class))
                 .bind("username", fromOrEmpty(stream.getUsername(), String.class))
                 .bind("password", fromOrEmpty(stream.getPassword(), String.class))
@@ -181,7 +181,7 @@ public class R2dbcStreamRepositoryAdapterImpl implements StreamRepositoryAdapter
                 .bind("tenant_id", tenant.getId())
                 .bind("id", stream.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.STREAM_NOT_FOUND.getError(stream.getId())));
     }
 

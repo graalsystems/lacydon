@@ -16,9 +16,9 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * Le rapport de contrôles qualité d'un run (F2.5, lot L07), tel que le run l'a imprimé
- * ({@code GRAAL_QUALITY_REPORT}) et relu par la plateforme à la fin du Job. {@code status} :
- * {@code passed}, {@code warning} ou {@code failed}.
+ * The quality check report of a run (F2.5, lot L07), as the run printed it
+ * ({@code GRAAL_QUALITY_REPORT}) and as the platform read it back at the end of the Job. {@code status}:
+ * {@code passed}, {@code warning} or {@code failed}.
  */
 @Data
 public class RunQuality implements Serializable {

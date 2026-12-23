@@ -50,18 +50,18 @@ import { DeleteAction } from '../delete-action';
 import { ScimProvisioningSection } from '../scim/scim-section';
 
 /**
- * Fournisseurs d'identité (porting README #12-14) — la fédération d'annuaire du realm Keycloak du
- * tenant, déclencheur d'achat côté DSI. `client_secret` se saisit à la création et ne se relit
- * jamais (le backend le rend pourtant, non scellé : revue RT-17).
+ * Identity providers (porting README #12-14) — the directory federation of the tenant's Keycloak
+ * realm, a purchase trigger on the IT department side. `client_secret` is entered at creation and is
+ * never read back (the backend returns it nonetheless, unsealed: RT-17 review).
  *
- * F8.8 (2026-10-10) : OIDC générique, SAML 2.0 et annuaires LDAP / Active Directory en plus des
- * fournisseurs sociaux ; la configuration propre au type part dans `metadata` (clés exactes du
- * backend), affichée au détail — jamais le secret ni le mot de passe de liaison. Un refus
- * `400 IDENTITY_PROVIDER_INVALID` (clé inconnue, URL invalide, liaison refusée par l'annuaire) arrive
- * au bandeau du formulaire avec le message du backend, et sur le champ qu'il nomme.
+ * F8.8 (2026-10-10): generic OIDC, SAML 2.0 and LDAP / Active Directory directories in addition to
+ * the social providers; the type-specific configuration goes in `metadata` (exact keys of the
+ * backend), displayed in the detail — never the secret nor the bind password. A
+ * `400 IDENTITY_PROVIDER_INVALID` refusal (unknown key, invalid URL, bind refused by the directory) reaches
+ * the form banner with the backend message, and on the field it names.
  *
- * L'URI de redirection à déclarer chez le fournisseur est `<keycloak>/realms/<realm>/broker/<id>/endpoint` :
- * l'adaptateur Keycloak prend l'`id` du fournisseur comme alias
+ * The redirect URI to declare at the provider is `<keycloak>/realms/<realm>/broker/<id>/endpoint`:
+ * the Keycloak adapter takes the provider's `id` as alias
  * (`KeycloakRemoteIdentityProviderRegistryAdapter#createInternalIdentityProvider`).
  */
 const typeLabel = (type: string | undefined, t: TFunction) => {
@@ -69,7 +69,7 @@ const typeLabel = (type: string | undefined, t: TFunction) => {
   return known ? t(`access.identityProviders.types.${known}`) : (type ?? '—');
 };
 
-/** Clé de `metadata` → champ du formulaire, toutes familles (pour placer l'erreur du serveur). */
+/** `metadata` key → form field, all families (to place the server error). */
 const FIELD_OF_METADATA: Record<string, string> = Object.fromEntries(
   Object.values(IDENTITY_PROVIDER_METADATA).flatMap((map) =>
     Object.entries(map).map(([field, key]) => [key, field]),
@@ -77,9 +77,9 @@ const FIELD_OF_METADATA: Record<string, string> = Object.fromEntries(
 );
 
 /**
- * `400 IDENTITY_PROVIDER_INVALID` : le message du backend nomme le problème (« metadata.sso_url must
- * be an absolute http or https URL », « LDAP bind refused… ») — il va sur le champ qu'il nomme, et
- * le bandeau du formulaire le répète.
+ * `400 IDENTITY_PROVIDER_INVALID`: the backend message names the problem ("metadata.sso_url must
+ * be an absolute http or https URL", "LDAP bind refused…") — it goes on the field it names, and
+ * the form banner repeats it.
  */
 function identityProviderServerErrors(error: ApiError): { fields?: Record<string, string> } {
   if (error.code !== 'IDENTITY_PROVIDER_INVALID') return {};
@@ -94,13 +94,13 @@ function identityProviderServerErrors(error: ApiError): { fields?: Record<string
   return field ? { fields: { [field]: message } } : {};
 }
 
-/** Libellé d'une clé de `metadata` : celui du champ du formulaire quand il en a un, sinon la clé. */
+/** Label of a `metadata` key: that of the form field when it has one, otherwise the key. */
 function metadataLabel(key: string, t: TFunction): string {
   const field = FIELD_OF_METADATA[key];
   return field ? t(`access.identityProviders.fields.${field as 'discoveryUrl'}`) : key;
 }
 
-/** Ce qui ne s'affiche jamais, même si le backend le rendait dans `metadata`. */
+/** What is never displayed, even if the backend returned it in `metadata`. */
 const SECRET_LIKE = /secret|credential|password|token$/iu;
 
 export function IdentityProvidersPage({ tenantId }: { tenantId: string }) {
@@ -150,7 +150,7 @@ export function IdentityProvidersPage({ tenantId }: { tenantId: string }) {
     },
   ];
 
-  // La liste, puis le provisionnement SCIM du locataire (ADR 0121, §6 ; administrateur seulement).
+  // The list, then the tenant's SCIM provisioning (ADR 0121, §6; administrator only).
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto">
       <div className="shrink-0">
@@ -283,8 +283,8 @@ export function IdentityProviderDetailPage({
           label={t('access.identityProviders.detail.delete')}
           confirm={t('access.identityProviders.detail.confirmDelete', { name })}
           deleted={t('access.identityProviders.detail.deleted', { name })}
-          // `IdentityProviderManager#deleteIdentityProviderById` exige `/identity-provider/edit`
-          // (et non `/delete`) : la console garde le geste avec la chaîne que le backend vérifie.
+          // `IdentityProviderManager#deleteIdentityProviderById` requires `/identity-provider/edit`
+          // (not `/delete`): the console guards the gesture with the string the backend checks.
           permission="/identity-provider/edit"
           resource={resource}
           remove={() => deleteIdentityProvider(identityProviderId)}
@@ -416,10 +416,10 @@ function SummaryTab({
 }
 
 /**
- * Nom, description, identifiant (ou DN de liaison), secret (écriture seule, vide = inchangé) et
- * configuration de la famille du type : `IdentityProviderManager#updateIdentityProvider` reporte à
- * Keycloak ce qui change (depuis le 2026-10-05, configuration comprise depuis F8.8) et refuse un type
- * changé. Formulaire à valeur secrète : dans `EphemeralMutations`, mutation en `gcTime: 0`.
+ * Name, description, identifier (or bind DN), secret (write only, empty = unchanged) and
+ * configuration of the type's family: `IdentityProviderManager#updateIdentityProvider` forwards to
+ * Keycloak what changes (since 2026-10-05, configuration included since F8.8) and refuses a changed
+ * type. Form with a secret value: inside `EphemeralMutations`, mutation with `gcTime: 0`.
  */
 function DefinitionTab({ tenantId, provider }: { tenantId: string; provider: ContractIdentityProvider }) {
   const { t } = useTranslation();

@@ -43,13 +43,15 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Les conteneurs YARN d'un run comptent au quota des runs (ADR 0105, lot H7) : sur le modèle de
- * {@link WorkspaceQuotaGuard}, sous le verrou des lancements du locataire ({@code pg_advisory_xact_lock}, tenu jusqu'à
- * la fin de CETTE transaction), l'usage courant (runs, espaces, conteneurs déjà réservés) plus les nouveaux conteneurs
- * est comparé à {@code runs.cpu.max} / {@code runs.memory.max} ; admis, ils sont écrits dans
- * {@code s_system.yarn_container} AVANT que leurs pods soient créés. Un slot déjà enregistré (redemande de
- * l'ApplicationMaster) n'est ni recompté ni refacturé. Le type d'instance du catalogue qui couvre chaque conteneur est
- * choisi ici (le plus petit sans GPU avec assez de vCPU et de mémoire) : c'est lui que la facturation reprend.
+ * The YARN containers of a run count against the run quota (ADR 0105, lot H7): on the model of
+ * {@link WorkspaceQuotaGuard}, under the tenant's launch lock ({@code pg_advisory_xact_lock}, held until
+ * the end of THIS transaction), the current usage (runs, workspaces, containers already reserved) plus the new
+ * containers
+ * is compared to {@code runs.cpu.max} / {@code runs.memory.max}; admitted, they are written into
+ * {@code s_system.yarn_container} BEFORE their pods are created. A slot already recorded (re-request by the
+ * ApplicationMaster) is neither recounted nor billed again. The catalog instance type that covers each container
+ * is
+ * chosen here (the smallest without a GPU with enough vCPU and memory): that is the one billing uses.
  */
 @Slf4j
 @Service
@@ -57,7 +59,10 @@ import java.util.stream.Collectors;
 public class YarnContainerQuotaGuard implements YarnContainerReservationPort {
 
     static final Set<String> KEYS = Set.of(Quotas.RUNS_CPU_MAX, Quotas.RUNS_MEMORY_MAX);
-    /** Le NodeManager émulé et sa marge, en plus du conteneur ({@code KubernetesJobSchedulerAdapter#createYarnContainers}). */
+    /**
+     * The emulated NodeManager and its margin, in addition to the container
+     * ({@code KubernetesJobSchedulerAdapter#createYarnContainers}).
+     */
     public static final long NODE_MANAGER_MB = 384;
 
     private final QuotaManagerInputPort quotaManagerInputPort;
@@ -106,7 +111,7 @@ public class YarnContainerQuotaGuard implements YarnContainerReservationPort {
                         .orElseGet(Mono::empty));
     }
 
-    /** La {@code request} des pods : vcores, et la mémoire du conteneur plus le NodeManager émulé. */
+    /** The pods' {@code request}: vcores, and the container memory plus the emulated NodeManager. */
     static RunFootprint footprint(Collection<ContainerSpec> specs) {
         RunFootprint total = RunFootprint.ZERO;
         for (ContainerSpec spec : specs) {
@@ -126,7 +131,10 @@ public class YarnContainerQuotaGuard implements YarnContainerReservationPort {
         return rows;
     }
 
-    /** Le plus petit type du catalogue sans GPU qui couvre le pod (mémoire, puis vCPU, puis id) ; {@code null} sinon. */
+    /**
+     * The smallest catalog type without a GPU that covers the pod (memory, then vCPU, then id);
+     * {@code null} otherwise.
+     */
     static String instanceType(List<InstanceType> types, int vcores, long podMemoryMb) {
         return types.stream()
                 .filter(t -> t.getMemory() != null && t.getGpus() == 0 && t.getCpus() >= vcores && t.getMemory().toMegabytes() >= podMemoryMb)
@@ -137,7 +145,7 @@ public class YarnContainerQuotaGuard implements YarnContainerReservationPort {
     }
 
     private static Mono<Void> refuse(Tenant tenant, JobRun run, RuntimeException error) {
-        log.info("Conteneurs YARN du run {} refusés pour le locataire {} : {}", run.getId(), tenant.getId(), error.getMessage());
+        log.info("YARN containers of run {} refused for tenant {}: {}", run.getId(), tenant.getId(), error.getMessage());
         return Mono.error(error);
     }
 }

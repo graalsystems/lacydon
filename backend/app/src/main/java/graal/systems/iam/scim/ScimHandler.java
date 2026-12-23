@@ -47,13 +47,14 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * Le serveur SCIM 2.0 d'un locataire (ADR 0121 §1), sous {@code /api/v1/scim/v2/{tenantId}} : {@code Users},
+ * A tenant's SCIM 2.0 server (ADR 0121 §1), under {@code /api/v1/scim/v2/{tenantId}}: {@code Users},
  * {@code Groups}, {@code ServiceProviderConfig}, {@code ResourceTypes}, {@code Schemas}.
  *
- * <p>Hors du schéma JWT (la chaîne de sécurité laisse la route publique, comme le webhook d'un déclencheur) : c'est
- * ICI que {@code Authorization: Bearer <jeton SCIM du locataire>} est exigé. Tout refus d'authentification rend le
- * MÊME 401. Corps borné à {@value #MAX_BODY} octets, pages à {@value #MAX_COUNT} ressources. Réponses
- * {@code application/scim+json} ; erreurs au format {@code urn:ietf:params:scim:api:messages:2.0:Error}.</p>
+ * <p>Outside the JWT scheme (the security chain leaves the route public, like a trigger's webhook): it is
+ * HERE that {@code Authorization: Bearer <tenant SCIM token>} is required. Every authentication refusal returns
+ * the
+ * SAME 401. Body bounded to {@value #MAX_BODY} bytes, pages to {@value #MAX_COUNT} resources. Responses
+ * {@code application/scim+json}; errors in the {@code urn:ietf:params:scim:api:messages:2.0:Error} format.</p>
  */
 @Slf4j
 @Component
@@ -63,13 +64,13 @@ public class ScimHandler {
     public static final MediaType SCIM_JSON = MediaType.parseMediaType("application/scim+json;charset=UTF-8");
     static final int MAX_BODY = 1024 * 1024;
     static final int MAX_COUNT = 100;
-    /** Le principal du journal d'audit d'une écriture SCIM (ADR 0121 §7). */
+    /** The audit log principal of a SCIM write (ADR 0121 §7). */
     static final String AUDIT_PRINCIPAL = "scim";
 
     private final ScimManagerInputPort scim;
     private final JsonMapper jsonMapper;
 
-    // --- utilisateurs ------------------------------------------------------------------------------------------
+    // --- users ------------------------------------------------------------------------------------------
 
     public Mono<ServerResponse> findUsers(ServerRequest request) {
         return authenticated(request, tenant -> {
@@ -90,7 +91,7 @@ public class ScimHandler {
         }
         String value = filter.value();
         return switch (filter.attribute()) {
-            // userName : le nom SCIM, ou l'adresse (un compte venu par SSO porte souvent l'UPN comme adresse).
+            // userName: the SCIM name, or the address (an account that came through SSO often has the UPN as address).
             case "username" -> user -> value.equalsIgnoreCase(user.userName()) || value.equalsIgnoreCase(user.email());
             case "externalid" -> user -> value.equalsIgnoreCase(user.externalId());
             case "id" -> user -> value.equals(user.id());
@@ -145,7 +146,7 @@ public class ScimHandler {
                 .then(ServerResponse.noContent().build()));
     }
 
-    // --- groupes -----------------------------------------------------------------------------------------------
+    // --- groups -----------------------------------------------------------------------------------------------
 
     public Mono<ServerResponse> findGroups(ServerRequest request) {
         return authenticated(request, tenant -> {
@@ -174,7 +175,7 @@ public class ScimHandler {
         };
     }
 
-    /** Les membres, sauf {@code excludedAttributes=members} (Entra) ou une liste {@code attributes} qui les omet. */
+    /** The members, except with {@code excludedAttributes=members} (Entra) or {@code attributes} without them. */
     static boolean withMembers(ServerRequest request) {
         String excluded = request.queryParam("excludedAttributes").orElse("");
         for (String attribute : excluded.split(",")) {
@@ -248,7 +249,7 @@ public class ScimHandler {
                 .then(ServerResponse.noContent().build()));
     }
 
-    // --- découverte (RFC 7644 §4) ------------------------------------------------------------------------------
+    // --- discovery (RFC 7644 §4) ------------------------------------------------------------------------------
 
     public Mono<ServerResponse> serviceProviderConfig(ServerRequest request) {
         return authenticated(request, tenant -> ok(ScimDiscovery.serviceProviderConfig(base(request))));
@@ -262,11 +263,11 @@ public class ScimHandler {
         return authenticated(request, tenant -> ok(ScimDiscovery.schemas(base(request))));
     }
 
-    // --- commun ------------------------------------------------------------------------------------------------
+    // --- common ------------------------------------------------------------------------------------------------
 
     /**
-     * Authentifie, note l'acteur {@code scim} au journal d'audit de la requête, puis sert. Toute erreur SCIM ou de
-     * domaine rend une erreur SCIM ; une base indisponible (503/504) et une panne restent au gestionnaire global.
+     * Authenticates, records the {@code scim} actor in the request's audit log, then serves. Any SCIM or domain
+     * error returns a SCIM error; an unavailable database (503/504) and an outage stay with the global handler.
      */
     private Mono<ServerResponse> authenticated(ServerRequest request, Function<Tenant, Mono<ServerResponse>> action) {
         String tenantId = request.pathVariable("tenantId");
@@ -297,8 +298,8 @@ public class ScimHandler {
             return new ScimException(404, null, message);
         }
         if (code != null && code.endsWith("_FAILED")) {
-            // Le serveur d'identité a refusé ou n'a pas répondu : une panne de notre côté, que le client réessaie.
-            log.warn("SCIM : {} ({})", code, message);
+            // The identity server refused or did not answer: a failure on our side, which the client should retry.
+            log.warn("SCIM: {} ({})", code, message);
             return new ScimException(500, null, message);
         }
         return ScimException.invalidValue(message);
@@ -337,7 +338,7 @@ public class ScimHandler {
         return ServerResponse.ok().contentType(SCIM_JSON).bodyValue(body);
     }
 
-    /** {@code startIndex} (à partir de 1) et {@code count} (au plus {@value #MAX_COUNT}). */
+    /** {@code startIndex} (starting at 1) and {@code count} (at most {@value #MAX_COUNT}). */
     private static <T> Mono<ServerResponse> page(ServerRequest request, List<T> all, Function<T, Map<String, Object>> render) {
         int startIndex = Math.max(1, integer(request, "startIndex", 1));
         int count = Math.min(MAX_COUNT, Math.max(0, integer(request, "count", MAX_COUNT)));
@@ -359,7 +360,7 @@ public class ScimHandler {
         }
     }
 
-    /** {@code <origine de la requête>/api/v1/scim/v2/<tenantId>} — l'identifiant est déjà vérifié par l'authentification. */
+    /** {@code <request origin>/api/v1/scim/v2/<tenantId>} — the id has already been checked by authentication. */
     static String base(ServerRequest request) {
         return UriComponentsBuilder.fromUri(request.uri())
                 .replacePath("/api/v1/scim/v2/" + request.pathVariable("tenantId"))

@@ -20,11 +20,11 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * Le capteur des déclencheurs sur arrivée de fichier (2026-10-10, F3.11, ADR 0046) : toutes les
- * {@code graal.system.triggers.poll} (30 s), sur la réplique LEADER seulement (même élection que le
- * suivi des runs), il liste le préfixe de chaque déclencheur {@code object_created} actif et lance la
- * cible pour chaque objet NOUVEAU ({@code TriggerManager#scanObjects}). Pas de notification du RGW :
- * l'interrogation ne demande rien à la plateforme, et la mémoire des événements dédoublonne.
+ * The sensor of file arrival triggers (2026-10-10, F3.11, ADR 0046): every
+ * {@code graal.system.triggers.poll} (30 s), on the LEADER replica only (same election as
+ * run watching), it lists the prefix of each active {@code object_created} trigger and launches the
+ * target for each NEW object ({@code TriggerManager#scanObjects}). No notification from the RGW:
+ * polling asks nothing of the platform, and the event memory deduplicates.
  */
 @Slf4j
 @Service
@@ -54,7 +54,7 @@ public class TriggerSensor implements SmartLifecycle {
         this.poll = poll;
     }
 
-    /** Un tour : les événements lancés. Rien si la réplique n'est pas leader. */
+    /** One round: the events launched. Nothing if the replica is not leader. */
     public Mono<Long> tick(Instant now) {
         if (!this.leadership.isLeader()) {
             return Mono.just(0L);
@@ -65,14 +65,14 @@ public class TriggerSensor implements SmartLifecycle {
     @Override
     public void start() {
         if (!this.enabled) {
-            log.info("capteur des déclencheurs : coupé (graal.system.triggers.enabled=false)");
+            log.info("trigger sensor: disabled (graal.system.triggers.enabled=false)");
             return;
         }
         this.loop = Flux.interval(this.poll, this.poll, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> tick(this.instantFactory.now())
                         .onErrorResume(e -> {
-                            log.error("capteur des déclencheurs : tour en échec", e);
+                            log.error("trigger sensor: round failed", e);
                             return Mono.empty();
                         }), 1)
                 .subscribe();

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { TemplateGalleryPage } from '@/features/editor/templates/template-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** « Partir d'un gabarit » (#54) : la galerie de gabarits low-code livrée avec graal-api. */
+/** "Start from a template" (#54): the gallery of low-code templates delivered with graal-api. */
 export const Route = createFileRoute('/$tenant/editor/templates/')({ component: TemplatesRoute });
 
 function TemplatesRoute() {

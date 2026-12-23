@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils';
 import { ansiClassName, parseAnsi, stripAnsi, type AnsiSegment, type AnsiStyle } from './ansi';
 import { findMatches, splitByMatches, type LogMatch } from './search';
 
-/** `source` : pod ou conteneur d'origine (runs à plusieurs membres) ; `level` : celui du serveur, s'il le donne. */
+/** `source`: origin pod or container (runs with several members); `level`: the server's one, if it gives it. */
 export type LogLine = { ts: string; text: string; source?: string; level?: string };
 
 type ParsedLine = {
@@ -61,10 +61,10 @@ function parseLine(line: LogLine, state: AnsiStyle): { parsed: ParsedLine; state
 }
 
 /**
- * Analyse incrémentale : un journal suivi ne fait que s'allonger, et ses lignes gardent leur identité
- * d'un rendu à l'autre. Chaque ligne analysée est retenue avec l'état ANSI qui la suit ET la ligne qui
- * la précédait : tant que la chaîne est la même, rien n'est réanalysé. Avant, chaque lot de lignes
- * réanalysait le journal entier (ANSI, niveaux).
+ * Incremental parsing: a followed log only gets longer, and its lines keep their identity
+ * from one render to the next. Each parsed line is retained with the ANSI state that follows it AND the line
+ * that preceded it: as long as the chain is the same, nothing is parsed again. Before, each batch of lines
+ * parsed the whole log again (ANSI, levels).
  */
 const PARSED = new WeakMap<
   LogLine,
@@ -90,10 +90,10 @@ function parseLines(lines: readonly LogLine[]): ParsedLine[] {
 }
 
 /**
- * Pattern LogViewer : virtualisé (@tanstack/react-virtual), couleurs ANSI via tokens, suivi de fin,
- * recherche avec navigation (Entrée / Maj+Entrée), filtre par source quand le journal en a plusieurs
- * (membres Spark, Flink, conteneurs d'init). `onDownload` : le journal complet vient du serveur ;
- * sinon, les lignes chargées.
+ * LogViewer pattern: virtualized (@tanstack/react-virtual), ANSI colors through tokens, tail follow,
+ * search with navigation (Enter / Shift+Enter), filter by source when the log has several
+ * (Spark, Flink members, init containers). `onDownload`: the full log comes from the server;
+ * otherwise, the loaded lines.
  */
 export function LogViewer({
   lines,
@@ -107,7 +107,7 @@ export function LogViewer({
   live?: boolean;
   defaultFollow?: boolean;
   onDownload?: () => void;
-  /** Une ligne d'état au-dessus du journal (lignes sorties de l'écran, journal relu…). */
+  /** A status line above the log (lines scrolled off screen, log re-read…). */
   notice?: string | undefined;
   className?: string;
 }) {
@@ -152,12 +152,12 @@ export function LogViewer({
     overscan: 24,
   });
 
-  // Suivi de fin : colle au bas tant que `follow` est actif.
+  // Tail follow: sticks to the bottom while `follow` is active.
   useEffect(() => {
     if (follow && parsed.length > 0) virtualizer.scrollToIndex(parsed.length - 1, { align: 'end' });
   }, [follow, parsed.length, virtualizer]);
 
-  // Aller à la correspondance active.
+  // Go to the active match.
   useEffect(() => {
     if (!activeMatch) return;
     virtualizer.scrollToIndex(activeMatch.line, { align: 'center' });
@@ -326,7 +326,7 @@ export function LogViewer({
           role="log"
           aria-label={t('logs.region')}
           aria-live="off"
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- zone défilable accessible au clavier
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable area accessible by keyboard
           tabIndex={0}
         >
           <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>

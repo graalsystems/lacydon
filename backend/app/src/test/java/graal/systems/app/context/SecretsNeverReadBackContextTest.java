@@ -21,9 +21,9 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * SEC-10 (2026-10-06) : « ne jamais relire une valeur ». Deux lectures rendaient encore un secret en clair :
- * {@code GET /secrets/{id}?data} (la valeur ouverte, à quiconque a /secret/read) et toute lecture d'une
- * Application ({@code remote_application_secret}, relu dans Keycloak à chaque {@code GET /applications}).
+ * SEC-10 (2026-10-06): "never read a value back". Two reads still returned a secret in plain text:
+ * {@code GET /secrets/{id}?data} (the opened value, to anyone with /secret/read) and any read of an
+ * Application ({@code remote_application_secret}, reread in Keycloak on each {@code GET /applications}).
  */
 class SecretsNeverReadBackContextTest extends FullContextTest {
 
@@ -31,7 +31,7 @@ class SecretsNeverReadBackContextTest extends FullContextTest {
     static final MediaType APPLICATION = MediaType.parseMediaType("application/vnd.graal.systems.v1.application+json");
     static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"");
 
-    private final String value = "valeur-de-test-" + UUID.randomUUID();
+    private final String value = "test-value-" + UUID.randomUUID();
     private final String application = "sec10-app-" + UUID.randomUUID();
     private String secretId;
 
@@ -56,7 +56,7 @@ class SecretsNeverReadBackContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un secret créé ne se relit pas : GET /secrets/{id} sans la valeur, ?data → 501 feature_disabled")
+    @DisplayName("a created secret cannot be read back: GET /secrets/{id} without the value, ?data → 501 feature_disabled")
     void aSecretValueIsNeverReadBack() {
         EntityExchangeResult<String> created = this.client.post().uri("/api/v1/secrets").contentType(SECRET).accept(SECRET)
                 .header("X-Tenant", FullContext.TENANT_A).header("Authorization", alice())
@@ -67,7 +67,7 @@ class SecretsNeverReadBackContextTest extends FullContextTest {
         assertThat(id.find()).isTrue();
         this.secretId = id.group(1);
         assertThat(FullContext.queryString("select data from s_system.secret where id = '" + this.secretId + "'"))
-                .as("scellé en base").doesNotContain(this.value);
+                .as("sealed in the database").doesNotContain(this.value);
 
         EntityExchangeResult<String> read = this.client.get().uri("/api/v1/secrets/" + this.secretId).accept(SECRET)
                 .header("X-Tenant", FullContext.TENANT_A).header("Authorization", alice())
@@ -83,13 +83,13 @@ class SecretsNeverReadBackContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("une Application se lit sans son secret, et sans appeler Keycloak (le harnais n'en a pas : avant, 400)")
+    @DisplayName("an Application is read without its secret, and without calling Keycloak (the harness has none: before, 400)")
     void anApplicationIsReadWithoutItsSecret() {
         for (String uri : new String[]{"/api/v1/applications/" + this.application, "/api/v1/applications"}) {
             EntityExchangeResult<String> r = this.client.get().uri(uri).accept(APPLICATION)
                     .header("X-Tenant", FullContext.TENANT_A).header("Authorization", alice())
                     .exchange().expectBody(String.class).returnResult();
-            assertThat(r.getStatus().value()).as(uri + " : " + r.getResponseBody()).isEqualTo(200);
+            assertThat(r.getStatus().value()).as(uri + ": " + r.getResponseBody()).isEqualTo(200);
             assertThat(r.getResponseBody()).contains(this.application)
                     .doesNotContainPattern("\"remote_application_secret\"\\s*:\\s*\"");
         }

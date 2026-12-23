@@ -20,10 +20,10 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** {@link InfrastructureMetadataSecrets} et le JSON du scellement au démarrage, sans base (2026-10-30). */
+/** {@link InfrastructureMetadataSecrets} and the JSON of sealing at startup, without a database (2026-10-30). */
 class InfrastructureMetadataSecretsTest {
 
-    private final TenantSecretStore store = new EncryptedMetadataTenantSecretStore("sel-de-test-de-trente-deux-caracteres");
+    private final TenantSecretStore store = new EncryptedMetadataTenantSecretStore("test-salt-of-thirty-two-characters");
 
     private static Metadata metadata() {
         Metadata metadata = new Metadata();
@@ -35,7 +35,7 @@ class InfrastructureMetadataSecretsTest {
     }
 
     @Test
-    @DisplayName("à l'écriture : les clés nommées comme un secret sont scellées, le reste passe ; l'objet du domaine reste en clair, marqué")
+    @DisplayName("on write: keys named like a secret are sealed, the rest goes through; the domain object stays clear, marked")
     void forStorageSealsByName() {
         Metadata domain = metadata();
         Metadata stored = InfrastructureMetadataSecrets.forStorage(this.store, null, "inf-1", domain);
@@ -48,13 +48,13 @@ class InfrastructureMetadataSecretsTest {
         assertThat(domain.isSecret("custom-blob-storage-access-secret")).isTrue();
         assertThat(domain.isSecret("custom-blob-storage-region")).isFalse();
 
-        // idempotent : une valeur déjà scellée n'est pas rescellée
+        // idempotent: an already sealed value is not resealed
         Metadata again = InfrastructureMetadataSecrets.forStorage(this.store, null, "inf-1", stored);
         assertThat(again.any().get("custom-blob-storage-access-secret")).isEqualTo(stored.any().get("custom-blob-storage-access-secret"));
     }
 
     @Test
-    @DisplayName("à la lecture : ouvert au clair et marqué ; une infrastructure GLOBALE est scellée sous le locataire plateforme")
+    @DisplayName("on read: opened in clear and marked; a GLOBAL infrastructure is sealed under the platform tenant")
     void openRestoresAndMarks() {
         Metadata stored = InfrastructureMetadataSecrets.forStorage(this.store, null, "inf-1", metadata());
         Metadata opened = InfrastructureMetadataSecrets.open(this.store, "", "inf-1", stored);
@@ -69,7 +69,7 @@ class InfrastructureMetadataSecretsTest {
     }
 
     @Test
-    @DisplayName("la donnée associée lie la valeur à SA ligne et SA clé : recopiée ailleurs, elle ne s'ouvre pas")
+    @DisplayName("the associated data binds the value to ITS row and ITS key: copied elsewhere, it does not open")
     void aCopiedValueDoesNotOpen() {
         Metadata stored = InfrastructureMetadataSecrets.forStorage(this.store, "t-a", "inf-1", metadata());
         Metadata elsewhere = new Metadata();
@@ -79,7 +79,7 @@ class InfrastructureMetadataSecretsTest {
     }
 
     @Test
-    @DisplayName("une ligne d'avant (en clair) se lit, caviardable ; sans coffre, rien n'est scellé")
+    @DisplayName("an earlier row (in clear) is read, redactable; without a vault, nothing is sealed")
     void legacyAndNoStore() {
         Metadata opened = InfrastructureMetadataSecrets.open(this.store, null, "inf-1", metadata());
         assertThat(opened.any().get("custom-blob-storage-access-secret")).isEqualTo("s3-clair");
@@ -91,7 +91,7 @@ class InfrastructureMetadataSecretsTest {
     }
 
     @Test
-    @DisplayName("scellement au démarrage : le JSON réécrit ne garde aucun secret en clair, et rien à faire au second passage")
+    @DisplayName("sealing at startup: the rewritten JSON keeps no secret in clear, and nothing to do on the second pass")
     void startupSealingJson() {
         String json = "{\"custom-blob-storage-access-secret\":\"s3-clair\",\"custom-blob-storage-region\":\"us-east-1\",\"nested\":{\"a-secret\":\"x\"}}";
         String sealed = InfrastructureMetadataSealing.sealed(this.store, "default", null, json);
@@ -101,7 +101,7 @@ class InfrastructureMetadataSecretsTest {
     }
 
     @Test
-    @DisplayName("2026-10-31, configuration d'un locataire sur une infrastructure : scellée sous SA clé ; une valeur d'infrastructure n'y s'ouvre pas, ni l'inverse")
+    @DisplayName("2026-10-31, configuration of a tenant on an infrastructure: sealed under ITS key; an infrastructure value does not open there, nor the reverse")
     void tenantConfigurationHasItsOwnKey() {
         Metadata domain = new Metadata();
         domain.set("peering-password", "p-clair");
@@ -120,7 +120,7 @@ class InfrastructureMetadataSecretsTest {
         tenant.setId("t-a");
         assertThat(this.store.open(tenant, InfrastructureMetadataSecrets.tenantConfigurationKey("cfg-1", "peering-password"),
                 (String) stored.any().get("peering-password"))).isEqualTo("p-clair");
-        assertThatThrownBy(() -> InfrastructureMetadataSecrets.open(this.store, "t-a", "cfg-1", stored)).as("clé d'infrastructure")
+        assertThatThrownBy(() -> InfrastructureMetadataSecrets.open(this.store, "t-a", "cfg-1", stored)).as("infrastructure key")
                 .isInstanceOf(RuntimeException.class);
 
         String sealed = InfrastructureMetadataSealing.sealed(this.store, "cfg-1", "t-a", "{\"peering-password\":\"p-clair\"}",

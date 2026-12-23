@@ -37,10 +37,10 @@ public class PublicKeyDeserializer extends StdDeserializer<PublicKey> {
             PublicKey publicKey = factory.generatePublic(pubKeySpec);
             return publicKey;
         } catch (GeneralSecurityException e) {
-            // S1 : deserialize() ne declare plus d'exception verifiee en Jackson 3 (seulement
-            // JacksonException, non verifiee). L'IOException d'avant remontait de toute facon
-            // au client comme une erreur de deserialisation.
-            throw new IllegalArgumentException("Cle publique illisible", e);
+            // S1: deserialize() no longer declares a checked exception in Jackson 3 (only
+            // JacksonException, unchecked). The previous IOException reached the
+            // client as a deserialization error anyway.
+            throw new IllegalArgumentException("Unreadable public key", e);
         }
     }
 }

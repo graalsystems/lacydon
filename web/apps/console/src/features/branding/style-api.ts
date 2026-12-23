@@ -3,20 +3,20 @@ import { apiFetch, type JsonPatchOperation } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Marque blanche d'un locataire (F9.11, 2026-10-10) — `GET /style` (`findStyleByTenantId`, tout
- * membre) et `PATCH /style` (`updateStyle`, JSON Patch, `/tenant/admin`). Le schéma `Style` du
- * contrat est un document libre (`metadata`) ; le backend y reconnaît quatre clés et refuse une
- * valeur mal formée en `400 STYLE_INVALID` qui nomme le champ (`TenantManager#problem`) :
+ * White labeling of a tenant (F9.11, 2026-10-10) — `GET /style` (`findStyleByTenantId`, any
+ * member) and `PATCH /style` (`updateStyle`, JSON Patch, `/tenant/admin`). The contract's `Style`
+ * schema is a free document (`metadata`); the backend recognizes four keys in it and rejects a
+ * malformed value with `400 STYLE_INVALID` that names the field (`TenantManager#problem`):
  *
- * | Clé             | Forme                                                   |
+ * | Key             | Shape                                                   |
  * | --------------- | ------------------------------------------------------- |
- * | `brand_name`    | 1 à 64 caractères                                       |
- * | `logo_url`      | URL `https` (compat), ou le logo téléversé du locataire (`/api/v1/brand/<id>/logo`) |
+ * | `brand_name`    | 1 to 64 characters                                      |
+ * | `logo_url`      | `https` URL (compat), or the tenant's uploaded logo (`/api/v1/brand/<id>/logo`) |
  * | `primary_color` | `#RRGGBB`                                               |
- * | `login_theme`   | `graal` ou `keycloak` (posé sur le realm du locataire)  |
- * | `custom_domain` | nom d'hôte, unique entre locataires (redirection admise par le realm) |
+ * | `login_theme`   | `graal` or `keycloak` (set on the tenant's realm)       |
+ * | `custom_domain` | host name, unique across tenants (redirect allowed by the realm) |
  *
- * Les autres clés de `metadata` (legacy) restent libres : la console ne les touche pas.
+ * The other `metadata` keys (legacy) stay free: the console does not touch them.
  */
 export type ContractStyle = {
   created?: string;
@@ -35,14 +35,14 @@ export type Branding = {
 };
 
 export const BRAND_NAME_MAX = 64;
-/** `#RRGGBB` — la même règle que `TenantManager.COLOR`. */
+/** `#RRGGBB` — the same rule as `TenantManager.COLOR`. */
 const HEX_COLOR = new RegExp('^#[0-9A-Fa-f]{6}$', 'u');
 
 export const isHexColor = (value: string): boolean => HEX_COLOR.test(value);
 
 /**
- * Un nom d'hôte DNS (F9.11, 2026-10-11) : au moins deux étiquettes, sans schéma, port, chemin ni
- * joker — la même règle que `TenantManager.DOMAIN` (la casse est ramenée en minuscules).
+ * A DNS host name (F9.11, 2026-10-11): at least two labels, without scheme, port, path or
+ * wildcard — the same rule as `TenantManager.DOMAIN` (case is lowercased).
  */
 const DOMAIN = new RegExp(
   '^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$',
@@ -50,7 +50,7 @@ const DOMAIN = new RegExp(
 );
 export const isCustomDomain = (value: string): boolean => DOMAIN.test(value.toLowerCase());
 
-/** Une URL `https` absolue, sans identifiants (comme le backend). */
+/** An absolute `https` URL, without credentials (like the backend). */
 export function isLogoUrl(value: string): boolean {
   try {
     const url = new URL(value);
@@ -61,10 +61,10 @@ export function isLogoUrl(value: string): boolean {
 }
 
 /**
- * Le logo n'est AFFICHÉ que s'il est servi par la console elle-même : la CSP de la console fixe
- * `img-src 'self' data: blob:`, une image d'un autre hôte serait bloquée (2026-11-17). Un chemin
- * absolu (`/api/v1/brand/<id>/logo?v=…`, le logo téléversé) ou une URL de la même origine passent ;
- * `//hôte/…` (même schéma, autre hôte) et tout le reste sont écartés.
+ * The logo is only DISPLAYED if it is served by the console itself: the console's CSP sets
+ * `img-src 'self' data: blob:`, an image from another host would be blocked (2026-11-17). An absolute
+ * path (`/api/v1/brand/<id>/logo?v=…`, the uploaded logo) or a same-origin URL pass;
+ * `//host/…` (same scheme, other host) and everything else are discarded.
  */
 export function isSameOriginLogo(value: string, origin: string = window.location.origin): boolean {
   if (value.startsWith('//') || value.startsWith('/\\')) return false;
@@ -76,16 +76,16 @@ export function isSameOriginLogo(value: string, origin: string = window.location
   }
 }
 
-/** Le logo téléversé d'un locataire (`PUT /style/logo`) : le chemin public du contrat, avec son empreinte. */
+/** A tenant's uploaded logo (`PUT /style/logo`): the contract's public path, with its digest. */
 export const isUploadedLogoPath = (value: string): boolean =>
   /^\/api\/v1\/brand\/[^/?#]+\/logo(\?v=[0-9a-f]{8,64})?$/u.test(value);
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
 /**
- * Ce que la console APPLIQUE d'un style : une valeur mal formée (écrite avant F9.11, ou par une autre
- * voie) est ignorée plutôt qu'appliquée — une couleur illisible ou un logo d'un autre hôte (bloqué par
- * la CSP) ne passent pas.
+ * What the console APPLIES from a style: a malformed value (written before F9.11, or through another
+ * route) is ignored rather than applied — an unreadable color or a logo from another host (blocked by
+ * the CSP) do not pass.
  */
 export function brandingOf(style: ContractStyle | undefined): Branding {
   const metadata = style?.metadata ?? {};
@@ -110,7 +110,7 @@ export const patchStyle = (operations: JsonPatchOperation[]) =>
 export const LOGO_MAX_BYTES = 256 * 1024;
 export const LOGO_TYPES = ['image/png', 'image/svg+xml'] as const;
 
-/** `PUT /style/logo` : le corps EST l'image (PNG ou SVG, 256 Ko au plus) ; rend le style mis à jour. */
+/** `PUT /style/logo`: the body IS the image (PNG or SVG, at most 256 KB); returns the updated style. */
 export const putLogo = (file: Blob) =>
   apiFetch<ContractStyle>({
     url: '/style/logo',
@@ -125,7 +125,7 @@ export const deleteLogo = () =>
 
 export const styleKeys = { style: (tenant: string) => [tenant, 'style'] as const };
 
-/** Lu une fois par locataire et gardé : la marque ne change pas d'une page à l'autre. */
+/** Read once per tenant and kept: the brand does not change from one page to another. */
 export const styleQuery = (tenant: string) =>
   queryOptions({
     queryKey: styleKeys.style(tenant),
@@ -136,7 +136,7 @@ export const styleQuery = (tenant: string) =>
 
 // --- contraste ----------------------------------------------------------------------
 
-/** Luminance relative WCAG 2.x d'une couleur `#RRGGBB`. */
+/** WCAG 2.x relative luminance of a `#RRGGBB` color. */
 export function relativeLuminance(hex: string): number {
   const channel = (offset: number) => {
     const value = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
@@ -146,8 +146,8 @@ export function relativeLuminance(hex: string): number {
 }
 
 /**
- * Rapport de contraste entre la couleur principale et le texte BLANC que portent les boutons
- * (`--color-signal-foreground`, blanc dans les deux modes). Sous 4,5:1 (WCAG AA), l'écran prévient.
+ * Contrast ratio between the primary color and the WHITE text the buttons carry
+ * (`--color-signal-foreground`, white in both modes). Below 4.5:1 (WCAG AA), the screen warns.
  */
 export const contrastWithWhite = (hex: string): number => 1.05 / (relativeLuminance(hex) + 0.05);
 export const MIN_CONTRAST = 4.5;

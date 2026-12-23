@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ProjectKeysPage } from '@/features/ai/llm/key-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Projet → « Clés de la passerelle » : la clé n’est affichée qu’à sa création. */
+/** Project → "Gateway keys": the key is displayed only at its creation. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/llm-keys')({
   component: ProjectKeysRoute,
 });

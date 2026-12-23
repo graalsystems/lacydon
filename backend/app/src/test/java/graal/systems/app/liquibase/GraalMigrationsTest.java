@@ -27,12 +27,12 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les migrations sont câblées, et elles le restent.
+ * The migrations are wired, and they stay so.
  *
- * <p>Le défaut trouvé en montant la plateforme sur k3d n'était pas un changelog cassé : c'était
- * qu'<strong>aucun</strong> ne tournait. Base {@code graal} après démarrage : 0 schéma {@code s_*},
- * 0 table. Ce test empêche les deux façons de le reproduire — oublier de câbler un module de
- * stockage, et se tromper de schéma.</p>
+ * <p>The defect found while bringing up the platform on k3d was not a broken changelog: it was
+ * that <strong>none</strong> was running. Database {@code graal} after startup: 0 {@code s_*} schema,
+ * 0 table. This test prevents the two ways of reproducing it — forgetting to wire a storage
+ * module, and getting the schema wrong.</p>
  */
 class GraalMigrationsTest {
 
@@ -41,11 +41,11 @@ class GraalMigrationsTest {
     private static final Pattern CHANGE_LOG = Pattern.compile("change-log:\\s*classpath:(\\S+)");
 
     @Test
-    @DisplayName("chaque changelog maître du dépôt est joué, et aucun n'est inventé")
+    @DisplayName("every master changelog of the repository is played, and none is made up")
     void everyMasterChangelogIsWired() throws IOException {
-        // Tout changelog maitre des sources principales, QUEL QUE SOIT son module : aujourd'hui
-        // dans les modules jdbc-*, dans app apres la fusion des poms (C8). Filtrer sur un chemin de
-        // module (« /extensions/jdbc- », avant C7) aurait vide cette liste a la fusion.
+        // Every master changelog of the main sources, WHATEVER its module: today
+        // in the jdbc-* modules, in app after the merge of the poms (C8). Filtering on a module
+        // path ("/extensions/jdbc-", before C7) would have emptied this list at the merge.
         List<String> onDisk;
         try (Stream<Path> walk = Files.walk(ROOT)) {
             onDisk = walk.filter(Files::isRegularFile)
@@ -62,18 +62,18 @@ class GraalMigrationsTest {
                 .sorted()
                 .toList();
 
-        assertThat(onDisk).as("changelogs maîtres des modules de stockage").hasSizeGreaterThanOrEqualTo(9);
-        assertThat(wired).as("un module de stockage n'est pas câblé, ou l'est en trop")
+        assertThat(onDisk).as("master changelogs of the storage modules").hasSizeGreaterThanOrEqualTo(9);
+        assertThat(wired).as("a storage module is not wired, or one too many is")
                 .containsExactlyElementsOf(onDisk);
     }
 
     @Test
-    @DisplayName("chaque changelog vise le schéma que son module déclare")
+    @DisplayName("each changelog targets the schema that its module declares")
     void everyChangelogTargetsItsOwnSchema() throws IOException {
         Map<String, String> declared = new TreeMap<>();
-        // Toute configuration de test qui declare un schema et un changelog, quel que soit son
-        // module et son nom : application.yml des modules jdbc-* aujourd'hui,
-        // application-<contexte>-test.yml dans app apres la fusion (C8).
+        // Every test configuration that declares a schema and a changelog, whatever its
+        // module and its name: application.yml of the jdbc-* modules today,
+        // application-<context>-test.yml in app after the merge (C8).
         try (Stream<Path> walk = Files.walk(ROOT)) {
             for (Path file : walk.filter(Files::isRegularFile)
                     .filter(p -> !p.toString().contains("/target/"))
@@ -89,57 +89,57 @@ class GraalMigrationsTest {
             }
         }
 
-        // Non-vacuité : si les yml de test disparaissaient, ce test ne prouverait plus rien.
-        assertThat(declared).as("modules de stockage qui déclarent leur schéma").hasSizeGreaterThanOrEqualTo(8);
+        // Non-vacuity: if the test ymls disappeared, this test would prove nothing anymore.
+        assertThat(declared).as("storage modules that declare their schema").hasSizeGreaterThanOrEqualTo(8);
 
         List<String> mismatches = new ArrayList<>();
         for (GraalMigrations.Migration migration : GraalMigrations.MIGRATIONS) {
             String path = migration.changeLog().substring("classpath:".length());
             String expected = declared.get(path);
             if (expected != null && !expected.equals(migration.schema())) {
-                mismatches.add(path + " : câblé sur " + migration.schema() + ", déclaré " + expected);
+                mismatches.add(path + ": wired on " + migration.schema() + ", declared " + expected);
             }
         }
         assertThat(mismatches).isEmpty();
     }
 
     @Test
-    @DisplayName("chaque changelog câblé existe vraiment sur le classpath de l'application")
+    @DisplayName("every wired changelog really exists on the application classpath")
     void everyWiredChangelogIsOnTheClasspath() {
         List<String> missing = GraalMigrations.MIGRATIONS.stream()
                 .map(m -> m.changeLog().substring("classpath:".length()))
                 .filter(path -> GraalMigrationsTest.class.getResource(path) == null)
                 .toList();
 
-        assertThat(missing).as("changelogs câblés mais absents du jar").isEmpty();
+        assertThat(missing).as("changelogs wired but missing from the jar").isEmpty();
     }
 
     @Test
-    @DisplayName("les schémas créés au démarrage sont exactement ceux que les changelogs visent")
+    @DisplayName("the schemas created at startup are exactly those the changelogs target")
     void theCreatedSchemasCoverEveryChangelog() {
         assertThat(GraalMigrations.schemas())
                 .containsExactly("s_tenant", "s_iam", "s_system", "s_billing", "s_meta",
                         "s_notification", "s_support", "s_firewall", "s_ai");
     }
 
-    // --- la traduction d'URL, et le piège de la casse de sslMode --------------------------------
+    // --- the URL translation, and the sslMode case trap ----------------------------------------
 
     @Test
-    @DisplayName("r2dbc -> jdbc, et sslMode devient sslmode (pgjdbc ne lit que la minuscule)")
+    @DisplayName("r2dbc -> jdbc, and sslMode becomes sslmode (pgjdbc only reads the lowercase one)")
     void theR2dbcUrlIsTranslated() {
         assertThat(LiquibaseModule.toJdbc("r2dbc:postgresql://db:5432/graal"))
                 .isEqualTo("jdbc:postgresql://db:5432/graal");
         assertThat(LiquibaseModule.toJdbc("r2dbc:postgresql://db:5432/graal?sslMode=require"))
                 .isEqualTo("jdbc:postgresql://db:5432/graal?sslmode=require");
-        // Une base Zalando refuse toute connexion en clair : se tromper de casse ici, c'est un
-        // « pg_hba.conf rejects connection … no encryption » au démarrage.
+        // A Zalando database refuses any plain-text connection: getting the case wrong here means a
+        // "pg_hba.conf rejects connection … no encryption" at startup.
         assertThat(LiquibaseModule.toJdbc("r2dbc:postgresql://db:5432/graal?sslMode=prefer&connectTimeout=5s"))
                 .contains("sslmode=prefer")
                 .doesNotContain("sslMode=");
     }
 
     @Test
-    @DisplayName("un pool r2dbc et une URL déjà JDBC passent sans dégât")
+    @DisplayName("an r2dbc pool and an already JDBC URL pass through unharmed")
     void otherUrlShapesSurvive() {
         assertThat(LiquibaseModule.toJdbc("r2dbc:pool:postgresql://db:5432/graal"))
                 .isEqualTo("jdbc:postgresql://db:5432/graal");
@@ -150,7 +150,7 @@ class GraalMigrationsTest {
     }
 
     @Test
-    @DisplayName("l'URL journalisée ne porte jamais de mot de passe")
+    @DisplayName("the logged URL never carries a password")
     void theLoggedUrlIsRedacted() {
         assertThat(LiquibaseModule.redact("jdbc:postgresql://db:5432/graal?user=graal&password=s3cr3t"))
                 .doesNotContain("s3cr3t")

@@ -5,8 +5,8 @@ import { cachedRealm, lookupRealm, rememberRealm } from './realm';
 import { lastTenant, publishSession, type Session } from './session';
 
 /**
- * Session courante, hors React : les gardes de route TanStack (`beforeLoad`) s'exécutent avant
- * tout rendu et ne peuvent pas lire un contexte. `useSession()` n'est qu'une vue de ce store.
+ * Current session, outside React: the TanStack route guards (`beforeLoad`) run before
+ * any render and cannot read a context. `useSession()` is only a view of this store.
  */
 let current: Session | null = null;
 const listeners = new Set<() => void>();
@@ -19,7 +19,7 @@ export function getSession(): Session | null {
   return current;
 }
 
-/** Abonnement aux renouvellements en arrière-plan de la session courante, et sa clé. */
+/** Subscription to the background renewals of the current session, and its key. */
 let unwatch: (() => void) | null = null;
 let watchedKey = '';
 
@@ -27,8 +27,8 @@ function watch(session: Session | null): void {
   const key = session ? `${session.tenantId}/${session.realm}` : '';
   if (key === watchedKey) return;
   unwatch?.();
-  // Garde de clé : un renouvellement ne publie que s'il appartient ENCORE à l'abonnement courant,
-  // quel que soit l'ordre dans lequel oidc-client-ts émet et nous nous désabonnons.
+  // Key guard: a renewal only publishes if it STILL belongs to the current subscription,
+  // whatever the order in which oidc-client-ts emits and we unsubscribe.
   unwatch = session
     ? watchRenewals(session.tenantId, session.realm, (renewed) => {
         if (watchedKey === key) setSession(renewed);
@@ -45,10 +45,10 @@ export function setSession(session: Session | null): void {
   emit();
 }
 
-/** Marge avant `exp` : un jeton à 2 s de sa fin passerait la garde puis prendrait un 401. */
+/** Margin before `exp`: a token 2 s from its end would pass the guard then get a 401. */
 const EXPIRY_MARGIN_SECONDS = 30;
 
-/** `expiresAt` est en secondes (claim `exp`) ; 0 = inconnu, traité comme expiré. */
+/** `expiresAt` is in seconds (`exp` claim); 0 = unknown, treated as expired. */
 const isExpired = (session: Session): boolean =>
   (session.expiresAt - EXPIRY_MARGIN_SECONDS) * 1000 <= Date.now();
 
@@ -61,17 +61,17 @@ export function useSession(): Session | null {
   return useSyncExternalStore(subscribe, getSession, getSession);
 }
 
-/** Une seule restauration en vol par tenant : le layout et ses enfants la partagent. */
+/** A single restore in flight per tenant: the layout and its children share it. */
 const inflight = new Map<string, Promise<Session | null>>();
 
 /**
- * Résout `tenant → realm` (lookup public, mis en cache) puis tente de restaurer la session
- * stockée pour ce realm. Retourne `null` quand il faut passer par /login — c'est le seul
- * verdict sur lequel s'appuient les gardes de route.
+ * Resolves `tenant → realm` (public lookup, cached) then tries to restore the session
+ * stored for this realm. Returns `null` when we must go through /login — this is the only
+ * verdict the route guards rely on.
  */
 export async function ensureSession(tenantId: string): Promise<Session | null> {
-  // Une session expirée n'est plus « la session courante » : sans ce test, les gardes de route
-  // laissaient passer un jeton mort, et chaque écran ouvert après 5 minutes rendait des 401.
+  // An expired session is no longer "the current session": without this test, the route guards
+  // let a dead token through, and every screen opened after 5 minutes returned 401s.
   if (current?.tenantId === tenantId && !isExpired(current)) return current;
 
   const pending = inflight.get(tenantId);
@@ -84,7 +84,7 @@ export async function ensureSession(tenantId: string): Promise<Session | null> {
       try {
         realm = (await lookupRealm(tenantId)).realm;
       } catch {
-        return null; // tenant inconnu (404) ou API injoignable : /login le redira proprement
+        return null; // unknown tenant (404) or unreachable API: /login will say it again properly
       }
     } else {
       rememberRealm({ tenantId, realm, name: tenantId });
@@ -99,15 +99,15 @@ export async function ensureSession(tenantId: string): Promise<Session | null> {
 }
 
 /**
- * Déconnexion : PAR le store, pour couper l'abonnement aux renouvellements avant de quitter la
- * page. Sans cela, un renouvellement en vol republiait `Authorization` après la déconnexion.
+ * Sign-out: THROUGH the store, to cut the renewal subscription before leaving the
+ * page. Without this, a renewal in flight republished `Authorization` after sign-out.
  */
 export async function signOut(tenantId: string, realm: string): Promise<void> {
   setSession(null);
   await providerSignOut(tenantId, realm);
 }
 
-/** Tests uniquement. */
+/** Tests only. */
 export function resetAuthStore(): void {
   unwatch?.();
   unwatch = null;

@@ -12,9 +12,11 @@ import {
 } from '@/features/billing/pricing/pricing-model';
 
 /**
- * La VRAIE grille SaaS (ADR 0089), recopiée de `dev/billing/grille-saas.csv` — `pricing-db.test.ts` relit le CSV et
- * refuse tout écart. Colonnes : type de produit, type d'instance, prix MENSUEL stocké (`s_billing.price.amount`),
- * devise, prix d'une minute (la colonne qui fait foi du CSV, = mensuel ÷ 43 200).
+ * The REAL SaaS price list (ADR 0089), copied from `dev/billing/saas-price-grid.csv` — `pricing-db.test.ts`
+ * re-reads the
+ * CSV and refuses any deviation. Columns: product type, instance type, stored MONTHLY price
+ * (`s_billing.price.amount`),
+ * currency, price of one minute (the authoritative column of the CSV, = monthly ÷ 43,200).
  */
 export const SAAS_GRID: readonly (readonly [string, string, string, string, string])[] = [
   ['INSTANCE', 'Standard_Development_D0_v1', '8.64', 'EUR', '0.0002'],
@@ -39,7 +41,7 @@ export const SAAS_GRID: readonly (readonly [string, string, string, string, stri
   ['INSTANCE', 'Standard_GPU_N2_v1', '1244.16', 'EUR', '0.0288'],
 ];
 
-/** `GET /prices` : la grille dans la forme du contrat (`Price`, montant en chaîne comme `Amount`). */
+/** `GET /prices`: the price list in the contract's shape (`Price`, amount as a string like `Amount`). */
 export const PRICES: ContractPrice[] = SAAS_GRID.map(([type, reference, amount, currency], index) => ({
   id: `prc_${String(index + 1).padStart(2, '0')}`,
   product_type: type,
@@ -49,11 +51,13 @@ export const PRICES: ContractPrice[] = SAAS_GRID.map(([type, reference, amount, 
 }));
 
 /**
- * Le catalogue RÉEL des types d'instance (`s_system.instance_type` du contexte `graal` :
- * `data/graal/updates-0.5-data-instance_type.csv` + les deux GPU de `job-updates-1.16`). Le mock historique
- * (`INSTANCE_TYPES` de `db.ts`) porte d'autres noms, dont dépendent d'autres smokes : ce catalogue n'est servi par
- * `GET /instance-types` que sur demande, `sessionStorage['graal.mock.instance-catalog'] = 'graal'` (captures de la
- * page « Tarifs »). `pricing-db.test.ts` le compare au CSV du backend.
+ * The REAL catalog of instance types (`s_system.instance_type` of the `graal` context:
+ * `data/graal/updates-0.5-data-instance_type.csv` + the two GPUs of `job-updates-1.16`). The historical mock
+ * (`INSTANCE_TYPES` of `db.ts`) carries other names, on which other smoke tests depend: this catalog is
+ * served by
+ * `GET /instance-types` only on request, `sessionStorage['graal.mock.instance-catalog'] = 'graal'`
+ * (screenshots of the
+ * "Pricing" page). `pricing-db.test.ts` compares it to the backend CSV.
  */
 export const GRAAL_INSTANCE_TYPES: ContractInstanceTypeFull[] = [
   {
@@ -242,7 +246,7 @@ export const GRAAL_INSTANCE_TYPES: ContractInstanceTypeFull[] = [
 
 export const MOCK_INSTANCE_CATALOG_KEY = 'graal.mock.instance-catalog';
 
-/** Le catalogue réel est-il demandé (captures de la page « Tarifs ») ? */
+/** Is the real catalog requested (screenshots of the "Pricing" page)? */
 export function graalCatalogRequested(): boolean {
   try {
     return (
@@ -253,7 +257,10 @@ export function graalCatalogRequested(): boolean {
   }
 }
 
-/** Un rationnel en chaîne décimale (12 décimales au plus, zéros de queue retirés) : la grille donne des quotients finis. */
+/**
+ * A rational as a decimal string (12 decimals at most, trailing zeros removed): the price list gives finite
+ * quotients.
+ */
 export function decimalText(value: Ratio): string {
   const rounded = roundRatio(value, 12);
   const negative = rounded.n < 0n;
@@ -264,9 +271,10 @@ export function decimalText(value: Ratio): string {
 }
 
 /**
- * `POST /estimations`, comme `CostManager.getEstimation` : chaque demande vaut prix mensuel ÷ 43 200 × quantité pour
- * un type d'instance tarifé, 0 pour un produit sans prix (le backend journalise « Price not found » et compte 0) ;
- * le total est la somme. Les montants sont rendus en chaîne, comme `Amount` au contrat.
+ * `POST /estimations`, like `CostManager.getEstimation`: each request is worth monthly price ÷ 43,200 ×
+ * quantity for
+ * a priced instance type, 0 for a product without a price (the backend logs "Price not found" and counts 0);
+ * the total is the sum. Amounts are returned as strings, like `Amount` in the contract.
  */
 export function estimate(input: ContractEstimation, prices: ContractPrice[] = PRICES): ContractEstimation {
   const monthly = new Map(prices.map((price) => [`${price.product_type}/${price.product_reference}`, price]));

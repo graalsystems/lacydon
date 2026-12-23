@@ -39,12 +39,12 @@ import java.util.zip.ZipOutputStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les sessions interactives {@code /sessions} (ADR 0042 §5) dans le VRAI graal-api : la session est
- * portée par un espace {@code kernel} (posé en base : le harnais n'a pas de cluster), son noyau est un
- * serveur simulé à l'adresse que viserait graal-api ({@code platform.workspace.upstream}). Prouvé :
- * l'exécution d'une cellule et d'un DAG (traduit par le moteur low-code, simulé) arrive au noyau avec
- * l'identifiant DÉRIVÉ de l'espace — jamais le jeton de l'utilisateur ; sans droit sur l'espace, la session
- * est absente et le noyau ne reçoit rien.
+ * The interactive sessions {@code /sessions} (ADR 0042 §5) in the REAL graal-api: the session is
+ * carried by a {@code kernel} workspace (set in the database: the harness has no cluster), its kernel is a
+ * simulated server at the address graal-api would target ({@code platform.workspace.upstream}). Proven:
+ * the execution of a cell and of a DAG (translated by the low-code engine, simulated) reaches the kernel with
+ * the DERIVED credential of the workspace — never the user's token; without permission on the workspace, the
+ * session is absent and the kernel receives nothing.
  */
 class SessionContextTest extends FullContextTest {
 
@@ -55,7 +55,7 @@ class SessionContextTest extends FullContextTest {
     static final MediaType CELL = MediaType.parseMediaType("application/vnd.graal.systems.v1.sessioncell+json");
     static final MediaType WHOLE = MediaType.parseMediaType("application/vnd.graal.systems.v1.session+json");
 
-    /** Le noyau simulé : rend un résultat nbformat, note ce qu'il reçoit (chemin, jeton, code). */
+    /** The simulated kernel: returns an nbformat result, records what it receives (path, token, code). */
     static final HttpServer KERNEL;
     static final List<String[]> RECEIVED = new CopyOnWriteArrayList<>();
 
@@ -71,7 +71,7 @@ class SessionContextTest extends FullContextTest {
             String code = JSON.readTree(body).path("code").asString("");
             byte[] reply = JSON.writeValueAsBytes(JSON.createObjectNode().put("status", "ok").put("execution_count", 1).put("duration_ms", 3)
                     .set("outputs", JSON.createArrayNode().add(JSON.createObjectNode().put("output_type", "stream")
-                            .put("name", "stdout").put("text", "reçu " + code.length() + " caractères"))));
+                            .put("name", "stdout").put("text", "received " + code.length() + " characters"))));
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, reply.length);
             try (OutputStream out = exchange.getResponseBody()) {
@@ -99,13 +99,13 @@ class SessionContextTest extends FullContextTest {
         FullContext.seedTwoTenants();
         FullContext.sql(
                 "insert into s_system.workspace(id, tenant_id, created, name, description, owner, type, version, updated, infrastructure_id, instance_type, metadata, project_id) values "
-                        + "('" + WS + "', '" + TENANT_A + "', now(), 'analyse', 'session', 'c7-user-a', 'kernel', '1', now(), 'l02-infra', 'Standard_General_G0_v1', '{}', 'c7-projet-a') "
+                        + "('" + WS + "', '" + TENANT_A + "', now(), 'analyse', 'session', 'c7-user-a', 'kernel', '1', now(), 'l02-infra', 'Standard_General_G0_v1', '{}', 'c7-project-a') "
                         + "on conflict do nothing",
                 "insert into s_system.session(id, tenant_id, workspace_id, project_id, name, kernel, owner, created, last_time_used) values "
-                        + "('" + SESSION + "', '" + TENANT_A + "', '" + WS + "', 'c7-projet-a', 'analyse', 'python3', 'c7-user-a', now() - interval '1 hour', now() - interval '1 hour') "
+                        + "('" + SESSION + "', '" + TENANT_A + "', '" + WS + "', 'c7-project-a', 'analyse', 'python3', 'c7-user-a', now() - interval '1 hour', now() - interval '1 hour') "
                         + "on conflict do nothing");
         RECEIVED.clear();
-        // Le moteur low-code simulé : `type=code` rend l'archive pandas, src/code.py compris.
+        // The simulated low-code engine: `type=code` returns the pandas archive, src/code.py included.
         ByteArrayOutputStream zip = new ByteArrayOutputStream();
         try (ZipOutputStream out = new ZipOutputStream(zip)) {
             out.putNextEntry(new ZipEntry("requirements.txt"));
@@ -151,11 +151,11 @@ class SessionContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("autorisé : la session se liste et se lit ; une cellule et un DAG arrivent au noyau avec l'identifiant de l'espace")
+    @DisplayName("allowed: the session is listed and read; a cell and a DAG reach the kernel with the workspace identifier")
     void anAuthorizedUserRunsCells() {
         JsonNode list = json(call("GET", alice(), TENANT_A, "/api/v1/sessions", MediaType.APPLICATION_JSON, null, null), HttpStatus.OK);
         assertThat(list.toString()).contains(SESSION).contains("\"workspace_id\":\"" + WS + "\"").contains("\"kernel\":\"python3\"");
-        // Inactive depuis une heure : listée avec ?inactive=true&expiration_time=30, pas avec 120.
+        // Inactive for an hour: listed with ?inactive=true&expiration_time=30, not with 120.
         assertThat(json(call("GET", alice(), TENANT_A, "/api/v1/sessions?inactive=true&expiration_time=30", MediaType.APPLICATION_JSON, null, null), HttpStatus.OK).toString())
                 .contains(SESSION);
         assertThat(json(call("GET", alice(), TENANT_A, "/api/v1/sessions?inactive=true&expiration_time=120", MediaType.APPLICATION_JSON, null, null), HttpStatus.OK).toString())
@@ -164,30 +164,30 @@ class SessionContextTest extends FullContextTest {
         JsonNode session = json(call("GET", alice(), TENANT_A, "/api/v1/sessions/" + SESSION, WHOLE, null, null), HttpStatus.OK);
         assertThat(session.get("id").asString()).isEqualTo(SESSION);
         assertThat(session.get("status").asString()).isNotBlank();
-        // Le contrat legacy : une chaîne JSON.
+        // The legacy contract: a JSON string.
         assertThat(json(call("GET", alice(), TENANT_A, "/api/v1/sessions/" + SESSION, MediaType.APPLICATION_JSON, null, null), HttpStatus.OK).isString()).isTrue();
 
         JsonNode result = json(call("POST", alice(), TENANT_A, "/api/v1/sessions/" + SESSION, MediaType.APPLICATION_JSON, CELL,
                 "{\"code\":\"x = 40 + 2\\nprint(x)\",\"timeout_seconds\":30}"), HttpStatus.OK);
         assertThat(result.get("status").asString()).isEqualTo("ok");
-        assertThat(result.get("outputs").get(0).get("text").asString()).startsWith("reçu");
+        assertThat(result.get("outputs").get(0).get("text").asString()).startsWith("received");
         String[] cell = RECEIVED.get(0);
         assertThat(cell[0]).startsWith("/" + graal.systems.core.Utils.workspaceResourceName(WS) + "/").endsWith("/execute");
-        String expected = "token " + new WorkspaceKeys("cle-des-espaces-du-contexte-complet").toolCredential("kernel", WS);
-        assertThat(cell[1]).as("l'identifiant dérivé de l'espace, jamais le jeton de l'utilisatrice").isEqualTo(expected).doesNotContain(alice());
+        String expected = "token " + new WorkspaceKeys("full-context-workspace-key").toolCredential("kernel", WS);
+        assertThat(cell[1]).as("the identifier derived from the workspace, never the user's token").isEqualTo(expected).doesNotContain(alice());
         assertThat(JSON.readTree(cell[2]).get("code").asString()).isEqualTo("x = 40 + 2\nprint(x)");
         assertThat(JSON.readTree(cell[2]).get("timeout_seconds").asInt()).isEqualTo(30);
-        // L'usage est noté : la session n'est plus inactive.
+        // The usage is recorded: the session is no longer inactive.
         assertThat(json(call("GET", alice(), TENANT_A, "/api/v1/sessions?inactive=true&expiration_time=30", MediaType.APPLICATION_JSON, null, null), HttpStatus.OK).toString())
                 .doesNotContain(SESSION);
 
-        // Un DAG (le corps legacy) : traduit en pandas par le moteur, exécuté tel quel dans le noyau.
+        // A DAG (the legacy body): translated to pandas by the engine, executed as is in the kernel.
         JsonNode dag = json(call("POST", alice(), TENANT_A, "/api/v1/sessions/" + SESSION, MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON,
                 "{\"id\":\"dag\",\"tasks\":[]}"), HttpStatus.OK);
         assertThat(dag.get("code").asString()).contains("import pandas as pd");
         assertThat(JSON.readTree(RECEIVED.get(1)[2]).get("code").asString()).contains("pd.DataFrame");
 
-        // Une cellule sans code, un délai hors bornes : 400 nommés, rien au noyau.
+        // A cell without code, a delay out of bounds: explicit 400s, nothing to the kernel.
         int before = RECEIVED.size();
         json(call("POST", alice(), TENANT_A, "/api/v1/sessions/" + SESSION, MediaType.APPLICATION_JSON, CELL, "{\"timeout_seconds\":30}"), HttpStatus.BAD_REQUEST);
         json(call("POST", alice(), TENANT_A, "/api/v1/sessions/" + SESSION, MediaType.APPLICATION_JSON, CELL, "{\"code\":\"1\",\"timeout_seconds\":0}"), HttpStatus.BAD_REQUEST);
@@ -195,14 +195,14 @@ class SessionContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("refusé : sans droit sur l'espace, ou d'un autre locataire, la session est absente et le noyau ne reçoit rien")
+    @DisplayName("refused: without permission on the workspace, or from another tenant, the session is absent and the kernel receives nothing")
     void othersSeeNothing() {
         String carole = FullContext.userToken(FullContext.REALM_A, "sub-c");
         assertThat(json(call("GET", carole, TENANT_A, "/api/v1/sessions", MediaType.APPLICATION_JSON, null, null), HttpStatus.OK).toString()).doesNotContain(SESSION);
         json(call("GET", carole, TENANT_A, "/api/v1/sessions/" + SESSION, WHOLE, null, null), HttpStatus.NOT_FOUND);
         json(call("POST", carole, TENANT_A, "/api/v1/sessions/" + SESSION, MediaType.APPLICATION_JSON, CELL, "{\"code\":\"import os\"}"), HttpStatus.NOT_FOUND);
         json(call("DELETE", carole, TENANT_A, "/api/v1/sessions/" + SESSION, MediaType.APPLICATION_JSON, null, null), HttpStatus.NOT_FOUND);
-        // Créer une session : le droit de créer un espace de travail.
+        // Creating a session: the permission to create a workspace.
         call("POST", carole, TENANT_A, "/api/v1/sessions?workspace_name=intrus&infrastructure_id=l02-infra", MediaType.APPLICATION_JSON, null, null)
                 .expectStatus().isForbidden();
 

@@ -22,11 +22,11 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Les résultats publiés par un run (dbt, dask) passent de l'événement de fin au run ; le local ne facture qu'un pod. */
+/** The results published by a run (dbt, dask) pass from the end event to the run; local only bills one pod. */
 class RunResultsCopyTest {
 
     @Test
-    @DisplayName("les résultats de l'événement de fin vont dans les métadonnées du run, sans toucher au reste")
+    @DisplayName("the results of the end event go into the run metadata, without touching the rest")
     void resultsGoIntoTheRun() {
         Event event = new Event();
         Metadata metadata = new Metadata();
@@ -44,7 +44,7 @@ class RunResultsCopyTest {
     }
 
     @Test
-    @DisplayName("un événement sans résultats ne crée rien ; un run sans métadonnées en reçoit")
+    @DisplayName("an event without results creates nothing; a run without metadata receives some")
     void noResultsNoChange() {
         Event event = new Event();
         event.setMetadata(new Metadata());
@@ -58,7 +58,7 @@ class RunResultsCopyTest {
     }
 
     @Test
-    @DisplayName("dask et ray (un worker) en mode local : un seul pod facturé, celui d'instance_type")
+    @DisplayName("dask and ray (one worker) in local mode: a single billed pod, that of instance_type")
     void localRunsBillOnePod() {
         DaskOptions dask = new DaskOptions();
         dask.setInstanceType("D1");
@@ -77,7 +77,7 @@ class RunResultsCopyTest {
         rayJob.setOptions(ray);
         assertThat(EventManager.getInstanceTypes(rayJob)).containsExactly(Map.entry("D1", 1));
 
-        // Depuis le 06/12, Ray à partir de 2 workers est réparti : tête + workers, tous au type des workers.
+        // Since 06/12, Ray from 2 workers on is distributed: head + workers, all of the workers' type.
         ray.setNumberWorkers(5);
         assertThat(EventManager.getInstanceTypes(rayJob)).containsExactly(Map.entry("D4", 6));
     }

@@ -48,8 +48,8 @@ logger = logging.getLogger(__name__)
 
 
 def jdbc_options(reader) -> str:
-    """`.option(...)` de connexion JDBC : URL du SGBD, `driver` explicite, propriétés TLS FIXES
-    (jamais une option libre : une option arbitraire de pgjdbc exécute du code)."""
+    """`.option(...)` of the JDBC connection: DBMS URL, explicit `driver`, FIXED TLS properties
+    (never a free option: an arbitrary pgjdbc option executes code)."""
     options = [
         f".option('url', {py_str(sql_dialects.jdbc_url(reader))})",
         f".option('user', {py_str(reader.user)})",
@@ -61,8 +61,8 @@ def jdbc_options(reader) -> str:
 
 
 def uses_pandas(task) -> bool:
-    """SFTP et sas7bdat passent par Pandas SUR LE DRIVER (volumes modestes, assumé) : Spark n'a
-    ni système de fichiers SFTP épinglé ni lecteur sas7bdat."""
+    """SFTP and sas7bdat go through Pandas ON THE DRIVER (modest volumes, accepted): Spark has
+    neither a pinned SFTP file system nor a sas7bdat reader."""
     params = task.params
     return params.connector.type == ConnectorType.SFTP or isinstance(
         params.object, Sas7bdatReader
@@ -70,10 +70,10 @@ def uses_pandas(task) -> bool:
 
 
 class IOVisitor(AbstractVisitor):
-    """Lectures et écritures PySpark.
+    """PySpark reads and writes.
 
-    Chemins, séparateurs, noms de colonne, URL et identifiants de connexion passent
-    tous par `etl.dag.codegen` (C2 b, revue du 2026-09-27).
+    Paths, separators, column names, URLs and credentials all
+    go through `etl.dag.codegen` (C2 b, 2026-09-27 review).
     """
 
     def __init__(self, task):
@@ -90,7 +90,7 @@ class IOVisitor(AbstractVisitor):
         return py_literal(list(structure) + [{"name": n, "type": t} for n, t in extra])
 
     def from_pandas(self, expression: str, extra=()):
-        """`df = gr.spark_from_pandas(spark, <trame Pandas>, structure)` (schéma explicite)."""
+        """`df = gr.spark_from_pandas(spark, <Pandas frame>, structure)` (explicit schema)."""
         self.runtime()
         self.buffer.modules.append("import pandas as pd")
         self.buffer.logic.append(
@@ -99,7 +99,7 @@ class IOVisitor(AbstractVisitor):
         )
 
     def pandas_route(self, target):
-        """Lecture ou écriture par le visiteur Pandas, sur le driver (`pdf_<id>`)."""
+        """Read or write by the Pandas visitor, on the driver (`pdf_<id>`)."""
         from etl.dag.visitors.languages.pandas.io_visitor import IOVisitor as PandasIO
 
         reading = self.task.type.value == "read"
@@ -121,7 +121,7 @@ class IOVisitor(AbstractVisitor):
         return py_str(self.task.params.get_file_path(protocol="wasbs"))
 
     def struct_schema(self):
-        """`CustomSchema = stype.StructType([...])` à partir de `structure`."""
+        """`CustomSchema = stype.StructType([...])` from `structure`."""
         buffer = StringBuffer()
 
         buffer.append("""CustomSchema = stype.StructType([""")
@@ -129,7 +129,7 @@ class IOVisitor(AbstractVisitor):
         for column in self.task.params.structure:
             buffer.append(
                 f"stype.StructField({py_str(column['name'])}, "
-                f"stype.{dag_type(SparkTypes, column['type'], 'un schéma de fichier Spark').name}(), True), "
+                f"stype.{dag_type(SparkTypes, column['type'], 'a Spark file schema').name}(), True), "
             )
 
         buffer.append("])")
@@ -148,9 +148,9 @@ class IOVisitor(AbstractVisitor):
             f".format({py_str(reader.type.value)})"
         )
 
-        # `.value` : le format d'un Enum à base str rend « SaveMode.OVERWRITE ». Sans mode, Spark
-        # REFUSE un chemin existant (`errorifexists`) : le second run d'un même job échouait
-        # (mesuré sur k3d le 2026-10-11) là où Pandas réécrit. Défaut aligné : `overwrite`.
+        # `.value`: the format of a str-based Enum gives "SaveMode.OVERWRITE". Without a mode, Spark
+        # REFUSES an existing path (`errorifexists`): the second run of the same job failed
+        # (measured on k3d on 2026-10-11) where Pandas rewrites. Default aligned: `overwrite`.
         buffer.append(f".mode({py_str((reader.mode or SaveMode.OVERWRITE).value)})")
 
         if reader.partition_by:
@@ -183,7 +183,7 @@ class IOVisitor(AbstractVisitor):
         if reader.delimiter:
             buffer.append(f'.option("delimiter", {py_str(reader.delimiter)})')
 
-        buffer.append(".mode('overwrite')")  # comme Pandas : un second run réécrit
+        buffer.append(".mode('overwrite')")  # like Pandas: a second run rewrites
         buffer.append(f".save({self.path()})")
 
         self.buffer.logic.append(buffer.get())
@@ -242,10 +242,10 @@ class IOVisitor(AbstractVisitor):
     @dispatch(SQLDataReader)
     def visit(self, reader: SQLDataReader):
         if self.task.params.structure:
-            # Option `customSchema` : un DDL Spark. Chaque nom de colonne y est
-            # quoté par backticks, puis le DDL entier est un littéral Python.
+            # `customSchema` option: a Spark DDL. Each column name in it is
+            # quoted with backticks, then the whole DDL is a Python literal.
             schema = ", ".join(
-                f"{sql_quote(column['name'])} {dag_type(SQLTypes, column['type'], 'un schéma JDBC').spark_ddl}"
+                f"{sql_quote(column['name'])} {dag_type(SQLTypes, column['type'], 'a JDBC schema').spark_ddl}"
                 for column in self.task.params.structure
             )
             self.buffer.logic.append(f"CustomSchema = {py_str(schema)}")
@@ -259,8 +259,8 @@ class IOVisitor(AbstractVisitor):
         )
         if self.task.params.structure:
             buffer.append('.option("customSchema", CustomSchema)')
-        # Plus de `.drop("id")` ni de `.show()` codés en dur (lot L07) : une table sans
-        # colonne `id` cassait, et `.show()` lançait un job pour rien.
+        # No more hard-coded `.drop("id")` or `.show()` (lot L07): a table without an
+        # `id` column broke, and `.show()` launched a job for nothing.
         buffer.append(".load()")
         self.buffer.logic.append(buffer.get())
 
@@ -299,7 +299,7 @@ class IOVisitor(AbstractVisitor):
     def visit(self, writer: JsonWriter):
         if uses_pandas(self.task):
             return self.pandas_route(writer)
-        # Spark écrit toujours du JSON Lines (un dossier de fichiers `part-*`).
+        # Spark always writes JSON Lines (a directory of `part-*` files).
         self.buffer.logic.append(
             f"{var('df', self.task.dependency[0])}.write.format('json').mode('overwrite')"
             f".save({self.path()})"
@@ -313,8 +313,8 @@ class IOVisitor(AbstractVisitor):
 
     @dispatch(IcebergReader)
     def visit(self, reader: IcebergReader):
-        # Par pyiceberg sur le driver : la façade signe les requêtes S3 à distance, ce que le
-        # runtime Iceberg de l'image (sans iceberg-aws) ne sait pas faire (lot L07, §14).
+        # Through pyiceberg on the driver: the facade signs the S3 requests remotely, which the
+        # image's Iceberg runtime (without iceberg-aws) cannot do (lot L07, §14).
         self.buffer.requirements.append("pyiceberg")
         self.from_pandas(f"gr.iceberg_read({self.task.params.table_py()})")
 
@@ -344,9 +344,9 @@ class IOVisitor(AbstractVisitor):
             extra=CDC_COLUMNS,
         )
 
-    # ── Magasins gérés non SQL (ADR 0120, 2026-11-14) : par Pandas sur le driver ──
-    # Le module d'exécution parle REST (`requests`) ; Spark n'a pas de connecteur commun aux
-    # quatre moteurs dans l'image spark-py. Volumes modestes, assumé comme SFTP et l'API REST.
+    # ── Non-SQL managed data stores (ADR 0120, 2026-11-14): via Pandas on the driver ──
+    # The runtime module speaks REST (`requests`); Spark has no connector common to the
+    # four engines in the spark-py image. Modest volumes, accepted as for SFTP and the REST API.
 
     @dispatch(Neo4jReader)
     def visit(self, reader: Neo4jReader):

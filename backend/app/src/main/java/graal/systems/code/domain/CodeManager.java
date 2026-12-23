@@ -41,7 +41,7 @@ import java.util.List;
 public class CodeManager implements CodeManagerInputPort {
 
     private final List<InterpreterAdapter> interpreterAdapters;
-    /** Absent quand le module est monté seul (ses tests) : {@link #downloadCodeForRun} répond alors 404. */
+    /** Absent when the module is mounted alone (its tests): {@link #downloadCodeForRun} then answers 404. */
     private final LowCodeRunRepositoryAdapter lowCodeRunRepositoryAdapter;
 
     public CodeManager(List<InterpreterAdapter> interpreterAdapters) {
@@ -84,10 +84,10 @@ public class CodeManager implements CodeManagerInputPort {
     }
 
     /**
-     * Correctif du 2026-09-29 ({@code fix/lowcode-definition}) : la définition n'arrive plus du pod.
-     * Elle était collée dans la commande de l'init-container {@code low-code}, donc lisible par
-     * {@code kubectl get pod -o yaml} depuis {@code graal-run}. Le pod n'envoie que la référence de
-     * son run ; on relit le job, et seule SON identité (celle du jeton du run) obtient le code.
+     * Fix of 2026-09-29 ({@code fix/lowcode-definition}): the definition no longer comes from the pod.
+     * It was pasted into the command of the {@code low-code} init container, hence readable with
+     * {@code kubectl get pod -o yaml} from {@code graal-run}. The pod only sends the reference of
+     * its run; the job is re-read, and only ITS identity (that of the run token) obtains the code.
      */
     @Override
     public Mono<Blob> downloadCodeForRun(Tenant tenant, String source, String destination, String jobId, String runId) {
@@ -105,9 +105,9 @@ public class CodeManager implements CodeManagerInputPort {
                 .flatMap(caller -> this.lowCodeRunRepositoryAdapter.findLowCodeRun(tenant, jobId, runId)
                         .switchIfEmpty(Mono.error(() -> StandardErrorCodes.RUN_NOT_FOUND.wrapAsException(runId, jobId)))
                         .flatMap(run -> {
-                            // Revue du 2026-09-30, point 4 : « pas ton identité » et « pas ce langage »
-                            // répondent EXACTEMENT comme « inconnu » — un appelant n'apprend pas qu'un
-                            // run existe s'il n'est pas le sien.
+                            // Review of 2026-09-30, point 4: "not your identity" and "not this language"
+                            // answer EXACTLY like "unknown" — a caller does not learn that a
+                            // run exists if it is not theirs.
                             if (run.identityId() == null || !run.identityId().equals(caller) || !destination.equals(run.mode())) {
                                 return Mono.error(StandardErrorCodes.RUN_NOT_FOUND.wrapAsException(runId, jobId));
                             }

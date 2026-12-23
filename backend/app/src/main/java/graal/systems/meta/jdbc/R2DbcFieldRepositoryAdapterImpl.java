@@ -72,7 +72,7 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
         return field;
     };
 
-    /** Un champ et ses liaisons (tags, termes de glossaire), en une requête (2026-10-19). */
+    /** A field and its links (tags, glossary terms), in one query (2026-10-19). */
     static final String SELECT = """
             select f.*,
                    (select json_agg(g.tag order by g.tag) from s_meta.field_tag g where g.field_id = f.id)::text as tags_json,
@@ -147,7 +147,7 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                 .thenReturn(field);
     }
 
-    /** Tags et termes du champ : remplacés en entier, termes bornés au locataire. */
+    /** Tags and terms of the field: replaced in full, terms bounded to the tenant. */
     private Mono<Void> writeLinks(Tenant tenant, Field field) {
         Instant now = field.getUpdated() == null ? Instant.now() : field.getUpdated();
         Mono<Void> clear = Flux.just("field_tag", "field_glossary_term")
@@ -208,7 +208,7 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                 .bind("name", idOrName)
                 .bind("id", idOrName)
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.FIELD_NOT_FOUND.getError(idOrName)));
     }
 
@@ -225,9 +225,9 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                         updated = :updated
                         where tenant_id = :tenant_id and table_id = :table_id and id = :id
                         """)
-                // Copie non adaptée de updateTable jusqu'au 2026-10-03 : elle écrivait les valeurs de la
-                // TABLE et visait `id = <id de la table>`, donc ne touchait jamais le champ — et rendait
-                // 200 avec la valeur demandée (WritesAreRealTest). Les valeurs du champ, et on compte.
+                // Unadapted copy of updateTable until 2026-10-03: it wrote the values of the
+                // TABLE and targeted `id = <table id>`, so it never touched the field — and returned
+                // 200 with the requested value (WritesAreRealTest). The values of the field, and we count.
                 .bind("name", field.getName())
                 .bind("description", fromOrEmpty(field.getDescription(), String.class))
                 .bind("metadata", fromOrEmpty(JsonUtils.toJson(this.objectMapper, field.getMetadata(), new TypeReference<>() {

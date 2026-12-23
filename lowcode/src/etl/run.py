@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Démarrage du serveur ASGI (`python -m etl.run` ou `graal-lowcode`)."""
+"""Startup of the ASGI server (`python -m etl.run` or `graal-lowcode`)."""
 
 import logging
 
@@ -10,7 +10,7 @@ from etl.log import configure_logging, logging_config
 
 
 def main() -> None:
-    """Démarre uvicorn sur la configuration de l'environnement."""
+    """Starts uvicorn with the configuration from the environment."""
     configure_logging()
     logger = logging.getLogger(__name__)
     logger.info("API start on %s:%s (%s worker(s))", HOST, PORT, WORKERS)

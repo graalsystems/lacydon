@@ -17,20 +17,20 @@ import java.security.MessageDigest;
 import java.util.Base64;
 
 /**
- * Les identifiants DÉRIVÉS d'un endpoint de serving (F7.4, ADR 0063), jamais stockés :
- * {@code HMAC-SHA256(GRAAL_SECRETS_SALT_KEY, "graal:endpoint:v1:<usage>:<locataire>:<endpoint>")}, en
- * base64url sans remplissage. Deux usages, deux valeurs :
+ * The DERIVED credentials of a serving endpoint (F7.4, ADR 0063), never stored:
+ * {@code HMAC-SHA256(GRAAL_SECRETS_SALT_KEY, "graal:endpoint:v1:<usage>:<tenant>:<endpoint>")}, in
+ * unpadded base64url. Two uses, two values:
  * <ul>
- *   <li>{@link Purpose#SERVE} : l'en-tête {@code Authorization: Bearer …} que le garde Envoy du pod exige,
- *       et que seul graal-api (le relais) présente ;</li>
- *   <li>{@link Purpose#MODEL} : ce que présente l'init {@code fetch-model} pour télécharger LE modèle de
- *       CET endpoint par {@code /serving/<locataire>/<endpoint>/model.zip}.</li>
+ *   <li>{@link Purpose#SERVE}: the {@code Authorization: Bearer …} header that the pod's Envoy guard requires,
+ *       and that only graal-api (the relay) presents;</li>
+ *   <li>{@link Purpose#MODEL}: what the {@code fetch-model} init presents to download THE model of
+ *       THIS endpoint through {@code /serving/<tenant>/<endpoint>/model.zip}.</li>
  * </ul>
  *
- * <p>Comme l'identifiant d'outil d'un espace de travail (ADR 0028), la valeur est lisible dans la spec du
- * Deployment (réservée au SA graal-api) ; elle ne sert qu'avec un accès réseau au pod, que la NetworkPolicy
- * de l'endpoint ferme. Le sel est obligatoire au démarrage (coffre des locataires) : la fonction n'a pas
- * de cas « clé absente ».</p>
+ * <p>Like the tool credential of a workspace (ADR 0028), the value is readable in the spec of the
+ * Deployment (reserved to the graal-api SA); it is only useful with network access to the pod, which the
+ * endpoint's NetworkPolicy closes. The salt is mandatory at startup (tenant vaults): the feature has no
+ * "missing key" case.</p>
  */
 public class EndpointKeys {
 
@@ -48,7 +48,7 @@ public class EndpointKeys {
 
     public String derive(Purpose purpose, String tenantId, String endpointId) {
         if (!enabled()) {
-            throw new IllegalStateException("graal.secrets.salt-key absente : aucun identifiant d'endpoint ne se dérive");
+            throw new IllegalStateException("graal.secrets.salt-key missing: no endpoint identifier can be derived");
         }
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
@@ -61,7 +61,7 @@ public class EndpointKeys {
         }
     }
 
-    /** Comparaison en temps constant ; une valeur absente ne correspond jamais. */
+    /** Constant-time comparison; an absent value never matches. */
     public boolean matches(Purpose purpose, String tenantId, String endpointId, String presented) {
         if (presented == null || presented.isEmpty() || !enabled()) {
             return false;

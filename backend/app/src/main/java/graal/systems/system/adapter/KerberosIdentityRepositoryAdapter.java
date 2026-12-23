@@ -58,7 +58,7 @@ public interface KerberosIdentityRepositoryAdapter {
     /** The identities of the tenant that designate the realm. */
     Mono<Long> countIdentitiesOfRealm(String tenantId, String realmId);
 
-    /** The identities of the tenant that designate the realm, every project (revue K2/K4, mineur 5 : who may move its KDCs). */
+    /** The identities of the tenant that designate the realm, every project (K2/K4 review, minor 5: who may move its KDCs). */
     Flux<KerberosIdentity> findIdentitiesOfRealm(String tenantId, String realmId);
 
     // --- identities ----------------------------------------------------------------------------------------------------
@@ -94,9 +94,9 @@ public interface KerberosIdentityRepositoryAdapter {
     Mono<Boolean> recordObservation(String tenantId, String identityId, int kvno, java.util.List<String> enctypes, java.time.Instant at);
 
     /**
-     * The purge of a DELETED tenant (revue sécurité de #941, n° 3), just before its realms: every connection of the tenant
-     * stops designating an identity, then every identity of the tenant goes — whatever happened to the purge of its
-     * projects. Returns the number of identities removed.
+     * The purge of a DELETED tenant (security review of #941, no. 3), just before its realms: every connection
+     * of the tenant stops designating an identity, then every identity of the tenant goes — whatever happened to
+     * the purge of its projects. Returns the number of identities removed.
      */
     Mono<Long> purgeTenantIdentities(String tenantId);
 }

@@ -4,8 +4,8 @@ import * as React from 'react';
 const MOBILE_BREAKPOINT = 768;
 const QUERY = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`;
 
-// useSyncExternalStore : pas de setState dans un effet (react-hooks/set-state-in-effect),
-// et la valeur est juste dès le premier rendu client.
+// useSyncExternalStore: no setState in an effect (react-hooks/set-state-in-effect),
+// and the value is correct from the first client render.
 function subscribe(onChange: () => void) {
   const mql = window.matchMedia(QUERY);
   mql.addEventListener('change', onChange);

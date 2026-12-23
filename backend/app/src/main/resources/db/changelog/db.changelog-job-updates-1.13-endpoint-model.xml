@@ -5,10 +5,10 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.13-endpoint-model.xml">
 
-    <!-- 2026-10-10, F7.4 (lot L03, ADR 0063) : un endpoint de serving sert une VERSION du registre de
-         modèles (celui de MLflow, ADR 0042) — `model_id` (<projet>.<nom>) et `model_version` — à
-         `replicas` répliques (0 = arrêté). Colonnes NULL-ables : les endpoints d'avant (jamais servis)
-         restent lisibles. Additive. -->
+    <!-- 2026-10-10, F7.4 (lot L03, ADR 0063): a serving endpoint serves a VERSION of the model
+         registry (MLflow's, ADR 0042) — `model_id` (<project>.<name>) and `model_version` — with
+         `replicas` replicas (0 = stopped). NULL-able columns: earlier endpoints (never served)
+         stay readable. Additive. -->
     <changeSet author="graal" id="updates-1.13-endpoint-model-1-columns">
         <preConditions onFail="MARK_RAN">
             <not>

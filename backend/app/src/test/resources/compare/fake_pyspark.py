@@ -1,4 +1,4 @@
-# Un mini pyspark en mémoire pour le test du comparateur (ADR 0105, H8) : juste ce que compare.py appelle.
+# A mini in-memory pyspark for the comparator test (ADR 0105, H8): just what compare.py calls.
 import builtins
 import json
 import os
@@ -49,7 +49,7 @@ def _values(c, rows):
     return [v for v in (c.fn(r) for r in rows) if v is not None]
 
 
-def sum(c):  # noqa: A001 (nom de pyspark)
+def sum(c):  # noqa: A001 (pyspark name)
     c = _col(c)
     return Column(None, "sum", lambda rows: builtins.sum(_values(c, rows)) if _values(c, rows) else None)
 

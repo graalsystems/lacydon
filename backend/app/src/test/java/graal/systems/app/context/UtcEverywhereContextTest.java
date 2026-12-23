@@ -27,8 +27,8 @@ import java.util.TimeZone;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0031, étape 1 (2026-10-03) : les dates ne dépendent plus ni du fuseau de la JVM, ni de celui
- * du serveur.
+ * ADR 0031, step 1 (2026-10-03): dates no longer depend on the time zone of the JVM, nor on that
+ * of the server.
  */
 class UtcEverywhereContextTest extends FullContextTest {
 
@@ -44,20 +44,20 @@ class UtcEverywhereContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("une date relue par l'API reste la même heure UTC, même si la JVM passe en Europe/Paris")
+    @DisplayName("a date read back through the API stays the same UTC time, even if the JVM switches to Europe/Paris")
     void decodingDoesNotDependOnTheJvmZone() {
-        FullContext.sql("update s_system.project set created = '2026-01-15 12:00:00' where id = 'c7-projet-a'");
+        FullContext.sql("update s_system.project set created = '2026-01-15 12:00:00' where id = 'c7-project-a'");
         TimeZone before = TimeZone.getDefault();
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris"));
-            this.client.get().uri("/api/v1/projects/c7-projet-a")
+            this.client.get().uri("/api/v1/projects/c7-project-a")
                     .header("X-Tenant", FullContext.TENANT_A)
                     .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
                     .accept(MediaType.parseMediaType("application/vnd.graal.systems.v1.project+json"))
                     .exchange()
                     .expectStatus().isOk()
                     .expectBody()
-                    // Avant : relue dans le fuseau de la JVM, 11:00Z.
+                    // Before: reread in the JVM time zone, 11:00Z.
                     .jsonPath("$.created").value(created -> assertThat(String.valueOf(created)).startsWith("2026-01-15T12:00"));
         } finally {
             TimeZone.setDefault(before);
@@ -65,16 +65,16 @@ class UtcEverywhereContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un serveur réglé en Europe/Paris : les sessions JDBC et R2DBC de graal-api restent en UTC")
+    @DisplayName("a server set to Europe/Paris: graal-api's JDBC and R2DBC sessions stay in UTC")
     void sessionsAreUtcWhateverTheServer() throws Exception {
         String role = FullContext.queryString("select current_user");
         FullContext.sql("alter role \"" + role + "\" set TimeZone = 'Europe/Paris'");
         TimeZone before = TimeZone.getDefault();
         try {
             assertThat(FullContext.queryString("select array_to_string(setconfig, ',') from pg_db_role_setting s join pg_roles r on r.oid = s.setrole where r.rolname = current_user"))
-                    .as("le rôle impose Europe/Paris aux nouvelles sessions").contains("TimeZone=Europe/Paris");
-            // Les deux pilotes envoient le fuseau de la JVM comme paramètre de session : la JVM passe
-            // aussi en Europe/Paris, sinon le test ne discriminerait rien (mesuré sur main : vert).
+                    .as("the role imposes Europe/Paris on new sessions").contains("TimeZone=Europe/Paris");
+            // Both drivers send the JVM time zone as a session parameter: the JVM also switches
+            // to Europe/Paris, otherwise the test would discriminate nothing (measured on main: green).
             TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris"));
 
             try (Connection jdbc = this.replicaJdbcConnections.open(); ResultSet rs = jdbc.createStatement().executeQuery("show timezone")) {

@@ -6,15 +6,15 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 
- #448 (2026-10-29) : le parallélisme d'un conteneur de run vient de SON type d'instance, pas du nœud.
- os.cpu_count() rend les cœurs du nœud (72 mesurés sur dev pour un G1 à 2 vCPU) ; pyiceberg (un fil par
- fichier décodé), pyarrow, polars, BLAS en déduisaient leur parallélisme, et la mémoire avec. Les variables
- usuelles de ces bibliothèques sont donc posées depuis `cpus` du type d'instance, arrondi au-dessus (≥ 1) ;
- PYTHON_CPU_COUNT corrige os.cpu_count() lui-même (Python ≥ 3.13, ignorée avant).
+ #448 (2026-10-29): the parallelism of a run container comes from ITS instance type, not from the node.
+ os.cpu_count() returns the node's cores (72 measured on dev for a G1 with 2 vCPUs); pyiceberg (one thread per
+ decoded file), pyarrow, polars, BLAS derived their parallelism from it, and memory along with it. The usual
+ variables of these libraries are therefore set from the instance type's `cpus`, rounded up (≥ 1);
+ PYTHON_CPU_COUNT fixes os.cpu_count() itself (Python ≥ 3.13, ignored before).
 
- Posées AVANT les variables de l'utilisateur : la sienne gagne (la dernière occurrence l'emporte).
+ Set BEFORE the user's variables: theirs wins (the last occurrence takes precedence).
 
- Usage : <#import "_cpu-env.ftl" as cpuenv> puis, sous `env:`, <@cpuenv.env pad="            " cpus=…/>
+ Usage: <#import "_cpu-env.ftl" as cpuenv> then, under `env:`, <@cpuenv.env pad="            " cpus=…/>
 -->
 <#macro env pad cpus>
 <#local n = cpus?ceiling>

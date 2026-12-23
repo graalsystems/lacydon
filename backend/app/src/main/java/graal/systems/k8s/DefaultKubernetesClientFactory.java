@@ -55,10 +55,10 @@ import java.util.function.Function;
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
 
-    /** Mode de {@link KubernetesTarget#getMode()} : le ServiceAccount du pod (S6). */
+    /** {@link KubernetesTarget#getMode()} mode: the pod's ServiceAccount (S6). */
     public static final String IN_CLUSTER = "in-cluster";
     public static final String SERVICE_ACCOUNT_DIR = "/var/run/secrets/kubernetes.io/serviceaccount";
-    /** Surcharge du répertoire du ServiceAccount, pour les tests. */
+    /** Override of the ServiceAccount directory, for tests. */
     public static final String SERVICE_ACCOUNT_DIR_PROPERTY = "graal.kubernetes.serviceaccount-dir";
 
     public static final int CLIENT_BUILD_TIMEOUT = 2000;
@@ -67,26 +67,26 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
     public static final int CALL_TIMEOUT = 2000;
 
     /**
-     * Requetes simultanees autorisees vers un apiserver. Borne explicite et CONFIGURABLE : elle se
-     * regle par {@code graal.kubernetes.client.max-concurrent-requests-per-endpoint}, defaut 32,
-     * la valeur que l'ancienne fabrique okhttp imposait via son {@code Dispatcher}. Traduction
-     * exacte dans les deux protocoles : voir {@link KubernetesClientConcurrency}.
+     * Concurrent requests allowed to an apiserver. Explicit and CONFIGURABLE limit: it is set
+     * by {@code graal.kubernetes.client.max-concurrent-requests-per-endpoint}, default 32,
+     * the value that the former okhttp factory imposed via its {@code Dispatcher}. Exact
+     * translation in both protocols: see {@link KubernetesClientConcurrency}.
      */
     @Value("${graal.kubernetes.client.max-concurrent-requests-per-endpoint:"
             + KubernetesClientConcurrency.DEFAULT_MAX_CONCURRENT_REQUESTS_PER_ENDPOINT + "}")
     private int maxConcurrentRequestsPerEndpoint = KubernetesClientConcurrency.DEFAULT_MAX_CONCURRENT_REQUESTS_PER_ENDPOINT;
 
     /**
-     * Connexions WebSocket simultanees (les watches) vers un apiserver. Se regle par
-     * {@code graal.kubernetes.client.max-watch-connections-per-endpoint}, defaut 32.
+     * Concurrent WebSocket connections (the watches) to an apiserver. Set by
+     * {@code graal.kubernetes.client.max-watch-connections-per-endpoint}, default 32.
      */
     @Value("${graal.kubernetes.client.max-watch-connections-per-endpoint:"
             + KubernetesClientConcurrency.DEFAULT_MAX_WATCH_CONNECTIONS_PER_ENDPOINT + "}")
     private int maxWatchConnectionsPerEndpoint = KubernetesClientConcurrency.DEFAULT_MAX_WATCH_CONNECTIONS_PER_ENDPOINT;
 
     /**
-     * {@code graal.k8s.api.requests} : un intercepteur posé sur chaque client construit ici. Par setter
-     * et facultatif : les tests construisent cette fabrique sans argument, et n'enregistrent rien.
+     * {@code graal.k8s.api.requests}: an interceptor set on every client built here. By setter
+     * and optional: tests build this factory with no argument, and record nothing.
      */
     private KubernetesApiMetrics apiMetrics = new KubernetesApiMetrics(null);
 
@@ -96,8 +96,8 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
     }
 
     /**
-     * La politique d'adresse rejouée pour une cible NON FIABLE (2026-10-24). Par setter et facultative :
-     * les tests construisent cette fabrique sans argument (sans liste blanche, DNS réel).
+     * The address policy replayed for an UNTRUSTED target (2026-10-24). By setter and optional:
+     * tests build this factory with no argument (no allow list, real DNS).
      */
     private KubeconfigServerPolicy kubeconfigServerPolicy = KubeconfigServerPolicy.closed();
 
@@ -106,7 +106,7 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
         this.kubeconfigServerPolicy = kubeconfigServerPolicy;
     }
 
-    /** Le Vert.x propre d'un client à adresse épinglée, fermé avec lui. */
+    /** The own Vert.x of a pinned-address client, closed with it. */
     private final java.util.Map<KubernetesClient, io.vertx.core.Vertx> pinnedVertx = new java.util.concurrent.ConcurrentHashMap<>();
 
     void close(KubernetesClient client) {
@@ -127,8 +127,8 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
                 }
                 RemovalCause cause = notification.getCause();
                 if (cause == RemovalCause.REPLACED || cause == RemovalCause.EXPLICIT) {
-                    // Ne devrait plus arriver (création atomique, adopt) : on ferme l'ancien client et son Vert.x.
-                    log.warn("Client Kubernetes remplacé dans le cache ({}) : l'ancien client est fermé", cause.name());
+                    // Should no longer happen (atomic creation, adopt): we close the old client and its Vert.x.
+                    log.warn("Kubernetes client replaced in the cache ({}): the old client is closed", cause.name());
                 } else {
                     log.debug("Closing client due to {}", cause.name());
                 }
@@ -137,22 +137,22 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
             .build();
 
     /**
-     * Contre-revue (E) : les clients des cibles NON FIABLES (clusters de locataires, un Vert.x chacun) ne sont
-     * pas éternels — bornés en nombre et fermés après une heure sans usage, client ET Vert.x. Un watch en cours
-     * sur un client fermé se rouvre avec un client neuf (boucle de RunEventWatcher), qui rejoue la politique.
+     * Counter-review (E): the clients of UNTRUSTED targets (tenant clusters, one Vert.x each) do not
+     * live forever — bounded in number and closed after one hour without use, client AND Vert.x. A watch in
+     * progress on a closed client reopens with a new client (RunEventWatcher loop), which replays the policy.
      */
     final Cache<KubernetesTarget, KubernetesClient> untrustedCache = CacheBuilder.newBuilder()
             .maximumSize(UNTRUSTED_CLIENTS_MAX)
             .expireAfterAccess(Duration.ofHours(1))
             .removalListener((RemovalListener<KubernetesTarget, KubernetesClient>) notification -> {
                 if (notification.getValue() != null) {
-                    log.debug("Fermeture du client d'une cible non fiable ({})", notification.getCause().name());
+                    log.debug("Closing the client of an untrusted target ({})", notification.getCause().name());
                     close(notification.getValue());
                 }
             })
             .build();
 
-    /** Clients de cibles non fiables gardés à la fois. */
+    /** Untrusted-target clients kept at one time. */
     static final int UNTRUSTED_CLIENTS_MAX = 256;
 
     private Cache<KubernetesTarget, KubernetesClient> cacheFor(KubernetesTarget target) {
@@ -187,7 +187,7 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
     @Override
     public Mono<KubernetesClient> getKubernetesClientFromCache(KubernetesTarget target) {
         if (target == null) {
-            // Une infrastructure sans cible (kubeconfig, mode) : 400 nommé, plus un NPE du cache (500), 2026-10-05.
+            // An infrastructure with no target (kubeconfig, mode): explicit 400, no longer a cache NPE (500), 2026-10-05.
             return Mono.error(graal.systems.core.SharedErrorCodes.INFRASTRUCTURE_CONFIGURATION_ERROR.wrapAsException("no Kubernetes target"));
         }
         Cache<KubernetesTarget, KubernetesClient> clients = cacheFor(target);
@@ -196,7 +196,7 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
             if (cached != null) {
                 return Mono.just(cached);
             }
-            // Création atomique : les appels simultanés d'une même cible partagent UNE construction.
+            // Atomic creation: concurrent calls for the same target share ONE construction.
             return this.inflight.computeIfAbsent(target, t -> Mono.defer(() -> {
                         KubernetesClient again = clients.getIfPresent(t);
                         return again != null ? Mono.just(again)
@@ -207,25 +207,25 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
         });
     }
 
-    /** Constructions en cours, une par cible. */
+    /** Constructions in progress, one per target. */
     private final java.util.concurrent.ConcurrentMap<KubernetesTarget, Mono<KubernetesClient>> inflight = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** Garde {@code built} s'il est le premier ; sinon le ferme (client + Vert.x) et rend celui déjà en cache. */
+    /** Keeps {@code built} if it is the first; otherwise closes it (client + Vert.x) and returns the cached one. */
     private KubernetesClient adopt(Cache<KubernetesTarget, KubernetesClient> clients, KubernetesTarget target, KubernetesClient built) {
         KubernetesClient previous = clients.asMap().putIfAbsent(target, built);
         if (previous == null) {
             return built;
         }
-        log.warn("Deux clients Kubernetes construits pour la même cible : le second est fermé");
+        log.warn("Two Kubernetes clients built for the same target: the second one is closed");
         close(built);
         return previous;
     }
 
     /**
-     * Un client NEUF, hors du cache, fermé après usage : la vérification d'une cible qui n'est peut-être
-     * pas encore enregistrée (création, PATCH, {@code POST /infrastructures/{id}/check}) ne doit pas
-     * laisser un client éternel par essai dans le cache. Une erreur de construction (kubeconfig refusé,
-     * mode in-cluster hors d'un pod…) part en erreur du {@link Mono}, jamais en exception levée.
+     * A NEW client, outside the cache, closed after use: the check of a target that may not be
+     * registered yet (creation, PATCH, {@code POST /infrastructures/{id}/check}) must not
+     * leave an eternal client per attempt in the cache. A construction error (refused kubeconfig,
+     * in-cluster mode outside a pod…) goes out as an error of the {@link Mono}, never as a thrown exception.
      */
     @Override
     public <T> Mono<T> usingFreshKubeClient(KubernetesTarget target, Function<KubernetesClient, T> toExecute) {
@@ -255,12 +255,12 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
 //            config.setCaCertData(currentCluster.getCertificateAuthorityData());
 //            config.setDisableHostnameVerification(currentCluster.getInsecureSkipTlsVerify() != null && currentCluster.getInsecureSkipTlsVerify());
 
-                    // ⚠️ `getCurrentContext()` est null pour toute Config qui ne vient PAS d'un
-                    // kubeconfig — donc pour le mode in-cluster, construit à la main. Cette ligne de
-                    // TRACE faisait échouer la création du client par un NullPointerException, rendu
-                    // en 500 `UNKNOWN` au client REST : mesuré le 2026-09-26 sur k3d, `POST
-                    // /jobs/{id}/runs` avec une infrastructure `mode: in-cluster`. Une trace ne doit
-                    // jamais être le point de rupture d'un chemin.
+                    // ⚠️ `getCurrentContext()` is null for any Config that does NOT come from a
+                    // kubeconfig — hence for in-cluster mode, built by hand. This TRACE line
+                    // made client creation fail with a NullPointerException, returned
+                    // as 500 `UNKNOWN` to the REST client: measured on 2026-09-26 on k3d, `POST
+                    // /jobs/{id}/runs` with a `mode: in-cluster` infrastructure. A trace must
+                    // never be the breaking point of a path.
                     log.info("Using k8s {} with context {}", config.getMasterUrl(),
                             config.getCurrentContext() != null ? config.getCurrentContext().getName() : IN_CLUSTER);
 //            config.setTlsVersions(new TlsVersion[]{TlsVersion.TLS_1_2, TlsVersion.TLS_1_3});
@@ -269,18 +269,18 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
                     config.setConnectionTimeout(CONNECTION_TIMEOUT);
                     config.setRequestTimeout(REQUEST_TIMEOUT);
 
-                    // fabric8 8.0.0 : le client HTTP par defaut n'est plus okhttp mais
-                    // kubernetes-httpclient-vertx-5, ramene en scope runtime par
-                    // io.fabric8:kubernetes-client lui-meme.
+                    // fabric8 8.0.0: the default HTTP client is no longer okhttp but
+                    // kubernetes-httpclient-vertx-5, brought back in runtime scope by
+                    // io.fabric8:kubernetes-client itself.
                     //
-                    // On garde une fabrique explicite pour une seule raison : replafonner la
-                    // concurrence vers l'apiserver, qui est partage entre tous les locataires du
-                    // cluster. Le defaut de Vertx5HttpClientBuilder est 8192 par protocole ET 8192
-                    // connexions WebSocket. Tout est dans KubernetesClientConcurrency, y compris
-                    // pourquoi borner http2MaxSize seul ne borne rien.
-                    // Cible NON FIABLE (cluster du locataire, 2026-10-24) : la politique d'adresse est rejouée à
-                    // CHAQUE construction, et le client se connecte à l'adresse validée — un DNS qui change de
-                    // réponse ensuite (rebinding) ne le déplace plus. Le nom vérifié par TLS reste celui de l'URL.
+                    // We keep an explicit factory for one single reason: to cap again the
+                    // concurrency to the apiserver, which is shared between all the tenants of the
+                    // cluster. The Vertx5HttpClientBuilder default is 8192 per protocol AND 8192
+                    // WebSocket connections. Everything is in KubernetesClientConcurrency, including
+                    // why bounding http2MaxSize alone bounds nothing.
+                    // UNTRUSTED target (tenant's cluster, 2026-10-24): the address policy is replayed at
+                    // EACH construction, and the client connects to the validated address — a DNS that changes its
+                    // answer afterwards (rebinding) no longer moves it. The name verified by TLS remains that of the URL.
                     io.vertx.core.Vertx pinned = pinnedVertx(target, config);
                     Vertx5HttpClientFactory clientFactory = pinned == null ? new Vertx5HttpClientFactory() {
                         @Override
@@ -306,7 +306,7 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
                                 .withConfig(config)
                                 .build();
                     } catch (RuntimeException e) {
-                        // Contre-revue (E) : un client qui ne se construit pas ne laisse pas son Vert.x derrière lui.
+                        // Counter-review (E): a client that fails to build does not leave its Vert.x behind.
                         if (pinned != null) {
                             pinned.close();
                         }
@@ -327,8 +327,8 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
     }
 
     /**
-     * Le Vert.x d'un client à adresse épinglée, ou {@code null} pour une cible de confiance (ou in-cluster :
-     * l'apiserver de la plateforme). Refus de la politique : {@link KubeconfigServerPolicy.RefusedServerException}.
+     * The Vert.x of a pinned-address client, or {@code null} for a trusted target (or in-cluster:
+     * the platform's apiserver). Policy refusal: {@link KubeconfigServerPolicy.RefusedServerException}.
      */
     io.vertx.core.Vertx pinnedVertx(KubernetesTarget target, Config config) {
         if (!target.isUntrusted() || !"kubeconfig".equalsIgnoreCase(target.getMode())) {
@@ -338,7 +338,7 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
         return pinnedVertx(pin);
     }
 
-    /** Un Vert.x dont le résolveur lit d'abord {@code <ip> <hôte>} : l'hôte de l'apiserver n'est plus jamais demandé au DNS. */
+    /** A Vert.x whose resolver reads {@code <ip> <host>} first: the apiserver host is never asked of the DNS again. */
     static io.vertx.core.Vertx pinnedVertx(KubeconfigServerPolicy.Pin pin) {
         return io.vertx.core.Vertx.vertx(new io.vertx.core.VertxOptions()
                 .setEventLoopPoolSize(1)
@@ -348,13 +348,13 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
     }
 
     /**
-     * Un apiserver ne redirige jamais légitimement : on ne suit AUCUNE redirection (revue sécurité
-     * du 2026-10-01, N1). fabric8 8.0.0 appelle {@code followAllRedirects()}, que
-     * {@code Vertx5HttpClientBuilder} reporte en {@code setFollowRedirects(true)} AVANT
-     * {@code additionalConfig} ; sans ce réglage, un apiserver permis (device en liste blanche,
-     * infrastructure) qui répond 302 vers le service low-code, Keycloak ou 169.254.169.254 était
-     * suivi sans aucun contrôle d'adresse — et {@code getLog} rendait le corps à l'utilisateur.
-     * Vaut pour TOUS les clients : devices et infrastructures.
+     * An apiserver never legitimately redirects: we follow NO redirection (security review
+     * of 2026-10-01, N1). fabric8 8.0.0 calls {@code followAllRedirects()}, which
+     * {@code Vertx5HttpClientBuilder} carries over as {@code setFollowRedirects(true)} BEFORE
+     * {@code additionalConfig}; without this setting, a permitted apiserver (allow-listed device,
+     * infrastructure) answering 302 to the low-code service, Keycloak or 169.254.169.254 was
+     * followed with no address check at all — and {@code getLog} returned the body to the user.
+     * Applies to ALL clients: devices and infrastructures.
      */
     static void refuseRedirects(WebClientOptions webClientOptions) {
         webClientOptions.setFollowRedirects(false);
@@ -364,12 +364,12 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
         String mode = target.getMode();
         Mono<Config> kubeConfig;
         try {
-            // Modes cloud (gke / aks / eks) retires au S2. La cible produit est
-            // l'auto-hebergement (k3s / kubeconfig / in-cluster), cf. docs/plan-relance.md, et
-            // tous les modules aws-* / azure-* / gcp-* avaient deja ete ecartes a l'import S0
-            // (backend/IMPORT.md SS2.2). Ils tiraient un gros volume de dependances pour du code
-            // mort ; com.microsoft.azure:azure-spring-boot 2.3.5 est en plus un artefact de l'ere
-            // Boot 2.3 qui bloquait la montee vers Boot 4.
+            // Cloud modes (gke / aks / eks) removed in S2. The product target is
+            // self-hosting (k3s / kubeconfig / in-cluster), see docs/relaunch-plan.md, and
+            // all the aws-* / azure-* / gcp-* modules had already been dropped at the S0 import
+            // (backend/IMPORT.md SS2.2). They pulled a large volume of dependencies for dead
+            // code; com.microsoft.azure:azure-spring-boot 2.3.5 is in addition an artifact of the
+            // Boot 2.3 era that blocked the upgrade to Boot 4.
             if ("kubeconfig".equalsIgnoreCase(mode)) {
                 kubeConfig = withStaticKubeconfig(target);
             } else if (IN_CLUSTER.equalsIgnoreCase(mode) || "frompod".equalsIgnoreCase(mode)) {
@@ -425,28 +425,28 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
 //        return kubeconfigContents;
 //    }
     /**
-     * Le client « depuis le pod » — le chemin NOMINAL sur k3d, dev et prod (S6).
+     * The "from the pod" client — the NOMINAL path on k3d, dev and prod (S6).
      *
-     * <p>graal-api tourne dans le cluster avec le ServiceAccount {@code graal-api}, dont le Role
-     * {@code graal-scheduler} est borné à {@code graal-run}. Jusqu'ici la seule façon de lancer un job
-     * était un kubeconfig <em>en base</em> ({@code target.kubeconfig}, mode {@code kubeconfig}) : un
-     * secret de plus à garder, et un jeton qui n'a rien à voir avec celui que le pod porte déjà.
-     * {@code frompod} était commenté ; il est rétabli sous le nom {@code in-cluster}
-     * ({@code frompod} reste accepté).</p>
+     * <p>graal-api runs in the cluster with the {@code graal-api} ServiceAccount, whose Role
+     * {@code graal-scheduler} is limited to {@code graal-run}. Until now the only way to launch a job
+     * was a kubeconfig <em>in the database</em> ({@code target.kubeconfig}, mode {@code kubeconfig}): one
+     * more secret to keep, and a token that has nothing to do with the one the pod already carries.
+     * {@code frompod} was commented out; it is restored under the name {@code in-cluster}
+     * ({@code frompod} is still accepted).</p>
      *
-     * <p>Le jeton est relu à chaque appel ({@code OAuthTokenProvider}) : les jetons liés de
-     * ServiceAccount expirent (1 h) et le kubelet les renouvelle sur disque. Rien n'est lu de
-     * l'environnement de la JVM au-delà de {@code KUBERNETES_SERVICE_HOST/PORT}, et la propriété
-     * {@code kubernetes.auth.tryServiceAccount=false} posée par l'adaptateur n'a aucun effet ici :
-     * la configuration est construite explicitement, jamais devinée.</p>
+     * <p>The token is re-read on each call ({@code OAuthTokenProvider}): bound ServiceAccount
+     * tokens expire (1 h) and the kubelet renews them on disk. Nothing is read from
+     * the JVM environment beyond {@code KUBERNETES_SERVICE_HOST/PORT}, and the
+     * {@code kubernetes.auth.tryServiceAccount=false} property set by the adapter has no effect here:
+     * the configuration is built explicitly, never guessed.</p>
      */
     protected Mono<Config> inCluster() throws IOException {
         Path dir = Paths.get(System.getProperty(SERVICE_ACCOUNT_DIR_PROPERTY, SERVICE_ACCOUNT_DIR));
         String host = System.getenv("KUBERNETES_SERVICE_HOST");
         String port = System.getenv("KUBERNETES_SERVICE_PORT");
         if (host == null || host.isBlank() || port == null || port.isBlank() || !Files.isReadable(dir.resolve("token"))) {
-            throw new IllegalStateException("Mode in-cluster demandé hors d'un pod : KUBERNETES_SERVICE_HOST/PORT absents ou "
-                    + dir.resolve("token") + " illisible");
+            throw new IllegalStateException("In-cluster mode requested outside a pod: KUBERNETES_SERVICE_HOST/PORT missing or "
+                    + dir.resolve("token") + " unreadable");
         }
         String masterUrl = "https://" + (host.contains(":") ? "[" + host + "]" : host) + ":" + port;
         Config config = Config.empty();
@@ -457,7 +457,7 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
             config.setNamespace(readServiceAccountFile(dir.resolve("namespace")));
         }
         config.setTrustCerts(false);
-        log.info("Client Kubernetes in-cluster : {} (ServiceAccount de {})", masterUrl, dir);
+        log.info("In-cluster Kubernetes client: {} (ServiceAccount from {})", masterUrl, dir);
         return Mono.just(config);
     }
 
@@ -469,7 +469,7 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
         }
     }
 
-    /** L'autorité de certification du cluster de graal-api (ca.crt de son ServiceAccount), lue une fois ; vide hors d'un pod. */
+    /** The certificate authority of the graal-api cluster (ca.crt of its ServiceAccount), read once; empty outside a pod. */
     private volatile Optional<String> platformAuthority;
 
     private Optional<String> platformAuthority() {
@@ -487,8 +487,8 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
     }
 
     /**
-     * Mode in-cluster : oui. graal-api hors d'un pod (poste, k3d) : oui, rien à comparer, comme avant. Kubeconfig : même
-     * autorité de certification que le ServiceAccount du pod ({@link PlatformCluster#sameAuthority}).
+     * In-cluster mode: yes. graal-api outside a pod (workstation, k3d): yes, nothing to compare, as before.
+     * Kubeconfig: same certificate authority as the pod's ServiceAccount ({@link PlatformCluster#sameAuthority}).
      */
     @Override
     public boolean isPlatformCluster(KubernetesTarget target) {
@@ -503,14 +503,14 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
             Config config = Config.fromKubeconfig(KubeconfigPolicy.withContext(withStaticKubeconfigAsYaml(target), target.getContext()));
             return PlatformCluster.sameAuthority(platform.get(), config.getCaCertData());
         } catch (Exception e) {
-            log.warn("cible kubeconfig illisible pour comparer son cluster à celui de graal-api : {}", e.getClass().getSimpleName());
+            log.warn("kubeconfig target unreadable, cannot compare its cluster with graal-api's: {}", e.getClass().getSimpleName());
             return false;
         }
     }
 
     protected Mono<Config> withStaticKubeconfig(KubernetesTarget target) throws IOException {
-        // Le contexte nommé par la cible (2026-10-23) : il était ignoré, fabric8 prenait toujours
-        // `current-context`. `default` (la valeur par défaut du champ) garde ce comportement.
+        // The context named by the target (2026-10-23): it was ignored, fabric8 always took
+        // `current-context`. `default` (the field's default value) keeps this behavior.
         String kubeconfigContent = KubeconfigPolicy.withContext(withStaticKubeconfigAsYaml(target), target.getContext());
         Config kubeConfig = Config.fromKubeconfig(kubeconfigContent);
         return Mono.just(kubeConfig);
@@ -518,11 +518,11 @@ public class DefaultKubernetesClientFactory implements KubernetesClientFactory {
 
 
     /**
-     * Le kubeconfig est un contenu YAML en ligne ({@code base64:<yaml>} ou YAML en clair), rien
-     * d'autre. Plus aucune resolution : ni {@code resolveEmbeddedValue} ({@code ${…}}), ni
-     * {@code ResourceLoader} ({@code file:}, {@code http:}, {@code classpath:}) — c'etait une lecture
-     * de fichiers et une SSRF dans graal-api (revue du 2026-09-28, R0.4). Les exec-plugins et les
-     * references a des fichiers locaux sont refuses ici aussi, pour une infrastructure deja en base.
+     * The kubeconfig is inline YAML content ({@code base64:<yaml>} or plain YAML), nothing
+     * else. No more resolution of any kind: neither {@code resolveEmbeddedValue} ({@code ${…}}), nor
+     * {@code ResourceLoader} ({@code file:}, {@code http:}, {@code classpath:}) — it was a file
+     * read and an SSRF inside graal-api (review of 2026-09-28, R0.4). Exec plugins and
+     * references to local files are refused here too, for an infrastructure already in the database.
      */
     protected String withStaticKubeconfigAsYaml(KubernetesTarget target) throws IOException {
         return KubeconfigPolicy.requireAllowed(target.getKubeconfig());

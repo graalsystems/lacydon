@@ -17,11 +17,11 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Sqoop incrémental (ADR 0105, lot H7) : les options de {@link SqoopCommand}, validées avant tout run. */
+/** Incremental Sqoop (ADR 0105, lot H7): the options of {@link SqoopCommand}, validated before any run. */
 class SqoopCommandIncrementalTest {
 
     @Test
-    @DisplayName("append et lastmodified passent ; sans --last-value, graal-api relit celle du dernier run")
+    @DisplayName("append and lastmodified pass; without --last-value, graal-api reads back that of the last run")
     void accepted() {
         List<String> append = SqoopCommand.parse("import --table conso --hive-import --hive-table demo.conso"
                 + " --incremental append --check-column id");
@@ -34,7 +34,7 @@ class SqoopCommandIncrementalTest {
     }
 
     @Test
-    @DisplayName("refus nommés : mode inconnu, colonne absente ou hors forme, fusion en append, options orphelines, autre outil")
+    @DisplayName("explicit refusals: unknown mode, absent or malformed column, merge in append, orphan options, other tool")
     void refused() {
         for (String command : new String[]{
                 "import --table t --target-dir /x --incremental full --check-column id",
@@ -45,7 +45,7 @@ class SqoopCommandIncrementalTest {
                 "import --table t --target-dir /x --last-value 3",
                 "export --table t --export-dir /x --incremental append --check-column id"}) {
             assertThatThrownBy(() -> SqoopCommand.parse(command)).as(command).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("command :");
+                    .hasMessageContaining("command:");
         }
     }
 }

@@ -30,7 +30,7 @@ public class ApprovalStepExecutor implements StepExecutor {
         if (message != null) {
             state.put("message", message);
         }
-        // Les approbateurs sont FIGÉS au démarrage : modifier le workflow pendant l'attente ne change pas qui décide.
+        // The approvers are FROZEN at start: changing the workflow during the wait does not change who decides.
         state.put("approvers", task.getApprovers() == null ? List.of() : List.copyOf(task.getApprovers()));
         state.put("forbid_self_approval", Boolean.TRUE.equals(task.getForbidSelfApproval()));
         return Mono.just(new StepResult.Pending(state, message == null || message.isBlank() ? "waiting for approval"

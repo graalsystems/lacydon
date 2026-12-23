@@ -7,14 +7,14 @@ import { fakeDirectory, startFakeApi } from '../src/testing/serve-fake-api.ts';
 import { startHttp, type HttpServerHandle } from '../src/transport/http.ts';
 
 /**
- * Deux preuves sur le transport HTTP, hors boucle locale (`Host` public, `GRAAL_MCP_REQUIRE_BEARER=1`) :
+ * Two proofs on the HTTP transport, outside local loopback (public `Host`, `GRAAL_MCP_REQUIRE_BEARER=1`):
  *
- * 1. un jeton `client_credentials` d'une Application (`azp` = son client, jamais `graal-ui`) ouvre la
- *    session sur `/t/<tenant>/mcp` ET sur `/mcp`, et un appel d'outil d'écriture réussit sous ce jeton ;
- * 2. un `traceparent` W3C entrant valide est repris et propagé tel quel vers graal-api ; absent ou invalide,
- *    une trace neuve est tirée comme avant.
+ * 1. a `client_credentials` token of an Application (`azp` = its client, never `graal-ui`) opens the
+ *    session on `/t/<tenant>/mcp` AND on `/mcp`, and a write tool call succeeds under that token;
+ * 2. a valid incoming W3C `traceparent` is reused and propagated as is to graal-api; absent or invalid,
+ *    a fresh trace is drawn as before.
  *
- * Limite : le faux ne vérifie pas la signature du jeton ; c'est graal-api qui le fait (invariant 1).
+ * Limit: the fake does not verify the token's signature; graal-api does (invariant 1).
  */
 
 const PUBLIC = 'https://mcp.graal.systems';
@@ -36,7 +36,7 @@ beforeAll(async () => {
       GRAAL_MCP_PUBLIC_URL: PUBLIC,
       GRAAL_MCP_REQUIRE_BEARER: '1',
       GRAAL_MCP_TENANTS: JSON.stringify([
-        { tenant: TENANT, realm: TENANT, clientId: 'agent-mcp', clientSecret: 'secret-de-test-non-reel' },
+        { tenant: TENANT, realm: TENANT, clientId: 'agent-mcp', clientSecret: 'not-a-real-test-secret' },
       ]),
     } as NodeJS.ProcessEnv),
   );
@@ -88,7 +88,7 @@ const callTool = (name: string, args: Record<string, unknown>) => ({
   params: { name, arguments: args },
 });
 
-/** Le résultat d'outil d'une réponse MCP (JSON direct ou flux SSE `data: {…}`). */
+/** The tool result of an MCP response (direct JSON or SSE stream `data: {…}`). */
 function toolPayload(text: string): { isError?: boolean; payload: Record<string, unknown> } {
   const line = text.startsWith('{')
     ? text
@@ -97,12 +97,12 @@ function toolPayload(text: string): { isError?: boolean; payload: Record<string,
   return { isError: result.isError ?? false, payload: JSON.parse(result.content[0]?.text ?? '{}') };
 }
 
-// Un jeton d'Application : `azp` = son client (≠ graal-ui), pas de revendication `user`.
-const applicationToken = () => fakeToken(api.url, TENANT, 'application-projet-limite');
+// An Application token: `azp` = its client (≠ graal-ui), no `user` claim.
+const applicationToken = () => fakeToken(api.url, TENANT, 'project-limited-app');
 
-describe('jeton client_credentials d’une Application sur le transport HTTP public', () => {
+describe('client_credentials token of an Application on the public HTTP transport', () => {
   for (const path of [`/t/${TENANT}/mcp`, '/mcp']) {
-    it(`${path} : accepté, et une écriture (run_job) passe sous ce jeton`, async () => {
+    it(`${path}: accepted, and a write (run_job) goes through under this token`, async () => {
       const headers = { authorization: `Bearer ${applicationToken()}` };
       const read = await post(path, headers, callTool('list_projects', {}));
       expect(read.status).toBe(200);
@@ -120,7 +120,7 @@ describe('jeton client_credentials d’une Application sur le transport HTTP pub
     });
   }
 
-  it('sans jeton, REQUIRE_BEARER refuse (401) : le mode Application est coupé', async () => {
+  it('without a token, REQUIRE_BEARER refuses (401): Application mode is off', async () => {
     const r = await post(`/t/${TENANT}/mcp`, {}, callTool('list_projects', {}));
     expect(r.status).toBe(401);
   });
@@ -132,7 +132,7 @@ describe('traceparent W3C entrant', () => {
     ...(traceparent === undefined ? {} : { traceparent }),
   });
 
-  it('valide : repris tel quel sur toutes les requêtes vers graal-api', async () => {
+  it('valid: passed on as is on all requests to graal-api', async () => {
     const inbound = `00-${TRACE_ID}-${SPAN_ID}-01`;
     const r = await post(`/t/${TENANT}/mcp`, headers(inbound), callTool('list_projects', {}));
     expect(toolPayload(r.text).isError).toBe(false);
@@ -140,19 +140,19 @@ describe('traceparent W3C entrant', () => {
     expect(new Set(fake.traceparents())).toEqual(new Set([inbound]));
   });
 
-  it('drapeaux non échantillonnés conservés (00)', async () => {
+  it('non-sampled flags kept (00)', async () => {
     const inbound = `00-${TRACE_ID}-${SPAN_ID}-00`;
     await post('/mcp', headers(inbound), callTool('list_projects', {}));
     expect(new Set(fake.traceparents())).toEqual(new Set([inbound]));
   });
 
   it.each([
-    ['invalide', 'pas-un-traceparent'],
-    ['en majuscules', `00-${TRACE_ID.toUpperCase()}-${SPAN_ID}-01`],
+    ['invalid', 'not-a-traceparent'],
+    ['in uppercase', `00-${TRACE_ID.toUpperCase()}-${SPAN_ID}-01`],
     ['trace-id nul', `00-${'0'.repeat(32)}-${SPAN_ID}-01`],
     ['parent-id nul', `00-${TRACE_ID}-${'0'.repeat(16)}-01`],
-    ['répété (deux valeurs)', `00-${TRACE_ID}-${SPAN_ID}-01, 00-${TRACE_ID}-${SPAN_ID}-01`],
-  ])('%s : ignoré, une trace neuve est tirée', async (_label, value) => {
+    ['repeated (two values)', `00-${TRACE_ID}-${SPAN_ID}-01, 00-${TRACE_ID}-${SPAN_ID}-01`],
+  ])('%s: ignored, a new trace is drawn', async (_label, value) => {
     const r = await post('/mcp', headers(value), callTool('list_projects', {}));
     expect(toolPayload(r.text).isError).toBe(false);
     const seen = new Set(fake.traceparents());
@@ -162,7 +162,7 @@ describe('traceparent W3C entrant', () => {
     expect(only).not.toContain(TRACE_ID);
   });
 
-  it('absent : une trace neuve, comme avant', async () => {
+  it('absent: a new trace, as before', async () => {
     await post('/mcp', headers(), callTool('list_projects', {}));
     const seen = new Set(fake.traceparents());
     expect(seen.size).toBe(1);

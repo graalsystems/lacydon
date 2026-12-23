@@ -5,7 +5,7 @@ import { RuntimeVersionCreatePage } from '@/features/admin/runtimes/runtime-page
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Nouvelle version d'un runtime de l'organisation : ses paquets pip épinglés (ADR 0097). */
+/** New version of a runtime of the organization: its pinned pip packages (ADR 0097). */
 export const Route = createFileRoute('/$tenant/runtimes/$runtimeId/versions/new')({
   component: NewRuntimeVersionRoute,
 });

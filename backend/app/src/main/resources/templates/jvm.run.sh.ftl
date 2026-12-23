@@ -6,19 +6,19 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Pod JVM générique (registre §0, lot L04 ; JvmRuntimeMode) : spring-batch, spring-cloud-data-flow et
-     akka-data-pipeline (Apache Pekko) dans l'image `jvm`, beam dans `beam-java` (DirectRunner dans le
-     pod, ou FlinkRunner sur le cluster standalone du run). Sans classe principale : `java -jar` (le
-     Main-Class du manifeste, le cas d'un jar Spring Boot). Classe, propriétés, chemins et paramètres :
-     un mot inerte chacun (`shq`, SEC-5). -->
+<#-- Generic JVM pod (registry §0, lot L04; JvmRuntimeMode): spring-batch, spring-cloud-data-flow and
+     akka-data-pipeline (Apache Pekko) in the `jvm` image, beam in `beam-java` (DirectRunner in the
+     pod, or FlinkRunner on the run's standalone cluster). Without a main class: `java -jar` (the
+     manifest Main-Class, the case of a Spring Boot jar). Class, properties, paths and parameters:
+     one inert word each (`shq`, SEC-5). -->
 <#assign jr = jvmRuntime>
 #!/bin/bash
 <#include "debug.sh.ftl">
 <#include "jvm.prelude.sh.ftl">
-<#-- ADR 0114, K1 (2026-11-23) : le client Hadoop du programme (son jar, ou Beam) lit sa méthode d'authentification dans le
-     core-site.xml du CLASSPATH (UGI) et Beam son HADOOP_CONF_DIR : le dossier kerbérisé du run va aux deux, APRÈS les
-     jars (un core-site.xml du jar de l'utilisateur l'emporte). Sans main_class_name, `java -jar` ignorerait le classpath :
-     refusé au lancement (400, KerberosConnections#requireHadoopClient). -->
+<#-- ADR 0114, K1 (2026-11-23): the program's Hadoop client (its jar, or Beam) reads its authentication method from the
+     core-site.xml of the CLASSPATH (UGI), and Beam from its HADOOP_CONF_DIR: the run's kerberized directory goes to
+     both, AFTER the jars (a core-site.xml in the user's jar takes precedence). Without main_class_name, `java -jar`
+     would ignore the classpath: rejected at launch (400, KerberosConnections#requireHadoopClient). -->
 <#include "kerberos.hadoop.sh.ftl">
 CP=${shq("/workspace/" + main_file.name)}
 <#list (libraries![]) as library>

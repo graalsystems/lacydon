@@ -70,8 +70,8 @@
     </changeSet>
 
     <!-- Add missing value for infrastructure -->
-    <!-- S0 : identifiants S3 remplacés par des paramètres Liquibase ${S3_ACCESS_KEY_ID} / ${S3_SECRET_ACCESS_KEY}
-         (à fournir via spring.liquibase.parameters.* ; voir backend/ENV.md). -->
+    <!-- S0: S3 credentials replaced by Liquibase parameters ${S3_ACCESS_KEY_ID} / ${S3_SECRET_ACCESS_KEY}
+         (to be provided through spring.liquibase.parameters.*; see backend/ENV.md). -->
     <changeSet author="Vincent DEVILLERS" id="updates-1.0-infrastructure-2-value-default">
         <update tableName="infrastructure">
             <column name="metadata"

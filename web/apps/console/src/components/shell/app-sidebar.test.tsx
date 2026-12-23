@@ -19,7 +19,7 @@ const css = (parent: string) =>
     },
   );
 
-/** jsdom ne charge pas les feuilles de style : la feuille du thème « charge » aussitôt ajoutée. */
+/** jsdom does not load stylesheets: the theme sheet "loads" as soon as it is added. */
 function stylesheetsLoad() {
   const observer = new MutationObserver((records) => {
     for (const record of records)
@@ -31,7 +31,7 @@ function stylesheetsLoad() {
   return () => observer.disconnect();
 }
 
-/** Le thème d'exemple servi sur /theme, dont `theme.css` dit hériter de `parent`. */
+/** The example theme served on /theme, whose `theme.css` says it inherits from `parent`. */
 async function deployTheme(parent: string) {
   vi.spyOn(globalThis, 'fetch').mockImplementation((input) =>
     Promise.resolve(
@@ -63,10 +63,10 @@ function renderSidebar() {
   return screen.getByTestId('sidebar-project');
 }
 
-describe('barre latérale : bloc du projet ouvert', () => {
+describe('sidebar: open project block', () => {
   let stop = () => undefined as void;
   beforeEach(() => {
-    // jsdom n'a pas matchMedia (lu par SidebarProvider pour le mode mobile) : un écran large.
+    // jsdom has no matchMedia (read by SidebarProvider for mobile mode): a wide screen.
     vi.stubGlobal(
       'matchMedia',
       (query: string) =>
@@ -89,14 +89,14 @@ describe('barre latérale : bloc du projet ouvert', () => {
     vi.unstubAllGlobals();
   });
 
-  it('sans thème de déploiement (graal-night) : teinté de l’accent et bordé `signal`', () => {
+  it('without a deployment theme (graal-night): tinted with the accent and bordered with `signal`', () => {
     const frame = renderSidebar();
     expect(frame.dataset['projectFrame']).toBe('accent');
     expect(frame.className).toContain('border-signal');
     expect(screen.getByTestId('sidebar-project-caption').className).toContain('text-signal-text');
   });
 
-  it('console « plate » (thème qui hérite de graal, Diametral) : fond et bordure neutres, libellé sans accent', async () => {
+  it('“flat” console (a theme inheriting from graal, Diametral): neutral background and border, label without accent', async () => {
     await deployTheme('graal');
     const frame = renderSidebar();
     expect(frame.dataset['projectFrame']).toBe('neutral');
@@ -106,7 +106,7 @@ describe('barre latérale : bloc du projet ouvert', () => {
     expect(screen.getByTestId('sidebar-project-caption').className).not.toContain('text-signal-text');
   });
 
-  it('un thème qui hérite de graal-night garde le bloc teinté', async () => {
+  it('a theme inheriting from graal-night keeps the tinted block', async () => {
     await deployTheme('graal-night');
     expect(renderSidebar().dataset['projectFrame']).toBe('accent');
   });

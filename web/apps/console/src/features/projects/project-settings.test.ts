@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { ContractProject } from '@/api/contract';
 import { projectSettingsSchema, projectSettingsValues, toProjectSettingsPayload } from './project-settings';
 
-/** Une couleur de l'ANCIENNE console (donnée stockée dans `badge`), pas une couleur d'interface. */
+/** A color of the OLD console (data stored in `badge`), not an interface color. */
 const legacyColor = (digits: string) => `#${digits}`;
 
 const project: ContractProject = {
@@ -13,29 +13,29 @@ const project: ContractProject = {
   description: 'Consommation régionale.',
   owner: 'Camille Martin',
   badge: 'primary',
-  labels: { domaine: 'energie' },
+  labels: { domain: 'energie' },
 };
 
 const patchFor = (values: Record<string, unknown>) =>
   toJsonPatch(project, toProjectSettingsPayload(project, { ...projectSettingsValues(project), ...values }));
 
-describe('réglages du projet', () => {
-  it('rouvert sans modification : aucun patch', () => {
+describe('project settings', () => {
+  it('reopened without changes: no patch', () => {
     expect(patchFor({})).toEqual([]);
   });
 
-  it('renommer et changer les étiquettes : des remplacements ciblés, le repère n’est pas touché', () => {
-    const operations = patchFor({ name: 'conso-v2', labels: { domaine: 'energie', criticite: 'haute' } });
+  it('rename and change labels: targeted replacements, the marker is not touched', () => {
+    const operations = patchFor({ name: 'conso-v2', labels: { domain: 'energie', criticite: 'high' } });
     expect(operations).toEqual(
       expect.arrayContaining([
         { op: 'replace', path: '/name', value: 'conso-v2' },
-        { op: 'add', path: '/labels/criticite', value: 'haute' },
+        { op: 'add', path: '/labels/criticite', value: 'high' },
       ]),
     );
     expect(operations.some((operation) => operation.path === '/badge')).toBe(false);
   });
 
-  it('vider la description et les étiquettes les retire', () => {
+  it('emptying the description and labels removes them', () => {
     const operations = patchFor({ description: '  ', labels: {} });
     expect(operations).toEqual(
       expect.arrayContaining([
@@ -45,7 +45,7 @@ describe('réglages du projet', () => {
     );
   });
 
-  it('un repère hérité de l’ancienne console (#hex) reste tel quel, même en renommant le projet', () => {
+  it('a marker inherited from the old console (#hex) stays as is, even when renaming the project', () => {
     const legacy = { ...project, badge: legacyColor('1a2b3c') };
     const values = projectSettingsValues(legacy);
     expect(toJsonPatch(legacy, toProjectSettingsPayload(legacy, values))).toEqual([]);
@@ -54,7 +54,7 @@ describe('réglages du projet', () => {
     ]);
   });
 
-  it('le schéma refuse un nom hors format et des étiquettes illisibles', () => {
+  it('the schema refuses a badly formatted name and unreadable labels', () => {
     const schema = projectSettingsSchema();
     const valid = projectSettingsValues(project);
     expect(schema.safeParse(valid).success).toBe(true);

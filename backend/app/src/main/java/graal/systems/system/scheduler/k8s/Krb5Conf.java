@@ -16,65 +16,71 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Le {@code krb5.conf} d'un run, TOUJOURS rendu par le serveur à partir de ce modèle structuré, jamais d'un texte fourni
- * (ADR 0114, décision 2, lot K1). Ce qu'il impose, pour une connexion {@code kerberos_managed} comme pour une keytab du
- * coffre ({@code kerberos_principal}) :
+ * The {@code krb5.conf} of a run, ALWAYS rendered by the server from this structured model, never from a
+ * supplied text (ADR 0114, decision 2, lot K1). What it imposes, for a {@code kerberos_managed} connection as
+ * for a vault keytab ({@code kerberos_principal}):
  *
  * <ul>
- *   <li>AES seul côté client : {@code permitted_enctypes}, {@code default_tkt_enctypes} et {@code default_tgs_enctypes} =
- *       {@value #AES} — RC4 et DES ne sont ni demandés ni acceptés (depuis le 2026-04-14, AD ne délivre plus que de l'AES
- *       par défaut, CVE-2026-20833) ;</li>
- *   <li>TCP seul ({@code udp_preference_limit = 1} : MIT 1.21.3 refuse le préfixe {@code tcp/} d'un {@code kdc}, et
- *       l'egress du run n'ouvre que TCP), ni DNS ({@code dns_lookup_kdc}, {@code dns_lookup_realm}) ni résolution inverse
- *       ({@code rdns}) ;</li>
- *   <li>aucune compensation d'horloge ({@code kdc_timesync = 0}, banc K0 du 2026-11-26) : MIT 1.21.3 recale sinon son
- *       horloge sur l'heure d'une erreur {@code KRB_AP_ERR_SKEW} (non authentifiée) du KDC, son {@code kinit} réussit, et
- *       c'est le client Java du run (Hadoop, Spark, Flink, Kafka), qui ne lit pas ce décalage, qui échoue ensuite sans raison
- *       nommée (JDK 11 contre Samba AD 4.20.6 décalé de 2 h : « Empty nameStrings not allowed » à la demande d'un ticket de
- *       service). Sans compensation, le {@code kinit} de la plateforme échoue lui-même : {@code KERBEROS_CLOCK_SKEW} ;</li>
- *   <li>{@code [domain_realm]} : les hôtes DÉCLARÉS des connexions kerbérisées dont le principal de service est d'un
- *       realm rendu, puis (lot K2) les hôtes et suffixes ({@code .acme.fr}, motif {@link #SUFFIX}) que déclarent ces
- *       realms — les clients Java ne prennent sinon que {@code default_realm} (banc KG3 : « Server not found in Kerberos
- *       database » sans lui) ;</li>
- *   <li>{@code [capaths]} : ceux du realm de l'identité (lot K2 : un run sous une keytab de l'AD vers un service du realm
- *       géré, à travers la confiance KG3) ;</li>
- *   <li>{@code [realms]} : le realm de l'identité et (lot K2) ceux des principaux de service cités, résolus par
- *       (locataire, nom) ; les types de chiffrement et {@code renew_lifetime} sont ceux du realm de l'identité ;</li>
- *   <li>une seule section {@code [realms]}, où chaque realm n'apparaît qu'une fois (le JDK ne garde qu'UNE section
- *       {@code [realms]} quand elle se répète : il faut fusionner, jamais ajouter à la suite).</li>
+ *   <li>AES only on the client side: {@code permitted_enctypes}, {@code default_tkt_enctypes} and
+ *       {@code default_tgs_enctypes} =
+ *       {@value #AES} — RC4 and DES are neither requested nor accepted (since 2026-04-14, AD only issues AES
+ *       by default, CVE-2026-20833);</li>
+ *   <li>TCP only ({@code udp_preference_limit = 1}: MIT 1.21.3 refuses the {@code tcp/} prefix of a {@code
+ *   kdc}, and
+ *       the run's egress only opens TCP), neither DNS ({@code dns_lookup_kdc}, {@code dns_lookup_realm}) nor
+ *       reverse resolution ({@code rdns});</li>
+ *   <li>no clock skew compensation ({@code kdc_timesync = 0}, K0 bench of 2026-11-26): otherwise MIT 1.21.3
+ *   resets its
+ *       clock to the time of a {@code KRB_AP_ERR_SKEW} error (unauthenticated) from the KDC, its {@code
+ *       kinit} succeeds, and it is the run's Java client (Hadoop, Spark, Flink, Kafka), which does not read
+ *       this offset, that then fails without a named reason (JDK 11 against Samba AD 4.20.6 skewed by 2 h:
+ *       "Empty nameStrings not allowed" when requesting a service ticket). Without compensation, the
+ *       platform's {@code kinit} fails itself: {@code KERBEROS_CLOCK_SKEW};</li>
+ *   <li>{@code [domain_realm]}: the DECLARED hosts of Kerberized connections whose service principal is in a
+ *       rendered realm, then (lot K2) the hosts and suffixes ({@code .acme.fr}, pattern {@link #SUFFIX})
+ *       declared by these realms — otherwise Java clients only take {@code default_realm} (KG3 bench: "Server
+ *       not found in Kerberos database" without it);</li>
+ *   <li>{@code [capaths]}: those of the identity's realm (lot K2: a run under an AD keytab towards a service
+ *   of the
+ *       managed realm, through the KG3 trust);</li>
+ *   <li>{@code [realms]}: the identity's realm and (lot K2) those of the cited service principals, resolved by
+ *       (tenant, name); the encryption types and {@code renew_lifetime} are those of the identity's realm;</li>
+ *   <li>a single {@code [realms]} section, where each realm appears only once (the JDK keeps only ONE
+ *       {@code [realms]} section when it is repeated: they must be merged, never appended).</li>
  * </ul>
  *
- * <p>Chaque valeur est contrôlée ici, même venue d'une connexion déjà validée : un retour à la ligne ou une accolade
- * dans un realm, un hôte ou un KDC ajouterait une directive au fichier.</p>
+ * <p>Every value is checked here, even coming from an already validated connection: a line break or a brace
+ * in a realm, a host or a KDC would add a directive to the file.</p>
  *
- * @param defaultRealm   le realm de l'identité du run
- * @param realms         chaque realm et ses KDC ({@code hôte[:port]}), dans l'ordre
- * @param domainRealm    hôte exact → realm (minuscules), dans l'ordre
- * @param capaths        realm du client → (realm du service → realm intermédiaire ou {@code .})
- * @param ticketLifetime la durée demandée du ticket ({@code ticket_lifetime}) ; {@code null} : celle du KDC
- * @param enctypes       les types de chiffrement du client (ceux du realm de l'identité, lot K2) ; vide : {@value #AES}.
- *                       AES seul ({@link #ALLOWED_ENCTYPES}), jamais RC4 ni DES
- * @param renewLifetime  {@code renew_lifetime} (celle du realm de l'identité, lot K2) ; {@code null} : absent
+ * @param defaultRealm   the realm of the run's identity
+ * @param realms         each realm and its KDCs ({@code host[:port]}), in order
+ * @param domainRealm    exact host → realm (lowercase), in order
+ * @param capaths        client realm → (service realm → intermediate realm or {@code .})
+ * @param ticketLifetime the requested ticket lifetime ({@code ticket_lifetime}); {@code null}: the KDC's
+ * @param enctypes       the client's encryption types (those of the identity's realm, lot K2); empty: {@value
+ * #AES}.
+ *                       AES only ({@link #ALLOWED_ENCTYPES}), never RC4 or DES
+ * @param renewLifetime  {@code renew_lifetime} (that of the identity's realm, lot K2); {@code null}: absent
  */
 public record Krb5Conf(String defaultRealm, Map<String, List<String>> realms, Map<String, String> domainRealm,
                        Map<String, Map<String, String>> capaths, Duration ticketLifetime, List<String> enctypes,
                        Duration renewLifetime) {
 
-    /** Les deux seuls types de chiffrement du client (dans cet ordre de préférence). */
+    /** The only two client encryption types (in this order of preference). */
     public static final String AES = "aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96";
 
-    /** Les seuls types de chiffrement qu'un {@code krb5.conf} de run peut demander (ceux d'un realm déclaré, ADR 0114). */
+    /** The only encryption types a run's {@code krb5.conf} may request (those of a declared realm, ADR 0114). */
     public static final List<String> ALLOWED_ENCTYPES = List.of("aes256-cts-hmac-sha1-96", "aes128-cts-hmac-sha1-96",
             "aes256-cts-hmac-sha384-192", "aes128-cts-hmac-sha256-128");
 
-    /** Un suffixe DNS de {@code [domain_realm]} ({@code .acme.fr}), en minuscules (lot K2 : un realm déclaré en porte). */
+    /** A DNS suffix of {@code [domain_realm]} ({@code .acme.fr}), in lowercase (lot K2: a declared realm carries some). */
     static final Pattern SUFFIX = Pattern.compile("^\\.[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$");
 
-    /** Un realm : la règle des principaux de {@code DataConnections} (lettres, chiffres, points, tirets). */
+    /** A realm: the rule of the principals of {@code DataConnections} (letters, digits, dots, hyphens). */
     static final Pattern REALM = Pattern.compile("^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,252}[A-Za-z0-9])?$");
-    /** Un hôte de {@code [domain_realm]} : un nom DNS ou une adresse IPv4, en minuscules. */
+    /** A {@code [domain_realm]} host: a DNS name or an IPv4 address, in lowercase. */
     static final Pattern HOST = Pattern.compile("^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$");
-    /** Un KDC : {@code hôte[:port]}, ou {@code [IPv6][:port]}. */
+    /** A KDC: {@code host[:port]}, or {@code [IPv6][:port]}. */
     static final Pattern KDC = Pattern.compile("^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\\[[0-9A-Fa-f:.]{2,45}])(?::[1-9][0-9]{0,4})?$");
 
     public Krb5Conf {
@@ -83,25 +89,25 @@ public record Krb5Conf(String defaultRealm, Map<String, List<String>> realms, Ma
         domainRealm = domainRealm == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(domainRealm));
         capaths = capaths == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(capaths));
         if (!realms.containsKey(defaultRealm)) {
-            throw new IllegalArgumentException("krb5.conf : le realm par défaut n'a pas de KDC");
+            throw new IllegalArgumentException("krb5.conf: the default realm has no KDC");
         }
         realms.forEach((realm, kdcs) -> {
             check(REALM, realm, "realm");
             if (kdcs.isEmpty()) {
-                throw new IllegalArgumentException("krb5.conf : realm sans KDC");
+                throw new IllegalArgumentException("krb5.conf: realm without a KDC");
             }
             kdcs.forEach(k -> check(KDC, k, "kdc"));
         });
         domainRealm.forEach((host, realm) -> {
-            check(host.startsWith(".") ? SUFFIX : HOST, host, "hôte");
+            check(host.startsWith(".") ? SUFFIX : HOST, host, "host");
             check(REALM, realm, "realm");
         });
         enctypes = enctypes == null || enctypes.isEmpty() ? null : List.copyOf(enctypes);
         if (enctypes != null && !ALLOWED_ENCTYPES.containsAll(enctypes)) {
-            throw new IllegalArgumentException("krb5.conf : type de chiffrement refusé (AES seul)");
+            throw new IllegalArgumentException("krb5.conf: encryption type refused (AES only)");
         }
         if (renewLifetime != null && (renewLifetime.isNegative() || renewLifetime.toSeconds() < 60)) {
-            throw new IllegalArgumentException("krb5.conf : renew_lifetime d'au moins 60 s");
+            throw new IllegalArgumentException("krb5.conf: renew_lifetime of at least 60 s");
         }
         capaths.forEach((client, paths) -> {
             check(REALM, client, "realm");
@@ -113,17 +119,17 @@ public record Krb5Conf(String defaultRealm, Map<String, List<String>> realms, Ma
             });
         });
         if (ticketLifetime != null && (ticketLifetime.isNegative() || ticketLifetime.toSeconds() < 60)) {
-            throw new IllegalArgumentException("krb5.conf : ticket_lifetime d'au moins 60 s");
+            throw new IllegalArgumentException("krb5.conf: ticket_lifetime of at least 60 s");
         }
     }
 
-    /** Sans types de chiffrement ni {@code renew_lifetime} (AES par défaut) : la forme du lot K1. */
+    /** Without encryption types or {@code renew_lifetime} (AES by default): the lot K1 form. */
     public Krb5Conf(String defaultRealm, Map<String, List<String>> realms, Map<String, String> domainRealm,
                     Map<String, Map<String, String>> capaths, Duration ticketLifetime) {
         this(defaultRealm, realms, domainRealm, capaths, ticketLifetime, null, null);
     }
 
-    /** Un seul realm, ses KDC, rien d'autre. */
+    /** A single realm, its KDCs, nothing else. */
     public static Krb5Conf of(String realm, List<String> kdcs) {
         return new Krb5Conf(realm, Map.of(realm, kdcs), null, null, null);
     }
@@ -136,29 +142,29 @@ public record Krb5Conf(String defaultRealm, Map<String, List<String>> realms, Ma
         return new Krb5Conf(this.defaultRealm, this.realms, this.domainRealm, this.capaths, lifetime, this.enctypes, this.renewLifetime);
     }
 
-    /** Lot K2 : les autres realms rendus (ceux des principaux de service), après celui de l'identité ; un realm déjà là reste. */
+    /** Lot K2: the other rendered realms (those of the service principals), after the identity's; a realm already there stays. */
     public Krb5Conf withRealms(Map<String, List<String>> more) {
         Map<String, List<String>> all = new LinkedHashMap<>(this.realms);
         (more == null ? Map.<String, List<String>>of() : more).forEach(all::putIfAbsent);
         return new Krb5Conf(this.defaultRealm, all, this.domainRealm, this.capaths, this.ticketLifetime, this.enctypes, this.renewLifetime);
     }
 
-    /** Lot K2 : {@code [capaths]} du realm de l'identité. */
+    /** Lot K2: {@code [capaths]} of the identity's realm. */
     public Krb5Conf withCapaths(Map<String, Map<String, String>> paths) {
         return new Krb5Conf(this.defaultRealm, this.realms, this.domainRealm, paths, this.ticketLifetime, this.enctypes, this.renewLifetime);
     }
 
-    /** Lot K2 : les types de chiffrement et {@code renew_lifetime} du realm de l'identité. */
+    /** Lot K2: the encryption types and {@code renew_lifetime} of the identity's realm. */
     public Krb5Conf withEnctypes(List<String> types, Duration renew) {
         return new Krb5Conf(this.defaultRealm, this.realms, this.domainRealm, this.capaths, this.ticketLifetime, types, renew);
     }
 
-    /** Les types de chiffrement rendus, dans l'ordre de préférence. */
+    /** The rendered encryption types, in order of preference. */
     public String enctypeList() {
         return this.enctypes == null ? AES : String.join(" ", this.enctypes);
     }
 
-    /** Le fichier. Sections dans l'ordre de MIT ; {@code [domain_realm]} et {@code [capaths]} absents s'ils sont vides. */
+    /** The file. Sections in MIT order; {@code [domain_realm]} and {@code [capaths]} absent if empty. */
     public String render() {
         StringBuilder conf = new StringBuilder()
                 .append("[libdefaults]\n")
@@ -201,7 +207,7 @@ public record Krb5Conf(String defaultRealm, Map<String, List<String>> realms, Ma
 
     private static Map<String, List<String>> copy(Map<String, List<String>> realms) {
         if (realms == null || realms.isEmpty()) {
-            throw new IllegalArgumentException("krb5.conf : aucun realm");
+            throw new IllegalArgumentException("krb5.conf: no realm");
         }
         Map<String, List<String>> out = new LinkedHashMap<>();
         realms.forEach((realm, kdcs) -> out.put(realm, kdcs == null ? List.of() : List.copyOf(kdcs)));
@@ -210,7 +216,7 @@ public record Krb5Conf(String defaultRealm, Map<String, List<String>> realms, Ma
 
     private static void check(Pattern rule, String value, String what) {
         if (value == null || !rule.matcher(value).matches()) {
-            throw new IllegalArgumentException("krb5.conf : " + what + " refusé");
+            throw new IllegalArgumentException("krb5.conf: " + what + " refused");
         }
     }
 }

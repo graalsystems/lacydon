@@ -12,7 +12,7 @@ package graal.systems.system.json;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** Formes du lignage et de la qualité au contrat (lot L07) : snake_case, champs vides omis. */
+/** Shapes of lineage and quality in the contract (lot L07): snake_case, empty fields omitted. */
 public final class LineageMixins {
 
     private LineageMixins() {

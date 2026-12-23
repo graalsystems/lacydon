@@ -30,8 +30,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le ménage d'un job supprimé (2026-11-25) ne lit plus tous ses runs : seulement où ils ont tourné, les couples
- * ({@code infrastructure_id}, {@code device_id}) DISTINCTS, bornés au locataire. Contre un vrai PostgreSQL migré.
+ * The cleanup of a deleted job (2026-11-25) no longer reads all its runs: only where they ran, the DISTINCT
+ * ({@code infrastructure_id}, {@code device_id}) pairs, bounded to the tenant. Against a real migrated PostgreSQL.
  */
 class RunTargetsQueryTest {
 
@@ -59,19 +59,19 @@ class RunTargetsQueryTest {
     }
 
     @Test
-    @DisplayName("où les runs d'un job ont tourné : couples distincts, du seul locataire, sans lire les runs")
+    @DisplayName("where the runs of a job have run: distinct pairs, of the tenant only, without reading the runs")
     void distinctTargetsOfTheTenantOnly() throws Exception {
         String job = UUID.randomUUID().toString();
         try (Connection connection = db.connections().open(); Statement statement = connection.createStatement()) {
-            // Seules les lignes de run comptent ici : la clé étrangère vers le job est suspendue pour cette session.
+            // Only the run rows count here: the foreign key to the job is suspended for this session.
             statement.execute("set session_replication_role = replica");
             run(statement, "t-a", job, "infra-1", null);
             run(statement, "t-a", job, "infra-1", null);
             run(statement, "t-a", job, "infra-1", null);
             run(statement, "t-a", job, null, "device-1");
             run(statement, "t-a", job, null, null);
-            // Même identifiant de job chez un AUTRE locataire : jamais rendu.
-            run(statement, "t-b", job, "infra-de-b", null);
+            // Same job identifier in ANOTHER tenant: never returned.
+            run(statement, "t-b", job, "infra-of-b", null);
         }
         R2dbcJobRepositoryAdapterImpl jobs = new R2dbcJobRepositoryAdapterImpl(db.newDatabaseClient(), JsonMapper.builder().build());
         Tenant a = new Tenant();
@@ -89,7 +89,7 @@ class RunTargetsQueryTest {
     }
 
     @Test
-    @DisplayName("où les runs d'un PROJET ont tourné (ménage d'un projet supprimé) : couples distincts, du seul locataire et du seul projet")
+    @DisplayName("where the runs of a PROJECT have run (cleanup of a deleted project): distinct pairs, of the tenant and the project only")
     void distinctTargetsOfTheProjectOnly() throws Exception {
         String project = UUID.randomUUID().toString();
         try (Connection connection = db.connections().open(); Statement statement = connection.createStatement()) {
@@ -97,9 +97,9 @@ class RunTargetsQueryTest {
             run(statement, "t-a", project, "job-1", "infra-1", null);
             run(statement, "t-a", project, "job-2", "infra-1", null);
             run(statement, "t-a", project, "job-2", null, "device-1");
-            // Un autre projet du même locataire, et le même identifiant de projet chez un AUTRE locataire : jamais rendus.
-            run(statement, "t-a", "autre-projet", "job-3", "infra-autre-projet", null);
-            run(statement, "t-b", project, "job-4", "infra-de-b", null);
+            // Another project of the same tenant, and the same project identifier in ANOTHER tenant: never returned.
+            run(statement, "t-a", "other-project", "job-3", "infra-other-project", null);
+            run(statement, "t-b", project, "job-4", "infra-of-b", null);
         }
         R2dbcJobRepositoryAdapterImpl jobs = new R2dbcJobRepositoryAdapterImpl(db.newDatabaseClient(), JsonMapper.builder().build());
         Tenant a = new Tenant();

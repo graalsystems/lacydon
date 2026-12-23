@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Lien MQTT sans broker : options de connexion (§1), jeton (§5), Will, renouvellement, PUBACK manuel,
-tunnel HTTP CONNECT contre un faux proxy local."""
+"""MQTT link without a broker: connection options (§1), token (§5), Will, renewal, manual PUBACK,
+HTTP CONNECT tunnel against a local fake proxy."""
 
 from __future__ import annotations
 
@@ -25,8 +25,8 @@ from graal_edge_agent.mqtt import (
 )
 
 
-def test_garde_de_version_paho():
-    """``GraalMqttClient`` remplace ``_create_socket_connection`` : à revoir à chaque montée de paho."""
+def test_paho_version_guard():
+    """``GraalMqttClient`` replaces ``_create_socket_connection``: to review at every paho upgrade."""
     assert paho_pkg.__version__ == "2.1.0"
     assert callable(paho.Client._create_socket_connection)
     assert "_create_socket_connection" in GraalMqttClient.__dict__
@@ -121,7 +121,7 @@ def connack(link, failure=False, session_present=False):
     )
 
 
-def test_options_de_connexion(make_link, device_key, clock):
+def test_connection_options(make_link, device_key, clock):
     link = make_link()
     kw = link.client.kwargs
     assert kw["client_id"] == f"graal-{DEVICE}"
@@ -131,7 +131,7 @@ def test_options_de_connexion(make_link, device_key, clock):
     assert ("ws", "/mqtt") in link.client.calls and ("tls",) in link.client.calls
     connect = [c for c in link.client.calls if c[0] == "connect"][0]
     assert connect == ("connect", "api.example", 443, 60, False, SESSION_EXPIRY_S)
-    # utilisateur = device, mot de passe = jeton signé valable ≤ 300 s
+    # user = device, password = signed token valid ≤ 300 s
     assert link.client.username == DEVICE
     claims = keys.verify_broker_token(device_key.public_key(), link.client.password, int(clock()))
     assert claims == {
@@ -143,7 +143,7 @@ def test_options_de_connexion(make_link, device_key, clock):
     assert link.client.will == (f"graal/v1/{TENANT}/{DEVICE}/evt", b"WILL", 1, False)
 
 
-def test_abonnement_qos1_a_la_connexion(make_link):
+def test_qos1_subscription_on_connect(make_link):
     connected = []
     link = make_link(on_connected=lambda: connected.append(1))
     link.tick()
@@ -152,9 +152,9 @@ def test_abonnement_qos1_a_la_connexion(make_link):
     assert ("subscribe", f"graal/v1/{TENANT}/{DEVICE}/cmd", 1) in link.client.calls
 
 
-def test_pas_de_reconnexion_a_l_echeance_par_defaut(make_link, clock):
-    # Le broker ne vérifie le jeton qu'au CONNECT (banc E0, contrôle 7a) : un jeton échu ne coupe
-    # rien, et l'agent n'a pas à se reconnecter toutes les 5 min.
+def test_no_reconnect_at_expiry_by_default(make_link, clock):
+    # The broker only verifies the token at CONNECT (E0 test bench, check 7a): an expired token cuts
+    # nothing, and the agent does not have to reconnect every 5 min.
     link = make_link()
     link.tick()
     connack(link)
@@ -164,7 +164,7 @@ def test_pas_de_reconnexion_a_l_echeance_par_defaut(make_link, clock):
     assert ("disconnect", None) not in link.client.calls
 
 
-def test_renouvellement_volontaire_du_jeton_avant_exp(make_link, config, clock):
+def test_voluntary_token_renewal_before_exp(make_link, config, clock):
     config.token_renew_margin_s = 60
     link = make_link()
     link.tick()
@@ -174,15 +174,15 @@ def test_renouvellement_volontaire_du_jeton_avant_exp(make_link, config, clock):
     link.tick()
     assert link.connected
     clock.advance(2)
-    link.tick()  # marge atteinte : déconnexion propre…
+    link.tick()  # margin reached: clean disconnection…
     assert not link.connected
     assert ("disconnect", None) in link.client.calls
-    link.tick()  # … et reconnexion tout de suite, jeton neuf, même session
+    link.tick()  # … and reconnection right away, new token, same session
     assert link.client.calls[-1] == ("reconnect",)
     assert link.client.password != first
 
 
-def test_connexion_refusee_attend_avant_de_reessayer(make_link, clock):
+def test_refused_connection_waits_before_retrying(make_link, clock):
     link = make_link()
     link.tick()
     connack(link, failure=True)
@@ -195,7 +195,7 @@ def test_connexion_refusee_attend_avant_de_reessayer(make_link, clock):
     assert link.client.calls[-1] == ("reconnect",)
 
 
-def test_lien_perdu_puis_reconnexion_avec_delai(make_link, clock):
+def test_link_lost_then_reconnect_with_delay(make_link, clock):
     link = make_link()
     link.tick()
     connack(link)
@@ -208,7 +208,7 @@ def test_lien_perdu_puis_reconnexion_avec_delai(make_link, clock):
     assert link.client.calls[-1] == ("reconnect",)
 
 
-def test_puback_manuel_apres_traitement(make_link):
+def test_manual_puback_after_processing(make_link):
     link = make_link(on_command=lambda t, r: True)
     link.client.on_message(
         link.client, None, SimpleNamespace(topic="t", payload=b"x", mid=7, qos=1)
@@ -216,9 +216,9 @@ def test_puback_manuel_apres_traitement(make_link):
     assert link.client.acks == [7]
 
 
-def test_pas_de_puback_si_le_traitement_leve(make_link):
+def test_no_puback_if_processing_raises(make_link):
     def boom(t, r):
-        raise RuntimeError("base en panne")
+        raise RuntimeError("database is down")
 
     link = make_link(on_command=boom)
     link.client.on_message(
@@ -227,7 +227,7 @@ def test_pas_de_puback_si_le_traitement_leve(make_link):
     assert link.client.acks == []
 
 
-def test_publication_seulement_connecte(make_link):
+def test_publish_only_when_connected(make_link):
     delivered = []
     link = make_link(on_delivered=delivered.append)
     assert link.publish(b"x") is None
@@ -239,7 +239,7 @@ def test_publication_seulement_connecte(make_link):
 
 
 def test_client_reel_configure(config, identity, device_key, clock):
-    """Avec le vrai client paho (sans réseau) : websockets, MQTT 5, chemin, proxy."""
+    """With the real paho client (without network): websockets, MQTT 5, path, proxy."""
     config.proxy = "http://proxy.local:3128"
     link = MqttLink(
         config,
@@ -265,7 +265,7 @@ def test_client_reel_configure(config, identity, device_key, clock):
 
 
 class FakeProxy:
-    """Un proxy d'entreprise minimal : CONNECT, puis relaie vers un écho local."""
+    """A minimal corporate proxy: CONNECT, then relays to a local echo."""
 
     def __init__(self, status=200):
         self.status = status
@@ -288,35 +288,35 @@ class FakeProxy:
             return
         conn.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
         while chunk := conn.recv(1024):
-            conn.sendall(chunk.upper())  # « serveur » de l'autre côté
+            conn.sendall(chunk.upper())  # "server" on the other side
         conn.close()
 
 
-def test_tunnel_connect_avec_authentification():
+def test_connect_tunnel_with_authentication():
     proxy = FakeProxy()
     sock = http_connect_tunnel(
         f"http://alice:s%40cret@127.0.0.1:{proxy.port}", "api.example", 443, 5
     )
     sock.sendall(b"hello")
-    assert sock.recv(5) == b"HELLO"  # rien de la réponse CONNECT n'a été avalé ni laissé
+    assert sock.recv(5) == b"HELLO"  # nothing of the CONNECT response was swallowed or left behind
     sock.close()
     request = proxy.requests[0].decode()
     assert request.startswith("CONNECT api.example:443 HTTP/1.1\r\n")
     assert f"Proxy-Authorization: Basic {base64.b64encode(b'alice:s@cret').decode()}" in request
 
 
-def test_tunnel_refuse_par_le_proxy():
+def test_tunnel_refused_by_proxy():
     proxy = FakeProxy(status=407)
     with pytest.raises(ProxyError, match="407"):
         http_connect_tunnel(f"http://127.0.0.1:{proxy.port}", "api.example", 443, 5)
 
 
-def test_proxy_https_non_pris_en_charge():
+def test_https_proxy_not_supported():
     with pytest.raises(ProxyError):
         http_connect_tunnel("https://proxy:443", "api.example", 443, 1)
 
 
-def test_no_proxy_respecte(monkeypatch):
+def test_no_proxy_honored(monkeypatch):
     monkeypatch.setenv("NO_PROXY", "api.example")
     client = GraalMqttClient(paho.CallbackAPIVersion.VERSION2, transport="websockets")
     client.graal_proxy = "http://127.0.0.1:1"
@@ -328,12 +328,12 @@ def test_no_proxy_respecte(monkeypatch):
     monkeypatch.setattr("socket.create_connection", lambda *a, **k: opened.append("direct"))
     client._create_socket_connection()
     assert opened == ["direct"]
-    monkeypatch.setenv("NO_PROXY", "autre.example")
+    monkeypatch.setenv("NO_PROXY", "other.example")
     client._create_socket_connection()
     assert opened == ["direct", "proxy"]
 
 
-def test_session_plafonnee_par_le_broker_signalee(make_link, caplog):
+def test_session_capped_by_broker_reported(make_link, caplog):
     link = make_link()
     link.tick()
     caplog.set_level("WARNING")
@@ -345,4 +345,4 @@ def test_session_plafonnee_par_le_broker_signalee(make_link, caplog):
         SimpleNamespace(SessionExpiryInterval=86400),
     )
     assert link.connected
-    assert any("plus courte que 7 j" in r.getMessage() for r in caplog.records)
+    assert any("shorter than 7 d" in r.getMessage() for r in caplog.records)

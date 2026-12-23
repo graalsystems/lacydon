@@ -51,7 +51,7 @@ import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 public class R2dbcDeviceRepositoryAdapterImpl implements DeviceRepositoryAdapter {
 
     private final DatabaseClient databaseClient;
-    /** Le coffre des locataires : scelle le kubeconfig de {@code target} (dette 39). Absent si son module est coupé. */
+    /** The tenants' vault: seals the kubeconfig of {@code target} (debt 39). Absent if its module is turned off. */
     private final org.springframework.beans.factory.ObjectProvider<graal.systems.core.adapter.TenantSecretStore> tenantSecretStoreProvider;
 
     private graal.systems.core.adapter.TenantSecretStore tenantSecretStore() {
@@ -61,22 +61,22 @@ public class R2dbcDeviceRepositoryAdapterImpl implements DeviceRepositoryAdapter
     private final ObjectMapper objectMapper;
 
     /**
-     * La clé publique d'un device, ou {@code null} si la ligne en porte une illisible (2026-10-03). Avant,
-     * le mappeur levait : UNE ligne illisible faisait tomber en 500 toute lecture des devices du
-     * locataire, donc toute suppression de job (qui les parcourt) — un déni de service par une ligne.
-     * Sans clé, le device reste listé et supprimable, mais ne signe plus rien : {@code DeviceRequestVerifier}
-     * refuse un device sans clé. Le journal nomme le device, jamais la valeur.
+     * A device's public key, or {@code null} if the row carries an unreadable one (2026-10-03). Before,
+     * the mapper threw: ONE unreadable row turned every read of the tenant's devices into a 500,
+     * and so every job deletion (which goes through them) — a denial of service through one row.
+     * Without a key, the device remains listed and deletable, but signs nothing any more: {@code
+     * DeviceRequestVerifier} refuses a device without a key. The log names the device, never the value.
      */
     static PublicKey readPublicKey(String deviceId, String encoded) {
         if (encoded == null || encoded.isBlank()) {
-            log.warn("device {} : aucune clé publique en base, ses requêtes signées seront refusées", deviceId);
+            log.warn("device {}: no public key in the database, its signed requests will be refused", deviceId);
             return null;
         }
         try {
             KeyFactory factory = KeyFactory.getInstance(CryptoUtils.ALGORITHM);
             return factory.generatePublic(new X509EncodedKeySpec(Base64.decode(encoded)));
         } catch (GeneralSecurityException | RuntimeException e) {
-            log.warn("device {} : clé publique illisible en base ({}), ses requêtes signées seront refusées",
+            log.warn("device {}: unreadable public key in the database ({}), its signed requests will be refused",
                     deviceId, e.getClass().getSimpleName());
             return null;
         }
@@ -106,7 +106,7 @@ public class R2dbcDeviceRepositoryAdapterImpl implements DeviceRepositoryAdapter
         device.setAllowedInstanceTypes(JsonUtils.parseJson(getObjectMapper(), row.get("allowed_instance_types", String.class), new TypeReference<>() {
         }));
         device.setTrusted(Boolean.TRUE.equals(row.get("trusted", Boolean.class)));
-        // ADR 0085 : écrits par le consommateur des événements edge (presence), jamais par updateDevice.
+        // ADR 0085: written by the consumer of edge events (presence), never by updateDevice.
         device.setOnline(row.get("online", Boolean.class));
         device.setLastSeen(row.get("last_seen", Instant.class));
         device.setAgentVersion(row.get("agent_version", String.class));
@@ -146,7 +146,7 @@ public class R2dbcDeviceRepositoryAdapterImpl implements DeviceRepositoryAdapter
                 .bind("tenant_id", tenant.getId())
                 .bind("id", device.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(device, () -> StandardErrorCodes.DEVICE_NOT_FOUND.getError(device.getId())))
                 ;
     }
@@ -205,9 +205,9 @@ public class R2dbcDeviceRepositoryAdapterImpl implements DeviceRepositoryAdapter
                 .bind("country", fromOrEmpty(device.getCountry(), String.class))
                 .bind("location", fromOrEmpty(device.getLocation(), String.class))
                 .bind("public_key", b64PublicKey)
-                // Un device naît NON fiable, quoi que porte l'objet (ADR 0027).
+                // A device is born UNTRUSTED, whatever the object carries (ADR 0027).
                 .bind("trusted", false)
-                // ADR 0085 : un device agent naît hors ligne, avec la version d'agent de son enrôlement.
+                // ADR 0085: an agent device is born offline, with the agent version of its enrollment.
                 .bind("online", fromOrEmpty(device.getOnline(), Boolean.class))
                 .bind("agent_version", fromOrEmpty(device.getAgentVersion(), String.class))
                 .bind("labels", fromOrEmpty(JsonUtils.toJson(this.objectMapper, device.getLabels(), new TypeReference<>() {
@@ -233,7 +233,7 @@ public class R2dbcDeviceRepositoryAdapterImpl implements DeviceRepositoryAdapter
                 .bind("tenant_id", tenant.getId())
                 .bind("id", device.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.DEVICE_NOT_FOUND.getError(device.getId())));
     }
 
@@ -257,7 +257,7 @@ public class R2dbcDeviceRepositoryAdapterImpl implements DeviceRepositoryAdapter
     @Transactional(readOnly = true)
     @Override
     public Mono<Page<Device>> findAllDevices(Tenant tenant, Pageable pageable, Boolean online) {
-        // online : un booléen lié, jamais concaténé ; absent, la requête d'avant.
+        // online: a bound boolean, never concatenated; absent, the previous query.
         String sql = "select * from s_system.device where tenant_id = :tenant_id"
                 + (online == null ? "" : " and online = :online")
                 + " limit :limit offset :offset";

@@ -50,11 +50,11 @@ public class DataHandler {
                 .flatMap(r -> ServerResponse
                         .ok()
                         .bodyValue(r))
-                // Une erreur du stockage (chemin invalide, objet absent…) devient 400, SAUF :
-                // « fonction coupée » (501 feature_disabled, règle 2 ; FeatureFlagsContractTest), et toute
-                // erreur NOMMÉE (InternalException : refus de droit 403, locataire sans stockage 400
-                // TENANT_CONFIGURATION_ERROR — 2026-10-03), qui sort par le gestionnaire unique avec son code.
-                // Avant, elles devenaient un 400 SANS corps, refus de droit compris.
+                // A storage error (invalid path, absent object…) becomes 400, EXCEPT:
+                // "feature switched off" (501 feature_disabled, rule 2; FeatureFlagsContractTest), and any
+                // EXPLICIT error (InternalException: permission refusal 403, tenant without storage 400
+                // TENANT_CONFIGURATION_ERROR — 2026-10-03), which goes out through the single handler with its code.
+                // Before, they became a 400 WITHOUT a body, permission refusals included.
                 .onErrorResume(ex -> !(ex instanceof FeatureDisabledException) && !(ex instanceof graal.systems.core.InternalException),
                         ex -> ServerResponse.badRequest().build());
     }
@@ -77,8 +77,8 @@ public class DataHandler {
                                                     return blob;
                                                 })
                                 )
-                                // Mono<Void> : `then`, pas `flatMap` — un Mono<Void> n'émet rien, le flatMap
-                                // ne s'exécutait jamais : dépôt réussi, 200 sans corps au lieu de 201 (2026-10-25).
+                                // Mono<Void>: `then`, not `flatMap` — a Mono<Void> emits nothing, the flatMap
+                                // never executed: successful upload, 200 with no body instead of 201 (2026-10-25).
                                 .then(ServerResponse.created(request.uriBuilder().build())
                                         .build())
                 );
@@ -86,8 +86,8 @@ public class DataHandler {
 
     public Mono<ServerResponse> downloadFile(ServerRequest request) {
         String path = request.queryParam("path").orElseThrow(() -> SharedErrorCodes.MISSING_PARAMETER.wrapAsException("path"));
-        // `Range: bytes=…` (2026-10-31, comme /buckets/{id}/data?download, #483) : 206 / 416 ; sans Range, la réponse
-        // d'avant plus `Accept-Ranges: bytes`.
+        // `Range: bytes=…` (2026-10-31, like /buckets/{id}/data?download, #483): 206 / 416; without Range, the
+        // previous response plus `Accept-Ranges: bytes`.
         graal.systems.core.ByteRange range = BlobDownloadResponses.requestedRange(request);
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant -> this.dataManagerInputPort.downloadFile(tenant, path, range)
@@ -102,8 +102,8 @@ public class DataHandler {
         List<String> paths = request.queryParams().get("path");
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant ->
-                        // Mono<Void> : `then`, pas `flatMap` (même défaut que uploadFile) : 200 sans corps
-                        // au lieu de 202 (2026-10-25).
+                        // Mono<Void>: `then`, not `flatMap` (same flaw as uploadFile): 200 with no body
+                        // instead of 202 (2026-10-25).
                         this.dataManagerInputPort.deleteFiles(tenant, paths)
                                 .then(ServerResponse.accepted().build()))
                 ;

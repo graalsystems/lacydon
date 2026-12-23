@@ -21,24 +21,24 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /**
- * Le fichier de prélèvement SEPA {@code pain.008.001.08} (ISO 20022, schéma « SEPA Core Direct Debit »),
- * écrit à la main (L01 vague 2, ADR 0038) : un {@code PmtInf} par séquence (FRST pour la première
- * présentation d'un mandat, RCUR ensuite), une {@code DrctDbtTxInf} par facture. Le XML se valide
- * contre le XSD officiel d'ISO 20022 (test {@code SepaPain008WriterTest}).
+ * The SEPA direct debit file {@code pain.008.001.08} (ISO 20022, "SEPA Core Direct Debit" scheme),
+ * written by hand (L01 wave 2, ADR 0038): one {@code PmtInf} per sequence (FRST for the first
+ * presentation of a mandate, RCUR afterwards), one {@code DrctDbtTxInf} per invoice. The XML validates
+ * against the official ISO 20022 XSD (test {@code SepaPain008WriterTest}).
  *
- * <p>Jeu de caractères SEPA (EPC217-08) : lettres latines sans accent, chiffres et {@code / - ? : ( ) . , ' +}
- * et l'espace ; les accents sont retirés, tout autre caractère devient une espace. Longueurs bornées
- * (noms 70, libellé 140, identifiants 35).</p>
+ * <p>SEPA character set (EPC217-08): unaccented Latin letters, digits and {@code / - ? : ( ) . , ' +}
+ * and space; accents are removed, any other character becomes a space. Bounded lengths
+ * (names 70, remittance text 140, identifiers 35).</p>
  */
 public final class SepaPain008Writer {
 
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss").withZone(ZoneOffset.UTC);
 
-    /** Le créancier : l'opérateur de graal. */
+    /** The creditor: the operator of graal. */
     public record Creditor(String name, String iban, String bic, String creditorIdentifier) {
     }
 
-    /** Un prélèvement : la facture, le mandat, le débiteur. */
+    /** A direct debit: the invoice, the mandate, the debtor. */
     public record Debit(String endToEndId, BigDecimal amount, String currency, String mandateReference, LocalDate mandateSignedOn,
                         boolean first, String debtorName, String debtorIban, String remittance) {
     }
@@ -129,7 +129,7 @@ public final class SepaPain008Writer {
         x.append(pad).append("</").append(name).append(">\n");
     }
 
-    /** BIC connu → {@code BICFI} ; sinon {@code Othr/Id NOTPROVIDED} (SEPA : l'IBAN suffit). */
+    /** BIC known → {@code BICFI}; otherwise {@code Othr/Id NOTPROVIDED} (SEPA: the IBAN is enough). */
     private static void agent(StringBuilder x, int indent, String name, String bic) {
         String pad = " ".repeat(indent);
         x.append(pad).append('<').append(name).append(">\n");
@@ -173,13 +173,13 @@ public final class SepaPain008Writer {
         return value.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
-    /** Un identifiant SEPA : 35 caractères au plus, du jeu restreint, sans espace. */
+    /** A SEPA identifier: 35 characters at most, from the restricted set, without spaces. */
     static String id(String value) {
         String cleaned = text(value, 35).replace(' ', '-');
         return cleaned.isEmpty() ? "NOTPROVIDED" : cleaned;
     }
 
-    /** Le jeu de caractères SEPA : accents retirés, le reste remplacé par une espace. */
+    /** The SEPA character set: accents removed, the rest replaced by a space. */
     static String text(String value, int max) {
         if (value == null) {
             return "";
@@ -195,7 +195,7 @@ public final class SepaPain008Writer {
     }
 
     private static String escape(String value) {
-        // Le jeu SEPA exclut déjà & < > " ; l'apostrophe reste et n'a pas à être échappée dans un texte.
+        // The SEPA set already excludes & < > "; the apostrophe remains and need not be escaped in a text node.
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 }

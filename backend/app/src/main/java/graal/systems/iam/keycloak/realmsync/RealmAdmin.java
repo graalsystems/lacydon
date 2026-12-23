@@ -13,13 +13,13 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Ce que la réconciliation du realm demande à l'API d'administration de Keycloak — rien d'autre.
- * Des documents JSON ENTIERS, relus puis renvoyés : un PUT Keycloak sans le reste de la
- * représentation la remplacerait (piège consigné dans {@code dev/CLAUDE.md}).
+ * What the realm reconciliation asks of Keycloak's administration API — nothing else.
+ * WHOLE JSON documents, read then sent back: a Keycloak PUT without the rest of the
+ * representation would replace it (trap recorded in {@code dev/CLAUDE.md}).
  */
 public interface RealmAdmin {
 
-    /** Les noms de tous les realms (y compris {@code master}). Vide par défaut : les doubles de test n'en ont pas. */
+    /** The names of all the realms ({@code master} included). Empty by default: the test doubles have none. */
     default List<String> realms() {
         return List.of();
     }

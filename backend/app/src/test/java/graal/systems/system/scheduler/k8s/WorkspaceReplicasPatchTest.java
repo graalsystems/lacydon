@@ -18,9 +18,9 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2026-12-06 sur dev : un démarrage d'espace rendait 500 sur un 409 Conflict du PATCH du Deployment
- * ({@code edit()} envoyait la {@code resourceVersion} lue). Le démarrage et l'arrêt posent désormais
- * {@code spec.replicas} par un merge patch qui ne porte que ce champ.
+ * 2026-12-06 on dev: starting a workspace returned 500 on a 409 Conflict of the Deployment PATCH
+ * ({@code edit()} sent the {@code resourceVersion} read). Start and stop now set
+ * {@code spec.replicas} with a merge patch that carries only that field.
  */
 class WorkspaceReplicasPatchTest {
 
@@ -41,14 +41,14 @@ class WorkspaceReplicasPatchTest {
     }
 
     @Test
-    @DisplayName("démarrer : merge patch de spec.replicas seul, sans resourceVersion — rien qui puisse rendre 409")
+    @DisplayName("start: merge patch of spec.replicas only, without resourceVersion — nothing that could return 409")
     void startPatchesOnlyTheReplicas() throws Exception {
         String base = "/apis/apps/v1/namespaces/" + NS + "/deployments";
         this.server.expect().get().withPath(base + "?labelSelector=tenant_id%3Dt1%2Cworkspace_id%3Dw1")
                 .andReturn(200, new DeploymentListBuilder().addToItems(new DeploymentBuilder().withNewMetadata()
                         .withName("ws-abc").withResourceVersion("42").endMetadata().withNewSpec().withReplicas(0).endSpec().build()).build())
                 .once();
-        // fabric8 relit l'objet avant un patch par nom ; la version lue n'entre pas dans le corps envoyé.
+        // fabric8 rereads the object before a patch by name; the version read does not go into the body sent.
         this.server.expect().get().withPath(base + "/ws-abc")
                 .andReturn(200, new DeploymentBuilder().withNewMetadata().withName("ws-abc").withResourceVersion("43").endMetadata()
                         .withNewSpec().withReplicas(0).endSpec().build())

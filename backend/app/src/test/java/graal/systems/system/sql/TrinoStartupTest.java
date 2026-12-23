@@ -44,9 +44,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0100 (2026-10-30) : le coordinateur d'un moteur dédié est « Ready » (sonde {@code httpGet /v1/info}) avant
- * {@code SERVER STARTED}. graal-api lit {@code "starting"} dans le corps de {@code /v1/info}, par TLS épinglé, et
- * rend 503 {@code DATAWAREHOUSE_STARTING} au lieu d'un 400 « Query failed » tant que le moteur démarre.
+ * ADR 0100 (2026-10-30): a dedicated engine's coordinator is "Ready" ({@code httpGet /v1/info} probe) before
+ * {@code SERVER STARTED}. graal-api reads {@code "starting"} in the body of {@code /v1/info}, over pinned TLS, and
+ * returns 503 {@code DATAWAREHOUSE_STARTING} instead of a 400 "Query failed" while the engine is starting.
  */
 class TrinoStartupTest {
 
@@ -59,7 +59,7 @@ class TrinoStartupTest {
         }
     }
 
-    /** Un faux coordinateur HTTPS sur 127.0.0.1, présentant {@code certificate}, dont {@code /v1/info} rend {@code body}. */
+    /** A fake HTTPS coordinator on 127.0.0.1, presenting {@code certificate}, whose {@code /v1/info} returns {@code body}. */
     private int coordinator(SelfSignedCertificate certificate, AtomicReference<String> body) throws Exception {
         String keyBase64 = certificate.privateKeyPem().replaceAll("-----[A-Z ]+-----", "").replaceAll("\\s", "");
         PrivateKey key = KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(keyBase64)));
@@ -92,7 +92,7 @@ class TrinoStartupTest {
     }
 
     @Test
-    @DisplayName("/v1/info lu par TLS épinglé : starting true puis false ; un AUTRE certificat aux mêmes noms → on ne sait pas")
+    @DisplayName("/v1/info read over pinned TLS: starting true then false; ANOTHER certificate with the same names → unknown")
     void probeReadsTheBodyThroughThePinnedCertificate() throws Exception {
         SelfSignedCertificate certificate = SelfSignedCertificate.generate(List.of("localhost"), Instant.now());
         AtomicReference<String> body = new AtomicReference<>(info(true));
@@ -103,14 +103,14 @@ class TrinoStartupTest {
         assertThat(TrinoStartup.probe("localhost", port, certificate.certificatePem(), Duration.ofSeconds(3))).contains(false);
 
         SelfSignedCertificate other = SelfSignedCertificate.generate(List.of("localhost"), Instant.now());
-        assertThat(TrinoStartup.probe("localhost", port, other.certificatePem(), Duration.ofSeconds(3))).as("certificat non épinglé").isEmpty();
-        assertThat(TrinoStartup.probe("127.0.0.1", port, certificate.certificatePem(), Duration.ofSeconds(3))).as("nom hors certificat").isEmpty();
+        assertThat(TrinoStartup.probe("localhost", port, other.certificatePem(), Duration.ofSeconds(3))).as("unpinned certificate").isEmpty();
+        assertThat(TrinoStartup.probe("127.0.0.1", port, certificate.certificatePem(), Duration.ofSeconds(3))).as("name outside the certificate").isEmpty();
         body.set("{\"coordinator\":true}");
         assertThat(TrinoStartup.probe("localhost", port, certificate.certificatePem(), Duration.ofSeconds(3))).isEmpty();
     }
 
     @Test
-    @DisplayName("un coordinateur muet → on ne sait pas (vide), sans lever")
+    @DisplayName("a silent coordinator → unknown (empty), without throwing")
     void silentCoordinatorIsUnknown() {
         SelfSignedCertificate certificate = SelfSignedCertificate.generate(List.of("localhost"), Instant.now());
         assertThat(TrinoStartup.probe("localhost", 1, certificate.certificatePem(), Duration.ofSeconds(1))).isEmpty();
@@ -118,7 +118,7 @@ class TrinoStartupTest {
     }
 
     @Test
-    @DisplayName("erreurs de démarrage reconnues par code Trino ou par message ; une erreur de requête ne l'est pas")
+    @DisplayName("startup errors recognized by Trino code or by message; a query error is not")
     void startupErrors() {
         assertThat(TrinoStartup.isStartupError(new SQLException("Query failed (#q1): Trino server is still initializing", null, 65548))).isTrue();
         assertThat(TrinoStartup.isStartupError(new SQLException("Query failed (#q2): No nodes available to run query", null, 65541))).isTrue();
@@ -131,7 +131,7 @@ class TrinoStartupTest {
     }
 
     @Test
-    @DisplayName("la requête sur un moteur dédié qui démarre → 503 DATAWAREHOUSE_STARTING (Retry-After 10) ; une vraie erreur reste un 400 nommé")
+    @DisplayName("the query on a dedicated engine that is starting → 503 DATAWAREHOUSE_STARTING (Retry-After 10); a real error stays an explicit 400")
     void dedicatedFailures() {
         JdbcDataWarehouseSqlAdapter adapter = new JdbcDataWarehouseSqlAdapter("", "", "", "iceberg", "", "graal-api", "trino", 30);
         DataWarehouse dw = new DataWarehouse();
@@ -145,7 +145,7 @@ class TrinoStartupTest {
         assertThat(((ServiceUnavailableException) starting).getRetryAfterSeconds()).isEqualTo(10);
         assertThat(((ServiceUnavailableException) starting).getError().getCode()).isEqualTo("DATAWAREHOUSE_STARTING");
 
-        // sans certificat sur la ligne, la sonde ne part pas : l'échec ordinaire
+        // without a certificate on the row, the probe does not go out: the ordinary failure
         RuntimeException failed = adapter.dedicatedFailure(dw, new SQLException("Query failed (#q4): Column 'x' cannot be resolved", "42000", 47));
         assertThat(failed).isInstanceOf(InternalException.class).isNotInstanceOf(ServiceUnavailableException.class);
         assertThat(((InternalException) failed).getError().getCode()).isEqualTo("DATAWAREHOUSE_QUERY_FAILED");

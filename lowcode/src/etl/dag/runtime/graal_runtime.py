@@ -1,29 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Module d'exécution de graal, embarqué TEL QUEL dans l'archive du code généré (`src/graal_runtime.py`).
+"""graal runtime module, embedded AS IS in the archive of the generated code (`src/graal_runtime.py`).
 
-Lot L07 (2026-10-10). Ce fichier est STATIQUE : copie d'un fichier source du moteur low-code, il ne
-porte JAMAIS de donnée d'un DAG (ni chemin, ni colonne, ni secret). Le code généré (`src/code.py`)
-l'importe (`import graal_runtime as gr`) et lui passe ses valeurs en arguments.
+Lot L07 (2026-10-10). This file is STATIC: a copy of a source file of the low-code engine, it NEVER
+carries data from a DAG (no path, column or secret). The generated code (`src/code.py`)
+imports it (`import graal_runtime as gr`) and passes it its values as arguments.
 
-Il porte :
-- le système de fichiers SFTP à clé d'hôte ÉPINGLÉE (protocole fsspec `graalsftp`) ;
-- la lecture d'une API REST paginée (`http_read`) ;
-- la lecture d'un fichier sas7bdat par fsspec (`read_sas`) ;
-- les options TLS des pilotes SQL (`sql_connect_args`) ;
-- Iceberg par la façade REST de graal-api (`iceberg_read`, `iceberg_write`) ;
-- la lecture bornée d'un flux de réplication logique PostgreSQL (`cdc_read`, décodeur pgoutput) ;
-- les magasins gérés non SQL en REST (ADR 0120) : Neo4j (Query API), Qdrant, Milvus (REST v2),
-  OpenSearch — `connection`, `<moteur>_read`, `<moteur>_write` ; le type de colonne `vector` ;
-- les contrôles qualité (`expect`) et l'aperçu (`preview`) ;
-- le lignage OpenLineage au niveau colonne (`start`, `observe`).
+It carries:
+- the SFTP file system with a PINNED host key (fsspec protocol `graalsftp`);
+- the read of a paginated REST API (`http_read`);
+- the read of a sas7bdat file through fsspec (`read_sas`);
+- the TLS options of the SQL drivers (`sql_connect_args`);
+- Iceberg through the graal-api REST façade (`iceberg_read`, `iceberg_write`);
+- the bounded read of a PostgreSQL logical replication stream (`cdc_read`, pgoutput decoder);
+- the non-SQL managed stores over REST (ADR 0120): Neo4j (Query API), Qdrant, Milvus (REST v2),
+  OpenSearch — `connection`, `<engine>_read`, `<engine>_write`; the `vector` column type;
+- the quality checks (`expect`) and the preview (`preview`);
+- column-level OpenLineage lineage (`start`, `observe`).
 
-Contrat avec graal-api (relu dans le journal du pod en fin de run) : au plus UNE ligne de chacune,
-sur la sortie standard, préfixe puis un espace puis un JSON compact :
-`GRAAL_PREVIEW`, `GRAAL_QUALITY_REPORT`, `GRAAL_OPENLINEAGE` (voir `lowcode/CLAUDE.md`).
+Contract with graal-api (read back from the pod log at the end of the run): at most ONE line of each,
+on standard output, prefix then a space then compact JSON:
+`GRAAL_PREVIEW`, `GRAAL_QUALITY_REPORT`, `GRAAL_OPENLINEAGE` (see `lowcode/CLAUDE.md`).
 
-Dépendances : la bibliothèque standard ; pandas, fsspec, paramiko, requests, pyarrow, pyiceberg,
-psycopg2 et pyspark sont importés PARESSEUSEMENT, seulement par la fonction qui en a besoin. Python
-3.10 au moins (image spark-py : Ubuntu 22.04).
+Dependencies: the standard library; pandas, fsspec, paramiko, requests, pyarrow, pyiceberg,
+psycopg2 and pyspark are imported LAZILY, only by the function that needs them. Python
+3.10 at least (spark-py image: Ubuntu 22.04).
 """
 
 from __future__ import annotations
@@ -74,11 +74,11 @@ _STATE = {
 
 
 class QualityCheckError(RuntimeError):
-    """Un contrôle `error` a échoué : le run échoue (après le rapport et l'arrêt propre)."""
+    """An `error` check failed: the run fails (after the report and the clean stop)."""
 
 
 class HostKeyMismatchError(RuntimeError):
-    """La clé d'hôte SFTP présentée n'a pas l'empreinte attendue : refus AVANT authentification."""
+    """The presented SFTP host key does not have the expected fingerprint: refusal BEFORE authentication."""
 
 
 def _now() -> _dt.datetime:
@@ -106,7 +106,7 @@ def _warn(message: str) -> None:
     sys.stderr.flush()
 
 
-# ── Cycle de vie : exception, fin de script ───────────────────────────────────
+# ── Life cycle: exception, end of script ───────────────────────────────────
 
 
 def _excepthook(kind, value, traceback):
@@ -123,8 +123,8 @@ _PREVIOUS_EXCEPTHOOK = [sys.excepthook]
 
 
 def install() -> None:
-    """Accroche la fin du script (atexit), les exceptions et SIGTERM. Appelée par `start` (première
-    ligne du code généré) : importer ce module, seul, n'a aucun effet de bord."""
+    """Hooks the end of the script (atexit), exceptions and SIGTERM. Called by `start` (first
+    line of the generated code): importing this module alone has no side effect."""
     if _STATE.get("installed"):
         return
     _STATE["installed"] = True
@@ -134,12 +134,12 @@ def install() -> None:
     try:
         if signal.getsignal(signal.SIGTERM) in (signal.SIG_DFL, None):
             signal.signal(signal.SIGTERM, _on_sigterm)
-    except (ValueError, OSError):  # hors du fil principal : pas de gestionnaire
+    except (ValueError, OSError):  # outside the main thread: no handler
         pass
 
 
 def start(dag_id, plan) -> None:
-    """Le plan de lignage calculé par le moteur : une entrée par tâche, dans l'ordre du DAG."""
+    """The lineage plan computed by the engine: one entry per task, in DAG order."""
     install()
     _STATE["dag"] = dag_id
     _STATE["order"] = [task["id"] for task in plan]
@@ -156,13 +156,13 @@ def _finish() -> None:
         for hook in _STATE["commit_hooks"]:
             try:
                 hook()
-            except Exception as error:  # l'acquittement n'est pas la donnée : on le dit
-                _warn(f"acquittement en échec ({type(error).__name__}: {error})")
+            except Exception as error:  # the acknowledgement is not the data: we say so
+                _warn(f"acknowledgment failed ({type(error).__name__}: {error})")
     if _STATE["has_expect"] or _STATE["checks"]:
         try:
             _emit("GRAAL_QUALITY_REPORT", quality_report())
         except Exception as error:
-            _warn(f"rapport qualité non écrit ({type(error).__name__}: {error})")
+            _warn(f"quality report not written ({type(error).__name__}: {error})")
     try:
         event = lineage_event("COMPLETE" if success else "FAIL")
         _emit("GRAAL_OPENLINEAGE", event)
@@ -171,15 +171,15 @@ def _finish() -> None:
             with open(target, "w", encoding="utf-8") as handle:
                 json.dump(event, handle, ensure_ascii=False, indent=2)
     except Exception as error:
-        _warn(f"lignage non écrit ({type(error).__name__}: {error})")
+        _warn(f"lineage not written ({type(error).__name__}: {error})")
 
 
-# ── Valeurs JSON-sûres ────────────────────────────────────────────────────────
+# ── JSON-safe values ──────────────────────────────────────────────────────────
 
 
 def json_safe(value, depth: int = 0):
-    """Une valeur de cellule rendue JSON : NaN/NaT → null, dates ISO, octets en base64 tronqué,
-    chaînes tronquées à 1 024 caractères."""
+    """A cell value made JSON: NaN/NaT → null, ISO dates, bytes as truncated base64,
+    strings truncated at 1,024 characters."""
     if depth > 8:
         return None
     if value is None or isinstance(value, bool):
@@ -195,11 +195,11 @@ def json_safe(value, depth: int = 0):
     if isinstance(value, Decimal):
         return float(value) if value.is_finite() else None
     if isinstance(value, (_dt.datetime, _dt.date, _dt.time)):
-        if value != value:  # NaT de pandas
+        if value != value:  # pandas NaT
             return None
         try:
             return value.isoformat()
-        except ValueError:  # NaT de pandas
+        except ValueError:  # pandas NaT
             return None
     if isinstance(value, _dt.timedelta):
         return value.total_seconds()
@@ -237,17 +237,17 @@ def _is_spark(df) -> bool:
 
 
 def _columns(df):
-    """[(nom, type)] d'une trame Pandas ou Spark (sans action Spark)."""
+    """[(name, type)] of a Pandas or Spark frame (without a Spark action)."""
     if _is_spark(df):
         return [(str(name), str(kind)) for name, kind in df.dtypes]
     return [(str(name), str(kind)) for name, kind in df.dtypes.items()]
 
 
-# ── Aperçu (§13) ──────────────────────────────────────────────────────────────
+# ── Preview (§13) ─────────────────────────────────────────────────────────────
 
 
 def preview(task_id, df, limit=100) -> None:
-    """UNE ligne `GRAAL_PREVIEW` : les `limit` premières lignes (au plus 500), JSON-sûres."""
+    """ONE `GRAAL_PREVIEW` line: the first `limit` rows (at most 500), JSON-safe."""
     limit = max(1, min(int(limit), MAX_PREVIEW_ROWS))
     columns = _columns(df)
     if _is_spark(df):
@@ -270,7 +270,7 @@ def preview(task_id, df, limit=100) -> None:
     )
 
 
-# ── Contrôles qualité (§7) ────────────────────────────────────────────────────
+# ── Quality checks (§7) ───────────────────────────────────────────────────────
 
 
 def _spark_col(name):
@@ -285,21 +285,21 @@ def _number(value):
 
 
 def _evaluate(df, check, rows):
-    """(observed, expected, failed, message) d'un contrôle. Jamais de valeur de ligne au-delà
-    de compteurs et de min/max."""
+    """(observed, expected, failed, message) of a check. Never any row value beyond
+    counters and min/max."""
     kind = check["check"]
     spark = _is_spark(df)
     names = [name for name, _ in _columns(df)]
     cited = check.get("columns") or ([check["column"]] if "column" in check else [])
     missing = [name for name in cited if name not in names]
     if missing:
-        return {}, {}, True, f"colonne(s) absente(s) : {', '.join(missing)}"
+        return {}, {}, True, f"missing column(s): {', '.join(missing)}"
     if kind == "row_count":
         expected = {k: check[k] for k in ("min", "max") if k in check}
         failed = ("min" in check and rows < check["min"]) or (
             "max" in check and rows > check["max"]
         )
-        return {"rows": rows}, expected, failed, f"{rows} ligne(s)"
+        return {"rows": rows}, expected, failed, f"{rows} row(s)"
     if kind == "not_null":
         column = check["column"]
         if spark:
@@ -310,7 +310,7 @@ def _evaluate(df, check, rows):
             {"rows": rows, "nulls": nulls},
             {"nulls": 0},
             nulls > 0,
-            f"{nulls} valeur(s) nulle(s) dans « {column} »",
+            f"{nulls} null value(s) in '{column}'",
         )
     if kind == "unique":
         columns = check["columns"]
@@ -324,7 +324,7 @@ def _evaluate(df, check, rows):
             {"rows": rows, "duplicate_rows": duplicates},
             {"duplicate_rows": 0},
             duplicates > 0,
-            f"{duplicates} ligne(s) en double sur {', '.join(columns)}",
+            f"{duplicates} duplicate row(s) on {', '.join(columns)}",
         )
     if kind == "between":
         column, low, high = check["column"], check.get("min"), check.get("max")
@@ -347,7 +347,7 @@ def _evaluate(df, check, rows):
             import pandas as pd
 
             values = pd.to_numeric(df[column], errors="coerce").dropna()
-            mask = values != values  # tout faux
+            mask = values != values  # all false
             if low is not None:
                 mask = mask | (values < low)
             if high is not None:
@@ -365,7 +365,7 @@ def _evaluate(df, check, rows):
             },
             expected,
             out > 0,
-            f"{out} valeur(s) hors bornes dans « {column} »",
+            f"{out} value(s) out of bounds in '{column}'",
         )
     if kind == "regex":
         column, pattern = check["column"], check["pattern"]
@@ -381,7 +381,7 @@ def _evaluate(df, check, rows):
             {"rows": rows, "mismatches": mismatches},
             {"pattern": pattern},
             mismatches > 0,
-            f"{mismatches} valeur(s) de « {column} » hors du motif",
+            f"{mismatches} value(s) of '{column}' not matching the pattern",
         )
     if kind == "freshness":
         column, max_age = check["column"], check["max_age_seconds"]
@@ -401,14 +401,14 @@ def _evaluate(df, check, rows):
                 {"rows": rows, "max": None, "age_seconds": None},
                 {"max_age_seconds": max_age},
                 True,
-                f"aucune date lisible dans « {column} »",
+                f"no readable date in '{column}'",
             )
         age = (_now() - latest).total_seconds()
         return (
             {"rows": rows, "max": _iso(latest), "age_seconds": round(age, 3)},
             {"max_age_seconds": max_age},
             age > max_age,
-            f"valeur la plus récente de « {column} » vieille de {round(age)} s",
+            f"most recent value of '{column}' is {round(age)} s old",
         )
     if kind == "in_set":
         column, values = check["column"], check["values"]
@@ -423,14 +423,14 @@ def _evaluate(df, check, rows):
             {"rows": rows, "outside": outside},
             {"values": values},
             outside > 0,
-            f"{outside} valeur(s) de « {column} » hors de l'ensemble",
+            f"{outside} value(s) of '{column}' outside the set",
         )
-    return {}, {}, True, f"contrôle inconnu : {kind}"
+    return {}, {}, True, f"unknown check: {kind}"
 
 
 def expect(task_id, df, checks) -> None:
-    """Évalue les contrôles d'une tâche `expect`. Un contrôle `error` en échec lève
-    `QualityCheckError` APRÈS l'évaluation de tous les contrôles de la tâche."""
+    """Evaluates the checks of an `expect` task. A failing `error` check raises
+    `QualityCheckError` AFTER all the checks of the task have been evaluated."""
     install()
     _STATE["has_expect"] = True
     rows = df.count() if _is_spark(df) else len(df)
@@ -438,9 +438,9 @@ def expect(task_id, df, checks) -> None:
     for check in checks:
         try:
             observed, expected, failed, message = _evaluate(df, check, rows)
-        except Exception as error:  # un contrôle qui plante est un contrôle en échec
+        except Exception as error:  # a check that crashes is a failed check
             observed, expected, failed = {}, {}, True
-            message = f"contrôle en erreur : {type(error).__name__}"
+            message = f"check in error: {type(error).__name__}"
         severity = check.get("severity", "error")
         entry = {"task_id": task_id, "check": check["check"]}
         if "column" in check:
@@ -461,7 +461,7 @@ def expect(task_id, df, checks) -> None:
             errors.append(f"{check['check']} ({message})")
     if errors:
         raise QualityCheckError(
-            f"contrôles qualité en échec dans « {task_id} » : " + "; ".join(errors)
+            f"quality checks failed in '{task_id}': " + "; ".join(errors)
         )
 
 
@@ -485,19 +485,19 @@ def quality_report() -> dict:
     }
 
 
-# ── Lignage OpenLineage au niveau colonne (§8) ────────────────────────────────
+# ── Column-level OpenLineage lineage (§8) ─────────────────────────────────────
 
 
 def observe(task_id, df) -> None:
-    """Colonnes et types d'une trame après une tâche : ce qui rend le lignage colonne exact
-    même sans `structure` déclarée."""
+    """Columns and types of a frame after a task: what makes column lineage exact
+    even without a declared `structure`."""
     install()
     if df is None or not hasattr(df, "dtypes"):
         return
     try:
         _STATE["observed"][task_id] = _columns(df)
     except Exception as error:
-        _warn(f"observation de « {task_id} » impossible ({type(error).__name__})")
+        _warn(f"cannot observe '{task_id}' ({type(error).__name__})")
 
 
 def _observed_names(task_id):
@@ -511,10 +511,10 @@ def _iceberg_namespace() -> str:
             os.environ.get("GRAAL_ICEBERG_CONFIG", ICEBERG_CONFIG), encoding="utf-8"
         ) as handle:
             config = json.load(handle)
-        host = urlsplit(config.get("uri", "")).netloc or "inconnu"
+        host = urlsplit(config.get("uri", "")).netloc or "unknown"
         return f"iceberg://{host}", config.get("namespace")
     except (OSError, ValueError):
-        return "iceberg://inconnu", None
+        return "iceberg://unknown", None
 
 
 def _dataset(task):
@@ -529,7 +529,7 @@ def _dataset(task):
         spec = dataset["iceberg"]
         return (
             namespace,
-            f"{spec.get('namespace') or default or 'inconnu'}.{spec['table']}",
+            f"{spec.get('namespace') or default or 'unknown'}.{spec['table']}",
         )
     return dataset["namespace"], dataset["name"]
 
@@ -655,7 +655,7 @@ def lineage_event(event_type: str) -> dict:
 _RUN_ID = str(uuid.uuid4())
 
 
-# ── Pandas ↔ Spark, conformité à une structure ────────────────────────────────
+# ── Pandas ↔ Spark, conformance to a structure ────────────────────────────────
 
 _INT_TYPES = ("int32", "int64", "int", "integer", "long", "bigint")
 _FLOAT_TYPES = ("double", "float", "float32", "float64")
@@ -689,8 +689,8 @@ def _to_bool(value):
 
 
 def conform(df, structure):
-    """Trame Pandas réduite aux colonnes de `structure`, dans cet ordre, aux types annoncés
-    (conversion tolérante : illisible → null). Colonne absente : nulle."""
+    """Pandas frame reduced to the columns of `structure`, in that order, with the announced types
+    (tolerant conversion: unreadable → null). Absent column: null."""
     import pandas as pd
 
     if not structure:
@@ -773,8 +773,8 @@ def _dtype_family(dtype) -> str:
 
 
 def _column_family(series, dtype) -> str:
-    """Famille d'une colonne Pandas sans `structure` : une colonne objet dont TOUTES les valeurs
-    non nulles sont des listes (ou tableaux numpy) de nombres est un `vector` (ADR 0120)."""
+    """Family of a Pandas column without `structure`: an object column whose non-null values are
+    ALL lists (or numpy arrays) of numbers is a `vector` (ADR 0120)."""
     family = _dtype_family(dtype)
     if family != "str":
         return family
@@ -798,9 +798,9 @@ def _column_family(series, dtype) -> str:
 
 
 def spark_from_pandas(spark, pdf, structure=None):
-    """Trame Spark d'une trame Pandas lue sur le driver (SFTP, sas7bdat, API REST, Iceberg,
-    CDC) : schéma explicite (celui de `structure`, sinon celui des dtypes), jamais d'inférence
-    sur une colonne vide."""
+    """Spark frame of a Pandas frame read on the driver (SFTP, sas7bdat, REST API, Iceberg,
+    CDC): explicit schema (that of `structure`, otherwise that of the dtypes), never any inference
+    on an empty column."""
     from pyspark.sql import types as T
 
     if structure:
@@ -845,11 +845,11 @@ def _to_bool_or_none(value):
 
 
 def spark_to_pandas(df):
-    """Trame Pandas d'une trame Spark, sur le driver (écritures SFTP, Iceberg) : volumes modestes."""
+    """Pandas frame of a Spark frame, on the driver (SFTP, Iceberg writes): modest volumes."""
     return df.toPandas()
 
 
-# ── SQL : options TLS des pilotes Pandas (§1) ─────────────────────────────────
+# ── SQL: TLS options of the Pandas drivers (§1) ───────────────────────────────
 
 
 def _system_cafile():
@@ -867,14 +867,14 @@ def _system_cafile():
 
 
 def sql_connect_args(scheme, ssl_mode):
-    """`connect_args` SQLAlchemy du pilote, pour `ssl_mode` (énumération fermée). Absent : {}."""
+    """`connect_args` (SQLAlchemy) of the driver, for `ssl_mode` (closed enumeration). Absent: {}."""
     if ssl_mode is None:
         return {}
     if scheme == "postgresql":
         return {
             "disable": {"sslmode": "disable"},
             "require": {"sslmode": "require"},
-            # libpq ≥ 16 : `sslrootcert=system` = magasin de certificats du système.
+            # libpq ≥ 16: `sslrootcert=system` = the system certificate store.
             "verify": {"sslmode": "verify-full", "sslrootcert": "system"},
         }[ssl_mode]
     if scheme in ("mysql", "mariadb"):
@@ -894,14 +894,14 @@ def sql_connect_args(scheme, ssl_mode):
     if scheme == "sqlserver":
         if ssl_mode == "disable":
             return {}
-        raise ValueError("sqlserver en Pandas : ssl_mode require/verify non disponible")
-    raise ValueError(f"SGBD inconnu : {scheme}")
+        raise ValueError("sqlserver in Pandas: ssl_mode require/verify not available")
+    raise ValueError(f"unknown DBMS: {scheme}")
 
 
 def sql_dtypes(scheme, df):
-    """`dtype` de `to_sql` : Oracle refuse le `Float(precision=53)` que pandas choisit pour un
-    float64 (SQLAlchemy 2 : « binary precision ») — mesuré en e2e le 2026-10-10 ; les décimaux y
-    deviennent BINARY_DOUBLE. Ailleurs : `None` (le choix de pandas)."""
+    """`dtype` of `to_sql`: Oracle refuses the `Float(precision=53)` that pandas chooses for a
+    float64 (SQLAlchemy 2: "binary precision") — measured in e2e on 2026-10-10; decimals there
+    become BINARY_DOUBLE. Elsewhere: `None` (pandas' choice)."""
     if scheme != "oracle":
         return None
     from sqlalchemy.dialects import oracle
@@ -913,15 +913,15 @@ def sql_dtypes(scheme, df):
     }
 
 
-# ── Fichiers : sas7bdat (§4) ──────────────────────────────────────────────────
+# ── Files : sas7bdat (§4) ──────────────────────────────────────────────────
 
 
 def read_sas(path, storage_options=None, encoding="infer"):
-    """`pd.read_sas` sur un fichier ouvert par fsspec (local, s3, azure, sftp, hdfs).
+    """`pd.read_sas` on a file opened by fsspec (local, s3, azure, sftp, hdfs).
 
-    `infer` lit l'encodage déclaré par le fichier ; un fichier qui n'en déclare aucun de connu
-    (pandas lève alors `LookupError`) est relu en latin-1, qui décode tout octet, avec un
-    avertissement."""
+    `infer` reads the encoding declared by the file; a file that declares no known one
+    (pandas then raises `LookupError`) is reread as latin-1, which decodes any byte, with a
+    warning."""
     import pandas as pd
 
     def load(text_encoding):
@@ -938,11 +938,11 @@ def read_sas(path, storage_options=None, encoding="infer"):
     except LookupError:
         if encoding != "infer":
             raise
-        _warn("sas7bdat : encodage non déclaré par le fichier, relu en latin-1")
+        _warn("sas7bdat: encoding not declared by the file, read as latin-1")
         return load("latin-1")
 
 
-# ── SFTP à clé d'hôte épinglée (§3) ───────────────────────────────────────────
+# ── SFTP with pinned host key (§3) ────────────────────────────────────────────
 
 SFTP_PROTOCOL = "graalsftp"
 _SFTP_CLASS = []
@@ -957,7 +957,7 @@ _HOST_KEY_TYPES = (
 
 
 def ssh_fingerprint(key_blob: bytes) -> str:
-    """Empreinte OpenSSH : `SHA256:` + base64 sans remplissage du condensat de la clé publique."""
+    """OpenSSH fingerprint: `SHA256:` + unpadded base64 of the digest of the public key."""
     digest = hashlib.sha256(key_blob).digest()
     return "SHA256:" + base64.b64encode(digest).decode("ascii").rstrip("=")
 
@@ -976,14 +976,14 @@ def _load_private_key(text):
         except Exception:
             continue
     raise ValueError(
-        "clé privée SFTP illisible (Ed25519, ECDSA ou RSA, sans phrase de passe)"
+        "SFTP private key unreadable (Ed25519, ECDSA or RSA, without passphrase)"
     )
 
 
 def sftp_connect(host, port, username, host_key, password=None, private_key=None):
-    """Client SFTP paramiko. L'empreinte de la clé d'hôte est comparée AVANT toute
-    authentification ; un type de clé après l'autre (le serveur en a souvent plusieurs), sur une
-    connexion neuve à chaque fois. Jamais `AutoAddPolicy`, jamais `known_hosts`."""
+    """paramiko SFTP client. The host key fingerprint is compared BEFORE any
+    authentication; one key type after the other (the server often has several), on a
+    new connection each time. Never `AutoAddPolicy`, never `known_hosts`."""
     import socket
 
     import paramiko
@@ -1009,9 +1009,9 @@ def sftp_connect(host, port, username, host_key, password=None, private_key=None
             transport.auth_publickey(username, _load_private_key(private_key))
         return paramiko.SFTPClient.from_transport(transport)
     raise HostKeyMismatchError(
-        f"clé d'hôte SFTP de {host}:{port} refusée : attendue {host_key}, présentée(s) "
-        + (", ".join(presented) or "aucune")
-        + " (aucune authentification tentée)"
+        f"SFTP host key of {host}:{port} refused: expected {host_key}, presented "
+        + (", ".join(presented) or "none")
+        + " (no authentication attempted)"
     )
 
 
@@ -1022,7 +1022,7 @@ def _sftp_filesystem_class():
     from fsspec.implementations.sftp import SFTPFileSystem
 
     class GraalSFTPFileSystem(SFTPFileSystem):
-        """`SFTPFileSystem` de fsspec dont la connexion épingle la clé d'hôte."""
+        """`SFTPFileSystem` of fsspec whose connection pins the host key."""
 
         protocol = (SFTP_PROTOCOL,)
 
@@ -1064,7 +1064,7 @@ def _sftp_filesystem_class():
 
 
 def sftp_storage(host, port, username, host_key, password=None, private_key=None):
-    """Les `storage_options` d'un chemin `graalsftp://…` (enregistre le protocole au passage)."""
+    """The `storage_options` of a `graalsftp://…` path (registers the protocol along the way)."""
     _sftp_filesystem_class()
     options = {
         "host": host,
@@ -1112,7 +1112,7 @@ def _records(document, records_path):
 
 
 def _http_get(session, url, base, params, headers, auth):
-    """GET sans redirection automatique : une redirection vers un autre hôte est refusée."""
+    """GET without automatic redirection: a redirection to another host is refused."""
     for _ in range(6):
         response = session.get(
             url, params=params, headers=headers, auth=auth,
@@ -1122,19 +1122,19 @@ def _http_get(session, url, base, params, headers, auth):
             target = urljoin(response.url, response.headers.get("Location", ""))
             if _origin(target) != _origin(base):
                 raise RuntimeError(
-                    f"http : redirection vers un autre hôte refusée ({_origin(target)[1]})"
+                    f"http: redirect to another host refused ({_origin(target)[1]})"
                 )
             url, params = target, None
             continue
         response.raise_for_status()
         return response
-    raise RuntimeError("http : trop de redirections")
+    raise RuntimeError("http: too many redirects")
 
 
 def http_read(base_url, path, params=None, auth=None, records_path=None, pagination=None,
               max_pages=100):  # fmt: skip
-    """Enregistrements (liste de dict) d'une API REST paginée. Délai réseau 30 s par requête,
-    arrêt sur page vide, `max_pages` au plus (10 000)."""
+    """Records (list of dicts) of a paginated REST API. 30 s network timeout per request,
+    stops on an empty page, `max_pages` at most (10,000)."""
     import requests
 
     auth = auth or {"type": "none"}
@@ -1192,14 +1192,14 @@ def http_read(base_url, path, params=None, auth=None, records_path=None, paginat
                 return records
             following = urljoin(response.url, following)
             if _origin(following) != _origin(base_url):
-                _warn("http : lien « next » vers un autre hôte, pagination arrêtée")
+                _warn("http: 'next' link to another host, pagination stopped")
                 return records
             url = following
-    _warn(f"http : max_pages ({max_pages}) atteint, pagination arrêtée")
+    _warn(f"http: max_pages ({max_pages}) reached, pagination stopped")
     return records
 
 
-# ── Iceberg par la façade REST de graal-api (§14) ─────────────────────────────
+# ── Iceberg through the graal-api REST façade (§14) ───────────────────────────
 
 
 def _iceberg_catalog():
@@ -1207,7 +1207,7 @@ def _iceberg_catalog():
     with open(path, encoding="utf-8") as handle:
         config = json.load(handle)
     if config.get("type") == "sql":
-        # Catalogue SQL local de pyiceberg : les tests seulement (GRAAL_ICEBERG_CONFIG).
+        # Local SQL catalog of pyiceberg: tests only (GRAAL_ICEBERG_CONFIG).
         from pyiceberg.catalog.sql import SqlCatalog
 
         return SqlCatalog(
@@ -1215,10 +1215,10 @@ def _iceberg_catalog():
         ), config
     from pyiceberg.catalog.rest import RestCatalog
 
-    # `properties` : le catalogue du run dans les deux modes (ADR 0087) — la façade et le jeton de run
-    # en jdbc (S3 signé par graal-api), Polaris et le jeton de run comme `credential` en rest
-    # (identifiants S3 vendus par table). L'`uri` de premier niveau reste la façade, en LECTURE seule
-    # après la bascule : y écrire rend 503. Aucune clé de l'entrepôt dans le run, dans les deux cas.
+    # `properties`: the run's catalog in both modes (ADR 0087) — the façade and the run token
+    # in jdbc (S3 signed by graal-api), Polaris and the run token as `credential` in rest
+    # (S3 credentials vended per table). The top-level `uri` remains the façade, READ only
+    # after the switchover: writing to it returns 503. No warehouse key in the run, in both cases.
     properties = config.get("properties") or {
         "uri": config["uri"],
         "token": config["token"],
@@ -1232,7 +1232,7 @@ def _iceberg_identifier(config, namespace, table):
     namespace = namespace or config.get("namespace")
     if not namespace:
         raise ValueError(
-            "iceberg : namespace inconnu (ni dans le DAG, ni dans la configuration)"
+            "iceberg: unknown namespace (neither in the DAG nor in the configuration)"
         )
     return (namespace, table)
 
@@ -1261,7 +1261,7 @@ def _arrow_table(df):
 
 
 def _align(arrow, table):
-    """Colonnes et types de la table Iceberg existante (les colonnes absentes y sont nulles)."""
+    """Columns and types of the existing Iceberg table (absent columns are null there)."""
     import pyarrow as pa
 
     target = table.schema().as_arrow()
@@ -1278,8 +1278,8 @@ def _align(arrow, table):
 
 
 def _key_literal(value, field_type):
-    """La valeur d'une clé au type de la colonne Iceberg : un `id` texte et une clé entière (ou
-    l'inverse) ne se lient pas (`Cannot convert LongLiteral into string`, mesuré sur k3d)."""
+    """The value of a key in the type of the Iceberg column: a text `id` and an integer key (or
+    the reverse) do not bind (`Cannot convert LongLiteral into string`, measured on k3d)."""
     from pyiceberg.types import IntegerType, LongType, StringType
 
     if value is None:
@@ -1310,9 +1310,9 @@ def _key_filter(keys, rows, schema=None):
 
 
 def iceberg_write(df, namespace, table, mode="append", keys=None):
-    """Écrit une trame Pandas : `append`, `overwrite`, ou `merge` (upsert sur `keys` ; `_op` = `d`
-    supprime la clé, `t` vide la table). La table est créée au premier `write` depuis le schéma
-    Arrow de la trame."""
+    """Writes a Pandas frame: `append`, `overwrite`, or `merge` (upsert on `keys`; `_op` = `d`
+    deletes the key, `t` empties the table). The table is created at the first `write` from the
+    Arrow schema of the frame."""
     from pyiceberg.expressions import AlwaysTrue
 
     catalog, config = _iceberg_catalog()
@@ -1325,11 +1325,11 @@ def iceberg_write(df, namespace, table, mode="append", keys=None):
     if hasattr(catalog, "create_namespace_if_not_exists"):
         try:
             catalog.create_namespace_if_not_exists(identifier[0])
-        except Exception:  # la façade crée le namespace du locataire elle-même
+        except Exception:  # the façade creates the tenant namespace itself
             pass
     if not len(arrow) and not catalog.table_exists(identifier):
-        # Rien à écrire et pas de table : ne pas en créer une au schéma d'une trame VIDE (sans
-        # `structure`, tout y serait du texte, et les clés entières ne s'y lieraient plus).
+        # Nothing to write and no table: do not create one with the schema of an EMPTY frame (without
+        # `structure`, everything in it would be text, and integer keys would no longer bind to it).
         return
     target = catalog.create_table_if_not_exists(identifier, schema=arrow.schema)
     if mode == "append":
@@ -1346,7 +1346,7 @@ def iceberg_write(df, namespace, table, mode="append", keys=None):
         last = len(ops) - 1 - ops[::-1].index("t")
         target.delete(AlwaysTrue())
         df, ops = df.iloc[last + 1 :], ops[last + 1 :]
-    # Dernier changement par clé (ordre du flux = ordre des LSN).
+    # Last change per key (stream order = LSN order).
     latest = {}
     records = (
         df[keys]
@@ -1370,7 +1370,7 @@ def iceberg_write(df, namespace, table, mode="append", keys=None):
         target.upsert(rows, join_cols=keys)
 
 
-# ── CDC PostgreSQL : décodeur pgoutput (protocole 1) et lecture bornée (§15) ──
+# ── PostgreSQL CDC: pgoutput decoder (protocol 1) and bounded read (§15) ──
 
 _PG_EPOCH = _dt.datetime(2000, 1, 1, tzinfo=_dt.timezone.utc)
 _PG_INT = {20, 21, 23, 26}
@@ -1393,7 +1393,7 @@ class _Reader:
 
     def take(self, size):
         if self.pos + size > len(self.data):
-            raise ValueError("pgoutput : message tronqué")
+            raise ValueError("pgoutput: truncated message")
         chunk = self.data[self.pos : self.pos + size]
         self.pos += size
         return chunk
@@ -1439,8 +1439,8 @@ def _pg_value(text, type_oid):
 
 
 class PgOutputDecoder:
-    """Décode les messages du plug-in `pgoutput` (protocole 1) : Begin, Commit, Origin, Relation,
-    Type, Insert, Update, Delete, Truncate, Message. Rend, par message, une liste d'événements
+    """Decodes the messages of the `pgoutput` plugin (protocol 1): Begin, Commit, Origin, Relation,
+    Type, Insert, Update, Delete, Truncate, Message. Returns, per message, a list of events
     `{"kind": "change"|"truncate"|"commit", …}`."""
 
     def __init__(self):
@@ -1459,7 +1459,7 @@ class PgOutputDecoder:
             )
             if kind == b"n":
                 values[name] = None
-            elif kind == b"u":  # TOAST inchangé : valeur non transmise
+            elif kind == b"u":  # unchanged TOAST: value not transmitted
                 values[name] = None
             elif kind == b"t":
                 values[name] = _pg_value(
@@ -1468,7 +1468,7 @@ class PgOutputDecoder:
             elif kind == b"b":
                 values[name] = reader.take(reader.int32())
             else:
-                raise ValueError(f"pgoutput : colonne de type inconnu {kind!r}")
+                raise ValueError(f"pgoutput: column of unknown type {kind!r}")
         return values
 
     def _change(self, op, relation, values, lsn):
@@ -1528,7 +1528,7 @@ class PgOutputDecoder:
         if kind == b"I":
             relation = self.relations[reader.uint32()]
             if reader.byte() != b"N":
-                raise ValueError("pgoutput : Insert sans tuple « N »")
+                raise ValueError("pgoutput: Insert without 'N' tuple")
             return [self._change("c", relation, self._tuple(reader, relation), lsn)]
         if kind == b"U":
             relation = self.relations[reader.uint32()]
@@ -1537,12 +1537,12 @@ class PgOutputDecoder:
                 self._tuple(reader, relation)
                 marker = reader.byte()
             if marker != b"N":
-                raise ValueError("pgoutput : Update sans tuple « N »")
+                raise ValueError("pgoutput: Update without 'N' tuple")
             return [self._change("u", relation, self._tuple(reader, relation), lsn)]
         if kind == b"D":
             relation = self.relations[reader.uint32()]
             if reader.byte() not in (b"K", b"O"):
-                raise ValueError("pgoutput : Delete sans tuple « K » ni « O »")
+                raise ValueError("pgoutput: Delete without 'K' or 'O' tuple")
             return [self._change("d", relation, self._tuple(reader, relation), lsn)]
         if kind == b"T":
             count = reader.int32()
@@ -1558,15 +1558,15 @@ class PgOutputDecoder:
             return events
         if kind == b"M":
             return []
-        raise ValueError(f"pgoutput : message inconnu {kind!r}")
+        raise ValueError(f"pgoutput: unknown message {kind!r}")
 
 
 _CDC_COLUMNS = ("_op", "_lsn", "_commit_ts", "_table")
 
 
 def cdc_frame(events, columns, schema, table):
-    """Trame Pandas des changements d'UNE table : colonnes de la table + `_op` (`c`/`u`/`d`, `t`
-    pour une troncature), `_lsn`, `_commit_ts` (ISO 8601 UTC), `_table`."""
+    """Pandas frame of the changes of ONE table: columns of the table + `_op` (`c`/`u`/`d`, `t`
+    for a truncation), `_lsn`, `_commit_ts` (ISO 8601 UTC), `_table`."""
     import pandas as pd
 
     rows = []
@@ -1597,9 +1597,9 @@ def _pg_connect(host, port, db, user, password, **kwargs):
 
 def cdc_read(host, port, db, user, password, slot, publication, schema, table, create=True,
              timeout=None):  # fmt: skip
-    """Lecture BORNÉE : tous les changements de `schema.table` jusqu'au LSN courant pris au
-    départ (`pg_current_wal_lsn()`). L'acquittement (`pg_replication_slot_advance`) n'a lieu qu'à
-    la FIN d'un run réussi, après les écritures : au-moins-une-fois."""
+    """BOUNDED read: all the changes of `schema.table` up to the current LSN taken at the
+    start (`pg_current_wal_lsn()`). The acknowledgement (`pg_replication_slot_advance`) only happens at
+    the END of a successful run, after the writes: at-least-once."""
     import select
     import time
 
@@ -1620,7 +1620,7 @@ def cdc_read(host, port, db, user, password, slot, publication, schema, table, c
         )
         columns = [name for name, _ in cursor.fetchall()]
         if not columns:
-            raise RuntimeError(f"cdc : table {schema}.{table} introuvable")
+            raise RuntimeError(f"cdc: table {schema}.{table} not found")
         if create:
             cursor.execute(
                 "SELECT 1 FROM pg_publication WHERE pubname = %s", (publication,)
@@ -1673,7 +1673,7 @@ def cdc_read(host, port, db, user, password, slot, publication, schema, table, c
                 break
             if time.monotonic() > deadline:
                 raise TimeoutError(
-                    f"cdc : LSN {format_lsn(target)} non atteint en {timeout} s"
+                    f"cdc: LSN {format_lsn(target)} not reached in {timeout} s"
                 )
             cursor.send_feedback(reply=True)
             select.select([cursor], [], [], 1.0)
@@ -1681,7 +1681,7 @@ def cdc_read(host, port, db, user, password, slot, publication, schema, table, c
         replication.close()
 
     def acknowledge():
-        # Le slot est inactif (connexion de réplication fermée) : avance par SQL.
+        # The slot is inactive (replication connection closed): advance through SQL.
         ack_conn = _pg_connect(host, port, db, user, password)
         ack_conn.autocommit = True
         try:
@@ -1698,14 +1698,14 @@ def cdc_read(host, port, db, user, password, slot, publication, schema, table, c
     return cdc_frame(events, columns, schema, table)
 
 
-# ── Magasins gérés non SQL (ADR 0120, 2026-11-14) : Neo4j, Qdrant, Milvus, OpenSearch ──
+# ── Non-SQL managed stores (ADR 0120, 2026-11-14): Neo4j, Qdrant, Milvus, OpenSearch ──
 #
-# Tout passe par REST (`requests`, déjà dans les images) : aucun pilote nouveau. Le DAG ne porte
-# que l'id d'une CONNEXION du projet ; graal-api la lie au job (ADR 0109) et pose dans le pod
-# `<PRÉFIXE>_BASE_URL`, `_HOST`, `_PORT`, `_USER`, `_PASSWORD` et `_SSLROOTCERT` (fichier PEM sous
-# `/etc/graal-connections/`), `<PRÉFIXE>` = `LOWCODE_CONN_<UUID EN MAJUSCULES SANS TIRETS>`.
-# Les noms (labels, collections, index, champs) arrivent validés par le moteur ; ils sont
-# REVALIDÉS ici avant d'entrer dans un chemin d'URL, un Cypher ou une expression Milvus.
+# Everything goes through REST (`requests`, already in the images): no new driver. The DAG only carries
+# the id of a CONNECTION of the project; graal-api binds it to the job (ADR 0109) and sets in the pod
+# `<PREFIX>_BASE_URL`, `_HOST`, `_PORT`, `_USER`, `_PASSWORD` and `_SSLROOTCERT` (PEM file under
+# `/etc/graal-connections/`), `<PREFIX>` = `LOWCODE_CONN_<UPPERCASE UUID WITHOUT HYPHENS>`.
+# The names (labels, collections, indexes, fields) arrive validated by the engine; they are
+# REVALIDATED here before going into a URL path, a Cypher or a Milvus expression.
 
 DATASTORE_TIMEOUT = 60
 _CONNECTION_PREFIX = re.compile(r"[A-Z][A-Z0-9_]{0,47}")
@@ -1726,19 +1726,19 @@ _REQUIRED_SUFFIXES = ("BASE_URL", "USER", "PASSWORD")
 
 
 class DatastoreError(RuntimeError):
-    """Un magasin a refusé la requête (statut HTTP, code d'erreur Milvus, élément `_bulk`)."""
+    """A store refused the request (HTTP status, Milvus error code, `_bulk` item)."""
 
 
 def _name(value, pattern, what):
     if not isinstance(value, str) or not pattern.fullmatch(value):
-        raise ValueError(f"{what} refusé : {value!r}")
+        raise ValueError(f"{what} refused: {value!r}")
     return value
 
 
 def connection(prefix, name):
-    """La connexion `name` (son UUID, pour les messages) liée au job : les variables
-    `<prefix>_*`. Une variable obligatoire absente lève une erreur qui NOMME la connexion."""
-    _name(prefix, _CONNECTION_PREFIX, "préfixe de connexion")
+    """The connection `name` (its UUID, for the messages) bound to the job: the
+    `<prefix>_*` variables. A missing mandatory variable raises an error that NAMES the connection."""
+    _name(prefix, _CONNECTION_PREFIX, "connection prefix")
     missing = [
         f"{prefix}_{suffix}"
         for suffix in _REQUIRED_SUFFIXES
@@ -1746,20 +1746,20 @@ def connection(prefix, name):
     ]
     if missing:
         raise RuntimeError(
-            f"connexion {name} : variable(s) {', '.join(missing)} absente(s) de "
-            "l'environnement du run — graal-api ne l'a pas liée au job (connexion inconnue, "
-            "d'un autre projet, ou sans droit de lecture)"
+            f"connection {name}: variable(s) {', '.join(missing)} missing from "
+            "the run environment — graal-api did not bind it to the job (unknown connection, "
+            "of another project, or without read permission)"
         )
     base_url = os.environ[f"{prefix}_BASE_URL"].rstrip("/")
     parts = urlsplit(base_url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise RuntimeError(
-            f"connexion {name} : {prefix}_BASE_URL n'est pas une URL http(s)"
+            f"connection {name}: {prefix}_BASE_URL is not an http(s) URL"
         )
     cafile = os.environ.get(f"{prefix}_SSLROOTCERT") or ""
     if cafile and not os.path.isfile(cafile):
         raise RuntimeError(
-            f"connexion {name} : certificat {prefix}_SSLROOTCERT introuvable ({cafile})"
+            f"connection {name}: certificate {prefix}_SSLROOTCERT not found ({cafile})"
         )
     return {
         "name": str(name),
@@ -1774,8 +1774,8 @@ def connection(prefix, name):
 
 
 def _datastore_namespace(spec) -> str:
-    """`<moteur>://<hôte>:<port>` de la connexion (variables de la liaison) ; à défaut
-    `<moteur>://connection-<uuid>` (lignage seulement : jamais une erreur)."""
+    """`<engine>://<host>:<port>` of the connection (binding variables); failing that
+    `<engine>://connection-<uuid>` (lineage only: never an error)."""
     engine, prefix = spec.get("engine", "datastore"), spec.get("prefix") or ""
     host = os.environ.get(f"{prefix}_HOST")
     port = os.environ.get(f"{prefix}_PORT")
@@ -1801,7 +1801,7 @@ def _session(conn, headers=None, basic=False):
 
 
 def _call(session, conn, method, path, what, expected=(200,), **kwargs):
-    """Une requête vers le magasin ; jamais de redirection suivie (le secret partirait ailleurs)."""
+    """A request to the store; never a redirection followed (the secret would go elsewhere)."""
     response = session.request(
         method,
         conn["base_url"] + path,
@@ -1811,17 +1811,17 @@ def _call(session, conn, method, path, what, expected=(200,), **kwargs):
     )
     if response.status_code not in expected:
         raise DatastoreError(
-            f"{what} (connexion {conn['name']}) : HTTP {response.status_code} "
+            f"{what} (connection {conn['name']}): HTTP {response.status_code} "
             f"{response.text[:500]}"
         )
     return response
 
 
 def _plain(value, depth=0):
-    """Une valeur de cellule en JSON SANS perte (contrairement à `json_safe`, rien n'est
-    tronqué) : NaN/NaT → None, numpy → Python, dates en ISO 8601, octets en base64."""
+    """A cell value as JSON WITHOUT loss (unlike `json_safe`, nothing is
+    truncated): NaN/NaT → None, numpy → Python, dates in ISO 8601, bytes in base64."""
     if depth > 32:
-        raise ValueError("valeur imbriquée trop profonde")
+        raise ValueError("value nested too deeply")
     if value is None or isinstance(value, (bool, str)):
         return value
     if isinstance(value, int):
@@ -1866,8 +1866,8 @@ def _plain(value, depth=0):
 
 
 def to_vector(value):
-    """Une cellule en vecteur (liste de float) : liste, tuple, tableau numpy ou texte JSON
-    « [0.1, 0.2] ». Null ou illisible → None (conversion tolérante, comme `cast`)."""
+    """A cell as a vector (list of float): list, tuple, numpy array or JSON text
+    "[0.1, 0.2]". Null or unreadable → None (tolerant conversion, like `cast`)."""
     if value is None:
         return None
     if isinstance(value, str):
@@ -1894,19 +1894,19 @@ def _vector(value, dimension, column, row):
     vector = to_vector(value)
     if vector is None:
         raise ValueError(
-            f"ligne {row} : colonne « {column} » — vecteur nul ou illisible (liste de nombres "
-            "finis attendue)"
+            f"row {row}: column '{column}' — null or unreadable vector (list of finite "
+            "numbers expected)"
         )
     if dimension is not None and len(vector) != int(dimension):
         raise ValueError(
-            f"ligne {row} : colonne « {column} » — vecteur de dimension {len(vector)}, "
-            f"{int(dimension)} attendue"
+            f"row {row}: column '{column}' — vector of dimension {len(vector)}, "
+            f"{int(dimension)} expected"
         )
     return vector
 
 
 def _rows_of(df):
-    """[(numéro de ligne, {colonne: valeur Python})] d'une trame Pandas."""
+    """[(row number, {column: Python value})] of a Pandas frame."""
     columns = [str(name) for name in df.columns]
     for index, values in enumerate(df.itertuples(index=False, name=None)):
         yield index, {name: _plain(value) for name, value in zip(columns, values)}
@@ -1924,7 +1924,7 @@ def _batches(items, size):
 
 
 def _frame(rows, columns, last=()):
-    """Trame Pandas des lignes lues : colonnes annoncées d'abord, `last` à la fin (même vide)."""
+    """Pandas frame of the rows read: announced columns first, `last` at the end (even if empty)."""
     import pandas as pd
 
     if not rows:
@@ -1940,12 +1940,12 @@ def _frame(rows, columns, last=()):
 def _require_columns(df, columns, what):
     missing = [c for c in columns if c is not None and c not in df.columns]
     if missing:
-        raise ValueError(f"{what} : colonne(s) absente(s) de la trame : {missing}")
+        raise ValueError(f"{what}: column(s) missing from the frame: {missing}")
 
 
 def _filter_value(text):
-    """Valeur de filtre du DAG (texte) : entier, décimal, sinon texte — comme `py_value`, plus
-    le décimal (un magasin type ses champs)."""
+    """DAG filter value (text): integer, decimal, otherwise text — like `py_value`, plus
+    decimal (a store types its fields)."""
     if isinstance(text, str):
         if _INTEGER_TEXT.fullmatch(text):
             return int(text)
@@ -1963,7 +1963,7 @@ def _right(node):
 def _numeric(value, what):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(
-            f"{what} : comparaison d'ordre sur une valeur non numérique {value!r}"
+            f"{what}: ordering comparison on a non-numeric value {value!r}"
         )
     return value
 
@@ -1980,7 +1980,7 @@ _RANGE = {
 
 
 def qdrant_filter(node):
-    """L'arbre d'opérateurs du moteur en filtre Qdrant (`must`, `should`, `must_not`)."""
+    """The engine's operator tree as a Qdrant filter (`must`, `should`, `must_not`)."""
     if node is None:
         return None
     condition = _qdrant_condition(node)
@@ -1997,11 +1997,11 @@ def _qdrant_condition(node):
         return {"should": [_qdrant_condition(c) for c in node["conditions"]]}
     if kind == "not":
         return {"must_not": [_qdrant_condition(node["condition"])]}
-    key = _name(node["left"], _DATASTORE_FIELD, "champ de filtre Qdrant")
+    key = _name(node["left"], _DATASTORE_FIELD, "Qdrant filter field")
     values = _right(node)
     if kind in ("equal", "not_equal"):
         value = values[0]
-        if isinstance(value, float):  # `match` n'accepte ni décimal : intervalle fermé
+        if isinstance(value, float):  # `match` does not accept a decimal: closed interval
             condition = {"key": key, "range": {"gte": value, "lte": value}}
         else:
             condition = {"key": key, "match": {"value": value}}
@@ -2017,7 +2017,7 @@ def _qdrant_condition(node):
     if kind == "between":
         low, high = (_numeric(v, key) for v in values[:2])
         return {"key": key, "range": {"gte": low, "lte": high}}
-    raise ValueError(f"filtre Qdrant : opérateur {kind!r} inconnu")
+    raise ValueError(f"Qdrant filter: unknown operator {kind!r}")
 
 
 def _qdrant_session(conn):
@@ -2031,13 +2031,13 @@ def _qdrant_path(collection, suffix=""):
 
 def qdrant_read(conn, collection, with_vectors=False, fields=None, filter=None, limit=None,
                 id_column="id", vector_column="vector", page=256):  # fmt: skip
-    """Points d'une collection (`points/scroll`, page après page) : `id_column`, la charge utile
-    (champs `fields`, sinon toute), puis le vecteur si `with_vectors` (vecteurs nommés : une
-    colonne par nom)."""
+    """Points of a collection (`points/scroll`, page after page): `id_column`, the payload
+    (fields `fields`, otherwise all of it), then the vector if `with_vectors` (named vectors: one
+    column per name)."""
     for field in fields or []:
-        _name(field, _DATASTORE_FIELD, "champ Qdrant")
-    _name(id_column, _DATASTORE_NAME, "colonne d'id")
-    _name(vector_column, _DATASTORE_NAME, "colonne de vecteur")
+        _name(field, _DATASTORE_FIELD, "Qdrant field")
+    _name(id_column, _DATASTORE_NAME, "id column")
+    _name(vector_column, _DATASTORE_NAME, "vector column")
     session = _qdrant_session(conn)
     body = {
         "with_payload": list(fields) if fields else True,
@@ -2053,7 +2053,7 @@ def qdrant_read(conn, collection, with_vectors=False, fields=None, filter=None, 
             body["offset"] = offset
         result = _call(
             session, conn, "POST", _qdrant_path(collection, "/points/scroll"),
-            "lecture Qdrant", json=body,
+            "read Qdrant", json=body,
         ).json()["result"]  # fmt: skip
         for point in result.get("points") or []:
             row = {id_column: point.get("id")}
@@ -2090,45 +2090,45 @@ def _point_id(value, column, row):
     if isinstance(value, str) and _UUID_TEXT.fullmatch(value):
         return value.lower()
     raise ValueError(
-        f"ligne {row} : colonne « {column} » — id de point Qdrant invalide (entier positif ou "
-        "UUID attendu)"
+        f"row {row}: column '{column}' — invalid Qdrant point id (positive integer or "
+        "UUID expected)"
     )
 
 
 def qdrant_write(conn, df, collection, id_column, vector_column, dimension,
                  distance="Cosine", replication_factor=None, mode="upsert", payload=None,
                  batch_size=256):  # fmt: skip
-    """Écrit les lignes en points ; crée la collection si absente (`overwrite` : la recrée).
-    Rend le nombre de points écrits."""
-    _name(id_column, _DATASTORE_NAME, "colonne d'id")
-    _name(vector_column, _DATASTORE_NAME, "colonne de vecteur")
+    """Writes the rows as points; creates the collection if absent (`overwrite`: re-creates it).
+    Returns the number of points written."""
+    _name(id_column, _DATASTORE_NAME, "id column")
+    _name(vector_column, _DATASTORE_NAME, "vector column")
     if distance not in ("Cosine", "Euclid", "Dot"):
-        raise ValueError(f"distance Qdrant refusée : {distance!r}")
+        raise ValueError(f"Qdrant distance refused: {distance!r}")
     if mode not in ("upsert", "overwrite"):
-        raise ValueError(f"mode d'écriture Qdrant refusé : {mode!r}")
+        raise ValueError(f"Qdrant write mode refused: {mode!r}")
     _require_columns(
-        df, [id_column, vector_column, *(payload or [])], "écriture Qdrant"
+        df, [id_column, vector_column, *(payload or [])], "Qdrant write"
     )
     session = _qdrant_session(conn)
     path = _qdrant_path(collection)
     found = _call(session, conn, "GET", path, "collection Qdrant", expected=(200, 404))
     exists = found.status_code == 200
     if exists and mode == "overwrite":
-        _call(session, conn, "DELETE", path, "suppression de la collection Qdrant")
+        _call(session, conn, "DELETE", path, "Qdrant collection deletion")
         exists = False
     if exists:
         vectors = found.json()["result"]["config"]["params"].get("vectors") or {}
         size = vectors.get("size") if isinstance(vectors, dict) else None
         if size is not None and int(size) != int(dimension):
             raise ValueError(
-                f"collection Qdrant « {collection} » : vecteurs de dimension {size}, "
-                f"{int(dimension)} demandée"
+                f"Qdrant collection '{collection}': vectors of dimension {size}, "
+                f"{int(dimension)} requested"
             )
     else:
         spec = {"vectors": {"size": int(dimension), "distance": distance}}
         if replication_factor is not None:
             spec["replication_factor"] = int(replication_factor)
-        _call(session, conn, "PUT", path, "création de la collection Qdrant", json=spec)
+        _call(session, conn, "PUT", path, "Qdrant collection creation", json=spec)
     keep = [c for c in df.columns if c not in (id_column, vector_column)]
     if payload is not None:
         keep = list(payload)
@@ -2144,7 +2144,7 @@ def qdrant_write(conn, df, collection, id_column, vector_column, dimension,
     count = 0
     for batch in _batches(points(), max(1, int(batch_size))):
         _call(
-            session, conn, "PUT", path + "/points?wait=true", "écriture Qdrant",
+            session, conn, "PUT", path + "/points?wait=true", "Qdrant write",
             json={"points": batch},
         )  # fmt: skip
         count += len(batch)
@@ -2168,7 +2168,7 @@ def _milvus(session, conn, path, body, what):
     ).json()
     if document.get("code", 0) != 0:
         raise DatastoreError(
-            f"{what} (connexion {conn['name']}) : code {document.get('code')} "
+            f"{what} (connection {conn['name']}): code {document.get('code')} "
             f"{str(document.get('message'))[:500]}"
         )
     return document.get("data")
@@ -2179,17 +2179,17 @@ def _milvus_literal(value):
         return "true" if value else "false"
     if isinstance(value, (int, float)):
         if isinstance(value, float) and not math.isfinite(value):
-            raise ValueError("filtre Milvus : nombre non fini")
+            raise ValueError("Milvus filter: non-finite number")
         return repr(value)
     text = str(value)
     if any(ord(char) < 0x20 or ord(char) == 0x7F for char in text):
-        raise ValueError("filtre Milvus : caractère de contrôle refusé")
+        raise ValueError("Milvus filter: control character refused")
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def milvus_expr(node):
-    """L'arbre d'opérateurs du moteur en EXPRESSION Milvus : champs revalidés, valeurs
-    échappées (`"` et `\\`) ; `like` = contient (sans joker dans la valeur)."""
+    """The engine's operator tree as a Milvus EXPRESSION: fields revalidated, values
+    escaped (`"` and `\\`); `like` = contains (without wildcard in the value)."""
     if node is None:
         return ""
     kind = node["type"]
@@ -2197,7 +2197,7 @@ def milvus_expr(node):
         return "(" + f" {kind} ".join(milvus_expr(c) for c in node["conditions"]) + ")"
     if kind == "not":
         return f"(not {milvus_expr(node['condition'])})"
-    field = _name(node["left"], _DATASTORE_NAME, "champ de filtre Milvus")
+    field = _name(node["left"], _DATASTORE_NAME, "Milvus filter field")
     values = _right(node)
     operators = {"equal": "==", "not_equal": "!=", "less": "<", "less_or_equal": "<=",
                  "greater": ">", "greater_or_equal": ">="}  # fmt: skip
@@ -2214,35 +2214,35 @@ def milvus_expr(node):
         text = str(node["right"])
         if "%" in text or "_" in text:
             raise ValueError(
-                "filtre Milvus « like » : ni « % » ni « _ » dans la valeur"
+                "Milvus 'like' filter: neither '%' nor '_' in the value"
             )
         return f"({field} like {_milvus_literal('%' + text + '%')})"
-    raise ValueError(f"filtre Milvus : opérateur {kind!r} inconnu")
+    raise ValueError(f"Milvus filter: unknown operator {kind!r}")
 
 
 def _milvus_primary(session, conn, collection):
-    """Nom de la clé primaire d'une collection (`collections/describe`), en forme FERMÉE : il entre
-    dans l'expression de pagination."""
+    """Name of the primary key of a collection (`collections/describe`), in CLOSED form: it goes
+    into the pagination expression."""
     data = _milvus(session, conn, "collections/describe", {"collectionName": collection},
-                   "description de la collection Milvus") or {}  # fmt: skip
+                   "Milvus collection description") or {}  # fmt: skip
     keys = [f.get("name") for f in data.get("fields") or [] if f.get("primaryKey")]
     if len(keys) != 1:
         raise DatastoreError(
-            f"collection Milvus {collection} (connexion {conn['name']}) : clé primaire introuvable"
+            f"Milvus collection {collection} (connection {conn['name']}): primary key not found"
         )
-    return _name(keys[0], _DATASTORE_NAME, "clé primaire Milvus")
+    return _name(keys[0], _DATASTORE_NAME, "Milvus primary key")
 
 
 def milvus_read(
     conn, collection, output_fields=None, filter=None, limit=10_000, page=1000
 ):
-    """Entités d'une collection (`entities/query`), par pages SUR LA CLÉ PRIMAIRE : chaque page
-    demande `clé > dernière clé vue`, sans `offset`. Milvus rend une requête bornée triée par clé
-    (fusion des segments par clé, comme son itérateur de requête) ; la fenêtre `offset + limit`
-    ≤ 16 384 du serveur ne borne donc plus la lecture (2026-11-19, avant : 16 384 lignes au plus)."""
+    """Entities of a collection (`entities/query`), by pages ON THE PRIMARY KEY: each page
+    asks for `key > last key seen`, without `offset`. Milvus returns a bounded query sorted by key
+    (merge of the segments by key, like its query iterator); the server's `offset + limit`
+    ≤ 16,384 window therefore no longer bounds the read (2026-11-19, before: 16,384 rows at most)."""
     _name(collection, _MILVUS_COLLECTION, "collection Milvus")
     for field in output_fields or []:
-        _name(field, _DATASTORE_NAME, "champ Milvus")
+        _name(field, _DATASTORE_NAME, "field Milvus")
     limit = max(1, int(limit))
     session = _milvus_session(conn)
     key = _milvus_primary(session, conn, collection)
@@ -2259,7 +2259,7 @@ def milvus_read(
             "outputFields": fields + [key] if added else fields,
             "limit": size,
         }
-        data = _milvus(session, conn, "entities/query", body, "lecture Milvus") or []
+        data = _milvus(session, conn, "entities/query", body, "read Milvus") or []
         rows.extend(data)
         if len(data) < size:
             break
@@ -2282,16 +2282,16 @@ def _milvus_id_type(df, id_column):
 
 def milvus_write(conn, df, collection, id_column, vector_column, dimension, metric="COSINE",
                  index="AUTOINDEX", mode="upsert", batch_size=500):  # fmt: skip
-    """Écrit les lignes (clé `id_column`, vecteur `vector_column`, autres colonnes en champ
-    dynamique) ; crée et charge la collection si absente (`overwrite` : la recrée)."""
+    """Writes the rows (key `id_column`, vector `vector_column`, other columns as dynamic
+    field); creates and loads the collection if absent (`overwrite`: re-creates it)."""
     _name(collection, _MILVUS_COLLECTION, "collection Milvus")
-    _name(id_column, _DATASTORE_NAME, "colonne d'id")
-    _name(vector_column, _DATASTORE_NAME, "colonne de vecteur")
+    _name(id_column, _DATASTORE_NAME, "id column")
+    _name(vector_column, _DATASTORE_NAME, "vector column")
     if metric not in ("COSINE", "L2", "IP") or index not in ("AUTOINDEX", "HNSW"):
-        raise ValueError("métrique ou index Milvus refusé")
+        raise ValueError("Milvus metric or index refused")
     if mode not in ("upsert", "insert", "overwrite"):
-        raise ValueError(f"mode d'écriture Milvus refusé : {mode!r}")
-    _require_columns(df, [id_column, vector_column], "écriture Milvus")
+        raise ValueError(f"Milvus write mode refused: {mode!r}")
+    _require_columns(df, [id_column, vector_column], "Milvus write")
     session = _milvus_session(conn)
     name = {"collectionName": collection}
     exists = (
@@ -2310,9 +2310,9 @@ def milvus_write(conn, df, collection, id_column, vector_column, dimension, metr
             params.update(M=16, efConstruction=200)
         body = {
             **name,
-            # Lecture juste après l'écriture (job suivant) : la cohérence par défaut de Milvus
-            # (« Bounded ») rendait une collection vide (mesuré sur 2.5.10). La REST v2 ignore
-            # `consistencyLevel` dans une requête : c'est la collection qui le porte.
+            # Read right after the write (next job): the default consistency of Milvus
+            # ("Bounded") returned an empty collection (measured on 2.5.10). REST v2 ignores
+            # `consistencyLevel` in a request: the collection is what carries it.
             "params": {"consistencyLevel": "Strong"},
             "schema": {
                 "autoId": False,
@@ -2335,24 +2335,24 @@ def milvus_write(conn, df, collection, id_column, vector_column, dimension, metr
                 }
             ],
         }
-        _milvus(session, conn, "collections/create", body, "création Milvus")
-    _milvus(session, conn, "collections/load", name, "chargement Milvus")
+        _milvus(session, conn, "collections/create", body, "Milvus creation")
+    _milvus(session, conn, "collections/load", name, "Milvus load")
     deadline = time.monotonic() + DATASTORE_TIMEOUT * 2
     while True:
         state = _milvus(
-            session, conn, "collections/get_load_state", name, "chargement Milvus"
+            session, conn, "collections/get_load_state", name, "Milvus load"
         )
         if (state or {}).get("loadState") == "LoadStateLoaded":
             break
         if time.monotonic() > deadline:
-            raise DatastoreError(f"collection Milvus « {collection} » non chargée")
+            raise DatastoreError(f"Milvus collection '{collection}' not loaded")
         time.sleep(1)
 
     def entities():
         for row, record in _rows_of(df):
             key = record[id_column]
             if key is None:
-                raise ValueError(f"ligne {row} : colonne « {id_column} » — id nul")
+                raise ValueError(f"row {row}: column '{id_column}' — null id")
             entity = {
                 k: v
                 for k, v in record.items()
@@ -2369,7 +2369,7 @@ def milvus_write(conn, df, collection, id_column, vector_column, dimension, metr
         action = "entities/insert"
     count = 0
     for batch in _batches(entities(), max(1, int(batch_size))):
-        _milvus(session, conn, action, {**name, "data": batch}, "écriture Milvus")
+        _milvus(session, conn, action, {**name, "data": batch}, "Milvus write")
         count += len(batch)
     return count
 
@@ -2378,7 +2378,7 @@ def milvus_write(conn, df, collection, id_column, vector_column, dimension, metr
 
 
 def opensearch_query(node):
-    """L'arbre d'opérateurs du moteur en requête `bool` (égalité = `term`, exacte)."""
+    """The engine's operator tree as a `bool` query (equality = `term`, exact)."""
     if node is None:
         return {"match_all": {}}
     kind = node["type"]
@@ -2393,7 +2393,7 @@ def opensearch_query(node):
         }
     if kind == "not":
         return {"bool": {"must_not": [opensearch_query(node["condition"])]}}
-    field = _name(node["left"], _DATASTORE_FIELD, "champ de filtre OpenSearch")
+    field = _name(node["left"], _DATASTORE_FIELD, "OpenSearch filter field")
     values = _right(node)
     if kind == "equal":
         return {"term": {field: values[0]}}
@@ -2410,7 +2410,7 @@ def opensearch_query(node):
         return {"range": {field: {_RANGE[kind]: values[0]}}}
     if kind == "between":
         return {"range": {field: {"gte": values[0], "lte": values[1]}}}
-    raise ValueError(f"filtre OpenSearch : opérateur {kind!r} inconnu")
+    raise ValueError(f"OpenSearch filter: unknown operator {kind!r}")
 
 
 def _opensearch_index(index):
@@ -2419,12 +2419,12 @@ def _opensearch_index(index):
 
 def opensearch_read(conn, index, fields=None, filter=None, limit=None, id_column=None,
                     page=1000):  # fmt: skip
-    """Documents d'un index (`_search`, tri `_id`, pages par `search_after`) : le `_source`
-    (champs `fields`, sinon tout), plus `_id` dans `id_column` si demandé."""
+    """Documents of an index (`_search`, `_id` sort, pages by `search_after`): the `_source`
+    (fields `fields`, otherwise all of it), plus `_id` in `id_column` if requested."""
     for field in fields or []:
-        _name(field, _DATASTORE_FIELD, "champ OpenSearch")
+        _name(field, _DATASTORE_FIELD, "field OpenSearch")
     if id_column is not None:
-        _name(id_column, _DATASTORE_NAME, "colonne d'id")
+        _name(id_column, _DATASTORE_NAME, "id column")
     session = _session(conn, basic=True)
     path = _opensearch_index(index) + "/_search"
     body = {
@@ -2439,7 +2439,7 @@ def opensearch_read(conn, index, fields=None, filter=None, limit=None, id_column
         if after is not None:
             body["search_after"] = after
         hits = _call(
-            session, conn, "POST", path, "lecture OpenSearch", json=body
+            session, conn, "POST", path, "read OpenSearch", json=body
         ).json()["hits"]["hits"]
         for hit in hits:
             row = {}
@@ -2458,17 +2458,17 @@ def opensearch_read(conn, index, fields=None, filter=None, limit=None, id_column
 
 def opensearch_write(conn, df, index, id_column=None, mode="index", vector_column=None,
                      dimension=None, batch_size=500):  # fmt: skip
-    """`_bulk` par lots puis `_refresh`. Index créé si absent : chaînes en `keyword` (filtres
-    exacts), sous-champ `<champ>.text` en `text` (recherche plein texte), `knn_vector` sur
-    `vector_column`. Rend le nombre de documents écrits ; un élément en échec lève."""
+    """`_bulk` in batches then `_refresh`. Index created if absent: strings as `keyword` (exact
+    filters), `<field>.text` sub-field as `text` (full-text search), `knn_vector` on
+    `vector_column`. Returns the number of documents written; a failed item raises."""
     if mode not in ("index", "create", "upsert"):
-        raise ValueError(f"mode d'écriture OpenSearch refusé : {mode!r}")
+        raise ValueError(f"OpenSearch write mode refused: {mode!r}")
     if mode == "upsert" and id_column is None:
-        raise ValueError("écriture OpenSearch « upsert » : id_column obligatoire")
+        raise ValueError("OpenSearch 'upsert' write: id_column required")
     for column in (id_column, vector_column):
         if column is not None:
-            _name(column, _DATASTORE_NAME, "colonne OpenSearch")
-    _require_columns(df, [id_column, vector_column], "écriture OpenSearch")
+            _name(column, _DATASTORE_NAME, "OpenSearch column")
+    _require_columns(df, [id_column, vector_column], "OpenSearch write")
     session = _session(conn, basic=True)
     path = _opensearch_index(index)
     found = _call(session, conn, "HEAD", path, "index OpenSearch", expected=(200, 404))
@@ -2480,9 +2480,9 @@ def opensearch_write(conn, df, index, id_column=None, mode="index", vector_colum
                         "match_mapping_type": "string",
                         "mapping": {
                             "type": "keyword",
-                            # Au-delà, le terme dépasse la limite de Lucene (32 766 octets)
-                            # et TOUT le document est refusé : la chaîne n'est alors indexée
-                            # que dans `.text` (8 191 caractères × 4 octets UTF-8 au plus).
+                            # Beyond that, the term exceeds the Lucene limit (32,766 bytes)
+                            # and the WHOLE document is refused: the string is then only indexed
+                            # in `.text` (8,191 characters × 4 UTF-8 bytes at most).
                             "ignore_above": 8191,
                             "fields": {"text": {"type": "text"}},
                         },
@@ -2496,13 +2496,13 @@ def opensearch_write(conn, df, index, id_column=None, mode="index", vector_colum
             mappings["properties"] = {
                 vector_column: {"type": "knn_vector", "dimension": int(dimension)}
             }
-        _call(session, conn, "PUT", path, "création de l'index OpenSearch", json=spec)
+        _call(session, conn, "PUT", path, "OpenSearch index creation", json=spec)
 
     def lines():
         for row, record in _rows_of(df):
             document = dict(
                 record
-            )  # `id_column` reste aussi dans `_source` (filtrable)
+            )  # `id_column` also stays in `_source` (filterable)
             if vector_column is not None:
                 document[vector_column] = _vector(
                     record[vector_column], dimension, vector_column, row
@@ -2510,7 +2510,7 @@ def opensearch_write(conn, df, index, id_column=None, mode="index", vector_colum
             meta = {"_index": index}
             if id_column is not None:
                 if record[id_column] is None:
-                    raise ValueError(f"ligne {row} : colonne « {id_column} » — id nul")
+                    raise ValueError(f"row {row}: column '{id_column}' — null id")
                 meta["_id"] = str(record[id_column])
             if mode == "upsert":
                 yield {"update": meta}, {"doc": document, "doc_as_upsert": True}
@@ -2525,7 +2525,7 @@ def opensearch_write(conn, df, index, id_column=None, mode="index", vector_colum
             for action, source in batch
         )  # fmt: skip
         result = _call(
-            session, conn, "POST", "/_bulk", "écriture OpenSearch",
+            session, conn, "POST", "/_bulk", "OpenSearch write",
             data=payload.encode("utf-8"),
             headers={"Content-Type": "application/x-ndjson"},
         ).json()  # fmt: skip
@@ -2538,11 +2538,11 @@ def opensearch_write(conn, df, index, id_column=None, mode="index", vector_colum
             ]
             first = (failed[0].get("error") or {}) if failed else {}
             raise DatastoreError(
-                f"écriture OpenSearch (connexion {conn['name']}) : {len(failed)} document(s) "
-                f"refusé(s), dont {first.get('type')} : {str(first.get('reason'))[:300]}"
+                f"OpenSearch write (connection {conn['name']}): {len(failed)} document(s) "
+                f"refused, including {first.get('type')}: {str(first.get('reason'))[:300]}"
             )
         count += len(batch)
-    _call(session, conn, "POST", path + "/_refresh", "rafraîchissement OpenSearch")
+    _call(session, conn, "POST", path + "/_refresh", "OpenSearch refresh")
     return count
 
 
@@ -2550,20 +2550,20 @@ def opensearch_write(conn, df, index, id_column=None, mode="index", vector_colum
 
 
 def _cypher(name, what):
-    """Identifiant Cypher : liste blanche, PUIS entre backticks (backtick doublé)."""
+    """Cypher identifier: allow list, THEN between backticks (backtick doubled)."""
     return "`" + _name(name, _DATASTORE_NAME, what).replace("`", "``") + "`"
 
 
 def _neo4j(session, conn, database, statement, parameters=None):
     _name(database, _NEO4J_DATABASE, "base Neo4j")
     document = _call(
-        session, conn, "POST", f"/db/{quote(database, safe='')}/query/v2", "requête Neo4j",
+        session, conn, "POST", f"/db/{quote(database, safe='')}/query/v2", "Neo4j query",
         expected=(200, 202), json={"statement": statement, "parameters": parameters or {}},
     ).json()  # fmt: skip
     if document.get("errors"):
         error = document["errors"][0]
         raise DatastoreError(
-            f"requête Neo4j (connexion {conn['name']}) : {error.get('code')} "
+            f"Neo4j query (connection {conn['name']}): {error.get('code')} "
             f"{str(error.get('message'))[:500]}"
         )
     data = document.get("data") or {}
@@ -2578,9 +2578,9 @@ def _neo4j_session(conn):
 def neo4j_read(conn, database="neo4j", mode="nodes", label=None, relationship=None,
                from_label=None, from_key=None, to_label=None, to_key=None, properties=None,
                limit=None, page=10_000):  # fmt: skip
-    """`nodes` : les propriétés des nœuds `label` (`properties`, sinon toutes) ;
-    `relationships` : `source` (= `from_key` du nœud de départ), `target` (= `to_key` du nœud
-    d'arrivée), puis les propriétés de la relation. Paginé (`ORDER BY elementId`, `SKIP`/`LIMIT`)."""
+    """`nodes`: the properties of the `label` nodes (`properties`, otherwise all of them);
+    `relationships`: `source` (= `from_key` of the start node), `target` (= `to_key` of the end
+    node), then the properties of the relationship. Paginated (`ORDER BY elementId`, `SKIP`/`LIMIT`)."""
     session = _neo4j_session(conn)
     if mode == "nodes":
         match = f"MATCH (n:{_cypher(label, 'label Neo4j')})"
@@ -2589,20 +2589,20 @@ def neo4j_read(conn, database="neo4j", mode="nodes", label=None, relationship=No
     elif mode == "relationships":
         match = (
             f"MATCH (a:{_cypher(from_label, 'label Neo4j')})"
-            f"-[r:{_cypher(relationship, 'type de relation Neo4j')}]->"
+            f"-[r:{_cypher(relationship, 'Neo4j relationship type')}]->"
             f"(b:{_cypher(to_label, 'label Neo4j')})"
         )
         entity = "r"
         head = (
-            f"a.{_cypher(from_key, 'propriété Neo4j')} AS source, "
-            f"b.{_cypher(to_key, 'propriété Neo4j')} AS target, "
+            f"a.{_cypher(from_key, 'Neo4j property')} AS source, "
+            f"b.{_cypher(to_key, 'Neo4j property')} AS target, "
         )
         columns = ["source", "target", *(properties or [])]
     else:
-        raise ValueError(f"mode Neo4j refusé : {mode!r}")
+        raise ValueError(f"Neo4j mode refused: {mode!r}")
     if properties:
         projection = head + ", ".join(
-            f"{entity}.{_cypher(p, 'propriété Neo4j')} AS {_cypher(p, 'propriété Neo4j')}"
+            f"{entity}.{_cypher(p, 'Neo4j property')} AS {_cypher(p, 'Neo4j property')}"
             for p in properties
         )
     else:
@@ -2625,7 +2625,7 @@ def neo4j_read(conn, database="neo4j", mode="nodes", label=None, relationship=No
 
 
 def _neo4j_property(value):
-    """Neo4j ne stocke ni carte ni liste hétérogène : une carte devient son texte JSON."""
+    """Neo4j stores neither maps nor heterogeneous lists: a map becomes its JSON text."""
     if isinstance(value, dict):
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, list) and any(
@@ -2639,15 +2639,15 @@ def neo4j_write(conn, df, database="neo4j", mode="nodes", label=None, relationsh
                 from_label=None, from_key=None, to_label=None, to_key=None, properties=None,
                 key=None, source_column=None, target_column=None, batch_size=1000,
                 create_constraint=False):  # fmt: skip
-    """`MERGE` paramétré par lots (`UNWIND $rows`) : nœuds par `key`, ou relations entre deux
-    nœuds existants (`MATCH` par `from_key`/`to_key`). Rend le nombre d'éléments fusionnés ; une
-    relation dont une extrémité manque n'est pas créée (avertissement)."""
+    """`MERGE`, parameterized, in batches (`UNWIND $rows`): nodes by `key`, or relationships between two
+    existing nodes (`MATCH` by `from_key`/`to_key`). Returns the number of merged elements; a
+    relationship with a missing end is not created (warning)."""
     session = _neo4j_session(conn)
     if mode == "nodes":
         keys = [key]
         statement = (
-            f"UNWIND $rows AS r MERGE (n:{_cypher(label, 'label Neo4j')} "
-            f"{{{_cypher(key, 'clé Neo4j')}: r.key}}) SET n += r.props RETURN count(n) AS merged"
+            f"UNWIND $rows AS r MERGE (n:{_cypher(label, 'Neo4j label')} "
+            f"{{{_cypher(key, 'Neo4j key')}: r.key}}) SET n += r.props RETURN count(n) AS merged"
         )
         constraints = [(label, key)]
     elif mode == "relationships":
@@ -2656,39 +2656,39 @@ def neo4j_write(conn, df, database="neo4j", mode="nodes", label=None, relationsh
         keys = [source_column, target_column]
         statement = (
             f"UNWIND $rows AS r "
-            f"MATCH (a:{_cypher(from_label, 'label Neo4j')} "
-            f"{{{_cypher(from_key, 'propriété Neo4j')}: r.source}}) "
-            f"MATCH (b:{_cypher(to_label, 'label Neo4j')} "
-            f"{{{_cypher(to_key, 'propriété Neo4j')}: r.target}}) "
-            f"MERGE (a)-[e:{_cypher(relationship, 'type de relation Neo4j')}]->(b) "
+            f"MATCH (a:{_cypher(from_label, 'Neo4j label')} "
+            f"{{{_cypher(from_key, 'Neo4j property')}: r.source}}) "
+            f"MATCH (b:{_cypher(to_label, 'Neo4j label')} "
+            f"{{{_cypher(to_key, 'Neo4j property')}: r.target}}) "
+            f"MERGE (a)-[e:{_cypher(relationship, 'Neo4j relationship type')}]->(b) "
             "SET e += r.props RETURN count(e) AS merged"
         )
         constraints = [(from_label, from_key), (to_label, to_key)]
     else:
-        raise ValueError(f"mode Neo4j refusé : {mode!r}")
+        raise ValueError(f"Neo4j mode refused: {mode!r}")
     for column in keys:
-        _name(column, _DATASTORE_NAME, "colonne Neo4j")
-    _require_columns(df, keys + list(properties or []), "écriture Neo4j")
+        _name(column, _DATASTORE_NAME, "Neo4j column")
+    _require_columns(df, keys + list(properties or []), "Neo4j write")
     if create_constraint:
         for node_label, node_key in constraints:
-            name = _cypher(f"graal_{node_label}_{node_key}"[:120], "contrainte Neo4j")
+            name = _cypher(f"graal_{node_label}_{node_key}"[:120], "Neo4j constraint")
             _neo4j(
                 session, conn, database,
                 f"CREATE CONSTRAINT {name} IF NOT EXISTS FOR (n:{_cypher(node_label, 'label')}) "
-                f"REQUIRE n.{_cypher(node_key, 'propriété')} IS UNIQUE",
+                f"REQUIRE n.{_cypher(node_key, 'property')} IS UNIQUE",
             )  # fmt: skip
     keep = (
         [c for c in df.columns if c not in keys] if properties is None else properties
     )
     for column in keep:
-        _name(str(column), _DATASTORE_NAME, "propriété Neo4j")
+        _name(str(column), _DATASTORE_NAME, "Neo4j property")
 
     def rows():
         for row, record in _rows_of(df):
             for column in keys:
                 if record[column] is None:
                     raise ValueError(
-                        f"ligne {row} : colonne « {column} » — clé nulle (MERGE impossible)"
+                        f"row {row}: column '{column}' — null key (MERGE impossible)"
                     )
             props = {
                 c: _neo4j_property(record[c]) for c in keep if record[c] is not None
@@ -2708,7 +2708,7 @@ def neo4j_write(conn, df, database="neo4j", mode="nodes", label=None, relationsh
         merged = int(result[0]["merged"]) if result else 0
         if merged < len(batch):
             _warn(
-                f"neo4j : {len(batch) - merged} relation(s) sans extrémité trouvée, ignorée(s)"
+                f"neo4j: {len(batch) - merged} relationship(s) with no endpoint found, ignored"
             )
         count += merged
     return count

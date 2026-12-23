@@ -38,8 +38,8 @@ const workflow = (tasks: ContractTask[], extra: Partial<ContractWorkflow> = {}):
 });
 const codes = (definition: ContractWorkflow) => validateDefinition(definition).map((problem) => problem.code);
 
-describe('graphe ↔ définition', () => {
-  it('fan-out et fan-in : niveaux, liens, mise en page par colonne', () => {
+describe('graph ↔ definition', () => {
+  it('fan-out and fan-in: levels, links, layout by column', () => {
     const tasks = [task('a'), task('b', ['a']), task('c', ['a']), task('d', ['b', 'c'])];
     expect(computeLevels(tasks)).toEqual([['a'], ['b', 'c'], ['d']]);
     const steps = stepsFromWorkflow(workflow(tasks));
@@ -49,26 +49,26 @@ describe('graphe ↔ définition', () => {
       'step-2->step-4',
       'step-3->step-4',
     ]);
-    // Aucune position reçue : mise en page automatique, une colonne par niveau.
+    // No position received: automatic layout, one column per level.
     const x = steps.map((step) => step.task.position?.x);
     expect(x[1]).toBe(x[2]);
     expect(x[0]!).toBeLessThan(x[1]!);
     expect(x[3]!).toBeGreaterThan(x[1]!);
   });
 
-  it('garde les positions reçues, et tout champ ou type inconnu', () => {
+  it('keeps the received positions, and any unknown field or type', () => {
     const odd = { name: 'jalon', type: 'start', position: { x: 7, y: 9 }, future_field: { a: 1 } };
     const steps = stepsFromWorkflow(workflow([odd]));
-    const definition = toDefinition({ name: 'conso', labels: { equipe: 'data' }, extra: true }, steps);
+    const definition = toDefinition({ name: 'conso', labels: { team: 'data' }, extra: true }, steps);
     expect(definition).toEqual({
       name: 'conso',
-      labels: { equipe: 'data' },
+      labels: { team: 'data' },
       extra: true,
       tasks: [odd],
     });
   });
 
-  it('arrondit les positions et relit son propre JSON', () => {
+  it('rounds positions and reads back its own JSON', () => {
     const steps: EditorStep[] = [{ id: 's', task: { ...task('a'), position: { x: 10.4, y: 20.6 } } }];
     const definition = toDefinition({ name: 'x' }, steps);
     expect(definition.tasks?.[0]?.position).toEqual({ x: 10, y: 21 });
@@ -77,11 +77,11 @@ describe('graphe ↔ définition', () => {
     expect(parseDefinition('{"tasks": [1]}')).toEqual({ ok: false, reason: 'shape' });
   });
 
-  it('relier, refuser un cycle, délier, renommer, retirer', () => {
+  it('link, refuse a cycle, unlink, rename, remove', () => {
     let steps = stepsFromWorkflow(workflow([task('a'), task('b'), task('c')]));
     steps = connectSteps(steps, 'step-1', 'step-2');
     steps = connectSteps(steps, 'step-2', 'step-3');
-    // c → a fermerait un cycle, a → a est une boucle : rien ne change.
+    // c → a would close a cycle, a → a is a loop: nothing changes.
     expect(connectSteps(steps, 'step-3', 'step-1')).toBe(steps);
     expect(connectSteps(steps, 'step-1', 'step-1')).toBe(steps);
     steps = renameStep(steps, 'step-2', 'milieu');
@@ -92,7 +92,7 @@ describe('graphe ↔ définition', () => {
     expect(removed[0]!.task.depends).toBeUndefined();
   });
 
-  it('une étape neuve a un nom libre et la forme par défaut de son type', () => {
+  it('a new step has a free name and the default shape of its type', () => {
     const first = addStep([], 'http', { x: 0, y: 0 });
     const second = addStep(first.steps, 'http', { x: 1, y: 1 });
     expect(second.steps.map((step) => step.task.name)).toEqual(['http-1', 'http-2']);
@@ -100,14 +100,14 @@ describe('graphe ↔ définition', () => {
     expect(new Set(second.steps.map((step) => step.id)).size).toBe(2);
   });
 
-  it('mise en page : une étape dans un cycle est quand même placée', () => {
+  it('layout: a step in a cycle is placed anyway', () => {
     const steps = autoLayout(stepsFromWorkflow(workflow([task('a', ['b']), task('b', ['a']), task('c')])));
     expect(steps.every((step) => Number.isFinite(step.task.position?.x))).toBe(true);
   });
 });
 
-describe('codage des champs', () => {
-  it('une valeur vide retire la clé ; listes, entiers et paires clé=valeur', () => {
+describe('field encoding', () => {
+  it('an empty value removes the key; lists, integers and key=value pairs', () => {
     const base: ContractTask = { name: 'a', type: 'http', path: '/x' };
     expect(writeValue(base, 'path', '', 'text')).toEqual({ name: 'a', type: 'http' });
     expect(writeValue(base, 'headers', ['X-Trace=1', '', 'Accept=a=b'], 'mapList').headers).toEqual({
@@ -124,8 +124,8 @@ describe('codage des champs', () => {
   });
 });
 
-describe('gabarits', () => {
-  it('lit les étapes citées, item, et un gabarit non refermé', () => {
+describe('templates', () => {
+  it('reads the quoted steps, item, and an unclosed template', () => {
     expect(scanTemplate('{{ steps.a.outputs.x }}-{{ steps["b c"].status | json }} {{ item }}')).toEqual({
       steps: ['a', 'b c'],
       usesItem: true,
@@ -136,7 +136,7 @@ describe('gabarits', () => {
 });
 
 describe('validation locale', () => {
-  it('une définition saine ne lève rien', () => {
+  it('a sound definition raises nothing', () => {
     expect(
       codes(
         workflow([
@@ -152,7 +152,7 @@ describe('validation locale', () => {
     ).toEqual([]);
   });
 
-  it('graphe : noms, dépendances, cycles', () => {
+  it('graph: names, dependencies, cycles', () => {
     expect(codes(workflow([]))).toEqual(['noSteps']);
     expect(codes(workflow([task('a'), task('a')]))).toEqual(['nameDuplicate', 'nameDuplicate']);
     expect(codes(workflow([task('bad name')]))).toEqual(['nameInvalid']);
@@ -161,7 +161,7 @@ describe('validation locale', () => {
     expect(codes(workflow([task('a')], { name: '' }))).toEqual(['workflowNameRequired']);
   });
 
-  it('champs de chaque type : obligatoires, exclusifs, bornes, en-têtes', () => {
+  it('fields of each type: mandatory, exclusive, bounds, headers', () => {
     expect(codes(workflow([{ name: 'a', type: 'job' }]))).toEqual(['fieldRequired']);
     expect(codes(workflow([{ name: 'a', type: 'time' }]))).toEqual(['exactlyOne']);
     expect(codes(workflow([{ name: 'a', type: 'time', until: 'demain' }]))).toEqual(['invalidInstant']);
@@ -199,7 +199,7 @@ describe('validation locale', () => {
     ]);
   });
 
-  it('un gabarit ne cite qu’une étape en amont, et item seulement sous for_each', () => {
+  it('a template only quotes an upstream step, and item only under for_each', () => {
     const problems = validateDefinition(
       workflow([
         task('a'),
@@ -214,7 +214,7 @@ describe('validation locale', () => {
     ]);
   });
 
-  it('paramètres déclarés : nom, doublon, défaut hors type ou hors valeurs permises', () => {
+  it('declared parameters: name, duplicate, default of wrong type or outside allowed values', () => {
     const problems = validateDefinition(
       workflow([task('a')], {
         inputs: [
@@ -233,7 +233,7 @@ describe('validation locale', () => {
     ]);
   });
 
-  it('planification et SLA : cron valide avec infrastructure, seuils dans les bornes du serveur', () => {
+  it('schedule and SLA: valid cron with infrastructure, thresholds within the server bounds', () => {
     const cron = (extra: Record<string, unknown>) =>
       workflow([task('a')], { schedule: { type: 'cron', ...extra } });
     expect(codes(cron({ cron_expression: '0 6 * * *', infrastructure_id: 'inf' }))).toEqual([]);
@@ -246,7 +246,7 @@ describe('validation locale', () => {
       ['cronInvalid', 'schedule.cron_expression'],
       ['cronNeedsInfrastructure', 'schedule.infrastructure_id'],
     ]);
-    expect(codes(cron({ infrastructure_id: 'inf', catch_up: 'jamais' }))).toEqual([
+    expect(codes(cron({ infrastructure_id: 'inf', catch_up: 'never' }))).toEqual([
       'fieldRequired',
       'invalidEnum',
     ]);
@@ -262,7 +262,7 @@ describe('validation locale', () => {
     ]);
   });
 
-  it('chaque code de problème et chaque type d’étape a son texte', () => {
+  it('each problem code and each step type has its text', () => {
     for (const code of PROBLEM_CODES) expect(workflowEditorFr.problems[code]).toBeTruthy();
     for (const type of STEP_TYPES) {
       expect(workflowEditorFr.types[type]).toBeTruthy();

@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 
 
 def observed_frame(task):
-    """La trame à observer après `task` (Pandas et PySpark), ou None (modèle)."""
+    """The frame to observe after `task` (Pandas and PySpark), or None (model)."""
     if isinstance(task, TrainModelTask):
         return None
     if isinstance(task, (ReadTask, WriteTask)) and task.params.type == ObjectType.MODEL:
@@ -73,12 +73,12 @@ class Visitor(AbstractVisitor):
 
     def visit_io(self, task):
         visitor = IOVisitor(task=task)
-        # Une source CDC n'a pas d'objet : elle se visite par son connecteur.
+        # A CDC source has no object: it is visited through its connector.
         target = task.params.object
         visitor.visit(task.params.connector if target is None else target)
         self.buffer.append(visitor.buffer)
 
-    # ── Lignage (lot L07, §8) : `gr.start` puis `gr.observe` après chaque tâche ──
+    # ── Lineage (lot L07, §8): `gr.start` then `gr.observe` after each task ──
 
     def before_tasks(self, dag):
         self.buffer.modules.append(RUNTIME_IMPORT)
@@ -243,7 +243,7 @@ class Visitor(AbstractVisitor):
             f".reset_index(drop=True)"
         )
 
-    # ── Préparation de données (2026-09-28) ───────────────────────────────────
+    # ── Data preparation (2026-09-28) ─────────────────────────────────────────
 
     def emit(self, statements, *modules):
         for statement in statements:
@@ -262,7 +262,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(UnionTask)  # type: ignore[no-redef]
     def visit(self, task: UnionTask):
-        # Union PAR NOM de colonne : chaque table est réordonnée comme la première.
+        # Union BY column NAME: each table is reordered like the first one.
         first = var("df", task.dependency[0])
         others = [f"{var('df', dep)}[{first}.columns]" for dep in task.dependency[1:]]
         distinct = (
@@ -313,9 +313,9 @@ class Visitor(AbstractVisitor):
 
     @dispatch(PivotTask)  # type: ignore[no-redef]
     def visit(self, task: PivotTask):
-        # Agrégation conditionnelle plutôt que `pivot_table` : `pivot_table(aggfunc="sum")`
-        # rend 0 pour un groupe dont toutes les valeurs sont nulles, Spark rend null.
-        # Même code, donc même résultat, que Dask et Beam.
+        # Conditional aggregation rather than `pivot_table`: `pivot_table(aggfunc="sum")`
+        # returns 0 for a group whose values are all null, Spark returns null.
+        # Same code, hence same result, as Dask and Beam.
         self.emit(frames.conditional_pivot(*self.names(task), task.params))
 
     @dispatch(UnpivotTask)  # type: ignore[no-redef]
@@ -331,8 +331,8 @@ class Visitor(AbstractVisitor):
         ascending = [True] * len(partition) + [
             column["direction"] == "asc" for column in params.order_by
         ]
-        # Tri stable par partition puis par ordre : les ex aequo gardent leur ordre
-        # d'arrivée, et chaque partition est contiguë.
+        # Stable sort by partition then by order: ties keep their order
+        # of arrival, and each partition is contiguous.
         statements = [
             f"{out} = {src}.sort_values(by={py_list(partition + order)}, "
             f"ascending={py_literal(ascending)}, kind='stable').reset_index(drop=True)"
@@ -348,7 +348,7 @@ class Visitor(AbstractVisitor):
         if function == "row_number":
             expression = f"{row_number}.astype('int32')"
         elif function == "rank":
-            # Le rang d'une ligne est le numéro de la PREMIÈRE ligne de ses ex aequo.
+            # The rank of a row is the number of the FIRST row among its ties.
             ties = f"[{', '.join(f'{out}[{py_str(c)}]' for c in partition + order)}]"
             expression = (
                 f"{row_number}.groupby({ties}, dropna=False).transform('min')"
@@ -374,8 +374,8 @@ class Visitor(AbstractVisitor):
 
     @staticmethod
     def shifted(out, grouped, partition, params) -> str:
-        """`lag`/`lead` : `shift` par partition ; `rolling_*` : cadre de `size` lignes
-        jusqu'à la ligne courante, partiel en tête (`min_periods=1`), nulls ignorés."""
+        """`lag`/`lead`: `shift` per partition; `rolling_*`: a frame of `size` rows
+        up to the current row, partial at the start (`min_periods=1`), nulls ignored."""
         source = f"[{py_str(params.column)}]"
         series = f"{grouped}{source}" if partition else f"{out}{source}"
         function = params.function.value
@@ -400,7 +400,7 @@ class Visitor(AbstractVisitor):
     def visit(self, task: DatePartTask):
         self.emit(frames.date_part(*self.names(task), task.params))
 
-    # ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────
+    # ── Lot "functions" (2026-10-27) ────────────────────────────────────────
 
     @dispatch(DeduplicateTask)  # type: ignore[no-redef]
     def visit(self, task: DeduplicateTask):
@@ -436,7 +436,7 @@ class Visitor(AbstractVisitor):
         expression = frames.bin_expression(src, task.params)
         self.emit([frames.assign(src, out, [(task.params.output, expression)])])
 
-    # ── Lot L07 (2026-10-10) : contrôles qualité, aperçu ─────────────────────
+    # ── Lot L07 (2026-10-10): quality checks, preview ─────────────────────
 
     @dispatch(ExpectTask)  # type: ignore[no-redef]
     def visit(self, task: ExpectTask):

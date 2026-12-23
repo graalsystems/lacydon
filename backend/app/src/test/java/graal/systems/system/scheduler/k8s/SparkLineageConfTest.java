@@ -20,14 +20,14 @@ import java.util.TreeMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0105, lot H9 : la conf {@code spark.openlineage.*} appartient à la plateforme, et les écouteurs de l'utilisateur
- * sont sortis de la conf pour être fusionnés avec celui d'OpenLineage en un seul {@code --conf}
+ * ADR 0105, lot H9: the {@code spark.openlineage.*} conf belongs to the platform, and the user's listeners
+ * are taken out of the conf to be merged with OpenLineage's in a single {@code --conf}
  * ({@code lineage.spark.sh.ftl}).
  */
 class SparkLineageConfTest {
 
     @Test
-    @DisplayName("spark.openlineage.* réservée et nommée ; spark.extraListeners sorti de la conf, nettoyé")
+    @DisplayName("spark.openlineage.* reserved and named; spark.extraListeners taken out of the conf, cleaned")
     void openLineageKeysAreReservedAndListenersExtracted() {
         SparkOptions options = new SparkOptions();
         options.setConf(new TreeMap<>(Map.of(
@@ -44,7 +44,7 @@ class SparkLineageConfTest {
     }
 
     @Test
-    @DisplayName("sans écouteur de l'utilisateur : extraListeners vide, la conf est intacte")
+    @DisplayName("without a user listener: extraListeners empty, the conf is intact")
     void noUserListener() {
         SparkOptions options = new SparkOptions();
         options.setConf(Map.of("spark.openlineagex", "v"));

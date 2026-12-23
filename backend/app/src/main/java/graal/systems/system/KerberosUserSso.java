@@ -36,10 +36,10 @@ public final class KerberosUserSso {
     /** The token a workstation replaces by the absolute path where it writes {@code ca_pem}. */
     public static final String ANCHORS_PLACEHOLDER = "@GRAAL_PKINIT_ANCHORS@";
     /**
-     * Never the name of a person (revue de DK1, 2026-12-06): the principals of MIT, and the local accounts that the DEFAULT
+     * Never the name of a person (DK1 review, 2026-12-06): the principals of MIT, and the local accounts that the DEFAULT
      * rule of {@code auth_to_local} gives to the SERVICE principals of the Hadoop ecosystem ({@code hdfs/nn@REALM} → user
      * {@code hdfs}; {@code HTTP/…} → {@code HTTP}, compared in lower case), the system accounts of Unix and the first
-     * component of graal's run principals ({@code run/<projet>}). A person whose name is one of them is named
+     * component of graal's run principals ({@code run/<project>}). A person whose name is one of them is named
      * {@code name_invalid}. A service principal declared in the KDC is checked apart (its first component, whatever it is).
      */
     private static final Set<String> RESERVED = Set.of("krbtgt", "kadmin", "kiprop", "changepw", "history",
@@ -66,13 +66,13 @@ public final class KerberosUserSso {
     }
 
     /**
-     * The principal of a user from its {@code preferred_username}: lower case (ROOT), accents removed (NFD), the single
-     * {@code @} of an e-mail address as {@code -} ({@code alice@acme.fr} gives {@code alice-acme.fr}). Any other character
-     * outside {@code [a-z0-9._-]} (a space, a second {@code @}, a non-Latin letter) is REFUSED rather than rewritten (revue
-     * sécurité du 2026-11-09 : fewer names giving the same principal). Empty when the result does not match
-     * {@link #USER_NAME} (a digit first, more than 64 characters) or is reserved: the caller refuses by name. Two names that
-     * still collide ({@code alice@acme.fr}, {@code alice-acme.fr}) are told apart at the creation: the second {@code sub}
-     * gets 409.
+     * The principal of a user from its {@code preferred_username}: lower case (ROOT), accents removed (NFD), the
+     * single {@code @} of an e-mail address as {@code -} ({@code alice@acme.fr} gives {@code alice-acme.fr}). Any other
+     * character outside {@code [a-z0-9._-]} (a space, a second {@code @}, a non-Latin letter) is REFUSED rather than
+     * rewritten (security review of 2026-11-09: fewer names giving the same principal). Empty when the result does not
+     * match {@link #USER_NAME} (a digit first, more than 64 characters) or is reserved: the caller refuses by name.
+     * Two names that still collide ({@code alice@acme.fr}, {@code alice-acme.fr}) are told apart at the creation: the
+     * second {@code sub} gets 409.
      */
     public static java.util.Optional<String> normalise(String username) {
         if (username == null) {
@@ -146,8 +146,10 @@ public final class KerberosUserSso {
 
     /**
      * The {@code krb5.conf} of a workstation, rendered by graal from generated values only: AES only, TCP only
-     * ({@code udp_preference_limit = 1} : MIT 1.21 ne connaît pas le préfixe {@code tcp/} d'un {@code kdc}, essayé le 2026-11-09 : « Cannot contact any KDC »), no DNS, no reverse lookup, and the PKINIT
-     * anchor at {@value #ANCHORS_PLACEHOLDER}, which the workstation replaces by the file where it writes {@code ca_pem}.
+     * ({@code udp_preference_limit = 1}: MIT 1.21 does not know the {@code tcp/} prefix of a {@code kdc}, tried on
+     * 2026-11-09: "Cannot contact any KDC"), no DNS, no reverse lookup, and the PKINIT
+     * anchor at {@value #ANCHORS_PLACEHOLDER}, which the workstation replaces by the file where it writes {@code
+     * ca_pem}.
      */
     public static String krb5Conf(String realm, String kdcAddress) {
         return krb5Conf(realm, kdcAddress, null);

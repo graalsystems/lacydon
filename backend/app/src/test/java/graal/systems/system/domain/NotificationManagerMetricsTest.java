@@ -29,13 +29,13 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code graal.notifications.deliveries} côté gestionnaire : une alerte qu'aucun processeur ne sert est
- * {@code unsupported}, un processeur qui lève est {@code failed} (ou {@code unsupported} pour une
- * fonction coupée) — et rien ne remonte à l'appelant, comme avant.
+ * {@code graal.notifications.deliveries} on the manager side: an alert that no processor serves is
+ * {@code unsupported}, a processor that throws is {@code failed} (or {@code unsupported} for a
+ * disabled function) — and nothing propagates to the caller, as before.
  */
 class NotificationManagerMetricsTest {
 
-    /** Sert les webhooks en levant ; les Event Hubs en levant « fonction coupée ». */
+    /** Serves webhooks by throwing; Event Hubs by throwing "feature disabled". */
     static final class Throwing implements NotificationProcessor {
         @Override
         public List<Class> getSupportedNotificationTypes() {
@@ -46,7 +46,7 @@ class NotificationManagerMetricsTest {
             if (n instanceof EventHubNotification) {
                 throw new FeatureDisabledException("eventhub");
             }
-            throw new IllegalStateException("panne");
+            throw new IllegalStateException("outage");
         }
 
         @Override
@@ -81,7 +81,7 @@ class NotificationManagerMetricsTest {
     }
 
     @Test
-    @DisplayName("sans processeur : unsupported ; processeur qui lève : failed ; fonction coupée : unsupported")
+    @DisplayName("without a processor: unsupported; processor that throws: failed; feature disabled: unsupported")
     void managerOutcomes() {
         NotificationManager manager = new NotificationManager(List.of(new Throwing()), null);
         SimpleMeterRegistry registry = new SimpleMeterRegistry();

@@ -76,7 +76,7 @@ spec:
             - name: GRAAL_KDC_TRUSTS
               value: "${trusts?json_string}"
           </#if>
-          <#-- Revue de DK1 (2026-12-06): the maximum life of the users' tickets (-maxlife of the :sso principals), absent at
+          <#-- DK1 review (2026-12-06): the maximum life of the users' tickets (-maxlife of the :sso principals), absent at
                the default of the image (8 h): the template of an existing KDC does not change. -->
           <#if (userMaxLife!"")?has_content>
             - name: GRAAL_KDC_USER_MAXLIFE

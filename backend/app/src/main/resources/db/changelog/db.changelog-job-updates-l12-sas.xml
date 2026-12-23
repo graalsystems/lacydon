@@ -5,13 +5,13 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-l12-sas.xml">
 
-    <!-- 2026-10-10, lot L12 (ADR 0052) : le type `sas` tourne sur graal-sas (image graal-runtime/sas).
-         1. La version de runtime seedée `sas2.44.0` (image legacy 2.44.0, sans rapport avec un moteur
-            existant) est désactivée, et `sas1.0.0` (graal-sas 1.0.0) la remplace là où le runtime sas
-            existe (bases déjà migrées comprises : les CSV de 0.2 ne se rejouent pas).
-         2. Le job d'exemple `examples-sas-1` perd son `docker_image` Docker Hub, que l'allowlist des
-            registres refuse (400 IMAGE_REGISTRY_NOT_ALLOWED) : son image vient du résolveur.
-         Additif, idempotent ; rollback : réactiver 2.44.0, retirer 1.0.0. -->
+    <!-- 2026-10-10, lot L12 (ADR 0052): the `sas` type runs on graal-sas (image graal-runtime/sas).
+         1. The seeded runtime version `sas2.44.0` (legacy image 2.44.0, unrelated to any existing
+            engine) is disabled, and `sas1.0.0` (graal-sas 1.0.0) replaces it where the sas runtime
+            exists (already migrated databases included: the 0.2 CSVs are not replayed).
+         2. The example job `examples-sas-1` loses its Docker Hub `docker_image`, which the registry
+            allowlist refuses (400 IMAGE_REGISTRY_NOT_ALLOWED): its image comes from the resolver.
+         Additive, idempotent; rollback: re-enable 2.44.0, remove 1.0.0. -->
     <changeSet author="graal" id="updates-l12-sas-1-runtime-version">
         <preConditions onFail="MARK_RAN">
             <sqlCheck expectedResult="0">select count(*) from ${database.defaultSchemaName}.runtime_version where id = 'sas1.0.0'</sqlCheck>

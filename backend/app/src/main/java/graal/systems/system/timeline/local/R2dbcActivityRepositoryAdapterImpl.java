@@ -40,23 +40,23 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Les activités que le DOMAINE écrit en effet de bord de ses écritures (création, modification,
- * suppression d'un projet, d'un job, d'un workflow, d'une expérience, d'un endpoint ; lancement d'un
- * run), dans {@code s_system.activity} — la timeline que lit {@code GET /activities} (feat/social,
- * 2026-10-06). Les activités viennent donc des points d'écriture existants des gestionnaires, pas du
- * journal d'audit ({@code s_iam.audit_action} trace une requête HTTP — méthode, chemin, statut —, pas
- * un fait métier nommé avec sa cible et son projet) : rien n'est écrit deux fois.
+ * The activities that the DOMAIN writes as a side effect of its writes (creation, modification,
+ * deletion of a project, a job, a workflow, an experiment, an endpoint; launch of a
+ * run), in {@code s_system.activity} — the timeline that {@code GET /activities} reads (feat/social,
+ * 2026-10-06). Activities therefore come from the managers' existing write points, not from the
+ * audit log ({@code s_iam.audit_action} traces an HTTP request — method, path, status —, not
+ * a named business fact with its target and project): nothing is written twice.
  *
- * <p>Jusqu'au 2026-10-06 c'était un bouchon ({@code Mono.empty()} partout) : la timeline était hors du
- * périmètre v1.</p>
+ * <p>Until 2026-10-06 it was a stub ({@code Mono.empty()} everywhere): the timeline was outside the
+ * v1 scope.</p>
  *
- * <h2>Une écriture d'activité ne fait JAMAIS échouer l'opération qui la déclenche</h2>
- * <p>Ces appels sont des notifications en aval d'une écriture réussie. Chaque méthode est différée
- * ({@code Mono.defer}), rend vide sur un argument manquant, et avale (journal WARN) l'échec de son
- * insertion : un projet créé reste créé si la timeline est indisponible. Le correctif S3 du bouchon
- * reste donc vrai — {@code Mono.just(null)} levait à la construction, avant tout {@code onErrorResume}
- * de l'appelant ; {@code R2dbcActivityRepositoryAdapterImplTest} appelle toutes les méthodes avec des
- * arguments nuls.</p>
+ * <h2>Writing an activity NEVER fails the operation that triggers it</h2>
+ * <p>These calls are notifications downstream of a successful write. Each method is deferred
+ * ({@code Mono.defer}), returns empty on a missing argument, and swallows (WARN log) the failure of its
+ * insert: a created project stays created if the timeline is unavailable. The stub's S3 fix
+ * therefore remains true — {@code Mono.just(null)} threw at construction, before any {@code onErrorResume}
+ * of the caller; {@code R2dbcActivityRepositoryAdapterImplTest} calls every method with
+ * null arguments.</p>
  */
 @Slf4j
 @Service
@@ -65,9 +65,9 @@ public class R2dbcActivityRepositoryAdapterImpl implements ActivityRepositoryAda
 
     private final SocialRepositoryAdapter socialRepositoryAdapter;
 
-    // --- abonnements implicites ----------------------------------------------------------------
+    // --- implicit subscriptions ----------------------------------------------------------------
 
-    /** Le créateur d'un projet le suit (comme dans l'ancien service) ; sans activité : la création en porte déjà une. */
+    /** The creator of a project follows it (as in the old service); no activity: the creation already carries one. */
     @Override
     public Mono<Void> follow(Tenant tenant, User actor, Project target) {
         return Mono.defer(() -> {
@@ -95,7 +95,7 @@ public class R2dbcActivityRepositoryAdapterImpl implements ActivityRepositoryAda
         }).onErrorResume(e -> lost("userfollow", e));
     }
 
-    // --- projets -------------------------------------------------------------------------------
+    // --- projects -------------------------------------------------------------------------------
 
     @Override
     public Mono<Void> createProject(Tenant tenant, User actor, Project project) {
@@ -117,7 +117,7 @@ public class R2dbcActivityRepositoryAdapterImpl implements ActivityRepositoryAda
                 : write(tenant, actor, verb, SocialResource.PROJECT, project.getId(), project.getName(), null, Map.of()));
     }
 
-    // --- ressources d'un projet ----------------------------------------------------------------
+    // --- resources of a project ----------------------------------------------------------------
 
     @Override
     public Mono<Void> createJob(Tenant tenant, User actor, Project project, Job job) {
@@ -223,9 +223,9 @@ public class R2dbcActivityRepositoryAdapterImpl implements ActivityRepositoryAda
                 : write(tenant, actor, verb, SocialResource.ENDPOINT, endpoint.getId(), endpoint.getName(), parent(project, null), Map.of()));
     }
 
-    // --- écriture ------------------------------------------------------------------------------
+    // --- write ---------------------------------------------------------------------------------
 
-    /** Le projet d'une ressource : celui que l'appelant passe, sinon l'identifiant que la ressource porte. */
+    /** The project of a resource: the one the caller passes, otherwise the ID the resource carries. */
     private static Project parent(Project project, String projectId) {
         if (project != null && project.getId() != null) {
             return project;
@@ -300,7 +300,7 @@ public class R2dbcActivityRepositoryAdapterImpl implements ActivityRepositoryAda
     }
 
     private static Mono<Void> lost(String verb, Throwable e) {
-        log.warn("activité {} non écrite : {}", verb, e.toString());
+        log.warn("activity {} not written: {}", verb, e.toString());
         return Mono.empty();
     }
 }

@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Journaux du moteur low-code : texte (défaut) ou JSON, avec le trace_id de la requête.
+"""Logs of the low-code engine: text (default) or JSON, with the trace_id of the request.
 
-``LOG_FORMAT`` choisit le format :
+``LOG_FORMAT`` chooses the format:
 
-- ``plain`` (défaut, boucle locale) : ``logging.conf`` (ou ``LOG_CONFIG``), inchangé ;
-- ``json`` : une ligne JSON par événement sur la sortie standard (Loki), avec le
-  ``trace_id`` de la requête en cours. Bibliothèque standard seule.
+- ``plain`` (default, local loop): ``logging.conf`` (or ``LOG_CONFIG``), unchanged;
+- ``json``: one JSON line per event on standard output (Loki), with the
+  ``trace_id`` of the current request. Standard library only.
 
-Le ``trace_id`` vient de l'en-tête W3C ``traceparent`` que graal-api pose sur ses
-appels (``TraceparentPropagation``), sinon de ``X-Request-Id`` : la ligne du moteur
-se relie à la trace et aux journaux de la requête de graal-api qui l'a appelé.
-:class:`TraceContextMiddleware` le pose dans une ``contextvar`` le temps de la
-requête ; :class:`TraceIdFilter` le recopie sur chaque enregistrement.
+The ``trace_id`` comes from the W3C ``traceparent`` header that graal-api sets on its
+calls (``TraceparentPropagation``), otherwise from ``X-Request-Id``: the engine's line
+links to the trace and the logs of the graal-api request that called it.
+:class:`TraceContextMiddleware` puts it in a ``contextvar`` for the duration of the
+request; :class:`TraceIdFilter` copies it onto each record.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from typing import Any
 
 from etl.config import LOG_CONFIG
 
-#: Formats acceptés par ``LOG_FORMAT``.
+#: Formats accepted by ``LOG_FORMAT``.
 PLAIN = "plain"
 JSON = "json"
 FORMATS = (PLAIN, JSON)
@@ -36,18 +36,18 @@ _TRACE_ID: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "graal_trace_id", default=None
 )
 
-# version-traceid-parentid-flags (W3C Trace Context) ; un traceId de zéros est invalide.
+# version-traceid-parentid-flags (W3C Trace Context); an all-zero traceId is invalid.
 _TRACEPARENT = re.compile(r"^[0-9a-f]{2}-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$")
-# Même forme que ce qu'accepte graal-api pour un identifiant de requête.
+# Same form as what graal-api accepts for a request identifier.
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 
 def log_format() -> str:
-    """Le format demandé par ``LOG_FORMAT`` (vide = ``plain``) ; une valeur inconnue est refusée."""
+    """The format requested by ``LOG_FORMAT`` (empty = ``plain``); an unknown value is refused."""
     value = os.getenv("LOG_FORMAT", "").strip().lower() or PLAIN
     if value not in FORMATS:
         raise ValueError(
-            f"LOG_FORMAT={value} : format de journal inconnu (attendu : {', '.join(FORMATS)})"
+            f"LOG_FORMAT={value}: unknown log format (expected: {', '.join(FORMATS)})"
         )
     return value
 
@@ -55,7 +55,7 @@ def log_format() -> str:
 def trace_id_from_headers(
     traceparent: str | None, request_id: str | None
 ) -> str | None:
-    """Le trace_id d'une requête : celui de ``traceparent``, sinon ``X-Request-Id`` s'il est bien formé."""
+    """The trace_id of a request: that of ``traceparent``, otherwise ``X-Request-Id`` if well formed."""
     if traceparent:
         match = _TRACEPARENT.match(traceparent.strip().lower())
         if match and set(match.group(1)) != {"0"}:
@@ -66,12 +66,12 @@ def trace_id_from_headers(
 
 
 def current_trace_id() -> str | None:
-    """Le trace_id de la requête en cours, ou ``None`` hors requête."""
+    """The trace_id of the current request, or ``None`` outside a request."""
     return _TRACE_ID.get()
 
 
 class TraceIdFilter(logging.Filter):
-    """Recopie le trace_id de la requête en cours sur chaque enregistrement (``record.trace_id``)."""
+    """Copies the trace_id of the current request onto each record (``record.trace_id``)."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         if getattr(record, "trace_id", None) is None:
@@ -80,7 +80,7 @@ class TraceIdFilter(logging.Filter):
 
 
 class JsonFormatter(logging.Formatter):
-    """Une ligne JSON par enregistrement, aux noms de champs proches d'ECS (ceux de graal-api)."""
+    """One JSON line per record, with field names close to ECS (those of graal-api)."""
 
     def format(self, record: logging.LogRecord) -> str:
         document: dict[str, Any] = {
@@ -108,7 +108,7 @@ class JsonFormatter(logging.Formatter):
 
 
 def json_logging_config() -> dict[str, Any]:
-    """La configuration ``dictConfig`` du format JSON : mêmes niveaux que ``logging.conf``."""
+    """The ``dictConfig`` configuration of the JSON format: same levels as ``logging.conf``."""
     return {
         "version": 1,
         "disable_existing_loggers": False,
@@ -128,12 +128,12 @@ def json_logging_config() -> dict[str, Any]:
 
 
 def logging_config() -> dict[str, Any] | str:
-    """Ce que reçoit ``uvicorn.run(log_config=…)`` : le dictionnaire JSON, ou le fichier du format texte."""
+    """What ``uvicorn.run(log_config=…)`` receives: the JSON dictionary, or the text format file."""
     return json_logging_config() if log_format() == JSON else LOG_CONFIG
 
 
 def configure_logging() -> None:
-    """Applique le format choisi par ``LOG_FORMAT`` au processus courant."""
+    """Applies the format chosen by ``LOG_FORMAT`` to the current process."""
     config = logging_config()
     if isinstance(config, dict):
         logging.config.dictConfig(config)
@@ -142,7 +142,7 @@ def configure_logging() -> None:
 
 
 class TraceContextMiddleware:
-    """Middleware ASGI : pose le trace_id de la requête (``traceparent`` / ``X-Request-Id``) le temps de son traitement."""
+    """ASGI middleware: sets the request's trace_id (``traceparent`` / ``X-Request-Id``) while it is processed."""
 
     def __init__(self, app: Any) -> None:
         self.app = app

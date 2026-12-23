@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Fichiers binaires des mocks de l'aperçu (Parquet, PNG), en base64. GÉNÉRÉS, pas écrits à la main :
- * 240 lignes horaires « eco2mix » (id INT64, date_heure TIMESTAMP_MILLIS, region UTF8,
- * consommation_mw INT32, temperature_c DOUBLE, jour_ferie BOOLEAN), écrites par hyparquet-writer —
- * une fois en SNAPPY (le défaut de Spark et de pyarrow), une fois en ZSTD (le défaut de Polars ; trame
- * zstd en blocs « raw », valide et lue par fzstd comme une vraie). Le PNG : 96 × 48, une courbe.
+ * Binary files of the preview mocks (Parquet, PNG), in base64. GENERATED, not written by hand:
+ * 240 hourly "eco2mix" rows (id INT64, date_heure TIMESTAMP_MILLIS, region UTF8,
+ * consommation_mw INT32, temperature_c DOUBLE, day_ferie BOOLEAN), written by hyparquet-writer —
+ * once in SNAPPY (the default of Spark and pyarrow), once in ZSTD (the default of Polars; zstd frame
+ * in "raw" blocks, valid and read by fzstd like a real one). The PNG: 96 × 48, one curve.
  */
 export const PARQUET_SNAPPY_BASE64 =
   'UEFSMRUGFYYeFaIPXBXgAxUAFeADFQAVBhUAAADgAwGADwxAQg8AAQEAQQ0IAEINCABDDQgARA0IAEUNCABGDQgARw0IAEgNCABJ' +

@@ -9,7 +9,7 @@ package graal.systems.system;
  * #L%
  */
 
-/** OpenSearch (ADR 0120, lot 6) : pas encore d'option ; le moteur répond 501 {@code datastore.opensearch}. */
+/** OpenSearch (ADR 0120, lot 6): no option yet; the engine answers 501 {@code datastore.opensearch}. */
 public class OpenSearchDataStoreOptions extends DataStoreOptions {
     @Override
     public String engine() {

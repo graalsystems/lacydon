@@ -21,10 +21,13 @@ public interface StyleRepositoryAdapter {
 
     Mono<Style> updateStyle(Tenant tenant, Style style);
 
-    /** F9.11 (2026-10-11) : le locataire qui a declare {@code host} comme domaine personnalise, s'il y en a un. */
+    /** F9.11 (2026-10-11): the tenant that declared {@code host} as a custom domain, if there is one. */
     Mono<String> findTenantIdByDomain(String host);
 
-    /** Le logo televerse du locataire (vide s'il n'en a pas) : lu SANS authentification par GET /brand/{tenant}/logo. */
+    /**
+     * The logo uploaded by the tenant (empty if it has none): read WITHOUT authentication by GET
+     * /brand/{tenant}/logo.
+     */
     Mono<graal.systems.system.StyleLogo> findLogo(String tenantId);
 
     Mono<Void> saveLogo(Tenant tenant, graal.systems.system.StyleLogo logo);

@@ -14,16 +14,16 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * L'enveloppe signée du protocole v1 (§3), dans les deux sens :
- * {@code {"payload": b64(octets), "sig": b64(DER ECDSA P-256/SHA-256 sur CES octets), "kid": …}}. On
- * signe les octets transmis, sans canonicalisation JSON.
+ * The signed envelope of protocol v1 (§3), in both directions:
+ * {@code {"payload": b64(bytes), "sig": b64(DER ECDSA P-256/SHA-256 over THESE bytes), "kid": …}}. The
+ * transmitted bytes are signed, without JSON canonicalization.
  */
 public record EdgeEnvelope(byte[] payload, byte[] sig, String kid) {
 
-    /** L'enveloppe la plus grosse qu'on lit (l'agent applique la même borne). */
+    /** The largest envelope that is read (the agent applies the same bound). */
     public static final int MAX_BYTES = 1024 * 1024;
 
-    /** Signe {@code payload} par la clé de la plateforme. */
+    /** Signs {@code payload} with the platform's key. */
     public static EdgeEnvelope sign(EdgeKeys keys, byte[] payload) {
         return new EdgeEnvelope(payload, keys.sign(payload), keys.kid());
     }
@@ -37,8 +37,8 @@ public record EdgeEnvelope(byte[] payload, byte[] sig, String kid) {
     }
 
     /**
-     * @throws EdgeProtocolException {@code ENVELOPE_INVALID} : trop gros, pas du JSON, champ absent ou
-     *                               pas en base64
+     * @throws EdgeProtocolException {@code ENVELOPE_INVALID}: too large, not JSON, missing field or
+     *                               not in base64
      */
     public static EdgeEnvelope parse(byte[] json) {
         if (json == null || json.length == 0 || json.length > MAX_BYTES) {

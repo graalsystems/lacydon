@@ -18,24 +18,24 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les corps des réponses publiques construits à la main (2026-11-04) : ordre fixe, et une valeur absente ne fait
- * jamais lever (les {@code Map.of} d'avant levaient sur un {@code null} et changeaient d'ordre d'une JVM à
- * l'autre). Le lookup du realm a sa preuve en vrai contexte : {@code PublicTenantLookupContextTest}.
+ * The bodies of public responses built by hand (2026-11-04): fixed order, and an absent value never
+ * throws (the earlier {@code Map.of}s threw on a {@code null} and changed order from one JVM to
+ * another). The realm lookup has its proof in a real context: {@code PublicTenantLookupContextTest}.
  */
 class PublicLookupBodiesTest {
 
     @Test
-    @DisplayName("lookup par domaine : id, realm, domain dans cet ordre ; un realm absent n'est pas écrit")
+    @DisplayName("lookup by domain: id, realm, domain in this order; an absent realm is not written")
     void domainLookup() {
-        assertThat(StyleHandler.domainLookup("t1", "r1", " Data.Exemple.FR ", Map.of()).keySet())
+        assertThat(StyleHandler.domainLookup("t1", "r1", " Data.Example.FR ", Map.of()).keySet())
                 .containsExactly("id", "realm", "domain");
-        assertThat(StyleHandler.domainLookup("t1", "r1", " Data.Exemple.FR ", Map.of()).get("domain")).isEqualTo("data.exemple.fr");
+        assertThat(StyleHandler.domainLookup("t1", "r1", " Data.Example.FR ", Map.of()).get("domain")).isEqualTo("data.example.fr");
         assertThat(StyleHandler.domainLookup("t1", null, "d.fr", Map.of())).containsOnlyKeys("id", "domain");
         assertThat(StyleHandler.domainLookup("t1", "r1", "d.fr", Map.of("brand_name", "Acme"))).containsKey("brand");
     }
 
     @Test
-    @DisplayName("endpoints : les quatre clés, dans cet ordre ; absente ou nulle → chaîne vide")
+    @DisplayName("endpoints: the four keys, in this order; absent or null → empty string")
     void endpoints() {
         Map<String, Object> metadata = new HashMap<>();
         metadata.put("streaming-endpoint", "wss://s");

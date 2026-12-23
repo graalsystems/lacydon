@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Dette 61 : l'ordre et la robustesse de la révocation, sans broker ni base. */
+/** Debt 61: the order and robustness of revocation, without broker or database. */
 class EdgeDeviceRevocationTest {
 
     private static Tenant tenant() {
@@ -41,11 +41,11 @@ class EdgeDeviceRevocationTest {
     }
 
     @Test
-    @DisplayName("coupe la connexion même si la base échoue ; rejoue la coupure après le cache d'authentification")
+    @DisplayName("cuts the connection even if the database fails; replays the cut after the authentication cache")
     void closesFirstAndAgain() throws Exception {
         EdgeStore store = Mockito.mock(EdgeStore.class);
         Mockito.when(store.revokeDevice(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any()))
-                .thenReturn(Mono.error(new IllegalStateException("base indisponible")));
+                .thenReturn(Mono.error(new IllegalStateException("base unavailable")));
         AtomicInteger closes = new AtomicInteger();
         EdgeBrokerSessions sessions = id -> Mono.fromRunnable(closes::incrementAndGet);
         EdgeDeviceRevocation revocation = new EdgeDeviceRevocation(store, Mockito.mock(EdgeRunEvents.class), new DefaultInstantFactory(),
@@ -53,16 +53,16 @@ class EdgeDeviceRevocationTest {
 
         revocation.revoke(tenant(), device()).block(Duration.ofSeconds(5));
 
-        assertThat(closes).as("coupée tout de suite, malgré l'erreur de base").hasValue(1);
+        assertThat(closes).as("cut right away, despite the database error").hasValue(1);
         long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
         while (closes.get() < 2 && System.nanoTime() < deadline) {
             Thread.onSpinWait();
         }
-        assertThat(closes).as("puis rejouée").hasValue(2);
+        assertThat(closes).as("then replayed").hasValue(2);
     }
 
     @Test
-    @DisplayName("broker en panne passagère : reprise ; runs ouverts en échec DEVICE_REVOKED")
+    @DisplayName("broker temporarily down: retried; open runs failed with DEVICE_REVOKED")
     void retriesAndFailsOpenRuns() {
         EdgeStore store = Mockito.mock(EdgeStore.class);
         EdgeStore.RunRef open = new EdgeStore.RunRef("r1", "j1", "p1", "d1", "running");
@@ -73,17 +73,17 @@ class EdgeDeviceRevocationTest {
                 ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.just(new Event()));
         AtomicInteger attempts = new AtomicInteger();
         EdgeBrokerSessions flaky = id -> Mono.defer(() -> attempts.incrementAndGet() < 2
-                ? Mono.error(new IllegalStateException("broker injoignable")) : Mono.empty());
+                ? Mono.error(new IllegalStateException("broker unreachable")) : Mono.empty());
         new EdgeDeviceRevocation(store, runs, new DefaultInstantFactory(), () -> flaky, Duration.ofHours(1))
                 .revoke(tenant(), device()).block(Duration.ofSeconds(10));
 
-        assertThat(attempts).as("une reprise après l'échec").hasValue(2);
+        assertThat(attempts).as("a retry after the failure").hasValue(2);
         Mockito.verify(runs).fail(ArgumentMatchers.eq("t1"), ArgumentMatchers.eq("d1"), ArgumentMatchers.eq(open),
                 ArgumentMatchers.eq(EdgeRunEvents.DEVICE_REVOKED), ArgumentMatchers.isNull(), ArgumentMatchers.any());
     }
 
     @Test
-    @DisplayName("sans broker dans le processus (edge coupé) : la boîte d'envoi est vidée quand même")
+    @DisplayName("without a broker in the process (edge disabled): the outbox is emptied anyway")
     void withoutBroker() {
         EdgeStore store = Mockito.mock(EdgeStore.class);
         Mockito.when(store.revokeDevice(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any()))
@@ -94,7 +94,7 @@ class EdgeDeviceRevocationTest {
     }
 
     @Test
-    @DisplayName("RabbitEdgeBrokerSessions : supprime les trois files de session MQTT du client graal-<d>")
+    @DisplayName("RabbitEdgeBrokerSessions: deletes the three MQTT session queues of client graal-<d>")
     void deletesTheSessionQueues() {
         AmqpAdmin admin = Mockito.mock(AmqpAdmin.class);
         List<String> deleted = new CopyOnWriteArrayList<>();

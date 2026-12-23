@@ -44,9 +44,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 public class RestApiConfig implements WebFluxConfigurer {
 
     /**
-     * S1 : {@code JacksonJsonEncoder}/{@code Decoder} de Spring 7 prennent un {@code JsonMapper}
-     * (Jackson 3) et non plus un {@code ObjectMapper} (Jackson 2). Le bean auto-configuré par
-     * Boot 4 est bien un {@code JsonMapper}.
+     * S1: Spring 7's {@code JacksonJsonEncoder}/{@code Decoder} take a {@code JsonMapper}
+     * (Jackson 3) and no longer an {@code ObjectMapper} (Jackson 2). The bean auto-configured by
+     * Boot 4 is indeed a {@code JsonMapper}.
      */
     private final JsonMapper jsonMapper;
 
@@ -59,10 +59,10 @@ public class RestApiConfig implements WebFluxConfigurer {
     @Bean
     @ConditionalOnMissingBean
     /**
-     * S2 : bean mutualise. La definition canonique est {{@code graal.systems.app.CoreBeans}},
-     * importee avant les modules ; celle-ci ne sert plus que lorsque le module est monte seul
-     * (ses propres tests). {{@code @ConditionalOnMissingBean}} est deterministe ici parce que
-     * {{@code CoreBeans}} est le PREMIER {{@code @Import}} de {{@code GraalApplication}}.
+     * S2: shared bean. The canonical definition is {{@code graal.systems.app.CoreBeans}},
+     * imported before the modules; this one is only used when the module is mounted alone
+     * (its own tests). {{@code @ConditionalOnMissingBean}} is deterministic here because
+     * {{@code CoreBeans}} is the FIRST {{@code @Import}} of {{@code GraalApplication}}.
      */
     public CodecCustomizer codecCustomizer() {
         return (codecs) -> codecs.defaultCodecs().configureDefaultCodec((codec) -> {
@@ -83,10 +83,10 @@ public class RestApiConfig implements WebFluxConfigurer {
     @Bean
     @ConditionalOnMissingBean
     /**
-     * S2 : bean mutualise. La definition canonique est {{@code graal.systems.app.CoreBeans}},
-     * importee avant les modules ; celle-ci ne sert plus que lorsque le module est monte seul
-     * (ses propres tests). {{@code @ConditionalOnMissingBean}} est deterministe ici parce que
-     * {{@code CoreBeans}} est le PREMIER {{@code @Import}} de {{@code GraalApplication}}.
+     * S2: shared bean. The canonical definition is {{@code graal.systems.app.CoreBeans}},
+     * imported before the modules; this one is only used when the module is mounted alone
+     * (its own tests). {{@code @ConditionalOnMissingBean}} is deterministic here because
+     * {{@code CoreBeans}} is the FIRST {{@code @Import}} of {{@code GraalApplication}}.
      */
     public ForwardedHeaderTransformer forwardedHeaderTransformer() {
         return new ForwardedHeaderTransformer();
@@ -94,12 +94,13 @@ public class RestApiConfig implements WebFluxConfigurer {
 
     @Bean
     /**
-     * S2 (CoreBeans, etape 3 de l'ordre anti-casse) : le bean est nomme <strong>supportApiRouterFunction</strong>
-     * et non plus {@code apiRouterFunction}. Les huit modules REST declaraient le meme nom ; une
-     * fois reunis dans le contexte unique de {@code app}, sept routeurs sur huit auraient disparu
-     * — c'est exactement la panne silencieuse que redoute {@code docs/plan-relance.md}. WebFlux
-     * compose TOUS les beans {@code RouterFunction} du contexte, il suffit donc qu'ils aient des
-     * noms distincts.
+     * S2 (CoreBeans, step 3 of the anti-breakage order): the bean is named
+     * <strong>supportApiRouterFunction</strong>
+     * and no longer {@code apiRouterFunction}. The eight REST modules declared the same name; once
+     * gathered in the single {@code app} context, seven routers out of eight would have disappeared
+     * — this is exactly the silent failure that {@code docs/relaunch-plan.md} fears. WebFlux
+     * composes ALL the {@code RouterFunction} beans of the context, so it is enough that they have
+     * distinct names.
      */
     public RouterFunction<?> supportApiRouterFunction(
             TicketHandler ticketHandler,
@@ -111,17 +112,17 @@ public class RestApiConfig implements WebFluxConfigurer {
                                 .path("/tickets", api -> api
                                         .GET("", RequestPredicates.accept(Constants.DATA_TICKET), ticketHandler::findTickets)
                                         .POST("", RequestPredicates.accept(Constants.DATA_TICKET).and(RequestPredicates.contentType(Constants.DATA_TICKET)), ticketHandler::create)
-                                        // AVANT /{ticket_id} : « challenge » n'est pas un identifiant de ticket (SEC-8, 2026-10-06).
+                                        // BEFORE /{ticket_id}: "challenge" is not a ticket identifier (SEC-8, 2026-10-06).
                                         .GET("/challenge", ticketHandler::challenge)
                                         .GET("/{ticket_id}", RequestPredicates.accept(Constants.DATA_TICKET), ticketHandler::findTicketByTicketId)
                                         .PATCH("/{ticket_id}", RequestPredicates.accept(Constants.DATA_TICKET).and(RequestPredicates.contentType(Constants.DATA_PATCH)), ticketHandler::updateTicket)
                                         .DELETE("/{ticket_id}", ticketHandler::deleteTicketByTicketId)
                                         .POST("/{ticket_id}/actions", RequestPredicates.accept(Constants.DATA_ACTION).and(RequestPredicates.contentType(Constants.DATA_ACTION)), ticketHandler::execute)
                                 )
-                                // D9 (2026-11-15) : l'invitation à s'inscrire, émise par l'administrateur de la plateforme.
+                                // D9 (2026-11-15): the invitation to sign up, issued by the platform administrator.
                                 .POST("/signup-invitations", RequestPredicates.contentType(org.springframework.http.MediaType.APPLICATION_JSON), ticketHandler::invite)
-                                // Les erreurs de la console (2026-10-19) : sans prédicat de média type, pour qu'un
-                                // corps mal étiqueté reçoive le 400 du handler et non le 501 du repli du contrat.
+                                // The console errors (2026-10-19): without a media type predicate, so that a
+                                // mislabeled body receives the handler's 400 and not the 501 of the contract fallback.
                                 .POST("/client-errors", clientErrorHandler::reportClientError)
                 )
                 .build();

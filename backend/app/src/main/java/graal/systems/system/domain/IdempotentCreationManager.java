@@ -29,32 +29,35 @@ import java.util.UUID;
 import java.util.function.Function;
 
 /**
- * Les créations idempotentes : <strong>réserver, puis créer, puis relire au rejeu</strong>.
+ * Idempotent creations: <strong>reserve, then create, then read back on replay</strong>.
  *
  * <ol>
- *   <li><b>Réserver</b> : une ligne (locataire, appelant, opération, clé) avec l'identifiant que la ressource AURA,
- *       tiré d'avance. L'insertion est atomique : de deux requêtes simultanées, une seule réserve. C'est ce qui
- *       évite un second lancement — la réservation précède tout effet de bord (objet Kubernetes, quota, usage).</li>
- *   <li><b>Créer</b> sous cet identifiant ({@link IdempotentCreation#ID_KEY}). Si la création échoue et n'a rien
- *       laissé, la réservation est libérée (la clé redevient utilisable) ; si la ressource existe malgré l'erreur,
- *       la réservation reste.</li>
- *   <li><b>Rejouer</b> : la clé est déjà réservée. Même empreinte et ressource présente : on la rend, rien n'est
- *       créé — y compris si la réponse d'origine s'est perdue, ou si le client a coupé avant sa fin. Ressource
- *       absente et réservation récente : la première requête s'exécute encore, {@code InProgress}. Absente et
- *       réservation vieille de plus de {@link #IN_FLIGHT} : abandonnée (arrêt du processus, run supprimé), elle est
- *       reprise sous un identifiant neuf.</li>
+ *   <li><b>Reserve</b>: a row (tenant, caller, operation, key) with the id the resource WILL HAVE,
+ *       drawn in advance. The insert is atomic: of two simultaneous requests, only one reserves.
+ *       This is what
+ *       avoids a second launch — the reservation precedes every side effect (Kubernetes object, quota,
+ *       usage).</li>
+ *   <li><b>Create</b> under this id ({@link IdempotentCreation#ID_KEY}). If the creation fails and has left
+ *       nothing, the reservation is released (the key becomes usable again); if the resource exists despite
+ *       the error, the reservation stays.</li>
+ *   <li><b>Replay</b>: the key is already reserved. Same fingerprint and resource present: it is returned,
+ *     nothing is
+ *       created — including if the original response was lost, or if the client hung up before its end. Resource
+ *       absent and recent reservation: the first request is still running, {@code InProgress}. Absent and
+ *       reservation older than {@link #IN_FLIGHT}: abandoned (process stopped, run deleted), it is
+ *       resumed under a new id.</li>
  * </ol>
- * Les réservations plus vieilles que {@link IdempotencyKeys#RETENTION} sont retirées à chaque réservation du
- * locataire (au mieux : une panne du ménage ne refuse rien).
+ * Reservations older than {@link IdempotencyKeys#RETENTION} are removed on each reservation of the
+ * tenant (best effort: a failure of the cleanup refuses nothing).
  */
 @Slf4j
 @Service
 public class IdempotentCreationManager implements IdempotentCreationInputPort {
 
-    /** Au-delà, une réservation sans ressource n'est plus « en cours » : sa requête est perdue. */
+    /** Beyond that, a reservation without a resource is no longer "in progress": its request is lost. */
     static final Duration IN_FLIGHT = Duration.ofMinutes(2);
     static final int RETRY_AFTER_SECONDS = 2;
-    /** Reprises face à une course (réservation reprise ou retirée entre deux lectures). */
+    /** Retries against a race (reservation taken over or removed between two reads). */
     static final int ATTEMPTS = 4;
 
     private final IdempotencyRepositoryAdapter repository;
@@ -77,14 +80,14 @@ public class IdempotentCreationManager implements IdempotentCreationInputPort {
                                          String fingerprint, Function<String, Mono<T>> create,
                                          Function<String, Mono<T>> find, int round) {
         if (round > ATTEMPTS) {
-            // Course perdue quatre fois de suite : un rejeu à froid saura mieux dire.
+            // Race lost four times in a row: a cold replay will be able to say better.
             return Mono.just(new Outcome.InProgress<>(RETRY_AFTER_SECONDS));
         }
         Instant now = this.instantFactory.now();
         Claim mine = new Claim(tenantId, principal, operation, key, fingerprint, UUID.randomUUID().toString(), now);
         return this.repository.purgeBefore(tenantId, now.minus(IdempotencyKeys.RETENTION))
                 .onErrorResume(e -> {
-                    log.warn("Idempotency-Key : ménage des réservations expirées impossible ({})", e.toString());
+                    log.warn("Idempotency-Key: cleanup of expired reservations impossible ({})", e.toString());
                     return Mono.empty();
                 })
                 .then(this.repository.claim(mine))
@@ -105,12 +108,12 @@ public class IdempotentCreationManager implements IdempotentCreationInputPort {
                             .<Outcome<T>>map(Outcome.Replayed::new)
                             .switchIfEmpty(Mono.defer(() -> absent(existing, mine, create, find, round, now)));
                 })
-                // Réservation retirée entre l'insertion refusée et la lecture : on recommence.
+                // Reservation removed between the refused insert and the read: start again.
                 .switchIfEmpty(Mono.defer(() -> attempt(mine.tenantId(), mine.principalId(), mine.operation(), mine.key(),
                         mine.fingerprint(), create, find, round + 1)));
     }
 
-    /** Réservée, sans ressource : en cours, ou abandonnée. */
+    /** Reserved, without a resource: in progress, or abandoned. */
     private <T> Mono<Outcome<T>> absent(Claim existing, Claim mine, Function<String, Mono<T>> create,
                                         Function<String, Mono<T>> find, int round, Instant now) {
         if (existing.created().isAfter(now.minus(IN_FLIGHT))) {
@@ -129,12 +132,12 @@ public class IdempotentCreationManager implements IdempotentCreationInputPort {
         return Mono.defer(() -> create.apply(claim.resourceId()))
                 .contextWrite(context -> context.put(IdempotentCreation.ID_KEY, claim.resourceId()))
                 .<Outcome<T>>map(Outcome.Created::new)
-                // La cible n'existe pas (404 du handler) : rien n'a été créé, la clé redevient libre.
+                // The target does not exist (404 from the handler): nothing was created, the key becomes free again.
                 .switchIfEmpty(Mono.defer(() -> this.repository.release(claim).then(Mono.<Outcome<T>>empty())))
                 .onErrorResume(error -> releaseUnlessCreated(claim, find).then(Mono.<Outcome<T>>error(error)));
     }
 
-    /** Une création en échec ne garde sa clé que si la ressource existe malgré tout (un rejeu la rendra). */
+    /** A failed creation keeps its key only if the resource exists nonetheless (a replay will return it). */
     private <T> Mono<Void> releaseUnlessCreated(Claim claim, Function<String, Mono<T>> find) {
         return Mono.defer(() -> find.apply(claim.resourceId()))
                 .map(found -> true)
@@ -142,7 +145,7 @@ public class IdempotentCreationManager implements IdempotentCreationInputPort {
                 .defaultIfEmpty(false)
                 .flatMap(exists -> exists ? Mono.<Void>empty() : this.repository.release(claim))
                 .onErrorResume(e -> {
-                    log.warn("Idempotency-Key : réservation {} non libérée ({})", claim.key(), e.toString());
+                    log.warn("Idempotency-Key: reservation {} not released ({})", claim.key(), e.toString());
                     return Mono.empty();
                 });
     }

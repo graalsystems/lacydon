@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PROC CONTENTS : attributs des variables d'une table (ou de toute une bibliothèque, DATA=lib._ALL_),
+"""PROC CONTENTS: attributes of the variables of a table (or of a whole library, DATA=lib._ALL_),
 OUT= (LIBNAME MEMNAME NAME TYPE LENGTH VARNUM LABEL FORMAT NOBS), VARNUM, SHORT, NOPRINT."""
 
 from ..errors import SasError
@@ -20,7 +20,7 @@ class ProcContents(Proc):
         if ref is None:
             ref_name = self.session.last_table
             if ref_name is None:
-                raise SasError("PROC CONTENTS : aucune table", self.line)
+                raise SasError("PROC CONTENTS: no table", self.line)
         else:
             ref_name = ref.name
         lib, member = self.session.split_name(ref_name)
@@ -43,7 +43,7 @@ class ProcContents(Proc):
                 listing.append("")
                 rows = [[str(i), c.name, "Car" if c.is_char else "Num", str(c.length), c.format or "",
                          c.informat or "", c.label or ""] for i, c in cols]
-                listing.extend(render_table(["#", "Variable", "Type", "Long.", "Format", "Informat", "Libellé"],
+                listing.extend(render_table(["#", "Variable", "Type", "Len", "Format", "Informat", "Label"],
                                             rows, ["R", "L", "L", "R", "L", "L", "L"]))
                 listing.append("")
             for i, c in enumerate(t.columns, 1):

@@ -15,9 +15,9 @@ import { usableInfrastructures } from '@/features/runs/infrastructure-choice';
 import { inputFields, inputInitialValues, inputsSchema, toRunParameters } from './workflow-inputs';
 
 /**
- * « Lancer » un workflow qui déclare des paramètres (ADR 0102 §4) : l'infrastructure du run et un
- * formulaire généré depuis `inputs` (type, valeurs permises, défaut, obligatoire). Les valeurs partent en
- * `parameters` ; le serveur revérifie (400 `WORKFLOW_INVALID`, affiché dans le bandeau du formulaire).
+ * "Launch" a workflow that declares parameters (ADR 0102 §4): the run infrastructure and a
+ * form generated from `inputs` (type, allowed values, default, required). The values go out as
+ * `parameters`; the server rechecks (400 `WORKFLOW_INVALID`, shown in the form banner).
  */
 export function WorkflowLaunchDialog({
   tenantId,

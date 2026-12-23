@@ -33,14 +33,15 @@ import java.time.Instant;
 import java.util.function.Supplier;
 
 /**
- * Les séries d'usage CPU et mémoire (ADR 0053) : nom de série et fenêtre vérifiés ici, avant toute
- * lecture ; le DROIT de lire le périmètre est celui de sa route.
+ * CPU and memory usage series (ADR 0053): series name and window checked here, before any
+ * read; the PERMISSION to read the perimeter is that of its route.
  *
  * <ul>
- *   <li>run, job : l'appelant a lu le job (et le run) par {@code JobManager}, qui porte le droit ;</li>
- *   <li>projet : lu par {@code ProjectManager} ({@code /project/read}) ;</li>
- *   <li>espace, endpoint : lus par leur gestionnaire ({@code /workspace/read}, {@code /endpoint/read}) ;</li>
- *   <li>locataire : l'usage de TOUT le locataire, comme les usages de facturation —
+ *   <li>run, job: the caller read the job (and the run) through {@code JobManager}, which carries the
+ *     permission;</li>
+ *   <li>project: read through {@code ProjectManager} ({@code /project/read});</li>
+ *   <li>workspace, endpoint: read through their manager ({@code /workspace/read}, {@code /endpoint/read});</li>
+ *   <li>tenant: the usage of the WHOLE tenant, like the billing usages —
  *       {@code /tenant/admin}.</li>
  * </ul>
  */
@@ -75,8 +76,8 @@ public class MetricManager implements MetricManagerInputPort {
 
     @Override
     public Flux<Metric> getMetricsForRun(Tenant tenant, Job job, JobRun jobRun, String metric, Instant from, Instant to) {
-        // L'infrastructure n'entre plus en compte : les relevés portent le run, et un run dont
-        // l'infrastructure a été supprimée garde son historique.
+        // The infrastructure no longer counts: the readings carry the run, and a run whose
+        // infrastructure was deleted keeps its history.
         return checked(metric, from, to, () -> this.metricRepositoryAdapter.getMetricsForRun(tenant, job, jobRun, null, metric, from, to));
     }
 

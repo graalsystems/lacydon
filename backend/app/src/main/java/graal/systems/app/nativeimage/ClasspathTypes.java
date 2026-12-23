@@ -18,22 +18,22 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
-/** Les noms des classes d'un ensemble de paquets du classpath, sans les charger (indices du binaire natif). */
+/** The class names of a set of classpath packages, without loading them (hints of the native binary). */
 final class ClasspathTypes {
 
     private ClasspathTypes() {
     }
 
     /**
-     * {@code packages} en chemins ({@code "liquibase/change/"}), sous-paquets compris. Écartés : {@code package-info},
-     * {@code module-info}, et les classes ENGENDRÉES ({@code $$} de CGLIB, {@code __} de l'AOT de Spring), que le
-     * binaire connaît déjà.
+     * {@code packages} as paths ({@code "liquibase/change/"}), sub-packages included. Excluded: {@code
+     * package-info}, {@code module-info}, and GENERATED classes ({@code $$} from CGLIB, {@code __} from Spring AOT),
+     * which the binary already knows.
      */
     static Set<String> in(ClassLoader classLoader, List<String> packages) {
         return scan(classLoader, packages, "**/*.class");
     }
 
-    /** Comme {@link #in}, mais les classes du paquet LUI-MÊME seulement, sans ses sous-paquets. */
+    /** Like {@link #in}, but the classes of the package ITSELF only, without its sub-packages. */
     static Set<String> directlyIn(ClassLoader classLoader, List<String> packages) {
         return scan(classLoader, packages, "*.class");
     }
@@ -54,7 +54,7 @@ final class ClasspathTypes {
                 }
             }
         } catch (IOException e) {
-            throw new UncheckedIOException("classes illisibles sur le classpath : " + packages, e);
+            throw new UncheckedIOException("unreadable classes on the classpath: " + packages, e);
         }
         return types;
     }

@@ -25,7 +25,7 @@ public abstract class AzureUriMixin {
     private String subscriptionId;
     @JsonProperty("tenant_id")
     private String tenantId;
-    // Addition du 2026-10-27 (buckets Azure) : NON_EMPTY, absente du JSON d'un bucket à principal de service (ADR 0014).
+    // Addition of 2026-10-27 (Azure buckets): NON_EMPTY, absent from the JSON of a service principal bucket (ADR 0014).
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonProperty("account_key")
     private String accountKey;

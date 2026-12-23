@@ -20,33 +20,34 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Où graal-api a le droit de se connecter LUI-MÊME quand un utilisateur lui donne un hôte : entrepôt
- * externe (revue sécurité du 2026-10-02, point 3, {@code ExternalJdbc}) et, depuis le lot L07
- * (2026-10-10), test et inspection d'une connexion de données (base, SFTP, API REST, HDFS).
+ * Where graal-api is allowed to connect ITSELF when a user gives it a host: external
+ * warehouse (security review of 2026-10-02, point 3, {@code ExternalJdbc}) and, since lot L07
+ * (2026-10-10), test and inspection of a data connection (database, SFTP, REST API, HDFS).
  *
- * <p>Refusés : les noms internes ({@code localhost}, {@code *.svc}, {@code *.cluster.local},
- * {@code *.localhost}) puis CHAQUE adresse résolue interdite par {@link #isForbidden} (boucle locale,
- * lien local dont les métadonnées du nuage, RFC 1918, CGNAT, ULA, multicast, IPv4 embarquée…).</p>
+ * <p>Refused: internal names ({@code localhost}, {@code *.svc}, {@code *.cluster.local},
+ * {@code *.localhost}) then EVERY resolved address forbidden by {@link #isForbidden} (loopback,
+ * link-local including cloud metadata, RFC 1918, CGNAT, ULA, multicast, embedded IPv4…).</p>
  *
- * <p><b>L'exception réservée à l'exploitant.</b> Une ETI ou une administration a ses bases sur des
- * adresses privées : la règle par défaut les refuse toutes, ce qui est juste pour une plateforme
- * partagée et faux pour une installation sur site. {@code allowedCidrs}
- * ({@code graal.connections.allowed-cidrs}, VIDE par défaut, donc fermé) ouvre des plages
- * précises — jamais la boucle locale, le lien local ni l'adresse non spécifiée, même listés. C'est un
- * geste d'exploitation, écrit dans la configuration, pas une option d'utilisateur.</p>
+ * <p><b>The exception reserved to the operator.</b> A mid-size company or a public administration has its
+ * databases
+ * on private addresses: the default rule refuses them all, which is right for a shared
+ * platform and wrong for an on-premises installation. {@code allowedCidrs}
+ * ({@code graal.connections.allowed-cidrs}, EMPTY by default, hence closed) opens precise
+ * ranges — never the loopback, link-local or the unspecified address, even if listed. It is an
+ * operations action, written in the configuration, not a user option.</p>
  *
- * <p><b>LIMITE CONNUE — rebinding DNS</b> : le nom est résolu ici, puis à nouveau par le client. La
- * défense qui fait foi reste la NetworkPolicy d'egress de graal-api.</p>
+ * <p><b>KNOWN LIMITATION — DNS rebinding</b>: the name is resolved here, then again by the client. The
+ * defense that counts remains the egress NetworkPolicy of graal-api.</p>
  */
 public final class DestinationPolicy {
 
-    /** La résolution de nom, remplaçable en test. */
+    /** Name resolution, replaceable in tests. */
     @FunctionalInterface
     public interface Resolver {
         InetAddress[] resolve(String host) throws UnknownHostException;
     }
 
-    /** Refus d'un hôte : la raison est un texte FIXE, sans adresse résolue (rien à apprendre du réseau). */
+    /** Refusal of a host: the reason is a FIXED text, with no resolved address (nothing to learn about the network). */
     public static final class RefusedDestinationException extends RuntimeException {
         public RefusedDestinationException(String reason) {
             super(reason);
@@ -55,16 +56,16 @@ public final class DestinationPolicy {
 
     public static final Resolver DNS = InetAddress::getAllByName;
 
-    /** Aucune exception : la règle de la revue du 2026-10-02 telle quelle. */
+    /** No exception: the rule of the review of 2026-10-02 as is. */
     public static final DestinationPolicy STRICT = new DestinationPolicy(List.of());
 
-    /** Nom d'hôte DNS : étiquettes alphanumériques et tirets, séparées par des points, sans point final. */
+    /** DNS host name: alphanumeric labels and hyphens, separated by dots, without a trailing dot. */
     public static final Pattern HOSTNAME = Pattern.compile(
             "^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$");
     private static final Pattern IPV6 = Pattern.compile("^\\[?([0-9A-Fa-f:.]+)]?$");
     private static final List<String> FORBIDDEN_SUFFIXES = List.of(".svc", ".svc.cluster.local", ".cluster.local", ".localhost");
 
-    /** Entrepôt GÉRÉ (ADR 0100) : seul {@code <service>.<namespace>.svc} passe, voir {@link #checkClusterService}. */
+    /** MANAGED warehouse (ADR 0100): only {@code <service>.<namespace>.svc} passes, see {@link #checkClusterService}. */
     public static final DestinationPolicy MANAGED = new DestinationPolicy(List.of(), true);
 
     private final List<Cidr> allowed;
@@ -100,7 +101,7 @@ public final class DestinationPolicy {
         this(allowedCidrs, false);
     }
 
-    /** {@code a,b,c} (la forme d'une propriété Spring), vide = {@link #STRICT}. */
+    /** {@code a,b,c} (the form of a Spring property), empty = {@link #STRICT}. */
     public static DestinationPolicy of(String commaSeparatedCidrs) {
         if (commaSeparatedCidrs == null || commaSeparatedCidrs.isBlank()) {
             return STRICT;
@@ -109,9 +110,9 @@ public final class DestinationPolicy {
     }
 
     /**
-     * Vrai pour une adresse dans l'une des plages {@code cidrs} ({@code adresse/longueur}, IPv4 ou IPv6 ; longueur de 8 au
-     * moins) ; une plage illisible : {@link IllegalArgumentException}. Pour les plages qu'une exception d'
-     * {@code allowed-cidrs} ne rouvre JAMAIS (les CIDR des pods et services du cluster, {@code KerberosKdcs}).
+     * True for an address in one of the {@code cidrs} ranges ({@code address/length}, IPv4 or IPv6; length of at
+     * least 8); an unreadable range: {@link IllegalArgumentException}. For the ranges that an exception of
+     * {@code allowed-cidrs} NEVER reopens (the CIDRs of the cluster's pods and services, {@code KerberosKdcs}).
      */
     public static java.util.function.Predicate<InetAddress> ranges(List<String> cidrs) {
         List<Cidr> parsed = cidrs.stream().map(String::strip).filter(c -> !c.isEmpty()).map(Cidr::parse).toList();
@@ -122,7 +123,7 @@ public final class DestinationPolicy {
         return !this.allowed.isEmpty();
     }
 
-    /** L'hôte tel qu'il entre dans une URL (IPv6 entre crochets), ou {@link RefusedDestinationException}. */
+    /** The host as it goes into a URL (IPv6 between brackets), or {@link RefusedDestinationException}. */
     public String check(String raw) {
         return check(raw, DNS);
     }
@@ -173,16 +174,16 @@ public final class DestinationPolicy {
         return literal;
     }
 
-    /** Un Service Kubernetes d'un entrepôt GÉRÉ : {@code <service>.<namespace>.svc}, rien d'autre. */
+    /** A Kubernetes Service of a MANAGED warehouse: {@code <service>.<namespace>.svc}, nothing else. */
     private static final Pattern CLUSTER_SERVICE = Pattern.compile(
             "^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?\\.[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?\\.svc$");
 
     /**
-     * La destination d'un entrepôt GÉRÉ (ADR 0100) : graal-api l'a lui-même déployé dans le namespace d'une
-     * infrastructure fiable, son hôte est posé par le serveur (jamais saisi) sous la forme exacte
-     * {@code <service>.<namespace>.svc}. Seule cette forme passe, et l'adresse résolue (ClusterIP privée, donc
-     * interdite par {@link #check}) ne doit être ni non spécifiée, ni boucle locale, ni lien local, ni multicast.
-     * L'hôte d'un entrepôt EXTERNE ne passe jamais par ici.
+     * The destination of a MANAGED warehouse (ADR 0100): graal-api deployed it itself in the namespace of a
+     * trusted infrastructure, its host is set by the server (never typed in) in the exact form
+     * {@code <service>.<namespace>.svc}. Only this form passes, and the resolved address (a private ClusterIP, hence
+     * forbidden by {@link #check}) must be neither unspecified, nor loopback, nor link-local, nor multicast.
+     * The host of an EXTERNAL warehouse never goes through here.
      */
     public static String checkClusterService(String raw, Resolver resolver) {
         if (raw == null || !CLUSTER_SERVICE.matcher(raw.strip()).matches()) {
@@ -207,10 +208,11 @@ public final class DestinationPolicy {
         return host;
     }
 
-    /** Une exception de l'exploitant ne rouvre JAMAIS la boucle locale, le lien local ni « toute adresse ». */
+    /** An operator exception NEVER reopens the loopback, link-local or "any address". */
     /**
-     * Vrai si cette adresse RÉSOLUE est permise (2026-11-04, ADR 0102) : ni interdite, ou dans une exception permise.
-     * Pour qui épingle la connexion sur les adresses contrôlées (aucune seconde résolution).
+     * True if this RESOLVED address is allowed (2026-11-04, ADR 0102): either not forbidden, or in an allowed
+     * exception.
+     * For whoever pins the connection to the checked addresses (no second resolution).
      */
     public boolean allows(InetAddress address) {
         return !isForbidden(address) || isAllowedException(address);
@@ -224,11 +226,11 @@ public final class DestinationPolicy {
     }
 
     /**
-     * Interdites : non spécifiée (0.0.0.0, ::), loopback (127/8, ::1), link-local (169.254/16,
-     * fe80::/10), privées RFC 1918 (10/8, 172.16/12, 192.168/16), multicast, partagée CGNAT
-     * (100.64/10, souvent l'espace des pods), 0/8 et 240/4, IPv6 ULA (fc00::/7), et l'IPv4
-     * embarquée dans une IPv6 compatible ({@code ::a.b.c.d}) ou mappée ({@code ::ffff:a.b.c.d}) ;
-     * NAT64 (64:ff9b::/96, 64:ff9b:1::/48), 6to4 (2002::/16) et Teredo (2001::/32).
+     * Forbidden: unspecified (0.0.0.0, ::), loopback (127/8, ::1), link-local (169.254/16,
+     * fe80::/10), private RFC 1918 (10/8, 172.16/12, 192.168/16), multicast, shared CGNAT
+     * (100.64/10, often the pod space), 0/8 and 240/4, IPv6 ULA (fc00::/7), and IPv4
+     * embedded in a compatible ({@code ::a.b.c.d}) or mapped ({@code ::ffff:a.b.c.d}) IPv6;
+     * NAT64 (64:ff9b::/96, 64:ff9b:1::/48), 6to4 (2002::/16) and Teredo (2001::/32).
      */
     public static boolean isForbidden(InetAddress address) {
         if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
@@ -266,7 +268,7 @@ public final class DestinationPolicy {
         return false;
     }
 
-    /** Une plage {@code adresse/longueur} (IPv4 ou IPv6). */
+    /** An {@code address/length} range (IPv4 or IPv6). */
     record Cidr(byte[] network, int prefix) {
 
         static Cidr parse(String raw) {

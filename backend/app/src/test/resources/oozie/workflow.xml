@@ -1,6 +1,6 @@
-<!-- Corpus de test (ADR 0105, H5), écrit pour graal sur le modèle des exemples d'Apache Oozie (examples/apps, Apache
-     License 2.0) : mêmes éléments et mêmes espaces de noms, contenu propre à graal. -->
-<workflow-app xmlns="uri:oozie:workflow:0.5" name="ventes-quotidien">
+<!-- Test corpus (ADR 0105, H5), written for graal on the model of the Apache Oozie examples (examples/apps, Apache
+     License 2.0): same elements and same namespaces, content specific to graal. -->
+<workflow-app xmlns="uri:oozie:workflow:0.5" name="ventes-daily">
     <global>
         <job-tracker>${jobTracker}</job-tracker>
         <name-node>${nameNode}</name-node>
@@ -8,40 +8,40 @@
     <start to="debut"/>
     <fork name="debut">
         <path start="agregat"/>
-        <path start="nettoyage"/>
+        <path start="cleanup"/>
     </fork>
     <action name="agregat">
         <spark xmlns="uri:oozie:spark-action:0.2">
             <master>yarn</master>
             <name>agregat</name>
-            <class>fr.exemple.Agregat</class>
+            <class>fr.example.Agregat</class>
             <jar>${nameNode}/apps/ventes/lib/ventes-spark.jar</jar>
             <spark-opts>--executor-memory 4g --conf spark.sql.shuffle.partitions=64</spark-opts>
-            <arg>${jour}</arg>
-            <arg>${nameNode}/data/ventes/brut</arg>
+            <arg>${day}</arg>
+            <arg>${nameNode}/data/ventes/raw</arg>
         </spark>
         <ok to="fin-paralleles"/>
-        <error to="echec"/>
+        <error to="failure"/>
     </action>
-    <action name="nettoyage">
+    <action name="cleanup">
         <pig>
-            <script>nettoyage.pig</script>
+            <script>cleanup.pig</script>
         </pig>
         <ok to="fin-paralleles"/>
-        <error to="echec"/>
+        <error to="failure"/>
     </action>
-    <join name="fin-paralleles" to="chargement"/>
-    <action name="chargement">
+    <join name="fin-paralleles" to="loading"/>
+    <action name="loading">
         <hive xmlns="uri:oozie:hive-action:0.5">
-            <script>chargement.hql</script>
-            <param>JOUR=${jour}</param>
+            <script>loading.hql</script>
+            <param>DAY=${day}</param>
         </hive>
         <ok to="choix"/>
-        <error to="echec"/>
+        <error to="failure"/>
     </action>
     <decision name="choix">
         <switch>
-            <case to="export-complet">${wf:conf('complet') eq 'oui'}</case>
+            <case to="export-complete">${wf:conf('complete') eq 'oui'}</case>
             <default to="export"/>
         </switch>
     </decision>
@@ -49,32 +49,32 @@
         <sqoop xmlns="uri:oozie:sqoop-action:0.4">
             <arg>export</arg>
             <arg>--connect</arg>
-            <arg>jdbc:postgresql://entrepot:5432/ventes</arg>
+            <arg>jdbc:postgresql://warehouse:5432/ventes</arg>
             <arg>--table</arg>
-            <arg>ventes_jour</arg>
+            <arg>ventes_day</arg>
             <arg>--export-dir</arg>
-            <arg>${nameNode}/data/ventes/jour/${jour}</arg>
+            <arg>${nameNode}/data/ventes/day/${day}</arg>
         </sqoop>
-        <ok to="rapport"/>
-        <error to="echec"/>
+        <ok to="report"/>
+        <error to="failure"/>
     </action>
-    <action name="export-complet">
+    <action name="export-complete">
         <java>
-            <main-class>fr.exemple.ExportComplet</main-class>
+            <main-class>fr.example.ExportComplete</main-class>
         </java>
         <ok to="fin"/>
-        <error to="echec"/>
+        <error to="failure"/>
     </action>
-    <action name="rapport">
+    <action name="report">
         <java>
-            <main-class>fr.exemple.Rapport</main-class>
-            <arg>${jour}</arg>
+            <main-class>fr.example.Report</main-class>
+            <arg>${day}</arg>
         </java>
         <ok to="fin"/>
-        <error to="echec"/>
+        <error to="failure"/>
     </action>
-    <kill name="echec">
-        <message>Échec : ${wf:errorMessage(wf:lastErrorNode())}</message>
+    <kill name="failure">
+        <message>Failure: ${wf:errorMessage(wf:lastErrorNode())}</message>
     </kill>
     <end name="fin"/>
 </workflow-app>

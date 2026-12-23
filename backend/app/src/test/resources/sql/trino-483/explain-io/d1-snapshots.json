@@ -4,7 +4,7 @@
       "catalog" : "iceberg",
       "schemaTable" : {
         "schema" : "t_energie_demo",
-        "table" : "preuve_facade$snapshots"
+        "table" : "proof_facade$snapshots"
       }
     },
     "constraint" : {

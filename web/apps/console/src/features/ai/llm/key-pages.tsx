@@ -24,12 +24,12 @@ import {
 } from './llm-api';
 
 /**
- * Clés d'API de la passerelle pour UN projet (`/$tenant/projects/$projectId/llm-keys`). Une clé
- * (`gk1.<locataire>.<id>.<secret>`) n'est rendue qu'UNE fois, à la création : elle vit dans l'état
- * local de `KeyReveal` le temps de la copier, jamais dans le cache de requêtes, l'URL ou le
- * stockage du navigateur. La liste ne montre que `prefix…last_four`.
+ * Gateway API keys for ONE project (`/$tenant/projects/$projectId/llm-keys`). A key
+ * (`gk1.<tenant>.<id>.<secret>`) is only returned ONCE, at creation: it lives in the local
+ * state of `KeyReveal` long enough to copy it, never in the query cache, the URL or
+ * browser storage. The list only shows `prefix…last_four`.
  *
- * Droits : `/llm/admin` sur le projet pour lister, créer et révoquer (le backend rend 404 sinon).
+ * Permissions: `/llm/admin` on the project to list, create and revoke (the backend returns 404 otherwise).
  */
 export function ProjectKeysPage({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t } = useTranslation();
@@ -131,7 +131,7 @@ export function ProjectKeysPage({ tenantId, projectId }: { tenantId: string; pro
                   initialValues={keyDefaults()}
                   toPayload={(values) => toKeyPayload(projectId, values)}
                   submitLabel={t('ai.keys.create')}
-                  // Appel direct, sans `useMutation` : la réponse (qui porte la clé) n'entre dans aucun cache.
+                  // Direct call, without `useMutation`: the response (which carries the key) enters no cache.
                   onCreate={async (payload) => {
                     const created = await createLlmKey(payload as ReturnType<typeof toKeyPayload>);
                     setRevealed(created);
@@ -198,7 +198,7 @@ export function ProjectKeysPage({ tenantId, projectId }: { tenantId: string; pro
   );
 }
 
-/** La commande d'exemple : la clé est lue sur l'entrée standard, jamais écrite dans la commande. */
+/** The example command: the key is read from standard input, never written in the command. */
 export function chatCompletionsCommand(
   apiUrl: string,
   origin: string,
@@ -215,7 +215,7 @@ export function chatCompletionsCommand(
   ].join('\n');
 }
 
-/** La clé en clair, UNE fois, avec l'avertissement et la copie. Fermer l'encadré la perd. */
+/** The clear-text key, ONCE, with the warning and the copy. Closing the box loses it. */
 export function KeyReveal({ created, onDone }: { created: LlmKeyCreated; onDone: () => void }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);

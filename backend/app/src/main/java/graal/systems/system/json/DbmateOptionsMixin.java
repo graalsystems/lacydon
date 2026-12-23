@@ -13,7 +13,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import graal.systems.system.GitLibrary;
 
-/** Le type {@code dbmate} (ADR 0118) : les noms du contrat. */
+/** The {@code dbmate} type (ADR 0118): the contract names. */
 @JsonTypeName("dbmate")
 public abstract class DbmateOptionsMixin {
 

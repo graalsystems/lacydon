@@ -57,10 +57,10 @@ public class ImageCheckingRunEnricherTests {
         Mockito.verifyNoMoreInteractions(this.secretManagerInputPort);
     }
 
-    // ── Un registre simulé, local : la vérification ne dépend plus de Docker Hub ni d'Azure ──────
-    // Il sert les URL de RegistryEndpoints.HTTPS, préfixées par leur hôte : /<hôte>/token…,
-    // /<hôte>/oauth2/token…, /<hôte>/v2/<repo>/<image>/manifests/<tag>. Il exige l'en-tête Basic
-    // tiré du secret pour le jeton, et ce jeton pour le manifeste.
+    // ── A mock, local registry: the check no longer depends on Docker Hub or Azure ──────────────
+    // It serves the URLs of RegistryEndpoints.HTTPS, prefixed with their host: /<host>/token…,
+    // /<host>/oauth2/token…, /<host>/v2/<repo>/<image>/manifests/<tag>. It requires the Basic header
+    // drawn from the secret for the token, and that token for the manifest.
     private static final String GOOD_BASIC = "Basic " + Base64.getEncoder().encodeToString(
             "graalsystems:changeme-test-registry-password".getBytes(StandardCharsets.UTF_8));
     private static final String AZURE_BASIC = "Basic " + Base64.getEncoder().encodeToString(
@@ -84,9 +84,9 @@ public class ImageCheckingRunEnricherTests {
             if (path.equals("/auth.docker.io/token") || path.equals("/example.azurecr.io/oauth2/token")) {
                 boolean ok = GOOD_BASIC.equals(authorization) || AZURE_BASIC.equals(authorization);
                 status = ok ? 200 : 401;
-                body = ok ? "{\"token\":\"jeton\",\"access_token\":\"jeton\"}" : "{}";
+                body = ok ? "{\"token\":\"token\",\"access_token\":\"token\"}" : "{}";
             } else if (path.contains("/manifests/")) {
-                status = !"Bearer jeton".equals(authorization) ? 401 : KNOWN.contains(path) ? 200 : 404;
+                status = !"Bearer token".equals(authorization) ? 401 : KNOWN.contains(path) ? 200 : 404;
                 body = status == 200 ? "{\"schemaVersion\":2}" : "{}";
             } else {
                 status = 404;
@@ -107,7 +107,7 @@ public class ImageCheckingRunEnricherTests {
         registry.stop(0);
     }
 
-    /** Les vraies URL (RegistryEndpoints.HTTPS), servies par le registre simulé. */
+    /** The real URLs (RegistryEndpoints.HTTPS), served by the mock registry. */
     private static final RegistryEndpoints LOCAL = new RegistryEndpoints() {
         private String local(String https) {
             return https.replaceFirst("^https://", "http://127.0.0.1:" + registry.getAddress().getPort() + "/");
@@ -145,7 +145,7 @@ public class ImageCheckingRunEnricherTests {
             {"auths": {"example.azurecr.io": {"username": "example", "password": "changeme-test-registry-password"}}}
             """;
 
-    /** Lot L04 : sans credentials (règle 9), aucun secret lu, aucun registre interrogé — l'image part avec le secret de pull de la plateforme. */
+    /** Lot L04: without credentials (rule 9), no secret is read, no registry queried — the image goes with the platform's pull secret. */
     @Test
     public void docker_withoutCredentials_isNotChecked() {
         ImageCheckingRunEnricher enricher = new ImageCheckingRunEnricher(new ObjectMapper(), this.secretManagerInputPort).withEndpoints(LOCAL);
@@ -191,7 +191,7 @@ public class ImageCheckingRunEnricherTests {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("de mauvais identifiants sont refusés au jeton : IMAGE_PROTECTED_OR_NOT_FOUND")
+    @org.junit.jupiter.api.DisplayName("bad credentials are refused at the token: IMAGE_PROTECTED_OR_NOT_FOUND")
     public void docker_badCredentials() {
         StepVerifier.create(check("alpine", DOCKER_AUTHS.replace("changeme-test-registry-password", "faux")))
                 .expectErrorSatisfies(e -> assertThat(e).hasMessageContaining("IMAGE_PROTECTED"))

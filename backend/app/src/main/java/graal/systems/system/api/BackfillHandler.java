@@ -18,12 +18,12 @@ import reactor.core.publisher.Mono;
 import java.util.Set;
 
 /**
- * Les backfills d'un job ou d'un workflow (2026-10-06) : {@code POST} (201), {@code GET} et
- * {@code DELETE} (202, annulation : le backfill reste lisible, statut {@code cancelled}).
+ * The backfills of a job or a workflow (2026-10-06): {@code POST} (201), {@code GET} and
+ * {@code DELETE} (202, cancellation: the backfill stays readable, status {@code cancelled}).
  *
- * <p>Le corps est lu AVANT le contrôle de droit, mais il ne dépend pas de la cible : un corps illisible
- * rend le même 400 pour une cible existante ou non (pas d'oracle, {@code RightBeforeValidationTest}) ;
- * la validation du CONTENU (dates, bornes) vient après le droit, dans {@code BackfillManager}.
+ * <p>The body is read BEFORE the permission check, but it does not depend on the target: an unreadable body
+ * returns the same 400 for an existing target or not (no oracle, {@code RightBeforeValidationTest});
+ * validation of the CONTENT (dates, bounds) comes after the permission, in {@code BackfillManager}.
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -58,8 +58,8 @@ public class BackfillHandler {
     }
 
     /**
-     * Les tentatives d'étape d'un run de workflow (2026-10-10). Un run absent, ou d'un workflow que
-     * l'appelant ne lit pas, rend 404 {@code RUN_NOT_FOUND} : la même réponse, pas d'oracle.
+     * The step attempts of a workflow run (2026-10-10). An absent run, or one of a workflow that
+     * the caller cannot read, returns 404 {@code RUN_NOT_FOUND}: the same response, no oracle.
      */
     public Mono<ServerResponse> findRunSteps(ServerRequest request) {
         String workflowId = request.pathVariable("workflow_id");
@@ -115,7 +115,7 @@ public class BackfillHandler {
                 .onErrorResume(InternalException.class, BackfillHandler::notFound);
     }
 
-    /** Une cible ou un backfill absents : 404 nommé ; toute autre erreur suit le gestionnaire unique. */
+    /** An absent target or backfill: explicit 404; any other error follows the single handler. */
     static Mono<ServerResponse> notFound(InternalException e) {
         if (e.getError() != null && NOT_FOUND.contains(e.getError().getCode())) {
             return ServerResponse.status(HttpStatus.NOT_FOUND).contentType(Constants.DATA_ERROR).bodyValue(e.getError());

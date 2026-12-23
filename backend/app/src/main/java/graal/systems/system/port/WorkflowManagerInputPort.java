@@ -45,7 +45,7 @@ public interface WorkflowManagerInputPort {
 
     Mono<WorkflowRun> findRunByWorkflowIdAndRunId(Tenant tenant, String workflowById, String runId);
 
-    /** Les tentatives d'étape d'un run (2026-10-10) : sous le droit de LIRE le workflow ; run absent → vide. */
+    /** The step attempts of a run (2026-10-10): under the permission to READ the workflow; run absent → empty. */
     default reactor.core.publisher.Flux<graal.systems.system.WorkflowRunStep> findRunSteps(Tenant tenant, String workflowId, String runId) {
         return reactor.core.publisher.Flux.empty();
     }
@@ -54,7 +54,7 @@ public interface WorkflowManagerInputPort {
 
     Mono<WorkflowRun> createRunForWorkflow(Tenant tenant, String workflowId, WorkflowRun workflowRun);
 
-    /** Rejoue un run terminé (lot L2) : les étapes réussies sont reprises, les autres relancées. */
+    /** Replays a finished run (lot L2): successful steps are reused, the others rerun. */
     Mono<WorkflowRun> rerunWorkflowRun(Tenant tenant, String workflowId, String runId);
 
     Mono<RunStats> getStatsByWorkflowId(Tenant tenant, Workflow workflow);

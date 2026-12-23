@@ -5,10 +5,10 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.4-single-use.xml">
 
-    <!-- 2026-10-03 : les jetons à usage unique (ticket d'ouverture d'un espace de travail, ADR 0028) sont
-         consommés EN BASE. Une ConcurrentHashMap par réplique laissait un ticket rejouable une fois par
-         réplique. Insertion conditionnelle sur la clé primaire : la première réplique gagne, les autres
-         échouent, sans lecture préalable. timestamptz d'emblée (ADR 0031). Additive. -->
+    <!-- 2026-10-03: single-use tokens (ticket to open a workspace, ADR 0028) are
+         consumed IN THE DATABASE. One ConcurrentHashMap per replica left a ticket replayable once per
+         replica. Conditional insert on the primary key: the first replica wins, the others
+         fail, without a prior read. timestamptz from the start (ADR 0031). Additive. -->
     <changeSet author="graal" id="updates-1.4-single-use-1-table">
         <preConditions onFail="MARK_RAN">
             <not>

@@ -31,12 +31,12 @@ public class Field {
     private Instant updated;
     private Metadata metadata;
 
-    // --- 2026-10-19 : la couche de gouvernance (additifs, NON_EMPTY par FieldMixin) ---------------
-    /** Liste fermée ({@link #CLASSIFICATIONS}), lue par les futures politiques du moteur (OPA). */
+    // --- 2026-10-19: the governance layer (additive, NON_EMPTY through FieldMixin) ---------------
+    /** Closed list ({@link #CLASSIFICATIONS}), read by the future engine policies (OPA). */
     private String classification;
     private List<String> tags;
     private List<GlossaryTermRef> glossaryTerms;
-    /** {@code active} ou {@code dropped} (disparue du schéma du moteur). */
+    /** {@code active} or {@code dropped} (gone from the engine schema). */
     private String status;
     private Instant droppedAt;
     private String trinoType;

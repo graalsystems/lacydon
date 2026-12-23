@@ -6,18 +6,18 @@ import { writeTools } from '../src/tools/index.ts';
 import { connect, FAKE_PROJECT, msw, testConfig, type Harness } from './harness.ts';
 
 /**
- * R2.4 — chaque outil d'ÉCRITURE laisse une ligne `principal_type = CLIENT` dans le journal
- * d'audit des actions de `graal-api` (`GET /audit/actions`).
+ * R2.4 — each WRITE tool leaves a `principal_type = CLIENT` line in `graal-api`'s action
+ * audit log (`GET /audit/actions`).
  *
- * Le journal est écrit par le backend, pas par ce serveur : `AuditActionWebFilter` écrit une ligne
- * pour TOUTE requête `POST`, `PUT`, `PATCH` ou `DELETE` authentifiée, et classe l'appelant `USER`
- * si et seulement si `azp` = le client de la console (`graal-ui`), `CLIENT` sinon
- * (`TenantBasedReactiveAuthenticationManagerResolver#authenticationTypeOf`). Ce test prouve, côté
- * MCP, les deux conditions dont la ligne dépend : chaque outil d'écriture émet au moins une
- * requête d'écriture, et chacune porte un jeton MACHINE (`azp` ≠ `graal-ui`). Le pendant backend,
- * sur le vrai contexte (chaîne de sécurité, RBAC, table), est
- * `AuditActionContextTest#everyMcpWriteOperationLeavesAClientLine` ; la preuve de bout en bout sur
- * la pile locale est consignée dans le rapport du chantier.
+ * The log is written by the backend, not by this server: `AuditActionWebFilter` writes a line
+ * for EVERY authenticated `POST`, `PUT`, `PATCH` or `DELETE` request, and classifies the caller as `USER`
+ * if and only if `azp` = the console client (`graal-ui`), `CLIENT` otherwise
+ * (`TenantBasedReactiveAuthenticationManagerResolver#authenticationTypeOf`). This test proves, on the
+ * MCP side, the two conditions the line depends on: each write tool sends at least one
+ * write request, and each one carries a MACHINE token (`azp` ≠ `graal-ui`). The backend counterpart,
+ * on the real context (security chain, RBAC, table), is
+ * `AuditActionContextTest#everyMcpWriteOperationLeavesAClientLine`; the end-to-end proof on
+ * the local stack is recorded in the workstream report.
  */
 const AUDITED = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const CONSOLE_CLIENT = 'graal-ui';
@@ -38,7 +38,7 @@ beforeAll(() => {
   msw.listen({ onUnhandledRequest: 'error' });
   msw.events.on('request:start', ({ request }) => {
     const url = new URL(request.url);
-    // Seules les requêtes vers l'API comptent (pas l'obtention du jeton auprès de Keycloak).
+    // Only requests to the API count (not obtaining the token from Keycloak).
     if (url.origin !== new URL(FAKE_API_URL).origin) return;
     seen.push({
       method: request.method,
@@ -56,14 +56,14 @@ afterAll(() => {
 beforeEach(async () => {
   fake.reset();
   seen.length = 0;
-  // Les six destructifs n'existent que sur option (ADR 0022) : le banc les ouvre pour les couvrir.
+  // The six destructive tools only exist opt-in (ADR 0022): the test bench opens them to cover them.
   harness = await connect(testConfig({ GRAAL_MCP_ALLOW_DESTRUCTIVE: '1' }));
 });
 afterEach(async () => {
   await harness.close();
 });
 
-/** Un appel valide par outil d'écriture — les mêmes arguments que `tools.test.ts`. */
+/** One valid call per write tool — the same arguments as `tools.test.ts`. */
 const CALLS: Record<string, Record<string, unknown>> = {
   import_oozie: {
     project_id: FAKE_PROJECT,
@@ -71,12 +71,15 @@ const CALLS: Record<string, Record<string, unknown>> = {
     instance_type: 'Standard_General_G4_v1',
     dry_run: false,
   },
-  upload_code: { filename: 'agregat_grand_est.py', content: Buffer.from('print("ok")\n').toString('base64') },
+  upload_code: {
+    filename: 'aggregate_grand_est.py',
+    content: Buffer.from('print("ok")\n').toString('base64'),
+  },
   create_job: {
     project_id: FAKE_PROJECT,
-    name: 'agregat-grand-est',
+    name: 'aggregate-grand-est',
     type: 'python',
-    module: 'agregat_grand_est.py',
+    module: 'aggregate_grand_est.py',
     code_key: 'lib_test',
   },
   run_job: { job_id: 'job_1a7e' },
@@ -90,14 +93,14 @@ const CALLS: Record<string, Record<string, unknown>> = {
   upload_bucket_file: {
     bucket_id: 'bkt_conso',
     directory: '/raw',
-    filename: 'echantillon.csv',
+    filename: 'sample.csv',
     content: Buffer.from('a;b\n1;2\n').toString('base64'),
   },
   set_table_description: {
     layer: 'gold',
     database: 'previsions',
     table: 'conso_temp_daily',
-    description: 'Conso × température',
+    description: 'Consumption × temperature',
   },
   set_table_owner: {
     layer: 'bronze',
@@ -120,9 +123,9 @@ const CALLS: Record<string, Record<string, unknown>> = {
   stop_workspace: { workspace_id: 'wks_jupyter' },
   create_datastore: {
     project_id: FAKE_PROJECT,
-    name: 'vecteurs-faq',
+    name: 'faq-vectors',
     engine: 'qdrant',
-    infrastructure_id: 'inf_entrepots',
+    infrastructure_id: 'inf_warehouses',
     instance_type: 'Standard_General_G4_v1',
     storage_class: 'csi-rbd-sc',
     replicas: 3,
@@ -131,7 +134,7 @@ const CALLS: Record<string, Record<string, unknown>> = {
   scale_datastore: { datastore_id: 'ds_qdrant_docs', replicas: 4 },
   start_datastore: { datastore_id: 'ds_qdrant_docs' },
   stop_datastore: { datastore_id: 'ds_qdrant_docs' },
-  comment_activity: { activity_id: 'act_0003', comment: 'Run relu par l’agent.' },
+  comment_activity: { activity_id: 'act_0003', comment: 'Run reviewed by the agent.' },
   follow_resource: { resource_type: 'project', resource_id: FAKE_PROJECT },
   create_endpoint: {
     project_id: FAKE_PROJECT,
@@ -149,7 +152,7 @@ const CALLS: Record<string, Record<string, unknown>> = {
   },
   create_trigger: {
     project_id: FAKE_PROJECT,
-    name: 'relance signée',
+    name: 'signed rerun',
     type: 'webhook',
     target_kind: 'job',
     target_id: 'job_8f2c',
@@ -160,12 +163,12 @@ const CALLS: Record<string, Record<string, unknown>> = {
     type: 's3',
     bucket_id: 'bkt_conso',
   },
-  preview_lowcode_step: { job_id: 'job_lc01', task: 'filtrer' },
-  // 2026-11-26 : `test_connection` est une écriture (le test d'une connexion kerbérisée ou http en run lance un run).
+  preview_lowcode_step: { job_id: 'job_lc01', task: 'filter' },
+  // 2026-11-26: `test_connection` is a write (testing a kerberized or http-in-run connection launches a run).
   test_connection: { project_id: FAKE_PROJECT, connection_id: 'cnx_pg' },
   create_workflow: {
     project_id: FAKE_PROJECT,
-    name: 'chaine-agent',
+    name: 'agent-chain',
     tasks: [{ name: 'ingest', type: 'job', ref: 'job_1a7e' }],
   },
   update_workflow: {
@@ -183,33 +186,33 @@ const CALLS: Record<string, Record<string, unknown>> = {
   register_model_version: { project_id: FAKE_PROJECT, name: 'prevision', source: 'runs:/abc/model' },
   set_model_version_stage: { model_id: 'prj_conso.prevision', version_id: '1', stage: 'Staging' },
   delete_session: { session_id: 'ses_analyse' },
-  cancel_backfill: { kind: 'job', target_id: 'job_8f2c', backfill_id: 'bkf_aout' },
+  cancel_backfill: { kind: 'job', target_id: 'job_8f2c', backfill_id: 'bkf_august' },
   delete_trigger: { trigger_id: 'trg_hook' },
 };
 
-describe('journal d’audit des actions (R2.4)', () => {
-  it('le banc couvre TOUS les outils d’écriture', () => {
+describe('audit log of actions (R2.4)', () => {
+  it('the bench covers ALL the write tools', () => {
     expect(Object.keys(CALLS).sort()).toEqual(writeTools.map((tool) => tool.name).sort());
   });
 
-  it('chaque opération d’écriture déclarée par un outil est d’une méthode que le backend journalise', () => {
+  it('every write operation declared by a tool uses a method that the backend logs', () => {
     for (const tool of writeTools) {
       const writes = tool.operations.filter((operation) => operation.method !== 'GET');
-      expect(writes.length, `${tool.name} ne déclare aucune écriture`).toBeGreaterThan(0);
+      expect(writes.length, `${tool.name} declares no write`).toBeGreaterThan(0);
       for (const operation of writes) expect(AUDITED.has(operation.method)).toBe(true);
     }
   });
 
   it.each(Object.entries(CALLS))(
-    '%s : au moins une requête d’écriture, toutes sous un jeton MACHINE (ligne principal_type=CLIENT)',
+    '%s: at least one write request, all under a MACHINE token (row principal_type=CLIENT)',
     async (name, args) => {
       const { isError, payload } = await harness.call(name, args);
       expect(isError, JSON.stringify(payload)).toBe(false);
       const writes = seen.filter((request) => AUDITED.has(request.method));
-      expect(writes.length, `${name} n’a émis aucune écriture`).toBeGreaterThan(0);
+      expect(writes.length, `${name} issued no write`).toBeGreaterThan(0);
       for (const request of writes) {
-        expect(request.azp, `${request.method} ${request.path} sans jeton`).toBeDefined();
-        expect(request.azp, `${request.method} ${request.path} serait journalisé USER`).not.toBe(
+        expect(request.azp, `${request.method} ${request.path} without token`).toBeDefined();
+        expect(request.azp, `${request.method} ${request.path} would be logged as USER`).not.toBe(
           CONSOLE_CLIENT,
         );
       }

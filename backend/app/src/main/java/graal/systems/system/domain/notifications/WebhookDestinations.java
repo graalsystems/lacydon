@@ -22,47 +22,47 @@ import java.util.Arrays;
 import java.util.Locale;
 
 /**
- * Où un webhook de notification a le droit d'aller. L'URL est choisie par l'auteur du job et
- * appelée DEPUIS graal-api : sans garde, c'est une requête forgée côté serveur (SSRF) vers le réseau
- * du cluster — services internes, apiserver, métadonnées du nœud (169.254.169.254).
+ * Where a notification webhook is allowed to go. The URL is chosen by the job's author and
+ * called FROM graal-api: without a guard, it is a server-side request forgery (SSRF) toward the cluster
+ * network — internal services, apiserver, node metadata (169.254.169.254).
  *
- * <p>La garde porte sur les ADRESSES, à la résolution DNS de la connexion elle-même
- * ({@link #resolver}) : un nom public qui se résout vers une adresse privée est refusé, et le
- * client se connecte aux adresses vérifiées, pas à une seconde résolution (rebinding DNS).</p>
+ * <p>The guard applies to the ADDRESSES, at the DNS resolution of the connection itself
+ * ({@link #resolver}): a public name that resolves to a private address is refused, and the
+ * client connects to the verified addresses, not to a second resolution (DNS rebinding).</p>
  *
- * <p>Graal est auto-hébergeable : un client peut viser un service de son propre réseau.
- * {@code graal.notifications.webhook.allow-private-networks=true} le permet, en connaissance de cause.</p>
+ * <p>Graal is self-hostable: a customer may target a service on their own network.
+ * {@code graal.notifications.webhook.allow-private-networks=true} allows it, knowingly.</p>
  */
 final class WebhookDestinations {
 
     private WebhookDestinations() {
     }
 
-    /** {@code http} ou {@code https}, un hôte, pas d'identifiant dans l'URL. */
+    /** {@code http} or {@code https}, a host, no credential in the URL. */
     static URI check(String url) {
         URI uri;
         try {
             uri = URI.create(url);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new IllegalArgumentException("URL de webhook illisible");
+            throw new IllegalArgumentException("unreadable webhook URL");
         }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         if (!scheme.equals("http") && !scheme.equals("https")) {
-            throw new IllegalArgumentException("schéma de webhook refusé : " + scheme);
+            throw new IllegalArgumentException("webhook scheme refused: " + scheme);
         }
         if (uri.getHost() == null || uri.getHost().isBlank()) {
-            throw new IllegalArgumentException("webhook sans hôte");
+            throw new IllegalArgumentException("webhook without a host");
         }
         if (uri.getRawUserInfo() != null) {
-            throw new IllegalArgumentException("identifiant dans l'URL du webhook refusé");
+            throw new IllegalArgumentException("credentials in the webhook URL refused");
         }
         return uri;
     }
 
     /**
-     * Résolveur de HttpClient 5 (le {@code DnsResolver} 5.x n'est plus fonctionnel : il porte aussi
-     * {@code resolveCanonicalHostname}, et {@code resolve(host, port)} délègue par défaut à
-     * {@link DnsResolver#resolve(String)}, que l'on surcharge ici).
+     * HttpClient 5 resolver (the 5.x {@code DnsResolver} is no longer functional: it also carries
+     * {@code resolveCanonicalHostname}, and {@code resolve(host, port)} delegates by default to
+     * {@link DnsResolver#resolve(String)}, which we override here).
      */
     static DnsResolver resolver(boolean allowPrivateNetworks) {
         return new SystemDefaultDnsResolver() {
@@ -72,7 +72,7 @@ final class WebhookDestinations {
                 if (!allowPrivateNetworks) {
                     for (InetAddress address : addresses) {
                         if (isInternal(address)) {
-                            throw new UnknownHostException("webhook refusé : " + host + " se résout vers une adresse interne (" + address.getHostAddress() + ")");
+                            throw new UnknownHostException("webhook refused: " + host + " resolves to an internal address (" + address.getHostAddress() + ")");
                         }
                     }
                 }
@@ -81,7 +81,7 @@ final class WebhookDestinations {
         };
     }
 
-    /** Boucle locale, lien local, réseaux privés (RFC 1918, ULA, CGNAT), adresse nulle, multidiffusion. */
+    /** Loopback, link-local, private networks (RFC 1918, ULA, CGNAT), null address, multicast. */
     static boolean isInternal(InetAddress address) {
         if (address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isSiteLocalAddress()
                 || address.isAnyLocalAddress() || address.isMulticastAddress()) {
@@ -90,7 +90,7 @@ final class WebhookDestinations {
         byte[] b = address.getAddress();
         if (address instanceof Inet6Address) {
             if ((b[0] & 0xfe) == 0xfc) {
-                return true; // fc00::/7, adresses uniques locales
+                return true; // fc00::/7, unique local addresses
             }
             if (isMappedIpv4(b)) {
                 try {

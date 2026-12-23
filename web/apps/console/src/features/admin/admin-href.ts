@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Adresses des écrans du lot **L5 — Administration et exécution**, un seul endroit (les écrans se
- * renvoient les uns aux autres : un quota ouvre un ticket, un type d'instance liste ses
- * infrastructures, un espace de travail pointe sur son type d'instance).
+ * Addresses of the screens of lot **L5 — Administration and execution**, a single place (the screens
+ * refer to each other: a quota opens a ticket, an instance type lists its
+ * infrastructures, a workspace points to its instance type).
  *
- * Tout est au niveau du tenant, comme au contrat, sauf les endpoints de serving et les coûts d'un
- * projet, portés par un projet (`/projects/{id}/endpoints`, `GET /costs?for=project&project=`).
+ * Everything is at tenant level, as in the contract, except serving endpoints and the costs of a
+ * project, carried by a project (`/projects/{id}/endpoints`, `GET /costs?for=project&project=`).
  */
 const enc = encodeURIComponent;
 
-/** Types d'espace de travail qui ont une entrée de navigation (et une liste filtrée à eux). */
+/** Workspace types that have a navigation entry (and a list filtered to them). */
 export const WORKSPACE_KINDS = ['jupyter', 'vscode', 'rstudio'] as const;
 export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number];
 
@@ -17,7 +17,7 @@ export const adminHref = {
   notifications: (tenant: string) => `/${tenant}/notifications`,
 
   usage: (tenant: string) => `/${tenant}/usage`,
-  /** ADR 0089 : la page « Abonnement » (installation `self-hosted`, administrateur de la plateforme). */
+  /** ADR 0089: the "Subscription" page (`self-hosted` installation, platform administrator). */
   subscription: (tenant: string) => `/${tenant}/subscription`,
   projectCosts: (tenant: string, projectId: string) => `/${tenant}/projects/${enc(projectId)}/costs`,
 
@@ -25,7 +25,7 @@ export const adminHref = {
   quota: (tenant: string, key: string) => `/${tenant}/resources/quotas/${enc(key)}`,
   instanceTypes: (tenant: string) => `/${tenant}/resources/instance-types`,
   instanceType: (tenant: string, id: string) => `/${tenant}/resources/instance-types/${enc(id)}`,
-  /** ADR 0120 (D4) : la politique des moteurs de magasins gérés (administrateur de la plateforme). */
+  /** ADR 0120 (D4): the policy of managed store engines (platform administrator). */
   datastoreEngines: (tenant: string) => `/${tenant}/resources/datastore-engines`,
   datastoreEngine: (tenant: string, engine: string) =>
     `/${tenant}/resources/datastore-engines/${enc(engine)}`,
@@ -63,7 +63,7 @@ export const adminHref = {
   newStream: (tenant: string) => `/${tenant}/streams/new`,
   stream: (tenant: string, id: string) => `/${tenant}/streams/${enc(id)}`,
 
-  /** Tous les espaces de travail ; les entrées de navigation ouvrent la liste d'UN type. */
+  /** All workspaces; the navigation entries open the list of ONE type. */
   workspaces: (tenant: string) => `/${tenant}/workspaces`,
   workspacesOfKind: (tenant: string, kind: WorkspaceKind) => `/${tenant}/${kind}`,
   newWorkspace: (tenant: string) => `/${tenant}/workspaces/new`,

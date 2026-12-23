@@ -21,7 +21,7 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.Locale;
 
-/** L'appelant courant, lu dans le contexte de sécurité Reactor. */
+/** The current caller, read from the Reactor security context. */
 public final class AiCallers {
 
     private AiCallers() {
@@ -35,7 +35,7 @@ public final class AiCallers {
                 .switchIfEmpty(Mono.error(() -> SharedErrorCodes.G_UNAUTHORIZED.wrapAsException()));
     }
 
-    /** Vrai si l'authentification vient d'une clé de projet de la passerelle (et non d'un jeton graal). */
+    /** True if the authentication comes from a gateway project key (and not from a graal token). */
     public static boolean isLlmKey(InternalAuthentication authentication) {
         return authentication != null && authentication.getPrincipal() instanceof Jwt jwt
                 && LlmKeys.ISSUER.equals(jwt.getClaimAsString("iss"));
@@ -64,13 +64,13 @@ public final class AiCallers {
         return AbstractRbacService.principalIdOf(authentication);
     }
 
-    /** Vrai pour un utilisateur humain de la console (pas un jeton machine, pas une clé). */
+    /** True for a human user of the console (not a machine token, not a key). */
     public static boolean isHumanUser(InternalAuthentication authentication) {
         return AuthenticationType.USER.equals(authentication.getType()) && authentication.getUser() != null
                 && authentication.getUser().getId() != null;
     }
 
-    /** L'instant de la dernière authentification interactive ({@code auth_time}), s'il est porté. */
+    /** The instant of the last interactive authentication ({@code auth_time}), if carried. */
     public static Instant authTime(InternalAuthentication authentication) {
         if (authentication.getPrincipal() instanceof Jwt jwt) {
             Object value = jwt.getClaims().get("auth_time");

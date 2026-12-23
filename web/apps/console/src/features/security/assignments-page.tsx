@@ -28,13 +28,13 @@ import {
 import { RevokeButton } from './revoke-button';
 
 /**
- * Affectations de rôles. Brief : `docs/porting/vague-2/securite-assignations.md`. **Acte 7b** :
- * « qui porte quel rôle », et la révocation. Pas de formulaire de création ici — elle se fait
- * depuis la ressource concernée, comme en legacy.
+ * Role assignments. Brief: `docs/porting/wave-2/security-assignments.md`. **Act 7b**:
+ * "who holds which role", and revocation. No creation form here — it is done
+ * from the resource concerned, as in the legacy.
  *
- * `GET /assignments` rend des lignes composites `{assignment, role, principal}` (forme mesurée,
- * pas celle du contrat) : rien à recoller côté écran. Les permissions du rôle se chargent à la
- * demande, ligne par ligne, comme le `fetchPermissions` du legacy.
+ * `GET /assignments` returns composite rows `{assignment, role, principal}` (measured shape,
+ * not the contract's): nothing to stitch on the screen side. The role permissions load on
+ * demand, row by row, like the legacy `fetchPermissions`.
  */
 export function AssignmentsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -61,7 +61,7 @@ export function AssignmentsPage({ tenantId }: { tenantId: string }) {
           <Link
             to="/$tenant/roles/$roleId"
             params={{ tenant: tenantId, roleId: row.role.id }}
-            // La route valide `?tab=` : le lien doit le porter (sinon `MakeRequiredSearchParams`).
+            // The route validates `?tab=`: the link must carry it (otherwise `MakeRequiredSearchParams`).
             search={{ tab: 'summary' }}
             className="inline-flex items-center gap-1.5 text-foreground hover:underline"
           >
@@ -152,7 +152,7 @@ export function AssignmentsPage({ tenantId }: { tenantId: string }) {
   );
 }
 
-/** Permissions du rôle d'une ligne, chargées seulement quand on les demande (une requête par rôle, en cache). */
+/** Permissions of a row's role, loaded only when asked (one request per role, cached). */
 function PermissionsPopover({ tenantId, roleId }: { tenantId: string; roleId: string }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);

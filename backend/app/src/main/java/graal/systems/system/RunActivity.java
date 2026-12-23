@@ -15,19 +15,19 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Ce qu'est un run « en cours » — une seule définition pour ceux qui en dépendent : le jeton de run de
- * la façade Iceberg (ADR 0029) et les quotas de ressources des runs (SEC-12, 2026-10-06).
+ * What a "running" run is — a single definition for those that depend on it: the run token of
+ * the Iceberg facade (ADR 0029) and the run resource quotas (SEC-12, 2026-10-06).
  *
  * <ul>
- *   <li>statuts actifs : liste d'ACCEPTATION ({@link #ACTIVE}) ; tout autre statut, terminal ou
- *       inconnu, vaut « terminé ». {@code unknown} est le statut que {@code JobManager} pose à la
- *       création, avant que le watcher n'ait vu le pod ; {@code running} vient de
- *       {@code RunEventWatcher} ; les autres sont des synonymes d'attente ou de démarrage ;</li>
- *   <li>{@code unknown} ne vaut « actif » que pendant {@link #UNKNOWN_GRACE} après la création : le
- *       watcher rend aussi {@code unknown} quand le Job Kubernetes est ABSENT ;</li>
- *   <li>un run dont le job a un timeout n'est plus « actif » au-delà de ce timeout
- *       (+ {@link #TIMEOUT_GRACE}) compté depuis sa création : un événement de fin perdu ne bloque
- *       pas un locataire pour toujours.</li>
+ *   <li>active statuses: ACCEPT list ({@link #ACTIVE}); any other status, terminal or
+ *       unknown, counts as "finished". {@code unknown} is the status that {@code JobManager} sets at
+ *       creation, before the watcher has seen the pod; {@code running} comes from
+ *       {@code RunEventWatcher}; the others are synonyms of waiting or starting;</li>
+ *   <li>{@code unknown} only counts as "active" during {@link #UNKNOWN_GRACE} after creation: the
+ *       watcher also returns {@code unknown} when the Kubernetes Job is ABSENT;</li>
+ *   <li>a run whose job has a timeout is no longer "active" beyond that timeout
+ *       (+ {@link #TIMEOUT_GRACE}) counted from its creation: a lost end event does not block
+ *       a tenant forever.</li>
  * </ul>
  */
 public final class RunActivity {
@@ -35,9 +35,9 @@ public final class RunActivity {
     public static final Set<String> ACTIVE = Set.of(
             "unknown", "created", "pending", "scheduled", "queued", "starting", "started", "running");
 
-    /** Délai pendant lequel {@code unknown} (statut de création, ou Job introuvable) vaut « actif ». */
+    /** Delay during which {@code unknown} (creation status, or Job not found) counts as "active". */
     public static final Duration UNKNOWN_GRACE = Duration.ofMinutes(15);
-    /** Marge au-delà du timeout du job (démarrage du pod, nettoyage). */
+    /** Margin beyond the job timeout (pod startup, cleanup). */
     public static final Duration TIMEOUT_GRACE = Duration.ofMinutes(10);
 
     private RunActivity() {
@@ -48,9 +48,9 @@ public final class RunActivity {
     }
 
     /**
-     * Le run occupe-t-il encore des ressources à l'instant {@code now} ? Statut actif ; {@code unknown}
-     * seulement pendant {@link #UNKNOWN_GRACE} ; jamais au-delà du timeout du job
-     * (+ {@link #TIMEOUT_GRACE}) compté depuis la création du run.
+     * Does the run still occupy resources at the instant {@code now}? Active status; {@code unknown}
+     * only during {@link #UNKNOWN_GRACE}; never beyond the job timeout
+     * (+ {@link #TIMEOUT_GRACE}) counted from the run's creation.
      */
     public static boolean occupies(JobRun run, Job job, Instant now) {
         if (run == null || !isActive(run.getStatus())) {

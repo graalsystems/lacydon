@@ -57,11 +57,11 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
- * Les déclencheurs sur événement (registre F3.11, ADR 0046) contre un VRAI PostgreSQL migré par
- * Liquibase (changelog {@code job-updates-1.19-triggers}) et le VRAI coffre des locataires (secret de
- * webhook scellé). Prouvé : la fin d'un run lance la cible, une seule fois même si l'événement arrive
- * deux fois en même temps ; l'arrivée d'un fichier lance la cible, pas les fichiers d'avant ; un appel
- * signé lance la cible, un appel mal signé, périmé ou rejoué non ; le droit avant tout.
+ * Event triggers (register F3.11, ADR 0046) against a REAL PostgreSQL migrated by
+ * Liquibase (changelog {@code job-updates-1.19-triggers}) and the REAL tenant vault (sealed
+ * webhook secret). Proven: a run's end launches the target, only once even if the event arrives
+ * twice at the same time; a file's arrival launches the target, not the earlier files; a signed
+ * call launches the target, a badly signed, stale or replayed call does not; permission above all.
  */
 class TriggerManagerOnPostgresTest {
 
@@ -74,10 +74,10 @@ class TriggerManagerOnPostgresTest {
     private JobManagerInputPort jobManager;
     private BucketManagerInputPort bucketManager;
     private RbacService rbac;
-    /** Les portées accordées à l'appelant, comme « type/id/action ». */
+    /** The scopes granted to the caller, as "type/id/action". */
     private final Set<String> granted = new CopyOnWriteArraySet<>();
     private final List<JobRun> lances = new CopyOnWriteArrayList<>();
-    private final AtomicReference<List<StoredObject>> objets = new AtomicReference<>(List.of());
+    private final AtomicReference<List<StoredObject>> objects = new AtomicReference<>(List.of());
     private final AtomicReference<Instant> clock = new AtomicReference<>(NOW);
 
     @BeforeAll
@@ -109,12 +109,12 @@ class TriggerManagerOnPostgresTest {
         Mockito.when(projects.findProjectById(any(), Mockito.eq("p-x"))).thenReturn(Mono.empty());
         Mockito.when(jobs.findJobByJobId(any(), anyString())).thenAnswer(inv -> {
             String id = inv.getArgument(1);
-            if (id.equals("job-inconnu")) {
+            if (id.equals("job-unknown")) {
                 return Mono.empty();
             }
             Job job = new Job();
             job.setId(id);
-            job.setProjectId(id.equals("job-ailleurs") ? "p-2" : "p-1");
+            job.setProjectId(id.equals("job-elsewhere") ? "p-2" : "p-1");
             CronSchedule cron = new CronSchedule();
             cron.setCron(Crons.parse("0 3 * * *"));
             cron.setTimezone(ZoneId.of("UTC"));
@@ -138,13 +138,13 @@ class TriggerManagerOnPostgresTest {
             this.lances.add(run);
             return Mono.just(run);
         });
-        Mockito.when(this.bucketManager.listObjects(any(), any(), any(), anyInt())).thenAnswer(inv -> Flux.fromIterable(this.objets.get()));
+        Mockito.when(this.bucketManager.listObjects(any(), any(), any(), anyInt())).thenAnswer(inv -> Flux.fromIterable(this.objects.get()));
         this.manager = new TriggerManager(this.repository, projects, jobs, Mockito.mock(WorkflowRepositoryAdapter.class), buckets,
                 tenants, this.jobManager, Mockito.mock(WorkflowManagerInputPort.class), this.bucketManager, this.rbac,
                 new EncryptedMetadataTenantSecretStore("0123456789abcdef0123456789abcdef"), this.clock::get,
                 Duration.ofMinutes(5), 1000, "http://localhost:8089");
         this.manager.setPublicUrl("https://app.graal.test/");
-        // Par défaut : l'appelant peut lancer dans p-1, lire le job source et le bucket.
+        // By default: the caller can launch in p-1, read the source job and the bucket.
         this.granted.addAll(List.of("project/p-1/" + "/run/create", "job/job-source/" + "/job/read", "bucket/bucket-1/" + "/bucket/read"));
     }
 
@@ -153,7 +153,7 @@ class TriggerManagerOnPostgresTest {
         t.setName("t-" + type);
         t.setType(type);
         t.setTargetKind(PlannedJob.JOB);
-        t.setTargetId("job-cible");
+        t.setTargetId("job-target");
         if (Trigger.RUN_COMPLETED.equals(type)) {
             t.setSourceKind(PlannedJob.JOB);
             t.setSourceId("job-source");
@@ -165,22 +165,22 @@ class TriggerManagerOnPostgresTest {
     }
 
     @Test
-    @DisplayName("FIN D'UN RUN : la cible est lancée sous l'identité système, avec l'événement ; deux livraisons simultanées → UN run")
-    void finDeRun() {
+    @DisplayName("END OF A RUN: the target is launched under the system identity, with the event; two simultaneous deliveries → ONE run")
+    void runEnd() {
         Trigger created = this.manager.createTrigger(this.tenant, "p-1", request(Trigger.RUN_COMPLETED)).block();
-        assertThat(created.getInfrastructureId()).as("celle du cron de la cible").isEqualTo("infra-cron");
+        assertThat(created.getInfrastructureId()).as("that of the target's cron").isEqualTo("infra-cron");
         assertThat(created.getStatuses()).containsExactly("complete");
         assertThat(created.getSecret()).isNull();
 
         this.manager.onRunFinished(this.tenant, PlannedJob.JOB, "job-source", "run-src-1", "failed", 0).block();
-        assertThat(this.lances).as("statut non écouté").isEmpty();
+        assertThat(this.lances).as("status not listened to").isEmpty();
 
         Flux.merge(this.manager.onRunFinished(this.tenant, PlannedJob.JOB, "job-source", "run-src-2", "complete", 0).subscribeOn(Schedulers.parallel()),
                 this.manager.onRunFinished(this.tenant, PlannedJob.JOB, "job-source", "run-src-2", "complete", 0).subscribeOn(Schedulers.parallel()))
                 .blockLast(Duration.ofSeconds(10));
         assertThat(this.lances).hasSize(1);
         JobRun run = this.lances.getFirst();
-        assertThat(run.getJobId()).isEqualTo("job-cible");
+        assertThat(run.getJobId()).isEqualTo("job-target");
         assertThat(run.getInfrastructureId()).isEqualTo("infra-cron");
         assertThat(TriggerContext.trigger(run)).contains(created.getId());
         assertThat(TriggerContext.event(run).orElseThrow()).contains("\"run_id\":\"run-src-2\"").contains("\"status\":\"complete\"");
@@ -193,112 +193,112 @@ class TriggerManagerOnPostgresTest {
     }
 
     @Test
-    @DisplayName("une chaîne de déclencheurs s'arrête à 10 maillons ; un run ne déclenche jamais sa propre cible")
-    void chaineBornee() {
+    @DisplayName("a chain of triggers stops at 10 links; a run never triggers its own target")
+    void boundedString() {
         Trigger created = this.manager.createTrigger(this.tenant, "p-1", request(Trigger.RUN_COMPLETED)).block();
         this.manager.onRunFinished(this.tenant, PlannedJob.JOB, "job-source", "run-profond", "complete", TriggerManager.MAX_DEPTH).block();
         assertThat(this.lances).isEmpty();
         assertThat(this.manager.findEvents(this.tenant, created.getId()).blockFirst().status()).isEqualTo(TriggerEvent.FAILED);
 
-        Trigger boucle = request(Trigger.RUN_COMPLETED);
-        boucle.setSourceId("job-cible");
-        this.granted.add("job/job-cible/" + "/job/read");
-        assertThatThrownBy(() -> this.manager.createTrigger(this.tenant, "p-1", boucle).block()).hasMessageContaining("TRIGGER_INVALID");
+        Trigger loop = request(Trigger.RUN_COMPLETED);
+        loop.setSourceId("job-target");
+        this.granted.add("job/job-target/" + "/job/read");
+        assertThatThrownBy(() -> this.manager.createTrigger(this.tenant, "p-1", loop).block()).hasMessageContaining("TRIGGER_INVALID");
     }
 
     @Test
-    @DisplayName("ARRIVÉE D'UN FICHIER : les objets présents à la création ne lancent rien ; un nouvel objet lance UNE fois ; réécrit (nouvel ETag), il relance")
-    void arriveeDeFichier() {
+    @DisplayName("ARRIVAL OF A FILE: the objects present at creation launch nothing; a new object launches ONCE; rewritten (new ETag), it relaunches")
+    void fileArrival() {
         Trigger created = this.manager.createTrigger(this.tenant, "p-1", request(Trigger.OBJECT_CREATED)).block();
-        this.objets.set(List.of(new StoredObject("incoming/ancien.csv", "\"e1\"", 10L, NOW.minusSeconds(3600))));
-        assertThat(this.manager.scanObjects(NOW).collectList().block()).as("ligne de base").isEmpty();
+        this.objects.set(List.of(new StoredObject("incoming/old.csv", "\"e1\"", 10L, NOW.minusSeconds(3600))));
+        assertThat(this.manager.scanObjects(NOW).collectList().block()).as("baseline").isEmpty();
         assertThat(this.lances).isEmpty();
 
-        this.objets.set(List.of(new StoredObject("incoming/ancien.csv", "\"e1\"", 10L, NOW.minusSeconds(3600)),
+        this.objects.set(List.of(new StoredObject("incoming/old.csv", "\"e1\"", 10L, NOW.minusSeconds(3600)),
                 new StoredObject("incoming/conso-2026-10-10.csv", "\"e2\"", 42L, NOW)));
         assertThat(this.manager.scanObjects(NOW).collectList().block()).hasSize(1);
-        assertThat(this.manager.scanObjects(NOW).collectList().block()).as("déjà vu").isEmpty();
+        assertThat(this.manager.scanObjects(NOW).collectList().block()).as("already seen").isEmpty();
         assertThat(this.lances).hasSize(1);
         assertThat(TriggerContext.event(this.lances.getFirst()).orElseThrow())
                 .contains("\"key\":\"incoming/conso-2026-10-10.csv\"").contains("\"bucket_id\":\"bucket-1\"").contains("\"size\":42");
 
-        this.objets.set(List.of(new StoredObject("incoming/conso-2026-10-10.csv", "\"e3\"", 43L, NOW)));
-        assertThat(this.manager.scanObjects(NOW).collectList().block()).as("réécrit").hasSize(1);
+        this.objects.set(List.of(new StoredObject("incoming/conso-2026-10-10.csv", "\"e3\"", 43L, NOW)));
+        assertThat(this.manager.scanObjects(NOW).collectList().block()).as("rewritten").hasSize(1);
         assertThat(this.lances).hasSize(2);
         Mockito.verify(this.bucketManager, Mockito.atLeastOnce()).listObjects(any(), any(), Mockito.eq("incoming/"), anyInt());
     }
 
     @Test
-    @DisplayName("WEBHOOK : signé → lancé (202) ; mal signé, périmé, autre déclencheur → le MÊME refus ; rejoué → rien (duplicate) ; secret scellé en base, rotation")
+    @DisplayName("WEBHOOK: signed → launched (202); badly signed, expired, other trigger → the SAME refusal; replayed → nothing (duplicate); secret sealed in the database, rotation")
     void webhook() throws Exception {
         Trigger created = this.manager.createTrigger(this.tenant, "p-1", request(Trigger.WEBHOOK)).block();
         String secret = created.getSecret();
         assertThat(secret).hasSize(64);
-        assertThat(created.getHookUrl()).as("l'URL PUBLIQUE, pas l'adresse interne")
+        assertThat(created.getHookUrl()).as("the PUBLIC URL, not the internal address")
                 .isEqualTo("https://app.graal.test/api/v1/triggers/" + created.getId() + "/hooks");
-        assertThat(this.repository.sealedSecret(this.tenant.getId(), created.getId()).block()).as("scellé en base")
+        assertThat(this.repository.sealedSecret(this.tenant.getId(), created.getId()).block()).as("sealed in the database")
                 .startsWith("enc:v2:").doesNotContain(secret);
-        assertThat(this.manager.findTrigger(this.tenant, created.getId()).block().getSecret()).as("jamais relu").isNull();
+        assertThat(this.manager.findTrigger(this.tenant, created.getId()).block().getSecret()).as("never read back").isNull();
 
         byte[] body = "{\"commit\":\"abc123\"}".getBytes(StandardCharsets.UTF_8);
         String ts = String.valueOf(NOW.getEpochSecond());
         String ok = TriggerManager.sign(secret, ts, body);
 
-        TriggerEvent fired = this.manager.hook(created.getId(), ts, ok, "livraison-1", body).block();
+        TriggerEvent fired = this.manager.hook(created.getId(), ts, ok, "delivery-1", body).block();
         assertThat(fired.status()).isEqualTo(TriggerEvent.FIRED);
         assertThat(TriggerContext.event(this.lances.getFirst()).orElseThrow()).contains("\"commit\":\"abc123\"");
-        assertThat(this.manager.hook(created.getId(), ts, ok, "livraison-1", body).block().status()).isEqualTo(TriggerEvent.DUPLICATE);
+        assertThat(this.manager.hook(created.getId(), ts, ok, "delivery-1", body).block().status()).isEqualTo(TriggerEvent.DUPLICATE);
         assertThat(this.lances).hasSize(1);
 
         String old = String.valueOf(NOW.minusSeconds(600).getEpochSecond());
-        for (Runnable refus : List.<Runnable>of(
-                () -> this.manager.hook(created.getId(), ts, TriggerManager.sign("autre", ts, body), null, body).block(),
+        for (Runnable refusal : List.<Runnable>of(
+                () -> this.manager.hook(created.getId(), ts, TriggerManager.sign("other", ts, body), null, body).block(),
                 () -> this.manager.hook(created.getId(), old, TriggerManager.sign(secret, old, body), null, body).block(),
                 () -> this.manager.hook(created.getId(), ts, ok, null, "{\"commit\":\"x\"}".getBytes(StandardCharsets.UTF_8)).block(),
-                () -> this.manager.hook("inconnu", ts, ok, null, body).block(),
-                () -> this.manager.hook(created.getId(), "pas-un-nombre", ok, null, body).block())) {
-            assertThatThrownBy(refus::run).hasMessageContaining("TRIGGER_SIGNATURE_INVALID");
+                () -> this.manager.hook("unknown", ts, ok, null, body).block(),
+                () -> this.manager.hook(created.getId(), "not-a-number", ok, null, body).block())) {
+            assertThatThrownBy(refusal::run).hasMessageContaining("TRIGGER_SIGNATURE_INVALID");
         }
         assertThat(this.lances).hasSize(1);
 
         Trigger rotated = this.manager.rotateSecret(this.tenant, created.getId()).block();
         assertThat(rotated.getSecret()).isNotEqualTo(secret);
-        assertThatThrownBy(() -> this.manager.hook(created.getId(), ts, ok, "livraison-2", body).block())
-                .as("l'ancien secret est refusé aussitôt").hasMessageContaining("TRIGGER_SIGNATURE_INVALID");
-        assertThat(this.manager.hook(created.getId(), ts, TriggerManager.sign(rotated.getSecret(), ts, body), "livraison-2", body).block().status())
+        assertThatThrownBy(() -> this.manager.hook(created.getId(), ts, ok, "delivery-2", body).block())
+                .as("the old secret is refused immediately").hasMessageContaining("TRIGGER_SIGNATURE_INVALID");
+        assertThat(this.manager.hook(created.getId(), ts, TriggerManager.sign(rotated.getSecret(), ts, body), "delivery-2", body).block().status())
                 .isEqualTo(TriggerEvent.FIRED);
     }
 
     @Test
-    @DisplayName("DROITS : sans /run/create sur le projet ni la cible → refus AVANT validation ; source illisible → 400 ; cible d'un autre projet → 400 ; un déclencheur coupé ne lance rien")
-    void droits() {
+    @DisplayName("PERMISSIONS: without /run/create on the project or the target → refusal BEFORE validation; unreadable source → 400; target from another project → 400; a disabled trigger launches nothing")
+    void permissions() {
         this.granted.clear();
-        Trigger invalide = request(Trigger.RUN_COMPLETED);
-        invalide.setType("n-importe-quoi");
-        assertThatThrownBy(() -> this.manager.createTrigger(this.tenant, "p-1", invalide).block()).hasMessageContaining("UNAUTHORIZED");
+        Trigger invalid = request(Trigger.RUN_COMPLETED);
+        invalid.setType("anything");
+        assertThatThrownBy(() -> this.manager.createTrigger(this.tenant, "p-1", invalid).block()).hasMessageContaining("UNAUTHORIZED");
 
         this.granted.add("project/p-1/" + "/run/create");
         assertThatThrownBy(() -> this.manager.createTrigger(this.tenant, "p-1", request(Trigger.RUN_COMPLETED)).block())
-                .as("la source n'est pas lisible par l'appelant").hasMessageContaining("TRIGGER_INVALID");
+                .as("the source is not readable by the caller").hasMessageContaining("TRIGGER_INVALID");
         assertThatThrownBy(() -> this.manager.createTrigger(this.tenant, "p-1", request(Trigger.OBJECT_CREATED)).block())
-                .as("le bucket n'est pas lisible").hasMessageContaining("TRIGGER_INVALID");
-        Trigger ailleurs = request(Trigger.WEBHOOK);
-        ailleurs.setTargetId("job-ailleurs");
-        assertThatThrownBy(() -> this.manager.createTrigger(this.tenant, "p-1", ailleurs).block()).hasMessageContaining("TRIGGER_INVALID");
+                .as("the bucket is not readable").hasMessageContaining("TRIGGER_INVALID");
+        Trigger elsewhere = request(Trigger.WEBHOOK);
+        elsewhere.setTargetId("job-elsewhere");
+        assertThatThrownBy(() -> this.manager.createTrigger(this.tenant, "p-1", elsewhere).block()).hasMessageContaining("TRIGGER_INVALID");
         assertThatThrownBy(() -> this.manager.createTrigger(this.tenant, "p-x", request(Trigger.WEBHOOK)).block()).hasMessageContaining("PROJECT_NOT_FOUND");
 
         this.granted.add("job/job-source/" + "/job/read");
         Trigger t = this.manager.createTrigger(this.tenant, "p-1", request(Trigger.RUN_COMPLETED)).block();
-        Trigger coupe = this.repository.find(this.tenant, t.getId()).block();
-        coupe.setEnabled(false);
-        this.manager.updateTrigger(this.tenant, this.repository.find(this.tenant, t.getId()).block(), coupe).block();
+        Trigger disabledTrigger = this.repository.find(this.tenant, t.getId()).block();
+        disabledTrigger.setEnabled(false);
+        this.manager.updateTrigger(this.tenant, this.repository.find(this.tenant, t.getId()).block(), disabledTrigger).block();
         this.manager.onRunFinished(this.tenant, PlannedJob.JOB, "job-source", "run-x", "complete", 0).block();
         assertThat(this.lances).isEmpty();
 
-        Tenant autre = new Tenant();
-        autre.setId("autre");
-        assertThat(this.manager.findTrigger(autre, t.getId()).block()).as("autre locataire").isNull();
+        Tenant another = new Tenant();
+        another.setId("other");
+        assertThat(this.manager.findTrigger(another, t.getId()).block()).as("another tenant").isNull();
         this.granted.clear();
-        assertThat(this.manager.findTrigger(this.tenant, t.getId()).block()).as("sans droit de lecture : absent").isNull();
+        assertThat(this.manager.findTrigger(this.tenant, t.getId()).block()).as("without read permission: absent").isNull();
     }
 }

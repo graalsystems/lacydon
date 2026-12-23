@@ -15,41 +15,41 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Le catalogue TECHNIQUE vu du catalogue de gouvernance (2026-10-19) : aujourd'hui le catalogue JDBC
- * Iceberg de la plateforme (ADR 0020), lu par {@code system.iceberg} à travers le pont d'{@code app}.
+ * The TECHNICAL catalog seen from the governance catalog (2026-10-19): today the platform's Iceberg JDBC
+ * catalog (ADR 0020), read by {@code system.iceberg} through the {@code app} bridge.
  *
- * <h2>Remplaçable par un catalogue REST à événements</h2>
- * <p>La réconciliation ({@code CatalogSyncManager}) ne connaît que ce port : une liste complète
- * ({@link #listTables}, le POLLING) et une table seule ({@link #loadTable}). Un catalogue REST qui émet
- * ses changements (Polaris : création, commit, suppression, évolution de schéma) n'a qu'à appeler
- * {@code CatalogSyncInputPort#onTableChanged} pour chaque événement : la réconciliation périodique
- * devient alors un filet, plus le chemin principal. Ni le modèle ni le contrat ne changent.</p>
+ * <h2>Replaceable by an event-driven REST catalog</h2>
+ * <p>Reconciliation ({@code CatalogSyncManager}) only knows this port: a complete list
+ * ({@link #listTables}, the POLLING) and a single table ({@link #loadTable}). A REST catalog that emits
+ * its changes (Polaris: creation, commit, deletion, schema evolution) only has to call
+ * {@code CatalogSyncInputPort#onTableChanged} for each event: periodic reconciliation
+ * then becomes a safety net, no longer the main path. Neither the model nor the contract changes.</p>
  *
- * <p>Le namespace est TOUJOURS celui du locataire ({@link #namespace}) : l'adaptateur refuse d'en lire un
- * autre (vide), quoi que porte la table du catalogue de gouvernance.</p>
+ * <p>The namespace is ALWAYS that of the tenant ({@link #namespace}): the adapter refuses to read
+ * another one (empty), whatever the governance catalog table carries.</p>
  */
 public interface TechnicalCatalogAdapter {
 
-    /** Faux : pas de catalogue technique configuré (les opérations répondent 501 feature_disabled). */
+    /** False: no technical catalog configured (operations answer 501 feature_disabled). */
     boolean enabled();
 
-    /** Le nom du catalogue tel que Trino le voit ({@code iceberg}) : le premier segment des noms complets. */
+    /** The catalog name as Trino sees it ({@code iceberg}): the first segment of fully qualified names. */
     String engineCatalog();
 
-    /** Le namespace Iceberg (= schéma Trino) du locataire, {@code t_<locataire>}. */
+    /** The Iceberg namespace (= Trino schema) of the tenant, {@code t_<tenant>}. */
     String namespace(Tenant tenant);
 
-    /** Toutes les tables du namespace du locataire, au plus {@code max} (une de plus signale la troncature). */
+    /** All the tables of the tenant's namespace, at most {@code max} (one more signals truncation). */
     Flux<EngineTable> listTables(Tenant tenant, int max);
 
-    /** Une table du namespace du locataire ; vide si elle n'existe pas (ou plus). */
+    /** A table of the tenant's namespace; empty if it does not exist (or no longer does). */
     Mono<EngineTable> loadTable(Tenant tenant, String namespace, String name);
 
     Flux<TableSnapshot> snapshots(Tenant tenant, String namespace, String name, int limit);
 
     Mono<TableStatistics> statistics(Tenant tenant, String namespace, String name);
 
-    /** Aucun catalogue technique : tout est vide, {@link #enabled()} faux. */
+    /** No technical catalog: everything is empty, {@link #enabled()} false. */
     TechnicalCatalogAdapter NONE = new TechnicalCatalogAdapter() {
         @Override
         public boolean enabled() {

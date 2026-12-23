@@ -10,9 +10,9 @@ package graal.systems.ai;
  */
 
 /**
- * Qui appelle la passerelle, et au compte de quel projet.
+ * Who is calling the gateway, and on behalf of which project.
  *
- * @param keyId la clé de projet présentée, {@code null} pour un jeton graal
+ * @param keyId the project key presented, {@code null} for a graal token
  */
 public record LlmCaller(String tenantId, String projectId, String principalType, String principalId, String keyId) {
 }

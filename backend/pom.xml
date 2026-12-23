@@ -39,18 +39,18 @@
     </developers>
 
     <properties>
-        <!-- Defaut `false` depuis le 2026-10-02 : le compte de rouges connus a atteint ZERO
-             (tools/known-red-tests.txt vide, lot 4 de R1). Un test rouge fait donc echouer
-             `verify`, en local comme en CI, sans dependre du cliquet. Le cliquet reste en
-             CI comme second filet. Ne jamais repasser a `true` pour faire passer un build :
-             corriger le test, ou le code. -->
+        <!-- Default `false` since 2026-10-02: the count of known reds reached ZERO
+             (tools/known-red-tests.txt empty, lot 4 of R1). A red test therefore makes
+             `verify` fail, locally as in CI, without depending on the ratchet. The ratchet stays in
+             CI as a second net. Never go back to `true` to get a build through:
+             fix the test, or the code. -->
         <maven.test.failure.ignore>false</maven.test.failure.ignore>
-        <!-- git-commit-id : git NATIF par defaut, parce qu'un worktree a un `.git` FICHIER que
-             JGit lit mal (bloc git-commit-id ci-dessous). L'image de la Task Tekton
-             (eclipse-temurin) n'a PAS de binaire git : `Cannot run program "git"` y faisait
-             echouer le build avant toute compilation (premier PipelineRun reel, 2026-09-28).
-             La Task passe donc -Dgraal.git.native=false : son clone a un vrai repertoire .git,
-             que JGit lit sans binaire. -->
+        <!-- git-commit-id: NATIVE git by default, because a worktree has a `.git` FILE that
+             JGit reads badly (git-commit-id block below). The Tekton Task's image
+             (eclipse-temurin) has NO git binary: `Cannot run program "git"` made
+             the build fail there before any compilation (first real PipelineRun, 2026-09-28).
+             So the Task passes -Dgraal.git.native=false: its clone has a real .git directory,
+             which JGit reads without a binary. -->
         <graal.git.native>true</graal.git.native>
 
         <!-- General Properties -->
@@ -59,35 +59,35 @@
         <maven.compiler.release>${java.version}</maven.compiler.release>
 
         <enforce.build>true</enforce.build>
-        <!-- Dette 2 (2026-10-03) : les *IntegrationTest(s) tournent dans `verify`, sur une base NEUVE par
-             profil (IntegrationTestDatabaseInitializer → ReplicaTestDatabase : Testcontainers sur le poste,
-             sidecar PostgreSQL de graal-maven-verify en CI). Ils ne visent plus jamais localhost:5432.
-             -Dskip.integration.tests=true pour une boucle rapide. -->
+        <!-- Debt 2 (2026-10-03): the *IntegrationTest(s) run in `verify`, on a NEW database per
+             profile (IntegrationTestDatabaseInitializer → ReplicaTestDatabase: Testcontainers on the workstation,
+             graal-maven-verify's PostgreSQL sidecar in CI). They never target localhost:5432 again.
+             -Dskip.integration.tests=true for a quick loop. -->
         <skip.integration.tests>false</skip.integration.tests>
         <userscope>compile</userscope>
 
-        <!-- S1 (ADR-0001) : Java 25 LTS + Spring Boot 4.1.1 / Spring Framework 7.
-             slf4j, lombok, logback, junit, jackson : versions pilotees par le BOM Boot, pas de pin ici. -->
+        <!-- S1 (ADR-0001): Java 25 LTS + Spring Boot 4.1.1 / Spring Framework 7.
+             slf4j, lombok, logback, junit, jackson: versions driven by the Boot BOM, no pin here. -->
         <java.version>25</java.version>
         <aws.version>2.55.4</aws.version>
         <keycloak.version>26.0.12</keycloak.version>
         <kubernetes.version>8.0.0</kubernetes.version>
         <liquibase.version>4.33.0</liquibase.version>
         <liquibase-slf4j.version>5.1.0</liquibase-slf4j.version>
-        <!-- liquibase-nochangeloglock (extension de TEST) : 4.24.0 est la derniere version dont le POM declare Apache 2.0 ;
-             des la 4.25.0 il herite du POM parent « Liquibase EULA » (licence non libre) et la 5.x est sous FSL. -->
+        <!-- liquibase-nochangeloglock (TEST extension): 4.24.0 is the last version whose POM declares Apache 2.0;
+             from 4.25.0 it inherits the "Liquibase EULA" parent POM (non-free license) and 5.x is under FSL. -->
         <liquibase-nochangeloglock.version>4.24.0</liquibase-nochangeloglock.version>
         <lombok.version>1.18.48</lombok.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <spring-boot.version>4.1.1</spring-boot.version>
-        <!-- doit suivre celle du BOM Boot ci-dessus (les proprietes d'un BOM importe ne sont pas heritees) -->
+        <!-- must follow that of the Boot BOM above (the properties of an imported BOM are not inherited) -->
         <spring-framework.version>7.0.9</spring-framework.version>
         <spring-cloud.version>2025.1.3</spring-cloud.version>
-        <!-- C7 (revue 2026-09-27) : les gardes qui remplaceront les frontieres Maven avant la
-             fusion des poms. Spring Modulith 2.1.1 est construit contre spring-core 7.0.9 et
-             spring-boot-autoconfigure 4.1.1 (lu dans spring-modulith-core-2.1.1.pom) : les memes
-             versions qu'ici. Il apporte ArchUnit 1.4.2, que archunit-junit5 suit pour n'avoir
-             qu'une version d'ArchUnit sur le classpath de test. -->
+        <!-- C7 (review 2026-09-27): the guards that will replace the Maven boundaries before the
+             merge of the poms. Spring Modulith 2.1.1 is built against spring-core 7.0.9 and
+             spring-boot-autoconfigure 4.1.1 (read in spring-modulith-core-2.1.1.pom): the same
+             versions as here. It brings ArchUnit 1.4.2, which archunit-junit5 follows so as to have
+             only one version of ArchUnit on the test classpath. -->
         <spring-modulith.version>2.1.1</spring-modulith.version>
         <archunit.version>1.4.2</archunit.version>
     </properties>
@@ -95,7 +95,7 @@
 
     <modules>
         <module>protocol</module>
-        <!-- S2 : l'application unique ; doit venir en dernier, elle depend de tout le reste -->
+        <!-- S2: the single application; must come last, it depends on everything else -->
         <module>app</module>
     </modules>
 
@@ -114,26 +114,26 @@
                 <version>2.0.1</version>
             </dependency>
 
-            <!-- S1 : org.springframework:spring-jcl n'existe plus en Spring Framework 7 (derniere
-                 version publiee : 6.2.19). spring-core depend maintenant du VRAI
-                 commons-logging:commons-logging, qui entre en collision de paquet avec
-                 org.slf4j:jcl-over-slf4j, declare dans 12 poms dont les 9 serveurs.
-                 L'exclusion est posee ici, sur spring-core, pour valoir pour tout le reacteur.
-                 Corollaire : les 36 exclusions de org.springframework:spring-jcl disseminees dans
-                 les poms sont devenues inertes ; elles sont sans effet, pas nuisibles.
+            <!-- S1: org.springframework:spring-jcl no longer exists in Spring Framework 7 (last
+                 published version: 6.2.19). spring-core now depends on the REAL
+                 commons-logging:commons-logging, which collides on package with
+                 org.slf4j:jcl-over-slf4j, declared in 12 poms including the 9 servers.
+                 The exclusion is set here, on spring-core, to apply to the whole reactor.
+                 Corollary: the 36 exclusions of org.springframework:spring-jcl scattered in
+                 the poms have become inert; they have no effect, but are harmless.
 
-                 ATTENTION A LA MAINTENANCE : une entree declaree directement ici l'emporte
-                 TOUJOURS sur celle du BOM importe, quel que soit l'ordre. Donc si
-                 spring-boot.version monte sans que spring-framework.version suive, spring-core
-                 restera fige pendant que spring-web, spring-webflux, spring-context et
-                 spring-beans suivront le nouveau BOM : classpath Spring a deux versions, qui
-                 compile et qui casse au demarrage sur un NoSuchMethodError.
-                 => spring-framework.version se monte EN MEME TEMPS que spring-boot.version.
-                 (Retirer <version> n'est pas une option : Maven l'exige dans dependencyManagement.)
+                 MAINTENANCE WARNING: an entry declared directly here ALWAYS wins
+                 over that of the imported BOM, whatever the order. So if
+                 spring-boot.version goes up without spring-framework.version following, spring-core
+                 will stay frozen while spring-web, spring-webflux, spring-context and
+                 spring-beans follow the new BOM: a two-version Spring classpath, which
+                 compiles and breaks at startup on a NoSuchMethodError.
+                 => spring-framework.version is upgraded AT THE SAME TIME as spring-boot.version.
+                 (Removing <version> is not an option: Maven requires it in dependencyManagement.)
 
-                 Le pont commons-logging reste assure partout : org.slf4j:jcl-over-slf4j est dans
-                 le bloc <dependencies> de ce pom, donc herite par tous les modules du reacteur,
-                 pas seulement par les 12 qui le redeclarent. -->
+                 The commons-logging bridge remains provided everywhere: org.slf4j:jcl-over-slf4j is in
+                 the <dependencies> block of this pom, hence inherited by all the reactor modules,
+                 not only by the 12 that redeclare it. -->
             <dependency>
                 <groupId>org.springframework</groupId>
                 <artifactId>spring-core</artifactId>
@@ -146,9 +146,9 @@
                 </exclusions>
             </dependency>
 
-            <!-- CVE-2026-84939 (Trivy bloquant, ADR 0030) : corrigée en 2.3.35 ; Boot 4.1.1 gère
-                 2.3.34. Déclarée AVANT l'import du BOM, qui sinon l'emporterait. À retirer quand
-                 Boot gérera 2.3.35 ou plus. 2026-10-02. -->
+            <!-- CVE-2026-84939 (blocking Trivy, ADR 0030): fixed in 2.3.35; Boot 4.1.1 manages
+                 2.3.34. Declared BEFORE the BOM import, which otherwise would win. To remove when
+                 Boot manages 2.3.35 or later. 2026-10-02. -->
             <dependency>
                 <groupId>org.freemarker</groupId>
                 <artifactId>freemarker</artifactId>
@@ -175,7 +175,7 @@
                 <scope>import</scope>
             </dependency>
 
-            <!-- C7 : Spring Modulith (ModularityTest, module app, scope test uniquement). -->
+            <!-- C7: Spring Modulith (ModularityTest, app module, test scope only). -->
             <dependency>
                 <groupId>org.springframework.modulith</groupId>
                 <artifactId>spring-modulith-bom</artifactId>
@@ -194,14 +194,14 @@
                 <version>${archunit.version}</version>
             </dependency>
 
-            <!-- S1 : okhttp reste en 4.x, VOLONTAIREMENT. En 5.x, com.squareup.okhttp3:okhttp est
-                 un artefact de metadonnees Kotlin Multiplatform : le jar publie fait 754 octets et
-                 ne contient AUCUNE classe. Gradle sait rediriger vers okhttp-jvm par les
-                 metadonnees de module ; Maven ne les lit pas. Epingler 5.5.0 vidait donc okhttp3
-                 du classpath, ce qui se voit par un « cannot access HttpUrl » a la compilation de
+            <!-- S1: okhttp stays on 4.x, DELIBERATELY. In 5.x, com.squareup.okhttp3:okhttp is
+                 a Kotlin Multiplatform metadata artifact: the published jar is 754 bytes and
+                 contains NO class. Gradle knows how to redirect to okhttp-jvm through the
+                 module metadata; Maven does not read it. Pinning 5.5.0 therefore emptied okhttp3
+                 from the classpath, which shows as a "cannot access HttpUrl" when compiling
                  MinioManagedBucketInfrastructureAdapter.
-                 Par ailleurs io.minio:minio 8.5.9 est bati contre okhttp 4.12.0 : lui imposer la
-                 5.x serait un pari a l'execution, pas une montee. 4.12.0 est la derniere 4.x. -->
+                 Besides, io.minio:minio 8.5.9 is built against okhttp 4.12.0: forcing
+                 5.x on it would be a run-time gamble, not an upgrade. 4.12.0 is the last 4.x. -->
             <dependency>
                 <groupId>com.squareup.okhttp3</groupId>
                 <artifactId>okhttp</artifactId>
@@ -299,16 +299,16 @@
                 <artifactId>kubernetes-client-api</artifactId>
                 <version>${kubernetes.version}</version>
             </dependency>
-            <!-- 2026-10-19 (feat/flux-geres-kafka-pulsar) : sans cet alignement, zjsonpatch arrivait en
-                 7.4.1 (API Jackson 2) sous un client 8.0.0 (Jackson 3) : TOUT `edit()` de fabric8
-                 (PatchUtils.jsonDiff) levait NoSuchMethodError — erreur fatale que Reactor ne rend pas,
-                 le Mono ne se terminait jamais. Mesuré sur l'apiserver simulé (StreamSchedulerObjectsTest). -->
+            <!-- 2026-10-19 (feat/flux-managed-kafka-pulsar): without this alignment, zjsonpatch arrived in
+                 7.4.1 (Jackson 2 API) under an 8.0.0 client (Jackson 3): EVERY fabric8 `edit()`
+                 (PatchUtils.jsonDiff) threw NoSuchMethodError — a fatal error that Reactor does not return,
+                 the Mono never terminated. Measured on the mock apiserver (StreamSchedulerObjectsTest). -->
             <dependency>
                 <groupId>io.fabric8</groupId>
                 <artifactId>zjsonpatch</artifactId>
                 <version>${kubernetes.version}</version>
             </dependency>
-            <!-- dependances compile de kubernetes-client-api 8.0.0, absentes du S0 -->
+            <!-- compile dependencies of kubernetes-client-api 8.0.0, absent at S0 -->
             <dependency>
                 <groupId>io.fabric8</groupId>
                 <artifactId>kubernetes-model-flowcontrol</artifactId>
@@ -424,20 +424,20 @@
                 <artifactId>kubernetes-model-node</artifactId>
                 <version>${kubernetes.version}</version>
             </dependency>
-            <!-- S1 : kubernetes-httpclient-okhttp n'est plus le client HTTP par defaut de fabric8.
-                 En 8.0.0, io.fabric8:kubernetes-client ramene lui-meme kubernetes-httpclient-vertx-5
-                 en scope runtime. Le module okhttp reste publie, mais le declarer redeviendrait un
-                 choix explicite. -->
+            <!-- S1: kubernetes-httpclient-okhttp is no longer fabric8's default HTTP client.
+                 In 8.0.0, io.fabric8:kubernetes-client itself brings in kubernetes-httpclient-vertx-5
+                 in runtime scope. The okhttp module remains published, but declaring it would again be an
+                 explicit choice. -->
             <dependency>
                 <groupId>io.fabric8</groupId>
                 <artifactId>kubernetes-server-mock</artifactId>
                 <scope>test</scope>
                 <version>${kubernetes.version}</version>
             </dependency>
-            <!-- S1 : kubernetes-server-mock 8.0.0 ramene io.fabric8:mockwebserver 7.4.1, dont le
-                 Context prend un ObjectMapper JACKSON 2, alors que le server-mock 8.0.0 appelle
-                 celui qui prend un mapper Jackson 3 : NoSuchMethodError au demarrage de chaque
-                 test. La version est donc alignee a la main sur celle du client. -->
+            <!-- S1: kubernetes-server-mock 8.0.0 brings in io.fabric8:mockwebserver 7.4.1, whose
+                 Context takes a JACKSON 2 ObjectMapper, while server-mock 8.0.0 calls
+                 the one that takes a Jackson 3 mapper: NoSuchMethodError at the startup of every
+                 test. The version is therefore aligned by hand with that of the client. -->
             <dependency>
                 <groupId>io.fabric8</groupId>
                 <artifactId>mockwebserver</artifactId>
@@ -633,25 +633,25 @@
         </pluginManagement>
         <plugins>
             <plugin>
-                <!-- C5 (revue 2026-09-27) : garde contre le retour de l'ancien prefixe de paquet.
-                     Phase validate, sur ce pom seulement (inherited=false) : elle echoue AVANT toute
-                     compilation, donc quel que soit testFailureIgnore. Liste blanche : VIDE depuis C6
-                     (2026-09-27). Elle exemptait clients/ et les modules */remote-* ; les premiers et
-                     quatorze des seconds sont supprimes, le dernier (remote-code) est renomme. Aucun
-                     fichier source n'est plus exempte : toute declaration « package fr.layer* » echoue.
-                     Limites, connues et acceptees :
-                     - elle ne tourne que si ce pom est dans le reacteur : un build depuis backend/ sans
-                       -pl, ou avec -am ; « -pl shared/common » seul ne la lance pas (mesure). La CI
-                       construit depuis backend/ sans -pl ;
-                     - elle ne lit que les declarations « package ». Un litteral qui revient
-                       (@ComponentScan, YAML, gabarit .ftl, chemin en « / ») ne la fait pas echouer :
-                       seuls le git grep de la DoD C5 et « rename-fr-layer.sh dry-run » (qui compte
-                       alors des fichiers a reecrire) le voient. -->
+                <!-- C5 (review 2026-09-27): guard against the return of the old package prefix.
+                     validate phase, on this pom only (inherited=false): it fails BEFORE any
+                     compilation, hence whatever testFailureIgnore is. Allowlist: EMPTY since C6
+                     (2026-09-27). It exempted clients/ and the */remote-* modules; the former and
+                     fourteen of the latter are deleted, the last one (remote-code) is renamed. No
+                     source file is exempt anymore: any "package fr.layer*" declaration fails.
+                     Limits, known and accepted:
+                     - it only runs if this pom is in the reactor: a build from backend/ without
+                       -pl, or with -am; "-pl shared/common" alone does not run it (measured). CI
+                       builds from backend/ without -pl;
+                     - it only reads "package" declarations. A literal that comes back
+                       (@ComponentScan, YAML, .ftl template, path with "/") does not make it fail:
+                       only the git grep of the C5 DoD and "rename-fr-layer.sh dry-run" (which then
+                       counts files to rewrite) see it. -->
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-antrun-plugin</artifactId>
                 <executions>
                     <execution>
-                        <id>garde-paquets-fr-layer4</id>
+                        <id>guard-packages-fr-layer4</id>
                         <phase>validate</phase>
                         <inherited>false</inherited>
                         <goals>
@@ -659,14 +659,14 @@
                         </goals>
                         <configuration>
                             <target>
-                                <fileset id="garde.paquets" dir="${project.basedir}" includes="**/src/**/*.java">
+                                <fileset id="guard.packages" dir="${project.basedir}" includes="**/src/**/*.java">
                                     <exclude name="**/target/**"/>
                                     <containsregexp expression="^\s*package\s+fr\.layer"/>
                                 </fileset>
-                                <pathconvert property="garde.paquets.liste" refid="garde.paquets" pathsep="${line.separator}    "/>
-                                <fail message="Paquet sous l'ancien prefixe (renommage C5 : backend/tools/rename-fr-layer.sh et sa table) :${line.separator}    ${garde.paquets.liste}">
+                                <pathconvert property="guard.packages.list" refid="guard.packages" pathsep="${line.separator}    "/>
+                                <fail message="Package under the old prefix (C5 rename: backend/tools/rename-fr-layer.sh and its table):${line.separator}    ${guard.packages.list}">
                                     <condition>
-                                        <resourcecount refid="garde.paquets" when="greater" count="0"/>
+                                        <resourcecount refid="guard.packages" when="greater" count="0"/>
                                     </condition>
                                 </fail>
                             </target>
@@ -679,9 +679,9 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
                     <fork>true</fork>
-                    <!-- S0 : Java sans avant-première (enable-preview / Xlint:preview retirés, voir IMPORT.md).
-                         S1 : `release` remplace source/target ; les options add-opens sur jdk.compiler restent
-                         nécessaires à Lombok sur un javac forké (JDK 16+). -->
+                    <!-- S0: Java without preview features (enable-preview / Xlint:preview removed, see IMPORT.md).
+                         S1: `release` replaces source/target; the add-opens options on jdk.compiler remain
+                         necessary for Lombok on a forked javac (JDK 16+). -->
                     <compilerArgs>
                         <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</arg>
                         <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED</arg>
@@ -713,29 +713,29 @@
                         </path>
                     </annotationProcessorPaths>
                     <release>${java.version}</release>
-                    <!-- ┌─ `-parameters` : ESSAYE, MESURE, PUIS RETIRE ──────────────────────────┐
-                         │ Le nom des parametres de methode n'est ecrit dans un .class que si javac│
-                         │ recoit `-parameters`. Le projet n'herite PAS de                         │
-                         │ spring-boot-starter-parent, qui le pose d'office ; il ne l'avait donc   │
-                         │ jamais. Consequence trouvee le 2026-09-25 en demarrant l'image : les    │
-                         │ huit beans InternalClientProperties des modules `clients/<x>` ne        │
-                         │ pouvaient plus etre departages —                                        │
+                    <!-- ┌─ `-parameters`: TRIED, MEASURED, THEN REMOVED ─────────────────────────┐
+                         │ Method parameter names are only written into a .class if javac          │
+                         │ receives `-parameters`. The project does NOT inherit from               │
+                         │ spring-boot-starter-parent, which sets it by default; so it never       │
+                         │ had it. Consequence found on 2026-09-25 when starting the image: the    │
+                         │ eight InternalClientProperties beans of the `clients/<x>` modules could │
+                         │ no longer be told apart —                                               │
                          │   expected single matching bean but found 8                             │
                          │                                                                          │
-                         │ L'activer regle ca. Il regle aussi AUTRE CHOSE, sans le dire : Jackson  │
-                         │ se met a reconnaitre le constructeur `@AllArgsConstructor` de Lombok    │
-                         │ comme createur implicite. Mesure sur la suite complete : +2 tests       │
-                         │ rouges, dont                                                             │
+                         │ Enabling it fixes that. It also fixes SOMETHING ELSE, without saying    │
+                         │ so: Jackson starts recognizing Lombok's `@AllArgsConstructor`           │
+                         │ constructor as an implicit creator. Measured on the full suite: +2 red  │
+                         │ tests, including                                                        │
                          │   JsonTests.user_deser: Cannot map `null` into type `boolean`           │
-                         │ parce qu'un corps JSON qui OMET un champ primitif (`User.locked`) passe │
-                         │ desormais par le constructeur au lieu des setters. Ce n'est pas un      │
-                         │ probleme de test : c'est un 400 sur toute requete qui omet un primitif, │
-                         │ sur des dizaines de DTO.                                                 │
+                         │ because a JSON body that OMITS a primitive field (`User.locked`) now    │
+                         │ goes through the constructor instead of the setters. It is not a test   │
+                         │ problem: it is a 400 on any request that omits a primitive, on          │
+                         │ dozens of DTOs.                                                         │
                          │                                                                          │
-                         │ On garde donc le comportement d'aujourd'hui et on nomme les beans a la  │
-                         │ main (`@Qualifier` dans les huit clients/<x>/ClientConfiguration).      │
-                         │ Activer `-parameters` reste souhaitable — c'est un chantier a part, qui │
-                         │ doit traiter les createurs Jackson en meme temps, pas une ligne de pom. │
+                         │ So we keep today's behavior and name the beans by hand                  │
+                         │ (`@Qualifier` in the eight clients/<x>/ClientConfiguration).            │
+                         │ Enabling `-parameters` remains desirable — it is a separate workstream, │
+                         │ which must handle Jackson creators at the same time, not a pom line.    │
                          └──────────────────────────────────────────────────────────────────────────┘ -->
                 </configuration>
             </plugin>
@@ -752,8 +752,8 @@
                 <configuration>
                     <verbose>true</verbose>
                     <dateFormat>yyyy-MM-dd'T'HH:mm:ssZ</dateFormat>
-                    <!-- S0 : backend/ est un sous-dossier du repo graal (le .git est au-dessus) ; git natif pour
-                         supporter les worktrees (.git = fichier) ; ne jamais casser le build sans .git (image Docker). -->
+                    <!-- S0: backend/ is a subfolder of the graal repo (the .git is above); native git to
+                         support worktrees (.git = file); never break the build without .git (Docker image). -->
                     <dotGitDirectory>${rootroot.basedir}/../.git</dotGitDirectory>
                     <useNativeGit>${graal.git.native}</useNativeGit>
                     <failOnNoGitDirectory>false</failOnNoGitDirectory>
@@ -805,68 +805,68 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <!-- S1 : l'option illegal-access a été supprimée du JDK 22 ; la JVM 25 refuse de démarrer avec.
-                         Les add-opens explicites restent (Mockito/Spring réflexion sur java.base). -->
-                    <!-- -Duser.timezone=UTC : comme failsafe et comme graal-api (GraalApplication.main). Sans lui,
-                         un test unitaire sur un poste en Europe/Paris ne voit pas le même fuseau que le
-                         reste de la suite (ADR 0031, étape 1). -->
+                    <!-- S1: the illegal-access option was removed in JDK 22; the 25 JVM refuses to start with it.
+                         The explicit add-opens remain (Mockito/Spring reflection on java.base). -->
+                    <!-- -Duser.timezone=UTC: like failsafe and like graal-api (GraalApplication.main). Without it,
+                         a unit test on a workstation in Europe/Paris does not see the same time zone as the
+                         rest of the suite (ADR 0031, step 1). -->
                     <argLine>${jacoco.agent.ut.arg} -Duser.timezone=UTC --add-opens java.base/java.lang=ALL-UNNAMED
                         --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.time=ALL-UNNAMED
                     </argLine>
-                    <!-- LANG=C.UTF-8 (2026-11-04) : sans locale dans l'environnement (conteneur, session
-                         nue), la JVM encode arguments et variables des processus qu'elle lance en ASCII
-                         (sun.jnu.encoding = ANSI_X3.4-1968) : EdgeInstallScriptTest lisait « INCHANG? » au
-                         lieu de « INCHANGÉ » dans la sortie de bash (4 rouges, mesuré sur un poste sans LANG). -->
+                    <!-- LANG=C.UTF-8 (2026-11-04): without a locale in the environment (container, bare
+                         session), the JVM encodes the arguments and variables of the processes it launches in ASCII
+                         (sun.jnu.encoding = ANSI_X3.4-1968): EdgeInstallScriptTest read "INCHANG?" instead
+                         of "INCHANGÉ" in bash's output (4 reds, measured on a workstation without LANG). -->
                     <environmentVariables>
                         <LANG>C.UTF-8</LANG>
                     </environmentVariables>
                     <!--                    <argLine>${jacoco.agent.ut.arg}</argLine>-->
-                    <!-- ┌─ POURQUOI C'EST UNE PROPRIETE, ET PLUS UN `true` EN DUR ──────────────┐
-                         │ Herite du legacy, ecrit `true` EN DUR. Consequence : `verify` rendait  │
-                         │ BUILD SUCCESS et exit 0 avec 104 rouges — c'est assume (dette 1 de     │
-                         │ backend/CLAUDE.md : la ligne ne part qu'a zero rouge).                  │
+                    <!-- ┌─ WHY IT IS A PROPERTY, AND NO LONGER A HARD-CODED `true` ──────────────┐
+                         │ Inherited from the legacy, HARD-CODED `true`. Consequence: `verify`    │
+                         │ returned BUILD SUCCESS and exit 0 with 104 reds — it is accepted (debt │
+                         │ 1 of backend/CLAUDE.md: the line only goes at zero red).               │
                          │                                                                        │
-                         │ Le piege etait ailleurs : la Task Tekton `graal-maven-verify` porte un │
-                         │ parametre `FAIL_ON_TEST_FAILURE`, et quand il vaut `true` elle         │
-                         │ n'ajoute simplement PAS `-Dmaven.test.failure.ignore=true`. Avec une   │
-                         │ valeur EN DUR dans ce pom, cette omission ne changeait RIEN : le jour  │
-                         │ ou quelqu'un passe le parametre a `true` en croyant poser un garde-fou,│
-                         │ il obtient toujours un build vert sur des tests rouges. Une            │
-                         │ configuration explicite du POM gagne sur le defaut d'une propriete.    │
+                         │ The trap was elsewhere: the Tekton Task `graal-maven-verify` has a     │
+                         │ `FAIL_ON_TEST_FAILURE` parameter, and when it is `true` it             │
+                         │ simply does NOT add `-Dmaven.test.failure.ignore=true`. With a         │
+                         │ HARD-CODED value in this pom, that omission changed NOTHING: the day   │
+                         │ someone sets the parameter to `true` believing they add a guardrail,   │
+                         │ they still get a green build on red tests. An explicit POM             │
+                         │ configuration wins over a property default.                            │
                          │                                                                        │
-                         │ En propriete, les deux mondes disent la meme chose : le defaut reste   │
-                         │ `true` (rien ne change pour `./mvnw verify` a la main, ni pour le      │
-                         │ pipeline qui laisse `FAIL_ON_TEST_FAILURE: "false"`), et               │
-                         │ `-Dmaven.test.failure.ignore=false` FONCTIONNE enfin — c'est ce qui    │
-                         │ rendra le garde-fou reel le jour ou le compte atteindra zero.          │
+                         │ As a property, both worlds say the same thing: the default stays       │
+                         │ `true` (nothing changes for `./mvnw verify` by hand, nor for the       │
+                         │ pipeline that leaves `FAIL_ON_TEST_FAILURE: "false"`), and             │
+                         │ `-Dmaven.test.failure.ignore=false` finally WORKS — that is what       │
+                         │ will make the guardrail real the day the count reaches zero.           │
                          └────────────────────────────────────────────────────────────────────────┘ -->
                     <testFailureIgnore>${maven.test.failure.ignore}</testFailureIgnore>
                     <systemPropertyVariables>
                         <rootroot.basedir>${rootroot.basedir}</rootroot.basedir>
-                        <!-- Fermer un contexte Spring qui porte un ReactorResourceFactory attend 2 s : la
-                             periode de silence par defaut de Reactor Netty, sur laquelle
-                             ReactorResourceFactory.stop() bloque. A la sortie d'un fork, le crochet d'arret
-                             de Spring Boot ferme les contextes en cache UN PAR UN, ~2 s chacun : le fork
-                             reste immobile apres son dernier test (2026-11-03 : jstack du fork pendant ce
-                             temps mort, SpringApplicationShutdownHook bloque dans ReactorResourceFactory.stop ;
-                             quatre *HandlerTests en local, 6,5 s -> 0,5 s). FullContext pose deja 0s, mais seulement
-                             pour les contextes du harnais complet ; les *HandlerTests et les autres
-                             contextes payaient encore. Propriete systeme du fork de TEST : la production
-                             n'en voit rien, et un @TestPropertySource qui la poserait garde la main. -->
+                        <!-- Closing a Spring context that carries a ReactorResourceFactory waits 2 s: Reactor Netty's
+                             default quiet period, on which
+                             ReactorResourceFactory.stop() blocks. On a fork's exit, Spring Boot's shutdown
+                             hook closes the cached contexts ONE BY ONE, ~2 s each: the fork
+                             stays idle after its last test (2026-11-03: jstack of the fork during this
+                             dead time, SpringApplicationShutdownHook blocked in ReactorResourceFactory.stop;
+                             four *HandlerTests locally, 6.5 s -> 0.5 s). FullContext already sets 0s, but only
+                             for the contexts of the full harness; the *HandlerTests and the other
+                             contexts still paid. System property of the TEST fork: production
+                             sees nothing of it, and a @TestPropertySource that set it keeps the upper hand. -->
                         <spring.reactor.netty.shutdown-quiet-period>0s</spring.reactor.netty.shutdown-quiet-period>
-                        <!-- Meme crochet, autre attente : PostgresReplicaBus.close() rejoint le fil
-                             LISTEN, coince dans PGConnection.getNotifications(poll), qu'interrupt() ne
-                             debloque pas (lecture de socket). Chaque contexte en cache attend donc jusqu'a
-                             `poll` (500 ms par defaut) ; quatorze contextes dans `gardes` font ~7 s de fork
-                             immobile apres le dernier test (2026-11-03 : agent d'echantillonnage du crochet,
-                             78 % des echantillons dans PostgresReplicaBus.close:87, Thread.join). 50 ms en test :
-                             la production garde ses 500 ms. -->
+                        <!-- Same hook, another wait: PostgresReplicaBus.close() joins the LISTEN
+                             thread, stuck in PGConnection.getNotifications(poll), which interrupt() does not
+                             unblock (socket read). Each cached context therefore waits up to
+                             `poll` (500 ms by default); fourteen contexts in `guards` make ~7 s of idle
+                             fork after the last test (2026-11-03: sampling agent of the hook,
+                             78 % of samples in PostgresReplicaBus.close:87, Thread.join). 50 ms in tests:
+                             production keeps its 500 ms. -->
                         <graal.cluster.replica-bus.poll>PT0.05S</graal.cluster.replica-bus.poll>
                     </systemPropertyVariables>
-                    <!-- S3 : les defauts de surefire, PLUS **/*IT.java. Le plan nomme les tests de
-                         securite RbacIT, SecurityChainIT, MigrationsIT ; sans cette ligne ils sont
-                         compiles et jamais executes — un test vert qui ne tourne pas est pire que
-                         pas de test. Aucun recouvrement avec failsafe, qui prend **/*IntegrationTest(s). -->
+                    <!-- S3: surefire's defaults, PLUS **/*IT.java. The plan names the security tests
+                         RbacIT, SecurityChainIT, MigrationsIT; without this line they are
+                         compiled and never executed — a green test that does not run is worse than
+                         no test. No overlap with failsafe, which takes **/*IntegrationTest(s). -->
                     <includes>
                         <include>**/Test*.java</include>
                         <include>**/*Test.java</include>
@@ -885,15 +885,15 @@
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <configuration>
                     <skip>${skip.integration.tests}</skip>
-                    <!-- Dette 2 (2026-10-02) : sans cette ligne, failsafe met sur le classpath le jar
-                         LIVRÉ, que spring-boot repackage range sous BOOT-INF/classes — aucune classe de
-                         l'application n'y est trouvée (ClassNotFoundException graal.systems.system.Project
-                         dès la découverte des tests). Les classes compilées, comme surefire. -->
+                    <!-- Debt 2 (2026-10-02): without this line, failsafe puts on the classpath the SHIPPED
+                         jar, which spring-boot repackage stores under BOOT-INF/classes — no application class
+                         is found there (ClassNotFoundException graal.systems.system.Project
+                         at test discovery). The compiled classes, like surefire. -->
                     <classesDirectory>${project.build.outputDirectory}</classesDirectory>
-                    <!-- S1 : l'option illegal-access supprimée du JDK 22 (MaxPermSize déjà retiré au S0). -->
-                    <!-- -Duser.timezone=UTC : comme graal-api en production. 99 colonnes de date sont en
-                         `timestamp` SANS fuseau (dette 9) : sur un poste à l'heure de Paris, chaque
-                         aller-retour en base décalait les Instant de 2 h et ces tests mentaient. -->
+                    <!-- S1: the illegal-access option removed in JDK 22 (MaxPermSize already removed at S0). -->
+                    <!-- -Duser.timezone=UTC: like graal-api in production. 99 date columns are
+                         `timestamp` WITHOUT time zone (debt 9): on a workstation on Paris time, each
+                         database round trip shifted the Instants by 2 h and these tests lied. -->
                     <argLine>-Xmx1024m -Duser.timezone=UTC ${jacoco.agent.it.arg} --add-opens java.base/java.lang=ALL-UNNAMED
                     </argLine>
                     <!--                    <argLine>-Xmx1024m -XX:MaxPermSize=256m ${jacoco.agent.it.arg}</argLine>-->

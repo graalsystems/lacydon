@@ -6,7 +6,7 @@ import { PolicyDetailPage } from '@/features/ai/agents/agents-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Détail d’une politique : résumé, définition, appels ; révoquer, rétablir. */
+/** Detail of a policy: summary, definition, calls; revoke, restore. */
 export const Route = createFileRoute('/$tenant/agent-policies/$policyId')({
   validateSearch: (search: Record<string, unknown>): { tab: PolicyTab } => ({
     tab: asPolicyTab(search['tab']),

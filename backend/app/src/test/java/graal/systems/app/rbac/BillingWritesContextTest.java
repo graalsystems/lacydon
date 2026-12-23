@@ -25,23 +25,23 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les quatre écritures de facturation qui répondaient 501 par le repli du contrat jusqu'au 2026-10-06
- * ({@code feat/501-facturation}) : {@code PATCH} et {@code DELETE /prices/{id}}, {@code PATCH
- * /subscriptions/{id}}, {@code DELETE /invoices/{id}}. Vrai contexte, vraie base, vrai RBAC.
+ * The four billing writes that answered 501 through the contract fallback until 2026-10-06
+ * ({@code feat/501-billing}): {@code PATCH} and {@code DELETE /prices/{id}}, {@code PATCH
+ * /subscriptions/{id}}, {@code DELETE /invoices/{id}}. Real context, real database, real RBAC.
  *
  * <ul>
- *   <li>Toutes sont à l'administrateur de la PLATEFORME : un membre sans affectation ET le Tenant
- *       Administrator reçoivent 403, sur une ligne qui existe comme sur une qui n'existe pas (le
- *       droit avant l'existence : pas d'oracle).</li>
- *   <li>Un prix dont le produit porte de l'usage chez un locataire ABONNÉ (statut non résilié) ne se
- *       supprime pas et ne change pas de produit (400 {@code PRICE_IN_USE}) ; abonnement résilié, il
- *       se supprime.</li>
- *   <li>Une facture PAYÉE ne se supprime pas (400 {@code INVOICE_ALREADY_PAID}) ; une impayée non plus depuis le
- *       2026-10-11 (400 {@code INVOICE_ISSUED}, ADR 0038 : elle s'annule par un avoir) ; avant elle partait
- *       avec ses lignes ; celle d'un autre locataire est introuvable (404).</li>
- *   <li>Le PATCH d'un abonnement écrit vraiment (contact en JSON, statut) et garde son identifiant.</li>
+ *   <li>All belong to the PLATFORM administrator: a member without assignment AND the Tenant
+ *       Administrator receive 403, on a row that exists as on one that does not (the
+ *       permission before existence: no oracle).</li>
+ *   <li>A price whose product carries usage at a SUBSCRIBED tenant (status not terminated) cannot be
+ *       deleted and does not change product (400 {@code PRICE_IN_USE}); once the subscription is terminated,
+ *       it can be deleted.</li>
+ *   <li>A PAID invoice cannot be deleted (400 {@code INVOICE_ALREADY_PAID}); an unpaid one cannot either since
+ *       2026-10-11 (400 {@code INVOICE_ISSUED}, ADR 0038: it is canceled by a credit note); before, it was
+ *       removed with its lines; another tenant's one cannot be found (404).</li>
+ *   <li>The PATCH of a subscription really writes (contact as JSON, status) and keeps its identifier.</li>
  * </ul>
- * Lignes préfixées {@code fac-}, retirées après chaque test.
+ * Rows prefixed {@code fac-}, removed after each test.
  */
 class BillingWritesContextTest extends FullContextTest {
 
@@ -58,7 +58,7 @@ class BillingWritesContextTest extends FullContextTest {
         FullContext.seedTwoTenants();
         cleanUp();
         FullContext.sql(
-                // deux prix : l'un dont le produit est consommé par A, l'autre libre
+                // two prices: one whose product is consumed by A, the other free
                 "insert into s_billing.price(id, product_type, product_reference, amount, currency, created, metadata) values "
                         + "('fac-price-used', 'INSTANCE', 'fac-m5.large', 120.00, 'EUR', now(), null), "
                         + "('fac-price-free', 'INSTANCE', 'fac-m5.xlarge', 240.00, 'EUR', now(), null)",
@@ -69,8 +69,8 @@ class BillingWritesContextTest extends FullContextTest {
                         + "'{\"first_name\":\"Alice\",\"email\":\"alice@graal.test\"}', now(), now(), null)",
                 "insert into s_billing.invoice(id, tenant_id, total, sub_total, taxes_total, currency, status, start_period, end_period, days_until_due, created, updated) values "
                         + "('fac-inv-paid', '" + A + "', 1440.00, 1200.00, 240.00, 'EUR', 'PAID', now(), now(), now(), now(), now()), "
-                        // ADR 0089 : un autre mois que la facture payée — une seule facture non annulée par locataire et par
-                        // mois (index invoice_tenant_period_unique).
+                        // ADR 0089: another month than the paid invoice — only one non-canceled invoice per tenant and per
+                        // month (index invoice_tenant_period_unique).
                         + "('fac-inv-unpaid', '" + A + "', 99.90, 83.25, 16.65, 'EUR', 'UNPAID', now() - interval '40 days', now(), now(), now(), now()), "
                         + "('fac-inv-b', '" + B + "', 10.00, 8.33, 1.67, 'EUR', 'UNPAID', now(), now(), now(), now(), now())",
                 "insert into s_billing.invoice_item(id, tenant_id, price, currency, product_type, product_reference, quantity, invoice_id) values "
@@ -104,28 +104,28 @@ class BillingWritesContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un membre sans affectation et le Tenant Administrator : 403 partout, ligne existante ou non, et rien n'est écrit")
+    @DisplayName("a member without an assignment and the Tenant Administrator: 403 everywhere, existing row or not, and nothing is written")
     void onlyThePlatformWritesBilling() {
         List<String> violations = new ArrayList<>();
         String patchAmount = "[{\"op\":\"replace\",\"path\":\"/amount/amount\",\"value\":1}]";
         String patchContact = "[{\"op\":\"replace\",\"path\":\"/contact/email\",\"value\":\"intrus@graal.test\"}]";
         for (String subject : new String[]{"sub-c", "sub-a"}) {
             String token = FullContext.userToken(FullContext.REALM_A, subject);
-            for (String id : new String[]{"fac-price-free", "fac-inconnu"}) {
+            for (String id : new String[]{"fac-price-free", "fac-unknown"}) {
                 check(violations, subject + " PATCH /prices/" + id, call(HttpMethod.PATCH, "/api/v1/prices/" + id, token, A, PRICE, patchAmount));
                 check(violations, subject + " DELETE /prices/" + id, call(HttpMethod.DELETE, "/api/v1/prices/" + id, token, A, PRICE, null));
             }
-            for (String id : new String[]{"fac-sub-a", "fac-inconnu"}) {
+            for (String id : new String[]{"fac-sub-a", "fac-unknown"}) {
                 check(violations, subject + " PATCH /subscriptions/" + id, call(HttpMethod.PATCH, "/api/v1/subscriptions/" + id, token, A, SUBSCRIPTION, patchContact));
-                // corps invalide : toujours 403, jamais 400 (le droit avant la validation)
-                check(violations, subject + " PATCH /subscriptions/" + id + " (corps invalide)",
-                        call(HttpMethod.PATCH, "/api/v1/subscriptions/" + id, token, A, SUBSCRIPTION, "{\"pas\":\"un patch\"}"));
+                // invalid body: still 403, never 400 (the permission before validation)
+                check(violations, subject + " PATCH /subscriptions/" + id + " (invalid body)",
+                        call(HttpMethod.PATCH, "/api/v1/subscriptions/" + id, token, A, SUBSCRIPTION, "{\"not\":\"a patch\"}"));
             }
-            for (String id : new String[]{"fac-inv-unpaid", "fac-inconnu"}) {
+            for (String id : new String[]{"fac-inv-unpaid", "fac-unknown"}) {
                 check(violations, subject + " DELETE /invoices/" + id, call(HttpMethod.DELETE, "/api/v1/invoices/" + id, token, A, INVOICE, null));
             }
         }
-        assertThat(violations).as("écritures de facturation qui ne rendent pas 403").isEmpty();
+        assertThat(violations).as("billing writes that do not return 403").isEmpty();
         assertThat(count("s_billing.price where id like 'fac-%' and amount <> 1")).isEqualTo("2");
         assertThat(count("s_billing.invoice where id like 'fac-inv-%'")).isEqualTo("3");
         assertThat(FullContext.queryString("select contact::jsonb ->> 'email' from s_billing.subscription where id = 'fac-sub-a'"))
@@ -139,36 +139,36 @@ class BillingWritesContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("PATCH /prices : la plateforme change le montant (écrit en base) ; montant négatif, produit en usage ou déjà tarifé : 400 ; identifiant immuable")
+    @DisplayName("PATCH /prices: the platform changes the amount (written to the database); negative amount, product in use or already priced: 400; identifier immutable")
     void thePlatformPatchesAPrice() {
         EntityExchangeResult<String> ok = call(HttpMethod.PATCH, "/api/v1/prices/fac-price-free", admin(), FullContext.ADMIN_TENANT, PRICE,
                 "[{\"op\":\"replace\",\"path\":\"/amount/amount\",\"value\":250.5}]");
         assertThat(ok.getStatus().value()).as(ok.getResponseBody()).isEqualTo(200);
         assertThat(FullContext.queryString("select amount::text from s_billing.price where id = 'fac-price-free'")).startsWith("250.5");
 
-        // l'identifiant ne se change pas par un PATCH (JsonUtils.DESIGNATION remet la valeur d'avant)
+        // the identifier cannot be changed by a PATCH (JsonUtils.DESIGNATION restores the previous value)
         call(HttpMethod.PATCH, "/api/v1/prices/fac-price-free", admin(), FullContext.ADMIN_TENANT, PRICE,
-                "[{\"op\":\"replace\",\"path\":\"/id\",\"value\":\"fac-autre\"}]");
-        assertThat(count("s_billing.price where id = 'fac-autre'")).isEqualTo("0");
+                "[{\"op\":\"replace\",\"path\":\"/id\",\"value\":\"fac-other\"}]");
+        assertThat(count("s_billing.price where id = 'fac-other'")).isEqualTo("0");
         assertThat(count("s_billing.price where id = 'fac-price-free'")).isEqualTo("1");
         assertCode(call(HttpMethod.PATCH, "/api/v1/prices/fac-price-free", admin(), FullContext.ADMIN_TENANT, PRICE,
                 "[{\"op\":\"replace\",\"path\":\"/amount/amount\",\"value\":-1}]"), 400, "PRICE_INVALID");
-        // le produit d'un prix consommé par un locataire abonné ne change pas
+        // the product of a price consumed by a subscribed tenant does not change
         assertCode(call(HttpMethod.PATCH, "/api/v1/prices/fac-price-used", admin(), FullContext.ADMIN_TENANT, PRICE,
-                "[{\"op\":\"replace\",\"path\":\"/product_reference\",\"value\":\"fac-autre\"}]"), 400, "PRICE_IN_USE");
-        // ni ne rejoint un produit déjà tarifé (CostManager indexe la grille par produit)
+                "[{\"op\":\"replace\",\"path\":\"/product_reference\",\"value\":\"fac-other\"}]"), 400, "PRICE_IN_USE");
+        // nor does it join a product already priced (CostManager indexes the price list by product)
         assertCode(call(HttpMethod.PATCH, "/api/v1/prices/fac-price-free", admin(), FullContext.ADMIN_TENANT, PRICE,
                 "[{\"op\":\"replace\",\"path\":\"/product_reference\",\"value\":\"fac-m5.large\"}]"), 400, "PRICE_INVALID");
-        // mais son MONTANT, oui
+        // but its AMOUNT, yes
         assertThat(call(HttpMethod.PATCH, "/api/v1/prices/fac-price-used", admin(), FullContext.ADMIN_TENANT, PRICE,
                 "[{\"op\":\"replace\",\"path\":\"/amount/amount\",\"value\":130}]").getStatus().value()).isEqualTo(200);
         assertThat(FullContext.queryString("select product_reference from s_billing.price where id = 'fac-price-used'")).isEqualTo("fac-m5.large");
-        assertThat(call(HttpMethod.PATCH, "/api/v1/prices/fac-inconnu", admin(), FullContext.ADMIN_TENANT, PRICE,
+        assertThat(call(HttpMethod.PATCH, "/api/v1/prices/fac-unknown", admin(), FullContext.ADMIN_TENANT, PRICE,
                 "[{\"op\":\"replace\",\"path\":\"/amount/amount\",\"value\":1}]").getStatus().value()).isEqualTo(404);
     }
 
     @Test
-    @DisplayName("POST /prices : un second prix pour un produit déjà tarifé → 400 PRICE_INVALID, rien d'écrit ; un produit nouveau → 201")
+    @DisplayName("POST /prices: a second price for an already priced product → 400 PRICE_INVALID, nothing written; a new product → 201")
     void aSecondPriceForTheSameProductIsRefused() {
         EntityExchangeResult<String> duplicate = this.client.post().uri("/api/v1/prices").accept(PRICE).contentType(PRICE)
                 .header("Authorization", "Bearer " + admin()).header("X-Tenant", FullContext.ADMIN_TENANT)
@@ -182,12 +182,12 @@ class BillingWritesContextTest extends FullContextTest {
                 .bodyValue("{\"product_type\":\"INSTANCE\",\"product_reference\":\"fac-m5.2xlarge\",\"amount\":{\"amount\":480,\"currency\":\"EUR\"}}")
                 .exchange().expectBody(String.class).returnResult();
         assertThat(created.getStatus().value()).as(created.getResponseBody()).isEqualTo(201);
-        // la ligne créée porte un UUID : on la retire par sa référence
+        // the created row carries a UUID: we remove it by its reference
         FullContext.sql("delete from s_billing.price where product_reference = 'fac-m5.2xlarge'");
     }
 
     @Test
-    @DisplayName("DELETE /prices : refusé tant qu'un locataire abonné consomme le produit, accepté une fois l'abonnement résilié ; libre : supprimé")
+    @DisplayName("DELETE /prices: refused while a subscribed tenant consumes the product, accepted once the subscription is cancelled; free: deleted")
     void aPriceInUseIsNotDeleted() {
         assertCode(call(HttpMethod.DELETE, "/api/v1/prices/fac-price-used", admin(), FullContext.ADMIN_TENANT, PRICE, null), 400, "PRICE_IN_USE");
         assertThat(count("s_billing.price where id = 'fac-price-used'")).isEqualTo("1");
@@ -196,9 +196,9 @@ class BillingWritesContextTest extends FullContextTest {
                 .isEqualTo(202);
         assertThat(count("s_billing.price where id = 'fac-price-free'")).isEqualTo("0");
         assertThat(call(HttpMethod.DELETE, "/api/v1/prices/fac-price-free", admin(), FullContext.ADMIN_TENANT, PRICE, null).getStatus().value())
-                .as("une seconde fois").isEqualTo(404);
+                .as("a second time").isEqualTo(404);
 
-        // l'abonnement de A résilié, par la route elle-même : le prix n'est plus en usage
+        // A's subscription terminated, through the route itself: the price is no longer in use
         EntityExchangeResult<String> cancelled = call(HttpMethod.PATCH, "/api/v1/subscriptions/fac-sub-a", admin(), A, SUBSCRIPTION,
                 "[{\"op\":\"add\",\"path\":\"/status\",\"value\":\"CANCELLED\"}]");
         assertThat(cancelled.getStatus().value()).as(cancelled.getResponseBody()).isEqualTo(200);
@@ -208,44 +208,44 @@ class BillingWritesContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("DELETE /invoices : une facture émise ne se supprime jamais (ADR 0038) — payée → 400, impayée → 400 INVOICE_ISSUED, gardées ; d'un autre locataire → 404")
+    @DisplayName("DELETE /invoices: an issued invoice is never deleted (ADR 0038) — paid → 400, unpaid → 400 INVOICE_ISSUED, kept; of another tenant → 404")
     void aPaidInvoiceIsNeverDeleted() {
         assertCode(call(HttpMethod.DELETE, "/api/v1/invoices/fac-inv-paid", admin(), A, INVOICE, null), 400, "INVOICE_ALREADY_PAID");
         assertThat(count("s_billing.invoice where id = 'fac-inv-paid'")).isEqualTo("1");
         assertThat(count("s_billing.invoice_item where invoice_id = 'fac-inv-paid'")).isEqualTo("1");
 
-        // L01 vague 2 (2026-10-11) : une impayée ne part plus non plus — elle s'annule par un avoir.
+        // L01 wave 2 (2026-10-11): an unpaid one is no longer removed either — it is canceled by a credit note.
         assertCode(call(HttpMethod.DELETE, "/api/v1/invoices/fac-inv-unpaid", admin(), A, INVOICE, null), 400, "INVOICE_ISSUED");
         assertThat(count("s_billing.invoice where id = 'fac-inv-unpaid'")).isEqualTo("1");
-        assertThat(count("s_billing.invoice_item where invoice_id = 'fac-inv-unpaid'")).as("ses lignes").isEqualTo("1");
+        assertThat(count("s_billing.invoice_item where invoice_id = 'fac-inv-unpaid'")).as("its lines").isEqualTo("1");
 
-        // la facture de B, demandée dans le locataire A : introuvable, et intacte
+        // B's invoice, requested in tenant A: not found, and intact
         assertThat(call(HttpMethod.DELETE, "/api/v1/invoices/fac-inv-b", admin(), A, INVOICE, null).getStatus().value()).isEqualTo(404);
         assertThat(count("s_billing.invoice where id = 'fac-inv-b'")).isEqualTo("1");
     }
 
     @Test
-    @DisplayName("PATCH /subscriptions : contact et société écrits (contact en JSON), updated posé ; courriel retiré : 400 ; identifiant immuable ; inconnu ou d'un autre locataire : 404")
+    @DisplayName("PATCH /subscriptions: contact and company written (contact as JSON), updated set; email removed: 400; identifier immutable; unknown or of another tenant: 404")
     void thePlatformPatchesASubscription() {
         EntityExchangeResult<String> ok = call(HttpMethod.PATCH, "/api/v1/subscriptions/fac-sub-a", admin(), A, SUBSCRIPTION,
-                "[{\"op\":\"replace\",\"path\":\"/contact/email\",\"value\":\"compta@energie.test\"},"
+                "[{\"op\":\"replace\",\"path\":\"/contact/email\",\"value\":\"accounting@energie.test\"},"
                         + "{\"op\":\"replace\",\"path\":\"/company/name\",\"value\":\"Energie SAS\"}]");
         assertThat(ok.getStatus().value()).as(ok.getResponseBody()).isEqualTo(200);
         assertThat(FullContext.queryString("select contact::jsonb ->> 'email' from s_billing.subscription where id = 'fac-sub-a'"))
-                .isEqualTo("compta@energie.test");
+                .isEqualTo("accounting@energie.test");
         assertThat(FullContext.queryString("select contact::jsonb ->> 'first_name' from s_billing.subscription where id = 'fac-sub-a'"))
-                .as("le reste du contact est gardé").isEqualTo("Alice");
+                .as("the rest of the contact is kept").isEqualTo("Alice");
         assertThat(FullContext.queryString("select company::jsonb ->> 'name' from s_billing.subscription where id = 'fac-sub-a'"))
                 .isEqualTo("Energie SAS");
 
         call(HttpMethod.PATCH, "/api/v1/subscriptions/fac-sub-a", admin(), A, SUBSCRIPTION,
-                "[{\"op\":\"replace\",\"path\":\"/id\",\"value\":\"fac-autre\"}]");
-        assertThat(count("s_billing.subscription where id = 'fac-autre'")).as("l'identifiant ne se change pas").isEqualTo("0");
+                "[{\"op\":\"replace\",\"path\":\"/id\",\"value\":\"fac-other\"}]");
+        assertThat(count("s_billing.subscription where id = 'fac-other'")).as("the identifier cannot be changed").isEqualTo("0");
         assertCode(call(HttpMethod.PATCH, "/api/v1/subscriptions/fac-sub-a", admin(), A, SUBSCRIPTION,
                 "[{\"op\":\"remove\",\"path\":\"/contact/email\"}]"), 400, "SUBSCRIPTION_INVALID");
-        assertThat(call(HttpMethod.PATCH, "/api/v1/subscriptions/fac-inconnu", admin(), A, SUBSCRIPTION,
+        assertThat(call(HttpMethod.PATCH, "/api/v1/subscriptions/fac-unknown", admin(), A, SUBSCRIPTION,
                 "[{\"op\":\"replace\",\"path\":\"/contact/email\",\"value\":\"x@graal.test\"}]").getStatus().value()).isEqualTo(404);
-        // l'abonnement de A demandé dans B : introuvable
+        // A's subscription requested in B: not found
         assertThat(call(HttpMethod.PATCH, "/api/v1/subscriptions/fac-sub-a", admin(), B, SUBSCRIPTION,
                 "[{\"op\":\"replace\",\"path\":\"/contact/email\",\"value\":\"x@graal.test\"}]").getStatus().value()).isEqualTo(404);
     }

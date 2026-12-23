@@ -27,41 +27,54 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * ADR 0129 (2026-12-17) : la LIAISON AUTOMATIQUE, par adresse électronique, des comptes existants d'un realm de
- * locataire au premier passage par un fournisseur d'identité DÉCLARÉ PAR L'EXPLOITANT
+ * ADR 0129 (2026-12-17): the AUTOMATIC LINKING, by email address, of the existing accounts of a
+ * tenant realm on the first sign-in through an identity provider DECLARED BY THE OPERATOR
  * ({@code api.declaredIdentityProviders}, {@code linkExistingAccountsByEmail: true}).
  *
- * <p>Sans elle, un compte local qui porte déjà l'adresse d'un utilisateur du SSO voit, à sa première connexion par ce
- * SSO, l'étape « ce compte existe déjà, le lier ? » de Keycloak (flux {@code first broker login}, adresse non tenue
- * pour vérifiée). Avec elle :</p>
+ * <p>Without it, a local account that already has the address of an SSO user sees, on their first login through
+ * that
+ * SSO, Keycloak's "this account already exists, link it?" step ({@code first broker login} flow, address not
+ * considered verified). With it:</p>
  * <ul>
- *   <li>le fournisseur porte {@code trustEmail: true} (l'adresse du SSO est tenue pour vérifiée) et
- *       {@code firstBrokerLoginFlowAlias} = {@value #FLOW} ;</li>
- *   <li>{@value #FLOW} : {@code idp-create-user-if-unique} (ALTERNATIVE — aucun compte de même adresse : création ;
- *       sinon il note le compte existant et passe la main) PUIS {@code idp-auto-link} (ALTERNATIVE — ce compte est
- *       relié SANS revue de profil, sans formulaire, sans courriel de confirmation). C'est la recette de la
- *       documentation de Keycloak. {@code idp-detect-existing-broker-user} n'y a PAS sa place : derrière
- *       {@code idp-create-user-if-unique}, il trouve le compte déjà noté, rend « tenté », et une exécution REQUIRED
- *       tentée fait échouer la connexion (« Invalid username or password », mesuré sur Keycloak 26.7.4) ;</li>
- *   <li>un mappeur {@value #USERNAME_MAPPER} ({@code oidc-username-idp-mapper}, {@code ${CLAIM.email}}) : le nom
- *       d'utilisateur importé EST l'adresse. Keycloak cherche le compte existant par adresse PUIS par nom
- *       d'utilisateur ; sans ce mappeur, un {@code preferred_username} du SSO égal au nom d'un compte local d'une
- *       AUTRE adresse le relierait. Avec lui, les deux recherches portent sur l'adresse.</li>
+ *   <li>the provider carries {@code trustEmail: true} (the SSO address is considered verified) and
+ *       {@code firstBrokerLoginFlowAlias} = {@value #FLOW};</li>
+ *   <li>{@value #FLOW}: {@code idp-create-user-if-unique} (ALTERNATIVE — no account with the same address:
+ *   creation;
+ *       otherwise it notes the existing account and hands over) THEN {@code idp-auto-link} (ALTERNATIVE — that
+ *       account
+ *       is linked WITHOUT a profile review, without a form, without a confirmation email). This is the recipe of
+ *       the
+ *       Keycloak documentation. {@code idp-detect-existing-broker-user} does NOT belong there: behind
+ *       {@code idp-create-user-if-unique}, it finds the account already noted, returns "attempted", and an
+ *       attempted
+ *       REQUIRED execution makes the login fail ("Invalid username or password", measured on Keycloak
+ *       26.7.4);</li>
+ *   <li>a {@value #USERNAME_MAPPER} mapper ({@code oidc-username-idp-mapper}, {@code ${CLAIM.email}}): the
+ *   imported
+ *       user name IS the address. Keycloak looks up the existing account by address THEN by user
+ *       name; without this mapper, a {@code preferred_username} of the SSO equal to the name of a local account
+ *       with
+ *       ANOTHER address would link it. With it, both lookups are on the address.</li>
  * </ul>
  *
- * <p><strong>Ce n'est sûr QUE parce que le fournisseur est déclaré dans git par l'exploitant</strong> (revue et
- * fusion humaines du chart) <strong>et que ses adresses sont vérifiées en amont</strong> (le SSO de Diametral, adossé à
- * Entra). Sur un fournisseur quelconque, c'est une prise de compte : qui contrôle une adresse chez l'IdP — ou un IdP
- * qui n'en vérifie aucune — entre dans le compte local de même adresse, administrateur du locataire compris. D'où :
- * rien de cela n'est atteignable par l'API publique ({@code POST/PATCH /api/v1/identity-providers}) —
- * {@link KeycloakFederation#identityProvider} pose toujours {@code trustEmail: false} et
- * {@code first broker login}, aucune clé de {@code metadata} ne le demande, et le port d'entrée du domaine n'expose
- * pas cette convergence. Un PATCH par l'API d'un fournisseur déclaré retire donc la liaison jusqu'au tour suivant de
- * la réconciliation (le sens sûr).</p>
+ * <p><strong>This is safe ONLY because the provider is declared in git by the operator</strong> (human review
+ * and
+ * merge of the chart) <strong>and its addresses are verified upstream</strong> (Diametral's SSO, backed by
+ * Entra). On an arbitrary provider, it is an account takeover: whoever controls an address at the IdP — or an
+ * IdP
+ * that verifies none — enters the local account with the same address, tenant administrator included. Hence:
+ * none of this is reachable through the public API ({@code POST/PATCH /api/v1/identity-providers}) —
+ * {@link KeycloakFederation#identityProvider} always sets {@code trustEmail: false} and
+ * {@code first broker login}, no {@code metadata} key asks for it, and the domain's inbound port does not expose
+ * this convergence. A PATCH through the API of a declared provider therefore removes the linking until the next
+ * round
+ * of the reconciliation (the safe direction).</p>
  *
- * <p>Convergence : un fournisseur du realm qui porte {@value #FLOW} sans être dans l'ensemble déclaré (entrée retirée
- * ou passée à {@code false}) revient à {@code first broker login} et {@code trustEmail: false}. Rien d'autre n'est
- * touché, rien n'est supprimé (ni fournisseur, ni flux, ni mappeur). Rien n'est écrit quand le realm est conforme.</p>
+ * <p>Convergence: a realm provider that carries {@value #FLOW} without being in the declared set (entry removed
+ * or switched to {@code false}) goes back to {@code first broker login} and {@code trustEmail: false}. Nothing
+ * else is
+ * touched, nothing is deleted (neither provider, nor flow, nor mapper). Nothing is written when the realm
+ * conforms.</p>
  */
 @Slf4j
 public final class KeycloakTrustedBrokerLogin {
@@ -79,9 +92,10 @@ public final class KeycloakTrustedBrokerLogin {
     }
 
     /**
-     * Un tour sur le realm : les fournisseurs {@code linked} (alias = id graal) relient les comptes existants par
-     * adresse ; si {@code revokeOthers}, tout AUTRE fournisseur qui porte {@value #FLOW} est rendu au flux par défaut.
-     * Rend les changements faits (vide : rien écrit).
+     * A round on the realm: the {@code linked} providers (alias = graal id) link existing accounts by
+     * address; if {@code revokeOthers}, any OTHER provider that carries {@value #FLOW} is returned to the default
+     * flow.
+     * Returns the changes made (empty: nothing written).
      */
     static List<String> converge(RealmResource realm, Set<String> linked, boolean revokeOthers) {
         List<String> changes = new ArrayList<>();
@@ -90,7 +104,7 @@ public final class KeycloakTrustedBrokerLogin {
         for (String alias : linked) {
             Optional<IdentityProviderRepresentation> found = providers.stream().filter(p -> alias.equals(p.getAlias())).findFirst();
             if (found.isEmpty()) {
-                log.warn("fournisseur d'identité {} absent du realm {} : liaison par adresse non posée", alias, realm.toRepresentation().getRealm());
+                log.warn("identity provider {} missing from realm {}: address-based linking not set", alias, realm.toRepresentation().getRealm());
                 continue;
             }
             if (!flowChecked) {
@@ -104,7 +118,7 @@ public final class KeycloakTrustedBrokerLogin {
                 full.setTrustEmail(true);
                 full.setFirstBrokerLoginFlowAlias(FLOW);
                 resource.update(full);
-                changes.add("fournisseur " + alias + " : trustEmail, premier passage par " + FLOW);
+                changes.add("provider " + alias + ": trustEmail, first broker login through " + FLOW);
             }
             if (IdentityProviderTypes.isOidc(idp.getProviderId())) {
                 ensureUsernameMapper(resource, alias).ifPresent(changes::add);
@@ -120,34 +134,34 @@ public final class KeycloakTrustedBrokerLogin {
                 full.setTrustEmail(false);
                 full.setFirstBrokerLoginFlowAlias(DEFAULT_FLOW);
                 resource.update(full);
-                changes.add("fournisseur " + idp.getAlias() + " : liaison par adresse RETIRÉE (non déclarée), " + DEFAULT_FLOW);
+                changes.add("provider " + idp.getAlias() + ": address-based linking REMOVED (not declared), " + DEFAULT_FLOW);
             }
         }
         return changes;
     }
 
-    /** Crée {@value #FLOW} s'il manque, complète ses exécutions et leurs exigences. Rend les changements faits. */
+    /** Creates {@value #FLOW} if missing, completes its executions and their requirements. Returns the changes made. */
     static List<String> ensureFlow(AuthenticationManagementResource flows) {
         List<String> changes = new ArrayList<>();
         boolean exists = flows.getFlows().stream().anyMatch(f -> FLOW.equals(f.getAlias()));
         if (!exists) {
             AuthenticationFlowRepresentation top = new AuthenticationFlowRepresentation();
             top.setAlias(FLOW);
-            top.setDescription("graal (ADR 0129) : premier passage par un fournisseur DÉCLARÉ PAR L'EXPLOITANT — création, "
-                    + "ou liaison automatique du compte existant de même adresse");
+            top.setDescription("graal (ADR 0129): first login through a provider DECLARED BY THE OPERATOR — creation, "
+                    + "or automatic linking of the existing account with the same address");
             top.setProviderId("basic-flow");
             top.setTopLevel(true);
             top.setBuiltIn(false);
             try (Response created = flows.createFlow(top)) {
                 if (created.getStatus() / 100 != 2) {
-                    throw new IllegalStateException("flux " + FLOW + " non créé : " + created.getStatus());
+                    throw new IllegalStateException("flow " + FLOW + " not created: " + created.getStatus());
                 }
             }
-            changes.add("flux " + FLOW + " créé");
+            changes.add("flow " + FLOW + " created");
         }
         List<AuthenticationExecutionInfoRepresentation> executions = executions(flows, FLOW);
         boolean added = false;
-        // Dans l'ordre : la création si unique AVANT la liaison (qui lit le compte existant qu'elle a noté).
+        // In order: creation if unique BEFORE linking (which reads the existing account that the former noted).
         for (String provider : List.of(CREATE_IF_UNIQUE, AUTO_LINK)) {
             if (executions.stream().noneMatch(e -> e.getLevel() == 0 && provider.equals(e.getProviderId()))) {
                 flows.addExecution(FLOW, Map.of("provider", provider));
@@ -157,10 +171,10 @@ public final class KeycloakTrustedBrokerLogin {
         if (added) {
             executions = executions(flows, FLOW);
             if (exists) {
-                changes.add("flux " + FLOW + " : exécutions complétées");
+                changes.add("flow " + FLOW + ": executions completed");
             }
         }
-        // Une exécution ajoutée naît DISABLED : les exigences sont posées (ou rétablies) ici.
+        // An added execution is born DISABLED: the requirements are set (or restored) here.
         for (AuthenticationExecutionInfoRepresentation execution : executions) {
             boolean ours = execution.getLevel() == 0
                     && (CREATE_IF_UNIQUE.equals(execution.getProviderId()) || AUTO_LINK.equals(execution.getProviderId()));
@@ -168,7 +182,7 @@ public final class KeycloakTrustedBrokerLogin {
                 execution.setRequirement(ALTERNATIVE);
                 flows.updateExecutions(FLOW, execution);
                 if (exists && !added) {
-                    changes.add("flux " + FLOW + " : " + label(execution) + " → " + ALTERNATIVE);
+                    changes.add("flow " + FLOW + ": " + label(execution) + " → " + ALTERNATIVE);
                 }
             }
         }
@@ -188,7 +202,7 @@ public final class KeycloakTrustedBrokerLogin {
         }
     }
 
-    /** Le nom d'utilisateur importé = l'adresse (voir la classe). Rend le changement fait, vide si conforme. */
+    /** The imported user name = the address (see the class). Returns the change made, empty if it conforms. */
     private static Optional<String> ensureUsernameMapper(IdentityProviderResource resource, String alias) {
         List<IdentityProviderMapperRepresentation> mappers = resource.getMappers();
         Optional<IdentityProviderMapperRepresentation> existing = mappers == null ? Optional.empty()
@@ -201,10 +215,10 @@ public final class KeycloakTrustedBrokerLogin {
             mapper.setConfig(new HashMap<>(USERNAME_MAPPER_CONFIG));
             try (Response created = resource.addMapper(mapper)) {
                 if (created.getStatus() / 100 != 2) {
-                    throw new IllegalStateException("mappeur " + USERNAME_MAPPER + " non créé : " + created.getStatus());
+                    throw new IllegalStateException("mapper " + USERNAME_MAPPER + " not created: " + created.getStatus());
                 }
             }
-            return Optional.of("fournisseur " + alias + " : mappeur " + USERNAME_MAPPER + " créé");
+            return Optional.of("provider " + alias + ": mapper " + USERNAME_MAPPER + " created");
         }
         IdentityProviderMapperRepresentation mapper = existing.get();
         Map<String, String> config = new HashMap<>(mapper.getConfig() == null ? Map.of() : mapper.getConfig());
@@ -217,6 +231,6 @@ public final class KeycloakTrustedBrokerLogin {
         mapper.setIdentityProviderMapper(USERNAME_MAPPER_TYPE);
         mapper.setConfig(config);
         resource.update(mapper.getId(), mapper);
-        return Optional.of("fournisseur " + alias + " : mappeur " + USERNAME_MAPPER + " rétabli");
+        return Optional.of("provider " + alias + ": mapper " + USERNAME_MAPPER + " restored");
     }
 }

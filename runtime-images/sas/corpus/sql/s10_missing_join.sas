@@ -2,7 +2,7 @@
    exit: 0
    tables: WORK.MJ
 */
-/* en SQL SAS, deux valeurs manquantes sont égales, y compris dans une jointure */
+/* in SAS SQL, two missing values are equal, including in a join */
 data a; input k v; datalines;
 1 10
 . 20

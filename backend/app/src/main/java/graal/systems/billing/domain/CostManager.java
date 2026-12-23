@@ -43,7 +43,7 @@ public class CostManager implements CostManagerInputPort {
     private final UsageRepositoryAdapter usageRepositoryAdapter;
     private final InstantFactory instantFactory;
     private final graal.systems.security.rbac.RbacService rbacService;
-    /** ADR 0089 (chantier 4) : tailles des types d'instance et consommation mesurée, lues dans {@code system}. */
+    /** ADR 0089 (workstream 4): sizes of the instance types and measured consumption, read in {@code system}. */
     private final graal.systems.billing.adapter.ResourceMeasureAdapter resourceMeasureAdapter;
 
     @Autowired
@@ -58,9 +58,9 @@ public class CostManager implements CostManagerInputPort {
     }
 
     /**
-     * Les coûts agrègent les usages : même règle de lecture (BillingReads) — le locataire entier pour
-     * /tenant/admin, une ressource pour qui peut la lire. Les appels internes (BillingBridges#findCumulativeCosts)
-     * passent, comme l'administrateur de la plateforme.
+     * Costs aggregate usage: same read rule (BillingReads) — the whole tenant for
+     * /tenant/admin, a resource for whoever can read it. Internal calls (BillingBridges#findCumulativeCosts)
+     * pass, like the platform administrator.
      */
     private Mono<CostStats> costsFor(Tenant tenant, Map<String, String> dimensions, Instant from, Instant to) {
         return this.rbacService.doIfAnyPermissions(tenant, BillingReads.readersOf(tenant, dimensions),
@@ -77,8 +77,8 @@ public class CostManager implements CostManagerInputPort {
 
     @Override
     public Mono<Estimation> getEstimation(Tenant tenant, Estimation estimation) {
-        // Sans demande, l'estimation n'a rien à calculer : 400 nommé (avant : IndexOutOfBounds, 500 —
-        // balayage des écritures, 2026-10-03).
+        // Without a request, the estimate has nothing to compute: explicit 400 (before: IndexOutOfBounds, 500 —
+        // sweep of the writes, 2026-10-03).
         if (estimation.getRequests() == null || estimation.getRequests().isEmpty()) {
             return Mono.error(graal.systems.core.SharedErrorCodes.MISSING_PARAMETER.wrapAsException("requests"));
         }
@@ -132,11 +132,11 @@ public class CostManager implements CostManagerInputPort {
                         case INSTANCE ->
                             // Price for instance are stored in month, and billed by minute
                                 price.getAmount().divide(BigDecimal.valueOf(Constants.MINUTES_IN_MONTH));
-                        // Trafic sortant et journaux : au Go
+                        // Egress traffic and logs: per GB
                         case EGRESS, LOGS -> price.getAmount();
-                        // 2026-10-26 : comme InvoiceManager.items — le support se facture à son prix unitaire.
-                        // Avant : `default -> IllegalStateException`, et GET /costs rendait 500 dès qu'un usage
-                        // SUPPORT tarifé existait dans la fenêtre (la facture, elle, le comptait).
+                        // 2026-10-26: like InvoiceManager.items — support is billed at its unit price.
+                        // Before: `default -> IllegalStateException`, and GET /costs returned 500 as soon as a priced
+                        // SUPPORT usage existed in the window (the invoice, for its part, counted it).
                         case SUPPORT -> price.getAmount();
                     };
 
@@ -175,7 +175,7 @@ public class CostManager implements CostManagerInputPort {
                         sums1.addAll(sums2);
                     });
             stats.setCumulative(cumulative);
-            // F8.12 (2026-10-10) : le total par type de produit (INSTANCE, EGRESS, LOGS) — c'etait un TODO.
+            // F8.12 (2026-10-10): the total per product type (INSTANCE, EGRESS, LOGS) — this was a TODO.
             stats.setByType(byType);
 
             // Compute projection
@@ -202,13 +202,13 @@ public class CostManager implements CostManagerInputPort {
     }
 
     /**
-     * F8.12 (2026-10-10) : le cout de CHAQUE projet du locataire sur la fenetre, du plus cher au moins
-     * cher, plus une ligne sans projet s'il y a de l'usage non rattache. Vue du locataire entier :
-     * {@code /tenant/admin} (comme {@code GET /costs} sans dimension).
+     * F8.12 (2026-10-10): the cost of EACH of the tenant's projects over the window, from most to least
+     * expensive, plus a line without a project if there is unattached usage. View of the whole tenant:
+     * {@code /tenant/admin} (like {@code GET /costs} without a dimension).
      *
-     * <p>ADR 0089, chantier 4 : chaque ligne porte aussi son taux d'utilisation ({@link ResourceUtilization}). Il ne
-     * fait jamais échouer les coûts : une mesure indisponible (relevé coupé, catalogue illisible) laisse les champs
-     * absents, journalisé en WARN.</p>
+     * <p>ADR 0089, workstream 4: each line also carries its utilization rate ({@link ResourceUtilization}). It never
+     * makes the costs fail: an unavailable measurement (readings turned off, unreadable catalog) leaves the fields
+     * absent, logged at WARN.</p>
      */
     @Override
     public Flux<graal.systems.billing.ProjectCost> getCostsByProject(Tenant tenant, Instant from, Instant to) {
@@ -246,7 +246,7 @@ public class CostManager implements CostManagerInputPort {
                 })));
     }
 
-    /** Le taux d'utilisation de chaque projet ({@code null} = sans projet) ; vide si la mesure est indisponible. */
+    /** The utilization rate of each project ({@code null} = no project); empty if the measurement is unavailable. */
     private Mono<Map<String, ResourceUtilization.Utilization>> utilizationByProject(Tenant tenant, Instant from, Instant to) {
         return this.usageRepositoryAdapter.findInstanceUsageLines(tenant.getId(), from, to).collectList()
                 .flatMap(lines -> lines.isEmpty() ? Mono.just(new HashMap<String, ResourceUtilization.Utilization>())
@@ -258,8 +258,8 @@ public class CostManager implements CostManagerInputPort {
                             return measured.map(plan::result);
                         }))
                 .onErrorResume(e -> {
-                    log.warn("Taux d'utilisation indisponible pour {} : {}", tenant.getId(), e.toString());
-                    // HashMap, pas Map.of() : la clé du projet « sans projet » est null.
+                    log.warn("Utilization rate unavailable for {}: {}", tenant.getId(), e.toString());
+                    // HashMap, not Map.of(): the key of the "no project" entry is null.
                     return Mono.just(new HashMap<>());
                 });
     }
@@ -286,8 +286,8 @@ public class CostManager implements CostManagerInputPort {
 
     @Override
     public Mono<CostStats> getCostsForWorkflowRun(Tenant tenant, String workflow, String workflowRun, Instant from, Instant to) {
-        // 2026-10-26 : l'usage d'un run d'étape porte workflow_run_id (EventManager/RunUsage) ; `run_id` y est
-        // celui du run de JOB de l'étape — filtrer sur run_id = le run de workflow ne trouvait jamais rien.
+        // 2026-10-26: the usage of a step run carries workflow_run_id (EventManager/RunUsage); its `run_id` is
+        // that of the step's JOB run — filtering on run_id = the workflow run never found anything.
         return costsFor(tenant, Map.of("workflow_id", workflow, "workflow_run_id", workflowRun), from, to);
     }
 }

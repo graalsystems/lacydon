@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Media types propriétaires du contrat : `application/vnd.graal.systems.v1.<ressource>+json`.
- * Les valeurs viennent de `backend/protocol/src/main/resources/merged.yaml` — elles ne
- * s'inventent pas : `test/contract.test.ts` vérifie chacune contre l'opération correspondante.
+ * Vendor media types of the contract: `application/vnd.graal.systems.v1.<resource>+json`.
+ * The values come from `backend/protocol/src/main/resources/merged.yaml` — they are not
+ * made up: `test/contract.test.ts` checks each one against the matching operation.
  */
 export const MEDIA = {
   project: 'application/vnd.graal.systems.v1.project+json',
   job: 'application/vnd.graal.systems.v1.job+json',
-  // ADR 0105, lot H5 : le rapport d'un import Oozie.
+  // ADR 0105, lot H5: the report of an Oozie import.
   oozieimport: 'application/vnd.graal.systems.v1.oozieimport+json',
   jobrun: 'application/vnd.graal.systems.v1.jobrun+json',
   log: 'application/vnd.graal.systems.v1.log+json',
@@ -51,11 +51,11 @@ export const MEDIA = {
   usage: 'application/vnd.graal.systems.v1.usage+json',
   auditlog: 'application/vnd.graal.systems.v1.auditlog+json',
   auditaction: 'application/vnd.graal.systems.v1.auditaction+json',
-  // Lot L01 — facturation.
+  // Lot L01 — billing.
   invoice: 'application/vnd.graal.systems.v1.invoice+json',
   transaction: 'application/vnd.graal.systems.v1.transaction+json',
   paymentmethod: 'application/vnd.graal.systems.v1.paymentmethod+json',
-  // Lot L07 (2026-10-10) : connexions de données, lignage, qualité, aperçu par étape.
+  // Lot L07 (2026-10-10): data connections, lineage, quality, per-step preview.
   connection: 'application/vnd.graal.systems.v1.connection+json',
   connectionTest: 'application/vnd.graal.systems.v1.connection-test+json',
   connectionInspection: 'application/vnd.graal.systems.v1.connection-inspection+json',
@@ -64,27 +64,27 @@ export const MEDIA = {
   preview: 'application/vnd.graal.systems.v1.preview+json',
   // ADR 0085 (lot E5, 2026-10-19) : devices edge, en lecture.
   device: 'application/vnd.graal.systems.v1.device+json',
-  // Couche de gouvernance du catalogue (contrat 929e8437, 2026-10-19).
+  // Catalog governance layer (contract 929e8437, 2026-10-19).
   catalogsync: 'application/vnd.graal.systems.v1.catalogsync+json',
   tablesnapshot: 'application/vnd.graal.systems.v1.tablesnapshot+json',
   tablestatistics: 'application/vnd.graal.systems.v1.tablestatistics+json',
   tablepreview: 'application/vnd.graal.systems.v1.tablepreview+json',
   tablefacets: 'application/vnd.graal.systems.v1.tablefacets+json',
   glossaryterm: 'application/vnd.graal.systems.v1.glossaryterm+json',
-  // ADR 0114, lot K2 (2026-11-25) : realms et identités Kerberos, en lecture.
+  // ADR 0114, lot K2 (2026-11-25): Kerberos realms and identities, read-only.
   kerberosRealm: 'application/vnd.graal.systems.v1.kerberos-realm+json',
   kerberosIdentity: 'application/vnd.graal.systems.v1.kerberos-identity+json',
   error: 'application/vnd.graal.systems.v1.error+json',
 } as const;
 
 /**
- * `application/json` tout court : le média des opérations d'orchestration (backfills, tentatives
- * d'étape, déclencheurs — lot du 2026-10-10). Leur routeur (`OrchestrationRestApiConfig`) n'a aucun
- * prédicat de média et le contrat ne déclare que ce type : les outils le posent EXPLICITEMENT en
- * `Accept` comme en `Content-Type`, plutôt que le `application/*+json` par défaut du mutator.
- * `test/contract.test.ts` vérifie que le contrat n'en déclare pas d'autre pour ces opérations.
+ * Plain `application/json`: the media type of orchestration operations (backfills, step
+ * attempts, triggers — lot of 2026-10-10). Their router (`OrchestrationRestApiConfig`) has no
+ * media predicate and the contract declares only this type: the tools set it EXPLICITLY in
+ * `Accept` as in `Content-Type`, rather than the mutator's default `application/*+json`.
+ * `test/contract.test.ts` checks that the contract declares no other one for these operations.
  */
 export const JSON_MEDIA = 'application/json';
 
-/** Les éditions passent en JSON Patch RFC 6902 (règle 5 de `web/CLAUDE.md`), jamais en PUT. */
+/** Edits go as RFC 6902 JSON Patch (rule 5 of `web/CLAUDE.md`), never as PUT. */
 export const JSON_PATCH = 'application/json-patch+json;charset=UTF-8';

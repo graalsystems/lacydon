@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Point d'entrée FastAPI du moteur low-code.
+"""FastAPI entry point of the low-code engine.
 
-Le service est **interne** (jamais exposé publiquement, proxifié par graal-api) et
-**sans état** : il reçoit un DAG et rend du code. Aucune base de données, aucune
-migration, aucun secret — voir `docs/adr/0009-lowcode-service-sans-etat.md`.
+The service is **internal** (never exposed publicly, proxied by graal-api) and
+**stateless**: it receives a DAG and returns code. No database, no
+migration, no secret; see `docs/adr/0009-lowcode-stateless-service.md`.
 """
 
 import logging
@@ -41,13 +41,13 @@ tags_metadata = [
     },
 ]
 
-# Logs config : LOG_FORMAT=plain (défaut, logging.conf) ou json (une ligne JSON, trace_id compris).
+# Logs config: LOG_FORMAT=plain (default, logging.conf) or json (one JSON line, trace_id included).
 configure_logging()
 
-# Préfixe de montage. Vide par défaut : le service répond sur `/`.
-# Sert uniquement à absorber un préfixe ajouté par un proxy amont (par exemple
-# `/api/v1`) SANS toucher au code des routes. Voir IMPORT.md, « conventions
-# d'appel » : tant que le backend n'a pas tranché, ce réglage reste vide.
+# Mount prefix. Empty by default: the service answers on `/`.
+# Only used to absorb a prefix added by an upstream proxy (for instance
+# `/api/v1`) WITHOUT touching the route code. See IMPORT.md, "calling
+# conventions": until the backend has decided, this setting stays empty.
 ROOT_PATH = os.getenv("LOWCODE_ROOT_PATH", "")
 
 
@@ -79,8 +79,8 @@ app.add_middleware(
     optional_metrics=[request_body_size, response_body_size],
 )
 
-# Le trace_id de la requête de graal-api (traceparent) sur chaque ligne de journal, accès compris.
-# Ajouté APRÈS Prometheus : Starlette place le dernier middleware ajouté le plus à l'extérieur.
+# The trace_id of the graal-api request (traceparent) on every log line, access included.
+# Added AFTER Prometheus: Starlette places the last added middleware outermost.
 app.add_middleware(TraceContextMiddleware)
 
 # Filter out /metrics and /health

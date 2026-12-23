@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PROC MEANS et PROC SUMMARY : statistiques descriptives, CLASS (toutes les combinaisons et _TYPE_,
-ou NWAY), BY, FREQ, OUTPUT OUT= (stat=, stat(var)=, AUTONAME). Centiles selon la définition 5 de SAS
-(la définition par défaut), écart-type d'échantillon (VARDEF=DF)."""
+"""PROC MEANS and PROC SUMMARY: descriptive statistics, CLASS (all combinations and _TYPE_,
+or NWAY), BY, FREQ, OUTPUT OUT= (stat=, stat(var)=, AUTONAME). Percentiles per SAS definition 5
+(the default definition), sample standard deviation (VARDEF=DF)."""
 
 import itertools
 import math
@@ -37,7 +37,7 @@ def canon(stat):
 
 
 def pctl(xs, p):
-    """Définition 5 de SAS (PCTLDEF=5)."""
+    """SAS definition 5 (PCTLDEF=5)."""
     n = len(xs)
     if n == 0:
         return V.MISSING
@@ -129,7 +129,7 @@ def compute(stat, vals, nmiss, freq_total):
         m4 = math.fsum(((x - mean) / sd) ** 4 for x in xs)
         return (n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) * m4
                 - 3 * (n - 1) ** 2 / ((n - 2) * (n - 3)))
-    raise Unsupported(f"La statistique {stat}")
+    raise Unsupported(f"The {stat} statistic")
 
 
 class ProcMeans(Proc):
@@ -144,7 +144,7 @@ class ProcMeans(Proc):
     def execute(self):
         for k in ("WEIGHT", "TYPES", "WAYS", "ID"):
             if self.stmt(k):
-                raise Unsupported(f"L'instruction {k} de PROC {self.name}", self.line)
+                raise Unsupported(f"The {k} statement of PROC {self.name}", self.line)
         if str(self.values.get("VARDEF", "DF")).upper() != "DF":
             raise Unsupported(f"PROC {self.name} VARDEF={self.values['VARDEF']}", self.line)
         if "PCTLDEF" in self.values and int(self.values["PCTLDEF"]) != 5:
@@ -172,7 +172,7 @@ class ProcMeans(Proc):
                                                     and c.key not in bynames and c.key not in clsnames])
         for v in varnames:
             if t.col(v).is_char:
-                raise SasError(f"La variable {v} de VAR est caractère ; PROC {self.name} n'analyse que des numériques.",
+                raise SasError(f"Variable {v} in VAR is character; PROC {self.name} only analyzes numerics.",
                                self.line)
         freq_var = None
         for _, lx, line, _ in self.stmt("FREQ"):
@@ -192,7 +192,7 @@ class ProcMeans(Proc):
             if by:
                 listing.append("")
                 listing.append(by_line(by, key))
-            # impression : la combinaison complète seulement
+            # printing: the full combination only
             full = (1 << len(classes)) - 1
             if self.prints():
                 rows = []
@@ -214,7 +214,7 @@ class ProcMeans(Proc):
                             r.append(self._fmt_stat(compute(s, vals, nm, nobs), s, maxdec))
                         rows.append(r)
                         first = False
-                title = f"Procédure {self.name.capitalize()}"
+                title = f"Procedure {self.name.capitalize()}"
                 listing.extend(render_table(headers, rows, aligns))
             for oi, (dsref, specs, default_long) in enumerate(outputs):
                 for typ, cvals, sub, nobs in cells:
@@ -283,8 +283,8 @@ class ProcMeans(Proc):
         return vals, len(s) - len(vals)
 
     def _cells(self, g, classes, class_missing, nway):
-        """[(type, valeurs de classe, sous-table, _FREQ_)] dans l'ordre de SAS : _TYPE_ croissant, puis
-        valeurs de classe triées (manquant en tête)."""
+        """[(type, class values, sub-table, _FREQ_)] in SAS order: ascending _TYPE_, then
+        sorted class values (missing first)."""
         k = len(classes)
         df = g.df
         if classes:
@@ -405,8 +405,8 @@ class ProcMeans(Proc):
                     continue
                 if outname.upper() in used:
                     if autoname or names:
-                        raise SasError(f"OUTPUT : le nom {outname} est employé deux fois", line)
-                    self.log.warning(f"OUTPUT : la variable {outname} existe déjà ; la statistique {stat} n'est pas écrite.")
+                        raise SasError(f"OUTPUT: the name {outname} is used twice", line)
+                    self.log.warning(f"OUTPUT: variable {outname} already exists; statistic {stat} is not written.")
                     continue
                 used.add(outname.upper())
                 specs.append((stat, v, outname))

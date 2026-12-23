@@ -16,7 +16,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 
-/** Les sessions d'un locataire ({@code s_system.session}, ADR 0042 §5). */
+/** The sessions of a tenant ({@code s_system.session}, ADR 0042 §5). */
 public interface SessionRepositoryAdapter {
 
     Mono<Session> createSession(Tenant tenant, Session session);
@@ -25,7 +25,7 @@ public interface SessionRepositoryAdapter {
 
     Mono<Session> findSessionById(Tenant tenant, String id);
 
-    /** La date du dernier usage, qui ne recule jamais. */
+    /** The date of the last use, which never goes backwards. */
     Mono<Void> touchSession(Tenant tenant, String id, Instant when);
 
     Mono<Void> deleteSession(Tenant tenant, String id);

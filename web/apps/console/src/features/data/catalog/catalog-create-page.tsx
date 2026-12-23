@@ -21,9 +21,9 @@ import { createDefaults, createFields, createSchema, toCreatePayload } from './c
 import { CatalogTrail } from './catalog-detail-page';
 
 /**
- * Catalogue — création d'une couche, d'une base, d'une table ou d'un champ. Le legacy créait une
- * couche dans une modale de la liste ; ici chaque niveau a sa route `…/new` (même formulaire,
- * champs du niveau), et la création ouvre l'entrée créée.
+ * Catalog — creation of a layer, a database, a table or a field. The legacy created a
+ * layer in a modal of the list; here each level has its `…/new` route (same form,
+ * fields of the level), and creation opens the created entry.
  */
 export function CatalogCreatePage({ tenantId, parent }: { tenantId: string; parent: CatalogParent }) {
   const { t } = useTranslation();

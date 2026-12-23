@@ -12,9 +12,13 @@ package graal.systems.system;
 import lombok.Data;
 
 /**
- * Le catalogue {@code hive} d'un Trino DÉDIÉ (ADR 0106, lot H2c) : le métastore Hive d'un projet, en LECTURE SEULE, et
- * la connexion {@code hdfs} du même projet où ses fichiers vivent (facultative : sans elle, seules les métadonnées se
- * lisent). Posé à la création du moteur, jamais changé ensuite ; le rattacher exige le droit d'écrire le projet.
+ * The {@code hive} catalog of a DEDICATED Trino (ADR 0106, lot H2c): the Hive metastore of a project,
+ * READ-ONLY, and
+ * the {@code hdfs} connection of the same project where its files live (optional: without it, only the
+ * metadata can be
+ * read). Set when the engine is created, never changed afterwards; attaching it requires the permission to
+ * write the
+ * project.
  */
 @Data
 public class HiveCatalog {

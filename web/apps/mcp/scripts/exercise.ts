@@ -9,13 +9,14 @@ import { startFakeApi } from '../src/testing/serve-fake-api.ts';
 import { LIVE_TOOLS } from '../test/live-tools.ts';
 
 /**
- * Exercice « en vrai » du serveur MCP graal.
+ * "For real" exercise of the graal MCP server.
  *
- * Ce script ne simule rien du côté MCP : il lance le serveur **construit** (`dist/graal-mcp.mjs`)
- * dans un vrai processus, sur un vrai port, et lui parle avec le client officiel du SDK en
- * Streamable HTTP. Les 12 outils d'origine (ADR 0012 moins `search`, ADR 0026) sont appelés, plus les cas d'échec qui comptent pour la démo.
+ * This script simulates nothing on the MCP side: it launches the **built** server (`dist/graal-mcp.mjs`)
+ * in a real process, on a real port, and talks to it with the official SDK client over
+ * Streamable HTTP. The 12 original tools (ADR 0012 minus `search`, ADR 0026) are called, plus the failure
+ * cases that matter for the demo.
  *
- * Ce qui est faux, et le reste : `graal-api` et Keycloak. Ils n'ont jamais démarré sur ce projet.
+ * What is fake, and remains so: `graal-api` and Keycloak. They have never started on this project.
  *
  *   pnpm -C web/apps/mcp build && pnpm -C web/apps/mcp exercise
  */
@@ -25,7 +26,7 @@ const API_PORT = Number(process.env['GRAAL_FAKE_API_PORT'] ?? 7333);
 
 const out = (line: string) => process.stdout.write(`${line}\n`);
 
-/** `POST /mcp` brut : `fetch` ne laisse pas choisir l'en-tête `Host`, `node:http` si. */
+/** Raw `POST /mcp`: `fetch` does not let you choose the `Host` header, `node:http` does. */
 function rawPost(
   port: number,
   headers: Record<string, string>,
@@ -57,8 +58,8 @@ function rawPost(
       },
     );
     req.on('error', reject);
-    // Taille ANNONCÉE sans le corps : le serveur refuse sur l'en-tête et ferme. Envoyer 1 Mio pour de
-    // vrai faisait courir l'écriture contre cette fermeture (EPIPE, CI mcp rouge par intermittence).
+    // ANNOUNCED size without the body: the server refuses on the header and closes. Actually sending 1 MiB
+    // raced the write against that close (EPIPE, mcp CI intermittently red).
     if (announced === undefined) req.end(body);
     else req.write(body);
   });
@@ -69,13 +70,13 @@ function check(label: string, condition: boolean, detail = ''): void {
   if (condition) out(`  ok    ${label}${detail ? ` — ${detail}` : ''}`);
   else {
     failures += 1;
-    out(`  ÉCHEC ${label}${detail ? ` — ${detail}` : ''}`);
+    out(`  FAIL ${label}${detail ? ` — ${detail}` : ''}`);
   }
 }
 
 async function main(): Promise<void> {
   const api = await startFakeApi(API_PORT);
-  out(`faux graal-api + faux Keycloak : ${api.url}`);
+  out(`fake graal-api + fake Keycloak: ${api.url}`);
 
   const child = spawn(process.execPath, ['dist/graal-mcp.mjs', '--http'], {
     env: {
@@ -88,9 +89,9 @@ async function main(): Promise<void> {
           tenant: 'energie-demo',
           realm: 'energie-demo',
           clientId: 'agent-mcp',
-          clientSecret: 'secret-de-test-non-reel',
-          // Comme en démo : l'agent est limité à un projet, et c'est le propriétaire de ce projet
-          // qui reçoit les notifications d'un téléversement (aucun projet dans cet appel-là).
+          clientSecret: 'not-a-real-test-secret',
+          // As in the demo: the agent is limited to one project, and it is the owner of that project
+          // who receives the notifications of an upload (no project in that call).
           projectId: 'prj_conso',
         },
       ]),
@@ -108,12 +109,12 @@ async function main(): Promise<void> {
     }
   }
 
-  // `/healthz` ne dit plus quels tenants sont servis (revue du 2026-09-27) : il n'est pas authentifié.
+  // `/healthz` no longer says which tenants are served (review of 2026-09-27): it is not authenticated.
   const health = (await (await fetch(`${base}/healthz`)).json()) as Record<string, unknown>;
-  check('/healthz ne décrit pas la configuration', !('tenants' in health) && !('auth' in health));
-  out(`serveur MCP : ${base}/mcp — ${String(health['tools'])} outils`);
+  check('/healthz does not describe the configuration', !('tenants' in health) && !('auth' in health));
+  out(`MCP server: ${base}/mcp — ${String(health['tools'])} tools`);
 
-  const client = new Client({ name: 'exercice', version: '0.1.0' });
+  const client = new Client({ name: 'exercise', version: '0.1.0' });
   await client.connect(
     new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
       requestInit: { headers: { 'X-Graal-Tenant': 'energie-demo' } },
@@ -123,7 +124,7 @@ async function main(): Promise<void> {
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const result = await client.callTool({ name, arguments: args });
     const text = (result.content as Array<{ text?: string }>)[0]?.text ?? '';
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- charge utile d'outil arbitraire, lue à la main dans les contrôles ci-dessous
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- arbitrary tool payload, read by hand in the checks below
     let payload: any;
     try {
       payload = JSON.parse(text);
@@ -135,24 +136,24 @@ async function main(): Promise<void> {
 
   const { tools } = await client.listTools();
   out('');
-  out(`— découverte : ${tools.length} outils`);
-  // `src/tools/` importe `@graal/api` (imports sans extension) : ce script, lancé par `node` nu, ne
-  // peut pas le charger. On vérifie donc les 12 d'origine et l'absence de tout outil destructif.
+  out(`— discovery: ${tools.length} tools`);
+  // `src/tools/` imports `@graal/api` (imports without extension): this script, run by bare `node`,
+  // cannot load it. So we check the 12 original ones and the absence of any destructive tool.
   check(
-    `les 12 outils d'origine annoncés, parmi ${tools.length}, aucun destructif`,
+    `the 12 original tools advertised, among ${tools.length}, none destructive`,
     LIVE_TOOLS.every((name) => tools.some((tool) => tool.name === name)) &&
       tools.every((tool) => tool.annotations?.destructiveHint !== true),
     tools.map((tool) => tool.name).join(', '),
   );
 
   out('');
-  out('— 8 outils de lecture');
+  out('— 8 read tools');
   const projects = await call('list_projects');
-  check('list_projects', !projects.isError, `${projects.payload.projects?.length} projets`);
+  check('list_projects', !projects.isError, `${projects.payload.projects?.length} projects`);
 
   const jobs = await call('list_jobs', { project_id: 'prj_conso', page: 0, size: 1 });
   check(
-    'list_jobs (paginé)',
+    'list_jobs (paginated)',
     !jobs.isError,
     `page ${jobs.payload.page}/${jobs.payload.pages}, total ${jobs.payload.total}`,
   );
@@ -161,13 +162,13 @@ async function main(): Promise<void> {
   check('get_job', !job.isError, job.payload.job?.name);
 
   const run0 = await call('get_run', { job_id: 'job_8f2c' });
-  check('get_run (dernier run)', !run0.isError, `${run0.payload.run?.id} — ${run0.payload.run?.status}`);
+  check('get_run (last run)', !run0.isError, `${run0.payload.run?.id} — ${run0.payload.run?.status}`);
 
   const logs = await call('get_run_logs', { job_id: 'job_1a7e', run_id: 'run_1a7e_3310', limit: 5 });
   check(
-    'get_run_logs (curseur)',
+    'get_run_logs (cursor)',
     !logs.isError,
-    `${logs.payload.returned} lignes, curseur ${logs.payload.next_cursor}`,
+    `${logs.payload.returned} lines, cursor ${logs.payload.next_cursor}`,
   );
 
   const layers = await call('list_catalog');
@@ -177,9 +178,9 @@ async function main(): Promise<void> {
     table: 'conso_regionale',
   });
   check(
-    'list_catalog (4 niveaux)',
+    'list_catalog (4 levels)',
     !layers.isError && !fields.isError,
-    `${layers.payload.layers?.length} couches → ${fields.payload.fields?.length} champs`,
+    `${layers.payload.layers?.length} layers → ${fields.payload.fields?.length} fields`,
   );
 
   const buckets = await call('list_bucket_files');
@@ -187,29 +188,29 @@ async function main(): Promise<void> {
   check(
     'list_bucket_files',
     !buckets.isError && !files.isError,
-    `${buckets.payload.buckets?.length} buckets, ${files.payload.files?.length} fichiers`,
+    `${buckets.payload.buckets?.length} buckets, ${files.payload.files?.length} files`,
   );
 
   const costs = await call('get_costs');
   check('get_costs', !costs.isError, `${costs.payload.amount} ${costs.payload.currency}`);
 
   out('');
-  out('— 4 outils d’écriture (acte 7a : créer, lancer, planifier)');
+  out('— 4 write tools (act 7a: create, run, schedule)');
   const uploaded = await call('upload_code', {
-    filename: 'agregat_grand_est.py',
+    filename: 'aggregate_grand_est.py',
     content: Buffer.from('print("Grand Est")\n').toString('base64'),
   });
   check(
     'upload_code',
     !uploaded.isError && uploaded.payload.notified === true,
-    `clé ${uploaded.payload.code_key}`,
+    `key ${uploaded.payload.code_key}`,
   );
 
   const created = await call('create_job', {
     project_id: 'prj_conso',
-    name: 'agregat-grand-est',
+    name: 'aggregate-grand-est',
     type: 'python',
-    module: 'agregat_grand_est.py',
+    module: 'aggregate_grand_est.py',
     code_key: uploaded.payload.code_key,
   });
   check('create_job', !created.isError && created.payload.notified === true, `job ${created.payload.job_id}`);
@@ -232,7 +233,7 @@ async function main(): Promise<void> {
   );
 
   check(
-    '4 notifications poussées avec l’acteur agent-mcp',
+    '4 notifications pushed with the actor agent-mcp',
     fake.notifications().length === 4,
     fake
       .notifications()
@@ -241,17 +242,17 @@ async function main(): Promise<void> {
   );
 
   out('');
-  out('— cas d’échec');
-  const badTool = await call('get_job', { job_id: 'job_inexistant' });
-  check('404 du contrat → kind not_found', badTool.isError && badTool.payload.kind === 'not_found');
+  out('— failure cases');
+  const badTool = await call('get_job', { job_id: 'job_missing' });
+  check('contract 404 → kind not_found', badTool.isError && badTool.payload.kind === 'not_found');
 
-  const badArgs = await call('schedule_job', { job_id: 'job_1a7e', cron_expression: 'tous les lundis' });
-  check('cron invalide refusé avant appel', badArgs.isError, badArgs.payload.message);
+  const badArgs = await call('schedule_job', { job_id: 'job_1a7e', cron_expression: 'every Monday' });
+  check('invalid cron refused before the call', badArgs.isError, badArgs.payload.message);
 
   fake.disable('getCosts');
   const disabled = await call('get_costs');
   check(
-    '501 feature_disabled compris comme légitime',
+    '501 feature_disabled understood as legitimate',
     disabled.isError && disabled.payload.kind === 'feature_disabled',
     disabled.payload.message,
   );
@@ -260,7 +261,7 @@ async function main(): Promise<void> {
   fake.revoke();
   const revoked = await call('run_job', { job_id: 'job_1a7e' });
   check(
-    'rôle révoqué (acte 7b) → 403 propre',
+    'role revoked (act 7b) → clean 403',
     revoked.isError && revoked.payload.kind === 'forbidden',
     revoked.payload.message,
   );
@@ -271,7 +272,7 @@ async function main(): Promise<void> {
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json, text/event-stream',
-      'X-Graal-Tenant': 'collectivite-nord',
+      'X-Graal-Tenant': 'northern-council',
     },
     body: JSON.stringify({
       jsonrpc: '2.0',
@@ -280,23 +281,23 @@ async function main(): Promise<void> {
       params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '0' } },
     }),
   });
-  check('tenant inconnu → session refusée (HTTP 403)', unknownTenant.status === 403);
+  check('unknown tenant → session refused (HTTP 403)', unknownTenant.status === 403);
 
-  // Les gardes du transport, sur le serveur CONSTRUIT (revue du 2026-09-27, C2 (c)).
+  // The transport guards, on the BUILT server (review of 2026-09-27, C2 (c)).
   const listProjectsCall = JSON.stringify({
     jsonrpc: '2.0',
     id: 1,
     method: 'tools/call',
     params: { name: 'list_projects', arguments: {} },
   });
-  const rebinding = await rawPost(MCP_PORT, { Host: 'attaquant.example' }, listProjectsCall);
-  check('DNS rebinding : Host étranger → 403', rebinding.status === 403, rebinding.text.slice(0, 80));
-  const foreignOrigin = await rawPost(MCP_PORT, { Origin: 'http://attaquant.example' }, listProjectsCall);
-  check('DNS rebinding : Origin étrangère → 403', foreignOrigin.status === 403);
+  const rebinding = await rawPost(MCP_PORT, { Host: 'attacker.example' }, listProjectsCall);
+  check('DNS rebinding: foreign Host → 403', rebinding.status === 403, rebinding.text.slice(0, 80));
+  const foreignOrigin = await rawPost(MCP_PORT, { Origin: 'http://attacker.example' }, listProjectsCall);
+  check('DNS rebinding: foreign Origin → 403', foreignOrigin.status === 403);
   const oversized = await rawPost(MCP_PORT, {}, '{', 1_048_577);
-  check('corps > 1 Mio → 413', oversized.status === 413);
+  check('body > 1 MiB → 413', oversized.status === 413);
 
-  const bearerClient = new Client({ name: 'exercice-bearer', version: '0.1.0' });
+  const bearerClient = new Client({ name: 'exercise-bearer', version: '0.1.0' });
   await bearerClient.connect(
     new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
       requestInit: {
@@ -307,20 +308,20 @@ async function main(): Promise<void> {
   const bearerResult = await bearerClient.callTool({ name: 'list_projects', arguments: {} });
   const bearerPayload = JSON.parse((bearerResult.content as Array<{ text?: string }>)[0]?.text ?? '{}');
   check(
-    'mode « jeton présenté » : tenant déduit du realm du jeton',
+    '“presented token” mode: tenant deduced from the token’s realm',
     bearerPayload.tenant === 'energie-demo',
     `tenant ${bearerPayload.tenant}`,
   );
   await bearerClient.close();
 
-  // Depuis la dette 13 (2026-10-02), un 403 ne jette plus le jeton en cache : il faut qu'il EXPIRE
-  // (401, qui le jette) pendant que Keycloak est en panne pour que le serveur se retrouve sans jeton.
+  // Since debt 13 (2026-10-02), a 403 no longer drops the cached token: it has to EXPIRE
+  // (401, which drops it) while Keycloak is down for the server to end up without a token.
   fake.expireTokens();
   fake.breakKeycloak();
   await call('list_projects');
   const noToken = await call('list_projects');
   check(
-    'jeton indisponible → auth_error lisible',
+    'token unavailable → readable auth_error',
     noToken.isError && noToken.payload.kind === 'auth_error',
     noToken.payload.message,
   );
@@ -332,7 +333,7 @@ async function main(): Promise<void> {
   await api.close();
 
   out('');
-  out(failures === 0 ? 'Tout est passé.' : `${failures} contrôle(s) en échec.`);
+  out(failures === 0 ? 'Everything passed.' : `${failures} check(s) failed.`);
   process.exitCode = failures === 0 ? 0 : 1;
 }
 

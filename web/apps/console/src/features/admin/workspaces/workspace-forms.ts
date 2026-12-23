@@ -22,14 +22,14 @@ import {
 import type { WorkspaceInput } from './workspace-api';
 
 /**
- * Formulaire d'un espace de travail (lot L5, revue C13). Pur, testé par `workspace-forms.test.ts`.
+ * Form of a workspace (lot L5, review C13). Pure, tested by `workspace-forms.test.ts`.
  *
- * Types proposés : Jupyter et VS Code (brief `vague-2/espaces-travail.md`), RStudio (option de C13,
- * image avec IRkernel) et SAS Studio (vague 5 du programme, décision « tout terminer »). Seuls les
- * types autres que SAS Studio sont LIVRÉS (`DELIVERED_WORKSPACE_TYPES`) ; SAS Studio porte le badge « bientôt » et
- * reçoit 501 `feature_disabled`, comme un type de job non prouvé. Superset, Metabase, Zeppelin et
- * Grafana, coupés par C13 (501), sont livrés depuis le 2026-10-19 sur le modèle de l'ADR 0028 (l'outil
- * n'admet que le relais de graal-api).
+ * Types offered: Jupyter and VS Code (brief `vague-2/spaces-work.md`), RStudio (C13 option,
+ * image with IRkernel) and SAS Studio (wave 5 of the program, "finish everything" decision). Only the
+ * types other than SAS Studio are DELIVERED (`DELIVERED_WORKSPACE_TYPES`); SAS Studio carries the "coming soon"
+ * badge and receives 501 `feature_disabled`, like an unproven job type. Superset, Metabase, Zeppelin and
+ * Grafana, cut by C13 (501), have been delivered since 2026-10-19 on the model of ADR 0028 (the tool
+ * only admits the graal-api relay).
  */
 export const WORKSPACE_TYPES = [
   'jupyter',
@@ -56,8 +56,8 @@ export const isWorkspaceType = (value: unknown): value is WorkspaceType =>
   WORKSPACE_TYPES.some((type) => type === value);
 
 /**
- * `projects` (#55) : les projets qu'on peut proposer au rattachement. Facultatif : sans lui, pas de
- * champ « Projet » (et l'espace part sans projet, comme avant).
+ * `projects` (#55): the projects that can be offered as owner. Optional: without it, no
+ * "Project" field (and the workspace is created without a project, as before).
  */
 export type WorkspaceCatalogs = {
   instanceTypes: FieldOption[];
@@ -66,12 +66,12 @@ export type WorkspaceCatalogs = {
 };
 
 /**
- * Valeur « aucun projet » du sélecteur : Radix refuse une option de valeur vide. Elle ne part jamais
- * au serveur — `project_id` est alors ABSENT du corps (création) ou RETIRÉ (édition).
+ * "No project" value of the selector: Radix rejects an option with an empty value. It never goes
+ * to the server — `project_id` is then ABSENT from the body (creation) or REMOVED (edit).
  */
 export const NO_PROJECT = 'none';
 
-/** Le champ « Projet », libellé traduit ; `none` en tête. */
+/** The "Project" field, translated label; `none` first. */
 function projectField(t: TFunction, projects: FieldOption[]): FieldSpec {
   return {
     name: 'project',
@@ -110,8 +110,8 @@ export function workspaceSchema(t: TFunction, catalogs: WorkspaceCatalogs) {
 }
 
 /**
- * Une seule infrastructure : elle est prise d'office (brief : « ce champ devrait se figer »). Le
- * projet proposé est `project` (le projet ouvert sur ce poste) s'il est au catalogue, sinon aucun.
+ * A single infrastructure: it is picked automatically (brief: "this field should be frozen"). The
+ * project offered is `project` (the project open on this workstation) if it is in the catalog, otherwise none.
  */
 export function workspaceDefaults(
   type: WorkspaceType,
@@ -190,9 +190,9 @@ export function toWorkspacePayload(values: FormValues): WorkspaceInput {
 }
 
 /**
- * Définition : nom, description, projet (#55) et étiquettes (stockées par le backend depuis le 2026-11-05). Le type ne change pas
- * (`WorkspaceManager#updateWorkspace`). Changer de projet exige `/project/edit` sur le NOUVEAU projet
- * (400 `PROJECT_NOT_FOUND` pour un projet d'un autre locataire) : le serveur tranche.
+ * Definition: name, description, project (#55) and tags (stored by the backend since 2026-11-05). The type does
+ * not change (`WorkspaceManager#updateWorkspace`). Changing project requires `/project/edit` on the NEW project
+ * (400 `PROJECT_NOT_FOUND` for a project of another tenant): the server decides.
  */
 export function workspaceEditSchema(t: TFunction) {
   return z.object({
@@ -200,14 +200,14 @@ export function workspaceEditSchema(t: TFunction) {
       .custom<string>((value) => text(value) !== '', 'required')
       .refine((value) => RESOURCE_NAME.test(text(value)), t('admin.common.errors.resourceName')),
     description: optionalText(),
-    // Le projet en place peut n'être pas listé (projet illisible pour cet utilisateur) : on ne le
-    // juge pas ici, le serveur refuse un projet qu'on ne peut pas modifier.
+    // The current project may not be listed (project unreadable for this user): we do not
+    // judge it here, the server rejects a project one cannot modify.
     project: z.unknown().optional(),
     labels: labelsSchema,
   });
 }
 
-/** Le projet en place, même absent de la liste lisible : proposé par son identifiant. */
+/** The current project, even if absent from the readable list: offered by its id. */
 export const withCurrentProject = (projects: FieldOption[], current: string | undefined): FieldOption[] =>
   current && !projects.some((project) => project.value === current)
     ? [...projects, { value: current, label: current }]
@@ -218,7 +218,7 @@ export const workspaceEditFields = (t: TFunction, projects?: FieldOption[]): Fie
     (field) => ['name', 'description', 'project', 'labels'].includes(field.name),
   );
 
-/** Valeurs initiales de la Définition, projet compris (`none` pour un espace libre). */
+/** Initial values of the Definition, project included (`none` for a free workspace). */
 export const workspaceEditValues = (workspace: {
   name?: string;
   description?: string;
@@ -231,7 +231,7 @@ export const workspaceEditValues = (workspace: {
   labels: labelsValue(workspace.labels),
 });
 
-/** JSON Patch : `replace /project_id`, `add` s'il n'y en avait pas, `remove` pour détacher. */
+/** JSON Patch: `replace /project_id`, `add` if there was none, `remove` to detach. */
 export const toWorkspaceEditPayload = (entry: Record<string, unknown>, values: FormValues) => {
   const next = edited(entry, values, ['name', 'description']);
   if ('project' in values) {
@@ -247,6 +247,6 @@ export const toWorkspaceEditPayload = (entry: Record<string, unknown>, values: F
   return next;
 };
 
-/** Dossier de dépôt dans l'espace : chemin absolu sous le home, sans `..`. */
+/** Upload folder in the workspace: absolute path under home, without `..`. */
 export const UPLOAD_PATH = /^\/(?:[A-Za-z0-9._-]+\/?)*$/u;
 export const isUploadPath = (value: string) => UPLOAD_PATH.test(value) && !value.split('/').includes('..');

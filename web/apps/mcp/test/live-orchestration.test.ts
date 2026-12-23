@@ -10,24 +10,24 @@ import { loadConfig } from '../src/config.ts';
 import { openSession } from '../src/server.ts';
 
 /**
- * Suite **en direct** des 9 outils d'orchestration (ADR 0046, 0049) et du `schedule_job` corrigé,
- * contre le VRAI `graal-api` et le VRAI Keycloak — en pratique, la pile du smoke
- * `dev/smoke/orchestration.sh` (API sur 8183, base `graal_orch`, locataire `orch-demo`, cluster
- * k3d `graal-orch`). Les runs vont VRAIMENT jusqu'au bout sur k3d.
+ * **Live** suite of the 9 orchestration tools (ADR 0046, 0049) and of the fixed `schedule_job`,
+ * against the REAL `graal-api` and the REAL Keycloak — in practice, the stack of the
+ * `dev/smoke/orchestration.sh` smoke test (API on 8183, database `graal_orch`, tenant `orch-demo`, k3d
+ * cluster `graal-orch`). The runs REALLY go all the way on k3d.
  *
- * Ignorée sans `GRAAL_MCP_LIVE_ORCH=1`. Jeton PRÉSENTÉ (mode « jeton de l'utilisateur ») : celui
- * de l'utilisateur `GRAAL_MCP_LIVE_USER` du realm, propriétaire du projet — c'est lui qui a
- * `/run/create` sur le projet, droit que `BackfillManager` et `TriggerManager` vérifient.
- * **Elle écrit** (jobs, workflow, planifications, backfills, déclencheurs), puis supprime ce
- * qu'elle a créé, hors outil, sauf `GRAAL_MCP_LIVE_KEEP=1`.
+ * Skipped without `GRAAL_MCP_LIVE_ORCH=1`. PRESENTED token ("user token" mode): that
+ * of the realm user `GRAAL_MCP_LIVE_USER`, owner of the project — it is they who have
+ * `/run/create` on the project, the permission that `BackfillManager` and `TriggerManager` check.
+ * **It writes** (jobs, workflow, schedules, backfills, triggers), then deletes what
+ * it created, outside the tools, unless `GRAAL_MCP_LIVE_KEEP=1`.
  *
- * Variables (toutes obligatoires sauf mention) : `GRAAL_API_URL` (…/api/v1), `GRAAL_KEYCLOAK_URL`,
- * `GRAAL_MCP_TENANT`, `GRAAL_MCP_REALM`, `GRAAL_MCP_LIVE_USER`, `GRAAL_MCP_LIVE_PASSWORD` (jamais
- * dans git : `GRAAL_DEMO_PASSWORD` de `dev/.env`), `GRAAL_MCP_LIVE_PROJECT_ID`,
- * `GRAAL_MCP_LIVE_INFRA_ID` (l'infrastructure k3d), `GRAAL_MCP_LIVE_IDENTITY_ID` (l'identité des
- * workflows), `GRAAL_MCP_LIVE_IMAGE` (facultatif : image des jobs bash).
+ * Variables (all mandatory unless stated): `GRAAL_API_URL` (…/api/v1), `GRAAL_KEYCLOAK_URL`,
+ * `GRAAL_MCP_TENANT`, `GRAAL_MCP_REALM`, `GRAAL_MCP_LIVE_USER`, `GRAAL_MCP_LIVE_PASSWORD` (never
+ * in git: `GRAAL_DEMO_PASSWORD` of `dev/.env`), `GRAAL_MCP_LIVE_PROJECT_ID`,
+ * `GRAAL_MCP_LIVE_INFRA_ID` (the k3d infrastructure), `GRAAL_MCP_LIVE_IDENTITY_ID` (the identity of the
+ * workflows), `GRAAL_MCP_LIVE_IMAGE` (optional: image of the bash jobs).
  *
- * Lancement rejouable : `dev/smoke/orchestration-mcp.sh` (sous `dev/verrou.sh pile-a`).
+ * Replayable launch: `dev/smoke/orchestration-mcp.sh` (under `dev/lock.sh stack-a`).
  */
 const LIVE = process.env['GRAAL_MCP_LIVE_ORCH'] === '1';
 const env = process.env;
@@ -42,7 +42,7 @@ const IMAGE = env['GRAAL_MCP_LIVE_IMAGE'] ?? 'registry.example.com/graal-runtime
 const PREFIX = `mcp-orch-${Date.now()}`;
 const FINAL = new Set(['complete', 'failed', 'killed', 'cancelled']);
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- charges utiles d'outils : JSON libre
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tool payloads: free-form JSON
 type Payload = any;
 type Result = { payload: Payload; isError: boolean };
 
@@ -60,7 +60,7 @@ const TOOLS = [
   'list_trigger_events',
   'delete_trigger',
   'schedule_job',
-  // ADR 0102 (2026-11-05) : sorties, gabarits, éventail sous verrou, approbation, révisions.
+  // ADR 0102 (2026-11-05): outputs, templates, locked fan-out, approval, revisions.
   'validate_workflow',
   'create_workflow',
   'run_workflow',
@@ -74,16 +74,16 @@ function ok(tool: string, result: Result): Payload {
   if (result.isError) {
     const p = result.payload ?? {};
     throw new Error(
-      `${tool} : erreur — HTTP ${p.status ?? '?'} ${p.code ?? ''} : ${p.message ?? JSON.stringify(p)}`,
+      `${tool}: error — HTTP ${p.status ?? '?'} ${p.code ?? ''}: ${p.message ?? JSON.stringify(p)}`,
     );
   }
   return result.payload;
 }
 
 /**
- * Le jeton d'utilisateur, RENOUVELÉ avant expiration (grant `password` de `graal-ui`) : une attente de
- * run dépasse la durée de vie d'un jeton Keycloak (5 min), et un jeton figé rendait 401 à tout ce qui
- * suivait (mesuré le 2026-10-11). Mêmes contrôles que `PresentedToken` (realm, `owner` omis).
+ * The user token, RENEWED before expiry (`password` grant of `graal-ui`): waiting for a
+ * run exceeds the lifetime of a Keycloak token (5 min), and a frozen token gave 401 to everything that
+ * followed (measured on 2026-10-11). Same checks as `PresentedToken` (realm, `owner` omitted).
  */
 class UserTokens implements TokenSource {
   #token = '';
@@ -101,7 +101,7 @@ class UserTokens implements TokenSource {
         password: env['GRAAL_MCP_LIVE_PASSWORD'] ?? '',
       }),
     });
-    if (!response.ok) throw new Error(`jeton utilisateur refusé (HTTP ${response.status})`);
+    if (!response.ok) throw new Error(`user token refused (HTTP ${response.status})`);
     const body = (await response.json()) as { access_token: string; expires_in?: number };
     this.#token = body.access_token;
     this.#expires = Date.now() + (Number(body.expires_in) || 60) * 1000;
@@ -123,7 +123,7 @@ class UserTokens implements TokenSource {
   }
 }
 
-describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', () => {
+describe.skipIf(!LIVE)('the orchestration tools against the real graal-api', () => {
   const tokens = new UserTokens();
   let token = '';
   let call: (name: string, args?: Record<string, unknown>) => Promise<Result>;
@@ -152,7 +152,7 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
     try {
       payload = text ? JSON.parse(text) : undefined;
     } catch {
-      /* corps non JSON */
+      /* non-JSON body */
     }
     return { status: response.status, payload };
   }
@@ -170,7 +170,7 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
         lines: [line],
       },
     });
-    if (status >= 300) throw new Error(`création du job ${name} : HTTP ${status} ${JSON.stringify(payload)}`);
+    if (status >= 300) throw new Error(`creation of job ${name}: HTTP ${status} ${JSON.stringify(payload)}`);
     created.jobs.push(payload.id);
     return payload.id;
   }
@@ -180,7 +180,7 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
     for (;;) {
       const value = await read();
       if (value !== undefined) return value;
-      if (Date.now() > deadline) throw new Error(`${what} : échéance dépassée`);
+      if (Date.now() > deadline) throw new Error(`${what}: deadline exceeded`);
       await sleep(5000);
     }
   }
@@ -199,7 +199,7 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
       'GRAAL_MCP_LIVE_INFRA_ID',
       'GRAAL_MCP_LIVE_IDENTITY_ID',
     ].filter((name) => !env[name]);
-    if (missing.length > 0) throw new Error(`variables manquantes : ${missing.join(', ')}`);
+    if (missing.length > 0) throw new Error(`missing variables: ${missing.join(', ')}`);
     token = await tokens.fresh();
     const config = loadConfig({
       GRAAL_API_URL: API,
@@ -207,7 +207,7 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
       GRAAL_MCP_TENANT: TENANT,
       GRAAL_MCP_REALM: REALM,
       GRAAL_MCP_CLIENT_ID: 'graal-ui',
-      GRAAL_MCP_CLIENT_SECRET: 'jeton-presente',
+      GRAAL_MCP_CLIENT_SECRET: 'token-presented',
       GRAAL_MCP_ALLOW_DESTRUCTIVE: '1', // cancel_backfill, delete_trigger, cancel_workflow_run
     } as NodeJS.ProcessEnv);
     const server = openSession(config, tokens, TENANT);
@@ -221,7 +221,7 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
       try {
         payload = text ? JSON.parse(text) : undefined;
       } catch {
-        /* texte libre */
+        /* free text */
       }
       return { payload, isError: result.isError === true };
     };
@@ -230,18 +230,18 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
       await server.close();
     };
 
-    // Le décor, hors outil : trois jobs bash et un workflow a → b, dont b échoue à sa 1re tentative.
+    // The setup, outside the tools: three bash jobs and a workflow a → b, where b fails on its 1st attempt.
     st['a'] = await bashJob(
       'a',
-      `python3 -c "import os; print('a, date logique', os.environ.get('GRAAL_LOGICAL_DATE'))"`,
+      `python3 -c "import os; print('a, logical date', os.environ.get('GRAAL_LOGICAL_DATE'))"`,
     );
     st['b'] = await bashJob(
       'b',
-      `python3 -c "import os, sys; t = os.environ.get('GRAAL_ATTEMPT'); print('b tentative', t); sys.exit(1 if t == '1' else 0)"`,
+      `python3 -c "import os, sys; t = os.environ.get('GRAAL_ATTEMPT'); print('b attempt', t); sys.exit(1 if t == '1' else 0)"`,
     );
     st['c'] = await bashJob(
       'c',
-      `python3 -c "import os; print('c, evenement', os.environ.get('GRAAL_TRIGGER_EVENT'))"`,
+      `python3 -c "import os; print('c, event', os.environ.get('GRAAL_TRIGGER_EVENT'))"`,
     );
     const wf = await raw('POST', `/projects/${PROJECT}/workflows`, MEDIA.workflow, {
       name: `${PREFIX}-wf`,
@@ -253,7 +253,7 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
       ],
     });
     if (wf.status >= 300)
-      throw new Error(`création du workflow : HTTP ${wf.status} ${JSON.stringify(wf.payload)}`);
+      throw new Error(`creation of the workflow: HTTP ${wf.status} ${JSON.stringify(wf.payload)}`);
     created.workflows.push(wf.payload.id);
     st['wf'] = wf.payload.id;
   }, 120_000);
@@ -275,15 +275,15 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
     const seen = new Set(outcomes.map((o) => o.tool));
     const missing = TOOLS.filter((tool) => !seen.has(tool));
     process.stdout.write(
-      `\nsuite live orchestration — ${API} (locataire ${TENANT}, ${new Date().toISOString()})\n` +
-        outcomes.map((o) => `  ${o.tool.padEnd(24)} vert  ${o.detail}`).join('\n') +
-        `\n  ${TOOLS.length - missing.length}/${TOOLS.length} outils verts${missing.length ? ` — manquent : ${missing.join(', ')}` : ''}\n\n`,
+      `\nlive orchestration suite — ${API} (tenant ${TENANT}, ${new Date().toISOString()})\n` +
+        outcomes.map((o) => `  ${o.tool.padEnd(24)} green  ${o.detail}`).join('\n') +
+        `\n  ${TOOLS.length - missing.length}/${TOOLS.length} tools green${missing.length ? ` — missing: ${missing.join(', ')}` : ''}\n\n`,
     );
-    if (cleanup.length > 0) throw new Error(`nettoyage incomplet : ${cleanup.join(' ; ')}`);
-    if (missing.length > 0) throw new Error(`outils sans résultat vert : ${missing.join(', ')}`);
+    if (cleanup.length > 0) throw new Error(`incomplete cleanup: ${cleanup.join(' ; ')}`);
+    if (missing.length > 0) throw new Error(`tools without a green result: ${missing.join(', ')}`);
   }, 120_000);
 
-  it('schedule_workflow pose puis REMPLACE la planification cron d’un workflow (PATCH /schedule)', async () => {
+  it('schedule_workflow sets then REPLACES the cron schedule of a workflow (PATCH /schedule)', async () => {
     const first = ok(
       'schedule_workflow',
       await call('schedule_workflow', {
@@ -295,7 +295,7 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
       }),
     );
     expect(first.schedule.cron_expression).toBe('15 3 * * *');
-    // Le remplacement : seule l'expression change, fuseau, infrastructure et rattrapage sont gardés.
+    // The replacement: only the expression changes, timezone, infrastructure and backfill are kept.
     const second = ok(
       'schedule_workflow',
       await call('schedule_workflow', { workflow_id: st['wf'], cron_expression: '30 4 * * *' }),
@@ -313,11 +313,11 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
     });
     green(
       'schedule_workflow',
-      `${st['wf']} : 15 3 * * * puis 30 4 * * * (gardés : ${second.kept_from_current.join(', ')})`,
+      `${st['wf']}: 15 3 * * * then 30 4 * * * (kept: ${second.kept_from_current.join(', ')})`,
     );
   });
 
-  it('schedule_job planifie vraiment un job (relu par l’API)', async () => {
+  it('schedule_job really schedules a job (read back through the API)', async () => {
     const payload = ok(
       'schedule_job',
       await call('schedule_job', {
@@ -335,35 +335,35 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
       cron_expression: '45 2 * * *',
       infrastructure_id: INFRA,
     });
-    green('schedule_job', `${st['a']} : 45 2 * * * relu sur GET /jobs`);
+    green('schedule_job', `${st['a']} : 45 2 * * * read back on GET /jobs`);
   });
 
-  it('get_workflow_run_steps montre la reprise d’une étape (b : échec puis succès)', async () => {
+  it('get_workflow_run_steps shows the retry of a step (b: failure then success)', async () => {
     const run = await raw('POST', `/workflows/${st['wf']}/runs`, MEDIA.workflowrun, {
       name: 'mcp-live',
       infrastructure_id: INFRA,
     });
     expect(run.status).toBeLessThan(300);
     st['wfr'] = run.payload.id;
-    const fin = await waitFor('run du workflow', 480_000, async () => {
+    const finished = await waitFor('workflow run', 480_000, async () => {
       const { payload } = await raw('GET', `/workflows/${st['wf']}/runs/${st['wfr']}`, MEDIA.workflowrun);
       return FINAL.has(payload?.status) ? payload : undefined;
     });
-    expect(fin.status).toBe('complete');
+    expect(finished.status).toBe('complete');
     const steps = ok(
       'get_workflow_run_steps',
       await call('get_workflow_run_steps', { workflow_id: st['wf'], run_id: st['wfr'] }),
     );
-    const vu = steps.steps.map((s: Payload) => `${s.task_name}#${s.attempt}:${s.status}`);
-    expect(vu).toEqual(expect.arrayContaining(['a#1:succeeded', 'b#1:failed', 'b#2:succeeded']));
+    const seen = steps.steps.map((s: Payload) => `${s.task_name}#${s.attempt}:${s.status}`);
+    expect(seen).toEqual(expect.arrayContaining(['a#1:succeeded', 'b#1:failed', 'b#2:succeeded']));
     expect(steps.tasks.find((t: Payload) => t.task_name === 'b')).toMatchObject({
       attempts: 2,
       status: 'succeeded',
     });
-    green('get_workflow_run_steps', `${st['wfr']} : ${vu.join(' ')}`);
+    green('get_workflow_run_steps', `${st['wfr']}: ${seen.join(' ')}`);
   }, 540_000);
 
-  it('create_backfill + get_backfill rejouent deux échéances passées du workflow, jusqu’au bout', async () => {
+  it('create_backfill + get_backfill replay two past scheduled times of the workflow, to the end', async () => {
     const day = 86_400_000;
     const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z').getTime();
     const start = new Date(today - 2 * day).toISOString();
@@ -375,20 +375,20 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
     expect(createdBf.backfill.total).toBe(2);
     st['bf'] = createdBf.backfill_id;
     green('create_backfill', `${st['bf']} : workflow, ${start} → ${end}, total 2`);
-    const fin = await waitFor('backfill du workflow', 600_000, async () => {
+    const finished = await waitFor('workflow backfill', 600_000, async () => {
       const lu = ok(
         'get_backfill',
         await call('get_backfill', { kind: 'workflow', target_id: st['wf'], backfill_id: st['bf'] }),
       );
       return lu.backfill.status === 'running' ? undefined : lu.backfill;
     });
-    expect(fin).toMatchObject({ status: 'complete', succeeded: 2, failed: 0 });
-    const liste = ok('get_backfill', await call('get_backfill', { kind: 'workflow', target_id: st['wf'] }));
-    expect(liste.backfills.map((b: Payload) => b.id)).toContain(st['bf']);
-    green('get_backfill', `${st['bf']} : complete, succeeded 2 ; liste de ${liste.total}`);
+    expect(finished).toMatchObject({ status: 'complete', succeeded: 2, failed: 0 });
+    const listing = ok('get_backfill', await call('get_backfill', { kind: 'workflow', target_id: st['wf'] }));
+    expect(listing.backfills.map((b: Payload) => b.id)).toContain(st['bf']);
+    green('get_backfill', `${st['bf']} : complete, succeeded 2 ; list of ${listing.total}`);
   }, 660_000);
 
-  it('cancel_backfill arrête un backfill en cours, et laisse en paix un backfill terminé', async () => {
+  it('cancel_backfill stops a running backfill, and leaves a finished backfill alone', async () => {
     const day = 86_400_000;
     const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z').getTime();
     const bf = ok(
@@ -415,11 +415,11 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
     expect(untouched).toMatchObject({ cancelled: false, status: 'complete' });
     green(
       'cancel_backfill',
-      `${bf.backfill_id} : cancelled (${stopped.backfill.cancelled}/6 non lancés) ; ${st['bf']} laissé complete`,
+      `${bf.backfill_id}: cancelled (${stopped.backfill.cancelled}/6 not launched); ${st['bf']} left complete`,
     );
   });
 
-  it('create_trigger (webhook) rend secret et URL publique une fois ; un appel signé lance la cible', async () => {
+  it('create_trigger (webhook) returns secret and public URL once; a signed call launches the target', async () => {
     const hook = ok(
       'create_trigger',
       await call('create_trigger', {
@@ -457,21 +457,21 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
     };
     const delivery = `${PREFIX}-1`;
     expect(await post('', delivery)).toBe(202);
-    expect(await post('', delivery)).toBe(200); // même livraison : doublon, pas de second run
+    expect(await post('', delivery)).toBe(200); // same delivery: duplicate, no second run
     expect(await post('sha256=00')).toBe(401);
     st['hookUrl'] = hook.webhook.url;
     green(
       'create_trigger',
-      `${st['hook']} : webhook, secret rendu une fois, url ${hook.webhook.url} ; signé → 202, doublon → 200, mal signé → 401`,
+      `${st['hook']}: webhook, secret returned once, url ${hook.webhook.url}; signed → 202, duplicate → 200, badly signed → 401`,
     );
   });
 
-  it('create_trigger (fin de run) : le run de a lance c ; list_triggers ne rend aucun secret', async () => {
+  it('create_trigger (run end): the run of a launches c; list_triggers returns no secret', async () => {
     const t = ok(
       'create_trigger',
       await call('create_trigger', {
         project_id: PROJECT,
-        name: `${PREFIX}-fin-de-a`,
+        name: `${PREFIX}-end-of-a`,
         type: 'run_completed',
         target_kind: 'job',
         target_id: st['c'],
@@ -494,33 +494,30 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
     const ids = list.triggers.map((x: Payload) => x.id);
     expect(ids).toEqual(expect.arrayContaining([st['hook'], st['onRun']]));
     expect(JSON.stringify(list)).not.toMatch(/"secret"/);
-    green(
-      'list_triggers',
-      `${list.total} déclencheur(s), dont ${st['hook']} et ${st['onRun']}, aucun secret`,
-    );
+    green('list_triggers', `${list.total} trigger(s), including ${st['hook']} and ${st['onRun']}, no secret`);
   });
 
-  it('list_trigger_events : chaque déclencheur a tiré, et les runs de c vont au bout', async () => {
+  it('list_trigger_events: every trigger has fired, and the runs of c go to the end', async () => {
     const fired = async (id: string) => {
       const ev = ok('list_trigger_events', await call('list_trigger_events', { trigger_id: id }));
       return ev.events.find((e: Payload) => e.status === 'fired' && e.run_id) as Payload | undefined;
     };
-    const e1 = await waitFor('événement du webhook', 240_000, () => fired(st['hook']!));
-    const e2 = await waitFor('événement de fin de run', 480_000, () => fired(st['onRun']!));
+    const e1 = await waitFor('webhook event', 240_000, () => fired(st['hook']!));
+    const e2 = await waitFor('run end event', 480_000, () => fired(st['onRun']!));
     expect(e1.event_key).toContain(`${PREFIX}-1`);
     expect(e2.event_key).toContain(st['runA']);
-    const runs = await waitFor('runs de c', 480_000, async () => {
+    const runs = await waitFor('runs of c', 480_000, async () => {
       const all = await jobRuns(st['c']!);
       return all.length >= 2 && all.every((r) => FINAL.has(r.status)) ? all : undefined;
     });
     expect(runs.map((r) => r.status)).toEqual(['complete', 'complete']);
     green(
       'list_trigger_events',
-      `webhook ${e1.event_key} → run ${e1.run_id} ; fin de run ${e2.event_key} → run ${e2.run_id} ; runs de c : ${runs.map((r) => `${r.id} ${r.status}`).join(', ')}`,
+      `webhook ${e1.event_key} → run ${e1.run_id} ; run end ${e2.event_key} → run ${e2.run_id} ; runs of c: ${runs.map((r) => `${r.id} ${r.status}`).join(', ')}`,
     );
   }, 1_000_000);
 
-  it('delete_trigger supprime ; l’URL du webhook répond alors 401', async () => {
+  it('delete_trigger deletes; the webhook URL then answers 401', async () => {
     for (const id of [st['hook']!, st['onRun']!]) {
       ok('delete_trigger', await call('delete_trigger', { trigger_id: id }));
       created.triggers = created.triggers.filter((x) => x !== id);
@@ -540,11 +537,11 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
     expect(status).toBe(401);
     const list = ok('list_triggers', await call('list_triggers', { project_id: PROJECT }));
     expect(list.triggers.map((x: Payload) => x.id)).not.toContain(st['hook']);
-    green('delete_trigger', `${st['hook']} et ${st['onRun']} supprimés ; webhook → 401`);
+    green('delete_trigger', `${st['hook']} and ${st['onRun']} deleted; webhook → 401`);
   });
-  // --- ADR 0102 : la définition complète d'un workflow par les outils, jusqu'au run et aux révisions ---------
+  // --- ADR 0102: the complete definition of a workflow through the tools, up to the run and the revisions ----
 
-  /** Une étape d'un run, relue par l'outil (la dernière tentative de chaque étape). */
+  /** A step of a run, reread by the tool (the last attempt of each step). */
   async function runTasks(workflowId: string, runId: string): Promise<Payload[]> {
     return ok(
       'get_workflow_run_steps',
@@ -553,36 +550,36 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
   }
 
   const definition = (rows: number, message: string) => ({
-    inputs: [{ name: 'seuil', type: 'number', default: 2 }],
+    inputs: [{ name: 'threshold', type: 'number', default: 2 }],
     tasks: [
-      { type: 'job', name: 'produit', ref: st['produit'] },
+      { type: 'job', name: 'produce', ref: st['produce'] },
       {
         type: 'condition',
-        name: 'assez',
-        expression: `steps.produit.outputs.rows >= ${rows}`,
-        depends: ['produit'],
+        name: 'enough',
+        expression: `steps.produce.outputs.rows >= ${rows}`,
+        depends: ['produce'],
       },
       {
         type: 'job',
-        name: 'consomme',
-        ref: st['consomme'],
-        depends: ['assez'],
-        for_each: '{{ steps.produit.outputs.files }}',
+        name: 'consume',
+        ref: st['consume'],
+        depends: ['enough'],
+        for_each: '{{ steps.produce.outputs.files }}',
         max_parallel: 1,
-        lock: `${PREFIX}-verrou`,
-        parameters: ['fichier={{ item }}', 'rang={{ item_index }}', 'seuil={{ params.seuil }}'],
+        lock: `${PREFIX}-lock`,
+        parameters: ['file={{ item }}', 'rank={{ item_index }}', 'threshold={{ params.threshold }}'],
       },
-      { type: 'approval', name: 'publier', message, depends: ['consomme'] },
+      { type: 'approval', name: 'publish', message, depends: ['consume'] },
     ],
   });
 
-  it('validate_workflow lit les niveaux sans rien écrire, et signale une dépendance inconnue', async () => {
-    st['produit'] = await bashJob(
-      'produit',
+  it('validate_workflow reads the levels without writing anything, and reports an unknown dependency', async () => {
+    st['produce'] = await bashJob(
+      'produce',
       `python3 -c "import json; print('GRAAL_RUN_RESULTS ' + json.dumps({'files': ['a.parquet', 'b.parquet'], 'rows': 3}))"`,
     );
-    st['consomme'] = await bashJob(
-      'consomme',
+    st['consume'] = await bashJob(
+      'consume',
       `python3 -c "import os; print('param', os.environ.get('GRAAL_WORKFLOW_PARAMETERS'))"`,
     );
     const valid = ok(
@@ -590,34 +587,34 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
       await call('validate_workflow', {
         project_id: PROJECT,
         name: `${PREFIX}-adr0102`,
-        ...definition(3, '{{ steps.produit.outputs.rows }} lignes'),
+        ...definition(3, '{{ steps.produce.outputs.rows }} rows'),
       }),
     );
     expect(valid.valid).toBe(true);
-    expect(valid.levels).toEqual([['produit'], ['assez'], ['consomme'], ['publier']]);
+    expect(valid.levels).toEqual([['produce'], ['enough'], ['consume'], ['publish']]);
     const refused = await call('validate_workflow', {
       project_id: PROJECT,
-      tasks: [{ type: 'job', name: 'seul', ref: st['produit'], depends: ['absent'] }],
+      tasks: [{ type: 'job', name: 'alone', ref: st['produce'], depends: ['absent'] }],
     });
-    // Le serveur ne refuse pas l'appel : il rend la définition invalide en nommant l'étape absente.
+    // The server does not refuse the call: it returns the definition as invalid, naming the missing step.
     expect(refused.isError || refused.payload?.valid === false).toBe(true);
     expect(JSON.stringify(refused.payload)).toContain('absent');
-    green('validate_workflow', `niveaux ${JSON.stringify(valid.levels)} ; dépendance inconnue signalée`);
+    green('validate_workflow', `levels ${JSON.stringify(valid.levels)}; unknown dependency reported`);
   });
 
-  it('create_workflow, run_workflow, decide_workflow_step : sorties, éventail sous verrou, approbation', async () => {
+  it('create_workflow, run_workflow, decide_workflow_step: outputs, fan-out under lock, approval', async () => {
     const createdWf = ok(
       'create_workflow',
       await call('create_workflow', {
         project_id: PROJECT,
         name: `${PREFIX}-adr0102`,
         identity_id: IDENTITY,
-        ...definition(3, '{{ steps.produit.outputs.rows }} lignes'),
+        ...definition(3, '{{ steps.produce.outputs.rows }} rows'),
       }),
     );
     st['wf2'] = createdWf.workflow_id;
     created.workflows.push(st['wf2']!);
-    green('create_workflow', `${st['wf2']} (4 étapes, paramètre seuil)`);
+    green('create_workflow', `${st['wf2']} (4 steps, parameter threshold)`);
 
     const launched = ok(
       'run_workflow',
@@ -625,16 +622,16 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
         workflow_id: st['wf2'],
         infrastructure_id: INFRA,
         name: 'mcp-live-adr0102',
-        parameters: { seuil: 3 },
+        parameters: { threshold: 3 },
       }),
     );
     st['wf2r'] = launched.run_id;
-    green('run_workflow', `${st['wf2r']} (seuil=3)`);
+    green('run_workflow', `${st['wf2r']} (threshold=3)`);
 
-    // L'approbation attend : l'outil la décide, au nom de claire (aucun quatre-yeux sur cette étape).
-    await waitFor('approbation en attente', 600_000, async () => {
+    // The approval is waiting: the tool decides it, on behalf of claire (no four-eyes on this step).
+    await waitFor('pending approval', 600_000, async () => {
       const tasks = await runTasks(st['wf2']!, st['wf2r']!);
-      return tasks.some((t: Payload) => t.task_name === 'publier' && t.status === 'running')
+      return tasks.some((t: Payload) => t.task_name === 'publish' && t.status === 'running')
         ? true
         : undefined;
     });
@@ -643,42 +640,42 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
       await call('decide_workflow_step', {
         workflow_id: st['wf2'],
         run_id: st['wf2r'],
-        task_name: 'publier',
+        task_name: 'publish',
         approved: true,
-        comment: 'suite live MCP',
+        comment: 'MCP live suite',
       }),
     );
     expect(decided).toBeTruthy();
 
-    const fin = await waitFor('run ADR 0102', 300_000, async () => {
+    const finished = await waitFor('run ADR 0102', 300_000, async () => {
       const { payload } = await raw('GET', `/workflows/${st['wf2']}/runs/${st['wf2r']}`, MEDIA.workflowrun);
       return FINAL.has(payload?.status) ? payload : undefined;
     });
-    expect(fin.status).toBe('complete');
+    expect(finished.status).toBe('complete');
     const tasks = await runTasks(st['wf2']!, st['wf2r']!);
     const by = Object.fromEntries(tasks.map((t: Payload) => [t.task_name, t]));
-    expect(by['produit']?.outputs).toMatchObject({ rows: 3, files: ['a.parquet', 'b.parquet'] });
-    expect(by['assez']?.status).toBe('succeeded');
-    expect(by['consomme[0]']?.status).toBe('succeeded');
-    expect(by['consomme[1]']?.status).toBe('succeeded');
-    expect(by['publier']?.outputs).toMatchObject({ approved: true });
+    expect(by['produce']?.outputs).toMatchObject({ rows: 3, files: ['a.parquet', 'b.parquet'] });
+    expect(by['enough']?.status).toBe('succeeded');
+    expect(by['consume[0]']?.status).toBe('succeeded');
+    expect(by['consume[1]']?.status).toBe('succeeded');
+    expect(by['publish']?.outputs).toMatchObject({ approved: true });
     green(
       'decide_workflow_step',
-      `${st['wf2r']} complete : produit.outputs.rows=3, consomme[0..1], publier approuvé`,
+      `${st['wf2r']} complete: produce.outputs.rows=3, consume[0..1], publish approved`,
     );
   }, 1_000_000);
 
-  it('update_workflow applique par nom, et get_workflow_revisions lit les deux versions', async () => {
+  it('update_workflow applies by name, and get_workflow_revisions reads both versions', async () => {
     const applied = ok(
       'update_workflow',
       await call('update_workflow', {
         project_id: PROJECT,
         name: `${PREFIX}-adr0102`,
-        ...definition(2, 'publier {{ steps.produit.outputs.rows }} lignes'),
+        ...definition(2, 'publish {{ steps.produce.outputs.rows }} rows'),
       }),
     );
     expect(applied.workflow_id ?? applied.workflow?.id).toBe(st['wf2']);
-    green('update_workflow', `${st['wf2']} : condition et message changés, même workflow`);
+    green('update_workflow', `${st['wf2']}: condition and message changed, same workflow`);
 
     const list = ok(
       'get_workflow_revisions',
@@ -691,21 +688,21 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
       await call('get_workflow_revisions', { workflow_id: st['wf2'], revision: 1 }),
     );
     const expression = JSON.stringify(first.definition ?? first.revision?.definition ?? first);
-    expect(expression).toContain('steps.produit.outputs.rows >= 3');
+    expect(expression).toContain('steps.produce.outputs.rows >= 3');
     green(
       'get_workflow_revisions',
-      `${revisions.length} révisions ; la n° 1 garde « rows >= 3 » (la courante : >= 2)`,
+      `${revisions.length} revisions; no. 1 keeps "rows >= 3" (the current one: >= 2)`,
     );
   });
 
-  it('quatre yeux : le lanceur ne peut pas décider (forbid_self_approval) ; le run est annulé', async () => {
+  it('four eyes: the launcher cannot decide (forbid_self_approval); the run is cancelled', async () => {
     const wf = ok(
       'create_workflow',
       await call('create_workflow', {
         project_id: PROJECT,
-        name: `${PREFIX}-quatre-yeux`,
+        name: `${PREFIX}-four-eyes`,
         identity_id: IDENTITY,
-        tasks: [{ type: 'approval', name: 'valider', forbid_self_approval: true }],
+        tasks: [{ type: 'approval', name: 'validate', forbid_self_approval: true }],
       }),
     );
     created.workflows.push(wf.workflow_id);
@@ -713,26 +710,26 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
       'run_workflow',
       await call('run_workflow', { workflow_id: wf.workflow_id, infrastructure_id: INFRA }),
     );
-    await waitFor('approbation en attente', 120_000, async () => {
+    await waitFor('pending approval', 120_000, async () => {
       const tasks = await runTasks(wf.workflow_id, run.run_id);
-      return tasks.some((t: Payload) => t.task_name === 'valider' && t.status === 'running')
+      return tasks.some((t: Payload) => t.task_name === 'validate' && t.status === 'running')
         ? true
         : undefined;
     });
     const refused = await call('decide_workflow_step', {
       workflow_id: wf.workflow_id,
       run_id: run.run_id,
-      task_name: 'valider',
+      task_name: 'validate',
       approved: true,
     });
     expect(refused.isError).toBe(true);
     expect(refused.payload?.status).toBe(403);
-    // Avant le 2026-11-05, cette annulation rendait 501 : la route refusait le média que le contrat déclare.
+    // Before 2026-11-05, this cancellation returned 501: the route refused the media type the contract declares.
     ok(
       'cancel_workflow_run',
       await call('cancel_workflow_run', { workflow_id: wf.workflow_id, run_id: run.run_id }),
     );
-    const stopped = await waitFor('run annulé', 120_000, async () => {
+    const stopped = await waitFor('run cancelled', 120_000, async () => {
       const { payload } = await raw(
         'GET',
         `/workflows/${wf.workflow_id}/runs/${run.run_id}`,
@@ -743,7 +740,7 @@ describe.skipIf(!LIVE)('les outils d’orchestration contre le vrai graal-api', 
     expect(stopped.status).toBe('killed');
     green(
       'cancel_workflow_run',
-      `${run.run_id} : décision du lanceur refusée (403, forbid_self_approval), run annulé → killed`,
+      `${run.run_id}: launcher’s decision refused (403, forbid_self_approval), run cancelled → killed`,
     );
   }, 300_000);
 });

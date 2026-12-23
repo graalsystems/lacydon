@@ -7,7 +7,7 @@ import { isExperimentRunTab, type ExperimentRunTab } from '@/features/ml/experim
 import { RunDetailPage } from '@/features/ml/experiments/run-detail-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Détail d'un run d'expérience (porting README #82). L'onglet actif vit dans l'URL (`?tab=params`). */
+/** Detail of an experiment run (porting README #82). The active tab lives in the URL (`?tab=params`). */
 export const Route = createFileRoute('/$tenant/projects/$projectId/experiments/$experimentId/runs/$runId')({
   validateSearch: (search: Record<string, unknown>): { tab: ExperimentRunTab } => ({
     tab: isExperimentRunTab(search['tab']) ? search['tab'] : 'metrics',
@@ -26,8 +26,8 @@ function ExperimentRunRoute() {
       tenantId={tenant}
       projectId={projectId}
       activeItem="experiments"
-      // Deux niveaux seulement : trois (dont un nom de run en chasse fixe) débordent de la barre
-      // supérieure à 1440 px. L'expérience est nommée par le lien de retour et le sous-titre.
+      // Two levels only: three (including a monospaced run name) overflow the top
+      // bar at 1440 px. The experiment is named by the back link and the subtitle.
       crumbs={[{ label: t('nav.items.experiments') }, { label: run.data?.name ?? runId, mono: true }]}
     >
       <RunDetailPage

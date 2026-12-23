@@ -6,7 +6,7 @@ import { BudgetDetailPage } from '@/features/ai/llm/llm-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Budget de jetons d’un projet et consommation de sa fenêtre. */
+/** Token budget of a project and consumption of its window. */
 export const Route = createFileRoute('/$tenant/llm/budgets/$projectId')({
   validateSearch: (search: Record<string, unknown>): { tab: DetailTabId } => ({
     tab: asDetailTab(search['tab']),

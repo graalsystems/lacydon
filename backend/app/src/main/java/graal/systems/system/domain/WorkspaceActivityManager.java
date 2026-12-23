@@ -22,11 +22,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * La dernière activité d'un espace (dette 58), notée AU PLUS une fois par fenêtre et par espace :
- * le relais signale chaque requête et chaque trame, et une écriture en base par requête coûterait
- * plus que le relais lui-même. La fenêtre est tenue en mémoire, par réplique : à deux répliques,
- * deux écritures par fenêtre au pire. L'arrêt sur inactivité se compte en heures, une minute de
- * retard ne change rien.
+ * The last activity of a workspace (debt 58), recorded AT MOST once per window and per workspace:
+ * the relay signals every request and every frame, and a database write per request would cost
+ * more than the relay itself. The window is held in memory, per replica: with two replicas,
+ * two writes per window at worst. The stop on inactivity is counted in hours, a minute of
+ * delay changes nothing.
  */
 @Slf4j
 @Service
@@ -35,7 +35,7 @@ public class WorkspaceActivityManager implements WorkspaceActivityInputPort {
     private final WorkspaceRepositoryAdapter workspaceRepositoryAdapter;
     private final InstantFactory instantFactory;
     private final Duration window;
-    /** {@code <locataire>/<espace>} → instant de la dernière écriture demandée. */
+    /** {@code <tenant>/<workspace>} → instant of the last requested write. */
     private final ConcurrentMap<String, Instant> written = new ConcurrentHashMap<>();
 
     @Autowired
@@ -62,7 +62,7 @@ public class WorkspaceActivityManager implements WorkspaceActivityInputPort {
         }
         return this.workspaceRepositoryAdapter.touchWorkspace(tenantId, workspaceId, now)
                 .onErrorResume(e -> {
-                    log.warn("espace {} : dernière activité non notée : {}", workspaceId, e.toString());
+                    log.warn("workspace {}: last activity not recorded: {}", workspaceId, e.toString());
                     return Mono.empty();
                 });
     }

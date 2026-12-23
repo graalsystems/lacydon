@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ProjectSettingsPage } from '@/features/projects/project-settings-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Réglages d'un projet (porting README #27) : définition et suppression. Rejoints depuis la vue d'ensemble. */
+/** Settings of a project (porting README #27): definition and deletion. Reached from the overview. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/settings')({
   component: ProjectSettingsRoute,
 });

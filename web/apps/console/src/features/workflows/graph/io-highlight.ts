@@ -3,18 +3,18 @@ import { createContext, useCallback, useContext, useState } from 'react';
 import { stepUses, type StepIo, type WorkflowIo } from './step-io';
 
 /**
- * Lecture TRANSVERSALE du flux de données, sans arête (retour de Vincent du 2026-11-08) : survoler ou focaliser
- * une pastille met en évidence les étapes qui utilisent la MÊME connexion et estompe les autres ; une ligne du
- * panneau « Données » fait de même et la garde (cliquer à nouveau la relâche). Partagé par le résumé d'un
- * workflow et l'éditeur, via un contexte : les cartes (nœuds React Flow) le lisent sans être recréées.
+ * CROSS-CUTTING reading of the data flow, without edges (feedback from Vincent of 2026-11-08): hovering or
+ * focusing a chip highlights the steps that use the SAME connection and fades the others; a row of the
+ * "Data" panel does the same and keeps it (clicking again releases it). Shared by the summary of a
+ * workflow and the editor, through a context: the cards (React Flow nodes) read it without being recreated.
  */
 export type GraphIoValue = {
   tenantId: string;
   projectId: string;
   commonPrefix: string;
-  /** L'éditeur ouvre la page d'une connexion dans un nouvel onglet : rien de ce qui n'est pas enregistré ne se perd. */
+  /** The editor opens a connection page in a new tab: nothing that is not saved gets lost. */
   newTab?: boolean;
-  /** La connexion mise en évidence : survolée, sinon retenue par le panneau. */
+  /** The highlighted connection: hovered, otherwise kept by the panel. */
   active: string | null;
   pinned: string | null;
   setHovered: (connectionId: string | null) => void;
@@ -33,16 +33,16 @@ export function useIoHighlight() {
   return { active: hovered ?? pinned, pinned, setHovered, togglePinned };
 }
 
-/** Hors d'un graphe qui connaît les liaisons (page d'un run, révision) : rien à mettre en évidence. */
+/** Outside a graph that knows the bindings (run page, revision): nothing to highlight. */
 export const useGraphIo = (): GraphIoValue | null => useContext(GraphIoContext);
 
-/** Une étape au regard de la connexion mise en évidence : `on`, `dim`, ou rien si aucune ne l'est. */
+/** A step with respect to the highlighted connection: `on`, `dim`, or nothing if none is. */
 export function highlightOf(io: StepIo | undefined, active: string | null): 'on' | 'dim' | undefined {
   if (!active) return undefined;
   return stepUses(io, active) ? 'on' : 'dim';
 }
 
-/** Style d'un lien d'étapes selon la mise en évidence : estompé dès qu'une de ses deux étapes l'est. */
+/** Style of a step link according to the highlight: faded as soon as one of its two steps is. */
 export function edgeOpacity(
   io: WorkflowIo,
   active: string | null,

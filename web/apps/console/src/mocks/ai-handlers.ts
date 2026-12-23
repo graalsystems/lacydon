@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { http, HttpResponse } from 'msw';
 import { describeTableMock } from './ai-describe';
-import acte3 from '@/features/editor/fixtures/acte3.dag.json';
+import act3 from '@/features/editor/fixtures/acte3.dag.json';
 import { aiDb } from './ai-db';
 import { runtimeEnv } from '@/lib/env';
-import { forbiddenFor, sansAdmin } from './sans-admin';
+import { forbiddenFor, withoutAdmin } from './no-admin';
 
 /**
- * Handlers MSW du lot L08 (ADR 0080) — passerelle LLM, RAG, assistants, agents gouvernés. Chemins et
- * formes du contrat (`backend/protocol/.../merged.yaml`, tags `llm`, `rag`, `assistant`, `agent`),
- * validés par `handlers.contract.ai.ts`. Le contexte `ai` du backend rend `application/json` ; ses
- * erreurs sont le schéma `Error` en `application/vnd.graal.systems.v1.error+json`.
+ * MSW handlers of lot L08 (ADR 0080) — LLM gateway, RAG, assistants, governed agents. Paths and
+ * shapes of the contract (`backend/protocol/.../merged.yaml`, tags `llm`, `rag`, `assistant`, `agent`),
+ * validated by `handlers.contract.ai.ts`. The backend's `ai` context returns `application/json`; its
+ * errors are the `Error` schema as `application/vnd.graal.systems.v1.error+json`.
  *
- * Ce que le mock reproduit du backend, parce que la console en dépend :
- *   - la clé d'API n'est rendue qu'à la création (`POST /llm/keys`) ;
- *   - décider d'une validation exige un jeton de moins de 5 minutes : le jeton fictif
- *     `mock.<tenant>.<epoch>` porte son heure d'émission, au-delà → 401 `REAUTHENTICATION_REQUIRED` ;
- *   - le fil `GET /agent-activity/stream` est un vrai flux SSE (`: connected`, `agent-call`,
- *     `: keep-alive`), qui se FERME au bout d'un moment pour éprouver la reconnexion de la console.
+ * What the mock reproduces from the backend, because the console depends on it:
+ *   - the API key is returned only at creation (`POST /llm/keys`);
+ *   - deciding an approval requires a token less than 5 minutes old: the fictitious token
+ *     `mock.<tenant>.<epoch>` carries its issue time, beyond that → 401 `REAUTHENTICATION_REQUIRED`;
+ *   - the feed `GET /agent-activity/stream` is a real SSE stream (`: connected`, `agent-call`,
+ *     `: keep-alive`), which CLOSES after a while to exercise the console's reconnection.
  */
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const ERROR_HEADERS = { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' };
@@ -34,8 +34,8 @@ const body = async (request: Request): Promise<Record<string, unknown>> => {
   return text ? (JSON.parse(text) as Record<string, unknown>) : {};
 };
 /**
- * La pièce `file` d'un corps multipart. Sous vitest, `formData()` de Node lève sur un corps encodé à
- * la main (même constat que `multipartFiles` de `data-handlers.ts`) : repli sur une lecture du texte.
+ * The `file` part of a multipart body. Under vitest, Node's `formData()` throws on a hand-encoded
+ * body (same observation as `multipartFiles` in `data-handlers.ts`): fallback to reading the text.
  */
 async function uploadedFile(
   request: Request,
@@ -56,13 +56,13 @@ async function uploadedFile(
 const lower = (text: string) => text.charAt(0).toLocaleLowerCase('fr') + text.slice(1);
 const param = (request: Request, name: string) => new URL(request.url).searchParams.get(name);
 
-/** Délai des événements du flux SSE en direct (le test de contrat les met à 0). */
+/** Delay of the events of the live SSE stream (the contract test sets them to 0). */
 export const agentStreamTiming = { intervalMs: 4_000, events: 4, keepAliveMs: 20_000, closeAfterMs: 45_000 };
 
-/** Âge maximal d'une connexion pour décider (5 minutes, `AgentGovernanceManager#reauthentication`). */
+/** Maximum age of a sign-in to decide (5 minutes, `AgentGovernanceManager#reauthentication`). */
 export const REAUTH_WINDOW_SECONDS = 300;
 
-/** `mock.<tenant>.<epoch>` → l'heure d'émission ; tout autre jeton est réputé frais. */
+/** `mock.<tenant>.<epoch>` → the issue time; any other token is deemed fresh. */
 export function tokenIssuedAt(authorization: string | null): number | undefined {
   const token = authorization?.replace(/^Bearer\s+/u, '') ?? '';
   const match = /^mock\.[^.]+\.(\d+)$/u.exec(token);
@@ -112,9 +112,9 @@ function sseStream(projectId: string | null): ReadableStream<Uint8Array> {
 
 export function aiHandlers() {
   return [
-    // --- passerelle : fournisseurs ------------------------------------------------------------
+    // --- gateway: providers ------------------------------------------------------------
     http.get(route('/llm/providers'), () =>
-      sansAdmin() ? forbiddenFor('/llm/admin') : json(aiDb.providers()),
+      withoutAdmin() ? forbiddenFor('/llm/admin') : json(aiDb.providers()),
     ),
     http.post(route('/llm/providers'), async ({ request }) => {
       const input = await body(request);
@@ -148,8 +148,8 @@ export function aiHandlers() {
       return noContent();
     }),
 
-    // --- passerelle : modèles -----------------------------------------------------------------
-    // Les modèles appelables par la passerelle (forme OpenAI) : pas besoin de `/llm/admin`.
+    // --- gateway: models ----------------------------------------------------------------------
+    // The models callable through the gateway (OpenAI shape): no need for `/llm/admin`.
     http.get(route('/llm/v1/models'), () =>
       json({
         object: 'list',
@@ -164,7 +164,7 @@ export function aiHandlers() {
           })),
       }),
     ),
-    http.get(route('/llm/models'), () => (sansAdmin() ? forbiddenFor('/llm/admin') : json(aiDb.models()))),
+    http.get(route('/llm/models'), () => (withoutAdmin() ? forbiddenFor('/llm/admin') : json(aiDb.models()))),
     http.post(route('/llm/models'), async ({ request }) => {
       const input = await body(request);
       if (!aiDb.provider(String(input['provider_id'] ?? '')))
@@ -191,7 +191,7 @@ export function aiHandlers() {
       return noContent();
     }),
 
-    // --- passerelle : clés, budgets, journal --------------------------------------------------
+    // --- gateway: keys, budgets, log ----------------------------------------------------------
     http.get(route('/llm/keys'), ({ request }) => json(aiDb.keys(param(request, 'project_id')))),
     http.post(route('/llm/keys'), async ({ request }) => {
       const input = await body(request);
@@ -211,7 +211,9 @@ export function aiHandlers() {
     http.delete(route('/llm/keys/:keyId'), ({ params }) =>
       aiDb.revokeKey(String(params['keyId'])) ? noContent() : notFound('KEY_NOT_FOUND', 'Key'),
     ),
-    http.get(route('/llm/budgets'), () => (sansAdmin() ? forbiddenFor('/llm/admin') : json(aiDb.budgets()))),
+    http.get(route('/llm/budgets'), () =>
+      withoutAdmin() ? forbiddenFor('/llm/admin') : json(aiDb.budgets()),
+    ),
     http.get(route('/llm/budgets/:projectId'), ({ params }) =>
       json(aiDb.budgetView(String(params['projectId']))),
     ),
@@ -280,7 +282,7 @@ export function aiHandlers() {
       if (file.size > 20 * 1024 * 1024) return problem(400, 'RAG_DOCUMENT_TOO_LARGE', 'At most 20 MiB');
       if (!/\.(pdf|txt|md|markdown|csv|json|html?)$/iu.test(file.name))
         return problem(400, 'RAG_DOCUMENT_UNSUPPORTED', 'Unsupported format');
-      const text = /\.pdf$/iu.test(file.name) ? `Contenu extrait de ${file.name}.` : file.text;
+      const text = /\.pdf$/iu.test(file.name) ? `Content extracted from ${file.name}.` : file.text;
       return json(
         aiDb.addDocument(index, {
           title: file.name.replace(/\.[^.]+$/u, ''),
@@ -304,7 +306,7 @@ export function aiHandlers() {
       );
       return json(
         aiDb.addDocument(index, {
-          title: typeof input['title'] === 'string' && input['title'] ? input['title'] : 'requête',
+          title: typeof input['title'] === 'string' && input['title'] ? input['title'] : 'query',
           content: rows.join('\n'),
           source: query,
           mime: 'text/csv',
@@ -339,10 +341,10 @@ export function aiHandlers() {
         .map((hit, index) => ({ ...hit, n: index + 1 }));
       const answer =
         hits.length === 0
-          ? 'Les documents de l’index ne répondent pas à cette question.'
-          : `D’après la documentation, ${lower(hits[0]?.content ?? '').replace(/\.$/u, '')} [1].` +
+          ? 'The documents in the index do not answer this question.'
+          : `According to the documentation, ${lower(hits[0]?.content ?? '').replace(/\.$/u, '')} [1].` +
             (hits[1]
-              ? ` Par ailleurs, ${(hits[1].content ?? '').charAt(0).toLocaleLowerCase('fr')}${(hits[1].content ?? '').slice(1).replace(/\.$/u, '')} [2].`
+              ? ` In addition, ${(hits[1].content ?? '').charAt(0).toLocaleLowerCase('fr')}${(hits[1].content ?? '').slice(1).replace(/\.$/u, '')} [2].`
               : '');
       return json({
         answer,
@@ -361,11 +363,11 @@ export function aiHandlers() {
       const code = String(input['code'] ?? '');
       const text =
         mode === 'explain'
-          ? `Ce code ${language} lit ses entrées, les filtre puis écrit le résultat. ${code.split('\n').length} ligne(s) analysée(s) ; aucune donnée sensible n’apparaît en clair.`
+          ? `This ${language} code reads its inputs, filters them and writes the result. ${code.split('\n').length} line(s) analyzed; no sensitive data appears in clear text.`
           : mode === 'generate'
             ? language === 'sql'
-              ? 'SELECT region, avg(consommation) AS moyenne\nFROM energie_demo.eco2mix\nGROUP BY region\nORDER BY moyenne DESC;'
-              : 'import pandas as pd\n\ndf = pd.read_parquet("s3://energie-demo/raw/eco2mix/")\nresult = df.groupby("region")["consommation"].mean()\nresult.to_frame().to_parquet("s3://energie-demo/curated/moyenne/")\n'
+              ? 'SELECT region, avg(consommation) AS average\nFROM energie_demo.eco2mix\nGROUP BY region\nORDER BY average DESC;'
+              : 'import pandas as pd\n\ndf = pd.read_parquet("s3://energie-demo/raw/eco2mix/")\nresult = df.groupby("region")["consommation"].mean()\nresult.to_frame().to_parquet("s3://energie-demo/curated/average/")\n'
             : '    return df.dropna(subset=["consommation"])\n';
       return json({
         mode,
@@ -378,9 +380,9 @@ export function aiHandlers() {
     http.post(route('/graphs/generate'), async ({ request }) => {
       const input = await body(request);
       const description = String(input['description'] ?? '');
-      const status = /invalide|erreur/iu.test(description)
+      const status = /invalid|error/iu.test(description)
         ? 'invalid'
-        : /sans moteur/iu.test(description)
+        : /sans engine/iu.test(description)
           ? 'unverified'
           : 'valid';
       return json({
@@ -390,29 +392,28 @@ export function aiHandlers() {
           status === 'valid'
             ? { valid: true, errors: [] }
             : status === 'invalid'
-              ? { valid: false, errors: ['filter: colonne région inconnue'] }
+              ? { valid: false, errors: ['filter: unknown column région'] }
               : null,
         error:
           status === 'invalid'
-            ? 'filter: colonne région inconnue'
+            ? 'filter: unknown column région'
             : status === 'unverified'
               ? 'low-code engine unavailable'
               : null,
         model: 'mistral-small',
         attempts: status === 'invalid' ? 2 : 1,
-        history:
-          status === 'invalid' ? ['filter: colonne région inconnue', 'réparation : colonne renommée'] : [],
+        history: status === 'invalid' ? ['filter: unknown column région', 'fix: renamed column'] : [],
       });
     }),
     http.post(route('/assist/tables/describe'), async ({ request }) =>
       describeTableMock(await body(request)),
     ),
 
-    // --- agents gouvernés ---------------------------------------------------------------------
+    // --- governed agents ----------------------------------------------------------------------
     http.get(route('/agents'), () => json(aiDb.agents())),
     http.get(route('/agent-policies'), () => json(aiDb.policies())),
     http.post(route('/agent-policies'), async ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/agent/admin');
+      if (withoutAdmin()) return forbiddenFor('/agent/admin');
       const input = await body(request);
       if (typeof input['principal_id'] !== 'string' || !input['principal_id'])
         return problem(400, 'MISSING_PARAMETER', 'principal_id is mandatory');
@@ -492,8 +493,8 @@ export function aiHandlers() {
 }
 
 /**
- * DAG renvoyé par « Décrire le pipeline » : le DAG de référence de l'acte 3 (lecture S3, jointure,
- * agrégation, écriture), dans la forme du moteur que `fromDag` sait ouvrir — et que `dag.test.ts`
- * fige contre le schéma du moteur.
+ * DAG returned by "Describe the pipeline": the reference DAG of act 3 (S3 read, join,
+ * aggregation, write), in the engine shape that `fromDag` can open — and that `dag.test.ts`
+ * freezes against the engine schema.
  */
-export const GENERATED_DAG: Record<string, unknown> = acte3 as Record<string, unknown>;
+export const GENERATED_DAG: Record<string, unknown> = act3 as Record<string, unknown>;

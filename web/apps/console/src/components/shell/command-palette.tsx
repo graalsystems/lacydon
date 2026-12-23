@@ -35,9 +35,9 @@ const MODE_ICONS = { dark: MoonIcon, light: SunIcon, system: MonitorIcon } as co
 export type PaletteRecent = { id: string; label: string; hint: string };
 
 /**
- * Cibles réelles de la palette, posées par la coquille des routes (`ConsoleShell`). Absentes (design
- * lab), la palette garde son rendu de maquette ; présentes, **chaque entrée affichée mène quelque
- * part** et une entrée sans écran n'est pas affichée.
+ * Real targets of the palette, set by the route shell (`ConsoleShell`). Absent (design
+ * lab), the palette keeps its mockup rendering; present, **every displayed entry leads
+ * somewhere** and an entry without a screen is not displayed.
  */
 export type PaletteRouting = {
   hrefFor: (id: NavItemId) => string | undefined;
@@ -47,16 +47,16 @@ export type PaletteRouting = {
   newWorkflowHref?: string;
   editorHref?: string;
   projects?: { id: string; name: string; href: string }[];
-  /** Recherche globale (ADR 0043) : l'écran `/$tenant/search?q=` du terme saisi dans la palette. */
+  /** Global search (ADR 0043): the `/$tenant/search?q=` screen of the term typed in the palette. */
   searchHref?: (query: string) => string;
-  /** Documentation interactive de l'API (D3, 2026-10-27) : l'écran `/$tenant/api-docs`. */
+  /** Interactive API documentation (D3, 2026-10-27): the `/$tenant/api-docs` screen. */
   apiDocsHref?: string;
-  /** Projet ouvert et organisation : ils titrent les deux groupes de navigation (« Projet · <nom> »). */
+  /** Open project and organization: they title the two navigation groups ("Project · <nom>"). */
   projectName?: string;
   tenantName?: string;
 };
 
-/** Palette ⌘K (cmdk) : suggestions, navigation, projets, récents, agents, apparence. */
+/** ⌘K palette (cmdk): suggestions, navigation, projects, recents, agents, appearance. */
 export function CommandPalette({
   open,
   onOpenChange,
@@ -72,7 +72,7 @@ export function CommandPalette({
   suggestedJob?: string;
   recent: PaletteRecent[];
   onOpenAgents: () => void;
-  /** Mode choisi (clair / sombre / système) : la direction visuelle n'est pas un choix. */
+  /** Chosen mode (light / dark / system): the visual direction is not a choice. */
   modePreference: ModePreference;
   onSelectMode: (mode: ModePreference) => void;
   routing?: PaletteRouting;
@@ -86,12 +86,12 @@ export function CommandPalette({
     onOpenChange(false);
   };
   const go = (href: string) => run(() => routing?.onNavigate(href));
-  // Maquette (design lab) : la sélection historique. Application : toutes les entrées routées.
+  // Mockup (design lab): the historical selection. Application: all routed entries.
   const shown = (item: NavItem) =>
     routing
       ? routing.hrefFor(item.id) !== undefined
       : ['jobs', 'workflows', 'buckets', 'catalog', 'sql', 'experiments', 'tokens'].includes(item.id);
-  // Comme la barre latérale : les entrées du projet ouvert, puis celles de l'organisation, chacune sous son nom.
+  // Like the sidebar: the entries of the open project, then those of the organization, each under its name.
   const navSections = (['project', 'organisation'] as const satisfies readonly NavScope[]).map((scope) => ({
     scope,
     heading:
@@ -120,7 +120,7 @@ export function CommandPalette({
         <CommandEmpty>{t('palette.empty')}</CommandEmpty>
         {routing?.searchHref && typed.trim() && (
           <CommandGroup forceMount>
-            {/* Toujours montrée, quel que soit le filtre de cmdk : c'est la sortie vers la recherche serveur. */}
+            {/* Always shown, whatever the cmdk filter: it is the way out to server search. */}
             <CommandItem
               forceMount
               value={`search ${typed}`}
@@ -223,7 +223,7 @@ export function CommandPalette({
             ))}
           </CommandGroup>
         )}
-        {/* Les récents n'existent qu'en maquette : aucune entrée inerte dans l'application. */}
+        {/* Recents only exist in the mockup: no inert entry in the application. */}
         {!routing && (
           <CommandGroup heading={t('palette.groups.recent')}>
             {recent.map((item) => (

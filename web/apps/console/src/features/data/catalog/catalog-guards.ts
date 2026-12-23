@@ -6,13 +6,13 @@ import { catalogEntryQuery, type CatalogParent } from './catalog-api';
 export type CatalogGuard = { permission: string; resource: ResourceRef };
 
 /**
- * Le droit de créer une entrée du catalogue, tel que `MetaManager` le vérifie (ADR 0096) :
- *   - une COUCHE : `/catalog/create` sur le LOCATAIRE (Tenant Administrator, Tenant Privileged, Data
- *     Engineer) — le créateur en devient Catalog Owner ;
- *   - une base, une table, un champ : `/catalog/edit` sur la COUCHE (`onLayer`), donc aussi pour le
- *     Catalog Owner de cette couche, qui n'a rien sur le locataire.
- * Avant, la console gardait les quatre niveaux par `/catalog/edit` sur le locataire : le bouton « Nouvelle
- * couche » s'armait pour qui le backend refusait, et restait grisé pour le propriétaire d'une couche.
+ * The permission to create a catalog entry, as `MetaManager` checks it (ADR 0096):
+ *   - a LAYER: `/catalog/create` on the TENANT (Tenant Administrator, Tenant Privileged, Data
+ *     Engineer) — the creator becomes its Catalog Owner;
+ *   - a database, a table, a field: `/catalog/edit` on the LAYER (`onLayer`), hence also for the
+ *     Catalog Owner of that layer, who has nothing on the tenant.
+ * Before, the console guarded all four levels with `/catalog/edit` on the tenant: the "New
+ * layer" button was armed for those the backend rejected, and stayed greyed out for a layer's owner.
  */
 export function catalogCreateGuard(tenantId: string, parent: CatalogParent, layerId?: string): CatalogGuard {
   if (parent === undefined)
@@ -20,7 +20,7 @@ export function catalogCreateGuard(tenantId: string, parent: CatalogParent, laye
   return { permission: '/catalog/edit', resource: { type: 'catalog', id: layerId ?? parent.layer } };
 }
 
-/** {@link catalogCreateGuard}, avec l'identifiant de la couche lu au catalogue (le segment d'URL peut être son nom technique). */
+/** {@link catalogCreateGuard}, with the layer id read from the catalog (the URL segment may be its technical name). */
 export function useCatalogCreateGuard(tenantId: string, parent: CatalogParent): CatalogGuard {
   const layer = useQuery({
     ...catalogEntryQuery(tenantId, { level: 'layer', layer: parent?.layer ?? '' }),

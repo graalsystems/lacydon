@@ -26,9 +26,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * fix/lowcode-definition (2026-09-29) : l'init-container {@code low-code} n'envoie plus la définition
- * du DAG, seulement la référence de son run ; le code est traduit depuis la définition STOCKÉE, et
- * seule l'identité du job l'obtient.
+ * fix/lowcode-definition (2026-09-29): the {@code low-code} init container no longer sends the DAG
+ * definition, only the reference of its run; the code is translated from the STORED definition, and
+ * only the job's identity obtains it.
  */
 class CodeManagerRunDefinitionTest {
 
@@ -49,7 +49,7 @@ class CodeManagerRunDefinitionTest {
     }
 
     @Test
-    @DisplayName("l'identité du job obtient le code de SA définition stockée")
+    @DisplayName("the job identity gets the code of ITS stored definition")
     void theJobIdentityGetsTheStoredDefinitionCode() {
         BlobMetadata metadata = new BlobMetadata();
         metadata.setFilename("etl_code_archive.zip");
@@ -65,9 +65,9 @@ class CodeManagerRunDefinitionTest {
     }
 
     @Test
-    @DisplayName("une autre identité, ou un utilisateur, reçoit la même réponse qu'un run inconnu : RUN_NOT_FOUND")
+    @DisplayName("another identity, or a user, receives the same response as an unknown run: RUN_NOT_FOUND")
     void anotherCallerIsRefused() {
-        assertThatThrownBy(() -> as("autre-identite", this.codeManager.downloadCodeForRun(this.tenant, "etl", "pandas", "job-id", "run-id")).block())
+        assertThatThrownBy(() -> as("other-identity", this.codeManager.downloadCodeForRun(this.tenant, "etl", "pandas", "job-id", "run-id")).block())
                 .isInstanceOf(InternalException.class)
                 .hasMessageContaining("RUN_NOT_FOUND");
         assertThatThrownBy(() -> this.codeManager.downloadCodeForRun(this.tenant, "etl", "pandas", "job-id", "run-id").block())
@@ -77,12 +77,12 @@ class CodeManagerRunDefinitionTest {
     }
 
     @Test
-    @DisplayName("un run inconnu, ou un autre langage que celui du run : RUN_NOT_FOUND, le même message")
+    @DisplayName("an unknown run, or a language other than the run's: RUN_NOT_FOUND, the same message")
     void unknownRunOrWrongMode() {
-        Mockito.when(this.runs.findLowCodeRun(this.tenant, "job-id", "inconnu")).thenReturn(Mono.empty());
+        Mockito.when(this.runs.findLowCodeRun(this.tenant, "job-id", "unknown")).thenReturn(Mono.empty());
         Mockito.when(this.interpreter.isSupported(Mockito.any(), Mockito.eq("etl"), Mockito.eq("pyspark"))).thenReturn(true);
 
-        assertThatThrownBy(() -> as("identity-id", this.codeManager.downloadCodeForRun(this.tenant, "etl", "pandas", "job-id", "inconnu")).block())
+        assertThatThrownBy(() -> as("identity-id", this.codeManager.downloadCodeForRun(this.tenant, "etl", "pandas", "job-id", "unknown")).block())
                 .hasMessageContaining("RUN_NOT_FOUND");
         assertThatThrownBy(() -> as("identity-id", this.codeManager.downloadCodeForRun(this.tenant, "etl", "pyspark", "job-id", "run-id")).block())
                 .hasMessageContaining("RUN_NOT_FOUND");

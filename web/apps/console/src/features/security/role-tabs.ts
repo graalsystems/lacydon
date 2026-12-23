@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Onglets du détail d'un rôle : résumé (permissions) et titulaires (affectations). */
+/** Tabs of the detail view of a role: summary (permissions) and holders (assignments). */
 export const ROLE_TABS = ['summary', 'holders'] as const;
 export type RoleTab = (typeof ROLE_TABS)[number];
 

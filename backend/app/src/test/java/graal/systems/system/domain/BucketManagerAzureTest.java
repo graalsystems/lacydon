@@ -45,14 +45,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * La déclaration d'un bucket Azure (2026-10-27, feat/buckets-azure) : tout est vérifié AVANT le premier
- * secret écrit (avant : un client_id absent levait un NullPointerException, 500), la clé du compte rejoint
- * le coffre du locataire, et les identifiants de secrets d'un bucket Azure ou GCP ne se réécrivent pas.
+ * Declaring an Azure bucket (2026-10-27, feat/buckets-azure): everything is checked BEFORE the first secret is
+ * written (before: an absent client_id raised a NullPointerException, 500), the account key goes into the
+ * tenant's vault, and the secret ids of an Azure or GCP bucket are not rewritten.
  */
 class BucketManagerAzureTest {
 
-    private static final String KEY = Base64.getEncoder().encodeToString("cle-de-compte-factice-64-octets-cle-de-compte-factice-64-octets".getBytes(StandardCharsets.UTF_8));
-    private static final String PATH = "https://comptepreuve.blob.core.windows.net/graal-preuve";
+    private static final String KEY = Base64.getEncoder().encodeToString("dummy-account-key-64-bytes-.-dummy-account-key-64-bytes-.-.".getBytes(StandardCharsets.UTF_8));
+    private static final String PATH = "https://accountproof.blob.core.windows.net/graal-proof";
 
     private final Tenant tenant = new Tenant();
     private BucketManager manager;
@@ -88,20 +88,20 @@ class BucketManagerAzureTest {
     }
 
     @Test
-    @DisplayName("refus nommés, sans un secret écrit : principal incomplet, deux authentifications, chemin, tenant, clé illisible")
+    @DisplayName("explicit refusals, without any secret written: incomplete principal, two authentications, path, tenant, unreadable key")
     void declarationIsCheckedBeforeAnySecret() {
         assertRefused(azure(PATH, null, null, null, null), "MISSING_PARAMETER", "uri.tenant_id");
         assertRefused(azure(PATH, "3b72b1c7-aea9-48a5-a5c3-4079d37a2456", null, "s", null), "MISSING_PARAMETER", "uri.client_id");
         assertRefused(azure(PATH, "t", "c", "s", KEY), "BUCKET_INVALID", "not both");
-        assertRefused(azure("s3://graal-preuve", null, null, null, KEY), "BUCKET_INVALID", "uri.path");
-        assertRefused(azure(PATH + "/../autre", null, null, null, KEY), "BUCKET_INVALID", "'..'");
+        assertRefused(azure("s3://graal-proof", null, null, null, KEY), "BUCKET_INVALID", "uri.path");
+        assertRefused(azure(PATH + "/../other", null, null, null, KEY), "BUCKET_INVALID", "'..'");
         assertRefused(azure(PATH, "../common", "c", "s", null), "BUCKET_INVALID", "uri.tenant_id");
-        assertRefused(azure(PATH, null, null, null, "pas une clé !"), "BUCKET_INVALID", "uri.account_key");
+        assertRefused(azure(PATH, null, null, null, "not a key!"), "BUCKET_INVALID", "uri.account_key");
         Mockito.verify(this.secrets, Mockito.never()).createSecret(ArgumentMatchers.any(), ArgumentMatchers.any());
     }
 
     @Test
-    @DisplayName("clé du compte : UN secret (base64 de la clé, label bucket), la déclaration ne garde que son identifiant")
+    @DisplayName("account key: ONE secret (base64 of the key, bucket label), the declaration only keeps its identifier")
     void accountKeyGoesToTheVault() throws Exception {
         Bucket bucket = azure(PATH, null, null, null, KEY);
 
@@ -117,29 +117,29 @@ class BucketManagerAzureTest {
     }
 
     @Test
-    @DisplayName("principal de service : client et secret au coffre, tenant gardé en clair (il n'est pas secret)")
+    @DisplayName("service principal: client and secret in the vault, tenant kept in clear text (it is not secret)")
     void servicePrincipalGoesToTheVault() throws Exception {
-        Bucket created = create(azure("abfss://graal-preuve@comptepreuve.dfs.core.windows.net/base", " contoso.onmicrosoft.com ", "client", "secret-du-client", null));
+        Bucket created = create(azure("abfss://graal-proof@accountproof.dfs.core.windows.net/base", " contoso.onmicrosoft.com ", "client", "client-secret", null));
 
         Mockito.verify(this.secrets, Mockito.times(2)).createSecret(ArgumentMatchers.eq(this.tenant), ArgumentMatchers.any());
         AzureUri uri = (AzureUri) created.getUri();
-        assertThat(uri.getClientSecret()).startsWith("secret-").isNotEqualTo("secret-du-client");
+        assertThat(uri.getClientSecret()).startsWith("secret-").isNotEqualTo("client-secret");
         assertThat(uri.getTenantId()).isEqualTo("contoso.onmicrosoft.com");
     }
 
     @Test
-    @DisplayName("PATCH : les identifiants de secrets d'un bucket Azure ou GCP ne changent pas ; le tenant, si")
+    @DisplayName("PATCH: the secret identifiers of an Azure or GCP bucket do not change; the tenant does")
     void secretIdsAreImmutable() {
         Bucket before = azure(PATH, "t", "secret-a", "secret-b", null);
-        assertThatThrownBy(() -> this.manager.updateBucket(this.tenant, before, azure(PATH, "t", "secret-a", "secret-d-un-autre", null)).block())
+        assertThatThrownBy(() -> this.manager.updateBucket(this.tenant, before, azure(PATH, "t", "secret-a", "secret-of-another", null)).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("BUCKET_IMMUTABLE");
         assertThatThrownBy(() -> this.manager.updateBucket(this.tenant, before, azure(PATH, "t", "secret-a", "secret-b", "secret-c")).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("BUCKET_IMMUTABLE");
-        Bucket otherTenant = azure(PATH, "autre-tenant", "secret-a", "secret-b", null);
+        Bucket otherTenant = azure(PATH, "other-tenant", "secret-a", "secret-b", null);
         assertThat(this.manager.updateBucket(this.tenant, before, otherTenant).block()).isSameAs(otherTenant);
 
         Bucket gcp = gcp("secret-sa");
-        assertThatThrownBy(() -> this.manager.updateBucket(this.tenant, gcp, gcp("secret-autre")).block())
+        assertThatThrownBy(() -> this.manager.updateBucket(this.tenant, gcp, gcp("secret-other")).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("BUCKET_IMMUTABLE");
         Mockito.verify(this.repository, Mockito.times(1)).updateBucket(ArgumentMatchers.any(), ArgumentMatchers.any());
     }
@@ -169,7 +169,7 @@ class BucketManagerAzureTest {
         uri.setAccountKey(accountKey);
         Bucket bucket = new Bucket();
         bucket.setId("bucket-id");
-        bucket.setName("mesures-azure");
+        bucket.setName("measurements-azure");
         bucket.setUri(uri);
         bucket.setLabels(new HashMap<>());
         return bucket;
@@ -177,7 +177,7 @@ class BucketManagerAzureTest {
 
     private static Bucket gcp(String credentials) {
         GcpUri uri = new GcpUri();
-        uri.setPath("gs://mesures");
+        uri.setPath("gs://measurements");
         uri.setServiceAccountCredentials(credentials);
         Bucket bucket = new Bucket();
         bucket.setId("bucket-gcp");

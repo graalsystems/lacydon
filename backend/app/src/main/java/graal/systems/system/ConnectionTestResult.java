@@ -14,21 +14,21 @@ import lombok.Data;
 import java.io.Serializable;
 
 /**
- * Le résultat de {@code POST …/connections/{id}/test} : joignable ou non, en combien de temps, et ce
- * que le serveur a dit de lui (produit, version). Un échec n'est PAS une erreur HTTP : c'est un
- * résultat ({@code ok = false}) au message FIXE, sans le texte brut du pilote (adresses, existence
- * d'un service).
+ * The result of {@code POST …/connections/{id}/test}: reachable or not, in how much time, and what
+ * the server said about itself (product, version). A failure is NOT an HTTP error: it is a
+ * result ({@code ok = false}) with a FIXED message, without the driver's raw text (addresses, existence
+ * of a service).
  */
 @Data
 public class ConnectionTestResult implements Serializable {
     private boolean ok;
     private long latencyMs;
     private String message;
-    /** Produit et version annoncés par le serveur (« PostgreSQL 16.4 », « OpenSSH_9.6 »…). */
+    /** Product and version announced by the server ("PostgreSQL 16.4", "OpenSSH_9.6"…). */
     private String server;
     /**
-     * SFTP : l'empreinte de la clé d'hôte OBSERVÉE. Sans empreinte épinglée, le test s'arrête là, AVANT
-     * toute authentification : le mot de passe ne part jamais vers un hôte que personne n'a reconnu.
+     * SFTP: the fingerprint of the OBSERVED host key. Without a pinned fingerprint, the test stops there, BEFORE
+     * any authentication: the password never goes to a host that nobody has recognized.
      */
     private String hostKey;
 }

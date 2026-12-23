@@ -15,7 +15,7 @@ import graal.systems.system.GitLibrary;
 
 import java.util.List;
 
-/** Le type {@code dlt} (ADR 0110) : les noms du contrat. */
+/** The {@code dlt} type (ADR 0110): the contract names. */
 @JsonTypeName("dlt")
 public abstract class DltOptionsMixin {
 

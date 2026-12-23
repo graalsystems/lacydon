@@ -15,11 +15,11 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Le garde commun aux cinq lecteurs des métadonnées de stockage (client S3, buckets, lancement d'un run, Ceph). */
+/** The guard common to the five readers of storage metadata (S3 client, buckets, run launch, Ceph). */
 class TenantStorageTest {
 
     @Test
-    @DisplayName("clé absente, nulle ou vide : TENANT_CONFIGURATION_ERROR ; endpoint absent : null, pas « »")
+    @DisplayName("key absent, null or empty: TENANT_CONFIGURATION_ERROR; endpoint absent: null, not “”")
     void requireAndEndpoint() {
         Metadata metadata = new Metadata();
         metadata.set("libraries-blob-storage-region", "us-east-1");
@@ -35,17 +35,17 @@ class TenantStorageTest {
         metadata.set("libraries-blob-storage-endpoint", "http://rgw:80");
         assertThat(TenantStorage.endpoint(metadata, "libraries")).isEqualTo("http://rgw:80");
         metadata.set("libraries-blob-storage-endpoint-internal", "http://rgw.internal:80");
-        assertThat(TenantStorage.endpoint(metadata, "libraries")).as("l'interne d'abord").isEqualTo("http://rgw.internal:80");
+        assertThat(TenantStorage.endpoint(metadata, "libraries")).as("the internal one first").isEqualTo("http://rgw.internal:80");
     }
 
     @Test
-    @DisplayName("missing : la première métadonnée qui manque (type d'abord) ; notConfigured la nomme, jamais une valeur")
+    @DisplayName("missing: the first metadata entry that is missing (type first); notConfigured names it, never a value")
     void missingAndNotConfigured() {
         Metadata metadata = new Metadata();
         assertThat(TenantStorage.missing(metadata, "datalake")).isEqualTo("datalake-blob-storage-type");
         assertThat(TenantStorage.missing(null, "datalake")).isEqualTo("datalake-blob-storage-type");
         for (String suffix : new String[]{"type", "bucket", "access-id", "access-secret"}) {
-            metadata.set("datalake-blob-storage-" + suffix, "enc:v1:valeur-secrete");
+            metadata.set("datalake-blob-storage-" + suffix, "enc:v1:secret-value");
         }
         assertThat(TenantStorage.missing(metadata, "datalake")).isEqualTo("datalake-blob-storage-region");
         metadata.set("datalake-blob-storage-region", "us-east-1");
@@ -54,6 +54,6 @@ class TenantStorageTest {
         InternalException refused = TenantStorage.notConfigured("datalake", "datalake-blob-storage-type");
         assertThat(refused.getError().getCode()).isEqualTo("TENANT_CONFIGURATION_ERROR");
         assertThat(refused.getMessage()).contains("object storage 'datalake'").contains("datalake-blob-storage-type")
-                .doesNotContain("valeur-secrete");
+                .doesNotContain("secret-value");
     }
 }

@@ -41,12 +41,12 @@ import {
 } from './job-alerts-model';
 
 /**
- * Onglet **Alertes** d'un job (chantier P2 « alertes produit », 2026-10-19) : l'éditeur des
- * notifications (JSON Patch `add /notifications` sur le contrat existant), l'affichage UNIQUE du
- * secret de signature d'un webhook nouveau, et les derniers envois (`findJobNotificationDeliveries`).
+ * **Alerts** tab of a job (workstream P2 "product alerts", 2026-10-19): the notification
+ * editor (JSON Patch `add /notifications` on the existing contract), the ONE-TIME display of the
+ * signing secret of a new webhook, and the latest deliveries (`findJobNotificationDeliveries`).
  *
- * Le secret ne vit que dans l'état local de cet onglet : la réponse du PATCH n'entre pas dans le
- * cache (la requête du job est invalidée, et la relecture ne le porte plus).
+ * The secret only lives in the local state of this tab: the PATCH response does not enter the
+ * cache (the job query is invalidated, and the re-read no longer carries it).
  */
 export function JobAlertsTab({
   tenantId,
@@ -201,8 +201,8 @@ export function JobAlertsTab({
 }
 
 /**
- * Les secrets de signature que la réponse d'une écriture vient de rendre, montrés UNE fois. Partagé avec
- * l'éditeur de workflow, dont les notifications portent les mêmes webhooks signés.
+ * The signing secrets the response of a write has just returned, shown ONCE. Shared with
+ * the workflow editor, whose notifications carry the same signed webhooks.
  */
 export function RevealedSecretsDialog({
   revealed,
@@ -235,7 +235,7 @@ export function RevealedSecretsDialog({
   );
 }
 
-/** Le secret d'un webhook, en clair UNE fois, avec le bouton Copier et l'avertissement. */
+/** A webhook's secret, in clear ONCE, with the Copy button and the warning. */
 function SecretOnce({ item }: { item: RevealedSecret }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);

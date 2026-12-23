@@ -26,23 +26,23 @@ import static io.r2dbc.postgresql.codec.PostgresqlObjectId.TIMESTAMP;
 import static io.r2dbc.postgresql.codec.PostgresqlObjectId.TIMESTAMP_ARRAY;
 
 /**
- * Codec {@link Instant} lié à {@code TIMESTAMP} (sans fuseau) au lieu de {@code TIMESTAMPTZ}.
+ * {@link Instant} codec bound to {@code TIMESTAMP} (without time zone) instead of {@code TIMESTAMPTZ}.
  * <p>
- * Toutes les colonnes de date du schéma graal sont déclarées {@code timestamp} (propriété Liquibase
- * {@code timestamp.type}, 99 colonnes). Le codec natif de r2dbc-postgresql envoie les paramètres
- * {@link Instant} avec l'OID {@code TIMESTAMPTZ} (1184) : PostgreSQL applique alors une conversion
- * d'affectation {@code timestamptz -> timestamp} qui dépend du réglage {@code TimeZone} de la
- * session serveur. Avec l'OID {@code TIMESTAMP} (1114), l'écriture ne dépend plus du serveur.
+ * All date columns of the graal schema are declared {@code timestamp} (Liquibase property
+ * {@code timestamp.type}, 99 columns). The native r2dbc-postgresql codec sends {@link Instant}
+ * parameters with the {@code TIMESTAMPTZ} OID (1184): PostgreSQL then applies a
+ * {@code timestamptz -> timestamp} assignment conversion that depends on the {@code TimeZone} setting
+ * of the server session. With the {@code TIMESTAMP} OID (1114), the write no longer depends on the server.
  * <p>
- * Ce n'est PAS un contournement de bug amont : c'est un choix d'alignement sur le schéma, que le
- * projet amont ne « corrigera » jamais. La disparition de ce codec passe donc par une migration des
- * colonnes en {@code timestamptz} (voir {@code docs/adr/0008-boot-4-java-25.md}).
+ * This is NOT a workaround for an upstream bug: it is a choice to align with the schema, which the
+ * upstream project will never "fix". Getting rid of this codec therefore requires migrating the
+ * columns to {@code timestamptz} (see {@code docs/adr/0008-boot-4-java-25.md}).
  * <p>
- * Contrairement au fork de 2021, cette classe ne masque plus {@code io.r2dbc.postgresql.codec.InstantCodec}
- * dans le classpath : elle porte un nom distinct et est enregistrée en tête de registre par
- * {@link graal.systems.jdbc.r2dbc.GraalCodecRegistrar} (API publique {@code CodecRegistry#addFirst}).
- * Elle reste dans le paquet {@code io.r2dbc.postgresql.codec} parce que {@code AbstractTemporalCodec}
- * y est de visibilité paquet.
+ * Unlike the 2021 fork, this class no longer shadows {@code io.r2dbc.postgresql.codec.InstantCodec}
+ * on the classpath: it has a distinct name and is registered at the head of the registry by
+ * {@link graal.systems.jdbc.r2dbc.GraalCodecRegistrar} (public API {@code CodecRegistry#addFirst}).
+ * It stays in the {@code io.r2dbc.postgresql.codec} package because {@code AbstractTemporalCodec}
+ * is package-private there.
  */
 public final class GraalInstantCodec extends AbstractTemporalCodec<Instant> {
 
@@ -76,9 +76,9 @@ public final class GraalInstantCodec extends AbstractTemporalCodec<Instant> {
     }
 
     /**
-     * {@code null} : ce codec ne doit jamais être le décodeur « par défaut » d'une colonne TIMESTAMP
-     * lue sans type explicite ({@code row.get(i)}). Le défaut reste {@link java.time.OffsetDateTime},
-     * comme dans le fork de 2021.
+     * {@code null}: this codec must never be the "default" decoder of a TIMESTAMP column
+     * read without an explicit type ({@code row.get(i)}). The default stays {@link java.time.OffsetDateTime},
+     * as in the 2021 fork.
      */
     @Override
     PostgresqlObjectId getDefaultType() {

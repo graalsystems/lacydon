@@ -29,18 +29,18 @@ public interface WorkflowRepositoryAdapter {
 
     Mono<Workflow> findWorkflowById(Tenant tenant, String id);
 
-    /** Les workflows d'un projet portant ce nom (lot L6, apply par nom) : zéro, un, ou plusieurs (ambigu). */
+    /** The workflows of a project with this name (lot L6, apply by name): zero, one, or several (ambiguous). */
     Flux<Workflow> findWorkflowsByProjectAndName(Tenant tenant, String projectId, String name);
 
     Flux<WorkflowRun> findRunsByWorkflowId(Tenant tenant, Workflow workflow);
 
-    /** Lot L2 : les runs non terminés (`unknown`, `running`) du workflow, pour `max_active_runs`. */
+    /** Lot L2: the unfinished runs (`unknown`, `running`) of the workflow, for `max_active_runs`. */
     Mono<Long> countActiveRuns(Tenant tenant, String workflowId);
 
     /**
-     * Lot L2 : sérialise l'admission des runs d'un workflow (contrôle de `max_active_runs` puis insertion). Pose un
-     * verrou consultatif de TRANSACTION ({@code pg_advisory_xact_lock}), tenu jusqu'à la fin de la transaction de
-     * l'appelant : à appeler dans la transaction qui insère le run, avant {@link #countActiveRuns}.
+     * Lot L2: serializes the admission of a workflow's runs (check of `max_active_runs` then insert).
+     * Takes a TRANSACTION advisory lock ({@code pg_advisory_xact_lock}), held until the end of the caller's
+     * transaction: to be called in the transaction that inserts the run, before {@link #countActiveRuns}.
      */
     Mono<Void> lockRunAdmission(Tenant tenant, String workflowId);
 
@@ -56,7 +56,10 @@ public interface WorkflowRepositoryAdapter {
 
     Mono<WorkflowRun> updateRun(Tenant tenant, Workflow workflow, WorkflowRun workflowRun);
 
-    /** Comme {@link #updateRun}, mais zéro ligne écrite lève NothingWrittenException (RUN_NOT_FOUND) : le PATCH de l'API (dette 29). */
+    /**
+     * Like {@link #updateRun}, but zero rows written raises NothingWrittenException (RUN_NOT_FOUND): the API PATCH
+     * (debt 29).
+     */
     Mono<WorkflowRun> updateExistingRun(Tenant tenant, Workflow workflow, WorkflowRun workflowRun);
 
     Mono<Workflow> updateWorkflow(Tenant tenant, Workflow workflow);

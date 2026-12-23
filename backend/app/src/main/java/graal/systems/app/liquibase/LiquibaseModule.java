@@ -22,20 +22,20 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Module <strong>migrations</strong> : la DataSource JDBC dediee et le lanceur des neuf changelogs.
+ * <strong>Migrations</strong> module: the dedicated JDBC DataSource and the launcher of the nine changelogs.
  *
- * <p>Voir {@link GraalMigrations} pour le « pourquoi ». Ici, seulement le cablage.</p>
+ * <p>See {@link GraalMigrations} for the "why". Here, only the wiring.</p>
  *
- * <h2>La DataSource</h2>
- * <p>Elle n'est utilisee que par Liquibase, au demarrage, puis fermee : le reste de l'application
- * est en R2DBC. On ne passe donc <strong>pas</strong> par {@code spring.datasource.*} et
- * {@code DataSourceAutoConfiguration}, qui poserait un pool Hikari permanent, des controles de
- * sante JDBC et un second dictionnaire de configuration pour la meme base. Un
- * {@code SimpleDriverDataSource} suffit et ne garde rien ouvert.</p>
+ * <h2>The DataSource</h2>
+ * <p>It is only used by Liquibase, at startup, then closed: the rest of the application
+ * is R2DBC. So we do <strong>not</strong> go through {@code spring.datasource.*} and
+ * {@code DataSourceAutoConfiguration}, which would set up a permanent Hikari pool, JDBC health
+ * checks and a second configuration dictionary for the same database. A
+ * {@code SimpleDriverDataSource} is enough and keeps nothing open.</p>
  *
- * <h2>L'URL</h2>
- * <p>Par defaut elle est <strong>derivee de l'URL R2DBC</strong> : une seule URL a configurer, une
- * seule chance de se tromper. {@code GRAAL_JDBC_URL} la surcharge si besoin.</p>
+ * <h2>The URL</h2>
+ * <p>By default it is <strong>derived from the R2DBC URL</strong>: a single URL to configure, a
+ * single chance of getting it wrong. {@code GRAAL_JDBC_URL} overrides it if needed.</p>
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
@@ -57,13 +57,13 @@ public class LiquibaseModule {
     @Value("${graal.liquibase.contexts:graal}")
     private String contexts;
 
-    // Chantier démarrage (2026-11-03) : ne pas relancer Liquibase quand cette base a déjà joué
-    // exactement ces changelogs. Voir GraalMigrations#fingerprintApplies.
+    // Startup workstream (2026-11-03): do not rerun Liquibase when this database has already run
+    // exactly these changelogs. See GraalMigrations#fingerprintApplies.
     @Value("${graal.liquibase.skip-when-unchanged:true}")
     private boolean skipWhenUnchanged;
 
-    // Les quatre parametres que les changelogs du legacy citent en ${...}. Vides par defaut : le
-    // contexte `graal` n'en a besoin d'aucun. Voir backend/ENV.md §4.1.
+    // The four parameters that the legacy changelogs cite as ${...}. Empty by default: the
+    // `graal` context needs none of them. See backend/ENV.md §4.1.
     @Value("${graal.liquibase.parameters.S3_ACCESS_KEY_ID:}")
     private String s3AccessKeyId;
     @Value("${graal.liquibase.parameters.S3_SECRET_ACCESS_KEY:}")
@@ -102,8 +102,8 @@ public class LiquibaseModule {
                 .username(this.username)
                 .password(this.password)
                 .build();
-        // Session en UTC, quel que soit le serveur ou la JVM (ADR 0031, étape 1) : les migrations de
-        // dates (étape 2) en dépendront.
+        // Session in UTC, whatever the server or the JVM (ADR 0031, step 1): the date
+        // migrations (step 2) will depend on it.
         return new org.springframework.jdbc.datasource.DelegatingDataSource(dataSource) {
             @Override
             public java.sql.Connection getConnection() throws java.sql.SQLException {
@@ -125,13 +125,13 @@ public class LiquibaseModule {
     }
 
     /**
-     * Traduit une URL R2DBC en URL JDBC.
+     * Translates an R2DBC URL into a JDBC URL.
      *
-     * <p>Les deux pilotes ne nomment pas le mode TLS de la meme facon : r2dbc-postgresql lit
-     * {@code sslMode}, pgjdbc lit {@code sslmode}, tout en minuscules. Une base fournie par
-     * l'operateur Zalando <strong>refuse toute connexion en clair</strong> (Spilo ecrit
-     * {@code hostnossl all all all reject} dans {@code pg_hba.conf}) : se tromper de casse ici,
-     * c'est un {@code pg_hba.conf rejects connection … no encryption} au demarrage.</p>
+     * <p>The two drivers do not name the TLS mode the same way: r2dbc-postgresql reads
+     * {@code sslMode}, pgjdbc reads {@code sslmode}, all lowercase. A database provided by
+     * the Zalando operator <strong>refuses every cleartext connection</strong> (Spilo writes
+     * {@code hostnossl all all all reject} in {@code pg_hba.conf}): getting the case wrong here
+     * means a {@code pg_hba.conf rejects connection … no encryption} at startup.</p>
      */
     public static String toJdbc(String r2dbc) {
         if (r2dbc == null || r2dbc.isBlank()) {
@@ -155,7 +155,7 @@ public class LiquibaseModule {
         return url.substring(0, query) + "?" + url.substring(query + 1).replace("sslMode=", "sslmode=");
     }
 
-    /** L'URL peut porter un mot de passe en clair dans sa chaine de requete. */
+    /** The URL may carry a cleartext password in its query string. */
     static String redact(String url) {
         if (url == null) {
             return "";

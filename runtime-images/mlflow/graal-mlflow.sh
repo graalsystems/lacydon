@@ -1,20 +1,20 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# Démarrage du serveur MLflow de graal. Lancé par tini (PID 1), il REMPLACE son processus
-# par `mlflow server` (exec) : SIGTERM arrive au serveur, le code de sortie est le sien.
+# Startup of the graal MLflow server. Launched by tini (PID 1), it REPLACES its process
+# with `mlflow server` (exec): SIGTERM reaches the server, the exit code is the server’s.
 set -eu
 
-: "${MLFLOW_BACKEND_STORE_URI:?MLFLOW_BACKEND_STORE_URI requis (postgresql://<user>@<hôte>:5432/mlflow?sslmode=…, SANS mot de passe : PGPASSWORD)}"
-: "${MLFLOW_ARTIFACTS_DESTINATION:?MLFLOW_ARTIFACTS_DESTINATION requis (s3://<bucket>/artifacts)}"
+: "${MLFLOW_BACKEND_STORE_URI:?MLFLOW_BACKEND_STORE_URI required (postgresql://<user>@<host>:5432/mlflow?sslmode=…, WITHOUT a password, which goes in PGPASSWORD)}"
+: "${MLFLOW_ARTIFACTS_DESTINATION:?MLFLOW_ARTIFACTS_DESTINATION required (s3://<bucket>/artifacts)}"
 
 mkdir -p "${MPLCONFIGDIR:-/tmp/matplotlib}"
 
-# Migrations du schéma. Une base VIDE est initialisée par le serveur lui-même
-# (SqlAlchemyStore crée les tables et pose la révision alembic) ; `mlflow db upgrade` sur
-# une base vide échouerait, sa première migration supposant les tables présentes. Une base
-# DÉJÀ initialisée par une version plus ancienne, elle, n'est jamais migrée par le serveur :
-# il refuse de démarrer (« out-of-date database schema »). D'où : migrer seulement si la
-# table `alembic_version` existe. MLFLOW_DB_UPGRADE=false coupe le geste.
+# Schema migrations. An EMPTY database is initialized by the server itself
+# (SqlAlchemyStore creates the tables and sets the alembic revision); `mlflow db upgrade` on
+# an empty database would fail, its first migration assuming the tables exist. A database
+# ALREADY initialized by an older version, on the other hand, is never migrated by the server:
+# it refuses to start ("out-of-date database schema"). Hence: migrate only if the
+# `alembic_version` table exists. MLFLOW_DB_UPGRADE=false disables this step.
 if [ "${MLFLOW_DB_UPGRADE:-true}" = "true" ]; then
   if python3 - <<'EOF'
 import os, sys
@@ -25,10 +25,10 @@ with engine.connect() as c:
 sys.exit(0 if present else 1)
 EOF
   then
-    echo "graal-mlflow: base existante, mlflow db upgrade"
+    echo "graal-mlflow: existing database, mlflow db upgrade"
     mlflow db upgrade "$MLFLOW_BACKEND_STORE_URI"
   else
-    echo "graal-mlflow: base vide, le serveur l'initialise"
+    echo "graal-mlflow: empty database, the server initializes it"
   fi
 fi
 
@@ -40,7 +40,7 @@ set -- mlflow server \
   --port "${MLFLOW_PORT:-5000}" \
   --workers "${MLFLOW_WORKERS:-2}"
 
-# Hôtes admis par l'intergiciel de sécurité de MLflow (en-tête Host) : MLflow lit lui-même
-# MLFLOW_SERVER_ALLOWED_HOSTS. Le chart y pose le nom du Service interne, que graal-api vise.
+# Hosts accepted by MLflow’s security middleware (Host header): MLflow reads
+# MLFLOW_SERVER_ALLOWED_HOSTS itself. The chart puts there the name of the internal Service that graal-api targets.
 
 exec "$@"

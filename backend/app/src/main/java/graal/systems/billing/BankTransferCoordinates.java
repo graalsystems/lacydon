@@ -14,7 +14,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/** Les coordonnées bancaires de l'opérateur, où virer le montant d'une facture (fournisseur manuel). */
+/** The operator's bank details, where to transfer the amount of an invoice (manual provider). */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

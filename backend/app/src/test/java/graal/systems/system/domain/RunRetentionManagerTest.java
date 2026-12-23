@@ -26,7 +26,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Lots L3 et L4 : ce que le manager garde, à quelle taille, et ce qu'il rend. */
+/** Lots L3 and L4: what the manager keeps, at what size, and what it returns. */
 class RunRetentionManagerTest {
 
     private static final Instant NOW = Instant.parse("2026-10-21T12:00:00Z");
@@ -56,37 +56,37 @@ class RunRetentionManagerTest {
     }
 
     @Test
-    @DisplayName("un journal sous le plafond est gardé tel quel, sans signalement")
+    @DisplayName("a log under the cap is kept as is, without notice")
     void smallLogIsKept() {
         assertThat(RunRetentionManager.truncate("a\nb\n", 1000)).isEqualTo(new RunRetentionManager.Truncated("a\nb\n", false));
     }
 
     @Test
-    @DisplayName("1 Mio : la FIN est gardée, le début retiré et signalé par une ligne explicite, le total reste sous le plafond")
+    @DisplayName("1 MiB: the END is kept, the beginning removed and flagged by an explicit line, the total stays under the cap")
     void logOverOneMibKeepsTheTail() {
         StringBuilder sb = new StringBuilder();
         int i = 0;
         while (sb.length() < 2 * 1024 * 1024) {
-            sb.append("2026-10-21T10:00:00Z ligne ").append(i++).append('\n');
+            sb.append("2026-10-21T10:00:00Z line ").append(i++).append('\n');
         }
         String log = sb.toString();
-        String last = "2026-10-21T10:00:00Z ligne " + (i - 1);
+        String last = "2026-10-21T10:00:00Z line " + (i - 1);
 
         RunRetentionManager.Truncated kept = RunRetentionManager.truncate(log, RunRetentionManager.DEFAULT_LOG_MAX_BYTES);
 
         assertThat(kept.truncated()).isTrue();
         assertThat(kept.content().getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(RunRetentionManager.DEFAULT_LOG_MAX_BYTES);
-        assertThat(kept.content()).startsWith("[graal] début du journal tronqué : ");
+        assertThat(kept.content()).startsWith("[graal] start of the log truncated: ");
         assertThat(kept.content()).endsWith(last + "\n");
-        // la première ligne gardée est entière
+        // the first kept line is whole
         String firstKept = kept.content().split("\n")[1];
-        assertThat(firstKept).startsWith("2026-10-21T10:00:00Z ligne ").matches(".* ligne \\d+");
-        // le début n'est plus là
-        assertThat(kept.content()).doesNotContain("ligne 0\n");
+        assertThat(firstKept).startsWith("2026-10-21T10:00:00Z line ").matches(".* line \\d+");
+        // the beginning is no longer there
+        assertThat(kept.content()).doesNotContain("line 0\n");
     }
 
     @Test
-    @DisplayName("la coupe ne casse jamais un caractère UTF-8 en deux")
+    @DisplayName("the cut never splits a UTF-8 character in two")
     void cutNeverSplitsACharacter() {
         String log = "é".repeat(5000);
         RunRetentionManager.Truncated kept = RunRetentionManager.truncate(log, 1000);
@@ -97,7 +97,7 @@ class RunRetentionManagerTest {
     }
 
     @Test
-    @DisplayName("record : journal tronqué et rapport d'exécution rangés sous le locataire et le run ; rien à ranger, rien d'écrit")
+    @DisplayName("record: truncated log and execution report stored under the tenant and the run; nothing to store, nothing written")
     void recordStoresBoth() {
         Mockito.when(this.repository.saveLog(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyBoolean(), Mockito.any())).thenReturn(Mono.empty());
         Mockito.when(this.repository.saveReport(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(Mono.empty());
@@ -115,30 +115,30 @@ class RunRetentionManagerTest {
     }
 
     @Test
-    @DisplayName("un échec d'écriture n'échoue pas la fin du run")
+    @DisplayName("a write failure does not fail the end of the run")
     void aFailedWriteDoesNotFail() {
         Mockito.when(this.repository.saveLog(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyBoolean(), Mockito.any()))
-                .thenReturn(Mono.error(new IllegalStateException("base indisponible")));
+                .thenReturn(Mono.error(new IllegalStateException("base unavailable")));
 
-        manager(2000, 30).record(this.tenant, this.run, "ligne", null).block();
+        manager(2000, 30).record(this.tenant, this.run, "line", null).block();
     }
 
     @Test
-    @DisplayName("lecture de la base : lignes horodatées au format de l'API, curseur sur la dernière, ligne de troncature rattachée à la suivante")
+    @DisplayName("reading the database: timestamped lines in the API format, cursor on the last one, truncation line attached to the next")
     void storedLogsAreServedAsEntries() {
         Mockito.when(this.repository.findLog(this.tenant, "run-1")).thenReturn(Mono.just(
-                "[graal] début du journal tronqué : 10 octets omis\n2026-10-21T11:00:01.5Z premier\n2026-10-21T11:00:02Z second\n"));
+                "[graal] start of the log truncated: 10 bytes omitted\n2026-10-21T11:00:01.5Z first\n2026-10-21T11:00:02Z second\n"));
 
         var page = manager(2000, 30).findLogs(this.tenant, this.run).block();
 
-        assertThat(page.getLogs()).extracting("message").containsExactly("[graal] début du journal tronqué : 10 octets omis", "premier", "second");
+        assertThat(page.getLogs()).extracting("message").containsExactly("[graal] start of the log truncated: 10 bytes omitted", "first", "second");
         assertThat(page.getLogs().get(0).getAt()).isEqualTo(this.run.getCreated());
         assertThat(page.getLogs().get(2).getAt()).isEqualTo(Instant.parse("2026-10-21T11:00:02Z"));
         assertThat(page.getCursor()).isNotBlank();
     }
 
     @Test
-    @DisplayName("rien en base : lecture vide (la route répond alors comme avant) ; sans rapport : 200 à listes vides")
+    @DisplayName("nothing in the database: empty read (the route then answers as before); without a report: 200 with empty lists")
     void nothingKept() {
         Mockito.when(this.repository.findLog(this.tenant, "run-1")).thenReturn(Mono.empty());
         Mockito.when(this.repository.findReport(this.tenant, "run-1")).thenReturn(Mono.empty());
@@ -152,7 +152,7 @@ class RunRetentionManagerTest {
     }
 
     @Test
-    @DisplayName("purge : tout ce qui a plus de 30 jours ; 0 jour coupe la purge")
+    @DisplayName("purge: everything older than 30 days; 0 days disables the purge")
     void purgeIsThirtyDays() {
         Mockito.when(this.repository.purgeBefore(Mockito.any())).thenReturn(Mono.just(7L));
         Mockito.when(this.repository.purgeMeasuresBefore(Mockito.any())).thenReturn(Mono.just(0L));
@@ -167,18 +167,18 @@ class RunRetentionManagerTest {
     }
 
     @Test
-    @DisplayName("suppression d'un job, de plusieurs, d'un run, d'un locataire : le stockage est purgé ; un échec n'échoue pas la suppression")
+    @DisplayName("deletion of a job, of several, of a run, of a tenant: the storage is purged; a failure does not fail the deletion")
     void forgetDelegatesAndNeverFails() {
         RunRetentionManager manager = manager(2000, 30);
         Mockito.when(this.repository.deleteForJobs(this.tenant, java.util.List.of("job-1"))).thenReturn(Mono.just(2L));
         Mockito.when(this.repository.deleteForJobs(this.tenant, java.util.List.of("a", "b"))).thenReturn(Mono.just(4L));
         Mockito.when(this.repository.deleteForRun(this.tenant, "run-1")).thenReturn(Mono.just(2L));
-        Mockito.when(this.repository.deleteForTenant(this.tenant)).thenReturn(Mono.error(new IllegalStateException("base indisponible")));
+        Mockito.when(this.repository.deleteForTenant(this.tenant)).thenReturn(Mono.error(new IllegalStateException("base unavailable")));
 
         manager.forgetJob(this.tenant, "job-1").block();
         manager.forgetJobs(this.tenant, java.util.List.of("a", "b")).block();
         manager.forgetRun(this.tenant, "run-1").block();
-        manager.forgetTenant(this.tenant).block(); // l'échec est journalisé, pas propagé
+        manager.forgetTenant(this.tenant).block(); // the failure is logged, not propagated
 
         Mockito.verify(this.repository).deleteForJobs(this.tenant, java.util.List.of("job-1"));
         Mockito.verify(this.repository).deleteForJobs(this.tenant, java.util.List.of("a", "b"));

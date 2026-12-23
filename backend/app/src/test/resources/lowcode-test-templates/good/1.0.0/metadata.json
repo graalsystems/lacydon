@@ -1,0 +1,2 @@
+{"name": "good", "version": "1.0.0", "description": "a valid template",
+ "parameters": [{"name": "path", "type": "string", "description": "p", "example": "x"}]}

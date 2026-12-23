@@ -10,30 +10,30 @@ import {
 import type { ContractSecret } from '../access-api';
 
 /**
- * À quoi un secret est rattaché, et qui s'en sert (retour de Vincent du 2026-11-06 : « les secrets ne
- * sont pas rattachés aux projets ou aux jobs »). Le schéma `Secret` n'a ni `project_id` ni lien vers un
- * job (DM-13) : le rattachement passe par ses LABELS, que le backend lit déjà —
- *   - `graal.systems/project` : le projet (`SecretManager`, `DataConnectionManager#bound`) ;
- *   - `lowcode-host` / `lowcode-api-host` : la destination où il part (`LowCodeCredentials`) ;
- * et l'usage par les objets qui le NOMMENT —
- *   - un job : `Job.secrets` contient son identifiant (`findSecretsByIds` à l'exécution) ;
- *   - une connexion : `DataConnection.secret_id`. Le backend refuse une connexion dont le secret n'est
- *     pas lié à SON projet : les connexions qui visent un secret sont donc dans le projet de son label.
+ * What a secret is attached to, and who uses it (Vincent's feedback of 2026-11-06: "secrets are not
+ * attached to projects or to jobs"). The `Secret` schema has neither `project_id` nor a link to a
+ * job (DM-13): the attachment goes through its LABELS, which the backend already reads —
+ *   - `graal.systems/project`: the project (`SecretManager`, `DataConnectionManager#bound`);
+ *   - `lowcode-host` / `lowcode-api-host`: the destination it goes to (`LowCodeCredentials`);
+ * and usage through the objects that NAME it —
+ *   - a job: `Job.secrets` contains its id (`findSecretsByIds` at execution);
+ *   - a connection: `DataConnection.secret_id`. The backend refuses a connection whose secret is not
+ *     bound to ITS project: the connections that target a secret are therefore in the project of its label.
  *
- * Lectures : `GET /jobs` (tous les jobs lisibles du locataire, UNE page de 200) et `GET
- * /projects/{id}/connections` une fois par PROJET nommé par les labels (sous la clé de cache de l'écran
- * des connexions) — jamais une requête par secret. Aucune valeur : `GET /secrets` rend la valeur
- * scellée, `redact` la retire ; `?data` n'est appelé nulle part.
+ * Reads: `GET /jobs` (all the tenant's readable jobs, ONE page of 200) and `GET
+ * /projects/{id}/connections` once per PROJECT named by the labels (under the cache key of the
+ * connections screen) — never one request per secret. No value: `GET /secrets` returns the sealed
+ * value, `redact` removes it; `?data` is called nowhere.
  */
 export const HOST_LABELS = ['lowcode-host', 'lowcode-api-host'] as const;
 
-/** Labels montrés dans leurs propres colonnes (Projet, Destination), donc retirés des étiquettes brutes. */
+/** Labels shown in their own columns (Project, Destination), hence removed from the raw tags. */
 export const ATTACHMENT_LABELS: readonly string[] = [PROJECT_LABEL, ...HOST_LABELS];
 
-/** Un job tel que `GET /jobs` le rend, avec la liste des secrets qu'il remet à ses runs. */
+/** A job as `GET /jobs` returns it, with the list of secrets it hands to its runs. */
 export type JobWithSecrets = ContractJob & { secrets?: string[] };
 
-/** Taille de la page lue : le contrat n'a pas de filtre « jobs qui nomment ce secret ». */
+/** Size of the page read: the contract has no "jobs that name this secret" filter. */
 export const TENANT_JOBS_PAGE_SIZE = 200;
 
 export const listTenantJobs = (signal?: AbortSignal) =>
@@ -53,7 +53,7 @@ export const tenantJobsQuery = (tenant: string) =>
 export const secretProject = (secret: Pick<ContractSecret, 'labels'>): string | undefined =>
   secret.labels?.[PROJECT_LABEL]?.trim() || undefined;
 
-/** Destinations déclarées (`hôte:port`, puis l'hôte de l'API d'un jeton OAuth), sans doublon. */
+/** Declared destinations (`host:port`, then the API host of an OAuth token), without duplicates. */
 export function secretDestinations(secret: Pick<ContractSecret, 'labels'>): string[] {
   const hosts = HOST_LABELS.map((label) => secret.labels?.[label]?.trim()).filter((host): host is string =>
     Boolean(host),
@@ -61,7 +61,7 @@ export function secretDestinations(secret: Pick<ContractSecret, 'labels'>): stri
   return [...new Set(hosts)];
 }
 
-/** Les étiquettes d'un secret moins celles que les colonnes Projet et Destination montrent déjà. */
+/** The tags of a secret minus those the Project and Destination columns already show. */
 export function otherLabels(labels: Record<string, string> | undefined): Record<string, string> | undefined {
   if (!labels) return undefined;
   const rest = Object.fromEntries(Object.entries(labels).filter(([key]) => !ATTACHMENT_LABELS.includes(key)));
@@ -70,7 +70,7 @@ export function otherLabels(labels: Record<string, string> | undefined): Record<
 
 export type SecretUsage = { jobs: JobWithSecrets[]; connections: ContractConnection[] };
 
-/** Index secret → objets qui le nomment. Pur, testé (`secret-usage.test.ts`). */
+/** Index secret → objects that name it. Pure, tested (`secret-usage.test.ts`). */
 export function usageIndex(
   jobs: JobWithSecrets[],
   connections: ContractConnection[],
@@ -91,18 +91,18 @@ export function usageIndex(
 
 export const NO_USAGE: SecretUsage = { jobs: [], connections: [] };
 
-/** Projets distincts nommés par les labels des secrets : une liste de connexions par projet. */
+/** Distinct projects named by the secrets' labels: one list of connections per project. */
 export const projectsOf = (secrets: Pick<ContractSecret, 'labels'>[]): string[] =>
   [...new Set(secrets.map(secretProject).filter((id): id is string => Boolean(id)))].sort();
 
 export type SecretUsageState = {
   isPending: boolean;
-  /** Une des lectures a échoué (403, 501…) : l'usage montré peut être incomplet. */
+  /** One of the reads failed (403, 501…): the usage shown may be incomplete. */
   incomplete: boolean;
   of: (secretId: string | undefined) => SecretUsage;
 };
 
-/** L'usage de tous les secrets donnés, en une lecture par sorte (jobs) et par projet (connexions). */
+/** The usage of all the given secrets, in one read per kind (jobs) and per project (connections). */
 export function useSecretUsage(
   tenantId: string,
   secrets: Pick<ContractSecret, 'labels'>[],

@@ -22,34 +22,34 @@ import java.util.HexFormat;
 import java.util.Locale;
 
 /**
- * La requête SIGNÉE d'un appareil ({@code Authorization: GRAAL-HMAC-SHA256 <signature>}), sur les
- * deux seules routes qui l'acceptent ({@code GET} et {@code PATCH /api/v1/devices/{id}}).
+ * The SIGNED request of a device ({@code Authorization: GRAAL-HMAC-SHA256 <signature>}), on the
+ * only two routes that accept it ({@code GET} and {@code PATCH /api/v1/devices/{id}}).
  *
- * <h2>Ce qui est signé (ADR 0027)</h2>
- * <p>Le legacy signait {@code "<deviceId>\n"} et rien d'autre : une chaîne CONSTANTE. Une
- * signature capturée une fois (journal d'un proxy, capture réseau, {@code set -x} de l'agent)
- * valait pour toujours, et pour n'importe quel corps — donc pour réécrire le
- * {@code target.kubeconfig} de l'appareil et envoyer ses runs vers un autre cluster. La signature
- * porte désormais la requête entière : voir {@link #canonicalPayload()}. Le nom du schéma
- * ({@code GRAAL-HMAC-SHA256}) est hérité : c'est une signature ECDSA P-256 / SHA-256, pas un HMAC.</p>
+ * <h2>What is signed (ADR 0027)</h2>
+ * <p>The legacy code signed {@code "<deviceId>\n"} and nothing else: a CONSTANT string. A
+ * signature captured once (a proxy log, a network capture, the agent's {@code set -x})
+ * was valid forever, and for any body — hence to rewrite the device's
+ * {@code target.kubeconfig} and send its runs to another cluster. The signature
+ * now covers the whole request: see {@link #canonicalPayload()}. The name of the scheme
+ * ({@code GRAAL-HMAC-SHA256}) is inherited: it is an ECDSA P-256 / SHA-256 signature, not an HMAC.</p>
  *
- * <p>Ce jeton ne vérifie rien lui-même : il transporte les éléments de la requête jusqu'au domaine
- * ({@code DeviceManager}), qui vérifie la signature contre la clé publique de l'appareil, la
- * fenêtre de validité de {@link #getDate()} et l'unicité de {@link #getNonce()}.</p>
+ * <p>This token verifies nothing itself: it carries the elements of the request to the domain
+ * ({@code DeviceManager}), which verifies the signature against the device's public key, the
+ * validity window of {@link #getDate()} and the uniqueness of {@link #getNonce()}.</p>
  */
 public class SignatureAuthenticationToken extends AbstractAuthenticationToken {
 
-    /** Préfixe de l'en-tête {@code Authorization}. */
+    /** Prefix of the {@code Authorization} header. */
     public static final String SCHEME = "GRAAL-HMAC-SHA256";
-    /** Version du format signé : première ligne de {@link #canonicalPayload()}. */
+    /** Version of the signed format: first line of {@link #canonicalPayload()}. */
     public static final String PAYLOAD_VERSION = "GRAAL-DEVICE-V2";
-    /** Instant de la signature, en secondes depuis l'époque Unix (UTC). */
+    /** Instant of the signature, in seconds since the Unix epoch (UTC). */
     public static final String DATE_HEADER = "X-Graal-Date";
-    /** Valeur à usage unique choisie par l'appareil, 16 à 128 caractères {@code [A-Za-z0-9_-]}. */
+    /** Single-use value chosen by the device, 16 to 128 characters {@code [A-Za-z0-9_-]}. */
     public static final String NONCE_HEADER = "X-Graal-Nonce";
-    /** SHA-256 hexadécimal (minuscules) du corps exact envoyé. Obligatoire sur un PATCH. */
+    /** Hexadecimal (lower case) SHA-256 of the exact body sent. Mandatory on a PATCH. */
     public static final String CONTENT_SHA256_HEADER = "X-Graal-Content-SHA256";
-    /** SHA-256 d'un corps vide. */
+    /** SHA-256 of an empty body. */
     public static final String EMPTY_BODY_SHA256 = sha256Hex(new byte[0]);
 
     private final String signature;
@@ -61,13 +61,13 @@ public class SignatureAuthenticationToken extends AbstractAuthenticationToken {
     private final String contentSha256;
 
     /**
-     * L'appareil pour lequel CETTE requête a déjà été vérifiée. Un {@code PATCH} relit l'appareil
-     * (vérification) puis le met à jour (vérification) : sans cette marque, la seconde tomberait sur
-     * le nonce que la première vient d'enregistrer. Un rejeu fabrique un NOUVEAU jeton, sans marque.
+     * The device for which THIS request has already been verified. A {@code PATCH} re-reads the device
+     * (verification) then updates it (verification): without this mark, the second would hit
+     * the nonce that the first has just recorded. A replay makes a NEW token, without the mark.
      */
     private volatile String verifiedDeviceId;
 
-    /** Signature seule : la forme du legacy, sans en-têtes. Refusée par le domaine (ADR 0027). */
+    /** Signature alone: the legacy form, without headers. Refused by the domain (ADR 0027). */
     public SignatureAuthenticationToken(String signature) {
         this(signature, null, null, null, null, null, null);
     }
@@ -110,7 +110,7 @@ public class SignatureAuthenticationToken extends AbstractAuthenticationToken {
         return this.nonce;
     }
 
-    /** L'empreinte annoncée du corps, ou celle d'un corps vide quand l'en-tête est absent. */
+    /** The announced digest of the body, or that of an empty body when the header is absent. */
     public String getContentSha256() {
         return this.contentSha256 == null ? EMPTY_BODY_SHA256 : this.contentSha256;
     }
@@ -119,21 +119,21 @@ public class SignatureAuthenticationToken extends AbstractAuthenticationToken {
         return this.contentSha256 != null;
     }
 
-    /** Vrai si la requête porte les éléments du format v2 (sinon : signature du legacy). */
+    /** True if the request carries the elements of the v2 format (otherwise: legacy signature). */
     public boolean isComplete() {
         return this.method != null && this.path != null && this.date != null && this.nonce != null;
     }
 
     /**
-     * La chaîne signée, une ligne par élément, sans saut de ligne final :
+     * The signed string, one line per element, without a trailing newline:
      * <pre>
      * GRAAL-DEVICE-V2
-     * &lt;MÉTHODE&gt;              ex. PATCH
-     * &lt;chemin&gt;               ex. /api/v1/devices/3f0c…
+     * &lt;METHOD&gt;               e.g. PATCH
+     * &lt;path&gt;                 e.g. /api/v1/devices/3f0c…
      * &lt;X-Tenant&gt;
-     * &lt;X-Graal-Date&gt;         secondes Unix
+     * &lt;X-Graal-Date&gt;         Unix seconds
      * &lt;X-Graal-Nonce&gt;
-     * &lt;X-Graal-Content-SHA256&gt; empreinte du corps (celle d'un corps vide sur un GET)
+     * &lt;X-Graal-Content-SHA256&gt; body digest (that of an empty body on a GET)
      * </pre>
      */
     public String canonicalPayload() {
@@ -147,7 +147,7 @@ public class SignatureAuthenticationToken extends AbstractAuthenticationToken {
                 getContentSha256());
     }
 
-    /** Le corps reçu est-il celui que l'appareil a signé ? */
+    /** Is the received body the one the device signed? */
     public boolean matchesBody(byte[] body) {
         return MessageDigest.isEqual(
                 getContentSha256().getBytes(StandardCharsets.US_ASCII),

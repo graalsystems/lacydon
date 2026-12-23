@@ -49,18 +49,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
 /**
- * Le ResourceManager émulé : {@code ApplicationClientProtocol}, ce qu'un client Hadoop 3.x stock appelle
- * pour {@code hadoop jar} (YARNRunner) — {@code getNewApplication}, {@code submitApplication},
- * {@code getApplicationReport}, {@code forceKillApplication} — plus de quoi répondre à {@code yarn
- * application -list} et {@code yarn top}. Toute autre méthode répond une YarnException nommée : jamais une
- * réponse vide qui ferait croire au client qu'elle a réussi.
+ * The emulated ResourceManager: {@code ApplicationClientProtocol}, what a stock Hadoop 3.x client calls
+ * for {@code hadoop jar} (YARNRunner) — {@code getNewApplication}, {@code submitApplication},
+ * {@code getApplicationReport}, {@code forceKillApplication} — plus enough to answer {@code yarn
+ * application -list} and {@code yarn top}. Any other method answers an explicit YarnException: never an
+ * empty response that would make the client believe it succeeded.
  *
- * <p><strong>Une application YARN = un run graal</strong> (ADR 0018 et 0053) : la soumission devient un run
- * du job du pont, créé par graal-api sous l'identité du jeton. L'état rendu au client suit le run ; il ne
- * passe jamais par {@code RUNNING} (le client chercherait alors l'ApplicationMaster sur le réseau) : un run
- * en cours est {@code ACCEPTED}, un run terminé {@code FINISHED}/{@code SUCCEEDED}, un échec {@code FAILED}
- * (pas {@code FINISHED}+{@code FAILED} : sans JobHistoryServer, le client MapReduce prendrait tout
- * {@code FINISHED} pour un succès).</p>
+ * <p><strong>One YARN application = one graal run</strong> (ADR 0018 and 0053): the submission becomes a run
+ * of the bridge job, created by graal-api under the identity of the token. The state returned to the client follows the run; it
+ * never goes through {@code RUNNING} (the client would then look for the ApplicationMaster on the network): a run
+ * in progress is {@code ACCEPTED}, a finished run {@code FINISHED}/{@code SUCCEEDED}, a failure {@code FAILED}
+ * (not {@code FINISHED}+{@code FAILED}: without a JobHistoryServer, the MapReduce client would take any
+ * {@code FINISHED} for a success).</p>
  */
 public final class ClientService implements InvocationHandler {
 
@@ -103,27 +103,27 @@ public final class ClientService implements InvocationHandler {
                 case "getClusterNodes": return GetClusterNodesResponse.newInstance(Collections.emptyList());
                 case "getQueueInfo": return GetQueueInfoResponse.newInstance(queue(caller));
                 case "getQueueUserAcls": return GetQueueUserAclsInfoResponse.newInstance(Collections.emptyList());
-                // ADR 0105, lot H11 : `yarn logs` (tentatives puis conteneurs) n'a pas d'agrégation de journaux ici ;
-                // le refus dit où lire : le journal du run graal de l'application, par l'API ou la console.
+                // ADR 0105, lot H11: `yarn logs` (attempts then containers) has no log aggregation here;
+                // the refusal says where to read: the log of the application’s graal run, through the API or the console.
                 case "getApplicationAttempts":
                 case "getApplicationAttemptReport":
                 case "getContainers":
                 case "getContainerReport":
-                    throw new YarnException(method.getName() + " : le pont YARN de graal n'agrège pas les journaux des "
-                            + "conteneurs (ADR 0054) ; lire le journal du run de l'application : "
-                            + "GET /api/v1/jobs/{job_id}/runs/{run_id}/logs, ou la page du run dans la console");
+                    throw new YarnException(method.getName() + ": the graal YARN bridge does not aggregate container "
+                            + "logs (ADR 0054); read the log of the application's run: "
+                            + "GET /api/v1/jobs/{job_id}/runs/{run_id}/logs, or the run page in the console");
                 default:
-                    throw new YarnException(method.getName() + " n'est pas pris en charge par le pont YARN de graal "
+                    throw new YarnException(method.getName() + " is not supported by the graal YARN bridge "
                             + "(ADR 0054)");
             }
         }
     }
 
-    /** Le jeton de la connexion : SASL TOKEN seulement. Une connexion SIMPLE (sans jeton) est refusée. */
+    /** The token of the connection: SASL TOKEN only. A SIMPLE connection (without a token) is refused. */
     private BridgeTokens.Claims caller() throws AccessControlException {
         if (Bridge.tokens() == null) {
-            throw new AccessControlException("Le pont YARN de graal n'est pas configuré (clé des jetons absente, "
-                    + "YARN_BRIDGE_TOKEN_KEY) : tout appel est refusé.");
+            throw new AccessControlException("The graal YARN bridge is not configured (token key missing, "
+                    + "YARN_BRIDGE_TOKEN_KEY): every call is refused.");
         }
         UserGroupInformation ugi = Server.getRemoteUser();
         if (ugi != null) {
@@ -137,9 +137,9 @@ public final class ClientService implements InvocationHandler {
                 }
             }
         }
-        throw new AccessControlException("Le pont YARN de graal exige un jeton de pont (fichier de jetons rendu par "
-                + "GET /api/v1/bridges/{id}, variable HADOOP_TOKEN_FILE_LOCATION) ; une connexion sans jeton est "
-                + "refusée.");
+        throw new AccessControlException("The graal YARN bridge requires a bridge token (token file returned by "
+                + "GET /api/v1/bridges/{id}, variable HADOOP_TOKEN_FILE_LOCATION); a connection without a token is "
+                + "refused.");
     }
 
     private GetNewApplicationResponse newApplication() {
@@ -191,18 +191,18 @@ public final class ClientService implements InvocationHandler {
         }
         GraalApi.Reply reply = this.api.submit(caller.token, body);
         if (reply.status / 100 != 2) {
-            LOG.warning("Soumission " + ctx.getApplicationId() + " refusée par graal-api : " + reply.message());
-            throw new YarnException("graal a refusé l'application " + ctx.getApplicationId() + " : " + reply.message());
+            LOG.warning("Submission " + ctx.getApplicationId() + " refused by graal-api: " + reply.message());
+            throw new YarnException("graal refused application " + ctx.getApplicationId() + ": " + reply.message());
         }
         String mode = reply.body == null ? "local" : reply.body.path("mode").asText("local");
         if ("distributed".equals(mode)) {
-            // mode réparti : l'ordonnanceur émulé garde le contexte (lancement de l'ApplicationMaster, conteneurs)
+            // distributed mode: the emulated scheduler keeps the context (ApplicationMaster launch, containers)
             YarnApp created = new YarnApp(ctx.getApplicationId(), ctx, null, submitter(ctx, caller.identity));
             SchedulerService.APPS.put(ctx.getApplicationId().toString(), created);
             YarnAppStore.touch(created);
         }
         LOG.info("Application " + ctx.getApplicationId() + " (" + ctx.getApplicationType() + ", mode " + mode
-                + ") soumise : run " + (reply.body == null ? "?" : reply.body.path("run_id").asText("?")));
+                + ") submitted: run " + (reply.body == null ? "?" : reply.body.path("run_id").asText("?")));
         return SubmitApplicationResponse.newInstance();
     }
 
@@ -210,9 +210,9 @@ public final class ClientService implements InvocationHandler {
     private static final java.util.regex.Pattern SPARK_STAGING = java.util.regex.Pattern.compile("/([A-Za-z0-9._-]{1,64})/\\.sparkStaging/");
 
     /**
-     * L'utilisateur Hadoop du client, celui que l'ApplicationMaster et les conteneurs doivent porter ({@code USER}) :
-     * avec un jeton, le RPC ne le transmet pas. Il se lit dans le chemin de staging des ressources (MapReduce :
-     * {@code …/staging/<user>/.staging/…} ; Spark : {@code …/<user>/.sparkStaging/…}) ; à défaut, l'identité graal.
+     * The client’s Hadoop user, the one the ApplicationMaster and the containers must carry ({@code USER}):
+     * with a token, the RPC does not transmit it. It is read from the staging path of the resources (MapReduce:
+     * {@code …/staging/<user>/.staging/…}; Spark: {@code …/<user>/.sparkStaging/…}); failing that, the graal identity.
      */
     static String submitter(ApplicationSubmissionContext ctx, String fallback) {
         ContainerLaunchContext clc = ctx.getAMContainerSpec();
@@ -255,8 +255,8 @@ public final class ClientService implements InvocationHandler {
         ApplicationId id = request.getApplicationId();
         GraalApi.Reply reply = this.api.report(caller.token, id.toString());
         if (reply.status == 404) {
-            throw new ApplicationNotFoundException("L'application " + id + " n'existe pas dans graal (ou n'est pas "
-                    + "visible par cette identité).");
+            throw new ApplicationNotFoundException("Application " + id + " does not exist in graal (or is not "
+                    + "visible to this identity).");
         }
         if (reply.status / 100 != 2 || reply.body == null) {
             throw new YarnException("graal-api : " + reply.message());
@@ -306,12 +306,12 @@ public final class ClientService implements InvocationHandler {
         YarnApp app = YarnAppStore.get(request.getApplicationId().toString());
         if (app != null && reply.status / 100 == 2) {
             app.finalStatus = FinalApplicationStatus.KILLED;
-            app.diagnostics = "application tuée par le client";
+            app.diagnostics = "application killed by the client";
             app.finished = true;
             YarnAppStore.touch(app);
         }
         if (reply.status == 404) {
-            throw new ApplicationNotFoundException("L'application " + request.getApplicationId() + " n'existe pas.");
+            throw new ApplicationNotFoundException("Application " + request.getApplicationId() + " does not exist.");
         }
         if (reply.status / 100 != 2) {
             throw new YarnException("graal-api : " + reply.message());
@@ -330,7 +330,7 @@ public final class ClientService implements InvocationHandler {
                 ApplicationId id = ApplicationId.fromString(n.path("application_id").asText());
                 out.add(toReport(id, caller, n));
             } catch (IllegalArgumentException e) {
-                LOG.warning("identifiant d'application illisible : " + n.path("application_id").asText());
+                LOG.warning("unreadable application identifier: " + n.path("application_id").asText());
             }
         }
         return GetApplicationsResponse.newInstance(out);

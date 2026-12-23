@@ -14,7 +14,7 @@ import {
 import { byDeclaredFirst } from '@/features/runs/run-measures-model';
 import { useUnitLabel } from '@/features/runs/run-measures-tab';
 
-/** Points d'une série, au format du graphique, du plus ancien au plus récent. */
+/** Points of a series, in the chart format, oldest to newest. */
 export function toChartPoints(points: RunMeasurePoint[] | undefined): MetricPoint[] {
   return (points ?? [])
     .filter(
@@ -25,8 +25,8 @@ export function toChartPoints(points: RunMeasurePoint[] | undefined): MetricPoin
 }
 
 /**
- * Les noms connus, ceux que le RUN déclare d'abord (`dlt.rows_loaded`, `dbt.nodes`…), ceux de la plateforme
- * (`run.*`) ensuite (retour de Vincent du 2026-11-06 : la courbe s'ouvrait sur `run.cpu_core_hours`).
+ * The known names, those the RUN declares first (`dlt.rows_loaded`, `dbt.nodes`…), the platform's
+ * (`run.*`) next (Vincent's feedback of 2026-11-06: the curve opened on `run.cpu_core_hours`).
  */
 const orderedMeasureNames = (names: RunMeasureName[] | undefined): RunMeasureName[] =>
   (names ?? [])
@@ -34,9 +34,9 @@ const orderedMeasureNames = (names: RunMeasureName[] | undefined): RunMeasureNam
     .sort((a, b) => byDeclaredFirst(a.name, b.name));
 
 /**
- * La mesure tracée d'office : une mesure DÉCLARÉE en lignes (`dlt.rows_loaded`, `dbt.rows_affected`…) d'abord — c'est
- * l'évolution que l'on vient chercher —, puis toute mesure déclarée, puis celles de la plateforme (`run.*`). Les noms
- * arrivent triés : sans cette règle, `dlt.failed_jobs` passait devant `dlt.rows_loaded`.
+ * The measure plotted by default: a DECLARED measure in rows (`dlt.rows_loaded`, `dbt.rows_affected`…) first — it is
+ * the trend one comes looking for —, then any declared measure, then the platform's (`run.*`). The names
+ * arrive sorted: without this rule, `dlt.failed_jobs` came before `dlt.rows_loaded`.
  */
 export function defaultMeasure(list: { name?: string; unit?: string }[]): string | undefined {
   const named = list.filter(
@@ -46,7 +46,7 @@ export function defaultMeasure(list: { name?: string; unit?: string }[]): string
   return (declared.find((item) => item.unit === 'rows') ?? declared[0] ?? named[0])?.name;
 }
 
-/** Sélecteur de mesure d'un job (noms connus, `GET /jobs/{id}/measures`). `undefined` = aucune. */
+/** Measure selector of a job (known names, `GET /jobs/{id}/measures`). `undefined` = none. */
 export function MeasureSelect({
   tenantId,
   jobId,
@@ -87,11 +87,12 @@ export function MeasureSelect({
 }
 
 /**
- * Courbe sur 30 jours d'une mesure choisie d'un job (ADR 0111) : un point par run, du plus ancien au plus
- * récent, chaque point marqué (un seul run ne trace sinon qu'une ligne plate sans repère). Une mesure à
- * dimension (`dlt.rows_loaded` par table) arrive déjà agrégée par graal-api, un point par run : SOMME des
- * dimensions pour une unité additive (`rows`, `count`, `bytes`, `seconds`…), moyenne sinon
- * (`R2dbcRunRetentionRepositoryAdapterImpl#findMeasureSeries`). Aucune mesure connue : la section n'existe pas (un job qui n'émet rien n'a rien à montrer).
+ * 30-day curve of a chosen measure of a job (ADR 0111): one point per run, oldest to
+ * newest, each point marked (a single run otherwise only draws a flat line without a reference). A measure with
+ * a dimension (`dlt.rows_loaded` per table) arrives already aggregated by graal-api, one point per run: SUM of the
+ * dimensions for an additive unit (`rows`, `count`, `bytes`, `seconds`…), average otherwise
+ * (`R2dbcRunRetentionRepositoryAdapterImpl#findMeasureSeries`). No known measure: the section does not exist
+ * (a job that emits nothing has nothing to show).
  */
 export function JobMeasureCurve({ tenantId, jobId }: { tenantId: string; jobId: string }) {
   const { t, i18n } = useTranslation();

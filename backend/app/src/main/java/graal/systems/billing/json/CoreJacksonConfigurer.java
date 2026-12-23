@@ -21,10 +21,10 @@ public class CoreJacksonConfigurer {
     public static void configure(MapperBuilder<?, ?> builder) {
         SharedJacksonConfigurer.configure(builder);
 
-        // org.zalando:jackson-datatype-money (MoneyModule) est remplacé par le module officiel
-        // Jackson 3 tools.jackson.datatype:jackson-datatype-javax-money (JavaxMoneyModule).
-        // SharedJacksonConfigurer.configure(...) l'enregistre déjà ; l'enregistrement est idempotent
-        // (même identité de module) et on le garde ici pour que ce configurer reste lisible seul.
+        // org.zalando:jackson-datatype-money (MoneyModule) is replaced by the official
+        // Jackson 3 module tools.jackson.datatype:jackson-datatype-javax-money (JavaxMoneyModule).
+        // SharedJacksonConfigurer.configure(...) already registers it; registration is idempotent
+        // (same module identity) and it is kept here so that this configurer stays readable on its own.
         builder.addModule(new JavaxMoneyModule());
 
         builder.addMixIn(Invoice.class, InvoiceMixin.class);

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { GlossaryCreatePage } from '@/features/data/catalog/glossary-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouveau terme du glossaire (`POST /glossary/terms`, `/catalog/edit` sur le locataire). */
+/** New glossary term (`POST /glossary/terms`, `/catalog/edit` on the tenant). */
 export const Route = createFileRoute('/$tenant/glossary/new')({ component: NewGlossaryTermRoute });
 
 function NewGlossaryTermRoute() {

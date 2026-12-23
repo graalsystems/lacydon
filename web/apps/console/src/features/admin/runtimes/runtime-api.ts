@@ -4,18 +4,18 @@ import { queryOptions } from '@tanstack/react-query';
 import type { ContractLogEntry } from '../shared/log-lines';
 
 /**
- * Runtimes et versions (lot L5) — tag `runtime` : runtimes, versions et leurs dépendances,
- * constructions (builds) et leur journal. TODO client généré : appels typés locaux tant que C7
- * n'a pas régénéré `@graal/api`.
+ * Runtimes and versions (lot L5) — `runtime` tag: runtimes, versions and their dependencies,
+ * builds and their log. TODO generated client: local typed calls as long as C7
+ * has not regenerated `@graal/api`.
  *
- * État du backend :
- *   - RT-17 : la graine est incohérente (table `runtime` vide, dix versions orphelines sans rapport
- *     avec les images) : en live, le catalogue est vide ;
- *   - ADR 0097 (2026-10-27, dette 53 rouverte) : un administrateur du LOCATAIRE crée un runtime sur une
- *     base de la plateforme (`base`, `project_id`), des versions épinglées (`dependencies`), et le
- *     construit (`PATCH …/builds?version_id=&infrastructure_id=`) : Job PSA restricted, pip puis
- *     `crane append`, image épinglée par digest dans la version (`image`). Le catalogue (`scope:
- *     platform`) reste écrit par l'administrateur de la PLATEFORME et construit par la CI.
+ * Backend state:
+ *   - RT-17: the seed is inconsistent (empty `runtime` table, ten orphan versions unrelated
+ *     to the images): in live mode, the catalog is empty;
+ *   - ADR 0097 (2026-10-27, debt 53 reopened): a TENANT administrator creates a runtime on a
+ *     platform base (`base`, `project_id`), pinned versions (`dependencies`), and
+ *     builds it (`PATCH …/builds?version_id=&infrastructure_id=`): PSA restricted Job, pip then
+ *     `crane append`, image pinned by digest in the version (`image`). The catalog (`scope:
+ *     platform`) is still written by the PLATFORM administrator and built by CI.
  */
 export type ContractRuntime = {
   id?: string;
@@ -31,7 +31,7 @@ export type ContractRuntime = {
   labels?: Record<string, string>;
   dockerfile?: string;
   metadata?: Record<string, unknown>;
-  /** ADR 0097 : `platform` (catalogue) ou `tenant` (construit par l'organisation). */
+  /** ADR 0097: `platform` (catalog) or `tenant` (built by the organization). */
   scope?: string;
   base?: string;
   project_id?: string;
@@ -46,7 +46,7 @@ export type ContractRuntimeVersion = {
   updated?: string;
   metadata?: Record<string, unknown>;
   dependencies?: ContractDependency[];
-  /** L'image construite, épinglée par digest (lecture seule). */
+  /** The built image, pinned by digest (read-only). */
   image?: string;
   build_id?: string;
 };
@@ -81,7 +81,7 @@ export type RuntimeVersionInput = {
   dependencies: { reference: string; version: string }[];
 };
 
-/** Les états finaux d'une construction (ceux d'un run) : au-delà, plus de relecture. */
+/** The final states of a build (those of a run): beyond them, no more re-reading. */
 export const FINAL_BUILD_STATUSES = new Set([
   'complete',
   'completed',
@@ -92,7 +92,7 @@ export const FINAL_BUILD_STATUSES = new Set([
   'cancelled',
 ]);
 
-/** L'image publiée par une construction réussie (`metadata.results.image`), sinon rien. */
+/** The image published by a successful build (`metadata.results.image`), otherwise nothing. */
 export function buildImage(build: ContractBuild | undefined): string | undefined {
   const results = build?.metadata?.['results'];
   if (results && typeof results === 'object' && 'image' in results) {
@@ -148,8 +148,8 @@ export const getBuild = (id: string, buildId: string, signal?: AbortSignal) =>
   apiFetch<ContractBuild>({ url: `${runtimeUrl(id)}/builds/${enc(buildId)}`, method: 'GET', signal });
 
 /**
- * `buildRuntimeById` : un `PATCH` SANS corps au contrat (déclenche une construction) ; la version et
- * l'infrastructure passent en paramètres de requête (ADR 0097, ajout au contrat).
+ * `buildRuntimeById`: a `PATCH` WITHOUT a body in the contract (triggers a build); the version and
+ * the infrastructure are passed as query parameters (ADR 0097, addition to the contract).
  */
 export const startBuild = (id: string, input: { versionId?: string | undefined; infrastructureId: string }) =>
   apiFetch<ContractBuild>({
@@ -209,7 +209,7 @@ export const versionDependenciesQuery = (tenant: string, id: string, versionId: 
 export const buildsQuery = (tenant: string, id: string) =>
   queryOptions({ queryKey: runtimeKeys.builds(tenant, id), queryFn: ({ signal }) => listBuilds(id, signal) });
 
-/** Relue toutes les 3 s tant que la construction n'est pas finie. */
+/** Re-read every 3 s as long as the build is not finished. */
 export const buildQuery = (tenant: string, id: string, buildId: string) =>
   queryOptions({
     queryKey: runtimeKeys.build(tenant, id, buildId),

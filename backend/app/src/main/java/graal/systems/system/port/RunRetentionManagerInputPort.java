@@ -19,54 +19,54 @@ import java.util.Collection;
 import java.util.Map;
 
 /**
- * Ce qui survit au pod d'un run (lots L3 et L4, ADR 0083 §4) : la fin du journal et le rapport d'exécution,
- * rangés en base à la fin du run, servis par les routes existantes de run, purgés à 30 jours.
+ * What survives a run's pod (lots L3 and L4, ADR 0083 §4): the end of the log and the execution report,
+ * stored in the database at the end of the run, served by the existing run routes, purged at 30 days.
  */
 public interface RunRetentionManagerInputPort {
 
-    /** Clés, dans les métadonnées de l'événement de fin, de ce que {@code RunEventWatcher} a relu (retirées avant le rangement de l'événement). */
+    /** Keys, in the end event metadata, of what {@code RunEventWatcher} re-read (removed before the event is stored). */
     String LOG = "retained_log";
     String REPORT = "retained_report";
 
-    /** Range ce que le run a laissé ({@code log} ou {@code report} peuvent être {@code null}) ; plateforme seulement (événement de fin). */
+    /** Stores what the run left ({@code log} or {@code report} may be {@code null}); platform only (end event). */
     Mono<Void> record(Tenant tenant, JobRun run, String log, Map<String, Object> report);
 
     /**
-     * La fin du journal conservée, au format de {@code GET .../logs}. Vide s'il n'y en a pas.
-     * AUCUN contrôle de droit ici : l'appelant (la route {@code getLogs}) a déjà lu le job et le run.
+     * The end of the log that was kept, in the format of {@code GET .../logs}. Empty if there is none.
+     * NO permission check here: the caller (the {@code getLogs} route) has already read the job and the run.
      */
     Mono<PagedLogs> findLogs(Tenant tenant, JobRun run);
 
-    /** Le rapport d'exécution du run (listes vides si le run n'en a pas déclaré) ; même remarque sur le droit. */
+    /** The execution report of the run (empty lists if the run declared none); same remark about the permission. */
     Mono<RunReport> findReport(Tenant tenant, JobRun run);
 
     /**
-     * ADR 0111 : range les mesures du run (posées par la plateforme et déclarées par le run), à la fin GARDÉE du run.
-     * Plateforme seulement (événement de fin).
+     * ADR 0111: stores the run's measures (set by the platform and declared by the run), at the KEPT end of the run.
+     * Platform only (end event).
      */
     Mono<Void> recordMeasures(Tenant tenant, JobRun run, java.util.List<graal.systems.system.RunMeasure> measures, java.time.Instant at);
 
-    /** Les mesures d'un run (liste vide s'il n'en a pas) ; AUCUN contrôle de droit ici, la route a déjà lu le job. */
+    /** The measures of a run (empty list if it has none); NO permission check here, the route has already read the job. */
     Mono<graal.systems.system.RunMeasure.OfRun> findRunMeasures(Tenant tenant, JobRun run);
 
-    /** La série d'une mesure sur un job : un point par run, 500 au plus ; même remarque sur le droit. */
+    /** The series of a measure over a job: one point per run, 500 at most; same remark about the permission. */
     Mono<graal.systems.system.RunMeasure.Series> findMeasureSeries(Tenant tenant, String jobId, String name, java.time.Instant from, java.time.Instant to);
 
-    /** Les noms de mesure connus d'un job ; même remarque sur le droit. */
+    /** The known measure names of a job; same remark about the permission. */
     Mono<graal.systems.system.RunMeasure.Names> findMeasureNames(Tenant tenant, String jobId);
 
-    /** Oublie ce que les runs du job ont laissé (suppression du job). Meilleur effort : un échec est journalisé, la suppression continue. */
+    /** Forgets what the job's runs left (job deletion). Best effort: a failure is logged, the deletion continues. */
     Mono<Void> forgetJob(Tenant tenant, String jobId);
 
-    /** Idem pour plusieurs jobs (suppression d'un projet). */
+    /** Same for several jobs (project deletion). */
     Mono<Void> forgetJobs(Tenant tenant, Collection<String> jobIds);
 
-    /** Oublie ce que UN run a laissé (suppression du run). */
+    /** Forgets what ONE run left (run deletion). */
     Mono<Void> forgetRun(Tenant tenant, String runId);
 
-    /** Oublie tout ce que le locataire a laissé (suppression du locataire). */
+    /** Forgets everything the tenant left (tenant deletion). */
     Mono<Void> forgetTenant(Tenant tenant);
 
-    /** Purge ce qui a plus que la durée de conservation ; le nombre de lignes supprimées. */
+    /** Purges what is older than the retention period; the number of rows deleted. */
     Mono<Long> purgeExpired();
 }

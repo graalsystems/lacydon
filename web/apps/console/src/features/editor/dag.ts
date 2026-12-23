@@ -6,49 +6,49 @@ import { NODE_TYPES } from './node-types';
 import { prepareTask } from './prepare';
 
 /**
- * Conversion du canevas (nœuds xyflow, `metadata.flow`) vers le **DAG du service low-code**
- * (`lowcode/src/etl/dag/schemas/dag.py` : `{id, tasks: [{id, type, dependency, params}]}`).
+ * Conversion of the canvas (xyflow nodes, `metadata.flow`) into the **DAG of the low-code service**
+ * (`lowcode/src/etl/dag/schemas/dag.py`: `{id, tasks: [{id, type, dependency, params}]}`).
  *
- * Pourquoi ici et pas dans le backend : `POST /code?download&source=etl&destination=<langage>`
- * (module `code`, `EtlInterpreter`) transmet le fichier tel quel au low-code — il ne traduit
- * rien. Un job low-code fait de même : `LowCodeOptions.definition` (un objet au contrat, un
- * `JsonNode` au backend) est ce DAG, recopié par le gabarit `low-code.yaml.ftl` vers ce même
- * `/code`. Le legacy faisait la conversion dans `low-code-ui`.
+ * Why here and not in the backend: `POST /code?download&source=etl&destination=<language>`
+ * (`code` module, `EtlInterpreter`) passes the file as is to the low-code service — it translates
+ * nothing. A low-code job does the same: `LowCodeOptions.definition` (an object in the contract, a
+ * `JsonNode` in the backend) is this DAG, copied by the `low-code.yaml.ftl` template to this same
+ * `/code`. The legacy did the conversion in `low-code-ui`.
  *
- * Aligné sur le schéma du moteur, relu dans `lowcode/src/etl/dag/` (2026-09-28) :
- *   - discriminant des tâches = `TaskType` (`schemas/enums.py`) : **`aggregation`**, pas `agg`.
- *     La console émettait `agg` : 422 `union_tag_invalid` sur le DAG de démo (revue du 27/09) ;
- *   - chaque lecture porte sa **`structure`** (`[{name, type}]`, `schemas/params.py#FileParams`) :
- *     sans elle, `SchemaVisitor` (`visitors/visitor_schema.py`) échoue sur la jointure et
- *     l'agrégation (`'NoneType' object is not iterable`, 400) ;
- *   - les types de colonne appartiennent à **`SparkTypes`** (`visitors/enums.py`) : `int32`,
- *     `int64`, `str`, `bool`, `double` — les visiteurs PySpark/Pandas font `SparkTypes(type)` et
- *     lèvent sur toute autre valeur. On accepte les noms usuels (`string`, `long`, `DoubleType`…)
- *     et on les ramène à ces cinq valeurs.
+ * Aligned with the engine's schema, re-read in `lowcode/src/etl/dag/` (2026-09-28):
+ *   - task discriminant = `TaskType` (`schemas/enums.py`): **`aggregation`**, not `agg`.
+ *     The console emitted `agg`: 422 `union_tag_invalid` on the demo DAG (review of 27/09);
+ *   - each read carries its **`structure`** (`[{name, type}]`, `schemas/params.py#FileParams`):
+ *     without it, `SchemaVisitor` (`visitors/visitor_schema.py`) fails on the join and
+ *     the aggregation (`'NoneType' object is not iterable`, 400);
+ *   - column types belong to **`SparkTypes`** (`visitors/enums.py`): `int32`,
+ *     `int64`, `str`, `bool`, `double` — the PySpark/Pandas visitors do `SparkTypes(type)` and
+ *     raise on any other value. We accept the usual names (`string`, `long`, `DoubleType`…)
+ *     and map them to these five values.
  *
- * Et ce que le moteur ne vérifie pas encore, mais qui casserait le code généré, est vérifié ici,
- * en nommant le nœud :
- *   - les identifiants de tâche deviennent des noms de variable (`df_<id>`) : `filter-2` produirait
- *     du Python invalide, on les ramène à `[A-Za-z_][A-Za-z0-9_]*` ;
- *   - les colonnes sont des identifiants (`df.colonne` dans le code PySpark) ;
- *   - les colonnes citées par un filtre, une jointure ou une agrégation existent dans le schéma
- *     propagé (même règle que `SchemaVisitor`, qui répondrait 422) ;
- *   - une valeur de filtre ne contient ni apostrophe, ni barre oblique inverse, ni retour à la
- *     ligne : le moteur l'insère entre apostrophes **sans échappement** (`schemas/operators.py`,
- *     revue CW-03, chantier C2-b). À retirer quand le moteur échappera ses littéraux.
+ * And what the engine does not check yet, but would break the generated code, is checked here,
+ * naming the node:
+ *   - task ids become variable names (`df_<id>`): `filter-2` would produce
+ *     invalid Python, we map them to `[A-Za-z_][A-Za-z0-9_]*`;
+ *   - columns are identifiers (`df.column` in the PySpark code);
+ *   - the columns cited by a filter, a join or an aggregation exist in the propagated
+ *     schema (same rule as `SchemaVisitor`, which would answer 422);
+ *   - a filter value contains no apostrophe, backslash or line
+ *     break: the engine inserts it between apostrophes **without escaping** (`schemas/operators.py`,
+ *     review CW-03, workstream C2-b). To be removed when the engine escapes its literals.
  *
- * Ce qui est couvert : les nœuds du chemin de démo (acte 3) — lecture S3 (csv/parquet), filtre,
- * jointure, agrégation, écriture Parquet — et, depuis le 2026-09-28, les boîtes de préparation
- * (`prepare.ts` : tri, dédoublonnage, renommage, suppression, sélection, union, limite,
- * échantillon, colonne calculée, conversion, nulls, pivot, dépivot, fenêtre, explosion, texte,
- * date). Depuis le lot L07 (2026-10-11), les connecteurs du moteur et les contrôles qualité
- * (`connectors.ts`, `quality.ts`) : lecture et écriture SQL (cinq SGBD, mot de passe en
- * `${secret:<id>}`), SFTP, HDFS, API REST, SAS, JSON, Iceberg, CDC PostgreSQL, `expect`.
+ * What is covered: the nodes of the demo path (act 3) — S3 read (csv/parquet), filter,
+ * join, aggregation, Parquet write — and, since 2026-09-28, the preparation boxes
+ * (`prepare.ts`: sort, deduplication, rename, drop, select, union, limit,
+ * sample, computed column, cast, nulls, pivot, unpivot, window, explode, text,
+ * date). Since lot L07 (2026-10-11), the engine's connectors and the quality checks
+ * (`connectors.ts`, `quality.ts`): SQL read and write (five DBMSs, password as
+ * `${secret:<id>}`), SFTP, HDFS, REST API, SAS, JSON, Iceberg, PostgreSQL CDC, `expect`.
  *
- * Les identifiants S3 ne sont jamais dans le graphe : le code exporté porte des variables
- * d'environnement (`${AWS_ACCESS_KEY_ID}`…) — c'est ce qui le rend exécutable hors de graal.
+ * S3 credentials are never in the graph: the exported code carries environment
+ * variables (`${AWS_ACCESS_KEY_ID}`…) — that is what makes it runnable outside graal.
  *
- * Preuve contre le vrai moteur : `scripts/lowcode-dag-check.py` sur `fixtures/*.dag.json`.
+ * Proof against the real engine: `scripts/lowcode-dag-check.py` on `fixtures/*.dag.json`.
  */
 export type DagProblem =
   | 'unsupportedNode'
@@ -63,7 +63,7 @@ export type DagProblem =
   | 'unknownColumn'
   | 'missingInput'
   | 'tooManyInputs'
-  // Nœuds de préparation (2026-09-28)
+  // Preparation nodes (2026-09-28)
   | 'badNumber'
   | 'badOrder'
   | 'badExpression'
@@ -71,7 +71,7 @@ export type DagProblem =
   | 'missingParam'
   | 'badType'
   | 'badUnion'
-  // Connecteurs et contrôles qualité (lot L07, 2026-10-11)
+  // Connectors and quality checks (lot L07, 2026-10-11)
   | 'badHost'
   | 'badPort'
   | 'badSecret'
@@ -81,16 +81,16 @@ export type DagProblem =
   | 'badQuery'
   | 'badCheck'
   | 'badSetting'
-  // Lot « fonctions » (2026-10-27)
+  // Lot "functions" (2026-10-27)
   | 'badPattern'
   | 'badBins'
-  // Magasins gérés (ADR 0120) : l'id de connexion n'est pas un UUID.
+  // Managed stores (ADR 0120): the connection id is not a UUID.
   | 'badConnection';
 
 export class DagConversionError extends Error {
   readonly nodeId: string;
   readonly reason: DagProblem;
-  /** Ce qui est fautif, quand il y a lieu de le nommer (une colonne, un type). */
+  /** What is at fault, when it is worth naming (a column, a type). */
   readonly detail: string;
   constructor(nodeId: string, reason: DagProblem, detail = '') {
     super(`${nodeId}: ${reason}${detail ? ` (${detail})` : ''}`);
@@ -101,7 +101,7 @@ export class DagConversionError extends Error {
   }
 }
 
-/** `TaskType` du moteur (`schemas/enums.py`) — les valeurs que ce convertisseur émet. */
+/** The engine's `TaskType` (`schemas/enums.py`) — the values this converter emits. */
 export type LowCodeTaskType =
   | 'read'
   | 'filter'
@@ -132,15 +132,15 @@ export type LowCodeTaskType =
   | 'date_parse'
   | 'bin';
 
-/** `SparkTypes` du moteur (`visitors/enums.py`), par valeur. */
+/** The engine's `SparkTypes` (`visitors/enums.py`), by value. */
 export const SPARK_TYPES = ['int32', 'int64', 'str', 'bool', 'double'] as const;
 export type SparkType = (typeof SPARK_TYPES)[number];
 
 /**
- * Types de colonne d'une `structure` : les `SparkTypes`, plus **`vector`** (ADR 0120 §4, 2026-11-14 : liste de
- * float32 de dimension fixe, `etl/dag/schemas/column_types.py`). Un vecteur se LIT d'un magasin (Qdrant, Milvus,
- * OpenSearch) ou s'obtient par une conversion ; une lecture de fichier ou de base SQL n'en porte pas (les visiteurs
- * de fichier ne connaissent que les `SparkTypes`) : `parseStructure` le refuse sans `{ vector: true }`.
+ * Column types of a `structure`: the `SparkTypes`, plus **`vector`** (ADR 0120 §4, 2026-11-14: fixed-dimension
+ * list of float32, `etl/dag/schemas/column_types.py`). A vector is READ from a store (Qdrant, Milvus,
+ * OpenSearch) or obtained by a cast; a file or SQL database read carries none (the file visitors
+ * only know the `SparkTypes`): `parseStructure` rejects it without `{ vector: true }`.
  */
 export const COLUMN_TYPES = [...SPARK_TYPES, 'vector'] as const;
 export type ColumnType = (typeof COLUMN_TYPES)[number];
@@ -156,8 +156,8 @@ export type LowCodeTask = {
 export type LowCodeDag = { id: string; tasks: LowCodeTask[] };
 
 /**
- * Noms usuels → `SparkTypes`. Les dates et horodatages n'ont pas de type au moteur : on les lit
- * en `str`, ce que la console dit dans l'aide du champ plutôt que de les convertir en silence.
+ * Usual names → `SparkTypes`. Dates and timestamps have no type in the engine: they are read
+ * as `str`, which the console says in the field help rather than converting them silently.
  */
 const TYPE_ALIASES: Record<string, SparkType> = {
   str: 'str',
@@ -184,7 +184,7 @@ const TYPE_ALIASES: Record<string, SparkType> = {
 
 export const toSparkType = (value: string): SparkType | undefined => TYPE_ALIASES[value.trim().toLowerCase()];
 
-/** Un type de colonne, `vector` compris (alias : `embedding`). */
+/** A column type, `vector` included (alias: `embedding`). */
 export const toColumnType = (value: string): ColumnType | undefined => {
   const name = value.trim().toLowerCase();
   return name === 'vector' || name === 'embedding' ? 'vector' : toSparkType(name);
@@ -196,9 +196,9 @@ const S3_CREDENTIALS = {
   endpoint: '${AWS_ENDPOINT_URL}',
 } as const;
 
-/** Une colonne est un identifiant (`df.colonne` dans le code PySpark) — lettres Unicode admises. */
+/** A column is an identifier (`df.column` in the PySpark code) — Unicode letters allowed. */
 const COLUMN = /^[\p{L}_][\p{L}\p{N}_]*$/u;
-/** Ce que le moteur insère entre apostrophes sans échappement (voir l'en-tête). */
+/** What the engine inserts between apostrophes without escaping (see the header). */
 const UNSAFE_LITERAL = /['\\\n\r]/u;
 
 export const list = (value: string | undefined): string[] =>
@@ -220,8 +220,8 @@ function literal(nodeId: string, value: string): string {
 }
 
 /**
- * `code_insee_region:str, consommation:double` → `[{name, type}]` au format `SparkTypes` ; `emb:vector` seulement
- * avec `{ vector: true }` (lecture d'un magasin vectoriel ou de recherche, ADR 0120).
+ * `code_insee_region:str, consommation:double` → `[{name, type}]` in `SparkTypes` format; `emb:vector` only
+ * with `{ vector: true }` (read from a vector or search store, ADR 0120).
  */
 export function parseStructure(
   nodeId: string,
@@ -265,7 +265,7 @@ export function fileParams(
   throw new DagConversionError(nodeId, 'badPath', value);
 }
 
-/** `eolien != 'ND' and libelle_region == 'Bretagne'` → filtres relationnels du low-code. */
+/** `eolien != 'ND' and libelle_region == 'Bretagne'` → relational filters of the low-code engine. */
 const RELATIONAL: [RegExp, string][] = [
   [/^(.+?)\s+is\s+not\s+null$/iu, 'not_null'],
   [/^(.+?)\s+in\s*\((.+)\)$/iu, 'in'],
@@ -278,7 +278,7 @@ const RELATIONAL: [RegExp, string][] = [
   [/^(.+?)\s*<\s*(.+)$/u, 'less'],
 ];
 
-/** Une valeur entre guillemets peut contenir « and » : on ne découpe qu'en dehors d'eux. */
+/** A quoted value may contain "and": we only split outside quotes. */
 function clausesOf(condition: string): string[] {
   const clauses: string[] = [];
   let current = '';
@@ -336,7 +336,7 @@ function joinColumns(nodeId: string, on: string | undefined): { left: string; ri
   return columns;
 }
 
-/** `AggregationType` du moteur, et les synonymes que la console accepte. */
+/** The engine's `AggregationType`, and the synonyms the console accepts. */
 const AGGREGATIONS: Record<string, string> = {
   count: 'count',
   sum: 'sum',
@@ -362,7 +362,7 @@ function aggregations(nodeId: string, value: string | undefined): { type: string
   return items;
 }
 
-/** Ordre topologique (Kahn) : le low-code vérifie que chaque dépendance précède sa tâche. */
+/** Topological order (Kahn): the low-code engine checks that each dependency precedes its task. */
 function ordered(nodes: GraalNode[], edges: Edge[]): GraalNode[] {
   const ids = new Set(nodes.map((node) => node.id));
   const incoming = new Map(nodes.map((node) => [node.id, 0]));
@@ -387,13 +387,14 @@ function ordered(nodes: GraalNode[], edges: Edge[]): GraalNode[] {
       }
     }
   }
-  // Un cycle laisserait des nœuds de côté : on les rend quand même, le low-code refusera le DAG en nommant le cycle.
+  // A cycle would leave nodes aside: we return them anyway, the low-code engine will reject the DAG naming the
+  // cycle.
   return [...result, ...nodes.filter((node) => !done.has(node.id))];
 }
 
 /**
- * Identifiant de tâche → nom de variable Python valide (`df_<id>` dans le code généré), unique.
- * `filter-2` → `filter_2` ; un identifiant qui commence par un chiffre est préfixé.
+ * Task id → valid Python variable name (`df_<id>` in the generated code), unique.
+ * `filter-2` → `filter_2`; an id starting with a digit is prefixed.
  */
 export function taskIds(nodeIds: string[]): Map<string, string> {
   const taken = new Set<string>();
@@ -410,7 +411,7 @@ export function taskIds(nodeIds: string[]): Map<string, string> {
   return result;
 }
 
-/** Schéma propagé d'un nœud : `undefined` = inconnu (lecture sans `structure`). */
+/** Propagated schema of a node: `undefined` = unknown (read without `structure`). */
 export type Schema = LowCodeColumn[] | undefined;
 
 export function requireColumns(nodeId: string, schema: Schema, names: string[]): LowCodeColumn[] {
@@ -473,7 +474,7 @@ export function toDag(graphName: string, nodes: GraalNode[], edges: Edge[]): Low
           schemas.get(inputs[1]!),
           columns.map((item) => item.right),
         );
-        // Même fusion que `SchemaVisitor` : les colonnes identiques (nom ET type) ne sont gardées qu'une fois.
+        // Same merge as `SchemaVisitor`: identical columns (name AND type) are only kept once.
         schemas.set(node.id, [
           ...left,
           ...right.filter(
@@ -493,7 +494,7 @@ export function toDag(graphName: string, nodes: GraalNode[], edges: Edge[]): Low
           ...groupColumns,
           ...items.flatMap((item) => item.columns),
         ]);
-        // Même schéma de sortie que `SchemaVisitor` : groupes, puis `<fonction>_<colonne>`.
+        // Same output schema as `SchemaVisitor`: groups, then `<function>_<column>`.
         schemas.set(node.id, [
           ...schema.filter((item) => groupColumns.includes(item.name)),
           ...items.flatMap((item) =>
@@ -522,7 +523,7 @@ export function toDag(graphName: string, nodes: GraalNode[], edges: Edge[]): Low
         );
       }
       default: {
-        // Connecteurs et contrôles qualité (lot L07) : `connectors.ts` rend la tâche et son schéma.
+        // Connectors and quality checks (lot L07): `connectors.ts` returns the task and its schema.
         if (isConnectorNode(node.data.nodeType)) {
           const dependency = NODE_TYPES[node.data.nodeType].kind === 'source' ? [] : [single()];
           const built = connectorTask(
@@ -534,7 +535,7 @@ export function toDag(graphName: string, nodes: GraalNode[], edges: Edge[]): Low
           schemas.set(node.id, built.schema);
           return task(built.type, dependency, built.params);
         }
-        // Boîtes de préparation : `prepare.ts` rend la tâche ET son schéma de sortie.
+        // Preparation boxes: `prepare.ts` returns the task AND its output schema.
         const dependency = node.data.nodeType === 'union' ? inputs : [single()];
         if (node.data.nodeType === 'union' && inputs.length < 2)
           throw new DagConversionError(node.id, 'missingInput');
@@ -552,7 +553,7 @@ export function toDag(graphName: string, nodes: GraalNode[], edges: Edge[]): Low
   return { id: graphName || 'pipeline', tasks };
 }
 
-/** Colonnes de gauche d'une condition (filtres imbriqués sous `and` compris). */
+/** Left-hand columns of a condition (nested filters under `and` included). */
 function leftColumns(condition: Record<string, unknown>): string[] {
   if (Array.isArray(condition['conditions']))
     return (condition['conditions'] as Record<string, unknown>[]).flatMap(leftColumns);

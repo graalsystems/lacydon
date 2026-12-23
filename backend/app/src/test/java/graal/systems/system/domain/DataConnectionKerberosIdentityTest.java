@@ -53,10 +53,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * ADR 0114, lot K2 (PR 3) : la PROJECTION d'une identité Kerberos sur une connexion lue pour un run
- * ({@code DataConnectionManager#internalFindConnections}) — explicite (keytab, password, managed), implicite (connexion
- * d'avant), realms des principaux de service résolus par (locataire, nom), jamais écrite ni rendue — et le test d'une
- * telle connexion par la sonde du run éphémère (lot K4), la clé ouverte sous le droit de l'APPELANT.
+ * ADR 0114, lot K2 (PR 3): the PROJECTION of a Kerberos identity onto a connection read for a run
+ * ({@code DataConnectionManager#internalFindConnections}) — explicit (keytab, password, managed), implicit
+ * (earlier connection), realms of service principals resolved by (tenant, name), never written or returned — and
+ * testing such a connection through the ephemeral run probe (lot K4), the key opened under the CALLER's
+ * permission.
  */
 class DataConnectionKerberosIdentityTest {
 
@@ -97,7 +98,7 @@ class DataConnectionKerberosIdentityTest {
         ManagedKdc kdc = new ManagedKdc();
         kdc.setId("kdc-1");
         kdc.setRealm("ACME.GRAAL");
-        kdc.setHost("kdc-abc.equipe-data.svc.cluster.local");
+        kdc.setHost("kdc-abc.team-data.svc.cluster.local");
         when(this.kdcs.locate(this.tenant)).thenReturn(Mono.just(kdc));
         KerberosRealm ad = new KerberosRealm();
         ad.setId("realm-ad");
@@ -113,13 +114,13 @@ class DataConnectionKerberosIdentityTest {
         identity("i-keytab", "p-1", KerberosIdentity.KEYTAB, "svc-graal@AD.ACME.FR", "realm-ad", "kt-1");
         identity("i-password", "p-1", KerberosIdentity.PASSWORD, "svc-graal@AD.ACME.FR", "realm-ad", "pw-1");
         identity("i-managed", "p-1", KerberosIdentity.MANAGED, null, null, null);
-        identity("i-autre-projet", "p-2", KerberosIdentity.KEYTAB, "svc-graal@AD.ACME.FR", "realm-ad", "kt-2");
+        identity("i-other-project", "p-2", KerberosIdentity.KEYTAB, "svc-graal@AD.ACME.FR", "realm-ad", "kt-2");
         identity("i-k3", "p-1", KerberosIdentity.CLUSTER_SECRET, "svc-graal@AD.ACME.FR", "realm-ad", null);
         clusterSecret("i-k3-keytab", KerberosIdentity.CONTENT_KEYTAB);
-        clusterSecret("i-k3-jetons", KerberosIdentity.CONTENT_DELEGATION_TOKEN);
+        clusterSecret("i-k3-tokens", KerberosIdentity.CONTENT_DELEGATION_TOKEN);
     }
 
-    /** ADR 0114, lot K3 : une identité cluster-secret complète (infrastructure, nom et clé du Secret). */
+    /** ADR 0114, lot K3: a complete cluster-secret identity (infrastructure, name and key of the Secret). */
     private void clusterSecret(String id, String content) {
         KerberosIdentity i = new KerberosIdentity();
         i.setId(id);
@@ -136,7 +137,7 @@ class DataConnectionKerberosIdentityTest {
     }
 
     @Test
-    @DisplayName("K3 : cluster-secret keytab projetée (principal, KDC du realm, aucun secret_id) ; jetons : hdfs seulement, AUCUN KDC ni realm de service ; jetons sur hive-metastore : non projetés (400)")
+    @DisplayName("K3: cluster-secret keytab projected (principal, the realm's KDC, no secret_id); tokens: hdfs only, NO KDC and no service realm; tokens on hive-metastore: not projected (400)")
     void clusterSecretIdentitiesAreProjected() {
         DataConnection keytab = read(hdfs("kt", "i-k3-keytab")).get("kt");
         assertThat(keytab.getKerberosProjection().clusterSecret()).isTrue();
@@ -144,14 +145,14 @@ class DataConnectionKerberosIdentityTest {
         assertThat(keytab.getKerberosPrincipal()).isEqualTo("svc-graal@AD.ACME.FR");
         assertThat(keytab.getKerberosKdcs()).containsExactly("dc1.ad.acme.fr", "dc2.ad.acme.fr:88");
         assertThat(keytab.getSecretId()).isNull();
-        DataConnection toManaged = hdfs("jt", "i-k3-jetons");
+        DataConnection toManaged = hdfs("jt", "i-k3-tokens");
         toManaged.setKerberosServicePrincipal("nn/nn.acme.graal@ACME.GRAAL");
         DataConnection tokens = read(toManaged).get("jt");
         assertThat(tokens.getKerberosProjection().delegationTokens()).isTrue();
-        assertThat(tokens.getKerberosKdcs()).as("aucune sortie vers un KDC").isEmpty();
-        assertThat(tokens.getKerberosProjection().serviceRealms()).as("ni realm de service").isEmpty();
+        assertThat(tokens.getKerberosKdcs()).as("no egress to a KDC").isEmpty();
+        assertThat(tokens.getKerberosProjection().serviceRealms()).as("nor a service realm").isEmpty();
         assertThat(graal.systems.system.RunConnections.of(List.of(tokens)).realmKdcs()).isEmpty();
-        DataConnection hms = hdfs("hms", "i-k3-jetons");
+        DataConnection hms = hdfs("hms", "i-k3-tokens");
         hms.setType(DataConnection.HIVE_METASTORE);
         DataConnection unprojected = read(hms).get("hms");
         assertThat(unprojected.getKerberosProjection()).isNull();
@@ -188,14 +189,14 @@ class DataConnectionKerberosIdentityTest {
     }
 
     @Test
-    @DisplayName("explicite keytab : principal de l'identité, KDC du realm déclaré, SANS secret_id ; la projection porte identité et realm")
+    @DisplayName("explicit keytab: the identity's principal, the declared realm's KDC, NO secret_id; the projection carries identity and realm")
     void keytabIdentityIsProjected() {
         DataConnection stored = hdfs("dl", "i-keytab");
         DataConnection c = read(stored).get("dl");
         assertThat(c.kerberos()).isTrue();
         assertThat(c.getKerberosPrincipal()).isEqualTo("svc-graal@AD.ACME.FR");
         assertThat(c.getKerberosKdcs()).containsExactly("dc1.ad.acme.fr", "dc2.ad.acme.fr:88");
-        assertThat(c.getSecretId()).as("la clé ne s'ouvre qu'au lancement, sous l'identité du job").isNull();
+        assertThat(c.getSecretId()).as("the key is only opened at launch, under the job's identity").isNull();
         assertThat(c.effectiveServicePrincipal()).isEqualTo("nn/_HOST@AD.ACME.FR");
         KerberosProjection p = c.getKerberosProjection();
         assertThat(p.explicit()).isTrue();
@@ -203,13 +204,13 @@ class DataConnectionKerberosIdentityTest {
         assertThat(p.identity().getSecretId()).isEqualTo("kt-1");
         assertThat(p.realm().getName()).isEqualTo("AD.ACME.FR");
         assertThat(p.serviceRealms()).isEmpty();
-        // Rien n'est écrit : la connexion stockée est intacte.
+        // Nothing is written: the stored connection is intact.
         assertThat(stored.getKerberosPrincipal()).isNull();
         assertThat(stored.getKerberosProjection()).isNull();
     }
 
     @Test
-    @DisplayName("explicite password : même projection, source password")
+    @DisplayName("explicit password: same projection, source password")
     void passwordIdentityIsProjected() {
         DataConnection c = read(hdfs("dl", "i-password")).get("dl");
         assertThat(c.getKerberosProjection().password()).isTrue();
@@ -217,54 +218,54 @@ class DataConnectionKerberosIdentityTest {
     }
 
     @Test
-    @DisplayName("explicite managed : run/<projet>@realm du KDC géré, kerberos_managed en mémoire, realm = projection du KDC géré")
+    @DisplayName("explicit managed: run/<project>@realm of the managed KDC, kerberos_managed in memory, realm = projection of the managed KDC")
     void managedIdentityIsProjected() {
         DataConnection c = read(hdfs("m", "i-managed")).get("m");
         assertThat(c.managedKerberos()).isTrue();
         assertThat(c.getKerberosPrincipal()).isEqualTo("run/p-1@ACME.GRAAL");
-        assertThat(c.getKerberosKdcs()).containsExactly("kdc-abc.equipe-data.svc.cluster.local:88");
+        assertThat(c.getKerberosKdcs()).containsExactly("kdc-abc.team-data.svc.cluster.local:88");
         assertThat(c.getKerberosProjection().realm().isManaged()).isTrue();
         when(this.kdcs.locate(this.tenant)).thenReturn(Mono.empty());
         DataConnection noKdc = read(hdfs("m", "i-managed")).get("m");
         assertThat(noKdc.managedKerberos()).isTrue();
-        assertThat(noKdc.kerberos()).as("sans KDC géré : KerberosConnections le nomme (KDC_NOT_FOUND)").isFalse();
+        assertThat(noKdc.kerberos()).as("without a managed KDC: KerberosConnections names it (KDC_NOT_FOUND)").isFalse();
     }
 
     @Test
-    @DisplayName("NON projetées : identité introuvable, d'un AUTRE projet, cluster-secret incomplète — jamais un principal posé")
+    @DisplayName("NOT projected: identity not found, from ANOTHER project, incomplete cluster-secret — never a principal set")
     void foreignOrUnknownIdentitiesAreNotProjected() {
-        Map<String, DataConnection> all = read(hdfs("absente", "i-absente"), hdfs("autre", "i-autre-projet"), hdfs("k3", "i-k3"));
+        Map<String, DataConnection> all = read(hdfs("absent", "i-absent"), hdfs("other", "i-other-project"), hdfs("k3", "i-k3"));
         for (DataConnection c : all.values()) {
             assertThat(c.getKerberosProjection()).as(c.getId()).isNull();
             assertThat(c.kerberos()).as(c.getId()).isFalse();
         }
-        assertThatThrownBy(() -> graal.systems.system.RunConnections.select(List.of("autre"), List.copyOf(all.values()), "p-1"))
+        assertThatThrownBy(() -> graal.systems.system.RunConnections.select(List.of("other"), List.copyOf(all.values()), "p-1"))
                 .isInstanceOf(InternalException.class).hasMessageContaining("RUN_CONNECTION_INVALID");
     }
 
     @Test
-    @DisplayName("realms des principaux de SERVICE : déclaré ou géré, résolus par nom ; inconnu : rien ; une connexion d'avant aussi (implicite)")
+    @DisplayName("realms of the SERVICE principals: declared or managed, resolved by name; unknown: nothing; an older connection too (implicit)")
     void serviceRealmsAreResolvedByName() {
-        DataConnection toManaged = hdfs("vers-gere", "i-keytab");
-        toManaged.setKerberosServicePrincipal("nn/nn.equipe-data.svc.cluster.local@ACME.GRAAL");
-        DataConnection legacy = hdfs("ancienne", null);
+        DataConnection toManaged = hdfs("vers-managed", "i-keytab");
+        toManaged.setKerberosServicePrincipal("nn/nn.team-data.svc.cluster.local@ACME.GRAAL");
+        DataConnection legacy = hdfs("old", null);
         legacy.setKerberosPrincipal("svc@EXAMPLE.COM");
         legacy.setKerberosKdcs(List.of("kdc.example.com"));
         legacy.setSecretId("kt-legacy");
         legacy.setKerberosServicePrincipal("nn/nn.partner.fr@PARTNER.FR");
-        DataConnection unknown = hdfs("inconnu", "i-keytab");
-        unknown.setKerberosServicePrincipal("nn/x@NULLE.PART");
+        DataConnection unknown = hdfs("unknown", "i-keytab");
+        unknown.setKerberosServicePrincipal("nn/x@NULL.PART");
         Map<String, DataConnection> all = read(toManaged, legacy, unknown);
-        assertThat(all.get("vers-gere").getKerberosProjection().serviceRealms()).singleElement()
+        assertThat(all.get("vers-managed").getKerberosProjection().serviceRealms()).singleElement()
                 .satisfies(r -> assertThat(r.isManaged()).isTrue());
-        assertThat(all.get("ancienne").getKerberosProjection().explicit()).isFalse();
-        assertThat(all.get("ancienne").getKerberosProjection().serviceRealms()).extracting(KerberosRealm::getName).containsExactly("PARTNER.FR");
-        assertThat(all.get("ancienne").getSecretId()).as("une connexion d'avant garde son secret").isEqualTo("kt-legacy");
-        assertThat(all.get("inconnu").getKerberosProjection().serviceRealms()).isEmpty();
+        assertThat(all.get("old").getKerberosProjection().explicit()).isFalse();
+        assertThat(all.get("old").getKerberosProjection().serviceRealms()).extracting(KerberosRealm::getName).containsExactly("PARTNER.FR");
+        assertThat(all.get("old").getSecretId()).as("an older connection keeps its secret").isEqualTo("kt-legacy");
+        assertThat(all.get("unknown").getKerberosProjection().serviceRealms()).isEmpty();
     }
 
     @Test
-    @DisplayName("la projection n'est jamais rendue en JSON (transitoire, @JsonIgnore), ni comparée")
+    @DisplayName("the projection is never rendered as JSON (transient, @JsonIgnore), nor compared")
     void projectionIsNeverSerialized() {
         DataConnection c = read(hdfs("dl", "i-keytab")).get("dl");
         JsonMapper mapper = JsonMapper.builder().addMixIn(DataConnection.class, graal.systems.system.json.DataConnectionMixin.class).build();
@@ -279,13 +280,13 @@ class DataConnectionKerberosIdentityTest {
     private Secret secret(String id, Map<String, String> labels) {
         Secret s = new Secret();
         s.setId(id);
-        s.setData(Base64.getEncoder().encodeToString("cle".getBytes()));
+        s.setData(Base64.getEncoder().encodeToString("key".getBytes()));
         s.setLabels(labels);
         return s;
     }
 
     @Test
-    @DisplayName("test d'une connexion à identité keytab : la sonde du run éphémère, connexion PROJETÉE, clé ouverte pour l'APPELANT (/secret/read, labels)")
+    @DisplayName("test of a connection with a keytab identity: the ephemeral run's probe, PROJECTED connection, key opened for the CALLER (/secret/read, labels)")
     void identityConnectionIsTestedByTheProbeRun() {
         DataConnection stored = hdfs("dl", "i-keytab");
         when(this.repository.findConnectionById(this.tenant, "p-1", "dl")).thenReturn(Mono.just(stored));
@@ -295,14 +296,14 @@ class DataConnectionKerberosIdentityTest {
         ConnectionTestResult r = this.manager.testConnection(this.tenant, this.project, "dl", "infra-b").block(Duration.ofSeconds(5));
         assertThat(r.isOk()).isTrue();
         ArgumentCaptor<DataConnection> tested = ArgumentCaptor.forClass(DataConnection.class);
-        verify(this.inRun).test(eq(this.tenant), eq(this.project), tested.capture(), eq(Base64.getEncoder().encodeToString("cle".getBytes())), eq("infra-b"));
+        verify(this.inRun).test(eq(this.tenant), eq(this.project), tested.capture(), eq(Base64.getEncoder().encodeToString("key".getBytes())), eq("infra-b"));
         assertThat(tested.getValue().getKerberosPrincipal()).isEqualTo("svc-graal@AD.ACME.FR");
         assertThat(tested.getValue().getKerberosProjection().explicit()).isTrue();
         verify(this.rbac).doIfPermission(eq(this.tenant), eq(Scope.of(CommonActions.SECRET, "kt-1", CommonActions.SECRET_READ)), any(Mono.class));
     }
 
     @Test
-    @DisplayName("test : l'appelant sans /secret/read sur la clé de l'identité → 403, aucun run ; label de realm faux → 400, aucun run")
+    @DisplayName("test: the caller without /secret/read on the identity's key → 403, no run; wrong realm label → 400, no run")
     @SuppressWarnings("unchecked")
     void identityTestNeedsTheCallersRightOnTheKey() {
         DataConnection stored = hdfs("dl", "i-keytab");
@@ -317,14 +318,14 @@ class DataConnectionKerberosIdentityTest {
         when(this.rbac.doIfPermission(any(Tenant.class), eq(Scope.of(CommonActions.SECRET, "kt-1", CommonActions.SECRET_READ)), any(Mono.class)))
                 .thenAnswer(inv -> inv.getArgument(2));
         when(this.secrets.findSecretById(any(), eq("kt-1"))).thenReturn(Mono.just(secret("kt-1", Map.of(LowCodeCredentials.PROJECT_LABEL, "p-1",
-                LowCodeCredentials.SECRET_KEYTAB_LABEL, "true", LowCodeCredentials.SECRET_REALM_LABEL, "AUTRE.FR"))));
+                LowCodeCredentials.SECRET_KEYTAB_LABEL, "true", LowCodeCredentials.SECRET_REALM_LABEL, "OTHER.FR"))));
         assertThatThrownBy(() -> this.manager.testConnection(this.tenant, this.project, "dl", null).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("CONNECTION_SECRET").hasMessageContaining("kerberos-realm");
         verify(this.inRun, never()).test(any(), any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("test d'une identité managed : run/<projet>, aucune clé ; identité non projetée : 400, jamais une authentification simple")
+    @DisplayName("test of a managed identity: run/<project>, no key; identity not projected: 400, never a simple authentication")
     void managedAndUnprojectedIdentityTests() {
         DataConnection managed = hdfs("m", "i-managed");
         when(this.repository.findConnectionById(this.tenant, "p-1", "m")).thenReturn(Mono.just(managed));
@@ -332,10 +333,10 @@ class DataConnectionKerberosIdentityTest {
         assertThat(this.manager.testConnection(this.tenant, this.project, "m", null).block(Duration.ofSeconds(5)).isOk()).isTrue();
         verify(this.inRun).test(eq(this.tenant), eq(this.project), any(), eq(null), eq(null));
 
-        DataConnection foreign = hdfs("autre", "i-autre-projet");
-        when(this.repository.findConnectionById(this.tenant, "p-1", "autre")).thenReturn(Mono.just(foreign));
+        DataConnection foreign = hdfs("other", "i-other-project");
+        when(this.repository.findConnectionById(this.tenant, "p-1", "other")).thenReturn(Mono.just(foreign));
         when(this.repository.findConnections(this.tenant, "p-1")).thenReturn(Flux.just(foreign));
-        assertThatThrownBy(() -> this.manager.testConnection(this.tenant, this.project, "autre", null).block())
+        assertThatThrownBy(() -> this.manager.testConnection(this.tenant, this.project, "other", null).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("CONNECTION_INVALID");
     }
 }

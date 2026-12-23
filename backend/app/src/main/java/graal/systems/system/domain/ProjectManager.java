@@ -72,10 +72,10 @@ public class ProjectManager implements ProjectManagerInputPort {
     private final ProjectBlobStorageAdapter projectBlobStorageAdapter;
     private final RbacService rbacService;
     private final ActivityRepositoryAdapter timelineRepositoryAdapter;
-    /** Journaux et rapports conservés des runs des jobs du projet (lots L3 et L4). */
+    /** Retained logs and reports of the runs of the project's jobs (lots L3 and L4). */
     private final graal.systems.system.port.RunRetentionManagerInputPort runRetentionManagerInputPort;
 
-    /** ADR 0114, lot K2 : les identités Kerberos du projet, retirées avec lui ; absent des tests qui le construisent à la main. */
+    /** ADR 0114, lot K2: the project's Kerberos identities, removed with it; absent from the tests that build it by hand. */
     private graal.systems.system.adapter.KerberosIdentityRepositoryAdapter kerberosIdentities;
 
     @Autowired(required = false)
@@ -84,8 +84,10 @@ public class ProjectManager implements ProjectManagerInputPort {
     }
 
     /**
-     * Les identités Kerberos d'un projet SUPPRIMÉ (ADR 0114, lot K2) : ses connexions (que la suppression du projet laisse en
-     * base) cessent de les désigner, puis elles partent. Un échec est journalisé, jamais rendu : le projet est déjà parti.
+     * The Kerberos identities of a DELETED project (ADR 0114, lot K2): its connections (which deleting the project
+     * leaves in
+     * the database) stop designating them, then they go. A failure is logged, never returned: the project is already
+     * gone.
      */
     private Mono<Void> purgeKerberosIdentities(Tenant tenant, Project project) {
         if (this.kerberosIdentities == null) {
@@ -94,11 +96,11 @@ public class ProjectManager implements ProjectManagerInputPort {
         return this.kerberosIdentities.purgeProject(tenant.getId(), project.getId())
                 .doOnNext(n -> {
                     if (n > 0) {
-                        log.info("Projet {} : {} identité(s) Kerberos retirée(s)", project.getId(), n);
+                        log.info("Project {}: {} Kerberos identity(ies) removed", project.getId(), n);
                     }
                 })
                 .onErrorResume(e -> {
-                    log.error("Projet {} : identités Kerberos non retirées, elles restent en base", project.getId(), e);
+                    log.error("Project {}: Kerberos identities not removed, they remain in the database", project.getId(), e);
                     return Mono.empty();
                 })
                 .then();
@@ -257,7 +259,7 @@ public class ProjectManager implements ProjectManagerInputPort {
                                                             project.setMetadata(new Metadata());
                                                         }
                                                         project.setFavorite(true);
-                                                        // Facultative au contrat, NOT NULL en base : sans elle, 500 (2026-10-03).
+                                                        // Optional in the contract, NOT NULL in the database: without it, 500 (2026-10-03).
                                                         if (project.getDescription() == null) {
                                                             project.setDescription("");
                                                         }
@@ -267,7 +269,7 @@ public class ProjectManager implements ProjectManagerInputPort {
                                                             // format it as hexadecimal string (with hashtag and leading zeros)
                                                             String colorCode = String.format("#%06x", nextInt);
 
-                                                            // Le format porte déjà le « # » : l'ancien `"#" + colorCode` écrivait « ##1a2b3c ».
+                                                            // The format already carries the "#": the old `"#" + colorCode` wrote "##1a2b3c".
                                                             project.setBadge(colorCode);
                                                         }
                                                         project.setId(UUID.randomUUID().toString());
@@ -324,13 +326,13 @@ public class ProjectManager implements ProjectManagerInputPort {
                             if (project.isLocked()) {
                                 return Mono.error(StandardErrorCodes.PROJECT_LOCKED.wrapAsException(id));
                             }
-                            // Dette 17 : les affectations des jobs du projet, puis du projet, partent avec eux —
-                            // APRÈS les suppressions. Rien n'est transactionnel ici : oubliées avant, une
-                            // suppression qui échoue laissait un projet vivant sans Owner (seul /* le voyait).
-                            // Les ids des jobs sont lus d'abord : ils n'existent plus ensuite.
+                            // Debt 17: the assignments of the project's jobs, then of the project, go with them —
+                            // AFTER the deletions. Nothing is transactional here: forgotten before, a
+                            // deletion that failed left a live project without an Owner (only /* saw it).
+                            // The job ids are read first: they no longer exist afterwards.
                             return this.jobRepositoryAdapter.findJobIdsForProject(tenant, project).collectList()
-                                    // Où les runs du projet ont tourné : le ménage ne vise que ces cibles, chacune bornée
-                                    // (une cible muette tenait la suppression plus de 15 min, 2026-11-25).
+                                    // Where the project's runs ran: the cleanup only targets these, each one bounded
+                                    // (a silent target held up the deletion more than 15 min, 2026-11-25).
                                     .flatMap(jobIds -> this.jobRepositoryAdapter.findRunTargetsByProject(tenant, project).collectList()
                                     .flatMap(runs -> this.jobSchedulerAdapter.cleanForProject(tenant, project, runs))
                                     .then(this.workflowSchedulerAdapter.cleanForProject(tenant, project))

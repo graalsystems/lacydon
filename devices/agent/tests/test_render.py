@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Rendu EdgeRunSpec → objets Kubernetes : chaque champ PSA restricted exigé, sur chaque gabarit."""
+"""EdgeRunSpec → Kubernetes objects rendering: each required PSA restricted field, on each template."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def workload(request, policy):
     return objs["Job" if request.param == "batch" else "Deployment"]
 
 
-def test_pod_psa_restricted_complet(workload):
+def test_complete_psa_restricted_pod(workload):
     ps = pod_spec(workload)
     sc = ps["securityContext"]
     assert sc["runAsNonRoot"] is True
@@ -65,7 +65,7 @@ def test_pod_psa_restricted_complet(workload):
         assert "add" not in csc["capabilities"]
 
 
-def test_volumes_graal_ro_et_tmp_emptydir(workload):
+def test_graal_volumes_ro_and_tmp_emptydir(workload):
     ps = pod_spec(workload)
     mounts = {m["mountPath"]: m for m in ps["containers"][0]["volumeMounts"]}
     assert mounts["/graal"]["readOnly"] is True
@@ -78,7 +78,7 @@ def test_volumes_graal_ro_et_tmp_emptydir(workload):
     assert not any("hostPath" in v or "secret" in v for v in ps["volumes"])
 
 
-def test_labels_run_id_partout(policy):
+def test_run_id_labels_everywhere(policy):
     for obj in objects(policy).values():
         assert obj["metadata"]["labels"][LABEL_RUN] == RUN_ID
         assert obj["metadata"]["namespace"] == "graal-run"
@@ -86,7 +86,7 @@ def test_labels_run_id_partout(policy):
     assert job["spec"]["template"]["metadata"]["labels"][LABEL_RUN] == RUN_ID
 
 
-def test_job_echeance_ttl_et_aucune_relance(policy):
+def test_job_deadline_ttl_and_no_retry(policy):
     job = objects(policy, timeout_s=1234)["Job"]
     assert job["spec"]["activeDeadlineSeconds"] == 1234
     assert job["spec"]["ttlSecondsAfterFinished"] == TTL_AFTER_FINISHED_S == 7 * 24 * 3600
@@ -94,32 +94,32 @@ def test_job_echeance_ttl_et_aucune_relance(policy):
     assert pod_spec(job)["restartPolicy"] == "Never"
 
 
-def test_conteneur_image_commande_env_ressources(policy):
+def test_container_image_command_env_resources(policy):
     c = pod_spec(objects(policy)["Job"])["containers"][0]
     assert c["image"] == spec()["image"] and c["command"] == ["/bin/sh", "/graal/run.sh"]
     env = {e["name"]: e["value"] for e in c["env"]}
-    assert env["CLE"] == "valeur" and env["HOME"] == "/tmp" and env["GRAAL_EDGE_RUN_ID"] == RUN_ID
-    assert not any("valueFrom" in e for e in c["env"])  # aucun Secret en v1
+    assert env["KEY"] == "value" and env["HOME"] == "/tmp" and env["GRAAL_EDGE_RUN_ID"] == RUN_ID
+    assert not any("valueFrom" in e for e in c["env"])  # no Secret in v1
     assert c["resources"] == {
         "requests": {"cpu": "500m", "memory": "512Mi"},
         "limits": {"cpu": "500m", "memory": "512Mi"},
     }
 
 
-def test_configmap_des_fichiers(policy):
+def test_configmap_of_files(policy):
     cm = objects(policy)["ConfigMap"]
     assert base64.b64decode(cm["binaryData"]["f0"]) == b"echo ok"
     assert cm["metadata"]["name"] == f"graal-run-{RUN_ID}-files"
 
 
-def test_networkpolicy_refuse_toute_entree(policy):
+def test_networkpolicy_refuses_all_ingress(policy):
     np = objects(policy)["NetworkPolicy"]
     assert np["spec"]["policyTypes"] == ["Ingress"]
     assert np["spec"]["ingress"] == []
     assert np["spec"]["podSelector"] == {"matchLabels": {LABEL_RUN: RUN_ID}}
 
 
-def test_service_deployment_et_service(policy):
+def test_service_deployment_and_service(policy):
     objs = objects(policy, mode="service", ports=[{"name": "http", "port": 8080}])
     assert "Job" not in objs
     dep, svc = objs["Deployment"], objs["Service"]
@@ -131,7 +131,7 @@ def test_service_deployment_et_service(policy):
     assert objs["NetworkPolicy"]["spec"]["ingress"] == []
 
 
-def test_entree_de_service_ouverte_seulement_par_la_politique():
+def test_service_ingress_opened_only_by_policy():
     p = Policy.from_dict(
         {"allowed_registries": ["harbor.example"], "service_ingress_cidrs": ["10.0.0.0/8"]}
     )
@@ -144,13 +144,13 @@ def test_entree_de_service_ouverte_seulement_par_la_politique():
     ]
 
 
-def test_uid_de_la_politique():
+def test_policy_uid():
     p = Policy.from_dict({"allowed_registries": ["harbor.example"], "run_as_user": 2000})
     ps = pod_spec(objects(p)["Job"])
     assert ps["securityContext"]["runAsUser"] == 2000
     assert ps["containers"][0]["securityContext"]["runAsUser"] == 2000
 
 
-def test_serviceaccount_sans_jeton():
+def test_serviceaccount_without_token():
     sa = runner_service_account("graal-run", "graal-edge-runner")
     assert sa["automountServiceAccountToken"] is False

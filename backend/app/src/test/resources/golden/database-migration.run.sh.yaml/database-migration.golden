@@ -18,7 +18,7 @@ data:
 
     echo "Using /workspace"
 
-    git clone -c 'credential.username=lecteur' -c credential.helper='!f() { test "$1" = get && printf "password=%s\n" "$GRAAL_GIT_PASSWORD"; }; f' --branch 'main' --depth 1 -- 'https://git.example/equipe/migrations.git' /workspace/repository
+    git clone -c 'credential.username=reader' -c credential.helper='!f() { test "$1" = get && printf "password=%s\n" "$GRAAL_GIT_PASSWORD"; }; f' --branch 'main' --depth 1 -- 'https://git.example/team/migrations.git' /workspace/repository
     cd /workspace/repository
     cd ./'changelogs'
 
@@ -30,17 +30,17 @@ data:
     # https://docs.liquibase.com/workflows/liquibase-community/offline.html
     ls -all .
 
-    masque() { awk 'BEGIN { s = ENVIRON["LIQUIBASE_COMMAND_PASSWORD"]; n = length(s) }
+    mask() { awk 'BEGIN { s = ENVIRON["LIQUIBASE_COMMAND_PASSWORD"]; n = length(s) }
       { if (n) { while ((i = index($0, s)) > 0) $0 = substr($0, 1, i - 1) "***" substr($0, i + n) } print; fflush() }'; }
 
     echo "Print diff between state and database"
-    liquibase status --changelog-file=./changelog.yaml --defaults-file=/liquibase/liquibase.properties 2>&1 | masque
+    liquibase status --changelog-file=./changelog.yaml --defaults-file=/liquibase/liquibase.properties 2>&1 | mask
 
     echo "Update target database"
-    liquibase update --changelog-file=./changelog.yaml --defaults-file=/liquibase/liquibase.properties 2>&1 | masque
+    liquibase update --changelog-file=./changelog.yaml --defaults-file=/liquibase/liquibase.properties 2>&1 | mask
 
     echo "Sync history"
-    liquibase execute-sql --defaults-file=/liquibase/liquibase.properties --sql="SELECT AUTHOR,COMMENTS,CONTEXTS,DATEEXECUTED,DEPLOYMENT_ID,DESCRIPTION,EXECTYPE,FILENAME,ID,LABELS,LIQUIBASE,MD5SUM,ORDEREXECUTED,TAG FROM DATABASECHANGELOG" --output-file /workspace/changelog.csv 2>&1 | masque
+    liquibase execute-sql --defaults-file=/liquibase/liquibase.properties --sql="SELECT AUTHOR,COMMENTS,CONTEXTS,DATEEXECUTED,DEPLOYMENT_ID,DESCRIPTION,EXECTYPE,FILENAME,ID,LABELS,LIQUIBASE,MD5SUM,ORDEREXECUTED,TAG FROM DATABASECHANGELOG" --output-file /workspace/changelog.csv 2>&1 | mask
 
     echo "Submitting changelogs"
     cat /workspace/changelog.csv

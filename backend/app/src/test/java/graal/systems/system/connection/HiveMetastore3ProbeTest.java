@@ -25,11 +25,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * La sonde contre un VRAI métastore Apache Hive 3.1.3 (celui des parcs CDP/HDP visés, et du banc de l'ADR 0105) : il
- * sert encore {@code get_table}, que le client Hive 2.3.9 de Spark 3.5 appelle — le test ne porte AUCUN avertissement.
- * Le pendant 4.0.1, qui l'a retiré, est {@link HiveMetastoreProbeTest#test()}.
+ * The probe against a REAL Apache Hive 3.1.3 metastore (that of the targeted CDP/HDP fleets, and of the ADR 0105
+ * bench): it still serves {@code get_table}, which the Hive 2.3.9 client of Spark 3.5 calls — the test carries NO
+ * warning. The 4.0.1 counterpart, which removed it, is {@link HiveMetastoreProbeTest#test()}.
  *
- * <p>Sans Docker, la classe est SAUTÉE.</p>
+ * <p>Without Docker, the class is SKIPPED.</p>
  */
 @org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true)
 class HiveMetastore3ProbeTest {
@@ -42,7 +42,7 @@ class HiveMetastore3ProbeTest {
     @BeforeAll
     static void start() {
         host = TestAddresses.reachableIpv4();
-        assumeTrue(host != null, "aucune adresse IPv4 hors boucle locale sur ce poste");
+        assumeTrue(host != null, "no IPv4 address other than loopback on this workstation");
         metastore = new GenericContainer<>(HIVE_3)
                 .withEnv("SERVICE_NAME", "metastore")
                 .withExposedPorts(9083)
@@ -58,7 +58,7 @@ class HiveMetastore3ProbeTest {
     }
 
     @Test
-    @DisplayName("Hive 3.1.3 : le métastore répond, sert get_table, et le test ne signale rien")
+    @DisplayName("Hive 3.1.3: the metastore answers, serves get_table, and the test reports nothing")
     void test() {
         DataConnection c = new DataConnection();
         c.setId("hms3");

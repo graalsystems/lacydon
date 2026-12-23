@@ -3,14 +3,14 @@ import { apiFetch } from '@graal/api';
 import type { LlmTokenUsage } from '../llm/llm-api';
 
 /**
- * Assistants sur la passerelle (ADR 0080 §5) — tag `assistant` de `merged.yaml`. Chaque appel est
- * imputé au budget du projet nommé (`project_id`) et exige `/llm/use` sur lui ; un 429
- * `llm_quota_exceeded` (avec `Retry-After`) dit que la fenêtre est épuisée.
+ * Assistants on the gateway (ADR 0080 §5) — tag `assistant` of `merged.yaml`. Each call is
+ * charged to the budget of the named project (`project_id`) and requires `/llm/use` on it; a 429
+ * `llm_quota_exceeded` (with `Retry-After`) says that the window is exhausted.
  */
 export const CODE_MODES = ['explain', 'generate', 'complete'] as const;
 export type CodeMode = (typeof CODE_MODES)[number];
 
-/** Langages proposés à l'assistant de code (texte libre au contrat). */
+/** Languages offered to the code assistant (free text in the contract). */
 export const CODE_LANGUAGES = ['python', 'sql', 'bash', 'scala', 'r', 'java', 'yaml'] as const;
 
 export type CodeAssistInput = {
@@ -30,7 +30,7 @@ export type CodeAssistResult = {
   usage?: LlmTokenUsage;
 };
 
-/** Cibles proposées pour un pipeline décrit en langage naturel (`pandas` par défaut au backend). */
+/** Targets offered for a pipeline described in natural language (`pandas` by default in the backend). */
 export const PIPELINE_LANGUAGES = ['pandas', 'pyspark'] as const;
 
 export type GenerateGraphInput = {
@@ -40,8 +40,8 @@ export type GenerateGraphInput = {
   model?: string;
 };
 /**
- * `valid` : le moteur low-code a vérifié le DAG ; `invalid` : il l'a refusé (après un tour de
- * réparation) ; `unverified` : le moteur n'a pas répondu, la structure seule est contrôlée.
+ * `valid`: the low-code engine checked the DAG; `invalid`: it rejected it (after a repair
+ * round); `unverified`: the engine did not answer, only the structure is checked.
  */
 export const GRAPH_STATUSES = ['valid', 'invalid', 'unverified'] as const;
 export type GeneratedGraphStatus = (typeof GRAPH_STATUSES)[number];
@@ -76,7 +76,7 @@ export type TableDescriptionResult = {
   model?: string;
 };
 
-/** Métadonnée posée sur la table par `apply: true` : `generated` tant qu'un humain ne l'a pas validée. */
+/** Metadata set on the table by `apply: true`: `generated` as long as a human has not approved it. */
 export const AI_DESCRIPTION_FLAG = 'graal.ai.description';
 
 export const assistCode = (input: CodeAssistInput) =>
@@ -88,6 +88,6 @@ export const generateGraph = (input: GenerateGraphInput) =>
 export const describeTable = (input: DescribeTableInput) =>
   apiFetch<TableDescriptionResult>({ url: '/assist/tables/describe', method: 'POST', data: input });
 
-/** La description d'une table vient-elle de l'assistant, sans validation humaine depuis ? */
+/** Does a table's description come from the assistant, without human approval since? */
 export const isGeneratedDescription = (metadata: Record<string, unknown> | undefined): boolean =>
   metadata?.[AI_DESCRIPTION_FLAG] === 'generated';

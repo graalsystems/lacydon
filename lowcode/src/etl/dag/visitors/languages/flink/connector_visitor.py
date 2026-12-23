@@ -23,38 +23,38 @@ class ConnectorVisitor(AbstractVisitor):
 
     @dispatch(S3Connector)
     def visit(self, connector):
-        # flink-conf.yaml n'est pas du code mais une configuration : une fin de ligne
-        # dans une valeur y ajouterait une clé (`env.java.opts`…). `conf_value` la
-        # refuse (422), ainsi que « # » et les caractères de contrôle.
+        # flink-conf.yaml is not code but configuration: a line break
+        # in a value would add a key to it (`env.java.opts`…). `conf_value`
+        # refuses it (422), as well as "#" and control characters.
         #
-        # Les identifiants ne sont PLUS écrits (correctif du 2026-09-29) : `flink-conf.yaml`
-        # ne sait pas lire une variable d'environnement, et une clé ici finissait dans
-        # l'archive. Sans `s3.access-key`, les systèmes de fichiers S3 de Flink prennent la
-        # chaîne d'identifiants par défaut d'AWS, qui lit AWS_ACCESS_KEY_ID et
-        # AWS_SECRET_ACCESS_KEY dans l'environnement. NON VÉRIFIÉ sur un run Flink réel.
+        # The credentials are NO LONGER written (fix of 2026-09-29): `flink-conf.yaml`
+        # cannot read an environment variable, and a key here ended up in
+        # the archive. Without `s3.access-key`, Flink's S3 file systems use AWS's
+        # default credentials chain, which reads AWS_ACCESS_KEY_ID and
+        # AWS_SECRET_ACCESS_KEY from the environment. NOT VERIFIED on a real Flink run.
         options = connector.options
         self.buffer.config.append("s3.path.style.access: true")
 
         if options.endpoint is not None:
-            # Toujours la référence `${AWS_ENDPOINT_URL}` (S3ConnectorOptions) :
-            # flink-conf.yaml ne lit pas l'environnement, le SDK AWS lit
-            # AWS_ENDPOINT_URL lui-même. NON VÉRIFIÉ sur un run Flink réel.
+            # Still the `${AWS_ENDPOINT_URL}` reference (S3ConnectorOptions):
+            # flink-conf.yaml does not read the environment, the AWS SDK reads
+            # AWS_ENDPOINT_URL itself. NOT VERIFIED on a real Flink run.
             self.buffer.config.append(
-                "# s3.endpoint : AWS_ENDPOINT_URL, lue dans l'environnement"
+                "# s3.endpoint: AWS_ENDPOINT_URL, read from the environment"
             )
 
         if options.region_name is not None:
-            # La parenthèse finale de l'ancien code (« …region: eu-west-1) ») était
-            # une coquille : elle entrait dans la valeur.
+            # The closing parenthesis of the old code ("…region: eu-west-1)") was
+            # a typo: it went into the value.
             self.buffer.config.append(
                 f"fs.s3a.endpoint.region: {conf_value(options.region_name)}"
             )
 
-        # Plus de `hadoop-aws` (ni `hadoop-client`) dans le pom généré (2026-10-15) : le code
-        # Flink généré n'emploie que l'API Table (aucun import org.apache.hadoop), S3 est lu par
-        # le greffon flink-s3-fs-hadoop de l'image `flink`. Ces deux dépendances `provided`
-        # n'étaient jamais embarquées, mais imposaient à jvm-builder ~700 Mo de dépôt et des
-        # CVE CRITICAL (netty, bcprov, zookeeper du SDK AWS et de Hadoop).
+        # No more `hadoop-aws` (nor `hadoop-client`) in the generated pom (2026-10-15): the generated
+        # Flink code only uses the Table API (no org.apache.hadoop import), S3 is read by
+        # the flink-s3-fs-hadoop plugin of the `flink` image. These two `provided` dependencies
+        # were never bundled, but forced on jvm-builder ~700 MB of repository and
+        # CRITICAL CVEs (netty, bcprov, zookeeper from the AWS SDK and from Hadoop).
 
     @dispatch(LocalConnector)
     def visit(self, connector):
@@ -63,22 +63,22 @@ class ConnectorVisitor(AbstractVisitor):
     @dispatch(AzureConnector)
     def visit(self, connector):
         storage = conf_value(connector.options.storage_name, key=True)
-        # La clé reste validée (un `:` ou un saut de ligne serait une injection de conf).
+        # The key stays validated (a `:` or a line break would be a conf injection).
         conf_value(connector.options.container, key=True)
         host = f"{storage}.blob.core.windows.net"
         self.buffer.config.append(f"fs.azure.account.auth.type.{host}: SAS").append(
             f"fs.azure.sas.token.provider.type.{host}: "
             "org.apache.hadoop.fs.azurebfs.sas.FixedSASTokenProvider"
         )
-        # La configuration Flink est un fichier statique, qui ne lit pas l'environnement :
-        # le jeton SAS n'y entre plus en clair (dette 34), et Flink + Azure est refusé.
+        # The Flink configuration is a static file, which does not read the environment:
+        # the SAS token no longer goes into it in clear text (debt 34), and Flink + Azure is refused.
         raise UnsafeValueError(
-            "connecteur azure : non disponible en Flink dans cette version (le jeton SAS "
-            "devrait être écrit en clair dans la configuration)"
+            "azure connector: not available in Flink in this version (the SAS token "
+            "would have to be written in clear text in the configuration)"
         )
 
     @dispatch(SQLConnector)
     def visit(self, connector):
-        # AUCUN pilote JDBC dans l'image flink (vérifié le 2026-10-02) : un connecteur SQL Flink
-        # échouera à la connexion. Dette ouverte.
+        # NO JDBC driver in the flink image (checked on 2026-10-02): a Flink SQL connector
+        # will fail to connect. Open debt.
         pass

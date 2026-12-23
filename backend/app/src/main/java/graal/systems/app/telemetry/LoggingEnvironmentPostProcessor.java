@@ -21,30 +21,30 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Le FORMAT des journaux de graal-api : {@code graal.logging.format} ← {@code GRAAL_LOG_FORMAT}, traduit en
- * {@code logging.structured.format.console} de Spring Boot ; et, facultatif, le niveau racine
+ * The FORMAT of graal-api logs: {@code graal.logging.format} ← {@code GRAAL_LOG_FORMAT}, translated into
+ * Spring Boot's {@code logging.structured.format.console}; and, optionally, the root level
  * ({@code graal.logging.level} ← {@code GRAAL_LOG_LEVEL}).
  *
  * <ul>
- *   <li>{@code plain} (défaut) : le texte de toujours, la boucle locale ne change pas ;</li>
- *   <li>{@code ecs}, {@code logstash}, {@code gelf} : une ligne JSON par événement, avec le MDC (traceId,
- *       spanId, et ce que pose {@link RequestContextWebFilter} : locataire, appelant, route).</li>
+ *   <li>{@code plain} (default): the usual text, the local loop does not change;</li>
+ *   <li>{@code ecs}, {@code logstash}, {@code gelf}: one JSON line per event, with the MDC (traceId,
+ *       spanId, and what {@link RequestContextWebFilter} sets: tenant, caller, route).</li>
  * </ul>
  *
- * <h2>Pourquoi un post-processeur</h2>
- * <p>Comme {@link TelemetryEnvironmentPostProcessor} : une valeur vide n'est pas « pas de valeur » (règle 7
- * de {@code backend/CLAUDE.md}). {@code logging.structured.format.console: ${GRAAL_LOG_FORMAT:}} posé en
- * YAML donnerait à Boot un format VIDE dès que la variable existe sans valeur, et {@code plain} n'est pas
- * un format que Boot connaisse. Ici, vide ou {@code plain} = la propriété de Boot n'est pas posée du tout ;
- * une valeur inconnue arrête le démarrage en la nommant, plutôt que de laisser Boot échouer sur un message
- * qui ne cite pas la variable.</p>
+ * <h2>Why a post-processor</h2>
+ * <p>Like {@link TelemetryEnvironmentPostProcessor}: an empty value is not "no value" (rule 7
+ * of {@code backend/CLAUDE.md}). {@code logging.structured.format.console: ${GRAAL_LOG_FORMAT:}} set in
+ * YAML would give Boot an EMPTY format as soon as the variable exists without a value, and {@code plain} is not
+ * a format that Boot knows. Here, empty or {@code plain} = Boot's property is not set at all;
+ * an unknown value stops startup while naming it, rather than letting Boot fail on a message
+ * that does not cite the variable.</p>
  *
- * <h2>Pourquoi ça arrive à temps</h2>
- * <p>Le format est lu par le {@code LoggingApplicationListener} (ordre {@code HIGHEST_PRECEDENCE + 20}) sur
- * l'{@code ApplicationEnvironmentPreparedEvent}. Les post-processeurs d'environnement passent sur le même
- * événement, dans l'{@code EnvironmentPostProcessorApplicationListener} ({@code HIGHEST_PRECEDENCE + 10}) :
- * avant lui. Ordre vérifié au {@code javap} sur spring-boot 4.1.1 le 2026-10-19 ; enregistré dans
- * {@code META-INF/spring.factories}, comme le post-processeur de télémétrie.</p>
+ * <h2>Why it happens in time</h2>
+ * <p>The format is read by the {@code LoggingApplicationListener} (order {@code HIGHEST_PRECEDENCE + 20}) on
+ * the {@code ApplicationEnvironmentPreparedEvent}. Environment post-processors run on the same
+ * event, in the {@code EnvironmentPostProcessorApplicationListener} ({@code HIGHEST_PRECEDENCE + 10}):
+ * before it. Order checked with {@code javap} on spring-boot 4.1.1 on 2026-10-19; registered in
+ * {@code META-INF/spring.factories}, like the telemetry post-processor.</p>
  */
 public class LoggingEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 
@@ -53,7 +53,7 @@ public class LoggingEnvironmentPostProcessor implements EnvironmentPostProcessor
     static final String SOURCE = "graal-logging";
 
     static final String PLAIN = "plain";
-    /** Les formats structurés que Spring Boot 4.1 sait écrire (StructuredLogFormatterFactory). */
+    /** The structured formats that Spring Boot 4.1 can write (StructuredLogFormatterFactory). */
     static final List<String> STRUCTURED = List.of("ecs", "logstash", "gelf");
     static final List<String> LEVELS = List.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR", "OFF");
 
@@ -70,7 +70,7 @@ public class LoggingEnvironmentPostProcessor implements EnvironmentPostProcessor
         String f = format == null ? "" : format.trim().toLowerCase(Locale.ROOT);
         if (!f.isEmpty() && !PLAIN.equals(f)) {
             if (!STRUCTURED.contains(f)) {
-                throw new IllegalArgumentException("GRAAL_LOG_FORMAT=" + format.trim() + " : format de journal inconnu (attendu : "
+                throw new IllegalArgumentException("GRAAL_LOG_FORMAT=" + format.trim() + ": unknown log format (expected: "
                         + PLAIN + ", " + String.join(", ", STRUCTURED) + ")");
             }
             properties.put("logging.structured.format.console", f);
@@ -78,7 +78,7 @@ public class LoggingEnvironmentPostProcessor implements EnvironmentPostProcessor
         String l = level == null ? "" : level.trim().toUpperCase(Locale.ROOT);
         if (!l.isEmpty()) {
             if (!LEVELS.contains(l)) {
-                throw new IllegalArgumentException("GRAAL_LOG_LEVEL=" + level.trim() + " : niveau inconnu (attendu : "
+                throw new IllegalArgumentException("GRAAL_LOG_LEVEL=" + level.trim() + ": unknown level (expected: "
                         + String.join(", ", LEVELS) + ")");
             }
             properties.put("logging.level.root", l);
@@ -86,7 +86,7 @@ public class LoggingEnvironmentPostProcessor implements EnvironmentPostProcessor
         return properties;
     }
 
-    /** Après le chargement des fichiers de configuration (ConfigDataEnvironmentPostProcessor). */
+    /** After the configuration files are loaded (ConfigDataEnvironmentPostProcessor). */
     @Override
     public int getOrder() {
         return Ordered.LOWEST_PRECEDENCE;

@@ -107,8 +107,8 @@ class Visitor(AbstractVisitor):
         buffer = StringBuffer()
         row_buffer = StringBuffer()
 
-        # `beam.Row(**{"colonne": getattr(word, "colonne")})` : le nom de colonne
-        # reste un littéral, là où `colonne=word.colonne` en faisait du code.
+        # `beam.Row(**{"column": getattr(word, "column")})`: the column name
+        # stays a literal, whereas `column=word.column` turned it into code.
         row_buffer.append("| 'ToRows' >> beam.Map(lambda word: beam.Row(**{")
 
         for col in task.params.group_columns:
@@ -221,11 +221,11 @@ class Visitor(AbstractVisitor):
             f"subset = {py_literal(task.params.columns)})"
         )
 
-    # ── Préparation de données (2026-09-28) ───────────────────────────────────
-    # API DataFrame de Beam. Ce qui dépend de l'ordre des lignes (limite, fenêtre) est
-    # refusé par FrameworkVisitor (UnsupportedTaskError) ; ce que l'API DataFrame ne
-    # parallélise pas passe au niveau PCollection (union, échantillon) ou sous
-    # `allow_non_parallel_operations` (pivot), comme la jointure existante.
+    # ── Data preparation (2026-09-28) ─────────────────────────────────────────
+    # Beam's DataFrame API. What depends on row order (limit, window) is
+    # refused by FrameworkVisitor (UnsupportedTaskError); what the DataFrame API does not
+    # parallelize goes down to the PCollection level (union, sample) or runs under
+    # `allow_non_parallel_operations` (pivot), like the existing join.
 
     def emit(self, statements, *modules):
         for statement in statements:
@@ -244,14 +244,14 @@ class Visitor(AbstractVisitor):
 
     @dispatch(UnionTask)  # type: ignore[no-redef]
     def visit(self, task: UnionTask):
-        # `pd.concat` n'est pas différé : les tables passent en PCollection, réordonnées
-        # comme la première (union PAR NOM), puis `Flatten`.
+        # `pd.concat` is not deferred: the tables become PCollections, reordered
+        # like the first one (union BY NAME), then `Flatten`.
         first = var("df", task.dependency[0])
         frames_ = [first] + [
             f"{var('df', dep)}[list({first}.columns)]" for dep in task.dependency[1:]
         ]
-        # Dédoublonnage sur la PCollection (`beam.Distinct`, clé = ligne encodée) :
-        # `drop_duplicates` du DataFrame Beam échoue dès qu'une ligne porte un null.
+        # Deduplication on the PCollection (`beam.Distinct`, key = encoded row):
+        # Beam DataFrame's `drop_duplicates` fails as soon as a row holds a null.
         label = f"union {task.id}"
         distinct = (
             f" | {py_str(label + ' distinct')} >> beam.Distinct()"
@@ -270,16 +270,16 @@ class Visitor(AbstractVisitor):
 
     @dispatch(LimitTask)  # type: ignore[no-redef]
     def visit(self, task: LimitTask):
-        raise NotImplementedError("limit : refusé pour Beam par FrameworkVisitor")
+        raise NotImplementedError("limit: refused for Beam by FrameworkVisitor")
 
     @dispatch(WindowTask)  # type: ignore[no-redef]
     def visit(self, task: WindowTask):
-        raise NotImplementedError("window : refusé pour Beam par FrameworkVisitor")
+        raise NotImplementedError("window: refused for Beam by FrameworkVisitor")
 
     @dispatch(SampleTask)  # type: ignore[no-redef]
     def visit(self, task: SampleTask):
-        # `DataFrame.sample(frac=…)` n'est pas implémenté par Beam : tirage de Bernoulli
-        # sur la PCollection (le générateur est un argument par défaut, créé une fois).
+        # `DataFrame.sample(frac=…)` is not implemented by Beam: Bernoulli sampling
+        # on the PCollection (the generator is a default argument, created once).
         src, out = self.names(task)
         seed = "" if task.params.seed is None else str(int(task.params.seed))
         label = f"sample {task.id}"
@@ -297,7 +297,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(ComputeTask)  # type: ignore[no-redef]
     def visit(self, task: ComputeTask):
-        # Par partition : Beam refuse d'assigner un scalaire (expression sans colonne).
+        # Per partition: Beam refuses to assign a scalar (expression without a column).
         src, out = self.names(task)
         expression = frame_expression("frame", task.params.expression)
         self.emit(
@@ -306,7 +306,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(CastTask)  # type: ignore[no-redef]
     def visit(self, task: CastTask):
-        # Par partition : `pd.to_numeric` et `np.trunc` ne sont pas différés par Beam.
+        # Per partition: `pd.to_numeric` and `np.trunc` are not deferred by Beam.
         src, out = self.names(task)
         pairs = frames.cast_pairs("frame", task.params)
         self.emit(
@@ -334,7 +334,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(UnpivotTask)  # type: ignore[no-redef]
     def visit(self, task: UnpivotTask):
-        # `ignore_index=True` (le défaut) dépend de l'ordre des lignes : refusé par Beam.
+        # `ignore_index=True` (the default) depends on row order: refused by Beam.
         self.emit(
             frames.unpivot(*self.names(task), task.params, ", ignore_index=False")
         )
@@ -349,7 +349,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(DatePartTask)  # type: ignore[no-redef]
     def visit(self, task: DatePartTask):
-        # Par partition : `pd.to_datetime` n'est pas différé par Beam.
+        # Per partition: `pd.to_datetime` is not deferred by Beam.
         src, out = self.names(task)
         expression = frames.date_expression("frame", task.params)
         self.emit(
@@ -357,13 +357,13 @@ class Visitor(AbstractVisitor):
             "import pandas as pd",
         )
 
-    # ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────
-    # Par partition : `str.extract`, `pd.to_datetime(format=…)` et `pd.cut` ne sont pas
-    # différés par Beam. Le dédoublonnage ordonné est refusé par FrameworkVisitor.
+    # ── "Functions" lot (2026-10-27) ──────────────────────────────────────────
+    # Per partition: `str.extract`, `pd.to_datetime(format=…)` and `pd.cut` are not
+    # deferred by Beam. Ordered deduplication is refused by FrameworkVisitor.
 
     @dispatch(DeduplicateTask)  # type: ignore[no-redef]
     def visit(self, task: DeduplicateTask):
-        raise NotImplementedError("deduplicate : refusé pour Beam par FrameworkVisitor")
+        raise NotImplementedError("deduplicate: refused for Beam by FrameworkVisitor")
 
     @dispatch(RegexTask)  # type: ignore[no-redef]
     def visit(self, task: RegexTask):

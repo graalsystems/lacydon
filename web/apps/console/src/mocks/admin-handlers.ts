@@ -14,7 +14,7 @@ import {
 } from './admin-db';
 import { CURRENT_USER, EMPTY_TENANTS, page, servedInstanceType } from './db';
 import { notPlatformAdmin } from './billing-db';
-import { forbiddenFor, sansAdmin } from './sans-admin';
+import { forbiddenFor, withoutAdmin } from './no-admin';
 import { mockResourceUsage } from './workloads-handlers';
 import {
   infrastructureCheck,
@@ -26,13 +26,13 @@ import {
 } from './infrastructure-targets';
 
 /**
- * Handlers MSW du lot **L5 — Administration et exécution** (partie plateforme) : quotas et
- * capacité, usage et coûts, tickets, pare-feu, runtimes, infrastructures, types d'instance,
- * appareils et enrôlements, bridges. Chemins, statuts et médias types du contrat, validés contre
- * `merged.yaml` par `handlers.contract.test.ts`.
+ * MSW handlers of lot **L5 — Administration and execution** (platform part): quotas and
+ * capacity, usage and costs, tickets, firewall, runtimes, infrastructures, instance types,
+ * devices and enrollments, bridges. Paths, statuses and media types of the contract, validated against
+ * `merged.yaml` by `handlers.contract.test.ts`.
  *
- * Statuts : créations en 201 (`ServerResponse.created`), suppressions en 202 sans corps
- * (`ServerResponse.accepted`), comme les routeurs lus (`InfrastructureHandler`, `RuntimeHandler`,
+ * Statuses: creations in 201 (`ServerResponse.created`), deletions in 202 without body
+ * (`ServerResponse.accepted`), like the routers read (`InfrastructureHandler`, `RuntimeHandler`,
  * `TicketHandler`, `FirewallRuleHandler`, `BridgeHandler`, `DeviceHandler`).
  */
 const MEDIA = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
@@ -42,15 +42,15 @@ const notFound = (code: string, message: string) =>
 const badRequest = (code: string, reason: string) =>
   HttpResponse.json({ code, message: 'Bad request', reason }, { status: 400, headers: MEDIA('error') });
 const accepted = () => new HttpResponse(null, { status: 202 });
-/** Depuis ccfeabee, le backend réserve à `/tenant/admin` jusqu'aux LECTURES du pare-feu et des tickets. */
+/** Since ccfeabee, the backend reserves to `/tenant/admin` even the READS of the firewall and tickets. */
 const forbiddenAdmin = () => forbiddenFor('/tenant/admin');
-/** Un drapeau de simulation des e2e (`sessionStorage`), nul hors navigateur. */
+/** A simulation flag of the e2e tests (`sessionStorage`), null outside the browser. */
 const sessionStorageItem = (key: string): string | null =>
   typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(key);
 
 type Operations = { op: string; path: string; value?: unknown }[];
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-/** `labels` du corps de création (objet `clé → valeur`), gardés tels quels ; rien sinon. */
+/** `labels` of the creation body (`key → value` object), kept as is; nothing otherwise. */
 const labelsIn = (value: unknown): { labels?: Record<string, string> } =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? { labels: value as Record<string, string> }
@@ -66,29 +66,29 @@ const pageParams = (request: Request) => {
 };
 const ownerName = CURRENT_USER.id;
 
-/** Une map de chaînes (`metadata` d'un pont) ; toute autre forme devient vide. */
+/** A string map (`metadata` of a bridge); any other shape becomes empty. */
 const stringMap = (value: unknown): Record<string, string> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, String(entry)]))
     : {};
 const invalidYarnBridge = (key: string) =>
   HttpResponse.json(
-    { code: 'INVALID_DEFINITION', message: `un pont yarn nomme dans ses métadonnées ${key} (ADR 0054)` },
+    { code: 'INVALID_DEFINITION', message: `a yarn bridge names ${key} in its metadata (ADR 0054)` },
     { status: 400, headers: MEDIA('error') },
   );
-/** Un pont tel que `GET /bridges/{id}` le rend : fichiers du client rendus, jeton selon les droits. */
+/** A bridge as `GET /bridges/{id}` returns it: client files rendered, token according to permissions. */
 const renderBridge = (bridge: MockBridge) => ({
   ...bridge,
-  configuration: bridgeClientFiles(bridge, !sansAdmin()),
+  configuration: bridgeClientFiles(bridge, !withoutAdmin()),
 });
-/** La liste (`findBridges`) n'appelle pas le rendu du pont YARN : pas de fichiers, jamais de jeton. */
+/** The list (`findBridges`) does not call the YARN bridge rendering: no files, never a token. */
 const listedBridge = (bridge: MockBridge) => ({ ...bridge, configuration: {} });
 
 /**
- * Dimension de `GET /usages` et `GET /costs` (`UsageHandler`, `CostHandler`) : `for` absent =
- * `tenant`, `for=project` exige `project=<id>`. Toute autre valeur fait lever
- * `IllegalStateException` au backend (500) ; le mock répond 400 nommé, ce que la revue demande
- * (FI-14 : « renvoyer un 400 nommé pour une dimension inconnue »).
+ * Dimension of `GET /usages` and `GET /costs` (`UsageHandler`, `CostHandler`): absent `for` =
+ * `tenant`, `for=project` requires `project=<id>`. Any other value makes the backend throw
+ * `IllegalStateException` (500); the mock answers an explicit 400, which is what the review asks
+ * (FI-14: "return an explicit 400 for an unknown dimension").
  */
 function dimensionOf(
   request: Request,
@@ -97,21 +97,19 @@ function dimensionOf(
   const url = new URL(request.url);
   const dimension = url.searchParams.get('for') ?? 'tenant';
   if (dimension === 'tenant')
-    // 2026-10-05 : le locataire entier exige /tenant/admin (membre ordinaire des e2e : 403).
-    return sansAdmin() ? forbiddenFor('/tenant/admin') : {};
+    // 2026-10-05: the whole tenant requires /tenant/admin (ordinary member of the e2e: 403).
+    return withoutAdmin() ? forbiddenFor('/tenant/admin') : {};
   if (allowed.includes(dimension)) {
     const id = url.searchParams.get(dimension);
-    return id
-      ? { [dimension]: id }
-      : badRequest('MISSING_PARAMETER', `Le paramètre ${dimension} est obligatoire.`);
+    return id ? { [dimension]: id } : badRequest('MISSING_PARAMETER', `Parameter ${dimension} is required.`);
   }
-  return badRequest('WRONG_TYPE_PARAMETER', `Dimension inconnue : ${dimension}.`);
+  return badRequest('WRONG_TYPE_PARAMETER', `Dimension unknown : ${dimension}.`);
 }
 
 export function adminHandlers() {
   return [
-    // --- quotas et capacité -----------------------------------------------------------
-    // `run.max.parallel`, `runs.cpu.max`, `runs.memory.max` : l'USAGE courant, pas un compteur (`QuotaManager`).
+    // --- quotas and capacity ----------------------------------------------------------
+    // `run.max.parallel`, `runs.cpu.max`, `runs.memory.max`: the current USAGE, not a counter (`QuotaManager`).
     http.get(route('/quotas'), () => {
       const usage = mockResourceUsage();
       const live: Record<string, number> = {
@@ -127,15 +125,15 @@ export function adminHandlers() {
 
     http.get(route('/quotas/:key'), ({ params }) => {
       const quota = adminDb.quota(String(params['key']));
-      if (!quota) return notFound('QUOTA_NOT_FOUND', 'Quota inconnu.');
+      if (!quota) return notFound('QUOTA_NOT_FOUND', 'Quota unknown.');
       return HttpResponse.json(quota, { headers: MEDIA('quota') });
     }),
 
     http.get(route('/capacity'), () => HttpResponse.json(adminDb.capacity(), { headers: MEDIA('capacity') })),
 
-    // --- usage et coûts ------------------------------------------------------------------
+    // --- usage and costs -----------------------------------------------------------------
     http.get(route('/usages'), ({ request }) => {
-      // `UsageHandler` : tenant, project, job (et jobrun, que la console n'appelle pas).
+      // `UsageHandler`: tenant, project, job (and jobrun, which the console does not call).
       const dimension = dimensionOf(request, ['project', 'job']);
       if (dimension instanceof Response) return dimension;
       const url = new URL(request.url);
@@ -148,8 +146,8 @@ export function adminHandlers() {
     }),
 
     /**
-     * `GET /costs` : tenant, project, job, workflow — comme `CostHandler` (`for=job&job=<id>`). Les
-     * onglets Coûts d'un job et d'un workflow l'appellent ainsi depuis le 2026-10-05.
+     * `GET /costs`: tenant, project, job, workflow — like `CostHandler` (`for=job&job=<id>`). The
+     * Costs tabs of a job and a workflow have called it this way since 2026-10-05.
      */
     http.get(route('/costs'), ({ request }) => {
       const url = new URL(request.url);
@@ -164,9 +162,9 @@ export function adminHandlers() {
       return HttpResponse.json(costStats(usages, dimension), { headers: MEDIA('costs') });
     }),
 
-    /** `GET /costs/projects` (F8.12) : `/tenant/admin` exigé, `from`/`to` illisibles → 400. */
+    /** `GET /costs/projects` (F8.12): `/tenant/admin` required, unreadable `from`/`to` → 400. */
     http.get(route('/costs/projects'), ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const url = new URL(request.url);
       const from = url.searchParams.get('from') ?? undefined;
       const to = url.searchParams.get('to') ?? undefined;
@@ -183,8 +181,8 @@ export function adminHandlers() {
     }),
 
     /**
-     * `GET /subscription-usage` (ADR 0089, chantier 5) : administrateur de la plateforme seul (403), 501
-     * `feature_disabled` en `saas` (`graal.mock.billing-mode = 'saas'`), `from`/`to` illisibles → 400.
+     * `GET /subscription-usage` (ADR 0089, workstream 5): platform administrator only (403), 501
+     * `feature_disabled` in `saas` (`graal.mock.billing-mode = 'saas'`), unreadable `from`/`to` → 400.
      */
     http.get(route('/subscription-usage'), ({ request }) => {
       if (sessionStorageItem('graal.mock.billing-mode') === 'saas')
@@ -221,7 +219,7 @@ export function adminHandlers() {
 
     // --- tickets --------------------------------------------------------------------------
     http.get(route('/tickets'), () =>
-      sansAdmin() ? forbiddenAdmin() : HttpResponse.json(adminDb.tickets(), { headers: MEDIA('ticket') }),
+      withoutAdmin() ? forbiddenAdmin() : HttpResponse.json(adminDb.tickets(), { headers: MEDIA('ticket') }),
     ),
 
     http.post(route('/tickets'), async ({ request }) => {
@@ -230,11 +228,11 @@ export function adminHandlers() {
         description?: unknown;
         details?: MockTicketDetails & { type?: string };
       };
-      if (!text(input.title)) return badRequest('MISSING_PARAMETER', 'title est obligatoire.');
+      if (!text(input.title)) return badRequest('MISSING_PARAMETER', 'title is required.');
       const type = input.details?.type;
       if (type !== 'issue' && type !== 'quota')
-        // Un abonnement (`SubscriptionDetails`) exige le défi et un moyen de paiement : hors console.
-        return badRequest('MISSING_PARAMETER', 'details.type doit valoir issue ou quota.');
+        // A subscription (`SubscriptionDetails`) requires the challenge and a payment method: outside the console.
+        return badRequest('MISSING_PARAMETER', 'details.type must be issue or quota.');
       const ticket = adminDb.createTicket(tenantOf(request) ?? '', {
         title: text(input.title),
         description: text(input.description),
@@ -244,27 +242,27 @@ export function adminHandlers() {
     }),
 
     http.get(route('/tickets/:ticketId'), ({ params }) => {
-      if (sansAdmin()) return forbiddenAdmin();
+      if (withoutAdmin()) return forbiddenAdmin();
       const ticket = adminDb.ticket(String(params['ticketId']));
-      if (!ticket) return notFound('TICKET_NOT_FOUND', 'Ticket inconnu.');
+      if (!ticket) return notFound('TICKET_NOT_FOUND', 'Ticket unknown.');
       return HttpResponse.json(ticket, { headers: MEDIA('ticket') });
     }),
 
     http.patch(route('/tickets/:ticketId'), async ({ params, request }) => {
       const ticket = adminDb.patchTicket(String(params['ticketId']), (await request.json()) as Operations);
-      if (!ticket) return notFound('TICKET_NOT_FOUND', 'Ticket inconnu.');
+      if (!ticket) return notFound('TICKET_NOT_FOUND', 'Ticket unknown.');
       return HttpResponse.json(ticket, { headers: MEDIA('ticket') });
     }),
 
     http.delete(route('/tickets/:ticketId'), ({ params }) => {
       if (!adminDb.deleteTicket(String(params['ticketId'])))
-        return notFound('TICKET_NOT_FOUND', 'Ticket inconnu.');
+        return notFound('TICKET_NOT_FOUND', 'Ticket unknown.');
       return accepted();
     }),
 
     // --- pare-feu -------------------------------------------------------------------------
     http.get(route('/firewall/rules'), ({ request }) =>
-      sansAdmin()
+      withoutAdmin()
         ? forbiddenAdmin()
         : HttpResponse.json(isEmptyTenant(request) ? [] : adminDb.firewallRules(), {
             headers: MEDIA('firewall.rule'),
@@ -275,9 +273,9 @@ export function adminHandlers() {
       const input = (await request.json()) as Record<string, unknown>;
       const type = input['type'];
       if (type !== 'ingress' && type !== 'egress')
-        return badRequest('MISSING_PARAMETER', 'type doit valoir ingress ou egress.');
+        return badRequest('MISSING_PARAMETER', 'type must be ingress or egress.');
       for (const field of ['protocol', 'ports', 'source', 'target'])
-        if (!text(input[field])) return badRequest('MISSING_PARAMETER', `${field} est obligatoire.`);
+        if (!text(input[field])) return badRequest('MISSING_PARAMETER', `${field} is required.`);
       const rule = adminDb.createFirewallRule({
         type,
         protocol: text(input['protocol']),
@@ -297,21 +295,21 @@ export function adminHandlers() {
     ),
 
     http.get(route('/firewall/rules/:ruleId'), ({ params }) => {
-      if (sansAdmin()) return forbiddenAdmin();
+      if (withoutAdmin()) return forbiddenAdmin();
       const rule = adminDb.firewallRule(String(params['ruleId']));
-      if (!rule) return notFound('FIREWALL_RULE_NOT_FOUND', 'Règle inconnue.');
+      if (!rule) return notFound('FIREWALL_RULE_NOT_FOUND', 'Unknown rule.');
       return HttpResponse.json(rule, { headers: MEDIA('firewall.rule') });
     }),
 
     http.patch(route('/firewall/rules/:ruleId'), async ({ params, request }) => {
       const rule = adminDb.patchFirewallRule(String(params['ruleId']), (await request.json()) as Operations);
-      if (!rule) return notFound('FIREWALL_RULE_NOT_FOUND', 'Règle inconnue.');
+      if (!rule) return notFound('FIREWALL_RULE_NOT_FOUND', 'Unknown rule.');
       return HttpResponse.json(rule, { headers: MEDIA('firewall.rule') });
     }),
 
     http.delete(route('/firewall/rules/:ruleId'), ({ params }) => {
       if (!adminDb.deleteFirewallRule(String(params['ruleId'])))
-        return notFound('FIREWALL_RULE_NOT_FOUND', 'Règle inconnue.');
+        return notFound('FIREWALL_RULE_NOT_FOUND', 'Unknown rule.');
       return accepted();
     }),
 
@@ -321,8 +319,8 @@ export function adminHandlers() {
     http.post(route('/runtimes'), async ({ request }) => {
       const input = (await request.json()) as Record<string, unknown>;
       for (const field of ['name', 'technical_name', 'project_id', 'base'])
-        if (!text(input[field])) return badRequest('MISSING_PARAMETER', `${field} est obligatoire.`);
-      // ADR 0097 : comme RuntimeManager — pas de Dockerfile, une base de la table (`python`).
+        if (!text(input[field])) return badRequest('MISSING_PARAMETER', `${field} is required.`);
+      // ADR 0097: like RuntimeManager — no Dockerfile, a base of the table (`python`).
       if (text(input['dockerfile']))
         return badRequest('RUNTIME_BUILD_INVALID', 'a tenant runtime has no Dockerfile nor script');
       if (text(input['base']) !== 'python')
@@ -340,19 +338,19 @@ export function adminHandlers() {
 
     http.get(route('/runtimes/:runtimeId'), ({ params }) => {
       const runtime = adminDb.runtime(String(params['runtimeId']));
-      if (!runtime) return notFound('RUNTIME_NOT_FOUND', 'Runtime inconnu.');
+      if (!runtime) return notFound('RUNTIME_NOT_FOUND', 'Runtime unknown.');
       return HttpResponse.json(runtime, { headers: MEDIA('runtime') });
     }),
 
     http.delete(route('/runtimes/:runtimeId'), ({ params }) => {
       if (!adminDb.deleteRuntime(String(params['runtimeId'])))
-        return notFound('RUNTIME_NOT_FOUND', 'Runtime inconnu.');
+        return notFound('RUNTIME_NOT_FOUND', 'Runtime unknown.');
       return accepted();
     }),
 
     http.get(route('/runtimes/:runtimeId/versions'), ({ params }) => {
       const runtimeId = String(params['runtimeId']);
-      if (!adminDb.runtime(runtimeId)) return notFound('RUNTIME_NOT_FOUND', 'Runtime inconnu.');
+      if (!adminDb.runtime(runtimeId)) return notFound('RUNTIME_NOT_FOUND', 'Runtime unknown.');
       return HttpResponse.json(
         adminDb
           .versions(runtimeId)
@@ -363,12 +361,12 @@ export function adminHandlers() {
 
     http.post(route('/runtimes/:runtimeId/versions'), async ({ params, request }) => {
       const runtime = adminDb.runtime(String(params['runtimeId']));
-      if (!runtime) return notFound('RUNTIME_NOT_FOUND', 'Runtime inconnu.');
-      // Le catalogue : administrateur de la plateforme seulement (RuntimeManager).
+      if (!runtime) return notFound('RUNTIME_NOT_FOUND', 'Runtime unknown.');
+      // The catalog: platform administrator only (RuntimeManager).
       if (runtime.scope !== 'tenant') return forbiddenAdmin();
       const input = (await request.json()) as Record<string, unknown>;
       for (const field of ['name', 'technical_name'])
-        if (!text(input[field])) return badRequest('MISSING_PARAMETER', `${field} est obligatoire.`);
+        if (!text(input[field])) return badRequest('MISSING_PARAMETER', `${field} is required.`);
       const dependencies = Array.isArray(input['dependencies'])
         ? (input['dependencies'] as Record<string, unknown>[]).map((item) => ({
             reference: text(item['reference']),
@@ -391,20 +389,20 @@ export function adminHandlers() {
 
     http.get(route('/runtimes/:runtimeId/versions/:versionId'), ({ params }) => {
       const version = adminDb.version(String(params['runtimeId']), String(params['versionId']));
-      if (!version) return notFound('RUNTIME_VERSION_NOT_FOUND', 'Version inconnue.');
+      if (!version) return notFound('RUNTIME_VERSION_NOT_FOUND', 'Version unknown.');
       const { runtime_id: _runtime, ...body } = version;
       return HttpResponse.json(body, { headers: MEDIA('runtimeversion') });
     }),
 
     http.get(route('/runtimes/:runtimeId/versions/:versionId/dependencies'), ({ params }) => {
       const version = adminDb.version(String(params['runtimeId']), String(params['versionId']));
-      if (!version) return notFound('RUNTIME_VERSION_NOT_FOUND', 'Version inconnue.');
+      if (!version) return notFound('RUNTIME_VERSION_NOT_FOUND', 'Version unknown.');
       return HttpResponse.json(version.dependencies, { headers: MEDIA('dependency') });
     }),
 
     http.get(route('/runtimes/:runtimeId/builds'), ({ params }) => {
       const runtimeId = String(params['runtimeId']);
-      if (!adminDb.runtime(runtimeId)) return notFound('RUNTIME_NOT_FOUND', 'Runtime inconnu.');
+      if (!adminDb.runtime(runtimeId)) return notFound('RUNTIME_NOT_FOUND', 'Runtime unknown.');
       return HttpResponse.json(
         adminDb.builds(runtimeId).map(({ runtime_id: _runtime, ...build }) => build),
         { headers: MEDIA('build') },
@@ -414,8 +412,8 @@ export function adminHandlers() {
     http.patch(route('/runtimes/:runtimeId/builds'), ({ params, request }) => {
       const runtimeId = String(params['runtimeId']);
       const runtime = adminDb.runtime(runtimeId);
-      if (!runtime) return notFound('RUNTIME_NOT_FOUND', 'Runtime inconnu.');
-      // ADR 0097 : le catalogue se construit par la CI ; une construction exige son infrastructure.
+      if (!runtime) return notFound('RUNTIME_NOT_FOUND', 'Runtime unknown.');
+      // ADR 0097: the catalog is built by CI; a build requires its infrastructure.
       if (runtime.scope !== 'tenant')
         return badRequest('RUNTIME_BUILD_INVALID', 'the platform catalog is built by the platform CI');
       const url = new URL(request.url);
@@ -433,28 +431,28 @@ export function adminHandlers() {
 
     http.get(route('/runtimes/:runtimeId/builds/:buildId'), ({ params }) => {
       const build = adminDb.build(String(params['runtimeId']), String(params['buildId']));
-      if (!build) return notFound('BUILD_NOT_FOUND', 'Construction inconnue.');
+      if (!build) return notFound('BUILD_NOT_FOUND', 'Construction unknown.');
       const { runtime_id: _runtime, ...body } = build;
       return HttpResponse.json(body, { headers: MEDIA('build') });
     }),
 
     http.get(route('/runtimes/:runtimeId/builds/:buildId/logs'), ({ params }) => {
       const build = adminDb.build(String(params['runtimeId']), String(params['buildId']));
-      if (!build) return notFound('BUILD_NOT_FOUND', 'Construction inconnue.');
+      if (!build) return notFound('BUILD_NOT_FOUND', 'Construction unknown.');
       return HttpResponse.json(adminDb.buildLogs(build), { headers: MEDIA('log') });
     }),
 
     // --- infrastructures ------------------------------------------------------------------
-    // Tableau nu (`findInfrastructures`), filtré par le tenant de l'en-tête.
+    // Bare array (`findInfrastructures`), filtered by the header tenant.
     http.get(route('/infrastructures'), ({ request }) =>
       HttpResponse.json(adminDb.infrastructures(tenantOf(request)), { headers: MEDIA('infrastructure') }),
     ),
 
     http.post(route('/infrastructures'), async ({ request }) => {
       const input = (await request.json()) as Record<string, unknown>;
-      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name est obligatoire.');
+      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name is required.');
       const target = input['target'] as Record<string, unknown> | undefined;
-      // Comme `InfrastructureManager#checkTargetWrite` : namespace, kubeconfig, puis droits rejoués.
+      // Like `InfrastructureManager#checkTargetWrite`: namespace, kubeconfig, then permissions replayed.
       const refused = target ? infrastructureTargetRefusal(target) : undefined;
       if (refused) return refused;
       const infrastructure = adminDb.createInfrastructure(tenantOf(request), {
@@ -467,7 +465,7 @@ export function adminHandlers() {
           ? (input['allowed_instance_types'] as unknown[]).map(String)
           : [],
         ...(target ? { target: storedTarget(target) } : {}),
-        // `trusted` : posé par le serveur, jamais lu du corps (contrat 078272fc).
+        // `trusted`: set by the server, never read from the body (contract 078272fc).
         trusted: trustedAtCreation(target),
       });
       return HttpResponse.json(infrastructure, { status: 201, headers: MEDIA('infrastructure') });
@@ -475,7 +473,7 @@ export function adminHandlers() {
 
     http.get(route('/infrastructures/:infrastructureId'), ({ params, request }) => {
       const infrastructure = adminDb.infrastructure(tenantOf(request), String(params['infrastructureId']));
-      if (!infrastructure) return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure inconnue.');
+      if (!infrastructure) return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure unknown.');
       return HttpResponse.json(infrastructure, { headers: MEDIA('infrastructure') });
     }),
 
@@ -483,8 +481,8 @@ export function adminHandlers() {
       const id = String(params['infrastructureId']);
       const operations = (await request.json()) as Operations;
       const before = adminDb.infrastructure(tenantOf(request), id);
-      if (!before) return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure inconnue.');
-      // La cible après le patch, kubeconfig compris (il n'est jamais stocké ni rendu ensuite).
+      if (!before) return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure unknown.');
+      // The target after the patch, kubeconfig included (it is never stored nor returned afterwards).
       const touched = operations.some((operation) => operation.path.startsWith('/target'));
       if (touched) {
         const kubeconfig = operations.find((operation) => operation.path === '/target/kubeconfig');
@@ -503,24 +501,24 @@ export function adminHandlers() {
             delete candidate[operation.path.slice('/target/'.length)];
         const required = kubeconfigRequired(before, operations);
         if (required) return required;
-        // Le kubeconfig enregistré reste valable s'il n'est pas remplacé.
+        // The saved kubeconfig stays valid if it is not replaced.
         const refused = infrastructureTargetRefusal(candidate, {
           storedKubeconfig: before.target?.mode === 'kubeconfig' && !kubeconfig,
         });
         if (refused) return refused;
       }
       const infrastructure = adminDb.patchInfrastructure(tenantOf(request), id, operations);
-      if (!infrastructure) return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure inconnue.');
+      if (!infrastructure) return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure unknown.');
       if (infrastructure.target) infrastructure.target = storedTarget(infrastructure.target);
       if (touched) infrastructure.trusted = trustedAfterTargetWrite();
       return HttpResponse.json(infrastructure, { headers: MEDIA('infrastructure') });
     }),
 
-    // `checkInfrastructure` : `application/json` au contrat. Verdict incomplet pour `graal-run-gpu`
-    // (le ServiceAccount des runs absent de son namespace), prêt ailleurs.
+    // `checkInfrastructure`: `application/json` in the contract. Incomplete verdict for `graal-run-gpu`
+    // (the runs' ServiceAccount absent from its namespace), ready elsewhere.
     http.post(route('/infrastructures/:infrastructureId/check'), ({ params, request }) => {
       const infrastructure = adminDb.infrastructure(tenantOf(request), String(params['infrastructureId']));
-      if (!infrastructure) return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure inconnue.');
+      if (!infrastructure) return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure unknown.');
       if (infrastructure.type !== 'kubernetes' && infrastructure.target?.type !== 'kubernetes')
         return badRequest(
           'INFRASTRUCTURE_CONFIGURATION_ERROR',
@@ -531,44 +529,44 @@ export function adminHandlers() {
 
     http.delete(route('/infrastructures/:infrastructureId'), ({ params, request }) => {
       if (!adminDb.deleteInfrastructure(tenantOf(request), String(params['infrastructureId'])))
-        return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure inconnue.');
+        return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure unknown.');
       return accepted();
     }),
 
     http.get(route('/infrastructures/:infrastructureId/capacity'), ({ params, request }) => {
       const id = String(params['infrastructureId']);
       if (!adminDb.infrastructure(tenantOf(request), id))
-        return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure inconnue.');
+        return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure unknown.');
       return HttpResponse.json(adminDb.infrastructureCapacity(id), { headers: MEDIA('capacity') });
     }),
 
     http.get(route('/infrastructures/:infrastructureId/services'), ({ params, request }) => {
       const id = String(params['infrastructureId']);
       if (!adminDb.infrastructure(tenantOf(request), id))
-        return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure inconnue.');
+        return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure unknown.');
       return HttpResponse.json(
         id === 'inf_graal_run_gpu' ? { ...INFRASTRUCTURE_SERVICES, nvidia: true } : INFRASTRUCTURE_SERVICES,
         { headers: MEDIA('services') },
       );
     }),
 
-    // `findPublicIpsByInfrastructureId` : `application/json` au contrat (tableau de chaînes).
+    // `findPublicIpsByInfrastructureId`: `application/json` in the contract (array of strings).
     http.get(route('/infrastructures/:infrastructureId/public-ips'), ({ params, request }) => {
       const id = String(params['infrastructureId']);
       if (!adminDb.infrastructure(tenantOf(request), id))
-        return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure inconnue.');
+        return notFound('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure unknown.');
       return HttpResponse.json(adminDb.publicIps(id));
     }),
 
-    // --- types d'instance (la liste est dans `handlers.ts`, lot de fondation) ----------------
+    // --- instance types (the list is in `handlers.ts`, foundation lot) ----------------------
     http.get(route('/instance-types/:instanceTypeId'), ({ params }) => {
       const type = adminDb.instanceType(String(params['instanceTypeId']));
-      if (!type) return notFound('INSTANCE_TYPE_NOT_FOUND', 'Type d’instance inconnu.');
+      if (!type) return notFound('INSTANCE_TYPE_NOT_FOUND', 'Unknown instance type.');
       return HttpResponse.json(servedInstanceType(type), { headers: MEDIA('instance-type') });
     }),
 
-    // --- appareils et enrôlements ---------------------------------------------------------
-    // `online=true|false` : filtre de présence (ADR 0085) ; toute autre valeur est un 400, comme au contrat.
+    // --- devices and enrollments ----------------------------------------------------------
+    // `online=true|false`: presence filter (ADR 0085); any other value is a 400, as in the contract.
     http.get(route('/devices'), ({ request }) => {
       const { number, size } = pageParams(request);
       const raw = new URL(request.url).searchParams.get('online');
@@ -582,12 +580,12 @@ export function adminHandlers() {
 
     http.get(route('/devices/:deviceId'), ({ params }) => {
       const device = adminDb.device(String(params['deviceId']));
-      if (!device) return notFound('DEVICE_NOT_FOUND', 'Appareil inconnu.');
+      if (!device) return notFound('DEVICE_NOT_FOUND', 'Unknown device.');
       return HttpResponse.json(device, { headers: MEDIA('device') });
     }),
 
-    // Comme `DeviceManager#updateDevice` : la présence ne se patche pas (ignorée), et `trusted`
-    // n'est posé que par l'administrateur de la PLATEFORME (403 sinon, `graal.mock.tenants = forbidden`).
+    // Like `DeviceManager#updateDevice`: presence is not patched (ignored), and `trusted`
+    // is set only by the PLATFORM administrator (403 otherwise, `graal.mock.tenants = forbidden`).
     http.patch(route('/devices/:deviceId'), async ({ params, request }) => {
       const operations = ((await request.json()) as Operations).filter(
         (operation) => !['/online', '/last_seen', '/agent_version'].includes(operation.path),
@@ -595,13 +593,13 @@ export function adminHandlers() {
       if (operations.some((operation) => operation.path === '/trusted') && notPlatformAdmin())
         return forbiddenFor('platform administrator');
       const device = adminDb.patchDevice(String(params['deviceId']), operations);
-      if (!device) return notFound('DEVICE_NOT_FOUND', 'Appareil inconnu.');
+      if (!device) return notFound('DEVICE_NOT_FOUND', 'Unknown device.');
       return HttpResponse.json(device, { headers: MEDIA('device') });
     }),
 
     http.delete(route('/devices/:deviceId'), ({ params }) => {
       if (!adminDb.deleteDevice(String(params['deviceId'])))
-        return notFound('DEVICE_NOT_FOUND', 'Appareil inconnu.');
+        return notFound('DEVICE_NOT_FOUND', 'Unknown device.');
       return accepted();
     }),
 
@@ -629,13 +627,13 @@ export function adminHandlers() {
 
     http.get(route('/enrollments/:enrollmentId'), ({ params }) => {
       const enrollment = adminDb.enrollment(String(params['enrollmentId']));
-      if (!enrollment) return notFound('ENROLLMENT_NOT_FOUND', 'Enrôlement inconnu.');
+      if (!enrollment) return notFound('ENROLLMENT_NOT_FOUND', 'Unknown enrollment.');
       return HttpResponse.json(enrollment, { headers: MEDIA('enrollment') });
     }),
 
     http.delete(route('/enrollments/:enrollmentId'), ({ params }) => {
       if (!adminDb.deleteEnrollment(String(params['enrollmentId'])))
-        return notFound('ENROLLMENT_NOT_FOUND', 'Enrôlement inconnu.');
+        return notFound('ENROLLMENT_NOT_FOUND', 'Unknown enrollment.');
       return accepted();
     }),
 
@@ -646,12 +644,12 @@ export function adminHandlers() {
       return HttpResponse.json(page(bridges, number, size), { headers: MEDIA('bridge') });
     }),
 
-    // ADR 0054 : un pont `yarn` sans ses quatre métadonnées est refusé (400 `INVALID_DEFINITION`,
-    // `BridgeManager#checkYarnBridge`). Le contrat déclare le 400 sans corps : écart nommé dans
+    // ADR 0054: a `yarn` bridge without its four metadata entries is refused (400 `INVALID_DEFINITION`,
+    // `BridgeManager#checkYarnBridge`). The contract declares the 400 without body: gap named in
     // `L5_CONTRACT_DEFECTS`.
     http.post(route('/bridges'), async ({ request }) => {
       const input = (await request.json()) as Record<string, unknown>;
-      if (!text(input['type'])) return badRequest('MISSING_PARAMETER', 'type est obligatoire.');
+      if (!text(input['type'])) return badRequest('MISSING_PARAMETER', 'type is required.');
       const candidate = {
         type: text(input['type']),
         description: text(input['description']),
@@ -663,17 +661,17 @@ export function adminHandlers() {
       return HttpResponse.json(renderBridge(bridge), { status: 201, headers: MEDIA('bridge') });
     }),
 
-    // Le fichier de jetons n'est rendu qu'à qui peut modifier le pont et utiliser son identité : le
-    // membre ordinaire des e2e (`sansAdmin`) ne le reçoit pas.
+    // The token file is returned only to whoever can modify the bridge and use its identity: the
+    // ordinary member of the e2e (`withoutAdmin`) does not receive it.
     http.get(route('/bridges/:bridgeId'), ({ params }) => {
       const bridge = adminDb.bridge(String(params['bridgeId']));
-      if (!bridge) return notFound('BRIDGE_NOT_FOUND', 'Bridge inconnu.');
+      if (!bridge) return notFound('BRIDGE_NOT_FOUND', 'Bridge unknown.');
       return HttpResponse.json(renderBridge(bridge), { headers: MEDIA('bridge') });
     }),
 
     http.patch(route('/bridges/:bridgeId'), async ({ params, request }) => {
       const next = adminDb.patchBridge(String(params['bridgeId']), (await request.json()) as Operations);
-      if (!next) return notFound('BRIDGE_NOT_FOUND', 'Bridge inconnu.');
+      if (!next) return notFound('BRIDGE_NOT_FOUND', 'Bridge unknown.');
       const missing = missingYarnMetadata(next);
       if (missing) return invalidYarnBridge(missing);
       adminDb.saveBridge(next);
@@ -682,7 +680,7 @@ export function adminHandlers() {
 
     http.delete(route('/bridges/:bridgeId'), ({ params }) => {
       if (!adminDb.deleteBridge(String(params['bridgeId'])))
-        return notFound('BRIDGE_NOT_FOUND', 'Bridge inconnu.');
+        return notFound('BRIDGE_NOT_FOUND', 'Bridge unknown.');
       return accepted();
     }),
   ];

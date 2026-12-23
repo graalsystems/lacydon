@@ -25,13 +25,13 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * Ce que les routes d'une ressource gérée font de sa connexion de la plateforme (ADR 0108) : après une création ou une
- * modification, l'assurer ({@link ManagedConnectionsInputPort#ensure}, HORS de la transaction de la ressource) ; à la
- * lecture du détail, la nommer ({@code connection_id}).
+ * What the routes of a managed resource do with its platform connection (ADR 0108): after a creation or a
+ * modification, ensure it ({@link ManagedConnectionsInputPort#ensure}, OUTSIDE the resource's transaction);
+ * on reading the detail, name it ({@code connection_id}).
  *
- * <p>Un échec n'annule PAS la ressource, qui est déjà déployée : il est journalisé (classe de l'erreur seulement, jamais
- * une valeur) et la réponse part sans {@code connection_id} ; le rattrapage du démarrage du leader
- * ({@code ManagedConnectionsReconciliation}) la crée ensuite.</p>
+ * <p>A failure does NOT cancel the resource, which is already deployed: it is logged (error class only,
+ * never a value) and the response leaves without {@code connection_id}; the leader startup catch-up
+ * ({@code ManagedConnectionsReconciliation}) then creates it.</p>
  */
 @Slf4j
 @Component
@@ -55,7 +55,7 @@ public class ManagedConnectionLinks {
         return ensure(bucket.getId(), bucket, p -> p.ensure(tenant, bucket), bucket::setConnectionId);
     }
 
-    /** ADR 0120 : un magasin géré. */
+    /** ADR 0120: a managed data store. */
     public Mono<graal.systems.system.DataStore> ensure(Tenant tenant, graal.systems.system.DataStore dataStore) {
         return ensure(dataStore.getId(), dataStore, p -> p.ensure(tenant, dataStore), dataStore::setConnectionId);
     }
@@ -85,7 +85,7 @@ public class ManagedConnectionLinks {
                 .doOnNext(c -> set.accept(c.getId()))
                 .then(Mono.just(resource))
                 .onErrorResume(e -> {
-                    log.warn("Ressource {} : connexion de la plateforme non assurée, rattrapée au prochain démarrage ({})", id, e.getClass().getSimpleName());
+                    log.warn("Resource {}: platform connection not ensured, backfilled at the next startup ({})", id, e.getClass().getSimpleName());
                     return Mono.just(resource);
                 });
     }
@@ -99,7 +99,7 @@ public class ManagedConnectionLinks {
                 .doOnNext(set)
                 .then(Mono.just(resource))
                 .onErrorResume(e -> {
-                    log.warn("Ressource {} : connexion de la plateforme illisible ({})", id, e.getClass().getSimpleName());
+                    log.warn("Resource {}: unreadable platform connection ({})", id, e.getClass().getSimpleName());
                     return Mono.just(resource);
                 });
     }

@@ -12,7 +12,7 @@ const TONE = {
   unknown: 'secondary',
 } as const;
 
-/** Badge d'état d'un entrepôt ; une valeur inconnue du contrat s'affiche telle quelle. */
+/** State badge of a warehouse; a value unknown to the contract is shown as is. */
 export function WarehouseStatusBadge({ status }: { status: string | undefined }) {
   const { t } = useTranslation();
   const known = warehouseStatus(status);

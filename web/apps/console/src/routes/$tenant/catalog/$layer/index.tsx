@@ -5,7 +5,7 @@ import { CatalogDetailPage } from '@/features/data/catalog/catalog-detail-page';
 import { catalogSearch } from '@/features/data/catalog/catalog-tabs';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Une couche : ses bases (onglet par défaut), son résumé, sa définition. Onglet dans l'URL. */
+/** A layer: its databases (default tab), its summary, its definition. Tab in the URL. */
 export const Route = createFileRoute('/$tenant/catalog/$layer/')({
   validateSearch: catalogSearch,
   component: LayerRoute,

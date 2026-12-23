@@ -61,22 +61,23 @@ import java.util.UUID;
 import static graal.systems.system.domain.EventManager.computeUsageForDuration;
 
 /**
- * Les endpoints de serving (F7.4, ADR 0063). Un endpoint sert UNE version du registre de modèles
- * ({@code model_id} = {@code <projet>.<nom>}, {@code model_version}), à {@code replicas} répliques, sur
- * une infrastructure ; il est créé dans {@code graal-run} par {@link EndpointSchedulerAdapter} et appelé
- * par graal-api, le relais.
+ * Serving endpoints (F7.4, ADR 0063). An endpoint serves ONE version from the model registry
+ * ({@code model_id} = {@code <project>.<name>}, {@code model_version}), with {@code replicas} replicas, on
+ * an infrastructure; it is created in {@code graal-run} by {@link EndpointSchedulerAdapter} and called
+ * by graal-api, the relay.
  *
  * <ul>
- *   <li><strong>Créer</strong> : {@code /endpoint/create} sur le projet ; la version doit exister et être
- *       LISIBLE par l'appelant ({@code ModelManager}), et son modèle appartenir au projet de l'endpoint
- *       (400 {@code ENDPOINT_INVALID} sinon) ; un type non servi → 501 avant toute écriture ; quota
- *       {@code endpoints.max}. Si le cluster refuse, la ligne est retirée.</li>
- *   <li><strong>Lire</strong> : {@code /endpoint/read} sur l'endpoint ou sur le projet ; le statut vient du
- *       cluster ({@code unknown} s'il ne répond pas : la lecture ne dépend pas du droit sur l'infrastructure).</li>
- *   <li><strong>Modifier</strong> : nom, description, étiquettes, {@code replicas} (0 à 10 ; 0 arrête) ; le
- *       modèle, sa version, le type et le type d'instance ne changent pas (400).</li>
- *   <li><strong>Appeler</strong> ({@code proxy/infer}, {@code proxy/metadata}) : le droit de LECTURE de
- *       l'endpoint — interroger un modèle, c'est lire ce qu'il sait.</li>
+ *   <li><strong>Create</strong>: {@code /endpoint/create} on the project; the version must exist and be
+ *       READABLE by the caller ({@code ModelManager}), and its model belong to the endpoint's project
+ *       (400 {@code ENDPOINT_INVALID} otherwise); an unserved type → 501 before any write; quota
+ *       {@code endpoints.max}. If the cluster refuses, the row is removed.</li>
+ *   <li><strong>Read</strong>: {@code /endpoint/read} on the endpoint or on the project; the status comes from
+ *       the cluster ({@code unknown} if it does not answer: reading does not depend on the permission
+ *       on the infrastructure).</li>
+ *   <li><strong>Modify</strong>: name, description, tags, {@code replicas} (0 to 10; 0 stops); the
+ *       model, its version, the type and the instance type do not change (400).</li>
+ *   <li><strong>Call</strong> ({@code proxy/infer}, {@code proxy/metadata}): the READ permission on
+ *       the endpoint — querying a model is reading what it knows.</li>
  * </ul>
  */
 @Slf4j
@@ -100,7 +101,7 @@ public class EndpointManager implements EndpointManagerInputPort {
     private List<Scope> readScopes(Project project, String endpointId) {
         return List.of(
                 Scope.of(CommonActions.PROJECT, project.getId(), CommonActions.ENDPOINT_READ),
-                // Avant le 2026-10-10, ce scope portait l'id du PROJET : une affectation sur l'endpoint ne servait à rien.
+                // Before 2026-10-10, this scope carried the PROJECT id: an assignment on the endpoint was of no use.
                 Scope.of(CommonActions.ENDPOINT, endpointId, CommonActions.ENDPOINT_READ));
     }
 
@@ -117,7 +118,7 @@ public class EndpointManager implements EndpointManagerInputPort {
                         .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
     }
 
-    /** La ligne, sous le droit de lecture, sans interroger le cluster. */
+    /** The row, under the read permission, without querying the cluster. */
     private Mono<Endpoint> readable(Tenant tenant, Project project, String id) {
         return this.rbacService.doIfAnyPermissions(tenant, readScopes(project, id),
                 this.endpointRepositoryAdapter.findEndpointById(tenant, project, id));
@@ -128,7 +129,7 @@ public class EndpointManager implements EndpointManagerInputPort {
         return readable(tenant, project, id)
                 .flatMap(endpoint -> this.endpointSchedulerAdapter.findStatus(tenant, project, endpoint)
                         .onErrorResume(e -> {
-                            log.debug("Endpoint {} : statut illisible ({})", id, e.getMessage());
+                            log.debug("Endpoint {}: status unreadable ({})", id, e.getMessage());
                             return Mono.just("unknown");
                         })
                         .defaultIfEmpty("unknown")
@@ -170,16 +171,16 @@ public class EndpointManager implements EndpointManagerInputPort {
     public Mono<PagedLogs> getLogs(Tenant tenant, Project project, String endpointId, String cursor) {
         return readable(tenant, project, endpointId)
                 .flatMap(endpoint -> this.loggingManagerInputPort.getLogs(tenant, endpoint, cursor)
-                        // Sans journalisation distante (repli par défaut) : les journaux des pods, par l'ordonnanceur.
+                        // Without remote logging (default fallback): the pod logs, through the scheduler.
                         .switchIfEmpty(Mono.defer(() -> this.endpointSchedulerAdapter.getLogs(tenant, project, endpoint, cursor))));
     }
 
-    /** L'adresse d'appel : la route relayée de graal-api (le pod n'est jamais exposé). */
+    /** The call address: graal-api's relayed route (the pod is never exposed). */
     private void setPublicUrl(Project project, Endpoint endpoint) {
         endpoint.setPublicUrl("/api/v1/projects/" + project.getId() + "/endpoints/" + endpoint.getId() + "/proxy/infer");
     }
 
-    /** Ce que la création exige, AVANT le droit sur le modèle et toute écriture. */
+    /** What creation requires, BEFORE the permission on the model and any write. */
     static Mono<Void> checkCreation(Project project, Endpoint endpoint) {
         if (endpoint.getName() == null || endpoint.getName().isBlank()) {
             return Mono.error(SharedErrorCodes.MISSING_PARAMETER.wrapAsException("name"));
@@ -203,7 +204,7 @@ public class EndpointManager implements EndpointManagerInputPort {
             return Mono.error(SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException("replicas", "an integer from 0 to " + MAX_REPLICAS,
                     String.valueOf(endpoint.getReplicas())));
         }
-        // L'identifiant du registre est `<projet>.<nom>` (ADR 0042) : un modèle d'un autre projet n'est pas servi ici.
+        // The registry id is `<project>.<name>` (ADR 0042): a model from another project is not served here.
         if (!endpoint.getModelId().startsWith(project.getId() + ".")) {
             return Mono.error(StandardErrorCodes.ENDPOINT_INVALID.wrapAsException("the model must belong to the project of the endpoint"));
         }
@@ -216,7 +217,7 @@ public class EndpointManager implements EndpointManagerInputPort {
                         List.of(Scope.of(CommonActions.PROJECT, project.getId(), CommonActions.ENDPOINT_CREATE)),
                         checkCreation(project, endpoint)
                                 .then(this.endpointSchedulerAdapter.validate(tenant, project, endpoint))
-                                // La version doit exister et se lire SOUS LE DROIT DE L'APPELANT : on ne sert pas ce qu'on ne peut pas lire.
+                                // The version must exist and be read UNDER THE CALLER'S PERMISSION: one does not serve what one cannot read.
                                 .then(this.modelManagerInputPort.findModelVersion(tenant, endpoint.getModelId(), endpoint.getModelVersion())
                                         .switchIfEmpty(Mono.error(() -> StandardErrorCodes.ENDPOINT_INVALID.wrapAsException(
                                                 "model " + endpoint.getModelId() + " version " + endpoint.getModelVersion() + " not found"))))
@@ -248,7 +249,7 @@ public class EndpointManager implements EndpointManagerInputPort {
                                         setPublicUrl(project, endpoint);
                                         return this.endpointRepositoryAdapter.createEndpoint(tenant, project, endpoint)
                                                 .flatMap(created -> this.endpointSchedulerAdapter.create(tenant, project, endpoint)
-                                                        // Le cluster refuse : la ligne part, l'erreur reste celle du cluster.
+                                                        // The cluster refuses: the row goes, the error remains the cluster's.
                                                         .onErrorResume(e -> this.endpointRepositoryAdapter.deleteEndpoint(tenant, project, endpoint)
                                                                 .onErrorResume(cleanup -> Mono.empty())
                                                                 .then(Mono.error(e))))
@@ -260,7 +261,7 @@ public class EndpointManager implements EndpointManagerInputPort {
                 .flatMap(p -> this.rbacService.assignForCurrentUser(tenant, CommonRoles.ENDPOINT_OWNER, CommonActions.ENDPOINT, p.getId()).thenReturn(p));
     }
 
-    /** Le propriétaire : l'utilisateur, sinon l'azp du jeton machine (comme les autres ressources). */
+    /** The owner: the user, otherwise the azp of the machine token (like the other resources). */
     private Mono<String> owner() {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
@@ -289,7 +290,7 @@ public class EndpointManager implements EndpointManagerInputPort {
                 .defaultIfEmpty(endpoint);
     }
 
-    /** Ce qu'un PATCH ne change pas : le modèle servi, sa version, le type, l'infrastructure, le type d'instance. */
+    /** What a PATCH does not change: the served model, its version, the type, the infrastructure, the instance type. */
     static Mono<Void> checkUpdate(Endpoint oldEndpoint, Endpoint newEndpoint) {
         Map<String, Object[]> immutable = Map.of(
                 "model_id", new Object[]{oldEndpoint.getModelId(), newEndpoint.getModelId()},
@@ -356,9 +357,9 @@ public class EndpointManager implements EndpointManagerInputPort {
                         this.endpointRepositoryAdapter.findEndpointById(tenant, project, id)
                                 .flatMap(endpoint -> this.endpointRepositoryAdapter.deleteEndpoint(tenant, project, endpoint)
                                         .then(this.endpointSchedulerAdapter.delete(tenant, project, endpoint)
-                                                // La ligne est partie : un cluster injoignable ne la fait pas revenir (le ménage par labels reste possible).
+                                                // The row is gone: an unreachable cluster does not bring it back (cleanup by labels remains possible).
                                                 .onErrorResume(e -> {
-                                                    log.warn("Endpoint {} supprimé en base, objets du cluster non supprimés : {}", id, e.getMessage());
+                                                    log.warn("Endpoint {} deleted from the database, cluster objects not deleted: {}", id, e.getMessage());
                                                     return Mono.empty();
                                                 }))
                                         .then(ReactiveSecurityContextHolder.getContext()
@@ -380,20 +381,20 @@ public class EndpointManager implements EndpointManagerInputPort {
                                                 }))
                                         .thenReturn(endpoint)
                                 ))
-                // Dette 17 : les affectations portées par la ressource partent avec elle.
+                // Debt 17: the assignments carried by the resource go with it.
                 .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.ENDPOINT, deleted.getId()).thenReturn(deleted));
     }
 
     /**
-     * La DERNIÈRE période de l'endpoint, à sa suppression (2026-10-26) : de la fin de la période déjà
-     * facturée (clôture mensuelle, {@code UsagePeriodCloser}) — à défaut sa création — à maintenant.
+     * The LAST period of the endpoint, on its deletion (2026-10-26): from the end of the period already
+     * billed (monthly closing, {@code UsagePeriodCloser}) — failing that its creation — to now.
      */
     private Mono<Void> createUsage(Tenant tenant, Project project, Endpoint endpoint) {
         return UsagePeriods.close(this.usagePeriodRepositoryAdapter, this.usageRepositoryAdapter, tenant,
                 UsagePeriods.endpoint(endpoint, project.getId()), this.instantFactory.now());
     }
 
-    /** Jusqu'où chaque ressource a été facturée (2026-10-26) ; absent des tests qui construisent ce gestionnaire à la main. */
+    /** How far each resource has been billed (2026-10-26); absent from the tests that build this manager by hand. */
     private graal.systems.system.adapter.UsagePeriodRepositoryAdapter usagePeriodRepositoryAdapter;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)

@@ -29,24 +29,24 @@ class WorkflowInputsTest {
             input("regions", "json", "[\"eu\"]", false));
 
     @Test
-    @DisplayName("au lancement : défauts posés, valeurs vérifiées, paramètres non déclarés acceptés")
+    @DisplayName("at launch: defaults applied, values checked, undeclared parameters accepted")
     void apply() {
         assertThat(WorkflowInputs.apply(INPUTS, List.of("since=2026-11-01", "extra=1", "limit=10")))
                 .containsExactly("since=2026-11-01", "extra=1", "limit=10", "mode=delta", "regions=[\"eu\"]");
-        assertThatThrownBy(() -> WorkflowInputs.apply(INPUTS, List.of())).hasMessageContaining("« since » est obligatoire");
-        assertThatThrownBy(() -> WorkflowInputs.apply(INPUTS, List.of("since=hier"))).hasMessageContaining("de type date");
-        assertThatThrownBy(() -> WorkflowInputs.apply(INPUTS, List.of("since=2026-11-01", "mode=partial"))).hasMessageContaining("valeur permise");
-        assertThatThrownBy(() -> WorkflowInputs.apply(INPUTS, List.of("since=2026-11-01", "limit=dix"))).hasMessageContaining("de type number");
+        assertThatThrownBy(() -> WorkflowInputs.apply(INPUTS, List.of())).hasMessageContaining("parameter 'since' is required");
+        assertThatThrownBy(() -> WorkflowInputs.apply(INPUTS, List.of("since=yesterday"))).hasMessageContaining("of type date");
+        assertThatThrownBy(() -> WorkflowInputs.apply(INPUTS, List.of("since=2026-11-01", "mode=partial"))).hasMessageContaining("allowed value");
+        assertThatThrownBy(() -> WorkflowInputs.apply(INPUTS, List.of("since=2026-11-01", "limit=ten"))).hasMessageContaining("of type number");
         assertThat(WorkflowInputs.apply(null, List.of("a=1"))).containsExactly("a=1");
     }
 
     @Test
-    @DisplayName("à l'écriture : noms, doublons, types, défauts conformes")
+    @DisplayName("at write time: names, duplicates, types, conforming defaults")
     void check() {
         WorkflowInputs.check(INPUTS);
-        assertThatThrownBy(() -> WorkflowInputs.check(List.of(input("1x", null, null, false)))).hasMessageContaining("invalide");
-        assertThatThrownBy(() -> WorkflowInputs.check(List.of(input("a", null, null, false), input("a", null, null, false)))).hasMessageContaining("deux fois");
-        assertThatThrownBy(() -> WorkflowInputs.check(List.of(input("a", "float", null, false)))).hasMessageContaining("inconnu");
-        assertThatThrownBy(() -> WorkflowInputs.check(List.of(input("a", "boolean", "oui", false)))).hasMessageContaining("de type boolean");
+        assertThatThrownBy(() -> WorkflowInputs.check(List.of(input("1x", null, null, false)))).hasMessageContaining("invalid");
+        assertThatThrownBy(() -> WorkflowInputs.check(List.of(input("a", null, null, false), input("a", null, null, false)))).hasMessageContaining("twice");
+        assertThatThrownBy(() -> WorkflowInputs.check(List.of(input("a", "float", null, false)))).hasMessageContaining("unknown");
+        assertThatThrownBy(() -> WorkflowInputs.check(List.of(input("a", "boolean", "yes", false)))).hasMessageContaining("of type boolean");
     }
 }

@@ -8,15 +8,16 @@ import java.security.GeneralSecurityException;
 import java.util.HexFormat;
 
 /**
- * La signature d'une alerte par webhook (2026-10-19). En-tête
- * <pre>X-Graal-Signature: t=&lt;secondes Unix&gt;,v1=&lt;hex&gt;</pre>
- * où {@code hex} = HMAC-SHA256(secret, {@code t + "." + corps}), le corps étant les OCTETS envoyés
- * (vide pour GET et HEAD). Le destinataire recalcule la signature avec le secret rendu à la création de
- * la notification, la compare en temps constant et refuse un {@code t} trop ancien (5 minutes conseillées) :
- * l'horodatage signé empêche le rejeu d'une alerte capturée. Chaque reprise est signée de nouveau
- * (nouveau {@code t}) ; {@code X-Graal-Delivery} reste le même d'une reprise à l'autre, pour dédoublonner.
- * Même construction que le webhook ENTRANT des déclencheurs ({@code TriggerManager#sign}), en un seul
- * en-tête, à la manière de Stripe.
+ * The signature of a webhook alert (2026-10-19). Header
+ * <pre>X-Graal-Signature: t=&lt;Unix seconds&gt;,v1=&lt;hex&gt;</pre>
+ * where {@code hex} = HMAC-SHA256(secret, {@code t + "." + body}), the body being the BYTES sent
+ * (empty for GET and HEAD). The recipient recomputes the signature with the secret returned when the
+ * notification was created, compares it in constant time and refuses a {@code t} that is too old (5 minutes
+ * advised):
+ * the signed timestamp prevents the replay of a captured alert. Each retry is signed again
+ * (new {@code t}); {@code X-Graal-Delivery} stays the same from one retry to the next, for deduplication.
+ * Same construction as the INBOUND webhook of triggers ({@code TriggerManager#sign}), in a single
+ * header, Stripe style.
  */
 public final class WebhookSignature {
 
@@ -39,7 +40,7 @@ public final class WebhookSignature {
         }
     }
 
-    /** La valeur de l'en-tête : {@code t=<epoch>,v1=<hex>}. */
+    /** The header value: {@code t=<epoch>,v1=<hex>}. */
     public static String header(String secret, long timestamp, byte[] body) {
         return "t=" + timestamp + ",v1=" + hmac(secret, timestamp, body);
     }

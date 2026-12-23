@@ -2,14 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import { asMetricWindow, DEFAULT_METRIC_WINDOW, METRIC_WINDOWS } from './metric-window';
 
-describe('périodes des métriques d’un projet', () => {
-  it('une valeur connue est gardée, le reste retombe sur la dernière heure', () => {
+describe('metric periods of a project', () => {
+  it('a known value is kept, the rest falls back to the last hour', () => {
     expect(asMetricWindow('week')).toBe('week');
     expect(asMetricWindow('toString')).toBe(DEFAULT_METRIC_WINDOW);
     expect(asMetricWindow(undefined)).toBe('hour');
   });
 
-  it('aucune période ne dépasse la fenêtre du backend (31 jours)', () => {
+  it('no period exceeds the backend window (31 days)', () => {
     expect(Math.max(...Object.values(METRIC_WINDOWS))).toBeLessThanOrEqual(31 * 24 * 60);
   });
 });

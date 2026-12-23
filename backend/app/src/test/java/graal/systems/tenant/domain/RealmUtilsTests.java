@@ -20,9 +20,9 @@ public class RealmUtilsTests {
 
     @Test
     public void test() {
-        assertThat(RealmUtils.generateRealmName(getTenant("Mon nom d'entreprise"))).isEqualTo("mon-nom-d-entreprise");
-        assertThat(RealmUtils.generateRealmName(getTenant("Mon nom $  d'entreprise"))).isEqualTo("mon-nom-d-entreprise");
-        assertThat(RealmUtils.generateRealmName(getTenant("Mon nom $ d d'entreprise"))).isEqualTo("mon-nom-d-d-entreprise");
+        assertThat(RealmUtils.generateRealmName(getTenant("Mon nom d'company"))).isEqualTo("mon-nom-d-company");
+        assertThat(RealmUtils.generateRealmName(getTenant("Mon nom $  d'company"))).isEqualTo("mon-nom-d-company");
+        assertThat(RealmUtils.generateRealmName(getTenant("Mon nom $ d d'company"))).isEqualTo("mon-nom-d-d-company");
     }
 
     private Tenant getTenant(String name) {

@@ -5,8 +5,8 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-ai-updates-0.3-drift.xml">
 
-    <!-- Le suivi de dérive (F7.5, ADR 0080) : les entrées journalisées d'un modèle servi. Le serving
-         (POST /endpoints/{id}/samples) les écrit ; GET /endpoints/{id}/drift les compare. -->
+    <!-- Drift tracking (F7.5, ADR 0080): the logged inputs of a served model. Serving
+         (POST /endpoints/{id}/samples) writes them; GET /endpoints/{id}/drift compares them. -->
     <changeSet author="graal" id="ai-drift-1-inference-sample">
         <preConditions onFail="MARK_RAN">
             <not>

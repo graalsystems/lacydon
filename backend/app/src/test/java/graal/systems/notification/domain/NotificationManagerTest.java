@@ -18,16 +18,16 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La boite de notifications garde les plus RECENTES. Elle gardait les plus anciennes et jetait la
- * nouvelle en silence au-dela de dix — mesure du chantier 13 (docs/handoff/J3-13.md §2) : le badge
- * « Agent » de l'acte 7a ne s'allumait pas si la boite etait pleine.
+ * The notification inbox keeps the most RECENT ones. It kept the oldest and silently discarded the
+ * new one beyond ten — measured in workstream 13 (docs/handoff/J3-13.md §2): the "Agent" badge
+ * of act 7a did not light up if the inbox was full.
  *
- * <p>Ici, une boite en memoire qui suit la regle de la table ; la table elle-meme, a deux
- * repliques, est eprouvee par {@code NotificationTwoReplicasTest}.</p>
+ * <p>Here, an in-memory inbox that follows the table's rule; the table itself, with two
+ * replicas, is exercised by {@code NotificationTwoReplicasTest}.</p>
  */
 class NotificationManagerTest {
 
-    /** La regle de {@code R2dbcNotificationInboxAdapterImpl}, en memoire. */
+    /** The rule of {@code R2dbcNotificationInboxAdapterImpl}, in memory. */
     static final class MemoryInbox implements NotificationInboxAdapter {
         record Row(long seq, Notification notification) {
         }
@@ -57,10 +57,10 @@ class NotificationManagerTest {
         }
     }
 
-    private static Notification notification(String destinataire, String titre) {
+    private static Notification notification(String recipientName, String title) {
         Notification notification = new Notification();
-        notification.setTo(destinataire);
-        notification.setSubject(titre);
+        notification.setTo(recipientName);
+        notification.setSubject(title);
         return notification;
     }
 
@@ -71,57 +71,57 @@ class NotificationManagerTest {
     }
 
     @Test
-    void au_dela_du_plafond_ce_sont_les_plus_anciennes_qui_partent() {
+    void beyond_the_cap_the_oldest_ones_go() {
         NotificationManager manager = new NotificationManager(new MemoryInbox(), new LocalReplicaBus());
         Tenant tenant = tenant();
         String claire = "claire";
 
-        int plafond = NotificationManager.MAX_NOTIFICATIONS_PAR_UTILISATEUR;
-        for (int i = 1; i <= plafond + 3; i++) {
+        int cap = NotificationManager.MAX_NOTIFICATIONS_PER_USER;
+        for (int i = 1; i <= cap + 3; i++) {
             manager.sendNotification(tenant, notification(claire, "message " + i)).block();
         }
 
-        List<Notification> boite = manager.findNotificationsByUser(tenant, claire).collectList().block();
-        assertThat(boite).hasSize(plafond);
-        assertThat(boite.stream().map(Notification::getSubject))
-                .as("les plus recentes sont gardees, la derniere envoyee est presente")
-                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(4, plafond + 3)
+        List<Notification> mailbox = manager.findNotificationsByUser(tenant, claire).collectList().block();
+        assertThat(mailbox).hasSize(cap);
+        assertThat(mailbox.stream().map(Notification::getSubject))
+                .as("the most recent are kept, the last one sent is present")
+                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(4, cap + 3)
                         .mapToObj(i -> "message " + i).toList());
     }
 
     @Test
-    void sous_le_plafond_rien_n_est_jete() {
+    void below_the_cap_nothing_is_dropped() {
         NotificationManager manager = new NotificationManager(new MemoryInbox(), new LocalReplicaBus());
         Tenant tenant = tenant();
 
         manager.sendNotification(tenant, notification("claire", "une")).block();
-        manager.sendNotification(tenant, notification("claire", "deux")).block();
+        manager.sendNotification(tenant, notification("claire", "two")).block();
 
         assertThat(manager.findNotificationsByUser(tenant, "claire").collectList().block())
-                .extracting(Notification::getSubject).containsExactly("une", "deux");
+                .extracting(Notification::getSubject).containsExactly("une", "two");
     }
 
     @Test
-    void le_flux_ne_pousse_qu_a_son_destinataire_et_se_libere_a_la_fermeture() {
+    void the_stream_pushes_only_to_its_recipient_and_is_released_on_close() {
         NotificationManager manager = new NotificationManager(new MemoryInbox(), new LocalReplicaBus());
         Tenant tenant = tenant();
-        List<String> recus = new CopyOnWriteArrayList<>();
-        Disposable websocket = manager.streamNotificationsByUser(tenant, "claire").subscribe(n -> recus.add(n.getSubject()));
+        List<String> received = new CopyOnWriteArrayList<>();
+        Disposable websocket = manager.streamNotificationsByUser(tenant, "claire").subscribe(n -> received.add(n.getSubject()));
 
-        manager.sendNotification(tenant, notification("claire", "pour claire")).block();
-        manager.sendNotification(tenant, notification("bruno", "pour bruno")).block();
+        manager.sendNotification(tenant, notification("claire", "for claire")).block();
+        manager.sendNotification(tenant, notification("bruno", "for bruno")).block();
 
-        assertThat(recus).containsExactly("pour claire");
+        assertThat(received).containsExactly("for claire");
         assertThat(manager.localRecipients()).isEqualTo(1);
         websocket.dispose();
-        assertThat(manager.localRecipients()).as("le dernier websocket ferme libere l'entree").isZero();
+        assertThat(manager.localRecipients()).as("the last closed websocket frees the entry").isZero();
     }
 
     @Test
-    void une_notification_sans_destinataire_est_ignoree() {
+    void a_notification_without_recipient_is_ignored() {
         MemoryInbox inbox = new MemoryInbox();
         NotificationManager manager = new NotificationManager(inbox, new LocalReplicaBus());
-        manager.sendNotification(tenant(), notification(null, "orpheline")).block();
+        manager.sendNotification(tenant(), notification(null, "orphan")).block();
         assertThat(inbox.rows).isEmpty();
     }
 }

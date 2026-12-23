@@ -10,33 +10,33 @@ import {
   shortReference,
 } from './errors';
 
-describe('classification des erreurs du contrat', () => {
-  it('501 feature_disabled = fonction indisponible, jamais une erreur', () => {
-    const error = new ApiError(501, { code: 'feature_disabled', message: 'off', reason: 'Coupée.' });
+describe('classification of contract errors', () => {
+  it('501 feature_disabled = feature unavailable, never an error', () => {
+    const error = new ApiError(501, { code: 'feature_disabled', message: 'off', reason: 'Disabled.' });
     expect(classifyError(error)).toBe('unavailable');
     expect(isFeatureDisabled(error)).toBe(true);
-    expect(errorDetail(error)).toBe('Coupée.');
+    expect(errorDetail(error)).toBe('Disabled.');
     expect(errorCode(error)).toBe('feature_disabled');
   });
 
-  it('un 501 nu reste « indisponible » mais n’est pas feature_disabled', () => {
+  it('a bare 501 stays “unavailable” but is not feature_disabled', () => {
     const error = new ApiError(501, {});
     expect(classifyError(error)).toBe('unavailable');
     expect(isFeatureDisabled(error)).toBe(false);
   });
 
-  it('401 et 403 mènent au même état « sans droits »', () => {
+  it('401 and 403 lead to the same “no permission” state', () => {
     expect(classifyError(new ApiError(401, {}))).toBe('forbidden');
     expect(classifyError(new ApiError(403, {}))).toBe('forbidden');
   });
 
-  it('404 mène à « introuvable », le reste à « erreur »', () => {
+  it('404 leads to “not found”, the rest to “error”', () => {
     expect(classifyError(new ApiError(404, {}))).toBe('not-found');
     expect(classifyError(new ApiError(500, {}))).toBe('error');
     expect(classifyError(new TypeError('réseau'))).toBe('error');
   });
 
-  it('préfère `reason` à `message`, et ignore un corps vide', () => {
+  it('prefers `reason` over `message`, and ignores an empty body', () => {
     expect(errorDetail(new ApiError(400, { message: 'm', reason: 'r' }))).toBe('r');
     expect(errorDetail(new ApiError(400, { message: 'm' }))).toBe('m');
     expect(errorDetail(new ApiError(400, {}))).toBeUndefined();
@@ -44,23 +44,23 @@ describe('classification des erreurs du contrat', () => {
   });
 });
 
-describe('référence de corrélation', () => {
+describe('correlation reference', () => {
   const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736';
 
-  it('une erreur serveur expose son traceId (corps, sinon X-Request-Id)', () => {
+  it('a server error exposes its traceId (body, otherwise X-Request-Id)', () => {
     expect(errorReference(new ApiError(500, { traceId: TRACE }))).toBe(TRACE);
     expect(errorReference(new ApiError(502, {}, undefined, undefined, TRACE))).toBe(TRACE);
     expect(errorReference(new ApiError(503, { traceId: TRACE }, undefined, 5))).toBe(TRACE);
   });
 
-  it('ni un 4xx, ni un 501 feature_disabled, ni une erreur hors API, ni une réponse sans référence', () => {
+  it('neither a 4xx, nor a 501 feature_disabled, nor a non-API error, nor a response without a reference', () => {
     expect(errorReference(new ApiError(404, { traceId: TRACE }))).toBeUndefined();
     expect(errorReference(new ApiError(501, { code: 'feature_disabled', traceId: TRACE }))).toBeUndefined();
     expect(errorReference(new TypeError('réseau'))).toBeUndefined();
     expect(errorReference(new ApiError(500, {}))).toBeUndefined();
   });
 
-  it('forme affichée : les 8 premiers caractères', () => {
+  it('displayed form: the first 8 characters', () => {
     expect(shortReference(TRACE)).toBe('4bf92f35');
   });
 });

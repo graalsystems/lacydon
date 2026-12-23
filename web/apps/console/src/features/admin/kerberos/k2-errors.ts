@@ -4,14 +4,18 @@ import type { TFunction } from 'i18next';
 import { classifyError, problemDescription } from '@/components/patterns';
 
 /**
- * Les refus et les fonctions coupées des realms et des identités Kerberos (ADR 0114, lots K2 et K3), traduits.
+ * The refusals and switched-off features of Kerberos realms and identities (ADR 0114, lots K2 and K3),
+ * translated.
  *
- * Un 501 `feature_disabled` porte sa `reason` (`KerberosFeatures` du backend) : chacune est un ÉTAT NOMMÉ de l'écran
- * (titre et description traduits), jamais une panne ni un toast rouge (règle 2 de la console).
+ * A 501 `feature_disabled` carries its `reason` (`KerberosFeatures` of the backend): each is a NAMED STATE
+ * of the screen
+ * (translated title and description), never an outage nor a red toast (console rule 2).
  *
- * Lot K3 servi (#954, 2026-11-25) : `kerberos.identity.delegation-token` n'existe plus au backend (retirée : un 501 de
- * cette raison se lirait `unknown`, générique) ; `kerberos.identity.cluster-secret` ne reste qu'un REPLI (serveur sans
- * port des infrastructures, `KerberosIdentityManager#placement`).
+ * Lot K3 served (#954, 2026-11-25): `kerberos.identity.delegation-token` no longer exists in the backend
+ * (removed: a 501 with
+ * that reason would read `unknown`, generic); `kerberos.identity.cluster-secret` only remains a FALLBACK
+ * (server without
+ * the infrastructures port, `KerberosIdentityManager#placement`).
  */
 export const K2_REASONS = {
   'kerberos.realms': 'realms',
@@ -21,7 +25,7 @@ export const K2_REASONS = {
 } as const;
 export type K2ReasonKey = (typeof K2_REASONS)[keyof typeof K2_REASONS] | 'unknown';
 
-/** La raison d'un 501 (`realms`, `identities`, `clusterSecret`…), `unknown` pour une autre ; rien hors d'un 501. */
+/** The reason of a 501 (`realms`, `identities`, `clusterSecret`…), `unknown` for another; nothing outside a 501. */
 export function k2Reason(error: unknown): K2ReasonKey | undefined {
   if (!(error instanceof ApiError) || error.status !== 501) return undefined;
   const body =
@@ -30,7 +34,7 @@ export function k2Reason(error: unknown): K2ReasonKey | undefined {
   return reason in K2_REASONS ? K2_REASONS[reason as keyof typeof K2_REASONS] : 'unknown';
 }
 
-/** Les codes nommés du contrat K2 (`StandardErrorCodes`), chacun traduit (`kerberosK2.codes.*`). */
+/** The named codes of the K2 contract (`StandardErrorCodes`), each translated (`kerberosK2.codes.*`). */
 export const K2_CODES = [
   'KERBEROS_REALM_NOT_FOUND',
   'KERBEROS_REALM_ALREADY_EXISTS',
@@ -46,8 +50,9 @@ export type K2Code = (typeof K2_CODES)[number];
 export const isK2Code = (code: unknown): code is K2Code => K2_CODES.some((known) => known === code);
 
 /**
- * Le texte d'un échec : la fonction coupée par sa raison, le refus nommé, le refus de droit (jamais le texte anglais
- * d'un 403), sinon celui des patterns.
+ * The text of a failure: the switched-off feature by its reason, the named refusal, the permission refusal
+ * (never the
+ * English text of a 403), otherwise that of the patterns.
  */
 export function k2Failure(t: TFunction, error: unknown): string {
   const reason = k2Reason(error);
@@ -58,11 +63,11 @@ export function k2Failure(t: TFunction, error: unknown): string {
 }
 
 /**
- * Une clé CONSTRUITE (champ par champ, refus par refus) : le typage strict d'i18next ne suit pas un gabarit
- * `${string}` ; `i18n.test.ts` garde que fr et en portent les mêmes clés.
+ * A BUILT key (field by field, refusal by refusal): the strict typing of i18next does not follow a template
+ * `${string}`; `i18n.test.ts` guards that fr and en carry the same keys.
  */
 export const dynamicT = (t: TFunction) =>
   t as unknown as (key: string, options?: Record<string, unknown>) => string;
 
-/** Pour `ResourceForm` : le message traduit (le bandeau le montre à la place du texte du serveur). */
+/** For `ResourceForm`: the translated message (the banner shows it instead of the server text). */
 export const k2FormError = (t: TFunction) => (error: ApiError) => ({ message: k2Failure(t, error) });

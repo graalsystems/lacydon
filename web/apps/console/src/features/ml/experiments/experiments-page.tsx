@@ -17,9 +17,9 @@ import {
 import { EntityRef } from '@/features/references/entity-ref';
 
 /**
- * Expériences — liste du projet (porting README #79, brief `docs/porting/vague-2/experiences.md`).
- * `GET /projects/{id}/experiments` est paginé au contrat (`ExperimentPage`) : pagination serveur ;
- * recherche et tri restent en mémoire (le contrat n'a ni `q` ni `sort`, seulement `name`).
+ * Experiments — project list (porting README #79, brief `docs/porting/wave-2/experiments.md`).
+ * `GET /projects/{id}/experiments` is paginated in the contract (`ExperimentPage`): server pagination;
+ * search and sort stay in memory (the contract has neither `q` nor `sort`, only `name`).
  */
 export function ExperimentsPage({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t, i18n } = useTranslation();

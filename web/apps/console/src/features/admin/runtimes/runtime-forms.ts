@@ -12,16 +12,16 @@ import { descriptionField, optionalText, requiredText, text, withText } from '..
 import type { RuntimeInput, RuntimeVersionInput } from './runtime-api';
 
 /**
- * Formulaires d'un runtime du LOCATAIRE et de ses versions (ADR 0097). Purs, testés par
+ * Forms of a TENANT runtime and its versions (ADR 0097). Pure, tested by
  * `runtime-forms.test.ts`.
  *
- * Plus de Dockerfile (dette 53 : le chemin kaniko est retiré) : un runtime = une BASE de la plateforme
- * (un nom de la table des images, jamais une référence d'image) + des versions, chacune une liste de
- * paquets pip épinglés. `technical_name` reste un nom court : minuscules, chiffres, `.`, `_`, `-`.
+ * No more Dockerfile (debt 53: the kaniko path is removed): a runtime = a platform BASE
+ * (a name from the image table, never an image reference) + versions, each a list of
+ * pinned pip packages. `technical_name` remains a short name: lowercase, digits, `.`, `_`, `-`.
  */
 export const IMAGE_NAME = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/u;
 
-/** Les bases offertes (`graal.runtime.build.bases`, défaut `python`). */
+/** The offered bases (`graal.runtime.build.bases`, default `python`). */
 export const RUNTIME_BASES = ['python'] as const;
 
 export function runtimeSchema(t: TFunction) {
@@ -101,13 +101,13 @@ export function toRuntimePayload(values: FormValues): RuntimeInput {
 
 // --- versions -------------------------------------------------------------------------------------
 
-/** Nom de paquet pip (extras admis) et version EXACTE : les mêmes règles que `RuntimeBuilds.validate`. */
+/** pip package name (extras allowed) and EXACT version: the same rules as `RuntimeBuilds.validate`. */
 const PACKAGE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?(?:\[[A-Za-z0-9._,-]{1,100}\])?$/u;
 const VERSION = /^[0-9][0-9A-Za-z.+!_-]{0,62}$/u;
 
 /**
- * `nom==version` par ligne (lignes vides et commentaires `#` ignorés) → dépendances, ou `undefined` si une
- * ligne n'est pas un paquet épinglé, ou si un paquet revient (casse et séparateurs normalisés).
+ * `nom==version` per line (empty lines and `#` comments ignored) → dependencies, or `undefined` if a
+ * line is not a pinned package, or if a package recurs (case and separators normalized).
  */
 export function parseDependencies(value: unknown): { reference: string; version: string }[] | undefined {
   const lines = text(value)

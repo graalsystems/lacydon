@@ -16,26 +16,30 @@ import graal.systems.system.Project;
 import reactor.core.publisher.Mono;
 
 /**
- * Le test d'une connexion {@code http} par un run éphémère dans {@code graal-run} (ADR 0071, addendum du
- * 2026-11-04 ; {@link graal.systems.system.ConnectionTestRuns}), et depuis le lot K4 de l'ADR 0114 (2026-11-25) celui
- * de TOUTE connexion kerbérisée. Appelé par {@code DataConnectionManager} APRÈS le droit ({@code /project/edit}), la
- * garde de destination ({@code http}) et l'ouverture du secret.
+ * The test of an {@code http} connection by an ephemeral run in {@code graal-run} (ADR 0071, addendum of
+ * 2026-11-04; {@link graal.systems.system.ConnectionTestRuns}), and since lot K4 of ADR 0114 (2026-11-25) that
+ * of ANY Kerberized connection. Called by {@code DataConnectionManager} AFTER the permission ({@code
+ * /project/edit}), the
+ * destination guard ({@code http}) and the opening of the secret.
  */
 public interface ConnectionTestRunInputPort {
 
-    /** Vrai si le test d'une connexion {@code http} passe par un run ({@code graal.connections.test-in-run.enabled}). */
+    /** True if the test of an {@code http} connection goes through a run ({@code graal.connections.test-in-run.enabled}). */
     boolean enabled();
 
     /**
-     * Lance le run du test et attend son résultat, au plus le délai réglé. {@code secret} est la valeur OUVERTE du
-     * secret lié, ou {@code null} : elle ne part qu'au Secret du run.
+     * Starts the test run and waits for its result, at most the configured delay. {@code secret} is the OPENED
+     * value of the
+     * bound secret, or {@code null}: it only goes into the run's Secret.
      */
     Mono<ConnectionTestResult> test(Tenant tenant, Project project, DataConnection connection, String secret);
 
     /**
-     * Le même, sur l'infrastructure {@code infrastructureId} quand l'appelant la nomme ({@code infrastructure_id} de
-     * {@code POST …/test}, ADR 0114 lot K4 : celle d'où ses runs joignent le KDC et le service), lue sous SON droit
-     * ({@code /infrastructure/read}, chemin ordinaire d'un run) ; {@code null} : le choix réglé.
+     * The same, on the infrastructure {@code infrastructureId} when the caller names it ({@code infrastructure_id}
+     * of
+     * {@code POST …/test}, ADR 0114 lot K4: the one from which its runs reach the KDC and the service), read under
+     * THEIR
+     * permission ({@code /infrastructure/read}, ordinary path of a run); {@code null}: the configured choice.
      */
     default Mono<ConnectionTestResult> test(Tenant tenant, Project project, DataConnection connection, String secret, String infrastructureId) {
         return test(tenant, project, connection, secret);

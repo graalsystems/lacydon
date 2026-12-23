@@ -12,8 +12,8 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined);
 
 /**
- * Nouvelle version d'un modèle. Venue d'un run (« Enregistrer une version »), elle porte son run
- * d'origine dans l'URL : `?run=&experiment=&project=`.
+ * New version of a model. Coming from a run ("Register a version"), it carries its source
+ * run in the URL: `?run=&experiment=&project=`.
  */
 export const Route = createFileRoute('/$tenant/models/$modelId/versions/new')({
   validateSearch: (search: Record<string, unknown>): VersionOriginSearch => {

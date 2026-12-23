@@ -1,20 +1,21 @@
-# Lignage OpenLineage d'un run dlt (ADR 0110), lancé par dlt.run.sh.ftl APRÈS le programme du client. Même canal
-# que dbt et le low-code (ADR 0072) : des lignes `GRAAL_OPENLINEAGE {RunEvent}` du journal, relues par
-# RunEventWatcher à la fin du Job ; ni jeton, ni réseau, ni paquet (stdlib, `python3 -I`).
+# OpenLineage lineage of a dlt run (ADR 0110), launched by dlt.run.sh.ftl AFTER the customer's program. Same
+# channel as dbt and low-code (ADR 0072): `GRAAL_OPENLINEAGE {RunEvent}` lines of the log, read back by
+# RunEventWatcher at the end of the Job; no token, no network, no package (stdlib, `python3 -I`).
 #
-# Il lit les traces du sitecustomize de la plateforme ($GRAAL_DLT_TRACES) et émet, encadrés par START puis
-# COMPLETE|FAIL du run graal (job = GRAAL_JOB, run = GRAAL_RUN), UN événement terminal par pipeline.run() :
-#   - SORTIES : chaque table chargée (hors tables internes `_dlt_*`), nommée COMME LES SOURCES DE dbt
-#     (openlineage-dbt 1.55) pour que dlt rejoigne dbt sur la même base : `postgres://<hôte>:<port>` et
-#     `<base>.<dataset>.<table>` (le dataset de dlt est le schéma PostgreSQL) ; duckdb : `duckdb://<fichier>`,
-#     `<nom du fichier>.<dataset>.<table>` ; système de fichiers : `s3://<bucket>`, `<chemin>/<dataset>/<table>`.
-#     La destination vient de `destination_displayable_credentials` (mot de passe masqué par dlt, utilisateur
-#     écarté par le sitecustomize) ; schéma des colonnes quand le chargement l'a fait évoluer, nombre de lignes ;
-#   - ENTRÉES : les connexions LIÉES au job avec le rôle `source` (ADR 0109), lues dans l'environnement du
-#     conteneur — `<P>_ROLE=source`, `<P>_TYPE`, puis `<P>_BASE_URL` (http : `https://<hôte>`, chemin), `<P>_HOST`,
-#     `<P>_PORT`, `<P>_DATABASE`, `<P>_SCHEMA` (base : `postgres://<hôte>:<port>`, `<base>.<schéma>`), `<P>_BUCKET`,
-#     `<P>_PATH` (s3). Jamais une valeur secrète (TOKEN, PASSWORD, URL, CREDENTIALS ne sont pas lus).
-# Un échec ici n'imprime qu'une ligne et sort en 0 : le code du run reste celui du programme.
+# It reads the traces of the platform's sitecustomize ($GRAAL_DLT_TRACES) and emits, framed by START then
+# COMPLETE|FAIL of the graal run (job = GRAAL_JOB, run = GRAAL_RUN), ONE terminal event per pipeline.run():
+#   - OUTPUTS: each loaded table (except internal `_dlt_*` tables), named LIKE dbt's SOURCES
+#     (openlineage-dbt 1.55) so that dlt joins dbt on the same database: `postgres://<host>:<port>` and
+#     `<database>.<dataset>.<table>` (dlt's dataset is the PostgreSQL schema); duckdb: `duckdb://<file>`,
+#     `<file name>.<dataset>.<table>`; file system: `s3://<bucket>`, `<path>/<dataset>/<table>`.
+#     The destination comes from `destination_displayable_credentials` (password masked by dlt, user
+#     removed by the sitecustomize); column schema when the load made it evolve, row count;
+#   - INPUTS: the connections LINKED to the job with the `source` role (ADR 0109), read from the container's
+#     environment — `<P>_ROLE=source`, `<P>_TYPE`, then `<P>_BASE_URL` (http: `https://<host>`, path),
+#     `<P>_HOST`, `<P>_PORT`, `<P>_DATABASE`, `<P>_SCHEMA` (database: `postgres://<host>:<port>`,
+#     `<database>.<schema>`), `<P>_BUCKET`, `<P>_PATH` (s3). Never a secret value (TOKEN, PASSWORD, URL,
+#     CREDENTIALS are not read).
+# A failure here only prints one line and exits 0: the run's code remains that of the program.
 import datetime
 import json
 import os
@@ -56,7 +57,7 @@ def now():
 
 
 def run_uuid(value, *parts):
-    """L'identifiant du run graal s'il est un UUID ; sinon (et pour un pipeline.run()) un UUID v5 stable."""
+    """The graal run identifier if it is a UUID; otherwise (and for a pipeline.run()) a stable UUID v5."""
     if not parts:
         try:
             return str(uuid.UUID(value))
@@ -69,10 +70,10 @@ def internal(table):
     return str(table).startswith("_dlt_")
 
 
-# ── Sorties : la destination de dlt ────────────────────────────────────────────────────────────
+# ── Outputs: the dlt destination ───────────────────────────────────────────────────────────────
 
 def destination_naming(dest):
-    """(namespace, fonction table -> nom) de la destination ; None si elle n'est pas nommable."""
+    """(namespace, function table -> name) of the destination; None if it cannot be named."""
     if not dest:
         return None
     raw = (dest.get("scheme") or "").split("+")[0].lower()
@@ -99,10 +100,10 @@ def destination_naming(dest):
     return None
 
 
-# ── Entrées : les connexions liées en source ───────────────────────────────────────────────────
+# ── Inputs: the connections linked as source ───────────────────────────────────────────────────
 
 def source_bindings(environ):
-    """Les liaisons `source` (ADR 0109) : `<P><sep>ROLE=source` et `<P><sep>TYPE` présents."""
+    """The `source` links (ADR 0109): `<P><sep>ROLE=source` and `<P><sep>TYPE` present."""
     found = []
     for key in sorted(environ):
         if not key.endswith("_ROLE") or environ[key] != "source":
@@ -133,7 +134,7 @@ def source_bindings(environ):
     return unique
 
 
-# ── Événements ─────────────────────────────────────────────────────────────────────────────────
+# ── Events ─────────────────────────────────────────────────────────────────────────────────────
 
 def read_runs(path, pipeline_name):
     ordered = {}
@@ -203,7 +204,7 @@ class Lineage:
                 outputs.append(d)
         ok = not error and not failed_jobs
         if not error and failed_jobs:
-            error = "%d tâche(s) de chargement en échec" % failed_jobs
+            error = "%d load job(s) failed" % failed_jobs
         return {"eventType": "COMPLETE" if ok else "FAIL", "eventTime": whole.get("finished_at") or now(),
                 "producer": PRODUCER, "schemaURL": RUN_EVENT,
                 "run": {"runId": run_uuid(self.run, run["pipeline"] or "", run["trace_id"]),
@@ -243,13 +244,13 @@ def main(argv):
         lines.append(text)
     for text in lines:
         print("GRAAL_OPENLINEAGE " + text, flush=True)
-    print("dlt : lignage OpenLineage, %d événement(s)%s" % (
-        len(lines), (", %d non émis (plafond)" % dropped) if dropped else ""), flush=True)
+    print("dlt: OpenLineage lineage, %d event(s)%s" % (
+        len(lines), (", %d not emitted (cap)" % dropped) if dropped else ""), flush=True)
 
 
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
-    except Exception as e:  # jamais un échec du run
-        print("dlt : lignage OpenLineage non émis (%s : %s)" % (type(e).__name__, str(e)[:200]), flush=True)
+    except Exception as e:  # never a run failure
+        print("dlt: OpenLineage lineage not emitted (%s: %s)" % (type(e).__name__, str(e)[:200]), flush=True)
     sys.exit(0)

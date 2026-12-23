@@ -10,9 +10,9 @@ import { defineConfig, type Plugin } from 'vite';
 const { version } = createRequire(import.meta.url)('./package.json') as { version: string };
 
 /**
- * Le service worker MSW vit dans public/ pour être servi tel quel en développement, mais il n'a
- * rien à faire dans une image de production : on le retire du dist sauf si GRAAL_MOCKS=1 est
- * explicitement posé au build (démo hors ligne).
+ * The MSW service worker lives in public/ so as to be served as is in development, but it has
+ * no business in a production image: we remove it from dist unless GRAAL_MOCKS=1 is
+ * explicitly set at build time (offline demo).
  */
 const dropMockWorker = (): Plugin => ({
   name: 'graal-drop-mock-worker',
@@ -24,20 +24,20 @@ const dropMockWorker = (): Plugin => ({
 });
 
 /**
- * Cible de la vraie API en développement. `/api` est proxifié par Vite vers graal-api : le
- * navigateur reste en MÊME origine (`localhost:5173`), exactement comme en production derrière
- * le VirtualServer (ADR 0006) — aucun élargissement CORS côté backend. Le websocket de
- * notifications (`/push`, monté hors `/api/v1` par le backend) est proxifié de la même façon.
+ * Target of the real API in development. `/api` is proxied by Vite to graal-api: the
+ * browser stays on the SAME origin (`localhost:5173`), exactly as in production behind
+ * the VirtualServer (ADR 0006) — no CORS widening on the backend side. The notifications
+ * websocket (`/push`, mounted outside `/api/v1` by the backend) is proxied the same way.
  */
 const API_TARGET = process.env.GRAAL_API_URL ?? 'http://localhost:8080';
 const KC_URL = process.env.GRAAL_KC_URL ?? 'http://localhost:8089';
 
 /**
- * `GRAAL_LIVE=1 pnpm dev` : la console parle à la VRAIE API et au vrai Keycloak, sans éditer
- * `public/env.js` (qui reste le mode mock, celui des smokes). Le fichier servi est celui que
- * l'image produirait avec `GRAAL_MOCKS=` vide : aucun secret, uniquement des URLs publiques.
- * Le tenant par défaut est `graal-admin` (realm `admin` de dev/keycloak) tant que le chantier 11
- * n'a pas livré `energie-demo`.
+ * `GRAAL_LIVE=1 pnpm dev`: the console talks to the REAL API and the real Keycloak, without editing
+ * `public/env.js` (which remains the mock mode, that of the smoke tests). The file served is the one
+ * the image would produce with `GRAAL_MOCKS=` empty: no secret, only public URLs.
+ * The default tenant is `graal-admin` (realm `admin` of dev/keycloak) as long as workstream 11
+ * has not delivered `energie-demo`.
  */
 const liveEnv = (): Plugin => ({
   name: 'graal-live-env',
@@ -49,11 +49,11 @@ const liveEnv = (): Plugin => ({
       oidcBaseUrl: KC_URL,
       oidcClientId: 'graal-ui',
       mcpUrl: process.env.GRAAL_MCP_URL ?? '',
-      hostingLabel: 'Poste de développement',
+      hostingLabel: 'Development workstation',
       hostingCountry: 'FR',
       defaultTenant: process.env.GRAAL_DEFAULT_TENANT ?? 'graal-admin',
       themeUrl: process.env.GRAAL_THEME_URL ?? '',
-      // ADR 0089 : le modèle de facturation de la pile visée (graal-api local : self-hosted par défaut).
+      // ADR 0089: the billing model of the target stack (local graal-api: self-hosted by default).
       billingMode: process.env.GRAAL_BILLING_MODE ?? 'self-hosted',
       mocks: '',
       auth: 'oidc',
@@ -68,11 +68,11 @@ const liveEnv = (): Plugin => ({
 });
 
 export default defineConfig(({ command }) => {
-  // /design-lab est réservé au dev : exclu du build de prod sauf GRAAL_DESIGN_LAB=1.
+  // /design-lab is reserved for dev: excluded from the prod build unless GRAAL_DESIGN_LAB=1.
   const withDesignLab = command === 'serve' || process.env.GRAAL_DESIGN_LAB === '1';
   return {
     plugins: [
-      // Options partagées avec `tsr generate` dans tsr.config.json.
+      // Options shared with `tsr generate` in tsr.config.json.
       tanstackRouter({
         target: 'react',
         autoCodeSplitting: true,
@@ -91,7 +91,7 @@ export default defineConfig(({ command }) => {
       port: 5173,
       strictPort: true,
       proxy: {
-        // En mode mock, le service worker MSW intercepte avant le réseau : ce proxy ne sert alors à rien.
+        // In mock mode, the MSW service worker intercepts before the network: this proxy is then useless.
         '/api': { target: API_TARGET, changeOrigin: false },
         '/push': { target: API_TARGET, ws: true, changeOrigin: false },
       },

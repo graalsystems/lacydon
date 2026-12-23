@@ -39,25 +39,25 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * L'émetteur OIDC de graal-api pour Polaris (ADR 0087, ADR 0084 §2), en quatre routes INTERNES :
+ * graal-api's OIDC issuer for Polaris (ADR 0087, ADR 0084 §2), in four INTERNAL routes:
  * <ul>
- *   <li>{@code GET /iceberg/oidc/.well-known/openid-configuration} et {@code GET /iceberg/oidc/jwks} —
- *       ce que Polaris (Quarkus OIDC) lit ;</li>
- *   <li>{@code POST /iceberg/oidc/token} — le client technique {@code trino-catalog} (le catalogue de
- *       Trino), en {@code client_credentials} ;</li>
- *   <li>{@code POST /iceberg/<locataire>/v1/oauth/tokens} — un RUN : le jeton de run {@code grt1…}
- *       (ADR 0029 §3) est sa {@code credential} OAuth2 ; la réponse est un JWT Polaris de 10 min,
- *       émis tant que le run est actif, pour l'identité du job, après projection de ses droits.</li>
+ *   <li>{@code GET /iceberg/oidc/.well-known/openid-configuration} and {@code GET /iceberg/oidc/jwks} —
+ *       what Polaris (Quarkus OIDC) reads;</li>
+ *   <li>{@code POST /iceberg/oidc/token} — the technical client {@code trino-catalog} (Trino's
+ *       catalog), with {@code client_credentials};</li>
+ *   <li>{@code POST /iceberg/<tenant>/v1/oauth/tokens} — a RUN: the run token {@code grt1…}
+ *       (ADR 0029 §3) is its OAuth2 {@code credential}; the response is a 10-min Polaris JWT,
+ *       issued as long as the run is active, for the job identity, after projection of its permissions.</li>
  * </ul>
  *
- * <p><strong>Pourquoi un filtre, avant la chaîne de sécurité</strong> : ces routes authentifient
- * l'appelant ELLES-MÊMES (OAuth2, secret client dans le corps du formulaire, RFC 6749 §2.3.1 — un
- * client Iceberg n'envoie aucun en-tête {@code Authorization} pour obtenir son jeton), comme
- * {@code /yarn/v1/**}. Le filtre ne touche que ces quatre chemins exacts ; tout le reste continue.</p>
+ * <p><strong>Why a filter, before the security chain</strong>: these routes authenticate
+ * the caller THEMSELVES (OAuth2, client secret in the form body, RFC 6749 §2.3.1 — an
+ * Iceberg client sends no {@code Authorization} header to obtain its token), like
+ * {@code /yarn/v1/**}. The filter only touches these four exact paths; everything else goes on.</p>
  *
- * <p><strong>Internes</strong> : une requête passée par un ingress (X-Real-IP, X-Forwarded-For,
- * Forwarded) reçoit 404, comme la façade (ADR 0029 §8). Polaris, Trino et les runs joignent le Service
- * directement.</p>
+ * <p><strong>Internal</strong>: a request that came through an ingress (X-Real-IP, X-Forwarded-For,
+ * Forwarded) gets 404, like the facade (ADR 0029 §8). Polaris, Trino and runs reach the Service
+ * directly.</p>
  */
 @Slf4j
 public class IcebergOidcEndpoints implements WebFilter, Ordered {
@@ -73,7 +73,7 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
     private final Map<String, String> clients;
 
     /**
-     * @param trinoSecret {@code graal.iceberg.oidc.trino-client-secret} ; vide = client refusé
+     * @param trinoSecret {@code graal.iceberg.oidc.trino-client-secret}; empty = client refused
      */
     public IcebergOidcEndpoints(PolarisCatalog catalog, RunTokenAuthenticator runTokens, TenantManagerInputPort tenants,
                                 String trinoSecret) {
@@ -108,7 +108,7 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
         }
         IcebergOidcIssuer issuer = this.catalog.issuer();
         if (issuer == null) {
-            return error(exchange, HttpStatus.NOT_IMPLEMENTED, "feature_disabled", "iceberg.oidc : ICEBERG_CATALOG_SIGNING_KEY absente");
+            return error(exchange, HttpStatus.NOT_IMPLEMENTED, "feature_disabled", "iceberg.oidc: ICEBERG_CATALOG_SIGNING_KEY missing");
         }
         if (HttpMethod.GET.equals(method) && path.endsWith("/openid-configuration")) {
             return json(exchange, HttpStatus.OK, issuer.discovery());
@@ -123,7 +123,7 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
                         ? runToken(exchange, issuer, run.group(1), form)
                         : technicalToken(exchange, issuer, form))
                 .onErrorResume(e -> {
-                    log.warn("Émetteur OIDC du catalogue : {} {} en échec ({})", method, path, e.toString());
+                    log.warn("Catalog OIDC issuer: {} {} failed ({})", method, path, e.toString());
                     return error(exchange, HttpStatus.INTERNAL_SERVER_ERROR, "server_error", "token issuance failed");
                 });
     }
@@ -133,9 +133,10 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
     private Mono<Void> technicalToken(ServerWebExchange exchange, IcebergOidcIssuer issuer, MultiValueMap<String, String> form) {
         String grant = form.getFirst("grant_type");
         Instant now = Instant.now();
-        // Revue du lot 1, point 4 : client_credentials SEUL. Un échange (RFC 8693) prolongeait sans fin un
-        // jeton technique, sans repasser par le secret — sa rotation n'aurait rien coupé. Trino est configuré
-        // en conséquence (`oauth2.token-exchange-enabled=false` : il redemande un jeton par client_credentials).
+        // Review of lot 1, point 4: client_credentials ONLY. An exchange (RFC 8693) extended a technical
+        // token endlessly, without going through the secret again — rotating it would have cut nothing. Trino is
+        // configured
+        // accordingly (`oauth2.token-exchange-enabled=false`: it asks for a token again with client_credentials).
         if (!"client_credentials".equals(grant)) {
             return error(exchange, HttpStatus.BAD_REQUEST, "unsupported_grant_type", "technical clients use client_credentials only");
         }
@@ -151,13 +152,13 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
     // ── Runs ───────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Le jeton d'un RUN (ADR 0084 §2) : {@code client_credentials} dont le secret est le jeton de run
-     * — ou un échange (RFC 8693) d'un jeton Polaris déjà émis pour ce run. Le run doit être actif ;
-     * l'identité du job doit lire le catalogue du locataire ({@code /catalog/read}) ; ses droits sont
-     * projetés sur le namespace du locataire avant l'émission.
+     * The token of a RUN (ADR 0084 §2): {@code client_credentials} whose secret is the run token
+     * — or an exchange (RFC 8693) of a Polaris token already issued for this run. The run must be active;
+     * the job identity must read the tenant's catalog ({@code /catalog/read}); its permissions are
+     * projected onto the tenant's namespace before issuance.
      */
     private Mono<Void> runToken(ServerWebExchange exchange, IcebergOidcIssuer issuer, String tenantId, MultiValueMap<String, String> form) {
-        // Revue du lot 1, point 8 : en mode jdbc, les runs n'ont pas l'usage de Polaris — aucun jeton.
+        // Review of lot 1, point 8: in jdbc mode, runs have no use of Polaris — no token.
         if (!this.catalog.enabled() || !this.catalog.rest()) {
             return error(exchange, HttpStatus.NOT_IMPLEMENTED, "feature_disabled", "iceberg.polaris (graal.iceberg.catalog=rest)");
         }
@@ -194,26 +195,30 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
                         e -> error(exchange, HttpStatus.FORBIDDEN, "access_denied", "the identity of this run does not read the catalog of this tenant"));
     }
 
-    // ── Trino dédié d'un entrepôt (ADR 0104, lot 2) ────────────────────────────────────────────
+    // ── Dedicated Trino of a warehouse (ADR 0104, lot 2) ────────────────────────────────────────────
 
-    /** {@code client_id = <locataire>~engine-<entrepôt>} : le principal PROPRE à l'entrepôt. */
+    /** {@code client_id = <tenant>~engine-<warehouse>}: the principal SPECIFIC to the warehouse. */
     static boolean isEngineClient(String clientId, String tenantId) {
         return clientId != null && clientId.startsWith(tenantId + IcebergOidcIssuer.SEP + PolarisCatalog.ENGINE_PREFIX)
                 && clientId.length() > (tenantId + IcebergOidcIssuer.SEP + PolarisCatalog.ENGINE_PREFIX).length();
     }
 
     /**
-     * Le Trino dédié d'un entrepôt : {@code client_credentials} dont le secret est celui que graal-api a posé dans le Secret
-     * du moteur (HMAC, {@link IcebergOidcIssuer#engineSecret}). Le jeton ne porte que le rôle PROPRE au moteur, borné
-     * à {@code t_<locataire>} (lire, écrire, supprimer une table : {@link PolarisCatalog#ENGINE_PRIVILEGES}) ; l'entrepôt doit exister.
+     * The dedicated Trino of a warehouse: {@code client_credentials} whose secret is the one graal-api put in the
+     * engine's Secret (HMAC, {@link IcebergOidcIssuer#engineSecret}). The token only carries the role SPECIFIC to
+     * the engine,
+     * bounded to {@code t_<tenant>} (read, write, drop a table: {@link PolarisCatalog#ENGINE_PRIVILEGES}); the
+     * warehouse
+     * must exist.
      */
     private Mono<Void> engineToken(ServerWebExchange exchange, IcebergOidcIssuer issuer, String tenantId, String[] credentials, Instant now) {
         String dwhId = credentials[0].substring((tenantId + IcebergOidcIssuer.SEP + PolarisCatalog.ENGINE_PREFIX).length());
         return this.tenants.findTenantById(tenantId)
-                // Le secret attendu est celui de la GÉNÉRATION de la ligne de l'entrepôt : entrepôt supprimé = 403, ancien secret = 401.
-                // Réponse UNIFORME (401) tant que le secret n'est pas validé : entrepôt absent ou supprimé, secret faux ou ancien
-                // ne se distinguent pas (revue du 2026-11-07 : pas d'oracle d'énumération). Entrepôt absent = comparaison avec un
-                // secret factice, pour que la durée ne le dise pas non plus.
+                // The expected secret is that of the GENERATION of the warehouse row: deleted warehouse = 403, old secret = 401.
+                // UNIFORM response (401) as long as the secret is not validated: absent or deleted warehouse, wrong or old
+                // secret
+                // are indistinguishable (review of 2026-11-07: no enumeration oracle). Absent warehouse = comparison with a
+                // dummy secret, so that the duration does not tell either.
                 .flatMap(tenant -> this.catalog.engines().generation(tenant, dwhId)
                         .map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())
                         .flatMap(known -> {
@@ -228,13 +233,13 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
                                         Map<String, Object> extra = new LinkedHashMap<>();
                                         extra.put("graal_tenant", tenantId);
                                         extra.put("graal_engine", dwhId);
-                                        // La génération du secret avec lequel ce jeton a été obtenu : le relais refuse un jeton d'une autre.
+                                        // The generation of the secret with which this token was obtained: the relay refuses a token of another one.
                                         extra.put("graal_gen", generation);
                                         String subject = IcebergOidcIssuer.subjectOf(tenantId, PolarisCatalog.enginePrincipalId(dwhId));
                                         return issuer.mint(subject, subject, extra, now);
                                     }));
                         }))
-                // issued() rend un Mono<Void> VIDE : sans valeur, le switchIfEmpty réécrirait la réponse déjà envoyée.
+                // issued() returns an EMPTY Mono<Void>: with no value, the switchIfEmpty would rewrite the response already sent.
                 .flatMap(token -> issued(exchange, issuer, token).thenReturn(Boolean.TRUE))
                 .switchIfEmpty(Mono.defer(() -> error(exchange, HttpStatus.UNAUTHORIZED, "invalid_client", "unknown tenant")
                         .thenReturn(Boolean.FALSE)))
@@ -250,7 +255,7 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
         }
     }
 
-    /** Les revendications d'un jeton de MOTEUR déjà émis, si elles désignent bien un entrepôt de CE locataire. */
+    /** The claims of an already issued ENGINE token, if they really designate a warehouse of THIS tenant. */
     static boolean engineClaims(JWTClaimsSet c, String tenantId) {
         try {
             String tenant = c.getStringClaim("graal_tenant");
@@ -264,8 +269,8 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
 
     private Mono<String> mintForRun(IcebergOidcIssuer issuer, Tenant tenant, Authentication a, Instant now) {
         org.springframework.security.oauth2.jwt.Jwt jwt = (org.springframework.security.oauth2.jwt.Jwt) a.getPrincipal();
-        // Sans /catalog/read : les rôles déjà posés sont RETIRÉS avant le refus (revue de sécurité du lot
-        // Polaris, point 3) — un jeton émis plus tôt cesse de valoir à sa requête suivante.
+        // Without /catalog/read: the roles already set are REMOVED before the refusal (security review of the Polaris
+        // lot, point 3) — a token issued earlier stops being valid on its next request.
         return this.catalog.desiredRights(tenant)
                 .flatMap(p -> p.contains(PolarisCatalog.Right.READ) ? this.catalog.projectCurrentPrincipal(tenant)
                         : this.catalog.revokeCurrentPrincipal(tenant)
@@ -281,7 +286,7 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
                 });
     }
 
-    /** Les revendications d'un jeton de RUN déjà émis, si elles désignent bien un run de CE locataire. */
+    /** The claims of an already issued RUN token, if they really designate a run of THIS tenant. */
     static RunTokens.Claims claimsOf(JWTClaimsSet c, String tenantId) {
         try {
             String tenant = c.getStringClaim("graal_tenant");
@@ -301,7 +306,7 @@ public class IcebergOidcEndpoints implements WebFilter, Ordered {
 
     // ── Plomberie ──────────────────────────────────────────────────────────────────────────────
 
-    /** {@code client_secret_post} (corps) ou {@code client_secret_basic} (en-tête) : [identifiant, secret]. */
+    /** {@code client_secret_post} (body) or {@code client_secret_basic} (header): [client id, secret]. */
     static String[] clientCredentials(ServerWebExchange exchange, MultiValueMap<String, String> form) {
         String id = form.getFirst("client_id");
         String secret = form.getFirst("client_secret");

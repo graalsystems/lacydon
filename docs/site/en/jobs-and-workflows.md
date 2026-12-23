@@ -77,7 +77,7 @@ A workflow is written in JSON (`POST /projects/{projectId}/workflows`, media typ
 
 ```json
 {
-  "name": "pipeline-quotidien",
+  "name": "pipeline-daily",
   "identity_id": "<IDENTITY_ID>",
   "tasks": [
     { "type": "start", "name": "start" },

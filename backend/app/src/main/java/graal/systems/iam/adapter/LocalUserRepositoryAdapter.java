@@ -29,8 +29,8 @@ public interface LocalUserRepositoryAdapter {
     Mono<User> updateUser(Tenant tenant, User user);
 
     /**
-     * N'écrit QUE {@code firstname}, {@code lastname}, {@code description} et {@code updated} ; rend la ligne telle
-     * qu'elle est après l'écriture (verrou, courriel… posés entre-temps compris). 404 si la ligne n'existe plus.
+     * Writes ONLY {@code firstname}, {@code lastname}, {@code description} and {@code updated}; returns the row as
+     * it is after the write (lock, email… set in the meantime included). 404 if the row no longer exists.
      */
     Mono<User> updateProfile(Tenant tenant, User user);
 

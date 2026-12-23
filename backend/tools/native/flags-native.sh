@@ -1,57 +1,57 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Balayage des drapeaux contre le BINAIRE natif (ADR 0107 « Natif », reprise §3 ligne 2a) : la table
-# app/src/test/resources/flags/drapeaux.tsv de FeatureFlagsContractTest, rejouée drapeau par drapeau sur un
-# binaire démarré avec `--<drapeau>=false`. Ce que la JVM prouve en contexte, le binaire doit le refaire :
-# le drapeau est décidé AU DÉMARRAGE (le contexte AOT, lui, est figé), donc rien ne garantit l'équivalence.
+# Sweep of the flags against the native BINARY (ADR 0107 "Native", resumption §3 line 2a): the table
+# app/src/test/resources/flags/flags.tsv of FeatureFlagsContractTest, replayed flag by flag on a
+# binary started with `--<flag>=false`. What the JVM proves in context, the binary must redo:
+# the flag is decided AT STARTUP (the AOT context, for its part, is frozen), so nothing guarantees equivalence.
 #
-# Usage : flags-native.sh <dossier des journaux> -- <lanceur…>
-#   Le lanceur démarre le binaire avec SERVER_PORT/GRAAL_MANAGEMENT_PORT reçus et les arguments ajoutés
-#   (`exec "$BIN" "$@"`), contre une base DÉJÀ migrée et le Keycloak de dev (le jeton platform-admin vient de
-#   `admin/graal-seed`, comme dev/smoke/smoke.sh ; GRAAL_DEV_ENV désigne le dev/.env qui porte son secret).
-# Lignes jouées : les opérations sous le jeton machine platform-admin (locataire graal-admin) et, pour CHAQUE drapeau,
-# le refus de l'anonyme (401). Les lignes « A » (le harnais les joue avec une utilisatrice de son locataire de test) se
-# jouent avec un jeton d'UTILISATEUR platform-admin (grant password sur admin/graal-ui : dev/keycloak/bootstrap.sh
-# --direct-grants, PLATFORM_ADMIN_PASSWORD dans GRAAL_DEV_ENV) ; sans lui, sautées et comptées. Les lignes « port »
-# (le harnais appelle le port en Java) se lisent dans la décision du démarrage : `… ports en 501 feature_disabled
-# {<port>=<fonction>, …}` pour un bouchon GÉNÉRÉ, `Bouchons écrits à la main gardés … {<port>=<fonction>}` pour un
-# @RuntimeFlagFallback (RuntimeFlagGate) — le bouchon est posé, sous cette fonction ; l'appel lui-même n'est pas joué.
-# Mesuré le 2026-11-08 (pile À SOI, ADR 0107 « Banc complet ») : natif 51 ok / 5 rouges / 0 sautée, A et port
-# compris ; la JVM, même jar et même pile : les mêmes 5 rouges (les lignes c7-* ci-dessous).
+# Usage: flags-native.sh <log folder> -- <launcher…>
+#   The launcher starts the binary with the SERVER_PORT/GRAAL_MANAGEMENT_PORT received and the added arguments
+#   (`exec "$BIN" "$@"`), against an ALREADY migrated database and the dev Keycloak (the platform-admin token comes from
+#   `admin/graal-seed`, as in dev/smoke/smoke.sh; GRAAL_DEV_ENV designates the dev/.env that carries its secret).
+# Lines run: the operations under the platform-admin machine token (tenant graal-admin) and, for EACH flag,
+# the refusal of anonymous (401). The "A" lines (the harness runs them with a user of its test tenant) are
+# run with a platform-admin USER token (password grant on admin/graal-ui: dev/keycloak/bootstrap.sh
+# --direct-grants, PLATFORM_ADMIN_PASSWORD in GRAAL_DEV_ENV); without it, skipped and counted. The "port" lines
+# (the harness calls the port in Java) are read in the startup decision: `… ports in 501 feature_disabled
+# {<port>=<feature>, …}` for a GENERATED stub, `Hand-written stubs kept … {<port>=<feature>}` for a
+# @RuntimeFlagFallback (RuntimeFlagGate) — the stub is in place, under that feature; the call itself is not run.
+# Measured on 2026-11-08 (OWN stack, ADR 0107 "Full test bench"): native 51 ok / 5 reds / 0 skipped, A and port
+# included; the JVM, same jar and same stack: the same 5 reds (the c7-* lines below).
 #
-# ⚠️ Cinq lignes visent des lignes que FullContext crée en base (`c7-infra`, `c7-projet-admin`, `c7-locataire-a`) :
-# hors du harnais elles rendent 404, 201 ou 200 au lieu de 501 (kubernetes-core, public-ips, baremetal-k8s,
-# kubernetes-scheduler, s3-project-blob-storage). Le verdict qui compte est donc la PARITÉ : le même script,
-# même base, avec le jar pour lanceur (`java -jar app/target/graal-api.jar "$@"`) ; un écart du natif est une
-# ligne verte sur la JVM et rouge ici. Mesuré le 2026-11-07 : natif 40 ok / 7 rouges / 9 sautés ; les 5 lignes
-# ci-dessus rouges À L'IDENTIQUE sur la JVM ; les 2 autres (iam.domain, iam.jdbc-iam-storage : le binaire ne
-# démarrait pas, mandataire AOP du bouchon de RoleManagerInputPort non déclaré) vertes sur la JVM → corrigées
+# ⚠️ Five lines target rows that FullContext creates in the database (`c7-infra`, `c7-project-admin`, `c7-tenant-a`):
+# outside the harness they return 404, 201 or 200 instead of 501 (kubernetes-core, public-ips, baremetal-k8s,
+# kubernetes-scheduler, s3-project-blob-storage). The verdict that counts is therefore PARITY: the same script,
+# same database, with the jar as launcher (`java -jar app/target/graal-api.jar "$@"`); a native gap is a
+# line green on the JVM and red here. Measured on 2026-11-07: native 40 ok / 7 reds / 9 skipped; the 5 lines
+# above IDENTICALLY red on the JVM; the other 2 (iam.domain, iam.jdbc-iam-storage: the binary did not
+# start, AOP proxy of the RoleManagerInputPort stub not declared) green on the JVM → fixed
 # (RuntimeFlagIndexAotProcessor#registerStubHints).
 set -uo pipefail
-LOGS=${1:?dossier des journaux} && shift && [ "${1:-}" = -- ] && shift
-[ $# -gt 0 ] || { echo "lanceur manquant" >&2; exit 2; }
+LOGS=${1:?log folder} && shift && [ "${1:-}" = -- ] && shift
+[ $# -gt 0 ] || { echo "missing launcher" >&2; exit 2; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/http.sh"
 . "$HERE/../../../dev/lib/common.sh"
-TSV=${FLAGS_TSV:-$HERE/../../app/src/test/resources/flags/drapeaux.tsv}
-[ -f "$TSV" ] || { echo "table des drapeaux absente : $TSV" >&2; exit 2; }
+TSV=${FLAGS_TSV:-$HERE/../../app/src/test/resources/flags/flags.tsv}
+[ -f "$TSV" ] || { echo "flags table missing: $TSV" >&2; exit 2; }
 export SERVER_PORT=${FLAGS_PORT:-18290} GRAAL_MANAGEMENT_PORT=${FLAGS_MANAGEMENT_PORT:-18291}
 READY=${FLAGS_READY_SECONDS:-60}
 mkdir -p "$LOGS"
 token() { client_credentials_token admin graal-seed "$(env_get GRAAL_SEED_CLIENT_SECRET)"; }
-[ -n "$(token)" ] || { echo "aucun jeton platform-admin (GRAAL_DEV_ENV, dev/keycloak/bootstrap.sh)" >&2; exit 2; }
-user() { local mdp; mdp="$(env_get PLATFORM_ADMIN_PASSWORD)"; [ -n "$mdp" ] && user_token admin graal-ui platform-admin "$mdp"; }
+[ -n "$(token)" ] || { echo "no platform-admin token (GRAAL_DEV_ENV, dev/keycloak/bootstrap.sh)" >&2; exit 2; }
+user() { local password; password="$(env_get PLATFORM_ADMIN_PASSWORD)"; [ -n "$password" ] && user_token admin graal-ui platform-admin "$password"; }
 USER_OK=0; [ -n "$(user)" ] && USER_OK=1
 
-VERTS=0 ROUGES=0 SAUTES=0
-observe() { # opération → observation normalisée comme FeatureFlagsContractTest#call
+PASSES=0 FAILURE_COUNT=0 SKIPPED=0
+observe() { # operation → observation normalized like FeatureFlagsContractTest#call
   local op=$1 label method path type body code out tok who=''
   case "$op" in 'A '*) who='A '; op=${op#A } ;; esac
   label=${op%% | *}; method=${label%% *}; path=${label#* }
   IFS='|' read -r _ type body <<<"$op"
   type=$(sed 's/^ *//; s/ *$//' <<<"$type"); body=$(sed 's/^ *//; s/ *$//' <<<"$body")
   if [ -n "$who" ]; then tok=$(user); else tok=$(token); fi
-  out="$LOGS/corps.txt"
+  out="$LOGS/body.txt"
   local args=(-s -m 30 -o "$out" -w '%{http_code}' -X "$method" -H "Authorization: Bearer $tok" -H 'X-Tenant: graal-admin' -H 'Accept: */*')
   if [ -n "$type" ] && [ "$type" = multipart/form-data ]; then
     args+=(-F "${body%%=*}=${body#*=};type=application/json;filename=${body%%=*}.json")
@@ -60,21 +60,21 @@ observe() { # opération → observation normalisée comme FeatureFlagsContractT
   fi
   code=$(curl --noproxy '*' "${args[@]}" "http://127.0.0.1:$SERVER_PORT$path" || true)
   if [ "$code" = 501 ] && grep -q '"feature_disabled"' "$out"; then
-    printf '501 %s%s (%s)' "$who" "$label" "$(grep -o '«[^»]*»' "$out" | head -1 | sed 's/^« *//; s/ *»$//')"
+    printf '501 %s%s (%s)' "$who" "$label" "$(grep -o "The feature '[^']*' is not enabled" "$out" | head -1 | sed "s/^The feature '//; s/' is not enabled\$//")"
   else
-    printf 'coupe, %s%s -> %s' "$who" "$label" "${code:-?}"
+    printf 'off, %s%s -> %s' "$who" "$label" "${code:-?}"
   fi
 }
 
-port_stub() { # port → « 501 port <Simple> (<fonction>) », lu dans la décision du démarrage
+port_stub() { # port → "501 port <Simple> (<feature>)", read in the startup decision
   local port=$1 feature
-  feature=$(grep -oE "(Décidé au démarrage|Bouchons écrits à la main) .*" "$2" | grep -m1 -oE "[{ ]$port=[^,}]+" | sed 's/^.*=//')
-  if [ -n "$feature" ]; then printf '501 port %s (%s)' "${port##*.}" "$feature"; else printf 'coupe, port %s sans bouchon' "${port##*.}"; fi
+  feature=$(grep -oE "(Decided at startup|Hand-written stubs) .*" "$2" | grep -m1 -oE "[{ ]$port=[^,}]+" | sed 's/^.*=//')
+  if [ -n "$feature" ]; then printf '501 port %s (%s)' "${port##*.}" "$feature"; else printf 'off, port %s without stub' "${port##*.}"; fi
 }
 
 while IFS=$'\t' read -r flag op expected _; do
   case "$flag" in ''|'#'*) continue ;; esac
-  case "$op" in 'A '*) [ "$USER_OK" = 1 ] || { SAUTES=$((SAUTES + 1)); printf 'sauté\t%s\tA (pas de jeton utilisateur platform-admin)\n' "$flag"; continue; } ;; esac
+  case "$op" in 'A '*) [ "$USER_OK" = 1 ] || { SKIPPED=$((SKIPPED + 1)); printf 'skipped\t%s\tA (no platform-admin user token)\n' "$flag"; continue; } ;; esac
   log="$LOGS/$flag.log"
   "$@" "--$flag=false" > "$log" 2>&1 &
   pid=$! t0=$SECONDS ready=0
@@ -84,19 +84,19 @@ while IFS=$'\t' read -r flag op expected _; do
   done
   if [ "$ready" = 1 ]; then
     anon=$(http_code 127.0.0.1 "$SERVER_PORT" /api/v1/tenants)
-    if [ "$anon" != 401 ]; then observed="FAILLE securite : anonyme $anon"
+    if [ "$anon" != 401 ]; then observed="SECURITY BREACH: anonymous $anon"
     elif [ "${op%% *}" = port ]; then observed=$(port_stub "${op#port }" "$log")
     else observed=$(observe "$op"); fi
   else
-    observed="ne demarre pas"
+    observed="does not start"
   fi
   kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   if [ "$observed" = "$expected" ]; then
-    VERTS=$((VERTS + 1)); printf 'ok\t%s\t%s\n' "$flag" "$observed"
+    PASSES=$((PASSES + 1)); printf 'ok\t%s\t%s\n' "$flag" "$observed"
   else
-    ROUGES=$((ROUGES + 1)); printf 'ÉCHEC\t%s\t%s (attendu %s ; %s)\n' "$flag" "$observed" "$expected" "$log"
+    FAILURE_COUNT=$((FAILURE_COUNT + 1)); printf 'FAIL\t%s\t%s (expected %s; %s)\n' "$flag" "$observed" "$expected" "$log"
   fi
 done < "$TSV"
 
-echo "DRAPEAUX NATIFS : $VERTS ok, $ROUGES échec(s), $SAUTES sautés (lignes A sans jeton utilisateur)"
-exit $((ROUGES > 0))
+echo "NATIVE FLAGS: $PASSES ok, $FAILURE_COUNT failure(s), $SKIPPED skipped (A lines without a user token)"
+exit $((FAILURE_COUNT > 0))

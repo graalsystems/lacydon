@@ -9,17 +9,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 const TOKEN_VAR = '$' + '{GRAAL_AGENT_TOKEN}';
 
 /**
- * Snippets de connexion MCP. Jamais de jeton en clair : la variable d'environnement est référencée.
+ * MCP connection snippets. Never a token in clear text: the environment variable is referenced.
  *
- * Les GUILLEMETS SIMPLES de `--header` sont la moitié du travail. Entre guillemets doubles, le shell
- * remplace `${GRAAL_AGENT_TOKEN}` au moment du `claude mcp add` : c'est alors le jeton d'accès — qui
- * expire — qui est écrit en clair dans la configuration de Claude Code, et le renouveler ne change
- * plus rien. Entre guillemets simples, la configuration garde la RÉFÉRENCE, que Claude Code développe
- * avec son propre environnement à chaque démarrage. Mesuré le 2026-09-28 avec Claude Code 2.1.281
- * (portées `local` et `user`, serveur local qui journalise l'en-tête reçu, un processus `claude` par
- * mesure) : guillemets simples → `Bearer <valeur courante de la variable>`, variable absente →
- * avertissement « Missing environment variables » ; guillemets doubles → toujours le jeton du jour
- * de l'ajout.
+ * The SINGLE QUOTES of `--header` are half the work. Between double quotes, the shell
+ * replaces `${GRAAL_AGENT_TOKEN}` at the time of `claude mcp add`: it is then the access token — which
+ * expires — that is written in clear text in the Claude Code configuration, and renewing it no longer
+ * changes anything. Between single quotes, the configuration keeps the REFERENCE, which Claude Code expands
+ * with its own environment at each startup. Measured on 2026-09-28 with Claude Code 2.1.281
+ * (`local` and `user` scopes, local server that logs the received header, one `claude` process per
+ * measurement): single quotes → `Bearer <current value of the variable>`, variable absent →
+ * "Missing environment variables" warning; double quotes → always the token of the day
+ * it was added.
  */
 export function mcpSnippets(mcpUrl: string) {
   return {
@@ -37,10 +37,10 @@ export function mcpSnippets(mcpUrl: string) {
 }
 
 /**
- * L'adresse à coller dans claude.ai (Paramètres › Connecteurs › Ajouter un connecteur personnalisé).
- * Elle porte le tenant (`/t/<tenant>/mcp`) : c'est ce chemin qui annonce l'authentification OAuth
- * (`WWW-Authenticate` + métadonnées), alors que `/mcp` reste réservé au jeton d'agent de Claude Code.
- * Vide quand l'adresse du serveur MCP ou le tenant manquent, ou ne se termine pas par `/mcp`.
+ * The address to paste into claude.ai (Settings › Connectors › Add custom connector).
+ * It carries the tenant (`/t/<tenant>/mcp`): it is this path that announces OAuth authentication
+ * (`WWW-Authenticate` + metadata), while `/mcp` remains reserved for the Claude Code agent token.
+ * Empty when the MCP server address or the tenant is missing, or the address does not end with `/mcp`.
  */
 export function mcpConnectorUrl(mcpUrl: string, tenantId: string | undefined): string {
   if (!mcpUrl || !tenantId || !mcpUrl.endsWith('/mcp')) return '';
@@ -62,8 +62,8 @@ function Highlighted({ code }: { code: string }) {
 }
 
 /**
- * Bloc de code copiable. Exporté pour l'écran de création d'un jeton (lot L4), qui donne les mêmes
- * extraits avec l'identifiant du client créé.
+ * Copyable code block. Exported for the token creation screen (lot L4), which gives the same
+ * snippets with the id of the created client.
  */
 export function Snippet({ code, testId }: { code: string; testId?: string }) {
   const { t } = useTranslation();

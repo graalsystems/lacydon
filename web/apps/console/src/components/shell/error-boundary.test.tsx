@@ -17,10 +17,10 @@ function Boom({ error }: { error: unknown }): never {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('frontière d’erreur', () => {
+describe('error boundary', () => {
   beforeAll(() => i18n.changeLanguage('fr'));
 
-  it('message traduit, référence de l’API si elle existe, bouton Réessayer si fourni', () => {
+  it('translated message, API reference if there is one, Retry button if provided', () => {
     const onRetry = vi.fn();
     renderWithProviders(<ErrorFallback error={new ApiError(500, { traceId: TRACE })} onRetry={onRetry} />);
     expect(screen.getByRole('alert').textContent).toContain('Cet écran a rencontré une erreur');
@@ -29,15 +29,15 @@ describe('frontière d’erreur', () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
-  it('une erreur hors API n’a pas de référence', () => {
+  it('a non-API error has no reference', () => {
     renderWithProviders(<ErrorFallback error={new TypeError('x is undefined')} />);
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(screen.queryByTestId('problem-reference')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Réessayer' })).toBeNull();
   });
 
-  it('AppErrorBoundary remplace un arbre qui lève par la vue d’erreur', () => {
-    // React journalise l'erreur attrapée sur console.error : on la tait le temps du test.
+  it('AppErrorBoundary replaces a tree that throws with the error view', () => {
+    // React logs the caught error on console.error: we silence it for the duration of the test.
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const onError = vi.fn();
     renderWithProviders(
@@ -50,7 +50,7 @@ describe('frontière d’erreur', () => {
     expect(onError).toHaveBeenCalledOnce();
   });
 
-  it('l’erreur attrapée est rapportée à graal-api comme « render »', () => {
+  it('the caught error is reported to graal-api as "render"', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     reportClientError.mockClear();
     const error = new TypeError('x is undefined');

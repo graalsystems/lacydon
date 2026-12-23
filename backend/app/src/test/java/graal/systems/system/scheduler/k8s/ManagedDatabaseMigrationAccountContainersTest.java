@@ -35,14 +35,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Les DROITS RÉELS du compte de migration d'une base gérée (ADR 0100, addendum du 2026-11-12) : le script que le conteneur
- * {@code accounts} du pod exécute ({@link KubernetesManagedDatabaseSchedulerAdapter#accountsReconcileScript}, le MÊME texte)
- * est lancé DANS le conteneur du moteur, sur l'image de production ({@code registry.example.com/dockerhub-proxy/library/…},
- * celles de {@code graal.datawarehouse.managed.images.*}), puis on se connecte en {@code graal_migrate} par JDBC : il crée une
- * table et y écrit ; il ne peut ni créer de rôle, ni créer de base, ni lire hors de sa base, ni lire ce que le
- * superutilisateur a créé ; rejoué, le script réaligne le mot de passe et retire un privilège posé à la main.
+ * The ACTUAL PERMISSIONS of a managed database's migration account (ADR 0100, addendum of 2026-11-12): the script
+ * that the pod's {@code accounts} container runs ({@link KubernetesManagedDatabaseSchedulerAdapter#accountsReconcileScript},
+ * the SAME text) is launched IN the engine's container, on the production image
+ * ({@code registry.example.com/dockerhub-proxy/library/…}, those of {@code graal.datawarehouse.managed.images.*}),
+ * then we connect as {@code graal_migrate} over JDBC: it creates a table and writes to it; it can neither create a
+ * role, nor create a database, nor read outside its database, nor read what the superuser created; replayed, the
+ * script realigns the password and removes a privilege granted by hand.
  *
- * <p>Docker requis : sans démon, la classe est SAUTÉE et le dit ({@code disabledWithoutDocker}).</p>
+ * <p>Docker required: without a daemon, the class is SKIPPED and says so ({@code disabledWithoutDocker}).</p>
  */
 @org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true)
 class ManagedDatabaseMigrationAccountContainersTest {
@@ -62,22 +63,22 @@ class ManagedDatabaseMigrationAccountContainersTest {
         return c;
     }
 
-    /** Alphanumérique, comme {@code DataWarehouseManager.generatePassword} (tiré au hasard : rien dans git). */
+    /** Alphanumeric, like {@code DataWarehouseManager.generatePassword} (drawn at random: nothing in git). */
     private static String password() {
         byte[] random = new byte[20];
         new SecureRandom().nextBytes(random);
         return HexFormat.of().formatHex(random);
     }
 
-    /** Le script du conteneur accounts, exécuté dans le conteneur du moteur avec les variables du pod. */
+    /** The accounts container's script, executed in the engine's container with the pod's variables. */
     private static void reconcile(JdbcDatabaseContainer<?> db, String engine, String migrationPassword, String... env) throws Exception {
         db.copyFileToContainer(Transferable.of(KubernetesManagedDatabaseSchedulerAdapter.accountsReconcileScript(engine)), "/tmp/accounts.sh");
         List<String> command = new ArrayList<>(List.of("env", "GRAAL_MIGRATE_PASSWORD=" + migrationPassword));
         command.addAll(List.of(env));
         command.addAll(List.of("bash", "/tmp/accounts.sh"));
         Container.ExecResult result = db.execInContainer(command.toArray(String[]::new));
-        assertThat(result.getExitCode()).as("script accounts : %s %s", result.getStdout(), result.getStderr()).isZero();
-        assertThat(result.getStdout()).contains("compte graal_migrate pose");
+        assertThat(result.getExitCode()).as("script accounts: %s %s", result.getStdout(), result.getStderr()).isZero();
+        assertThat(result.getStdout()).contains("account graal_migrate set up");
         assertThat(result.getStdout() + result.getStderr()).doesNotContain(migrationPassword);
     }
 
@@ -95,20 +96,20 @@ class ManagedDatabaseMigrationAccountContainersTest {
     }
 
     @Test
-    @DisplayName("PostgreSQL 17 : graal_migrate crée et écrit dans sa base ; ni rôle, ni base, ni lecture hors d'elle ou de ce qu'il n'a pas créé ; rejoué, il se réaligne")
+    @DisplayName("PostgreSQL 17: graal_migrate creates and writes in its database; no role, no database, no read outside it or of what it did not create; replayed, it realigns")
     void postgresql() throws Exception {
         PostgreSQLContainer db = start(() -> new PostgreSQLContainer(DockerImageName.parse(HARBOR + "postgres:17").asCompatibleSubstituteFor("postgres")));
         String[] env = {"POSTGRES_USER=" + db.getUsername(), "POSTGRES_PASSWORD=" + db.getPassword(), "POSTGRES_DB=" + db.getDatabaseName()};
         String first = password();
-        String other = db.getJdbcUrl().replace("/" + db.getDatabaseName(), "/autre");
+        String other = db.getJdbcUrl().replace("/" + db.getDatabaseName(), "/other");
         try (Connection admin = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword())) {
-            exec(admin, "CREATE DATABASE autre");
-            exec(admin, "CREATE TABLE public.du_superutilisateur(id int)");
-            exec(admin, "INSERT INTO public.du_superutilisateur VALUES (1)");
+            exec(admin, "CREATE DATABASE other");
+            exec(admin, "CREATE TABLE public.du_superuser(id int)");
+            exec(admin, "INSERT INTO public.du_superuser VALUES (1)");
         }
         try (Connection admin = DriverManager.getConnection(other, db.getUsername(), db.getPassword())) {
-            exec(admin, "CREATE TABLE confidentiel(id int)");
-            exec(admin, "INSERT INTO confidentiel VALUES (7)");
+            exec(admin, "CREATE TABLE confidential(id int)");
+            exec(admin, "INSERT INTO confidential VALUES (7)");
         }
         reconcile(db, "postgresql", first, env);
 
@@ -120,8 +121,8 @@ class ManagedDatabaseMigrationAccountContainersTest {
             exec(m, "ALTER TABLE person ADD COLUMN username text");
             exec(m, "INSERT INTO person VALUES (1, 'a', 'b')");
             assertThat(scalar(m, "SELECT count(*) FROM person")).isEqualTo(1);
-            exec(m, "CREATE SCHEMA applicatif");
-            exec(m, "CREATE TABLE applicatif.t(id int)");
+            exec(m, "CREATE SCHEMA application");
+            exec(m, "CREATE TABLE application.t(id int)");
             assertThat(scalar(m, "SELECT count(*) FROM pg_roles WHERE rolname = current_user AND NOT rolsuper AND NOT rolcreaterole"
                     + " AND NOT rolcreatedb AND NOT rolreplication AND NOT rolbypassrls")).isEqualTo(1);
             // Writes: never read-only, unlike graal_ro.
@@ -134,14 +135,14 @@ class ManagedDatabaseMigrationAccountContainersTest {
             assertThatThrownBy(() -> exec(m, "CREATE DATABASE pirate")).isInstanceOf(SQLException.class)
                     .hasMessageContaining("permission denied");
             // Nothing on what the superuser created, even in its own database.
-            assertThatThrownBy(() -> scalar(m, "SELECT count(*) FROM public.du_superutilisateur")).isInstanceOf(SQLException.class)
+            assertThatThrownBy(() -> scalar(m, "SELECT count(*) FROM public.du_superuser")).isInstanceOf(SQLException.class)
                     .hasMessageContaining("permission denied");
             assertThatThrownBy(() -> exec(m, "SELECT pg_read_file('/etc/hostname')")).isInstanceOf(SQLException.class)
                     .hasMessageContaining("permission denied");
         }
         // Outside its database: PUBLIC lets it connect (PostgreSQL's default), it reads nothing there.
         try (Connection m = DriverManager.getConnection(other, "graal_migrate", first)) {
-            assertThatThrownBy(() -> scalar(m, "SELECT count(*) FROM confidentiel")).isInstanceOf(SQLException.class)
+            assertThatThrownBy(() -> scalar(m, "SELECT count(*) FROM confidential")).isInstanceOf(SQLException.class)
                     .hasMessageContaining("permission denied");
             assertThatThrownBy(() -> exec(m, "CREATE TABLE pirate(id int)")).isInstanceOf(SQLException.class)
                     .hasMessageContaining("permission denied");
@@ -160,8 +161,8 @@ class ManagedDatabaseMigrationAccountContainersTest {
         try (Connection m = DriverManager.getConnection(db.getJdbcUrl(), "graal_migrate", second)) {
             assertThat(scalar(m, "SELECT count(*) FROM pg_roles WHERE rolname = current_user AND NOT rolsuper AND NOT rolcreaterole")).isEqualTo(1);
             assertThat(scalar(m, "SELECT count(*) FROM pg_auth_members m JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = current_user"))
-                    .as("aucune appartenance de rôle").isZero();
-            assertThatThrownBy(() -> scalar(m, "SELECT count(*) FROM public.du_superutilisateur")).isInstanceOf(SQLException.class)
+                    .as("no role membership").isZero();
+            assertThatThrownBy(() -> scalar(m, "SELECT count(*) FROM public.du_superuser")).isInstanceOf(SQLException.class)
                     .hasMessageContaining("permission denied");
             // The role setting set by hand is reset too (RESET ALL): the account writes again.
             try (Statement s = m.createStatement(); ResultSet r = s.executeQuery("SHOW default_transaction_read_only")) {
@@ -198,14 +199,14 @@ class ManagedDatabaseMigrationAccountContainersTest {
     private static final String WILDCARD_DATABASE = "my_ql";
 
     @Test
-    @DisplayName("MySQL 8.4 : graal_migrate crée et écrit dans SA base (nommée my_ql : `_` échappé) ; ni utilisateur, ni base, ni mysql.*, ni lecture hors d'elle ; rejoué, il se réaligne")
+    @DisplayName("MySQL 8.4: graal_migrate creates and writes in ITS database (named my_ql: `_` escaped); no user, no database, no mysql.*, no read outside it; replayed, it realigns")
     void mysqlAccount() throws Exception {
         MySQLContainer db = start(() -> (MySQLContainer) mysql().withDatabaseName(WILDCARD_DATABASE));
         mysqlFamily(db, "mysql", "MYSQL", "root", db.getPassword());
     }
 
     @Test
-    @DisplayName("MariaDB 11.4 : graal_migrate crée et écrit dans SA base (nommée my_ql : `_` échappé) ; ni utilisateur, ni base, ni mysql.*, ni lecture hors d'elle ; rejoué, il se réaligne")
+    @DisplayName("MariaDB 11.4: graal_migrate creates and writes in ITS database (named my_ql: `_` escaped); no user, no database, no mysql.*, no read outside it; replayed, it realigns")
     void mariadbAccount() throws Exception {
         MariaDBContainer db = start(() -> (MariaDBContainer) new MariaDBContainer(DockerImageName.parse(HARBOR + "mariadb:11.4").asCompatibleSubstituteFor("mariadb")) {
             @Override
@@ -219,24 +220,24 @@ class ManagedDatabaseMigrationAccountContainersTest {
     private static void mysqlFamily(JdbcDatabaseContainer<?> db, String engine, String prefix, String root, String rootPassword) throws Exception {
         String[] env = {prefix + "_ROOT_PASSWORD=" + rootPassword, prefix + "_DATABASE=" + db.getDatabaseName()};
         String url = db.getJdbcUrl();
-        String other = url.replace("/" + db.getDatabaseName() + "?", "/autre?");
+        String other = url.replace("/" + db.getDatabaseName() + "?", "/other?");
         String witness = password();
         try (Connection admin = DriverManager.getConnection(url, root, rootPassword)) {
-            exec(admin, "CREATE DATABASE autre");
-            exec(admin, "CREATE TABLE autre.confidentiel(id int)");
-            exec(admin, "INSERT INTO autre.confidentiel VALUES (7)");
+            exec(admin, "CREATE DATABASE other");
+            exec(admin, "CREATE TABLE other.confidential(id int)");
+            exec(admin, "INSERT INTO other.confidential VALUES (7)");
             // Witness: graal_ro as the init of BEFORE the escape created it — the UNESCAPED grant on `my_ql` reaches mysql.*
             // (the test is not vacuous), and the accounts container re-aligns it (review of 2026-11-12).
             exec(admin, "CREATE USER 'graal_ro'@'%' IDENTIFIED BY '" + witness + "'");
             exec(admin, "GRANT SELECT ON `" + db.getDatabaseName() + "`.* TO 'graal_ro'@'%'");
         }
         try (Connection t = DriverManager.getConnection(url, "graal_ro", witness)) {
-            assertThat(scalar(t, "SELECT count(*) FROM mysql.user")).as("témoin : le joker `_` atteint mysql.*").isPositive();
+            assertThat(scalar(t, "SELECT count(*) FROM mysql.user")).as("control: the `_` wildcard reaches mysql.*").isPositive();
         }
         String first = password();
         reconcile(db, engine, first, env);
         try (Connection t = DriverManager.getConnection(url, "graal_ro", witness)) {
-            assertThatThrownBy(() -> scalar(t, "SELECT count(*) FROM mysql.user")).as("graal_ro réaligné").isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> scalar(t, "SELECT count(*) FROM mysql.user")).as("graal_ro realigned").isInstanceOf(SQLException.class);
         }
         try (Connection m = DriverManager.getConnection(url, "graal_migrate", first)) {
             exec(m, "CREATE TABLE databasechangelog(id varchar(255), author varchar(255))");
@@ -249,7 +250,7 @@ class ManagedDatabaseMigrationAccountContainersTest {
             assertThatThrownBy(() -> exec(m, "CREATE DATABASE pirate")).isInstanceOf(SQLException.class);
             // `my_ql` escaped: neither `mysql` (the grant tables) nor `myXql` match the grant.
             assertThatThrownBy(() -> exec(m, "CREATE DATABASE myXql")).isInstanceOf(SQLException.class);
-            assertThatThrownBy(() -> scalar(m, "SELECT count(*) FROM autre.confidentiel")).isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> scalar(m, "SELECT count(*) FROM other.confidential")).isInstanceOf(SQLException.class);
             assertThatThrownBy(() -> scalar(m, "SELECT count(*) FROM mysql.user")).isInstanceOf(SQLException.class);
             assertThatThrownBy(() -> exec(m, "UPDATE mysql.user SET Super_priv = 'Y' WHERE User = 'graal_migrate'")).isInstanceOf(SQLException.class);
             assertThatThrownBy(() -> exec(m, "GRANT SELECT ON `" + db.getDatabaseName() + "`.person TO 'root'@'%'")).isInstanceOf(SQLException.class);
@@ -258,7 +259,7 @@ class ManagedDatabaseMigrationAccountContainersTest {
 
         // Replayed: the password is re-aligned (the old one refused), a grant set by hand taken back, the rights kept.
         try (Connection admin = DriverManager.getConnection(url, root, rootPassword)) {
-            exec(admin, "GRANT SELECT ON autre.* TO 'graal_migrate'@'%'");
+            exec(admin, "GRANT SELECT ON other.* TO 'graal_migrate'@'%'");
         }
         String second = password();
         reconcile(db, engine, second, env);
@@ -266,7 +267,7 @@ class ManagedDatabaseMigrationAccountContainersTest {
         try (Connection m = DriverManager.getConnection(url, "graal_migrate", second)) {
             exec(m, "INSERT INTO person VALUES (2, 'c', 'd')");
             assertThat(scalar(m, "SELECT count(*) FROM person")).isEqualTo(2);
-            assertThatThrownBy(() -> scalar(m, "SELECT count(*) FROM autre.confidentiel")).isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> scalar(m, "SELECT count(*) FROM other.confidential")).isInstanceOf(SQLException.class);
         }
         // graal_ro still reads ITS database (the realignment keeps its SELECT there).
         try (Connection t = DriverManager.getConnection(url, "graal_ro", witness)) {

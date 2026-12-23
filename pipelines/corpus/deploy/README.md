@@ -1,79 +1,79 @@
-# Déployer le pipeline corpus
+# Deploying the corpus pipeline
 
-Ce répertoire contient des gabarits à instancier : cinq jobs et deux workflows. Rien n'y est
-applicable tel quel ; tous les identifiants et secrets sont des marqueurs `<...>`.
+This directory contains templates to instantiate: five jobs and two workflows. Nothing in it is
+applicable as is; all identifiers and secrets are `<...>` placeholders.
 
 ## Jobs (`jobs/*.json`)
 
-Type `dlt`, un job par étape (`extract`, `clean`, `load`, `acl-refresh`, `verify`), module
-`graal_corpus.<étape>`, `project_dir` `pipelines/corpus`, `python_path` `pipelines/corpus/src` (les deux
-se lisent depuis la racine du dépôt, pas l'un depuis l'autre). À remplacer :
+Type `dlt`, one job per stage (`extract`, `clean`, `load`, `acl-refresh`, `verify`), module
+`graal_corpus.<step>`, `project_dir` `pipelines/corpus`, `python_path` `pipelines/corpus/src` (both
+are read from the repository root, not one from the other). To replace:
 
-- `repository` : URL, révision et identifiants du dépôt cloné par l'init-container ;
-- `connections` : l'`id` d'une connexion `http` du projet vers l'hôte du dépôt git (`base_url`
-  `https://<hôte>`) : c'est elle qui ouvre la sortie réseau du clone ; pour `extract` avec SharePoint, aussi une connexion
-  `http` sans authentification vers `https://<tenant>.sharepoint.com`, où Graph redirige les téléchargements (à retirer sans
-  SharePoint) ;
-- `docker_image` : l'image `runtime-images/corpus`, par son empreinte ou l'étiquette de la CI ;
-- les `connection_id` des liaisons.
+- `repository`: URL, revision and credentials of the repository cloned by the init container;
+- `connections`: the `id` of an `http` connection of the project to the git repository host (`base_url`
+  `https://<host>`): it is what opens network egress for the clone; for `extract` with SharePoint, also an
+  unauthenticated `http` connection to `https://<tenant>.sharepoint.com`, where Graph redirects downloads (to be removed without
+  SharePoint);
+- `docker_image`: the `runtime-images/corpus` image, by its digest or the CI tag;
+- the `connection_id` of the bindings.
 
-Liaisons (préfixes à respecter, ou à changer par `CORPUS_PREFIX_*`) :
+Bindings (prefixes to respect, or to change through `CORPUS_PREFIX_*`):
 
-| Étape | Liaisons |
+| Stage | Bindings |
 |---|---|
-| extract | `CONFLUENCE` et/ou `GRAPH` (type `http`, rôle `source`), `STORE` (type `s3`, rôle `destination`) |
+| extract | `CONFLUENCE` and/or `GRAPH` (type `http`, role `source`), `STORE` (type `s3`, role `destination`) |
 | clean | `STORE` |
-| load, verify | `STORE`, `ECPHORIA` (magasin Ecphoria) |
-| acl-refresh | `CONFLUENCE` et/ou `GRAPH`, `STORE`, `ECPHORIA` |
+| load, verify | `STORE`, `ECPHORIA` (Ecphoria data store) |
+| acl-refresh | `CONFLUENCE` and/or `GRAPH`, `STORE`, `ECPHORIA` |
 
-Supprimez les liaisons des sources que vous n'utilisez pas.
+Delete the bindings of the sources you do not use.
 
-La liaison `ECPHORIA` désigne la connexion de type `ecphoria` que la plateforme crée dans le projet pour
-un magasin géré de moteur `ecphoria` (ADR 0109 étendue ; l'`id` de cette connexion remplace
-`<ID_CONNEXION_DU_MAGASIN_ECPHORIA>`). Elle fournit `ECPHORIA_BASE_URL`, `ECPHORIA_API_KEY`,
-`ECPHORIA_TENANT` (`default`) et, seulement si l'adresse du magasin est en https, `ECPHORIA_SSLROOTCERT`
-(le magasin sert du http clair aujourd'hui : la variable est alors absente). Le **rôle** de la liaison
-est le mode d'accès :
+The `ECPHORIA` binding designates the connection of type `ecphoria` that the platform creates in the project for
+a managed data store of engine `ecphoria` (ADR 0109 extended; the `id` of this connection replaces
+`<ECPHORIA_STORE_CONNECTION_ID>`). It provides `ECPHORIA_BASE_URL`, `ECPHORIA_API_KEY`,
+`ECPHORIA_TENANT` (`default`) and, only if the store address is https, `ECPHORIA_SSLROOTCERT`
+(the store serves plain http today: the variable is then absent). The binding **role**
+is the access mode:
 
-| Étape | Rôle | Clé remise | Droit exigé de l'identité du job |
+| Stage | Role | Key delivered | Permission required of the job identity |
 |---|---|---|---|
-| load, acl-refresh, verify | `destination` | clé d'écriture (`write-api-key`) | `/datastore/edit` sur le magasin |
+| load, acl-refresh, verify | `destination` | write key (`write-api-key`) | `/datastore/edit` on the data store |
 
-`verify` exige la clé d'écriture : les comptes de `GET /documents/stats` (`documents`, `restricted`) ne sont entiers
-que pour les clés d'écriture, de service et d'administration, une clé de lecture seule ne voit que les documents non
-restreints. Avec le rôle `source`, `verify` s'arrête en erreur de configuration (code 2) plutôt que de déclarer un écart
-qui n'existe pas.
+`verify` requires the write key: the counts of `GET /documents/stats` (`documents`, `restricted`) are only complete
+for write, service and administration keys, a read-only key only sees unrestricted
+documents. With the `source` role, `verify` stops with a configuration error (code 2) rather than declaring a gap
+that does not exist.
 
-La clé d'administration n'est jamais liable à un job. La clé arrive par le Secret du run, jamais en
-clair dans le Job. La NetworkPolicy du magasin admet déjà les pods des runs du locataire. Le magasin
-doit être du même projet que le job (une connexion d'un autre projet est refusée), déployé, et son
-image épinglée par l'exploitant (sans image, sa création répond 501). Cette liaison a tourné sur un cluster
-le 2026-12-13 ; les gabarits eux-mêmes sont validés contre le contrat, pas encore lancés tels quels.
+The administration key can never be bound to a job. The key arrives through the run's Secret, never in
+clear text in the Job. The store's NetworkPolicy already admits the tenant's run pods. The store
+must be in the same project as the job (a connection from another project is refused), deployed, and its
+image pinned by the operator (without an image, its creation answers 501). This binding ran on a cluster
+on 2026-12-13; the templates themselves are validated against the contract, not yet launched as is.
 
-Le jeton OAuth d'une liaison n'est pas renouvelé pendant un run : `extract` s'arrête de lui-même
-(`CORPUS_MAX_RUNTIME_MINUTES`, ou l'expiration du jeton) et reprend au run suivant. Le délai du job
-(`timeout_seconds`) doit rester supérieur à cette durée.
+The OAuth token of a binding is not renewed during a run: `extract` stops on its own
+(`CORPUS_MAX_RUNTIME_MINUTES`, or token expiry) and resumes on the next run. The job timeout
+(`timeout_seconds`) must remain longer than this duration.
 
 ## Workflows (`workflows/*.json`)
 
-- `corpus-sync` : chaque nuit, extract, clean, load de chaque conteneur (`for_each` sur l'entrée
-  `containers`, quatre en parallèle), puis `verify`. Les étapes suivantes tournent même si une
-  précédente a échoué (`trigger_rule: all_done`), car chaque étape est reprenable.
-- `corpus-acl-refresh` : toutes les heures, relit les permissions et corrige les ACL.
+- `corpus-sync`: every night, extract, clean, load of each container (`for_each` on the
+  `containers` input, four in parallel), then `verify`. The following steps run even if a
+  previous one failed (`trigger_rule: all_done`), because each stage is resumable.
+- `corpus-acl-refresh`: every hour, re-reads the permissions and fixes the ACLs.
 
-Une planification cron exige `infrastructure_id` : remplacez `<ID_INFRASTRUCTURE>`. Remplacez aussi les
-`ref` `<ID_JOB_...>` par les identifiants des jobs créés.
+A cron schedule requires `infrastructure_id`: replace `<ID_INFRASTRUCTURE>`. Also replace the
+`ref` `<ID_JOB_...>` with the identifiers of the jobs created.
 
-L'entrée `containers` est une liste de `<source>/<conteneur>` (`confluence/ENG`,
-`sharepoint/<siteId>/<driveId>`). On l'obtient avec :
+The `containers` input is a list of `<source>/<container>` (`confluence/ENG`,
+`sharepoint/<siteId>/<driveId>`). It is obtained with:
 
 ```sh
 python -m graal_corpus.containers target=confluence
 python -m graal_corpus.containers target=sharepoint site=<siteId>
 ```
 
-Les deux workflows se chevauchent parfois : le verrou de conteneur fait attendre ou sauter l'un des deux
-(code 75), sans corrompre le manifeste.
+The two workflows sometimes overlap: the container lock makes one of them wait or skip
+(code 75), without corrupting the manifest.
 
-Les gabarits sont validés contre `backend/protocol/src/main/resources/merged.yaml` par
+The templates are validated against `backend/protocol/src/main/resources/merged.yaml` by
 `tests/test_deploy_payloads.py`.

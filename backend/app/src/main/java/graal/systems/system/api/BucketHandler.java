@@ -59,7 +59,7 @@ public class BucketHandler {
                                 .flatMap(bucket -> {
                                     return this.bucketManagerInputPort.createBucket(tenant, bucket);
                                 })
-                                // ADR 0108 : la connexion du bucket géré dans son projet.
+                                // ADR 0108: the connection of the managed bucket in its project.
                                 .flatMap(m -> this.managedConnections.ensure(tenant, m))
                                 .flatMap(m -> ServerResponse.created(
                                                 request
@@ -179,9 +179,9 @@ public class BucketHandler {
                                                                     return blob;
                                                                 })
                                                 )
-                                                // `uploadFile` rend un Mono<Void> : un `flatMap` ne s'exécutait jamais, et le
-                                                // `switchIfEmpty` ci-dessous répondait 404 BUCKET_NOT_FOUND à un dépôt RÉUSSI
-                                                // (dev, 2026-10-25, « Nouveau dossier » de la console).
+                                                // `uploadFile` returns a Mono<Void>: a `flatMap` never executed, and the
+                                                // `switchIfEmpty` below answered 404 BUCKET_NOT_FOUND to a SUCCESSFUL upload
+                                                // (dev, 2026-10-25, the console's "New folder").
                                                 .then(ServerResponse.created(request.uriBuilder().build())
                                                         .build())
                                 )
@@ -200,7 +200,7 @@ public class BucketHandler {
                 .flatMap(tenant ->
                         this.bucketManagerInputPort.findBucketByBucketId(tenant, bucketId)
                                 .flatMap(bucket ->
-                                        // `Range: bytes=…` (2026-10-30) : 206 / 416, mêmes droits — le bucket vient d'être lu sous /bucket/read.
+                                        // `Range: bytes=…` (2026-10-30): 206 / 416, same permissions — the bucket has just been read under /bucket/read.
                                         this.bucketManagerInputPort.downloadFile(tenant, bucket, path, range)
                                                 .flatMap(m -> BlobDownloadResponses.toResponse(m, BlobMetadata::getKey))
                                                 .switchIfEmpty(ServerResponse.status(HttpStatus.NOT_FOUND)
@@ -221,7 +221,7 @@ public class BucketHandler {
                 .flatMap(tenant ->
                         this.bucketManagerInputPort.findBucketByBucketId(tenant, bucketId)
                                 .flatMap(bucket ->
-                                        // Mono<Void>, comme `uploadFile` : `then`, sinon 404 après une suppression réussie.
+                                        // Mono<Void>, like `uploadFile`: `then`, otherwise 404 after a successful deletion.
                                         this.bucketManagerInputPort.deleteFiles(tenant, bucket, paths)
                                                 .then(ServerResponse.accepted().build()))
                                 .switchIfEmpty(ServerResponse.status(HttpStatus.NOT_FOUND)

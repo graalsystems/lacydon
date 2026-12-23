@@ -19,7 +19,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** ADR 0089 : le plafond CPU du namespace des runs, lu sur ses ResourceQuota ({@link RunNamespaceQuotas#of}). */
+/** ADR 0089: the CPU cap of the run namespace, read from its ResourceQuota ({@link RunNamespaceQuotas#of}). */
 class RunNamespaceQuotasTest {
 
     static ResourceQuota quota(Map<String, String> hard, Map<String, String> used) {
@@ -32,7 +32,7 @@ class RunNamespaceQuotasTest {
     }
 
     @Test
-    @DisplayName("la clé CPU la plus stricte, le plus petit des quotas ; l'alloué courant de cette clé")
+    @DisplayName("the strictest CPU key, the smallest of the quotas; the current allocation of that key")
     void strictestCpuCeiling() {
         RunNamespaceQuota q = RunNamespaceQuotas.of("graal-run", List.of(
                 quota(Map.of("limits.cpu", "64", "requests.cpu", "48", "limits.memory", "256Gi"), Map.of("limits.cpu", "10", "requests.cpu", "7500m")),
@@ -44,7 +44,7 @@ class RunNamespaceQuotasTest {
     }
 
     @Test
-    @DisplayName("aucun quota CPU : absent, plafond inconnu (null)")
+    @DisplayName("no CPU quota: absent, ceiling unknown (null)")
     void noCpuQuota() {
         RunNamespaceQuota q = RunNamespaceQuotas.of("graal-run", List.of(quota(Map.of("pods", "100"), Map.of())));
         assertThat(q.status()).isEqualTo(RunNamespaceQuota.ABSENT);

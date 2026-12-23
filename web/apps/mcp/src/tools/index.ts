@@ -5,21 +5,21 @@ import { writeTools as plainWriteTools } from './write.ts';
 import type { ToolDefinition } from './types.ts';
 
 /**
- * Le catalogue d'outils du serveur MCP graal (ADR 0022, qui remplace le compte de l'ADR 0012 ;
- * l'ADR 0026 en a retiré `search`, remplacé par `list_audit_actions`).
+ * The tool catalog of the graal MCP server (ADR 0022, which replaces the count of ADR 0012;
+ * ADR 0026 removed `search` from it, replaced by `list_audit_actions`).
  *
- * Les chiffres sont tranchés ici et nulle part ailleurs : `test/contract.test.ts` les vérifie, et
- * chaque outil s'adosse à une opération réelle du contrat que le backend sert (pas une opération
- * du repli 501).
+ * The figures are decided here and nowhere else: `test/contract.test.ts` checks them, and
+ * each tool is backed by a real contract operation that the backend serves (not an operation
+ * of the 501 fallback).
  *
- * Les outils destructifs (`destructive: true` : arrêter un run, supprimer un espace de travail ou
- * des fichiers) font partie du catalogue mais ne sont **enregistrés** que si l'exploitant pose
- * `GRAAL_MCP_ALLOW_DESTRUCTIVE=1` (`src/server.ts`). Par défaut, un agent ne détruit rien.
+ * The destructive tools (`destructive: true`: stopping a run, deleting a workspace or
+ * files) are part of the catalog but are only **registered** if the operator sets
+ * `GRAAL_MCP_ALLOW_DESTRUCTIVE=1` (`src/server.ts`). By default, an agent destroys nothing.
  *
- * Chaque outil passe par `governed` (ADR 0080 §6) : un 202 `approval_required` de graal-api devient
- * un résultat `pending_approval`, et chaque écriture accepte `approval_id` pour rejouer l'action
- * validée. L'ADR 0080 §7 ajoute les outils de la passerelle LLM, du RAG, des assistants, de la
- * dérive, de la gouvernance et `run_agent` (agents intégrés, `src/agents/`).
+ * Each tool goes through `governed` (ADR 0080 §6): a 202 `approval_required` from graal-api becomes
+ * a `pending_approval` result, and each write accepts `approval_id` to replay the approved
+ * action. ADR 0080 §7 adds the tools of the LLM gateway, RAG, assistants,
+ * drift, governance and `run_agent` (built-in agents, `src/agents/`).
  */
 const readTools = plainReadTools.map(governed);
 const writeTools = plainWriteTools.map(governed);
@@ -30,28 +30,28 @@ export const READ_TOOL_COUNT = readTools.length;
 export const WRITE_TOOL_COUNT = writeTools.length;
 export const DESTRUCTIVE_TOOL_COUNT = writeTools.filter((tool) => tool.destructive).length;
 export const TOOL_COUNT = TOOLS.length;
-/** Ce qu'un serveur sans `GRAAL_MCP_ALLOW_DESTRUCTIVE=1` enregistre. */
+/** What a server without `GRAAL_MCP_ALLOW_DESTRUCTIVE=1` registers. */
 export const DEFAULT_TOOL_COUNT = TOOL_COUNT - DESTRUCTIVE_TOOL_COUNT;
 
-/** Les outils qu'une session enregistre, selon l'option de l'exploitant. */
+/** The tools a session registers, according to the operator's option. */
 export function exposedTools(allowDestructive: boolean, profile?: McpProfile): ToolDefinition[] {
   if (profile === 'read') return TOOLS.filter((tool) => tool.readOnly && !tool.destructive);
   return allowDestructive ? TOOLS : TOOLS.filter((tool) => !tool.destructive);
 }
 
 /**
- * Profil d'une session, choisi par l'appelant avec `?profile=read` sur l'URL du serveur : les seuls outils de
- * lecture, aucun outil d'écriture ni destructif, même si l'exploitant a ouvert les destructifs. Il ne fait
- * que RESTREINDRE (jamais d'outil de plus que le serveur n'en expose) ; les droits restent ceux du jeton. C'est
- * la porte des clients qui ne doivent rien écrire, par exemple un assistant d'Agentic Platform (DA1).
+ * Profile of a session, chosen by the caller with `?profile=read` on the server URL: only the read
+ * tools, no write or destructive tool, even if the operator has opened the destructive ones. It only
+ * RESTRICTS (never one tool more than the server exposes); permissions remain those of the token. It is
+ * the door for clients that must write nothing, for example an Agentic Platform assistant (DA1).
  */
 export type McpProfile = 'read';
 
-/** `undefined` quand le paramètre est absent ; lève sur une valeur inconnue (refusée, jamais ignorée). */
+/** `undefined` when the parameter is absent; throws on an unknown value (refused, never ignored). */
 export function parseProfile(value: string | null): McpProfile | undefined {
   if (value === null || value === '') return undefined;
   if (value === 'read') return 'read';
-  throw new RangeError(`Profil inconnu « ${value.slice(0, 32)} » : seul \`read\` existe.`);
+  throw new RangeError(`Unknown profile "${value.slice(0, 32)}": only \`read\` exists.`);
 }
 
 export { readTools, writeTools };

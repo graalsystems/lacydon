@@ -21,9 +21,9 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0121 : {@code graal.iam.scim.enabled=false} — l'administration ET le serveur SCIM public répondent 501
- * {@code feature_disabled} (le repli du contrat), jamais 404 ni 401 : « ça existe et c'est éteint ». La ligne de
- * {@code flags/drapeaux.tsv} le mesure pour l'administration ; ce test, pour la route publique, sans jeton.
+ * ADR 0121: {@code graal.iam.scim.enabled=false} — the administration AND the public SCIM server answer 501
+ * {@code feature_disabled} (the contract fallback), never 404 nor 401: "it exists and it is off". The line of
+ * {@code flags/flags.tsv} measures it for the administration; this test, for the public route, without token.
  */
 class ScimCutContextTest extends FullContextTest {
 
@@ -38,7 +38,7 @@ class ScimCutContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("coupé : 501 feature_disabled sur l'administration et sur le serveur SCIM, avec ou sans jeton")
+    @DisplayName("off: 501 feature_disabled on the administration and on the SCIM server, with or without a token")
     void cutIs501() {
         EntityExchangeResult<String> admin = this.client.get().uri("/api/v1/scim/configuration").accept(MediaType.APPLICATION_JSON)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
@@ -53,7 +53,7 @@ class ScimCutContextTest extends FullContextTest {
                 spec = spec.header(HttpHeaders.AUTHORIZATION, authorization);
             }
             EntityExchangeResult<String> server = spec.exchange().expectBody(String.class).returnResult();
-            assertThat(server.getStatus().value()).as("%s : %s", authorization, server.getResponseBody()).isEqualTo(501);
+            assertThat(server.getStatus().value()).as("%s: %s", authorization, server.getResponseBody()).isEqualTo(501);
             assertThat(server.getResponseBody()).contains("feature_disabled");
         }
         EntityExchangeResult<String> post = this.client.post().uri("/api/v1/scim/v2/" + FullContext.TENANT_A + "/Users")

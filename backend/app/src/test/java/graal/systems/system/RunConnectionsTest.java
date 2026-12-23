@@ -20,7 +20,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Lot L1 (ADR 0083 §2, 2026-10-21) : ce qu'une connexion citée par un job demande à la NetworkPolicy du run. */
+/** Lot L1 (ADR 0083 §2, 2026-10-21): what a connection cited by a job asks of the run's NetworkPolicy. */
 class RunConnectionsTest {
 
     private static DataConnection db(String id, String host, int port) {
@@ -45,14 +45,14 @@ class RunConnectionsTest {
     }
 
     @Test
-    @DisplayName("un id qui n'est pas une connexion du projet : 400 RUN_CONNECTION_INVALID, nommé")
+    @DisplayName("an id that is not a connection of the project: explicit 400 RUN_CONNECTION_INVALID")
     void unknownConnectionIsRefused() {
-        assertThatThrownBy(() -> RunConnections.select(List.of("autre"), List.of(db("pg", "h", 5432)), "p1"))
-                .satisfies(e -> assertCode(e, "RUN_CONNECTION_INVALID")).hasMessageContaining("autre");
+        assertThatThrownBy(() -> RunConnections.select(List.of("other"), List.of(db("pg", "h", 5432)), "p1"))
+                .satisfies(e -> assertCode(e, "RUN_CONNECTION_INVALID")).hasMessageContaining("other");
     }
 
     @Test
-    @DisplayName("ADR 0114, K2 (PR 3) : une identité désignée NON projetée (introuvable, autre projet, source K3) — 400 RUN_CONNECTION_INVALID nommé ; projetée — servie")
+    @DisplayName("ADR 0114, K2 (PR 3): a designated identity NOT projected (not found, other project, source K3) — explicit 400 RUN_CONNECTION_INVALID; projected — served")
     void aConnectionThatDesignatesAKerberosIdentityIsServedOnlyProjected() {
         DataConnection hdfs = new DataConnection();
         hdfs.setId("lac");
@@ -81,7 +81,7 @@ class RunConnectionsTest {
     }
 
     @Test
-    @DisplayName("ADR 0114, K2 (PR 3) : une identité par run — deux identités → 400 ; mélange explicite / implicite → 400 « convert » ; à l'écriture du job comme au lancement")
+    @DisplayName("ADR 0114, K2 (PR 3): one identity per run — two identities → 400; explicit / implicit mix → 400 “convert”; on job write as on launch")
     void oneKerberosIdentityPerRun() {
         DataConnection a = project(hdfs("a"), "i-1");
         DataConnection b = project(hdfs("b"), "i-2");
@@ -99,12 +99,12 @@ class RunConnectionsTest {
                     .satisfies(e -> assertCode(e, "RUN_CONNECTION_INVALID")).hasMessageContaining("convert [" + implicit.getId() + "]");
         }
         assertThat(RunConnections.select(List.of("a", "same", "plain"), List.of(a, same, plain), "p1")).containsExactly(a, same, plain);
-        assertThat(RunConnections.select(List.of("legacy", "managed"), List.of(legacy, managed), "p1")).as("implicites : refus au lancement, inchangé")
+        assertThat(RunConnections.select(List.of("legacy", "managed"), List.of(legacy, managed), "p1")).as("implicit ones: refusal at launch, unchanged")
                 .hasSize(2);
     }
 
     @Test
-    @DisplayName("ADR 0114, K2 (PR 3) : les KDC du realm DÉCLARÉ d'une identité vont à realmKdcs (politique de destination), pas aux hôtes ordinaires")
+    @DisplayName("ADR 0114, K2 (PR 3): the KDCs of the DECLARED realm of an identity go to realmKdcs (destination policy), not to the ordinary hosts")
     void declaredRealmKdcsAreApart() {
         RunConnections.Destinations d = RunConnections.of(List.of(project(hdfs("a"), "i-1")));
         assertThat(d.realmKdcs()).containsExactly("dc1.ad.acme.fr:88", "10.20.0.5:88");
@@ -122,28 +122,28 @@ class RunConnectionsTest {
     }
 
     @Test
-    @DisplayName("plus de 16 connexions : refusé")
+    @DisplayName("more than 16 connections: refused")
     void tooManyConnectionsAreRefused() {
         List<String> ids = java.util.stream.IntStream.range(0, RunConnections.MAX + 1).mapToObj(i -> "c" + i).toList();
         assertThatThrownBy(() -> RunConnections.select(ids, List.of(), "p1")).satisfies(e -> assertCode(e, "RUN_CONNECTION_INVALID"));
     }
 
     @Test
-    @DisplayName("hôte <svc>.<ns>.svc : une règle namespace + port, jamais un /32 ; hôte externe : reste hôte:port")
+    @DisplayName("host <svc>.<ns>.svc: a namespace + port rule, never a /32; external host: stays host:port")
     void clusterHostBecomesANamespaceRule() {
         RunConnections.Destinations d = RunConnections.of(List.of(
                 db("pg", "insights-pg.client360.svc.cluster.local", 5432),
                 db("ext", "10.0.0.5", 5432),
-                db("court", "pg.autre.svc", 6432)));
-        assertThat(d.clusterPorts()).containsExactlyInAnyOrder("client360:5432", "autre:6432");
+                db("court", "pg.other.svc", 6432)));
+        assertThat(d.clusterPorts()).containsExactlyInAnyOrder("client360:5432", "other:6432");
         assertThat(d.hostPorts()).containsExactly("10.0.0.5:5432");
         assertThat(d.fqdns()).isEmpty();
         assertThat(RunConnections.namespaceRules(d.clusterPorts(), List.of("graal-run"))).extracting(r -> r.get("namespace") + "=" + r.get("ports"))
-                .containsExactly("autre=[6432]", "client360=[5432]");
+                .containsExactly("client360=[5432]", "other=[6432]");
     }
 
     @Test
-    @DisplayName("entrepôt géré dw-<sig>.graal-c360.svc:5432 : le run ouvre graal-c360:5432 (et rien d'autre)")
+    @DisplayName("managed warehouse dw-<sig>.graal-c360.svc:5432: the run opens graal-c360:5432 (and nothing else)")
     void managedWarehouseHostOpensItsNamespacePort() {
         RunConnections.Destinations d = RunConnections.of(List.of(db("dw", "dw-0123456789abcdef.graal-c360.svc", 5432)));
         assertThat(d.clusterPorts()).containsExactly("graal-c360:5432");
@@ -153,7 +153,7 @@ class RunConnectionsTest {
     }
 
     @Test
-    @DisplayName("hdfs kerbérisé (ADR 0105, H1) : namenode (WebHDFS, RPC), datanodes déclarés (9864, 9866) et KDC (88 par défaut)")
+    @DisplayName("kerberized hdfs (ADR 0105, H1): namenode (WebHDFS, RPC), declared datanodes (9864, 9866) and KDC (88 by default)")
     void kerberizedHdfsOpensDatanodesAndKdcs() {
         DataConnection hdfs = new DataConnection();
         hdfs.setId("datalake");
@@ -171,7 +171,7 @@ class RunConnectionsTest {
     }
 
     @Test
-    @DisplayName("un run n'ouvre pas kube-*, la plateforme, l'ingress ni graal-run par une connexion")
+    @DisplayName("a run does not open kube-*, the platform, the ingress or graal-run through a connection")
     void systemNamespacesAreRefused() {
         for (String namespace : List.of("kube-system", "graal", "graal-run")) {
             assertThatThrownBy(() -> RunConnections.namespaceRules(Set.of(namespace + ":5432"), List.of("graal", "graal-run")))
@@ -180,17 +180,17 @@ class RunConnectionsTest {
     }
 
     @Test
-    @DisplayName("connexion http : son FQDN exact (443) ; ni IP, ni joker, ni http clair, ni autre port")
+    @DisplayName("http connection: its exact FQDN (443); no IP, no wildcard, no plain http, no other port")
     void httpConnectionBecomesAnExactFqdn() {
-        assertThat(RunConnections.of(List.of(http("api", "https://API.Exemple.fr/v1"))).fqdns()).containsExactly("api.exemple.fr");
-        assertThat(RunConnections.of(List.of(http("api", "https://api.exemple.fr:443"))).fqdns()).containsExactly("api.exemple.fr");
-        for (String url : List.of("https://10.1.2.3/v1", "http://api.exemple.fr", "https://api.exemple.fr:8443", "https://*.exemple.fr", "https://localhost")) {
+        assertThat(RunConnections.of(List.of(http("api", "https://API.Example.fr/v1"))).fqdns()).containsExactly("api.example.fr");
+        assertThat(RunConnections.of(List.of(http("api", "https://api.example.fr:443"))).fqdns()).containsExactly("api.example.fr");
+        for (String url : List.of("https://10.1.2.3/v1", "http://api.example.fr", "https://api.example.fr:8443", "https://*.example.fr", "https://localhost")) {
             assertThatThrownBy(() -> RunConnections.of(List.of(http("api", url)))).as(url).satisfies(e -> assertCode(e, "RUN_CONNECTION_INVALID"));
         }
     }
 
     @Test
-    @DisplayName("ADR 0112 : le point de jeton d'un mode OAuth s'ouvre comme base_url — FQDN exact en 443, ou règle de service")
+    @DisplayName("ADR 0112: the token endpoint of an OAuth mode opens like base_url — exact FQDN on 443, or a service rule")
     void oauthTokenEndpointIsOpened() {
         DataConnection graph = http("graph", "https://graph.microsoft.com");
         graph.setAuthType(DataConnection.OAUTH2_CLIENT_CREDENTIALS);
@@ -212,7 +212,7 @@ class RunConnectionsTest {
             bad.setTokenUrl(url);
             assertThatThrownBy(() -> RunConnections.of(List.of(bad))).as(url).satisfies(e -> assertCode(e, "RUN_CONNECTION_INVALID"));
         }
-        // Sans mode OAuth, token_url (qu'une connexion validée n'a pas) n'ouvre rien.
+        // Without OAuth mode, token_url (which a validated connection does not have) opens nothing.
         DataConnection bearer = http("b", "https://graph.microsoft.com");
         bearer.setAuthType("bearer");
         bearer.setTokenUrl("https://login.microsoftonline.com/t");
@@ -220,9 +220,9 @@ class RunConnectionsTest {
     }
 
     @Test
-    @DisplayName("sans Cilium, une connexion http : 501 feature_disabled run-egress/fqdn ; une base : rien")
+    @DisplayName("without Cilium, an http connection: 501 feature_disabled run-egress/fqdn; a database: nothing")
     void httpWithoutCiliumIs501() {
-        List<DataConnection> withHttp = List.of(db("pg", "h", 5432), http("api", "https://api.exemple.fr"));
+        List<DataConnection> withHttp = List.of(db("pg", "h", 5432), http("api", "https://api.example.fr"));
         assertThatThrownBy(() -> RunConnections.requireFqdnSupport(withHttp, false))
                 .isInstanceOfSatisfying(FeatureDisabledException.class, e -> assertThat(e.getMessage()).contains(RunConnections.FQDN_FEATURE));
         RunConnections.requireFqdnSupport(withHttp, true);
@@ -230,7 +230,7 @@ class RunConnectionsTest {
     }
 
     @Test
-    @DisplayName("connexion http vers un service du cluster : règle de namespace et port, sans Cilium ni FQDN")
+    @DisplayName("http connection to a cluster service: namespace and port rule, without Cilium or FQDN")
     void httpToAClusterServiceIsANamespaceRule() {
         List<DataConnection> mocks = List.of(http("boond", "http://boondmanager-mock.client360.svc:8000"),
                 http("graph", "https://entra-mock.client360.svc.cluster.local"));
@@ -243,18 +243,18 @@ class RunConnectionsTest {
                 .satisfies(e -> assertCode(e, "RUN_CONNECTION_INVALID"));
     }
     @Test
-    @DisplayName("connexion http épinglée (2026-10-27) : ni FQDN ni Cilium, une entrée nom → adresse sur le port de base_url")
+    @DisplayName("pinned http connection (2026-10-27): neither FQDN nor Cilium, a name → address entry on the port of base_url")
     void pinnedHttpNeedsNoFqdnNorCilium() {
-        DataConnection om = http("om", "https://catalog.shared.operateur.com");
+        DataConnection om = http("om", "https://catalog.shared.operator.com");
         om.setAddress("10.0.240.3");
-        RunConnections.Destinations d = RunConnections.of(List.of(om, http("api", "https://api.exemple.fr")));
-        assertThat(d.pinned()).containsExactly(new RunConnections.Pinned("catalog.shared.operateur.com", "10.0.240.3", 443));
-        assertThat(d.fqdns()).containsExactly("api.exemple.fr");
+        RunConnections.Destinations d = RunConnections.of(List.of(om, http("api", "https://api.example.fr")));
+        assertThat(d.pinned()).containsExactly(new RunConnections.Pinned("catalog.shared.operator.com", "10.0.240.3", 443));
+        assertThat(d.fqdns()).containsExactly("api.example.fr");
         assertThat(d.hostPorts()).isEmpty();
         RunConnections.requireFqdnSupport(List.of(om), false);
-        assertThatThrownBy(() -> RunConnections.requireFqdnSupport(List.of(om, http("api", "https://api.exemple.fr")), false))
+        assertThatThrownBy(() -> RunConnections.requireFqdnSupport(List.of(om, http("api", "https://api.example.fr")), false))
                 .isInstanceOf(FeatureDisabledException.class);
-        DataConnection port = http("p", "http://catalog.shared.operateur.com:8585");
+        DataConnection port = http("p", "http://catalog.shared.operator.com:8585");
         port.setAddress("10.0.240.3");
         assertThat(RunConnections.of(List.of(port)).pinned()).extracting(RunConnections.Pinned::port).containsExactly(8585);
     }

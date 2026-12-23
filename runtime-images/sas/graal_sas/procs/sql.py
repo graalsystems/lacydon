@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PROC SQL, exécuté par DuckDB (MIT) après traduction du dialecte SAS.
+"""PROC SQL, executed by DuckDB (MIT) after translating the SAS dialect.
 
-Traduction (en deux temps) :
-1. sur les jetons : chaînes "…" → '…', littéraux de date, EQ/NE/GT…, CALCULATED, CONTAINS, IS MISSING,
-   valeur manquante « . », modificateurs de colonne (FORMAT=, LABEL=, LENGTH=, INFORMAT=), INTO :var,
-   fonctions SAS (vers des fonctions Python déclarées dans DuckDB, ou un équivalent natif vérifié), et
-   OUTER UNION CORR ;
-2. sur l'arbre (sqlglot, MIT) : tables ``lib.membre`` → tables de la session, comparaisons avec la
-   sémantique SAS de la valeur manquante (le manquant est la plus petite valeur, deux manquants sont
-   égaux, y compris dans les jointures), expressions sans nom → _TEMA001…, et la REFUSION (« remerge »)
-   SAS d'un agrégat avec des colonnes non groupées.
+Translation (in two stages):
+1. on tokens: "…" strings → '…', date literals, EQ/NE/GT…, CALCULATED, CONTAINS, IS MISSING,
+   missing value ".", column modifiers (FORMAT=, LABEL=, LENGTH=, INFORMAT=), INTO :var,
+   SAS functions (to Python functions declared in DuckDB, or a verified native equivalent), and
+   OUTER UNION CORR;
+2. on the tree (sqlglot, MIT): ``lib.member`` tables → session tables, comparisons with the
+   SAS semantics of missing values (missing is the smallest value, two missing values are
+   equal, including in joins), unnamed expressions → _TEMA001…, and the SAS "remerge"
+   of an aggregate with non-grouped columns.
 
-Une fonction, une clause ou une instruction hors liste lève Unsupported : jamais de repli silencieux sur
-le sens que DuckDB donnerait au même mot."""
+A function, clause or statement outside the list raises Unsupported: never a silent fallback to
+the meaning DuckDB would give the same word."""
 
 import math
 import re
@@ -57,9 +57,9 @@ def tokenize(text):
     toks = []
     i = 0
     n = len(text)
-    depth_ctx = []   # [(nom de fonction, nb de virgules)]
+    depth_ctx = []   # [(function name, number of commas)]
     while i < n:
-        # format attendu ? (FORMAT=, INFORMAT=, 2e argument de PUT/INPUT)
+        # expected format? (FORMAT=, INFORMAT=, 2nd argument of PUT/INPUT)
         want_fmt = False
         if len(toks) >= 2 and toks[-1].k == "op" and toks[-1].v == "=" and toks[-2].k == "name" and \
                 toks[-2].up() in ("FORMAT", "INFORMAT"):
@@ -75,7 +75,7 @@ def tokenize(text):
                 continue
         m = TOKEN_RE.match(text, i)
         if not m:
-            raise SasError(f"PROC SQL : caractère inattendu « {text[i]} »")
+            raise SasError(f"PROC SQL: unexpected character '{text[i]}'")
         i = m.end()
         kind = m.lastgroup if m.lastgroup != "suffix" else "str"
         if m.group("ws"):
@@ -113,8 +113,8 @@ def sq(s):
     return "'" + s.replace("'", "''") + "'"
 
 
-# --- signatures des fonctions SAS en SQL ---------------------------------------------------------
-# « R:ARGS » : R = type rendu (N/C) ; ARGS = types attendus (N, C, ? = optionnel derrière, * = répété)
+# --- signatures of SAS functions in SQL ----------------------------------------------------------
+# "R:ARGS": R = return type (N/C); ARGS = expected types (N, C, ? = optional after, * = repeated)
 
 SQL_SIG = {
     "UPCASE": "C:C", "LOWCASE": "C:C", "PROPCASE": "C:C", "STRIP": "C:C", "TRIM": "C:C", "TRIMN": "C:C",
@@ -157,18 +157,18 @@ def _expand_sig(sig, nargs):
     return ret, out
 
 
-# --- traduction sur les jetons -------------------------------------------------------------------
+# --- translation on tokens -----------------------------------------------------------------------
 
 class Translated:
     def __init__(self):
         self.sql = ""
-        self.into = None          # [(noms, séparé par, trimmed)]
-        self.modifiers = {}       # index de colonne du SELECT -> {format, label, length, informat}
-        self.udfs = set()         # (nom SAS, arité, types)
+        self.into = None          # [(names, separated by, trimmed)]
+        self.modifiers = {}       # SELECT column index -> {format, label, length, informat}
+        self.udfs = set()         # (SAS name, arity, types)
 
 
 def _split_args(toks, start):
-    """Les arguments d'un appel dont la parenthèse ouvrante est à ``start`` : [(i0, i1)] et la fin."""
+    """The arguments of a call whose opening parenthesis is at ``start``: [(i0, i1)] and the end."""
     depth = 0
     args = []
     a0 = start + 1
@@ -187,11 +187,11 @@ def _split_args(toks, start):
             args.append((a0, i))
             a0 = i + 1
         i += 1
-    raise SasError("PROC SQL : parenthèse non fermée")
+    raise SasError("PROC SQL: unclosed parenthesis")
 
 
 def translate_tokens(toks, tr, top=True):
-    """Rend le texte DuckDB d'une suite de jetons (récursif sur les appels de fonction)."""
+    """Returns the DuckDB text of a sequence of tokens (recursive over function calls)."""
     out = []
     i = 0
     n = len(toks)
@@ -205,7 +205,7 @@ def translate_tokens(toks, tr, top=True):
             if t.s == "d":
                 v = F._parse_date9(t.v)
                 if V.num_missing(v):
-                    raise SasError(f"Littéral de date invalide '{t.v}'d")
+                    raise SasError(f"Invalid date literal '{t.v}'d")
                 out.append(repr(float(v)))
             elif t.s == "dt":
                 out.append(repr(float(F._parse_datetime(t.v))))
@@ -254,7 +254,7 @@ def translate_tokens(toks, tr, top=True):
                 out.append(v)
             i += 1
             continue
-        # noms
+        # names
         if u in ("EQ", "NE", "GT", "LT", "GE", "LE"):
             out.append({"EQ": "=", "NE": "<>", "GT": ">", "LT": "<", "GE": ">=", "LE": "<="}[u])
             i += 1
@@ -292,7 +292,7 @@ def translate_tokens(toks, tr, top=True):
                 toks[i + 1].v == "=" and select_depth is not None and paren == select_depth:
             val = toks[i + 2] if i + 2 < n else None
             if val is None:
-                raise SasError(f"PROC SQL : {u}= sans valeur")
+                raise SasError(f"PROC SQL: {u}= without a value")
             mods = tr.modifiers.setdefault(col_index, {})
             if u in ("FORMAT", "INFORMAT"):
                 spec = F.parse_spec(val.v)
@@ -310,7 +310,7 @@ def translate_tokens(toks, tr, top=True):
                 out.append("UNION ALL BY NAME")
                 i += 3
                 continue
-            raise Unsupported("OUTER UNION sans CORR")
+            raise Unsupported("OUTER UNION without CORR")
         if u in ("UNION", "EXCEPT", "INTERSECT") and i + 1 < n and toks[i + 1].up() in ("CORR", "CORRESPONDING"):
             raise Unsupported(f"{u} CORR")
         if u in ("UNION", "EXCEPT", "INTERSECT") and i + 1 < n and toks[i + 1].up() == "ALL" and i + 2 < n and \
@@ -328,7 +328,7 @@ def translate_tokens(toks, tr, top=True):
 def _contains(toks, i, out):
     nxt = toks[i + 1] if i + 1 < len(toks) else None
     if nxt is None or nxt.k != "str" or nxt.s:
-        raise Unsupported("CONTAINS avec un opérande non littéral")
+        raise Unsupported("CONTAINS with a non-literal operand")
     pat = nxt.v.rstrip(" ").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     out.append(f"LIKE {sq('%' + pat + '%')} ESCAPE '\\'")
     return i + 2
@@ -349,7 +349,7 @@ def _into(toks, i, tr):
                 rng = toks[i + 2].v
                 i += 3
             else:
-                rng = "*"      # :a1 - (série ouverte, autant de variables que de lignes)
+                rng = "*"      # :a1 - (open series, as many variables as rows)
                 i += 1
         sep = None
         trimmed = None
@@ -357,7 +357,7 @@ def _into(toks, i, tr):
             w = toks[i].up()
             if w == "SEPARATED":
                 if toks[i + 1].up() != "BY":
-                    raise SasError("INTO … SEPARATED BY attendu")
+                    raise SasError("INTO … SEPARATED BY expected")
                 sep = toks[i + 2].v
                 i += 3
                 continue
@@ -383,7 +383,7 @@ def _call(toks, i, out, tr):
         return translate_tokens(ts, tr, top=False)
     if u in ("PUT", "INPUT"):
         if nargs != 2 or not arg_toks[1] or arg_toks[1][0].k not in ("fmt", "str"):
-            raise SasError(f"PROC SQL : {u}(valeur, format.) attendu")
+            raise SasError(f"PROC SQL: {u}(value, format.) expected")
         fmt = arg_toks[1][0].v
         spec = F.parse_spec(fmt)
         if u == "PUT":
@@ -392,7 +392,7 @@ def _call(toks, i, out, tr):
             wrap = "sas_str" if spec.is_char else "sas_num"
         else:
             if not F.known_informat(spec):
-                raise Unsupported(f"L'informat {spec.text()}")
+                raise Unsupported(f"The informat {spec.text()}")
             fn = "sas_inputc" if spec.is_char else "sas_inputn"
             wrap = "sas_str"
         tr.udfs.add((fn, 2, None))
@@ -424,17 +424,17 @@ def _call(toks, i, out, tr):
             out.append(agg)
             return end + 1
         if u in ("AVG", "FREQ", "STDERR"):
-            raise Unsupported(f"La fonction {u} à plusieurs arguments en SQL")
+            raise Unsupported(f"The {u} function with several arguments in SQL")
         fn = f"sas_{u.lower()}_{nargs}"
         tr.udfs.add((u, nargs, "N:" + "N" * nargs))
         out.append(f"{fn}(" + ", ".join(f"sas_num({sub(a)})" for a in arg_toks) + ")")
         return end + 1
     sig = SQL_SIG.get(u)
     if sig is None:
-        raise Unsupported(f"La fonction {u} dans PROC SQL")
+        raise Unsupported(f"The {u} function in PROC SQL")
     ret, types = _expand_sig(sig, nargs)
     if types is None:
-        raise SasError(f"PROC SQL : nombre d'arguments invalide pour {u} ({nargs})")
+        raise SasError(f"PROC SQL: invalid number of arguments for {u} ({nargs})")
     tr.udfs.add((u, nargs, ret + ":" + "".join(types)))
     parts = []
     for a, ty in zip(arg_toks, types):
@@ -455,10 +455,10 @@ def _is_boolean(node):
 
 
 def _booleans_as_numbers(tree):
-    """En SAS, une condition est un NOMBRE (1 vrai, 0 faux) : ``mean(x in (…))``, ``sum(a > b)``,
-    ``(a = b) * 10`` ou ``select a > b as drapeau``. DuckDB la tient pour un BOOLEAN, que ses agrégats et
-    son arithmétique refusent : on la convertit en DOUBLE partout où elle sert de valeur, jamais là où elle
-    sert de condition (WHERE, HAVING, ON, WHEN, opérandes de AND/OR/NOT)."""
+    """In SAS a condition is a NUMBER (1 true, 0 false): ``mean(x in (…))``, ``sum(a > b)``,
+    ``(a = b) * 10`` or ``select a > b as flag``. DuckDB treats it as a BOOLEAN, which its aggregates and
+    arithmetic reject: it is converted to DOUBLE everywhere it is used as a value, never where it
+    is used as a condition (WHERE, HAVING, ON, WHEN, operands of AND/OR/NOT)."""
     from sqlglot import exp
     arith = (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod, exp.Neg, exp.Pow, exp.IntDiv)
 
@@ -479,7 +479,7 @@ def _booleans_as_numbers(tree):
 
     def conv(node):
         if _is_boolean(node) and value_context(node):
-            # une condition SAS n'est jamais manquante : x IN (…) avec x manquant vaut 0, pas NULL
+            # a SAS condition is never missing: x IN (…) with x missing is 0, not NULL
             return exp.Cast(this=exp.Coalesce(this=node.copy(), expressions=[exp.false()]),
                             to=exp.DataType.build("DOUBLE"))
         return node
@@ -487,7 +487,7 @@ def _booleans_as_numbers(tree):
 
 
 def _fixed_arity(f, n):
-    """DuckDB lit l'arité d'une fonction Python dans sa signature : pas de *args."""
+    """DuckDB reads the arity of a Python function from its signature: no *args."""
     table = {
         0: lambda: f(),
         1: lambda a: f(a),
@@ -500,11 +500,11 @@ def _fixed_arity(f, n):
         8: lambda a, b, c, d, e, g, h, i: f(a, b, c, d, e, g, h, i),
     }
     if n not in table:
-        raise Unsupported(f"Un appel de fonction à {n} arguments dans PROC SQL (8 au plus)")
+        raise Unsupported(f"A function call with {n} arguments in PROC SQL (8 at most)")
     return table[n]
 
 
-# --- exécution -------------------------------------------------------------------------------------
+# --- execution -------------------------------------------------------------------------------------
 
 class ProcSql(Proc):
     name = "SQL"
@@ -583,7 +583,7 @@ class ProcSql(Proc):
         ret, args = sig.split(":")
         impl = FN.REGISTRY.get(name)
         if impl is None:
-            raise Unsupported(f"La fonction {name} dans PROC SQL")
+            raise Unsupported(f"The {name} function in PROC SQL")
         fn = impl[0]
 
         def wrapper(*xs):
@@ -632,14 +632,14 @@ class ProcSql(Proc):
                    "UPDATE": self.s_update, "DELETE": self.s_delete, "DROP": self.s_drop, "RESET": self.s_reset,
                    "DESCRIBE": self.s_describe, "VALIDATE": self.s_validate, "ALTER": self.s_alter}.get(k)
         if k in ("CONNECT", "DISCONNECT", "EXECUTE"):
-            raise Unsupported(f"PROC SQL {k} (passage direct à un SGBD)", line)
+            raise Unsupported(f"PROC SQL {k} (DBMS pass-through)", line)
         if k == "RUN":
-            self.log.note("RUN est sans effet dans PROC SQL (les instructions s'exécutent une à une).")
+            self.log.note("RUN has no effect in PROC SQL (statements execute one by one).")
             return
         if handler is None:
-            raise Unsupported(f"L'instruction {k} de PROC SQL", line)
+            raise Unsupported(f"The {k} statement of PROC SQL", line)
         if re.search(r"\(\s*(keep|drop|rename|where|obs|firstobs|in)\s*=", text, re.I):
-            raise Unsupported("Les options de table dans PROC SQL", line)
+            raise Unsupported("Table options in PROC SQL", line)
         handler(toks, line, text)
 
     def s_reset(self, toks, line, text):
@@ -657,9 +657,9 @@ class ProcSql(Proc):
 
     def s_validate(self, toks, line, text):
         self._query_sql(toks[1:], line)
-        self.log.note("La syntaxe de la requête est valide.")
+        self.log.note("The query syntax is valid.")
 
-    # --- requêtes ---
+    # --- queries ---
     def _query_sql(self, toks, line):
         tr = Translated()
         sql_text = translate_tokens(toks, tr)
@@ -672,7 +672,7 @@ class ProcSql(Proc):
         try:
             tree = sqlglot.parse_one(sql_text, read="duckdb")
         except sqlglot.errors.ParseError as e:
-            raise SasError(f"PROC SQL : erreur de syntaxe ({str(e).splitlines()[0][:200]})", line)
+            raise SasError(f"PROC SQL: syntax error ({str(e).splitlines()[0][:200]})", line)
         tree = self._transform(tree, line)
         return tr, tree
 
@@ -727,7 +727,7 @@ class ProcSql(Proc):
             return any(True for _ in e.find_all(*aggs) if not _.find_ancestor(exp.Window))
 
         def is_agg_only(e):
-            # chaque colonne référencée l'est sous un agrégat
+            # every referenced column is referenced under an aggregate
             for col in e.find_all(exp.Column):
                 anc = col.find_ancestor(*aggs)
                 if anc is None or anc.find_ancestor(exp.Select) is not sel and anc.find_ancestor(exp.Select) != sel:
@@ -757,17 +757,17 @@ class ProcSql(Proc):
             if isinstance(core, exp.Column) and any(core.name.upper() == g.upper() for g in group_exprs):
                 continue
             if any(isinstance(x, exp.Column) for x in core.find_all(exp.Column)):
-                # une colonne nommée dans GROUP BY par son alias ?
+                # a column named in GROUP BY by its alias?
                 if isinstance(p, exp.Alias) and p.alias in group_exprs:
                     continue
                 need = True
         if not need:
             return
         if sel.args.get("having"):
-            raise Unsupported("La refusion (remerge) avec HAVING dans PROC SQL", line)
+            raise Unsupported("Remerging with HAVING in PROC SQL", line)
         if "NOREMERGE" in self.flags:
-            raise SasError("La requête exige une refusion et l'option NOREMERGE est posée", line)
-        self.log.note("La requête exige de refusionner les statistiques résumées avec les données d'origine.")
+            raise SasError("The query requires remerging and the NOREMERGE option is set", line)
+        self.log.note("The query requires remerging summary statistics back with the original data.")
         part = [g.copy() for g in (group.expressions if group else [])]
         for p in projections:
             for agg in list(p.find_all(*aggs)):
@@ -778,7 +778,7 @@ class ProcSql(Proc):
 
     def _result(self, tr, tree, line, target_name=None):
         from sqlglot import exp
-        # expressions sans nom → _TEMA001
+        # unnamed expressions → _TEMA001
         sel = tree if isinstance(tree, exp.Select) else tree.find(exp.Select)
         if isinstance(tree, exp.Select):
             k = 0
@@ -794,18 +794,18 @@ class ProcSql(Proc):
         sql_text = tree.sql(dialect="duckdb")
         try:
             df = self.con.execute(sql_text).df()
-        except Exception as e:  # noqa: BLE001 — DuckDB lève des types variés
+        except Exception as e:  # noqa: BLE001 — DuckDB raises various types
             msg = str(e).split("\n")[0]
-            raise SasError(f"PROC SQL : {msg[:300]}", line)
+            raise SasError(f"PROC SQL: {msg[:300]}", line)
         if outobs is not None and len(df) > int(outobs):
-            self.log.warning(f"La requête est limitée par OUTOBS={int(outobs)}.")
+            self.log.warning(f"The query is limited by OUTOBS={int(outobs)}.")
             df = df.iloc[: int(outobs)]
-        # colonnes en double (select * sur une jointure)
+        # duplicate columns (select * on a join)
         seen = set()
         keep = []
         for i, c in enumerate(df.columns):
             if str(c).upper() in seen:
-                self.log.warning(f"La variable {c} existe déjà dans le résultat ; la seconde est ignorée.")
+                self.log.warning(f"Variable {c} already exists in the result; the second one is ignored.")
                 continue
             seen.add(str(c).upper())
             keep.append(i)
@@ -860,12 +860,12 @@ class ProcSql(Proc):
         mp = self.session.macro
         for idx, (name, rng, sep, trimmed) in enumerate(tr.into):
             if idx >= len(t.columns):
-                raise SasError("INTO : plus de variables macro que de colonnes")
+                raise SasError("INTO: more macro variables than columns")
             col = t.columns[idx]
             vals = list(t.df[col.name])
 
             def show(v):
-                # sans TRIMMED, un nombre sans format s'écrit en BEST8. cadré à droite (comme SAS)
+                # without TRIMMED, a number without a format is written in right-aligned BEST8. (like SAS)
                 if col.is_char:
                     s = (v or "").ljust(col.length)
                     return s.strip() if (trimmed or sep is not None) else s
@@ -874,7 +874,7 @@ class ProcSql(Proc):
             if rng:
                 m1 = re.match(r"^([A-Za-z_][A-Za-z0-9_]*?)(\d+)$", name)
                 if not m1:
-                    raise SasError("INTO :a1 - :aN invalide")
+                    raise SasError("Invalid INTO :a1 - :aN")
                 prefix = m1.group(1)
                 start = int(m1.group(2))
                 if rng == "*":
@@ -882,7 +882,7 @@ class ProcSql(Proc):
                 else:
                     m2 = re.match(r"^([A-Za-z_][A-Za-z0-9_]*?)(\d+)$", rng)
                     if not m2:
-                        raise SasError("INTO :a1 - :aN invalide")
+                        raise SasError("Invalid INTO :a1 - :aN")
                     stop = int(m2.group(2))
                 for k, v in enumerate(vals[: stop - start + 1]):
                     mp.let(f"{prefix}{start + k}", show(v).strip())
@@ -921,22 +921,22 @@ class ProcSql(Proc):
             rows.append(cells)
         aligns = (["R"] if "NUMBER" in self.flags else []) + ["L" if c.is_char else "R" for c in t.columns]
         if not rows:
-            self.log.note("Aucune ligne ne satisfait la requête.")
+            self.log.note("No rows satisfy the query.")
             return
         self.session.listing_write(render_table(headers, rows, aligns), self)
 
     def _target(self, toks, i):
         t = toks[i]
         if t.k != "name":
-            raise SasError("PROC SQL : nom de table attendu")
+            raise SasError("PROC SQL: table name expected")
         return self.session.qualify(t.v), i + 1
 
     def s_create(self, toks, line, text):
         i = 1
         if toks[i].up() == "VIEW":
-            self.log.note("CREATE VIEW : la vue est matérialisée en table.")
+            self.log.note("CREATE VIEW: the view is materialized as a table.")
         elif toks[i].up() == "INDEX" or (toks[i].up() == "UNIQUE" and toks[i + 1].up() == "INDEX"):
-            self.log.note("CREATE INDEX est sans effet (aucun index n'est tenu).")
+            self.log.note("CREATE INDEX has no effect (no index is maintained).")
             return
         elif toks[i].up() != "TABLE":
             raise Unsupported(f"CREATE {toks[i].v}", line)
@@ -963,7 +963,7 @@ class ProcSql(Proc):
             cols = self._column_defs(rest, line)
             self.session.store(name, Table(cols), {}, line)
             return
-        raise SasError("CREATE TABLE … AS SELECT, LIKE ou (définitions de colonnes) attendu", line)
+        raise SasError("CREATE TABLE … AS SELECT, LIKE or (column definitions) expected", line)
 
     def _column_defs(self, rest, line):
         args, end = _split_args(rest, 0)
@@ -983,7 +983,7 @@ class ProcSql(Proc):
                          "DECIMAL"):
                 ctype = "N"
             else:
-                raise Unsupported(f"Le type SQL {typ}", line)
+                raise Unsupported(f"The SQL type {typ}", line)
             col = Column(name, ctype, length if ctype == "C" else 8)
             j = 2
             while j < len(part):
@@ -1005,7 +1005,7 @@ class ProcSql(Proc):
         return cols
 
     def _materialize(self, name, line):
-        """La table cible d'une écriture : copiée dans DuckDB en vraie table."""
+        """The target table of a write: copied into DuckDB as a real table."""
         self._invalidate(name)
         t = self.session.get_table(name, line)
         reg = self._regname(name)
@@ -1031,10 +1031,10 @@ class ProcSql(Proc):
         lib, member = self.session.split_name(name)
         self.session.library(lib).put(member, out)
         self.session.macro.globals.vars["SQLOBS"] = str(count)
-        self.log.note(f"{count} lignes {verb} dans {lib.upper()}.{member.upper()}.")
+        self.log.note(f"{count} rows {verb} in {lib.upper()}.{member.upper()}.")
 
     def _expr_sql(self, toks, line, wname, alias):
-        """Une expression ou une condition sur la table cible (traduite et transformée)."""
+        """An expression or a condition on the target table (translated and transformed)."""
         tr = Translated()
         txt = translate_tokens(toks, tr)
         for name, nargs, sig in tr.udfs:
@@ -1044,13 +1044,13 @@ class ProcSql(Proc):
         try:
             e = sqlglot.parse_one(f"SELECT {txt}", read="duckdb")
         except sqlglot.errors.ParseError as err:
-            raise SasError(f"PROC SQL : erreur de syntaxe ({str(err).splitlines()[0][:200]})", line)
+            raise SasError(f"PROC SQL: syntax error ({str(err).splitlines()[0][:200]})", line)
         e = self._transform(e, line)
         return e.expressions[0].sql(dialect="duckdb")
 
     def s_insert(self, toks, line, text):
         if toks[1].up() != "INTO":
-            raise SasError("INSERT INTO attendu", line)
+            raise SasError("INSERT INTO expected", line)
         name, i = self._target(toks, 2)
         base, wname = self._materialize(name, line)
         cols = None
@@ -1075,7 +1075,7 @@ class ProcSql(Proc):
                 args, end = _split_args(toks, j)
                 vals = [self._expr_sql(toks[a:b], line, wname, None) for a, b in args]
                 if len(vals) != len(target_cols):
-                    raise SasError("INSERT : le nombre de valeurs ne correspond pas aux colonnes", line)
+                    raise SasError("INSERT: the number of values does not match the columns", line)
                 self.con.execute(f'INSERT INTO "{wname}" ({collist}) VALUES ({", ".join(vals)})')
                 j = end + 1
         elif k == "SET":
@@ -1106,9 +1106,9 @@ class ProcSql(Proc):
             q = tree.sql(dialect="duckdb")
             self.con.execute(f'INSERT INTO "{wname}" ({collist}) {q}')
         else:
-            raise SasError("INSERT : VALUES, SET ou SELECT attendu", line)
+            raise SasError("INSERT: VALUES, SET or SELECT expected", line)
         after = self.con.execute(f'SELECT count(*) FROM "{wname}"').fetchone()[0]
-        self._store_back(name, base, wname, line, "insérées", after - before)
+        self._store_back(name, base, wname, line, "inserted", after - before)
 
     def s_update(self, toks, line, text):
         name, i = self._target(toks, 1)
@@ -1119,7 +1119,7 @@ class ProcSql(Proc):
             alias = toks[i].v
             i += 1
         if toks[i].up() != "SET":
-            raise SasError("UPDATE … SET attendu", line)
+            raise SasError("UPDATE … SET expected", line)
         base, wname = self._materialize(name, line)
         i += 1
         where_at = next((j for j in range(i, len(toks)) if toks[j].up() == "WHERE"), len(toks))
@@ -1144,11 +1144,11 @@ class ProcSql(Proc):
         sql = f'UPDATE "{wname}"{als} SET {", ".join(sets)}{where}'
         cnt = self.con.execute(sql).fetchone()
         n = cnt[0] if cnt else 0
-        self._store_back(name, base, wname, line, "modifiées", n)
+        self._store_back(name, base, wname, line, "updated", n)
 
     def s_delete(self, toks, line, text):
         if toks[1].up() != "FROM":
-            raise SasError("DELETE FROM attendu", line)
+            raise SasError("DELETE FROM expected", line)
         name, i = self._target(toks, 2)
         base, wname = self._materialize(name, line)
         before = self.con.execute(f'SELECT count(*) FROM "{wname}"').fetchone()[0]
@@ -1158,7 +1158,7 @@ class ProcSql(Proc):
         else:
             self.con.execute(f'DELETE FROM "{wname}"')
         after = self.con.execute(f'SELECT count(*) FROM "{wname}"').fetchone()[0]
-        self._store_back(name, base, wname, line, "supprimées", before - after)
+        self._store_back(name, base, wname, line, "deleted", before - after)
 
     def s_drop(self, toks, line, text):
         if toks[1].up() not in ("TABLE", "VIEW"):
@@ -1174,13 +1174,13 @@ class ProcSql(Proc):
             self._invalidate(name)
             if library.exists(member):
                 library.delete(member)
-                self.log.note(f"La table {lib.upper()}.{member.upper()} a été supprimée.")
+                self.log.note(f"Table {lib.upper()}.{member.upper()} has been dropped.")
             else:
-                self.log.warning(f"La table {lib.upper()}.{member.upper()} n'existe pas.")
+                self.log.warning(f"Table {lib.upper()}.{member.upper()} does not exist.")
 
     def s_alter(self, toks, line, text):
         if toks[1].up() != "TABLE":
-            raise Unsupported("ALTER sans TABLE", line)
+            raise Unsupported("ALTER without TABLE", line)
         name, i = self._target(toks, 2)
         t = self.session.get_table(name, line).copy()
         verb = toks[i].up()

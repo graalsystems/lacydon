@@ -2,7 +2,7 @@
    exit: 0
    tables: WORK.P
 */
-/* une variable caractère garde sa longueur dans une concaténation (blancs de fin) */
+/* a character variable keeps its length in a concatenation (trailing blanks) */
 data p;
   length a $ 6 b $ 4;
   a = 'ab'; b = 'cd';

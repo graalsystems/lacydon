@@ -20,13 +20,13 @@ import {
 } from './social-api';
 
 /**
- * « Suivre » une ressource (projet, job, workflow…) — `POST /<ressources>/{id}/followers`, et
- * `DELETE /following/<ressources>/{id}` pour ne plus suivre. Suivre, c'est voir son activité dans
- * SA timeline (`SocialManager` : la timeline d'un utilisateur comprend ce qu'il suit).
+ * "Follow" a resource (project, job, workflow…) — `POST /<resources>/{id}/followers`, and
+ * `DELETE /following/<resources>/{id}` to unfollow. Following means seeing its activity in
+ * ONE'S OWN timeline (`SocialManager`: a user's timeline includes what they follow).
  *
- * Droit : celui de LIRE la ressource (`READ_PERMISSION`). Le bouton reste visible et grisé sans lui
- * (`Can mode="disable"`, il dit pourquoi). Volet social coupé (501) : le bouton reste, inerte, avec
- * « fonction indisponible » — une fonction coupée se montre, elle ne disparaît pas.
+ * Permission: that of READING the resource (`READ_PERMISSION`). The button stays visible and greyed without it
+ * (`Can mode="disable"`, it says why). Social panel disabled (501): the button stays, inert, with
+ * "feature unavailable" — a disabled feature is shown, it does not disappear.
  */
 export function FollowButton({
   tenantId,
@@ -57,9 +57,9 @@ export function FollowButton({
       );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: socialKeys.followers(tenantId, type, id) }),
-        // L'abonnement écrit une activité (`<type>follow`) : la timeline la montre.
+        // The subscription writes an activity (`<type>follow`): the timeline shows it.
         queryClient.invalidateQueries({ queryKey: [tenantId, 'social', 'timeline'] }),
-        // … et change la liste « Abonnements » du profil.
+        // … and changes the "Following" list of the profile.
         queryClient.invalidateQueries({ queryKey: [tenantId, 'social', 'following'] }),
       ]);
     },

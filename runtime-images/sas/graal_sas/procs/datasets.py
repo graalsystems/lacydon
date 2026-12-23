@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PROC DATASETS (interactive : DELETE, KILL, CHANGE, APPEND, MODIFY … RENAME/LABEL/FORMAT), PROC APPEND
-(BASE=, DATA=, FORCE) et PROC DELETE (DATA=)."""
+"""PROC DATASETS (interactive: DELETE, KILL, CHANGE, APPEND, MODIFY … RENAME/LABEL/FORMAT), PROC APPEND
+(BASE=, DATA=, FORCE) and PROC DELETE (DATA=)."""
 
 import pandas as pd
 
@@ -17,7 +17,7 @@ def append_tables(session, base_name, data_t, force, line, log):
     library = session.library(lib)
     if not library.exists(member):
         session.store(base_name, data_t, {}, line, note=False)
-        log.note(f"La table {lib.upper()}.{member.upper()} n'existait pas : elle est créée depuis DATA=.")
+        log.note(f"The table {lib.upper()}.{member.upper()} did not exist: it is created from DATA=.")
         return
     base = library.get(member)
     rows = []
@@ -28,25 +28,25 @@ def append_tables(session, base_name, data_t, force, line, log):
             continue
         if d.type != c.type:
             if not force:
-                raise SasError(f"PROC APPEND : la variable {c.name} n'a pas le même type dans BASE= et DATA= "
-                               "(employer FORCE).", line)
+                raise SasError(f"PROC APPEND: variable {c.name} does not have the same type in BASE= and DATA= "
+                               "(use FORCE).", line)
             rows.append(pd.Series([("" if c.is_char else float("nan"))] * data_t.nobs, dtype=object if c.is_char else "float64"))
             continue
         s = data_t.df[d.name]
         if c.is_char and d.length > c.length:
             if not force:
-                raise SasError(f"PROC APPEND : la variable {c.name} est plus longue dans DATA= que dans BASE= "
-                               "(employer FORCE).", line)
+                raise SasError(f"PROC APPEND: variable {c.name} is longer in DATA= than in BASE= "
+                               "(use FORCE).", line)
             s = s.map(lambda v: v[: c.length].rstrip(" "))
         rows.append(s.reset_index(drop=True))
     extra = [c.name for c in data_t.columns if not base.has(c.name)]
     if extra and not force:
-        raise SasError(f"PROC APPEND : DATA= contient des variables absentes de BASE= ({', '.join(extra)}) "
-                       "(employer FORCE).", line)
+        raise SasError(f"PROC APPEND: DATA= contains variables absent from BASE= ({', '.join(extra)}) "
+                       "(use FORCE).", line)
     add = pd.DataFrame({c.name: s for c, s in zip(base.columns, rows)}, columns=[c.name for c in base.columns])
     new = base.with_df(pd.concat([base.df, add], ignore_index=True))
     library.put(member, new)
-    log.note(f"{data_t.nobs} observations ajoutées à {lib.upper()}.{member.upper()}, qui en compte {new.nobs}.")
+    log.note(f"{data_t.nobs} observations added to {lib.upper()}.{member.upper()}, which now has {new.nobs}.")
 
 
 class ProcAppend(Proc):
@@ -57,7 +57,7 @@ class ProcAppend(Proc):
 
     def execute(self):
         if "BASE" not in self.dsrefs:
-            raise SasError("PROC APPEND exige BASE=", self.line)
+            raise SasError("PROC APPEND requires BASE=", self.line)
         data_ref = self.dsrefs.get("DATA") or self.dsrefs.get("NEW")
         t = self.input_table("DATA" if "DATA" in self.dsrefs else "NEW") if data_ref else self.input_table()
         append_tables(self.session, self.dsrefs["BASE"].name, t, "FORCE" in self.flags, self.line, self.log)
@@ -79,9 +79,9 @@ class ProcDelete(Proc):
                 while not lx.at_end():
                     self.targets.append(lx.dsname())
                     if lx.peek().is_op("("):
-                        raise Unsupported("PROC DELETE avec options de table", self.line)
+                        raise Unsupported("PROC DELETE with table options", self.line)
                 break
-            raise Unsupported(f"L'option {t.value} de PROC DELETE", self.line)
+            raise Unsupported(f"The {t.value} option of PROC DELETE", self.line)
 
     def execute(self):
         for n in self.targets:
@@ -89,9 +89,9 @@ class ProcDelete(Proc):
             library = self.session.library(lib)
             if library.exists(m):
                 library.delete(m)
-                self.log.note(f"Suppression de {lib.upper()}.{m.upper()}.")
+                self.log.note(f"Deleting {lib.upper()}.{m.upper()}.")
             else:
-                self.log.warning(f"La table {lib.upper()}.{m.upper()} n'existe pas.")
+                self.log.warning(f"The table {lib.upper()}.{m.upper()} does not exist.")
 
 
 class ProcDatasets(Proc):
@@ -112,7 +112,7 @@ class ProcDatasets(Proc):
             library = self.session.library(self.lib)
             for m in list(library.members()):
                 library.delete(m)
-            self.log.note(f"Bibliothèque {self.lib.upper()} vidée (KILL).")
+            self.log.note(f"Library {self.lib.upper()} emptied (KILL).")
 
     def add(self, text, line, datalines):
         lx = Lexer(text, line)
@@ -124,15 +124,15 @@ class ProcDatasets(Proc):
             self.modify = None
             return
         if k not in self.statements:
-            raise Unsupported(f"L'instruction {k} de PROC DATASETS", line)
+            raise Unsupported(f"The {k} statement of PROC DATASETS", line)
         if k == "DELETE":
             names = read_varlist(lx, stop_ops=(";", "/"))
             for n in names:
                 if library.exists(n):
                     library.delete(n)
-                    self.log.note(f"Suppression de {self.lib.upper()}.{n.upper()}.")
+                    self.log.note(f"Deleting {self.lib.upper()}.{n.upper()}.")
                 else:
-                    self.log.warning(f"La table {self.lib.upper()}.{n.upper()} n'existe pas.")
+                    self.log.warning(f"The table {self.lib.upper()}.{n.upper()} does not exist.")
             return
         if k == "SAVE":
             names = {n.upper() for n in read_varlist(lx, stop_ops=(";", "/"))}
@@ -148,7 +148,7 @@ class ProcDatasets(Proc):
                 t = library.get(old)
                 library.put(new, t)
                 library.delete(old)
-                self.log.note(f"{self.lib.upper()}.{old.upper()} renommée en {new.upper()}.")
+                self.log.note(f"{self.lib.upper()}.{old.upper()} renamed to {new.upper()}.")
             return
         if k == "APPEND":
             base = data = None
@@ -165,7 +165,7 @@ class ProcDatasets(Proc):
                 elif key in ("DATA", "NEW"):
                     data = ref
             if base is None or data is None:
-                raise SasError("APPEND exige BASE= et DATA=", line)
+                raise SasError("APPEND requires BASE= and DATA=", line)
             from ..dataset import apply_input_options
             t = apply_input_options(self.session.get_table(self._q(data.name), line), data.options, self.session, line)
             append_tables(self.session, self._q(base.name), t, force, line, self.log)
@@ -173,11 +173,11 @@ class ProcDatasets(Proc):
         if k == "MODIFY":
             self.modify = lx.dsname()
             if not library.exists(self.modify):
-                raise SasError(f"MODIFY : la table {self.lib.upper()}.{self.modify.upper()} n'existe pas.", line)
+                raise SasError(f"MODIFY: the table {self.lib.upper()}.{self.modify.upper()} does not exist.", line)
             return
         if k in ("RENAME", "LABEL", "FORMAT", "INFORMAT"):
             if self.modify is None:
-                raise SasError(f"{k} exige une instruction MODIFY préalable", line)
+                raise SasError(f"{k} requires a preceding MODIFY statement", line)
             t = library.get(self.modify).copy()
             if k == "RENAME":
                 pairs = {}
@@ -193,7 +193,7 @@ class ProcDatasets(Proc):
                     v = lx.next()
                     col = t.col(name)
                     if col is None:
-                        raise SasError(f"LABEL : variable {name} inconnue", line)
+                        raise SasError(f"LABEL: unknown variable {name}", line)
                     col.label = v.value if v.kind == "STR" else None
             else:
                 pending = []
@@ -212,7 +212,7 @@ class ProcDatasets(Proc):
                         continue
                     v = read_one_var(lx)
                     if v is None:
-                        raise SasError(f"{k} mal formé", line)
+                        raise SasError(f"Malformed {k}", line)
                     pending.append(v)
                 for n in pending:
                     if k == "FORMAT":
@@ -222,8 +222,8 @@ class ProcDatasets(Proc):
             library.put(self.modify, Table(t.columns, t.df, t.label))
             return
         if k == "CONTENTS":
-            raise Unsupported("CONTENTS dans PROC DATASETS (employer PROC CONTENTS)", line)
-        raise Unsupported(f"L'instruction {k} de PROC DATASETS", line)
+            raise Unsupported("CONTENTS in PROC DATASETS (use PROC CONTENTS)", line)
+        raise Unsupported(f"The {k} statement of PROC DATASETS", line)
 
     def _q(self, name):
         return name if "." in name else f"{self.lib}.{name}"

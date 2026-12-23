@@ -10,10 +10,12 @@ package graal.systems.system;
  */
 
 /**
- * Les règles d'un job {@code dbt} tiré de git (ADR 0118, {@code options.repository}), vérifiées à l'écriture (400
- * {@code INVALID_DEFINITION}) : dépôt aux règles de {@link GitRepositories} (son {@code path} est sans objet),
- * {@code project_dir} et {@code profile} RELATIFS au dépôt (ni {@code /} en tête, ni segment {@code ..}). Sans
- * dépôt, rien ne change (le chemin absolu de {@code project_dir} reste celui de l'image du client).
+ * The rules of a {@code dbt} job pulled from git (ADR 0118, {@code options.repository}), checked on write (400
+ * {@code INVALID_DEFINITION}): repository under the rules of {@link GitRepositories} (its {@code path} is moot),
+ * {@code project_dir} and {@code profile} RELATIVE to the repository (no leading {@code /}, no {@code ..}
+ * segment).
+ * Without a repository, nothing changes (the absolute path of {@code project_dir} remains that of the
+ * customer image).
  */
 public final class DbtGit {
 
@@ -27,12 +29,12 @@ public final class DbtGit {
         }
         GitRepositories.check("options.repository", repository);
         if (!GitRepositories.isBlank(repository.getPath())) {
-            throw GitRepositories.invalid("options.repository.path : sans objet pour un job dbt, le dossier du projet"
-                    + " dans le dépôt est options.project_dir");
+            throw GitRepositories.invalid("options.repository.path: not applicable to a dbt job, the project folder"
+                    + " in the repository is options.project_dir");
         }
         DbmatePrograms.checkPath("options.project_dir", options.getProjectDir());
         String profile = options.getProfile();
-        // Le défaut historique /root/.dbt vaut « le dossier du projet » : pas de profil propre.
+        // The historical default /root/.dbt means "the project folder": no profile of its own.
         if (!GitRepositories.isBlank(profile) && !profile.trim().startsWith("/root")) {
             DbmatePrograms.checkPath("options.profile", profile);
         }

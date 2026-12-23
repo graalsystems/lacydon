@@ -33,30 +33,32 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Sqoop « clé en main » (2026-10-19) : la source JDBC d'un job {@code apachesqoop} désignée par une CONNEXION de
- * données du projet ({@code connection_id}, ADR 0071) au lieu d'un {@code --connect} écrit à la main.
+ * "Turnkey" Sqoop (2026-10-19): the JDBC source of an {@code apachesqoop} job designated by a data CONNECTION
+ * of the project ({@code connection_id}, ADR 0071) instead of a hand-written {@code --connect}.
  *
- * <h2>Avec une connexion</h2>
- * <p>graal construit {@code --connect} (URL JDBC du type, avec les réglages sûrs de {@code ExternalJdbc} : TLS selon
- * {@code ssl_mode}, MySQL par le pilote MariaDB de l'image) et {@code --username} ; le mot de passe est le secret de
- * la connexion, remis aux règles des secrets low-code ({@link LowCodeSecrets#boundSecret} : l'IDENTITÉ du job a
- * {@code /secret/read}, le secret porte {@code graal.systems/project} = le projet et {@code lowcode-host} = la
- * destination de la connexion), par le Secret du run ({@value #PASSWORD_ENV}, {@code secretKeyRef}) — jamais dans la
- * spec ni dans une ConfigMap — et lu par la façade ({@code --password-env}). L'egress du run s'ouvre vers la seule
- * destination de la connexion.</p>
+ * <h2>With a connection</h2>
+ * <p>graal builds {@code --connect} (JDBC URL of the type, with the safe settings of {@code ExternalJdbc}: TLS
+ * according to {@code ssl_mode}, MySQL through the image's MariaDB driver) and {@code --username}; the password
+ * is the connection's secret, handed over under the rules of low-code secrets ({@link
+ * LowCodeSecrets#boundSecret}: the job's IDENTITY has {@code /secret/read}, the secret carries {@code
+ * graal.systems/project} = the project and {@code lowcode-host} = the connection's destination), through the
+ * run's Secret ({@value #PASSWORD_ENV}, {@code secretKeyRef}) — never in the spec or in a ConfigMap — and read
+ * by the facade ({@code --password-env}). The run's egress opens to the connection's destination only.</p>
  *
- * <h2>Sans connexion</h2>
- * <p>La syntaxe d'origine reste ({@code --connect jdbc:…} et {@code password_env}, secret du job). Si le
- * {@code --connect} vise une destination qu'une connexion du projet DÉCLARE, l'egress du run s'ouvre vers elle (ADR
- * 0071 §4 : un run n'ouvre que ce que le projet déclare) ; sinon rien ne change (egress de la plateforme seul).</p>
+ * <h2>Without a connection</h2>
+ * <p>The original syntax remains ({@code --connect jdbc:…} and {@code password_env}, job secret). If the
+ * {@code --connect} targets a destination that a connection of the project DECLARES, the run's egress opens to
+ * it (ADR
+ * 0071 §4: a run only opens what the project declares); otherwise nothing changes (platform egress
+ * only).</p>
  */
 @Slf4j
 @Component
 public class SqoopConnections {
 
-    /** La variable d'environnement (et la clé du Secret du run) du mot de passe de la connexion. */
+    /** The environment variable (and the key of the run's Secret) of the connection's password. */
     static final String PASSWORD_ENV = "GRAAL_SQOOP_PASSWORD";
-    /** Le modèle des gabarits ({@code sqoop.run.sh.ftl}) : {@code url}, {@code username}, {@code passwordEnv}. */
+    /** The templates' model ({@code sqoop.run.sh.ftl}): {@code url}, {@code username}, {@code passwordEnv}. */
     static final String MODEL = "sqoopConnection";
 
     private static final Pattern JDBC = Pattern.compile(
@@ -74,10 +76,10 @@ public class SqoopConnections {
     }
 
     /**
-     * @param url      l'URL JDBC ({@code --connect}) quand une connexion la fournit, sinon {@code null}
-     * @param username {@code --username} de la connexion, peut être vide
-     * @param env      variable → mot de passe en clair (Secret du run seulement)
-     * @param hosts    les destinations à ouvrir dans l'egress du run
+     * @param url      the JDBC URL ({@code --connect}) when a connection provides it, otherwise {@code null}
+     * @param username the connection's {@code --username}, may be empty
+     * @param env      variable → plaintext password (run Secret only)
+     * @param hosts    the destinations to open in the run's egress
      */
     public record Resolved(String url, String username, Map<String, String> env, Set<String> hosts) {
         @Override
@@ -94,7 +96,7 @@ public class SqoopConnections {
         }
     }
 
-    /** Vide pour tout autre type, ou pour une ligne d'origine dont la destination n'est pas déclarée. */
+    /** Empty for any other type, or for an original line whose destination is not declared. */
     public Mono<Optional<Resolved>> resolve(Tenant tenant, Job job, JobRun run) {
         if (!(job.getOptions() instanceof SqoopOptions sqoop)) {
             return Mono.just(Optional.empty());
@@ -115,23 +117,23 @@ public class SqoopConnections {
         }
         if (onDevice) {
             return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                    "connection_id : la connexion d'un job Sqoop n'est jamais remise au cluster d'un device"));
+                    "connection_id: the connection of a Sqoop job is never handed to the cluster of a device"));
         }
         if (port == null) {
             return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                    "connection_id : le service des connexions de données n'est pas disponible"));
+                    "connection_id: the data connection service is not available"));
         }
         return port.internalFindConnections(tenant, job.getProjectId())
                 .filter(c -> connectionId.equals(c.getId()))
                 .next()
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                        "connection_id : " + connectionId + " n'est pas une connexion de données du projet " + job.getProjectId())))
+                        "connection_id: " + connectionId + " is not a data connection of project " + job.getProjectId())))
                 .flatMap(c -> {
                     String url;
                     try {
                         url = jdbcUrl(c);
                     } catch (IllegalArgumentException e) {
-                        return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException("connection_id : " + e.getMessage()));
+                        return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException("connection_id: " + e.getMessage()));
                     }
                     String destination = c.destination();
                     Mono<Map<String, String>> env = StringUtils.isBlank(c.getSecretId()) ? Mono.just(Map.of())
@@ -141,16 +143,17 @@ public class SqoopConnections {
     }
 
     /**
-     * L'URL JDBC d'une connexion relationnelle, avec les réglages sûrs de {@code ExternalJdbc} en paramètres d'URL
-     * (Spark JDBC ne prend que l'URL et user/password) : délais, TLS selon {@code ssl_mode}, pas de LOCAL INFILE.
+     * The JDBC URL of a relational connection, with the safe settings of {@code ExternalJdbc} as URL parameters
+     * (Spark JDBC only takes the URL and user/password): timeouts, TLS according to {@code ssl_mode}, no LOCAL
+     * INFILE.
      */
     static String jdbcUrl(DataConnection c) {
         if (!c.relational()) {
-            throw new IllegalArgumentException("la connexion " + c.getId() + " est de type " + c.getType()
-                    + ", une base est attendue (postgresql, mysql, mariadb, sqlserver, oracle)");
+            throw new IllegalArgumentException("connection " + c.getId() + " is of type " + c.getType()
+                    + ", a database is expected (postgresql, mysql, mariadb, sqlserver, oracle)");
         }
         if (StringUtils.isBlank(c.getHost()) || StringUtils.isBlank(c.getDatabase())) {
-            throw new IllegalArgumentException("la connexion " + c.getId() + " n'a pas d'hôte ou de base");
+            throw new IllegalArgumentException("connection " + c.getId() + " has no host or database");
         }
         String host = c.getHost().strip();
         String authority = (host.contains(":") ? "[" + host + "]" : host) + ":" + c.effectivePort();
@@ -176,11 +179,11 @@ public class SqoopConnections {
             case DataConnection.SQLSERVER -> "jdbc:sqlserver://" + authority + ";databaseName=" + database
                     + ";encrypt=" + !"disable".equals(ssl) + ";trustServerCertificate=" + "require".equals(ssl) + ";loginTimeout=30";
             case DataConnection.ORACLE -> "jdbc:oracle:thin:@//" + authority + "/" + database;
-            default -> throw new IllegalArgumentException("type " + c.getType() + " non pris en charge");
+            default -> throw new IllegalArgumentException("type " + c.getType() + " not supported");
         };
     }
 
-    /** La valeur de {@code --connect} (ou {@code --connect=…}) de la ligne Sqoop, ou {@code null}. */
+    /** The value of {@code --connect} (or {@code --connect=…}) of the Sqoop line, or {@code null}. */
     static String connectOption(String command) {
         if (StringUtils.isBlank(command)) {
             return null;
@@ -203,7 +206,7 @@ public class SqoopConnections {
         return null;
     }
 
-    /** {@code hôte:port} (minuscules, port par défaut du pilote) d'une URL JDBC connue, sinon {@code null}. */
+    /** {@code host:port} (lowercase, driver's default port) of a known JDBC URL, otherwise {@code null}. */
     static String destination(String url) {
         if (url == null) {
             return null;

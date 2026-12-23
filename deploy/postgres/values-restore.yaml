@@ -1,0 +1,29 @@
+# deploy/postgres: RESTORE override, loaded AFTER values-<env>.yaml by
+# a SEPARATE release (`graal-postgres-restore`). NO Application reads it
+# today: it is for the day of an incident.
+# Full instructions: docs/runbooks/postgres-restore.md §3.
+#
+#   a separate Application (or `helm install`):
+#     valueFiles: [values-<env>.yaml, values-restore.yaml]
+#     releaseName: graal-postgres-restore
+#
+# ⚠️ ANOTHER cluster, never the live one: the operator only applies `clone:`
+# when a cluster is created, and rewriting the live CR restores nothing.
+
+clusterName: graal-postgres-restore
+
+# One instance: the clone serves to READ BACK or to RECOVER, not to carry the load
+# until it is promoted. In prod, the namespace is at 8.00 CPU of limits
+# out of 8 (`deploy/check-quota.py`): even at 500m, the clone does not pass
+# admission without freeing room; the runbook says which.
+instances: 1
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { cpu: 500m, memory: 1536Mi }
+
+clone:
+  enabled: true
+  cluster: graal-postgres-cluster
+  # ⚠️ TO BE FILLED IN at the time of the incident: RFC 3339 WITH offset, in UTC,
+  # e.g. "2026-10-02T09:41:00+00:00". Empty = the render fails, on purpose.
+  timestamp: ""

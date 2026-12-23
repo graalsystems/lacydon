@@ -4,12 +4,12 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Job `beam` en Python (§3.22, graal-api 68f97163) : l'assistant propose le langage ; en Python, il
- * demande un fichier OU un module, masque le jar, la classe et les propriétés -D, et refuse avant
- * l'envoi ce que `JobManager.checkBeamLanguage` refuserait (module mal formé, chemin absolu ou « .. »).
- * Le job créé montre son langage et son point d'entrée au Résumé.
+ * `beam` job in Python (§3.22, graal-api 68f97163): the wizard offers the language; in Python, it
+ * asks for a file OR a module, hides the jar, the class and the -D properties, and refuses before
+ * sending what `JobManager.checkBeamLanguage` would refuse (malformed module, absolute path or "..").
+ * The created job shows its language and its entry point in the Summary.
  *
- * Captures `beam-python-*.png` dans `docs/design/routes/` ; aucune erreur de console. Tout passe par MSW.
+ * Screenshots `beam-python-*.png` in `docs/design/routes/`; no console error. Everything goes through MSW.
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');
 const TENANT = 'energie-demo';
@@ -38,7 +38,7 @@ async function shoot(page: Page, name: string, element?: string) {
   else await page.screenshot({ path, animations: 'disabled', fullPage: true });
 }
 
-/** Connexion, puis la cible (avec sa query, ouverte après : `returnTo` ne la transmet pas). */
+/** Login, then the target (with its query, opened afterwards: `returnTo` does not carry it over). */
 async function signIn(page: Page, target: string) {
   const [path] = target.split('?', 1);
   await page.goto(`/login?returnTo=${encodeURIComponent(path!)}`);
@@ -70,7 +70,7 @@ async function choose(page: Page, field: string, option: string) {
 
 test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
-test('beam en Python : langage, module refusé puis corrigé, FlinkRunner ; le Résumé dit le langage et le point d’entrée', async ({
+test('beam in Python: language, module refused then corrected, FlinkRunner; the Summary states the language and entry point', async ({
   page,
 }) => {
   const errors = watchConsole(page);
@@ -78,19 +78,19 @@ test('beam en Python : langage, module refusé puis corrigé, FlinkRunner ; le R
   await signIn(page, `${NEW_JOB}?type=beam`);
   await expect(page.getByTestId('job-type-beam')).toHaveAttribute('aria-checked', 'true');
   await next(page);
-  await page.locator('#field-name').fill('comptage-beam-python');
+  await page.locator('#field-name').fill('count-beam-python');
   await next(page);
   await step(page, 'options');
   await expect(page.getByTestId('job-options-beam')).toBeVisible();
 
-  // Java par défaut : le jar, la classe ; ni fichier ni module. Le DirectRunner n'a pas de cluster Flink.
+  // Java by default: the jar, the class; neither file nor module. The DirectRunner has no Flink cluster.
   await expect(page.locator('#field-beamLanguage')).toContainText('Java');
   await expect(page.locator('#field-mainLibrary')).toBeVisible();
   await expect(page.locator('#field-mainClassName')).toBeVisible();
   await expect(page.locator('#field-beamFile')).toHaveCount(0);
   await expect(page.locator('#field-jobManagerInstanceType')).toHaveCount(0);
 
-  // Python : le point d'entrée, et plus rien de Java.
+  // Python: the entry point, and nothing of Java anymore.
   await choose(page, 'beamLanguage', 'Python');
   await expect(page.locator('#field-mainLibrary')).toHaveCount(0);
   await expect(page.locator('#field-mainClassName')).toHaveCount(0);
@@ -98,23 +98,23 @@ test('beam en Python : langage, module refusé puis corrigé, FlinkRunner ; le R
   await expect(page.locator('#field-beamFile')).toBeVisible();
   await expect(page.locator('#field-beamModule')).toHaveCount(0);
 
-  // Un chemin absolu est refusé avant l'envoi, avec la règle de graal-api.
-  await page.locator('#field-beamFile').fill('/workspace/comptage.py');
+  // An absolute path is refused before sending, with graal-api’s rule.
+  await page.locator('#field-beamFile').fill('/workspace/count.py');
   await next(page);
   await step(page, 'options');
   await expect(page.locator('#field-beamFile-error')).toContainText('relatif à /workspace');
-  await shoot(page, 'beam-python-fichier-refuse', 'job-wizard');
+  await shoot(page, 'beam-python-file-refuse', 'job-wizard');
 
-  // Par module : un nom non pointé est refusé, puis corrigé.
+  // By module: a non-dotted name is refused, then corrected.
   await choose(page, 'beamEntryPoint', 'Module');
   await expect(page.locator('#field-beamFile')).toHaveCount(0);
-  await page.locator('#field-beamModule').fill('pipelines.comptage; echo');
+  await page.locator('#field-beamModule').fill('pipelines.count; echo');
   await next(page);
   await step(page, 'options');
   await expect(page.locator('#field-beamModule-error')).toContainText('Module Python invalide');
-  await page.locator('#field-beamModule').fill('pipelines.comptage');
+  await page.locator('#field-beamModule').fill('pipelines.count');
 
-  // FlinkRunner : le cluster du run apparaît.
+  // FlinkRunner: the run’s cluster appears.
   await choose(page, 'runner', 'flink');
   await expect(page.locator('#field-jobManagerInstanceType')).toBeVisible();
   await page.locator('#field-numberTaskManagers').fill('2');
@@ -127,31 +127,31 @@ test('beam en Python : langage, module refusé puis corrigé, FlinkRunner ; le R
   await step(page, 'review');
   const review = page.getByTestId('job-review');
   await expect(review).toContainText('Python');
-  await expect(review).toContainText('pipelines.comptage');
+  await expect(review).toContainText('pipelines.count');
   await expect(review).not.toContainText('Bibliothèque principale');
-  await shoot(page, 'beam-python-recapitulatif', 'job-wizard');
+  await shoot(page, 'beam-python-recap', 'job-wizard');
   await page.getByTestId('job-wizard-finish').click();
   await page.waitForURL(new RegExp(`${PROJECT_HOME}/jobs/job_[a-z0-9]+`));
-  await expect(page.getByRole('heading', { name: 'comptage-beam-python' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'count-beam-python' })).toBeVisible();
 
   expect(posted).toHaveLength(1);
   const options = posted[0]!['options'] as Record<string, unknown>;
   expect(options).toMatchObject({
     type: 'beam',
     language: 'python',
-    module: 'pipelines.comptage',
+    module: 'pipelines.count',
     runner: 'flink',
     number_task_managers: 2,
   });
   for (const key of ['main_library', 'main_class_name', 'properties', 'file'])
     expect(options).not.toHaveProperty(key);
 
-  // Le Résumé : le langage et le point d'entrée, pas les champs Java.
+  // The Summary: the language and the entry point, not the Java fields.
   const summary = page.getByTestId('job-type-summary');
   await expect(summary.getByTestId('job-option-beamLanguage')).toContainText('Python');
   await expect(summary.getByTestId('job-option-beamEntryPoint')).toContainText('Module');
-  await expect(summary.getByTestId('job-option-beamModule')).toContainText('pipelines.comptage');
+  await expect(summary.getByTestId('job-option-beamModule')).toContainText('pipelines.count');
   await expect(summary.getByTestId('job-option-mainLibrary')).toHaveCount(0);
-  await shoot(page, 'beam-python-resume');
+  await shoot(page, 'beam-python-summary');
   expect(errors).toEqual([]);
 });

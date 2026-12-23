@@ -15,13 +15,13 @@ import {
 } from './project-settings';
 
 /**
- * Réglages d'un projet (porting README #27, legacy `project/configuration`) : la définition en JSON
- * Patch (`PATCH /projects/{id}`, droit `/project/edit`) et la suppression (`DELETE /projects/{id}`,
- * droit `/project/delete`, confirmation explicite), puis retour à la liste des projets.
+ * Settings of a project (README porting #27, legacy `project/configuration`): the definition as JSON
+ * Patch (`PATCH /projects/{id}`, permission `/project/edit`) and deletion (`DELETE /projects/{id}`,
+ * permission `/project/delete`, explicit confirmation), then back to the project list.
  *
- * Le formulaire et le bouton passent par les patterns (`ResourceForm`, `DeleteAction`) : droits,
- * états, refus et 501 y sont déjà traités. La couleur du projet (`badge`) a sa propre section, entre
- * les deux (`project-color.tsx`, 2026-11-06).
+ * The form and the button go through the patterns (`ResourceForm`, `DeleteAction`): permissions,
+ * states, refusals and 501 are already handled there. The project color (`badge`) has its own section,
+ * between the two (`project-color.tsx`, 2026-11-06).
  */
 export function ProjectSettingsPage({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t } = useTranslation();
@@ -58,7 +58,7 @@ export function ProjectSettingsPage({ tenantId, projectId }: { tenantId: string;
         description={t('projectSettings.subtitle', { project: name })}
       />
       <ResourceForm
-        // Une nouvelle version du projet (après enregistrement) repart de ses valeurs.
+        // A new version of the project (after saving) starts again from its values.
         key={data.updated ?? ''}
         mode="edit"
         original={data}

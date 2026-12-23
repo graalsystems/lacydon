@@ -69,23 +69,23 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
         log.info("Using {} remote target endpoints: {}", this.remoteTargetEndpoints.size(), this.remoteTargetEndpoints);
     }
 
-    /** Raison du 403 quand un non-administrateur de plateforme touche à la cible d'une infrastructure PARTAGÉE. */
+    /** Reason for the 403 when a non-platform-administrator touches the target of a SHARED infrastructure. */
     public static final String KUBECONFIG_PLATFORM_ADMIN_ONLY = "KUBECONFIG_PLATFORM_ADMIN_ONLY";
 
-    /** Raison du 403 quand ni l'administrateur de la plateforme ni celui du locataire ne touche au kubeconfig. */
+    /** Reason for the 403 when neither the platform administrator nor the tenant's touches the kubeconfig. */
     public static final String KUBECONFIG_TENANT_ADMIN_ONLY = "KUBECONFIG_TENANT_ADMIN_ONLY";
 
-    /** Raison du 403 : {@code ?skip_check=true} est réservé à l'administrateur de la plateforme. */
+    /** Reason for the 403: {@code ?skip_check=true} is reserved to the platform administrator. */
     public static final String SKIP_CHECK_PLATFORM_ADMIN_ONLY = "SKIP_CHECK_PLATFORM_ADMIN_ONLY";
 
     /**
-     * Les droits du kubeconfig dans le namespace (2026-10-23). Facultatif : les tests construisent ce
-     * gestionnaire à la main ; dans l'application, l'ordonnanceur Kubernetes le fournit, ou le bouchon
-     * 501 de {@code DisabledModulePorts} si son module est coupé.
+     * The kubeconfig's permissions in the namespace (2026-10-23). Optional: the tests build this
+     * manager by hand; in the application, the Kubernetes scheduler provides it, or the 501
+     * stub of {@code DisabledModulePorts} if its module is disabled.
      */
     private InfrastructureAccessCheckAdapter infrastructureAccessCheckAdapter;
 
-    /** Les adresses d'apiserver permises à un administrateur de locataire. Défaut : sans liste blanche. */
+    /** The apiserver addresses allowed to a tenant administrator. Default: without an allowlist. */
     private KubeconfigServerPolicy kubeconfigServerPolicy = KubeconfigServerPolicy.closed();
 
     @Autowired(required = false)
@@ -106,7 +106,7 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
         return "kubeconfig".equalsIgnoreCase(StringUtils.trimToEmpty(target.getMode()));
     }
 
-    /** Le contexte nommé, ou {@code null} : {@code default}, vide, ou hors mode kubeconfig (sans objet, ignoré). */
+    /** The named context, or {@code null}: {@code default}, empty, or outside kubeconfig mode (irrelevant, ignored). */
     private static String contextOf(KubernetesTarget target) {
         if (!kubeconfigMode(target)) {
             return null;
@@ -119,7 +119,7 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
         return new ResponseStatusException(HttpStatus.FORBIDDEN, reason + ": " + message);
     }
 
-    /** Ce qui change dans la cible Kubernetes, du point de vue des droits. */
+    /** What changes in the Kubernetes target, from the point of view of permissions. */
     record TargetChange(boolean kubeconfig, boolean namespace, boolean context, boolean mode) {
 
         boolean any() {
@@ -140,32 +140,32 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
     }
 
     /**
-     * Qui peut écrire la cible Kubernetes d'une infrastructure, et avec quoi (R0.4 du 2026-09-28, revue
-     * RT-02, règle du 2026-10-23). Rien ne change dans la cible : aucun contrôle de plus.
+     * Who may write an infrastructure's Kubernetes target, and with what (R0.4 of 2026-09-28, review
+     * RT-02, rule of 2026-10-23). Nothing changes in the target: no additional check.
      *
      * <ol>
-     *   <li>le namespace est un label DNS-1123 (400 {@code INFRASTRUCTURE_NAMESPACE_INVALID}) ;</li>
-     *   <li>l'administrateur de la PLATEFORME écrit toute cible ;</li>
-     *   <li>un administrateur de locataire ({@code TENANT_ADMIN}) n'écrit que la cible d'une
-     *       infrastructure PRIVÉE de son locataire (403 {@code KUBECONFIG_PLATFORM_ADMIN_ONLY} pour une
-     *       partagée : son kubeconfig ferait agir graal-api pour tous les locataires), et seulement vers un
-     *       apiserver public ou de la liste blanche ({@link KubeconfigServerPolicy}, 400
-     *       {@code KUBECONFIG_SERVER_NOT_ALLOWED}) — règle rejouée sur le kubeconfig EN PLACE quand il ne
-     *       change que le namespace ou le contexte : des identifiants posés par la plateforme ne se
-     *       redirigent pas vers un autre namespace. Il ne pointe jamais l'identité de graal-api elle-même
-     *       (mode {@code in-cluster}) vers un autre namespace (403) ; tout autre membre : 403
-     *       {@code KUBECONFIG_TENANT_ADMIN_ONLY} ;</li>
-     *   <li>le kubeconfig suit {@link KubeconfigPolicy} (400 {@code INVALID_KUBECONFIG}) et son contexte
-     *       nommé y est déclaré ;</li>
-     *   <li>ses droits dans le namespace sont vérifiés ({@link InfrastructureAccessCheckAdapter}) : 400
-     *       {@code KUBECONFIG_UNREACHABLE} ou {@code KUBECONFIG_INSUFFICIENT_RIGHTS} — sauf
-     *       {@code skipCheck}, réservé à l'administrateur de la plateforme (403 sinon).</li>
+     *   <li>the namespace is a DNS-1123 label (400 {@code INFRASTRUCTURE_NAMESPACE_INVALID});</li>
+     *   <li>the PLATFORM administrator writes any target;</li>
+     *   <li>a tenant administrator ({@code TENANT_ADMIN}) writes only the target of a
+     *       PRIVATE infrastructure of their tenant (403 {@code KUBECONFIG_PLATFORM_ADMIN_ONLY} for a
+     *       shared one: its kubeconfig would make graal-api act for all tenants), and only toward a
+     *       public or allowlisted apiserver ({@link KubeconfigServerPolicy}, 400
+     *       {@code KUBECONFIG_SERVER_NOT_ALLOWED}) — a rule replayed on the kubeconfig IN PLACE when they
+     *       change only the namespace or the context: credentials set by the platform are not
+     *       redirected to another namespace. They never point graal-api's own identity
+     *       ({@code in-cluster} mode) to another namespace (403); any other member: 403
+     *       {@code KUBECONFIG_TENANT_ADMIN_ONLY};</li>
+     *   <li>the kubeconfig follows {@link KubeconfigPolicy} (400 {@code INVALID_KUBECONFIG}) and its named
+     *       context is declared in it;</li>
+     *   <li>its permissions in the namespace are checked ({@link InfrastructureAccessCheckAdapter}): 400
+     *       {@code KUBECONFIG_UNREACHABLE} or {@code KUBECONFIG_INSUFFICIENT_RIGHTS} — except with
+     *       {@code skipCheck}, reserved to the platform administrator (403 otherwise).</li>
      * </ol>
      */
     Mono<Void> checkTargetWrite(Tenant tenant, Infrastructure old, Infrastructure updated, boolean creating, boolean skipCheck) {
         KubernetesTarget after = kubernetesOf(updated);
         TargetChange change = after == null ? new TargetChange(false, false, false, false) : TargetChange.of(kubernetesOf(old), after);
-        // `trusted` ne vient JAMAIS du corps (mixin en lecture seule) : celui de la ligne, ou vrai à la création.
+        // `trusted` NEVER comes from the body (read-only mixin): that of the row, or true at creation.
         boolean trustedBefore = creating || old == null || old.isTrusted();
         if (updated != null) {
             updated.setTrusted(trustedBefore);
@@ -185,38 +185,38 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
                         return Mono.<Void>empty();
                     }
                     boolean tenantAdministrator = !Boolean.TRUE.equals(platform);
-                    // Revue du 2026-10-24 (ADR 0025) : par un administrateur de locataire, la cible vise un cluster
-                    // qu'il contrôle — aucun secret n'y partira, et son client épinglera l'adresse validée.
-                    // Contre-revue (A) : la plateforme ne rend la confiance que si ELLE fournit les identifiants
-                    // (un kubeconfig dans la requête) ou l'identité de graal-api (in-cluster, frompod) ; changer
-                    // seulement le namespace, le contexte ou le mode garde le kubeconfig du locataire, et la valeur d'avant.
-                    // Vérification finale (1) : hors du mode kubeconfig, quel que soit l'auteur, le kubeconfig que la
-                    // requête ne fournit pas est retiré — sinon un aller-retour de mode (in-cluster, puis kubeconfig sans
-                    // en donner) ramènerait, de confiance, le kubeconfig du locataire resté en base.
+                    // Review of 2026-10-24 (ADR 0025): by a tenant administrator, the target points to a cluster
+                    // they control — no secret will go there, and its client will pin the validated address.
+                    // Counter-review (A): the platform only restores trust if IT provides the credentials
+                    // (a kubeconfig in the request) or graal-api's identity (in-cluster, frompod); changing
+                    // only the namespace, the context or the mode keeps the tenant's kubeconfig, and the previous value.
+                    // Final check (1): outside kubeconfig mode, whoever the author, the kubeconfig that the
+                    // request does not provide is removed — otherwise a mode round trip (in-cluster, then kubeconfig without
+                    // giving one) would bring back, as trusted, the tenant's kubeconfig left in the database.
                     if (!kubeconfigMode(after) && !change.kubeconfig() && after.getKubeconfig() != null) {
-                        log.info("Infrastructure {} : passage hors du mode kubeconfig, le kubeconfig en place est retiré", old == null ? "(nouvelle)" : old.getId());
+                        log.info("Infrastructure {}: leaving kubeconfig mode, the existing kubeconfig is removed", old == null ? "(new)" : old.getId());
                         after.setKubeconfig(null);
                     }
                     KubernetesTarget before = kubernetesOf(old);
                     boolean sameKubeconfigBefore = before != null && kubeconfigMode(before)
                             && Objects.equals(before.getKubeconfig(), after.getKubeconfig());
-                    // En mode kubeconfig, la confiance ne vient que de la plateforme : le kubeconfig fourni dans la
-                    // requête, ou celui d'avant inchangé d'une cible déjà de confiance en mode kubeconfig. Hors de ce
-                    // mode, l'identité de graal-api (in-cluster, frompod) — par la plateforme seulement.
+                    // In kubeconfig mode, trust only comes from the platform: the kubeconfig provided in the
+                    // request, or the previous one, unchanged, of a target already trusted in kubeconfig mode. Outside this
+                    // mode, graal-api's identity (in-cluster, frompod) — by the platform only.
                     boolean trusted = !tenantAdministrator && (kubeconfigMode(after)
                             ? creating || change.kubeconfig() || (trustedBefore && sameKubeconfigBefore)
                             : true);
                     updated.setTrusted(trusted);
                     after.setUntrusted(!trusted);
                     Mono<Void> rights = tenantAdministrator ? tenantAdministratorMayWrite(tenant, old, after, change, creating) : Mono.empty();
-                    // Le droit AVANT la validation (RightBeforeValidationTest) : un refus ne dit rien du corps.
+                    // The permission BEFORE validation (RightBeforeValidationTest): a refusal says nothing about the body.
                     return rights
                             .then(Mono.defer(() -> {
-                                // Contre-revue (B) : des identifiants de la PLATEFORME ne survivent jamais au passage en
-                                // non fiable — sinon, en deux PATCH (mode in-cluster, puis retour en kubeconfig dans un
-                                // autre namespace), le kubeconfig renvoyé intact par le JSON Patch serait redirigé.
+                                // Counter-review (B): PLATFORM credentials never survive the move to
+                                // untrusted — otherwise, in two PATCHes (in-cluster mode, then back to kubeconfig in
+                                // another namespace), the kubeconfig returned intact by the JSON Patch would be redirected.
                                 if (tenantAdministrator && trustedBefore && !creating && !change.kubeconfig() && after.getKubeconfig() != null) {
-                                    log.info("Infrastructure {} : cible écrite par un administrateur de locataire sans kubeconfig, celui de la plateforme est retiré", old.getId());
+                                    log.info("Infrastructure {}: target written by a tenant administrator without a kubeconfig, the platform's one is removed", old.getId());
                                     after.setKubeconfig(null);
                                 }
                                 return Mono.<Void>empty();
@@ -229,16 +229,17 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
     }
 
     /**
-     * Contre-revue (D) : la cible d'une infrastructure qui porte des espaces, endpoints, flux ou entrepôts ne
-     * change pas de cluster ni de namespace (409 {@code INFRASTRUCTURE_TARGET_IN_USE}) — leurs objets restent
-     * sur l'ancien, et la suite (envoi de fichier, arrêt, suppression) partirait vers le nouveau. Un kubeconfig
-     * renouvelé pour les MÊMES clusters (même apiserver, même autorité) passe : c'est une rotation de jeton.
-     * Une cible qui perd la confiance (écrite par un administrateur de locataire) est un déplacement.
+     * Counter-review (D): the target of an infrastructure that carries workspaces, endpoints, streams or warehouses
+     * does
+     * not change cluster or namespace (409 {@code INFRASTRUCTURE_TARGET_IN_USE}) — their objects stay
+     * on the old one, and what follows (file upload, stop, deletion) would go to the new one. A kubeconfig
+     * renewed for the SAME clusters (same apiserver, same authority) passes: that is a token rotation.
+     * A target that loses trust (written by a tenant administrator) is a move.
      */
     private Mono<Void> notInUse(Infrastructure old, KubernetesTarget after, TargetChange change, boolean losesTrust) {
         KubernetesTarget before = kubernetesOf(old);
-        // Vérification finale (3) : une perte de confiance compte comme un déplacement — les charges servies ne
-        // tournent pas sur un cluster non fiable.
+        // Final check (3): a loss of trust counts as a move — served workloads do not
+        // run on an untrusted cluster.
         boolean moves = losesTrust || change.namespace() || change.context() || change.mode()
                 || (change.kubeconfig() && (before == null || !KubeconfigPolicy.sameClusters(before.getKubeconfig(), after.getKubeconfig())));
         if (!moves || old == null || old.getId() == null) {
@@ -251,7 +252,7 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
                         : Mono.<Void>empty());
     }
 
-    /** Le namespace de la cible : vide = aucun (posé à {@code null}), sinon un label DNS-1123 (400 nommé). */
+    /** The namespace of the target: empty = none (set to {@code null}), otherwise a DNS-1123 label (explicit 400). */
     private static Mono<Void> validNamespace(KubernetesTarget after) {
         if (after == null || after.getNamespace() == null) {
             return Mono.empty();
@@ -268,7 +269,7 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
     }
 
     private Mono<Void> tenantAdministratorMayWrite(Tenant tenant, Infrastructure old, KubernetesTarget after, TargetChange change, boolean creating) {
-        // Une création par un non-administrateur de plateforme est TOUJOURS privée (createLocalInfrastructure).
+        // A creation by a non-platform-administrator is ALWAYS private (createLocalInfrastructure).
         Mono<Boolean> owned = creating ? Mono.just(true)
                 : Mono.justOrEmpty(old == null ? null : old.getId())
                 .flatMap(this.infrastructureRepositoryAdapter::findOwnerTenantId)
@@ -289,8 +290,8 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
                             return Mono.error(forbidden(KUBECONFIG_PLATFORM_ADMIN_ONLY,
                                     "only the platform administrator can point the identity of graal-api itself (mode " + after.getMode() + ") at another namespace"));
                         }
-                        // Revue du 2026-10-24, point 6 : des identifiants posés par la PLATEFORME ne se redirigent pas
-                        // vers un autre namespace ou contexte ; le locataire envoie SON kubeconfig dans la même requête.
+                        // Review of 2026-10-24, point 6: credentials set by the PLATFORM are not redirected
+                        // to another namespace or context; the tenant sends THEIR kubeconfig in the same request.
                         KubernetesTarget before = kubernetesOf(old);
                         if (!creating && old.isTrusted() && before != null && before.getKubeconfig() != null && kubeconfigMode(after)
                                 && !change.kubeconfig() && (change.namespace() || change.context())) {
@@ -330,7 +331,7 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
 
     private Mono<Void> accessCheck(Tenant tenant, KubernetesTarget target) {
         if (this.infrastructureAccessCheckAdapter == null) {
-            log.warn("Aucune vérification des droits du kubeconfig dans ce contexte (pas d'ordonnanceur Kubernetes)");
+            log.warn("No check of the kubeconfig permissions in this context (no Kubernetes scheduler)");
             return Mono.empty();
         }
         return this.infrastructureAccessCheckAdapter.check(tenant, target)
@@ -340,11 +341,11 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
     }
 
     /**
-     * {@code POST /infrastructures/{id}/check}. Revue du 2026-10-24 : l'infrastructure est cherchée D'ABORD
-     * (vide = 404, sans dire si l'identifiant existe chez un autre locataire), puis le droit. Qui peut la
-     * modifier : la plateforme ; sinon le droit d'édition sur une infrastructure PRIVÉE du locataire, dont la
-     * cible est un kubeconfig — l'identité de graal-api elle-même (in-cluster, frompod) et l'apiserver de la
-     * plateforme ne se sondent pas par un locataire (403).
+     * {@code POST /infrastructures/{id}/check}. Review of 2026-10-24: the infrastructure is looked up FIRST
+     * (empty = 404, without saying whether the id exists for another tenant), then the permission. Who may
+     * modify it: the platform; otherwise the edit permission on a PRIVATE infrastructure of the tenant, whose
+     * target is a kubeconfig — graal-api's own identity (in-cluster, frompod) and the platform's apiserver
+     * are not probed by a tenant (403).
      */
     @Override
     public Mono<InfrastructureCheck> checkInfrastructure(Tenant tenant, String id) {
@@ -385,7 +386,7 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
         return checkTargetWrite(tenant, oldInfrastructure, newInfrastructure, false, skipCheck)
                 .then(isAdmin())
                 .flatMap(isAdmin -> isAdmin ?
-                        // La plateforme écrit la ligne là où elle est : globale, ou privée au locataire (writeTenant).
+                        // The platform writes the row where it is: global, or private to the tenant (writeTenant).
                         writeTenant(tenant, oldInfrastructure.getId()).flatMap(owner ->
                                 this.infrastructureRepositoryAdapter.updateInfrastructure(owner.orElse(null), newInfrastructure)) :
                         // else update local infrastructure for tenant, if permission are valid
@@ -412,8 +413,8 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
 
     @Override
     public Mono<Infrastructure> deleteInfrastructureById(Tenant tenant, String id) {
-        // Une globale ne se supprime que par la plateforme (dépôt sans locataire) ; un locataire ne
-        // supprime que ses lignes privées. Aucune ligne supprimée = vide = 404, jamais un 202 muet.
+        // A global one is only deleted by the platform (repository without a tenant); a tenant only
+        // deletes its private rows. No row deleted = empty = 404, never a silent 202.
         return isAdmin().flatMap(platform -> this.rbacService.doIfPermission(tenant, CommonActions.INFRASTRUCTURE, id, CommonActions.INFRASTRUCTURE_DELETE,
                 this.infrastructureRepositoryAdapter.findInfrastructureById(tenant, id)
                         // Workspaces, endpoints, streams and warehouses (managed databases included) live on this
@@ -426,15 +427,16 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
                                         .flatMap(owner -> this.infrastructureRepositoryAdapter.deleteInfrastructure(owner.orElse(null), infrastructure))
                                         .flatMap(deleted -> deleted ? Mono.just(infrastructure) : Mono.<Infrastructure>empty())))
         ))
-                // Dette 17 : les affectations portées par la ressource partent avec elle.
+                // Debt 17: the assignments carried by the resource go with it.
                 .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.INFRASTRUCTURE, deleted.getId()).thenReturn(deleted));
     }
 
 
     @Override
     public Mono<Long> deletePrivateInfrastructuresOfTenant(Tenant tenant) {
-        // Le droit est celui de la suppression du locataire (plateforme), déjà décidé par l'appelant. Le filtre
-        // `PRIVATE_TYPE` écarte les globales que la lecture rend aussi ; l'écriture sous `tenant` les exclut de toute façon.
+        // The permission is that of deleting the tenant (platform), already decided by the caller. The
+        // `PRIVATE_TYPE` filter discards the globals that the read also returns; writing under `tenant` excludes them
+        // anyway.
         return this.infrastructureRepositoryAdapter.findInfrastructures(tenant)
                 .filter(infrastructure -> PRIVATE_TYPE.equals(infrastructure.getType()))
                 .concatMap(infrastructure -> this.infrastructureRepositoryAdapter.deleteInfrastructure(tenant, infrastructure)
@@ -482,12 +484,13 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
     }
 
     /**
-     * Le locataire sous lequel la PLATEFORME écrit une ligne : vide pour une globale, le locataire de la requête
-     * pour une infrastructure qui lui est privée — celles que pose {@code private_tenant_id}
-     * ({@link #createPrivateInfrastructure}). Avant (2026-11-03, mesuré sur dev et prod), la plateforme écrivait
-     * toujours sous le périmètre des globales : {@code DELETE} d'une infrastructure privée rendait 404, et la
-     * ligne — son kubeconfig scellé compris — survivait à la suppression du locataire. Le périmètre de lecture
-     * ({@code findInfrastructureById}) a déjà écarté les lignes privées d'un AUTRE locataire.
+     * The tenant under which the PLATFORM writes a row: empty for a global one, the tenant of the request
+     * for an infrastructure that is private to it — those set by {@code private_tenant_id}
+     * ({@link #createPrivateInfrastructure}). Before (2026-11-03, measured on dev and prod), the platform always
+     * wrote
+     * under the perimeter of the globals: {@code DELETE} of a private infrastructure returned 404, and the
+     * row — its sealed kubeconfig included — survived the deletion of the tenant. The read perimeter
+     * ({@code findInfrastructureById}) has already discarded the private rows of ANOTHER tenant.
      */
     private Mono<Optional<Tenant>> writeTenant(Tenant tenant, String id) {
         return this.infrastructureRepositoryAdapter.findOwnerTenantId(id)
@@ -496,9 +499,9 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
     }
 
     /**
-     * L'administrateur de la PLATEFORME, seul à écrire les infrastructures globales (2026-10-03). Avant :
-     * tout jeton émis par le realm {@code admin} — une Application, un client sans {@code platform-admin} —,
-     * la même faiblesse que celle relevée sur le catalogue des runtimes (dette 52).
+     * The PLATFORM administrator, the only one to write global infrastructures (2026-10-03). Before:
+     * any token issued by the {@code admin} realm — an Application, a client without {@code platform-admin} —,
+     * the same weakness as the one found on the runtimes catalog (debt 52).
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();
@@ -547,9 +550,9 @@ public class InfrastructureManager implements InfrastructureManagerInputPort {
                                 infrastructure.setUpdated(now);
                                 infrastructure.setCreated(now);
                                 infrastructure.setId(UUID.randomUUID().toString());
-                                // Une infrastructure de locataire n'est lue et écrite que comme `private`
-                                // (R2dbcInfrastructureRepositoryAdapterImpl) : tout autre type la rendait
-                                // invisible à son propre locataire, une ligne fantôme (2026-10-03).
+                                // A tenant infrastructure is only read and written as `private`
+                                // (R2dbcInfrastructureRepositoryAdapterImpl): any other type made it
+                                // invisible to its own tenant, a ghost row (2026-10-03).
                                 infrastructure.setType(PRIVATE_TYPE);
                                 return this.infrastructureRepositoryAdapter.createInfrastructure(tenant, infrastructure)
                                         .flatMap(p -> this.searchOperationAdapter.save(tenant, p).thenReturn(p))

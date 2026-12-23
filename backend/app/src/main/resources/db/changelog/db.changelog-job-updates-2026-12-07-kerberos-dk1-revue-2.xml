@@ -5,17 +5,18 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-07-kerberos-dk1-revue-2.xml">
 
-    <!-- 2026-12-07, seconde revue sécurité du lot DK1 (ADR 0114, « Précision du 2026-12-07 ») : DATE BUTOIR de l'ancien
-         proxy_id d'un KDC (celui de KG2c, que la première revue réduit aux TGS-REQ).
-         `proxy_id_until` = l'instant où ce changeset tourne (le déploiement de cette version, au plus tôt celui de la
-         première revue, qui a coupé tout AS-REQ par cette clé) + 12 h : un TGT d'utilisateur obtenu par elle avant valait
-         8 h au plus et n'était jamais renouvelable (graal-kdc.sh d'avant la première revue : -maxlife 8h
-         -maxrenewlife 0) ; 4 h de marge pour le rollout (une ancienne réplique sert encore des AS-REQ par cette clé
-         quelques minutes) et les horloges. Le DÉFAUT de la colonne est le même calcul : un KDC créé par une ancienne
-         réplique pendant le rollout reçoit sa date butoir. Le relais compare à now() de PostgreSQL ; passé la date, le
-         leader pose proxy_id = NULL (ManagedKdcManager#syncDirectoryUsers). Un KDC créé par cette version n'a plus
-         d'ancienne clé : proxy_id devient nullable. Colonnes ADDITIVES. Rollback : clé régénérée pour les KDC sans clé,
-         NOT NULL remis, colonne supprimée. -->
+    <!-- 2026-12-07, second security review of lot DK1 (ADR 0114, "Clarification of 2026-12-07"): DEADLINE of a KDC's
+         old proxy_id (that of KG2c, which the first review reduces to TGS-REQ).
+         `proxy_id_until` = the instant this changeset runs (the deployment of this version, at the
+         earliest that of the first review, which cut off every AS-REQ through this key) + 12 h: a user TGT
+         obtained through it before was valid 8 h at most and was never renewable (graal-kdc.sh from before
+         the first review: -maxlife 8h -maxrenewlife 0); 4 h of margin for the rollout (an old replica
+         still serves AS-REQs through this key for a few minutes) and clocks. The column's DEFAULT is the
+         same computation: a KDC created by an old replica during the rollout receives its deadline. The
+         relay compares with PostgreSQL's now(); past the date, the leader sets proxy_id = NULL
+         (ManagedKdcManager#syncDirectoryUsers). A KDC created by this version no longer has an old key:
+         proxy_id becomes nullable. ADDITIVE columns. Rollback: key regenerated for the KDCs without a key,
+         NOT NULL restored, column dropped. -->
     <changeSet author="graal" id="updates-2026-12-07-kerberos-kdc-proxy-id-until">
         <preConditions onFail="MARK_RAN">
             <not>

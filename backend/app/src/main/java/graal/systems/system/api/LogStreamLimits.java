@@ -11,21 +11,21 @@ import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 
 /**
- * Plafonds des journaux en direct ouverts sur CETTE réplique : par utilisateur, par locataire, au
- * total. Chaque flux relit le journal du run toutes les secondes (RunLogStream) : sans plafond, un
- * onglet oublié par dizaines suffirait à charger l'apiserver. Au-delà : 429, et la console relit
- * alors le journal par curseur, à 5 s.
+ * Caps on the live logs open on THIS replica: per user, per tenant, in
+ * total. Each stream rereads the run log every second (RunLogStream): without a cap, dozens of
+ * forgotten tabs would be enough to load the apiserver. Beyond it: 429, and the console then rereads
+ * the log by cursor, every 5 s.
  *
- * <p>Un bail jamais rendu (réponse abandonnée avant l'abonnement au corps) expire après
- * {@link #MAX_DURATION} : il ne bloque pas un utilisateur pour toujours.
+ * <p>A lease never returned (response abandoned before subscribing to the body) expires after
+ * {@link #MAX_DURATION}: it does not block a user forever.
  *
- * <p>À l'arrêt de la réplique ({@link #close()}), les flux ouverts se terminent sans « end » : le
- * client se reconnecte aussitôt avec Last-Event-ID, sur une réplique vivante. Sinon l'arrêt
- * gracieux attend la fin de chaque run suivi, puis coupe tout à l'échéance.
+ * <p>When the replica stops ({@link #close()}), the open streams end without "end": the
+ * client reconnects at once with Last-Event-ID, on a live replica. Otherwise graceful
+ * shutdown waits for the end of every followed run, then cuts everything at the deadline.
  */
 final class LogStreamLimits {
 
-    /** Durée de vie d'un flux ; le client se reconnecte ensuite avec Last-Event-ID. */
+    /** Lifetime of a stream; the client then reconnects with Last-Event-ID. */
     static final Duration MAX_DURATION = Duration.ofMinutes(30);
 
     static final int PER_USER = 5;
@@ -67,7 +67,7 @@ final class LogStreamLimits {
         return Optional.of(lease);
     }
 
-    /** Termine quand la réplique s'arrête. */
+    /** Completes when the replica stops. */
     Mono<Void> closing() {
         return closing.asMono();
     }

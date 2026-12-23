@@ -61,21 +61,21 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Factures : génération, lecture, téléchargement du PDF, mise à jour par un administrateur.
+ * Invoices: generation, reading, PDF download, update by an administrator.
  *
- * <p><b>La génération revient (lot L01, 2026-10-10, ADR 0037)</b>, coupée en 501
- * {@code billing.invoice-generation} depuis le retrait d'iText (AGPLv3, R3.1, 2026-09-30). Le PDF est
- * dessiné par {@link InvoicePdfRenderer} (Apache PDFBox). {@code POST /invoices?month=YYYY-MM}, par
- * l'administrateur de la plateforme : les usages du mois, valorisés par la grille de prix comme
- * l'ancien calcul (instance : prix mensuel / minutes d'un mois × minutes ; trafic et journaux : prix
- * au Go × Go), TVA à 20 %, échéance à {@value Constants#DAYS_UNTIL_DUE} jours, numéro tiré de la séquence
- * {@code s_billing.identifier} ({@code GS<n>}). Numéro, facture, lignes et PDF sont écrits dans UNE
- * transaction : un échec ne consomme pas de numéro (la séquence doit rester continue, CGI ann. II
- * art. 242 nonies A). Une seconde facture pour le même mois et le même locataire est refusée
+ * <p><b>Generation is back (lot L01, 2026-10-10, ADR 0037)</b>, turned off with 501
+ * {@code billing.invoice-generation} since the removal of iText (AGPLv3, R3.1, 2026-09-30). The PDF is
+ * drawn by {@link InvoicePdfRenderer} (Apache PDFBox). {@code POST /invoices?month=YYYY-MM}, by
+ * the platform administrator: the usage of the month, valued with the price grid as in
+ * the old computation (instance: monthly price / minutes in a month × minutes; traffic and logs: price
+ * per GB × GB), VAT at 20 %, due in {@value Constants#DAYS_UNTIL_DUE} days, number drawn from the sequence
+ * {@code s_billing.identifier} ({@code GS<n>}). Number, invoice, lines and PDF are written in ONE
+ * transaction: a failure does not consume a number (the sequence must remain continuous, CGI ann. II
+ * art. 242 nonies A). A second invoice for the same month and tenant is refused
  * (400 {@code INVOICE_ALREADY_EXISTS}).</p>
  *
- * <p>Une facture SANS document (écrite avant ce lot, ou à la main) se télécharge quand même : son PDF
- * est rendu à la première demande, puis gardé. Le 501 de la génération n'existe plus.</p>
+ * <p>An invoice WITHOUT a document (written before this lot, or by hand) can still be downloaded: its PDF
+ * is rendered on first request, then kept. The generation 501 no longer exists.</p>
  */
 @Slf4j
 @Service
@@ -84,7 +84,7 @@ public class InvoiceManager implements InvoiceManagerInputPort {
 
     private final graal.systems.security.rbac.RbacService rbacService;
 
-    /** Ancien nom de la fonction coupée (501 jusqu'au 2026-10-10), gardé pour les journaux. */
+    /** Former name of the turned-off feature (501 until 2026-10-10), kept for the logs. */
     public static final String INVOICE_GENERATION = "billing.invoice-generation";
 
     private final InvoiceRepositoryAdapter invoiceRepositoryAdapter;
@@ -103,9 +103,9 @@ public class InvoiceManager implements InvoiceManagerInputPort {
     private final InvoiceSigningKeys invoiceSigningKeys;
 
     /**
-     * L'administrateur de la PLATEFORME (2026-10-03). Avant : tout jeton dont {@code iss} finit par
-     * {@code realms/admin} — une Application ou une identité de job du locataire {@code graal-admin}
-     * comprises, sans le rôle {@code platform-admin}. Garde : {@code PlatformAdministratorOnlyTest}.
+     * The PLATFORM administrator (2026-10-03). Before: any token whose {@code iss} ends with
+     * {@code realms/admin} — including an Application or a job identity of the {@code graal-admin}
+     * tenant, without the {@code platform-admin} role. Guard: {@code PlatformAdministratorOnlyTest}.
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();
@@ -113,15 +113,15 @@ public class InvoiceManager implements InvoiceManagerInputPort {
 
     @Override
     public Mono<Blob> downloadInvoiceById(Tenant tenant, String invoiceId) {
-        // Aucun contrôle de droit (2026-10-05, ReadsRequireAPermissionTest) : tout membre téléchargeait les factures
-        // du locataire. /tenant/admin, comme leur lecture. Une facture sans document voit son PDF rendu ici.
+        // No permission check (2026-10-05, ReadsRequireAPermissionTest): any member could download the tenant's
+        // invoices. /tenant/admin, like reading them. An invoice without a document gets its PDF rendered here.
         return asTenantAdministrator(tenant, Mono.defer(() -> this.invoiceRepositoryAdapter.downloadInvoiceById(tenant, invoiceId)))
                 .flatMap(blob -> blob.getMetadata() != null ? Mono.just(blob)
                         : this.invoiceRepositoryAdapter.findInvoiceById(tenant, invoiceId)
                         .flatMap(invoice -> renderStored(tenant, invoice)));
     }
 
-    /** Le PDF d'une facture déjà en base, rendu depuis ses lignes, puis gardé. */
+    /** The PDF of an invoice already in the database, rendered from its lines, then kept. */
     private Mono<Blob> renderStored(Tenant tenant, Invoice invoice) {
         log.info("Rendering the missing document of invoice {} ({})", invoice.getId(), tenant.getId());
         Mono<Invoice> credited = invoice.isCreditNote() && invoice.getCreditedInvoiceId() != null
@@ -138,8 +138,8 @@ public class InvoiceManager implements InvoiceManagerInputPort {
 
     @Override
     public Mono<Page<Invoice>> findInvoices(Tenant tenant, Pageable pageable, Optional<String> status) {
-        // Lecture réservée à /tenant/admin (2026-10-05, ReadsRequireAPermissionTest) : un membre SANS affectation
-        // lisait les factures du locataire.
+        // Reading reserved to /tenant/admin (2026-10-05, ReadsRequireAPermissionTest): a member with NO assignment
+        // could read the tenant's invoices.
         return isAdmin()
                 .flatMap(isAdmin -> isAdmin ?
                         this.invoiceRepositoryAdapter.findAllInvoices(pageable, status) :
@@ -160,7 +160,7 @@ public class InvoiceManager implements InvoiceManagerInputPort {
         return this.invoiceRepositoryAdapter.findUnpaidInvoices(tenant);
     }
 
-    /** Le contrôle d'accès reste en tête : seul l'administrateur de la plateforme émet une facture. */
+    /** Access control stays first: only the platform administrator issues an invoice. */
     @Override
     public Mono<Invoice> createInvoice(Tenant tenant, Optional<YearMonth> yearMonth) {
         return isAdmin()
@@ -177,13 +177,16 @@ public class InvoiceManager implements InvoiceManagerInputPort {
     }
 
     /**
-     * La facture du mois {@code month} émise AUTOMATIQUEMENT ({@link MonthlyInvoiceIssuer}, ADR 0089) : le même chemin
-     * que {@code POST /invoices?month=} — mêmes lignes, même séquence, même PDF signé, même courriel, même refus d'une
-     * seconde facture du mois (400 {@code INVOICE_ALREADY_EXISTS}) — sans contrôle d'appelant (l'émetteur tourne sous
-     * l'identité système), à une différence près : <strong>rien à facturer, rien d'émis</strong>. Sans ligne tarifée
-     * (aucun usage, ou aucun prix pour ce qui a été consommé) ou pour un total hors taxes nul, le résultat est VIDE et
-     * aucun numéro n'est tiré de la séquence. {@code POST /invoices}, lui, émet une facture à 0 € dans ce cas
-     * (comportement inchangé : c'est un geste explicite de l'administrateur).
+     * The invoice of month {@code month} issued AUTOMATICALLY ({@link MonthlyInvoiceIssuer}, ADR 0089): the same
+     * path
+     * as {@code POST /invoices?month=} — same lines, same sequence, same signed PDF, same email, same refusal of a
+     * second invoice for the month (400 {@code INVOICE_ALREADY_EXISTS}) — without a caller check (the issuer runs
+     * under
+     * the system identity), with one difference: <strong>nothing to bill, nothing issued</strong>. Without a priced
+     * line
+     * (no usage, or no price for what was consumed) or for a zero total excluding tax, the result is EMPTY and
+     * no number is drawn from the sequence. {@code POST /invoices}, for its part, issues a €0 invoice in that case
+     * (unchanged behavior: it is an explicit action by the administrator).
      */
     public Mono<Invoice> issueMonthlyInvoice(Tenant tenant, YearMonth month) {
         return issue(tenant, Optional.of(month), true);
@@ -193,8 +196,8 @@ public class InvoiceManager implements InvoiceManagerInputPort {
         Instant now = this.instantFactory.now();
         YearMonth month = yearMonth.orElseGet(() -> YearMonth.from(now.atOffset(ZoneOffset.UTC)));
         Instant from = month.atDay(1).atTime(LocalTime.MIN).toInstant(ZoneOffset.UTC);
-        // La fin de période est la dernière milliseconde du mois : un `timestamp` PostgreSQL garde la
-        // microseconde, et LocalTime.MAX (nanosecondes) serait arrondi au mois suivant.
+        // The period ends at the last millisecond of the month: a PostgreSQL `timestamp` keeps the
+        // microsecond, and LocalTime.MAX (nanoseconds) would be rounded to the following month.
         Instant to = month.plusMonths(1).atDay(1).atTime(LocalTime.MIN).toInstant(ZoneOffset.UTC).minusMillis(1);
 
         Invoice invoice = new Invoice();
@@ -230,9 +233,9 @@ public class InvoiceManager implements InvoiceManagerInputPort {
                             invoice.setTotal(invoice.getSubTotal().add(invoice.getTaxesTotal()));
                             Subscription subscription = zip.getT3().orElse(null);
                             PaymentMethod paymentMethod = zip.getT4();
-                            // D7 (ADR 0098) : le numéro et la date d'émission sont tirés ENSEMBLE, sous le verrou de la
-                            // séquence et dans la transaction qui écrit la facture — numéros dans l'ordre des dates, aucun
-                            // trou au rollback, aucun doublon entre émissions simultanées.
+                            // D7 (ADR 0098): the number and the issue date are drawn TOGETHER, under the sequence
+                            // lock and in the transaction that writes the invoice — numbers in date order, no
+                            // gap on rollback, no duplicate between simultaneous issues.
                             Mono<Invoice> issued = nextNumber()
                                     .flatMap(number -> {
                                         invoice.setId(number.value());
@@ -263,8 +266,9 @@ public class InvoiceManager implements InvoiceManagerInputPort {
     }
 
     /**
-     * Le numéro suivant de la séquence unique des factures ET des avoirs ({@link InvoiceNumber}, D7), daté sous son
-     * verrou. À appeler dans la transaction qui écrit le document.
+     * The next number of the single sequence of invoices AND credit notes ({@link InvoiceNumber}, D7), dated under
+     * its
+     * lock. To be called in the transaction that writes the document.
      */
     private Mono<InvoiceNumber> nextNumber() {
         return this.identifierGeneratorRepositoryAdapter.nextInvoiceNumber(() -> this.instantFactory.now().truncatedTo(ChronoUnit.MILLIS))
@@ -277,7 +281,7 @@ public class InvoiceManager implements InvoiceManagerInputPort {
                 .defaultIfEmpty(Optional.empty());
     }
 
-    /** Le moyen de paiement favori, ou un moyen vide (la facture dit alors « par virement »). */
+    /** The favorite payment method, or an empty one (the invoice then says "par virement"). */
     private Mono<PaymentMethod> favoritePaymentMethod(Tenant tenant) {
         return this.paymentMethodManagerInputPort.findFavoriteOrRandomValidPaymentMethod(tenant)
                 .onErrorResume(e -> Mono.just(new PaymentMethod()))
@@ -288,8 +292,8 @@ public class InvoiceManager implements InvoiceManagerInputPort {
         InvoicePdfRenderer.Model model = new InvoicePdfRenderer.Model(tenant, invoice, items, subscription, paymentMethod,
                 this.billingProperties.getUs(), this.billingProperties.toBankTransfer(), this.billingProperties.getSepaCreditorIdentifier(),
                 this.billingProperties.getIssuerSiren(), this.billingProperties.getIssuerEmail());
-        // PDF/A-3 + XML Factur-X, puis signature PAdES en mise à jour incrémentale (ADR 0038).
-        String reason = (invoice.isCreditNote() ? "Avoir " : "Facture ") + invoice.getId() + " émis par graal";
+        // PDF/A-3 + Factur-X XML, then PAdES signature as an incremental update (ADR 0038).
+        String reason = (invoice.isCreditNote() ? "Credit note " : "Invoice ") + invoice.getId() + " issued by graal";
         return this.invoiceSigningKeys.current()
                 .flatMap(key -> Blocking.call(() -> this.invoiceSigner.sign(this.invoicePdfRenderer.render(model), key,
                         invoice.getCreated() == null ? this.instantFactory.now() : invoice.getCreated(), reason)))
@@ -303,8 +307,8 @@ public class InvoiceManager implements InvoiceManagerInputPort {
     }
 
     /**
-     * Une ligne par produit consommé et tarifé (le calcul de l'ancien gabarit) ; un produit sans prix
-     * est journalisé et non facturé. Rend le total hors taxes.
+     * One line per consumed and priced product (the computation of the old template); a product without a price
+     * is logged and not billed. Returns the total excluding tax.
      */
     static MonetaryAmount items(List<UsageForTypeAndReference> usages, Map<Tuple2<ProductType, String>, Price> prices, List<InvoiceItem> items) {
         MonetaryAmount total = zero();
@@ -315,9 +319,9 @@ public class InvoiceManager implements InvoiceManagerInputPort {
                 continue;
             }
             MonetaryAmount base = switch (price.getProductType()) {
-                // Les prix d'instance sont mensuels, l'usage compté à la minute
+                // Instance prices are monthly, usage is counted per minute
                 case INSTANCE -> price.getAmount().divide(BigDecimal.valueOf(Constants.MINUTES_IN_MONTH));
-                // Trafic sortant et journaux : au Go
+                // Egress traffic and logs: per GB
                 case EGRESS, LOGS -> price.getAmount();
                 case SUPPORT -> price.getAmount();
             };
@@ -344,7 +348,7 @@ public class InvoiceManager implements InvoiceManagerInputPort {
                 .create();
     }
 
-    /** Au centime : ce qui est imprimé est ce qui est écrit et ce qui est payé. */
+    /** To the cent: what is printed is what is written and what is paid. */
     static MonetaryAmount round(MonetaryAmount amount) {
         BigDecimal value = amount.getNumber().numberValueExact(BigDecimal.class)
                 .setScale(amount.getCurrency().getDefaultFractionDigits(), RoundingMode.HALF_UP);
@@ -356,10 +360,10 @@ public class InvoiceManager implements InvoiceManagerInputPort {
     }
 
     /**
-     * {@code DELETE /invoices/{id}} : une facture ÉMISE ne se supprime plus (L01 vague 2, ADR 0038). Toute
-     * facture porte un numéro de la séquence continue dès son émission (CGI ann. II art. 242 nonies A) :
-     * la supprimer laissait un trou. Elle s'annule par un avoir ({@link #cancelInvoice}) ; ici, 400
-     * {@code INVOICE_ISSUED} qui le dit. Administrateur de la plateforme seul (403 sinon), 404 si absente.
+     * {@code DELETE /invoices/{id}}: an ISSUED invoice can no longer be deleted (L01 wave 2, ADR 0038). Every
+     * invoice carries a number of the continuous sequence as soon as it is issued (CGI ann. II art. 242 nonies A):
+     * deleting it left a gap. It is canceled with a credit note ({@link #cancelInvoice}); here, 400
+     * {@code INVOICE_ISSUED} which says so. Platform administrator only (403 otherwise), 404 if absent.
      */
     @Override
     public Mono<Invoice> deleteInvoiceByInvoiceId(Tenant tenant, String invoiceId) {
@@ -375,13 +379,16 @@ public class InvoiceManager implements InvoiceManagerInputPort {
     }
 
     /**
-     * {@code POST /invoices/{id}/credit-notes} (ADR 0038) : annule une facture émise par un AVOIR, numéroté
-     * dans la MÊME séquence que les factures ({@code GS-<année>-<rang>}, D7, ADR 0098) — aucun trou. L'avoir reprend les lignes en négatif, son PDF dit
-     * « Avoir … annule la facture … » (type 381 dans le XML Factur-X) ; la facture passe {@code CANCELLED}
-     * et porte l'identifiant de l'avoir ; ses transactions encore ouvertes sont annulées (un prélèvement
-     * non encore présenté ne part plus, un règlement à la main est refusé). Une facture PAYÉE s'annule aussi :
-     * l'avoir porte alors {@code REFUND_DUE} (le remboursement se fait hors graal). Numéro, avoir, lignes,
-     * PDF et changements d'état : une seule transaction. Administrateur de la plateforme seul.
+     * {@code POST /invoices/{id}/credit-notes} (ADR 0038): cancels an issued invoice with a CREDIT NOTE, numbered
+     * in the SAME sequence as invoices ({@code GS-<year>-<rank>}, D7, ADR 0098) — no gap. The credit note repeats
+     * the lines
+     * as negatives, its PDF says "Credit … annule la facture …" (type 381 in the Factur-X XML); the invoice moves to
+     * {@code CANCELLED} and carries the id of the credit note; its still-open transactions are canceled (a direct
+     * debit
+     * not yet presented is no longer sent, a manual settlement is refused). A PAID invoice can be canceled too:
+     * the credit note then carries {@code REFUND_DUE} (the refund is made outside graal). Number, credit note,
+     * lines,
+     * PDF and state changes: a single transaction. Platform administrator only.
      */
     @Override
     public Mono<Invoice> cancelInvoice(Tenant tenant, String invoiceId) {

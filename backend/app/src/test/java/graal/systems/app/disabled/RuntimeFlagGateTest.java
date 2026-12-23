@@ -31,12 +31,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ce que {@link RuntimeFlagGate} retire au démarrage, et ce qu'il pose à la place (ADR 0107, lots 3 à 6), sans le vrai
- * contexte. Drapeau par drapeau, le vrai contexte est mesuré par {@code FeatureFlagsContractTest}.
+ * What {@link RuntimeFlagGate} removes at startup, and what it sets instead (ADR 0107, lots 3 to 6), without the real
+ * context. Flag by flag, the real context is measured by {@code FeatureFlagsContractTest}.
  */
 class RuntimeFlagGateTest {
 
-    /** Un drapeau à l'exécution qui existe (l'index ne cite que des noms ; la porte lit ses propriétés). */
+    /** A runtime flag that exists (the index only lists names; the gate reads its properties). */
     static final String FLAG = "graal.system.mlflow-proxy.enabled";
 
     private static RuntimeFlagIndex.Entry flagged(String bean, Class<?> type, String... flags) {
@@ -58,17 +58,17 @@ class RuntimeFlagGateTest {
     }
 
     @Test
-    @DisplayName("une définition fournie par un drapeau coupé est retirée ; par plusieurs, seulement s'ils le sont tous")
+    @DisplayName("a definition provided by a disabled flag is removed; by several, only if they all are")
     void flaggedDefinitionsGoWhenAllTheirFlagsAreOff() {
         RuntimeFlagGate gate = gate(new MockEnvironment());
-        assertThat(gate.reason(flagged("seul", Object.class, "a"), Set.of("a"))).isEqualTo("drapeau a");
-        assertThat(gate.reason(flagged("partage", Object.class, "a", "b"), Set.of("a"))).isNull();
-        assertThat(gate.reason(flagged("partage", Object.class, "a", "b"), Set.of("a", "b"))).startsWith("drapeau ");
-        assertThat(gate.reason(flagged("actif", Object.class, "a"), Set.of())).isNull();
+        assertThat(gate.reason(flagged("single", Object.class, "a"), Set.of("a"))).isEqualTo("flag a");
+        assertThat(gate.reason(flagged("shared", Object.class, "a", "b"), Set.of("a"))).isNull();
+        assertThat(gate.reason(flagged("shared", Object.class, "a", "b"), Set.of("a", "b"))).startsWith("flag ");
+        assertThat(gate.reason(flagged("active", Object.class, "a"), Set.of())).isNull();
     }
 
     @Test
-    @DisplayName("une @RuntimeCondition fausse retire la définition, avec la règle de @ConditionalOnProperty")
+    @DisplayName("a false @RuntimeCondition removes the definition, with the rule of @ConditionalOnProperty")
     void conditionsFollowConditionalOnProperty() {
         RuntimeFlagIndex.Condition edge = new RuntimeFlagIndex.Condition("graal.edge.enabled", "true", false, false);
         RuntimeFlagIndex.Condition liquibase = new RuntimeFlagIndex.Condition("graal.liquibase.enabled", "true", true, false);
@@ -83,20 +83,20 @@ class RuntimeFlagGateTest {
         assertThat(stripe.matches(new MockEnvironment().withProperty("graal.billing.stripe.secret-key", "sk_test"))).isTrue();
 
         RuntimeFlagIndex.Entry entry = new RuntimeFlagIndex.Entry("edge", "", Set.of(), List.of(edge), null);
-        assertThat(gate(new MockEnvironment()).reason(entry, Set.of())).isEqualTo("condition graal.edge.enabled=true fausse");
+        assertThat(gate(new MockEnvironment()).reason(entry, Set.of())).isEqualTo("condition graal.edge.enabled=true false");
     }
 
     @Test
-    @DisplayName("un bouchon écrit à la main n'existe que si son drapeau est coupé")
+    @DisplayName("a hand-written stub exists only if its flag is off")
     void fallbacksLiveOnlyWhileTheirFlagIsOff() {
-        RuntimeFlagIndex.Entry fallback = new RuntimeFlagIndex.Entry("bouchon", "", Set.of(), List.of(), "a");
+        RuntimeFlagIndex.Entry fallback = new RuntimeFlagIndex.Entry("stub", "", Set.of(), List.of(), "a");
         RuntimeFlagGate gate = gate(new MockEnvironment());
-        assertThat(gate.reason(fallback, Set.of())).isEqualTo("bouchon de a, drapeau actif");
+        assertThat(gate.reason(fallback, Set.of())).isEqualTo("stub of a, flag enabled");
         assertThat(gate.reason(fallback, Set.of("a"))).isNull();
     }
 
     @Test
-    @DisplayName("l'index se lit dans les métadonnées : @RuntimeCondition de méthode ou de classe, @RuntimeFlagFallback")
+    @DisplayName("the index is read from the metadata: method or class @RuntimeCondition, @RuntimeFlagFallback")
     void annotationsAreReadFromDefinitions() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.register(Guarded.class, Unguarded.class);
@@ -113,7 +113,7 @@ class RuntimeFlagGateTest {
     }
 
     @Test
-    @DisplayName("l'index s'écrit et se relit à l'identique (la ressource du build AOT)")
+    @DisplayName("the index is written and read back identically (the AOT build resource)")
     void theIndexRoundTrips() {
         RuntimeFlagIndex index = new RuntimeFlagIndex(new java.util.TreeMap<>(Map.of(
                 "x", new RuntimeFlagIndex.Entry("x", "java.lang.Object", new java.util.LinkedHashSet<>(List.of("a", "b")),
@@ -126,84 +126,84 @@ class RuntimeFlagGateTest {
     }
 
     @Test
-    @DisplayName("au démarrage : retrait des définitions d'un drapeau coupé, et un bouchon 501 sur chaque port orphelin")
+    @DisplayName("at startup: removal of the definitions of a disabled flag, and a 501 stub on each orphan port")
     void theGateRemovesAndStubs() {
         MockEnvironment environment = new MockEnvironment().withProperty(FLAG, "false");
-        DefaultListableBeanFactory factory = factory("coupe", "garde");
+        DefaultListableBeanFactory factory = factory("cut", "kept");
         RuntimeFlagGate gate = new IndexedGate(new RuntimeFlagIndex(new java.util.TreeMap<>(Map.of(
-                "coupe", flagged("coupe", ActivityAdapter.class, FLAG)))));
+                "cut", flagged("cut", ActivityAdapter.class, FLAG)))));
         gate.setEnvironment(environment);
 
         gate.postProcessBeanDefinitionRegistry(factory);
 
-        assertThat(factory.containsBeanDefinition("coupe")).isFalse();
-        assertThat(factory.containsBeanDefinition("garde")).isTrue();
-        assertThat(gate.removed()).containsEntry("coupe", "drapeau " + FLAG);
+        assertThat(factory.containsBeanDefinition("cut")).isFalse();
+        assertThat(factory.containsBeanDefinition("kept")).isTrue();
+        assertThat(gate.removed()).containsEntry("cut", "flag " + FLAG);
         assertThat(gate.stubs()).containsEntry(WorkspaceActivityInputPort.class.getName(), "system.mlflow-proxy");
         WorkspaceActivityInputPort stub = factory.getBean(WorkspaceActivityInputPort.class);
         assertThatThrownBy(() -> stub.touch("t", "w").block()).isInstanceOf(FeatureDisabledException.class);
     }
 
-    /** Un second adaptateur du même port, hors de tout drapeau. */
+    /** A second adapter of the same port, outside any flag. */
     abstract static class OtherActivityAdapter implements WorkspaceActivityInputPort {
     }
 
     @Test
-    @DisplayName("un port encore fourni par un autre adaptateur n'a PAS de bouchon : une liste du port ne voit que le vrai")
+    @DisplayName("a port still provided by another adapter has NO stub: a list of the port sees only the real one")
     void aPortStillProvidedElsewhereGetsNoStub() {
-        // Dette 4b de la reprise (2026-11-07) : un consommateur en LISTE verrait-il le bouchon à côté du vrai
-        // adaptateur ? Non, par construction : le bouchon n'est posé que sur un port que plus AUCUNE définition ne fournit.
+        // Debt 4b of the resumption (2026-11-07): would a LIST consumer see the stub next to the real
+        // adapter? No, by construction: the stub is only set on a port that NO definition provides anymore.
         MockEnvironment environment = new MockEnvironment().withProperty(FLAG, "false");
-        DefaultListableBeanFactory factory = factory("coupe");
-        RootBeanDefinition autre = new RootBeanDefinition(Object.class);
-        autre.setTargetType(OtherActivityAdapter.class); // la porte lit les types RÉELS des définitions restantes
-        factory.registerBeanDefinition("autre", autre);
+        DefaultListableBeanFactory factory = factory("cut");
+        RootBeanDefinition another = new RootBeanDefinition(Object.class);
+        another.setTargetType(OtherActivityAdapter.class); // the gate reads the REAL types of the remaining definitions
+        factory.registerBeanDefinition("other", another);
         RuntimeFlagGate gate = new IndexedGate(new RuntimeFlagIndex(new java.util.TreeMap<>(Map.of(
-                "coupe", flagged("coupe", ActivityAdapter.class, FLAG),
-                "autre", flagged("autre", OtherActivityAdapter.class)))));
+                "cut", flagged("cut", ActivityAdapter.class, FLAG),
+                "other", flagged("other", OtherActivityAdapter.class)))));
         gate.setEnvironment(environment);
 
         gate.postProcessBeanDefinitionRegistry(factory);
 
-        assertThat(factory.containsBeanDefinition("coupe")).isFalse();
-        assertThat(factory.containsBeanDefinition("autre")).isTrue();
+        assertThat(factory.containsBeanDefinition("cut")).isFalse();
+        assertThat(factory.containsBeanDefinition("other")).isTrue();
         assertThat(gate.stubs()).doesNotContainKey(WorkspaceActivityInputPort.class.getName());
     }
 
     @Test
-    @DisplayName("drapeau coupé : le bouchon écrit à la main reste, et ses ports sont nommés sous la fonction du drapeau")
+    @DisplayName("flag off: the hand-written stub remains, and its ports are named under the flag's feature")
     void aHandWrittenFallbackOfACutFlagIsKeptAndNamed() {
         MockEnvironment environment = new MockEnvironment().withProperty(FLAG, "false");
         DefaultListableBeanFactory factory = factory();
-        RootBeanDefinition bouchon = new RootBeanDefinition(Object.class);
-        bouchon.setTargetType(ActivityAdapter.class);
-        factory.registerBeanDefinition("bouchon", bouchon);
+        RootBeanDefinition stubAdapter = new RootBeanDefinition(Object.class);
+        stubAdapter.setTargetType(ActivityAdapter.class);
+        factory.registerBeanDefinition("stub", stubAdapter);
         RuntimeFlagGate gate = new IndexedGate(new RuntimeFlagIndex(new java.util.TreeMap<>(Map.of(
-                "bouchon", new RuntimeFlagIndex.Entry("bouchon", "", Set.of(), List.of(), FLAG)))));
+                "stub", new RuntimeFlagIndex.Entry("stub", "", Set.of(), List.of(), FLAG)))));
         gate.setEnvironment(environment);
 
         gate.postProcessBeanDefinitionRegistry(factory);
 
-        assertThat(factory.containsBeanDefinition("bouchon")).isTrue();
+        assertThat(factory.containsBeanDefinition("stub")).isTrue();
         assertThat(gate.fallbacks()).containsEntry(WorkspaceActivityInputPort.class.getName(), "system.mlflow-proxy");
         assertThat(gate.stubs()).isEmpty();
     }
 
     @Test
-    @DisplayName("drapeau actif : rien n'est retiré")
+    @DisplayName("flag on: nothing is removed")
     void nothingMovesWhenTheFlagIsOn() {
-        DefaultListableBeanFactory factory = factory("coupe");
+        DefaultListableBeanFactory factory = factory("cut");
         RuntimeFlagGate gate = new IndexedGate(new RuntimeFlagIndex(new java.util.TreeMap<>(Map.of(
-                "coupe", flagged("coupe", ActivityAdapter.class, FLAG)))));
+                "cut", flagged("cut", ActivityAdapter.class, FLAG)))));
         gate.setEnvironment(new MockEnvironment());
 
         gate.postProcessBeanDefinitionRegistry(factory);
 
-        assertThat(factory.containsBeanDefinition("coupe")).isTrue();
+        assertThat(factory.containsBeanDefinition("cut")).isTrue();
         assertThat(gate.removed()).isEmpty();
     }
 
-    /** La porte, avec un index donné (au lieu de l'analyse des vraies configurations). */
+    /** The gate, with a given index (instead of the analysis of the real configurations). */
     static final class IndexedGate extends RuntimeFlagGate {
         private final RuntimeFlagIndex index;
 

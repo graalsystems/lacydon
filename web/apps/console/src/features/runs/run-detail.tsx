@@ -27,10 +27,10 @@ function Field({ label, value, mono }: { label: string; value: string; mono?: bo
 }
 
 /**
- * Maquette du détail de run, **pour le design lab seulement** (`/design-lab`, hors bundle de
- * production) : données figées, onglets décoratifs. L'écran réel est `run-page.tsx`, bâti sur
- * `ResourceDetailPage` avec ses cinq onglets branchés sur le contrat. Le menu « Copier en tant
- * que… » est le même composant que l'écran réel : curl et MCP justes, plus de CLI.
+ * Mockup of the run detail, **for the design lab only** (`/design-lab`, outside the production
+ * bundle): frozen data, decorative tabs. The real screen is `run-page.tsx`, built on
+ * `ResourceDetailPage` with its five tabs wired to the contract. The "Copy as…" menu
+ * is the same component as on the real screen: correct curl and MCP, no more CLI.
  */
 export function RunDetail({
   run,

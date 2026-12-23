@@ -5,9 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 /**
- * Un champ de recherche SERVEUR (`?search=` d'une opération du contrat), posé dans l'emplacement
- * `serverFilters` de `ResourceListPage` ou au-dessus d'une liste : il s'applique à la validation
- * (Entrée, ou le bouton), pas à chaque frappe — comme `AuditActionFiltersBar`. Textes déjà traduits.
+ * A SERVER search field (`?search=` of a contract operation), placed in the
+ * `serverFilters` slot of `ResourceListPage` or above a list: it applies on validation
+ * (Enter, or the button), not on each keystroke — like `AuditActionFiltersBar`. Texts already translated.
  */
 export function ServerSearch({
   value,

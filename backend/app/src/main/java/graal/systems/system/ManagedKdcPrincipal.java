@@ -54,7 +54,7 @@ public class ManagedKdcPrincipal {
      */
     private String retiredReason;
     /**
-     * The KKDCP routing key of THIS user (revue de DK1, 2026-12-06): 128 random bits in hex, set at the creation of a
+     * The KKDCP routing key of THIS user (DK1 review, 2026-12-06): 128 random bits in hex, set at the creation of a
      * {@value #USER} principal and RENEWED at each revocation and restoration — a {@code proxyId} read in a former
      * {@code krb5.conf} never reaches the KDC again. Given to its user alone ({@code me/client-config}, {@code proxy_url});
      * never in a view of the administrator. Null for a run or service principal.

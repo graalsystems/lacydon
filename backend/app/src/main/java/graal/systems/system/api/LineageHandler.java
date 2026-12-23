@@ -25,8 +25,8 @@ import static graal.systems.system.api.Constants.DATA_LINEAGE;
 import static graal.systems.system.api.Constants.DATA_QUALITY;
 
 /**
- * Le lignage et la qualité (lot L07) : jeux connus, graphe d'un jeu (colonnes comprises), événements
- * OpenLineage et rapport qualité d'un run.
+ * Lineage and quality (lot L07): known datasets, graph of a dataset (columns included), OpenLineage
+ * events and quality report of a run.
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))

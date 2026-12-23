@@ -29,30 +29,30 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 /**
- * Le journal d'un run survit à ses pods : à la fin du run (RunEventWatcher, avant la suppression
- * des membres Spark et Flink) et à l'annulation (avant le ménage), il est lu jusqu'au bout et rangé
- * dans le stockage objet du locataire. {@code GET …/logs} le relit ensuite par curseur, comme le
- * direct ; {@code GET …/logs/download} le rend en entier.
+ * A run's log survives its pods: at the end of the run (RunEventWatcher, before the Spark and Flink
+ * members are deleted) and on cancellation (before the cleanup), it is read to the end and stored
+ * in the tenant's object storage. {@code GET …/logs} then reads it back by cursor, like the
+ * live one; {@code GET …/logs/download} returns it whole.
  *
- * <p>Au mieux : un locataire sans stockage objet, un S3 injoignable ou un journal illisible sont
- * journalisés et n'empêchent rien. Le ménage d'un run passe avant son journal.
+ * <p>Best effort: a tenant without object storage, an unreachable S3 or an unreadable log are
+ * logged and prevent nothing. The cleanup of a run takes precedence over its log.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class RunLogArchiver implements RunLogArchiveInputPort {
 
-    /** Au-delà, l'archive s'arrête : un journal fou ne remplit pas le stockage objet. */
+    /** Beyond that, the archive stops: a runaway log does not fill up object storage. */
     static final int MAX_ENTRIES = 500_000;
-    /** Lignes rendues au plus par lecture de l'archive. */
+    /** Maximum lines returned per read of the archive. */
     static final int PAGE = 10_000;
 
     private final JobRepositoryAdapter jobRepositoryAdapter;
     private final JobSchedulerAdapter jobSchedulerAdapter;
-    /** Aucun quand le module de stockage des projets est coupé : rien n'est archivé. */
+    /** None when the project storage module is disabled: nothing is archived. */
     private final ObjectProvider<RunLogArchiveAdapter> archives;
 
-    /** {@code graal.logs.archives{outcome}} ; facultatif. */
+    /** {@code graal.logs.archives{outcome}} ; optional. */
     private MeterRegistry meterRegistry = GraalMeter.noop();
 
     @Autowired(required = false)
@@ -70,7 +70,7 @@ public class RunLogArchiver implements RunLogArchiveInputPort {
     public Mono<Void> archive(Tenant tenant, Job job, JobRun run) {
         Optional<RunLogArchiveAdapter> archive = archiveFor(tenant);
         if (archive.isEmpty()) {
-            log.debug("Run {} : pas de stockage objet pour son journal, rien d'archivé", run.getId());
+            log.debug("Run {}: no object storage for its log, nothing archived", run.getId());
             count("skipped");
             return Mono.empty();
         }
@@ -79,11 +79,11 @@ public class RunLogArchiver implements RunLogArchiveInputPort {
                         : archive.get().write(tenant, job.getProjectId(), run.getId(), entries)
                         .doOnSuccess(v -> {
                             count("archived");
-                            log.info("Run {}/{} : journal archivé ({} lignes)", job.getId(), run.getId(), entries.size());
+                            log.info("Run {}/{}: log archived ({} lines)", job.getId(), run.getId(), entries.size());
                         }))
                 .onErrorResume(e -> {
                     count("failed");
-                    log.warn("Run {}/{} : journal non archivé ({})", job.getId(), run.getId(), e.getMessage());
+                    log.warn("Run {}/{}: log not archived ({})", job.getId(), run.getId(), e.getMessage());
                     return Mono.empty();
                 });
     }
@@ -92,7 +92,7 @@ public class RunLogArchiver implements RunLogArchiveInputPort {
         GraalMeter.LOGS_ARCHIVES.counter(this.meterRegistry, outcome).increment();
     }
 
-    /** Une page de l'archive depuis {@code cursor} ; vide si le run n'a pas d'archive. */
+    /** A page of the archive from {@code cursor}; empty if the run has no archive. */
     public Mono<PagedLogs> page(Tenant tenant, Job job, JobRun run, String cursor) {
         Optional<RunLogArchiveAdapter> archive = archiveFor(tenant);
         if (archive.isEmpty()) {
@@ -106,7 +106,7 @@ public class RunLogArchiver implements RunLogArchiveInputPort {
         }
         return archive.get().read(tenant, job.getProjectId(), run.getId())
                 .onErrorResume(e -> {
-                    log.warn("Run {} : archive du journal illisible ({}), lecture en direct", run.getId(), e.getMessage());
+                    log.warn("Run {}: unreadable log archive ({}), reading live", run.getId(), e.getMessage());
                     return Mono.empty();
                 })
                 .map(entries -> page(entries, position));
@@ -134,7 +134,7 @@ public class RunLogArchiver implements RunLogArchiveInputPort {
         return logs;
     }
 
-    /** Le journal entier : l'archive s'il y en a une, sinon ce que Kubernetes garde encore. */
+    /** The whole log: the archive if there is one, otherwise what Kubernetes still keeps. */
     public Mono<List<LogEntry>> fullLog(Tenant tenant, Job job, JobRun run) {
         Optional<RunLogArchiveAdapter> archive = archiveFor(tenant);
         Mono<List<LogEntry>> archived = archive.isEmpty() ? Mono.empty()
@@ -142,18 +142,18 @@ public class RunLogArchiver implements RunLogArchiveInputPort {
         return archived.switchIfEmpty(Mono.defer(() -> readLive(tenant, job, run)));
     }
 
-    /** Au mieux, comme l'archive : une archive orpheline coûte de la place, pas un run. */
+    /** Best effort, like the archive: an orphan archive costs space, not a run. */
     public Mono<Void> delete(Tenant tenant, Job job, JobRun run) {
         return archiveFor(tenant)
                 .map(a -> a.delete(tenant, job.getProjectId(), run.getId())
                         .onErrorResume(e -> {
-                            log.warn("Run {} : archive du journal non supprimée ({})", run.getId(), e.getMessage());
+                            log.warn("Run {}: log archive not deleted ({})", run.getId(), e.getMessage());
                             return Mono.empty();
                         }))
                 .orElse(Mono.empty());
     }
 
-    /** Lu depuis Kubernetes jusqu'au bout, lecture après lecture (bornée par conteneur), {@link #MAX_ENTRIES} au plus. */
+    /** Read from Kubernetes to the end, read after read (bounded per container), {@link #MAX_ENTRIES} at most. */
     Mono<List<LogEntry>> readLive(Tenant tenant, Job job, JobRun run) {
         AtomicInteger total = new AtomicInteger();
         return this.jobSchedulerAdapter.getLogs(tenant, job, run, null)

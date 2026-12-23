@@ -13,18 +13,18 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * UNE plage d'octets demandée par {@code Range: bytes=…} (RFC 9110 §14.1.2), sous l'une de ses trois
- * formes : {@code bytes=a-b}, {@code bytes=a-} (jusqu'à la fin) et {@code bytes=-n} (les {@code n}
- * derniers octets — c'est par là qu'un lecteur Parquet lit le pied de page sans connaître la taille).
+ * ONE byte range requested by {@code Range: bytes=…} (RFC 9110 §14.1.2), in one of its three
+ * forms: {@code bytes=a-b}, {@code bytes=a-} (to the end) and {@code bytes=-n} (the last {@code n}
+ * bytes — this is how a Parquet reader reads the footer without knowing the size).
  *
- * <p>Ce qui n'est PAS une plage simple est ignoré ({@link #parse} rend vide) et l'objet part entier, en
- * 200 : plusieurs plages ({@code bytes=0-1,5-6}, que ni la console ni hyparquet ne demandent), une autre
- * unité, une syntaxe invalide, {@code b < a}. C'est ce que la RFC autorise (« a server MAY ignore the
- * Range header field ») ; un 416 est réservé à une plage BIEN FORMÉE hors de l'objet.</p>
+ * <p>What is NOT a simple range is ignored ({@link #parse} returns empty) and the whole object is sent, as
+ * 200: several ranges ({@code bytes=0-1,5-6}, which neither the console nor hyparquet request), another
+ * unit, invalid syntax, {@code b < a}. This is what the RFC allows ("a server MAY ignore the
+ * Range header field"); a 416 is reserved for a WELL-FORMED range outside the object.</p>
  *
- * @param first        premier octet, {@code null} pour une plage suffixe
- * @param last         dernier octet inclus, {@code null} pour « jusqu'à la fin » ou une plage suffixe
- * @param suffixLength nombre d'octets de fin demandés, {@code null} sauf pour {@code bytes=-n}
+ * @param first        first byte, {@code null} for a suffix range
+ * @param last         last byte, inclusive, {@code null} for "to the end" or a suffix range
+ * @param suffixLength number of trailing bytes requested, {@code null} except for {@code bytes=-n}
  */
 public record ByteRange(Long first, Long last, Long suffixLength) {
 
@@ -42,7 +42,7 @@ public record ByteRange(Long first, Long last, Long suffixLength) {
         return new ByteRange(null, null, length);
     }
 
-    /** La plage d'un en-tête {@code Range}, ou vide quand il faut l'ignorer (voir la classe). */
+    /** The range of a {@code Range} header, or empty when it must be ignored (see the class). */
     public static Optional<ByteRange> parse(String header) {
         if (header == null) {
             return Optional.empty();
@@ -75,7 +75,7 @@ public record ByteRange(Long first, Long last, Long suffixLength) {
         return Optional.of(new ByteRange(first, last, null));
     }
 
-    /** Des chiffres seulement (ni signe, ni espace) et sans débordement, sinon {@code null}. */
+    /** Digits only (no sign, no space) and without overflow, otherwise {@code null}. */
     private static Long digits(String text) {
         for (int i = 0; i < text.length(); i++) {
             if (text.charAt(i) < '0' || text.charAt(i) > '9') {
@@ -93,12 +93,12 @@ public record ByteRange(Long first, Long last, Long suffixLength) {
         return this.suffixLength != null;
     }
 
-    /** {@code bytes=-0} : bien formée, mais aucun objet ne la satisfait (RFC 9110 §14.1.2). */
+    /** {@code bytes=-0}: well formed, but no object satisfies it (RFC 9110 §14.1.2). */
     public boolean isNeverSatisfiable() {
         return this.suffixLength != null && this.suffixLength == 0;
     }
 
-    /** La forme normalisée de l'en-tête, telle qu'on la relaie au stockage ({@code GetObject.range}). */
+    /** The normalized form of the header, as relayed to the storage ({@code GetObject.range}). */
     public String toHeader() {
         if (isSuffix()) {
             return UNIT + "-" + this.suffixLength;
@@ -107,9 +107,9 @@ public record ByteRange(Long first, Long last, Long suffixLength) {
     }
 
     /**
-     * La plage effective dans un objet de {@code size} octets, ou vide si elle n'en recouvre aucun
-     * (→ 416). Un dernier octet au-delà de la fin est ramené à la fin ; une plage suffixe plus longue
-     * que l'objet le désigne entier. Un objet vide ne satisfait aucune plage.
+     * The effective range within an object of {@code size} bytes, or empty if it covers none
+     * (→ 416). A last byte beyond the end is brought back to the end; a suffix range longer
+     * than the object designates the whole of it. An empty object satisfies no range.
      */
     public Optional<ContentRange> resolve(long size) {
         if (size <= 0 || isNeverSatisfiable()) {

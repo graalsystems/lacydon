@@ -6,7 +6,7 @@ import { CommandPalette } from './command-palette';
 import type { NavItemId } from './nav';
 
 beforeAll(() => {
-  // cmdk et Radix demandent ces API, absentes de jsdom.
+  // cmdk and Radix require these APIs, absent from jsdom.
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -44,8 +44,8 @@ function renderPalette(onNavigate = vi.fn(), withNewJob = false, onSelectMode = 
   return onNavigate;
 }
 
-describe('palette ⌘K branchée sur les routes', () => {
-  it('n’affiche que les entrées de navigation routées, et aucun récent inerte', () => {
+describe('⌘K palette wired to the routes', () => {
+  it('shows only routed navigation entries, and no inert recent item', () => {
     renderPalette();
     const ids = screen.getAllByTestId(/^palette-nav-/u).map((node) => node.getAttribute('data-testid'));
     expect(ids).toEqual([
@@ -58,7 +58,7 @@ describe('palette ⌘K branchée sur les routes', () => {
     expect(screen.queryByText('Create a job')).toBeNull();
   });
 
-  it('chaque entrée mène à sa route', () => {
+  it('each entry leads to its route', () => {
     const onNavigate = renderPalette();
     fireEvent.click(screen.getByTestId('palette-nav-workflows'));
     fireEvent.click(screen.getByTestId('palette-new-project'));
@@ -70,13 +70,13 @@ describe('palette ⌘K branchée sur les routes', () => {
     ]);
   });
 
-  it('« Créer un job » n’apparaît que dans un projet, et mène à l’assistant', () => {
+  it('“Créer un job” only appears in a project, and leads to the wizard', () => {
     const onNavigate = renderPalette(vi.fn(), true);
     fireEvent.click(screen.getByTestId('palette-new-job'));
     expect(onNavigate).toHaveBeenCalledWith('/t/projects/p/jobs/new');
   });
 
-  it('Apparence : clair, sombre, système — plus aucune direction visuelle', () => {
+  it('Appearance: light, dark, system — no more visual direction', () => {
     const onSelectMode = vi.fn();
     renderPalette(vi.fn(), false, onSelectMode);
     const ids = screen.getAllByTestId(/^palette-mode-/u).map((node) => node.getAttribute('data-testid'));

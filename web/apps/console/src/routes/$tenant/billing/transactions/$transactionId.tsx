@@ -5,7 +5,7 @@ import { TRANSACTION_TABS, type TransactionTab } from '@/features/billing/billin
 import { TransactionDetailPage } from '@/features/billing/transactions-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Détail d'une transaction (lot L01). L'onglet actif vit dans l'URL (`?tab=`). */
+/** Detail of a transaction (lot L01). The active tab lives in the URL (`?tab=`). */
 export const Route = createFileRoute('/$tenant/billing/transactions/$transactionId')({
   validateSearch: (search: Record<string, unknown>): { tab: TransactionTab } => ({
     tab: TRANSACTION_TABS.parse(search['tab']),

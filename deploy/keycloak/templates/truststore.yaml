@@ -1,80 +1,80 @@
 {{- /*
-Autorités de certification supplémentaires de Keycloak (`global.graal.truststore`, 2026-11-28 ; ADR 0114, précision du
-2026-11-27) : la garde du réglage et, si les certificats sont donnés en valeurs, la ConfigMap qui les porte. Éteint
-(défaut) : rien n'est rendu. Cas d'usage premier : l'autorité du certificat LDAPS d'un Active Directory, sans laquelle
-la fédération LDAP « Active Directory » en `ldaps://` échoue (et l'AD refuse la liaison simple en clair).
+Extra certificate authorities for Keycloak (`global.graal.truststore`, 2026-11-28; ADR 0114, clarification of
+2026-11-27): the guard of the setting and, if certificates are given as values, the ConfigMap that carries them. Off
+(default): nothing is rendered. First use case: the authority of an Active Directory's LDAPS certificate, without which
+the "Active Directory" LDAP federation over `ldaps://` fails (and AD refuses a simple bind in clear text).
 
-Trois sources, exactement une : `certificates` (PEM en valeurs : ils sont PUBLICS, le chart rend la ConfigMap
-`graal-keycloak-truststore`), `configMapName` ou `secretName` (la vôtre, avec `keys`). Le chart ne rend JAMAIS de Secret
-(règle 4 de CLAUDE.md). Les montages et `KC_TRUSTSTORE_PATHS` sont dans `keycloakx.extraVolumes` / `extraVolumeMounts` /
-`extraEnv` (values.yaml), à la suite du realm, du thème et de Kerberos. Guide : docs/guides/sso-windows-mono-locataire.md
-§5.2 ; banc : dev/smoke/sso-spnego.sh --ldap.
+Three sources, exactly one: `certificates` (PEM as values: they are PUBLIC, the chart renders the ConfigMap
+`graal-keycloak-truststore`), `configMapName` or `secretName` (yours, with `keys`). The chart NEVER renders a Secret
+(rule 4 of CLAUDE.md). The mounts and `KC_TRUSTSTORE_PATHS` are in `keycloakx.extraVolumes` / `extraVolumeMounts` /
+`extraEnv` (values.yaml), after the realm, the theme and Kerberos. Guide: docs/guides/sso-windows-single-tenant.md
+§5.2 ; bench : dev/smoke/sso-spnego.sh --ldap.
 */ -}}
 {{- $ts := .Values.global.graal.truststore | default dict -}}
 {{- if $ts.enabled -}}
-{{- $nom := "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" -}}
-{{- $cle := "^[-._a-zA-Z0-9]+$" -}}
+{{- $item_name := "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" -}}
+{{- $key := "^[-._a-zA-Z0-9]+$" -}}
 {{- $sources := 0 -}}
 {{- if $ts.certificates }}{{ $sources = add1 $sources }}{{ end -}}
 {{- if $ts.configMapName }}{{ $sources = add1 $sources }}{{ end -}}
 {{- if $ts.secretName }}{{ $sources = add1 $sources }}{{ end -}}
 {{- if gt $sources 1 -}}
-{{- fail "keycloak: global.graal.truststore : une seule source — certificates (ConfigMap rendue par le chart), configMapName OU secretName (les vôtres), pas plusieurs." -}}
+{{- fail "keycloak: global.graal.truststore: a single source — certificates (ConfigMap rendered by the chart), configMapName OR secretName (yours), not several." -}}
 {{- end -}}
 {{- if eq $sources 0 -}}
-{{- fail "keycloak: global.graal.truststore : certificates, configMapName ou secretName est requis quand truststore.enabled — sans autorité, le réglage ne monte rien." -}}
+{{- fail "keycloak: global.graal.truststore: certificates, configMapName or secretName is required when truststore.enabled — without an authority, the setting mounts nothing." -}}
 {{- end -}}
 {{- with $ts.configMapName -}}
-{{- if not (regexMatch $nom .) -}}
-{{- fail (printf "keycloak: global.graal.truststore.configMapName vaut %q — un nom d'objet Kubernetes (RFC 1123) est attendu." .) -}}
+{{- if not (regexMatch $item_name .) -}}
+{{- fail (printf "keycloak: global.graal.truststore.configMapName is %q — a Kubernetes object name (RFC 1123) is expected." .) -}}
 {{- end -}}
 {{- end -}}
 {{- with $ts.secretName -}}
-{{- if not (regexMatch $nom .) -}}
-{{- fail (printf "keycloak: global.graal.truststore.secretName vaut %q — un nom d'objet Kubernetes (RFC 1123) est attendu." .) -}}
+{{- if not (regexMatch $item_name .) -}}
+{{- fail (printf "keycloak: global.graal.truststore.secretName is %q — a Kubernetes object name (RFC 1123) is expected." .) -}}
 {{- end -}}
 {{- end -}}
-{{- $cles := list -}}
+{{- $keys := list -}}
 {{- if $ts.certificates -}}
 {{- if $ts.keys -}}
-{{- fail "keycloak: global.graal.truststore.keys ne s'emploie qu'avec configMapName ou secretName : avec certificates, les noms de fichier sont les clés de certificates." -}}
+{{- fail "keycloak: global.graal.truststore.keys is only used with configMapName or secretName: with certificates, the file names are the keys of certificates." -}}
 {{- end -}}
 {{- range $k, $pem := $ts.certificates -}}
 {{- if not (contains "-----BEGIN CERTIFICATE-----" (toString $pem)) -}}
-{{- fail (printf "keycloak: global.graal.truststore.certificates.%s n'est pas un certificat PEM (« -----BEGIN CERTIFICATE----- » attendu)." $k) -}}
+{{- fail (printf "keycloak: global.graal.truststore.certificates.%s is not a PEM certificate (\"-----BEGIN CERTIFICATE-----\" expected)." $k) -}}
 {{- end -}}
 {{- if contains "PRIVATE KEY" (toString $pem) -}}
-{{- fail (printf "keycloak: global.graal.truststore.certificates.%s contient une CLÉ PRIVÉE : une autorité de confiance n'en a pas besoin, et ce chart la rendrait dans une ConfigMap lisible de tout le namespace." $k) -}}
+{{- fail (printf "keycloak: global.graal.truststore.certificates.%s contains a PRIVATE KEY: a trusted authority does not need one, and this chart would render it into a ConfigMap readable by the whole namespace." $k) -}}
 {{- end -}}
-{{- $cles = append $cles $k -}}
+{{- $keys = append $keys $k -}}
 {{- end -}}
 {{- else -}}
 {{- if not $ts.keys -}}
-{{- fail "keycloak: global.graal.truststore.keys est requis avec configMapName ou secretName : la liste des clés qui portent les certificats (PEM, ou PKCS#12 sans mot de passe en .p12/.pfx/.pkcs12)." -}}
+{{- fail "keycloak: global.graal.truststore.keys is required with configMapName or secretName: the list of the keys that carry the certificates (PEM, or password-less PKCS#12 as .p12/.pfx/.pkcs12)." -}}
 {{- end -}}
-{{- $cles = $ts.keys -}}
+{{- $keys = $ts.keys -}}
 {{- end -}}
-{{- range $cles -}}
-{{- if not (regexMatch $cle .) -}}
-{{- fail (printf "keycloak: global.graal.truststore : la clé %q n'est pas une clé valide ([-._a-zA-Z0-9]+) ; elle devient le nom du fichier sous /opt/keycloak/truststores." .) -}}
+{{- range $keys -}}
+{{- if not (regexMatch $key .) -}}
+{{- fail (printf "keycloak: global.graal.truststore: key %q is not a valid key ([-._a-zA-Z0-9]+); it becomes the file name under /opt/keycloak/truststores." .) -}}
 {{- end -}}
 {{- if hasSuffix ".key" . -}}
-{{- fail (printf "keycloak: global.graal.truststore : la clé %q ressemble à une clé privée (.key) ; ne montez que les certificats (ex. ca.crt d'un Secret TLS, jamais tls.key)." .) -}}
+{{- fail (printf "keycloak: global.graal.truststore: key %q looks like a private key (.key); mount only the certificates (e.g. ca.crt of a TLS Secret, never tls.key)." .) -}}
 {{- end -}}
 {{- end -}}
-{{- if ne (len $cles) (len (uniq $cles)) -}}
-{{- fail "keycloak: global.graal.truststore.keys : une clé est citée deux fois." -}}
+{{- if ne (len $keys) (len (uniq $keys)) -}}
+{{- fail "keycloak: global.graal.truststore.keys: a key is listed twice." -}}
 {{- end -}}
 {{- range $ts.additionalPaths -}}
 {{- if not (regexMatch "^/[^,]+$" .) -}}
-{{- fail (printf "keycloak: global.graal.truststore.additionalPaths : %q — un chemin ABSOLU sans virgule est attendu (KC_TRUSTSTORE_PATHS est une liste séparée par des virgules)." .) -}}
+{{- fail (printf "keycloak: global.graal.truststore.additionalPaths: %q — an ABSOLUTE path without comma is expected (KC_TRUSTSTORE_PATHS is a comma-separated list)." .) -}}
 {{- end -}}
 {{- end -}}
 {{- with $ts.certificates }}
 ---
-# Autorités de certification supplémentaires de Keycloak (global.graal.truststore.certificates), montées sous
-# /opt/keycloak/truststores et citées par KC_TRUSTSTORE_PATHS. Des certificats PUBLICS : aucun secret. Keycloak ne
-# relit son magasin de confiance qu'au démarrage : redémarrer le StatefulSet après un changement.
+# Additional certificate authorities for Keycloak (global.graal.truststore.certificates), mounted under
+# /opt/keycloak/truststores and listed by KC_TRUSTSTORE_PATHS. PUBLIC certificates: no secret. Keycloak only
+# rereads its trust store at startup: restart the StatefulSet after a change.
 apiVersion: v1
 kind: ConfigMap
 metadata:

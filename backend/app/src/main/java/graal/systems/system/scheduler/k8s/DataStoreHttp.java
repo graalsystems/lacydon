@@ -29,14 +29,14 @@ import java.time.Duration;
 import java.util.Map;
 
 /**
- * Le client HTTPS par lequel graal-api ADMINISTRE et INSPECTE un magasin géré (ADR 0120 §2) : vérification COMPLÈTE
- * (chaîne ET nom d'hôte) contre le SEUL certificat auto-signé du magasin, aucun proxy, aucune redirection, réponse
- * bornée. La même règle que {@code TrinoStartup} (client HTTP du JDK, aucune dépendance nouvelle). BLOQUANT : à appeler
- * par {@code Blocking.call}.
+ * The HTTPS client through which graal-api ADMINISTERS and INSPECTS a managed data store (ADR 0120 §2): FULL
+ * verification (chain AND host name) against the data store's self-signed certificate ONLY, no proxy, no
+ * redirect, bounded response. The same rule as {@code TrinoStartup} (JDK HTTP client, no new dependency).
+ * BLOCKING: to be called through {@code Blocking.call}.
  */
 public final class DataStoreHttp {
 
-    /** Au-delà, la réponse est tronquée : une inspection n'a pas à lire un mégaoctet. */
+    /** Beyond this, the response is truncated: an inspection has no need to read a megabyte. */
     static final int MAX_BODY = 1024 * 1024;
 
     private DataStoreHttp() {
@@ -45,16 +45,16 @@ public final class DataStoreHttp {
     public record Response(int status, String body) {
     }
 
-    /** {@code GET} de {@code url}, en-têtes {@code headers} (jamais journalisés). */
+    /** {@code GET} of {@code url}, headers {@code headers} (never logged). */
     public static Response get(String url, Map<String, String> headers, String pem, Duration timeout) throws IOException {
         return send("GET", url, headers, null, pem, timeout);
     }
 
     /**
-     * {@code GET} en HTTP CLAIR de {@code url} ({@code http://} seulement, jamais {@code https://}) : pour un moteur qui ne
-     * sait pas servir TLS (Ecphoria, REST sur 8432 en clair) et dont l'adresse n'est joignable que dans le cluster, derrière
-     * la NetworkPolicy du magasin. Ni proxy ni redirection, réponse bornée. Rien n'est épinglé : à n'utiliser que pour
-     * un tel moteur.
+     * {@code GET} over PLAIN HTTP of {@code url} ({@code http://} only, never {@code https://}): for an engine that
+     * cannot serve TLS (Ecphoria, REST on 8432 in clear) and whose address is only reachable inside the cluster,
+     * behind the data store's NetworkPolicy. Neither proxy nor redirect, bounded response. Nothing is pinned: use
+     * only for such an engine.
      */
     public static Response getPlain(String url, Map<String, String> headers, Duration timeout) throws IOException {
         if (StringUtils.isBlank(url) || !url.startsWith("http://")) {
@@ -77,16 +77,16 @@ public final class DataStoreHttp {
         }
     }
 
-    /** L'en-tête {@code Authorization: Basic} d'un compte (OpenSearch, Neo4j) ; jamais journalisé. */
+    /** The {@code Authorization: Basic} header of an account (OpenSearch, Neo4j); never logged. */
     public static Map<String, String> basic(String user, String password) {
         return Map.of("Authorization", "Basic " + java.util.Base64.getEncoder()
                 .encodeToString((user + ":" + password).getBytes(StandardCharsets.UTF_8)));
     }
 
     /**
-     * {@code method} de {@code url} avec un corps JSON ({@code null} : aucun) — les gestes d'ADMINISTRATION d'un magasin
-     * (drainage d'une descente d'échelle, lot 9). Mêmes règles que {@link #get} : TLS épinglé, ni proxy ni redirection,
-     * réponse bornée.
+     * {@code method} of {@code url} with a JSON body ({@code null}: none) — the ADMINISTRATION actions of a data
+     * store (draining during a scale-down, lot 9). Same rules as {@link #get}: pinned TLS, neither proxy nor
+     * redirect, bounded response.
      */
     public static Response send(String method, String url, Map<String, String> headers, String json, String pem, Duration timeout) throws IOException {
         if (StringUtils.isAnyBlank(url, pem) || !url.startsWith("https://")) {
@@ -120,7 +120,7 @@ public final class DataStoreHttp {
         }
     }
 
-    /** Un contexte TLS qui ne fait confiance qu'aux certificats de {@code pem}. */
+    /** A TLS context that trusts only the certificates of {@code pem}. */
     static SSLContext pinned(String pem) throws GeneralSecurityException, IOException {
         KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
         store.load(null, null);

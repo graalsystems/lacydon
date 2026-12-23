@@ -3,10 +3,10 @@ import { useMemo, useState } from 'react';
 import type { FieldErrors, FormApi, FormValues } from '@/components/patterns';
 
 /**
- * Un `FormApi` pour `FormFields` sans envoi : chaque saisie est remontée aussitôt (`onChange`), et les
- * erreurs viennent de la validation de l'éditeur. Les valeurs de saisie restent locales (une ligne vide
- * d'une liste, une paire `clé=` en cours), la définition ne reçoit que leur forme du contrat. Le panneau
- * est remonté (`key`) quand l'étape change de l'extérieur — onglet JSON, autre étape.
+ * A `FormApi` for `FormFields` without submission: each input is propagated at once (`onChange`), and the
+ * errors come from the editor's validation. Input values stay local (an empty row
+ * of a list, a `key=` pair in progress), the definition receives only their contract shape. The panel
+ * is remounted (`key`) when the step changes from outside — JSON tab, another step.
  */
 export function useLiveForm(
   initial: FormValues,

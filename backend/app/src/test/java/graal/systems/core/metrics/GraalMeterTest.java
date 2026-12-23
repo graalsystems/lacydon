@@ -21,11 +21,11 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Le catalogue des métriques métier : des clés fixées, un appelant ne peut pas en ajouter. */
+/** The catalog of business metrics: fixed keys, a caller cannot add any. */
 class GraalMeterTest {
 
     @Test
-    @DisplayName("les valeurs se posent dans l'ordre des clés déclarées ; une valeur absente devient « unknown »")
+    @DisplayName("the values are set in the order of the declared keys; an absent value becomes “unknown”")
     void tagsFollowTheDeclaredKeys() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         GraalMeter.RUNS_LAUNCHED.counter(registry, "spark", null).increment();
@@ -34,7 +34,7 @@ class GraalMeterTest {
     }
 
     @Test
-    @DisplayName("un nombre de valeurs différent du nombre de clés est refusé : pas de clé ajoutée en douce")
+    @DisplayName("a number of values different from the number of keys is refused: no key added on the sly")
     void wrongArityIsRefused() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         assertThatThrownBy(() -> GraalMeter.RUNS_LAUNCHED.counter(registry, "spark")).isInstanceOf(IllegalArgumentException.class);
@@ -42,7 +42,7 @@ class GraalMeterTest {
     }
 
     @Test
-    @DisplayName("un compteur ne se construit pas en minuteur, ni l'inverse")
+    @DisplayName("a counter cannot be built as a timer, nor the reverse")
     void kindIsChecked() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         assertThatThrownBy(() -> GraalMeter.RUNS_DURATION.counter(registry, "spark", "complete")).isInstanceOf(IllegalStateException.class);
@@ -50,7 +50,7 @@ class GraalMeterTest {
     }
 
     @Test
-    @DisplayName("les durées de run ont des seuils fixes (1 min à 4 h), pas un histogramme complet")
+    @DisplayName("run durations have fixed thresholds (1 min to 4 h), not a full histogram")
     void runTimersHaveFixedThresholds() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         GraalMeter.RUNS_DURATION.timer(registry, "spark", "complete").record(Duration.ofMinutes(3));
@@ -61,20 +61,20 @@ class GraalMeterTest {
     }
 
     @Test
-    @DisplayName("le registre par défaut n'enregistre rien et ne lève rien")
+    @DisplayName("the default registry records nothing and throws nothing")
     void noopRegistersNothingVisible() {
         GraalMeter.RUNS_LAUNCHED.counter(GraalMeter.noop(), "spark", "scheduled").increment();
         assertThat(GraalMeter.noop().find("graal.runs.launched").counter().count()).isZero();
     }
 
     @Test
-    @DisplayName("noms uniques, tous sous graal.* ; aucune clé ne nomme un locataire, un projet, un job, un run ou un utilisateur")
+    @DisplayName("unique names, all under graal.*; no key names a tenant, a project, a job, a run or a user")
     void catalogueIsLowCardinality() {
         Set<String> names = Arrays.stream(GraalMeter.values()).map(GraalMeter::meterName).collect(Collectors.toSet());
         assertThat(names).hasSize(GraalMeter.values().length).allMatch(n -> n.startsWith("graal."));
         for (GraalMeter meter : GraalMeter.values()) {
             if (meter.boundedPerJob()) {
-                // L'exception déclarée : séries par job du suivi de service, bornées par max-series (lot L5).
+                // The declared exception: per-job series of service monitoring, bounded by max-series (lot L5).
                 assertThat(meter.tagKeys()).as(meter.meterName()).containsExactly("tenant", "project", "job");
                 continue;
             }

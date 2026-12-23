@@ -31,13 +31,13 @@ public interface UsageRepositoryAdapter {
 
     Flux<Usage> findUsages(Tenant tenant, Instant from, Instant to, Map<String, String> dimensions);
 
-    /** F8.12 : l'usage par projet ({@code project_id}, cle {@code null} = sans projet), somme par produit. */
+    /** F8.12: usage per project ({@code project_id}, key {@code null} = no project), summed per product. */
     Mono<Map<String, List<UsageForTypeAndReference>>> getUsageByProject(Tenant tenant, Instant from, Instant to);
 
     /**
-     * ADR 0089 : les lignes d'usage {@code INSTANCE} datées de {@code [from, to]}, une par une, avec leurs dimensions de
-     * rattachement. {@code tenantId} nul = tous les locataires (le pic de l'installation) ; {@code to} nul = sans
-     * borne haute.
+     * ADR 0089: the {@code INSTANCE} usage lines dated within {@code [from, to]}, one by one, with their attachment
+     * dimensions. Null {@code tenantId} = all tenants (the peak of the installation); null {@code to} = no
+     * upper bound.
      */
     reactor.core.publisher.Flux<graal.systems.billing.InstanceUsageLine> findInstanceUsageLines(String tenantId, Instant from, Instant to);
 }

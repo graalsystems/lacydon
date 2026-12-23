@@ -10,33 +10,33 @@ import { descriptionField, edited, oneOf, optionalText, text, withText } from '.
 import { BRIDGE_TYPES, YARN_METADATA, type BridgeInput, type ContractBridge } from './bridge-api';
 
 /**
- * Formulaire d'un bridge (lot L5, pont YARN de l'ADR 0054). Pur, testé par `bridge-forms.test.ts`.
+ * Form of a bridge (lot L5, YARN bridge of ADR 0054). Pure, tested by `bridge-forms.test.ts`.
  *
- * Un pont `yarn` se décrit par ses `metadata`, pas par une `configuration` saisie : c'est le
- * serveur qui rend les fichiers du client Hadoop (`YarnClientConfig`). Quatre clés sont exigées
- * (`BridgeManager#checkYarnBridge`, 400 `INVALID_DEFINITION` sinon) : le projet, l'identité,
- * l'infrastructure et le bucket. Trois sont facultatives : `mode` (`local` ou `distributed`, défaut
- * de la plateforme sinon), `instance_type` (le plus petit type sans GPU sinon) et `s3_endpoint`.
+ * A `yarn` bridge is described by its `metadata`, not by a typed `configuration`: the
+ * server returns the Hadoop client files (`YarnClientConfig`). Four keys are required
+ * (`BridgeManager#checkYarnBridge`, 400 `INVALID_DEFINITION` otherwise): the project, the identity,
+ * the infrastructure and the bucket. Three are optional: `mode` (`local` or `distributed`, platform
+ * default otherwise), `instance_type` (the smallest type without GPU otherwise) and `s3_endpoint`.
  *
- * `bucket` est le NOM S3 du bucket (l'hôte de `s3://<nom>/…` de son `uri.path`), pas son id :
- * c'est ce que `LowCodeS3Credentials#resolveNamed` compare (`s3BucketName`).
+ * `bucket` is the S3 NAME of the bucket (the host of `s3://<nom>/…` of its `uri.path`), not its id:
+ * this is what `LowCodeS3Credentials#resolveNamed` compares (`s3BucketName`).
  *
- * Les sélecteurs (Radix) n'ont pas de valeur vide : « défaut de la plateforme » et « automatique »
- * sont des valeurs sentinelles, jamais envoyées.
+ * Selectors (Radix) have no empty value: "platform default" and "automatic"
+ * are sentinel values, never sent.
  */
 export const MODE_DEFAULT = 'default';
 export const YARN_MODES = ['distributed', 'local'] as const;
 export const INSTANCE_TYPE_AUTO = 'auto';
 
-/** Les quatre champs obligatoires d'un pont `yarn`, par nom de champ du formulaire. */
+/** The four mandatory fields of a `yarn` bridge, by form field name. */
 export const YARN_REQUIRED_FIELDS = ['projectId', 'identityId', 'infrastructureId', 'bucket'] as const;
 
 const isYarn = (values: Record<string, unknown>) => values['type'] === 'yarn';
 const HTTP_URL = /^https?:\/\/[^\s/?#]+\S*$/u;
 
 /**
- * Nom S3 d'un bucket graal, comme `LowCodeS3Credentials#s3BucketName` : URI `s3` ou `managed`
- * seulement, hôte de son `path` (`s3://energie-demo/raw` → `energie-demo`) ; `undefined` sinon.
+ * S3 name of a graal bucket, like `LowCodeS3Credentials#s3BucketName`: `s3` or `managed` URI
+ * only, host of its `path` (`s3://energie-demo/raw` → `energie-demo`); `undefined` otherwise.
  */
 export function s3BucketName(bucket: ContractBucket): string | undefined {
   const uri = bucket.uri;
@@ -69,7 +69,7 @@ export const projectOptions = (projects: ContractProject[] | undefined): FieldOp
     .filter(withId)
     .map((project) => ({ value: project.id, label: project.name || project.id }));
 
-/** Une identité verrouillée ne s'utilise pas : elle n'est pas proposée (comme l'assistant de job). */
+/** A locked identity cannot be used: it is not offered (like the job wizard). */
 export const identityOptions = (identities: ContractIdentity[] | undefined): FieldOption[] =>
   (identities ?? [])
     .filter(withId)
@@ -82,7 +82,7 @@ export const infrastructureOptions = (infrastructures: UsableInfrastructure[]): 
     label: item.detail ? `${item.name} · ${item.detail}` : item.name,
   }));
 
-/** Un choix par NOM S3 (deux buckets graal au même nom n'en font qu'un : le backend refuse l'ambiguïté). */
+/** One choice per S3 NAME (two graal buckets with the same name make only one: the backend refuses ambiguity). */
 export function bucketOptions(buckets: ContractBucket[] | undefined): FieldOption[] {
   const options = new Map<string, FieldOption>();
   for (const bucket of buckets ?? []) {
@@ -106,8 +106,8 @@ export const instanceTypeOptions = (
 ];
 
 /**
- * Une valeur déjà enregistrée que le catalogue ne liste pas (identité qu'on ne lit pas, bucket
- * supprimé) reste choisie : sans elle, le sélecteur s'afficherait vide.
+ * An already saved value that the catalog does not list (identity one cannot read, deleted
+ * bucket) stays selected: without it, the selector would show empty.
  */
 export function withCurrent(options: FieldOption[], value: unknown): FieldOption[] {
   const current = text(value);
@@ -165,7 +165,7 @@ const metadataText = (bridge: ContractBridge, key: string) => {
   return typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
 };
 
-/** Valeurs du formulaire d'un pont existant (onglet Définition). */
+/** Values of the form of an existing bridge (Definition tab). */
 export function bridgeValuesOf(bridge: ContractBridge): FormValues {
   return {
     type: bridge.type ?? 'yarn',
@@ -259,11 +259,11 @@ export function bridgeFields(
     },
     descriptionField(t('admin.bridges.fields.description')),
   ];
-  // Le type d'un pont ne change pas après sa création (son job et ses jetons en dépendent).
+  // The type of a bridge does not change after its creation (its job and tokens depend on it).
   return mode === 'edit' ? fields.filter((field) => field.name !== 'type') : fields;
 }
 
-/** Les métadonnées d'un pont `yarn` : les quatre obligatoires, puis les facultatives renseignées. */
+/** The metadata of a `yarn` bridge: the four mandatory ones, then the optional ones filled in. */
 export function yarnMetadata(values: FormValues): Record<string, string> {
   const metadata: Record<string, string> = {
     [YARN_METADATA.project]: text(values['projectId']),
@@ -291,9 +291,9 @@ export function toBridgePayload(values: FormValues): BridgeInput {
 }
 
 /**
- * Objet COMPLET édité, que `toJsonPatch` compare au pont lu : seules `description` et les clés du
- * pont YARN changent. Les autres métadonnées restent ; une facultative vidée (ou remise au défaut)
- * est retirée. `configuration` (rendue à la lecture) n'est jamais touchée.
+ * COMPLETE edited object, which `toJsonPatch` compares with the bridge read: only `description` and the keys of
+ * the YARN bridge change. The other metadata stay; an optional one emptied (or reset to default)
+ * is removed. `configuration` (rendered on read) is never touched.
  */
 export function toBridgeEditPayload(bridge: ContractBridge, values: FormValues): Record<string, unknown> {
   const next = edited(bridge as Record<string, unknown>, values, ['description']);
@@ -304,13 +304,13 @@ export function toBridgeEditPayload(bridge: ContractBridge, values: FormValues):
 }
 
 /**
- * À ajouter à tout JSON Patch d'un pont `yarn` NON vide. `BridgeHandler#updateBridge` applique le patch
- * au pont tel que `findBridgeById` le rend — `configuration` remplie des fichiers du client, jeton
- * compris pour qui peut modifier le pont — puis `updateBridge` enregistre cette `configuration` en
- * base (`s_system.bridge`, lu le 2026-10-19) ; `findBridges` la rendrait ensuite telle quelle à tout
- * lecteur. Vider `configuration` dans le même patch empêche d'enregistrer le jeton : le serveur
- * rend de toute façon les fichiers à chaque lecture (`YarnClientConfig`). À retirer quand le backend
- * ne patchera plus le pont enrichi.
+ * To add to any NON-empty JSON Patch of a `yarn` bridge. `BridgeHandler#updateBridge` applies the patch
+ * to the bridge as `findBridgeById` returns it — `configuration` filled with the client files, token
+ * included for whoever can modify the bridge — then `updateBridge` saves this `configuration` in the
+ * database (`s_system.bridge`, read on 2026-10-19); `findBridges` would then return it as is to any
+ * reader. Emptying `configuration` in the same patch prevents saving the token: the server
+ * renders the files on every read anyway (`YarnClientConfig`). To remove when the backend
+ * no longer patches the enriched bridge.
  */
 export const CLEAR_RENDERED_CONFIGURATION: JsonPatchOperation = {
   op: 'replace',

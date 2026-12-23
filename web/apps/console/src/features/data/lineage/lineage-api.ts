@@ -3,13 +3,13 @@ import { apiFetch, ApiError } from '@graal/api';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 
 /**
- * Lignage, qualité et recherche du catalogue (lot L07) — tags `lineage` et `table` de `merged.yaml` :
- * `findLineageDatasets`, `findLineageGraph`, `findRunLineage`, `findRunQuality` (la recherche du
- * catalogue, `searchCatalogTables`, vit dans `catalog/catalog-api.ts` depuis ses facettes).
- * Lectures seulement, sans prédicat d'`Accept` au backend (`LineageRestApiConfig`) : `application/*+json`.
+ * Lineage, quality and catalog search (lot L07) — tags `lineage` and `table` of `merged.yaml`:
+ * `findLineageDatasets`, `findLineageGraph`, `findRunLineage`, `findRunQuality` (the catalog
+ * search, `searchCatalogTables`, has lived in `catalog/catalog-api.ts` since its facets).
+ * Reads only, with no `Accept` predicate in the backend (`LineageRestApiConfig`): `application/*+json`.
  *
- * Le lignage se lit sous `/catalog/read` sur le locataire ; les événements et la qualité d'un run,
- * sous le droit de lire ce run.
+ * Lineage is read under `/catalog/read` on the tenant; the events and quality of a run,
+ * under the permission to read that run.
  */
 export const QUALITY_STATUSES = ['passed', 'warning', 'failed', 'unknown'] as const;
 export type QualityStatus = (typeof QUALITY_STATUSES)[number];
@@ -65,7 +65,7 @@ export type RunQuality = {
   created?: string;
 };
 
-/** Un RunEvent OpenLineage, réduit à ce que l'écran lit. */
+/** An OpenLineage RunEvent, reduced to what the screen reads. */
 export type RunEvent = {
   eventType?: string;
   eventTime?: string;
@@ -107,8 +107,8 @@ export const getRunLineage = (jobId: string, runId: string, signal?: AbortSignal
   apiFetch<RunEvent[]>({ url: `${runUrl(jobId, runId)}/lineage`, method: 'GET', signal });
 
 /**
- * `GET …/quality` : un run sans rapport répond 404 (`RUN_NOT_FOUND`, `LineageHandler#findRunQuality`).
- * Ce n'est pas une panne : `null`, que l'onglet affiche « pas de rapport ».
+ * `GET …/quality`: a run without a report answers 404 (`RUN_NOT_FOUND`, `LineageHandler#findRunQuality`).
+ * It is not an outage: `null`, which the tab displays as "no report".
  */
 export const getRunQuality = (jobId: string, runId: string, signal?: AbortSignal) =>
   apiFetch<RunQuality>({ url: `${runUrl(jobId, runId)}/quality`, method: 'GET', signal }).catch(
@@ -118,7 +118,7 @@ export const getRunQuality = (jobId: string, runId: string, signal?: AbortSignal
     },
   );
 
-// --- requêtes ----------------------------------------------------------------
+// --- queries -----------------------------------------------------------------
 
 export const lineageKeys = {
   datasets: (tenant: string, search: string) => [tenant, 'lineage', 'datasets', search] as const,
@@ -156,7 +156,7 @@ export const runQualityQuery = (tenant: string, jobId: string, runId: string) =>
     queryFn: ({ signal }) => getRunQuality(jobId, runId, signal),
   });
 
-/** Adresses des écrans du lignage (niveau locataire). */
+/** Addresses of the lineage screens (tenant level). */
 export const lineageHref = {
   datasets: (tenant: string) => `/${tenant}/lineage`,
 };

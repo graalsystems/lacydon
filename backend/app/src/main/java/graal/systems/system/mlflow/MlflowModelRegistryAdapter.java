@@ -48,16 +48,16 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Le registre de modèles de graal sur celui de MLflow (ADR 0042), avec les conventions du proxy
- * {@code /mlflow/<locataire>/<projet>/**} : un modèle est le modèle enregistré
- * {@code <locataire>.<projet>.<nom>}, porte les tags imposés {@value MlflowNames#TAG_TENANT} et
- * {@value MlflowNames#TAG_PROJECT}, et une version ne naît que d'une source DU projet. Ce que le
- * client {@code mlflow} enregistre par le proxy se voit donc ici, et inversement.
+ * graal's model registry on top of MLflow's (ADR 0042), with the conventions of the proxy
+ * {@code /mlflow/<tenant>/<project>/**}: a model is the registered model
+ * {@code <tenant>.<project>.<name>}, carries the imposed tags {@value MlflowNames#TAG_TENANT} and
+ * {@value MlflowNames#TAG_PROJECT}, and a version is born only from a source OF the project. What the
+ * {@code mlflow} client registers through the proxy is therefore visible here, and vice versa.
  */
 @Slf4j
 public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
 
-    /** Au plus ce nombre de modèles lus pour un locataire (10 pages de 1 000). */
+    /** At most this number of models read for a tenant (10 pages of 1,000). */
     static final int MAX_MODELS = 10_000;
     static final int PAGE = 1_000;
     static final int MAX_VERSIONS = 1_000;
@@ -74,7 +74,7 @@ public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
         this.maxArtifactFiles = maxArtifactFiles;
     }
 
-    // --- modèles -----------------------------------------------------------------------------
+    // --- models ------------------------------------------------------------------------------
 
     @Override
     public Flux<Model> findModels(Tenant tenant) {
@@ -246,9 +246,9 @@ public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
                 .put("name", name).put("version", version).put("stage", stage).put("archive_existing_versions", false)).then();
     }
 
-    // --- artefacts -----------------------------------------------------------------------------
+    // --- artifacts -----------------------------------------------------------------------------
 
-    /** Un fichier d'artefact : chemin servi, nom dans l'archive, taille. */
+    /** An artifact file: served path, name in the archive, size. */
     record ArtifactFile(String path, String entry, long size) {
     }
 
@@ -261,7 +261,7 @@ public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
     public Mono<Blob> downloadArtifacts(Tenant tenant, Model model, ModelVersion version) {
         return files(tenant, model, version).map(files -> {
             BlobMetadata metadata = metadata(model, version, files);
-            // La taille de l'ARCHIVE n'est pas connue d'avance (compression) : pas de Content-Length.
+            // The size of the ARCHIVE is not known in advance (compression): no Content-Length.
             metadata.setSize(null);
             Flux<DataBuffer> zip = Flux.from(DataBufferUtils.outputStreamPublisher(
                     output -> writeZip(files, output), DefaultDataBufferFactory.sharedInstance,
@@ -274,8 +274,8 @@ public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
             for (ArtifactFile file : files) {
                 zip.putNextEntry(new ZipEntry(file.entry()));
-                // Sur boundedElastic (l'exécuteur de outputStreamPublisher) : attendre ici ne bloque
-                // aucune boucle d'événements.
+                // On boundedElastic (the executor of outputStreamPublisher): waiting here blocks
+                // no event loop.
                 DataBufferUtils.write(this.mlflow.downloadArtifact(file.path()), zip)
                         .doOnNext(DataBufferUtils::release)
                         .blockLast(Duration.ofMinutes(30));
@@ -296,7 +296,7 @@ public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
         return metadata;
     }
 
-    /** Les fichiers de la version, bornés en nombre et en taille cumulée. */
+    /** The files of the version, bounded in number and cumulative size. */
     private Mono<List<ArtifactFile>> files(Tenant tenant, Model model, ModelVersion version) {
         return this.ownership.artifactRoot(tenant.getId(), model.getProjectId(), version.getSource())
                 .flatMap(root -> {
@@ -325,7 +325,7 @@ public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
                     JsonNode entries = listing.path("files");
                     if (!entries.isArray() || entries.isEmpty()) {
                         if (relative.isEmpty()) {
-                            // La source désigne un FICHIER (pas un dossier) : l'archive le contient seul.
+                            // The source designates a FILE (not a folder): the archive contains it alone.
                             String last = root.substring(root.lastIndexOf('/') + 1);
                             files.add(new ArtifactFile(root, last, 0));
                         }
@@ -350,7 +350,7 @@ public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
                 });
     }
 
-    // --- correspondances -----------------------------------------------------------------------
+    // --- matches -----------------------------------------------------------------------
 
     private java.util.Optional<Model> toModel(Tenant tenant, JsonNode node) {
         String full = MlflowNames.text(node, "name");
@@ -385,7 +385,7 @@ public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
         return java.util.Optional.of(model);
     }
 
-    /** Alias du modèle, par version : MLflow ne les rend pas dans la recherche des versions. */
+    /** Model aliases, per version: MLflow does not return them in the version search. */
     private Mono<Map<String, List<String>>> aliases(Tenant tenant, Model model) {
         return registeredModel(tenant, model.getProjectId(), model.getName())
                 .map(node -> {
@@ -429,7 +429,7 @@ public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
                 : this.ownership.experimentOfRun(version.getRunId()).onErrorResume(e -> Mono.empty());
         return experiment.map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty()).map(experimentId -> {
             experimentId.ifPresent(version::setExperimentId);
-            // Convention de la console (model-stage.ts) : étape, run et source aussi dans `metadata`.
+            // Console convention (model-stage.ts): stage, run and source also in `metadata`.
             Metadata metadata = new Metadata();
             metadata.set("stage", version.getStage());
             metadata.set("source", version.getSource());
@@ -446,7 +446,7 @@ public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
         });
     }
 
-    /** {@code metadata.tags} d'une version (convention de la console), clés réservées écartées. */
+    /** {@code metadata.tags} of a version (console convention), reserved keys discarded. */
     static Map<String, String> tagsOf(Metadata metadata) {
         Map<String, String> tags = new LinkedHashMap<>();
         Object raw = metadata == null ? null : metadata.any().get("tags");
@@ -482,7 +482,7 @@ public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
         return steps;
     }
 
-    /** Toutes les pages d'une recherche MLflow (jeton de page), bornées à {@code max} éléments. */
+    /** All the pages of an MLflow search (page token), bounded to {@code max} elements. */
     private Flux<JsonNode> pages(String operation, String filter, String field, int max) {
         return page(operation, filter, field, null, 0, max);
     }
@@ -543,7 +543,7 @@ public class MlflowModelRegistryAdapter implements ModelRegistryAdapter {
         return value == null || value.isBlank() ? null : value;
     }
 
-    /** Un blob produit en flux : seul {@link #toDataBuffer()} sert (le téléchargement). */
+    /** A blob produced as a stream: only {@link #toDataBuffer()} is used (the download). */
     record StreamedBlob(BlobMetadata metadata, Flux<DataBuffer> data) implements Blob {
         @Override
         public BlobMetadata getMetadata() {

@@ -12,7 +12,7 @@ package graal.systems.system;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Un pipeline Apache Pekko (successeur d'Akka sous licence Apache 2.0, Akka étant passé en BSL) : pod JVM générique, image {@code jvm}. Le nom de type legacy {@code akka-data-pipeline} est conservé. */
+/** An Apache Pekko pipeline (successor of Akka under the Apache 2.0 license, Akka having moved to BSL): generic JVM pod, {@code jvm} image. The legacy type name {@code akka-data-pipeline} is kept. */
 @Getter
 @Setter
 public class PekkoOptions extends JvmOptions {

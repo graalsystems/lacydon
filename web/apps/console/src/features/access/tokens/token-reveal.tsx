@@ -12,21 +12,21 @@ import { accessHref, type TokenKind } from '../access-api';
 import { CopyValue } from '../copy-value';
 import { accessTokenCommand, claudeMcpAddCommand, tokenEndpoint } from './token-snippets';
 
-/** Ce que l'assistant garde, EN MÉMOIRE seulement, le temps d'un affichage. */
+/** What the wizard keeps, IN MEMORY only, for the time of one display. */
 export type RevealedToken = {
   kind: TokenKind;
   name: string;
   clientId: string;
   secret: string | undefined;
-  /** L'affectation qui borne un jeton d'agent : accordée, refusée (avec la raison), ou sans objet. */
+  /** The assignment that bounds an agent token: granted, refused (with the reason), or not applicable. */
   grant:
     { status: 'granted'; role: string; project: string } | { status: 'failed'; detail: string } | undefined;
 };
 
 /**
- * Affichage UNIQUE du secret d'un jeton. Il n'est ni dans l'URL, ni dans le cache, ni dans le
- * stockage du navigateur : quitter cet écran le perd. Suivent les deux extraits pour brancher un
- * agent — aucun ne contient le secret (`token-snippets.ts`).
+ * ONE-TIME display of a token secret. It is neither in the URL, nor in the cache, nor in the
+ * browser storage: leaving this screen loses it. The two snippets to plug in an
+ * agent follow — neither contains the secret (`token-snippets.ts`).
  */
 export function TokenReveal({ tenantId, token }: { tenantId: string; token: RevealedToken }) {
   const { t } = useTranslation();
@@ -118,8 +118,8 @@ export function TokenReveal({ tenantId, token }: { tenantId: string; token: Reve
 }
 
 /**
- * Le secret, en clair UNE fois, avec l'avertissement qui va avec. Partagé avec le jeton SCIM du locataire
- * (`scim/scim-section.tsx`), qui passe son propre identifiant de test et son avertissement.
+ * The secret, in clear text ONCE, with the warning that goes with it. Shared with the tenant SCIM token
+ * (`scim/scim-section.tsx`), which passes its own test id and warning.
  */
 export function SecretOnce({
   value,
@@ -128,7 +128,7 @@ export function SecretOnce({
 }: {
   value: string;
   testId?: string;
-  /** Texte déjà traduit ; par défaut, celui d'un jeton d'agent ou d'API. */
+  /** Already translated text; by default, that of an agent or API token. */
   warning?: string;
 }) {
   const { t } = useTranslation();
@@ -168,8 +168,8 @@ export function SecretOnce({
 }
 
 /**
- * Brancher un agent : 1. un jeton d'accès (échange `client_credentials`), 2. `claude mcp add`.
- * Partagé par l'écran de création et le résumé d'un jeton : aucun secret dedans.
+ * Plug in an agent: 1. an access token (`client_credentials` exchange), 2. `claude mcp add`.
+ * Shared by the creation screen and the summary of a token: no secret inside.
  */
 export function ConnectSteps({
   tenantId,

@@ -74,8 +74,8 @@ export type DesignLabProps = {
 };
 
 /**
- * Design lab (dev uniquement) : les VRAIS composants de la console, par thème (graal-night) × sombre/clair.
- * `bare=1` masque la barre d'outils du lab — c'est ce que capturent les screenshots Playwright.
+ * Design lab (dev only): the REAL components of the console, by theme (graal-night) × dark/light.
+ * `bare=1` hides the lab toolbar — that is what the Playwright screenshots capture.
  */
 export function DesignLab({ theme, mode, view, lang, bare, onChange }: DesignLabProps) {
   const { t, i18n } = useTranslation();
@@ -86,8 +86,8 @@ export function DesignLab({ theme, mode, view, lang, bare, onChange }: DesignLab
   const [shownView, setShownView] = useState(view);
   const logs = useMemo(() => generateLogs(), []);
 
-  // Changement de vue : on réaligne palette et panneau Agents pendant le rendu
-  // (pattern React « ajuster l'état quand une prop change »), sans effet.
+  // View change: we realign palette and Agents panel during render
+  // (React pattern "adjusting state when a prop changes"), without effect.
   if (shownView !== view) {
     setShownView(view);
     setPaletteOpen(view === 'palette');
@@ -101,7 +101,7 @@ export function DesignLab({ theme, mode, view, lang, bare, onChange }: DesignLab
   }, [lang, i18n]);
 
   const crumbs = useMemo<Crumb[]>(() => {
-    // Le projet n'est plus un niveau du fil : c'est le sélecteur de projet, comme dans la console.
+    // The project is no longer a breadcrumb level: it is the project selector, as in the console.
     const base: Crumb[] = [];
     if (view === 'editor') return [...base, { label: t('nav.items.editor') }];
     if (view === 'run')
@@ -170,7 +170,7 @@ export function DesignLab({ theme, mode, view, lang, bare, onChange }: DesignLab
           crumbs={crumbs}
           tenants={TENANTS}
           tenant={TENANTS[0]!}
-          // Le bloc « Projet » de la barre latérale et le sélecteur du fil d'Ariane, comme dans la console.
+          // The sidebar's "Project" block and the breadcrumb selector, as in the console.
           project={{
             current: { id: 'prj_conso', name: PROJECT },
             projects: [{ id: 'prj_conso', name: PROJECT }],

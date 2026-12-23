@@ -2,28 +2,28 @@ packages:
   - apps/*
   - packages/*
 
-# Versions exactes à l'ajout (pnpm add écrit "1.2.3", jamais "^1.2.3").
+# Exact versions when adding (pnpm add writes "1.2.3", never "^1.2.3").
 savePrefix: ''
 
-# pnpm 12 met en quarantaine les versions publiées depuis moins de `minimumReleaseAge` minutes
-# (défense chaîne d'approvisionnement : une version compromise est presque toujours dépubliée
-# dans l'heure). Le défaut de pnpm est 1440 (24 h) : il rend **impossible** d'épingler un paquet
-# publié le jour même, ce que fait ce dépôt (vite, motion, lucide-react, @xyflow/react… ont tous
-# été publiés le 2026-09-24, jour du J1 — `pnpm install` échouait en ERR_PNPM_MINIMUM_RELEASE_AGE_
-# VIOLATION). 60 minutes ferme la fenêtre chaude sans interdire une montée de version du jour.
-# À remonter à 1440 si l'on accepte de n'épingler que des versions de la veille.
+# pnpm 12 quarantines versions published less than `minimumReleaseAge` minutes ago
+# (supply chain defense: a compromised version is almost always unpublished
+# within the hour). pnpm's default is 1440 (24 h): it makes it **impossible** to pin a package
+# published the same day, which this repository does (vite, motion, lucide-react, @xyflow/react… were all
+# published on 2026-09-24, the day of J1 — `pnpm install` failed with ERR_PNPM_MINIMUM_RELEASE_AGE_
+# VIOLATION). 60 minutes closes the hot window without forbidding a same-day upgrade.
+# To be raised back to 1440 if we accept pinning only versions from the day before.
 minimumReleaseAge: 60
 
-# Les paquets @graalsystems/* sont ceux du design system de la maison (graalsystems/design-system) : une version
-# publiée le jour même doit pouvoir être épinglée, comme `savePrefix` l'impose (versions exactes).
+# The @graalsystems/* packages are those of the in-house design system (graalsystems/design-system): a version
+# published the same day must be pinnable, as `savePrefix` requires (exact versions).
 minimumReleaseAgeExclude:
   - '@graalsystems/*'
 
-# pnpm 12 remplace `onlyBuiltDependencies` / `ignoredBuiltDependencies` par `allowBuilds`, et
-# **échoue** (ERR_PNPM_IGNORED_BUILDS, là où pnpm 10 se contentait d'un avertissement) tant qu'un
-# paquet demandant un script d'installation n'est pas arbitré. Aucun script n'est autorisé ici :
-# esbuild ne fait que vérifier son binaire (fourni par le paquet optionnel de plateforme) et msw
-# ne fait que rappeler `msw init` — le worker est copié par le script `msw:init` d'apps/console.
+# pnpm 12 replaces `onlyBuiltDependencies` / `ignoredBuiltDependencies` with `allowBuilds`, and
+# **fails** (ERR_PNPM_IGNORED_BUILDS, where pnpm 10 merely warned) as long as a
+# package requesting an install script has not been decided on. No script is allowed here:
+# esbuild only checks its binary (provided by the optional platform package) and msw
+# only calls `msw init` again — the worker is copied by the `msw:init` script of apps/console.
 allowBuilds:
   esbuild: false
   msw: false

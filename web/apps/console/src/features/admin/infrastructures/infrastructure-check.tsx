@@ -26,20 +26,20 @@ import {
 import { infrastructureErrorCode, infrastructureErrorMessage, rightLabel } from './infrastructure-forms';
 
 /**
- * « Vérifier les droits » d'une infrastructure Kubernetes : `POST /infrastructures/{id}/check`, une
- * `SelfSubjectAccessReview` par droit dont graal a besoin dans le namespace effectif, plus un GET du
- * ServiceAccount des runs. Un refus est un RÉSULTAT (`ready: false`), pas une erreur ; les erreurs
- * nommées (apiserver injoignable, cible sans Kubernetes, infrastructure partagée) s'affichent
- * traduites, sans jamais citer le kubeconfig — le serveur ne le rend pas.
+ * "Check rights" of a Kubernetes infrastructure: `POST /infrastructures/{id}/check`, one
+ * `SelfSubjectAccessReview` per permission graal needs in the effective namespace, plus a GET of the
+ * runs' ServiceAccount. A refusal is a RESULT (`ready: false`), not an error; explicit
+ * errors (apiserver unreachable, target without Kubernetes, shared infrastructure) are displayed
+ * translated, without ever quoting the kubeconfig — the server does not return it.
  *
- * Gardé par `/infrastructure/edit` (le serveur exige le droit de modifier l'infrastructure).
+ * Guarded by `/infrastructure/edit` (the server requires the permission to modify the infrastructure).
  */
 export function InfrastructureCheckPanel({
   infrastructureId,
   mode,
 }: {
   infrastructureId: string;
-  /** Mode de la cible : hors `kubeconfig`, seule la plateforme vérifie (identité de graal-api, 403 sinon). */
+  /** Target mode: outside `kubeconfig`, only the platform checks (graal-api identity, 403 otherwise). */
   mode: string;
 }) {
   const { t } = useTranslation();

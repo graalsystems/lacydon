@@ -1,100 +1,101 @@
-# ── COPIE de la ClusterPolicy `spilo-restricted` de la plateforme cible ──
-# (relevée le 2026-09-25, chantier bring-up ; seule la catégorie est neutralisée).
-# Ne pas diverger : quand l'original bouge, recopier.
+# ── COPY of the `spilo-restricted` ClusterPolicy of the target platform ──
+# (taken on 2026-09-25, bring-up workstream; only the category is neutralized).
+# Do not diverge: when the original moves, copy it again.
 #
-# POURQUOI ELLE EST ICI. Le namespace `graal` est PSA `restricted` (miroir de
-# la plateforme hôte). Sans cette mutation, le StatefulSet rendu par l'opérateur Zalando
-# à partir de `deploy/postgres` NE CRÉE AUCUN POD — mesuré sur ce cluster k3d :
+# WHY IT IS HERE. The `graal` namespace is PSA `restricted` (mirror of
+# the host platform). Without this mutation, the StatefulSet rendered by the Zalando operator
+# from `deploy/postgres` CREATES NO POD — measured on this k3d cluster:
 #
 #   create Pod graal-postgres-cluster-0 in StatefulSet graal-postgres-cluster failed:
 #   pods "graal-postgres-cluster-0" is forbidden: violates PodSecurity "restricted:latest":
 #   allowPrivilegeEscalation != false, unrestricted capabilities,
 #   runAsNonRoot != true, seccompProfile
 #
-# Autrement dit : `deploy/postgres` a une DÉPENDANCE DURE à un moteur de mutation
-# à l'admission. Elle est satisfaite sur les clusters de la plateforme (Kyverno +
-# cette ClusterPolicy), elle ne l'est nulle part ailleurs. C'est ce que ce fichier
-# rend explicite pour k3d — et ce que `deploy/CLAUDE.md` ne disait pas.
+# In other words: `deploy/postgres` has a HARD DEPENDENCY on an admission mutation
+# engine. It is satisfied on the platform clusters (Kyverno +
+# this ClusterPolicy), and nowhere else. That is what this file
+# makes explicit for k3d — and what `deploy/CLAUDE.md` did not say.
 #
-# ClusterPolicy "spilo-restricted" — rend les pods PostgreSQL Zalando conformes
-# au niveau PodSecurity `restricted`, dans les seuls namespaces qui l'exigent.
+# ClusterPolicy "spilo-restricted" — makes Zalando PostgreSQL pods compliant
+# with the `restricted` PodSecurity level, only in the namespaces that require it.
 #
-# ┌─ POURQUOI UNE MUTATION PLUTÔT QU'UN RÉGLAGE DE L'OPÉRATEUR ────────────────┐
-# │ L'opérateur postgres v1.14.0 sait poser `runAsUser`, `runAsGroup` et       │
-# │ `fsGroup` (champs `spiloRunAs*` du CR), mais PAS le reste de ce que        │
-# │ `restricted` exige : `runAsNonRoot`, `seccompProfile` et `drop: ALL`       │
-# │ n'apparaissent NULLE PART dans pkg/cluster/k8sres.go — vérifié sur la      │
-# │ v1.14.0 le 2026-08-05. Sans mutation, un namespace hébergeant une base     │
-# │ Zalando plafonne donc à `baseline`, quoi qu'on écrive dans le CR.          │
+# ┌─ WHY A MUTATION RATHER THAN AN OPERATOR SETTING ───────────────────────────┐
+# │ The postgres operator v1.14.0 can set `runAsUser`, `runAsGroup` and        │
+# │ `fsGroup` (`spiloRunAs*` fields of the CR), but NOT the rest of what       │
+# │ `restricted` requires: `runAsNonRoot`, `seccompProfile` and `drop: ALL`    │
+# │ appear NOWHERE in pkg/cluster/k8sres.go — verified on                      │
+# │ v1.14.0 on 2026-08-05. Without a mutation, a namespace hosting a Zalando   │
+# │ database therefore tops out at `baseline`, whatever is written in the CR.  │
 # └────────────────────────────────────────────────────────────────────────────┘
 #
-# Ce n'est pas une conformité de façade : une sonde spilo lancée avec exactement
-# ce contexte (CapBnd à zéro, seccomp RuntimeDefault, uid 101) a servi des
-# requêtes PostgreSQL normalement. Le seul comportement réservé au root dans
-# l'image est le job cron `renice`, et il est DÉJÀ ignoré faute de capacité
-# SYS_NICE — root ou pas.
+# This is not cosmetic compliance: a spilo probe started with exactly
+# this context (CapBnd at zero, seccomp RuntimeDefault, uid 101) served
+# PostgreSQL queries normally. The only behavior reserved to root in
+# the image is the `renice` cron job, and it is ALREADY ignored for lack of the
+# SYS_NICE capability — root or not.
 #
-# ┌─ LA PORTÉE EST LIÉE AU NIVEAU PSA, PAS À UNE LISTE ────────────────────────┐
-# │ Le `namespaceSelector` cible le label `pod-security.../enforce: restricted`│
-# │ que pose la plateforme hôte. Conséquence voulue : la mutation et l'exigence │
-# │ voyagent ENSEMBLE. Un tenant qu'on passe en `restricted` voit ses pods     │
-# │ Zalando durcis du même geste ; un tenant laissé en `baseline` n'est pas    │
-# │ touché. Aucune liste de namespaces à tenir à jour, donc rien qui puisse    │
-# │ diverger du niveau réellement appliqué.                                    │
-# │                                                                             │
-# │ Les bases PLATEFORME (keycloak, autres applications, …) sont               │
-# │ hors périmètre de fait : leurs namespaces ne sont pas en `restricted` et   │
-# │ ne peuvent pas l'être — `sentry` compte 82 pods non conformes venus du     │
-# │ chart amont. Le durcissement de ces bases-là passe par `spiloRunAs*` dans  │
-# │ leur propre chart, cluster par cluster.                                    │
+# ┌─ THE SCOPE IS TIED TO THE PSA LEVEL, NOT TO A LIST ────────────────────────┐
+# │ The `namespaceSelector` targets the label `pod-security.../enforce:        │
+# │ restricted` set by the host platform. Intended consequence: the mutation   │
+# │ and the requirement travel TOGETHER. A tenant switched to `restricted`     │
+# │ gets its Zalando pods hardened in the same move; a tenant left in          │
+# │ `baseline` is not touched. No list of namespaces to keep up to date, so    │
+# │ nothing that can diverge from the level actually applied.                  │
+# │                                                                            │
+# │ The PLATFORM databases (keycloak, other applications, …) are de facto      │
+# │ out of scope: their namespaces are not `restricted` and cannot be —        │
+# │ `sentry` has 82 non-compliant pods coming from the upstream chart.         │
+# │ Hardening those databases goes through `spiloRunAs*` in their own          │
+# │ chart, cluster by cluster.                                                 │
 # └────────────────────────────────────────────────────────────────────────────┘
 #
-# ⚠️ `runAsNonRoot: true` SANS `runAsUser` ferait échouer le démarrage : le
-#    kubelet refuse un conteneur dont l'image tourne en uid 0. Les deux vont
-#    donc ensemble ici. 101/103 ne sont pas des valeurs au choix — ce sont l'uid
-#    et le gid embarqués par l'image spilo, et PGDATA leur appartient déjà
-#    (mode 700), ce qui évite tout chown de migration sur les volumes existants.
+# ⚠️ `runAsNonRoot: true` WITHOUT `runAsUser` would make startup fail: the
+#    kubelet refuses a container whose image runs as uid 0. So the two go
+#    together here. 101/103 are not values of choice — they are the uid
+#    and gid built into the spilo image, and PGDATA already belongs to them
+#    (mode 700), which avoids any migration chown on existing volumes.
 #
-#    Cette policy pose `runAsUser` elle-même plutôt que de compter sur les
-#    champs du CR : elle reste ainsi suffisante pour un tenant dont le chart
-#    vit dans un autre dépôt, sans rien y changer.
+#    This policy sets `runAsUser` itself rather than relying on the
+#    CR fields: it therefore remains sufficient for a tenant whose chart
+#    lives in another repository, without changing anything there.
 #
-# sync-wave 1 : après l'install des CRD Kyverno (wave 0), comme les autres.
+# sync-wave 1: after the install of the Kyverno CRDs (wave 0), like the others.
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
 metadata:
   name: spilo-restricted
   annotations:
     argocd.argoproj.io/sync-wave: "1"
-    policies.kyverno.io/title: "Spilo conforme au niveau restricted"
+    policies.kyverno.io/title: "Spilo compliant with the restricted level"
     policies.kyverno.io/category: "multitenancy"
     policies.kyverno.io/description: >-
-      Complète le contexte de sécurité des pods PostgreSQL Zalando avec ce que
-      l'opérateur ne sait pas émettre (runAsNonRoot, seccompProfile, drop ALL),
-      dans les namespaces dont le niveau PodSecurity est `restricted`.
+      Completes the security context of Zalando PostgreSQL pods with what
+      the operator cannot emit (runAsNonRoot, seccompProfile, drop ALL),
+      in the namespaces whose PodSecurity level is `restricted`.
 spec:
-  # ┌─ `Ignore` ET NON `Fail` — ajouté le 2026-08-13 ────────────────────────┐
-  # │ Kyverno met par défaut `failurePolicy: Fail` : si le webhook est        │
-  # │ injoignable, l'API refuse la création du pod. Pour une politique de     │
-  # │ MUTATION, c'est le mauvais arbitrage, et il devient dangereux le jour   │
-  # │ où le sélecteur de webhook couvre des namespaces qui ne sont pas des    │
-  # │ locataires — ce qui est le cas sur `build`, où il vise le label PSA     │
-  # │ `restricted` : tekton-pipelines, -resolvers et tekton-pr-gate. Une      │
-  # │ panne de Kyverno y bloquerait TOUTE création de pod, donc la CI.        │
+  # ┌─ `Ignore` AND NOT `Fail` — added on 2026-08-13 ──────────────────────────┐
+  # │ Kyverno sets `failurePolicy: Fail` by default: if the webhook is         │
+  # │ unreachable, the API refuses to create the pod. For a MUTATION           │
+  # │ policy, that is the wrong tradeoff, and it becomes dangerous the day     │
+  # │ the webhook selector covers namespaces that are not tenants — which      │
+  # │ is the case on `build`, where it targets the PSA `restricted` label:     │
+  # │ tekton-pipelines, -resolvers and tekton-pr-gate. A Kyverno outage        │
+  # │ there would block EVERY pod creation, and therefore CI.                  │
   # │                                                                          │
-  # │ En `Ignore`, la dégradation est locale et sûre : le pod Spilo est créé  │
-  # │ sans mutation, PodSecurity le refuse, le StatefulSet réessaie. La base  │
-  # │ ne démarre pas — visible, réversible — et rien d'autre n'est touché.    │
+  # │ With `Ignore`, the degradation is local and safe: the Spilo pod is       │
+  # │ created without mutation, PodSecurity refuses it, the StatefulSet        │
+  # │ retries. The database does not start — visible, reversible — and         │
+  # │ nothing else is touched.                                                 │
   # │                                                                          │
-  # │ On échange donc « une panne de Kyverno arrête la CI » contre « une      │
-  # │ panne de Kyverno retarde le démarrage d'une base ». Le second est       │
-  # │ strictement préférable.                                                  │
+  # │ So "a Kyverno outage stops CI" is traded for "a Kyverno outage           │
+  # │ delays the start of a database". The second is strictly                  │
+  # │ preferable.                                                              │
   # └──────────────────────────────────────────────────────────────────────────┘
   failurePolicy: Ignore
-  # Mutation à l'admission uniquement : `background` ne muterait rien de vivant,
-  # il ne sert qu'aux règles de validation. Les pods DÉJÀ en place ne sont donc
-  # pas repris — ils le seront à leur prochaine recréation, qui est justement le
-  # geste de bascule (cf. §D du document des chantiers).
+  # Mutation at admission only: `background` would mutate nothing live,
+  # it only serves validation rules. Pods ALREADY in place are therefore not
+  # picked up — they will be at their next re-creation, which is precisely the
+  # switchover step (see §D of the workstreams document).
   background: false
   rules:
     - name: harden-spilo-pods
@@ -119,10 +120,10 @@ spec:
               seccompProfile:
                 type: RuntimeDefault
             containers:
-              # Ancre Kyverno : s'applique à TOUS les conteneurs. Les pods spilo
-              # n'en portent qu'un (`postgres`) et aucun initContainer, vérifié
-              # sur les trois clusters — mais l'ancre couvre d'avance un sidecar
-              # que l'opérateur ajouterait (exporter, sidecar de CR).
+              # Kyverno anchor: applies to ALL containers. The spilo pods
+              # carry only one (`postgres`) and no initContainer, verified
+              # on the three clusters — but the anchor covers in advance a sidecar
+              # that the operator would add (exporter, CR sidecar).
               - (name): "*"
                 securityContext:
                   allowPrivilegeEscalation: false

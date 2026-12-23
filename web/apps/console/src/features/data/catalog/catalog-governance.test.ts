@@ -26,8 +26,8 @@ const TABLE = {
   certification: { status: 'certified' as const, note: 'ok', by: 'camille', at: '2026-10-01T00:00:00Z' },
 };
 
-describe('gouvernance d’une table', () => {
-  it('valeurs initiales lues sur la table', () => {
+describe('governance of a table', () => {
+  it('initial values read from the table', () => {
     expect(governanceDefaults(TABLE)).toEqual({
       owner: 'user:usr_camille',
       stewards: [],
@@ -39,11 +39,11 @@ describe('gouvernance d’une table', () => {
     expect(governanceDefaults({}).owner).toBe(NONE);
   });
 
-  it('sans modification, aucun JSON Patch', () => {
+  it('without changes, no JSON Patch', () => {
     expect(toJsonPatch(TABLE, toGovernancePayload(TABLE, governanceDefaults(TABLE), TERMS))).toEqual([]);
   });
 
-  it('propriétaire, tags, termes et certification deviennent des opérations ciblées', () => {
+  it('owner, tags, terms and certification become targeted operations', () => {
     const after = toGovernancePayload(
       TABLE,
       {
@@ -75,7 +75,7 @@ describe('gouvernance d’une table', () => {
     ]);
   });
 
-  it('retirer propriétaire et tags les retire, une table non certifiée le reste sans bloc vide', () => {
+  it('removing owner and tags removes them, an uncertified table stays so without an empty block', () => {
     const bare = { id: 't2', owner: { type: 'user' as const, id: 'u' }, tags: ['a'] };
     expect(
       toJsonPatch(
@@ -88,11 +88,11 @@ describe('gouvernance d’une table', () => {
     ]);
   });
 
-  it('un tag, un steward ou un terme inconnu est refusé avant l’envoi', () => {
+  it('an unknown tag, steward or term is refused before sending', () => {
     const schema = governanceSchema(TERMS);
     const ok = { ...governanceDefaults(TABLE) };
     expect(schema.safeParse(ok).success).toBe(true);
-    expect(schema.safeParse({ ...ok, tags: ['Pas Valide'] }).success).toBe(false);
+    expect(schema.safeParse({ ...ok, tags: ['Pas Valid'] }).success).toBe(false);
     expect(schema.safeParse({ ...ok, tags: Array.from({ length: 51 }, (_, i) => `t${i}`) }).success).toBe(
       false,
     );
@@ -100,15 +100,15 @@ describe('gouvernance d’une table', () => {
     expect(schema.safeParse({ ...ok, glossary: ['Inconnu'] }).success).toBe(false);
   });
 
-  it('les termes se résolvent par nom, sans doublon', () => {
-    expect(resolveTerms(['région', 'Région', 'inconnu'], TERMS)).toEqual([{ id: 'g2', name: 'Région' }]);
+  it('terms are resolved by name, without duplicates', () => {
+    expect(resolveTerms(['région', 'Région', 'unknown'], TERMS)).toEqual([{ id: 'g2', name: 'Région' }]);
   });
 });
 
-describe('gouvernance d’une colonne', () => {
-  const FIELD = { id: 'f1', technical_name: 'tmoy', description: 'Température', tags: ['mesure'] };
+describe('governance of a column', () => {
+  const FIELD = { id: 'f1', technical_name: 'tmoy', description: 'Température', tags: ['measure'] };
 
-  it('classification, description et tags', () => {
+  it('classification, description and tags', () => {
     const after = toFieldGovernancePayload(FIELD, {
       ...fieldGovernanceDefaults(FIELD),
       classification: 'pii',
@@ -122,7 +122,7 @@ describe('gouvernance d’une colonne', () => {
     ]);
   });
 
-  it('« non classée » retire la classification', () => {
+  it('“non classée” removes the classification', () => {
     const classified = { ...FIELD, classification: 'internal' as const };
     expect(
       toJsonPatch(

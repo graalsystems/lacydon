@@ -13,10 +13,10 @@ import org.apache.iceberg.types.Types;
 import java.util.stream.Collectors;
 
 /**
- * Les types Iceberg NORMALISÉS pour le catalogue (2026-10-19) : la forme canonique d'Iceberg en
- * minuscules, sans les identifiants de champs que {@code Type#toString} imprime pour les types imbriqués
- * ({@code struct<1: a: optional int>} devient {@code struct<a: int>}), et le type tel que Trino le lit
- * (connecteur {@code iceberg} de Trino 483, table de correspondance de sa documentation).
+ * The NORMALIZED Iceberg types for the catalog (2026-10-19): the canonical Iceberg form in
+ * lowercase, without the field identifiers that {@code Type#toString} prints for nested types
+ * ({@code struct<1: a: optional int>} becomes {@code struct<a: int>}), and the type as Trino reads it
+ * ({@code iceberg} connector of Trino 483, mapping table from its documentation).
  */
 public final class IcebergTypes {
 
@@ -51,7 +51,7 @@ public final class IcebergTypes {
         };
     }
 
-    /** Le type Trino ({@code bigint}, {@code varchar}, {@code timestamp(6) with time zone}, {@code row(a integer)}…) ; {@code null} s'il n'en a pas. */
+    /** The Trino type ({@code bigint}, {@code varchar}, {@code timestamp(6) with time zone}, {@code row(a integer)}…); {@code null} if it has none. */
     public static String trino(Type type) {
         if (type == null) {
             return null;

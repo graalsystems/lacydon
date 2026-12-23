@@ -3,28 +3,28 @@ import { error, page, type FakeRequest, type FakeResponse } from './fake-api.ts'
 import type { ExtraContext } from './fake-extra.ts';
 
 /**
- * Routes du faux `graal-api` pour les outils des devices edge (ADR 0085, lot E5, 2026-10-19) :
- * `GET /devices` (page Spring, `page`/`size`) et `GET /devices/{deviceId}` (404 `DEVICE_NOT_FOUND`,
- * comme `DeviceHandler.findDeviceById`). Formes : le schéma `Device` de `merged.yaml`.
+ * Routes of the fake `graal-api` for the edge device tools (ADR 0085, lot E5, 2026-10-19):
+ * `GET /devices` (Spring page, `page`/`size`) and `GET /devices/{deviceId}` (404 `DEVICE_NOT_FOUND`,
+ * like `DeviceHandler.findDeviceById`). Shapes: the `Device` schema of `merged.yaml`.
  *
- * Les réponses portent **volontairement** ce que la vue `Internal` d'un administrateur peut rendre
- * et pire : la clé privée du device, le kubeconfig de sa cible, un certificat et une commande
- * d'installation rangés dans `metadata`, un mot de passe dans `properties`. C'est ce qui prouve, dans
- * `test/tools-more.test.ts`, que la projection de `list_devices` et `get_device` n'en laisse rien
- * sortir. (Pas d'en-tête PEM : le hook anti-secrets du dépôt le refuserait, et c'est voulu.)
+ * The responses **deliberately** carry what an administrator's `Internal` view can return
+ * and worse: the device's private key, the kubeconfig of its target, a certificate and an install
+ * command stored in `metadata`, a password in `properties`. This is what proves, in
+ * `test/tools-more.test.ts`, that the projection of `list_devices` and `get_device` lets none of it
+ * out. (No PEM header: the repository's anti-secrets hook would refuse it, and that is intended.)
  *
- * Chargé par `fake-extra.ts` (cycle d'import voulu, comme `fake-data.ts`) : rien de `fake-extra.ts`
- * n'est lu au chargement de ce module, seulement ses types.
+ * Loaded by `fake-extra.ts` (intentional import cycle, like `fake-data.ts`): nothing from `fake-extra.ts`
+ * is read when this module loads, only its types.
  */
 
-/** Valeurs plantées dans les réponses de ce faux : aucune ne doit sortir d'un outil. */
+/** Values planted in the responses of this fake: none must come out of a tool. */
 export const DEVICE_PLANTED = {
-  privateKey: 'cle-privee-device-ne-doit-pas-sortir',
-  kubeconfig: 'kubeconfig-device-ne-doit-pas-sortir',
-  certificate: 'certificat-device-ne-doit-pas-sortir',
+  privateKey: 'device-private-key-must-not-leak',
+  kubeconfig: 'kubeconfig-device-must-not-leak',
+  certificate: 'device-certificate-must-not-leak',
   enrollmentCode: 'K7QM-3XRT',
-  installCommand: 'install-device-ne-doit-pas-sortir --code K7QM-3XRT',
-  propertyPassword: 'mot-de-passe-propriete-device-ne-doit-pas-sortir',
+  installCommand: 'install-device-must-not-leak --code K7QM-3XRT',
+  propertyPassword: 'device-property-password-must-not-leak',
 } as const;
 
 type Route = {
@@ -40,23 +40,23 @@ const ok = (body: unknown): FakeResponse => ({
   body,
 });
 
-/** Un device enrôlé par code (mode `agent`), un autre poussé par kubeconfig (ADR 0027). */
+/** One device enrolled by code (`agent` mode), another pushed by kubeconfig (ADR 0027). */
 export const DEVICES: ReadonlyArray<Record<string, unknown> & { id: string }> = [
   {
     id: 'dev_metz01',
-    name: 'poste-source-metz',
+    name: 'substation-metz',
     type: 'edge',
-    description: 'Boîtier du poste source de Metz.',
+    description: 'Box of the Metz substation.',
     location: 'Metz',
     country: 'FR',
     created: '2026-10-19T07:00:00Z',
     updated: '2026-10-19T07:00:00Z',
-    // Comme l'API (ADR 0085, lot E4) : `mode` calculé, la cible d'un site agent n'est pas publiée.
+    // Like the API (ADR 0085, lot E4): `mode` computed, the target of an agent site is not published.
     mode: 'agent',
     private_key: DEVICE_PLANTED.privateKey,
     trusted: false,
     allowed_instance_types: ['edge-small'],
-    labels: { site: 'metz', role: 'capteurs' },
+    labels: { site: 'metz', role: 'sensors' },
     properties: { broker_password: DEVICE_PLANTED.propertyPassword },
     online: true,
     last_seen: '2026-10-19T08:59:30Z',
@@ -68,7 +68,7 @@ export const DEVICES: ReadonlyArray<Record<string, unknown> & { id: string }> = 
   },
   {
     id: 'dev_nancy02',
-    name: 'atelier-nancy',
+    name: 'workshop-nancy',
     type: 'k3s',
     location: 'Nancy',
     country: 'FR',

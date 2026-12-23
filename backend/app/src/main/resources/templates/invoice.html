@@ -1,16 +1,16 @@
 <#ftl output_format="HTML">
 <#--
-  Courriel « facture payée, PDF joint » (dette 27, 2026-10-06), rendu par MessageManager sous le nom
-  « invoice.html » pour NotificationBridges#sendInvoiceMail. A ne pas confondre avec invoice.html.ftl,
-  le gabarit du PDF.
+  "Invoice paid, PDF attached" email (debt 27, 2026-10-06), rendered by MessageManager under the name
+  "invoice.html" for NotificationBridges#sendInvoiceMail. Not to be confused with invoice.html.ftl,
+  the PDF template.
 
-  Variables (cartes aux cles du JSON, voir NotificationBridges) : contact, company, tenant_id,
+  Variables (maps keyed by the JSON keys, see NotificationBridges): contact, company, tenant_id,
   invoice (id, status, start_period, end_period, total, sub_total, taxes_total), pdf_attached
-  (faux quand la facture n'a pas de document : génération PDF coupée, R3.1) ; MessageManager
-  ajoute console_url. Aucune autre URL : ni police distante, ni lien codé en dur.
+  (false when the invoice has no document: PDF generation disabled, R3.1); MessageManager
+  adds console_url. No other URL: no remote font, no hard-coded link.
 
-  Ecrit a la main, sans source MJML : une table et des styles en ligne suffisent ici. L'echappement
-  HTML est automatique (output_format ci-dessus) : un nom de societe ne peut pas injecter de balise.
+  Written by hand, without MJML source: a table and inline styles are enough here. HTML
+  escaping is automatic (output_format above): a company name cannot inject a tag.
 -->
 <#macro money amount><#if amount?? && amount.amount??>${amount.amount?string["0.00"]} ${amount.currency!""}<#else>-</#if></#macro>
 <#function day instant><#return (instant?length >= 10)?then(instant[0..9], instant)></#function>

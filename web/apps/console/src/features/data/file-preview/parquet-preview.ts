@@ -13,21 +13,21 @@ import {
 } from 'hyparquet';
 
 /**
- * Parquet dans le navigateur, par hyparquet (JavaScript pur, sans dépendance, MIT) : schéma lu dans le
- * pied de page, puis les premières lignes. Aucun WebAssembly — `hyparquet-compressors` en tire un
- * (`hysnappy`), qui exigerait `'wasm-unsafe-eval'` dans la CSP de la console.
+ * Parquet in the browser, with hyparquet (pure JavaScript, no dependency, MIT): schema read from the
+ * footer, then the first rows. No WebAssembly — `hyparquet-compressors` pulls one in
+ * (`hysnappy`), which would require `'wasm-unsafe-eval'` in the console's CSP.
  *
- * Codecs : SNAPPY (intégré à hyparquet ; défaut de Spark, pyarrow, DuckDB), ZSTD (par `fzstd`, pur JS ;
- * défaut de Polars), UNCOMPRESSED. Pour les autres (GZIP, BROTLI, LZ4…), le schéma s'affiche quand même
- * — le pied de page n'est jamais compressé — et les lignes sont déclarées indisponibles, codec nommé.
+ * Codecs: SNAPPY (built into hyparquet; default of Spark, pyarrow, DuckDB), ZSTD (through `fzstd`, pure JS;
+ * default of Polars), UNCOMPRESSED. For the others (GZIP, BROTLI, LZ4…), the schema is still displayed
+ * — the footer is never compressed — and the rows are declared unavailable, codec named.
  *
- * Le fichier est un `AsyncBuffer` : un `ArrayBuffer` (fichier entier, backend sans `Range`) ou un
- * `RangedFile` (`ranged-file.ts`), lu par plages — le pied de page, puis la plage des seuls groupes de lignes
- * qui portent les premières lignes, d'UNE requête (`prefetch`). `rowBudget` borne cette seconde lecture : un
- * premier groupe de lignes plus gros (128 Mio chez Spark par défaut) n'est pas tiré, le schéma s'affiche seul.
+ * The file is an `AsyncBuffer`: an `ArrayBuffer` (whole file, backend without `Range`) or a
+ * `RangedFile` (`ranged-file.ts`), read by ranges — the footer, then the range of only the row groups
+ * that carry the first rows, in ONE request (`prefetch`). `rowBudget` bounds this second read: a
+ * larger first row group (128 MiB by default with Spark) is not pulled, the schema is displayed alone.
  *
- * Ce module est chargé À LA DEMANDE (`import()` dans `load-preview.ts`) : hyparquet et fzstd n'entrent
- * pas dans le bundle des pages.
+ * This module is loaded ON DEMAND (`import()` in `load-preview.ts`): hyparquet and fzstd do not
+ * enter the pages' bundle.
  */
 
 const COMPRESSORS: Compressors = {
@@ -39,18 +39,18 @@ export type ParquetColumn = { name: string; type: string; nullable: boolean };
 
 export type ParquetPreview = {
   columns: ParquetColumn[];
-  /** Lignes affichées, valeurs déjà mises en texte (bigint, dates, objets imbriqués). */
+  /** Rows displayed, values already turned into text (bigint, dates, nested objects). */
   rows: string[][];
   totalRows: number;
   rowGroups: number;
   createdBy?: string;
-  /** Codecs que l'aperçu ne sait pas lire : les lignes ne sont alors pas lues. */
+  /** Codecs the preview cannot read: the rows are then not read. */
   unreadableCodecs: string[];
-  /** Octets qu'il aurait fallu lire pour les premières lignes, au-delà du budget : elles ne sont pas lues. */
+  /** Bytes that would have had to be read for the first rows, beyond the budget: they are not read. */
   rowsTooLarge?: number;
 };
 
-/** Ce qu'il faut lire pour les `maxRows` premières lignes : les premiers groupes, en une plage d'octets. */
+/** What must be read for the first `maxRows` rows: the first groups, in one byte range. */
 export function firstRowsSpan(metadata: FileMetaData, maxRows: number): { start: number; end: number } {
   let start = Number.POSITIVE_INFINITY;
   let end = 0;
@@ -71,7 +71,7 @@ export function firstRowsSpan(metadata: FileMetaData, maxRows: number): { start:
 
 type Prefetchable = AsyncBuffer & { prefetch?: (start: number, end: number) => Promise<void> };
 
-/** Le type d'une colonne tel qu'un ingénieur data le lit : type logique d'abord, physique sinon. */
+/** A column's type as a data engineer reads it: logical type first, physical otherwise. */
 export function columnType(element: SchemaElement): string {
   const logical = element.logical_type;
   if (logical) {
@@ -95,12 +95,12 @@ function columnsOf(tree: SchemaTree): ParquetColumn[] {
   }));
 }
 
-/** Une valeur Parquet en texte, sans jamais l'interpréter comme du balisage. */
+/** A Parquet value as text, without ever interpreting it as markup. */
 export function cellText(value: unknown): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'bigint') return value.toString();
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString();
-  // Octets bruts : en hexadécimal (16 premiers), sans libellé à traduire.
+  // Raw bytes: in hexadecimal (first 16), without a label to translate.
   if (value instanceof Uint8Array)
     return `0x${[...value.subarray(0, 16)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}${value.length > 16 ? '…' : ''}`;
   if (typeof value === 'object')
@@ -130,7 +130,7 @@ export async function readParquetPreview(
     const span = firstRowsSpan(metadata, maxRows);
     if (rowBudget !== undefined && span.end - span.start > rowBudget) rowsTooLarge = span.end - span.start;
     else {
-      // Une seule requête pour tout ce que hyparquet va demander ensuite, colonne par colonne.
+      // A single request for everything hyparquet will ask for next, column by column.
       await file.prefetch?.(span.start, span.end);
       const objects = await parquetReadObjects({
         file,

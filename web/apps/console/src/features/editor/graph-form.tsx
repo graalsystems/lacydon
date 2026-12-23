@@ -17,11 +17,11 @@ import {
 } from '@/components/patterns';
 
 /**
- * Création d'un graphe — `POST /graphs` (`createGraph`, message `create_graph` du legacy).
+ * Creation of a graph — `POST /graphs` (`createGraph`, legacy `create_graph` message).
  *
- * Le legacy envoyait `description: "temp description"` en dur et une `compatible_framework`
- * entièrement à `false` : on demande une vraie description, et on pose les deux langages que
- * l'export sait produire. `metadata.flow` part vide : le canvas le remplit ensuite.
+ * The legacy sent `description: "temp description"` hard-coded and a `compatible_framework`
+ * entirely `false`: we ask for a real description, and we set the two languages that
+ * the export can produce. `metadata.flow` starts empty: the canvas fills it afterwards.
  */
 const schema = z.object({
   name: z.custom<string>(

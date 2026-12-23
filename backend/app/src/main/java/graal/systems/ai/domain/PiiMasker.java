@@ -15,26 +15,26 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Le masquage des données personnelles avant l'envoi au modèle (note 3.5 du registre) : des RÈGLES
- * françaises, chacune contrôlée par sa clé quand elle en a une, pour ne pas masquer un nombre qui ne
- * fait que leur ressembler.
+ * The masking of personal data before it is sent to the model (note 3.5 of the register): French
+ * RULES, each checked by its check key when it has one, so as not to mask a number that merely
+ * looks like one of them.
  *
  * <ul>
- *   <li>IBAN : forme {@code CCkk BBBB…}, 15 à 34 caractères, clé ISO 7064 mod 97 = 1 ;</li>
- *   <li>NIR (numéro de sécurité sociale) : 15 chiffres (Corse {@code 2A}/{@code 2B}), clé
- *       {@code 97 - (n mod 97)} ;</li>
- *   <li>SIRET (14 chiffres) et SIREN (9 chiffres) : clé de Luhn ; un SIREN nu n'est masqué que groupé
- *       ({@code 123 456 789}) ou précédé du mot SIREN, sinon un nombre sur dix serait pris ;</li>
- *   <li>téléphone français : {@code 0X XX XX XX XX}, {@code +33 X…}, {@code 0033 X…} ;</li>
- *   <li>courriel.</li>
+ *   <li>IBAN: form {@code CCkk BBBB…}, 15 to 34 characters, ISO 7064 key mod 97 = 1;</li>
+ *   <li>NIR (social security number): 15 digits (Corsica {@code 2A}/{@code 2B}), key
+ *       {@code 97 - (n mod 97)};</li>
+ *   <li>SIRET (14 digits) and SIREN (9 digits): Luhn key; a bare SIREN is only masked when grouped
+ *       ({@code 123 456 789}) or preceded by the word SIREN, otherwise one number in ten would be caught;</li>
+ *   <li>French phone number: {@code 0X XX XX XX XX}, {@code +33 X…}, {@code 0033 X…};</li>
+ *   <li>e-mail address.</li>
  * </ul>
  *
- * <p>Ce n'est pas un détecteur exhaustif : un nom propre ou une adresse postale passent. Le registre le
- * dit (Presidio en option, plus tard).</p>
+ * <p>This is not an exhaustive detector: a proper name or a postal address goes through. The register
+ * says so (Presidio as an option, later).</p>
  */
 public final class PiiMasker {
 
-    /** Le résultat : le texte masqué et le nombre de remplacements. */
+    /** The result: the masked text and the number of replacements. */
     public record Masked(String text, int count) {
     }
 
@@ -51,8 +51,8 @@ public final class PiiMasker {
     public static final String NIR_TOKEN = "[NIR]";
     public static final String SIRET_TOKEN = "[SIRET]";
     public static final String SIREN_TOKEN = "[SIREN]";
-    public static final String PHONE_TOKEN = "[TELEPHONE]";
-    public static final String EMAIL_TOKEN = "[COURRIEL]";
+    public static final String PHONE_TOKEN = "[PHONE]";
+    public static final String EMAIL_TOKEN = "[EMAIL]";
 
     private PiiMasker() {
     }
@@ -73,7 +73,7 @@ public final class PiiMasker {
     }
 
     private interface Rule {
-        /** Le remplacement, ou {@code null} pour garder le texte tel quel (clé fausse). */
+        /** The replacement, or {@code null} to keep the text as is (wrong key). */
         String apply(Matcher matcher);
     }
 
@@ -120,7 +120,7 @@ public final class PiiMasker {
         return value.replaceAll("[^0-9]", "");
     }
 
-    /** ISO 13616 : lettres → nombres, les quatre premiers caractères à la fin, reste de 97 = 1. */
+    /** ISO 13616: letters → numbers, the first four characters moved to the end, remainder of 97 = 1. */
     static boolean isIban(String candidate) {
         String iban = candidate.replace(" ", "").toUpperCase(Locale.ROOT);
         if (iban.length() < 15 || iban.length() > 34) {
@@ -140,7 +140,7 @@ public final class PiiMasker {
         return new BigInteger(numeric.toString()).mod(BigInteger.valueOf(97)).intValue() == 1;
     }
 
-    /** NIR à 15 caractères : clé = 97 - (13 premiers mod 97), {@code 2A} → 19, {@code 2B} → 18. */
+    /** 15-character NIR: key = 97 - (first 13 mod 97), {@code 2A} → 19, {@code 2B} → 18. */
     static boolean isNir(String candidate) {
         String nir = candidate.replace(" ", "").toUpperCase(Locale.ROOT);
         if (nir.length() != 15) {

@@ -6,7 +6,7 @@ import { isRoleTab, type RoleTab } from '@/features/security/role-tabs';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** L'onglet actif vit dans l'URL (`?tab=holders`) : la capture de l'acte 7b pointe sur les titulaires. */
+/** The active tab lives in the URL (`?tab=holders`): the act 7b screenshot points to the holders. */
 export const Route = createFileRoute('/$tenant/roles/$roleId')({
   validateSearch: (search: Record<string, unknown>): { tab: RoleTab } => ({
     tab: isRoleTab(search['tab']) ? search['tab'] : 'summary',

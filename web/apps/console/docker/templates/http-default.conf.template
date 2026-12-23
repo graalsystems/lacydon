@@ -1,10 +1,10 @@
-# Rendu par /docker-entrypoint.d/20-envsubst-on-templates.sh vers $NGINX_ENVSUBST_OUTPUT_DIR.
-# Seules les variables préfixées GRAAL_ sont substituées (NGINX_ENVSUBST_FILTER=GRAAL_) :
-# $uri, $host & co. de nginx restent intacts sans avoir à les échapper.
+# Rendered by /docker-entrypoint.d/20-envsubst-on-templates.sh into $NGINX_ENVSUBST_OUTPUT_DIR.
+# Only variables prefixed GRAAL_ are substituted (NGINX_ENVSUBST_FILTER=GRAAL_):
+# nginx’s $uri, $host & co. stay intact without having to escape them.
 
-# Piège nginx : un `add_header` dans un `location` ANNULE tous ceux du `server`.
-# On ne pose donc les en-têtes qu'une fois, au niveau server, et le Cache-Control
-# varie via une map (contexte http — ce fichier est inclus depuis http).
+# nginx trap: an `add_header` in a `location` CANCELS all those of the `server`.
+# So headers are set only once, at server level, and the Cache-Control
+# varies through a map (http context — this file is included from http).
 map $uri $graal_cache_control {
   default                "no-cache";
   ~^/assets/             "public, max-age=31536000, immutable";
@@ -21,15 +21,15 @@ server {
   add_header X-Frame-Options DENY always;
   add_header Referrer-Policy strict-origin-when-cross-origin always;
   add_header Cross-Origin-Opener-Policy same-origin always;
-  # GRAAL_CSP_SCRIPT_SRC / GRAAL_CSP_FRAME_SRC : vides par défaut. Le chart ne les ouvre à Stripe
-  # (js.stripe.com, hooks.stripe.com) que si une clé publiable Stripe est configurée (ADR 0038).
-  # `frame-src blob:` (2026-10-30) : l'aperçu PDF d'un fichier (bucket, librairie) l'affiche dans un
-  # cadre sur une URL blob: de type application/pdf posé par la console — `'self'` ne couvre pas
-  # `blob:` (CSP 3). `object-src 'none'` reste : l'aperçu n'utilise ni <object> ni <embed>.
+  # GRAAL_CSP_SCRIPT_SRC / GRAAL_CSP_FRAME_SRC: empty by default. The chart only opens them to Stripe
+  # (js.stripe.com, hooks.stripe.com) if a Stripe publishable key is configured (ADR 0038).
+  # `frame-src blob:` (2026-10-30): the PDF preview of a file (bucket, library) displays it in a
+  # frame on a blob: URL of type application/pdf set by the console — `'self'` does not cover
+  # `blob:` (CSP 3). `object-src 'none'` stays: the preview uses neither <object> nor <embed>.
   add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' ${GRAAL_CSP_SCRIPT_SRC}; frame-src 'self' blob: ${GRAAL_CSP_FRAME_SRC}; connect-src 'self' ${GRAAL_CSP_CONNECT_SRC}; form-action 'self'" always;
   add_header Cache-Control $graal_cache_control always;
 
-  # Configuration d'exécution : rendue au démarrage dans le répertoire de sortie d'envsubst.
+  # Runtime configuration: rendered at startup into the envsubst output directory.
   location = /env.js {
     alias /tmp/nginx/env.js;
     default_type application/javascript;
@@ -40,19 +40,19 @@ server {
     return 200 "ok\n";
   }
 
-  # Empreintes de build : jamais de repli SPA sur un asset manquant (sinon du HTML servi en .js).
+  # Build fingerprints: never an SPA fallback on a missing asset (otherwise HTML served as .js).
   location /assets/ {
     try_files $uri =404;
   }
 
-  # Thème de déploiement (volume `console.theme.configMap` du chart) : un fichier absent est un 404 franc,
-  # jamais le repli SPA — la console lit `theme.resolved.json` et prendrait du HTML pour un thème. Sans volume, le
-  # dossier n'existe pas et chaque requête rend 404 (la console n'en fait aucune : GRAAL_THEME_URL vide).
+  # Deployment theme (volume `console.theme.configMap` of the chart): a missing file is a plain 404,
+  # never the SPA fallback — the console reads `theme.resolved.json` and would take HTML for a theme. Without a volume, the
+  # folder does not exist and every request returns 404 (the console makes none: GRAAL_THEME_URL empty).
   location /theme/ {
     try_files $uri =404;
   }
 
-  # SPA : toute route inconnue retombe sur index.html.
+  # SPA: any unknown route falls back to index.html.
   location / {
     try_files $uri $uri/ /index.html;
   }

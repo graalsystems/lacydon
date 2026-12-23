@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""L'étape DATA : analyse des instructions, compilation (construction du PDV dans l'ordre d'apparition,
-comme SAS), puis exécution de la boucle implicite sur des fermetures Python.
+"""The DATA step: statement parsing, compilation (building the PDV in order of appearance,
+like SAS), then execution of the implicit loop over Python closures.
 
-Sémantique tenue (et vérifiée par le corpus) : remise à manquant en tête d'itération des variables non
-retenues ; variables lues par SET/MERGE retenues jusqu'à la lecture suivante ; OUTPUT implicite en fin
-d'itération sauf OUTPUT explicite ; FIRST./LAST. ; MERGE BY = vraie fusion SAS (un-à-plusieurs, valeurs
-retenues dans le groupe, IN=) ; concaténation et entrelacement BY ; fin de l'étape à la fin de fichier
-d'un SET ou d'un INPUT."""
+Semantics upheld (and verified by the corpus): non-retained variables reset to missing at the start
+of each iteration; variables read by SET/MERGE retained until the next read; implicit OUTPUT at the end
+of an iteration unless OUTPUT is explicit; FIRST./LAST.; MERGE BY = true SAS merge (one-to-many, values
+retained within the group, IN=); concatenation and BY interleaving; end of the step at end of file
+of a SET or an INPUT."""
 
 import heapq
 import math
@@ -23,7 +23,7 @@ from .table import Column, Table, expand_varlist, read_varlist
 NORMAL, RETURN, DELETE, LEAVE, CONTINUE, STOP = 0, 1, 2, 3, 4, 5
 
 UNSUPPORTED_STMTS = {"MODIFY": "MODIFY", "LINK": "LINK", "GOTO": "GOTO", "GO": "GO TO",
-                     "DECLARE": "DECLARE (objets HASH)", "DCL": "DECLARE (objets HASH)", "WINDOW": "WINDOW",
+                     "DECLARE": "DECLARE (HASH objects)", "DCL": "DECLARE (HASH objects)", "WINDOW": "WINDOW",
                      "DISPLAY": "DISPLAY", "LOSTCARD": "LOSTCARD", "REMOVE": "REMOVE", "REPLACE": "REPLACE",
                      "DESCRIBE": "DESCRIBE", "EXECUTE": "EXECUTE", "REDIRECT": "REDIRECT", "LIST": "LIST",
                      "CARDS4": None, "DATALINES4": None}
@@ -51,8 +51,8 @@ class Var:
 class Array:
     def __init__(self, name, vars_, type_, length, dims, lows, temporary, index=None):
         self.name = name
-        # tableau implicite (sans dimension) : sa variable d'indice (_I_ par défaut), lue par DO OVER et
-        # par toute mention du tableau sans indice
+        # implicit array (without dimension): its index variable (_I_ by default), read by DO OVER and
+        # by any mention of the array without an index
         self.index = index
         self.vars = vars_
         self.slots = [v.slot for v in vars_]
@@ -67,7 +67,7 @@ class Array:
 # --- analyse -----------------------------------------------------------------------------------
 
 class S:
-    """Une instruction analysée."""
+    """A parsed statement."""
 
     def __init__(self, kind, line, **kw):
         self.kind = kind
@@ -77,7 +77,7 @@ class S:
 
 class StepParser:
     def __init__(self, statements):
-        self.stmts = statements  # [(texte, ligne, datalines)]
+        self.stmts = statements  # [(text, line, datalines)]
         self.i = 0
         self.arrays = set()
 
@@ -99,7 +99,7 @@ class StepParser:
             self.i += 1
             nodes.append(self.parse_stmt(lx, line, dl))
         if until_end:
-            raise SasError(f"{owner} sans END", self.stmts[-1][1] if self.stmts else None)
+            raise SasError(f"{owner} without END", self.stmts[-1][1] if self.stmts else None)
         return nodes
 
     def expr(self, lx):
@@ -118,10 +118,10 @@ class StepParser:
     def parse_stmt(self, lx, line, dl):
         t = lx.peek()
         if t.kind != "NAME":
-            raise SasError(f"Instruction invalide : « {lx.text.strip()[:40]} »", line)
+            raise SasError(f"Invalid statement: “{lx.text.strip()[:40]}”", line)
         kw = t.upper
         nxt = lx.peek(1)
-        # affectation / instruction somme
+        # assignment / sum statement
         if nxt.is_op("=") or (nxt.is_op("{", "[") or (nxt.is_op("(") and self.is_array(t.value))):
             if not (kw == "SUBSTR" and nxt.is_op("(") and not self.is_array(t.value)):
                 return self.assignment(lx, line)
@@ -134,18 +134,18 @@ class StepParser:
             self._end(lx)
             return S("SUM", line, var=name, expr=e)
         if nxt.is_op(":") and nxt.pos == t.end:
-            raise Unsupported("Les étiquettes d'instruction (LINK/GOTO)", line)
+            raise Unsupported("Statement labeling (LINK/GOTO)", line)
         lx.next()
         m = getattr(self, "s_" + kw.lower(), None)
         if m is not None:
             return m(lx, line, dl)
         if kw in UNSUPPORTED_STMTS and UNSUPPORTED_STMTS[kw]:
-            raise Unsupported(f"L'instruction {UNSUPPORTED_STMTS[kw]} de l'étape DATA", line)
-        raise Unsupported(f"L'instruction {kw} de l'étape DATA", line)
+            raise Unsupported(f"The DATA step {UNSUPPORTED_STMTS[kw]} statement", line)
+        raise Unsupported(f"The DATA step {kw} statement", line)
 
     def _end(self, lx):
         if not lx.at_end():
-            raise SasError(f"Fin d'instruction attendue, trouvé « {lx._show(lx.peek())} »", lx.line)
+            raise SasError(f"Expected end of statement, found '{lx._show(lx.peek())}'", lx.line)
 
     def assignment(self, lx, line):
         start = lx.raw_pos()
@@ -153,13 +153,13 @@ class StepParser:
         if target.kind == "call" and target.a == "SUBSTR":
             pass
         elif target.kind not in ("var", "arr"):
-            raise SasError("Cible d'affectation invalide", line)
+            raise SasError("Invalid assignment target", line)
         lx.expect_op("=")
         e = self.expr(lx)
         self._end(lx)
         return S("ASSIGN", line, target=target, expr=e)
 
-    # instructions déclaratives et exécutables
+    # declarative and executable statements
     def s_set(self, lx, line, dl):
         return self._set_like(lx, line, "SET")
 
@@ -182,7 +182,7 @@ class StepParser:
                 if k == "UPDATEMODE" and kind == "UPDATE":
                     mode = lx.expect_name().upper()
                     if mode not in ("MISSINGCHECK", "NOMISSINGCHECK"):
-                        raise SasError(f"UPDATEMODE={mode} : MISSINGCHECK ou NOMISSINGCHECK attendu", line)
+                        raise SasError(f"UPDATEMODE={mode}: MISSINGCHECK or NOMISSINGCHECK expected", line)
                     opts[k] = mode
                     continue
                 if k not in ("END", "NOBS", "POINT") or (kind == "UPDATE" and k != "END"):
@@ -191,7 +191,7 @@ class StepParser:
                 continue
             refs.append(parse_dsref(lx))
         if not refs and kind == "SET":
-            raise Unsupported("SET sans table (dernière table créée)", line)
+            raise Unsupported("SET without a table (last table created)", line)
         return S(kind, line, refs=refs, opts=opts)
 
     def s_by(self, lx, line, dl):
@@ -209,7 +209,7 @@ class StepParser:
             if t.is_name("GROUPFORMAT"):
                 raise Unsupported("BY … GROUPFORMAT", line)
             if t.kind != "NAME":
-                raise SasError("Nom de variable attendu dans BY", line)
+                raise SasError("Variable name expected in BY", line)
             items.append((t.value, desc))
             desc = False
         return S("BY", line, items=items, notsorted=notsorted)
@@ -219,13 +219,13 @@ class StepParser:
         if lx.at_end():
             return S("SUBSETIF", line, cond=cond)
         if not lx.accept_name("THEN"):
-            raise SasError(f"THEN attendu, trouvé « {lx._show(lx.peek())} »", line)
+            raise SasError(f"THEN expected, found '{lx._show(lx.peek())}'", line)
         then = self.parse_stmt(lx, line, None) if not lx.at_end() else S("NULL", line)
         else_ = self._peek_else()
         return S("IF", line, cond=cond, then=then, else_=else_)
 
     def s_else(self, lx, line, dl):
-        raise SasError("ELSE sans IF … THEN", line)
+        raise SasError("ELSE without IF … THEN", line)
 
     def s_where(self, lx, line, dl):
         also = bool(lx.accept_name("ALSO"))
@@ -248,11 +248,11 @@ class StepParser:
             return S("DO", line, mode=mode, cond=c, body=body)
         if t.is_name("OVER") and lx.peek(1).kind == "NAME":
             lx.next()
-            arr = lx.expect_name("Nom de tableau")
+            arr = lx.expect_name("Array name")
             self._end(lx)
             body = self.parse_block(True)
             return S("DO", line, mode="over", array=arr, body=body)
-        var = lx.expect_name("Variable d'indice")
+        var = lx.expect_name("Index variable")
         lx.expect_op("=")
         specs = []
         while True:
@@ -279,7 +279,7 @@ class StepParser:
         return S("DO", line, mode="iter", var=var, specs=specs, while_=wh, until=un, body=body)
 
     def s_end(self, lx, line, dl):
-        raise SasError("END sans DO ni SELECT", line)
+        raise SasError("END without DO or SELECT", line)
 
     def s_select(self, lx, line, dl):
         sel = None
@@ -291,7 +291,7 @@ class StepParser:
         other = None
         while True:
             if self.i >= len(self.stmts):
-                raise SasError("SELECT sans END", line)
+                raise SasError("SELECT without END", line)
             text, ln, dl2 = self.stmts[self.i]
             l2 = Lexer(text, ln)
             if l2.at_end():
@@ -313,7 +313,7 @@ class StepParser:
             if t.is_name("OTHERWISE"):
                 other = self.parse_stmt(l2, ln, None) if not l2.at_end() else S("NULL", ln)
                 continue
-            raise SasError("WHEN, OTHERWISE ou END attendu dans SELECT", ln)
+            raise SasError("WHEN, OTHERWISE or END expected in SELECT", ln)
         return S("SELECT", line, sel=sel, whens=whens, other=other)
 
     def s_output(self, lx, line, dl):
@@ -356,7 +356,7 @@ class StepParser:
                 lx.next()
                 n = lx.next()
                 if n.kind != "NUM":
-                    raise SasError("Longueur attendue après $", line)
+                    raise SasError("Length expected after $", line)
                 items.append((pending, "C", int(n.value)))
                 pending = []
                 continue
@@ -367,12 +367,12 @@ class StepParser:
                 continue
             toks = read_varlist(lx, stop_ops=(";", "$"))
             if not toks:
-                # « $10 » collé : lexer a pu produire un $ puis NUM
-                raise SasError("LENGTH mal formé", line)
-            # un nombre collé derrière (x 4) est lu au tour suivant
+                # "$10" stuck together: the lexer may have produced a $ then NUM
+                raise SasError("Malformed LENGTH", line)
+            # a number stuck behind (x 4) is read on the next turn
             pending.extend(toks)
         if pending:
-            raise SasError("LENGTH : longueur manquante pour " + " ".join(pending), line)
+            raise SasError("LENGTH: missing length for " + " ".join(pending), line)
         return S("LENGTH", line, items=items, default=default)
 
     def s_retain(self, lx, line, dl):
@@ -395,7 +395,7 @@ class StepParser:
                 continue
             toks = read_varlist(lx, stop_ops=(";", "(", "-")) if t.kind == "NAME" else None
             if not toks:
-                raise SasError("RETAIN mal formé", line)
+                raise SasError("Malformed RETAIN", line)
             cur.extend(toks)
         if cur:
             groups.append((cur, None))
@@ -413,7 +413,7 @@ class StepParser:
             return literal_from_str(t, line).a
         if t.kind == "MISSING":
             return V.MISSING
-        raise SasError("Constante attendue", line)
+        raise SasError("Constant expected", line)
 
     def s_format(self, lx, line, dl):
         return S("FORMAT", line, items=self._attr_list(lx, line, informat=False))
@@ -430,7 +430,7 @@ class StepParser:
                 spec = F.parse_spec(fmt)
                 if informat:
                     if not F.known_informat(spec):
-                        raise Unsupported(f"L'informat {spec.text()}", line)
+                        raise Unsupported(f"The informat {spec.text()}", line)
                 else:
                     F.check_format(spec, line)
                 items.append((pending, spec.text()))
@@ -441,7 +441,7 @@ class StepParser:
                 raise Unsupported("FORMAT DEFAULT=", line)
             item = read_one_var(lx)
             if not item:
-                raise SasError("Liste de formats mal formée", line)
+                raise SasError("Malformed format list", line)
             pending.append(item)
         if pending:
             items.append((pending, None))
@@ -454,8 +454,8 @@ class StepParser:
             lx.expect_op("=")
             t = lx.next()
             if t.kind != "STR":
-                # libellé sans guillemets : jusqu'au prochain « nom = »
-                raise SasError("LABEL : libellé entre guillemets attendu", line)
+                # label without quotes: up to the next "name ="
+                raise SasError("LABEL: quoted label expected", line)
             items.append((name, t.value))
         return S("LABEL", line, items=items)
 
@@ -495,7 +495,7 @@ class StepParser:
         return S("RENAME", line, pairs=pairs)
 
     def s_array(self, lx, line, dl):
-        name = lx.expect_name("Nom de tableau")
+        name = lx.expect_name("Array name")
         self.arrays.add(name.upper())
         open_ = lx.peek()
         implicit_index = None
@@ -503,7 +503,7 @@ class StepParser:
             open_ = None
             implicit_index = "_I_"
         elif open_.is_op("(") and lx.peek(1).kind == "NAME" and lx.peek(2).is_op(")"):
-            # ARRAY nom(indice) éléments : tableau implicite à variable d'indice nommée
+            # ARRAY name(index) elements: implicit array with a named index variable
             lx.next()
             implicit_index = lx.next().value
             lx.next()
@@ -513,7 +513,7 @@ class StepParser:
             length = int(lx.next().value) if lx.peek().kind == "NUM" else None
             elems = read_varlist(lx, stop_ops=(";", "(")) if not lx.at_end() else []
             if not elems or not lx.at_end():
-                raise SasError(f"Tableau implicite {name} : liste d'éléments attendue", line)
+                raise SasError(f"Implicit array {name}: element list expected", line)
             return S("ARRAY", line, name=name, dims=[None], char=char, length=length, temporary=False,
                      elems=elems, init=None, index=implicit_index)
         lx.next()
@@ -525,7 +525,7 @@ class StepParser:
             else:
                 a = lx.next()
                 if a.kind != "NUM":
-                    raise SasError("Dimension de tableau invalide", line)
+                    raise SasError("Invalid array dimension", line)
                 if lx.accept_op(":"):
                     b = lx.next()
                     dims.append((int(a.value), int(b.value)))
@@ -571,13 +571,13 @@ class StepParser:
                 continue
             toks = read_varlist(lx, stop_ops=(";", "("))
             if not toks:
-                raise SasError("Éléments de tableau invalides", line)
+                raise SasError("Invalid array elements", line)
             elems.extend(toks)
         return S("ARRAY", line, name=name, dims=dims, char=char, length=length, temporary=temporary,
                  elems=elems, init=init, index=None)
 
     def s_call(self, lx, line, dl):
-        name = lx.expect_name("Nom de routine CALL").upper()
+        name = lx.expect_name("CALL routine name").upper()
         lx.expect_op("(")
         node = ExprParser(lx, self.is_array).call(name)
         self._end(lx)
@@ -593,14 +593,14 @@ class StepParser:
             else:
                 src = ("fileref", t.value)
         else:
-            raise SasError("INFILE : fichier attendu", line)
+            raise SasError("INFILE: file expected", line)
         opts = self._file_opts(lx, line, "INFILE")
         return S("INFILE", line, src=src, opts=opts)
 
     def _file_opts(self, lx, line, what):
         opts = {}
         while not lx.at_end():
-            k = lx.expect_name(f"Option de {what}").upper()
+            k = lx.expect_name(f"{what} option").upper()
             if lx.accept_op("="):
                 t = lx.next()
                 if t.kind == "STR":
@@ -610,7 +610,7 @@ class StepParser:
                 elif t.kind == "NAME":
                     v = t.value
                 else:
-                    raise SasError(f"{what} {k}= : valeur invalide", line)
+                    raise SasError(f"{what} {k}=: invalid value", line)
                 opts[k] = v
             else:
                 opts[k] = True
@@ -620,7 +620,7 @@ class StepParser:
                  "SCANOVER"}
         for k in opts:
             if k not in known:
-                raise Unsupported(f"L'option {k} de {what}", line)
+                raise Unsupported(f"The {k} option of {what}", line)
         if "SCANOVER" in opts or "DROPOVER" in opts:
             raise Unsupported(f"{what} SCANOVER/DROPOVER", line)
         return opts
@@ -654,12 +654,12 @@ class StepParser:
                     lx.next()
                     items.append(("abs", Node("var", n2.value)))
                     continue
-                raise Unsupported("INPUT @'texte' (pointeur de recherche)", line)
+                raise Unsupported("INPUT @'text' (search pointer)", line)
             if t.is_op("+"):
                 lx.next()
                 n2 = lx.next()
                 if n2.kind != "NUM":
-                    raise SasError("INPUT +n : entier attendu", line)
+                    raise SasError("INPUT +n: integer expected", line)
                 items.append(("rel", int(n2.value)))
                 continue
             if t.is_op("/"):
@@ -667,7 +667,7 @@ class StepParser:
                 items.append(("newline",))
                 continue
             if t.is_op("#"):
-                raise Unsupported("INPUT #n (lignes multiples par observation)", line)
+                raise Unsupported("INPUT #n (multiple lines per observation)", line)
             if t.is_op("("):
                 lx.next()
                 names = read_varlist(lx, stop_ops=(")",))
@@ -679,7 +679,7 @@ class StepParser:
                         continue
                     f = lx.try_format()
                     if not f:
-                        raise SasError("INPUT ( … ) ( informats ) : informat attendu", line)
+                        raise SasError("INPUT ( … ) ( informats ): informat expected", line)
                     fmts.append(f)
                 items.append(("group", names, fmts))
                 continue
@@ -724,7 +724,7 @@ class StepParser:
                     continue
                 items.append(("list", name, char))
                 continue
-            raise SasError(f"INPUT : élément inattendu « {lx._show(t)} »", line)
+            raise SasError(f"INPUT: unexpected element '{lx._show(t)}'", line)
         return S("INPUT", line, items=items, hold=hold)
 
     def s_datalines(self, lx, line, dl):
@@ -746,7 +746,7 @@ class StepParser:
         elif t.kind == "NAME":
             dest = ("fileref", t.value)
         else:
-            raise SasError("FILE : destination attendue", line)
+            raise SasError("FILE: destination expected", line)
         opts = self._file_opts(lx, line, "FILE")
         return S("FILE", line, dest=dest, opts=opts)
 
@@ -779,7 +779,7 @@ class StepParser:
                 if n2.kind == "NUM":
                     items.append(("abs", int(n2.value)))
                     continue
-                raise Unsupported("PUT @ avec une expression", line)
+                raise Unsupported("PUT @ with an expression", line)
             if t.is_op("+"):
                 lx.next()
                 n2 = lx.next()
@@ -790,7 +790,7 @@ class StepParser:
                 items.append(("newline",))
                 continue
             if t.is_op("("):
-                raise Unsupported("PUT ( liste ) ( formats )", line)
+                raise Unsupported("PUT ( list ) ( formats )", line)
             if t.kind == "NAME":
                 if t.upper in ("_ALL_",):
                     lx.next()
@@ -805,7 +805,7 @@ class StepParser:
                     continue
                 node = ExprParser(lx, self.is_array).primary()
                 if node.kind not in ("var", "arr", "first", "last"):
-                    raise SasError("PUT : nom de variable attendu", line)
+                    raise SasError("PUT: variable name expected", line)
                 named = False
                 if lx.peek().is_op("=") :
                     lx.next()
@@ -813,14 +813,14 @@ class StepParser:
                 f = lx.try_format()
                 items.append(("var", node, f, named))
                 continue
-            raise SasError(f"PUT : élément inattendu « {lx._show(t)} »", line)
+            raise SasError(f"PUT: unexpected element '{lx._show(t)}'", line)
         return items
 
     def s_null(self, lx, line, dl):
         return S("NULL", line)
 
 
-# --- compilation et exécution ---------------------------------------------------------------------
+# --- compilation and execution --------------------------------------------------------------------
 
 class InputSource:
     def __init__(self, lines, opts, name):
@@ -865,7 +865,7 @@ class InputSource:
         return self.pos >= len(self.lines)
 
     def token(self, amp=False):
-        """Le prochain champ en lecture en liste, ou None en fin de ligne."""
+        """The next field in list input, or None at end of line."""
         s = self.cur or ""
         n = len(s)
         i = self.col
@@ -874,7 +874,7 @@ class InputSource:
             if i > n:
                 return None
             if i == n:
-                # un délimiteur en fin de ligne annonce un dernier champ vide
+                # a delimiter at the end of a line announces a last empty field
                 self.col = n + 1
                 return "" if (n == 0 or s[n - 1] in d) else None
             if i < n and s[i] == '"':
@@ -890,7 +890,7 @@ class InputSource:
                         break
                     out.append(s[j])
                     j += 1
-                # jusqu'au délimiteur
+                # up to the delimiter
                 while j < n and s[j] not in d:
                     out.append(s[j])
                     j += 1
@@ -902,7 +902,7 @@ class InputSource:
             tok = s[i:j]
             self.col = j + 1 if j < n else n + 1
             return tok
-        # délimiteurs multiples = un seul ; les blancs de tête sont sautés
+        # multiple delimiters = a single one; leading blanks are skipped
         while i < n and s[i] in d:
             i += 1
         if i >= n:
@@ -961,9 +961,9 @@ class DataStep:
         self.retain_all = False
         self.default_length = 8
         self.read_happened = False
-        self.hold_output = False  # UPDATE : pas d'OUTPUT implicite avant la fin du groupe BY
+        self.hold_output = False  # UPDATE: no implicit OUTPUT before the end of the BY group
 
-    # --- environnement du compilateur d'expressions ---
+    # --- expression compiler environment ---
     def declare(self, name, type_=None, length=None, define=True):
         key = name.upper()
         v = self.vars.get(key)
@@ -979,13 +979,13 @@ class DataStep:
             if v.length is None:
                 v.length = length if length else (8 if type_ == "N" else self.default_length)
         elif type_ and v.type != type_ and define:
-            what = "caractère" if v.type == "C" else "numérique"
-            raise SasError(f"La variable {v.name} a été définie à la fois comme {what} et comme "
-                           f"{'caractère' if type_ == 'C' else 'numérique'}.")
+            what = "character" if v.type == "C" else "numeric"
+            raise SasError(f"Variable {v.name} was defined both as {what} and as "
+                           f"{'character' if type_ == 'C' else 'numeric'}.")
         return v
 
     def implicit_ref(self, name):
-        """Mention d'un tableau implicite sans indice : l'élément désigné par sa variable d'indice."""
+        """Mention of an implicit array without an index: the element designated by its index variable."""
         arr = self.arrays.get(name.upper())
         if arr is not None and arr.index is not None:
             return Node("arr", arr.name, [Node("var", arr.index)])
@@ -993,7 +993,7 @@ class DataStep:
 
     def var(self, name):
         if name.upper() in self.arrays:
-            raise SasError(f"Le tableau {name} est employé sans indice")
+            raise SasError(f"Array {name} is used without a subscript")
         v = self.declare(name)
         if v.type is None:
             v.type = "N"
@@ -1003,7 +1003,7 @@ class DataStep:
     def first_last(self, kind, name):
         key = f"{kind}.{name.upper()}"
         if self.by is None or name.upper() not in {b.upper() for b, _ in self.by}:
-            raise SasError(f"{kind}.{name} : {name} n'est pas une variable BY de l'étape")
+            raise SasError(f"{kind}.{name}: {name} is not a BY variable of the step")
         v = self.vars.get(key)
         if v is None:
             v = self.declare(key, "N", 8)
@@ -1042,7 +1042,7 @@ class DataStep:
         while not lx.at_end():
             t = lx.peek()
             if t.is_op("/"):
-                raise Unsupported("DATA … / VIEW= ou options d'étape", self.data_line)
+                raise Unsupported("DATA … / VIEW= or step options", self.data_line)
             refs.append(parse_dsref(lx, allow_in=False))
         if not refs:
             refs = [None]
@@ -1060,7 +1060,7 @@ class DataStep:
         parser = StepParser(self.statements)
         nodes = parser.parse_block()
         self.parser = parser
-        # passe préalable : BY, WHERE, DATALINES, INFILE, OUTPUT explicite
+        # preliminary pass: BY, WHERE, DATALINES, INFILE, explicit OUTPUT
         self._prescan(nodes)
         self.comp = ExprCompiler(self)
         self.body = self.compile_block(nodes)
@@ -1148,7 +1148,7 @@ class DataStep:
             return lambda pdv: (pdv.__setitem__(slot, setter(pdv)), NORMAL)[1]
         arr = self.arrays.get(tgt.a.upper())
         if arr is None:
-            raise SasError(f"Tableau {tgt.a} non défini", n.line)
+            raise SasError(f"Undefined array {tgt.a}", n.line)
         idx = [self.comp.compile(x).fn for x in tgt.b]
         setter = self._setter(arr.type, lambda: arr.length, e)
         slots, lows, dims = arr.slots, arr.lows, arr.dims
@@ -1159,10 +1159,10 @@ class DataStep:
             for f, lo, d in zip(idx, lows, dims):
                 k = f(pdv)
                 if k != k:
-                    raise SasError(f"Indice de tableau manquant ({name})", n.line)
+                    raise SasError(f"Missing array subscript ({name})", n.line)
                 kk = int(k) - lo
                 if kk < 0 or kk >= d:
-                    raise SasError(f"Indice de tableau hors limites : {name}[{int(k)}]", n.line)
+                    raise SasError(f"Array subscript out of bounds: {name}[{int(k)}]", n.line)
                 j = j * d + kk
             pdv[slots[j]] = setter(pdv)
             return NORMAL
@@ -1172,7 +1172,7 @@ class DataStep:
         f = e.fn
         if vtype == "C":
             if e.type == "N":
-                self.note_once("Des valeurs numériques ont été converties en valeurs caractère.")
+                self.note_once("Numeric values have been converted to character values.")
 
                 def conv(pdv):
                     L = get_len()
@@ -1187,7 +1187,7 @@ class DataStep:
                 return s.rstrip(" ")
             return sc
         if e.type == "C":
-            self.note_once("Des valeurs caractère ont été converties en valeurs numériques.")
+            self.note_once("Character values have been converted to numeric values.")
             notes = self.data_notes
 
             def cn(pdv):
@@ -1198,10 +1198,10 @@ class DataStep:
     def _substr_assign(self, tgt, e, line):
         args = tgt.b
         if not args or args[0].kind != "var":
-            raise SasError("SUBSTR à gauche : une variable caractère est attendue", line)
+            raise SasError("SUBSTR on the left: a character variable is expected", line)
         v = self.var(args[0].a)
         if v.type != "C":
-            raise SasError("SUBSTR à gauche : la variable doit être caractère", line)
+            raise SasError("SUBSTR on the left: the variable must be character", line)
         pos = self.comp.compile(args[1]).fn
         ln = self.comp.compile(args[2]).fn if len(args) > 2 else None
         f = e.fn
@@ -1221,7 +1221,7 @@ class DataStep:
     def c_sum(self, n):
         v = self.declare(n.var, "N", 8)
         if v.type != "N":
-            raise SasError(f"Instruction somme : {v.name} est caractère", n.line)
+            raise SasError(f"Sum statement: {v.name} is character", n.line)
         v.retained = True
         if v.init is None:
             v.init = 0.0
@@ -1256,7 +1256,7 @@ class DataStep:
         if n.mode == "over":
             arr = self.arrays.get(n.array.upper())
             if arr is None or arr.index is None:
-                raise SasError(f"DO OVER {n.array} : {n.array} n'est pas un tableau implicite", n.line)
+                raise SasError(f"DO OVER {n.array}: {n.array} is not an implicit array", n.line)
             islot = self.vars[arr.index.upper()].slot
             size = len(arr.slots)
             body = self.compile_block(n.body)
@@ -1270,7 +1270,7 @@ class DataStep:
                     if r and r != CONTINUE:
                         return r
                 else:
-                    pdv[islot] = float(size + 1)  # comme DO _I_ = 1 TO DIM : l'indice sort à DIM + 1
+                    pdv[islot] = float(size + 1)  # like DO _I_ = 1 TO DIM: the index exits at DIM + 1
                 return NORMAL
             return over
         if n.mode in ("while", "until"):
@@ -1300,7 +1300,7 @@ class DataStep:
                         break
                 return NORMAL
             return du
-        # itératif
+        # iterative
         specs_c = []
         for start, stop, by in n.specs:
             specs_c.append((self.comp.compile(start), self.comp.compile(stop) if stop else None,
@@ -1341,9 +1341,9 @@ class DataStep:
                 hi = _numv(stop.fn(pdv))
                 step = _numv(by(pdv)) if by else 1.0
                 if i != i or hi != hi or step != step:
-                    raise SasError("DO : bornes ou incrément manquants", n.line)
+                    raise SasError("DO: missing bounds or increment", n.line)
                 if step == 0:
-                    raise SasError("DO : incrément nul", n.line)
+                    raise SasError("DO: zero increment", n.line)
                 pdv[slot] = i
                 while (step > 0 and pdv[slot] <= hi + 1e-12) or (step < 0 and pdv[slot] >= hi - 1e-12):
                     r = run_body(pdv)
@@ -1356,8 +1356,8 @@ class DataStep:
                     pdv[slot] = pdv[slot] + step
             return NORMAL
 
-        # UNTIL : l'indice est incrémenté avant le test de sortie dans SAS ? Non : UNTIL est évalué
-        # après le corps, avant l'incrément ; la sortie laisse l'indice à sa valeur courante.
+        # UNTIL: is the index incremented before the exit test in SAS? No: UNTIL is evaluated
+        # after the body, before the increment; exiting leaves the index at its current value.
         return it
 
     def c_select(self, n):
@@ -1383,7 +1383,7 @@ class DataStep:
                             return st(pdv)
             if other is not None:
                 return other(pdv)
-            raise SasError("Aucune clause WHEN satisfaite et pas d'OTHERWISE", line)
+            raise SasError("No WHEN clause was satisfied and there is no OTHERWISE", line)
         return s
 
     def c_output(self, n):
@@ -1393,7 +1393,7 @@ class DataStep:
                 hit = [o for o in self.outputs if o["name"].upper() == nm.upper() or
                        o["name"].upper().split(".")[-1] == nm.upper().split(".")[-1] and "." not in nm]
                 if not hit:
-                    raise SasError(f"OUTPUT {nm} : la table n'est pas dans l'instruction DATA", n.line)
+                    raise SasError(f"OUTPUT {nm}: the table is not in the DATA statement", n.line)
                 targets.append(hit[0])
         else:
             targets = None
@@ -1421,7 +1421,7 @@ class DataStep:
 
     def c_abort(self, n):
         def ab(pdv):
-            raise SasError("ABORT : l'étape et le programme sont arrêtés", n.line)
+            raise SasError("ABORT: the step and the program are stopped", n.line)
         return ab
 
     def c_length(self, n):
@@ -1432,11 +1432,11 @@ class DataStep:
                 v = self.vars.get(nm.upper())
                 if v is not None and v.type is not None:
                     if v.type != typ:
-                        raise SasError(f"La variable {v.name} a été définie à la fois comme caractère et comme numérique.", n.line)
-                    # une variable numérique vit sur 8 octets dans le PDV : sa longueur de stockage peut être
-                    # redonnée après SET sans effet sur les valeurs, et SAS ne dit rien
+                        raise SasError(f"Variable {v.name} was defined both as character and as numeric.", n.line)
+                    # a numeric variable lives on 8 bytes in the PDV: its storage length can be
+                    # given again after SET without effect on values, and SAS says nothing
                     if typ == "C" and v.length != ln:
-                        self.log.warning(f"La longueur de la variable {v.name} a déjà été fixée ; LENGTH est ignorée.")
+                        self.log.warning(f"The length of variable {v.name} has already been set; LENGTH is ignored.")
                     continue
                 v = self.declare(nm, typ, ln)
                 v.length = ln if typ == "C" else 8
@@ -1523,7 +1523,7 @@ class DataStep:
 
     def c_array(self, n):
         if len(n.dims) > 1 and any(d is None for d in n.dims):
-            raise SasError("Tableau multidimensionnel avec *", n.line)
+            raise SasError("Multidimensional array with *", n.line)
         typ = "C" if n.char else None
         ln = n.length if n.char else None
         if n.char and ln is None:
@@ -1532,7 +1532,7 @@ class DataStep:
             size = 1
             for d in n.dims:
                 if d is None:
-                    raise SasError("Tableau _TEMPORARY_ avec *", n.line)
+                    raise SasError("_TEMPORARY_ array with *", n.line)
                 size *= d[1] - d[0] + 1
             vars_ = []
             for i in range(size):
@@ -1547,7 +1547,7 @@ class DataStep:
                                        allow_new=True)
             else:
                 if n.dims[0] is None:
-                    raise SasError(f"Tableau {n.name}[*] sans éléments", n.line)
+                    raise SasError(f"Array {n.name}[*] without elements", n.line)
                 size = 1
                 for d in n.dims:
                     size *= d[1] - d[0] + 1
@@ -1561,7 +1561,7 @@ class DataStep:
                 vars_.append(v)
             types = {v.type for v in vars_}
             if len(types) > 1:
-                raise SasError(f"Tableau {n.name} : éléments de types différents", n.line)
+                raise SasError(f"Array {n.name}: elements of different types", n.line)
             typ = vars_[0].type if vars_ else (typ or "N")
         if n.dims[0] is None:
             dims, lows = [len(vars_)], [1]
@@ -1572,7 +1572,7 @@ class DataStep:
             for d in dims:
                 total *= d
             if total != len(vars_):
-                raise SasError(f"Tableau {n.name} : {len(vars_)} éléments pour {total} cases", n.line)
+                raise SasError(f"Array {n.name}: {len(vars_)} elements for {total} slots", n.line)
         if n.init:
             for v, val in zip(vars_, n.init):
                 v.init = val
@@ -1582,10 +1582,10 @@ class DataStep:
         if n.index is not None:
             iv = self.declare(n.index, "N", 8)
             if iv.type != "N":
-                raise SasError(f"Tableau implicite {n.name} : l'indice {n.index} doit être numérique", n.line)
+                raise SasError(f"Implicit array {n.name}: index {n.index} must be numeric", n.line)
             iv.retained = True
             if n.index.upper() == "_I_":
-                iv.auto = True  # _I_ n'est jamais écrit dans la table de sortie
+                iv.auto = True  # _I_ is never written to the output table
             if iv.init is None:
                 iv.init = 1.0
         self.arrays[n.name.upper()] = arr
@@ -1595,7 +1595,7 @@ class DataStep:
         name = n.name
         if name in ("SYMPUT", "SYMPUTX"):
             if len(n.args) < 2:
-                raise SasError(f"CALL {name} prend deux arguments", n.line)
+                raise SasError(f"CALL {name} takes two arguments", n.line)
             a = self.comp.compile(n.args[0]).fn
             b = self.comp.compile(n.args[1])
             fb = b.fn
@@ -1631,7 +1631,7 @@ class DataStep:
                 elif a.kind == "var":
                     targets.append(self.var(a.a))
                 else:
-                    raise SasError("CALL MISSING : variables attendues", n.line)
+                    raise SasError("CALL MISSING: variables expected", n.line)
 
             def cm(pdv):
                 for v in targets:
@@ -1665,14 +1665,14 @@ class DataStep:
         for i, c in enumerate(table.columns):
             v = self.vars.get(c.key)
             if v is not None and v.type is not None and v.type != c.type:
-                raise SasError(f"La variable {c.name} a été définie à la fois comme caractère et comme numérique.", line)
+                raise SasError(f"Variable {c.name} was defined both as character and as numeric.", line)
             if v is None or v.type is None:
                 v = self.declare(c.name, c.type, c.length)
                 if c.is_char:
                     v.length = v.length if v.length else c.length
             elif c.is_char and v.length is not None and c.length > v.length and v.from_input is False:
-                self.log.warning(f"Plusieurs longueurs ont été données pour la variable caractère {v.name} ; "
-                                 "des valeurs peuvent être tronquées.")
+                self.log.warning(f"Multiple lengths were given for character variable {v.name}; "
+                                 "values may be truncated.")
             if v.format is None and c.format:
                 v.format = c.format
             if v.informat is None and c.informat:
@@ -1689,7 +1689,7 @@ class DataStep:
         for name, desc in self.by:
             i = table._index.get(name.upper())
             if i is None:
-                raise SasError(f"La variable BY {name} n'est pas dans la table lue.", line)
+                raise SasError(f"BY variable {name} is not in the table read.", line)
             idx.append((i, table.columns[i].is_char, desc))
 
         def key(row):
@@ -1708,7 +1708,7 @@ class DataStep:
         for r in rows:
             k = key(r)
             if prev is not None and k < prev:
-                raise SasError(f"Les variables BY ne sont pas triées correctement dans la table {name.upper()}.", line)
+                raise SasError(f"BY variables are not sorted properly in table {name.upper()}.", line)
             prev = k
 
     def c_set(self, n):
@@ -1718,19 +1718,19 @@ class DataStep:
         return self._compile_reader(n, merge=True)
 
     def c_update(self, n):
-        """UPDATE maître transaction; BY … — une observation par groupe BY, écrite à la FIN du groupe :
-        l'observation du maître (s'il en a une), à laquelle chaque observation de transaction applique ses
-        valeurs non manquantes (UPDATEMODE=MISSINGCHECK, le défaut ; NOMISSINGCHECK applique aussi les
-        manquants). L'étape s'exécute une fois par observation de transaction ; les variables lues restent
-        en place dans le groupe. Une clé en double dans le maître : WARNING, et les doublons sont écrits
-        tels quels, comme SAS."""
+        """UPDATE master transaction; BY … — one observation per BY group, written at the END of the group:
+        the master observation (if there is one), to which each transaction observation applies its
+        non-missing values (UPDATEMODE=MISSINGCHECK, the default; NOMISSINGCHECK also applies the
+        missing ones). The step runs once per transaction observation; the variables read stay
+        in place within the group. A duplicate key in the master: WARNING, and the duplicates are written
+        as is, like SAS."""
         line = n.line
         if len(n.refs) != 2:
-            raise SasError("UPDATE attend exactement deux tables : le maître puis la transaction", line)
+            raise SasError("UPDATE expects exactly two tables: the master then the transaction", line)
         if not self.by:
-            raise SasError("UPDATE exige une instruction BY", line)
+            raise SasError("UPDATE requires a BY statement", line)
         if self.by_notsorted:
-            raise Unsupported("UPDATE avec BY NOTSORTED", line)
+            raise Unsupported("UPDATE with BY NOTSORTED", line)
         nomiss = n.opts.get("UPDATEMODE") == "NOMISSINGCHECK"
         tables = [self._load_ref(r) for r in n.refs]
         mappings = [self._declare_from(t, line) for t in tables]
@@ -1766,7 +1766,7 @@ class DataStep:
         for k, rs in enumerate(rows):
             for r in rs:
                 groups.setdefault(keys[k](r), ([], []))[k].append(r)
-        events = []  # (début de groupe, ligne du maître, ligne de transaction, IN maître, IN transaction, écrire)
+        events = []  # (start of group, master row, transaction row, IN master, IN transaction, write)
         gk_seq = []
         dup = False
         for gk in sorted(groups):
@@ -1784,8 +1784,8 @@ class DataStep:
                 events.append((True, extra, None, 1.0, 0.0, True))
                 gk_seq.append(gk)
         if dup:
-            self.log.warning(f"La table maître {n.refs[0].name.upper()} a plusieurs observations pour un même "
-                             "groupe BY : seule la première est mise à jour.")
+            self.log.warning(f"The master table {n.refs[0].name.upper()} has several observations for a single "
+                             "BY group: only the first one is updated.")
         flags = self._group_flags(gk_seq)
         by_slots_fl = [(self.first_last("FIRST", name), self.first_last("LAST", name)) for name, _ in self.by]
         self.readers.append(1)
@@ -1850,7 +1850,7 @@ class DataStep:
             v.retained = True
             v.init = float(sum(t.nobs for t in tables))
         rows = [t.rows() for t in tables]
-        # troncature à la longueur de la variable du PDV
+        # truncation to the length of the PDV variable
         for k, (t, mp) in enumerate(zip(tables, mappings)):
             cut = [(i, v.length) for i, v in mp if v.type == "C" and t.columns[i].length > (v.length or 0)]
             if cut:
@@ -1879,7 +1879,7 @@ class DataStep:
         point_slot = None
         if "POINT" in n.opts:
             if merge or self.by:
-                raise Unsupported("POINT= avec MERGE ou BY", line)
+                raise Unsupported("POINT= with MERGE or BY", line)
             v = self.declare(n.opts["POINT"], "N", 8)
             v.auto = True
             point_slot = v.slot
@@ -1893,7 +1893,7 @@ class DataStep:
             def pt(pdv):
                 p = pdv[point_slot]
                 if p != p or int(p) < 1 or int(p) > len(flat):
-                    raise SasError(f"POINT= hors limites ({p})", line)
+                    raise SasError(f"POINT= out of bounds ({p})", line)
                 k, r = flat[int(p) - 1]
                 for (i, v) in mappings[k]:
                     pdv[v.slot] = r[i]
@@ -2020,7 +2020,7 @@ class DataStep:
                 first = 1.0 if i == 0 or keys[i - 1][: j + 1] != k[: j + 1] else 0.0
                 last = 1.0 if i == n - 1 or keys[i + 1][: j + 1] != k[: j + 1] else 0.0
                 fl.append((first, last))
-            # FIRST.x implique FIRST des variables BY suivantes
+            # FIRST.x implies FIRST of the following BY variables
             for j in range(1, nb):
                 if fl[j - 1][0]:
                     fl[j] = (1.0, fl[j][1])
@@ -2043,7 +2043,7 @@ class DataStep:
             with open(path, encoding=enc, errors="replace", newline="") as f:
                 text = f.read()
         except OSError as e:
-            raise SasError(f"INFILE : impossible de lire « {val} » ({e.strerror})", n.line)
+            raise SasError(f"INFILE: cannot read “{val}” ({e.strerror})", n.line)
         lines = text.splitlines()
         self.infile = InputSource(lines, n.opts, path)
         return None
@@ -2053,7 +2053,7 @@ class DataStep:
             self.infile = InputSource(self.datalines or [], self.infile[1], "DATALINES")
         if self.infile is None:
             if self.datalines is None:
-                raise SasError("INPUT sans INFILE ni DATALINES")
+                raise SasError("INPUT without INFILE or DATALINES")
             self.infile = InputSource(self.datalines, {}, "DATALINES")
         return self.infile
 
@@ -2075,7 +2075,7 @@ class DataStep:
             if typ == "C" and v.length is None:
                 v.length = ln
         elif char and v.type != "C":
-            raise SasError(f"La variable {v.name} a été définie à la fois comme numérique et comme caractère.", line)
+            raise SasError(f"Variable {v.name} was defined both as numeric and as character.", line)
         self.input_vars.add(v.slot)
         return v
 
@@ -2106,13 +2106,13 @@ class DataStep:
                 v = self._input_var(name, char, f, line)
                 spec = F.parse_spec(f) if f else (F.parse_spec(v.informat) if v.informat else None)
                 if spec is not None and not F.known_informat(spec):
-                    raise Unsupported(f"L'informat {spec.text()}", line)
+                    raise Unsupported(f"The informat {spec.text()}", line)
                 ops.append(("list", v, spec, mod == "&"))
             elif k == "fmt":
                 _, name, f, char = it
                 spec = F.parse_spec(f)
                 if not F.known_informat(spec):
-                    raise Unsupported(f"L'informat {spec.text()}", line)
+                    raise Unsupported(f"The informat {spec.text()}", line)
                 v = self._input_var(name, spec.is_char, f, line)
                 ops.append(("fmt", v, spec))
             elif k == "col":
@@ -2174,13 +2174,13 @@ class DataStep:
                         except ValueError:
                             val = F.informat_value(t, F.parse_spec("BEST32."), None)
                             if V.num_missing(val):
-                                notes.append(f"Donnée invalide pour {v.name} à la ligne {src.lineno} : « {t} »")
+                                notes.append(f"Invalid data for {v.name} at line {src.lineno}: '{t}'")
                                 pdv[step.err_slot] = 1.0
                 else:
                     before = len(notes)
                     val = F.informat_value(raw, spec, notes)
                     if len(notes) > before:
-                        notes[-1] = f"{notes[-1]} (variable {v.name}, ligne {src.lineno})"
+                        notes[-1] = f"{notes[-1]} (variable {v.name}, line {src.lineno})"
                         pdv[step.err_slot] = 1.0
                 pdv[v.slot] = val
 
@@ -2204,13 +2204,13 @@ class DataStep:
                         if src.mode == "FLOWOVER":
                             while tok is None:
                                 if not src.next_line():
-                                    step.log.note("Fin des données atteinte au milieu d'un INPUT (LOST CARD).")
+                                    step.log.note("End of data reached in the middle of an INPUT (LOST CARD).")
                                     raise StopStep()
-                                step.runtime_note("SAS est passé à la ligne suivante : INPUT a lu au-delà de la fin d'une ligne.")
+                                step.runtime_note("SAS went to a new line: INPUT read past the end of a line.")
                                 pdv[infile_slot] = src.cur
                                 tok = src.token(amp)
                         elif src.mode == "STOPOVER":
-                            raise SasError(f"INPUT : données insuffisantes à la ligne {src.lineno} (STOPOVER)")
+                            raise SasError(f"INPUT: insufficient data at line {src.lineno} (STOPOVER)")
                         else:
                             pdv[v.slot] = "" if v.type == "C" else V.MISSING
                             continue
@@ -2247,7 +2247,7 @@ class DataStep:
                                 try:
                                     pdv[v.slot] = float(t)
                                 except ValueError:
-                                    notes.append(f"Donnée invalide pour {v.name} à la ligne {src.lineno} : « {t} »")
+                                    notes.append(f"Invalid data for {v.name} at line {src.lineno}: '{t}'")
                                     pdv[step.err_slot] = 1.0
                                     pdv[v.slot] = V.MISSING
                 elif k == "abs":
@@ -2387,7 +2387,7 @@ class DataStep:
             return NORMAL
         return put
 
-    # --- exécution ----------------------------------------------------------------------------
+    # --- execution ---------------------------------------------------------------------------
     def _build_reset(self):
         self.reset_slots = []
         for v in self.order:
@@ -2439,7 +2439,7 @@ class DataStep:
             if not has_reads:
                 break
             if not self.read_happened:
-                self.log.note("L'étape DATA s'est arrêtée : une itération n'a lu aucune donnée (boucle).")
+                self.log.note("The DATA step stopped: an iteration read no data (looping).")
                 break
         self.iterations = n
         return self.finish()
@@ -2477,17 +2477,17 @@ class DataStep:
     def report_notes(self):
         for msg, cnt in self.notes.items():
             if cnt:
-                self.log.note(f"{msg} ({cnt} fois)")
+                self.log.note(f"{msg} ({cnt} times)")
             else:
                 self.log.note(msg)
         for m in self.data_notes[:20]:
             self.log.note(m)
         if len(self.data_notes) > 20:
-            self.log.note(f"… {len(self.data_notes) - 20} autres données invalides.")
+            self.log.note(f"… {len(self.data_notes) - 20} more invalid data.")
 
 
 def read_one_var(lx):
-    """Un seul élément de liste de variables : ``x``, ``x1-x3``, ``a--b`` ou ``pre:``."""
+    """A single variable list element: ``x``, ``x1-x3``, ``a--b`` or ``pre:``."""
     t = lx.peek()
     if t.kind != "NAME":
         return None
@@ -2507,7 +2507,7 @@ def read_one_var(lx):
 
 
 class _Desc:
-    """Clé de tri inversée (BY DESCENDING)."""
+    """Inverted sort key (BY DESCENDING)."""
 
     __slots__ = ("k",)
 
@@ -2540,8 +2540,8 @@ def _numv(x):
 
 
 def _num_to_char(x, L):
-    """Affectation d'un nombre à une variable caractère : BESTw. (w = longueur, au plus 32), alignée à
-    droite, comme SAS ; la valeur garde ses blancs de tête."""
+    """Assignment of a number to a character variable: BESTw. (w = length, at most 32), right-aligned,
+    like SAS; the value keeps its leading blanks."""
     w = min(max(L or 8, 1), 32)
     s = F.best(x, w).rjust(w) if not V.num_missing(x) else F.OPTIONS["missing"].rjust(w)
     return s[:L].rstrip(" ")

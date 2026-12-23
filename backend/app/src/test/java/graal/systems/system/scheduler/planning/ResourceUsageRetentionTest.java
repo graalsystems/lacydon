@@ -28,16 +28,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * La tâche de rétention de l'usage (chantier P2, 2026-10-19), contre un magasin en mémoire : leader
- * seul, heures closes seulement, ordre et bornes d'un passage, purge des relevés fins sur une
- * frontière d'heure et jamais au-delà du cumul. Le SQL (cumul exact, upsert rejouable, purge par lots)
- * est éprouvé contre un vrai PostgreSQL par {@code ResourceUsageRollupStoreTest}.
+ * The usage retention task (workstream P2, 2026-10-19), against an in-memory store: leader
+ * only, closed hours only, order and bounds of a pass, purge of fine readings on an
+ * hour boundary and never beyond the rollup. The SQL (exact rollup, replayable upsert, batched purge)
+ * is tested against a real PostgreSQL by {@code ResourceUsageRollupStoreTest}.
  */
 class ResourceUsageRetentionTest {
 
     private static final Duration HOUR = Duration.ofHours(1);
 
-    /** Un magasin en mémoire : des instants de relevés fins, et les heures cumulées. */
+    /** An in-memory store: instants of fine readings, and the rolled-up hours. */
     static final class Store implements ResourceUsageRepositoryAdapter {
         final TreeSet<Instant> samples = new TreeSet<>();
         final TreeMap<Instant, Integer> rollUps = new TreeMap<>();
@@ -67,7 +67,7 @@ class ResourceUsageRetentionTest {
         public Mono<Long> rollUpHour(Instant hour) {
             this.calls.incrementAndGet();
             if (this.failRollUp) {
-                return Mono.error(new IllegalStateException("base indisponible"));
+                return Mono.error(new IllegalStateException("base unavailable"));
             }
             this.rollUps.merge(hour, 1, Integer::sum);
             long found = this.samples.subSet(hour, true, hour.plus(HOUR), false).size();
@@ -120,7 +120,7 @@ class ResourceUsageRetentionTest {
     }
 
     @Test
-    @DisplayName("hors du leader : aucun accès au magasin")
+    @DisplayName("not the leader: no access to the store")
     void onlyTheLeaderWorks() {
         Store store = new Store();
         store.samples.add(Instant.parse("2026-10-01T08:10:00Z"));
@@ -131,7 +131,7 @@ class ResourceUsageRetentionTest {
     }
 
     @Test
-    @DisplayName("heure partielle : l'heure en cours, et celle finie depuis moins de 5 min, attendent ; elles sont cumulées au passage suivant")
+    @DisplayName("partial hour: the current hour, and the one that ended less than 5 min ago, wait; they are aggregated on the next pass")
     void onlyClosedHoursAreRolledUp() {
         Store store = new Store();
         store.samples.addAll(List.of(Instant.parse("2026-10-19T08:30:00Z"), Instant.parse("2026-10-19T09:10:00Z"),
@@ -143,11 +143,11 @@ class ResourceUsageRetentionTest {
 
         assertThat(retention.pass(Instant.parse("2026-10-19T10:06:00Z")).block().hoursRolledUp()).isEqualTo(1);
         assertThat(store.rollUps).containsOnlyKeys(Instant.parse("2026-10-19T08:00:00Z"), Instant.parse("2026-10-19T09:00:00Z"));
-        assertThat(store.rollUps.values()).as("une heure n'est cumulée qu'une fois en marche normale").containsOnly(1);
+        assertThat(store.rollUps.values()).as("an hour is aggregated only once in normal operation").containsOnly(1);
     }
 
     @Test
-    @DisplayName("un passage cumule au plus 24 heures, dans l'ordre, en sautant les heures vides ; le suivant reprend où il s'est arrêté")
+    @DisplayName("one pass aggregates at most 24 hours, in order, skipping empty hours; the next one resumes where it stopped")
     void rollUpIsBoundedAndResumes() {
         Store store = new Store();
         Instant first = Instant.parse("2026-10-10T00:00:00Z");
@@ -165,7 +165,7 @@ class ResourceUsageRetentionTest {
     }
 
     @Test
-    @DisplayName("purge des relevés fins : sur une frontière d'heure, à 7 jours, jamais au-delà de la dernière heure cumulée")
+    @DisplayName("purge of fine-grained readings: on an hour boundary, at 7 days, never beyond the last aggregated hour")
     void finePurgeIsHourAlignedAndWaitsForTheRollUp() {
         Store store = new Store();
         store.samples.addAll(List.of(Instant.parse("2026-10-12T10:10:00Z"), Instant.parse("2026-10-12T11:10:00Z"),
@@ -175,30 +175,30 @@ class ResourceUsageRetentionTest {
         assertThat(pass.hoursRolledUp()).isEqualTo(4);
         assertThat(store.sampleCuts).containsOnly(Instant.parse("2026-10-12T12:00:00Z"));
         assertThat(pass.samplesPurged()).isEqualTo(2);
-        assertThat(store.samples).as("l'heure de la coupure reste entière").containsExactly(
+        assertThat(store.samples).as("the hour of the cut-off stays whole").containsExactly(
                 Instant.parse("2026-10-12T12:10:00Z"), Instant.parse("2026-10-19T11:10:00Z"));
     }
 
     @Test
-    @DisplayName("sans aucun cumul, aucun relevé fin n'est purgé ; un cumul en panne arrête le passage avant la purge")
+    @DisplayName("without any aggregate, no fine-grained reading is purged; a failing aggregation stops the pass before the purge")
     void noRollUpNoPurge() {
         Store store = new Store();
         store.samples.add(Instant.parse("2026-10-19T12:01:00Z"));
         ResourceUsageRetention.Pass pass = retention(store, true, 100).pass(Instant.parse("2026-10-19T12:20:00Z")).block();
         assertThat(pass.hoursRolledUp()).isZero();
-        assertThat(store.sampleCuts).as("l'heure en cours n'est pas close : rien de cumulé, donc rien à purger").isEmpty();
+        assertThat(store.sampleCuts).as("the current hour is not closed: nothing aggregated, so nothing to purge").isEmpty();
 
         Store broken = new Store();
         broken.failRollUp = true;
         broken.samples.add(Instant.parse("2026-10-01T08:00:00Z"));
         assertThatThrownBy(() -> retention(broken, true, 100).pass(Instant.parse("2026-10-19T12:20:00Z")).block())
-                .hasMessageContaining("base indisponible");
+                .hasMessageContaining("base unavailable");
         assertThat(broken.sampleCuts).isEmpty();
         assertThat(broken.samples).hasSize(1);
     }
 
     @Test
-    @DisplayName("purge bornée : des instructions de batch-size lignes, au plus 20 par table et par passage")
+    @DisplayName("bounded purge: statements of batch-size rows, at most 20 per table and per pass")
     void purgeIsBatchedAndBounded() {
         Store store = new Store();
         Instant old = Instant.parse("2026-01-01T00:00:00Z");
@@ -216,7 +216,7 @@ class ResourceUsageRetentionTest {
     }
 
     @Test
-    @DisplayName("interval à 0 : coupé, aucun passage")
+    @DisplayName("interval at 0: disabled, no pass")
     void zeroIntervalDisables() {
         Store store = new Store();
         ResourceUsageRetention off = new ResourceUsageRetention(store, leader(true), Instant::now,

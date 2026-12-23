@@ -21,14 +21,14 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** ADR 0101 : la politique de session ne donne que ce que le job nomme, et ne part jamais hors des bornes sûres. */
+/** ADR 0101: the session policy only grants what the job names, and never goes outside safe bounds. */
 class SessionPolicyTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String EP = "http://rgw:80";
 
     @Test
-    @DisplayName("bibliothèques : GetObject sur chaque objet nommé, rien d'autre (ni liste, ni écriture, ni autre bucket)")
+    @DisplayName("libraries: GetObject on each named object, nothing else (no list, no write, no other bucket)")
     void exactObjectsOnly() {
         String p = SessionPolicy.of(RunStorageScope.of(EP, List.of(
                 RunStorageScope.Grant.readObject("t1-libraries", "p/a.jar"),
@@ -42,7 +42,7 @@ class SessionPolicyTest {
     }
 
     @Test
-    @DisplayName("staging hadoop : lecture sous le préfixe et liste bornée par s3:prefix")
+    @DisplayName("hadoop staging: read under the prefix and list bounded by s3:prefix")
     void prefixWithBoundedList() {
         String p = SessionPolicy.of(RunStorageScope.of(EP, List.of(
                 RunStorageScope.Grant.readPrefix("t1-datalake", "tmp/hadoop-yarn/staging/u/.staging/job_1/"))));
@@ -53,26 +53,26 @@ class SessionPolicyTest {
     }
 
     @Test
-    @DisplayName("une clé trop longue est refusée AVANT tout appel (1024 octets dans une ARN font tomber radosgw 20.2.4)")
+    @DisplayName("a key that is too long is refused BEFORE any call (1024 bytes in an ARN crash radosgw 20.2.4)")
     void longArnsNeverLeave() {
         assertThatThrownBy(() -> RunStorageScope.Grant.readPrefix("t1-datalake",
                 "tmp/hadoop-yarn/staging/" + "u".repeat(600) + "/.staging/x/")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    @DisplayName("revue du 2026-11-01 : une clé MULTI-OCTET (« € » × 340 : 366 caractères, 1046 octets dans l’ARN) ne passe jamais")
+    @DisplayName("review of 2026-11-01: a MULTI-BYTE key (“€” × 340: 366 characters, 1046 bytes in the ARN) never passes")
     void multiByteKeysNeverLeave() {
-        String euros = "€".repeat(340);
-        assertThat(("arn:aws:s3:::t1-libraries/" + euros).length()).isLessThan(SessionPolicy.MAX_ARN_BYTES);
-        assertThat(SessionPolicy.bytes("arn:aws:s3:::t1-libraries/" + euros)).isGreaterThanOrEqualTo(1024);
-        assertThatThrownBy(() -> RunStorageScope.Grant.readObject("t1-libraries", euros))
+        String eurosAmount = "€".repeat(340);
+        assertThat(("arn:aws:s3:::t1-libraries/" + eurosAmount).length()).isLessThan(SessionPolicy.MAX_ARN_BYTES);
+        assertThat(SessionPolicy.bytes("arn:aws:s3:::t1-libraries/" + eurosAmount)).isGreaterThanOrEqualTo(1024);
+        assertThatThrownBy(() -> RunStorageScope.Grant.readObject("t1-libraries", eurosAmount))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("ASCII");
         assertThatThrownBy(() -> RunStorageScope.Grant.readObject("t1-libraries", "é")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> RunStorageScope.Grant.readObject("t1-libraries", "a\0b")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    @DisplayName("la plus longue clé admise sur le plus long bucket reste sous 512 octets par ressource et par condition")
+    @DisplayName("the longest key admitted on the longest bucket stays under 512 bytes per resource and per condition")
     void theLongestGrantableKeyStaysUnderTheArnBound() {
         String bucket = "b" + "a".repeat(61) + "z";
         String prefix = "p/".repeat(RunStorageScope.MAX_KEY_BYTES / 2);
@@ -90,7 +90,7 @@ class SessionPolicyTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-11-01 : de VRAIES clés de bibliothèque (UUID à la racine) ne sont jamais regroupées en « bucket entier »")
+    @DisplayName("review of 2026-11-01: REAL library keys (UUID at the root) are never grouped into a “whole bucket”")
     void realLibraryKeysAreNeverCollapsedToTheWholeBucket() {
         List<RunStorageScope.Grant> few = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
@@ -109,7 +109,7 @@ class SessionPolicyTest {
     }
 
     @Test
-    @DisplayName("un préfixe commun court (< 16 octets) ne sert pas de regroupement : refus")
+    @DisplayName("a short common prefix (< 16 bytes) is not used for grouping: refusal")
     void aShortCommonPrefixIsRefused() {
         List<RunStorageScope.Grant> grants = new ArrayList<>();
         for (int i = 0; i < 60; i++) {
@@ -120,7 +120,7 @@ class SessionPolicyTest {
     }
 
     @Test
-    @DisplayName("trop d'objets sous un préfixe commun long : ramenés à lui en LECTURE, jamais plus de 2048 octets")
+    @DisplayName("too many objects under a long common prefix: collapsed to it in READ, never more than 2048 bytes")
     void manyObjectsAreCollapsedReadOnly() {
         List<RunStorageScope.Grant> grants = new ArrayList<>();
         for (int i = 0; i < 60; i++) {
@@ -132,7 +132,7 @@ class SessionPolicyTest {
     }
 
     @Test
-    @DisplayName("trop de préfixes distincts : refus nommé, jamais un élargissement")
+    @DisplayName("too many distinct prefixes: explicit refusal, never a widening")
     void tooLargeIsRefused() {
         List<RunStorageScope.Grant> grants = new ArrayList<>();
         for (int i = 0; i < 40; i++) {
@@ -143,11 +143,11 @@ class SessionPolicyTest {
     }
 
     @Test
-    @DisplayName("un joker dans une clé nommée est refusé (il élargirait la politique)")
+    @DisplayName("a wildcard in a named key is refused (it would widen the policy)")
     void wildcardsAreNotGrantable() {
         assertThatThrownBy(() -> RunStorageScope.Grant.readObject("t1-libraries", "a*")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> RunStorageScope.Grant.readObject("T1", "a")).isInstanceOf(IllegalArgumentException.class);
-        // jamais « tout le bucket », jamais de segment . ou .., jamais de segment vide, un préfixe finit par /
+        // never "the whole bucket", never a . or .. segment, never an empty segment, a prefix ends with /
         assertThatThrownBy(() -> RunStorageScope.Grant.readPrefix("t1-datalake", "")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> RunStorageScope.Grant.readPrefix("t1-datalake", "tmp")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> RunStorageScope.Grant.readObject("t1-libraries", "a/../b")).isInstanceOf(IllegalArgumentException.class);
@@ -156,7 +156,7 @@ class SessionPolicyTest {
     }
 
     @Test
-    @DisplayName("la clé de cache est normalisée : même portée dans un autre ordre = même clé ; endpoints comparés sans casse ni barre finale")
+    @DisplayName("the cache key is normalized: same scope in another order = same key; endpoints compared ignoring case and trailing slash")
     void normalizedKey() {
         RunStorageScope a = RunStorageScope.of("HTTP://RGW:80/", List.of(RunStorageScope.Grant.readObject("t1-libraries", "b"),
                 RunStorageScope.Grant.readObject("t1-libraries", "a")));

@@ -13,8 +13,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 /**
- * F9.11 (2026-10-10) : l'adaptateur du theme de connexion du realm d'un locataire, importe sous le
- * drapeau du domaine qui s'en sert ({@code graal.system.domain.enabled}, {@code WorkloadsModule}).
+ * F9.11 (2026-10-10): the adapter for the login theme of a tenant's realm, imported under the
+ * flag of the domain that uses it ({@code graal.system.domain.enabled}, {@code WorkloadsModule}).
  */
 @Configuration(proxyBeanMethods = false)
 @Import({KeycloakRealmThemeAdapter.class, KeycloakKerberosUserDirectoryAdapter.class})

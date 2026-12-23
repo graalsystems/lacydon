@@ -75,15 +75,15 @@ public class JobHandler {
     private final MetricManagerInputPort metricManagerInputPort;
     private final InstantFactory instantFactory;
     private final ObjectMapper objectMapper;
-    /** Lot L4 : le journal et le rapport d'exécution conservés d'un run. */
+    /** Lot L4: the retained log and execution report of a run. */
     private final graal.systems.system.port.RunRetentionManagerInputPort runRetentionManagerInputPort;
     private final LogStreamLimits logStreamLimits = new LogStreamLimits();
     private final graal.systems.system.port.NotificationManagerInputPort notificationManagerInputPort;
     private final IdempotentCreationInputPort idempotentCreationInputPort;
 
     /**
-     * {@code GET /jobs/{jobId}/notification-deliveries} (2026-10-19) : les derniers envois d'alertes du
-     * job, du plus récent au plus ancien. Le droit est celui de LIRE le job (relu sous ce droit).
+     * {@code GET /jobs/{jobId}/notification-deliveries} (2026-10-19): the last alert deliveries of the
+     * job, from newest to oldest. The permission is that of READING the job (read back under this permission).
      */
     public Mono<ServerResponse> findNotificationDeliveries(ServerRequest request) {
         String jobId = request.pathVariable("job_id");
@@ -100,7 +100,7 @@ public class JobHandler {
                                 ));
     }
 
-    /** {@code graal.logs.streams{outcome}} et {@code graal.logs.streams.open} ; facultatif. */
+    /** {@code graal.logs.streams{outcome}} and {@code graal.logs.streams.open}; optional. */
     private MeterRegistry meterRegistry = GraalMeter.noop();
 
     @Autowired(required = false)
@@ -109,7 +109,7 @@ public class JobHandler {
         GraalMeter.LOGS_STREAMS_OPEN.gauge(meterRegistry, this.logStreamLimits, LogStreamLimits::open);
     }
 
-    /** Publié avant l'arrêt gracieux du serveur : les journaux en direct reprennent sur une autre réplique. */
+    /** Published before the server's graceful shutdown: live logs resume on another replica. */
     @EventListener(ContextClosedEvent.class)
     void closeLogStreams() {
         this.logStreamLimits.close();
@@ -164,7 +164,7 @@ public class JobHandler {
                 .flatMap(tenant ->
                         request.bodyToMono(JobRun.class)
                                 .flatMap(r -> {
-                                    // Bornée avant tout, la référence externe est aussi notée pour la ligne d'audit de la création.
+                                    // Bounded before anything, the external reference is also recorded for the audit line of the creation.
                                     ExternalRefs.check(r.getExternalRef());
                                     return AuditTrail.markExternalRef(r.getExternalRef())
                                             .then(key.isPresent()
@@ -187,8 +187,9 @@ public class JobHandler {
     }
 
     /**
-     * {@code Idempotency-Key} : la clé est réservée AVANT le lancement ; un rejeu rend le run déjà créé (200, {@code
-     * Idempotent-Replayed: true}, état COURANT du run) au lieu d'en lancer un second. La clé désigne (job, référence externe).
+     * {@code Idempotency-Key}: the key is reserved BEFORE the launch; a replay returns the already created run
+     * (200, {@code Idempotent-Replayed: true}, CURRENT state of the run) instead of launching a second one. The
+     * key designates (job, external reference).
      */
     private Mono<ServerResponse> idempotentRun(ServerRequest request, Tenant tenant, String jobId, String key, JobRun run) {
         String fingerprint = IdempotencyKeys.fingerprint(jobId, run.getExternalRef());
@@ -219,7 +220,7 @@ public class JobHandler {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant ->
                         this.jobManagerInputPort.findRunsByJobId(tenant, jobId)
-                                // `?external_ref=` : les runs d'un job ne sont pas paginés, le filtre se fait ici.
+                                // `?external_ref=`: the runs of a job are not paginated, the filtering is done here.
                                 .filter(run -> externalRef.isEmpty() || externalRef.get().equals(run.getExternalRef()))
                                 .map(this::forReading)
                                 .collectList()
@@ -292,10 +293,10 @@ public class JobHandler {
     }
 
     /**
-     * Lot L4 : {@code GET /jobs/{id}/runs/{id}/report}, le rapport d'exécution déclaré par le run, quel que
-     * soit son outil ({@link graal.systems.system.RunReport}). Même droit que {@code getLogs} (lecture du job et
-     * du run, vérifiée par les deux lectures AVANT d'ouvrir le rapport). Un run sans rapport rend 200 et des
-     * listes vides ; 404 seulement pour le job ou le run absent.
+     * Lot L4: {@code GET /jobs/{id}/runs/{id}/report}, the execution report declared by the run, whatever
+     * its tool ({@link graal.systems.system.RunReport}). Same permission as {@code getLogs} (reading the job and
+     * the run, checked by both reads BEFORE opening the report). A run without a report returns 200 and empty
+     * lists; 404 only for an absent job or run.
      */
     public Mono<ServerResponse> getRunReport(ServerRequest request) {
         String jobId = request.pathVariable("job_id");
@@ -321,8 +322,9 @@ public class JobHandler {
     }
 
     /**
-     * ADR 0111 : {@code GET /jobs/{id}/runs/{id}/measures}, les mesures du run (posées par la plateforme et déclarées
-     * par lui). Même droit que {@code getRunReport} : la lecture du job et du run précède l'ouverture des mesures.
+     * ADR 0111: {@code GET /jobs/{id}/runs/{id}/measures}, the measures of the run (set by the platform and
+     * declared by it). Same permission as {@code getRunReport}: reading the job and the run precedes opening the
+     * measures.
      */
     public Mono<ServerResponse> getRunMeasures(ServerRequest request) {
         String jobId = request.pathVariable("job_id");
@@ -347,7 +349,7 @@ public class JobHandler {
                 );
     }
 
-    /** ADR 0111 : {@code GET /jobs/{id}/measures}, les noms de mesure connus du job. Droit : lire le job. */
+    /** ADR 0111: {@code GET /jobs/{id}/measures}, the known measure names of the job. Permission: read the job. */
     public Mono<ServerResponse> getJobMeasureNames(ServerRequest request) {
         String jobId = request.pathVariable("job_id");
         return this.tenantWebArgumentResolver.getTenant(request)
@@ -365,8 +367,8 @@ public class JobHandler {
     }
 
     /**
-     * ADR 0111 : {@code GET /jobs/{id}/measures/{name}?from&to}, la série d'une mesure : un point par run, 500 au plus,
-     * les plus récents, du plus ancien au plus récent. {@code from} et {@code to} : instants ISO 8601, facultatifs.
+     * ADR 0111: {@code GET /jobs/{id}/measures/{name}?from&to}, the series of a measure: one point per run, 500
+     * at most, the most recent, from oldest to newest. {@code from} and {@code to}: ISO 8601 instants, optional.
      */
     public Mono<ServerResponse> getJobMeasureSeries(ServerRequest request) {
         String jobId = request.pathVariable("job_id");
@@ -398,10 +400,10 @@ public class JobHandler {
     }
 
     /**
-     * {@code GET /jobs/{id}/runs/{id}/logs/stream} : le journal en direct, en SSE. Tout ce qui peut
-     * échouer (job, run, droit, curseur, plafond) est vérifié AVANT le premier octet, pour répondre un
-     * statut nommé et non un flux vide. Le curseur vient de {@code Last-Event-ID} (reconnexion
-     * automatique) ou, à défaut, de {@code ?cursor}.
+     * {@code GET /jobs/{id}/runs/{id}/logs/stream}: the live log, over SSE. Everything that can
+     * fail (job, run, permission, cursor, cap) is checked BEFORE the first byte, to answer with an
+     * explicit status and not an empty stream. The cursor comes from {@code Last-Event-ID} (automatic
+     * reconnection) or, failing that, from {@code ?cursor}.
      */
     public Mono<ServerResponse> streamLogs(ServerRequest request) {
         String jobId = request.pathVariable("job_id");
@@ -423,8 +425,8 @@ public class JobHandler {
                                             }
                                             Flux<ServerSentEvent<Object>> events = this.loggingManagerInputPort.streamLogs(tenant, job, run, cursor)
                                                     .map(JobHandler::sse)
-                                                    // Au-delà, le serveur ferme sans « end » : le client se reconnecte avec
-                                                    // Last-Event-ID. Borne aussi la vie d'un droit retiré pendant le flux.
+                                                    // Beyond that, the server closes without "end": the client reconnects with
+                                                    // Last-Event-ID. Also bounds the life of a permission withdrawn during the stream.
                                                     .take(LogStreamLimits.MAX_DURATION)
                                                     .takeUntilOther(this.logStreamLimits.closing())
                                                     .share();
@@ -435,7 +437,7 @@ public class JobHandler {
                                                     .body(Flux.merge(
                                                                     events,
                                                                     Mono.just(ServerSentEvent.builder().comment("connected").build()),
-                                                                    // Le keep-alive s'arrête avec le journal (fin du run ou durée maximale).
+                                                                    // The keep-alive stops with the log (end of the run or maximum duration).
                                                                     Flux.interval(Duration.ofSeconds(20)).map(i -> ServerSentEvent.builder().comment("keep-alive").build())
                                                                             .takeUntilOther(events.then()))
                                                             .doFinally(signal -> lease.get().release()),
@@ -450,8 +452,8 @@ public class JobHandler {
     }
 
     /**
-     * {@code GET /jobs/{id}/runs/{id}/logs/download} : le journal ENTIER du run, en texte, construit
-     * par le serveur (archive, sinon Kubernetes) — la console téléchargeait les lignes déjà chargées.
+     * {@code GET /jobs/{id}/runs/{id}/logs/download}: the ENTIRE log of the run, as text, built
+     * by the server (archive, otherwise Kubernetes) — the console used to download the lines already loaded.
      */
     public Mono<ServerResponse> downloadLogs(ServerRequest request) {
         String jobId = request.pathVariable("job_id");
@@ -473,7 +475,7 @@ public class JobHandler {
                                 .bodyValue(StandardErrorCodes.JOB_NOT_FOUND.getError(jobId))));
     }
 
-    /** Une ligne par entrée : {@code <horodatage> [source] message} (la source seulement s'il y en a plusieurs). */
+    /** One line per entry: {@code <timestamp> [source] message} (the source only if there are several). */
     static String asText(java.util.List<graal.systems.system.LogEntry> entries) {
         boolean sources = entries.stream().map(graal.systems.system.LogEntry::getSource).distinct().count() > 1;
         StringBuilder text = new StringBuilder();
@@ -572,7 +574,7 @@ public class JobHandler {
                                                 .contentType(MediaType.APPLICATION_JSON)
                                                 .bodyValue(StandardErrorCodes.RUN_NOT_FOUND.getError(jobId, runId))
                                         ))
-                                // ADR 0053 : un job absent (ou d'un autre locataire) rendait 200 SANS corps.
+                                // ADR 0053: an absent job (or one of another tenant) returned 200 WITHOUT a body.
                                 .switchIfEmpty(ServerResponse.status(HttpStatus.NOT_FOUND)
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .bodyValue(StandardErrorCodes.JOB_NOT_FOUND.getError(jobId))));
@@ -621,17 +623,17 @@ public class JobHandler {
                                                 .contentType(MediaType.APPLICATION_JSON)
                                                 .bodyValue(StandardErrorCodes.RUN_NOT_FOUND.getError(jobId, runId))
                                         ))
-                                // 2026-10-03 (balayage des écritures) : un job inconnu laissait le Mono VIDE,
-                                // et WebFlux répondait 200 sans corps à un PATCH qui n'avait rien écrit.
+                                // 2026-10-03 (sweep of writes): an unknown job left the Mono EMPTY,
+                                // and WebFlux answered 200 with no body to a PATCH that had written nothing.
                                 .switchIfEmpty(Mono.defer(() -> ServerResponse.status(HttpStatus.NOT_FOUND)
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .bodyValue(StandardErrorCodes.JOB_NOT_FOUND.getError(jobId)))));
     }
 
     /**
-     * Un run tel que l'API le rend : sans les métadonnées {@code lowcode_*} du lancement (dette 36).
-     * Retirées du JSON de la RÉPONSE, jamais de l'objet : il est celui du domaine, que le même
-     * {@code ObjectMapper} écrit en base, et la définition figée doit y rester.
+     * A run as the API returns it: without the {@code lowcode_*} metadata of the launch (debt 36).
+     * Removed from the RESPONSE JSON, never from the object: it is the domain's, which the same
+     * {@code ObjectMapper} writes to the database, and the frozen definition must stay there.
      */
     private JsonNode forReading(JobRun run) {
         JsonNode node = this.objectMapper.valueToTree(run);

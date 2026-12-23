@@ -1,6 +1,6 @@
 {
   "name": "corpus-sync",
-  "description": "Chaque nuit : extraction, nettoyage et chargement de chaque conteneur, puis contrôle des comptes.",
+  "description": "Every night: extraction, cleaning and loading of each container, then a check of the counts.",
   "schedule": {
     "type": "cron",
     "cron_expression": "23 2 * * *",
@@ -16,7 +16,7 @@
       "type": "json",
       "required": true,
       "default": "[\"confluence/ENG\", \"sharepoint/<siteId>/<driveId>\"]",
-      "description": "Conteneurs à traiter, `<source>/<conteneur>` (sortie de `python -m graal_corpus.containers`)."
+      "description": "Containers to process, `<source>/<container>` (output of `python -m graal_corpus.containers`)."
     }
   ],
   "labels": {

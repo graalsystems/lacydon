@@ -49,15 +49,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Le canal Microsoft Teams (lot L5, 2026-10-21) : une carte adaptative postée sur un webhook entrant
- * (connecteur ou « Workflows »).
+ * The Microsoft Teams channel (lot L5, 2026-10-21): an adaptive card posted to an incoming webhook
+ * (connector or "Workflows").
  *
- * <p><b>L'URL est un secret du locataire.</b> Le job ne porte que l'identifiant du secret
- * ({@link TeamsNotification#getSecret()}) ; l'URL est lue et ouverte (coffre du locataire) au moment de
- * l'envoi. Elle ne va ni dans le contrat, ni dans un journal : le chemin et la requête de l'URL SONT le
- * secret, aussi les journaux ne nomment que l'hôte (jamais le chemin, jamais le message d'une exception
- * qui pourrait citer l'URL). Même garde réseau que les webhooks ({@link WebhookDestinations}) : https,
- * pas de redirection, pas d'adresse interne.</p>
+ * <p><b>The URL is a tenant secret.</b> The job only carries the secret's id
+ * ({@link TeamsNotification#getSecret()}); the URL is read and opened (tenant vault) at
+ * send time. It goes neither into the contract nor into a log: the path and query of the URL ARE the
+ * secret, so the logs only name the host (never the path, never the message of an exception
+ * that could cite the URL). Same network guard as webhooks ({@link WebhookDestinations}): https,
+ * no redirect, no internal address.</p>
  */
 @Slf4j
 @Service
@@ -134,7 +134,7 @@ public class TeamsNotificationProcessor implements NotificationProcessor {
         return List.of(TeamsNotification.class);
     }
 
-    /** La carte adaptative, visible du paquet pour les tests. Aucun secret : seulement le contenu de l'alerte. */
+    /** The adaptive card, package-visible for tests. No secret: only the alert's content. */
     static Map<String, Object> card(TeamsNotification teams, Map<String, Object> payload) {
         List<Object> body = new ArrayList<>();
         body.add(Map.of("type", "TextBlock", "weight", "Bolder", "size", "Medium", "wrap", true,
@@ -155,22 +155,22 @@ public class TeamsNotificationProcessor implements NotificationProcessor {
         content.put("version", "1.4");
         content.put("body", body);
         if (payload.get("url") != null) {
-            content.put("actions", List.of(Map.of("type", "Action.OpenUrl", "title", "Ouvrir dans graal", "url", String.valueOf(payload.get("url")))));
+            content.put("actions", List.of(Map.of("type", "Action.OpenUrl", "title", "Open in graal", "url", String.valueOf(payload.get("url")))));
         }
         return Map.of("type", "message", "attachments",
                 List.of(Map.of("contentType", "application/vnd.microsoft.card.adaptive", "content", content)));
     }
 
-    /** L'URL du webhook : la valeur du secret du locataire, ouverte, décodée du base64 si elle l'est. */
+    /** The webhook URL: the value of the tenant's secret, opened, base64-decoded if it is encoded. */
     String resolveUrl(TeamsNotification teams, Tenant tenant) {
         Secret secret = this.secrets.findSecretById(tenant, teams.getSecret()).block(Duration.ofSeconds(10));
         if (secret == null || StringUtils.isBlank(secret.getData())) {
-            throw new IllegalStateException("secret Teams introuvable ou vide");
+            throw new IllegalStateException("Teams secret not found or empty");
         }
-        // ADR 0095 : la valeur peut vivre dans le coffre externe du locataire (borné, échec nommé).
+        // ADR 0095: the value may live in the tenant's external vault (bounded, explicit failure).
         String value = this.secretValues.open(tenant, secret.getId(), secret.getData()).block(Duration.ofSeconds(30));
         if (StringUtils.isBlank(value)) {
-            throw new IllegalStateException("secret Teams vide");
+            throw new IllegalStateException("empty Teams secret");
         }
         try {
             String decoded = new String(Base64.getDecoder().decode(value.strip()), StandardCharsets.UTF_8).strip();
@@ -178,17 +178,17 @@ public class TeamsNotificationProcessor implements NotificationProcessor {
                 return decoded;
             }
         } catch (IllegalArgumentException notBase64) {
-            // la valeur est déjà l'URL
+            // the value is already the URL
         }
         return value.strip();
     }
 
     void send(TeamsNotification teams, Tenant tenant, Map<String, Object> payload) {
         if (StringUtils.isBlank(teams.getSecret())) {
-            log.warn("Alerte {} Teams sans secret : ignorée", payload.get("event"));
+            log.warn("Teams alert {} without a secret: ignored", payload.get("event"));
             return;
         }
-        String host = "(inconnu)";
+        String host = "(unknown)";
         Timeout timeout = Timeout.ofMilliseconds(WebHookNotificationProcessor.TIMEOUT_MS);
         var connections = PoolingHttpClientConnectionManagerBuilder.create()
                 .setDnsResolver(WebhookDestinations.resolver(this.allowPrivateNetworks))
@@ -202,7 +202,7 @@ public class TeamsNotificationProcessor implements NotificationProcessor {
             URI url = WebhookDestinations.check(resolveUrl(teams, tenant));
             host = url.getHost();
             if (!"https".equalsIgnoreCase(url.getScheme()) && !this.allowPrivateNetworks) {
-                throw new IllegalArgumentException("webhook Teams : https exigé");
+                throw new IllegalArgumentException("Teams webhook: https required");
             }
             HttpPost request = new HttpPost(url);
             request.setEntity(new StringEntity(JSON.writeValueAsString(card(teams, payload)), ContentType.APPLICATION_JSON));
@@ -210,10 +210,10 @@ public class TeamsNotificationProcessor implements NotificationProcessor {
                 EntityUtils.consume(response.getEntity());
                 return response.getCode();
             });
-            log.info("Alerte {} envoyée à Teams ({}) : HTTP {}", payload.get("event"), host, status);
+            log.info("Alert {} sent to Teams ({}): HTTP {}", payload.get("event"), host, status);
         } catch (Exception e) {
-            // Jamais e.getMessage() : une exception de connexion ou d'URL peut citer l'URL, qui est le secret.
-            log.error("Alerte {} non envoyée à Teams ({}) : {}", payload.get("event"), host, e.getClass().getSimpleName());
+            // Never e.getMessage(): a connection or URL exception may cite the URL, which is the secret.
+            log.error("Alert {} not sent to Teams ({}): {}", payload.get("event"), host, e.getClass().getSimpleName());
         }
     }
 

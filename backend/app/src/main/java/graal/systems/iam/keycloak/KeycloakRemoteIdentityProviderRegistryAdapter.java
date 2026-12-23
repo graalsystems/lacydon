@@ -44,10 +44,10 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
     private final Keycloak keycloakAdminClient;
 
     /**
-     * F8.8 (2026-10-10) : crée le fournisseur dans le realm du locataire selon son type — courtage OIDC
-     * ou SAML (configuration importée du document de découverte ou du descripteur quand il est donné),
-     * ou fédération LDAP / Active Directory (composant de stockage, connexion TESTÉE avant la création,
-     * lecture seule). Jamais le secret dans un journal : la classe de l'erreur seulement.
+     * F8.8 (2026-10-10): creates the provider in the tenant's realm according to its type — OIDC
+     * or SAML brokering (configuration imported from the discovery document or the descriptor when given),
+     * or LDAP / Active Directory federation (storage component, connection TESTED before creation,
+     * read-only). Never the secret in a log: the error class only.
      */
     @Override
     public Mono<IdentityProvider> createIdentityProvider(Tenant tenant, IdentityProvider identityProvider) {
@@ -72,7 +72,7 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
                 .subscribeOn(Schedulers.boundedElastic());
     }
 
-    /** La configuration importée par Keycloak (découverte OIDC, descripteur SAML), vide sans URL. */
+    /** The configuration imported by Keycloak (OIDC discovery, SAML descriptor), empty without a URL. */
     private static Map<String, String> imported(RealmResource realm, IdentityProvider identityProvider) {
         return KeycloakFederation.importRequest(identityProvider)
                 .map(request -> {
@@ -90,7 +90,7 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
     private static void createFederation(RealmResource realm, IdentityProvider identityProvider) {
         String realmId = realm.toRepresentation().getId();
         ComponentRepresentation component = KeycloakFederation.ldap(identityProvider, realmId);
-        // L'annuaire répond-il, avec ces identifiants ? Sinon rien n'est créé (400 nommé).
+        // Does the directory answer, with these credentials? Otherwise nothing is created (explicit 400).
         TestLdapConnectionRepresentation probe = new TestLdapConnectionRepresentation();
         probe.setAction(component.getConfig().getFirst("authType").equals("none") ? "testConnection" : "testAuthentication");
         probe.setConnectionUrl(component.getConfig().getFirst("connectionUrl"));
@@ -112,7 +112,7 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
                 throw StandardErrorCodes.IDENTITY_PROVIDER_CREATION_FAILED.wrapAsException(identityProvider.getId());
             }
         }
-        // Premier import des comptes : best effort (une connexion importe de toute façon le compte).
+        // First import of the accounts: best effort (a login imports the account anyway).
         findComponent(realm, realmId, identityProvider.getId()).ifPresent(created -> {
             try {
                 realm.userStorage().syncUsers(created.getId(), "triggerFullSync");
@@ -137,7 +137,7 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
                         RealmResource realm = this.keycloakAdminClient.realms().realm(tenant.getRealm());
                         if (IdentityProviderTypes.isFederation(identityProvider.getType())) {
                             String realmId = realm.toRepresentation().getId();
-                            // Les comptes importés partent avec le composant (Keycloak les retire).
+                            // The imported accounts go with the component (Keycloak removes them).
                             findComponent(realm, realmId, identityProvider.getId())
                                     .ifPresent(component -> realm.components().component(component.getId()).remove());
                         } else {
@@ -153,8 +153,8 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
     }
 
     /**
-     * ADR 0128 : le « Identity Provider Redirector » du flux de navigateur du realm renvoie d'office vers
-     * {@code identityProviderId} ({@code null} : plus de renvoi) — {@link KeycloakDefaultIdentityProvider}.
+     * ADR 0128: the "Identity Provider Redirector" of the realm's browser flow automatically redirects to
+     * {@code identityProviderId} ({@code null}: no more redirect) — {@link KeycloakDefaultIdentityProvider}.
      */
     @Override
     public Mono<Void> redirectByDefault(Tenant tenant, String identityProviderId) {
@@ -162,10 +162,10 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
                 .fromCallable(() -> {
                     try {
                         KeycloakDefaultIdentityProvider.apply(this.keycloakAdminClient.realms().realm(tenant.getRealm()), identityProviderId);
-                        log.info("Realm du locataire {} : renvoi d'office vers le fournisseur d'identité {}", tenant.getId(),
-                                identityProviderId == null ? "(aucun)" : identityProviderId);
+                        log.info("Realm of tenant {}: automatic redirect to identity provider {}", tenant.getId(),
+                                identityProviderId == null ? "(none)" : identityProviderId);
                     } catch (RuntimeException e) {
-                        log.error("Renvoi d'office vers {} non posé dans le realm du locataire {} ({})", identityProviderId, tenant.getId(),
+                        log.error("Automatic redirect to {} not set in the realm of tenant {} ({})", identityProviderId, tenant.getId(),
                                 e.getClass().getSimpleName());
                         throw StandardErrorCodes.IDENTITY_PROVIDER_UPDATE_FAILED.wrapAsException(String.valueOf(identityProviderId));
                     }
@@ -176,8 +176,8 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
     }
 
     /**
-     * ADR 0129 : la liaison automatique par adresse des fournisseurs DÉCLARÉS PAR L'EXPLOITANT —
-     * {@link KeycloakTrustedBrokerLogin}. Jamais appelé depuis l'API publique.
+     * ADR 0129: the automatic linking by address of providers DECLARED BY THE OPERATOR —
+     * {@link KeycloakTrustedBrokerLogin}. Never called from the public API.
      */
     @Override
     public Mono<List<String>> convergeEmailLinking(Tenant tenant, Set<String> linked, boolean revokeOthers) {
@@ -188,11 +188,11 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
     }
 
     /**
-     * Le fournisseur tel que Keycloak le connaît (alias = id) reçoit le nom affiché, l'identifiant et le secret
-     * client (2026-10-05) et, depuis le 2026-10-10 (F8.8), sa configuration propre ({@code metadata}) :
-     * tout est recalculé sur la configuration EN PLACE, les clés données l'emportent. LDAP : le composant
-     * est réécrit de même (DN et mot de passe de liaison, URL, base…). Avant, un PATCH ne touchait que la
-     * base : Keycloak gardait l'ancien client, en silence.
+     * The provider as Keycloak knows it (alias = id) receives the display name, the client id and the client
+     * secret (2026-10-05) and, since 2026-10-10 (F8.8), its own configuration ({@code metadata}):
+     * everything is recomputed on the configuration IN PLACE, the given keys take precedence. LDAP: the component
+     * is rewritten likewise (bind DN and password, URL, base…). Before, a PATCH only touched the
+     * database: Keycloak silently kept the old client.
      */
     @Override
     public Mono<Void> updateIdentityProvider(Tenant tenant, IdentityProvider identityProvider) {
@@ -203,7 +203,7 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
                         if (IdentityProviderTypes.isFederation(identityProvider.getType())) {
                             String realmId = realm.toRepresentation().getId();
                             ComponentRepresentation current = findComponent(realm, realmId, identityProvider.getId())
-                                    .orElseThrow(() -> new IllegalStateException("composant absent"));
+                                    .orElseThrow(() -> new IllegalStateException("component missing"));
                             ComponentRepresentation wanted = KeycloakFederation.ldap(identityProvider, realmId);
                             wanted.setId(current.getId());
                             realm.components().component(current.getId()).update(wanted);
@@ -211,8 +211,8 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
                         }
                         IdentityProviderResource resource = realm.identityProviders().get(identityProvider.getId());
                         IdentityProviderRepresentation current = resource.toRepresentation();
-                        // ADR 0129 : le document de découverte (ou le descripteur SAML) est RELU — une URL changée
-                        // reportait la base, pas les points d'accès importés à la création.
+                        // ADR 0129: the discovery document (or SAML descriptor) is READ AGAIN — a changed URL
+                        // carried over to the database, not to the endpoints imported at creation.
                         Map<String, String> base = new HashMap<>(current.getConfig() == null ? Map.of() : current.getConfig());
                         base.putAll(imported(realm, identityProvider));
                         IdentityProviderRepresentation wanted = KeycloakFederation.identityProvider(identityProvider, base);
@@ -228,7 +228,7 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
                         wanted.setInternalId(current.getInternalId());
                         resource.update(wanted);
                     } catch (Exception e) {
-                        // jamais le secret dans le journal : la classe de l'erreur seulement
+                        // never the secret in the log: the error class only
                         log.error("Can not update identity provider {} on {}/{} ({})", identityProvider.getId(), tenant.getName(),
                                 tenant.getId(), e.getClass().getSimpleName());
                         throw StandardErrorCodes.IDENTITY_PROVIDER_UPDATE_FAILED.wrapAsException(identityProvider.getId());

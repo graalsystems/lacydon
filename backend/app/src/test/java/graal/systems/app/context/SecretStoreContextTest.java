@@ -34,14 +34,14 @@ import java.util.concurrent.ConcurrentHashMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le coffre externe d'un locataire par la VRAIE API (ADR 0095) : routes, droits, vérification avant
- * enregistrement, identifiants jamais rendus ni en clair en base, une valeur de {@code POST /secrets} qui part dans le
- * coffre externe (la colonne ne garde que la référence), un coffre coupé nommé en 502, la lecture d'un secret qui n'en
- * dépend pas, la migration retour et le retrait.
+ * A tenant's external vault through the REAL API (ADR 0095): routes, permissions, verification before
+ * saving, credentials never returned nor in plain text in the database, a value of {@code POST /secrets} that
+ * goes into the external vault (the column only keeps the reference), a disabled vault reported as 502, the
+ * read of a secret that does not depend on it, the migration back and the removal.
  *
- * <p>Le fournisseur est un coffre EN MÉMOIRE ({@code memoire-test}) ajouté à ce contexte : les trois vrais
- * fournisseurs sont prouvés chacun par leur test (Vault réel par Testcontainers, Azure réel et doublé, AWS doublé), et
- * la garde de destination refuserait un Vault de test sur la boucle locale.</p>
+ * <p>The provider is an IN-MEMORY vault ({@code memoire-test}) added to this context: the three real
+ * providers are each proven by their test (real Vault through Testcontainers, Azure real and doubled, AWS
+ * doubled), and the destination guard would refuse a test Vault on the loopback.</p>
  */
 @Import(SecretStoreContextTest.MemoryStoreConfiguration.class)
 @TestPropertySource(properties = "graal.secrets.external.providers=azure-key-vault,hashicorp-vault,aws-secrets-manager,memoire-test")
@@ -49,11 +49,11 @@ class SecretStoreContextTest extends FullContextTest {
 
     static final MediaType SECRET = MediaType.parseMediaType("application/vnd.graal.systems.v1.secret+json");
     static final MediaType PATCH = MediaType.parseMediaType("application/json-patch+json");
-    static final String TOKEN = "jeton-du-coffre-de-test";
-    /** La valeur d'un secret, en base64 comme l'envoie la console (construite ici : pas de littéral pris pour une fuite). */
-    static final String VALUE = java.util.Base64.getEncoder().encodeToString("valeur-de-test".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    static final String TOKEN = "test-vault-token";
+    /** The value of a secret, in base64 as the console sends it (built here: no literal mistaken for a leak). */
+    static final String VALUE = java.util.Base64.getEncoder().encodeToString("test-value".getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
-    /** Un coffre externe en mémoire, qu'on peut couper. */
+    /** An in-memory external vault, which can be switched off. */
     static final class MemoryStore implements ExternalSecretStoreAdapter {
         final Map<String, String> values = new ConcurrentHashMap<>();
         volatile boolean down;
@@ -109,14 +109,14 @@ class SecretStoreContextTest extends FullContextTest {
 
         @Override
         public Mono<Void> check(SecretStoreConnection c) {
-            return write(c, "check", "sonde").then();
+            return write(c, "check", "probe").then();
         }
     }
 
     @TestConfiguration
     static class MemoryStoreConfiguration {
         @Bean
-        MemoryStore memoireTestSecretStore() {
+        MemoryStore memoryTestSecretStore() {
             return new MemoryStore();
         }
     }
@@ -156,16 +156,16 @@ class SecretStoreContextTest extends FullContextTest {
     private static final String DESIGNATE = "{\"provider\":\"memoire-test\",\"parameters\":{\"bucket\":\"b1\"},\"credentials\":{\"token\":\"" + TOKEN + "\"}}";
 
     @Test
-    @DisplayName("sans /tenant/admin : 403 sur les cinq opérations, et le coffre n'est jamais appelé")
+    @DisplayName("without /tenant/admin: 403 on the five operations, and the vault is never called")
     void rightsComeFirst() {
         for (Object[] op : new Object[][]{{HttpMethod.GET, "/secret-store", null}, {HttpMethod.PUT, "/secret-store", DESIGNATE},
                 {HttpMethod.DELETE, "/secret-store", null}, {HttpMethod.POST, "/secret-store/check", "{}"},
                 {HttpMethod.POST, "/secret-store/migrate", "{\"to\":\"database\"}"}}) {
             EntityExchangeResult<String> r = call((HttpMethod) op[0], (String) op[1], "sub-c", (String) op[2], MediaType.APPLICATION_JSON);
-            assertThat(r.getStatus().value()).as(op[0] + " " + op[1] + " : " + r.getResponseBody()).isEqualTo(403);
+            assertThat(r.getStatus().value()).as(op[0] + " " + op[1] + ": " + r.getResponseBody()).isEqualTo(403);
         }
         assertThat(this.memory.values).isEmpty();
-        // l'administrateur d'un AUTRE locataire ne lit pas celui-ci
+        // the administrator of ANOTHER tenant does not read this one
         EntityExchangeResult<String> cross = this.client.get().uri("/api/v1/secret-store")
                 .header("X-Tenant", FullContext.TENANT_A)
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_B, "sub-b"))
@@ -174,13 +174,13 @@ class SecretStoreContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("désigner, écrire dans le coffre externe, coffre coupé en 502 nommé, ramener en base, retirer")
+    @DisplayName("designate, write to the external vault, vault down as an explicit 502, bring back into the database, remove")
     void lifecycle() {
         EntityExchangeResult<String> initial = alice(HttpMethod.GET, "/secret-store", null);
         assertThat(initial.getStatus().value()).isEqualTo(200);
         assertThat(initial.getResponseBody()).contains("\"provider\":\"database\"").contains("memoire-test");
 
-        // vérifié AVANT d'être enregistré
+        // checked BEFORE being saved
         this.memory.down = true;
         EntityExchangeResult<String> refused = alice(HttpMethod.PUT, "/secret-store", DESIGNATE);
         assertThat(refused.getStatus().value()).as(refused.getResponseBody()).isEqualTo(502);
@@ -195,8 +195,8 @@ class SecretStoreContextTest extends FullContextTest {
                 .startsWith("enc:v2:").doesNotContain(TOKEN);
         assertThat(alice(HttpMethod.GET, "/secret-store", null).getResponseBody()).doesNotContain(TOKEN);
 
-        // une valeur de POST /secrets part dans le coffre externe ; la colonne ne garde que la référence
-        String name = "coffre-" + UUID.randomUUID();
+        // a value of POST /secrets goes into the external vault; the column only keeps the reference
+        String name = "vault-" + UUID.randomUUID();
         EntityExchangeResult<String> created = call(HttpMethod.POST, "/secrets", "sub-a",
                 "{\"name\":\"" + name + "\",\"data\":\"" + VALUE + "\"}", SECRET);
         assertThat(created.getStatus().value()).as(created.getResponseBody()).isEqualTo(201);
@@ -206,7 +206,7 @@ class SecretStoreContextTest extends FullContextTest {
         assertThat(this.memory.values).containsEntry(FullContext.TENANT_A + "/" + this.createdSecret, VALUE);
         assertThat(alice(HttpMethod.GET, "/secret-store", null).getResponseBody()).contains("\"external\":1");
 
-        // coffre coupé : lire le secret (sans sa valeur) marche, remplacer sa valeur est un 502 nommé
+        // vault off: reading the secret (without its value) works, replacing its value is an explicit 502
         this.memory.down = true;
         assertThat(call(HttpMethod.GET, "/secrets/" + this.createdSecret, "sub-a", null, null).getStatus().value()).isEqualTo(200);
         EntityExchangeResult<String> patched = call(HttpMethod.PATCH, "/secrets/" + this.createdSecret, "sub-a",
@@ -218,7 +218,7 @@ class SecretStoreContextTest extends FullContextTest {
         assertThat(check.getResponseBody()).contains("\"ok\":false").contains("SECRET_STORE_UNAVAILABLE");
         this.memory.down = false;
 
-        // retirer pendant qu'une valeur y vit : 409 ; ramener en base, puis retirer
+        // removing while a value lives there: 409; bring back into the database, then remove
         EntityExchangeResult<String> inUse = alice(HttpMethod.DELETE, "/secret-store", null);
         assertThat(inUse.getStatus().value()).as(inUse.getResponseBody()).isEqualTo(409);
         assertThat(inUse.getResponseBody()).contains("SECRET_STORE_IN_USE");
@@ -234,7 +234,7 @@ class SecretStoreContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("refus nommés : fournisseur inconnu 400, paramètre invalide 400, identité ambiante 501, migrer sans coffre 409")
+    @DisplayName("explicit refusals: unknown provider 400, invalid parameter 400, ambient identity 501, migrate without a vault 409")
     void namedRefusals() {
         EntityExchangeResult<String> unknown = alice(HttpMethod.PUT, "/secret-store", "{\"provider\":\"gcp-secret-manager\"}");
         assertThat(unknown.getStatus().value()).isEqualTo(400);

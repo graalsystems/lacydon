@@ -1,7 +1,7 @@
 *
-# Liste blanche : seul ce qui est nécessaire au build entre dans le contexte.
-# Sans ça, `.venv/` (plusieurs centaines de Mo) et les jeux de données e2e
-# partaient au démon à chaque build.
+# Allow list: only what the build needs enters the context.
+# Without this, `.venv/` (several hundred MB) and the e2e datasets
+# went to the daemon at every build.
 !pyproject.toml
 !uv.lock
 !README.md

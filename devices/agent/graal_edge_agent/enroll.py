@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Enrôlement (protocole §7) et identité du device.
+"""Enrollment (protocol §7) and device identity.
 
 ``POST /api/v1/edge/enroll`` ``{code, csr, name?, agent_version}`` → 201
 ``{device_id, tenant, platform_kid, platform_public_key, mqtt: {url, topic_cmd, topic_evt, username}}``.
 
-La clé de la plateforme rendue ici est l'ANCRE de confiance (TOFU, protégée par le code à usage
-unique). Toute clé suivante doit être endossée par une clé déjà approuvée (``PlatformKeyring``, §3.1).
+The platform key returned here is the trust ANCHOR (TOFU, protected by the single-use
+code). Every later key must be endorsed by an already approved key (``PlatformKeyring``, §3.1).
 
-La clé naît sur le boîtier AVANT l'appel et ne le quitte jamais (CSR, ADR 0085 §7). Le code est à
-usage unique : il n'est ni écrit sur disque ni journalisé. Idempotent : un device déjà enrôlé ne
-rappelle pas l'API (le code serait refusé de toute façon, il est consommé).
+The key is born on the box BEFORE the call and never leaves it (CSR, ADR 0085 §7). The code is
+single-use: it is neither written to disk nor logged. Idempotent: an already enrolled device does not
+call the API again (the code would be refused anyway, it is consumed).
 """
 
 from __future__ import annotations
@@ -48,8 +48,8 @@ class EnrollError(Exception):
 
 
 class EnrollRefused(EnrollError):
-    """Refus définitif (code inconnu, expiré ou déjà utilisé, CSR refusée, code mal formé) :
-    réessayer avec le même code ne sert à rien."""
+    """Definitive refusal (unknown, expired or already used code, CSR refused, malformed code):
+    retrying with the same code is useless."""
 
 
 @dataclass(frozen=True)
@@ -77,11 +77,11 @@ class Identity:
         write_private_json(state_dir / IDENTITY_FILE, asdict(self))
 
 
-# ── HTTP (urllib : proxy d'entreprise par HTTPS_PROXY, CA ajoutable) ──────────
+# ── HTTP (urllib : corporate proxy through HTTPS_PROXY, extra CA allowed) ──────────
 
 
 def ssl_context(ca_file: str | None) -> ssl.SSLContext:
-    """Magasin de l'hôte, plus la CA d'entreprise si elle est fournie (§1)."""
+    """Host store, plus the corporate CA if provided (§1)."""
     ctx = ssl.create_default_context()
     if ca_file:
         ctx.load_verify_locations(cafile=ca_file)
@@ -113,14 +113,14 @@ def http_json(
     except urllib.error.HTTPError as e:
         raw, status = e.read(MAX_RESPONSE + 1), e.code
     if len(raw) > MAX_RESPONSE:
-        raise EnrollError(f"{method} {url} : réponse trop grande")
+        raise EnrollError(f"{method} {url}: response too large")
     try:
         return status, json.loads(raw) if raw else None
     except ValueError:
         return status, None
 
 
-# ── enrôlement ────────────────────────────────────────────────────────────────
+# ── enrollment ────────────────────────────────────────────────────────────────
 
 
 def key_path(config: Config) -> Path:
@@ -134,21 +134,21 @@ def device_key(config: Config) -> ec.EllipticCurvePrivateKey:
 def enroll(
     config: Config, api_url: str, code: str, name: str | None = None, *, http=http_json
 ) -> tuple[Identity, bool]:
-    """``(identité, créée)`` ; ``créée`` est faux si le device était déjà enrôlé."""
+    """``(identity, created)``; ``created`` is false if the device was already enrolled."""
     state = config.state_path
     existing = Identity.load(state)
     if existing is not None:
         log.info(
-            "device déjà enrôlé", extra={"device_id": existing.device_id, "tenant": existing.tenant}
+            "device already enrolled", extra={"device_id": existing.device_id, "tenant": existing.tenant}
         )
         return existing, False
     if not CODE_RE.match(code):
-        raise EnrollRefused("code d'enrôlement invalide : XXXX-XXXX attendu ([A-Z2-9])")
+        raise EnrollRefused("invalid enrollment code: XXXX-XXXX expected ([A-Z2-9])")
     api_url = api_url.rstrip("/")
     if not api_url.startswith("https://") and not api_url.startswith("http://localhost"):
-        raise EnrollRefused("l'API doit être en https")
+        raise EnrollRefused("the API must be on https")
     state.mkdir(parents=True, exist_ok=True, mode=0o700)
-    # La clé survit à un enrôlement échoué : on la réutilise au prochain essai.
+    # The key survives a failed enrollment: it is reused on the next attempt.
     key = keys.load_or_create_key(key_path(config))
     device_name = name or config.device_name or socket.gethostname()
     csr = keys.make_csr(key, device_name)
@@ -163,17 +163,17 @@ def enroll(
         error = body.get("code") or body.get("error") or "ENROLLMENT_REFUSED"
         detail = str(body.get("message") or body.get("detail") or "")[:200]
         raise EnrollRefused(
-            f"enrôlement refusé ({error}{' : ' + detail if detail else ''}) : code inconnu, expiré "
-            "ou déjà utilisé, ou CSR refusée — demander un nouveau code dans la console "
-            "(Appareils › Ajouter un site edge)"
+            f"enrollment refused ({error}{': ' + detail if detail else ''}): code unknown, expired "
+            "or already used, or CSR refused — request a new code in the console "
+            "(Devices › Add an edge site)"
         )
     if status != 201 or not isinstance(resp, dict):
-        raise EnrollError(f"enrôlement : réponse HTTP {status} inattendue")
+        raise EnrollError(f"enrollment: unexpected HTTP response {status}")
     identity = _identity_from(resp, api_url, keys.kid(key.public_key()))
-    # Nouvel enrôlement = nouvelle ancre (TOFU) : un trousseau d'un enrôlement précédent ne compte plus.
+    # New enrollment = new anchor (TOFU): a keyring from a previous enrollment no longer counts.
     (state / PLATFORM_KEYS_FILE).unlink(missing_ok=True)
     identity.save(state)
-    log.info("device enrôlé", extra={"device_id": identity.device_id, "tenant": identity.tenant})
+    log.info("device enrolled", extra={"device_id": identity.device_id, "tenant": identity.tenant})
     return identity, True
 
 
@@ -184,18 +184,18 @@ def _identity_from(resp: dict[str, Any], api_url: str, device_kid: str) -> Ident
         mqtt = resp["mqtt"]
         url = str(mqtt["url"])
     except (KeyError, TypeError) as e:
-        raise EnrollError(f"réponse d'enrôlement incomplète : {e}") from e
+        raise EnrollError(f"incomplete enrollment response: {e}") from e
     platform_key = keys.load_public_key_pem(platform_pem)
     if keys.kid(platform_key) != platform_kid:
-        raise EnrollError("platform_kid ne correspond pas à platform_public_key")
+        raise EnrollError("platform_kid does not match platform_public_key")
     if not url.startswith("wss://") and not url.startswith("ws://localhost"):
-        raise EnrollError(f"url MQTT inattendue : {url} (wss:// attendu)")
+        raise EnrollError(f"unexpected MQTT url: {url} (wss:// expected)")
     cmd, evt = topic_cmd(tenant, device_id), topic_evt(tenant, device_id)
     if mqtt.get("topic_cmd", cmd) != cmd or mqtt.get("topic_evt", evt) != evt:
-        raise EnrollError("sujets MQTT rendus différents de ceux du protocole v1 (§2)")
+        raise EnrollError("returned MQTT topics differ from those of protocol v1 (§2)")
     username = str(mqtt.get("username") or device_id)
     if username != device_id:
-        raise EnrollError("nom d'utilisateur MQTT différent du device_id (§5)")
+        raise EnrollError("MQTT user name differs from the device_id (§5)")
     return Identity(
         device_id=device_id,
         tenant=tenant,
@@ -210,11 +210,11 @@ def _identity_from(resp: dict[str, Any], api_url: str, device_kid: str) -> Ident
     )
 
 
-# ── trousseau de la plateforme (§3.1 : GET /api/v1/edge/keys, liste endossée) ─────
+# ── platform keyring (§3.1: GET /api/v1/edge/keys, endorsed list) ─────
 
 
 class KeyListError(Exception):
-    """Une liste de clés refusée : ``reason`` nomme la cause (journal WARN), rien n'est ajouté."""
+    """A refused list of keys: ``reason`` names the cause (WARN log), nothing is added."""
 
     def __init__(self, reason: str, detail: str = ""):
         super().__init__(f"{reason}: {detail}" if detail else reason)
@@ -225,7 +225,7 @@ class KeyListError(Exception):
 class TrustedKey:
     public: ec.EllipticCurvePublicKey
     pem: str
-    not_after: int | None = None  # s Unix ; au-delà, la clé ne vérifie plus rien
+    not_after: int | None = None  # Unix s; beyond it, the key no longer verifies anything
 
     def valid(self, now: float) -> bool:
         return self.not_after is None or now <= self.not_after
@@ -238,31 +238,31 @@ class TrustedKey:
 
 
 def parse_key_entries(items: Any) -> dict[str, TrustedKey]:
-    """``[{kid, public_key_pem, not_after?}]`` → trousseau. Une seule entrée fausse refuse TOUT : une
-    entrée écartée en silence vaudrait révocation (ou, à l'inverse, masquerait une liste trafiquée)."""
+    """``[{kid, public_key_pem, not_after?}]`` → keyring. A single wrong entry refuses EVERYTHING: an
+    entry silently discarded would amount to revocation (or, conversely, would hide a tampered list)."""
     if not isinstance(items, list) or not items:
-        raise KeyListError("MALFORMED", "keys doit être une liste non vide")
+        raise KeyListError("MALFORMED", "keys must be a non-empty list")
     if len(items) > MAX_PLATFORM_KEYS:
-        raise KeyListError("MALFORMED", f"plus de {MAX_PLATFORM_KEYS} clés")
+        raise KeyListError("MALFORMED", f"more than {MAX_PLATFORM_KEYS} keys")
     out: dict[str, TrustedKey] = {}
     for item in items:
         if not isinstance(item, dict):
-            raise KeyListError("MALFORMED", "entrée qui n'est pas un objet")
+            raise KeyListError("MALFORMED", "entry that is not an object")
         kid, pem, not_after = item.get("kid"), item.get("public_key_pem"), item.get("not_after")
         if not isinstance(kid, str) or not isinstance(pem, str):
-            raise KeyListError("MALFORMED", "kid et public_key_pem sont requis")
+            raise KeyListError("MALFORMED", "kid and public_key_pem are required")
         if not_after is not None and (
             isinstance(not_after, bool) or not isinstance(not_after, int) or not_after <= 0
         ):
-            raise KeyListError("MALFORMED", f"not_after de {kid[:16]!r} invalide")
+            raise KeyListError("MALFORMED", f"invalid not_after of {kid[:16]!r}")
         try:
             public = keys.load_public_key_pem(pem)
         except ValueError as e:
-            raise KeyListError("MALFORMED", f"clé de {kid[:16]!r} illisible ou pas en P-256") from e
+            raise KeyListError("MALFORMED", f"key of {kid[:16]!r} unreadable or not P-256") from e
         if keys.kid(public) != kid:
-            raise KeyListError("MALFORMED", f"kid {kid[:16]!r} ne correspond pas à sa clé")
+            raise KeyListError("MALFORMED", f"kid {kid[:16]!r} does not match its key")
         if kid in out:
-            raise KeyListError("MALFORMED", f"kid {kid[:16]!r} en double")
+            raise KeyListError("MALFORMED", f"kid {kid[:16]!r} duplicated")
         out[kid] = TrustedKey(public, pem, not_after)
     return out
 
@@ -270,13 +270,13 @@ def parse_key_entries(items: Any) -> dict[str, TrustedKey]:
 def verify_key_list(
     resp: Any, trusted: dict[str, ec.EllipticCurvePublicKey]
 ) -> tuple[int, dict[str, TrustedKey], str]:
-    """Vérifie l'enveloppe ``kind: keys`` (§3.1) contre les clés DÉJÀ approuvées.
+    """Verifies the ``kind: keys`` envelope (§3.1) against the ALREADY approved keys.
 
-    Rend ``(at, trousseau, kid du signataire)`` ; lève ``KeyListError`` sinon."""
+    Returns ``(at, keyring, signer kid)``; raises ``KeyListError`` otherwise."""
     if not isinstance(resp, dict) or not all(
         isinstance(resp.get(k), str) for k in ("payload", "sig", "kid")
     ):
-        raise KeyListError("UNSIGNED", "enveloppe signée {payload, sig, kid} attendue")
+        raise KeyListError("UNSIGNED", "signed envelope {payload, sig, kid} expected")
     raw = json.dumps({k: resp[k] for k in ("payload", "sig", "kid")}).encode("ascii")
     try:
         opened = keys.open_envelope(raw, trusted)
@@ -285,27 +285,27 @@ def verify_key_list(
         raise KeyListError(reason, e.detail) from e
     message = opened.message
     if message.get("v") != VERSION or message.get("kind") != KIND_KEYS:
-        raise KeyListError("MALFORMED", f"kind {message.get('kind')!r} (v1, « keys » attendu)")
+        raise KeyListError("MALFORMED", f"kind {message.get('kind')!r} (v1, 'keys' expected)")
     at = message.get("at")
     if isinstance(at, bool) or not isinstance(at, int) or at <= 0:
-        raise KeyListError("MALFORMED", "at (ms Unix) requis")
+        raise KeyListError("MALFORMED", "at (Unix ms) required")
     body = message.get("body")
     if not isinstance(body, dict):
-        raise KeyListError("MALFORMED", "body requis")
+        raise KeyListError("MALFORMED", "body required")
     return at, parse_key_entries(body.get("keys")), opened.kid
 
 
 class PlatformKeyring:
-    """``kid → clé publique`` de la plateforme qui signe les commandes.
+    """``kid → public key`` of the platform that signs the commands.
 
-    - Ancre : la clé rendue à l'enrôlement (TOFU, le seul moment où l'agent fait confiance au canal,
-      sous la protection du code à usage unique).
-    - Ensuite, rien n'entre sans **endossement** : ``GET /api/v1/edge/keys`` rend une enveloppe
-      ``kind: keys`` (§3.1) qui doit être signée par une clé déjà approuvée. Un proxy qui déchiffre le
-      TLS ne peut donc plus injecter sa clé.
-    - La liste vérifiée fait référence : un ``kid`` absent est retiré (révocation), y compris l'ancre.
-    - Anti-rejeu : une liste plus ancienne (``at``) que la dernière appliquée est refusée.
-    - État : ``platform-keys.json`` en 0600, lié au device et à l'ancre de son enrôlement.
+    - Anchor: the key returned at enrollment (TOFU, the only moment the agent trusts the channel,
+      under the protection of the single-use code).
+    - Afterwards, nothing gets in without **endorsement**: ``GET /api/v1/edge/keys`` returns a
+      ``kind: keys`` envelope (§3.1) that must be signed by an already approved key. A proxy that decrypts
+      TLS can therefore no longer inject its key.
+    - The verified list is authoritative: an absent ``kid`` is removed (revocation), anchor included.
+    - Anti-replay: a list older (``at``) than the last applied one is refused.
+    - State: ``platform-keys.json`` in 0600, tied to the device and to the anchor of its enrollment.
     """
 
     REFRESH_MIN_S = 300
@@ -315,7 +315,7 @@ class PlatformKeyring:
 
         self.config, self.identity, self.http = config, identity, http
         self.clock = clock or time.time
-        self.at = 0  # ms Unix de la dernière liste appliquée (0 : l'ancre d'enrôlement seule)
+        self.at = 0  # Unix ms of the last applied list (0: the enrollment anchor alone)
         self._trusted: dict[str, TrustedKey] = {
             identity.platform_kid: TrustedKey(
                 keys.load_public_key_pem(identity.platform_public_key),
@@ -327,7 +327,7 @@ class PlatformKeyring:
 
     @property
     def keys(self) -> dict[str, ec.EllipticCurvePublicKey]:
-        """Les clés valides MAINTENANT (``not_after`` non dépassé)."""
+        """The keys valid NOW (``not_after`` not passed)."""
         now = self.clock()
         return {k: t.public for k, t in self._trusted.items() if t.valid(now)}
 
@@ -341,42 +341,42 @@ class PlatformKeyring:
         except FileNotFoundError:
             return
         except OSError as e:
-            log.warning("trousseau de la plateforme illisible", extra={"error": str(e)})
+            log.warning("platform keyring unreadable", extra={"error": str(e)})
             return
         if mode & 0o077:
             log.warning(
-                "trousseau de la plateforme ignoré : droits trop larges, 0600 attendu ; retour à la "
-                "clé d'enrôlement",
+                "platform keyring ignored: permissions too broad, 0600 expected; falling back to the "
+                "enrollment key",
                 extra={"path": str(path), "mode": oct(mode)},
             )
             return
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
-            log.warning("trousseau de la plateforme illisible", extra={"error": str(e)})
+            log.warning("platform keyring unreadable", extra={"error": str(e)})
             return
         if isinstance(data, list):
-            # Format d'avant l'endossement : des clés acceptées sans preuve. Jamais reprises.
+            # Format from before endorsement: keys accepted without proof. Never taken over.
             log.warning(
-                "ancien trousseau non endossé ignoré : retour à la clé d'enrôlement",
+                "old unendorsed keyring ignored: falling back to the enrollment key",
                 extra={"path": str(path)},
             )
             return
         try:
             if not isinstance(data, dict) or data.get("format") != STATE_FORMAT:
-                raise KeyListError("MALFORMED", "format inconnu")
+                raise KeyListError("MALFORMED", "unknown format")
             if (
                 data.get("device_id") != self.identity.device_id
                 or data.get("anchor_kid") != self.identity.platform_kid
             ):
-                raise KeyListError("MALFORMED", "trousseau d'un autre enrôlement")
+                raise KeyListError("MALFORMED", "keyring of another enrollment")
             at = data.get("at")
             if isinstance(at, bool) or not isinstance(at, int) or at < 0:
-                raise KeyListError("MALFORMED", "at invalide")
+                raise KeyListError("MALFORMED", "invalid at")
             trusted = parse_key_entries(data.get("keys"))
         except KeyListError as e:
             log.warning(
-                "trousseau de la plateforme ignoré : retour à la clé d'enrôlement",
+                "platform keyring ignored: falling back to the enrollment key",
                 extra={"reason": e.reason, "detail": e.detail},
             )
             return
@@ -392,11 +392,11 @@ class PlatformKeyring:
         }
         try:
             write_private_json(self._state_file(), state)
-        except OSError as e:  # la mémoire reste à jour ; le disque sera réécrit à la liste suivante
-            log.error("trousseau de la plateforme non écrit", extra={"error": str(e)})
+        except OSError as e:  # memory stays up to date; the disk will be rewritten at the next list
+            log.error("platform keyring not written", extra={"error": str(e)})
 
     def refresh(self) -> bool:
-        """Relit la liste publiée (au plus toutes les 5 min). ``True`` si les clés valides ont changé."""
+        """Rereads the published list (at most every 5 min). ``True`` if the valid keys changed."""
         now = self.clock()
         if self._last_refresh is not None and now - self._last_refresh < self.REFRESH_MIN_S:
             return False
@@ -405,24 +405,24 @@ class PlatformKeyring:
             status, resp = self.http(
                 self.config, "GET", f"{self.identity.api_url}/api/v1/edge/keys", None, 10
             )
-        except Exception as e:  # réseau absent : on garde le trousseau connu
-            log.warning("clés de la plateforme non relues", extra={"error": str(e)})
+        except Exception as e:  # no network: we keep the known keyring
+            log.warning("platform keys not reread", extra={"error": str(e)})
             return False
         if status != 200:
-            log.warning("clés de la plateforme : réponse inattendue", extra={"status": status})
+            log.warning("platform keys: unexpected response", extra={"status": status})
             return False
         before = self.keys
         try:
             at, trusted, signer = verify_key_list(resp, before)
         except KeyListError as e:
             log.warning(
-                "liste des clés de la plateforme refusée : aucune clé ajoutée ni retirée",
+                "list of platform keys refused: no key added or removed",
                 extra={"reason": e.reason, "detail": e.detail},
             )
             return False
         if not any(t.valid(now) for t in trusted.values()):
             log.warning(
-                "liste des clés de la plateforme refusée : aucune clé encore valide",
+                "list of platform keys refused: no key still valid",
                 extra={"reason": "NO_VALID_KEY"},
             )
             return False
@@ -430,10 +430,10 @@ class PlatformKeyring:
             k: (t.pem, t.not_after) for k, t in self._trusted.items()
         }
         if at < self.at:
-            if not same:  # répliques à l'heure décalée : même contenu, rien à dire
+            if not same:  # replicas with offset clocks: same content, nothing to say
                 log.warning(
-                    "liste des clés de la plateforme refusée : plus ancienne que la dernière "
-                    "appliquée (rejeu)",
+                    "list of platform keys refused: older than the last one "
+                    "applied (replay)",
                     extra={"reason": "ROLLBACK", "at": at, "applied_at": self.at},
                 )
             return False
@@ -445,18 +445,18 @@ class PlatformKeyring:
         self._save_state()
         if added or removed:
             log.info(
-                "trousseau de la plateforme mis à jour",
+                "platform keyring updated",
                 extra={"signer": signer, "added": added, "removed": removed, "at": at},
             )
         return self.keys.keys() != before.keys()
 
 
 def write_private_json(path: Path, data: Any) -> None:
-    """Écrit ``data`` en JSON, en 0600, de façon atomique."""
+    """Writes ``data`` as JSON, in 0600, atomically."""
     tmp = path.with_name(path.name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        os.fchmod(f.fileno(), 0o600)  # un .tmp laissé avec d'autres droits garderait les siens
+        os.fchmod(f.fileno(), 0o600)  # a .tmp left with other permissions would keep its own
         json.dump(data, f, indent=2)
         f.flush()
         os.fsync(f.fileno())

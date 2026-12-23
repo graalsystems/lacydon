@@ -21,40 +21,40 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Le droit de CRÉER une ressource de données du locataire — flux, entrepôt, bucket — et de la
- * RATTACHER à un projet ({@code docs/adr/0096-droits-des-ressources-de-donnees.md}).
+ * The permission to CREATE a tenant data resource — stream, warehouse, bucket — and to
+ * ATTACH it to a project ({@code docs/adr/0096-permissions-on-data-resources.md}).
  *
  * <ul>
- *   <li><strong>Instancier une ressource gérée</strong> (flux Kafka/Pulsar déployé, schéma du Trino de
- *       la plateforme, bucket créé sur l'infrastructure) consomme le calcul ou le stockage de la
- *       plateforme : {@code /<r>/create} sur le LOCATAIRE, et rien d'autre ne l'ouvre.</li>
- *   <li><strong>Déclarer une ressource externe</strong> (flux existant, base externe, bucket S3
- *       existant) : {@code /<r>/create} sur le locataire, OU sur le projet que nomme le label
- *       {@link LowCodeCredentials#PROJECT_LABEL} — les rôles de projet le portent.</li>
- *   <li><strong>Rattacher</strong> (poser ou changer ce label, à la création comme à la modification)
- *       exige en plus {@code /project/edit} sur le projet visé — la règle que les buckets et les secrets
- *       appliquaient déjà (revue du 2026-09-30, point 2) ; le retirer n'exige rien de plus.</li>
+ *   <li><strong>Instantiating a managed resource</strong> (deployed Kafka/Pulsar stream, schema of the
+ *       platform's Trino, bucket created on the infrastructure) consumes the platform's compute or
+ *       storage: {@code /<r>/create} on the TENANT, and nothing else opens it.</li>
+ *   <li><strong>Declaring an external resource</strong> (existing stream, external database, existing S3
+ *       bucket): {@code /<r>/create} on the tenant, OR on the project named by the label
+ *       {@link LowCodeCredentials#PROJECT_LABEL} — project roles carry it.</li>
+ *   <li><strong>Attaching</strong> (setting or changing this label, at creation as at modification)
+ *       additionally requires {@code /project/edit} on the targeted project — the rule that buckets and
+ *       secrets already applied (review of 2026-09-30, item 2); removing it requires nothing more.</li>
  * </ul>
  *
- * <p>Le créateur devient propriétaire (rôle Owner sur la ressource) ; lire, utiliser, modifier et
- * supprimer se décident ensuite sur la ressource, par affectation.</p>
+ * <p>The creator becomes owner (Owner role on the resource); reading, using, modifying and
+ * deleting are then decided on the resource, by assignment.</p>
  */
 final class DataResourceRights {
 
     private DataResourceRights() {
     }
 
-    /** Le projet que nomme le label de rattachement, ou {@code null}. */
+    /** The project named by the attachment label, or {@code null}. */
     static String project(Map<String, String> labels) {
         String project = labels == null ? null : labels.get(LowCodeCredentials.PROJECT_LABEL);
         return StringUtils.isBlank(project) ? null : project;
     }
 
     /**
-     * {@code action} si l'appelant peut créer la ressource : {@code createPermission} sur le locataire,
-     * ou — ressource EXTERNE rattachée à un projet — sur ce projet ; et {@code /project/edit} sur le
-     * projet visé quand la ressource y est rattachée. Refus : {@code UNAUTHORIZED} (403), noté au
-     * journal d'audit.
+     * {@code action} if the caller can create the resource: {@code createPermission} on the tenant,
+     * or — EXTERNAL resource attached to a project — on that project; and {@code /project/edit} on the
+     * targeted project when the resource is attached to it. Refusal: {@code UNAUTHORIZED} (403), recorded in the
+     * audit log.
      */
     static <T> Mono<T> doIfCanCreate(RbacService rbac, Tenant tenant, String createPermission, boolean managed,
                                      Map<String, String> labels, Mono<T> action) {
@@ -69,8 +69,8 @@ final class DataResourceRights {
     }
 
     /**
-     * Le rattachement à la modification : poser ou changer le label exige {@code /project/edit} sur le
-     * projet VISÉ ; le retirer ou le garder n'exige rien de plus que le droit sur la ressource.
+     * Attachment on modification: setting or changing the label requires {@code /project/edit} on the
+     * TARGETED project; removing or keeping it requires nothing more than the permission on the resource.
      */
     static <T> Mono<T> doIfCanAttach(RbacService rbac, Tenant tenant, Map<String, String> newLabels,
                                      Map<String, String> oldLabels, Mono<T> action) {

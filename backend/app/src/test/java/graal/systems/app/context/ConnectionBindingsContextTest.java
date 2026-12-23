@@ -26,11 +26,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0109 dans le VRAI contexte : un job LIE des connexions de son projet ({@code options.connection_bindings}).
- * L'écriture refuse une connexion d'un autre projet ou d'un autre locataire, un préfixe hors motif ou réservé (400
- * {@code JOB_INVALID}) et relit la liaison telle quelle ; au lancement, l'IDENTITÉ du job sans {@code /secret/read} sur
- * le secret de la connexion est refusée (400 {@code RUN_CONNECTION_INVALID}) avant tout objet Kubernetes, même lancé par
- * une administratrice du locataire.
+ * ADR 0109 in the REAL context: a job BINDS connections of its project ({@code options.connection_bindings}).
+ * The write rejects a connection of another project or of another tenant, a prefix outside the pattern or reserved (400
+ * {@code JOB_INVALID}) and reads the binding back as is; at launch, the job's IDENTITY without {@code /secret/read} on
+ * the connection secret is refused (400 {@code RUN_CONNECTION_INVALID}) before any Kubernetes object, even when launched
+ * by a tenant administrator.
  */
 class ConnectionBindingsContextTest extends FullContextTest {
 
@@ -39,15 +39,15 @@ class ConnectionBindingsContextTest extends FullContextTest {
 
     private final ObjectMapper json = new ObjectMapper();
     /**
-     * Un locataire JETABLE (comme RunQuotaDefaultContextTest) : les runs que d'autres classes laissent dans le locataire
-     * A épuisent son quota de vCPU, et le refus de quota passerait avant celui de la liaison.
+     * A THROWAWAY tenant (like RunQuotaDefaultContextTest): the runs that other classes leave in tenant
+     * A exhaust its vCPU quota, and the quota refusal would come before that of the binding.
      */
     private final String suffix = UUID.randomUUID().toString().substring(0, 8);
     private final String tenant = "cb-" + this.suffix;
     private final String realm = "cb-realm-" + this.suffix;
-    private final String identity = "cb-identite-" + this.suffix;
-    private final String project = "cb-projet-" + this.suffix;
-    private final String other = "cb-autre-" + this.suffix;
+    private final String identity = "cb-identity-" + this.suffix;
+    private final String project = "cb-project-" + this.suffix;
+    private final String other = "cb-other-" + this.suffix;
     private final String infrastructure = "cb-infra-" + this.suffix;
 
     @BeforeEach
@@ -56,27 +56,27 @@ class ConnectionBindingsContextTest extends FullContextTest {
         String t = "'" + this.tenant + "'";
         FullContext.sql(
                 "insert into s_tenant.tenant(id, type, name, realm, sku, email, description, metadata, created, updated) values "
-                        + "(" + t + ", 'standard', 'Locataire 0109', '" + this.realm + "', 'free', 'cb@graal.test', 'adr 0109', '{}', now(), now())",
+                        + "(" + t + ", 'standard', 'Tenant 0109', '" + this.realm + "', 'free', 'cb@graal.test', 'adr 0109', '{}', now(), now())",
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
                         + "('" + this.tenant + "-admin', " + t + ", 'sub-" + this.tenant + "', 'admin-cb', '***', 'admin-cb@graal.test', false, now(), now())",
-                // Tenant Administrator (CommonRoles.TENANT_ADMINISTRATOR) de SON locataire : elle lance le job.
+                // Tenant Administrator (CommonRoles.TENANT_ADMINISTRATOR) of ITS tenant: she launches the job.
                 "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
                         + "('" + this.tenant + "-ra', " + t + ", '0000-0000-0000-0001', '" + this.tenant + "-admin', 'user', " + t + ", 'tenant', now(), now())",
-                // Un lecteur du projet (CommonRoles.PROJECT_READER) : il lit le job, il ne l'édite pas.
+                // A project reader (CommonRoles.PROJECT_READER): reads the job, does not edit it.
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
-                        + "('" + this.tenant + "-lecteur', " + t + ", 'sub-lecteur-" + this.tenant + "', 'lecteur-cb', '***', 'lecteur-cb@graal.test', false, now(), now())",
+                        + "('" + this.tenant + "-reader', " + t + ", 'sub-reader-" + this.tenant + "', 'reader-cb', '***', 'reader-cb@graal.test', false, now(), now())",
                 "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
-                        + "('" + this.tenant + "-ra-lecteur', " + t + ", '0000-0000-0000-0007', '" + this.tenant + "-lecteur', 'user', '"
+                        + "('" + this.tenant + "-ra-reader', " + t + ", '0000-0000-0000-0007', '" + this.tenant + "-reader', 'user', '"
                         + this.project + "', 'project', now(), now())",
-                // L'identité du job : AUCUNE affectation, donc aucun /secret/read.
+                // The job identity: NO assignment, therefore no /secret/read.
                 "insert into s_iam.identity(id, tenant_id, type, name, description, secret, created, updated, labels, metadata, locked) values "
-                        + "('" + this.identity + "', " + t + ", 'internal', 'runner 0109', 'identite de test', 'secret-de-test', now(), now(), '{}', '{}', false)",
+                        + "('" + this.identity + "', " + t + ", 'internal', 'runner 0109', 'test identity', 'test-secret', now(), now(), '{}', '{}', false)",
                 "insert into s_system.project(id, tenant_id, name, description, scope, created, updated, locked, favorite, badge, owner) values "
-                        + "('" + this.project + "', " + t + ", 'Projet lié', 'adr 0109', 'user', now(), now(), false, false, '#0a0a0a', '" + this.tenant + "-admin'), "
-                        + "('" + this.other + "', " + t + ", 'Autre projet', 'adr 0109', 'user', now(), now(), false, false, '#0a0a0a', '" + this.tenant + "-admin')",
+                        + "('" + this.project + "', " + t + ", 'Linked project', 'adr 0109', 'user', now(), now(), false, false, '#0a0a0a', '" + this.tenant + "-admin'), "
+                        + "('" + this.other + "', " + t + ", 'Other project', 'adr 0109', 'user', now(), now(), false, false, '#0a0a0a', '" + this.tenant + "-admin')",
                 "insert into s_system.instance_type(id, cpus, family, generation, gpus, memory, storage) values "
                         + "('cb-s', 1, 'cb', 1, 0, '2048MB', '10240MB') on conflict do nothing",
-                // Cible « admin » : personne ne la surveille, aucun cluster n'est joint (voir FullContext).
+                // "admin" target: nobody watches it, no cluster is reached (see FullContext).
                 "insert into s_system.infrastructure(id, tenant_id, type, location, country, name, description, target, labels, "
                         + "created, updated, allowed_instance_types, metadata, locked) values "
                         + "('" + this.infrastructure + "', " + t + ", 'private', 'eu-west-3', 'FR', 'Infrastructure 0109', "
@@ -90,7 +90,7 @@ class ConnectionBindingsContextTest extends FullContextTest {
                 "delete from s_system.run where tenant_id = " + t,
                 "delete from s_system.job where tenant_id = " + t,
                 "delete from s_system.data_connection where tenant_id = " + t,
-                "delete from s_system.data_connection where project_id = 'c7-projet-b' and name like 'cb-%'",
+                "delete from s_system.data_connection where project_id = 'c7-project-b' and name like 'cb-%'",
                 "delete from s_system.secret where tenant_id = " + t,
                 "delete from s_system.infrastructure where tenant_id = " + t,
                 "delete from s_system.project where tenant_id = " + t,
@@ -130,9 +130,12 @@ class ConnectionBindingsContextTest extends FullContextTest {
         return body(r).get("id").asString();
     }
 
-    /** Une base du projet, avec un secret lié au projet et à sa destination (créé par l'API, scellé). */
+    /**
+     * A database of the project, with a secret bound to the project and to its destination (created through the
+     *     API, sealed).
+     */
     private String database() {
-        String data = Base64.getEncoder().encodeToString("mot-de-passe-0109".getBytes(StandardCharsets.UTF_8));
+        String data = Base64.getEncoder().encodeToString("password-0109".getBytes(StandardCharsets.UTF_8));
         EntityExchangeResult<String> s = call(HttpMethod.POST, "/secrets", alice(), this.tenant,
                 MediaType.parseMediaType("application/vnd.graal.systems.v1.secret+json"),
                 "{\"name\":\"cb-" + UUID.randomUUID() + "\",\"data\":\"" + data + "\",\"labels\":{\"graal.systems/project\":\""
@@ -153,7 +156,7 @@ class ConnectionBindingsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("écriture : liaison relue telle quelle ; connexion d'un autre projet, d'un autre locataire, préfixe invalide ou réservé → 400 JOB_INVALID")
+    @DisplayName("write: binding read back as is; connection of another project, of another tenant, invalid or reserved prefix → 400 JOB_INVALID")
     void writeRules() {
         String base = database();
         EntityExchangeResult<String> created = createJob("[" + binding(base, "destination", "DESTINATION__POSTGRES") + "]");
@@ -164,8 +167,8 @@ class ConnectionBindingsContextTest extends FullContextTest {
         assertThat(bound.get(0).get("connection_id").asString()).isEqualTo(base);
         assertThat(bound.get(0).get("role").asString()).isEqualTo("destination");
         assertThat(bound.get(0).get("prefix").asString()).isEqualTo("DESTINATION__POSTGRES");
-        assertThat(stored.path("connections").isEmpty()).as("une liaison ne réécrit pas options.connections").isTrue();
-        // Sans liaison, le champ n'apparaît pas (NON_EMPTY : la réponse d'avant, octet pour octet).
+        assertThat(stored.path("connections").isEmpty()).as("a binding does not rewrite options.connections").isTrue();
+        // Without a binding, the field does not appear (NON_EMPTY: the previous response, byte for byte).
         EntityExchangeResult<String> unbound = createJob("[]");
         assertThat(unbound.getStatus().value()).as(unbound.getResponseBody()).isIn(200, 201);
         assertThat(body(call(HttpMethod.GET, "/jobs/" + body(unbound).get("id").asString(), alice(), this.tenant, JOB, null))
@@ -173,37 +176,37 @@ class ConnectionBindingsContextTest extends FullContextTest {
 
         String elsewhere = connection(this.other, alice(), this.tenant,
                 "{\"name\":\"cb-api\",\"type\":\"http\",\"base_url\":\"https://api.example.com\",\"auth_type\":\"none\"}");
-        String foreign = connection("c7-projet-b", bob(), FullContext.TENANT_B,
+        String foreign = connection("c7-project-b", bob(), FullContext.TENANT_B,
                 "{\"name\":\"cb-api-b\",\"type\":\"http\",\"base_url\":\"https://api.example.com\",\"auth_type\":\"none\"}");
         for (String refused : new String[]{binding(elsewhere, "source", "API"), binding(foreign, "source", "API"),
-                binding(base, "source", "minuscule"), binding(base, "source", "AWS"), binding(base, "lecture", "PG"),
-                binding(base, "source", "PG") + "," + binding(base, "destination", "PG_COPIE")}) {
+                binding(base, "source", "minuscule"), binding(base, "source", "AWS"), binding(base, "read", "PG"),
+                binding(base, "source", "PG") + "," + binding(base, "destination", "PG_COPY")}) {
             EntityExchangeResult<String> r = createJob("[" + refused + "]");
             assertThat(r.getStatus().value()).as(refused + " → " + r.getResponseBody()).isEqualTo(400);
             assertThat(code(r)).as(r.getResponseBody()).isEqualTo("JOB_INVALID");
             assertThat(r.getResponseBody()).contains("connection_bindings");
         }
         assertThat(FullContext.queryString("select count(*)::text from s_system.job where project_id = '" + this.project + "'"))
-                .as("seuls les deux jobs valides sont écrits").isEqualTo("2");
+                .as("only the two valid jobs are written").isEqualTo("2");
     }
 
     @Test
-    @DisplayName("PATCH par un lecteur du projet : 403 du droit d'éditer AVANT toute lecture des connexions liées (pas 400 JOB_INVALID)")
+    @DisplayName("PATCH by a project reader: 403 for the edit permission BEFORE any read of the bound connections (not 400 JOB_INVALID)")
     void bindingsAreReadAfterTheEditRight() {
         EntityExchangeResult<String> created = createJob("[]");
         assertThat(created.getStatus().value()).as(created.getResponseBody()).isIn(200, 201);
         String job = body(created).get("id").asString();
         String elsewhere = connection(this.other, alice(), this.tenant,
                 "{\"name\":\"cb-api\",\"type\":\"http\",\"base_url\":\"https://api.example.com\",\"auth_type\":\"none\"}");
-        String reader = FullContext.userToken(this.realm, "sub-lecteur-" + this.tenant);
+        String reader = FullContext.userToken(this.realm, "sub-reader-" + this.tenant);
         assertThat(call(HttpMethod.GET, "/jobs/" + job, reader, this.tenant, JOB, null).getStatus().value())
-                .as("le lecteur lit le job").isEqualTo(200);
+                .as("the reader reads the job").isEqualTo(200);
         String patch = "[{\"op\":\"add\",\"path\":\"/options/connection_bindings\",\"value\":[" + binding(elsewhere, "source", "API") + "]}]";
         EntityExchangeResult<String> r = call(HttpMethod.PATCH, "/jobs/" + job, reader, this.tenant,
                 MediaType.parseMediaType("application/json-patch+json"), patch);
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(403);
         assertThat(r.getResponseBody()).doesNotContain("connection_bindings").doesNotContain(elsewhere);
-        // Le même PATCH par l'administratrice : c'est bien la liaison qui est refusée, après le droit.
+        // The same PATCH by the administrator: it is indeed the binding that is refused, after the permission.
         EntityExchangeResult<String> admin = call(HttpMethod.PATCH, "/jobs/" + job, alice(), this.tenant,
                 MediaType.parseMediaType("application/json-patch+json"), patch);
         assertThat(admin.getStatus().value()).as(admin.getResponseBody()).isEqualTo(400);
@@ -211,7 +214,7 @@ class ConnectionBindingsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("lancement : l'identité du job n'a pas /secret/read sur le secret de la connexion → 400 RUN_CONNECTION_INVALID, même lancé par l'administratrice")
+    @DisplayName("launch: the job's identity has no /secret/read on the connection's secret → 400 RUN_CONNECTION_INVALID, even when launched by the administrator")
     void launchIsDecidedByTheIdentityOfTheJob() {
         String base = database();
         EntityExchangeResult<String> created = createJob("[" + binding(base, "source", "SOURCE_PG") + "]");
@@ -223,6 +226,6 @@ class ConnectionBindingsContextTest extends FullContextTest {
         assertThat(run.getStatus().value()).as(run.getResponseBody()).isEqualTo(400);
         assertThat(code(run)).as(run.getResponseBody()).isEqualTo("RUN_CONNECTION_INVALID");
         assertThat(run.getResponseBody()).contains("connection_bindings[0]").contains("/secret/read").contains(this.identity)
-                .doesNotContain("mot-de-passe-0109");
+                .doesNotContain("password-0109");
     }
 }

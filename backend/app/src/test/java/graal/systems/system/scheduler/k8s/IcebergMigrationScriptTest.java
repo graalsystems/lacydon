@@ -25,13 +25,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Le script de conversion Hive → Iceberg (ADR 0105, lot H4) EXÉCUTÉ par python3 contre un faux {@code pyspark} qui
- * enregistre ce qu'on lui demande : le SQL des procédures Iceberg, les écritures {@code writeTo}, les partitions — sans
- * Spark (l'image n'est pas lancée ici). Le plan est revalidé par le script : un identifiant hors forme ne produit rien.
+ * The Hive → Iceberg conversion script (ADR 0105, lot H4) EXECUTED by python3 against a fake {@code pyspark} that
+ * records what it is asked: the SQL of the Iceberg procedures, the {@code writeTo} writes, the partitions — without
+ * Spark (the image is not started here). The plan is revalidated by the script: a malformed identifier produces nothing.
  */
 class IcebergMigrationScriptTest {
 
-    /** Un faux pyspark : chaque appel est une ligne de calls.log ; une table nommée « casse » lève. */
+    /** A fake pyspark: each call is a line in calls.log; a table named "broken" raises. */
     private static final String FAKE_PYSPARK = """
             import os
             LOG = os.environ["GRAAL_FAKE_LOG"]
@@ -54,16 +54,16 @@ class IcebergMigrationScriptTest {
             class Catalog:
                 def listColumns(self, name):
                     log("listColumns", name)
-                    return [Column("id", False), Column("jour", True)]
+                    return [Column("id", False), Column("day", True)]
                 def tableExists(self, name): log("tableExists", name); return False
             class Spark:
                 catalog = Catalog()
                 def sql(self, statement):
                     log("sql", statement)
-                    if "casse" in statement: raise RuntimeError("table absente du métastore")
+                    if "broken" in statement: raise RuntimeError("table missing from the metastore")
                 def table(self, name):
                     log("table", name)
-                    if "casse" in name: raise RuntimeError("table absente du métastore")
+                    if "broken" in name: raise RuntimeError("table missing from the metastore")
                     return Frame(name)
             class Builder:
                 def getOrCreate(self): return Spark()
@@ -109,47 +109,47 @@ class IcebergMigrationScriptTest {
     }
 
     @Test
-    @DisplayName("copy : chaque table réécrite dans graal.<namespace du locataire>, partitions de la table Hive gardées ; une table en échec n'arrête pas les autres")
+    @DisplayName("copy: each table rewritten in graal.<tenant namespace>, partitions of the Hive table kept; a failing table does not stop the others")
     void copy() throws Exception {
         assumeTrue(python(), "python3 absent");
-        Result r = run("{\"action\":\"copy\",\"tables\":[\"ventes.commandes\",\"ventes.casse\"]}", "t_energie_demo");
+        Result r = run("{\"action\":\"copy\",\"tables\":[\"ventes.orders\",\"ventes.broken\"]}", "t_energie_demo");
         assertThat(r.code()).as(r.stdout()).isEqualTo(1);
         assertThat(r.calls()).contains("sql CREATE NAMESPACE IF NOT EXISTS graal.`t_energie_demo`",
-                "table spark_catalog.`ventes`.`commandes`",
-                "listColumns spark_catalog.`ventes`.`commandes`",
-                "createOrReplace graal.`t_energie_demo`.`commandes` partitions=jour");
-        assertThat(r.stdout()).contains("GRAAL_RUN_REPORT").contains("\"rows_affected\": 42").contains("table absente du métastore")
+                "table spark_catalog.`ventes`.`orders`",
+                "listColumns spark_catalog.`ventes`.`orders`",
+                "createOrReplace graal.`t_energie_demo`.`orders` partitions=day");
+        assertThat(r.stdout()).contains("GRAAL_RUN_REPORT").contains("\"rows_affected\": 42").contains("table missing from the metastore")
                 .contains("GRAAL_RUN_RESULTS {\"action\": \"copy\", \"namespace\": \"t_energie_demo\", \"converted\": 1, \"failed\": 1}");
     }
 
     @Test
-    @DisplayName("snapshot, add_files, migrate : les procédures Iceberg, la table cible créée vide pour add_files")
+    @DisplayName("snapshot, add_files, migrate: the Iceberg procedures, the target table created empty for add_files")
     void procedures() throws Exception {
         assumeTrue(python(), "python3 absent");
-        // Hors `migrate`, le catalogue graal du run (GRAAL_ICEBERG_NS) est exigé depuis c3daa48b7, et c'est le SEUL namespace :
-        // un `namespace` dans le plan (champ target_namespace retiré le 2026-11-05) est ignoré.
-        assertThat(run("{\"action\":\"snapshot\",\"namespace\":\"lac\",\"tables\":[\"ventes.commandes\"]}", "t_energie_demo").calls())
-                // Noms qualifiés : la procédure résout les deux contre le catalogue COURANT (graal) — sans `spark_catalog.`,
-                // « Cannot snapshot a table that isn't in the session catalog », mesuré le 2026-11-07 sur un vrai métastore.
-                .contains("sql CALL graal.system.snapshot(source_table => 'spark_catalog.ventes.commandes', table => 'graal.t_energie_demo.commandes')")
+        // Outside `migrate`, the run's graal catalog (GRAAL_ICEBERG_NS) is required since c3daa48b7, and it is the ONLY
+        // namespace: a `namespace` in the plan (field target_namespace removed on 2026-11-05) is ignored.
+        assertThat(run("{\"action\":\"snapshot\",\"namespace\":\"lac\",\"tables\":[\"ventes.orders\"]}", "t_energie_demo").calls())
+                // Qualified names: the procedure resolves both against the CURRENT catalog (graal) — without `spark_catalog.`,
+                // "Cannot snapshot a table that isn't in the session catalog", measured on 2026-11-07 on a real metastore.
+                .contains("sql CALL graal.system.snapshot(source_table => 'spark_catalog.ventes.orders', table => 'graal.t_energie_demo.orders')")
                 .noneMatch(call -> call.contains("lac"));
-        assertThat(run("{\"action\":\"add_files\",\"tables\":[\"ventes.commandes\"]}", "t_energie_demo").calls())
-                .contains("create graal.`t_energie_demo`.`commandes` partitions=jour",
-                        "sql CALL graal.system.add_files(table => 't_energie_demo.commandes', source_table => 'ventes.commandes')");
-        Result migrate = run("{\"action\":\"migrate\",\"tables\":[\"ventes.commandes\"]}", null);
-        assertThat(migrate.calls()).containsExactly("sql CALL spark_catalog.system.migrate('ventes.commandes')");
+        assertThat(run("{\"action\":\"add_files\",\"tables\":[\"ventes.orders\"]}", "t_energie_demo").calls())
+                .contains("create graal.`t_energie_demo`.`orders` partitions=day",
+                        "sql CALL graal.system.add_files(table => 't_energie_demo.orders', source_table => 'ventes.orders')");
+        Result migrate = run("{\"action\":\"migrate\",\"tables\":[\"ventes.orders\"]}", null);
+        assertThat(migrate.calls()).containsExactly("sql CALL spark_catalog.system.migrate('ventes.orders')");
         assertThat(migrate.code()).isZero();
     }
 
     @Test
-    @DisplayName("revalidation : identifiant hors forme, action inconnue, catalogue du locataire absent → code 2, aucun appel à Spark")
+    @DisplayName("revalidation: ill-formed identifier, unknown action, tenant catalog absent → code 2, no call to Spark")
     void refusals() throws Exception {
         assumeTrue(python(), "python3 absent");
         for (String plan : new String[]{
                 "{\"action\":\"copy\",\"tables\":[\"ventes.x`; DROP TABLE y; --\"]}",
-                "{\"action\":\"drop\",\"tables\":[\"ventes.commandes\"]}",
-                "{\"action\":\"copy\",\"tables\":[\"ventes.commandes\"]}",
-                "{\"action\":\"copy\",\"namespace\":\"lac\",\"tables\":[\"ventes.commandes\"]}"}) {
+                "{\"action\":\"drop\",\"tables\":[\"ventes.orders\"]}",
+                "{\"action\":\"copy\",\"tables\":[\"ventes.orders\"]}",
+                "{\"action\":\"copy\",\"namespace\":\"lac\",\"tables\":[\"ventes.orders\"]}"}) {
             Result r = run(plan, null);
             assertThat(r.code()).as(plan).isEqualTo(2);
             assertThat(r.calls()).as(plan).isEmpty();

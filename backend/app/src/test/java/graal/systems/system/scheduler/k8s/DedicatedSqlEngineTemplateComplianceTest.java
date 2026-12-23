@@ -46,7 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DedicatedSqlEngineTemplateComplianceTest {
 
     static final String DW_ID = "5c4d3e2f-1a0b-4c9d-8e7f-6a5b4c3d2e1f";
-    static final String NAMESPACE = "equipe-data";
+    static final String NAMESPACE = "team-data";
     static final String TRINO_IMAGE = "registry.example.com/graal-runtime/trino:feb0d76c4371fd612afe52edffdaf33c3107efeb"
             + "@sha256:a9e76033629e7013c9d03f0385fbe3ef13a263801c7b7343eaa27833a6c59715";
     static final String STARBURST_IMAGE = "registry.example.com/starburst-proxy/starburstdata/starburst-enterprise:476-e.1";
@@ -54,7 +54,7 @@ class DedicatedSqlEngineTemplateComplianceTest {
     private final FreemarkerRenderer renderer = new FreemarkerRenderer(Optional.empty());
 
     /** The content of the made-up licence of the tests (never a real one in git). */
-    static final String LICENCE = String.join("-", "licence", "factice", "du", "test");
+    static final String LICENCE = String.join("-", "licence", "dummy", "of", "test");
 
     /** A licence file of the operator, made up for the test. */
     static String licenceFile() {
@@ -70,8 +70,8 @@ class DedicatedSqlEngineTemplateComplianceTest {
 
     /** The robot of the private proxy project, made up for the tests (composed at run time: nothing secret-like in git). */
     static final String PULL_USER = String.join("$", "robot", "graal-starburst-puller");
-    static final String PULL_PASSWORD = String.join("-", "jeton", "factice", "du", "test");
-    /** DP-1 (2026-11-12) : les réglages que le code portait en dur, posés explicitement par les tests. */
+    static final String PULL_PASSWORD = String.join("-", "token", "dummy", "of", "test");
+    /** DP-1 (2026-11-12): the settings the code used to hard-code, set explicitly by the tests. */
     static final String REGISTRIES = "registry.example.com/";
     static final String STARBURST_PULL_PREFIX = "registry.example.com/starburst-proxy/";
 
@@ -94,7 +94,7 @@ class DedicatedSqlEngineTemplateComplianceTest {
     static DataWarehouse dataWarehouse(String engine) {
         DataWarehouse dw = new DataWarehouse();
         dw.setId(DW_ID);
-        dw.setName("entrepot-sql");
+        dw.setName("warehouse-sql");
         dw.setType("managed");
         dw.setInfrastructureId("infra-1");
         ManagedDataWarehouseOptions options;
@@ -135,7 +135,7 @@ class DedicatedSqlEngineTemplateComplianceTest {
         return this.renderer.renderFromTemplateAsString(template, model(engine, role));
     }
 
-    @ParameterizedTest(name = "{0} {1} : PSA restricted, image Harbor, zéro réplique, aucun jeton, aucun Secret littéral")
+    @ParameterizedTest(name = "{0} {1}: PSA restricted, Harbor image, zero replicas, no token, no literal Secret")
     @CsvSource({"trino,coordinator", "trino,worker", "starburst,coordinator", "starburst,worker"})
     @SuppressWarnings("unchecked")
     void theDeploymentIsRestricted(String engine, String role) {
@@ -199,7 +199,7 @@ class DedicatedSqlEngineTemplateComplianceTest {
         assertThat(volumesText.contains("password.db")).isEqualTo("coordinator".equals(role));
     }
 
-    @ParameterizedTest(name = "{0} : HTTPS + mot de passe pour les clients, HTTP refusé, un compte en lecture seule, un catalogue")
+    @ParameterizedTest(name = "{0}: HTTPS + password for clients, HTTP refused, a read-only account, one catalog")
     @ValueSource(strings = {"trino", "starburst"})
     void theConfigurationAuthenticatesOnHttpsWithTheReadOnlyAccountOnly(String engine) throws Exception {
         Map<String, Object> config = load(render("dwh.configmap.yaml.ftl", engine, "coordinator"));
@@ -249,7 +249,7 @@ class DedicatedSqlEngineTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("Service ClusterIP : HTTPS 8443 et HTTP 8080 vers le seul coordinateur ; aucun Ingress")
+    @DisplayName("ClusterIP Service: HTTPS 8443 and HTTP 8080 to the coordinator only; no Ingress")
     @SuppressWarnings("unchecked")
     void theServiceIsClusterIpOnTheCoordinator() {
         Map<String, Object> service = load(render("dwh.service.yaml.ftl", "trino", "coordinator"));
@@ -261,7 +261,7 @@ class DedicatedSqlEngineTemplateComplianceTest {
         assertThat(getClass().getClassLoader().getResource("templates/dwh.ingress.yaml.ftl")).as("plus d'Ingress").isNull();
     }
 
-    /** Le modèle d'un trino dédié qui lit le métastore kerbérisé d'un projet et son HDFS (ADR 0106, lot H2c). */
+    /** The model of a dedicated trino that reads a project's kerberized metastore and its HDFS (ADR 0106, lot H2c). */
     static Map<String, Object> hiveModel(String role) {
         Map<String, Object> root = model("trino", role);
         graal.systems.system.DataConnection metastore = new graal.systems.system.DataConnection();
@@ -279,7 +279,7 @@ class DedicatedSqlEngineTemplateComplianceTest {
         hdfs.setKerberosKdcs(List.of("kdc.lac.internal"));
         hdfs.setSecretId("keytab");
         Map<String, String> secret = new java.util.LinkedHashMap<>();
-        // destinations en littéraux IP : la résolution du déploiement ne dépend pas du DNS du poste
+        // destinations as IP literals: deployment resolution does not depend on the workstation's DNS
         KubernetesManagedSqlEngineSchedulerAdapter.withHiveCatalog(root, secret, new DedicatedHiveCatalogs.Resolved(
                 DedicatedHiveCatalogs.model(metastore, hdfs), "S0VZVEFC", new java.util.LinkedHashSet<>(List.of("192.0.2.10:9083", "192.0.2.11:88"))));
         assertThat(secret).containsEntry("krb5.keytab", "S0VZVEFC");
@@ -287,7 +287,7 @@ class DedicatedSqlEngineTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("catalogue hive (ADR 0106, H2c) : lecture seule, Kerberos du métastore et de HDFS, keytab hors ConfigMap, sur tous les nœuds, egress /32")
+    @DisplayName("hive catalog (ADR 0106, H2c): read-only, metastore and HDFS Kerberos, keytab outside the ConfigMap, on all nodes, egress /32")
     @SuppressWarnings("unchecked")
     void theHiveCatalogIsReadOnlyAndKerberized() {
         String config = this.renderer.renderFromTemplateAsString("dwh.configmap.yaml.ftl", hiveModel("coordinator"));
@@ -317,7 +317,7 @@ class DedicatedSqlEngineTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("NetworkPolicy : 8443 depuis graal-api, les runs du locataire, ses pods membres ; 8080 depuis le moteur seul ; sortie DNS + le moteur")
+    @DisplayName("NetworkPolicy: 8443 from graal-api, the tenant's runs, its member pods; 8080 from the engine only; egress DNS + the engine")
     @SuppressWarnings("unchecked")
     void theNetworkPolicyIsMinimal() {
         Map<String, Object> policy = load(render("dwh.network-policies.yaml.ftl", "trino", "coordinator"));
@@ -349,7 +349,7 @@ class DedicatedSqlEngineTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("aucun gabarit ne rend de Secret, de ServiceAccount ni d'Ingress ; aucun ne vise graal-run")
+    @DisplayName("no template renders a Secret, a ServiceAccount or an Ingress; none targets graal-run")
     void noTemplateRendersASecretNorTargetsTheRunNamespace() {
         for (String template : List.of("dwh.deployment.yaml.ftl", "dwh.configmap.yaml.ftl", "dwh.service.yaml.ftl", "dwh.network-policies.yaml.ftl")) {
             Map<String, Object> object = load(render(template, "starburst", "coordinator"));
@@ -359,13 +359,13 @@ class DedicatedSqlEngineTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("Starburst : 501 par défaut (image vide, licence vide), image hors Harbor, licence absente ; ouvert avec les trois conditions")
+    @DisplayName("Starburst: 501 by default (empty image, empty license), image outside Harbor, license absent; open with the three conditions")
     void starburstNeedsItsThreeConditions(@TempDir Path dir) throws Exception {
         assertThat(adapter("", "").starburstUnavailable()).contains("graal.datawarehouse.starburst.image");
         assertThat(adapter("docker.io/starburstdata/starburst-enterprise:476-e.1", licenceFile()).starburstUnavailable()).contains("is not an image of");
         assertThat(adapter(STARBURST_IMAGE, "").starburstUnavailable()).contains("licence-file");
         assertThat(adapter(STARBURST_IMAGE, dir.resolve("absent.license").toString()).starburstUnavailable()).contains("missing");
-        Path empty = Files.createFile(dir.resolve("vide.license"));
+        Path empty = Files.createFile(dir.resolve("empty.license"));
         assertThat(adapter(STARBURST_IMAGE, empty.toString()).starburstUnavailable()).contains("empty");
         assertThat(adapter(STARBURST_IMAGE, licenceFile()).starburstUnavailable()).isNull();
         // The private proxy project of Starburst without the platform's pull credential: 501, named (like the GPU images).
@@ -376,18 +376,18 @@ class DedicatedSqlEngineTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("Starburst (revue de #466) : seul un compte de pull de la liste blanche passe, jamais celui des images GPU ; ni le mot de passe dans le motif ni dans toString")
+    @DisplayName("Starburst (review of #466): only a pull account on the allowlist passes, never that of the GPU images; the password neither in the reason nor in toString")
     void onlyThePullRobotIsAdmitted() {
         NamespaceUtils namespaces = new NamespaceUtils();
         namespaces.setRunNamespace("graal-run");
         java.util.function.BiFunction<String, String, KubernetesManagedSqlEngineSchedulerAdapter> with = (user, runtimeUser) ->
                 new KubernetesManagedSqlEngineSchedulerAdapter(null, new FreemarkerRenderer(Optional.empty()), null, null, namespaces,
                         RunNetworkPolicies.defaults(), TRINO_IMAGE, "483", 4, STARBURST_IMAGE, licenceFile(), user, PULL_PASSWORD,
-                        KubernetesManagedSqlEngineSchedulerAdapter.STARBURST_PULL_ROBOT + ", " + String.join("$", "robot", "autre-puller"), runtimeUser,
+                        KubernetesManagedSqlEngineSchedulerAdapter.STARBURST_PULL_ROBOT + ", " + String.join("$", "robot", "other-puller"), runtimeUser,
                         REGISTRIES, STARBURST_PULL_PREFIX);
         // The default robot and an account added to the allow-list: open.
         assertThat(with.apply(PULL_USER, "").starburstUnavailable()).isNull();
-        assertThat(with.apply(String.join("$", "robot", "autre-puller"), "").starburstUnavailable()).isNull();
+        assertThat(with.apply(String.join("$", "robot", "other-puller"), "").starburstUnavailable()).isNull();
         // A personal or push account: 501, named, without the password.
         String refused = with.apply("vincent", "").starburstUnavailable();
         assertThat(refused).contains("allowed-usernames").doesNotContain(PULL_PASSWORD);

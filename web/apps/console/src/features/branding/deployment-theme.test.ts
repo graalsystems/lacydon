@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ResolvedTheme } from '@graalsystems/theme';
-// Le thème d'exemple « acme » du design system, tel que `graal-theme folder` écrit `theme.resolved.json`
-// (chemins de fichiers `/<fichier>`).
+// The design system's "acme" example theme, as `graal-theme folder` writes `theme.resolved.json`
+// (file paths `/<file>`).
 import acmeRaw from '@graalsystems/themes/example/folder/theme.resolved.json?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRuntimeEnv } from '@/lib/env';
@@ -27,8 +27,8 @@ const BLACK = `#${'000000'}`;
 const TEAL = `#${'0F766E'}`;
 
 /**
- * jsdom ne charge pas les feuilles de style : ce que ferait le navigateur est joué ici. `outcome`
- * « load » ou « error » répond à la feuille du thème ; « never » ne répond jamais (réseau muet).
+ * jsdom does not load stylesheets: what the browser would do is played here. `outcome`
+ * "load" or "error" answers the theme sheet; "never" never answers (silent network).
  */
 function stylesheetOutcome(outcome: 'load' | 'error' | 'never') {
   const observer = new MutationObserver((records) => {
@@ -58,7 +58,7 @@ function reset() {
   resetRuntimeEnv();
 }
 
-describe('thème de déploiement (GRAAL_THEME_URL)', () => {
+describe('deployment theme (GRAAL_THEME_URL)', () => {
   let stop = () => undefined as void;
   beforeEach(reset);
   afterEach(() => {
@@ -66,7 +66,7 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
     vi.restoreAllMocks();
   });
 
-  it('un thème résolu et valide est appliqué avant le rendu : feuille, data-theme, titre, favicon, logo', async () => {
+  it('a resolved and valid theme is applied before rendering: stylesheet, data-theme, title, favicon, logo', async () => {
     stop = stylesheetOutcome('load');
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(acme()));
     const theme = await prefetchDeploymentTheme();
@@ -79,14 +79,14 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
     expect(link.rel).toBe('stylesheet');
     expect(link.getAttribute('href')).toBe(`${window.location.origin}/theme/theme.css`);
     expect(document.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe('/theme/favicon.svg');
-    // Les chemins `/<fichier>` du thème sont ramenés sous l'URL du dossier.
-    // Le logo suit le mode : celui du sombre sur le sombre, celui du clair sur le clair.
+    // The theme's `/<file>` paths are brought under the folder's URL.
+    // The logo follows the mode: the dark one on dark, the light one on light.
     expect(deploymentLogo('dark')).toBe('/theme/acme-logo-dark.svg');
     expect(deploymentLogo('light')).toBe('/theme/acme-logo.svg');
     expect(deploymentBrand('dark')).toEqual({ logoUrl: '/theme/acme-logo-dark.svg' });
   });
 
-  it('les fichiers se rebasent sur l’URL du dossier, même quand elle a un préfixe et un `/` final', async () => {
+  it('files are rebased on the folder URL, even when it has a prefix and a trailing `/`', async () => {
     stop = stylesheetOutcome('load');
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(acme()));
     await prefetchDeploymentTheme('/console/theme/');
@@ -99,12 +99,12 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
     );
   });
 
-  it('un chemin de fichier qui n’est pas un simple nom (hôte, sous-dossier, point) est écarté sans refuser le thème', async () => {
+  it('a file path that is not a plain name (host, subfolder, dot) is discarded without refusing the theme', async () => {
     stop = stylesheetOutcome('load');
     const hostile = acme();
-    // Ces trois chemins passent le schéma de @graalsystems/theme : seule la console les arrête.
+    // These three paths pass the @graalsystems/theme schema: only the console stops them.
     hostile.logo = '//evil.example/logo.svg';
-    hostile.logo_dark = '/api/v1/brand/autre/logo.svg';
+    hostile.logo_dark = '/api/v1/brand/other/logo.svg';
     hostile.favicon = '/.';
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(hostile));
     const theme = await prefetchDeploymentTheme();
@@ -116,7 +116,7 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
     expect(deploymentBrand('dark')).toEqual({ brandName: 'Acme Data' });
   });
 
-  it('sans logo, la marque du déploiement est le nom du produit', async () => {
+  it('without a logo, the deployment branding is the product name', async () => {
     stop = stylesheetOutcome('load');
     const bare = acme();
     delete bare.logo;
@@ -126,20 +126,20 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
     expect(deploymentBrand('dark')).toEqual({ brandName: 'Acme Data' });
   });
 
-  it('applyStoredTheme garde le thème du déploiement et prend son mode par défaut quand rien n’est mémorisé', async () => {
+  it('applyStoredTheme keeps the deployment theme and takes its default mode when nothing is remembered', async () => {
     stop = stylesheetOutcome('load');
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(acme()));
     await prefetchDeploymentTheme();
     expect(applyStoredTheme()).toMatchObject({ mode: 'light', preference: 'light' });
     expect(document.documentElement.dataset['theme']).toBe('acme');
     expect(document.documentElement.dataset['mode']).toBe('light');
-    // Le choix mémorisé de l'utilisateur reste maître du mode.
+    // The user's remembered choice stays in charge of the mode.
     localStorage.setItem('graal.theme', JSON.stringify({ theme: 'graal-night', mode: 'dark' }));
     expect(applyStoredTheme()).toMatchObject({ mode: 'dark' });
     expect(document.documentElement.dataset['theme']).toBe('acme');
   });
 
-  it('la couleur principale du locataire s’applique par-dessus, et le titre du déploiement reste le repli', async () => {
+  it('the tenant’s primary color applies on top, and the deployment title stays the fallback', async () => {
     stop = stylesheetOutcome('load');
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(acme()));
     await prefetchDeploymentTheme();
@@ -152,7 +152,7 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
     expect(document.title).toBe('Acme Data');
   });
 
-  describe('refus : la console garde son thème d’origine et rien n’est posé', () => {
+  describe('refusals: the console keeps its original theme and nothing is set', () => {
     const untouched = () => {
       expect(deploymentTheme()).toBeUndefined();
       expect(document.getElementById(DEPLOYMENT_THEME_LINK_ID)).toBeNull();
@@ -161,7 +161,7 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
       expect(document.querySelector('link[rel="icon"]')).toBeNull();
     };
 
-    it('un thème invalide au schéma (couleur qui n’en est pas une) est refusé', async () => {
+    it('a theme invalid against the schema (a color that is not one) is refused', async () => {
       stop = stylesheetOutcome('load');
       const invalid = acme();
       invalid.tokens.dark['primary'] = 'rouge';
@@ -170,17 +170,17 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
       untouched();
     });
 
-    it('un thème qui passe le schéma mais casse le budget de contraste est refusé', async () => {
+    it('a theme that passes the schema but breaks the contrast budget is refused', async () => {
       stop = stylesheetOutcome('load');
       const unreadable = acme();
-      // Texte d'accent noir sur le fond sombre : le budget de @graalsystems/theme le refuse.
+      // Black accent text on the dark background: the @graalsystems/theme budget rejects it.
       unreadable.tokens.dark['primary-text'] = BLACK;
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(unreadable));
       await expect(prefetchDeploymentTheme()).resolves.toBeUndefined();
       untouched();
     });
 
-    it('un chemin de fichier avec `..` ne passe pas la validation : le thème est refusé', async () => {
+    it('a file path with `..` does not pass validation: the theme is refused', async () => {
       stop = stylesheetOutcome('load');
       const traversal = acme();
       traversal.logo = '/../logo.svg';
@@ -189,28 +189,28 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
       untouched();
     });
 
-    it('un theme.resolved.json absent (404), du HTML (repli SPA) ou un thème qui n’est pas un objet laissent le défaut', async () => {
+    it('a missing theme.resolved.json (404), HTML (SPA fallback) or a theme that is not an object leave the default', async () => {
       stop = stylesheetOutcome('load');
       const fetchMock = vi.spyOn(globalThis, 'fetch');
       fetchMock.mockResolvedValueOnce(new Response('', { status: 404 }));
       await expect(prefetchDeploymentTheme()).resolves.toBeUndefined();
       fetchMock.mockResolvedValueOnce(new Response('<!doctype html><title>graal</title>', { status: 200 }));
       await expect(prefetchDeploymentTheme()).resolves.toBeUndefined();
-      fetchMock.mockResolvedValueOnce(json(['pas', 'un', 'thème']));
+      fetchMock.mockResolvedValueOnce(json(['not', 'a', 'theme']));
       await expect(prefetchDeploymentTheme()).resolves.toBeUndefined();
       fetchMock.mockRejectedValueOnce(new TypeError('réseau'));
       await expect(prefetchDeploymentTheme()).resolves.toBeUndefined();
       untouched();
     });
 
-    it('une feuille theme.css qui ne charge pas fait refuser le thème, sa balise est retirée', async () => {
+    it('a theme.css stylesheet that does not load gets the theme refused, its tag is removed', async () => {
       stop = stylesheetOutcome('error');
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(acme()));
       await expect(prefetchDeploymentTheme()).resolves.toBeUndefined();
       untouched();
     });
 
-    it('une URL d’une autre origine ou vide ne déclenche aucune requête', async () => {
+    it('a URL from another origin or an empty one triggers no request', async () => {
       const fetchMock = vi.spyOn(globalThis, 'fetch');
       await expect(prefetchDeploymentTheme('https://cdn.example.org/theme')).resolves.toBeUndefined();
       await expect(prefetchDeploymentTheme('')).resolves.toBeUndefined();
@@ -219,8 +219,8 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
     });
   });
 
-  describe('délai borné : un dossier muet ne retient pas la page', () => {
-    it('theme.resolved.json qui ne répond pas : repli au plus timeoutMs', async () => {
+  describe('bounded delay: a silent folder does not hold up the page', () => {
+    it('theme.resolved.json that does not answer: fallback after at most timeoutMs', async () => {
       vi.spyOn(globalThis, 'fetch').mockImplementation(
         (_url, init) =>
           new Promise((_resolve, reject) => {
@@ -232,7 +232,7 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
       expect(document.documentElement.dataset['theme']).toBeUndefined();
     });
 
-    it('theme.css qui ne répond jamais : repli au bout du même délai, thème non appliqué', async () => {
+    it('theme.css that never answers: fallback after the same delay, theme not applied', async () => {
       stop = stylesheetOutcome('never');
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(acme()));
       await expect(prefetchDeploymentTheme('/theme', 50)).resolves.toBeUndefined();
@@ -243,11 +243,11 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
   });
 });
 
-/** L'en-tête que `graal-theme folder` écrit en tête de `theme.css`. */
+/** The header that `graal-theme folder` writes at the top of `theme.css`. */
 const cssHeader = (id: string, parent: string) =>
   `/* @graalsystems/theme 0.1.0 — theme "${id}" (extends ${parent}) — generated, do not edit */\n[data-theme="${id}"]{}\n`;
 
-/** Le dossier servi : `theme.resolved.json`, puis `theme.css` dont l'en-tête nomme `parent`. */
+/** The served folder: `theme.resolved.json`, then `theme.css` whose header names `parent`. */
 function serveFolder(theme: ResolvedTheme, css: string | undefined) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
     const url = String(input);
@@ -258,7 +258,7 @@ function serveFolder(theme: ResolvedTheme, css: string | undefined) {
   });
 }
 
-describe('direction « nuit électrique » sous un thème de déploiement', () => {
+describe('“electric night” direction under a deployment theme', () => {
   let stop = () => undefined as void;
   beforeEach(reset);
   afterEach(() => {
@@ -266,7 +266,7 @@ describe('direction « nuit électrique » sous un thème de déploiement', () =
     vi.restoreAllMocks();
   });
 
-  it('un thème qui hérite de graal (Diametral) éteint la direction : <html data-direction="plain">', async () => {
+  it('a theme inheriting from graal (Diametral) turns the direction off: <html data-direction="plain">', async () => {
     stop = stylesheetOutcome('load');
     serveFolder(acme(), cssHeader('acme', 'graal'));
     const theme = await prefetchDeploymentTheme();
@@ -274,7 +274,7 @@ describe('direction « nuit électrique » sous un thème de déploiement', () =
     expect(document.documentElement.dataset['direction']).toBe('plain');
   });
 
-  it('un thème qui hérite de graal-night garde la direction : aucun attribut', async () => {
+  it('a theme inheriting from graal-night keeps the direction: no attribute', async () => {
     stop = stylesheetOutcome('load');
     document.documentElement.dataset['direction'] = 'plain';
     serveFolder(acme(), cssHeader('acme', 'graal-night'));
@@ -283,14 +283,14 @@ describe('direction « nuit électrique » sous un thème de déploiement', () =
     expect(document.documentElement.hasAttribute('data-direction')).toBe(false);
   });
 
-  it('graal-night lui-même garde la direction, même sans en-tête lisible', async () => {
+  it('graal-night itself keeps the direction, even without a readable header', async () => {
     stop = stylesheetOutcome('load');
     serveFolder({ ...acme(), id: 'graal-night' }, '');
     await prefetchDeploymentTheme();
     expect(document.documentElement.hasAttribute('data-direction')).toBe(false);
   });
 
-  it('un en-tête absent, un parent fichier ou une feuille illisible éteignent la direction', async () => {
+  it('a missing header, a file parent or an unreadable stylesheet turn the direction off', async () => {
     for (const css of ['[data-theme="acme"]{}', cssHeader('acme', './diametral.json'), undefined]) {
       reset();
       stop();
@@ -302,7 +302,7 @@ describe('direction « nuit électrique » sous un thème de déploiement', () =
     }
   });
 
-  it('sans thème de déploiement (refusé ou absent), rien n’est posé : la console reste en graal-night', async () => {
+  it('without a deployment theme (refused or absent), nothing is set: the console stays in graal-night', async () => {
     stop = stylesheetOutcome('error');
     serveFolder(acme(), cssHeader('acme', 'graal'));
     await expect(prefetchDeploymentTheme()).resolves.toBeUndefined();
@@ -317,7 +317,7 @@ describe('direction « nuit électrique » sous un thème de déploiement', () =
     expect(document.documentElement.hasAttribute('data-direction')).toBe(false);
   });
 
-  it('lit le parent de l’en-tête écrit par @graalsystems/theme, rien d’autre', () => {
+  it('reads the parent from the header written by @graalsystems/theme, nothing else', () => {
     expect(themeCssParent(cssHeader('diametral', 'graal'))).toBe('graal');
     expect(themeCssParent(`\n${cssHeader('x', 'graal-night')}`)).toBe('graal-night');
     expect(
@@ -327,7 +327,7 @@ describe('direction « nuit électrique » sous un thème de déploiement', () =
   });
 });
 
-describe('logo du thème de déploiement : symbole ou logotype', () => {
+describe('deployment theme logo: symbol or logotype', () => {
   let stop = () => undefined as void;
   beforeEach(reset);
   afterEach(() => {
@@ -335,14 +335,14 @@ describe('logo du thème de déploiement : symbole ou logotype', () => {
     vi.restoreAllMocks();
   });
 
-  it('un logo à peu près carré est un symbole, un logo large un logotype', () => {
+  it('a roughly square logo is a symbol, a wide logo a logotype', () => {
     expect(logoShapeOf(56, 56)).toBe('symbol');
     expect(logoShapeOf(150, 100)).toBe('symbol');
     expect(logoShapeOf(160, 40)).toBe('logotype');
     expect(logoShapeOf(0, 0)).toBeUndefined();
   });
 
-  it('un logo-symbole : la marque du déploiement est le logo ET le nom du produit', async () => {
+  it('a symbol logo: the deployment branding is the logo AND the product name', async () => {
     stop = stylesheetOutcome('load');
     serveFolder(acme(), cssHeader('acme', 'graal'));
     const probe = vi.fn().mockResolvedValue('symbol');
@@ -353,7 +353,7 @@ describe('logo du thème de déploiement : symbole ou logotype', () => {
     expect(deploymentBrand('dark')).toEqual({ logoUrl: '/theme/acme-logo-dark.svg', brandName: 'Acme Data' });
   });
 
-  it('un logotype, ou un logo qu’on ne mesure pas à temps : le logo seul, comme avant', async () => {
+  it('a logotype, or a logo that cannot be measured in time: the logo alone, as before', async () => {
     stop = stylesheetOutcome('load');
     serveFolder(acme(), cssHeader('acme', 'graal'));
     await prefetchDeploymentTheme('/theme', 2500, () => Promise.resolve('logotype'));
@@ -364,7 +364,7 @@ describe('logo du thème de déploiement : symbole ou logotype', () => {
     expect(deploymentBrand('light')).toEqual({ logoUrl: '/theme/acme-logo.svg' });
   });
 
-  it('la barre latérale : le nom du produit à côté du symbole, jamais à côté du logo d’un locataire', () => {
+  it('the sidebar: the product name next to the symbol, never next to a tenant’s logo', () => {
     const deployed = { logoUrl: '/theme/mark.svg', brandName: 'Graal Data Platform' };
     expect(brandBehind({}, deployed)).toEqual({ name: 'Graal Data Platform', logoUrl: '/theme/mark.svg' });
     expect(brandBehind({ logoUrl: '/api/v1/brand/t/logo' }, deployed)).toEqual({

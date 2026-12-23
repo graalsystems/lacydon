@@ -45,31 +45,32 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * La galerie de gabarits low-code et les actions sur un DAG (2026-10-06, {@code feat/501-sessions-templates}).
+ * The low-code template gallery and the actions on a DAG (2026-10-06, {@code feat/501-sessions-templates}).
  *
- * <h2>Galerie</h2>
- * <p>ADR 0009 : la galerie du legacy (synchronisée depuis un dépôt GitHub figé, stockée dans un schéma
- * {@code s_lowcode} du service Python) est supprimée du moteur ; « sa place est graal-api ». Elle est
- * réécrite ici sur un catalogue LIVRÉ avec l'application ({@link TemplateCatalogAdapter}). Le rendu ne
- * passe plus par Jinja2 sur le TEXTE du JSON (le legacy collait la valeur brute dans le gabarit, donc une
- * valeur contenant {@code "} réécrivait le DAG) : il remplace des valeurs dans l'ARBRE du DAG. Un nœud
- * texte qui vaut exactement {@code {{ p }}} prend la valeur typée du paramètre (nombre, booléen, tableau) ;
- * un emplacement au milieu d'un texte y est inséré comme texte. Rien d'autre n'est interprété.</p>
+ * <h2>Gallery</h2>
+ * <p>ADR 0009: the legacy gallery (synchronized from a frozen GitHub repository, stored in a schema
+ * {@code s_lowcode} of the Python service) is removed from the engine; "its place is graal-api". It is
+ * rewritten here on a catalog SHIPPED with the application ({@link TemplateCatalogAdapter}). Rendering no
+ * longer goes through Jinja2 on the TEXT of the JSON (the legacy code pasted the raw value into the template, so
+ * a
+ * value containing {@code "} rewrote the DAG): it replaces values in the TREE of the DAG. A text
+ * node that is exactly {@code {{ p }}} takes the typed value of the parameter (number, boolean, array);
+ * a placeholder in the middle of a text is inserted into it as text. Nothing else is interpreted.</p>
  *
  * <h2>Actions</h2>
- * <p>{@code GET /tasks/actions} et {@code POST /tasks/actions} exposent la route du moteur que
- * {@code EtlInterpreter} appelle déjà pour {@code POST /code?download|verify} : même validation du langage
- * ({@link LowCodeLanguages}), même interpréteur ({@code source = etl}).</p>
+ * <p>{@code GET /tasks/actions} and {@code POST /tasks/actions} expose the engine route that
+ * {@code EtlInterpreter} already calls for {@code POST /code?download|verify}: same language validation
+ * ({@link LowCodeLanguages}), same interpreter ({@code source = etl}).</p>
  *
- * <p>Droits, sur le LOCATAIRE, vérifiés avant toute validation de l'entrée : {@code /lowcode/read} pour
- * lire, {@code /lowcode/execute} pour rendre ou appliquer.</p>
+ * <p>Permissions, on the TENANT, checked before any validation of the input: {@code /lowcode/read} to
+ * read, {@code /lowcode/execute} to render or apply.</p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class LowCodeManager implements LowCodeManagerInputPort {
 
-    /** La source des actions : l'interpréteur low-code, choisi comme {@code CodeManager} le choisit. */
+    /** The source of the actions: the low-code interpreter, chosen as {@code CodeManager} chooses it. */
     static final String SOURCE = "etl";
 
     static final List<LowCodeAction> ACTIONS = List.of(
@@ -84,7 +85,7 @@ public class LowCodeManager implements LowCodeManagerInputPort {
     private final TemplateCatalogAdapter templateCatalogAdapter;
     private final List<InterpreterAdapter> interpreterAdapters;
 
-    // --- galerie -----------------------------------------------------------------------------------
+    // --- gallery -----------------------------------------------------------------------------------
 
     @Override
     public Flux<LowCodeTemplate> findTemplates(Tenant tenant) {
@@ -130,8 +131,8 @@ public class LowCodeManager implements LowCodeManagerInputPort {
     }
 
     /**
-     * Les versions dans l'ordre numérique de leurs segments ({@code 1.9.0 < 1.10.0}), un segment non
-     * numérique comparé comme texte après les numériques.
+     * The versions in the numeric order of their segments ({@code 1.9.0 < 1.10.0}), a non-numeric
+     * segment compared as text after the numeric ones.
      */
     static final Comparator<String> VERSIONS = (a, b) -> {
         String[] x = a.split("\\.");
@@ -150,7 +151,7 @@ public class LowCodeManager implements LowCodeManagerInputPort {
         return 0;
     };
 
-    /** Le DAG rempli. Toute valeur déclarée est exigée, toute valeur non déclarée est refusée. */
+    /** The filled DAG. Every declared value is required, every undeclared value is refused. */
     static JsonNode render(LowCodeTemplate template, JsonNode values) {
         if (values == null || !values.isObject()) {
             throw invalid(template, "the body must be an object {parameter: value}");
@@ -191,7 +192,7 @@ public class LowCodeManager implements LowCodeManagerInputPort {
         };
     }
 
-    /** Remplace les emplacements dans une COPIE de l'arbre : les clés ne sont jamais réécrites, seules les valeurs. */
+    /** Replaces the placeholders in a COPY of the tree: keys are never rewritten, only values. */
     static JsonNode fill(JsonNode node, JsonNode values) {
         if (node.isObject()) {
             ObjectNode copy = JsonNodeFactory.instance.objectNode();

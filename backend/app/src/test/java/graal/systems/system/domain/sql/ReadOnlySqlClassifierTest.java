@@ -28,12 +28,12 @@ class ReadOnlySqlClassifierTest {
             "SELECT * FROM conso",
             "  select region, sum(mw) from conso group by 1 ;",
             "WITH x AS (SELECT 1 AS a) SELECT a FROM x",
-            "-- commentaire\nSELECT 1",
-            "/* bloc ; avec point-virgule */ SELECT ';' AS s",
+            "-- comment\nSELECT 1",
+            "/* block ; with semicolon */ SELECT ';' AS s",
             "SELECT 'DROP TABLE x; DELETE' FROM t",
             "VALUES (1, 2)",
     })
-    @DisplayName("une lecture passe, en une instruction")
+    @DisplayName("a read passes, as a single statement")
     void readsPass(String sql) {
         SqlStatement s = ReadOnlySqlClassifier.classify(sql);
         assertThat(s.kind()).isEqualTo(SqlStatement.Kind.SELECT);
@@ -54,14 +54,14 @@ class ReadOnlySqlClassifierTest {
             "SELECT 1; SELECT 2",
             "SHOW SCHEMAS",
             "SHOW CATALOGS",
-            "SHOW TABLES FROM t_autre_locataire",
+            "SHOW TABLES FROM t_other_tenant",
             "EXPLAIN ANALYZE SELECT * FROM conso",
             "EXPLAIN (TYPE IO) DELETE FROM conso",
-            "SELECT * FROM TABLE(iceberg.system.table_changes('t_autre', 'x'))",
+            "SELECT * FROM TABLE(iceberg.system.table_changes('t_other', 'x'))",
             "GRANT SELECT ON conso TO alice",
-            "USE iceberg.t_autre",
+            "USE iceberg.t_other",
     })
-    @DisplayName("tout ce qui n'est pas UNE lecture du schéma est refusé (400, pas 500)")
+    @DisplayName("anything that is not ONE read of the schema is refused (400, not 500)")
     void writesAndEscapesAreRefused(String sql) {
         assertThatThrownBy(() -> ReadOnlySqlClassifier.classify(sql))
                 .isInstanceOf(InternalException.class)
@@ -69,7 +69,7 @@ class ReadOnlySqlClassifierTest {
     }
 
     @Test
-    @DisplayName("SHOW TABLES [LIKE], SHOW COLUMNS, DESCRIBE et EXPLAIN sont classés")
+    @DisplayName("SHOW TABLES [LIKE], SHOW COLUMNS, DESCRIBE and EXPLAIN are classified")
     void metadataStatements() {
         assertThat(ReadOnlySqlClassifier.classify("show tables").kind()).isEqualTo(SqlStatement.Kind.SHOW_TABLES);
         assertThat(ReadOnlySqlClassifier.classify("SHOW TABLES LIKE 'conso%'").like()).isEqualTo("conso%");
@@ -84,7 +84,7 @@ class ReadOnlySqlClassifierTest {
     }
 
     @Test
-    @DisplayName("vide, trop long ou non terminé : 400 nommé")
+    @DisplayName("empty, too long or unterminated: explicit 400")
     void malformed() {
         assertThatThrownBy(() -> ReadOnlySqlClassifier.classify("   ")).isInstanceOf(InternalException.class);
         assertThatThrownBy(() -> ReadOnlySqlClassifier.classify("SELECT 'x")).isInstanceOf(InternalException.class);

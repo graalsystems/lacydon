@@ -85,7 +85,7 @@ standard **JDBC** access. Existing Hive-format Parquet or ORC tables are read on
 curl -s -X POST "$GRAAL_API/datawarehouses/$WAREHOUSE_ID/queries" \
   -H "Authorization: Bearer $TOKEN" -H "X-Tenant: $TENANT" \
   -H 'Content-Type: application/vnd.graal.systems.v1.query+json' \
-  -d '{"sql":"SELECT region, count(*) AS n FROM ventes GROUP BY region","limit":100}'
+  -d '{"sql":"SELECT region, count(*) AS n FROM sales GROUP BY region","limit":100}'
 # → {"columns":[{"name":"region","type":"varchar"},{"name":"n","type":"bigint"}],
 #    "rows":[["Bretagne",2],…],"truncated":false,"page":0,…}
 ```

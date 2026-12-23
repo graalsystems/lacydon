@@ -37,13 +37,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 
 /**
- * {@code GET /datawarehouses} rend le MÊME {@code status} que {@code GET /datawarehouses/{id}} (mesuré sur dev le
- * 2026-11-04 : {@code null} dans la liste pour une base gérée « running » au détail), pour chaque sorte d'entrepôt ; une
- * infrastructure muette ou en erreur rend {@code unknown} sans retenir la liste au-delà de son budget.
+ * {@code GET /datawarehouses} returns the SAME {@code status} as {@code GET /datawarehouses/{id}} (measured on dev
+ * on 2026-11-04: {@code null} in the list for a managed database "running" in the detail), for every kind of
+ * warehouse; a silent or failing infrastructure returns {@code unknown} without holding up the list beyond its
+ * budget.
  */
 class DataWarehouseListStatusTest {
 
-    private static final String HOST = "dw-0123456789abcdef0123456789abcdef01234567.equipe-data.svc";
+    private static final String HOST = "dw-0123456789abcdef0123456789abcdef01234567.team-data.svc";
     private static final Pageable PAGE = PageRequest.of(0, 20);
 
     private DataWarehouseRepositoryAdapter repo;
@@ -52,7 +53,7 @@ class DataWarehouseListStatusTest {
     private ManagedSqlEngineSchedulerAdapter engines;
     private DataWarehouseManager manager;
     private final Tenant tenant = new Tenant();
-    /** Les entrepôts « en base », reconstruits à chaque lecture : le détail et la liste ne partagent aucun objet. */
+    /** The "in database" warehouses, rebuilt on each read: detail and list share no object. */
     private final Map<String, Supplier<DataWarehouse>> stored = new LinkedHashMap<>();
 
     @BeforeEach
@@ -68,7 +69,7 @@ class DataWarehouseListStatusTest {
                 null, null, Mockito.mock(FirewallRegistryAdapter.class), this.sql);
         this.manager.setManagedDatabaseSchedulerAdapter(this.databases);
         this.manager.setManagedSqlEngineSchedulerAdapter(this.engines);
-        this.tenant.setId("operateur");
+        this.tenant.setId("operator");
 
         Mockito.when(rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class)))
                 .thenAnswer(i -> i.getArgument(4));
@@ -92,7 +93,7 @@ class DataWarehouseListStatusTest {
         });
     }
 
-    /** {@code c360-analytics-graal} : PostgreSQL géré dans le namespace du client (ADR 0100). */
+    /** {@code c360-analytics-graal}: PostgreSQL managed in the customer's namespace (ADR 0100). */
     private static DataWarehouse managedPostgres() {
         DataWarehouse dw = new DataWarehouse();
         dw.setName("c360-analytics-graal");
@@ -126,7 +127,7 @@ class DataWarehouseListStatusTest {
 
     private static DataWarehouse externalPostgres() {
         DataWarehouse dw = new DataWarehouse();
-        dw.setName("externe");
+        dw.setName("external");
         dw.setType("external");
         dw.setOptions(new PostgreSQLOptions());
         return dw;
@@ -137,12 +138,12 @@ class DataWarehouseListStatusTest {
     }
 
     @Test
-    @DisplayName("2026-11-04 : la liste rend l'état du détail pour chaque sorte d'entrepôt (géré, moteur dédié, schéma Trino, externe)")
+    @DisplayName("2026-11-04: the list returns the detail state for every kind of warehouse (managed, dedicated engine, Trino schema, external)")
     void theListGivesTheStatusOfTheDetail() {
         store("pg", DataWarehouseListStatusTest::managedPostgres);
         store("trino-dedie", DataWarehouseListStatusTest::dedicatedTrino);
         store("schema", DataWarehouseListStatusTest::platformTrino);
-        store("externe", DataWarehouseListStatusTest::externalPostgres);
+        store("external", DataWarehouseListStatusTest::externalPostgres);
         Mockito.when(this.databases.findStatus(any(), any())).thenReturn(Mono.just("running"));
         Mockito.when(this.engines.findStatus(any(), any())).thenReturn(Mono.just("stopped"));
 
@@ -155,17 +156,17 @@ class DataWarehouseListStatusTest {
 
         assertThat(listed).containsExactlyEntriesOf(detail);
         assertThat(listed).containsEntry("pg", "running").containsEntry("trino-dedie", "stopped").containsEntry("schema", "running");
-        // Un entrepôt externe n'a pas d'état, ni au détail ni dans la liste.
-        assertThat(listed.get("externe")).isNull();
+        // An external warehouse has no state, neither in the detail nor in the list.
+        assertThat(listed.get("external")).isNull();
     }
 
     @Test
-    @DisplayName("infrastructure muette ou en erreur → « unknown », les autres gardent leur état et la liste répond dans son délai")
+    @DisplayName("silent or failing infrastructure → 'unknown', the others keep their state and the list answers within its deadline")
     void anUnreachableInfrastructureIsUnknownWithoutHoldingTheList() {
         this.manager.setListStatusTimeoutMs(200);
         this.manager.setListStatusBudgetMs(1000);
-        store("muet", DataWarehouseListStatusTest::managedPostgres);
-        store("erreur", DataWarehouseListStatusTest::dedicatedTrino);
+        store("mute", DataWarehouseListStatusTest::managedPostgres);
+        store("error", DataWarehouseListStatusTest::dedicatedTrino);
         store("ok", () -> {
             DataWarehouse dw = managedPostgres();
             dw.setInfrastructureId("infra-ok");
@@ -173,20 +174,20 @@ class DataWarehouseListStatusTest {
         });
         Mockito.when(this.databases.findStatus(any(), any())).thenAnswer(i ->
                 "infra-ok".equals(i.<DataWarehouse>getArgument(1).getInfrastructureId()) ? Mono.just("running") : Mono.never());
-        Mockito.when(this.engines.findStatus(any(), any())).thenReturn(Mono.error(new IllegalStateException("cluster injoignable")));
+        Mockito.when(this.engines.findStatus(any(), any())).thenReturn(Mono.error(new IllegalStateException("cluster unreachable")));
 
         long start = System.nanoTime();
         Page<DataWarehouse> page = list();
         Duration took = Duration.ofNanos(System.nanoTime() - start);
 
-        assertThat(page.getContent()).extracting(DataWarehouse::getId).containsExactly("muet", "erreur", "ok");
+        assertThat(page.getContent()).extracting(DataWarehouse::getId).containsExactly("mute", "error", "ok");
         assertThat(page.getContent()).extracting(DataWarehouse::getStatus).containsExactly("unknown", "unknown", "running");
         assertThat(page.getTotalElements()).isEqualTo(3);
         assertThat(took).isLessThan(Duration.ofSeconds(2));
     }
 
     @Test
-    @DisplayName("les états se lisent en parallèle (ordre de la page gardé) : 8 lectures de 400 ms ne font pas 3,2 s")
+    @DisplayName("states are read in parallel (page order kept): 8 reads of 400 ms do not take 3.2 s")
     void statusesAreReadInParallel() {
         this.manager.setListStatusTimeoutMs(1500);
         this.manager.setListStatusBudgetMs(3000);
@@ -208,13 +209,13 @@ class DataWarehouseListStatusTest {
     }
 
     @Test
-    @DisplayName("le budget de la page borne la liste quel que soit le nombre d'entrepôts muets")
+    @DisplayName("the page budget bounds the list whatever the number of silent warehouses")
     void thePageBudgetBoundsTheList() {
         this.manager.setListStatusTimeoutMs(300);
         this.manager.setListStatusBudgetMs(500);
         this.manager.setListStatusConcurrency(4);
         for (int i = 0; i < 40; i++) {
-            store("muet-" + i, DataWarehouseListStatusTest::managedPostgres);
+            store("mute-" + i, DataWarehouseListStatusTest::managedPostgres);
         }
         Mockito.when(this.databases.findStatus(any(), any())).thenReturn(Mono.never());
 
@@ -222,13 +223,13 @@ class DataWarehouseListStatusTest {
         Page<DataWarehouse> page = list();
         Duration took = Duration.ofNanos(System.nanoTime() - start);
 
-        // Délai seul, par 4 : 10 × 300 ms = 3 s. Sous le budget de 500 ms : moins de 2 s.
+        // Deadline alone, by 4: 10 × 300 ms = 3 s. Under the 500 ms budget: less than 2 s.
         assertThat(page.getContent()).hasSize(40).allSatisfy(dw -> assertThat(dw.getStatus()).isEqualTo("unknown"));
         assertThat(took).isLessThan(Duration.ofSeconds(2));
     }
 
     @Test
-    @DisplayName("les ponts internes gardent la page sans état : aucun appel au cluster")
+    @DisplayName("the internal bridges keep the page without state: no call to the cluster")
     void theRawPageDoesNotTouchTheCluster() {
         store("pg", DataWarehouseListStatusTest::managedPostgres);
         Page<DataWarehouse> page = this.manager.findDataWarehouses(this.tenant, PAGE).block(Duration.ofSeconds(5));

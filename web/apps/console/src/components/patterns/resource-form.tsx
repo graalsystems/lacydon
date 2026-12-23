@@ -15,32 +15,32 @@ import { usePermission, type ResourceRef } from './permissions';
 import { ResourceState } from './resource-state';
 
 /**
- * Pattern `ResourceForm` — création ET édition, avec la même description de champs.
+ * `ResourceForm` pattern — creation AND editing, with the same field description.
  *
- * Création  : `onCreate(payload)`.
- * Édition   : `original` + `toPayload` → **JSON Patch RFC 6902** via `toJsonPatch`, puis
- *             `onPatch(operations)`. Règle 5 de `web/CLAUDE.md` : jamais de PUT complet. Un
- *             formulaire rouvert et réenvoyé sans modification n'émet AUCUNE requête.
+ * Creation: `onCreate(payload)`.
+ * Editing : `original` + `toPayload` → **RFC 6902 JSON Patch** through `toJsonPatch`, then
+ *           `onPatch(operations)`. Rule 5 of `web/CLAUDE.md`: never a full PUT. A
+ *           form reopened and resubmitted without change emits NO request.
  *
- * Erreurs de champ venues du serveur : le schéma `Error` du contrat
- * (`code`/`message`/`reason`/`hint`) **n'a pas de niveau champ**. Le pattern les accepte quand
- * même par `mapServerError`, et retombe sinon sur un bandeau d'erreur global avec `reason`.
- * Voir `CLAUDE.md` du dossier — c'est un manque du contrat, pas du pattern.
+ * Field errors coming from the server: the contract `Error` schema
+ * (`code`/`message`/`reason`/`hint`) **has no field level**. The pattern accepts them
+ * anyway through `mapServerError`, and otherwise falls back to a global error banner with `reason`.
+ * See the folder's `CLAUDE.md` — it is a gap of the contract, not of the pattern.
  */
 export type ResourceFormProps = {
   schema: ZodType;
   fields: FieldSpec[];
   initialValues: FormValues;
-  /** Valeurs du formulaire → forme du contrat. Sans lui, les valeurs sont envoyées telles quelles. */
+  /** Form values → contract shape. Without it, the values are sent as is. */
   toPayload?: (values: FormValues) => unknown;
   submitLabel?: string;
   cancelLabel?: string;
   onCancel?: () => void;
-  /** Droit requis pour ouvrir le formulaire. Refusé → état « sans droits », pas de champs. */
+  /** Permission required to open the form. Refused → "no permission" state, no fields. */
   permission?: { permission: string; resource: ResourceRef };
   /**
-   * Traduit une erreur du serveur en erreurs de champ et, facultativement, en `message` (déjà
-   * traduit) qui remplace la description du bandeau. Par défaut : convention `errors` du corps.
+   * Translates a server error into field errors and, optionally, into `message` (already
+   * translated) that replaces the banner description. By default: the body `errors` convention.
    */
   mapServerError?: (error: ApiError) => { fields?: FieldErrors; message?: string };
   children?: ReactNode;
@@ -108,8 +108,8 @@ export function ResourceForm(props: ResourceFormProps) {
 
   const failure = mutation.error;
   const failureKind = failure ? classifyError(failure) : null;
-  // Le `message` traduit d'un `mapServerError` remplace la description générique du bandeau : un
-  // refus nommé (droits manquants d'un kubeconfig…) mérite mieux que le texte anglais du contrat.
+  // The translated `message` of a `mapServerError` replaces the generic banner description: an
+  // explicit refusal (missing permissions of a kubeconfig…) deserves better than the contract's English text.
   const mappedMessage = failure instanceof ApiError ? mapServerError?.(failure).message : undefined;
 
   return (
@@ -139,7 +139,7 @@ export function ResourceForm(props: ResourceFormProps) {
         >
           <p className="font-medium">{t(`patterns.states.${failureKind}.title`)}</p>
           <p className="text-2xs opacity-90">
-            {/* Refus de droit, base occupée : le texte traduit, jamais le `message` anglais du contrat. */}
+            {/* Permission refusal, busy database: the translated text, never the contract's English `message`. */}
             {mappedMessage ?? problemDescription(t, failureKind, failure)}
           </p>
         </div>
@@ -168,9 +168,9 @@ export function ResourceForm(props: ResourceFormProps) {
 }
 
 /**
- * Convention par défaut, à défaut de contrat : un corps d'erreur qui porte `errors` (objet
- * `champ → message`, ou tableau `{ field, message }`) alimente les erreurs de champ.
- * Rien de tel dans le corps → aucune erreur de champ, seulement le bandeau global.
+ * Default convention, failing a contract: an error body that carries `errors` (`field → message`
+ * object, or `{ field, message }` array) feeds the field errors.
+ * Nothing of the sort in the body → no field error, only the global banner.
  */
 function defaultServerErrors(error: ApiError): { fields?: FieldErrors } {
   const body = error.body;

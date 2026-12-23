@@ -26,7 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 
-/** Le calcul des coûts ({@code GET /costs}) à partir des usages et des prix. */
+/** The cost calculation ({@code GET /costs}) from usages and prices. */
 class CostManagerTest {
 
     static final Instant FROM = Instant.parse("2026-10-01T00:00:00Z");
@@ -71,7 +71,7 @@ class CostManagerTest {
     }
 
     @Test
-    @DisplayName("un usage SUPPORT tarifé se compte à son prix unitaire, comme sur la facture (avant : IllegalStateException, GET /costs en 500)")
+    @DisplayName("a priced SUPPORT usage is counted at its unit price, as on the invoice (before: IllegalStateException, GET /costs in 500)")
     void supportUsageIsCostedLikeOnTheInvoice() {
         Mockito.when(this.prices.findPrices(this.tenant)).thenReturn(Flux.just(
                 price(graal.systems.core.ProductType.SUPPORT, "premium", "150"),
@@ -88,7 +88,7 @@ class CostManagerTest {
                 .isEqualByComparingTo("301");
         org.assertj.core.api.Assertions.assertThat(stats.getByType()).containsKeys("SUPPORT", "INSTANCE");
         org.assertj.core.api.Assertions.assertThat(stats.getByType().get("SUPPORT")).isEqualByComparingTo("300");
-        // Le même calcul que la facture, ligne par ligne.
+        // The same calculation as the invoice, line by line.
         java.util.List<graal.systems.billing.InvoiceItem> items = new java.util.ArrayList<>();
         javax.money.MonetaryAmount invoiced = InvoiceManager.items(found, java.util.Map.of(
                 reactor.util.function.Tuples.of(graal.systems.core.ProductType.SUPPORT, "premium"), price(graal.systems.core.ProductType.SUPPORT, "premium", "150"),
@@ -97,17 +97,17 @@ class CostManagerTest {
     }
 
     @Test
-    @DisplayName("POST /estimations (calculatrice de la page « Tarifs ») : chaque demande vaut la ligne de facture du même usage, au centime près")
+    @DisplayName("POST /estimations (calculator of the “Pricing” page): each request is worth the invoice line of the same usage, to the cent")
     void anEstimationIsTheInvoiceRule() {
-        // La grille SaaS (dev/billing/grille-saas.csv) : C1 69,12 €/mois (0,0016 €/min), N1 622,08 €/mois (0,0144 €/min).
+        // La grille SaaS (dev/billing/saas-price-grid.csv) : C1 69,12 €/mois (0,0016 €/min), N1 622,08 €/mois (0,0144 €/min).
         graal.systems.billing.Price c1 = price(graal.systems.core.ProductType.INSTANCE, "Standard_Compute_C1_v1", "69.12");
         graal.systems.billing.Price n1 = price(graal.systems.core.ProductType.INSTANCE, "Standard_GPU_N1_v1", "622.08");
         Mockito.when(this.prices.findPrices(this.tenant)).thenReturn(Flux.just(c1, n1));
         graal.systems.billing.Estimation estimation = new graal.systems.billing.Estimation();
         estimation.setRequests(new java.util.ArrayList<>(List.of(
                 request("charge-1", "Standard_Compute_C1_v1", "180"),     // 2 instances × 90 min
-                request("charge-2", "Standard_GPU_N1_v1", "1440"),        // 1 instance × 1 jour
-                request("charge-3", "Standard_Inconnu_X1", "60"))));      // hors grille : 0, comme le coût et la facture
+                request("charge-2", "Standard_GPU_N1_v1", "1440"),        // 1 instance × 1 day
+                request("charge-3", "Standard_Unknown_X1", "60"))));      // outside the price list: 0, like the cost and the invoice
 
         graal.systems.billing.Estimation result = this.manager.getEstimation(this.tenant, estimation).block();
 
@@ -119,7 +119,7 @@ class CostManagerTest {
         org.assertj.core.api.Assertions.assertThat(result.getAmount()).isEqualByComparingTo("21.024");
         org.assertj.core.api.Assertions.assertThat(result.getCurrency()).isEqualTo("EUR");
 
-        // La facture du même usage (InvoiceManager.items) : mêmes montants, arrondis au centime ligne par ligne.
+        // The invoice of the same usage (InvoiceManager.items): same amounts, rounded to the cent line by line.
         java.util.List<graal.systems.billing.InvoiceItem> items = new java.util.ArrayList<>();
         javax.money.MonetaryAmount invoiced = InvoiceManager.items(
                 List.of(usage(graal.systems.core.ProductType.INSTANCE, "Standard_Compute_C1_v1", "180"),
@@ -129,7 +129,7 @@ class CostManagerTest {
                 items);
         for (int i = 0; i < items.size(); i++) {
             org.assertj.core.api.Assertions.assertThat(items.get(i).getTotal().getNumber().numberValueExact(java.math.BigDecimal.class))
-                    .as("ligne de facture %s", items.get(i).getProductReference())
+                    .as("invoice line %s", items.get(i).getProductReference())
                     .isEqualByComparingTo(result.getRequests().get(i).getAmount().setScale(2, java.math.RoundingMode.HALF_UP));
         }
         org.assertj.core.api.Assertions.assertThat(invoiced.getNumber().numberValueExact(java.math.BigDecimal.class))
@@ -146,7 +146,7 @@ class CostManagerTest {
     }
 
     @Test
-    @DisplayName("coûts d'un run de workflow : filtrés sur workflow_run_id (l'usage d'un run d'étape porte run_id = son run de JOB)")
+    @DisplayName("costs of a workflow run: filtered on workflow_run_id (the usage of a step run carries run_id = its JOB run)")
     void workflowRunCostsFilterOnTheWorkflowRun() {
         this.manager.getCostsForWorkflowRun(this.tenant, "wf-1", "wr-1", FROM, TO).block();
         this.manager.getCostsForWorkflow(this.tenant, "wf-1", FROM, TO).block();

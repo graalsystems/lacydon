@@ -53,19 +53,20 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 /**
- * La facture PDF (lot L01, 2026-10-10, ADR 0037), dessinée avec Apache PDFBox 3 (Apache-2.0) à la
- * place d'iText 8 (AGPLv3, retiré le 2026-09-30, R3.1). Pas de rendu HTML : une page A4 composée
- * à la main, police Metropolis embarquée (sous-ensemble, OFL), une page de plus quand les lignes
- * débordent.
+ * The PDF invoice (lot L01, 2026-10-10, ADR 0037), drawn with Apache PDFBox 3 (Apache-2.0) in
+ * place of iText 8 (AGPLv3, removed on 2026-09-30, R3.1). No HTML rendering: an A4 page composed
+ * by hand, embedded Metropolis font (subset, OFL), one more page when the lines
+ * overflow.
  *
- * <p>Ce qu'elle porte : l'émetteur ({@code graal.billing.us}), le client (société de l'abonnement, à
- * défaut son contact), le numéro, les dates d'émission et d'échéance, la période, une ligne par produit
- * consommé, les totaux HT, TVA et TTC, le moyen de paiement, et — pour un virement ou un prélèvement —
- * la référence de paiement (le numéro de facture) avec les coordonnées bancaires de l'émetteur.
- * Ce qu'elle ne porte pas encore : la signature électronique et le XML Factur-X (ADR 0037, « reste »).</p>
+ * <p>What it carries: the issuer ({@code graal.billing.us}), the customer (the subscription's company, failing
+ * that its contact), the number, the issue and due dates, the period, one line per consumed
+ * product, the totals excluding tax, VAT and including tax, the payment method, and — for a bank transfer or a
+ * direct
+ * debit — the payment reference (the invoice number) with the issuer's bank details.
+ * What it does not carry yet: the electronic signature and the Factur-X XML (ADR 0037, "remaining").</p>
  *
- * <p>Rendu en mémoire, sans réseau ni fichier : c'est du calcul, appelé hors de la boucle d'événements
- * par {@code InvoiceManager} ({@code Blocking.call}, la police se lit sur le classpath).</p>
+ * <p>Rendered in memory, without network or file: it is computation, called off the event loop
+ * by {@code InvoiceManager} ({@code Blocking.call}, the font is read from the classpath).</p>
  */
 @Component
 public class InvoicePdfRenderer {
@@ -76,17 +77,17 @@ public class InvoicePdfRenderer {
     private static final float HEIGHT = PDRectangle.A4.getHeight();
     private static final float BOTTOM = 90;
 
-    /** Tout ce qu'il faut pour rendre une facture. */
+    /** Everything needed to render an invoice. */
     public record Model(Tenant tenant, Invoice invoice, List<InvoiceItem> items, Subscription subscription,
                         PaymentMethod paymentMethod, Company issuer, BankTransferCoordinates bank,
                         String sepaCreditorIdentifier, String issuerSiren, String issuerEmail) {
     }
 
     /**
-     * Les octets du PDF : un <b>PDF/A-3b</b> (profil de sortie sRGB, polices embarquées, métadonnées XMP)
-     * qui embarque le XML Factur-X EN 16931 ({@link FacturXWriter}, ADR 0038) en fichier associé
-     * {@code factur-x.xml} ({@code /AFRelationship /Alternative}). La signature vient ensuite
-     * ({@code InvoiceSigner}, en mise à jour incrémentale : elle ne touche pas à ce contenu).
+     * The bytes of the PDF: a <b>PDF/A-3b</b> (sRGB output profile, embedded fonts, XMP metadata)
+     * that embeds the EN 16931 Factur-X XML ({@link FacturXWriter}, ADR 0038) as an associated file
+     * {@code factur-x.xml} ({@code /AFRelationship /Alternative}). The signature comes next
+     * ({@code InvoiceSigner}, as an incremental update: it does not touch this content).
      */
     public byte[] render(Model model) {
         try (PDDocument document = new PDDocument()) {
@@ -136,7 +137,7 @@ public class InvoicePdfRenderer {
         Invoice invoice = model.invoice();
         Company issuer = model.issuer() == null ? new Company() : model.issuer();
 
-        // ── En-tête : émetteur à gauche, titre à droite ──
+        // ── Header: issuer on the left, title on the right ──
         w.text(MARGIN, w.y, 14, true, StringUtils.defaultIfBlank(issuer.getName(), "Émetteur non configuré"));
         w.right(WIDTH - MARGIN, w.y, 20, true, invoice.isCreditNote() ? "AVOIR" : "FACTURE");
         w.y -= 16;
@@ -208,7 +209,7 @@ public class InvoicePdfRenderer {
             w.y -= 12;
         }
 
-        // ── Mentions (pied de la dernière page) ──
+        // ── Legal statements (footer of the last page) ──
         w.y = BOTTOM - 20;
         for (String line : wrap(w, "En cas de retard de paiement, une pénalité égale à trois fois le taux d'intérêt légal est "
                 + "exigible, ainsi qu'une indemnité forfaitaire de 40 euros pour frais de recouvrement (art. L441-10 du "
@@ -339,7 +340,7 @@ public class InvoicePdfRenderer {
         return amount(item.getPrice()) + per;
     }
 
-    /** {@code 1 440,00 EUR} : espace ordinaire (la police n'a pas l'espace fine insécable), virgule décimale. */
+    /** {@code 1 440,00 EUR}: ordinary space (the font has no narrow no-break space), decimal comma. */
     static String amount(MonetaryAmount amount) {
         if (amount == null) {
             return "—";
@@ -383,7 +384,7 @@ public class InvoicePdfRenderer {
         return lines;
     }
 
-    /** Le flux de la page courante et la position verticale ; une page de plus au besoin. */
+    /** The stream of the current page and the vertical position; one more page if needed. */
     private static final class Writer {
         private final PDDocument document;
         private final PDType0Font regular;
@@ -416,7 +417,7 @@ public class InvoicePdfRenderer {
             return strong ? this.bold : this.regular;
         }
 
-        /** Un caractère que la police n'a pas devient {@code ?} : un nom saisi ne casse pas la facture. */
+        /** A character that the font does not have becomes {@code ?}: a name typed by someone does not break the invoice. */
         String safe(String text, boolean strong) {
             StringBuilder out = new StringBuilder();
             text.codePoints().forEach(cp -> {

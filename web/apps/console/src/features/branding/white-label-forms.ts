@@ -13,13 +13,13 @@ import {
 } from './style-api';
 
 /**
- * Formulaire « Marque blanche » (F9.11) : cinq clés de `Style.metadata`, éditées en JSON Patch.
- * Pur, testé par `white-label.test.ts`. Mêmes règles que `TenantManager#problem` AVANT le réseau ;
- * le serveur reste juge (400 `STYLE_INVALID`, placé sur le champ qu'il nomme).
+ * "White label" form (F9.11): five keys of `Style.metadata`, edited as JSON Patch.
+ * Pure, tested by `white-label.test.ts`. Same rules as `TenantManager#problem` BEFORE the network;
+ * the server remains the judge (400 `STYLE_INVALID`, placed on the field it names).
  */
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-/** Champ du formulaire → clé de `metadata`. */
+/** Form field → `metadata` key. */
 export const WHITE_LABEL_KEYS = {
   brandName: 'brand_name',
   logoUrl: 'logo_url',
@@ -73,8 +73,8 @@ export function whiteLabelFields(t: TFunction): FieldSpec[] {
 }
 
 /**
- * L'objet COMPLET édité (`toJsonPatch` le compare à l'original) : les autres clés de `metadata`
- * restent, un champ vidé retire sa clé — jamais `''`, que le backend lirait comme une valeur.
+ * The COMPLETE edited object (`toJsonPatch` compares it with the original): the other `metadata` keys
+ * stay, a cleared field removes its key — never `''`, which the backend would read as a value.
  */
 export function toWhiteLabelPayload(style: ContractStyle, values: FormValues): ContractStyle {
   const metadata: Record<string, unknown> = { ...(style.metadata ?? {}) };
@@ -90,7 +90,7 @@ export function toWhiteLabelPayload(style: ContractStyle, values: FormValues): C
   return next;
 }
 
-/** `400 STYLE_INVALID` : « Style invalid: logo_url must be an https URL… » → le champ `logoUrl`. */
+/** `400 STYLE_INVALID`: "Style invalid: logo_url must be an https URL…" → the `logoUrl` field. */
 export function whiteLabelFieldOf(message: string): WhiteLabelField | undefined {
   return (Object.entries(WHITE_LABEL_KEYS) as [WhiteLabelField, string][]).find(([, key]) =>
     message.includes(key),

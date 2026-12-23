@@ -110,21 +110,21 @@ public class R2DbcLocalGroupRepositoryAdapterImpl implements LocalGroupRepositor
                 .bind("id", group.getId())
                 .bind("tenant_id", tenant.getId())
                 .bind("name", group.getName())
-                // Facultative, comme à la création : `bind(nom, null)` levait « must not be null » (2026-10-06).
+                // Optional, as at creation: `bind(name, null)` threw "must not be null" (2026-10-06).
                 .bind("description", fromOrEmpty(group.getDescription(), String.class))
                 .bind("updated", group.getUpdated())
                 .bind("metadata", fromOrEmpty(JsonUtils.toJson(this.objectMapper, group.getMetadata(), new TypeReference<>() {
                 }), String.class))
                 .bind("locked", group.isLocked())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(group, () -> StandardErrorCodes.GROUP_NOT_FOUND.getError(group.getId())));
     }
 
     /**
-     * Le groupe, ses appartenances ET les affectations dont il est le principal (2026-10-03) : sans
-     * elles, `role_assignment` gardait des lignes vers un principal disparu, listées par
-     * `GET /assignments` et comptées par les écrans de partage.
+     * The group, its memberships AND the assignments of which it is the principal (2026-10-03): without
+     * them, `role_assignment` kept rows pointing to a vanished principal, listed by
+     * `GET /assignments` and counted by the sharing screens.
      */
     @Override
     public Mono<Void> deleteGroupById(Tenant tenant, String id) {
@@ -143,7 +143,7 @@ public class R2DbcLocalGroupRepositoryAdapterImpl implements LocalGroupRepositor
                         .bind("tenant_id", tenant.getId())
                         .bind("id", id)
                         .fetch().rowsUpdated()
-                        // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                        // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                         .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.GROUP_NOT_FOUND.getError(id))));
     }
 

@@ -1,9 +1,9 @@
 {{- /*
-PodDisruptionBudget de graal-api (audit R3.6). Rendu SEULEMENT à partir de deux
-répliques : à une seule, il bloquerait le drain d'un nœud (maxUnavailable: 0) ou
-ne protégerait rien (maxUnavailable: 1). Un PDB est namespacé et n'est ni dans le
-`namespaceResourceBlacklist` de l'AppProject `tenant-graal` ni dans la règle 4 :
-le rôle `developer` de rbac-projects écrit d'ailleurs `poddisruptionbudgets`.
+PodDisruptionBudget of graal-api (audit R3.6). Rendered ONLY from two
+replicas on: with a single one, it would block the drain of a node (maxUnavailable: 0) or
+protect nothing (maxUnavailable: 1). A PDB is namespaced and is neither in the
+`namespaceResourceBlacklist` of the `tenant-graal` AppProject nor in rule 4:
+the `developer` role of rbac-projects indeed writes `poddisruptionbudgets`.
 */ -}}
 {{- if and .Values.api.podDisruptionBudget.enabled (gt (int .Values.api.replicaCount) 1) }}
 ---

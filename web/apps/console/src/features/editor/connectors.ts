@@ -35,37 +35,37 @@ import type { PreparedTask } from './prepare';
 import { citedColumns, parseChecks } from './quality';
 
 /**
- * Boîtes de connecteurs et de contrôles qualité (lot L07, 2026-10-11) : les champs texte d'un nœud
- * → les paramètres d'une tâche du moteur, dans la forme EXACTE de `lowcode/src/etl/dag/schemas/`
- * (`params.py` pour SQL et fichiers, `connectors.py` pour SFTP, HDFS, HTTP, Iceberg et CDC,
- * `sources.py` pour l'API REST, Iceberg et CDC, `quality.py` pour `expect`).
+ * Connector and quality check boxes (lot L07, 2026-10-11): a node's text fields
+ * → the parameters of an engine task, in the EXACT shape of `lowcode/src/etl/dag/schemas/`
+ * (`params.py` for SQL and files, `connectors.py` for SFTP, HDFS, HTTP, Iceberg and CDC,
+ * `sources.py` for the REST API, Iceberg and CDC, `quality.py` for `expect`).
  *
- * Exemples des formes émises (les mêmes que `fixtures/connecteurs.dag.json`) :
+ * Examples of the emitted shapes (the same as `fixtures/connectors.dag.json`):
  *
- *   - lecture SQL : `{type: 'sql', connector: {type: 'sql'}, structure?, object: {type: 'jdbc',
+ *   - SQL read: `{type: 'sql', connector: {type: 'sql'}, structure?, object: {type: 'jdbc',
  *     url: 'oracle://h', port?: '1521', db, schema_db?, table, user, password: '${secret:id}',
- *     ssl_mode?}}` — `port` est une CHAÎNE au moteur ; écriture : même objet + `mode`.
- *   - SFTP : `{type: 'file', connector: {type: 'sftp', options: {host, port, username,
+ *     ssl_mode?}}` — `port` is a STRING for the engine; write: same object + `mode`.
+ *   - SFTP: `{type: 'file', connector: {type: 'sftp', options: {host, port, username,
  *     password | private_key, host_key: 'SHA256:…'}}, object: {type: 'csv'|'parquet'|'json'|'sas7bdat', path}}`.
- *   - HDFS : `{type: 'file', connector: {type: 'hdfs', options: {namenode, http_port, rpc_port, user?}}, object}`.
- *   - API REST : `{type: 'http', connector: {type: 'http', options: {base_url, auth}}, object: {path,
+ *   - HDFS: `{type: 'file', connector: {type: 'hdfs', options: {namenode, http_port, rpc_port, user?}}, object}`.
+ *   - REST API: `{type: 'http', connector: {type: 'http', options: {base_url, auth}}, object: {path,
  *     params?, records_path?, pagination, max_pages}, structure?}`.
- *   - Iceberg : `{type: 'iceberg', connector: {type: 'iceberg', options: {table, namespace?}},
- *     object?: {type: 'iceberg', mode, keys?}}` (l'objet n'existe qu'à l'écriture).
- *   - CDC : `{type: 'cdc', connector: {type: 'postgresql_cdc', options: {url: 'postgresql://h', port?,
+ *   - Iceberg: `{type: 'iceberg', connector: {type: 'iceberg', options: {table, namespace?}},
+ *     object?: {type: 'iceberg', mode, keys?}}` (the object only exists on write).
+ *   - CDC: `{type: 'cdc', connector: {type: 'postgresql_cdc', options: {url: 'postgresql://h', port?,
  *     db, user, password, slot, publication, table, create}}, structure?}`.
- *   - `expect` : `{checks: [...]}` (voir `quality.ts`).
- *   - magasins gérés (ADR 0120, `schemas/datastores.py`) : `{type: 'neo4j'|'qdrant'|'milvus'|'opensearch',
- *     connector: {type, options: {connection: '<UUID d'une connexion du projet>'}}, structure? (lecture),
- *     object: {type, …}}` — AUCUN hôte ni secret : graal-api lie la connexion au job (`LOWCODE_CONN_<ID>_*`).
+ *   - `expect`: `{checks: [...]}` (see `quality.ts`).
+ *   - managed stores (ADR 0120, `schemas/datastores.py`): `{type: 'neo4j'|'qdrant'|'milvus'|'opensearch',
+ *     connector: {type, options: {connection: '<UUID of a project connection>'}}, structure? (read),
+ *     object: {type, …}}` — NO host or secret: graal-api binds the connection to the job (`LOWCODE_CONN_<ID>_*`).
  *
- * **Secrets** : `password`, `private_key`, `token` ne portent qu'une référence `${secret:<id>}`
- * (`codegen.py#SECRET_ID_PATTERN`) ; une valeur littérale est refusée en nommant le CHAMP, jamais la
- * valeur (elle peut être un vrai mot de passe). Le secret se lie à son projet et à sa destination
- * côté graal-api (`LowCodeCredentials`) : rien de cela n'est dans le DAG.
+ * **Secrets**: `password`, `private_key`, `token` only carry a `${secret:<id>}` reference
+ * (`codegen.py#SECRET_ID_PATTERN`); a literal value is rejected naming the FIELD, never the
+ * value (it may be a real password). The secret is bound to its project and destination
+ * on the graal-api side (`LowCodeCredentials`): none of that is in the DAG.
  *
- * Même règle que le reste de `toDag` : ce que le moteur refuserait (formes fermées de `codegen.py`)
- * est refusé ici, en nommant le nœud — avant tout aller-retour.
+ * Same rule as the rest of `toDag`: what the engine would reject (closed forms of `codegen.py`)
+ * is rejected here, naming the node — before any round trip.
  */
 export const CONNECTOR_NODES: readonly NodeTypeId[] = [
   'readSql',
@@ -82,7 +82,7 @@ export const CONNECTOR_NODES: readonly NodeTypeId[] = [
   'writeIceberg',
   'readCdc',
   'expect',
-  // ADR 0120 : magasins gérés non SQL.
+  // ADR 0120: managed non-SQL stores.
   'readNeo4j',
   'writeNeo4j',
   'readQdrant',
@@ -95,7 +95,7 @@ export const CONNECTOR_NODES: readonly NodeTypeId[] = [
 
 export const isConnectorNode = (type: NodeTypeId): boolean => CONNECTOR_NODES.includes(type);
 
-// ── Formes fermées du moteur (`lowcode/src/etl/dag/codegen.py`) ───────────────
+// ── Closed forms of the engine (`lowcode/src/etl/dag/codegen.py`) ─────────────
 
 const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/u;
 const SQL_DB = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,62}$/u;
@@ -106,7 +106,7 @@ const BASE_URL = /^https?:\/\/([A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(
 const HTTP_PATH = /^\/[A-Za-z0-9._~%/+,;=@:!$*'()-]{0,1023}$/u;
 const HEADER = /^[A-Za-z0-9-]{1,64}$/u;
 const DOTTED = /^[A-Za-z0-9_-]{1,128}(?:\.[A-Za-z0-9_-]{1,128}){0,15}$/u;
-/** En-têtes qu'une authentification « header » ne peut pas porter (`FORBIDDEN_HEADERS`). */
+/** Headers a "header" authentication cannot carry (`FORBIDDEN_HEADERS`). */
 const FORBIDDEN_HEADERS = new Set([
   'host',
   'content-length',
@@ -117,7 +117,7 @@ const FORBIDDEN_HEADERS = new Set([
 ]);
 const MAX_PAGES = 10_000;
 
-/** Un caractère de contrôle (`< 0x20` ou `0x7f`) : ni nom d'utilisateur, ni paramètre, ni chemin. */
+/** A control character (`< 0x20` or `0x7f`): neither user name, nor parameter, nor path. */
 const hasControl = (value: string) =>
   [...value].some((char) => char.charCodeAt(0) < 0x20 || char === '\u007f');
 
@@ -135,7 +135,7 @@ function host(nodeId: string, params: NodeParams, name: NodeParamKey = 'host'): 
   return value;
 }
 
-/** Port 1..65535 ; `undefined` si le champ est vide (le moteur prend alors son défaut). */
+/** Port 1..65535; `undefined` if the field is empty (the engine then takes its default). */
 function port(nodeId: string, params: NodeParams, name: NodeParamKey): number | undefined {
   const value = trimmed(params, name);
   if (!value) return undefined;
@@ -150,14 +150,14 @@ function identifier(nodeId: string, value: string): string {
   return value;
 }
 
-/** Utilisateur : 1 à 128 caractères, sans contrôle (`_user_name` du moteur). */
+/** User: 1 to 128 characters, no control characters (the engine's `_user_name`). */
 function user(nodeId: string, params: NodeParams): string {
   const value = required(nodeId, params, 'user');
   if (value.length > 128 || hasControl(value)) throw new DagConversionError(nodeId, 'badSetting', 'user');
   return value;
 }
 
-/** Référence `${secret:<id>}`. Le détail nomme le CHAMP : une valeur saisie est peut-être un vrai secret. */
+/** `${secret:<id>}` reference. The detail names the FIELD: a typed value may be a real secret. */
 function secret(nodeId: string, params: NodeParams, name: NodeParamKey): string {
   const value = trimmed(params, name);
   if (!value) throw new DagConversionError(nodeId, 'missingParam', name);
@@ -175,7 +175,7 @@ function oneOf<T extends string>(nodeId: string, value: string, values: readonly
   return value as T;
 }
 
-/** Chemin SFTP ou HDFS (`check_remote_path`) : ni `..`, ni schéma, ni `? # \`, ni contrôle. */
+/** SFTP or HDFS path (`check_remote_path`): no `..`, no scheme, no `? # \`, no control characters. */
 function remotePath(nodeId: string, params: NodeParams): string {
   const value = required(nodeId, params, 'path');
   if (
@@ -192,7 +192,7 @@ function remotePath(nodeId: string, params: NodeParams): string {
 const yes = (params: NodeParams, name: NodeParamKey, fallback: boolean) =>
   params[name] === undefined || params[name] === '' ? fallback : params[name] === 'true';
 
-/** Objet d'un fichier lu (`CsvReader`, `ParquetReader`, `JsonReader`, `Sas7bdatReader`). */
+/** Object of a file read (`CsvReader`, `ParquetReader`, `JsonReader`, `Sas7bdatReader`). */
 function readObject(nodeId: string, params: NodeParams, path: string): Record<string, unknown> {
   const format = oneOf(nodeId, params.format ?? 'csv', READ_FORMATS, 'format');
   if (format === 'csv') return { type: 'csv', header: true, path };
@@ -205,7 +205,7 @@ function readObject(nodeId: string, params: NodeParams, path: string): Record<st
   };
 }
 
-/** Objet d'un fichier écrit (`CsvWriter`, `ParquetWriter`, `JsonWriter`). */
+/** Object of a file written (`CsvWriter`, `ParquetWriter`, `JsonWriter`). */
 function writeObject(nodeId: string, params: NodeParams, path: string): Record<string, unknown> {
   const format = oneOf(nodeId, params.format ?? 'csv', WRITE_FORMATS, 'format');
   if (format === 'csv') return { type: 'csv', header: true, path };
@@ -216,7 +216,7 @@ function writeObject(nodeId: string, params: NodeParams, path: string): Record<s
 function sftpConnector(nodeId: string, params: NodeParams) {
   const password = optionalSecret(nodeId, params, 'password');
   const privateKey = optionalSecret(nodeId, params, 'privateKey');
-  // Exactement un des deux (`SftpConnectorOptions._one_credential`).
+  // Exactly one of the two (`SftpConnectorOptions._one_credential`).
   if (!password && !privateKey) throw new DagConversionError(nodeId, 'missingParam', 'password');
   if (password && privateKey) throw new DagConversionError(nodeId, 'badSecret', 'privateKey');
   const hostKey = required(nodeId, params, 'hostKey');
@@ -234,12 +234,12 @@ function sftpConnector(nodeId: string, params: NodeParams) {
   };
 }
 
-/** Un principal Kerberos (`nom[/instance]@REALM`), la règle du moteur (`HdfsConnectorOptions`). */
+/** A Kerberos principal (`name[/instance]@REALM`), the engine's rule (`HdfsConnectorOptions`). */
 const KERBEROS_PRINCIPAL = /^[A-Za-z0-9._-]{1,64}(\/[A-Za-z0-9._-]{1,253})?@[A-Za-z0-9.-]{1,253}$/u;
 
 /**
- * HDFS : authentification simple (`user`), ou Kerberos (`kerberos: true`, ADR 0105, lot H1) — le
- * run reçoit alors son ticket de la plateforme ; le nom d'utilisateur, masqué, n'est pas envoyé.
+ * HDFS: simple authentication (`user`), or Kerberos (`kerberos: true`, ADR 0105, lot H1) — the
+ * run then receives its ticket from the platform; the user name, hidden, is not sent.
  */
 function hdfsConnector(nodeId: string, params: NodeParams) {
   const httpPort = port(nodeId, params, 'httpPort');
@@ -264,7 +264,7 @@ function hdfsConnector(nodeId: string, params: NodeParams) {
   };
 }
 
-/** Objet `jdbc` d'une lecture ou d'une écriture SQL (`SQLDataObject`). */
+/** `jdbc` object of a SQL read or write (`SQLDataObject`). */
 function sqlObject(nodeId: string, params: NodeParams): Record<string, unknown> {
   const dbms = oneOf(nodeId, params.dbms ?? 'postgresql', DBMS, 'dbms');
   const database = required(nodeId, params, 'database');
@@ -277,7 +277,7 @@ function sqlObject(nodeId: string, params: NodeParams): Record<string, unknown> 
   return {
     type: 'jdbc',
     url: `${dbms}://${host(nodeId, params)}`,
-    // `port` est une chaîne au moteur (`SQLDataObject.port: Optional[str]`).
+    // `port` is a string for the engine (`SQLDataObject.port: Optional[str]`).
     ...(sqlPort !== undefined ? { port: String(sqlPort) } : {}),
     db: database,
     ...(schema ? { schema_db: identifier(nodeId, schema) } : {}),
@@ -288,7 +288,7 @@ function sqlObject(nodeId: string, params: NodeParams): Record<string, unknown> 
   };
 }
 
-/** `lang=fr&region=bretagne` → `{lang: 'fr', region: 'bretagne'}` (littéraux, sans décodage). */
+/** `lang=fr&region=bretagne` → `{lang: 'fr', region: 'bretagne'}` (literals, without decoding). */
 function queryParams(nodeId: string, value: string): Record<string, string> {
   const result: Record<string, string> = {};
   const pairs = value
@@ -425,7 +425,7 @@ function icebergConnector(nodeId: string, params: NodeParams) {
   };
 }
 
-/** Colonnes ajoutées par une source CDC (`CDC_COLUMNS` du moteur). */
+/** Columns added by a CDC source (the engine's `CDC_COLUMNS`). */
 export const CDC_COLUMNS: LowCodeColumn[] = [
   { name: '_op', type: 'str' },
   { name: '_lsn', type: 'str' },
@@ -542,7 +542,7 @@ export function connectorTask(
       const mode = oneOf(nodeId, params.mode || 'append', ICEBERG_WRITE_MODES, 'mode');
       const object: Record<string, unknown> = { type: 'iceberg', mode };
       if (mode === 'merge') {
-        // `merge` = upsert sur `keys` : obligatoires, connues du schéma quand il l'est ; ailleurs, interdites.
+        // `merge` = upsert on `keys`: mandatory, known to the schema when it is; otherwise, forbidden.
         const keys = list(params.keys).map((name) => column(nodeId, name));
         if (keys.length === 0) throw new DagConversionError(nodeId, 'missingParam', 'keys');
         if (keys.length > 16 || new Set(keys).size !== keys.length)
@@ -581,7 +581,7 @@ export function connectorTask(
           },
           ...withStructure(columns),
         },
-        // Le moteur ajoute les colonnes du changement à la structure déclarée (`SchemaVisitor`).
+        // The engine adds the change columns to the declared structure (`SchemaVisitor`).
         schema: columns ? [...columns, ...CDC_COLUMNS] : undefined,
       };
     }
@@ -604,9 +604,9 @@ export function connectorTask(
   }
 }
 
-// ── Magasins gérés non SQL (ADR 0120 §4, `lowcode/src/etl/dag/schemas/datastores.py`) ─────────────────────────
+// ── Managed non-SQL stores (ADR 0120 §4, `lowcode/src/etl/dag/schemas/datastores.py`) ─────────────────────────
 
-/** Formes fermées de `codegen.py` (section « Magasins gérés non SQL »). */
+/** Closed forms of `codegen.py` ("Managed non-SQL stores" section). */
 const CONNECTION_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/u;
 const DATASTORE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/u;
 const DATASTORE_FIELD = /^[A-Za-z_][A-Za-z0-9_]{0,127}(?:\.[A-Za-z_][A-Za-z0-9_]{0,127}){0,7}$/u;
@@ -618,7 +618,7 @@ const MAX_READ_ROWS = 100_000_000;
 const MAX_BATCH = 10_000;
 const MAX_NAMES = 256;
 
-/** Les boîtes des magasins : leur moteur et leur sens. */
+/** The store boxes: their engine and direction. */
 export const DATASTORE_NODES = {
   readNeo4j: ['neo4j', 'read'],
   writeNeo4j: ['neo4j', 'write'],
@@ -636,7 +636,7 @@ function shaped(nodeId: string, value: string, pattern: RegExp): string {
   return value;
 }
 
-/** Une liste de noms (`a, b`) : chacun à sa forme fermée, sans doublon ; vide → `undefined` (le défaut : tous). */
+/** A list of names (`a, b`): each to its closed form, without duplicates; empty → `undefined` (the default: all). */
 function names(nodeId: string, value: string | undefined, pattern: RegExp): string[] | undefined {
   const items = list(value);
   if (items.length === 0) return undefined;
@@ -645,14 +645,14 @@ function names(nodeId: string, value: string | undefined, pattern: RegExp): stri
   return items.map((item) => shaped(nodeId, item, pattern));
 }
 
-/** L'id d'une connexion du projet (UUID), jamais un hôte ni un secret. */
+/** The id of a project connection (UUID), never a host or a secret. */
 function connectionOf(nodeId: string, params: NodeParams): string {
   const value = required(nodeId, params, 'connection');
   if (!CONNECTION_ID.test(value)) throw new DagConversionError(nodeId, 'badConnection', value);
   return value.toLowerCase();
 }
 
-/** La colonne d'un vecteur écrit : connue du schéma amont, elle doit être de type `vector`. */
+/** The column of a written vector: known to the upstream schema, it must be of type `vector`. */
 function requireVector(nodeId: string, input: Schema, name: string) {
   if (!input) return;
   const found = requireColumns(nodeId, input, [name]).find((item) => item.name === name);
@@ -675,7 +675,7 @@ function datastoreTask(
   const filter = trimmed(params, 'condition') ? parseCondition(nodeId, params.condition) : undefined;
   if (direction === 'read') {
     const structure = parseStructure(nodeId, params.structure, { vector: true });
-    // Le moteur n'a ni l'adresse ni le secret : il ne peut pas lire le schéma, la lecture le déclare.
+    // The engine has neither the address nor the secret: it cannot read the schema, the read declares it.
     if (!structure) throw new DagConversionError(nodeId, 'missingStructure');
     return {
       type: 'read',
@@ -730,7 +730,7 @@ function readObjectOf(
   const withLimit = limit !== undefined ? { limit } : {};
   switch (nodeType) {
     case 'readNeo4j':
-      // Neo4j se lit par label ou par type de relation : aucun filtre (pas de Cypher libre).
+      // Neo4j is read by label or relationship type: no filter (no free-form Cypher).
       if (filter) throw new DagConversionError(nodeId, 'badSetting', 'condition');
       return { ...neo4jShape(nodeId, params, 'reader'), ...withLimit };
     case 'readQdrant': {
@@ -751,7 +751,7 @@ function readObjectOf(
       };
     }
     case 'readMilvus': {
-      // Milvus : la limite est toujours émise (défaut 10 000, 16 384 au plus : fenêtre de requête du serveur).
+      // Milvus: the limit is always emitted (default 10,000, at most 16,384: the server's query window).
       const fields = names(nodeId, params.fields, DATASTORE_NAME);
       return {
         type: 'milvus',
@@ -845,7 +845,7 @@ function writeObjectOf(nodeId: string, nodeType: DatastoreNode, params: NodePara
       const idColumn = optionalName(nodeId, params, 'idColumn');
       const vectorColumn = optionalName(nodeId, params, 'vectorColumn');
       const dimension = boundedInteger(nodeId, params, 'dimension', 1, 16_000);
-      // `vector_column` et `dimension` vont ensemble ; `upsert` exige `id_column`.
+      // `vector_column` and `dimension` go together; `upsert` requires `id_column`.
       if ((vectorColumn === undefined) !== (dimension === undefined))
         throw new DagConversionError(nodeId, 'missingParam', vectorColumn ? 'dimension' : 'vectorColumn');
       const mode = oneOf(nodeId, params.writeMode || 'index', OPENSEARCH_WRITE_MODES, 'writeMode');
@@ -863,7 +863,7 @@ function writeObjectOf(nodeId: string, nodeType: DatastoreNode, params: NodePara
   }
 }
 
-/** Les colonnes qu'une écriture lit dans la trame amont (`required_columns` du moteur) et son vecteur. */
+/** The columns a write reads from the upstream frame (the engine's `required_columns`) and its vector. */
 function writtenColumns(object: Record<string, unknown>): { required: string[]; vector?: string } {
   const read = (key: string) => (typeof object[key] === 'string' ? (object[key] as string) : undefined);
   const listed = (key: string) => (Array.isArray(object[key]) ? (object[key] as string[]) : []);

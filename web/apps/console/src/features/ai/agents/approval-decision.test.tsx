@@ -53,10 +53,10 @@ const REAUTH = { code: 'REAUTHENTICATION_REQUIRED', message: 'Sign in again' };
 type Call = { url: string; method: string; body: string | undefined };
 let calls: Call[] = [];
 
-/** `fetch` par méthode + chemin ; `decide` dit ce que répond la décision. */
+/** `fetch` by method + path; `decide` says what the decision answers. */
 function stub(decide: () => Response) {
   calls = [];
-  // Ce que le backend rend à la RELECTURE après une décision réussie : l'état décidé.
+  // What the backend returns on RE-READ after a successful decision: the decided state.
   let current: Record<string, unknown> = APPROVAL;
   vi.stubGlobal(
     'fetch',
@@ -81,15 +81,15 @@ function stub(decide: () => Response) {
 }
 
 /**
- * Le cache tel que l'écran le trouve une fois chargé : la validation, les agents, `/me` et les droits
- * sur le projet. L'écran est donc armé DÈS le premier rendu.
+ * The cache as the screen finds it once loaded: the approval, the agents, `/me` and the permissions
+ * on the project. The screen is therefore armed FROM the first render.
  *
- * Sans cela, le bouton « Approuver » ne s'armait qu'au bout d'une chaîne de requêtes en série
- * (`/me` → `/permissions` → `Can`), notifiées par `setTimeout` (TanStack Query) puis rendues par le
- * planificateur de React, qu'un `waitFor` attendait contre une échéance d'horloge de 1 s : ~210 ms
- * à froid sur un cœur libre, plus d'une seconde sur la CI chargée (91 environnements jsdom), d'où
- * « expected true to be false » sur `disabled`. Ce test éprouve la ré-authentification, pas le
- * chargement des droits (couvert par `can.test.tsx`).
+ * Without this, the "Approve" button was only armed at the end of a chain of serial requests
+ * (`/me` → `/permissions` → `Can`), notified by `setTimeout` (TanStack Query) then rendered by React's
+ * scheduler, which a `waitFor` awaited against a 1 s clock deadline: ~210 ms
+ * cold on a free core, more than a second on loaded CI (91 jsdom environments), hence
+ * "expected true to be false" on `disabled`. This test exercises re-authentication, not the
+ * loading of permissions (covered by `can.test.tsx`).
  */
 function loadedClient(approval: Record<string, unknown> = APPROVAL) {
   const client = createTestQueryClient();
@@ -112,7 +112,7 @@ const render = () =>
     { client: loadedClient() },
   );
 
-/** Une promesse tenue par un événement du test, jamais par l'horloge. */
+/** A promise kept by a test event, never by the clock. */
 function signal<T = void>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -127,14 +127,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe('décision d’une validation : la règle', () => {
-  it('seul le 401 REAUTHENTICATION_REQUIRED déclenche la reconnexion', () => {
+describe('deciding an approval: the rule', () => {
+  it('only the 401 REAUTHENTICATION_REQUIRED triggers signing in again', () => {
     expect(isReauthenticationRequired(new ApiError(401, REAUTH))).toBe(true);
     expect(isReauthenticationRequired(new ApiError(401, { code: 'UNAUTHORIZED' }))).toBe(false);
     expect(isReauthenticationRequired(new ApiError(403, REAUTH))).toBe(false);
   });
 
-  it('sur 401, la décision est mémorisée PUIS la connexion relancée ; une autre erreur remonte', async () => {
+  it('on 401, the decision is remembered THEN sign-in restarted; another error is surfaced', async () => {
     const reauth = vi.fn(async () => undefined);
     const outcome = await decideOrReauthenticate({
       pending: { tenantId: TENANT, approvalId: 'apr_1', decision: 'reject', comment: 'non' },
@@ -156,7 +156,7 @@ describe('décision d’une validation : la règle', () => {
     expect(takePendingDecision(TENANT, 'apr_1')).toBeUndefined();
   });
 
-  it('la décision mémorisée ne vaut que pour CETTE validation, une fois, et 10 minutes', () => {
+  it('the remembered decision holds only for THIS approval, once, and 10 minutes', () => {
     const at = Date.now();
     savePendingDecision({ tenantId: TENANT, approvalId: 'apr_1', decision: 'approve', comment: '', at });
     expect(takePendingDecision(TENANT, 'apr_2')).toBeUndefined();
@@ -167,8 +167,8 @@ describe('décision d’une validation : la règle', () => {
   });
 });
 
-describe('écran d’une validation : ré-authentification puis rejeu', () => {
-  it('Approuver sur un jeton trop ancien relance la connexion du realm, retour sur la page', async () => {
+describe('approval screen: re-authentication then replay', () => {
+  it('Approve with a too-old token restarts the realm sign-in, back to the page', async () => {
     stub(
       () =>
         new Response(JSON.stringify(REAUTH), {
@@ -177,13 +177,13 @@ describe('écran d’une validation : ré-authentification puis rejeu', () => {
         }),
     );
     render();
-    // Droits en cache : le bouton est armé dès le premier rendu, sans attente.
+    // Permissions cached: the button is armed from the first render, without waiting.
     const approve = screen.getByTestId('approval-approve');
     expect(approve.hasAttribute('disabled')).toBe(false);
     fireEvent.click(approve);
     screen.getByTestId('approval-form');
     fireEvent.change(document.querySelector('#field-comment')!, { target: { value: 'Job obsolète' } });
-    // Décision → 401 → connexion relancée : on attend CET appel, pas une durée.
+    // Decision → 401 → sign-in restarted: we await THIS call, not a duration.
     const asked = signal();
     reauthenticate.mockImplementationOnce(async () => {
       asked.resolve();
@@ -202,11 +202,11 @@ describe('écran d’une validation : ré-authentification puis rejeu', () => {
       decision: 'approve',
       comment: 'Job obsolète',
     });
-    // Aucune erreur affichée : c'est une étape du geste, pas un échec.
+    // No error displayed: it is a step of the action, not a failure.
     expect(screen.queryByTestId('approval-error')).toBeNull();
   });
 
-  it('au retour, la décision est rejouée seule, sans nouveau clic, et la page passe à « Approuvée »', async () => {
+  it('on return, the decision is replayed on its own, without a new click, and the page switches to “Approuvée”', async () => {
     savePendingDecision({
       tenantId: TENANT,
       approvalId: 'apr_delete_job',
@@ -230,8 +230,8 @@ describe('écran d’une validation : ré-authentification puis rejeu', () => {
         },
       );
     });
-    // Le rejeu part de lui-même au montage : on attend la décision reçue par l'API, pas une durée ;
-    // il ne reste ensuite que la mise à jour du cache et son rendu.
+    // The replay starts by itself at mount: we await the decision received by the API, not a duration;
+    // only the cache update and its render then remain.
     render();
     await act(() => decided.promise);
     await waitFor(() =>

@@ -1,20 +1,20 @@
-# Résultats et rapport d'un run dlt (ADR 0110), lancés par dlt.run.sh.ftl APRÈS le programme du client, quel que
-# soit son code de sortie. Lit les traces écrites par le sitecustomize de la plateforme ($GRAAL_DLT_TRACES, une
-# ligne par fin d'étape de chaque pipeline.run()) et imprime :
-#   - GRAAL_RUN_RESULTS {json} : lignes chargées par table, total, paquets de chargement, tâches en échec, statut
-#     (RunResults, ≤ 60 000 caractères, la dernière ligne l'emporte) ;
-#   - GRAAL_RUN_METRICS {json} : les mesures du run (ADR 0111, RunMeasures) — dlt.rows_loaded (total), lignes par
-#     table, tables, paquets, tâches en échec, pipeline.run(), durée par phase ; ≤ 200 points, ≤ 64 Kio ;
-#   - GRAAL_RUN_REPORT {json} : le rapport de la plateforme (RunReport) — `producer: dlt`, une invocation par
-#     pipeline.run(), une étape par table et par phase extract / normalize / load (≤ 900 000 caractères). Un
-#     programme qui échoue AVANT tout pipeline.run() (exception de la source au démarrage, sys.exit) a quand même
-#     son rapport : une étape `program` en échec, avec la dernière ligne de l'exception (relevée par le crochet
-#     sys.excepthook du sitecustomize dans $GRAAL_DLT_EXCEPTION), caviardée puis tronquée.
-# Caviardage (scrub) de tout message qui sort : valeurs des secrets du job (unseal.properties), des jetons montés et
-# de toute variable au nom de secret, identifiants d'une URL (user:pass@), paramètres de requête au nom de secret,
-# en-têtes Bearer/Basic.
-# Stdlib seulement, lancé par `python3 -I` : ni PYTHONPATH du client, ni sitecustomize. Un échec ici n'imprime qu'une
-# ligne et sort en 0 : le code du run reste celui du programme.
+# Results and report of a dlt run (ADR 0110), launched by dlt.run.sh.ftl AFTER the customer's program, whatever
+# its exit code. Reads the traces written by the platform's sitecustomize ($GRAAL_DLT_TRACES, one
+# line per step end of each pipeline.run()) and prints:
+#   - GRAAL_RUN_RESULTS {json}: rows loaded per table, total, load packages, failed jobs, status
+#     (RunResults, ≤ 60,000 characters, the last line wins);
+#   - GRAAL_RUN_METRICS {json}: the run's metrics (ADR 0111, RunMeasures) — dlt.rows_loaded (total), rows per
+#     table, tables, packages, failed jobs, pipeline.run(), duration per phase; ≤ 200 points, ≤ 64 KiB;
+#   - GRAAL_RUN_REPORT {json}: the platform's report (RunReport) — `producer: dlt`, one invocation per
+#     pipeline.run(), one step per table and per extract / normalize / load phase (≤ 900,000 characters). A
+#     program that fails BEFORE any pipeline.run() (source exception at start-up, sys.exit) still gets
+#     its report: a failed `program` step, with the last line of the exception (recorded by the
+#     sitecustomize's sys.excepthook hook in $GRAAL_DLT_EXCEPTION), redacted then truncated.
+# Redaction (scrub) of every outgoing message: values of the job's secrets (unseal.properties), of mounted
+# tokens and of any variable with a secret-like name, credentials of a URL (user:pass@), query parameters
+# with a secret-like name, Bearer/Basic headers.
+# Stdlib only, launched by `python3 -I`: no customer PYTHONPATH, no sitecustomize. A failure here only prints
+# one line and exits 0: the run's code remains that of the program.
 import json
 import os
 import re
@@ -28,13 +28,13 @@ MAX_LINES = 20000
 MAX_FAILED = 50
 PHASES = ("extract", "normalize", "load")
 MAX_ERROR = 300
-# Bornes de RunMeasures (ADR 0111) : un point hors borne serait écarté par la plateforme, on ne l'émet pas.
+# Bounds of RunMeasures (ADR 0111): an out-of-bounds point would be discarded by the platform, we do not emit it.
 METRICS_MAX_POINTS = 200
-METRICS_MAX_BYTES = 64 * 1024 - 1024  # marge pour le marqueur et la fin de ligne
+METRICS_MAX_BYTES = 64 * 1024 - 1024  # margin for the marker and the line ending
 METRICS_MAX_DIMENSIONS = 4
 METRICS_MAX_DIMENSION_VALUE = 64
 METRIC_NAME = re.compile(r"^[a-z][a-z0-9_.]{0,63}$")
-OTHER_TABLES = "(autres)"
+OTHER_TABLES = "(others)"
 SECRET_NAME = re.compile(r"PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|AUTH_HEADER|ACCESS_KEY|PRIVATE_KEY|API_KEY|APIKEY"
                          r"|_KEY$|^KEY$|_DSN$|^DSN$", re.I)
 SECRETS_FILE = "/workspace/secrets/unseal.properties"
@@ -43,18 +43,18 @@ URL_USERINFO = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]+@")
 QUERY_SECRET = re.compile(r"([?&;][^=&;\s#]*(?:token|key|secret|password|passwd|signature|sig|auth|code|credential)"
                           r"[^=&;\s#]*=)[^&;\s#]+", re.I)
 AUTH_SCHEME = re.compile(r"\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{6,}", re.I)
-# Le statut d'une étape traduit en issue de la plateforme (RunReport.OUTCOMES).
+# The status of a step translated into a platform outcome (RunReport.OUTCOMES).
 OUTCOMES = {"completed": "success", "loaded": "success", "failed": "failure", "partial": "warning",
             "skipped": "skipped"}
 
 
 def internal(table):
-    """Les tables de dlt lui-même (_dlt_loads, _dlt_pipeline_state, _dlt_version) : ni comptées ni montrées."""
+    """dlt's own tables (_dlt_loads, _dlt_pipeline_state, _dlt_version): neither counted nor shown."""
     return str(table).startswith("_dlt_")
 
 
 def secret_values():
-    """Les valeurs à ne jamais imprimer : secrets du job, jetons montés, variables au nom de secret (≥ 4 caractères)."""
+    """The values never to print: job secrets, mounted tokens, variables with a secret-like name (≥ 4 characters)."""
     names = set()
     try:
         with open(SECRETS_FILE, encoding="utf-8") as f:
@@ -87,7 +87,7 @@ def secret_values():
 
 
 def scrub(text, secrets, limit=None):
-    """Un message sans secret, puis tronqué ; `None` reste `None`."""
+    """A message without secrets, then truncated; `None` stays `None`."""
     if text is None:
         return None
     text = str(text)
@@ -96,7 +96,7 @@ def scrub(text, secrets, limit=None):
     text = URL_USERINFO.sub(r"\1***@", text)
     text = QUERY_SECRET.sub(r"\1***", text)
     text = AUTH_SCHEME.sub(r"\1 ***", text)
-    # un message déjà tronqué en amont (sitecustomize) peut finir sur le DÉBUT d'un secret
+    # a message already truncated upstream (sitecustomize) may end on the BEGINNING of a secret
     for value in secrets:
         for n in range(min(len(value) - 1, len(text)), 3, -1):
             if text.endswith(value[:n]):
@@ -108,7 +108,7 @@ def scrub(text, secrets, limit=None):
 
 
 def last_exception(path):
-    """La dernière ligne d'exception du programme (« Type: message »), relevée par le crochet du sitecustomize."""
+    """The program's last exception line ("Type: message"), recorded by the sitecustomize hook."""
     if not path:
         return None
     try:
@@ -148,7 +148,7 @@ def read_traces(path, pipeline_name):
 
 
 def runs(records):
-    """Les traces groupées par pipeline.run() (trace_id), dans l'ordre d'apparition."""
+    """The traces grouped by pipeline.run() (trace_id), in order of appearance."""
     ordered = {}
     for r in records:
         ordered.setdefault(r.get("trace_id") or "?", []).append(r)
@@ -156,7 +156,7 @@ def runs(records):
     for trace_id, steps in ordered.items():
         by_step = {}
         for s in steps:
-            by_step[s.get("step")] = s  # une étape rejouée (retry) : la dernière l'emporte
+            by_step[s.get("step")] = s  # a replayed step (retry): the last one wins
         out.append({"trace_id": trace_id, "pipeline": steps[0].get("pipeline"), "steps": by_step})
     return out
 
@@ -219,8 +219,8 @@ def summarize(all_runs, exit_code, secrets=(), error=None):
 
 
 def metric_point(name, value, unit, dimensions=None):
-    """Un point aux bornes de RunMeasures : nom valide, valeur finie, ≤ 4 dimensions de 64 caractères (au-delà :
-    les premières clés dans l'ordre trié, une valeur coupée à 64)."""
+    """A point within the RunMeasures bounds: valid name, finite value, ≤ 4 dimensions of 64 characters (beyond:
+    the first keys in sorted order, a value cut at 64)."""
     if not METRIC_NAME.match(name) or value is None:
         return None
     try:
@@ -241,10 +241,11 @@ def metric_point(name, value, unit, dimensions=None):
 
 
 def metrics(all_runs, payload):
-    """Les points du run (ADR 0111). Le total `dlt.rows_loaded` est un nom à lui, SANS dimension : la série d'un job
-    SOMME les dimensions d'une unité additive, un même nom porteur du total et des tables compterait deux fois. Les
-    tables (`dlt.table.rows_loaded`, dimension `table`, et `pipeline` s'il y en a plusieurs) tiennent dans le reste des
-    200 points : les plus grosses d'abord, le reste sommé sous `table=(autres)` — la somme des tables reste le total."""
+    """The run's points (ADR 0111). The total `dlt.rows_loaded` is a name of its own, WITHOUT a dimension: a job's
+    series SUMS the dimensions of an additive unit, one name carrying both the total and the tables would count twice.
+    The tables (`dlt.table.rows_loaded`, dimension `table`, and `pipeline` if there are several) fit in the rest of
+    the 200 points: the biggest first, the rest summed under `table=(others)` — the sum of the tables stays the
+    total."""
     if not all_runs:
         return []
     points = [metric_point("dlt.rows_loaded", payload["rows_loaded"], "rows"),
@@ -290,7 +291,7 @@ def metrics(all_runs, payload):
 
 
 def bounded_metrics(points):
-    """La ligne ≤ 64 Kio : au-delà, les tables les plus petites rejoignent `(autres)` (jamais les points fixes)."""
+    """The line ≤ 64 KiB: beyond it, the smallest tables join `(others)` (never the fixed points)."""
     def render(items):
         return json.dumps({"metrics": items}, separators=(",", ":"), ensure_ascii=False)
 
@@ -321,7 +322,7 @@ def bounded_results(payload):
 
 
 def phase_steps(run, command):
-    """Une étape par table et par phase ; une phase sans table connue (échec avant) : une étape à son nom."""
+    """One step per table and per phase; a phase with no known table (failure before): one step under its name."""
     out = []
     steps = run["steps"]
     load = steps.get("load") or {}
@@ -381,14 +382,14 @@ def phase_steps(run, command):
 
 
 def report(all_runs, exit_code=0, secrets=(), error=None, program=None, elapsed=None):
-    """Le rapport. Un programme sorti en erreur sans qu'aucune étape de dlt ne le dise (échec AVANT tout pipeline.run(),
-    ou après des pipelines réussis) gagne une étape `program` en échec : l'onglet Rapport n'est jamais vide d'un
-    échec."""
+    """The report. A program that exited in error without any dlt step saying so (failure BEFORE any pipeline.run(),
+    or after successful pipelines) gains a failed `program` step: the Report tab is never empty of a
+    failure."""
     invocations, steps = [], []
     for run in all_runs:
         command = "%s run %s" % (run["pipeline"], run["trace_id"])
         whole = run["steps"].get("run")
-        if whole is None:  # extract()/normalize()/load() appelés à part : la dernière étape tient lieu de run
+        if whole is None:  # extract()/normalize()/load() called separately: the last step stands for the run
             whole = list(run["steps"].values())[-1]
         failed = any(s.get("exception") for s in run["steps"].values())
         invocations.append({"command": command, "exit_code": 1 if failed else 0,
@@ -400,9 +401,9 @@ def report(all_runs, exit_code=0, secrets=(), error=None, program=None, elapsed=
     if exit_code != 0 and not any(s.get("outcome") == "failure" for s in steps):
         command = program or "python"
         if not all_runs:
-            message = error or "le programme est sorti avec le code %d avant tout pipeline.run()" % exit_code
+            message = error or "the program exited with code %d before any pipeline.run()" % exit_code
         else:
-            message = error or "le programme est sorti avec le code %d après ses pipeline.run()" % exit_code
+            message = error or "the program exited with code %d after its pipeline.run() calls" % exit_code
         invocations.append({"command": command, "exit_code": exit_code, "elapsed": elapsed, "truncated": False})
         step = {"id": "program", "name": command, "kind": "program", "invocation": command, "status": "failed",
                 "outcome": "failure", "duration_seconds": elapsed, "message": message,
@@ -432,15 +433,15 @@ def main(argv):
     secrets = secret_values()
     error = scrub(last_exception(os.environ.get("GRAAL_DLT_EXCEPTION")), secrets, MAX_ERROR) if exit_code != 0 else None
     payload = summarize(all_runs, exit_code, secrets, error)
-    print("dlt : %d pipeline.run(), %d ligne(s) chargée(s), statut %s" % (
+    print("dlt: %d pipeline.run(), %d row(s) loaded, status %s" % (
         payload["runs"], payload["rows_loaded"], payload["status"]), flush=True)
     print("GRAAL_RUN_RESULTS " + bounded_results(payload), flush=True)
     try:
         points = metrics(all_runs, payload)
         if points:
             print("GRAAL_RUN_METRICS " + bounded_metrics(points), flush=True)
-    except Exception as e:  # les mesures manquent, le rapport reste
-        print("dlt : mesures non émises (%s)" % type(e).__name__, flush=True)
+    except Exception as e:  # the metrics are missing, the report remains
+        print("dlt: measurements not emitted (%s)" % type(e).__name__, flush=True)
     if all_runs or exit_code != 0:
         program = (os.environ.get("GRAAL_DLT_PROGRAM") or "").strip()[:200] or None
         print("GRAAL_RUN_REPORT " + report(all_runs, exit_code, secrets, error, program,
@@ -450,6 +451,6 @@ def main(argv):
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
-    except Exception as e:  # jamais un échec du run
-        print("dlt : résultats non émis (%s)" % type(e).__name__, flush=True)  # le message pourrait porter un secret
+    except Exception as e:  # never a run failure
+        print("dlt: results not emitted (%s)" % type(e).__name__, flush=True)  # the message could carry a secret
     sys.exit(0)

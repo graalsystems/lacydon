@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Lien MQTT 5 vers la plateforme (protocole §1 et §5).
+"""MQTT 5 link to the platform (protocol §1 and §5).
 
-- WSS 443 (``wss://<hôte de l'API>/mqtt``), TLS vérifié par le magasin de l'hôte + CA ajoutable.
+- WSS 443 (``wss://<API host>/mqtt``), TLS verified by the host store + addable CA.
 - ``client_id = graal-<device_id>``, ``clean_start = false``, *session expiry* 604800 s, QoS 1,
   *keep alive* 60 s.
-- Utilisateur ``<d>``, mot de passe = jeton court signé (§5), régénéré à CHAQUE connexion et
-  renouvelé avant ``exp`` par une déconnexion propre suivie d'une reconnexion (la session persiste,
-  aucune commande n'est perdue, le Will n'est pas publié).
-- Will = ``presence`` ``online:false`` signée, refaite à chaque connexion.
-- Proxy d'entreprise : tunnel ``HTTP CONNECT`` (``HTTPS_PROXY``, ``NO_PROXY`` respecté).
-- PUBACK manuel des commandes : une commande n'est acquittée au broker qu'une fois rangée en base.
+- User ``<d>``, password = short signed token (§5), regenerated at EVERY connection and
+  renewed before ``exp`` by a clean disconnection followed by a reconnection (the session persists,
+  no command is lost, the Will is not published).
+- Will = signed ``presence`` ``online:false``, remade at every connection.
+- Corporate proxy: ``HTTP CONNECT`` tunnel (``HTTPS_PROXY``, ``NO_PROXY`` honored).
+- Manual PUBACK of commands: a command is only acknowledged to the broker once stored in the database.
 
-La boucle réseau tourne dans le fil principal (``tick``) : les rappels de paho y sont appelés, la
-base SQLite n'a qu'un seul écrivain. Aucune reconnexion automatique de paho : c'est ``tick`` qui
-reconnecte, avec un jeton frais et un délai exponentiel.
+The network loop runs in the main thread (``tick``): paho callbacks are called there, the
+SQLite database has a single writer. No automatic paho reconnection: ``tick`` is what
+reconnects, with a fresh token and an exponential delay.
 """
 
 from __future__ import annotations
@@ -50,10 +50,10 @@ class ProxyError(OSError):
 
 
 def http_connect_tunnel(proxy_url: str, host: str, port: int, timeout: float) -> socket.socket:
-    """Ouvre un tunnel ``CONNECT host:port`` à travers un proxy HTTP (Basic si l'URL porte un compte)."""
+    """Opens a ``CONNECT host:port`` tunnel through an HTTP proxy (Basic if the URL carries an account)."""
     p = urllib.parse.urlsplit(proxy_url if "://" in proxy_url else f"http://{proxy_url}")
     if p.scheme != "http" or not p.hostname:
-        raise ProxyError(f"proxy non pris en charge : {p.scheme}:// (http:// attendu)")
+        raise ProxyError(f"unsupported proxy: {p.scheme}:// (http:// expected)")
     sock = socket.create_connection((p.hostname, p.port or 3128), timeout=timeout)
     try:
         lines = [f"CONNECT {host}:{port} HTTP/1.1", f"Host: {host}:{port}"]
@@ -63,19 +63,19 @@ def http_connect_tunnel(proxy_url: str, host: str, port: int, timeout: float) ->
             token = base64.b64encode(f"{user}:{password}".encode()).decode("ascii")
             lines.append(f"Proxy-Authorization: Basic {token}")
         sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("ascii"))
-        # Octet par octet jusqu'à la fin des en-têtes : rien de ce qui suit (TLS) n'est consommé.
+        # Byte by byte until the end of the headers: nothing of what follows (TLS) is consumed.
         response = bytearray()
         while not response.endswith(b"\r\n\r\n"):
             chunk = sock.recv(1)
             if not chunk:
-                raise ProxyError("le proxy a fermé la connexion pendant CONNECT")
+                raise ProxyError("the proxy closed the connection during CONNECT")
             response += chunk
             if len(response) > 16384:
-                raise ProxyError("réponse du proxy trop longue")
+                raise ProxyError("proxy response too long")
         status_line = response.split(b"\r\n", 1)[0].decode("latin-1")
         parts = status_line.split(" ", 2)
         if len(parts) < 2 or parts[1] != "200":
-            raise ProxyError(f"CONNECT refusé par le proxy : {status_line}")
+            raise ProxyError(f"CONNECT refused by the proxy: {status_line}")
         return sock
     except BaseException:
         sock.close()
@@ -83,8 +83,8 @@ def http_connect_tunnel(proxy_url: str, host: str, port: int, timeout: float) ->
 
 
 class GraalMqttClient(paho.Client):
-    """paho 2.1.0 ne sait passer un proxy qu'avec PySocks et la variable ``mqtt_proxy`` : on remplace
-    sa fabrique de socket TCP (méthode interne, d'où l'épinglage exact de paho et son test de garde)."""
+    """paho 2.1.0 can only go through a proxy with PySocks and the ``mqtt_proxy`` variable: we replace
+    its TCP socket factory (internal method, hence the exact pinning of paho and its guard test)."""
 
     graal_proxy: str | None = None
 
@@ -106,7 +106,7 @@ class Endpoint:
     def parse(cls, url: str) -> Endpoint:
         p = urllib.parse.urlsplit(url)
         if p.scheme not in ("wss", "ws") or not p.hostname:
-            raise ValueError(f"url MQTT invalide : {url}")
+            raise ValueError(f"invalid MQTT url: {url}")
         tls = p.scheme == "wss"
         return cls(p.hostname, p.port or (443 if tls else 80), p.path or "/mqtt", tls)
 
@@ -160,7 +160,7 @@ class MqttLink:
         self.client.on_publish = self._on_publish
         self.client.on_subscribe = self._on_subscribe
 
-    # ── connexion ─────────────────────────────────────────────────────────────
+    # ── connection ─────────────────────────────────────────────────────────────
 
     def _credentials(self) -> None:
         now = int(self.clock())
@@ -194,13 +194,13 @@ class MqttLink:
         self._backoff = min(self._backoff * 2, BACKOFF_MAX_S)
 
     def tick(self, timeout: float = 1.0) -> None:
-        """Un pas de la boucle réseau ; ne lève jamais."""
+        """One step of the network loop; never raises."""
         now = self.clock()
         try:
             if self._connecting_since is None and not self.connected:
                 if now >= self._next_attempt:
                     log.info(
-                        "connexion au broker",
+                        "connecting to the broker",
                         extra={"host": self.endpoint.host, "proxy": bool(self.config.proxy)},
                     )
                     self._connect()
@@ -211,24 +211,24 @@ class MqttLink:
             if rc != paho.MQTT_ERR_SUCCESS and (
                 self.connected or self._connecting_since is not None
             ):
-                self._lost(f"boucle réseau : {paho.error_string(rc)}")
+                self._lost(f"network loop: {paho.error_string(rc)}")
                 return
             if (
                 self._connecting_since is not None
                 and now - self._connecting_since > CONNACK_TIMEOUT_S
             ):
-                self._lost("CONNACK non reçu")
+                self._lost("CONNACK not received")
                 return
             if (
                 self.config.token_renew_margin_s > 0
                 and self.connected
                 and now >= self.token_exp - self.config.token_renew_margin_s
             ):
-                log.info("renouvellement du jeton broker : reconnexion")
+                log.info("broker token renewal: reconnecting")
                 self._renewing = True
                 self.client.disconnect()
                 self.client.loop(timeout=0.1)
-                self._lost("renouvellement du jeton", retry_now=True)
+                self._lost("token renewal", retry_now=True)
         except Exception as e:
             self._lost(f"{type(e).__name__}: {e}")
 
@@ -243,7 +243,7 @@ class MqttLink:
         else:
             self._schedule_retry()
             log.warning(
-                "lien MQTT perdu",
+                "MQTT link lost",
                 extra={"why": why, "retry_in_s": round(self._next_attempt - self.clock(), 1)},
             )
         try:
@@ -254,15 +254,15 @@ class MqttLink:
     def _lost(self, why: str, retry_now: bool = False) -> None:
         self._mark_down(why, retry_now)
         try:
-            self.client._sock_close()  # ferme la socket sans attendre ; la session MQTT reste au broker
+            self.client._sock_close()  # closes the socket without waiting; the MQTT session stays at the broker
         except Exception:
             pass
 
-    # ── rappels paho (appelés depuis tick, fil principal) ─────────────────────
+    # ── paho callbacks (called from tick, main thread) ─────────────────────
 
     def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
         if reason_code.is_failure:
-            log.error("connexion refusée par le broker", extra={"reason": str(reason_code)})
+            log.error("connection refused by the broker", extra={"reason": str(reason_code)})
             self._renewing = False
             self._lost(f"CONNACK {reason_code}")
             return
@@ -272,20 +272,20 @@ class MqttLink:
         self._renewing = False
         granted = getattr(properties, "SessionExpiryInterval", None) if properties else None
         log.info(
-            "connecté au broker",
+            "connected to the broker",
             extra={
                 "session_present": bool(flags.session_present),
                 "session_expiry_s": granted or SESSION_EXPIRY_S,
             },
         )
         if granted is not None and granted < SESSION_EXPIRY_S:
-            # RabbitMQ plafonne à 86 400 s par défaut (mqtt.max_session_expiry_interval_seconds) :
-            # au-delà d'une coupure de cette durée, les commandes en attente sont perdues.
+            # RabbitMQ caps at 86,400 s by default (mqtt.max_session_expiry_interval_seconds):
+            # beyond an outage of that length, pending commands are lost.
             log.warning(
-                "session broker plus courte que 7 j : commandes perdues au-delà",
+                "broker session shorter than 7 d: commands lost beyond that",
                 extra={"granted_s": granted, "requested_s": SESSION_EXPIRY_S},
             )
-        # Toujours (re)souscrire : sans effet si la session était présente.
+        # Always (re)subscribe: no effect if the session was present.
         client.subscribe(self.identity.topic_cmd, qos=1)
         try:
             self.on_connected()
@@ -295,17 +295,17 @@ class MqttLink:
     def _on_subscribe(self, client, userdata, mid, reason_codes, properties) -> None:
         for rc in reason_codes:
             if rc.is_failure:
-                log.error("abonnement aux commandes refusé", extra={"reason": str(rc)})
+                log.error("subscription to commands refused", extra={"reason": str(rc)})
 
     def _on_disconnect(self, client, userdata, flags, reason_code, properties) -> None:
-        self._mark_down(f"déconnecté ({reason_code})")
+        self._mark_down(f"disconnected ({reason_code})")
 
     def _on_message(self, client, userdata, message) -> None:
         try:
             ack = self.on_command(message.topic, bytes(message.payload))
         except Exception:
-            # Base indisponible, bogue : pas de PUBACK, le broker la redonnera à la reconnexion.
-            log.exception("commande non traitée : redonnée par le broker à la reconnexion")
+            # Database unavailable, bug: no PUBACK, the broker will deliver it again on reconnection.
+            log.exception("command not processed: redelivered by the broker on reconnection")
             return
         if ack:
             client.ack(message.mid, message.qos)
@@ -313,15 +313,15 @@ class MqttLink:
     def _on_publish(self, client, userdata, mid, reason_code, properties) -> None:
         if reason_code is not None and getattr(reason_code, "is_failure", False):
             log.error(
-                "événement refusé par le broker (PUBACK en échec)",
+                "event refused by the broker (failed PUBACK)",
                 extra={"mid": mid, "reason": str(reason_code)},
             )
         self.on_delivered(mid)
 
-    # ── émission ──────────────────────────────────────────────────────────────
+    # ── sending ───────────────────────────────────────────────────────────────
 
     def publish(self, data: bytes) -> int | None:
-        """``mid`` si le message est parti vers paho (QoS 1), ``None`` sinon (non connecté…)."""
+        """``mid`` if the message left for paho (QoS 1), ``None`` otherwise (not connected…)."""
         if not self.connected:
             return None
         info = self.client.publish(self.identity.topic_evt, data, qos=1, retain=False)
@@ -330,7 +330,7 @@ class MqttLink:
         return info.mid
 
     def close(self) -> None:
-        """Arrêt propre : DISCONNECT 0x04 « avec Will » pour que la plateforme voie le device hors ligne."""
+        """Clean stop: DISCONNECT 0x04 "with Will" so that the platform sees the device offline."""
         if not self.connected:
             return
         try:

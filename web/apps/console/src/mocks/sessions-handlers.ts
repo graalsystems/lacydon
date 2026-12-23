@@ -4,16 +4,16 @@ import { runtimeEnv } from '@/lib/env';
 import { MOCK_PROJECT_ID } from './db';
 
 /**
- * Handlers MSW des sessions interactives (ADR 0042 §5), comme `SessionHandler` :
- *   - `GET /sessions` : tableau nu en `application/json` (contrat legacy) ;
- *   - `POST /sessions?workspace_name=&infrastructure_id=&instance_type=` sans corps : la session,
- *     `starting` ; `workspace_name` absent → 400 `SESSION_INVALID` ;
- *   - `GET /sessions/{id}` : la session entière avec `Accept: …session+json`, sinon son état en chaîne ;
- *   - `POST /sessions/{id}` (`sessioncell+json`) : le noyau simulé évalue `print(<expr>)` et `<expr>`
- *     d'une ligne arithmétique, garde ses variables `x = <expr>` d'une cellule à l'autre, et rend une
- *     `ZeroDivisionError` pour `1 / 0` — de quoi montrer sortie, résultat et exception ;
- *   - `DELETE /sessions/{id}` : chaîne JSON. Session inconnue → 404 `SESSION_NOT_FOUND`.
- * L'état vit dans la fermeture : un rechargement de la page repart de la graine.
+ * MSW handlers of interactive sessions (ADR 0042 §5), like `SessionHandler`:
+ *   - `GET /sessions`: bare array as `application/json` (legacy contract);
+ *   - `POST /sessions?workspace_name=&infrastructure_id=&instance_type=` without body: the session,
+ *     `starting`; `workspace_name` absent → 400 `SESSION_INVALID`;
+ *   - `GET /sessions/{id}`: the whole session with `Accept: …session+json`, otherwise its state as a string;
+ *   - `POST /sessions/{id}` (`sessioncell+json`): the simulated kernel evaluates `print(<expr>)` and `<expr>`
+ *     of an arithmetic line, keeps its variables `x = <expr>` from one cell to the next, and returns a
+ *     `ZeroDivisionError` for `1 / 0` — enough to show output, result and exception;
+ *   - `DELETE /sessions/{id}`: JSON string. Unknown session → 404 `SESSION_NOT_FOUND`.
+ * The state lives in the closure: a page reload starts again from the seed.
  */
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const SESSION = 'application/vnd.graal.systems.v1.session+json';
@@ -40,7 +40,7 @@ const notFound = (id: string) =>
     { status: 404, headers: ERROR_HEADERS },
   );
 
-/** Une ligne arithmétique sur des entiers et des variables connues — rien d'autre n'est évalué. */
+/** An arithmetic line on integers and known variables — nothing else is evaluated. */
 function evaluate(expression: string, variables: Map<string, number>): number | undefined {
   const tokens = expression.trim().match(/\d+|[A-Za-z_]\w*|[-+*/()]/gu);
   if (!tokens || tokens.join('').length !== expression.replace(/\s+/gu, '').length) return undefined;
@@ -123,7 +123,7 @@ export function sessionsHandlers() {
         name,
         kernel: query.get('kernel') ?? 'python3',
         owner: 'usr_vincent',
-        // Le noyau « démarre » : il est prêt à la première lecture qui suit.
+        // The kernel "starts": it is ready at the first read that follows.
         status: 'starting',
         created: now(),
         last_time_used: now(),

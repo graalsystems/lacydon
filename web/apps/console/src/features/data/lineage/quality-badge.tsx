@@ -5,12 +5,12 @@ import { Badge } from '@/components/ui/badge';
 import { asQualityStatus, type QualityStatus } from './lineage-api';
 
 /**
- * Statut de qualité d'un jeu, d'une table ou d'un run (`passed`, `warning`, `failed`, `unknown`).
+ * Quality status of a dataset, a table or a run (`passed`, `warning`, `failed`, `unknown`).
  *
- * Pas `StatusBadge` : le pattern (gelé) ne connaît que les états d'un RUN (`RunStatus`), et son
- * orange dit « nouvelle tentative », pas « avertissement ». Même pastille, même grille de teintes
- * (`STATUS_TONES` : réussi = success, échec = danger, avertissement = warning, neutre), une icône à
- * chaque état (la couleur n'est jamais seule, WCAG 1.4.1). Besoin signalé au propriétaire des patterns.
+ * Not `StatusBadge`: the pattern (frozen) only knows the states of a RUN (`RunStatus`), and its
+ * orange says "retrying", not "warning". Same badge, same hue grid
+ * (`STATUS_TONES`: passed = success, failed = danger, warning = warning, neutral), an icon on
+ * each state (color is never alone, WCAG 1.4.1). Need reported to the owner of the patterns.
  */
 const TONES: Record<
   QualityStatus,

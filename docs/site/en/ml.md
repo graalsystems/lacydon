@@ -5,14 +5,14 @@ description: Experiment tracking and model registry compatible with the MLflow c
 
 ## Experiments
 
-An experiment groups the training runs of one subject: parameters, metrics and artefacts, tracked
+An experiment groups the training runs of one subject: parameters, metrics and artifacts, tracked
 over time. That is the trace AI compliance discussions ask for, and it is also what lets you answer
 "why this model?" six months later.
 
 ## Model registry
 
 The registry keeps the versions of a model and their provenance: from which experiment, which run,
-with which artefacts. Without a registry, an experiment has no follow-up.
+with which artifacts. Without a registry, an experiment has no follow-up.
 
 ## Compatible with the MLflow client
 

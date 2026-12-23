@@ -13,9 +13,9 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * Le coffre externe d'un locataire tel que la base le garde (ADR 0095, table {@code s_system.secret_store}) : le
- * fournisseur, où vont les écritures, les paramètres NON secrets, et les identifiants de connexion SCELLÉS par le
- * coffre en base ({@code enc:v2:}, une seule valeur JSON) — jamais en clair, jamais rendus.
+ * A tenant's external vault as the database keeps it (ADR 0095, table {@code s_system.secret_store}): the
+ * provider, where writes go, the NON-secret parameters, and the connection credentials SEALED by the
+ * in-database vault ({@code enc:v2:}, a single JSON value) — never in clear text, never returned.
  */
 public record SecretStoreSettings(String tenantId, String provider, String writes, Map<String, String> parameters,
                                   String sealedCredentials, Instant created, Instant updated) {
@@ -31,7 +31,7 @@ public record SecretStoreSettings(String tenantId, String provider, String write
         return EXTERNAL.equals(this.writes);
     }
 
-    /** La donnée associée AES-GCM des identifiants scellés : ils ne s'ouvrent pas sous une autre clé ni un autre locataire. */
+    /** The AES-GCM associated data of the sealed credentials: they do not open under another key or another tenant. */
     public static String credentialsKey(String tenantId) {
         return "secret-store:" + tenantId + ":credentials";
     }

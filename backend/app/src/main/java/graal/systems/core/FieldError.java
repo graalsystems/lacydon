@@ -16,16 +16,16 @@ import lombok.NoArgsConstructor;
 import java.io.Serializable;
 
 /**
- * Une erreur rattachee a un <strong>champ precis</strong> de la requete.
+ * An error attached to a <strong>precise field</strong> of the request.
  *
- * <p>S3 — arbitrage 1 du contrat. Le schema {@code Error} n'avait que {@code code},
- * {@code message}, {@code reason} et {@code hint} : aucune reponse ne pouvait dire QUEL champ
- * d'un formulaire etait fautif. La console avait donc du inventer sa propre convention, un
- * {@code mapServerError} par ecran, qui devine le champ a partir du texte du message.</p>
+ * <p>S3 — decision 1 of the contract. The {@code Error} schema only had {@code code},
+ * {@code message}, {@code reason} and {@code hint}: no response could say WHICH field
+ * of a form was at fault. The console had therefore had to invent its own convention, one
+ * {@code mapServerError} per screen, which guesses the field from the text of the message.</p>
  *
- * <p>{@link #field} est un JSON Pointer (RFC 6901) relatif au corps de la requete pour un champ
- * de corps ({@code /name}, {@code /options/instanceType}), ou le nom nu du parametre pour un
- * parametre de requete ou de chemin ({@code resource_id}).</p>
+ * <p>{@link #field} is a JSON Pointer (RFC 6901) relative to the request body for a body
+ * field ({@code /name}, {@code /options/instanceType}), or the bare name of the parameter for a
+ * query or path parameter ({@code resource_id}).</p>
  */
 @Data
 @NoArgsConstructor

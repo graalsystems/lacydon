@@ -47,22 +47,23 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code GET /datastores/{id}/logs} sur un pod à PLUSIEURS conteneurs (Milvus : {@code milvus} + {@code accounts} ; Neo4j
- * Enterprise aussi). L'apiserver refuse {@code pods/log} sans conteneur nommé (« a container name must be specified »,
- * 400) et ne lit PAS l'annotation {@code kubectl.kubernetes.io/default-container} — c'est {@code kubectl} qui la lit, côté
- * client, et fabric8 8.0.0 ne la lit pas pour {@code getLog()}. Mesuré le 2026-11-16 sur k3s par l'API : un Milvus
- * {@code running} rendait une liste VIDE (l'erreur 400 était avalée pod par pod). Le faux apiserver ci-dessous se conduit
- * comme le vrai : 400 sans {@code container=} sur un pod à deux conteneurs, les lignes du conteneur nommé sinon.
+ * {@code GET /datastores/{id}/logs} on a pod with SEVERAL containers (Milvus: {@code milvus} + {@code accounts};
+ * Neo4j Enterprise too). The apiserver refuses {@code pods/log} without a named container ("a container name must
+ * be specified", 400) and does NOT read the {@code kubectl.kubernetes.io/default-container} annotation — it is
+ * {@code kubectl} that reads it, client side, and fabric8 8.0.0 does not read it for {@code getLog()}. Measured
+ * on 2026-11-16 on k3s through the API: a {@code running} Milvus returned an EMPTY list (the 400 error was
+ * swallowed pod by pod). The fake apiserver below behaves like the real one: 400 without {@code container=} on a
+ * two-container pod, the lines of the named container otherwise.
  */
 class DataStoreLogsContainerTest {
 
     private static final String NS = DataStoreTemplateComplianceTest.NAMESPACE;
     private static final Pattern LOG_PATH = Pattern.compile("/api/v1/namespaces/[^/]+/pods/([^/?]+)/log(\\?.*)?");
 
-    /** Le dispatcher à état de fabric8, plus le sous-chemin {@code /log} tel que le sert un vrai apiserver. */
+    /** fabric8's stateful dispatcher, plus the {@code /log} subpath as a real apiserver serves it. */
     static final class LogsDispatcher extends KubernetesCrudDispatcher {
         final List<String> logRequests = new ArrayList<>();
-        /** Les conteneurs de chaque pod créé par le test (le dispatcher ne se rappelle pas lui-même par HTTP). */
+        /** The containers of each pod created by the test (the dispatcher does not call itself back over HTTP). */
         final Map<String, List<String>> containers = new HashMap<>();
 
         @Override
@@ -85,7 +86,7 @@ class DataStoreLogsContainerTest {
             } else {
                 name = names.get(0);
             }
-            return new MockResponse().setResponseCode(200).setBody("ligne 1 du conteneur " + name + "\nligne 2 du conteneur " + name + "\n");
+            return new MockResponse().setResponseCode(200).setBody("line 1 of container " + name + "\nline 2 of container " + name + "\n");
         }
     }
 
@@ -145,31 +146,31 @@ class DataStoreLogsContainerTest {
     }
 
     @Test
-    @DisplayName("deux conteneurs, annotation default-container = moteur : les lignes du MOTEUR (avant : liste vide, 400 avalé)")
+    @DisplayName("two containers, default-container annotation = engine: the ENGINE's lines (before: empty list, 400 swallowed)")
     void twoContainersReadTheEngineNamedByTheAnnotation() {
         DataStore d = DataStoreTemplateComplianceTest.qdrant(1);
         pod(d, "milvus", "milvus", "accounts");
 
-        assertThat(messages(d)).containsExactly("ligne 1 du conteneur milvus", "ligne 2 du conteneur milvus");
+        assertThat(messages(d)).containsExactly("line 1 of container milvus", "line 2 of container milvus");
         assertThat(this.dispatcher.logRequests).hasSize(1).allMatch(p -> p.contains("container=milvus"));
     }
 
     @Test
-    @DisplayName("annotation absente ou qui nomme un conteneur absent : le PREMIER conteneur, nommé, jamais une requête sans conteneur")
+    @DisplayName("annotation absent or naming an absent container: the FIRST container, named, never a request without a container")
     void withoutAUsableAnnotationTheFirstContainerIsNamed() {
         DataStore d = DataStoreTemplateComplianceTest.qdrant(1);
-        pod(d, "absent", "moteur", "accounts");
+        pod(d, "absent", "engine", "accounts");
 
-        assertThat(messages(d)).containsExactly("ligne 1 du conteneur moteur", "ligne 2 du conteneur moteur");
-        assertThat(this.dispatcher.logRequests).allMatch(p -> p.contains("container=moteur"));
+        assertThat(messages(d)).containsExactly("line 1 of container engine", "line 2 of container engine");
+        assertThat(this.dispatcher.logRequests).allMatch(p -> p.contains("container=engine"));
     }
 
     @Test
-    @DisplayName("un seul conteneur (Qdrant, Neo4j Community, OpenSearch) : ses lignes, inchangé")
+    @DisplayName("a single container (Qdrant, Neo4j Community, OpenSearch): its lines, unchanged")
     void oneContainerIsUnchanged() {
         DataStore d = DataStoreTemplateComplianceTest.qdrant(1);
         pod(d, null, "qdrant");
 
-        assertThat(messages(d)).containsExactly("ligne 1 du conteneur qdrant", "ligne 2 du conteneur qdrant");
+        assertThat(messages(d)).containsExactly("line 1 of container qdrant", "line 2 of container qdrant");
     }
 }

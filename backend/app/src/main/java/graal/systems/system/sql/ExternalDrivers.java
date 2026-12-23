@@ -32,26 +32,26 @@ import java.util.logging.Logger;
 import java.util.stream.Stream;
 
 /**
- * Les pilotes JDBC que l'EXPLOITANT fournit à l'installation, hors de l'image (ADR 0094).
+ * The JDBC drivers that the OPERATOR provides at installation, outside the image (ADR 0094).
  *
- * <p>Le cas qui l'impose : le pilote DB2 d'IBM ({@code com.ibm.db2:jcc}) est sous « International
- * Program License Agreement », qui n'accorde la redistribution qu'aux composants d'un fichier REDIST
- * accompagnant le programme ; le jar de Maven Central n'en porte pas. graal ne l'embarque donc pas :
- * l'exploitant qui a ses droits IBM dépose {@code jcc-*.jar} dans {@code graal.datawarehouse.drivers-dir}
- * ({@code GRAAL_DATAWAREHOUSE_DRIVERS_DIR}, {@code /opt/graal/drivers} par défaut — image dérivée ou
- * volume), et redémarre graal-api.</p>
+ * <p>The case that requires it: IBM's DB2 driver ({@code com.ibm.db2:jcc}) is under "International
+ * Program License Agreement", which grants redistribution only for the components of a REDIST file
+ * shipped with the program; the Maven Central jar carries none. So graal does not bundle it:
+ * an operator holding the IBM rights drops {@code jcc-*.jar} into {@code graal.datawarehouse.drivers-dir}
+ * ({@code GRAAL_DATAWAREHOUSE_DRIVERS_DIR}, {@code /opt/graal/drivers} by default — derived image or
+ * volume), and restarts graal-api.</p>
  *
  * <ul>
- *   <li>Un pilote présent dans le classpath de l'application (tous sauf DB2) est pris tel quel ;</li>
- *   <li>sinon, les {@code *.jar} du répertoire (premier niveau seulement) sont chargés UNE fois, dans un
- *       chargeur dont le parent est celui de la PLATEFORME Java : le pilote ne voit que le JDK
- *       ({@code java.sql} compris), jamais les classes de graal-api ni leurs bibliothèques ;</li>
- *   <li>il est inscrit auprès de {@link DriverManager} par une enveloppe ({@link Shim}) chargée par
- *       l'application — {@code DriverManager} refuse un pilote que le chargeur de l'appelant ne voit pas.</li>
+ *   <li>A driver present in the application's classpath (all but DB2) is taken as is;</li>
+ *   <li>otherwise, the {@code *.jar} files of the directory (first level only) are loaded ONCE, in a
+ *       class loader whose parent is that of the Java PLATFORM: the driver only sees the JDK
+ *       ({@code java.sql} included), never graal-api's classes or their libraries;</li>
+ *   <li>it is registered with {@link DriverManager} through a wrapper ({@link Shim}) loaded by
+ *       the application — {@code DriverManager} refuses a driver that the caller's loader does not see.</li>
  * </ul>
  *
- * <p>Absent des deux : {@link #available} est faux, et l'entrepôt répond 501
- * {@code datawarehouse.driver.<type>} — jamais une {@code ClassNotFoundException} en 500.</p>
+ * <p>Absent from both: {@link #available} is false, and the warehouse answers 501
+ * {@code datawarehouse.driver.<type>} — never a {@code ClassNotFoundException} as a 500.</p>
  */
 @Slf4j
 final class ExternalDrivers {
@@ -74,7 +74,7 @@ final class ExternalDrivers {
         this.parent = parent;
     }
 
-    /** Le répertoire de l'installation ({@code graal.datawarehouse.drivers-dir}), posé au démarrage. */
+    /** The installation's directory ({@code graal.datawarehouse.drivers-dir}), set at startup. */
     static void configure(String directory) {
         String dir = directory == null || directory.isBlank() ? DEFAULT_DIR : directory.strip();
         if (!Path.of(dir).equals(current.directory)) {
@@ -90,14 +90,14 @@ final class ExternalDrivers {
         return this.directory;
     }
 
-    /** Le pilote {@code className} est-il utilisable (classpath de l'application ou répertoire de l'exploitant) ? */
+    /** Is the driver {@code className} usable (application classpath or operator's directory)? */
     static boolean available(String className) {
         return current.ensure(className);
     }
 
     /**
-     * Rend le pilote utilisable par {@link DriverManager} : vrai s'il est dans le classpath de
-     * l'application, ou s'il a été trouvé dans le répertoire et inscrit.
+     * Makes the driver usable by {@link DriverManager}: true if it is in the application's
+     * classpath, or if it was found in the directory and registered.
      */
     boolean ensure(String className) {
         if (className == null) {
@@ -107,12 +107,12 @@ final class ExternalDrivers {
             Class.forName(className, false, ExternalDrivers.class.getClassLoader());
             return true;
         } catch (ClassNotFoundException e) {
-            // Pas dans l'image : le répertoire de l'exploitant.
+            // Not in the image: the operator's directory.
         }
         return fromDirectory(className) != null;
     }
 
-    /** Le pilote chargé du répertoire (inscrit auprès de {@link DriverManager}), ou {@code null}. */
+    /** The driver loaded from the directory (registered with {@link DriverManager}), or {@code null}. */
     Driver fromDirectory(String className) {
         Driver known = this.registered.get(className);
         if (known != null) {
@@ -133,19 +133,19 @@ final class ExternalDrivers {
                 Shim shim = new Shim(driver);
                 DriverManager.registerDriver(shim);
                 this.registered.put(className, shim);
-                log.info("Pilote JDBC {} chargé depuis {} (version {}.{})", className, this.directory,
+                log.info("JDBC driver {} loaded from {} (version {}.{})", className, this.directory,
                         driver.getMajorVersion(), driver.getMinorVersion());
                 return shim;
             } catch (ClassNotFoundException e) {
                 return null;
             } catch (ReflectiveOperationException | ClassCastException | SQLException | LinkageError e) {
-                log.warn("Pilote JDBC {} présent dans {} mais inutilisable : {}", className, this.directory, e.toString());
+                log.warn("JDBC driver {} present in {} but unusable: {}", className, this.directory, e.toString());
                 return null;
             }
         }
     }
 
-    /** Les jars du répertoire, lus une fois ; {@code null} si le répertoire est absent ou vide. */
+    /** The jars of the directory, read once; {@code null} if the directory is absent or empty. */
     private URLClassLoader loader() {
         URLClassLoader cl = this.loader;
         if (cl != null) {
@@ -164,11 +164,11 @@ final class ExternalDrivers {
                 try {
                     urls.add(jar.toUri().toURL());
                 } catch (MalformedURLException e) {
-                    log.warn("Pilote JDBC ignoré ({}) : {}", jar, e.toString());
+                    log.warn("JDBC driver ignored ({}): {}", jar, e.toString());
                 }
             }
             this.loader = new URLClassLoader("graal-external-drivers", urls.toArray(URL[]::new), this.parent);
-            log.info("Pilotes JDBC de l'exploitant : {} jar(s) dans {}", urls.size(), this.directory);
+            log.info("Operator's JDBC drivers: {} jar(s) in {}", urls.size(), this.directory);
             return this.loader;
         }
     }
@@ -182,14 +182,14 @@ final class ExternalDrivers {
                     .sorted()
                     .toList();
         } catch (IOException e) {
-            log.warn("Répertoire des pilotes JDBC illisible ({}) : {}", directory, e.toString());
+            log.warn("Unreadable JDBC drivers directory ({}): {}", directory, e.toString());
             return List.of();
         }
     }
 
     /**
-     * L'enveloppe que {@link DriverManager} accepte : sa classe est celle de l'application, le pilote
-     * réel est celui du chargeur de l'exploitant.
+     * The wrapper that {@link DriverManager} accepts: its class is the application's, the real
+     * driver is that of the operator's loader.
      */
     static final class Shim implements Driver {
         private final Driver delegate;

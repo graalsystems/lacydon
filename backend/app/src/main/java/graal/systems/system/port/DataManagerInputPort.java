@@ -31,7 +31,7 @@ public interface DataManagerInputPort {
 
     Mono<Blob> downloadFile(Tenant tenant, String id);
 
-    /** {@link #downloadFile(Tenant, String)} pour une plage d'octets ({@code null} : le fichier entier, 2026-10-31). */
+    /** {@link #downloadFile(Tenant, String)} for a byte range ({@code null}: the whole file, 2026-10-31). */
     default Mono<graal.systems.core.BlobDownload> downloadFile(Tenant tenant, String id, graal.systems.core.ByteRange range) {
         return downloadFile(tenant, id).map(blob -> new graal.systems.core.BlobDownload.Whole(blob, false));
     }

@@ -31,10 +31,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La gouvernance des agents (F8.3 à F8.6, ADR 0080 §6) dans le VRAI contexte, appliquée par graal-api à
- * un jeton machine réel du realm (une identité Project Owner de son projet) : opérations et projets
- * permis, validation humaine ré-authentifiée puis rejeu unique à la même empreinte, révocation à la
- * requête suivante, plafond horaire, fil des appels (liste et SSE).
+ * Agent governance (F8.3 to F8.6, ADR 0080 §6) in the REAL context, applied by graal-api to
+ * a real machine token of the realm (a Project Owner identity of its project): allowed operations and
+ * projects, re-authenticated human approval then a single replay with the same digest, revocation on the
+ * next request, hourly cap, call thread (list and SSE).
  */
 class AgentGovernanceContextTest extends FullContextTest {
 
@@ -49,14 +49,14 @@ class AgentGovernanceContextTest extends FullContextTest {
     @BeforeEach
     void seed() {
         FullContext.seedTwoTenants();
-        this.project = "c7ag-projet-" + UUID.randomUUID();
+        this.project = "c7ag-project-" + UUID.randomUUID();
         this.agent = "c7ag-agent-" + UUID.randomUUID();
         this.approver = "c7ag-valideur-" + UUID.randomUUID();
         FullContext.sql(
                 "insert into s_system.project(id, tenant_id, name, description, scope, created, updated, locked, favorite, badge, owner) values "
-                        + "('" + this.project + "', '" + TENANT_A + "', 'Projet agents', 'avant', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-a')",
+                        + "('" + this.project + "', '" + TENANT_A + "', 'Agents project', 'before', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-a')",
                 "insert into s_iam.identity(id, tenant_id, type, name, description, secret, created, updated, labels, metadata, locked) values "
-                        + "('" + this.agent + "', '" + TENANT_A + "', 'internal', 'agent d''exploitation', 'test', 'secret-de-test', now(), now(), '{}', '{}', false)",
+                        + "('" + this.agent + "', '" + TENANT_A + "', 'internal', 'agent d''exploitation', 'test', 'test-secret', now(), now(), '{}', '{}', false)",
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
                         + "('" + this.approver + "', '" + TENANT_A + "', 'sub-" + this.approver + "', '" + this.approver + "', '***', '" + this.approver + "@graal.test', false, now(), now())",
                 "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
@@ -64,8 +64,8 @@ class AgentGovernanceContextTest extends FullContextTest {
                         + "('" + UUID.randomUUID() + "', '" + TENANT_A + "', '0000-0000-0000-0001', '" + this.approver + "', 'user', '" + TENANT_A + "', 'tenant', now(), now())");
     }
 
-    /** Les lignes posées par {@link #seed()} : sans ce ménage, la base partagée des contextes grossit à chaque test
-     *  (la carte globale de {@code AssignmentsReadContextTest} dépassait 256 Kio). */
+    /** The rows set by {@link #seed()}: without this cleanup, the shared database of the contexts grows with each test
+     *  (the global map of {@code AssignmentsReadContextTest} exceeded 256 KiB). */
     @AfterEach
     void forget() {
         FullContext.sql(
@@ -124,7 +124,7 @@ class AgentGovernanceContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("une écriture soumise à validation attend un humain ré-authentifié, puis passe UNE fois, à la même empreinte")
+    @DisplayName("a write subject to approval waits for a re-authenticated human, then goes through ONCE, with the same digest")
     void aSensitiveWriteWaitsForAReauthenticatedHuman() {
         io.micrometer.core.instrument.MeterRegistry registry = this.context.getBean(io.micrometer.core.instrument.MeterRegistry.class);
         java.util.function.Function<String, Double> decisions = d -> {
@@ -135,7 +135,7 @@ class AgentGovernanceContextTest extends FullContextTest {
         double approvalsBefore = decisions.apply("approval");
         double replaysBefore = decisions.apply("replay");
         assertThat(call(HttpMethod.GET, "/api/v1/projects/" + this.project, agentToken(), null).getStatus().value())
-                .as("sans politique, l'agent travaille comme avant").isEqualTo(200);
+                .as("without a policy, the agent works as before").isEqualTo(200);
         policy(Map.of("principal_id", this.agent, "allowed_operations", List.of("find*", "updateProject"),
                 "approval_operations", List.of("updateProject")));
 
@@ -144,49 +144,50 @@ class AgentGovernanceContextTest extends FullContextTest {
         assertThat(delete.getStatus().value()).isEqualTo(403);
         assertThat(delete.getResponseBody()).contains("AGENT_OPERATION_NOT_ALLOWED");
 
-        EntityExchangeResult<String> asked = call(HttpMethod.PATCH, "/api/v1/projects/" + this.project, agentToken(), patch("apres"));
+        EntityExchangeResult<String> asked = call(HttpMethod.PATCH, "/api/v1/projects/" + this.project, agentToken(), patch("after"));
         assertThat(asked.getStatus().value()).as(asked.getResponseBody()).isEqualTo(202);
         String approval = body(asked).path("approval_id").asText();
         assertThat(body(asked).path("code").asText()).isEqualTo("approval_required");
-        assertThat(description()).as("rien n'est exécuté avant la validation").isEqualTo("avant");
+        assertThat(description()).as("nothing is executed before the approval").isEqualTo("before");
         assertThat(FullContext.queryString("select body_sealed from s_ai.agent_approval where id = '" + approval + "'")).startsWith("enc:v2:");
 
         JsonNode seen = body(call(HttpMethod.GET, "/api/v1/approvals/" + approval, agentToken(), null));
-        assertThat(seen.path("status").asText()).as("l'agent suit sa demande").isEqualTo("pending");
-        assertThat(call(HttpMethod.PATCH, "/api/v1/projects/" + this.project, agentToken(), patch("apres"), Map.of("X-Graal-Approval", approval))
-                .getStatus().value()).as("rejouée trop tôt").isEqualTo(409);
+        assertThat(seen.path("status").asText()).as("the agent follows its request").isEqualTo("pending");
+        assertThat(call(HttpMethod.PATCH, "/api/v1/projects/" + this.project, agentToken(), patch("after"), Map.of("X-Graal-Approval", approval))
+                .getStatus().value()).as("replayed too early").isEqualTo(409);
 
         JsonNode listed = body(call(HttpMethod.GET, "/api/v1/approvals?status=pending&project_id=" + this.project, approverToken(Instant.now()), null));
         assertThat(listed.toString()).contains(approval);
         assertThat(body(call(HttpMethod.GET, "/api/v1/approvals/" + approval, approverToken(Instant.now()), null)).path("body").asText())
-                .as("l'approbateur voit ce qu'il valide").contains("apres");
+                .as("the approver sees what is approved").contains("after");
         assertThat(call(HttpMethod.GET, "/api/v1/approvals?status=pending", FullContext.userToken(FullContext.REALM_A, "sub-c"), null).getStatus().value())
                 .isEqualTo(403);
 
         EntityExchangeResult<String> byAuthor = call(HttpMethod.POST, "/api/v1/approvals/" + approval + "/approve",
                 FullContext.token(FullContext.REALM_A, "sub-a", FullContext.UI_CLIENT, Map.of("auth_time", Instant.now().getEpochSecond())), Map.of());
-        assertThat(byAuthor.getStatus().value()).as("l'auteur de la politique ne valide pas").isEqualTo(403);
+        assertThat(byAuthor.getStatus().value()).as("the author of the policy does not approve").isEqualTo(403);
         assertThat(byAuthor.getResponseBody()).contains("APPROVER_IS_AGENT_OWNER");
         EntityExchangeResult<String> stale = call(HttpMethod.POST, "/api/v1/approvals/" + approval + "/approve",
                 approverToken(Instant.now().minus(Duration.ofHours(1))), Map.of());
-        assertThat(stale.getStatus().value()).as("une session ancienne ne valide pas").isEqualTo(401);
+        assertThat(stale.getStatus().value()).as("an old session does not approve").isEqualTo(401);
         assertThat(stale.getResponseBody()).contains("REAUTHENTICATION_REQUIRED");
         assertThat(call(HttpMethod.POST, "/api/v1/approvals/" + approval + "/approve", agentToken(), Map.of()).getStatus().value())
-                .as("un agent ne valide jamais").isEqualTo(403);
+                .as("an agent never approves").isEqualTo(403);
         EntityExchangeResult<String> approved = call(HttpMethod.POST, "/api/v1/approvals/" + approval + "/approve", approverToken(Instant.now()),
-                Map.of("comment", "ok pour la démo"));
+                Map.of("comment", "ok for the demo"));
         assertThat(approved.getStatus().value()).as(approved.getResponseBody()).isEqualTo(200);
         assertThat(body(approved).path("status").asText()).isEqualTo("approved");
 
-        assertThat(call(HttpMethod.PATCH, "/api/v1/projects/" + this.project, agentToken(), patch("autre chose"), Map.of("X-Graal-Approval", approval))
-                .getResponseBody()).as("une autre requête que celle validée").contains("APPROVAL_MISMATCH");
-        EntityExchangeResult<String> replay = call(HttpMethod.PATCH, "/api/v1/projects/" + this.project, agentToken(), patch("apres"), Map.of("X-Graal-Approval", approval));
+        assertThat(call(HttpMethod.PATCH, "/api/v1/projects/" + this.project, agentToken(), patch("other chose"), Map.of("X-Graal-Approval", approval))
+                .getResponseBody()).as("a request other than the approved one").contains("APPROVAL_MISMATCH");
+        EntityExchangeResult<String> replay = call(HttpMethod.PATCH, "/api/v1/projects/" + this.project, agentToken(), patch("after"), Map.of("X-Graal-Approval", approval));
         assertThat(replay.getStatus().value()).as(replay.getResponseBody()).isEqualTo(200);
-        assertThat(description()).isEqualTo("apres");
-        assertThat(call(HttpMethod.PATCH, "/api/v1/projects/" + this.project, agentToken(), patch("apres"), Map.of("X-Graal-Approval", approval))
-                .getResponseBody()).as("une validation ne sert qu'une fois").contains("APPROVAL_ALREADY_USED");
-        // Le statut du rejeu est écrit APRÈS la réponse, détaché (AgentPolicyWebFilter, port.record(...).subscribe) : lu tout
-        // de suite, il manquait parfois (CI Tekton du 2026-11-25, graal-api-x499m : « but was: null »). Attendu au plus 5 s.
+        assertThat(description()).isEqualTo("after");
+        assertThat(call(HttpMethod.PATCH, "/api/v1/projects/" + this.project, agentToken(), patch("after"), Map.of("X-Graal-Approval", approval))
+                .getResponseBody()).as("an approval can only be used once").contains("APPROVAL_ALREADY_USED");
+        // The status of the replay is written AFTER the response, detached (AgentPolicyWebFilter,
+        // port.record(...).subscribe): read right away, it was sometimes missing (Tekton CI of 2026-11-25,
+        // graal-api-x499m: "but was: null"). Awaited at most 5 s.
         String outcome = null;
         for (int i = 0; i < 50 && !"consumed:200".equals(outcome); i++) {
             outcome = FullContext.queryString("select status || ':' || outcome_status from s_ai.agent_approval where id = '" + approval + "'");
@@ -195,36 +196,36 @@ class AgentGovernanceContextTest extends FullContextTest {
             }
         }
         assertThat(outcome).isEqualTo("consumed:200");
-        // graal.agent.decisions : la décision APPLIQUÉE, sans agent, projet ni locataire en tag.
-        assertThat(decisions.apply("deny") - deniedBefore).as("DELETE refusé, rejeu trop tôt, autre requête, rejeu de trop").isGreaterThanOrEqualTo(2);
+        // graal.agent.decisions: the APPLIED decision, without agent, project or tenant as tag.
+        assertThat(decisions.apply("deny") - deniedBefore).as("DELETE refused, replay too early, other request, one replay too many").isGreaterThanOrEqualTo(2);
         assertThat(decisions.apply("approval") - approvalsBefore).isEqualTo(1);
         assertThat(decisions.apply("replay") - replaysBefore).isEqualTo(1);
         assertThat(registry.get("graal.agent.decisions").counters()).allSatisfy(c -> assertThat(c.getId().getTags())
                 .extracting(io.micrometer.core.instrument.Tag::getKey).containsExactly("decision"));
         assertThat(FullContext.queryString("select count(*) from s_iam.audit_action where principal_id in ('" + this.agent + "', '" + this.approver + "')"))
-                .as("les deux acteurs sont au journal d'audit").isNotEqualTo("0");
+                .as("both actors are in the audit log").isNotEqualTo("0");
     }
 
     @Test
-    @DisplayName("révocation à la requête suivante, projets et plafond horaire ; le fil des appels, en liste et en direct")
+    @DisplayName("revocation at the next request, projects and hourly cap; the call feed, as a list and live")
     void revocationProjectsRateAndLiveFeed() {
         String id = policy(Map.of("principal_id", this.agent, "allowed_projects", List.of(this.project)));
         assertThat(call(HttpMethod.GET, "/api/v1/projects/" + this.project, agentToken(), null).getStatus().value()).isEqualTo(200);
-        EntityExchangeResult<String> elsewhere = call(HttpMethod.GET, "/api/v1/projects/c7-projet-a", agentToken(), null);
+        EntityExchangeResult<String> elsewhere = call(HttpMethod.GET, "/api/v1/projects/c7-project-a", agentToken(), null);
         assertThat(elsewhere.getStatus().value()).isEqualTo(403);
         assertThat(elsewhere.getResponseBody()).contains("AGENT_PROJECT_NOT_ALLOWED");
 
         String token = agentToken();
         assertThat(call(HttpMethod.POST, "/api/v1/agent-policies/" + id + "/revocation", alice(), Map.of("reason", "incident")).getStatus().value()).isEqualTo(200);
         EntityExchangeResult<String> revoked = call(HttpMethod.GET, "/api/v1/projects/" + this.project, token, null);
-        assertThat(revoked.getStatus().value()).as("le MÊME jeton, encore valide, est refusé").isEqualTo(403);
+        assertThat(revoked.getStatus().value()).as("the SAME token, still valid, is refused").isEqualTo(403);
         assertThat(revoked.getResponseBody()).contains("AGENT_REVOKED").contains("incident");
         assertThat(call(HttpMethod.DELETE, "/api/v1/agent-policies/" + id + "/revocation", alice(), null).getStatus().value()).isEqualTo(200);
         assertThat(call(HttpMethod.GET, "/api/v1/projects/" + this.project, token, null).getStatus().value()).isEqualTo(200);
 
         assertThat(call(HttpMethod.PUT, "/api/v1/agent-policies/" + id, alice(), Map.of("max_requests_per_hour", 2)).getStatus().value()).isEqualTo(200);
         EntityExchangeResult<String> limited = call(HttpMethod.GET, "/api/v1/projects/" + this.project, token, null);
-        assertThat(limited.getStatus().value()).as("deux appels permis déjà comptés dans l'heure").isEqualTo(429);
+        assertThat(limited.getStatus().value()).as("two allowed calls already counted in the hour").isEqualTo(429);
         assertThat(limited.getResponseHeaders().getFirst("Retry-After")).isEqualTo("60");
         assertThat(call(HttpMethod.PUT, "/api/v1/agent-policies/" + id, FullContext.userToken(FullContext.REALM_A, "sub-c"), Map.of("max_requests_per_hour", 1000))
                 .getStatus().value()).isEqualTo(403);

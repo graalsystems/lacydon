@@ -1,32 +1,32 @@
 {{- /*
-SSO Windows par SPNEGO (lot K7, ADR 0114 décision 7 ; installation MONO-LOCATAIRE seulement) : la garde du réglage
-`global.graal.kerberos` et, si son contenu est donné, la ConfigMap du `krb5.conf`. Éteint (défaut) : rien n'est rendu.
+Windows SSO through SPNEGO (lot K7, ADR 0114 decision 7; SINGLE-TENANT installation only): the guard of the
+`global.graal.kerberos` setting and, if its content is given, the `krb5.conf` ConfigMap. Off (default): no render.
 
-La keytab n'est JAMAIS rendue ici (règle 4 de CLAUDE.md : aucun Secret dans deploy/) : c'est le Secret que l'exploitant
-crée et que nomme `keytabSecretName`. Les montages sont dans `keycloakx.extraVolumes` / `extraVolumeMounts` (values.yaml),
-à la suite du realm et du thème. Banc : dev/smoke/sso-spnego.sh ; guide : docs/guides/sso-windows-mono-locataire.md.
+The keytab is NEVER rendered here (rule 4 of CLAUDE.md: no Secret in deploy/): it is the Secret the operator
+creates and `keytabSecretName` names. The mounts are in `keycloakx.extraVolumes` / `extraVolumeMounts` (values.yaml),
+after the realm and the theme. Test bench: dev/smoke/sso-spnego.sh; guide: docs/guides/sso-windows-single-tenant.md.
 */ -}}
 {{- $krb := .Values.global.graal.kerberos | default dict -}}
 {{- if $krb.enabled -}}
 {{- if not $krb.keytabSecretName -}}
-{{- fail "keycloak: global.graal.kerberos.keytabSecretName est requis quand kerberos.enabled — le Secret de la keytab HTTP/<hôte>@REALM, créé PAR VOUS (kubectl create secret generic … --from-file=http.keytab=…), jamais par ce chart." -}}
+{{- fail "keycloak: global.graal.kerberos.keytabSecretName is required when kerberos.enabled — the Secret of the HTTP/<host>@REALM keytab, created BY YOU (kubectl create secret generic … --from-file=http.keytab=…), never by this chart." -}}
 {{- end -}}
 {{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $krb.keytabSecretName) -}}
-{{- fail (printf "keycloak: global.graal.kerberos.keytabSecretName vaut %q — un nom d'objet Kubernetes (RFC 1123) est attendu." $krb.keytabSecretName) -}}
+{{- fail (printf "keycloak: global.graal.kerberos.keytabSecretName is %q — a Kubernetes object name (RFC 1123) is expected." $krb.keytabSecretName) -}}
 {{- end -}}
 {{- if not (regexMatch "^[-._a-zA-Z0-9]+$" ($krb.keytabKey | default "http.keytab")) -}}
-{{- fail "keycloak: global.graal.kerberos.keytabKey doit être une clé de Secret valide ([-._a-zA-Z0-9]+) : elle devient le nom du fichier sous /opt/keycloak/kerberos." -}}
+{{- fail "keycloak: global.graal.kerberos.keytabKey must be a valid Secret key ([-._a-zA-Z0-9]+): it becomes the file name under /opt/keycloak/kerberos." -}}
 {{- end -}}
 {{- if and $krb.krb5Conf $krb.krb5ConfigMapName -}}
-{{- fail "keycloak: global.graal.kerberos : krb5Conf (ConfigMap rendue par le chart) OU krb5ConfigMapName (la vôtre), pas les deux." -}}
+{{- fail "keycloak: global.graal.kerberos: krb5Conf (ConfigMap rendered by the chart) OR krb5ConfigMapName (yours), not both." -}}
 {{- end -}}
 {{- if not (or $krb.krb5Conf $krb.krb5ConfigMapName) -}}
-{{- fail "keycloak: global.graal.kerberos : krb5Conf ou krb5ConfigMapName est requis quand kerberos.enabled — sans krb5.conf, la JVM de Keycloak ne connaît pas le realm." -}}
+{{- fail "keycloak: global.graal.kerberos: krb5Conf or krb5ConfigMapName is required when kerberos.enabled — without krb5.conf, Keycloak's JVM does not know the realm." -}}
 {{- end -}}
 {{- with $krb.krb5Conf }}
 ---
-# Le krb5.conf de la JVM de Keycloak (global.graal.kerberos.krb5Conf), monté sur /etc/krb5.conf. Il ne contient AUCUN
-# secret (realm, KDC, enctypes). Keycloak ne le relit qu'au démarrage : redémarrer le StatefulSet après un changement.
+# The krb5.conf of Keycloak's JVM (global.graal.kerberos.krb5Conf), mounted on /etc/krb5.conf. It contains NO
+# secret (realm, KDC, enctypes). Keycloak only rereads it at startup: restart the StatefulSet after a change.
 apiVersion: v1
 kind: ConfigMap
 metadata:

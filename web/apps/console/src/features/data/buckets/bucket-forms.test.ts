@@ -16,84 +16,84 @@ import {
 
 const t = ((key: string) => key) as unknown as TFunction;
 
-describe('déclarer un bucket S3', () => {
+describe('declare an S3 bucket', () => {
   const values = {
     ...bucketDefaults(),
-    name: 'mesures-brutes',
-    path: 's3://mesures-brutes/2026',
+    name: 'raw-measurements',
+    path: 's3://raw-measurements/2026',
     endpoint: 'https://s3.fr-par.example.com',
     region: 'fr-par',
-    accessKey: 'cle-factice',
-    secretKey: 'valeur-factice',
-    labels: { domaine: 'reseau' },
+    accessKey: 'dummy-key',
+    secretKey: 'dummy-value',
+    labels: { domain: 'reseau' },
   };
 
-  it('corps du contrat : une S3Uri, clés transmises une fois, champs vides omis', () => {
+  it('contract body: an S3Uri, keys passed once, empty fields omitted', () => {
     expect(bucketSchema(t).safeParse(values).success).toBe(true);
     expect(toBucketPayload(values)).toEqual({
-      name: 'mesures-brutes',
-      labels: { domaine: 'reseau' },
+      name: 'raw-measurements',
+      labels: { domain: 'reseau' },
       uri: {
         type: 's3',
-        path: 's3://mesures-brutes/2026',
+        path: 's3://raw-measurements/2026',
         endpoint: 'https://s3.fr-par.example.com',
         region: 'fr-par',
-        access_key: 'cle-factice',
-        secret_key: 'valeur-factice',
+        access_key: 'dummy-key',
+        secret_key: 'dummy-value',
       },
     });
   });
 
-  it('refuse un emplacement sans s3://, un point d’accès sans schéma, des clés absentes', () => {
+  it('refuses a location without s3://, an endpoint without a scheme, missing keys', () => {
     const schema = bucketSchema(t);
-    expect(schema.safeParse({ ...values, path: 'mesures-brutes' }).success).toBe(false);
+    expect(schema.safeParse({ ...values, path: 'raw-measurements' }).success).toBe(false);
     expect(schema.safeParse({ ...values, endpoint: 's3.example.com' }).success).toBe(false);
     expect(schema.safeParse({ ...values, secretKey: '' }).success).toBe(false);
   });
 });
 
-describe('déclarer un bucket Azure', () => {
+describe('declare an Azure bucket', () => {
   const base = {
     ...bucketDefaults(),
-    name: 'mesures-azure',
+    name: 'measurements-azure',
     type: 'azure',
-    azurePath: 'https://compteexemple.blob.core.windows.net/graal-preuve/mesures',
+    azurePath: 'https://exampleaccount.blob.core.windows.net/graal-proof/measurements',
   };
 
-  it('clé du compte : une AzureUri avec account_key seul, rien de S3', () => {
-    const values = { ...base, accountKey: ' cle-factice ' };
+  it('account key: an AzureUri with account_key only, nothing from S3', () => {
+    const values = { ...base, accountKey: ' dummy-key ' };
     expect(bucketSchema(t).safeParse(values).success).toBe(true);
     expect(toBucketPayload(values)).toEqual({
-      name: 'mesures-azure',
+      name: 'measurements-azure',
       uri: {
         type: 'azure',
-        path: 'https://compteexemple.blob.core.windows.net/graal-preuve/mesures',
-        account_key: 'cle-factice',
+        path: 'https://exampleaccount.blob.core.windows.net/graal-proof/measurements',
+        account_key: 'dummy-key',
       },
     });
   });
 
-  it('principal de service : tenant, client et secret, pas de clé du compte', () => {
+  it('service principal: tenant, client and secret, no account key', () => {
     const values = {
       ...base,
-      azurePath: 'abfss://graal-preuve@compteexemple.dfs.core.windows.net',
+      azurePath: 'abfss://graal-proof@exampleaccount.dfs.core.windows.net',
       azureAuth: 'servicePrincipal',
       accountKey: 'ignorée',
       tenantId: 'contoso.onmicrosoft.com',
       clientId: '00000000-0000-0000-0000-000000000001',
-      clientSecret: 'valeur-factice',
+      clientSecret: 'dummy-value',
     };
     expect(bucketSchema(t).safeParse(values).success).toBe(true);
     expect(toBucketPayload(values).uri).toEqual({
       type: 'azure',
-      path: 'abfss://graal-preuve@compteexemple.dfs.core.windows.net',
+      path: 'abfss://graal-proof@exampleaccount.dfs.core.windows.net',
       tenant_id: 'contoso.onmicrosoft.com',
       client_id: '00000000-0000-0000-0000-000000000001',
-      client_secret: 'valeur-factice',
+      client_secret: 'dummy-value',
     });
   });
 
-  it('les champs S3 masqués ne sont pas exigés ; ceux d’Azure le sont, sur LEUR champ', () => {
+  it('hidden S3 fields are not required; the Azure ones are, on THEIR field', () => {
     const schema = bucketSchema(t);
     const failed = (values: Record<string, unknown>) => {
       const result = schema.safeParse(values);
@@ -117,33 +117,33 @@ describe('déclarer un bucket Azure', () => {
     ).toEqual(['tenantId']);
   });
 
-  it('refuse un emplacement qui n’est pas un conteneur Azure, ou qui remonte', () => {
+  it('refuses a location that is not an Azure container, or that goes up', () => {
     for (const azurePath of [
-      's3://graal-preuve',
-      'https://compteexemple.blob.core.windows.net',
-      'https://10.0.0.1/graal-preuve',
-      'https://compteexemple.blob.core.windows.net/Graal-Preuve',
-      'https://compteexemple.blob.core.windows.net/graal-preuve/../autre',
-      'abfss://graal-preuve@compteexemple.svc.cluster.local/x',
+      's3://graal-proof',
+      'https://exampleaccount.blob.core.windows.net',
+      'https://10.0.0.1/graal-proof',
+      'https://exampleaccount.blob.core.windows.net/Graal-Proof',
+      'https://exampleaccount.blob.core.windows.net/graal-proof/../other',
+      'abfss://graal-proof@exampleaccount.svc.cluster.local/x',
     ])
       expect(isAzurePath(azurePath), azurePath).toBe(false);
-    expect(isAzurePath('wasbs://graal-preuve@compteexemple.blob.core.windows.net/a/..b')).toBe(true);
+    expect(isAzurePath('wasbs://graal-proof@exampleaccount.blob.core.windows.net/a/..b')).toBe(true);
   });
 });
 
-describe('définition d’un bucket', () => {
+describe('definition of a bucket', () => {
   const bucket: ContractBucket = {
     id: 'bkt_energie_demo',
     name: 'energie-demo',
     uri: { type: 's3', path: 's3://energie-demo', endpoint: 'http://seaweedfs:8333', region: 'us-east-1' },
-    labels: { domaine: 'energie' },
+    labels: { domain: 'energie' },
   };
 
-  it('sans modification : aucun patch', () => {
+  it('without changes: no patch', () => {
     expect(toJsonPatch(bucket, toBucketEditPayload(bucket, bucketEditValues(bucket)))).toEqual([]);
   });
 
-  it('point d’accès et région se changent, l’emplacement jamais', () => {
+  it('endpoint and region can change, the location never', () => {
     const operations = toJsonPatch(
       bucket,
       toBucketEditPayload(bucket, {
@@ -161,8 +161,8 @@ describe('définition d’un bucket', () => {
     expect(operations.some((operation) => operation.path === '/uri/path')).toBe(false);
   });
 
-  it('un bucket managé : ni point d’accès ni région touchés', () => {
-    const managed: ContractBucket = { ...bucket, uri: { type: 'managed', path: 's3://modeles' } };
+  it('a managed bucket: neither endpoint nor region touched', () => {
+    const managed: ContractBucket = { ...bucket, uri: { type: 'managed', path: 's3://models' } };
     const operations = toJsonPatch(
       managed,
       toBucketEditPayload(managed, {
@@ -175,8 +175,8 @@ describe('définition d’un bucket', () => {
   });
 });
 
-describe('nouveau dossier', () => {
-  it('un seul niveau, sans espace en bord, ni . ni ..', () => {
+describe('new folder', () => {
+  it('a single level, without edge spaces, neither . nor ..', () => {
     expect(isFolderName('archives')).toBe(true);
     expect(isFolderName('2026 T4')).toBe(true);
     for (const bad of ['', 'a/b', ' archives', 'archives ', '.', '..']) expect(isFolderName(bad)).toBe(false);

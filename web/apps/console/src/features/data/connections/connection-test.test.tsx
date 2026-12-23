@@ -7,12 +7,12 @@ import { createTestQueryClient, renderWithProviders, seedPermissions, stubFetch 
 import { ConnectionTestTab } from './connection-test';
 
 const KEY = 'SHA256:q3Vb8m0Z5xR1yTqk2pLw7nE4sA9cD6fH0jK3uV5iO2g';
-const SFTP = { id: 'cnx_sftp', name: 'sftp-meteo', type: 'sftp', host: 'sftp.exemple.fr', port: 22 };
+const SFTP = { id: 'cnx_sftp', name: 'sftp-meteo', type: 'sftp', host: 'sftp.example.com', port: 22 };
 
 /**
- * Les droits sur le projet sont mis en cache AVANT le rendu : `Can` rend son verdict au premier
- * rendu. Avant, un `waitFor` attendait la chaîne `/me` → `/permissions` → `Can` contre une échéance
- * d'horloge de 1 s, et le refus se constatait après une attente arbitraire de 50 ms.
+ * The permissions on the project are cached BEFORE rendering: `Can` gives its verdict at the first
+ * render. Before, a `waitFor` awaited the chain `/me` → `/permissions` → `Can` against a 1 s clock
+ * deadline, and the refusal was observed after an arbitrary 50 ms wait.
  */
 const render = (connection: Record<string, unknown> = SFTP, granted = ['/project/edit']) =>
   renderWithProviders(
@@ -30,13 +30,13 @@ const render = (connection: Record<string, unknown> = SFTP, granted = ['/project
 
 const runButton = () => screen.getByTestId('connection-test-run') as HTMLButtonElement;
 
-describe('connexion — onglet Tester (POST …/test)', () => {
+describe('connection: Test tab (POST …/test)', () => {
   afterEach(() => {
     resetRuntimeEnv();
     vi.unstubAllGlobals();
   });
 
-  it('SFTP sans empreinte : l’empreinte observée s’affiche, « Épingler » envoie PATCH add /host_key', async () => {
+  it('SFTP without a fingerprint: the observed fingerprint is shown, “Épingler” sends PATCH add /host_key', async () => {
     stubFetch([
       { match: /\/me$/u, body: { id: 'usr_camille' } },
       { match: /\/permissions/u, body: ['/project/edit'] },
@@ -53,7 +53,7 @@ describe('connexion — onglet Tester (POST …/test)', () => {
     expect(screen.getByText(KEY)).toBeTruthy();
     expect(screen.getByTestId('connection-test-result').querySelector('[data-status="failed"]')).toBeTruthy();
 
-    // Même droit, déjà en cache : « Épingler » est armé dès qu'il paraît.
+    // Same permission, already cached: "Pin" is armed as soon as it appears.
     expect((screen.getByTestId('connection-host-key-pin') as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByTestId('connection-host-key-pin'));
     await waitFor(() => {
@@ -66,20 +66,20 @@ describe('connexion — onglet Tester (POST …/test)', () => {
     });
   });
 
-  it('une empreinte qui diffère de celle épinglée n’est JAMAIS épinglée d’ici', async () => {
+  it('a fingerprint that differs from the pinned one is NEVER pinned from here', async () => {
     stubFetch([
       { match: /\/me$/u, body: { id: 'usr_camille' } },
       { match: /\/permissions/u, body: ['/project/edit'] },
       { match: /\/test$/u, body: { ok: false, message: 'host key mismatch', host_key: KEY } },
     ]);
-    render({ ...SFTP, host_key: 'SHA256:autre' });
+    render({ ...SFTP, host_key: 'SHA256:other' });
     expect(runButton().disabled).toBe(false);
     fireEvent.click(runButton());
     expect(await screen.findByTestId('connection-host-key-mismatch')).toBeTruthy();
     expect(screen.queryByTestId('connection-host-key-pin')).toBeNull();
   });
 
-  it('sans /project/edit, le test n’est pas cliquable', async () => {
+  it('without /project/edit, the test is not clickable', async () => {
     stubFetch([
       { match: /\/me$/u, body: { id: 'usr_camille' } },
       { match: /\/permissions/u, body: ['/project/read'] },

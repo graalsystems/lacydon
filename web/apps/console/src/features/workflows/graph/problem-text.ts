@@ -6,7 +6,7 @@ import type { Problem } from './workflow-graph';
 const COMMON = workflowEditorFr.common;
 const FIELDS = workflowEditorFr.fields;
 
-/** Le libellé traduit d'un champ (clé du contrat), ou la clé elle-même quand la console ne la connaît pas. */
+/** The translated label of a field (contract key), or the key itself when the console does not know it. */
 export function fieldLabel(t: TFunction, key: string | undefined, stepType?: string): string {
   if (!key) return '';
   if (key === 'ref' && stepType === 'workflow') return t('workflowEditor.fields.workflowRef');
@@ -24,14 +24,14 @@ export function fieldLabel(t: TFunction, key: string | undefined, stepType?: str
   return key;
 }
 
-/** Le message traduit d'un problème de validation locale. */
+/** The translated message of a local validation problem. */
 export function problemMessage(t: TFunction, problem: Problem, stepType?: string): string {
   const options: Record<string, string | number> = {
     field: fieldLabel(t, problem.field, stepType),
     step: '',
     ...problem.params,
   };
-  // Les paramètres varient selon le code : le typage des interpolations d'i18next ne suit pas une union.
+  // The parameters vary with the code: the typing of i18next interpolations does not follow a union.
   const translate = t as unknown as (key: string, values: Record<string, string | number>) => string;
   return translate(
     `workflowEditor.problems.${problem.code}` satisfies `workflowEditor.problems.${string}`,

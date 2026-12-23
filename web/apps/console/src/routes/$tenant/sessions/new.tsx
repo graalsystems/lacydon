@@ -4,7 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { SessionCreatePage } from '@/features/sessions/session-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouvelle session interactive : un espace `kernel` et son noyau (ADR 0042 §5). `?code=` suit la session créée. */
+/**
+ * New interactive session: a `kernel` workspace and its kernel (ADR 0042 §5). `?code=` follows the created
+ * session.
+ */
 export const Route = createFileRoute('/$tenant/sessions/new')({
   validateSearch: (search: Record<string, unknown>): { code?: string } => {
     const code = typeof search['code'] === 'string' ? search['code'].slice(0, 10_000) : '';

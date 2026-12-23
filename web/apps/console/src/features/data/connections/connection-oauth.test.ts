@@ -24,8 +24,8 @@ const CATALOGS: ConnectionCatalogs = {
       host: 'login.example.fr:443',
       apiHost: 'api.example.fr:443',
     },
-    { id: 'sec_other_api', name: 'AUTRE', host: 'login.example.fr:443', apiHost: 'autre.example.fr:443' },
-    { id: 'sec_no_api', name: 'ANCIEN', host: 'login.example.fr:443' },
+    { id: 'sec_other_api', name: 'OTHER', host: 'login.example.fr:443', apiHost: 'other.example.fr:443' },
+    { id: 'sec_no_api', name: 'OLD', host: 'login.example.fr:443' },
   ],
 };
 const issues = (values: Record<string, unknown>, mode: 'create' | 'edit' = 'create') => {
@@ -37,7 +37,7 @@ const issues = (values: Record<string, unknown>, mode: 'create' | 'edit' = 'crea
 
 const CLIENT = {
   ...connectionDefaults('http'),
-  name: 'api-interne',
+  name: 'internal-api',
   baseUrl: 'https://api.example.fr',
   authType: 'oauth2-client-credentials',
   tokenUrl: 'https://login.example.fr/oauth2/token',
@@ -54,13 +54,13 @@ const JWT = {
   tokenSubject: 'agent@example.fr',
 };
 
-describe('connexions http OAuth (ADR 0112) — validation', () => {
-  it('un formulaire client_credentials complet est valide', () => {
+describe('connections http OAuth (ADR 0112) — validation', () => {
+  it('a complete client_credentials form is valid', () => {
     expect(issues(CLIENT)).toEqual({});
     expect(issues(JWT)).toEqual({});
   });
 
-  it('l’URL de base et le point de jeton sont en https', () => {
+  it('the base URL and token endpoint are in https', () => {
     expect(issues({ ...CLIENT, baseUrl: 'http://api.example.fr' })).toMatchObject({
       baseUrl: 'connections.errors.baseUrlHttps',
     });
@@ -76,7 +76,7 @@ describe('connexions http OAuth (ADR 0112) — validation', () => {
     expect(issues({ ...CLIENT, tokenUrl: '' })).toMatchObject({ tokenUrl: 'required' });
   });
 
-  it('client_id requis en client_credentials, facultatif en jwt-bearer ; scope requis en jwt-bearer', () => {
+  it('client_id required in client_credentials, optional in jwt-bearer; scope required in jwt-bearer', () => {
     expect(issues({ ...CLIENT, clientId: '' })).toMatchObject({ clientId: 'required' });
     expect(issues({ ...CLIENT, clientId: 'a b' })).toMatchObject({ clientId: 'connections.errors.oauthId' });
     expect(issues({ ...JWT, clientId: '' })).toEqual({});
@@ -87,26 +87,26 @@ describe('connexions http OAuth (ADR 0112) — validation', () => {
     });
   });
 
-  it('un secret choisi doit porter les DEUX labels', () => {
+  it('a chosen secret must carry BOTH labels', () => {
     expect(issues({ ...CLIENT, secretId: 'sec_other_api' })).toMatchObject({
       secretId: 'connections.errors.secretApiHost',
     });
     expect(issues({ ...CLIENT, secretId: 'sec_no_api' })).toMatchObject({
       secretId: 'connections.errors.secretApiHost',
     });
-    expect(issues({ ...CLIENT, tokenUrl: 'https://autre-login.example.fr/t' })).toMatchObject({
+    expect(issues({ ...CLIENT, tokenUrl: 'https://other-login.example.fr/t' })).toMatchObject({
       secretId: 'connections.errors.secretHost',
     });
   });
 
-  it('un nouveau secret : ligne unique en client_credentials, JSON avec private_key en jwt-bearer', () => {
+  it('a new secret: single line in client_credentials, JSON with private_key in jwt-bearer', () => {
     const fresh = { ...CLIENT, secretMode: 'new', secretName: 'API_SECRET', secretId: '' };
-    expect(issues({ ...fresh, secretValue: 'ligne1\nligne2' })).toMatchObject({
+    expect(issues({ ...fresh, secretValue: 'line1\nligne2' })).toMatchObject({
       secretValue: 'connections.errors.clientSecretLines',
     });
     expect(issues({ ...fresh, secretValue: 'abc' })).toEqual({});
     const jwt = { ...JWT, secretMode: 'new', secretName: 'API_KEY', secretId: '' };
-    expect(issues({ ...jwt, secretKey: '{pas du json' })).toMatchObject({
+    expect(issues({ ...jwt, secretKey: '{not json' })).toMatchObject({
       secretKey: 'connections.errors.keyFileJson',
     });
     expect(issues({ ...jwt, secretKey: '{"client_email":"a@b"}' })).toMatchObject({
@@ -116,8 +116,8 @@ describe('connexions http OAuth (ADR 0112) — validation', () => {
   });
 });
 
-describe('connexions http OAuth — charge utile', () => {
-  it('les champs OAuth partent, le scope est normalisé, rien d’un autre mode', () => {
+describe('OAuth http connections: payload', () => {
+  it('the OAuth fields are sent, the scope is normalized, nothing from another mode', () => {
     const { connection } = toConnectionPayload(CLIENT, 'prj');
     expect(connection).toMatchObject({
       type: 'http',
@@ -135,7 +135,7 @@ describe('connexions http OAuth — charge utile', () => {
     );
   });
 
-  it('le secret créé ici porte les labels du point de jeton ET de l’API', () => {
+  it('the secret created here carries the labels of the token endpoint AND of the API', () => {
     const payload = toConnectionPayload(
       { ...CLIENT, secretMode: 'new', secretName: 'API_SECRET', secretValue: 'abc', secretId: '' },
       'prj_conso',
@@ -156,7 +156,7 @@ describe('connexions http OAuth — charge utile', () => {
     expect(jwt.secret).toMatchObject({ data: '{"private_key":"x"}' });
   });
 
-  it('les champs suivent le mode', () => {
+  it('fields follow the mode', () => {
     const names = (values: Record<string, unknown>) =>
       connectionFields(t, CATALOGS, 'create')
         .filter((field) => field.visibleWhen?.(values) ?? true)
@@ -167,10 +167,10 @@ describe('connexions http OAuth — charge utile', () => {
     expect(names({ ...CLIENT, authType: 'none' })).not.toContain('tokenUrl');
   });
 
-  it('relue puis modifiée : le scope se remplace en JSON Patch', () => {
+  it('read back then modified: the scope is replaced as JSON Patch', () => {
     const stored: ContractConnection = {
       id: 'cnx',
-      name: 'api-interne',
+      name: 'internal-api',
       type: 'http',
       project_id: 'prj',
       base_url: 'https://api.example.fr',
@@ -188,14 +188,14 @@ describe('connexions http OAuth — charge utile', () => {
   });
 });
 
-describe('liaisons d’un job — connexion OAuth', () => {
-  it('les variables de run sont le jeton, l’en-tête et l’échéance', () => {
+describe('job bindings: OAuth connection', () => {
+  it('the run variables are the token, the header and the expiry', () => {
     const names = bindingVariables('http', 'API', 'oauth2-client-credentials').map((v) => v.name);
     expect(names).toEqual(expect.arrayContaining(['API_TOKEN', 'API_AUTH_HEADER', 'API_TOKEN_EXPIRES_AT']));
     expect(bindingVariables('http', 'API', 'none').map((v) => v.name)).not.toContain('API_TOKEN_EXPIRES_AT');
   });
 
-  it('TOKEN_FILE est réservé : une variable d’environnement du job de ce nom collisionne', () => {
+  it('TOKEN_FILE is reserved: a job environment variable of that name collides', () => {
     const issuesOf = connectionBindingProblems([{ connection_id: 'c', role: 'source', prefix: 'API' }], {
       connections: [{ id: 'c', type: 'http', auth_type: 'oauth2-jwt-bearer' }],
       env: { API_TOKEN_FILE: '1' },

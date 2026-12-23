@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** ADR 0104 D3 : « le Trino du locataire » est le plus ancien Trino dédié ; ni un Starburst ni un Trino de plateforme. */
+/** ADR 0104 D3: "the tenant's Trino" is the oldest dedicated Trino; neither a Starburst nor a platform Trino. */
 class TenantTrinoCandidatesTest {
 
     private static DataWarehouse dedicated(String id, Instant created, ManagedDataWarehouseOptions options) {
@@ -23,7 +23,7 @@ class TenantTrinoCandidatesTest {
     }
 
     @Test
-    @DisplayName("les Trino dédiés sont rendus du plus ancien au plus récent ; un Starburst et un Trino de plateforme sont écartés")
+    @DisplayName("the dedicated Trinos are returned from the oldest to the most recent; a Starburst and a platform Trino are excluded")
     void oldestFirst() {
         DataWarehouse recent = dedicated("b", Instant.parse("2026-11-02T10:00:00Z"), new TrinoOptions());
         DataWarehouse oldest = dedicated("c", Instant.parse("2026-10-01T10:00:00Z"), new TrinoOptions());
@@ -41,7 +41,7 @@ class TenantTrinoCandidatesTest {
     }
 
     @Test
-    @DisplayName("sans Trino dédié, aucun candidat")
+    @DisplayName("without a dedicated Trino, no candidate")
     void none() {
         assertThat(DataWarehouseEngines.tenantTrinoCandidates(List.of())).isEmpty();
     }

@@ -37,11 +37,11 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Archive du journal d'un run dans le bucket {@code projects} du locataire :
- * {@code <projectId>/runs/<runId>/logs.ndjson.gz}, une ligne JSON par entrée ({@code at},
- * {@code source}, {@code level}, {@code message}), dans l'ordre. Le bucket {@code projects} existe
- * pour tout locataire qui a un stockage objet ; {@code datalake-*}, lui, n'est pas toujours créé et
- * appartient aux utilisateurs.
+ * Archive of a run log in the tenant's {@code projects} bucket:
+ * {@code <projectId>/runs/<runId>/logs.ndjson.gz}, one JSON line per entry ({@code at},
+ * {@code source}, {@code level}, {@code message}), in order. The {@code projects} bucket exists
+ * for every tenant that has object storage; {@code datalake-*}, for its part, is not always created and
+ * belongs to the users.
  */
 @Slf4j
 @Service
@@ -66,7 +66,7 @@ public class S3RunLogArchiveAdapter implements RunLogArchiveAdapter {
 
     @Override
     public Mono<Void> write(Tenant tenant, String projectId, String runId, List<LogEntry> entries) {
-        // Compression gzip : du calcul, hors de la boucle d'événements.
+        // Gzip compression: computation, off the event loop.
         return Blocking.call(() -> encode(entries))
                 .flatMap(bytes -> this.s3BlobStorageClient.saveFile(tenant.getMetadata(), S3ProjectBlobStorageAdapter.PROJECTS, bucket(tenant),
                         NDJSON_GZIP, key(projectId, runId), "logs.ndjson.gz",

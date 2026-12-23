@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Adresses des écrans du lot **L08 — Agents gouvernés et IA souveraine** (ADR 0080), un seul
- * endroit. Deux niveaux, comme au contrat :
- *   - le LOCATAIRE porte la passerelle LLM (fournisseurs, modèles, budgets, journal) et les
- *     politiques d'agents (`/llm/*`, `/agent-policies`) ;
- *   - le PROJET porte ses clés de passerelle, ses index documentaires, ses validations et le fil de
- *     ses agents (`project_id` des opérations).
+ * Addresses of the screens of lot **L08 — Governed agents and sovereign AI** (ADR 0080), a single
+ * place. Two levels, as in the contract:
+ *   - the TENANT carries the LLM gateway (providers, models, budgets, log) and the
+ *     agent policies (`/llm/*`, `/agent-policies`);
+ *   - the PROJECT carries its gateway keys, its document indexes, its approvals and the feed of
+ *     its agents (`project_id` of the operations).
  */
 const enc = encodeURIComponent;
 

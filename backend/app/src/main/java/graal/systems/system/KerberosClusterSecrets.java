@@ -17,44 +17,55 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * ADR 0114, lot K3 (décision 4, amende l'ADR 0088 §4) : une identité Kerberos {@code cluster-secret} désigne un
- * {@code Secret} du namespace d'une infrastructure du locataire — une keytab (contenu {@code keytab}) ou des jetons de
- * délégation Hadoop obtenus par le client ({@code hdfs fetchdt}, contenu {@code delegation-token}). graal ne LIT JAMAIS
- * ce Secret : ni le coffre, ni l'API Kubernetes ; c'est le kubelet du nœud qui le monte dans le pod du run (autorisateur
- * de nœud), dans un conteneur de la PLATEFORME seulement ({@code kinit}, ou {@code hadoop-tokens} pour les jetons).
+ * ADR 0114, lot K3 (decision 4, amends ADR 0088 §4): a {@code cluster-secret} Kerberos identity designates a
+ * {@code Secret} of the namespace of an infrastructure of the tenant — a keytab ({@code keytab} content) or
+ * Hadoop
+ * delegation tokens obtained by the customer ({@code hdfs fetchdt}, {@code delegation-token} content). graal
+ * NEVER READS
+ * this Secret: neither the vault nor the Kubernetes API; it is the node's kubelet that mounts it into the
+ * run's pod (node
+ * authorizer), in a PLATFORM container only ({@code kinit}, or {@code hadoop-tokens} for the tokens).
  *
- * <p>Les règles PURES, partagées par le gestionnaire des identités (à l'écriture) et l'ordonnanceur (au lancement) :</p>
+ * <p>The PURE rules, shared by the identity manager (on write) and the scheduler (at launch):</p>
  * <ul>
- *   <li>la forme du nom (DNS-1123, 253 caractères) et de la clé (celle d'une clé de Secret) ;</li>
- *   <li>les noms que graal CRÉE dans un namespace (Secret d'un run, secret de pull, entrepôt, KDC géré, magasin,
- *       cluster adopté) : refusés — sinon une identité ferait monter un Secret de la plateforme dans un run, et des jetons
- *       finiraient lisibles par le code de l'utilisateur ;</li>
- *   <li>le LIEU ({@link #placementProblem}) : la règle de lieu d'une charge gérée ({@code RelayedWorkloads#managedRefusal}),
- *       SANS l'exigence « fiable » — infrastructure Kubernetes PRIVÉE au locataire, namespace PROPRE, jamais celui des
- *       runs de la plateforme ({@code graal.run.namespace}), ni celui de la plateforme ou un {@code kube-*}, ni celui
- *       d'une AUTRE infrastructure du MÊME cluster (quel que soit son locataire ; cluster comparé par empreinte de l'URL
- *       de l'apiserver, {@link #clusterFingerprint}, depuis la revue sécurité de #954) : un Secret désigné n'est montable
- *       que par les runs de cette seule infrastructure. Le run d'une identité {@code cluster-secret} part sur elle seule.</li>
+ *   <li>the shape of the name (DNS-1123, 253 characters) and of the key (that of a Secret key);</li>
+ *   <li>the names that graal CREATES in a namespace (run Secret, pull secret, warehouse, managed KDC, store,
+ *       adopted cluster): refused — otherwise an identity would get a platform Secret mounted into a run, and
+ *       tokens
+ *       would end up readable by the user's code;</li>
+ *   <li>the PLACE ({@link #placementProblem}): the place rule of a managed workload ({@code
+ *   RelayedWorkloads#managedRefusal}),
+ *       WITHOUT the "trusted" requirement — a Kubernetes infrastructure PRIVATE to the tenant, its OWN
+ *       namespace, never
+ *       that of the platform runs ({@code graal.run.namespace}), nor that of the platform or a {@code
+ *       kube-*}, nor that
+ *       of ANOTHER infrastructure of the SAME cluster (whatever its tenant; cluster compared by fingerprint
+ *       of the
+ *       apiserver URL, {@link #clusterFingerprint}, since the security review of #954): a designated Secret
+ *       can only be
+ *       mounted by the runs of this single infrastructure. The run of a {@code cluster-secret} identity goes
+ *       to it
+ *       alone.</li>
  * </ul>
  */
 public final class KerberosClusterSecrets {
 
-    /** Un nom d'objet Kubernetes (sous-domaine DNS-1123), 253 caractères au plus. */
+    /** A Kubernetes object name (DNS-1123 subdomain), 253 characters at most. */
     public static final Pattern SECRET_NAME = Pattern.compile("^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$");
-    /** Une clé de Secret ({@code [-._a-zA-Z0-9]+}), 253 caractères au plus, jamais {@code .} ni {@code ..}. */
+    /** A Secret key ({@code [-._a-zA-Z0-9]+}), 253 characters at most, never {@code .} or {@code ..}. */
     public static final Pattern SECRET_KEY = Pattern.compile("^[-._a-zA-Z0-9]{1,253}$");
     static final int MAX_NAME = 253;
 
-    /** Ce que graal glisse dans les noms qu'il crée : l'empreinte d'un identifiant (sig40), un UUID. */
+    /** What graal slips into the names it creates: the fingerprint of an identifier (sig40), a UUID. */
     private static final Pattern SIG40 = Pattern.compile("[0-9a-f]{40}");
     private static final Pattern UUID = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
-    /** Les suffixes des Secrets que graal crée ({@code <run>-run-credentials}, {@code <run>-pull}, cluster adopté…). */
+    /** Suffixes of the Secrets graal creates ({@code <run>-run-credentials}, {@code <run>-pull}, adopted cluster…). */
     private static final List<String> RESERVED_SUFFIXES = List.of("-run-credentials", "-pull", "-s3", ".credentials.postgresql.acid.zalan.do");
 
     private KerberosClusterSecrets() {
     }
 
-    /** Null si {@code name} peut désigner le Secret d'une identité ; sinon pourquoi pas (texte fixe, en anglais). */
+    /** Null if {@code name} can designate the Secret of an identity; otherwise why not (fixed text, in English). */
     public static String nameProblem(String name) {
         if (name == null || name.isBlank()) {
             return "secret_name is required for source cluster-secret: the name of a Secret of the namespace of the infrastructure";
@@ -69,7 +80,7 @@ public final class KerberosClusterSecrets {
         return null;
     }
 
-    /** Null si {@code key} peut désigner la clé d'un Secret ; sinon pourquoi pas. */
+    /** Null if {@code key} can designate the key of a Secret; otherwise why not. */
     public static String keyProblem(String key) {
         if (key == null || key.isBlank()) {
             return "secret_key is required for source cluster-secret: the key of the Secret that holds the keytab or the tokens";
@@ -81,10 +92,12 @@ public final class KerberosClusterSecrets {
     }
 
     /**
-     * Revue sécurité de #954, mineur 2 : les AUTRES infrastructures qui nomment le même namespace SUR LE MÊME CLUSTER
-     * (empreinte {@link #clusterFingerprint}), comptées à part selon leur locataire. Une ligne sans empreinte (écrite avant
-     * la colonne et jamais réécrite depuis) compte comme du même cluster : un faux positif est un refus nommé, jamais une
-     * fuite.
+     * Security review of #954, minor 2: the OTHER infrastructures that name the same namespace ON THE SAME CLUSTER
+     * (fingerprint {@link #clusterFingerprint}), counted separately by their tenant. A row without a fingerprint
+     * (written
+     * before the column and never rewritten since) counts as being of the same cluster: a false positive is an
+     * explicit
+     * refusal, never a leak.
      */
     public record NamespaceSharing(long sameTenant, long otherTenants) {
         public static final NamespaceSharing NONE = new NamespaceSharing(0, 0);
@@ -94,14 +107,18 @@ public final class KerberosClusterSecrets {
         }
     }
 
-    /** Le préfixe de l'empreinte d'un cluster joint par le ServiceAccount du pod de graal-api (aucun kubeconfig). */
+    /** Fingerprint prefix of a cluster reached through the ServiceAccount of the graal-api pod (no kubeconfig). */
     public static final String IN_CLUSTER = "in-cluster";
 
     /**
-     * Revue sécurité de #954, mineur 2 : l'EMPREINTE en clair du cluster d'une cible — {@value #IN_CLUSTER} pour le cluster
-     * de graal-api, {@code sha256:<hex>} de l'URL de l'apiserver du contexte courant du kubeconfig (sans casse ni « / » final),
-     * sinon {@code null} (cible illisible, autre mode). Posée dans {@code s_system.infrastructure.cluster_fingerprint} à
-     * CHAQUE écriture de l'infrastructure. L'URL elle-même n'est jamais stockée en clair.
+     * Security review of #954, minor 2: the clear FINGERPRINT of a target's cluster — {@value #IN_CLUSTER} for
+     * the graal-api
+     * cluster, {@code sha256:<hex>} of the apiserver URL of the kubeconfig's current context (case-insensitive,
+     * without a
+     * trailing "/"), otherwise {@code null} (unreadable target, other mode). Set in
+     * {@code s_system.infrastructure.cluster_fingerprint} on EVERY write of the infrastructure. The URL itself is
+     * never
+     * stored in clear.
      */
     public static String clusterFingerprint(graal.systems.core.Target target) {
         if (!(target instanceof KubernetesTarget k)) {
@@ -137,16 +154,18 @@ public final class KerberosClusterSecrets {
                 .orElse(null);
     }
 
-    /** Vrai si deux empreintes peuvent désigner le même cluster : égales, ou l'une inconnue (prudence). */
+    /** True if two fingerprints can designate the same cluster: equal, or one unknown (caution). */
     public static boolean sameCluster(String a, String b) {
         return a == null || b == null || a.equals(b);
     }
 
     /**
-     * Null si un Secret du namespace de {@code infrastructure} peut porter une identité {@code cluster-secret} ; sinon
-     * pourquoi pas. {@code sharing} : les AUTRES infrastructures qui nomment le même namespace sur le même cluster. Quand
-     * l'une d'elles est d'un AUTRE locataire, le refus ne dit ni combien ni de qui (revue sécurité de #954, mineur 2 : le
-     * compte servait d'oracle).
+     * Null if a Secret of the namespace of {@code infrastructure} can carry a {@code cluster-secret} identity;
+     * otherwise
+     * why not. {@code sharing}: the OTHER infrastructures that name the same namespace on the same cluster. When
+     * one of them belongs to ANOTHER tenant, the refusal says neither how many nor whose (security review of
+     * #954, minor 2:
+     * the count served as an oracle).
      */
     public static String placementProblem(Tenant tenant, Infrastructure infrastructure, NamespaceUtils namespaces, NamespaceSharing sharing) {
         if (infrastructure == null) {
@@ -181,7 +200,7 @@ public final class KerberosClusterSecrets {
         return null;
     }
 
-    /** Le namespace propre de l'infrastructure, ou {@code null}. */
+    /** The infrastructure's own namespace, or {@code null}. */
     public static String namespaceOf(Infrastructure infrastructure) {
         return infrastructure != null && infrastructure.getTarget() instanceof KubernetesTarget target ? NamespaceUtils.targetNamespace(target) : null;
     }

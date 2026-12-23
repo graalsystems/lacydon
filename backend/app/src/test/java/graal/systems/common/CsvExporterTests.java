@@ -20,8 +20,8 @@ public class CsvExporterTests {
     public void test() throws Exception {
         CsvExporter csvExporter = new CsvExporter();
 
-        // S1 : CsvExporter ne recopie plus les mixins d'un ObjectMapper par réflexion ; il reçoit
-        // le configurateur et l'applique au constructeur du CsvMapper.
+        // S1: CsvExporter no longer copies an ObjectMapper's mixins by reflection; it receives
+        // the configurator and applies it to the CsvMapper builder.
         csvExporter.configure(builder -> builder.addMixIn(User.class, UserMixin.class));
 
         User u1 = new User();

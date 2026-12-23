@@ -4,8 +4,8 @@ import type { ContractNotification } from '@/api/contract';
 import { loadSeen, notificationKey, saveSeen, SEEN_EVENT } from './live-agents';
 
 /**
- * Notifications « déjà vues » de cet onglet, partagées entre la cloche de la barre supérieure et la
- * page « Activité » (lot L5) : un « tout marquer comme lu » d'un côté se voit aussitôt de l'autre.
+ * "Already seen" notifications of this tab, shared between the bell of the top bar and the
+ * "Activity" page (lot L5): a "mark all as read" on one side is seen at once on the other.
  */
 export function useSeenNotifications() {
   const [seen, setSeen] = useState<Set<string>>(() => loadSeen());

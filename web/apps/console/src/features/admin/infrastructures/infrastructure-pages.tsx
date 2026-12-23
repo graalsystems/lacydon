@@ -58,13 +58,13 @@ import {
   toInfrastructurePayload,
 } from './infrastructure-forms';
 
-/** Créer une infrastructure : `CommonActions.TENANT_ADMIN` (`InfrastructureManager#createInfrastructure`). */
+/** Create an infrastructure: `CommonActions.TENANT_ADMIN` (`InfrastructureManager#createInfrastructure`). */
 const adminGuard = (tenantId: string) => ({
   permission: '/tenant/admin',
   resource: { type: 'tenant', id: tenantId },
 });
 
-/** Libellé d'un mode de connexion ; un mode inconnu (`frompod`) s'affiche tel quel. */
+/** Label of a connection mode; an unknown mode (`frompod`) is displayed as is. */
 function useModeLabel() {
   const { t } = useTranslation();
   return (mode: string) =>
@@ -75,18 +75,18 @@ function useModeLabel() {
         : mode;
 }
 
-/** Une infrastructure dont la cible est Kubernetes (seule à avoir des droits à vérifier). */
+/** An infrastructure whose target is Kubernetes (the only one with permissions to check). */
 const isKubernetes = (infrastructure: ContractInfrastructureFull) =>
   (infrastructure.target?.type ?? infrastructure.type) === 'kubernetes';
 
 /**
- * Fournisseur affiché par son logo (`infra-icon` du legacy) : `type` quand il nomme un fournisseur
- * (`aws`, `scaleway`…), sinon le `target.subtype` d'un cluster géré (`eks`, `aks`, `gke`).
+ * Provider shown by its logo (legacy `infra-icon`): `type` when it names a provider
+ * (`aws`, `scaleway`…), otherwise the `target.subtype` of a managed cluster (`eks`, `aks`, `gke`).
  */
 const providerOf = (infrastructure: ContractInfrastructureFull) =>
   workloadTech('infrastructure', infrastructure.type) ? infrastructure.type : infrastructure.target?.subtype;
 
-/** Cible d'exécution lisible : « Kubernetes · dans le cluster » ; un kubeconfig n'est jamais montré. */
+/** Readable execution target: "Kubernetes · in the cluster"; a kubeconfig is never shown. */
 function TargetLabel({ infrastructure }: { infrastructure: ContractInfrastructureFull }) {
   const modeLabel = useModeLabel();
   const mode = infrastructure.target?.mode;
@@ -104,7 +104,7 @@ function TargetLabel({ infrastructure }: { infrastructure: ContractInfrastructur
   );
 }
 
-/** Badge « Cluster non fiable » : seulement quand le serveur dit `trusted: false`. */
+/** "Untrusted cluster" badge: only when the server says `trusted: false`. */
 function UntrustedBadge({ infrastructure }: { infrastructure: ContractInfrastructureFull }) {
   const { t } = useTranslation();
   if (infrastructure.trusted !== false) return null;
@@ -120,7 +120,7 @@ function UntrustedBadge({ infrastructure }: { infrastructure: ContractInfrastruc
   );
 }
 
-/** Avant l'envoi, à qui n'est pas admin plateforme : ce que coûte un kubeconfig, un namespace ou un contexte. */
+/** Before sending, to whoever is not a platform admin: what a kubeconfig, a namespace or a context costs. */
 function UntrustedWarning() {
   const { t } = useTranslation();
   const { isPlatformAdmin } = usePlatformAdmin();
@@ -137,9 +137,9 @@ function UntrustedWarning() {
 }
 
 /**
- * Infrastructures d'exécution du tenant (`GET /infrastructures`, tableau nu, filtré par
- * `/infrastructure/read`). Une infrastructure GLOBALE (livrée par le chantier 12) est vue par tous
- * les tenants ; c'est elle que prend un run quand elle est seule.
+ * Execution infrastructures of the tenant (`GET /infrastructures`, bare array, filtered by
+ * `/infrastructure/read`). A GLOBAL infrastructure (delivered by workstream 12) is seen by all
+ * tenants; it is the one a run takes when it is alone.
  */
 export function InfrastructuresPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -251,7 +251,7 @@ export function InfrastructureCreatePage({ tenantId }: { tenantId: string }) {
           error={catalog.error}
         />
       ) : (
-        // Le kubeconfig saisi ne doit pas survivre au formulaire dans le cache des mutations.
+        // The typed kubeconfig must not outlive the form in the mutation cache.
         <EphemeralMutations>
           <InfrastructureCreateForm tenantId={tenantId} types={catalog.data ?? []} />
         </EphemeralMutations>
@@ -433,7 +433,7 @@ function DefinitionTab({
     <QueryTab
       query={catalog}
       render={(types) => (
-        // Un nouveau kubeconfig part dans un JSON Patch : pas de trace dans le cache des mutations.
+        // A new kubeconfig goes into a JSON Patch: no trace in the mutation cache.
         <EphemeralMutations>
           <DefinitionForm tenantId={tenantId} infrastructure={infrastructure} types={types} />
         </EphemeralMutations>

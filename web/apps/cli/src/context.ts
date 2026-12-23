@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 
-/** Résultat d'un programme lancé SANS shell (argv en tableau : aucune interprétation). */
+/** Result of a program launched WITHOUT a shell (argv as an array: no interpretation). */
 export type RunResult = { code: number | null; stdout: string; stderr: string; error?: Error };
 
 export type Run = (
@@ -12,12 +12,12 @@ export type Run = (
 ) => Promise<RunResult>;
 
 /**
- * Tout ce que la CLI touche du monde extérieur, injectable pour les tests : l'environnement, les deux
- * flux de sortie, le réseau, les programmes du poste, l'horloge.
+ * Everything the CLI touches in the outside world, injectable for tests: the environment, the two
+ * output streams, the network, the workstation programs, the clock.
  *
- * Règle de sortie : **stdout ne porte que ce qu'un script consomme** (les `export KRB5_…` de `kinit`, le
- * JSON de `whoami --json`) ; tout message humain va sur stderr. Aucun jeton n'est jamais écrit sur l'un
- * ou l'autre.
+ * Output rule: **stdout only carries what a script consumes** (the `export KRB5_…` of `kinit`, the
+ * JSON of `whoami --json`); every human message goes to stderr. No token is ever written to either
+ * one.
  */
 export type Context = {
   env: NodeJS.ProcessEnv;
@@ -25,7 +25,7 @@ export type Context = {
   err: (text: string) => void;
   fetch: typeof fetch;
   run: Run;
-  /** Ouvre une URL dans le navigateur ; rend faux si rien n'a pu être lancé. */
+  /** Opens a URL in the browser; returns false if nothing could be launched. */
   openBrowser: (url: string) => Promise<boolean>;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
@@ -41,7 +41,7 @@ export const runProgram: Run = (command, args, options = {}) =>
     let settled = false;
     const child = spawn(command, [...args], {
       env: options.env ?? process.env,
-      // stdin fermé : kinit ne doit jamais attendre un mot de passe (un principal sso n'en a pas).
+      // stdin closed: kinit must never wait for a password (an sso principal has none).
       stdio: ['ignore', 'pipe', 'pipe'],
       shell: false,
       windowsHide: true,
@@ -62,7 +62,7 @@ export const runProgram: Run = (command, args, options = {}) =>
     child.on('close', (code) => done({ code, stdout, stderr }));
   });
 
-/** Le navigateur du poste, par le lanceur du système, sans shell. Échec silencieux : l'URL est affichée. */
+/** The workstation browser, through the system launcher, without a shell. Silent failure: the URL is displayed. */
 export async function openWithSystem(
   url: string,
   platform: NodeJS.Platform = process.platform,

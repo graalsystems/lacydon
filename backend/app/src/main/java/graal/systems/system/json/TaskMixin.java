@@ -18,7 +18,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
 public abstract class TaskMixin {
 
-    // Additions du 2026-10-10 (reprise par étape, F3.9) : NON_EMPTY, absentes du JSON tant qu'on ne les pose pas (ADR 0014).
+    // Additions of 2026-10-10 (per-step resume, F3.9): NON_EMPTY, absent from the JSON unless set (ADR 0014).
     @JsonProperty("retries")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private Integer retries;
@@ -27,7 +27,7 @@ public abstract class TaskMixin {
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private Integer retryDelaySeconds;
 
-    // Additions du 2026-10-21 (lot L2) : absentes du JSON tant qu'on ne les pose pas (ADR 0014).
+    // Additions of 2026-10-21 (lot L2): absent from the JSON as long as they are not set (ADR 0014).
     @JsonProperty("timeout_seconds")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private Integer timeoutSeconds;
@@ -36,7 +36,7 @@ public abstract class TaskMixin {
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String triggerRule;
 
-    // ADR 0102 (2026-11-03) : absents du JSON tant qu'on ne les pose pas (ADR 0014).
+    // ADR 0102 (2026-11-03): absent from the JSON as long as they are not set (ADR 0014).
     @JsonProperty("description")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String description;

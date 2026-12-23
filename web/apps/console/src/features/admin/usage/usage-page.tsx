@@ -25,7 +25,7 @@ import {
   type UsagePeriod,
 } from './usage-model';
 
-/** Période de l'écran : un seul sélecteur, au-dessus de tout ce qu'il filtre (skill `dataviz`). */
+/** Screen period: a single selector, above everything it filters (`dataviz` skill). */
 export function PeriodSelect({
   value,
   onChange,
@@ -56,13 +56,13 @@ export function PeriodSelect({
 }
 
 const PRODUCT_TYPES = ['INSTANCE', 'EGRESS', 'LOGS', 'SUPPORT'] as const;
-/** Un type connu est traduit ; un type nouveau du backend reste tel quel, jamais rangé ailleurs. */
+/** A known type is translated; a new backend type stays as is, never filed elsewhere. */
 const productTypeLabel = (type: string, t: TFunction) => {
   const known = PRODUCT_TYPES.find((candidate) => candidate === type);
   return known ? t(`admin.usage.productTypes.${known}`) : type;
 };
 
-/** La ventilation d'une ligne par type de produit (`by_type`), sans les types à zéro. */
+/** The breakdown of a row by product type (`by_type`), without the types at zero. */
 function CostBreakdown({ row }: { row: ProjectCostRow }) {
   const { t, i18n } = useTranslation();
   if (row.byType.length === 0) return <span className="text-muted-foreground">—</span>;
@@ -80,7 +80,7 @@ function CostBreakdown({ row }: { row: ProjectCostRow }) {
   );
 }
 
-/** Les produits consommés sans prix (comptés à zéro) : un avertissement, jamais un montant inventé. */
+/** Products consumed without a price (counted as zero): a warning, never an invented amount. */
 function Unpriced({ row }: { row: ProjectCostRow }) {
   const { t } = useTranslation();
   if (row.unpriced.length === 0) return <span className="text-muted-foreground">—</span>;
@@ -100,9 +100,9 @@ function Unpriced({ row }: { row: ProjectCostRow }) {
 }
 
 /**
- * Le taux d'utilisation d'une ligne (ADR 0089, chantier 4) : le pourcentage CPU, en alerte douce sous 30 % (couleur ET
- * icône, jamais la couleur seule) ; l'infobulle détaille alloué et utilisé, CPU et mémoire, et la couverture de la
- * mesure. « non mesurée » quand rien n'a été relevé — jamais 0 %.
+ * The utilization rate of a row (ADR 0089, workstream 4): the CPU percentage, soft alert below 30% (color AND
+ * icon, never color alone); the tooltip details allocated and used, CPU and memory, and the coverage of the
+ * measurement. "not measured" when nothing was recorded — never 0%.
  */
 function UtilizationCell({ row }: { row: ProjectCostRow }) {
   const { t, i18n } = useTranslation();
@@ -115,7 +115,7 @@ function UtilizationCell({ row }: { row: ProjectCostRow }) {
     <Tooltip>
       <TooltipTrigger asChild>
         <button
-          // Un bouton sans action : l'infobulle s'ouvre aussi au clavier (seule la première cellule est le lien de la ligne).
+          // A button with no action: the tooltip also opens from the keyboard (only the first cell is the row's link).
           type="button"
           className={cn(
             'inline-flex cursor-default items-center gap-1 rounded-sm text-table tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -173,13 +173,13 @@ function UtilizationCell({ row }: { row: ProjectCostRow }) {
 }
 
 /**
- * Usage et coûts du TENANT (porting README #88), puis par projet (#29 : chaque ligne mène aux coûts
- * du projet). `GET /costs` et `GET /usages`, dimension `tenant` ; « Coûts par projet » en UN appel,
- * `GET /costs/projects` (F8.12, 2026-10-10) : montant, ventilation par type, produits non tarifés, et
- * une ligne « Sans projet » pour l'usage rattaché à aucun projet.
+ * TENANT usage and costs (porting README #88), then per project (#29: each row leads to the project's
+ * costs). `GET /costs` and `GET /usages`, `tenant` dimension; "Costs per project" in ONE call,
+ * `GET /costs/projects` (F8.12, 2026-10-10): amount, breakdown by type, unpriced products, and
+ * a "No project" row for usage attached to no project.
  *
- * Revue FI-14 : le contexte `graal` du backend n'a AUCUNE grille de prix (`init-data-price.csv` réduit
- * à son en-tête) — en live, tous les montants valent 0 € tant que la grille n'est pas seedée.
+ * Review FI-14: the backend's `graal` context has NO price list (`init-data-price.csv` reduced
+ * to its header) — live, all amounts are €0 until the price list is seeded.
  */
 export function UsagePage({
   tenantId,
@@ -195,7 +195,7 @@ export function UsagePage({
   const projects = useQuery(projectsQuery(tenantId));
 
   const costs = useQuery(costsByProjectQuery(tenantId, range));
-  // Les noms viennent de `GET /projects` QUAND il est lisible : sans lui, l'id brut reste affiché.
+  // Names come from `GET /projects` WHEN it is readable: without it, the raw id stays displayed.
   const rows = useMemo(
     () => projectCostRows(costs.data, projects.data?.items),
     [costs.data, projects.data?.items],
@@ -301,7 +301,7 @@ export function UsagePage({
   );
 }
 
-/** Coûts d'UN projet (porting README #29) : même vue, dimension `project`. */
+/** Costs of ONE project (porting README #29): same view, `project` dimension. */
 export function ProjectCostsPage({
   tenantId,
   projectId,

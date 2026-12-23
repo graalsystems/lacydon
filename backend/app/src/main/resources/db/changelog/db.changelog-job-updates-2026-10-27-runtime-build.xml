@@ -5,16 +5,16 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-27-runtime-build.xml">
 
-    <!-- 2026-10-27 (ADR 0097, dette 53 rouverte) : construction d'image de runtime PAR LE LOCATAIRE.
+    <!-- 2026-10-27 (ADR 0097, debt 53 reopened): runtime image build BY THE TENANT.
 
-         runtime.tenant_id : le locataire propriétaire d'un runtime qu'il construit ; NULL = le catalogue de la
-         plateforme (tous les runtimes existants). La colonne avait été retirée en 0.2 (un runtime était
-         global) : un runtime construit par un locataire ne doit être vu que de lui.
-         runtime.project_id : le projet où vit le Job de construction (ses runs sont les builds).
-         runtime.base : le nom logique de l'image de base (table graal.runtime.images.<nom>).
-         runtime_version.image / build_id : l'image produite, épinglée par digest, et le run qui l'a produite.
+         runtime.tenant_id: the tenant that owns a runtime it builds; NULL = the platform
+         catalog (all existing runtimes). The column had been removed in 0.2 (a runtime was
+         global): a runtime built by a tenant must only be seen by that tenant.
+         runtime.project_id: the project where the build Job lives (its runs are the builds).
+         runtime.base: the logical name of the base image (table graal.runtime.images.<name>).
+         runtime_version.image / build_id: the image produced, pinned by digest, and the run that produced it.
 
-         Colonnes ADDITIVES et nullables ; rollback : les supprimer. -->
+         ADDITIVE and nullable columns; rollback: drop them. -->
     <changeSet author="graal" id="2026-10-27-runtime-build-1-runtime">
         <preConditions onFail="MARK_RAN">
             <not>

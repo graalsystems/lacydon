@@ -59,10 +59,10 @@ public class R2dbcEnrollmentRepositoryAdapterImpl implements EnrollmentRepositor
     @Getter
     private final ObjectMapper objectMapper;
 
-    /** Le certificat d'enrôlement, ou {@code null} (WARN qui nomme l'enrôlement, jamais la valeur) s'il est illisible. */
+    /** The enrollment certificate, or {@code null} (WARN that names the enrollment, never the value) if unreadable. */
     static X509Certificate readCertificate(String enrollmentId, String encoded) {
         if (encoded == null || encoded.isBlank()) {
-            log.warn("enrôlement {} : aucun certificat en base, les appareils qui s'en réclament seront refusés", enrollmentId);
+            log.warn("enrollment {}: no certificate in the database, devices that claim it will be refused", enrollmentId);
             return null;
         }
         try {
@@ -70,23 +70,23 @@ public class R2dbcEnrollmentRepositoryAdapterImpl implements EnrollmentRepositor
             sslKeyStore.load(new ByteArrayInputStream(Base64.decode(encoded)), CryptoUtils.KEYSTORE_PASSWORD);
             return (X509Certificate) sslKeyStore.getCertificate(CryptoUtils.CERTIFICATE_NAME);
         } catch (GeneralSecurityException | IOException | RuntimeException e) {
-            log.warn("enrôlement {} : certificat illisible en base ({}), les appareils qui s'en réclament seront refusés",
+            log.warn("enrollment {}: unreadable certificate in the database ({}), devices that claim it will be refused",
                     enrollmentId, e.getClass().getSimpleName());
             return null;
         }
     }
 
-    /** La clé publique de la plateforme pour cet enrôlement, ou {@code null} si elle est illisible. */
+    /** The platform's public key for this enrollment, or {@code null} if it is unreadable. */
     static PublicKey readPlatformKey(String enrollmentId, String encoded) {
         if (encoded == null || encoded.isBlank()) {
-            log.warn("enrôlement {} : aucune clé de plateforme en base, les appareils qui s'en réclament seront refusés", enrollmentId);
+            log.warn("enrollment {}: no platform key in the database, devices that claim it will be refused", enrollmentId);
             return null;
         }
         try {
             KeyFactory factory = KeyFactory.getInstance(CryptoUtils.ALGORITHM);
             return factory.generatePublic(new X509EncodedKeySpec(Base64.decode(encoded)));
         } catch (GeneralSecurityException | RuntimeException e) {
-            log.warn("enrôlement {} : clé de plateforme illisible en base ({}), les appareils qui s'en réclament seront refusés",
+            log.warn("enrollment {}: unreadable platform key in the database ({}), devices that claim it will be refused",
                     enrollmentId, e.getClass().getSimpleName());
             return null;
         }
@@ -99,9 +99,9 @@ public class R2dbcEnrollmentRepositoryAdapterImpl implements EnrollmentRepositor
         enrollment.setCreated(row.get("created", Instant.class));
         enrollment.setDescription(row.get("description", String.class));
 
-        // Une ligne illisible ne fait plus tomber toute la lecture des enrôlements du locataire (2026-10-03,
-        // même traitement que readPublicKey des devices) : l'enrôlement est lu SANS certificat ni clé, reste
-        // listé et supprimable, et DeviceManager.enrollmentViolation refuse tout appareil qui s'en réclame.
+        // An unreadable row no longer brings down the whole read of the tenant's enrollments (2026-10-03,
+        // same treatment as readPublicKey of devices): the enrollment is read WITHOUT certificate or key, remains
+        // listed and deletable, and DeviceManager.enrollmentViolation refuses any device that claims it.
         enrollment.setDeviceCertificate(readCertificate(enrollment.getId(), row.get("device_certificate", String.class)));
         enrollment.setPlatformPublicKey(readPlatformKey(enrollment.getId(), row.get("platform_public_key", String.class)));
 
@@ -120,7 +120,7 @@ public class R2dbcEnrollmentRepositoryAdapterImpl implements EnrollmentRepositor
             sslKeyStore.load(null, null);
             sslKeyStore.setCertificateEntry(CryptoUtils.CERTIFICATE_NAME, enrollmentCertificate);
             ByteArrayOutputStream keyStoreOs = new ByteArrayOutputStream();
-            sslKeyStore.store(keyStoreOs, null); // sans mot de passe : ni chiffrement (illusoire avec un mot de passe vide) ni itérations (ADR 0027)
+            sslKeyStore.store(keyStoreOs, null); // no password: neither encryption (illusory with an empty password) nor iterations (ADR 0027)
             b64DeviceCertificate = Base64.toBase64String(keyStoreOs.toByteArray());
         } catch (GeneralSecurityException | IOException e) {
             throw new RuntimeException(e);
@@ -170,13 +170,13 @@ public class R2dbcEnrollmentRepositoryAdapterImpl implements EnrollmentRepositor
                 .bind("tenant_id", tenant.getId())
                 .bind("id", enrollment.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.ENROLLMENT_NOT_FOUND.getError(enrollment.getId())));
     }
 
     @Override
     public Mono<Boolean> consumeEnrollment(Tenant tenant, String enrollmentId) {
-        // DELETE … RETURNING : la ligne n'est rendue qu'à la requête qui l'a effectivement supprimée.
+        // DELETE … RETURNING: the row is only returned to the query that actually deleted it.
         return this.databaseClient
                 .sql("delete from s_system.enrollment where tenant_id = :tenant_id and id = :id returning id")
                 .bind("tenant_id", tenant.getId())

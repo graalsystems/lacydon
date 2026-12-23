@@ -22,8 +22,8 @@ const collect = (chunks: string[]) => {
   return messages;
 };
 
-describe('analyseur SSE (grammaire W3C)', () => {
-  it('lit le flux tel que l’émet AgentHandler : commentaires ignorés, id, event, data', () => {
+describe('SSE parser (W3C grammar)', () => {
+  it('reads the stream as AgentHandler emits it: comments ignored, id, event, data', () => {
     const messages = collect([
       ': connected\n\n',
       'id: evt_1\nevent: agent-call\ndata: {"id":"evt_1","outcome":"allowed"}\n\n',
@@ -34,7 +34,7 @@ describe('analyseur SSE (grammaire W3C)', () => {
     ]);
   });
 
-  it('recolle une ligne, un événement et un CRLF coupés entre deux morceaux réseau', () => {
+  it('glues back a line, an event and a CRLF split between two network chunks', () => {
     const messages = collect([
       'event: agent-c',
       'all\r',
@@ -49,31 +49,31 @@ describe('analyseur SSE (grammaire W3C)', () => {
     ]);
   });
 
-  it('joint plusieurs lignes data par LF, retire UN espace, garde le dernier id', () => {
-    const messages = collect(['id: 7\ndata:  deux espaces\ndata:sans\n\n', 'data: suivant\n\n']);
+  it('joins several data lines with LF, removes ONE space, keeps the last id', () => {
+    const messages = collect(['id: 7\ndata:  deux espaces\ndata:sans\n\n', 'data: next\n\n']);
     expect(messages).toEqual([
       { id: '7', event: 'message', data: ' deux espaces\nsans' },
-      { id: '7', event: 'message', data: 'suivant' },
+      { id: '7', event: 'message', data: 'next' },
     ]);
   });
 
-  it('un événement sans data n’est pas émis ; un morceau sans fin d’événement attend la suite', () => {
+  it('an event without data is not emitted; a chunk without an end of event waits for the rest', () => {
     expect(collect(['event: agent-call\n\n'])).toEqual([]);
     expect(collect(['data: en cours'])).toEqual([]);
   });
 
-  it('toAgentEvent : seulement `agent-call`, JSON objet, jamais d’exception', () => {
+  it('toAgentEvent: only `agent-call`, JSON object, never an exception', () => {
     expect(toAgentEvent({ event: 'agent-call', data: '{"path":"/x"}', id: 'e1' })).toEqual({
       path: '/x',
       id: 'e1',
     });
-    expect(toAgentEvent({ event: 'agent-call', data: 'pas du json' })).toBeUndefined();
+    expect(toAgentEvent({ event: 'agent-call', data: 'not json' })).toBeUndefined();
     expect(toAgentEvent({ event: 'agent-call', data: '[1]' })).toBeUndefined();
     expect(toAgentEvent({ event: 'message', data: '{}' })).toBeUndefined();
   });
 });
 
-describe('lecture du flux par fetch', () => {
+describe('reading the stream through fetch', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     setAccessToken(null);
@@ -91,8 +91,8 @@ describe('lecture du flux par fetch', () => {
       },
     });
 
-  it('pose Authorization et X-Tenant (EventSource ne le peut pas) et rend chaque agent-call', async () => {
-    setAccessToken('jeton-de-test');
+  it('sets Authorization and X-Tenant (EventSource cannot) and returns each agent-call', async () => {
+    setAccessToken('test-token');
     setCurrentTenant('energie-demo');
     const fetchImpl = vi.fn(
       async () =>
@@ -113,14 +113,14 @@ describe('lecture du flux par fetch', () => {
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/v1/agent-activity/stream?project_id=prj_conso');
     const headers = new Headers(init.headers);
-    expect(headers.get('Authorization')).toBe('Bearer jeton-de-test');
+    expect(headers.get('Authorization')).toBe('Bearer test-token');
     expect(headers.get('X-Tenant')).toBe('energie-demo');
     expect(headers.get('Accept')).toBe('text/event-stream');
     expect(opened).toHaveBeenCalledOnce();
     expect(events).toEqual([{ id: 'e1', method: 'GET' }]);
   });
 
-  it('un refus (403) lève une ApiError, et c’est un refus définitif : pas de reconnexion', async () => {
+  it('a refusal (403) throws an ApiError, and it is a definitive refusal: no reconnection', async () => {
     const fetchImpl = vi.fn(
       async () =>
         new Response(JSON.stringify({ code: 'UNAUTHORIZED', message: 'no' }), {
@@ -141,7 +141,7 @@ describe('lecture du flux par fetch', () => {
     expect(isTerminalStreamError(new TypeError('network'))).toBe(false);
   });
 
-  it('le flux du mock MSW est un SSE que le même analyseur lit (événements agent-call)', async () => {
+  it('the MSW mock stream is an SSE that the same parser reads (agent-call events)', async () => {
     resetAiDb();
     agentStreamTiming.intervalMs = 0;
     agentStreamTiming.closeAfterMs = 0;
@@ -158,8 +158,8 @@ describe('lecture du flux par fetch', () => {
   });
 });
 
-describe('fil fusionné et reconnexion', () => {
-  it('sans doublon, du plus récent au plus ancien, borné', () => {
+describe('merged feed and reconnection', () => {
+  it('without duplicates, newest to oldest, bounded', () => {
     const merged = mergeEvents(
       [{ id: 'b', created: '2026-10-10T10:02:00Z' }],
       [
@@ -172,7 +172,7 @@ describe('fil fusionné et reconnexion', () => {
     expect(merged.map((event) => event.id)).toEqual(['c', 'b']);
   });
 
-  it('délais de reconnexion : 2 s, 4 s, 8 s… plafonnés à 30 s', () => {
+  it('reconnection delays: 2 s, 4 s, 8 s… capped at 30 s', () => {
     expect([0, 1, 2, 3, 4, 10].map(reconnectDelay)).toEqual([2_000, 4_000, 8_000, 16_000, 30_000, 30_000]);
   });
 });

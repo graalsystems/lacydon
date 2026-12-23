@@ -12,10 +12,10 @@ import i18n from '@/i18n';
 import { reportClientError, type ClientErrorKind } from '@/lib/client-errors';
 
 /**
- * Nouveaux essais : une LECTURE est retentée une fois — sauf refus, absence et fonction coupée,
- * qui ne changeront pas ; sur 503/504 (base occupée), passé le `Retry-After` (10 s au plus). Une
- * ÉCRITURE n'est jamais retentée d'office : la rejouer en boucle sur une base saturée l'aggrave, et
- * un POST rejoué peut créer deux fois. L'écran dit « réessayez » (`patterns.states.busy`).
+ * Retries: a READ is retried once — except refusal, absence and disabled feature,
+ * which will not change; on 503/504 (busy database), after the `Retry-After` (10 s at most). A
+ * WRITE is never retried automatically: replaying it in a loop on a saturated database makes it worse, and
+ * a replayed POST can create twice. The screen says "try again" (`patterns.states.busy`).
  */
 export const queryClientOptions = {
   queries: {
@@ -32,14 +32,14 @@ export const queryClientOptions = {
 } as const;
 
 /**
- * `meta.errorToast` (requête ou mutation) : signaler l'échec par un toast traduit, avec la
- * référence de corrélation d'une erreur serveur. **Sur demande seulement**, pour ne rien doubler :
- * - une requête rend déjà son échec à l'écran (`ResourceState`, qui affiche lui-même la
- *   référence quand on lui passe `error`) ;
- * - une mutation se signale déjà elle-même (`onError` + `toast.error`, ou la bannière de
+ * `meta.errorToast` (query or mutation): report the failure through a translated toast, with the
+ * correlation reference of a server error. **On request only**, so as not to duplicate anything:
+ * - a query already shows its failure on screen (`ResourceState`, which itself displays the
+ *   reference when `error` is passed to it);
+ * - a mutation already reports itself (`onError` + `toast.error`, or the banner of
  *   `ResourceForm` / `Wizard`).
- * Le drapeau sert aux appels dont personne n'affiche l'échec (lecture d'arrière-plan, geste
- * « fire and forget »).
+ * The flag is for the calls whose failure nobody displays (background read, "fire and forget"
+ * action).
  */
 declare module '@tanstack/react-query' {
   interface Register {
@@ -48,7 +48,7 @@ declare module '@tanstack/react-query' {
   }
 }
 
-/** Toast d'un échec signalé par `meta.errorToast` ; un 501 `feature_disabled` n'est pas une panne. */
+/** Toast of a failure reported through `meta.errorToast`; a 501 `feature_disabled` is not an outage. */
 export function reportError(error: unknown, id?: string): void {
   const kind = classifyError(error);
   if (kind === 'unavailable') return;
@@ -62,9 +62,9 @@ export function reportError(error: unknown, id?: string): void {
 }
 
 /**
- * `report` : l'échec part aussi vers graal-api (`POST /client-errors`, `lib/client-errors.ts`), qui
- * ne garde que les pannes (5xx hors 501, réseau) et borne tout — débit, doublons, plafond par session.
- * Remplaçable dans les tests.
+ * `report`: the failure also goes to graal-api (`POST /client-errors`, `lib/client-errors.ts`), which
+ * keeps only outages (5xx other than 501, network) and bounds everything — rate, duplicates, cap per session.
+ * Replaceable in tests.
  */
 export function createQueryClient(
   report: (kind: ClientErrorKind, error: unknown) => void = reportClientError,
@@ -74,7 +74,7 @@ export function createQueryClient(
     queryCache: new QueryCache({
       onError: (error, query) => {
         report('query', error);
-        // `id` = la requête : un échec répété (rafraîchissement périodique) remplace son toast.
+        // `id` = the query: a repeated failure (periodic refresh) replaces its toast.
         if (query.meta?.errorToast) reportError(error, `query:${query.queryHash}`);
       },
     }),

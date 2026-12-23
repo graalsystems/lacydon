@@ -41,11 +41,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0101 contre un VRAI MinIO (Testcontainers, image épinglée de {@link CountingMinio}) — le stockage de k3d et de
- * l'installation autonome : {@code AssumeRole} par le code de production ({@link AwsSdkStsCaller} derrière
- * {@link RunStorageCredentials}), droits = utilisateur {@code graal-sts} ∩ politique de session.
+ * ADR 0101 against a REAL MinIO (Testcontainers, pinned image of {@link CountingMinio}) — the storage of k3d and
+ * of the standalone installation: {@code AssumeRole} through the production code ({@link AwsSdkStsCaller} behind
+ * {@link RunStorageCredentials}), rights = {@code graal-sts} user ∩ session policy.
  */
-// Sans Docker (CI Tekton du build), la classe est sautée, comme les autres tests Testcontainers.
+// Without Docker (the build's Tekton CI), the class is skipped, like the other Testcontainers tests.
 @org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true)
 class RunStorageCredentialsMinioTest {
 
@@ -72,7 +72,7 @@ class RunStorageCredentialsMinioTest {
             root.putObject(r -> r.bucket(b).key("p/lib.jar"), RequestBody.fromString("jar of " + b));
             root.putObject(r -> r.bucket(b).key("p/other.jar"), RequestBody.fromString("other"));
         }
-        // L'appelant du STS : comme le rôle de la plateforme sur RGW, borné aux buckets des locataires.
+        // The STS caller: like the platform role on RGW, bounded to the tenants' buckets.
         MinioAdminClient admin = MinioAdminClient.builder().endpoint(endpoint)
                 .credentials(CountingMinio.ACCESS_KEY, CountingMinio.SECRET_KEY).build();
         admin.addCannedPolicy("graal-run", """
@@ -112,7 +112,7 @@ class RunStorageCredentialsMinioTest {
     }
 
     @Test
-    @DisplayName("MinIO réel : le run lit SON objet ; autre objet, autre locataire, écriture, liste : refusés")
+    @DisplayName("real MinIO: the run reads ITS object; other object, other tenant, write, list: refused")
     void aRunGetsOnlyItsScope() {
         RunStorageCredentials broker = new RunStorageCredentials(settings(4), new AwsSdkStsCaller(settings(4)), null, Clock.systemUTC());
         TemporaryCredentials c = broker.credentials("t1", RunStorageScope.of(endpoint,
@@ -134,7 +134,7 @@ class RunStorageCredentialsMinioTest {
     }
 
     @Test
-    @DisplayName("MinIO réel : 16 runs simultanés, 4 portées → 4 AssumeRole ; 8 portées distinctes, plafond 2 → jamais plus de 2 à la fois")
+    @DisplayName("real MinIO: 16 simultaneous runs, 4 scopes → 4 AssumeRole; 8 distinct scopes, ceiling 2 → never more than 2 at once")
     void concurrentRunsAreBounded() {
         AtomicInteger calls = new AtomicInteger();
         AtomicInteger inFlight = new AtomicInteger();
@@ -158,7 +158,7 @@ class RunStorageCredentialsMinioTest {
                         List.of(RunStorageScope.Grant.readObject("t1-libraries", "p/lib-" + (i % 4) + ".jar"))), Duration.ofMinutes(5)), 16)
                 .collectList().block(Duration.ofSeconds(60));
         assertThat(shared).hasSize(16);
-        assertThat(calls.get()).as("16 runs, 4 portées").isEqualTo(4);
+        assertThat(calls.get()).as("16 runs, 4 scopes").isEqualTo(4);
 
         calls.set(0);
         List<TemporaryCredentials> distinct = Flux.range(0, 8)
@@ -166,12 +166,12 @@ class RunStorageCredentialsMinioTest {
                         List.of(RunStorageScope.Grant.readObject("t1-libraries", "q/" + i + ".jar"))), Duration.ofMinutes(5)), 8)
                 .collectList().block(Duration.ofSeconds(60));
         assertThat(distinct).hasSize(8).allMatch(c -> !c.sessionToken().isBlank());
-        assertThat(calls.get()).as("≤ N appels pour N runs").isEqualTo(8);
-        assertThat(maxInFlight.get()).as("plafond de concurrence").isLessThanOrEqualTo(2);
+        assertThat(calls.get()).as("≤ N calls for N runs").isEqualTo(8);
+        assertThat(maxInFlight.get()).as("concurrency cap").isLessThanOrEqualTo(2);
     }
 
     @Test
-    @DisplayName("MinIO réel : la clé PERMANENTE d'un autre utilisateur ne fait pas d'AssumeRole sur ces droits (refus DENIED, pas de reprise)")
+    @DisplayName("real MinIO: the PERMANENT key of another user does not do an AssumeRole on these permissions (DENIED refusal, no retry)")
     void wrongCallerIsDenied() {
         StsSettings bad = new StsSettings(true, false, endpoint, "us-east-1", "", "nobody", "nobody-secret", 2, 50,
                 Duration.ofSeconds(5), Duration.ofHours(1), Duration.ofMinutes(5), 2, Duration.ofMillis(50), 5, Duration.ofSeconds(30), 10);

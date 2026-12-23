@@ -41,10 +41,10 @@ import { useLiveForm } from './use-live-form';
 import { SLA_MAX_AGE_LIMIT, type Problem, type WorkflowSettings } from './workflow-graph';
 
 /**
- * Réglages du workflow (panneau latéral quand aucune étape n'est choisie) : nom, description, plafonds,
- * planification, notifications, engagement de service et `inputs` déclarés (ADR 0102 §4). Chaque
- * paramètre a ses champs plats `input.<i>.<champ>` ; ajouter ou retirer un paramètre ou une
- * notification remonte le panneau (`onStructureChange`).
+ * Workflow settings (side panel when no step is chosen): name, description, caps,
+ * schedule, notifications, service level agreement and declared `inputs` (ADR 0102 §4). Each
+ * parameter has its flat fields `input.<i>.<field>`; adding or removing a parameter or a
+ * notification remounts the panel (`onStructureChange`).
  */
 const inputKey = (index: number, field: string) => `input.${index}.${field}`;
 
@@ -89,10 +89,10 @@ export function SettingsPanel({
 }: {
   settings: WorkflowSettings;
   problems: Problem[];
-  /** Les infrastructures utilisables : celle des runs planifiés se choisit parmi elles. */
+  /** The usable infrastructures: that of the scheduled runs is chosen among them. */
   infrastructures: FieldOption[];
   onChange: (update: (settings: WorkflowSettings) => WorkflowSettings) => void;
-  /** Ajout ou retrait d'un paramètre ou d'une notification : le panneau est reconstruit. */
+  /** Adding or removing a parameter or a notification: the panel is rebuilt. */
   onStructureChange: (update: (settings: WorkflowSettings) => WorkflowSettings) => void;
 }) {
   const { t } = useTranslation();
@@ -168,7 +168,7 @@ export function SettingsPanel({
       wide: true,
     },
   ];
-  // Les champs du résumé du workflow (`workflow-detail-page.tsx`), en pleine largeur dans le panneau.
+  // The fields of the workflow summary (`workflow-detail-page.tsx`), full width in the panel.
   const scheduleFields: FieldSpec[] = [
     {
       name: 'scheduleType',
@@ -240,7 +240,7 @@ export function SettingsPanel({
       wide: true,
     },
   ];
-  // Le formulaire de l'onglet Alertes d'un job, avec l'événement `on_alert` (alertes du SLA) en plus.
+  // The form of the Alerts tab of a job, with the `on_alert` event (SLA alerts) in addition.
   const notificationFields: FieldSpec[] = alertFields(t).map((field) =>
     field.name === 'event'
       ? {
@@ -400,7 +400,7 @@ export function SettingsPanel({
               onCancel={() => setAdding(false)}
               onCreate={(payload) => {
                 const values = payload as FormValues;
-                // `toAlert` ne connaît que les trois événements d'un job : l'événement est repris tel quel.
+                // `toAlert` knows only the three events of a job: the event is taken as is.
                 const event = String(values['event'] ?? 'on_failure');
                 const { notification } = toAlert(values);
                 setAdding(false);

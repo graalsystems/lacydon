@@ -35,9 +35,9 @@ import { glossaryHref, glossaryTermsQuery } from './glossary-api';
 import { usePrincipalOptions } from './use-principal-options';
 
 /**
- * Rendu et édition de la gouvernance d'une table ou d'une colonne (2026-10-19) : propriétaire,
- * stewards, tags, certification, termes de glossaire, classification. Les éditions passent par
- * `ResourceForm` (JSON Patch) et le droit `/catalog/edit` sur l'entrée.
+ * Rendering and editing of the governance of a table or a column (2026-10-19): owner,
+ * stewards, tags, certification, glossary terms, classification. Edits go through
+ * `ResourceForm` (JSON Patch) and the `/catalog/edit` permission on the entry.
  */
 
 export function PrincipalLabel({
@@ -102,7 +102,7 @@ export function GlossaryTermChips({
   );
 }
 
-/** Certifiée (succès) ou dépréciée (avertissement), avec son icône : la couleur n'est jamais seule. */
+/** Certified (success) or deprecated (warning), with its icon: color is never alone. */
 export function CertificationBadge({ status }: { status: Certification | string | undefined }) {
   const { t } = useTranslation();
   if (status === 'certified')
@@ -141,7 +141,7 @@ export function ClassificationBadge({ value }: { value: string | undefined }) {
   );
 }
 
-/** Dialogue « Modifier la gouvernance » d'une table. */
+/** "Edit governance" dialog of a table. */
 export function GovernanceDialog({
   open,
   onOpenChange,
@@ -195,7 +195,7 @@ export function GovernanceDialog({
   );
 }
 
-/** Dialogue d'édition d'une colonne : description, classification, tags. */
+/** Column edit dialog: description, classification, tags. */
 export function FieldGovernanceDialog({
   tenantId,
   path,

@@ -1,45 +1,45 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# rename-fr-layer.sh — chantier C5 : les paquets Java fr.layer4.* deviennent graal.systems.*.
+# rename-fr-layer.sh — workstream C5: the Java packages fr.layer4.* become graal.systems.*.
 #
-# Rejouable : ne connait AUCUN fichier par son nom. Il relit l'arbre (git ls-files) et applique
-# backend/tools/rename-fr-layer.tsv, la table par module (voir son en-tete). Sur un main plus recent,
-# il suffit de le relancer ; une deuxieme passe ne change rien.
+# Replayable: knows NO file by its name. It rereads the tree (git ls-files) and applies
+# backend/tools/rename-fr-layer.tsv, the per-module table (see its header). On a more recent main,
+# just rerun it; a second pass changes nothing.
 #
-#   backend/tools/rename-fr-layer.sh            deplace (git mv, dans l'index) puis reecrit (dans
-#                                               l'arbre de travail seulement)
-#   backend/tools/rename-fr-layer.sh --dry-run  calcule tout, verifie tout, n'ecrit rien
+#   backend/tools/rename-fr-layer.sh            moves (git mv, in the index) then rewrites (in
+#                                               the working tree only)
+#   backend/tools/rename-fr-layer.sh --dry-run  computes everything, checks everything, writes nothing
 #
-# Deux commits, dans cet ordre, pour que git log --follow retrouve chaque fichier :
-#   git commit       les renommages purs (100 % de similarite) que l'index porte ;
-#   git commit -a    les reecritures que l'arbre de travail porte.
+# Two commits, in this order, so that git log --follow finds each file:
+#   git commit       the pure renames (100 % similarity) that the index carries;
+#   git commit -a    the rewrites that the working tree carries.
 #
-# Ce qu'il fait, dans l'ordre :
-#   1. git mv de chaque .java rangé sous src/*/java/fr/layer4/ (hors « exclu ») vers le dossier de
-#      son nouveau paquet ;
-#   2. dans les fichiers de backend/ (.java .ftl .yml .yaml .properties .xml .md .toml) et les
-#      « fichier » et « historique » de la table, hors « intact » :
-#      - supprime les lignes de log YAML de la table (« log »), ou en change la cle si la table
-#        donne une cle d'arrivee ;
-#      - dans un fichier deplace, convertit @ComponentScan("<son propre paquet>") en
-#        @ComponentScan(basePackageClasses = <Classe>.class) : meme perimetre, mais le compilateur
-#        le voit. Un balayage qui vise un AUTRE paquet reste un litteral (renomme) : ses debordements
-#        se corrigent dans une autre PR ;
-#      - remplace les prefixes de la table, ancres sur un segment entier, sous la forme pointee
-#        (paquets, imports, FQCN, litteraux) et sous la forme en « / » (chemins de sources) ; dans un
-#        .ftl, uniquement a l'interieur des chaines entre guillemets ; dans un « historique »
-#        (.gitleaks.toml), en AJOUTANT le nouveau nom a l'ancien, « (?:ancien|nouveau) », parce que
-#        la configuration du jour relit aussi les commits d'avant le renommage.
-# Il refuse de toucher a quoi que ce soit (code 1) si :
-#   - l'arbre n'est pas propre ;
-#   - la table est mal formee, ou une regle est masquee par une regle plus generale placee avant ;
-#   - un fichier fr.layer4 hors liste blanche n'a pas de regle, ou son paquet et son chemin divergent ;
-#   - deux classes finiraient sous le meme FQCN (collision), ou un fichier cible existe deja ;
-#   - une reference FQCN reecrite ne designe pas la nouvelle place de la classe qu'elle nommait.
+# What it does, in order:
+#   1. git mv of each .java stored under src/*/java/fr/layer4/ (outside "exclu") to the folder of
+#      its new package;
+#   2. in the files of backend/ (.java .ftl .yml .yaml .properties .xml .md .toml) and the
+#      "fichier" and "historique" ones of the table, outside "intact":
+#      - removes the YAML log lines of the table ("log"), or changes their key if the table
+#        gives a destination key;
+#      - in a moved file, converts @ComponentScan("<its own package>") into
+#        @ComponentScan(basePackageClasses = <Class>.class): same scope, but the compiler
+#        sees it. A scan targeting ANOTHER package stays a literal (renamed): its overflows
+#        are fixed in another PR;
+#      - replaces the table's prefixes, anchored on a whole segment, in dotted form
+#        (packages, imports, FQCN, literals) and in "/" form (source paths); in a
+#        .ftl, only inside quoted strings; in a "historique"
+#        (.gitleaks.toml), by ADDING the new name to the old one, "(?:old|new)", because
+#        today's configuration also rereads the commits from before the rename.
+# It refuses to touch anything (code 1) if:
+#   - the tree is not clean;
+#   - the table is malformed, or a rule is masked by a more general rule placed before it;
+#   - an fr.layer4 file outside the allowlist has no rule, or its package and path diverge;
+#   - two classes would end up under the same FQCN (collision), or a target file already exists;
+#   - a rewritten FQCN reference does not designate the new location of the class it named.
 #
-# Hors de sa portee, volontairement : les groupIds Maven (chantier C8), backend/clients/ et les
-# modules */remote-* (supprimes par C6), les donnees utilisateur (CSV d'amorcage, main_class_name
-# de tests, loggers d'images externes : aucune ne correspond aux prefixes de la table).
+# Out of its scope, deliberately: the Maven groupIds (workstream C8), backend/clients/ and the
+# */remote-* modules (deleted by C6), user data (bootstrap CSVs, main_class_name
+# of tests, loggers of external images: none matches the table's prefixes).
 set -euo pipefail
 
 top=$(git rev-parse --show-toplevel)
@@ -50,9 +50,9 @@ case "$mode" in
   ''|--dry-run) ;;
   *) echo "usage : $0 [--dry-run]" >&2; exit 2 ;;
 esac
-[ -f "$table" ] || { echo "rename-fr-layer : table introuvable : $table" >&2; exit 1; }
+[ -f "$table" ] || { echo "rename-fr-layer: table not found: $table" >&2; exit 1; }
 if [ "$mode" != --dry-run ] && [ -n "$(git status --porcelain)" ]; then
-  echo "rename-fr-layer : l'arbre de travail n'est pas propre ; committer ou remiser d'abord." >&2
+  echo "rename-fr-layer: the working tree is not clean; commit or stash first." >&2
   exit 1
 fi
 
@@ -84,7 +84,7 @@ def in_scope(path, scope):
 
 # ---------------------------------------------------------------- table
 Rule = collections.namedtuple('Rule', 'line kind scope src dst why')
-prules, exclus, intacts, fichiers, historiques, logs = [], [], [], [], [], []
+prules, exclus, intacts, files, historiques, logs = [], [], [], [], [], []
 PKG = re.compile(r'fr\.layer4(\.[A-Za-z_]\w*)+')
 NEW = re.compile(r'graal\.systems(\.[A-Za-z_]\w*)+')
 with open(TABLE, encoding='utf-8') as fh:
@@ -94,39 +94,39 @@ with open(TABLE, encoding='utf-8') as fh:
             continue
         cols = line.split('\t')
         if len(cols) != 5:
-            die(f'{TABLE}:{n} : 5 colonnes separees par des tabulations attendues, {len(cols)} lues')
+            die(f'{TABLE}:{n}: expected 5 tab-separated columns, read {len(cols)}')
         r = Rule(n, *cols)
         if r.kind == 'paquet':
             if not PKG.fullmatch(r.src) or not (r.dst == '=' or NEW.fullmatch(r.dst)):
-                die(f'{TABLE}:{n} : « {r.src} -> {r.dst} » n\'est pas fr.layer4.x -> graal.systems.y')
+                die(f'{TABLE}:{n}: "{r.src} -> {r.dst}" is not fr.layer4.x -> graal.systems.y')
             prules.append(r)
         elif r.kind == 'exclu':
             exclus.append(r)
         elif r.kind == 'intact':
             intacts.append(r)
         elif r.kind == 'fichier':
-            fichiers.append(r)
+            files.append(r)
         elif r.kind == 'historique':
-            # L'alternative « (?:a|b) » est une syntaxe d'expression reguliere, et le commentaire
-            # ajoute commence par « # » : les deux n'ont de sens que dans la configuration gitleaks.
+            # The alternative "(?:a|b)" is a regular expression syntax, and the added
+            # comment starts with "#": both only make sense in the gitleaks configuration.
             if not r.scope.endswith('.toml'):
-                die(f'{TABLE}:{n} : « historique » ne vaut que pour un .toml, pas « {r.scope} »')
+                die(f'{TABLE}:{n}: "historique" only applies to a .toml, not "{r.scope}"')
             historiques.append(r)
         elif r.kind == 'log':
             if not re.fullmatch(r'fr\.layer4(\.\w+)*', r.src):
-                die(f'{TABLE}:{n} : cle de log inattendue « {r.src} »')
+                die(f'{TABLE}:{n}: unexpected log key "{r.src}"')
             if r.dst != '-' and not re.fullmatch(r'(fr\.layer4|graal\.systems)(\.\w+)*', r.dst):
-                die(f'{TABLE}:{n} : cle de log d\'arrivee inattendue « {r.dst} »')
+                die(f'{TABLE}:{n}: unexpected destination log key "{r.dst}"')
             logs.append(r)
         else:
-            die(f'{TABLE}:{n} : type inconnu « {r.kind} »')
+            die(f'{TABLE}:{n} : unknown type "{r.kind}"')
 
-# Une regle plus generale placee AVANT une plus specifique, sur une portee qui l'englobe, la masque.
+# A more general rule placed BEFORE a more specific one, on a scope that encompasses it, masks it.
 for j, rj in enumerate(prules):
     for ri in prules[:j]:
         covers = ri.scope == '*' or (rj.scope != '*' and rj.scope.startswith(ri.scope))
         if covers and (rj.src == ri.src or rj.src.startswith(ri.src + '.')):
-            die(f'{TABLE}:{rj.line} : « {rj.src} » est masquee par la ligne {ri.line} « {ri.src} »')
+            die(f'{TABLE}:{rj.line}: "{rj.src}" is masked by line {ri.line} "{ri.src}"')
 
 excluded = lambda p: any(in_scope(p, r.scope) for r in exclus)
 untouched = lambda p: any(in_scope(p, r.scope) for r in intacts)
@@ -136,12 +136,12 @@ _sets = {}
 
 
 def ruleset(path):
-    """Regles applicables a un fichier (chemin d'ORIGINE), dans l'ordre de la table."""
+    """Rules applicable to a file (ORIGINAL path), in the table's order."""
     key = tuple(i for i, r in enumerate(prules) if in_scope(path, r.scope))
     if key not in _sets:
         first = {}
         for i in key:
-            first.setdefault(prules[i].src, prules[i])  # la premiere gagne ; les suivantes sont inertes
+            first.setdefault(prules[i].src, prules[i])  # the first one wins; the following ones are inert
         rs = list(first.values())
         alt = lambda f: '|'.join(re.escape(f(r.src)) for r in rs)
         _sets[key] = (
@@ -165,19 +165,19 @@ def rewrite(text, path, check=None):
     return slashed.sub(lambda m: to[m.group(1).replace('/', '.')].replace('.', '/'), text)
 
 
-HIST_NOTE = ('# rename-fr-layer.sh (C5) : « (?:ancien|nouveau) ». L\'ancien nom reste pour les commits '
-             'd\'avant le renommage, que `gitleaks git` relit avec cette configuration ; le nouveau couvre '
+HIST_NOTE = ('# rename-fr-layer.sh (C5): "(?:old|new)". The old name stays for the commits '
+             'from before the rename, which `gitleaks git` rereads with this configuration; the new one covers '
              'l\'arbre.')
 
 
 def rewrite_hist(text, path):
-    """« historique » : chaque reference renommee devient « (?:ancien|nouveau) », une seule fois."""
+    """"historique": each renamed reference becomes "(?:old|new)", only once."""
     dotted, slashed, to = ruleset(path)
 
     def alt(m, sep):
         old = m.group(1)
         new = to[old.replace(sep, '.')].replace('.', sep)
-        if new == old or m.string.endswith('(?:', 0, m.start()):  # liste blanche, ou deja fait
+        if new == old or m.string.endswith('(?:', 0, m.start()):  # whitelist, or already done
             return old
         return f'(?:{old}|{new})'
 
@@ -191,11 +191,11 @@ def rewrite_hist(text, path):
     return ''.join(out)
 
 
-# ---------------------------------------------------------------- inventaire des classes
+# ---------------------------------------------------------------- inventory of classes
 tracked = git('ls-files', '-z').split('\0')
 tracked = [p for p in tracked if p]
 SRC = re.compile(r'^(.*/src/[^/]+/java)/(.+)\.java$')
-# Un fichier entierement commente (« //package … ; ») se deplace aussi : il garde son historique.
+# A fully commented-out file ("//package … ;") is moved too: it keeps its history.
 PACKAGE = re.compile(r'^\s*(?://\s*)?package\s+([\w.]+)\s*;', re.M)
 
 
@@ -209,11 +209,11 @@ def write(path, text):
         fh.write(text.encode('utf-8', 'surrogateescape'))
 
 
-moves = {}                              # chemin d'origine -> nouveau chemin
-new_fqcn = {}                           # chemin d'origine -> FQCN apres
-fqcn_map = collections.defaultdict(set)  # FQCN avant -> FQCN possibles apres
+moves = {}                              # original path -> new path
+new_fqcn = {}                           # original path -> FQCN after
+fqcn_map = collections.defaultdict(set)  # FQCN before -> possible FQCNs after
 all_after = collections.defaultdict(list)
-main_before = {}                         # FQCN (src/main) avant -> chemin
+main_before = {}                         # FQCN (src/main) before -> path
 for p in tracked:
     m = SRC.match(p)
     if not m:
@@ -224,12 +224,12 @@ for p in tracked:
     if rel.startswith('fr/layer4/'):
         declared = PACKAGE.search(read(p))
         if not declared or declared.group(1) != old.rsplit('.', 1)[0]:
-            errors.append(f'{p} : le paquet declare ({declared and declared.group(1)}) ne suit pas son chemin')
+            errors.append(f'{p}: the declared package ({declared and declared.group(1)}) does not follow its path')
             continue
         if not excluded(p):
             new = rewrite(old, p)
             if new == old or not new.startswith('graal.systems.'):
-                errors.append(f'{p} : aucune regle de la table ne renomme {old}')
+                errors.append(f'{p}: no rule of the table renames {old}')
                 continue
             moves[p] = f'{root}/{new.replace(".", "/")}.java'
     new_fqcn[p] = new
@@ -240,13 +240,13 @@ for p in tracked:
 
 for fq, paths in sorted(all_after.items()):
     if len(paths) > 1 and any(q in moves for q in paths):
-        errors.append(f'collision : {fq} serait porte par ' + ', '.join(paths))
+        errors.append(f'collision: {fq} would be carried by ' + ', '.join(paths))
 existing = set(tracked) - set(moves)
 for src, dst in sorted(moves.items()):
     if dst in existing:
-        errors.append(f'collision : {src} -> {dst}, qui existe deja')
+        errors.append(f'collision: {src} -> {dst}, which already exists')
 
-# ---------------------------------------------------------------- reecriture (en memoire)
+# ---------------------------------------------------------------- rewrite (in memory)
 AFTER_FQCN = re.compile(r'((?:\.[a-z_]\w*)*)\.([A-Z]\w*)')
 SCAN = re.compile(r'@ComponentScan\(\s*(?:(?:value|basePackages)\s*=\s*)?"([\w.]+)"\s*\)')
 QUOTED = re.compile(r'"[^"\n]*"')
@@ -255,7 +255,7 @@ for p in tracked:
     if untouched(p):
         continue
     if ((p.startswith('backend/') and p.endswith(EXTS)) or historical(p)
-            or any(in_scope(p, r.scope) for r in fichiers)):
+            or any(in_scope(p, r.scope) for r in files)):
         content.append(p)
 
 rewritten, converted, kept_literal, dropped_logs, hist_lines = {}, [], [], [], []
@@ -267,7 +267,7 @@ for p in content:
     if p.endswith(('.yml', '.yaml')) and not excluded(p):
         for r in logs:
             if in_scope(p, r.scope):
-                # (?:\r?\n|\Z) : la derniere ligne d'un fichier n'a pas toujours de fin de ligne.
+                # (?:\r?\n|\Z): the last line of a file does not always have an end of line.
                 pat = re.compile(r'^([ \t]+)' + re.escape(r.src) + r'([ \t]*:[ \t]*[A-Za-z]+[ \t]*(?:\r?\n|\Z))', re.M)
                 for m in pat.finditer(text):
                     what = 'supprimee' if r.dst == '-' else f'-> {r.dst}'
@@ -296,8 +296,8 @@ for p in content:
             olds.append((m.group(1) + tail.group(0), new + tail.group(0)))
         for old, got in olds:
             if old in fqcn_map and got not in fqcn_map[old]:
-                errors.append(f'{p}:{m.string.count(chr(10), 0, m.start()) + 1} : {old} reecrit en {got}, '
-                              f'or la classe va en {" ou ".join(sorted(fqcn_map[old]))}')
+                errors.append(f'{p}:{m.string.count(chr(10), 0, m.start()) + 1}: {old} rewritten as {got}, '
+                              f'whereas the class goes to {" or ".join(sorted(fqcn_map[old]))}')
 
     if historical(p):
         text = rewrite_hist(text, p)
@@ -313,12 +313,12 @@ for p in content:
         declared = PACKAGE.search(text)
         want = new_fqcn[p].rsplit('.', 1)[0]
         if not declared or declared.group(1) != want:
-            errors.append(f'{p} : apres reecriture, le paquet declare n\'est pas {want}')
+            errors.append(f'{p}: after rewriting, the declared package is not {want}')
     if text != before:
         rewritten[p] = text
 
-# Perimetre de chaque balayage (@ComponentScan litteral, paquet d'un @SpringBootApplication) : les
-# classes de src/main qu'il couvre avant et apres. Un ecart n'arrete pas le script ; il est rapporte.
+# Scope of each scan (literal @ComponentScan, package of a @SpringBootApplication): the
+# src/main classes it covers before and after. A difference does not stop the script; it is reported.
 def covered(base, universe):
     return {fq for fq in universe if fq == base or fq.startswith(base + '.')}
 
@@ -338,7 +338,7 @@ for p in content:
     for m in BOOT.finditer(src_text):
         lit = re.search(r'scanBasePackages\s*=\s*"([\w.]+)"', m.group(1) or '')
         base = lit.group(1) if lit else (declared.group(1) if declared else '')
-        bases.append((f'@SpringBootApplication (paquet {base})', base))
+        bases.append((f'@SpringBootApplication (package {base})', base))
     for label, base in bases:
         if not base:
             continue
@@ -353,35 +353,35 @@ for p in content:
                              + ''.join(f'\n      gagne {fq}  ({mod(fq)})' for fq in gained))
 
 if errors:
-    print('rename-fr-layer : ARRET, rien n\'a ete modifie.', file=sys.stderr)
+    print('rename-fr-layer: STOP, nothing was modified.', file=sys.stderr)
     for e in errors:
         print('  ' + e, file=sys.stderr)
     sys.exit(1)
 
 # ---------------------------------------------------------------- rapport
-print(f'rename-fr-layer : {len(moves)} fichiers a deplacer, {len(rewritten)} fichiers a reecrire')
-print(f'  @ComponentScan convertis en basePackageClasses : {len(converted)}')
+print(f'rename-fr-layer : {len(moves)} files to move, {len(rewritten)} files to rewrite')
+print(f'  @ComponentScan converted to basePackageClasses: {len(converted)}')
 for c in converted:
     print('    ' + c)
-print(f'  @ComponentScan laisses en litteral (visent un autre paquet que le leur) : {len(kept_literal)}')
+print(f'  @ComponentScan left as literals (targeting a package other than their own): {len(kept_literal)}')
 for c in kept_literal:
     print('    ' + c)
-print(f'  lignes de log supprimees ou converties : {len(dropped_logs)}')
+print(f'  log lines removed or converted: {len(dropped_logs)}')
 for c in dropped_logs:
     print('    ' + c)
-print(f'  references gardees ET ajoutees (« historique ») : {len(hist_lines)}')
+print(f'  references kept AND added ("history"): {len(hist_lines)}')
 for c in hist_lines:
     print('    ' + c)
-print(f'  balayages dont le perimetre (classes de src/main) change : {len(perimeter)}')
+print(f'  scans whose scope (src/main classes) changes: {len(perimeter)}')
 for c in perimeter:
     print('    ' + c)
 dups = sorted((fq, ps) for fq, ps in all_after.items() if len(ps) > 1)
-print(f'  FQCN deja en double avant le script, hors fichiers deplaces : {len(dups)}')
+print(f'  FQCNs already duplicated before the script, outside moved files: {len(dups)}')
 for fq, ps in dups:
     print(f'    {fq} : ' + ', '.join(ps))
 
 if DRY:
-    print('rename-fr-layer : --dry-run, rien n\'a ete ecrit.')
+    print('rename-fr-layer: --dry-run, nothing was written.')
     sys.exit(0)
 
 # ---------------------------------------------------------------- execution
@@ -397,12 +397,12 @@ for src in moves:
     while d and os.path.isdir(d) and not os.listdir(d):
         os.rmdir(d)
         d = os.path.dirname(d)
-# Les reecritures vont dans l'arbre de travail SEULEMENT : l'index ne porte que des renommages purs.
-# Un meme commit « deplacer + reecrire » ferait tomber sous 50 % de similarite les petits fichiers
-# pleins de FQCN (ActivityRepositoryAdapter : 40 %, mesure) et git log --follow les perdrait.
+# The rewrites go into the working tree ONLY: the index carries only pure renames.
+# A single "move + rewrite" commit would drop below 50 % similarity the small files
+# full of FQCNs (ActivityRepositoryAdapter: 40 %, measured) and git log --follow would lose them.
 for p, text in rewritten.items():
     write(moves.get(p, p), text)
-print('rename-fr-layer : fait.')
-print('  index         : les git mv, renommages purs (100 %)  -> git commit          (1/2)')
-print('  arbre de trav.: les reecritures                     -> git commit -a       (2/2)')
+print('rename-fr-layer: done.')
+print('  index         : the git mv, pure renames (100 %)        -> git commit          (1/2)')
+print('  working tree  : the rewrites                            -> git commit -a       (2/2)')
 PY

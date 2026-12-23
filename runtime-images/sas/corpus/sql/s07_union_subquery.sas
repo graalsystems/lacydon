@@ -2,7 +2,7 @@
    exit: 0
    tables: WORK.U, WORK.SQ, WORK.DD
    unordered: WORK.U, WORK.SQ
-   construct: UNION, sous-requête IN, DISTINCT, LIKE
+   construct: UNION, IN subquery, DISTINCT, LIKE
 */
 %include "donnees.sas";
 proc sql;

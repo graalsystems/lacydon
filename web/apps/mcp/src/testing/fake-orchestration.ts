@@ -3,25 +3,25 @@ import { error, type FakeRequest, type FakeResponse } from './fake-api.ts';
 import { fakeExtra, type ExtraContext } from './fake-extra.ts';
 
 /**
- * Routes du faux `graal-api` pour l'orchestration (lot du 2026-10-10) : backfills d'un job ou d'un
- * workflow, tentatives d'étape d'un run de workflow, déclencheurs sur événement. Formes du contrat
- * (`Backfill`, `WorkflowRunStep`, `Trigger`, `TriggerEvent`) et refus de `BackfillManager` /
- * `TriggerManager`, dans leur ordre.
+ * Routes of the fake `graal-api` for orchestration (lot of 2026-10-10): backfills of a job or of a
+ * workflow, step attempts of a workflow run, event triggers. Shapes of the contract
+ * (`Backfill`, `WorkflowRunStep`, `Trigger`, `TriggerEvent`) and refusals of `BackfillManager` /
+ * `TriggerManager`, in their order.
  *
- * **Plus strict que le backend sur un point, volontairement** : ces opérations ne déclarent que
- * `application/json`, et le faux refuse un autre `Accept` (406) ou un autre `Content-Type` (415). Le
- * vrai routeur n'a aucun prédicat de média ; le faux garde ainsi la règle « les outils posent
- * `application/json` » (`JSON_MEDIA`) au lieu du `application/*+json` par défaut du mutator.
+ * **Stricter than the backend on one point, deliberately**: these operations declare only
+ * `application/json`, and the fake refuses another `Accept` (406) or another `Content-Type` (415). The
+ * real router has no media predicate; the fake thus keeps the rule "the tools set
+ * `application/json`" (`JSON_MEDIA`) instead of the mutator's default `application/*+json`.
  *
- * Deux autres traits du vrai backend, reproduits parce que les outils en dépendent :
- * - `DELETE …/backfills/{id}` répond **202 AVEC le backfill annulé** — que le mutator ne lit pas
- *   (`readBody` rend `undefined` sur un 202) : `cancel_backfill` relit ;
- * - le `secret` d'un webhook n'est rendu qu'à la création. Le faux en PLANTE un dans la liste
- *   (`PLANTED_TRIGGER_SECRET`, comme le ferait une régression du backend) : aucun outil ne doit le
- *   laisser sortir.
+ * Two other traits of the real backend, reproduced because the tools depend on them:
+ * - `DELETE …/backfills/{id}` answers **202 WITH the cancelled backfill** — which the mutator does not read
+ *   (`readBody` returns `undefined` on a 202): `cancel_backfill` reads it back;
+ * - a webhook's `secret` is returned only at creation. The fake PLANTS one in the list
+ *   (`PLANTED_TRIGGER_SECRET`, as a backend regression would): no tool must let it
+ *   out.
  */
 
-export const PLANTED_TRIGGER_SECRET = 'secret-de-webhook-plante-ne-doit-pas-sortir';
+export const PLANTED_TRIGGER_SECRET = 'planted-webhook-secret-must-not-leak';
 
 type Backfill = {
   id: string;
@@ -55,11 +55,11 @@ type Trigger = Record<string, unknown> & {
 type State = {
   backfills: Backfill[];
   triggers: Trigger[];
-  /** Les secrets des webhooks, jamais rendus par une lecture. */
+  /** The webhook secrets, never returned by a read. */
   secrets: Map<string, string>;
   events: Map<string, Array<Record<string, unknown>>>;
   steps: Map<string, Array<Record<string, unknown>>>;
-  /** `Accept` / `Content-Type` reçus par ces routes, pour les tests. */
+  /** `Accept` / `Content-Type` received by these routes, for the tests. */
   media: Array<{
     method: string;
     path: string;
@@ -71,10 +71,10 @@ type State = {
 function seed(now = new Date('2026-09-24T14:32:00+02:00')): State {
   const iso = (offsetMs: number) => new Date(now.getTime() - offsetMs).toISOString();
   return {
-    // Un backfill EN COURS (août), pour que `cancel_backfill` ait quelque chose à arrêter.
+    // A backfill IN PROGRESS (August), so that `cancel_backfill` has something to stop.
     backfills: [
       {
-        id: 'bkf_aout',
+        id: 'bkf_august',
         kind: 'job',
         target_id: 'job_8f2c',
         start: '2026-08-01T00:00:00.000Z',
@@ -97,7 +97,7 @@ function seed(now = new Date('2026-09-24T14:32:00+02:00')): State {
       {
         id: 'trg_chain',
         project_id: 'prj_conso',
-        name: 'agréger après ingestion',
+        name: 'aggregate after ingestion',
         enabled: true,
         type: 'run_completed',
         target_kind: 'workflow',
@@ -114,7 +114,7 @@ function seed(now = new Date('2026-09-24T14:32:00+02:00')): State {
       {
         id: 'trg_hook',
         project_id: 'prj_conso',
-        name: 'relance externe',
+        name: 'external rerun',
         enabled: true,
         type: 'webhook',
         target_kind: 'job',
@@ -172,7 +172,7 @@ function seed(now = new Date('2026-09-24T14:32:00+02:00')): State {
             job_id: 'job_1a7e',
             job_run_id: 'run_ingest_2',
             status: 'succeeded',
-            // ADR 0102 : ce que l'étape a publié (GRAAL_RUN_RESULTS), assez long pour être raccourci.
+            // ADR 0102: what the step published (GRAAL_RUN_RESULTS), long enough to be shortened.
             outputs: {
               rows: 1284,
               files: Array.from(
@@ -214,7 +214,7 @@ export function resetOrchestration(): void {
   state = seed();
 }
 
-/** Accès des tests à l'état de l'orchestration. */
+/** Test access to the orchestration state. */
 export const fakeOrchestration = {
   backfills: () => state.backfills,
   triggers: () => state.triggers,
@@ -243,7 +243,7 @@ function targetOf(kind: string, targetId: string, context: ExtraContext): Target
 }
 
 const notFound = (kind: string, targetId: string) =>
-  error(404, kind === 'job' ? 'JOB_NOT_FOUND' : 'WORKFLOW_NOT_FOUND', `${kind} ${targetId} inconnu.`);
+  error(404, kind === 'job' ? 'JOB_NOT_FOUND' : 'WORKFLOW_NOT_FOUND', `${kind} ${targetId} unknown.`);
 
 const invalid = (message: string) => error(400, 'BACKFILL_INVALID', message);
 
@@ -256,7 +256,7 @@ function createBackfill(
   const target = targetOf(kind, targetId, context);
   if (!target) return notFound(kind, targetId);
   const input = (request.body ?? {}) as Partial<Backfill>;
-  // Ordre de `BackfillManager.logicalDates`.
+  // Order of `BackfillManager.logicalDates`.
   if (target.schedule?.['type'] !== 'cron') return invalid('the target is not scheduled by cron');
   if (!input.start || !input.end) return invalid('start and end are mandatory');
   const start = Date.parse(input.start);
@@ -274,7 +274,7 @@ function createBackfill(
       start <= Date.parse(other.end),
   );
   if (overlap) return error(400, 'BACKFILL_OVERLAP', 'a running backfill of this target covers these dates');
-  // Le faux compte une échéance par jour de l'intervalle (les crons du faux sont quotidiens).
+  // The fake counts one due date per day of the interval (the fake's crons are daily).
   const total = Math.floor((end - start) / 86_400_000) + 1;
   const now = new Date().toISOString();
   const backfill: Backfill = {
@@ -333,7 +333,7 @@ function backfillRoutes(kind: 'job' | 'workflow'): Route[] {
         const backfill = find(targetId!, backfillId!);
         return backfill
           ? json(backfill)
-          : error(404, 'BACKFILL_NOT_FOUND', `Backfill ${backfillId} inconnu.`);
+          : error(404, 'BACKFILL_NOT_FOUND', `Backfill ${backfillId} unknown.`);
       },
     },
     {
@@ -342,7 +342,7 @@ function backfillRoutes(kind: 'job' | 'workflow'): Route[] {
       operationId: `cancel${Kind}Backfill`,
       handle: (_request, [targetId, backfillId]) => {
         const backfill = find(targetId!, backfillId!);
-        if (!backfill) return error(404, 'BACKFILL_NOT_FOUND', `Backfill ${backfillId} inconnu.`);
+        if (!backfill) return error(404, 'BACKFILL_NOT_FOUND', `Backfill ${backfillId} unknown.`);
         if (backfill.status === 'running') {
           Object.assign(backfill, {
             status: 'cancelled',
@@ -351,7 +351,7 @@ function backfillRoutes(kind: 'job' | 'workflow'): Route[] {
             updated: new Date().toISOString(),
           });
         }
-        // 202 AVEC le corps, comme `BackfillHandler.cancelBackfill`.
+        // 202 WITH the body, like `BackfillHandler.cancelBackfill`.
         return json(backfill, 202);
       },
     },
@@ -360,20 +360,20 @@ function backfillRoutes(kind: 'job' | 'workflow'): Route[] {
 
 const triggerInvalid = (message: string) => error(400, 'TRIGGER_INVALID', message);
 
-/** La forme rendue par une lecture : jamais le secret… sauf la régression plantée de `trg_hook`. */
+/** The shape returned by a read: never the secret… except the planted regression of `trg_hook`. */
 function readable(trigger: Trigger): Trigger {
   return trigger.id === 'trg_hook' ? { ...trigger, secret: PLANTED_TRIGGER_SECRET } : trigger;
 }
 
 function createTrigger(request: FakeRequest, projectId: string, context: ExtraContext): FakeResponse {
   if (!context.projects.some((project) => project['id'] === projectId)) {
-    return error(404, 'PROJECT_NOT_FOUND', `Projet ${projectId} inconnu.`);
+    return error(404, 'PROJECT_NOT_FOUND', `Project ${projectId} unknown.`);
   }
   const input = (request.body ?? {}) as Record<string, unknown>;
   const type = String(input['type'] ?? '');
   const targetKind = String(input['target_kind'] ?? '');
   const targetId = String(input['target_id'] ?? '');
-  // Ordre de `TriggerManager.validate`, puis `checkTarget`.
+  // Order of `TriggerManager.validate`, then `checkTarget`.
   if (!input['name']) return triggerInvalid('name is mandatory (at most 255 characters)');
   if (!['run_completed', 'object_created', 'webhook'].includes(type)) {
     return triggerInvalid('type must be one of run_completed, object_created, webhook');
@@ -431,13 +431,13 @@ function createTrigger(request: FakeRequest, projectId: string, context: ExtraCo
   if (type !== 'webhook') return json(trigger, 201);
   const secret = `whsec_${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
   state.secrets.set(trigger.id, secret);
-  // Le secret n'est rendu qu'ICI (et à la rotation).
+  // The secret is returned only HERE (and at rotation).
   return json({ ...trigger, secret }, 201);
 }
 
 const findTrigger = (triggerId: string) => state.triggers.find((item) => item.id === triggerId);
 const triggerNotFound = (triggerId: string) =>
-  error(404, 'TRIGGER_NOT_FOUND', `Trigger ${triggerId} inconnu.`);
+  error(404, 'TRIGGER_NOT_FOUND', `Trigger ${triggerId} unknown.`);
 
 const ROUTES: Route[] = [
   ...backfillRoutes('job'),
@@ -450,12 +450,12 @@ const ROUTES: Route[] = [
       const run = fakeExtra
         .workflowRuns()
         .find((item) => item.id === runId && item.workflow_id === workflowId);
-      if (!run) return error(404, 'RUN_NOT_FOUND', `Run ${runId} inconnu.`);
+      if (!run) return error(404, 'RUN_NOT_FOUND', `Run ${runId} unknown.`);
       return json(state.steps.get(runId!) ?? []);
     },
   },
   {
-    // ADR 0102 : décider d'une étape `approval` en attente (409 si elle n'attend pas).
+    // ADR 0102: decide on a pending `approval` step (409 if it is not waiting).
     method: 'POST',
     pattern: /^\/workflows\/([^/]+)\/runs\/([^/]+)\/steps\/([^/]+)\/decision$/,
     operationId: 'decideWorkflowRunStep',
@@ -463,12 +463,12 @@ const ROUTES: Route[] = [
       const run = fakeExtra
         .workflowRuns()
         .find((item) => item.id === runId && item.workflow_id === workflowId);
-      if (!run) return error(404, 'RUN_NOT_FOUND', `Run ${runId} inconnu.`);
+      if (!run) return error(404, 'RUN_NOT_FOUND', `Run ${runId} unknown.`);
       const steps = state.steps.get(runId!) ?? [];
       const step = steps.filter((item) => item['task_name'] === taskName).at(-1);
-      if (!step) return error(404, 'STEP_NOT_FOUND', `Étape ${taskName} inconnue.`);
+      if (!step) return error(404, 'STEP_NOT_FOUND', `Unknown step ${taskName}.`);
       if (step['status'] !== 'running' || step['progress'] !== 'waiting for approval') {
-        return error(409, 'workflow_step_not_waiting', `L'étape ${taskName} n'attend pas de décision.`);
+        return error(409, 'workflow_step_not_waiting', `Step ${taskName} is not waiting for a decision.`);
       }
       const input = (request.body ?? {}) as { approved?: unknown; comment?: string };
       if (typeof input.approved !== 'boolean') return error(400, 'WORKFLOW_INVALID', 'approved is mandatory');
@@ -518,7 +518,7 @@ const ROUTES: Route[] = [
       if (!findTrigger(triggerId!)) return triggerNotFound(triggerId!);
       state.triggers = state.triggers.filter((item) => item.id !== triggerId);
       state.secrets.delete(triggerId!);
-      // 202 SANS corps (`TriggerHandler.deleteTrigger`).
+      // 202 WITHOUT a body (`TriggerHandler.deleteTrigger`).
       return { status: 202, headers: {}, body: undefined };
     },
   },
@@ -531,7 +531,7 @@ const ROUTES: Route[] = [
   },
 ];
 
-/** Refus de média du faux (voir l'en-tête) : `Accept` et `Content-Type` = `application/json`. */
+/** Media refusal of the fake (see the header): `Accept` and `Content-Type` = `application/json`. */
 function mediaRefusal(request: FakeRequest): FakeResponse | undefined {
   const accept = request.headers['accept'];
   const contentType = request.headers['content-type'];
@@ -540,20 +540,20 @@ function mediaRefusal(request: FakeRequest): FakeResponse | undefined {
     return error(
       406,
       'NOT_ACCEPTABLE',
-      `Le faux exige Accept: application/json (reçu : ${accept ?? 'rien'}).`,
+      `The fake requires Accept: application/json (received: ${accept ?? 'nothing'}).`,
     );
   }
   if (request.body !== undefined && !/^application\/json(;|$)/.test(contentType ?? '')) {
     return error(
       415,
       'UNSUPPORTED_MEDIA_TYPE',
-      `Le faux exige Content-Type: application/json (reçu : ${contentType ?? 'rien'}).`,
+      `The fake requires Content-Type: application/json (received: ${contentType ?? 'nothing'}).`,
     );
   }
   return undefined;
 }
 
-/** Rend la réponse d'une route d'orchestration, ou `undefined` pour laisser les autres répondre. */
+/** Returns the response of an orchestration route, or `undefined` to let the others answer. */
 export function handleOrchestration(request: FakeRequest, context: ExtraContext): FakeResponse | undefined {
   for (const route of ROUTES) {
     if (route.method !== request.method) continue;

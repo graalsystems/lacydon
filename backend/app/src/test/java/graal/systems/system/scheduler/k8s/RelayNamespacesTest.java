@@ -25,8 +25,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * 2026-10-26 : le namespace où graal-api JOINT une charge servie est celui de son infrastructure, sinon
- * {@code graal.run.namespace} — lu au dépôt (sans le droit de l'appelant), jamais un nom invalide dans une URL.
+ * 2026-10-26: the namespace where graal-api REACHES a served workload is that of its infrastructure, otherwise
+ * {@code graal.run.namespace} — read from the repository (without the caller's permission), never an invalid name in a URL.
  */
 class RelayNamespacesTest {
 
@@ -59,36 +59,36 @@ class RelayNamespacesTest {
     }
 
     @Test
-    @DisplayName("namespace de l'infrastructure ; sans namespace propre, absente, sans id ou invalide : graal.run.namespace")
+    @DisplayName("infrastructure's namespace; without its own namespace, absent, without id or invalid: graal.run.namespace")
     void namespaceOfTheInfrastructure() {
         infrastructure("inf-demo", "graal-demo");
-        infrastructure("inf-plateforme", null);
-        infrastructure("inf-invalide", "Pas.Un.Label");
-        Mockito.when(this.infrastructures.findInfrastructureById(any(), eq("inf-absente"))).thenReturn(Mono.empty());
+        infrastructure("inf-platform", null);
+        infrastructure("inf-invalid", "Pas.Un.Label");
+        Mockito.when(this.infrastructures.findInfrastructureById(any(), eq("inf-absent"))).thenReturn(Mono.empty());
         RelayNamespaces relay = new RelayNamespaces(this.infrastructures, namespaces());
 
         assertThat(relay.of(tenant(), "inf-demo").block()).isEqualTo("graal-demo");
-        assertThat(relay.of(tenant(), "inf-plateforme").block()).isEqualTo("graal-run");
-        assertThat(relay.of(tenant(), "inf-absente").block()).isEqualTo("graal-run");
-        assertThat(relay.of(tenant(), "inf-invalide").block()).isEqualTo("graal-run");
+        assertThat(relay.of(tenant(), "inf-platform").block()).isEqualTo("graal-run");
+        assertThat(relay.of(tenant(), "inf-absent").block()).isEqualTo("graal-run");
+        assertThat(relay.of(tenant(), "inf-invalid").block()).isEqualTo("graal-run");
         assertThat(relay.of(tenant(), null).block()).isEqualTo("graal-run");
     }
 
     @Test
-    @DisplayName("revue du 2026-10-26 : infrastructure NON fiable, namespace de la plateforme ou kube-* : jamais suivis")
+    @DisplayName("review of 2026-10-26: UNtrusted infrastructure, platform namespace or kube-*: never followed")
     void untrustedPlatformAndSystemNamespacesAreNeverFollowed() {
-        infrastructure("inf-locataire", "kube-system", false);
-        infrastructure("inf-locataire-2", "equipe-data", false);
+        infrastructure("inf-tenant", "kube-system", false);
+        infrastructure("inf-tenant-2", "team-data", false);
         infrastructure("inf-graal", "graal");
         infrastructure("inf-kube", "kube-public");
         RelayNamespaces relay = new RelayNamespaces(this.infrastructures, namespaces());
-        for (String id : new String[]{"inf-locataire", "inf-locataire-2", "inf-graal", "inf-kube"}) {
+        for (String id : new String[]{"inf-tenant", "inf-tenant-2", "inf-graal", "inf-kube"}) {
             assertThat(relay.of(tenant(), id).block()).as(id).isEqualTo("graal-run");
         }
     }
 
     @Test
-    @DisplayName("gardé 60 s : une seule lecture au dépôt pour des appels répétés")
+    @DisplayName("cached for 60 s: a single repository read for repeated calls")
     void cached() {
         infrastructure("inf-demo", "graal-demo");
         RelayNamespaces relay = new RelayNamespaces(this.infrastructures, namespaces());
@@ -99,7 +99,7 @@ class RelayNamespacesTest {
     }
 
     @Test
-    @DisplayName("flux : l'adresse d'amorçage dans le namespace de son infrastructure ; endpoint : l'amont dans ce namespace")
+    @DisplayName("streams: the bootstrap address in its infrastructure's namespace; endpoint: the upstream in that namespace")
     void streamAndEndpointFollowTheNamespace() {
         infrastructure("inf-demo", "graal-demo");
         KubernetesStreamSchedulerAdapter streams = StreamTemplateComplianceTest.adapter();

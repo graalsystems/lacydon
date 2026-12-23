@@ -27,15 +27,15 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Retour à Liquibase 4 (2026-11-15, Liquibase 5 est sous FSL) : une base DÉJÀ migrée par Liquibase
- * 5.0.4 ne doit ni changer de somme de contrôle ni rejouer un changeset.
+ * Back to Liquibase 4 (2026-11-15, Liquibase 5 is under FSL): a database ALREADY migrated by Liquibase
+ * 5.0.4 must neither change checksum nor replay a changeset.
  *
- * <p>Le fichier {@code liquibase/databasechangelog-checksums-liquibase-5.0.4.tsv} est le
- * {@code DATABASECHANGELOG} (schéma, id, auteur, fichier, md5sum, exectype) qu'a produit Liquibase
- * 5.0.4 sur les dix changelogs, contexte {@code graal} (celui de la production), 380 changesets.
- * Les deux sens sont tenus : (1) les sommes recalculées par Liquibase 4 sont identiques ; (2) une
- * base dont les sommes sont celles de la 5 est rejouée par la 4 sans erreur de validation et sans
- * nouvelle ligne.</p>
+ * <p>The file {@code liquibase/databasechangelog-checksums-liquibase-5.0.4.tsv} is the
+ * {@code DATABASECHANGELOG} (schema, id, author, file, md5sum, exectype) that Liquibase
+ * 5.0.4 produced on the ten changelogs, context {@code graal} (the production one), 380 changesets.
+ * Both directions are held: (1) the checksums recomputed by Liquibase 4 are identical; (2) a
+ * database whose checksums are those of 5 is replayed by 4 without validation error and without
+ * any new row.</p>
  */
 class GraalMigrationsChecksumsFromLiquibase5Test {
 
@@ -65,26 +65,29 @@ class GraalMigrationsChecksumsFromLiquibase5Test {
     }
 
     @Test
-    @DisplayName("sommes de contrôle de Liquibase 4 = celles de la 5.0.4 ; une base déjà migrée par la 5 n'est ni refusée ni rejouée")
+    @DisplayName("Liquibase 4 checksums = those of 5.0.4; a database already migrated by 5 is neither refused nor replayed")
     void checksumsAreUnchangedFromLiquibase5() throws Exception {
         List<String> expected;
         try (InputStream in = getClass().getResourceAsStream(FIXTURE)) {
             assertThat(in).as(FIXTURE).isNotNull();
             expected = List.of(new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\n"));
         }
-        // 380 changesets joués par la 5.0.4, puis ceux écrits après le retour à la 4, ajoutés au fichier avec la somme que
-        // la 4 leur calcule (2026-11-16, ADR 0121 : iam-updates-1.12-scim ; 2026-11-17, ADR 0122 : style-logo ; 2026-11-25,
-        // ADR 0114 lot K2 : les trois changesets kerberos-identities ; 2026-11-26, revue sécurité de #954 :
-        // infrastructure-cluster-fingerprint ; 2026-12-05, calcul délégué : 4 changesets (run.external_ref ×2, idempotency_key, audit_action.external_ref) ; 2026-12-05, garde-fous de calcul : agent_policy.compute_limits ; 2026-12-06, ADR 0125 lot DK1 : kerberos-user-sync ×2 ; revue de DK1 : kerberos-dk1-revue ×2 ; 2026-12-07, seconde revue de DK1 : kerberos-kdc-proxy-id-until) — aucune somme d'avant ne change.
-        // 2026-12-11 : workflow.failure_policy et iam-updates-1.14-workflows-projet (2 changesets).
-        // 2026-12-12 : moteur ecphoria, ligne de politique par défaut (1 changeset).
+        // 380 changesets run by 5.0.4, then those written after the return to 4, added to the file with the checksum that
+        // 4 computes for them (2026-11-16, ADR 0121: iam-updates-1.12-scim; 2026-11-17, ADR 0122: style-logo; 2026-11-25,
+        // ADR 0114 lot K2: the three kerberos-identities changesets; 2026-11-26, security review of #954:
+        // infrastructure-cluster-fingerprint; 2026-12-05, delegated compute: 4 changesets (run.external_ref ×2,
+        // idempotency_key, audit_action.external_ref); 2026-12-05, compute guardrails: agent_policy.compute_limits;
+        // 2026-12-06, ADR 0125 lot DK1: kerberos-user-sync ×2; DK1 review: kerberos-dk1-review ×2; 2026-12-07, second DK1 review:
+        // kerberos-kdc-proxy-id-until) — no earlier checksum changes.
+        // 2026-12-11: workflow.failure_policy and iam-updates-1.14-workflows-projet (2 changesets).
+        // 2026-12-12: ecphoria engine, default policy row (1 changeset).
         assertThat(expected).hasSize(399);
 
         ReplicaTestDatabase db = ReplicaTestDatabase.create("migrations_checksums_from_5");
         migrate(db);
-        assertThat(changelog(db)).as("DATABASECHANGELOG joué par Liquibase 4").isEqualTo(expected);
+        assertThat(changelog(db)).as("DATABASECHANGELOG played by Liquibase 4").isEqualTo(expected);
 
-        // La base « comme la 5 l'a laissée » : on réécrit les sommes depuis le fichier, puis la 4 rejoue.
+        // The database "as 5 left it": the checksums are rewritten from the file, then 4 replays.
         try (Connection c = db.connections().open(); Statement s = c.createStatement()) {
             for (String line : expected) {
                 String[] f = line.split("\t", -1);
@@ -94,7 +97,7 @@ class GraalMigrationsChecksumsFromLiquibase5Test {
             }
         }
         migrate(db);
-        assertThat(changelog(db)).as("après rejeu sur une base marquée par la 5 : rien de rejoué, rien de recalculé")
+        assertThat(changelog(db)).as("after a replay on a database marked by 5: nothing replayed, nothing recomputed")
                 .isEqualTo(expected);
     }
 }

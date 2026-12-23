@@ -10,10 +10,10 @@ import java.io.DataOutput;
 import java.io.IOException;
 
 /**
- * L'identifiant d'un jeton de pont dans le protocole RPC de Hadoop : le jeton graal tel quel (un
- * {@link Text}). Sa SORTE est {@code RM_DELEGATION_TOKEN} : c'est celle que le client YARN sélectionne
- * pour {@code ApplicationClientProtocol} ({@code RMDelegationTokenSelector}), avec le service
- * {@code hôte:port} du pont ({@code hadoop.security.token.service.use_ip=false}).
+ * The identifier of a bridge token in Hadoop’s RPC protocol: the graal token as is (a
+ * {@link Text}). Its KIND is {@code RM_DELEGATION_TOKEN}: it is the one the YARN client selects
+ * for {@code ApplicationClientProtocol} ({@code RMDelegationTokenSelector}), with the bridge’s
+ * {@code host:port} service ({@code hadoop.security.token.service.use_ip=false}).
  */
 public class GraalYarnTokenIdentifier extends TokenIdentifier {
 
@@ -44,9 +44,9 @@ public class GraalYarnTokenIdentifier extends TokenIdentifier {
     }
 
     /**
-     * L'utilisateur YARN : l'identité graal de la charge. Lu sans vérifier la signature — le serveur ne
-     * l'appelle qu'après la poignée de main SASL, où {@link GraalYarnSecretManager#retrievePassword} l'a
-     * vérifiée (une nouvelle instance est relue entre les deux).
+     * The YARN user: the graal identity of the payload. Read without verifying the signature — the server only
+     * calls it after the SASL handshake, where {@link GraalYarnSecretManager#retrievePassword} has
+     * verified it (a new instance is reread between the two).
      */
     @Override
     public UserGroupInformation getUser() {

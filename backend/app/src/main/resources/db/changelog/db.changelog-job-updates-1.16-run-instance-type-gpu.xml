@@ -5,9 +5,9 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.16-run-instance-type-gpu.xml">
 
-    <!-- 2026-10-10, lot L05 (F4.2) : le type d'instance CHOISI AU LANCEMENT d'un run. Facultatif :
-         absent, le run prend ceux de son job (comme avant). Immuable une fois le run écrit : il dit
-         ce que le run a demandé, et l'usage facturé le relit. Additive. -->
+    <!-- 2026-10-10, lot L05 (F4.2): the instance type CHOSEN AT LAUNCH of a run. Optional:
+         absent, the run takes those of its job (as before). Immutable once the run is written: it says
+         what the run asked for, and billed usage reads it back. Additive. -->
     <changeSet author="graal" id="updates-1.16-run-instance-type-1-column">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -21,10 +21,10 @@
         </addColumn>
     </changeSet>
 
-    <!-- 2026-10-10, lot L05 (F4.3) : deux types d'instance GPU au catalogue (aucun n'existait :
-         gpus = 0 partout). Un job `gpu` exige un type dont gpus >= 1 ; le pod demande alors
-         `nvidia.com/gpu` (ou la ressource que déclare l'infrastructure) à hauteur de gpus. Insérés
-         seulement s'ils manquent : un catalogue déjà adapté n'est pas réécrit. -->
+    <!-- 2026-10-10, lot L05 (F4.3): two GPU instance types in the catalog (none existed:
+         gpus = 0 everywhere). A `gpu` job requires a type whose gpus >= 1; the pod then requests
+         `nvidia.com/gpu` (or the resource declared by the infrastructure) in the amount of gpus. Inserted
+         only if missing: an already adapted catalog is not rewritten. -->
     <changeSet author="graal" id="updates-1.16-instance-type-gpu-n1">
         <preConditions onFail="MARK_RAN">
             <sqlCheck expectedResult="0">select count(*) from ${database.defaultSchemaName}.instance_type where id = 'Standard_GPU_N1_v1'</sqlCheck>

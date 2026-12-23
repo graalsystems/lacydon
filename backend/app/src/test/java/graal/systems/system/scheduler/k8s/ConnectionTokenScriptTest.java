@@ -42,20 +42,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * ADR 0112 : le script de l'init-container {@code connection-token}, EXTRAIT du Job rendu par {@code job.yaml.ftl},
- * joué en vrai bash (curl, jq) avec l'environnement que le pod recevrait — les {@code secretKeyRef} remplacés par les
- * valeurs du Secret du run — contre de faux fournisseurs OAuth en HTTPS ({@link FakeOAuthServer}, certificat du test
- * par {@code CURL_CA_BUNDLE}). Les deux modes : {@code client_credentials} (Entra) et l'assertion RS256 signée par
- * graal-api (Google), que le serveur VÉRIFIE avec la clé publique. Puis le fragment {@code secrets.env.sh.ftl} exporte
- * les jetons dans l'environnement du programme. Un refus est nommé (statut, code OAuth), sans le secret ni le corps.
+ * ADR 0112: the script of the {@code connection-token} init container, EXTRACTED from the Job rendered by
+ * {@code job.yaml.ftl}, run in real bash (curl, jq) with the environment the pod would receive — the
+ * {@code secretKeyRef}s replaced by the values of the run Secret — against fake OAuth providers over HTTPS
+ * ({@link FakeOAuthServer}, test certificate through {@code CURL_CA_BUNDLE}). Both modes:
+ * {@code client_credentials} (Entra) and the RS256 assertion signed by graal-api (Google), which the server
+ * VERIFIES with the public key. Then the {@code secrets.env.sh.ftl} fragment exports the tokens into the
+ * program's environment. A refusal is named (status, OAuth code), without the secret or the body.
  */
 class ConnectionTokenScriptTest {
 
     private static final Path BASH = Path.of("/bin/bash");
     private static final String SCOPE = "https://graph.microsoft.com/.default";
     private static final String GA_SCOPE = "https://www.googleapis.com/auth/analytics.readonly";
-    private static final String ISSUER = "graal-ga@projet-c360.iam.gserviceaccount.com";
-    private static final String CLIENT_SECRET = String.join("-", "secret", "client", "entra", "jamais", "imprime");
+    private static final String ISSUER = "graal-ga@project-c360.iam.gserviceaccount.com";
+    private static final String CLIENT_SECRET = String.join("-", "secret", "client", "entra", "never", "printed");
 
     @TempDir
     Path dir;
@@ -66,9 +67,9 @@ class ConnectionTokenScriptTest {
     @BeforeEach
     void start() throws Exception {
         assumeTrue(Files.isExecutable(BASH), "bash absent");
-        assumeTrue(tool("curl", "--version") && tool("jq", "--version"), "curl ou jq absent (outils de l'image toolbox)");
+        assumeTrue(tool("curl", "--version") && tool("jq", "--version"), "curl or jq absent (tools of the toolbox image)");
         this.entra = new FakeOAuthServer().expectClientCredentials("client-graph", CLIENT_SECRET, SCOPE);
-        this.serviceAccount = SelfSignedCertificate.generate(List.of("compte.test"), Instant.now());
+        this.serviceAccount = SelfSignedCertificate.generate(List.of("account.test"), Instant.now());
         this.google = new FakeOAuthServer().expectJwtBearer(this.serviceAccount.certificatePem(), ISSUER, GA_SCOPE, null);
         Path ca = this.dir.resolve("ca.pem");
         Files.writeString(ca, this.entra.certificatePem() + this.google.certificatePem());
@@ -117,7 +118,7 @@ class ConnectionTokenScriptTest {
         return c;
     }
 
-    /** Les liaisons GRAPH (client_credentials, secret donné) et GA (assertion signée par la clé du compte de service). */
+    /** The GRAPH bindings (client_credentials, secret given) and GA (assertion signed by the service account's key). */
     private ConnectionBindings.Resolved resolved(String clientSecret) {
         DataConnection graph = graph(clientSecret);
         DataConnection ga = analytics();
@@ -134,7 +135,7 @@ class ConnectionTokenScriptTest {
     record Run(int exit, String output) {
     }
 
-    /** Le Job rendu ; le script et l'environnement de {@code connection-token} ; bash avec ces valeurs. */
+    /** The rendered Job; the script and environment of {@code connection-token}; bash with these values. */
     @SuppressWarnings("unchecked")
     private Run runInitContainer(ConnectionBindings.Resolved resolved, Path tokens) throws Exception {
         BashOptions options = new BashOptions();
@@ -180,7 +181,7 @@ class ConnectionTokenScriptTest {
         return new Run(p.exitValue(), out);
     }
 
-    /** Le fragment des run.sh de la plateforme, sur le dossier des jetons : l'environnement exporté. */
+    /** The fragment of the platform's run.sh files, on the tokens folder: the exported environment. */
     private Map<String, String> exported(Path tokens) throws Exception {
         String fragment = new FreemarkerRenderer(Optional.empty()).renderFromTemplateAsString("secrets.env.sh.ftl", Map.of())
                 .replace("/var/run/graal-connection-tokens", tokens.toString())
@@ -190,7 +191,7 @@ class ConnectionTokenScriptTest {
         Map<String, String> exported = new LinkedHashMap<>();
         for (String shell : new String[]{BASH.toString(), "/bin/sh"}) {
             ProcessBuilder builder = new ProcessBuilder(shell, file.toString()).directory(this.dir.toFile()).redirectErrorStream(true);
-            // Un environnement propre : seul ce que le fragment exporte (et PATH) doit apparaître.
+            // A clean environment: only what the fragment exports (and PATH) must appear.
             String path = builder.environment().get("PATH");
             builder.environment().clear();
             builder.environment().put("PATH", path);
@@ -205,7 +206,7 @@ class ConnectionTokenScriptTest {
             });
             env.keySet().removeIf(k -> !k.contains("TOKEN") && !k.contains("AUTH_HEADER"));
             if (!exported.isEmpty()) {
-                assertThat(env).as("sh comme bash").isEqualTo(exported);
+                assertThat(env).as("sh like bash").isEqualTo(exported);
             }
             exported.putAll(env);
         }
@@ -213,7 +214,7 @@ class ConnectionTokenScriptTest {
     }
 
     @Test
-    @DisplayName("les deux modes : jetons obtenus (assertion vérifiée par la clé publique), fichiers 0440, exportés par le run.sh")
+    @DisplayName("both modes: tokens obtained (assertion verified with the public key), 0440 files, exported by run.sh")
     void bothModesObtainATokenAndTheRunReadsIt() throws Exception {
         Path tokens = Files.createDirectories(this.dir.resolve("tokens"));
         Run run = runInitContainer(resolved(CLIENT_SECRET), tokens);
@@ -225,7 +226,7 @@ class ConnectionTokenScriptTest {
         assertThat(this.entra.tokenRequests()).singleElement().satisfies(form -> assertThat(form).containsExactly(
                 Map.entry("grant_type", "client_credentials"), Map.entry("client_id", "client-graph"), Map.entry("scope", SCOPE),
                 Map.entry("client_secret", CLIENT_SECRET)));
-        assertThat(this.google.verifiedAssertions()).as("assertion RS256 vérifiée par la clé publique du compte de service").hasSize(1);
+        assertThat(this.google.verifiedAssertions()).as("RS256 assertion verified with the service account's public key").hasSize(1);
         assertThat(this.google.tokenRequests().getFirst()).containsOnlyKeys("grant_type", "assertion");
 
         assertThat(Files.readString(tokens.resolve("GRAPH_TOKEN"))).isEqualTo(this.entra.accessToken());
@@ -248,7 +249,7 @@ class ConnectionTokenScriptTest {
     }
 
     @Test
-    @DisplayName("panne passagère (503) : nouvelle tentative, puis jeton")
+    @DisplayName("transient failure (503): new attempt, then token")
     void retriesATransientFailure() throws Exception {
         this.entra.failNext(1, 503);
         Path tokens = Files.createDirectories(this.dir.resolve("tokens"));
@@ -259,10 +260,10 @@ class ConnectionTokenScriptTest {
     }
 
     @Test
-    @DisplayName("secret refusé : échec nommé (statut, code OAuth), sans le secret ni le corps, aucun jeton écrit, aucune nouvelle tentative")
+    @DisplayName("secret refused: explicit failure (status, OAuth code), without the secret or the body, no token written, no new attempt")
     void aRefusalIsNamedWithoutTheSecret() throws Exception {
         Path tokens = Files.createDirectories(this.dir.resolve("tokens"));
-        String wrong = String.join("-", "mauvais", "secret", "client", "a", "taire");
+        String wrong = String.join("-", "bad", "secret", "client", "a", "taire");
         Run run = runInitContainer(resolved(wrong), tokens);
         assertThat(run.exit()).isEqualTo(1);
         assertThat(run.output()).contains("connection-token: GRAPH_TOKEN: the token endpoint answered HTTP 401 (invalid_client)")

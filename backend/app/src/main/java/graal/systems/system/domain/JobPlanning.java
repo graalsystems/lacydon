@@ -20,25 +20,25 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Le calcul des échéances d'un job ou d'un workflow planifié (R2.3, ADR 0018), sans état et sans
- * horloge implicite.
+ * Computes the due times of a scheduled job or workflow (R2.3, ADR 0018), without state and without
+ * an implicit clock.
  *
- * <p><b>La prochaine échéance</b> est toujours la première STRICTEMENT après l'instant donné : après un
- * arrêt, elle est recalculée depuis maintenant.
+ * <p><b>The next due time</b> is always the first one STRICTLY after the given instant: after an
+ * outage, it is recomputed from now.
  *
- * <p><b>Le rattrapage</b> (2026-10-06, `feat/planification-rattrapage`) : quand l'échéance réservée est
- * en retard (graal-api arrêté, leader perdu, planificateur en retard), {@link #fires} dit quelles
- * occurrences manquées donnent un run, selon la politique de la planification :
+ * <p><b>Backfill</b> (2026-10-06, `feat/planification-rattrapage`): when the reserved due time is
+ * late (graal-api stopped, leader lost, scheduler late), {@link #fires} says which missed
+ * occurrences yield a run, according to the schedule's policy:
  * <ul>
- *   <li>{@value #NONE} : seulement une occurrence À L'HEURE (moins de {@code grace} de retard) — les
- *       manquées sont perdues ;</li>
- *   <li>{@value #LAST} (défaut) : la plus récente occurrence manquée, si elle est dans la fenêtre — un
- *       arrêt d'une nuit sur un job « toutes les minutes » donne UN run, pas 600 ;</li>
- *   <li>{@value #ALL} : chaque occurrence manquée dans la fenêtre, plafonnée à {@code max} (les plus
- *       récentes).</li>
+ *   <li>{@value #NONE}: only an occurrence ON TIME (less than {@code grace} late) — the
+ *       missed ones are lost;</li>
+ *   <li>{@value #LAST} (default): the most recent missed occurrence, if it is within the window — a
+ *       one-night outage on an "every minute" job yields ONE run, not 600;</li>
+ *   <li>{@value #ALL}: every missed occurrence within the window, capped at {@code max} (the most
+ *       recent ones).</li>
  * </ul>
- * Au-delà de la fenêtre ({@code graal.system.planner.catch-up-window}, 24 h par défaut), rien n'est
- * rattrapé. Chaque run reçoit sa date LOGIQUE (l'occurrence), pas l'heure de son lancement.
+ * Beyond the window ({@code graal.system.planner.catch-up-window}, 24 h by default), nothing is
+ * backfilled. Each run receives its LOGICAL date (the occurrence), not the time it was launched.
  */
 public final class JobPlanning {
 
@@ -50,7 +50,7 @@ public final class JobPlanning {
     private JobPlanning() {
     }
 
-    /** L'échéance suivante strictement après {@code after}, ou vide si l'expression n'en a plus. */
+    /** The next due time strictly after {@code after}, or empty if the expression has none left. */
     public static Optional<Instant> nextFire(String cron, String timezone, Instant after) {
         ZoneId zone = ZoneId.of(timezone);
         return ExecutionTime.forCron(Crons.parse(cron))
@@ -58,14 +58,14 @@ public final class JobPlanning {
                 .map(ZonedDateTime::toInstant);
     }
 
-    /** L'échéance suivante d'une ligne déjà planifiée. */
+    /** The next due time of an already scheduled row. */
     public static Optional<Instant> nextFire(PlannedJob planned, Instant after) {
         return nextFire(planned.cron(), planned.timezone(), after);
     }
 
     /**
-     * Les occurrences de {@code cron} dans {@code [from, to]} (bornes comprises), dans l'ordre, au plus
-     * {@code limit + 1} : l'appelant sait ainsi s'il y en a plus que {@code limit}.
+     * The occurrences of {@code cron} in {@code [from, to]} (bounds included), in order, at most
+     * {@code limit + 1}: the caller thus knows whether there are more than {@code limit}.
      */
     public static List<Instant> occurrences(String cron, String timezone, Instant from, Instant to, int limit) {
         List<Instant> found = new ArrayList<>();
@@ -82,17 +82,17 @@ public final class JobPlanning {
     }
 
     /**
-     * Les dates logiques à lancer pour une échéance réservée DUE ({@code planned.nextFireAt() <= now}).
+     * The logical dates to launch for a reserved due time that is DUE ({@code planned.nextFireAt() <= now}).
      *
-     * @param grace  le retard normal d'un tic (deux intervalles du planificateur) : une occurrence moins
-     *               en retard que cela est « à l'heure », pas manquée
-     * @param window la fenêtre de rattrapage : rien de plus ancien que {@code now - window} n'est lancé
-     * @param max    le plafond de la politique {@value #ALL}
+     * @param grace  the normal lateness of a tick (two scheduler intervals): an occurrence less
+     *               late than that is "on time", not missed
+     * @param window the backfill window: nothing older than {@code now - window} is launched
+     * @param max    the ceiling of the {@value #ALL} policy
      */
     public static List<Instant> fires(PlannedJob planned, Instant now, Duration grace, Duration window, int max) {
         Instant due = planned.nextFireAt();
-        // Les occurrences entre l'échéance due et maintenant : au plus quelques-unes en marche normale.
-        // On ne parcourt que la fenêtre (plus un), pas une année d'arrêt minute par minute.
+        // The occurrences between the due time and now: at most a few in normal operation.
+        // We only walk the window (plus one), not a year of outage minute by minute.
         Instant oldest = now.minus(window);
         Instant from = due.isBefore(oldest) ? oldest : due;
         List<Instant> missed = occurrences(planned.cron(), planned.timezone(), from, now, Math.max(max, 1) * 4 + 1);
@@ -108,7 +108,7 @@ public final class JobPlanning {
         };
     }
 
-    /** La politique normalisée ; une valeur inconnue (ligne d'avant ou corrompue) vaut {@value #LAST}. */
+    /** The normalized policy; an unknown value (old or corrupted row) means {@value #LAST}. */
     static String policy(String catchUp) {
         if (catchUp == null) {
             return LAST;
@@ -117,14 +117,14 @@ public final class JobPlanning {
         return POLICIES.contains(p) ? p : LAST;
     }
 
-    /** Vrai si la politique demandée par un appelant est absente ou connue. */
+    /** True if the policy requested by a caller is absent or known. */
     public static boolean isValidPolicy(String catchUp) {
         return catchUp == null || POLICIES.contains(catchUp.toLowerCase(Locale.ROOT));
     }
 
     /**
-     * Refuse (400, {@code code}) une politique de rattrapage inconnue AVANT toute écriture : sinon la
-     * valeur partait en base avec le job et la ligne de planification la lisait comme {@value #LAST}.
+     * Refuses (400, {@code code}) an unknown backfill policy BEFORE any write: otherwise the
+     * value went into the database with the job and the schedule row read it as {@value #LAST}.
      */
     public static reactor.core.publisher.Mono<Void> checkCatchUp(Schedule schedule, graal.systems.system.StandardErrorCodes code) {
         if (schedule instanceof CronSchedule cron && !isValidPolicy(cron.getCatchUp())) {
@@ -134,14 +134,14 @@ public final class JobPlanning {
     }
 
     /**
-     * La ligne à écrire pour {@code job} : vide si le job n'est pas planifié par cron (il faut alors
-     * SUPPRIMER sa ligne, pour qu'un PATCH qui retire le cron arrête bien les déclenchements).
+     * The row to write for {@code job}: empty if the job is not scheduled by cron (its row must then
+     * be DELETED, so that a PATCH removing the cron really stops the triggering).
      */
     public static Optional<PlannedJob> plan(String tenantId, Job job, Instant now) {
         return plan(tenantId, job.getId(), job.getSchedule(), PlannedJob.JOB, now);
     }
 
-    /** La même chose pour un workflow (2026-10-06 : son cron n'était lu par personne). */
+    /** The same thing for a workflow (2026-10-06: its cron was read by nobody). */
     public static Optional<PlannedJob> plan(String tenantId, Workflow workflow, Instant now) {
         return plan(tenantId, workflow.getId(), workflow.getSchedule(), PlannedJob.WORKFLOW, now);
     }

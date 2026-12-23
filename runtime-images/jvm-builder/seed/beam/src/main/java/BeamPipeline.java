@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Programme d'amorçage : un pipeline Beam minimal, compilé au build de l'image pour que le dépôt
-// hors ligne contienne tout ce que demandent la compilation et le jar autonome.
+// Bootstrap program: a minimal Beam pipeline, compiled when the image is built so that the offline
+// repository holds everything that compilation and the standalone jar require.
 import java.util.Arrays;
 
 import org.apache.beam.sdk.Pipeline;

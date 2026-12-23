@@ -37,8 +37,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
 /**
- * ADR 0120 §3 : CHAQUE réplique d'un magasin géré compte dans {@code runs.cpu.max} / {@code runs.memory.max} — à la
- * création et à la reprise (toutes ses réplicas), et sur l'ÉCART d'une montée d'échelle — sous le verrou des lancements.
+ * ADR 0120 §3: EACH replica of a managed store counts in {@code runs.cpu.max} / {@code runs.memory.max} — at
+ * creation and on resume (all its replicas), and on the DIFFERENCE of a scale-up — under the launch lock.
  */
 class DataStoreQuotaGuardTest {
 
@@ -87,22 +87,22 @@ class DataStoreQuotaGuardTest {
     }
 
     @Test
-    @DisplayName("empreinte : réplicas × type d'instance ; l'écart d'une montée : seulement les réplicas ajoutées")
+    @DisplayName("footprint: replicas × instance type; the difference of a scale-up: only the added replicas")
     void footprints() {
         assertThat(RunFootprint.ofDataStore(store("large", 3), TYPES)).isEqualTo(new RunFootprint(3 * 2000, 3 * 4096));
         assertThat(RunFootprint.ofDataStore(store("small", 1), TYPES)).isEqualTo(new RunFootprint(1000, 2048));
         assertThat(RunFootprint.ofDataStore(store("large", 3), TYPES, 2)).isEqualTo(new RunFootprint(4000, 8192));
-        // Un type inconnu compte pour le repli d'un pod (1 vCPU, 1 Gio), par réplique.
-        assertThat(RunFootprint.ofDataStore(store("inconnu", 2), TYPES)).isEqualTo(new RunFootprint(2000, 2048));
+        // An unknown type counts as a pod's fallback (1 vCPU, 1 GiB), per replica.
+        assertThat(RunFootprint.ofDataStore(store("unknown", 2), TYPES)).isEqualTo(new RunFootprint(2000, 2048));
     }
 
     @Test
-    @DisplayName("trois pairs de 2 vCPU au-delà de runs.cpu.max = 4 : 400 QUOTA_EXCEEDED qui nomme la clé, sous le verrou des lancements")
+    @DisplayName("three peers of 2 vCPU above runs.cpu.max = 4: 400 QUOTA_EXCEEDED that names the key, under the launch lock")
     void threeReplicasAboveTheCpuCap() {
         Mockito.when(this.quotas.findQuotaLimitsForTenantOrSkuOrDefault(any()))
                 .thenReturn(Flux.just(limit(Quotas.RUNS_CPU_MAX, 4), limit(Quotas.RUNS_MEMORY_MAX, 64)));
         Mockito.when(this.usage.currentUsage(any())).thenReturn(Mono.just(ResourceUsage.NONE));
-        // Un seul pair (2 vCPU) passe ; trois (6 vCPU) non.
+        // A single peer (2 vCPU) passes; three (6 vCPU) do not.
         StepVerifier.create(this.guard.admit(this.tenant, store("large", 1))).verifyComplete();
         StepVerifier.create(this.guard.admit(this.tenant, store("large", 3)))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("QUOTA_EXCEEDED").hasMessageContaining(Quotas.RUNS_CPU_MAX));
@@ -112,7 +112,7 @@ class DataStoreQuotaGuardTest {
     }
 
     @Test
-    @DisplayName("montée de 1 à 3 avec 2 vCPU déjà en marche : l'écart (2 pairs, 4 vCPU) fait dépasser 4 ; 1 pair de plus passe")
+    @DisplayName("scale-up from 1 to 3 with 2 vCPU already running: the difference (2 peers, 4 vCPU) exceeds 4; 1 more peer passes")
     void scaleUpCountsTheDifference() {
         Mockito.when(this.quotas.findQuotaLimitsForTenantOrSkuOrDefault(any()))
                 .thenReturn(Flux.just(limit(Quotas.RUNS_CPU_MAX, 4), limit(Quotas.RUNS_MEMORY_MAX, 64)));
@@ -123,7 +123,7 @@ class DataStoreQuotaGuardTest {
     }
 
     @Test
-    @DisplayName("au-delà de runs.memory.max : refusé ; sans plafond de somme ou sans réplique demandée : admis sans verrou")
+    @DisplayName("above runs.memory.max: refused; with no sum cap or no requested replica: admitted without a lock")
     void memoryAndNothingToCount() {
         Mockito.when(this.quotas.findQuotaLimitsForTenantOrSkuOrDefault(any()))
                 .thenReturn(Flux.just(limit(Quotas.RUNS_CPU_MAX, 64), limit(Quotas.RUNS_MEMORY_MAX, 8)));

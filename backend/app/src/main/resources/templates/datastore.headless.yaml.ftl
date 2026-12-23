@@ -6,10 +6,11 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Le Service HEADLESS d'un magasin géré (ADR 0120) : le nom stable de chaque membre, `<pod>.<headless>.<namespace>.svc`,
-     par lequel les pairs se trouvent (Qdrant : `--uri` / `--bootstrap`). `publishNotReadyAddresses` : un membre qui
-     démarre doit être joignable AVANT d'être prêt, sinon aucun ne le devient (le quorum attend ses pairs). Tous les ports,
-     clients et pairs ; la NetworkPolicy décide qui joint quoi. Possédé par le StatefulSet. -->
+<#-- The HEADLESS Service of a managed data store (ADR 0120): the stable name of each member,
+     `<pod>.<headless>.<namespace>.svc`, by which peers find each other (Qdrant: `--uri` / `--bootstrap`).
+     `publishNotReadyAddresses`: a member that is starting must be reachable BEFORE being ready, otherwise
+     none becomes so (the quorum waits for its peers). All ports, client and peer; the NetworkPolicy
+     decides who reaches what. Owned by the StatefulSet. -->
 ---
 apiVersion: v1
 kind: Service

@@ -19,24 +19,31 @@ import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * Le pic des vCPU ALLOUÉS sur une fenêtre, tous locataires confondus (ADR 0089, page « Abonnement »). Calcul pur, testé
- * par {@code VcpuPeakTest}.
+ * The peak of ALLOCATED vCPUs over a window, all tenants together (ADR 0089, "Subscription" page). Pure
+ * computation,
+ * tested by {@code VcpuPeakTest}.
  *
- * <h2>Source : les usages {@code INSTANCE}</h2>
- * <p>Chaque ligne dit qu'un type d'instance a été réservé {@code quantity ÷ instances} minutes, {@code instances} fois,
- * jusqu'à sa date ({@code RunUsage} : du démarrage effectif à la fin du run ; {@code UsagePeriods} : la période d'un
- * espace ou d'un endpoint, close à l'arrêt et à chaque changement de mois). Elle devient un intervalle
- * {@code [date − durée, date]} de {@code vCPU du type × instances} ; le pic est le maximum de la somme des intervalles
- * ouverts (balayage, une fin passe avant un début au même instant), borné à la fenêtre.</p>
+ * <h2>Source: {@code INSTANCE} usage</h2>
+ * <p>Each line says that an instance type was reserved for {@code quantity ÷ instances} minutes, {@code
+ * instances}
+ * times, up to its date ({@code RunUsage}: from the actual start to the end of the run; {@code UsagePeriods}:
+ * the period
+ * of a workspace or an endpoint, closed at shutdown and at each month change). It becomes an interval
+ * {@code [date − duration, date]} of {@code vCPU of the type × instances}; the peak is the maximum of the sum of
+ * the
+ * open intervals (sweep, an end goes before a start at the same instant), bounded to the window.</p>
  *
- * <p>Pourquoi pas le relevé des pods (ADR 0053) : il mesure ce que les pods CONSOMMENT, pas ce qu'ils réservent — or
- * l'abonnement porte sur l'alloué (décision 2). Pourquoi pas le ResourceQuota : il ne connaît que l'instant présent. Il
- * complète le calcul pour ce que les usages ne disent pas encore (voir {@code SubscriptionUsageManager}).</p>
+ * <p>Why not the pod readings (ADR 0053): they measure what pods CONSUME, not what they reserve — and
+ * the subscription is about what is allocated (decision 2). Why not the ResourceQuota: it only knows the present
+ * instant. It completes the computation for what usage does not say yet (see {@code
+ * SubscriptionUsageManager}).</p>
  *
- * <p>Limites : une charge en cours n'a pas encore de ligne (un run l'écrit à sa fin, un espace à son arrêt ou au
- * changement de mois) ; les pods en attente (Pending, tirage d'image) ne sont pas comptés, le quota les compte ; un
- * usage ne dit pas sur quelle infrastructure il a tourné (un run sur un autre cluster du client est compté) ; un type
- * d'instance retiré du catalogue n'a plus de taille (rendu à part, jamais estimé).</p>
+ * <p>Limits: a running workload has no line yet (a run writes it when it ends, a workspace when it stops or at
+ * the
+ * month change); waiting pods (Pending, image pull) are not counted, the quota counts them; a usage line does
+ * not say
+ * on which infrastructure it ran (a run on another cluster of the customer is counted); an instance type
+ * removed from the catalog no longer has a size (returned separately, never estimated).</p>
  */
 final class VcpuPeak {
 
@@ -44,8 +51,8 @@ final class VcpuPeak {
     }
 
     /**
-     * @param vcpus le pic ; 0 si rien n'a été alloué dans la fenêtre ; {@code null} si des usages existent mais qu'aucun
-     *              n'a de taille connue (inconnu, pas zéro)
+     * @param vcpus the peak; 0 if nothing was allocated in the window; {@code null} if there is usage but none of it
+     *              has a known size (unknown, not zero)
      */
     record Result(Double vcpus, Instant at, List<String> unsizedInstanceTypes) {
     }
@@ -78,7 +85,7 @@ final class VcpuPeak {
             edges.add(new Edge(clippedStart, vcpus));
             edges.add(new Edge(clippedEnd, -vcpus));
         }
-        // Au même instant, les fins avant les débuts : deux charges qui se succèdent ne se cumulent pas.
+        // At the same instant, ends before starts: two workloads that follow each other do not add up.
         edges.sort(Comparator.comparing(Edge::at).thenComparingDouble(Edge::delta));
         double current = 0;
         double peak = 0;

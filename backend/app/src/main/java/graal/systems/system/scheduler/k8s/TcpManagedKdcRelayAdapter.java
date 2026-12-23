@@ -39,14 +39,14 @@ import java.util.concurrent.TimeUnit;
  * {@code max-concurrent} exchanges in flight on the replica and {@value #MAX_PER_KDC} towards one KDC (beyond: 503
  * {@code KERBEROS_KDC_PROXY_BUSY}, nothing sent).
  * <p>
- * ONE new try (ADR 0114, « Précision du 2026-11-26 — un 502 du relais KKDCP pendant un rollout ») when an attempt fails at the
+ * ONE new try (ADR 0114, "Clarification of 2026-11-26: a 502 from the KKDCP relay during a rollout") when an attempt fails at the
  * transport BEFORE the first octet of a reply — connection refused or reset, the KDC hanging up — and at least
  * {@value #RETRY_MIN_BUDGET_MS} ms of the whole {@code timeout} remain, after {@value #RETRY_PAUSE_MS} ms: a new connection to
  * the Service, which the cluster may route to another pod. A rollout of the KDC (a new list of principals, {@code sso_users})
  * stops the old pod while its endpoint leaves the Service — a connection opened in that window reaches a pod that is
  * going away (502 {@code KERBEROS_KDC_UNREACHABLE} seen once on dev, 2026-11-26, `kg2f-dev.sh`). Never after a reply has
  * started (an answered request is never replayed), nor on a malformed reply (the KDC answered), nor after a CONNECT
- * timeout (revue du relais, 2026-11-27: nothing answers at that address, a second {@code connect-timeout} would only hold
+ * timeout (relay review, 2026-11-27: nothing answers at that address, a second {@code connect-timeout} would only hold
  * the thread and the places longer). The message reaches the relay only as an AS-REQ or a TGS-REQ
  * ({@link KdcProxyMessage#decode}: krb5kdc hangs up on anything else, which would otherwise buy a new try at will).
  * <p>
@@ -64,7 +64,7 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class TcpManagedKdcRelayAdapter implements ManagedKdcRelayAdapter {
 
-    /** At most this many exchanges in flight towards ONE KDC (revue KG2c n° 2 : un KDC muet ne prend pas toutes les places). */
+    /** At most this many exchanges in flight towards ONE KDC (KG2c review no. 2: a silent KDC cannot take all slots). */
     static final int MAX_PER_KDC = 8;
     /** At most this many attempts per exchange: the first, then ONE new try (refused, reset or hung up before any reply octet). */
     static final int MAX_ATTEMPTS = 2;
@@ -86,7 +86,7 @@ public class TcpManagedKdcRelayAdapter implements ManagedKdcRelayAdapter {
                                      @Value("${graal.kerberos.kdcproxy.timeout:PT10S}") Duration timeout,
                                      @Value("${graal.kerberos.kdcproxy.max-concurrent:64}") int maxConcurrent) {
         if (connectTimeout.isNegative() || connectTimeout.isZero() || timeout.isNegative() || timeout.isZero() || maxConcurrent <= 0) {
-            throw new IllegalArgumentException("graal.kerberos.kdcproxy : connect-timeout, timeout et max-concurrent doivent être positifs");
+            throw new IllegalArgumentException("graal.kerberos.kdcproxy: connect-timeout, timeout and max-concurrent must be positive");
         }
         this.connectTimeout = connectTimeout;
         this.timeout = timeout;
@@ -94,7 +94,7 @@ public class TcpManagedKdcRelayAdapter implements ManagedKdcRelayAdapter {
     }
 
     /**
-     * The places are taken and given back INSIDE the blocking call (revue KG2c n° 1) : a request cancelled while its thread
+     * The places are taken and given back INSIDE the blocking call (review KG2c n° 1) : a request cancelled while its thread
      * is still blocked in a read keeps its place until the read ends — the places bound the threads, not the requests.
      */
     @Override
@@ -104,11 +104,11 @@ public class TcpManagedKdcRelayAdapter implements ManagedKdcRelayAdapter {
             return Blocking.call(() -> {
                 Semaphore kdc = this.perKdc.computeIfAbsent(host + ":" + port, k -> new Semaphore(MAX_PER_KDC));
                 if (!this.inFlight.tryAcquire()) {
-                    throw busy(host, "plafond de la réplique");
+                    throw busy(host, "replica cap");
                 }
                 try {
                     if (!kdc.tryAcquire()) {
-                        throw busy(host, "plafond du KDC");
+                        throw busy(host, "KDC limit");
                     }
                     try {
                         return exchangeNow(host, port, framedRequest);
@@ -123,7 +123,7 @@ public class TcpManagedKdcRelayAdapter implements ManagedKdcRelayAdapter {
     }
 
     private InternalException busy(String host, String which) {
-        warnOnce(host, "relais KKDCP : requête vers " + host + " refusée (" + which + " d'échanges en vol)");
+        warnOnce(host, "KKDCP relay: request to " + host + " refused (" + which + " of in-flight exchanges)");
         return new ServiceUnavailableException(StandardErrorCodes.KERBEROS_KDC_PROXY_BUSY.getError(), 1);
     }
 
@@ -150,17 +150,17 @@ public class TcpManagedKdcRelayAdapter implements ManagedKdcRelayAdapter {
             } catch (InternalException e) {
                 throw e;
             } catch (java.net.UnknownHostException e) {
-                throw unreachable(host, "nom inconnu");
+                throw unreachable(host, "unknown name");
             } catch (IOException e) {
                 long left = (deadline - System.nanoTime()) / 1_000_000L;
                 boolean connectTimedOut = e instanceof SocketTimeoutException && !progress.connected;
                 if (attempt < MAX_ATTEMPTS && !progress.replied && !connectTimedOut && left >= RETRY_MIN_BUDGET_MS) {
-                    log.debug("relais KKDCP : {} vers {} avant toute réponse, nouvel essai", e.getClass().getSimpleName(), host);
+                    log.debug("KKDCP relay: {} to {} before any response, retrying", e.getClass().getSimpleName(), host);
                     pause(Math.min(RETRY_PAUSE_MS, left - RETRY_MIN_BUDGET_MS / 2));
                     continue;
                 }
-                String why = e instanceof SocketTimeoutException ? "délai dépassé" : e.getClass().getSimpleName();
-                throw unreachable(host, attempt > 1 ? why + ", après un nouvel essai" : why);
+                String why = e instanceof SocketTimeoutException ? "timeout exceeded" : e.getClass().getSimpleName();
+                throw unreachable(host, attempt > 1 ? why + ", after a retry" : why);
             } catch (RuntimeException e) {
                 throw unreachable(host, e.getClass().getSimpleName());
             }
@@ -184,7 +184,7 @@ public class TcpManagedKdcRelayAdapter implements ManagedKdcRelayAdapter {
             TimeUnit.MILLISECONDS.sleep(millis);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("relais KKDCP interrompu", e);
+            throw new IllegalStateException("KKDCP relay interrupted", e);
         }
     }
 
@@ -203,11 +203,11 @@ public class TcpManagedKdcRelayAdapter implements ManagedKdcRelayAdapter {
             InputStream in = socket.getInputStream();
             byte[] prefix = readFully(socket, in, 4, deadline, progress);
             if ((prefix[0] & 0x80) != 0) {
-                throw unreachable(host, "longueur TCP à bit réservé");
+                throw unreachable(host, "TCP length with the reserved bit set");
             }
             long length = KdcProxyMessage.tcpLength(prefix);
             if (length <= 0 || length > KdcProxyMessage.MAX_REPLY - 4L) {
-                throw unreachable(host, "réponse de " + length + " octets");
+                throw unreachable(host, "response of " + length + " bytes");
             }
             byte[] body = readFully(socket, in, (int) length, deadline, progress);
             byte[] framed = new byte[body.length + 4];
@@ -239,7 +239,7 @@ public class TcpManagedKdcRelayAdapter implements ManagedKdcRelayAdapter {
     }
 
     private InternalException unreachable(String host, String why) {
-        warnOnce(host, "relais KKDCP : le KDC " + host + " n'a pas répondu (" + why + ")");
+        warnOnce(host, "KKDCP relay: KDC " + host + " did not answer (" + why + ")");
         return StandardErrorCodes.KERBEROS_KDC_UNREACHABLE.badGateway();
     }
 }

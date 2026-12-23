@@ -23,30 +23,30 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Ce que le run NOMME dans le stockage du locataire ([ADR 0101]), à la place des clés permanentes qui ouvraient tout :
+ * What the run NAMES in the tenant's storage ([ADR 0101]), instead of the permanent keys that opened everything:
  * <ul>
- *   <li><strong>bibliothèques fichier</strong> ({@code prepare-s3}) : chaque objet {@code <bucket des bibliothèques>/<clé>}
- *       en LECTURE, et lui seul (plus de {@code aws s3 ls} du bucket entier) ;</li>
- *   <li><strong>job hadoop sur un datalake S3</strong> ({@code fetch-job-xml}) : le préfixe de staging
- *       {@code tmp/hadoop-yarn/staging/<utilisateur>/.staging/<jobId>/} en LECTURE (liste comprise).</li>
+ *   <li><strong>file libraries</strong> ({@code prepare-s3}): each object {@code <libraries bucket>/<key>}
+ *       for READ, and only it (no more {@code aws s3 ls} of the whole bucket);</li>
+ *   <li><strong>hadoop job on an S3 datalake</strong> ({@code fetch-job-xml}): the staging prefix
+ *       {@code tmp/hadoop-yarn/staging/<user>/.staging/<jobId>/} for READ (listing included).</li>
  * </ul>
- * <p>Les deux ensemble font UNE portée, donc un seul appel STS. Vide : le run n'a pas besoin du stockage du
- * locataire. Hors de ces deux familles (clés d'un BUCKET nommé par un DAG low-code, un {@code s3a://}, une sortie
- * SAS) : inchangé, voir l'ADR (§ « Ce qui n'est pas couvert »).</p>
+ * <p>Both together make ONE scope, so a single STS call. Empty: the run does not need the tenant's
+ * storage. Outside these two families (keys of a BUCKET named by a low-code DAG, an {@code s3a://}, a SAS
+ * output): unchanged, see the ADR (§ "What is not covered").</p>
  */
 final class RunStorageScopes {
 
     static final String HADOOP_STAGING = "tmp/hadoop-yarn/staging/%s/.staging/%s/";
 
-    /** Utilisateur hadoop (nom POSIX de YARN), revue sécurité du 2026-11-01. */
+    /** Hadoop user (YARN POSIX name), security review of 2026-11-01. */
     static final Pattern HADOOP_USER = Pattern.compile("^[a-z_][a-z0-9_-]{0,31}$");
-    /** Identifiant de job MapReduce ({@code job_<horodatage>_<rang>}), chiffres ASCII seulement. */
+    /** MapReduce job ID ({@code job_<timestamp>_<rank>}), ASCII digits only. */
     static final Pattern HADOOP_JOB_ID = Pattern.compile("^job_[0-9]{1,20}_[0-9]{1,10}$");
 
     private RunStorageScopes() {
     }
 
-    /** Vrai si le run recevrait une clé PERMANENTE du stockage du locataire (ce que STS remplace). Ne lève jamais. */
+    /** True if the run would receive a PERMANENT key of the tenant's storage (what STS replaces). Never throws. */
     static boolean needsTenantStorage(Tenant tenant, Job job, List<ResolvedLibrary> libraries) {
         Map<String, Object> m = tenant == null || tenant.getMetadata() == null ? Map.of() : tenant.getMetadata().any();
         boolean fileLibraries = libraries != null && "s3".equals(String.valueOf(m.get("libraries-blob-storage-type")))
@@ -68,9 +68,9 @@ final class RunStorageScopes {
         if (libraries != null && "s3".equals(String.valueOf(m.get("libraries-blob-storage-type")))) {
             for (ResolvedLibrary l : libraries) {
                 if (l.getLibrary() instanceof FileLibrary file) {
-                    // La clé CONFIRMÉE par le stockage (métadonnées lues dans le bucket des bibliothèques du
-                    // locataire à la résolution), jamais la chaîne du job ; et elle doit être celle que le job nomme
-                    // (c'est elle que prepare-s3 téléchargera).
+                    // The key CONFIRMED by storage (metadata read in the tenant's libraries bucket
+                    // at resolution), never the job's string; and it must be the one the job names
+                    // (it is the one prepare-s3 will download).
                     String key = l.getStorageKey();
                     if (key == null || !key.equals(file.getKey())) {
                         throw new IllegalArgumentException("a file library was not resolved by the library storage");
@@ -84,9 +84,9 @@ final class RunStorageScopes {
     }
 
     /**
-     * L'utilisateur de staging hadoop de CE job (ADR 0101, § portées) : {@code graal-} + 26 hexadécimaux de
-     * SHA-256({@code locataire:job}), 32 caractères, forme {@link #HADOOP_USER}. Déterministe et propre au job :
-     * le client Hadoop du job le déclare ({@code HADOOP_USER_NAME}, métadonnée {@code hadoop-user}).
+     * The hadoop staging user of THIS job (ADR 0101, § scopes): {@code graal-} + 26 hex digits of
+     * SHA-256({@code tenant:job}), 32 characters, {@link #HADOOP_USER} form. Deterministic and specific to the job:
+     * the job's Hadoop client declares it ({@code HADOOP_USER_NAME}, {@code hadoop-user} metadata).
      */
     static String stagingUser(Tenant tenant, Job job) {
         if (tenant == null || tenant.getId() == null || job == null || job.getId() == null || job.getId().isBlank()) {
@@ -105,15 +105,15 @@ final class RunStorageScopes {
         String bucket = TenantStorage.require(tenant.getMetadata(), "datalake-blob-storage-bucket");
         Object declared = job.getMetadata() == null ? null : job.getMetadata().any().get("hadoop-user");
         String jobId = job.getOptions() instanceof graal.systems.system.HadoopOptions h ? h.getJobId() : null;
-        // Revue du 2026-11-01 (3b) : l'utilisateur de staging est CALCULÉ par graal à partir du job, jamais pris de
-        // l'auteur. Un auteur du même locataire ne peut donc pas nommer le répertoire d'un autre job. S'il déclare
-        // un `hadoop-user`, ce doit être celui-là (sinon refus nommé, sans appel STS).
+        // Review of 2026-11-01 (3b): the staging user is COMPUTED by graal from the job, never taken from
+        // the author. An author of the same tenant therefore cannot name another job's directory. If they declare
+        // a `hadoop-user`, it must be that one (otherwise explicit refusal, without an STS call).
         String u = stagingUser(tenant, job);
         if (declared != null && !(declared instanceof String d && (d.isEmpty() || d.equals(u)))) {
             throw new IllegalArgumentException("hadoop-user must be the staging user graal derives for this job: " + u);
         }
-        // L'identifiant de job reste celui du client Hadoop (graal ne l'émet pas) mais n'ouvre que SOUS le
-        // répertoire de CE job : forme fermée, sinon refus nommé (jamais la valeur reçue).
+        // The job ID remains that of the Hadoop client (graal does not issue it) but only opens UNDER the
+        // directory of THIS job: closed form, otherwise explicit refusal (never the value received).
         if (jobId == null || !HADOOP_JOB_ID.matcher(jobId).matches()) {
             throw new IllegalArgumentException("the hadoop job id must match " + HADOOP_JOB_ID.pattern());
         }

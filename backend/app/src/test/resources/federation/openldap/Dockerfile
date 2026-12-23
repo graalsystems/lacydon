@@ -1,7 +1,7 @@
-# Annuaire OpenLDAP de TEST (F8.8, 2026-10-10) : prouve la fédération LDAP de graal contre un vrai
-# slapd, sans image tierce (alpine du poste + paquets OpenLDAP d'Alpine, licence OpenLDAP Public
-# License). Aucun mot de passe dans l'image : l'entrypoint les reçoit par l'environnement
-# (LDAP_ADMIN_PASSWORD, LDAP_USER_PASSWORD), tirés au hasard par le test.
+# TEST OpenLDAP directory (F8.8, 2026-10-10): proves graal's LDAP federation against a real
+# slapd, without a third-party image (the workstation's alpine + Alpine's OpenLDAP packages, OpenLDAP Public
+# License). No password in the image: the entrypoint receives them through the environment
+# (LDAP_ADMIN_PASSWORD, LDAP_USER_PASSWORD), drawn at random by the test.
 FROM alpine:3.21
 RUN apk add --no-cache openldap openldap-back-mdb openldap-clients openldap-passwd-pbkdf2 \
     && mkdir -p /run/openldap /var/lib/openldap/openldap-data \

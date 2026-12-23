@@ -29,34 +29,34 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * L'accès S3A automatique des runs Hadoop ({@code apachehadoop}, {@code apachemapreduce}) et de la façade Sqoop
- * ({@code apachesqoop}, Spark JDBC) : un chemin {@code s3a://<bucket>/…} écrit dans les paramètres du job ou du
- * run, dans les propriétés ({@code -D}) ou dans la ligne Sqoop désigne LE bucket du run — comme le connecteur S3
- * d'un DAG low-code désigne le sien.
+ * The automatic S3A access of Hadoop runs ({@code apachehadoop}, {@code apachemapreduce}) and of the Sqoop
+ * facade ({@code apachesqoop}, Spark JDBC): an {@code s3a://<bucket>/…} path written in the parameters of the
+ * job or the run, in the properties ({@code -D}) or in the Sqoop line designates THE run's bucket — as the S3
+ * connector of a low-code DAG designates its own.
  *
- * <h2>Les mêmes règles que le low-code</h2>
- * <p>Le bucket nommé n'est remis que par {@link LowCodeS3Credentials#resolveNamed} : il porte le label
- * {@code graal.systems/project} = le projet du job, et l'<strong>identité du job</strong> (jamais le lanceur) a
- * {@code /bucket/read} ET {@code /bucket/edit} sur lui — un programme MapReduce lit et écrit, et rien ne dit
- * lesquels de ses chemins sont des entrées. Un seul bucket par run (noms de variables fixes) ; deux buckets ou un
- * refus : 400 {@code LOWCODE_S3_BUCKET}. Pas d'identité : le même 400, à la création du run plutôt qu'un
- * {@code AccessDenied} au milieu du job.</p>
+ * <h2>The same rules as low-code</h2>
+ * <p>The named bucket is only handed over by {@link LowCodeS3Credentials#resolveNamed}: it carries the label
+ * {@code graal.systems/project} = the job's project, and the <strong>job's identity</strong> (never the
+ * launcher) has {@code /bucket/read} AND {@code /bucket/edit} on it — a MapReduce program reads and writes,
+ * and nothing says which of its paths are inputs. A single bucket per run (fixed variable names); two buckets
+ * or a refusal: 400 {@code LOWCODE_S3_BUCKET}. No identity: the same 400, at run creation rather than an
+ * {@code AccessDenied} in the middle of the job.</p>
  *
- * <h2>Où vont les clés</h2>
- * <p>Dans le Secret du run ({@code LOWCODE_S3_*}, ADR 0025), lues par {@code secretKeyRef} dans
- * {@code AWS_ACCESS_KEY_ID}/{@code AWS_SECRET_ACCESS_KEY} du conteneur principal ({@code job.yaml.ftl}) — jamais
- * dans la spec, jamais dans une ConfigMap. La configuration S3A ({@link #properties}) ne porte que l'endpoint, la
- * région, le style de chemin et le FOURNISSEUR d'identifiants : celui de l'environnement.</p>
+ * <h2>Where the keys go</h2>
+ * <p>In the run's Secret ({@code LOWCODE_S3_*}, ADR 0025), read through {@code secretKeyRef} into
+ * {@code AWS_ACCESS_KEY_ID}/{@code AWS_SECRET_ACCESS_KEY} of the main container ({@code job.yaml.ftl}) — never
+ * in the spec, never in a ConfigMap. The S3A configuration ({@link #properties}) only carries the endpoint, the
+ * region, the path style and the credentials PROVIDER: the environment one.</p>
  */
 final class HadoopS3Access {
 
-    /** Le modèle des gabarits : les propriétés {@code fs.s3a.*} du run ({@code hadoop.env.sh.ftl}, {@code sqoop.run.sh.ftl}). */
+    /** The template model: the {@code fs.s3a.*} properties of the run ({@code hadoop.env.sh.ftl}, {@code sqoop.run.sh.ftl}). */
     static final String MODEL = "hadoopS3";
     static final String DEFAULT_REGION = "us-east-1";
-    /** Le fournisseur du SDK AWS v2 qui lit {@code AWS_ACCESS_KEY_ID}/{@code AWS_SECRET_ACCESS_KEY} (Hadoop 3.4). */
+    /** The AWS SDK v2 provider that reads {@code AWS_ACCESS_KEY_ID}/{@code AWS_SECRET_ACCESS_KEY} (Hadoop 3.4). */
     static final String ENV_CREDENTIALS_PROVIDER = "software.amazon.awssdk.auth.credentials.EnvironmentVariableCredentialsProvider";
 
-    /** Un chemin S3A : le nom du bucket est l'hôte (règles de nommage S3, minuscules). */
+    /** An S3A path: the bucket name is the host (S3 naming rules, lowercase). */
     private static final Pattern S3A = Pattern.compile("s3a://([^/\\s,;'\"`]*)");
     private static final Pattern BUCKET_NAME = Pattern.compile("[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]");
     private static final Pattern REGION = Pattern.compile("[a-z0-9-]{1,32}");
@@ -64,16 +64,16 @@ final class HadoopS3Access {
     private HadoopS3Access() {
     }
 
-    /** Vrai pour les types dont le programme lit ou écrit en {@code s3a://} dans le pod du run. */
+    /** True for the types whose program reads or writes {@code s3a://} in the run's pod. */
     static boolean applies(Options options) {
         return options instanceof ApacheHadoopOptions || options instanceof MapReduceOptions || options instanceof SqoopOptions
                 || options instanceof graal.systems.system.HdfsCopyOptions || options instanceof graal.systems.system.CompareOptions;
     }
 
     /**
-     * Les buckets nommés en {@code s3a://} par le job et son run : paramètres du job, du run, valeurs des propriétés
-     * (types Hadoop), ligne Sqoop. Un nom qui n'est pas un nom de bucket S3 est refusé (400) plutôt qu'ignoré : il
-     * donnerait un run sans clés, qui échouerait plus loin et moins clairement.
+     * The buckets named in {@code s3a://} by the job and its run: parameters of the job, of the run, property values
+     * (Hadoop types), Sqoop line. A name that is not an S3 bucket name is refused (400) rather than ignored: it
+     * would give a run without keys, which would fail later and less clearly.
      */
     static Set<String> buckets(Job job, JobRun run) {
         List<String> texts = new ArrayList<>();
@@ -90,11 +90,11 @@ final class HadoopS3Access {
             texts.add(sqoop.getCommand());
         }
         if (job.getOptions() instanceof graal.systems.system.HdfsCopyOptions copy && copy.getTarget() != null) {
-            // hdfs-copy (ADR 0105, H3) : la cible est le bucket du run.
+            // hdfs-copy (ADR 0105, H3): the target is the run's bucket.
             texts.add(copy.getTarget());
         }
         if (job.getOptions() instanceof graal.systems.system.CompareOptions compare) {
-            // compare (ADR 0105, H8) : un côté parquet:/orc:s3a://<bucket> est le bucket du run (Compare l'a validé).
+            // compare (ADR 0105, H8): a parquet:/orc:s3a://<bucket> side is the run's bucket (Compare validated it).
             for (String side : new String[]{compare.getLeft(), compare.getRight()}) {
                 String bucket = graal.systems.system.Compare.bucket(side);
                 if (bucket != null) {
@@ -112,7 +112,7 @@ final class HadoopS3Access {
                 String name = m.group(1);
                 if (!BUCKET_NAME.matcher(name).matches()) {
                     throw StandardErrorCodes.LOWCODE_S3_BUCKET.wrapAsException(
-                            "s3a://" + StringUtils.abbreviate(name, 70) + " : not a S3 bucket name (lower case, 3 to 63 characters)");
+                            "s3a://" + StringUtils.abbreviate(name, 70) + ": not a S3 bucket name (lower case, 3 to 63 characters)");
                 }
                 names.add(name);
             }
@@ -121,11 +121,12 @@ final class HadoopS3Access {
     }
 
     /**
-     * Les propriétés S3A du run, sans aucun identifiant : endpoint du bucket (vide = AWS), style de chemin (défaut :
-     * oui, RGW et SeaweedFS), région (défaut {@value #DEFAULT_REGION}, signature v4 d'un S3 compatible), fournisseur
-     * d'identifiants de l'environnement, et les réglages du rejeu local du pont YARN ({@code LocalReplay}, mesurés
-     * sur Hadoop 3.4.3 : flux classique, pas d'audit). Ces valeurs sont écrites dans un {@code core-site.xml} et
-     * dans des options de spark-submit : l'endpoint et la région sont VALIDÉS ici (400 sinon), jamais échappés plus loin.
+     * The S3A properties of the run, without any credentials: the bucket's endpoint (empty = AWS), path style
+     * (default: yes, RGW and SeaweedFS), region (default {@value #DEFAULT_REGION}, v4 signature of an
+     * S3-compatible store), the environment credentials provider, and the settings of the local replay of the
+     * YARN bridge ({@code LocalReplay}, measured on Hadoop 3.4.3: classic stream, no audit). These values are
+     * written into a {@code core-site.xml} and into spark-submit options: the endpoint and region are VALIDATED
+     * here (400 otherwise), never escaped further on.
      */
     static Map<String, String> properties(LowCodeS3Credentials.Resolved s3) {
         Map<String, String> p = new LinkedHashMap<>();
@@ -151,7 +152,7 @@ final class HadoopS3Access {
         return p;
     }
 
-    /** Une URL http(s) sans identifiants, sans blanc ni caractère que XML ou un shell interpréterait. */
+    /** An http(s) URL without credentials, without blanks or any character that XML or a shell would interpret. */
     static boolean validEndpoint(String endpoint) {
         if (!endpoint.matches("https?://[A-Za-z0-9.\\-\\[\\]:/_%]+") || LowCodeS3Credentials.hasUserInfo(endpoint)) {
             return false;

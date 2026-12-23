@@ -77,7 +77,7 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
                 })
                 .flatMapMany(e -> Flux.fromIterable(e))
                 .subscribeOn(Schedulers.boundedElastic())
-                // un compte ou un realm que Keycloak ne connaît plus : pas de connexion à montrer, pas un 500
+                // an account or a realm that Keycloak no longer knows: no login to show, not a 500
                 .onErrorResume(KeycloakRemoteApplicationRegistryAdapter::isNotFound, e -> Flux.empty());
     }
 
@@ -98,7 +98,7 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
                 })
                 .flatMapMany(e -> Flux.fromIterable(e))
                 .subscribeOn(Schedulers.boundedElastic())
-                // un compte ou un realm que Keycloak ne connaît plus : pas de connexion à montrer, pas un 500
+                // an account or a realm that Keycloak no longer knows: no login to show, not a 500
                 .onErrorResume(KeycloakRemoteApplicationRegistryAdapter::isNotFound, e -> Flux.empty());
     }
 
@@ -156,9 +156,9 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
                     if (!StringUtils.isEmpty(user.getRemoteUserId())) {
                         try (Response response = this.keycloakAdminClient.realms().realm(tenant.getRealm()).users().delete(user.getRemoteUserId())) {
                             if (response.getStatus() == 404) {
-                                // Déjà absent de Keycloak : l'objectif est atteint (2026-10-05, même règle que les
-                                // applications). Avant, l'utilisateur ne se supprimait plus JAMAIS.
-                                log.warn("Utilisateur {} absent de Keycloak ({}/{}) : déjà supprimé, la suppression continue",
+                                // Already absent from Keycloak: the goal is reached (2026-10-05, same rule as
+                                // applications). Before, the user could NEVER be deleted again.
+                                log.warn("User {} missing from Keycloak ({}/{}): already deleted, deletion continues",
                                         user.getUsername(), tenant.getName(), tenant.getId());
                                 return true;
                             }
@@ -174,7 +174,7 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
                         if (users != null && users.size() == 1) {
                             this.keycloakAdminClient.realms().realm(tenant.getRealm()).users().delete(users.get(0).getId());
                         } else if (users == null || users.size() == 0) {
-                            log.warn("Utilisateur {}/{} absent de Keycloak ({}/{}) : déjà supprimé, la suppression continue",
+                            log.warn("User {}/{} missing from Keycloak ({}/{}): already deleted, deletion continues",
                                     user.getId(), user.getUsername(), tenant.getName(), tenant.getId());
                         } else if (users != null && users.size() > 0) {
                             log.warn("Can not delete user {}/{} on {}/{}, multiple users found", user.getId(), user.getUsername(), tenant.getName(), tenant.getId());
@@ -184,10 +184,10 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
                     return true;
                 })
                 .subscribeOn(Schedulers.boundedElastic())
-                // Un 404 de l'administration Keycloak, nu ou enveloppé par resteasy : déjà absent, l'objectif est
-                // atteint (2026-10-05, même règle que les applications) — sinon la ressource ne se supprime plus jamais.
+                // A 404 from the Keycloak administration, bare or wrapped by resteasy: already absent, the goal is
+                // reached (2026-10-05, same rule as applications) — otherwise the resource can never be deleted.
                 .onErrorResume(KeycloakRemoteApplicationRegistryAdapter::isNotFound, e -> {
-                    log.warn("Utilisateur {} absent(e) de Keycloak ({}/{}) : déjà supprimé(e), la suppression continue",
+                    log.warn("User {} missing from Keycloak ({}/{}): already deleted, deletion continues",
                             user.getUsername(), tenant.getName(), tenant.getId());
                     return Mono.just(true);
                 })
@@ -200,10 +200,10 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
                 .fromCallable(() -> {
                     log.debug("Update user {} on {}/{},", user.getUsername(), tenant.getName(), tenant.getId());
                     UserRepresentation representation = mapToUserRepresentation(tenant, user);
-                    // Une mise à jour du profil ne touche pas à l'état du compte (ADR 0121) : Keycloak ne change
-                    // `enabled` que s'il est posé. Avant, chaque mise à jour RÉACTIVAIT le compte — une personne
-                    // désactivée par l'annuaire (SCIM `active: false`) se serait reconnectée après une retouche de
-                    // sa fiche dans graal.
+                    // A profile update does not touch the state of the account (ADR 0121): Keycloak only changes
+                    // `enabled` if it is set. Before, every update REACTIVATED the account — a person
+                    // disabled by the directory (SCIM `active: false`) would have logged back in after a touch-up of
+                    // their record in graal.
                     representation.setEnabled(null);
                     this.keycloakAdminClient.realms()
                             .realm(tenant.getRealm())
@@ -213,8 +213,8 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
                     return user;
                 })
                 .subscribeOn(Schedulers.boundedElastic())
-                // Un compte que Keycloak ne connaît plus (supprimé à côté) : erreur nommée, pas un 500 anonyme
-                // (2026-10-29, NoServerErrorOnWritesTest, dès que la ligne locale s'écrit sans prénom).
+                // An account that Keycloak no longer knows (deleted on the side): explicit error, not an anonymous 500
+                // (2026-10-29, NoServerErrorOnWritesTest, as soon as the local row is written without a first name).
                 .onErrorMap(KeycloakRemoteApplicationRegistryAdapter::isNotFound,
                         e -> StandardErrorCodes.EXTERNAL_USER_NOT_FOUND.wrapAsException(user.getRemoteUserId()));
     }
@@ -257,16 +257,16 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
         userRepresentation.setEmail(user.getEmail());
         userRepresentation.setEnabled(true);
         userRepresentation.setUsername(user.getUsername());
-        // Aucun mot de passe ici : une mise à jour n'en porte jamais (il se change par `updatePassword`), et
-        // Keycloak 26 prend un `credential` SANS valeur pour un hash importé — NPE sur `getHashIterations`,
-        // 500 (mesuré le 2026-10-29).
+        // No password here: an update never carries one (it is changed through `updatePassword`), and
+        // Keycloak 26 takes a `credential` WITHOUT a value for an imported hash — NPE on `getHashIterations`,
+        // 500 (measured on 2026-10-29).
         return userRepresentation;
     }
 
     /**
-     * À la création, le mot de passe s'il y en a un : il est facultatif au contrat (compte fédéré, mot de passe
-     * posé plus tard). Avant, un `credential` sans valeur partait toujours, et `POST /users` sans mot de passe
-     * rendait `USER_CREATION_FAILED`.
+     * At creation, the password if there is one: it is optional in the contract (federated account, password
+     * set later). Before, a `credential` without a value was always sent, and `POST /users` without a password
+     * returned `USER_CREATION_FAILED`.
      */
     private static UserRepresentation withPassword(UserRepresentation userRepresentation, User user) {
         if (StringUtils.isNotBlank(user.getPassword())) {
@@ -280,7 +280,7 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
     }
 
 
-    // --- ADR 0121 : provisionnement SCIM ------------------------------------------------------------------------
+    // --- ADR 0121 : provisioning SCIM ------------------------------------------------------------------------
 
     @Override
     public Mono<User> findUserByUsernameOrEmail(Tenant tenant, String username, String email) {
@@ -299,8 +299,8 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
                                 .forEach(u -> found.put(u.getId(), u));
                     }
                     if (found.size() > 1) {
-                        // Deux comptes distincts portent ce nom et cette adresse : adopter l'un serait un pari.
-                        log.warn("Plusieurs comptes du realm {} pour {} / {} : aucune adoption", tenant.getRealm(), username, email);
+                        // Two distinct accounts carry this name and this address: adopting one would be a gamble.
+                        log.warn("Several accounts in realm {} for {} / {}: no adoption", tenant.getRealm(), username, email);
                         return null;
                     }
                     return found.values().stream().findFirst().map(KeycloakRemoteUserRegistryAdapter::toUser).orElse(null);
@@ -313,7 +313,7 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
         return Mono
                 .fromCallable(() -> {
                     UserRepresentation representation = mapToUserRepresentation(tenant, user);
-                    // Sans mot de passe (aucun `credential`) : le compte ne s'ouvre QUE par un fournisseur lié.
+                    // Without a password (no `credential`): the account is ONLY opened through a linked provider.
                     representation.setEnabled(enabled);
                     representation.setEmailVerified(StringUtils.isNotBlank(user.getEmail()));
                     try (Response response = this.keycloakAdminClient.realms().realm(tenant.getRealm()).users().create(representation)) {
@@ -361,9 +361,9 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
     public Mono<Void> linkFederatedIdentity(Tenant tenant, String remoteUserId, FederatedIdentityLink link) {
         return Mono
                 .fromRunnable(() -> {
-                    // L'API d'administration de Keycloak (26.7, mesuré par KeycloakScimProvisioningLiveTest) ne refuse PAS
-                    // de lier une identité déjà liée à un AUTRE compte : seule l'unicité (compte, fournisseur) est tenue.
-                    // Deux comptes pour la même personne de l'annuaire rendraient sa connexion ambiguë : on le refuse ici.
+                    // Keycloak's administration API (26.7, measured by KeycloakScimProvisioningLiveTest) does NOT refuse
+                    // to link an identity already linked to ANOTHER account: only (account, provider) uniqueness is enforced.
+                    // Two accounts for the same person of the directory would make their login ambiguous: we refuse it here.
                     List<UserRepresentation> holders = this.keycloakAdminClient.realms().realm(tenant.getRealm()).users()
                             .search(null, null, null, null, null, link.identityProvider(), link.userId(), 0, 2, null, true);
                     if (holders.stream().anyMatch(holder -> !remoteUserId.equals(holder.getId()))) {
@@ -376,7 +376,7 @@ public class KeycloakRemoteUserRegistryAdapter implements RemoteUserRegistryAdap
                     try (Response response = this.keycloakAdminClient.realms().realm(tenant.getRealm()).users().get(remoteUserId)
                             .addFederatedIdentity(link.identityProvider(), representation)) {
                         if (response.getStatus() == 409) {
-                            // Keycloak : « User is already linked with provider » ou identité liée à un autre compte.
+                            // Keycloak: "User is already linked with provider" or identity linked to another account.
                             throw new ConflictException(StandardErrorCodes.FEDERATED_IDENTITY_TAKEN.getError(link.userId(), link.identityProvider()));
                         }
                         if (response.getStatus() >= 300) {

@@ -21,10 +21,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Une mesure d'un run (ADR 0111) : un nom, une valeur numérique, une unité d'une liste fermée, et au plus
- * quatre dimensions. Déclarée par le run ({@code GRAAL_RUN_METRICS}) ou posée par la plateforme
- * ({@code run.duration_seconds}…). Le mot « measure » côté API, parce que {@code metrics} désigne déjà les
- * métriques de ressources (CPU, mémoire) du run.
+ * A measure of a run (ADR 0111): a name, a numeric value, a unit from a closed list, and at most
+ * four dimensions. Declared by the run ({@code GRAAL_RUN_METRICS}) or set by the platform
+ * ({@code run.duration_seconds}…). The word "measure" on the API side, because {@code metrics} already
+ * designates the
+ * resource metrics (CPU, memory) of the run.
  */
 @Data
 @NoArgsConstructor
@@ -35,14 +36,14 @@ public class RunMeasure {
     private double value;
     private String unit;
     private Map<String, String> dimensions = new LinkedHashMap<>();
-    /** Fin du run : c'est la date de la mesure. */
+    /** End of the run: it is the date of the measure. */
     private Instant at;
 
     public RunMeasure(String name, double value, String unit, Map<String, String> dimensions) {
         this(name, value, unit, dimensions, null);
     }
 
-    /** Les mesures d'un run, telles que {@code GET /jobs/{id}/runs/{id}/measures} les sert. */
+    /** The measures of a run, as served by {@code GET /jobs/{id}/runs/{id}/measures}. */
     @Data
     @NoArgsConstructor
     public static class OfRun {
@@ -51,7 +52,7 @@ public class RunMeasure {
         private List<RunMeasure> measures = new ArrayList<>();
     }
 
-    /** Un point de la série d'une mesure : un par run. */
+    /** A point of the series of a measure: one per run. */
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
@@ -62,7 +63,7 @@ public class RunMeasure {
         private double value;
     }
 
-    /** La série d'une mesure sur un job (au plus {@code RunMeasures.MAX_SERIES} runs, du plus ancien au plus récent). */
+    /** The series of a measure on a job (at most {@code RunMeasures.MAX_SERIES} runs, oldest to most recent). */
     @Data
     @NoArgsConstructor
     public static class Series {
@@ -71,7 +72,7 @@ public class RunMeasure {
         private List<Point> points = new ArrayList<>();
     }
 
-    /** Un nom de mesure connu d'un job. */
+    /** A measure name known for a job. */
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
@@ -83,7 +84,7 @@ public class RunMeasure {
         private long runs;
     }
 
-    /** Les noms de mesure d'un job. */
+    /** The measure names of a job. */
     @Data
     @NoArgsConstructor
     @AllArgsConstructor

@@ -22,7 +22,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** ADR 0105, lot H7 : hive et apachesqoop distribués, validés à l'écriture ({@link JobManager#checkJvmFamily}). */
+/** ADR 0105, lot H7: distributed hive and apachesqoop, validated on write ({@link JobManager#checkJvmFamily}). */
 class DistributedHiveSqoopValidationTest {
 
     static final Map<String, InstanceType> TYPES;
@@ -36,7 +36,7 @@ class DistributedHiveSqoopValidationTest {
     }
 
     @Test
-    @DisplayName("Sqoop distribué : import --hive-import seulement (les workers n'ont pas les clés du bucket)")
+    @DisplayName("distributed Sqoop: import --hive-import only (the workers do not have the bucket keys)")
     void distributedSqoop() {
         SqoopOptions sqoop = new SqoopOptions();
         sqoop.setNumberExecutors(4);
@@ -49,9 +49,9 @@ class DistributedHiveSqoopValidationTest {
         assertThatThrownBy(() -> JobManager.checkJvmFamily(TYPES, sqoop)).hasMessageContaining("--hive-import");
         sqoop.setCommand("import --connect jdbc:postgresql://h/d --table t --hive-import --hive-table lac.t -m 4");
         JobManager.checkJvmFamily(TYPES, sqoop);
-        sqoop.setExecutorInstanceType("inconnu");
-        assertThatThrownBy(() -> JobManager.checkJvmFamily(TYPES, sqoop)).hasMessageContaining("inconnu");
-        // local (sans number_executors) : un répertoire s3a:// reste permis, comme avant
+        sqoop.setExecutorInstanceType("unknown");
+        assertThatThrownBy(() -> JobManager.checkJvmFamily(TYPES, sqoop)).hasMessageContaining("unknown");
+        // local (without number_executors): an s3a:// directory remains allowed, as before
         sqoop.setNumberExecutors(null);
         sqoop.setExecutorInstanceType(null);
         sqoop.setCommand("import --connect jdbc:postgresql://h/d --table t --target-dir s3a://lac/t");
@@ -59,14 +59,14 @@ class DistributedHiveSqoopValidationTest {
     }
 
     @Test
-    @DisplayName("Hive distribué : type des workers connu")
+    @DisplayName("distributed Hive: known worker type")
     void distributedHive() {
         HiveOptions hive = new HiveOptions();
         hive.setLines(List.of("SELECT 1;"));
         hive.setNumberExecutors(3);
         hive.setExecutorInstanceType("s");
         JobManager.checkJvmFamily(TYPES, hive);
-        hive.setExecutorInstanceType("inconnu");
-        assertThatThrownBy(() -> JobManager.checkJvmFamily(TYPES, hive)).hasMessageContaining("inconnu");
+        hive.setExecutorInstanceType("unknown");
+        assertThatThrownBy(() -> JobManager.checkJvmFamily(TYPES, hive)).hasMessageContaining("unknown");
     }
 }

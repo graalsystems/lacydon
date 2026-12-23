@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ExperimentCreatePage } from '@/features/ml/experiments/experiment-create-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouvelle expérience (porting README #80). Segment statique : gagne sur `$experimentId`. */
+/** New experiment (porting README #80). Static segment: wins over `$experimentId`. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/experiments/new')({
   component: NewExperimentRoute,
 });

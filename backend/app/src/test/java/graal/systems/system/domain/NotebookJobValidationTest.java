@@ -19,7 +19,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Les règles d'un job notebook (ADR 0042 §4), refusées en 400 {@code JOB_INVALID} à la création. */
+/** The rules of a notebook job (ADR 0042 §4), refused with 400 {@code JOB_INVALID} on creation. */
 class NotebookJobValidationTest {
 
     private static final String NB = "{\"cells\":[],\"metadata\":{},\"nbformat\":4,\"nbformat_minor\":5}";
@@ -32,12 +32,12 @@ class NotebookJobValidationTest {
     }
 
     @Test
-    @DisplayName("exactement un notebook : chemin relatif .ipynb OU source nbformat 4")
+    @DisplayName("exactly one notebook: relative .ipynb path OR nbformat 4 source")
     void exactlyOneNotebook() {
-        assertThatCode(() -> JobManager.checkNotebook(options("rapports/mensuel.ipynb", null))).doesNotThrowAnyException();
+        assertThatCode(() -> JobManager.checkNotebook(options("reports/monthly.ipynb", null))).doesNotThrowAnyException();
         assertThatCode(() -> JobManager.checkNotebook(options(null, NB))).doesNotThrowAnyException();
         for (NotebookOptions bad : new NotebookOptions[]{options(null, null), options("a.ipynb", NB), options("/etc/passwd.ipynb", null),
-                options("../autre/a.ipynb", null), options("a.py", null), options(null, "{\"cells\":[]}"), options(null, "pas du json")}) {
+                options("../other/a.ipynb", null), options("a.py", null), options(null, "{\"cells\":[]}"), options(null, "not json")}) {
             assertThatThrownBy(() -> JobManager.checkNotebook(bad)).isInstanceOf(InternalException.class).hasMessageContaining("JOB_INVALID");
         }
         assertThatThrownBy(() -> JobManager.checkNotebook(options(null, "{\"cells\":[],\"nbformat\":4,\"x\":\"" + "a".repeat(NotebookOptions.MAX_SOURCE_BYTES) + "\"}")))
@@ -45,10 +45,10 @@ class NotebookJobValidationTest {
     }
 
     @Test
-    @DisplayName("paramètres : des identifiants Python ; noyau, délai et expérience bornés")
+    @DisplayName("parameters: Python identifiers; kernel, timeout and experiment bounded")
     void parametersAndSettings() {
         NotebookOptions o = options("a.ipynb", null);
-        o.setParameters(Map.of("seuil", 1, "date_debut", "2026-01-01"));
+        o.setParameters(Map.of("threshold", 1, "date_debut", "2026-01-01"));
         assertThatCode(() -> JobManager.checkNotebook(o)).doesNotThrowAnyException();
         o.setParameters(Map.of("x; import os", 1));
         assertThatThrownBy(() -> JobManager.checkNotebook(o)).hasMessageContaining("identifiers");

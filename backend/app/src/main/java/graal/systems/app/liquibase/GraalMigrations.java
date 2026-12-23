@@ -39,59 +39,59 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Joue les migrations Liquibase, <strong>un changelog par schema</strong>, au demarrage.
+ * Runs the Liquibase migrations, <strong>one changelog per schema</strong>, at startup.
  *
- * <h2>Pourquoi cette classe existe</h2>
- * <p>Mesure faite en montant la plateforme sur k3d : apres le demarrage de {@code graal-api}, la
- * base {@code graal} contenait <strong>0 schema {@code s_*} et 0 table applicative</strong>. Aucun
- * appel API authentifie ne pouvait donc aboutir — pas de table {@code tenant}, pas de resolution
- * d'emetteur, pas de RBAC. Trois causes cumulees :</p>
+ * <h2>Why this class exists</h2>
+ * <p>Measurement made while bringing the platform up on k3d: after {@code graal-api} started, the
+ * {@code graal} database contained <strong>0 {@code s_*} schema and 0 application table</strong>. No
+ * authenticated API call could therefore succeed — no {@code tenant} table, no issuer
+ * resolution, no RBAC. Three combined causes:</p>
  * <ol>
- *   <li>{@code spring.liquibase.enabled: false} : l'auto-configuration de Boot est coupee ;</li>
- *   <li>{@code ProtectedLiquibaseConfiguration} est sous
- *       {@code @ConditionalOnProperty("spring.liquibase.ensure.enabled")}, propriete que
- *       <strong>rien ne pose</strong> ;</li>
- *   <li>et meme activee, elle n'aurait eu <strong>aucune DataSource JDBC</strong> : le monolithe
- *       n'a qu'une connexion R2DBC, et Liquibase est du JDBC.</li>
+ *   <li>{@code spring.liquibase.enabled: false}: Boot's auto-configuration is switched off;</li>
+ *   <li>{@code ProtectedLiquibaseConfiguration} is under
+ *       {@code @ConditionalOnProperty("spring.liquibase.ensure.enabled")}, a property that
+ *       <strong>nothing sets</strong>;</li>
+ *   <li>and even if enabled, it would have had <strong>no JDBC DataSource</strong>: the monolith
+ *       only has an R2DBC connection, and Liquibase is JDBC.</li>
  * </ol>
  *
- * <h2>Pourquoi ce n'est pas l'auto-configuration de Boot</h2>
- * <p>{@code LiquibaseAutoConfiguration} construit <strong>un</strong> {@code SpringLiquibase}, donc
- * un seul changelog et un seul schema. graal en a <strong>neuf</strong>, un par service, avec
- * {@code default-schema} et {@code liquibase-schema} differents — c'est le « schema par service »
- * que le plan conserve explicitement. {@code spring.liquibase.enabled} reste donc a {@code false}
- * <em>a dessein</em> : ce n'est pas « les migrations sont coupees », c'est « ce n'est pas Boot qui
- * les joue ».</p>
+ * <h2>Why this is not Boot's auto-configuration</h2>
+ * <p>{@code LiquibaseAutoConfiguration} builds <strong>one</strong> {@code SpringLiquibase}, hence
+ * a single changelog and a single schema. graal has <strong>nine</strong> of them, one per service, with
+ * different {@code default-schema} and {@code liquibase-schema} — this is the "schema per service"
+ * that the plan explicitly keeps. {@code spring.liquibase.enabled} therefore stays {@code false}
+ * <em>on purpose</em>: it is not "migrations are switched off", it is "it is not Boot that
+ * runs them".</p>
  *
- * <h2>Les schemas</h2>
- * <p>Liquibase ecrit sa table {@code DATABASECHANGELOG} dans {@code liquibaseSchema} : ce schema
- * doit exister <strong>avant</strong>. Un seul changelog du legacy porte un
- * {@code CREATE SCHEMA} (firewall), et il est sous contexte {@code local}. En local
- * {@code dev/postgres/init/} les cree ; sur un cluster, avec une base fournie par l'operateur
- * Zalando, <strong>personne</strong> ne les cree. On les pose donc ici, en
- * {@code CREATE SCHEMA IF NOT EXISTS}, idempotent, avant toute migration.</p>
+ * <h2>The schemas</h2>
+ * <p>Liquibase writes its {@code DATABASECHANGELOG} table in {@code liquibaseSchema}: that schema
+ * must exist <strong>beforehand</strong>. Only one changelog of the legacy code carries a
+ * {@code CREATE SCHEMA} (firewall), and it is under the {@code local} context. Locally,
+ * {@code dev/postgres/init/} creates them; on a cluster, with a database provided by the Zalando
+ * operator, <strong>nobody</strong> creates them. So we create them here, with
+ * {@code CREATE SCHEMA IF NOT EXISTS}, idempotent, before any migration.</p>
  *
- * <h2>Jamais de purge</h2>
- * <p>{@code setDropFirst} n'est jamais appele : la valeur par defaut de {@code SpringLiquibase}
- * est {@code false}, et {@code LiquibaseNeverDropsFirstTest} refuse dans tout le depot le moindre
- * appel qui l'armerait.</p>
+ * <h2>Never a purge</h2>
+ * <p>{@code setDropFirst} is never called: the default value of {@code SpringLiquibase}
+ * is {@code false}, and {@code LiquibaseNeverDropsFirstTest} refuses, across the whole repository, any
+ * call that would arm it.</p>
  */
 @Slf4j
 public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
 
     /**
-     * Une migration : le schema vise, et le changelog maitre qui le peuple.
+     * A migration: the targeted schema, and the master changelog that populates it.
      *
-     * <p>Deux entrees partagent {@code s_system} ({@code job} et {@code secret}) : c'est le
-     * decoupage du legacy, conserve — deux modules de stockage, un seul schema.</p>
+     * <p>Two entries share {@code s_system} ({@code job} and {@code secret}): this is the
+     * legacy split, kept — two storage modules, a single schema.</p>
      */
     public record Migration(String schema, String changeLog) {
     }
 
     /**
-     * L'ordre est deterministe et volontaire : les locataires d'abord, puis les identites, puis le
-     * reste. Aucun changelog ne depend aujourd'hui d'un autre, mais un ordre stable rend deux
-     * demarrages comparables.
+     * The order is deterministic and deliberate: tenants first, then identities, then the
+     * rest. No changelog depends on another today, but a stable order makes two
+     * startups comparable.
      */
     public static final List<Migration> MIGRATIONS = List.of(
             new Migration("s_tenant", "classpath:/db/changelog/db.changelog-tenant-master.xml"),
@@ -103,17 +103,17 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
             new Migration("s_notification", "classpath:/db/changelog/db.changelog-notification-master.xml"),
             new Migration("s_support", "classpath:/db/changelog/db.changelog-support-master.xml"),
             new Migration("s_firewall", "classpath:/db/changelog/db.changelog-firewall-master.xml"),
-            // ADR 0080 (2026-10-10) : le contexte ai — passerelle LLM, RAG, gouvernance des agents.
+            // ADR 0080 (2026-10-10): the ai context — LLM gateway, RAG, agent governance.
             new Migration("s_ai", "classpath:/db/changelog/db.changelog-ai-master.xml"));
 
     /**
-     * La table des empreintes de migrations COMPLÈTES (chantier démarrage, 2026-11-03). Hors
-     * Liquibase, comme les schémas et comme {@code DATABASECHANGELOG} : c'est la comptabilité du
-     * lanceur de migrations, lue AVANT tout changelog.
+     * The table of the fingerprints of COMPLETE migrations (startup workstream, 2026-11-03). Outside
+     * Liquibase, like the schemas and like {@code DATABASECHANGELOG}: it is the bookkeeping of the
+     * migration launcher, read BEFORE any changelog.
      */
     public static final String FINGERPRINT_TABLE = "s_system.migration_fingerprint";
 
-    /** Ce que lit Liquibase : tout changelog, CSV et SQL sous ce dossier (vérifié le 2026-11-03). */
+    /** What Liquibase reads: every changelog, CSV and SQL under this folder (verified on 2026-11-03). */
     static final String CHANGELOG_RESOURCES = "classpath*:db/changelog/**/*";
     private static final String CHANGELOG_ROOT = "db/changelog/";
 
@@ -124,16 +124,16 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
     private ResourceLoader resourceLoader;
     private boolean skipped;
 
-    /** Joue toujours les changelogs (comportement d'avant le 2026-11-03 ; c'est celui des tests). */
+    /** Always runs the changelogs (behavior before 2026-11-03; it is that of the tests). */
     public GraalMigrations(DataSource dataSource, String contexts, Map<String, String> changeLogParameters) {
         this(dataSource, contexts, changeLogParameters, false);
     }
 
     /**
-     * @param skipWhenUnchanged vrai : ne lance pas Liquibase si CETTE base a déjà joué jusqu'au bout
-     *                          EXACTEMENT ces changelogs, avec ces contextes et cette version de
-     *                          Liquibase — voir {@link #fingerprint()}. Sans effet hors PostgreSQL et
-     *                          dès qu'un paramètre de changelog est posé.
+     * @param skipWhenUnchanged true: does not launch Liquibase if THIS database has already run to completion
+     *                          EXACTLY these changelogs, with these contexts and this version of
+     *                          Liquibase — see {@link #fingerprint()}. No effect outside PostgreSQL and
+     *                          as soon as a changelog parameter is set.
      */
     public GraalMigrations(DataSource dataSource, String contexts, Map<String, String> changeLogParameters,
                            boolean skipWhenUnchanged) {
@@ -143,7 +143,7 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
         this.skipWhenUnchanged = skipWhenUnchanged;
     }
 
-    /** Vrai si le dernier {@link #afterPropertiesSet()} n'a lancé aucun changelog (empreinte connue). */
+    /** True if the last {@link #afterPropertiesSet()} launched no changelog (known fingerprint). */
     public boolean skipped() {
         return this.skipped;
     }
@@ -153,34 +153,34 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
         this.resourceLoader = resourceLoader;
     }
 
-    /** Les schemas distincts visés par {@link #MIGRATIONS}, dans l'ordre de première apparition. */
+    /** The distinct schemas targeted by {@link #MIGRATIONS}, in order of first appearance. */
     public static Set<String> schemas() {
         return new LinkedHashSet<>(MIGRATIONS.stream().map(Migration::schema).toList());
     }
 
     /**
-     * La cle du verrou consultatif qui serialise les migrations entre repliques (audit R3.6) :
-     * « graal » en ASCII, puis {@code 0x4D} (« M »).
+     * The key of the advisory lock that serializes migrations between replicas (audit R3.6):
+     * "graal" in ASCII, then {@code 0x4D} ("M").
      */
     public static final long MIGRATION_LOCK = 0x677261616C00004DL;
 
     /**
-     * <h2>Deux repliques qui demarrent ensemble (audit R3.6)</h2>
-     * <p>Le pom tire {@code liquibase-nochangeloglock} : Liquibase ne pose AUCUN verrou
-     * {@code DATABASECHANGELOGLOCK}. A une replique, sans effet. A deux (deux pods neufs qui
-     * demarrent ensemble), deux processus joueraient les memes changesets en meme temps — et meme
-     * {@code CREATE SCHEMA IF NOT EXISTS} n'est pas sur en concurrence (violation de
-     * {@code pg_namespace_nspname_index}). On tient donc, pendant TOUTES les migrations, un verrou
-     * consultatif de session ({@code pg_advisory_lock}) sur une connexion a part : la seconde
-     * replique attend la fin de la premiere, puis ne trouve plus rien a jouer. Le verrou tombe avec
-     * la connexion, meme si le processus meurt au milieu.</p>
+     * <h2>Two replicas starting together (audit R3.6)</h2>
+     * <p>The pom pulls {@code liquibase-nochangeloglock}: Liquibase takes NO
+     * {@code DATABASECHANGELOGLOCK} lock. With one replica, no effect. With two (two new pods
+     * starting together), two processes would run the same changesets at the same time — and even
+     * {@code CREATE SCHEMA IF NOT EXISTS} is not safe under concurrency (violation of
+     * {@code pg_namespace_nspname_index}). So we hold, during ALL the migrations, a session
+     * advisory lock ({@code pg_advisory_lock}) on a separate connection: the second
+     * replica waits for the first to finish, then finds nothing left to run. The lock drops with
+     * the connection, even if the process dies halfway.</p>
      */
     @Override
     public void afterPropertiesSet() throws Exception {
         try (Connection lock = this.dataSource.getConnection()) {
             boolean postgres = isPostgres(lock);
             if (postgres) {
-                log.info("Liquibase: attente du verrou des migrations ({})", Long.toHexString(MIGRATION_LOCK));
+                log.info("Liquibase: waiting for the migration lock ({})", Long.toHexString(MIGRATION_LOCK));
                 try (Statement statement = lock.createStatement()) {
                     statement.execute("select pg_advisory_lock(" + MIGRATION_LOCK + ")");
                 }
@@ -190,8 +190,8 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
                 String fingerprint = postgres && fingerprintApplies() ? fingerprint() : null;
                 if (fingerprint != null && alreadyApplied(lock, fingerprint)) {
                     this.skipped = true;
-                    log.info("Liquibase: empreinte {} déjà jouée jusqu'au bout sur cette base : aucun changelog lancé "
-                            + "(graal.liquibase.skip-when-unchanged=false pour tout rejouer)", fingerprint.substring(0, 12));
+                    log.info("Liquibase: fingerprint {} already played to the end on this database: no changelog run "
+                            + "(graal.liquibase.skip-when-unchanged=false to replay everything)", fingerprint.substring(0, 12));
                     return;
                 }
                 this.skipped = false;
@@ -214,42 +214,42 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
     }
 
     /**
-     * <h2>Pourquoi sauter Liquibase (chantier démarrage, 2026-11-03)</h2>
-     * <p>À chaque démarrage, les 10 changelogs étaient relus, analysés et comparés à leur
-     * {@code DATABASECHANGELOG} pour ne RIEN jouer : 3,3 s sur 4 CPU, 4,9 s sur les 2 CPU du pod
-     * (limite du chart), soit le quart du démarrage. Le cas courant — un pod qui redémarre, une
-     * seconde réplique, un rollout sans changeset — paie ce prix pour rien.</p>
+     * <h2>Why skip Liquibase (startup workstream, 2026-11-03)</h2>
+     * <p>At each startup, the 10 changelogs were re-read, parsed and compared with their
+     * {@code DATABASECHANGELOG} to run NOTHING: 3.3 s on 4 CPUs, 4.9 s on the pod's 2 CPUs
+     * (chart limit), that is a quarter of the startup. The common case — a pod that restarts, a
+     * second replica, a rollout without a changeset — pays this price for nothing.</p>
      *
-     * <h2>Ce qui est comparé</h2>
-     * <p>Une empreinte SHA-256 de tout ce qui décide de ce que Liquibase jouerait : le contenu et le
-     * chemin relatif de chaque ressource sous {@code db/changelog/} (XML, CSV, SQL), la liste
-     * {@link #MIGRATIONS} (schéma, changelog maître), les contextes et la version de Liquibase.
-     * Elle n'est inscrite dans {@link #FINGERPRINT_TABLE} qu'APRÈS que les dix changelogs ont été
-     * joués sans erreur, sous le verrou consultatif : présente, elle dit « cette base a déjà joué
-     * exactement ceci jusqu'au bout ». Toute modification d'un changelog, d'un CSV de seed, des
-     * contextes ou de Liquibase change l'empreinte, et Liquibase tourne comme avant (sa validation
-     * des sommes de contrôle comprise).</p>
+     * <h2>What is compared</h2>
+     * <p>A SHA-256 fingerprint of everything that decides what Liquibase would run: the content and
+     * relative path of each resource under {@code db/changelog/} (XML, CSV, SQL), the
+     * {@link #MIGRATIONS} list (schema, master changelog), the contexts and the Liquibase version.
+     * It is only recorded in {@link #FINGERPRINT_TABLE} AFTER the ten changelogs have been
+     * run without error, under the advisory lock: when present, it says "this database has already run
+     * exactly this to completion". Any change to a changelog, a seed CSV, the
+     * contexts or Liquibase changes the fingerprint, and Liquibase runs as before (including its
+     * checksum validation).</p>
      *
-     * <h2>Ce qui n'est pas couvert, et le geste</h2>
+     * <h2>What is not covered, and what to do</h2>
      * <ul>
-     *   <li>une base modifiée À LA MAIN derrière Liquibase (ligne de {@code DATABASECHANGELOG}
-     *       effacée, table supprimée) : Liquibase ne la réparerait qu'en rejouant. Le geste :
-     *       {@code GRAAL_LIQUIBASE_SKIP_WHEN_UNCHANGED=false} le temps d'un démarrage, ou
-     *       {@code delete from s_system.migration_fingerprint} ;</li>
-     *   <li>des paramètres de changelog posés ({@code graal.liquibase.parameters.*}) : jamais de
-     *       saut, parce que l'empreinte devrait porter leurs valeurs — des secrets — et qu'on n'en
-     *       écrit aucun dérivé en base ;</li>
-     *   <li>une base qui n'est pas PostgreSQL : jamais de saut.</li>
+     *   <li>a database modified BY HAND behind Liquibase's back (row of {@code DATABASECHANGELOG}
+     *       erased, table dropped): Liquibase would only repair it by replaying. What to do:
+     *       {@code GRAAL_LIQUIBASE_SKIP_WHEN_UNCHANGED=false} for one startup, or
+     *       {@code delete from s_system.migration_fingerprint};</li>
+     *   <li>changelog parameters set ({@code graal.liquibase.parameters.*}): never a
+     *       skip, because the fingerprint would have to carry their values — secrets — and nothing
+     *       derived from them is written to the database;</li>
+     *   <li>a database that is not PostgreSQL: never a skip.</li>
      * </ul>
-     * <p>Une version plus ANCIENNE qui redémarre après une plus récente (rollout, retour arrière)
-     * a son empreinte à elle : déjà inscrite, elle saute ; sinon Liquibase ne trouve rien à jouer
-     * (changelogs additifs) et l'inscrit. Les empreintes s'accumulent, une ligne par version.</p>
+     * <p>An OLDER version that restarts after a more recent one (rollout, rollback)
+     * has its own fingerprint: already recorded, it skips; otherwise Liquibase finds nothing to run
+     * (additive changelogs) and records it. The fingerprints accumulate, one row per version.</p>
      */
     private boolean fingerprintApplies() {
         return this.skipWhenUnchanged && this.changeLogParameters.isEmpty();
     }
 
-    /** L'empreinte décrite par {@link #fingerprintApplies()}, en hexadécimal. */
+    /** The fingerprint described by {@link #fingerprintApplies()}, in hexadecimal. */
     String fingerprint() throws IOException {
         MessageDigest digest;
         try {
@@ -271,7 +271,7 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
             }
         }
         if (resources.isEmpty()) {
-            throw new IllegalStateException("aucun changelog sous " + CHANGELOG_RESOURCES + " : empreinte impossible");
+            throw new IllegalStateException("no changelog under " + CHANGELOG_RESOURCES + ": fingerprint impossible");
         }
         List<String[]> entries = new ArrayList<>();
         for (Resource resource : resources) {
@@ -281,8 +281,8 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
             }
             entries.add(new String[]{relativePath(resource), HexFormat.of().formatHex(sha256(content))});
         }
-        // Le chemin relatif, jamais l'URL : la même image doit donner la même empreinte où qu'elle
-        // soit dépliée. Un même chemin présent deux fois (classpath de test) est départagé par son contenu.
+        // The relative path, never the URL: the same image must give the same fingerprint wherever it
+        // is unpacked. A same path present twice (test classpath) is told apart by its content.
         entries.sort(Comparator.<String[], String>comparing(e -> e[0]).thenComparing(e -> e[1]));
         for (String[] entry : entries) {
             update(digest, "resource=" + entry[0] + "=" + entry[1]);
@@ -344,7 +344,7 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
             statement.setObject(4, OffsetDateTime.now(ZoneOffset.UTC));
             statement.executeUpdate();
         }
-        log.info("Liquibase: empreinte {} inscrite ({})", fingerprint.substring(0, 12), FINGERPRINT_TABLE);
+        log.info("Liquibase: fingerprint {} recorded ({})", fingerprint.substring(0, 12), FINGERPRINT_TABLE);
     }
 
     static boolean isPostgres(Connection connection) throws java.sql.SQLException {
@@ -355,8 +355,8 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
         try (Connection connection = this.dataSource.getConnection();
              Statement statement = connection.createStatement()) {
             for (String schema : schemas()) {
-                // Le nom vient d'une constante du code, jamais d'une entree : pas de concatenation
-                // depuis une source externe ici.
+                // The name comes from a code constant, never from an input: no concatenation
+                // from an external source here.
                 statement.execute("CREATE SCHEMA IF NOT EXISTS " + schema);
                 log.debug("Schema {} present", schema);
             }
@@ -373,9 +373,9 @@ public class GraalMigrations implements InitializingBean, ResourceLoaderAware {
         liquibase.setLiquibaseSchema(migration.schema());
         liquibase.setContexts(this.contexts);
         liquibase.setShouldRun(true);
-        // Les parametres de changelog : c'est par la, et seulement par la, que Liquibase substitue
-        // un ${...}. Il ne lit PAS l'environnement (backend/ENV.md §4.1). Le contexte `graal` n'en
-        // a besoin d'aucun — ses CSV n'en portent aucun — mais les contextes du legacy, si.
+        // The changelog parameters: that is how, and the only way, Liquibase substitutes
+        // a ${...}. It does NOT read the environment (backend/ENV.md §4.1). The `graal` context
+        // needs none — its CSVs carry none — but the legacy contexts do.
         if (!this.changeLogParameters.isEmpty()) {
             liquibase.setChangeLogParameters(new LinkedHashMap<>(this.changeLogParameters));
         }

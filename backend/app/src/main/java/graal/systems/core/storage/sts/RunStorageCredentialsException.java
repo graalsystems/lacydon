@@ -12,25 +12,25 @@ package graal.systems.core.storage.sts;
 import java.time.Duration;
 
 /**
- * Pourquoi un run n'a pas reçu d'identifiants temporaires ([ADR 0101]). Le message ne porte jamais un secret ni
- * le corps d'une réponse du stockage : la raison, et ce qui la lève.
+ * Why a run did not receive temporary credentials ([ADR 0101]). The message never carries a secret or
+ * the body of a storage response: the reason, and what lifts it.
  */
 public class RunStorageCredentialsException extends RuntimeException {
 
     public enum Reason {
         /** {@code graal.storage.sts.enabled} faux. */
         DISABLED(false),
-        /** La portée ne tient pas dans une politique de session sûre (2048 octets, ARN courtes). Aucun appel. */
+        /** The scope does not fit in a safe session policy (2048 bytes, short ARNs). No call. */
         SCOPE_TOO_LARGE(false),
-        /** Un bucket du run n'est pas sur le stockage du STS : ses identifiants n'y vaudraient rien. Aucun appel. */
+        /** A bucket of the run is not on the storage of the STS: its credentials would be worthless there. No call. */
         NOT_ON_PLATFORM_STORE(false),
-        /** Le STS a refusé (rôle absent, confiance, politique) : configuration, pas de reprise. */
+        /** The STS refused (missing role, trust, policy): configuration, no retry. */
         DENIED(false),
-        /** Le plafond d'appels simultanés ou par seconde est atteint : aucun appel, le run échoue nommé. */
+        /** The ceiling of simultaneous calls or of calls per second is reached: no call, the run fails explicitly. */
         THROTTLED(true),
-        /** Le STS ne répond pas (réseau, 5xx, délai), après les reprises bornées. */
+        /** The STS does not answer (network, 5xx, timeout), after the bounded retries. */
         UNAVAILABLE(true),
-        /** Trop d'échecs consécutifs : le disjoncteur est ouvert, aucun appel jusqu'à sa refermeture. */
+        /** Too many consecutive failures: the circuit breaker is open, no call until it closes again. */
         CIRCUIT_OPEN(true);
 
         private final boolean transientFailure;
@@ -39,7 +39,7 @@ public class RunStorageCredentialsException extends RuntimeException {
             this.transientFailure = transientFailure;
         }
 
-        /** Vrai pour un refus qu'un nouvel essai PLUS TARD peut lever (503 + Retry-After), faux sinon (400). */
+        /** True for a refusal that a new attempt LATER may lift (503 + Retry-After), false otherwise (400). */
         public boolean isTransient() {
             return this.transientFailure;
         }
@@ -62,7 +62,7 @@ public class RunStorageCredentialsException extends RuntimeException {
         return this.reason;
     }
 
-    /** Le délai à annoncer ({@code Retry-After}) pour un refus transitoire, sinon {@code null}. */
+    /** The delay to announce ({@code Retry-After}) for a transient refusal, otherwise {@code null}. */
     public Duration retryAfter() {
         return this.retryAfter;
     }

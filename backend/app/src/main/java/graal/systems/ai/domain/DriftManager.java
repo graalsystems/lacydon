@@ -36,12 +36,12 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Le suivi de dérive (F7.5, note 3.7 du registre) : sur les entrées journalisées d'un endpoint, la fenêtre
- * COURANTE (24 h par défaut) comparée à une fenêtre de RÉFÉRENCE (les 7 jours qui la précèdent par
- * défaut), variable par variable ({@link DriftStatistics}). La prédiction compte comme une variable
- * ({@value #PREDICTION}). Droits : lire = {@code /endpoint/read} sur l'endpoint ou son projet ;
- * journaliser = {@code /endpoint/edit} sur l'un ou l'autre (le serving écrit sous l'identité de son
- * endpoint). Un endpoint que l'appelant ne lit pas est absent (404).
+ * Drift monitoring (F7.5, note 3.7 of the register): on the logged inputs of an endpoint, the CURRENT
+ * window (24 h by default) compared to a REFERENCE window (the 7 days preceding it by
+ * default), variable by variable ({@link DriftStatistics}). The prediction counts as a variable
+ * ({@value #PREDICTION}). Permissions: reading = {@code /endpoint/read} on the endpoint or its project;
+ * logging = {@code /endpoint/edit} on either (serving writes under the identity of its
+ * endpoint). An endpoint that the caller cannot read is absent (404).
  */
 @Service
 public class DriftManager implements DriftInputPort {

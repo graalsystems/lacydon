@@ -12,9 +12,10 @@ package graal.systems.system;
 import graal.systems.core.Error;
 
 /**
- * Une ressource du volet social introuvable DANS LE LOCATAIRE de l'appelant (activité, commentaire,
- * réaction, abonnement, ou la ressource suivie elle-même) : le handler la rend en 404 avec son
- * {@link Error} nommé. Distincte d'une {@code InternalException}, que le gestionnaire commun rend en 400.
+ * A resource of the social area not found IN THE TENANT of the caller (activity, comment,
+ * reaction, follow, or the followed resource itself): the handler returns it as a 404 with its
+ * explicit {@link Error}. Distinct from an {@code InternalException}, which the common handler returns as
+ * 400.
  */
 public class SocialNotFoundException extends RuntimeException {
 

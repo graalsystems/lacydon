@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Opération JSON Patch RFC 6902 (seul format d'édition accepté par le backend). */
+/** RFC 6902 JSON Patch operation (the only edit format accepted by the backend). */
 export type JsonPatchOperation =
   | { op: 'add'; path: string; value: unknown }
   | { op: 'replace'; path: string; value: unknown }
@@ -11,8 +11,8 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * Diff minimal entre deux objets → JSON Patch RFC 6902.
- * Les tableaux sont remplacés en bloc (`replace`) : le backend n'accepte pas d'index positionnel.
+ * Minimal diff between two objects → RFC 6902 JSON Patch.
+ * Arrays are replaced as a whole (`replace`): the backend does not accept positional indexes.
  */
 export function toJsonPatch(before: unknown, after: unknown, path = ''): JsonPatchOperation[] {
   if (Object.is(before, after)) return [];

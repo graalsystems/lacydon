@@ -16,20 +16,20 @@ import lombok.Data;
 import java.util.regex.Pattern;
 
 /**
- * Un bucket Azure Blob déclaré par l'utilisateur. {@code path} désigne le compte, le conteneur et une base
- * facultative ({@link AzureBlobLocation}). Deux authentifications, l'une OU l'autre :
+ * An Azure Blob bucket declared by the user. {@code path} designates the account, the container and an optional
+ * base ({@link AzureBlobLocation}). Two authentications, one OR the other:
  * <ul>
- *   <li>le principal de service Entra ID ({@code tenantId}, {@code clientId}, {@code clientSecret}) ;</li>
- *   <li>la clé du compte de stockage ({@code accountKey}, addition du 2026-10-27, NON_EMPTY).</li>
+ *   <li>the Entra ID service principal ({@code tenantId}, {@code clientId}, {@code clientSecret});</li>
+ *   <li>the storage account key ({@code accountKey}, added on 2026-10-27, NON_EMPTY).</li>
  * </ul>
- * Après {@code POST /buckets}, {@code clientId}, {@code clientSecret} et {@code accountKey} ne portent plus
- * la valeur mais l'IDENTIFIANT du secret du coffre du locataire qui la garde ({@code BucketManager}).
- * {@code subscriptionId} n'est lu par personne (le plan de données n'en a pas besoin).
+ * After {@code POST /buckets}, {@code clientId}, {@code clientSecret} and {@code accountKey} no longer carry
+ * the value but the IDENTIFIER of the tenant vault secret that keeps it ({@code BucketManager}).
+ * {@code subscriptionId} is read by nobody (the data plane does not need it).
  */
 @Data
 public class AzureUri extends Uri {
 
-    /** Un identifiant de tenant Entra ID : un GUID ou un nom de domaine, jamais un morceau d'URL. */
+    /** An Entra ID tenant identifier: a GUID or a domain name, never a piece of URL. */
     private static final Pattern TENANT_ID = Pattern.compile("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62})(?:\\.[A-Za-z0-9-]{1,63}){0,8}$");
 
     private String clientId;
@@ -38,7 +38,7 @@ public class AzureUri extends Uri {
     private String tenantId;
     private String accountKey;
 
-    /** Vrai pour une clé de compte de stockage : du base64 non vide (64 octets chez Azure). */
+    /** True for a storage account key: non-empty base64 (64 bytes at Azure). */
     public static boolean isAccountKey(String value) {
         if (value == null || value.isBlank()) {
             return false;
@@ -50,7 +50,7 @@ public class AzureUri extends Uri {
         }
     }
 
-    /** Vrai pour un GUID ou un nom de domaine (l'identifiant entre dans l'URL du jeton Entra ID). */
+    /** True for a GUID or a domain name (the identifier goes into the URL of the Entra ID token). */
     public static boolean isTenantId(String value) {
         return value != null && value.length() <= 253 && TENANT_ID.matcher(value).matches();
     }

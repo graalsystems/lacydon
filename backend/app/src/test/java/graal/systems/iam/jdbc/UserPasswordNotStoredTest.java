@@ -20,14 +20,14 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le mot de passe d'un utilisateur vit dans Keycloak, et là seulement : {@code s_iam.user.password}
- * ne porte que le masque, à la création comme pour les lignes d'avant (purge
+ * A user's password lives in Keycloak, and only there: {@code s_iam.user.password}
+ * carries only the mask, on creation as for earlier rows (purge
  * {@code iam-updates-1.0-mot-de-passe}).
  */
 class UserPasswordNotStoredTest {
 
     @Test
-    @DisplayName("créer un utilisateur n'écrit pas son mot de passe en base, et une ligne d'avant est purgée")
+    @DisplayName("creating a user does not write their password to the database, and an earlier row is purged")
     void passwordIsNeverStored() throws Exception {
         ReplicaTestDatabase db = ReplicaTestDatabase.create("user_password");
         migrate(db);
@@ -41,7 +41,7 @@ class UserPasswordNotStoredTest {
         user.setFirstname("c");
         user.setLastname("t");
         user.setEmail("c@t.test");
-        user.setPassword("mot-de-passe-en-clair");
+        user.setPassword("clear-text-password");
         user.setCreated(Instant.now());
         user.setUpdated(Instant.now());
         adapter.createUser(tenant, user).block();
@@ -50,8 +50,8 @@ class UserPasswordNotStoredTest {
             assertThat(one(statement, "select password from s_iam.\"user\" where username = 'claire-test'"))
                     .isEqualTo(R2DbcLocalUserRepositoryAdapterImpl.STORED_PASSWORD);
 
-            // Une ligne d'avant, puis la purge rejouée par Liquibase, comme sur une base existante.
-            statement.executeUpdate("update s_iam.\"user\" set password = 'ancien-en-clair' where username = 'claire-test'");
+            // An earlier row, then the purge replayed by Liquibase, as on an existing database.
+            statement.executeUpdate("update s_iam.\"user\" set password = 'clear-text-old' where username = 'claire-test'");
             statement.executeUpdate("delete from s_iam.databasechangelog where id = 'iam-updates-1.0-mot-de-passe-purge'");
         }
         migrate(db);
@@ -61,7 +61,7 @@ class UserPasswordNotStoredTest {
     }
 
     @Test
-    @DisplayName("aucun CSV de seed n'écrit un mot de passe dans s_iam.user : la colonne porte le masque, dans tous les contextes")
+    @DisplayName("no seed CSV writes a password into s_iam.user: the column carries the mask, in all contexts")
     void noSeedWritesAPassword() throws Exception {
         java.nio.file.Path data = java.nio.file.Path.of("src/main/resources/db/changelog/data");
         try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(data)) {
@@ -77,7 +77,7 @@ class UserPasswordNotStoredTest {
                 for (String line : lines.subList(1, lines.size())) {
                     String[] cells = line.split(";");
                     if (cells.length > col && !cells[0].isBlank() && !cells[0].startsWith(" ")) {
-                        assertThat(cells[col]).as("%s : %s", csv, cells[0]).isEqualTo(R2DbcLocalUserRepositoryAdapterImpl.STORED_PASSWORD);
+                        assertThat(cells[col]).as("%s: %s", csv, cells[0]).isEqualTo(R2DbcLocalUserRepositoryAdapterImpl.STORED_PASSWORD);
                     }
                 }
             }

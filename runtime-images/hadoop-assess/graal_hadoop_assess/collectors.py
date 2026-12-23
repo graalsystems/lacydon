@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Les sources, une fonction chacune : elles LISENT (GET seulement) et rendent des données brutes réduites.
+"""The sources, one function each: they READ (GET only) and return reduced raw data.
 
-Chaque fonction lève ``FetchError`` sur l'appel principal de sa source ; un appel secondaire en échec (le détail
-d'un workflow, le contenu d'un sous-répertoire) est noté dans ``warnings`` et n'arrête pas la source.
+Each function raises ``FetchError`` on the main call of its source; a failing secondary call (the detail
+of a workflow, the content of a subdirectory) is recorded in ``warnings`` and does not stop the source.
 """
 
 from .fetch import FetchError, url
@@ -13,14 +13,14 @@ MAX_RANGER_POLICIES = 10000
 
 
 def resource_manager(fetcher, base, max_applications, started_after_ms):
-    """``/ws/v1/cluster/{info,metrics,apps}`` : version, taille du cluster, applications de la fenêtre."""
+    """``/ws/v1/cluster/{info,metrics,apps}``: version, cluster size, applications of the window."""
     warnings = []
     info = fetcher.get_json(url(base, "ws/v1/cluster/info")).get("clusterInfo") or {}
     metrics = {}
     try:
         metrics = fetcher.get_json(url(base, "ws/v1/cluster/metrics")).get("clusterMetrics") or {}
     except FetchError as e:
-        warnings.append(f"métriques du cluster : {e}")
+        warnings.append(f"cluster metrics: {e}")
     body = fetcher.get_json(url(base, "ws/v1/cluster/apps",
                                 {"limit": max_applications, "startedTimeBegin": started_after_ms}))
     apps = ((body.get("apps") or {}).get("app")) or []
@@ -40,7 +40,7 @@ def resource_manager(fetcher, base, max_applications, started_after_ms):
 
 
 def job_history(fetcher, base, max_applications):
-    """``/ws/v1/history/mapreduce/jobs`` : les jobs MapReduce terminés (cartes et réductions)."""
+    """``/ws/v1/history/mapreduce/jobs``: the finished MapReduce jobs (maps and reduces)."""
     body = fetcher.get_json(url(base, "ws/v1/history/mapreduce/jobs", {"limit": max_applications}))
     jobs = ((body.get("jobs") or {}).get("job")) or []
     keep = ("id", "name", "queue", "user", "state", "startTime", "finishTime", "mapsTotal", "reducesTotal")
@@ -52,8 +52,8 @@ def job_history(fetcher, base, max_applications):
 
 
 def oozie(fetcher, base, max_jobs):
-    """``/v2/jobs`` (workflows, coordinateurs, bundles), puis ``/v2/job/<id>?show=info`` pour la DERNIÈRE exécution
-    de chaque workflow distinct (ses actions), au plus ``MAX_OOZIE_DETAILS``. ``base`` finit par ``/oozie``."""
+    """``/v2/jobs`` (workflows, coordinators, bundles), then ``/v2/job/<id>?show=info`` for the LAST run
+    of each distinct workflow (its actions), at most ``MAX_OOZIE_DETAILS``. ``base`` ends with ``/oozie``."""
     warnings = []
     workflows = (fetcher.get_json(url(base, "v2/jobs", {"jobtype": "wf", "len": max_jobs})).get("workflows")) or []
     coordinators, bundles = [], []
@@ -61,22 +61,22 @@ def oozie(fetcher, base, max_jobs):
         coordinators = (fetcher.get_json(url(base, "v2/jobs", {"jobtype": "coordinator", "len": max_jobs}))
                         .get("coordinatorjobs")) or []
     except FetchError as e:
-        warnings.append(f"coordinateurs : {e}")
+        warnings.append(f"coordinators: {e}")
     try:
         bundles = (fetcher.get_json(url(base, "v2/jobs", {"jobtype": "bundle", "len": max_jobs}))
                    .get("bundlejobs")) or []
     except FetchError as e:
-        warnings.append(f"bundles : {e}")
+        warnings.append(f"bundles: {e}")
     latest = {}
-    for wf in workflows:  # Oozie rend les plus récents d'abord
-        name = wf.get("appName") or "(sans nom)"
+    for wf in workflows:  # Oozie returns the most recent first
+        name = wf.get("appName") or "(unnamed)"
         latest.setdefault(name, wf)
     details = []
     for name, wf in list(latest.items())[:MAX_OOZIE_DETAILS]:
         try:
             info = fetcher.get_json(url(base, "v2/job/" + str(wf.get("id")), {"show": "info"}))
         except FetchError as e:
-            warnings.append(f"workflow {name} : {e}")
+            warnings.append(f"workflow {name}: {e}")
             continue
         details.append({
             "name": name,
@@ -85,7 +85,7 @@ def oozie(fetcher, base, max_jobs):
             "actions": [{"name": a.get("name"), "type": a.get("type")} for a in (info.get("actions") or [])],
         })
     if len(latest) > MAX_OOZIE_DETAILS:
-        warnings.append(f"{len(latest)} workflows distincts : actions lues pour les {MAX_OOZIE_DETAILS} premiers")
+        warnings.append(f"{len(latest)} distinct workflows: actions read for the first {MAX_OOZIE_DETAILS}")
     return {
         "workflow_runs": len(workflows),
         "workflows": details,
@@ -107,15 +107,15 @@ def _summary(fetcher, base, path, user):
 
 
 def webhdfs(fetcher, base, user, paths):
-    """Par chemin demandé : ``GETCONTENTSUMMARY``, puis celui de chaque sous-répertoire direct (``LISTSTATUS``),
-    au plus ``MAX_HDFS_CHILDREN``. ``user`` : l'utilisateur simple (``user.name``), absent avec Kerberos."""
+    """For each requested path: ``GETCONTENTSUMMARY``, then that of each direct subdirectory (``LISTSTATUS``),
+    at most ``MAX_HDFS_CHILDREN``. ``user``: the simple user (``user.name``), absent with Kerberos."""
     warnings, results = [], []
     for path in paths:
         try:
             top = _summary(fetcher, base, path, user)
         except FetchError as e:
             if e.kind == "not_found":
-                warnings.append(f"{path} : absent")
+                warnings.append(f"{path}: absent")
                 continue
             raise
         children = []
@@ -127,22 +127,22 @@ def webhdfs(fetcher, base, user, paths):
                         .get("FileStatus")) or []
             dirs = [s.get("pathSuffix") for s in statuses if s.get("type") == "DIRECTORY" and s.get("pathSuffix")]
             if len(dirs) > MAX_HDFS_CHILDREN:
-                warnings.append(f"{path} : {len(dirs)} sous-répertoires, {MAX_HDFS_CHILDREN} détaillés")
+                warnings.append(f"{path}: {len(dirs)} subdirectories, {MAX_HDFS_CHILDREN} detailed")
             for d in dirs[:MAX_HDFS_CHILDREN]:
                 child = path.rstrip("/") + "/" + d
                 try:
                     children.append(_summary(fetcher, base, child, user))
                 except FetchError as e:
-                    warnings.append(f"{child} : {e}")
+                    warnings.append(f"{child}: {e}")
         except FetchError as e:
-            warnings.append(f"{path} (liste) : {e}")
+            warnings.append(f"{path} (list): {e}")
         top["children"] = sorted(children, key=lambda c: -(c.get("bytes") or 0))
         results.append(top)
     return {"paths": results, "warnings": warnings}
 
 
 def ranger(fetcher, base):
-    """``/service/public/v2/api/policy`` : les politiques, réduites à ce que la migration des droits demande."""
+    """``/service/public/v2/api/policy``: the policies, reduced to what migrating the permissions needs."""
     body = fetcher.get_json(url(base, "service/public/v2/api/policy"))
     policies = body if isinstance(body, list) else (body.get("policies") or [])
     reduced = []

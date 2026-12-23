@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DatabaseUnavailableTest {
 
     @Test
-    @DisplayName("lock_timeout, pool épuisé : 503 DATABASE_BUSY ; statement_timeout : 504 ; le reste n'est pas reclassé")
+    @DisplayName("lock_timeout, pool exhausted: 503 DATABASE_BUSY; statement_timeout: 504; the rest is not reclassified")
     void classifies() {
         var lock = new DataAccessResourceFailureException("wrapped", new R2dbcTransientResourceException("canceling statement due to lock timeout", "55P03"));
         assertThat(DatabaseUnavailable.of(lock)).hasValueSatisfying(v -> {

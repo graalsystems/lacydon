@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Textes des realms et des identités Kerberos (ADR 0114, lot K2, PR 4 du plan K2/K3, 2026-11-25), langue de
- * référence : onglet « Realms » de `/$tenant/kerberos`, identités d'un projet
- * (`/$tenant/projects/$projectId/kerberos-identities`), sélecteur « Identité Kerberos » d'une connexion et sa
- * conversion. Branché sous la clé `kerberosK2` de `fr.ts` ; `kerberos-k2.en.ts` porte exactement les mêmes clés.
+ * Texts of Kerberos realms and identities (ADR 0114, lot K2, PR 4 of the K2/K3 plan, 2026-11-25), reference
+ * language: "Realms" tab of `/$tenant/kerberos`, identities of a project
+ * (`/$tenant/projects/$projectId/kerberos-identities`), "Identité Kerberos" selector of a connection and its
+ * conversion. Plugged in under the `kerberosK2` key of `fr.ts`; `kerberos-k2.en.ts` carries exactly the same keys.
  */
 export const kerberosK2Fr = {
   tabs: { kdc: 'KDC géré', realms: 'Realms' },
-  /** Les 501 `feature_disabled` NOMMÉS du contrat (`reason`) : des états, jamais des pannes. */
+  /** The contract's EXPLICIT 501 `feature_disabled` responses (`reason`): states, never failures. */
   reasons: {
     realms: {
       title: 'Realms Kerberos non servis',
@@ -234,7 +234,7 @@ export const kerberosK2Fr = {
           'C’est un nom que graal crée (Secret d’un run, de pull, d’un entrepôt, du KDC) : désignez un Secret à vous.',
         secretKey: 'Une clé de Secret : lettres, chiffres, « - », « _ » et « . » (253 au plus).',
       },
-      /** Les refus NOMMÉS du serveur (`identity-refusals.ts`), affichés sous leur champ. */
+      /** The server's EXPLICIT refusals (`identity-refusals.ts`), displayed under their field. */
       refusals: {
         secretNameReserved:
           'Refusé par le serveur : ce nom est celui d’un Secret que graal crée. Désignez un Secret à vous.',
@@ -263,7 +263,7 @@ export const kerberosK2Fr = {
         principalRealm: 'Refusé par le serveur : le principal n’est pas du realm choisi.',
         noSecretId: 'Une identité « Secret du cluster » ne désigne pas de secret de la plateforme.',
       },
-      /** Résumé du guide d'exploitation `docs/guides/kerberos-keytab-chez-le-client.md`, côté cluster du client. */
+      /** Summary of the operations guide `docs/guides/kerberos-keytab-on-premises.md`, customer cluster side. */
       guide: {
         title: 'Côté cluster : avant de créer l’identité',
         namespace:

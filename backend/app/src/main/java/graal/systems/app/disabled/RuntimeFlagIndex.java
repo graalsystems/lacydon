@@ -32,34 +32,34 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * Ce que chaque définition de bean doit à une décision prise AU DÉMARRAGE (chantier natif, ADR 0107, lots 3 à 6) :
- * les drapeaux {@code @RuntimeFlag} qui la fournissent, les {@link RuntimeCondition} qu'elle porte, et le drapeau dont
- * elle est le bouchon ({@link RuntimeFlagFallback}). {@link RuntimeFlagGate} le lit au démarrage et retire les
- * définitions dont la garde est fausse.
+ * What each bean definition owes to a decision taken AT STARTUP (native workstream, ADR 0107, lots 3 to 6):
+ * the {@code @RuntimeFlag} flags that provide it, the {@link RuntimeCondition} it carries, and the flag whose
+ * stub it is ({@link RuntimeFlagFallback}). {@link RuntimeFlagGate} reads it at startup and removes the
+ * definitions whose guard is false.
  *
- * <h2>D'où vient l'index</h2>
+ * <h2>Where the index comes from</h2>
  * <ul>
- *   <li><b>Drapeaux</b> : de l'analyse EXACTE des configurations de chaque drapeau ({@link DisabledModulePorts#provided},
- *       le {@code ConfigurationClassPostProcessor} de Spring dans une fabrique jetable : imports, balayages et leurs
- *       filtres, méthodes {@code @Bean}). Une définition fournie par plusieurs drapeaux n'est retirée que s'ils sont
- *       TOUS coupés ; une définition aussi fournie par une configuration sans drapeau ne l'est jamais. Pas de règle
- *       approchée (paquet) : les configurations S3 de quatre drapeaux partagent un paquet.</li>
- *   <li><b>Conditions et bouchons</b> : des métadonnées d'annotation des définitions (méthode {@code @Bean}, puis classe
- *       qui la déclare ou classe du composant).</li>
+ *   <li><b>Flags</b>: from the EXACT analysis of each flag's configurations ({@link
+ *       DisabledModulePorts#provided}, Spring's {@code ConfigurationClassPostProcessor} in a throwaway factory:
+ *       imports, scans and their filters, {@code @Bean} methods). A definition provided by several flags is only
+ *       removed if they are ALL off; a definition also provided by a configuration without a flag never is. No
+ *       approximate rule (package): the S3 configurations of four flags share one package.</li>
+ *   <li><b>Conditions and stubs</b>: from the annotation metadata of the definitions ({@code @Bean} method, then
+ *       the class that declares it or the component class).</li>
  * </ul>
- * <p>Sur la JVM, l'index est calculé au démarrage (l'analyse des drapeaux seulement si l'un d'eux est coupé). En mode
- * AOT, les définitions ne portent plus de métadonnées et une image native ne saurait pas relire les classes : l'index
- * est calculé AU BUILD par {@link RuntimeFlagIndexAotProcessor} et écrit dans {@value #RESOURCE}.</p>
+ * <p>On the JVM, the index is computed at startup (the flag analysis only if one of them is off). In AOT
+ * mode, the definitions no longer carry metadata and a native image could not re-read the classes: the index
+ * is computed AT BUILD by {@link RuntimeFlagIndexAotProcessor} and written to {@value #RESOURCE}.</p>
  */
 public final class RuntimeFlagIndex {
 
-    /** L'index produit au build par l'AOT de Spring. */
+    /** The index produced at build by Spring AOT. */
     public static final String RESOURCE = "META-INF/graal/runtime-flag-index.tsv";
 
-    private static final String HEADER = "# Index des drapeaux et conditions décidés au démarrage (ADR 0107), écrit par l'AOT de graal.\n"
-            + "# bean <TAB> type <TAB> drapeaux qui le fournissent (OU) <TAB> conditions (ET) <TAB> drapeau dont il est le bouchon\n";
+    private static final String HEADER = "# Index of the flags and conditions decided at startup (ADR 0107), written by graal's AOT.\n"
+            + "# bean <TAB> type <TAB> flags that provide it (OR) <TAB> conditions (AND) <TAB> flag it is the stub of\n";
 
-    /** Une condition sur une propriété, règle de {@code @ConditionalOnProperty} ou « non vide ». */
+    /** A condition on a property, {@code @ConditionalOnProperty} rule or "non-empty". */
     public record Condition(String property, String havingValue, boolean matchIfMissing, boolean nonBlank) {
 
         static Condition of(MergedAnnotation<RuntimeCondition> annotation) {
@@ -70,7 +70,7 @@ public final class RuntimeFlagIndex {
         public boolean matches(PropertyResolver environment) {
             String value = environment.getProperty(this.property);
             if (this.nonBlank) {
-                // « <no value> » : ce qu'Infisical pose pour une clé déclarée sans valeur (StripeConfigured le refusait).
+                // "<no value>": what Infisical sets for a key declared without a value (StripeConfigured refused it).
                 return value != null && !value.isBlank() && !"<no value>".equals(value.trim());
             }
             return value == null ? this.matchIfMissing : value.equalsIgnoreCase(this.havingValue);
@@ -78,8 +78,8 @@ public final class RuntimeFlagIndex {
 
         @Override
         public String toString() {
-            return this.nonBlank ? this.property + " non vide" : this.property + "=" + this.havingValue
-                    + (this.matchIfMissing ? " (ou absente)" : "");
+            return this.nonBlank ? this.property + " not empty" : this.property + "=" + this.havingValue
+                    + (this.matchIfMissing ? " (or absent)" : "");
         }
 
         String write() {
@@ -92,7 +92,7 @@ public final class RuntimeFlagIndex {
         }
     }
 
-    /** La garde d'une définition. */
+    /** The guard of a definition. */
     public record Entry(String bean, String type, Set<String> flags, List<Condition> conditions, String fallbackOf) {
 
         Entry merge(Entry other) {
@@ -124,8 +124,8 @@ public final class RuntimeFlagIndex {
     // --- construction -------------------------------------------------------------------------
 
     /**
-     * La part « drapeaux » : chaque définition que les configurations d'un drapeau à l'exécution fournissent, d'après
-     * l'analyse exacte. Ce que les configurations SANS drapeau fournissent aussi n'est attribué à aucun drapeau.
+     * The "flags" part: each definition that the configurations of a run-time flag provide, according to
+     * the exact analysis. What the configurations WITHOUT a flag also provide is not attributed to any flag.
      */
     public static RuntimeFlagIndex flags(DisabledModulePorts probe) {
         Map<String, Entry> entries = new TreeMap<>();
@@ -140,7 +140,7 @@ public final class RuntimeFlagIndex {
         return new RuntimeFlagIndex(entries);
     }
 
-    /** La part « conditions et bouchons », lue dans les métadonnées des définitions de cette fabrique. */
+    /** The "conditions and stubs" part, read from the metadata of this factory's definitions. */
     public static RuntimeFlagIndex annotations(ConfigurableListableBeanFactory factory) {
         Map<String, Entry> entries = new TreeMap<>();
         for (String bean : factory.getBeanDefinitionNames()) {
@@ -153,7 +153,7 @@ public final class RuntimeFlagIndex {
             if (method != null) {
                 sources.add(method.getAnnotations());
             }
-            // Pour une méthode @Bean : la classe qui la déclare ; pour un composant : sa classe.
+            // For a @Bean method: the class that declares it; for a component: its class.
             sources.add(annotated.getMetadata().getAnnotations());
             List<Condition> conditions = new ArrayList<>();
             String fallback = null;
@@ -174,7 +174,7 @@ public final class RuntimeFlagIndex {
         return new RuntimeFlagIndex(entries);
     }
 
-    // --- forme écrite --------------------------------------------------------------------------
+    // --- written form --------------------------------------------------------------------------
 
     public String write() {
         StringBuilder out = new StringBuilder(HEADER);
@@ -202,12 +202,12 @@ public final class RuntimeFlagIndex {
         return new RuntimeFlagIndex(entries);
     }
 
-    /** L'index écrit au build, s'il est sur le classpath (mode AOT), sinon {@code null}. */
+    /** The index written at build, if it is on the classpath (AOT mode), otherwise {@code null}. */
     public static RuntimeFlagIndex generated(ClassLoader classLoader) {
         try (InputStream in = classLoader.getResourceAsStream(RESOURCE)) {
             return in == null ? null : read(new String(in.readAllBytes(), StandardCharsets.UTF_8));
         } catch (IOException unreadable) {
-            throw new IllegalStateException("Index des drapeaux illisible : " + RESOURCE, unreadable);
+            throw new IllegalStateException("Unreadable flag index: " + RESOURCE, unreadable);
         }
     }
 
@@ -218,6 +218,6 @@ public final class RuntimeFlagIndex {
             e.flags().forEach(f -> byGuard.merge(f, 1, Integer::sum));
             e.conditions().forEach(c -> byGuard.merge(c.toString(), 1, Integer::sum));
         });
-        return this.entries.size() + " définitions sous garde " + byGuard;
+        return this.entries.size() + " guarded definitions " + byGuard;
     }
 }

@@ -23,9 +23,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Un corps de job incomplet ou impossible répond 400 avec un code nommé, pas 500 « Unknown error »
- * (vrai contexte). Mesuré le 2026-10-01 : POST /projects/{id}/jobs sans {@code options} tombait en
- * NullPointerException dans {@code JobManager#checkInstanceTypes}.
+ * An incomplete or impossible job body answers 400 with an explicit code, not 500 "Unknown error"
+ * (real context). Measured on 2026-10-01: POST /projects/{id}/jobs without {@code options} fell into
+ * NullPointerException in {@code JobManager#checkInstanceTypes}.
  */
 class JobCreationErrorsTest extends FullContextTest {
 
@@ -37,27 +37,27 @@ class JobCreationErrorsTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans options : 400 MISSING_PARAMETER, et aucune ligne")
+    @DisplayName("without options: 400 MISSING_PARAMETER, and no row")
     void optionsAreRequired() {
         String name = "jce-" + UUID.randomUUID();
         EntityExchangeResult<String> result = post(Map.of("name", name, "type", "bash", "identity_id", FullContext.IDENTITY_A));
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(400);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(400);
         assertThat(result.getResponseBody()).contains("MISSING_PARAMETER").contains("options");
         assertThat(FullContext.queryString("select count(*) from s_system.job where name = '" + name + "'")).isEqualTo("0");
     }
 
     @Test
-    @DisplayName("GPU demandé pour un runtime qui n'en a pas : 400 INVALID_DEFINITION")
+    @DisplayName("GPU requested for a runtime that has none: 400 INVALID_DEFINITION")
     void gpuOnPythonIsADefinitionError() {
         String name = "jce-" + UUID.randomUUID();
         EntityExchangeResult<String> result = post(Map.of("name", name, "identity_id", FullContext.IDENTITY_A,
                 "options", Map.of("type", "python", "instance_type", "Standard_Development_D1_v1", "gpu", true)));
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(400);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(400);
         assertThat(result.getResponseBody()).contains("INVALID_DEFINITION").contains("GPU");
     }
 
     private EntityExchangeResult<String> post(Map<String, Object> body) {
-        return this.client.post().uri("/api/v1/projects/c7-projet-a/jobs")
+        return this.client.post().uri("/api/v1/projects/c7-project-a/jobs")
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
                 .header("X-Tenant", FullContext.TENANT_A)
                 .contentType(JOB)

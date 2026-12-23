@@ -18,7 +18,7 @@ import org.springframework.web.reactive.function.server.ServerRequest;
 import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
 
-/** F8.8 (2026-10-11) : {@code GET} et {@code PUT /mfa-policy}. */
+/** F8.8 (2026-10-11): {@code GET} and {@code PUT /mfa-policy}. */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class MfaPolicyHandler {
@@ -33,7 +33,7 @@ public class MfaPolicyHandler {
     }
 
     public Mono<ServerResponse> updateMfaPolicy(ServerRequest request) {
-        // Le droit d'abord (le gestionnaire le verifie avant la forme) : le corps n'est lu qu'ensuite.
+        // The permission first (the manager checks it before the shape): the body is only read afterwards.
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant -> request.bodyToMono(MfaPolicy.class)
                         .defaultIfEmpty(new MfaPolicy(null, null, null))

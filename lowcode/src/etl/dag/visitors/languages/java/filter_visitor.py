@@ -25,12 +25,12 @@ logger = logging.getLogger(__name__)
 
 
 class FilterVisitor(IntVisitor):
-    """Filtre Java Spark : une expression de `Column`, plus une chaîne SQL.
+    """Java Spark filter: a `Column` expression, no longer a SQL string.
 
-    L'ancien visiteur écrivait `df.filter("colonne == 'valeur'")` : une expression
-    SQL Spark, elle-même dans une chaîne Java, sans aucun échappement — deux niveaux
-    d'injection. Ici, chaque colonne est `df.col("…")` et chaque valeur un littéral
-    Java (`java_str`, `java_value`) : Spark ne réanalyse plus rien.
+    The old visitor wrote `df.filter("column == 'value'")`: a Spark SQL
+    expression, itself inside a Java string, with no escaping at all: two levels
+    of injection. Here, each column is `df.col("…")` and each value a Java
+    literal (`java_str`, `java_value`): Spark no longer parses anything again.
     """
 
     def __init__(self, dataframe_name: str):

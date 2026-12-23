@@ -38,16 +38,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Le type {@code database-migration} vers MySQL et MariaDB (2026-11-12) : le pilote de l'image
- * {@code graal-runtime/liquibase} est MariaDB Connector/J (LGPL-2.1) — MySQL rendait {@code com.mysql.jdbc.Driver} et
- * {@code jdbc:mysql://}, absents de l'image : toute migration MySQL échouait (« Cannot find database driver »). Base
- * gérée : {@code verify-full} épinglé sur le certificat de la base, en ligne dans l'URL. Le gabarit
- * {@code liquibase.properties} échappe les fins de ligne du PEM, et {@code run.sh} masque le mot de passe que le pilote
- * remet dans {@code DatabaseMetaData.getURL()} (Liquibase l'imprime).
+ * The {@code database-migration} type to MySQL and MariaDB (2026-11-12): the driver of the
+ * {@code graal-runtime/liquibase} image is MariaDB Connector/J (LGPL-2.1) — MySQL returned
+ * {@code com.mysql.jdbc.Driver} and {@code jdbc:mysql://}, absent from the image: every MySQL migration failed
+ * ("Cannot find database driver"). Managed database: {@code verify-full} pinned to the database's certificate,
+ * inline in the URL. The {@code liquibase.properties} template escapes the PEM's line breaks, and {@code run.sh}
+ * masks the password that the driver puts back into {@code DatabaseMetaData.getURL()} (Liquibase prints it).
  */
 class DatabaseMigrationMariaDbDriverTest {
 
-    /** Un PEM de forme réelle (base64 avec `+`, `/`, `=`), jamais lu comme certificat ici. */
+    /** A PEM of real shape (base64 with `+`, `/`, `=`), never read as a certificate here. */
     private static final String PEM = "-----BEGIN CERTIFICATE-----\r\nMIIBszCCAVmgAwIBAgIU+ab/cd==\nQUJD\n-----END CERTIFICATE-----\n";
     private static final String PEM_NORMALISE = "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIU+ab/cd==\nQUJD\n-----END CERTIFICATE-----\n";
 
@@ -56,7 +56,7 @@ class DatabaseMigrationMariaDbDriverTest {
     private static DataWarehouse warehouse(ExternalDataWarehouseOptions options) {
         options.setHost("dw-x.ns.svc");
         options.setPort(3306);
-        options.setDatabase("preuve_db");
+        options.setDatabase("proof_db");
         DataWarehouse dw = new DataWarehouse();
         dw.setId("dw-1");
         dw.setUsername("graal_migrate");
@@ -65,35 +65,35 @@ class DatabaseMigrationMariaDbDriverTest {
     }
 
     @Test
-    @DisplayName("MySQL et MariaDB : pilote MariaDB, schéma jdbc:mariadb (le pilote refuse jdbc:mysql sans permitMysqlScheme)")
+    @DisplayName("MySQL and MariaDB: MariaDB driver, jdbc:mariadb scheme (the driver refuses jdbc:mysql without permitMysqlScheme)")
     void mysqlGoesThroughTheMariaDbDriver() throws Exception {
         for (ExternalDataWarehouseOptions options : List.of(new MySQLOptions(), new MariaDBOptions())) {
             DataWarehouse dw = warehouse(options);
             assertThat(JdbcUtils.getDriver(dw)).isEqualTo("org.mariadb.jdbc.Driver");
             String url = JdbcUtils.getUrl(dw, TemplateModels.tenant(), null);
-            assertThat(url).isEqualTo("jdbc:mariadb://dw-x.ns.svc:3306/preuve_db");
+            assertThat(url).isEqualTo("jdbc:mariadb://dw-x.ns.svc:3306/proof_db");
             assertThat(new org.mariadb.jdbc.Driver().acceptsURL(url)).isTrue();
         }
-        assertThat(new org.mariadb.jdbc.Driver().acceptsURL("jdbc:mysql://dw-x.ns.svc:3306/preuve_db")).isFalse();
+        assertThat(new org.mariadb.jdbc.Driver().acceptsURL("jdbc:mysql://dw-x.ns.svc:3306/proof_db")).isFalse();
     }
 
     @Test
-    @DisplayName("base gérée : verify-full et le certificat épinglé EN LIGNE, que le pilote relit tel quel")
+    @DisplayName("managed database: verify-full and the pinned certificate INLINE, which the driver reads back as is")
     void aManagedDatabaseIsPinned() throws Exception {
         MySQLOptions options = new MySQLOptions();
         options.setTlsCertificate(PEM);
-        options.setSslMode("disable"); // ignoré : le certificat de la base l'emporte, comme dans ExternalJdbc#pinned
+        options.setSslMode("disable"); // ignored: the database's certificate takes precedence, as in ExternalJdbc#pinned
         String url = JdbcUtils.getUrl(warehouse(options), TemplateModels.tenant(), null);
-        assertThat(url).isEqualTo("jdbc:mariadb://dw-x.ns.svc:3306/preuve_db?sslMode=verify-full&serverSslCert=" + PEM_NORMALISE);
+        assertThat(url).isEqualTo("jdbc:mariadb://dw-x.ns.svc:3306/proof_db?sslMode=verify-full&serverSslCert=" + PEM_NORMALISE);
         org.mariadb.jdbc.Configuration conf = org.mariadb.jdbc.Configuration.parse(url);
         assertThat(conf.sslMode()).isEqualTo(org.mariadb.jdbc.export.SslMode.VERIFY_FULL);
         assertThat(conf.serverSslCert()).isEqualTo(PEM_NORMALISE);
-        assertThat(conf.database()).isEqualTo("preuve_db");
+        assertThat(conf.database()).isEqualTo("proof_db");
         assertThat(conf.allowPublicKeyRetrieval()).isFalse();
     }
 
     @Test
-    @DisplayName("base externe : son ssl_mode (disable → clé RSA demandée, require → trust, verify → verify-full), absent → défaut")
+    @DisplayName("external database: its ssl_mode (disable → RSA key requested, require → trust, verify → verify-full), absent → default")
     void anExternalDatabaseFollowsItsSslMode() {
         Map<String, String> expected = new HashMap<>();
         expected.put("disable", "?sslMode=disable&allowPublicKeyRetrieval=true");
@@ -103,7 +103,7 @@ class DatabaseMigrationMariaDbDriverTest {
             MariaDBOptions options = new MariaDBOptions();
             options.setSslMode(mode);
             assertThat(JdbcUtils.getUrl(warehouse(options), TemplateModels.tenant(), null))
-                    .isEqualTo("jdbc:mariadb://dw-x.ns.svc:3306/preuve_db" + suffix);
+                    .isEqualTo("jdbc:mariadb://dw-x.ns.svc:3306/proof_db" + suffix);
         });
         MariaDBOptions unknown = new MariaDBOptions();
         unknown.setSslMode("prefer");
@@ -112,7 +112,7 @@ class DatabaseMigrationMariaDbDriverTest {
     }
 
     @Test
-    @DisplayName("un « certificat » qui ajouterait des paramètres au pilote est refusé")
+    @DisplayName("a 'certificate' that would add parameters to the driver is refused")
     void aCertificateCannotInjectParameters() {
         for (String pem : List.of("-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----&allowLocalInfile=true",
                 "not a pem")) {
@@ -124,7 +124,7 @@ class DatabaseMigrationMariaDbDriverTest {
     }
 
     @Test
-    @DisplayName("liquibase.properties : l'URL multiligne et une valeur à fin de ligne reviennent intactes, sans clé ajoutée")
+    @DisplayName("liquibase.properties: the multiline URL and a value ending with a newline come back intact, with no key added")
     void thePropertiesFileRoundTrips() throws Exception {
         MySQLOptions options = new MySQLOptions();
         options.setTlsCertificate(PEM);
@@ -146,7 +146,7 @@ class DatabaseMigrationMariaDbDriverTest {
     }
 
     @Test
-    @DisplayName("run.sh : la sortie de Liquibase passe par `masque`, qui remplace la valeur littérale du mot de passe ; table en majuscules")
+    @DisplayName("run.sh: Liquibase's output goes through `mask`, which replaces the literal value of the password; table in uppercase")
     void theRunScriptMasksThePassword(@TempDir Path dir) throws Exception {
         Path bash = Path.of("/bin/bash");
         assumeTrue(Files.isExecutable(bash), "bash absent");
@@ -155,24 +155,24 @@ class DatabaseMigrationMariaDbDriverTest {
         assertThat(script).contains("FROM DATABASECHANGELOG\"").doesNotContain("FROM databasechangelog");
         assertThat(script.lines().filter(l -> l.startsWith("liquibase ")))
                 .hasSize(3)
-                .allSatisfy(l -> assertThat(l).endsWith(" 2>&1 | masque"));
-        Matcher m = Pattern.compile("(?ms)^masque\\(\\) \\{.*?; }$").matcher(script);
-        assertThat(m.find()).as("fonction masque").isTrue();
-        Path sh = dir.resolve("masque.sh");
+                .allSatisfy(l -> assertThat(l).endsWith(" 2>&1 | mask"));
+        Matcher m = Pattern.compile("(?ms)^mask\\(\\) \\{.*?; }$").matcher(script);
+        assertThat(m.find()).as("mask function").isTrue();
+        Path sh = dir.resolve("mask.sh");
         Files.writeString(sh, "set -o pipefail\n" + m.group() + "\n"
                 + "printf '%s\\n' \"jdbc:mariadb://h/db?user=u&password=${LIQUIBASE_COMMAND_PASSWORD}&sslMode=VERIFY_FULL\" "
-                + "\"deux fois ${LIQUIBASE_COMMAND_PASSWORD}${LIQUIBASE_COMMAND_PASSWORD}\" | masque\n"
-                + "(exit 3) | masque\n");
-        // `\`, `&`, `%`, `.` et `*` : rien n'est lu comme motif ni comme séquence d'échappement.
+                + "\"twice ${LIQUIBASE_COMMAND_PASSWORD}${LIQUIBASE_COMMAND_PASSWORD}\" | mask\n"
+                + "(exit 3) | mask\n");
+        // `\`, `&`, `%`, `.` and `*`: nothing is read as a pattern or an escape sequence.
         String password = "p\\n&%.*[a]$x";
         ProcessBuilder pb = new ProcessBuilder(bash.toString(), sh.toString()).redirectErrorStream(true);
         pb.environment().put("LIQUIBASE_COMMAND_PASSWORD", password);
         Process p = pb.start();
         assertThat(p.waitFor(30, TimeUnit.SECONDS)).isTrue();
         String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertThat(p.exitValue()).as("pipefail garde le code de Liquibase").isEqualTo(3);
+        assertThat(p.exitValue()).as("pipefail keeps Liquibase's code").isEqualTo(3);
         assertThat(out).doesNotContain(password)
                 .contains("user=u&password=***&sslMode=VERIFY_FULL")
-                .contains("deux fois ******");
+                .contains("twice ******");
     }
 }

@@ -15,38 +15,38 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * La ligne Sqoop d'un job {@code apachesqoop} (façade Spark JDBC, ADR 0045), découpée en mots SANS shell : espaces séparateurs,
- * apostrophes et guillemets regroupent, la barre oblique inverse protège le caractère suivant. Aucun
- * {@code $}, aucune substitution : chaque mot part au script du run comme un mot inerte ({@code shq}).
+ * The Sqoop line of an {@code apachesqoop} job (Spark JDBC façade, ADR 0045), split into words WITHOUT a
+ * shell: spaces separate, apostrophes and quotes group, the backslash protects the next character. No {@code
+ * $}, no substitution: each word goes to the run script as an inert word ({@code shq}).
  *
- * <p>Règles, vérifiées à la création du job (400 {@code INVALID_DEFINITION}) et relues au lancement :</p>
+ * <p>Rules, checked when the job is created (400 {@code INVALID_DEFINITION}) and read again at launch:</p>
  * <ul>
- *   <li>le premier mot est un outil de la liste {@link #TOOLS}, chaque option suivante une option de la
- *       façade ({@link #VALUED} suivie de sa valeur, ou {@link #FLAGS}) ;</li>
- *   <li>aucun mot de passe sur la ligne : {@code --password}, {@code -P}, {@code --password-file} et
- *       {@code --password-alias} sont refusés — le mot de passe vient d'un secret du job
- *       ({@code password_env}) ;</li>
- *   <li>au plus {@value #MAX_WORDS} mots de {@value #MAX_WORD_LENGTH} caractères.</li>
+ *   <li>the first word is a tool from the {@link #TOOLS} list, each following option an option of the
+ *       façade ({@link #VALUED} followed by its value, or {@link #FLAGS});</li>
+ *   <li>no password on the line: {@code --password}, {@code -P}, {@code --password-file} and
+ *       {@code --password-alias} are refused — the password comes from a job secret
+ *       ({@code password_env});</li>
+ *   <li>at most {@value #MAX_WORDS} words of {@value #MAX_WORD_LENGTH} characters.</li>
  * </ul>
  */
 public final class SqoopCommand {
 
-    /** Les outils de la façade Sqoop de graal (ADR 0045, {@code sqoop.facade.py.ftl}). */
+    /** The tools of graal's Sqoop façade (ADR 0045, {@code sqoop.facade.py.ftl}). */
     public static final Set<String> TOOLS = Set.of("import", "export", "eval", "list-databases", "list-tables");
     static final Set<String> FORBIDDEN = Set.of("--password", "-p", "--password-file", "--password-alias");
-    /** Les options à valeur de la façade — la MÊME liste que {@code VALUED} de {@code sqoop.facade.py.ftl}. */
+    /** The options with a value of the façade — the SAME list as {@code VALUED} in {@code sqoop.facade.py.ftl}. */
     static final Set<String> VALUED = Set.of("--connect", "--username", "--driver", "--table", "--query", "-e",
             "--columns", "--where", "--split-by", "-m", "--num-mappers", "--target-dir", "--warehouse-dir",
             "--hive-table", "--fields-terminated-by", "--null-string", "--null-non-string", "--fetch-size",
             "--export-dir", "--input-fields-terminated-by", "--input-null-string", "--input-null-non-string", "-D",
             "--connection-param-file", "--schema",
-            // ADR 0105, lot H7 : import incrémental (append ou lastmodified), colonne de contrôle, dernière valeur, clé de fusion.
+            // ADR 0105, lot H7: incremental import (append or lastmodified), check column, last value, merge key.
             "--incremental", "--check-column", "--last-value", "--merge-key");
-    /** Les modes de {@code --incremental}. */
+    /** The modes of {@code --incremental}. */
     static final Set<String> INCREMENTAL_MODES = Set.of("append", "lastmodified");
-    /** Une colonne de contrôle ou une clé de fusion : un identifiant SQL simple (la façade le compose en SQL). */
+    /** A check column or a merge key: a simple SQL identifier (the façade composes it into SQL). */
     static final java.util.regex.Pattern COLUMN = java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,127}");
-    /** Les options sans valeur — la MÊME liste que {@code FLAGS} de la façade. */
+    /** The options without a value — the SAME list as {@code FLAGS} in the façade. */
     static final Set<String> FLAGS = Set.of("--delete-target-dir", "--append", "--as-textfile", "--as-parquetfile",
             "--hive-import", "--hive-overwrite", "--create-hive-table", "-z", "--compress", "--verbose");
     static final int MAX_WORDS = 200;
@@ -55,41 +55,41 @@ public final class SqoopCommand {
     private SqoopCommand() {
     }
 
-    /** Les mots de la ligne, outil en tête ; {@link IllegalArgumentException} si une règle n'est pas tenue. */
+    /** The words of the line, tool first; {@link IllegalArgumentException} if a rule is not met. */
     public static List<String> parse(String command) {
         if (command == null || command.isBlank()) {
-            throw new IllegalArgumentException("command : la ligne Sqoop est requise (ex. « import --connect … --table … »)");
+            throw new IllegalArgumentException("command: the Sqoop command line is required (e.g. 'import --connect … --table …')");
         }
         List<String> words = split(command);
         String tool = words.get(0).toLowerCase(Locale.ROOT);
         if (!TOOLS.contains(tool)) {
-            throw new IllegalArgumentException("command : outil Sqoop « " + words.get(0) + " » refusé, attendu l'un de "
+            throw new IllegalArgumentException("command: Sqoop tool '" + words.get(0) + "' refused, expected one of "
                     + String.join(", ", TOOLS.stream().sorted().toList()));
         }
         for (int i = 1; i < words.size(); i++) {
             String word = words.get(i);
             String option = word.startsWith("--") && word.contains("=") ? word.substring(0, word.indexOf('=')) : word;
             if (FORBIDDEN.contains(option.toLowerCase(Locale.ROOT))) {
-                throw new IllegalArgumentException("command : « " + option + " » refusé, pas de mot de passe sur la ligne"
-                        + " — nommer le secret du job dans password_env");
+                throw new IllegalArgumentException("command: '" + option + "' refused, no password on the command line"
+                        + " — name the job's secret in password_env");
             }
             if (VALUED.contains(option)) {
                 if (option.equals(word)) {
                     i++;
                     if (i >= words.size()) {
-                        throw new IllegalArgumentException("command : « " + option + " » attend une valeur");
+                        throw new IllegalArgumentException("command: '" + option + "' expects a value");
                     }
                 }
             } else if (!FLAGS.contains(option)) {
-                throw new IllegalArgumentException("command : option « " + option + " » non prise en charge par la"
-                        + " façade Sqoop de graal (ADR 0045)");
+                throw new IllegalArgumentException("command: option '" + option + "' not supported by graal's"
+                        + " Sqoop facade (ADR 0045)");
             }
         }
         checkIncremental(tool, words);
         return words;
     }
 
-    /** La valeur d'une option ({@code --opt v} ou {@code --opt=v}), ou {@code null}. */
+    /** The value of an option ({@code --opt v} or {@code --opt=v}), or {@code null}. */
     static String value(List<String> words, String option) {
         for (int i = 1; i < words.size(); i++) {
             String word = words.get(i);
@@ -103,7 +103,7 @@ public final class SqoopCommand {
         return null;
     }
 
-    /** {@code --incremental} (ADR 0105, H7) : import seulement, mode connu, colonne de contrôle, clé de fusion en lastmodified. */
+    /** {@code --incremental} (ADR 0105, H7): import only, known mode, check column, merge key in lastmodified. */
     private static void checkIncremental(String tool, List<String> words) {
         String mode = value(words, "--incremental");
         String check = value(words, "--check-column");
@@ -111,33 +111,33 @@ public final class SqoopCommand {
         String last = value(words, "--last-value");
         if (mode == null) {
             if (check != null || merge != null || last != null) {
-                throw new IllegalArgumentException("command : --check-column, --last-value et --merge-key vont avec --incremental");
+                throw new IllegalArgumentException("command: --check-column, --last-value and --merge-key go with --incremental");
             }
             return;
         }
         if (!"import".equals(tool)) {
-            throw new IllegalArgumentException("command : --incremental ne vaut que pour import");
+            throw new IllegalArgumentException("command: --incremental only applies to import");
         }
         if (!INCREMENTAL_MODES.contains(mode)) {
-            throw new IllegalArgumentException("command : --incremental append ou lastmodified");
+            throw new IllegalArgumentException("command: --incremental append or lastmodified");
         }
         if (check == null || !COLUMN.matcher(check).matches()) {
-            throw new IllegalArgumentException("command : --incremental exige --check-column <colonne> (identifiant simple)");
+            throw new IllegalArgumentException("command: --incremental requires --check-column <column> (simple identifier)");
         }
         if (merge != null && (!"lastmodified".equals(mode) || !COLUMN.matcher(merge).matches())) {
-            throw new IllegalArgumentException("command : --merge-key <colonne> ne vaut qu'avec --incremental lastmodified");
+            throw new IllegalArgumentException("command: --merge-key <column> only applies with --incremental lastmodified");
         }
         if (last != null && (last.isEmpty() || last.length() > 256 || last.chars().anyMatch(Character::isISOControl))) {
-            throw new IllegalArgumentException("command : --last-value hors forme");
+            throw new IllegalArgumentException("command: malformed --last-value");
         }
     }
 
-    /** Vrai si la ligne demande un import incrémental sans dernière valeur : graal-api la relit du dernier run réussi. */
+    /** True if the line asks for an incremental import without a last value: graal-api reads it back from the last successful run. */
     public static boolean needsLastValue(List<String> words) {
         return value(words, "--incremental") != null && value(words, "--last-value") == null;
     }
 
-    /** Les mots d'une ligne, guillemets compris (pour {@code spark-opts} de l'import Oozie, ADR 0105 H5). */
+    /** The words of a line, quotes included (for the {@code spark-opts} of the Oozie import, ADR 0105 H5). */
     public static List<String> words(String line) {
         return split(line);
     }
@@ -154,7 +154,7 @@ public final class SqoopCommand {
                     quote = 0;
                 } else if (c == '\\' && quote == '"' && i + 1 < command.length()
                         && "\"\\$`".indexOf(command.charAt(i + 1)) >= 0) {
-                    // Comme bash entre guillemets : \" \\ \$ \` désignent le caractère lui-même.
+                    // Like bash between double quotes: \" \\ \$ \` denote the character itself.
                     current.append(command.charAt(++i));
                 } else {
                     current.append(c);
@@ -176,25 +176,25 @@ public final class SqoopCommand {
             }
         }
         if (quote != 0) {
-            throw new IllegalArgumentException("command : guillemet ou apostrophe non fermé");
+            throw new IllegalArgumentException("command: unclosed quotation mark or apostrophe");
         }
         if (inWord) {
             add(words, current);
         }
         if (words.isEmpty()) {
-            throw new IllegalArgumentException("command : la ligne Sqoop est requise");
+            throw new IllegalArgumentException("command: the Sqoop command line is required");
         }
         return words;
     }
 
     private static void add(List<String> words, StringBuilder current) {
         if (current.length() > MAX_WORD_LENGTH) {
-            throw new IllegalArgumentException("command : un mot dépasse " + MAX_WORD_LENGTH + " caractères");
+            throw new IllegalArgumentException("command: a word exceeds " + MAX_WORD_LENGTH + " characters");
         }
         words.add(current.toString());
         current.setLength(0);
         if (words.size() > MAX_WORDS) {
-            throw new IllegalArgumentException("command : plus de " + MAX_WORDS + " mots");
+            throw new IllegalArgumentException("command: more than " + MAX_WORDS + " words");
         }
     }
 }

@@ -7,12 +7,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import type { VerifyReport } from './templates/template-api';
 
 /**
- * Résultat de « Vérifier » (`POST /tasks/actions`, `type: verify`) : le moteur rend le schéma de
- * colonnes de chaque tâche et les frameworks capables d'exécuter le DAG — ou le refuse en nommant
- * la tâche fautive (400, message du moteur, affiché tel quel comme DÉTAIL technique).
+ * Result of "Check" (`POST /tasks/actions`, `type: verify`): the engine returns the column
+ * schema of each task and the frameworks able to run the DAG — or rejects it naming
+ * the faulty task (400, engine message, displayed as is as a technical DETAIL).
  *
- * Refus de droit (403 : `/lowcode/execute`), interpréteur coupé (501) : dits en clair et traduits,
- * jamais le `message` anglais du backend ; un 501 n'est pas une erreur (ton neutre, pas d'alerte).
+ * Permission refusal (403: `/lowcode/execute`), interpreter switched off (501): stated plainly and translated,
+ * never the backend's English `message`; a 501 is not an error (neutral tone, no alert).
  */
 export type VerifyOutcome = { kind: 'report'; report: VerifyReport } | { kind: 'failure'; error: unknown };
 

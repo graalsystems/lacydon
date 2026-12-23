@@ -8,13 +8,13 @@ import java.time.format.DateTimeParseException;
 import java.util.Optional;
 
 /**
- * La date LOGIQUE d'un run (2026-10-06, `feat/planification-rattrapage`) : l'occurrence cron qu'il
- * traite, pas l'heure de son lancement. Posée par le planificateur (rattrapage) et par les backfills
- * dans les métadonnées du run, sous {@value #KEY} ; le conteneur principal la reçoit en
- * {@value #ENV} (ISO-8601, UTC), et les étapes d'un workflow héritent de celle du run de workflow.
+ * The LOGICAL date of a run (2026-10-06, `feat/planification-rattrapage`): the cron occurrence it
+ * processes, not the time of its launch. Set by the scheduler (catch-up) and by backfills
+ * in the run metadata, under {@value #KEY}; the main container receives it in
+ * {@value #ENV} (ISO-8601, UTC), and the steps of a workflow inherit that of the workflow run.
  *
- * <p>Seule une valeur qui se relit comme un {@link Instant} est rendue : une métadonnée posée à la
- * main ne peut rien injecter dans le gabarit du pod.
+ * <p>Only a value that reads back as an {@link Instant} is rendered: metadata set by
+ * hand cannot inject anything into the pod template.
  */
 public final class LogicalDate {
 

@@ -12,15 +12,15 @@ import {
 } from '@/components/patterns';
 
 /**
- * Réglages d'un projet — portage de `project/configuration` du legacy, qui n'éditait que le repère
- * (`badge`, une couleur hexadécimale) et la bannière. Ici, tout ce que `PATCH /projects/{id}` écrit
- * vraiment (`R2dbcProjectRepositoryAdapterImpl#updateProject`) : nom, description, étiquettes — et le
- * repère, qui a sa propre section depuis le 2026-11-06 (`project-color.tsx` : palette de pastilles et
- * aperçu de la barre latérale). Ce formulaire ne touche plus `badge` : il le recopie tel quel, donc un
- * repère hérité (`#1a2b3c`) n'est jamais réécrit par un enregistrement du nom ou des étiquettes.
- * La bannière (`POST /projects/{id}/banner`) n'est pas portée : aucun écran de la console ne l'affiche.
+ * Settings of a project — port of the legacy `project/configuration`, which edited only the marker
+ * (`badge`, a hexadecimal color) and the banner. Here, everything that `PATCH /projects/{id}` really
+ * writes (`R2dbcProjectRepositoryAdapterImpl#updateProject`): name, description, labels — and the
+ * marker, which has had its own section since 2026-11-06 (`project-color.tsx`: palette of swatches and
+ * sidebar preview). This form no longer touches `badge`: it copies it as is, so an inherited marker
+ * (`#1a2b3c`) is never rewritten when the name or labels are saved.
+ * The banner (`POST /projects/{id}/banner`) is not ported: no console screen shows it.
  *
- * Pur, testé par `project-settings.test.ts`.
+ * Pure, tested by `project-settings.test.ts`.
  */
 export const PROJECT_NAME = /^[a-z0-9][a-z0-9-]{1,62}$/u;
 const DESCRIPTION_MAX = 2_000;
@@ -58,8 +58,8 @@ export const projectSettingsValues = (project: ContractProject): FormValues => (
 });
 
 /**
- * Objet COMPLET édité : `toJsonPatch` le compare à l'original. Une description vidée est retirée,
- * des étiquettes vidées aussi — jamais `''` ni `{}` écrits à la place d'un champ absent.
+ * COMPLETE edited object: `toJsonPatch` compares it with the original. A cleared description is removed,
+ * cleared labels too — never `''` or `{}` written in place of an absent field.
  */
 export function toProjectSettingsPayload(project: ContractProject, values: FormValues): ContractProject {
   const next: ContractProject = { ...project, name: text(values['name']) };

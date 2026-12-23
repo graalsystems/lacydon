@@ -16,8 +16,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 /**
- * Les trois champs du 2026-10-19 sont {@code NON_EMPTY} / {@code NON_NULL} : une notification qui ne
- * les a pas s'écrit octet pour octet comme avant (ADR 0014).
+ * The three fields of 2026-10-19 are {@code NON_EMPTY} / {@code NON_NULL}: a notification that does not
+ * have them is written byte for byte as before (ADR 0014).
  */
 @JsonTypeName("webhook")
 public abstract class WebHookNotificationMixin {

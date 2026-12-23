@@ -5,13 +5,13 @@ import type { FieldErrors } from '@/components/patterns';
 import { dynamicT, k2Failure } from '@/features/admin/kerberos/k2-errors';
 
 /**
- * Les refus NOMMÉS de l'écriture d'une identité Kerberos (ADR 0114, lots K2 et K3), lus dans le texte FIXE du serveur
- * (`KerberosIdentityManager`, `KerberosClusterSecrets`) et traduits SOUS LEUR CHAMP : le schéma `Error` du contrat n'a
- * pas de niveau champ. Ordre = priorité (le plus précis d'abord) ; un refus inconnu garde le texte de `k2Failure`.
- * Ajouter une ligne, c'est la traduire en fr ET en en (`kerberosK2.identities.form.refusals.<clé>`).
+ * The EXPLICIT refusals of writing a Kerberos identity (ADR 0114, lots K2 and K3), read in the server's FIXED
+ * text (`KerberosIdentityManager`, `KerberosClusterSecrets`) and translated UNDER THEIR FIELD: the contract's
+ * `Error` schema has no field level. Order = priority (most precise first); an unknown refusal keeps the text of
+ * `k2Failure`. Adding a line means translating it in fr AND in en (`kerberosK2.identities.form.refusals.<key>`).
  */
 export const IDENTITY_REFUSALS = [
-  // Le Secret désigné (lot K3) : forme, puis les noms que graal crée.
+  // The designated Secret (lot K3): shape, then the names graal creates.
   {
     status: 400,
     contains: 'secret_name names a Secret that graal creates',
@@ -29,8 +29,8 @@ export const IDENTITY_REFUSALS = [
   { status: 400, contains: 'secret_key is required', field: 'secretKey', key: 'secretKeyRequired' },
   { status: 400, contains: 'content must be keytab or delegation-token', field: 'content', key: 'content' },
   { status: 400, contains: 'kvno must be', field: 'kvno', key: 'kvno' },
-  // Le lieu du Secret (`KerberosClusterSecrets#placementProblem`) : le namespace des runs et un namespace partagé
-  // ne se voient que du serveur.
+  // The Secret's location (`KerberosClusterSecrets#placementProblem`): the runs namespace and a shared namespace
+  // are only visible to the server.
   {
     status: 400,
     contains: 'is the run namespace of the platform',
@@ -43,7 +43,7 @@ export const IDENTITY_REFUSALS = [
     field: 'infrastructure',
     key: 'systemNamespace',
   },
-  // Revue sécurité de #954 (mineur 2) : (cluster, namespace) ; une infrastructure d'un AUTRE locataire n'est pas comptée.
+  // Security review of #954 (minor 2): (cluster, namespace); an infrastructure of ANOTHER tenant is not counted.
   {
     status: 400,
     contains: 'is not exclusive to it on its cluster',
@@ -66,9 +66,9 @@ export const IDENTITY_REFUSALS = [
     field: 'infrastructure',
     key: 'infrastructureRequired',
   },
-  // Le droit sur l'infrastructure (lot K3) : 403 qui la nomme.
+  // The permission on the infrastructure (lot K3): 403 that names it.
   { status: 403, contains: '/infrastructure/edit', field: 'infrastructure', key: 'infrastructureForbidden' },
-  // Realm et principal.
+  // Realm and principal.
   {
     status: 400,
     contains: 'realm_id designates the realm of the managed KDC',
@@ -87,7 +87,7 @@ export const IDENTITY_REFUSALS = [
 
 export type IdentityRefusal = (typeof IDENTITY_REFUSALS)[number];
 
-/** Le refus reconnu dans cette erreur (`message`, `reason`, `hint` du corps), s'il y en a un. */
+/** The refusal recognized in this error (`message`, `reason`, `hint` of the body), if there is one. */
 export function identityRefusal(error: unknown): IdentityRefusal | undefined {
   if (!(error instanceof ApiError)) return undefined;
   const body = (typeof error.body === 'object' && error.body !== null ? error.body : {}) as Record<
@@ -103,7 +103,7 @@ export function identityRefusal(error: unknown): IdentityRefusal | undefined {
   );
 }
 
-/** Pour `ResourceForm` : le refus nommé SOUS son champ et dans le bandeau ; sinon le texte de `k2Failure`. */
+/** For `ResourceForm`: the explicit refusal UNDER its field and in the banner; otherwise the text of `k2Failure`. */
 export const identityServerError =
   (t: TFunction) =>
   (error: ApiError): { fields?: FieldErrors; message: string } => {

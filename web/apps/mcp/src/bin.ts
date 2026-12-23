@@ -6,14 +6,14 @@ import { startMetricsServer } from './telemetry.ts';
 import { DESTRUCTIVE_TOOL_COUNT, TOOL_COUNT } from './tools/index.ts';
 
 /**
- * Point d'entrée du serveur MCP graal.
+ * Entry point of the graal MCP server.
  *
- *   graal-mcp            → transport stdio (dogfooding, `.mcp.json`)
- *   graal-mcp --http     → transport Streamable HTTP (démo, preflight)
- *   graal-mcp --tools    → liste les outils et l'opération du contrat derrière chacun
- *   graal-mcp --agent <nom> --project <id> --input "…"  → lance un agent intégré, résultat JSON sur stdout
+ *   graal-mcp            → stdio transport (dogfooding, `.mcp.json`)
+ *   graal-mcp --http     → Streamable HTTP transport (demo, preflight)
+ *   graal-mcp --tools    → lists the tools and the contract operation behind each one
+ *   graal-mcp --agent <name> --project <id> --input "…"  → runs a built-in agent, JSON result on stdout
  *
- * En stdio, **stdout appartient au protocole** : toute trace passe par stderr.
+ * In stdio, **stdout belongs to the protocol**: every trace goes through stderr.
  */
 const log = (line: string) => process.stderr.write(`${line}\n`);
 
@@ -24,11 +24,11 @@ async function main(): Promise<void> {
     const { TOOLS } = await import('./tools/index.ts');
     for (const tool of TOOLS) {
       const ops = tool.operations.map((op) => `${op.method} ${op.path} (${op.operationId})`).join(' · ');
-      const kind = tool.readOnly ? 'lecture    ' : tool.destructive ? 'destructif ' : 'écriture   ';
+      const kind = tool.readOnly ? 'read    ' : tool.destructive ? 'destructif ' : 'write      ';
       log(`${kind} ${tool.name.padEnd(22)} ${ops}`);
     }
     log(
-      `${TOOL_COUNT} outils, dont ${DESTRUCTIVE_TOOL_COUNT} destructifs enregistrés seulement avec GRAAL_MCP_ALLOW_DESTRUCTIVE=1.`,
+      `${TOOL_COUNT} tools, including ${DESTRUCTIVE_TOOL_COUNT} destructive ones registered only with GRAAL_MCP_ALLOW_DESTRUCTIVE=1.`,
     );
     return;
   }
@@ -41,10 +41,10 @@ async function main(): Promise<void> {
 
   const config = loadConfig();
 
-  // Listener SÉPARÉ du port principal (que l'ingress route en entier) ; vide = aucun.
+  // Listener SEPARATE from the main port (which the ingress routes entirely); empty = none.
   if (config.metricsPort !== undefined) {
     const metrics = await startMetricsServer(config.metricsPort, config.httpHost);
-    log(`métriques Prometheus sur http://${config.httpHost}:${metrics.port}/metrics`);
+    log(`Prometheus metrics on http://${config.httpHost}:${metrics.port}/metrics`);
   }
 
   if (argv.includes('--http')) {

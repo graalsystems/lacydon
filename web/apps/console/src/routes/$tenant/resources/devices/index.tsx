@@ -7,9 +7,9 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 type DevicesSearch = { page?: number; online?: boolean };
 
 /**
- * Appareils en périphérie du tenant. Page courante (`?page=`, la première ne l'écrit pas) et filtre
- * de présence (`?online=true|false`, absent = tous) vivent dans l'URL. Changer de filtre revient à
- * la première page.
+ * Edge devices of the tenant. Current page (`?page=`, the first does not write it) and presence
+ * filter (`?online=true|false`, absent = all) live in the URL. Changing the filter returns to
+ * the first page.
  */
 export const Route = createFileRoute('/$tenant/resources/devices/')({
   validateSearch: (search: Record<string, unknown>): DevicesSearch => {

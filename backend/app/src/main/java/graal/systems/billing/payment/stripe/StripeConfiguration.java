@@ -15,7 +15,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Le fournisseur Stripe, seulement quand sa clé secrète est posée (ADR 0036). */
+/** The Stripe provider, only when its secret key is set (ADR 0036). */
 @Configuration
 @RuntimeCondition(name = "graal.billing.stripe.secret-key", nonBlank = true)
 @EnableConfigurationProperties(StripeProperties.class)
@@ -33,7 +33,7 @@ public class StripeConfiguration {
         return new StripePaymentProviderAdapterImpl(api, properties, instantFactory);
     }
 
-    /** Stripe forcé en test par configuration (D9) ; garde : {@code StripeTestModeGuardTest}. */
+    /** Stripe forced into test mode by configuration (D9); guard: {@code StripeTestModeGuardTest}. */
     static void assertTestMode(StripeProperties p) {
         if (p.isAllowLive()) {
             return;
@@ -42,9 +42,9 @@ public class StripeConfiguration {
         String pub = p.getPublicKey() == null ? "" : p.getPublicKey().trim();
         boolean secretTest = secret.startsWith("sk_test_") || secret.startsWith("rk_test_");
         if (!secretTest || pub.startsWith("pk_live_")) {
-            throw new IllegalStateException("Stripe est forcé en mode TEST (GRAAL_STRIPE_ALLOW_LIVE=false) : la clé secrète"
-                    + " doit commencer par sk_test_ ou rk_test_ et la clé publiable ne doit pas être pk_live_."
-                    + " graal-api refuse de démarrer. Le mode production exige GRAAL_STRIPE_ALLOW_LIVE=true, par décision écrite.");
+            throw new IllegalStateException("Stripe is forced into TEST mode (GRAAL_STRIPE_ALLOW_LIVE=false): the secret key"
+                    + " must start with sk_test_ or rk_test_ and the publishable key must not be pk_live_."
+                    + " graal-api refuses to start. Production mode requires GRAAL_STRIPE_ALLOW_LIVE=true, by written decision.");
         }
     }
 }

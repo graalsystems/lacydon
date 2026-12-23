@@ -27,9 +27,10 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * {@code s_system.yarn_container} (ADR 0105, lot H7). Colonne {@code timestamptz}, liée par {@code OffsetDateTime} en
- * UTC (comme {@code single_use}). Une insertion par conteneur, {@code on conflict do nothing} : un slot déjà enregistré
- * (redemande de l'ApplicationMaster) n'est ni recompté ni refacturé.
+ * {@code s_system.yarn_container} (ADR 0105, lot H7). {@code timestamptz} column, bound through a UTC
+ * {@code OffsetDateTime} (like {@code single_use}). One insert per container, {@code on conflict do nothing}:
+ * an already
+ * recorded slot (re-request by the ApplicationMaster) is neither recounted nor rebilled.
  */
 @Service
 public class R2dbcYarnContainerRepositoryAdapterImpl implements YarnContainerRepositoryAdapter {

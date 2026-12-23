@@ -27,36 +27,36 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code GET /api/v1/edge/keys} (protocole v1 §3.1) : une enveloppe §3 de {@code kind: keys}, signée par la
- * clé qui ENDOSSE ({@code GRAAL_EDGE_ENDORSING_KEY}, l'ancienne pendant une rotation) ou, à défaut, par la
- * clé courante ; liste complète ; {@code kid} de chaque entrée = empreinte de SA clé.
+ * {@code GET /api/v1/edge/keys} (protocol v1 §3.1): a §3 envelope of {@code kind: keys}, signed by the
+ * key that ENDORSES ({@code GRAAL_EDGE_ENDORSING_KEY}, the old one during a rotation) or, failing that, by the
+ * current key; full list; the {@code kid} of each entry = fingerprint of ITS key.
  */
 class EdgeKeysListTest {
 
     static final Instant AT = Instant.parse("2026-10-19T10:00:00Z");
-    /** Le vecteur rendu par le backend, que l'agent vérifie avec {@code verify_key_list} (devices/agent). */
+    /** The vector rendered by the backend, which the agent verifies with {@code verify_key_list} (devices/agent). */
     static final Path VECTOR = Path.of("src/test/resources/edge/keys-vector.json");
 
-    /** Ouvre l'enveloppe comme l'agent : signature par la clé de {@code kid}, parmi {@code trusted}. */
+    /** Opens the envelope like the agent: signature by the key of {@code kid}, among {@code trusted}. */
     static JsonNode open(byte[] json, Map<String, PublicKey> trusted) {
         JsonNode envelope = EdgeJson.read(json);
         String kid = envelope.path("kid").asString();
-        assertThat(trusted).as("signataire approuvé").containsKey(kid);
+        assertThat(trusted).as("approved signer").containsKey(kid);
         byte[] payload = Base64.getDecoder().decode(envelope.path("payload").asString());
         assertThat(EdgeCrypto.verify(trusted.get(kid), payload, Base64.getDecoder().decode(envelope.path("sig").asString())))
-                .as("signature sur les octets du payload").isTrue();
+                .as("signature over the payload bytes").isTrue();
         return EdgeJson.read(payload);
     }
 
     static void checkEntries(JsonNode message) throws Exception {
         for (JsonNode entry : message.path("body").path("keys")) {
             PublicKey key = EdgeKeys.parsePublicKey(entry.path("public_key_pem").asString());
-            assertThat(EdgeCrypto.kid(key)).as("kid ↔ clé").isEqualTo(entry.path("kid").asString());
+            assertThat(EdgeCrypto.kid(key)).as("kid ↔ key").isEqualTo(entry.path("kid").asString());
         }
     }
 
     @Test
-    @DisplayName("sans clé d'endossement : signée par la clé courante, kind keys, v 1, id UUID, at = heure de signature, kid ↔ clé")
+    @DisplayName("without an endorsement key: signed by the current key, kind keys, v 1, id UUID, at = signing time, kid ↔ key")
     void signedByTheCurrentKey() throws Exception {
         KeyPair current = EdgeTestKeys.p256();
         EdgeKeys keys = EdgeKeys.load(EdgeTestKeys.pem(current.getPrivate()), List.of());
@@ -67,14 +67,14 @@ class EdgeKeysListTest {
         assertThat(message.path("kind").asString()).isEqualTo("keys");
         assertThat(message.path("at").asLong()).isEqualTo(AT.toEpochMilli());
         assertThat(EdgeEventConsumer.isUuid(message.path("id").asString())).isTrue();
-        assertThat(message.has("tenant") || message.has("device")).as("vaut pour toute la plateforme").isFalse();
+        assertThat(message.has("tenant") || message.has("device")).as("valid for the whole platform").isFalse();
         assertThat(message.path("body").path("keys")).hasSize(1);
         assertThat(message.path("body").path("keys").get(0).path("kid").asString()).isEqualTo(keys.kid());
         checkEntries(message);
     }
 
     @Test
-    @DisplayName("rotation : l'ancienne clé ENDOSSE la liste (nouvelle + ancienne) ; les commandes restent signées par la nouvelle")
+    @DisplayName("rotation: the old key ENDORSES the list (new + old); commands stay signed by the new one")
     void theEndorsingKeySignsOnlyTheList() throws Exception {
         KeyPair previous = EdgeTestKeys.p256();
         KeyPair current = EdgeTestKeys.p256();
@@ -87,17 +87,17 @@ class EdgeKeysListTest {
         assertThat(message.path("body").path("keys")).extracting(e -> e.path("kid").asString()).containsExactly(keys.kid(), oldKid);
         checkEntries(message);
         EdgeEnvelope parsed = EdgeEnvelope.parse(envelope);
-        assertThat(EdgeCrypto.verify(current.getPublic(), parsed.payload(), parsed.sig())).as("pas signée par la nouvelle").isFalse();
+        assertThat(EdgeCrypto.verify(current.getPublic(), parsed.payload(), parsed.sig())).as("not signed by the new one").isFalse();
 
         byte[] command = "{\"kind\":\"run\"}".getBytes(StandardCharsets.UTF_8);
         assertThat(keys.kid()).isEqualTo(EdgeCrypto.kid(current.getPublic()));
-        assertThat(EdgeCrypto.verify(current.getPublic(), command, keys.sign(command))).as("commande : la clé courante").isTrue();
-        assertThat(EdgeCrypto.verify(previous.getPublic(), command, keys.sign(command))).as("jamais l'ancienne").isFalse();
+        assertThat(EdgeCrypto.verify(current.getPublic(), command, keys.sign(command))).as("command: the current key").isTrue();
+        assertThat(EdgeCrypto.verify(previous.getPublic(), command, keys.sign(command))).as("never the old one").isFalse();
         assertThat(EdgeEnvelope.sign(keys, command).kid()).isEqualTo(keys.kid());
     }
 
     @Test
-    @DisplayName("fuite de l'ancienne clé (§3.1) : elle signe la liste {nouvelle} sans y figurer, même listée en previous-public-keys")
+    @DisplayName("leak of the old key (§3.1): it signs the list {new} without appearing in it, even when listed in previous-public-keys")
     void aLeakedEndorsingKeySignsTheListWithoutBeingListed() throws Exception {
         KeyPair leaked = EdgeTestKeys.p256();
         KeyPair current = EdgeTestKeys.p256();
@@ -116,14 +116,14 @@ class EdgeKeysListTest {
     }
 
     @Test
-    @DisplayName("révoquée : la clé fuitée égale à la courante coupe le mode agent ; absente ou illisible, rien de plus n'est listé")
+    @DisplayName("revoked: the leaked key equal to the current one disables agent mode; absent or unreadable, nothing more is listed")
     void aRevokedEndorsingKeyNeverRelistsTheLeakedKey() {
         KeyPair current = EdgeTestKeys.p256();
         EdgeKeys same = EdgeKeys.load(EdgeTestKeys.pem(current.getPrivate()), List.of(), EdgeTestKeys.pem(current.getPrivate()), true);
         assertThat(same.active()).isFalse();
         assertThat(same.refusal()).hasValueSatisfying(r -> assertThat(r).contains("revoked"));
 
-        for (String missing : new String[]{null, "", "<no value>", "pas une clé"}) {
+        for (String missing : new String[]{null, "", "<no value>", "not a key"}) {
             EdgeKeys keys = EdgeKeys.load(EdgeTestKeys.pem(current.getPrivate()), List.of(), missing, true);
             assertThat(keys.active()).isTrue();
             assertThat(keys.listSignerKid()).isEqualTo(keys.kid());
@@ -140,10 +140,10 @@ class EdgeKeysListTest {
     }
 
     @Test
-    @DisplayName("clé d'endossement illisible ou égale à la courante : la courante signe la liste, le mode agent reste actif")
+    @DisplayName("endorsement key unreadable or equal to the current one: the current one signs the list, agent mode stays active")
     void aBadEndorsingKeyFallsBack() {
         KeyPair current = EdgeTestKeys.p256();
-        EdgeKeys unreadable = EdgeKeys.load(EdgeTestKeys.pem(current.getPrivate()), List.of(), "pas une clé");
+        EdgeKeys unreadable = EdgeKeys.load(EdgeTestKeys.pem(current.getPrivate()), List.of(), "not a key");
         assertThat(unreadable.active()).isTrue();
         assertThat(unreadable.listSignerKid()).isEqualTo(unreadable.kid());
         EdgeKeys same = EdgeKeys.load(EdgeTestKeys.pem(current.getPrivate()), List.of(), EdgeTestKeys.pem(current.getPrivate()));
@@ -152,7 +152,7 @@ class EdgeKeysListTest {
     }
 
     @Test
-    @DisplayName("GET /edge/keys : l'enveloppe et le champ keys en clair ; même réponse pendant 1 min, re-signée après")
+    @DisplayName("GET /edge/keys: the envelope and the keys field in clear; same response for 1 min, re-signed after")
     void theHandlerCachesLessThanFiveMinutes() {
         KeyPair current = EdgeTestKeys.p256();
         EdgeKeys keys = EdgeKeys.load(EdgeTestKeys.pem(current.getPrivate()), List.of());
@@ -172,12 +172,12 @@ class EdgeKeysListTest {
     }
 
     /**
-     * Le vecteur {@code keys-vector.json} : produit par CE backend (rotation : l'ancienne clé endosse), relu ici
-     * à chaque build, et vérifié côté agent par {@code verify_key_list}. Le régénérer :
-     * {@code ./mvnw -pl app test -Dtest=EdgeKeysListTest -Dedge.keys.vector.write=true} (depuis backend/).
+     * The {@code keys-vector.json} vector: produced by THIS backend (rotation: the old key endorses), read back here
+     * on every build, and verified agent side by {@code verify_key_list}. To regenerate it:
+     * {@code ./mvnw -pl app test -Dtest=EdgeKeysListTest -Dedge.keys.vector.write=true} (from backend/).
      */
     @Test
-    @DisplayName("vecteur de test partagé avec l'agent : enveloppe ouverte par la clé d'ancrage, kind keys, kid ↔ clé")
+    @DisplayName("test vector shared with the agent: envelope opened by the anchor key, kind keys, kid ↔ key")
     void theSharedVectorVerifies() throws Exception {
         if (Boolean.getBoolean("edge.keys.vector.write")) {
             KeyPair previous = EdgeTestKeys.p256();
@@ -185,8 +185,8 @@ class EdgeKeysListTest {
             EdgeKeys keys = EdgeKeys.load(EdgeTestKeys.pem(current.getPrivate()), List.of(), EdgeTestKeys.pem(previous.getPrivate()));
             EdgeHandler handler = new EdgeHandler(null, keys, EdgeSettings.defaults(), null, null, () -> AT);
             Map<String, Object> vector = new LinkedHashMap<>();
-            vector.put("description", "GET /api/v1/edge/keys rendu par graal-api (EdgeKeysListTest) : rotation, la clé d'ancrage "
-                    + "(ancienne) endosse la liste {nouvelle, ancienne}. Clés de TEST, sans valeur.");
+            vector.put("description", "GET /api/v1/edge/keys rendered by graal-api (EdgeKeysListTest): rotation, the anchor key "
+                    + "(old) endorses the list {new, old}. TEST keys, with no value.");
             vector.put("trusted", Map.of(EdgeCrypto.kid(previous.getPublic()), EdgeCrypto.toPem(previous.getPublic())));
             vector.put("response", EdgeJson.read(handler.signedKeys()));
             vector.put("expected", Map.of("at", AT.toEpochMilli(), "signer_kid", EdgeCrypto.kid(previous.getPublic()),

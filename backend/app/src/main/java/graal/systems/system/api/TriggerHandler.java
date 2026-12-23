@@ -27,18 +27,18 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Les déclencheurs sur événement (2026-10-10, F3.11, ADR 0046) : CRUD sous le droit de lancer la
- * cible, journal des événements, rotation du secret, et le webhook PUBLIC signé.
+ * Event triggers (2026-10-10, F3.11, ADR 0046): CRUD under the permission to launch the
+ * target, event log, secret rotation, and the signed PUBLIC webhook.
  *
- * <p>Ordre des contrôles : le déclencheur est lu sous son droit AVANT que le corps d'un PATCH ne soit
- * lu ; à la création, le droit porte sur le projet (ou la cible nommée) et la validation du contenu
- * vient après lui, dans {@code TriggerManager} ({@code RightBeforeValidationTest}).
+ * <p>Order of checks: the trigger is read under its permission BEFORE the body of a PATCH is
+ * read; on creation, the permission applies to the project (or the named target) and content validation
+ * comes after it, in {@code TriggerManager} ({@code RightBeforeValidationTest}).
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class TriggerHandler {
 
-    /** Le corps d'un appel de webhook est borné : au-delà, 413. */
+    /** The body of a webhook call is bounded: beyond it, 413. */
     static final int MAX_HOOK_BODY = 64 * 1024;
     static final Set<String> NOT_FOUND = Set.of("TRIGGER_NOT_FOUND", "PROJECT_NOT_FOUND");
 
@@ -138,9 +138,9 @@ public class TriggerHandler {
     }
 
     /**
-     * {@code POST /api/v1/triggers/{trigger_id}/hooks}, SANS jeton : la signature est le contrôle
-     * (ADR 0046). 202 et l'événement s'il est neuf, 200 s'il était déjà reçu (livraison rejouée) ;
-     * 401 uniforme pour TOUTE raison de refus ; 413 au-delà de 64 Kio.
+     * {@code POST /api/v1/triggers/{trigger_id}/hooks}, WITHOUT a token: the signature is the check
+     * (ADR 0046). 202 and the event if it is new, 200 if it had already been received (replayed delivery);
+     * uniform 401 for ANY reason for refusal; 413 beyond 64 KiB.
      */
     public Mono<ServerResponse> hook(ServerRequest request) {
         String triggerId = request.pathVariable("trigger_id");

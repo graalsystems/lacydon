@@ -19,33 +19,36 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * La politique de SESSION d'un run ([ADR 0101]) : les droits effectifs sont l'INTERSECTION de la politique du
- * rôle et de celle-ci (Ceph, {@code rgw_common.cc} {@code evaluate_iam_policies} ; MinIO de même).
+ * The SESSION policy of a run ([ADR 0101]): the effective permissions are the INTERSECTION of the role's
+ * policy and this one (Ceph, {@code rgw_common.cc} {@code evaluate_iam_policies}; MinIO likewise).
  *
- * <h2>Deux bornes, et pourquoi elles sont vérifiées ICI, avant tout appel</h2>
+ * <h2>Two bounds, and why they are checked HERE, before any call</h2>
  * <ul>
- *   <li><strong>{@value #MAX_BYTES} octets</strong> : {@code MAX_POLICY_SIZE} de {@code rgw_sts.h} (Ceph 20.2.4) ;
- *       au-delà, RGW répond 400 {@code PackedPolicyTooLarge} (mesuré : 2711 octets).</li>
- *   <li><strong>{@value #MAX_ARN_BYTES} octets UTF-8 par ARN ou valeur de condition</strong> (des OCTETS, pas des
- *       caractères : « € » en fait 3 — revue sécurité du 2026-11-01 ; les clés sont de plus ASCII seulement,
- *       {@link RunStorageScope}) : mesuré le 2026-11-01
- *       sur un RGW 20.2.4 LOCAL, une politique de session dont UNE ressource fait 1024 caractères ou plus fait
- *       TOMBER le processus radosgw (connexion coupée, plus aucune réponse) ; 768 passe. Cause probable, non
- *       prouvée par une trace : l'analyse d'ARN par {@code std::regex} ({@code rgw_arn.cc}) sur la pile d'une
- *       coroutine. Une clé d'objet S3 peut faire 1024 octets, et un préfixe de staging hadoop contient des
- *       valeurs du JOB : sans cette borne, un job écrirait de quoi arrêter le RGW partagé.</li>
+ *   <li><strong>{@value #MAX_BYTES} bytes</strong>: {@code MAX_POLICY_SIZE} of {@code rgw_sts.h} (Ceph 20.2.4);
+ *       beyond it, RGW answers 400 {@code PackedPolicyTooLarge} (measured: 2711 bytes).</li>
+ *   <li><strong>{@value #MAX_ARN_BYTES} UTF-8 bytes per ARN or condition value</strong> (BYTES, not
+ *       characters: "€" takes 3 — security review of 2026-11-01; keys are moreover ASCII only,
+ *       {@link RunStorageScope}): measured on 2026-11-01
+ *       on a LOCAL RGW 20.2.4, a session policy of which ONE resource is 1024 characters or more
+ *       BRINGS DOWN the radosgw process (connection cut, no more responses at all); 768 passes. Probable cause,
+ *       not
+ *       proven by a trace: ARN parsing by {@code std::regex} ({@code rgw_arn.cc}) on the stack of a
+ *       coroutine. An S3 object key can be 1024 bytes long, and a hadoop staging prefix contains
+ *       values from the JOB: without this bound, a job could write what it takes to stop the shared RGW.</li>
  * </ul>
- * <p>Si la forme exacte (un objet par bibliothèque) dépasse {@value #MAX_BYTES}, les objets d'un même bucket sont
- * ramenés à leur plus long préfixe commun coupé au dernier {@code /} (lecture seule) — SEULEMENT si ce préfixe fait au
- * moins {@value #MIN_COLLAPSED_PREFIX_BYTES} octets. Les clés de bibliothèque réelles sont des UUID à la RACINE du
- * bucket ({@code S3LibraryBlobStorageAdapter}) : leur préfixe commun est vide, et le regroupement ouvrirait le bucket
- * entier (revue sécurité du 2026-11-01). Sinon, refus nommé {@code SCOPE_TOO_LARGE} — jamais un élargissement.</p>
+ * <p>If the exact form (one object per library) exceeds {@value #MAX_BYTES}, the objects of the same bucket are
+ * reduced to their longest common prefix cut at the last {@code /} (read-only) — ONLY if that prefix is at
+ * least {@value #MIN_COLLAPSED_PREFIX_BYTES} bytes. Real library keys are UUIDs at the ROOT of the
+ * bucket ({@code S3LibraryBlobStorageAdapter}): their common prefix is empty, and grouping them would open the
+ * whole
+ * bucket (security review of 2026-11-01). Otherwise, explicit refusal {@code SCOPE_TOO_LARGE} — never a
+ * widening.</p>
  */
 public final class SessionPolicy {
 
     public static final int MAX_BYTES = 2048;
     public static final int MAX_ARN_BYTES = 512;
-    /** Un préfixe regroupé plus court ouvrirait trop large (un préfixe vide = le bucket entier). */
+    /** A shorter grouped prefix would open too widely (an empty prefix = the whole bucket). */
     public static final int MIN_COLLAPSED_PREFIX_BYTES = 16;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final List<String> READ = List.of("s3:GetObject");
@@ -55,7 +58,7 @@ public final class SessionPolicy {
     private SessionPolicy() {
     }
 
-    /** La politique de {@code scope}, ou {@code SCOPE_TOO_LARGE}. */
+    /** The policy of {@code scope}, or {@code SCOPE_TOO_LARGE}. */
     public static String of(RunStorageScope scope) {
         if (scope == null || scope.isEmpty()) {
             throw new RunStorageCredentialsException(RunStorageCredentialsException.Reason.SCOPE_TOO_LARGE, "empty scope");
@@ -72,7 +75,7 @@ public final class SessionPolicy {
                 "the run names too many objects for a " + MAX_BYTES + "-byte session policy");
     }
 
-    /** Les objets lus d'un même bucket ramenés à leur préfixe commun (coupé au dernier {@code /}). */
+    /** The objects read from the same bucket reduced to their common prefix (cut at the last {@code /}). */
     static List<RunStorageScope.Grant> collapse(List<RunStorageScope.Grant> grants) {
         Map<String, List<String>> readObjects = new TreeMap<>();
         List<RunStorageScope.Grant> out = new ArrayList<>();
@@ -145,7 +148,7 @@ public final class SessionPolicy {
         return "arn:aws:s3:::" + bucket + (key == null ? "" : "/" + key);
     }
 
-    /** Toute chaîne d'ARN ou de condition passe ici : au-delà de {@value #MAX_ARN_BYTES} octets UTF-8, refus. */
+    /** Every ARN or condition string goes through here: beyond {@value #MAX_ARN_BYTES} UTF-8 bytes, refusal. */
     private static String bounded(String value) {
         if (bytes(value) > MAX_ARN_BYTES) {
             throw new RunStorageCredentialsException(RunStorageCredentialsException.Reason.SCOPE_TOO_LARGE,

@@ -51,15 +51,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * SEC-12 (2026-10-06) : les quotas de ressources des runs, appliqués au lancement. Sans quota : rien ne
- * change ; sous le quota : le run passe tel quel ; au-delà : 400 {@code QUOTA_EXCEEDED} qui nomme la clé.
+ * SEC-12 (2026-10-06): the runs' resource quotas, applied at launch. Without a quota: nothing
+ * changes; under the quota: the run passes as is; beyond: 400 {@code QUOTA_EXCEEDED} naming the key.
  */
 class QuotaEnforcerJobEnricherTests {
 
     static final Instant NOW = Instant.parse("2026-10-06T10:00:00Z");
-    static final String SMALL = "Standard_Development_D1_v1"; // 0,5 vCPU, 1 Gio
-    static final String MEDIUM = "Standard_General_G1_v1";   // 2 vCPU, 8 Gio
-    static final String LARGE = "Standard_General_G3_v1";    // 8 vCPU, 32 Gio
+    static final String SMALL = "Standard_Development_D1_v1"; // 0,5 vCPU, 1 GiB
+    static final String MEDIUM = "Standard_General_G1_v1";   // 2 vCPU, 8 GiB
+    static final String LARGE = "Standard_General_G3_v1";    // 8 vCPU, 32 GiB
 
     QuotaManagerInputPort quotas;
     InstanceTypeManagerInputPort instanceTypes;
@@ -77,7 +77,7 @@ class QuotaEnforcerJobEnricherTests {
         this.jobs = mock(JobRepositoryAdapter.class);
         this.workspaces = mock(WorkspaceRepositoryAdapter.class);
         this.running = new ArrayList<>();
-        // Le VRAI calcul d'usage (runs en cours + espaces en marche), sur des adaptateurs simulés.
+        // The REAL usage computation (runs in progress + running workspaces), on mocked adapters.
         ResourceUsageManager usage = new ResourceUsageManager(this.jobs, this.workspaces, this.instanceTypes, () -> NOW);
         this.enricher = new QuotaEnforcerJobEnricher(this.quotas, this.instanceTypes, this.jobs, usage);
         this.tenant = new Tenant();
@@ -91,7 +91,7 @@ class QuotaEnforcerJobEnricherTests {
     }
 
     @Test
-    @DisplayName("aucun quota défini : le run passe inchangé, aucun run en cours n'est lu")
+    @DisplayName("no quota defined: the run goes through unchanged, no running run is read")
     void noQuotaLeavesTheRunUnchanged() {
         limits(Map.of());
         Job job = job(LARGE);
@@ -106,11 +106,11 @@ class QuotaEnforcerJobEnricherTests {
     }
 
     @Test
-    @DisplayName("sous tous les quotas : le run passe inchangé")
+    @DisplayName("under all quotas: the run goes through unchanged")
     void underQuotaPasses() {
         limits(Map.of(Quotas.JOB_CPU_MAX, 4, Quotas.JOB_MEMORY_MAX, 10, Quotas.RUN_MAX_PARALLEL, 3,
                 Quotas.RUNS_CPU_MAX, 4, Quotas.RUNS_MEMORY_MAX, 16));
-        this.active.add(running(MEDIUM)); // 2 vCPU, 8 Gio en cours
+        this.active.add(running(MEDIUM)); // 2 vCPU, 8 GiB in use
         Job job = job(SMALL);
         JobRun run = new JobRun();
 
@@ -118,21 +118,21 @@ class QuotaEnforcerJobEnricherTests {
 
         assertThat(result.getT1()).isSameAs(job);
         assertThat(result.getT2()).isSameAs(run);
-        // Une limite de locataire : le verrou est pris AVANT de compter (atomicité par locataire).
+        // A tenant limit: the lock is taken BEFORE counting (per-tenant atomicity).
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(this.jobs);
         order.verify(this.jobs).lockRunLaunches(this.tenant);
         order.verify(this.jobs).findRunsOnInfrastructuresByStatuses(any(), any());
     }
 
     @Test
-    @DisplayName("un espace de travail en marche compte dans runs.cpu.max et runs.memory.max")
+    @DisplayName("a running workspace counts in runs.cpu.max and runs.memory.max")
     void runningWorkspacesAreCounted() {
         limits(Map.of(Quotas.RUNS_CPU_MAX, 4));
         Workspace workspace = new Workspace();
         workspace.setInstanceType(MEDIUM); // 2 vCPU
         this.running.add(workspace);
         this.running.add(workspace);
-        // 4 vCPU d'espaces + 0,5 demandé > 4
+        // 4 vCPU of workspaces + 0.5 requested > 4
         assertRefused(job(SMALL), Quotas.RUNS_CPU_MAX, "Current in use: 4", "Additional requested: 0.5");
 
         limits(Map.of(Quotas.RUNS_MEMORY_MAX, 16));
@@ -140,7 +140,7 @@ class QuotaEnforcerJobEnricherTests {
     }
 
     @Test
-    @DisplayName("un run plus gros que job.cpu.max → 400 QUOTA_EXCEEDED, sans lire les runs en cours")
+    @DisplayName("a run larger than job.cpu.max → 400 QUOTA_EXCEEDED, without reading the running runs")
     void perRunCpuIsRefused() {
         limits(Map.of(Quotas.JOB_CPU_MAX, 4, Quotas.RUN_MAX_PARALLEL, 100));
         assertRefused(job(LARGE), Quotas.JOB_CPU_MAX, "Maximum allowed: 4", "Additional requested: 8");
@@ -149,7 +149,7 @@ class QuotaEnforcerJobEnricherTests {
     }
 
     @Test
-    @DisplayName("un run plus gros que job.memory.max → 400 QUOTA_EXCEEDED")
+    @DisplayName("a run larger than job.memory.max → 400 QUOTA_EXCEEDED")
     void perRunMemoryIsRefused() {
         limits(Map.of(Quotas.JOB_MEMORY_MAX, 10));
         assertRefused(job(LARGE), Quotas.JOB_MEMORY_MAX, "Additional requested: 32");
@@ -165,17 +165,17 @@ class QuotaEnforcerJobEnricherTests {
     }
 
     @Test
-    @DisplayName("la somme des runs en cours + le nouveau dépasse runs.cpu.max → 400 QUOTA_EXCEEDED")
+    @DisplayName("the sum of running runs + the new one exceeds runs.cpu.max → 400 QUOTA_EXCEEDED")
     void tenantWideCpuIsRefused() {
         limits(Map.of(Quotas.RUNS_CPU_MAX, 4, Quotas.JOB_CPU_MAX, 4));
         this.active.add(running(MEDIUM));
         this.active.add(running(SMALL));
-        // 2,5 vCPU en cours + 2 demandés > 4
+        // 2.5 vCPU in progress + 2 requested > 4
         assertRefused(job(MEDIUM), Quotas.RUNS_CPU_MAX, "Current in use: 2.5", "Additional requested: 2");
     }
 
     @Test
-    @DisplayName("la somme des runs en cours + le nouveau dépasse runs.memory.max → 400 QUOTA_EXCEEDED")
+    @DisplayName("the sum of running runs + the new one exceeds runs.memory.max → 400 QUOTA_EXCEEDED")
     void tenantWideMemoryIsRefused() {
         limits(Map.of(Quotas.RUNS_MEMORY_MAX, 16));
         this.active.add(running(MEDIUM));
@@ -184,7 +184,7 @@ class QuotaEnforcerJobEnricherTests {
     }
 
     @Test
-    @DisplayName("un run « unknown » de plus de 15 min, ou au-delà du timeout de son job, n'occupe plus rien")
+    @DisplayName("an 'unknown' run older than 15 min, or past its job's timeout, no longer occupies anything")
     void staleRunsAreNotCounted() {
         limits(Map.of(Quotas.RUN_MAX_PARALLEL, 1, Quotas.RUNS_CPU_MAX, 4));
         RunWithJob lostUnknown = running(LARGE);
@@ -200,7 +200,7 @@ class QuotaEnforcerJobEnricherTests {
     }
 
     @Test
-    @DisplayName("un run « unknown » récent compte : il vient d'être lancé")
+    @DisplayName("a recent 'unknown' run counts: it has just been launched")
     void freshUnknownRunsAreCounted() {
         limits(Map.of(Quotas.RUN_MAX_PARALLEL, 1));
         RunWithJob justLaunched = running(SMALL);
@@ -211,14 +211,14 @@ class QuotaEnforcerJobEnricherTests {
     }
 
     @Test
-    @DisplayName("contrôle sur une infrastructure seulement : un device est le cluster du locataire")
+    @DisplayName("check on one infrastructure only: a device is the tenant's cluster")
     void onlyInfrastructures() {
         assertThat(this.enricher.isSupported(this.tenant, new Infrastructure())).isTrue();
         assertThat(this.enricher.isSupported(this.tenant, new Device())).isFalse();
     }
 
     @Test
-    @DisplayName("empreinte : Flink local (ADR 0044) = le seul pod d'instanceType, à défaut celui du jobmanager ; en cluster standalone, + JobManager + TaskManagers ; type inconnu = 1 vCPU, 1 Gio")
+    @DisplayName("footprint: local Flink (ADR 0044) = the single pod of instanceType, otherwise that of the jobmanager; in a standalone cluster, + JobManager + TaskManagers; unknown type = 1 vCPU, 1 GiB")
     void footprint() {
         Map<String, InstanceType> types = Map.of(SMALL, instance(SMALL, 0.5, 1), MEDIUM, instance(MEDIUM, 2, 8));
         Job flink = new Job();
@@ -231,14 +231,14 @@ class QuotaEnforcerJobEnricherTests {
         options.setInstanceType(null);
         options.setJobManagerInstanceType(MEDIUM);
         assertThat(RunFootprint.of(flink, types)).isEqualTo(new RunFootprint(2000, 8192));
-        // Cluster standalone : client (jobmanager à défaut d'instanceType) + JobManager + 2 TaskManagers.
+        // Standalone cluster: client (jobmanager if no instanceType) + JobManager + 2 TaskManagers.
         options.setNumberTaskManagers("2");
         assertThat(RunFootprint.of(flink, types)).isEqualTo(new RunFootprint(2000 + 2000 + 2 * 2000, 4 * 8192));
 
-        assertThat(RunFootprint.of(job("Standard_Inconnu"), types)).isEqualTo(new RunFootprint(1000, 1024));
+        assertThat(RunFootprint.of(job("Standard_Unknown"), types)).isEqualTo(new RunFootprint(1000, 1024));
     }
 
-    // --- outillage -----------------------------------------------------------------------------
+    // --- tooling -----------------------------------------------------------------------------
 
     private void assertRefused(Job job, String key, String... fragments) {
         assertThatThrownBy(() -> this.enricher.verifyAndPrepareForRun(this.tenant, job, new JobRun()).block())
@@ -262,7 +262,7 @@ class QuotaEnforcerJobEnricherTests {
             quota.setLimit(limit);
             rows.add(quota);
         });
-        // Une clé de nombre d'objets ne doit pas être prise pour un quota de ressources.
+        // An object count key must not be taken for a resource quota.
         Quota other = new Quota();
         other.setKey(Quotas.JOBS_MAX);
         other.setLimit(0);

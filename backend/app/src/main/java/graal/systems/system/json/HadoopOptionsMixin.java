@@ -23,7 +23,7 @@ public abstract class HadoopOptionsMixin {
     private String applicationId;
     @JsonProperty("job_id")
     private String jobId;
-    // Type retiré (501 job-type/hadoop) : le champ, hors contrat, sortait en camelCase (OptionsSnakeCaseTest).
+    // Type retired (501 job-type/hadoop): the field, outside the contract, came out in camelCase (OptionsSnakeCaseTest).
     @JsonProperty("container_instance_type")
     private String containerInstanceType;
 }

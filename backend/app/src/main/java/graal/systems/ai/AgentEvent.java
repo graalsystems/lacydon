@@ -12,8 +12,8 @@ package graal.systems.ai;
 import java.time.Instant;
 
 /**
- * Un appel d'agent, tel que le fil en direct le montre (F8.3) : qui, quelle opération, où, et ce que la
- * gouvernance en a fait.
+ * An agent call, as the live feed shows it (F8.3): who, which operation, where, and what
+ * governance did with it.
  *
  * @param outcome {@code allowed}, {@code denied}, {@code approval_required}, {@code approved_replay}
  */

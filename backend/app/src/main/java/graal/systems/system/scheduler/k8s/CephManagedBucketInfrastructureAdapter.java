@@ -54,47 +54,48 @@ import java.util.Objects;
 import java.util.concurrent.CompletionException;
 
 /**
- * Un bucket GÉRÉ sur le <strong>RGW Ceph</strong> d'une infrastructure ({@code custom-blob-storage-type=ceph}) :
- * un utilisateur RGW DÉDIÉ au bucket ({@link #userIdOf}), porteur des clés que {@code BucketManager} a déjà
- * scellées dans les deux secrets du bucket (ADR 0015), puis le bucket créé PAR cet utilisateur (il en est le
- * propriétaire), puis la preuve.
+ * A MANAGED bucket on the <strong>Ceph RGW</strong> of an infrastructure ({@code
+ * custom-blob-storage-type=ceph}): an RGW user DEDICATED to the bucket ({@link #userIdOf}), holding the keys
+ * that {@code BucketManager} has already sealed in the bucket's two secrets (ADR 0015), then the bucket
+ * created BY that user (who is its owner), then the proof.
  *
- * <p>Les leçons de {@code CephTenantPlatformAdapter} (backend/CLAUDE.md, « Stockage objet »), appliquées
- * d'emblée :</p>
+ * <p>The lessons of {@code CephTenantPlatformAdapter} (backend/CLAUDE.md, "Object storage"), applied
+ * from the start:</p>
  * <ul>
- *   <li><strong>Vérification positive.</strong> Un 2xx de l'administration ne prouve rien (SeaweedFS changeait les
- *       appels d'administration en objets) : un {@code HeadBucket} SIGNÉ avec les clés du bucket doit réussir,
- *       sinon tout ce qui a été posé est retiré et l'appel échoue en le nommant (400 {@code BUCKET_STORAGE_REFUSED}
- *       pour un refus, 503 pour une panne). Un endpoint qui ne sert pas {@code /admin} (404 : le client rend
- *       {@code null}) est nommé, pas pris pour un succès.</li>
- *   <li><strong>Rien sur la boucle d'événements</strong> : {@code RgwAdmin} (OkHttp) et les {@code join()} du
- *       client S3 partent sur {@code boundedElastic} par {@link Blocking#call}.</li>
- *   <li><strong>Idempotence sans rotation</strong> : un utilisateur déjà présent qui porte EXACTEMENT ces clés est
- *       gardé ; avec d'autres clés, refus nommé — jamais une clé réécrite. Un bucket déjà à lui est gardé, un bucket
- *       d'un autre propriétaire est refusé. Une suppression sur un bucket ou un utilisateur absent aboutit
- *       (le client RGW rend {@code null} sur 404).</li>
+ *   <li><strong>Positive verification.</strong> A 2xx from the administration proves nothing (SeaweedFS turned
+ *       administration calls into objects): a {@code HeadBucket} SIGNED with the bucket keys must succeed,
+ *       otherwise everything that was set up is removed and the call fails naming it (400 {@code
+ *       BUCKET_STORAGE_REFUSED} for a refusal, 503 for an outage). An endpoint that does not serve {@code
+ *       /admin} (404: the client returns {@code null}) is named, not taken for a success.</li>
+ *   <li><strong>Nothing on the event loop</strong>: {@code RgwAdmin} (OkHttp) and the {@code join()} calls of
+ *   the
+ *       S3 client go to {@code boundedElastic} through {@link Blocking#call}.</li>
+ *   <li><strong>Idempotence without rotation</strong>: an already present user carrying EXACTLY these keys is
+ *       kept; with other keys, explicit refusal — never a rewritten key. A bucket already theirs is kept, a
+ *       bucket of another owner is refused. A deletion on an absent bucket or user succeeds
+ *       (the RGW client returns {@code null} on 404).</li>
  * </ul>
  *
- * <p>Suppression : le bucket part AVEC ses objets ({@code purge-objects}), comme le chemin MinIO qui vide le bucket
- * avant de le supprimer ; puis l'utilisateur ({@code purge-data}). Une panne garde la ligne (503) pour qu'on puisse
- * rejouer, au lieu de laisser une identité S3 valide derrière une ligne supprimée.</p>
+ * <p>Deletion: the bucket goes WITH its objects ({@code purge-objects}), like the MinIO path which empties
+ * the bucket before deleting it; then the user ({@code purge-data}). An outage keeps the row (503) so that it
+ * can be replayed, instead of leaving a valid S3 identity behind a deleted row.</p>
  *
- * <p>Le secret d'administration se lit par {@link ManagedBucketStorage#require} et nulle part ailleurs, comme pour
+ * <p>The administration secret is read through {@link ManagedBucketStorage#require} and nowhere else, as for
  * {@link MinioManagedBucketInfrastructureAdapter}.</p>
  *
- * <p><strong>Non vérifié contre un vrai RGW</strong> : couvert par un faux à état
+ * <p><strong>Not verified against a real RGW</strong>: covered by a stateful fake
  * ({@code CephManagedBucketInfrastructureAdapterTest}, {@code ManagedBucketOnCephContextTest}).</p>
  */
 @Slf4j
 @Service
 public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStorageDriver {
 
-    /** Le RGW ne connaît pas de région ; la signature V4 en exige une. */
+    /** RGW knows no region; V4 signing requires one. */
     static final String DEFAULT_REGION = "us-east-1";
 
     /**
-     * La couture : l'administration RGW et le client S3 signé avec les clés du bucket. Remplaçable par un faux
-     * ({@link #setConnections}) — il n'y a pas de RGW dans la suite de tests.
+     * The seam: the RGW administration and the S3 client signed with the bucket keys. Replaceable by a fake
+     * ({@link #setConnections}) — there is no RGW in the test suite.
      */
     public interface RgwConnections {
         RgwAdmin admin(ManagedBucketStorage storage);
@@ -115,7 +116,7 @@ public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStor
         this.real.close();
     }
 
-    /** Couture de test ; rend la précédente pour qu'un test la remette. */
+    /** Test seam; returns the previous one so that a test can put it back. */
     public RgwConnections setConnections(RgwConnections connections) {
         RgwConnections previous = this.connections;
         this.connections = Objects.requireNonNull(connections);
@@ -127,7 +128,7 @@ public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStor
         return ManagedBucketStorage.TYPE_CEPH;
     }
 
-    /** L'utilisateur RGW dédié au bucket : distinct de l'utilisateur du locataire ({@code <tenant>}). */
+    /** The RGW user dedicated to the bucket: distinct from the tenant's user ({@code <tenant>}). */
     static String userIdOf(Tenant tenant, Bucket bucket) {
         return "mb-" + tenant.getId() + "-" + bucket.getId();
     }
@@ -150,15 +151,15 @@ public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStor
         String uid = userIdOf(tenant, bucket);
         RgwAdmin admin = this.connections.admin(storage);
 
-        log.info("Managed bucket {} on Ceph RGW of infrastructure {} : user {}", name, infrastructure.getId(), uid);
+        log.info("Managed bucket {} on Ceph RGW of infrastructure {}: user {}", name, infrastructure.getId(), uid);
         try {
             ensureUser(admin, infrastructure, uid, access, secret);
         } catch (InternalException e) {
-            // Refus nommé : rien n'a été posé, ou ce qui est là n'est pas à ce bucket (jamais touché).
+            // Explicit refusal: nothing was set up, or what is there does not belong to this bucket (never touched).
             throw e;
         } catch (RuntimeException e) {
-            // Refus ou panne du RGW : une réponse perdue a pu laisser l'utilisateur ; son uid porte l'id du bucket,
-            // il ne peut être qu'à nous.
+            // RGW refusal or outage: a lost response may have left the user; its uid carries the bucket id,
+            // it can only be ours.
             rollback(admin, uid, name, false);
             throw named(e, infrastructure, name, "RGW user " + uid);
         }
@@ -174,8 +175,8 @@ public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStor
     }
 
     /**
-     * Crée l'utilisateur avec LES clés données ({@code generate-key=false}) et au plus un bucket. Déjà présent : gardé
-     * s'il porte exactement ces clés (relance), refusé sinon — jamais une clé réécrite.
+     * Creates the user with THE given keys ({@code generate-key=false}) and at most one bucket. Already present:
+     * kept if it carries exactly these keys (rerun), refused otherwise — never a rewritten key.
      */
     private void ensureUser(RgwAdmin admin, Infrastructure infrastructure, String uid, String access, String secret) {
         Map<String, String> params = new LinkedHashMap<>();
@@ -191,17 +192,17 @@ public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStor
             if (e.status() != 409) {
                 throw e;
             }
-            // UserAlreadyExists, ou KeyExists (la clé d'accès est à un autre utilisateur).
+            // UserAlreadyExists, or KeyExists (the access key belongs to another user).
             user = admin.getUserInfo(uid).orElse(null);
             if (user == null || !holds(user, access, secret)) {
                 throw StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException(
                         e.getMessage() + " for RGW user " + uid + " on infrastructure " + infrastructure.getId() + " (its keys are not this bucket's)");
             }
-            log.info("RGW user {} already holds the bucket keys : kept", uid);
+            log.info("RGW user {} already holds the bucket keys: kept", uid);
             return;
         }
         if (user == null) {
-            // safeCall rend null sur 404 : pas d'API d'administration RGW à cet endpoint (MinIO, SeaweedFS…).
+            // safeCall returns null on 404: no RGW administration API at this endpoint (MinIO, SeaweedFS…).
             throw StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException(
                     "no RGW administration API (/admin) on infrastructure " + infrastructure.getId() + ", check " + ManagedBucketStorage.TYPE);
         }
@@ -209,7 +210,7 @@ public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStor
             try {
                 admin.removeUser(uid);
             } catch (RuntimeException cleanup) {
-                log.warn("RGW user {} left behind on infrastructure {} : {}", uid, infrastructure.getId(), cleanup.toString());
+                log.warn("RGW user {} left behind on infrastructure {}: {}", uid, infrastructure.getId(), cleanup.toString());
             }
             throw StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException(
                     "RGW user " + uid + " was created without the requested key on infrastructure " + infrastructure.getId());
@@ -221,31 +222,31 @@ public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStor
         return keys != null && keys.stream().anyMatch(k -> access.equals(k.getAccessKey()) && secret.equals(k.getSecretKey()));
     }
 
-    /** {@code true} si le bucket est à l'utilisateur du bucket (créé, ou déjà à lui). */
+    /** {@code true} if the bucket belongs to the bucket's user (created, or already theirs). */
     private static boolean createBucket(S3AsyncClient asBucketUser, String name) {
         try {
             asBucketUser.createBucket(CreateBucketRequest.builder().bucket(name).build()).join();
             return true;
         } catch (CompletionException e) {
             if (e.getCause() instanceof BucketAlreadyOwnedByYouException) {
-                log.info("Bucket {} already owned by its user : kept", name);
+                log.info("Bucket {} already owned by its user: kept", name);
                 return true;
             }
             if (e.getCause() instanceof BucketAlreadyExistsException) {
-                throw StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException("BucketAlreadyExists : bucket " + name + " belongs to another owner");
+                throw StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException("BucketAlreadyExists: bucket " + name + " belongs to another owner");
             }
             throw e;
         }
     }
 
-    /** LA PREUVE : une requête S3 signée avec les clés du bucket, sur le bucket. */
+    /** THE PROOF: an S3 request signed with the bucket keys, on the bucket. */
     private static void prove(S3AsyncClient asBucketUser, String name) {
         try {
             asBucketUser.headBucket(HeadBucketRequest.builder().bucket(name).build()).join();
         } catch (CompletionException e) {
             if (e.getCause() instanceof S3Exception refused) {
                 throw StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException("HeadBucket signed with the bucket keys answered "
-                        + refused.statusCode() + " on bucket " + name + " : the RGW administration answered without granting access");
+                        + refused.statusCode() + " on bucket " + name + ": the RGW administration answered without granting access");
             }
             throw e;
         }
@@ -256,13 +257,13 @@ public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStor
             try {
                 admin.removeBucket(name);
             } catch (RuntimeException cleanup) {
-                log.warn("RGW bucket {} left behind after a failed creation : {}", name, cleanup.toString());
+                log.warn("RGW bucket {} left behind after a failed creation: {}", name, cleanup.toString());
             }
         }
         try {
             admin.removeUser(uid);
         } catch (RuntimeException cleanup) {
-            log.warn("RGW user {} left behind after a failed creation : {}", uid, cleanup.toString());
+            log.warn("RGW user {} left behind after a failed creation: {}", uid, cleanup.toString());
         }
     }
 
@@ -275,14 +276,14 @@ public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStor
                     try {
                         storage = ManagedBucketStorage.require(i);
                     } catch (InternalException e) {
-                        log.warn("Managed bucket {} : stockage non vidé, {}", bucket.getId(), e.getMessage());
+                        log.warn("Managed bucket {}: storage not emptied, {}", bucket.getId(), e.getMessage());
                         return bucket;
                     }
                     String name = bucketNameOf(bucket);
                     String uid = userIdOf(tenant, bucket);
                     RgwAdmin admin = this.connections.admin(storage);
                     try {
-                        // Absents : le client RGW rend null sur 404, la suppression aboutit (idempotente).
+                        // Absent: the RGW client returns null on 404, the deletion succeeds (idempotent).
                         admin.removeBucket(name);
                         admin.removeUser(uid);
                     } catch (RuntimeException e) {
@@ -293,7 +294,7 @@ public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStor
                 .then();
     }
 
-    /** Une erreur nommée : un refus du RGW en 400, une panne en 503 ; jamais le message brut d'un client (URL). */
+    /** An explicit error: an RGW refusal as 400, an outage as 503; never a client's raw message (URL). */
     private static RuntimeException named(RuntimeException e, Infrastructure infrastructure, String bucket, String what) {
         if (e instanceof InternalException already) {
             return already;
@@ -321,15 +322,15 @@ public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStor
         return new String(Base64.getDecoder().decode(secret.getData()), StandardCharsets.UTF_8);
     }
 
-    /** Les vrais clients : {@code <endpoint>/admin} pour l'administration, le même endpoint en S3. */
+    /** The real clients: {@code <endpoint>/admin} for administration, the same endpoint for S3. */
     private static final class RealConnections implements RgwConnections {
 
-        /** Créé au premier bucket géré sur Ceph, pas au démarrage : la plupart des déploiements n'en ont pas. */
+        /** Created at the first managed bucket on Ceph, not at startup: most deployments have none. */
         private SdkAsyncHttpClient httpClient;
 
         private synchronized SdkAsyncHttpClient httpClient() {
             if (this.httpClient == null) {
-                // Certificats VÉRIFIÉS : un RGW en HTTPS à certificat privé se déclare par le truststore de la JVM.
+                // Certificates VERIFIED: an RGW over HTTPS with a private certificate is declared through the JVM truststore.
                 this.httpClient = NettyNioAsyncHttpClient.builder()
                         .writeTimeout(Duration.ofSeconds(5))
                         .connectionTimeout(Duration.ofSeconds(5))
@@ -367,7 +368,7 @@ public class CephManagedBucketInfrastructureAdapter implements ManagedBucketStor
                     .build();
         }
 
-        /** Chemin par défaut pour un RGW (servi souvent par IP, où l'hôte virtuel est impossible) ; {@code false} explicite respecté. */
+        /** Default path for an RGW (often served by IP, where virtual host style is impossible); an explicit {@code false} is honored. */
         private static boolean pathStyle(Infrastructure infrastructure) {
             Object raw = infrastructure.getMetadata() == null ? null : infrastructure.getMetadata().any().get(ManagedBucketStorage.PATH_STYLE_ACCESS);
             return raw == null || raw.toString().isBlank() || Boolean.parseBoolean(raw.toString());

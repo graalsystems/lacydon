@@ -19,24 +19,24 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Le modèle {@code distributed} des gabarits d'un entraînement distribué ({@link DistributedTraining},
- * ADR 0048) : un Job indexé {@code <clé>-job} de {@code pods} pods et le Service headless
- * {@code r-<clé>} qui donne à chacun un nom DNS stable, {@code <clé>-job-<index>.r-<clé>.<ns>.svc}.
+ * The {@code distributed} model of the templates of a distributed training ({@link DistributedTraining},
+ * ADR 0048): an indexed Job {@code <key>-job} of {@code pods} pods and the headless Service
+ * {@code r-<key>} which gives each one a stable DNS name, {@code <key>-job-<index>.r-<key>.<ns>.svc}.
  *
- * <p>Aucun pod ne parle à l'apiserver (ADR 0018, règle 8) : le rendez-vous passe par ces noms, et
- * l'index de chaque pod par {@code JOB_COMPLETION_INDEX}, que le contrôleur de Job pose lui-même.</p>
+ * <p>No pod talks to the apiserver (ADR 0018, rule 8): rendezvous goes through these names, and
+ * each pod's index through {@code JOB_COMPLETION_INDEX}, which the Job controller sets itself.</p>
  *
- * <h2>Ce que le modèle pose</h2>
+ * <h2>What the model sets</h2>
  * <ul>
- *   <li>{@code framework}, {@code pods}, {@code workers}, {@code port} : la topologie ;</li>
- *   <li>{@code service} : le nom du Service headless, label DNS-1035 ({@code r-} d'abord : la clé peut
- *       commencer par un chiffre, {@code ServiceNamesAreDns1035Test}) ;</li>
- *   <li>{@code coordinator} : le nom DNS de l'index 0, {@code peers} : ceux de tous les pods ;</li>
- *   <li>{@code instanceType} : le type d'instance de CHAQUE pod (limites du conteneur) ;</li>
- *   <li>{@code cpus}, {@code memoryMb} : ses cœurs (arrondis au supérieur, au moins 1) et sa mémoire,
- *       jamais ceux du nœud ; {@code shmMb} : la taille de {@code /dev/shm} (un quart de la mémoire,
- *       64 Mio au moins), dont les DataLoader de PyTorch ont besoin ;</li>
- *   <li>{@code nproc} : les processus par pod ({@code torchrun --nproc-per-node}) — 1 sur CPU.</li>
+ *   <li>{@code framework}, {@code pods}, {@code workers}, {@code port}: the topology;</li>
+ *   <li>{@code service}: the name of the headless Service, a DNS-1035 label ({@code r-} first: the key can
+ *       start with a digit, {@code ServiceNamesAreDns1035Test});</li>
+ *   <li>{@code coordinator}: the DNS name of index 0, {@code peers}: those of all the pods;</li>
+ *   <li>{@code instanceType}: the instance type of EACH pod (container limits);</li>
+ *   <li>{@code cpus}, {@code memoryMb}: its cores (rounded up, at least 1) and its memory,
+ *       never the node's; {@code shmMb}: the size of {@code /dev/shm} (a quarter of the memory,
+ *       64 MiB at least), which PyTorch's DataLoaders need;</li>
+ *   <li>{@code nproc}: the processes per pod ({@code torchrun --nproc-per-node}) — 1 on CPU.</li>
  * </ul>
  */
 final class DistributedTrainingMode {
@@ -47,17 +47,17 @@ final class DistributedTrainingMode {
     private DistributedTrainingMode() {
     }
 
-    /** Le nom du Service headless d'un run : un label DNS-1035, la clé en suffixe. */
+    /** The name of a run's headless Service: a DNS-1035 label, the key as suffix. */
     static String serviceName(String key) {
         return "r-" + key;
     }
 
-    /** Le nom DNS d'un pod indexé, joignable dans le namespace du run (domaine du cluster non supposé). */
+    /** The DNS name of an indexed pod, reachable in the run's namespace (no assumption about the cluster domain). */
     static String podHost(String key, int index, String namespace) {
         return key + "-job-" + index + "." + serviceName(key) + "." + namespace + ".svc";
     }
 
-    /** Le modèle, ou {@code null} si les options ne sont pas celles d'un entraînement distribué. */
+    /** The model, or {@code null} if the options are not those of a distributed training. */
     static Map<String, Object> model(Options options, String key, String namespace, Map<String, InstanceType> instanceTypes) {
         DistributedTraining training = DistributedTraining.of(options).orElse(null);
         if (training == null) {

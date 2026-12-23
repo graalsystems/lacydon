@@ -27,17 +27,17 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Le jeton de RUN de la façade REST Iceberg (ADR 0029) : {@code grt1.<charge>.<HMAC-SHA256>}.
+ * The RUN token of the Iceberg REST facade (ADR 0029): {@code grt1.<payload>.<HMAC-SHA256>}.
  *
- * <p>Il remplace, pour la seule façade, le jeton Keycloak de l'identité du job, qui expire en quelques
- * minutes : un run Spark ou dbt de plus de cinq minutes perdait le catalogue. Ce jeton ne porte AUCUN
- * secret réutilisable hors de graal-api : il désigne un run ({@code tenant}, {@code job}, {@code run})
- * et l'identité du job ({@code client}). Sa validité est celle du RUN — {@link RunTokenAuthenticator}
- * relit l'état du run à chaque usage — bornée par {@code maxLifetime}.</p>
+ * <p>It replaces, for the facade only, the Keycloak token of the job's identity, which expires within a few
+ * minutes: a Spark or dbt run longer than five minutes lost the catalog. This token carries NO
+ * secret reusable outside graal-api: it designates a run ({@code tenant}, {@code job}, {@code run})
+ * and the job's identity ({@code client}). Its validity is that of the RUN — {@link RunTokenAuthenticator}
+ * re-reads the run state on each use — bounded by {@code maxLifetime}.</p>
  *
- * <p>Clé : {@code graal.iceberg.run-token-key} si posée, sinon DÉRIVÉE de la clé secrète S3 de
- * l'entrepôt (HMAC, étiquette dédiée). Aucun secret de plus à distribuer, la même clé sur chaque
- * réplique, et une rotation de la clé S3 révoque tous les jetons de run.</p>
+ * <p>Key: {@code graal.iceberg.run-token-key} if set, otherwise DERIVED from the S3 secret key of
+ * the warehouse (HMAC, dedicated label). No extra secret to distribute, the same key on every
+ * replica, and a rotation of the S3 key revokes all run tokens.</p>
  */
 public final class RunTokens {
 
@@ -46,7 +46,7 @@ public final class RunTokens {
     private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder B64D = Base64.getUrlDecoder();
 
-    /** Ce que désigne un jeton de run valide (signature et durée maximale vérifiées). */
+    /** What a valid run token designates (signature and maximum duration verified). */
     public record Claims(String tenantId, String jobId, String runId, String clientId, Instant issuedAt) {
     }
 
@@ -59,27 +59,28 @@ public final class RunTokens {
         this.maxLifetime = maxLifetime;
     }
 
-    /** La durée de vie maximale d'un jeton de run (et de tout ce qui en dérive : échanges de jetons Polaris). */
+    /** The maximum lifetime of a run token (and of everything derived from it: Polaris token exchanges). */
     public Duration maxLifetime() {
         return this.maxLifetime;
     }
 
-    /** Longueur minimale de la clé dédiée (HMAC-SHA256 : 32 octets). */
+    /** Minimum length of the dedicated key (HMAC-SHA256: 32 bytes). */
     public static final int MIN_KEY_BYTES = 32;
 
     /**
-     * @param explicitKey       {@code graal.iceberg.run-token-key} ({@code ICEBERG_RUN_TOKEN_KEY}) : la clé dédiée
-     * @param s3SecretKey       la clé secrète S3 de l'entrepôt, d'où la clé est dérivée — repli LOCAL seulement
-     * @param derivationAllowed {@code graal.iceberg.run-token-key-derivation-allowed} (faux par défaut)
-     * @return vide si aucune clé utilisable : aucun jeton n'est alors émis ni accepté
-     * @throws IllegalStateException si la clé dédiée est posée mais trop courte (graal-api refuse de démarrer)
+     * @param explicitKey       {@code graal.iceberg.run-token-key} ({@code ICEBERG_RUN_TOKEN_KEY}): the dedicated
+     *   key
+     * @param s3SecretKey       the warehouse's S3 secret key, from which the key is derived — LOCAL fallback only
+     * @param derivationAllowed {@code graal.iceberg.run-token-key-derivation-allowed} (false by default)
+     * @return empty if no usable key: no token is then issued or accepted
+     * @throws IllegalStateException if the dedicated key is set but too short (graal-api refuses to start)
      */
     public static Optional<RunTokens> of(String explicitKey, String s3SecretKey, boolean derivationAllowed, Duration maxLifetime) {
         if (explicitKey != null && !explicitKey.isBlank()) {
             byte[] key = explicitKey.getBytes(StandardCharsets.UTF_8);
             if (key.length < MIN_KEY_BYTES) {
-                throw new IllegalStateException("ICEBERG_RUN_TOKEN_KEY fait " + key.length
-                        + " octets : au moins " + MIN_KEY_BYTES + " sont exigés (openssl rand -base64 48)");
+                throw new IllegalStateException("ICEBERG_RUN_TOKEN_KEY is " + key.length
+                        + " bytes long: at least " + MIN_KEY_BYTES + " are required (openssl rand -base64 48)");
             }
             return Optional.of(new RunTokens(key, maxLifetime));
         }
@@ -104,7 +105,7 @@ public final class RunTokens {
         return PREFIX + body + "." + B64.encodeToString(hmac(this.key, PREFIX + body));
     }
 
-    /** Vide si le jeton est mal formé, falsifié, ou plus vieux que {@code maxLifetime}. */
+    /** Empty if the token is malformed, forged, or older than {@code maxLifetime}. */
     public Optional<Claims> verify(String token, Instant now) {
         if (!looksLikeRunToken(token)) {
             return Optional.empty();
@@ -142,7 +143,7 @@ public final class RunTokens {
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
             return mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("HmacSHA256 indisponible", e);
+            throw new IllegalStateException("HmacSHA256 unavailable", e);
         }
     }
 }

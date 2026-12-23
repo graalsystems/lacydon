@@ -15,67 +15,67 @@ import graal.systems.core.Metadata;
 import graal.systems.core.Tenant;
 
 /**
- * Le coffre des secrets d'un locataire (ADR 0015).
+ * The vault of a tenant's secrets (ADR 0015).
  *
- * <p>Un secret de locataire (identifiants S3 des buckets, secret du client {@code proxy}, secret
- * de l'« Application graal ») vit <strong>dans les metadonnees du locataire</strong>, sous une
- * forme scellee que ce port sait ouvrir. Le registre ouvre a la lecture, rescelle a l'ecriture ;
- * le domaine ne voit que du clair ; l'API ne voit ni l'un ni l'autre.</p>
+ * <p>A tenant secret (S3 credentials of the buckets, secret of the {@code proxy} client, secret
+ * of the "graal Application") lives <strong>in the tenant's metadata</strong>, in a sealed
+ * form that this port can open. The registry opens on read, reseals on write;
+ * the domain only sees clear text; the API sees neither.</p>
  *
- * <p>Une implementation : {@code EncryptedMetadataTenantSecretStore} (AES-256-GCM, cle derivee de
- * {@code GRAAL_SECRETS_SALT_KEY} par HKDF avec l'identifiant du locataire en contexte, la valeur
- * scellee EST la metadonnee), derriere {@code RoutingTenantSecretStore}. Le {@code VaultTenantSecretStore}
- * herite (Vault designe par les metadonnees {@code vault-endpoint}) est retire le 2026-10-27 : le coffre
- * EXTERNE d'un locataire (ADR 0095) ne prend que les valeurs de ses secrets {@code /secrets}
- * ({@code TenantSecretValues}, contexte system) ; ce que ce port scelle reste en base.</p>
+ * <p>One implementation: {@code EncryptedMetadataTenantSecretStore} (AES-256-GCM, key derived from
+ * {@code GRAAL_SECRETS_SALT_KEY} by HKDF with the tenant id as context, the sealed
+ * value IS the metadata), behind {@code RoutingTenantSecretStore}. The inherited {@code VaultTenantSecretStore}
+ * (Vault designated by the {@code vault-endpoint} metadata) was removed on 2026-10-27: a tenant's EXTERNAL
+ * vault (ADR 0095) only takes the values of its {@code /secrets} secrets
+ * ({@code TenantSecretValues}, system context); what this port seals stays in the database.</p>
  *
- * <p>Pourquoi un port et pas Infisical : {@code graal-api} n'a aucun droit d'ecriture dans le
- * coffre de la plateforme, et lui en donner un pour v1 est une decision qui n'a pas ete prise
+ * <p>Why a port and not Infisical: {@code graal-api} has no write permission in the
+ * platform vault, and giving it one for v1 is a decision that has not been taken
  * (docs/handoff/J2.md §4bis).</p>
  */
 public interface TenantSecretStore {
 
     /**
-     * Scelle {@code plaintext} pour la cle {@code key} du locataire, et rend <strong>ce qu'il faut
-     * ecrire dans la metadonnee</strong> a la place du clair.
+     * Seals {@code plaintext} for the tenant's key {@code key}, and returns <strong>what has to be
+     * written in the metadata</strong> in place of the clear text.
      */
     String seal(Tenant tenant, String key, String plaintext);
 
     /**
-     * Rend le clair d'une valeur lue dans les metadonnees. Une valeur que ce magasin ne reconnait
-     * pas comme scellee est rendue telle quelle : c'est une metadonnee ordinaire.
+     * Returns the clear text of a value read from the metadata. A value that this store does not
+     * recognize as sealed is returned as is: it is ordinary metadata.
      */
     String open(Tenant tenant, String key, String stored);
 
-    /** Vrai si {@code stored} porte la marque de ce magasin. */
+    /** True if {@code stored} carries the mark of this store. */
     boolean isSealed(String stored);
 
     /**
-     * Rotation de la racine (ADR 0039, 2026-10-10) : vrai si {@code stored} est scellee par ce magasin
-     * sous une racine ou un format qui n'est plus le courant. Defaut : jamais (magasin externe).
+     * Root rotation (ADR 0039, 2026-10-10): true if {@code stored} is sealed by this store
+     * under a root or a format that is no longer the current one. Default: never (external store).
      */
     default boolean needsResealing(String stored) {
         return false;
     }
 
-    /** La valeur rescellee sous la racine courante (re-enveloppement), ou telle quelle si rien a faire. */
+    /** The value resealed under the current root (re-wrapping), or as is if there is nothing to do. */
     default String reseal(Tenant tenant, String key, String stored) {
         return stored;
     }
 
-    /** L'identifiant de racine d'une valeur scellee ({@code v1} pour l'ancien format), {@code null} sinon. */
+    /** The root id of a sealed value ({@code v1} for the old format), {@code null} otherwise. */
     default String keyIdOf(String stored) {
         return null;
     }
 
-    /** Oublie le secret dans un magasin externe. Sans effet quand la valeur scellee vit en base. */
+    /** Forgets the secret in an external store. No effect when the sealed value lives in the database. */
     default void forget(Tenant tenant, String key) {
     }
 
     /**
-     * Scelle {@code plaintext} et le range dans les metadonnees du locataire, en marquant la cle
-     * comme secrete ({@link Metadata#markSecret}) : c'est ce marquage que l'API lit pour ne pas
-     * la rendre.
+     * Seals {@code plaintext} and stores it in the tenant's metadata, marking the key
+     * as secret ({@link Metadata#markSecret}): this marking is what the API reads in order not to
+     * return it.
      */
     default void sealInto(Tenant tenant, String key, String plaintext) {
         if (tenant.getMetadata() == null) {

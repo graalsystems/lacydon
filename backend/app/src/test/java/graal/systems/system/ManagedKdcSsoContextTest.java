@@ -51,12 +51,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 
 /**
- * Lot KG2b dans le VRAI graal-api (chaîne de sécurité, résolveur, RBAC, base, contrat) : {@code PATCH /kerberos/kdc},
- * {@code GET /kerberos/kdc/me/client-config}, {@code POST /kerberos/kdc/me/certificate}. Seul l'ordonnanceur Kubernetes est
- * simulé (le harnais n'a pas de cluster) : il dit « servi » et rend la liste qu'il reçoit. Puis la preuve qui compte : le
- * certificat rendu PAR LA ROUTE, avec le {@code krb5.conf} et l'autorité rendus par la route, donne un TGT
- * {@code carole@REALM} contre le VRAI KDC (image {@code runtime-images/kdc}, PKINIT, la liste que graal-api a posée), puis
- * un ticket de service ({@code kvno}). Cette partie est sautée sans Docker ou sans l'image.
+ * Lot KG2b in the REAL graal-api (security chain, resolver, RBAC, database, contract):
+ * {@code PATCH /kerberos/kdc}, {@code GET /kerberos/kdc/me/client-config},
+ * {@code POST /kerberos/kdc/me/certificate}. Only the Kubernetes scheduler is mocked (the harness has no
+ * cluster): it says "served" and returns the list it receives. Then the proof that matters: the certificate
+ * returned BY THE ROUTE, with the {@code krb5.conf} and the authority returned by the route, yields a TGT
+ * {@code carole@REALM} against the REAL KDC (image {@code runtime-images/kdc}, PKINIT, the list graal-api set),
+ * then a service ticket ({@code kvno}). This part is skipped without Docker or without the image.
  */
 class ManagedKdcSsoContextTest extends FullContextTest {
 
@@ -65,7 +66,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
     static final String REALM = "C7-SSO.GRAAL";
     static final String SERVICE = "HTTP/svc.sso.test";
     static final String PROXY_A = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
-    /** Lot KG2c : le KDC d'un AUTRE locataire, pour l'isolation du relais. */
+    /** Lot KG2c: the KDC of ANOTHER tenant, for the isolation of the relay. */
     static final String KDC_B = "kdc-sso-b-" + UUID.randomUUID().toString().substring(0, 8);
     static final String REALM_B = "C7-SSO-B.GRAAL";
     static final String PROXY_B = "f9e8d7c6b5a4938271605f4e3d2c1b0a";
@@ -152,7 +153,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
 
     // --- tokens -------------------------------------------------------------------------------------------------------
 
-    /** Carole (sub-c) : utilisatrice du locataire A SANS affectation, par la CLI. */
+    /** Carole (sub-c): a user of tenant A WITHOUT any assignment, through the CLI. */
     private static String cli(String subject, String username) {
         return "Bearer " + FullContext.token(FullContext.REALM_A, subject, "graal-cli", Map.of("preferred_username", username));
     }
@@ -203,7 +204,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
     // --- refusals -----------------------------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("jetons machine (agent, Application) : 403 sur me/* ; le jeton de la CLI : 401 hors de me/* ; aucun rôle au client de la CLI ni de la console")
+    @DisplayName("machine tokens (agent, Application): 403 on me/*; the CLI token: 401 outside me/*; no role for the CLI or console client")
     void machinesAreRefusedAndTheCliIsScoped() throws Exception {
         ssoOn();
         String key = "{\"public_key\":\"" + publicKeyPem(p256()) + "\"}";
@@ -235,7 +236,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sso_users faux : 409 ; PATCH par un membre : 403 ; par l'administrateur : 200 et le KDC repatché ; image absente : 501 ; pas de KDC : 404")
+    @DisplayName("sso_users false: 409; PATCH by a member: 403; by the administrator: 200 and the KDC repatched; image absent: 501; no KDC: 404")
     void switchAndRefusals() throws Exception {
         String key = "{\"public_key\":\"" + publicKeyPem(p256()) + "\"}";
         status(post("/kerberos/kdc/me/certificate", cli("sub-c", "carole"), key), 409, "KERBEROS_SSO_USERS_DISABLED");
@@ -258,17 +259,17 @@ class ManagedKdcSsoContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("SAN = principal du jeton même si le corps en nomme un autre ; clé non P-256 : 400 ; nom unique par sub, figé dans le locataire ; supprimé = révoqué")
+    @DisplayName("SAN = principal of the token even if the body names another one; non-P-256 key: 400; unique name per sub, frozen in the tenant; deleted = revoked")
     void thePrincipalComesFromTheToken() throws Exception {
         ssoOn();
-        status(post("/kerberos/kdc/me/certificate", cli("sub-c", "carole"), "{\"public_key\":\"pas une clé\"}"), 400, "KERBEROS_PUBLIC_KEY_INVALID");
+        status(post("/kerberos/kdc/me/certificate", cli("sub-c", "carole"), "{\"public_key\":\"not a key\"}"), 400, "KERBEROS_PUBLIC_KEY_INVALID");
         KeyPairGenerator p384 = KeyPairGenerator.getInstance("EC");
         p384.initialize(new ECGenParameterSpec("secp384r1"));
         status(post("/kerberos/kdc/me/certificate", cli("sub-c", "carole"), "{\"public_key\":\"" + publicKeyPem(p384.generateKeyPair()) + "\"}"),
                 400, "KERBEROS_PUBLIC_KEY_INVALID");
 
         KeyPair keys = p256();
-        // Revue de KG2e : le jeton de la console (aussi celui du connecteur MCP) lit client-config, jamais un certificat.
+        // Review of KG2e: the console's token (also that of the MCP connector) reads client-config, never a certificate.
         status(get("/kerberos/kdc/me/client-config", console("sub-c", "carole")), 200, "\"principal\":\"carole@" + REALM + "\"");
         status(post("/kerberos/kdc/me/certificate", console("sub-c", "carole"), "{\"public_key\":\"" + publicKeyPem(keys) + "\"}"), 403, "UNAUTHORIZED");
         EntityExchangeResult<String> issued = post("/kerberos/kdc/me/certificate", cli("sub-c", "Carole"),
@@ -277,7 +278,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
         JsonNode body = JSON.readTree(issued.getResponseBody());
         assertThat(body.get("principal").asString()).isEqualTo("carole@" + REALM);
         X509Certificate cert = certificate(body.get("certificate_pem").asString());
-        assertThat(KdcPkinitTest.sans(cert)).containsExactly("1:carole@" + REALM);
+        assertThat(KdcPkinitTest.without(cert)).containsExactly("1:carole@" + REALM);
         cert.verify(new KdcPkinit(this.root).authority(REALM).getPublicKey());
         assertThat(cert.getPublicKey()).isEqualTo(keys.getPublic());
         assertThat(FullContext.queryString("select name || '|' || kind || '|' || user_subject from s_system.kerberos_principal where kdc_id = '"
@@ -318,7 +319,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("plafond : 500 utilisateurs servis, le suivant : 409 KERBEROS_USER_LIMIT")
+    @DisplayName("ceiling: 500 users served, the next one: 409 KERBEROS_USER_LIMIT")
     void cap() throws Exception {
         ssoOn();
         FullContext.sql("insert into s_system.kerberos_principal(id, kdc_id, tenant_id, name, kind, user_subject, kvno, created) "
@@ -332,9 +333,9 @@ class ManagedKdcSsoContextTest extends FullContextTest {
     // --- the real KDC -------------------------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("bout en bout : client-config + certificat PAR LES ROUTES → kinit -X contre le VRAI KDC (liste posée par graal-api) → TGT carole@REALM, puis kvno d'un service")
+    @DisplayName("end to end: client-config + certificate THROUGH THE ROUTES → kinit -X against the REAL KDC (list set by graal-api) → TGT carole@REALM, then kvno of a service")
     void kinitWithWhatTheRoutesGave(@TempDir Path dir) throws Exception {
-        assumeTrue(KdcPkinitTest.imageHasPkinit(), "Docker ou l'image " + KdcKeysTest.IMAGE + " avec PKINIT absent (runtime-images/kdc)");
+        assumeTrue(KdcPkinitTest.imageHasPkinit(), "Docker or the image " + KdcKeysTest.IMAGE + " with PKINIT absent (runtime-images/kdc)");
         ssoOn();
         KeyPair keys = p256();
         EntityExchangeResult<String> issued = post("/kerberos/kdc/me/certificate", cli("sub-c", "carole"), "{\"public_key\":\"" + publicKeyPem(keys) + "\"}");
@@ -396,7 +397,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
         }
     }
 
-    // --- lot KG2c : le relais KKDCP -----------------------------------------------------------------------------------
+    // --- lot KG2c: the KKDCP relay ------------------------------------------------------------------------------------
 
     /** Tenant B's KDC (another realm, its own proxy id), issuing to users. */
     private void seedTenantB() {
@@ -435,7 +436,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
         return r.getResponseBody() == null ? "" : new String(r.getResponseBody(), StandardCharsets.UTF_8);
     }
 
-    /** A KDC that answers « reply:<n bytes received> » to each framed message, and counts. */
+    /** A KDC that answers "reply:<n bytes received>" to each framed message, and counts. */
     private static final class FakeKdc implements AutoCloseable {
         final java.net.ServerSocket server;
         final java.util.concurrent.atomic.AtomicInteger requests = new java.util.concurrent.atomic.AtomicInteger();
@@ -468,7 +469,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("KKDCP par le vrai graal-api, SANS jeton : 200 application/kerberos du seul KDC de ce proxyId ; 404 identique pour inconnu, autre realm, sso_users faux, KDC d'un autre locataire ; 400, 413 (chunked compris), 415 ; requête de navigateur 400 avant le débit ; 429")
+    @DisplayName("KKDCP through the real graal-api, WITHOUT a token: 200 application/kerberos from the only KDC of this proxyId; identical 404 for unknown, other realm, sso_users false, KDC of another tenant; 400, 413 (chunked included), 415; browser request 400 before the rate limit; 429")
     void theRelayIsAnonymousIsolatedAndUniform() throws Exception {
         ssoOn();
         seedTenantB();
@@ -478,7 +479,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
                 return caller("relayAddress:" + kdc.getId())
                         .thenReturn(new ManagedKdcSchedulerAdapter.KdcAddress("127.0.0.1", KDC_ID.equals(kdc.getId()) ? kdcA.port() : kdcB.port()));
             });
-            // Revue de DK1 (2026-12-06) : the proxyId of a KDC relays TGS-REQ ONLY (per-user proxyIds carry the AS-REQ).
+            // Review of DK1 (2026-12-06): the proxyId of a KDC relays TGS-REQ ONLY (per-user proxyIds carry the AS-REQ).
             byte[] asReq = KdcProxyMessage.frame(new byte[]{0x6c, 0x03, 0x02, 0x01, 0x05});
             EntityExchangeResult<byte[]> ok = kkdcp(PROXY_A, "application/kerberos", KdcProxyMessage.encodeRequest(asReq, REALM));
             assertThat(ok.getStatus().value()).as(text(ok)).isEqualTo(200);
@@ -602,7 +603,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("les routes me/* agissent sur le cluster comme SYSTÈME du locataire (un membre sans affectation n'a pas /infrastructure/read)")
+    @DisplayName("the me/* routes act on the cluster as the tenant's SYSTEM (a member without an assignment does not have /infrastructure/read)")
     void userPathsActOnTheClusterAsTheSystem() throws Exception {
         ssoOn();
         this.schedulerCallers.clear();
@@ -612,7 +613,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("rétablir : l'administrateur liste les révoqués (include_retired) et en rétablit un ; carole reçoit de nouveau un certificat")
+    @DisplayName("restore: the administrator lists the revoked ones (include_retired) and restores one; carole receives a certificate again")
     void restoreARevokedUser() throws Exception {
         ssoOn();
         status(post("/kerberos/kdc/me/certificate", cli("sub-c", "carole"), "{\"public_key\":\"" + publicKeyPem(p256()) + "\"}"), 200, null);
@@ -630,7 +631,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("plafond SOUS VERROU : 499 utilisateurs, 12 créations simultanées → exactement 1 passe, 11 reçoivent 409 KERBEROS_USER_LIMIT")
+    @DisplayName("ceiling UNDER LOCK: 499 users, 12 simultaneous creations → exactly 1 passes, 11 receive 409 KERBEROS_USER_LIMIT")
     void theCapHoldsUnderConcurrency() throws Exception {
         ssoOn();
         FullContext.sql("insert into s_system.kerberos_principal(id, kdc_id, tenant_id, name, kind, user_subject, kvno, created) "
@@ -668,9 +669,9 @@ class ManagedKdcSsoContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("bout en bout HORS cluster : client-config rend proxy_url ; kinit -X puis kvno À TRAVERS le relais HTTPS (TLS de l'edge simulé → graal-api → VRAI KDC) ; le proxyId de B ne mène pas au KDC de A")
+    @DisplayName("end to end OUTSIDE the cluster: client-config returns proxy_url; kinit -X then kvno THROUGH the HTTPS relay (TLS of the simulated edge → graal-api → REAL KDC); B's proxyId does not lead to A's KDC")
     void kinitThroughTheHttpsRelay(@TempDir Path dir) throws Exception {
-        assumeTrue(KdcPkinitTest.imageHasPkinit(), "Docker ou l'image " + KdcKeysTest.IMAGE + " avec PKINIT absent (runtime-images/kdc)");
+        assumeTrue(KdcPkinitTest.imageHasPkinit(), "Docker or the image " + KdcKeysTest.IMAGE + " with PKINIT absent (runtime-images/kdc)");
         ssoOn();
         seedTenantB();
         String host = "host.docker.internal";
@@ -684,7 +685,7 @@ class ManagedKdcSsoContextTest extends FullContextTest {
             EntityExchangeResult<String> config = get("/kerberos/kdc/me/client-config", cli("sub-c", "carole"));
             status(config, 200, "\"proxy_url\":\"" + base + "/api/v1/kerberos/kdcproxy/");
             JsonNode conf = JSON.readTree(config.getResponseBody());
-            // Revue de DK1 (2026-12-06) : the proxyId is CAROLE's, never the KDC's.
+            // Review of DK1 (2026-12-06): the proxyId is CAROLE's, never the KDC's.
             String proxyUrl = conf.get("proxy_url").asString();
             String carolesProxy = proxyUrl.substring(proxyUrl.lastIndexOf('/') + 1);
             assertThat(carolesProxy).matches("^[0-9a-f]{32}$").isNotEqualTo(PROXY_A).isNotEqualTo(PROXY_B);
@@ -769,20 +770,20 @@ class ManagedKdcSsoContextTest extends FullContextTest {
             assertThat(refused.exit()).as(refused.output()).isNotZero();
             assertThat(this.schedulerCallers.stream().filter(c -> c.startsWith("relayAddress:" + KDC_B)).count()).isEqualTo(asksForB);
             assertThat(count(docker(List.of("logs", name)).output(), "AS_REQ")).isEqualTo(asReqsBefore);
-            // Revue de DK1 : through carole's OWN proxyId, the AS-REQ of ANOTHER name (dave, a real kinit of MIT) is the 404 of
-            // the relay — the KDC never sees it (no « client not found » to read); through the former proxyId of the KDC,
+            // Review of DK1: through carole's OWN proxyId, the AS-REQ of ANOTHER name (dave, a real kinit of MIT) is the 404
+            // of the relay — the KDC never sees it (no "client not found" to read); through the former proxyId of the KDC,
             // carole's own AS-REQ is refused too (TGS-REQ only there).
             for (String[] attempt : List.of(new String[]{"/kt/krb5.conf", "dave"}, new String[]{"/kt/krb5-kdc.conf", "carole"})) {
                 List<String> other = new java.util.ArrayList<>(workstationRun);
                 other.addAll(List.of("-e", "KRB5_CONFIG=" + attempt[0], KdcKeysTest.IMAGE, "-c",
                         "kinit -X X509_user_identity=FILE:/kt/carole.crt,/kt/carole.key " + attempt[1] + "@" + REALM + " </dev/null"));
                 KdcKeysTest.Result no = docker(other);
-                assertThat(no.exit()).as(attempt[0] + " " + attempt[1] + " : " + no.output()).isNotZero();
+                assertThat(no.exit()).as(attempt[0] + " " + attempt[1] + ": " + no.output()).isNotZero();
                 assertThat(count(docker(List.of("logs", name)).output(), "AS_REQ")).as(attempt[0] + " " + attempt[1]).isEqualTo(asReqsBefore);
             }
-            System.out.println("KG2c preuve : connexions HTTPS à l'edge = " + edge.connections() + ", AS_REQ au KDC = " + asReqsBefore
-                    + ", TGS_REQ = " + count(kdcLog, "TGS_REQ") + ", kinit par le proxyId de B : code " + refused.exit()
-                    + ", adresse demandée pour le KDC de B : " + asksForB + " fois");
+            System.out.println("KG2c proof: HTTPS connections to the edge = " + edge.connections() + ", AS_REQ at the KDC = " + asReqsBefore
+                    + ", TGS_REQ = " + count(kdcLog, "TGS_REQ") + ", kinit via B's proxyId: code " + refused.exit()
+                    + ", address requested for B's KDC: " + asksForB + " times");
         } finally {
             docker(List.of("rm", "-f", name));
         }

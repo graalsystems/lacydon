@@ -5,7 +5,7 @@ import { CatalogDetailPage } from '@/features/data/catalog/catalog-detail-page';
 import { catalogSearch } from '@/features/data/catalog/catalog-tabs';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Un champ : feuille de l'arbre, résumé et définition. */
+/** A field: leaf of the tree, summary and definition. */
 export const Route = createFileRoute('/$tenant/catalog/$layer/$database/$table/$field')({
   validateSearch: catalogSearch,
   component: FieldRoute,

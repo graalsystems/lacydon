@@ -34,10 +34,10 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Les objets d'un endpoint de serving (F7.4, ADR 0063) : PSA restricted, garde, aucun Secret. */
+/** The objects of a serving endpoint (F7.4, ADR 0063): PSA restricted, guard, no Secret. */
 class EndpointTemplateComplianceTest {
 
-    private static final EndpointKeys KEYS = new EndpointKeys("cle-de-test-des-endpoints-0123456789");
+    private static final EndpointKeys KEYS = new EndpointKeys("endpoints-test-key-0123456789");
     private final FreemarkerRenderer renderer = new FreemarkerRenderer(Optional.empty());
     private final JsonMapper json = JsonMapper.builder().build();
 
@@ -86,7 +86,7 @@ class EndpointTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("Deployment : PSA restricted sur les 3 conteneurs, racine en lecture seule, graal-runner sans jeton, N répliques")
+    @DisplayName("Deployment: PSA restricted on the 3 containers, read-only root, graal-runner without a token, N replicas")
     @SuppressWarnings("unchecked")
     void theDeploymentIsRestricted() {
         String rendered = this.renderer.renderFromTemplateAsString("endpoint.deployment.yaml.ftl", model());
@@ -107,9 +107,9 @@ class EndpointTemplateComplianceTest {
         }
         assertThat(rendered).contains("replicas: 2", "endpoint_id: e-1", "graal.systems/run-id: e-1", "value: \"127.0.0.1\"")
                 .doesNotContain("secretKeyRef", "imagePullSecrets", "hostPath");
-        // MLServer écrit ses environnements sous le répertoire courant, en lecture seule : dans /tmp (dev, 2026-10-26).
+        // MLServer writes its environments under the current directory, which is read-only: in /tmp (dev, 2026-10-26).
         assertThat(rendered).containsPattern("name: MLSERVER_ENVIRONMENTS_DIR\\s+value: \"/tmp/");
-        // Le modèle : l'URL interne de graal-api et l'identifiant MODEL de CET endpoint.
+        // The model: graal-api's internal URL and THIS endpoint's MODEL identifier.
         assertThat(rendered).contains("http://graal-api.graal.svc:8080/serving/" + TemplateModels.tenant().getId() + "/e-1/model.zip",
                 KEYS.derive(EndpointKeys.Purpose.MODEL, TemplateModels.tenant().getId(), "e-1"));
         String service = this.renderer.renderFromTemplateAsString("endpoint.service.yaml.ftl", model());
@@ -118,7 +118,7 @@ class EndpointTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("garde Envoy : un seul port, l'identifiant SERVE exigé et retiré, 401 sinon, relais vers 127.0.0.1:8080")
+    @DisplayName("Envoy guard: a single port, the SERVE identifier required and stripped, 401 otherwise, relay to 127.0.0.1:8080")
     @SuppressWarnings("unchecked")
     void theGuardAdmitsOnlyGraalApi() {
         String serve = KEYS.derive(EndpointKeys.Purpose.SERVE, "t", "e-1");
@@ -129,13 +129,13 @@ class EndpointTemplateComplianceTest {
         assertThat(routes.get(1).at("/direct_response/status").asInt()).isEqualTo(401);
         assertThat(config.at("/static_resources/clusters/0/load_assignment/endpoints/0/lb_endpoints/0/endpoint/address/socket_address/address").asString())
                 .isEqualTo("127.0.0.1");
-        // Rendu dans le Deployment : la configuration arrive intacte en argument (YAML relu).
+        // Rendered into the Deployment: the configuration arrives intact as an argument (YAML read back).
         Map<String, Object> spec = podSpec(this.renderer.renderFromTemplateAsString("endpoint.deployment.yaml.ftl", model()));
         Map<String, Object> guard = ((List<Map<String, Object>>) spec.get("containers")).get(1);
         List<String> args = (List<String>) guard.get("args");
         JsonNode rendered = this.json.readTree(args.get(args.indexOf("--config-yaml") + 1));
         assertThat(rendered.at("/static_resources/listeners/0/address/socket_address/port_value").asInt()).isEqualTo(8443);
-        // Les identifiants diffèrent par usage et par endpoint.
+        // Identifiers differ by use and by endpoint.
         assertThat(serve).isNotEqualTo(KEYS.derive(EndpointKeys.Purpose.MODEL, "t", "e-1")).isNotEqualTo(KEYS.derive(EndpointKeys.Purpose.SERVE, "t", "e-2"));
         assertThat(KEYS.matches(EndpointKeys.Purpose.SERVE, "t", "e-1", serve)).isTrue();
         assertThat(KEYS.matches(EndpointKeys.Purpose.SERVE, "t", "e-1", serve + "x")).isFalse();
@@ -143,7 +143,7 @@ class EndpointTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("NetworkPolicy de l'endpoint : choisit ses pods, entrée depuis graal-api seulement, étiquetée endpoint_id")
+    @DisplayName("NetworkPolicy of the endpoint: selects its pods, ingress from graal-api only, labeled endpoint_id")
     void theNetworkPolicyIsTheEndpoints() {
         String policy = this.renderer.renderFromTemplateAsString("network-policies-run.yaml.ftl",
                 withPolicy(model()));
@@ -157,7 +157,7 @@ class EndpointTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("statut : arrêté à 0, en échec sur une image introuvable, prêt quand toutes les répliques le sont")
+    @DisplayName("status: stopped at 0, failed on an image not found, ready when all replicas are")
     void statusFollowsTheDeployment() {
         var deployment = new DeploymentBuilder().withNewSpec().withReplicas(2).endSpec().withNewStatus().withReadyReplicas(1).endStatus().build();
         assertThat(KubernetesEndpointSchedulerAdapter.status(deployment, List.of())).isEqualTo("starting");
@@ -173,7 +173,7 @@ class EndpointTemplateComplianceTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"mlflow", "sklearn", "tfserving", "torchserve"})
-    @DisplayName("chaque type servi : PSA restricted sur les 3 conteneurs, l'image de SON serveur, fetch-model dans l'image mlserver, aucun Secret")
+    @DisplayName("each served type: PSA restricted on the 3 containers, the image of ITS server, fetch-model in the mlserver image, no Secret")
     @SuppressWarnings("unchecked")
     void everyServedTypeIsRestricted(String type) {
         String rendered = this.renderer.renderFromTemplateAsString("endpoint.deployment.yaml.ftl", model(type));
@@ -196,13 +196,13 @@ class EndpointTemplateComplianceTest {
             assertThat(container).doesNotContainKey("envFrom").containsKey("resources");
         }
         String server = KubernetesEndpointSchedulerAdapter.server(type);
-        assertThat(String.valueOf(containers.get(0).get("image"))).as("fetch-model : Python de l'image mlserver")
+        assertThat(String.valueOf(containers.get(0).get("image"))).as("fetch-model: Python de l'image mlserver")
                 .contains("/graal-runtime/mlserver:");
         assertThat(String.valueOf(containers.get(1).get("image"))).contains("/graal-runtime/" + server + ":");
         assertThat(containers.get(1)).containsKeys("readinessProbe", "livenessProbe").doesNotContainKey("ports");
         assertThat(((List<Map<String, Object>>) containers.get(2).get("ports"))).extracting(p -> p.get("containerPort")).containsExactly(8443);
         assertThat(rendered).doesNotContain("secretKeyRef", "imagePullSecrets", "hostPath", "hostNetwork", "hostPort");
-        // Le script de fetch-model prépare le modèle pour CE serveur.
+        // The fetch-model script prepares the model for THIS server.
         String script = ((List<String>) containers.get(0).get("args")).get(0);
         switch (server) {
             case "tfserving" -> {
@@ -220,14 +220,14 @@ class EndpointTemplateComplianceTest {
                 assertThat((List<String>) containers.get(1).get("args")).containsExactly("mlserver", "start", "/models");
             }
         }
-        // Le garde de l'endpoint est celui de son serveur.
+        // The endpoint's guard is the one of its server.
         List<String> guardArgs = (List<String>) containers.get(2).get("args");
         JsonNode guard = this.json.readTree(guardArgs.get(guardArgs.indexOf("--config-yaml") + 1));
         assertThat(guard.at("/static_resources/clusters")).hasSize("torchserve".equals(server) ? 2 : 1);
     }
 
     @Test
-    @DisplayName("garde TorchServe : la seule route de plus est GET exact /models/model vers l'API de gestion, identifiant SERVE exigé")
+    @DisplayName("TorchServe guard: the only extra route is exact GET /models/model to the management API, SERVE identifier required")
     void theTorchServeGuardOpensOnlyTheModelDescription() {
         String serve = KEYS.derive(EndpointKeys.Purpose.SERVE, "t", "e-1");
         JsonNode config = this.json.readTree(KubernetesEndpointSchedulerAdapter.guardConfig(serve, KubernetesEndpointSchedulerAdapter.TORCHSERVE));
@@ -249,13 +249,13 @@ class EndpointTemplateComplianceTest {
                 .isEqualTo("127.0.0.1");
         assertThat(clusters.get(1).at("/load_assignment/endpoints/0/lb_endpoints/0/endpoint/address/socket_address/port_value").asInt())
                 .isEqualTo(8081);
-        // TF Serving et MLServer : le garde d'origine, deux routes, un cluster.
+        // TF Serving and MLServer: the original guard, two routes, one cluster.
         JsonNode tf = this.json.readTree(KubernetesEndpointSchedulerAdapter.guardConfig(serve, KubernetesEndpointSchedulerAdapter.TFSERVING));
         assertThat(tf).isEqualTo(this.json.readTree(KubernetesEndpointSchedulerAdapter.guardConfig(serve)));
     }
 
     @Test
-    @DisplayName("type non servi : 501 endpoints/<type> ; serveur absent de la configuration : 501 runtime-image/<serveur>")
+    @DisplayName("type not served: 501 endpoints/<type>; server absent from the configuration: 501 runtime-image/<server>")
     void unservedTypesAndMissingImagesAreDisabled() {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> KubernetesEndpointSchedulerAdapter.server("tensorflow"))
                 .isInstanceOf(graal.systems.core.FeatureDisabledException.class).hasMessageContaining("endpoints/tensorflow");
@@ -273,7 +273,7 @@ class EndpointTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("relais : protocole V2 vers /v2/models/model/infer, forme MLflow vers /invocations")
+    @DisplayName("relay: V2 protocol to /v2/models/model/infer, MLflow form to /invocations")
     void inferencePathFollowsTheBody() {
         assertThat(KubernetesEndpointSchedulerAdapter.inferencePath(this.json.readTree(
                 "{\"inputs\":[{\"name\":\"x\",\"shape\":[1,1],\"datatype\":\"FP64\",\"data\":[10]}]}"))).isEqualTo("/v2/models/model/infer");

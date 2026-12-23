@@ -39,19 +39,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Un run {@code dlt} de bout en bout (ADR 0110) : {@code dlt.run.sh.ftl} rendu par le MÊME modèle que la production,
- * puis joué.
+ * An end-to-end {@code dlt} run (ADR 0110): {@code dlt.run.sh.ftl} rendered by the SAME model as production,
+ * then run.
  * <ul>
- *   <li>{@link #theRealImageRunsARealPipelineIntoDuckDb} : dans l'image dlt de la plateforme
- *       ({@value #DEFAULT_IMAGE}, propriété {@code graal.test.dlt.image}), rootfs en lecture seule, {@code /tmp} en
- *       tmpfs, dépôt monté en lecture seule là où l'init-container {@code git-clone} l'aurait cloné, utilisateur de
- *       l'image (10001) ; un VRAI pipeline vers DuckDB, capté par le sitecustomize de la plateforme sans toucher au
- *       code du client. Sauté sans Docker ou sans l'image (CI Tekton) ;</li>
- *   <li>les autres : bash et python3 de l'hôte, le programme du client simulé par une fonction {@code python} qui
- *       écrit les traces que le sitecustomize aurait écrites — les trois lignes, et le code de sortie du client.</li>
+ *   <li>{@link #theRealImageRunsARealPipelineIntoDuckDb}: in the platform's dlt image
+ *       ({@value #DEFAULT_IMAGE}, property {@code graal.test.dlt.image}), read-only rootfs, {@code /tmp} on
+ *       tmpfs, repository mounted read-only where the {@code git-clone} init container would have cloned it, the
+ *       image's user (10001); a REAL pipeline into DuckDB, captured by the platform's sitecustomize without touching
+ *       the customer's code. Skipped without Docker or without the image (Tekton CI);</li>
+ *   <li>the others: the host's bash and python3, the customer's program simulated by a {@code python} function that
+ *       writes the traces the sitecustomize would have written — the three lines, and the customer's exit code.</li>
  * </ul>
- * Les trois lignes sont relues par les lecteurs de la plateforme ({@link RunResults}, {@link RunReports},
- * {@link RunArtifacts}), comme {@code RunEventWatcher} à la fin du Job.
+ * The three lines are read back by the platform's readers ({@link RunResults}, {@link RunReports},
+ * {@link RunArtifacts}), as {@code RunEventWatcher} does at the end of the Job.
  */
 class DltRunTest {
 
@@ -60,7 +60,7 @@ class DltRunTest {
     private static final String RUN_ID = "6c1d3f2e-7a4b-4c5d-9e8f-0a1b2c3d4e5f";
     private static final String COMMIT = "3f1c2a7d9e0b4c6a8f2e1d0c9b8a7f6e5d4c3b2a";
 
-    /** Le programme du client : deux pipelines ; seul « demo » est retenu (pipeline_name). */
+    /** The customer's program: two pipelines; only "demo" is kept (pipeline_name). */
     static final String PIPELINE = """
             import os
             import sys
@@ -73,25 +73,25 @@ class DltRunTest {
                 yield [{"id": 1, "nom": "a"}, {"id": 2, "nom": "b"}, {"id": 3, "nom": "c"}]
 
 
-            @dlt.resource(name="commandes")
-            def commandes():
-                yield [{"id": i, "lignes": [{"article": i}]} for i in range(4)]
+            @dlt.resource(name="orders")
+            def orders():
+                yield [{"id": i, "lines": [{"article": i}]} for i in range(4)]
 
 
             if __name__ == "__main__":
-                print("paramètres", sys.argv[1:])
+                print("parameters", sys.argv[1:])
                 os.makedirs("/tmp/graal-test", exist_ok=True)
-                demo = dlt.pipeline(pipeline_name="demo", dataset_name="brut",
+                demo = dlt.pipeline(pipeline_name="demo", dataset_name="raw",
                                     destination=dlt.destinations.duckdb("/tmp/graal-test/demo.duckdb"))
-                print(demo.run([clients(), commandes()]))
-                autre = dlt.pipeline(pipeline_name="autre", dataset_name="x",
-                                     destination=dlt.destinations.duckdb("/tmp/graal-test/autre.duckdb"))
-                autre.run([{"k": 1}], table_name="ignoree")
-                if "--echec" in sys.argv:
+                print(demo.run([clients(), orders()]))
+                other = dlt.pipeline(pipeline_name="other", dataset_name="x",
+                                     destination=dlt.destinations.duckdb("/tmp/graal-test/other.duckdb"))
+                other.run([{"k": 1}], table_name="ignoree")
+                if "--failure" in sys.argv:
                     sys.exit(3)
             """;
 
-    /** Traces d'un pipeline.run() vers PostgreSQL, une tâche de chargement en échec (forme du sitecustomize). */
+    /** Traces of a pipeline.run() into PostgreSQL, one load task failing (the sitecustomize's format). */
     static final String POSTGRES_TRACES = """
             {"trace_id":"t1","pipeline":"entra","step":"extract","started_at":"2026-11-05T08:00:00+00:00","finished_at":"2026-11-05T08:00:01+00:00","duration_seconds":1.0,"exception":null,"dlt_version":"1.29.1","tables":{"users":3,"groups":2,"_dlt_pipeline_state":1}}
             {"trace_id":"t1","pipeline":"entra","step":"normalize","started_at":"2026-11-05T08:00:01+00:00","finished_at":"2026-11-05T08:00:02+00:00","duration_seconds":1.0,"exception":null,"dlt_version":"1.29.1","tables":{"users":3,"users__roles":5,"groups":2,"_dlt_pipeline_state":1}}
@@ -105,19 +105,19 @@ class DltRunTest {
 
     record Result(int exit, String output) {
         Map<String, Object> results() {
-            return RunResults.parse(this.output).orElseThrow(() -> new AssertionError("pas de GRAAL_RUN_RESULTS :\n" + this.output));
+            return RunResults.parse(this.output).orElseThrow(() -> new AssertionError("no GRAAL_RUN_RESULTS:\n" + this.output));
         }
 
         Optional<Map<String, Object>> report() {
             return RunReports.parse(this.output);
         }
 
-        /** Les mesures telles que la plateforme les garde (RunMeasures) : nom + dimensions → valeur. */
+        /** The measures as the platform keeps them (RunMeasures): name + dimensions → value. */
         Map<String, Double> measures() {
             RunMeasures.Declared declared = (RunMeasures.Declared) RunArtifacts.parse(this.output).get(RunMeasures.ARTIFACT);
             Map<String, Double> out = new java.util.TreeMap<>();
             if (declared != null) {
-                assertThat(declared.ignored()).as("points écartés par la plateforme").isZero();
+                assertThat(declared.ignored()).as("points discarded by the platform").isZero();
                 declared.points().forEach(p -> out.put(p.getName() + p.getDimensions(), p.getValue()));
             }
             return out;
@@ -130,7 +130,7 @@ class DltRunTest {
         }
     }
 
-    /** {@code dlt.run.sh} rendu : le MÊME modèle que {@code KubernetesJobSchedulerAdapter.preDlt}. */
+    /** Rendered {@code dlt.run.sh}: the SAME model as {@code KubernetesJobSchedulerAdapter.preDlt}. */
     private String render(Consumer<DltOptions> setup) {
         DltOptions options = (DltOptions) TemplateModels.options("dlt");
         options.setConnections(null);
@@ -144,7 +144,7 @@ class DltRunTest {
         return this.renderer.renderFromTemplateAsString("dlt.run.sh.ftl", root);
     }
 
-    /** Le dépôt « cloné » : {@code repo/.git}, le programme sous {@code extract/src}, le commit noté par l'init. */
+    /** The "cloned" repository: {@code repo/.git}, the program under {@code extract/src}, the commit noted by the init. */
     private Path workspace() throws IOException {
         Path workspace = Files.createDirectories(this.dir.resolve("workspace"));
         Path repo = Files.createDirectories(workspace.resolve("repo"));
@@ -156,7 +156,7 @@ class DltRunTest {
         return workspace;
     }
 
-    // ── L'image réelle ────────────────────────────────────────────────────────────────────────────
+    // ── The real image ────────────────────────────────────────────────────────────────────────────
 
     private static String image() {
         return System.getProperty("graal.test.dlt.image", DEFAULT_IMAGE);
@@ -172,7 +172,7 @@ class DltRunTest {
         }
     }
 
-    /** Lisible par l'utilisateur de l'image (10001) : le @TempDir est en 0700. */
+    /** Readable by the image's user (10001): the @TempDir is 0700. */
     private void readableByAll() throws IOException {
         try (Stream<Path> paths = Files.walk(this.dir)) {
             for (Path p : paths.toList()) {
@@ -189,10 +189,10 @@ class DltRunTest {
         List<String> command = new ArrayList<>(List.of("docker", "run", "--rm", "--read-only", "--tmpfs", "/tmp",
                 "--cap-drop=ALL", "--security-opt", "no-new-privileges",
                 "-v", workspace + ":/workspace:ro", "-v", script + ":/opt/graal/run.sh:ro",
-                // ce que job.yaml.ftl pose dans le conteneur principal ; une connexion liée en source (ADR 0109)
+                // what job.yaml.ftl sets in the main container; a connection bound as source (ADR 0109)
                 "-e", "GRAAL_TENANT=tenant-a", "-e", "GRAAL_JOB=job-id", "-e", "GRAAL_RUN=" + RUN_ID,
                 "-e", "ENTRA_ROLE=source", "-e", "ENTRA_TYPE=http", "-e", "ENTRA_BASE_URL=https://graph.microsoft.com/v1.0",
-                "-e", "ENTRA_TOKEN=jeton-qui-ne-doit-pas-sortir",
+                "-e", "ENTRA_TOKEN=token-that-must-not-leak",
                 "--entrypoint", "bash", image(), "/opt/graal/run.sh"));
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
         process.getOutputStream().close();
@@ -212,9 +212,9 @@ class DltRunTest {
     }
 
     @Test
-    @DisplayName("image dlt réelle : un vrai pipeline vers DuckDB, capté sans toucher au code, trois lignes, code du client")
+    @DisplayName("real dlt image: a real pipeline to DuckDB, captured without touching the code, three rows, client code")
     void theRealImageRunsARealPipelineIntoDuckDb() throws Exception {
-        assumeTrue(dockerHasImage(image()), "Docker ou l'image " + image() + " absent (runtime-images/dlt)");
+        assumeTrue(dockerHasImage(image()), "Docker or the image " + image() + " absent (runtime-images/dlt)");
         Consumer<DltOptions> setup = o -> {
             o.setModule("demo.pipeline");
             o.setPipelineName("demo");
@@ -223,18 +223,18 @@ class DltRunTest {
         Result ok = inImage(render(setup));
 
         assertThat(ok.exit()).as(ok.output()).isZero();
-        assertThat(ok.output()).contains("paramètres ['--since', '2026-11-01 00:00']")
-                .contains("dlt : dépôt " + COMMIT).doesNotContain("jeton-qui-ne-doit-pas-sortir");
+        assertThat(ok.output()).contains("parameters ['--since', '2026-11-01 00:00']")
+                .contains("dlt: repository " + COMMIT).doesNotContain("token-that-must-not-leak");
 
-        // GRAAL_RUN_RESULTS : les tables chargées, hors tables de dlt ; le pipeline écarté par pipeline_name
+        // GRAAL_RUN_RESULTS: the loaded tables, excluding dlt's tables; the pipeline discarded by pipeline_name
         Map<String, Object> results = ok.results();
         assertThat(results).containsEntry("type", "dlt").containsEntry("status", "success").containsEntry("exit_code", 0)
                 .containsEntry("pipelines", List.of("demo")).containsEntry("runs", 1).containsEntry("rows_loaded", 11)
                 .containsEntry("commit", COMMIT);
-        assertThat(map(results.get("tables"))).containsExactlyInAnyOrderEntriesOf(Map.of("clients", 3, "commandes", 4, "commandes__lignes", 4));
-        assertThat(map(list(results.get("destinations")).getFirst())).containsEntry("destination", "duckdb").containsEntry("dataset", "brut");
+        assertThat(map(results.get("tables"))).containsExactlyInAnyOrderEntriesOf(Map.of("clients", 3, "orders", 4, "orders__lines", 4));
+        assertThat(map(list(results.get("destinations")).getFirst())).containsEntry("destination", "duckdb").containsEntry("dataset", "raw");
 
-        // GRAAL_RUN_REPORT : le document de la plateforme, une étape par table et par phase
+        // GRAAL_RUN_REPORT: the platform's document, one step per table and per phase
         Map<String, Object> report = ok.report().orElseThrow();
         assertThat(RunReport.isDocument(report)).isTrue();
         assertThat(report).containsEntry("producer", "dlt");
@@ -242,17 +242,17 @@ class DltRunTest {
         assertThat(steps).extracting(s -> s.get("kind")).containsOnly("extract", "normalize", "load");
         assertThat(steps).filteredOn(s -> "load".equals(s.get("kind")) && "clients".equals(s.get("name"))).singleElement()
                 .satisfies(s -> assertThat(s).containsEntry("outcome", "success").containsEntry("rows_affected", 3));
-        assertThat(steps).noneMatch(s -> String.valueOf(s.get("name")).startsWith("_dlt_") || String.valueOf(s.get("id")).startsWith("autre"));
+        assertThat(steps).noneMatch(s -> String.valueOf(s.get("name")).startsWith("_dlt_") || String.valueOf(s.get("id")).startsWith("other"));
         RunReport parsed = RunReport.parse("run-id", tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(report));
         assertThat(parsed.getSteps()).hasSameSizeAs(steps);
 
-        // GRAAL_RUN_METRICS : le total sous son propre nom, les tables à part, la durée de chaque phase
+        // GRAAL_RUN_METRICS: the total under its own name, the tables apart, the duration of each phase
         Map<String, Double> measures = ok.measures();
         assertThat(measures).containsEntry("dlt.rows_loaded{}", 11.0).containsEntry("dlt.tables{}", 3.0)
                 .containsEntry("dlt.failed_jobs{}", 0.0).containsEntry("dlt.table.rows_loaded{table=clients}", 3.0)
                 .containsKeys("dlt.phase_seconds{phase=extract}", "dlt.phase_seconds{phase=normalize}", "dlt.phase_seconds{phase=load}");
 
-        // GRAAL_OPENLINEAGE : START, le pipeline (sorties DuckDB, entrée = la liaison source), COMPLETE
+        // GRAAL_OPENLINEAGE: START, the pipeline (DuckDB outputs, input = the source binding), COMPLETE
         List<Map<String, Object>> events = ok.events();
         assertThat(events).as(ok.output()).hasSize(3);
         assertThat(events).extracting(e -> e.get("eventType")).containsExactly("START", "COMPLETE", "COMPLETE");
@@ -260,13 +260,13 @@ class DltRunTest {
         assertThat(map(pipeline.get("job"))).containsEntry("namespace", "tenant-a").containsEntry("name", "demo");
         assertThat(list(pipeline.get("outputs"))).extracting(d -> d.get("namespace")).containsOnly("duckdb:///tmp/graal-test/demo.duckdb");
         assertThat(list(pipeline.get("outputs"))).extracting(d -> d.get("name"))
-                .containsExactly("demo.brut.clients", "demo.brut.commandes", "demo.brut.commandes__lignes");
+                .containsExactly("demo.raw.clients", "demo.raw.orders", "demo.raw.orders__lines");
         assertThat(list(pipeline.get("inputs"))).containsExactly(Map.of("namespace", "https://graph.microsoft.com", "name", "/v1.0"));
         assertThat(map(map(pipeline.get("run")).get("facets")).get("processing_engine")).isNotNull();
         DltLineageTest.assertValid(events);
 
-        // le même programme qui sort en 3 après ses pipelines : les trois lignes, et le code du client
-        Result failed = inImage(render(setup.andThen(o -> o.setParameters(List.of("--echec")))));
+        // the same program exiting with 3 after its pipelines: the three lines, and the customer's code
+        Result failed = inImage(render(setup.andThen(o -> o.setParameters(List.of("--failure")))));
         assertThat(failed.exit()).as(failed.output()).isEqualTo(3);
         assertThat(failed.results()).containsEntry("status", "failure").containsEntry("exit_code", 3).containsEntry("rows_loaded", 11);
         assertThat(failed.report()).isPresent();
@@ -274,9 +274,9 @@ class DltRunTest {
         assertThat(failed.output()).contains("Exit with status 3");
     }
 
-    // ── Programme simulé (bash et python3 de l'hôte) ──────────────────────────────────────────────
+    // ── Simulated program (the host's bash and python3) ───────────────────────────────────────────
 
-    /** Le gabarit joué sur l'hôte : chemins redirigés dans le dossier du test, {@code python} = le client simulé. */
+    /** The template run on the host: paths redirected into the test folder, {@code python} = the simulated customer. */
     private Result simulated(String runSh, String traces, int clientExit) throws Exception {
         assumeTrue(Files.isExecutable(BASH), "bash absent");
         Path workspace = workspace();
@@ -285,8 +285,8 @@ class DltRunTest {
         Files.writeString(fixture, traces);
         String sandboxed = Pattern.compile("/workspace|/tmp/").matcher(runSh).replaceAll(m -> Matcher.quoteReplacement(
                 m.group().equals("/workspace") ? workspace.toString() : tmp + "/"));
-        // le client : il écrit ce que le sitecustomize aurait écrit, puis sort avec son propre code
-        String fake = "python() { echo \"client simulé : $* (cwd $PWD, PYTHONPATH $PYTHONPATH)\"; cat " + fixture
+        // the customer: it writes what the sitecustomize would have written, then exits with its own code
+        String fake = "python() { echo \"simulated client: $* (cwd $PWD, PYTHONPATH $PYTHONPATH)\"; cat " + fixture
                 + " >> \"$GRAAL_DLT_TRACES\"; return " + clientExit + "; }\n";
         Path script = this.dir.resolve("run.sh");
         Files.writeString(script, sandboxed.replaceFirst("#!/bin/bash\n", "#!/bin/bash\n" + Matcher.quoteReplacement(fake)),
@@ -302,7 +302,7 @@ class DltRunTest {
         env.put("PG__HOST", "erp.example.internal");
         env.put("PG__DATABASE", "erp");
         env.put("PG__SCHEMA", "public");
-        env.put("PG__PASSWORD", "mot-de-passe-qui-ne-doit-pas-sortir");
+        env.put("PG__PASSWORD", "password-that-must-not-leak");
         Process process = builder.start();
         process.getOutputStream().close();
         String out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
@@ -311,15 +311,15 @@ class DltRunTest {
     }
 
     @Test
-    @DisplayName("client simulé : répertoire de travail, PYTHONPATH, paramètres ; une tâche en échec = avertissement, code du client gardé")
+    @DisplayName("simulated client: working directory, PYTHONPATH, parameters; a failed task = warning, client code kept")
     void aFailedLoadJobIsAWarningAndTheClientCodeIsKept() throws Exception {
         assumeTrue(python3(), "python3 absent");
         Result result = simulated(render(o -> o.setParameters(List.of("--since", "$(date)"))), POSTGRES_TRACES, 0);
 
         assertThat(result.exit()).as(result.output()).isZero();
-        assertThat(result.output()).contains("client simulé : -m pipelines.entra --since $(date) (cwd " + this.dir.resolve("workspace/repo/extract"))
+        assertThat(result.output()).contains("simulated client: -m pipelines.entra --since $(date) (cwd " + this.dir.resolve("workspace/repo/extract"))
                 .contains("PYTHONPATH " + this.dir.resolve("tmp/graal-dlt/graal") + ":" + this.dir.resolve("workspace/repo/extract/src") + ")")
-                .doesNotContain("mot-de-passe-qui-ne-doit-pas-sortir");
+                .doesNotContain("password-that-must-not-leak");
         Map<String, Object> results = result.results();
         assertThat(results).containsEntry("status", "warning").containsEntry("failed_jobs_count", 1).containsEntry("rows_loaded", 8);
         assertThat(map(results.get("tables"))).containsExactlyInAnyOrderEntriesOf(Map.of("users", 3, "users__roles", 5));
@@ -344,7 +344,7 @@ class DltRunTest {
     }
 
     @Test
-    @DisplayName("client simulé qui échoue avant tout pipeline : résultats « failure », un rapport d'une étape en échec, START puis FAIL, code 4")
+    @DisplayName("simulated client that fails before any pipeline: 'failure' results, a report with one failed step, START then FAIL, code 4")
     void aClientThatFailsBeforeAnyPipelineKeepsItsCode() throws Exception {
         assumeTrue(python3(), "python3 absent");
         Result result = simulated(render(o -> {
@@ -353,11 +353,11 @@ class DltRunTest {
         }), "", 4);
 
         assertThat(result.exit()).as(result.output()).isEqualTo(4);
-        assertThat(result.output()).contains("client simulé : main.py --since 2026-11-01").contains("Exit with status 4")
+        assertThat(result.output()).contains("simulated client: main.py --since 2026-11-01").contains("Exit with status 4")
                 .doesNotContain("GRAAL_RUN_METRICS");
         assertThat(result.results()).containsEntry("status", "failure").containsEntry("runs", 0).containsEntry("exit_code", 4);
-        // l'onglet Rapport n'est plus vide : une étape `program` en échec, nommée par le programme (sans ses paramètres)
-        Map<String, Object> report = result.report().orElseThrow(() -> new AssertionError("pas de GRAAL_RUN_REPORT :\n" + result.output()));
+        // the Report tab is no longer empty: a failed `program` step, named after the program (without its parameters)
+        Map<String, Object> report = result.report().orElseThrow(() -> new AssertionError("no GRAAL_RUN_REPORT:\n" + result.output()));
         assertThat(report).containsEntry("producer", "dlt");
         assertThat(list(report.get("steps"))).singleElement().satisfies(s -> assertThat(s).containsEntry("kind", "program")
                 .containsEntry("name", "python main.py").containsEntry("outcome", "failure")
@@ -367,13 +367,13 @@ class DltRunTest {
     }
 
     @Test
-    @DisplayName("client simulé qui lève à son démarrage : la dernière ligne de l'exception, caviardée, est l'étape en échec du rapport")
+    @DisplayName("simulated client that raises at startup: the last line of the exception, redacted, is the failed step of the report")
     void anExceptionAtStartupIsTheFailedStepWithoutSecret() throws Exception {
         assumeTrue(python3(), "python3 absent");
-        // ce que le crochet sys.excepthook du sitecustomize aurait écrit, avec le mot de passe d'une connexion liée
+        // what the sitecustomize's sys.excepthook hook would have written, with a bound connection's password
         String runSh = render(o -> { }).replace("rm -f \"$GRAAL_DLT_TRACES\" \"$GRAAL_DLT_EXCEPTION\"",
                 "rm -f \"$GRAAL_DLT_TRACES\"; printf '%s' '{\"line\":\"dlt.common.configuration.exceptions.ConfigFieldMissingException: "
-                        + "postgresql://dbt:mot-de-passe-qui-ne-doit-pas-sortir@erp.example.internal/erp\"}' > \"$GRAAL_DLT_EXCEPTION\"");
+                        + "postgresql://dbt:password-that-must-not-leak@erp.example.internal/erp\"}' > \"$GRAAL_DLT_EXCEPTION\"");
         assertThat(runSh).contains("ConfigFieldMissingException");
         Result result = simulated(runSh, "", 1);
 
@@ -382,18 +382,18 @@ class DltRunTest {
         assertThat(step).containsEntry("kind", "program").containsEntry("name", "python -m pipelines.entra")
                 .containsEntry("message", "dlt.common.configuration.exceptions.ConfigFieldMissingException: postgresql://***@erp.example.internal/erp");
         assertThat(result.results()).containsEntry("error", step.get("message"));
-        assertThat(result.output()).doesNotContain("mot-de-passe-qui-ne-doit-pas-sortir");
+        assertThat(result.output()).doesNotContain("password-that-must-not-leak");
         RunReport parsed = RunReport.parse("run-id", tools.jackson.databind.json.JsonMapper.builder().build()
                 .writeValueAsString(result.report().orElseThrow()));
         assertThat(parsed.getSteps()).singleElement().satisfies(s -> assertThat(s.getOutcome()).isEqualTo("failure"));
     }
 
     @Test
-    @DisplayName("dépôt absent (init-container git-clone en échec) : sortie 2, aucune ligne de résultat")
+    @DisplayName("repository absent (git-clone init-container failed): exit 2, no result line")
     void aMissingRepositoryStopsTheRun() throws Exception {
         String runSh = render(o -> { });
         Path tmp = Files.createDirectories(this.dir.resolve("tmp"));
-        Path empty = Files.createDirectories(this.dir.resolve("vide"));
+        Path empty = Files.createDirectories(this.dir.resolve("empty"));
         String sandboxed = Pattern.compile("/workspace|/tmp/").matcher(runSh).replaceAll(m -> Matcher.quoteReplacement(
                 m.group().equals("/workspace") ? empty.toString() : tmp + "/"));
         Path script = this.dir.resolve("run.sh");
@@ -405,7 +405,7 @@ class DltRunTest {
         String out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertThat(process.waitFor(60, TimeUnit.SECONDS)).isTrue();
         assertThat(process.exitValue()).as(out).isEqualTo(2);
-        assertThat(out).contains("le dépôt n'a pas été cloné").doesNotContain("GRAAL_RUN_RESULTS");
+        assertThat(out).contains("the repository was not cloned").doesNotContain("GRAAL_RUN_RESULTS");
     }
 
     private static boolean python3() {

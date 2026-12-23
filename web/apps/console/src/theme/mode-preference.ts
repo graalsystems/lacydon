@@ -2,8 +2,8 @@
 import { isMode, type Mode } from './themes';
 
 /**
- * Ce que l'utilisateur choisit : un mode, ou « suivre le système ». Ce qui est posé sur
- * `<html data-mode>` reste un `Mode` (`dark` | `light`) : « system » est résolu au rendu.
+ * What the user chooses: a mode, or "follow the system". What is set on
+ * `<html data-mode>` remains a `Mode` (`dark` | `light`): "system" is resolved at render time.
  */
 export const MODE_PREFERENCES = ['dark', 'light', 'system'] as const;
 export type ModePreference = (typeof MODE_PREFERENCES)[number];
@@ -14,14 +14,14 @@ export function isModePreference(value: unknown): value is ModePreference {
 
 const SYSTEM_LIGHT = '(prefers-color-scheme: light)';
 
-/** Mode du système ; sombre là où `matchMedia` n'existe pas (jsdom, vieux navigateurs). */
+/** System mode; dark where `matchMedia` does not exist (jsdom, old browsers). */
 export function systemMode(): Mode {
   return typeof window.matchMedia === 'function' && window.matchMedia(SYSTEM_LIGHT).matches
     ? 'light'
     : 'dark';
 }
 
-/** Abonnement pour `useSyncExternalStore` : suit le changement de thème du système. */
+/** Subscription for `useSyncExternalStore`: follows the system's theme changes. */
 export function subscribeSystemMode(onChange: () => void): () => void {
   if (typeof window.matchMedia !== 'function') return () => undefined;
   const query = window.matchMedia(SYSTEM_LIGHT);

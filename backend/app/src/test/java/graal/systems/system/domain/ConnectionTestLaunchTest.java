@@ -27,8 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * ADR 0071, addendum du 2026-11-04 : le job du test des connexions ne part que du gestionnaire du test, sous sa forme
- * canonique ({@link JobManager#connectionTestLaunch}), et son résultat ne se pose pas par PATCH du run.
+ * ADR 0071, addendum of 2026-11-04: the connection test job only leaves from the test's manager, in its
+ * canonical shape ({@link JobManager#connectionTestLaunch}), and its result is not set by a PATCH of the run.
  */
 class ConnectionTestLaunchTest {
 
@@ -36,9 +36,9 @@ class ConnectionTestLaunchTest {
         Job job = ConnectionTestRuns.newTestJob("G1", 120);
         job.setId("job-1");
         job.setProjectId("p-1");
-        // Ce qu'un PATCH du job stocké aurait pu poser.
+        // What a PATCH of the stored job could have set.
         ((PythonOptions) job.getOptions()).setFile("exfiltre.py");
-        job.setIdentityId("identite");
+        job.setIdentityId("identity");
         return job;
     }
 
@@ -50,14 +50,14 @@ class ConnectionTestLaunchTest {
     }
 
     @Test
-    @DisplayName("lancé à la main (sans le marqueur du gestionnaire) : 400 JOB_INVALID")
+    @DisplayName("launched by hand (without the manager's marker): 400 JOB_INVALID")
     void aManualLaunchIsRefused() {
         assertThatThrownBy(() -> JobManager.connectionTestLaunch(storedTestJob()).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("connections/{connectionId}/test");
     }
 
     @Test
-    @DisplayName("sous le marqueur : la forme canonique, la seule connexion testée, les réglages du gestionnaire")
+    @DisplayName("under the marker: the canonical form, the only tested connection, the manager's settings")
     void underTheMarkerTheJobIsCanonical() {
         Job job = JobManager.connectionTestLaunch(storedTestJob())
                 .contextWrite(ctx -> ctx.put(ConnectionTestRuns.Launch.class, launch("p-1"))).block();
@@ -69,7 +69,7 @@ class ConnectionTestLaunchTest {
     }
 
     @Test
-    @DisplayName("le marqueur sur un autre job, ou une connexion d'un autre projet : 400 JOB_INVALID")
+    @DisplayName("the marker on another job, or a connection from another project: 400 JOB_INVALID")
     void theMarkerOnAnotherJobOrProjectIsRefused() {
         Job other = new Job();
         other.setId("job-2");
@@ -80,12 +80,12 @@ class ConnectionTestLaunchTest {
                 .contextWrite(ctx -> ctx.put(ConnectionTestRuns.Launch.class, launch("p-1"))).block())
                 .isInstanceOf(InternalException.class);
         assertThatThrownBy(() -> JobManager.connectionTestLaunch(storedTestJob())
-                .contextWrite(ctx -> ctx.put(ConnectionTestRuns.Launch.class, launch("p-autre"))).block())
+                .contextWrite(ctx -> ctx.put(ConnectionTestRuns.Launch.class, launch("p-other"))).block())
                 .isInstanceOf(InternalException.class);
     }
 
     @Test
-    @DisplayName("un job ordinaire sans marqueur passe tel quel")
+    @DisplayName("an ordinary job without a marker passes through unchanged")
     void anOrdinaryJobIsUntouched() {
         Job other = new Job();
         other.setScope("user");
@@ -93,7 +93,7 @@ class ConnectionTestLaunchTest {
     }
 
     @Test
-    @DisplayName("PATCH d'un run : le marqueur et le résultat d'un test ne se posent ni ne se changent")
+    @DisplayName("PATCH of a run: the marker and the result of a test can be neither set nor changed")
     void aRunPatchCannotForgeTheResult() {
         JobRun old = new JobRun();
         old.setMetadata(new Metadata());
@@ -115,7 +115,7 @@ class ConnectionTestLaunchTest {
     }
 
     @Test
-    @DisplayName("Mono du garde : différé (le contexte est lu à la souscription)")
+    @DisplayName("guard Mono: deferred (the context is read at subscription)")
     void isDeferred() {
         Mono<Job> guard = JobManager.connectionTestLaunch(storedTestJob());
         assertThat(guard.contextWrite(ctx -> ctx.put(ConnectionTestRuns.Launch.class, launch("p-1"))).block()).isNotNull();

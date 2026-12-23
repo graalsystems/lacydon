@@ -28,7 +28,7 @@ class HdfsCopySourcesTest {
         HdfsCopyOptions o = new HdfsCopyOptions();
         o.setHdfsConnectionId("nn");
         o.setSources(List.of("/data/raw"));
-        o.setTarget("s3a://lac-projet/hdfs");
+        o.setTarget("s3a://lac-project/hdfs");
         Job job = new Job();
         job.setOptions(o);
         HdfsCopy.normalize(job);
@@ -36,7 +36,7 @@ class HdfsCopySourcesTest {
     }
 
     @Test
-    @DisplayName("authentification simple : namenode RPC (8020 par défaut), utilisateur, couples complets, défauts")
+    @DisplayName("simple authentication: namenode RPC (8020 by default), user, complete pairs, defaults")
     @SuppressWarnings("unchecked")
     void simple() {
         Map<String, Object> model = HdfsCopySources.build(options(),
@@ -44,11 +44,11 @@ class HdfsCopySourcesTest {
         assertThat(model).containsEntry("user", "hdfs").containsEntry("overwrite", false).containsEntry("verify", true)
                 .doesNotContainKey("maps").containsEntry("conf", Map.of());
         assertThat((List<Map<String, String>>) model.get("pairs")).containsExactly(
-                Map.of("source", "hdfs://nn.example.com:8020/data/raw", "destination", "s3a://lac-projet/hdfs/raw"));
+                Map.of("source", "hdfs://nn.example.com:8020/data/raw", "destination", "s3a://lac-project/hdfs/raw"));
     }
 
     @Test
-    @DisplayName("Kerberos : configuration du client (authentification, principal du namenode), pas d'utilisateur simple")
+    @DisplayName("Kerberos: client configuration (authentication, namenode principal), no simple user")
     void kerberos() {
         DataConnection c = HadoopAssessSourcesTest.hdfs("nn", true);
         c.setRpcPort(8021);
@@ -64,13 +64,13 @@ class HdfsCopySourcesTest {
     }
 
     @Test
-    @DisplayName("refus nommés : connexion inconnue, d'un autre type, hors options.connections")
+    @DisplayName("explicit refusals: unknown connection, of another type, not in options.connections")
     void refusals() {
         assertThatThrownBy(() -> HdfsCopySources.build(options(), Map.of(), "p")).hasMessageContaining("not a data connection of project p");
         assertThatThrownBy(() -> HdfsCopySources.build(options(), Map.of("nn",
                 HadoopAssessSourcesTest.http("nn", "http://x:1", "none")), "p")).hasMessageContaining("must be an hdfs connection");
         HdfsCopyOptions o = options();
-        o.setConnections(List.of("autre"));
+        o.setConnections(List.of("other"));
         assertThatThrownBy(() -> HdfsCopySources.build(o, Map.of("nn", HadoopAssessSourcesTest.hdfs("nn", false)), "p"))
                 .hasMessageContaining("not in options.connections");
     }

@@ -12,7 +12,7 @@ package graal.systems.system;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Une application Spring Batch (registre §0) : pod JVM générique, image {@code jvm}. */
+/** A Spring Batch application (registry §0): generic JVM pod, {@code jvm} image. */
 @Getter
 @Setter
 public class SpringBatchOptions extends JvmOptions {

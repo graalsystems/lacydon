@@ -31,8 +31,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
- * Dette 17, côté principal (2026-10-03) : un utilisateur ou une identité supprimés emportent leurs
- * affectations — APRÈS la suppression, jamais avant (rien n'est transactionnel).
+ * Debt 17, principal side (2026-10-03): a deleted user or identity takes its
+ * assignments with it — AFTER the deletion, never before (nothing is transactional).
  */
 class PrincipalDeletionForgetsTest {
 
@@ -51,7 +51,7 @@ class PrincipalDeletionForgetsTest {
     }
 
     @Test
-    @DisplayName("utilisateur : supprimé (Keycloak puis base), PUIS ses affectations ; échec de Keycloak : rien d'oublié")
+    @DisplayName("user: deleted (Keycloak then database), THEN their assignments; Keycloak failure: nothing forgotten")
     void userDeletion() {
         LocalUserRepositoryAdapter local = Mockito.mock(LocalUserRepositoryAdapter.class);
         RemoteUserRegistryAdapter remote = Mockito.mock(RemoteUserRegistryAdapter.class);
@@ -75,7 +75,7 @@ class PrincipalDeletionForgetsTest {
     }
 
     @Test
-    @DisplayName("identité : supprimée, PUIS ses affectations comme principal (client) et comme ressource")
+    @DisplayName("identity: deleted, THEN its assignments as principal (client) and as resource")
     void identityDeletion() {
         LocalIdentityRepositoryAdapter local = Mockito.mock(LocalIdentityRepositoryAdapter.class);
         RemoteIdentityRegistryAdapter remote = Mockito.mock(RemoteIdentityRegistryAdapter.class);

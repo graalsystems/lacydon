@@ -27,23 +27,23 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * {@link ReplicaBus} sur {@code LISTEN}/{@code NOTIFY} PostgreSQL (audit R3.6).
+ * {@link ReplicaBus} on PostgreSQL {@code LISTEN}/{@code NOTIFY} (audit R3.6).
  *
- * <h2>Écoute</h2>
- * <p>UNE connexion JDBC dédiée par réplique ({@link JdbcConnections}, hors pool), tenue par un fil
- * démon qui alterne : {@code LISTEN} des canaux demandés depuis le tour précédent, puis
- * {@code PGConnection.getNotifications(poll)}, qui rend la main au plus tard après {@code poll}.
- * Toutes les {@link #HEALTH_CHECK} secondes, la connexion est éprouvée ({@code isValid}) : une
- * connexion morte sans RST ne lève rien d'elle-même. Coupure ⇒ reconnexion avec attente, puis
- * {@link ReplicaBus#RESYNC} à chaque abonné.</p>
+ * <h2>Listening</h2>
+ * <p>ONE dedicated JDBC connection per replica ({@link JdbcConnections}, outside the pool), held by a daemon
+ * thread that alternates: {@code LISTEN} on the channels requested since the previous round, then
+ * {@code PGConnection.getNotifications(poll)}, which returns at the latest after {@code poll}.
+ * Every {@link #HEALTH_CHECK} seconds, the connection is tested ({@code isValid}): a
+ * connection that died without an RST raises nothing by itself. Cut ⇒ reconnection with backoff, then
+ * {@link ReplicaBus#RESYNC} to each subscriber.</p>
  *
- * <h2>Publication</h2>
- * <p>{@code select pg_notify(:canal, :charge)} par le client R2DBC de l'application : non bloquant,
- * et sans ouvrir de connexion par message.</p>
+ * <h2>Publishing</h2>
+ * <p>{@code select pg_notify(:channel, :payload)} through the application's R2DBC client: non-blocking,
+ * and without opening a connection per message.</p>
  *
- * <p>PostgreSQL remet un {@code NOTIFY} à toutes les sessions qui écoutent le canal, y compris
- * celles du processus émetteur : la réplique qui publie reçoit son propre message par le même
- * chemin que les autres. Un seul chemin de livraison, donc un seul à éprouver.</p>
+ * <p>PostgreSQL delivers a {@code NOTIFY} to all the sessions listening to the channel, including
+ * those of the sending process: the replica that publishes receives its own message by the same
+ * path as the others. A single delivery path, hence only one to test.</p>
  */
 @Slf4j
 public class PostgresReplicaBus implements ReplicaBus, AutoCloseable {
@@ -76,7 +76,7 @@ public class PostgresReplicaBus implements ReplicaBus, AutoCloseable {
         }
         this.running = true;
         this.thread = Thread.ofPlatform().daemon().name("graal-replica-bus").start(this::loop);
-        log.info("Diffusion entre répliques : LISTEN/NOTIFY PostgreSQL (attente {} ms)", this.poll.toMillis());
+        log.info("Broadcast between replicas: PostgreSQL LISTEN/NOTIFY (wait {} ms)", this.poll.toMillis());
     }
 
     @Override
@@ -103,7 +103,7 @@ public class PostgresReplicaBus implements ReplicaBus, AutoCloseable {
         ReplicaBus.checkChannel(channel);
         String value = payload == null ? "" : payload;
         if (value.getBytes(StandardCharsets.UTF_8).length > MAX_PAYLOAD_BYTES) {
-            return Mono.error(new IllegalArgumentException("charge utile trop grande pour NOTIFY : publier un identifiant"));
+            return Mono.error(new IllegalArgumentException("payload too large for NOTIFY: publish an identifier"));
         }
         return this.databaseClient.sql("select pg_notify(:channel, :payload)")
                 .bind("channel", channel)
@@ -138,14 +138,14 @@ public class PostgresReplicaBus implements ReplicaBus, AutoCloseable {
                     for (Map.Entry<String, Channel> entry : this.channels.entrySet()) {
                         if (listened.add(entry.getKey())) {
                             try (Statement statement = connection.createStatement()) {
-                                // Le nom a passé ReplicaBus.CHANNEL : un identifiant, pas une entrée.
+                                // The name has passed ReplicaBus.CHANNEL: an identifier, not an input.
                                 statement.execute("LISTEN " + entry.getKey());
                             }
                             entry.getValue().ready.complete(null);
                         }
                     }
                     if (resync) {
-                        log.info("Diffusion entre répliques : écoute rétablie, resynchronisation des abonnés");
+                        log.info("Broadcast between replicas: listening restored, resyncing subscribers");
                         listened.forEach(name -> emit(name, RESYNC));
                         resync = false;
                     }
@@ -157,7 +157,7 @@ public class PostgresReplicaBus implements ReplicaBus, AutoCloseable {
                     }
                     if (System.nanoTime() - lastCheck > HEALTH_CHECK.toNanos()) {
                         if (!connection.isValid(5)) {
-                            throw new SQLException("connexion d'écoute perdue");
+                            throw new SQLException("listening connection lost");
                         }
                         lastCheck = System.nanoTime();
                     }
@@ -167,7 +167,7 @@ public class PostgresReplicaBus implements ReplicaBus, AutoCloseable {
                     break;
                 }
                 lost = true;
-                log.warn("Diffusion entre répliques : écoute interrompue ({}), nouvel essai dans {} s",
+                log.warn("Broadcast between replicas: listening interrupted ({}), retrying in {} s",
                         e.getMessage(), RECONNECT_DELAY.toSeconds());
                 try {
                     Thread.sleep(RECONNECT_DELAY.toMillis());
@@ -182,8 +182,8 @@ public class PostgresReplicaBus implements ReplicaBus, AutoCloseable {
     private void emit(String name, String payload) {
         Channel channel = this.channels.get(name);
         if (channel != null) {
-            // Un seul fil émet : pas d'émission concurrente. Sans abonné, le message est perdu —
-            // c'est voulu, le canal n'est pas durable.
+            // A single thread emits: no concurrent emission. Without a subscriber, the message is lost —
+            // this is intended, the channel is not durable.
             channel.sink.tryEmitNext(payload == null ? "" : payload);
         }
     }

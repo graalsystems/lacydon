@@ -28,7 +28,7 @@ import java.util.Optional;
 import static graal.systems.ai.api.AiResponses.iso;
 import static graal.systems.ai.api.LlmOpenAiHandler.body;
 
-/** Le suivi de dérive : {@code POST/GET /endpoints/{endpointId}/samples}, {@code GET /endpoints/{endpointId}/drift}. */
+/** Drift monitoring: {@code POST/GET /endpoints/{endpointId}/samples}, {@code GET /endpoints/{endpointId}/drift}. */
 @Component
 public class DriftHandler {
 

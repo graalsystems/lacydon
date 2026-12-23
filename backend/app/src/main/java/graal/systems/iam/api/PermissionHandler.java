@@ -53,18 +53,18 @@ public class PermissionHandler {
                                 .bodyValue(m)));
     }
 
-    /** Le motif que la console lit comme « toutes les actions » (pattern {@code Can}). */
+    /** The pattern that the console reads as "all actions" (pattern {@code Can}). */
     static final List<String> PLATFORM_ADMINISTRATOR_PERMISSIONS = List.of("/*");
 
     /**
-     * L'administrateur de la plateforme ({@code isAdmin}, posé par le résolveur pour un utilisateur du
-     * locataire {@code graal-admin}) passe le RBAC sans affectation ({@code AbstractRbacService#hasPermission}).
-     * Rendre ici ses seules affectations en base (souvent aucune) faisait griser par la console des
-     * gestes que l'API accepte : mesuré sur dev le 2026-10-16, {@code platform-admin} recevait {@code []}
-     * sur le locataire {@code graal-admin}, et tous les boutons de création étaient désactivés.
+     * The platform administrator ({@code isAdmin}, set by the resolver for a user of the
+     * {@code graal-admin} tenant) passes RBAC without an assignment ({@code AbstractRbacService#hasPermission}).
+     * Returning here only their assignments in the database (often none) made the console grey out
+     * actions that the API accepts: measured on dev on 2026-10-16, {@code platform-admin} received {@code []}
+     * on the {@code graal-admin} tenant, and all the creation buttons were disabled.
      *
-     * <p>Seulement pour SES PROPRES permissions : interrogé sur un autre principal (écrans de
-     * gouvernance), l'administrateur lit les affectations en base, comme avant.</p>
+     * <p>Only for THEIR OWN permissions: queried about another principal (governance
+     * screens), the administrator reads the assignments in the database, as before.</p>
      */
     private static Mono<Boolean> isPlatformAdministratorAskingForHimself(String principalType, String principalId) {
         return ReactiveSecurityContextHolder.getContext()

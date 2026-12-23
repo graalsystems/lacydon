@@ -20,22 +20,22 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * R2.1 (revue du 2026-09-28) : la revendication {@code user} ne fait plus d'un jeton client un
- * utilisateur. C'est elle qui faisait heriter une Application des droits de son createur.
+ * R2.1 (review of 2026-09-28): the {@code user} claim no longer turns a client token into a
+ * user. It is what made an Application inherit its creator's permissions.
  */
 class ApplicationTokenIsAClientTest {
 
     private static final String UI = "graal-ui";
 
     @Test
-    @DisplayName("un jeton d'Application portant la revendication user est un CLIENT")
+    @DisplayName("an Application token carrying the user claim is a CLIENT")
     void anApplicationTokenWithAUserClaimIsAClient() {
         assertThat(TenantBasedReactiveAuthenticationManagerResolver.authenticationTypeOf(jwt("app-1", "u-42"), UI))
                 .isEqualTo(AuthenticationType.CLIENT);
     }
 
     @Test
-    @DisplayName("un jeton de la console reste un USER ; un client sans revendication reste un CLIENT")
+    @DisplayName("a console token remains a USER; a client without a claim remains a CLIENT")
     void theConsoleStaysAUser() {
         assertThat(TenantBasedReactiveAuthenticationManagerResolver.authenticationTypeOf(jwt(UI, null), UI))
                 .isEqualTo(AuthenticationType.USER);
@@ -44,7 +44,7 @@ class ApplicationTokenIsAClientTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-09-29 : la comparaison a l'azp de la console est exacte (GRAAL-UI n'est pas graal-ui)")
+    @DisplayName("review of 2026-09-29: the comparison with the console's azp is exact (GRAAL-UI is not graal-ui)")
     void theConsoleClientIdIsComparedExactly() {
         assertThat(TenantBasedReactiveAuthenticationManagerResolver.authenticationTypeOf(jwt("GRAAL-UI", null), UI))
                 .isEqualTo(AuthenticationType.CLIENT);
@@ -53,7 +53,7 @@ class ApplicationTokenIsAClientTest {
     }
 
     @Test
-    @DisplayName("lot KG2b : le client de la CLI est un USER sur les routes me/* du KDC seulement, un CLIENT partout ailleurs")
+    @DisplayName("lot KG2b: the CLI client is a USER on the KDC me/* routes only, a CLIENT everywhere else")
     void theCliIsAUserOnTheKerberosMeRoutesOnly() {
         assertThat(TenantBasedReactiveAuthenticationManagerResolver.authenticationTypeOf(jwt("graal-cli", null), UI, "graal-cli"))
                 .isEqualTo(AuthenticationType.USER);

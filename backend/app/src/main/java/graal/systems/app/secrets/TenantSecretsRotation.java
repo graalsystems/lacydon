@@ -33,44 +33,50 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 /**
- * <strong>La rotation de la racine du coffre des locataires</strong> (ADR 0039, 2026-10-10) : relit
- * chaque valeur scellee de la base et la reprend sous la racine COURANTE — re-enveloppement de la cle
- * de donnees pour une valeur {@code enc:v2:} d'une racine precedente, rescellement complet pour une
- * valeur {@code enc:v1:} — puis dit combien de valeurs portent encore chaque racine. Quand plus aucune
- * ne porte l'ancienne, elle se retire de {@code GRAAL_SECRETS_PREVIOUS_SALT_KEYS}.
+ * <strong>The rotation of the tenant vault root</strong> (ADR 0039, 2026-10-10): re-reads
+ * every sealed value of the database and takes it over under the CURRENT root — re-wrapping of the data
+ * key for an {@code enc:v2:} value of a previous root, full resealing for an
+ * {@code enc:v1:} value — then says how many values still carry each root. Once none
+ * carries the old one anymore, it is removed from {@code GRAAL_SECRETS_PREVIOUS_SALT_KEYS}.
  *
- * <h2>Ou vivent les valeurs scellees (et leur donnee associee AES-GCM)</h2>
+ * <h2>Where the sealed values live (and their AES-GCM associated data)</h2>
  * <table>
- *   <tr><td>{@code s_tenant.tenant.metadata}</td><td>objet JSON ; cle = le nom de la metadonnee</td></tr>
- *   <tr><td>{@code s_iam.identity_provider.client_secret}</td><td>{@code identity-provider:<id>:client_secret}</td></tr>
+ *   <tr><td>{@code s_tenant.tenant.metadata}</td><td>JSON object; key = the metadata name</td></tr>
+ *   <tr><td>{@code s_iam.identity_provider.client_secret}</td><td>{@code
+ *   identity-provider:<id>:client_secret}</td></tr>
  *   <tr><td>{@code s_iam.identity.secret}</td><td>{@code identity:<id>}</td></tr>
  *   <tr><td>{@code s_system.secret.data}</td><td>{@code secret/<id>}</td></tr>
- *   <tr><td>{@code s_system.infrastructure.target}</td><td>champ {@code kubeconfig} ; {@code kubeconfig:infrastructure:<id>}</td></tr>
- *   <tr><td>{@code s_system.device.target}</td><td>champ {@code kubeconfig} ; {@code kubeconfig:device:<id>}</td></tr>
- *   <tr><td>{@code s_system.secret_store.credentials}</td><td>{@code secret-store:<locataire>:credentials} (ADR 0095)</td></tr>
- *   <tr><td>{@code s_system.infrastructure.metadata}</td><td>objet JSON ; {@code infrastructure:<id>:metadata:<cle>}, scelle
- *       sous le locataire de la ligne, {@code graal-admin} pour une infrastructure globale (2026-10-30)</td></tr>
- *   <tr><td>{@code s_system.infrastructure_tenant_configuration.metadata}</td><td>objet JSON ;
- *       {@code infrastructure-tenant-configuration:<id>:metadata:<cle>}, scelle sous le locataire de la ligne (2026-10-31)</td></tr>
+ *   <tr><td>{@code s_system.infrastructure.target}</td><td>{@code kubeconfig} field; {@code
+ *   kubeconfig:infrastructure:<id>}</td></tr>
+ *   <tr><td>{@code s_system.device.target}</td><td>{@code kubeconfig} field; {@code
+ *   kubeconfig:device:<id>}</td></tr>
+ *   <tr><td>{@code s_system.secret_store.credentials}</td><td>{@code secret-store:<tenant>:credentials} (
+ *   ADR 0095)</td></tr>
+ *   <tr><td>{@code s_system.infrastructure.metadata}</td><td>JSON object; {@code
+ *   infrastructure:<id>:metadata:<key>}, sealed
+ *       under the tenant of the row, {@code graal-admin} for a global infrastructure (2026-10-30)</td></tr>
+ *   <tr><td>{@code s_system.infrastructure_tenant_configuration.metadata}</td><td>JSON object;
+ *       {@code infrastructure-tenant-configuration:<id>:metadata:<key>}, sealed under the tenant of the row
+ *       (2026-10-31)</td></tr>
  * </table>
- * Une nouvelle colonne scellee DOIT avoir sa ligne ici ({@code TenantSecretsRotationContextTest} les
- * parcourt toutes).
+ * A new sealed column MUST have its line here ({@code TenantSecretsRotationContextTest} walks through
+ * all of them).
  *
- * <h2>Surete</h2>
+ * <h2>Safety</h2>
  * <ul>
- *   <li>Chaque ecriture est CONDITIONNELLE ({@code where <colonne> = :ancienne}) : une ecriture
- *       concurrente gagne, la valeur sera reprise au passage suivant ; rejouer est sans effet.</li>
- *   <li>Une valeur illisible (racine inconnue, valeur corrompue) n'arrete pas la rotation : elle est
- *       comptee en {@code failed} et nommee (table, ligne) dans le journal — jamais sa valeur.</li>
- *   <li>Au demarrage, sur la replique LEADER seulement (meme election que le suivi des runs), et
- *       seulement si {@code graal.secrets.rotation.on-startup} ({@code true} par defaut).</li>
+ *   <li>Each write is CONDITIONAL ({@code where <column> = :old}): a concurrent
+ *       write wins, the value will be taken over on the next pass; replaying has no effect.</li>
+ *   <li>An unreadable value (unknown root, corrupted value) does not stop the rotation: it is
+ *       counted as {@code failed} and named (table, row) in the log — never its value.</li>
+ *   <li>At startup, on the LEADER replica only (same election as run monitoring), and
+ *       only if {@code graal.secrets.rotation.on-startup} ({@code true} by default).</li>
  * </ul>
  */
 @Slf4j
 @Component
 public class TenantSecretsRotation {
 
-    /** Une colonne qui porte une valeur scellee : {@code null} pour {@code jsonField} = la colonne elle-meme. */
+    /** A column that carries a sealed value: {@code null} for {@code jsonField} = the column itself. */
     record Location(String table, String column, String jsonField, Function<String[], String> aad) {
     }
 
@@ -81,10 +87,10 @@ public class TenantSecretsRotation {
             new Location("s_system.secret", "data", null, row -> "secret/" + row[0]),
             new Location("s_system.infrastructure", "target", "kubeconfig", row -> "kubeconfig:infrastructure:" + row[0]),
             new Location("s_system.device", "target", "kubeconfig", row -> "kubeconfig:device:" + row[0]),
-            // ADR 0095 : les identifiants du coffre externe d'un locataire (id = tenant_id).
+            // ADR 0095: the credentials of a tenant's external vault (id = tenant_id).
             new Location("s_system.secret_store", "credentials", null, row -> "secret-store:" + row[1] + ":credentials"));
 
-    /** Le bilan d'un passage (ou d'un etat, sans ecriture). */
+    /** The outcome of a pass (or of a state, without writing). */
     public record Report(String currentKeyId, List<String> knownKeyIds, Map<String, Long> valuesByKeyId,
                          long resealed, long failed, boolean complete) {
     }
@@ -115,22 +121,22 @@ public class TenantSecretsRotation {
         rotate().subscribe(
                 report -> {
                     if (report.resealed() > 0 || report.failed() > 0) {
-                        log.info("Coffre des locataires : {} valeur(s) reprise(s) sous la racine {}, {} illisible(s) ; reste par racine : {}",
+                        log.info("Tenant vault: {} value(s) re-sealed under root {}, {} unreadable; remaining per root: {}",
                                 report.resealed(), report.currentKeyId(), report.failed(), report.valuesByKeyId());
                     }
                 },
-                error -> log.error("Rotation du coffre des locataires interrompue ({})", error.getClass().getSimpleName()));
+                error -> log.error("Tenant vault rotation interrupted ({})", error.getClass().getSimpleName()));
     }
 
-    /** L'etat sans rien ecrire : combien de valeurs portent chaque racine. */
+    /** The state without writing anything: how many values carry each root. */
     public Mono<Report> status() {
         return pass(false);
     }
 
-    /** Reprend toutes les valeurs qui ne sont pas sous la racine courante, puis rend l'etat. */
+    /** Takes over all the values that are not under the current root, then returns the state. */
     public Mono<Report> rotate() {
         if (!this.running.compareAndSet(false, true)) {
-            return Mono.error(new IllegalStateException("une rotation est deja en cours sur cette replique"));
+            return Mono.error(new IllegalStateException("a rotation is already in progress on this replica"));
         }
         return pass(true).doFinally(signal -> this.running.set(false));
     }
@@ -187,17 +193,17 @@ public class TenantSecretsRotation {
                                 countDiff(object, row[1], store), resealed);
                     } catch (RuntimeException e) {
                         failed[0]++;
-                        log.error("Rotation : metadonnees du locataire {} illisibles ({})", row[0], e.getClass().getSimpleName());
+                        log.error("Rotation: metadata of tenant {} unreadable ({})", row[0], e.getClass().getSimpleName());
                         return Mono.<Void>empty();
                     }
                 });
     }
 
     /**
-     * Les metadonnees secretes d'une infrastructure (2026-10-30) : un objet JSON comme celles d'un locataire,
-     * mais la donnee associee nomme la ligne ET la cle — meme format que
-     * {@code graal.systems.system.storage.job.jdbc.InfrastructureMetadataSecrets#key} — et une infrastructure
-     * GLOBALE (sans locataire) est scellee sous {@link graal.systems.core.SharedConstants#ADMIN_TENANT}.
+     * The secret metadata of an infrastructure (2026-10-30): a JSON object like a tenant's,
+     * but the associated data names the row AND the key — same format as
+     * {@code graal.systems.system.storage.job.jdbc.InfrastructureMetadataSecrets#key} — and a GLOBAL
+     * infrastructure (without a tenant) is sealed under {@link graal.systems.core.SharedConstants#ADMIN_TENANT}.
      */
     private Flux<Void> infrastructureMetadata(TenantSecretStore store, boolean write, Map<String, Long> byKid, long[] resealed, long[] failed,
                                               String table, String keyPrefix) {
@@ -231,7 +237,7 @@ public class TenantSecretsRotation {
                                 JSON.writeValueAsString(object), row[2], countDiff(object, row[2], store), resealed);
                     } catch (RuntimeException e) {
                         failed[0]++;
-                        log.error("Rotation : metadonnees de {} {} illisibles ({})", table, row[0], e.getClass().getSimpleName());
+                        log.error("Rotation: metadata of {} {} unreadable ({})", table, row[0], e.getClass().getSimpleName());
                         return Mono.<Void>empty();
                     }
                 });
@@ -275,13 +281,13 @@ public class TenantSecretsRotation {
                                 + location.column() + " = :old", row[0], next, row[2], 1, resealed);
                     } catch (RuntimeException e) {
                         failed[0]++;
-                        log.error("Rotation : {} {} illisible ({})", location.table(), row[0], e.getClass().getSimpleName());
+                        log.error("Rotation: {} {} unreadable ({})", location.table(), row[0], e.getClass().getSimpleName());
                         return Mono.<Void>empty();
                     }
                 });
     }
 
-    /** La valeur reprise (si {@code write}) et comptee sous la racine qu'elle porte APRES ce passage. */
+    /** The value taken over (if {@code write}) and counted under the root it carries AFTER this pass. */
     private static String reseal(TenantSecretStore store, boolean write, Tenant tenant, String key, String stored,
                                  String table, String id, Map<String, Long> byKid, long[] failed) {
         String next = stored;
@@ -290,7 +296,7 @@ public class TenantSecretsRotation {
                 next = store.reseal(tenant, key, stored);
             } catch (RuntimeException e) {
                 failed[0]++;
-                log.error("Rotation : {} {} ({}) non repris ({})", table, id, key, e.getClass().getSimpleName());
+                log.error("Rotation: {} {} ({}) not carried over ({})", table, id, key, e.getClass().getSimpleName());
             }
         }
         String kid = store.keyIdOf(next);

@@ -21,16 +21,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * ADR 0054 : les jetons de pont YARN émis par graal-api sont ceux que le pont (runtime-images/yarn-bridge,
- * BridgeTokens) vérifie, et le fichier de jetons est lisible par hadoop-common tel quel.
+ * ADR 0054: the YARN bridge tokens issued by graal-api are those the bridge (runtime-images/yarn-bridge,
+ * BridgeTokens) verifies, and the token file is readable by hadoop-common as is.
  */
 class YarnBridgeTokensTest {
 
-    private static final byte[] KEY = "clé-de-test-du-pont-yarn-32-octets-au-moins".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] KEY = "yarn-bridge-test-key-of-at-least-32-bytes".getBytes(StandardCharsets.UTF_8);
     private final YarnBridgeTokens tokens = new YarnBridgeTokens(KEY);
 
     @Test
-    @DisplayName("un jeton émis se vérifie ; altéré, expiré ou d'une autre clé, il est refusé")
+    @DisplayName("an issued token verifies; altered, expired or from another key, it is refused")
     void mintAndVerify() {
         long now = Instant.now().getEpochSecond();
         String t = this.tokens.mint("tenant-a", "bridge-1", "project-1", "identity-1", now + 60, "n1");
@@ -43,21 +43,21 @@ class YarnBridgeTokensTest {
         assertThat(this.tokens.verify(t, now + 61)).isEmpty();
         String tampered = t.substring(0, 10) + (t.charAt(10) == 'A' ? 'B' : 'A') + t.substring(11);
         assertThat(this.tokens.verify(tampered, now)).isEmpty();
-        assertThat(new YarnBridgeTokens("une-autre-clé-de-trente-deux-octets-et-plus".getBytes(StandardCharsets.UTF_8))
+        assertThat(new YarnBridgeTokens("another-key-of-thirty-two-bytes-and-more".getBytes(StandardCharsets.UTF_8))
                 .verify(t, now)).isEmpty();
         assertThat(this.tokens.verify("grt1.x.y", now)).isEmpty();
         assertThat(this.tokens.toString()).doesNotContain(new String(KEY, StandardCharsets.UTF_8));
     }
 
     @Test
-    @DisplayName("une clé de moins de 32 octets est refusée")
+    @DisplayName("a key of less than 32 bytes is refused")
     void shortKeyRefused() {
-        assertThatThrownBy(() -> new YarnBridgeTokens("courte".getBytes(StandardCharsets.UTF_8)))
+        assertThatThrownBy(() -> new YarnBridgeTokens("short".getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    @DisplayName("le fichier de jetons (format WRITABLE, écrit sans hadoop-common) est relu par Credentials : RM et historique, même identifiant, mot de passe dérivé")
+    @DisplayName("the token file (WRITABLE format, written without hadoop-common) is read back by Credentials: RM and history, same identifier, derived password")
     void tokenStorageFileIsReadableByHadoop() throws Exception {
         String t = this.tokens.mint("tenant-a", "bridge-1", "project-1", "identity-1", Instant.now().getEpochSecond() + 600, "n");
         byte[] file = this.tokens.tokenStorageFile(t, "graal-yarn-bridge:8032", "graal-yarn-bridge:10020");
@@ -80,22 +80,22 @@ class YarnBridgeTokensTest {
     }
 
     @Test
-    @DisplayName("la configuration client : RM et historique du pont, S3A du bucket, jeton pour l'identité du pont, aucune clé S3")
+    @DisplayName("the client configuration: RM and history of the bridge, S3A of the bucket, token for the bridge identity, no S3 key")
     void clientConfiguration() throws Exception {
         Bridge bridge = new Bridge();
         bridge.setId("bridge-1");
         bridge.setType("yarn");
         Metadata m = new Metadata();
-        m.set(YarnApplications.META_BUCKET, "donnees-hadoop");
+        m.set(YarnApplications.META_BUCKET, "data-hadoop");
         m.set(YarnApplications.META_IDENTITY, "identity-1");
         m.set(YarnApplications.META_PROJECT, "project-1");
-        m.set("s3_endpoint", "http://s3.interne:8333");
+        m.set("s3_endpoint", "http://s3.internal:8333");
         bridge.setMetadata(m);
         YarnBridgeSettings settings = new YarnBridgeSettings("yarn.graal.local:8032", 10020, 3600, "img", 600);
         Map<String, String> files = YarnClientConfig.render(bridge, settings, this.tokens, "tenant-a", Instant.now());
         assertThat(files).containsKeys("core-site.xml", "yarn-site.xml", "mapred-site.xml", "graal-yarn.tokens");
-        assertThat(files.get("core-site.xml")).contains("<value>s3a://donnees-hadoop</value>")
-                .contains("<value>http://s3.interne:8333</value>").contains("hadoop.security.token.service.use_ip")
+        assertThat(files.get("core-site.xml")).contains("<value>s3a://data-hadoop</value>")
+                .contains("<value>http://s3.internal:8333</value>").contains("hadoop.security.token.service.use_ip")
                 .doesNotContain("access.key").doesNotContain("secret.key");
         assertThat(files.get("yarn-site.xml")).contains("<value>yarn.graal.local:8032</value>");
         assertThat(files.get("mapred-site.xml")).contains("<value>yarn.graal.local:10020</value>").contains("<value>yarn</value>")
@@ -110,7 +110,7 @@ class YarnBridgeTokensTest {
         YarnBridgeTokens.Claims c = this.tokens.verify(id.toString(), Instant.now().getEpochSecond()).orElseThrow();
         assertThat(c.identity()).isEqualTo("identity-1");
         assertThat(c.bridge()).isEqualTo("bridge-1");
-        // sans clé : la configuration, pas de jeton
+        // without a key: the configuration, no token
         assertThat(YarnClientConfig.render(bridge, settings, null, "tenant-a", Instant.now())).doesNotContainKey("graal-yarn.tokens");
     }
 }

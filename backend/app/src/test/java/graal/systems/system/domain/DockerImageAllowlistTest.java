@@ -27,9 +27,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * R0.5 (revue du 2026-09-28) : un {@code docker_image} explicite doit venir d'un registre autorise,
- * verifie a la creation ET a la modification d'un job — avant tout appel a un adaptateur (les
- * dependances du gestionnaire sont nulles ici : si la garde laissait passer, le test tomberait en NPE).
+ * R0.5 (review of 2026-09-28): an explicit {@code docker_image} must come from an allowed registry,
+ * checked on creation AND on modification of a job — before any call to an adapter (the manager's
+ * dependencies are null here: if the guard let it through, the test would fail with an NPE).
  */
 class DockerImageAllowlistTest {
 
@@ -41,14 +41,14 @@ class DockerImageAllowlistTest {
         this.jobManager = new JobManager(new DefaultInstantFactory(), null, null, null, null, null,
                 Collections.emptyList(), Collections.emptyList(), null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null);
-        // DP-1 (2026-11-12) : le code n'admet plus aucun registre par défaut ; celui de l'exploitant, posé ici.
+        // DP-1 (2026-11-12): the code no longer admits any registry by default; the operator's, set here.
         this.jobManager.setAllowedRegistries("registry.example.com/");
         this.tenant = new Tenant();
         this.tenant.setId("energie-demo");
     }
 
     @Test
-    @DisplayName("DP-1 : sans registre configuré, aucun docker_image n'est admis (fermé par défaut, aucun registre d'exploitant)")
+    @DisplayName("DP-1: with no registry configured, no docker_image is accepted (closed by default, no operator registry)")
     void withoutConfigurationNoRegistryIsAllowed() {
         assertThat(ImageRegistryAllowlist.DEFAULT).isEmpty();
         JobManager fresh = new JobManager(new DefaultInstantFactory(), null, null, null, null, null,
@@ -64,7 +64,7 @@ class DockerImageAllowlistTest {
     }
 
     @Test
-    @DisplayName("POST d'un job avec docker_image = docker.io/evil : 400 IMAGE_REGISTRY_NOT_ALLOWED")
+    @DisplayName("POST of a job with docker_image = docker.io/evil: 400 IMAGE_REGISTRY_NOT_ALLOWED")
     void createJobWithAForeignImageIs400() {
         StepVerifier.create(this.jobManager.createJob(this.tenant, new Project(), job("docker.io/evil")))
                 .verifyErrorSatisfies(e -> assertThat(e)
@@ -73,7 +73,7 @@ class DockerImageAllowlistTest {
     }
 
     @Test
-    @DisplayName("PATCH d'un job vers docker.io/evil : 400 IMAGE_REGISTRY_NOT_ALLOWED")
+    @DisplayName("PATCH of a job to docker.io/evil: 400 IMAGE_REGISTRY_NOT_ALLOWED")
     void updateJobWithAForeignImageIs400() {
         StepVerifier.create(this.jobManager.updateJob(this.tenant, job(null), job("docker.io/evil")))
                 .verifyErrorSatisfies(e -> assertThat(e)
@@ -82,7 +82,7 @@ class DockerImageAllowlistTest {
     }
 
     @Test
-    @DisplayName("Harbor et l'absence de docker_image passent la garde ; la liste est configurable")
+    @DisplayName("Harbor and the absence of docker_image pass the guard; the list is configurable")
     void harborAndNoImagePass() {
         StepVerifier.create(this.jobManager.checkDockerImage(job("registry.example.com/graal-runtime/python:3.11"))).verifyComplete();
         StepVerifier.create(this.jobManager.checkDockerImage(job(null))).verifyComplete();
@@ -94,7 +94,7 @@ class DockerImageAllowlistTest {
     }
 
     @Test
-    @DisplayName("un prefixe sans / final n'autorise pas un domaine qui le prolonge")
+    @DisplayName("a prefix without a trailing / does not allow a domain that extends it")
     void aPrefixWithoutTrailingSlashIsNotAWildcard() {
         assertThat(ImageRegistryAllowlist.isAllowed("registry.example.com.evil/x", List.of("registry.example.com"))).isFalse();
         assertThat(ImageRegistryAllowlist.isAllowed("registry.example.com/x", List.of("registry.example.com"))).isTrue();
@@ -107,18 +107,18 @@ class DockerImageAllowlistTest {
             "registry.example.com/x$(id)",
             "registry.example.com/x`id`",
             "registry.example.com/x && curl evil",
-            // YAML non quoté : pod.yaml.ftl, dask.kubernetes.yaml.ftl
+            // unquoted YAML: pod.yaml.ftl, dask.kubernetes.yaml.ftl
             "registry.example.com/x\n      command: [\"/bin/sh\"]",
             "registry.example.com/x\r\nprivileged: true",
-            "registry.example.com/x #commentaire",
+            "registry.example.com/x #comment",
             "registry.example.com/x:1\n",
             " registry.example.com/x:1",
             "registry.example.com/x:{a: b}",
-            "HARBOR.build.operateur.com/x"
+            "HARBOR.build.operator.com/x"
     );
 
     @Test
-    @DisplayName("revue du 2026-09-29 : un prefixe autorise suivi d'une injection shell ou YAML est refuse (400 INVALID_IMAGE)")
+    @DisplayName("2026-09-29 review: an allowed prefix followed by a shell or YAML injection is refused (400 INVALID_IMAGE)")
     void injectionsAreRefused() {
         for (String image : INJECTIONS) {
             assertThat(ImageRegistryAllowlist.isAllowed(image, List.of("registry.example.com/"))).as(image).isFalse();
@@ -130,7 +130,7 @@ class DockerImageAllowlistTest {
     }
 
     @Test
-    @DisplayName("une reference complete (port, tag, digest) reste acceptee")
+    @DisplayName("a full reference (port, tag, digest) remains accepted")
     void aFullReferenceIsAccepted() {
         String digest = "a".repeat(64);
         assertThat(ImageRegistryAllowlist.isAllowed("registry.example.com:443/graal-runtime/python:3.11@sha256:" + digest,
@@ -139,7 +139,7 @@ class DockerImageAllowlistTest {
     }
 
     @Test
-    @DisplayName("job docker : options.image est controle a la creation ET a la mise a jour")
+    @DisplayName("docker job: options.image is checked at creation AND at update")
     void dockerJobImageIsChecked() {
         StepVerifier.create(this.jobManager.createJob(this.tenant, new Project(), dockerJob("docker.io/evil:latest")))
                 .verifyErrorSatisfies(e -> assertThat(e)
@@ -154,11 +154,11 @@ class DockerImageAllowlistTest {
     }
 
     @Test
-    @DisplayName("init_steps : l'image de chaque étape passe par l'allowlist, comme celle du job")
+    @DisplayName("init_steps: the image of each step goes through the allowlist, like the job's")
     void initStepImagesAreChecked() {
         Job job = dockerJob("registry.example.com/app:1");
         ((graal.systems.system.DockerOptions) job.getOptions()).setInitSteps(List.of(
-                step("ok", "registry.example.com/outil:1"), step("evil", "docker.io/evil:latest")));
+                step("ok", "registry.example.com/tool:1"), step("evil", "docker.io/evil:latest")));
         StepVerifier.create(this.jobManager.checkDockerImage(job))
                 .verifyErrorSatisfies(e -> assertThat(e)
                         .isInstanceOfSatisfying(InternalException.class,
@@ -169,17 +169,17 @@ class DockerImageAllowlistTest {
                 .verifyErrorSatisfies(e -> assertThat(e)
                         .isInstanceOfSatisfying(InternalException.class,
                                 i -> assertThat(i.getError().getCode()).isEqualTo("INVALID_IMAGE")));
-        ((graal.systems.system.DockerOptions) job.getOptions()).setInitSteps(List.of(step("ok", "registry.example.com/outil:1")));
+        ((graal.systems.system.DockerOptions) job.getOptions()).setInitSteps(List.of(step("ok", "registry.example.com/tool:1")));
         StepVerifier.create(this.jobManager.checkDockerImage(job)).verifyComplete();
         assertThat(graal.systems.system.TenantImages.imagesOf(job))
-                .containsExactly("registry.example.com/app:1", "registry.example.com/outil:1");
+                .containsExactly("registry.example.com/app:1", "registry.example.com/tool:1");
     }
 
     @Test
-    @DisplayName("init_steps : nom DNS unique, image et commande obligatoires, 5 au plus, jamais sur un job continu")
+    @DisplayName("init_steps: unique DNS name, image and command mandatory, 5 at most, never on a continuous job")
     void initStepsAreValidated() {
         graal.systems.system.DockerOptions docker = new graal.systems.system.DockerOptions();
-        docker.setInitSteps(List.of(step("artefacts", "registry.example.com/a:1"), step("catalogue", "registry.example.com/b:1")));
+        docker.setInitSteps(List.of(step("artifacts", "registry.example.com/a:1"), step("catalogue", "registry.example.com/b:1")));
         JobManager.checkInitSteps(false, docker);
         JobManager.checkInitSteps(false, new graal.systems.system.DockerOptions());
 
@@ -196,7 +196,7 @@ class DockerImageAllowlistTest {
         assertRefused(false, with(root), "WRONG_TYPE_PARAMETER");
         root.setRunAsUser(1000L);
         JobManager.checkInitSteps(false, with(root));
-        // ADR 0114, K1 : l'UID des conteneurs Kerberos de la plateforme (10002) n'est jamais celui d'une étape d'utilisateur.
+        // ADR 0114, K1: the UID of the platform's Kerberos containers (10002) is never that of a user step.
         root.setRunAsUser(10002L);
         assertRefused(false, with(root), "WRONG_TYPE_PARAMETER");
         assertRefused(false, with(java.util.stream.IntStream.range(0, 6)

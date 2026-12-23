@@ -15,16 +15,16 @@ import reactor.core.publisher.Mono;
 import java.util.List;
 
 /**
- * Une requête de LECTURE sur un entrepôt du locataire, exécutée SOUS L'IDENTITÉ DE L'APPELANT par le
- * port de {@code system} ({@code queryDataWarehouse}) : ses droits, sa garde « lecture seule » et ses
- * plafonds s'appliquent tels quels (pont d'{@code app}).
+ * A READ query on a tenant warehouse, executed UNDER THE CALLER'S IDENTITY through the
+ * {@code system} port ({@code queryDataWarehouse}): its permissions, its "read-only" guard and its
+ * caps apply as they are ({@code app} bridge).
  */
 public interface DataQueryAdapter {
 
-    /** Une page de résultat : colonnes et lignes. */
+    /** A result page: columns and rows. */
     record Result(List<String> columns, List<String> types, List<List<Object>> rows, boolean truncated) {
     }
 
-    /** @param datawarehouseId {@code null} : l'entrepôt {@code trino} de la plateforme pour ce locataire */
+    /** @param datawarehouseId {@code null}: the platform {@code trino} warehouse for this tenant */
     Mono<Result> query(Tenant tenant, String datawarehouseId, String sql, int limit);
 }

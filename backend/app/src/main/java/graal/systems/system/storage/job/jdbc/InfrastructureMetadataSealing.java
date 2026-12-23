@@ -27,13 +27,13 @@ import java.util.ArrayList;
 import java.util.function.BinaryOperator;
 
 /**
- * Scelle au démarrage les métadonnées SECRÈTES d'infrastructure écrites EN CLAIR avant le 2026-10-30
- * ({@link InfrastructureMetadataSecrets} ; en premier lieu {@code custom-blob-storage-access-secret} et
- * {@code -access-id} de l'infrastructure {@code default}, posés par le changelog {@code job-updates-1.0} depuis
- * {@code S3_SECRET_ACCESS_KEY}). Même patron que {@code IdentityProviderSecretSealing} : idempotent (une valeur
- * scellée n'est pas touchée), écriture CONDITIONNELLE ({@code where metadata = :old} — deux répliques qui
- * démarrent ensemble ne scellent pas deux fois, une écriture concurrente n'est pas écrasée), journal de COMPTES
- * seulement, jamais une valeur ni un nom de clé. Sans coffre (module coupé), ne fait rien.
+ * Seals at startup the SECRET infrastructure metadata written IN PLAINTEXT before 2026-10-30
+ * ({@link InfrastructureMetadataSecrets}; primarily {@code custom-blob-storage-access-secret} and
+ * {@code -access-id} of the {@code default} infrastructure, set by the {@code job-updates-1.0} changelog from
+ * {@code S3_SECRET_ACCESS_KEY}). Same pattern as {@code IdentityProviderSecretSealing}: idempotent (a sealed
+ * value is not touched), CONDITIONAL write ({@code where metadata = :old} — two replicas that
+ * start together do not seal twice, a concurrent write is not overwritten), log of COUNTS
+ * only, never a value or a key name. Without a vault (module turned off), does nothing.
  */
 @Slf4j
 @Component
@@ -54,17 +54,17 @@ public class InfrastructureMetadataSealing {
         sealPlaintextSecrets().subscribe(
                 count -> {
                     if (count > 0) {
-                        log.info("Infrastructures dont les métadonnées secrètes ont été scellées au démarrage : {}", count);
+                        log.info("Infrastructures whose secret metadata was sealed at startup: {}", count);
                     }
                 },
-                error -> log.error("Scellement des métadonnées secrètes d'infrastructure interrompu ({})",
+                error -> log.error("Sealing of the secret infrastructure metadata interrupted ({})",
                         error.getClass().getSimpleName()));
     }
 
     /**
-     * Scelle les métadonnées secrètes encore en clair ; rend le nombre de LIGNES réécrites. Deux tables : les
-     * infrastructures (#484) et, depuis le 2026-10-31, la configuration d'un locataire sur une infrastructure
-     * ({@code s_system.infrastructure_tenant_configuration}, même colonne JSON libre, même règle de nom).
+     * Seals the secret metadata still in plaintext; returns the number of ROWS rewritten. Two tables: the
+     * infrastructures (#484) and, since 2026-10-31, a tenant's configuration on an infrastructure
+     * ({@code s_system.infrastructure_tenant_configuration}, same free JSON column, same naming rule).
      */
     public Mono<Long> sealPlaintextSecrets() {
         TenantSecretStore store = this.tenantSecretStoreProvider.getIfAvailable();
@@ -87,7 +87,7 @@ public class InfrastructureMetadataSealing {
                     try {
                         sealed = sealed(store, r[0], r[1], r[2], keyOf);
                     } catch (RuntimeException e) {
-                        log.error("Métadonnées de {} {} illisibles, non scellées ({})", table, r[0], e.getClass().getSimpleName());
+                        log.error("Metadata of {} {} unreadable, not sealed ({})", table, r[0], e.getClass().getSimpleName());
                         return Mono.just(0L);
                     }
                     if (sealed == null) {
@@ -109,7 +109,7 @@ public class InfrastructureMetadataSealing {
         return sealed(store, id, tenantId, metadata, InfrastructureMetadataSecrets::key);
     }
 
-    /** Le JSON réécrit, ou {@code null} si aucune clé secrète n'est en clair. */
+    /** The rewritten JSON, or {@code null} if no secret key is in plaintext. */
     static String sealed(TenantSecretStore store, String id, String tenantId, String metadata, BinaryOperator<String> keyOf) {
         JsonNode node = JSON.readTree(metadata);
         if (!(node instanceof ObjectNode object)) {

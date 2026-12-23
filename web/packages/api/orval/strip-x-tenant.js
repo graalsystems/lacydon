@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Transformer orval appliqué à `contract/merged.yaml` (spike J1, cf. docs/design/spikes.md) :
+ * Orval transformer applied to `contract/merged.yaml` (spike J1, see docs/design/spikes.md):
  *
- * 1. retire le paramètre d'en-tête `X-Tenant` de TOUTES les opérations — le mutator l'injecte
- *    depuis le tenant de l'URL, aucun appelant ne le passe à la main ;
- * 2. normalise `style: simple` sur les paramètres de query : OpenAPI 3 n'autorise que
- *    form / spaceDelimited / pipeDelimited / deepObject, le contrat legacy écrit `simple`
- *    (défaut équivalent côté Spring : `form`, `explode: false` conservé) ;
- * 3. normalise les types Java fuités dans le contrat (`long`, `double`) vers leurs
- *    équivalents OpenAPI (`integer/int64`, `number/double`).
+ * 1. removes the `X-Tenant` header parameter from ALL operations — the mutator injects it
+ *    from the URL's tenant, no caller passes it by hand;
+ * 2. normalizes `style: simple` on query parameters: OpenAPI 3 only allows
+ *    form / spaceDelimited / pipeDelimited / deepObject, the legacy contract writes `simple`
+ *    (equivalent default on the Spring side: `form`, `explode: false` kept);
+ * 3. normalizes the Java types leaked into the contract (`long`, `double`) to their
+ *    OpenAPI equivalents (`integer/int64`, `number/double`).
  *
- * Les compteurs partent sur stderr : ils alimentent le rapport du spike.
+ * The counters go to stderr: they feed the spike report.
  */
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
 const QUERY_STYLES = new Set(['form', 'spaceDelimited', 'pipeDelimited', 'deepObject']);
@@ -26,7 +26,7 @@ export default (spec) => {
   let fixedStyle = 0;
   let fixedType = 0;
 
-  // Parcours complet du document : les types Java peuvent apparaître partout (paramètres, schémas).
+  // Full traversal of the document: Java types can appear anywhere (parameters, schemas).
   const normalizeTypes = (node) => {
     if (Array.isArray(node)) return node.forEach(normalizeTypes);
     if (!node || typeof node !== 'object') return;
@@ -62,7 +62,7 @@ export default (spec) => {
   normalizeTypes(spec);
 
   process.stderr.write(
-    `[transformer] X-Tenant retirés : ${removedTenant} · styles de query normalisés : ${fixedStyle} · types Java corrigés : ${fixedType}\n`,
+    `[transformer] X-Tenant removed: ${removedTenant} · query styles normalized: ${fixedStyle} · Java types fixed: ${fixedType}\n`,
   );
   return spec;
 };

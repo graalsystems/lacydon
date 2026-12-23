@@ -21,18 +21,18 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Le cluster d'une cible est-il celui de graal-api (2026-10-26) ? Même autorité de certification que le
- * ServiceAccount du pod de graal-api = même cluster. Sert aux charges que graal-api JOINT par
- * {@code <service>.<namespace>.svc} (espaces, noyau, endpoints) : sur un autre cluster, ce nom désigne le cluster de
- * graal-api, et la charge créée là-bas ne serait jointe par rien (502 muet). Sans autorité dans le kubeconfig
- * (`insecure-skip-tls-verify`), rien ne permet de le dire : pas le même.
+ * Is the cluster of a target that of graal-api (2026-10-26)? Same certificate authority as the
+ * ServiceAccount of the graal-api pod = same cluster. Used for the workloads that graal-api REACHES through
+ * {@code <service>.<namespace>.svc} (workspaces, kernel, endpoints): on another cluster, this name designates the
+ * graal-api cluster, and the workload created over there would be reached by nothing (silent 502). With no authority
+ * in the kubeconfig (`insecure-skip-tls-verify`), nothing allows us to say so: not the same.
  */
 public final class PlatformCluster {
 
     private PlatformCluster() {
     }
 
-    /** Vrai si un certificat de {@code kubeconfigCaData} (base64 d'un PEM) est aussi dans {@code platformCaPem}. */
+    /** True if a certificate of {@code kubeconfigCaData} (base64 of a PEM) is also in {@code platformCaPem}. */
     public static boolean sameAuthority(String platformCaPem, String kubeconfigCaData) {
         if (platformCaPem == null || platformCaPem.isBlank() || kubeconfigCaData == null || kubeconfigCaData.isBlank()) {
             return false;

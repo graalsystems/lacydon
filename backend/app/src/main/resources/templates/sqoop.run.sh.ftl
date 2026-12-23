@@ -6,24 +6,24 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- apachesqoop (registre §0, lot L04 ; ADR 0045, SqoopCommand, JvmRuntimeMode) : la ligne Sqoop du job
-     exécutée par la FAÇADE Sqoop de graal (sqoop.facade.py.ftl) — Spark JDBC en mode LOCAL (local[N]) dans
-     l'image `spark`, vers un répertoire s3a:// ou local, ou une table Iceberg du catalogue `graal`
-     (--hive-import). Sqoop 1.4.7 d'origine ne tourne pas sur Hadoop 3.4 (ADR 0045). La ligne est découpée
-     par graal-api en mots, chacun inerte ici (`shq`, SEC-5). Le mot de passe ne passe jamais sur la ligne :
-     `password_env` nomme un secret du job, lu dans l'environnement par la façade.
-     S3A (2026-10-19) : un --target-dir/--warehouse-dir en s3a://<bucket> que l'identité du job peut lire et
-     écrire (HadoopS3Access, règles du low-code) reçoit la configuration S3A en spark.hadoop.fs.s3a.* — endpoint,
-     région, style de chemin, fournisseur d'identifiants de l'ENVIRONNEMENT (AWS_* par secretKeyRef du Secret du
-     run, job.yaml.ftl, ADR 0025) : aucune clé sur la ligne de commande ni dans la ConfigMap.
-     Connexion (connection_id, 2026-10-19, SqoopConnections) : --connect et --username viennent de la connexion
-     de données du projet ; le mot de passe arrive en GRAAL_SQOOP_PASSWORD par secretKeyRef du Secret du run,
-     et la façade le lit par --password-env (jamais sur la ligne, jamais dans la ConfigMap). -->
+<#-- apachesqoop (registry §0, lot L04; ADR 0045, SqoopCommand, JvmRuntimeMode): the job's Sqoop line
+     executed by graal's Sqoop FAÇADE (sqoop.facade.py.ftl) — Spark JDBC in LOCAL mode (local[N]) in
+     the `spark` image, to an s3a:// or local directory, or an Iceberg table of the `graal` catalog
+     (--hive-import). The original Sqoop 1.4.7 does not run on Hadoop 3.4 (ADR 0045). The line is split
+     by graal-api into words, each inert here (`shq`, SEC-5). The password is never passed on the line:
+     `password_env` names a job secret, read from the environment by the façade.
+     S3A (2026-10-19): a --target-dir/--warehouse-dir in s3a://<bucket> that the job identity may read and
+     write (HadoopS3Access, low-code rules) receives the S3A configuration as spark.hadoop.fs.s3a.* — endpoint,
+     region, path style, credentials provider of the ENVIRONMENT (AWS_* through secretKeyRef of the run's
+     Secret, job.yaml.ftl, ADR 0025): no key on the command line or in the ConfigMap.
+     Connection (connection_id, 2026-10-19, SqoopConnections): --connect and --username come from the project's
+     data connection; the password arrives in GRAAL_SQOOP_PASSWORD through secretKeyRef of the run's Secret,
+     and the façade reads it through --password-env (never on the line, never in the ConfigMap). -->
 <#assign jr = jvmRuntime>
 #!/bin/bash
 <#include "debug.sh.ftl">
 <#include "jvm.prelude.sh.ftl">
-<#-- ADR 0114, K1 (2026-11-23) : le client Hadoop kerbérisé du run (core-site.xml, principal du namenode). -->
+<#-- ADR 0114, K1 (2026-11-23): the run's kerberized Hadoop client (core-site.xml, namenode principal). -->
 <#include "kerberos.hadoop.sh.ftl">
 mkdir -p /tmp/spark-local /tmp/spark-ivy /tmp/spark-warehouse /tmp/graal-sqoop
 cat > /tmp/graal-sqoop/sqoop_facade.py <<'GRAAL_SQOOP_FACADE'
@@ -35,12 +35,12 @@ GRAAL_SQOOP_FACADE
 <@lineageSetup/>
 <#include "spark.distributed.submit.ftl">
 <#if sparkDistributed??>
-<#-- ADR 0105, lot H7 : la façade sur le cluster Spark standalone du run (ADR 0047) ; import vers Iceberg seulement
-     (--hive-import, JobManager.checkDistributedSqoop : les workers n'ont pas les clés du bucket). -->
+<#-- ADR 0105, lot H7: the façade on the run's standalone Spark cluster (ADR 0047); import into Iceberg only
+     (--hive-import, JobManager.checkDistributedSqoop: the workers do not have the bucket keys). -->
 <@sparkWaitMaster sd=sparkDistributed/>
-echo "Running (sqoop "${shq(jr.sqoopWords[0])}" par la façade Spark JDBC, distribuée : ${sparkDistributed.workers?c} workers x ${sparkDistributed.workerCores?c} cores, driver ${jr.driverMemoryMb?c}m)..."
+echo "Running (sqoop "${shq(jr.sqoopWords[0])}" through the Spark JDBC façade, distributed: ${sparkDistributed.workers?c} workers x ${sparkDistributed.workerCores?c} cores, driver ${jr.driverMemoryMb?c}m)..."
 <#else>
-echo "Running (sqoop "${shq(jr.sqoopWords[0])}" par la façade Spark JDBC, local[${jr.cpus?c}], driver ${jr.driverMemoryMb?c}m)..."
+echo "Running (sqoop "${shq(jr.sqoopWords[0])}" through the Spark JDBC façade, local[${jr.cpus?c}], driver ${jr.driverMemoryMb?c}m)..."
 </#if>
 /opt/spark/bin/spark-submit \
   <#if sparkDistributed??>

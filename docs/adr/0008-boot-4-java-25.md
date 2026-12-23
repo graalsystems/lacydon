@@ -1,114 +1,114 @@
-# ADR 0008 — Spring Boot 4.1 et Java 25 dès le S1
+# ADR 0008 — Spring Boot 4.1 and Java 25 from S1
 
-- **Statut** : acceptée
-- **Date** : 2026-09-24
-- **Décideur** : Vincent Devillers
-- **Remplace** : la ligne P2 de `../plan-relance.md` (« Boot 2.7.18 seulement si
-  une timebox de 3 h suffit. Boot 3 hors des 2 semaines »)
+- **Status**: accepted
+- **Date**: 2026-09-24
+- **Decider**: Vincent Devillers
+- **Replaces**: line P2 of `../relaunch-plan.md` ("Boot 2.7.18 only if
+  a 3 h timebox is enough. Boot 3 outside the 2 weeks")
 
-## Contexte
+## Context
 
-Le plan de relance gardait le backend sur Spring Boot 2.6.2 et Java 17, avec une justification
-explicite : « Boot 3 est bloqué par les forks R2DBC et le mode preview ». Le mode preview a été
-retiré au S0 (`backend/IMPORT.md` §3). Restaient les trois forks R2DBC, donnés comme le vrai
-verrou.
+The relaunch plan kept the backend on Spring Boot 2.6.2 and Java 17, with an explicit
+justification: "Boot 3 is blocked by the R2DBC forks and preview mode". Preview mode was
+removed at S0 (`backend/IMPORT.md` §3). That left the three R2DBC forks, given as the real
+blocker.
 
-La première tâche du S1 a donc été de les instruire, fork par fork, avant toute autre décision :
-retrouver le bug amont que chacun corrigeait, le comparer à la classe d'origine de l'époque,
-chercher le correctif amont et la version où il a atterri.
+The first task of S1 was therefore to investigate them, fork by fork, before any other decision:
+find the upstream bug each one fixed, compare it with the original class of the time,
+look for the upstream fix and the version where it landed.
 
-## Verdict sur les trois forks R2DBC
+## Verdict on the three R2DBC forks
 
-Méthode : diff insensible à l'indentation entre chaque fork et la source d'origine du jar de
-l'époque (`spring-r2dbc-5.3.14-sources.jar`, `spring-data-r2dbc-1.5.10-sources.jar`,
-`r2dbc-postgresql-1.0.1.RELEASE-sources.jar`), puis contre les sources des versions livrées par
+Method: whitespace-insensitive diff between each fork and the original source of the jar of the
+time (`spring-r2dbc-5.3.14-sources.jar`, `spring-data-r2dbc-1.5.10-sources.jar`,
+`r2dbc-postgresql-1.0.1.RELEASE-sources.jar`), then against the sources of the versions shipped by
 Boot 4.1.1 (`spring-r2dbc-7.0.9`, `spring-data-r2dbc-4.1.1`, `r2dbc-postgresql-1.1.2.RELEASE`).
-Les forks avaient été ré-indentés (tabulations → espaces), ce qui masque leur contenu réel derrière
-un diff brut de plusieurs centaines de lignes.
+The forks had been re-indented (tabs → spaces), which hides their real content behind
+a raw diff of several hundred lines.
 
-| # | Fork | Écart réel avec l'amont | Cause | Verdict |
+| # | Fork | Real difference from upstream | Cause | Verdict |
 |---|---|---|---|---|
-| 1 | `org.springframework.r2dbc.core.DefaultDatabaseClient` (563 lignes) | **une seule ligne** : `Collectors.summingInt(Integer::intValue)` → `summingLong(Long::longValue).map(e -> e.intValue())` | Ce n'est pas un bug amont. Le legacy avait épinglé `r2dbc-spi 1.0.0` / `r2dbc-postgresql 1.0.1` sous Boot 2.6.2, alors que Spring Framework 5.3 était compilé contre `r2dbc-spi 0.8` où `Result.getRowsUpdated()` renvoie `Publisher<Integer>`. En 1.0 il renvoie `Publisher<Long>` : incompatibilité binaire, pas défaut de code | **Supprimable.** Spring Framework 6.0 a pris `r2dbc-spi 1.0` comme socle ; `spring-r2dbc 7.0.9` écrit nativement `.cast(Number.class).collect(Collectors.summingLong(Number::longValue))` et `sumRowsUpdated` renvoie `Mono<Long>` |
-| 2 | `org.springframework.data.r2dbc.core.DefaultDatabaseClient` (1 709 lignes) | **la même ligne unique**, au même endroit | Idem | **Supprimable, deux fois.** (a) Corrigé en amont comme le n°1 ; (b) la classe forkée était déjà `@Deprecated since 1.2` et **n'existe plus du tout** dans `spring-data-r2dbc 4.1.1` (vérifié : 0 entrée `DatabaseClient` dans le jar). En outre elle était déjà **morte** dans notre code : les 47 imports de `DatabaseClient` visent tous `org.springframework.r2dbc.core.DatabaseClient` |
-| 3 | `io.r2dbc.postgresql.codec.InstantCodec` (77 lignes) | `TIMESTAMPTZ`/`TIMESTAMPTZ_ARRAY` → `TIMESTAMP`/`TIMESTAMP_ARRAY` dans le constructeur, et `getDefaultType()` qui renvoie `null` | **Ce n'est pas un correctif de bug** : c'est un choix d'alignement sur le schéma. Les 99 colonnes de date du schéma sont déclarées `timestamp` sans fuseau (propriété Liquibase `timestamp.type`, `value="timestamp" dbms="postgresql"`). Le codec natif envoie les paramètres `Instant` avec l'OID `TIMESTAMPTZ` (1184) ; PostgreSQL applique alors une conversion d'affectation dont le résultat dépend du réglage `TimeZone` de la session serveur. `r2dbc-postgresql 1.1.2` fait toujours ce choix : l'amont ne le « corrigera » jamais | **Toujours nécessaire — mais réécrit, et ce n'est plus un fork.** Voir ci-dessous |
+| 1 | `org.springframework.r2dbc.core.DefaultDatabaseClient` (563 lines) | **a single line**: `Collectors.summingInt(Integer::intValue)` → `summingLong(Long::longValue).map(e -> e.intValue())` | This is not an upstream bug. The legacy had pinned `r2dbc-spi 1.0.0` / `r2dbc-postgresql 1.0.1` under Boot 2.6.2, while Spring Framework 5.3 was compiled against `r2dbc-spi 0.8` where `Result.getRowsUpdated()` returns `Publisher<Integer>`. In 1.0 it returns `Publisher<Long>`: a binary incompatibility, not a code defect | **Removable.** Spring Framework 6.0 took `r2dbc-spi 1.0` as its base; `spring-r2dbc 7.0.9` natively writes `.cast(Number.class).collect(Collectors.summingLong(Number::longValue))` and `sumRowsUpdated` returns `Mono<Long>` |
+| 2 | `org.springframework.data.r2dbc.core.DefaultDatabaseClient` (1,709 lines) | **the same single line**, at the same place | Same | **Removable, twice over.** (a) Fixed upstream like no. 1; (b) the forked class was already `@Deprecated since 1.2` and **no longer exists at all** in `spring-data-r2dbc 4.1.1` (checked: 0 `DatabaseClient` entries in the jar). Moreover it was already **dead** in our code: the 47 imports of `DatabaseClient` all target `org.springframework.r2dbc.core.DatabaseClient` |
+| 3 | `io.r2dbc.postgresql.codec.InstantCodec` (77 lines) | `TIMESTAMPTZ`/`TIMESTAMPTZ_ARRAY` → `TIMESTAMP`/`TIMESTAMP_ARRAY` in the constructor, and `getDefaultType()` returning `null` | **This is not a bug fix**: it is a choice to align with the schema. The schema's 99 date columns are declared `timestamp` without time zone (Liquibase property `timestamp.type`, `value="timestamp" dbms="postgresql"`). The native codec sends `Instant` parameters with the OID `TIMESTAMPTZ` (1184); PostgreSQL then applies an assignment conversion whose result depends on the `TimeZone` setting of the server session. `r2dbc-postgresql 1.1.2` still makes this choice: upstream will never "fix" it | **Still necessary — but rewritten, and it is no longer a fork.** See below |
 
-### Ce qui remplace le fork n°3
+### What replaces fork no. 3
 
-Plutôt que de remettre une classe qui **masque** `io.r2dbc.postgresql.codec.InstantCodec` dans le
-classpath — ce qui dépend de l'ordre de chargement et casse en silence à chaque montée du pilote —
-le comportement est réexprimé par l'API publique du pilote :
+Rather than putting back a class that **shadows** `io.r2dbc.postgresql.codec.InstantCodec` on the
+classpath — which depends on load order and breaks silently at every driver upgrade —
+the behavior is reexpressed through the driver's public API:
 
-- `io.r2dbc.postgresql.codec.GraalInstantCodec` : classe **nommée différemment**, qui ne masque
-  rien. Elle reste dans le paquet `io.r2dbc.postgresql.codec` parce que sa classe mère
-  `AbstractTemporalCodec` y est de visibilité paquet — c'est la seule contrainte qui subsiste ;
-- `graal.systems.jdbc.r2dbc.GraalCodecRegistrar` : un `CodecRegistrar` (SPI publique du pilote) qui
-  fait `registry.addFirst(...)`, donc précédence **déterministe** sur le codec natif ;
-- déclaré dans `META-INF/services/io.r2dbc.postgresql.extension.Extension` : l'auto-détection des
-  extensions est active par défaut, y compris quand Spring Boot construit la `ConnectionFactory`
-  depuis une URL R2DBC.
+- `io.r2dbc.postgresql.codec.GraalInstantCodec`: a class **named differently**, which shadows
+  nothing. It stays in the `io.r2dbc.postgresql.codec` package because its parent class
+  `AbstractTemporalCodec` is package-private there — that is the only remaining constraint;
+- `graal.systems.jdbc.r2dbc.GraalCodecRegistrar`: a `CodecRegistrar` (public SPI of the driver) that
+  does `registry.addFirst(...)`, hence **deterministic** precedence over the native codec;
+- declared in `META-INF/services/io.r2dbc.postgresql.extension.Extension`: extension
+  auto-detection is on by default, including when Spring Boot builds the `ConnectionFactory`
+  from an R2DBC URL.
 
-`ForkedClassesWinTest` (dans `shared/jdbc-core`, nom prévu par `.claude/agents/java-merge.md`)
-prouve les quatre points : aucune classe amont n'est masquée (chaque classe vient bien de son jar
-d'origine), le `DatabaseClient` de spring-data a disparu, le registrar est bien découvert par
-`ServiceLoader` et s'enregistre bien en tête, et un `Instant` part avec l'OID 1114 et non 1184.
+`ForkedClassesWinTest` (in `shared/jdbc-core`, name set by `.claude/agents/java-merge.md`)
+proves the four points: no upstream class is shadowed (each class does come from its original
+jar), spring-data's `DatabaseClient` has disappeared, the registrar is indeed discovered by
+`ServiceLoader` and registers itself first, and an `Instant` goes out with OID 1114 and not 1184.
 
-Écart connu et assumé : le fuseau de décodage est `ZoneId.systemDefault()` (le défaut du pilote) ;
-un `timeZone` explicite dans l'URL R2DBC ne serait pas repris.
+Known and accepted gap: the decoding time zone is `ZoneId.systemDefault()` (the driver's default);
+an explicit `timeZone` in the R2DBC URL would not be picked up.
 
-### Ce qu'il faudrait faire pour supprimer aussi le n°3
+### What it would take to remove no. 3 too
 
-Migrer les colonnes en `timestamptz`. Le décodage actuel applique déjà `ZoneId.systemDefault()`
-côté JVM, donc le montage entier suppose implicitement JVM = serveur = UTC. C'est un travail de
-schéma (Liquibase) et de vérification sur base réelle : hors S1, à poser au S2.
+Migrate the columns to `timestamptz`. The current decoding already applies `ZoneId.systemDefault()`
+on the JVM side, so the whole setup implicitly assumes JVM = server = UTC. This is schema
+work (Liquibase) and verification on a real database: outside S1, to be scheduled at S2.
 
-## Conséquence : la migration n'est pas bloquée
+## Consequence: the migration is not blocked
 
-Le verrou annoncé n'existait pas. Deux forks sur trois étaient du code mort ou corrigé en amont
-depuis Spring Framework 6.0 ; le troisième n'a jamais été un correctif de bug et se réexprime en
-40 lignes d'API publique. La décision de Vincent du 2026-09-24 est donc tenable :
+The announced blocker did not exist. Two forks out of three were dead code or fixed upstream
+since Spring Framework 6.0; the third was never a bug fix and is reexpressed in
+40 lines of public API. Vincent's decision of 2026-09-24 is therefore tenable:
 
-- **Spring Boot 2.6.2 → 4.1.1** (Spring Framework 7.0.9, Spring Data 2026.0.1) ;
-- **Java 17 → 25 LTS** (`maven.compiler.release`) ;
-- **Jackson 2 → 3** (`tools.jackson.*`), avec `jackson-2-bom 2.21.5` conservé pour les SDK tiers ;
-- `javax.*` → `jakarta.*` ;
+- **Spring Boot 2.6.2 → 4.1.1** (Spring Framework 7.0.9, Spring Data 2026.0.1);
+- **Java 17 → 25 LTS** (`maven.compiler.release`);
+- **Jackson 2 → 3** (`tools.jackson.*`), with `jackson-2-bom 2.21.5` kept for third-party SDKs;
+- `javax.*` → `jakarta.*`;
 - `META-INF/spring.factories` → `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
 
-Les vrais points durs du S1 sont ailleurs, et ils n'avaient pas été identifiés par le plan :
+The real hard points of S1 are elsewhere, and the plan had not identified them:
 
-| Point dur | Nature |
+| Hard point | Nature |
 |---|---|
-| `clients/*` (9 modules Feign) | `OAuth2FeignRequestInterceptor`, `OAuth2ClientContext` et `ClientCredentialsResourceDetails` viennent de `spring-security-oauth2`, projet en fin de vie depuis 2019. `spring-cloud-openfeign 5.0.3` ne publie plus que `OAuth2AccessTokenInterceptor` |
-| `spring-cloud-openfeign 5.0.3` | Publié contre Boot **4.0.8**, pas 4.1.x : combinaison non couverte par le train Spring Cloud |
-| `shared/kubernetes-core` | Tire `azure-spring-boot 2.3.5` (artefact de l'ère Boot 2.3) pour les modes `gke`/`aks` de `DefaultKubernetesClientFactory`, alors que tous les modules `aws-*`/`azure-*`/`gcp-*` ont été retirés au S0 |
-| `org.mlflow:mlflow-client` | SDK tiers figé sur Jackson 2 et protobuf |
-| `openapi-generator-maven-plugin 5.3.1` | Génère du `javax` + Jackson 2 + Spring Cloud OpenFeign 3 dans 8 modules `clients/*` |
+| `clients/*` (9 Feign modules) | `OAuth2FeignRequestInterceptor`, `OAuth2ClientContext` and `ClientCredentialsResourceDetails` come from `spring-security-oauth2`, a project at end of life since 2019. `spring-cloud-openfeign 5.0.3` only publishes `OAuth2AccessTokenInterceptor` |
+| `spring-cloud-openfeign 5.0.3` | Published against Boot **4.0.8**, not 4.1.x: combination not covered by the Spring Cloud release train |
+| `shared/kubernetes-core` | Pulls `azure-spring-boot 2.3.5` (artifact of the Boot 2.3 era) for the `gke`/`aks` modes of `DefaultKubernetesClientFactory`, although all the `aws-*`/`azure-*`/`gcp-*` modules were removed at S0 |
+| `org.mlflow:mlflow-client` | Third-party SDK frozen on Jackson 2 and protobuf |
+| `openapi-generator-maven-plugin 5.3.1` | Generates `javax` + Jackson 2 + Spring Cloud OpenFeign 3 in 8 `clients/*` modules |
 
-## Alternatives écartées
+## Alternatives rejected
 
-- **Rester en Boot 2.6.2** : fin de support depuis 2022, et Java 25 ne peut pas compiler contre
+- **Staying on Boot 2.6.2**: out of support since 2022, and Java 25 cannot compile against
   Spring 5.3.
-- **Étape intermédiaire par Boot 3** : double passage `javax`→`jakarta` puis Jackson 2→3, pour un
-  socle qu'on quitterait aussitôt. Le coût de la double migration dépasse celui du saut direct.
-- **Garder le fork n°3 dans `app` avec masquage de classpath** (la solution prévue par le brief) :
-  fonctionne, mais fait dépendre la justesse des écritures de l'ordre du classpath. `addFirst` sur
-  le registre donne la même précédence sans cette fragilité.
+- **Intermediate step through Boot 3**: a double pass `javax`→`jakarta` then Jackson 2→3, for a
+  foundation we would leave immediately. The cost of the double migration exceeds that of the direct jump.
+- **Keeping fork no. 3 in `app` with classpath shadowing** (the solution planned by the brief):
+  works, but makes the correctness of writes depend on classpath order. `addFirst` on
+  the registry gives the same precedence without that fragility.
 
-## Post-scriptum : il y avait cinq forks, pas trois
+## Postscript: there were five forks, not three
 
-Le plan n'en connaissait que trois. L'instruction des trois a conduit à en trouver trois autres, par
-la même méthode (diff insensible à l'indentation contre la source d'origine de la version employée,
-puis contre la version cible) :
+The plan only knew of three. Investigating the three led to finding three more, by
+the same method (whitespace-insensitive diff against the original source of the version used,
+then against the target version):
 
-| Fork | Découvert par | Écart réel | Verdict |
+| Fork | Discovered by | Real difference | Verdict |
 |---|---|---|---|
-| `org.zalando.jackson.datatype.money.*` (3 classes, split-package) | la montée Jackson 3 | le support de `@JsonUnwrapped`, absent de `org.zalando:jackson-datatype-money:1.3.0` | **supprimable** — ce support existe **verbatim** en amont dans `tools.jackson.datatype.javax.money.MonetaryAmountSerializer` 3.1.5. `FieldNames` était une copie conforme, `BigDecimalAmountWriter` ne différait que par une annotation `@API` retirée |
-| `org.springframework.cloud.openfeign.support.CustomSpringEncoder` | la montée Spring Cloud | **aucun** : identique jeton pour jeton à l'amont 3.1.0, une fois neutralisés un `@SuppressWarnings` et un nom qualifié. Le `// TODO <------ WHAT THE HELL` ne corrigeait rien | **supprimable** — la classe avait été copiée pour déboguer le multipart et n'a jamais été modifiée. De toute façon elle n'aurait pas compilé contre l'amont 5.0.3 (`FeignUtils.getHeaders` supprimé, constructeur changé) |
-| `com.github.fge.jsonpatch.ReplaceOperation` | la montée Jackson 3 | en cours d'instruction au moment d'écrire | voir le rapport du chantier JSON Patch |
+| `org.zalando.jackson.datatype.money.*` (3 classes, split package) | the Jackson 3 upgrade | the support for `@JsonUnwrapped`, absent from `org.zalando:jackson-datatype-money:1.3.0` | **removable** — that support exists **verbatim** upstream in `tools.jackson.datatype.javax.money.MonetaryAmountSerializer` 3.1.5. `FieldNames` was an exact copy, `BigDecimalAmountWriter` differed only by a removed `@API` annotation |
+| `org.springframework.cloud.openfeign.support.CustomSpringEncoder` | the Spring Cloud upgrade | **none**: token for token identical to upstream 3.1.0, once a `@SuppressWarnings` and a qualified name are neutralized. The `// TODO <------ WHAT THE HELL` fixed nothing | **removable** — the class had been copied to debug multipart and was never modified. In any case it would not have compiled against upstream 5.0.3 (`FeignUtils.getHeaders` removed, constructor changed) |
+| `com.github.fge.jsonpatch.ReplaceOperation` | the Jackson 3 upgrade | being investigated at the time of writing | see the report of the JSON Patch workstream |
 
-Total : **quatre verdicts « supprimable » sur cinq instruits**. Le seul fork qui survit — le codec
-`Instant` — n'a jamais été un correctif de bug amont, et il ne masque plus rien.
+Total: **four "removable" verdicts out of five investigated**. The only fork that survives — the
+`Instant` codec — was never an upstream bug fix, and it no longer shadows anything.
 
-La leçon vaut d'être écrite : un fork non documenté finit par être invoqué comme une contrainte
-d'architecture (« Boot 3 est bloqué par les forks R2DBC ») alors que personne n'a plus en tête ce
-qu'il corrigeait. Le coût de l'instruction a été de quelques heures ; le coût de la croyance était
-de rester sur une version en fin de support.
+The lesson is worth writing down: an undocumented fork ends up being invoked as an architecture
+constraint ("Boot 3 is blocked by the R2DBC forks") when nobody remembers anymore what
+it was fixing. The cost of investigating was a few hours; the cost of the belief was
+staying on a version at end of support.

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PROC SORT : BY (DESCENDING), OUT=, DUPOUT=, NODUPKEY, NODUPRECS/NODUP. Tri stable (EQUALS),
-valeur manquante en tête, caractères par ordre des octets."""
+"""PROC SORT: BY (DESCENDING), OUT=, DUPOUT=, NODUPKEY, NODUPRECS/NODUP. Stable sort (EQUALS),
+missing value first, characters by byte order."""
 
 from ..errors import SasError
 from .base import Proc, sort_keys
@@ -27,7 +27,7 @@ class ProcSort(Proc):
             raise Unsupported("PROC SORT REVERSE", self.line)
         by = self.by_list(t)
         if not by:
-            raise SasError("PROC SORT exige une instruction BY", self.line)
+            raise SasError("PROC SORT requires a BY statement", self.line)
         keys = sort_keys(t, by)
         order = sorted(range(t.nobs), key=lambda i: keys[i])
         df = t.df.iloc[order].reset_index(drop=True)
@@ -45,7 +45,7 @@ class ProcSort(Proc):
             removed = len(dup_rows)
             dups = df.iloc[dup_rows].reset_index(drop=True)
             df = df.iloc[keep].reset_index(drop=True)
-            self.log.note(f"{removed} observations avec des valeurs de clé en double ont été supprimées.")
+            self.log.note(f"{removed} observations with duplicate key values were deleted.")
         elif self.flags & {"NODUPRECS", "NODUP"}:
             keep = []
             prev = None
@@ -59,7 +59,7 @@ class ProcSort(Proc):
                 prev = r
             dups = df.iloc[dup_rows].reset_index(drop=True)
             df = df.iloc[keep].reset_index(drop=True)
-            self.log.note(f"{len(dup_rows)} observations en double ont été supprimées.")
+            self.log.note(f"{len(dup_rows)} duplicate observations were deleted.")
         out = t.with_df(df)
         target = self.dsrefs.get("OUT")
         name = target.name if target else self.input_name

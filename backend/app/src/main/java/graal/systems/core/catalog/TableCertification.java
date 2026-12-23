@@ -10,7 +10,7 @@ package graal.systems.core.catalog;
 import java.time.Instant;
 import java.util.Set;
 
-/** La certification d'une table : {@code certified}, {@code deprecated} ou {@code none} ; l'auteur et la date viennent du serveur. */
+/** Table certification: {@code certified}, {@code deprecated} or {@code none}; author and date set by server. */
 public record TableCertification(String status, String note, String by, Instant at) {
 
     public static final String CERTIFIED = "certified";

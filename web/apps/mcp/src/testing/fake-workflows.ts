@@ -3,15 +3,15 @@ import { error, type FakeRequest, type FakeResponse } from './fake-api.ts';
 import { fakeExtra, type ExtraContext } from './fake-extra.ts';
 
 /**
- * Routes du faux `graal-api` pour l'écriture des workflows (ADR 0102) : valider sans écrire
- * (`validateWorkflow`, `application/json`), créer (`createWorkflowForProject`, média `vnd` EXACT
- * comme `RestApiConfig`), appliquer par nom (`applyWorkflowByName`, PUT, 201 créé / 200 mis à jour),
- * lire les révisions (`findWorkflowRevisions`, `findWorkflowRevision`, `application/json` seulement,
- * §6) : une création écrit la révision 1, un apply qui change la définition en ajoute une.
+ * Routes of the fake `graal-api` for writing workflows (ADR 0102): validate without writing
+ * (`validateWorkflow`, `application/json`), create (`createWorkflowForProject`, EXACT `vnd` media
+ * like `RestApiConfig`), apply by name (`applyWorkflowByName`, PUT, 201 created / 200 updated),
+ * read the revisions (`findWorkflowRevisions`, `findWorkflowRevision`, `application/json` only,
+ * §6): a creation writes revision 1, an apply that changes the definition adds one.
  *
- * La validation reprend celle de `WorkflowDag.of` dans son ordre : au moins une étape, noms uniques,
- * dépendances connues, pas de cycle, un `ref` de job connu du projet ; `levels` = étapes par
- * profondeur. Chargé par `fake-extra.ts` (cycle d'import voulu) : rien n'est lu au chargement.
+ * The validation reproduces that of `WorkflowDag.of` in its order: at least one step, unique names,
+ * known dependencies, no cycle, a job `ref` known to the project; `levels` = steps by
+ * depth. Loaded by `fake-extra.ts` (intentional import cycle): nothing is read at load time.
  */
 
 type Route = {
@@ -31,11 +31,11 @@ const workflowResponse = (body: unknown, status = 200): FakeResponse => ({
   body,
 });
 
-/** Corps reçus par les routes d'écriture et de validation, pour les tests. */
+/** Bodies received by the write and validation routes, for the tests. */
 const received: Array<{ operationId: string; body: unknown; contentType?: string | undefined }> = [];
 
-/** Planté dans une révision de `wf_daily` (une alerte webhook) : aucun outil ne doit le rendre. */
-export const REVISION_PLANTED_SECRET = 'secret-d-alerte-d-une-revision-ne-doit-pas-sortir';
+/** Planted in a revision of `wf_daily` (a webhook alert): no tool must return it. */
+export const REVISION_PLANTED_SECRET = 'revision-alert-secret-must-not-leak';
 
 type Revision = {
   workflow_id: string;
@@ -47,7 +47,7 @@ type Revision = {
   definition: Record<string, unknown>;
 };
 
-/** Trois révisions de `wf_daily` : la 2 porte un long script et une alerte à secret. */
+/** Three revisions of `wf_daily`: the 2nd carries a long script and an alert with a secret. */
 function seedRevisions(): Map<string, Revision[]> {
   const base = { id: 'wf_daily', name: 'conso-daily-pipeline', project_id: 'prj_conso' };
   const revision = (
@@ -78,7 +78,7 @@ function seedRevisions(): Map<string, Revision[]> {
           tasks: [
             { type: 'start', name: 'start' },
             { type: 'job', name: 'ingest', ref: 'job_1a7e', depends: ['start'] },
-            { type: 'script', name: 'clean', depends: ['ingest'], script: 'echo nettoyage\n'.repeat(400) },
+            { type: 'script', name: 'clean', depends: ['ingest'], script: 'echo cleanup\n'.repeat(400) },
           ],
           notifications: [
             { type: 'webhook', url: 'https://hooks.example.com/x', secret: REVISION_PLANTED_SECRET },
@@ -108,7 +108,7 @@ export const fakeWorkflows = {
   },
 };
 
-/** Écrit une révision si la définition a changé depuis la dernière (`WorkflowManager`, §6). */
+/** Writes a revision if the definition has changed since the last one (`WorkflowManager`, §6). */
 function recordRevision(workflow: Record<string, unknown>, author: string): void {
   const workflowId = String(workflow['id']);
   const list = revisions.get(workflowId) ?? [];
@@ -141,21 +141,21 @@ const notAcceptable = (request: FakeRequest) =>
 export function validate(body: Body, context: ExtraContext, projectId: string) {
   const tasks = Array.isArray(body.tasks) ? body.tasks : [];
   const errors: string[] = [];
-  if (tasks.length === 0) errors.push('aucune étape');
+  if (tasks.length === 0) errors.push('no step');
   const names = new Set<string>();
   for (const task of tasks) {
-    if (!task.name || names.has(task.name)) errors.push(`nom d'étape vide ou en double : ${task.name}`);
+    if (!task.name || names.has(task.name)) errors.push(`empty or duplicate step name: ${task.name}`);
     if (task.name) names.add(task.name);
     if (
       task.type === 'job' &&
       !context.jobs.some((job) => job.id === task.ref && job.project_id === projectId)
     ) {
-      errors.push(`étape « ${task.name} » : job ${task.ref} inconnu du projet`);
+      errors.push(`step "${task.name}": job ${task.ref} unknown in the project`);
     }
   }
   for (const task of tasks) {
     for (const dependency of task.depends ?? []) {
-      if (!names.has(dependency)) errors.push(`« ${task.name} » dépend de « ${dependency} », inconnue`);
+      if (!names.has(dependency)) errors.push(`“${task.name}” depends on “${dependency}”, which is unknown`);
     }
   }
   const levels: string[][] = [];
@@ -181,7 +181,7 @@ function invalid(errors: string[]): FakeResponse {
 function store(body: Body, projectId: string, existing?: Record<string, unknown>): Record<string, unknown> {
   const now = new Date().toISOString();
   if (existing) {
-    // `WorkflowManager.updateWorkflow` : identité, projet, propriétaire, création restent ceux de l'ancien.
+    // `WorkflowManager.updateWorkflow`: identity, project, owner, creation remain those of the old one.
     const kept = pick(existing, ['id', 'project_id', 'owner', 'identity_id', 'created']);
     for (const key of Object.keys(existing)) delete existing[key];
     Object.assign(existing, body, kept, { updated: now });
@@ -208,7 +208,7 @@ function pick(source: Record<string, unknown>, keys: string[]): Record<string, u
 const projectMissing = (context: ExtraContext, projectId: string) =>
   context.projects.some((project) => project['id'] === projectId)
     ? undefined
-    : error(404, 'PROJECT_NOT_FOUND', `Projet ${projectId} inconnu.`);
+    : error(404, 'PROJECT_NOT_FOUND', `Project ${projectId} unknown.`);
 
 export const WORKFLOW_ROUTES: Route[] = [
   {
@@ -239,8 +239,8 @@ export const WORKFLOW_ROUTES: Route[] = [
     handle: (request, [projectId], context) => {
       const contentType = request.headers['content-type'];
       received.push({ operationId: 'createWorkflowForProject', body: request.body, contentType });
-      // `RequestPredicates.contentType(DATA_WORKFLOW)` : un autre média ne trouve aucune route.
-      if (!contentType?.startsWith(WORKFLOW_MEDIA)) return error(404, 'NOT_FOUND', 'Aucune route.');
+      // `RequestPredicates.contentType(DATA_WORKFLOW)`: another media type finds no route.
+      if (!contentType?.startsWith(WORKFLOW_MEDIA)) return error(404, 'NOT_FOUND', 'None route.');
       const missing = projectMissing(context, projectId!);
       if (missing) return missing;
       const body = (request.body ?? {}) as Body;
@@ -264,12 +264,12 @@ export const WORKFLOW_ROUTES: Route[] = [
       if (missing) return missing;
       const body = (request.body ?? {}) as Body;
       if (body.name !== undefined && body.name !== name) {
-        return error(400, 'APPLY_NAME_MISMATCH', `Le corps nomme « ${body.name} », le chemin « ${name} ».`);
+        return error(400, 'APPLY_NAME_MISMATCH', `The body names "${body.name}", the path "${name}".`);
       }
       const same = fakeExtra
         .workflows()
         .filter((item) => item.project_id === projectId && item.name === name);
-      if (same.length > 1) return error(400, 'APPLY_AMBIGUOUS_NAME', `${same.length} workflows « ${name} ».`);
+      if (same.length > 1) return error(400, 'APPLY_AMBIGUOUS_NAME', `${same.length} workflows '${name}'.`);
       const verdict = validate(body, context, projectId!);
       if (!verdict.valid) return invalid(verdict.errors);
       if (same.length === 0 && !body.identity_id) {
@@ -287,7 +287,7 @@ export const WORKFLOW_ROUTES: Route[] = [
       const refused = notAcceptable(request);
       if (refused) return refused;
       if (!fakeExtra.workflows().some((workflow) => workflow.id === workflowId)) {
-        return error(404, 'WORKFLOW_NOT_FOUND', `Workflow ${workflowId} inconnu.`);
+        return error(404, 'WORKFLOW_NOT_FOUND', `Workflow ${workflowId} unknown.`);
       }
       return jsonResponse(
         fakeWorkflows
@@ -307,7 +307,7 @@ export const WORKFLOW_ROUTES: Route[] = [
       const found = fakeWorkflows.revisions(workflowId!).find((item) => String(item.revision) === number);
       return found
         ? jsonResponse(found)
-        : error(404, 'WORKFLOW_REVISION_NOT_FOUND', `Révision ${number} du workflow ${workflowId} inconnue.`);
+        : error(404, 'WORKFLOW_REVISION_NOT_FOUND', `Unknown revision ${number} of workflow ${workflowId}.`);
     },
   },
 ];

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Textes de l'écran « Kerberos » et de la carte « Kerberos » du membre (ADR 0114, lot KG2e, 2026-11-09), langue de
- * référence. Branché sous la clé `kerberos` de `fr.ts` ; `kerberos.en.ts` porte exactement les mêmes clés.
+ * Texts of the "Kerberos" screen and of the member's "Kerberos" card (ADR 0114, lot KG2e, 2026-11-09), reference
+ * language. Plugged in under the `kerberos` key of `fr.ts`; `kerberos.en.ts` carries exactly the same keys.
  */
 export const kerberosFr = {
   title: 'Kerberos',

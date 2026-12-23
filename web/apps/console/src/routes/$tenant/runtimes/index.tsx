@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { RuntimesPage } from '@/features/admin/runtimes/runtime-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Runtimes et versions (porting README #39). */
+/** Runtimes and versions (porting README #39). */
 export const Route = createFileRoute('/$tenant/runtimes/')({ component: RuntimesRoute });
 
 function RuntimesRoute() {

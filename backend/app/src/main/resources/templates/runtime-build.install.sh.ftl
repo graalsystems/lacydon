@@ -6,19 +6,19 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 
- ADR 0097 — l'init-container `install` d'une construction d'image de runtime : il tourne DANS l'image de base
- (même interpréteur, même ABI que les jobs qui tireront l'image), en utilisateur non-root, rootfs en lecture
- seule, sans Secret ni jeton. Il installe les paquets déclarés par la version dans le site UTILISATEUR de
- l'image, déplacé sous /layer/root : le conteneur de poussée n'archive que ce répertoire.
- Roues seulement (--only-binary=:all:) : aucun setup.py n'est exécuté à l'installation. Index : celui de la
- plateforme (par exemple un cache Artifact Keeper), passé par l'environnement, jamais par le locataire.
- Aucune interpolation FreeMarker : tout vient de l'environnement du conteneur.
+ ADR 0097 — the `install` init container of a runtime image build: it runs IN the base image
+ (same interpreter, same ABI as the jobs that will pull the image), as a non-root user, read-only
+ rootfs, without Secret or token. It installs the packages declared by the version into the USER site of
+ the image, moved under /layer/root: the push container only archives that directory.
+ Wheels only (--only-binary=:all:): no setup.py is executed at installation. Index: the
+ platform's one (for example an Artifact Keeper cache), passed through the environment, never by the tenant.
+ No FreeMarker interpolation: everything comes from the container environment.
 -->
 <#noparse>
 #!/bin/sh
 set -eu
 USERBASE=$(python3 -c 'import site; print(site.getuserbase())')
-echo "[graal] base : $(python3 --version 2>&1), pip $(python3 -m pip --version | cut -d' ' -f2), site utilisateur $USERBASE"
+echo "[graal] base : $(python3 --version 2>&1), pip $(python3 -m pip --version | cut -d' ' -f2), site user $USERBASE"
 mkdir -p /layer/root /tmp/cache
 PYTHONUSERBASE="/layer/root$USERBASE"
 export PYTHONUSERBASE
@@ -27,11 +27,11 @@ set -- --index-url "$GRAAL_PIP_INDEX_URL"
 if [ -n "$GRAAL_PIP_TRUSTED_HOST" ]; then
   set -- "$@" --trusted-host "$GRAAL_PIP_TRUSTED_HOST"
 fi
-echo "[graal] $(wc -l < /graal-build/scripts/requirements.txt) paquet(s) demandé(s) :"
+echo "[graal] $(wc -l < /graal-build/scripts/requirements.txt) package(s) requested:"
 cat /graal-build/scripts/requirements.txt
 python3 -m pip install --user --no-warn-script-location --only-binary=:all: --progress-bar off "$@" \
   -r /graal-build/scripts/requirements.txt
-# L'environnement complet (base + couche) doit être cohérent : un conflit avec un paquet de la base échoue ICI.
+# The complete environment (base + layer) must be consistent: a conflict with a base package fails HERE.
 python3 -m pip check
-echo "[graal] couche : $(du -sh /layer/root | cut -f1)"
+echo "[graal] layer: $(du -sh /layer/root | cut -f1)"
 </#noparse>

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Accès REST de la console — écrit à la main, strictement sur `packages/api/contract/merged.yaml`.
+ * Console REST access — written by hand, strictly on `packages/api/contract/merged.yaml`.
  *
- * Pourquoi pas les hooks orval générés : `src/generated/` est gitignoré et régénéré à la demande.
- * Si la console l'importait, `pnpm -r typecheck` dépendrait d'une génération préalable — décision
- * prise au J1 et conservée. La CI régénère et typecheck le client généré dans une étape dédiée :
- * une dérive du contrat casse donc la CI, sans rendre le dépôt intypecheckable hors ligne.
+ * Why not the generated orval hooks: `src/generated/` is gitignored and regenerated on demand.
+ * If the console imported it, `pnpm -r typecheck` would depend on a prior generation — decision
+ * taken on J1 and kept. CI regenerates and typechecks the generated client in a dedicated step:
+ * a contract drift therefore breaks CI, without making the repository impossible to typecheck offline.
  */
 import {
   ApiError,
@@ -23,7 +23,7 @@ import { JOB_TYPES, type Job, type JobType, type Owner, type Run } from '@/featu
 import type { RunStatus } from '@/components/patterns/status-badge';
 import { redact, redactAll } from './redact';
 
-// --- formes du contrat ------------------------------------------------------
+// --- contract shapes ------------------------------------------------------
 
 export type ContractTenant = { id?: string; name?: string; realm?: string };
 export type ContractProject = {
@@ -40,26 +40,26 @@ export type ContractJob = {
   id?: string;
   name?: string;
   project_id?: string;
-  /** Le compte machine (`Identity`) sous lequel le job s'exécute ; `owner` est l'utilisateur qui l'a créé. */
+  /** The machine account (`Identity`) the job runs under; `owner` is the user who created it. */
   identity_id?: string;
   owner?: string;
   updated?: string;
   options?: { type?: string; instance_type?: string; docker_image?: string };
-  /** `Schedule` du contrat : la console garde TOUTE la planification cron (voir `ContractCronSchedule`). */
+  /** Contract `Schedule`: the console keeps the WHOLE cron schedule (see `ContractCronSchedule`). */
   schedule?: ContractSchedule;
   labels?: Record<string, string>;
-  /** Les alertes du job (`Notifications`), éditées par l'onglet Alertes (chantier P2, 2026-10-19). */
+  /** The job's alerts (`Notifications`), edited by the Alerts tab (workstream P2, 2026-10-19). */
   notifications?: ContractAlertNotifications;
 };
 export type ContractRun = {
   id?: string;
   job_id?: string;
   project_id?: string;
-  /** Infrastructure d'exécution : requise à la création, rendue ensuite (schéma `JobRun`). */
+  /** Execution infrastructure: required at creation, returned afterwards (`JobRun` schema). */
   infrastructure_id?: string;
-  /** Le device qui exécute le run, quand il en a un (schéma `JobRun`). */
+  /** The device that executes the run, when there is one (`JobRun` schema). */
   device_id?: string;
-  /** Livraison au device en mode agent (ADR 0085, `RunDelivery`) ; absent pour un run sur cluster. */
+  /** Delivery to the device in agent mode (ADR 0085, `RunDelivery`); absent for a run on a cluster. */
   delivery?: ContractRunDelivery;
   name?: string;
   status?: string;
@@ -85,7 +85,7 @@ export type ContractRunStats = {
   last_success_at?: string;
 };
 
-// --- adaptateurs contrat → modèle d'écran -----------------------------------
+// --- contract → screen model adapters -----------------------------------
 
 const RUN_STATUSES: RunStatus[] = [
   'queued',
@@ -101,9 +101,9 @@ const RUN_STATUSES: RunStatus[] = [
 export const asJobType = (value: unknown): JobType => JOB_TYPES.find((type) => type === value) ?? 'python';
 
 /**
- * Les statuts que l'API rend vraiment (`EventManager`, `JobManager.TERMINAL`) ne sont pas ceux de
- * l'interface : `complete` y était inconnu et retombait sur `pending` — un run terminé s'affichait
- * « En attente » (répétitions de la démo sur dev, 2026-10-06).
+ * The statuses the API really returns (`EventManager`, `JobManager.TERMINAL`) are not those of
+ * the interface: `complete` was unknown there and fell back to `pending` — a finished run showed
+ * "Pending" (demo rehearsals on dev, 2026-10-06).
  */
 const API_RUN_STATUSES: Readonly<Record<string, RunStatus>> = {
   complete: 'succeeded',
@@ -167,12 +167,12 @@ export function toUiRun(run: ContractRun, jobName: string, project: string): Run
   };
 }
 
-// --- appels -----------------------------------------------------------------
+// --- calls -----------------------------------------------------------------
 
 export const listTenants = (signal?: AbortSignal) =>
   apiFetch<ContractTenant[]>({ url: '/tenants', method: 'GET', signal });
 
-/** `GET /projects` rend un **tableau nu** au contrat (mesuré aussi sur graal-api) : `toPage` le normalise. */
+/** `GET /projects` returns a **bare array** per the contract (also measured on graal-api): `toPage` normalizes it. */
 export const listProjects = (signal?: AbortSignal) =>
   apiFetch<ContractProject[] | SpringPage<ContractProject>>({ url: '/projects', method: 'GET', signal }).then(
     (payload): NormalizedPage<ContractProject> => toPage(payload),
@@ -192,17 +192,17 @@ export const listJobs = (projectId: string, params: { page?: number; size?: numb
     signal,
   }).then((payload): NormalizedPage<ContractJob> => toPage(payload));
 
-/** Ligne de `GET /projects/{id}/runs` : composite `RunWithJob`, au contrat comme au backend. */
+/** Row of `GET /projects/{id}/runs`: `RunWithJob` composite, in the contract as in the backend. */
 export type ContractRunWithJob = { run?: ContractRun; job?: ContractJob };
 
-/** Nombre de runs demandés pour la vue d'ensemble et la liste des jobs (`number` est requis). */
+/** Number of runs requested for the overview and the job list (`number` is required). */
 export const PROJECT_RUNS_LIMIT = 50;
 
 /**
- * `GET /projects/{id}/runs` (`findLatestRunsByProjectId`) rend des lignes `{run, job}` — média
- * `jobrun-with-job`, `ProjectHandler` — et exige `number` (le backend retombe sinon sur 5). La
- * console lisait ces lignes comme des runs à plat : invisible tant qu'aucun run n'existait en live
- * (J3-13), faux dès le premier. On aplatit ici, une fois.
+ * `GET /projects/{id}/runs` (`findLatestRunsByProjectId`) returns `{run, job}` rows — media type
+ * `jobrun-with-job`, `ProjectHandler` — and requires `number` (otherwise the backend falls back to 5). The
+ * console read these rows as flat runs: invisible as long as no run existed live
+ * (J3-13), wrong from the first one. We flatten here, once.
  */
 export const listProjectRuns = (projectId: string, signal?: AbortSignal) =>
   apiFetch<ContractRunWithJob[]>({
@@ -221,23 +221,23 @@ export const getRun = (jobId: string, runId: string, signal?: AbortSignal) =>
   apiFetch<ContractRun>({ url: `/jobs/${jobId}/runs/${runId}`, method: 'GET', signal });
 
 /**
- * Corps de `POST /jobs/{jobId}/runs`. `infrastructure_id` n'est pas facultatif en pratique :
- * sans lui (ni `device_id`), `JobManager#createRunForJob` répond **400 `MISSING_PARAMETER`**
- * (`infrastructure_id`). La console envoyait `{}` : le bouton « Exécuter » ne pouvait qu'échouer.
- * On le résout par `useRunLauncher` (infrastructure du tenant, implicite s'il n'y en a qu'une).
+ * Body of `POST /jobs/{jobId}/runs`. `infrastructure_id` is not optional in practice:
+ * without it (or `device_id`), `JobManager#createRunForJob` answers **400 `MISSING_PARAMETER`**
+ * (`infrastructure_id`). The console sent `{}`: the "Exécuter" button could only fail.
+ * We resolve it with `useRunLauncher` (tenant infrastructure, implicit if there is only one).
  */
 export type CreateRunInput = {
   infrastructure_id: string;
   name?: string;
   parameters?: string[];
-  /** Type d'instance choisi au lancement (F4.2) : remplace celui du job pour CE run. */
+  /** Instance type chosen at launch (F4.2): replaces the job's one for THIS run. */
   instance_type?: string;
 };
 
 export const createRun = (jobId: string, input: CreateRunInput) =>
   apiFetch<ContractRun>({ url: `/jobs/${jobId}/runs`, method: 'POST', data: input, resource: 'jobrun' });
 
-/** Le curseur du contrat voyage en en-tête `X-Cursor`, pas dans le corps. */
+/** The contract cursor travels in the `X-Cursor` header, not in the body. */
 export async function getRunLogs(
   jobId: string,
   runId: string,
@@ -253,21 +253,21 @@ export async function getRunLogs(
   return { entries: data ?? [], cursor: response.headers.get('X-Cursor') ?? undefined };
 }
 
-// --- détail d'un run : événements, métriques, fichiers, annulation ----------
+// --- run detail: events, metrics, files, cancellation ----------
 
 /** `GET /jobs/{jobId}/runs/{runId}/events` (`findEventsByJobIdAndRunId`) — tableau nu d'`Event`. */
 export const listRunEvents = (jobId: string, runId: string, signal?: AbortSignal) =>
   apiFetch<ContractEvent[]>({ url: `/jobs/${jobId}/runs/${runId}/events`, method: 'GET', signal });
 
-/** `Metric` du contrat : un point `{at, value}` d'une série. */
-/** `resolution: 'hour'` : point issu du cumul horaire (au-delà de 7 jours) ; absent : relevé de 30 s. */
+/** Contract `Metric`: an `{at, value}` point of a series. */
+/** `resolution: 'hour'`: point from the hourly rollup (beyond 7 days); absent: 30 s reading. */
 export type ContractMetric = { at?: string; value?: number; resolution?: string };
 
 /**
- * `GET /jobs/{jobId}/runs/{runId}/metrics?metric=…&from=…&to=…` (`getMetricsForRun`). `metric` est
- * requis. Le backend retombe sur la dernière heure sans `from`/`to` : on passe la fenêtre du run.
- * Aujourd'hui l'adaptateur de métriques est coupé (`DisabledAdapters`) : 501 `feature_disabled`,
- * que l'onglet affiche « fonction indisponible ».
+ * `GET /jobs/{jobId}/runs/{runId}/metrics?metric=…&from=…&to=…` (`getMetricsForRun`). `metric` is
+ * required. The backend falls back to the last hour without `from`/`to`: we pass the run window.
+ * Today the metrics adapter is switched off (`DisabledAdapters`): 501 `feature_disabled`,
+ * which the tab shows as "feature unavailable".
  */
 export const getRunMetrics = (
   jobId: string,
@@ -282,11 +282,11 @@ export const getRunMetrics = (
     signal,
   });
 
-/** `GET /jobs/{jobId}/runs/{runId}/files` (`getRunFiles`) — noms des fichiers rattachés au run. */
+/** `GET /jobs/{jobId}/runs/{runId}/files` (`getRunFiles`) — names of the files attached to the run. */
 export const listRunFiles = (jobId: string, runId: string, signal?: AbortSignal) =>
   apiFetch<string[]>({ url: `/jobs/${jobId}/runs/${runId}/files`, method: 'GET', signal });
 
-/** `GET /jobs/{jobId}/runs/{runId}/files/{filename}` (`getFile`) — contenu brut. */
+/** `GET /jobs/{jobId}/runs/{runId}/files/{filename}` (`getFile`) — raw content. */
 export const getRunFile = (jobId: string, runId: string, filename: string) =>
   apiFetch<Blob>({
     url: `/jobs/${jobId}/runs/${runId}/files/${encodeURIComponent(filename)}`,
@@ -295,8 +295,8 @@ export const getRunFile = (jobId: string, runId: string, filename: string) =>
   });
 
 /**
- * `GET /jobs/{jobId}/runs/{runId}/logs/download` (`downloadLogs`) — le journal complet en texte, lu
- * côté serveur (archive du run, sinon pods) : l'écran n'en garde que les 100 000 dernières lignes.
+ * `GET /jobs/{jobId}/runs/{runId}/logs/download` (`downloadLogs`) — the full log as text, read
+ * server side (run archive, otherwise pods): the screen only keeps the last 100,000 lines.
  */
 export const downloadRunLogs = (jobId: string, runId: string) =>
   apiFetch<Blob>({
@@ -306,14 +306,14 @@ export const downloadRunLogs = (jobId: string, runId: string) =>
   });
 
 /**
- * `PATCH /jobs/{jobId}/runs/{runId}` — JSON Patch. Annuler = `replace /status` → `killed` : c'est
- * le `kill()` du legacy, et `JobManager#internalUpdateRun` nettoie alors le run (`cleanForRun`)
- * sans toucher au statut, que l'observateur d'événements fera ensuite évoluer.
+ * `PATCH /jobs/{jobId}/runs/{runId}` — JSON Patch. Cancel = `replace /status` → `killed`: this is
+ * the legacy `kill()`, and `JobManager#internalUpdateRun` then cleans up the run (`cleanForRun`)
+ * without touching the status, which the event observer will then move forward.
  */
 export const patchRun = (jobId: string, runId: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractRun>({ url: `/jobs/${jobId}/runs/${runId}`, method: 'PATCH', data: operations });
 
-// --- identité et droits -----------------------------------------------------
+// --- identity and permissions -----------------------------------------------------
 
 export type ContractUser = {
   id?: string;
@@ -323,13 +323,13 @@ export type ContractUser = {
   email?: string;
 };
 
-/** `GET /me` — principal courant, utilisé comme `principal_id` par le pattern `Can`. */
+/** `GET /me` — current principal, used as `principal_id` by the `Can` pattern. */
 export const getCurrentUser = (signal?: AbortSignal) =>
   apiFetch<ContractUser>({ url: '/me', method: 'GET', signal });
 
 /**
- * `GET /permissions` (`findPermissions`) — permissions effectives d'un principal sur une
- * ressource. Les 4 paramètres sont **requis** par le contrat.
+ * `GET /permissions` (`findPermissions`) — effective permissions of a principal on a
+ * resource. All 4 parameters are **required** by the contract.
  */
 export const listPermissions = (
   resourceType: string,
@@ -350,7 +350,7 @@ export const listPermissions = (
     signal,
   });
 
-// --- projets ----------------------------------------------------------------
+// --- projects ----------------------------------------------------------------
 
 export type CreateProjectInput = {
   name: string;
@@ -360,15 +360,15 @@ export type CreateProjectInput = {
 };
 
 /**
- * `resource: 'project'` : le backend exige `Content-Type: application/vnd.graal.systems.v1.project+json`
- * (`RequestPredicates.contentType`), sinon la route n'est pas trouvée (404). Vrai pour chaque écriture.
+ * `resource: 'project'`: the backend requires `Content-Type: application/vnd.graal.systems.v1.project+json`
+ * (`RequestPredicates.contentType`), otherwise the route is not found (404). True for every write.
  */
 export const createProject = (input: CreateProjectInput) =>
   apiFetch<ContractProject>({ url: '/projects', method: 'POST', data: input, resource: 'project' });
 
 /**
- * `PATCH /projects/{projectId}` (`updateProject`) — JSON Patch : nom, description, repère (`badge`),
- * libellés (`R2dbcProjectRepositoryAdapterImpl#updateProject` les écrit tous). Droit `/project/edit`.
+ * `PATCH /projects/{projectId}` (`updateProject`) — JSON Patch: name, description, marker (`badge`),
+ * labels (`R2dbcProjectRepositoryAdapterImpl#updateProject` writes them all). `/project/edit` permission.
  */
 export const patchProject = (projectId: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractProject>({
@@ -378,14 +378,14 @@ export const patchProject = (projectId: string, operations: JsonPatchOperation[]
   });
 
 /**
- * `DELETE /projects/{projectId}` (`deleteProjectById`) — 202 ; jobs, runs, workflows et affectations
- * du projet partent avec lui (`ProjectManager#deleteProjectById`). Droit `/project/delete` ; un projet
- * verrouillé est refusé en 400 `PROJECT_LOCKED`.
+ * `DELETE /projects/{projectId}` (`deleteProjectById`) — 202; the project's jobs, runs, workflows and
+ * assignments go with it (`ProjectManager#deleteProjectById`). `/project/delete` permission; a locked
+ * project is refused with 400 `PROJECT_LOCKED`.
  */
 export const deleteProject = (projectId: string) =>
   apiFetch<void>({ url: `/projects/${encodeURIComponent(projectId)}`, method: 'DELETE' });
 
-// --- job : détail, statistiques, édition ------------------------------------
+// --- job: detail, statistics, editing ------------------------------------
 
 export const getJob = (jobId: string, signal?: AbortSignal) =>
   apiFetch<ContractJob>({ url: `/jobs/${jobId}`, method: 'GET', signal });
@@ -393,26 +393,26 @@ export const getJob = (jobId: string, signal?: AbortSignal) =>
 export const getJobStats = (jobId: string, signal?: AbortSignal) =>
   apiFetch<ContractRunStats>({ url: `/jobs/${jobId}/stats`, method: 'GET', signal });
 
-/** `PATCH /jobs/{jobId}` — JSON Patch RFC 6902, jamais un PUT complet (règle 5 de web/CLAUDE.md). */
+/** `PATCH /jobs/{jobId}` — RFC 6902 JSON Patch, never a full PUT (rule 5 of web/CLAUDE.md). */
 export const patchJob = (jobId: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractJob>({ url: `/jobs/${jobId}`, method: 'PATCH', data: operations });
 
-// --- alertes d'un job (chantier P2 « alertes produit », 2026-10-19) ----------------------------
+// --- alerts of a job (workstream P2 "product alerts", 2026-10-19) ----------------------------
 
-/** `WebHookNotification` : `id` et `secret` sont posés par le serveur ; le secret n'est rendu qu'une fois. */
+/** `WebHookNotification`: `id` and `secret` are set by the server; the secret is returned only once. */
 export type ContractWebhookNotification = {
   type: 'webhook';
   id?: string;
   url?: string;
   method?: string;
   headers?: Record<string, string>;
-  /** Rendu UNE fois, dans la réponse de l'écriture qui a créé la notification ; jamais relu. */
+  /** Returned ONCE, in the response of the write that created the notification; never read back. */
   secret?: string;
   include_log_tail?: boolean;
 };
 export type ContractMailNotification = { type: 'mail'; to?: string; subject?: string };
 export type ContractEventHubNotification = { type: 'eventhub'; connection_string?: string; data?: string };
-/** Les autres types du contrat (`ai` : jamais implémenté, 501) ne s'éditent pas ici. */
+/** The other contract types (`ai`: never implemented, 501) are not edited here. */
 export type ContractAlertNotification =
   | ContractWebhookNotification
   | ContractMailNotification
@@ -422,7 +422,7 @@ export const NOTIFICATION_EVENTS = ['on_start', 'on_success', 'on_failure'] as c
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 export type ContractAlertNotifications = Partial<Record<NotificationEvent, ContractAlertNotification[]>>;
 
-/** `NotificationDelivery` : un envoi d'alerte, reprises comprises. */
+/** `NotificationDelivery`: an alert delivery, retries included. */
 export type ContractNotificationDelivery = {
   id?: string;
   source_kind?: 'job' | 'workflow' | string;
@@ -441,15 +441,15 @@ export type ContractNotificationDelivery = {
 };
 
 /**
- * Remplace les alertes d'un job : UNE opération JSON Patch `add /notifications` (RFC 6902 : `add`
- * remplace la valeur existante). Les webhooks déjà connus gardent leur `id` (et donc leur secret) ;
- * un nouveau reçoit un `id` et un secret, rendus dans la réponse et nulle part ailleurs. La réponse
- * n'entre jamais dans le cache : l'appelant invalide la requête du job, relue sans secret.
+ * Replaces a job's alerts: ONE JSON Patch operation `add /notifications` (RFC 6902: `add`
+ * replaces the existing value). Already known webhooks keep their `id` (and hence their secret);
+ * a new one receives an `id` and a secret, returned in the response and nowhere else. The response
+ * never enters the cache: the caller invalidates the job query, re-read without the secret.
  */
 export const setJobNotifications = (jobId: string, notifications: ContractAlertNotifications) =>
   patchJob(jobId, [{ op: 'add', path: '/notifications', value: notifications }]);
 
-/** `findJobNotificationDeliveries` — les derniers envois, du plus récent au plus ancien. */
+/** `findJobNotificationDeliveries` — the latest deliveries, newest first. */
 export const listJobNotificationDeliveries = (jobId: string, signal?: AbortSignal) =>
   apiFetch<ContractNotificationDelivery[]>({
     url: `/jobs/${jobId}/notification-deliveries`,
@@ -461,9 +461,9 @@ export const listJobNotificationDeliveries = (jobId: string, signal?: AbortSigna
 // --- workflows --------------------------------------------------------------
 
 /**
- * `CronSchedule.catch_up` (2026-10-10) : ce que le planificateur fait des échéances manquées pendant
- * qu'il était arrêté — `none` (les ignorer), `last` (rejouer la plus récente, le défaut), `all`
- * (rejouer chacune).
+ * `CronSchedule.catch_up` (2026-10-10): what the scheduler does with the due times missed while
+ * it was stopped — `none` (ignore them), `last` (replay the most recent, the default), `all`
+ * (replay each one).
  */
 export const CATCH_UP_POLICIES = ['none', 'last', 'all'] as const;
 export type CatchUpPolicy = (typeof CATCH_UP_POLICIES)[number];
@@ -472,11 +472,11 @@ export const isCatchUpPolicy = (value: unknown): value is CatchUpPolicy =>
   typeof value === 'string' && (CATCH_UP_POLICIES as readonly string[]).includes(value);
 
 /**
- * `CronSchedule` du contrat. `infrastructure_id` n'est pas facultatif en pratique : un job ou un
- * workflow planifié crée ses runs SEUL, et sans infrastructure (ni appareil) chaque échéance finit
- * en 400 `MISSING_PARAMETER`. Le formulaire de définition du job reconstruisait ce schedule en
- * `{type, cron_expression}` : il perdait `infrastructure_id` et `timezone` à chaque enregistrement
- * (corrigé le 2026-10-10, `scheduleFromValues`).
+ * Contract `CronSchedule`. `infrastructure_id` is not optional in practice: a scheduled job or
+ * workflow creates its runs ON ITS OWN, and without infrastructure (or device) every due time ends
+ * in 400 `MISSING_PARAMETER`. The job definition form rebuilt this schedule as
+ * `{type, cron_expression}`: it lost `infrastructure_id` and `timezone` on every save
+ * (fixed on 2026-10-10, `scheduleFromValues`).
  */
 export type ContractCronSchedule = {
   type: 'cron';
@@ -488,17 +488,17 @@ export type ContractCronSchedule = {
 };
 export type ContractSchedule = { type: 'once' } | ContractCronSchedule;
 
-/** La planification cron d'une ressource, ou rien (manuelle, absente). */
+/** The cron schedule of a resource, or nothing (manual, absent). */
 export const cronOf = (schedule: { type?: string } | undefined | null): ContractCronSchedule | undefined =>
   schedule?.type === 'cron' ? (schedule as ContractCronSchedule) : undefined;
 
-/** Fuseau par défaut d'une planification créée par la console (celui de l'assistant de job). */
+/** Default time zone of a schedule created by the console (that of the job wizard). */
 export const DEFAULT_TIMEZONE = 'Europe/Paris';
 
 /**
- * Valeurs plates d'un formulaire de planification → `Schedule` du contrat. Part de la planification
- * EXISTANTE (`previous`) : ce que le formulaire n'édite pas (`device_id`, `timezone`) est gardé, et le
- * JSON Patch n'émet que ce qui a changé. Une valeur vide n'efface pas l'existante.
+ * Flat values of a schedule form → contract `Schedule`. Starts from the EXISTING schedule
+ * (`previous`): what the form does not edit (`device_id`, `timezone`) is kept, and the
+ * JSON Patch only emits what changed. An empty value does not erase the existing one.
  */
 export function scheduleFromValues(
   values: {
@@ -514,11 +514,11 @@ export function scheduleFromValues(
   const before = cronOf(previous);
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
   const infrastructure = text(values.infrastructureId) || before?.infrastructure_id;
-  // Un cron existant sans fuseau le reste (le planificateur prend alors le sien) ; un cron NOUVEAU
-  // reçoit celui de l'assistant de job.
+  // An existing cron without a time zone stays so (the scheduler then takes its own); a NEW cron
+  // gets that of the job wizard.
   const timezone = text(values.timezone) || before?.timezone || (before ? undefined : DEFAULT_TIMEZONE);
-  // `last` est le défaut du contrat : on ne l'écrit sur un cron existant que s'il y figurait déjà,
-  // pour qu'un enregistrement sans changement de politique n'émette aucune opération de plus.
+  // `last` is the contract default: it is only written on an existing cron if it was already there,
+  // so that a save without a policy change emits no extra operation.
   const catchUp = isCatchUpPolicy(values.catchUp) ? values.catchUp : before?.catch_up;
   const writeCatchUp =
     catchUp !== undefined && (catchUp !== DEFAULT_CATCH_UP || !before || before.catch_up !== undefined);
@@ -533,10 +533,10 @@ export function scheduleFromValues(
 }
 
 /**
- * `Task` du contrat (union discriminée par `type`). La console la garde OUVERTE : un type ou un champ
- * qu'elle ne connaît pas est conservé tel quel à l'enregistrement (éditeur de graphe, ADR 0102).
- * `JobTask` porte `ref` (le job lancé), `ScriptTask` `script`. Depuis le 2026-10-10, chaque étape peut
- * être reprise : `retries` (0-10) nouvelles tentatives, espacées de `retry_delay_seconds` (10 par défaut).
+ * Contract `Task` (union discriminated by `type`). The console keeps it OPEN: a type or a field
+ * it does not know is kept as is on save (graph editor, ADR 0102).
+ * `JobTask` carries `ref` (the launched job), `ScriptTask` `script`. Since 2026-10-10, each step can
+ * be retried: `retries` (0-10) new attempts, spaced by `retry_delay_seconds` (10 by default).
  */
 export type ContractTask = {
   name?: string;
@@ -550,23 +550,23 @@ export type ContractTask = {
   timeout_seconds?: number;
   trigger_rule?: 'all_success' | 'all_done' | 'one_failed' | string;
   /**
-   * Expression (grammaire fermée des conditions) qui doit être vraie pour que l'étape réussisse : `http`
-   * depuis l'ADR 0102 (lit `response.*`), `job` et `script` depuis le 2026-11-05 (ajout au contrat de la
-   * console, le backend le pose en parallèle sur `JobTask` / `ScriptTask`).
+   * Expression (closed condition grammar) that must be true for the step to succeed: `http`
+   * since ADR 0102 (reads `response.*`), `job` and `script` since 2026-11-05 (added to the console
+   * contract, the backend sets it in parallel on `JobTask` / `ScriptTask`).
    */
   success_condition?: string;
-  /** ADR 0102 : éventail (gabarit qui rend un tableau JSON), `max_parallel` à la fois. */
+  /** ADR 0102: fan-out (template that renders a JSON array), `max_parallel` at a time. */
   for_each?: string;
   max_parallel?: number;
   lock?: string;
   infrastructure_id?: string;
   device_id?: string;
-  /** Où l'éditeur dessine l'étape (`TaskPosition`) ; sans effet sur l'exécution. */
+  /** Where the editor draws the step (`TaskPosition`); no effect on execution. */
   position?: { x?: number; y?: number };
   [field: string]: unknown;
 };
 
-/** `WorkflowInput` (ADR 0102) : un paramètre déclaré, vérifié et complété à chaque lancement. */
+/** `WorkflowInput` (ADR 0102): a declared parameter, checked and completed at each launch. */
 export const WORKFLOW_INPUT_TYPES = ['string', 'number', 'boolean', 'json', 'date'] as const;
 export type WorkflowInputType = (typeof WORKFLOW_INPUT_TYPES)[number];
 export type ContractWorkflowInput = {
@@ -583,18 +583,18 @@ export type ContractWorkflow = {
   name?: string;
   description?: string;
   project_id?: string;
-  /** Identité d'exécution du workflow (schéma `Workflow` du contrat). */
+  /** Execution identity of the workflow (contract `Workflow` schema). */
   identity_id?: string;
   created?: string;
   updated?: string;
   schedule?: ContractSchedule;
   tasks?: ContractTask[];
   labels?: Record<string, string>;
-  /** Paramètres déclarés (ADR 0102, 64 au plus). */
+  /** Declared parameters (ADR 0102, 64 at most). */
   inputs?: ContractWorkflowInput[];
-  /** Étapes en vol à la fois dans UN run (1-256, ADR 0102) ; absent : sans plafond. */
+  /** Steps in flight at once in ONE run (1-256, ADR 0102); absent: no cap. */
   max_parallel_tasks?: number;
-  /** Runs actifs du workflow (lot L2) ; au-delà, un lancement manuel reçoit 409. */
+  /** Active runs of the workflow (lot L2); beyond that, a manual launch receives 409. */
   max_active_runs?: number;
   [field: string]: unknown;
 };
@@ -619,13 +619,13 @@ export const createWorkflow = (projectId: string, input: ContractWorkflow) =>
     resource: 'workflow',
   });
 
-// --- coûts ------------------------------------------------------------------
+// --- costs ------------------------------------------------------------------
 
-// Les coûts (`GET /costs`) : features/admin/usage/usage-api.ts (dimensions tenant, projet, job, workflow).
+// Costs (`GET /costs`): features/admin/usage/usage-api.ts (tenant, project, job, workflow dimensions).
 
-// --- infrastructures d'exécution -------------------------------------------
+// --- execution infrastructures -------------------------------------------
 
-/** `Infrastructure` du contrat — ce que la console en lit. */
+/** Contract `Infrastructure` — what the console reads of it. */
 export type ContractInfrastructure = {
   id?: string;
   name?: string;
@@ -637,28 +637,29 @@ export type ContractInfrastructure = {
 };
 
 /**
- * `GET /infrastructures` (`findInfrastructures`) — tableau nu. Le chantier 12 en a livré une
- * **globale** (`tenant_id` vide), visible de tous les tenants : c'est elle que l'outil MCP
- * `run_job` prend par défaut, et elle que la console prend quand elle est seule.
+ * `GET /infrastructures` (`findInfrastructures`) — bare array. Workstream 12 delivered a
+ * **global** one (empty `tenant_id`), visible to all tenants: it is the one the MCP tool
+ * `run_job` takes by default, and the one the console takes when it is the only one.
  */
 export const listInfrastructures = (signal?: AbortSignal) =>
   apiFetch<ContractInfrastructure[]>({ url: '/infrastructures', method: 'GET', signal });
 
-// --- catalogues du formulaire de job ----------------------------------------
+// --- job form catalogs ----------------------------------------
 
 export type ContractInstanceType = { id?: string; family?: string; cpus?: number; memory?: string };
 export type ContractGraph = { id?: string; name?: string; type?: string; owner?: string };
 
-/** `GET /instance-types` — alimente les sélecteurs de ressources du registre de types de job. */
+/** `GET /instance-types` — feeds the resource selectors of the job type registry. */
 export const listInstanceTypes = (signal?: AbortSignal) =>
   apiFetch<ContractInstanceType[]>({ url: '/instance-types', method: 'GET', signal });
 
 const GRAPHS_PAGE_SIZE = 100;
 
 /**
- * `GET /graphs` — graphes de l'éditeur low-code, choix `definition` du type `lowcode`. TOUTES les pages
- * (`fetchAllPages`, 100 par page) : sans `size`, le serveur n'en rend que 20 (2026-10-31, le contrat déclarait 200),
- * et un graphe au-delà manquait au sélecteur.
+ * `GET /graphs` — graphs of the low-code editor, `definition` choice of the `lowcode` type. ALL pages
+ * (`fetchAllPages`, 100 per page): without `size`, the server only returns 20
+ * (2026-10-31, the contract declared 200),
+ * and a graph beyond that was missing from the selector.
  */
 export const listGraphs = (signal?: AbortSignal): Promise<NormalizedPage<ContractGraph>> =>
   fetchAllPages((page) =>
@@ -670,7 +671,7 @@ export const listGraphs = (signal?: AbortSignal): Promise<NormalizedPage<Contrac
     }),
   );
 
-// --- workflow : détail, statistiques, runs, événements -----------------------
+// --- workflow: detail, statistics, runs, events -----------------------
 
 export type ContractWorkflowRun = {
   id?: string;
@@ -687,8 +688,8 @@ export type ContractWorkflowRun = {
 };
 
 /**
- * `Event` du contrat. Le legacy (`workflow-run-details.component.ts`) discrimine les événements
- * du run lui-même de ceux d'une étape par `metadata.step` : pas de champ dédié au contrat.
+ * Contract `Event`. The legacy (`workflow-run-details.component.ts`) distinguishes the events
+ * of the run itself from those of a step by `metadata.step`: no dedicated field in the contract.
  */
 export type ContractEvent = {
   id?: string;
@@ -703,7 +704,7 @@ export type ContractEvent = {
 export const getWorkflow = (workflowId: string, signal?: AbortSignal) =>
   apiFetch<ContractWorkflow>({ url: `/workflows/${workflowId}`, method: 'GET', signal });
 
-/** `PATCH /workflows/{workflowId}` — JSON Patch RFC 6902, jamais un PUT complet. */
+/** `PATCH /workflows/{workflowId}` — RFC 6902 JSON Patch, never a full PUT. */
 export const patchWorkflow = (workflowId: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractWorkflow>({ url: `/workflows/${workflowId}`, method: 'PATCH', data: operations });
 
@@ -713,11 +714,11 @@ export const deleteWorkflow = (workflowId: string) =>
 export const getWorkflowStats = (workflowId: string, signal?: AbortSignal) =>
   apiFetch<ContractRunStats>({ url: `/workflows/${workflowId}/stats`, method: 'GET', signal });
 
-/** Tableau nu au contrat (ni `page` ni `size`) : la pagination de l'écran est en mémoire. */
+/** Bare array per the contract (neither `page` nor `size`): the screen paginates in memory. */
 export const listWorkflowRuns = (workflowId: string, signal?: AbortSignal) =>
   apiFetch<ContractWorkflowRun[]>({ url: `/workflows/${workflowId}/runs`, method: 'GET', signal });
 
-/** Même exigence que pour un job : `WorkflowManager#createRun` refuse un run sans infrastructure (400). */
+/** Same requirement as for a job: `WorkflowManager#createRun` refuses a run without infrastructure (400). */
 export const createWorkflowRun = (
   workflowId: string,
   input: { infrastructure_id: string; name?: string; parameters?: string[] },
@@ -736,7 +737,7 @@ export const getWorkflowRun = (workflowId: string, runId: string, signal?: Abort
     signal,
   });
 
-/** Arrêt d'un run : `replace /status` → `killed`, exactement le `kill()` du legacy. */
+/** Stopping a run: `replace /status` → `killed`, exactly the legacy `kill()`. */
 export const patchWorkflowRun = (workflowId: string, runId: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractWorkflowRun>({
     url: `/workflows/${workflowId}/runs/${runId}`,
@@ -754,13 +755,13 @@ export const listWorkflowRunEvents = (workflowId: string, runId: string, signal?
     signal,
   });
 
-// --- éditeur bas-code : graphes et génération de code ------------------------
+// --- low-code editor: graphs and code generation ------------------------
 
 /**
- * Le schéma `Graph` du contrat n'a **aucun champ pour les nœuds et les arêtes** : le legacy les
- * range dans `metadata.flow` (et l'aperçu dans `metadata.preview`), cf.
- * `draw/draw.service.ts#createPatchDraftJob`. On reprend la même convention, faute de mieux —
- * c'est un manque du contrat, signalé dans le rapport de portage.
+ * The contract `Graph` schema has **no field for nodes and edges**: the legacy
+ * stores them in `metadata.flow` (and the preview in `metadata.preview`), see
+ * `draw/draw.service.ts#createPatchDraftJob`. We take up the same convention, for lack of better —
+ * it is a gap in the contract, reported in the porting report.
  */
 export type ContractGraphDetail = ContractGraph & {
   description?: string;
@@ -784,15 +785,15 @@ export const deleteGraph = (graphId: string) =>
   apiFetch<void>({ url: `/graphs/${graphId}`, method: 'DELETE' });
 
 /**
- * Le bouton « Exporter » de l'acte 3 — `POST /code?download&source=etl&destination=<langage>`
- * (`downloadCode`), multipart : le DAG low-code en pièce jointe, une archive zip en retour.
+ * The "Export" button of act 3 — `POST /code?download&source=etl&destination=<langage>`
+ * (`downloadCode`), multipart: the low-code DAG as an attachment, a zip archive in return.
  *
- * Le contrat décrit aussi `POST /tasks/actions` (`applyTask`), que le legacy appelait depuis
- * `draw.component.ts`. Mesuré le 2026-09-25 : **le monolithe ne l'expose pas** (404) — cette
- * route était celle du service low-code, jointe directement par l'ancien ingress. Le chemin qui
- * existe est le module `code` → `EtlInterpreter` → low-code `/tasks/actions` : 200, zip de
- * 1 264 octets (`src/code.py` PySpark). C'est donc lui qu'on appelle. `source` vaut `etl`
- * (`EtlInterpreter.isSupported`), `destination` le langage (`LowCodeLanguages`).
+ * The contract also describes `POST /tasks/actions` (`applyTask`), which the legacy called from
+ * `draw.component.ts`. Measured on 2026-09-25: **the monolith does not expose it** (404) — that
+ * route was that of the low-code service, reached directly by the old ingress. The path that
+ * exists is the `code` module → `EtlInterpreter` → low-code `/tasks/actions`: 200, zip of
+ * 1,264 bytes (`src/code.py` PySpark). So that is the one we call. `source` is `etl`
+ * (`EtlInterpreter.isSupported`), `destination` the language (`LowCodeLanguages`).
  */
 export const exportGraphCode = (dag: unknown, language: string) => {
   const form = new FormData();
@@ -806,7 +807,7 @@ export const exportGraphCode = (dag: unknown, language: string) => {
   });
 };
 
-// --- gouvernance : rôles, affectations, audit, notifications (acte 7b) -----
+// --- governance: roles, assignments, audit, notifications (act 7b) -----
 
 export type ContractRole = {
   id?: string;
@@ -842,10 +843,10 @@ export type ContractIdentity = {
 };
 
 /**
- * Forme RÉELLE de `GET /assignments` (média type `roleprincipalassignment`, mesurée le
- * 2026-09-25) : une ligne composite `{assignment, role, principal}`, pas le `RoleAssignment`
- * plat que décrit le contrat. Le `principal` est un `User` ou une `Identity` selon
- * `assignment.principal_type` (`user` | `identity` | `group`). Écart signalé dans J3-13.
+ * REAL shape of `GET /assignments` (media type `roleprincipalassignment`, measured on
+ * 2026-09-25): a composite row `{assignment, role, principal}`, not the flat `RoleAssignment`
+ * the contract describes. The `principal` is a `User` or an `Identity` according to
+ * `assignment.principal_type` (`user` | `identity` | `group`). Gap reported in J3-13.
  */
 export type ContractAssignmentRow = {
   assignment?: ContractRoleAssignment;
@@ -853,7 +854,7 @@ export type ContractAssignmentRow = {
   principal?: (ContractUser & ContractIdentity) | null;
 };
 
-/** `AuditLog` du contrat : à ce jour, uniquement des connexions (`type: 'login'`). */
+/** Contract `AuditLog`: to date, only sign-ins (`type: 'login'`). */
 export type ContractAuditLog = {
   type?: string;
   ip?: string;
@@ -863,10 +864,10 @@ export type ContractAuditLog = {
 };
 
 /**
- * Notification telle que le backend la porte (`graal.systems.notification.Notification`) :
- * `{icon, to, subject, body, vars}`. Le schéma `Notification` du contrat décrit autre chose
- * (une configuration de canal mail/webhook) — écart signalé. Convention avec le serveur MCP :
- * `icon: 'agent'` et `vars.actor` = l'identité de l'agent (`agent-mcp`).
+ * Notification as the backend carries it (`graal.systems.notification.Notification`):
+ * `{icon, to, subject, body, vars}`. The contract `Notification` schema describes something else
+ * (a mail/webhook channel configuration) — gap reported. Convention with the MCP server:
+ * `icon: 'agent'` and `vars.actor` = the agent's identity (`agent-mcp`).
  */
 export type ContractNotification = {
   icon?: string;
@@ -882,7 +883,7 @@ export const listRoles = (signal?: AbortSignal) =>
 export const getRole = (roleId: string, signal?: AbortSignal) =>
   apiFetch<ContractRole>({ url: `/roles/${roleId}`, method: 'GET', signal });
 
-/** `GET /roles/{id}/permissions` — tableau de motifs (`/*`, `/job/*`, `/project/read`…). */
+/** `GET /roles/{id}/permissions` — array of patterns (`/*`, `/job/*`, `/project/read`…). */
 export const listRolePermissions = (roleId: string, signal?: AbortSignal) =>
   apiFetch<string[]>({ url: `/roles/${roleId}/permissions`, method: 'GET', signal });
 
@@ -894,9 +895,9 @@ export const createRole = (input: CreateRoleInput) =>
 export const deleteRole = (roleId: string) => apiFetch<void>({ url: `/roles/${roleId}`, method: 'DELETE' });
 
 /**
- * Le `principal` d'une ligne est lu en base par `RoleManager#principalOf` SANS le masquage de
- * `UserManager` (`password`) ; une Application y garde `remote_application_secret`. Caviardé ici,
- * pour toutes les lectures d'affectations (lot L4, `redact.ts`).
+ * The `principal` of a row is read from the database by `RoleManager#principalOf` WITHOUT the masking of
+ * `UserManager` (`password`); an Application keeps `remote_application_secret` in it. Redacted here,
+ * for all assignment reads (lot L4, `redact.ts`).
  */
 const withoutPrincipalSecrets = (rows: ContractAssignmentRow[] | undefined): ContractAssignmentRow[] =>
   (rows ?? []).map((row) => (row.principal ? { ...row, principal: redact(row.principal) } : row));
@@ -910,24 +911,24 @@ const assignmentsOf = (filter: { resourceType: string; resourceId: string }, sig
   }).then(withoutPrincipalSecrets);
 
 /**
- * Affectations du tenant. Sans filtre, c'est l'appel du legacy (`findRoleAssignments(null, null)`)
- * — et il est **cassé côté backend** :
+ * The tenant's assignments. Without a filter, this is the legacy call (`findRoleAssignments(null, null)`)
+ * — and it is **broken on the backend side**:
  *
  * ```
  * GET /api/v1/assignments            → 400 {"code":"UNKNOWN"}
- * journal : RoleManager : Unknown principal type client
+ * log: RoleManager : Unknown principal type client
  * GET /api/v1/assignments?resource_type=project&resource_id=<id> → 200
  * ```
  *
- * `RoleManager` ne sait résoudre que `user`, `identity` et `group` ; une seule affectation portée
- * par un **client** OAuth (il en existe une sur cette base depuis qu'un runner a été provisionné)
- * fait échouer la liste ENTIÈRE. C'est exactement la situation de l'acte 7b, où `agent-mcp`
- * portera un rôle : l'écran Affectations serait rouge le jour de la démo.
+ * `RoleManager` can only resolve `user`, `identity` and `group`; a single assignment held
+ * by an OAuth **client** (there is one in this database since a runner was provisioned)
+ * makes the WHOLE list fail. This is exactly the situation of act 7b, where `agent-mcp`
+ * will hold a role: the Assignments screen would be red on demo day.
  *
- * Repli, tant que le backend n'est pas corrigé : on interroge **par ressource** (le tenant, puis
- * chaque projet), ce qui répond 200. C'est plus de requêtes et ça ne voit pas les affectations
- * portées par un job ou un workflow — c'est dit à l'écran et dans `docs/handoff/J3-13.md`.
- * Le jour où la liste globale répond, le repli ne se déclenche plus : rien à défaire.
+ * Fallback, as long as the backend is not fixed: we query **per resource** (the tenant, then
+ * each project), which answers 200. It is more requests and it does not see the assignments
+ * held by a job or a workflow — this is said on screen and in `docs/handoff/J3-13.md`.
+ * The day the global list answers, the fallback no longer triggers: nothing to undo.
  */
 export async function listAssignments(
   filter?: { resourceType: string; resourceId: string } | undefined,
@@ -939,9 +940,9 @@ export async function listAssignments(
       withoutPrincipalSecrets,
     );
   } catch (error) {
-    // 401 : la session est à refaire, le repli n'y changerait rien. 403 (depuis la dette 13 du
-    // backend, 2026-10-02 ; c'était un 400 UNAUTHORIZED) : pas le droit sur la liste GLOBALE — le
-    // repli par ressource montre ce que l'appelant peut voir, comme avant.
+    // 401: the session must be redone, the fallback would change nothing. 403 (since backend debt 13,
+    // 2026-10-02; it was a 400 UNAUTHORIZED): no permission on the GLOBAL list — the
+    // per-resource fallback shows what the caller can see, as before.
     if (!(error instanceof ApiError) || error.status === 401) throw error;
     const tenantId = getCurrentTenant();
     const projects = await listProjects(signal);
@@ -953,8 +954,8 @@ export async function listAssignments(
         .map((id) => ({ resourceType: 'project', resourceId: id })),
     ];
     const perScope = await Promise.all(
-      // Une ressource qui échoue ne doit pas emporter les autres : le repli est déjà une
-      // situation dégradée, il ne doit pas en plus être tout-ou-rien.
+      // A failing resource must not take the others down: the fallback is already a degraded
+      // situation, it must not also be all-or-nothing.
       scopes.map((scope) => assignmentsOf(scope, signal).catch(() => [] as ContractAssignmentRow[])),
     );
     return perScope.flat();
@@ -969,7 +970,7 @@ export const createAssignment = (input: ContractRoleAssignment) =>
     resource: 'assignment',
   });
 
-/** La révocation de l'acte 7b : un `DELETE` par affectation (aucune suppression groupée au contrat). */
+/** The revocation of act 7b: one `DELETE` per assignment (no bulk deletion in the contract). */
 export const deleteAssignment = (assignmentId: string) =>
   apiFetch<void>({ url: `/assignments/${assignmentId}`, method: 'DELETE' });
 
@@ -977,30 +978,30 @@ export const listAuditLogs = (signal?: AbortSignal) =>
   apiFetch<ContractAuditLog[]>({ url: '/auditlogs', method: 'GET', signal });
 
 /**
- * `GET /identities` — le backend rend `secret` OUVERT à un administrateur (`Views.Internal`,
- * `IdentityManager#findIdentities` → `open`) : caviardé avant le cache (lot L4, `redact.ts`).
+ * `GET /identities` — the backend returns `secret` UNSEALED to an administrator (`Views.Internal`,
+ * `IdentityManager#findIdentities` → `open`): redacted before the cache (lot L4, `redact.ts`).
  */
 export const listIdentities = (signal?: AbortSignal) =>
   apiFetch<ContractIdentity[]>({ url: '/identities', method: 'GET', signal }).then(redactAll);
 
-/** `GET /notifications` — celles de l'utilisateur courant (le backend refuse un jeton machine : 401). */
+/** `GET /notifications` — those of the current user (the backend refuses a machine token: 401). */
 export const listNotifications = (signal?: AbortSignal) =>
   apiFetch<ContractNotification[]>({ url: '/notifications', method: 'GET', signal });
 
-// --- orchestration (2026-10-10) : tentatives d'étape, backfills, déclencheurs ------------------
+// --- orchestration (2026-10-10): step attempts, backfills, triggers ------------------
 
 /**
- * Les opérations de l'orchestration (`OrchestrationRestApiConfig` du backend) sont déclarées en
- * `application/json` au contrat, sans média `vnd`, et leur routeur ne pose aucun prédicat de média.
- * On nomme quand même ce média en `Accept` : c'est celui que déclare le contrat, et le mock MSW le
- * vérifie. Les écritures partent en `application/json` (aucune `resource`), les éditions en JSON Patch.
+ * The orchestration operations (backend `OrchestrationRestApiConfig`) are declared as
+ * `application/json` in the contract, without a `vnd` media type, and their router sets no media predicate.
+ * We name this media type in `Accept` anyway: it is the one the contract declares, and the MSW mock
+ * checks it. Writes are sent as `application/json` (no `resource`), edits as JSON Patch.
  */
 const PLAIN_JSON = { Accept: 'application/json' } as const;
 
 /**
- * `WorkflowRunStep` : une tentative d'une étape d'un run de workflow (une étape reprise en a plusieurs ;
- * un élément d'un `for_each` est une ligne `<étape>[i]`). Depuis l'ADR 0102 : `outputs` (ce que la
- * tentative a produit, lu par les gabarits en aval) et `progress` (où en est une étape qui attend).
+ * `WorkflowRunStep`: an attempt of a step of a workflow run (a retried step has several;
+ * an item of a `for_each` is a row `<step>[i]`). Since ADR 0102: `outputs` (what the
+ * attempt produced, read by downstream templates) and `progress` (where a waiting step stands).
  */
 export type ContractWorkflowRunStep = {
   task_name?: string;
@@ -1024,12 +1025,12 @@ export const listWorkflowRunSteps = (workflowId: string, runId: string, signal?:
     signal,
   });
 
-/** `WorkflowStepDecision` : la décision sur une étape `approval` qui attend. */
+/** `WorkflowStepDecision`: the decision on a waiting `approval` step. */
 export type ContractWorkflowStepDecision = { approved: boolean; comment?: string };
 
 /**
- * `decideWorkflowRunStep` (ADR 0102) — 200 avec la tentative décidée ; 409 `workflow_step_not_waiting`
- * quand l'étape n'attend pas de décision, 403 hors des `approvers`. Corps en `application/json`.
+ * `decideWorkflowRunStep` (ADR 0102) — 200 with the decided attempt; 409 `workflow_step_not_waiting`
+ * when the step is not waiting for a decision, 403 outside the `approvers`. Body as `application/json`.
  */
 export const decideWorkflowRunStep = (
   workflowId: string,
@@ -1044,12 +1045,12 @@ export const decideWorkflowRunStep = (
     headers: PLAIN_JSON,
   });
 
-/** `WorkflowValidation` : `valid`, les raisons du refus, et les étapes par profondeur. */
+/** `WorkflowValidation`: `valid`, the refusal reasons, and the steps by depth. */
 export type ContractWorkflowValidation = { valid?: boolean; errors?: string[]; levels?: string[][] };
 
 /**
- * `validateWorkflow` (ADR 0102) — la validation complète d'une définition, SANS écriture : toujours 200
- * quand le projet se lit. L'éditeur de graphe l'appelle (débouncé) à chaque modification.
+ * `validateWorkflow` (ADR 0102) — the full validation of a definition, WITHOUT writing: always 200
+ * when the project can be read. The graph editor calls it (debounced) on every change.
  */
 export const validateWorkflow = (projectId: string, workflow: ContractWorkflow, signal?: AbortSignal) =>
   apiFetch<ContractWorkflowValidation>({
@@ -1060,7 +1061,7 @@ export const validateWorkflow = (projectId: string, workflow: ContractWorkflow, 
     signal,
   });
 
-/** `WorkflowRevision` (ADR 0102 §6) : une définition enregistrée ; `definition` seulement à la lecture d'UNE révision. */
+/** `WorkflowRevision` (ADR 0102 §6): a saved definition; `definition` only when reading ONE revision. */
 export type ContractWorkflowRevision = {
   workflow_id?: string;
   revision?: number;
@@ -1071,7 +1072,7 @@ export type ContractWorkflowRevision = {
   definition?: ContractWorkflow;
 };
 
-/** `findWorkflowRevisions` — les plus récentes d'abord, sans leur définition ; même droit que lire le workflow. */
+/** `findWorkflowRevisions` — newest first, without their definition; same permission as reading the workflow. */
 export const listWorkflowRevisions = (workflowId: string, signal?: AbortSignal) =>
   apiFetch<ContractWorkflowRevision[]>({
     url: `/workflows/${workflowId}/revisions`,
@@ -1080,7 +1081,7 @@ export const listWorkflowRevisions = (workflowId: string, signal?: AbortSignal) 
     signal,
   });
 
-/** `findWorkflowRevision` — une révision avec sa définition (un `Workflow`). */
+/** `findWorkflowRevision` — a revision with its definition (a `Workflow`). */
 export const getWorkflowRevision = (workflowId: string, revision: number, signal?: AbortSignal) =>
   apiFetch<ContractWorkflowRevision>({
     url: `/workflows/${workflowId}/revisions/${revision}`,
@@ -1091,7 +1092,7 @@ export const getWorkflowRevision = (workflowId: string, revision: number, signal
 
 export type BackfillKind = 'job' | 'workflow';
 
-/** `Backfill` : le rejeu d'une planification cron sur un intervalle passé, un run par échéance. */
+/** `Backfill`: the replay of a cron schedule over a past interval, one run per due time. */
 export type ContractBackfill = {
   id?: string;
   kind?: BackfillKind;
@@ -1113,7 +1114,7 @@ export type ContractBackfill = {
   updated?: string;
 };
 
-/** Corps de `POST …/backfills` : `end` ne doit pas être dans le futur, `max_parallel` de 1 à 5. */
+/** Body of `POST …/backfills`: `end` must not be in the future, `max_parallel` from 1 to 5. */
 export type CreateBackfillInput = {
   start: string;
   end: string;
@@ -1123,7 +1124,7 @@ export type CreateBackfillInput = {
 
 const backfillsUrl = (kind: BackfillKind, targetId: string) => `/${kind}s/${targetId}/backfills`;
 
-/** `findJobBackfills` / `findWorkflowBackfills` — du plus récent au plus ancien. */
+/** `findJobBackfills` / `findWorkflowBackfills` — newest first. */
 export const listBackfills = (kind: BackfillKind, targetId: string, signal?: AbortSignal) =>
   apiFetch<ContractBackfill[]>({
     url: backfillsUrl(kind, targetId),
@@ -1142,8 +1143,8 @@ export const createBackfill = (kind: BackfillKind, targetId: string, input: Crea
   });
 
 /**
- * `cancelJobBackfill` / `cancelWorkflowBackfill` — 202 avec le backfill `cancelled` en corps ; le
- * client ne lit pas le corps d'un 202 (`readBody`) : l'écran relit la liste.
+ * `cancelJobBackfill` / `cancelWorkflowBackfill` — 202 with the `cancelled` backfill as body; the
+ * client does not read the body of a 202 (`readBody`): the screen re-reads the list.
  */
 export const cancelBackfill = (kind: BackfillKind, targetId: string, backfillId: string) =>
   apiFetch<ContractBackfill | undefined>({
@@ -1157,7 +1158,7 @@ export type TriggerType = (typeof TRIGGER_TYPES)[number];
 export const TRIGGER_END_STATUSES = ['complete', 'failed', 'killed'] as const;
 export type TriggerEndStatus = (typeof TRIGGER_END_STATUSES)[number];
 
-/** `Trigger` du contrat (ADR 0046). `type` est immuable ; `secret` n'est rendu qu'à la création et à la rotation. */
+/** Contract `Trigger` (ADR 0046). `type` is immutable; `secret` is only returned at creation and on rotation. */
 export type ContractTrigger = {
   id?: string;
   project_id?: string;
@@ -1174,7 +1175,7 @@ export type ContractTrigger = {
   statuses?: TriggerEndStatus[];
   prefix?: string;
   secret?: string;
-  /** webhook : l'URL PUBLIQUE à appeler (`GRAAL_TRIGGERS_PUBLIC_URL` côté API ; défaut : la console). */
+  /** webhook: the PUBLIC URL to call (`GRAAL_TRIGGERS_PUBLIC_URL` on the API side; default: the console). */
   hook_url?: string;
   owner?: string;
   created?: string;
@@ -1182,7 +1183,7 @@ export type ContractTrigger = {
   last_fired_at?: string;
 };
 
-/** `TriggerEvent` : un événement vu par un déclencheur ; il lance au plus un run. */
+/** `TriggerEvent`: an event seen by a trigger; it launches at most one run. */
 export type ContractTriggerEvent = {
   event_key?: string;
   status?: 'pending' | 'fired' | 'failed' | 'duplicate' | string;
@@ -1192,9 +1193,9 @@ export type ContractTriggerEvent = {
 };
 
 /**
- * Le secret d'un webhook ne doit jamais entrer dans le cache (règle de l'aire Accès, `redact.ts`) :
- * toute LECTURE est caviardée. La création et la rotation, elles, le rendent à l'appelant, qui le
- * garde dans l'état local d'un seul écran (`TriggerSecretReveal`).
+ * A webhook secret must never enter the cache (rule of the Access area, `redact.ts`):
+ * every READ is redacted. Creation and rotation return it to the caller, which
+ * keeps it in the local state of a single screen (`TriggerSecretReveal`).
  */
 export const listTriggers = (projectId: string, signal?: AbortSignal) =>
   apiFetch<ContractTrigger[]>({
@@ -1212,7 +1213,7 @@ export const getTrigger = (triggerId: string, signal?: AbortSignal) =>
     signal,
   }).then(redact);
 
-/** `createTrigger` — 201 ; pour un webhook, le corps porte `secret` en clair, UNE fois. */
+/** `createTrigger` — 201; for a webhook, the body carries `secret` in clear text, ONCE. */
 export const createTrigger = (projectId: string, input: ContractTrigger) =>
   apiFetch<ContractTrigger>({
     url: `/projects/${projectId}/triggers`,
@@ -1221,7 +1222,7 @@ export const createTrigger = (projectId: string, input: ContractTrigger) =>
     headers: PLAIN_JSON,
   });
 
-/** `updateTrigger` — JSON Patch : activer ou couper = `replace /enabled`. */
+/** `updateTrigger`: JSON Patch; enabling or disabling = `replace /enabled`. */
 export const patchTrigger = (triggerId: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractTrigger>({
     url: `/triggers/${triggerId}`,
@@ -1230,11 +1231,11 @@ export const patchTrigger = (triggerId: string, operations: JsonPatchOperation[]
     headers: PLAIN_JSON,
   }).then(redact);
 
-/** `deleteTriggerById` — 202 sans corps. */
+/** `deleteTriggerById` — 202 without body. */
 export const deleteTrigger = (triggerId: string) =>
   apiFetch<void>({ url: `/triggers/${triggerId}`, method: 'DELETE', headers: PLAIN_JSON });
 
-/** `findTriggerEvents` — les derniers événements, du plus récent au plus ancien. */
+/** `findTriggerEvents` — the latest events, newest first. */
 export const listTriggerEvents = (triggerId: string, signal?: AbortSignal) =>
   apiFetch<ContractTriggerEvent[]>({
     url: `/triggers/${triggerId}/events`,
@@ -1243,6 +1244,6 @@ export const listTriggerEvents = (triggerId: string, signal?: AbortSignal) =>
     signal,
   });
 
-/** `rotateTriggerSecret` — rend le déclencheur avec son NOUVEAU secret, une fois ; l'ancien ne signe plus rien. */
+/** `rotateTriggerSecret` — returns the trigger with its NEW secret, once; the old one no longer signs anything. */
 export const rotateTriggerSecret = (triggerId: string) =>
   apiFetch<ContractTrigger>({ url: `/triggers/${triggerId}/secret`, method: 'POST', headers: PLAIN_JSON });

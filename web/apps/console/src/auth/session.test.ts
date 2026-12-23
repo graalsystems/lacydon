@@ -16,7 +16,7 @@ describe('session', () => {
     localStorage.clear();
   });
 
-  it('calcule des initiales sur deux mots, accents compris', () => {
+  it('computes initials over two words, accents included', () => {
     expect(initialsOf('Camille Martin', 'x')).toBe('CM');
     expect(initialsOf('Inès Moreau', 'x')).toBe('IM');
     expect(initialsOf('éric', 'x')).toBe('É');
@@ -24,25 +24,25 @@ describe('session', () => {
     expect(initialsOf('   ', 'energie-demo')).toBe('EN');
   });
 
-  it('ne rend la connexion en cours qu’une fois', () => {
+  it('returns the sign-in in progress only once', () => {
     setPendingSignIn({ tenantId: 't', realm: 'r', returnTo: '/t/jobs' });
     expect(takePendingSignIn()).toEqual({ tenantId: 't', realm: 'r', returnTo: '/t/jobs' });
     expect(takePendingSignIn()).toBeNull();
   });
 
-  it('garde l’indice d’IdP de la connexion en cours, et lui seul', () => {
+  it('keeps the IdP hint of the sign-in in progress, and only it', () => {
     setPendingSignIn({ tenantId: 't', realm: 'r', returnTo: '/', idpHint: 'admin' });
     expect(takePendingSignIn()).toEqual({ tenantId: 't', realm: 'r', returnTo: '/', idpHint: 'admin' });
     sessionStorage.setItem('graal.auth.pending', JSON.stringify({ tenantId: 't', realm: 'r', idpHint: 42 }));
     expect(takePendingSignIn()).toEqual({ tenantId: 't', realm: 'r', returnTo: '/' });
   });
 
-  it('ignore une connexion en cours corrompue', () => {
-    sessionStorage.setItem('graal.auth.pending', '{ pas du json');
+  it('ignores a corrupted sign-in in progress', () => {
+    sessionStorage.setItem('graal.auth.pending', '{ not json');
     expect(takePendingSignIn()).toBeNull();
   });
 
-  it('mémorise puis oublie le dernier tenant', () => {
+  it('remembers then forgets the last tenant', () => {
     expect(lastTenant()).toBeNull();
     rememberTenant('energie-demo', 'energie-demo');
     expect(lastTenant()).toEqual({ tenantId: 'energie-demo', realm: 'energie-demo' });
@@ -50,25 +50,25 @@ describe('session', () => {
     expect(lastTenant()).toBeNull();
   });
 
-  it('retient l’organisation d’un onglet à l’autre et après un redémarrage (localStorage)', () => {
+  it('remembers the organization from one tab to another and after a restart (localStorage)', () => {
     rememberTenant('energie-demo', 'energie-demo');
     expect(JSON.parse(localStorage.getItem(LAST_TENANT_KEY) ?? 'null')).toEqual({
       tenantId: 'energie-demo',
       realm: 'energie-demo',
     });
-    // Un nouvel onglet, ou le navigateur redémarré : sessionStorage est vide.
+    // A new tab, or the restarted browser: sessionStorage is empty.
     sessionStorage.clear();
     expect(lastTenant()).toEqual({ tenantId: 'energie-demo', realm: 'energie-demo' });
   });
 
-  it('un onglet garde SA dernière organisation quand un autre en retient une autre', () => {
+  it('a tab keeps ITS last organization when another one remembers a different one', () => {
     rememberTenant('energie-demo', 'energie-demo');
-    // Un autre onglet se connecte à une autre organisation : seul le localStorage partagé change.
-    localStorage.setItem(LAST_TENANT_KEY, JSON.stringify({ tenantId: 'autre', realm: 'autre' }));
+    // Another tab signs in to another organization: only the shared localStorage changes.
+    localStorage.setItem(LAST_TENANT_KEY, JSON.stringify({ tenantId: 'other', realm: 'other' }));
     expect(lastTenant()).toEqual({ tenantId: 'energie-demo', realm: 'energie-demo' });
   });
 
-  it('la déconnexion oublie l’organisation partout', () => {
+  it('sign-out forgets the organization everywhere', () => {
     rememberTenant('energie-demo', 'energie-demo');
     forgetTenant();
     expect(localStorage.getItem(LAST_TENANT_KEY)).toBeNull();

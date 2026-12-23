@@ -43,36 +43,36 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le gabarit de job rend un pod que PSA {@code restricted} accepte — risque n° 1 du plan
- * ({@code docs/plan-relance.md}), confirme sur piece en montant la plateforme sur k3d.
+ * The job template renders a pod that PSA {@code restricted} accepts — risk no. 1 of the plan
+ * ({@code docs/relaunch-plan.md}), confirmed on evidence while bringing the platform up on k3d.
  *
- * <p>Deux defauts etaient cumules dans {@code job.yaml.ftl}, et chacun suffisait a faire refuser
- * le pod :</p>
+ * <p>Two defects were combined in {@code job.yaml.ftl}, and each was enough to get the pod
+ * refused:</p>
  * <ol>
- *   <li><strong>aucun {@code securityContext}</strong>, ni au niveau du pod ni au niveau des
- *       conteneurs ;</li>
- *   <li><strong>{@code serviceAccountName: ${job.id}-sa}</strong> — un ServiceAccount par job, que
- *       le Role {@code graal-scheduler} interdit justement de creer. Le job qui a tourne sur k3d
- *       etait ecrit a la main : il prouvait que le chemin existait, pas que le generateur produisait
- *       quelque chose d'acceptable.</li>
+ *   <li><strong>no {@code securityContext}</strong>, neither at pod level nor at container
+ *       level;</li>
+ *   <li><strong>{@code serviceAccountName: ${job.id}-sa}</strong> — one ServiceAccount per job, which
+ *       the {@code graal-scheduler} Role precisely forbids creating. The job that ran on k3d
+ *       was written by hand: it proved the path existed, not that the generator produced
+ *       something acceptable.</li>
  * </ol>
  *
- * <p>Le test <strong>parse</strong> le YAML rendu, il ne cherche pas des chaines : un
- * {@code securityContext} pose au mauvais niveau d'indentation passerait un {@code contains} et
- * echoue ici.</p>
+ * <p>The test <strong>parses</strong> the rendered YAML, it does not search for strings: a
+ * {@code securityContext} set at the wrong indentation level would pass a {@code contains} and
+ * fails here.</p>
  */
 class TemplateComplianceTest {
 
     private final FreemarkerRenderer renderer = new FreemarkerRenderer(Optional.empty());
 
     /**
-     * R0.3. L'init-container qui rappelle l'API avec l'identité du job tournait en {@code set -x} et
-     * {@code curl -vvv} (secret et jeton dans {@code kubectl logs}), et portait le secret client de
-     * l'identité dans ses {@code args} (lisible par {@code kubectl get pod -o yaml}). Avec le Secret du
-     * run, le secret n'apparaît NULLE PART dans le rendu : il arrive par {@code secretKeyRef}.
+     * R0.3. The init container that calls the API back with the job's identity ran with {@code set -x} and
+     * {@code curl -vvv} (secret and token in {@code kubectl logs}), and carried the identity's client secret in
+     * its {@code args} (readable with {@code kubectl get pod -o yaml}). With the run's Secret, the secret appears
+     * NOWHERE in the rendering: it arrives by {@code secretKeyRef}.
      */
     @Test
-    @DisplayName("pull-secrets-and-files : conforme, aucun secret en args/env/logs")
+    @DisplayName("pull-secrets-and-files: compliant, no secret in args/env/logs")
     void pullSecretsInitContainerCarriesNoCredential() {
         Map<String, Object> container = renderInitContainer("pull-secrets-and-files.yaml.ftl", withRunSecret(model(bashOptions())));
         assertContainerCompliant(container);
@@ -82,13 +82,13 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("low-code : conforme, aucun secret, et la définition n'est plus dans le pod")
+    @DisplayName("low-code: compliant, no secret, and the definition is no longer in the pod")
     void lowCodeInitContainerCarriesNoCredential() {
         Map<String, Object> root = withRunSecret(model(bashOptions()));
         Job job = (Job) root.get("job");
         job.getMetadata().set("lowcode", "true");
-        // Même si le modèle en portait une (il ne la porte plus, fix/lowcode-definition), le gabarit
-        // ne la lit plus : le pod envoie la référence de son run, le serveur relit le job.
+        // Even if the model carried one (it no longer does, fix/lowcode-definition), the template
+        // no longer reads it: the pod sends the reference of its run, the server rereads the job.
         job.getMetadata().set("definition", "{\"id\": \"$(id)\"}");
         job.getMetadata().set("mode", "pandas");
         Map<String, Object> container = renderInitContainer("low-code.yaml.ftl", root);
@@ -101,10 +101,10 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("run avec bibliothèque, locataire de type s3 SANS identifiants : 400 TENANT_CONFIGURATION_ERROR, pas une NPE (2026-10-03)")
+    @org.junit.jupiter.api.DisplayName("run with a library, s3 tenant WITHOUT credentials: 400 TENANT_CONFIGURATION_ERROR, not an NPE (2026-10-03)")
     void aRunWithALibraryOnATenantWithoutStorageCredentialsIsNamed() {
         Tenant tenant = new Tenant();
-        tenant.setId("sans-stockage");
+        tenant.setId("without-storage");
         graal.systems.core.Metadata metadata = new graal.systems.core.Metadata();
         metadata.any().put("libraries-blob-storage-type", "s3");
         tenant.setMetadata(metadata);
@@ -119,7 +119,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("prepare-s3 : identifiants S3 par secretKeyRef, jamais en env littéral")
+    @DisplayName("prepare-s3: S3 credentials by secretKeyRef, never as a literal env")
     void prepareS3CarriesNoLiteralCredential() {
         Map<String, Object> root = model(bashOptions());
         FileLibrary library = new FileLibrary();
@@ -141,7 +141,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("le Secret du run porte l'identité et les identifiants S3 des bibliothèques")
+    @DisplayName("the run Secret carries the identity and the S3 credentials of the libraries")
     void runCredentialsCarryIdentityAndLibrariesS3() {
         Map<String, Object> root = model(bashOptions());
         FileLibrary library = new FileLibrary();
@@ -157,7 +157,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("low-code sans identité : aucune référence à des clés absentes du Secret")
+    @DisplayName("low-code without identity: no reference to keys missing from the Secret")
     void lowCodeWithoutIdentityReferencesNoIdentityKey() {
         Map<String, Object> root = withRunSecret(model(bashOptions()));
         root.remove("identity");
@@ -169,19 +169,19 @@ class TemplateComplianceTest {
         try {
             rendered = IOUtils.toString(this.renderer.renderFromTemplate("low-code.yaml.ftl", root), StandardCharsets.UTF_8);
         } catch (Exception e) {
-            // Sans identité, le rendu de repli échoue (comportement antérieur) : ce qui compte est
-            // qu'on ne produise pas un pod bloqué sur des clés GRAAL_IDENTITY_* absentes.
+            // Without identity, the fallback rendering fails (earlier behavior): what counts is
+            // that we do not produce a pod stuck on missing GRAAL_IDENTITY_* keys.
             return;
         }
         assertThat(rendered).doesNotContain("GRAAL_IDENTITY_SECRET");
     }
 
     @Test
-    @DisplayName("options.env : une valeur utilisateur ne peut pas injecter de YAML")
+    @DisplayName("options.env: a user value cannot inject YAML")
     void envValuesCannotInjectYaml() {
         BashOptions options = bashOptions();
         options.setEnv(new HashMap<>(Map.of("EVIL",
-                "x\n              valueFrom: { secretKeyRef: { name: autre-run-credentials, key: GRAAL_IDENTITY_SECRET } }")));
+                "x\n              valueFrom: { secretKeyRef: { name: other-run-credentials, key: GRAAL_IDENTITY_SECRET } }")));
         String rendered = render(options);
         @SuppressWarnings("unchecked")
         Map<String, Object> doc = (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).load(rendered);
@@ -197,12 +197,12 @@ class TemplateComplianceTest {
 
     @SuppressWarnings("unchecked")
     @Test
-    @DisplayName("SEC-4 : le sidecar metrics lit les identifiants du stockage de métriques au Secret du run, jamais en ligne de commande")
+    @DisplayName("SEC-4: the metrics sidecar reads the metrics storage credentials from the run Secret, never on the command line")
     void metricsSidecarCarriesNoCredential() {
         Map<String, Object> container = renderInitContainer("metrics.yaml.ftl",
                 TemplateModels.run(TemplateModels.job(TemplateModels.options("bash"))));
-        // infrastructure() du modèle : utilisateur « metriques », mot de passe « changeme »
-        assertThat(String.valueOf(container)).doesNotContain("metriques").doesNotContain("changeme");
+        // the model's infrastructure(): user "metrics-user", password "changeme"
+        assertThat(String.valueOf(container)).doesNotContain("metrics-user").doesNotContain("changeme");
         assertThat(script(container)).contains("-u \"$GRAAL_METRICS_USERNAME:$GRAAL_METRICS_PASSWORD\"").doesNotContain(" -k ");
         List<Map<String, Object>> env = (List<Map<String, Object>>) container.get("env");
         assertThat(env).extracting(e -> e.get("name")).containsExactly("GRAAL_METRICS_USERNAME", "GRAAL_METRICS_PASSWORD");
@@ -225,7 +225,7 @@ class TemplateComplianceTest {
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
-        assertThat(rendered).as("rendu brut de %s", template).doesNotContain("identity-secret");
+        assertThat(rendered).as("raw rendering of %s", template).doesNotContain("identity-secret");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> containers = (List<Map<String, Object>>)
                 new Yaml(new SafeConstructor(new LoaderOptions())).load(rendered);
@@ -257,7 +257,7 @@ class TemplateComplianceTest {
     private static void assertIdentityFromSecret(Map<String, Object> container) {
         List<Map<String, Object>> env = (List<Map<String, Object>>) container.get("env");
         assertThat(env).extracting(e -> e.get("name")).contains("GRAAL_IDENTITY_ID", "GRAAL_IDENTITY_SECRET");
-        // Les autres variables (identifiants du run, URL, mode : SEC-5) ne sont pas des secrets.
+        // The other variables (run identifiers, URL, mode: SEC-5) are not secrets.
         assertThat(env).filteredOn(e -> String.valueOf(e.get("name")).startsWith("GRAAL_IDENTITY_")).allSatisfy(e -> {
             assertThat(e).doesNotContainKey("value");
             Map<String, Object> ref = (Map<String, Object>) ((Map<String, Object>) e.get("valueFrom")).get("secretKeyRef");
@@ -265,11 +265,11 @@ class TemplateComplianceTest {
         });
     }
 
-    /** Les gabarits qui créent un pod de run, et le nombre de conteneurs principaux de chacun. */
+    /** The templates that create a run pod, and the number of main containers of each. */
     static final Map<String, Integer> RUN_POD_TEMPLATES = Map.of(
             "job.yaml.ftl", 1,
-            "pod.yaml.ftl", 1, // le pod de continuous.job.deployment.yaml.ftl
-            "spark.distributed.yaml.ftl", 2, // master et workers
+            "pod.yaml.ftl", 1, // the pod of continuous.job.deployment.yaml.ftl
+            "spark.distributed.yaml.ftl", 2, // master and workers
             "yarn.container.job.yaml.ftl", 1,
             "endpoint.deployment.yaml.ftl", 1,
             "stream.deployment.yaml.ftl", 1,
@@ -277,7 +277,7 @@ class TemplateComplianceTest {
             "flink.taskmanager.deployment.yaml.ftl", 1);
 
     @Test
-    @DisplayName("F9.8 : chaque gabarit de pod de run pose OTEL_SERVICE_NAME (macro _otel-env), modèle présent ou non")
+    @DisplayName("F9.8: every run pod template sets OTEL_SERVICE_NAME (_otel-env macro), model present or not")
     void everyRunPodTemplateCarriesOtelServiceName() throws java.io.IOException {
         for (Map.Entry<String, Integer> template : RUN_POD_TEMPLATES.entrySet()) {
             String source;
@@ -286,22 +286,22 @@ class TemplateComplianceTest {
                 source = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
             assertThat(source).as(template.getKey()).contains("<#import \"_otel-env.ftl\" as otelenv>");
-            assertThat(source.split("<@otelenv\\.env ", -1).length - 1).as("appels de la macro dans %s", template.getKey())
+            assertThat(source.split("<@otelenv\\.env ", -1).length - 1).as("calls of the macro in %s", template.getKey())
                     .isEqualTo(template.getValue());
         }
         for (String excluded : List.of("dwh.deployment.yaml.ftl", "starburst.coordinator.deployment.yaml.ftl")) {
             try (java.io.InputStream in = getClass().getClassLoader().getResourceAsStream("templates/" + excluded)) {
-                assertThat(new String(in.readAllBytes(), StandardCharsets.UTF_8)).as("%s n'est pas un pod de run", excluded)
+                assertThat(new String(in.readAllBytes(), StandardCharsets.UTF_8)).as("%s is not a run pod", excluded)
                         .doesNotContain("otelenv");
             }
         }
 
-        // Rendu : sans modèle `otel` (adaptateur construit à la main), le défaut — un nom et aucun exportateur.
+        // Rendering: without an `otel` model (adapter built by hand), the default — a name and no exporter.
         String fallback = render(bashOptions());
         assertThat(fallback).contains("name: \"OTEL_SERVICE_NAME\"").contains("value: \"graal-run\"")
                 .contains("name: \"OTEL_TRACES_EXPORTER\"");
         assertCompliant(fallback);
-        // Avec le modèle de RunTelemetry : ses valeurs, TRACEPARENT compris, et une YAML toujours valide.
+        // With the RunTelemetry model: its values, TRACEPARENT included, and a still valid YAML.
         Map<String, Object> root = model(bashOptions());
         root.put("otel", RunTelemetry.env(null, null, null, "bash", List.of(), "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "http://otel.example:4318"));
         String traced = render(root);
@@ -312,7 +312,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("#448 : le parallélisme d'un run vient de son type d'instance (arrondi au-dessus), et la variable de l'utilisateur gagne")
+    @DisplayName("#448: the parallelism of a run comes from its instance type (rounded up), and the user's variable wins")
     @SuppressWarnings("unchecked")
     void cpuEnvComesFromTheInstanceType() {
         BashOptions options = bashOptions();
@@ -327,7 +327,7 @@ class TemplateComplianceTest {
         Map<String, Object> doc = (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).load(rendered);
         Map<String, Object> pod = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) doc.get("spec")).get("template")).get("spec");
         List<Map<String, Object>> env = (List<Map<String, Object>>) ((List<Map<String, Object>>) pod.get("containers")).get(0).get("env");
-        // Kubernetes garde la DERNIÈRE occurrence d'un nom : c'est elle qui compte.
+        // Kubernetes keeps the LAST occurrence of a name: that is the one that counts.
         Map<String, Object> effective = new HashMap<>();
         env.forEach(e -> effective.put((String) e.get("name"), e.get("value")));
         for (String key : List.of("GRAAL_CPUS", "PYTHON_CPU_COUNT", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "POLARS_MAX_THREADS", "PYICEBERG_MAX_WORKERS")) {
@@ -337,26 +337,26 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("connexion http épinglée (2026-10-27) : hostAliases au niveau du POD, le nom vers l'adresse déclarée, pod conforme")
+    @DisplayName("pinned http connection (2026-10-27): hostAliases at the POD level, the name to the declared address, pod compliant")
     @SuppressWarnings("unchecked")
     void pinnedConnectionRendersPodHostAliases() {
         Map<String, Object> root = model(bashOptions());
-        root.put("runHostAliases", List.of(Map.of("ip", "10.0.240.3", "host", "catalog.shared.operateur.com")));
+        root.put("runHostAliases", List.of(Map.of("ip", "10.0.240.3", "host", "catalog.shared.operator.com")));
         String rendered = render(root);
         assertCompliant(rendered);
         Map<String, Object> doc = (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).load(rendered);
         Map<String, Object> pod = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) doc.get("spec")).get("template")).get("spec");
-        assertThat(pod.get("hostAliases")).isEqualTo(List.of(Map.of("ip", "10.0.240.3", "hostnames", List.of("catalog.shared.operateur.com"))));
+        assertThat(pod.get("hostAliases")).isEqualTo(List.of(Map.of("ip", "10.0.240.3", "hostnames", List.of("catalog.shared.operator.com"))));
         assertThat(render(bashOptions())).doesNotContain("hostAliases");
     }
 
     /**
-     * Kerberos (ADR 0105 lot H1, ADR 0114 lot K1) : la keytab ne quitte jamais les deux conteneurs de la plateforme —
-     * l'init-container {@code kinit} (seul lecteur du Secret du run, secretKeyRef) et le sidecar NATIF {@code krb5-renew}
-     * (init-container {@code restartPolicy: Always}, qui renouvelle le ticket depuis elle) ; le conteneur principal ne
-     * monte que le cache du ticket et le krb5.conf, en LECTURE SEULE, et ne voit ni la clé du Secret ni le volume de la
-     * keytab. Le sidecar n'admet le conteneur principal qu'avec un TGT valide (startupProbe) ; une panne définitive de
-     * kinit (sortie 3) fait échouer le Job aussitôt (podFailurePolicy).
+     * Kerberos (ADR 0105 lot H1, ADR 0114 lot K1): the keytab never leaves the platform's two containers —
+     * the {@code kinit} init container (only reader of the run's Secret, secretKeyRef) and the NATIVE {@code krb5-renew}
+     * sidecar (init container with {@code restartPolicy: Always}, which renews the ticket from it); the main container only
+     * mounts the ticket cache and the krb5.conf, READ-ONLY, and sees neither the Secret's key nor the keytab volume.
+     * The sidecar only admits the main container with a valid TGT (startupProbe); a permanent kinit failure
+     * (exit 3) makes the Job fail at once (podFailurePolicy).
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -372,12 +372,12 @@ class TemplateComplianceTest {
         List<Map<String, Object>> inits = (List<Map<String, Object>>) pod.get("initContainers");
         Map<String, Object> kinit = inits.stream().filter(c -> "kinit".equals(c.get("name"))).findFirst().orElseThrow();
         Map<String, Object> renew = inits.stream().filter(c -> "krb5-renew".equals(c.get("name"))).findFirst().orElseThrow();
-        assertThat(inits.indexOf(renew)).as("le sidecar suit kinit").isEqualTo(inits.indexOf(kinit) + 1);
+        assertThat(inits.indexOf(renew)).as("the sidecar follows kinit").isEqualTo(inits.indexOf(kinit) + 1);
         assertThat(String.valueOf(kinit.get("env"))).contains(KerberosConnections.KEYTAB_KEY, "key-run-credentials", "value=init");
         assertThat(String.valueOf(kinit.get("command"))).contains("kinit -k -t").doesNotContain("graal-svc");
         assertThat(kinit).doesNotContainKey("restartPolicy");
 
-        // Le sidecar natif : redémarré s'il tombe, ticket valide exigé avant le conteneur principal, rootfs RO, PSA.
+        // The native sidecar: restarted if it dies, valid ticket required before the main container, RO rootfs, PSA.
         assertThat(renew.get("restartPolicy")).isEqualTo("Always");
         assertThat(String.valueOf(renew.get("env"))).contains("value=renew", "graal-svc@EXAMPLE.COM").doesNotContain(KerberosConnections.KEYTAB_KEY);
         assertThat(String.valueOf(renew.get("command"))).isEqualTo(String.valueOf(kinit.get("command")));
@@ -385,16 +385,16 @@ class TemplateComplianceTest {
         assertThat((List<String>) ((Map<String, Object>) probe.get("exec")).get("command")).containsExactly("klist", "-s", "-c", "FILE:/krb5/ccache");
         assertThat((Map<String, Object>) ((Map<String, Object>) renew.get("resources")).get("limits")).containsEntry("cpu", "100m").containsEntry("memory", "32Mi");
         for (Map<String, Object> platform : List.of(kinit, renew)) {
-            // Revue sécurité du 2026-11-22 (n° 1) : un UID à part (10002), pas celui des runs (10001) — la keytab (0400)
-            // n'est qu'à lui, même si l'isolation des systèmes de fichiers des conteneurs venait à manquer.
+            // Security review of 2026-11-22 (no. 1): a separate UID (10002), not the runs' (10001) — the keytab (0400)
+            // is its own only, even if the isolation of the containers' file systems were to fail.
             assertThat((Map<String, Object>) platform.get("securityContext")).containsEntry("readOnlyRootFilesystem", true)
                     .containsEntry("runAsUser", 10002).containsEntry("runAsNonRoot", true);
             assertThat((List<Map<String, Object>>) platform.get("volumeMounts")).extracting(m -> m.get("name"))
                     .containsExactlyInAnyOrder("krb5-volume", "krb5-keytab-volume");
         }
 
-        // Revue sécurité du 2026-11-22 (n° 2) : TOUS les conteneurs ordinaires — aucun ne voit la keytab, chaque montage du
-        // cache est en lecture seule, aucun ne tourne sous l'UID des conteneurs Kerberos ; et pas de PID partagé.
+        // Security review of 2026-11-22 (no. 2): ALL ordinary containers — none sees the keytab, every mount of the
+        // cache is read-only, none runs under the UID of the Kerberos containers; and no shared PID namespace.
         assertThat(pod).doesNotContainKey("shareProcessNamespace");
         for (Map<String, Object> c : (List<Map<String, Object>>) pod.get("containers")) {
             assertThat(String.valueOf(c.get("env"))).as(String.valueOf(c.get("name"))).doesNotContain(KerberosConnections.KEYTAB_KEY);
@@ -411,9 +411,9 @@ class TemplateComplianceTest {
         assertThat(mounts).filteredOn(m -> "krb5-volume".equals(m.get("name")))
                 .singleElement().satisfies(m -> {
                     assertThat(m.get("mountPath")).isEqualTo("/etc/graal-krb5");
-                    assertThat(m.get("readOnly")).as("le cache, en lecture seule").isEqualTo(true);
+                    assertThat(m.get("readOnly")).as("the cache, read-only").isEqualTo(true);
                 });
-        // La keytab : effacée si kinit échoue, au SIGTERM du sidecar ; jamais montée ailleurs que dans ces deux conteneurs.
+        // The keytab: erased if kinit fails, on the sidecar's SIGTERM; never mounted elsewhere than in these two containers.
         assertThat(String.valueOf(kinit.get("command"))).contains("rm -f \"$KT\"", "trap graal_krb5_stop TERM INT");
         for (Map<String, Object> init : inits) {
             if (!List.of("kinit", "krb5-renew").contains(init.get("name"))) {
@@ -425,7 +425,7 @@ class TemplateComplianceTest {
         List<Map<String, Object>> volumes = (List<Map<String, Object>>) pod.get("volumes");
         assertThat(volumes).filteredOn(v -> String.valueOf(v.get("name")).startsWith("krb5")).hasSize(2)
                 .allSatisfy(v -> assertThat(String.valueOf(v.get("emptyDir"))).contains("medium=Memory", "sizeLimit=1Mi"));
-        // Une panne définitive (kinit sort en 3) échoue le Job sans nouvel essai.
+        // A permanent failure (kinit exits with 3) fails the Job without retry.
         Map<String, Object> jobSpec = (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).<Map<String, Object>>load(rendered).get("spec");
         assertThat(String.valueOf(jobSpec.get("podFailurePolicy")))
                 .isEqualTo("{rules=[{action=FailJob, onExitCodes={containerName=kinit, operator=In, values=[3]}}]}");
@@ -433,10 +433,10 @@ class TemplateComplianceTest {
     }
 
     /**
-     * Lot K1, seconde partie (2026-11-23) : CHAQUE pod d'un run réparti qui porte un ticket — master et workers de Spark,
-     * JobManager et TaskManagers de Flink — a SA paire kinit + krb5-renew ; la keytab ne vit que dans ces deux conteneurs
-     * de la plateforme (UID 10002), chaque conteneur ordinaire monte le cache en lecture seule et reçoit KRB5CCNAME et le
-     * krb5.conf de la JVM ; les jetons de délégation d'un worker Spark vivent dans un volume en mémoire. PSA restricted.
+     * Lot K1, second part (2026-11-23): EACH pod of a distributed run that carries a ticket — Spark master and workers,
+     * Flink JobManager and TaskManagers — has ITS OWN kinit + krb5-renew pair; the keytab only lives in these two platform
+     * containers (UID 10002), each ordinary container mounts the cache read-only and receives KRB5CCNAME and the
+     * JVM's krb5.conf; a Spark worker's delegation tokens live in an in-memory volume. PSA restricted.
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -452,7 +452,7 @@ class TemplateComplianceTest {
                 assertCompliant(new Yaml().dump(object));
                 Map<String, Object> pod = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) object.get("spec")).get("template")).get("spec");
                 if (String.valueOf(((Map<String, Object>) object.get("metadata")).get("name")).endsWith("-master")) {
-                    // Revue sécurité du 2026-11-23, n° 2 : le master ne parle ni à HDFS ni au métastore — ni keytab ni cache.
+                    // Security review of 2026-11-23, no. 2: the master talks to neither HDFS nor the metastore — no keytab, no cache.
                     assertThat(pod).doesNotContainKey("initContainers");
                     assertThat(new Yaml().dump(pod)).doesNotContain("krb5").doesNotContain("KRB5").doesNotContain(KerberosConnections.KEYTAB_KEY);
                 } else {
@@ -460,7 +460,7 @@ class TemplateComplianceTest {
                 }
             }
         }
-        assertThat(pods).as("les workers").hasSize(1);
+        assertThat(pods).as("the workers").hasSize(1);
         Map<String, Object> flinkRoot = GoldenTemplatesTest.kerberos(TemplateTypes.withJobType(
                 TemplateModels.prepared(TemplateModels.job(TemplateModels.options("flink-standalone")))));
         for (String template : List.of("flink.jobmanager.deployment.yaml.ftl", "flink.taskmanager.deployment.yaml.ftl")) {
@@ -493,22 +493,22 @@ class TemplateComplianceTest {
             assertThat(volumes).filteredOn(v -> String.valueOf(v.get("name")).startsWith("krb5") || "hadoop-tokens-volume".equals(v.get("name")))
                     .isNotEmpty().allSatisfy(v -> assertThat(String.valueOf(v.get("emptyDir"))).contains("medium=Memory", "sizeLimit=1Mi"));
         }
-        // Le worker (et lui seul) écrit ses jetons de délégation HDFS avant de démarrer, et ses executors les chargent.
+        // The worker (and it alone) writes its HDFS delegation tokens before starting, and its executors load them.
         Map<String, Object> worker = ((List<Map<String, Object>>) pods.get(0).get("containers")).getFirst();
         assertThat(String.valueOf(((List<Object>) worker.get("args")).getFirst()))
-                .contains("graal-krb5-hadoop-conf", "export HADOOP_TOKEN_FILE_LOCATION=", "'hdfs://nn.equipe-data.svc.cluster.local:8020'");
+                .contains("graal-krb5-hadoop-conf", "export HADOOP_TOKEN_FILE_LOCATION=", "'hdfs://nn.team-data.svc.cluster.local:8020'");
         assertThat(String.valueOf(((List<Map<String, Object>>) pods.get(1).get("containers")).getFirst())).doesNotContain("HADOOP_TOKEN");
-        // Sans ticket : rien de Kerberos dans ces pods.
+        // Without a ticket: nothing Kerberos in these pods.
         Map<String, Object> plain = TemplateModels.prepared(TemplateModels.job(spark));
         assertThat(this.renderer.renderFromTemplateAsString("spark.distributed.yaml.ftl", plain)).doesNotContain("kinit").doesNotContain("krb5");
     }
 
     /**
-     * ADR 0114, lot K3 : la keytab d'une identité {@code cluster-secret} reste dans un Secret du namespace de
-     * l'infrastructure, que graal ne lit jamais. Le kubelet la monte — volume {@code secret} d'UNE clé, {@code optional},
-     * 0440 — en LECTURE SEULE dans l'init-container {@code kinit} SEUL ; aucune {@code secretKeyRef} du Secret du run (il
-     * n'y a pas de clé à y mettre), aucun autre conteneur ne voit ce volume ; le sidecar renouvelle depuis la copie en
-     * mémoire. Même règle dans chaque pod d'un run réparti (workers Spark, JobManager et TaskManagers Flink).
+     * ADR 0114, lot K3: the keytab of a {@code cluster-secret} identity stays in a Secret of the infrastructure's
+     * namespace, which graal never reads. The kubelet mounts it — {@code secret} volume of ONE key, {@code optional},
+     * 0440 — READ-ONLY in the {@code kinit} init container ONLY; no {@code secretKeyRef} of the run's Secret (there is
+     * no key to put there), no other container sees this volume; the sidecar renews from the in-memory copy.
+     * Same rule in each pod of a distributed run (Spark workers, Flink JobManager and TaskManagers).
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -517,7 +517,7 @@ class TemplateComplianceTest {
         String rendered = render(root);
         assertCompliant(rendered);
         List<Map<String, Object>> pods = new ArrayList<>(List.of(podSpec(rendered)));
-        // Aucune clé du Secret du run : il n'y a pas de clé à y mettre (aucune secretKeyRef Kerberos, dans aucun conteneur).
+        // No key from the run's Secret: there is no key to put there (no Kerberos secretKeyRef, in any container).
         List<Map<String, Object>> bash = new ArrayList<>((List<Map<String, Object>>) pods.getFirst().get("initContainers"));
         bash.addAll((List<Map<String, Object>>) pods.getFirst().get("containers"));
         for (Map<String, Object> c : bash) {
@@ -571,16 +571,16 @@ class TemplateComplianceTest {
             assertThat((List<Map<String, Object>>) renew.get("volumeMounts")).extracting(m -> m.get("name"))
                     .containsExactlyInAnyOrder("krb5-volume", "krb5-keytab-volume");
         }
-        // Le script : la copie 0400, l'absence NOMMÉE (sortie 3) avant tout kinit.
+        // The script: the 0400 copy, the EXPLICIT absence (exit 3) before any kinit.
         assertThat(rendered).contains("KERBEROS_KEYTAB_SECRET_NOT_FOUND", "GRAAL_KRB5_KEYTAB_SOURCE");
     }
 
     /**
-     * ADR 0114, lot K3b : des jetons de délégation HDFS fournis par le client ({@code hdfs fetchdt}) dans un Secret du
-     * namespace. Ni {@code kinit}, ni sidecar, ni {@code krb5.conf}, ni KRB5CCNAME : l'init-container {@code hadoop-tokens}
-     * de la plateforme, seul à monter le Secret, vérifie l'en-tête et pose les jetons en LECTURE SEULE dans CHAQUE pod qui
-     * parle à HDFS (driver, workers de Spark réparti, JobManager, TaskManagers) — HADOOP_TOKEN_FILE_LOCATION ; un worker
-     * Spark n'en obtient pas lui-même (aucun ticket) ; une absence échoue le Job au premier essai.
+     * ADR 0114, lot K3b: HDFS delegation tokens provided by the customer ({@code hdfs fetchdt}) in a Secret of the
+     * namespace. No {@code kinit}, sidecar, {@code krb5.conf} or KRB5CCNAME: the platform's {@code hadoop-tokens}
+     * init container, the only one to mount the Secret, checks the header and puts the tokens READ-ONLY in EACH pod that
+     * talks to HDFS (driver, distributed Spark workers, JobManager, TaskManagers) — HADOOP_TOKEN_FILE_LOCATION; a Spark
+     * worker does not obtain any itself (no ticket); an absence fails the Job on the first try.
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -602,7 +602,7 @@ class TemplateComplianceTest {
         spark.setNumberExecutors(2);
         String distributed = this.renderer.renderFromTemplateAsString("spark.distributed.yaml.ftl",
                 GoldenTemplatesTest.clusterSecret(TemplateModels.prepared(TemplateModels.job(spark)), true));
-        assertThat(distributed).as("le worker n'obtient pas de jetons : ils viennent du client")
+        assertThat(distributed).as("the worker gets no tokens: they come from the client")
                 .doesNotContain("addDelegationTokens").doesNotContain("hadoop-tokens-volume").doesNotContain("graal_cancel_hadoop_tokens");
         for (Object document : new Yaml(new SafeConstructor(new LoaderOptions())).loadAll(distributed)) {
             Map<String, Object> object = (Map<String, Object>) document;
@@ -640,8 +640,8 @@ class TemplateComplianceTest {
             List<Map<String, Object>> volumes = (List<Map<String, Object>>) pod.get("volumes");
             assertThat(volumes).filteredOn(v -> "hadoop-delegation-tokens-source".equals(v.get("name"))).singleElement().satisfies(v -> {
                 Map<String, Object> secret = (Map<String, Object>) v.get("secret");
-                assertThat(secret).containsEntry("secretName", "hdfs-jetons").containsEntry("optional", true).containsEntry("defaultMode", 288);
-                assertThat(secret.get("items")).isEqualTo(List.of(Map.of("key", "jetons.dt", "path", "tokens")));
+                assertThat(secret).containsEntry("secretName", "hdfs-tokens").containsEntry("optional", true).containsEntry("defaultMode", 288);
+                assertThat(secret.get("items")).isEqualTo(List.of(Map.of("key", "tokens.dt", "path", "tokens")));
             });
             assertThat(volumes).filteredOn(v -> "hadoop-delegation-tokens".equals(v.get("name"))).singleElement()
                     .satisfies(v -> assertThat(String.valueOf(v.get("emptyDir"))).contains("medium=Memory", "sizeLimit=1Mi"));
@@ -656,7 +656,7 @@ class TemplateComplianceTest {
         }
     }
 
-    /** K1 : un run sas kerbérisé garde ses deux règles d'échec — le programme SAS en erreur ET la panne Kerberos définitive. */
+    /** K1: a kerberized sas run keeps both its failure rules — the SAS program in error AND the permanent Kerberos failure. */
     @Test
     @SuppressWarnings("unchecked")
     void aKerberizedSasRunKeepsBothFailurePolicyRules() {
@@ -664,8 +664,8 @@ class TemplateComplianceTest {
         root.put("runCredentialsSecret", "key-run-credentials");
         root.put(KerberosConnections.MODEL, Map.of("principal", "graal-svc@EXAMPLE.COM",
                 "krb5Conf", KerberosConnections.krb5Conf("EXAMPLE.COM", List.of("kdc.example.com"))));
-        // (le modèle des golden porte un faux init-container prepare-s3 sans securityContext : la conformité PSA est
-        // vérifiée ailleurs, ici seulement les règles d'échec)
+        // (the golden model carries a fake prepare-s3 init container without securityContext: PSA compliance is
+        // checked elsewhere, here only the failure rules)
         String rendered = this.renderer.renderFromTemplateAsString("job.yaml.ftl", root);
         Map<String, Object> jobSpec = (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).<Map<String, Object>>load(rendered).get("spec");
         List<Map<String, Object>> rules = (List<Map<String, Object>>) ((Map<String, Object>) jobSpec.get("podFailurePolicy")).get("rules");
@@ -676,10 +676,10 @@ class TemplateComplianceTest {
     }
 
     /**
-     * ADR 0109 : les connexions LIÉES au job. Aucune valeur secrète (mot de passe, jeton, clé S3, DSN) n'apparaît dans le
-     * Job rendu ; chacune arrive par {@code secretKeyRef} depuis le SEUL Secret du run, sous une clé {@code binding.*} ;
-     * le certificat d'un entrepôt géré est monté en lecture seule depuis ce même Secret, ses seules clés {@code binding.*}
-     * en {@code items}. Le pod reste conforme PSA restricted.
+     * ADR 0109: the connections BOUND to the job. No secret value (password, token, S3 key, DSN) appears in the
+     * rendered Job; each arrives by {@code secretKeyRef} from the run's Secret ONLY, under a {@code binding.*} key;
+     * the certificate of a managed warehouse is mounted read-only from that same Secret, only its {@code binding.*} keys
+     * in {@code items}. The pod stays PSA restricted compliant.
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -698,10 +698,10 @@ class TemplateComplianceTest {
         lake.setType("s3");
         List<ConnectionBindings.Variable> variables = new ArrayList<>();
         variables.addAll(ConnectionBindings.databaseVariables(new graal.systems.system.ConnectionBinding("pg", "destination", "DESTINATION__POSTGRES"),
-                pg, "mot-de-passe-lie", "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"));
-        variables.addAll(ConnectionBindings.httpVariables(new graal.systems.system.ConnectionBinding("api", "source", "GRAPH"), api, "bearer", "jeton-lie"));
-        variables.addAll(ConnectionBindings.s3Variables(new graal.systems.system.ConnectionBinding("lac", "source", "LAKE"), lake, "lac-projet",
-                new LowCodeS3Credentials.Resolved("AKIA-LIEE", "cle-s3-liee", "https://s3.example")));
+                pg, "bound-password", "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"));
+        variables.addAll(ConnectionBindings.httpVariables(new graal.systems.system.ConnectionBinding("api", "source", "GRAPH"), api, "bearer", "bound-token"));
+        variables.addAll(ConnectionBindings.s3Variables(new graal.systems.system.ConnectionBinding("lac", "source", "LAKE"), lake, "lac-project",
+                new LowCodeS3Credentials.Resolved("AKIA-BOUND", "bound-s3-key", "https://s3.example")));
         ConnectionBindings.Resolved resolved = new ConnectionBindings.Resolved(variables, java.util.Set.of());
 
         Map<String, Object> root = model(bashOptions());
@@ -709,8 +709,8 @@ class TemplateComplianceTest {
         root.put(ConnectionBindings.MODEL, resolved.model());
         String rendered = render(root);
         assertCompliant(rendered);
-        assertThat(rendered).doesNotContain("mot-de-passe-lie").doesNotContain("jeton-lie").doesNotContain("cle-s3-liee")
-                .doesNotContain("AKIA-LIEE").doesNotContain("BEGIN CERTIFICATE");
+        assertThat(rendered).doesNotContain("bound-password").doesNotContain("bound-token").doesNotContain("bound-s3-key")
+                .doesNotContain("AKIA-BOUND").doesNotContain("BEGIN CERTIFICATE");
 
         Map<String, Object> pod = podSpec(rendered);
         Map<String, Object> main = ((List<Map<String, Object>>) pod.get("containers")).getFirst();
@@ -727,8 +727,8 @@ class TemplateComplianceTest {
         assertThat(env.get("DESTINATION__POSTGRES__SSLMODE")).containsEntry("value", "verify-full");
         assertThat(env.get("DESTINATION__POSTGRES__SSLROOTCERT")).containsEntry("value", "/etc/graal-connections/DESTINATION__POSTGRES__SSLROOTCERT.pem");
         assertThat(env.get("GRAPH_BASE_URL")).containsEntry("value", "https://graph.microsoft.com");
-        assertThat(env.get("LAKE_BUCKET")).containsEntry("value", "lac-projet");
-        // Toute référence à un Secret, dans tout le pod, vise le Secret du run.
+        assertThat(env.get("LAKE_BUCKET")).containsEntry("value", "lac-project");
+        // Every reference to a Secret, in the whole pod, targets the run's Secret.
         assertThat(rendered).doesNotContainPattern("secretKeyRef: \\{ name: \"(?!key-run-credentials\")");
 
         List<Map<String, Object>> mounts = (List<Map<String, Object>>) main.get("volumeMounts");
@@ -740,19 +740,19 @@ class TemplateComplianceTest {
         assertThat(secretVolume).containsEntry("secretName", "key-run-credentials").containsEntry("defaultMode", 292);
         assertThat((List<Map<String, Object>>) secretVolume.get("items")).containsExactly(
                 Map.of("key", "binding.DESTINATION__POSTGRES__SSLROOTCERT", "path", "DESTINATION__POSTGRES__SSLROOTCERT.pem"));
-        // Aucun init-container ne voit les variables d'une liaison.
+        // No init container sees the variables of a binding.
         for (Map<String, Object> init : java.util.Objects.requireNonNullElse((List<Map<String, Object>>) pod.get("initContainers"), List.<Map<String, Object>>of())) {
             assertThat(String.valueOf(init.get("env"))).as(String.valueOf(init.get("name"))).doesNotContain("binding.");
         }
-        // Sans liaison : rien de tout cela.
+        // Without a binding: nothing of all this.
         assertThat(render(bashOptions())).doesNotContain("connection-files").doesNotContain("binding.");
     }
 
     /**
-     * ADR 0112 : le jeton OAuth d'une connexion LIÉE est obtenu par l'init-container {@code connection-token} de la
-     * plateforme. Le secret client et l'assertion (clés {@code token.*} du Secret du run) ne sont lus par {@code secretKeyRef}
-     * que dans CE conteneur ; le volume des jetons est en mémoire, écrit par lui, monté EN LECTURE SEULE dans le conteneur
-     * principal ; aucune valeur n'est dans le Job rendu ; le pod reste conforme PSA restricted.
+     * ADR 0112: the OAuth token of a BOUND connection is obtained by the platform's {@code connection-token}
+     * init container. The client secret and the assertion ({@code token.*} keys of the run's Secret) are only read by
+     * {@code secretKeyRef} in THIS container; the tokens volume is in memory, written by it, mounted READ-ONLY in the main
+     * container; no value is in the rendered Job; the pod stays PSA restricted compliant.
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -765,7 +765,7 @@ class TemplateComplianceTest {
         graph.setClientId("client-graph");
         graph.setScope("https://graph.microsoft.com/.default");
         graal.systems.system.ConnectionBinding binding = new graal.systems.system.ConnectionBinding("graph", "source", "GRAPH");
-        String clientSecret = String.join("-", "secret", "client", "lie");
+        String clientSecret = String.join("-", "secret", "client", "bound");
         ConnectionBindings.Resolved resolved = new ConnectionBindings.Resolved(ConnectionBindings.oauthVariables(binding, graph, "client-graph"),
                 java.util.Set.of(), List.of(new ConnectionBindings.TokenRequest("GRAPH", "client_credentials", graph.getTokenUrl(),
                 "client-graph", graph.getScope(), clientSecret)));
@@ -794,13 +794,13 @@ class TemplateComplianceTest {
         assertThat((List<Map<String, Object>>) token.get("volumeMounts")).singleElement()
                 .satisfies(m -> assertThat(m).containsEntry("name", "connection-tokens").containsEntry("mountPath", "/graal-tokens"));
 
-        // Le conteneur principal : ni la clé token.*, ni GRAAL_OAUTH_*, le volume en lecture seule.
+        // The main container: neither the token.* key nor GRAAL_OAUTH_*, the volume read-only.
         Map<String, Object> main = ((List<Map<String, Object>>) pod.get("containers")).getFirst();
         assertThat(String.valueOf(main.get("env"))).doesNotContain("token.GRAPH").doesNotContain("GRAAL_OAUTH")
                 .contains("GRAPH_TOKEN_FILE", "/var/run/graal-connection-tokens/GRAPH_TOKEN", "GRAPH_TOKEN_URL");
         assertThat((List<Map<String, Object>>) main.get("volumeMounts")).filteredOn(m -> "connection-tokens".equals(m.get("name")))
                 .singleElement().satisfies(m -> assertThat(m).containsEntry("mountPath", "/var/run/graal-connection-tokens").containsEntry("readOnly", true));
-        // Aucun AUTRE init-container ne voit la clé.
+        // No OTHER init container sees the key.
         for (Map<String, Object> init : inits) {
             if (!"connection-token".equals(init.get("name"))) {
                 assertThat(String.valueOf(init.get("env"))).as(String.valueOf(init.get("name"))).doesNotContain("token.GRAPH");
@@ -809,16 +809,16 @@ class TemplateComplianceTest {
         }
         assertThat((List<Map<String, Object>>) pod.get("volumes")).filteredOn(v -> "connection-tokens".equals(v.get("name")))
                 .singleElement().satisfies(v -> assertThat(String.valueOf(v.get("emptyDir"))).contains("medium=Memory", "sizeLimit=1Mi"));
-        // Sans liaison OAuth : rien de tout cela.
+        // Without an OAuth binding: nothing of all this.
         assertThat(render(bashOptions())).doesNotContain("connection-token").doesNotContain("GRAAL_OAUTH");
     }
 
     /**
-     * Revue du 2026-11-05 (ADR 0112) : Kubernetes développe {@code $(NOM)} dans un {@code value} à partir des variables
-     * DÉJÀ déclarées du conteneur. Une liaison B dont la portée vaut {@code $(GRAAL_OAUTH_0_PROOF)} (et le point de jeton
-     * celui de son auteur) ne doit jamais recevoir la preuve de la liaison A : toutes les preuves sont déclarées APRÈS
-     * toutes les valeurs en clair, et chaque valeur en clair est échappée ({@code $} → {@code $$}, rendue littérale).
-     * Même règle dans le conteneur principal : les valeurs en clair des liaisons avant toute variable lue d'un Secret.
+     * Review of 2026-11-05 (ADR 0112): Kubernetes expands {@code $(NAME)} in a {@code value} from the container's
+     * ALREADY declared variables. A binding B whose scope is {@code $(GRAAL_OAUTH_0_PROOF)} (and the token endpoint
+     * that of its author) must never receive binding A's proof: all proofs are declared AFTER
+     * all clear-text values, and each clear-text value is escaped ({@code $} → {@code $$}, rendered literal).
+     * Same rule in the main container: the bindings' clear-text values before any variable read from a Secret.
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -838,10 +838,10 @@ class TemplateComplianceTest {
         List<ConnectionBindings.Variable> variables = new ArrayList<>(ConnectionBindings.oauthVariables(
                 new graal.systems.system.ConnectionBinding("a", "source", "GRAPH"), a, "client-a"));
         variables.addAll(ConnectionBindings.oauthVariables(new graal.systems.system.ConnectionBinding("b", "source", "EVIL"), b, "$(GRAPH_TOKEN_URL)"));
-        variables.add(new ConnectionBindings.Variable("PG_PASSWORD", "mot-de-passe", graal.systems.system.ConnectionBindingRules.Kind.SECRET));
+        variables.add(new ConnectionBindings.Variable("PG_PASSWORD", "password", graal.systems.system.ConnectionBindingRules.Kind.SECRET));
         ConnectionBindings.Resolved resolved = new ConnectionBindings.Resolved(variables, java.util.Set.of(), List.of(
-                new ConnectionBindings.TokenRequest("GRAPH", "client_credentials", a.getTokenUrl(), "client-a", null, "preuve-a"),
-                new ConnectionBindings.TokenRequest("EVIL", "client_credentials", b.getTokenUrl(), "client-b", hostile, "preuve-b")));
+                new ConnectionBindings.TokenRequest("GRAPH", "client_credentials", a.getTokenUrl(), "client-a", null, "proof-a"),
+                new ConnectionBindings.TokenRequest("EVIL", "client_credentials", b.getTokenUrl(), "client-b", hostile, "proof-b")));
 
         Map<String, Object> root = model(bashOptions());
         root.put("runCredentialsSecret", "key-run-credentials");
@@ -855,7 +855,7 @@ class TemplateComplianceTest {
         List<Map<String, Object>> initEnv = (List<Map<String, Object>>) init.get("env");
         int firstSecret = firstSecretRef(initEnv);
         int lastPlain = lastPlainValue(initEnv);
-        assertThat(firstSecret).as("première preuve après la dernière valeur en clair").isGreaterThan(lastPlain);
+        assertThat(firstSecret).as("first proof after the last clear-text value").isGreaterThan(lastPlain);
         assertThat(initEnv.subList(firstSecret, initEnv.size())).allSatisfy(e -> assertThat(e).containsKey("valueFrom"));
         assertThat(initEnv).filteredOn(e -> "GRAAL_OAUTH_1_SCOPE".equals(e.get("name"))).singleElement()
                 .satisfies(e -> assertThat(e).containsEntry("value", "$$(GRAAL_OAUTH_0_PROOF)"));
@@ -874,7 +874,7 @@ class TemplateComplianceTest {
                 bindingPlainLast = i;
             }
         }
-        assertThat(firstSecretRef(mainEnv)).as("valeurs en clair des liaisons avant toute variable lue d'un Secret")
+        assertThat(firstSecretRef(mainEnv)).as("clear-text values of the bindings before any variable read from a Secret")
                 .isGreaterThan(bindingPlainLast);
     }
 
@@ -898,32 +898,32 @@ class TemplateComplianceTest {
     }
 
     /**
-     * ADR 0100, lot 2 : les gabarits {@code dwh.*} du legacy (image docker.io, Ingress, aucun securityContext) sont
-     * réécrits pour le Trino dédié et Starburst ; coordinateur et workers rendent un pod que PSA restricted admet. Le
-     * détail (réseau, compte, catalogue) : {@link DedicatedSqlEngineTemplateComplianceTest}.
+     * ADR 0100, lot 2: the legacy {@code dwh.*} templates (docker.io image, Ingress, no securityContext) are
+     * rewritten for the dedicated Trino and Starburst; coordinator and workers render a pod PSA restricted admits. The
+     * details (network, account, catalog): {@link DedicatedSqlEngineTemplateComplianceTest}.
      */
-    @org.junit.jupiter.params.ParameterizedTest(name = "moteur SQL dédié {0} {1} : conforme PSA restricted")
+    @org.junit.jupiter.params.ParameterizedTest(name = "dedicated SQL engine {0} {1}: PSA restricted compliant")
     @org.junit.jupiter.params.provider.CsvSource({"trino,coordinator", "trino,worker", "starburst,coordinator", "starburst,worker"})
     void dedicatedSqlEngineIsCompliant(String engine, String role) {
         assertCompliant(this.renderer.renderFromTemplateAsString("dwh.deployment.yaml.ftl",
                 DedicatedSqlEngineTemplateComplianceTest.model(engine, role)));
     }
 
-    /** Lot KG1 : le KDC géré d'un locataire rend un pod que PSA restricted admet ; le détail : {@link ManagedKdcTemplateComplianceTest}. */
+    /** Lot KG1: a tenant's managed KDC renders a pod PSA restricted admits; details: {@link ManagedKdcTemplateComplianceTest}. */
     @Test
-    @DisplayName("KDC Kerberos géré : conforme PSA restricted")
+    @DisplayName("managed Kerberos KDC: PSA restricted compliant")
     void managedKdcIsCompliant() {
         assertCompliant(this.renderer.renderFromTemplateAsString("kdc.deployment.yaml.ftl", ManagedKdcTemplateComplianceTest.model("graal-run")));
     }
 
     @Test
-    @DisplayName("bash : tous les conteneurs sont conformes, le pod aussi")
+    @DisplayName("bash: all containers are compliant, the pod too")
     void bashJobIsCompliant() {
         assertCompliant(render(bashOptions()));
     }
 
     @Test
-    @DisplayName("python : idem")
+    @DisplayName("python: idem")
     void pythonJobIsCompliant() {
         PythonOptions options = new PythonOptions();
         options.setDockerImage("registry.example.com/graal-runtime/python:3.11");
@@ -933,7 +933,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("notebook (ADR 0042 §4) : pod conforme ; notebook et paramètres en base64, aucune valeur de l'utilisateur interprétée")
+    @DisplayName("notebook (ADR 0042 §4): pod compliant; notebook and parameters in base64, no user value interpreted")
     @SuppressWarnings("unchecked")
     void notebookJobIsCompliantAndInert() {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("notebook")));
@@ -945,18 +945,18 @@ class TemplateComplianceTest {
         String runSh = this.renderer.renderFromTemplateAsString("notebook.run.sh.yaml.ftl", root);
         Map<String, Object> configMap = new org.yaml.snakeyaml.Yaml().load(runSh);
         String script = (String) ((Map<String, Object>) configMap.get("data")).get("run.sh");
-        // Le notebook inline n'apparaît qu'encodé : son `$(id)` ne peut pas être exécuté par bash.
+        // The inline notebook only appears encoded: its `$(id)` cannot be executed by bash.
         assertThat(script).doesNotContain("l'$(id)").contains("base64 -d > /tmp/graal-notebook/input.ipynb");
-        // Une valeur de l'utilisateur entre apostrophes, l'apostrophe échappée.
-        assertThat(script).contains("export GRAAL_NB_EXPERIMENT='rapports'\\''$(id)'");
+        // A user value between apostrophes, the apostrophe escaped.
+        assertThat(script).contains("export GRAAL_NB_EXPERIMENT='reports'\\''$(id)'");
         assertThat(script).contains("export GRAAL_NB_CELL_TIMEOUT=120");
-        // Le code Python du lanceur est dans un document « ici » non interprété (<<'PY').
+        // The launcher's Python code is in a non-interpreted "here" document (<<'PY').
         assertThat(script).contains("python3 - <<'PY'");
         assertThat(script).contains("/workspace/secrets/mlflow.env");
     }
 
     @Test
-    @DisplayName("spark : idem")
+    @DisplayName("spark: idem")
     void sparkJobIsCompliant() {
         SparkOptions options = new SparkOptions();
         options.setDockerImage("registry.example.com/graal-runtime/spark-py:3.5.9");
@@ -968,7 +968,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("spark DISTRIBUÉ : le driver, le master et les workers sont PSA restricted, rootfs en lecture seule, SA sans jeton")
+    @DisplayName("DISTRIBUTED spark: driver, master and workers are PSA restricted, read-only rootfs, SA without token")
     @SuppressWarnings("unchecked")
     void sparkDistributedIsCompliant() throws Exception {
         SparkOptions options = (SparkOptions) TemplateModels.options("spark");
@@ -990,21 +990,21 @@ class TemplateComplianceTest {
                 assertThat((Map<String, Object>) container.get("securityContext")).containsEntry("readOnlyRootFilesystem", true);
             }
         }
-        assertThat(jobs).as("master et workers").isEqualTo(2);
+        assertThat(jobs).as("master and workers").isEqualTo(2);
     }
 
     /**
-     * D1, vague v1.1 : dbt, dask et ray en mode LOCAL. Chacun rend un pod PSA {@code restricted}, au
-     * rootfs en lecture seule, avec le ServiceAccount de la plateforme sans jeton, le label du run
-     * ({@code graal.systems/run-id}, ADR 0019) et aucun Secret hors celui du run (règle 9, ADR 0025).
+     * D1, wave v1.1: dbt, dask and ray in LOCAL mode. Each renders a PSA {@code restricted} pod, with a read-only
+     * rootfs, the platform's ServiceAccount without token, the run label
+     * ({@code graal.systems/run-id}, ADR 0019) and no Secret other than the run's (rule 9, ADR 0025).
      */
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0} : conforme PSA restricted, rootfs en lecture seule, SA sans jeton")
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"dbt", "dask", "ray", "sas", "sas-projet", "sas-git", "dlt", "dlt-git", "dbt-git", "dbmate", "dbmate-git"})
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}: PSA restricted compliant, read-only rootfs, SA without token")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"dbt", "dask", "ray", "sas", "sas-project", "sas-git", "dlt", "dlt-git", "dbt-git", "dbmate", "dbmate-git"})
     @SuppressWarnings("unchecked")
     void localRuntimeJobsAreCompliant(String type) {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options(type)));
-        // Le `prepare-s3` de TemplateModels est un texte factice (sans securityContext) : le vrai est
-        // construit en Java et vérifié par JavaBuiltContainersComplianceTest.
+        // TemplateModels' `prepare-s3` is dummy text (without securityContext): the real one is
+        // built in Java and checked by JavaBuiltContainersComplianceTest.
         root.remove("initContainers");
         String rendered = render(root);
         assertCompliant(rendered);
@@ -1016,7 +1016,7 @@ class TemplateComplianceTest {
         assertThat((Map<String, Object>) main.get("securityContext")).containsEntry("readOnlyRootFilesystem", true);
         assertThat((List<Map<String, Object>>) main.get("volumeMounts")).extracting(m -> m.get("mountPath"))
                 .contains("/tmp", "/workspace", "/bin/run.sh");
-        // Aucun volume de Secret, aucune référence à un Secret autre que celui du run.
+        // No Secret volume, no reference to a Secret other than the run's.
         assertThat((List<Map<String, Object>>) spec.get("volumes")).noneMatch(v -> v.containsKey("secret"));
         assertThat(rendered).doesNotContain("kubernetes-configmap").doesNotContain("imagePullSecrets")
                 .doesNotContain("-sa\n");
@@ -1030,8 +1030,8 @@ class TemplateComplianceTest {
         assertThat((Map<String, Object>) podLabels.get("labels")).containsEntry(RunNetworkPolicies.RUN_LABEL, "run-id");
     }
 
-    /** Lot L05 : KNIME en batch et Airflow (dag.test()) ; ADR 0105 H6 : hadoop-assess. Un pod, rootfs en lecture seule, SA sans jeton. */
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0} : conforme PSA restricted, rootfs en lecture seule")
+    /** Lot L05: batch KNIME and Airflow (dag.test()); ADR 0105 H6: hadoop-assess. One pod, read-only rootfs, SA without token. */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}: PSA restricted compliant, read-only rootfs")
     @org.junit.jupiter.params.provider.ValueSource(strings = {"knime", "airflow", "hadoop-assess"})
     @SuppressWarnings("unchecked")
     void knimeAndAirflowJobsAreCompliant(String type) {
@@ -1049,11 +1049,11 @@ class TemplateComplianceTest {
     }
 
     /**
-     * ADR 0048 : TensorFlow, PyTorch, XGBoost et MXNet distribués. Le Job indexé rend des pods PSA
-     * {@code restricted}, rootfs en lecture seule, SA de la plateforme sans jeton, label du run, et le
-     * Service headless est un Service ordinaire du namespace (ni NodePort, ni LoadBalancer, ni IP).
+     * ADR 0048: distributed TensorFlow, PyTorch, XGBoost and MXNet. The indexed Job renders PSA
+     * {@code restricted} pods, read-only rootfs, platform SA without token, run label, and the
+     * headless Service is an ordinary Service of the namespace (no NodePort, LoadBalancer or IP).
      */
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0} distribué : conforme PSA restricted, rootfs en lecture seule, Service headless")
+    @org.junit.jupiter.params.ParameterizedTest(name = "distributed {0}: PSA restricted compliant, read-only rootfs, headless Service")
     @org.junit.jupiter.params.provider.ValueSource(strings = {"tensorflow", "pytorch", "xgboost", "mxnet", "ray-distributed"})
     @SuppressWarnings("unchecked")
     void distributedTrainingJobsAreCompliant(String type) throws Exception {
@@ -1076,10 +1076,10 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("dette 34 (revue du 2026-10-02, 7) : un secret du DAG n'arrive au conteneur QUE par secretKeyRef du Secret du run, jamais en valeur")
+    @DisplayName("debt 34 (review of 2026-10-02, 7): a DAG secret reaches the container ONLY by secretKeyRef of the run Secret, never as a value")
     @SuppressWarnings("unchecked")
     void lowCodeSecretsArriveOnlyBySecretKeyRef() {
-        // Le modèle des golden lowcode-pandas : TemplateModels y pose lowcodeSecrets (le NOM seulement).
+        // The lowcode-pandas golden model: TemplateModels sets lowcodeSecrets there (the NAME only).
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("lowcode-pandas")));
         root.remove("initContainers");
         String rendered = render(root);
@@ -1094,13 +1094,13 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("low-code polars et duckdb (2026-10-27) : image polars-duckdb, PSA restricted, init low-code, clés S3 par secretKeyRef")
+    @DisplayName("low-code polars and duckdb (2026-10-27): polars-duckdb image, PSA restricted, low-code init, S3 keys by secretKeyRef")
     @SuppressWarnings("unchecked")
     void lowCodePolarsAndDuckdbRunsAreCompliant() {
         for (String mode : List.of("polars", "duckdb")) {
             Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("lowcode-" + mode)));
-            // Le `prepare-s3` de TemplateModels est un texte factice (sans securityContext) : le vrai est
-            // construit en Java et vérifié par JavaBuiltContainersComplianceTest.
+            // TemplateModels' `prepare-s3` is dummy text (without securityContext): the real one is
+            // built in Java and checked by JavaBuiltContainersComplianceTest.
             root.remove("initContainers");
             String rendered = render(root);
             assertCompliant(rendered);
@@ -1118,14 +1118,14 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("ray : /dev/shm est un volume en mémoire borné à son magasin d'objets")
+    @DisplayName("ray: /dev/shm is an in-memory volume bounded to its object store")
     @SuppressWarnings("unchecked")
     void rayHasABoundedMemoryShm() {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("ray")));
         Map<String, Object> spec = podSpec(render(root));
         Map<String, Object> shm = ((List<Map<String, Object>>) spec.get("volumes")).stream()
                 .filter(v -> "dshm".equals(v.get("name"))).findFirst().orElseThrow();
-        // 8 Gio dans le modèle : magasin = 30 % (2457 Mio), volume = magasin + 64 Mio.
+        // 8 GiB in the model: store = 30 % (2457 MiB), volume = store + 64 MiB.
         assertThat((Map<String, Object>) shm.get("emptyDir")).containsEntry("medium", "Memory").containsEntry("sizeLimit", "2521Mi");
         Map<String, Object> main = ((List<Map<String, Object>>) spec.get("containers")).get(0);
         assertThat((List<Map<String, Object>>) main.get("volumeMounts")).anySatisfy(m -> {
@@ -1135,26 +1135,26 @@ class TemplateComplianceTest {
     }
 
     /**
-     * Un job <strong>low-code</strong> n'atteint jamais ce gabarit sous cette forme :
-     * {@code KubernetesJobSchedulerAdapter} traduit d'abord ses {@code LowCodeOptions} en
-     * {@code SparkOptions} ou {@code PythonOptions} selon le {@code mode}. Les deux cas sont donc
-     * deja couverts ci-dessus ; ce qui lui est propre, c'est l'init-container
-     * {@code low-code.yaml.ftl}, qui porte maintenant son {@code securityContext} et que
-     * {@link #lowCodeInitContainerIsCompliant()} verifie.
+     * A <strong>low-code</strong> job never reaches this template in this form:
+     * {@code KubernetesJobSchedulerAdapter} first translates its {@code LowCodeOptions} into
+     * {@code SparkOptions} or {@code PythonOptions} according to the {@code mode}. Both cases are therefore
+     * already covered above; what is specific to it is the {@code low-code.yaml.ftl} init container,
+     * which now carries its {@code securityContext} and which
+     * {@link #lowCodeInitContainerIsCompliant()} checks.
      */
     @Test
-    @DisplayName("low-code : le DAG n'est jamais affiché dans les journaux, et aucun chmod que BusyBox refuse")
+    @DisplayName("low-code: the DAG is never printed in the logs, and no chmod that BusyBox refuses")
     void lowCodeScriptNeitherPrintsTheDefinitionNorChmods() {
         for (String mode : List.of("pandas", "pyspark", "beam", "flink")) {
             Map<String, Object> root = withRunSecret(model(bashOptions()));
             Job job = (Job) root.get("job");
             job.getMetadata().set("lowcode", "true");
-            job.getMetadata().set("definition", "{\"access_key\": \"SONDE-CLE\"}");
+            job.getMetadata().set("definition", "{\"access_key\": \"PROBE-KEY\"}");
             job.getMetadata().set("mode", mode);
             String script = script(renderInitContainer("low-code.yaml.ftl", root));
-            // Mesure du 2026-09-30 sur dev : `cat definition.json` recopiait le DAG (et ses cles S3
-            // litterales) dans les journaux du pod ; `chmod 755 --recursive` faisait echouer TOUT run
-            // low-code avec l'image lowcode (BusyBox : « unrecognized option: recursive »).
+            // Measurement of 2026-09-30 on dev: `cat definition.json` copied the DAG (and its literal S3 keys)
+            // into the pod's logs; `chmod 755 --recursive` made EVERY low-code run fail
+            // with the lowcode image (BusyBox: "unrecognized option: recursive").
             assertThat(script).as(mode)
                     .doesNotContain("cat definition")
                     .doesNotContain("--recursive")
@@ -1163,10 +1163,10 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("l'init-container low-code porte aussi son securityContext")
+    @DisplayName("the low-code init-container also carries its securityContext")
     void lowCodeInitContainerIsCompliant() {
         Map<String, Object> root = model(bashOptions());
-        // Le gabarit ne rend l'init-container que si le job porte une definition low-code.
+        // The template only renders the init container if the job carries a low-code definition.
         Job job = (Job) root.get("job");
         job.getMetadata().set("lowcode", "true");
         job.getMetadata().set("definition", "{}");
@@ -1188,7 +1188,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("le pod n'emprunte plus un ServiceAccount par job, et ne monte aucun jeton d'API")
+    @DisplayName("the pod no longer borrows a per-job ServiceAccount, and mounts no API token")
     void thePodUsesThePlatformServiceAccount() {
         Map<String, Object> spec = podSpec(render(bashOptions()));
 
@@ -1198,14 +1198,14 @@ class TemplateComplianceTest {
     }
 
     /**
-     * 2026-11-25 (revue de #928) : le pod d'un job docker CONTINU ({@code pod.yaml.ftl}, inclus par
-     * {@code continuous.job.deployment.yaml.ftl}) gardait {@code serviceAccountName: ${job.id}-sa} sans
-     * {@code automountServiceAccountToken: false}. Garde sur TOUS les gabarits de pods de run : dans la source (chaque
-     * gabarit de {@link #RUN_POD_TEMPLATES}, plus ceux d'un run hors de cette liste), et dans chaque spec de pod des
-     * goldens — que {@code GoldenTemplatesTest} tient égaux au rendu.
+     * 2026-11-25 (review of #928): the pod of a CONTINUOUS docker job ({@code pod.yaml.ftl}, included by
+     * {@code continuous.job.deployment.yaml.ftl}) kept {@code serviceAccountName: ${job.id}-sa} without
+     * {@code automountServiceAccountToken: false}. Guard on ALL run pod templates: in the source (each
+     * template of {@link #RUN_POD_TEMPLATES}, plus those of a run outside this list), and in each pod spec of the
+     * golden files — which {@code GoldenTemplatesTest} holds equal to the rendering.
      */
     @Test
-    @DisplayName("tous les gabarits de pods de run : compte de la plateforme, automountServiceAccountToken: false, jamais <job>-sa")
+    @DisplayName("all run pod templates: platform account, automountServiceAccountToken: false, never <job>-sa")
     void everyRunPodTemplateMountsNoServiceAccountToken() throws Exception {
         List<String> templates = new ArrayList<>(RUN_POD_TEMPLATES.keySet());
         templates.add("runtime-build.yaml.ftl");
@@ -1234,13 +1234,13 @@ class TemplateComplianceTest {
             }
             String name = golden.relativize(file).toString();
             for (Map<String, Object> spec : specs) {
-                assertThat(spec).as("spec de pod de %s", name).containsEntry("automountServiceAccountToken", false);
-                assertThat(String.valueOf(spec.get("serviceAccountName"))).as("compte de %s", name).isEqualTo("graal-runner");
+                assertThat(spec).as("pod spec of %s", name).containsEntry("automountServiceAccountToken", false);
+                assertThat(String.valueOf(spec.get("serviceAccountName"))).as("account of %s", name).isEqualTo("graal-runner");
             }
             podSpecs.merge(file.getParent().getFileName().toString(), specs.size(), Integer::sum);
         }
-        // Les goldens couvrent bien des pods de run, le chemin continu compris (sinon la boucle ne vérifierait rien).
-        assertThat(podSpecs).as("specs de pod par gabarit dans les goldens")
+        // The golden files do cover run pods, the continuous path included (otherwise the loop would check nothing).
+        assertThat(podSpecs).as("pod specs per template in the goldens")
                 .hasEntrySatisfying("continuous.job.deployment.yaml", n -> assertThat(n).isPositive())
                 .hasEntrySatisfying("job.yaml", n -> assertThat(n).isPositive())
                 .hasEntrySatisfying("spark.distributed.yaml", n -> assertThat(n).isPositive())
@@ -1249,18 +1249,18 @@ class TemplateComplianceTest {
     }
 
     /**
-     * 2026-11-25 (défaut trouvé par #931) : le pod d'un job docker CONTINU ({@code pod.yaml.ftl}) était refusé par PSA
-     * restricted (conteneur {@code <clé>-driver} sans securityContext, aucun runAsNonRoot), et gardait l'init-container
-     * {@code kubeconfig} et le sidecar {@code reaper}, qui lisaient le jeton du compte de service — plus monté (#931).
-     * Aligné sur la branche docker de {@code job.yaml.ftl}. Rendu par le modèle de production ({@link TemplateModels}).
+     * 2026-11-25 (defect found by #931): the pod of a CONTINUOUS docker job ({@code pod.yaml.ftl}) was refused by PSA
+     * restricted (container {@code <key>-driver} without securityContext, no runAsNonRoot), and kept the {@code kubeconfig}
+     * init container and the {@code reaper} sidecar, which read the service account token — no longer mounted (#931).
+     * Aligned with the docker branch of {@code job.yaml.ftl}. Rendered by the production model ({@link TemplateModels}).
      */
     @SuppressWarnings("unchecked")
     @Test
-    @DisplayName("job docker continu : pod PSA restricted, UID imposé, ni kubeconfig ni reaper ni jeton, Deployment sans champs de Job")
+    @DisplayName("continuous docker job: PSA restricted pod, enforced UID, no kubeconfig, reaper or token, Deployment without Job fields")
     void theContinuousDockerPodIsCompliant() {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.continuous(TemplateModels.options("docker")));
-        // Les init-containers des bibliothèques tels que getInitContainers les rend (securityContext restreint) : le
-        // modèle commun en porte un écrit à la main, sans. Ils doivent arriver DANS la liste, au bon niveau.
+        // The library init containers as getInitContainers renders them (restricted securityContext): the
+        // shared model carries a hand-written one, without. They must arrive IN the list, at the right level.
         root.put("initContainers", """
                 - name: prepare-s3
                   image: registry.example.com/graal-runtime/toolbox:1
@@ -1278,19 +1278,19 @@ class TemplateComplianceTest {
         Map<String, Object> deployment = (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).load(rendered);
         assertThat(deployment).containsEntry("kind", "Deployment");
         Map<String, Object> deploymentSpec = (Map<String, Object>) deployment.get("spec");
-        assertThat(deploymentSpec).as("champs d'un Job, ignorés par un Deployment")
+        assertThat(deploymentSpec).as("fields of a Job, ignored by a Deployment")
                 .doesNotContainKeys("backoffLimit", "activeDeadlineSeconds", "ttlSecondsAfterFinished")
                 .containsEntry("replicas", 1);
         Map<String, Object> template = (Map<String, Object>) deploymentSpec.get("template");
         assertThat((Map<String, Object>) ((Map<String, Object>) template.get("metadata")).get("labels"))
-                .as("le sélecteur du Deployment désigne son pod")
+                .as("the Deployment selector designates its pod")
                 .containsAllEntriesOf((Map<String, Object>) ((Map<String, Object>) deploymentSpec.get("selector")).get("matchLabels"))
                 .containsEntry("pod_type", "main").containsEntry("graal.systems/run-id", "run-id");
 
         Map<String, Object> spec = podSpec(rendered);
         assertThat(spec).containsEntry("serviceAccountName", "graal-runner").containsEntry("automountServiceAccountToken", false)
                 .containsEntry("restartPolicy", "Always");
-        assertThat((Map<String, Object>) spec.get("securityContext")).as("l'image du projet : UID imposé, comme un job docker ponctuel")
+        assertThat((Map<String, Object>) spec.get("securityContext")).as("the project image: enforced UID, like a one-off docker job")
                 .containsEntry("runAsNonRoot", true).containsEntry("runAsUser", 10001).containsEntry("runAsGroup", 10001);
         List<Map<String, Object>> containers = new ArrayList<>();
         containers.addAll(java.util.Objects.requireNonNullElse((List<Map<String, Object>>) spec.get("initContainers"), List.of()));
@@ -1304,9 +1304,10 @@ class TemplateComplianceTest {
                 .doesNotContain("SERVICE_ACCOUNT_NAME").doesNotContain("-sa\"").doesNotContain("bitnami/kubectl");
 
         Map<String, Object> driver = ((List<Map<String, Object>>) spec.get("containers")).getFirst();
-        // L'image du RuntimeImageResolver (allowlists vérifiées), comme job.yaml.ftl — plus `job.options.image` lu à côté.
+        // The image from RuntimeImageResolver (allowlists checked), like job.yaml.ftl — no more `job.options.image` read aside.
         assertThat(driver.get("image")).isEqualTo(root.get("image"));
-        // Le programme : `command` précédé des secrets du job, par /bin/sh (comme job.yaml.ftl), et les paramètres en arguments.
+        // The program: `command` preceded by the job's secrets, through /bin/sh (like job.yaml.ftl), and the parameters
+        // as arguments.
         List<String> command = (List<String>) driver.get("command");
         assertThat(command).hasSize(4);
         assertThat(command.subList(0, 2)).containsExactly("/bin/sh", "-c");
@@ -1315,7 +1316,7 @@ class TemplateComplianceTest {
         assertThat(driver).doesNotContainKey("hostAliases");
         assertThat((List<Map<String, Object>>) driver.get("ports")).singleElement().satisfies(p -> assertThat(p).containsEntry("containerPort", 8080));
 
-        // Sans identité : aucun init-container qui attendrait des clés absentes du Secret du run.
+        // Without identity: no init container that would expect keys missing from the run's Secret.
         Map<String, Object> anonymous = TemplateModels.prepared(TemplateModels.continuous(TemplateModels.options("docker")));
         anonymous.remove("identity");
         anonymous.remove("initContainers");
@@ -1324,7 +1325,7 @@ class TemplateComplianceTest {
         assertThat(podSpec(withoutIdentity).get("initContainers")).isNull();
     }
 
-    /** Les specs de pod d'un document : toute table qui porte {@code containers}. */
+    /** The pod specs of a document: every table that carries {@code containers}. */
     @SuppressWarnings("unchecked")
     private static void collectPodSpecs(Object node, List<Map<String, Object>> specs) {
         if (node instanceof Map<?, ?> map) {
@@ -1338,29 +1339,29 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("le ServiceAccount de la plateforme reste surchargeable par le modele")
+    @DisplayName("the platform ServiceAccount can still be overridden by the model")
     void theServiceAccountIsOverridable() {
         Map<String, Object> root = model(bashOptions());
-        root.put("runnerServiceAccount", "graal-runner-autre");
+        root.put("runnerServiceAccount", "graal-runner-other");
 
-        assertThat(podSpec(render(root)).get("serviceAccountName")).isEqualTo("graal-runner-autre");
+        assertThat(podSpec(render(root)).get("serviceAccountName")).isEqualTo("graal-runner-other");
     }
 
     @Test
-    @DisplayName("le pod ne réclame plus de pull secret : les images de runtime sont publiques")
+    @DisplayName("the pod no longer requires a pull secret: the runtime images are public")
     void thePodAsksForNoPullSecret() {
         Map<String, Object> spec = podSpec(render(bashOptions()));
 
-        // Le Secret `<jobId>-s` était créé par job DANS le namespace d'exécution. Or `graal-run`
-        // ne doit recevoir aucun Secret : c'est la décision qui protège du code utilisateur qui
-        // irait lire les clés. Les images vivent dans le projet Harbor PUBLIC `graal-runtime`.
+        // The `<jobId>-s` Secret was created per job IN the run namespace. Yet `graal-run`
+        // must receive no Secret: that is the decision that protects against user code that
+        // would go and read the keys. The images live in the PUBLIC Harbor project `graal-runtime`.
         assertThat(spec).doesNotContainKey("imagePullSecrets");
-        // Et le compte de service n'est plus celui, fabriqué par job, auquel ce Secret était attaché.
+        // And the service account is no longer the one, made per job, to which that Secret was attached.
         assertThat(String.valueOf(spec.get("serviceAccountName"))).isEqualTo("graal-runner");
     }
 
     @Test
-    @DisplayName("une installation qui tire d'un registre privé peut toujours poser son pull secret")
+    @DisplayName("an installation pulling from a private registry can still set its pull secret")
     void aPrivateRegistryCanStillBeUsed() {
         Map<String, Object> root = model(bashOptions());
         root.put("runnerImagePullSecret", "graal-pull-harbor");
@@ -1371,36 +1372,36 @@ class TemplateComplianceTest {
         assertThat(secrets).extracting(entry -> entry.get("name")).containsExactly("graal-pull-harbor");
     }
 
-    // --- la NetworkPolicy du run (ADR 0019) ----------------------------------------------------
+    // --- the run's NetworkPolicy (ADR 0019) ----------------------------------------------------
 
     @Test
-    @DisplayName("le pod du run porte graal.systems/run-id, et un label utilisateur ne peut pas le remplacer")
+    @DisplayName("the run pod carries graal.systems/run-id, and a user label cannot replace it")
     @SuppressWarnings("unchecked")
     void thePodCarriesItsRunLabelAndTheUserCannotForgeIt() {
         Map<String, Object> root = model(bashOptions());
         Map<String, String> labels = new HashMap<>();
-        labels.put(RunNetworkPolicies.RUN_LABEL, "run-d-un-autre-locataire");
-        labels.put("equipe", "data");
+        labels.put(RunNetworkPolicies.RUN_LABEL, "run-of-another-tenant");
+        labels.put("team", "data");
         ((Job) root.get("job")).getMetadata().set("labels", labels);
-        ((JobRun) root.get("run")).getMetadata().set("labels", Map.of(RunNetworkPolicies.RUN_LABEL, "run-d-un-autre-locataire"));
+        ((JobRun) root.get("run")).getMetadata().set("labels", Map.of(RunNetworkPolicies.RUN_LABEL, "run-of-another-tenant"));
 
         String rendered = render(root);
         Map<String, Object> document = (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).load(rendered);
         Map<String, Object> podLabels = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>)
                 ((Map<String, Object>) document.get("spec")).get("template")).get("metadata")).get("labels");
 
-        assertThat(podLabels).containsEntry(RunNetworkPolicies.RUN_LABEL, "run-id").containsEntry("equipe", "data");
-        // Une clé YAML en double serait résolue par l'analyseur, pas par nous : il n'y en a aucune.
-        assertThat(rendered).doesNotContain("run-d-un-autre-locataire");
+        assertThat(podLabels).containsEntry(RunNetworkPolicies.RUN_LABEL, "run-id").containsEntry("team", "data");
+        // A duplicate YAML key would be resolved by the parser, not by us: there is none.
+        assertThat(rendered).doesNotContain("run-of-another-tenant");
     }
 
     @Test
-    @DisplayName("L1 / PR infra : le pod porte tenant + job_id + run-id, cite SEUL <run-key>-pull (calcul Kyverno), la CNP a la forme exacte de la policy")
+    @DisplayName("L1 / infra PR: the pod carries tenant + job_id + run-id, cites ONLY <run-key>-pull (computed by Kyverno), the CNP has the exact shape of the policy")
     @SuppressWarnings("unchecked")
     void podAndCiliumPolicyMatchTheKyvernoPolicies() throws Exception {
         Map<String, Object> root = model(bashOptions());
         String runKey = graal.systems.core.Utils.sig40(((Job) root.get("job")).getId(), ((JobRun) root.get("run")).getId());
-        // Formule de policy-graal-run-pull-secret.yaml : sha256(replace(join('', ['job', jobId, runId]), '-', '')) tronqué à 40.
+        // Formula of policy-graal-run-pull-secret.yaml: sha256(replace(join('', ['job', jobId, runId]), '-', '')) truncated to 40.
         String jobId = ((Job) root.get("job")).getId();
         String runId = ((JobRun) root.get("run")).getId();
         String kyvernoKey = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
@@ -1418,7 +1419,7 @@ class TemplateComplianceTest {
         assertThat(((List<Map<String, Object>>) podSpec.get("imagePullSecrets"))).extracting(m -> m.get("name")).containsExactly(kyvernoKey + "-pull");
 
         Map<String, Object> cnpModel = new HashMap<>(root);
-        cnpModel.put(RunNetworkPolicies.EXTRA_FQDNS, List.of("api.exemple.fr"));
+        cnpModel.put(RunNetworkPolicies.EXTRA_FQDNS, List.of("api.example.fr"));
         Map<String, Object> cnp = (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).load(
                 IOUtils.toString(this.renderer.renderFromTemplate("cilium-network-policy-run.yaml.ftl", withCnp(cnpModel)), StandardCharsets.UTF_8));
         Map<String, Object> spec = (Map<String, Object>) cnp.get("spec");
@@ -1438,7 +1439,7 @@ class TemplateComplianceTest {
         assertThat(dnsPorts.keySet()).isSubsetOf("ports", "rules");
         assertThat(((List<Map<String, Object>>) dnsPorts.get("ports"))).allSatisfy(p -> assertThat(p.get("port")).isEqualTo("53"));
         Map<String, Object> fqdn = egress.get(1);
-        assertThat(fqdn.get("toFQDNs")).isEqualTo(List.of(Map.of("matchName", "api.exemple.fr")));
+        assertThat(fqdn.get("toFQDNs")).isEqualTo(List.of(Map.of("matchName", "api.example.fr")));
         assertThat(((List<Map<String, Object>>) ((Map<String, Object>) ((List<?>) fqdn.get("toPorts")).get(0)).get("ports")))
                 .containsExactly(Map.of("port", "443", "protocol", "TCP"));
     }
@@ -1451,14 +1452,14 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("ADR 0083 L0 : un label réservé ou une valeur à saut de ligne n'injecte rien dans le pod")
+    @DisplayName("ADR 0083 L0: a reserved label or a value with a newline injects nothing into the pod")
     @SuppressWarnings("unchecked")
     void aUserLabelCannotOverrideAPlatformLabelNorInjectYaml() {
         Map<String, Object> root = model(bashOptions());
         Map<String, String> labels = new HashMap<>();
-        labels.put("tenant_id", "autre");
-        labels.put("Run_Id", "autre");
-        labels.put("x", "y\n        graal.systems/run-id: autre");
+        labels.put("tenant_id", "other");
+        labels.put("Run_Id", "other");
+        labels.put("x", "y\n        graal.systems/run-id: other");
         ((Job) root.get("job")).getMetadata().set("labels", labels);
         ((Job) root.get("job")).getMetadata().set("affinity",
                 Map.of("k", "v\n      automountServiceAccountToken: true\n      serviceAccountName: x"));
@@ -1473,7 +1474,7 @@ class TemplateComplianceTest {
                 .containsEntry("tenant_id", ((Tenant) root.get("tenant")).getId())
                 .containsEntry("run_id", "run-id")
                 .containsEntry(RunNetworkPolicies.RUN_LABEL, "run-id")
-                .containsEntry("x", "y\n        graal.systems/run-id: autre")
+                .containsEntry("x", "y\n        graal.systems/run-id: other")
                 .doesNotContainKey("Run_Id");
         assertThat(podSpec).containsEntry("automountServiceAccountToken", false)
                 .containsEntry("serviceAccountName", "graal-runner");
@@ -1482,7 +1483,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("la NetworkPolicy du run : ingress = son run seul ; egress = son run, DNS, plateforme, CIDR — tous bornés")
+    @DisplayName("the run's NetworkPolicy: ingress = its run only; egress = its run, DNS, platform, CIDR — all bounded")
     @SuppressWarnings("unchecked")
     void theRunNetworkPolicyIsolatesTheRun() {
         RunNetworkPolicies policies = new RunNetworkPolicies(true, "kube-system", "graal", "8080", "10.0.40.1/32:80+443", "app=graal-api");
@@ -1495,7 +1496,7 @@ class TemplateComplianceTest {
         assertThat(policy.getSpec().getPodSelector().getMatchLabels()).containsExactly(Map.entry(RunNetworkPolicies.RUN_LABEL, "run-id"));
         assertThat(policy.getSpec().getPolicyTypes()).containsExactly("Ingress", "Egress");
 
-        // Ingress : UNE règle, UN pair, les pods du même run.
+        // Ingress: ONE rule, ONE peer, the pods of the same run.
         assertThat(policy.getSpec().getIngress()).singleElement().satisfies(rule -> {
             assertThat(rule.getFrom()).singleElement().satisfies(peer -> {
                 assertThat(peer.getNamespaceSelector()).isNull();
@@ -1506,32 +1507,32 @@ class TemplateComplianceTest {
 
         var egress = policy.getSpec().getEgress();
         assertThat(egress).hasSize(4);
-        // Aucune règle « vers tout » : chaque règle nomme ses pairs.
+        // No "to everything" rule: each rule names its peers.
         assertThat(egress).allSatisfy(rule -> assertThat(rule.getTo()).isNotEmpty());
-        // Le même run, sans borne de port (ses pods se parlent), et rien d'autre sans port.
+        // The same run, without a port bound (its pods talk to each other), and nothing else without a port.
         assertThat(egress.get(0).getTo()).singleElement().satisfies(peer ->
                 assertThat(peer.getPodSelector().getMatchLabels()).containsExactly(Map.entry(RunNetworkPolicies.RUN_LABEL, "run-id")));
         assertThat(egress.subList(1, egress.size())).allSatisfy(rule -> assertThat(rule.getPorts()).isNotEmpty());
-        // DNS : CoreDNS de kube-system, 53.
+        // DNS: kube-system's CoreDNS, 53.
         assertThat(egress.get(1).getTo()).singleElement().satisfies(peer -> {
             assertThat(peer.getNamespaceSelector().getMatchLabels()).containsEntry("kubernetes.io/metadata.name", "kube-system");
             assertThat(peer.getPodSelector().getMatchLabels()).containsEntry("k8s-app", "kube-dns");
         });
         assertThat(egress.get(1).getPorts()).extracting(p -> p.getPort().getIntVal()).containsOnly(53);
-        // La plateforme : le namespace graal, 8080.
+        // The platform: the graal namespace, 8080.
         assertThat(egress.get(2).getTo()).singleElement().satisfies(peer ->
                 assertThat(peer.getNamespaceSelector().getMatchLabels()).containsEntry("kubernetes.io/metadata.name", "graal"));
         assertThat(egress.get(2).getPorts()).extracting(p -> p.getPort().getIntVal()).containsExactly(8080);
-        // S3 : le CIDR configuré, ses ports.
+        // S3: the configured CIDR, its ports.
         assertThat(egress.get(3).getTo()).singleElement().satisfies(peer -> assertThat(peer.getIpBlock().getCidr()).isEqualTo("10.0.40.1/32"));
         assertThat(egress.get(3).getPorts()).extracting(p -> p.getPort().getIntVal()).containsExactly(80, 443);
-        // Et jamais d'ouverture sur internet.
+        // And never an opening to the internet.
         assertThat(egress.stream().flatMap(rule -> rule.getTo().stream()).toList())
                 .noneMatch(peer -> peer.getIpBlock() != null && peer.getIpBlock().getCidr().startsWith("0.0.0.0"));
     }
 
     @Test
-    @DisplayName("un namespace admis en entrée (sans labels de pods) s'ajoute au run, et lui seul")
+    @DisplayName("a namespace admitted on ingress (without pod labels) is added to the run, and it alone")
     void anAdmittedNamespaceIsTheOnlyIngressAddition() {
         io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicy policy =
                 RunNetworkPolicies.defaults().render(this.renderer, model(bashOptions()), "key-run-network", "ingress-nginx");
@@ -1542,36 +1543,36 @@ class TemplateComplianceTest {
                     .containsExactly(Map.entry("kubernetes.io/metadata.name", "ingress-nginx"));
             assertThat(rule.getFrom().get(1).getPodSelector()).isNull();
         });
-        // Sans CIDR configuré, pas de règle ipBlock.
+        // Without a configured CIDR, no ipBlock rule.
         assertThat(policy.getSpec().getEgress()).hasSize(3);
         assertThat(policy.getSpec().getEgress().stream().flatMap(rule -> rule.getTo().stream()).toList())
                 .allSatisfy(peer -> assertThat(peer.getIpBlock()).isNull());
     }
 
     /**
-     * Décision B de Vincent (2026-11-26, ADR 0018, précision du 2026-11-26) : un job docker CONTINU n'a plus d'Ingress.
-     * Le Role {@code graal-scheduler} ne les accorde pas (la création rendait 403 depuis #934) et les accorder aurait
-     * fait poser par cert-manager un Secret TLS dans {@code graal-run} (règle 9). Le gabarit est retiré, l'ordonnanceur
-     * ne touche plus aux Ingresses (ni création ni ménage), ne pose plus d'hôte public, et la NetworkPolicy du run
-     * continu n'ouvre plus le namespace de l'ingress : son Service n'est joignable que par les pods du même run.
+     * Vincent's decision B (2026-11-26, ADR 0018, clarification of 2026-11-26): a CONTINUOUS docker job no longer has an
+     * Ingress. The {@code graal-scheduler} Role does not grant them (creation returned 403 since #934) and granting them
+     * would have made cert-manager put a TLS Secret in {@code graal-run} (rule 9). The template is removed, the scheduler
+     * no longer touches Ingresses (neither creation nor cleanup), no longer sets a public host, and the NetworkPolicy of
+     * the continuous run no longer opens the ingress namespace: its Service is only reachable by the pods of the same run.
      */
     @Test
-    @DisplayName("job continu (décision B, 2026-11-26) : ni gabarit d'Ingress, ni appel aux Ingresses, ni hôte public, ni namespace de l'ingress admis")
+    @DisplayName("continuous job (decision B, 2026-11-26): no Ingress template, no call to Ingresses, no public host, no ingress namespace admitted")
     void aContinuousJobHasNoIngress() throws Exception {
-        assertThat(getClass().getClassLoader().getResource("templates/continuous.job.ingress.yaml.ftl")).as("gabarit retiré").isNull();
+        assertThat(getClass().getClassLoader().getResource("templates/continuous.job.ingress.yaml.ftl")).as("template removed").isNull();
         String source = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/graal/systems/system/scheduler/k8s/KubernetesJobSchedulerAdapter.java"), StandardCharsets.UTF_8);
         assertThat(source).doesNotContain(".network().v1().ingresses()").doesNotContain("continuous.job.ingress")
                 .doesNotContain("root.put(\"publicHost\"").doesNotContain("job.isContinuous() ? this.ingressNamespace");
         String utils = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/graal/systems/k8s/KubernetesUtils.java"), StandardCharsets.UTF_8);
-        assertThat(utils).as("le ménage ne vise aucun Ingress").doesNotContain("ingresses()");
+        assertThat(utils).as("the cleanup targets no Ingress").doesNotContain("ingresses()");
 
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.continuous(TemplateModels.options("docker")));
         String service = this.renderer.renderFromTemplateAsString("continuous.job.service.yaml.ftl", root);
         io.fabric8.kubernetes.api.model.Service rendered = io.fabric8.kubernetes.client.utils.Serialization.unmarshal(service,
                 io.fabric8.kubernetes.api.model.Service.class);
-        // Le point d'entrée documenté : continuous-job-<id du job>, ClusterIP (aucun type exposé), 8080 → options.port.
+        // The documented entry point: continuous-job-<job id>, ClusterIP (no exposed type), 8080 → options.port.
         assertThat(rendered.getMetadata().getName()).isEqualTo("continuous-job-job-id");
         assertThat(rendered.getSpec().getType()).isNull();
         assertThat(rendered.getSpec().getPorts()).singleElement().satisfies(port -> assertThat(port.getPort()).isEqualTo(8080));
@@ -1585,9 +1586,9 @@ class TemplateComplianceTest {
                 }));
     }
 
-    // --- les espaces de travail (ADR 0028) ------------------------------------------------------
+    // --- workspaces (ADR 0028) ------------------------------------------------------------------
 
-    private static final graal.systems.core.WorkspaceKeys WORKSPACE_KEYS = new graal.systems.core.WorkspaceKeys("cle-de-test-des-espaces");
+    private static final graal.systems.core.WorkspaceKeys WORKSPACE_KEYS = new graal.systems.core.WorkspaceKeys("workspaces-test-key");
 
     private static graal.systems.system.Workspace workspace(String type) {
         graal.systems.system.Workspace workspace = new graal.systems.system.Workspace();
@@ -1595,8 +1596,8 @@ class TemplateComplianceTest {
         workspace.setType(type);
         workspace.setInstanceType(TemplateModels.INSTANCE_TYPE);
         Metadata metadata = new Metadata();
-        // L'utilisateur tente de rejoindre la NetworkPolicy d'un autre run et d'injecter du YAML.
-        metadata.any().put("labels", Map.of(RunNetworkPolicies.RUN_LABEL, "run-d-un-autre"));
+        // The user tries to join another run's NetworkPolicy and to inject YAML.
+        metadata.any().put("labels", Map.of(RunNetworkPolicies.RUN_LABEL, "run-of-another"));
         metadata.any().put("env", Map.of("X", "a\n  - name: Y"));
         workspace.setMetadata(metadata);
         return workspace;
@@ -1611,13 +1612,13 @@ class TemplateComplianceTest {
     @SuppressWarnings("unchecked")
     private static Map<String, Object> workspaceContainer(Map<String, Object> spec) {
         List<Map<String, Object>> containers = (List<Map<String, Object>>) spec.get("containers");
-        assertThat(containers).as("un seul conteneur : l'outil, sans sidecar").hasSize(1);
-        assertThat(spec).as("aucun init-container").doesNotContainKey("initContainers");
+        assertThat(containers).as("a single container: the tool, without sidecar").hasSize(1);
+        assertThat(spec).as("no init container").doesNotContainKey("initContainers");
         return containers.get(0);
     }
 
     @Test
-    @DisplayName("espace vscode : PSA restricted, graal-runner sans jeton, un conteneur Harbor, jamais --auth none")
+    @DisplayName("vscode workspace: PSA restricted, graal-runner without token, one Harbor container, never --auth none")
     @SuppressWarnings("unchecked")
     void aVsCodeWorkspaceIsCompliant() {
         String rendered = this.renderer.renderFromTemplateAsString("workspace.deployment.yaml.ftl", workspaceModel("vscode"));
@@ -1641,11 +1642,11 @@ class TemplateComplianceTest {
                 .noneSatisfy(e -> assertThat(e.get("name")).isIn("X", "Y"));
         assertThat(expected).matches("[0-9a-f]{64}");
         assertThat(container).doesNotContainKey("envFrom");
-        assertThat(rendered).doesNotContain("oauth2-proxy", "nginx", "dnsmasq", "docker.io", "quay.io", "run-d-un-autre");
+        assertThat(rendered).doesNotContain("oauth2-proxy", "nginx", "dnsmasq", "docker.io", "quay.io", "run-of-another");
     }
 
     @Test
-    @DisplayName("espace jupyter : jeton dérivé non vide, en variable (pas en argument), servi à la racine, port 8888")
+    @DisplayName("jupyter workspace: non-empty derived token, as a variable (not an argument), served at the root, port 8888")
     @SuppressWarnings("unchecked")
     void aJupyterWorkspaceIsCompliant() {
         String rendered = this.renderer.renderFromTemplateAsString("workspace.deployment.yaml.ftl", workspaceModel("jupyter"));
@@ -1659,8 +1660,8 @@ class TemplateComplianceTest {
             assertThat(e.get("value")).isEqualTo(token);
         });
         assertThat(token).matches("[0-9a-f]{64}");
-        // L'identifiant dépend du type et de l'espace : celui d'un espace n'ouvre pas un autre.
-        assertThat(token).isNotEqualTo(WORKSPACE_KEYS.toolCredential("jupyter", "ws-autre"))
+        // The identifier depends on the type and the workspace: that of one workspace does not open another.
+        assertThat(token).isNotEqualTo(WORKSPACE_KEYS.toolCredential("jupyter", "ws-other"))
                 .isNotEqualTo(WORKSPACE_KEYS.toolCredential("vscode", "ws-jupyter"));
         assertThat(rendered).contains("sizeLimit: 10Gi", "sizeLimit: 1Gi");
         String service = this.renderer.renderFromTemplateAsString("workspace.service.yaml.ftl", workspaceModel("jupyter"));
@@ -1668,7 +1669,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("espace kernel (session, ADR 0042 §5) : PSA restricted, serveur de noyau en lecture seule depuis sa ConfigMap, jeton dérivé en variable, port 8080")
+    @DisplayName("kernel workspace (session, ADR 0042 §5): PSA restricted, read-only kernel server from its ConfigMap, derived token as a variable, port 8080")
     @SuppressWarnings("unchecked")
     void aKernelWorkspaceIsCompliant() {
         String rendered = this.renderer.renderFromTemplateAsString("workspace.deployment.yaml.ftl", workspaceModel("kernel"));
@@ -1698,13 +1699,13 @@ class TemplateComplianceTest {
             assertThat(v.get("name")).isEqualTo("kernel-server");
             assertThat((Map<String, Object>) v.get("configMap")).containsEntry("name", graal.systems.core.Utils.workspaceResourceName("ws-kernel") + "-kernel");
         });
-        assertThat(rendered).doesNotContain("run-d-un-autre", "docker.io");
+        assertThat(rendered).doesNotContain("run-of-another", "docker.io");
         String service = this.renderer.renderFromTemplateAsString("workspace.service.yaml.ftl", workspaceModel("kernel"));
         assertThat(service).contains("targetPort: 8080");
     }
 
     @Test
-    @DisplayName("espace dont le condensé commence par un chiffre : Service et Deployment nommés ws-<sig40> (DNS-1035), sélecteur aligné")
+    @DisplayName("workspace whose digest starts with a digit: Service and Deployment named ws-<sig40> (DNS-1035), aligned selector")
     void aWorkspaceWhoseDigestStartsWithADigitIsNamedWithALetter() {
         graal.systems.system.Workspace workspace = workspace("jupyter");
         workspace.setId(ServiceNamesAreDns1035Test.workspaceIdWithDigitFirst());
@@ -1721,13 +1722,13 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("espace rstudio : identifiant dérivé en variable, jamais --auth-none, écoute 8787, HOME sur l'emptyDir")
+    @DisplayName("rstudio workspace: derived credential as a variable, never --auth-none, listens on 8787, HOME on the emptyDir")
     @SuppressWarnings("unchecked")
     void anRStudioWorkspaceIsCompliant() {
         String rendered = this.renderer.renderFromTemplateAsString("workspace.deployment.yaml.ftl", workspaceModel("rstudio"));
         assertCompliant(rendered);
         Map<String, Object> container = workspaceContainer(podSpec(rendered));
-        // La commande par défaut de l'image (graal-rstudio-start), qui exige l'identifiant.
+        // The image's default command (graal-rstudio-start), which requires the identifier.
         assertThat(container).doesNotContainKeys("args", "command");
         assertThat(rendered).doesNotContain("auth-none");
         String credential = WORKSPACE_KEYS.toolCredential("rstudio", "ws-rstudio");
@@ -1746,7 +1747,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("NetworkPolicy d'un espace : choisit l'espace, entrée depuis la plateforme seulement, egress d'un run")
+    @DisplayName("NetworkPolicy of a workspace: selects the workspace, ingress from the platform only, egress of a run")
     void theWorkspaceNetworkPolicyAdmitsOnlyThePlatform() {
         RunNetworkPolicies policies = new RunNetworkPolicies(true, "kube-system", "graal", "8080", "10.0.40.1/32:80+443", "app=graal-api");
         io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicy policy =
@@ -1756,19 +1757,19 @@ class TemplateComplianceTest {
         assertThat(policy.getSpec().getPodSelector().getMatchLabels()).containsExactly(Map.entry(RunNetworkPolicies.RUN_LABEL, "ws-jupyter"));
         assertThat(policy.getSpec().getIngress()).singleElement().satisfies(rule -> {
             assertThat(rule.getFrom()).hasSize(2);
-            // Les seuls pods de graal-api (le relais), pas tout le namespace de la plateforme.
+            // Only the graal-api pods (the relay), not the whole platform namespace.
             assertThat(rule.getFrom().get(1).getNamespaceSelector().getMatchLabels())
                     .containsExactly(Map.entry("kubernetes.io/metadata.name", "graal"));
             assertThat(rule.getFrom().get(1).getPodSelector().getMatchLabels())
                     .containsExactly(Map.entry("app", "graal-api"));
         });
-        // L'egress S3 d'un run vaut pour un notebook (données de la démo).
+        // A run's S3 egress applies to a notebook (demo data).
         assertThat(policy.getSpec().getEgress().stream().flatMap(rule -> rule.getTo().stream()).toList())
                 .anySatisfy(peer -> assertThat(peer.getIpBlock()).isNotNull());
     }
 
     @Test
-    @DisplayName("un type non repris (sas-studio, livecoding) ou une clé absente : 501, avant tout objet du cluster")
+    @DisplayName("a type not carried over (sas-studio, livecoding) or a missing key: 501, before any cluster object")
     void unservableWorkspacesAreFeatureDisabled() {
         KubernetesWorkspaceSchedulerAdapter.requireServable(WORKSPACE_KEYS, workspace("rstudio"));
         KubernetesWorkspaceSchedulerAdapter.requireServable(WORKSPACE_KEYS, workspace("zeppelin"));
@@ -1779,7 +1780,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("image d'un espace : tirée par digest, tag compris (ADR 0030) ; un tag seul est refusé avant tout objet")
+    @DisplayName("workspace image: pulled by digest, tag included (ADR 0030); a tag alone is refused before any object")
     void workspaceImagesArePinnedByDigest() {
         RuntimeImageResolver pinned = TestRuntimeImages.of(Map.of("jupyter",
                 "registry.example.com/graal-runtime/jupyter:9ff29ca0@sha256:" + "b".repeat(64)));
@@ -1791,9 +1792,9 @@ class TemplateComplianceTest {
     }
 
     /**
-     * Étapes préalables d'un job docker (2026-10-26, DockerInitStep) : un init-container par étape, APRÈS ceux de la
-     * plateforme, dans l'ordre, conforme PSA, avec son image telle quelle, les secrets du job puis SA commande (la
-     * valeur hostile reste une chaîne), /tmp et /workspace du pod, les ressources du type d'instance.
+     * Prior steps of a docker job (2026-10-26, DockerInitStep): one init container per step, AFTER the platform's,
+     * in order, PSA compliant, with its image as is, the job's secrets then ITS command (the hostile value stays
+     * a string), the pod's /tmp and /workspace, the instance type's resources.
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -1806,15 +1807,15 @@ class TemplateComplianceTest {
         Map<String, Object> spec = podSpec(rendered);
         List<Map<String, Object>> inits = (List<Map<String, Object>>) spec.get("initContainers");
         List<Object> names = inits.stream().map(c -> c.get("name")).toList();
-        assertThat(names).endsWith("step-artefacts", "step-catalogue");
-        assertThat(names.indexOf("step-artefacts")).isGreaterThan(names.indexOf("pull-secrets-and-files"));
+        assertThat(names).endsWith("step-artifacts", "step-catalogue");
+        assertThat(names.indexOf("step-artifacts")).isGreaterThan(names.indexOf("pull-secrets-and-files"));
 
         Map<String, Object> catalogue = inits.get(names.indexOf("step-catalogue"));
-        assertThat(catalogue.get("image")).isEqualTo("registry.example.com/dockerhub-proxy/outil/ingestion:2.0.1");
+        assertThat(catalogue.get("image")).isEqualTo("registry.example.com/dockerhub-proxy/tool/ingestion:2.0.1");
         assertThat(catalogue).doesNotContainKey("privileged");
-        // run_as_user : l'uid de l'étape, non root ; une étape sans run_as_user garde l'uid du pod.
+        // run_as_user: the step's uid, non-root; a step without run_as_user keeps the pod's uid.
         assertThat((Map<String, Object>) catalogue.get("securityContext")).containsEntry("runAsUser", 1000).containsEntry("runAsNonRoot", true);
-        assertThat((Map<String, Object>) inits.get(names.indexOf("step-artefacts")).get("securityContext")).doesNotContainKey("runAsUser");
+        assertThat((Map<String, Object>) inits.get(names.indexOf("step-artifacts")).get("securityContext")).doesNotContainKey("runAsUser");
         List<Object> command = (List<Object>) catalogue.get("command");
         assertThat(command).hasSize(4).startsWith("/bin/sh", "-c").endsWith("graal-docker");
         assertThat((String) command.get(2)).startsWith("if [ -f /workspace/secrets/unseal.properties ]; then")
@@ -1828,10 +1829,10 @@ class TemplateComplianceTest {
     }
 
     /**
-     * ADR 0097 (2026-10-27) : la construction d'image de runtime par le locataire. PSA {@code restricted} sur les
-     * deux conteneurs, rootfs en lecture seule, ni privilège ni root ; l'identifiant de poussée (clé
-     * {@code GRAAL_REGISTRY_AUTH} du Secret du run) n'est monté QUE dans le conteneur de poussée, jamais dans
-     * l'installation (code du locataire) ; aucun {@code imagePullSecrets}, aucun {@code secretKeyRef}.
+     * ADR 0097 (2026-10-27): runtime image building by the tenant. PSA {@code restricted} on both
+     * containers, read-only rootfs, neither privilege nor root; the push credential (key
+     * {@code GRAAL_REGISTRY_AUTH} of the run's Secret) is mounted ONLY in the push container, never in the
+     * install one (tenant code); no {@code imagePullSecrets}, no {@code secretKeyRef}.
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -1839,7 +1840,7 @@ class TemplateComplianceTest {
         String repository = "registry.example.com/graal-builds/energie-demo";
         graal.systems.system.RuntimeOptions options = new graal.systems.system.RuntimeOptions();
         options.setInstanceType("Standard_General_G4_v1");
-        // model() résout l'image d'un job ordinaire ; celle de la construction est posée plus bas (image-builder).
+        // model() resolves the image of an ordinary job; that of the build is set further down (image-builder).
         Map<String, Object> root = model(bashOptions());
         ((graal.systems.system.Job) root.get("job")).setOptions(options);
         Tenant tenant = (Tenant) root.get("tenant");
@@ -1849,7 +1850,7 @@ class TemplateComplianceTest {
         run.getMetadata().set(graal.systems.system.RuntimeBuilds.RUN_METADATA, graal.systems.system.RuntimeBuilds.spec("rt-1", "v1", "python",
                 base, repository + "/runtime-rt-1", List.of("pandas==2.2.3", "tabulate==0.9.0")));
         root.put(RuntimeBuildRun.MODEL, RuntimeBuildRun.model(tenant, run,
-                RuntimeBuildRun.Settings.of("https://packages.build.operateur.com/pypi/pypi-org/simple/", "python", "linux/amd64", "4Gi", ""),
+                RuntimeBuildRun.Settings.of("https://packages.build.operator.com/pypi/pypi-org/simple/", "python", "linux/amd64", "4Gi", ""),
                 TestRuntimeImages.resolver()));
         root.put("image", "registry.example.com/graal-runtime/image-builder:1@sha256:" + "b".repeat(64));
         root.put("runCredentialsSecret", "key-run-credentials");
@@ -1874,7 +1875,7 @@ class TemplateComplianceTest {
             assertThat((Map<String, Object>) c.get("securityContext")).containsEntry("readOnlyRootFilesystem", true)
                     .containsEntry("privileged", false).doesNotContainKey("runAsUser");
         }
-        // Le Secret du run : un volume à UNE clé, monté dans le seul conteneur de poussée.
+        // The run's Secret: a volume with ONE key, mounted in the push container only.
         Map<String, Object> auth = ((List<Map<String, Object>>) spec.get("volumes")).stream()
                 .filter(v -> "registry-auth".equals(v.get("name"))).findFirst().orElseThrow();
         Map<String, Object> secret = (Map<String, Object>) auth.get("secret");
@@ -1885,15 +1886,15 @@ class TemplateComplianceTest {
         assertThat(((List<Map<String, Object>>) driver.get("volumeMounts")).stream().map(m -> m.get("name")).toList())
                 .contains("registry-auth");
         assertThat(env(install)).doesNotContainKey("DOCKER_CONFIG")
-                .containsEntry("GRAAL_PIP_INDEX_URL", "https://packages.build.operateur.com/pypi/pypi-org/simple/");
+                .containsEntry("GRAAL_PIP_INDEX_URL", "https://packages.build.operator.com/pypi/pypi-org/simple/");
         assertThat(env(driver)).containsEntry("GRAAL_BUILD_TARGET", repository + "/runtime-rt-1:run-id")
                 .containsEntry("GRAAL_BUILD_BASE", base).containsEntry("GRAAL_BUILD_INSECURE", "false");
-        // Les labels d'un run : le watcher, la NetworkPolicy et la CiliumNetworkPolicy du run les lisent.
+        // A run's labels: the watcher, the run's NetworkPolicy and CiliumNetworkPolicy read them.
         Map<String, Object> labels = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>)
                 new Yaml(new SafeConstructor(new LoaderOptions())).<Map<String, Object>>load(rendered).get("spec")).get("template")).get("metadata")).get("labels");
         assertThat(labels).containsEntry("graal.systems/run-id", "run-id").containsEntry("pod_type", "main").containsEntry("job_id", "job-id");
 
-        // La ConfigMap : des exigences validées, des scripts sans interpolation (aucune valeur du locataire).
+        // The ConfigMap: validated requirements, scripts without interpolation (no tenant value).
         String scripts = this.renderer.renderFromTemplateAsString("runtime-build.scripts.yaml.ftl", root);
         Map<String, Object> data = (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).<Map<String, Object>>load(scripts).get("data");
         assertThat(data.get("requirements.txt")).isEqualTo("pandas==2.2.3\ntabulate==0.9.0\n");
@@ -1901,7 +1902,7 @@ class TemplateComplianceTest {
         assertThat((String) data.get("run.sh")).startsWith("#!/bin/bash\n").contains("crane append", "GRAAL_RUN_RESULTS").doesNotContain("pandas");
     }
 
-    // --- les assertions PSA ---------------------------------------------------------------------
+    // --- the PSA assertions ----------------------------------------------------------------------
 
     @SuppressWarnings("unchecked")
     private static void assertCompliant(String rendered) {
@@ -1914,18 +1915,18 @@ class TemplateComplianceTest {
         assertThat((Map<String, Object>) pod.get("seccompProfile")).containsEntry("type", "RuntimeDefault");
 
         List<Map<String, Object>> containers = new ArrayList<>();
-        // `initContainers:` rendu sans élément (run sans identité ni bibliothèque) se lit null : aucun conteneur d'init.
+        // `initContainers:` rendered without an element (run without identity or library) reads as null: no init container.
         containers.addAll(java.util.Objects.requireNonNullElse((List<Map<String, Object>>) spec.get("initContainers"), List.of()));
         containers.addAll(java.util.Objects.requireNonNullElse((List<Map<String, Object>>) spec.get("containers"), List.of()));
 
-        assertThat(containers).as("conteneurs du pod").isNotEmpty();
+        assertThat(containers).as("containers of the pod").isNotEmpty();
 
         containers.forEach(TemplateComplianceTest::assertContainerCompliant);
     }
 
     /**
-     * Ni {@code allowPrivilegeEscalation} ni {@code capabilities} ne sont HERITABLES du pod : PSA
-     * les exige sur chaque conteneur, et refuse le pod entier en nommant ceux qui manquent.
+     * Neither {@code allowPrivilegeEscalation} nor {@code capabilities} can be INHERITED from the pod: PSA
+     * requires them on each container, and refuses the whole pod naming those that are missing.
      */
     @SuppressWarnings("unchecked")
     private static void assertContainerCompliant(Map<String, Object> container) {
@@ -1939,16 +1940,16 @@ class TemplateComplianceTest {
                 .containsEntry("drop", List.of("ALL"));
     }
 
-    // --- grafana, superset, metabase, zeppelin (2026-10-19, modèle de l'ADR 0028) ----------------
+    // --- grafana, superset, metabase, zeppelin (2026-10-19, ADR 0028 model) ----------------------
 
-    /** Le modèle d'un espace dont l'origine publique est connue (posée par WorkspaceManager à la création). */
+    /** The model of a workspace whose public origin is known (set by WorkspaceManager at creation). */
     private static Map<String, Object> publicWorkspaceModel(String type) {
         Map<String, Object> model = workspaceModel(type);
         ((graal.systems.system.Workspace) model.get("workspace")).setPublicUrl("https://ws-" + type + ".ws.dev.graal.systems/");
         return model;
     }
 
-    /** Les variables du conteneur (valeur littérale, ou « valueFrom » pour une référence). */
+    /** The container's variables (literal value, or "valueFrom" for a reference). */
     @SuppressWarnings("unchecked")
     private static Map<String, String> env(Map<String, Object> container) {
         Map<String, String> env = new java.util.LinkedHashMap<>();
@@ -1957,7 +1958,7 @@ class TemplateComplianceTest {
         return env;
     }
 
-    /** Commun aux quatre : PSA restricted, un conteneur Harbor, aucun Secret ni secretKeyRef, port 8080, volume borné. */
+    /** Common to all four: PSA restricted, one Harbor container, no Secret or secretKeyRef, port 8080, bounded volume. */
     private Map<String, Object> assertToolWorkspace(String type, Map<String, Object> model) {
         String rendered = this.renderer.renderFromTemplateAsString("workspace.deployment.yaml.ftl", model);
         assertCompliant(rendered);
@@ -1968,7 +1969,7 @@ class TemplateComplianceTest {
         Map<String, Object> container = workspaceContainer(spec);
         assertThat(container.get("image")).isEqualTo("registry.example.com/graal-runtime/" + type + ":abc123@sha256:" + "a".repeat(64));
         assertThat(container).doesNotContainKey("envFrom").doesNotContainKey("command");
-        assertThat(rendered).doesNotContain("secretKeyRef", "run-d-un-autre", "docker.io", "oauth2-proxy", "guard", "8443")
+        assertThat(rendered).doesNotContain("secretKeyRef", "run-of-another", "docker.io", "oauth2-proxy", "guard", "8443")
                 .contains("containerPort: 8080", "sizeLimit: 10Gi", "sizeLimit: 1Gi");
         assertThat(env(container)).doesNotContainKeys("X", "Y");
         String service = this.renderer.renderFromTemplateAsString("workspace.service.yaml.ftl", model);
@@ -1977,7 +1978,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("espace grafana : authentification basique seule (compte graal, identifiant dérivé), ni anonyme, ni auth.proxy, ni JWT, ni inscription ; 0.0.0.0:8080")
+    @DisplayName("grafana workspace: basic authentication only (graal account, derived credential), no anonymous, no auth.proxy, no JWT, no sign-up; 0.0.0.0:8080")
     void aGrafanaWorkspaceIsCompliant() {
         Map<String, Object> container = assertToolWorkspace("grafana", publicWorkspaceModel("grafana"));
         Map<String, String> env = env(container);
@@ -1993,7 +1994,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("espace superset : l'en-tête d'identité n'est cru qu'avec l'identifiant dérivé (comparé en temps constant) ; refus de démarrer sans lui ; 0.0.0.0:8080")
+    @DisplayName("superset workspace: the identity header is trusted only with the derived credential (constant-time comparison); refuses to start without it; 0.0.0.0:8080")
     @SuppressWarnings("unchecked")
     void aSupersetWorkspaceIsCompliant() {
         Map<String, Object> container = assertToolWorkspace("superset", workspaceModel("superset"));
@@ -2005,7 +2006,7 @@ class TemplateComplianceTest {
         assertThat(config).contains("from superset_config import *", "hmac.compare_digest", "HTTP_X_GRAAL_TOOL_CREDENTIAL",
                 "environ.pop(\"REMOTE_USER\", None)", "ADDITIONAL_MIDDLEWARE = [GraalRelayRemoteUserMiddleware]",
                 "raise RuntimeError", "SESSION_COOKIE_SECURE = True");
-        // L'ancien garde de l'image (en-tête cru depuis 127.0.0.1) est remplacé, pas ajouté.
+        // The image's former guard (header trusted from 127.0.0.1) is replaced, not added to.
         assertThat(config).doesNotContain("REMOTE_ADDR").doesNotContain("_TRUSTED_PEERS");
         List<String> args = (List<String>) container.get("args");
         assertThat(args).hasSize(3).startsWith("/bin/bash", "-c");
@@ -2014,7 +2015,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("espace metabase : AUCUN identifiant dans le pod (compte local amorcé par graal-api), 0.0.0.0:8080, base sur le volume de l'espace")
+    @DisplayName("metabase workspace: NO credential in the pod (local account bootstrapped by graal-api), 0.0.0.0:8080, database on the workspace volume")
     void aMetabaseWorkspaceIsCompliant() {
         Map<String, Object> container = assertToolWorkspace("metabase", publicWorkspaceModel("metabase"));
         Map<String, String> env = env(container);
@@ -2026,7 +2027,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("espace zeppelin : Shiro authcBasic, compte graal = identifiant dérivé (refus sans), écoute sur l'IP du pod (bind-loopback), origine WebSocket = celle de l'espace")
+    @DisplayName("zeppelin workspace: Shiro authcBasic, graal account = derived credential (refused without), listens on the pod IP (bind-loopback), WebSocket origin = the workspace's")
     @SuppressWarnings("unchecked")
     void aZeppelinWorkspaceIsCompliant() {
         Map<String, Object> container = assertToolWorkspace("zeppelin", publicWorkspaceModel("zeppelin"));
@@ -2036,7 +2037,7 @@ class TemplateComplianceTest {
                 .containsEntry("ZEPPELIN_CONF_DIR", "/tmp/zeppelin/graal-conf")
                 .containsEntry("ZEPPELIN_ALLOWED_ORIGINS", "https://ws-zeppelin.ws.dev.graal.systems");
         assertThat(env.get("POD_IP")).contains("status.podIP");
-        // POD_IP AVANT ZEPPELIN_ADDR : Kubernetes ne développe $(VAR) que vers une variable déjà déclarée.
+        // POD_IP BEFORE ZEPPELIN_ADDR: Kubernetes only expands $(VAR) towards an already declared variable.
         assertThat(List.copyOf(env.keySet()).indexOf("POD_IP")).isLessThan(List.copyOf(env.keySet()).indexOf("ZEPPELIN_ADDR"));
         List<String> args = (List<String>) container.get("args");
         assertThat(args).hasSize(3).startsWith("/bin/bash", "-c");
@@ -2049,28 +2050,28 @@ class TemplateComplianceTest {
         });
     }
 
-    // --- outillage ------------------------------------------------------------------------------
+    // --- tooling ------------------------------------------------------------------------------
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> podSpec(String rendered) {
         Map<String, Object> document = (Map<String, Object>)
                 new Yaml(new SafeConstructor(new LoaderOptions())).load(rendered);
-        assertThat(document).as("le YAML rendu").isNotNull();
+        assertThat(document).as("the rendered YAML").isNotNull();
         Map<String, Object> spec = (Map<String, Object>) document.get("spec");
         Map<String, Object> template = (Map<String, Object>) spec.get("template");
         return (Map<String, Object>) template.get("spec");
     }
 
     /**
-     * Lot L04 (2026-10-10) : les types JVM, flux, Hadoop et docker du registre §0, et Flink en cluster
-     * standalone. Chacun rend un pod PSA {@code restricted}, avec le ServiceAccount de la plateforme
-     * sans jeton, le label du run, son label {@code type} et aucun Secret hors celui du run ; rootfs en
-     * lecture seule, sauf pour l'image du projet d'un job docker, dont l'UID est imposé.
+     * Lot L04 (2026-10-10): the JVM, streaming, Hadoop and docker types of the §0 registry, and Flink as a standalone
+     * cluster. Each renders a PSA {@code restricted} pod, with the platform's ServiceAccount
+     * without token, the run label, its {@code type} label and no Secret other than the run's; read-only
+     * rootfs, except for the project image of a docker job, whose UID is imposed.
      */
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0} : conforme PSA restricted, SA sans jeton, label du run")
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}: PSA restricted compliant, SA without token, run label")
     @org.junit.jupiter.params.provider.ValueSource(strings = {"spring-batch", "spring-cloud-data-flow",
             "akka-data-pipeline", "beam", "beam-flink", "beam-python", "beam-python-flink", "pulsar", "apachehadoop", "apachemapreduce",
-            "apachesqoop", "hive", "docker-oneshot", "flink-standalone", "hdfs-copy", "iceberg-migration", "compare", "kafka-mirror", "hive-distribue", "apachesqoop-distribue"})
+            "apachesqoop", "hive", "docker-oneshot", "flink-standalone", "hdfs-copy", "iceberg-migration", "compare", "kafka-mirror", "hive-distributed", "apachesqoop-distributed"})
     @SuppressWarnings("unchecked")
     void jvmFluxJobsAreCompliant(String type) {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options(type)));
@@ -2092,9 +2093,9 @@ class TemplateComplianceTest {
             assertThat(main.get("image")).isEqualTo("registry.example.com/graal-runtime/docker-oneshot:1");
             List<Object> command = (List<Object>) main.get("command");
             assertThat(command).hasSize(4).startsWith("/bin/sh", "-c").endsWith("graal-docker");
-            // Les secrets du job en variables d'environnement (fragment POSIX), PUIS la commande de l'utilisateur.
+            // The job's secrets as environment variables (POSIX fragment), THEN the user's command.
             assertThat((String) command.get(2)).startsWith("if [ -f /workspace/secrets/unseal.properties ]; then")
-                    .endsWith("\nfi\npython -m traitement \"$@\"");
+                    .endsWith("\nfi\npython -m processing \"$@\"");
             assertThat((List<Object>) main.get("args")).containsExactly("arg0", "arg1", "run-arg0");
         } else {
             assertThat((Map<String, Object>) spec.get("securityContext")).doesNotContainKey("runAsUser");
@@ -2112,8 +2113,8 @@ class TemplateComplianceTest {
             case "beam-flink", "beam-python", "beam-python-flink" -> "beam";
             case "docker-oneshot" -> "docker";
             case "flink-standalone" -> "flink";
-            case "hive-distribue" -> "hive";
-            case "apachesqoop-distribue" -> "apachesqoop";
+            case "hive-distributed" -> "hive";
+            case "apachesqoop-distributed" -> "apachesqoop";
             default -> type;
         };
         assertThat((Map<String, Object>) ((Map<String, Object>) job.get("metadata")).get("labels")).containsEntry("type", expectedType);
@@ -2124,11 +2125,11 @@ class TemplateComplianceTest {
     }
 
     /**
-     * Le cluster Flink standalone du run (ADR 0044) : JobManager et TaskManagers en Deployments PSA
-     * {@code restricted}, rootfs en lecture seule, SA de la plateforme sans jeton, label du run (la
-     * NetworkPolicy du run les englobe) ; aucun environnement, label ni secret de l'utilisateur.
+     * The run's standalone Flink cluster (ADR 0044): JobManager and TaskManagers as PSA {@code restricted}
+     * Deployments, read-only rootfs, platform SA without token, run label (the run's NetworkPolicy covers
+     * them); no user environment, label or secret.
      */
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0} : Deployment du cluster Flink conforme")
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}: compliant Flink cluster Deployment")
     @org.junit.jupiter.params.provider.ValueSource(strings = {"flink.jobmanager.deployment.yaml.ftl", "flink.taskmanager.deployment.yaml.ftl"})
     @SuppressWarnings("unchecked")
     void flinkClusterDeploymentsAreCompliant(String template) throws Exception {
@@ -2142,12 +2143,12 @@ class TemplateComplianceTest {
             assertThat(spec).doesNotContainKey("initContainers");
             Map<String, Object> container = ((List<Map<String, Object>>) spec.get("containers")).getFirst();
             assertThat((Map<String, Object>) container.get("securityContext")).containsEntry("readOnlyRootFilesystem", true);
-            // §3.22 : les TaskManagers d'un pipeline Beam PYTHON tournent flink-beam ; le JobManager reste sur flink.
+            // §3.22: the TaskManagers of a Beam PYTHON pipeline run flink-beam; the JobManager stays on flink.
             String expectedImage = type.equals("beam-python-flink") && template.contains("taskmanager")
                     ? "registry.example.com/graal-runtime/flink-beam:1" : "registry.example.com/graal-runtime/flink:1";
             assertThat(container.get("image")).isEqualTo(type.equals("flink-standalone") ? container.get("image") : expectedImage);
             assertThat(container.get("image")).asString().contains("/graal-runtime/flink");
-            assertThat(rendered).doesNotContain("GRAAL_ENV").doesNotContain("equipe").doesNotContain("secretKeyRef")
+            assertThat(rendered).doesNotContain("GRAAL_ENV").doesNotContain("team").doesNotContain("secretKeyRef")
                     .doesNotContain("imagePullSecrets");
             assertThat((List<Map<String, Object>>) spec.get("volumes")).noneMatch(v -> v.containsKey("secret"));
             Map<String, Object> document = (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).load(rendered);
@@ -2158,7 +2159,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("python : requirements.txt d'abord hors ligne, réseau borné ensuite — jamais un pip qui attend 400 s")
+    @DisplayName("python: requirements.txt offline first, bounded network afterwards — never a pip that waits 400 s")
     void pythonRequirementsAreInstalledOfflineFirst() {
         PythonOptions options = new PythonOptions();
         options.setDockerImage("registry.example.com/graal-runtime/python:3.11");
@@ -2171,12 +2172,12 @@ class TemplateComplianceTest {
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
-        // Mesure du 2026-10-01 sur dev : un pip nu partait sur le réseau, que graal-run n'a pas, et attendait
-        // son délai à chaque essai — ~400 s par run low-code.
+        // Measurement of 2026-10-01 on dev: a bare pip went to the network, which graal-run does not have, and waited
+        // for its timeout on every attempt — ~400 s per low-code run.
         int offline = script.indexOf("pip3 install --no-index -r /workspace/requirements.txt");
         int network = script.indexOf("pip3 install --retries 1 --timeout 10 -r /workspace/requirements.txt");
-        assertThat(offline).as("installation hors ligne").isGreaterThanOrEqualTo(0);
-        assertThat(network).as("essai réseau borné, après").isGreaterThan(offline);
+        assertThat(offline).as("offline installation").isGreaterThanOrEqualTo(0);
+        assertThat(network).as("bounded network attempt, afterwards").isGreaterThan(offline);
         assertThat(script).doesNotContain("&& pip3 install -r /workspace/requirements.txt");
     }
 
@@ -2185,10 +2186,10 @@ class TemplateComplianceTest {
     }
 
     /**
-     * Migration de base (2026-10-02) : le mot de passe de la base cible, le secret de l'identité et le
-     * mot de passe git étaient écrits EN CLAIR dans les ConfigMaps du run (liquibase.properties,
-     * run.sh), qui restent dans graal-run après lui ; le script appelait aussi `curl -vvv -k` (jeton
-     * dans le journal, TLS non vérifié). Désormais : Secret du run, lu par secretKeyRef.
+     * Database migration (2026-10-02): the target database password, the identity secret and the
+     * git password were written IN CLEAR in the run's ConfigMaps (liquibase.properties,
+     * run.sh), which remain in graal-run after it; the script also called `curl -vvv -k` (token
+     * in the log, TLS not verified). Now: the run's Secret, read by secretKeyRef.
      */
     @Test
     void databaseMigrationKeepsItsSecretsOutOfConfigMaps() throws Exception {
@@ -2197,23 +2198,23 @@ class TemplateComplianceTest {
         String configMaps = IOUtils.toString(this.renderer.renderFromTemplate("database-migration.configuration.yaml.ftl", root), StandardCharsets.UTF_8)
                 + IOUtils.toString(this.renderer.renderFromTemplate("database-migration.run.sh.yaml.ftl", root), StandardCharsets.UTF_8);
         assertThat(configMaps)
-                .doesNotContain("changeme")          // secret de l'identité
-                .doesNotContain("jeton-factice")     // mot de passe git
+                .doesNotContain("changeme")          // identity secret
+                .doesNotContain("token-dummy")     // git password
                 .doesNotContainPattern("(?m)^\\s*password:\\s*\\S")
                 .doesNotContain("-vvv").doesNotContain(" -k ");
         String job = render(root);
         assertThat(job).contains("- name: LIQUIBASE_COMMAND_PASSWORD")
                 .contains("key: GRAAL_DATABASE_PASSWORD").contains("key: GRAAL_IDENTITY_SECRET")
-                .doesNotContain("changeme").doesNotContain("jeton-factice");
+                .doesNotContain("changeme").doesNotContain("token-dummy");
     }
 
     /**
-     * Projet SAS en dépôt git privé (2026-10-19) : le mot de passe n'est ni dans la ConfigMap (run.sh, sans
-     * program.sas quand le job n'a pas de lignes) ni dans le Job ; le conteneur le lit par secretKeyRef dans le
-     * Secret du run, et rien ne le monte sous /etc/graal-sas.
+     * SAS project in a private git repository (2026-10-19): the password is neither in the ConfigMap (run.sh, without
+     * program.sas when the job has no lines) nor in the Job; the container reads it by secretKeyRef from the
+     * run's Secret, and nothing mounts it under /etc/graal-sas.
      */
     @Test
-    @DisplayName("sas en dépôt git : mot de passe par secretKeyRef seulement, ConfigMap sans program.sas ni mot de passe")
+    @DisplayName("sas in a git repository: password by secretKeyRef only, ConfigMap without program.sas or password")
     @SuppressWarnings("unchecked")
     void sasGitProjectKeepsItsPasswordOutOfTheSpec() throws Exception {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("sas-git")));
@@ -2223,25 +2224,25 @@ class TemplateComplianceTest {
                 .load(configMap)).get("data");
         assertThat(data).containsOnlyKeys("run.sh");
         String job = render(root);
-        assertThat(configMap + job).doesNotContain("jeton-git-factice");
+        assertThat(configMap + job).doesNotContain("dummy-git-token");
         assertThat(job).contains("- name: GRAAL_GIT_PASSWORD")
                 .contains("valueFrom: { secretKeyRef: { name: \"key-run-credentials\", key: GRAAL_GIT_PASSWORD } }")
                 .doesNotContain("/etc/graal-sas/program.sas");
     }
 
     /**
-     * ADR 0110 : un job dlt en dépôt git PRIVÉ. Le mot de passe n'apparaît NULLE PART (ni Job, ni ConfigMap) ; le SEUL
-     * conteneur qui le reçoit est l'init-container {@code git-clone} de la plateforme (secretKeyRef vers le Secret du
-     * run), rootfs en lecture seule, dans l'image dlt de la plateforme même si le job pose un {@code docker_image} ; ni le
-     * conteneur principal ni un autre init-container ne le voient. Le clone se fait par GIT_ASKPASS : jamais d'URL
-     * porteuse d'identifiant, et le script efface l'aide en sortie (trap).
+     * ADR 0110: a dlt job in a PRIVATE git repository. The password appears NOWHERE (neither Job nor ConfigMap); the ONLY
+     * container that receives it is the platform's {@code git-clone} init container (secretKeyRef to the run's Secret),
+     * read-only rootfs, in the platform's dlt image even if the job sets a {@code docker_image}; neither the
+     * main container nor another init container sees it. The clone uses GIT_ASKPASS: never a URL
+     * carrying a credential, and the script erases the helper on exit (trap).
      */
     @Test
-    @DisplayName("dlt en dépôt git : GRAAL_GIT_PASSWORD dans l'init-container git-clone seul, rien en clair")
+    @DisplayName("dlt in a git repository: GRAAL_GIT_PASSWORD in the git-clone init container only, nothing in clear text")
     @SuppressWarnings("unchecked")
     void dltGitPasswordStaysInTheGitCloneInitContainer() throws Exception {
         Options options = TemplateModels.options("dlt-git");
-        options.setDockerImage("registry.example.com/graal-client/image-du-client:1");
+        options.setDockerImage("registry.example.com/graal-client/customer-image:1");
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(options));
         root.remove("initContainers");
         String configMap = IOUtils.toString(this.renderer.renderFromTemplate("dlt.run.sh.yaml.ftl", root), StandardCharsets.UTF_8);
@@ -2267,10 +2268,10 @@ class TemplateComplianceTest {
         Map<String, Object> main = ((List<Map<String, Object>>) pod.get("containers")).getFirst();
         assertThat(String.valueOf(main.get("env"))).doesNotContain("GRAAL_GIT_PASSWORD");
         assertThat((Map<String, Object>) main.get("securityContext")).containsEntry("readOnlyRootFilesystem", true);
-        // Le docker_image du job ne vaut que pour le conteneur principal, jamais pour celui qui tient le mot de passe.
-        assertThat(String.valueOf(main.get("image"))).isEqualTo("registry.example.com/graal-client/image-du-client:1");
+        // The job's docker_image applies only to the main container, never to the one holding the password.
+        assertThat(String.valueOf(main.get("image"))).isEqualTo("registry.example.com/graal-client/customer-image:1");
 
-        // Dépôt public : le même init-container, sans aucune référence au Secret du run.
+        // Public repository: the same init container, without any reference to the run's Secret.
         Map<String, Object> publicRoot = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("dlt")));
         publicRoot.remove("initContainers");
         String open = render(publicRoot);
@@ -2279,16 +2280,16 @@ class TemplateComplianceTest {
     }
 
     /**
-     * ADR 0118 : dbmate et dbt tirés d'un dépôt PRIVÉ, mêmes garanties que dlt : le mot de passe git n'existe que dans
-     * l'init-container {@code git-clone} de la plateforme (image dlt, même si le job pose un {@code docker_image}) ;
-     * le conteneur principal et les autres init-containers ne le voient pas, aucun clair dans le Job ni le ConfigMap.
+     * ADR 0118: dbmate and dbt pulled from a PRIVATE repository, same guarantees as dlt: the git password exists only in
+     * the platform's {@code git-clone} init container (dlt image, even if the job sets a {@code docker_image});
+     * the main container and the other init containers do not see it, no clear text in the Job or the ConfigMap.
      */
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0} : GRAAL_GIT_PASSWORD dans git-clone seul")
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}: GRAAL_GIT_PASSWORD in git-clone only")
     @org.junit.jupiter.params.provider.ValueSource(strings = {"dbmate-git", "dbt-git"})
     @SuppressWarnings("unchecked")
     void dbmateAndDbtGitPasswordStaysInTheGitCloneInitContainer(String type) throws Exception {
         Options options = TemplateModels.options(type);
-        options.setDockerImage("registry.example.com/graal-client/image-du-client:1");
+        options.setDockerImage("registry.example.com/graal-client/customer-image:1");
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(options));
         root.remove("initContainers");
         String configMap = IOUtils.toString(this.renderer.renderFromTemplate(
@@ -2315,12 +2316,12 @@ class TemplateComplianceTest {
     }
 
     /**
-     * Run réel sur k3d du 2026-10-06 : un locataire sans métadonnée {@code api-endpoint} (energie-demo sur
-     * la pile A) faisait échouer le rendu de {@code database-migration.run.sh}, donc {@code POST /jobs/{id}/runs}
-     * en 500. Le script publie désormais le changelog à {@code apiInternalUrl}, comme pull-secrets-and-files.
+     * Real run on k3d of 2026-10-06: a tenant without the {@code api-endpoint} metadata (energie-demo on
+     * stack A) made the rendering of {@code database-migration.run.sh} fail, hence {@code POST /jobs/{id}/runs}
+     * returned 500. The script now publishes the changelog to {@code apiInternalUrl}, like pull-secrets-and-files.
      */
     @Test
-    @DisplayName("database-migration : publie le changelog à apiInternalUrl, même sans api-endpoint au locataire")
+    @DisplayName("database-migration: publishes the changelog to apiInternalUrl, even without api-endpoint on the tenant")
     void databaseMigrationUsesTheInternalApiUrl() throws Exception {
         Map<String, Object> root = TemplateTypes.withJobType(TemplateModels.prepared(TemplateModels.job(TemplateModels.options("database-migration"))));
         graal.systems.core.Tenant tenant = (graal.systems.core.Tenant) root.get("tenant");
@@ -2331,7 +2332,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("sas (ADR 0052) : plus d'init-container sas-code ; le programme est monté en lecture seule ; ERROR (2) et hors liste (3) font échouer le Job sans nouvel essai")
+    @DisplayName("sas (ADR 0052): no more sas-code init container; the program is mounted read-only; ERROR (2) and off-list (3) fail the Job without retry")
     @SuppressWarnings("unchecked")
     void sasJobRunsGraalSasWithAPodFailurePolicy() {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("sas")));
@@ -2353,21 +2354,21 @@ class TemplateComplianceTest {
         assertThat(codes).containsEntry("containerName", mainName).containsEntry("operator", "In");
         assertThat((List<Object>) codes.get("values")).containsExactly(2, 3);
         Map<String, Object> spec = podSpec(rendered);
-        assertThat(spec.get("restartPolicy")).as("podFailurePolicy exige restartPolicy: Never").isEqualTo("Never");
+        assertThat(spec.get("restartPolicy")).as("podFailurePolicy requires restartPolicy: Never").isEqualTo("Never");
         Map<String, Object> main = ((List<Map<String, Object>>) spec.get("containers")).get(0);
         assertThat((List<Map<String, Object>>) main.get("volumeMounts")).anySatisfy(m -> {
             assertThat(m).containsEntry("mountPath", "/etc/graal-sas/program.sas").containsEntry("subPath", "program.sas")
                     .containsEntry("readOnly", true);
         });
         assertThat(String.valueOf(main.get("image"))).contains("graal-runtime/sas");
-        // les autres types n'ont pas de politique d'échec par code
+        // the other types have no exit-code failure policy
         assertThat(render(TemplateModels.prepared(TemplateModels.job(TemplateModels.options("python")))))
                 .doesNotContain("podFailurePolicy");
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    @DisplayName("pont YARN réparti : un pod de conteneur est PSA restricted, rootfs figé, identifiants par le Secret du run")
+    @DisplayName("distributed YARN bridge: a container pod is PSA restricted, frozen rootfs, credentials through the run Secret")
     void yarnContainerPodIsRestricted() throws java.io.IOException {
         Map<String, Object> root = new java.util.HashMap<>();
         root.put("key", "runkey");
@@ -2404,7 +2405,7 @@ class TemplateComplianceTest {
         assertThat(rendered).contains("graal.systems.yarn.NodeManagerShim");
     }
 
-    /** Le modèle d'un run de test de connexion, comme submit() le pose (ADR 0071, addendum du 2026-11-04). */
+    /** The model of a connection test run, as submit() sets it (ADR 0071, addendum of 2026-11-04). */
     private static Map<String, Object> connectionProbeModel(String url) {
         graal.systems.system.DataConnection c = new graal.systems.system.DataConnection();
         c.setId("conn-1");
@@ -2426,7 +2427,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("test de connexion par un run (ADR 0071 addendum) : pod conforme, le secret n'arrive QUE par secretKeyRef du Secret du run")
+    @DisplayName("connection test by a run (ADR 0071 addendum): pod compliant, the secret arrives ONLY by secretKeyRef of the run Secret")
     @SuppressWarnings("unchecked")
     void connectionProbeRunIsCompliantAndItsSecretArrivesBySecretKeyRef() {
         String rendered = render(connectionProbeModel("https://api.example.com"));
@@ -2439,12 +2440,12 @@ class TemplateComplianceTest {
             Map<String, Object> ref = (Map<String, Object>) ((Map<String, Object>) e.get("valueFrom")).get("secretKeyRef");
             assertThat(ref).containsEntry("name", "key-run-credentials").containsEntry("key", graal.systems.system.ConnectionTestRuns.SECRET_ENV);
         });
-        // Un run ordinaire n'a pas cette variable.
+        // An ordinary run does not have this variable.
         assertThat(render(bashOptions())).doesNotContain(graal.systems.system.ConnectionTestRuns.SECRET_ENV);
     }
 
     @Test
-    @DisplayName("test de connexion : run.sh = la sonde de la plateforme, recopiée telle quelle ; l'URL est un mot shell inerte")
+    @DisplayName("connection test: run.sh = the platform probe, copied as is; the URL is an inert shell word")
     @SuppressWarnings("unchecked")
     void connectionProbeRunShIsThePlatformProbe() throws Exception {
         String hostile = "https://api.example.com/a'$(id)`id`";
@@ -2464,14 +2465,14 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("ADR 0114, K4 : le run du test d'une connexion kerbérisée — conforme, image du client du geste, ticket par kinit "
-            + "(4 essais), AUCUN secret de sonde, la keytab dans le seul kinit, run.sh = la sonde Kerberos")
+    @DisplayName("ADR 0114, K4: the test run of a kerberized connection — compliant, client image of the gesture, ticket by kinit "
+            + "(4 attempts), NO probe secret, the keytab in the kinit only, run.sh = the Kerberos probe")
     @SuppressWarnings("unchecked")
     void kerberizedConnectionProbeRunCarriesTheTicketAndNoSecret() throws Exception {
         graal.systems.system.DataConnection c = new graal.systems.system.DataConnection();
         c.setId("conn-k");
         c.setType(graal.systems.system.DataConnection.HDFS);
-        c.setHost("nn.equipe-data.svc.cluster.local");
+        c.setHost("nn.team-data.svc.cluster.local");
         c.setKerberosPrincipal("graal-svc@EXAMPLE.COM");
         c.setKerberosKdcs(List.of("kdc.example.com"));
         Job stored = graal.systems.system.ConnectionTestRuns.newTestJob("Standard_General_G4_v1", 120);
@@ -2481,7 +2482,7 @@ class TemplateComplianceTest {
         Map<String, Object> root = model(job.getOptions());
         root.put("job", job);
         root.remove("identity");
-        root.put("image", "registry.example.com/graal-runtime/hadoop:banc");
+        root.put("image", "registry.example.com/graal-runtime/hadoop:bench");
         root.put("runCredentialsSecret", "key-run-credentials");
         Map<String, Object> ticket = new java.util.LinkedHashMap<>(Map.of("principal", "graal-svc@EXAMPLE.COM",
                 "krb5Conf", KerberosConnections.krb5Conf("EXAMPLE.COM", List.of("kdc.example.com"))));
@@ -2500,8 +2501,8 @@ class TemplateComplianceTest {
             assertThat(String.valueOf(container.get("env"))).doesNotContain(KerberosConnections.KEYTAB_KEY);
         }
         Map<String, Object> main = ((List<Map<String, Object>>) pod.get("containers")).getFirst();
-        assertThat(main.get("image")).isEqualTo("registry.example.com/graal-runtime/hadoop:banc");
-        // Revue sécurité de K4 (2026-11-25) : la keytab du Secret du run ne vit pas une heure après la fin du test.
+        assertThat(main.get("image")).isEqualTo("registry.example.com/graal-runtime/hadoop:bench");
+        // K4 security review (2026-11-25): the keytab of the run's Secret does not live an hour after the test ends.
         assertThat(rendered).contains("ttlSecondsAfterFinished: 300").doesNotContain("ttlSecondsAfterFinished: 3600");
         assertThat(render(connectionProbeModel("https://api.example.com"))).contains("ttlSecondsAfterFinished: 300");
         assertThat(render(bashOptions())).contains("ttlSecondsAfterFinished: 3600");
@@ -2516,7 +2517,7 @@ class TemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("job docker (suite de #934) : aucun run.sh, ni volume ni ConfigMap `<clé>-run-configmap` — un autre type la garde")
+    @DisplayName("docker job (follow-up to #934): no run.sh, neither volume nor ConfigMap `<key>-run-configmap` — another type keeps it")
     void aDockerJobHasNoRunShConfigMap() throws Exception {
         String docker = IOUtils.toString(this.renderer.renderFromTemplate("job.yaml.ftl",
                 TemplateModels.prepared(TemplateModels.job(TemplateModels.options("docker")))), StandardCharsets.UTF_8);
@@ -2524,7 +2525,8 @@ class TemplateComplianceTest {
         String python = IOUtils.toString(this.renderer.renderFromTemplate("job.yaml.ftl",
                 TemplateModels.prepared(TemplateModels.job(TemplateModels.options("python")))), StandardCharsets.UTF_8);
         assertThat(python).contains("run-configmap").contains("run-command-volume");
-        // Et l'ordonnanceur ne la crée plus (preDocker) : rien ne rend plus ce gabarit hors des bancs et des goldens.
+        // And the scheduler no longer creates it (preDocker): nothing renders this template outside test benches and
+        // golden files.
         String source = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/graal/systems/system/scheduler/k8s/KubernetesJobSchedulerAdapter.java"), StandardCharsets.UTF_8);
         assertThat(source).doesNotContain("renderFromTemplate(\"continuous.job.run.sh.yaml.ftl\"");
@@ -2595,9 +2597,9 @@ class TemplateComplianceTest {
         root.put("instanceTypes", Map.of("Standard_General_G4_v1", g4));
         root.put("authUrl", "authUrl");
         root.put("kubeConfig", Map.of("masterUrl", "kubernetes.default.svc.cluster.local"));
-        // NetworkUtils pose cette entree en production : { ip_raw, port }.
+        // NetworkUtils sets this entry in production: { ip_raw, port }.
         root.put("apiserver", Map.of("ip_raw", "10.43.0.1", "port", 443));
-        // S6 : ce que run() pose depuis le RuntimeImageResolver (ADR 0016).
+        // S6: what run() sets from the RuntimeImageResolver (ADR 0016).
         root.put("image", TestRuntimeImages.resolver().resolve(job));
         root.put("toolboxImage", TestRuntimeImages.resolver().toolbox());
         root.put("lowcodeImage", "registry.example.com/graal-runtime/lowcode:0");
@@ -2605,11 +2607,11 @@ class TemplateComplianceTest {
     }
 
     /**
-     * ADR 0114, lot K2 (PR 3) : une identité {@code password}. Le MOT DE PASSE n'est lu (secretKeyRef
-     * {@code GRAAL_KRB5_PASSWORD}) que par l'init-container {@code kinit} ; il vit dans le volume en mémoire de la keytab,
-     * monté par {@code kinit} et {@code krb5-renew} SEULS ; aucun autre conteneur, init-container ou sidecar ne nomme la clé ni
-     * le volume ; ni la keytab ni sa clé n'apparaissent ; le Job échoue sans nouvel essai sur une panne définitive (mot de
-     * passe faux : verrouillage AD).
+     * ADR 0114, lot K2 (PR 3): a {@code password} identity. The PASSWORD is only read (secretKeyRef
+     * {@code GRAAL_KRB5_PASSWORD}) by the {@code kinit} init container; it lives in the keytab's in-memory volume,
+     * mounted by {@code kinit} and {@code krb5-renew} ONLY; no other container, init container or sidecar names the key or
+     * the volume; neither the keytab nor its key appears; the Job fails without retry on a permanent failure (wrong
+     * password: AD lockout).
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -2635,7 +2637,7 @@ class TemplateComplianceTest {
         });
         assertThat(String.valueOf(kinitEnv)).doesNotContain(KerberosConnections.KEYTAB_KEY);
         assertThat(String.valueOf(renew.get("env"))).doesNotContain(KerberosConnections.PASSWORD_KEY, KerberosConnections.KEYTAB_KEY);
-        // Le mot de passe va sur l'entrée de kinit, depuis le fichier du volume, au renouvellement comme à l'ouverture.
+        // The password goes to kinit's input, from the volume's file, at renewal as at opening.
         assertThat(String.valueOf(kinit.get("command"))).contains("< \"$PW\"", "PW=\"$K/run.password\"", "rm -f \"$KT\" \"$PW\"",
                 "unset GRAAL_KRB5_PASSWORD", "trap graal_krb5_stop TERM INT");
         for (Map<String, Object> platform : List.of(kinit, renew)) {

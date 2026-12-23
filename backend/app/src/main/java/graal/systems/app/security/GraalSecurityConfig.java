@@ -49,53 +49,53 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 /**
- * L'UNIQUE chaine de securite de {@code graal-api}.
+ * The ONLY security chain of {@code graal-api}.
  *
- * <h2>Pourquoi une seule, et ici</h2>
- * <p>Les neuf anciens services declaraient chacun leur {@code ResourceServerConfig} annote
- * {@code @EnableWebFluxSecurity}. Reunis dans un contexte unique, cela ferait neuf beans
- * {@code springSecurityFilterChain} de meme nom — le demarrage echouerait, et
- * {@code allow-bean-definition-overriding} ferait pire : une seule politique d'acces, choisie au
- * hasard de l'ordre de lecture, s'appliquerait a toute l'API. Les neuf classes restent dans leurs
- * modules (elles ne sont importees par aucun {@code *Module}, donc inertes) jusqu'a ce que le
- * collapse des poms les supprime.</p>
+ * <h2>Why a single one, and here</h2>
+ * <p>The nine former services each declared their own {@code ResourceServerConfig} annotated
+ * {@code @EnableWebFluxSecurity}. Gathered in a single context, that would make nine
+ * {@code springSecurityFilterChain} beans with the same name — startup would fail, and
+ * {@code allow-bean-definition-overriding} would do worse: a single access policy, chosen at
+ * random by the reading order, would apply to the whole API. The nine classes stay in their
+ * modules (they are imported by no {@code *Module}, hence inert) until the
+ * pom collapse removes them.</p>
  *
- * <h2>Ce que la reunion des politiques donne</h2>
- * <p>L'union des exceptions publiques des neuf services, et rien de plus :</p>
+ * <h2>What the union of the policies gives</h2>
+ * <p>The union of the public exceptions of the nine services, and nothing more:</p>
  * <ul>
- *   <li>{@code POST /api/v1/devices} — enregistrement d'un agent, il n'a pas encore de jeton.
- *       <strong>Public par decision</strong> (revue securite du 2026-09-29, option a) : le vrai
- *       controle est la signature de l'enrolement ({@code DeviceManager#createDevice}) ; le corps
- *       est borne par {@link DeviceRegistrationBodyLimit} (413). La limite de debit reste a faire ;</li>
- *   <li>{@code GET /api/v1/tenants/{id}?attribute=realm} — le lookup public tenant -> realm, dont
- *       la page de login du front a besoin AVANT toute authentification ;</li>
- *   <li>{@code POST /api/v1/tickets} — ouverture de ticket sans compte ;</li>
- *   <li>{@code GET /api/v1/docs} et {@code GET /api/v1/docs/assets/{asset}} — la page de documentation
- *       de l'API et ses fichiers statiques (D3, 2026-10-27) ; le contrat qu'elle affiche reste derrière un
- *       jeton, sauf {@value #API_DOCS_PUBLIC} ;</li>
- *   <li>les endpoints actuator {@code health} et {@code prometheus} (et {@code info} quand l'actuator a son
- *       propre port, voir {@link #actuatorPublicMatcher}).</li>
+ *   <li>{@code POST /api/v1/devices} — registration of an agent, which has no token yet.
+ *       <strong>Public by decision</strong> (security review of 2026-09-29, option a): the real
+ *       check is the enrollment signature ({@code DeviceManager#createDevice}); the body
+ *       is limited by {@link DeviceRegistrationBodyLimit} (413). The rate limit is still to be done;</li>
+ *   <li>{@code GET /api/v1/tenants/{id}?attribute=realm} — the public tenant -> realm lookup, which
+ *       the front end's login page needs BEFORE any authentication;</li>
+ *   <li>{@code POST /api/v1/tickets} — ticket opening without an account;</li>
+ *   <li>{@code GET /api/v1/docs} and {@code GET /api/v1/docs/assets/{asset}} — the API documentation
+ *       page and its static files (D3, 2026-10-27); the contract it displays stays behind a
+ *       token, except {@value #API_DOCS_PUBLIC};</li>
+ *   <li>the {@code health} and {@code prometheus} actuator endpoints (and {@code info} when the actuator has its
+ *       own port, see {@link #actuatorPublicMatcher}).</li>
  * </ul>
- * <p>Tout le reste exige un jeton. Le point d'attention pour la relecture : cette classe
- * <strong>elargit</strong> la surface publique de chaque ancien service a l'union des quatre
- * exceptions, puisqu'il n'y a plus qu'un seul processus. C'est inherent au monolithe ; les quatre
- * routes ci-dessus sont celles qui etaient deja publiques quelque part.</p>
+ * <p>Everything else requires a token. The point to watch during review: this class
+ * <strong>widens</strong> the public surface of each former service to the union of the four
+ * exceptions, since there is only one process now. That is inherent to the monolith; the four
+ * routes above are those that were already public somewhere.</p>
  */
 /*
- * @Configuration EST INDISPENSABLE, et son absence ne se voyait pas.
+ * @Configuration IS ESSENTIAL, and its absence did not show.
  *
- * En Spring Security 6, @EnableWebFluxSecurity portait @Configuration en meta-annotation : la
- * classe etait donc un candidat du balayage de composants. En Spring Security 7.1.1 elle ne porte
- * plus que @Retention, @Target, @Documented et @Import (verifie au javap sur
- * spring-security-config-7.1.1.jar). Sans @Configuration explicite, cette classe n'est JAMAIS
- * enregistree, son bean springSecurityFilterChain n'existe pas, et Spring Boot fournit sa chaine
- * par defaut a la place : httpBasic, CSRF actif, anyExchange().authenticated().
+ * In Spring Security 6, @EnableWebFluxSecurity carried @Configuration as a meta-annotation: the
+ * class was therefore a component scan candidate. In Spring Security 7.1.1 it only
+ * carries @Retention, @Target, @Documented and @Import (checked with javap on
+ * spring-security-config-7.1.1.jar). Without an explicit @Configuration, this class is NEVER
+ * registered, its springSecurityFilterChain bean does not exist, and Spring Boot provides its
+ * default chain instead: httpBasic, CSRF active, anyExchange().authenticated().
  *
- * Mesure avant le correctif, sur l'image, contre une vraie base :
+ * Measured before the fix, on the image, against a real database:
  *   GET /api/v1/tenants/graal-admin?attribute=realm -> 401, WWW-Authenticate: Basic realm="Realm"
  *   POST /api/v1/devices                            -> 403 (CSRF)
- * C'est-a-dire : la route publique dont la page de login a besoin etait fermee, ET toute la
- * securite multi-realm de graal-api etait du code mort. Une seule annotation.
+ * That is: the public route the login page needs was closed, AND all the
+ * multi-realm security of graal-api was dead code. A single annotation.
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
@@ -105,82 +105,82 @@ public class GraalSecurityConfig {
     public static final String TENANT_ID = "/api/v1/tenants/{tenant_id:[\\d|\\w|-]+}";
     public static final String DEVICE_ID = "/api/v1/devices/{device_id:[\\d|\\w|-]+}";
     public static final String TRIGGER_HOOK = "/api/v1/triggers/{trigger_id:[\\w-]+}/hooks";
-    /** L'enrôlement edge par code et CSR (ADR 0085 §7) : public, corps et débit bornés comme POST /devices. */
+    /** Edge enrollment by code and CSR (ADR 0085 §7): public, body and rate limited like POST /devices. */
     public static final String EDGE_ENROLL = "/api/v1/edge/enroll";
     /**
-     * Le relais HTTPS KKDCP d'un KDC géré (lot KG2c, ADR 0114) : anonyme comme tout KKDCP (MS-KKDCP) — le contrôle est
-     * Kerberos lui-même (pré-authentification PKINIT par le KDC) ; graal-api ne décode que l'enveloppe DER, relaie au
-     * seul KDC de ce {@code proxyId}, corps et débits bornés (ManagedKdcManager#relay).
+     * The KKDCP HTTPS relay of a managed KDC (lot KG2c, ADR 0114): anonymous like all KKDCP (MS-KKDCP) — the check
+     * is Kerberos itself (PKINIT pre-authentication by the KDC); graal-api only decodes the DER envelope, relays to
+     * the single KDC of this {@code proxyId}, body and rates limited (ManagedKdcManager#relay).
      */
     public static final String KDC_PROXY = "/api/v1/kerberos/kdcproxy/{proxyId}";
     /**
-     * Le serveur SCIM d'un locataire (ADR 0121) : son annuaire (Microsoft Entra…) n'a pas de jeton graal ; le handler
-     * exige le jeton SCIM du locataire ({@code ScimHandler}), comparé en temps constant à son empreinte, et rend le même
-     * 401 SCIM à tout refus. Toutes les méthodes.
+     * The SCIM server of a tenant (ADR 0121): its directory (Microsoft Entra…) has no graal token; the handler
+     * requires the tenant's SCIM token ({@code ScimHandler}), compared in constant time to its digest, and returns
+     * the same SCIM 401 to every refusal. All methods.
      */
     public static final String SCIM_SERVER = "/api/v1/scim/v2/{tenantId}/**";
-    /** La page de la documentation de l'API ({@code ApiDocConfiguration}, D3 du 2026-10-27). */
+    /** The API documentation page ({@code ApiDocConfiguration}, D3 of 2026-10-27). */
     public static final String API_DOCS_PAGE = "/api/v1/docs";
-    /** Vrai : le contrat de la documentation se lit sans jeton (chart {@code api.docs.public}, faux par défaut). */
+    /** True: the documentation contract can be read without a token (chart {@code api.docs.public}, false by default). */
     public static final String API_DOCS_PUBLIC = "graal.system.api-docs.public";
 
     /**
-     * Routes joignables sans jeton. Union des quatre exceptions des anciens services.
-     * {@code POST /api/v1/devices} y reste PAR DECISION (revue du 2026-09-29, option a) : signature
-     * de l'enrolement + corps borne ({@link DeviceRegistrationBodyLimit}). Ne pas la retirer sans
-     * rouvrir cette decision : un appareil qui s'enrole n'a pas de jeton. Decision tracee par
-     * l'ADR 0027 (docs/adr/0027-les-devices-refonctionnent-enrolement-public-borne-et-signe.md).
+     * Routes reachable without a token. Union of the four exceptions of the former services.
+     * {@code POST /api/v1/devices} stays there BY DECISION (review of 2026-09-29, option a): signature
+     * of the enrollment + limited body ({@link DeviceRegistrationBodyLimit}). Do not remove it without
+     * reopening this decision: a device enrolling itself has no token. Decision recorded by
+     * ADR 0027 (docs/adr/0027-devices-work-again-public-bounded-signed-enrollment.md).
      */
     public static final OrServerWebExchangeMatcher PUBLIC_MATCHER = new OrServerWebExchangeMatcher(
             new PathPatternParserServerWebExchangeMatcher("/api/v1/devices", HttpMethod.POST),
             new PathPatternParserServerWebExchangeMatcher("/api/v1/tickets", HttpMethod.POST),
-            // Le défi ALTCHA qu'un ticket sans compte doit résoudre (SEC-8, 2026-10-06) : public comme
-            // POST /tickets, sans état côté serveur (un HMAC), donc sans coût de base à l'émission.
+            // The ALTCHA challenge that a ticket without an account must solve (SEC-8, 2026-10-06): public like
+            // POST /tickets, without server-side state (an HMAC), hence without database cost at issuance.
             new PathPatternParserServerWebExchangeMatcher("/api/v1/tickets/challenge", HttpMethod.GET),
-            // F7.4 (ADR 0063) : le modèle d'un endpoint pour son init `fetch-model`, qui n'a pas de jeton graal ;
-            // le handler exige l'identifiant dérivé de CET endpoint (X-Graal-Endpoint-Token), sinon 404.
+            // F7.4 (ADR 0063): the model of an endpoint for its `fetch-model` init, which has no graal token;
+            // the handler requires the derived identifier of THIS endpoint (X-Graal-Endpoint-Token), otherwise 404.
             new PathPatternParserServerWebExchangeMatcher("/serving/{tenant}/{endpoint}/model.zip", HttpMethod.GET),
-            // Le webhook de Stripe (L01, ADR 0036) : appelé par Stripe, sans jeton ; c'est la signature
-            // Stripe-Signature, vérifiée par l'adaptateur, qui l'authentifie (501 sans Stripe).
+            // The Stripe webhook (L01, ADR 0036): called by Stripe, without a token; it is the
+            // Stripe-Signature signature, verified by the adapter, that authenticates it (501 without Stripe).
             new PathPatternParserServerWebExchangeMatcher("/api/v1/stripe/webhook", HttpMethod.POST),
-            // F9.11 (2026-10-11) : domaine personnalise -> locataire et realm, avant toute connexion.
+            // F9.11 (2026-10-11): custom domain -> tenant and realm, before any login.
             new PathPatternParserServerWebExchangeMatcher("/api/v1/domains/{host}", HttpMethod.GET),
-            // Marque blanche avant connexion (2026-11-17) : le logo televerse d'un locataire, lu par un <img>
-            // (aucun jeton) ; contenu valide a l'ecriture, inerte, servi nosniff + CSP propre.
+            // White label before login (2026-11-17): a tenant's uploaded logo, read by an <img>
+            // (no token); content validated on write, inert, served nosniff + its own CSP.
             new PathPatternParserServerWebExchangeMatcher("/api/v1/brand/{tenant}/logo", HttpMethod.GET),
-            // Le webhook d'un déclencheur (2026-10-10, F3.11, ADR 0046) : l'appelant (une CI, un
-            // service tiers) n'a pas de jeton graal ; le contrôle est la signature HMAC-SHA256 du corps
-            // par le secret du déclencheur, l'horodatage borné et le corps borné (TriggerHandler#hook).
+            // The webhook of a trigger (2026-10-10, F3.11, ADR 0046): the caller (a CI, a
+            // third-party service) has no graal token; the check is the HMAC-SHA256 signature of the body
+            // with the trigger's secret, the bounded timestamp and the limited body (TriggerHandler#hook).
             new PathPatternParserServerWebExchangeMatcher(TRIGGER_HOOK, HttpMethod.POST),
             new PathPatternParserServerWebExchangeMatcher(KDC_PROXY, HttpMethod.POST),
-            // Le serveur SCIM d'un locataire (ADR 0121) : authentifié par le jeton SCIM, vérifié par ScimHandler.
+            // The SCIM server of a tenant (ADR 0121): authenticated by the SCIM token, verified by ScimHandler.
             new PathPatternParserServerWebExchangeMatcher(SCIM_SERVER),
-            // Le pont YARN (ADR 0054) : hors contrat, appelé par le composant yarn-bridge avec le jeton de pont
-            // du client Hadoop, que YarnApplications vérifie (signature, expiration, pont, identité).
+            // The YARN bridge (ADR 0054): outside the contract, called by the yarn-bridge component with the bridge token
+            // of the Hadoop client, which YarnApplications verifies (signature, expiry, bridge, identity).
             new PathPatternParserServerWebExchangeMatcher("/yarn/v1/**"),
-            // L'edge (ADR 0085 §7) : l'enrôlement d'un boîtier par code et CSR (il n'a pas encore de jeton ;
-            // le contrôle est le code à usage unique et la preuve de possession, corps et débit bornés comme
-            // POST /devices), la clé publique de la plateforme et le script d'installation (sans secret).
+            // The edge (ADR 0085 §7): the enrollment of a box by code and CSR (it has no token yet;
+            // the check is the single-use code and the proof of possession, body and rate limited like
+            // POST /devices), the platform's public key and the installation script (without a secret).
             new PathPatternParserServerWebExchangeMatcher(EDGE_ENROLL, HttpMethod.POST),
             new PathPatternParserServerWebExchangeMatcher("/api/v1/edge/keys", HttpMethod.GET),
             new PathPatternParserServerWebExchangeMatcher("/api/v1/edge/install.sh", HttpMethod.GET),
-            // Le hook rabbitmq_auth_backend_http (protocole §5), INTERNE : appelé par le broker seul, sans
-            // jeton. EdgeHandler le refuse (404) dès qu'il arrive par l'Ingress (en-têtes de relais).
+            // The rabbitmq_auth_backend_http hook (protocol §5), INTERNAL: called by the broker only, without a
+            // token. EdgeHandler refuses it (404) as soon as it arrives through the Ingress (relay headers).
             new PathPatternParserServerWebExchangeMatcher("/internal/edge/broker/{kind}", HttpMethod.POST),
-            // La documentation interactive du contrat (D3, 2026-10-27) : la page et ses fichiers statiques
-            // (liste fermée, ApiDocAssets) ne disent rien de l'installation. Le CONTRAT qu'elle affiche
-            // (/api/v1/docs/openapi.json) n'est PAS ici : jeton exigé, sauf publication (apiDocsContractMatcher).
+            // The interactive documentation of the contract (D3, 2026-10-27): the page and its static files
+            // (closed list, ApiDocAssets) say nothing about the installation. The CONTRACT it displays
+            // (/api/v1/docs/openapi.json) is NOT here: token required, unless published (apiDocsContractMatcher).
             new PathPatternParserServerWebExchangeMatcher(API_DOCS_PAGE, HttpMethod.GET),
             new PathPatternParserServerWebExchangeMatcher(API_DOCS_PAGE + "/assets/{asset}", HttpMethod.GET),
             new AttributeRealmLookupMatcher()
     );
 
     /**
-     * Le document OpenAPI de la documentation, public seulement si l'exploitant le PUBLIE
-     * ({@value #API_DOCS_PUBLIC}). Fermé par défaut, décision D3 du 2026-10-27 : le contrat n'est pas
-     * public (dépôt privé) et une instance exposée n'a pas à donner sans compte la carte complète de son
-     * API (routes d'administration de la plateforme comprises) ni sa version ; la page reste lisible par
-     * tout utilisateur connecté, qui reçoit de toute façon le client de la console.
+     * The OpenAPI document of the documentation, public only if the operator PUBLISHES it
+     * ({@value #API_DOCS_PUBLIC}). Closed by default, decision D3 of 2026-10-27: the contract is not
+     * public (private repository) and an exposed instance does not have to give, without an account, the complete
+     * map of its API (platform administration routes included) or its version; the page remains readable by
+     * any logged-in user, who receives the console client anyway.
      */
     static ServerWebExchangeMatcher apiDocsContractMatcher(boolean published) {
         return published
@@ -189,11 +189,11 @@ public class GraalSecurityConfig {
     }
 
     /**
-     * Les routes publiques où un jeton présenté n'est PAS vérifié : il passe tel quel, non authentifié.
-     * {@code POST /api/v1/tickets} n'y est plus (SEC-8, 2026-10-06) : un ticket SANS compte exige un défi
-     * ALTCHA, AVEC compte non — il faut donc savoir qui appelle. Un jeton présenté y est vérifié (401
-     * s'il est faux) ; sans jeton, l'appel reste anonyme et public. Avant, le jeton n'y était jamais
-     * décodé : la console et l'administrateur de la plateforme y passaient pour anonymes.
+     * The public routes where a presented token is NOT verified: it goes through as is, unauthenticated.
+     * {@code POST /api/v1/tickets} is no longer among them (SEC-8, 2026-10-06): a ticket WITHOUT an account requires
+     * an ALTCHA challenge, WITH an account does not — so we must know who is calling. A presented token is verified
+     * there (401 if it is wrong); without a token, the call stays anonymous and public. Before, the token was never
+     * decoded there: the console and the platform administrator passed as anonymous.
      */
     static final OrServerWebExchangeMatcher TOKEN_PASSTHROUGH_MATCHER = new OrServerWebExchangeMatcher(
             new PathPatternParserServerWebExchangeMatcher("/api/v1/devices", HttpMethod.POST),
@@ -205,18 +205,18 @@ public class GraalSecurityConfig {
             new PathPatternParserServerWebExchangeMatcher("/api/v1/edge/keys", HttpMethod.GET),
             new PathPatternParserServerWebExchangeMatcher("/api/v1/edge/install.sh", HttpMethod.GET),
             new PathPatternParserServerWebExchangeMatcher("/internal/edge/broker/{kind}", HttpMethod.POST),
-            // ADR 0121 : le jeton SCIM n'est pas un JWT ; il passe tel quel, au handler (voir aussi bearerTokenConverter).
+            // ADR 0121: the SCIM token is not a JWT; it goes through as is, to the handler (see also bearerTokenConverter).
             new PathPatternParserServerWebExchangeMatcher(SCIM_SERVER),
             new AttributeRealmLookupMatcher()
     );
 
-    /** Le serveur SCIM d'un locataire (ADR 0121) : aucun jeton n'y est évalué par la chaîne. */
+    /** The SCIM server of a tenant (ADR 0121): no token is evaluated there by the chain. */
     static final ServerWebExchangeMatcher SCIM_SERVER_MATCHER = new PathPatternParserServerWebExchangeMatcher(SCIM_SERVER);
 
     /**
-     * Les deux seules routes ou l'en-tete {@code Authorization: GRAAL-HMAC-SHA256 ...} est accepte.
-     * Hors de la, une signature d'agent est refusee et journalisee — c'est le garde-fou du legacy,
-     * conserve tel quel. Ce que la signature couvre (et la fenetre anti-rejeu) : ADR 0027.
+     * The only two routes where the header {@code Authorization: GRAAL-HMAC-SHA256 ...} is accepted.
+     * Outside them, an agent signature is refused and logged — this is the legacy guardrail,
+     * kept as is. What the signature covers (and the anti-replay window): ADR 0027.
      */
     public static final OrServerWebExchangeMatcher DEVICE_MATCHER = new OrServerWebExchangeMatcher(
             new PathPatternParserServerWebExchangeMatcher(DEVICE_ID, HttpMethod.GET),
@@ -224,19 +224,19 @@ public class GraalSecurityConfig {
     );
 
     /**
-     * Les endpoints actuator joignables sans jeton : le kubelet (sondes) et le vmagent (scrape) n'en ont pas.
+     * The actuator endpoints reachable without a token: the kubelet (probes) and vmagent (scrape) have none.
      *
-     * <p><strong>Port de gestion distinct</strong> ({@code management.server.port}, 8081 en cluster depuis le
-     * 2026-10-19) : cette chaîne s'applique AUSSI au contexte enfant de gestion — mesuré par
-     * {@code ManagementPortContextTest} (un endpoint non exposé y répond 401, pas 404). Les matchers
-     * {@link EndpointRequest} n'y reconnaissent alors que les requêtes du port de gestion : sur le port de
-     * l'API, {@code /actuator/**} n'existe plus et tombe dans {@code anyExchange().authenticated()}. Le port
-     * de gestion n'est routé par aucun VirtualServer ni Ingress : {@code info} (version et commit) y est
-     * public aussi.</p>
+     * <p><strong>Separate management port</strong> ({@code management.server.port}, 8081 in cluster since
+     * 2026-10-19): this chain ALSO applies to the management child context — measured by
+     * {@code ManagementPortContextTest} (an unexposed endpoint answers 401 there, not 404). The
+     * {@link EndpointRequest} matchers then only recognize requests of the management port: on the API
+     * port, {@code /actuator/**} no longer exists and falls into {@code anyExchange().authenticated()}. The
+     * management port is routed by no VirtualServer or Ingress: {@code info} (version and commit) is public there
+     * too.</p>
      *
-     * <p><strong>Même port</strong> (boucle locale, défaut sans {@code GRAAL_MANAGEMENT_PORT}) : {@code health}
-     * et {@code prometheus} seulement, comme avant ; {@code info} reste derrière un jeton, puisque ce port est
-     * celui de l'API.</p>
+     * <p><strong>Same port</strong> (local loop, default without {@code GRAAL_MANAGEMENT_PORT}): {@code health}
+     * and {@code prometheus} only, as before; {@code info} stays behind a token, since that port is
+     * the API's.</p>
      */
     static ServerWebExchangeMatcher actuatorPublicMatcher(ManagementPortType managementPortType) {
         return managementPortType == ManagementPortType.DIFFERENT
@@ -261,14 +261,14 @@ public class GraalSecurityConfig {
                 .authorizeExchange(exchanges -> exchanges
                         .matchers(PUBLIC_MATCHER).permitAll()
                         .matchers(apiDocsContractMatcher(environment.getProperty(API_DOCS_PUBLIC, Boolean.class, false))).permitAll()
-                        // Espaces de travail (ADR 0028) : l'hôte d'un espace (<id>.<domaine des espaces>)
-                        // est servi sur le cookie signé de CET espace, vérifié par WorkspaceProxyFilter
-                        // (401 sans lui), jamais par un jeton : la chaîne le laisse passer. Sur l'hôte de
-                        // l'application, POST /api/w/<id>/_session reste authentifié (anyExchange).
-                        // Tout hôte sous le domaine des espaces : le relais le sert (il répond 404 à un
-                        // hôte imbriqué ou invalide) ; relais coupé, RIEN n'y est servi, pas même avec un
-                        // jeton. Décidé sur l'en-tête Host BRUT, jamais sur l'URI réécrite d'après
-                        // Forwarded/X-Forwarded-Host (forgeables par le client).
+                        // Workspaces (ADR 0028): the host of a workspace (<id>.<workspace domain>)
+                        // is served on the signed cookie of THAT workspace, verified by WorkspaceProxyFilter
+                        // (401 without it), never by a token: the chain lets it through. On the host of the
+                        // application, POST /api/w/<id>/_session stays authenticated (anyExchange).
+                        // Every host under the workspaces domain: the relay serves it (it answers 404 to a
+                        // nested or invalid host); with the relay off, NOTHING is served there, not even with a
+                        // token. Decided on the RAW Host header, never on the URI rewritten from
+                        // Forwarded/X-Forwarded-Host (forgeable by the client).
                         .matchers(exchange -> WorkspaceHosts.isUnderDomain(
                                 WorkspaceHosts.rawHost(exchange.getRequest().getHeaders().getFirst(HttpHeaders.HOST)), workspaceDomain)
                                 ? ServerWebExchangeMatcher.MatchResult.match()
@@ -279,8 +279,8 @@ public class GraalSecurityConfig {
                 .oauth2ResourceServer(rs -> rs
                         .authenticationManagerResolver(authenticationManagerResolver)
                         .bearerTokenConverter(exchange -> {
-                            // Hôte d'un espace (ADR 0028) : aucun jeton n'y est évalué. Seul le cookie de
-                            // l'espace compte, et le relais retire l'Authorization du navigateur.
+                            // Host of a workspace (ADR 0028): no token is evaluated there. Only the workspace
+                            // cookie counts, and the relay strips the browser's Authorization.
                             if (WorkspaceHosts.isUnderDomain(
                                     WorkspaceHosts.rawHost(exchange.getRequest().getHeaders().getFirst(HttpHeaders.HOST)), workspaceDomain)) {
                                 return Mono.empty();
@@ -289,8 +289,8 @@ public class GraalSecurityConfig {
                             if (StringUtils.isBlank(authorization)) {
                                 return Mono.empty();
                             }
-                            // Serveur SCIM (ADR 0121) : le jeton SCIM n'est pas un JWT, et un jeton mal formé ne doit
-                            // pas sortir en 401 de la chaîne (autre forme) : c'est ScimHandler qui le juge, seul.
+                            // SCIM server (ADR 0121): the SCIM token is not a JWT, and a malformed token must not
+                            // come out as a 401 from the chain (another form): ScimHandler alone judges it.
                             return SCIM_SERVER_MATCHER.matches(exchange).flatMap(scim -> scim.isMatch()
                                     ? Mono.<Authentication>empty()
                                     : credentials(exchange, authorization, bearer));
@@ -298,7 +298,7 @@ public class GraalSecurityConfig {
         return http.build();
     }
 
-    /** Ce que porte l'en-tête {@code Authorization} (non vide), hors du serveur SCIM. */
+    /** What the {@code Authorization} header carries (non-empty), outside the SCIM server. */
     static Mono<Authentication> credentials(ServerWebExchange exchange, String authorization, ServerBearerTokenAuthenticationConverter bearer) {
         if (authorization.startsWith("Bearer " + RunTokens.PREFIX)) {
             return runToken(exchange, bearer);
@@ -316,50 +316,50 @@ public class GraalSecurityConfig {
     }
 
     /**
-     * Un jeton de run (ADR 0029) n'est lu que sous {@code /iceberg/} : ailleurs la requête est anonyme
-     * (401) et c'est journalisé. Le résolveur refait le contrôle.
+     * A run token (ADR 0029) is only read under {@code /iceberg/}: elsewhere the request is anonymous
+     * (401) and it is logged. The resolver redoes the check.
      */
     static Mono<Authentication> runToken(ServerWebExchange exchange, ServerBearerTokenAuthenticationConverter bearer) {
         if (TenantBasedReactiveAuthenticationManagerResolver.isRunTokenPath(exchange)) {
             return bearer.convert(exchange);
         }
-        log.warn("Jeton de run presente hors de la facade Iceberg : {} {}",
+        log.warn("Run token presented outside the Iceberg facade: {} {}",
                 exchange.getRequest().getMethod(), exchange.getRequest().getPath());
         return Mono.empty();
     }
 
     /**
-     * Une clé de projet de la passerelle LLM (ADR 0080) n'est lue que sous {@code /api/v1/llm/v1/} :
-     * ailleurs la requête est anonyme (401) et c'est journalisé. Le résolveur refait le contrôle.
+     * A project key of the LLM gateway (ADR 0080) is only read under {@code /api/v1/llm/v1/}:
+     * elsewhere the request is anonymous (401) and it is logged. The resolver redoes the check.
      */
     static Mono<Authentication> llmKey(ServerWebExchange exchange, ServerBearerTokenAuthenticationConverter bearer) {
         if (TenantBasedReactiveAuthenticationManagerResolver.isLlmKeyPath(exchange)) {
             return bearer.convert(exchange);
         }
-        log.warn("Clé de passerelle LLM présentée hors de /api/v1/llm/v1/ : {} {}",
+        log.warn("LLM gateway key presented outside /api/v1/llm/v1/: {} {}",
                 exchange.getRequest().getMethod(), exchange.getRequest().getPath());
         return Mono.empty();
     }
 
     /**
-     * Une signature d'appareil n'est lue que sur les deux routes de {@link #DEVICE_MATCHER} ; ailleurs
-     * elle est ignoree (requete anonyme, donc 401) et journalisee.
+     * A device signature is only read on the two routes of {@link #DEVICE_MATCHER}; elsewhere
+     * it is ignored (anonymous request, hence 401) and logged.
      */
     static Mono<Authentication> deviceSignature(ServerWebExchange exchange) {
         return DEVICE_MATCHER.matches(exchange).flatMap(r -> {
             if (r.isMatch()) {
                 return signedDeviceRequest(exchange);
             }
-            log.warn("Signature d'appareil presentee sur une route qui ne l'accepte pas : {} {}",
+            log.warn("Device signature presented on a route that does not accept it: {} {}",
                     exchange.getRequest().getMethod(), exchange.getRequest().getPath());
             return Mono.<Authentication>empty();
         });
     }
 
     /**
-     * Le jeton d'une requete signee par un appareil : la signature ET les elements qu'elle couvre
-     * (methode, chemin, locataire, date, nonce, empreinte du corps — ADR 0027). La verification est
-     * faite par le domaine ({@code DeviceManager}), pas ici : il faut la cle publique de l'appareil.
+     * The token of a request signed by a device: the signature AND the elements it covers
+     * (method, path, tenant, date, nonce, body digest — ADR 0027). The verification is
+     * done by the domain ({@code DeviceManager}), not here: the device's public key is needed.
      */
     static Mono<Authentication> signedDeviceRequest(ServerWebExchange exchange) {
         HttpHeaders headers = exchange.getRequest().getHeaders();
@@ -371,8 +371,8 @@ public class GraalSecurityConfig {
         return Mono.just(new SignatureAuthenticationToken(
                 value,
                 exchange.getRequest().getMethod().name(),
-                // Une query n'est pas signee : elle entre dans le chemin presente au domaine, qui
-                // ne correspond alors plus a celui de l'appareil — refus (revue du 2026-10-01, point 8).
+                // A query is not signed: it goes into the path presented to the domain, which
+                // then no longer matches that of the device — refused (review of 2026-10-01, point 8).
                 exchange.getRequest().getURI().getRawQuery() == null
                         ? exchange.getRequest().getURI().getRawPath()
                         : exchange.getRequest().getURI().getRawPath() + "?" + exchange.getRequest().getURI().getRawQuery(),
@@ -383,17 +383,17 @@ public class GraalSecurityConfig {
     }
 
     /**
-     * Resolution du gestionnaire d'authentification par locataire : le realm Keycloak se deduit du
-     * locataire porte par le jeton.
+     * Resolution of the authentication manager per tenant: the Keycloak realm is derived from the
+     * tenant carried by the token.
      *
-     * <p>Type de retour EXACT (covariant) : l'AOT de Spring n'injecte les {@code @Value} des champs que
-     * pour le type DECLARE du bean. Declare {@code ReactiveAuthenticationManagerResolver}, le binaire
-     * natif laissait {@code keycloak.auth-endpoint} a nul et chaque requete authentifiee sortait en 500
-     * « URI is not absolute » (2026-11-07, ADR 0107 « Natif »). Garde : {@code AotDeclaredBeanTypesContextTest}.</p>
+     * <p>EXACT (covariant) return type: Spring AOT only injects the {@code @Value} fields for
+     * the DECLARED type of the bean. Declared as {@code ReactiveAuthenticationManagerResolver}, the native
+     * binary left {@code keycloak.auth-endpoint} null and every authenticated request came out as 500
+     * "URI is not absolute" (2026-11-07, ADR 0107 "Native"). Guard: {@code AotDeclaredBeanTypesContextTest}.</p>
      */
     /**
-     * Le pare-feu de la chaîne (lu par {@code WebFluxSecurityConfiguration}) : strict, sauf le {@code /} encodé
-     * dans les noms du catalogue ({@link CatalogPathFirewall}).
+     * The firewall of the chain (read by {@code WebFluxSecurityConfiguration}): strict, except for the encoded
+     * {@code /} in catalog names ({@link CatalogPathFirewall}).
      */
     @Bean
     public CatalogPathFirewall serverWebExchangeFirewall() {
@@ -412,12 +412,12 @@ public class GraalSecurityConfig {
                 t2 -> userRepositoryAdapter.findUserById(t2.getT1(), t2.getT2()),
                 exchange -> TOKEN_PASSTHROUGH_MATCHER.matches(exchange).map(r -> r.isMatch()),
                 Mono::just);
-        // Jetons de run de la façade REST Iceberg (ADR 0029) : seulement si la façade est montée.
+        // Run tokens of the Iceberg REST facade (ADR 0029): only if the facade is mounted.
         RunTokenAuthenticator authenticator = runTokens.getIfAvailable();
         if (authenticator != null) {
             resolver.setRunTokenAuthentication(authenticator::authenticate);
         }
-        // Clés de projet de la passerelle LLM (ADR 0080) : seulement si le domaine ai est monté.
+        // Project keys of the LLM gateway (ADR 0080): only if the ai domain is mounted.
         LlmKeyAuthenticator keys = llmKeys.getIfAvailable();
         if (keys != null) {
             resolver.setLlmKeyAuthentication(keys::authenticate);
@@ -426,9 +426,9 @@ public class GraalSecurityConfig {
     }
 
     /**
-     * {@code GET /api/v1/tenants/{id}?attribute=realm} : public, mais UNIQUEMENT avec ce parametre.
-     * Sans lui, la route rend la fiche complete du locataire et doit rester authentifiee — d'ou le
-     * {@code AND} entre le parametre et le chemin, repris tel quel de {@code tenant/server}.
+     * {@code GET /api/v1/tenants/{id}?attribute=realm}: public, but ONLY with this parameter.
+     * Without it, the route returns the full record of the tenant and must stay authenticated — hence the
+     * {@code AND} between the parameter and the path, taken over as is from {@code tenant/server}.
      */
     static final class AttributeRealmLookupMatcher
             extends org.springframework.security.web.server.util.matcher.AndServerWebExchangeMatcher {

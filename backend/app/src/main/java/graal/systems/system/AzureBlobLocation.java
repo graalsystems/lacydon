@@ -14,38 +14,38 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Ce que désigne le {@code uri.path} d'un bucket Azure (2026-10-27, feat/buckets-azure) : un compte de
- * stockage, un conteneur et une base facultative sous laquelle vivent les fichiers du bucket.
+ * What the {@code uri.path} of an Azure bucket designates (2026-10-27, feat/buckets-azure): a storage
+ * account, a container and an optional base under which the bucket's files live.
  *
- * <p>Formes acceptées, celles qu'écrivent le portail Azure, Spark et Hadoop :</p>
+ * <p>Accepted forms, those written by the Azure portal, Spark and Hadoop:</p>
  * <ul>
- *   <li>{@code https://<compte>.blob.core.windows.net/<conteneur>[/<base>]} (ou {@code .dfs.}) ;</li>
- *   <li>{@code abfss://<conteneur>@<compte>.dfs.core.windows.net[/<base>]}, {@code abfs://},
+ *   <li>{@code https://<account>.blob.core.windows.net/<container>[/<base>]} (or {@code .dfs.});</li>
+ *   <li>{@code abfss://<container>@<account>.dfs.core.windows.net[/<base>]}, {@code abfs://},
  *       {@code wasbs://}, {@code wasb://}.</li>
  * </ul>
  *
- * <p><b>L'hôte écrit par l'utilisateur n'est jamais joint.</b> On n'en garde que le nom du compte ; le
- * service est celui que l'exploitant a configuré ({@code graal.buckets.azure.blob-endpoint}, Azure public
- * par défaut). Un {@code path} ne peut donc pas faire viser à graal-api une adresse interne.</p>
+ * <p><b>The host written by the user is never contacted.</b> Only the account name is kept from it; the
+ * service is the one the operator configured ({@code graal.buckets.azure.blob-endpoint}, public Azure
+ * by default). A {@code path} therefore cannot make graal-api target an internal address.</p>
  *
- * <p><b>Pas de {@code .} ni de {@code ..}.</b> Un segment de chemin {@code .} ou {@code ..} dans un nom de
- * blob peut être normalisé dans l'URL de la requête : il ferait sortir de la base, voire du conteneur, vers
- * un autre bucket déclaré sur le même compte. Refusé, ici comme dans tout chemin d'utilisateur
+ * <p><b>No {@code .} and no {@code ..}.</b> A {@code .} or {@code ..} path segment in a blob name
+ * can be normalized in the request URL: it would escape the base, or even the container, towards
+ * another bucket declared on the same account. Refused, here as in any user path
  * ({@link #key(String)}).</p>
  */
 public record AzureBlobLocation(String account, String container, String base) {
 
-    /** Nom d'un compte de stockage : 3 à 24 minuscules ou chiffres. */
+    /** Name of a storage account: 3 to 24 lowercase letters or digits. */
     private static final Pattern ACCOUNT = Pattern.compile("^[a-z0-9]{3,24}$");
-    /** Nom d'un conteneur : 3 à 63 caractères, minuscules, chiffres et tirets isolés, ou {@code $root}. */
+    /** Name of a container: 3 to 63 characters, lowercase letters, digits and isolated hyphens, or {@code $root}. */
     private static final Pattern CONTAINER = Pattern.compile("^(?:\\$root|[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){2,62})$");
     private static final String HOST = "(?<account>[A-Za-z0-9]{1,64})\\.(?:blob|dfs)\\.[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+";
     private static final Pattern HTTPS = Pattern.compile("^https://" + HOST + "/(?<container>[^/?#]+)(?:/(?<base>[^?#]*))?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern HADOOP = Pattern.compile("^(?:abfss?|wasbs?)://(?<container>[^@/?#]+)@" + HOST + "(?:/(?<base>[^?#]*))?$", Pattern.CASE_INSENSITIVE);
 
     /**
-     * @throws IllegalArgumentException si {@code path} n'a aucune des formes acceptées. Le message nomme la
-     *                                  règle, jamais une valeur.
+     * @throws IllegalArgumentException if {@code path} has none of the accepted forms. The message names the
+     *                                  rule, never a value.
      */
     public static AzureBlobLocation parse(String path) {
         if (path == null || path.isBlank()) {
@@ -59,7 +59,7 @@ public record AzureBlobLocation(String account, String container, String base) {
                 throw new IllegalArgumentException("uri.path must be https://<account>.blob.core.windows.net/<container>[/<base>] or abfss://<container>@<account>.dfs.core.windows.net[/<base>]");
             }
         }
-        // Le nom d'un compte est en minuscules ; l'hôte d'une URL ne distingue pas la casse.
+        // An account name is lowercase; the host of a URL is case-insensitive.
         String account = m.group("account").toLowerCase(Locale.ROOT);
         if (!ACCOUNT.matcher(account).matches()) {
             throw new IllegalArgumentException("the storage account name must be 3 to 24 lowercase letters or digits");
@@ -74,11 +74,11 @@ public record AzureBlobLocation(String account, String container, String base) {
     }
 
     /**
-     * Le nom du blob d'un chemin d'utilisateur, sous la base : les {@code /} de tête et de fin sont retirés
-     * des deux côtés, la base est séparée du chemin par un {@code /}.
+     * The blob name of a user path, under the base: leading and trailing {@code /} are removed
+     * from both sides, the base is separated from the path by a {@code /}.
      *
-     * @throws IllegalArgumentException pour un segment {@code .} ou {@code ..}, une barre oblique inverse ou
-     *                                  un caractère de contrôle.
+     * @throws IllegalArgumentException for a {@code .} or {@code ..} segment, a backslash or
+     *                                  a control character.
      */
     public String key(String path) {
         String relative = trimSlashes(path);
@@ -90,15 +90,15 @@ public record AzureBlobLocation(String account, String container, String base) {
     }
 
     /**
-     * Le préfixe d'une LISTE de répertoire : vide (la racine d'un bucket sans base) ou terminé par
-     * {@code /}, sans quoi le service rendrait le répertoire lui-même au lieu de son contenu.
+     * The prefix of a directory LIST: empty (the root of a bucket without a base) or ending with
+     * {@code /}, otherwise the service would return the directory itself instead of its content.
      */
     public String listingPrefix(String path) {
         String key = key(path);
         return key.isEmpty() ? "" : key + "/";
     }
 
-    /** Le nom d'un blob relatif à la base du bucket (ce que rend la liste à l'appelant). */
+    /** The name of a blob relative to the bucket base (what the list returns to the caller). */
     public String relative(String key) {
         String root = listingPrefix("");
         return key.startsWith(root) ? key.substring(root.length()) : key;

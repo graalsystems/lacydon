@@ -12,8 +12,8 @@ package graal.systems.system;
 import lombok.Data;
 
 /**
- * Un SQL Server « nu » (2019, 2022, Azure SQL), par {@code mssql-jdbc} — le pilote de Synapse, déjà
- * dans l'image. Ajouté le 2026-10-10 (lot L07, F1.1) : Synapse impose TLS vérifié, ce type suit
+ * A "bare" SQL Server (2019, 2022, Azure SQL), through {@code mssql-jdbc} — the Synapse driver, already
+ * in the image. Added on 2026-10-10 (lot L07, F1.1): Synapse requires verified TLS, this type follows
  * {@code ssl_mode}.
  */
 @Data

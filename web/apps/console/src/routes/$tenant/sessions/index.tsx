@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { SessionsPage } from '@/features/sessions/session-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Sessions interactives du tenant (ADR 0042 §5). */
+/** Interactive sessions of the tenant (ADR 0042 §5). */
 export const Route = createFileRoute('/$tenant/sessions/')({ component: SessionsRoute });
 
 function SessionsRoute() {

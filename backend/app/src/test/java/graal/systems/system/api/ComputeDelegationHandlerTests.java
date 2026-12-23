@@ -40,9 +40,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Le câblage HTTP du calcul délégué à un agent : la référence externe d'un run ({@code external_ref}) et l'en-tête
- * {@code Idempotency-Key} de {@code POST /jobs/{id}/runs} et {@code POST /projects/{id}/jobs}. La logique de
- * réservation est celle de {@code IdempotentCreationManagerTest} ; ici, ce que le handler en fait.
+ * The HTTP wiring of compute delegated to an agent: the external reference of a run ({@code external_ref}) and
+ * the {@code Idempotency-Key} header of {@code POST /jobs/{id}/runs} and {@code POST /projects/{id}/jobs}. The
+ * reservation logic is that of {@code IdempotentCreationManagerTest}; here, what the handler does with it.
  */
 @AutoConfigureWebTestClient
 @SpringBootTest(
@@ -86,24 +86,24 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("external_ref posé au lancement : transmis au gestionnaire et rendu dans le run créé (201)")
+    @DisplayName("external_ref set at launch: passed to the handler and returned in the created run (201)")
     void theExternalRefReachesTheManagerAndComesBack() {
         when(this.jobManagerInputPort.createRunForJob(eq(this.tenant), eq("job-1"), any()))
                 .thenAnswer(call -> Mono.just(run("run-1", ((JobRun) call.getArgument(2)).getExternalRef())));
 
-        launch("{\"name\":\"n\",\"infrastructure_id\":\"i\",\"external_ref\":\"demande:org/proj-42\"}")
+        launch("{\"name\":\"n\",\"infrastructure_id\":\"i\",\"external_ref\":\"request:org/proj-42\"}")
                 .exchange()
                 .expectStatus().isCreated()
-                .expectBody().jsonPath("$.external_ref").isEqualTo("demande:org/proj-42");
+                .expectBody().jsonPath("$.external_ref").isEqualTo("request:org/proj-42");
 
         ArgumentCaptor<JobRun> sent = ArgumentCaptor.forClass(JobRun.class);
         verify(this.jobManagerInputPort).createRunForJob(eq(this.tenant), eq("job-1"), sent.capture());
-        assertThat(sent.getValue().getExternalRef()).isEqualTo("demande:org/proj-42");
+        assertThat(sent.getValue().getExternalRef()).isEqualTo("request:org/proj-42");
         verify(this.idempotentCreationInputPort, never()).execute(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("sans external_ref : le run rendu n'a pas le champ (rétro-compatible octet pour octet)")
+    @DisplayName("without external_ref: the returned run does not have the field (backward compatible byte for byte)")
     void withoutExternalRefTheFieldIsAbsent() {
         when(this.jobManagerInputPort.createRunForJob(eq(this.tenant), eq("job-1"), any())).thenReturn(Mono.just(run("run-1", null)));
 
@@ -114,7 +114,7 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("external_ref de 257 caractères : 400 EXTERNAL_REF_INVALID, aucun lancement")
+    @DisplayName("external_ref of 257 characters: 400 EXTERNAL_REF_INVALID, no launch")
     void anOversizedExternalRefIsRefused() {
         launch("{\"name\":\"n\",\"infrastructure_id\":\"i\",\"external_ref\":\"" + "x".repeat(257) + "\"}")
                 .exchange()
@@ -124,7 +124,7 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("Idempotency-Key : première requête 201, la ressource vient d'être créée")
+    @DisplayName("Idempotency-Key: first request 201, the resource has just been created")
     void aFirstIdempotentRequestIsCreated() {
         when(this.idempotentCreationInputPort.execute(eq(this.tenant), any(), eq("createRunForJob"), eq("key-1"), any(), any(), any()))
                 .thenReturn(Mono.just(new Outcome.Created<>(run("run-1", "r"))));
@@ -137,7 +137,7 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("Idempotency-Key rejouée : 200, Idempotent-Replayed, Location et le MÊME run")
+    @DisplayName("Idempotency-Key replayed: 200, Idempotent-Replayed, Location and the SAME run")
     void aReplayReturnsTheExistingRun() {
         when(this.idempotentCreationInputPort.execute(eq(this.tenant), any(), eq("createRunForJob"), eq("key-1"), any(), any(), any()))
                 .thenReturn(Mono.just(new Outcome.Replayed<>(run("run-1", "r"))));
@@ -151,7 +151,7 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("première requête encore en cours : 409 IDEMPOTENCY_KEY_IN_PROGRESS avec Retry-After")
+    @DisplayName("first request still in progress: 409 IDEMPOTENCY_KEY_IN_PROGRESS with Retry-After")
     void aRequestInFlightAnswersConflictWithRetryAfter() {
         when(this.idempotentCreationInputPort.execute(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(Mono.just(new Outcome.InProgress<>(2)));
@@ -164,7 +164,7 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("la clé désigne (job, external_ref) : l'empreinte change avec l'un ou l'autre")
+    @DisplayName("the key designates (job, external_ref): the fingerprint changes with either one")
     void theFingerprintCoversTheJobAndTheExternalRef() {
         when(this.idempotentCreationInputPort.execute(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(Mono.just(new Outcome.Created<>(run("run-1", "a"))));
@@ -179,7 +179,7 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("l'exécution passée au gestionnaire lance le run ; la relecture lit le run par son identifiant")
+    @DisplayName("the execution passed to the handler launches the run; the replay reads the run by its identifier")
     void theFunctionsHandedToTheManagerLaunchAndFind() {
         when(this.jobManagerInputPort.createRunForJob(eq(this.tenant), eq("job-1"), any())).thenReturn(Mono.just(run("run-1", "r")));
         when(this.jobManagerInputPort.findRunByJobIdAndRunId(this.tenant, "job-1", "run-1")).thenReturn(Mono.just(run("run-1", "r")));
@@ -198,7 +198,7 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("Idempotency-Key invalide (espace, trop longue, répétée) : 400 INVALID_IDEMPOTENCY_KEY avant tout")
+    @DisplayName("invalid Idempotency-Key (space, too long, repeated): 400 INVALID_IDEMPOTENCY_KEY before anything")
     void anInvalidKeyIsRefusedBeforeAnything() {
         launch("{\"name\":\"n\"}", "Idempotency-Key", "a b").exchange()
                 .expectStatus().isBadRequest().expectBody().jsonPath("$.code").isEqualTo("INVALID_IDEMPOTENCY_KEY");
@@ -211,41 +211,41 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("GET /jobs/{id}/runs?external_ref= : seuls les runs de cette référence")
+    @DisplayName("GET /jobs/{id}/runs?external_ref=: only the runs of this reference")
     void theRunListFiltersOnTheExternalRef() {
         when(this.jobManagerInputPort.findRunsByJobId(this.tenant, "job-1"))
-                .thenReturn(Flux.just(run("run-1", "demande:a/1"), run("run-2", "demande:a/2"), run("run-3", null)));
+                .thenReturn(Flux.just(run("run-1", "request:a/1"), run("run-2", "request:a/2"), run("run-3", null)));
 
-        this.web.get().uri(RUNS + "?external_ref=demande:a/2").accept(Constants.DATA_JOB_RUN).exchange()
+        this.web.get().uri(RUNS + "?external_ref=request:a/2").accept(Constants.DATA_JOB_RUN).exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.length()").isEqualTo(1).jsonPath("$[0].id").isEqualTo("run-2")
-                .jsonPath("$[0].external_ref").isEqualTo("demande:a/2");
+                .jsonPath("$[0].external_ref").isEqualTo("request:a/2");
 
         this.web.get().uri(RUNS).accept(Constants.DATA_JOB_RUN).exchange()
                 .expectStatus().isOk().expectBody().jsonPath("$.length()").isEqualTo(3);
     }
 
     @Test
-    @DisplayName("GET /runs?external_ref= et GET /projects/{id}/runs?external_ref= : le filtre arrive au gestionnaire")
+    @DisplayName("GET /runs?external_ref= and GET /projects/{id}/runs?external_ref=: the filter reaches the handler")
     void theLatestRunListsPassTheFilterDown() {
-        when(this.jobManagerInputPort.findLatestRuns(this.tenant, 5, Optional.empty(), Optional.of("demande:a/1"))).thenReturn(Flux.empty());
+        when(this.jobManagerInputPort.findLatestRuns(this.tenant, 5, Optional.empty(), Optional.of("request:a/1"))).thenReturn(Flux.empty());
         Project project = new Project();
         project.setId("p1");
         when(this.projectManagerInputPort.findProjectById(this.tenant, "p1")).thenReturn(Mono.just(project));
-        when(this.jobManagerInputPort.findLatestRunsByProject(this.tenant, project, 5, Optional.of("failed"), Optional.of("demande:a/1")))
+        when(this.jobManagerInputPort.findLatestRunsByProject(this.tenant, project, 5, Optional.of("failed"), Optional.of("request:a/1")))
                 .thenReturn(Flux.empty());
 
-        this.web.get().uri(Constants.V1 + "/runs?number=5&external_ref=demande:a/1").accept(Constants.DATA_RUN_WITH_JOB).exchange()
+        this.web.get().uri(Constants.V1 + "/runs?number=5&external_ref=request:a/1").accept(Constants.DATA_RUN_WITH_JOB).exchange()
                 .expectStatus().isOk();
-        this.web.get().uri(Constants.V1 + "/projects/p1/runs?number=5&status=failed&external_ref=demande:a/1").accept(Constants.DATA_RUN_WITH_JOB).exchange()
+        this.web.get().uri(Constants.V1 + "/projects/p1/runs?number=5&status=failed&external_ref=request:a/1").accept(Constants.DATA_RUN_WITH_JOB).exchange()
                 .expectStatus().isOk();
 
-        verify(this.jobManagerInputPort).findLatestRuns(this.tenant, 5, Optional.empty(), Optional.of("demande:a/1"));
-        verify(this.jobManagerInputPort).findLatestRunsByProject(this.tenant, project, 5, Optional.of("failed"), Optional.of("demande:a/1"));
+        verify(this.jobManagerInputPort).findLatestRuns(this.tenant, 5, Optional.empty(), Optional.of("request:a/1"));
+        verify(this.jobManagerInputPort).findLatestRunsByProject(this.tenant, project, 5, Optional.of("failed"), Optional.of("request:a/1"));
     }
 
     @Test
-    @DisplayName("filtre external_ref trop long : 400 EXTERNAL_REF_INVALID, rien n'est lu")
+    @DisplayName("external_ref filter too long: 400 EXTERNAL_REF_INVALID, nothing is read")
     void anOversizedFilterIsRefused() {
         this.web.get().uri(Constants.V1 + "/runs?number=5&external_ref=" + "x".repeat(300)).accept(Constants.DATA_RUN_WITH_JOB).exchange()
                 .expectStatus().isBadRequest().expectBody().jsonPath("$.code").isEqualTo("EXTERNAL_REF_INVALID");
@@ -253,17 +253,17 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("POST /projects/{id}/jobs avec Idempotency-Key : rejeu = 200 + Idempotent-Replayed et le même job")
+    @DisplayName("POST /projects/{id}/jobs with Idempotency-Key: replay = 200 + Idempotent-Replayed and the same job")
     void aJobCreationIsIdempotentToo() {
         Project project = new Project();
         project.setId("p1");
         when(this.projectManagerInputPort.findProjectById(this.tenant, "p1")).thenReturn(Mono.just(project));
         Job job = new Job();
         job.setId("job-9");
-        job.setName("calcul");
+        job.setName("compute");
         when(this.idempotentCreationInputPort.execute(eq(this.tenant), any(), eq("createJobForProject"), eq("key-j"), any(), any(), any()))
                 .thenReturn(Mono.just(new Outcome.Created<>(job)), Mono.just(new Outcome.Replayed<>(job)));
-        String body = "{\"name\":\"calcul\",\"options\":{\"type\":\"bash\"}}";
+        String body = "{\"name\":\"compute\",\"options\":{\"type\":\"bash\"}}";
 
         for (boolean replay : new boolean[]{false, true}) {
             WebTestClient.ResponseSpec response = this.web.post().uri(Constants.V1 + "/projects/p1/jobs")
@@ -281,7 +281,7 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("POST /projects/{id}/jobs sans clé : le chemin d'avant, sans réservation")
+    @DisplayName("POST /projects/{id}/jobs without a key: the previous path, without a reservation")
     void withoutAKeyAJobIsCreatedAsBefore() {
         Project project = new Project();
         project.setId("p1");
@@ -291,7 +291,7 @@ class ComputeDelegationHandlerTests extends BaseHanderTests {
         when(this.jobManagerInputPort.createJob(eq(this.tenant), eq(project), any())).thenReturn(Mono.just(job));
 
         this.web.post().uri(Constants.V1 + "/projects/p1/jobs").accept(Constants.DATA_JOB).contentType(Constants.DATA_JOB)
-                .bodyValue("{\"name\":\"calcul\",\"options\":{\"type\":\"bash\"}}").exchange()
+                .bodyValue("{\"name\":\"compute\",\"options\":{\"type\":\"bash\"}}").exchange()
                 .expectStatus().isCreated();
 
         verify(this.idempotentCreationInputPort, never()).execute(any(), any(), any(), any(), any(), any(), any());

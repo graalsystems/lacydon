@@ -7,9 +7,9 @@ import { classifyError, errorDetail, ResourceState } from '@/components/patterns
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * Ancienne adresse d'un run, sans projet. Elle reste valide (liens copiés, notifications, runs
- * enfants d'un workflow) : on lit le job (`GET /jobs/{jobId}`), qui porte son `project_id`, et on
- * redirige vers `/$tenant/projects/$projectId/jobs/$jobId/runs/$runId`.
+ * Old address of a run, without project. It remains valid (copied links, notifications, child runs
+ * of a workflow): we read the job (`GET /jobs/{jobId}`), which carries its `project_id`, and
+ * redirect to `/$tenant/projects/$projectId/jobs/$jobId/runs/$runId`.
  */
 export const Route = createFileRoute('/$tenant/jobs/$jobId/runs/$runId')({ component: LegacyRunRoute });
 

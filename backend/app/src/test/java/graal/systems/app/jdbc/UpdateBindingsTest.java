@@ -26,8 +26,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Deux mises à jour qui échouaient sur ce qu'elles liaient (relevées avec la dette 29, 2026-10-06),
- * contre un vrai PostgreSQL migré par Liquibase.
+ * Two updates that failed on what they bound (found with debt 29, 2026-10-06),
+ * against a real PostgreSQL migrated by Liquibase.
  */
 class UpdateBindingsTest {
 
@@ -60,7 +60,7 @@ class UpdateBindingsTest {
     }
 
     @Test
-    @DisplayName("abonnement : la mise à jour écrit le JSON du contact (avant : l'objet Contact lié tel quel, aucun codec, échec)")
+    @DisplayName("subscription: the update writes the contact's JSON (before: the Contact object bound as is, no codec, failure)")
     void subscriptionContactIsWrittenAsJson() throws Exception {
         R2DbcSubscriptionRepositoryAdapterImpl subscriptions = new R2DbcSubscriptionRepositoryAdapterImpl(db.newDatabaseClient(), JSON);
         Tenant tenant = tenant("t-sub");
@@ -68,41 +68,41 @@ class UpdateBindingsTest {
         subscription.setId(UUID.randomUUID().toString());
         subscription.setStatus("active");
         Contact before = new Contact();
-        before.setEmail("avant@exemple.test");
+        before.setEmail("before@example.test");
         subscription.setContact(before);
         subscription.setCreated(now());
         subscription.setUpdated(now());
         subscriptions.createSubscription(tenant, subscription).block();
 
         Contact after = new Contact();
-        after.setEmail("apres@exemple.test");
+        after.setEmail("after@example.test");
         subscription.setContact(after);
         subscription.setUpdated(now());
         subscriptions.updateSubscription(tenant, subscription).block();
 
         assertThat(one("select contact from s_billing.subscription where id = '" + subscription.getId() + "'"))
-                .contains("apres@exemple.test").doesNotContain("avant@exemple.test");
+                .contains("after@example.test").doesNotContain("before@example.test");
     }
 
     @Test
-    @DisplayName("groupe : une mise à jour sans description écrit NULL (avant : bind(…, null), « must not be null », 400 par le filet)")
+    @DisplayName("group: an update without a description writes NULL (before: bind(…, null), 'must not be null', 400 through the safety net)")
     void groupWithoutDescriptionIsUpdated() throws Exception {
         R2DbcLocalGroupRepositoryAdapterImpl groups = new R2DbcLocalGroupRepositoryAdapterImpl(db.newDatabaseClient(), JSON);
         Tenant tenant = tenant("t-grp");
         Group group = new Group();
         group.setId(UUID.randomUUID().toString());
         group.setName("Analystes");
-        group.setDescription("avant");
+        group.setDescription("before");
         group.setCreated(now());
         group.setUpdated(now());
         groups.createGroup(tenant, group).block();
 
-        group.setName("Analystes renommés");
+        group.setName("Renamed analysts");
         group.setDescription(null);
         group.setUpdated(now());
         groups.updateGroup(tenant, group).block();
 
-        assertThat(one("select name from s_iam.\"group\" where id = '" + group.getId() + "'")).isEqualTo("Analystes renommés");
+        assertThat(one("select name from s_iam.\"group\" where id = '" + group.getId() + "'")).isEqualTo("Renamed analysts");
         assertThat(one("select description from s_iam.\"group\" where id = '" + group.getId() + "'")).isNull();
     }
 }

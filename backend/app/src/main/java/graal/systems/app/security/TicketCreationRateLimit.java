@@ -14,13 +14,13 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * Limite de DÉBIT de la route publique {@code POST /api/v1/tickets} (SEC-8, 2026-10-06). L'ouverture d'un
- * ticket se fait sans compte (demande de support, souscription) : chaque appel écrit une ligne et envoie une
- * notification métier (courriel), et rien ne bornait leur nombre. Même mécanisme que l'enrôlement des
- * devices ({@link PublicPostRateLimit} : {@code X-Real-IP}, /64 en IPv6, plafond global, 429).
+ * RATE limit of the public route {@code POST /api/v1/tickets} (SEC-8, 2026-10-06). A ticket is
+ * opened without an account (support request, subscription): each call writes a row and sends a
+ * business notification (e-mail), and nothing bounded their number. Same mechanism as device
+ * enrollment ({@link PublicPostRateLimit}: {@code X-Real-IP}, /64 in IPv6, global cap, 429).
  *
- * <p>{@code graal.security.ticket-creation.max-attempts-per-minute} (défaut 5) par adresse,
- * {@code graal.security.ticket-creation.max-attempts-per-minute-global} (défaut 50) en tout, par réplique.</p>
+ * <p>{@code graal.security.ticket-creation.max-attempts-per-minute} (default 5) per address,
+ * {@code graal.security.ticket-creation.max-attempts-per-minute-global} (default 50) in total, per replica.</p>
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)

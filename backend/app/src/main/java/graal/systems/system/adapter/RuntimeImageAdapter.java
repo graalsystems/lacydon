@@ -12,22 +12,22 @@ package graal.systems.system.adapter;
 import graal.systems.system.Job;
 
 /**
- * L'image de runtime d'un job (type → image, {@code docker_image} d'un registre autorisé), telle que
- * l'ordonnanceur Kubernetes la résout ({@code RuntimeImageResolver}). Port pour que le chemin edge
- * (ADR 0085) parte de la MÊME image sans dépendre de l'adaptateur Kubernetes.
+ * The runtime image of a job (type → image, {@code docker_image} of an authorized registry), as
+ * the Kubernetes scheduler resolves it ({@code RuntimeImageResolver}). A port so that the edge path
+ * (ADR 0085) starts from the SAME image without depending on the Kubernetes adapter.
  */
 public interface RuntimeImageAdapter {
 
     /**
-     * @throws graal.systems.core.FeatureDisabledException type sans image configurée (501)
-     * @throws RuntimeException registre non autorisé (400 {@code IMAGE_REGISTRY_NOT_ALLOWED})
+     * @throws graal.systems.core.FeatureDisabledException type without a configured image (501)
+     * @throws RuntimeException unauthorized registry (400 {@code IMAGE_REGISTRY_NOT_ALLOWED})
      */
     String resolve(Job job);
 
     /**
-     * L'image configurée pour un nom logique de la table ({@code graal.runtime.images.<nom>}), vide sinon. Sert
-     * au domaine à résoudre la BASE d'un runtime construit par le locataire (ADR 0097) sans dépendre de
-     * l'adaptateur Kubernetes.
+     * The configured image for a logical name of the table ({@code graal.runtime.images.<name>}), empty
+     * otherwise. Used by the domain to resolve the BASE of a runtime built by the tenant (ADR 0097) without
+     * depending on the Kubernetes adapter.
      */
     default java.util.Optional<String> image(String name) {
         return java.util.Optional.empty();

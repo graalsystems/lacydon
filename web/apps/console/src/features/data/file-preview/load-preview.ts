@@ -18,7 +18,7 @@ import {
   type PreviewFormat,
 } from './preview-kind';
 
-/** Le fichier à prévisualiser, tel que la liste le connaît (métadonnées). */
+/** The file to preview, as the list knows it (metadata). */
 export type PreviewFile = {
   name: string;
   size?: number | string | null | undefined;
@@ -36,7 +36,7 @@ export type PreviewResult =
   | {
       kind: 'parquet';
       parquet: ParquetPreview;
-      /** Lecture par plages : octets tirés du serveur, sur un fichier de `size` octets. */
+      /** Read by ranges: bytes pulled from the server, on a file of `size` bytes. */
       transfer?: { read: number; size: number; requests: number };
     }
   | { kind: 'unavailable'; reason: UnavailableReason; limit?: number };
@@ -44,11 +44,11 @@ export type PreviewResult =
 type LoadOptions = { signal?: AbortSignal | undefined; fetchImpl?: typeof fetch };
 
 /**
- * Lit ce qu'il faut — et pas plus — pour l'aperçu de `file`, et le met en forme. Ne lance AUCUNE
- * requête quand le type n'est pas prévisualisable, ou quand la taille annoncée dépasse le plafond
- * d'un rendu qui exige le fichier entier (PDF, image). Une taille inconnue n'y change rien : la lecture reste
- * plafonnée (`readCapped`), et un fichier qui déborde devient « trop volumineux ». Le texte est demandé par
- * `Range` (`readHead`) ; un Parquet se lit par plages (`loadParquet`).
+ * Reads what is needed — and no more — for the preview of `file`, and formats it. Sends NO
+ * request when the type cannot be previewed, or when the announced size exceeds the cap
+ * of a rendering that requires the whole file (PDF, image). An unknown size changes nothing: the read stays
+ * capped (`readCapped`), and a file that overflows becomes "too large". Text is requested with
+ * `Range` (`readHead`); a Parquet is read by ranges (`loadParquet`).
  */
 export async function loadPreview(
   file: PreviewFile,
@@ -71,7 +71,7 @@ export async function loadPreview(
 
   switch (format.kind) {
     case 'pdf':
-      // Le type du blob est POSÉ ici, jamais repris de la réponse : le lecteur ne reçoit qu'un PDF.
+      // The blob type is SET here, never taken from the response: the viewer only receives a PDF.
       return isPdf(bytes)
         ? { kind: 'pdf', blob: new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }) }
         : { kind: 'unavailable', reason: 'invalid' };
@@ -106,10 +106,10 @@ const endsWithPar1 = (bytes: Uint8Array) =>
   bytes.length >= 8 && PAR1.every((byte, index) => bytes[bytes.length - 4 + index] === byte);
 
 /**
- * Parquet PAR PLAGES : `bytes=-512 Kio` (pied de page et taille), puis la plage des premiers groupes de
- * lignes ; jamais plus de {@link PREVIEW_LIMITS.parquet} tirés au total. Un serveur qui ignore `Range`
- * (backend d'avant, bucket Azure) répond 200 : retour au fichier ENTIER sous ce plafond, comme avant —
- * refusé tout de suite quand la taille annoncée le dépasse (la connexion est coupée).
+ * Parquet BY RANGES: `bytes=-512 KiB` (footer and size), then the range of the first row
+ * groups; never more than {@link PREVIEW_LIMITS.parquet} pulled in total. A server that ignores `Range`
+ * (older backend, Azure bucket) answers 200: back to the WHOLE file under this cap, as before —
+ * rejected right away when the announced size exceeds it (the connection is cut).
  */
 async function loadParquet(
   file: PreviewFile,
@@ -149,7 +149,7 @@ async function loadParquet(
       transfer: { read: ranged.fetched, size: ranged.byteLength, requests: ranged.requests },
     };
   } catch (error) {
-    // Un refus du serveur pendant la lecture reste une erreur de requête ; le reste est un contenu illisible.
+    // A server refusal during the read stays a request error; the rest is unreadable content.
     if (error instanceof ApiError) throw error;
     return { kind: 'unavailable', reason: 'invalid' };
   }

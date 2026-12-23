@@ -5,22 +5,22 @@ import { id, isoDate, pick } from './shared.ts';
 import { assertProjectAllowed, defineTool } from './types.ts';
 
 /**
- * La passerelle LLM, le RAG, les assistants et la dérive (ADR 0080 §2 à §5, §7), servis par le
- * contexte `ai` de graal-api. Ce sont des LECTURES au sens du catalogue, même celles qui appellent un
- * `POST` : rien n'est créé ni modifié (une complétion, une recherche, un DAG proposé, une description
- * proposée). Elles ne notifient donc pas — mais elles **consomment le budget de jetons du projet**, et
- * graal-api les journalise (usage LLM, journal d'audit, fil des agents).
+ * The LLM gateway, RAG, assistants and drift (ADR 0080 §2 to §5, §7), served by the
+ * `ai` context of graal-api. They are READS in the sense of the catalog, even those that call a
+ * `POST`: nothing is created or modified (a completion, a search, a proposed DAG, a proposed
+ * description). So they do not notify — but they **consume the project's token budget**, and
+ * graal-api logs them (LLM usage, audit log, agent feed).
  *
- * `describe_table` envoie TOUJOURS `apply: false` : écrire la description reste `set_table_description`,
- * une écriture, notifiée, soumise à la politique de l'agent.
+ * `describe_table` ALWAYS sends `apply: false`: writing the description remains `set_table_description`,
+ * a write, notified, subject to the agent's policy.
  *
- * Les erreurs de `/llm/v1/**` sont au format OpenAI (`{error: {message, code}}`) ; `toToolErrorPayload`
- * les lit comme les autres, et nomme `llm_quota_exceeded` (429, budget épuisé).
+ * The errors of `/llm/v1/**` are in OpenAI format (`{error: {message, code}}`); `toToolErrorPayload`
+ * reads them like the others, and names `llm_quota_exceeded` (429, budget exhausted).
  */
 
 const JSON_TYPE = 'application/json';
 
-/** Alias d'un modèle exposé par la passerelle (`GET /llm/v1/models`). */
+/** Alias of a model exposed by the gateway (`GET /llm/v1/models`). */
 const modelName = z
   .string()
   .min(1)
@@ -30,7 +30,7 @@ const modelName = z
 
 const projectId = id('Project charged for the tokens (X-Graal-Project); its budget applies.');
 
-/** Une réponse de complétion au format OpenAI, réduite à ce qu'un agent lit. */
+/** A completion response in OpenAI format, reduced to what an agent reads. */
 type Completion = {
   id?: string;
   model?: string;
@@ -38,7 +38,7 @@ type Completion = {
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 };
 
-/** Le texte d'un message : une chaîne, ou des parties `{type, text}`. */
+/** The text of a message: a string, or `{type, text}` parts. */
 export function messageText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
@@ -49,7 +49,7 @@ export function messageText(content: unknown): string {
   return '';
 }
 
-/** `X-Graal-Pii-Masked` : combien de données personnelles la passerelle a masquées avant le modèle. */
+/** `X-Graal-Pii-Masked`: how much personal data the gateway masked before the model. */
 function piiMasked(response: Response): number | null {
   const raw = response.headers.get('X-Graal-Pii-Masked');
   if (raw === null) return null;
@@ -188,7 +188,7 @@ export const listRagIndexes = defineTool({
 
 const indexId = id('Id of the document index (list_rag_indexes).');
 const topK = z.number().int().min(1).max(20).optional().describe('How many chunks to retrieve (1-20).');
-/** Un morceau rendu au modèle : borné, pour ne pas noyer le contexte. */
+/** A chunk returned to the model: bounded, so as not to drown the context. */
 const MAX_CHUNK_CHARS = 4000;
 
 function hit(value: unknown) {
@@ -267,7 +267,7 @@ export const askDocuments = defineTool({
       index_id: args.index_id,
       answer: data?.answer ?? '',
       cited,
-      // Une réponse qui ne cite rien n'est pas sourcée : l'agent doit le savoir, pas le deviner.
+      // An answer that cites nothing is not sourced: the agent must know it, not guess it.
       sourced: cited.length > 0,
       sources,
       model: data?.model ?? null,
@@ -355,7 +355,7 @@ export const describeTable = defineTool({
         ...(args.datawarehouse_id ? { datawarehouse_id: args.datawarehouse_id } : {}),
         ...(args.sample_rows === undefined ? {} : { sample_rows: args.sample_rows }),
         ...(args.model ? { model: args.model } : {}),
-        // Jamais `true` : écrire la description est un geste séparé (set_table_description).
+        // Never `true`: writing the description is a separate step (set_table_description).
         apply: false,
       },
     });
@@ -418,7 +418,7 @@ export const getDrift = defineTool({
       features: features.map((feature) =>
         pick(feature, ['name', 'kind', 'psi', 'ks', 'p_value', 'status', 'reference_count', 'current_count']),
       ),
-      // Ce qui demande l'attention, sans relire chaque ligne.
+      // What requires attention, without rereading each line.
       drifting: features
         .filter((feature) => ['warning', 'drift'].includes(String((feature as { status?: unknown }).status)))
         .map((feature) => String((feature as { name?: unknown }).name)),

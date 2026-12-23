@@ -43,9 +43,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * La clôture mensuelle des périodes d'usage ({@link UsagePeriodCloser}, 2026-10-26), en TEMPS CONTRÔLÉ
- * (horloge injectée). Le dépôt des périodes est un double en mémoire qui suit la même règle que l'UPSERT
- * de {@code R2dbcUsagePeriodRepositoryAdapterImpl} (éprouvé sur PostgreSQL par {@code UsagePeriodsOnPostgresTest}).
+ * The monthly closing of usage periods ({@link UsagePeriodCloser}, 2026-10-26), in CONTROLLED TIME
+ * (injected clock). The periods repository is an in-memory double that follows the same rule as the UPSERT
+ * of {@code R2dbcUsagePeriodRepositoryAdapterImpl} (tested on PostgreSQL by {@code UsagePeriodsOnPostgresTest}).
  */
 class UsagePeriodCloserTest {
 
@@ -53,7 +53,7 @@ class UsagePeriodCloserTest {
     static final Instant NOV_1 = Instant.parse("2026-11-01T00:00:00Z");
     static final Instant LAST_INSTANT_OF_OCTOBER = Instant.parse("2026-10-31T23:59:59.999Z");
 
-    /** Le dépôt des périodes, en mémoire : même règle que l'UPSERT conditionnel. */
+    /** The periods repository, in memory: same rule as the conditional UPSERT. */
     static final class Periods implements UsagePeriodRepositoryAdapter {
         final Map<String, Instant> billedUntil = new HashMap<>();
         final List<OpenResource> resources = new ArrayList<>();
@@ -130,7 +130,7 @@ class UsagePeriodCloserTest {
         endpoint.setId(id);
         endpoint.setInstanceType("gpu-small");
         endpoint.setCreated(created);
-        this.periods.resources.add(new UsagePeriodRepositoryAdapter.OpenResource(UsagePeriods.ENDPOINT, "t1", id, "projet-1"));
+        this.periods.resources.add(new UsagePeriodRepositoryAdapter.OpenResource(UsagePeriods.ENDPOINT, "t1", id, "project-1"));
         this.periods.since.put(id, created);
         Mockito.when(this.endpoints.findEndpointById(this.tenant, id)).thenReturn(Mono.just(endpoint));
         return endpoint;
@@ -141,7 +141,7 @@ class UsagePeriodCloserTest {
     }
 
     @Test
-    @DisplayName("un endpoint créé le 10 octobre et jamais supprimé : octobre est facturé au 1er novembre, daté du dernier instant d'octobre")
+    @DisplayName("an endpoint created on October 10 and never deleted: October is billed on November 1, dated the last instant of October")
     void aLongRunningEndpointIsBilledEveryMonth() {
         endpoint("ep-1", OCT_10);
 
@@ -149,27 +149,27 @@ class UsagePeriodCloserTest {
 
         assertThat(this.written).hasSize(1);
         Usage october = this.written.get(0);
-        assertThat(october.getQuantity()).as("22 jours").isEqualTo(22L * 24 * 60);
-        assertThat(october.getCreated()).as("dans la facture d'octobre (borne haute : 1er novembre − 1 ms)").isEqualTo(LAST_INSTANT_OF_OCTOBER);
+        assertThat(october.getQuantity()).as("22 days").isEqualTo(22L * 24 * 60);
+        assertThat(october.getCreated()).as("in the October invoice (upper bound: November 1 − 1 ms)").isEqualTo(LAST_INSTANT_OF_OCTOBER);
         assertThat(october.getProductReference()).isEqualTo("gpu-small");
-        assertThat(october.getDimensions()).containsEntry("endpoint_id", "ep-1").containsEntry("project_id", "projet-1");
+        assertThat(october.getDimensions()).containsEntry("endpoint_id", "ep-1").containsEntry("project_id", "project-1");
 
-        assertThat(close()).as("rejoué (autre tic, redémarrage) : rien de plus").isZero();
+        assertThat(close()).as("replayed (another tick, restart): nothing more").isZero();
         assertThat(this.written).hasSize(1);
 
-        // Novembre : supprimé le 15, la suppression ne facture que du 1er au 15 (EndpointManager → UsagePeriods.close).
+        // November: deleted on the 15th, deletion only bills from the 1st to the 15th (EndpointManager → UsagePeriods.close).
         Instant nov15 = Instant.parse("2026-11-15T00:00:00Z");
         Endpoint endpoint = this.endpoints.findEndpointById(this.tenant, "ep-1").block();
-        UsagePeriods.close(this.periods, this.usages, this.tenant, UsagePeriods.endpoint(endpoint, "projet-1"), nov15).block();
+        UsagePeriods.close(this.periods, this.usages, this.tenant, UsagePeriods.endpoint(endpoint, "project-1"), nov15).block();
         assertThat(this.written).hasSize(2);
-        assertThat(this.written.get(1).getQuantity()).as("14 jours, pas 36").isEqualTo(14L * 24 * 60);
+        assertThat(this.written.get(1).getQuantity()).as("14 days, not 36").isEqualTo(14L * 24 * 60);
         assertThat(this.written.get(1).getCreated()).isEqualTo(nov15.minusMillis(1));
-        assertThat(this.written.stream().mapToLong(Usage::getQuantity).sum()).as("du 10 octobre au 15 novembre, ni plus ni moins")
+        assertThat(this.written.stream().mapToLong(Usage::getQuantity).sum()).as("from October 10 to November 15, no more and no less")
                 .isEqualTo(Duration.between(OCT_10, nov15).toMinutes());
     }
 
     @Test
-    @DisplayName("un endpoint créé ce mois-ci n'est pas clos ; hors du leader, rien")
+    @DisplayName("an endpoint created this month is not closed; not the leader, nothing")
     void onlyTheLeaderClosesOnlyWhatRanLastMonth() {
         endpoint("ep-new", NOV_1.plusSeconds(60));
         endpoint("ep-old", OCT_10);
@@ -183,14 +183,14 @@ class UsagePeriodCloserTest {
     }
 
     @Test
-    @DisplayName("espace en marche depuis le 20 octobre, flux géré, entrepôt Trino (sans instance dédiée) : chacun selon sa règle")
+    @DisplayName("workspace running since October 20, managed stream, Trino warehouse (without dedicated instance): each by its own rule")
     void workspacesStreamsAndWarehouses() {
         Workspace workspace = new Workspace();
         workspace.setId("ws-1");
         workspace.setInstanceType("cpu-2");
-        workspace.setProjectId("projet-2");
+        workspace.setProjectId("project-2");
         Instant oct20 = Instant.parse("2026-10-20T12:00:00Z");
-        this.periods.resources.add(new UsagePeriodRepositoryAdapter.OpenResource(UsagePeriods.WORKSPACE, "t1", "ws-1", "projet-2"));
+        this.periods.resources.add(new UsagePeriodRepositoryAdapter.OpenResource(UsagePeriods.WORKSPACE, "t1", "ws-1", "project-2"));
         this.periods.since.put("ws-1", oct20);
         Mockito.when(this.workspaces.findWorkspaceById(this.tenant, "ws-1")).thenReturn(Mono.just(workspace));
         Mockito.when(this.workspaces.findRunningSince(this.tenant, "ws-1")).thenReturn(Mono.just(oct20));
@@ -208,16 +208,16 @@ class UsagePeriodCloserTest {
         this.periods.since.put("st-gone", OCT_10);
         Mockito.when(this.streams.findStreamById(this.tenant, "st-gone")).thenReturn(Mono.empty());
 
-        assertThat(close()).as("l'espace et l'entrepôt (période réservée, rien à facturer) ; le flux supprimé entre-temps : non").isEqualTo(2);
+        assertThat(close()).as("the workspace and the warehouse (reserved period, nothing to bill); the stream deleted in the meantime: no").isEqualTo(2);
 
         assertThat(this.written).hasSize(1);
-        assertThat(this.written.get(0).getQuantity()).as("11 jours et demi").isEqualTo((11L * 24 + 12) * 60);
-        assertThat(this.written.get(0).getDimensions()).containsEntry("workspace_id", "ws-1").containsEntry("project_id", "projet-2");
-        assertThat(close()).as("l'entrepôt Trino est noté clos : il ne revient pas à chaque tic").isZero();
+        assertThat(this.written.get(0).getQuantity()).as("11 and a half days").isEqualTo((11L * 24 + 12) * 60);
+        assertThat(this.written.get(0).getDimensions()).containsEntry("workspace_id", "ws-1").containsEntry("project_id", "project-2");
+        assertThat(close()).as("the Trino warehouse is marked closed: it does not come back on every tick").isZero();
     }
 
     @Test
-    @DisplayName("borne : le 1er du mois à 0 h UTC")
+    @DisplayName("boundary: the 1st of the month at 00:00 UTC")
     void monthStart() {
         assertThat(UsagePeriodCloser.monthStart(Instant.parse("2026-11-01T00:00:00Z"))).isEqualTo(NOV_1);
         assertThat(UsagePeriodCloser.monthStart(Instant.parse("2026-10-31T23:59:59Z"))).isEqualTo(Instant.parse("2026-10-01T00:00:00Z"));
@@ -225,7 +225,7 @@ class UsagePeriodCloserTest {
     }
 
     @Test
-    @DisplayName("coupée par graal.system.usage-periods.interval=0")
+    @DisplayName("disabled by graal.system.usage-periods.interval=0")
     void disabled() {
         UsagePeriodCloser off = new UsagePeriodCloser(this.periods, this.usages, null, null, null, null, null,
                 LeaderElection.ALWAYS, this.clock::get, Duration.ZERO, null);

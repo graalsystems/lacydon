@@ -30,9 +30,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 
 /**
- * Les moteurs d'un entrepôt après l'ADR 0020 / D-O12 : un entrepôt {@code trino} est un schéma du
- * Trino de la plateforme ; plus aucun Trino par locataire ; Starburst coupé sans licence ; un moteur
- * externe sans pilote coupé en 501 ; requêtes en lecture seule sous {@code /datawarehouse/read}.
+ * The engines of a warehouse after ADR 0020 / D-O12: a {@code trino} warehouse is a schema of the
+ * platform's Trino; no more per-tenant Trino; Starburst turned off without a license; an external engine
+ * without a driver turned off as 501; read-only queries under {@code /datawarehouse/read}.
  */
 class DataWarehouseEnginesTest {
 
@@ -66,7 +66,7 @@ class DataWarehouseEnginesTest {
     private void rbac(boolean granted) {
         Mockito.when(this.rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class)))
                 .thenAnswer(i -> granted ? i.getArgument(4) : Mono.error(SharedErrorCodes.UNAUTHORIZED.wrapAsException("x")));
-        // ADR 0096 : créer passe par DataResourceRights (locataire, ou projet rattaché).
+        // ADR 0096: creating goes through DataResourceRights (tenant, or attached project).
         Mockito.when(this.rbac.doIfAnyPermissions(any(Tenant.class), Mockito.anyList(), any(Mono.class)))
                 .thenAnswer(i -> granted ? i.getArgument(2) : Mono.error(SharedErrorCodes.UNAUTHORIZED.wrapAsException("x")));
     }
@@ -76,7 +76,7 @@ class DataWarehouseEnginesTest {
     }
 
     @Test
-    @DisplayName("ADR 0104 : trino géré sans infrastructure, Trino de plateforme absent : 501 datawarehouse.trino-platform, AUCUN déploiement")
+    @DisplayName("ADR 0104: managed trino without infrastructure, platform Trino absent: 501 datawarehouse.trino-platform, NO deployment")
     void trinoWithoutInfrastructureIs501() {
         Mockito.when(this.sql.isTrinoConfigured()).thenReturn(false);
         StepVerifier.create(this.manager.createDataWarehouse(this.tenant, warehouse("managed", new TrinoOptions())))
@@ -85,7 +85,7 @@ class DataWarehouseEnginesTest {
     }
 
     @Test
-    @DisplayName("starburst, licence ou non : 501 datawarehouse.starburst (dette 53 : proxy du metastore docker.io ; le code legacy n'est pas appelé)")
+    @DisplayName("starburst, licensed or not: 501 datawarehouse.starburst (debt 53: docker.io metastore proxy; the legacy code is not called)")
     void starburstWithoutLicenceIs501() {
         StepVerifier.create(this.manager.createDataWarehouse(this.tenant, warehouse("managed", new StarburstOptions())))
                 .verifyErrorMatches(e -> disabled(e, "datawarehouse.starburst"));
@@ -93,7 +93,7 @@ class DataWarehouseEnginesTest {
     }
 
     @Test
-    @DisplayName("moteur externe sans pilote JDBC dans l'image : 501 par type")
+    @DisplayName("external engine without a JDBC driver in the image: 501 per type")
     void externalWithoutDriverIs501() {
         DataWarehouse mysql = warehouse("external", new MySQLOptions());
         Mockito.when(this.sql.missingFeature(mysql)).thenReturn("datawarehouse.driver.mysql");
@@ -102,12 +102,12 @@ class DataWarehouseEnginesTest {
     }
 
     @Test
-    @DisplayName("ADR 0083 L0 : un label réservé est refusé en 400 après le droit, l'entrepôt n'est pas écrit")
+    @DisplayName("ADR 0083 L0: a reserved label is refused with a 400 after the permission, the warehouse is not written")
     void aReservedLabelIsRefusedAfterTheRight() {
         DataWarehouse old = warehouse("managed", new TrinoOptions());
         DataWarehouse forged = warehouse("managed", new TrinoOptions());
         Metadata metadata = new Metadata();
-        metadata.any().put("labels", java.util.Map.of("graal.systems/run-id", "autre"));
+        metadata.any().put("labels", java.util.Map.of("graal.systems/run-id", "other"));
         forged.setMetadata(metadata);
 
         rbac(false);
@@ -123,7 +123,7 @@ class DataWarehouseEnginesTest {
     }
 
     @Test
-    @DisplayName("une écriture est refusée en 400 AVANT le RBAC et avant tout moteur")
+    @DisplayName("a write is refused with a 400 BEFORE RBAC and before any engine")
     void writeIsRefusedBeforeAnything() {
         DataWarehouseQuery q = new DataWarehouseQuery();
         q.setSql("DROP TABLE conso");
@@ -133,7 +133,7 @@ class DataWarehouseEnginesTest {
     }
 
     @Test
-    @DisplayName("sans /datawarehouse/read sur l'entrepôt : refusé, le moteur n'est pas appelé")
+    @DisplayName("without /datawarehouse/read on the warehouse: refused, the engine is not called")
     void queryNeedsReadPermission() {
         rbac(false);
         DataWarehouseQuery q = new DataWarehouseQuery();
@@ -145,7 +145,7 @@ class DataWarehouseEnginesTest {
     }
 
     @Test
-    @DisplayName("trino : la lecture part au moteur classée, page et taille bornées, sans secret")
+    @DisplayName("trino: the read goes to the engine classified, page and size bounded, without a secret")
     void trinoQueryGoesToTheEngine() {
         rbac(true);
         DataWarehouse dwh = warehouse("managed", new TrinoOptions());
@@ -167,7 +167,7 @@ class DataWarehouseEnginesTest {
     }
 
     @Test
-    @DisplayName("moteur externe : son mot de passe est ouvert sous l'identité SYSTÈME, pas celle de l'appelant")
+    @DisplayName("external engine: its password is opened under the SYSTEM identity, not the caller's")
     void externalSecretIsOpenedAsSystem() {
         rbac(true);
         DataWarehouse pg = warehouse("external", new PostgreSQLOptions());
@@ -177,7 +177,7 @@ class DataWarehouseEnginesTest {
         Mockito.when(this.secrets.findSecretById(this.tenant, "secret-1")).thenReturn(
                 Mono.deferContextual(ctx -> ReactiveSecurityContextHolder.getContext()
                         .map(c -> ((InternalAuthentication) c.getAuthentication()).isAdmin())
-                        .flatMap(admin -> admin ? Mono.just(s) : Mono.error(new IllegalStateException("pas sous le système")))));
+                        .flatMap(admin -> admin ? Mono.just(s) : Mono.error(new IllegalStateException("not under the system")))));
         Mockito.when(this.sql.query(any(), any(), any(), any(), anyInt(), anyInt())).thenReturn(Mono.just(new DataWarehouseQueryResult()));
         DataWarehouseQuery q = new DataWarehouseQuery();
         q.setSql("SELECT 1");
@@ -186,7 +186,7 @@ class DataWarehouseEnginesTest {
     }
 
     @Test
-    @DisplayName("audit du 2026-10-02 (lot A) : écrire les changements d'un entrepôt exige /datawarehouse/edit — la lecture ne suffit plus")
+    @DisplayName("2026-10-02 audit (lot A): writing a warehouse's changes requires /datawarehouse/edit — read is no longer enough")
     void changesRequireEdit() {
         graal.systems.system.adapter.ChangeRepositoryAdapter changes = Mockito.mock(graal.systems.system.adapter.ChangeRepositoryAdapter.class);
         DataWarehouseManager withChanges = new DataWarehouseManager(null, new DefaultInstantFactory(), null, null, this.scheduler, this.rbac,

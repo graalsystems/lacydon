@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Onglets du détail d'un magasin géré (ADR 0120). L'onglet actif vit dans l'URL (`?tab=`) : une capture ou
- * un lien pointe sur un onglet précis. `clients` (clés et clients externes déclarés) n'existe que pour Ecphoria.
+ * Tabs of a managed store's detail (ADR 0120). The active tab lives in the URL (`?tab=`): a screenshot or
+ * a link points to a precise tab. `clients` (declared keys and external clients) only exists for Ecphoria.
  */
 export const DATASTORE_TABS = [
   'summary',

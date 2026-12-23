@@ -47,15 +47,15 @@ import { ConnectSteps } from './token-reveal';
 import { tokenEndpoint } from './token-snippets';
 
 /**
- * Détail d'un jeton : jeton d'agent (`/identities/{id}`) ou jeton API (`/applications/{id}`).
- * Le secret n'est JAMAIS réaffiché — le backend le renverrait pourtant (`access-api.ts`).
+ * Detail of a token: agent token (`/identities/{id}`) or API token (`/applications/{id}`).
+ * The secret is NEVER shown again — although the backend would return it (`access-api.ts`).
  *
- *   - Résumé : identifiant client, sorte, propriétaire, et les deux extraits pour brancher un agent.
- *   - Droits (agent seulement) : ses affectations, leur révocation (acte 7b), et l'octroi d'un rôle
- *     sur un projet. Un jeton API n'a pas cet onglet : il agit avec les droits de son créateur, et
- *     ses propres affectations ne sont jamais consultées (revue FI-04).
- *   - Définition (agent seulement) : `PATCH /identities/{id}`. Le contrat n'a pas de `PATCH` pour
- *     une Application.
+ *   - Summary: client id, kind, owner, and the two snippets to plug in an agent.
+ *   - Permissions (agent only): its assignments, their revocation (act 7b), and the grant of a role
+ *     on a project. An API token does not have this tab: it acts with the permissions of its creator, and
+ *     its own assignments are never consulted (FI-04 review).
+ *   - Definition (agent only): `PATCH /identities/{id}`. The contract has no `PATCH` for
+ *     an Application.
  */
 type TokenView = {
   id: string;
@@ -150,9 +150,9 @@ export function TokenDetailPage({
           label={t('access.tokens.detail.delete')}
           confirm={t('access.tokens.detail.confirmDelete', { name })}
           deleted={t('access.tokens.detail.deleted', { name })}
-          // Jeton API : depuis 62363998, son PROPRIÉTAIRE le supprime, ou qui porte
-          // `/application/delete`. La console ne liste que les jetons de l'utilisateur : le bouton
-          // reste ouvert, et un refus (403) est dit par `DeleteAction`.
+          // API token: since 62363998, its OWNER deletes it, or whoever holds
+          // `/application/delete`. The console only lists the user's tokens: the button
+          // stays enabled, and a refusal (403) is stated by `DeleteAction`.
           {...(kind === 'agent'
             ? { permission: '/identity/delete', resource: { type: 'identity', id: tokenId } }
             : {})}
@@ -233,7 +233,7 @@ function SummaryTab({
   );
 }
 
-/** Droits d'un jeton d'agent, et l'octroi d'un rôle sur un projet (`principal_type = client`). */
+/** Permissions of an agent token, and the grant of a role on a project (`principal_type = client`). */
 function RightsTab({ tenantId, clientId }: { tenantId: string; clientId: string }) {
   const { t } = useTranslation();
   const [granting, setGranting] = useState(false);

@@ -38,7 +38,7 @@ import {
   whiteLabelValues,
 } from './white-label-forms';
 
-/** `400 STYLE_INVALID` : le message du backend nomme le champ — il va sur ce champ. */
+/** `400 STYLE_INVALID`: the backend message names the field — it goes on that field. */
 function styleServerErrors(error: ApiError): { fields?: Record<string, string> } {
   if (error.code !== 'STYLE_INVALID') return {};
   const body = (typeof error.body === 'object' && error.body !== null ? error.body : {}) as {
@@ -50,7 +50,7 @@ function styleServerErrors(error: ApiError): { fields?: Record<string, string> }
   return field && message ? { fields: { [field]: message } } : {};
 }
 
-/** Aperçu de la marque telle que la barre latérale la montrera, et le contraste du bouton principal. */
+/** Preview of the brand as the sidebar will show it, and the contrast of the primary button. */
 function Preview({ branding }: { branding: Branding }) {
   const { t } = useTranslation();
   const [failed, setFailed] = useState<string | undefined>(undefined);
@@ -77,7 +77,7 @@ function Preview({ branding }: { branding: Branding }) {
         {color && (
           <span
             className="ml-auto inline-flex h-8 items-center rounded-lg px-3 text-control font-medium text-signal-foreground"
-            // Couleur d'un locataire, lue de `GET /style` : une donnée, jamais un littéral du code.
+            // A tenant's color, read from `GET /style`: data, never a literal in the code.
             style={{ backgroundColor: color }}
             data-testid="white-label-swatch"
           >
@@ -101,9 +101,9 @@ function Preview({ branding }: { branding: Branding }) {
 }
 
 /**
- * Le logo se TÉLÉVERSE (PNG ou SVG, 256 Ko) : servi par la console elle-même, il passe la CSP
- * `img-src 'self'` — une URL d'un autre hôte n'est pas affichée. Contrôle de taille et de type avant
- * le réseau ; le backend revalide (et refuse un SVG qui porte un script ou une référence externe).
+ * The logo is UPLOADED (PNG or SVG, 256 KB): served by the console itself, it passes the CSP
+ * `img-src 'self'` — a URL from another host is not displayed. Size and type checked before
+ * the network; the backend validates again (and rejects an SVG carrying a script or an external reference).
  */
 function LogoUpload({ tenantId, original }: { tenantId: string; original: ContractStyle }) {
   const { t } = useTranslation();
@@ -177,10 +177,10 @@ function LogoUpload({ tenantId, original }: { tenantId: string; original: Contra
 }
 
 /**
- * « Marque blanche » du locataire (F9.11) : nom, logo, couleur principale et thème de connexion —
- * `GET /style` puis `PATCH /style` (JSON Patch). Lecture pour tout membre ; l'édition exige
- * `/tenant/admin` (`ResourceForm` la garde, et le backend aussi). Le thème de connexion est posé par
- * le backend sur le realm Keycloak du locataire.
+ * Tenant "White label" (F9.11): name, logo, primary color and sign-in theme —
+ * `GET /style` then `PATCH /style` (JSON Patch). Read for any member; editing requires
+ * `/tenant/admin` (`ResourceForm` guards it, and so does the backend). The sign-in theme is set by
+ * the backend on the tenant's Keycloak realm.
  */
 export function WhiteLabelPage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -212,7 +212,7 @@ export function WhiteLabelPage({ tenantId }: { tenantId: string }) {
           <Preview branding={brandingOf(original)} />
           <LogoUpload tenantId={tenantId} original={original} />
           <ResourceForm
-            // Une nouvelle version du style (après enregistrement) repart de ses valeurs.
+            // A new version of the style (after saving) starts again from its values.
             key={original.updated ?? 'initial'}
             mode="edit"
             original={original}

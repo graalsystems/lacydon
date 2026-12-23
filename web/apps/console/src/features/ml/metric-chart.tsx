@@ -6,30 +6,30 @@ import { cn } from '@/lib/utils';
 import { formatMetric, niceTicks, type MetricPoint } from './metrics';
 
 /**
- * Graphique d'une métrique, pour un run ou pour les runs comparés (trois au plus). Aucune
- * bibliothèque de graphiques n'entre dans le bundle : du SVG, des tokens, et deux formes choisies
- * par les données (méthode de la skill `dataviz`) :
- *   - **courbes** (valeur en fonction du pas) dès qu'un run a plusieurs points : tendance ;
- *   - **barres horizontales** quand chaque run n'a qu'un point (un modèle linéaire n'itère pas,
- *     la graine de la démo consigne au pas 0) : comparaison de grandeurs, depuis une ligne de base 0.
+ * Chart of a metric, for one run or for the compared runs (three at most). No
+ * charting library enters the bundle: SVG, tokens, and two forms chosen
+ * by the data (method of the `dataviz` skill):
+ *   - **curves** (value by step) as soon as one run has several points: trend;
+ *   - **horizontal bars** when each run has only one point (a linear model does not iterate,
+ *     the demo seed logs at step 0): comparison of magnitudes, from a 0 baseline.
  *
- * Identité d'un run : sa teinte (`--color-chart-1..3`) ET deux repères non chromatiques — la forme
- * du repère (rond, carré, losange) et le motif du trait (plein, tirets, pointillés) —, plus la
- * légende et les libellés directs (WCAG 1.4.1). La palette est tenue distincte sous deutéranopie,
- * protanopie et tritanopie par `@graalsystems/tokens` (ΔE ≥ 10, CONTRAST.md), mais une simulation n'est
- * pas un lecteur : la couleur n'est jamais seule. Les textes portent les tokens de texte, jamais la
- * couleur d'une série.
+ * Identity of a run: its hue (`--color-chart-1..3`) AND two non-chromatic cues — the shape
+ * of the marker (circle, square, diamond) and the line pattern (solid, dashes, dots) —, plus the
+ * legend and direct labels (WCAG 1.4.1). The palette is kept distinct under deuteranopia,
+ * protanopia and tritanopia by `@graalsystems/tokens` (ΔE ≥ 10, CONTRAST.md), but a simulation is
+ * not a reader: color is never alone. Texts carry the text tokens, never the
+ * color of a series.
  *
- * Survol : un réticule vertical se cale sur le pas le plus proche et une infobulle donne la valeur de
- * CHAQUE run à ce pas ; mêmes détails au clavier (flèches, Début, Fin, Échap) quand le graphique a le
- * focus. L'infobulle ne garde rien : les valeurs sont aussi dans les listes de l'écran.
+ * Hover: a vertical crosshair snaps to the nearest step and a tooltip gives the value of
+ * EACH run at that step; same details with the keyboard (arrows, Home, End, Esc) when the chart has
+ * focus. The tooltip holds nothing exclusive: the values are also in the screen's lists.
  */
 export type ChartSeries = { id: string; name: string; slot: number; points: readonly MetricPoint[] };
 
 /**
- * Classes statiques (Tailwind ne voit que des littéraux) : teinte d'une série selon son emplacement,
- * et motif du trait (`dash`, pour `stroke-dasharray` ; `undefined` = plein) qui double la teinte.
- * Les pointillés `0 4` à bouts ronds dessinent des points de 2 px espacés de 4.
+ * Static classes (Tailwind only sees literals): hue of a series according to its slot,
+ * and line pattern (`dash`, for `stroke-dasharray`; `undefined` = solid) that doubles the hue.
+ * The `0 4` dots with round caps draw 2 px points spaced by 4.
  */
 const SLOT = [
   { stroke: 'stroke-chart-1', fill: 'fill-chart-1', bg: 'bg-chart-1', dash: undefined },
@@ -43,7 +43,7 @@ const BAR_ROW = 34;
 const BAR_THICKNESS = 16;
 const FALLBACK_WIDTH = 480;
 
-/** Largeur réelle du conteneur : le texte et les repères restent nets, sans étirement du SVG. */
+/** Real width of the container: text and markers stay sharp, without stretching the SVG. */
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(FALLBACK_WIDTH);
@@ -60,7 +60,7 @@ function useWidth() {
   return { ref, width };
 }
 
-/** Repère d'un run : rond, carré ou losange de 8 px, cerclé de 2 px de la couleur de surface. */
+/** Marker of a run: 8 px circle, square or diamond, ringed with 2 px of the surface color. */
 export function SlotMarker({ slot, x, y, size = 8 }: { slot: number; x: number; y: number; size?: number }) {
   const style = slotStyle(slot);
   const half = size / 2;
@@ -77,7 +77,7 @@ export function SlotMarker({ slot, x, y, size = 8 }: { slot: number; x: number; 
   return <circle cx={x} cy={y} r={half} {...common} />;
 }
 
-/** Clé de légende : le trait (courbes) et le repère du run, comme sur le graphique. */
+/** Legend key: the line (curves) and the run's marker, as on the chart. */
 export function SeriesKey({ slot, line = true }: { slot: number; line?: boolean }) {
   return (
     <svg width={line ? 22 : 12} height={12} aria-hidden className="shrink-0 overflow-visible">
@@ -156,7 +156,7 @@ export function MetricChart({
   );
 }
 
-/** Dernière valeur de chaque run, en clair : le résumé lu par un lecteur d'écran. */
+/** Last value of each run, in plain text: the summary read by a screen reader. */
 const lastValues = (series: readonly ChartSeries[], locale: string) =>
   series.map((entry) => `${entry.name} ${formatMetric(entry.points.at(-1)?.value, locale)}`).join(' ; ');
 
@@ -196,7 +196,7 @@ function LineForm({
     plotHeight -
     (yMax === yMin ? plotHeight / 2 : ((value - yMin) / (yMax - yMin)) * plotHeight);
 
-  // Libellés directs en bout de courbe : seulement s'ils ne se chevauchent pas (sinon la légende suffit).
+  // Direct labels at the end of the curve: only if they do not overlap (otherwise the legend is enough).
   const ends = series
     .map((entry) => ({ entry, point: entry.points.at(-1) }))
     .filter((end): end is { entry: ChartSeries; point: MetricPoint } => end.point !== undefined);
@@ -238,8 +238,8 @@ function LineForm({
 
   const tooltipLeft = hoveredStep === undefined ? 0 : x(hoveredStep);
   const flip = tooltipLeft > width / 2;
-  // Au clavier, le réticule est un curseur (`slider`) : sa valeur est le pas, son texte les valeurs
-  // de chaque run à ce pas — ce que l'infobulle montre à la souris.
+  // With the keyboard, the crosshair is a slider (`slider`): its value is the step, its text the values
+  // of each run at that step — what the tooltip shows to the mouse.
   const cursorStep = hoveredStep ?? xMax;
   const cursorText = [
     t('ml.charts.step', { step: formatNumber(cursorStep, locale) }),
@@ -400,7 +400,7 @@ function LineForm({
   );
 }
 
-/** Chemin d'une barre : 4 px arrondis au bout des données, carrée sur la ligne de base. */
+/** Path of a bar: 4 px rounded at the data end, square on the baseline. */
 function barPath(x0: number, x1: number, top: number, height: number): string {
   const direction = x1 >= x0 ? 1 : -1;
   const length = Math.abs(x1 - x0);

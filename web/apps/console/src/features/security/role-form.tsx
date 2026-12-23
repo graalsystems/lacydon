@@ -9,11 +9,11 @@ import { queryKeys } from '@/api/queries';
 import { PageHeader, ResourceForm, type FieldSpec, type FormValues } from '@/components/patterns';
 
 /**
- * Rôle — nouveau. Le legacy avait un champ `content.data` (texte libre « contenu de politique ») ;
- * le schéma `Role` du contrat n'en a pas (`id`, `name`, `type`, `description`, `metadata`) et
- * `POST /roles` ne l'accepte pas : le formulaire s'en tient au contrat. Les permissions d'un rôle
- * ne s'éditent pas ici (aucune opération d'écriture sur `/roles/{id}/permissions` au contrat —
- * signalé dans J3-13).
+ * Role — new. The legacy had a `content.data` field (free text "policy content");
+ * the contract's `Role` schema has none (`id`, `name`, `type`, `description`, `metadata`) and
+ * `POST /roles` does not accept it: the form sticks to the contract. The permissions of a role
+ * are not edited here (no write operation on `/roles/{id}/permissions` in the contract —
+ * reported in J3-13).
  */
 const schema = z.object({
   name: z.custom<string>((value) => typeof value === 'string' && value.trim().length >= 2, 'required'),

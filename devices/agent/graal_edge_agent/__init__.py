@@ -1,4 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Agent edge de graal (ADR 0085, protocole v1)."""
+"""graal edge agent (ADR 0085, protocol v1)."""
 
 __version__ = "0.1.0"

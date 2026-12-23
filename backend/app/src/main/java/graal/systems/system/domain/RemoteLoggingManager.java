@@ -42,25 +42,27 @@ public class RemoteLoggingManager implements LoggingManagerInputPort {
     private final InfrastructureManagerInputPort infrastructureManagerInputPort;
     private final DeviceManagerInputPort deviceManagerInputPort;
     private final RemoteLoggingProperties remoteLoggingProperties;
-    /** Lot L3 : la fin du journal conservée en base, quand le pod n'est plus là. */
+    /** Lot L3: the end of the log kept in the database, when the pod is gone. */
     private final RunRetentionManagerInputPort runRetentionManagerInputPort;
     private final RunLogArchiver runLogArchiver;
 
     /**
-     * Les devices, sans contrôle de droit : l'appelant a déjà lu le job et le run (JobHandler). Par
-     * CHAMP et facultatif (ADR 0085) : les journaux d'un device en mode agent sont ceux qu'il a ENVOYÉS
-     * ({@code s_system.device_run_log}), il n'y a pas d'apiserver où les lire.
+     * Devices, without a permission check: the caller has already read the job and the run (JobHandler). Per
+     * FIELD and optional (ADR 0085): the logs of a device in agent mode are those it SENT
+     * ({@code s_system.device_run_log}), there is no apiserver to read them from.
      */
     @lombok.Setter
     @Autowired(required = false)
     private graal.systems.system.adapter.DeviceRepositoryAdapter deviceRepositoryAdapter;
 
     /**
-     * Lot L3 (ADR 0083 §4) : le pod s'il existe, la base sinon — même contrat, mêmes droits (la route a
-     * déjà lu le job et le run). Le repli ne joue qu'à la PREMIÈRE page (sans curseur) : avec un curseur, le
-     * client a déjà lu ce que le pod avait ; un pod disparu entre deux sondages ne rejoue pas le journal.
-     * Une erreur de lecture du pod (infrastructure retirée, pod collecté) retombe aussi sur la base ; si la
-     * base n'a rien, l'erreur d'origine est rendue.
+     * Lot L3 (ADR 0083 §4): the pod if it exists, the database otherwise — same contract, same permissions (the
+     * route has
+     * already read the job and the run). The fallback only applies to the FIRST page (without a cursor): with a
+     * cursor, the
+     * client has already read what the pod had; a pod that disappeared between two polls does not replay the log.
+     * An error reading the pod (infrastructure removed, pod collected) also falls back to the database; if the
+     * database has nothing, the original error is returned.
      */
     @Override
     public Mono<PagedLogs> getLogs(Tenant tenant, Job job, JobRun jobRun, String cursor) {
@@ -87,7 +89,7 @@ public class RemoteLoggingManager implements LoggingManagerInputPort {
         return logsOf(tenant, job, jobRun, cursor);
     }
 
-    /** Un device agent : l'adaptateur qui le supporte ({@code DeviceShippedLogsAdapter}), même pagination. */
+    /** An agent device: the adapter that supports it ({@code DeviceShippedLogsAdapter}), same pagination. */
     private Mono<PagedLogs> shippedLogs(Tenant tenant, Job job, JobRun jobRun, Device device, String cursor) {
         return this.remoteLoggingManagerAdapters.stream()
                 .filter(e -> e.isSupported(tenant, device))
@@ -98,8 +100,8 @@ public class RemoteLoggingManager implements LoggingManagerInputPort {
 
     private Mono<PagedLogs> logsOf(Tenant tenant, Job job, JobRun jobRun, String cursor) {
         if (this.remoteLoggingProperties.getFallback().isEnabled()) {
-            // Run fini : son archive d'abord (plus complète que ce que Kubernetes garde encore, et
-            // seule source une fois les pods partis), sinon le direct.
+            // Run finished: its archive first (more complete than what Kubernetes still keeps, and
+            // the only source once the pods are gone), otherwise the live one.
             Mono<PagedLogs> live = Mono.defer(() -> this.jobSchedulerAdapter.getLogs(tenant, job, jobRun, cursor));
             return JobManager.TERMINAL.contains(String.valueOf(jobRun.getStatus()).toLowerCase(java.util.Locale.ROOT))
                     ? this.runLogArchiver.page(tenant, job, jobRun, cursor).switchIfEmpty(live)

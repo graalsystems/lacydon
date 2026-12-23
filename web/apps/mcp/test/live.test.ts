@@ -9,44 +9,45 @@ import { openSession } from '../src/server.ts';
 import { LIVE_TOOLS } from './live-tools.ts';
 
 /**
- * Suite **en direct** : les 12 outils d'origine (ADR 0012 moins `search`, retiré par l'ADR 0026 ; `live-tools.ts`) contre le VRAI `graal-api` et le
- * VRAI Keycloak. Les outils ajoutés par l'ADR 0022 ne sont éprouvés que contre le faux
- * (`test/tools-more.test.ts`) : c'est écrit dans le README, § Ce qui n'est pas vérifié.
+ * **Live** suite: the 12 original tools (ADR 0012 minus `search`, removed by ADR 0026; `live-tools.ts`) against
+ * the REAL `graal-api` and the REAL Keycloak. The tools added by ADR 0022 are only exercised against the fake
+ * (`test/tools-more.test.ts`): it is written in the README, § What is not verified.
  *
- * Ignorée sans `GRAAL_MCP_LIVE=1`. Elle ne simule rien : jeton `client_credentials` émis par
- * Keycloak, requêtes sur `GRAAL_API_URL`, écritures réelles (un job bash est créé, lancé,
- * planifié, puis supprimé à la fin par un `DELETE` hors outil — le serveur MCP n'en a aucun).
- * **Elle écrit : ne pas la lancer contre une pile partagée sans l'accord de son propriétaire.**
+ * Skipped without `GRAAL_MCP_LIVE=1`. It simulates nothing: `client_credentials` token issued by
+ * Keycloak, requests on `GRAAL_API_URL`, real writes (a bash job is created, launched,
+ * scheduled, then deleted at the end by a `DELETE` outside the tools — the MCP server has none).
+ * **It writes: do not run it against a shared stack without its owner's agreement.**
  *
- * Elle est STRICTE (revue du 2026-09-27, C15, constat CW-09). Jusqu'au 27/09, elle comptait comme
- * verts `search` → 501, `list_bucket_files` → 400, `get_costs` → 0 €, `upload_code` → 400/500,
- * `run_job` → 500 et un `schedule_job` sans effet. Désormais :
- * - toute erreur d'outil non attendue fait échouer le test, quel que soit son code (501 compris) ;
- * - chaque outil doit rendre un **résultat métier** : le projet est visible, le run va jusqu'au succès, son journal porte la sortie du script, la planification
- *   DÉCLENCHE un run, les coûts sont non nuls, au moins un bucket a du contenu ;
- * - un refus n'est admis que là où il est le résultat attendu (identifiant inconnu), et avec le
- *   code exact du contrat (404, pas 400) ;
- * - à la fin, les 12 outils doivent avoir chacun au moins un test vert, et le nettoyage doit avoir
- *   réussi : sinon la suite échoue.
+ * It is STRICT (review of 2026-09-27, C15, finding CW-09). Until 27/09, it counted as
+ * green `search` → 501, `list_bucket_files` → 400, `get_costs` → €0, `upload_code` → 400/500,
+ * `run_job` → 500 and a `schedule_job` without effect. From now on:
+ * - any unexpected tool error makes the test fail, whatever its code (501 included);
+ * - each tool must return a **business result**: the project is visible, the run goes to success, its log
+ *   carries the script output, the schedule TRIGGERS a run, the costs are non-zero, at least one bucket has
+ *   content;
+ * - a refusal is only allowed where it is the expected result (unknown identifier), and with the
+ *   exact code of the contract (404, not 400);
+ * - at the end, each of the 12 tools must have at least one green test, and the cleanup must have
+ *   succeeded: otherwise the suite fails.
  *
- * Que la suite échoue vraiment est prouvé par `test/live-strict.test.ts`, qui la lance contre le
- * faux `graal-api` rendu défaillant (un 501, un 400, 0 €, une planification muette…).
+ * That the suite really does fail is proven by `test/live-strict.test.ts`, which runs it against the
+ * fake `graal-api` made faulty (a 501, a 400, €0, a silent schedule…).
  *
- * Variables :
- * - `GRAAL_API_URL` (défaut `http://localhost:8080/api/v1`), `GRAAL_KEYCLOAK_URL` (`http://localhost:8089`) ;
+ * Variables:
+ * - `GRAAL_API_URL` (default `http://localhost:8080/api/v1`), `GRAAL_KEYCLOAK_URL` (`http://localhost:8089`);
  * - `GRAAL_MCP_TENANT` (`graal-admin`), `GRAAL_MCP_REALM` (`admin`), `GRAAL_MCP_CLIENT_ID` (`graal-seed`),
- *   `GRAAL_MCP_CLIENT_SECRET` (**obligatoire**, jamais dans git : `GRAAL_SEED_CLIENT_SECRET` de `dev/.env`) ;
- * - `GRAAL_MCP_LIVE_PROJECT_ID` (**obligatoire**) : un projet créé par un **utilisateur** (un jeton
- *   machine ne peut pas en créer : `MISSING_OWNER`). Sans lui, la suite refuse de démarrer — une
- *   écriture sautée n'est pas une écriture verte ;
- * - `GRAAL_MCP_LIVE_USER` / `GRAAL_MCP_LIVE_PASSWORD` (facultatif) : un utilisateur du realm, pour
- *   rejouer en mode « jeton présenté » et lire `GET /notifications` sous son identité ;
- * - `GRAAL_MCP_LIVE_KEEP=1` : ne pas supprimer ce que la suite a créé (le job garde alors une
- *   planification quotidienne) ;
- * - `GRAAL_MCP_LIVE_RUN_TIMEOUT_S` (300) : attente maximale du succès d'un run ;
- * - `GRAAL_MCP_LIVE_SCHEDULE_TIMEOUT_S` : attente maximale du run déclenché par la planification
- *   (défaut : jusqu'à l'heure planifiée, entre 90 et 150 s, plus 120 s) ;
- * - `GRAAL_MCP_LIVE_POLL_MS` (5000) : intervalle entre deux lectures.
+ *   `GRAAL_MCP_CLIENT_SECRET` (**mandatory**, never in git: `GRAAL_SEED_CLIENT_SECRET` of `dev/.env`);
+ * - `GRAAL_MCP_LIVE_PROJECT_ID` (**mandatory**): a project created by a **user** (a machine
+ *   token cannot create one: `MISSING_OWNER`). Without it, the suite refuses to start — a
+ *   skipped write is not a green write;
+ * - `GRAAL_MCP_LIVE_USER` / `GRAAL_MCP_LIVE_PASSWORD` (optional): a realm user, to
+ *   replay in "presented token" mode and read `GET /notifications` under their identity;
+ * - `GRAAL_MCP_LIVE_KEEP=1`: do not delete what the suite created (the job then keeps a
+ *   daily schedule);
+ * - `GRAAL_MCP_LIVE_RUN_TIMEOUT_S` (300): maximum wait for a run to succeed;
+ * - `GRAAL_MCP_LIVE_SCHEDULE_TIMEOUT_S`: maximum wait for the run triggered by the schedule
+ *   (default: until the scheduled time, between 90 and 150 s, plus 120 s);
+ * - `GRAAL_MCP_LIVE_POLL_MS` (5000): interval between two reads.
  */
 const LIVE = process.env['GRAAL_MCP_LIVE'] === '1';
 const env = process.env;
@@ -58,7 +59,7 @@ const PROJECT = env['GRAAL_MCP_LIVE_PROJECT_ID'] ?? '';
 const LIVE_USER = env['GRAAL_MCP_LIVE_USER'];
 const LIVE_PASSWORD = env['GRAAL_MCP_LIVE_PASSWORD'];
 
-/** Nombre positif lu dans l'environnement, sinon la valeur par défaut. */
+/** Positive number read from the environment, otherwise the default value. */
 const positive = (name: string, fallback: number) => {
   const value = Number(env[name] ?? fallback);
   return Number.isFinite(value) && value > 0 ? value : fallback;
@@ -68,19 +69,19 @@ const SCHEDULE_TIMEOUT_MS = env['GRAAL_MCP_LIVE_SCHEDULE_TIMEOUT_S']
   ? positive('GRAAL_MCP_LIVE_SCHEDULE_TIMEOUT_S', 270) * 1000
   : undefined;
 const POLL_MS = positive('GRAAL_MCP_LIVE_POLL_MS', 5000);
-/** Marge de vitest au-delà des attentes ci-dessus. */
+/** Vitest margin beyond the waits above. */
 const MARGIN_MS = 30_000;
 
-/** Statuts terminaux d'un run : `complete` sur le vrai backend (EventWatcher), `succeeded` dans les mocks. */
+/** Terminal statuses of a run: `complete` on the real backend (EventWatcher), `succeeded` in the mocks. */
 const RUN_SUCCESS = new Set(['complete', 'completed', 'succeeded', 'success']);
 const RUN_FAILURE = new Set(['failed', 'error', 'cancelled', 'canceled', 'killed', 'aborted']);
 
 type Outcome = { tool: string; mode: string; detail: string };
 const outcomes: Outcome[] = [];
-/** Un outil n'est inscrit « vert » qu'APRÈS toutes ses assertions : jamais sur un refus toléré. */
+/** A tool is only recorded "green" AFTER all its assertions: never on a tolerated refusal. */
 const green = (tool: string, mode: string, detail = '') => outcomes.push({ tool, mode, detail });
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- charges utiles d'outils : JSON libre, lu dans les assertions
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tool payloads: free-form JSON, read in the assertions
 type Payload = any;
 type Result = { payload: Payload; isError: boolean };
 type Session = {
@@ -107,44 +108,44 @@ async function open(config: ServerConfig, tokens: TokenSource): Promise<Session>
 }
 
 /**
- * Un appel qui DOIT réussir. Toute erreur d'outil fait échouer le test, avec ce qui permet de la
- * comprendre sans relancer : code HTTP, `kind`, `code` et message du contrat.
+ * A call that MUST succeed. Any tool error makes the test fail, with what is needed to
+ * understand it without rerunning: HTTP code, `kind`, `code` and message of the contract.
  */
 function ok(tool: string, result: Result): Payload {
   if (result.isError) {
     const p = result.payload ?? {};
     throw new Error(
-      `${tool} : erreur non attendue — HTTP ${p.status ?? '?'} ${p.kind ?? ''} ${p.code ?? ''} : ${p.message ?? JSON.stringify(p)}`,
+      `${tool}: unexpected error — HTTP ${p.status ?? '?'} ${p.kind ?? ''} ${p.code ?? ''}: ${p.message ?? JSON.stringify(p)}`,
     );
   }
   return result.payload;
 }
 
-/** Un refus ATTENDU : erreur d'outil, et code HTTP exactement parmi `statuses`. */
+/** An EXPECTED refusal: tool error, and HTTP code exactly among `statuses`. */
 function refused(tool: string, result: Result, statuses: number[]): Payload {
-  if (!result.isError) throw new Error(`${tool} : un refus était attendu, l'outil a réussi.`);
+  if (!result.isError) throw new Error(`${tool}: a refusal was expected, the tool succeeded.`);
   const p = result.payload ?? {};
   if (!statuses.includes(p.status)) {
     throw new Error(
-      `${tool} : refus attendu en HTTP ${statuses.join(' ou ')}, obtenu HTTP ${p.status ?? '?'} ${p.kind ?? ''} ${p.code ?? ''} : ${p.message ?? ''}`,
+      `${tool}: refusal expected with HTTP ${statuses.join(' or ')}, got HTTP ${p.status ?? '?'} ${p.kind ?? ''} ${p.code ?? ''}: ${p.message ?? ''}`,
     );
   }
   return p;
 }
 
 /**
- * Écarts CONNUS entre le code rendu et le contrat, déclarés en dette plutôt que laissés en rouge
- * silencieux (R2.5b, 2026-09-29). Chacun est affiché dans le tableau de fin et porté par un
- * `it.todo` qui nomme la correction attendue.
+ * KNOWN gaps between the code returned and the contract, declared as debt rather than left silently
+ * red (R2.5b, 2026-09-29). Each one is shown in the final table and carried by an
+ * `it.todo` that names the expected fix.
  */
 type Debt = { tool: string; contract: number[]; got: string; ref: string };
 const debts: Debt[] = [];
 
 /**
- * Un refus attendu dont le code HTTP peut s'écarter du contrat d'une façon CONNUE : le code du
- * contrat passe ; le code de la dette (statut ET `code` exacts) passe aussi, mais s'inscrit en dette ;
- * tout autre résultat échoue. Le jour où la dette est corrigée, le test reste vert et la ligne de
- * dette disparaît du tableau : c'est le signal pour retirer la dette et son `it.todo`.
+ * An expected refusal whose HTTP code may deviate from the contract in a KNOWN way: the contract
+ * code passes; the debt code (exact status AND `code`) passes too, but is recorded as debt;
+ * any other result fails. The day the debt is fixed, the test stays green and the debt line
+ * disappears from the table: that is the signal to remove the debt and its `it.todo`.
  */
 function refusedOrDebt(
   tool: string,
@@ -152,7 +153,7 @@ function refusedOrDebt(
   contract: number[],
   debt: { status: number; code: string; ref: string },
 ): Payload {
-  if (!result.isError) throw new Error(`${tool} : un refus était attendu, l'outil a réussi.`);
+  if (!result.isError) throw new Error(`${tool}: a refusal was expected, the tool succeeded.`);
   const p = result.payload ?? {};
   if (contract.includes(p.status)) return p;
   if (p.status === debt.status && p.code === debt.code) {
@@ -160,33 +161,33 @@ function refusedOrDebt(
     return p;
   }
   throw new Error(
-    `${tool} : refus attendu en HTTP ${contract.join(' ou ')} (ou la dette connue ${debt.status} ${debt.code}), ` +
-      `obtenu HTTP ${p.status ?? '?'} ${p.kind ?? ''} ${p.code ?? ''} : ${p.message ?? ''}`,
+    `${tool}: refusal expected with HTTP ${contract.join(' or ')} (or the known debt ${debt.status} ${debt.code}), ` +
+      `got HTTP ${p.status ?? '?'} ${p.kind ?? ''} ${p.code ?? ''}: ${p.message ?? ''}`,
   );
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Relit jusqu'à ce que `done` rende une valeur, ou échoue à l'échéance en disant ce qu'on a vu. */
+/** Rereads until `done` returns a value, or fails at the deadline saying what was seen. */
 async function poll<T>(
   what: string,
   deadline: number,
   read: () => Promise<{ done: T | undefined; seen: string }>,
 ): Promise<T> {
-  let seen = '(rien lu)';
+  let seen = '(nothing read)';
   for (;;) {
     const step = await read();
     seen = step.seen;
     if (step.done !== undefined) return step.done;
-    if (Date.now() >= deadline) throw new Error(`${what} : échéance dépassée — dernière lecture : ${seen}`);
+    if (Date.now() >= deadline) throw new Error(`${what}: deadline exceeded — last read: ${seen}`);
     await sleep(POLL_MS);
   }
 }
 
 /**
- * Planification qui se déclenche une fois par jour, à la prochaine minute pleine située à plus de
- * 90 s (UTC) : assez loin pour que le PATCH soit pris en compte, assez près pour être attendue.
- * Quotidienne plutôt que « chaque minute » : si le nettoyage échoue, le job ne s'emballe pas.
+ * Schedule that fires once a day, at the next full minute more than 90 s away
+ * (UTC): far enough for the PATCH to be taken into account, close enough to be waited for.
+ * Daily rather than "every minute": if the cleanup fails, the job does not run wild.
  */
 function nextDailyCron(now = new Date()): { expression: string; fireAt: Date } {
   const fireAt = new Date(now.getTime() + 90_000);
@@ -195,7 +196,7 @@ function nextDailyCron(now = new Date()): { expression: string; fireAt: Date } {
   return { expression: `${fireAt.getUTCMinutes()} ${fireAt.getUTCHours()} * * *`, fireAt };
 }
 
-/** Appel brut à l'API, hors serveur MCP : vérification indépendante et nettoyage. */
+/** Raw API call, outside the MCP server: independent verification and cleanup. */
 async function raw(
   token: string,
   method: string,
@@ -219,7 +220,7 @@ async function raw(
   try {
     payload = text ? JSON.parse(text) : undefined;
   } catch {
-    /* corps non JSON : rendu tel quel */
+    /* non-JSON body: returned as is */
   }
   return { status: response.status, payload };
 }
@@ -235,21 +236,21 @@ async function userToken(): Promise<string> {
       password: LIVE_PASSWORD ?? '',
     }),
   });
-  if (!response.ok) throw new Error(`jeton utilisateur refusé (HTTP ${response.status})`);
+  if (!response.ok) throw new Error(`user token refused (HTTP ${response.status})`);
   return ((await response.json()) as { access_token: string }).access_token;
 }
 
-describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () => {
+describe.skipIf(!LIVE)('the 12 original tools against the real graal-api', () => {
   let config: ServerConfig;
   let tokens: TokenProvider;
   let app: Session;
   const created: { jobs: string[] } = { jobs: [] };
-  /** Ce que les tests se transmettent, dans l'ordre du fichier. */
+  /** What the tests pass on to one another, in file order. */
   const state: { projectName?: string; jobId?: string; runId?: string; marker: string } = {
     marker: `suite-live-${Date.now()}`,
   };
   const need = <T>(value: T | undefined, what: string): T => {
-    if (value === undefined) throw new Error(`prérequis manquant : ${what} (un test précédent a échoué)`);
+    if (value === undefined) throw new Error(`missing prerequisite: ${what} (a previous test failed)`);
     return value;
   };
 
@@ -257,8 +258,8 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
     const missing = ['GRAAL_MCP_CLIENT_SECRET', 'GRAAL_MCP_LIVE_PROJECT_ID'].filter((name) => !env[name]);
     if (missing.length > 0) {
       throw new Error(
-        `${missing.join(' et ')} manquant(s) : GRAAL_MCP_CLIENT_SECRET = GRAAL_SEED_CLIENT_SECRET de dev/.env, ` +
-          'GRAAL_MCP_LIVE_PROJECT_ID = un projet créé par un utilisateur. La suite ne saute aucune écriture.',
+        `${missing.join(' and ')} missing: GRAAL_MCP_CLIENT_SECRET = GRAAL_SEED_CLIENT_SECRET from dev/.env, ` +
+          'GRAAL_MCP_LIVE_PROJECT_ID = a project created by a user. The suite skips no write.',
       );
     }
     config = loadConfig({
@@ -280,10 +281,10 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
     const cleanup: string[] = [];
     if (config && env['GRAAL_MCP_LIVE_KEEP'] !== '1') {
       const token = await tokens.accessToken(config.tenants.get(TENANT)!);
-      // Balayage par NOM, pas seulement par identifiant mémorisé : un test qui échoue après la
-      // création (mesuré le 2026-09-25 : un `suite-live-utilisateur-…` est resté en base) ne doit
-      // pas laisser de ligne derrière lui. `DELETE` est volontairement hors serveur MCP, qui n'a
-      // aucun outil de suppression.
+      // Sweep by NAME, not only by remembered identifier: a test that fails after the
+      // creation (measured on 2026-09-25: a `live-suite-user-…` stayed in the database) must
+      // not leave a row behind it. `DELETE` is deliberately outside the MCP server, which has
+      // no deletion tool.
       const ids = new Set(created.jobs);
       const { payload } = await raw(token, 'GET', `/projects/${PROJECT}/jobs?page=0&size=200`, MEDIA.job);
       const listed = (payload as { content?: Array<{ id?: string; name?: string }> }).content ?? [];
@@ -297,50 +298,50 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
     }
 
     const names = [...LIVE_TOOLS];
-    const verts = new Set(outcomes.map((outcome) => outcome.tool));
-    const missingTools = names.filter((name) => !verts.has(name));
+    const passes = new Set(outcomes.map((outcome) => outcome.tool));
+    const missingTools = names.filter((name) => !passes.has(name));
     const width = Math.max(18, ...outcomes.map((o) => o.tool.length));
-    const lines = outcomes.map((o) => `  ${o.tool.padEnd(width)}  ${o.mode.padEnd(16)}  vert  ${o.detail}`);
+    const lines = outcomes.map((o) => `  ${o.tool.padEnd(width)}  ${o.mode.padEnd(16)}  green  ${o.detail}`);
     process.stdout.write(
-      `\nsuite live — ${API} (tenant ${TENANT})\n${lines.join('\n')}\n` +
-        `  ${names.length - missingTools.length}/${names.length} outils verts avec résultat métier` +
-        `${missingTools.length ? ` — manquent : ${missingTools.join(', ')}` : ''}\n` +
+      `\nlive suite — ${API} (tenant ${TENANT})\n${lines.join('\n')}\n` +
+        `  ${names.length - missingTools.length}/${names.length} tools green with a business result` +
+        `${missingTools.length ? ` — missing: ${missingTools.join(', ')}` : ''}\n` +
         (debts.length
-          ? `  dettes déclarées (écart au contrat, connu) :\n${debts
-              .map((d) => `    ${d.tool} : contrat ${d.contract.join('/')}, obtenu ${d.got} — ${d.ref}`)
+          ? `  declared debts (deviation from the contract, known):\n${debts
+              .map((d) => `    ${d.tool}: contract ${d.contract.join('/')}, got ${d.got} — ${d.ref}`)
               .join('\n')}\n`
           : '') +
         '\n',
     );
 
-    // Deux conditions de fin, qui font échouer la suite même si chaque test pris seul est passé.
-    if (cleanup.length > 0) throw new Error(`nettoyage incomplet : ${cleanup.join(' ; ')}`);
+    // Two end conditions, which make the suite fail even if each test taken on its own passed.
+    if (cleanup.length > 0) throw new Error(`incomplete cleanup: ${cleanup.join(' ; ')}`);
     if (missingTools.length > 0) {
       throw new Error(
-        `outils sans résultat métier vert : ${missingTools.join(', ')} (${names.length}/${names.length} exigés)`,
+        `tools without a green business result: ${missingTools.join(', ')} (${names.length}/${names.length} required)`,
       );
     }
   });
 
-  it('la suite couvre les 12 outils d’origine (ADR 0026 : search retiré)', () => {
+  it('the suite covers the 12 original tools (ADR 0026: search removed)', () => {
     expect(LIVE_TOOLS).toHaveLength(12);
     expect(LIVE_TOOLS as readonly string[]).not.toContain('search');
   });
 
-  // --- lecture : ce que le tenant contient ------------------------------------------------------
+  // --- reading: what the tenant contains --------------------------------------------------------
 
-  it('list_projects → le projet de la suite est visible', async () => {
-    // Piège mesuré : `set -a; . dev/.env` exporte GRAAL_MCP_TENANT/REALM/CLIENT_ID d'un autre
-    // tenant, et la suite les lit — surcharger explicitement pour viser graal-admin.
+  it('list_projects → the project of the suite is visible', async () => {
+    // Measured trap: `set -a; . dev/.env` exports GRAAL_MCP_TENANT/REALM/CLIENT_ID of another
+    // tenant, and the suite reads them — override explicitly to target graal-admin.
     const payload = ok('list_projects', await app.call('list_projects'));
     expect(payload.tenant).toBe(TENANT);
     const project = (payload.projects as Array<{ id?: string; name?: string }>).find((p) => p.id === PROJECT);
-    expect(project, `le projet ${PROJECT} doit figurer dans list_projects`).toBeTruthy();
+    expect(project, `project ${PROJECT} must appear in list_projects`).toBeTruthy();
     state.projectName = project?.name ?? PROJECT;
-    green('list_projects', 'Application', `${payload.total} projet(s), dont ${state.projectName}`);
+    green('list_projects', 'Application', `${payload.total} project(s), including ${state.projectName}`);
   });
 
-  it('list_jobs (tenant entier, paginé) → une page lisible', async () => {
+  it('list_jobs (whole tenant, paginated) → a readable page', async () => {
     const payload = ok('list_jobs', await app.call('list_jobs', { page: 0, size: 5 }));
     expect(typeof payload.total).toBe('number');
     expect(Array.isArray(payload.jobs)).toBe(true);
@@ -348,31 +349,31 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
     green('list_jobs', 'Application', `${payload.total} job(s), page ${payload.page}/${payload.pages}`);
   });
 
-  it('list_catalog → au moins une couche, et ses bases se lisent', async () => {
+  it('list_catalog → at least one layer, and its databases can be read', async () => {
     const layers = ok('list_catalog', await app.call('list_catalog'));
     expect(layers.level).toBe('layers');
-    expect(layers.total, 'catalogue vide : aucune couche').toBeGreaterThan(0);
-    // L'`id`, pas le `name` affiché : mesuré le 2026-09-28, `GET /layers/Raw/databases` → 404
-    // (la couche « Raw » a pour technical_name « raw »).
+    expect(layers.total, 'empty catalog: no layer').toBeGreaterThan(0);
+    // The `id`, not the displayed `name`: measured on 2026-09-28, `GET /layers/Raw/databases` → 404
+    // (the "Raw" layer has "raw" as technical_name).
     const first = (layers.layers as Array<{ id?: string; name?: string }>)[0];
     const layer = first?.id;
-    expect(layer, `la couche ${JSON.stringify(first)} n'a pas d'id`).toBeTruthy();
+    expect(layer, `layer ${JSON.stringify(first)} has no id`).toBeTruthy();
     const databases = ok('list_catalog', await app.call('list_catalog', { layer }));
     expect(databases.level).toBe('databases');
     green(
       'list_catalog',
       'Application',
-      `${layers.total} couche(s) ; ${first?.name ?? layer} → ${databases.total} base(s)`,
+      `${layers.total} layer(s); ${first?.name ?? layer} → ${databases.total} database(s)`,
     );
   });
 
-  it('list_bucket_files → chaque bucket se lit, et l’un d’eux a du contenu', async () => {
+  it('list_bucket_files → each bucket can be read, and one of them has content', async () => {
     const buckets = ok('list_bucket_files', await app.call('list_bucket_files'));
-    expect(buckets.total, 'aucun bucket visible').toBeGreaterThan(0);
+    expect(buckets.total, 'no visible bucket').toBeGreaterThan(0);
     const contents: string[] = [];
     for (const bucket of buckets.buckets as Array<{ id: string; name?: string }>) {
-      // Un refus ici n'est PAS toléré : c'est exactement le refus UNAUTHORIZED de la revue (403 depuis la dette 13, 400 avant) (l'agent
-      // sans `Bucket Reader`), que l'ancienne suite comptait comme vert.
+      // A refusal here is NOT tolerated: it is exactly the UNAUTHORIZED refusal of the review (403 since debt 13, 400
+      // before) (the agent without `Bucket Reader`), which the old suite counted as green.
       const files = ok(
         `list_bucket_files(${bucket.id})`,
         await app.call('list_bucket_files', { bucket_id: bucket.id }),
@@ -381,25 +382,25 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
     }
     expect(
       contents.some((entry) => !entry.endsWith(':0')),
-      `tous les buckets sont vides (${contents.join(', ')})`,
+      `all buckets are empty (${contents.join(', ')})`,
     ).toBe(true);
     green('list_bucket_files', 'Application', contents.join(', '));
   });
 
-  it('get_costs → un montant non nul', async () => {
+  it('get_costs → a non-zero amount', async () => {
     const payload = ok('get_costs', await app.call('get_costs'));
     expect(payload.scope).toBe(TENANT);
-    // `amount` + `currency` : la forme que rend le vrai graal-api (CostStats), pas un `total`.
+    // `amount` + `currency`: the shape the real graal-api returns (CostStats), not a `total`.
     const amount = payload.amount;
-    expect(typeof amount, `amount absent : ${JSON.stringify(payload.costs)}`).toBe('number');
-    expect(payload.currency, `currency absente : ${JSON.stringify(payload.costs)}`).toBeTruthy();
-    expect(amount, 'coût nul : aucun prix n’est seedé, ou aucun run n’est compté').toBeGreaterThan(0);
+    expect(typeof amount, `amount missing: ${JSON.stringify(payload.costs)}`).toBe('number');
+    expect(payload.currency, `currency missing: ${JSON.stringify(payload.costs)}`).toBeTruthy();
+    expect(amount, 'zero cost: no price is seeded, or no run is counted').toBeGreaterThan(0);
     green('get_costs', 'Application', `${amount} ${payload.currency}`);
   });
 
-  // --- écriture : téléverser, créer, lancer, suivre, planifier ----------------------------------
+  // --- writing: upload, create, launch, follow, schedule ----------------------------------------
 
-  it('upload_code → une clé de stockage', async () => {
+  it('upload_code → a storage key', async () => {
     const payload = ok(
       'upload_code',
       await app.call('upload_code', {
@@ -408,10 +409,10 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
       }),
     );
     expect(payload.code_key).toBeTruthy();
-    green('upload_code', 'Application', `clé ${payload.code_key}`);
+    green('upload_code', 'Application', `key ${payload.code_key}`);
   });
 
-  it('create_job (bash) → job créé, puis relu par get_job et par list_jobs du projet', async () => {
+  it('create_job (bash) → job created, then read back by get_job and by list_jobs of the project', async () => {
     const name = state.marker;
     const payload = ok(
       'create_job',
@@ -420,7 +421,7 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
         name,
         type: 'bash',
         lines: [`echo "${state.marker}"`],
-        description: 'créé par la suite live du serveur MCP',
+        description: 'created by the live suite of the MCP server',
       }),
     );
     expect(payload.job_id).toBeTruthy();
@@ -431,22 +432,22 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
     green(
       'create_job',
       'Application',
-      `job ${payload.job_id}, instance ${payload.instance_type}, notifié ${payload.notified} → ${payload.notified_users.join(',') || '(personne)'}`,
+      `job ${payload.job_id}, instance ${payload.instance_type}, notified ${payload.notified} → ${payload.notified_users.join(',') || '(nobody)'}`,
     );
 
     const job = ok('get_job', await app.call('get_job', { job_id: payload.job_id }));
     expect(job.job?.id).toBe(payload.job_id);
     expect(job.job?.name).toBe(name);
-    green('get_job', 'Application', `relu : ${job.job?.name}`);
+    green('get_job', 'Application', `read back: ${job.job?.name}`);
 
     const listed = ok('list_jobs', await app.call('list_jobs', { project_id: PROJECT, size: 200 }));
     expect(listed.jobs.some((item: { id: string }) => item.id === payload.job_id)).toBe(true);
   });
 
   it(
-    'run_job → le run va jusqu’au succès (get_run), et son journal porte la sortie du script (get_run_logs)',
+    'run_job → the run goes to success (get_run), and its log carries the script output (get_run_logs)',
     async () => {
-      const jobId = need(state.jobId, 'job créé');
+      const jobId = need(state.jobId, 'job created');
       const launched = ok('run_job', await app.call('run_job', { job_id: jobId }));
       expect(launched.run_id).toBeTruthy();
       state.runId = launched.run_id;
@@ -456,9 +457,8 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
       const final = await poll(`run ${launched.run_id}`, deadline, async () => {
         const read = ok('get_run', await app.call('get_run', { job_id: jobId, run_id: launched.run_id }));
         const status = String(read.run?.status ?? '').toLowerCase();
-        if (RUN_FAILURE.has(status))
-          throw new Error(`run ${launched.run_id} en échec : statut « ${status} »`);
-        return { done: RUN_SUCCESS.has(status) ? status : undefined, seen: `statut « ${status} »` };
+        if (RUN_FAILURE.has(status)) throw new Error(`run ${launched.run_id} failed: status "${status}"`);
+        return { done: RUN_SUCCESS.has(status) ? status : undefined, seen: `status '${status}'` };
       });
       green('get_run', 'Application', `run ${launched.run_id} → ${final}`);
 
@@ -466,20 +466,20 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
         'get_run_logs',
         await app.call('get_run_logs', { job_id: jobId, run_id: launched.run_id, limit: 2000 }),
       );
-      expect(logs.returned, 'journal vide').toBeGreaterThan(0);
+      expect(logs.returned, 'empty log').toBeGreaterThan(0);
       expect(
         JSON.stringify(logs.entries).includes(state.marker),
-        `le journal ne porte pas « ${state.marker} » : le script n'a pas tourné`,
+        `the log does not carry "${state.marker}": the script did not run`,
       ).toBe(true);
-      green('get_run_logs', 'Application', `${logs.returned} ligne(s), sortie du script présente`);
+      green('get_run_logs', 'Application', `${logs.returned} line(s), script output present`);
     },
     RUN_TIMEOUT_MS + MARGIN_MS,
   );
 
   it(
-    'schedule_job → le job porte le cron, et la planification DÉCLENCHE un run',
+    'schedule_job → the job carries the cron, and the schedule TRIGGERS a run',
     async () => {
-      const jobId = need(state.jobId, 'job créé');
+      const jobId = need(state.jobId, 'job created');
       const before = ok('get_run', await app.call('get_run', { job_id: jobId }));
       const known = new Set<string>([state.runId, before.run?.id].filter(Boolean));
       const cron = nextDailyCron();
@@ -492,63 +492,63 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
       const after = ok('get_job', await app.call('get_job', { job_id: jobId }));
       expect(after.job.schedule.cron_expression).toBe(cron.expression);
 
-      // Le résultat métier d'une planification, c'est un run que personne n'a lancé à la main.
-      // Mesuré par la revue : le PATCH était enregistré, et rien ne se déclenchait jamais.
+      // The business result of a schedule is a run that nobody launched by hand.
+      // Measured by the review: the PATCH was saved, and nothing ever fired.
       const deadline = Date.now() + (SCHEDULE_TIMEOUT_MS ?? cron.fireAt.getTime() - Date.now() + 120_000);
-      const fired = await poll(`planification « ${cron.expression} » (UTC)`, deadline, async () => {
+      const fired = await poll(`schedule "${cron.expression}" (UTC)`, deadline, async () => {
         const read = ok('get_run', await app.call('get_run', { job_id: jobId }));
         const id: string | undefined = read.run?.id;
         return {
           done: id && !known.has(id) ? read.run : undefined,
-          seen: `${read.total_runs} run(s), dernier ${id ?? '(aucun)'}`,
+          seen: `${read.total_runs} run(s), last ${id ?? '(none)'}`,
         };
       });
       green(
         'schedule_job',
         'Application',
-        `« ${cron.expression} » UTC → run ${fired.id} déclenché (initiateur ${fired.initiator ?? '?'})`,
+        `“${cron.expression}” UTC → run ${fired.id} triggered (initiator ${fired.initiator ?? '?'})`,
       );
     },
     (SCHEDULE_TIMEOUT_MS ?? 270_000) + MARGIN_MS,
   );
 
-  // --- refus attendus : le code exact du contrat, rien d'autre ----------------------------------
+  // --- expected refusals: the exact code of the contract, nothing else ----------------------------
 
-  it('identifiants inconnus → 404 du contrat (get_job, get_run_logs)', async () => {
-    refused('get_job', await app.call('get_job', { job_id: 'inexistant-suite-live' }), [404]);
+  it('unknown identifiers → contract 404 (get_job, get_run_logs)', async () => {
+    refused('get_job', await app.call('get_job', { job_id: 'missing-live-suite' }), [404]);
     refused(
       'get_run_logs',
-      await app.call('get_run_logs', { job_id: 'inexistant-suite-live', run_id: 'r' }),
+      await app.call('get_run_logs', { job_id: 'missing-live-suite', run_id: 'r' }),
       [404],
     );
   });
 
-  it('get_run sur un job inconnu → 404 du contrat, ou la dette déclarée 400 JOB_NOT_FOUND', async () => {
-    // Écart relevé le 2026-09-25, remesuré le 2026-09-29 : `GET /jobs/{id}/runs` rend
-    // 400 JOB_NOT_FOUND quand `GET /jobs/{id}` rend 404. Déclaré en dette (R2.5b (f)), pas corrigé.
-    refusedOrDebt('get_run', await app.call('get_run', { job_id: 'inexistant-suite-live' }), [404], {
+  it('get_run on an unknown job → 404 of the contract, or the declared debt 400 JOB_NOT_FOUND', async () => {
+    // Gap noted on 2026-09-25, measured again on 2026-09-29: `GET /jobs/{id}/runs` returns
+    // 400 JOB_NOT_FOUND when `GET /jobs/{id}` returns 404. Declared as debt (R2.5b (f)), not fixed.
+    refusedOrDebt('get_run', await app.call('get_run', { job_id: 'missing-live-suite' }), [404], {
       status: 400,
       code: 'JOB_NOT_FOUND',
-      ref: 'GET /jobs/{id}/runs rend 400 au lieu de 404',
+      ref: 'GET /jobs/{id}/runs returns 400 instead of 404',
     });
   });
 
-  it('bucket inconnu → 403 ou 404 ; jamais une liste vide', async () => {
-    // L'autorisation est évaluée avant l'existence : 403 depuis la dette 13 du backend (fermée le
-    // 2026-10-02 ; c'était un 400 UNAUTHORIZED). Une liste vide ferait croire à un bucket vide.
-    const result = await app.call('list_bucket_files', { bucket_id: 'inexistant-suite-live' });
+  it('unknown bucket → 403 or 404; never an empty list', async () => {
+    // Authorization is evaluated before existence: 403 since backend debt 13 (closed on
+    // 2026-10-02; it was a 400 UNAUTHORIZED). An empty list would suggest an empty bucket.
+    const result = await app.call('list_bucket_files', { bucket_id: 'missing-live-suite' });
     expect(result.isError).toBe(true);
     const payload = result.payload ?? {};
     expect([403, 404]).toContain(payload.status);
     expect(JSON.stringify(payload)).toMatch(/bucket/i);
   });
 
-  it.todo('dette : get_run sur un job inconnu doit rendre 404 (rend 400 JOB_NOT_FOUND au 2026-09-29)');
+  it.todo('debt: get_run on an unknown job must return 404 (returns 400 JOB_NOT_FOUND as of 2026-09-29)');
 
-  // --- mode « jeton présenté » : un utilisateur ---------------------------------------------
+  // --- "presented token" mode: a user -------------------------------------------------------
 
   it.skipIf(!LIVE_USER)(
-    'en jeton présenté (utilisateur), create_job n’envoie pas de owner et le backend l’accepte',
+    'with a presented (user) token, create_job sends no owner and the backend accepts it',
     async () => {
       const user = await open(config, new PresentedToken(await userToken(), KEYCLOAK));
       try {
@@ -556,7 +556,7 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
           'create_job',
           await user.call('create_job', {
             project_id: PROJECT,
-            name: `suite-live-utilisateur-${Date.now()}`,
+            name: `live-suite-user-${Date.now()}`,
             type: 'bash',
             lines: ['echo "suite live"'],
           }),
@@ -564,8 +564,8 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
         created.jobs.push(payload.job_id);
         green(
           'create_job',
-          'jeton présenté',
-          `job ${payload.job_id}, notifié → ${payload.notified_users.join(',')}`,
+          'presented token',
+          `job ${payload.job_id}, notified → ${payload.notified_users.join(',')}`,
         );
       } finally {
         await user.close();
@@ -574,16 +574,16 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
   );
 
   it.skipIf(!LIVE_USER)(
-    'les notifications « Agent » sont lisibles par leur destinataire (GET /notifications)',
+    'the "Agent" notifications are readable by their recipient (GET /notifications)',
     async (context) => {
       const token = await userToken();
       const me = await raw(token, 'GET', '/me', 'application/vnd.graal.systems.v1.user+json');
       expect(me.status).toBe(200);
       const myId = (me.payload as { id: string }).id;
       const project = await raw(token, 'GET', `/projects/${PROJECT}`, MEDIA.project);
-      // Sauté, pas vert : on ne peut rien conclure si l'utilisateur n'est pas le destinataire.
+      // Skipped, not green: nothing can be concluded if the user is not the recipient.
       if ((project.payload as { owner?: string }).owner !== myId) {
-        context.skip(`${LIVE_USER} n'est pas le propriétaire de ${PROJECT}`);
+        context.skip(`${LIVE_USER} is not the owner of ${PROJECT}`);
       }
       const list = await raw(token, 'GET', '/notifications', MEDIA.notification);
       expect(list.status).toBe(200);
@@ -594,7 +594,7 @@ describe.skipIf(!LIVE)('les 12 outils d’origine contre le vrai graal-api', () 
       green(
         '(notifications)',
         'GET /notifications',
-        `${mine.length} notification(s) agent-mcp pour ${LIVE_USER}`,
+        `${mine.length} agent-mcp notification(s) for ${LIVE_USER}`,
       );
     },
   );

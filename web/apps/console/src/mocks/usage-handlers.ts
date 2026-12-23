@@ -3,11 +3,11 @@ import { http, HttpResponse } from 'msw';
 import { runtimeEnv } from '@/lib/env';
 
 /**
- * Séries d'usage d'un espace de travail, d'un endpoint et d'un projet (ADR 0053) :
- * `getMetricsForWorkspace`, `getMetricsForEndpoint`, `getMetricsForProject`. Une série déterministe
- * par métrique sur la fenêtre demandée : 120 points au plus, un toutes les 30 s ou plus espacés pour
- * couvrir toute la fenêtre (le backend allonge son pas de la même façon) ; `metric` hors
- * `cpu`/`memory` → 400, comme le backend.
+ * Usage series of a workspace, an endpoint and a project (ADR 0053):
+ * `getMetricsForWorkspace`, `getMetricsForEndpoint`, `getMetricsForProject`. A deterministic series
+ * per metric over the requested window: 120 points at most, one every 30 s or more spaced out to
+ * cover the whole window (the backend lengthens its step the same way); `metric` other than
+ * `cpu`/`memory` → 400, like the backend.
  */
 const MEDIA = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
 const route = (path: string) => `${runtimeEnv().apiUrl.replace(/\/+$/u, '')}${path}`;
@@ -45,8 +45,8 @@ export function usageHandlers() {
     http.get(route('/projects/:projectId/endpoints/:endpointId/metrics'), ({ params, request }) =>
       series(request, String(params['endpointId'])),
     ),
-    // 2026-10-23 : écran Métriques d'un projet (porting README #28). Le média est `application/json`
-    // (`RestApiConfig` : `accept(APPLICATION_JSON)`), comme au contrat.
+    // 2026-10-23: Metrics screen of a project (porting README #28). The media type is `application/json`
+    // (`RestApiConfig`: `accept(APPLICATION_JSON)`), as in the contract.
     http.get(route('/projects/:projectId/metrics'), ({ params, request }) =>
       series(request, String(params['projectId'])),
     ),

@@ -6,7 +6,7 @@ import { WorkflowDetailPage } from '@/features/workflows/workflow-detail-page';
 import { isWorkflowTab, type WorkflowTab } from '@/features/workflows/workflow-tabs';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** L'onglet actif vit dans l'URL (`?tab=runs`) : une capture ou un lien pointe sur un onglet précis. */
+/** The active tab lives in the URL (`?tab=runs`): a screenshot or a link points to a precise tab. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/workflows/$workflowId/')({
   validateSearch: (search: Record<string, unknown>): { tab: WorkflowTab } => ({
     tab: isWorkflowTab(search['tab']) ? search['tab'] : 'summary',

@@ -2,11 +2,11 @@
 import type { ConnectionEgressFlow, EgressDestination } from './firewall-api';
 
 /**
- * Règles pures de la section « Flux sortants autorisés par les connexions » (2026-11-06), testées par
- * `egress-model.test.ts`. Aucun texte traduit : l'écran pose les libellés.
+ * Pure rules of the "Outbound flows allowed by connections" section (2026-11-06), tested by
+ * `egress-model.test.ts`. No translated text: the screen sets the labels.
  */
 
-/** `hôte:port`, `namespace:port` (service du cluster), `nom:443` (FQDN), `nom:port → adresse` (épinglé). */
+/** `host:port`, `namespace:port` (cluster service), `name:443` (FQDN), `name:port → address` (pinned). */
 export function destinationText(destination: EgressDestination): string {
   const port = destination.port === undefined ? '' : `:${destination.port}`;
   if (destination.kind === 'cluster') return `${destination.namespace ?? '?'}${port}`;
@@ -15,7 +15,7 @@ export function destinationText(destination: EgressDestination): string {
   return `${destination.host ?? '?'}${port}`;
 }
 
-/** Ce que cherche le champ de recherche : connexion, type, destinations, jobs. */
+/** What the search field looks for: connection, type, destinations, jobs. */
 export function egressSearchText(flow: ConnectionEgressFlow): string {
   return [
     flow.connection_name,

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# live-workstation.sh — la partie « poste » de live-proof.sh, exécutée DANS le conteneur ws (utilisateur 1000).
+# live-workstation.sh — the "workstation" part of live-proof.sh, run INSIDE the ws container (user 1000).
 set -euo pipefail
-# Keycloak et le faux graal-api sont en http dans le réseau jetable : interrupteur de banc, jamais sur un poste.
+# Keycloak and the fake graal-api are on http inside the throwaway network: a bench switch, never on a workstation.
 export GRAAL_CLI_INSECURE_HTTP=1
 graal() { node /cli/dist/graal.mjs "$@"; }
 ok() { echo "✔ $1"; }
-fail() { echo "ÉCHEC : $1" >&2; exit 1; }
+fail() { echo "FAILED: $1" >&2; exit 1; }
 REALM=ACME.GRAAL.TEST
 
 for _ in $(seq 180); do
@@ -22,16 +22,16 @@ for _ in $(seq 40); do
   node -e "fetch('http://127.0.0.1:8080/env.js').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" && break
   sleep 0.25
 done
-ok "faux graal-api (me/* signées comme graal-api, jeton vérifié chez Keycloak)"
+ok "fake graal-api (me/* signed like graal-api, token verified at Keycloak)"
 
-echo "--- graal login (device flow réel) ---"
+echo "--- graal login (real device flow) ---"
 graal login --url http://127.0.0.1:8080 --tenant acme --no-browser 2>/tmp/login.err &
 login=$!
 node /cli/scripts/live-keycloak.ts approve /tmp/login.err
 wait "$login" || { cat /tmp/login.err >&2; fail "graal login"; }
 sed 's/^/    /' /tmp/login.err
 S="$HOME/.config/graal/session.json"
-[ "$(stat -c %a "$S")" = 600 ] && [ "$(stat -c %a "$HOME/.config/graal")" = 700 ] && ok "session 0600 dans un répertoire 0700"
+[ "$(stat -c %a "$S")" = 600 ] && [ "$(stat -c %a "$HOME/.config/graal")" = 700 ] && ok "session 0600 in a 0700 directory"
 node -e '
 const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
 const printed = require("fs").readFileSync("/tmp/login.err", "utf8");
@@ -39,7 +39,7 @@ const claims = JSON.parse(Buffer.from(s.accessToken.split(".")[1], "base64url"))
 if (!s.refreshToken) throw new Error("no refresh token");
 if (printed.includes(s.accessToken) || printed.includes(s.refreshToken)) throw new Error("a token was printed");
 if (claims.azp !== "graal-cli" || claims.preferred_username !== "carole") throw new Error("unexpected token");
-console.log("✔ jeton de Keycloak : azp=" + claims.azp + ", preferred_username=" + claims.preferred_username + ", iss=" + claims.iss + " ; aucun jeton à l’écran");
+console.log("✔ Keycloak token: azp=" + claims.azp + ", preferred_username=" + claims.preferred_username + ", iss=" + claims.iss + "; no token on screen");
 ' "$S"
 
 echo "--- graal whoami ---"
@@ -51,24 +51,24 @@ exports="$(graal kinit)"
 echo "$exports" | sed 's/^/    /'
 eval "$exports"
 klist | sed 's/^/    /'
-klist | grep -q "Default principal: carole@$REALM" && ok "TGT carole@$REALM par PKINIT (certificat de 5 min, clé du poste)"
+klist | grep -q "Default principal: carole@$REALM" && ok "TGT carole@$REALM by PKINIT (5 min certificate, workstation key)"
 kvno "svc/app.acme.test@$REALM" | sed 's/^/    /'
 kvno "svc/app.acme.test@$REALM" | grep -q 'kvno = 1' && ok "ticket de service svc/app.acme.test (kvno 1)"
-[ "$(ls /tmp /dev/shm 2>/dev/null | grep -c graal-kinit || true)" = "$before" ] && ok "aucune clé privée laissée dans /tmp ni /dev/shm"
-grep -q "pkinit_anchors = FILE:$HOME/.config/graal/kerberos/$REALM/ca.pem" "$KRB5_CONFIG" && ok "krb5.conf : ancre = ca.pem gardé"
+[ "$(ls /tmp /dev/shm 2>/dev/null | grep -c graal-kinit || true)" = "$before" ] && ok "no private key left in /tmp or /dev/shm"
+grep -q "pkinit_anchors = FILE:$HOME/.config/graal/kerberos/$REALM/ca.pem" "$KRB5_CONFIG" && ok "krb5.conf: anchor = the kept ca.pem"
 
 echo "--- graal kdestroy ---"
 graal kdestroy
-if klist -s; then fail "ticket encore présent"; fi
-ok "plus de ticket"
+if klist -s; then fail "ticket still present"; fi
+ok "no more ticket"
 
 echo "--- graal logout ---"
 cp "$S" /tmp/old-session.json
 graal logout
-[ ! -e "$S" ] && ok "session effacée"
+[ ! -e "$S" ] && ok "session deleted"
 node /cli/scripts/live-keycloak.ts refused /tmp/old-session.json
 set +e
 graal kinit >/dev/null 2>&1
 code=$?
 set -e
-[ "$code" = 3 ] && ok "graal kinit sans session : code 3"
+[ "$code" = 3 ] && ok "graal kinit without a session: code 3"

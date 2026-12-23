@@ -18,15 +18,15 @@ data:
     if [ -f /workspace/secrets/unseal.properties ]; then
       COUNT=0
       while IFS= read -r LINE || [ -n "$LINE" ]; do
-        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
-        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        # A line without an equals sign (continuation of a value with a line break) is not an entry: without this
+        # guardrail, it became the variable NAME=NAME (the whole line served as name AND value).
         case "$LINE" in *=*) ;; *) continue ;; esac
         NAME=${LINE%%=*}
         case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
         export "$NAME=${LINE#*=}"
         COUNT=$((COUNT + 1))
       done < /workspace/secrets/unseal.properties
-      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+      echo "$COUNT job secret(s) exposed as environment variables"
     fi
     if [ -d /var/run/graal-connection-tokens ]; then
       for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
@@ -54,16 +54,16 @@ data:
       sed -i 's#</configuration>#  <property><name>hadoop.security.authentication</name><value>kerberos</value></property>\n</configuration>#' \
         "$graal_hadoop_conf/core-site.xml"
     else
-      echo "Kerberos : la configuration Hadoop (image ou run) fixe déjà hadoop.security.authentication, gardée telle quelle" >&2
+      echo "Kerberos: the Hadoop configuration (image or run) already sets hadoop.security.authentication, kept as is" >&2
     fi
     if grep -qs 'hadoop.kerberos.kinit.command<' "$graal_hadoop_conf/core-site.xml" "$graal_hadoop_conf/hdfs-site.xml"; then
-      echo "Kerberos : la configuration Hadoop (image ou run) fixe déjà hadoop.kerberos.kinit.command, gardée telle quelle" >&2
+      echo "Kerberos: the Hadoop configuration (image or run) already sets hadoop.kerberos.kinit.command, kept as is" >&2
     else
       sed -i 's#</configuration>#  <property><name>hadoop.kerberos.kinit.command</name><value>/bin/true</value></property>\n</configuration>#' \
         "$graal_hadoop_conf/core-site.xml"
     fi
     if grep -qs 'dfs.namenode.kerberos.principal<' "$graal_hadoop_conf/core-site.xml" "$graal_hadoop_conf/hdfs-site.xml"; then
-      echo "Kerberos : la configuration Hadoop (image ou run) fixe déjà dfs.namenode.kerberos.principal, gardée telle quelle" >&2
+      echo "Kerberos: the Hadoop configuration (image or run) already sets dfs.namenode.kerberos.principal, kept as is" >&2
     else
       graal_nn_principal='nn/_HOST@ACME.GRAAL'
       sed -i "s#</configuration>#  <property><name>dfs.namenode.kerberos.principal</name><value>$graal_nn_principal</value></property>\n</configuration>#" \
@@ -76,14 +76,14 @@ data:
       fi
     done
     export HADOOP_CONF_DIR="$graal_hadoop_conf" GRAAL_HADOOP_CONF_DIR="$graal_hadoop_conf"
-    echo "Kerberos : client Hadoop en authentification kerberos ($GRAAL_KRB5_PRINCIPAL)"
+    echo "Kerberos: Hadoop client using kerberos authentication ($GRAAL_KRB5_PRINCIPAL)"
     mkdir -p /tmp/spark-local /tmp/spark-ivy /tmp/spark-warehouse /tmp/graal-compare
     cat > /tmp/graal-compare/compare.py <<'GRAAL_COMPARE'
-    """Compare deux jeux de données (double run) : comptes, statistiques par colonne, lignes divergentes.
+    """Compares two datasets (double run): counts, per-column statistics, differing rows.
 
     Argument : {"left": {...}, "right": {...}, "keys": [], "columns": [], "tolerance": 0.0, "sample_rows": 20,
-    "fail_on_difference": false}. Dernières lignes : GRAAL_RUN_REPORT (une étape par contrôle) puis GRAAL_RUN_RESULTS
-    (`equal` : lisible par une ConditionTask, steps.<tâche>.results.equal).
+    "fail_on_difference": false}. Last lines: GRAAL_RUN_REPORT (one step per check) then GRAAL_RUN_RESULTS
+    (`equal`: readable by a ConditionTask, steps.<task>.results.equal).
     """
     import json
     import os
@@ -110,28 +110,28 @@ data:
         kind = side.get("kind")
         if kind in ("graal", "hive"):
             if not (IDENT.fullmatch(side.get("database", "")) and IDENT.fullmatch(side.get("table", ""))):
-                fail("table hors forme")
+                fail("malformed table")
         elif kind in ("parquet", "orc"):
             if not PATH.fullmatch(side.get("path", "")) or ".." in side["path"]:
-                fail("chemin hors forme")
+                fail("malformed path")
         else:
-            fail("côté hors forme")
+            fail("malformed side")
         return side
 
 
     def parse(argv):
         if len(argv) != 2:
-            fail("un argument attendu : le plan JSON")
+            fail("one argument expected: the JSON plan")
         plan = json.loads(argv[1])
         check_side(plan["left"])
         check_side(plan["right"])
         if "graal" in (plan["left"]["kind"], plan["right"]["kind"]) and not os.environ.get("GRAAL_ICEBERG_NS"):
-            fail("un côté graal: exige le catalogue Iceberg du locataire, non configuré pour ce run (façade coupée, ou "
-                 "identité du job sans /catalog/read)")
+            fail("a graal: side requires the tenant's Iceberg catalog, not configured for this run (facade turned off, or "
+                 "job identity without /catalog/read)")
         for field in ("keys", "columns"):
             for name in plan.get(field) or []:
                 if not COLUMN.fullmatch(name):
-                    fail(field + " : colonne hors forme")
+                    fail(field + ": malformed column")
         return plan
 
 
@@ -149,7 +149,7 @@ data:
 
 
     def is_numeric(dtype):
-        # Les noms de DataFrame.dtypes (simpleString de Spark) : int, bigint, double, decimal(10,2)…
+        # The names of DataFrame.dtypes (Spark simpleString): int, bigint, double, decimal(10,2)…
         return dtype in NUMERIC or dtype.startswith("decimal(")
 
 
@@ -178,16 +178,16 @@ data:
         keys = plan.get("keys") or []
         for k in keys:
             if k not in left_types or k not in right_types:
-                fail("clé « " + k + " » absente d'un côté")
+                fail("key '" + k + "' missing on one side")
         tolerance = float(plan.get("tolerance") or 0.0)
 
         left_rows, right_rows = left.count(), right.count()
-        steps.append({"id": "rows", "name": "nombre de lignes", "kind": "count", "status": "compared",
+        steps.append({"id": "rows", "name": "row count", "kind": "count", "status": "compared",
                       "outcome": "success" if left_rows == right_rows else "failure", "rows_affected": left_rows,
                       "message": label(plan["left"]) + " : " + str(left_rows) + ", " + label(plan["right"]) + " : " + str(right_rows)})
         if missing:
-            steps.append({"id": "columns", "name": "colonnes", "kind": "schema", "status": "missing", "outcome": "failure",
-                          "message": "absentes d'un côté : " + ", ".join(missing)})
+            steps.append({"id": "columns", "name": "columns", "kind": "schema", "status": "missing", "outcome": "failure",
+                          "message": "missing on one side: " + ", ".join(missing)})
 
         mismatched = []
         for c in columns:
@@ -203,7 +203,7 @@ data:
                 mismatched.append(c)
             detail = "non nulles " + str(lrow["n"]) + "/" + str(rrow["n"])
             if numeric:
-                detail += ", somme " + str(lrow["s"]) + "/" + str(rrow["s"]) + ", min " + str(lrow["lo"]) + "/" + str(rrow["lo"]) \
+                detail += ", sum " + str(lrow["s"]) + "/" + str(rrow["s"]) + ", min " + str(lrow["lo"]) + "/" + str(rrow["lo"]) \
                           + ", max " + str(lrow["hi"]) + "/" + str(rrow["hi"])
             steps.append({"id": "column." + c, "name": c, "kind": "column", "status": left_types[c] + "/" + right_types[c],
                           "outcome": "success" if same else "failure", "message": detail})
@@ -224,16 +224,16 @@ data:
             only_left = left.select(*cols).exceptAll(right.select(*cols)).count()
             only_right = right.select(*cols).exceptAll(left.select(*cols)).count()
             different_count, samples = 0, []
-        steps.append({"id": "rows.diff", "name": "lignes", "kind": "rows", "status": "keys" if keys else "multiset",
+        steps.append({"id": "rows.diff", "name": "lines", "kind": "rows", "status": "keys" if keys else "multiset",
                       "outcome": "success" if only_left == only_right == different_count == 0 else "failure",
                       "rows_affected": only_left + only_right + different_count,
-                      "message": "seulement à gauche " + str(only_left) + ", seulement à droite " + str(only_right)
-                                 + (", différentes " + str(different_count) if keys else "")
-                                 + (" ; exemples (clés) : " + json.dumps(samples, default=str, ensure_ascii=False)[:1500] if samples else "")})
+                      "message": "only on the left " + str(only_left) + ", only on the right " + str(only_right)
+                                 + (", different " + str(different_count) if keys else "")
+                                 + ("; examples (keys): " + json.dumps(samples, default=str, ensure_ascii=False)[:1500] if samples else "")})
 
         equal = left_rows == right_rows and not missing and not mismatched and only_left == only_right == different_count == 0
         code = 1 if (plan.get("fail_on_difference") and not equal) else 0
-        print("compare : " + ("identiques" if equal else "différences trouvées"), flush=True)
+        print("compare: " + ("identical" if equal else "differences found"), flush=True)
         print("GRAAL_RUN_REPORT " + json.dumps({"producer": "graal-compare", "invocations": [
             {"command": "compare", "exit_code": code, "elapsed": round(time.time() - started, 1)}], "steps": steps},
             ensure_ascii=False, default=str), flush=True)
@@ -254,10 +254,10 @@ data:
     if [ -s /workspace/secrets/catalog/spark.conf ]; then
       sed -e 's/\\/\\\\/g' /workspace/secrets/catalog/spark.conf >> "$GRAAL_SPARK_PROPERTIES"
       GRAAL_ICEBERG_NS=$(sed -n -e 's/^spark[.]sql[.]catalog[.]graal[.]default-namespace=//p' /workspace/secrets/catalog/spark.conf)
-      echo "Catalogue Iceberg graal du locataire (namespace $GRAAL_ICEBERG_NS) : les tables se lisent par leur nom"
+      echo "Tenant's graal Iceberg catalog (namespace $GRAAL_ICEBERG_NS): tables are read by their name"
     else
       GRAAL_ICEBERG_NS=
-      echo "Aucun jeton de catalogue pour ce run : catalogue Iceberg graal non configuré (identité sans droit /catalog/read, ou façade coupée)"
+      echo "No catalog token for this run: graal Iceberg catalog not configured (identity without the /catalog/read permission, or facade turned off)"
     fi
     export GRAAL_ICEBERG_NS
     GRAAL_LINEAGE_EVENTS=/tmp/graal-lineage/events.jsonl
@@ -273,9 +273,9 @@ data:
         spark.openlineage.facets.spark_unknown.disabled=true \
         >> "$GRAAL_SPARK_PROPERTIES"
       LINEAGE=(--conf spark.extraListeners=io.openlineage.spark.agent.OpenLineageSparkListener)
-      echo "Lignage OpenLineage : événements écrits dans $GRAAL_LINEAGE_EVENTS, réimprimés en fin de run"
+      echo "OpenLineage lineage: events written to $GRAAL_LINEAGE_EVENTS, reprinted at the end of the run"
     fi
-    echo "Running (comparaison de double run, local[2], driver 4915m)..."
+    echo "Running (double-run comparison, local[2], driver 4915m)..."
     /opt/spark/bin/spark-submit \
       --master local[2] \
       --deploy-mode client \
@@ -293,7 +293,7 @@ data:
       "${CATALOG[@]}" \
       "${LINEAGE[@]}" \
       /tmp/graal-compare/compare.py \
-      '{"left":{"kind":"hive","database":"ventes","table":"commandes"},"right":{"kind":"graal","database":"lac","table":"commandes"},"keys":["id"],"columns":[],"tolerance":0.0,"sample_rows":20,"fail_on_difference":false}'
+      '{"left":{"kind":"hive","database":"ventes","table":"orders"},"right":{"kind":"graal","database":"lac","table":"orders"},"keys":["id"],"columns":[],"tolerance":0.0,"sample_rows":20,"fail_on_difference":false}'
     EXIT_CODE=$?
     if [ -s "$GRAAL_LINEAGE_EVENTS" ]; then
       (
@@ -310,7 +310,7 @@ data:
             *'"inputs":[{'*|*'"outputs":[{'*) printf 'GRAAL_OPENLINEAGE %s\n' "$event"; printed=$((printed + 1)) ;;
           esac
         done < "$GRAAL_LINEAGE_EVENTS"
-        echo "Lignage OpenLineage : $printed événement(s) réimprimé(s)"
+        echo "OpenLineage lineage: $printed event(s) reprinted"
       )
     fi
     echo "Exit with status $EXIT_CODE"

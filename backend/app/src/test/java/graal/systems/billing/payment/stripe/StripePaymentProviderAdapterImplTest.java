@@ -47,9 +47,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * L'adaptateur Stripe (ADR 0036) contre un FAUX serveur de l'API Stripe (serveur HTTP du JDK, comme
- * le JWKS de {@code FullContext}) : les requêtes réellement émises (chemin, formulaire, en-têtes) sont
- * relevées, les réponses sont celles que documente Stripe pour la version d'API épinglée.
+ * The Stripe adapter (ADR 0036) against a FAKE Stripe API server (JDK HTTP server, like
+ * the JWKS of {@code FullContext}): the requests actually emitted (path, form, headers) are
+ * recorded, the responses are those Stripe documents for the pinned API version.
  */
 class StripePaymentProviderAdapterImplTest {
 
@@ -120,7 +120,7 @@ class StripePaymentProviderAdapterImplTest {
     private Call call(String method, String path) {
         synchronized (this.calls) {
             return this.calls.stream().filter(c -> c.method().equals(method) && c.path().equals(path)).findFirst()
-                    .orElseThrow(() -> new AssertionError("aucun appel " + method + " " + path + " parmi " + this.calls));
+                    .orElseThrow(() -> new AssertionError("no call " + method + " " + path + " among " + this.calls));
         }
     }
 
@@ -129,7 +129,7 @@ class StripePaymentProviderAdapterImplTest {
     }
 
     @Test
-    @DisplayName("SetupIntent : le client du locataire est créé depuis l'abonnement, puis le SetupIntent rend son client_secret")
+    @DisplayName("SetupIntent: the tenant's customer is created from the subscription, then the SetupIntent returns its client_secret")
     void setupCreatesTheCustomerThenTheSetupIntent() {
         reply("GET /v1/customers/search", 200, "{\"object\":\"search_result\",\"data\":[]}");
         reply("POST /v1/customers", 200, "{\"id\":\"cus_new\",\"object\":\"customer\"}");
@@ -165,7 +165,7 @@ class StripePaymentProviderAdapterImplTest {
     }
 
     @Test
-    @DisplayName("un moyen de paiement du client du locataire : relu chez Stripe, quatre derniers chiffres seulement, statut succeeded")
+    @DisplayName("a payment method of the tenant's customer: read back from Stripe, last four digits only, status succeeded")
     void aPaymentMethodOfTheTenantCustomerIsRegisteredMasked() {
         customerExists();
         reply("GET /v1/payment_methods/pm_card", 200, """
@@ -186,7 +186,7 @@ class StripePaymentProviderAdapterImplTest {
     }
 
     @Test
-    @DisplayName("SEPA par Stripe : l'IBAN n'est jamais lu en entier, seuls pays et quatre derniers caractères")
+    @DisplayName("SEPA through Stripe: the IBAN is never read in full, only the country and last four characters")
     void aSepaPaymentMethodKeepsOnlyItsLastFour() {
         customerExists();
         reply("GET /v1/payment_methods/pm_sepa", 200, """
@@ -204,17 +204,17 @@ class StripePaymentProviderAdapterImplTest {
     }
 
     @Test
-    @DisplayName("le moyen de paiement d'un AUTRE client Stripe est refusé (400), inconnu aussi")
+    @DisplayName("the payment method of ANOTHER Stripe customer is refused (400), unknown too")
     void aPaymentMethodOfAnotherCustomerIsRefused() {
         customerExists();
-        reply("GET /v1/payment_methods/pm_autre", 200, "{\"id\":\"pm_autre\",\"customer\":\"cus_autre\",\"card\":{\"last4\":\"1111\"}}");
+        reply("GET /v1/payment_methods/pm_other", 200, "{\"id\":\"pm_other\",\"customer\":\"cus_other\",\"card\":{\"last4\":\"1111\"}}");
         PaymentMethod pm = new PaymentMethod();
-        pm.setRemotePaymentMethodId("pm_autre");
+        pm.setRemotePaymentMethodId("pm_other");
         pm.setDetails(new CreditCardDetails());
         InternalException other = assertThrows(InternalException.class, () -> this.adapter.register(this.tenant, pm, MandateEvidence.none()).block());
         assertThat(other.getError().getCode()).isEqualTo("INVALID_PAYMENT_METHOD");
 
-        pm.setRemotePaymentMethodId("pm_inconnu");
+        pm.setRemotePaymentMethodId("pm_unknown");
         InternalException unknown = assertThrows(InternalException.class, () -> this.adapter.register(this.tenant, pm, MandateEvidence.none()).block());
         assertThat(unknown.getError().getCode()).isEqualTo("INVALID_PAYMENT_METHOD");
     }
@@ -242,7 +242,7 @@ class StripePaymentProviderAdapterImplTest {
     }
 
     @Test
-    @DisplayName("un paiement par carte : PaymentIntent confirmé hors session, en centimes, idempotent sur la transaction → succeeded")
+    @DisplayName("a card payment: PaymentIntent confirmed off session, in cents, idempotent on the transaction → succeeded")
     void aCardPaymentSucceeds() {
         customerExists();
         reply("POST /v1/payment_intents", 200, "{\"id\":\"pi_1\",\"status\":\"succeeded\"}");
@@ -266,7 +266,7 @@ class StripePaymentProviderAdapterImplTest {
     }
 
     @Test
-    @DisplayName("un prélèvement SEPA en cours (processing) → commited ; une carte refusée (402) → failed, motif gardé, pas d'erreur")
+    @DisplayName("a SEPA direct debit in progress (processing) → commited; a declined card (402) → failed, reason kept, no error")
     void processingAndDeclined() {
         customerExists();
         reply("POST /v1/payment_intents", 200, "{\"id\":\"pi_2\",\"status\":\"processing\"}");
@@ -283,7 +283,7 @@ class StripePaymentProviderAdapterImplTest {
     }
 
     @Test
-    @DisplayName("détacher un moyen de paiement supprimé : POST /v1/payment_methods/{id}/detach")
+    @DisplayName("detaching a deleted payment method: POST /v1/payment_methods/{id}/detach")
     void detach() {
         reply("POST /v1/payment_methods/pm_card/detach", 200, "{\"id\":\"pm_card\",\"customer\":null}");
         this.adapter.detach(this.tenant, card()).block();
@@ -295,7 +295,7 @@ class StripePaymentProviderAdapterImplTest {
     }
 
     @Test
-    @DisplayName("webhook : signature valide → l'événement du PaymentIntent, locataire et identifiant lus dans ses métadonnées")
+    @DisplayName("webhook: valid signature → the PaymentIntent event, tenant and identifier read from its metadata")
     void aSignedEventIsRead() {
         String payload = """
                 {"id":"evt_1","type":"payment_intent.succeeded","data":{"object":{"id":"pi_1","object":"payment_intent",
@@ -317,12 +317,12 @@ class StripePaymentProviderAdapterImplTest {
     }
 
     @Test
-    @DisplayName("webhook : signature d'un autre secret, corps modifié, horodatage trop vieux, en-tête absent → refusés (400)")
+    @DisplayName("webhook: signature from another secret, modified body, timestamp too old, header absent → refused (400)")
     void forgedEventsAreRefused() {
         String payload = "{\"type\":\"payment_intent.succeeded\",\"data\":{\"object\":{\"id\":\"pi_1\",\"metadata\":{\"tenant_id\":\"t\"}}}}";
         long t = this.now.getEpochSecond();
         for (String signature : new String[]{
-                signed(payload, t, "whsec_autre"),
+                signed(payload, t, "whsec_other"),
                 signed(payload.replace("pi_1", "pi_9"), t, "whsec_faux"),
                 signed(payload, t - 301, "whsec_faux"),
                 "v1=abc",
@@ -332,7 +332,7 @@ class StripePaymentProviderAdapterImplTest {
     }
 
     @Test
-    @DisplayName("la configuration rend la clé publique, jamais la clé secrète")
+    @DisplayName("the configuration returns the public key, never the secret key")
     void configurationExposesOnlyThePublicKey() {
         var configuration = this.adapter.configuration(this.tenant).block();
         assertThat(configuration.getProvider()).isEqualTo("stripe");

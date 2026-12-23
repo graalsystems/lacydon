@@ -79,7 +79,7 @@ public class StreamHandler {
                                 .flatMap(stream -> {
                                     return this.streamManagerInputPort.createStream(tenant, stream);
                                 })
-                                // ADR 0108 : la connexion du flux géré dans son projet.
+                                // ADR 0108: the connection of the managed stream in its project.
                                 .flatMap(m -> this.managedConnections.ensure(tenant, m))
                                 .flatMap(m -> ServerResponse.created(
                                                 request
@@ -127,7 +127,7 @@ public class StreamHandler {
                                 ));
     }
 
-    /** Sujets d'un flux, ou partitions et derniers messages d'un sujet (lecture seule). Corps lu APRES le droit. */
+    /** Topics of a stream, or partitions and last messages of a topic (read-only). Body read AFTER the permission. */
     public Mono<ServerResponse> inspectStream(ServerRequest request) {
         String streamId = request.pathVariable("stream_id");
         return this.tenantWebArgumentResolver.getTenant(request)

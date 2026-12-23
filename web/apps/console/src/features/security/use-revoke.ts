@@ -8,9 +8,9 @@ import { errorDetail } from '@/components/patterns';
 import { principalName } from './principals';
 
 /**
- * LA révocation de l'acte 7b : `DELETE /assignments/{id}`, puis invalidation du cache — la ligne
- * disparaît sans rechargement. Un échec est **dit** (toast rouge avec la raison du contrat) :
- * le legacy le taisait (`e => { this.deleting = false; }`), et en pleine démo personne ne l'aurait vu.
+ * THE revocation of act 7b: `DELETE /assignments/{id}`, then cache invalidation — the row
+ * disappears without reload. A failure is **said** (red toast with the contract's reason):
+ * the legacy kept it quiet (`e => { this.deleting = false; }`), and mid-demo nobody would have seen it.
  */
 export function useRevokeAssignment(tenantId: string) {
   const { t } = useTranslation();

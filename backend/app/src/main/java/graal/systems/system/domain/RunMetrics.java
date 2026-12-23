@@ -24,10 +24,10 @@ import java.time.Instant;
 import java.util.function.Supplier;
 
 /**
- * Les métriques du cycle de vie d'un run ({@code graal.runs.*}) : lancement ({@link JobManager}), fin
- * ({@link EventManager}, et le chemin d'arrêt de {@link JobManager}). Tags bornés : le TYPE du job (le
- * discriminant du contrat, une trentaine de valeurs), l'issue ou le statut — jamais le run, le job, le
- * projet ni le locataire.
+ * The metrics of a run's lifecycle ({@code graal.runs.*}): launch ({@link JobManager}), end
+ * ({@link EventManager}, and the stop path of {@link JobManager}). Bounded tags: the job's TYPE (the
+ * contract discriminator, about thirty values), the outcome or the status — never the run, the job, the
+ * project or the tenant.
  */
 public final class RunMetrics {
 
@@ -41,14 +41,14 @@ public final class RunMetrics {
         this.registry = registry == null ? GraalMeter.noop() : registry;
     }
 
-    /** Le type d'un job pour un tag : le discriminant de ses options, {@value GraalMeter#UNKNOWN} sans options. */
+    /** A job's type for a tag: the discriminator of its options, {@value GraalMeter#UNKNOWN} without options. */
     public static String type(Job job) {
         Options options = job == null ? null : job.getOptions();
         if (options == null) {
             return GraalMeter.UNKNOWN;
         }
         try {
-            // Le nom du contrat (`spark`, `database-migration`…), celui des gabarits et de la console.
+            // The contract name (`spark`, `database-migration`…), that of the templates and the console.
             return JsonTypeNames.of(options);
         } catch (IllegalArgumentException e) {
             return GraalMeter.UNKNOWN;
@@ -56,8 +56,8 @@ public final class RunMetrics {
     }
 
     /**
-     * L'issue d'un lancement refusé : {@value #REJECTED} pour un refus NOMMÉ (validation, droits, quota,
-     * fonction coupée), {@value #ERROR} pour le reste (panne, service interne injoignable).
+     * The outcome of a refused launch: {@value #REJECTED} for an EXPLICIT refusal (validation, permissions, quota,
+     * disabled feature), {@value #ERROR} for the rest (outage, unreachable internal service).
      */
     public static String outcomeOf(Throwable error) {
         if (error instanceof ServiceUnavailableException) {
@@ -71,9 +71,9 @@ public final class RunMetrics {
     }
 
     /**
-     * Compte UNE fois l'issue d'un lancement : un run rendu = {@value #SCHEDULED}, rien = {@value #REJECTED}
-     * (job introuvable ou illisible), une erreur selon {@link #outcomeOf}. Le type est lu à la fin : il
-     * n'est connu qu'une fois le job lu.
+     * Counts the outcome of a launch ONCE: a run returned = {@value #SCHEDULED}, nothing = {@value #REJECTED}
+     * (job not found or unreadable), an error according to {@link #outcomeOf}. The type is read at the end: it
+     * is only known once the job has been read.
      */
     public <T> Mono<T> countLaunch(Supplier<String> type, Mono<T> launch) {
         return launch
@@ -82,8 +82,8 @@ public final class RunMetrics {
     }
 
     /**
-     * Un run vient de finir (une seule fois par run : l'appelant ne le dit qu'après l'insertion de
-     * l'événement de fin, ou l'arrêt effectif). {@code started} peut manquer : pas d'attente mesurée.
+     * A run has just finished (only once per run: the caller only says so after inserting
+     * the end event, or the effective stop). {@code started} may be missing: no wait measured.
      */
     public void finished(String type, String status, Instant created, Instant started, Instant ended) {
         GraalMeter.RUNS_FINISHED.counter(this.registry, type, status).increment();

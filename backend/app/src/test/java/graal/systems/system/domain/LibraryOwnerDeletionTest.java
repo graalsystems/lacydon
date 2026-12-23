@@ -30,8 +30,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Dette 59 (2026-10-03) : l'utilisateur qui envoie une bibliothèque en est le propriétaire et peut la
- * supprimer ; tout autre (et toute bibliothèque sans propriétaire enregistré) passe par /tenant/admin.
+ * Debt 59 (2026-10-03): the user who uploads a library is its owner and can
+ * delete it; anyone else (and any library without a recorded owner) goes through /tenant/admin.
  */
 class LibraryOwnerDeletionTest {
 
@@ -50,9 +50,9 @@ class LibraryOwnerDeletionTest {
         when(this.owners.forget(anyString(), anyString())).thenReturn(Mono.empty());
         when(this.owners.recordOwner(anyString(), anyString(), anyString(), any())).thenReturn(Mono.empty());
         when(this.clock.now()).thenReturn(Instant.parse("2026-10-03T10:00:00Z"));
-        // le refus de /tenant/admin, tel que le rend RbacService
+        // the refusal of /tenant/admin, as RbacService renders it
         when(this.rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class)))
-                .thenReturn(Mono.error(new IllegalStateException("refusé")));
+                .thenReturn(Mono.error(new IllegalStateException("refused")));
     }
 
     private static InternalAuthentication user(String id) {
@@ -103,7 +103,7 @@ class LibraryOwnerDeletionTest {
         when(this.owners.findOwner("t", "lib-1")).thenReturn(Mono.just("carole"));
         StepVerifier.create(this.manager.deleteLibraryById(this.tenant, "lib-1")
                         .contextWrite(ReactiveSecurityContextHolder.withAuthentication(user("bob"))))
-                .verifyErrorMessage("refusé");
+                .verifyErrorMessage("refused");
         verify(this.rbac).doIfPermission(eq(this.tenant), anyString(), eq("t"), eq("/tenant/admin"), any(Mono.class));
         verify(this.storage, never()).deleteLibraryById(any(), anyString());
     }
@@ -113,7 +113,7 @@ class LibraryOwnerDeletionTest {
         when(this.owners.findOwner("t", "old")).thenReturn(Mono.empty());
         StepVerifier.create(this.manager.deleteLibraryById(this.tenant, "old")
                         .contextWrite(ReactiveSecurityContextHolder.withAuthentication(user("carole"))))
-                .verifyErrorMessage("refusé");
+                .verifyErrorMessage("refused");
         verify(this.storage, never()).deleteLibraryById(any(), anyString());
     }
 
@@ -122,7 +122,7 @@ class LibraryOwnerDeletionTest {
         when(this.owners.findOwner("t", "lib-1")).thenReturn(Mono.just("carole"));
         StepVerifier.create(this.manager.deleteLibraryById(this.tenant, "lib-1")
                         .contextWrite(ReactiveSecurityContextHolder.withAuthentication(machine())))
-                .verifyErrorMessage("refusé");
+                .verifyErrorMessage("refused");
         verify(this.storage, never()).deleteLibraryById(any(), anyString());
     }
 }

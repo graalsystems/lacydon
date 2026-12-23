@@ -1,12 +1,12 @@
 {{- if .Values.dashboards.enabled }}
 {{- /*
-Un ConfigMap par tableau de bord (deploy/graal/dashboards/*.json), pour le sidecar de Grafana.
-Les fichiers sont lus par `.Files.Get` (jamais interprétés par Helm) : le JSON est celui que
-monte aussi le profil local `observability` (dev/compose.yaml).
+One ConfigMap per dashboard (deploy/graal/dashboards/*.json), for the Grafana sidecar.
+The files are read by `.Files.Get` (never interpreted by Helm): the JSON is the one that
+the local `observability` profile (dev/compose.yaml) mounts too.
 */}}
 {{- $files := .Files.Glob "dashboards/*.json" }}
 {{- if not $files }}
-{{-   fail "graal: dashboards.enabled, mais aucun deploy/graal/dashboards/*.json dans le chart." }}
+{{-   fail "graal: dashboards.enabled, but no deploy/graal/dashboards/*.json in the chart." }}
 {{- end }}
 {{- range $path, $_ := $files }}
 {{- $name := base $path | trimSuffix ".json" }}

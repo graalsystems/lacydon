@@ -6,19 +6,19 @@ import { assertProjectAllowed, defineTool, type ToolContext } from './types.ts';
 import { id, notification, NOTIFY_OPERATIONS, pick } from './shared.ts';
 
 /**
- * Écritures ajoutées le 2026-10-06 (ADR 0033, qui amende l'ADR 0022) : démarrer et arrêter un
- * espace de travail (`startWorkspace` / `stopWorkspace`, servis depuis la dette 58 du backend),
- * commenter une activité et suivre une ressource (volet social, #52).
+ * Writes added on 2026-10-06 (ADR 0033, which amends ADR 0022): start and stop a
+ * workspace (`startWorkspace` / `stopWorkspace`, served since backend debt 58),
+ * comment on an activity and follow a resource (social side, #52).
  *
- * Même chaîne que toute écriture : garde de projet avant le réseau quand la ressource nomme son
- * projet, notification « Agent » après le succès (`actor_kind: agent`), et le résultat dit si elle
- * est partie. Aucune n'est destructive : un espace arrêté garde ses fichiers et se redémarre
- * (`start_workspace`), un commentaire et un abonnement n'effacent rien.
+ * Same chain as any write: project guard before the network when the resource names its
+ * project, "Agent" notification after success (`actor_kind: agent`), and the result says whether it
+ * went out. None is destructive: a stopped workspace keeps its files and can be restarted
+ * (`start_workspace`), a comment and a subscription erase nothing.
  */
 
 type WorkspaceLike = { id?: string; name?: string; type?: string; status?: string; project_id?: string };
 
-/** Lit l'espace (garde de projet), demande la bascule, notifie : `start` et `stop` ne diffèrent que du sens. */
+/** Reads the workspace (project guard), requests the switch, notifies: `start` and `stop` differ only in direction. */
 async function toggleWorkspace(context: ToolContext, workspaceId: string, action: 'start' | 'stop') {
   const path = `/workspaces/${encodeURIComponent(workspaceId)}`;
   const { data: before } = await context.api.call<WorkspaceLike>({
@@ -27,16 +27,16 @@ async function toggleWorkspace(context: ToolContext, workspaceId: string, action
     accept: MEDIA.workspace,
   });
   if (before?.project_id) assertProjectAllowed(context.tenant, before.project_id);
-  // 202 : la plateforme remet l'espace à une réplique (start) ou à zéro (stop) ; l'état se lit ensuite.
+  // 202: the platform sets the workspace back to one replica (start) or zero (stop); the state is read afterwards.
   await context.api.call<unknown>({ method: 'POST', path: `${path}/${action}`, accept: '*/*' });
   const name = before?.name ?? workspaceId;
   const notified = await context.notify({
     icon: action === 'start' ? 'play' : 'pause',
-    subject: `Espace de travail ${action === 'start' ? 'démarré' : 'arrêté'} : ${name}`,
+    subject: `Workspace ${action === 'start' ? 'started' : 'stopped'}: ${name}`,
     body:
       action === 'start'
-        ? `Un agent MCP a démarré l'espace de travail « ${name} ».`
-        : `Un agent MCP a arrêté l'espace de travail « ${name} » ; ses fichiers sont gardés.`,
+        ? `An MCP agent started workspace "${name}".`
+        : `An MCP agent stopped workspace "${name}"; its files are kept.`,
     vars: { action: `${action}_workspace`, workspace_id: workspaceId, type: before?.type ?? '' },
     to: await recipientsFor(context.api, before?.project_id),
   });
@@ -56,7 +56,7 @@ const WORKSPACE_OPERATIONS = (action: 'start' | 'stop') =>
       method: 'GET',
       path: '/workspaces/{workspaceId}',
       operationId: 'findWorkspaceById',
-      when: 'lecture avant bascule (garde de projet)',
+      when: 'read before switchover (project guard)',
     },
     {
       method: 'POST',
@@ -127,8 +127,8 @@ export const commentActivity = defineTool({
     const comments = Array.isArray(data) ? data : [];
     const notified = await context.notify({
       icon: 'message-square',
-      subject: 'Commentaire ajouté par un agent',
-      body: `Un agent MCP a commenté l'activité ${args.activity_id} : « ${comment.slice(0, 200)} ».`,
+      subject: 'Comment added by an agent',
+      body: `An MCP agent commented on activity ${args.activity_id}: "${comment.slice(0, 200)}".`,
       vars: { action: 'comment_activity', activity_id: args.activity_id },
       to: await recipientsFor(context.api, undefined),
     });
@@ -141,7 +141,7 @@ export const commentActivity = defineTool({
   },
 });
 
-/** Les types qu'on peut suivre, et leur segment de chemin (`SocialRestApiConfig.FOLLOWABLE`). */
+/** The types that can be followed, and their path segment (`SocialRestApiConfig.FOLLOWABLE`). */
 const FOLLOWABLE = {
   project: { segment: 'projects', operationId: 'create_project_follower' },
   job: { segment: 'jobs', operationId: 'create_job_follower' },
@@ -191,8 +191,8 @@ export const followResource = defineTool({
     const created = response.status === 201;
     const notified = await context.notify({
       icon: 'bell',
-      subject: `Ressource suivie par un agent : ${args.resource_type} ${args.resource_id}`,
-      body: `Un agent MCP suit désormais ${args.resource_type} ${args.resource_id}.`,
+      subject: `Resource followed by an agent: ${args.resource_type} ${args.resource_id}`,
+      body: `An MCP agent now follows ${args.resource_type} ${args.resource_id}.`,
       vars: { action: 'follow_resource', resource_type: args.resource_type, resource_id: args.resource_id },
       to: await recipientsFor(context.api, args.resource_type === 'project' ? args.resource_id : undefined),
     });

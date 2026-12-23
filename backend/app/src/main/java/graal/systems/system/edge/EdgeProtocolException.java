@@ -8,8 +8,8 @@ package graal.systems.system.edge;
  */
 
 /**
- * Un message edge refusé : il est IGNORÉ (journal WARN, compteur), jamais rejoué (§3). {@link #reason}
- * est un code court et stable, sans donnée du message.
+ * A refused edge message: it is IGNORED (WARN log, counter), never replayed (§3). {@link #reason}
+ * is a short and stable code, without message data.
  */
 public class EdgeProtocolException extends RuntimeException {
 

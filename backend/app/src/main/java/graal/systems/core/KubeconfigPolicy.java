@@ -31,37 +31,37 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Ce qu'un kubeconfig d'infrastructure a le droit de contenir (revue du 2026-09-28, R0.4).
+ * What an infrastructure kubeconfig is allowed to contain (review of 2026-09-28, R0.4).
  *
- * <p>Un kubeconfig est un <strong>contenu YAML en ligne</strong>, en clair ou prefixe par
- * {@code base64:}. Rien d'autre : ni emplacement de ressource ({@code file:}, {@code http:},
- * {@code classpath:}), ni interpolation {@code ${…}}. La valeur etait auparavant passee a
- * {@code resolveEmbeddedValue} puis a un {@code ResourceLoader} : lecture de fichiers de graal-api
- * et SSRF pour quiconque pouvait ecrire une infrastructure.</p>
+ * <p>A kubeconfig is <strong>inline YAML content</strong>, in clear text or prefixed with
+ * {@code base64:}. Nothing else: no resource location ({@code file:}, {@code http:},
+ * {@code classpath:}), no {@code ${…}} interpolation. The value used to be passed to
+ * {@code resolveEmbeddedValue} then to a {@code ResourceLoader}: reading of graal-api files
+ * and SSRF for anyone who could write an infrastructure.</p>
  *
- * <p>Sont refuses, n'importe ou dans le document, les champs qui font executer une commande
- * ({@code exec}, {@code auth-provider}) ou lire un fichier local de graal-api
+ * <p>Refused, anywhere in the document, are the fields that execute a command
+ * ({@code exec}, {@code auth-provider}) or read a local file of graal-api
  * ({@code tokenFile}, {@code client-certificate}, {@code client-key},
- * {@code certificate-authority} ; les variantes {@code *-data} en ligne restent permises). Le
- * document est relu par SnakeYAML en {@link SafeConstructor} : la verification porte sur les cles
- * telles qu'un parseur les voit, pas sur le texte (un {@code "e\x78ec":} passerait un filtre
- * textuel).</p>
+ * {@code certificate-authority}; the inline {@code *-data} variants remain allowed). The
+ * document is read back by SnakeYAML with a {@link SafeConstructor}: the check covers the keys
+ * as a parser sees them, not the text (a {@code "e\x78ec":} would pass a textual
+ * filter).</p>
  */
 public final class KubeconfigPolicy {
 
     public static final String BASE64_PREFIX = "base64:";
 
-    /** Cles refusees, comparees sans tenir compte de la casse. */
+    /** Refused keys, compared case-insensitively. */
     public static final Set<String> FORBIDDEN_KEYS = Set.of(
             "exec", "auth-provider",
             "tokenfile", "token-file", "client-certificate", "client-key", "certificate-authority",
-            // Revue securite du 2026-09-29 : un proxy fait sortir graal-api (et le jeton du
-            // ServiceAccount) vers une adresse choisie par l'auteur du kubeconfig.
+            // Security review of 2026-09-29: a proxy makes graal-api (and the ServiceAccount
+            // token) go out to an address chosen by the author of the kubeconfig.
             "proxy-url");
 
     /**
-     * Refusee quand elle vaut {@code true} (booleen ou chaine) : elle desactive la verification TLS
-     * de l'apiserver, donc le jeton part vers qui se presente. {@code false} reste permis.
+     * Refused when it is {@code true} (boolean or string): it disables TLS verification
+     * of the apiserver, so the token goes to whoever answers. {@code false} remains allowed.
      */
     public static final String INSECURE_SKIP_TLS_VERIFY = "insecure-skip-tls-verify";
 
@@ -69,8 +69,8 @@ public final class KubeconfigPolicy {
     }
 
     /**
-     * Le contenu YAML porte par la valeur stockee : decode si prefixe {@code base64:}, tel quel
-     * sinon. Ne resout jamais rien.
+     * The YAML content carried by the stored value: decoded if prefixed with {@code base64:}, as is
+     * otherwise. Never resolves anything.
      */
     public static String content(String value) {
         if (value == null) {
@@ -83,7 +83,7 @@ public final class KubeconfigPolicy {
         return value;
     }
 
-    /** La raison du refus, ou vide si le kubeconfig est acceptable. */
+    /** The reason for refusal, or empty if the kubeconfig is acceptable. */
     public static Optional<String> violation(String value) {
         if (value == null || value.isBlank()) {
             return Optional.of("empty kubeconfig");
@@ -98,7 +98,7 @@ public final class KubeconfigPolicy {
         int count = 0;
         try {
             LoaderOptions options = new LoaderOptions();
-            // Deux fois la meme cle : le parseur garderait la derniere, un relecteur verrait la premiere.
+            // The same key twice: the parser would keep the last one, a reviewer would see the first.
             options.setAllowDuplicateKeys(false);
             Optional<String> tag = findExplicitTag(content, options);
             if (tag.isPresent()) {
@@ -125,9 +125,9 @@ public final class KubeconfigPolicy {
     }
 
     /**
-     * Le contenu YAML, si le kubeconfig est acceptable.
+     * The YAML content, if the kubeconfig is acceptable.
      *
-     * @throws IllegalArgumentException sinon, avec la raison
+     * @throws IllegalArgumentException otherwise, with the reason
      */
     public static String requireAllowed(String value) {
         Optional<String> violation = violation(value);
@@ -137,18 +137,18 @@ public final class KubeconfigPolicy {
         return content(value);
     }
 
-    /** Le contexte par défaut d'une cible : celui du kubeconfig ({@code current-context}), sans changement. */
+    /** The default context of a target: that of the kubeconfig ({@code current-context}), unchanged. */
     public static final String DEFAULT_CONTEXT = "default";
 
     /**
-     * Le contenu YAML avec {@code current-context} posé sur le contexte nommé (2026-10-23 : le champ
-     * {@code context} d'une cible était ignoré). Vide, nul ou {@value #DEFAULT_CONTEXT} : le contenu
-     * tel quel. Le contexte doit être déclaré dans {@code contexts[]}.
+     * The YAML content with {@code current-context} set to the named context (2026-10-23: the
+     * {@code context} field of a target was ignored). Empty, null or {@value #DEFAULT_CONTEXT}: the content
+     * as is. The context must be declared in {@code contexts[]}.
      *
-     * <p>On réécrit le document plutôt que d'appeler {@code Config.fromKubeconfig(context, …)} :
-     * fabric8 8.0.0 marque cette surcharge « à retirer ».</p>
+     * <p>The document is rewritten rather than calling {@code Config.fromKubeconfig(context, …)}:
+     * fabric8 8.0.0 marks that overload "for removal".</p>
      *
-     * @throws IllegalArgumentException si le document est illisible ou si le contexte n'y est pas
+     * @throws IllegalArgumentException if the document is unreadable or the context is not in it
      */
     public static String withContext(String content, String context) {
         if (context == null || context.isBlank() || DEFAULT_CONTEXT.equals(context.trim())) {
@@ -168,8 +168,8 @@ public final class KubeconfigPolicy {
     }
 
     /**
-     * Les adresses {@code clusters[].cluster.server} du kubeconfig, dans l'ordre. Illisible : une
-     * {@link IllegalArgumentException}. Sert à la règle « qui peut poser ce kubeconfig ».
+     * The {@code clusters[].cluster.server} addresses of the kubeconfig, in order. Unreadable: an
+     * {@link IllegalArgumentException}. Serves the rule "who may set this kubeconfig".
      */
     public static List<String> servers(String content) {
         List<String> servers = new ArrayList<>();
@@ -188,9 +188,10 @@ public final class KubeconfigPolicy {
     }
 
     /**
-     * ADR 0114, lot K3 (revue sécurité de #954, mineur 2) : l'adresse {@code server} du cluster du contexte COURANT
-     * ({@code context} s'il est donné et déclaré, sinon {@code current-context}, sinon l'unique cluster du document), ou
-     * vide quand elle ne se lit pas. Ne résout rien et ne contacte rien.
+     * ADR 0114, lot K3 (security review of #954, minor 2): the {@code server} address of the cluster of the CURRENT
+     * context ({@code context} if given and declared, otherwise {@code current-context}, otherwise the only cluster
+     * of the
+     * document), or empty when it cannot be read. Resolves nothing and contacts nothing.
      */
     public static Optional<String> currentServer(String content, String context) {
         try {
@@ -222,9 +223,9 @@ public final class KubeconfigPolicy {
     }
 
     /**
-     * Les deux kubeconfigs désignent-ils les MÊMES clusters (adresse et autorité de chaque apiserver) ? Un
-     * renouvellement de jeton ne change rien ; un autre serveur ou une autre autorité, si (revue de contrôle du
-     * 2026-10-01, N3). Illisible ou refusé d'un côté ou de l'autre : non.
+     * Do the two kubeconfigs designate the SAME clusters (address and authority of each apiserver)? A
+     * token renewal changes nothing; another server or another authority does (control review of
+     * 2026-10-01, N3). Unreadable or refused on either side: no.
      */
     public static boolean sameClusters(String before, String after) {
         if (java.util.Objects.equals(before, after)) {
@@ -271,9 +272,9 @@ public final class KubeconfigPolicy {
     }
 
     /**
-     * Une etiquette explicite ({@code !!str}, {@code !!binary}, {@code !local}…) change le type ou
-     * le sens d'une valeur hors de ce qu'un kubeconfig emploie : refusee, sur les evenements du
-     * parseur (une etiquette implicite y est {@code null}).
+     * An explicit tag ({@code !!str}, {@code !!binary}, {@code !local}…) changes the type or
+     * the meaning of a value outside what a kubeconfig uses: refused, on the parser
+     * events (an implicit tag is {@code null} there).
      */
     private static Optional<String> findExplicitTag(String content, LoaderOptions options) {
         for (Event event : new Yaml(new SafeConstructor(options)).parse(new StringReader(content))) {

@@ -43,10 +43,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code POST /api/v1/client-errors} sur la VRAIE route ({@code RestApiConfig#supportApiRouterFunction}), le
- * vrai handler et le vrai {@link ClientErrorManager}, avec les gestionnaires d'erreur de l'application
- * (501 {@code feature_disabled}, 400) : 202, 400, 413, 429, 501. L'authentification (401 sans jeton) est
- * prouvée dans le vrai contexte par {@code ClientErrorsContextTest}.
+ * {@code POST /api/v1/client-errors} on the REAL route ({@code RestApiConfig#supportApiRouterFunction}), the
+ * real handler and the real {@link ClientErrorManager}, with the application's error handlers
+ * (501 {@code feature_disabled}, 400): 202, 400, 413, 429, 501. Authentication (401 without a token) is
+ * proven in the real context by {@code ClientErrorsContextTest}.
  */
 class ClientErrorHandlerTest {
 
@@ -90,17 +90,17 @@ class ClientErrorHandlerTest {
     }
 
     @Test
-    @DisplayName("un rapport valide : 202 sans corps, compté sous son kind")
+    @DisplayName("a valid report: 202 without a body, counted under its kind")
     void aValidReportIsAccepted() throws Exception {
         post(client(true, 30), VALID).expectStatus().isAccepted().expectBody().isEmpty();
         assertThat(this.registry.get(ClientErrorManager.METRIC).tag("kind", "query").counter().count()).isEqualTo(1.0);
     }
 
     @Test
-    @DisplayName("corps invalide : pas du JSON, pas un objet, champ inconnu, valeur non chaîne, message absent, kind hors liste → 400")
+    @DisplayName("invalid body: not JSON, not an object, unknown field, non-string value, message absent, kind outside the list → 400")
     void invalidBodiesAre400() throws Exception {
         WebTestClient client = client(true, 100);
-        for (String body : List.of("pas du json", "[]", "\"x\"", "",
+        for (String body : List.of("not json", "[]", "\"x\"", "",
                 "{\"kind\":\"query\",\"message\":\"x\",\"password\":\"secret\"}",
                 "{\"kind\":\"query\",\"message\":{\"nested\":1}}",
                 "{\"kind\":\"query\",\"message\":42}",
@@ -114,7 +114,7 @@ class ClientErrorHandlerTest {
     }
 
     @Test
-    @DisplayName("corps au-delà de 16 Kio : 413, qu'il annonce sa taille ou arrive par morceaux")
+    @DisplayName("body beyond 16 KiB: 413, whether it announces its size or arrives in chunks")
     void oversizedBodiesAre413() throws Exception {
         WebTestClient client = client(true, 100);
         String big = "{\"kind\":\"render\",\"message\":\"" + "x".repeat(ClientErrorHandler.MAX_BODY_BYTES) + "\"}";
@@ -131,11 +131,11 @@ class ClientErrorHandlerTest {
     }
 
     @Test
-    @DisplayName("au-delà du plafond par minute : 429 avec Retry-After, compté avant de lire le corps")
+    @DisplayName("beyond the per-minute ceiling: 429 with Retry-After, counted before reading the body")
     void theRateLimitAnswers429() throws Exception {
         WebTestClient client = client(true, 2);
         post(client, VALID).expectStatus().isAccepted();
-        post(client, "pas du json").expectStatus().isBadRequest();
+        post(client, "not json").expectStatus().isBadRequest();
         post(client, VALID).expectStatus().isEqualTo(429)
                 .expectHeader().valueEquals("Retry-After", "60")
                 .expectBody(String.class).value(reply -> assertThat(reply).contains("CLIENT_ERROR_RATE_LIMITED"));
@@ -143,7 +143,7 @@ class ClientErrorHandlerTest {
     }
 
     @Test
-    @DisplayName("graal.client-errors.enabled=false : 501 feature_disabled, jamais 404")
+    @DisplayName("graal.client-errors.enabled=false: 501 feature_disabled, never 404")
     void theSwitchAnswers501() throws Exception {
         post(client(false, 30), VALID).expectStatus().isEqualTo(501)
                 .expectBody(String.class).value(reply -> assertThat(reply).contains("feature_disabled").contains("client-errors"));

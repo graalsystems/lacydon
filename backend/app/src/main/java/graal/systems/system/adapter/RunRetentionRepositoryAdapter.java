@@ -15,46 +15,49 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.Collection;
 
-/** Le stockage de ce qui survit au pod d'un run (lots L3 et L4, ADR 0083 §4) : fin du journal, rapport d'exécution. */
+/** The storage of what survives a run's pod (lots L3 and L4, ADR 0083 §4): end of the log, execution report. */
 public interface RunRetentionRepositoryAdapter {
 
-    /** Range (ou remplace) la fin du journal du run. */
+    /** Stores (or replaces) the end of the run log. */
     Mono<Void> saveLog(Tenant tenant, String jobId, String runId, String content, boolean truncated, Instant at);
 
-    /** La fin du journal conservée, vide s'il n'y en a pas. */
+    /** The retained end of the log, empty if there is none. */
     Mono<String> findLog(Tenant tenant, String runId);
 
-    /** Range (ou remplace) le rapport d'exécution (JSON) du run. */
+    /** Stores (or replaces) the execution report (JSON) of the run. */
     Mono<Void> saveReport(Tenant tenant, String jobId, String runId, String document, Instant at);
 
-    /** Le rapport conservé (JSON), vide s'il n'y en a pas. */
+    /** The retained report (JSON), empty if there is none. */
     Mono<String> findReport(Tenant tenant, String runId);
 
-    /** ADR 0111 : range (ou remplace, par nom et dimensions) les mesures du run, toutes datées de {@code at}. */
+    /** ADR 0111: stores (or replaces, by name and dimensions) the measures of the run, all dated {@code at}. */
     Mono<Void> saveMeasures(Tenant tenant, String jobId, String runId, java.util.List<graal.systems.system.RunMeasure> measures, Instant at);
 
-    /** Les mesures d'un run, par nom puis dimensions. */
+    /** The measures of a run, by name then dimensions. */
     reactor.core.publisher.Flux<graal.systems.system.RunMeasure> findMeasures(Tenant tenant, String runId);
 
-    /** Un point par run ({@code limit} au plus, les plus récents), du plus ancien au plus récent. {@code from}/{@code to} facultatifs. */
+    /**
+     * One point per run ({@code limit} at most, the most recent), from oldest to newest. {@code from}/{@code to}
+     * optional.
+     */
     reactor.core.publisher.Mono<graal.systems.system.RunMeasure.Series> findMeasureSeries(Tenant tenant, String jobId, String name,
                                                                                          Instant from, Instant to, int limit);
 
-    /** Les noms de mesure connus du job, 500 au plus. */
+    /** The known measure names of the job, 500 at most. */
     Mono<graal.systems.system.RunMeasure.Names> findMeasureNames(Tenant tenant, String jobId);
 
-    /** Supprime les mesures rangées avant {@code before}, pour TOUS les locataires ; rend le nombre de lignes. */
+    /** Deletes the measures stored before {@code before}, for ALL tenants; returns the number of rows. */
     Mono<Long> purgeMeasuresBefore(Instant before);
 
-    /** Supprime journal et rapport de tous les runs des jobs donnés ; rend le nombre de lignes. */
+    /** Deletes log and report of all the runs of the given jobs; returns the number of rows. */
     Mono<Long> deleteForJobs(Tenant tenant, Collection<String> jobIds);
 
-    /** Supprime journal et rapport d'un run ; rend le nombre de lignes. */
+    /** Deletes log and report of a run; returns the number of rows. */
     Mono<Long> deleteForRun(Tenant tenant, String runId);
 
-    /** Supprime journal et rapport de tous les runs du locataire ; rend le nombre de lignes. */
+    /** Deletes log and report of all the tenant's runs; returns the number of rows. */
     Mono<Long> deleteForTenant(Tenant tenant);
 
-    /** Supprime, pour TOUS les locataires, ce qui a été rangé avant {@code before} ; rend le nombre de lignes. */
+    /** Deletes, for ALL tenants, what was stored before {@code before}; returns the number of rows. */
     Mono<Long> purgeBefore(Instant before);
 }

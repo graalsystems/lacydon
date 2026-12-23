@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-# jvm — JRE 21 générique (docs/design/orchestrateur-runs.md §3.23 à §3.25, catalogue §3.27) :
+# jvm: generic JRE 21 (docs/design/run-orchestrator.md §3.23 to §3.25, catalog §3.27):
 #   - spring-batch            : java -XX:MaxRAMPercentage=70 -jar /workspace/files/<jar> ...
-#   - spring-cloud-data-flow  : tâche = comme spring-batch ; flux = un Deployment par application,
-#                               sans serveur SCDF (D-O6)
-#   - akka-data-pipeline      : via Apache Pekko (Apache-2.0 ; Akka est sous BSL, écarté),
+#   - spring-cloud-data-flow  : task = like spring-batch; stream = one Deployment per application,
+#                               without SCDF server (D-O6)
+#   - akka-data-pipeline      : through Apache Pekko (Apache-2.0; Akka is under BSL, discarded),
 #                               java -cp /workspace/files/<jar> "$GRAAL_MAIN_CLASS"
-# L'image ne porte AUCUNE bibliothèque applicative : Spring, Pekko, etc. viennent dans le jar
-# « fat » de l'utilisateur, déposé par l'init `fetch` dans /workspace/files.
+# The image carries NO application library: Spring, Pekko, etc. come in the user's "fat"
+# jar, placed by the `fetch` init in /workspace/files.
 #
-# Contrat pod (§2.6, §6.4) : command = /usr/bin/tini -g -- /bin/sh /opt/graal/run/entrypoint.sh <rôle> ;
-# tini en PID 1 (relais de SIGTERM au groupe, code de sortie de l'enfant), curl pour l'init unseal
-# et le script s3-credentials. uid/gid 10001 numériques (runAsNonRoot vérifiable par le kubelet).
-# Rien n'écrit hors de HOME, /tmp et /workspace : compatible readOnlyRootFilesystem (la JVM met
-# hsperfdata dans /tmp).
+# Pod contract (§2.6, §6.4): command = /usr/bin/tini -g -- /bin/sh /opt/graal/run/entrypoint.sh <role>;
+# tini as PID 1 (relays SIGTERM to the group, exit code of the child), curl for the unseal init
+# and the s3-credentials script. Numeric uid/gid 10001 (runAsNonRoot verifiable by the kubelet).
+# Nothing writes outside HOME, /tmp and /workspace: compatible with readOnlyRootFilesystem (the JVM puts
+# hsperfdata in /tmp).
 FROM eclipse-temurin:21.0.13.1_2-jre-noble@sha256:d8c4be3c3bfbb003cf84ce7ad32dd73533cee8f21bd8a0a1f9a38eaddcdfd443
 
-# Paquets Ubuntu 24.04 épinglés (curl est déjà dans le socle, on fige sa version).
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
+# Pinned Ubuntu 24.04 packages (curl is already in the base, its version is frozen).
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \
@@ -27,19 +27,19 @@ RUN apt-get update \
     && mkdir -p /workspace/files \
     && chown -R 10001:0 /workspace /home/graal \
     && chmod -R g=u /workspace /home/graal
-# CVE-2026-114938 (CRITICAL, OpenJDK, compilateur JIT sur x86-64 AVX-512 VBMI) : JDK du 2026-11-17 au moins
-# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Garde : le build échoue si la JVM n'est pas à cette version.
-RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "21\.0\.13\.1' || { echo "JDK attendu 21.0.13.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
+# CVE-2026-114938 (CRITICAL, OpenJDK, JIT compiler on x86-64 AVX-512 VBMI): JDK of 2026-11-17 at least
+# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Guard: the build fails if the JVM is not at this version.
+RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "21\.0\.13\.1' || { echo "expected JDK 21.0.13.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
 
-# CVE-2026-114820 (CVSS 9.1, avis OpenJDK du 2026-10-24, JDK-8395690) : les clés de huit intermédiaires
-# eMudhra sont compromises ; une JVM qui fait confiance aux racines emSign accepte un certificat forgé.
-# trivy ne voit pas un JRE posé par archive : aucun rapport ne le signalait. Geste de
-# https://openjdk.org/emudhra, même recette que backend/Dockerfile (#801) : retrait PAR MOTIF (alias ou
-# sujet : les alias de Temurin sont tirés du sujet), puis garde — le build échoue si le magasin est
-# illisible ou s'il y reste une entrée eMudhra/emSign/« AAA Certificate Services ».
-# Mesuré le 2026-11-11 dans l'image épinglée (sha256:60da6a63…) : Temurin 21.0.12.1+1, 118 entrées dont 4
+# CVE-2026-114820 (CVSS 9.1, OpenJDK advisory of 2026-10-24, JDK-8395690): the keys of eight eMudhra
+# intermediates are compromised; a JVM that trusts the emSign roots accepts a forged certificate.
+# trivy does not see a JRE installed from an archive: no report flagged it. Procedure of
+# https://openjdk.org/emudhra, same recipe as backend/Dockerfile (#801): removal BY PATTERN (alias or
+# subject: Temurin's aliases are derived from the subject), then a guard: the build fails if the store is
+# unreadable or if an eMudhra/emSign/"AAA Certificate Services" entry remains in it.
+# Measured on 2026-11-11 in the pinned image (sha256:60da6a63…): Temurin 21.0.12.1+1, 118 entries, 4 of them
 # emSign → 114.
-# À retirer quand le JRE embarquera JDK-8395690.
+# To be removed when the JRE ships JDK-8395690.
 RUN ks=/opt/java/openjdk/lib/security/cacerts; \
     kt() { /opt/java/openjdk/bin/keytool -J-Duser.language=en -storepass changeit -keystore "$ks" "$@"; }; \
     kt -list >/dev/null \
@@ -52,7 +52,7 @@ ENV HOME=/home/graal
 WORKDIR /home/graal
 USER 10001:10001
 
-# L'ENTRYPOINT du socle (/__cacert_entrypoint.sh) importe des CA dans le keystore du JRE, ce qui
-# exige root : remplacé par tini. En pod, `command` le remplace de toute façon (§6.4).
+# The base ENTRYPOINT (/__cacert_entrypoint.sh) imports CAs into the JRE keystore, which
+# requires root: replaced by tini. In a pod, `command` replaces it anyway (§6.4).
 ENTRYPOINT ["/usr/bin/tini", "-g", "--"]
 CMD ["java", "-version"]

@@ -10,8 +10,8 @@ package graal.systems.system.storage.secret.external;
  */
 
 /**
- * Le repère du balayage des coffres externes (ADR 0095) : {@code SecretStorageConfig} balaie ce paquet. Les trois
- * fournisseurs s'y rangent ; un quatrième aussi.
+ * The marker of the scan of external vaults (ADR 0095): {@code SecretStorageConfig} scans this package. The
+ * three providers go there; a fourth one too.
  */
 public final class ExternalSecretStoreAdapters {
 

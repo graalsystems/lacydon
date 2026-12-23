@@ -9,11 +9,12 @@ import org.springframework.web.reactive.function.server.RouterFunctions;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
 /**
- * Le routeur de l'orchestration (2026-10-06 puis 2026-10-10, `complet/orchestration`) : les backfills
- * d'un job ou d'un workflow (créer, lister, lire, annuler) et les tentatives d'étape d'un run de
- * workflow, les déclencheurs sur événement. Opérations additives du contrat. Balayé avec le paquet {@code graal.systems.system.api}
- * par {@link RestApiConfig}, donc sous le même drapeau ({@code graal.system.rest-api.enabled}), comme
- * {@link SocialRestApiConfig}. Le contrat déclare {@code application/json} : aucun prédicat de type de média.
+ * The orchestration router (2026-10-06 then 2026-10-10, `complete/orchestration`): the backfills
+ * of a job or a workflow (create, list, read, cancel) and the step attempts of a workflow
+ * run, the event triggers. Additive operations of the contract. Scanned with the
+ * {@code graal.systems.system.api} package by {@link RestApiConfig}, hence under the same flag
+ * ({@code graal.system.rest-api.enabled}), like {@link SocialRestApiConfig}. The contract declares
+ * {@code application/json}: no media type predicate.
  */
 @Configuration
 public class OrchestrationRestApiConfig {
@@ -30,12 +31,12 @@ public class OrchestrationRestApiConfig {
                     .DELETE(base + "/{backfill_id}", request -> backfillHandler.cancelBackfill(request, kind));
         }
         routes.GET(Constants.V1 + "/workflows/{workflow_id}/runs/{run_id}/steps", backfillHandler::findRunSteps);
-        // ADR 0102 (2026-11-03) : décision d'une étape d'approbation, validation d'une définition.
+        // ADR 0102 (2026-11-03): decision of an approval step, validation of a definition.
         routes.POST(Constants.V1 + "/workflows/{workflow_id}/runs/{run_id}/steps/{task_name}/decision", workflowStepsHandler::decide)
                 .POST(Constants.V1 + "/projects/{project_id}/workflows/validate", workflowStepsHandler::validate)
                 .GET(Constants.V1 + "/workflows/{workflow_id}/revisions", workflowStepsHandler::revisions)
                 .GET(Constants.V1 + "/workflows/{workflow_id}/revisions/{revision}", workflowStepsHandler::revision);
-        // Les déclencheurs sur événement (2026-10-10, F3.11). Le webhook est PUBLIC (GraalSecurityConfig).
+        // Event triggers (2026-10-10, F3.11). The webhook is PUBLIC (GraalSecurityConfig).
         routes.GET(Constants.V1 + "/projects/{project_id}/triggers", triggerHandler::findTriggers)
                 .POST(Constants.V1 + "/projects/{project_id}/triggers", triggerHandler::createTrigger)
                 .GET(Constants.V1 + "/triggers/{trigger_id}", triggerHandler::findTrigger)

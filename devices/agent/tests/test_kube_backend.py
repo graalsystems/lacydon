@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``KubeBackend`` contre un faux client ``kubernetes`` : create, 409 → replace, Job immuable, suppression."""
+"""``KubeBackend`` against a fake ``kubernetes`` client: create, 409 → replace, immutable Job, deletion."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from graal_edge_agent.k8s import KubeBackend
 
 
 class FakeApi:
-    """Un seul faux pour CoreV1Api, BatchV1Api, AppsV1Api, NetworkingV1Api."""
+    """A single fake for CoreV1Api, BatchV1Api, AppsV1Api, NetworkingV1Api."""
 
     def __init__(self):
         self.store: dict[tuple[str, str], dict] = {}
@@ -86,26 +86,26 @@ def test_creation(kb):
     assert ("config_map", "a") in kb.fake.store and ("job", "a") in kb.fake.store
 
 
-def test_existant_remplace_avec_resource_version(kb):
+def test_existing_replaced_with_resource_version(kb):
     kb.apply([obj("Deployment", "a", replicas=1)])
     kb.apply([obj("Deployment", "a", replicas=2)])
     current = kb.fake.store[("deployment", "a")]
     assert current["spec"]["replicas"] == 2 and current["metadata"]["resourceVersion"] == "1"
 
 
-def test_service_garde_son_cluster_ip(kb):
+def test_service_keeps_its_cluster_ip(kb):
     kb.apply([obj("Service", "a")])
     kb.apply([obj("Service", "a", ports=[])])
     assert kb.fake.store[("service", "a")]["spec"]["clusterIP"] == "10.43.0.9"
 
 
-def test_job_immuable_jamais_remplace(kb):
+def test_immutable_job_never_replaced(kb):
     kb.apply([obj("Job", "a", backoffLimit=0)])
     kb.apply([obj("Job", "a", backoffLimit=5)])
     assert not [c for c in kb.fake.calls if c[0] == "replace"]
 
 
-def test_erreur_autre_que_409_remonte(kb):
+def test_error_other_than_409_propagates(kb):
     def refuse(*a, **k):
         raise ApiException(status=403)
 
@@ -114,7 +114,7 @@ def test_erreur_autre_que_409_remonte(kb):
         kb.apply([obj("ConfigMap", "a")])
 
 
-def test_suppression_par_label_en_arriere_plan(kb):
+def test_background_deletion_by_label(kb):
     kb.apply([obj("Job", "graal-run-x"), obj("ConfigMap", "graal-run-x-files")])
     kb.delete_run("X")
     lists = [c for c in kb.fake.calls if c[0] == "list"]
@@ -123,16 +123,16 @@ def test_suppression_par_label_en_arriere_plan(kb):
     assert deletes and all(c[3]["propagation_policy"] == "Background" for c in deletes)
 
 
-def test_ensure_ne_modifie_jamais(kb):
+def test_ensure_never_modifies(kb):
     kb.ensure({"kind": "ServiceAccount", "metadata": {"name": "sa"}})
     kb.ensure({"kind": "ServiceAccount", "metadata": {"name": "sa"}, "x": 1})
     assert [c[0] for c in kb.fake.calls] == ["read", "create", "read"]
 
 
-def test_read_log_contre_une_vraie_reponse_http(tmp_path):
-    """Preuve e2e du 2026-10-19 : avec kubernetes 36, ``read_namespaced_pod_log`` rendait la
-    représentation d'octets (``"b'2026-…'"``) — aucun log ni résultat ne remontait. Un vrai serveur
-    HTTP, un vrai ``ApiClient`` : le texte revient tel quel, UTF-8 compris."""
+def test_read_log_against_a_real_http_response(tmp_path):
+    """e2e proof of 2026-10-19: with kubernetes 36, ``read_namespaced_pod_log`` returned the
+    bytes representation (``"b'2026-…'"``) — no log or result came back. A real HTTP
+    server, a real ``ApiClient``: the text comes back as is, UTF-8 included."""
     import threading
     from http.server import BaseHTTPRequestHandler, HTTPServer
 

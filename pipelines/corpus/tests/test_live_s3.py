@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Test opt-in contre un VRAI stockage S3 (Ceph RGW, SeaweedFS…) : verrou conditionnel et pipeline complet.
+"""Opt-in test against a REAL S3 storage (Ceph RGW, SeaweedFS…): conditional lock and complete pipeline.
 
-Ignoré sauf si `CORPUS_LIVE_S3_ENDPOINT`, `CORPUS_LIVE_S3_BUCKET`, `CORPUS_LIVE_S3_KEY` et
-`CORPUS_LIVE_S3_SECRET` sont posées. Le bucket existe déjà ; tout est écrit sous un préfixe unique, effacé à la fin.
+Ignored unless `CORPUS_LIVE_S3_ENDPOINT`, `CORPUS_LIVE_S3_BUCKET`, `CORPUS_LIVE_S3_KEY` and
+`CORPUS_LIVE_S3_SECRET` are set. The bucket already exists; everything is written under a unique prefix, erased at the end.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ pytestmark = [
     pytest.mark.live,
     pytest.mark.skipif(
         not (ENDPOINT and BUCKET and KEY and SECRET),
-        reason="CORPUS_LIVE_S3_ENDPOINT, _BUCKET, _KEY et _SECRET non posées",
+        reason="CORPUS_LIVE_S3_ENDPOINT, _BUCKET, _KEY and _SECRET not set",
     ),
 ]
 
@@ -38,7 +38,7 @@ pytestmark = [
 def s3_env(tmp_path: Path) -> Iterator[Env]:
     env = Env(tmp_path)
     env.base.pop("CORPUS_STORAGE_URL")
-    # Les variables qu'une liaison `s3` de préfixe STORE remet au job (ADR 0109).
+    # The variables that an `s3` binding with prefix STORE hands to the job (ADR 0109).
     env.base.update(
         STORE_URL=f"s3://{BUCKET}/corpus-live-{uuid.uuid4().hex[:8]}",
         STORE_ENDPOINT_URL=ENDPOINT,

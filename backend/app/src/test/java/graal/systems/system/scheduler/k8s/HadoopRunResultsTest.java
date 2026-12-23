@@ -36,18 +36,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Le {@code run.sh} d'un run {@code apachehadoop} / {@code apachemapreduce} publie ses résultats : la dernière ligne
- * est {@code GRAAL_RUN_RESULTS {json}} (code de sortie, durée, chaque job MapReduce avec son état et des compteurs
- * choisis), lue par {@link RunResults#parse} comme le fera {@code RunEventWatcher}. Le script rendu est EXÉCUTÉ par
- * bash ; {@code hadoop} est une fonction qui rejoue un journal de Hadoop 3.4.3 en mode local (deux jobs, comme
- * l'exemple {@code grep}), avec des lignes piégées : rien de ce qui n'est pas un compteur de la liste ne passe, et
- * les compteurs d'une TÂCHE (« Final Counters for attempt_… », imprimés par le LocalJobRunner) ne sont pas ceux du job.
+ * The {@code run.sh} of an {@code apachehadoop} / {@code apachemapreduce} run publishes its results: the last line
+ * is {@code GRAAL_RUN_RESULTS {json}} (exit code, duration, each MapReduce job with its state and selected
+ * counters), read by {@link RunResults#parse} as {@code RunEventWatcher} will. The rendered script is EXECUTED by
+ * bash; {@code hadoop} is a function that replays a Hadoop 3.4.3 log in local mode (two jobs, like the
+ * {@code grep} example), with trap lines: nothing that is not a counter from the list gets through, and the
+ * counters of a TASK ("Final Counters for attempt_…", printed by the LocalJobRunner) are not those of the job.
  */
 class HadoopRunResultsTest {
 
     private static final Path BASH = Path.of("/bin/bash");
 
-    /** Un extrait du journal de {@code hadoop jar … grep} (Hadoop 3.4.3, LocalJobRunner), deux jobs, le second en échec. */
+    /** An excerpt of the log of {@code hadoop jar … grep} (Hadoop 3.4.3, LocalJobRunner), two jobs, the second failing. */
     private static final String JOURNAL = """
             2026-10-19 10:00:01,000 INFO mapreduce.Job: Running job: job_local1234567890_0001
             2026-10-19 10:00:05,000 INFO mapred.Task: Final Counters for attempt_local1234567890_0001_m_000000_0: Counters: 23
@@ -72,7 +72,7 @@ class HadoopRunResultsTest {
             \t\tGRAAL_INJECT"},"pwned":{"x=1
             \t\tCPU time spent (ms)=0012
             \t\tTotal committed heap usage (bytes)=1073741824
-            GRAAL_RUN_RESULTS {"faux":"le programme peut écrire cette ligne, la dernière l'emporte"}
+            GRAAL_RUN_RESULTS {"faux":"the program can write this line, the last one wins"}
             2026-10-19 10:00:10,000 INFO mapreduce.Job: Running job: job_local1234567890_0002
             2026-10-19 10:00:12,000 INFO mapreduce.Job: Job job_local1234567890_0002 failed with state FAILED due to: NA
             2026-10-19 10:00:12,100 INFO mapreduce.Job: Counters: 2
@@ -84,7 +84,7 @@ class HadoopRunResultsTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"apachemapreduce", "apachehadoop"})
-    @DisplayName("dernière ligne GRAAL_RUN_RESULTS : code de sortie, durée, jobs, compteurs de la liste seulement")
+    @DisplayName("last GRAAL_RUN_RESULTS line: exit code, duration, jobs, counters from the list only")
     void runScriptPublishesItsResults(String type, @TempDir Path dir) throws Exception {
         assumeTrue(Files.isExecutable(BASH), "bash absent");
         JvmOptions options = (JvmOptions) TemplateModels.options(type);
@@ -97,7 +97,7 @@ class HadoopRunResultsTest {
         String runSh = ((Map<String, Map<String, String>>) new Yaml(new SafeConstructor(new LoaderOptions())).load(rendered))
                 .get("data").get("run.sh");
 
-        // /workspace et /tmp/ redirigés dans le dossier du test ; `hadoop` rejoue le journal et sort en 3.
+        // /workspace and /tmp/ redirected into the test folder; `hadoop` replays the log and exits with 3.
         String sandboxed = Pattern.compile("/workspace|/tmp/").matcher(runSh).replaceAll(m -> Matcher.quoteReplacement(
                 m.group().equals("/workspace") ? dir.resolve("workspace").toString() : dir.resolve("tmp") + "/"));
         Files.createDirectories(dir.resolve("workspace"));
@@ -115,8 +115,8 @@ class HadoopRunResultsTest {
         String out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertThat(process.waitFor(60, TimeUnit.SECONDS)).isTrue();
 
-        assertThat(process.exitValue()).as("le code de sortie de hadoop est celui du run (%s)", out).isEqualTo(3);
-        assertThat(out).as("le journal de hadoop est recopié tel quel").contains("Map input records=210240")
+        assertThat(process.exitValue()).as("hadoop's exit code is the run's (%s)", out).isEqualTo(3);
+        assertThat(out).as("hadoop's log is copied as is").contains("Map input records=210240")
                 .contains("GRAAL_INJECT\"},\"pwned\":{\"x=1");
         List<String> lines = new ArrayList<>(out.lines().toList());
         assertThat(lines.getLast()).startsWith(RunResults.MARKER);

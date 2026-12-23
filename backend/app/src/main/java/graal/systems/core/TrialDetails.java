@@ -21,13 +21,14 @@ public class TrialDetails extends Details {
     private Instant expire;
     private MonetaryAmount amount;
     /**
-     * Un essai SANS fin ni plafond (2026-11-06) : ni {@link #expire}, ni {@link #amount}, toujours valide. Posé et
-     * retiré par l'administrateur de la PLATEFORME seul ({@code PaymentMethodManager}) ; {@code null} quand l'essai
-     * est borné, pour que la ligne sérialisée d'un essai ordinaire reste octet pour octet celle d'avant.
+     * A trial WITHOUT end or ceiling (2026-11-06): neither {@link #expire} nor {@link #amount}, always valid. Set
+     * and
+     * removed by the PLATFORM administrator only ({@code PaymentMethodManager}); {@code null} when the trial
+     * is bounded, so that the serialized row of an ordinary trial stays byte for byte what it was before.
      */
     private Boolean unlimited;
 
-    /** Vrai pour un essai sans fin ni plafond (pas un accesseur de bean : Jackson ne le sérialise pas). */
+    /** True for a trial without end or ceiling (not a bean accessor: Jackson does not serialize it). */
     public boolean withoutLimit() {
         return Boolean.TRUE.equals(this.unlimited);
     }

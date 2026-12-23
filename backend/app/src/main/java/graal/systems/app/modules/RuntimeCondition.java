@@ -16,31 +16,31 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Une condition sur une propriété <strong>décidée au démarrage</strong> (chantier natif, ADR 0107, lot 5), à la place
- * de {@code @ConditionalOnProperty} hors des {@code *Module} : le bean (ou la configuration, et tout ce qu'elle
- * déclare) reste dans le graphe que l'AOT de Spring grave au build, et {@code graal.systems.app.disabled.RuntimeFlagGate}
- * retire sa définition au démarrage si la condition est fausse — avant toute instanciation, avec le même résultat que
- * l'ancienne condition.
+ * A condition on a property <strong>decided at startup</strong> (native workstream, ADR 0107, lot 5), in place
+ * of {@code @ConditionalOnProperty} outside the {@code *Module}: the bean (or the configuration, and everything
+ * it declares) stays in the graph that Spring AOT engraves at build, and
+ * {@code graal.systems.app.disabled.RuntimeFlagGate} removes its definition at startup if the condition is false
+ * — before any instantiation, with the same result as the old condition.
  *
- * <p>Même règle que {@code @ConditionalOnProperty(name, havingValue, matchIfMissing)} (comparaison sans casse). Avec
- * {@link #nonBlank()}, la condition est « propriété présente, non vide, et pas la sentinelle {@code <no value>}
- * d'Infisical » — ce qu'aucune condition sur propriété de Spring ne sait dire (une variable d'environnement PRÉSENTE
- * et vide gagne sur le défaut).</p>
+ * <p>Same rule as {@code @ConditionalOnProperty(name, havingValue, matchIfMissing)} (case-insensitive
+ * comparison). With {@link #nonBlank()}, the condition is "property present, non-empty, and not Infisical's
+ * {@code <no value>} sentinel" — which no Spring property condition can express (an environment variable that is
+ * PRESENT and empty beats the default).</p>
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.TYPE, ElementType.METHOD})
 public @interface RuntimeCondition {
 
-    /** La propriété lue. */
+    /** The property read. */
     String name();
 
-    /** La valeur attendue (sans casse). Ignorée avec {@link #nonBlank()}. */
+    /** The expected value (case-insensitive). Ignored with {@link #nonBlank()}. */
     String havingValue() default "true";
 
-    /** Vrai si la propriété est absente. */
+    /** True if the property is absent. */
     boolean matchIfMissing() default false;
 
-    /** La condition est « présente et non vide », quelle que soit la valeur. */
+    /** The condition is "present and non-empty", whatever the value. */
     boolean nonBlank() default false;
 }

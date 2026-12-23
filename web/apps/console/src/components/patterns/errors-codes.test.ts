@@ -4,25 +4,25 @@ import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import { classifyError, problemDescription } from './errors';
 
-// Un `t` témoin : rend la clé demandée, pour vérifier QUEL texte la console choisit.
+// A control `t`: returns the requested key, to check WHICH text the console chooses.
 const t = ((key: string) => key) as unknown as TFunction;
 
-describe('problemDescription — codes du contrat traduits', () => {
-  it('SECRET_MANAGED et SECRET_INVALID : le texte traduit, jamais le message anglais du contrat', () => {
+describe('problemDescription: translated contract codes', () => {
+  it('SECRET_MANAGED and SECRET_INVALID: the translated text, never the English message of the contract', () => {
     for (const code of ['SECRET_MANAGED', 'SECRET_INVALID']) {
       const error = new ApiError(400, { code, message: 'Secret x is managed by the platform' });
       expect(problemDescription(t, classifyError(error), error)).toBe(`patterns.codes.${code}`);
     }
   });
 
-  it('INFRASTRUCTURE_NOT_TRUSTED et INFRASTRUCTURE_WORKLOAD_UNSUPPORTED (078272fc) : le texte traduit', () => {
+  it('INFRASTRUCTURE_NOT_TRUSTED and INFRASTRUCTURE_WORKLOAD_UNSUPPORTED (078272fc): the translated text', () => {
     for (const code of ['INFRASTRUCTURE_NOT_TRUSTED', 'INFRASTRUCTURE_WORKLOAD_UNSUPPORTED']) {
       const error = new ApiError(400, { code, message: 'Infrastructure inf_1 is not trusted' });
       expect(problemDescription(t, classifyError(error), error)).toBe(`patterns.codes.${code}`);
     }
   });
 
-  it('ADR 0095 : les refus du coffre externe (502, 409) ont leur texte traduit', () => {
+  it('ADR 0095: the external vault refusals (502, 409) have their translated text', () => {
     for (const [status, code] of [
       [502, 'SECRET_STORE_UNAVAILABLE'],
       [502, 'SECRET_STORE_DENIED'],
@@ -34,8 +34,8 @@ describe('problemDescription — codes du contrat traduits', () => {
     }
   });
 
-  it('un autre 400 garde la raison du contrat', () => {
-    const error = new ApiError(400, { code: 'JOB_INVALID', reason: 'cron invalide' });
-    expect(problemDescription(t, classifyError(error), error)).toBe('cron invalide');
+  it('another 400 keeps the reason from the contract', () => {
+    const error = new ApiError(400, { code: 'JOB_INVALID', reason: 'cron invalid' });
+    expect(problemDescription(t, classifyError(error), error)).toBe('cron invalid');
   });
 });

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Magasins GÉRÉS non SQL (ADR 0120, 2026-11-14) : Neo4j, Qdrant, Milvus, OpenSearch — liste, création, détail,
- * mise à l'échelle, et la politique des moteurs (administrateur de la plateforme). Branché dans `fr.ts` sous
- * `datastores` ; `datastores.en.ts` porte exactement les mêmes clés.
+ * MANAGED non-SQL data stores (ADR 0120, 2026-11-14): Neo4j, Qdrant, Milvus, OpenSearch: list, creation, detail,
+ * scaling, and the engine policy (platform administrator). Plugged into `fr.ts` under
+ * `datastores`; `datastores.en.ts` carries exactly the same keys.
  */
 export const datastoresFr = {
   title: 'Stockage',

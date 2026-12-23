@@ -18,15 +18,15 @@ data:
     if [ -f /workspace/secrets/unseal.properties ]; then
       COUNT=0
       while IFS= read -r LINE || [ -n "$LINE" ]; do
-        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
-        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        # A line without an equals sign (continuation of a value with a line break) is not an entry: without this
+        # guardrail, it became the variable NAME=NAME (the whole line served as name AND value).
         case "$LINE" in *=*) ;; *) continue ;; esac
         NAME=${LINE%%=*}
         case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
         export "$NAME=${LINE#*=}"
         COUNT=$((COUNT + 1))
       done < /workspace/secrets/unseal.properties
-      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+      echo "$COUNT job secret(s) exposed as environment variables"
     fi
     if [ -d /var/run/graal-connection-tokens ]; then
       for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
@@ -52,7 +52,7 @@ data:
     if [ -s /workspace/secrets/catalog/spark.conf ]; then
       sed -e 's/\\/\\\\/g' /workspace/secrets/catalog/spark.conf >> "$GRAAL_SPARK_PROPERTIES"
       GRAAL_ICEBERG_NS=$(sed -n -e 's/^spark[.]sql[.]catalog[.]graal[.]default-namespace=//p' /workspace/secrets/catalog/spark.conf)
-      echo "Catalogue Iceberg graal du locataire (namespace $GRAAL_ICEBERG_NS) : les tables se lisent par leur nom"
+      echo "Tenant's graal Iceberg catalog (namespace $GRAAL_ICEBERG_NS): tables are read by their name"
     else
       mkdir -p /tmp/graal-iceberg
       GRAAL_ICEBERG_NS=default
@@ -60,7 +60,7 @@ data:
         spark.sql.catalog.graal=org.apache.iceberg.spark.SparkCatalog spark.sql.defaultCatalog=graal \
         spark.sql.catalog.graal.type=hadoop spark.sql.catalog.graal.warehouse=/tmp/graal-iceberg/warehouse \
         >> "$GRAAL_SPARK_PROPERTIES"
-      echo "Aucun jeton de catalogue pour ce run : catalogue Iceberg éphémère /tmp/graal-iceberg/warehouse (rien ne survit au run)"
+      echo "No catalog token for this run: ephemeral Iceberg catalog /tmp/graal-iceberg/warehouse (nothing survives the run)"
     fi
     export GRAAL_ICEBERG_NS
     GRAAL_LINEAGE_EVENTS=/tmp/graal-lineage/events.jsonl
@@ -76,7 +76,7 @@ data:
         spark.openlineage.facets.spark_unknown.disabled=true \
         >> "$GRAAL_SPARK_PROPERTIES"
       LINEAGE=(--conf spark.extraListeners=io.openlineage.spark.agent.OpenLineageSparkListener)
-      echo "Lignage OpenLineage : événements écrits dans $GRAAL_LINEAGE_EVENTS, réimprimés en fin de run"
+      echo "OpenLineage lineage: events written to $GRAAL_LINEAGE_EVENTS, reprinted at the end of the run"
     fi
     if [ "$GRAAL_ICEBERG_NS" = default ]; then
       printf 'CREATE NAMESPACE IF NOT EXISTS graal.default;\n' > /tmp/graal-hive/run.sql
@@ -85,7 +85,7 @@ data:
     fi
     printf 'USE graal.%s;\n' "$GRAAL_ICEBERG_NS" >> /tmp/graal-hive/run.sql
     cat /tmp/graal-hive/query.sql >> /tmp/graal-hive/run.sql
-    printf 'Hive : conf ignorée (sans objet dans un seul pod) : %s\n' 'spark.master'
+    printf 'Hive: conf ignored (not applicable in a single pod): %s\n' 'spark.master'
     echo "Running (spark-sql local[2], driver 4915m)..."
     /opt/spark/bin/spark-sql \
       --master local[2] \
@@ -98,7 +98,7 @@ data:
       --conf spark.ui.enabled=false \
       --conf spark.eventLog.enabled=false \
       --conf spark.app.id='run-id' \
-      --conf spark.app.name='Job de test (run-id)' \
+      --conf spark.app.name='Test job (run-id)' \
       --conf 'spark.sql.shuffle.partitions=4' \
       "${CATALOG[@]}" \
       "${LINEAGE[@]}" \
@@ -119,7 +119,7 @@ data:
             *'"inputs":[{'*|*'"outputs":[{'*) printf 'GRAAL_OPENLINEAGE %s\n' "$event"; printed=$((printed + 1)) ;;
           esac
         done < "$GRAAL_LINEAGE_EVENTS"
-        echo "Lignage OpenLineage : $printed événement(s) réimprimé(s)"
+        echo "OpenLineage lineage: $printed event(s) reprinted"
       )
     fi
     echo "Exit with status $EXIT_CODE"

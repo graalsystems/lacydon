@@ -11,6 +11,6 @@ package graal.systems.billing;
 
 import java.math.BigDecimal;
 
-/** Un fichier {@code pain.008.001.08} produit : son identifiant de message, ses transactions, son total. */
+/** A {@code pain.008.001.08} file that was produced: its message id, its transactions, its total. */
 public record SepaDirectDebitBatch(String messageId, int transactions, BigDecimal total, byte[] xml) {
 }

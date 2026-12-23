@@ -10,9 +10,9 @@ package graal.systems.system;
  */
 
 /**
- * Ce qu'une série de métriques agrège (ADR 0053) : les pods d'un run, de tous les runs d'un job, de
- * tout un projet (runs, espaces et endpoints rattachés), de tout le locataire, d'un espace de travail
- * ou d'un endpoint. Toujours DANS un locataire : le locataire est un paramètre à part.
+ * What a metric series aggregates (ADR 0053): the pods of a run, of all the runs of a job, of
+ * a whole project (runs, attached workspaces and endpoints), of the whole tenant, of a workspace
+ * or of an endpoint. Always INSIDE a tenant: the tenant is a separate parameter.
  */
 public record MetricScope(Kind kind, String id) {
 

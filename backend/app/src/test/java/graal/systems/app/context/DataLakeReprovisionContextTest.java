@@ -34,13 +34,13 @@ import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le lac de données d'un locataire EXISTANT (prod, 2026-10-30 : {@code /data} et la sortie fichier d'un job SQL
- * rendaient {@code TENANT_CONFIGURATION_ERROR} sur tout locataire, aucun adaptateur ne créait le lac). Bout en bout
- * dans l'application entière, adaptateur Ceph réel, RGW simulé ({@link FakeTenantRgw} : administration en mémoire,
- * S3 sur un vrai port HTTP que le SDK AWS de graal-api appelle) : avant, {@code POST /data} est refusé ; après
- * {@code POST /tenants/{id}/storage}, le fichier part dans {@code <id>-datalake} avec les clés scellées puis relues
- * par le registre ; un second reprovisionnement ne touche ni utilisateur, ni clé, ni bucket.
- * Non vérifié contre un vrai RGW.
+ * The data lake of an EXISTING tenant (prod, 2026-10-30: {@code /data} and the file output of a SQL job
+ * returned {@code TENANT_CONFIGURATION_ERROR} on every tenant, no adapter created the lake). End to end
+ * in the whole application, real Ceph adapter, simulated RGW ({@link FakeTenantRgw}: administration in memory,
+ * S3 on a real HTTP port that graal-api's AWS SDK calls): before, {@code POST /data} is refused; after
+ * {@code POST /tenants/{id}/storage}, the file goes into {@code <id>-datalake} with the keys sealed then reread
+ * by the registry; a second reprovisioning touches neither user, nor key, nor bucket.
+ * Not verified against a real RGW.
  */
 class DataLakeReprovisionContextTest extends FullContextTest {
 
@@ -60,8 +60,8 @@ class DataLakeReprovisionContextTest extends FullContextTest {
     void seed() {
         FullContext.seedTwoTenants();
         this.previousMetadata = FullContext.queryString("select metadata::text from s_tenant.tenant where id = '" + FullContext.TENANT_A + "'");
-        // Un test précédent du même contexte peut avoir écrit sur A des défauts VIDES (endpoint « ») : ils
-        // l'emporteraient sur ceux posés ici, et le SDK partirait vers AWS (mesuré dans la suite complète).
+        // An earlier test of the same context may have written EMPTY defaults on A (endpoint ""): they
+        // would take precedence over those set here, and the SDK would go to AWS (measured in the full suite).
         FullContext.sql("update s_tenant.tenant set metadata = '{}' where id = '" + FullContext.TENANT_A + "'");
         invalidate();
         this.previousAdmins = this.context.getBean(CephTenantPlatformAdapter.class).setRgwAdmins(endpoint -> this.rgw.admin());
@@ -86,7 +86,7 @@ class DataLakeReprovisionContextTest extends FullContextTest {
         ReflectionTestUtils.setField(tenantManager(), "s3AdminType", this.previousAdminType);
         this.context.getBean(PlatformDefaultConfig.class).setMetadatas(this.previousDefaults);
         this.context.getBean(CephTenantPlatformAdapter.class).setRgwAdmins(this.previousAdmins);
-        // Le locataire A est partagé par les autres tests du contexte : il repart SANS stockage.
+        // Tenant A is shared by the other tests of the context: it is left WITHOUT storage.
         FullContext.sql("update s_tenant.tenant set metadata = '" + this.previousMetadata.replace("'", "''")
                 + "' where id = '" + FullContext.TENANT_A + "'");
         invalidate();
@@ -108,7 +108,7 @@ class DataLakeReprovisionContextTest extends FullContextTest {
 
     private EntityExchangeResult<String> upload(String content) {
         MultipartBodyBuilder body = new MultipartBodyBuilder();
-        body.part("file", content.getBytes(StandardCharsets.UTF_8)).filename("mesures.csv").contentType(MediaType.TEXT_PLAIN);
+        body.part("file", content.getBytes(StandardCharsets.UTF_8)).filename("measurements.csv").contentType(MediaType.TEXT_PLAIN);
         return this.client.post().uri("/api/v1/data?path=curated/")
                 .header("X-Tenant", FullContext.TENANT_A)
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
@@ -118,9 +118,9 @@ class DataLakeReprovisionContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("POST /data refusé, puis reprovisionnement : le lac existe et le dépôt y arrive ; un second appel ne touche rien")
+    @DisplayName("POST /data refused, then reprovisioning: the lake exists and the upload reaches it; a second call touches nothing")
     void uploadWorksAfterReprovision() {
-        EntityExchangeResult<String> before = upload("region,jours\nidf,3\n");
+        EntityExchangeResult<String> before = upload("region,days\nidf,3\n");
         assertThat(before.getStatus().value()).as(before.getResponseBody()).isEqualTo(400);
         assertThat(before.getResponseBody()).contains("TENANT_CONFIGURATION_ERROR");
 
@@ -128,26 +128,26 @@ class DataLakeReprovisionContextTest extends FullContextTest {
         assertThat(first.getStatus().value()).as(first.getResponseBody()).isEqualTo(200);
         String bucket = FullContext.TENANT_A + "-datalake";
         assertThat(this.rgw.buckets).containsEntry(bucket, FullContext.TENANT_A);
-        assertThat(first.getResponseBody()).as("le locataire rendu ne montre aucun secret")
+        assertThat(first.getResponseBody()).as("the returned tenant shows no secret")
                 .doesNotContain(this.rgw.users.get(FullContext.TENANT_A).secret());
-        // Les clés du lac sont SCELLÉES en base (ADR 0015), le nom du bucket en clair.
+        // The lake keys are SEALED in the database (ADR 0015), the bucket name in plain text.
         String stored = FullContext.queryString("select metadata::text from s_tenant.tenant where id = '" + FullContext.TENANT_A + "'");
         assertThat(stored).contains("datalake-blob-storage-bucket").contains(bucket).contains("datalake-blob-storage-access-secret")
                 .doesNotContain(this.rgw.users.get(FullContext.TENANT_A).secret());
 
-        EntityExchangeResult<String> uploaded = upload("region,jours\nidf,3\n");
+        EntityExchangeResult<String> uploaded = upload("region,days\nidf,3\n");
         assertThat(uploaded.getStatus().value()).as(uploaded.getResponseBody()).isEqualTo(201);
-        assertThat(this.rgw.objects).containsKey(bucket + "/curated/mesures.csv");
-        assertThat(new String(this.rgw.objects.get(bucket + "/curated/mesures.csv"), StandardCharsets.UTF_8))
-                .isEqualTo("region,jours\nidf,3\n");
+        assertThat(this.rgw.objects).containsKey(bucket + "/curated/measurements.csv");
+        assertThat(new String(this.rgw.objects.get(bucket + "/curated/measurements.csv"), StandardCharsets.UTF_8))
+                .isEqualTo("region,days\nidf,3\n");
 
         List<String> adminCalls = List.copyOf(this.rgw.adminCalls);
         Map<String, FakeTenantRgw.Key> users = Map.copyOf(this.rgw.users);
         EntityExchangeResult<String> second = reprovision();
         assertThat(second.getStatus().value()).as(second.getResponseBody()).isEqualTo(200);
-        assertThat(this.rgw.adminCalls).as("aucune administration RGW au second appel").isEqualTo(adminCalls);
-        assertThat(this.rgw.users).as("aucune clé changée").isEqualTo(users);
-        assertThat(this.rgw.generatedKeys).as("une seule clé générée en tout").hasValue(1);
-        assertThat(this.rgw.objects).as("les données restent").containsKey(bucket + "/curated/mesures.csv");
+        assertThat(this.rgw.adminCalls).as("no RGW administration on the second call").isEqualTo(adminCalls);
+        assertThat(this.rgw.users).as("no key changed").isEqualTo(users);
+        assertThat(this.rgw.generatedKeys).as("a single key generated in all").hasValue(1);
+        assertThat(this.rgw.objects).as("the data remains").containsKey(bucket + "/curated/measurements.csv");
     }
 }

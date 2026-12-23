@@ -14,27 +14,28 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 /**
- * Module <strong>catalog</strong> — catalogue de donnees : couches, bases, tables, champs.
+ * <strong>catalog</strong> module — data catalog: layers, databases, tables, fields.
  *
- * <p>Etape 2 de l'ordre anti-casse du plan : les configurations ne sont plus decouvertes par
- * auto-configuration, elles sont <strong>importees explicitement</strong>, une par une. La liste
- * ci-dessous EST le tableau des drapeaux : une ligne = une configuration = une propriete
- * {@code graal.<service>.<module>.enabled}. Mettre la propriete a {@code false} retire la
- * configuration du contexte. Le contrat reste stable : une route dont l'adaptateur est absent
- * repond <strong>501 {@code feature_disabled}</strong>, jamais 404 — voir
- * {@code graal.systems.app.disabled}. Exception depuis le 2026-11-04 (ADR 0107) : une
- * classe interne sous {@link RuntimeFlag} garde sa configuration dans le contexte, et c'est
- * {@code RuntimeFlagGate} qui neutralise au demarrage ce qu'elle sert (routes, filtres web, ports) — meme 501.</p>
+ * <p>Step 2 of the anti-breakage order of the plan: configurations are no longer discovered by
+ * auto-configuration, they are <strong>imported explicitly</strong>, one by one. The list
+ * below IS the flag table: one line = one configuration = one
+ * {@code graal.<service>.<module>.enabled} property. Setting the property to {@code false} removes the
+ * configuration from the context. The contract stays stable: a route whose adapter is absent
+ * answers <strong>501 {@code feature_disabled}</strong>, never 404 — see
+ * {@code graal.systems.app.disabled}. Exception since 2026-11-04 (ADR 0107): an
+ * inner class under {@link RuntimeFlag} keeps its configuration in the context, and it is
+ * {@code RuntimeFlagGate} that neutralizes at startup what it serves (routes, web filters, ports) — same
+ * 501.</p>
  *
- * <p>Inventaire de reference : {@code backend/FLAGS.md}. Ce module en porte 4 : 3 sous
- * drapeau, et 1 importee sans drapeau — l'{@code ApiConfiguration} de meta.</p>
+ * <p>Reference inventory: {@code backend/FLAGS.md}. This module carries 4: 3 under a
+ * flag, and 1 imported without a flag — meta's {@code ApiConfiguration}.</p>
  *
- * <p><strong>Pourquoi certaines configurations n'ont pas de drapeau</strong> (C7, 2026-09-28) : elles
- * ne definissent AUCUN bean (au plus un {@code @PostConstruct} qui enregistre BouncyCastle). Leur
- * drapeau a {@code false} ne coupait rien et aucune operation ne pouvait repondre 501 : c'etait
- * un interrupteur qui ment. {@code FeatureFlagsContractTest#everyFlagCutsSomething} refuse
- * desormais un drapeau dont la configuration est vide. Elles restent importees : leur module
- * porte les ports et les modeles dont les autres ont besoin.</p>
+ * <p><strong>Why some configurations have no flag</strong> (C7, 2026-09-28): they
+ * define NO bean (at most a {@code @PostConstruct} that registers BouncyCastle). Their
+ * flag set to {@code false} switched nothing off and no operation could answer 501: it was
+ * a switch that lies. {@code FeatureFlagsContractTest#everyFlagCutsSomething} now
+ * refuses a flag whose configuration is empty. They remain imported: their module
+ * carries the ports and models that the others need.</p>
  */
 @Configuration(proxyBeanMethods = false)
 @Import({
@@ -45,21 +46,21 @@ import org.springframework.context.annotation.Import;
 })
 public class CatalogModule {
 
-    /** meta/domain — graal.systems.meta.domain.DomainConfiguration — drapeau graal.meta.domain.enabled */
+    /** meta/domain — graal.systems.meta.domain.DomainConfiguration — flag graal.meta.domain.enabled */
     @Configuration(proxyBeanMethods = false)
     @RuntimeFlag("graal.meta.domain.enabled")
     @Import(graal.systems.meta.domain.DomainConfiguration.class)
     public static class MetaDomain {
     }
 
-    /** meta/extensions/jdbc-meta-storage — graal.systems.meta.jdbc.MetaStorageConfig — drapeau graal.meta.jdbc-meta-storage.enabled */
+    /** meta/extensions/jdbc-meta-storage — graal.systems.meta.jdbc.MetaStorageConfig — flag graal.meta.jdbc-meta-storage.enabled */
     @Configuration(proxyBeanMethods = false)
     @RuntimeFlag("graal.meta.jdbc-meta-storage.enabled")
     @Import(graal.systems.meta.jdbc.MetaStorageConfig.class)
     public static class MetaExtensionsJdbcMetaStorage {
     }
 
-    /** meta/extensions/rest-api — graal.systems.meta.api.RestApiConfig — drapeau graal.meta.rest-api.enabled */
+    /** meta/extensions/rest-api — graal.systems.meta.api.RestApiConfig — flag graal.meta.rest-api.enabled */
     @Configuration(proxyBeanMethods = false)
     @RuntimeFlag("graal.meta.rest-api.enabled")
     @Import(graal.systems.meta.api.RestApiConfig.class)

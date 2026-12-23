@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Faux Confluence Cloud (REST v2 + v1) sur `httpx.MockTransport`."""
+"""Fake Confluence Cloud (REST v2 + v1) on `httpx.MockTransport`."""
 
 from __future__ import annotations
 
@@ -230,7 +230,7 @@ class FakeConfluence:
             }
             for kind, pid in self.space_read[key]
         ]
-        entries.append(  # un droit d'écriture ne doit jamais être lu comme un droit de lecture
+        entries.append(  # a write permission must never be read as a read permission
             {
                 "id": "noise",
                 "principal": {"type": "user", "id": "u-writer-only"},
@@ -268,7 +268,7 @@ class FakeConfluence:
         }
 
     def users_view(self, account_id: str) -> dict[str, Any]:
-        # La liste de restrictions ne porte pas l'email : il faut chercher le compte.
+        # The list of restrictions does not carry the email: the account has to be looked up.
         return {"type": "known", "accountId": account_id, "displayName": account_id}
 
     def _h_content_list(self, m: Any, params: dict[str, str]) -> tuple[int, Any]:
@@ -315,7 +315,7 @@ class FakeConfluence:
                 {
                     "accountId": a,
                     "displayName": a,
-                    # L'email d'un membre n'est pas dans cette liste : il faut chercher le compte.
+                    # The email of a member is not in this list: the account has to be looked up.
                 }
                 for a in chunk
             ],

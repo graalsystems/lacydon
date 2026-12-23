@@ -44,10 +44,10 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * La garde des transitions d'{@code EventManager.createEvent} (ADR 0085, lot E1) : un run FINI ne se
- * réécrit pas — pour TOUS les runs (watcher Kubernetes, SQL, device edge, workflow). Le pendant : la
- * séquence du {@code RunEventWatcher} ({@code prestop} puis {@code complete}, au MÊME statut terminal)
- * passe toujours, le second événement porte l'usage, les résultats et les notifications.
+ * The transition guard of {@code EventManager.createEvent} (ADR 0085, lot E1): a FINISHED run is not
+ * rewritten — for ALL runs (Kubernetes watcher, SQL, edge device, workflow). The counterpart: the
+ * {@code RunEventWatcher} sequence ({@code prestop} then {@code complete}, at the SAME terminal status)
+ * still passes, the second event carries usage, results and notifications.
  */
 class RunTerminalGuardTest {
 
@@ -63,11 +63,11 @@ class RunTerminalGuardTest {
     graal.systems.system.port.TriggerManagerInputPort triggers;
     Tenant tenant;
     Job job;
-    /** Ce que la base tient du run (statut, fini ou non), comme l'UPDATE conditionnel de transitionRun. */
+    /** What the database holds of the run (status, finished or not), like the conditional UPDATE of transitionRun. */
     String stored;
     boolean finished;
     final java.util.List<Boolean> transitions = new java.util.ArrayList<>();
-    /** Les résultats de chaque écriture du run (transitionRun) : le statut et eux partent ensemble. */
+    /** The results of each write of the run (transitionRun): the status and they go together. */
     final java.util.List<Object> storedResults = new java.util.ArrayList<>();
 
     @BeforeEach
@@ -95,7 +95,7 @@ class RunTerminalGuardTest {
         this.tenant.setId("tenant-a");
         this.job = new Job();
         this.job.setId("job-1");
-        this.job.setProjectId("projet-1");
+        this.job.setProjectId("project-1");
         BashOptions options = new BashOptions();
         options.setInstanceType("small");
         this.job.setOptions(options);
@@ -105,7 +105,8 @@ class RunTerminalGuardTest {
         this.triggers = Mockito.mock(graal.systems.system.port.TriggerManagerInputPort.class);
         Mockito.when(this.triggers.onRunFinished(any(), any(), any(), any(), any(), Mockito.anyInt())).thenReturn(Mono.empty());
         this.manager.setTriggerManagerInputPort(this.triggers);
-        // L'UPDATE … WHERE finished_at IS NULL AND (statut non terminal OU même statut) de R2dbcJobRepositoryAdapterImpl.
+        // The UPDATE … WHERE finished_at IS NULL AND (non-terminal status OR same status)
+        // of R2dbcJobRepositoryAdapterImpl.
         Mockito.when(this.jobs.transitionRun(any(), any(), any(), Mockito.anyBoolean())).thenAnswer(call -> {
             JobRun run = call.getArgument(2);
             boolean finishing = call.getArgument(3);
@@ -128,7 +129,7 @@ class RunTerminalGuardTest {
         run.setInfrastructureId("infra-1");
         run.setStatus(status);
         run.setCreated(NOW.minusSeconds(120));
-        // Démarré (événement started) : sans démarrage connu, la fin ne facture rien (2026-10-26).
+        // Started (started event): without a known start, the end bills nothing (2026-10-26).
         run.setStartedAt(NOW.minusSeconds(60));
         this.stored = status;
         this.finished = graal.systems.system.RunStatuses.isTerminal(status);
@@ -145,7 +146,7 @@ class RunTerminalGuardTest {
         event.setAt(NOW);
         Metadata metadata = new Metadata();
         metadata.set("job_id", "job-1");
-        metadata.set("project_id", "projet-1");
+        metadata.set("project_id", "project-1");
         metadata.set("status", status);
         event.setMetadata(metadata);
         return event;
@@ -155,29 +156,29 @@ class RunTerminalGuardTest {
         return SystemAuthentications.runAsSystem(this.manager.createEventForObjectTypeAndId(this.tenant, event), "tenant-a", null).block();
     }
 
-    @ParameterizedTest(name = "{0} → {1} : réécrit = {2}")
+    @ParameterizedTest(name = "{0} → {1}: rewritten = {2}")
     @CsvSource({"complete,running,true", "failed,complete,true", "killed,running,true", "killed,failed,true",
             "complete,complete,false", "Failed,failed,false", "running,complete,false", "pending,running,false", "unknown,failed,false"})
-    @DisplayName("rewritesTerminal : seul un statut terminal qui CHANGERAIT est refusé")
+    @DisplayName("rewritesTerminal: only a terminal status that WOULD CHANGE is refused")
     void table(String current, String next, boolean rewrites) {
         assertThat(EventManager.rewritesTerminal(current, next)).isEqualTo(rewrites);
     }
 
     @Test
-    @DisplayName("un run killed qui reçoit « running » (device qui rejoue) reste killed : ni écriture, ni notification")
+    @DisplayName("a killed run that receives 'running' (a device replaying) stays killed: no write, no notification")
     void aKilledRunIsNotResurrected() {
         JobRun run = run("killed");
 
         Event created = send(event("started", "running"));
 
-        assertThat(created).as("l'événement reste dans la frise").isNotNull();
+        assertThat(created).as("the event stays in the timeline").isNotNull();
         assertThat(run.getStatus()).isEqualTo("killed");
         Mockito.verify(this.jobs, Mockito.never()).transitionRun(any(), any(), any(), Mockito.anyBoolean());
         Mockito.verify(this.notifications, Mockito.never()).startedJobRun(any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("un run complete qui reçoit « failed » reste complete : pas d'usage ni de notification en double")
+    @DisplayName("a complete run that receives 'failed' stays complete: no duplicate usage or notification")
     void aCompleteRunStaysComplete() {
         run("complete");
         send(event("failed", "failed"));
@@ -187,7 +188,7 @@ class RunTerminalGuardTest {
     }
 
     @Test
-    @DisplayName("la séquence du RunEventWatcher passe : prestop (statut running depuis le 2026-11-26) PUIS complete → usage et notification")
+    @DisplayName("the RunEventWatcher sequence passes: prestop (running status since 2026-11-26) THEN complete → usage and notification")
     void theWatcherSequenceStillWorks() {
         JobRun run = run("running");
         send(event("prestop", "running"));
@@ -197,7 +198,7 @@ class RunTerminalGuardTest {
 
         ArgumentCaptor<Boolean> finishing = ArgumentCaptor.forClass(Boolean.class);
         Mockito.verify(this.jobs, Mockito.times(2)).transitionRun(eq(this.tenant), eq(this.job), any(), finishing.capture());
-        assertThat(finishing.getAllValues()).as("prestop ne finit pas le run, complete le finit").containsExactly(false, true);
+        assertThat(finishing.getAllValues()).as("prestop does not finish the run, complete finishes it").containsExactly(false, true);
         assertThat(this.transitions).containsExactly(true, true);
         Mockito.verify(this.usages).createUsages(eq(this.tenant), anyList());
         Mockito.verify(this.notifications).completeJobRun(any(), any(), any(), any());
@@ -206,28 +207,28 @@ class RunTerminalGuardTest {
     }
 
     @Test
-    @DisplayName("2026-11-26 : un événement qui ne FINIT pas le run (prestop d'une réplique d'avant, POST …/events) ne pose aucun statut terminal ; complete pose statut ET résultats dans la même écriture")
+    @DisplayName("2026-11-26: an event that does not FINISH the run (prestop from an older replica, POST …/events) sets no terminal status; complete sets status AND results in the same write")
     void onlyTheFinishingEventWritesATerminalStatus() {
         JobRun run = run("running");
         send(event("prestop", "complete"));
-        assertThat(this.stored).as("le prestop d'une réplique d'avant ne finit plus le run sans ses résultats").isEqualTo("running");
+        assertThat(this.stored).as("the prestop of an older replica no longer finishes the run without its results").isEqualTo("running");
         assertThat(run.getMetadata() == null ? null : run.getMetadata().any().get("results")).isNull();
         Event end = event("complete", "complete");
         end.getMetadata().set("results", java.util.Map.of("rows", 3));
         send(end);
         assertThat(this.stored).isEqualTo("complete");
-        assertThat(this.storedResults).as("écrits par la même transitionRun que le statut terminal").containsExactly(null, java.util.Map.of("rows", 3));
+        assertThat(this.storedResults).as("written by the same transitionRun as the terminal status").containsExactly(null, java.util.Map.of("rows", 3));
 
         assertThat(EventManager.statusOf("prestop", "failed", "prestart")).isEqualTo("running");
-        assertThat(EventManager.statusOf("prestop", "complete", "complete")).as("déjà fini : inchangé").isEqualTo("complete");
+        assertThat(EventManager.statusOf("prestop", "complete", "complete")).as("already finished: unchanged").isEqualTo("complete");
         assertThat(EventManager.statusOf("failed", "failed", "running")).isEqualTo("failed");
         assertThat(EventManager.statusOf("killed", "killed", "running")).isEqualTo("killed");
         assertThat(EventManager.statusOf("started", "running", "prestart")).isEqualTo("running");
-        assertThat(EventManager.statusOf("succeeded", "succeeded", "running")).as("type hors des fins : pas de statut terminal").isEqualTo("running");
+        assertThat(EventManager.statusOf("succeeded", "succeeded", "running")).as("type outside the end types: no terminal status").isEqualTo("running");
     }
 
     @Test
-    @DisplayName("revue sécurité : « complete » rejoué N fois (nouvel id, nouvel at) → résultats, usage, onSuccess et déclencheurs UNE fois")
+    @DisplayName("security review: 'complete' replayed N times (new id, new at) → results, usage, onSuccess and triggers ONCE")
     void aReplayedEndHasNoSecondEffect() {
         run("running");
         for (int i = 0; i < 3; i++) {
@@ -244,7 +245,7 @@ class RunTerminalGuardTest {
     }
 
     @Test
-    @DisplayName("job CONTINU (Deployment) qui redémarre : started/running à chaque démarrage, jamais bloqué par la garde")
+    @DisplayName("CONTINUOUS job (Deployment) that restarts: started/running at each startup, never blocked by the guard")
     void aContinuousRunRestartsFreely() {
         run("running").setContinuous(true);
         for (int i = 0; i < 3; i++) {
@@ -258,10 +259,10 @@ class RunTerminalGuardTest {
     }
 
     @Test
-    @DisplayName("deux répliques : celle dont l'UPDATE conditionnel n'écrit rien ne déclenche AUCUN effet")
+    @DisplayName("two replicas: the one whose conditional UPDATE writes nothing triggers NO effect")
     void theLosingReplicaDoesNothing() {
         run("running");
-        this.finished = true; // l'autre réplique vient de finir le run, au même statut
+        this.finished = true; // the other replica has just finished the run, with the same status
         this.stored = "complete";
         send(event("complete", "complete"));
         assertThat(this.transitions).containsExactly(false);
@@ -272,7 +273,7 @@ class RunTerminalGuardTest {
     }
 
     @Test
-    @DisplayName("SQL et kill : started puis complete (runner SQL) → effets une fois ; un run tué (PATCH) qui reçoit « killed » du device n'a pas d'effet de fin en double")
+    @DisplayName("SQL and kill: started then complete (SQL runner) → effects once; a killed run (PATCH) that receives 'killed' from the device has no duplicate end effect")
     void otherPathsKeepTheirBehaviour() {
         run("pending");
         send(event("started", "running"));
@@ -281,8 +282,8 @@ class RunTerminalGuardTest {
         Mockito.verify(this.notifications).startedJobRun(any(), any(), any(), any());
         Mockito.verify(this.notifications).completeJobRun(any(), any(), any(), any());
 
-        // Le PATCH killed écrit le statut sans passer par ici (finished_at reste nul) ; le « killed » du device
-        // finit le run une fois (aucune notification ni usage pour killed), le second ne fait rien.
+        // The killed PATCH writes the status without going through here (finished_at stays null); the device's "killed"
+        // finishes the run once (no notification or usage for killed), the second does nothing.
         run("killed");
         this.finished = false;
         this.transitions.clear();
@@ -292,7 +293,7 @@ class RunTerminalGuardTest {
     }
 
     @Test
-    @DisplayName("un run de DEVICE (sans infrastructure) : notification, mais aucun usage d'instance ni d'egress")
+    @DisplayName("a DEVICE run (without infrastructure): notification, but no instance or egress usage")
     void deviceRunsAreNotBilledAsPlatformInstances() {
         JobRun run = run("running");
         run.setInfrastructureId(null);
@@ -303,7 +304,7 @@ class RunTerminalGuardTest {
     }
 
     @Test
-    @DisplayName("un run de workflow fini ne se réécrit pas non plus ; un événement d'étape n'est pas concerné")
+    @DisplayName("a finished workflow run is not rewritten either; a step event is not concerned")
     void workflowRunsAreGuardedToo() {
         Workflow workflow = new Workflow();
         workflow.setId("wf-1");

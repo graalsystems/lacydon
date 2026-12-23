@@ -19,8 +19,8 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Des keytabs MIT (format 0x0502) de test, écrites octet par octet comme {@code ktutil} : clés ALÉATOIRES (jamais une vraie
- * clé), un principal, un kvno, des types de chiffrement au choix (RC4 compris, pour prouver le refus).
+ * Test MIT keytabs (format 0x0502), written byte by byte like {@code ktutil}: RANDOM keys (never a real
+ * key), a principal, a kvno, encryption types as desired (RC4 included, to prove the refusal).
  */
 public final class TestKeytabs {
 

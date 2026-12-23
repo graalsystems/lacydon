@@ -22,9 +22,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * La validation d'un job {@code hdfs-copy} (ADR 0105, lot H3), à l'écriture : chemins, cible, bornes ; la connexion
- * {@code hdfs} devient {@code options.connections} (egress du namenode et des datanodes déclarés, {@code kinit} d'une
- * connexion kerbérisée). Le type de la connexion est contrôlé au LANCEMENT ({@code HdfsCopySources}).
+ * The validation of an {@code hdfs-copy} job (ADR 0105, lot H3), on write: paths, target, bounds; the {@code
+ * hdfs}
+ * connection becomes {@code options.connections} (egress of the namenode and the declared datanodes, {@code
+ * kinit} of a
+ * kerberized connection). The connection type is checked at LAUNCH ({@code HdfsCopySources}).
  */
 public final class HdfsCopy {
 
@@ -32,14 +34,14 @@ public final class HdfsCopy {
     public static final int MAX_MAPS = 64;
 
     private static final Pattern CONNECTION_ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
-    /** Un répertoire HDFS absolu : lettres, chiffres, {@code ._@=+,: -}, ni {@code ..} ni caractère de contrôle. */
+    /** An absolute HDFS directory: letters, digits, {@code ._@=+,: -}, no {@code ..} and no control characters. */
     private static final Pattern HDFS_PATH = Pattern.compile("/[\\p{L}\\p{N}._@=+,: /-]{1,1023}");
     private static final Pattern TARGET = Pattern.compile("s3a://([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])(/[\\p{L}\\p{N}._@=+,: /-]{0,1023})?");
 
     private HdfsCopy() {
     }
 
-    /** Valide et pose {@code options.connections} ; sans effet pour un autre type. */
+    /** Validates and sets {@code options.connections}; no effect for another type. */
     public static void normalize(Job job) {
         if (job == null || !(job.getOptions() instanceof HdfsCopyOptions options)) {
             return;
@@ -60,15 +62,16 @@ public final class HdfsCopy {
         options.setConnections(List.of(options.getHdfsConnectionId().strip()));
     }
 
-    /** Le bucket de {@code target}, ou {@code null} si la cible est hors forme. */
+    /** The bucket of {@code target}, or {@code null} if the target is malformed. */
     public static String bucket(String target) {
         Matcher m = target == null ? null : TARGET.matcher(target.strip());
         return m != null && m.matches() ? m.group(1) : null;
     }
 
     /**
-     * Les couples (source, destination) : chaque répertoire va sous {@code <target>/<son nom>}. Refus nommés : aucune
-     * source, plus de {@value #MAX_SOURCES}, chemin hors forme ou à {@code ..}, la racine, deux sources au même nom.
+     * The (source, destination) pairs: each directory goes under {@code <target>/<its name>}. Explicit refusals: no
+     * source, more than {@value #MAX_SOURCES}, malformed path or with {@code ..}, the root, two sources with the
+     * same name.
      */
     public static List<Map<String, String>> plan(HdfsCopyOptions options) {
         List<String> sources = options.getSources() == null ? List.of() : options.getSources();

@@ -14,19 +14,20 @@ package graal.systems.system;
 import lombok.Data;
 
 /**
- * Les options d'un job {@code hadoop} « brut » (legacy) : un client externe déposait {@code job.xml} dans
- * le staging du datalake du locataire, l'init-container {@code fetch-job-xml} le récupérait. Ce type est
- * <strong>coupé</strong> (2026-11-03, chantier 7c, {@code docs/handoff/preuve-hadoop-staging-sts.md}) : jamais
- * utilisé, image d'init {@code amazon/aws-cli} hors Harbor (refusée par Kyverno APRÈS l'appel STS), label
- * {@code graal.systems/x-hadoop-job-id} d'un ancien client exigé. Le pont YARN et {@code apachehadoop} /
- * {@code apachemapreduce} couvrent le besoin. La classe reste pour lire le contrat et les jobs déjà stockés ;
- * toute création, mise à jour, lancement ou exécution répond <strong>501 {@code feature_disabled}</strong>
- * ({@value #FEATURE}), avant tout identifiant.
+ * The options of a "raw" {@code hadoop} job (legacy): an external client uploaded {@code job.xml} into
+ * the staging of the tenant's datalake, the {@code fetch-job-xml} init container fetched it. This type is
+ * <strong>off</strong> (2026-11-03, workstream 7c, {@code docs/handoff/preuve-hadoop-staging-sts.md}): never
+ * used, {@code amazon/aws-cli} init image outside Harbor (refused by Kyverno AFTER the STS call), an old
+ * client's
+ * {@code graal.systems/x-hadoop-job-id} label required. The YARN bridge and {@code apachehadoop} /
+ * {@code apachemapreduce} cover the need. The class remains to read the contract and already stored jobs;
+ * any creation, update, launch or execution answers <strong>501 {@code feature_disabled}</strong>
+ * ({@value #FEATURE}), before any credential.
  */
 @Data
 public class HadoopOptions extends Options {
 
-    /** La fonction que nomme la réponse 501 d'un job {@code hadoop} brut. */
+    /** The feature named by the 501 response of a raw {@code hadoop} job. */
     public static final String FEATURE = "job-type/hadoop";
 
     private String applicationType;

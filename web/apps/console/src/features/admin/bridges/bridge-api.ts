@@ -3,19 +3,19 @@ import { apiFetch, toPage, type JsonPatchOperation, type NormalizedPage, type Sp
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 
 /**
- * Bridges (lot L5) — tag `bridge`. TODO client généré : appels typés locaux tant que C7 n'a pas
- * régénéré `@graal/api`.
+ * Bridges (lot L5) — `bridge` tag. TODO generated client: local typed calls as long as C7 has not
+ * regenerated `@graal/api`.
  *
- * Le seul type proposé est `yarn` : le pont YARN de graal (ADR 0054). Un client Hadoop 3.x ou
- * Spark NON modifié soumet à graal comme à un ResourceManager ; chaque application devient un run
- * du job `yarn-<pont>` du projet que nomme le pont, sous l'identité qu'il nomme. Le pont se décrit
- * par ses `metadata` (`BridgeManager#checkYarnBridge` refuse en 400 `INVALID_DEFINITION` un pont
- * `yarn` sans `identity_id`, `project_id`, `infrastructure_id` et `bucket`) ; `GET /bridges/{id}`
- * rend dans `configuration` les fichiers du client (`core-site.xml`, `yarn-site.xml`,
- * `mapred-site.xml`) et, pour qui peut modifier le pont ET utiliser son identité,
- * `graal-yarn.tokens` (fichier de jetons Hadoop, en base64). Le composant `yarn-bridge` n'est
- * joignable que si la plateforme l'a déployé (`yarnBridge.enabled` du chart) ; la console n'en sait
- * rien, et ne promet donc pas qu'un client aboutira.
+ * The only type offered is `yarn`: graal's YARN bridge (ADR 0054). An UNMODIFIED Hadoop 3.x or
+ * Spark client submits to graal as to a ResourceManager; each application becomes a run
+ * of the job `yarn-<bridge>` of the project the bridge names, under the identity it names. The bridge is described
+ * by its `metadata` (`BridgeManager#checkYarnBridge` refuses with 400 `INVALID_DEFINITION` a
+ * `yarn` bridge without `identity_id`, `project_id`, `infrastructure_id` and `bucket`); `GET /bridges/{id}`
+ * returns in `configuration` the client files (`core-site.xml`, `yarn-site.xml`,
+ * `mapred-site.xml`) and, to whoever can modify the bridge AND use its identity,
+ * `graal-yarn.tokens` (Hadoop token file, in base64). The `yarn-bridge` component is only
+ * reachable if the platform deployed it (`yarnBridge.enabled` of the chart); the console knows nothing
+ * about it, and therefore does not promise that a client will succeed.
  */
 export const BRIDGE_TYPES = ['yarn'] as const;
 export type BridgeType = (typeof BRIDGE_TYPES)[number];
@@ -32,7 +32,7 @@ export type ContractBridge = {
   locked?: boolean;
 };
 
-/** Métadonnées d'un pont `yarn` (`YarnBridgeMetadata`, `YarnApplications`, `YarnClientConfig`). */
+/** Metadata of a `yarn` bridge (`YarnBridgeMetadata`, `YarnApplications`, `YarnClientConfig`). */
 export const YARN_METADATA = {
   project: 'project_id',
   identity: 'identity_id',
@@ -59,7 +59,7 @@ export const getBridge = (id: string, signal?: AbortSignal) =>
 export const createBridge = (input: BridgeInput) =>
   apiFetch<ContractBridge>({ url: '/bridges', method: 'POST', data: input, resource: 'bridge' });
 
-/** `PATCH /bridges/{id}` (`updateBridge`, au contrat depuis le 2026-10-03) : JSON Patch, `/bridge/edit`. */
+/** `PATCH /bridges/{id}` (`updateBridge`, in the contract since 2026-10-03): JSON Patch, `/bridge/edit`. */
 export const patchBridge = (id: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractBridge>({ url: `/bridges/${enc(id)}`, method: 'PATCH', data: operations });
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Expressions SAS : un parseur à précédence (ordre des groupes I à VII de SAS) et un compilateur qui
-rend des fermetures Python sur le PDV (une liste indexée). Aucun code n'est généré ni exécuté par
-``eval`` : l'arbre est interprété."""
+"""SAS expressions: a precedence parser (SAS order of groups I to VII) and a compiler that
+returns Python closures over the PDV (an indexed list). No code is generated or executed by
+``eval``: the tree is interpreted."""
 
 import math
 
@@ -27,23 +27,23 @@ def literal_from_str(tok, line=None):
     if tok.suffix == "d":
         v = F._parse_date9(tok.value)
         if V.num_missing(v):
-            raise SasError(f"Littéral de date invalide : '{tok.value}'d", line)
+            raise SasError(f"Invalid date literal: '{tok.value}'d", line)
         return Node("num", v)
     if tok.suffix == "dt":
         v = F._parse_datetime(tok.value)
         if V.num_missing(v):
-            raise SasError(f"Littéral de date-heure invalide : '{tok.value}'dt", line)
+            raise SasError(f"Invalid datetime literal: '{tok.value}'dt", line)
         return Node("num", v)
     if tok.suffix == "t":
         v = F._parse_time(tok.value)
         if V.num_missing(v):
-            raise SasError(f"Littéral d'heure invalide : '{tok.value}'t", line)
+            raise SasError(f"Invalid time literal: '{tok.value}'t", line)
         return Node("num", v)
     if tok.suffix == "x":
         try:
             return Node("str", bytes.fromhex(tok.value).decode("latin-1"))
         except ValueError:
-            raise SasError(f"Littéral hexadécimal invalide : '{tok.value}'x", line)
+            raise SasError(f"Invalid hexadecimal literal: '{tok.value}'x", line)
     if tok.suffix == "n":
         return Node("var", tok.value)
     return Node("str", tok.value)
@@ -142,7 +142,7 @@ class ExprParser:
             lx.next()
             lo = self.concat()
             if not lx.accept_name("AND"):
-                self.error("BETWEEN … AND attendu")
+                self.error("BETWEEN … AND expected")
             hi = self.concat()
             n = Node("and", Node("cmp", "GE", left, lo), Node("cmp", "LE", left, hi))
             return Node("not", n) if neg else n
@@ -158,7 +158,7 @@ class ExprParser:
             lx.next()
             neg = bool(lx.accept_name("NOT"))
             if not lx.accept_name("MISSING", "NULL"):
-                self.error("IS MISSING ou IS NULL attendu")
+                self.error("IS MISSING or IS NULL expected")
             n = Node("ismissing", left)
             return Node("not", n) if neg else n
         return None
@@ -187,7 +187,7 @@ class ExprParser:
                     lx.next()
                     hi = lx.next()
                     if hi.kind != "NUM":
-                        self.error("Plage d'entiers invalide dans IN")
+                        self.error("Invalid integer range in IN")
                     vals.extend(float(x) for x in range(int(v), int(hi.value) + 1))
                     continue
                 vals.append(v)
@@ -196,7 +196,7 @@ class ExprParser:
             elif t.kind == "MISSING":
                 vals.append(V.MISSING)
             else:
-                self.error("Constante attendue dans la liste IN")
+                self.error("Constant expected in the IN list")
         return vals
 
     def concat(self):
@@ -269,7 +269,7 @@ class ExprParser:
             nxt = lx.peek()
             if t.upper in ("FIRST", "LAST") and nxt.is_op(".") and nxt.pos == t.end:
                 lx.next()
-                v = lx.expect_name("Nom de variable BY")
+                v = lx.expect_name("BY variable name")
                 return Node(t.upper.lower(), v)
             if nxt.is_op("{", "[") or (nxt.is_op("(") and self.is_array(name)):
                 close = {"{": "}", "[": "]", "(": ")"}[nxt.value]
@@ -287,7 +287,7 @@ class ExprParser:
                 lx.next()
                 return self.call(name)
             return Node("var", name)
-        self.error(f"Expression attendue, trouvé « {lx._show(t)} »")
+        self.error(f"Expression expected, found '{lx._show(t)}'")
 
     def call(self, name):
         lx = self.lx
@@ -318,7 +318,7 @@ class ExprParser:
                     from .table import read_varlist
                     toks = read_varlist(lx, stop_ops=(")", ","))
                     if not toks:
-                        self.error("Liste OF invalide")
+                        self.error("Invalid OF list")
                     items.extend(("VARS", x) for x in toks)
                 args.append(Node("of", items))
             else:
@@ -358,7 +358,7 @@ def _cmp_num(op):
         return lambda a, b: (1.0 if a == a else 0.0) if b != b else (0.0 if a != a else (1.0 if a > b else 0.0))
     if op == "GE":
         return lambda a, b: 1.0 if b != b else (0.0 if a != a else (1.0 if a >= b else 0.0))
-    raise SasError(f"opérateur {op}")
+    raise SasError(f"operator {op}")
 
 
 def _cmp_char(op):
@@ -388,7 +388,7 @@ class Compiled:
 
 
 class ExprCompiler:
-    """``env`` fournit : var(name) -> objet Var (slot, type, length), array(name), is_array(name),
+    """``env`` provides: var(name) -> Var object (slot, type, length), array(name), is_array(name),
     of_list(items) -> [Var], note(msg), functions, session."""
 
     def __init__(self, env):
@@ -427,7 +427,7 @@ class ExprCompiler:
     def c_arr(self, n):
         arr = self.env.array(n.a)
         if arr is None:
-            raise SasError(f"Tableau {n.a} non défini", n.line)
+            raise SasError(f"Undefined array {n.a}", n.line)
         idx = [self.compile(x) for x in n.b]
         slots = arr.slots
         lows = arr.lows
@@ -441,10 +441,10 @@ class ExprCompiler:
             def get(pdv):
                 k = f(pdv)
                 if k != k:
-                    raise SasError(f"Indice de tableau manquant ({name})")
+                    raise SasError(f"Missing array subscript ({name})")
                 j = int(k) - lo
                 if j < 0 or j >= size:
-                    raise SasError(f"Indice de tableau hors limites : {name}[{int(k)}]")
+                    raise SasError(f"Array subscript out of bounds: {name}[{int(k)}]")
                 return pdv[slots[j]]
             return Compiled(get, arr.type, arr.length, n)
         fs = [c.fn for c in idx]
@@ -454,13 +454,13 @@ class ExprCompiler:
             for f, lo, d in zip(fs, lows, dims):
                 k = int(f(pdv)) - lo
                 if k < 0 or k >= d:
-                    raise SasError(f"Indice de tableau hors limites : {name}")
+                    raise SasError(f"Array subscript out of bounds: {name}")
                 j = j * d + k
             return pdv[slots[j]]
         return Compiled(getm, arr.type, arr.length, n)
 
     def c_arrall(self, n):
-        raise SasError(f"{n.a}[*] n'est permis que dans une liste OF ou dans DIM", n.line)
+        raise SasError(f"{n.a}[*] is only allowed in an OF list or in DIM", n.line)
 
     def c_neg(self, n):
         x = self.compile(n.a)
@@ -493,7 +493,7 @@ class ExprCompiler:
         conv_a = a.is_char
         conv_b = b.is_char
         if conv_a or conv_b:
-            env.note_once("Des valeurs caractère ont été converties en valeurs numériques.")
+            env.note_once("Character values have been converted to numeric values.")
 
         def get_a(pdv):
             v = fa(pdv)
@@ -519,7 +519,7 @@ class ExprCompiler:
                 y = get_b(pdv)
                 if y == 0:
                     if x == x:
-                        env.runtime_note("Division par zéro : le résultat est manquant.")
+                        env.runtime_note("Division by zero: the result is missing.")
                     return V.MISSING
                 return x / y
         else:
@@ -546,14 +546,14 @@ class ExprCompiler:
         return Compiled(lambda pdv: (lambda x, y: x if V.compare(x, y) <= 0 else y)(_num(a(pdv)), _num(b(pdv))), "N", 8, n)
 
     def padded(self, c):
-        """La valeur d'une variable caractère telle que SAS la voit en concaténation : complétée."""
+        """The value of a character variable as SAS sees it in concatenation: padded."""
         if c.is_char and c.node is not None and c.node.kind in ("var", "arr"):
             f = c.fn
             ln = c.length
             return lambda pdv: f(pdv).ljust(ln)
         if not c.is_char:
             f = c.fn
-            self.env.note_once("Des valeurs numériques ont été converties en valeurs caractère.")
+            self.env.note_once("Numeric values have been converted to character values.")
             return lambda pdv: V.to_char(f(pdv), 12)
         return c.fn
 
@@ -574,7 +574,7 @@ class ExprCompiler:
             g = _cmp_char(op)
             return Compiled(lambda pdv: g(fa(pdv), fb(pdv)), "N", 8, n)
         if a.is_char or b.is_char:
-            self.env.note_once("Des valeurs caractère ont été converties en valeurs numériques.")
+            self.env.note_once("Character values have been converted to numeric values.")
         g = _cmp_num(op)
         return Compiled(lambda pdv: g(_num(fa(pdv)), _num(fb(pdv))), "N", 8, n)
 
@@ -586,7 +586,7 @@ class ExprCompiler:
         if x.is_char:
             s = {str(v).rstrip(" ") if isinstance(v, str) else V.to_char(v).strip() for v in vals}
 
-            def fin(pdv):
+            def end_at(pdv):
                 r = (f(pdv) or "").rstrip(" ") in s
                 return 0.0 if r == neg else 1.0
         else:
@@ -594,11 +594,11 @@ class ExprCompiler:
             has_missing = any(v != v for v in nums)
             s = {v for v in nums if v == v}
 
-            def fin(pdv):
+            def end_at(pdv):
                 v = _num(f(pdv))
                 r = (v in s) if v == v else has_missing
                 return 0.0 if r == neg else 1.0
-        return Compiled(fin, "N", 8, n)
+        return Compiled(end_at, "N", 8, n)
 
     def c_contains(self, n):
         a, b = self.compile(n.a).fn, self.compile(n.b).fn
@@ -609,7 +609,7 @@ class ExprCompiler:
         a = self.compile(n.a).fn
         bnode = n.b
         if bnode.kind != "str":
-            raise Unsupported("LIKE avec un motif non constant", n.line)
+            raise Unsupported("LIKE with a non-constant pattern", n.line)
         pat = "".join(".*" if ch == "%" else "." if ch == "_" else _re.escape(ch) for ch in bnode.a)
         rx = _re.compile("^" + pat + "$", _re.S)
         return Compiled(lambda pdv: 1.0 if rx.match((a(pdv) or "").rstrip()) else 0.0, "N", 8, n)
@@ -619,7 +619,7 @@ class ExprCompiler:
         return Compiled(lambda pdv: 1.0 if V.is_missing(a(pdv)) else 0.0, "N", 8, n)
 
     def c_of(self, n):
-        raise SasError("OF n'est permis que comme argument de fonction", n.line)
+        raise SasError("OF is only allowed as a function argument", n.line)
 
     def c_call(self, n):
         from .functions import compile_call

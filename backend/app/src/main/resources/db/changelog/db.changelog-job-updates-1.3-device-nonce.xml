@@ -6,11 +6,11 @@
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.3-device-nonce.xml">
 
     <!--
-    ADR 0027 M1, dette 38 de backend/CLAUDE.md, audit R3.6 : le registre des nonces des requêtes
-    signées d'un device quitte le cache Guava de DeviceRequestVerifier, local à la réplique. À deux
-    répliques, une requête capturée puis rejouée vers l'AUTRE réplique dans la fenêtre de validité
-    passait. Table ADDITIVE ; la clé primaire (device_id, nonce) fait le refus, atomiquement.
-    Purge par R2dbcDeviceNonceRepositoryAdapterImpl (lignes plus vieilles que deux fois la fenêtre).
+    ADR 0027 M1, debt 38 of backend/CLAUDE.md, audit R3.6: the registry of nonces of a device's
+    signed requests leaves the Guava cache of DeviceRequestVerifier, local to the replica. With two
+    replicas, a request captured then replayed to the OTHER replica within the validity window
+    got through. ADDITIVE table; the primary key (device_id, nonce) does the refusal, atomically.
+    Purged by R2dbcDeviceNonceRepositoryAdapterImpl (rows older than twice the window).
     -->
     <changeSet author="graal" id="updates-1.3-device-nonce-1-table">
         <preConditions onFail="MARK_RAN">

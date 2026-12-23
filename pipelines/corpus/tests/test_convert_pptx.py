@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Présentations que python-pptx ne sait pas lire : le texte est récupéré dans le XML."""
+"""Presentations that python-pptx cannot read: the text is recovered from the XML."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from pptx.util import Inches
 
 from graal_corpus.convert import _pptx_plain, default_convert
 
-# Une forme `p:sp` sans géométrie ni `txBox` : python-pptx lève « Shape instance of unrecognized
-# shape type » en la typant, et MarkItDown perd toute la présentation.
+# A `p:sp` shape with neither geometry nor `txBox`: python-pptx raises "Shape instance of unrecognized
+# shape type" when typing it, and MarkItDown loses the whole presentation.
 UNTYPED_SHAPE = (
     '<p:sp xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
     'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
@@ -62,7 +62,7 @@ def test_plain_reading_keeps_presentation_order_and_notes() -> None:
 
 def test_an_unreadable_file_keeps_the_original_error() -> None:
     with pytest.raises(zipfile.BadZipFile):
-        default_convert(b"ceci n'est pas un pptx", "pptx")
+        default_convert(b"this is not a pptx", "pptx")
 
 
 def test_a_failing_presentation_without_any_text_keeps_the_original_error(

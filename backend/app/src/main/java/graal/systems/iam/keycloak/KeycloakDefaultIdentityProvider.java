@@ -23,19 +23,21 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * ADR 0128 (2026-12-17) : le fournisseur d'identité vers lequel le realm d'un locataire RENVOIE D'OFFICE —
- * le réglage {@code defaultProvider} de l'exécution « Identity Provider Redirector »
- * ({@code identity-provider-redirector}) du flux de navigateur. L'utilisateur qui a saisi son organisation
- * dans la console arrive directement sur le SSO de son entreprise, sans voir le formulaire du realm.
+ * ADR 0128 (2026-12-17): the identity provider to which a tenant's realm AUTOMATICALLY REDIRECTS —
+ * the {@code defaultProvider} setting of the "Identity Provider Redirector" execution
+ * ({@code identity-provider-redirector}) of the browser flow. The user who typed their organization
+ * in the console lands directly on their company's SSO, without seeing the realm's form.
  *
- * <p>Un {@code kc_idp_hint} explicite l'emporte toujours (Keycloak le lit avant {@code defaultProvider}) :
- * la connexion de l'administrateur de la plateforme ({@code kc_idp_hint=admin}, IdP caché {@code admin}) reste
- * ouverte. Un {@code kc_idp_hint} VIDE fait sauter le renvoi (formulaire du realm : accès de secours).</p>
+ * <p>An explicit {@code kc_idp_hint} always wins (Keycloak reads it before {@code defaultProvider}):
+ * the platform administrator's login ({@code kc_idp_hint=admin}, hidden {@code admin} IdP) stays
+ * open. An EMPTY {@code kc_idp_hint} skips the redirect (realm form: emergency access).</p>
  *
- * <p>Posé sur le flux {@code browser} de Keycloak ET sur le flux lié au realm s'il est autre (celui du double
- * facteur de graal, {@link KeycloakMfaPolicyAdapter}) : passer la politique MFA à {@code OFF} rebascule sur
- * {@code browser}, qui le porte déjà ; la recréation du flux de graal le recopie depuis {@code browser}. Seules
- * les exécutions de premier niveau sont touchées ; rien n'est créé quand le flux n'a pas de redirecteur.</p>
+ * <p>Set on Keycloak's {@code browser} flow AND on the flow bound to the realm if it is another one (that of
+ * graal's
+ * two-factor authentication, {@link KeycloakMfaPolicyAdapter}): switching the MFA policy to {@code OFF} goes
+ * back to
+ * {@code browser}, which already carries it; recreating graal's flow copies it again from {@code browser}. Only
+ * first-level executions are touched; nothing is created when the flow has no redirector.</p>
  */
 @Slf4j
 public final class KeycloakDefaultIdentityProvider {
@@ -47,7 +49,7 @@ public final class KeycloakDefaultIdentityProvider {
     private KeycloakDefaultIdentityProvider() {
     }
 
-    /** Pose ({@code alias}) ou retire ({@code null}) le renvoi d'office sur {@code browser} et sur le flux lié au realm. */
+    /** Sets ({@code alias}) or removes ({@code null}) the redirect on {@code browser} and on the realm's flow. */
     public static void apply(RealmResource realm, String alias) {
         Set<String> flows = new LinkedHashSet<>();
         flows.add(BROWSER);
@@ -60,13 +62,13 @@ public final class KeycloakDefaultIdentityProvider {
         }
     }
 
-    /** Le fournisseur vers lequel le flux lié au realm renvoie d'office, vide sinon. */
+    /** The provider to which the flow bound to the realm automatically redirects, empty otherwise. */
     public static Optional<String> read(RealmResource realm) {
         String bound = realm.toRepresentation().getBrowserFlow();
         return configured(realm.flows(), bound == null || bound.isBlank() ? BROWSER : bound);
     }
 
-    /** Le {@code defaultProvider} du redirecteur de premier niveau de {@code flowAlias}, vide sinon. */
+    /** The {@code defaultProvider} of the first-level redirector of {@code flowAlias}, empty otherwise. */
     static Optional<String> configured(AuthenticationManagementResource flows, String flowAlias) {
         for (AuthenticationExecutionInfoRepresentation execution : redirectors(flows, flowAlias)) {
             String configId = execution.getAuthenticationConfig();
@@ -82,11 +84,11 @@ public final class KeycloakDefaultIdentityProvider {
         return Optional.empty();
     }
 
-    /** Pose ({@code alias}) ou retire ({@code null}) le {@code defaultProvider} des redirecteurs de {@code flowAlias}. Idempotent. */
+    /** Sets ({@code alias}) or removes ({@code null}) {@code defaultProvider} on {@code flowAlias}. Idempotent. */
     static void set(AuthenticationManagementResource flows, String flowAlias, String alias) {
         List<AuthenticationExecutionInfoRepresentation> redirectors = redirectors(flows, flowAlias);
         if (redirectors.isEmpty()) {
-            log.warn("flux {} : aucun « Identity Provider Redirector » de premier niveau — renvoi d'office non posé", flowAlias);
+            log.warn("flow {}: no first-level 'Identity Provider Redirector' — automatic redirect not set", flowAlias);
             return;
         }
         for (AuthenticationExecutionInfoRepresentation execution : redirectors) {
@@ -120,7 +122,7 @@ public final class KeycloakDefaultIdentityProvider {
             config.setConfig(Map.of(DEFAULT_PROVIDER, alias));
             try (Response created = flows.newExecutionConfig(execution.getId(), config)) {
                 if (created.getStatus() / 100 != 2) {
-                    throw new IllegalStateException("configuration du redirecteur du flux " + flowAlias + " refusée : " + created.getStatus());
+                    throw new IllegalStateException("configuration of the redirector of flow " + flowAlias + " refused: " + created.getStatus());
                 }
             }
         }

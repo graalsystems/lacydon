@@ -12,13 +12,13 @@
 <#include "debug.sh.ftl">
 set -o errexit
 set -o pipefail
-<#-- SEC-5 (2026-10-06) : `lines` EST le script de l'utilisateur (le code du job, exécuté par
-     conception, comme le `command` de docker et hadoop). Les paramètres du job et du run, eux, sont
-     des DONNÉES : un mot shell chacun, entre apostrophes (`shq`), lus par main() dans "$@". -->
+<#-- SEC-5 (2026-10-06): `lines` IS the user's script (the job's code, executed by
+     design, like the `command` of docker and hadoop). The job and run parameters, on the other hand,
+     are DATA: one shell word each, between apostrophes (`shq`), read by main() in "$@". -->
 <#include "secrets.env.sh.ftl">
 <#include "mlflow.env.sh.ftl">
-<#-- Les lignes de l'utilisateur en COLONNE 0, jamais indentées : un heredoc ne se termine que sur son terminateur
-     en début de ligne, et un littéral multiligne (python3 -c) ne doit pas recevoir d'espaces (2026-11-08). -->
+<#-- The user's lines in COLUMN 0, never indented: a heredoc only ends on its terminator
+     at the start of a line, and a multiline literal (python3 -c) must not receive spaces (2026-11-08). -->
 main() {
 <#list job.options.lines as line>
 ${line}

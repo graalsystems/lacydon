@@ -33,18 +33,19 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Le XML Factur-X (profil <b>EN 16931</b>, syntaxe UN/CEFACT CII D16B) embarqué dans le PDF/A-3 de chaque
- * facture et de chaque avoir (L01 vague 2, ADR 0038). Écrit à la main, sans bibliothèque : une facture
- * graal a une seule TVA (catégorie S, {@value #VAT_RATE} %), des lignes par produit, un moyen de paiement.
- * Validé dans les tests par le validateur Mustang (XSD + Schematron EN 16931 + veraPDF).
+ * The Factur-X XML (<b>EN 16931</b> profile, UN/CEFACT CII D16B syntax) embedded in the PDF/A-3 of each
+ * invoice and each credit note (L01 wave 2, ADR 0038). Written by hand, without a library: a graal
+ * invoice has a single VAT rate (category S, {@value #VAT_RATE} %), one line per product, one payment method.
+ * Validated in the tests by the Mustang validator (XSD + EN 16931 Schematron + veraPDF).
  *
  * <ul>
- *   <li>Facture : type 380 ; avoir : type 381, montants POSITIFS (EN 16931) et facture d'origine en
+ *   <li>Invoice: type 380; credit note: type 381, POSITIVE amounts (EN 16931) and original invoice in
  *       {@code InvoiceReferencedDocument} (BT-25).</li>
- *   <li>Prix d'instance mensuel, quantité en minutes : {@code BasisQuantity} 43 200 MIN (BT-149).</li>
- *   <li>Paiement : 59 (prélèvement SEPA, avec RUM et ICS) si le moyen est un mandat et que l'ICS est
- *       configuré ; 48 (carte) ; 58 (virement SEPA, IBAN de l'émetteur) si l'IBAN est configuré ; sinon 1.</li>
- *   <li>Une facture sans consommation porte une ligne à zéro (EN 16931 exige au moins une ligne, BR-16).</li>
+ *   <li>Monthly instance price, quantity in minutes: {@code BasisQuantity} 43,200 MIN (BT-149).</li>
+ *   <li>Payment: 59 (SEPA direct debit, with RUM and ICS) if the method is a mandate and the ICS is
+ *       configured; 48 (card); 58 (SEPA credit transfer, issuer's IBAN) if the IBAN is configured; otherwise
+ *       1.</li>
+ *   <li>An invoice without consumption carries a zero line (EN 16931 requires at least one line, BR-16).</li>
  * </ul>
  */
 public final class FacturXWriter {
@@ -77,7 +78,7 @@ public final class FacturXWriter {
         if (credit && invoice.getCreditedInvoiceId() != null) {
             note(x, "Avoir annulant la facture " + invoice.getCreditedInvoiceId(), null);
         }
-        // Mentions obligatoires (art. L441-9 et L441-10 du Code de commerce ; BR-FR-05 : codes PMT, PMD, AAB).
+        // Mandatory statements (art. L441-9 and L441-10 of the French Commercial Code; BR-FR-05: codes PMT, PMD, AAB).
         note(x, "En cas de retard de paiement, indemnité forfaitaire pour frais de recouvrement de 40 euros.", "PMT");
         note(x, "En cas de retard de paiement, pénalité égale à trois fois le taux d'intérêt légal.", "PMD");
         note(x, "Pas d'escompte pour paiement anticipé.", "AAB");
@@ -122,7 +123,7 @@ public final class FacturXWriter {
         }
         x.append("</ram:BuyerTradeParty>");
         x.append("</ram:ApplicableHeaderTradeAgreement>\n");
-        // La livraison du service : la fin de la période facturée (jamais un élément vide, PEPPOL-EN16931-R008).
+        // The delivery of the service: the end of the billed period (never an empty element, PEPPOL-EN16931-R008).
         x.append("<ram:ApplicableHeaderTradeDelivery><ram:ActualDeliverySupplyChainEvent><ram:OccurrenceDateTime>")
                 .append(date(invoice.getEndPeriod() == null ? invoice.getCreated() : invoice.getEndPeriod()))
                 .append("</ram:OccurrenceDateTime></ram:ActualDeliverySupplyChainEvent></ram:ApplicableHeaderTradeDelivery>\n");
@@ -239,7 +240,7 @@ public final class FacturXWriter {
         x.append("</ram:IncludedNote>");
     }
 
-    /** L'adresse électronique d'une partie (BT-34, BT-49), schéma EM. */
+    /** The electronic address of a party (BT-34, BT-49), EM scheme. */
     private static void email(StringBuilder x, String email) {
         if (StringUtils.isNotBlank(email)) {
             x.append("<ram:URIUniversalCommunication><ram:URIID schemeID=\"EM\">").append(esc(email.trim()))
@@ -262,7 +263,7 @@ public final class FacturXWriter {
         x.append("</ram:PostalTradeAddress>");
     }
 
-    /** Le code pays ISO 3166-1 alpha-2 ; FR à défaut (graal facture d'abord en France). */
+    /** The ISO 3166-1 alpha-2 country code; FR by default (graal invoices in France first). */
     static String country(Company company) {
         String code = StringUtils.trimToNull(company.getCountryCode());
         if (code == null && company.getCountry() != null && company.getCountry().trim().length() == 2) {
@@ -284,7 +285,7 @@ public final class FacturXWriter {
         return StringUtils.defaultIfBlank(model.tenant().getName(), model.tenant().getId());
     }
 
-    /** Codes d'unité UN/ECE recommandation 20 : minute, gigaoctet, unité. */
+    /** UN/ECE recommendation 20 unit codes: minute, gigabyte, unit. */
     static String unit(ProductType type) {
         if (type == null) {
             return "C62";

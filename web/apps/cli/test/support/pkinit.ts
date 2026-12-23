@@ -11,11 +11,11 @@ import {
 } from 'node:crypto';
 
 /**
- * Ce que fait `KdcPkinit` de graal-api, en Node et sans dépendance, pour les bancs de la CLI : l'autorité
- * PKINIT d'un realm DÉRIVÉE de la clé racine du KDC (même formule que `graal-kdc.sh` : HMAC-SHA256 de
- * `graal-kdc/v1|pkinit-ca|REALM`, réduit modulo n de P-256), et le certificat d'utilisateur de 5 minutes
- * (EKU id-pkinit-KPClientAuth, SAN KRB5PrincipalName `nom@REALM`, une minute d'avance). Le KDC réel
- * (`runtime-images/kdc`) calcule la même autorité : un certificat signé ici y est accepté.
+ * What graal-api’s `KdcPkinit` does, in Node and without dependencies, for the CLI benches: the PKINIT
+ * authority of a realm DERIVED from the KDC root key (same formula as `graal-kdc.sh`: HMAC-SHA256 of
+ * `graal-kdc/v1|pkinit-ca|REALM`, reduced modulo the n of P-256), and the 5-minute user certificate
+ * (EKU id-pkinit-KPClientAuth, SAN KRB5PrincipalName `name@REALM`, one minute ahead). The real KDC
+ * (`runtime-images/kdc`) computes the same authority: a certificate signed here is accepted there.
  */
 
 const N = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
@@ -33,7 +33,7 @@ const seq = (...parts: Buffer[]) => tlv(0x30, Buffer.concat(parts));
 const set = (...parts: Buffer[]) => tlv(0x31, Buffer.concat(parts));
 const explicit = (n: number, content: Buffer) => tlv(0xa0 + n, content);
 const bool = () => tlv(0x01, Buffer.from([0xff]));
-const octets = (b: Buffer) => tlv(0x04, b);
+const byteString = (b: Buffer) => tlv(0x04, b);
 const bits = (b: Buffer, unused = 0) => tlv(0x03, Buffer.concat([Buffer.from([unused]), b]));
 const utf8 = (s: string) => tlv(0x0c, Buffer.from(s, 'utf8'));
 const general = (s: string) => tlv(0x1b, Buffer.from(s, 'ascii'));
@@ -61,7 +61,7 @@ function time(date: Date): Buffer {
     : tlv(0x18, Buffer.from(`${iso}Z`, 'ascii'));
 }
 const ext = (id: string, critical: boolean, value: Buffer) =>
-  critical ? seq(oid(id), bool(), octets(value)) : seq(oid(id), octets(value));
+  critical ? seq(oid(id), bool(), byteString(value)) : seq(oid(id), byteString(value));
 
 const ECDSA_SHA256 = seq(oid('1.2.840.10045.4.3.2'));
 const name = (realm: string, cn: string) =>
@@ -70,7 +70,7 @@ const name = (realm: string, cn: string) =>
     set(seq(oid('2.5.4.11'), utf8(realm))),
     set(seq(oid('2.5.4.3'), utf8(cn))),
   );
-/** Le point EC d'une SPKI P-256 (65 octets, non compressé), dont SKI/AKI sont le SHA-1 (RFC 5280 §4.2.1.2). */
+/** The EC point of a P-256 SPKI (65 bytes, uncompressed), whose SKI/AKI are the SHA-1 (RFC 5280 §4.2.1.2). */
 const keyId = (spki: Buffer) =>
   createHash('sha1')
     .update(spki.subarray(spki.length - 65))
@@ -82,7 +82,7 @@ const pem = (der: Buffer) =>
     .match(/.{1,64}/g)!
     .join('\n')}\n-----END CERTIFICATE-----\n`;
 
-// --- L'autorité dérivée -----------------------------------------------------------------------------------
+// --- The derived authority ---------------------------------------------------------------------------------
 export function derivedKey(rootHex: string, label: string): KeyObject {
   const mac = createHmac('sha256', Buffer.from(rootHex.trim(), 'hex'))
     .update(`graal-kdc/v1|${label}`)
@@ -107,7 +107,7 @@ export function derivedKey(rootHex: string, label: string): KeyObject {
 
 export type Authority = { realm: string; key: KeyObject; spki: Buffer; certificatePem: string };
 
-/** L'autorité PKINIT du realm : clé dérivée de la racine ; certificat donné (celui du KDC) ou construit ici. */
+/** The PKINIT authority of the realm: key derived from the root; certificate given (that of the KDC) or built here. */
 export function authority(rootHex: string, realm: string, certificatePem?: string): Authority {
   const key = derivedKey(rootHex, `pkinit-ca|${realm}`);
   const spki = Buffer.from(createPublicKey(key).export({ type: 'spki', format: 'der' }));
@@ -126,14 +126,14 @@ export function authority(rootHex: string, realm: string, certificatePem?: strin
       seq(
         ext('2.5.29.19', true, seq(bool())),
         ext('2.5.29.15', true, bits(Buffer.from([0x06]), 1)),
-        ext('2.5.29.14', false, octets(keyId(spki))),
+        ext('2.5.29.14', false, byteString(keyId(spki))),
       ),
     ),
   );
   return { realm, key, spki, certificatePem: pem(seq(tbs, ECDSA_SHA256, bits(sign('sha256', tbs, key)))) };
 }
 
-/** Le certificat d'utilisateur que rend `POST /kerberos/kdc/me/certificate` (KdcPkinit#issueClientCertificate). */
+/** The user certificate returned by `POST /kerberos/kdc/me/certificate` (KdcPkinit#issueClientCertificate). */
 export function clientCertificate(
   ca: Authority,
   name_: string,
@@ -164,7 +164,7 @@ export function clientCertificate(
         ext('2.5.29.19', true, seq()),
         ext('2.5.29.15', true, bits(Buffer.from([0x80]), 7)),
         ext('2.5.29.37', false, seq(oid(options.eku ?? '1.3.6.1.5.2.3.4'))),
-        ext('2.5.29.14', false, octets(keyId(subjectSpki))),
+        ext('2.5.29.14', false, byteString(keyId(subjectSpki))),
         ext('2.5.29.35', false, seq(tlv(0x80, keyId(ca.spki)))),
         ext('2.5.29.17', false, seq(otherName)),
       ),

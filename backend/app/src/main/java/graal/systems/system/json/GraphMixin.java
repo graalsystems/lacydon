@@ -13,13 +13,13 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * S3 — arbitrage 3 du contrat. Convention du depot : le champ Java reste en camelCase, le nom sur
- * le fil est pose ici ({@code executor_instance_type} de {@code LowCodeOptionsMixin} suit la meme
- * regle).
+ * S3 — decision 3 of the contract. Repository convention: the Java field stays in camelCase, the name on
+ * the wire is set here ({@code executor_instance_type} of {@code LowCodeOptionsMixin} follows the same
+ * rule).
  *
- * <p>{@code NON_EMPTY} : un graphe dont {@code metadata} ne porte pas la cle sort exactement comme
- * avant, sans {@code compatible_framework}. L'addition est donc invisible pour les appelants qui
- * ne la demandent pas.</p>
+ * <p>{@code NON_EMPTY}: a graph whose {@code metadata} does not carry the key comes out exactly as
+ * before, without {@code compatible_framework}. The addition is therefore invisible to callers that
+ * do not ask for it.</p>
  */
 public abstract class GraphMixin {
 

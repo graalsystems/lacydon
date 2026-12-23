@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Détection de langue par mots-outils : sans dépendance, déterministe, assez sûre pour un filtre.
+"""Language detection by function words: no dependency, deterministic, safe enough for a filter.
 
-Ce n'est pas un classifieur général : huit langues d'Europe de l'Ouest, un score de mots courants.
-Un texte trop court ou ambigu donne `und`. Le résultat sert de facette de filtrage (`lang`), pas de
-décision de sécurité.
+This is not a general classifier: eight Western European languages, a score of common words.
+A text that is too short or ambiguous gives `und`. The result serves as a filtering facet (`lang`), not as a
+security decision.
 """
 
 from __future__ import annotations

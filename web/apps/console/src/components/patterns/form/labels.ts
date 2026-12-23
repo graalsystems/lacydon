@@ -4,18 +4,18 @@ import { z } from 'zod';
 import type { FieldSpec } from './field-spec';
 
 /**
- * Étiquettes (`labels` du contrat : objet `clé → valeur`) — UNE seule façon de les saisir dans toute
- * la console : le champ `keyvalue` (une ligne clé / valeur par étiquette, « Ajouter une entrée »).
- * Un écran prend `labelsField` pour le champ, `labelsSchema` pour la validation et `labelsPayload`
- * pour l'objet envoyé ; il n'écrit ni textarea `clé=valeur`, ni règle de clé à lui.
+ * Tags (contract `labels`: `key → value` object) — ONE single way to enter them in the whole
+ * console: the `keyvalue` field (one key / value row per tag, "Add an entry").
+ * A screen takes `labelsField` for the field, `labelsSchema` for validation and `labelsPayload`
+ * for the object sent; it writes neither a `key=value` textarea nor a key rule of its own.
  *
- * Clé : celle d'un label Kubernetes, préfixe facultatif compris (`graal.systems/project`,
- * `domaine`) — lettres, chiffres, `.`, `_`, `-` et `/`, 253 caractères au plus, commençant par une
- * lettre ou un chiffre. Valeur libre, vide comprise.
+ * Key: that of a Kubernetes label, optional prefix included (`graal.systems/project`,
+ * `domain`) — letters, digits, `.`, `_`, `-` and `/`, 253 characters at most, starting with a
+ * letter or a digit. Free value, empty included.
  */
 export const LABEL_KEY = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,252}$/u;
 
-/** Valeur du champ → étiquettes ; `undefined` si ce n'est pas un objet de chaînes à clés valides. */
+/** Field value → tags; `undefined` if it is not an object of strings with valid keys. */
 export function parseLabels(value: unknown): Record<string, string> | undefined {
   if (value === undefined || value === null) return {};
   if (typeof value !== 'object' || Array.isArray(value)) return undefined;
@@ -27,24 +27,24 @@ export function parseLabels(value: unknown): Record<string, string> | undefined 
   return labels;
 }
 
-/** Étiquettes à écrire dans la charge utile : `undefined` quand il n'y en a aucune (champ retiré). */
+/** Tags to write in the payload: `undefined` when there are none (field removed). */
 export function labelsPayload(value: unknown): Record<string, string> | undefined {
   const labels = parseLabels(value) ?? {};
   return Object.keys(labels).length > 0 ? labels : undefined;
 }
 
-/** Valeur initiale du champ pour une ressource existante. */
+/** Initial value of the field for an existing resource. */
 export const labelsValue = (labels: Record<string, string> | null | undefined): Record<string, string> => ({
   ...(labels ?? {}),
 });
 
-/** Règle des étiquettes ; `invalidLabels` est traduit par `FormFields` (`ERROR_KEYS`). */
+/** Tag rule; `invalidLabels` is translated by `FormFields` (`ERROR_KEYS`). */
 export const labelsSchema = z
   .unknown()
   .optional()
   .refine((value) => parseLabels(value) !== undefined, 'invalidLabels');
 
-/** Champ des étiquettes ; libellé « Étiquettes » par défaut, `name` = `labels` par défaut. */
+/** Tags field; label "Labels" by default, `name` = `labels` by default. */
 export const labelsField = (t: TFunction, label?: string, name = 'labels'): FieldSpec => ({
   name,
   kind: 'keyvalue',

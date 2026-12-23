@@ -1,37 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
-# beam-java — pilote des pipelines Beam en Java (docs/design/orchestrateur-runs.md §3.22, catalogue
-# §3.27) : JRE 17 + Beam 2.76.0 (SDK, DirectRunner, FlinkRunner 1.20, E/S S3 par le SDK AWS v2).
+# beam-java: driver of Beam pipelines in Java (docs/design/run-orchestrator.md §3.22, catalog
+# §3.27): JRE 17 + Beam 2.76.0 (SDK, DirectRunner, FlinkRunner 1.20, S3 I/O through the AWS SDK v2).
 #   direct : java -cp /workspace/files/<jar> "$GRAAL_MAIN_CLASS" --runner=DirectRunner \
 #            --targetParallelism=$GRAAL_CPUS
-#   flink  : java -cp <jar> Main --runner=FlinkRunner --flinkMaster=jobmanager.r-<clé>…:8081 …
-# Un jar autonome (« fat ») de l'utilisateur n'a besoin que du JRE. Pour un jar mince, Beam et ses
-# runners sont dans /opt/beam/lib : -cp "/workspace/files/<jar>:$BEAM_CLASSPATH" (jar de
-# l'utilisateur EN PREMIER).
+#   flink  : java -cp <jar> Main --runner=FlinkRunner --flinkMaster=jobmanager.r-<key>…:8081 …
+# A standalone ("fat") jar of the user only needs the JRE. For a thin jar, Beam and its
+# runners are in /opt/beam/lib: -cp "/workspace/files/<jar>:$BEAM_CLASSPATH" (user's jar
+# FIRST).
 #
-# Les jars de /opt/beam/lib sont résolus depuis Maven Central au build (étape `deps`, pom.xml) et
-# vérifiés un à un contre lib.sha256 (liste exacte). JRE 17 : celui de la fiche ; Flink 1.20 et Beam
-# 2.76 le prennent en charge.
-# Contrat pod (§6.4) : tini en PID 1, curl, uid/gid 10001 ; écritures dans HOME, /tmp, /workspace
-# (le DirectRunner et le mini-cluster Flink n'écrivent que dans java.io.tmpdir).
+# The jars of /opt/beam/lib are resolved from Maven Central at build time (`deps` stage, pom.xml) and
+# checked one by one against lib.sha256 (exact list). JRE 17: that of the record; Flink 1.20 and Beam
+# 2.76 support it.
+# Pod contract (§6.4): tini as PID 1, curl, uid/gid 10001; writes to HOME, /tmp, /workspace
+# (the DirectRunner and the Flink mini-cluster only write to java.io.tmpdir).
 
-# --- étape 1 : résolution Maven, vérification sha256 jar par jar ---
-# Aucun code téléchargé n'est exécuté avant d'avoir été vérifié :
-#   1. maven-dependency-plugin 3.8.1 et toute sa fermeture (plugins.sha256 : 219 .jar/.pom,
-#      liste exacte) sont téléchargés par curl dans le dépôt local et vérifiés par
-#      sha256sum -c AVANT le premier `mvn` ;
-#   2. Maven appelle le plugin par ses coordonnées complètes (pas de résolution de préfixe) et
-#      son dépôt de plugins est injoignable (pom.xml) : un fichier de plugin absent de la liste
-#      fait échouer le build au lieu d'être téléchargé ;
-#   3. les jars de l'image, jamais exécutés ici, sont comparés à lib.sha256 (liste exacte),
-#      et la fermeture du plugin est revérifiée après coup.
-# Régénérer plugins.sha256 (changement de version du plugin) : voir runtime-images/README.md.
+# --- stage 1: Maven resolution, sha256 check jar by jar ---
+# No downloaded code is executed before it has been verified:
+#   1. maven-dependency-plugin 3.8.1 and its whole closure (plugins.sha256: 219 .jar/.pom,
+#      exact list) are downloaded by curl into the local repository and checked by
+#      sha256sum -c BEFORE the first `mvn`;
+#   2. Maven calls the plugin by its full coordinates (no prefix resolution) and
+#      its plugin repository is unreachable (pom.xml): a plugin file absent from the list
+#      makes the build fail instead of being downloaded;
+#   3. the jars of the image, never executed here, are compared with lib.sha256 (exact list),
+#      and the plugin closure is checked again afterwards.
+# To regenerate plugins.sha256 (plugin version change): see runtime-images/README.md.
 FROM maven:3.9.16-eclipse-temurin-17-noble@sha256:f1ab639371711ac150c8e344bff7d39d8161c17a531b5dd653d3fa03af554807 AS deps
-# Maven Central par le cache de la plateforme (Artifact Keeper) quand la CI le passe
-# (kaniko-build MAVEN_MIRROR_URL) : mêmes fichiers, les sha256 ci-dessous font foi.
+# Maven Central through the platform cache (Artifact Keeper) when CI passes it
+# (kaniko-build MAVEN_MIRROR_URL): same files, the sha256 below are authoritative.
 ARG MAVEN_MIRROR_URL=https://repo1.maven.org/maven2
-# `external:*` et non `central` : le pluginRepository du pom s'appelle aussi `central` et pointe
-# exprès sur file:///nonexistent (un plugin hors plugins.sha256 doit échouer, pas se télécharger).
-# `external:*` exclut les dépôts file:// — le garde tient, seules les dépendances passent au cache.
+# `external:*` and not `central`: the pom's pluginRepository is also called `central` and points
+# on purpose to file:///nonexistent (a plugin outside plugins.sha256 must fail, not be downloaded).
+# `external:*` excludes file:// repositories: the guard holds, only the dependencies go to the cache.
 COPY pom.xml lib.sha256 plugins.sha256 /build/
 WORKDIR /build
 RUN set -eu; \
@@ -48,11 +48,11 @@ RUN set -eu; \
     cd /opt/beam/lib; \
     sha256sum *.jar | LC_ALL=C sort -k2 | diff -u /build/lib.sha256 -
 
-# --- étape 2 : image finale ---
+# --- stage 2: final image ---
 FROM eclipse-temurin:17.0.21.1_2-jre-noble@sha256:115348f555cbf3025f5e4815e942538d642038a74976b6236cd6130f3b039004
 
-# Paquets Ubuntu 24.04 épinglés (curl est déjà dans le socle, on fige sa version).
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
+# Pinned Ubuntu 24.04 packages (curl is already in the base, its version is frozen).
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \
@@ -65,19 +65,19 @@ RUN apt-get update \
     && chmod -R g=u /workspace /home/graal
 
 COPY --from=deps /opt/beam/lib /opt/beam/lib
-# CVE-2026-114938 (CRITICAL, OpenJDK, compilateur JIT sur x86-64 AVX-512 VBMI) : JDK du 2026-11-17 au moins
-# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Garde : le build échoue si la JVM n'est pas à cette version.
-RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "17\.0\.21\.1' || { echo "JDK attendu 17.0.21.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
+# CVE-2026-114938 (CRITICAL, OpenJDK, JIT compiler on x86-64 AVX-512 VBMI): JDK of 2026-11-17 at least
+# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Guard: the build fails if the JVM is not at this version.
+RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "17\.0\.21\.1' || { echo "expected JDK 17.0.21.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
 
-# CVE-2026-114820 (CVSS 9.1, avis OpenJDK du 2026-10-24, JDK-8395690) : les clés de huit intermédiaires
-# eMudhra sont compromises ; une JVM qui fait confiance aux racines emSign accepte un certificat forgé.
-# trivy ne voit pas un JRE posé par archive : aucun rapport ne le signalait. Geste de
-# https://openjdk.org/emudhra, même recette que backend/Dockerfile (#801) : retrait PAR MOTIF (alias ou
-# sujet : les alias de Temurin sont tirés du sujet), puis garde — le build échoue si le magasin est
-# illisible ou s'il y reste une entrée eMudhra/emSign/« AAA Certificate Services ».
-# Mesuré le 2026-11-11 dans l'image épinglée (sha256:ebefb41a…) : Temurin 17.0.20.1+1, 118 entrées dont 4
+# CVE-2026-114820 (CVSS 9.1, OpenJDK advisory of 2026-10-24, JDK-8395690): the keys of eight eMudhra
+# intermediates are compromised; a JVM that trusts the emSign roots accepts a forged certificate.
+# trivy does not see a JRE installed from an archive: no report flagged it. Procedure of
+# https://openjdk.org/emudhra, same recipe as backend/Dockerfile (#801): removal BY PATTERN (alias or
+# subject: Temurin's aliases are derived from the subject), then a guard: the build fails if the store is
+# unreadable or if an eMudhra/emSign/"AAA Certificate Services" entry remains in it.
+# Measured on 2026-11-11 in the pinned image (sha256:ebefb41a…): Temurin 17.0.20.1+1, 118 entries, 4 of them
 # emSign → 114.
-# À retirer quand le JRE embarquera JDK-8395690.
+# To be removed when the JRE ships JDK-8395690.
 RUN ks=/opt/java/openjdk/lib/security/cacerts; \
     kt() { /opt/java/openjdk/bin/keytool -J-Duser.language=en -storepass changeit -keystore "$ks" "$@"; }; \
     kt -list >/dev/null \

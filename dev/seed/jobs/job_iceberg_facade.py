@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Preuve de la façade REST Iceberg (ADR 0029), exécutée DANS un run de `graal-run`.
+"""Proof of the Iceberg REST façade (ADR 0029), executed INSIDE a `graal-run` run.
 
-Le run lit et écrit des tables Iceberg du locataire sans aucune clé S3 ni PostgreSQL, par le catalogue
-que désigne `properties` de `/workspace/secrets/iceberg.json` (init-container `pull-secrets-and-files`) :
-  - mode jdbc : la façade `/iceberg/<locataire>/v1/**` (jeton de run), fichiers SIGNÉS par graal-api ;
-  - mode rest (ADR 0087) : Polaris, le jeton de run comme `credential` OAuth2, identifiants S3 VENDUS par
-    table. L'`uri` de premier niveau reste la façade, en LECTURE seule après la bascule (503 en écriture) :
-    un script qui l'utilise pour écrire casse au passage en rest — d'où `properties`.
-  - jamais PostgreSQL : la tentative de connexion au catalogue JDBC doit échouer.
-Sortie : une ligne `PREUVE …` par contrôle ; code de sortie 0 seulement si tout passe.
+The run reads and writes Iceberg tables of the tenant without any S3 or PostgreSQL key, through the catalog
+designated by `properties` of `/workspace/secrets/iceberg.json` (`pull-secrets-and-files` init container):
+  - jdbc mode: the facade `/iceberg/<tenant>/v1/**` (run token), files SIGNED by graal-api;
+  - rest mode (ADR 0087): Polaris, the run token as OAuth2 `credential`, S3 credentials VENDED per
+    table. The top-level `uri` remains the facade, READ only after the switchover (503 on write):
+    a script that uses it to write breaks when moving to rest — hence `properties`.
+  - never PostgreSQL: the attempt to connect to the JDBC catalog must fail.
+Output: one `PROOF …` line per check; exit code 0 only if everything passes.
 """
 
 from __future__ import annotations
@@ -28,87 +28,87 @@ from pyiceberg.types import LongType, NestedField, StringType, TimestamptzType
 
 cfg = json.load(open("/workspace/secrets/iceberg.json"))
 ns = cfg["namespace"]
-run_id = os.environ.get("GRAAL_RUN_ID", "inconnu")
-echecs = 0
+run_id = os.environ.get("GRAAL_RUN_ID", "unknown")
+failures = 0
 
 
-def preuve(ok: bool, quoi: str) -> None:
-    global echecs
-    print(("PREUVE ok    " if ok else "PREUVE ÉCHEC ") + quoi, flush=True)
+def proof(ok: bool, what: str) -> None:
+    global failures
+    print(("PROOF ok    " if ok else "PROOF FAIL  ") + what, flush=True)
     if not ok:
-        echecs += 1
+        failures += 1
 
 
-# 1. Le catalogue JDBC (PostgreSQL) n'est PAS joignable depuis le run.
-for hote, port in (("graal-postgres-cluster.graal.svc", 5432), ("k3d-graal-server-0", 30432)):
+# 1. The JDBC catalog (PostgreSQL) is NOT reachable from the run.
+for host_name, port in (("graal-postgres-cluster.graal.svc", 5432), ("k3d-graal-server-0", 30432)):
     try:
-        with socket.create_connection((hote, port), timeout=3):
-            preuve(False, f"PostgreSQL {hote}:{port} joignable depuis le run")
+        with socket.create_connection((host_name, port), timeout=3):
+            proof(False, f"PostgreSQL {host_name}:{port} reachable from the run")
     except OSError as e:
-        preuve(True, f"PostgreSQL {hote}:{port} injoignable depuis le run ({type(e).__name__})")
+        proof(True, f"PostgreSQL {host_name}:{port} unreachable from the run ({type(e).__name__})")
 
-# 2. Aucune clé S3 dans l'environnement du run.
-cles = [k for k in os.environ if k.startswith(("AWS_SECRET", "S3_SECRET", "LOWCODE_S3"))]
-preuve(not cles, f"aucune clé S3 dans l'environnement ({cles or 'aucune'})")
+# 2. No S3 key in the run's environment.
+keys = [k for k in os.environ if k.startswith(("AWS_SECRET", "S3_SECRET", "LOWCODE_S3"))]
+proof(not keys, f"no S3 key in the environment ({keys or 'none'})")
 
-# `properties` (les deux modes) ; à défaut, la forme d'avant (façade et jeton de run).
+# `properties` (both modes); failing that, the previous shape (façade and run token).
 props = {k: v for k, v in (cfg.get("properties") or {"uri": cfg["uri"], "token": cfg["token"]}).items() if k != "type"}
 print(f"catalogue : {props['uri']}", flush=True)
 catalog = RestCatalog("graal", **props)
 
-# 3. Isolation : le namespace d'un autre locataire est refusé.
+# 3. Isolation: another tenant's namespace is refused.
 try:
-    catalog.list_tables("t_un_autre_locataire")
-    preuve(False, "namespace d'un autre locataire listé")
+    catalog.list_tables("t_another_tenant")
+    proof(False, "namespace of another tenant listed")
 except Exception as e:  # ForbiddenError
-    # Façade : 403. Polaris : 404 pour un namespace absent, 403 pour un namespace existant sans droit.
-    preuve(type(e).__name__ in ("ForbiddenError", "NoSuchNamespaceError") or "403" in str(e),
-           f"namespace d'un autre locataire refusé ({type(e).__name__})")
+    # Façade: 403. Polaris: 404 for an absent namespace, 403 for an existing namespace without permission.
+    proof(type(e).__name__ in ("ForbiddenError", "NoSuchNamespaceError") or "403" in str(e),
+           f"namespace of another tenant refused ({type(e).__name__})")
 
-# 4. Écriture : une table créée et alimentée par le catalogue (façade signée ou identifiants vendus).
+# 4. Write: a table created and fed through the catalog (signed façade or vended credentials).
 schema = Schema(
     NestedField(1, "run_id", StringType(), required=False),
     NestedField(2, "ecrit_a", TimestamptzType(), required=False),
     NestedField(3, "n", LongType(), required=False),
 )
-ident = f"{ns}." + os.environ.get("ICEBERG_TABLE", "preuve_facade")
+ident = f"{ns}." + os.environ.get("ICEBERG_TABLE", "proof_facade")
 table = catalog.create_table_if_not_exists(ident, schema=schema)
-avant = len(table.scan().to_arrow())
+before = len(table.scan().to_arrow())
 lot = pa.table({
     "run_id": pa.array([run_id] * 3, pa.string()),
     "ecrit_a": pa.array([datetime.now(timezone.utc)] * 3, pa.timestamp("us", tz="UTC")),
     "n": pa.array([1, 2, 3], pa.int64()),
 })
 table.append(lot)
-apres = len(catalog.load_table(ident).scan().to_arrow())
-preuve(apres == avant + 3, f"{ident} : {avant} → {apres} lignes après append")
+after = len(catalog.load_table(ident).scan().to_arrow())
+proof(after == before + 3, f"{ident}: {before} → {after} rows after append")
 
-# 5. Lecture d'une table écrite par Trino (CTAS de dev/seed/entrepot.py), par le même catalogue.
+# 5. Read of a table written by Trino (CTAS of dev/seed/warehouse.py), through the same catalog.
 try:
-    if os.environ.get("ICEBERG_SANS_TRINO") == "1":
-        raise KeyError("lecture de la table Trino sautée (ICEBERG_SANS_TRINO=1 : autre stockage S3)")
+    if os.environ.get("ICEBERG_WITHOUT_TRINO") == "1":
+        raise KeyError("reading of the Trino table skipped (ICEBERG_WITHOUT_TRINO=1: other S3 storage)")
     t = catalog.load_table(f"{ns}.temperature_quotidienne")
     n = len(t.scan(limit=10).to_arrow())
-    preuve(n > 0, f"{ns}.temperature_quotidienne (écrite par Trino) lue par le catalogue : {n} lignes")
+    proof(n > 0, f"{ns}.temperature_quotidienne (written by Trino) read through the catalog: {n} rows")
 except KeyError as e:
-    print(f"PREUVE saut  {e}", flush=True)
+    print(f"PROOF skip  {e}", flush=True)
 except Exception as e:
-    preuve(False, f"lecture de la table Trino : {type(e).__name__}: {e}")
+    proof(False, f"reading of the Trino table: {type(e).__name__}: {e}")
 
-# 6. Run LONG (ADR 0029) : le MÊME client de catalogue écrit encore après ICEBERG_ATTENTE_S secondes.
-#    Avec le jeton Keycloak de l'identité (5 min), cette écriture tombait en 401 ; le jeton de run
-#    vaut tant que le run tourne.
-attente = int(os.environ.get("ICEBERG_ATTENTE_S", "0") or 0)
-if attente > 0:
-    print(f"PREUVE attente de {attente} s avant la dernière écriture", flush=True)
-    time.sleep(attente)
+# 6. LONG run (ADR 0029): the SAME catalog client writes again after ICEBERG_WAIT_S seconds.
+#    With the Keycloak token of the identity (5 min), this write fell into a 401; the run token
+#    stays valid as long as the run is running.
+wait_s = int(os.environ.get("ICEBERG_WAIT_S", "0") or 0)
+if wait_s > 0:
+    print(f"PROOF waiting {wait_s} s before the last write", flush=True)
+    time.sleep(wait_s)
     try:
-        avant = len(catalog.load_table(ident).scan().to_arrow())
+        before = len(catalog.load_table(ident).scan().to_arrow())
         catalog.load_table(ident).append(lot)
-        apres = len(catalog.load_table(ident).scan().to_arrow())
-        preuve(apres == avant + 3, f"après {attente} s, écriture par le même client : {avant} → {apres} lignes")
+        after = len(catalog.load_table(ident).scan().to_arrow())
+        proof(after == before + 3, f"after {wait_s} s, write by the same client: {before} → {after} rows")
     except Exception as e:
-        preuve(False, f"écriture après {attente} s : {type(e).__name__}: {e}")
+        proof(False, f"write after {wait_s} s: {type(e).__name__}: {e}")
 
-print(f"PREUVE bilan : {echecs} échec(s)", flush=True)
-sys.exit(1 if echecs else 0)
+print(f"PROOF summary: {failures} failure(s)", flush=True)
+sys.exit(1 if failures else 0)

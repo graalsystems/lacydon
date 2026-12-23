@@ -8,10 +8,10 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- MXNet distribué SANS MXJob (ADR 0018, ADR 0048 ; fiche §3.12, D-O5) : rendez-vous ps-lite sur N + 2
-     pods — index 0 le scheduler (lié à l'IP du pod : ps-lite refuse un nom, mesuré par le smoke de
-     l'image), index 1 le serveur, les N suivants les workers qui exécutent le module. Le scheduler et le
-     serveur sortent seuls en 0 quand les workers ont fini. -->
+<#-- Distributed MXNet WITHOUT MXJob (ADR 0018, ADR 0048; record §3.12, D-O5): ps-lite rendezvous on N + 2
+     pods — index 0 the scheduler (bound to the pod IP: ps-lite rejects a name, measured by the image
+     smoke test), index 1 the server, the next N the workers that execute the module. The scheduler and the
+     server exit with 0 on their own when the workers are done. -->
 #!/bin/bash
 <#include "debug.sh.ftl">
 <#include "local.prelude.sh.ftl">
@@ -23,7 +23,7 @@ export DMLC_NODE_HOST="$POD_IP"
 if [ "$GRAAL_INDEX" = "0" ]; then
   export DMLC_ROLE=scheduler
   export DMLC_PS_ROOT_URI="$POD_IP"
-  echo "mxnet : scheduler ps-lite sur $POD_IP:$GRAAL_PORT ($DMLC_NUM_WORKER worker(s), 1 serveur)"
+  echo "mxnet: ps-lite scheduler on $POD_IP:$GRAAL_PORT ($DMLC_NUM_WORKER worker(s), 1 server)"
   python3 -c 'import mxnet'
 else
   graal_wait_dns "$GRAAL_COORDINATOR" || exit 3
@@ -32,7 +32,7 @@ else
   export DMLC_PS_ROOT_URI
   if [ "$GRAAL_INDEX" = "1" ]; then
     export DMLC_ROLE=server
-    echo "mxnet : serveur ps-lite, scheduler $DMLC_PS_ROOT_URI:$GRAAL_PORT"
+    echo "mxnet : server ps-lite, scheduler $DMLC_PS_ROOT_URI:$GRAAL_PORT"
     python3 -c 'import mxnet'
   else
     export DMLC_ROLE=worker

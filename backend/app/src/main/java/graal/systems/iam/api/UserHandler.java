@@ -173,11 +173,11 @@ public class UserHandler {
                                 .flatMap(user ->
                                         request.bodyToMono(JsonNode.class)
                                                 .flatMap(body -> {
-                                                    // `password` est en écriture seule (accepté à la création, transmis à
-                                                    // Keycloak) : un PATCH ne l'atteignait pas (« no such path »), et
-                                                    // updateUser ne touche pas aux identifiants Keycloak. Le changer par
-                                                    // PATCH — permis à l'utilisateur sur lui-même, sans l'ancien — serait un
-                                                    // risque : refus nommé, il se change sur le serveur d'identité (2026-10-05).
+                                                    // `password` is write-only (accepted at creation, passed to
+                                                    // Keycloak): a PATCH did not reach it ("no such path"), and
+                                                    // updateUser does not touch Keycloak credentials. Changing it by
+                                                    // PATCH — allowed to the user on themselves, without the old one — would be a
+                                                    // risk: explicit refusal, it is changed on the identity server (2026-10-05).
                                                     JsonUtils.WriteOnlyPatch split = JsonUtils.splitWriteOnly(body, "password");
                                                     if (split.removed() || split.value().isPresent()) {
                                                         return Mono.error(StandardErrorCodes.USER_PASSWORD_NOT_PATCHABLE.wrapAsException());

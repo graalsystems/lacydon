@@ -1,32 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-# jvm-builder — image de l'init `compile` du type lowcode en mode flink (docs/design/orchestrateur-runs.md
-# §3.4, catalogue §3.27 : « JDK 17 + Maven + dépôt hors ligne (Beam, Flink Table API) »). Le générateur
-# lowcode produit du Java et un pom.xml (lowcode/src/etl/dag/visitors/languages/flink/buffer.py) ;
-# l'init lance `mvn -B package` dans /workspace et le jar produit passe au conteneur `main` (§3.9).
+# jvm-builder: image of the `compile` init of the lowcode type in flink mode (docs/design/run-orchestrator.md
+# §3.4, catalog §3.27: "JDK 17 + Maven + offline repository (Beam, Flink Table API)"). The lowcode
+# generator produces Java and a pom.xml (lowcode/src/etl/dag/visitors/languages/flink/buffer.py);
+# the init runs `mvn -B package` in /workspace and the produced jar goes to the `main` container (§3.9).
 #
-# HORS LIGNE : l'egress de graal-run est fermé. Tout ce que `mvn clean package` demande pour
-#   - le pom de lowcode, avec toutes les dépendances que ses visiteurs peuvent ajouter
-#     (seed/lowcode-flink), versions remplacées par le profil « graal » de settings.xml ;
-#   - un pipeline Beam 2.76.0 en jar autonome, runners Direct et Flink 1.20 (seed/beam) ;
-# est posé au BUILD (étape `seed`) depuis la liste exacte repo.sha256 (2057 .jar et .pom de Maven
-# Central) : curl, puis sha256sum -c AVANT le premier `mvn` — plugins compris, rien de téléchargé
-# n'est exécuté sans avoir été vérifié. Les deux projets de seed/ sont ensuite construits HORS
-# LIGNE (-o) : ce qui manquerait à la liste fait échouer le build au lieu d'être téléchargé ; le
-# dépôt final est recomparé à repo.sha256 (un fichier en plus, en moins ou modifié : échec).
-# À l'exécution, Maven lit ce dépôt en lecture seule
-# (`maven.repo.local.tail`, settings.xml) et n'écrit que dans HOME (~/.m2) et /workspace.
-# Pour ajouter une dépendance : l'ajouter à un projet de seed/, reconstruire, régénérer repo.sha256.
+# OFFLINE: graal-run's egress is closed. Everything that `mvn clean package` requires for
+#   - the lowcode pom, with all the dependencies its visitors can add
+#     (seed/lowcode-flink), versions replaced by the "graal" profile of settings.xml;
+#   - a Beam 2.76.0 pipeline as a standalone jar, Direct and Flink 1.20 runners (seed/beam);
+# is put down at BUILD (`seed` stage) from the exact list repo.sha256 (2057 .jar and .pom from Maven
+# Central): curl, then sha256sum -c BEFORE the first `mvn`, plugins included, nothing downloaded
+# is executed without having been verified. The two projects of seed/ are then built OFFLINE
+# (-o): what would be missing from the list makes the build fail instead of being downloaded; the
+# final repository is compared again with repo.sha256 (one file more, less or modified: failure).
+# At run time, Maven reads this repository read only
+# (`maven.repo.local.tail`, settings.xml) and writes only to HOME (~/.m2) and /workspace.
+# To add a dependency: add it to a project of seed/, rebuild, regenerate repo.sha256.
 #
-# Taille : depuis le 2026-10-15 le gabarit lowcode ne tire plus hadoop-client, hadoop-aws (SDK AWS
-# `bundle`, ~690 Mo) ni flink-test-utils — inutiles au code Flink généré (API Table seule, S3 par le
-# greffon de l'image flink) : 2468 -> 2057 fichiers, image 1,67 Go -> 0,83 Go. repo.sha256 régénéré
-# en résolvant EN LIGNE les deux projets de seed/ dans cette même image maven (profil « graal »).
-# Contrat pod (§6.4) : tini en PID 1, curl, uid/gid 10001, rien d'écrit hors HOME, /tmp, /workspace.
+# Size: since 2026-10-15 the lowcode template no longer pulls hadoop-client, hadoop-aws (AWS SDK
+# `bundle`, ~690 MB) or flink-test-utils, useless to the generated Flink code (Table API only, S3 through the
+# plugin of the flink image): 2468 -> 2057 files, image 1.67 GB -> 0.83 GB. repo.sha256 regenerated
+# by resolving ONLINE the two projects of seed/ in this same maven image ("graal" profile).
+# Pod contract (§6.4): tini as PID 1, curl, uid/gid 10001, nothing written outside HOME, /tmp, /workspace.
 
-# --- étape 1 : amorçage du dépôt hors ligne ---
+# --- stage 1: bootstrapping the offline repository ---
 FROM maven:3.9.16-eclipse-temurin-17-noble@sha256:f1ab639371711ac150c8e344bff7d39d8161c17a531b5dd653d3fa03af554807 AS seed
-# Maven Central par le cache de la plateforme (Artifact Keeper) quand la CI le passe
-# (kaniko-build MAVEN_MIRROR_URL) : mêmes fichiers, les sha256 ci-dessous font foi.
+# Maven Central through the platform cache (Artifact Keeper) when CI passes it
+# (kaniko-build MAVEN_MIRROR_URL): same files, the sha256 below are authoritative.
 ARG MAVEN_MIRROR_URL=https://repo1.maven.org/maven2
 COPY settings.xml repo.sha256 /build/
 COPY seed /build/seed
@@ -37,16 +37,16 @@ RUN set -eu; \
     curl -fsSL --retry 5 --retry-all-errors --create-dirs --parallel --parallel-max 16 -K /tmp/repo.curl; \
     (cd /opt/graal/maven-repo && sha256sum -c --quiet --strict /build/repo.sha256); \
     chmod -R a+rX,go-w /opt/graal/maven-repo
-# chmod : `curl --create-dirs` crée ses répertoires en 0750 (root) ; sans lui, l'uid 10001 ne lit
-# pas le dépôt et `mvn` part chercher maven-clean-plugin sur le réseau (mesuré le 2026-09-28).
+# chmod: `curl --create-dirs` creates its directories as 0750 (root); without it, uid 10001 does not read
+# the repository and `mvn` goes looking for maven-clean-plugin on the network (measured on 2026-09-28).
 #
-# DEUX `RUN`, pas un : en un seul, Kaniko (CI) mourait en OOM (8Gi, plafond du LimitRange) sur
-# l'instantané « full filesystem » qui suit téléchargement ET compilation (PipelineRun
-# runtime-jvm-builder-d6bv8, 2026-10-15, trois essais). Rejoué hors cluster avec Kaniko v1.23.2
-# sous --memory=8g et --cache=true : un seul RUN -> OOMKilled ; deux RUN -> image poussée. Le chmod
-# reste dans le RUN du téléchargement (le refaire après la compilation recopierait tout le dépôt
-# dans une nouvelle couche) ; la compilation hors ligne n'ajoute aucun .jar/.pom (diff ci-dessous)
-# et le second RUN vérifie que tout le dépôt reste lisible.
+# TWO `RUN`s, not one: with a single one, Kaniko (CI) died OOM (8Gi, the LimitRange cap) on
+# the "full filesystem" snapshot that follows download AND compilation (PipelineRun
+# runtime-jvm-builder-d6bv8, 2026-10-15, three attempts). Replayed outside the cluster with Kaniko v1.23.2
+# under --memory=8g and --cache=true: a single RUN -> OOMKilled; two RUNs -> image pushed. The chmod
+# stays in the download RUN (redoing it after compilation would copy the whole repository
+# into a new layer); offline compilation adds no .jar/.pom (diff below)
+# and the second RUN checks that the whole repository stays readable.
 RUN set -eu; \
     for p in lowcode-flink beam; do \
         cd /build/seed/$p; \
@@ -60,11 +60,11 @@ RUN set -eu; \
         | diff -u /build/repo.sha256 -; \
     test -z "$(find /opt/graal/maven-repo ! -perm -a+r -print -quit)"
 
-# --- étape 2 : image finale ---
+# --- stage 2: final image ---
 FROM maven:3.9.16-eclipse-temurin-17-noble@sha256:f1ab639371711ac150c8e344bff7d39d8161c17a531b5dd653d3fa03af554807
 
-# Paquets Ubuntu 24.04 épinglés (curl est déjà dans le socle, on fige sa version).
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
+# Pinned Ubuntu 24.04 packages (curl is already in the base, its version is frozen).
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \
@@ -79,17 +79,17 @@ RUN apt-get update \
 COPY --from=seed /opt/graal/maven-repo /opt/graal/maven-repo
 COPY settings.xml /usr/share/maven/conf/settings.xml
 
-# MAVEN_CONFIG : l'image maven le met à /root/.m2 pour son entrypoint (remplacé ici par tini) ;
-# le script mvn le recopie dans sa ligne de commande : on le fait pointer sur le HOME du run.
-# CVE-2026-114820 (CVSS 9.1, avis OpenJDK du 2026-10-24, JDK-8395690) : les clés de huit intermédiaires
-# eMudhra sont compromises ; une JVM qui fait confiance aux racines emSign accepte un certificat forgé.
-# trivy ne voit pas un JRE posé par archive : aucun rapport ne le signalait. Geste de
-# https://openjdk.org/emudhra, même recette que backend/Dockerfile (#801) : retrait PAR MOTIF (alias ou
-# sujet : les alias de Temurin sont tirés du sujet), puis garde — le build échoue si le magasin est
-# illisible ou s'il y reste une entrée eMudhra/emSign/« AAA Certificate Services ».
-# Jamais publiée ; socle maven:3.9.16-eclipse-temurin-17-noble (sha256:f1ab6393…) : JDK Temurin
-# 17.0.20.1+1, 118 entrées dont 4 emSign → 114.
-# À retirer quand le JRE embarquera JDK-8395690.
+# MAVEN_CONFIG: the maven image sets it to /root/.m2 for its entrypoint (replaced here by tini);
+# the mvn script copies it into its command line: it is pointed at the run's HOME.
+# CVE-2026-114820 (CVSS 9.1, OpenJDK advisory of 2026-10-24, JDK-8395690): the keys of eight eMudhra
+# intermediates are compromised; a JVM that trusts the emSign roots accepts a forged certificate.
+# trivy does not see a JRE installed from an archive: no report flagged it. Procedure of
+# https://openjdk.org/emudhra, same recipe as backend/Dockerfile (#801): removal BY PATTERN (alias or
+# subject: Temurin's aliases are derived from the subject), then a guard: the build fails if the store is
+# unreadable or if an eMudhra/emSign/"AAA Certificate Services" entry remains in it.
+# Never published; base maven:3.9.16-eclipse-temurin-17-noble (sha256:f1ab6393…): Temurin JDK
+# 17.0.20.1+1, 118 entries, 4 of them emSign → 114.
+# To be removed when the JRE ships JDK-8395690.
 RUN ks=/opt/java/openjdk/lib/security/cacerts; \
     kt() { /opt/java/openjdk/bin/keytool -J-Duser.language=en -storepass changeit -keystore "$ks" "$@"; }; \
     kt -list >/dev/null \

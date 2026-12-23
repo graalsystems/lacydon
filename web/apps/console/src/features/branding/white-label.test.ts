@@ -21,16 +21,16 @@ import {
 } from './white-label-forms';
 
 /**
- * Marque blanche (F9.11). Les couleurs ci-dessous sont des DONNÉES d'un locataire (`Style.metadata`),
- * pas des couleurs d'interface : elles s'écrivent `#` + chiffres, par `color()`, pour que la règle
- * « tokens uniquement » d'ESLint reste stricte sur tout le reste.
+ * White labeling (F9.11). The colors below are a tenant's DATA (`Style.metadata`),
+ * not interface colors: they are written `#` + digits, through `color()`, so that ESLint's
+ * "tokens only" rule stays strict everywhere else.
  */
 const color = (digits: string) => `#${digits}`;
 const TEAL = color('0F766E');
 const YELLOW = color('FDE047');
 
-describe('marque blanche — le logo ne s’affiche que s’il est servi par la console (CSP img-src self)', () => {
-  it('un logo https d’un autre hôte est écarté, le logo téléversé et la même origine passent', () => {
+describe('white label — the logo is shown only if served by the console (CSP img-src self)', () => {
+  it('an https logo from another host is discarded, the uploaded logo and same origin pass', () => {
     const logo = (value: string) => brandingOf({ metadata: { logo_url: value } }).logoUrl;
     expect(logo('https://cdn.energie-demo.test/logo.svg')).toBeUndefined();
     expect(logo('//cdn.energie-demo.test/logo.svg')).toBeUndefined();
@@ -44,7 +44,7 @@ describe('marque blanche — le logo ne s’affiche que s’il est servi par la 
     expect(isSameOriginLogo('https://evil.test/l.png', 'https://data.client.com')).toBe(false);
   });
 
-  it('reconnaît le chemin du logo téléversé et rien d’autre', () => {
+  it('recognizes the path of the uploaded logo and nothing else', () => {
     expect(isUploadedLogoPath('/api/v1/brand/energie-demo/logo?v=0123456789abcdef')).toBe(true);
     expect(isUploadedLogoPath('/api/v1/brand/energie-demo/logo')).toBe(true);
     expect(isUploadedLogoPath('/api/v1/brand/a/b/logo')).toBe(false);
@@ -52,8 +52,8 @@ describe('marque blanche — le logo ne s’affiche que s’il est servi par la 
   });
 });
 
-describe('marque blanche — ce que la console applique', () => {
-  it('ne garde que les valeurs bien formées (les mêmes règles que TenantManager#problem)', () => {
+describe('white label — what the console applies', () => {
+  it('keeps only well-formed values (the same rules as TenantManager#problem)', () => {
     expect(
       brandingOf({
         metadata: {
@@ -61,7 +61,7 @@ describe('marque blanche — ce que la console applique', () => {
           logo_url: '/api/v1/brand/energie-demo/logo?v=0123456789abcdef',
           primary_color: TEAL,
           login_theme: 'graal',
-          autre: 'legacy',
+          otherValue: 'legacy',
         },
       }),
     ).toEqual({
@@ -76,7 +76,7 @@ describe('marque blanche — ce que la console applique', () => {
           brand_name: 'x'.repeat(65),
           logo_url: 'http://insecure.test/logo.png',
           primary_color: 'teal',
-          login_theme: 'autre',
+          login_theme: 'other',
         },
       }),
     ).toEqual({ brandName: undefined, logoUrl: undefined, primaryColor: undefined, loginTheme: undefined });
@@ -86,7 +86,7 @@ describe('marque blanche — ce que la console applique', () => {
     expect(isHexColor(color('0F76'))).toBe(false);
   });
 
-  it('la couleur principale surcharge le token d’accent sur <html>, et se retire', () => {
+  it('the primary color overrides the accent token on <html>, and can be removed', () => {
     const root = document.createElement('div');
     applyPrimaryColor(TEAL, root);
     expect(root.style.getPropertyValue(BRANDED_TOKEN)).toBe(TEAL);
@@ -94,14 +94,14 @@ describe('marque blanche — ce que la console applique', () => {
     expect(root.style.getPropertyValue(BRANDED_TOKEN)).toBe('');
   });
 
-  it('contraste avec le texte blanc des boutons : sombre lisible, jaune pâle refusé', () => {
+  it('contrast with the white button text: dark readable, pale yellow refused', () => {
     expect(contrastWithWhite(TEAL)).toBeGreaterThan(MIN_CONTRAST);
     expect(contrastWithWhite(YELLOW)).toBeLessThan(MIN_CONTRAST);
   });
 });
 
-describe('marque blanche — formulaire', () => {
-  it('valide avant le réseau : nom ≤ 64, logo https, #RRGGBB, thème connu, domaine sans schéma', () => {
+describe('white label: form', () => {
+  it('validates before the network: name ≤ 64, https logo, #RRGGBB, known theme, domain without scheme', () => {
     const ok = {
       brandName: 'Énergie',
       logoUrl: '',
@@ -114,7 +114,7 @@ describe('marque blanche — formulaire', () => {
       brandName: 'x'.repeat(65),
       logoUrl: 'ftp://x/l.png',
       primaryColor: 'teal',
-      loginTheme: 'autre',
+      loginTheme: 'other',
       customDomain: 'https://console.energie.example',
     });
     expect(issues.error?.issues.map((issue) => [issue.path[0], issue.message])).toEqual([
@@ -128,7 +128,7 @@ describe('marque blanche — formulaire', () => {
       expect(whiteLabelSchema.safeParse({ ...ok, customDomain: domain }).success, domain).toBe(false);
   });
 
-  it('JSON Patch : les autres clés de metadata restent, un champ vidé retire sa clé', () => {
+  it('JSON Patch: the other metadata keys stay, an emptied field removes its key', () => {
     const style = {
       updated: '2026-10-10T00:00:00Z',
       metadata: { legacy: 'x', brand_name: 'Ancien', logo_url: 'https://l.test/a.png' },
@@ -139,13 +139,13 @@ describe('marque blanche — formulaire', () => {
       { op: 'remove', path: '/metadata/logo_url' },
       { op: 'add', path: '/metadata/primary_color', value: TEAL },
     ]);
-    // Un style jamais écrit : un seul `add /metadata`.
+    // A style never written: a single `add /metadata`.
     expect(toJsonPatch({}, toWhiteLabelPayload({}, { ...whiteLabelValues({}), brandName: 'B' }))).toEqual([
       { op: 'add', path: '/metadata', value: { brand_name: 'B' } },
     ]);
   });
 
-  it('le refus STYLE_INVALID du backend désigne son champ', () => {
+  it('the backend STYLE_INVALID refusal designates its field', () => {
     expect(whiteLabelFieldOf('Style invalid: logo_url must be an https URL without credentials')).toBe(
       'logoUrl',
     );
@@ -153,14 +153,14 @@ describe('marque blanche — formulaire', () => {
     expect(whiteLabelFieldOf('Style invalid: custom_domain is already used by another tenant')).toBe(
       'customDomain',
     );
-    expect(whiteLabelFieldOf('autre chose')).toBeUndefined();
+    expect(whiteLabelFieldOf('other chose')).toBeUndefined();
   });
 });
 
-describe('marque blanche — mock', () => {
+describe('white label: mock', () => {
   beforeEach(() => {
     resetStyleDb();
-    sessionStorage.removeItem('graal.mock.sans-admin');
+    sessionStorage.removeItem('graal.mock.no-admin');
   });
   const request = async (method: 'GET' | 'PATCH', body?: unknown) => {
     const response = await getResponse(
@@ -174,7 +174,7 @@ describe('marque blanche — mock', () => {
     return { status: response!.status, body: (await response!.json()) as Record<string, unknown> };
   };
 
-  it('un style jamais écrit est vide ; un PATCH valide est relu ; un PATCH invalide nomme le champ', async () => {
+  it('a style never written is empty; a valid PATCH is read back; an invalid PATCH names the field', async () => {
     expect((await request('GET')).body).toEqual({});
     const saved = await request('PATCH', [
       { op: 'add', path: '/metadata', value: { brand_name: 'Énergie', primary_color: TEAL } },
@@ -191,7 +191,7 @@ describe('marque blanche — mock', () => {
     });
   });
 
-  it('F9.11 : le domaine est ramené en minuscules, unique entre locataires, et résolu publiquement', async () => {
+  it('F9.11: the domain is lowercased, unique across tenants, and resolved publicly', async () => {
     const saved = await request('PATCH', [
       { op: 'add', path: '/metadata', value: { custom_domain: 'Console.Energie.example' } },
     ]);
@@ -209,7 +209,7 @@ describe('marque blanche — mock', () => {
       styleHandlers(),
       new Request('http://localhost:3000/api/v1/style', {
         method: 'PATCH',
-        headers: { 'X-Tenant': 'collectivite-nord', 'Content-Type': 'application/json-patch+json' },
+        headers: { 'X-Tenant': 'northern-council', 'Content-Type': 'application/json-patch+json' },
         body: JSON.stringify([
           { op: 'add', path: '/metadata', value: { custom_domain: 'console.energie.example' } },
         ]),
@@ -219,13 +219,13 @@ describe('marque blanche — mock', () => {
     expect(await other!.json()).toMatchObject({ code: 'STYLE_INVALID' });
     const unknown = await getResponse(
       styleHandlers(),
-      new Request('http://localhost:3000/api/v1/domains/inconnu.example'),
+      new Request('http://localhost:3000/api/v1/domains/unknown.example'),
     );
     expect(unknown!.status).toBe(404);
   });
 
-  it('sans /tenant/admin : 403', async () => {
-    sessionStorage.setItem('graal.mock.sans-admin', '1');
+  it('without /tenant/admin: 403', async () => {
+    sessionStorage.setItem('graal.mock.no-admin', '1');
     expect((await request('PATCH', [{ op: 'add', path: '/metadata', value: {} }])).status).toBe(403);
   });
 });

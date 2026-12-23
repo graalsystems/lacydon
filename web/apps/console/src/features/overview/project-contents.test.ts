@@ -13,42 +13,42 @@ import {
 const PROJECT = 'prj_conso';
 const label = (project: string) => ({ 'graal.systems/project': project });
 
-describe('contenu d’un projet — règles de rattachement', () => {
-  it('un label graal.systems/project rattache, un autre projet ou aucun label non', () => {
+describe('content of a project — attachment rules', () => {
+  it('a graal.systems/project label attaches, another project or no label does not', () => {
     expect(attachedByLabel(PROJECT, { labels: label(PROJECT) })).toBe(true);
     expect(attachedByLabel(PROJECT, { labels: label('prj_meteo') })).toBe(false);
-    expect(attachedByLabel(PROJECT, { labels: { domaine: 'energie' } })).toBe(false);
+    expect(attachedByLabel(PROJECT, { labels: { domain: 'energie' } })).toBe(false);
     expect(attachedByLabel(PROJECT, {})).toBe(false);
   });
 
-  it('entrepôts : par label, ou désignés par une connexion du projet (ADR 0108)', () => {
+  it('warehouses: by label, or designated by a connection of the project (ADR 0108)', () => {
     const warehouses = [
       { id: 'dwh_label', labels: label(PROJECT) },
-      { id: 'dwh_connexion' },
-      { id: 'dwh_autre', labels: label('prj_meteo') },
-      { id: 'dwh_libre' },
+      { id: 'dwh_connection' },
+      { id: 'dwh_other', labels: label('prj_meteo') },
+      { id: 'dwh_free' },
     ];
-    const connections = [{ data_warehouse_id: 'dwh_connexion' }, { stream_id: 'str_x' }, {}];
+    const connections = [{ data_warehouse_id: 'dwh_connection' }, { stream_id: 'str_x' }, {}];
     expect(projectWarehouses(PROJECT, warehouses, connections).map((item) => item.id)).toEqual([
       'dwh_label',
-      'dwh_connexion',
+      'dwh_connection',
     ]);
   });
 
-  it('flux : par label, ou désignés par une connexion du projet', () => {
-    const streams = [{ id: 'str_label', labels: label(PROJECT) }, { id: 'str_x' }, { id: 'str_libre' }];
+  it('streams: by label, or designated by a connection of the project', () => {
+    const streams = [{ id: 'str_label', labels: label(PROJECT) }, { id: 'str_x' }, { id: 'str_free' }];
     expect(projectStreams(PROJECT, streams, [{ stream_id: 'str_x' }]).map((item) => item.id)).toEqual([
       'str_label',
       'str_x',
     ]);
   });
 
-  it('espaces de travail : par project_id seulement', () => {
+  it('workspaces: by project_id only', () => {
     const workspaces = [{ id: 'a', project_id: PROJECT }, { id: 'b', project_id: 'prj_meteo' }, { id: 'c' }];
     expect(projectWorkspaces(PROJECT, workspaces).map((item) => item.id)).toEqual(['a']);
   });
 
-  it('le dernier run de chaque job est le plus récent, quel que soit l’ordre reçu', () => {
+  it('the last run of each job is the most recent, whatever the order received', () => {
     const latest = lastRunByJob([
       { id: 'r1', job_id: 'job_a', created: '2026-11-01T10:00:00Z', status: 'failed' },
       { id: 'r3', job_id: 'job_a', created: '2026-11-03T10:00:00Z', status: 'succeeded' },
@@ -61,7 +61,7 @@ describe('contenu d’un projet — règles de rattachement', () => {
     expect(latest.size).toBe(2);
   });
 
-  it('les types de job sont comptés, le plus fréquent d’abord ; un job sans type est un job Python', () => {
+  it('job types are counted, most frequent first; a job without a type is a Python job', () => {
     expect(
       jobTypeCounts([
         { options: { type: 'spark' } },
@@ -77,7 +77,7 @@ describe('contenu d’un projet — règles de rattachement', () => {
     ]);
   });
 
-  it('le tri « récent d’abord » range une date absente en dernier', () => {
+  it('the “recent first” sort puts a missing date last', () => {
     const items = [{ at: '2026-11-01' }, { at: undefined }, { at: '2026-11-03' }];
     expect(items.sort(byRecent((item) => item.at)).map((item) => item.at)).toEqual([
       '2026-11-03',

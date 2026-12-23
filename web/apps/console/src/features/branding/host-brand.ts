@@ -3,35 +3,35 @@ import { cachedDomain, lookupDomain, type PublicBrand } from '@/auth/realm';
 import { deploymentTheme } from './deployment-theme';
 
 /**
- * Le token surchargé par la marque blanche : l'aplat d'accent (`--g-primary`, le rôle `primary` du
- * design system), dont dérivent `--g-primary-subtle`/`-line`/`-hover`, les noms hérités de la console
- * (`--color-signal*`, `--color-primary*`, par `@graalsystems/tailwind/compat/lacydon.css`), `bg-primary`, le
- * bouton principal et le sigle. C'est une VALEUR de token posée à l'exécution sur `<html>` (style en
- * ligne, plus fort que `[data-mode="light"]`), pas une couleur écrite dans le code : la règle « tokens
- * uniquement » tient. Le texte des boutons reste `--g-primary-foreground` ; `primary-text` (liens,
- * focus) n'est pas touché : son contraste sur le fond est garanti par le budget de @graalsystems/theme, une
- * couleur de locataire ne l'est pas. Un thème de déploiement (`deployment-theme.ts`) est posé AVANT :
- * la couleur du locataire s'applique par-dessus.
+ * The token overridden by white labeling: the accent solid (`--g-primary`, the `primary` role of the
+ * design system), from which derive `--g-primary-subtle`/`-line`/`-hover`, the console's inherited names
+ * (`--color-signal*`, `--color-primary*`, via `@graalsystems/tailwind/compat/lacydon.css`), `bg-primary`, the
+ * primary button and the mark. It is a token VALUE set at runtime on `<html>` (inline
+ * style, stronger than `[data-mode="light"]`), not a color written in the code: the "tokens
+ * only" rule holds. Button text stays `--g-primary-foreground`; `primary-text` (links,
+ * focus) is not touched: its contrast on the background is guaranteed by the @graalsystems/theme budget, a
+ * tenant color's is not. A deployment theme (`deployment-theme.ts`) is set BEFORE:
+ * the tenant's color applies on top.
  */
 export const BRANDED_TOKEN = '--g-primary';
 
-/** Pose (ou retire) la couleur principale du locataire sur `<html>`. */
+/** Sets (or removes) the tenant's primary color on `<html>`. */
 export function applyPrimaryColor(color: string | undefined, root: HTMLElement = document.documentElement) {
   if (color) root.style.setProperty(BRANDED_TOKEN, color);
   else root.style.removeProperty(BRANDED_TOKEN);
 }
 
-/** Le titre de l'onglet quand aucune marque ne s'applique (celui d'index.html). */
+/** The tab title when no brand applies (the one of index.html). */
 export const DEFAULT_TITLE = 'graal';
-/** Marque l'icône posée par une marque : le thème (theme-provider) ne la remplace plus. */
+/** Marks the icon set by a brand: the theme (theme-provider) no longer replaces it. */
 export const BRAND_ICON_ATTRIBUTE = 'data-brand-icon';
 
-/** Le titre de l'onglet : le nom de la marque, sinon celui du thème de déploiement, sinon « graal ». */
+/** The tab title: the brand name, otherwise that of the deployment theme, otherwise "graal". */
 export const applyDocumentTitle = (brandName: string | undefined) => {
   document.title = brandName ?? deploymentTheme()?.productName ?? DEFAULT_TITLE;
 };
 
-/** Le favicon : le logo de la marque (même origine), sinon on laisse celui du thème. */
+/** The favicon: the brand's logo (same origin), otherwise we leave the theme's. */
 export function applyBrandIcon(logoUrl: string | undefined) {
   const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (!logoUrl) {
@@ -45,7 +45,7 @@ export function applyBrandIcon(logoUrl: string | undefined) {
   if (!link) document.head.append(icon);
 }
 
-/** Couleur, titre et favicon d'une marque publique : avant la connexion, dès le premier rendu. */
+/** Color, title and favicon of a public brand: before sign-in, from the first render. */
 export function applyPublicBrand(brand: PublicBrand | undefined) {
   applyPrimaryColor(brand?.primaryColor);
   applyDocumentTitle(brand?.brandName);
@@ -53,10 +53,10 @@ export function applyPublicBrand(brand: PublicBrand | undefined) {
 }
 
 /**
- * Premier rendu d'une console servie sur le domaine d'un locataire : le lookup public
- * `GET /domains/{hôte}` rend la marque, appliquée AVANT le rendu pour que le visiteur ne voie pas
- * la marque graal clignoter. Borné (`timeoutMs`) : une API lente ne retient pas la page, et toute
- * panne laisse la marque graal. Sur un hôte ordinaire (graal, localhost, IP), rien ne part.
+ * First render of a console served on a tenant's domain: the public lookup
+ * `GET /domains/{host}` returns the brand, applied BEFORE rendering so that the visitor does not see
+ * the graal brand flash. Bounded (`timeoutMs`): a slow API does not hold the page, and any
+ * failure leaves the graal brand. On an ordinary host (graal, localhost, IP), nothing is sent.
  */
 export async function prefetchHostBrand(host: string = window.location.hostname, timeoutMs = 2500) {
   const controller = new AbortController();
@@ -72,6 +72,6 @@ export async function prefetchHostBrand(host: string = window.location.hostname,
   }
 }
 
-/** La marque publique de l'hôte courant, lue du cache rempli par `prefetchHostBrand`. */
+/** The public brand of the current host, read from the cache filled by `prefetchHostBrand`. */
 export const hostBrand = (host: string = window.location.hostname): PublicBrand | undefined =>
   cachedDomain(host)?.brand;

@@ -19,40 +19,40 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * La table de correspondance entre le <strong>{@code mode}</strong> d'un job low-code et le
- * <strong>{@code LanguageType}</strong> du service low-code.
+ * The mapping table between the <strong>{@code mode}</strong> of a low-code job and the
+ * <strong>{@code LanguageType}</strong> of the low-code service.
  *
- * <h2>Le probleme qu'elle resout</h2>
- * <p>Deux listes portaient le meme role sans jamais avoir ete alignees
- * ({@code docs/handoff/J2.md} §2ter, point 3) :</p>
+ * <h2>The problem it solves</h2>
+ * <p>Two lists played the same role without ever having been aligned
+ * ({@code docs/handoff/J2.md} §2ter, point 3):</p>
  * <table border="1">
- *   <caption>Les deux listes</caption>
- *   <tr><th>{@code mode} — gabarit du scheduler</th><th>{@code LanguageType} — service low-code</th></tr>
- *   <tr><td>{@code pyspark}, {@code pandas}, {@code flink}, {@code dask}</td><td>identiques</td></tr>
- *   <tr><td>{@code apache_beam}</td><td>s'appelle {@code beam}</td></tr>
- *   <tr><td>{@code ray}</td><td><strong>n'existe pas</strong></td></tr>
- *   <tr><td>—</td><td>{@code java}, sans {@code mode} correspondant</td></tr>
+ *   <caption>The two lists</caption>
+ *   <tr><th>{@code mode} — scheduler template</th><th>{@code LanguageType} — low-code service</th></tr>
+ *   <tr><td>{@code pyspark}, {@code pandas}, {@code flink}, {@code dask}</td><td>identical</td></tr>
+ *   <tr><td>{@code apache_beam}</td><td>is called {@code beam}</td></tr>
+ *   <tr><td>{@code ray}</td><td><strong>does not exist</strong></td></tr>
+ *   <tr><td>—</td><td>{@code java}, without a matching {@code mode}</td></tr>
  * </table>
  *
- * <p>Consequence avant ce correctif : un job low-code en {@code apache_beam} ou en {@code ray}
- * partait vers le service low-code et revenait en <strong>422</strong>, avec un message de
- * validation pydantic sur une enumeration — incomprehensible pour qui a rempli un formulaire dans
- * la console.</p>
+ * <p>Consequence before this fix: a low-code job in {@code apache_beam} or in {@code ray}
+ * was sent to the low-code service and came back as a <strong>422</strong>, with a pydantic validation
+ * message about an enumeration — incomprehensible to someone who filled in a form in
+ * the console.</p>
  *
- * <h2>Ce qui est tranche</h2>
+ * <h2>What is decided</h2>
  * <ul>
- *   <li><strong>{@code apache_beam} → {@code beam}</strong> : c'est un renommage, la table le
- *       porte. Aucun des deux cotes n'a a changer de vocabulaire.</li>
- *   <li><strong>{@code ray} est refuse ici</strong>, a l'entree, avec un message qui nomme le champ
- *       fautif ({@code mode}) et enumere les valeurs possibles. Le scheduler sait lancer du Ray —
- *       il a un {@code RayOptions} — mais le low-code ne sait pas en <em>generer</em> le code. Un
- *       job low-code en {@code ray} n'a donc pas de sens, et le dire tot coute une requete HTTP de
- *       moins et un message lisible de plus.</li>
+ *   <li><strong>{@code apache_beam} → {@code beam}</strong>: it is a renaming, the table carries
+ *       it. Neither side has to change its vocabulary.</li>
+ *   <li><strong>{@code ray} is refused here</strong>, at the entrance, with a message that names the faulty
+ *       field ({@code mode}) and lists the possible values. The scheduler can launch Ray —
+ *       it has a {@code RayOptions} — but low-code cannot <em>generate</em> its code. A
+ *       low-code job in {@code ray} therefore makes no sense, and saying so early costs one HTTP request
+ *       less and one readable message more.</li>
  * </ul>
  */
 public final class LowCodeLanguages {
 
-    /** {@code mode} du job low-code → {@code LanguageType} du service low-code. */
+    /** Low-code job {@code mode} → low-code service {@code LanguageType}. */
     private static final Map<String, String> MODE_TO_LANGUAGE;
 
     static {
@@ -63,39 +63,40 @@ public final class LowCodeLanguages {
         table.put("dask", "dask");
         table.put("java", "java");
         table.put("beam", "beam");
-        // Le seul vrai renommage : le gabarit du scheduler dit apache_beam, le low-code dit beam.
+        // The only real renaming: the scheduler template says apache_beam, low-code says beam.
         table.put("apache_beam", "beam");
-        // Exports du 2026-10-27 : generes et verifies par le moteur (POST /code?download, POST /tasks/actions),
-        // executes dans l'image polars-duckdb (RUNNABLE_MODES).
+        // Exports of 2026-10-27: generated and verified by the engine (POST /code?download, POST /tasks/actions),
+        // executed in the polars-duckdb image (RUNNABLE_MODES).
         table.put("polars", "polars");
         table.put("duckdb", "duckdb");
         MODE_TO_LANGUAGE = Map.copyOf(table);
     }
 
-    /** Les {@code mode} acceptes, dans l'ordre ou on les propose a l'utilisateur. */
+    /** The accepted {@code mode}s, in the order they are offered to the user. */
     public static final List<String> SUPPORTED_MODES =
             List.of("pyspark", "pandas", "dask", "flink", "beam", "apache_beam", "java", "polars", "duckdb");
 
     /**
-     * Les modes qu'un RUN sait exécuter. Depuis le lot L04 (2026-10-10), les six : la dette 54 (501
-     * {@code lowcode-mode/<mode>} pour {@code java}, {@code flink}, {@code beam}) est fermée.
+     * The modes that a RUN can execute. Since lot L04 (2026-10-10), all six: debt 54 (501
+     * {@code lowcode-mode/<mode>} for {@code java}, {@code flink}, {@code beam}) is closed.
      * <ul>
-     *   <li>{@code java} : {@code SparkPipeline.java} compilé par le javac de l'image {@code spark}
-     *       (init-container {@code low-code-build}, contre {@code /opt/spark/jars}), puis {@code spark-submit
-     *       --class SparkPipeline} en mode local ;</li>
-     *   <li>{@code flink} : les jars de l'image {@code flink} copiés par un init-container, {@code FlinkPipeline.java}
-     *       compilé contre eux par le même javac, puis {@code flink run} (local) ;</li>
-     *   <li>{@code beam} / {@code apache_beam} : {@code src/code.py} (Beam Python) dans l'image
-     *       {@code beam-python}, DirectRunner.</li>
+     *   <li>{@code java}: {@code SparkPipeline.java} compiled by the javac of the {@code spark} image
+     *       ({@code low-code-build} init container, against {@code /opt/spark/jars}), then {@code spark-submit
+     *       --class SparkPipeline} in local mode;</li>
+     *   <li>{@code flink}: the jars of the {@code flink} image copied by an init container, {@code
+     *   FlinkPipeline.java}
+     *       compiled against them by the same javac, then {@code flink run} (local);</li>
+     *   <li>{@code beam} / {@code apache_beam}: {@code src/code.py} (Beam Python) in the
+     *       {@code beam-python} image, DirectRunner.</li>
      * </ul>
-     * Aucune résolution Maven ni réseau dans le pod : {@code pom.xml} n'est pas lu, les classes viennent des
-     * images. Un DAG Flink qui utilise un connecteur absent de l'image {@code flink} (Parquet, JDBC) échoue
-     * à la compilation, en le nommant.
+     * No Maven resolution or network in the pod: {@code pom.xml} is not read, the classes come from the
+     * images. A Flink DAG that uses a connector absent from the {@code flink} image (Parquet, JDBC) fails
+     * at compilation, naming it.
      *
-     * <p>{@code polars} et {@code duckdb} (2026-10-27) : {@code src/code.py} (Polars, ou le lanceur figé qui
-     * exécute {@code pipeline.sql}) sur le chemin des jobs python, dans l'image {@code polars-duckdb}
-     * ({@code graal.runtime.images.polars-duckdb}, httpfs préinstallée). Image non configurée : 501
-     * {@code runtime-image/polars-duckdb} au lancement, par {@code RuntimeImageResolver}.</p>
+     * <p>{@code polars} and {@code duckdb} (2026-10-27): {@code src/code.py} (Polars, or the frozen launcher that
+     * runs {@code pipeline.sql}) on the path of python jobs, in the {@code polars-duckdb} image
+     * ({@code graal.runtime.images.polars-duckdb}, httpfs preinstalled). Image not configured: 501
+     * {@code runtime-image/polars-duckdb} at launch, by {@code RuntimeImageResolver}.</p>
      */
     public static final List<String> RUNNABLE_MODES =
             List.of("pyspark", "pandas", "dask", "java", "flink", "beam", "apache_beam", "polars", "duckdb");
@@ -104,8 +105,8 @@ public final class LowCodeLanguages {
     }
 
     /**
-     * Rien si un run sait exécuter ce mode ; 400 nommé si le mode est inconnu ({@link #requireLanguageFor}) ;
-     * 501 {@code feature_disabled} ({@code lowcode-mode/<mode>}) si le code se génère mais ne se lance pas.
+     * Nothing if a run can execute this mode; explicit 400 if the mode is unknown ({@link #requireLanguageFor});
+     * 501 {@code feature_disabled} ({@code lowcode-mode/<mode>}) if the code can be generated but not launched.
      */
     public static void requireRunnable(String mode) {
         requireLanguageFor(mode);
@@ -116,8 +117,8 @@ public final class LowCodeLanguages {
     }
 
     /**
-     * Le {@code LanguageType} correspondant a ce {@code mode}, ou vide si le low-code ne sait pas
-     * generer ce langage.
+     * The {@code LanguageType} matching this {@code mode}, or empty if low-code cannot
+     * generate this language.
      */
     public static Optional<String> languageFor(String mode) {
         if (mode == null || mode.isBlank()) {
@@ -127,10 +128,10 @@ public final class LowCodeLanguages {
     }
 
     /**
-     * Comme {@link #languageFor(String)}, mais leve une erreur qui <strong>nomme le champ</strong>
-     * plutot que de laisser partir un 422 du service low-code.
+     * Like {@link #languageFor(String)}, but throws an error that <strong>names the field</strong>
+     * rather than letting a 422 come back from the low-code service.
      *
-     * @throws graal.systems.core.InternalException {@code WRONG_TYPE_PARAMETER} sur {@code mode}
+     * @throws graal.systems.core.InternalException {@code WRONG_TYPE_PARAMETER} on {@code mode}
      */
     public static String requireLanguageFor(String mode) {
         return languageFor(mode).orElseThrow(() ->

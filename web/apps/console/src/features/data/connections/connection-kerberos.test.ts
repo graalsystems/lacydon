@@ -21,8 +21,8 @@ const LEGACY = {
   kerberos_service_principal: 'hive/_HOST@AD.ENERGIE.FR',
 };
 
-describe('connexions — conversion de l’ancien mode Kerberos en identité (ADR 0114, lot K2)', () => {
-  it('l’ancien mode se reconnaît ; une connexion qui désigne déjà une identité, ou sans Kerberos, non', () => {
+describe('connections — converting the old Kerberos mode into an identity (ADR 0114, lot K2)', () => {
+  it('the old mode is recognized; a connection already designating an identity, or without Kerberos, is not', () => {
     expect(legacyKerberos(LEGACY)).toEqual({
       managed: false,
       principal: 'svc-hive@AD.ENERGIE.FR',
@@ -37,7 +37,7 @@ describe('connexions — conversion de l’ancien mode Kerberos en identité (AD
     });
   });
 
-  it('le realm déclaré est repris ; absent, il est déclaré d’abord avec les KDC de la connexion', () => {
+  it('the declared realm is reused; if absent, it is declared first with the connection’s KDCs', () => {
     const declared = conversionPlan(LEGACY, [{ id: 'rlm_ad', name: 'AD.ENERGIE.FR', kdcs: ['dc1'] }]);
     expect(declared?.realm?.id).toBe('rlm_ad');
     expect(declared?.realmToCreate).toBeUndefined();
@@ -57,14 +57,14 @@ describe('connexions — conversion de l’ancien mode Kerberos en identité (AD
     });
   });
 
-  it('un nom libre dans le projet', () => {
+  it('a free name in the project', () => {
     expect(convertedName(LEGACY, [])).toBe('hive-ad-kerberos');
     expect(convertedName(LEGACY, [{ name: 'hive-ad-kerberos' }, { name: 'hive-ad-kerberos-2' }])).toBe(
       'hive-ad-kerberos-3',
     );
   });
 
-  it('le PATCH de la connexion : champs dépréciés et keytab retirés, l’identité ajoutée, le principal du service gardé', () => {
+  it('the connection PATCH: deprecated fields and keytab removed, identity added, service principal kept', () => {
     expect(toJsonPatch(LEGACY, convertedConnection(LEGACY, 'kid_new'))).toEqual([
       { op: 'remove', path: '/secret_id' },
       { op: 'remove', path: '/kerberos_principal' },

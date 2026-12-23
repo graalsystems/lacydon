@@ -30,10 +30,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Les quatre {@code TODO} de {@code FirewallRuleManager#updateFirewallRule} (2026-10-06) : la règle
- * (sens, protocole), les ports et leurs plages (« start and end »), le côté externe en adresse ou bloc
- * CIDR (« internal ou CIDR »), le sens (« egress/ingress ») — à la création comme au PATCH, et après
- * le droit /tenant/admin.
+ * The four {@code TODO}s of {@code FirewallRuleManager#updateFirewallRule} (2026-10-06): the rule
+ * (direction, protocol), the ports and their ranges ("start and end"), the external side as an address or
+ * CIDR block ("internal or CIDR"), the direction ("egress/ingress") — on creation as on PATCH, and after
+ * the /tenant/admin permission.
  */
 class FirewallRuleValidationTest {
 
@@ -65,41 +65,41 @@ class FirewallRuleValidationTest {
     }
 
     @Test
-    @DisplayName("les règles de la console et du seed passent : entrante (CIDR → nom), sortante (nom → CIDR), « TCP » du seed")
+    @DisplayName("the rules of the console and of the seed pass: inbound (CIDR → name), outbound (name → CIDR), the seed's “TCP”")
     void validRulesAreAccepted() {
         FirewallRule ingress = this.manager.createFirewallRule(this.tenant, rule("ingress", "tcp", "443", "203.0.113.0/24", "console")).block();
         assertThat(ingress).isNotNull();
-        assertThat(ingress.getTarget()).as("un nom de la plateforme n'est plus réécrit en <nom>/32").isEqualTo("console");
-        assertThat(ingress.getDescription()).as("NOT NULL en base, facultative au contrat").isEmpty();
+        assertThat(ingress.getTarget()).as("a platform name is no longer rewritten as <name>/32").isEqualTo("console");
+        assertThat(ingress.getDescription()).as("NOT NULL in the database, optional in the contract").isEmpty();
 
         FirewallRule egress = this.manager.createFirewallRule(this.tenant, rule("Egress", "TCP", "80,443,8000-8080", "internal", "198.51.100.7")).block();
         assertThat(egress).isNotNull();
-        assertThat(egress.getType()).as("le contrat est une énumération en minuscules").isEqualTo("egress");
-        assertThat(egress.getTarget()).as("une adresse seule reste un bloc /32 pour la NetworkPolicy").isEqualTo("198.51.100.7/32");
+        assertThat(egress.getType()).as("the contract is a lowercase enumeration").isEqualTo("egress");
+        assertThat(egress.getTarget()).as("a single address remains a /32 block for the NetworkPolicy").isEqualTo("198.51.100.7/32");
 
         assertThat(this.manager.createFirewallRule(this.tenant, rule("egress", "any", "*", "internal", "0.0.0.0/0")).block()).isNotNull();
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"0", "65536", "8080-8000", "443-443", "80,,443", "1-2-3", "abc", "443\n    - port: 22"})
-    @DisplayName("ports et plages : 1 à 65535, plage strictement croissante, rien d'autre")
+    @DisplayName("ports and ranges: 1 to 65535, strictly increasing range, nothing else")
     void badPortsAreRefused(String ports) {
         assertRefused(rule("egress", "tcp", ports, "internal", "10.0.0.0/8"), "WRONG_TYPE_PARAMETER");
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"example.org", "10.0.0.0/33", "256.1.1.1", "10.0.0.0/8\n  - to:", "::1", "internal"})
-    @DisplayName("le côté EXTERNE (cible d'une sortante) est une adresse ou un bloc CIDR IPv4 littéral — jamais un nom à résoudre")
+    @DisplayName("the EXTERNAL side (target of an outbound rule) is a literal IPv4 address or CIDR block — never a name to resolve")
     void externalSideMustBeAnAddress(String target) {
         assertRefused(rule("egress", "tcp", "443", "internal", target), "WRONG_TYPE_PARAMETER");
         assertRefused(rule("ingress", "tcp", "443", target, "console"), "WRONG_TYPE_PARAMETER");
     }
 
     @Test
-    @DisplayName("le côté PLATEFORME est un nom (ou un CIDR, comme le legacy) ; le sens et le protocole sont des énumérations")
+    @DisplayName("the PLATFORM side is a name (or a CIDR, like the legacy); direction and protocol are enumerations")
     void platformSideTypeAndProtocol() {
         assertThat(this.manager.createFirewallRule(this.tenant, rule("ingress", "udp", "53", "10.1.0.0/16", "10.2.0.0/16")).block()).isNotNull();
-        assertRefused(rule("ingress", "tcp", "443", "10.1.0.0/16", "Console Publique"), "WRONG_TYPE_PARAMETER");
+        assertRefused(rule("ingress", "tcp", "443", "10.1.0.0/16", "Console Public"), "WRONG_TYPE_PARAMETER");
         assertRefused(rule("sideways", "tcp", "443", "10.1.0.0/16", "console"), "WRONG_TYPE_PARAMETER");
         assertRefused(rule("ingress", "icmp", "443", "10.1.0.0/16", "console"), "WRONG_TYPE_PARAMETER");
         assertRefused(rule(null, "tcp", "443", "10.1.0.0/16", "console"), "MISSING_PARAMETER");
@@ -108,18 +108,18 @@ class FirewallRuleValidationTest {
     }
 
     @Test
-    @DisplayName("un PATCH est revalidé, garde l'id et la date de création de la règle d'origine ; rien n'est écrit s'il est invalide")
+    @DisplayName("a PATCH is revalidated, keeps the id and creation date of the original rule; nothing is written if it is invalid")
     void patchIsValidatedAndKeepsItsIdentity() {
         FirewallRule old = rule("egress", "tcp", "443", "internal", "10.0.0.0/8");
-        old.setId("regle-a");
+        old.setId("rule-a");
         old.setCreated(Instant.parse("2026-01-01T00:00:00Z"));
         FirewallRule patched = rule("egress", "tcp", "443", "internal", "10.0.0.0/8");
-        patched.setId("regle-b-d-un-autre");
+        patched.setId("rule-b-of-another");
         patched.setCreated(Instant.parse("2030-01-01T00:00:00Z"));
 
         FirewallRule written = this.manager.updateFirewallRule(this.tenant, old, patched).block();
         assertThat(written).isNotNull();
-        assertThat(written.getId()).isEqualTo("regle-a");
+        assertThat(written.getId()).isEqualTo("rule-a");
         assertThat(written.getCreated()).isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
 
         FirewallRule invalid = rule("egress", "tcp", "70000", "internal", "10.0.0.0/8");
@@ -129,12 +129,12 @@ class FirewallRuleValidationTest {
     }
 
     @Test
-    @DisplayName("la validation passe APRÈS le droit : sans /tenant/admin, le refus de droit, pas un 400")
+    @DisplayName("validation comes AFTER the permission: without /tenant/admin, the permission refusal, not a 400")
     void rightBeforeValidation() {
         Mockito.when(this.rbac.doIfPermission(ArgumentMatchers.any(), ArgumentMatchers.anyString(), ArgumentMatchers.anyString(),
-                ArgumentMatchers.anyString(), ArgumentMatchers.<Mono<Object>>any())).thenReturn(Mono.error(new IllegalStateException("refusé")));
+                ArgumentMatchers.anyString(), ArgumentMatchers.<Mono<Object>>any())).thenReturn(Mono.error(new IllegalStateException("refused")));
         assertThatThrownBy(() -> this.manager.createFirewallRule(this.tenant, rule("x", "y", "z", "w", "v")).block())
-                .isInstanceOf(IllegalStateException.class).hasMessage("refusé");
+                .isInstanceOf(IllegalStateException.class).hasMessage("refused");
     }
 
     private void assertRefused(FirewallRule rule, String code) {

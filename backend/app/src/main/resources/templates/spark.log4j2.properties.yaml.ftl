@@ -20,8 +20,8 @@ metadata:
     job_id: ${job.id}
     run_id: ${run.id}
 data:
-<#-- La clé DOIT être log4j2.properties : job.yaml.ftl la monte par subPath. Nommée log4j.properties, le
-     subPath visait une clé absente et le kubelet ne pouvait pas monter le fichier dans le conteneur. -->
+<#-- The key MUST be log4j2.properties: job.yaml.ftl mounts it by subPath. Named log4j.properties, the
+     subPath targeted a missing key and the kubelet could not mount the file into the container. -->
   log4j2.properties: |-
 <@indent count=4>
   <#include "spark.log4j2.properties.ftl">

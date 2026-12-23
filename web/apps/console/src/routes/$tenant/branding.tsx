@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { WhiteLabelPage } from '@/features/branding/white-label-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Marque blanche du locataire (F9.11) — `GET /style`, `PATCH /style` (`/tenant/admin`). */
+/** White label of the tenant (F9.11) — `GET /style`, `PATCH /style` (`/tenant/admin`). */
 export const Route = createFileRoute('/$tenant/branding')({ component: BrandingRoute });
 
 function BrandingRoute() {

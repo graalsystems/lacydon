@@ -27,14 +27,14 @@ import java.util.*;
 import java.util.regex.Pattern;
 
 /**
- * La signature AWS SigV4 d'une requête S3, faite PAR graal-api pour un run (signature déportée du
- * protocole REST Iceberg, ADR 0029). Les clés S3 de l'entrepôt ne quittent jamais graal-api : le run
- * envoie la requête qu'il veut faire (méthode, URI, en-têtes), reçoit les en-têtes signés, et
- * n'obtient rien d'autre.
+ * The AWS SigV4 signature of an S3 request, made BY graal-api for a run (remote signing of the
+ * Iceberg REST protocol, ADR 0029). The warehouse S3 keys never leave graal-api: the run
+ * sends the request it wants to make (method, URI, headers), receives the signed headers, and
+ * obtains nothing else.
  *
- * <p>Corps non signé ({@code UNSIGNED-PAYLOAD}) : le corps n'est jamais transmis au signataire, et
- * S3 (Ceph RGW, SeaweedFS, AWS) l'accepte. La portée de ce qui est signé est décidée AVANT, par
- * {@link IcebergRestHandler} (bucket et préfixe du locataire).</p>
+ * <p>Unsigned body ({@code UNSIGNED-PAYLOAD}): the body is never sent to the signer, and
+ * S3 (Ceph RGW, SeaweedFS, AWS) accepts it. The scope of what gets signed is decided BEFOREHAND, by
+ * {@link IcebergRestHandler} (tenant's bucket and prefix).</p>
  */
 final class S3RequestSigner {
 
@@ -42,12 +42,12 @@ final class S3RequestSigner {
     private static final DateTimeFormatter AMZ_DATE = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter DATE_STAMP = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC);
     /**
-     * Le seul alphabet d'un nom d'en-tête signé (revue du 2026-10-20) : le nom entre tel quel dans la
-     * requête canonique ({@code nom:valeur\n}) ; un {@code :}, un blanc ou un saut de ligne y fabriquerait
-     * d'autres lignes. La liste blanche par préfixe ({@code x-amz-checksum-*}) l'aurait laissé passer.
+     * The only alphabet of a signed header name (review of 2026-10-20): the name goes as is into the
+     * canonical request ({@code name:value\n}); a {@code :}, a blank or a line break there would forge
+     * other lines. The prefix allowlist ({@code x-amz-checksum-*}) would have let it through.
      */
     private static final Pattern SIGNED_HEADER_NAME = Pattern.compile("[a-z0-9-]+");
-    /** La seule valeur de {@code x-amz-te} que le SDK AWS Java v2 pose (GetObject), la seule signée. */
+    /** The only value of {@code x-amz-te} that the AWS SDK for Java v2 sets (GetObject), the only one signed. */
     static final String TE_APPEND_MD5 = "append-md5";
 
     private final String accessKey;
@@ -59,22 +59,22 @@ final class S3RequestSigner {
         this(accessKey, secretKey, null);
     }
 
-    /** @param sessionToken jeton des identifiants STS du locataire (signé et rendu), ou {@code null} */
+    /** @param sessionToken token of the tenant's STS credentials (signed and returned), or {@code null} */
     S3RequestSigner(String accessKey, String secretKey, String sessionToken) {
         this.accessKey = accessKey;
         this.secretKey = secretKey;
         this.sessionToken = sessionToken;
     }
 
-    /** Les en-têtes à ajouter à la requête : {@code Authorization}, {@code x-amz-date}, {@code x-amz-content-sha256}. */
+    /** The headers to add to the request: {@code Authorization}, {@code x-amz-date}, {@code x-amz-content-sha256}. */
     Map<String, String> sign(String method, URI uri, Map<String, List<String>> clientHeaders, String region, Instant now) {
         String amzDate = AMZ_DATE.format(now);
         String dateStamp = DATE_STAMP.format(now);
 
-        // En-têtes signés : host, ceux d'une LISTE BLANCHE (revue sécurité du 2026-10-02), et les deux
-        // que nous posons. Signer tous les x-amz-* du client autorisait x-amz-copy-source (copie de la
-        // clé d'un autre locataire), x-amz-acl, x-amz-grant-* : la garde du handler les refuse, et ce
-        // filtre garantit qu'aucun autre en-tête n'entre jamais dans une signature.
+        // Signed headers: host, those of an ALLOWLIST (security review of 2026-10-02), and the two
+        // we set. Signing all the client's x-amz-* allowed x-amz-copy-source (copy of another tenant's
+        // key), x-amz-acl, x-amz-grant-*: the handler's guard refuses them, and this
+        // filter guarantees that no other header ever enters a signature.
         TreeMap<String, String> signed = new TreeMap<>();
         signed.put("host", host(uri));
         String m = method.toUpperCase(Locale.ROOT);
@@ -125,13 +125,13 @@ final class S3RequestSigner {
     }
 
     /**
-     * Les seuls en-têtes du client qui entrent dans une signature. {@code x-amz-te} (2026-10-19, lot 0 du
-     * catalogue) : le SDK AWS Java v2 le pose sur tout GetObject ({@code append-md5}, somme de contrôle
-     * en fin de réponse) ; laissé hors signature, S3 refuse la lecture (SeaweedFS : 403
-     * SignatureDoesNotMatch, mesuré sur k3d avec Spark et Iceberg 1.11.0 — les écritures passaient,
-     * toutes les lectures de Spark échouaient). Il ne touche que la forme de la réponse — et seulement
-     * avec la valeur {@value #TE_APPEND_MD5} sur un GET ou un HEAD : toute autre valeur, ou une autre
-     * méthode, est refusée par {@link #sign} (403). Un nom signé hors de {@code [a-z0-9-]} aussi.
+     * The only client headers that enter a signature. {@code x-amz-te} (2026-10-19, lot 0 of the
+     * catalog): the AWS SDK for Java v2 sets it on every GetObject ({@code append-md5}, checksum
+     * at the end of the response); left unsigned, S3 refuses the read (SeaweedFS: 403
+     * SignatureDoesNotMatch, measured on k3d with Spark and Iceberg 1.11.0 — writes went through,
+     * all Spark reads failed). It only affects the shape of the response — and only
+     * with value {@value #TE_APPEND_MD5} on a GET or a HEAD: any other value, or another
+     * method, is refused by {@link #sign} (403). So is a signed name outside {@code [a-z0-9-]}.
      */
     static boolean signable(String lower) {
         return lower.equals("range") || lower.equals("content-type") || lower.equals("content-md5")
@@ -146,7 +146,7 @@ final class S3RequestSigner {
         return uri.getHost() + (defaultPort ? "" : ":" + port);
     }
 
-    /** S3 : le chemin tel qu'envoyé (déjà encodé par le client), sans normalisation. */
+    /** S3: the path as sent (already encoded by the client), without normalization. */
     static String canonicalUri(URI uri) {
         String path = uri.getRawPath();
         return path == null || path.isEmpty() ? "/" : path;
@@ -176,7 +176,7 @@ final class S3RequestSigner {
         return URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8);
     }
 
-    /** Encodage RFC 3986 d'AWS : tout sauf A-Z a-z 0-9 - _ . ~ */
+    /** AWS RFC 3986 encoding: everything except A-Z a-z 0-9 - _ . ~ */
     static String encode(String s) {
         StringBuilder b = new StringBuilder();
         for (byte by : s.getBytes(StandardCharsets.UTF_8)) {

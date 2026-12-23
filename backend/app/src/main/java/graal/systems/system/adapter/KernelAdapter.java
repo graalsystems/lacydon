@@ -15,9 +15,11 @@ import graal.systems.system.Workspace;
 import reactor.core.publisher.Mono;
 
 /**
- * Le noyau d'une session (ADR 0042 §5) : le serveur {@code graal_kernel_server.py} du pod de l'espace
- * {@code kernel}, joint par graal-api SEUL (NetworkPolicy de l'espace) avec l'identifiant dérivé de
- * l'espace. Noyau injoignable (pod pas encore prêt, arrêté) : {@code ServiceUnavailableException} (503).
+ * The kernel of a session (ADR 0042 §5): the {@code graal_kernel_server.py} server of the pod of the
+ * {@code kernel} workspace, reached by graal-api ALONE (NetworkPolicy of the workspace) with the credential
+ * derived
+ * from the workspace. Kernel unreachable (pod not ready yet, stopped): {@code ServiceUnavailableException}
+ * (503).
  */
 public interface KernelAdapter {
 

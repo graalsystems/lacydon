@@ -34,13 +34,14 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * L'edge événementiel (ADR 0085, lot E1) : mode de cible {@code agent}, boîte d'envoi, consommateur des
- * événements, journaux envoyés, enrôlement par code et CSR, routes {@code /api/v1/edge/*} et le hook du
- * broker. Importée sous le drapeau du domaine {@code system} (comme la façade Iceberg et le pont YARN).
+ * The event-driven edge (ADR 0085, lot E1): {@code agent} target mode, outbox, event
+ * consumer, sent logs, enrollment by code and CSR, {@code /api/v1/edge/*} routes and the broker
+ * hook. Imported under the flag of the {@code system} domain (like the Iceberg facade and the YARN bridge).
  *
- * <p>{@code graal.edge.enabled} (faux par défaut) ne coupe PAS ces beans — les routes du contrat restent
- * servies et répondent 501 {@code feature_disabled}, un run vers un device agent 400 {@code EDGE_DISABLED} —
- * il coupe ce qui parle au broker ({@link EdgeAmqpConfiguration}) : l'application démarre sans broker.</p>
+ * <p>{@code graal.edge.enabled} (false by default) does NOT disable these beans — the contract routes are still
+ * served and answer 501 {@code feature_disabled}, a run toward an agent device 400 {@code EDGE_DISABLED} —
+ * it disables what talks to the broker ({@link EdgeAmqpConfiguration}): the application starts without a
+ * broker.</p>
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
@@ -65,8 +66,8 @@ public class EdgeConfig {
                                      @Value("${graal.edge.retention:P30D}") Duration retention) {
         String image = EdgeSettings.validAgentImage(agentImage);
         if (image.isEmpty() && StringUtils.isNotBlank(agentImage)) {
-            log.error("Edge : graal.edge.agent-image (GRAAL_EDGE_AGENT_IMAGE) ignorée — une image épinglée par digest est attendue "
-                    + "(<registre>/<chemin>@sha256:<64 hex>) ; install.sh exigera --image");
+            log.error("Edge: graal.edge.agent-image (GRAAL_EDGE_AGENT_IMAGE) ignored — a digest-pinned image is expected "
+                    + "(<registry>/<path>@sha256:<64 hex>); install.sh will require --image");
         }
         return new EdgeSettings(enabled, apiEndpoint, mqttUrl, vhost, notAfter, releaseHold, maxMessageBytes, maxLogLines,
                 codeTtl, publishInterval, expiryGrace, image, maxLogBytes, lateLogs, retention);
@@ -80,12 +81,12 @@ public class EdgeConfig {
                              @Value("${graal.edge.endorsing-key-revoked:false}") boolean endorsingKeyRevoked) {
         EdgeKeys keys = EdgeKeys.load(signingKey, previousPublicKeys, endorsingKey, endorsingKeyRevoked);
         if (!settings.enabled()) {
-            log.info("Edge : mode agent COUPÉ (graal.edge.enabled=false) — routes /api/v1/edge en 501, runs vers un device agent refusés (EDGE_DISABLED)");
+            log.info("Edge: agent mode DISABLED (graal.edge.enabled=false) — /api/v1/edge routes answer 501, runs to a device agent refused (EDGE_DISABLED)");
         } else if (!keys.active()) {
-            log.error("Edge : graal.edge.enabled=true mais le mode agent est COUPÉ — {}", keys.refusal().orElse("?"));
+            log.error("Edge: graal.edge.enabled=true but agent mode is DISABLED — {}", keys.refusal().orElse("?"));
         } else {
-            log.info("Edge : mode agent actif, clé de plateforme {} ; liste des clés signée par {}{}", keys.kid(), keys.listSignerKid(),
-                    keys.endorsingRevoked() ? " (révoquée=true : hors de la liste)" : "");
+            log.info("Edge: agent mode active, platform key {}; key list signed by {}{}", keys.kid(), keys.listSignerKid(),
+                    keys.endorsingRevoked() ? " (revoked=true: not in the list)" : "");
         }
         return keys;
     }
@@ -103,7 +104,7 @@ public class EdgeConfig {
         return new EdgeRunSpecBuilder(renderer, job -> {
             RuntimeImageAdapter resolver = images.getIfAvailable();
             if (resolver == null) {
-                // Ordonnanceur Kubernetes coupé par son drapeau : la table des images vit avec lui (règle 2).
+                // Kubernetes scheduler disabled by its flag: the image table lives with it (rule 2).
                 throw new graal.systems.core.FeatureDisabledException("runtime-image");
             }
             return resolver.resolve(job);
@@ -128,8 +129,8 @@ public class EdgeConfig {
     public EdgeDeviceRevocation edgeDeviceRevocation(EdgeStore store, EdgeRunEvents runs, InstantFactory instantFactory,
                                                      ObjectProvider<EdgeBrokerSessions> broker,
                                                      @Value("${graal.edge.broker.auth-cache-ttl-ms:15000}") long authCacheTtlMs) {
-        // Rejouée après le cache d'authentification du broker + 2 s (EdgeDeviceRevocation) ; broker absent
-        // (graal.edge.enabled faux) : seule la boîte d'envoi est vidée.
+        // Replayed after the broker's authentication cache + 2 s (EdgeDeviceRevocation); broker absent
+        // (graal.edge.enabled false): only the outbox is emptied.
         return new EdgeDeviceRevocation(store, runs, instantFactory, broker::getIfAvailable,
                 java.time.Duration.ofMillis(Math.max(0, authCacheTtlMs) + 2000));
     }
@@ -173,20 +174,20 @@ public class EdgeConfig {
                                                      @Value("${server.port:8080}") int serverPort,
                                                      @Value("${management.server.port:}") String managementPort,
                                                      EdgeHandler handler) {
-        // Le port de gestion de l'actuator (8081 en cluster) et celui du hook ne se partagent pas : dit au
-        // démarrage, avec le nom des deux réglages, plutôt qu'un « Address already in use » sans contexte.
+        // The actuator management port (8081 in a cluster) and that of the hook are not shared: said at
+        // startup, with the names of the two settings, rather than an "Address already in use" without context.
         if (port > 0 && (port == serverPort || String.valueOf(port).equals(managementPort.trim()))) {
-            throw new IllegalStateException("graal.edge.broker-hook.port=" + port + " est déjà le port de l'API (server.port) "
-                    + "ou de gestion (management.server.port) : choisir un autre port (8082 par défaut dans la doc du chart)");
+            throw new IllegalStateException("graal.edge.broker-hook.port=" + port + " is already the API port (server.port) "
+                    + "or the management port (management.server.port): choose another port (8082 by default in the chart documentation)");
         }
         return new EdgeBrokerHookServer(port, handler);
     }
 
     /**
-     * Port dédié du hook actif : le port de l'API rend 404 sur TOUT {@code /internal/**}, avant la chaîne de
-     * sécurité. Un pod de {@code graal-run} (code utilisateur) joint graal-api sur son port principal sans en-tête
-     * de relais : la garde X-Real-IP ne l'arrête pas, seul le port le peut (NetworkPolicy de l'infra sur le
-     * port dédié). Port 0 : sans effet.
+     * Dedicated hook port active: the API port returns 404 on ALL of {@code /internal/**}, before the security
+     * chain. A {@code graal-run} pod (user code) reaches graal-api on its main port without a forwarding
+     * header: the X-Real-IP guard does not stop it, only the port can (infrastructure NetworkPolicy on the
+     * dedicated port). Port 0: no effect.
      */
     @Bean
     public org.springframework.web.server.WebFilter edgeInternalPathsOnApiPort(EdgeBrokerHookServer hook) {
@@ -216,7 +217,7 @@ public class EdgeConfig {
             return org.springframework.core.Ordered.HIGHEST_PRECEDENCE;
         }
 
-        /** Le chemin DÉCODÉ ({@code %69nternal} compris), sans égard à la casse ni aux « // » en tête. */
+        /** The DECODED path ({@code %69nternal} included), regardless of case or leading "//". */
         static boolean internal(String decodedPath) {
             if (decodedPath == null) {
                 return false;
@@ -232,7 +233,7 @@ public class EdgeConfig {
                 .POST(EdgeHandler.PREFIX + "/enroll", handler::enroll)
                 .GET(EdgeHandler.PREFIX + "/keys", handler::keys)
                 .GET(EdgeHandler.PREFIX + "/install.sh", handler::installScript)
-                // Port dédié (graal.edge.broker-hook.port) : le port de l'API ne sert plus le hook (404).
+                // Dedicated port (graal.edge.broker-hook.port): the API port no longer serves the hook (404).
                 .POST(EdgeHandler.BROKER_PREFIX + "/{kind:user|vhost|resource|topic}",
                         request -> hook.dedicated() ? ServerResponse.notFound().build() : handler.brokerDecision(request))
                 .build();

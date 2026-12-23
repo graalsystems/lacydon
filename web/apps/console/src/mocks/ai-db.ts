@@ -5,10 +5,10 @@ import type { RagDocument, RagHit, RagIndex } from '@/features/ai/rag/rag-api';
 import { CURRENT_USER, MOCK_PROJECT_ID } from './db';
 
 /**
- * État MSW du lot L08 (ADR 0080) : passerelle LLM, RAG, agents gouvernés. Formes strictement
- * celles du contrat (`handlers.contract.ai.ts` les valide). Les horodatages sont relatifs à
- * l'instant du `reset` : la consommation d'un budget et le « dernier appel » d'un agent restent
- * plausibles quel que soit le jour de la capture.
+ * MSW state of lot L08 (ADR 0080): LLM gateway, RAG, governed agents. Shapes strictly
+ * those of the contract (`handlers.contract.ai.ts` validates them). Timestamps are relative to
+ * the instant of the `reset`: a budget's consumption and an agent's "last call" stay
+ * plausible whatever the day of the screenshot.
  */
 const minutesAgo = (base: number, n: number) => new Date(base - n * 60_000).toISOString();
 
@@ -41,34 +41,34 @@ type State = {
 const DOCS: { id: string; title: string; source: string; mime: string; text: string[] }[] = [
   {
     id: 'doc_procedure_incident',
-    title: 'Procédure incident poste source',
+    title: 'Substation incident procedure',
     source: 's3://energie-demo/docs/procedure-incident.pdf',
     mime: 'application/pdf',
     text: [
-      'En cas de déclenchement d’un poste source, l’opérateur de conduite isole le départ en défaut puis prévient le chargé d’exploitation de permanence dans les 15 minutes.',
-      'La remise sous tension se fait par étapes : d’abord les clients prioritaires (hôpitaux, sites Seveso), puis les départs urbains, enfin les départs ruraux.',
-      'Chaque incident est consigné dans le registre d’exploitation avec l’heure de début, l’heure de fin, les départs touchés et l’énergie non distribuée estimée.',
+      'When a substation trips, the control operator isolates the faulty feeder and then notifies the on-call operations manager within 15 minutes.',
+      'Power is restored in stages: first priority customers (hospitals, Seveso sites), then urban feeders, and finally rural feeders.',
+      'Every incident is recorded in the operations register with the start time, end time, affected feeders and estimated energy not supplied.',
     ],
   },
   {
     id: 'doc_guide_consommation',
-    title: 'Guide de lecture des données de consommation',
+    title: 'Guide to reading consumption data',
     source: 'https://intranet.energie-demo.example/guide-conso',
     mime: 'text/markdown',
     text: [
-      'La consommation régionale est publiée au pas demi-horaire par éCO2mix ; le jeu de la démo en garde la moyenne quotidienne par région.',
-      'Une valeur « ND » signifie que la donnée n’était pas disponible à la publication : elle est exclue des moyennes, jamais remplacée par zéro.',
+      'Regional consumption is published every half hour by éCO2mix; the demo dataset keeps the daily average per region.',
+      'A value of "ND" means the data was not available at publication: it is excluded from averages, never replaced with zero.',
     ],
   },
   {
     id: 'doc_charte_ia',
-    title: 'Charte d’usage de l’IA générative',
+    title: 'Generative AI usage charter',
     source: 'charte-ia-2026.md',
     mime: 'text/markdown',
     text: [
-      'Les modèles utilisés sont hébergés sur l’infrastructure de l’organisation ; aucune donnée ne part chez un fournisseur extérieur.',
-      'Les données personnelles reconnues (courriels, téléphones, IBAN) sont masquées par la passerelle avant l’envoi au modèle.',
-      'Toute action d’un agent qui supprime ou crée une ressource de production attend la validation d’une personne.',
+      'The models used are hosted on the organization’s infrastructure; no data goes to an outside provider.',
+      'Recognized personal data (emails, phone numbers, IBANs) is masked by the gateway before being sent to the model.',
+      'Any agent action that deletes or creates a production resource waits for a person’s approval.',
     ],
   },
 ];
@@ -116,8 +116,7 @@ function seed(now: number): State {
     id: MOCK_POLICY_ID,
     principal_id: 'agent-mcp',
     name: 'agent-mcp',
-    description:
-      'Agent MCP de la démo : lecture libre, exécution de jobs, suppressions soumises à validation.',
+    description: 'Demo MCP agent: unrestricted reads, job execution, deletions subject to approval.',
     allowed_operations: ['find*', 'get*', 'createRunForJob', 'createJob', 'deleteJobById'],
     allowed_projects: [MOCK_PROJECT_ID],
     max_requests_per_hour: 120,
@@ -134,7 +133,7 @@ function seed(now: number): State {
     id: 'pol_ci_bot',
     principal_id: 'ci-deploy-bot',
     name: 'ci-deploy-bot',
-    description: 'Robot de déploiement — révoqué après une boucle de relances.',
+    description: 'Deployment bot — revoked after a rerun loop.',
     allowed_operations: ['createRun*', 'find*'],
     allowed_projects: null,
     max_requests_per_hour: 30,
@@ -142,7 +141,7 @@ function seed(now: number): State {
     approval_operations: null,
     revoked: at(60 * 3),
     revoked_by: CURRENT_USER.id ?? 'usr_camille',
-    revoked_reason: '412 relances en une heure sur le même job.',
+    revoked_reason: '412 reruns in one hour on the same job.',
     created_by: CURRENT_USER.id ?? 'usr_camille',
     created: at(60 * 24 * 30),
     updated: at(60 * 3),
@@ -168,12 +167,12 @@ function seed(now: number): State {
     providers: [
       {
         id: PLATFORM_PROVIDER_ID,
-        name: 'Modèles de la plateforme',
+        name: 'Platform models',
         kind: 'vllm',
         base_url: 'http://graal-llm.graal.svc:8000/v1',
         has_api_key: false,
         enabled: true,
-        description: 'Serveur de modèles fourni avec graal (composant llm du chart).',
+        description: 'Model server shipped with graal (llm component of the chart).',
         platform: true,
         created: at(60 * 24 * 20),
         updated: at(60 * 24 * 20),
@@ -182,10 +181,10 @@ function seed(now: number): State {
         id: 'prv_ollama_dc',
         name: 'Ollama du datacenter',
         kind: 'ollama',
-        base_url: 'http://ollama.interne.energie-demo.example:11434/v1',
+        base_url: 'http://ollama.internal.energie-demo.example:11434/v1',
         has_api_key: true,
         enabled: true,
-        description: 'GPU L40S de la salle B.',
+        description: 'L40S GPU in room B.',
         platform: false,
         created: at(60 * 24 * 9),
         updated: at(60 * 24 * 9),
@@ -243,7 +242,7 @@ function seed(now: number): State {
         last_used: at(42),
       },
       {
-        id: 'key_conso_ancienne',
+        id: 'key_conso_old',
         project_id: MOCK_PROJECT_ID,
         name: 'notebook-exploration',
         prefix: 'gk1.energie-demo.key_conso',
@@ -324,7 +323,7 @@ function seed(now: number): State {
         id: MOCK_INDEX_ID,
         project_id: MOCK_PROJECT_ID,
         name: 'doc-exploitation',
-        description: 'Procédures d’exploitation, guides de données et charte IA.',
+        description: 'Operating procedures, data guides and AI charter.',
         embedding_model: 'bge-m3',
         dimension: 1024,
         chunk_size: 1200,
@@ -336,10 +335,10 @@ function seed(now: number): State {
         updated: at(60 * 24 * 1),
       },
       {
-        id: 'rag_contrats',
+        id: 'rag_contracts',
         project_id: MOCK_PROJECT_ID,
-        name: 'contrats-fournisseurs',
-        description: 'Contrats et avenants (à compléter).',
+        name: 'supplier-contracts',
+        description: 'Contracts and amendments (to be completed).',
         embedding_model: 'bge-m3',
         dimension: null,
         chunk_size: 1200,
@@ -365,7 +364,7 @@ function seed(now: number): State {
         query: null,
         project_id: MOCK_PROJECT_ID,
         status: 'pending',
-        summary: 'Supprimer le job « meteo-backfill » (plus lancé depuis 40 jours).',
+        summary: 'Delete job "meteo-backfill" (not run for 40 days).',
         requested: at(12),
         expires: new Date(now + 48 * 60 * 60_000).toISOString(),
         decided_by: null,
@@ -386,7 +385,7 @@ function seed(now: number): State {
         query: null,
         project_id: MOCK_PROJECT_ID,
         status: 'pending',
-        summary: 'Créer le job « conso-anomalies » (Python, 2 vCPU).',
+        summary: 'Create job "conso-anomalies" (Python, 2 vCPU).',
         requested: at(3),
         expires: new Date(now + 48 * 60 * 60_000).toISOString(),
         decided_by: null,
@@ -407,16 +406,16 @@ function seed(now: number): State {
         policy_id: MOCK_POLICY_ID,
         operation_id: 'deleteWorkflowById',
         method: 'DELETE',
-        path: '/api/v1/workflows/wf_essai',
+        path: '/api/v1/workflows/wf_trial',
         query: null,
         project_id: MOCK_PROJECT_ID,
         status: 'consumed',
-        summary: 'Supprimer le workflow d’essai « wf_essai ».',
+        summary: 'Delete the test workflow "wf_trial".',
         requested: at(60 * 26),
         expires: at(60 * 2),
         decided_by: 'usr_yanis',
         decided_at: at(60 * 25),
-        comment: 'Essai terminé.',
+        comment: 'Test finished.',
         consumed_at: at(60 * 25 - 1),
         outcome_status: 204,
         content_type: null,
@@ -430,7 +429,7 @@ function seed(now: number): State {
         outcome: 'approval_required',
         status: 202,
         approval_id: MOCK_APPROVAL_CREATE_ID,
-        reason: 'createJob attend une validation',
+        reason: 'createJob is waiting for approval',
       }),
       event(2, 6, {}),
       event(3, 9, { operation_id: 'getJobById', path: '/api/v1/jobs/job_8f2c' }),
@@ -441,7 +440,7 @@ function seed(now: number): State {
         outcome: 'approval_required',
         status: 202,
         approval_id: MOCK_APPROVAL_ID,
-        reason: 'deleteJobById attend une validation',
+        reason: 'deleteJobById is waiting for approval',
       }),
       event(5, 14, {
         operation_id: 'createRunForJob',
@@ -455,7 +454,7 @@ function seed(now: number): State {
         path: '/api/v1/buckets/bkt_energie_demo',
         outcome: 'denied',
         status: 403,
-        reason: 'deleteBucketById hors des opérations autorisées',
+        reason: 'deleteBucketById outside the allowed operations',
       }),
       event(7, 60 * 3, {
         principal_id: 'ci-deploy-bot',
@@ -470,7 +469,7 @@ function seed(now: number): State {
       event(8, 60 * 25 - 1, {
         operation_id: 'deleteWorkflowById',
         method: 'DELETE',
-        path: '/api/v1/workflows/wf_essai',
+        path: '/api/v1/workflows/wf_trial',
         outcome: 'approved_replay',
         status: 204,
         approval_id: MOCK_DECIDED_APPROVAL_ID,
@@ -496,7 +495,7 @@ const words = (text: string) =>
     .filter((word) => word.length > 2);
 
 export const aiDb = {
-  // --- passerelle -----------------------------------------------------------------------------
+  // --- gateway -----------------------------------------------------------------------------
   providers: () => state.providers,
   provider: (id: string) => state.providers.find((provider) => provider.id === id),
   createProvider: (input: Record<string, unknown>): LlmProvider => {
@@ -706,7 +705,7 @@ export const aiDb = {
     index.chunk_count = Math.max(0, (index.chunk_count ?? 0) - (document.chunk_count ?? 0));
     return true;
   },
-  /** Similarité « cosinus » de démonstration : recouvrement de mots, déterministe. */
+  /** Demonstration "cosine" similarity: word overlap, deterministic. */
   search: (indexId: string, query: string, topK: number): RagHit[] => {
     const wanted = new Set(words(query));
     const docs = new Map(
@@ -845,7 +844,7 @@ export const aiDb = {
       .filter((event) => !since || (event.created ?? '') >= since)
       .sort((a, b) => (b.created ?? '').localeCompare(a.created ?? ''))
       .slice(0, limit),
-  /** Un appel « en direct » de l'agent de la démo, ajouté au journal (le flux SSE le pousse). */
+  /** A "live" call of the demo agent, added to the log (the SSE stream pushes it). */
   liveEvent: (projectId: string | null, n: number): AgentEvent => {
     const calls: Partial<AgentEvent>[] = [
       { operation_id: 'getJobById', method: 'GET', path: '/api/v1/jobs/job_8f2c' },
@@ -857,7 +856,7 @@ export const aiDb = {
         path: '/api/v1/secrets/sec_s3',
         outcome: 'denied',
         status: 403,
-        reason: 'deleteSecretById hors des opérations autorisées',
+        reason: 'deleteSecretById outside the allowed operations',
       },
     ];
     const event: AgentEvent = {

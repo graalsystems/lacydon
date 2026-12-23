@@ -4,41 +4,41 @@ import { randomBytes } from 'node:crypto';
 import { createServer as createHttpServer, type Server } from 'node:http';
 
 /**
- * Télémétrie des appels d'outils, sans dépendance (pas de prom-client, pas d'OpenTelemetry SDK).
+ * Telemetry of tool calls, without dependencies (no prom-client, no OpenTelemetry SDK).
  *
- * Trois signaux, et une règle qui les tient tous : **ni les arguments ni le résultat d'un outil
- * n'en sortent**. Un argument peut porter un nom de table, un SQL, un chemin de bucket ; un résultat,
- * des données métier. Le journal et les métriques ne connaissent que le NOM de l'outil (une liste
- * fermée : cardinalité bornée), sa durée, son issue, le tenant de la session et l'identifiant de trace.
+ * Three signals, and one rule that holds them all: **neither a tool's arguments nor its result
+ * come out**. An argument can carry a table name, SQL, a bucket path; a result,
+ * business data. The log and the metrics only know the tool NAME (a closed
+ * list: bounded cardinality), its duration, its outcome, the session's tenant and the trace identifier.
  *
- * 1. **Journal** : une ligne JSON par appel, sur **stderr** — stdout appartient au JSON-RPC en stdio.
- * 2. **Métriques** : `graal_mcp_tool_calls_total{tool,outcome}` et
- *    `graal_mcp_tool_duration_seconds{tool}`, au format d'exposition texte de Prometheus, servies par
- *    un listener SÉPARÉ (`GRAAL_MCP_METRICS_PORT`) : l'ingress du MCP route `/` en entier vers le port
- *    principal, des métriques y seraient publiques.
- * 3. **Trace** : un `traceparent` W3C par appel d'outil, le même sur toutes les requêtes que l'outil
- *    fait à graal-api (`GraalApiClient.#headers` le lit dans le contexte asynchrone de l'appel). Si la
- *    requête MCP entrante porte un `traceparent` W3C VALIDE (en-tête HTTP), c'est celui-là qui est
- *    repris et propagé tel quel (`parseTraceparent`) : l'appel d'outil s'inscrit dans la trace de
- *    l'appelant. Absent ou invalide, un `traceparent` neuf est tiré, comme avant.
+ * 1. **Log**: one JSON line per call, on **stderr** — stdout belongs to JSON-RPC in stdio.
+ * 2. **Metrics**: `graal_mcp_tool_calls_total{tool,outcome}` and
+ *    `graal_mcp_tool_duration_seconds{tool}`, in the Prometheus text exposition format, served by
+ *    a SEPARATE listener (`GRAAL_MCP_METRICS_PORT`): the MCP ingress routes the whole of `/` to the main
+ *    port, metrics there would be public.
+ * 3. **Trace**: one W3C `traceparent` per tool call, the same on all the requests the tool
+ *    makes to graal-api (`GraalApiClient.#headers` reads it from the asynchronous context of the call).
+ *    If the incoming MCP request carries a VALID W3C `traceparent` (HTTP header), that one is
+ *    reused and propagated as is (`parseTraceparent`): the tool call joins the caller's
+ *    trace. Absent or invalid, a fresh `traceparent` is drawn, as before.
  */
 
 export type ToolOutcome = 'ok' | 'tool_error' | 'exception';
 
 export type TraceContext = {
-  /** 32 caractères hexadécimaux, jamais tous nuls (W3C Trace Context §3.2.2.3). */
+  /** 32 hexadecimal characters, never all zeros (W3C Trace Context §3.2.2.3). */
   traceId: string;
-  /** 16 caractères hexadécimaux, jamais tous nuls. */
+  /** 16 hexadecimal characters, never all zeros. */
   spanId: string;
   sampled: boolean;
   /**
-   * Les drapeaux (2 hexadécimaux) d'un `traceparent` ENTRANT, repris tels quels : les bits que ce
-   * serveur ne connaît pas sont propagés (W3C §3.3). Absent d'une trace tirée ici (`sampled` décide).
+   * The flags (2 hexadecimals) of an INCOMING `traceparent`, reused as is: the bits this
+   * server does not know are propagated (W3C §3.3). Absent from a trace drawn here (`sampled` decides).
    */
   flags?: string;
 };
 
-/** Défaut de `GRAAL_MCP_TRACE_SAMPLE_RATIO` : un appel sur dix est marqué « échantillonné ». */
+/** Default of `GRAAL_MCP_TRACE_SAMPLE_RATIO`: one call in ten is marked "sampled". */
 export const DEFAULT_TRACE_SAMPLE_RATIO = 0.1;
 
 const nonZeroHex = (bytes: number): string => {
@@ -48,12 +48,12 @@ const nonZeroHex = (bytes: number): string => {
   }
 };
 
-/** Nouveau contexte de trace pour UN appel d'outil. `random` est injectable pour les tests. */
+/** New trace context for ONE tool call. `random` is injectable for the tests. */
 export function newTraceContext(sampleRatio: number, random: () => number = Math.random): TraceContext {
   return { traceId: nonZeroHex(16), spanId: nonZeroHex(8), sampled: random() < sampleRatio };
 }
 
-/** `00-<traceId>-<spanId>-<flags>` (version 00, drapeau `01` = échantillonné). */
+/** `00-<traceId>-<spanId>-<flags>` (version 00, flag `01` = sampled). */
 export function formatTraceparent(trace: TraceContext): string {
   return `00-${trace.traceId}-${trace.spanId}-${trace.flags ?? (trace.sampled ? '01' : '00')}`;
 }
@@ -61,14 +61,14 @@ export function formatTraceparent(trace: TraceContext): string {
 const TRACEPARENT = /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?$/;
 
 /**
- * Lit l'en-tête `traceparent` d'une requête MCP entrante (W3C Trace Context §3.2), ou `undefined` s'il
- * est absent ou invalide — l'appel part alors avec une trace neuve, comme sans en-tête.
+ * Reads the `traceparent` header of an incoming MCP request (W3C Trace Context §3.2), or `undefined` if it
+ * is absent or invalid — the call then goes out with a fresh trace, as without a header.
  *
- * Strict, parce qu'une valeur choisie par l'appelant finit dans les en-têtes sortants et les journaux :
- * hexadécimal MINUSCULE, `trace-id` et `parent-id` jamais tous nuls, version `ff` interdite, version
- * `00` sans champ en plus ; une version supérieure est lue sur ses quatre premiers champs (§3.2.4) et
- * renvoyée en version `00`. Un en-tête répété (Node les joint par une virgule) n'est pas une valeur
- * valide : il est refusé.
+ * Strict, because a value chosen by the caller ends up in outgoing headers and logs:
+ * LOWERCASE hexadecimal, `trace-id` and `parent-id` never all zeros, version `ff` forbidden, version
+ * `00` without extra field; a higher version is read on its first four fields (§3.2.4) and
+ * sent back as version `00`. A repeated header (Node joins them with a comma) is not a valid
+ * value: it is refused.
  */
 export function parseTraceparent(header: string | undefined): TraceContext | undefined {
   if (header === undefined) return undefined;
@@ -90,27 +90,27 @@ export function parseTraceparent(header: string | undefined): TraceContext | und
 
 const storage = new AsyncLocalStorage<TraceContext>();
 
-/** Exécute `fn` dans le contexte de trace de l'appel : toute requête faite dessous le porte. */
+/** Runs `fn` in the call's trace context: every request made beneath carries it. */
 export function runWithTrace<T>(trace: TraceContext, fn: () => Promise<T>): Promise<T> {
   return storage.run(trace, fn);
 }
 
-/** `traceparent` de l'appel d'outil en cours, ou `undefined` hors d'un appel. */
+/** `traceparent` of the current tool call, or `undefined` outside a call. */
 export function currentTraceparent(): string | undefined {
   const trace = storage.getStore();
   return trace ? formatTraceparent(trace) : undefined;
 }
 
-/** Bornes de l'histogramme, en secondes : d'une lecture rapide à un outil qui attend un run. */
+/** Histogram buckets, in seconds: from a quick read to a tool that waits for a run. */
 export const DURATION_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60] as const;
 
 type Histogram = { buckets: number[]; sum: number; count: number };
 
-/** Échappement d'une valeur d'étiquette (format d'exposition texte : `\`, `"`, saut de ligne). */
+/** Escaping of a label value (text exposition format: `\`, `"`, newline). */
 const escapeLabel = (value: string) =>
   value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
 
-/** Registre en mémoire des deux métriques d'outils. Une instance par processus suffit. */
+/** In-memory registry of the two tool metrics. One instance per process is enough. */
 export class ToolMetrics {
   readonly #calls = new Map<string, Map<ToolOutcome, number>>();
   readonly #durations = new Map<string, Histogram>();
@@ -133,10 +133,10 @@ export class ToolMetrics {
     this.#durations.set(tool, histogram);
   }
 
-  /** Format d'exposition texte de Prometheus (0.0.4), terminé par un saut de ligne. */
+  /** Prometheus text exposition format (0.0.4), ended by a newline. */
   render(): string {
     const lines: string[] = [
-      "# HELP graal_mcp_tool_calls_total Appels d'outils MCP, par outil et par issue.",
+      '# HELP graal_mcp_tool_calls_total MCP tool calls, by tool and outcome.',
       '# TYPE graal_mcp_tool_calls_total counter',
     ];
     for (const [tool, byOutcome] of [...this.#calls].sort(([a], [b]) => a.localeCompare(b))) {
@@ -145,7 +145,7 @@ export class ToolMetrics {
       }
     }
     lines.push(
-      "# HELP graal_mcp_tool_duration_seconds Durée d'un appel d'outil MCP, en secondes.",
+      '# HELP graal_mcp_tool_duration_seconds Duration of an MCP tool call, in seconds.',
       '# TYPE graal_mcp_tool_duration_seconds histogram',
     );
     for (const [tool, histogram] of [...this.#durations].sort(([a], [b]) => a.localeCompare(b))) {
@@ -165,7 +165,7 @@ export class ToolMetrics {
   }
 }
 
-/** Le registre du processus : partagé par toutes les sessions (une session par requête en HTTP). */
+/** The process registry: shared by all sessions (one session per request in HTTP). */
 export const toolMetrics = new ToolMetrics();
 
 export type ToolCallLog = {
@@ -178,8 +178,8 @@ export type ToolCallLog = {
 };
 
 /**
- * Une ligne JSON sur stderr. Les clés sont construites ICI, une par une : rien d'un argument ni
- * d'un résultat ne peut s'y glisser par un étalement d'objet.
+ * One JSON line on stderr. The keys are built HERE, one by one: nothing from an argument or
+ * a result can slip in through an object spread.
  */
 export function logToolCall(entry: ToolCallLog): void {
   const line: ToolCallLog = {
@@ -194,9 +194,9 @@ export function logToolCall(entry: ToolCallLog): void {
 }
 
 /**
- * Enveloppe UN appel d'outil : contexte de trace, chronométrage, ligne de journal, métriques.
- * `outcome` : `ok`, `tool_error` (l'outil a rendu une erreur lisible, `isError: true`) ou
- * `exception` (rien n'a été rendu : l'erreur remonte au SDK MCP).
+ * Wraps ONE tool call: trace context, timing, log line, metrics.
+ * `outcome`: `ok`, `tool_error` (the tool returned a readable error, `isError: true`) or
+ * `exception` (nothing was returned: the error goes up to the MCP SDK).
  */
 export async function instrumentToolCall<T extends { isError: boolean }>(
   meta: {
@@ -204,7 +204,7 @@ export async function instrumentToolCall<T extends { isError: boolean }>(
     readOnly: boolean;
     tenant: string;
     sampleRatio: number;
-    /** La trace du `traceparent` entrant de la requête MCP (`parseTraceparent`) : reprise telle quelle. */
+    /** The trace of the incoming `traceparent` of the MCP request (`parseTraceparent`): reused as is. */
     inbound?: TraceContext | undefined;
   },
   run: () => Promise<T>,
@@ -234,9 +234,9 @@ export async function instrumentToolCall<T extends { isError: boolean }>(
 export type MetricsServerHandle = { server: Server; port: number; close: () => Promise<void> };
 
 /**
- * Listener des métriques : `GET /metrics` et rien d'autre (404). Aucune garde Host/Origin : il ne
- * sert que des compteurs (noms d'outils, durées), et il n'est pas derrière l'ingress — le Service
- * du MCP ne publie que le port principal ; seul un scrape de pod l'atteint.
+ * Metrics listener: `GET /metrics` and nothing else (404). No Host/Origin guard: it only
+ * serves counters (tool names, durations), and it is not behind the ingress — the MCP
+ * Service only publishes the main port; only a pod scrape reaches it.
  */
 export async function startMetricsServer(
   port: number,
@@ -255,7 +255,7 @@ export async function startMetricsServer(
       return;
     }
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Métriques : GET /metrics.\n');
+    res.end('Metrics: GET /metrics.\n');
   });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);

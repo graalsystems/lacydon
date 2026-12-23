@@ -13,15 +13,15 @@ import graal.systems.system.DataStoreEnginePolicy;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** {@code s_system.datastore_engine_policy} (ADR 0120 §3) : {@code tenant_id} nul = la politique par défaut. */
+/** {@code s_system.datastore_engine_policy} (ADR 0120 §3): null {@code tenant_id} = the default policy. */
 public interface DataStoreEnginePolicyRepositoryAdapter {
 
-    /** Les lignes par défaut et celles du locataire {@code tenantId}. */
+    /** The default rows and those of tenant {@code tenantId}. */
     Flux<DataStoreEnginePolicy> findPolicies(String tenantId);
 
-    /** Pose (ou remplace) la ligne de {@code (engine, tenantId)} ; {@code tenantId} nul = le défaut. */
+    /** Sets (or replaces) the row of {@code (engine, tenantId)}; null {@code tenantId} = the default. */
     Mono<DataStoreEnginePolicy> savePolicy(DataStoreEnginePolicy policy);
 
-    /** Retire la ligne d'un locataire ; vrai si une ligne est partie. */
+    /** Removes a tenant's row; true if a row was removed. */
     Mono<Boolean> deleteTenantPolicy(String tenantId, String engine);
 }

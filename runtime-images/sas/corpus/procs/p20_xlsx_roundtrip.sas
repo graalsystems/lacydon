@@ -2,7 +2,7 @@
    exit: 0
    tables: WORK.BACK, WORK.REF
    outputs: classeur.xlsx
-   construct: PROC EXPORT / PROC IMPORT DBMS=XLSX (SHEET=, RANGE=), dates et nombres conservés
+   construct: PROC EXPORT / PROC IMPORT DBMS=XLSX (SHEET=, RANGE=), dates and numbers preserved
 */
 data ventes;
   length region $ 10;

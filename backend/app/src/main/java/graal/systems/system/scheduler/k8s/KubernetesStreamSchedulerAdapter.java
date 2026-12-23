@@ -61,40 +61,40 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * Les flux GÉRÉS (dettes 53 et 57, soldées le 2026-10-19) : un flux Kafka ou Pulsar = une NetworkPolicy
- * de run, un Deployment d'UNE réplique et un Service ClusterIP dans {@code graal-run}, sur les images du
- * dépôt ({@code runtime-images/kafka}, {@code runtime-images/pulsar}) tirées de Harbor par
+ * The MANAGED streams (debts 53 and 57, settled on 2026-10-19): a Kafka or Pulsar stream = one run
+ * NetworkPolicy, one Deployment of ONE replica and one ClusterIP Service in {@code graal-run}, on the
+ * repository images ({@code runtime-images/kafka}, {@code runtime-images/pulsar}) pulled from Harbor through
  * {@code graal.runtime.images.kafka} / {@code .pulsar}.
  *
  * <ul>
- *   <li><strong>Kafka</strong> : un nœud KRaft combiné (broker + contrôleur), sans ZooKeeper,
- *       {@code PLAINTEXT} sur 9092, contrôleur sur 9093 (dans le pod seulement), annoncé sous le nom
- *       du Service ;</li>
- *   <li><strong>Pulsar</strong> : {@code pulsar standalone} (broker, BookKeeper et métadonnées dans le
- *       même processus), binaire sur 6650, admin HTTP sur 8080, annoncé sous le nom du Service.</li>
+ *   <li><strong>Kafka</strong>: a combined KRaft node (broker + controller), without ZooKeeper,
+ *       {@code PLAINTEXT} on 9092, controller on 9093 (inside the pod only), advertised under the Service
+ *       name;</li>
+ *   <li><strong>Pulsar</strong>: {@code pulsar standalone} (broker, BookKeeper and metadata in the
+ *       same process), binary on 6650, HTTP admin on 8080, advertised under the Service name.</li>
  * </ul>
  *
- * <p>Ni Secret (règle 9 de {@code backend/CLAUDE.md} : l'image est dans le projet PUBLIC
- * {@code graal-runtime}, aucun secret de pull ; le moteur n'a pas d'authentification), ni ServiceAccount,
- * ni Ingress, ni ConfigMap, ni PVC (le Role {@code graal-scheduler} n'accorde ni {@code persistentvolumeclaims}
- * ni {@code statefulsets}) : les données vivent dans un {@code emptyDir} et <strong>ne survivent pas à
- * l'arrêt</strong> du flux (réplique à 0) ni au déplacement du pod. Racine en lecture seule, PSA
- * restricted, ressources plafonnées à la LimitRange de {@code graal-run} (2 CPU, 4 Gi par conteneur).</p>
+ * <p>Neither Secret (rule 9 of {@code backend/CLAUDE.md}: the image is in the PUBLIC project
+ * {@code graal-runtime}, no pull secret; the engine has no authentication), nor ServiceAccount,
+ * nor Ingress, nor ConfigMap, nor PVC (the {@code graal-scheduler} Role grants neither {@code
+ * persistentvolumeclaims} nor {@code statefulsets}): the data lives in an {@code emptyDir} and <strong>does
+ * not survive stopping</strong> the stream (replicas at 0) or moving the pod. Read-only root, PSA
+ * restricted, resources capped at the LimitRange of {@code graal-run} (2 CPU, 4 Gi per container).</p>
  *
- * <p><strong>Qui joint le flux</strong> : la NetworkPolicy du run ({@code network-policies-run.yaml.ftl})
- * ouvre l'ENTRÉE aux pods de graal-api et aux pods des runs du MÊME locataire (labels {@code tenant_id}
- * et {@code graal.systems/run-id}, posés par les gabarits, jamais par l'utilisateur) ; une seconde
- * policy ({@code stream.network-policy-clients.yaml.ftl}) ouvre la SORTIE de ces mêmes pods vers le
- * flux, sur ses seuls ports — sans elle, la policy de chaque run (egress : son run, le DNS, la
- * plateforme) les empêcherait de l'atteindre. Un flux n'a pas de projet : la frontière est le locataire.</p>
+ * <p><strong>Who reaches the stream</strong>: the run NetworkPolicy ({@code network-policies-run.yaml.ftl})
+ * opens INGRESS to graal-api's pods and to the run pods of the SAME tenant (labels {@code tenant_id}
+ * and {@code graal.systems/run-id}, set by the templates, never by the user); a second
+ * policy ({@code stream.network-policy-clients.yaml.ftl}) opens the EGRESS of those same pods to the
+ * stream, on its ports only — without it, each run's policy (egress: its run, DNS, the
+ * platform) would prevent them from reaching it. A stream has no project: the boundary is the tenant.</p>
  */
 @Slf4j
 @Service
 public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter {
 
-    /** Version d'Apache Kafka de {@code runtime-images/kafka} (FROM apache/kafka). */
+    /** Apache Kafka version of {@code runtime-images/kafka} (FROM apache/kafka). */
     public static final String KAFKA_VERSION = "4.3.1";
-    /** Version d'Apache Pulsar de {@code runtime-images/pulsar} (FROM apachepulsar/pulsar). */
+    /** Apache Pulsar version of {@code runtime-images/pulsar} (FROM apachepulsar/pulsar). */
     public static final String PULSAR_VERSION = "4.0.14";
 
     static final int KAFKA_PORT = 9092;
@@ -102,11 +102,11 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
     static final int PULSAR_PORT = 6650;
     static final int PULSAR_HTTP_PORT = 8080;
 
-    /** Plafonds de la LimitRange de {@code graal-run} (plateforme hôte), par conteneur. */
+    /** Caps of the LimitRange of {@code graal-run} (host platform), per container. */
     static final double MAX_CPUS = 2.0;
     static final long MAX_MEMORY_MI = 4096;
 
-    /** Les clés que l'ordonnanceur pose lui-même : la configuration de l'utilisateur ne les remplace pas. */
+    /** The keys the scheduler sets itself: the user's configuration does not replace them. */
     static final Set<String> RESERVED_KAFKA_KEYS = Set.of(
             "node.id", "process.roles", "listeners", "advertised.listeners", "controller.listener.names",
             "listener.security.protocol.map", "controller.quorum.voters", "controller.quorum.bootstrap.servers",
@@ -114,8 +114,8 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
             "offsets.topic.replication.factor", "transaction.state.log.replication.factor",
             "transaction.state.log.min.isr");
     /**
-     * Les variables que lisent les scripts de l'image ou la JVM, pas {@code server.properties} : une clé de
-     * l'utilisateur qui s'y traduirait ({@code heap.opts} → {@code KAFKA_HEAP_OPTS}) est refusée.
+     * The variables read by the image scripts or the JVM, not {@code server.properties}: a user key
+     * that would translate into one ({@code heap.opts} → {@code KAFKA_HEAP_OPTS}) is refused.
      */
     static final Set<String> RESERVED_KAFKA_ENV = Set.of(
             "KAFKA_HEAP_OPTS", "KAFKA_OPTS", "KAFKA_JMX_OPTS", "KAFKA_JMX_PORT", "KAFKA_JMX_HOSTNAME",
@@ -126,7 +126,7 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
     static final int MAX_CONF_ENTRIES = 64;
     static final int MAX_CONF_VALUE = 1024;
 
-    /** F9.8 (ADR 0053) : variables OTEL_* du pod du flux. Absent (tests construits à la main) : le défaut du gabarit. */
+    /** F9.8 (ADR 0053): OTEL_* variables of the stream pod. Absent (hand-built tests): the template default. */
     @Autowired(required = false)
     private RunTelemetry runTelemetry;
 
@@ -161,9 +161,9 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
         this.runnerServiceAccount = runnerServiceAccount;
     }
 
-    // --- le modèle --------------------------------------------------------------------------------
+    // --- the model --------------------------------------------------------------------------------
 
-    /** Le moteur d'un flux géré, qui est aussi la clé de son image ({@code graal.runtime.images.<moteur>}). */
+    /** The engine of a managed stream, which is also the key of its image ({@code graal.runtime.images.<engine>}). */
     static String engine(Stream stream) {
         if (stream.getOptions() instanceof KafkaOptions) {
             return RuntimeImageResolver.KAFKA;
@@ -175,7 +175,7 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
                 + (stream.getOptions() == null ? null : stream.getOptions().getClass().getSimpleName()));
     }
 
-    /** Le nom du Deployment et du Service : une lettre d'abord (DNS-1035), 43 caractères. */
+    /** The name of the Deployment and Service: a letter first (DNS-1035), 43 characters. */
     static String resourceName(String streamId) {
         return "st-" + Utils.sig40(streamId);
     }
@@ -187,18 +187,18 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
         return labels;
     }
 
-    /** Les ports que le flux expose : ceux du Service, et les seuls que la sortie des runs du locataire atteint. */
+    /** The ports the stream exposes: those of the Service, and the only ones the egress of the tenant's runs reaches. */
     static List<Integer> ports(String engine) {
         return RuntimeImageResolver.KAFKA.equals(engine) ? List.of(KAFKA_PORT) : List.of(PULSAR_PORT, PULSAR_HTTP_PORT);
     }
 
-    /** L'adresse d'amorçage telle qu'un pod de {@code graal-run} la résout. */
+    /** The bootstrap address as a {@code graal-run} pod resolves it. */
     static String address(String engine, String name, String namespace) {
         String host = name + "." + namespace + ".svc";
         return RuntimeImageResolver.KAFKA.equals(engine) ? host + ":" + KAFKA_PORT : "pulsar://" + host + ":" + PULSAR_PORT;
     }
 
-    /** Le type d'instance du broker : {@code broker_instance_type}, à défaut {@code instance_type}. */
+    /** The broker's instance type: {@code broker_instance_type}, failing that {@code instance_type}. */
     static String instanceTypeOf(Stream stream) {
         ManagedStreamOptions options = (ManagedStreamOptions) stream.getOptions();
         String broker = options instanceof KafkaOptions k ? k.getBrokerInstanceType()
@@ -206,7 +206,7 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
         return StringUtils.isNotBlank(broker) ? broker.trim() : StringUtils.trimToNull(options.getInstanceType());
     }
 
-    /** Les cœurs, plafonnés à la LimitRange ; au format Kubernetes ({@code 2}, {@code 500m}). */
+    /** The cores, capped at the LimitRange; in Kubernetes format ({@code 2}, {@code 500m}). */
     static String cpu(InstanceType type) {
         double cpus = Math.min(MAX_CPUS, type.getCpus() <= 0 ? 1.0 : type.getCpus());
         long milli = Math.max(100, Math.round(cpus * 1000));
@@ -214,9 +214,9 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
     }
 
     /**
-     * Le plancher d'un moteur. Mesuré sur dev le 2026-10-19 : un Pulsar standalone sur l'instance D0
-     * (250m / 512M) restait `starting` après 8 min ; un Kafka KRaft y démarrait. Pulsar : 1 CPU / 3072 Mi ;
-     * Kafka : 500m / 1024 Mi. Toujours sous la LimitRange (2 CPU / 4096 Mi).
+     * The floor of an engine. Measured on dev on 2026-10-19: a standalone Pulsar on the D0 instance
+     * (250m / 512M) stayed `starting` after 8 min; a KRaft Kafka did start there. Pulsar: 1 CPU / 3072 Mi;
+     * Kafka: 500m / 1024 Mi. Always under the LimitRange (2 CPU / 4096 Mi).
      */
     static long floorMemoryMi(String engine) {
         return RuntimeImageResolver.PULSAR.equals(engine) ? 3072 : RuntimeImageResolver.KAFKA.equals(engine) ? 1024 : 0;
@@ -226,23 +226,23 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
         return RuntimeImageResolver.PULSAR.equals(engine) ? 1.0 : RuntimeImageResolver.KAFKA.equals(engine) ? 0.5 : 0;
     }
 
-    /** Les cœurs du type d'instance relevés au plancher du moteur, plafonnés à la LimitRange. */
+    /** The cores of the instance type raised to the engine's floor, capped at the LimitRange. */
     static String cpu(InstanceType type, String engine) {
         InstanceType floored = new InstanceType();
         floored.setCpus(Math.max(type.getCpus() <= 0 ? 1.0 : type.getCpus(), floorCpus(engine)));
         return cpu(floored);
     }
 
-    /** La mémoire en Mi, plafonnée à la LimitRange. */
+    /** The memory in Mi, capped at the LimitRange. */
     static long memoryMi(InstanceType type) {
         long mi = type.getMemory() == null ? 1024 : type.getMemory().toMegabytes();
         return Math.max(512, Math.min(MAX_MEMORY_MI, mi));
     }
 
     /**
-     * L'identifiant de cluster KRaft : les 16 octets de l'UUID du flux en base64 URL sans remplissage
-     * (22 caractères, la forme de {@code kafka-storage random-uuid}). Stable : un redémarrage du conteneur
-     * relit son répertoire déjà formaté.
+     * The KRaft cluster identifier: the 16 bytes of the stream's UUID in unpadded URL base64
+     * (22 characters, the form of {@code kafka-storage random-uuid}). Stable: a container restart
+     * re-reads its already formatted directory.
      */
     static String kafkaClusterId(String streamId) {
         UUID uuid;
@@ -257,11 +257,11 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
     }
 
     /**
-     * La configuration Kafka de l'utilisateur ({@code options.conf}) en variables {@code KAFKA_*} que lisent
-     * les scripts de l'image amont ({@code log.retention.hours} → {@code KAFKA_LOG_RETENTION_HOURS},
-     * {@code -} → {@code __}). Clé hors grammaire, clé réservée (écoutes, rôles, quorum, répertoires,
-     * réplication), valeur trop longue ou trop d'entrées : 400 {@code STREAM_INVALID}, avant tout objet.
-     * Les valeurs sont rendues par {@code ?json_string} : aucune n'injecte de YAML.
+     * The user's Kafka configuration ({@code options.conf}) as {@code KAFKA_*} variables read by
+     * the upstream image scripts ({@code log.retention.hours} → {@code KAFKA_LOG_RETENTION_HOURS},
+     * {@code -} → {@code __}). Key outside the grammar, reserved key (listeners, roles, quorum, directories,
+     * replication), value too long or too many entries: 400 {@code STREAM_INVALID}, before any object.
+     * Values are rendered through {@code ?json_string}: none injects YAML.
      */
     static List<Map<String, String>> kafkaConf(Map<String, String> conf) {
         List<Map<String, String>> env = new ArrayList<>();
@@ -292,9 +292,9 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
     }
 
     /**
-     * Pulsar standalone lit {@code conf/standalone.conf}, que la racine en lecture seule et
-     * {@code graal-pulsar-start} figent : aucune configuration de l'utilisateur n'est appliquée. Plutôt
-     * qu'ignorée en silence, une {@code conf} non vide est refusée.
+     * Pulsar standalone reads {@code conf/standalone.conf}, which the read-only root and
+     * {@code graal-pulsar-start} freeze: no user configuration is applied. Rather than
+     * being silently ignored, a non-empty {@code conf} is refused.
      */
     static void pulsarConf(Map<String, String> conf) {
         if (conf != null && !conf.isEmpty()) {
@@ -321,23 +321,23 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
         root.put("ports", ports(engine));
         if (RuntimeImageResolver.KAFKA.equals(engine)) {
             root.put("clusterId", kafkaClusterId(stream.getId()));
-            // Tas de la JVM : la moitié du conteneur (le reste : cache de pages, tampons réseau, JIT).
+            // JVM heap: half of the container (the rest: page cache, network buffers, JIT).
             root.put("heapMi", memoryMi / 2);
             root.put("kafkaConf", kafkaConf(((KafkaOptions) stream.getOptions()).getConf()));
         } else {
             pulsarConf(((PulsarOptions) stream.getOptions()).getConf());
-            // Standalone : tas et mémoire directe (BookKeeper, broker) à 35 % chacun ; le défaut amont
-            // (-Xmx2g, MaxDirectMemorySize=4g) dépasse à lui seul la LimitRange.
+            // Standalone: heap and direct memory (BookKeeper, broker) at 35% each; the upstream default
+            // (-Xmx2g, MaxDirectMemorySize=4g) alone exceeds the LimitRange.
             root.put("heapMi", memoryMi * 35 / 100);
             root.put("directMi", memoryMi * 35 / 100);
         }
-        // La NetworkPolicy de run choisit ses pods par `run.id` : pour un flux, son id. Entrée : graal-api
-        // (namespace de la plateforme + labels de ses pods) et les runs du MÊME locataire.
+        // The run NetworkPolicy selects its pods by `run.id`: for a stream, its id. Ingress: graal-api
+        // (platform namespace + labels of its pods) and the runs of the SAME tenant.
         root.put("run", Map.of("id", stream.getId()));
         root.put("ingressPodLabels", this.runNetworkPolicies.platformApiLabels());
         root.put("ingressTenantRuns", tenant.getId());
         if (this.runTelemetry != null) {
-            // F9.8 : le pod du flux reçoit OTEL_* (nom graal-stream, identifiants en attributs).
+            // F9.8: the stream pod receives OTEL_* (name graal-stream, identifiers as attributes).
             Map<String, String> ids = new java.util.LinkedHashMap<>();
             ids.put("graal.tenant.id", tenant.getId());
             ids.put("graal.stream.id", stream.getId());
@@ -346,7 +346,7 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
         return root;
     }
 
-    // --- le port -----------------------------------------------------------------------------------
+    // --- the port ----------------------------------------------------------------------------------
 
     @Override
     public Mono<Void> prepare(Tenant tenant, Stream stream) {
@@ -385,7 +385,7 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
         return address(engine(stream), resourceName(stream.getId()), this.namespaceUtils.getRunNamespace(tenant));
     }
 
-    /** Le namespace de l'infrastructure du flux (2026-10-26) ; absent (tests à la main) : celui des runs. */
+    /** The namespace of the stream's infrastructure (2026-10-26); absent (hand-built tests): that of the runs. */
     private RelayNamespaces relayNamespaces;
 
     @Autowired(required = false)
@@ -402,7 +402,10 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
                 .map(namespace -> address(engine(stream), resourceName(stream.getId()), namespace));
     }
 
-    /** La cible où DÉPLOYER : {@link #target}, plus le refus des charges servies (revue du 2026-10-24, {@link RelayedWorkloads}). */
+    /**
+     * The target where to DEPLOY: {@link #target}, plus the refusal of served workloads (review of 2026-10-24,
+     * {@link RelayedWorkloads}).
+     */
     private Mono<KubernetesTarget> deployableTarget(Tenant tenant, Stream stream) {
         return this.infrastructureManagerInputPort.findInfrastructureById(tenant, stream.getInfrastructureId())
                 .switchIfEmpty(Mono.error(StandardErrorCodes.INFRASTRUCTURE_NOT_FOUND.wrapAsException(stream.getInfrastructureId())))
@@ -425,7 +428,10 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
                         : Mono.error(StandardErrorCodes.INFRASTRUCTURE_CONFIGURATION_ERROR.wrapAsException()));
     }
 
-    /** {@code adminPassword} et {@code rules} sont ignorés : le moteur n'a pas d'authentification, et l'egress du flux est celui du run. */
+    /**
+     * {@code adminPassword} and {@code rules} are ignored: the engine has no authentication, and the stream's egress is that
+     * of the run.
+     */
     @Override
     public Mono<Stream> create(Tenant tenant, Stream stream, Secret adminPassword, List<FirewallRule> rules) {
         return prepare(tenant, stream)
@@ -440,9 +446,9 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
     }
 
     /**
-     * NetworkPolicy du run (amorce, Deployment, policy possédée), Service, puis la policy de sortie des
-     * runs du locataire, possédée par le Deployment. Un échec après le Deployment retire tout ce qui porte
-     * les labels du flux : pas de flux à moitié déployé.
+     * Run NetworkPolicy (bootstrap, Deployment, owned policy), Service, then the egress policy of the
+     * tenant's runs, owned by the Deployment. A failure after the Deployment removes everything carrying
+     * the stream's labels: no half-deployed stream.
      */
     void deploy(KubernetesClient client, String namespace, Map<String, Object> root, Tenant tenant, Stream stream) {
         String key = Utils.sig40(stream.getId());
@@ -467,12 +473,12 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
                 client.network().v1().networkPolicies().inNamespace(namespace).resource(clients).create();
             }
         } catch (RuntimeException e) {
-            log.error("Flux {} : déploiement incomplet, ses objets sont retirés", stream.getId(), e);
+            log.error("Stream {}: incomplete deployment, its objects are removed", stream.getId(), e);
             if (owner != null) {
                 try {
                     client.resource(owner).inNamespace(namespace).withPropagationPolicy(DeletionPropagation.BACKGROUND).delete();
                 } catch (RuntimeException deletion) {
-                    log.error("Flux {} : suppression du Deployment impossible", stream.getId(), deletion);
+                    log.error("Stream {}: cannot delete the Deployment", stream.getId(), deletion);
                 }
             }
             this.kubernetesUtils.deleteAllResourcesWithLabels(client, namespace, labels(tenant, stream)).block();
@@ -483,9 +489,9 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
     private Mono<Long> scale(Tenant tenant, Stream stream, int replicas) {
         return target(tenant, stream).flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, kubernetesClient -> {
                     String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
-                    // `replicas` par patch, pas `scale()` : la sous-ressource deployments/scale n'est pas accordée
-                    // par le Role graal-scheduler. `toList()` et pas `count()` : Stream.count() d'une liste (taille
-                    // connue) n'exécute PAS le map — aucun PATCH ne partait (mesuré sur l'apiserver simulé).
+                    // `replicas` by patch, not `scale()`: the deployments/scale subresource is not granted
+                    // by the graal-scheduler Role. `toList()` and not `count()`: Stream.count() of a list (known
+                    // size) does NOT execute the map — no PATCH went out (measured on the simulated apiserver).
                     return (long) kubernetesClient.apps().deployments().inNamespace(namespace).withLabels(labels(tenant, stream))
                             .resources()
                             .map(d -> d.edit(deployment -> {
@@ -505,7 +511,7 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
         return scale(tenant, stream, 1).then();
     }
 
-    /** Arrêter = 0 réplique. Les données (emptyDir) partent avec le pod. */
+    /** Stopping = 0 replicas. The data (emptyDir) goes with the pod. */
     @Override
     public Mono<Void> stop(Tenant tenant, Stream stream) {
         return scale(tenant, stream, 0).then();
@@ -530,9 +536,9 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
     }
 
     /**
-     * {@code running} (réplique prête), {@code starting} (pod présent, pas encore prêt — tirage de l'image,
-     * démarrage de la JVM : Pulsar standalone met une à deux minutes), {@code stopped} (0 réplique voulue),
-     * {@code failed} (image introuvable, boucle de redémarrage), {@code unknown} (aucun Deployment).
+     * {@code running} (replica ready), {@code starting} (pod present, not ready yet — image pull,
+     * JVM startup: Pulsar standalone takes one to two minutes), {@code stopped} (0 replicas wanted),
+     * {@code failed} (image not found, restart loop), {@code unknown} (no Deployment).
      */
     @Override
     public Mono<String> findStatus(Tenant tenant, Stream stream) {
@@ -548,13 +554,13 @@ public class KubernetesStreamSchedulerAdapter implements StreamSchedulerAdapter 
         }).subscribeOn(Schedulers.boundedElastic()));
     }
 
-    /** Rien du cluster ne dépend des champs qu'un PATCH change (nom, description) : aucune écriture. */
+    /** Nothing in the cluster depends on the fields a PATCH changes (name, description): no write. */
     @Override
     public Mono<Void> update(Tenant tenant, Stream stream) {
         return Mono.empty();
     }
 
-    /** Pour les tests : le modèle d'un flux, sans cluster. */
+    /** For tests: the model of a stream, without a cluster. */
     Map<String, Object> modelFor(Tenant tenant, Stream stream, Map<String, InstanceType> instanceTypes, String namespace) {
         return model(tenant, stream, instanceTypes.get(instanceTypeOf(stream)), namespace);
     }

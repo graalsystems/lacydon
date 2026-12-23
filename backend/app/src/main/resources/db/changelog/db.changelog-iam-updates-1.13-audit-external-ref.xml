@@ -11,11 +11,11 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-iam-updates-1.13-audit-external-ref.xml">
-    <!-- 2026-12-05 (calcul délégué par un agent externe) : la référence externe posée au lancement d'un run
-         (`external_ref`, même valeur que s_system.run.external_ref) est écrite dans la ligne d'audit de la création,
-         pour retrouver « qui a lancé quoi, pour quelle demande » sans lire le run. Colonne NULL-able : les lignes
-         d'avant ne sont pas réécrites (la table est en ajout seul). ADDITIF, rollback vide comme le reste du
-         journal. -->
+    <!-- 2026-12-05 (compute delegated by an external agent): the external reference set when a run is launched
+         (`external_ref`, same value as s_system.run.external_ref) is written into the audit row of the
+         creation, to find "who launched what, for which request" without reading the run. NULL-able
+         column: earlier rows are not rewritten (the table is append-only). ADDITIVE, empty rollback like
+         the rest of the log. -->
     <changeSet author="graal" id="updates-1.13-audit_action-external-ref">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -31,7 +31,7 @@
                 WHERE external_ref IS NOT NULL;
         </sql>
         <rollback>
-            <!-- Volontairement vide : un journal d'audit ne perd pas de colonne par un rollback. -->
+            <!-- Deliberately empty: an audit log does not lose a column through a rollback. -->
         </rollback>
     </changeSet>
 </databaseChangeLog>

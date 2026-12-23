@@ -25,9 +25,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Prod, 2026-10-30 (trace db22a7d40c623f6717e1876056d40770) : {@code MinioManagedBucketInfrastructureAdapter.java:52},
- * NPE sur {@code getMetadata().any()} d'une infrastructure sans métadonnées → 500. Désormais 400 nommé à la
- * création ; à la suppression, rien à vider (le bucket n'a jamais pu y être créé) et la ligne peut partir.
+ * Prod, 2026-10-30 (trace db22a7d40c623f6717e1876056d40770): {@code MinioManagedBucketInfrastructureAdapter.java:52},
+ * NPE on {@code getMetadata().any()} of an infrastructure without metadata → 500. Now an explicit 400 at
+ * creation; on deletion, nothing to empty (the bucket could never be created there) and the row can go.
  */
 class MinioManagedBucketInfrastructureAdapterTest {
 
@@ -46,12 +46,12 @@ class MinioManagedBucketInfrastructureAdapterTest {
         Infrastructure infrastructure = new Infrastructure();
         infrastructure.setId("infra-1");
         Mockito.when(this.infrastructures.findInfrastructureById(this.tenant, "infra-1")).thenReturn(Mono.just(infrastructure));
-        Mockito.when(this.infrastructures.findInfrastructureById(this.tenant, "inconnue")).thenReturn(Mono.empty());
+        Mockito.when(this.infrastructures.findInfrastructureById(this.tenant, "unknown")).thenReturn(Mono.empty());
         return bucket;
     }
 
     @Test
-    @DisplayName("création sur une infrastructure sans métadonnées : INFRASTRUCTURE_CONFIGURATION_ERROR, pas un NullPointerException")
+    @DisplayName("creation on an infrastructure without metadata: INFRASTRUCTURE_CONFIGURATION_ERROR, not a NullPointerException")
     void createWithoutMetadataIsNamed() {
         assertThatThrownBy(() -> this.adapter.createManagedBucket(this.tenant, bucket("infra-1"), new Secret(), new Secret()).block())
                 .isInstanceOfSatisfying(InternalException.class, e -> {
@@ -61,16 +61,16 @@ class MinioManagedBucketInfrastructureAdapterTest {
     }
 
     @Test
-    @DisplayName("création sans infrastructure, ou sur une inconnue : erreurs nommées, jamais un Mono vide")
+    @DisplayName("creation without infrastructure, or on an unknown one: explicit errors, never an empty Mono")
     void createWithoutInfrastructureIsNamed() {
         assertThatThrownBy(() -> this.adapter.createManagedBucket(this.tenant, bucket(null), new Secret(), new Secret()).block())
                 .isInstanceOfSatisfying(InternalException.class, e -> assertThat(e.getError().getMessage()).contains("infrastructure_id"));
-        assertThatThrownBy(() -> this.adapter.createManagedBucket(this.tenant, bucket("inconnue"), new Secret(), new Secret()).block())
+        assertThatThrownBy(() -> this.adapter.createManagedBucket(this.tenant, bucket("unknown"), new Secret(), new Secret()).block())
                 .isInstanceOfSatisfying(InternalException.class, e -> assertThat(e.getError().getCode()).isEqualTo("INFRASTRUCTURE_NOT_FOUND"));
     }
 
     @Test
-    @DisplayName("suppression sur une infrastructure sans métadonnées : rien à vider, la suppression aboutit")
+    @DisplayName("deletion on an infrastructure without metadata: nothing to empty, the deletion succeeds")
     void deleteWithoutMetadataCompletes() {
         this.adapter.deleteManagedBucket(this.tenant, bucket("infra-1")).block();
     }

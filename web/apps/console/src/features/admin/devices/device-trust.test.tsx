@@ -11,8 +11,8 @@ vi.mock('@/auth/use-platform-admin', () => ({
 }));
 
 const DEVICE = {
-  id: 'dev_poste_source_nantes',
-  name: 'poste-source-nantes',
+  id: 'dev_substation_nantes',
+  name: 'substation-nantes',
   trusted: false,
   online: true,
   mode: 'agent',
@@ -32,14 +32,14 @@ const render = () =>
     },
   );
 
-describe('appareil — bascule « fiable » (trusted)', () => {
+describe('device: "trusted" toggle', () => {
   afterEach(() => {
     platform.admin = true;
     vi.unstubAllGlobals();
   });
 
-  it('administrateur de la plateforme : passer à « fiable » se confirme, puis un JSON Patch du seul champ', async () => {
-    stubFetch([{ match: /\/devices\/dev_poste_source_nantes$/u, body: { ...DEVICE, trusted: true } }]);
+  it('platform administrator: switching to “trusted” is confirmed, then a JSON Patch of that field only', async () => {
+    stubFetch([{ match: /\/devices\/dev_substation_nantes$/u, body: { ...DEVICE, trusted: true } }]);
     render();
     const toggle = screen.getByTestId('device-trusted');
     expect(toggle.getAttribute('aria-checked')).toBe('false');
@@ -55,14 +55,14 @@ describe('appareil — bascule « fiable » (trusted)', () => {
     });
   });
 
-  it('un autre utilisateur ne voit pas la bascule : l’état seulement, et qui peut le changer', () => {
+  it('another user does not see the toggle: the state only, and who can change it', () => {
     platform.admin = false;
     render();
     expect(screen.queryByTestId('device-trusted')).toBeNull();
     expect(screen.getByTestId('device-trust-readonly').textContent).toContain('is not trusted');
   });
 
-  it('pastille de présence : libellé et point, « Not tracked » pour un appareil kubeconfig', () => {
+  it('presence pill: label and dot, “Not tracked” for a kubeconfig device', () => {
     renderWithProviders(
       <>
         <DevicePresenceBadge device={{ online: true }} />

@@ -12,8 +12,9 @@ package graal.systems.system.json;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * Le rapport de run sort en snake_case, comme le reste du contrat et comme la ligne {@code GRAAL_RUN_REPORT}
- * que le run imprime (lot L4) : un seul vocabulaire de bout en bout.
+ * The run report comes out in snake_case, like the rest of the contract and like the {@code GRAAL_RUN_REPORT}
+ * line
+ * that the run prints (lot L4): a single vocabulary end to end.
  */
 public final class RunReportMixins {
 

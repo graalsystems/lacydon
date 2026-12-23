@@ -6,10 +6,10 @@
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.2-devices.xml">
 
     <!--
-    ADR 0027, revue sécurité du 2026-10-01 (point 3) : un device est un cluster que contrôle un membre
-    du locataire. Il ne reçoit le Secret d'un run (identité du job, ADR 0025) que s'il est marqué
-    `trusted` - drapeau posé par l'administrateur de la PLATEFORME seulement. Faux par défaut, y
-    compris pour les devices déjà enrôlés.
+    ADR 0027, security review of 2026-10-01 (point 3): a device is a cluster controlled by a member
+    of the tenant. It only receives a run's Secret (job identity, ADR 0025) if it is marked
+    `trusted` - a flag set by the PLATFORM administrator only. False by default, including
+    for devices already enrolled.
     -->
     <changeSet author="graal" id="updates-1.2-device-trusted">
         <preConditions onFail="MARK_RAN">

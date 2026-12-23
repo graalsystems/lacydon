@@ -5,8 +5,8 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { ProjectResolver } from '@/features/shell/project-resolver';
 
 /**
- * `/$tenant/workflows` — entrée hors projet : redirige vers `/$tenant/projects/$projectId/workflows`.
- * Elle rend routée l'entrée « Workflows » de la navigation, inerte jusqu'ici faute de projet.
+ * `/$tenant/workflows` — entry outside a project: redirects to `/$tenant/projects/$projectId/workflows`.
+ * It routes the "Workflows" navigation entry, inert until now for lack of a project.
  */
 export const Route = createFileRoute('/$tenant/workflows/')({ component: WorkflowsRoute });
 

@@ -11,9 +11,9 @@ import {
 } from '@/api/contract';
 
 /**
- * Modèle de l'onglet Alertes d'un job (chantier P2, 2026-10-19), sans React : aplatir les
- * notifications en lignes, en ajouter, en retirer, repérer les secrets rendus UNE fois. Toute
- * écriture repart d'une copie SANS `secret` : un secret ne se renvoie jamais au serveur.
+ * Model of a job's Alerts tab (workstream P2, 2026-10-19), without React: flatten the
+ * notifications into rows, add some, remove some, spot the secrets returned ONCE. Every
+ * write starts from a copy WITHOUT `secret`: a secret is never sent back to the server.
  */
 export type AlertRow = {
   key: string;
@@ -28,13 +28,13 @@ export const isWebhook = (
   notification: ContractAlertNotification,
 ): notification is ContractWebhookNotification => notification.type === 'webhook';
 
-/** Une copie sans secret (champ rendu une fois, jamais réécrit). */
+/** A copy without secret (field returned once, never rewritten). */
 export function withoutSecret(notification: ContractAlertNotification): ContractAlertNotification {
   const { secret: _secret, ...rest } = notification as ContractWebhookNotification;
   return rest as ContractAlertNotification;
 }
 
-/** Une copie des trois listes, sans aucun secret ; les listes vides disparaissent. */
+/** A copy of the three lists, without any secret; empty lists disappear. */
 export function cleanNotifications(
   notifications: ContractAlertNotifications | undefined,
 ): ContractAlertNotifications {
@@ -79,7 +79,7 @@ export function withRemoved(
   return next;
 }
 
-/** Les secrets que la réponse d'une écriture vient de rendre (webhooks nouveaux seulement). */
+/** The secrets the response of a write has just returned (new webhooks only). */
 export function revealedSecrets(notifications: ContractAlertNotifications | undefined): RevealedSecret[] {
   return alertRows(notifications).flatMap(({ event, notification }) =>
     isWebhook(notification) && notification.id && notification.secret
@@ -88,7 +88,7 @@ export function revealedSecrets(notifications: ContractAlertNotifications | unde
   );
 }
 
-/** Ce que l'alerte vise, affichable : l'URL d'un webhook SANS sa requête (souvent un jeton), le destinataire d'un courriel. */
+/** What the alert targets, displayable: a webhook's URL WITHOUT its query (often a token), an email's recipient. */
 export function alertTarget(notification: ContractAlertNotification): string {
   if (isWebhook(notification)) {
     const url = notification.url ?? '';
@@ -102,7 +102,7 @@ export function alertTarget(notification: ContractAlertNotification): string {
 export const ALERT_TYPES = ['webhook', 'mail'] as const;
 export const WEBHOOK_METHODS = ['POST', 'PUT'] as const;
 
-/** Le formulaire d'une alerte (événement, webhook ou courriel), partagé avec l'éditeur de workflow. */
+/** The form of an alert (event, webhook or email), shared with the workflow editor. */
 export const alertFields = (t: TFunction): FieldSpec[] => [
   {
     name: 'event',
@@ -185,7 +185,7 @@ export const alertSchema = (t: TFunction) =>
     if (values['type'] === 'mail' && !EMAIL.test(text(values['to']))) issue('to', t('alerts.errors.to'));
   });
 
-/** Valeurs du formulaire → l'alerte à ajouter et sa liste. */
+/** Form values → the alert to add and its list. */
 export function toAlert(values: FormValues): {
   event: NotificationEvent;
   notification: ContractAlertNotification;
@@ -203,13 +203,13 @@ export function toAlert(values: FormValues): {
       type: 'webhook',
       url: text(values['url']),
       method: String(values['method'] ?? 'POST'),
-      // La fin du journal ne part qu'avec l'alerte d'ÉCHEC d'un job : ailleurs, l'option n'a pas de sens.
+      // The end of the log only goes with a job's FAILURE alert: elsewhere, the option makes no sense.
       ...(event === 'on_failure' && values['includeLogTail'] === true ? { include_log_tail: true } : {}),
     },
   };
 }
 
-/** `t=<epoch>,v1=<hex>` : l'exemple de vérification côté destinataire (aucun secret dedans). */
+/** `t=<epoch>,v1=<hex>`: the verification example on the recipient side (no secret in it). */
 export const VERIFY_SNIPPET = [
   '# X-Graal-Signature: t=<epoch>,v1=<hex>',
   'import hashlib, hmac, time',

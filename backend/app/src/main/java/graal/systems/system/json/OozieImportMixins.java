@@ -17,7 +17,7 @@ import graal.systems.system.OozieImportReport;
 import java.util.List;
 import java.util.Map;
 
-/** Les noms du contrat de l'import Oozie (ADR 0105, lot H5). */
+/** The contract names of the Oozie import (ADR 0105, lot H5). */
 public final class OozieImportMixins {
 
     private OozieImportMixins() {

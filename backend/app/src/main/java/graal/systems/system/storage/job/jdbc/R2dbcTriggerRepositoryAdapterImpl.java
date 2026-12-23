@@ -24,9 +24,9 @@ import java.util.List;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * {@code s_system.run_trigger} et {@code s_system.run_trigger_event} (changelog
- * {@code job-updates-1.19-triggers}). Dates en {@code timestamptz} liées en {@code OffsetDateTime} UTC.
- * Toute écriture qui désigne UN déclencheur compte ses lignes : zéro ligne = 404 nommé (dette 29).
+ * {@code s_system.run_trigger} and {@code s_system.run_trigger_event} (changelog
+ * {@code job-updates-1.19-triggers}). Dates as {@code timestamptz} bound as UTC {@code OffsetDateTime}.
+ * Every write that designates ONE trigger counts its rows: zero rows = explicit 404 (debt 29).
  */
 @Service
 public class R2dbcTriggerRepositoryAdapterImpl implements TriggerRepositoryAdapter {

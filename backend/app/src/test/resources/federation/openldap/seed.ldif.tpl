@@ -14,10 +14,10 @@ objectClass: inetOrgPerson
 objectClass: organizationalPerson
 objectClass: person
 uid: lucie
-cn: Lucie Annuaire
-sn: Annuaire
+cn: Lucie Directory
+sn: Directory
 givenName: Lucie
-mail: lucie@annuaire.graal.test
+mail: lucie@directory.graal.test
 userPassword: @USERPW@
 
 dn: uid=marc,ou=people,dc=graal,dc=test
@@ -25,8 +25,8 @@ objectClass: inetOrgPerson
 objectClass: organizationalPerson
 objectClass: person
 uid: marc
-cn: Marc Annuaire
-sn: Annuaire
+cn: Marc Directory
+sn: Directory
 givenName: Marc
-mail: marc@annuaire.graal.test
+mail: marc@directory.graal.test
 userPassword: @USERPW@

@@ -16,19 +16,22 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Du HiveQL (registre §0, type {@code hive}) exécuté par {@code spark-sql} en mode local, dans
- * l'image {@code spark} : sur le catalogue Iceberg du locataire (façade REST, ADR 0029) quand le run
- * en reçoit un jeton, sinon sur un catalogue Iceberg éphémère du run. Pas de metastore Thrift.
+ * HiveQL (registry §0, {@code hive} type) executed by {@code spark-sql} in local mode, in
+ * the {@code spark} image: on the tenant's Iceberg catalog (REST facade, ADR 0029) when the run
+ * receives a token for it, otherwise on an ephemeral Iceberg catalog of the run. No Thrift metastore.
  */
 @Getter
 @Setter
 public class HiveOptions extends Options {
-    /** Le script HiveQL, une ligne par entrée. Requis. */
+    /** The HiveQL script, one line per entry. Required. */
     private List<String> lines;
-    /** {@code --conf} de Spark (mêmes règles que {@code SparkOptions.conf}). */
+    /** Spark {@code --conf} (same rules as {@code SparkOptions.conf}). */
     private Map<String, String> conf;
-    /** Spark DISTRIBUÉ (ADR 0047, ADR 0105 lot H7) : ≥ 2 = un cluster standalone du run ({@link SparkClusterSpec}) ; absent = local. */
+    /**
+     * DISTRIBUTED Spark (ADR 0047, ADR 0105 lot H7): ≥ 2 = a standalone cluster of the run ({@link SparkClusterSpec});
+     * absent = local.
+     */
     private Integer numberExecutors;
-    /** Le type d'instance des workers (à défaut {@code instance_type}). */
+    /** The instance type of the workers (failing that {@code instance_type}). */
     private String executorInstanceType;
 }

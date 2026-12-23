@@ -49,10 +49,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Les ponts iam : un test par pont (seize beans), plus les controles que l'appel HTTP faisait —
- * locataire relu, absence rendue en erreur nommee, identite du jeton interne, copie de ce qui est
- * transmis. Chaque appel part d'un fil NON BLOQUANT de Reactor : un {@code block()} glisse dans un
- * pont y leverait une {@code IllegalStateException}.
+ * The iam bridges: one test per bridge (sixteen beans), plus the checks that the HTTP call made —
+ * tenant reread, absence returned as an explicit error, identity of the internal token, copy of what is
+ * transmitted. Each call starts from a NON-BLOCKING Reactor thread: a {@code block()} slipped into a
+ * bridge would throw an {@code IllegalStateException} there.
  */
 class IamBridgesTest {
 
@@ -65,12 +65,12 @@ class IamBridgesTest {
     private final IamBridges bridges = new IamBridges(new InternalCall("", "graal-internal", "platform-admin"),
             this.tenants, this.users, this.identities, this.applications, this.roles);
 
-    /** Le locataire que l'appelant passe : un objet a lui, deja resolu de son cote. */
+    /** The tenant that the caller passes: an object of its own, already resolved on its side. */
     private final Tenant callerTenant = tenant("energie-demo");
-    /** Celui que iam relit par son identifiant : c'est lui que les gestionnaires recoivent. */
+    /** The one that iam rereads by its identifier: that is the one the managers receive. */
     private final Tenant iamTenant = tenant("energie-demo");
 
-    /** Les authentifications sous lesquelles les gestionnaires cibles ont ete appeles. */
+    /** The authentications under which the target managers were called. */
     private final List<Authentication> seen = new ArrayList<>();
 
     private final User user = User.builder().id("u1").username("claire").build();
@@ -80,7 +80,7 @@ class IamBridgesTest {
     @BeforeEach
     void before() {
         when(this.tenants.findTenantById("energie-demo")).thenReturn(Mono.just(this.iamTenant).hide());
-        when(this.tenants.findTenantById("inconnu")).thenReturn(Mono.<Tenant>empty().hide());
+        when(this.tenants.findTenantById("unknown")).thenReturn(Mono.<Tenant>empty().hide());
         this.identity.setId("i1");
         this.application.setId("a1");
 
@@ -98,7 +98,7 @@ class IamBridgesTest {
         when(this.applications.findApplicationByRemoteApplicationId(eq(this.iamTenant), eq("kc-absent"))).thenReturn(observed(null));
     }
 
-    /** Une reponse du gestionnaire qui note l'authentification sous laquelle il a ete appele. */
+    /** A response of the manager that records the authentication under which it was called. */
     private <T> Mono<T> observed(T value) {
         return currentAuthentication()
                 .doOnNext(this.seen::add)
@@ -106,8 +106,8 @@ class IamBridgesTest {
     }
 
     /**
-     * Le pont est APPELE depuis un fil non bloquant de Reactor, pas seulement souscrit : un
-     * {@code block()} a l'assemblage leverait aussi {@code IllegalStateException}.
+     * The bridge is CALLED from a non-blocking Reactor thread, not only subscribed: a
+     * {@code block()} at assembly would also throw {@code IllegalStateException}.
      */
     private static <T> T call(Supplier<Mono<T>> mono) {
         return Mono.defer(mono).subscribeOn(Schedulers.parallel()).block();
@@ -117,24 +117,24 @@ class IamBridgesTest {
         return Flux.defer(flux).collectList().subscribeOn(Schedulers.parallel()).block();
     }
 
-    // ── Un test par pont ────────────────────────────────────────────────────────────────────────
+    // ── One test per bridge ─────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("system : UserRepositoryAdapter (celui de la chaine de securite)")
+    @DisplayName("system: UserRepositoryAdapter (the one of the security chain)")
     void systemUserRepositoryBridge() {
         var bridge = this.bridges.systemUserRepositoryBridge();
         assertUsers(bridge::findUserById, bridge::findUsers, bridge::findUserByRemoteUserId);
     }
 
     @Test
-    @DisplayName("system : IdentityRepositoryAdapter")
+    @DisplayName("system: IdentityRepositoryAdapter")
     void systemIdentityRepositoryBridge() {
         var bridge = this.bridges.systemIdentityRepositoryBridge();
         assertIdentities(bridge::findIdentityById, bridge::findIdentities);
     }
 
     @Test
-    @DisplayName("system : ApplicationRepositoryAdapter")
+    @DisplayName("system: ApplicationRepositoryAdapter")
     void systemApplicationRepositoryBridge() {
         var bridge = this.bridges.systemApplicationRepositoryBridge();
         assertThat(call(() -> bridge.findApplicationById(this.callerTenant, "a1"))).isSameAs(this.application);
@@ -145,7 +145,7 @@ class IamBridgesTest {
     }
 
     @Test
-    @DisplayName("support : UserRepositoryAdapter, creation comprise")
+    @DisplayName("support: UserRepositoryAdapter, creation comprise")
     void supportUserRepositoryBridge() {
         var bridge = this.bridges.supportUserRepositoryBridge();
         assertUsers(bridge::findUserById, bridge::findUsers, bridge::findUserByRemoteUserId);
@@ -158,18 +158,18 @@ class IamBridgesTest {
 
         ArgumentCaptor<User> received = ArgumentCaptor.forClass(User.class);
         verify(this.users).createUser(eq(this.iamTenant), received.capture());
-        assertThat(received.getValue()).as("une copie, comme le corps d'une requete").isNotSameAs(sent).isEqualTo(sent);
+        assertThat(received.getValue()).as("a copy, like the body of a request").isNotSameAs(sent).isEqualTo(sent);
     }
 
     @Test
-    @DisplayName("support : IdentityRepositoryAdapter")
+    @DisplayName("support: IdentityRepositoryAdapter")
     void supportIdentityRepositoryBridge() {
         var bridge = this.bridges.supportIdentityRepositoryBridge();
         assertIdentities(bridge::findIdentityById, bridge::findIdentities);
     }
 
     @Test
-    @DisplayName("support : RoleAssignmentRepositoryAdapter, l'administrateur du nouveau locataire")
+    @DisplayName("support: RoleAssignmentRepositoryAdapter, the administrator of the new tenant")
     void supportRoleAssignmentRepositoryBridge() {
         when(this.roles.createRoleAssignment(eq(this.iamTenant), any())).thenAnswer(i -> observed(i.getArgument(1)));
 
@@ -186,96 +186,96 @@ class IamBridgesTest {
     }
 
     @Test
-    @DisplayName("billing : UserRepositoryAdapter")
+    @DisplayName("billing: UserRepositoryAdapter")
     void billingUserRepositoryBridge() {
         var bridge = this.bridges.billingUserRepositoryBridge();
         assertUsers(bridge::findUserById, bridge::findUsers, bridge::findUserByRemoteUserId);
     }
 
     @Test
-    @DisplayName("billing : IdentityRepositoryAdapter")
+    @DisplayName("billing: IdentityRepositoryAdapter")
     void billingIdentityRepositoryBridge() {
         var bridge = this.bridges.billingIdentityRepositoryBridge();
         assertIdentities(bridge::findIdentityById, bridge::findIdentities);
     }
 
     @Test
-    @DisplayName("code : UserRepositoryAdapter")
+    @DisplayName("code: UserRepositoryAdapter")
     void codeUserRepositoryBridge() {
         var bridge = this.bridges.codeUserRepositoryBridge();
         assertUsers(bridge::findUserById, bridge::findUsers, bridge::findUserByRemoteUserId);
     }
 
     @Test
-    @DisplayName("code : IdentityRepositoryAdapter")
+    @DisplayName("code: IdentityRepositoryAdapter")
     void codeIdentityRepositoryBridge() {
         var bridge = this.bridges.codeIdentityRepositoryBridge();
         assertIdentities(bridge::findIdentityById, bridge::findIdentities);
     }
 
     @Test
-    @DisplayName("firewall : UserRepositoryAdapter")
+    @DisplayName("firewall: UserRepositoryAdapter")
     void firewallUserRepositoryBridge() {
         var bridge = this.bridges.firewallUserRepositoryBridge();
         assertUsers(bridge::findUserById, bridge::findUsers, bridge::findUserByRemoteUserId);
     }
 
     @Test
-    @DisplayName("firewall : IdentityRepositoryAdapter")
+    @DisplayName("firewall: IdentityRepositoryAdapter")
     void firewallIdentityRepositoryBridge() {
         var bridge = this.bridges.firewallIdentityRepositoryBridge();
         assertIdentities(bridge::findIdentityById, bridge::findIdentities);
     }
 
     @Test
-    @DisplayName("meta : UserRepositoryAdapter")
+    @DisplayName("meta: UserRepositoryAdapter")
     void metaUserRepositoryBridge() {
         var bridge = this.bridges.metaUserRepositoryBridge();
         assertUsers(bridge::findUserById, bridge::findUsers, bridge::findUserByRemoteUserId);
     }
 
     @Test
-    @DisplayName("meta : IdentityRepositoryAdapter")
+    @DisplayName("meta: IdentityRepositoryAdapter")
     void metaIdentityRepositoryBridge() {
         var bridge = this.bridges.metaIdentityRepositoryBridge();
         assertIdentities(bridge::findIdentityById, bridge::findIdentities);
     }
 
     @Test
-    @DisplayName("notification : UserRepositoryAdapter")
+    @DisplayName("notification: UserRepositoryAdapter")
     void notificationUserRepositoryBridge() {
         var bridge = this.bridges.notificationUserRepositoryBridge();
         assertUsers(bridge::findUserById, bridge::findUsers, bridge::findUserByRemoteUserId);
     }
 
     @Test
-    @DisplayName("notification : IdentityRepositoryAdapter")
+    @DisplayName("notification: IdentityRepositoryAdapter")
     void notificationIdentityRepositoryBridge() {
         var bridge = this.bridges.notificationIdentityRepositoryBridge();
         assertIdentities(bridge::findIdentityById, bridge::findIdentities);
     }
 
-    // ── Les controles de la frontiere HTTP ──────────────────────────────────────────────────────
+    // ── The checks of the HTTP boundary ──────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("locataire inconnu de iam : TENANT_NOT_FOUND, et le gestionnaire n'est pas appele")
+    @DisplayName("tenant unknown to iam: TENANT_NOT_FOUND, and the manager is not called")
     void anUnknownTenantIsRefusedBeforeTheManager() {
         var bridge = this.bridges.systemUserRepositoryBridge();
-        assertNamedError(() -> call(() -> bridge.findUserById(tenant("inconnu"), "u1")), "TENANT_NOT_FOUND");
-        assertNamedError(() -> callMany(() -> bridge.findUsers(tenant("inconnu"))), "TENANT_NOT_FOUND");
+        assertNamedError(() -> call(() -> bridge.findUserById(tenant("unknown"), "u1")), "TENANT_NOT_FOUND");
+        assertNamedError(() -> callMany(() -> bridge.findUsers(tenant("unknown"))), "TENANT_NOT_FOUND");
         verify(this.users, never()).findUserById(any(), any());
         verify(this.users, never()).findUsers(any());
     }
 
     @Test
-    @DisplayName("les gestionnaires recoivent le locataire RELU par iam, pas l'objet de l'appelant")
+    @DisplayName("the managers receive the tenant REREAD by iam, not the caller's object")
     void theManagersReceiveTheTenantReadByIam() {
         call(() -> this.bridges.systemUserRepositoryBridge().findUserById(this.callerTenant, "u1"));
         verify(this.users).findUserById(org.mockito.ArgumentMatchers.same(this.iamTenant), eq("u1"));
     }
 
     @Test
-    @DisplayName("l'utilisateur appelant ne traverse pas le pont : le gestionnaire voit le jeton interne")
+    @DisplayName("the calling user does not cross the bridge: the manager sees the internal token")
     void theCallerIdentityDoesNotCrossTheBridge() {
         InternalAuthentication claire = new InternalAuthentication("energie-demo", AuthenticationType.USER,
                 User.builder().id("claire").build(), null, List.of(), false, null);
@@ -294,7 +294,7 @@ class IamBridgesTest {
         assertThat(call(() -> byId.apply(this.callerTenant, "u1"))).isSameAs(this.user);
         assertThat(callMany(() -> all.apply(this.callerTenant))).containsExactly(this.user);
         assertThat(call(() -> byRemoteId.apply(this.callerTenant, "kc-1"))).isSameAs(this.user);
-        // 404 USER_NOT_FOUND, releve par FeignExceptionUtils.wrap en InternalException de meme code.
+        // 404 USER_NOT_FOUND, raised by FeignExceptionUtils.wrap as an InternalException with the same code.
         assertNamedError(() -> call(() -> byId.apply(this.callerTenant, "absent")), "USER_NOT_FOUND");
         assertNamedError(() -> call(() -> byRemoteId.apply(this.callerTenant, "kc-absent")), "USER_NOT_FOUND");
         assertAllCallsWereInternal(5);

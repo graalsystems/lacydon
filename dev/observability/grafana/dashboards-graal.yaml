@@ -1,8 +1,8 @@
-# Provisioning Grafana du profil local `observability` : AJOUTÉ à côté de ceux de l'image
-# (/otel-lgtm/grafana/conf/provisioning/dashboards/, grafana/otel-lgtm 0.35.0), sans les remplacer.
-# Le dossier lu est deploy/graal/dashboards, monté en lecture seule : ce sont les MÊMES fichiers
-# que ceux que le chart livre en ConfigMap (`dashboards.enabled`). On ne copie jamais un tableau
-# de bord : on édite le JSON du chart, Grafana le relit (updateIntervalSeconds).
+# Grafana provisioning of the local `observability` profile: ADDED next to those of the image
+# (/otel-lgtm/grafana/conf/provisioning/dashboards/, grafana/otel-lgtm 0.35.0), without replacing them.
+# The folder read is deploy/graal/dashboards, mounted read-only: these are the SAME files
+# as those the chart ships as a ConfigMap (`dashboards.enabled`). A dashboard is never
+# copied: edit the chart's JSON, Grafana rereads it (updateIntervalSeconds).
 apiVersion: 1
 providers:
   - name: graal

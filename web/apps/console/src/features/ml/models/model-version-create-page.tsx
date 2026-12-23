@@ -18,16 +18,16 @@ import {
 } from './model-api';
 import { nextVersionName, type VersionOrigin } from './model-stage';
 
-/** Run d'origine passé dans l'URL par « Enregistrer une version » (détail d'un run). */
+/** Source run passed in the URL by "Register a version" (run detail). */
 export type VersionOriginSearch = { run?: string; experiment?: string; project?: string };
 
 /**
- * Version de modèle — création (`createModelVersion`, JSON au contrat ; la façade MLflow appelle la
- * même opération). Sans routeur au backend aujourd'hui (revue DM-08) : l'écran suit le contrat.
+ * Model version — creation (`createModelVersion`, JSON per the contract; the MLflow façade calls the
+ * same operation). With no router in the backend today (review DM-08): the screen follows the contract.
  *
- * Le numéro proposé est le suivant (comme la façade MLflow). Venue d'un run, la version porte son
- * run d'origine dans `metadata` et sa source par défaut est l'artefact du run (`artifact_uri` +
- * `model/`, la convention de `mlflow.sklearn.log_model`).
+ * The proposed number is the next one (like the MLflow façade). Coming from a run, the version carries its
+ * source run in `metadata` and its default source is the run artifact (`artifact_uri` +
+ * `model/`, the convention of `mlflow.sklearn.log_model`).
  */
 export function ModelVersionCreatePage({
   tenantId,

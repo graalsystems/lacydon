@@ -19,12 +19,12 @@ function reset() {
   resetDeploymentTheme();
   localStorage.clear();
   sessionStorage.clear();
-  // Pas d'organisation par défaut dans env.js : ce qui est pré-rempli vient de la page.
+  // No default organization in env.js: what is prefilled comes from the page.
   window.__GRAAL_ENV__ = { apiUrl: '/api', themeUrl: '/theme' };
   resetRuntimeEnv();
 }
 
-/** jsdom ne charge pas les feuilles de style : la feuille du thème « charge » aussitôt ajoutée. */
+/** jsdom does not load stylesheets: the theme sheet "loads" as soon as it is added. */
 function stylesheetsLoad() {
   const observer = new MutationObserver((records) => {
     for (const record of records)
@@ -36,27 +36,27 @@ function stylesheetsLoad() {
   return () => observer.disconnect();
 }
 
-// Le champ par son id : les tests ne chargent pas les traductions (le libellé y est la clé).
+// The field by its id: tests do not load translations (the label there is the key).
 const tenantField = () => document.getElementById('tenant') as HTMLInputElement;
 
-describe('page de connexion : organisation pré-remplie', () => {
+describe('login page: prefilled organization', () => {
   beforeEach(reset);
   afterEach(() => vi.restoreAllMocks());
 
-  it('reprend l’organisation retenue par ce navigateur, même dans un nouvel onglet', () => {
+  it('takes up the organization remembered by this browser, even in a new tab', () => {
     rememberTenant('energie-demo', 'energie-demo');
-    sessionStorage.clear(); // un nouvel onglet : seule la mémoire du navigateur (localStorage) reste
+    sessionStorage.clear(); // a new tab: only the browser's memory (localStorage) remains
     render(<LoginPage />);
     expect(tenantField().value).toBe('energie-demo');
   });
 
-  it('l’organisation de l’URL (`?tenant=`) passe avant celle qui est retenue', () => {
+  it('the organization in the URL (`?tenant=`) comes before the remembered one', () => {
     rememberTenant('energie-demo', 'energie-demo');
-    render(<LoginPage defaultTenant="autre" />);
-    expect(tenantField().value).toBe('autre');
+    render(<LoginPage defaultTenant="other" />);
+    expect(tenantField().value).toBe('other');
   });
 
-  it('sur le domaine personnalisé d’un locataire, c’est son organisation', async () => {
+  it('on a tenant’s custom domain, it is their organization', async () => {
     rememberTenant('energie-demo', 'energie-demo');
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       json({ id: 'client-a', realm: 'client-a', domain: 'data.client-a.com' }),
@@ -71,13 +71,13 @@ describe('page de connexion : organisation pré-remplie', () => {
     location.mockRestore();
   });
 
-  it('rien de retenu, pas de domaine, pas de défaut : le champ est vide', () => {
+  it('nothing remembered, no domain, no default: the field is empty', () => {
     render(<LoginPage />);
     expect(tenantField().value).toBe('');
   });
 });
 
-describe('page de connexion : marque du thème de déploiement', () => {
+describe('login page: deployment theme branding', () => {
   let stop = () => undefined as void;
   beforeEach(reset);
   afterEach(() => {
@@ -87,7 +87,7 @@ describe('page de connexion : marque du thème de déploiement', () => {
 
   const acme = (): ResolvedTheme => JSON.parse(acmeRaw) as ResolvedTheme;
 
-  it('un logo-symbole : le nom du produit s’écrit à côté, le logo devient décoratif', async () => {
+  it('a symbol logo: the product name is written next to it, the logo becomes decorative', async () => {
     stop = stylesheetsLoad();
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(json(acme())));
     await prefetchDeploymentTheme('/theme', 2500, () => Promise.resolve('symbol'));
@@ -96,7 +96,7 @@ describe('page de connexion : marque du thème de déploiement', () => {
     expect(screen.getByTestId('login-brand-logo').getAttribute('alt')).toBe('');
   });
 
-  it('un logotype : le logo seul, sans nom à côté (comme avant)', async () => {
+  it('a logotype: the logo alone, without a name next to it (as before)', async () => {
     stop = stylesheetsLoad();
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(json(acme())));
     await prefetchDeploymentTheme('/theme', 2500, () => Promise.resolve('logotype'));

@@ -14,22 +14,22 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Map;
 
 /**
- * Ce qu'un run RÉSERVE sur le cluster, en millièmes de vCPU et en Mio (SEC-12, 2026-10-06) : la somme
- * des pods que l'ordonnanceur crée pour lui, chacun dimensionné par son type d'instance (requests =
- * limits dans les gabarits, {@code pod.yaml.ftl}).
+ * What a run RESERVES on the cluster, in thousandths of vCPU and in MiB (SEC-12, 2026-10-06): the sum
+ * of the pods that the scheduler creates for it, each sized by its instance type (requests =
+ * limits in the templates, {@code pod.yaml.ftl}).
  *
  * <ul>
- *   <li>tout run : le pod de {@code instanceType} (Spark, Dask, Ray, dbt — D1 — et Flink — ADR 0044 —
- *       tournent en mode LOCAL, un seul pod ; à défaut d'{@code instanceType}, l'instance du driver ou
- *       du JobManager, comme {@code SparkLocalMode} et {@code LocalRuntimeMode}) ;</li>
- *   <li>Flink en cluster standalone, Beam sur FlinkRunner ({@link FlinkClusterSpec}) : + le JobManager
- *       + {@code taskManagers} TaskManagers du run ;</li>
- *   <li>TensorFlow : + réplicas × {@code numberReplicas} ; PyTorch, XGBoost : + master + workers ×
- *       {@code numberReplicas} ; MXNet : + scheduler + server + workers × {@code numberReplicas}.</li>
+ *   <li>every run: the pod of {@code instanceType} (Spark, Dask, Ray, dbt — D1 — and Flink — ADR 0044 —
+ *       run in LOCAL mode, a single pod; failing {@code instanceType}, the instance of the driver or
+ *       of the JobManager, like {@code SparkLocalMode} and {@code LocalRuntimeMode});</li>
+ *   <li>Flink on a standalone cluster, Beam on FlinkRunner ({@link FlinkClusterSpec}): + the JobManager
+ *       + {@code taskManagers} TaskManagers of the run;</li>
+ *   <li>TensorFlow: + replicas × {@code numberReplicas}; PyTorch, XGBoost: + master + workers ×
+ *       {@code numberReplicas}; MXNet: + scheduler + server + workers × {@code numberReplicas}.</li>
  * </ul>
  *
- * <p>Un type d'instance absent du catalogue compte comme le repli de {@code LocalRuntimeMode} : 1 vCPU,
- * 1 Gio. Les init-containers et sidecars de la plateforme ne sont pas comptés.</p>
+ * <p>An instance type absent from the catalog counts as the {@code LocalRuntimeMode} fallback: 1 vCPU,
+ * 1 GiB. The platform's init containers and sidecars are not counted.</p>
  */
 public record RunFootprint(long milliCpus, long memoryMb) {
 
@@ -48,14 +48,14 @@ public record RunFootprint(long milliCpus, long memoryMb) {
         }
         Options options = job.getOptions();
         if (options instanceof SqlOptions) {
-            // F3.3 (lot L05) : un job SQL n'occupe aucun pod du namespace.
+            // F3.3 (lot L05): a SQL job occupies no pod in the namespace.
             return ZERO;
         }
         if (DistributedTraining.isDistributed(options)) {
             return distributed(options, instanceTypes);
         }
         RunFootprint total = pod(mainInstanceType(options), instanceTypes, 1);
-        // Flink standalone (ADR 0044) et Beam sur FlinkRunner : + JobManager + TaskManagers du run.
+        // Standalone Flink (ADR 0044) and Beam on FlinkRunner: + JobManager + TaskManagers of the run.
         java.util.Optional<FlinkClusterSpec> flinkCluster;
         try {
             flinkCluster = FlinkClusterSpec.of(options);
@@ -67,8 +67,8 @@ public record RunFootprint(long milliCpus, long memoryMb) {
             total = total.plus(pod(spec.jobManagerInstanceType(), instanceTypes, 1))
                     .plus(pod(spec.taskManagerInstanceType(), instanceTypes, spec.taskManagers()));
         }
-        // Spark distribué (ADR 0047 ; hive et apachesqoop depuis l'ADR 0105, lot H7) : + les workers du run, comme la
-        // facturation les compte (le master, de taille fixe, ne l'est pas). Avant le 2026-11-01, seul le driver comptait.
+        // Distributed Spark (ADR 0047; hive and apachesqoop since ADR 0105, lot H7): + the run's workers, as billing
+        // counts them (the master, of fixed size, is not). Before 2026-11-01, only the driver counted.
         java.util.Optional<SparkClusterSpec> sparkCluster = SparkClusterSpec.of(options);
         if (sparkCluster.isPresent()) {
             total = total.plus(pod(sparkCluster.get().executorInstanceType(), instanceTypes, sparkCluster.get().executors()));
@@ -77,9 +77,9 @@ public record RunFootprint(long milliCpus, long memoryMb) {
     }
 
     /**
-     * Un entraînement distribué (ADR 0048) : UN Job indexé de {@code pods} pods, tous de la taille des
-     * membres ({@link DistributedTraining}). C'est ce qui tourne ; le pod « principal » n'existe pas à
-     * part. Un nombre de membres hors bornes (refusé à la création) compte comme un pod.
+     * A distributed training (ADR 0048): ONE indexed Job of {@code pods} pods, all of the size of the
+     * members ({@link DistributedTraining}). That is what runs; the "main" pod does not exist
+     * separately. An out-of-bounds number of members (refused at creation) counts as one pod.
      */
     private static RunFootprint distributed(Options options, Map<String, InstanceType> instanceTypes) {
         try {
@@ -92,17 +92,18 @@ public record RunFootprint(long milliCpus, long memoryMb) {
     }
 
     /**
-     * Un pod d'un type d'instance : un espace de travail ({@code workspace.deployment.yaml.ftl}, une
-     * réplique, requests = limits de {@code instanceType}). Type inconnu ou absent : le repli.
+     * A pod of an instance type: a workspace ({@code workspace.deployment.yaml.ftl}, one
+     * replica, requests = limits of {@code instanceType}). Unknown or absent type: the fallback.
      */
     public static RunFootprint ofInstanceType(String instanceTypeId, Map<String, InstanceType> instanceTypes) {
         return pod(instanceTypeId, instanceTypes, 1);
     }
 
     /**
-     * Les pods d'un entrepôt GÉRÉ (ADR 0100 §4), comptés comme un espace en marche : une base postgresql, mysql ou
-     * mariadb = un pod de son {@code instance_type} ; un Trino dédié ou un Starburst = le coordinateur et ses workers,
-     * chacun de son type. Un autre entrepôt (externe, schéma du Trino de la plateforme) : rien.
+     * The pods of a MANAGED warehouse (ADR 0100 §4), counted like a running workspace: a postgresql, mysql or
+     * mariadb database = one pod of its {@code instance_type}; a dedicated Trino or a Starburst = the coordinator
+     * and its
+     * workers, each of its type. Another warehouse (external, schema of the platform's Trino): nothing.
      */
     public static RunFootprint ofDataWarehouse(DataWarehouse dataWarehouse, Map<String, InstanceType> instanceTypes) {
         if (dataWarehouse == null || !"managed".equals(dataWarehouse.getType())) {
@@ -125,8 +126,8 @@ public record RunFootprint(long milliCpus, long memoryMb) {
     }
 
     /**
-     * Les pods d'un magasin GÉRÉ (ADR 0120 §3) : {@code replication.replicas} pods de son {@code instance_type} — chaque
-     * réplique compte. Un magasin arrêté n'est pas compté (l'appelant ne le passe pas).
+     * The pods of a MANAGED store (ADR 0120 §3): {@code replication.replicas} pods of its {@code instance_type} — each
+     * replica counts. A stopped store is not counted (the caller does not pass it).
      */
     public static RunFootprint ofDataStore(DataStore dataStore, Map<String, InstanceType> instanceTypes) {
         if (dataStore == null) {
@@ -135,7 +136,7 @@ public record RunFootprint(long milliCpus, long memoryMb) {
         return pod(dataStore.getInstanceType(), instanceTypes, dataStore.wantedReplicas());
     }
 
-    /** {@link #ofDataStore} pour {@code replicas} réplicas (l'écart d'une montée d'échelle). */
+    /** {@link #ofDataStore} for {@code replicas} replicas (the delta of a scale-up). */
     public static RunFootprint ofDataStore(DataStore dataStore, Map<String, InstanceType> instanceTypes, int replicas) {
         if (dataStore == null) {
             return ZERO;
@@ -162,7 +163,7 @@ public record RunFootprint(long milliCpus, long memoryMb) {
         return null;
     }
 
-    /** Le pod principal existe toujours : sans type d'instance connu, il compte pour le repli. */
+    /** The main pod always exists: without a known instance type, it counts as the fallback. */
     private static RunFootprint pod(String instanceTypeId, Map<String, InstanceType> instanceTypes, int count) {
         if (count <= 0) {
             return ZERO;

@@ -5,11 +5,11 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-12-iceberg-table-purge.xml">
 
-    <!-- 2026-11-12, ADR 0117 (#446) : la file des purges de tables Iceberg. Polaris ne purge plus
-         (`polaris.config.drop-with-purge.enabled=false`) : graal-api supprime la table SANS purge, puis efface
-         ses fichiers lui-même, une table à la fois par locataire, débit plafonné, avec son propre client S3.
-         Une ligne par table ; `done` et `failed` restent (trace). Table ADDITIVE, timestamptz d'emblée
-         (ADR 0031). Rollback : supprimer la table (les purges en file sont perdues : fichiers orphelins). -->
+    <!-- 2026-11-12, ADR 0117 (#446): the queue of Iceberg table purges. Polaris no longer purges
+         (`polaris.config.drop-with-purge.enabled=false`): graal-api drops the table WITHOUT purge, then
+         erases its files itself, one table at a time per tenant, capped rate, with its own S3 client.
+         One row per table; `done` and `failed` remain (trace). ADDITIVE table, timestamptz from the start
+         (ADR 0031). Rollback: drop the table (queued purges are lost: orphaned files). -->
     <changeSet author="graal" id="updates-2026-11-12-iceberg-table-purge">
         <preConditions onFail="MARK_RAN">
             <not>

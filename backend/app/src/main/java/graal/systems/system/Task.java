@@ -25,25 +25,26 @@ public abstract class Task implements Serializable {
     private String name;
     private List<String> depends;
     /**
-     * Reprise de l'étape (2026-10-10, registre F3.9) : nombre de NOUVELLES tentatives après un échec
-     * (0 ou absent = aucune). Chaque tentative est un nouveau run du job, qui reçoit son numéro dans
-     * {@code GRAAL_ATTEMPT}. Plafonné par {@code WorkflowDag#MAX_RETRIES}.
+     * Step retry (2026-10-10, registry F3.9): number of NEW attempts after a failure
+     * (0 or absent = none). Each attempt is a new run of the job, which receives its number in
+     * {@code GRAAL_ATTEMPT}. Capped by {@code WorkflowDag#MAX_RETRIES}.
      */
     private Integer retries;
-    /** Délai avant une nouvelle tentative, en secondes (absent = {@code WorkflowDag#DEFAULT_RETRY_DELAY_SECONDS}). */
+    /** Delay before a new attempt, in seconds (absent = {@code WorkflowDag#DEFAULT_RETRY_DELAY_SECONDS}). */
     private Integer retryDelaySeconds;
     /**
-     * Délai maximal d'UNE tentative de l'étape, en secondes (2026-10-21, lot L2 ; 1 à
-     * {@code WorkflowDag#MAX_TIMEOUT_SECONDS}, absent = aucun autre délai que celui du job et du run). Dépassé, le
-     * run de l'étape est tué et la tentative est marquée en échec (reprise comprise). Ne vaut que pour les
-     * étapes qui lancent un run (job, script, sous-workflow).
+     * Maximum duration of ONE attempt of the step, in seconds (2026-10-21, lot L2; 1 to
+     * {@code WorkflowDag#MAX_TIMEOUT_SECONDS}, absent = no timeout other than that of the job and the run).
+     * When exceeded, the
+     * step's run is killed and the attempt is marked failed (retry included). Only applies to
+     * steps that launch a run (job, script, sub-workflow).
      */
     private Integer timeoutSeconds;
     /**
-     * Règle de déclenchement (2026-10-21, lot L2) : {@code all_success} (défaut : toutes les dépendances ont
-     * réussi ou ont été sautées), {@code all_done} (toutes les dépendances sont terminées, quel que soit
-     * leur sort : réparer, nettoyer, réappliquer des droits) ou {@code one_failed} (au moins une dépendance a
-     * échoué : compensation). Voir {@code WorkflowDag.TriggerRule}.
+     * Trigger rule (2026-10-21, lot L2): {@code all_success} (default: all dependencies have
+     * succeeded or were skipped), {@code all_done} (all dependencies are finished, whatever
+     * their fate: repair, clean up, reapply permissions) or {@code one_failed} (at least one dependency has
+     * failed: compensation). See {@code WorkflowDag.TriggerRule}.
      */
     private String triggerRule;
     /** What the step does (ADR 0102, shown by the console). */

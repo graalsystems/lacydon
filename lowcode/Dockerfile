@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-# Moteur low-code de graal — image interne, non-root, rootfs en lecture seule.
+# graal low-code engine — internal image, non-root, read-only rootfs.
 #
-# Cible : <registre de la plateforme>/graal/graal-lowcode:<tag>
+# Target: <platform registry>/graal/graal-lowcode:<tag>
 #
-# Bases ÉPINGLÉES PAR DIGEST (résolus le 2026-09-24). Un tag flottant rend le
-# build non reproductible et laisse passer une base changée sous le pied.
+# Bases PINNED BY DIGEST (resolved on 2026-09-24). A floating tag makes the
+# build non-reproducible and lets a changed base slip in underfoot.
 #   python:3.13-slim                -> sha256:8d9d0b8b…
 #   ghcr.io/astral-sh/uv:0.11.27    -> sha256:4d01caf3…
-# Pour les rafraîchir : `crane digest python:3.13-slim`.
+# To refresh them: `crane digest python:3.13-slim`.
 
-# ── uv (utilisé seulement pendant le build) ──────────────────────────────────
+# ── uv (used only during the build) ──────────────────────────────────────────
 FROM ghcr.io/astral-sh/uv:0.11.27@sha256:4d01caf3b22dfd11003455e2e68153da08c4ee1fa54fdbd166c6282d22693419 AS uv
 
-# ── étage de construction ────────────────────────────────────────────────────
+# ── build stage ──────────────────────────────────────────────────────────────
 FROM python:3.13-slim@sha256:8d9d0b8bcf6506481eae4907c18f5e3e7902e629f5f6d684f9e7c32e85e3ddf0 AS builder
 
 COPY --from=uv /uv /usr/local/bin/uv
@@ -24,21 +24,21 @@ ENV UV_COMPILE_BYTECODE=1 \
 
 WORKDIR /src
 
-# Deux `uv sync` : le premier ne pose que les dépendances (couche mise en cache
-# tant que le lock ne bouge pas), le second ajoute le paquet `etl`.
+# Two `uv sync`: the first only installs the dependencies (layer cached
+# as long as the lock does not move), the second adds the `etl` package.
 COPY pyproject.toml uv.lock README.md ./
-# Index PyPI : la CI passe le cache de la plateforme (build-arg de kaniko-build), ailleurs l'upstream.
-# `uv sync` l'ignorerait (il telecharge les URLs de uv.lock) : le lock est exporte (`--locked` garde le
-# controle de derive) puis installe avec --require-hashes, l'index sert les fichiers mêmes du lock.
+# PyPI index: CI passes the platform cache (kaniko-build build-arg), elsewhere the upstream.
+# `uv sync` would ignore it (it downloads the URLs of uv.lock): the lock is exported (`--locked` keeps the
+# drift check) then installed with --require-hashes, the index serves the very files of the lock.
 ARG PIP_INDEX_URL=https://pypi.org/simple/
-# Délai des clients : la CI passe 300 s — un amont
-# muet fait servir l'index périmé du cache en ~30 s. Défauts = ceux de pip et uv.
+# Client timeout: CI passes 300 s — a silent
+# upstream gets the stale index of the cache served in ~30 s. Defaults = those of pip and uv.
 ARG PIP_DEFAULT_TIMEOUT=15
 ARG UV_HTTP_TIMEOUT=30
-# Proxy d'entreprise qui intercepte TLS (pile compose de dev/, GRAAL_BUILD_CA_FILE) : son autorité
-# arrive en SECRET de build `build_ca`, FACULTATIF. Présente, elle est AJOUTÉE au magasin du système
-# (jamais substituée) dans un fichier de /tmp que lit uv (SSL_CERT_FILE), le temps de ces deux RUN ;
-# l'image finale ne copie que /opt/venv. Absente — la CI, kaniko —, ces lignes ne font rien.
+# Corporate proxy that intercepts TLS (dev/ compose stack, GRAAL_BUILD_CA_FILE): its CA
+# arrives as a build SECRET `build_ca`, OPTIONAL. When present, it is ADDED to the system store
+# (never substituted) in a /tmp file that uv reads (SSL_CERT_FILE), for the duration of these two RUNs;
+# the final image only copies /opt/venv. When absent — CI, kaniko —, these lines do nothing.
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=secret,id=build_ca,required=false \
     if [ -s /run/secrets/build_ca ]; then \
@@ -61,25 +61,25 @@ RUN --mount=type=cache,target=/root/.cache/uv \
  && uv pip install --python "$UV_PROJECT_ENVIRONMENT/bin/python" --no-deps --index-url "$PIP_INDEX_URL" . \
  && rm -f /tmp/graal-build-ca.pem
 
-# ── image finale ─────────────────────────────────────────────────────────────
+# ── image final ─────────────────────────────────────────────────────────────
 FROM python:3.13-slim@sha256:8d9d0b8bcf6506481eae4907c18f5e3e7902e629f5f6d684f9e7c32e85e3ddf0
 
 LABEL org.opencontainers.image.title="graal-lowcode" \
-      org.opencontainers.image.description="Moteur low-code : un DAG en entrée, du code Pandas/PySpark/Dask/Flink/Beam/Java en sortie." \
+      org.opencontainers.image.description="Low-code engine: a DAG as input, Pandas/PySpark/Dask/Flink/Beam/Java code as output." \
       org.opencontainers.image.source="https://github.com/graalsystems/lacydon" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# Le uid doit exister dans /etc/passwd : sinon `getpwuid` échoue et certaines
-# bibliothèques (fsspec, azure-identity) partent en erreur en cherchant $HOME.
-# pip du socle retiré (2026-10-22) : inutile au service (le venv vient de uv) et il vendore un
-# certifi périmé (2026.6.17, GHSA-6q48-6c7w-9gw2) que le gate Trivy refuse.
+# The uid must exist in /etc/passwd: otherwise `getpwuid` fails and some
+# libraries (fsspec, azure-identity) error out while looking for $HOME.
+# Base pip removed (2026-10-22): useless to the service (the venv comes from uv) and it vendors an
+# outdated certifi (2026.6.17, GHSA-6q48-6c7w-9gw2) that the Trivy gate refuses.
 RUN useradd --uid 10001 --gid 0 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin lowcode \
     && python -m pip uninstall --yes --root-user-action=ignore pip
 
 ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
-    # Aucune écriture hors de /tmp : le rootfs est monté en lecture seule et le
-    # bytecode est déjà compilé dans l'étage builder (UV_COMPILE_BYTECODE).
+    # No write outside /tmp: the rootfs is mounted read-only and the
+    # bytecode is already compiled in the builder stage (UV_COMPILE_BYTECODE).
     PYTHONDONTWRITEBYTECODE=1 \
     HOME=/tmp \
     TMPDIR=/tmp \
@@ -88,8 +88,8 @@ ENV PATH="/opt/venv/bin:${PATH}" \
 
 COPY --from=builder --chown=root:root /opt/venv /opt/venv
 
-# uid numérique (et non un nom) : PodSecurity `restricted` exige de pouvoir
-# constater `runAsNonRoot` sans résoudre le nom dans l'image.
+# numeric uid (and not a name): PodSecurity `restricted` requires being able to
+# verify `runAsNonRoot` without resolving the name in the image.
 USER 10001
 
 WORKDIR /tmp

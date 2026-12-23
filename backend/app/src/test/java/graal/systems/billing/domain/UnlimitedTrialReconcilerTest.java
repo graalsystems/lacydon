@@ -32,8 +32,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Les locataires de {@code graal.billing.unlimited-trial-tenants} reçoivent un essai sans fin, favori, une seule fois
- * (2026-11-08, tenant {@code operateur}).
+ * The tenants of {@code graal.billing.unlimited-trial-tenants} receive an endless, favorite trial, only once
+ * (2026-11-08, tenant {@code operator}).
  */
 class UnlimitedTrialReconcilerTest {
 
@@ -42,7 +42,7 @@ class UnlimitedTrialReconcilerTest {
     private final LocalPaymentMethodRepositoryAdapter repository = mock(LocalPaymentMethodRepositoryAdapter.class);
     private final TenantRegistryAdapter tenants = mock(TenantRegistryAdapter.class);
     private final AtomicBoolean leader = new AtomicBoolean(true);
-    private final Tenant operateur = tenant("operateur");
+    private final Tenant operator = tenant("operator");
 
     private final LeaderElection election = new LeaderElection() {
         @Override
@@ -77,21 +77,21 @@ class UnlimitedTrialReconcilerTest {
 
     @BeforeEach
     void setUp() {
-        when(this.tenants.findTenantById("operateur")).thenReturn(Mono.just(this.operateur));
+        when(this.tenants.findTenantById("operator")).thenReturn(Mono.just(this.operator));
         when(this.tenants.findTenantById("absent")).thenReturn(Mono.empty());
         when(this.repository.createPaymentMethod(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
         when(this.repository.updateFavoritePaymentMethod(any(), any())).thenReturn(Mono.empty());
     }
 
     @Test
-    @DisplayName("sans moyen de paiement : un essai sans fin, favori, posé par la plateforme")
+    @DisplayName("without a payment method: an open-ended trial, favorite, set by the platform")
     void createsUnlimitedTrial() {
-        when(this.repository.findPaymentMethods(this.operateur)).thenReturn(Flux.empty());
+        when(this.repository.findPaymentMethods(this.operator)).thenReturn(Flux.empty());
 
-        assertThat(reconciler(BillingMode.SAAS, "operateur").reconcile().block()).containsExactly("operateur");
+        assertThat(reconciler(BillingMode.SAAS, "operator").reconcile().block()).containsExactly("operator");
 
         ArgumentCaptor<PaymentMethod> created = ArgumentCaptor.forClass(PaymentMethod.class);
-        verify(this.repository).createPaymentMethod(eq(this.operateur), created.capture());
+        verify(this.repository).createPaymentMethod(eq(this.operator), created.capture());
         PaymentMethod pm = created.getValue();
         assertThat(pm.getDetails()).isInstanceOfSatisfying(TrialDetails.class, t -> {
             assertThat(t.withoutLimit()).isTrue();
@@ -102,69 +102,69 @@ class UnlimitedTrialReconcilerTest {
         assertThat(pm.getStatus()).isEqualTo(Constants.SUCCEEDED);
         assertThat(pm.getFavorite()).isTrue();
         assertThat(pm.getCreated()).isEqualTo(NOW);
-        verify(this.repository).updateFavoritePaymentMethod(this.operateur, pm);
+        verify(this.repository).updateFavoritePaymentMethod(this.operator, pm);
     }
 
     @Test
-    @DisplayName("une carte déjà favorite : l'essai sans fin est ajouté et devient le favori")
+    @DisplayName("a card already favorite: the open-ended trial is added and becomes the favorite")
     void addsBesideOtherMethods() {
-        when(this.repository.findPaymentMethods(this.operateur))
+        when(this.repository.findPaymentMethods(this.operator))
                 .thenReturn(Flux.just(method(new graal.systems.core.CreditCardDetails(), true)));
 
-        assertThat(reconciler(BillingMode.SAAS, "operateur").reconcile().block()).containsExactly("operateur");
-        verify(this.repository).updateFavoritePaymentMethod(eq(this.operateur), any());
+        assertThat(reconciler(BillingMode.SAAS, "operator").reconcile().block()).containsExactly("operator");
+        verify(this.repository).updateFavoritePaymentMethod(eq(this.operator), any());
     }
 
     @Test
-    @DisplayName("idempotent : un essai sans fin présent n'est ni recréé ni remis en favori")
+    @DisplayName("idempotent: an open-ended trial already present is neither recreated nor made favorite again")
     void idempotent() {
         TrialDetails unlimited = new TrialDetails();
         unlimited.setUnlimited(true);
-        when(this.repository.findPaymentMethods(this.operateur)).thenReturn(Flux.just(method(unlimited, false)));
+        when(this.repository.findPaymentMethods(this.operator)).thenReturn(Flux.just(method(unlimited, false)));
 
-        assertThat(reconciler(BillingMode.SAAS, "operateur").reconcile().block()).isEmpty();
+        assertThat(reconciler(BillingMode.SAAS, "operator").reconcile().block()).isEmpty();
         verify(this.repository, never()).createPaymentMethod(any(), any());
         verify(this.repository, never()).updateFavoritePaymentMethod(any(), any());
     }
 
     @Test
-    @DisplayName("un essai BORNÉ ne compte pas : l'essai sans fin est ajouté")
+    @DisplayName("a BOUNDED trial does not count: the open-ended trial is added")
     void boundedTrialDoesNotCount() {
         TrialDetails bounded = new TrialDetails();
         bounded.setExpire(NOW.plusSeconds(86400));
-        when(this.repository.findPaymentMethods(this.operateur)).thenReturn(Flux.just(method(bounded, true)));
+        when(this.repository.findPaymentMethods(this.operator)).thenReturn(Flux.just(method(bounded, true)));
 
-        assertThat(reconciler(BillingMode.SAAS, "operateur").reconcile().block()).containsExactly("operateur");
+        assertThat(reconciler(BillingMode.SAAS, "operator").reconcile().block()).containsExactly("operator");
     }
 
     @Test
-    @DisplayName("locataire absent, self-hosted, liste vide, réplique non leader : rien")
+    @DisplayName("tenant absent, self-hosted, empty list, non-leader replica: nothing")
     void noop() {
         assertThat(reconciler(BillingMode.SAAS, "absent").reconcile().block()).isEmpty();
-        assertThat(reconciler(BillingMode.SELF_HOSTED, "operateur").reconcile().block()).isEmpty();
+        assertThat(reconciler(BillingMode.SELF_HOSTED, "operator").reconcile().block()).isEmpty();
         assertThat(reconciler(BillingMode.SAAS, "").reconcile().block()).isEmpty();
         this.leader.set(false);
-        assertThat(reconciler(BillingMode.SAAS, "operateur").reconcile().block()).isEmpty();
+        assertThat(reconciler(BillingMode.SAAS, "operator").reconcile().block()).isEmpty();
         verify(this.repository, never()).createPaymentMethod(any(), any());
     }
 
     @Test
-    @DisplayName("un locataire en échec n'arrête pas les suivants")
+    @DisplayName("a failing tenant does not stop the following ones")
     void failureIsolated() {
-        Tenant other = tenant("autre");
-        when(this.tenants.findTenantById("autre")).thenReturn(Mono.just(other));
-        when(this.repository.findPaymentMethods(this.operateur)).thenReturn(Flux.error(new IllegalStateException("base")));
+        Tenant other = tenant("other");
+        when(this.tenants.findTenantById("other")).thenReturn(Mono.just(other));
+        when(this.repository.findPaymentMethods(this.operator)).thenReturn(Flux.error(new IllegalStateException("base")));
         when(this.repository.findPaymentMethods(other)).thenReturn(Flux.empty());
 
-        List<String> created = reconciler(BillingMode.SAAS, "operateur,autre").reconcile().block();
-        assertThat(created).containsExactly("autre");
+        List<String> created = reconciler(BillingMode.SAAS, "operator,other").reconcile().block();
+        assertThat(created).containsExactly("other");
     }
 
     @Test
-    @DisplayName("la liste : virgules, espaces, doublons")
+    @DisplayName("the list: commas, spaces, duplicates")
     void parse() {
-        Set<String> ids = UnlimitedTrialReconciler.parse(" operateur , acme,,operateur ");
-        assertThat(ids).isEqualTo(new LinkedHashSet<>(List.of("operateur", "acme")));
+        Set<String> ids = UnlimitedTrialReconciler.parse(" operator , acme,,operator ");
+        assertThat(ids).isEqualTo(new LinkedHashSet<>(List.of("operator", "acme")));
         assertThat(UnlimitedTrialReconciler.parse(null)).isEmpty();
         assertThat(UnlimitedTrialReconciler.parse("  ")).isEmpty();
     }

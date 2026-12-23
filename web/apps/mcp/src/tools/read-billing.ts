@@ -5,18 +5,18 @@ import { defineTool } from './types.ts';
 import { fileContent, id, items, pageQuery, pageShape, paged, pick, withForbiddenHint } from './shared.ts';
 
 /**
- * Lecture — facturation du locataire (lot L01, 2026-10-10) : factures, transactions, moyens de
- * paiement, fournisseur de paiement. LECTURE SEULE : payer une facture, ajouter un mandat ou
- * solder une transaction restent des gestes humains (console).
+ * Read — tenant billing (lot L01, 2026-10-10): invoices, transactions, payment
+ * methods, payment provider. READ-ONLY: paying an invoice, adding a mandate or
+ * settling a transaction remain human actions (console).
  *
- * Toutes ces opérations exigent `/tenant/admin` sur le locataire (`PaymentMethodManager`,
- * `TransactionManager#asTenantAdministrator`) : une Application d'agent sans ce rôle reçoit 403,
- * et le hint dit lequel manque. Un IBAN ne sort que masqué (le serveur le masque déjà ; la
- * projection repasse derrière).
+ * All these operations require `/tenant/admin` on the tenant (`PaymentMethodManager`,
+ * `TransactionManager#asTenantAdministrator`): an agent Application without this role gets 403,
+ * and the hint says which one is missing. An IBAN only comes out masked (the server already masks it; the
+ * projection goes over it again).
  */
 export const BILLING_FORBIDDEN_HINT =
-  'La facturation du locataire (factures, transactions, moyens de paiement) exige le rôle /tenant/admin sur le locataire. ' +
-  "Ne pas réessayer : le dire à l'utilisateur, un administrateur l'accorde à l'Application de l'agent.";
+  'Tenant billing (invoices, transactions, payment methods) requires the /tenant/admin role on the tenant. ' +
+  'Do not retry: tell the user, an administrator grants it to the agent’s Application.';
 
 const withBillingHint = <T>(call: Promise<T>) => withForbiddenHint(call, BILLING_FORBIDDEN_HINT);
 
@@ -48,7 +48,7 @@ const TRANSACTION_FIELDS = [
   'updated',
 ] as const;
 
-/** Un IBAN en clair (défense en profondeur : le serveur le rend déjà masqué) garde pays, clé et 4 derniers. */
+/** A plain-text IBAN (defense in depth: the server already returns it masked) keeps country, check digits and last 4. */
 export function maskIban(value: unknown): unknown {
   if (typeof value !== 'string' || /[*•]/u.test(value)) return value;
   const iban = value.replace(/\s+/gu, '').toUpperCase();
@@ -243,8 +243,8 @@ export const getPaymentProvider = defineTool({
     const { data } = await withBillingHint(
       context.api.call<unknown>({ method: 'GET', path: '/stripe/public-key', accept: 'application/json' }),
     );
-    // La clé publiable Stripe est PUBLIQUE par nature (elle part dans le navigateur) ; on ne la
-    // rend pas pour autant : un agent n'en a pas l'usage.
+    // The Stripe publishable key is PUBLIC by nature (it goes to the browser); we still do not
+    // return it: an agent has no use for it.
     const configuration = pick(data, [
       'provider',
       'bank_transfer',
@@ -255,7 +255,7 @@ export const getPaymentProvider = defineTool({
   },
 });
 
-/** Les 6 outils de lecture de la facturation (lot L01). */
+/** The 6 billing read tools (lot L01). */
 export const billingReadTools = [
   listInvoices,
   getInvoice,

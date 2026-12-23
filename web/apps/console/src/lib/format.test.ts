@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { formatSpan } from './format';
 
-// Espaces insécables d'Intl ramenés à une espace : le test lit le texte, pas la typographie.
+// Intl's non-breaking spaces brought back to a space: the test reads the text, not the typography.
 const plain = (value: string) => value.replace(/\s/gu, ' ');
 
 describe('formatSpan', () => {
-  it('écrit une durée configurée sans unité nulle', () => {
+  it('writes a configured duration without zero units', () => {
     expect(plain(formatSpan(300, 'fr'))).toBe('5 min');
     expect(plain(formatSpan(5_400, 'fr'))).toBe('1 h 30 min');
     expect(plain(formatSpan(90, 'fr'))).toBe('1 min 30 s');
@@ -14,7 +14,7 @@ describe('formatSpan', () => {
     expect(plain(formatSpan(300, 'en'))).toBe('5 min');
   });
 
-  it('zéro reste lisible', () => {
+  it('zero stays readable', () => {
     expect(plain(formatSpan(0, 'fr'))).toBe('0 s');
   });
 });

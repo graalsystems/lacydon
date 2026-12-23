@@ -2,17 +2,17 @@
 {{- $name := printf "%s-llm" (include "graal.fullname" .) }}
 {{- $svc := printf "%s-llm-svc" (include "graal.fullname" .) }}
 ---
-# ┌─ LE SERVEUR DE VECTEURS DE LA PASSERELLE LLM (ADR 0115) ─────────────────────┐
-# │ Ollama sur CPU, un modèle ouvert CUIT dans l'image                           │
-# │ (runtime-images/llm-cpu : nomic-embed-text, Apache-2.0) :                    │
-# │ aucun téléchargement à l'exécution, donc aucune sortie réseau à ouvrir.      │
-# │ INTERNE : Service ClusterIP, aucune route. Son SEUL client est la passerelle │
-# │ de graal-api (`GRAAL_AI_PLATFORM_PROVIDER_URL`), qui porte les clés, les     │
-# │ droits, les budgets, le masquage et le journal. Ollama n'a pas              │
-# │ d'authentification : il ne doit être joignable que par graal-api — le       │
-# │ cloisonnement relève des policies de la plateforme (aucune NetworkPolicy    │
-# │ ici, règle 4 de CLAUDE.md). Un GPU sert vLLM, déclaré comme fournisseur.     │
-# └─────────────────────────────────────────────────────────────────────────────┘
+# ┌─ THE VECTOR SERVER OF THE LLM GATEWAY (ADR 0115) ────────────────────────────┐
+# │ Ollama on CPU, an open model BAKED into the image                            │
+# │ (runtime-images/llm-cpu: nomic-embed-text, Apache-2.0):                      │
+# │ no download at runtime, hence no network egress to open.                     │
+# │ INTERNAL: ClusterIP Service, no route. Its ONLY client is the gateway        │
+# │ of graal-api (`GRAAL_AI_PLATFORM_PROVIDER_URL`), which carries the keys, the │
+# │ permissions, the budgets, the masking and the log. Ollama has no             │
+# │ authentication: it must only be reachable by graal-api — the                 │
+# │ isolation is a matter for the platform policies (no NetworkPolicy            │
+# │ here, rule 4 of CLAUDE.md). A GPU serves vLLM, declared as a provider.       │
+# └──────────────────────────────────────────────────────────────────────────────┘
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -31,7 +31,7 @@ spec:
       labels:
         {{- include "graal.labels" (dict "ctx" . "component" "llm") | nindent 8 }}
     spec:
-      # Jeton NON monté : le serveur de modèles n'a rien à demander à l'API Kubernetes.
+      # Token NOT mounted: the model server has nothing to ask the Kubernetes API.
       serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
@@ -49,7 +49,7 @@ spec:
               containerPort: 11434
               protocol: TCP
           env:
-            # Les modèles cuits sont en LECTURE SEULE sous /models ; Ollama n'écrit que sous HOME.
+            # The baked models are READ ONLY under /models; Ollama only writes under HOME.
             - name: HOME
               value: /tmp
             - name: OLLAMA_MODELS
@@ -58,10 +58,10 @@ spec:
               value: "0.0.0.0:11434"
             - name: OLLAMA_NOPRUNE
               value: "1"
-            # Modèles gardés chargés : le premier appel d'un modèle froid coûte le chargement.
+            # Models kept loaded: the first call of a cold model pays for the loading.
             - name: OLLAMA_KEEP_ALIVE
               value: {{ .Values.llm.keepAlive | quote }}
-            # Requêtes servies en parallèle par modèle : borné par la LIMITE CPU.
+            # Requests served in parallel per model: bounded by the CPU LIMIT.
             - name: OLLAMA_NUM_PARALLEL
               value: {{ .Values.llm.parallel | quote }}
             - name: OLLAMA_MAX_LOADED_MODELS

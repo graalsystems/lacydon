@@ -36,20 +36,20 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Le RBAC du catalogue (2026-09-30) : {@code MetaManager} n'appelait jamais {@code rbacService}.
+ * The catalog RBAC (2026-09-30): {@code MetaManager} never called {@code rbacService}.
  *
- * <p>La décision passe par le VRAI {@link AbstractRbacService} ; seule la source des affectations
- * est en mémoire, avec la même règle que la requête SQL de {@code R2DbcRoleRepositoryAdapterImpl} :
- * une affectation sur la ressource OU sur le locataire, et toujours DANS le locataire de l'appel.</p>
+ * <p>The decision goes through the REAL {@link AbstractRbacService}; only the source of the assignments
+ * is in memory, with the same rule as the SQL query of {@code R2DbcRoleRepositoryAdapterImpl}:
+ * an assignment on the resource OR on the tenant, and always WITHIN the tenant of the call.</p>
  */
 class CatalogRbacTest {
 
-    private static final String ALICE = "alice";   // lectrice du catalogue du locataire A
-    private static final String BOB = "bob";       // administratrice du locataire B, rien sur A
-    private static final String CAROL = "carol";   // propriétaire de la couche A1 seulement
+    private static final String ALICE = "alice";   // catalog reader of tenant A
+    private static final String BOB = "bob";       // administrator of tenant B, nothing on A
+    private static final String CAROL = "carol";   // owner of layer A1 only
 
-    private final Tenant tenantA = tenant("locataire-a");
-    private final Tenant tenantB = tenant("locataire-b");
+    private final Tenant tenantA = tenant("tenant-a");
+    private final Tenant tenantB = tenant("tenant-b");
     private final Layer layerA1 = layer("a1");
     private final Layer layerA2 = layer("a2");
 
@@ -77,17 +77,17 @@ class CatalogRbacTest {
         Mockito.when(this.databases.findDatabases(this.tenantA, this.layerA1)).thenReturn(Flux.just(new Database()));
         Mockito.when(this.databases.createDatabase(any(), any(), any())).thenAnswer(i -> Mono.just(i.getArgument(2)));
 
-        // Catalog Reader (0049) posé sur le locataire A : /catalog/read sur TOUT le locataire. Le Tenant
-        // Member ne l'a plus depuis le 2026-10-02 (updates-0.9-tenant-member-without-catalog-read).
+        // Catalog Reader (0049) set on tenant A: /catalog/read on the WHOLE tenant. The Tenant
+        // Member no longer has it since 2026-10-02 (updates-0.9-tenant-member-without-catalog-read).
         this.rbac.grant(this.tenantA, ALICE, "tenant", this.tenantA.getId(), "/catalog/read");
-        // Tenant Administrator (0001) de B : /* sur B, rien sur A.
+        // Tenant Administrator (0001) of B: /* on B, nothing on A.
         this.rbac.grant(this.tenantB, BOB, "tenant", this.tenantB.getId(), "/*");
-        // Catalog Owner (0047) sur la couche A1.
+        // Catalog Owner (0047) on layer A1.
         this.rbac.grant(this.tenantA, CAROL, "catalog", "a1", "/catalog/*");
     }
 
     @Test
-    @DisplayName("un lecteur du locataire liste et lit, mais ne crée ni ne supprime")
+    @DisplayName("a tenant reader lists and reads, but neither creates nor deletes")
     void readerReadsButDoesNotWrite() {
         StepVerifier.create(as(ALICE, this.tenantA, this.meta.findLayers(this.tenantA).collectList()))
                 .assertNext(l -> assertThat(l).extracting(Layer::getId).containsExactly("a1", "a2")).verifyComplete();
@@ -102,9 +102,9 @@ class CatalogRbacTest {
     }
 
     @Test
-    @DisplayName("ISOLATION : l'administrateur d'un locataire ne voit RIEN du catalogue d'un autre")
+    @DisplayName("ISOLATION: the administrator of one tenant sees NOTHING of another's catalog")
     void anotherTenantAdministratorSeesNothing() {
-        // Même appel, au nom du locataire A, par un principal qui n'a d'affectation que dans B.
+        // Same call, on behalf of tenant A, by a principal that only has an assignment in B.
         StepVerifier.create(as(BOB, this.tenantA, this.meta.findLayers(this.tenantA).collectList()))
                 .assertNext(l -> assertThat(l).isEmpty()).verifyComplete();
         StepVerifier.create(as(BOB, this.tenantA, this.meta.findLayerByIdOrName(this.tenantA, "a1")))
@@ -114,13 +114,13 @@ class CatalogRbacTest {
         StepVerifier.create(as(BOB, this.tenantA, this.meta.deleteLayerByIdOrName(this.tenantA, "a1")))
                 .verifyErrorMatches(CatalogRbacTest::refused);
         Mockito.verify(this.layers, Mockito.never()).deleteLayerByIdOrName(any(), any());
-        // Et dans son propre locataire, la couche de A n'existe pas : rien à lire, rien de créé
-        // (la couche `default` n'est créée que pour le nom `default`).
+        // And in its own tenant, A's layer does not exist: nothing to read, nothing created
+        // (the `default` layer is only created for the name `default`).
         StepVerifier.create(as(BOB, this.tenantB, this.meta.findLayerByIdOrName(this.tenantB, "a1"))).verifyComplete();
     }
 
     @Test
-    @DisplayName("un propriétaire de couche agit sur SA couche, pas sur la voisine")
+    @DisplayName("a layer owner acts on THEIR layer, not on the neighboring one")
     void layerOwnerIsScopedToItsLayer() {
         StepVerifier.create(as(CAROL, this.tenantA, this.meta.findLayers(this.tenantA).collectList()))
                 .assertNext(l -> assertThat(l).extracting(Layer::getId).containsExactly("a1")).verifyComplete();
@@ -131,7 +131,7 @@ class CatalogRbacTest {
     }
 
     @Test
-    @DisplayName("créer une couche exige /catalog/create sur le locataire, et en donne la propriété au créateur")
+    @DisplayName("creating a layer requires /catalog/create on the tenant, and gives its ownership to the creator")
     void layerCreationGrantsOwnership() {
         this.rbac.grant(this.tenantA, BOB, "tenant", this.tenantA.getId(), "/catalog/create");
         StepVerifier.create(as(BOB, this.tenantA, this.meta.createLayer(this.tenantA, layer(null))))
@@ -140,7 +140,7 @@ class CatalogRbacTest {
                 .verifyComplete();
     }
 
-    // --- outillage --------------------------------------------------------------------------
+    // --- tooling --------------------------------------------------------------------------
 
     private static boolean refused(Throwable e) {
         return e instanceof InternalException ie && "UNAUTHORIZED".equals(ie.getError().getCode());
@@ -166,7 +166,7 @@ class CatalogRbacTest {
         return l;
     }
 
-    /** Affectations en mémoire, même portée que la requête SQL : ressource OU locataire, DANS le locataire. */
+    /** Assignments in memory, same scope as the SQL query: resource OR tenant, WITHIN the tenant. */
     static final class InMemoryRbac extends AbstractRbacService {
         private final Map<String, List<String>> permissions = new HashMap<>();
         final List<String> assigned = new ArrayList<>();

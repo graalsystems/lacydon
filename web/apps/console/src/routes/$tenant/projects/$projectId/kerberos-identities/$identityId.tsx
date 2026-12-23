@@ -6,7 +6,7 @@ import { IdentityDetailPage } from '@/features/data/kerberos-identities/identity
 import { EntityName } from '@/features/references/entity-ref';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Détail d'une identité Kerberos (ADR 0114, lot K2). L'onglet vit dans l'URL (`?tab=definition`). */
+/** Detail of a Kerberos identity (ADR 0114, lot K2). The tab lives in the URL (`?tab=definition`). */
 export const Route = createFileRoute('/$tenant/projects/$projectId/kerberos-identities/$identityId')({
   validateSearch: (search: Record<string, unknown>): { tab?: Exclude<IdentityTab, 'summary'> } =>
     isIdentityTab(search['tab']) && search['tab'] !== 'summary' ? { tab: search['tab'] } : {},

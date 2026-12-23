@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PROC FORMAT : VALUE et INVALUE (plages, listes, LOW, HIGH, OTHER, bornes exclues -< <- , manquant).
-CNTLIN= (formats construits depuis une table : FMTNAME, START, END, LABEL, TYPE, HLO, SEXCL, EEXCL, DEFAULT).
-PICTURE, CNTLOUT= et MULTILABEL sont hors liste."""
+"""PROC FORMAT: VALUE and INVALUE (ranges, lists, LOW, HIGH, OTHER, excluded bounds -< <- , missing).
+CNTLIN= (formats built from a table: FMTNAME, START, END, LABEL, TYPE, HLO, SEXCL, EEXCL, DEFAULT).
+PICTURE, CNTLOUT= and MULTILABEL are outside the list."""
 
 from .. import formats as F
 from .. import values as V
@@ -36,14 +36,14 @@ class ProcFormat(Proc):
         if k in ("SELECT", "EXCLUDE"):
             return
         if k not in ("VALUE", "INVALUE"):
-            raise Unsupported(f"L'instruction {k} de PROC FORMAT", line)
+            raise Unsupported(f"The {k} statement of PROC FORMAT", line)
         self._value(lx, line, informat=(k == "INVALUE"))
 
     def _value(self, lx, line, informat):
         char = bool(lx.accept_op("$"))
-        name = lx.expect_name("Nom de format")
+        name = lx.expect_name("Format name")
         if name[-1].isdigit():
-            raise SasError(f"Un nom de format ne se termine pas par un chiffre : {name}", line)
+            raise SasError(f"A format name cannot end with a digit: {name}", line)
         fullname = ("$" if char else "") + name.upper()
         default_w = None
         if lx.accept_op("("):
@@ -82,12 +82,12 @@ class ProcFormat(Proc):
             elif t.is_op("["):
                 f = lx.try_format()
                 if not f:
-                    raise SasError("Format imbriqué [format.] attendu", line)
+                    raise SasError("Nested format [format.] expected", line)
                 spec = F.check_format(f, line)
                 lx.expect_op("]")
                 label = ("FMT", spec.text())
             else:
-                raise SasError("Libellé de format attendu (entre guillemets)", line)
+                raise SasError("Format label expected (in quotes)", line)
             for it in items:
                 if it == "OTHER":
                     other = label
@@ -96,15 +96,15 @@ class ProcFormat(Proc):
                     ranges.append((lo, hi, lex, hex_, label))
         uf = F.UserFormat(fullname, ranges, other, default_w, is_informat=informat)
         F.CATALOG.add(uf)
-        kind = "L'informat" if informat else "Le format"
-        self.log.note(f"{kind} {fullname} a été écrit.")
+        kind = "Informat" if informat else "Format"
+        self.log.note(f"{kind} {fullname} has been output.")
 
     def _point(self, lx, line, char):
         t = lx.next()
         if t.is_op("-"):
             n = lx.next()
             if n.kind != "NUM":
-                raise SasError("Nombre attendu", line)
+                raise SasError("Number expected", line)
             return -n.value
         if t.kind == "NUM":
             if char:
@@ -116,7 +116,7 @@ class ProcFormat(Proc):
             return V.MISSING if not char else ""
         if t.kind == "NAME" and t.upper in ("LOW", "HIGH", "OTHER"):
             return t.upper
-        raise SasError(f"Valeur de plage invalide « {lx._show(t)} »", line)
+        raise SasError(f"Invalid range value “{lx._show(t)}”", line)
 
     def _range(self, lx, line, char):
         lo = self._point(lx, line, char)
@@ -144,19 +144,19 @@ class ProcFormat(Proc):
             self._from_table(str(self.cntlin), self.line)
 
     def _from_table(self, name, line):
-        """Une observation = une plage ; les observations d'un même FMTNAME (dans l'ordre de la table) font un
-        format. TYPE N (défaut, ou C si FMTNAME commence par $), C, I (informat numérique), J (caractère)."""
+        """One observation = one range; the observations of the same FMTNAME (in table order) make one
+        format. TYPE N (default, or C if FMTNAME starts with $), C, I (numeric informat), J (character)."""
         t = self.session.get_table(name, line)
         cols = {c.name.upper(): i for i, c in enumerate(t.columns)}
         for need in ("FMTNAME", "START", "LABEL"):
             if need not in cols:
-                raise SasError(f"PROC FORMAT CNTLIN={name} : la colonne {need} manque", line)
+                raise SasError(f"PROC FORMAT CNTLIN={name}: column {need} is missing", line)
         get = lambda r, k: (r[cols[k]] if k in cols else None)
         order, groups = [], {}
         for r in t.rows():
             fmt = str(get(r, "FMTNAME") or "").strip()
             if not fmt:
-                raise SasError(f"PROC FORMAT CNTLIN={name} : FMTNAME vide", line)
+                raise SasError(f"PROC FORMAT CNTLIN={name}: empty FMTNAME", line)
             typ = str(get(r, "TYPE") or "").strip().upper()
             char = fmt.startswith("$") or typ in ("C", "J")
             informat = typ in ("I", "J") or fmt.startswith("@")
@@ -168,7 +168,7 @@ class ProcFormat(Proc):
         for key in order:
             base, char, informat = key
             if base[-1:].isdigit():
-                raise SasError(f"Un nom de format ne se termine pas par un chiffre : {base}", line)
+                raise SasError(f"A format name cannot end with a digit: {base}", line)
             ranges, other, default_w = [], None, None
 
             def point(v, hlo_flag):
@@ -194,7 +194,7 @@ class ProcFormat(Proc):
                     other = label
                     continue
                 if any(f in hlo for f in ("M", "F", "S", "R", "N", "I")):
-                    raise Unsupported(f"PROC FORMAT CNTLIN : HLO='{hlo}'", line)
+                    raise Unsupported(f"PROC FORMAT CNTLIN: HLO='{hlo}'", line)
                 start = get(r, "START")
                 end = get(r, "END") if "END" in cols else start
                 if end is None or (isinstance(end, str) and end.strip() == "" and not char):
@@ -206,5 +206,5 @@ class ProcFormat(Proc):
                 ranges.append((lo, hi, lex, hex_, label))
             fullname = ("$" if char else "") + base
             F.CATALOG.add(F.UserFormat(fullname, ranges, other, default_w, is_informat=informat))
-            kind = "L'informat" if informat else "Le format"
-            self.log.note(f"{kind} {fullname} a été écrit ({len(ranges)} plage(s), table {name.upper()}).")
+            kind = "Informat" if informat else "Format"
+            self.log.note(f"{kind} {fullname} has been output ({len(ranges)} range(s), table {name.upper()}).")

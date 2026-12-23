@@ -23,10 +23,10 @@ import java.util.List;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * {@code s_system.backfill} et {@code s_system.backfill_item} (2026-10-06, changelog
- * {@code job-updates-1.10-rattrapage-backfill}). Comme {@link R2dbcJobScheduleRepositoryAdapterImpl} :
- * toute réservation est un {@code FOR UPDATE SKIP LOCKED} dans une transaction, et les dates sont liées
- * en {@code OffsetDateTime} UTC (un {@code Instant} nu est interprété dans le fuseau de la session).
+ * {@code s_system.backfill} and {@code s_system.backfill_item} (2026-10-06, changelog
+ * {@code job-updates-1.10-rattrapage-backfill}). Like {@link R2dbcJobScheduleRepositoryAdapterImpl}:
+ * every reservation is a {@code FOR UPDATE SKIP LOCKED} in a transaction, and dates are bound
+ * as UTC {@code OffsetDateTime} (a bare {@code Instant} is interpreted in the session's time zone).
  */
 @Service
 public class R2dbcBackfillRepositoryAdapterImpl implements BackfillRepositoryAdapter {
@@ -95,7 +95,7 @@ public class R2dbcBackfillRepositoryAdapterImpl implements BackfillRepositoryAda
                 row.get("infrastructure_id", String.class), row.get("device_id", String.class));
     }
 
-    /** Une violation de l'index unique {@code backfill_item_target_date_unique} : un autre backfill tient la date. */
+    /** A violation of the {@code backfill_item_target_date_unique} unique index: another backfill holds the date. */
     static boolean isOverlap(Throwable error) {
         for (Throwable t = error; t != null; t = t.getCause() == t ? null : t.getCause()) {
             if (t instanceof io.r2dbc.spi.R2dbcException r2dbc && "23505".equals(r2dbc.getSqlState())) {
@@ -197,11 +197,11 @@ public class R2dbcBackfillRepositoryAdapterImpl implements BackfillRepositoryAda
 
     @Override
     public Flux<BackfillItem> claimLaunchable(int limit, Instant now) {
-        // Par backfill, les dates en attente les plus anciennes, au plus (parallélisme - dates en cours).
-        // Le verrou porte sur les lignes de backfill_item (FOR UPDATE OF i) : une autre réplique qui calcule
-        // le même candidat le saute, et ne prend pas le suivant à sa place (rang > parallélisme restant).
-        // `i.status = 'pending'` est REDIT hors de la CTE : la CTE lit l'instantané d'avant, alors que la
-        // condition de la requête externe est réévaluée sur la ligne verrouillée (EvalPlanQual).
+        // Per backfill, the oldest pending dates, at most (parallelism - dates in progress).
+        // The lock is on the backfill_item rows (FOR UPDATE OF i): another replica that computes
+        // the same candidate skips it, and does not take the next one in its place (rank > remaining parallelism).
+        // `i.status = 'pending'` is SAID AGAIN outside the CTE: the CTE reads the earlier snapshot, whereas the
+        // condition of the outer query is re-evaluated on the locked row (EvalPlanQual).
         Flux<BackfillItem> claim = this.databaseClient.sql("""
                         with candidates as (
                             select i.backfill_id, i.logical_date,
@@ -232,9 +232,9 @@ public class R2dbcBackfillRepositoryAdapterImpl implements BackfillRepositoryAda
                         .bind("backfill_id", item.backfillId())
                         .bind("logical_date", utc(item.logicalDate()))
                         .fetch().rowsUpdated()
-                        // Une date qu'une autre réplique a déjà prise n'est PAS rendue (0 ligne mise à jour).
-                        // Avant (relevé par BackfillOnPostgresTest en CI, 2026-10-19) : l'élément était rendu
-                        // `launched` quoi qu'il arrive, et la même date partait deux fois.
+                        // A date that another replica has already taken is NOT returned (0 rows updated).
+                        // Before (noted by BackfillOnPostgresTest in CI, 2026-10-19): the item was returned
+                        // `launched` whatever happened, and the same date started twice.
                         .filter(updated -> updated == 1)
                         .map(updated -> new BackfillItem(item.backfillId(), item.tenantId(), item.kind(), item.targetId(),
                                 item.logicalDate(), BackfillItem.LAUNCHED, null, item.infrastructureId(), item.deviceId())));
@@ -260,7 +260,7 @@ public class R2dbcBackfillRepositoryAdapterImpl implements BackfillRepositoryAda
 
     @Override
     public Mono<Void> markPending(BackfillItem item, Instant now) {
-        // Seulement si personne ne l'a annulée entre-temps.
+        // Only if nobody cancelled it in the meantime.
         return this.databaseClient.sql("update s_system.backfill_item set status = 'pending', updated = :now"
                         + " where backfill_id = :backfill_id and logical_date = :logical_date and status = 'launched' and run_id is null")
                 .bind("now", utc(now))
@@ -286,9 +286,9 @@ public class R2dbcBackfillRepositoryAdapterImpl implements BackfillRepositoryAda
 
     @Override
     public Mono<Void> completeFinished(Instant now) {
-        // Une date réservée dont le run n'a jamais été noté (graal-api arrêté entre la réservation et le
-        // lancement) bloquerait son backfill : au-delà de 10 minutes, elle est perdue, pas rejouée — au
-        // plus une fois, comme le planificateur.
+        // A reserved date whose run was never recorded (graal-api stopped between the reservation and the
+        // launch) would block its backfill: beyond 10 minutes, it is lost, not replayed — at
+        // most once, like the scheduler.
         Mono<Void> lost = this.databaseClient.sql("update s_system.backfill_item set status = 'failed',"
                         + " error = 'lost: no run recorded after its reservation', updated = :now"
                         + " where status = 'launched' and run_id is null and updated < :limit")

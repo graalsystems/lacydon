@@ -5,18 +5,18 @@ import { toStreamEditPayload } from './streams/stream-forms';
 import { toWorkspaceEditPayload } from './workspaces/workspace-forms';
 
 /**
- * db2dd8fe : un PATCH qui change le TYPE d'un job, d'un espace, d'un entrepôt ou d'un stream est
- * refusé en 400 (`*_INVALID`) — avant, il passait en silence. Les formulaires de modification ne
- * doivent donc JAMAIS émettre d'opération sur `/type`, même si les valeurs du formulaire en portent un.
+ * db2dd8fe: a PATCH that changes the TYPE of a job, a workspace, a warehouse or a stream is
+ * refused with 400 (`*_INVALID`) — before, it passed silently. So the edit forms
+ * must NEVER emit an operation on `/type`, even if the form values carry one.
  */
-const surType = (operations: { path: string }[]) =>
+const onType = (operations: { path: string }[]) =>
   operations.filter((op) => op.path === '/type' || op.path.startsWith('/type/'));
 
-describe('formulaires de modification : jamais de /type', () => {
-  it('espace : name/description seulement', () => {
+describe('edit forms: never /type', () => {
+  it('workspace: name/description only', () => {
     const original = { id: 'w1', name: 'a', description: '', type: 'jupyter', version: '1' };
     const payload = toWorkspaceEditPayload(original, { name: 'b', description: 'd', type: 'vscode' });
-    expect(surType(toJsonPatch(original, payload))).toEqual([]);
+    expect(onType(toJsonPatch(original, payload))).toEqual([]);
     expect(toJsonPatch(original, payload).length).toBeGreaterThan(0);
   });
 
@@ -28,12 +28,12 @@ describe('formulaires de modification : jamais de /type', () => {
       scope: 'project',
       type: 'external',
     });
-    expect(surType(toJsonPatch(original, payload))).toEqual([]);
+    expect(onType(toJsonPatch(original, payload))).toEqual([]);
   });
 
-  it('job : le payload repart de l’original, le type ne bouge pas', () => {
+  it('job: the payload starts from the original, the type does not move', () => {
     const original = { id: 'j1', name: 'a', type: 'python', options: { type: 'python' } };
     const payload = { ...original, name: 'b' };
-    expect(surType(toJsonPatch(original, payload))).toEqual([]);
+    expect(onType(toJsonPatch(original, payload))).toEqual([]);
   });
 });

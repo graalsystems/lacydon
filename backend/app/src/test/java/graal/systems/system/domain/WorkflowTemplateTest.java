@@ -26,7 +26,7 @@ class WorkflowTemplateTest {
     }
 
     @Test
-    @DisplayName("rendu : texte, nombres, listes en JSON, null vide, filtres")
+    @DisplayName("rendering: text, numbers, lists as JSON, empty null, filters")
     void rendering() {
         assertThat(render("rows={{ steps.extract.outputs.rows }} in {{params.region}}")).isEqualTo("rows=42 in eu");
         assertThat(render("{{ steps.extract.outputs.files[1] }}")).isEqualTo("b c.parquet");
@@ -40,7 +40,7 @@ class WorkflowTemplateTest {
     }
 
     @Test
-    @DisplayName("un seul {{ }} garde la valeur typée ; références et racines collectées")
+    @DisplayName("a single {{ }} keeps the typed value; references and roots collected")
     void typedValueAndReferences() {
         assertThat(WorkflowTemplate.parse("  {{ steps.extract.outputs.files }} ").value(CONTEXT)).isEqualTo(List.of("a.parquet", "b c.parquet"));
         assertThat(WorkflowTemplate.parse("n={{ steps.extract.outputs.rows }}").value(CONTEXT)).isEqualTo("n=42");
@@ -50,7 +50,7 @@ class WorkflowTemplateTest {
     }
 
     @Test
-    @DisplayName("grammaire fermée : aucun code, aucun nom libre, gabarit mal fermé refusé")
+    @DisplayName("closed grammar: no code, no free name, badly closed template refused")
     void closedGrammar() {
         for (String refused : new String[]{"{{ Runtime.getRuntime() }}", "{{ env.HOME }}", "{{ steps.a.outputs.x", "{{ 1 == 1 }}",
                 "{{ params }}", "{{ params.x | upper }}", "{{ params.x | default(x) }}", "{{ steps.a.status || true }}"}) {
@@ -59,7 +59,7 @@ class WorkflowTemplateTest {
     }
 
     @Test
-    @DisplayName("conditions étendues : params, outputs entier, item, len, réponse HTTP")
+    @DisplayName("extended conditions: params, whole outputs, item, len, HTTP response")
     void extendedConditions() {
         assertThat(WorkflowCondition.parse("params.region == 'eu' && len(steps.extract.outputs) == 3").evaluate(CONTEXT)).isTrue();
         assertThat(WorkflowCondition.parse("steps.extract.outputs.files[0] == 'a.parquet'").evaluate(CONTEXT)).isTrue();

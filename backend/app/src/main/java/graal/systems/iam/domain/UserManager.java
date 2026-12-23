@@ -57,8 +57,8 @@ public class UserManager implements UserManagerInputPort {
 
     @Override
     public Flux<AuditLog> getAuditLogs(Tenant tenant, User user) {
-        // Les connexions d'un utilisateur (IP comprises) : lui-même, ou qui lit l'audit du locataire (2026-10-05 ;
-        // avant, quiconque lisait l'annuaire lisait les connexions de tous).
+        // The logins of a user (IPs included): the user themselves, or whoever reads the tenant's audit (2026-10-05;
+        // before, whoever read the directory read everyone's logins).
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
                 .map(a -> a instanceof InternalAuthentication internal && internal.getUser() != null
@@ -68,7 +68,7 @@ public class UserManager implements UserManagerInputPort {
                         : this.rbacService.doIfAnyPermissions(tenant, auditReaders(tenant), this.remoteUserRegistryAdapter.getAuditLogs(tenant, user)));
     }
 
-    /** Lire l'audit du locataire : /tenant/admin ou /audit/read, comme le journal des actions (AuditActionManager). */
+    /** Reading the tenant's audit: /tenant/admin or /audit/read, like the action log (AuditActionManager). */
     private static List<Scope> auditReaders(Tenant tenant) {
         return List.of(Scope.of(CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN),
                 Scope.of(CommonActions.TENANT, tenant.getId(), CommonActions.AUDIT_READ));
@@ -76,8 +76,8 @@ public class UserManager implements UserManagerInputPort {
 
     @Override
     public Flux<AuditLog> getAuditLogs(Tenant tenant) {
-        // Les connexions de TOUS les utilisateurs du locataire, IP et fiches comprises, ne vérifiaient AUCUN droit
-        // (2026-10-05) : tout membre les lisait. /tenant/admin ou /audit/read.
+        // The logins of ALL the tenant's users, IPs and records included, checked NO permission
+        // (2026-10-05): any member could read them. /tenant/admin or /audit/read.
         return this.rbacService.doIfAnyPermissions(tenant, auditReaders(tenant), Flux.defer(() -> tenantAuditLogs(tenant)));
     }
 
@@ -97,22 +97,22 @@ public class UserManager implements UserManagerInputPort {
     }
 
     /**
-     * L'annuaire du locataire, sous {@code /user/read} sur lui (2026-10-03) : Tenant Member, Tenant
-     * Privileged et Tenant Administrator le portent au catalogue. Avant, TOUT jeton du locataire le
-     * lisait — un utilisateur sans aucune affectation, et l'identité d'un job, donc le code qu'un run
-     * exécute (noms, courriels, liens Keycloak). Les ponts appellent sous {@code InternalCall}.
+     * The tenant's directory, under {@code /user/read} on it (2026-10-03): Tenant Member, Tenant
+     * Privileged and Tenant Administrator carry it in the catalog. Before, ANY token of the tenant could
+     * read it — a user without any assignment, and a job identity, hence the code that a run
+     * executes (names, emails, Keycloak links). The bridges call under {@code InternalCall}.
      */
     @Override
     public Flux<User> findUsers(Tenant tenant) {
-        // ADR 0121 §5 : aussi pour qui détient /project/grant sur au moins un projet du locataire (le lead d'un
-        // projet choisit à qui donner un rôle sans recevoir Tenant Member).
+        // ADR 0121 §5: also for whoever holds /project/grant on at least one project of the tenant (a project
+        // lead chooses whom to give a role without receiving Tenant Member).
         return this.directoryReaders.doIfDirectoryReader(tenant,
                         List.of(Scope.of(CommonActions.TENANT, tenant.getId(), CommonActions.USER_READ)),
                         this.localUserRepositoryAdapter.findUsers(tenant).map(anon()).collectList())
                 .flatMapMany(Flux::fromIterable);
     }
 
-    /** Une fiche : la sienne toujours, celle d'un autre sous {@code /user/read} sur le locataire. */
+    /** A record: one's own always, someone else's under {@code /user/read} on the tenant. */
     @Override
     public Mono<User> findUserById(Tenant tenant, String id) {
         Mono<User> user = this.localUserRepositoryAdapter.findUserById(tenant, id).map(anon());
@@ -127,17 +127,20 @@ public class UserManager implements UserManagerInputPort {
     }
 
     /**
-     * Ce qu'un utilisateur change de LUI-MÊME sans droit (liste BLANCHE, revue sécurité du 2026-12-06) : son nom
-     * affiché et sa description — ce que la console édite d'une fiche. Le courriel n'y est pas : il part vers
-     * Keycloak sans vérification et désigne le compte qu'un annuaire SCIM ADOPTE ({@code ScimManager#designates}),
-     * comme le nom de connexion.
+     * What a user changes about THEMSELVES without a permission (ALLOWLIST, security review of 2026-12-06): their
+     * display
+     * name and their description — what the console edits in a record. The email is not in it: it goes to
+     * Keycloak without verification and designates the account that a SCIM directory ADOPTS ({@code
+     * ScimManager#designates}),
+     * like the login name.
      */
     static final Set<String> SELF_EDITABLE = Set.of("firstname", "lastname", "description");
 
     /**
-     * Tous les autres champs de la fiche (nom JSON), comparés avant/après le patch. {@code password} n'y est pas :
-     * en écriture seule, il est absent du document patché, refusé par le handler (USER_PASSWORD_NOT_PATCHABLE) et
-     * jamais écrit par {@code updateUser}. Un champ ajouté à {@link User} doit être rangé ici ou dans
+     * All the other fields of the record (JSON name), compared before/after the patch. {@code password} is not in
+     * it:
+     * write-only, it is absent from the patched document, refused by the handler (USER_PASSWORD_NOT_PATCHABLE) and
+     * never written by {@code updateUser}. A field added to {@link User} must be filed here or in
      * {@link #SELF_EDITABLE} ({@code SelfEditableUserFieldsTest}).
      */
     static final Map<String, Function<User, Object>> NOT_SELF_EDITABLE;
@@ -156,7 +159,7 @@ public class UserManager implements UserManagerInputPort {
         NOT_SELF_EDITABLE = Collections.unmodifiableMap(fields);
     }
 
-    /** Les champs hors de la liste blanche que le patch change (vide : le patch reste dans le profil). */
+    /** The fields outside the allowlist that the patch changes (empty: the patch stays within the profile). */
     static List<String> notSelfEditableChanges(User before, User after) {
         return NOT_SELF_EDITABLE.entrySet().stream()
                 .filter(e -> !Objects.equals(e.getValue().apply(before), e.getValue().apply(after)))
@@ -164,14 +167,15 @@ public class UserManager implements UserManagerInputPort {
                 .toList();
     }
 
-    /** Longueur des colonnes {@code s_iam.user.firstname/lastname} (VARCHAR(255)) et de Keycloak (validateur {@code length}). */
+    /** Length of {@code s_iam.user.firstname/lastname} (VARCHAR(255)) and of Keycloak (validator {@code length}). */
     static final int NAME_MAX_LENGTH = 255;
 
     /**
-     * Prénom et nom CHANGÉS par le patch, validés AVANT toute écriture (revue sécurité de #1035, 2026-12-06) : plus de
-     * 255 caractères, la base refusait (500) ou Keycloak refusait APRÈS la base — fiche locale et compte divergents ;
-     * un caractère de contrôle (saut de ligne…) passait dans les courriels, les cartes de webhook et les journaux.
-     * Seuls les champs changés sont jugés : une fiche ancienne non conforme reste éditable pour le reste.
+     * First and last name CHANGED by the patch, validated BEFORE any write (security review of #1035, 2026-12-06):
+     * over
+     * 255 characters, the database refused (500) or Keycloak refused AFTER the database — local record and account
+     * diverging; a control character (newline…) went into emails, webhook cards and logs.
+     * Only changed fields are judged: an old non-conforming record remains editable for the rest.
      */
     static Optional<Error> invalidProfile(User before, User after) {
         return Stream.of(
@@ -195,10 +199,10 @@ public class UserManager implements UserManagerInputPort {
     }
 
     /**
-     * Sa propre fiche, dans la liste blanche : Keycloak D'ABORD (un refus du serveur d'identité ne laisse rien
-     * d'écrit en base), puis un UPDATE CIBLÉ des seuls champs du profil
-     * ({@link LocalUserRepositoryAdapter#updateProfile}). Réécrire toute la ligne, lue au début de la requête,
-     * effaçait un verrouillage posé entre-temps par un administrateur (revue sécurité de #1035).
+     * One's own record, within the allowlist: Keycloak FIRST (a refusal by the identity server leaves nothing
+     * written in the database), then a TARGETED UPDATE of the profile fields only
+     * ({@link LocalUserRepositoryAdapter#updateProfile}). Rewriting the whole row, read at the start of the request,
+     * erased a lock set in the meantime by an administrator (security review of #1035).
      */
     private Mono<User> writeOwnProfile(Tenant tenant, User newUser) {
         newUser.setUpdated(this.instantFactory.now());
@@ -236,11 +240,11 @@ public class UserManager implements UserManagerInputPort {
                                             return Mono.just(user);
                                         }
                                     }));
-                            // Revue sécurité du 2026-12-06 : cette branche écrivait TOUT le patch sans droit — une
-                            // utilisatrice verrouillée se déverrouillait (`replace /locked false`), changeait son nom de
-                            // connexion, son courriel (clés de l'adoption SCIM), son origine, ses marques SCIM. Soi-même :
-                            // la liste BLANCHE seule ; tout autre champ changé exige /user/edit, sinon 403 nommé, avant
-                            // toute écriture (ni base, ni Keycloak).
+                            // Security review of 2026-12-06: this branch wrote the WHOLE patch without a permission — a
+                            // locked user could unlock themselves (`replace /locked false`), change their login
+                            // name, their email (keys of SCIM adoption), their origin, their SCIM marks. Oneself:
+                            // the ALLOWLIST only; any other changed field requires /user/edit, otherwise explicit 403, before
+                            // any write (neither database nor Keycloak).
                             List<String> outside = notSelfEditableChanges(oldUser, newUser);
                             if (outside.isEmpty()) {
                                 return writeOwnProfile(tenant, newUser);
@@ -301,17 +305,17 @@ public class UserManager implements UserManagerInputPort {
         user.setId(UUID.randomUUID().toString());
         // TODO Transaction
 
-        // Audit du 2026-10-03 : aucun droit n'était vérifié. /user/create sur le locataire.
+        // Audit of 2026-10-03: no permission was checked. /user/create on the tenant.
         return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.USER_CREATE,
                 Mono.defer(() -> this.remoteUserRegistryAdapter.createUser(tenant, user)
                 .onErrorStop()
-                // Mono.defer : l'adaptateur R2DBC peut lever AVANT de rendre son Mono (`bind(nom, null)` sur une
-                // colonne NOT NULL, `firstname` omis, facultatif au contrat). Sans lui, l'erreur sortait du
-                // flatMap sans passer par la compensation : utilisateur Keycloak orphelin (mesuré le 2026-10-29).
+                // Mono.defer: the R2DBC adapter may throw BEFORE returning its Mono (`bind(name, null)` on a
+                // NOT NULL column, `firstname` omitted, optional in the contract). Without it, the error left the
+                // flatMap without going through the compensation: orphaned Keycloak user (measured on 2026-10-29).
                 .flatMap(remoteUser -> Mono.defer(() -> this.localUserRepositoryAdapter.createUser(tenant, remoteUser))
-                        // Meme defaut que TenantManager (J2 §4bis n°5) : `onErrorContinue` appelait
-                        // deleteUser sans souscrire le Mono, donc l'utilisateur Keycloak restait
-                        // orphelin quand la ligne en base echouait. On souscrit, ET on repropage.
+                        // Same defect as TenantManager (J2 §4bis no. 5): `onErrorContinue` called
+                        // deleteUser without subscribing to the Mono, so the Keycloak user was left
+                        // orphaned when the database row failed. We subscribe, AND propagate again.
                         .onErrorResume(error -> {
                             log.error("Local user {} could not be saved for tenant {}/{}: removing it from Keycloak",
                                     user.getUsername(), tenant.getName(), tenant.getId(), error);
@@ -327,9 +331,9 @@ public class UserManager implements UserManagerInputPort {
 
     @Override
     public Mono<User> deleteUserById(Tenant tenant, String id) {
-        // Audit du 2026-10-03 : AUCUN droit n'était vérifié — tout utilisateur du locataire supprimait
-        // n'importe quel compte, Keycloak compris. /user/delete sur l'utilisateur ; le Tenant
-        // Administrator (/*) et le Tenant Privileged (/user/*) le portent au catalogue.
+        // Audit of 2026-10-03: NO permission was checked — any user of the tenant could delete
+        // any account, Keycloak included. /user/delete on the user; the Tenant
+        // Administrator (/*) and the Tenant Privileged (/user/*) carry it in the catalog.
         return this.localUserRepositoryAdapter.findUserById(tenant, id)
                 .flatMap(user -> this.rbacService.doIfPermission(tenant, CommonActions.USER, user.getId(), CommonActions.USER_DELETE,
                         Mono.defer(() -> {
@@ -339,7 +343,7 @@ public class UserManager implements UserManagerInputPort {
                             }
                             return this.remoteUserRegistryAdapter.deleteUser(tenant, user)
                                     .then(this.localUserRepositoryAdapter.deleteUserById(tenant, id))
-                                    // Dette 17 : ses affectations, APRÈS la suppression.
+                                    // Debt 17: their assignments, AFTER the deletion.
                                     .then(Mono.defer(() -> this.rbacService.forgetPrincipal(tenant, "user", user.getId())))
                                     .thenReturn(user);
                         })))

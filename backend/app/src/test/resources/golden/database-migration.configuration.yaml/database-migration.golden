@@ -12,9 +12,9 @@ metadata:
 data:
   liquibase.properties: |-
     driver: org.postgresql.Driver
-    url: jdbc:postgresql://entrepot.graal-run.svc:5432/graal
+    url: jdbc:postgresql://warehouse.graal-run.svc:5432/graal
     username: graal
-    # password : LIQUIBASE_COMMAND_PASSWORD, depuis le Secret du run (jamais dans cette ConfigMap).
+    # password: LIQUIBASE_COMMAND_PASSWORD, from the run's Secret (never in this ConfigMap).
 
     liquibase.showBanner: false
     logLevel: debug

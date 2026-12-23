@@ -29,24 +29,24 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La facturation de bout en bout, SANS service externe (lot L01, 2026-10-10, ADR 0036 et 0037) : vrai
- * contexte, vraie base, vrai RBAC, fournisseur de paiement manuel (Stripe n'est pas configuré).
+ * Billing end to end, WITHOUT an external service (lot L01, 2026-10-10, ADR 0036 and 0037): real
+ * context, real database, real RBAC, manual payment provider (Stripe is not configured).
  *
  * <ol>
- *   <li>{@code GET /stripe/public-key} : le fournisseur {@code manual} (plus de 501) ;</li>
- *   <li>{@code POST /stripe/create-setup-intent} : 403 sans droit, une référence de mandat pour le Tenant
- *       Administrator ;</li>
- *   <li>{@code POST /paymentmethods} SEPA sous ce mandat : 201, IBAN masqué dans la réponse et SCELLÉ en base,
- *       preuve du consentement ({@code X-Real-IP}, navigateur) ; la même référence ne se signe pas deux fois,
- *       ni par un autre locataire ;</li>
- *   <li>{@code POST /invoices?month=} par l'administrateur de la plateforme : numéro de la séquence, totaux,
- *       PDF relu au téléchargement (numéro et montant) ; une seconde facture du mois est refusée ;</li>
- *   <li>{@code POST /transactions} : 403 sans droit, {@code pending} avec la référence de paiement pour le
- *       Tenant Administrator ; {@code PATCH /transactions/{id}} : 403 pour lui, {@code succeeded} pour la
- *       plateforme, facture {@code PAID}, un second règlement refusé ;</li>
- *   <li>{@code POST /stripe/webhook} : 501 {@code billing.stripe} sans Stripe.</li>
+ *   <li>{@code GET /stripe/public-key}: the {@code manual} provider (no more 501);</li>
+ *   <li>{@code POST /stripe/create-setup-intent}: 403 without permission, a mandate reference for the Tenant
+ *       Administrator;</li>
+ *   <li>{@code POST /paymentmethods} SEPA under that mandate: 201, IBAN masked in the response and SEALED in
+ *       the database, proof of consent ({@code X-Real-IP}, browser); the same reference cannot be signed twice,
+ *       nor by another tenant;</li>
+ *   <li>{@code POST /invoices?month=} by the platform administrator: sequence number, totals,
+ *       PDF reread at download (number and amount); a second invoice for the month is refused;</li>
+ *   <li>{@code POST /transactions}: 403 without permission, {@code pending} with the payment reference for the
+ *       Tenant Administrator; {@code PATCH /transactions/{id}}: 403 for them, {@code succeeded} for the
+ *       platform, invoice {@code PAID}, a second settlement refused;</li>
+ *   <li>{@code POST /stripe/webhook}: 501 {@code billing.stripe} without Stripe.</li>
  * </ol>
- * Lignes préfixées {@code l01-} ou retrouvées par les identifiants rendus, retirées après chaque test.
+ * Rows prefixed {@code l01-} or found by the returned identifiers, removed after each test.
  */
 class BillingPaymentFlowContextTest extends FullContextTest {
 
@@ -78,7 +78,7 @@ class BillingPaymentFlowContextTest extends FullContextTest {
                 "insert into s_billing.usage(id, tenant_id, product_type, product_reference, quantity, created, dimensions) values "
                         + "('l01-usage-1', '" + A + "', 'INSTANCE', 'l01-m5.large', 43200, '2026-08-12 10:00:00', '{}'), "
                         + "('l01-usage-2', '" + A + "', 'EGRESS', 'l01-internet', 10, '2026-08-20 18:30:00', '{}'), "
-                        // hors période : ne doit pas être facturé
+                        // outside the period: must not be invoiced
                         + "('l01-usage-3', '" + A + "', 'EGRESS', 'l01-internet', 999, '2026-09-01 00:00:01', '{}')",
                 "insert into s_billing.subscription(id, tenant_id, status, company, contact, created, updated, metadata) values "
                         + "('l01-sub-a', '" + A + "', null, '{\"name\":\"Energie Demo SA\",\"city\":\"Lyon\"}', "
@@ -160,7 +160,7 @@ class BillingPaymentFlowContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("fournisseur manuel : configuration, mandat SEPA signé et scellé, refus sans droit, référence à usage unique")
+    @DisplayName("manual provider: configuration, signed and sealed SEPA mandate, refusal without the permission, single-use reference")
     void aSepaMandateIsDeclaredSignedAndSealed() {
         EntityExchangeResult<byte[]> configuration = call(HttpMethod.GET, "/api/v1/stripe/public-key", carole(), A,
                 MediaType.APPLICATION_JSON, null, null);
@@ -169,15 +169,15 @@ class BillingPaymentFlowContextTest extends FullContextTest {
         assertThat(body(configuration)).doesNotContain("public_key");
 
         assertThat(call(HttpMethod.POST, "/api/v1/stripe/create-setup-intent", carole(), A, MediaType.APPLICATION_JSON, null, null)
-                .getStatus().value()).as("sans affectation").isEqualTo(403);
+                .getStatus().value()).as("without an assignment").isEqualTo(403);
         assertThat(call(HttpMethod.POST, "/api/v1/stripe/create-setup-intent", null, A, MediaType.APPLICATION_JSON, null, null)
-                .getStatus().value()).as("anonyme").isEqualTo(401);
+                .getStatus().value()).as("anonymous").isEqualTo(401);
 
         String reference = setup(alice(), A);
         assertThat(reference).startsWith("GRAAL-");
         assertThat(FullContext.queryString("select status from s_billing.sepa_mandate where reference = '" + reference + "'")).isEqualTo("pending");
 
-        assertThat(declareSepa(carole(), A, reference).getStatus().value()).as("déclarer sans droit").isEqualTo(403);
+        assertThat(declareSepa(carole(), A, reference).getStatus().value()).as("declare without the permission").isEqualTo(403);
         EntityExchangeResult<byte[]> created = declareSepa(alice(), A, reference);
         assertThat(created.getStatus().value()).as(body(created)).isEqualTo(201);
         JsonNode details = json(created).get("details");
@@ -190,43 +190,43 @@ class BillingPaymentFlowContextTest extends FullContextTest {
 
         assertThat(FullContext.queryString("select status from s_billing.sepa_mandate where reference = '" + reference + "'")).isEqualTo("active");
         assertThat(FullContext.queryString("select iban from s_billing.sepa_mandate where reference = '" + reference + "'"))
-                .as("IBAN scellé (ADR 0015)").startsWith("enc:v2:").doesNotContain(IBAN);
+                .as("sealed IBAN (ADR 0015)").startsWith("enc:v2:").doesNotContain(IBAN);
         assertThat(FullContext.queryString("select signed_ip || ' ' || signed_user_agent from s_billing.sepa_mandate where reference = '" + reference + "'"))
                 .isEqualTo("203.0.113.7 graal-test/1.0");
         String pmId = json(created).get("id").asString();
         assertThat(FullContext.queryString("select details from s_billing.payment_method where id = '" + pmId + "'"))
-                .as("seul l'IBAN masqué est en base côté moyen de paiement").doesNotContain(IBAN).contains("0189");
+                .as("only the masked IBAN is in the database on the payment method side").doesNotContain(IBAN).contains("0189");
 
         EntityExchangeResult<byte[]> again = declareSepa(alice(), A, reference);
-        assertThat(again.getStatus().value()).as("une référence ne se signe qu'une fois").isEqualTo(400);
+        assertThat(again.getStatus().value()).as("a reference can only be signed once").isEqualTo(400);
         assertThat(body(again)).contains("MANDATE_INVALID");
 
         String other = setup(alice(), A);
         EntityExchangeResult<byte[]> foreign = declareSepa(FullContext.userToken(FullContext.REALM_B, "sub-b"), B, other);
-        assertThat(foreign.getStatus().value()).as("la référence d'un autre locataire").isEqualTo(400);
+        assertThat(foreign.getStatus().value()).as("the reference of another tenant").isEqualTo(400);
         assertThat(FullContext.queryString("select status from s_billing.sepa_mandate where reference = '" + other + "'")).isEqualTo("pending");
 
         String card = "{\"details\":{\"type\":\"credit_card\"},\"remote_payment_method_id\":\"pm_x\"}";
         EntityExchangeResult<byte[]> refused = call(HttpMethod.POST, "/api/v1/paymentmethods", alice(), A, PAYMENT_METHOD, PAYMENT_METHOD, card);
-        assertThat(refused.getStatus().value()).as("carte sans Stripe").isEqualTo(400);
+        assertThat(refused.getStatus().value()).as("card without Stripe").isEqualTo(400);
         assertThat(body(refused)).contains("PAYMENT_PROVIDER_UNSUPPORTED");
     }
 
     @Test
-    @DisplayName("facture du mois → PDF relu → paiement par virement en attente → réglé par la plateforme → facture payée")
+    @DisplayName("invoice of the month → PDF read back → pending bank transfer payment → settled by the platform → invoice paid")
     void anInvoiceIsIssuedPaidByTransferAndSettled() throws Exception {
         String admin = FullContext.platformAdminToken();
         assertThat(call(HttpMethod.POST, "/api/v1/invoices?month=2026-08", alice(), A, INVOICE, null, null).getStatus().value())
-                .as("le Tenant Administrator n'émet pas de facture").isEqualTo(403);
+                .as("the Tenant Administrator does not issue invoices").isEqualTo(403);
         assertThat(call(HttpMethod.POST, "/api/v1/invoices?month=août", admin, A, INVOICE, null, null).getStatus().value())
-                .as("mois illisible").isEqualTo(400);
+                .as("unreadable month").isEqualTo(400);
 
         EntityExchangeResult<byte[]> issued = call(HttpMethod.POST, "/api/v1/invoices?month=2026-08", admin, A, INVOICE, null, null);
         assertThat(issued.getStatus().value()).as(body(issued)).isEqualTo(201);
         JsonNode invoice = json(issued);
         String number = invoice.get("id").asString();
         this.invoices.add(number);
-        assertThat(number).as("D7 : GS-<année>-<rang>").matches(graal.systems.billing.InvoiceNumber.FORMAT.pattern());
+        assertThat(number).as("D7: GS-<year>-<rank>").matches(graal.systems.billing.InvoiceNumber.FORMAT.pattern());
         assertThat(invoice.get("status").asString()).isEqualTo("UNPAID");
         assertThat(new java.math.BigDecimal(invoice.get("total").get("amount").asString())).isEqualByComparingTo("145.44");
         assertThat(FullContext.queryString("select count(*)::text from s_billing.invoice_item where invoice_id = '" + number + "'")).isEqualTo("2");
@@ -236,7 +236,7 @@ class BillingPaymentFlowContextTest extends FullContextTest {
         assertThat(body(twice)).contains("INVOICE_ALREADY_EXISTS");
 
         assertThat(call(HttpMethod.GET, "/api/v1/invoices/" + number + "?download", carole(), A, MediaType.ALL, null, null)
-                .getStatus().value()).as("télécharger sans droit").isEqualTo(403);
+                .getStatus().value()).as("download without the permission").isEqualTo(403);
         EntityExchangeResult<byte[]> pdf = call(HttpMethod.GET, "/api/v1/invoices/" + number + "?download", alice(), A, MediaType.ALL, null, null);
         assertThat(pdf.getStatus().value()).isEqualTo(200);
         assertThat(pdf.getResponseHeaders().getContentType().toString()).isEqualTo("application/pdf");
@@ -249,7 +249,7 @@ class BillingPaymentFlowContextTest extends FullContextTest {
                 .contains("Période : du 01/08/2026 au 31/08/2026").contains("Energie Demo SA")
                 .doesNotContain("999 Go");
 
-        // Payer par virement : un moyen « in_person », la transaction attend le virement référencé.
+        // Pay by bank transfer: an "in_person" method, the transaction waits for the referenced transfer.
         EntityExchangeResult<byte[]> transfer = call(HttpMethod.POST, "/api/v1/paymentmethods", alice(), A, PAYMENT_METHOD, PAYMENT_METHOD,
                 "{\"details\":{\"type\":\"in_person\"}}");
         assertThat(transfer.getStatus().value()).as(body(transfer)).isEqualTo(201);
@@ -258,7 +258,7 @@ class BillingPaymentFlowContextTest extends FullContextTest {
 
         String pay = "/api/v1/transactions?invoiceId=" + number + "&paymentMethodId=" + pm;
         assertThat(call(HttpMethod.POST, pay, carole(), A, TRANSACTION, null, null).getStatus().value())
-                .as("présenter le paiement sans droit").isEqualTo(403);
+                .as("present the payment without the permission").isEqualTo(403);
         EntityExchangeResult<byte[]> paid = call(HttpMethod.POST, pay, alice(), A, TRANSACTION, null, null);
         assertThat(paid.getStatus().value()).as(body(paid)).isEqualTo(201);
         JsonNode transaction = json(paid);
@@ -271,9 +271,9 @@ class BillingPaymentFlowContextTest extends FullContextTest {
 
         String settle = "[{\"op\":\"replace\",\"path\":\"/status\",\"value\":\"succeeded\"}]";
         assertThat(call(HttpMethod.PATCH, "/api/v1/transactions/" + tx, alice(), A, TRANSACTION, PATCH, settle).getStatus().value())
-                .as("le Tenant Administrator ne solde pas son propre paiement").isEqualTo(403);
+                .as("the Tenant Administrator does not settle their own payment").isEqualTo(403);
         assertThat(call(HttpMethod.PATCH, "/api/v1/transactions/" + tx, admin, A, TRANSACTION, PATCH,
-                "[{\"op\":\"replace\",\"path\":\"/total\",\"value\":1}]").getStatus().value()).as("autre chose que le statut").isEqualTo(400);
+                "[{\"op\":\"replace\",\"path\":\"/total\",\"value\":1}]").getStatus().value()).as("something other than the status").isEqualTo(400);
         EntityExchangeResult<byte[]> settled = call(HttpMethod.PATCH, "/api/v1/transactions/" + tx, admin, A, TRANSACTION, PATCH, settle);
         assertThat(settled.getStatus().value()).as(body(settled)).isEqualTo(200);
         assertThat(json(settled).get("status").asString()).isEqualTo("succeeded");
@@ -282,20 +282,20 @@ class BillingPaymentFlowContextTest extends FullContextTest {
         EntityExchangeResult<byte[]> again = call(HttpMethod.PATCH, "/api/v1/transactions/" + tx, admin, A, TRANSACTION, PATCH, settle);
         assertThat(again.getStatus().value()).isEqualTo(400);
         assertThat(body(again)).contains("TRANSACTION_NOT_SETTLEABLE");
-        assertThat(call(HttpMethod.PATCH, "/api/v1/transactions/l01-inconnue", admin, A, TRANSACTION, PATCH, settle).getStatus().value())
+        assertThat(call(HttpMethod.PATCH, "/api/v1/transactions/l01-unknown", admin, A, TRANSACTION, PATCH, settle).getStatus().value())
                 .isEqualTo(404);
         assertThat(call(HttpMethod.POST, pay, alice(), A, TRANSACTION, null, null).getStatus().value())
-                .as("une facture payée ne se paie plus").isEqualTo(400);
+                .as("a paid invoice can no longer be paid").isEqualTo(400);
 
         EntityExchangeResult<byte[]> list = call(HttpMethod.GET, "/api/v1/transactions", alice(), A, TRANSACTION, null, null);
         assertThat(list.getStatus().value()).isEqualTo(200);
         assertThat(body(list)).contains(tx);
         assertThat(call(HttpMethod.GET, "/api/v1/transactions/" + tx, FullContext.userToken(FullContext.REALM_B, "sub-b"), B, TRANSACTION, null, null)
-                .getStatus().value()).as("la transaction de A, lue par B").isEqualTo(404);
+                .getStatus().value()).as("A's transaction, read by B").isEqualTo(404);
     }
 
     @Test
-    @DisplayName("POST /stripe/webhook sans Stripe configuré : 501 feature_disabled billing.stripe, sans jeton")
+    @DisplayName("POST /stripe/webhook without Stripe configured: 501 feature_disabled billing.stripe, without a token")
     void theStripeWebhookIsDisabledWithoutStripe() {
         EntityExchangeResult<byte[]> webhook = this.client.post().uri("/api/v1/stripe/webhook")
                 .header("Stripe-Signature", "t=1,v1=00").contentType(MediaType.APPLICATION_JSON)

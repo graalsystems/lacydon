@@ -1,31 +1,31 @@
-# Documentation publique de graal Data Platform
+# Public documentation of graal Data Platform
 
-Ce dossier est la **source** de la documentation publique de graal Data Platform, publiée sur
-<https://graal.systems/docs/data-platform> (et `/en/docs/data-platform`). Elle n'est publiée nulle part
-ailleurs ([ADR 0124](../adr/0124-la-doc-publique-vit-dans-le-depot-du-produit.md)).
+This folder is the **source** of the public documentation of graal Data Platform, published at
+<https://graal.systems/docs/data-platform> (and `/en/docs/data-platform`). It is published nowhere
+else ([ADR 0124](../adr/0124-the-public-docs-live-in-the-product-repository.md)).
 
-## Comment elle arrive sur graal.systems
+## How it reaches graal.systems
 
-Le robot `docs-sync` du dépôt du site (`graalsystems/website`,
-`.github/workflows/docs-sync.yml`) vérifie chaque heure ce dossier : tant que la Data Platform n'a pas
-de release (étiquette `vX.Y.Z`), il suit la branche `main` ; ensuite, il suivra l'étiquette de la
-dernière release. Quand ce dossier a changé, il le recopie, vérifie le site (parité FR/EN, build,
-liens) et ouvre une PR sur le site. **Une correction se fait ici**, jamais dans le dépôt du site.
+The `docs-sync` robot of the website repository (`graalsystems/website`,
+`.github/workflows/docs-sync.yml`) checks this folder every hour: as long as the Data Platform has no
+release (tag `vX.Y.Z`), it follows the `main` branch; after that, it will follow the tag of the
+latest release. When this folder has changed, it copies it, checks the site (FR/EN parity, build,
+links) and opens a PR on the site. **A fix is made here**, never in the website repository.
 
-## Ce que contient ce dossier
+## What this folder contains
 
-| Chemin | Rôle |
+| Path | Role |
 |---|---|
-| `fr/<page>.md` | Une page en français, au format Starlight (front matter `title`, `description`) |
-| `en/<page>.md` | La **même** page en anglais, **même nom de fichier** (l'adresse du site en dépend) |
-| `sidebar.json` | La barre latérale : groupes et pages dans l'ordre, libellés FR et EN |
+| `fr/<page>.md` | A page in French, in Starlight format (front matter `title`, `description`) |
+| `en/<page>.md` | The **same** page in English, **same file name** (the site address depends on it) |
+| `sidebar.json` | The sidebar: groups and pages in order, FR and EN labels |
 
-Règles, contrôlées par le robot avant toute PR :
-- chaque page existe dans les deux langues, sous le même nom ;
-- chaque page de `sidebar.json` existe, sauf celles marquées `"site": true` (`editions`, `examples` :
-  l'offre de graal, rédigées par le site) ;
-- un nom de fichier ne change pas : il fait l'adresse publique (`/docs/data-platform/<page>`).
+Rules, checked by the robot before any PR:
+- every page exists in both languages, under the same name;
+- every page of `sidebar.json` exists, except those marked `"site": true` (`editions`, `examples`:
+  graal's offering, written by the site);
+- a file name does not change: it makes the public address (`/docs/data-platform/<page>`).
 
-Ajouter une page : le `.md` dans `fr/`, son miroir dans `en/`, et son entrée dans `sidebar.json`.
-Les règles d'écriture du site s'appliquent (aucune affirmation de marché non sourcée, aucun nom
-interdit) : voir le `CLAUDE.md` du dépôt du site.
+To add a page: the `.md` in `fr/`, its mirror in `en/`, and its entry in `sidebar.json`.
+The writing rules of the site apply (no unsourced market claim, no forbidden name): see the
+`CLAUDE.md` of the website repository.

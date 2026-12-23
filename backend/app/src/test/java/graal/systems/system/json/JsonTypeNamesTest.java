@@ -52,8 +52,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@link JsonTypeNames} rend le nom que Jackson ecrit dans le champ {@code type} — pas un nom
- * recalcule a cote : les gabarits comparent ce nom, il doit etre CELUI du contrat.
+ * {@link JsonTypeNames} returns the name that Jackson writes in the {@code type} field — not a name
+ * computed on the side: the templates compare this name, it must be THE contract's one.
  */
 class JsonTypeNamesTest {
 
@@ -66,7 +66,7 @@ class JsonTypeNamesTest {
     }
 
     @Test
-    @DisplayName("chaque type d'options enregistre porte le nom que Jackson serialise")
+    @DisplayName("each registered options type carries the name that Jackson serializes")
     void everyRegisteredOptionsTypeMatchesJackson() {
         List<Options> registered = List.of(new DatabaseMigrationOptions(), new SparkOptions(), new KnimeOptions(),
                 new PythonOptions(), new DaskOptions(), new BashOptions(), new SASOptions(), new HadoopOptions(),
@@ -86,7 +86,7 @@ class JsonTypeNamesTest {
     }
 
     @Test
-    @DisplayName("chaque type de tache enregistre porte le nom que Jackson serialise")
+    @DisplayName("each registered task type carries the name that Jackson serializes")
     void everyRegisteredTaskTypeMatchesJackson() {
         List<Task> registered = List.of(new ScriptTask(), new JobTask(), new WorkflowTask(), new ConditionTask(),
                 new EndTask(), new StartTask(), new ErrorTask(), new TimeTask());
@@ -98,7 +98,7 @@ class JsonTypeNamesTest {
     }
 
     @Test
-    @DisplayName("ADR 0110 : un job dlt se désérialise (dépôt git, liaisons) et se relit sous les noms du contrat")
+    @DisplayName("ADR 0110: a dlt job deserializes (git repository, bindings) and reads back under the contract names")
     void dltRoundTrip() {
         Options read = MAPPER.readValue("{\"type\":\"dlt\",\"instance_type\":\"t\",\"repository\":{\"type\":\"git\","
                 + "\"url\":\"https://git.example.com/c360.git\",\"revision\":\"main\"},\"project_dir\":\"extract\","
@@ -122,7 +122,7 @@ class JsonTypeNamesTest {
     }
 
     @Test
-    @DisplayName("ADR 0105, lot H6 : un job hadoop-assess se désérialise et se relit sous les noms du contrat")
+    @DisplayName("ADR 0105, lot H6: a hadoop-assess job deserializes and reads back under the contract names")
     void hadoopAssessRoundTrip() {
         Options read = MAPPER.readValue("{\"type\":\"hadoop-assess\",\"instance_type\":\"t\",\"resource_manager_connection_id\":\"rm\","
                 + "\"hdfs_connection_id\":\"nn\",\"hdfs_paths\":[\"/data\"],\"window_days\":7,\"max_applications\":50}", Options.class);
@@ -139,7 +139,7 @@ class JsonTypeNamesTest {
     }
 
     @Test
-    @DisplayName("lot L05 : un job airflow se désérialise (dag_id), et les préférences KNIME du contrat (liste « clé=valeur ») aussi")
+    @DisplayName("lot L05: an airflow job deserializes (dag_id), and the KNIME preferences of the contract ('key=value' list) too")
     void airflowAndKnimeRoundTrip() {
         Options airflow = MAPPER.readValue("{\"type\":\"airflow\",\"dag_id\":\"conso\",\"instance_type\":\"t\"}", Options.class);
         assertThat(airflow).isInstanceOfSatisfying(AirflowOptions.class, a -> assertThat(a.getDagId()).isEqualTo("conso"));
@@ -153,12 +153,12 @@ class JsonTypeNamesTest {
         assertThat(back.get(0).asString()).isEqualTo("/instance/a/b=1");
         Options asObject = MAPPER.readValue("{\"type\":\"knime\",\"preferences\":{\"k\":\"v\"}}", Options.class);
         assertThat(((KnimeOptions) asObject).getPreferences()).containsEntry("k", "v");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> MAPPER.readValue("{\"type\":\"knime\",\"preferences\":[\"sans-egal\"]}", Options.class))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> MAPPER.readValue("{\"type\":\"knime\",\"preferences\":[\"without-equals\"]}", Options.class))
                 .hasMessageContaining("key=value");
     }
 
     @Test
-    @DisplayName("init_steps d'un job docker : lu et réécrit sous son nom du contrat (2026-10-26)")
+    @DisplayName("init_steps of a docker job: read and rewritten under its contract name (2026-10-26)")
     void dockerInitStepsRoundTrip() {
         Options docker = MAPPER.readValue("{\"type\":\"docker\",\"image\":\"i\",\"init_steps\":"
                 + "[{\"name\":\"a\",\"image\":\"registry.example.com/x:1\",\"command\":\"echo a\",\"run_as_user\":1000}]}", Options.class);
@@ -174,9 +174,9 @@ class JsonTypeNamesTest {
         assertThat(back.get("init_steps").get(0).get("run_as_user").asLong()).isEqualTo(1000L);
     }
 
-    /** Les 20 types que les gabarits nommaient par leur FQCN, et le nom qui les remplace. */
+    /** The 20 types that the templates named by their FQCN, and the name that replaces them. */
     @Test
-    @DisplayName("les noms que les gabarits comparent")
+    @DisplayName("the names that the templates compare")
     void theNamesTheTemplatesCompare() {
         Map<Object, String> expected = new LinkedHashMap<>();
         expected.put(new AirflowOptions(), "airflow");
@@ -210,9 +210,9 @@ class JsonTypeNamesTest {
                 assertThat(JsonTypeNames.of(value)).as(value.getClass().getSimpleName()).isEqualTo(name));
     }
 
-    /** Une sous-classe ailleurs (autre nom, autre paquet a terme) garde le nom de son ancetre. */
+    /** A subclass elsewhere (another name, another package in time) keeps its ancestor's name. */
     @Test
-    @DisplayName("une sous-classe herite du nom de son ancetre, comme dans Jackson")
+    @DisplayName("a subclass inherits the name of its ancestor, as in Jackson")
     void aSubclassInheritsTheNameOfItsAncestor() {
         class SparkOptionsDeplacees extends SparkOptions {
         }
@@ -220,12 +220,12 @@ class JsonTypeNamesTest {
     }
 
     @Test
-    @DisplayName("un type sans nom est une erreur franche, jamais un nom deduit de la classe")
+    @DisplayName("a type without a name is an outright error, never a name deduced from the class")
     void aTypeWithoutANameIsRefused() {
         Options anonymous = new Options() {
         };
         assertThatThrownBy(() -> JsonTypeNames.of(anonymous))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Aucun @JsonTypeName");
+                .hasMessageContaining("No @JsonTypeName");
     }
 }

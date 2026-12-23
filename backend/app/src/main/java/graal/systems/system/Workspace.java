@@ -62,17 +62,17 @@ public class Workspace implements Serializable, Persistable<String> {
     private String infrastructureId;
 
     /**
-     * Le projet auquel l'espace est rattaché, facultatif (dette 41, 2026-10-06). Rattaché, l'espace
-     * s'ouvre et se modifie aussi par qui peut modifier le projet ({@code /project/edit}), et se lit
-     * par qui peut le lire.
+     * The project the workspace is attached to, optional (debt 41, 2026-10-06). When attached, the workspace
+     * can also be opened and modified by whoever can modify the project ({@code /project/edit}), and read
+     * by whoever can read it.
      */
     private String projectId;
 
     private String instanceType;
 
     /**
-     * Étiquettes libres (`Workspace.labels` du contrat). Jusqu'au 2026-11-05, le contrat les déclarait
-     * sans que l'entité ni la table ne les portent : elles étaient perdues sans un mot.
+     * Free-form labels (`Workspace.labels` in the contract). Until 2026-11-05, the contract declared them
+     * without the entity or the table carrying them: they were lost without a word.
      */
     private Map<String, String> labels = new HashMap<>();
 

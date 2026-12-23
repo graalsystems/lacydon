@@ -37,9 +37,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * fix/lowcode-definition : les identifiants S3 d'un run low-code viennent du SECRET DU BUCKET, et
- * c'est l'IDENTITÉ DU JOB, par ses seules affectations, qui décide — jamais le lanceur du run (revue
- * de sécurité du 2026-09-30, point 1). Valeurs factices.
+ * fix/lowcode-definition: the S3 credentials of a low-code run come from the BUCKET SECRET, and
+ * it is the JOB'S IDENTITY, through its own assignments only, that decides — never the run's launcher
+ * (security review of 2026-09-30, point 1). Dummy values.
  */
 class LowCodeS3CredentialsTest {
 
@@ -57,7 +57,7 @@ class LowCodeS3CredentialsTest {
     void before() {
         this.tenant.setId("energie-demo");
         this.bucket = bucket("bucket-id", "s3://energie-demo", "http://host.k3d.internal:8333", PROJECT);
-        Bucket other = bucket("autre-id", "s3://autre", "http://host.k3d.internal:8333", PROJECT);
+        Bucket other = bucket("other-id", "s3://other", "http://host.k3d.internal:8333", PROJECT);
         Mockito.when(this.buckets.findBuckets(this.tenant)).thenReturn(Flux.just(other, this.bucket));
         Mockito.when(this.secrets.findSecretById(this.tenant, "secret-access-id")).thenReturn(Mono.just(secret("fake-access")));
         Mockito.when(this.secrets.findSecretById(this.tenant, "secret-secret-id")).thenReturn(Mono.just(secret("fake-secret")));
@@ -66,7 +66,7 @@ class LowCodeS3CredentialsTest {
     }
 
     @Test
-    @DisplayName("le bucket du projet, autorisé à l'identité du job, donne ses deux secrets et son endpoint")
+    @DisplayName("the project bucket, authorized for the job's identity, gives its two secrets and its endpoint")
     void resolvesTheBucketSecret() {
         Optional<LowCodeS3Credentials.Resolved> resolved = this.resolver.resolve(this.tenant, job("energie-demo", "energie-demo")).block();
         assertThat(resolved).hasValueSatisfying(r -> {
@@ -80,23 +80,23 @@ class LowCodeS3CredentialsTest {
     }
 
     @Test
-    @DisplayName("lanceur ADMINISTRATEUR, auteur (identité du job) sans droit sur le bucket → 400, aucune clé lue")
+    @DisplayName("ADMINISTRATOR launcher, author (job identity) without permission on the bucket → 400, no key read")
     void anAdminLauncherDoesNotLendItsRights() {
         grant("/bucket/read", false);
-        // Le run est lancé par un administrateur plateforme : son authentification est dans le contexte.
+        // The run is launched by a platform administrator: their authentication is in the context.
         Mono<Optional<LowCodeS3Credentials.Resolved>> asAdmin = this.resolver.resolve(this.tenant, job("energie-demo", "energie-demo"))
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(admin()));
 
         assertThatThrownBy(asAdmin::block).isInstanceOf(InternalException.class)
                 .hasMessageContaining("LOWCODE_S3_BUCKET").hasMessageContaining("identity of job");
-        // La décision porte sur ("client", identité du job), jamais sur l'authentification courante.
+        // The decision is about ("client", job identity), never about the current authentication.
         Mockito.verify(this.rbac).hasPermission(ArgumentMatchers.eq(this.tenant), ArgumentMatchers.any(Scope.class), ArgumentMatchers.eq("client"), ArgumentMatchers.eq(IDENTITY));
         Mockito.verify(this.rbac, Mockito.never()).hasPermission(ArgumentMatchers.any(), ArgumentMatchers.any(Scope.class));
         Mockito.verify(this.secrets, Mockito.never()).findSecretById(ArgumentMatchers.any(), ArgumentMatchers.any());
     }
 
     @Test
-    @DisplayName("pont YARN (ADR 0054) : les clés du bucket du pont pour son identité ; sans /bucket/edit, d'un autre projet ou sans projet : rien, sans erreur")
+    @DisplayName("YARN bridge (ADR 0054): the bridge bucket keys for its identity; without /bucket/edit, from another project or without a project: nothing, without error")
     void bridgeKeys() {
         assertThat(this.resolver.keysFor(this.tenant, IDENTITY, PROJECT, "energie-demo").block()).hasValueSatisfying(k -> {
             assertThat(k.accessKey()).isEqualTo("fake-access");
@@ -106,7 +106,7 @@ class LowCodeS3CredentialsTest {
                 ArgumentMatchers.any(Scope.class), ArgumentMatchers.eq("client"), ArgumentMatchers.eq(IDENTITY));
         Mockito.verify(this.rbac, Mockito.never()).hasPermission(ArgumentMatchers.any(), ArgumentMatchers.any(Scope.class));
 
-        assertThat(this.resolver.keysFor(this.tenant, IDENTITY, "autre-projet", "energie-demo").block()).isEmpty();
+        assertThat(this.resolver.keysFor(this.tenant, IDENTITY, "other-project", "energie-demo").block()).isEmpty();
         assertThat(this.resolver.keysFor(this.tenant, IDENTITY, "", "energie-demo").block()).isEmpty();
         assertThat(this.resolver.keysFor(this.tenant, "", PROJECT, "energie-demo").block()).isEmpty();
         grant("/bucket/edit", false);
@@ -116,7 +116,7 @@ class LowCodeS3CredentialsTest {
     }
 
     @Test
-    @DisplayName("un DAG qui écrit exige aussi /bucket/edit pour l'identité du job")
+    @DisplayName("a DAG that writes also requires /bucket/edit for the job's identity")
     void writingNeedsEdit() {
         grant("/bucket/edit", false);
         assertThatThrownBy(() -> this.resolver.resolve(this.tenant, job("energie-demo", "energie-demo")).block())
@@ -124,9 +124,9 @@ class LowCodeS3CredentialsTest {
     }
 
     @Test
-    @DisplayName("un bucket d'un AUTRE projet (label) est refusé, même autorisé à l'identité")
+    @DisplayName("a bucket from ANOTHER project (label) is refused, even if authorized for the identity")
     void anotherProjectBucketIsRefused() {
-        this.bucket.getLabels().put(LowCodeS3Credentials.PROJECT_LABEL, "autre-projet");
+        this.bucket.getLabels().put(LowCodeS3Credentials.PROJECT_LABEL, "other-project");
         assertThatThrownBy(() -> this.resolver.resolve(this.tenant, job("energie-demo", "energie-demo")).block())
                 .hasMessageContaining("LOWCODE_S3_BUCKET");
         this.bucket.getLabels().remove(LowCodeS3Credentials.PROJECT_LABEL);
@@ -135,7 +135,7 @@ class LowCodeS3CredentialsTest {
     }
 
     @Test
-    @DisplayName("un endpoint de bucket qui porte des identifiants dans son URL est refusé")
+    @DisplayName("a bucket endpoint that carries credentials in its URL is refused")
     void endpointWithUserInfoIsRefused() {
         ((S3Uri) this.bucket.getUri()).setEndpoint("http://user:pass@host.k3d.internal:8333");
         assertThatThrownBy(() -> this.resolver.resolve(this.tenant, job("energie-demo", "energie-demo")).block())
@@ -145,25 +145,25 @@ class LowCodeS3CredentialsTest {
     }
 
     @Test
-    @DisplayName("pas de connecteur S3 : rien ; bucket inconnu ou deux buckets : 400 LOWCODE_S3_BUCKET")
+    @DisplayName("no S3 connector: nothing; unknown bucket or two buckets: 400 LOWCODE_S3_BUCKET")
     void noS3OrAmbiguous() {
         Job local = job("x", "x");
         ((LowCodeOptions) local.getOptions()).setDefinition(JsonMapper.builder().build()
                 .readTree("{\"tasks\": [{\"params\": {\"connector\": {\"type\": \"local\"}}}]}"));
         assertThat(this.resolver.resolve(this.tenant, local).block()).isEmpty();
-        assertThatThrownBy(() -> this.resolver.resolve(this.tenant, job("inconnu", "inconnu")).block())
-                .isInstanceOf(InternalException.class).hasMessageContaining("LOWCODE_S3_BUCKET").hasMessageContaining("s3://inconnu");
-        assertThatThrownBy(() -> this.resolver.resolve(this.tenant, job("energie-demo", "autre")).block())
+        assertThatThrownBy(() -> this.resolver.resolve(this.tenant, job("unknown", "unknown")).block())
+                .isInstanceOf(InternalException.class).hasMessageContaining("LOWCODE_S3_BUCKET").hasMessageContaining("s3://unknown");
+        assertThatThrownBy(() -> this.resolver.resolve(this.tenant, job("energie-demo", "other")).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("single S3 bucket");
     }
 
     @Test
-    @DisplayName("revue de contrôle, point 1 : un bucket qui pointe vers les secrets d'un AUTRE bucket → 400, rien n'est rendu")
+    @DisplayName("control review, point 1: a bucket that points to the secrets of ANOTHER bucket → 400, nothing is rendered")
     void aBucketPointingAtAnotherBucketSecretsIsRefused() {
-        // Les identifiants de secrets de ce bucket ont été réécrits (PATCH d'avant le correctif, ou
-        // base modifiée) : les secrets existent, mais appartiennent à « autre-id ».
-        Mockito.when(this.secrets.findSecretById(this.tenant, "secret-access-id")).thenReturn(Mono.just(secret("fake-access", "autre-id")));
-        Mockito.when(this.secrets.findSecretById(this.tenant, "secret-secret-id")).thenReturn(Mono.just(secret("fake-secret", "autre-id")));
+        // The secret identifiers of this bucket were rewritten (a PATCH from before the fix, or a
+        // modified database): the secrets exist, but belong to "other-id".
+        Mockito.when(this.secrets.findSecretById(this.tenant, "secret-access-id")).thenReturn(Mono.just(secret("fake-access", "other-id")));
+        Mockito.when(this.secrets.findSecretById(this.tenant, "secret-secret-id")).thenReturn(Mono.just(secret("fake-secret", "other-id")));
 
         assertThatThrownBy(() -> this.resolver.resolve(this.tenant, job("energie-demo", "energie-demo")).block())
                 .isInstanceOf(InternalException.class)
@@ -172,7 +172,7 @@ class LowCodeS3CredentialsTest {
     }
 
     @Test
-    @DisplayName("revue de contrôle, point 1 : un secret sans label de bucket n'est pas ouvert")
+    @DisplayName("control review, point 1: a secret without a bucket label is not opened")
     void aSecretWithoutBucketLabelIsRefused() {
         Secret orphan = secret("fake-access", "bucket-id");
         orphan.setLabels(new HashMap<>());
@@ -183,9 +183,9 @@ class LowCodeS3CredentialsTest {
     }
 
     @Test
-    @DisplayName("revue de contrôle, point 2 : le RBAC s'applique AVANT la sélection — le premier candidat sans droit ne masque pas le bon")
+    @DisplayName("control review, point 2: RBAC applies BEFORE selection — the first candidate without permission does not hide the right one")
     void rbacAppliesBeforeSelection() {
-        Bucket forged = bucket("forge-id", "s3://energie-demo", "http://attaquant.example", PROJECT);
+        Bucket forged = bucket("forge-id", "s3://energie-demo", "http://attacker.example", PROJECT);
         Mockito.when(this.buckets.findBuckets(this.tenant)).thenReturn(Flux.just(forged, this.bucket));
         grantOn("forge-id", false);
         grantOn("bucket-id", true);
@@ -195,7 +195,7 @@ class LowCodeS3CredentialsTest {
     }
 
     @Test
-    @DisplayName("revue de contrôle, point 2 : deux buckets utilisables au même nom dans le projet → 400, on ne choisit pas")
+    @DisplayName("control review, point 2: two usable buckets with the same name in the project → 400, we do not choose")
     void twoUsableCandidatesAreRefused() {
         Bucket twin = bucket("jumeau-id", "s3://energie-demo", "http://host.k3d.internal:8333", PROJECT);
         Mockito.when(this.buckets.findBuckets(this.tenant)).thenReturn(Flux.just(twin, this.bucket));
@@ -205,7 +205,7 @@ class LowCodeS3CredentialsTest {
         Mockito.verify(this.secrets, Mockito.never()).findSecretById(ArgumentMatchers.any(), ArgumentMatchers.any());
     }
 
-    /** Droit de l'identité du job sur UN bucket (lecture et écriture). */
+    /** Permission of the job's identity on ONE bucket (read and write). */
     private void grantOn(String bucketId, boolean granted) {
         Mockito.when(this.rbac.hasPermission(ArgumentMatchers.eq(this.tenant),
                         ArgumentMatchers.argThat((Scope s) -> s != null && bucketId.equals(s.getId())),
@@ -225,7 +225,7 @@ class LowCodeS3CredentialsTest {
         options.setMode("pandas");
         options.setDefinition(JsonMapper.builder().build().readTree("""
                 {"tasks": [
-                  {"id": "lire", "type": "read", "params": {"connector": {"type": "s3", "options": {"bucket": "%s"}}}},
+                  {"id": "read", "type": "read", "params": {"connector": {"type": "s3", "options": {"bucket": "%s"}}}},
                   {"id": "ecrire", "type": "write", "params": {"connector": {"type": "s3", "options": {"bucket": "%s"}}}}]}
                 """.formatted(read, write)));
         Job job = new Job();
@@ -259,7 +259,7 @@ class LowCodeS3CredentialsTest {
         return secret(clear, "bucket-id");
     }
 
-    /** Un secret de bucket porte, depuis sa création, le label {@code bucket} = l'id de son bucket. */
+    /** A bucket secret carries, since its creation, the {@code bucket} label = the id of its bucket. */
     private static Secret secret(String clear, String ownerBucket) {
         Secret secret = new Secret();
         secret.setLabels(new HashMap<>(Map.of("bucket", ownerBucket)));

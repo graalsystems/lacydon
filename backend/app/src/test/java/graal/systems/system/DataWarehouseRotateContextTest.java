@@ -30,21 +30,21 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code POST /datawarehouses/{id}/rotate} (ADR 0113, suite 3) dans le VRAI contexte : route, chaîne de sécurité, RBAC
- * seedé, gestionnaires d'erreurs. L'ordonnanceur des moteurs dédiés est remplacé le temps du test (aucun cluster) ; la
- * ligne de l'entrepôt est en base.
+ * {@code POST /datawarehouses/{id}/rotate} (ADR 0113, continuation 3) in the REAL context: route, security
+ * chain, seeded RBAC, error handlers. The scheduler of dedicated engines is replaced for the duration of the
+ * test (no cluster); the warehouse row is in the database.
  *
- * <p>Prouvé : 202 et rotation demandée à l'ordonnanceur pour un Trino dédié {@code running} ; 403 sans
- * {@code /datawarehouse/edit} (rien demandé) ; 404 ; 400 {@code DATAWAREHOUSE_INVALID} (409 pendant un redémarrage) pour un entrepôt externe et pour
- * un moteur arrêté ; 501 {@code feature_disabled} quand la fonction est coupée par configuration, et quand le lac n'est
- * pas servi (refus de l'ordonnanceur).</p>
+ * <p>Proven: 202 and rotation requested from the scheduler for a {@code running} dedicated Trino; 403 without
+ * {@code /datawarehouse/edit} (nothing requested); 404; 400 {@code DATAWAREHOUSE_INVALID} (409 during a restart)
+ * for an external warehouse and for a stopped engine; 501 {@code feature_disabled} when the function is turned
+ * off by configuration, and when the lake is not served (refusal of the scheduler).</p>
  */
 class DataWarehouseRotateContextTest extends FullContextTest {
 
     static final String TENANT_A = FullContext.TENANT_A;
     static final String DEDICATED = "rot-dedie";
-    static final String EXTERNAL = "rot-externe";
-    static final String HOST = "dw-0123456789abcdef0123456789abcdef01234567.equipe-data.svc";
+    static final String EXTERNAL = "rot-external";
+    static final String HOST = "dw-0123456789abcdef0123456789abcdef01234567.team-data.svc";
 
     DataWarehouseManager manager;
     Object realScheduler;
@@ -60,7 +60,7 @@ class DataWarehouseRotateContextTest extends FullContextTest {
                         + "labels, metadata, options, username) values "
                         + "('" + DEDICATED + "', '" + TENANT_A + "', 'rot-dedie', 'managed', '483', 'rot', 'rot-infra', 'c7-user-a', now(), now(), "
                         + "'{}', '{}', '{\"type\":\"trino\",\"host\":\"" + HOST + "\",\"port\":8443,\"number_workers\":0}', 'graal_ro'), "
-                        + "('" + EXTERNAL + "', '" + TENANT_A + "', 'rot-externe', 'external', 'unknown', 'rot', null, 'c7-user-a', now(), now(), "
+                        + "('" + EXTERNAL + "', '" + TENANT_A + "', 'rot-external', 'external', 'unknown', 'rot', null, 'c7-user-a', now(), now(), "
                         + "'{}', '{}', '{\"type\":\"postgresql\",\"host\":\"pg.rot.test\",\"port\":5432,\"database\":\"rot\"}', 'rot') "
                         + "on conflict do nothing");
         this.manager = AopTestUtils.getUltimateTargetObject(this.context.getBean(DataWarehouseManager.class));
@@ -68,7 +68,7 @@ class DataWarehouseRotateContextTest extends FullContextTest {
         ReflectionTestUtils.setField(this.manager, "managedSqlEngineSchedulerAdapter", new ManagedSqlEngineSchedulerAdapter() {
             @Override
             public String starburstUnavailable() {
-                return "absent du banc";
+                return "absent from the test bench";
             }
 
             @Override
@@ -127,22 +127,22 @@ class DataWarehouseRotateContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("Trino dédié running : 202, rotation demandée à l'ordonnanceur pour CET entrepôt de CE locataire")
+    @DisplayName("dedicated Trino running: 202, rotation requested from the scheduler for THIS warehouse of THIS tenant")
     void aRunningDedicatedTrinoIsRotated() {
         assertStatus(rotate("sub-a", DEDICATED), 202);
         assertThat(this.rotated).containsExactly(TENANT_A + "/" + DEDICATED);
     }
 
     @Test
-    @DisplayName("sans /datawarehouse/edit : 403, rien n'est demandé ; entrepôt inconnu : 404")
+    @DisplayName("without /datawarehouse/edit: 403, nothing is requested; unknown warehouse: 404")
     void refusals() {
         assertStatus(rotate("sub-c", DEDICATED), 403);
-        assertStatus(rotate("sub-a", "rot-inconnu"), 404);
+        assertStatus(rotate("sub-a", "rot-unknown"), 404);
         assertThat(this.rotated).isEmpty();
     }
 
     @Test
-    @DisplayName("400 DATAWAREHOUSE_INVALID : un entrepôt externe, un moteur arrêté ou inconnu ; 409 pendant qu'il redémarre")
+    @DisplayName("400 DATAWAREHOUSE_INVALID: an external warehouse, a stopped or unknown engine; 409 while it is restarting")
     void notADedicatedTrinoOrNotRunning() {
         EntityExchangeResult<String> external = rotate("sub-a", EXTERNAL);
         assertStatus(external, 400);
@@ -153,7 +153,7 @@ class DataWarehouseRotateContextTest extends FullContextTest {
             assertStatus(notRunning, 400);
             assertThat(notRunning.getResponseBody()).contains("DATAWAREHOUSE_INVALID").contains("running");
         }
-        // Mesuré en prod le 2026-11-11 : un second /rotate juste après le premier voit le moteur « starting ».
+        // Measured in prod on 2026-11-11: a second /rotate right after the first sees the engine "starting".
         this.status = "starting";
         EntityExchangeResult<String> restarting = rotate("sub-a", DEDICATED);
         assertStatus(restarting, 409);
@@ -162,7 +162,7 @@ class DataWarehouseRotateContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("501 feature_disabled : fonction coupée par configuration (avant tout), lac non servi par la plateforme")
+    @DisplayName("501 feature_disabled: feature turned off by configuration (before anything), lake not served by the platform")
     void featureDisabled() {
         this.manager.setEngineRotationEnabled(false);
         EntityExchangeResult<String> off = rotate("sub-a", DEDICATED);

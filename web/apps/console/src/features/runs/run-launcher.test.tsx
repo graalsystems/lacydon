@@ -16,7 +16,7 @@ function Launcher({
   const launcher = useRunLauncher<ContractRun>({
     tenantId: 'energie-demo',
     onLaunched,
-    failureMessage: 'échec',
+    failureMessage: 'failure',
   });
   return (
     <>
@@ -43,7 +43,7 @@ function Launcher({
 
 const RUN = { id: 'run_1', job_id: 'job_1', name: '#1', status: 'queued' };
 
-/** Corps JSON des `POST …/runs` envoyés par la console. */
+/** JSON bodies of the `POST …/runs` sent by the console. */
 function postedRuns(): unknown[] {
   const calls = (fetch as unknown as { mock: { calls: [RequestInfo | URL, RequestInit | undefined][] } }).mock
     .calls;
@@ -52,10 +52,10 @@ function postedRuns(): unknown[] {
     .map(([, init]) => JSON.parse(String(init?.body)) as unknown);
 }
 
-describe('useRunLauncher — le bouton « Exécuter » envoie une infrastructure', () => {
+describe('useRunLauncher — the “Exécuter” button sends an infrastructure', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('une seule infrastructure : le run part aussitôt, avec son id (plus jamais `{}`)', async () => {
+  it('a single infrastructure: the run starts at once, with its id (never `{}` anymore)', async () => {
     stubFetch([
       { match: /\/infrastructures$/u, body: [{ id: 'inf_graal_run', name: 'graal-run' }] },
       { match: /\/jobs\/job_1\/runs$/u, status: 201, body: RUN },
@@ -69,7 +69,7 @@ describe('useRunLauncher — le bouton « Exécuter » envoie une infrastructure
   });
 
   it.each(['NO_VALID_PAYMENT_METHOD', 'PAYMENT_VALID_METHOD_NOT_FOUND'])(
-    'sans moyen de paiement valide (400 %s) : le toast le dit, pas « échec »',
+    'without a valid payment method (400 %s): the toast says so, not “failure”',
     async (code) => {
       stubFetch([
         { match: /\/infrastructures$/u, body: [{ id: 'inf_graal_run', name: 'graal-run' }] },
@@ -90,7 +90,7 @@ describe('useRunLauncher — le bouton « Exécuter » envoie une infrastructure
     },
   );
 
-  it('plusieurs infrastructures : un dialogue demande laquelle, puis le run part avec elle', async () => {
+  it('several infrastructures: a dialog asks which one, then the run starts with it', async () => {
     stubFetch([
       {
         match: /\/infrastructures$/u,
@@ -111,7 +111,7 @@ describe('useRunLauncher — le bouton « Exécuter » envoie une infrastructure
     expect(postedRuns()).toEqual([{ infrastructure_id: 'inf_graal_run' }]);
   });
 
-  it('F4.2 : « Exécuter sur… » ouvre toujours le dialogue (type d’instance) ; laissé au job, rien n’est envoyé de plus', async () => {
+  it('F4.2: “Run on…” always opens the dialog (instance type); left to the job, nothing more is sent', async () => {
     stubFetch([
       { match: /\/infrastructures$/u, body: [{ id: 'inf_graal_run', name: 'graal-run' }] },
       { match: /\/instance-types$/u, body: [{ id: 'Standard_General_G0_v1', cpus: 1 }] },
@@ -127,7 +127,7 @@ describe('useRunLauncher — le bouton « Exécuter » envoie une infrastructure
     expect(postedRuns()).toEqual([{ infrastructure_id: 'inf_graal_run' }]);
   });
 
-  it('aucune infrastructure : aucune requête de création n’est envoyée', async () => {
+  it('no infrastructure: no creation request is sent', async () => {
     stubFetch([{ match: /\/infrastructures$/u, body: [] }]);
     const onLaunched = vi.fn();
     renderWithProviders(<Launcher onLaunched={onLaunched} />);

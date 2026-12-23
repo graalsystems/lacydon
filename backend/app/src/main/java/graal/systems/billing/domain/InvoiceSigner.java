@@ -44,12 +44,12 @@ import java.util.Hashtable;
 import java.util.TimeZone;
 
 /**
- * La signature des factures PDF (L01 vague 2, ADR 0038) : <b>PAdES baseline B</b>, ajoutée par une mise à jour
- * INCRÉMENTALE (le PDF/A-3 et son XML Factur-X restent tels quels, couverts par la signature).
+ * The signing of PDF invoices (L01 wave 2, ADR 0038): <b>PAdES baseline B</b>, added by an INCREMENTAL
+ * update (the PDF/A-3 and its Factur-X XML stay as they are, covered by the signature).
  *
- * <p>CMS détachée ({@code /SubFilter /ETSI.CAdES.detached}), SHA-256, attribut signé
- * {@code signing-certificate-v2} (ESS, RFC 5035) et PAS d'attribut {@code signing-time} (PAdES le
- * proscrit : la date est le {@code /M} du dictionnaire de signature). Signature invisible.</p>
+ * <p>Detached CMS ({@code /SubFilter /ETSI.CAdES.detached}), SHA-256, signed attribute
+ * {@code signing-certificate-v2} (ESS, RFC 5035) and NO {@code signing-time} attribute (PAdES
+ * forbids it: the date is the {@code /M} of the signature dictionary). Invisible signature.</p>
  */
 @Component
 public class InvoiceSigner {

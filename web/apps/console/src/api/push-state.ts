@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Les locataires dont le websocket `/push` est ouvert. Module à part pour que `queries.ts` le lise
- * sans importer `push.ts` (qui importe `queries.ts`).
+ * The tenants whose `/push` websocket is open. A separate module so that `queries.ts` can read it
+ * without importing `push.ts` (which imports `queries.ts`).
  */
 const live = new Set<string>();
 
 export const isPushLive = (tenant: string): boolean => live.has(tenant);
 
-/** Rend `true` si l'état a changé. */
+/** Returns `true` if the state changed. */
 export function setPushLive(tenant: string, value: boolean): boolean {
   const was = live.has(tenant);
   if (value) live.add(tenant);

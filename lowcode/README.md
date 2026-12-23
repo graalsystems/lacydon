@@ -14,54 +14,54 @@ Here is the list of all available languages:
 
 ## Useful commands
 
-Outillage : [`uv`](https://docs.astral.sh/uv/) (plus de poetry). Python 3.13.
+Tooling: [`uv`](https://docs.astral.sh/uv/) (no more poetry). Python 3.13.
 
 ```bash
-# installer les dépendances (crée .venv)
+# install the dependencies (creates .venv)
 uv sync
 
-# lancer le service en local (http://127.0.0.1:8000, doc sur /docs)
+# run the service locally (http://127.0.0.1:8000, docs at /docs)
 uv run python -m etl.run
 
-# tests unitaires
+# unit tests
 uv run pytest tests/unit -q
 
-# e2e des connecteurs (Docker, lot L07)
-uv run --group e2e --group spark pytest tests/e2e_connecteurs -m connecteurs -v
+# connector e2e (Docker, lot L07)
+uv run --group e2e --group spark pytest tests/e2e_connectors -m connectors -v
 
 # lint
 uv run ruff check src tests
 
-# un DAG -> une archive de code PySpark
+# one DAG -> a PySpark code archive
 ./query.bash
 ```
 
-### Avec Docker
+### With Docker
 
 ```bash
 docker compose up --build
-# ou, sans compose :
+# or, without compose:
 docker build -t graal-lowcode:dev .
 docker run --rm -p 8000:8000 --read-only --tmpfs /tmp \
   graal-lowcode:dev
 ```
 
-L'image tourne en **uid 10001**, système de fichiers racine en lecture seule,
-base épinglée par digest — elle passe PodSecurity `restricted` sans que le chart
-ait à forcer quoi que ce soit.
+The image runs as **uid 10001**, read-only root filesystem,
+base pinned by digest — it passes PodSecurity `restricted` without the chart
+having to force anything.
 
-### Tests e2e
+### e2e tests
 
-Les tests e2e exécutent le code généré dans de vrais conteneurs (MinIO,
-Postgres, Azurite, runtimes Spark/Flink/Beam). Ils demandent un démon Docker et
-le groupe de dépendances `e2e` :
+The e2e tests run the generated code in real containers (MinIO,
+Postgres, Azurite, Spark/Flink/Beam runtimes). They require a Docker daemon and
+the `e2e` dependency group:
 
 ```bash
 uv sync --group e2e
 uv run pytest tests/e2e -vs
 ```
 
-Ils **n'ont pas été rejoués** lors de la modernisation J2 (voir IMPORT.md).
+They **were not replayed** during the J2 modernization (see IMPORT.md).
 
 ## API routes
 
@@ -73,23 +73,23 @@ Ils **n'ont pas été rejoués** lors de la modernisation J2 (voir IMPORT.md).
 | POST   | /tasks/actions                  | `request`                             | Perform an action with a Dag either verify or code. |
 | GET    | /tasks/actions                    |            | Get Dag actions.                            |
 | POST    | /tasks/{task_id}/metadata | `task_id`<br/> `Dag` <br/>  | Infer schema.                  |
-| POST   | /code                          | `language`<br/> `Dag`                                                 | **DEPRECATED** — remplacée par `POST /tasks/actions`. Aucun appelant interne ; suppression proposée dans `IMPORT.md`. |
+| POST   | /code                          | `language`<br/> `Dag`                                                 | **DEPRECATED** — replaced by `POST /tasks/actions`. No internal caller; removal proposed in `IMPORT.md`. |
 
 
-> Les routes `marketplace` (`/templates`, `/renders`, `/github/*`) et `sessions`
-> (Zeppelin) du legacy ont été **supprimées** au J2 : galerie de templates masquée
-> et preview live hors du périmètre v1. Voir `IMPORT.md` et
-> `docs/adr/0009-lowcode-service-sans-etat.md`.
+> The legacy `marketplace` (`/templates`, `/renders`, `/github/*`) and `sessions`
+> (Zeppelin) routes were **removed** at J2: template gallery hidden
+> and live preview outside the v1 scope. See `IMPORT.md` and
+> `docs/adr/0009-lowcode-stateless-service.md`.
 
-### Health & métriques
+### Health & metrics
 
 | Type | URI | Description |
 |---|---|---|
-| GET | `/` | Page d'accueil |
-| GET | `/health` | Liste des sondes |
-| GET | `/health/liveness` | Sonde de vivacité |
-| GET | `/health/readiness` | Sonde de disponibilité |
-| GET | `/metrics` | Métriques Prometheus (préfixe `low_code`) |
+| GET | `/` | Home page |
+| GET | `/health` | List of probes |
+| GET | `/health/liveness` | Liveness probe |
+| GET | `/health/readiness` | Readiness probe |
+| GET | `/metrics` | Prometheus metrics (prefix `low_code`) |
 
 ## Contract
 
@@ -137,7 +137,7 @@ The low-code engine expects a JSON file as input. Examples of such files can be 
                 "name": "column5",
                 "type": "str"
             },
-        ] 
+        ]
       }
     },
     {
@@ -178,281 +178,281 @@ The low-code engine expects a JSON file as input. Examples of such files can be 
 
 
 ```
-## Les tâches (32 types, 2026-10-27 ; lecture et écriture des magasins gérés le 2026-11-14)
+## Tasks (32 types, 2026-10-27; reading and writing managed data stores on 2026-11-14)
 
-Le discriminant `type` de chaque tâche choisit sa classe dans l'union discriminée
-(`src/etl/dag/schemas/dag.py`). Les 12 types historiques sont dans `schemas/tasks.py` et
-`schemas/params.py` ; les 14 types de préparation ajoutés le 2026-09-28 et les 4 du lot
-« fonctions » (2026-10-27 : `deduplicate`, `regex`, `date_parse`, `bin`) ont leurs paramètres dans
+The `type` discriminant of each task picks its class in the discriminated union
+(`src/etl/dag/schemas/dag.py`). The 12 historical types are in `schemas/tasks.py` and
+`schemas/params.py`; the 14 preparation types added on 2026-09-28 and the 4 of the
+"functions" lot (2026-10-27: `deduplicate`, `regex`, `date_parse`, `bin`) have their parameters in
 `schemas/transforms.py`.
 
-| `type` | Rôle | Entrées | Paramètres (`params`) | Schéma de sortie inféré |
+| `type` | Role | Inputs | Parameters (`params`) | Inferred output schema |
 |---|---|---|---|---|
-| `read` | lecture fichier (CSV, Parquet), SQL, modèle, API REST, Iceberg, CDC, magasin géré (Neo4j, Qdrant, Milvus, OpenSearch) | 0 | `type`, `connector`, `object`, `structure` | `structure` |
-| `write` | écriture fichier, SQL, modèle, Iceberg, magasin géré | 1 | idem | celui de l'entrée |
-| `filter` | filtre (13 opérateurs, `and`/`or`/`not`) | 1 | l'arbre de conditions | inchangé |
-| `order` | tri | 1 | `columns: [{name, direction}]` | inchangé |
-| `join` | jointure `inner`, `left`, `right`, `outer` | 2 | `columns: [{left, right}]`, `join_type` | gauche + droite |
-| `rename` | renommer une colonne | 1 | `old_name`, `new_name` | colonne renommée |
-| `drop` | supprimer des colonnes | 1 | `columns` | sans elles |
-| `distinct` | dédoublonnage | 1 | `columns` (facultatif : toutes) | inchangé |
-| `aggregation` | `group by` + `count`/`sum`/`min`/`max`/`mean` | 1 | `group_columns`, `aggregations` | groupes + `<fonction>_<colonne>` |
-| `print` | afficher les premières lignes | 1 | `number_of_lines` | inchangé |
-| `train_model` | forêt aléatoire | 1 | `RandomForest` | inchangé |
-| `predict_model` | prédiction | 2 | — | celui de la 2e entrée |
-| `select` | sélection **et ordre** des colonnes | 1 | `columns` | ces colonnes |
-| `union` | union PAR NOM de colonne (`UNION ALL`, ou `UNION` si `distinct`) | 2 à 16 | `distinct` | la 1re entrée (mêmes noms exigés) |
-| `limit` | n premières lignes | 1 | `n` (0 à 10⁹) | inchangé |
-| `sample` | échantillon de Bernoulli | 1 | `fraction` ∈ ]0, 1], `seed` | inchangé |
-| `compute` | colonne calculée | 1 | `column`, `expression` (**arbre** : `column`, `literal`, `add`/`subtract`/`multiply`/`divide`, 64 nœuds au plus) | + la colonne (`double` pour une division) |
-| `cast` | conversion de type, tolérante (illisible → null) | 1 | `columns: [{name, type}]`, types `int32`/`int64`/`str`/`bool`/`double`, et `vector` (Pandas, PySpark) | types convertis |
-| `fill_null` | remplacer les nulls | 1 | `values: {colonne: valeur}` (du type de la colonne) | inchangé |
-| `drop_null` | supprimer les lignes nulles | 1 | `columns`, `how` (`any`/`all`) | inchangé |
-| `pivot` | pivot par agrégation conditionnelle | 1 | `index`, `pivot_column` (texte), `value_column`, `aggregation`, `pivot_values` (explicites, ≤ 100) | `index` + une colonne par valeur |
-| `unpivot` | dépivot (*melt*) | 1 | `id_columns`, `value_columns` (même famille de type), `variable_column`, `value_column` | ids + nom + valeur |
-| `window` | `row_number`, `rank`, `dense_rank`, `cumulative_sum` ; depuis le 2026-10-27 `lag`, `lead` (valeur `offset` lignes avant/après, défaut 1), `rolling_sum`, `rolling_mean` (cadre de `size` lignes jusqu'à la ligne courante, partiel en tête) | 1 | `function`, `partition_by`, `order_by`, `column` (cumul, décalage, glissante), `offset` (1 à 1 000), `size` (1 à 1 000), `output` | + `output` (`int32` ; numérique ; type de la colonne pour `lag`/`lead` ; `double` pour `rolling_mean`) |
-| `explode` | éclater une liste texte en lignes | 1 | `column`, `separator` (**littéral**, jamais une regex) | inchangé |
-| `string` | `upper`, `lower`, `trim` (espaces) | 1 | `column`, `operation`, `output` | + `output` (`str`) |
-| `date_part` | `year`, `quarter`, `month`, `day` d'une date ISO texte | 1 | `column`, `part`, `output` | + `output` (`int32`, null si illisible) |
-| `expect` | contrôles qualité (lot L07) ; passe-plat | 1 | `checks` : `not_null`, `unique`, `between`, `regex`, `row_count`, `freshness`, `in_set`, chacun `severity` `error`/`warning` | inchangé |
-| `preview` | aperçu des premières lignes (ligne `GRAAL_PREVIEW`) ; passe-plat | 1 | `limit` (1 à 500, défaut 100) | inchangé |
-| `deduplicate` | une ligne par clé : la PREMIÈRE selon `order_by` (nulls en dernier) — « la plus récente par client » | 1 | `keys`, `order_by: [{name, direction}]` (colonnes de l'ordre hors clé) | inchangé |
-| `regex` | `extract` (groupe `group` de la première correspondance, 0 = toute ; null sinon) ou `replace` (toutes, texte LITTÉRAL) | 1 | `column` (texte), `operation`, `pattern` (sous-ensemble portable, ≤ 256), `group` (0 à 9), `replacement` (sans `\` ni `$`), `output` | + `output` (`str`) |
-| `date_parse` | texte daté → texte ISO `AAAA-MM-JJ[ HH:MM:SS]` ; mal formé ou impossible (31/02) : null | 1 | `column` (texte), `format` (liste fermée : `DD/MM/YYYY`, `DD-MM-YYYY`, `DD.MM.YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD`, `YYYYMMDD`, `DD/MM/YYYY HH:MM:SS`, `YYYY-MM-DD HH:MM:SS`, `YYYY-MM-DDTHH:MM:SS`), `output` | + `output` (`str`) |
-| `bin` | discrétisation : `labels[i]` pour `edges[i] <= x < edges[i+1]` ; hors bornes ou null : null | 1 | `column` (nombre), `edges` (2 à 51, strictement croissantes), `labels` (une par intervalle, uniques), `output` | + `output` (`str`) |
+| `read` | read file (CSV, Parquet), SQL, model, REST API, Iceberg, CDC, managed data store (Neo4j, Qdrant, Milvus, OpenSearch) | 0 | `type`, `connector`, `object`, `structure` | `structure` |
+| `write` | write file, SQL, model, Iceberg, managed data store | 1 | same | that of the input |
+| `filter` | filter (13 operators, `and`/`or`/`not`) | 1 | the condition tree | unchanged |
+| `order` | sort | 1 | `columns: [{name, direction}]` | unchanged |
+| `join` | `inner`, `left`, `right`, `outer` join | 2 | `columns: [{left, right}]`, `join_type` | left + right |
+| `rename` | rename a column | 1 | `old_name`, `new_name` | renamed column |
+| `drop` | drop columns | 1 | `columns` | without them |
+| `distinct` | deduplication | 1 | `columns` (optional: all) | unchanged |
+| `aggregation` | `group by` + `count`/`sum`/`min`/`max`/`mean` | 1 | `group_columns`, `aggregations` | groups + `<function>_<column>` |
+| `print` | show the first rows | 1 | `number_of_lines` | unchanged |
+| `train_model` | random forest | 1 | `RandomForest` | unchanged |
+| `predict_model` | prediction | 2 | — | that of the 2nd input |
+| `select` | selection **and order** of columns | 1 | `columns` | these columns |
+| `union` | union BY column NAME (`UNION ALL`, or `UNION` if `distinct`) | 2 to 16 | `distinct` | the 1st input (same names required) |
+| `limit` | first n rows | 1 | `n` (0 to 10⁹) | unchanged |
+| `sample` | Bernoulli sample | 1 | `fraction` ∈ ]0, 1], `seed` | unchanged |
+| `compute` | computed column | 1 | `column`, `expression` (**tree**: `column`, `literal`, `add`/`subtract`/`multiply`/`divide`, 64 nodes at most) | + the column (`double` for a division) |
+| `cast` | tolerant type conversion (unreadable → null) | 1 | `columns: [{name, type}]`, types `int32`/`int64`/`str`/`bool`/`double`, and `vector` (Pandas, PySpark) | converted types |
+| `fill_null` | replace nulls | 1 | `values: {column: value}` (of the column's type) | unchanged |
+| `drop_null` | drop null rows | 1 | `columns`, `how` (`any`/`all`) | unchanged |
+| `pivot` | pivot by conditional aggregation | 1 | `index`, `pivot_column` (text), `value_column`, `aggregation`, `pivot_values` (explicit, ≤ 100) | `index` + one column per value |
+| `unpivot` | unpivot (*melt*) | 1 | `id_columns`, `value_columns` (same type family), `variable_column`, `value_column` | ids + name + value |
+| `window` | `row_number`, `rank`, `dense_rank`, `cumulative_sum`; since 2026-10-27 `lag`, `lead` (value `offset` rows before/after, default 1), `rolling_sum`, `rolling_mean` (frame of `size` rows up to the current row, partial at the start) | 1 | `function`, `partition_by`, `order_by`, `column` (running total, offset, rolling), `offset` (1 to 1,000), `size` (1 to 1,000), `output` | + `output` (`int32`; numeric; column type for `lag`/`lead`; `double` for `rolling_mean`) |
+| `explode` | explode a text list into rows | 1 | `column`, `separator` (**literal**, never a regex) | unchanged |
+| `string` | `upper`, `lower`, `trim` (spaces) | 1 | `column`, `operation`, `output` | + `output` (`str`) |
+| `date_part` | `year`, `quarter`, `month`, `day` of a text ISO date | 1 | `column`, `part`, `output` | + `output` (`int32`, null if unreadable) |
+| `expect` | quality checks (lot L07); pass-through | 1 | `checks`: `not_null`, `unique`, `between`, `regex`, `row_count`, `freshness`, `in_set`, each with `severity` `error`/`warning` | unchanged |
+| `preview` | preview of the first rows (`GRAAL_PREVIEW` line); pass-through | 1 | `limit` (1 to 500, default 100) | unchanged |
+| `deduplicate` | one row per key: the FIRST according to `order_by` (nulls last) — "the most recent per customer" | 1 | `keys`, `order_by: [{name, direction}]` (ordering columns outside the key) | unchanged |
+| `regex` | `extract` (group `group` of the first match, 0 = whole; null otherwise) or `replace` (all, LITERAL text) | 1 | `column` (text), `operation`, `pattern` (portable subset, ≤ 256), `group` (0 to 9), `replacement` (without `\` or `$`), `output` | + `output` (`str`) |
+| `date_parse` | dated text → ISO text `AAAA-MM-JJ[ HH:MM:SS]`; malformed or impossible (31/02): null | 1 | `column` (text), `format` (closed list: `DD/MM/YYYY`, `DD-MM-YYYY`, `DD.MM.YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD`, `YYYYMMDD`, `DD/MM/YYYY HH:MM:SS`, `YYYY-MM-DD HH:MM:SS`, `YYYY-MM-DDTHH:MM:SS`), `output` | + `output` (`str`) |
+| `bin` | binning: `labels[i]` for `edges[i] <= x < edges[i+1]`; out of bounds or null: null | 1 | `column` (number), `edges` (2 to 51, strictly increasing), `labels` (one per interval, unique), `output` | + `output` (`str`) |
 
-### Matrice tâche × langage
+### Task × language matrix
 
-**OK** = visiteur présent. Pour les 14 tâches de préparation, *OK* veut dire **exécuté** sur
-un jeu de données et comparé ligne à ligne (`tests/unit/dag/test_prep_execution.py`,
-mesuré le 2026-09-28 : Pandas, Dask, PySpark 4.2, Beam 2.76, Java Spark 3.3.1 et
-Flink 1.17.0 sur JDK 17). **Refus** = `UnsupportedTaskError` nommée, levée par
-`FrameworkVisitor` à la vérification (400, message `UnsupportedTaskError: task '<type>'
-(<id>) is not supported by <langage>: <raison>`) ; sans langage demandé, le langage est
-retiré de la liste des frameworks compatibles. Jamais de code approximatif.
+**OK** = visitor present. For the 14 preparation tasks, *OK* means **executed** on
+a dataset and compared row by row (`tests/unit/dag/test_prep_execution.py`,
+measured on 2026-09-28: Pandas, Dask, PySpark 4.2, Beam 2.76, Java Spark 3.3.1 and
+Flink 1.17.0 on JDK 17). **Refusal** = explicit `UnsupportedTaskError`, raised by
+`FrameworkVisitor` at verification (400, message `UnsupportedTaskError: task '<type>'
+(<id>) is not supported by <language>: <reason>`); with no language requested, the language is
+removed from the list of compatible frameworks. Never approximate code.
 
 | `type` | pandas | pyspark | dask | beam | java | flink | polars | duckdb |
 |---|---|---|---|---|---|---|---|---|
 | `read`, `write`, `filter`, `join`, `rename`, `drop`, `distinct`, `aggregation`, `print` | OK | OK | OK | OK¹ | OK | OK² | OK⁵ | OK⁵ |
-| `order` | OK | OK | OK | refus (historique) | OK | OK | OK | OK |
-| `train_model`, `predict_model` | OK | OK | refus | refus | refus | refus | refus | refus |
-| `select`, `union`, `sample`, `compute`, `cast`, `fill_null`, `drop_null`, `pivot`, `unpivot`, `string`, `date_part` | OK | OK | OK | OK | OK | OK | OK | OK⁶ |
-| `limit` | OK | OK | OK | **refus** : une PCollection n'a pas d'ordre | OK | OK | OK | OK |
-| `window` `row_number`, `cumulative_sum` | OK | OK | OK | **refus** : dépend de l'ordre des lignes | OK | OK | OK | OK |
-| `window` `rank`, `dense_rank` | OK | OK | **refus** : pas de transformation groupée ordonnée | **refus** | OK | OK | OK | OK |
-| `window` `lag`, `lead`, `rolling_sum`, `rolling_mean` (2026-10-27) | OK | OK | **refus** (idem) | **refus** | OK | OK | OK | OK |
-| `explode` | OK | OK | OK | OK | OK | **refus** : pas de fonction « chaîne → lignes » sans UDF | OK | OK |
-| `deduplicate` (2026-10-27) | OK | OK | OK (`shuffle` par clé) | **refus** : dépend de l'ordre | OK | OK | OK | OK |
+| `order` | OK | OK | OK | refused (historical) | OK | OK | OK | OK |
+| `train_model`, `predict_model` | OK | OK | refused | refused | refused | refused | refused | refused |
+| `select`, `union`, `sample`, `compute`, `cast`, `fill_null`, `drop_null`, `pivot`, `unpivot`, `string`, `date_part` | OK | OK | OK | OK | OK | OK | OK | OK | OK⁶ |
+| `limit` | OK | OK | OK | **refused**: a PCollection has no order | OK | OK | OK | OK |
+| `window` `row_number`, `cumulative_sum` | OK | OK | OK | **refused**: depends on row order | OK | OK | OK | OK |
+| `window` `rank`, `dense_rank` | OK | OK | **refused**: no ordered grouped transformation | **refused** | OK | OK | OK | OK |
+| `window` `lag`, `lead`, `rolling_sum`, `rolling_mean` (2026-10-27) | OK | OK | **refused** (same) | **refused** | OK | OK | OK | OK |
+| `explode` | OK | OK | OK | OK | OK | **refused**: no "string → rows" function without a UDF | OK | OK |
+| `deduplicate` (2026-10-27) | OK | OK | OK (`shuffle` by key) | **refused**: depends on order | OK | OK | OK | OK |
 | `regex`, `date_parse`, `bin` (2026-10-27) | OK | OK | OK | OK | OK | OK | OK | OK |
-| `expect`, `preview` (lot L07) | OK | OK | refus | refus | refus | refus | refus | refus |
-| `read`/`write` SQL PostgreSQL | OK | OK | **refus** (422) | refus | OK | OK | refus | refus |
-| `read`/`write` SQL MySQL, MariaDB, SQL Server, Oracle (lot L07) | OK³ | OK | **refus** (422) | refus | refus | refus | refus | refus |
-| connecteurs `azure`, `sftp`, `hdfs` ; formats `sas7bdat` (lecture), `json` (lot L07) | OK | OK⁴ | refus | refus | refus | refus | refus | refus |
-| sources `http` (lecture), `cdc` (lecture) ; `iceberg` (lecture, écriture) (lot L07) | OK | OK⁴ | refus | refus | refus | refus | refus | refus |
-| magasins gérés `neo4j`, `qdrant`, `milvus`, `opensearch` (lecture, écriture ; ADR 0120, 2026-11-14) | OK⁷ | OK⁴ ⁷ | refus | refus | refus | refus | refus | refus |
-| `cast` vers `vector` (ADR 0120) | OK | OK | refus | refus | refus | refus | refus | refus |
+| `expect`, `preview` (lot L07) | OK | OK | refused | refused | refused | refused | refused | refused |
+| `read`/`write` SQL PostgreSQL | OK | OK | **refused** (422) | refused | OK | OK | refused | refused |
+| `read`/`write` SQL MySQL, MariaDB, SQL Server, Oracle (lot L07) | OK³ | OK | **refused** (422) | refused | refused | refused | refused | refused |
+| `azure`, `sftp`, `hdfs` connectors; `sas7bdat` (read), `json` formats (lot L07) | OK | OK⁴ | refused | refused | refused | refused | refused | refused |
+| `http` (read), `cdc` (read) sources; `iceberg` (read, write) (lot L07) | OK | OK⁴ | refused | refused | refused | refused | refused | refused |
+| `neo4j`, `qdrant`, `milvus`, `opensearch` managed data stores (read, write; ADR 0120, 2026-11-14) | OK⁷ | OK⁴ ⁷ | refused | refused | refused | refused | refused | refused |
+| `cast` to `vector` (ADR 0120) | OK | OK | refused | refused | refused | refused | refused | refused |
 
-¹ Beam : pas de lecture SQL. ² Flink : pas d'Azure, pas de CSV avec en-tête en écriture.
-³ Pandas + SQL Server : `ssl_mode` `require`/`verify` refusé (python-tds exige pyOpenSSL, absent de
-l'image). ⁴ PySpark lit et écrit SFTP, sas7bdat, API REST, Iceberg et CDC **par Pandas sur le
-driver** (`gr.spark_from_pandas` / `gr.spark_to_pandas`) : volumes modestes, assumé. HDFS et JSON
-(hors SFTP) sont natifs Spark.
-⁵ Polars, DuckDB : fichiers CSV et Parquet, en local ou sur S3 ; Azure, SFTP, HDFS, SQL, JSON, SAS,
-API REST, Iceberg, CDC et modèles sont refusés EN LES NOMMANT (« … is not generated for polars in
-this version »). ⁶ DuckDB : deux colonnes dont les noms ne diffèrent que par la casse (`REGION`,
-`region`) sont refusées (identifiants insensibles à la casse) ; Polars les garde.
-⁷ Magasins gérés (ADR 0120) : REST par le module d'exécution (`requests`, aucun pilote) ; le DAG ne
-porte que l'id de la connexion du projet. PySpark : par Pandas sur le driver, comme ⁴.
+¹ Beam: no SQL read. ² Flink: no Azure, no CSV with header on write.
+³ Pandas + SQL Server: `ssl_mode` `require`/`verify` refused (python-tds requires pyOpenSSL, absent from
+the image). ⁴ PySpark reads and writes SFTP, sas7bdat, REST API, Iceberg and CDC **through Pandas on the
+driver** (`gr.spark_from_pandas` / `gr.spark_to_pandas`): modest volumes, a deliberate choice. HDFS and JSON
+(outside SFTP) are Spark-native.
+⁵ Polars, DuckDB: CSV and Parquet files, local or on S3; Azure, SFTP, HDFS, SQL, JSON, SAS,
+REST API, Iceberg, CDC and models are refused BY NAME ("… is not generated for polars in
+this version"). ⁶ DuckDB: two columns whose names differ only by case (`REGION`,
+`region`) are refused (case-insensitive identifiers); Polars keeps them.
+⁷ Managed data stores (ADR 0120): REST through the runtime module (`requests`, no driver); the DAG only
+carries the id of the project connection. PySpark: through Pandas on the driver, as in ⁴.
 
-### Exports Polars et DuckDB (2026-10-27)
+### Polars and DuckDB exports (2026-10-27)
 
-Deux langages d'export de plus, choisis pour ce qu'ils apportent hors de graal :
+Two more export languages, chosen for what they bring outside graal:
 
-| Langage | Pourquoi | Archive | Exécution |
+| Language | Why | Archive | Execution |
 |---|---|---|---|
-| `polars` | le DataFrame mono-nœud le plus rapide de l'écosystème Python (moteur Rust, colonnes Arrow) : ce que Pandas ferait, sur un poste ou un petit pod, sans grappe | `requirements.txt` (`polars>=1.30,<2`), `src/code.py`, `pyproject.toml` | `python src/code.py` |
-| `duckdb` | le pipeline en **SQL** qui se relit (analyste, auditeur), se rejoue avec la seule CLI, dans un dialecte proche du standard (une base pour Trino ou dbt) | `requirements.txt` (`duckdb>=1.1,<2`), `src/pipeline.sql`, `src/code.py` (lanceur FIGÉ), `pyproject.toml` | `python src/code.py`, ou `duckdb < src/pipeline.sql` (fichiers locaux) |
+| `polars` | the fastest single-node DataFrame of the Python ecosystem (Rust engine, Arrow columns): what Pandas would do, on a workstation or a small pod, without a cluster | `requirements.txt` (`polars>=1.30,<2`), `src/code.py`, `pyproject.toml` | `python src/code.py` |
+| `duckdb` | the pipeline in **SQL** that can be re-read (analyst, auditor), replayed with the CLI alone, in a dialect close to the standard (a base for Trino or dbt) | `requirements.txt` (`duckdb>=1.1,<2`), `src/pipeline.sql`, `src/code.py` (FROZEN launcher), `pyproject.toml` | `python src/code.py`, or `duckdb < src/pipeline.sql` (local files) |
 
-Écartés, avec leur raison : **SQL ANSI/Trino** (aucun moyen d'exécuter et de comparer sans serveur
-Trino dans les tests unitaires ; le SQL DuckDB en est la base), **dbt** (des modèles SQL : se
-construira sur l'export DuckDB, avec `dbt-duckdb`).
+Ruled out, with their reason: **ANSI/Trino SQL** (no way to execute and compare without a Trino
+server in the unit tests; the DuckDB SQL is its base), **dbt** (SQL models: will be
+built on the DuckDB export, with `dbt-duckdb`).
 
-- **La référence de sens est Pandas** : `tests/unit/dag/test_export_languages.py` lance l'archive
-  Pandas et celle de l'export sur le même CSV et compare les lignes (filtres des 13 opérateurs,
-  jointures des quatre types, clés de même nom ou non, colonnes en double `_x`/`_y`, agrégation, tri,
-  renommage, suppression, dédoublonnage, affichage, et chaque cas de `prep_cases.py`).
-- **DuckDB** : une vue temporaire `"df_<id>"` par tâche (l'échantillon : une table, tiré une fois),
-  un `COPY … TO` par écriture. Identifiants entre guillemets (`codegen.sql_ident`), littéraux
-  `codegen.ansi_str` / `sql_number` ; le caractère NUL est refusé (422). Le littéral d'un filtre est
-  typé selon la colonne (sinon DuckDB convertirait la colonne texte en entier et échouerait).
-- **S3** : Polars lit les clés dans l'environnement (`storage_options`, `os.environ[...]`) ; DuckDB
-  n'a aucune clé dans le SQL : le lanceur construit le secret à l'exécution depuis l'environnement
-  (apostrophes doublées) et charge `httpfs`, qui doit être installé hors du run (**non éprouvé**
-  contre un vrai S3 ni MinIO).
-- **Schémas connus avant la génération** (`visitors/schema_hints.py`) : remplacer une colonne en
-  place, éclater sans changer l'ordre, suffixer une jointure comme Pandas.
-- **Écarts assumés avec Pandas** : un filtre sur une valeur nulle suit la logique SQL (`NOT`, `!=`
-  écartent la ligne nulle, Pandas la garde) ; `distinct` sur des colonnes garde une ligne
-  quelconque en DuckDB (comme Spark) ; deux lignes d'une même clé à égalité sur l'ordre
-  (`deduplicate`, fenêtres) : laquelle vient d'abord n'est pas garantie hors Pandas et Polars.
-- **Run dans graal (2026-10-27)** : un job low-code `polars` ou `duckdb` se lance dans l'image
-  `runtime-images/polars-duckdb` (polars, duckdb, extension `httpfs` préinstallée : aucun
-  téléchargement pendant un run). graal-api lit l'image dans `graal.runtime.images.polars-duckdb`
-  (`GRAAL_RUNTIME_IMAGE_POLARS_DUCKDB`) ; vide, le lancement répond **501
-  `runtime-image/polars-duckdb`**. Le lanceur DuckDB lit `GRAAL_DUCKDB_EXTENSION_DIRECTORY` et coupe
-  l'autoinstallation ; Polars lit S3 par `scan_csv`/`scan_parquet` (client natif, sans fsspec).
+- **The reference for meaning is Pandas**: `tests/unit/dag/test_export_languages.py` runs the Pandas
+  archive and that of the export on the same CSV and compares the rows (filters of the 13 operators,
+  joins of the four types, keys with the same name or not, duplicate columns `_x`/`_y`, aggregation, sort,
+  renaming, dropping, deduplication, display, and every case of `prep_cases.py`).
+- **DuckDB**: one temporary view `"df_<id>"` per task (the sample: a table, drawn once),
+  one `COPY … TO` per write. Quoted identifiers (`codegen.sql_ident`), literals
+  `codegen.ansi_str` / `sql_number`; the NUL character is refused (422). The literal of a filter is
+  typed according to the column (otherwise DuckDB would convert the text column to integer and fail).
+- **S3**: Polars reads the keys from the environment (`storage_options`, `os.environ[...]`); DuckDB
+  has no key in the SQL: the launcher builds the secret at run time from the environment
+  (doubled apostrophes) and loads `httpfs`, which must be installed outside the run (**not exercised**
+  against a real S3 or MinIO).
+- **Schemas known before generation** (`visitors/schema_hints.py`): replace a column in
+  place, explode without changing the order, suffix a join like Pandas.
+- **Accepted differences with Pandas**: a filter on a null value follows SQL logic (`NOT`, `!=`
+  discard the null row, Pandas keeps it); `distinct` on columns keeps an arbitrary
+  row in DuckDB (like Spark); for two rows of the same key tied on the ordering
+  (`deduplicate`, windows): which comes first is not guaranteed outside Pandas and Polars.
+- **Run in graal (2026-10-27)**: a low-code `polars` or `duckdb` job is launched in the
+  `runtime-images/polars-duckdb` image (polars, duckdb, preinstalled `httpfs` extension: no
+  download during a run). graal-api reads the image from `graal.runtime.images.polars-duckdb`
+  (`GRAAL_RUNTIME_IMAGE_POLARS_DUCKDB`); empty, the launch answers **501
+  `runtime-image/polars-duckdb`**. The DuckDB launcher reads `GRAAL_DUCKDB_EXTENSION_DIRECTORY` and switches off
+  autoinstall; Polars reads S3 through `scan_csv`/`scan_parquet` (native client, without fsspec).
 
-### Expressions régulières et formats de date portables (2026-10-27)
+### Portable regular expressions and date formats (2026-10-27)
 
-`src/etl/dag/portable.py`. Un motif `regex` a le même sens en Python `re`, Java, Rust (Polars) et
-RE2 (DuckDB) : échappements limités aux métacaractères et à `\d`, `\t`, `\n` ; refusés (422) :
-`\w`, `\s`, `\b` (ASCII en Java et RE2, Unicode en Python), `(?…)` autre que `(?:`, références
-arrière, quantificateurs possessifs, classes POSIX, `[` ou `&&`/`--`/`~~` dans une classe, `{`
-hors quantificateur, répétition au-delà de 1 000. Recherche (pas correspondance entière), sensible
-à la casse. Le remplacement est LITTÉRAL (ni `\` ni `$`). Un format de date est vérifié par sa
-FORME (expression régulière commune) puis par sa date : un 31/02 donne null partout — Flink relit
-la date formatée (son `TO_TIMESTAMP` est tolérant : 31/02 devenait 29/02, mesuré).
+`src/etl/dag/portable.py`. A `regex` pattern has the same meaning in Python `re`, Java, Rust (Polars) and
+RE2 (DuckDB): escapes limited to metacharacters and `\d`, `\t`, `\n`; refused (422):
+`\w`, `\s`, `\b` (ASCII in Java and RE2, Unicode in Python), `(?…)` other than `(?:`,
+backreferences, possessive quantifiers, POSIX classes, `[` or `&&`/`--`/`~~` inside a class, `{`
+outside a quantifier, repetition beyond 1,000. Search (not full match), case
+sensitive. The replacement is LITERAL (neither `\` nor `$`). A date format is checked by its
+SHAPE (common regular expression) then by its date: a 31/02 gives null everywhere — Flink reads
+the formatted date back (its `TO_TIMESTAMP` is lenient: 31/02 became 29/02, measured).
 
-### Formes JSON des nœuds du lot L07 (2026-10-10)
+### JSON shapes of the lot L07 nodes (2026-10-10)
 
 ```jsonc
-// SQL : url fermée, port et schema_db facultatifs, ssl_mode disable|require|verify, mode d'écriture
+// SQL: closed url, port and schema_db optional, ssl_mode disable|require|verify, write mode
 {"type": "sql", "connector": {"type": "sql"}, "object": {"type": "jdbc",
   "url": "oracle://db.example", "port": "1521", "db": "FREEPDB1", "schema_db": "VENTES",
-  "table": "commandes", "user": "graal", "password": "${secret:db-pass}", "ssl_mode": "require",
+  "table": "orders", "user": "graal", "password": "${secret:db-pass}", "ssl_mode": "require",
   "mode": "append"}}
-// SFTP : clé d'hôte obligatoire, password XOR private_key
+// SFTP: host key mandatory, password XOR private_key
 {"type": "file", "connector": {"type": "sftp", "options": {"host": "sftp.example", "port": 22,
   "username": "graal", "private_key": "${secret:sftp-key}",
   "host_key": "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8"}},
  "object": {"type": "csv", "header": true, "path": "/upload/clients"}}
-// HDFS (authentification simple)
+// HDFS (simple authentication)
 {"type": "file", "connector": {"type": "hdfs", "options": {"namenode": "nn.example",
   "http_port": 9870, "rpc_port": 8020, "user": "graal"}},
  "object": {"type": "json", "path": "/data/clients", "lines": true}}
-// sas7bdat (lecture seulement)
+// sas7bdat (read only)
 {"type": "file", "connector": {"type": "local"},
  "object": {"type": "sas7bdat", "path": "/data/enquete", "encoding": "latin-1"}}
-// API REST (lecture)
+// REST API (read)
 {"type": "http", "connector": {"type": "http", "options": {"base_url": "https://api.example",
   "auth": {"type": "bearer", "token": "${secret:api-token}"}}},
  "object": {"path": "/v1/clients", "params": {"pays": "FR"}, "records_path": "data.items",
   "pagination": {"type": "cursor", "param": "after", "cursor_path": "meta.next"}, "max_pages": 100},
  "structure": [{"name": "id", "type": "int64"}]}
-// Iceberg (lecture : object {"type": "iceberg"} ; écriture : mode append|overwrite|merge)
+// Iceberg (read: object {"type": "iceberg"}; write: mode append|overwrite|merge)
 {"type": "iceberg", "connector": {"type": "iceberg", "options": {"table": "clients"}},
  "object": {"type": "iceberg", "mode": "merge", "keys": ["id"]}}
-// CDC PostgreSQL (lecture bornée, une table par tâche)
+// PostgreSQL CDC (bounded read, one table per task)
 {"type": "cdc", "connector": {"type": "postgresql_cdc", "options": {"url": "postgresql://db.example",
   "port": 5432, "db": "base", "user": "cdc", "password": "${secret:cdc-pass}", "slot": "graal_clients",
   "publication": "graal_clients_pub", "table": "public.clients", "create": true}},
  "structure": [{"name": "id", "type": "int64"}, {"name": "nom", "type": "str"}]}
-// Contrôles qualité
-{"id": "qualite", "type": "expect", "dependency": ["lecture"], "params": {"checks": [
+// Quality checks
+{"id": "quality", "type": "expect", "dependency": ["read"], "params": {"checks": [
   {"check": "not_null", "column": "id"}, {"check": "unique", "columns": ["id"]},
-  {"check": "between", "column": "prix", "min": 0, "max": 1000, "severity": "warning"},
+  {"check": "between", "column": "price", "min": 0, "max": 1000, "severity": "warning"},
   {"check": "regex", "column": "cp", "pattern": "[0-9]{5}"}, {"check": "row_count", "min": 1},
   {"check": "freshness", "column": "maj", "max_age_seconds": 86400},
   {"check": "in_set", "column": "pays", "values": ["FR", "BE"]}]}}
-// Aperçu
-{"id": "apercu", "type": "preview", "dependency": ["qualite"], "params": {"limit": 100}}
+// Preview
+{"id": "preview", "type": "preview", "dependency": ["quality"], "params": {"limit": 100}}
 ```
 
-Pagination : `{"type": "none"}`, `{"type": "page", "param", "start"?: 1, "size_param"?, "size"?}`,
+Pagination: `{"type": "none"}`, `{"type": "page", "param", "start"?: 1, "size_param"?, "size"?}`,
 `{"type": "offset", "param", "limit_param", "limit"}`, `{"type": "cursor", "param", "cursor_path"}`,
-`{"type": "link"}`. Authentification : `none`, `bearer` (`token`), `basic` (`username`,
-`password`), `header` (`header`, `token`). Lignes de journal et lignage : `CLAUDE.md`, « Contrat avec
-graal-api ».
+`{"type": "link"}`. Authentication: `none`, `bearer` (`token`), `basic` (`username`,
+`password`), `header` (`header`, `token`). Log lines and lineage: `CLAUDE.md`, "Contract with
+graal-api".
 
-### Magasins gérés non SQL : formes JSON (ADR 0120, 2026-11-14)
+### Non-SQL managed data stores: JSON shapes (ADR 0120, 2026-11-14)
 
-Le connecteur ne porte QUE l'id (UUID canonique) d'une connexion du projet ; tout autre champ
-(`host`, `port`, `user`, `password`, `api_key`…) est refusé en 422. graal-api lie la connexion au
-job (ADR 0109) et pose dans le pod, avec `<P>` = `LOWCODE_CONN_` + l'UUID en MAJUSCULES SANS tirets
-(`codegen.connection_env_prefix`) : `<P>_BASE_URL` (schéma compris), `<P>_HOST`, `<P>_PORT`,
-`<P>_USER` (vide si sans objet), `<P>_PASSWORD` (mot de passe, ou clé d'API Qdrant / jeton Milvus),
-`<P>_SSLROOTCERT` (PEM sous `/etc/graal-connections/`, passé en `verify=` ; vide = magasin système).
-`BASE_URL`, `USER` et `PASSWORD` sont obligatoires : une variable absente fait échouer le run avec
-un message qui nomme la connexion. Les noms (label, type de relation, propriété, collection, index,
-champ, colonne) ont une forme FERMÉE ; un filtre est l'arbre d'opérateurs de la tâche `filter`.
+The connector carries ONLY the id (canonical UUID) of a project connection; any other field
+(`host`, `port`, `user`, `password`, `api_key`…) is refused with 422. graal-api binds the connection to the
+job (ADR 0109) and sets in the pod, with `<P>` = `LOWCODE_CONN_` + the UUID in CAPITALS WITHOUT dashes
+(`codegen.connection_env_prefix`): `<P>_BASE_URL` (scheme included), `<P>_HOST`, `<P>_PORT`,
+`<P>_USER` (empty if not applicable), `<P>_PASSWORD` (password, or Qdrant API key / Milvus token),
+`<P>_SSLROOTCERT` (PEM under `/etc/graal-connections/`, passed as `verify=`; empty = system store).
+`BASE_URL`, `USER` and `PASSWORD` are mandatory: a missing variable makes the run fail with
+a message that names the connection. Names (label, relationship type, property, collection, index,
+field, column) have a CLOSED shape; a filter is the operator tree of the `filter` task.
 
 ```jsonc
-// Neo4j — lecture de nœuds (properties absent = toutes ; limit absent = tout)
+// Neo4j — node read (properties absent = all; limit absent = everything)
 {"type": "neo4j", "connector": {"type": "neo4j", "options": {"connection": "0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061"}},
- "object": {"database": "neo4j", "mode": "nodes", "label": "Personne", "properties": ["id", "nom"], "limit": 1000},
+ "object": {"database": "neo4j", "mode": "nodes", "label": "Person", "properties": ["id", "nom"], "limit": 1000},
  "structure": [{"name": "id", "type": "int64"}, {"name": "nom", "type": "str"}]}
-// Neo4j — lecture de relations : colonnes `source` (a.from_key), `target` (b.to_key), puis les propriétés
+// Neo4j — relationship read: columns `source` (a.from_key), `target` (b.to_key), then the properties
 {"type": "neo4j", "connector": {"type": "neo4j", "options": {"connection": "…"}},
- "object": {"mode": "relationships", "relationship": "CONNAIT", "from_label": "Personne", "from_key": "id",
-            "to_label": "Personne", "to_key": "id", "properties": ["depuis"]}}
-// Neo4j — écriture de nœuds : UNWIND $rows AS r MERGE (n:`Personne` {`id`: r.key}) SET n += r.props
+ "object": {"mode": "relationships", "relationship": "CONNAIT", "from_label": "Person", "from_key": "id",
+            "to_label": "Person", "to_key": "id", "properties": ["since"]}}
+// Neo4j — node write: UNWIND $rows AS r MERGE (n:`Person` {`id`: r.key}) SET n += r.props
 {"type": "neo4j", "connector": {"type": "neo4j", "options": {"connection": "…"}},
- "object": {"mode": "nodes", "label": "Personne", "key": "id", "properties": ["nom"],
+ "object": {"mode": "nodes", "label": "Person", "key": "id", "properties": ["nom"],
             "batch_size": 1000, "create_constraint": true}}
-// Neo4j — écriture de relations : MATCH des deux nœuds (par from_key/to_key) puis MERGE ; une
-// extrémité absente : relation ignorée, avertissement sur stderr
+// Neo4j — relationship write: MATCH of both nodes (by from_key/to_key) then MERGE; a
+// missing end: relationship ignored, warning on stderr
 {"type": "neo4j", "connector": {"type": "neo4j", "options": {"connection": "…"}},
- "object": {"mode": "relationships", "relationship": "CONNAIT", "from_label": "Personne", "from_key": "id",
-            "to_label": "Personne", "to_key": "id", "source_column": "source", "target_column": "target"}}
-// Qdrant — lecture (scroll) : colonnes `id_column`, la charge utile, puis `vector_column`
+ "object": {"mode": "relationships", "relationship": "CONNAIT", "from_label": "Person", "from_key": "id",
+            "to_label": "Person", "to_key": "id", "source_column": "source", "target_column": "target"}}
+// Qdrant — read (scroll): columns `id_column`, the payload, then `vector_column`
 {"type": "qdrant", "connector": {"type": "qdrant", "options": {"connection": "…"}},
  "object": {"collection": "docs", "with_vectors": true, "fields": ["titre", "lang"], "limit": 10000,
             "id_column": "id", "vector_column": "vector",
             "filter": {"type": "and", "conditions": [{"type": "equal", "left": "lang", "right": "fr"},
                                                      {"type": "greater_or_equal", "left": "annee", "right": "2020"}]}},
  "structure": [{"name": "id", "type": "int64"}, {"name": "titre", "type": "str"}, {"name": "vector", "type": "vector"}]}
-// Qdrant — écriture : collection créée si absente ; id entier positif ou UUID ; en-tête api-key
+// Qdrant — write: collection created if absent; id positive integer or UUID; api-key header
 {"type": "qdrant", "connector": {"type": "qdrant", "options": {"connection": "…"}},
  "object": {"collection": "docs", "id_column": "id", "vector_column": "emb", "dimension": 384,
             "distance": "Cosine", "replication_factor": 2, "mode": "upsert", "payload": ["titre"], "batch_size": 256}}
-// Milvus — lecture (entities/query, pages sur la clé primaire : `clé > dernière vue`) : limit défaut 10 000,
-// sans plafond de fenêtre (2026-11-19)
+// Milvus — read (entities/query, pages on the primary key: `key > last seen`): limit default 10,000,
+// without a window ceiling (2026-11-19)
 {"type": "milvus", "connector": {"type": "milvus", "options": {"connection": "…"}},
  "object": {"collection": "docs", "output_fields": ["id", "titre", "emb"], "limit": 10000,
             "filter": {"type": "in", "left": "lang", "right": ["fr", "en"]}}}
-// Milvus — écriture : clé Int64 (ids entiers) ou VarChar(512), FloatVector, champ dynamique pour le
-// reste, collection en cohérence « Strong », index AUTOINDEX|HNSW, mode upsert|insert|overwrite
+// Milvus — write: Int64 (integer ids) or VarChar(512) key, FloatVector, dynamic field for the
+// rest, collection with "Strong" consistency, AUTOINDEX|HNSW index, mode upsert|insert|overwrite
 {"type": "milvus", "connector": {"type": "milvus", "options": {"connection": "…"}},
  "object": {"collection": "docs", "id_column": "id", "vector_column": "emb", "dimension": 384,
             "metric": "COSINE", "index": "AUTOINDEX", "mode": "upsert", "batch_size": 500}}
-// OpenSearch — lecture (_search, tri _id, search_after) ; id_column facultatif reçoit `_id`
+// OpenSearch — read (_search, _id sort, search_after); optional id_column receives `_id`
 {"type": "opensearch", "connector": {"type": "opensearch", "options": {"connection": "…"}},
  "object": {"index": "docs", "fields": ["titre", "meta.lang"], "id_column": "doc_id", "limit": 50000,
             "filter": {"type": "like", "left": "titre", "right": "sorgue"}}}
-// OpenSearch — écriture _bulk : mode index|create|upsert (upsert exige id_column) ; index créé si
-// absent : chaînes en `keyword` (`ignore_above` 8 191 : au-delà, cherchables par `.text` seulement)
-// + sous-champ `<champ>.text` ; knn_vector si vector_column + dimension
+// OpenSearch — _bulk write: mode index|create|upsert (upsert requires id_column); index created if
+// absent: strings as `keyword` (`ignore_above` 8,191: beyond, searchable through `.text` only)
+// + sub-field `<field>.text`; knn_vector if vector_column + dimension
 {"type": "opensearch", "connector": {"type": "opensearch", "options": {"connection": "…"}},
  "object": {"index": "docs", "id_column": "id", "mode": "upsert", "vector_column": "emb",
             "dimension": 384, "batch_size": 500}}
-// Conversion vers le type `vector` (texte JSON « [0.1, 0.2] » ou liste ; illisible → null)
-{"id": "vec", "type": "cast", "dependency": ["lecture"], "params": {"columns": [{"name": "emb", "type": "vector"}]}}
+// Conversion to the `vector` type (JSON text "[0.1, 0.2]" or list; unreadable → null)
+{"id": "vec", "type": "cast", "dependency": ["read"], "params": {"columns": [{"name": "emb", "type": "vector"}]}}
 ```
 
-| Opérateur du filtre | Qdrant | Milvus (expression construite à l'exécution) | OpenSearch (`bool`) |
+| Filter operator | Qdrant | Milvus (expression built at run time) | OpenSearch (`bool`) |
 |---|---|---|---|
-| `equal` / `not_equal` | `match.value` (décimal : `range` fermé) / `must_not` | `==` / `!=` | `term` / `must_not term` (exact) |
-| `less`, `less_or_equal`, `greater`, `greater_or_equal`, `between` | `range` (nombres seulement) | `<`, `<=`, `>`, `>=`, `(f >= a and f <= b)` | `range` |
+| `equal` / `not_equal` | `match.value` (decimal: closed `range`) / `must_not` | `==` / `!=` | `term` / `must_not term` (exact) |
+| `less`, `less_or_equal`, `greater`, `greater_or_equal`, `between` | `range` (numbers only) | `<`, `<=`, `>`, `>=`, `(f >= a and f <= b)` | `range` |
 | `in` | `match.any` | `f in [...]` | `terms` |
-| `like` | `match.text` (sous-chaîne sans index plein texte) | `f like "%v%"` (`%`, `_` et contrôles refusés en 422) | `wildcard *v*` (`*`, `?`, `\` échappés) |
+| `like` | `match.text` (substring without full-text index) | `f like "%v%"` (`%`, `_` and control characters refused with 422) | `wildcard *v*` (`*`, `?`, `\` escaped) |
 | `not_null` | `must_not is_empty` | `f is not null` | `exists` |
 | `and` / `or` / `not` | `must` / `should` / `must_not` | `and` / `or` / `not` | `filter` / `should` (≥ 1) / `must_not` |
 
-Valeurs : chiffres ASCII → entier, `-?\d+\.\d+` → décimal, sinon texte. Le type de colonne `vector`
-(liste de float32) : `structure` d'un magasin ou `cast` (Pandas, PySpark) ; ailleurs (structure d'un
-CSV, d'une lecture SQL, Polars, DuckDB, Java, Flink) refus NOMMÉ en 422. Une écriture vectorielle
-(Qdrant, Milvus, OpenSearch avec `vector_column`) exige que la colonne soit de type `vector` quand
-le schéma amont est connu (422 nommé sinon) ; sans schéma, le run vérifie chaque ligne (dimension,
-nombres finis). `POST /tasks/{id}/metadata` est refusé (400 nommé) : le moteur n'a pas la connexion.
+Values: ASCII digits → integer, `-?\d+\.\d+` → decimal, otherwise text. The column type `vector`
+(list of float32): `structure` of a data store or `cast` (Pandas, PySpark); elsewhere (structure of a
+CSV, of an SQL read, Polars, DuckDB, Java, Flink) EXPLICIT 422 refusal. A vector write
+(Qdrant, Milvus, OpenSearch with `vector_column`) requires the column to be of type `vector` when
+the upstream schema is known (explicit 422 otherwise); without a schema, the run checks each row (dimension,
+finite numbers). `POST /tasks/{id}/metadata` is refused (explicit 400): the engine does not have the connection.
 
-### Exécuter le code généré (preuve)
+### Running the generated code (proof)
 
 ```bash
 uv run pytest tests/unit/dag/test_prep_execution.py              # Pandas, Dask, Polars, DuckDB
-uv run pytest tests/unit/dag/test_export_languages.py            # Polars et DuckDB comparés à Pandas
-uv run --group spark pytest tests/unit/dag/test_prep_execution.py # + PySpark (java dans le PATH)
+uv run pytest tests/unit/dag/test_export_languages.py            # Polars and DuckDB compared with Pandas
+uv run --group spark pytest tests/unit/dag/test_prep_execution.py # + PySpark (java in the PATH)
 uv run --with 'apache-beam[dataframe]' pytest tests/unit/dag/test_prep_execution.py  # + Beam
-# Java Spark et Flink : classpath d'exécution (voir l'en-tête des poms)
+# Java Spark and Flink: runtime classpath (see the header of the poms)
 mvn -q -f tests/unit/dag/java/classpath/spark/pom.xml dependency:build-classpath -Dmdep.outputFile=$PWD/.spark-classpath.txt
 mvn -q -f tests/unit/dag/java/classpath/flink/pom.xml dependency:build-classpath -Dmdep.outputFile=$PWD/.flink-classpath.txt
 GRAAL_LOWCODE_JDK=$HOME/.local/opt/jdk-17 \
@@ -461,24 +461,24 @@ GRAAL_LOWCODE_FLINK_CLASSPATH=$(cat .flink-classpath.txt) \
   uv run pytest tests/unit/dag/test_prep_execution.py -k jvm
 ```
 
-### Ajouter une tâche
+### Adding a task
 
-1. Paramètres dans `schemas/transforms.py`, valeur dans `TaskType` (`schemas/enums.py`),
-   classe dans `schemas/tasks.py`, entrée dans l'union de `schemas/dag.py`.
-2. Schéma de sortie dans `visitors/visitor_schema.py`, refus éventuels dans
-   `visitors/visitor_framework.py` (`self.unsupported(task, "<langage>", "<raison>")`).
-3. Un `@dispatch` dans chaque `languages/<langage>/main_visitor.py` (Pandas, Dask et Beam
-   partagent `languages/frames.py`). Toute valeur passe par `codegen.py`.
-4. Un cas dans `tests/unit/dag/prep_cases.py` (DAG, schéma, lignes attendues), et dans
-   `test_injection.py` pour chaque chaîne de l'utilisateur.
+1. Parameters in `schemas/transforms.py`, value in `TaskType` (`schemas/enums.py`),
+   class in `schemas/tasks.py`, entry in the union of `schemas/dag.py`.
+2. Output schema in `visitors/visitor_schema.py`, any refusals in
+   `visitors/visitor_framework.py` (`self.unsupported(task, "<language>", "<reason>")`).
+3. A `@dispatch` in each `languages/<language>/main_visitor.py` (Pandas, Dask and Beam
+   share `languages/frames.py`). Every value goes through `codegen.py`.
+4. A case in `tests/unit/dag/prep_cases.py` (DAG, schema, expected rows), and in
+   `test_injection.py` for each user string.
 
-Un connecteur à magasin (ADR 0120) suit `schemas/datastores.py` : connecteur `DatastoreConnector`
-(l'id de connexion seulement), objets lecteur/écrivain `extra=forbid`, `read_py`/`write_py` qui
-émettent l'appel `gr.<moteur>_read/_write` par `codegen.py`, dispatch dans les deux `io_visitor.py`
-(PySpark : `pandas_route`), `DATASTORE_TYPES` (refus nommé des six autres langages), fonctions REST
-dans `runtime/graal_runtime.py` (qui REVALIDE chaque nom), cas dans `test_injection.py`,
-`test_datastores_generation.py`, `test_graal_runtime.py` (serveur simulé) et
-`tests/e2e_connecteurs/test_datastores.py`.
+A data store connector (ADR 0120) follows `schemas/datastores.py`: `DatastoreConnector` connector
+(the connection id only), reader/writer objects `extra=forbid`, `read_py`/`write_py` which
+emit the `gr.<engine>_read/_write` call through `codegen.py`, dispatch in both `io_visitor.py`
+(PySpark: `pandas_route`), `DATASTORE_TYPES` (explicit refusal of the six other languages), REST functions
+in `runtime/graal_runtime.py` (which REVALIDATES every name), cases in `test_injection.py`,
+`test_datastores_generation.py`, `test_graal_runtime.py` (simulated server) and
+`tests/e2e_connectors/test_datastores.py`.
 
 ## How to add a new visitor :new:
 
@@ -905,7 +905,7 @@ Here is an example for Python pandas.
 }
 ```
 
-Please refer yourself to the [test section above](#launch-the-tests) to run the tests. :warning: <span style="color:red">**Before merging a branch, all tests should pass.**</span>
+Please refer yourself to the [test section above](#useful-commands) to run the tests. :warning: <span style="color:red">**Before merging a branch, all tests should pass.**</span>
 
 ## Contributors
 

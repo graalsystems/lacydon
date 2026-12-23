@@ -46,35 +46,35 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * La table <em>type de job → image de runtime</em>, et la seule porte par laquelle une image entre
- * dans un gabarit du scheduler.
+ * The <em>job type → runtime image</em> table, and the only door through which an image enters
+ * a scheduler template.
  *
- * <h2>Pourquoi cette classe existe</h2>
- * <p>Avant elle, les images étaient <strong>en dur</strong> dans {@code KubernetesJobSchedulerAdapter}
+ * <h2>Why this class exists</h2>
+ * <p>Before it, images were <strong>hard-coded</strong> in {@code KubernetesJobSchedulerAdapter}
  * ({@code graalsystems/python:3.9-release-2}, {@code graalsystems/spark:python-3.3.1-release-2}…,
- * chacune suivie d'un {@code // TODO}) et dans les gabarits ({@code dwdraju/alpine-curl-jq:latest},
- * {@code bitnami/kubectl:1.24.3-debian-11-r9}, {@code amazon/aws-cli:2.7.32}). Toutes sur Docker Hub,
- * toutes vouées à disparaître ({@code docs/plan-relance.md}), et aucune admissible sur le paved road
- * (Kyverno {@code only-harbor-images}). Un run réel n'avait jamais tourné : rien ne l'avait vu.</p>
+ * each followed by a {@code // TODO}) and in the templates ({@code dwdraju/alpine-curl-jq:latest},
+ * {@code bitnami/kubectl:1.24.3-debian-11-r9}, {@code amazon/aws-cli:2.7.32}). All on Docker Hub,
+ * all doomed to disappear ({@code docs/relaunch-plan.md}), and none admissible on the paved road
+ * (Kyverno {@code only-harbor-images}). A real run had never happened: nothing had noticed.</p>
  *
- * <h2>Le contrat</h2>
+ * <h2>The contract</h2>
  * <ul>
- *   <li>une image se lit dans {@code graal.runtime.images.<nom>} ({@code GRAAL_RUNTIME_IMAGE_<NOM>},
- *       {@code backend/app/src/main/resources/application.yml}), <strong>sans défaut</strong> (DP-1,
- *       2026-11-12 : avant, le registre d'un exploitant). C'est le chart qui les émet
- *       ({@code api.runtimeImages}, relatives à {@code global.imageRegistry}), et le contrôle de dérive
- *       {@code deploy/check-env-contract.py} qui garantit que les deux côtés parlent le même nom ;</li>
- *   <li>un {@code docker_image} <strong>explicite</strong> dans le job gagne, <strong>s'il vient d'un
- *       registre autorisé</strong> ({@code graal.runtime.allowed-registries}, VIDE par défaut : aucun ;
- *       le chart pose {@code <global.imageRegistry>/}, R0.5 de la revue du 2026-09-28) ; sinon 400
- *       {@code IMAGE_REGISTRY_NOT_ALLOWED}. L'admission du cluster reste un second filet ;</li>
- *   <li>un type sans image configurée répond <strong>501 {@code feature_disabled}</strong>
- *       ({@code runtime-image/<nom>}), règle 2 de {@code CLAUDE.md} — jamais un pull de Docker Hub
- *       par défaut.</li>
+ *   <li>an image is read from {@code graal.runtime.images.<name>} ({@code GRAAL_RUNTIME_IMAGE_<NAME>},
+ *       {@code backend/app/src/main/resources/application.yml}), <strong>with no default</strong> (DP-1,
+ *       2026-11-12: before, an operator's registry). The chart emits them
+ *       ({@code api.runtimeImages}, relative to {@code global.imageRegistry}), and the drift check
+ *       {@code deploy/check-env-contract.py} guarantees that both sides use the same name;</li>
+ *   <li>an <strong>explicit</strong> {@code docker_image} in the job wins, <strong>if it comes from an
+ *       allowed registry</strong> ({@code graal.runtime.allowed-registries}, EMPTY by default: none;
+ *       the chart sets {@code <global.imageRegistry>/}, R0.5 of the review of 2026-09-28); otherwise 400
+ *       {@code IMAGE_REGISTRY_NOT_ALLOWED}. The cluster's admission remains a second safety net;</li>
+ *   <li>a type without a configured image answers <strong>501 {@code feature_disabled}</strong>
+ *       ({@code runtime-image/<name>}), rule 2 of {@code CLAUDE.md} — never a pull from Docker Hub
+ *       by default.</li>
  * </ul>
  *
- * <p>Sur k3d, les mêmes noms Harbor sont importés dans containerd ({@code k3d image import}, pull
- * policy {@code IfNotPresent}) : le rendu local vise donc exactement les images de {@code dev}.</p>
+ * <p>On k3d, the same Harbor names are imported into containerd ({@code k3d image import}, pull
+ * policy {@code IfNotPresent}): the local rendering therefore targets exactly the {@code dev} images.</p>
  */
 @Slf4j
 @Component
@@ -93,58 +93,58 @@ public class RuntimeImageResolver implements graal.systems.system.adapter.Runtim
     public static final String DBT = "dbt";
     public static final String LIQUIBASE = "liquibase";
     public static final String DOCKER = "docker";
-    /** Lot L04 (2026-10-10) : JRE générique (Spring Batch, Spring Cloud Data Flow, Pekko). */
+    /** Lot L04 (2026-10-10): generic JRE (Spring Batch, Spring Cloud Data Flow, Pekko). */
     public static final String JVM = "jvm";
-    /** Pilote Beam Java (DirectRunner, FlinkRunner). */
+    /** Driver Beam Java (DirectRunner, FlinkRunner). */
     public static final String BEAM_JAVA = "beam-java";
     /**
-     * Beam Python : le low-code {@code beam} (DirectRunner) et le pilote d'un job {@code beam} en
-     * {@code language: python} (DirectRunner, ou FlinkRunner avec le serveur de jobs préchargé, §3.22).
+     * Python Beam: the {@code beam} low-code (DirectRunner) and the driver of a {@code beam} job with
+     * {@code language: python} (DirectRunner, or FlinkRunner with the preloaded job server, §3.22).
      */
     public static final String BEAM_PYTHON = "beam-python";
     /**
-     * Les TaskManagers Flink d'un job {@code beam} Python sur FlinkRunner (§3.22, 2026-11-09) : l'image
-     * {@code runtime-images/flink-beam} (= {@code flink} + Python + apache-beam + {@code boot}, harnais SDK
-     * en mode PROCESS). Le JobManager reste sur {@code flink}. Vide = 501 {@code runtime-image/flink-beam}.
+     * The Flink TaskManagers of a Python {@code beam} job on FlinkRunner (§3.22, 2026-11-09): the
+     * {@code runtime-images/flink-beam} image (= {@code flink} + Python + apache-beam + {@code boot}, SDK harness
+     * in PROCESS mode). The JobManager stays on {@code flink}. Empty = 501 {@code runtime-image/flink-beam}.
      */
     public static final String FLINK_BEAM = "flink-beam";
     /**
-     * Low-code {@code polars} et {@code duckdb} (2026-10-27) : {@code runtime-images/polars-duckdb}, polars,
-     * duckdb et l'extension httpfs préinstallée. Vide = 501 {@code runtime-image/polars-duckdb}.
+     * Low-code {@code polars} and {@code duckdb} (2026-10-27): {@code runtime-images/polars-duckdb}, polars,
+     * duckdb and the httpfs extension preinstalled. Empty = 501 {@code runtime-image/polars-duckdb}.
      */
     public static final String POLARS_DUCKDB = "polars-duckdb";
     /** {@code hadoop jar} local (apachehadoop, apachemapreduce). */
     public static final String HADOOP = "hadoop";
-    /** Pulsar standalone dans le pod du run, et le flux Pulsar GÉRÉ (un Deployment standalone). */
+    /** Pulsar standalone in the run's pod, and the MANAGED Pulsar stream (a standalone Deployment). */
     public static final String PULSAR = "pulsar";
-    /** Le flux Kafka GÉRÉ : un nœud KRaft (broker + contrôleur), sans ZooKeeper. */
+    /** The MANAGED Kafka stream: one KRaft node (broker + controller), without ZooKeeper. */
     public static final String KAFKA = "kafka";
-    /** Job notebook (ADR 0042 §4) : l'image jupyter de la plateforme (nbclient, nbconvert, mlflow). */
+    /** Notebook job (ADR 0042 §4): the platform's jupyter image (nbclient, nbconvert, mlflow). */
     public static final String NOTEBOOK = "notebook";
-    /** La variante GPU d'un type : {@code graal.runtime.images.<type>-gpu}. */
+    /** The GPU variant of a type: {@code graal.runtime.images.<type>-gpu}. */
     public static final String GPU_SUFFIX = "-gpu";
-    /** graal-sas (ADR 0052) : sous-ensemble publié du langage SAS, sans licence SAS. */
+    /** graal-sas (ADR 0052): published subset of the SAS language, without a SAS license. */
     public static final String SAS = "sas";
-    /** ADR 0105, lot H6 : l'évaluation d'un parc Hadoop (image de la plateforme). */
+    /** ADR 0105, lot H6: the assessment of a Hadoop estate (platform image). */
     public static final String HADOOP_ASSESS = "hadoop-assess";
-    /** ADR 0110 : le type dlt tiré de git (image de la plateforme runtime-images/dlt, qui porte aussi git). */
+    /** ADR 0110: the dlt type pulled from git (platform image runtime-images/dlt, which also carries git). */
     public static final String DLT = "dlt";
-    /** ADR 0118 : le type dbmate (migrations SQL tirées de git, image de la plateforme runtime-images/dbmate). */
+    /** ADR 0118: the dbmate type (SQL migrations pulled from git, platform image runtime-images/dbmate). */
     public static final String DBMATE = "dbmate";
-    /** Espaces de travail dont l'image vient de {@code graal.runtime.images.<type>} (D1, v1). */
+    /** Workspaces whose image comes from {@code graal.runtime.images.<type>} (D1, v1). */
     public static final String VSCODE = "vscode";
     public static final String JUPYTER = "jupyter";
     public static final String RSTUDIO = "rstudio";
-    /** Le noyau d'une session interactive (ADR 0042 §5) : graal_kernel_server.py dans l'image jupyter. */
+    /** The kernel of an interactive session (ADR 0042 §5): graal_kernel_server.py in the jupyter image. */
     public static final String KERNEL = "kernel";
     /**
-     * L'outil de construction d'image du locataire (ADR 0097) : {@code runtime-images/image-builder} (toolbox +
-     * crane). Sans clé : 501 {@code runtime-image/image-builder}.
+     * The tenant's image build tool (ADR 0097): {@code runtime-images/image-builder} (toolbox +
+     * crane). Without a key: 501 {@code runtime-image/image-builder}.
      */
     public static final String IMAGE_BUILDER = "image-builder";
     /**
-     * Espaces de visualisation et de notebooks repris sur le modèle de l'ADR 0028 (2026-10-19) : un
-     * conteneur Harbor, port 8080, et un outil qui n'admet QUE le relais (identifiant dérivé).
+     * Visualization and notebook workspaces reworked on the model of ADR 0028 (2026-10-19): one
+     * Harbor container, port 8080, and a tool that admits ONLY the relay (derived ID).
      */
     public static final String GRAFANA = "grafana";
     public static final String SUPERSET = "superset";
@@ -160,7 +160,7 @@ public class RuntimeImageResolver implements graal.systems.system.adapter.Runtim
         this.environment = environment;
     }
 
-    /** Un résolveur sur une table fixe, sans Spring (tests, construction manuelle). */
+    /** A resolver on a fixed table, without Spring (tests, manual construction). */
     public static RuntimeImageResolver of(Map<String, String> images) {
         Map<String, Object> source = new HashMap<>();
         images.forEach((name, image) -> source.put(PREFIX + name, image));
@@ -170,9 +170,9 @@ public class RuntimeImageResolver implements graal.systems.system.adapter.Runtim
     }
 
     /**
-     * Un résolveur sans AUCUNE image (DP-1, 2026-11-12) : le défaut d'un adaptateur construit à la main.
-     * Il n'y a plus de table par défaut — elle nommait le registre d'un exploitant ; tout type répond
-     * 501 {@code runtime-image/<nom>} tant que l'installation ne pose pas ses images.
+     * A resolver with NO image at all (DP-1, 2026-11-12): the default of an adapter built by hand.
+     * There is no default table any more — it named an operator's registry; every type answers
+     * 501 {@code runtime-image/<name>} as long as the installation does not set its images.
      */
     public static RuntimeImageResolver empty() {
         return of(Map.of());
@@ -183,73 +183,73 @@ public class RuntimeImageResolver implements graal.systems.system.adapter.Runtim
         return find(name);
     }
 
-    /** L'image configurée pour un nom logique ; vide si aucune ne l'est. */
+    /** The image configured for a logical name; empty if none is. */
     public Optional<String> find(String name) {
         String value = this.environment.getProperty(PREFIX + name);
         return StringUtils.isBlank(value) ? Optional.empty() : Optional.of(value.trim());
     }
 
     /**
-     * L'image configurée pour un nom logique, ou 501 {@code feature_disabled}.
+     * The image configured for a logical name, or 501 {@code feature_disabled}.
      *
-     * @throws FeatureDisabledException {@code runtime-image/<nom>} — c'est ce que voit l'appelant
-     *                                  REST, avec le nom de la clé à poser.
+     * @throws FeatureDisabledException {@code runtime-image/<name>} — this is what the REST
+     *                                  caller sees, with the name of the key to set.
      */
     public String require(String name) {
         return find(name).orElseThrow(() -> {
-            log.warn("Aucune image de runtime pour « {} » : poser {}{} (GRAAL_RUNTIME_IMAGE_{})",
+            log.warn("No runtime image for '{}': set {}{} (GRAAL_RUNTIME_IMAGE_{})",
                     name, PREFIX, name, name.toUpperCase(Locale.ROOT).replace('-', '_'));
             return new FeatureDisabledException("runtime-image/" + name);
         });
     }
 
-    /** L'image des init-containers (téléchargement des fichiers, secrets, bibliothèques). */
+    /** The image of the init containers (download of files, secrets, libraries). */
     public String toolbox() {
         return require(TOOLBOX);
     }
 
     /**
-     * L'image du conteneur principal d'un job : le {@code docker_image} explicite s'il y en a un (celle
-     * de l'utilisateur, telle quelle), sinon celle du type — et, pour un job {@code gpu}, celle de la
-     * clé {@code <type>-gpu} ({@code tensorflow-gpu}, {@code pytorch-gpu}, {@code xgboost-gpu} ; F4.3,
-     * lot L05). Avant : le suffixe {@code -gpu} collé à la RÉFÉRENCE de l'image CPU, soit un tag qui
-     * n'existe pas ({@code python-ml:<sha>-gpu}) — le pod restait en {@code ImagePullBackOff}. Une
-     * variante GPU non configurée répond 501 {@code runtime-image/<type>-gpu} : les images CUDA sont
-     * sous licence NVIDIA et ne sont pas publiées.
+     * The image of the main container of a job: the explicit {@code docker_image} if there is one (the
+     * user's, as is), otherwise the type's — and, for a {@code gpu} job, that of the
+     * {@code <type>-gpu} key ({@code tensorflow-gpu}, {@code pytorch-gpu}, {@code xgboost-gpu}; F4.3,
+     * lot L05). Before: the {@code -gpu} suffix glued to the REFERENCE of the CPU image, that is a tag that
+     * does not exist ({@code python-ml:<sha>-gpu}) — the pod stayed in {@code ImagePullBackOff}. A
+     * GPU variant that is not configured answers 501 {@code runtime-image/<type>-gpu}: the CUDA images are
+     * under NVIDIA license and are not published.
      */
     @Override
     public String resolve(Job job) {
         Options options = job.getOptions();
         if (options == null) {
-            throw new IllegalArgumentException("Le job " + job.getId() + " n'a pas d'options");
+            throw new IllegalArgumentException("Job " + job.getId() + " has no options");
         }
-        // Construction d'image de runtime (ADR 0097, 2026-10-27 ; le chemin kaniko de la dette 53 reste retiré) :
-        // le conteneur principal est TOUJOURS l'outil de la plateforme (crane, `image-builder`), jamais un
-        // docker_image porté par le job — 501 runtime-image/image-builder s'il n'est pas configuré.
+        // Runtime image build (ADR 0097, 2026-10-27; the kaniko path of debt 53 stays removed):
+        // the main container is ALWAYS the platform's tool (crane, `image-builder`), never a
+        // docker_image carried by the job — 501 runtime-image/image-builder if it is not configured.
         if (options instanceof RuntimeOptions) {
             return require(IMAGE_BUILDER);
         }
-        // docker_image et, pour un job docker, options.image : grammaire + registre autorisé.
+        // docker_image and, for a docker job, options.image: grammar + allowed registry.
         ImageRegistryAllowlist.checkJob(job, allowedRegistries());
-        // Un job docker tourne SON image (options.image), vérifiée ci-dessus contre les registres
-        // autorisés : il n'y a pas d'image de runtime « docker » à configurer.
+        // A docker job runs ITS image (options.image), checked above against the allowed
+        // registries: there is no "docker" runtime image to configure.
         if (StringUtils.isNotBlank(options.getDockerImage())) {
             return options.getDockerImage().trim();
         }
         if (options instanceof DockerOptions docker && StringUtils.isNotBlank(docker.getImage())) {
             return docker.getImage().trim();
         }
-        // Variante GPU (F4.3, lot L05) : la clé graal.runtime.images.<type>-gpu, 501 si elle est vide.
+        // GPU variant (F4.3, lot L05): the key graal.runtime.images.<type>-gpu, 501 if it is empty.
         return require(options.isGpu() ? typeOf(options) + GPU_SUFFIX : typeOf(options));
     }
 
-    /** Les préfixes de registre qu'un {@code docker_image} explicite doit porter. */
+    /** The registry prefixes that an explicit {@code docker_image} must carry. */
     public java.util.List<String> allowedRegistries() {
         return ImageRegistryAllowlist.parse(
                 this.environment.getProperty(ImageRegistryAllowlist.PROPERTY, ImageRegistryAllowlist.DEFAULT));
     }
 
-    /** Le nom logique d'un type d'options — celui de la clé {@code graal.runtime.images.<nom>}. */
+    /** The logical name of an options type — that of the {@code graal.runtime.images.<name>} key. */
     public static String typeOf(Options options) {
         if (options instanceof PythonOptions) {
             return PYTHON;
@@ -272,18 +272,18 @@ public class RuntimeImageResolver implements graal.systems.system.adapter.Runtim
         } else if (options instanceof DockerOptions) {
             return DOCKER;
         } else if (options instanceof BeamOptions beam) {
-            // §3.22 : le pilote Python tourne dans beam-python, le Java dans beam-java.
+            // §3.22: the Python driver runs in beam-python, the Java one in beam-java.
             return beam.usesPython() ? BEAM_PYTHON : BEAM_JAVA;
         } else if (options instanceof PulsarJobOptions) {
             return PULSAR;
         } else if (options instanceof ApacheHadoopOptions || options instanceof MapReduceOptions
                 || options instanceof graal.systems.system.HdfsCopyOptions) {
-            // hdfs-copy (ADR 0105, H3) : `hadoop distcp` de la même image.
+            // hdfs-copy (ADR 0105, H3): `hadoop distcp` from the same image.
             return HADOOP;
         } else if (options instanceof HiveOptions || options instanceof SqoopOptions
                 || options instanceof graal.systems.system.IcebergMigrationOptions
                 || options instanceof graal.systems.system.CompareOptions) {
-            // HiveQL par spark-sql, et la façade Sqoop par Spark JDBC (ADR 0045) : la MÊME image que Spark.
+            // HiveQL through spark-sql, and the Sqoop facade through Spark JDBC (ADR 0045): the SAME image as Spark.
             return SPARK;
         } else if (options instanceof JvmOptions) {
             // spring-batch, spring-cloud-data-flow, akka-data-pipeline (Pekko).
@@ -293,20 +293,20 @@ public class RuntimeImageResolver implements graal.systems.system.adapter.Runtim
         } else if (options instanceof SASOptions) {
             return SAS;
         } else if (options instanceof graal.systems.system.KafkaMirrorOptions) {
-            // ADR 0105, lot H10 : MirrorMaker 2 de l'image du flux Kafka géré.
+            // ADR 0105, lot H10: MirrorMaker 2 from the image of the managed Kafka stream.
             return KAFKA;
         } else if (options instanceof graal.systems.system.HadoopAssessOptions) {
-            // ADR 0105, lot H6 : l'image de la plateforme runtime-images/hadoop-assess.
+            // ADR 0105, lot H6: the platform image runtime-images/hadoop-assess.
             return HADOOP_ASSESS;
         } else if (options instanceof graal.systems.system.DltOptions) {
-            // ADR 0110 : l'image de la plateforme runtime-images/dlt (aucune image de client).
+            // ADR 0110: the platform image runtime-images/dlt (no customer image).
             return DLT;
         } else if (options instanceof graal.systems.system.DbmateOptions) {
-            // ADR 0118 : l'image de la plateforme runtime-images/dbmate (aucune image de client).
+            // ADR 0118: the platform image runtime-images/dbmate (no customer image).
             return DBMATE;
         }
-        // Les autres types (tensorflow, pytorch, knime, airflow…) : leur nom de
-        // classe, en minuscules, sans le suffixe. Aucun n'a d'image configurée → 501.
+        // The other types (tensorflow, pytorch, knime, airflow…): their class
+        // name, in lowercase, without the suffix. None has a configured image → 501.
         return options.getClass().getSimpleName().replace("Options", "").toLowerCase(Locale.ROOT);
     }
 }

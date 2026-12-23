@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""File locale : priorité, ordre, persistance après redémarrage, purge au PUBACK."""
+"""Local queue: priority, order, persistence after restart, purge on PUBACK."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ def kinds(rows):
     return [(r.kind, r.msg_id) for r in rows]
 
 
-def test_priorite_puis_ordre_d_arrivee(store):
+def test_priority_then_arrival_order(store):
     store.enqueue("log", "l1", b"", 0)
     store.enqueue("presence", "p1", b"", 0)
     store.enqueue("run", "r1", b"", 0)
@@ -26,7 +26,7 @@ def test_priorite_puis_ordre_d_arrivee(store):
     assert kinds(store.next_to_send(2)) == [("run", "r1"), ("ack", "a1")]
 
 
-def test_en_vol_non_renvoye_et_purge_au_puback(store):
+def test_in_flight_not_resent_and_purged_on_puback(store):
     a = store.enqueue("ack", "a1", b"x", 0)
     b = store.enqueue("ack", "a2", b"y", 0)
     store.mark_inflight(a)
@@ -36,13 +36,13 @@ def test_en_vol_non_renvoye_et_purge_au_puback(store):
     store.release_inflight(b)
 
 
-def test_une_seule_presence_en_attente(store):
+def test_only_one_pending_presence(store):
     store.enqueue("presence", "p1", b"", 0)
     store.enqueue("presence", "p2", b"", 0)
     assert kinds(store.outbox_all()) == [("presence", "p2")]
 
 
-def test_persistance_apres_redemarrage(tmp_path):
+def test_persistence_after_restart(tmp_path):
     path = tmp_path / "agent.db"
     s = Store(path)
     s.enqueue("log", "l1", b"L", 0)
@@ -53,7 +53,7 @@ def test_persistance_apres_redemarrage(tmp_path):
     s.generation_applied = 7
     s.close()
 
-    s = Store(path)  # redémarrage : ce qui était en vol repart, dans l'ordre
+    s = Store(path)  # restart: what was in flight is sent again, in order
     rows = s.next_to_send(10)
     assert kinds(rows) == [("run", "r1"), ("ack", "a1"), ("log", "l1")]
     assert [r.data for r in rows] == [b"R", b"A", b"L"]
@@ -61,12 +61,12 @@ def test_persistance_apres_redemarrage(tmp_path):
     s.close()
 
 
-def test_purge_des_vus_et_des_runs_termines(store):
-    store.mark_seen("vieux", "run", 0)
+def test_purge_of_seen_and_finished_runs(store):
+    store.mark_seen("old", "run", 0)
     store.mark_seen("recent", "run", 1000)
     store.insert_run("r1", source="run", mode="batch", spec={}, digest="d", now_ms=0)
     store.set_status("r1", "complete", 0)
     store.insert_run("r2", source="run", mode="batch", spec={}, digest="d", now_ms=0)
     store.purge(before_ms=500)
-    assert not store.seen("vieux") and store.seen("recent")
-    assert store.get_run("r1") is None and store.get_run("r2") is not None  # actif : gardé
+    assert not store.seen("old") and store.seen("recent")
+    assert store.get_run("r1") is None and store.get_run("r2") is not None  # active: kept

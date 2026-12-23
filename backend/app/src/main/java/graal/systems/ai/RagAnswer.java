@@ -12,8 +12,8 @@ package graal.systems.ai;
 import java.util.List;
 
 /**
- * Une réponse sourcée : le texte du modèle, les extraits numérotés qu'on lui a donnés ({@code [1]},
- * {@code [2]}…) et ceux qu'il cite réellement.
+ * A sourced answer: the model's text, the numbered excerpts it was given ({@code [1]},
+ * {@code [2]}…) and those it actually cites.
  */
 public record RagAnswer(String answer, String model, List<RagHit> sources, List<Integer> cited, int promptTokens,
                         int completionTokens) {

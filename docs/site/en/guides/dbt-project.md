@@ -14,7 +14,7 @@ their credentials outside the code, and find afterwards the result of each model
 - for a local try-out: `pip install dbt-core dbt-duckdb`.
 
 The platform's `dbt` image carries dbt-core and three adapters: **`postgres`**, **`trino`** and
-**`duckdb`**. Any other adapter answers `501 feature_disabled` (`dbt-adapter/<nom>`).
+**`duckdb`**. Any other adapter answers `501 feature_disabled` (`dbt-adapter/<name>`).
 
 ## 1. Start from a project that runs without a warehouse
 
@@ -133,7 +133,7 @@ run:
     "type": "git",
     "url": "https://git.example.com/data/analytique.git",
     "revision": "main",
-    "username": "graal-lecture",
+    "username": "graal-read",
     "password": "<read token>"
   },
   "project_dir": "transformations",
@@ -170,8 +170,8 @@ emitted by the run and joins the platform's lineage graph (the console's **Linea
 | Symptom                                               | Cause                                                                                      |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `400 INVALID_DEFINITION`: dbt command not allowed     | `deps`, `docs serve` or a typo in `command`                                                |
-| `aucun dbt_project.yml dans /workspace`               | The archive is not in `libraries`, or its content is in a subfolder that is too deep       |
-| `pas de profiles.yml dans …`                          | The profile is not next to the project: set `options.profile`                              |
+| `no dbt_project.yml in /workspace`               | The archive is not in `libraries`, or its content is in a subfolder that is too deep       |
+| `no profiles.yml in …`                          | The profile is not next to the project: set `options.profile`                              |
 | `Env var required but not provided: 'PG_PASSWORD'`    | The secret is not listed in `secrets`, or the identity is not allowed to read it           |
 | `501 feature_disabled` (`dbt-adapter/…`)              | Adapter missing from the image: `postgres`, `trino` and `duckdb` only                      |
 

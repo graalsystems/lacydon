@@ -28,21 +28,21 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Les operations du contrat REST, lues dans {@code merged.yaml} tel qu'il est embarque dans
- * {@code graal-api.jar} (le module {@code protocol} le met a la racine du classpath).
+ * The operations of the REST contract, read from {@code merged.yaml} as embedded in
+ * {@code graal-api.jar} (the {@code protocol} module puts it at the root of the classpath).
  *
- * <p>Le contrat ne declare aucun {@code servers} : toutes ses routes vivent sous
- * {@value #PREFIX}. Quelques chemins portent un discriminant de requete, heritage du legacy qui
- * servait deux operations sur le meme chemin selon un parametre :
- * {@code /tenants/{tenantId}?attribute=realm} (valeur imposee), {@code /secrets/{secretId}?data}
- * (parametre present), {@code /paymentmethods?favorite|random} (l'un OU l'autre).</p>
+ * <p>The contract declares no {@code servers}: all its routes live under
+ * {@value #PREFIX}. A few paths carry a query discriminant, inherited from the legacy code that
+ * served two operations on the same path depending on a parameter:
+ * {@code /tenants/{tenantId}?attribute=realm} (imposed value), {@code /secrets/{secretId}?data}
+ * (parameter present), {@code /paymentmethods?favorite|random} (one OR the other).</p>
  */
 public final class ContractOperations {
 
-    /** Le prefixe de toutes les routes du contrat. */
+    /** The prefix of all the contract routes. */
     public static final String PREFIX = "/api/v1";
 
-    /** La ressource lue : celle du module {@code protocol}, jamais une copie. */
+    /** The resource read: that of the {@code protocol} module, never a copy. */
     public static final String RESOURCE = "merged.yaml";
 
     private static final Set<String> METHODS = Set.of("get", "put", "post", "delete", "patch");
@@ -51,18 +51,18 @@ public final class ContractOperations {
     }
 
     /**
-     * Une operation du contrat. {@code query} est le discriminant apres {@code ?}, ou {@code null} ;
-     * {@code requiredQueryParameters}, les parametres de requete que le contrat declare obligatoires
-     * (certains routeurs les exigent dans leur predicat, comme {@code /verifications}).
+     * A contract operation. {@code query} is the discriminant after {@code ?}, or {@code null};
+     * {@code requiredQueryParameters}, the query parameters that the contract declares required
+     * (some routers require them in their predicate, like {@code /verifications}).
      */
     public record Operation(HttpMethod method, String path, String query, String operationId,
                             String requestContentType, List<String> requiredQueryParameters,
                             List<MediaType> responseContentTypes, List<MediaType> requestContentTypes) {
 
         /**
-         * Vrai si le corps envoyé ({@code Content-Type}) est l'un des types que le contrat déclare pour
-         * cette opération. Sans {@code Content-Type}, ou pour une opération sans corps, tout est admis :
-         * seul un type DÉCLARÉ et différent est une erreur de l'appelant (415), pas une fonction coupée.
+         * True if the body sent ({@code Content-Type}) is one of the types that the contract declares for
+         * this operation. Without a {@code Content-Type}, or for an operation without a body, anything is admitted:
+         * only a DECLARED and different type is a caller error (415), not a switched-off feature.
          */
         public boolean acceptsBody(java.util.Optional<MediaType> contentType) {
             if (contentType.isEmpty() || this.requestContentTypes.isEmpty()) {
@@ -72,8 +72,8 @@ public final class ContractOperations {
         }
 
         /**
-         * Vrai si l'en-tete {@code Accept} admet l'un des types de reponse 2xx du contrat. Sans
-         * {@code Accept} explicite, ou pour une operation sans corps de reponse, tout est admis.
+         * True if the {@code Accept} header admits one of the 2xx response types of the contract. Without an
+         * explicit {@code Accept}, or for an operation without a response body, anything is admitted.
          */
         public boolean accepts(List<MediaType> accept) {
             if (accept.isEmpty() || this.responseContentTypes.isEmpty()) {
@@ -82,20 +82,20 @@ public final class ContractOperations {
             return accept.stream().anyMatch(a -> this.responseContentTypes.stream().anyMatch(a::isCompatibleWith));
         }
 
-        /** Le chemin tel qu'il est servi : {@value #PREFIX} + le chemin du contrat, sans discriminant. */
+        /** The path as it is served: {@value #PREFIX} + the contract path, without discriminant. */
         public String route() {
             return PREFIX + this.path;
         }
 
-        /** Ce que le contrat ecrit, a l'identique : {@code GET /tenants/{tenantId}?attribute=realm}. */
+        /** What the contract writes, identically: {@code GET /tenants/{tenantId}?attribute=realm}. */
         public String signature() {
             return this.method.name() + " " + this.path + (this.query == null ? "" : "?" + this.query);
         }
 
         /**
-         * Le discriminant de requete comme predicat : {@code a=b} impose une valeur (casse
-         * ignoree, comme le fait la chaine de securite pour {@code attribute=realm}), {@code a}
-         * exige la presence du parametre, {@code a|b} l'un ou l'autre.
+         * The query discriminant as a predicate: {@code a=b} imposes a value (case
+         * ignored, as the security chain does for {@code attribute=realm}), {@code a}
+         * requires the presence of the parameter, {@code a|b} one or the other.
          */
         public RequestPredicate queryPredicate() {
             if (this.query == null) {
@@ -112,18 +112,18 @@ public final class ContractOperations {
         }
     }
 
-    /** Lu une fois par processus : voir {@link #load()}. */
+    /** Read once per process: see {@link #load()}. */
     private static volatile List<Operation> loaded;
 
     /**
-     * Les operations de {@code merged.yaml}, dans l'ordre du fichier.
+     * The operations of {@code merged.yaml}, in file order.
      *
-     * <p><strong>Lu une seule fois par processus</strong> (2026-11-03, chantier démarrage). Deux
-     * beans le demandent au démarrage ({@code AuditRoutes} et {@code ContractFallbackRouting}), et
-     * chaque lecture analyse les 46 000 lignes du contrat sur le fil {@code main} : 680 ms à froid
-     * puis 390 ms pour la seconde, mesurés sur 2 CPU (JDK 25.0.5). La liste est immuable
-     * ({@code List.copyOf} partout, enregistrements) et la ressource ne change pas pendant la vie du
-     * processus : la partager ne change rien pour les appelants.</p>
+     * <p><strong>Read only once per process</strong> (2026-11-03, startup workstream). Two
+     * beans ask for it at startup ({@code AuditRoutes} and {@code ContractFallbackRouting}), and
+     * each read parses the 46,000 lines of the contract on the {@code main} thread: 680 ms cold
+     * then 390 ms for the second one, measured on 2 CPUs (JDK 25.0.5). The list is immutable
+     * ({@code List.copyOf} everywhere, records) and the resource does not change during the life of the
+     * process: sharing it changes nothing for the callers.</p>
      */
     public static List<Operation> load() {
         List<Operation> operations = loaded;
@@ -142,7 +142,7 @@ public final class ContractOperations {
     private static List<Operation> read() {
         try (InputStream in = ContractOperations.class.getClassLoader().getResourceAsStream(RESOURCE)) {
             if (in == null) {
-                throw new IllegalStateException(RESOURCE + " absent du classpath : le module protocol n'est pas embarque");
+                throw new IllegalStateException(RESOURCE + " missing from the classpath: the protocol module is not bundled");
             }
             LoaderOptions options = new LoaderOptions();
             options.setCodePointLimit(16 * 1024 * 1024);
@@ -188,7 +188,7 @@ public final class ContractOperations {
         return List.copyOf(names);
     }
 
-    /** Les types des reponses 2xx ; ceux des erreurs ne disent pas ce que l'operation sert. */
+    /** The types of 2xx responses; those of errors do not say what the operation serves. */
     private static List<MediaType> responseContentTypes(Map<String, Object> operation) {
         Set<MediaType> types = new LinkedHashSet<>();
         if (operation.get("responses") instanceof Map<?, ?> responses) {
@@ -202,7 +202,7 @@ public final class ContractOperations {
         return List.copyOf(types);
     }
 
-    /** Tous les types de corps que le contrat déclare pour l'opération ; vide sans corps. */
+    /** All the body types that the contract declares for the operation; empty without a body. */
     private static List<MediaType> requestContentTypes(Map<String, Object> operation) {
         Set<MediaType> types = new LinkedHashSet<>();
         if (operation.get("requestBody") instanceof Map<?, ?> requestBody && requestBody.get("content") instanceof Map<?, ?> content) {

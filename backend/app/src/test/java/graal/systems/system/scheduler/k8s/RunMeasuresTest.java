@@ -20,7 +20,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** ADR 0111 : la ligne {@code GRAAL_RUN_METRICS} et ses bornes. Un point invalide est ignoré, jamais une erreur. */
+/** ADR 0111: the {@code GRAAL_RUN_METRICS} line and its bounds. An invalid point is ignored, never an error. */
 class RunMeasuresTest {
 
     private static RunMeasures.Declared declared(String journal) {
@@ -28,10 +28,10 @@ class RunMeasuresTest {
     }
 
     @Test
-    @DisplayName("une ligne valide : nom, valeur, unité et dimensions (rangées dans l'ordre canonique)")
+    @DisplayName("a valid line: name, value, unit and dimensions (stored in canonical order)")
     void valid() {
-        RunMeasures.Declared d = declared("INFO début\nGRAAL_RUN_METRICS {\"metrics\":[{\"name\":\"dbt.nodes\",\"value\":12,"
-                + "\"unit\":\"count\",\"dimensions\":{\"status\":\"success\",\"command\":\"run\"}}]}\nINFO fin");
+        RunMeasures.Declared d = declared("INFO start\nGRAAL_RUN_METRICS {\"metrics\":[{\"name\":\"dbt.nodes\",\"value\":12,"
+                + "\"unit\":\"count\",\"dimensions\":{\"status\":\"success\",\"command\":\"run\"}}]}\nINFO end");
         assertThat(d.ignored()).isZero();
         assertThat(d.points()).hasSize(1);
         RunMeasure p = d.points().get(0);
@@ -42,15 +42,15 @@ class RunMeasuresTest {
     }
 
     @Test
-    @DisplayName("points invalides ignorés et comptés : nom, unité, valeur, dimensions hors bornes")
+    @DisplayName("invalid points ignored and counted: name, unit, value, dimensions out of bounds")
     void invalidPoints() {
         RunMeasures.Declared d = declared("GRAAL_RUN_METRICS {\"metrics\":["
                 + "{\"name\":\"Majuscule\",\"value\":1,\"unit\":\"count\"},"
                 + "{\"name\":\"ok.un\",\"value\":1,\"unit\":\"furlongs\"},"
-                + "{\"name\":\"ok.deux\",\"value\":\"beaucoup\",\"unit\":\"count\"},"
-                + "{\"name\":\"ok.trois\",\"value\":1,\"unit\":\"count\",\"dimensions\":{\"a\":\"1\",\"b\":\"2\",\"c\":\"3\",\"d\":\"4\",\"e\":\"5\"}},"
-                + "{\"name\":\"ok.quatre\",\"value\":1,\"unit\":\"count\",\"dimensions\":{\"Clé\":\"x\"}},"
-                + "{\"name\":\"ok.cinq\",\"value\":1,\"unit\":\"count\",\"dimensions\":{\"k\":\"" + "x".repeat(65) + "\"}},"
+                + "{\"name\":\"ok.two\",\"value\":\"many\",\"unit\":\"count\"},"
+                + "{\"name\":\"ok.three\",\"value\":1,\"unit\":\"count\",\"dimensions\":{\"a\":\"1\",\"b\":\"2\",\"c\":\"3\",\"d\":\"4\",\"e\":\"5\"}},"
+                + "{\"name\":\"ok.four\",\"value\":1,\"unit\":\"count\",\"dimensions\":{\"Clé\":\"x\"}},"
+                + "{\"name\":\"ok.five\",\"value\":1,\"unit\":\"count\",\"dimensions\":{\"k\":\"" + "x".repeat(65) + "\"}},"
                 + "42,"
                 + "{\"name\":\"bon\",\"value\":2.5,\"unit\":\"seconds\",\"dimensions\":{\"k\":\"" + "x".repeat(64) + "\"}}]}");
         assertThat(d.ignored()).isEqualTo(7);
@@ -58,7 +58,7 @@ class RunMeasuresTest {
     }
 
     @Test
-    @DisplayName("200 points distincts au plus ; le dernier point de même nom et mêmes dimensions l'emporte")
+    @DisplayName("200 distinct points at most; the last point with the same name and same dimensions wins")
     void bounds() {
         List<String> points = new ArrayList<>();
         for (int i = 0; i < RunMeasures.MAX_POINTS + 25; i++) {
@@ -75,18 +75,18 @@ class RunMeasuresTest {
     }
 
     @Test
-    @DisplayName("une ligne de plus de 64 Kio, un JSON cassé ou un tableau nu comptent pour une ligne ignorée")
+    @DisplayName("a line over 64 KiB, broken JSON or a bare array count as one ignored line")
     void invalidLines() {
         String big = "GRAAL_RUN_METRICS {\"metrics\":[{\"name\":\"a\",\"value\":1,\"unit\":\"count\"}],\"pad\":\""
                 + "x".repeat(RunMeasures.MAX_LINE_BYTES) + "\"}";
-        RunMeasures.Declared d = declared(big + "\nGRAAL_RUN_METRICS pas du json\nGRAAL_RUN_METRICS [1]");
+        RunMeasures.Declared d = declared(big + "\nGRAAL_RUN_METRICS not json\nGRAAL_RUN_METRICS [1]");
         assertThat(d.points()).isEmpty();
         assertThat(d.ignored()).isEqualTo(3);
-        assertThat(RunArtifacts.parse("INFO rien").get(RunMeasures.ARTIFACT)).isNull();
+        assertThat(RunArtifacts.parse("INFO nothing").get(RunMeasures.ARTIFACT)).isNull();
     }
 
     @Test
-    @DisplayName("NaN et l'infini ne sont pas des mesures ; une dimension numérique ou booléenne est rendue en texte")
+    @DisplayName("NaN and infinity are not measurements; a numeric or boolean dimension is rendered as text")
     void nonFiniteAndScalars() {
         Map<String, Object> raw = Map.of("name", "a", "value", Double.NaN, "unit", "count");
         assertThat(RunMeasures.point(raw)).isNull();

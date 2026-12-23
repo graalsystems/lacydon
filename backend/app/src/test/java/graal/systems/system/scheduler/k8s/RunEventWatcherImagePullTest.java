@@ -50,9 +50,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Lot L1 (ADR 0083) : {@code <clé>-pull} est créé APRÈS le Job. Un {@code ErrImagePull} /
- * {@code ImagePullBackOff} du tout début est transitoire (Kubernetes relance le pull) : le run n'échoue
- * qu'une fois la borne passée.
+ * Lot L1 (ADR 0083): {@code <key>-pull} is created AFTER the Job. An {@code ErrImagePull} /
+ * {@code ImagePullBackOff} at the very start is transient (Kubernetes retries the pull): the run only fails
+ * once the bound has passed.
  */
 class RunEventWatcherImagePullTest {
 
@@ -124,7 +124,7 @@ class RunEventWatcherImagePullTest {
     }
 
     @Test
-    @DisplayName("detection : ErrImagePull et ImagePullBackOff sont des echecs de pull, pas un conteneur qui attend autre chose")
+    @DisplayName("detection: ErrImagePull and ImagePullBackOff are pull failures, not a container waiting for something else")
     void detectsPullFailures() {
         assertThat(RunEventWatcher.isPullFailure(pod("ErrImagePull", CREATED))).isTrue();
         assertThat(RunEventWatcher.isPullFailure(pod("ImagePullBackOff", CREATED))).isTrue();
@@ -133,7 +133,7 @@ class RunEventWatcherImagePullTest {
     }
 
     @Test
-    @DisplayName("borne : transitoire avant 120 s, definitif a partir de 120 s")
+    @DisplayName("bound: transient before 120 s, permanent from 120 s")
     void graceIsBounded() {
         Pod pod = pod("ErrImagePull", CREATED);
         assertThat(RunEventWatcher.pullGraceElapsed(pod, CREATED.plusSeconds(5), Duration.ofSeconds(120))).isFalse();
@@ -142,7 +142,7 @@ class RunEventWatcherImagePullTest {
     }
 
     @Test
-    @DisplayName("ErrImagePull juste apres la creation du pod : aucun evenement d'echec, le Job n'est pas supprime")
+    @DisplayName("ErrImagePull just after pod creation: no failure event, the Job is not deleted")
     void transientPullFailureDoesNotFailTheRun() {
         servePod(pod("ErrImagePull", CREATED));
 
@@ -150,11 +150,11 @@ class RunEventWatcherImagePullTest {
         this.watcher.onEvent(this.client, event("BackOff", CREATED.plusSeconds(20)));
 
         verify(this.events, never()).createEventForObjectTypeAndId(any(), any());
-        assertThat(this.server.getRequestCount()).as("seulement les lectures du pod").isEqualTo(2);
+        assertThat(this.server.getRequestCount()).as("only the pod reads").isEqualTo(2);
     }
 
     @Test
-    @DisplayName("ImagePullBackOff apres la borne : le run echoue (failed) et le Job du driver est supprime")
+    @DisplayName("ImagePullBackOff after the bound: the run fails (failed) and the driver's Job is deleted")
     void persistentPullFailureFailsTheRun() throws Exception {
         servePod(pod("ImagePullBackOff", CREATED));
         this.server.expect().delete().withPath("/apis/batch/v1/namespaces/" + NAMESPACE + "/jobs/" + Utils.sig40(JOB, RUN) + "-job")

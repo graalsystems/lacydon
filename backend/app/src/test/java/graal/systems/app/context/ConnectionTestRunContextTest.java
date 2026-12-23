@@ -24,9 +24,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0071, addendum du 2026-11-04, dans le VRAI contexte : le gestionnaire du test des connexions par un run est
- * câblé (coupé par défaut : appel direct, comme sur k3d et sur site), et le job {@code system} du test ne se lance pas
- * par {@code POST /jobs/{id}/runs} — seul le gestionnaire pose le marqueur du contexte Reactor.
+ * ADR 0071, addendum of 2026-11-04, in the REAL context: the manager of the connection test by a run is
+ * wired (disabled by default: direct call, as on k3d and on premises), and the test's {@code system} job
+ * cannot be started by {@code POST /jobs/{id}/runs} — only the manager sets the Reactor context marker.
  */
 class ConnectionTestRunContextTest extends FullContextTest {
 
@@ -38,7 +38,7 @@ class ConnectionTestRunContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("câblage : le port existe, coupé par défaut, et DataConnectionManager le reçoit")
+    @DisplayName("wiring: the port exists, disabled by default, and DataConnectionManager receives it")
     void wired() {
         ConnectionTestRunInputPort port = this.context.getBean(ConnectionTestRunInputPort.class);
         assertThat(port.enabled()).isFalse();
@@ -46,7 +46,7 @@ class ConnectionTestRunContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("POST /jobs/{id}/runs sur le job system du test : 400 JOB_INVALID, aucun run écrit")
+    @DisplayName("POST /jobs/{id}/runs on the test's system job: 400 JOB_INVALID, no run written")
     void theTestJobCannotBeLaunchedByHand() {
         String id = "c7-conn-test-" + UUID.randomUUID();
         FullContext.sql("insert into s_system.job(id, identity_id, scope, tenant_id, project_id, created, description, max_retries, metadata, labels, "

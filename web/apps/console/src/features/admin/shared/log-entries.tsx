@@ -6,8 +6,8 @@ import { classifyError, errorDetail, LogViewer, ResourceState } from '@/componen
 import { toLogLines, type ContractLogEntry } from './log-lines';
 
 /**
- * Onglet « Journal » d'une ressource du lot L5 (espace de travail, endpoint, construction de
- * runtime) : même `LogViewer` que le détail d'un run, états du pattern (chargement, vide, 501).
+ * "Log" tab of a lot L5 resource (workspace, endpoint, runtime
+ * build): same `LogViewer` as the detail of a run, pattern states (loading, empty, 501).
  */
 export function LogEntriesTab<TKey extends QueryKey>({
   query,

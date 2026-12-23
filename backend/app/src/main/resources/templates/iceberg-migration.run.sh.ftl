@@ -6,17 +6,17 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Conversion Hive → Iceberg (ADR 0105, lot H4) : le script FIXE de la plateforme (iceberg.migration.py.ftl) lancé par
-     spark-submit en mode LOCAL dans l'image `spark`. Le catalogue de session lit le métastore du CLIENT (configuration
-     de la connexion `hive-metastore`, HiveMetastoreConnections ; Kerberos : ticket de l'init-container kinit) ; la cible
-     est le catalogue Iceberg `graal` du locataire (catalog.spark.sh.ftl, jeton du run ; sans lui, rien n'est converti :
-     pas de catalogue éphémère). Le plan est un argument JSON (un mot inerte, `shq`), revalidé par le script. -->
+<#-- Hive → Iceberg conversion (ADR 0105, lot H4): the platform's FIXED script (iceberg.migration.py.ftl) started by
+     spark-submit in LOCAL mode in the `spark` image. The session catalog reads the CUSTOMER's metastore (configuration
+     of the `hive-metastore` connection, HiveMetastoreConnections; Kerberos: ticket from the kinit init container); the
+     target is the tenant's `graal` Iceberg catalog (catalog.spark.sh.ftl, run token; without it, nothing is converted:
+     no ephemeral catalog). The plan is a JSON argument (an inert word, `shq`), revalidated by the script. -->
 <#assign jr = jvmRuntime>
 <#assign im = icebergMigration>
 #!/bin/bash
 <#include "debug.sh.ftl">
 <#include "jvm.prelude.sh.ftl">
-<#-- ADR 0114, K1 (2026-11-23) : le client Hadoop kerbérisé du run (core-site.xml, principal du namenode). -->
+<#-- ADR 0114, K1 (2026-11-23): the run's kerberized Hadoop client (core-site.xml, namenode principal). -->
 <#include "kerberos.hadoop.sh.ftl">
 mkdir -p /tmp/spark-local /tmp/spark-ivy /tmp/spark-warehouse /tmp/graal-iceberg-migration
 cat > /tmp/graal-iceberg-migration/iceberg_migration.py <<'GRAAL_ICEBERG_MIGRATION'

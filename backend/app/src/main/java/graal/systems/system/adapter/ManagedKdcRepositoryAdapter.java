@@ -44,9 +44,10 @@ public interface ManagedKdcRepositoryAdapter {
     Mono<ManagedKdcPrincipal> createPrincipal(ManagedKdcPrincipal principal);
 
     /**
-     * A user principal is REVOKED by the administrator ({@code retired}, reason {@code admin}: out of the KDC, never revived
-     * by its user nor by the synchronisation of DK1) — ALREADY revoked by the directory too (revue de DK1, 2026-12-06), its
-     * reason becoming {@code admin}; {@code deleted} stays. Its KKDCP routing key is renewed. Any other kind is deleted.
+     * A user principal is REVOKED by the administrator ({@code retired}, reason {@code admin}: out of the KDC,
+     * never revived by its user nor by the synchronisation of DK1) — ALREADY revoked by the directory too
+     * (review of DK1, 2026-12-06), its reason becoming {@code admin}; {@code deleted} stays. Its KKDCP routing
+     * key is renewed. Any other kind is deleted.
      */
     Mono<Void> deletePrincipal(String tenantId, String kdcId, String principalId);
 
@@ -114,7 +115,7 @@ public interface ManagedKdcRepositoryAdapter {
      */
     Mono<ManagedKdcPrincipal> restoreUserPrincipal(String tenantId, String kdcId, String principalId, int max);
 
-    // --- lot DK1 (ADR 0125) : les principaux d'utilisateur créés d'avance -----------------------------------------------
+    // --- lot DK1 (ADR 0125): user principals created in advance -------------------------------------------------------
 
     /**
      * REVOKES an ACTIVE user principal with {@code reason} ({@code ManagedKdcPrincipal.REVOKED_*}) and renews its KKDCP
@@ -133,7 +134,7 @@ public interface ManagedKdcRepositoryAdapter {
     Mono<Void> replaceUserIssues(String tenantId, String kdcId, java.util.List<graal.systems.system.ManagedKdcUserIssue> issues,
                                  java.time.Instant syncedAt);
 
-    // --- revue de DK1 (2026-12-06) ------------------------------------------------------------------------------------
+    // --- review of DK1 (2026-12-06) -----------------------------------------------------------------------------------
 
     /** The principal of that id, retired user principals INCLUDED (the administrator's DELETE of a revoked one). */
     Mono<ManagedKdcPrincipal> findPrincipalIncludingRetired(String tenantId, String kdcId, String principalId);
@@ -143,7 +144,7 @@ public interface ManagedKdcRepositoryAdapter {
 
     /**
      * True when a run or service principal of the KDC has {@code name} as its first component, case aside
-     * ({@code hdfs/nn@REALM}, {@code run/<projet>@REALM}): the DEFAULT rule of {@code auth_to_local} maps both to the same
+     * ({@code hdfs/nn@REALM}, {@code run/<project>@REALM}): the DEFAULT rule of {@code auth_to_local} maps both to the same
      * local user, so a person never gets that name.
      */
     Mono<Boolean> nameShadowsAServicePrincipal(String tenantId, String kdcId, String name);
@@ -164,7 +165,7 @@ public interface ManagedKdcRepositoryAdapter {
      */
     Mono<Void> clearPrincipalsPending(String tenantId, String kdcId, java.time.Instant upTo);
 
-    // --- lot KG3 : les confiances inter-realms (s_system.kerberos_trust) -----------------------------------------------
+    // --- lot KG3: inter-realm trusts (s_system.kerberos_trust) ----------------------------------------
 
     /** The cap of trusts is reached: nothing was written. */
     final class TrustLimitReached extends RuntimeException {
@@ -192,16 +193,16 @@ public interface ManagedKdcRepositoryAdapter {
     /** RETIRES an active trust (kept for its kvno); false when there is none of that id. */
     Mono<Boolean> retireTrust(String tenantId, String kdcId, String trustId, java.time.Instant retired);
 
-    /** Puts back a trust retired by a refused patch (revue KG3 n° 1: a revocation that failed must stay visible). */
+    /** Puts back a trust retired by a refused patch (KG3 review, no. 1: a revocation that failed must stay visible). */
     Mono<Void> unretireTrust(String tenantId, String kdcId, String trustId);
 
-    /** Puts back the keys of a trust after a refused patch of its rotation (revue KG3 n° 6). */
+    /** Puts back the keys of a trust after a refused patch of its rotation (KG3 review, no. 6). */
     Mono<Void> setTrustKeys(String tenantId, String kdcId, String trustId, int kvno, Integer previousKvno);
 
     /**
      * Runs {@code work} — read the KDC and its lists, render, patch its Deployment — under a lock of THIS KDC held until it
      * ends (advisory, transaction-scoped, every replica): two patches never cross, so the last one always carries the last
-     * committed state (revue KG3 n° 2 : a JSON merge patch is last-writer-wins; without it, a patch begun before the
+     * committed state (KG3 review, no. 2: a JSON merge patch is last-writer-wins; without it, a patch begun before the
      * retirement of a trust could put the trust back in the pod).
      */
     <T> Mono<T> underKdcLock(String kdcId, Mono<T> work);

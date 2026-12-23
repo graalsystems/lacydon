@@ -6,7 +6,7 @@ import { InstanceTypeDetailPage } from '@/features/admin/instance-types/instance
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Détail d'un type d'instance. L'onglet actif vit dans l'URL (`?tab=`). */
+/** Detail of an instance type. The active tab lives in the URL (`?tab=`). */
 export const Route = createFileRoute('/$tenant/resources/instance-types/$instanceTypeId')({
   validateSearch: (search: Record<string, unknown>): { tab: InstanceTypeTab } => ({
     tab: INSTANCE_TYPE_TABS.parse(search['tab']),

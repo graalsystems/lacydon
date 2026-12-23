@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Exports Polars et DuckDB (2026-10-27) : générés, EXÉCUTÉS, et comparés à Pandas.
+"""Polars and DuckDB exports (2026-10-27): generated, EXECUTED, and compared with Pandas.
 
-La référence de sens est Pandas : pour chaque DAG, l'archive Pandas et l'archive de l'export
-passent par la vraie route (`POST /tasks/actions`, action `code`), chacune est extraite et
-lancée (`python src/code.py` ; DuckDB : le lanceur exécute `src/pipeline.sql`) sur le même
-petit CSV, et les deux sorties doivent porter les MÊMES lignes (ordre indifférent).
+The semantic reference is Pandas: for each DAG, the Pandas archive and the export archive
+go through the real route (`POST /tasks/actions`, action `code`), each is extracted and
+run (`python src/code.py`; DuckDB: the launcher executes `src/pipeline.sql`) on the same
+small CSV, and both outputs must carry the SAME rows (order irrelevant).
 
-Couvre les tâches historiques (filtres de chaque opérateur, jointures des quatre types avec
-clés de même nom ou non et colonnes en double, agrégation, tri, renommage, suppression,
-dédoublonnage, affichage) ; les tâches de préparation le sont par `test_prep_execution.py`
-(mêmes cas, lignes attendues écrites à la main). Puis : contenu des archives, S3 sans clé
-littérale, et refus NOMMÉS de ce que ces exports ne savent pas traduire.
+Covers the historical tasks (filters with each operator, joins of the four types with
+same-named keys or not and duplicate columns, aggregation, sort, rename, drop,
+deduplication, display); the preparation tasks are covered by `test_prep_execution.py`
+(same cases, expected rows written by hand). Then: contents of the archives, S3 without a
+literal key, and EXPLICIT refusals of what these exports cannot translate.
 """
 
 import importlib.util
@@ -36,7 +36,7 @@ from tests.unit.dag.codegen_checks import (
 EXPORTS = prep_cases.EXPORTS
 pytestmark = pytest.mark.skipif(
     not all(importlib.util.find_spec(name) for name in EXPORTS),
-    reason="polars et duckdb : groupe dev (uv sync)",
+    reason="polars and duckdb: dev group (uv sync)",
 )
 
 
@@ -54,7 +54,7 @@ def post(client, dag: dict, language: str, action: str = "code"):
 
 
 def run(client, tmp_path: Path, tasks, language: str, extra_reads=()):
-    """Lance le DAG `lecture → tasks → écriture` ; rend (en-tête, lignes)."""
+    """Runs the DAG `read → tasks → write`; returns (header, rows)."""
     folder = tmp_path / language
     folder.mkdir()
     source = prep_cases.write_input(folder)
@@ -63,13 +63,13 @@ def run(client, tmp_path: Path, tasks, language: str, extra_reads=()):
         "id": "export",
         "tasks": reads
         + tasks
-        + [prep_cases.write("out", tasks[-1]["id"], str(folder / "sortie"))],
+        + [prep_cases.write("out", tasks[-1]["id"], str(folder / "output"))],
     }
     response = post(client, body, language)
     assert response.status_code == 200, response.text[:500]
     completed = run_archive(response.content, folder)
     assert completed.returncode == 0, completed.stderr[-3000:]
-    return prep_cases.read_output(folder / "sortie")
+    return prep_cases.read_output(folder / "output")
 
 
 def step(task_id, task_type, dependency, params):
@@ -80,47 +80,47 @@ def filter_step(condition):
     return [step("t", "filter", "src", condition)]
 
 
-# Les tâches historiques, comparées à Pandas. Bornes ENTIÈRES : Pandas compare un décimal
-# saisi (« 1.5 ») comme un texte et échoue (`py_value`, legacy) ; Polars et DuckDB typent le
-# littéral selon la colonne. Les filtres portent des valeurs à apostrophe
-# et des nulls (« qte » de Rennes, poire).
+# The historical tasks, compared with Pandas. INTEGER bounds: Pandas compares a typed-in
+# decimal ("1.5") as a text and fails (`py_value`, legacy); Polars and DuckDB type the
+# literal according to the column. The filters carry values with an apostrophe
+# and nulls ("qty" of Rennes, pear).
 CLASSIC = {
-    "filtre-egal": filter_step(
+    "filter-egal": filter_step(
         {"type": "equal", "left": "region", "right": prep_cases.PACA}
     ),
-    "filtre-different": filter_step(
-        {"type": "not_equal", "left": "ville", "right": "Nice"}
+    "filter-different": filter_step(
+        {"type": "not_equal", "left": "city", "right": "Nice"}
     ),
-    "filtre-superieur": filter_step({"type": "greater", "left": "qte", "right": "2"}),
-    "filtre-superieur-egal": filter_step(
-        {"type": "greater_or_equal", "left": "prix", "right": "2"}
+    "filter-superieur": filter_step({"type": "greater", "left": "qty", "right": "2"}),
+    "filter-superieur-egal": filter_step(
+        {"type": "greater_or_equal", "left": "price", "right": "2"}
     ),
-    "filtre-inferieur": filter_step({"type": "less", "left": "prix", "right": "2"}),
-    "filtre-inferieur-egal": filter_step(
-        {"type": "less_or_equal", "left": "qte", "right": "3"}
+    "filter-inferieur": filter_step({"type": "less", "left": "price", "right": "2"}),
+    "filter-inferieur-egal": filter_step(
+        {"type": "less_or_equal", "left": "qty", "right": "3"}
     ),
-    "filtre-entre": filter_step(
-        {"type": "between", "left": "prix", "right": ["1", "2"]}
+    "filter-between": filter_step(
+        {"type": "between", "left": "price", "right": ["1", "2"]}
     ),
-    "filtre-dans": filter_step(
-        {"type": "in", "left": "ville", "right": ["Nice", "Rennes"]}
+    "filter-in": filter_step(
+        {"type": "in", "left": "city", "right": ["Nice", "Rennes"]}
     ),
-    "filtre-non-nul": filter_step({"type": "not_null", "left": "qte"}),
-    # Sur une colonne SANS null : `str.contains` de Pandas rend NaN pour un null et le
-    # masque échoue (legacy).
-    "filtre-motif": filter_step({"type": "like", "left": "ville", "right": "^R"}),
-    "filtre-et-ou": filter_step(
+    "filter-non-nul": filter_step({"type": "not_null", "left": "qty"}),
+    # On a column WITHOUT null: Pandas `str.contains` returns NaN for a null and the
+    # mask fails (legacy).
+    "filter-reason": filter_step({"type": "like", "left": "city", "right": "^R"}),
+    "filter-and-or": filter_step(
         {
             "type": "and",
             "conditions": [
                 {
                     "type": "or",
                     "conditions": [
-                        {"type": "equal", "left": "produit", "right": "pomme"},
-                        {"type": "greater", "left": "prix", "right": "2"},
+                        {"type": "equal", "left": "product", "right": "apple"},
+                        {"type": "greater", "left": "price", "right": "2"},
                     ],
                 },
-                {"type": "not_null", "left": "qte"},
+                {"type": "not_null", "left": "qty"},
             ],
         }
     ),
@@ -132,17 +132,17 @@ CLASSIC = {
             {
                 "columns": [
                     {"name": "region", "direction": "asc"},
-                    {"name": "prix", "direction": "desc"},
+                    {"name": "price", "direction": "desc"},
                 ]
             },
         )
     ],
-    "renommage": [
-        step("t", "rename", "src", {"old_name": "ville", "new_name": "commune"})
+    "rename": [
+        step("t", "rename", "src", {"old_name": "city", "new_name": "commune"})
     ],
     "suppression": [step("t", "drop", "src", {"columns": ["tags", "ref"]})],
     "dedoublonnage": [
-        step("t0", "select", "src", {"columns": ["region", "produit"]}),
+        step("t0", "select", "src", {"columns": ["region", "product"]}),
         step("t", "distinct", "t0", {}),
     ],
     "agregation": [
@@ -151,40 +151,40 @@ CLASSIC = {
             "aggregation",
             "src",
             {
-                "group_columns": ["region", "produit"],
+                "group_columns": ["region", "product"],
                 "aggregations": [
-                    {"type": "sum", "columns": ["qte"]},
-                    {"type": "mean", "columns": ["prix"]},
-                    {"type": "min", "columns": ["prix"]},
-                    {"type": "max", "columns": ["mois"]},
-                    {"type": "count", "columns": ["qte"]},
+                    {"type": "sum", "columns": ["qty"]},
+                    {"type": "mean", "columns": ["price"]},
+                    {"type": "min", "columns": ["price"]},
+                    {"type": "max", "columns": ["period"]},
+                    {"type": "count", "columns": ["qty"]},
                 ],
             },
         )
     ],
-    "affichage": [
+    "display": [
         step("p", "print", "src", {"number_of_lines": 2}),
-        step("t", "select", "src", {"columns": ["ville"]}),
+        step("t", "select", "src", {"columns": ["city"]}),
     ],
 }
 
 
 def join_case(how: str, right_key: str):
-    """Jointure de `src` avec un résumé par ville (renommé si `right_key` diffère) : clé de
-    même nom ou non, et une colonne en double (« produit ») suffixée `_x`/`_y`."""
+    """Join of `src` with a per-city summary (renamed if `right_key` differs): key with the
+    same name or not, and a duplicate column ("product") suffixed `_x`/`_y`."""
     summary = [
         step(
             "s1",
             "filter",
             "src2",
-            {"type": "equal", "left": "produit", "right": "pomme"},
+            {"type": "equal", "left": "product", "right": "apple"},
         ),
-        step("s2", "select", "s1", {"columns": ["ville", "produit", "prix"]}),
-        step("s3", "rename", "s2", {"old_name": "prix", "new_name": "prix_pomme"}),
+        step("s2", "select", "s1", {"columns": ["city", "product", "price"]}),
+        step("s3", "rename", "s2", {"old_name": "price", "new_name": "price_apple"}),
     ]
-    if right_key != "ville":
+    if right_key != "city":
         summary.append(
-            step("s4", "rename", "s3", {"old_name": "ville", "new_name": right_key})
+            step("s4", "rename", "s3", {"old_name": "city", "new_name": right_key})
         )
     right = summary[-1]["id"]
     left = [
@@ -192,7 +192,7 @@ def join_case(how: str, right_key: str):
             "l1",
             "filter",
             "src",
-            {"type": "not_equal", "left": "ville", "right": "Toulon"},
+            {"type": "not_equal", "left": "city", "right": "Toulon"},
         )
     ]
     return (
@@ -205,7 +205,7 @@ def join_case(how: str, right_key: str):
                 "dependency": ["l1", right],
                 "params": {
                     "join_type": how,
-                    "columns": [{"left": "ville", "right": right_key}],
+                    "columns": [{"left": "city", "right": right_key}],
                 },
             }
         ]
@@ -213,8 +213,8 @@ def join_case(how: str, right_key: str):
 
 
 for how in ("inner", "left", "right", "outer"):
-    CLASSIC[f"jointure-{how}"] = join_case(how, "ville")
-    CLASSIC[f"jointure-{how}-noms-differents"] = join_case(how, "commune")
+    CLASSIC[f"join-{how}"] = join_case(how, "city")
+    CLASSIC[f"join-{how}-names-differents"] = join_case(how, "commune")
 
 PARAMS = [
     pytest.param(name, language, id=f"{name}-{language}")
@@ -233,7 +233,7 @@ def test_export_matches_pandas(client, tmp_path, name, language):
     assert sorted(rows, key=prep_cases.sort_key) == sorted(
         reference[1], key=prep_cases.sort_key
     )
-    assert rows, "le cas doit rendre au moins une ligne"
+    assert rows, "the case must return at least one row"
 
 
 PREP = [
@@ -247,8 +247,8 @@ PREP = [
 
 @pytest.mark.parametrize("name, language", PREP)
 def test_preparation_matches_pandas(client, tmp_path, name, language):
-    """Les cas de préparation, comparés à la SORTIE Pandas (et non seulement aux lignes
-    écrites à la main de `prep_cases`)."""
+    """The preparation cases, compared with the Pandas OUTPUT (and not only with the rows
+    written by hand in `prep_cases`)."""
     case = prep_cases.CASES[name]
     tasks = case.tasks("src")
     reference = run(client, tmp_path, tasks, "pandas", case.extra_reads)
@@ -263,7 +263,7 @@ def test_preparation_matches_pandas(client, tmp_path, name, language):
 
 
 def archive(client, language, dag=None):
-    body = dag or prep_cases.CASES["select"].dag("/data/entree", "/data/sortie")
+    body = dag or prep_cases.CASES["select"].dag("/data/input", "/data/output")
     response = post(client, body, language)
     assert response.status_code == 200, response.text[:300]
     return unzip(response.content)
@@ -286,23 +286,23 @@ def test_duckdb_archive(client):
     ]
     assert files["requirements.txt"].splitlines() == ["duckdb>=1.1,<2"]
     sql = files[SQL_FILE]
-    assert sql.startswith("-- Pipeline généré par graal")
-    # Une instruction par tâche, chacune une vue (ou un COPY pour l'écriture).
+    assert sql.startswith("-- Pipeline generated by graal")
+    # One statement per task, each a view (or a COPY for the write).
     assert sql.count("CREATE OR REPLACE TEMP VIEW") == 2
-    assert "COPY (SELECT * FROM \"df_t\") TO '/data/sortie.csv'" in sql
+    assert "COPY (SELECT * FROM \"df_t\") TO '/data/output.csv'" in sql
     assert "USES_S3 = False" in files[RUNNER_FILE]
     sql_tokens(sql)
 
 
 def test_duckdb_sql_runs_without_the_runner(client, tmp_path):
-    """Le script se rejoue sans le lanceur (fichiers locaux) : la CLI `duckdb` suffit."""
+    """The script can be replayed without the launcher (local files): the `duckdb` CLI is enough."""
     import duckdb
 
     source = prep_cases.write_input(tmp_path)
-    body = prep_cases.CASES["pivot"].dag(str(source), str(tmp_path / "sortie"))
+    body = prep_cases.CASES["pivot"].dag(str(source), str(tmp_path / "output"))
     sql = unzip(post(client, body, "duckdb").content)[SQL_FILE]
     duckdb.connect().execute(sql)
-    header, rows = prep_cases.read_output(tmp_path / "sortie")
+    header, rows = prep_cases.read_output(tmp_path / "output")
     prep_cases.assert_result(prep_cases.CASES["pivot"], header, rows)
 
 
@@ -320,7 +320,7 @@ S3 = {
 
 
 def s3_dag():
-    dag = prep_cases.CASES["select"].dag("brut/entree", "propre/sortie")
+    dag = prep_cases.CASES["select"].dag("raw/input", "clean/output")
     dag["tasks"][0]["params"]["connector"] = S3
     dag["tasks"][-1]["params"]["connector"] = S3
     return dag
@@ -328,7 +328,7 @@ def s3_dag():
 
 def test_polars_s3_reads_credentials_from_the_environment(client):
     code = archive(client, "polars", s3_dag())["src/code.py"]
-    assert "pl.scan_csv('s3://ventes/brut/entree.csv'" in code
+    assert "pl.scan_csv('s3://ventes/raw/input.csv'" in code
     assert "os.environ['AWS_ACCESS_KEY_ID']" in code
     assert "os.environ['AWS_SESSION_TOKEN']" in code
     assert "os.environ['AWS_ENDPOINT_URL']" in code
@@ -338,7 +338,7 @@ def test_polars_s3_reads_credentials_from_the_environment(client):
 
 def test_duckdb_s3_secret_is_built_at_run_time(client):
     files = archive(client, "duckdb", s3_dag())
-    assert "read_csv('s3://ventes/brut/entree.csv'" in files[SQL_FILE]
+    assert "read_csv('s3://ventes/raw/input.csv'" in files[SQL_FILE]
     assert "AWS_" not in files[SQL_FILE]
     runner = files[RUNNER_FILE]
     assert "USES_S3 = True" in runner
@@ -347,12 +347,12 @@ def test_duckdb_s3_secret_is_built_at_run_time(client):
 
 
 def test_duckdb_runner_never_downloads_and_reads_the_image_directory(monkeypatch):
-    """Le lanceur coupe l'autoinstallation et lit le répertoire d'extensions de l'image
-    polars-duckdb (GRAAL_DUCKDB_EXTENSION_DIRECTORY) : aucun téléchargement pendant un run."""
+    """The launcher disables autoinstall and reads the extension directory of the
+    polars-duckdb image (GRAAL_DUCKDB_EXTENSION_DIRECTORY): no download during a run."""
     from etl.dag.visitors.languages.duckdb.main_visitor import RUNNER
 
     namespace: dict = {}
-    exec(  # noqa: S102 — le lanceur FIGÉ, sous test
+    exec(  # noqa: S102, the FROZEN launcher, under test
         compile(
             RUNNER.replace("{uses_s3}", "False").replace("{region}", "None"),
             "runner",
@@ -370,12 +370,12 @@ def test_duckdb_runner_never_downloads_and_reads_the_image_directory(monkeypatch
 
 
 def test_duckdb_runner_quotes_environment_values(monkeypatch):
-    """Le lanceur double l'apostrophe d'une valeur d'environnement : le secret ne peut pas
-    sortir de son littéral."""
+    """The launcher doubles the apostrophe of an environment value: the secret cannot
+    break out of its literal."""
     from etl.dag.visitors.languages.duckdb.main_visitor import RUNNER
 
     namespace: dict = {}
-    exec(  # noqa: S102 — le lanceur FIGÉ, sous test
+    exec(  # noqa: S102, the FROZEN launcher, under test
         compile(
             RUNNER.replace("{uses_s3}", "True").replace("{region}", "None"),
             "runner",
@@ -389,7 +389,7 @@ def test_duckdb_runner_quotes_environment_values(monkeypatch):
         def execute(self, statement):
             executed.append(statement)
 
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "cle")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "key")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "se'cret")
     monkeypatch.delenv("AWS_SESSION_TOKEN", raising=False)
     monkeypatch.setenv("AWS_ENDPOINT_URL", "http://minio.local:9000")
@@ -399,10 +399,10 @@ def test_duckdb_runner_quotes_environment_values(monkeypatch):
     assert "SECRET 'se''cret'" in secret
     assert "ENDPOINT 'minio.local:9000'" in secret
     assert "USE_SSL false" in secret
-    assert sql_strings(secret)[:2] == ["cle", "se'cret"]
+    assert sql_strings(secret)[:2] == ["key", "se'cret"]
 
 
-# ── Refus nommés ──────────────────────────────────────────────────────────────
+# ── Explicit refusals ─────────────────────────────────────────────────────────
 
 
 def sql_read():
@@ -438,8 +438,8 @@ REFUSALS = {
                         "connector": {
                             "type": "azure",
                             "options": {
-                                "storage_name": "compte",
-                                "container": "conteneur",
+                                "storage_name": "account",
+                                "container": "container",
                                 "sas_token": "${secret:s1}",
                             },
                         },
@@ -475,13 +475,13 @@ REFUSALS = {
                     "q",
                     "expect",
                     "src",
-                    {"checks": [{"check": "not_null", "column": "ville"}]},
+                    {"checks": [{"check": "not_null", "column": "city"}]},
                 ),
             ],
         },
         "quality checks",
     ),
-    "apercu": (
+    "preview": (
         {
             "id": "r",
             "tasks": [prep_cases.read("src", "/in"), step("p", "preview", "src", {})],
@@ -514,9 +514,9 @@ def test_model_training_is_refused(client, language):
 
 
 def test_duckdb_refuses_columns_equal_but_for_case(client):
-    """`REGION` et `region` : une seule colonne pour DuckDB — refus nommé, pas un résultat
-    faux ; Polars, sensible à la casse, les garde."""
-    body = prep_cases.CASES["string"].dag("/data/entree", "/data/sortie")
+    """`REGION` and `region`: a single column for DuckDB, so an explicit refusal, not a wrong
+    result; Polars, case sensitive, keeps them."""
+    body = prep_cases.CASES["string"].dag("/data/input", "/data/output")
     response = post(client, body, "duckdb", "verify")
     assert response.status_code == 400
     assert "differ only by case" in response.json()["detail"]
@@ -524,7 +524,7 @@ def test_duckdb_refuses_columns_equal_but_for_case(client):
 
 
 def test_frameworks_list_names_the_exports(client):
-    body = prep_cases.CASES["window-lag-lead"].dag("/data/entree", "/data/sortie")
+    body = prep_cases.CASES["window-lag-lead"].dag("/data/input", "/data/output")
     response = client.post("/tasks/actions", json={"type": "verify", "dag": body})
     assert response.status_code == 200
     _, frameworks = response.json()

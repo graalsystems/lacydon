@@ -87,20 +87,20 @@ import { LAUNCHING_KINDS, taskKindLabel } from './workflow-tasks';
 import { EntityRef } from '@/features/references/entity-ref';
 
 /**
- * Détail d'un workflow — brief `docs/porting/vague-1/workflow-detail.md`
- * (legacy `project/workflow/details/workflow-details.component.ts/.html`, **acte 4**).
+ * Detail of a workflow — brief `docs/porting/wave-1/workflow-detail.md`
+ * (legacy `project/workflow/details/workflow-details.component.ts/.html`, **act 4**).
  *
- * Onglets : Résumé, Runs, Historique (ADR 0102 §6), Backfills, Notifications, Coûts, Permissions. L'onglet Coûts appelle
- * `GET /costs`, coupé en v1 : il affiche « fonction indisponible » et **reste dans la barre**.
+ * Tabs: Summary, Runs, History (ADR 0102 §6), Backfills, Notifications, Costs, Permissions. The Costs tab calls
+ * `GET /costs`, disabled in v1: it shows "feature unavailable" and **stays in the bar**.
  *
- * Deux pièges du legacy traités ici :
- *   - l'expression cron était lue après un cast conditionnel sur `schedule.type` ; le contrat
- *     déclare bien une union discriminée (`RunOnceSchedule | CronSchedule`), on la suit sans
- *     aucun `any` ;
- *   - le cron n'avait **aucun validateur** ; ici `validateCron` refuse l'envoi, comme dans
- *     l'assistant de création.
+ * Two legacy traps handled here:
+ *   - the cron expression was read after a conditional cast on `schedule.type`; the contract
+ *     does declare a discriminated union (`RunOnceSchedule | CronSchedule`), we follow it without
+ *     any `any`;
+ *   - the cron had **no validator**; here `validateCron` refuses submission, as in
+ *     the creation wizard.
  *
- * Non porté : widget Follow / timeline (timeline sociale supprimée, `perimetre-v1.md` §8).
+ * Not ported: Follow / timeline widget (social timeline removed, `v1-scope.md` §8).
  */
 const definitionSchema = z
   .object({
@@ -120,9 +120,9 @@ const definitionSchema = z
       (typeof values.cronExpression === 'string' && validateCron(values.cronExpression) === null),
     { path: ['cronExpression'], message: 'invalidCron' },
   )
-  // Un workflow planifié crée ses runs seul : sans infrastructure, chaque échéance finit en 400.
+  // A scheduled workflow creates its runs on its own: without infrastructure, every due time ends in 400.
   .refine(cronNeedsInfrastructure, { path: ['infrastructureId'], message: 'required' })
-  // Reprises d'étape (2026-10-10) : 0-10 tentatives, 0-86 400 s de délai — bornes du contrat.
+  // Step retries (2026-10-10): 0-10 attempts, 0-86,400 s of delay — contract bounds.
   .superRefine((values, context) => {
     for (const [key, value] of Object.entries(values)) {
       if (key.startsWith('retries:') && !validRetries(value))
@@ -133,8 +133,8 @@ const definitionSchema = z
   });
 
 /**
- * Les étapes qui se reprennent : celles qui LANCENT un run (job, script, sous-workflow). Une condition,
- * une attente, une erreur ou un jalon n'ont qu'une tentative (2026-10-19, `WorkflowDag.maxAttempts`).
+ * The steps that are retried: those that LAUNCH a run (job, script, sub-workflow). A condition,
+ * a wait, an error or a milestone have only one attempt (2026-10-19, `WorkflowDag.maxAttempts`).
  */
 const retriable = (task: { type?: string }) => LAUNCHING_KINDS.includes(task.type ?? '');
 
@@ -158,7 +158,7 @@ export function WorkflowDetailPage({
   const project = useQuery(projectQuery(tenantId, projectId));
   const resource = { type: 'workflow', id: workflowId };
   const workflowsHref: string = `/${tenantId}/projects/${projectId}/workflows`;
-  // Un workflow qui déclare des paramètres (ADR 0102) se lance par le formulaire généré depuis `inputs`.
+  // A workflow that declares parameters (ADR 0102) is launched through the form generated from `inputs`.
   const [launching, setLaunching] = useState(false);
   const declaresInputs = (workflow.data?.inputs ?? []).length > 0;
 
@@ -270,7 +270,7 @@ export function WorkflowDetailPage({
             id={workflowId}
             name={workflow.data?.name ?? workflowId}
           />
-          {/* Entrée destructrice : `Can` en mode `hide` — elle n'existe pas sans le droit. */}
+          {/* Destructive entry: `Can` in `hide` mode — it does not exist without the permission. */}
           <Can permission="/workflow/delete" resource={resource}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -338,7 +338,7 @@ export function WorkflowDetailPage({
   );
 }
 
-/** Planification affichée à côté du titre : la phrase en clair, puis l'expression et son fuseau. */
+/** Schedule shown next to the title: the sentence in plain words, then the expression and its time zone. */
 function ScheduleTag({ workflow }: { workflow: ContractWorkflow | undefined }) {
   const { t, i18n } = useTranslation();
   if (!workflow) return null;
@@ -366,7 +366,7 @@ function ScheduleTag({ workflow }: { workflow: ContractWorkflow | undefined }) {
   );
 }
 
-/** Le run le plus récent, quel que soit l'ordre rendu par l'API. */
+/** The most recent run, whatever the order returned by the API. */
 const latestRun = (runs: readonly ContractWorkflowRun[] | undefined): ContractWorkflowRun | undefined =>
   [...(runs ?? [])].sort((a, b) => (b.created ?? '').localeCompare(a.created ?? ''))[0];
 
@@ -398,7 +398,7 @@ function SummaryTab({
   const tasks = workflow.tasks ?? [];
   const views = groupRunSteps(lastSteps.data ?? [], tasks);
   const statuses = new Map([...views].map(([name, view]) => [name, view.status] as const));
-  // Graphe coloré par le dernier run : une étape mène au run qu'elle y a lancé, sinon à son job.
+  // Graph colored by the last run: a step leads to the run it launched there, otherwise to its job.
   const latest = new Map([...views].map(([name, view]) => [name, view.latest] as const));
   const maxParallel = workflow.max_parallel_tasks;
   const cron = cronOf(workflow.schedule);
@@ -430,7 +430,7 @@ function SummaryTab({
       cell: (task) => <span className="text-muted-foreground">{taskKindLabel(t, task.type)}</span>,
     },
     {
-      // Règle 21 : ce que l'étape lance, par son NOM, lien vers sa page.
+      // Rule 21: what the step launches, by its NAME, link to its page.
       id: 'target',
       header: t('workflowEditor.summary.stepColumns.target'),
       cell: (task) => {
@@ -631,7 +631,7 @@ function SummaryTab({
         )}
       </section>
 
-      {/* Lecture seule : le graphe se modifie dans l'éditeur. */}
+      {/* Read-only: the graph is modified in the editor. */}
       <ResourceListPage
         title={t('workflowEditor.summary.steps')}
         {...(typeof maxParallel === 'number'
@@ -640,8 +640,8 @@ function SummaryTab({
         state={{ isPending: false, data: asPage(tasks) }}
         columns={taskColumns}
         rowKey={(task) => task.name ?? ''}
-        // Le nom d'une étape `job` / `workflow` mène à la DÉFINITION qu'elle lance ; le graphe, coloré
-        // par le dernier run, mène au run lancé.
+        // The name of a `job` / `workflow` step leads to the DEFINITION it launches; the graph, colored
+        // by the last run, leads to the launched run.
         rowHref={(task) => stepLink(tenantId, projectId, task)?.href}
         pagination={{ mode: 'client', size: 20 }}
         empty={{ title: t('workflows.detail.noTasks') }}
@@ -684,7 +684,7 @@ function SummaryTab({
   );
 }
 
-/** Nom, description, étiquettes, planification et reprises : JSON Patch du workflow complet. */
+/** Name, description, labels, schedule and retries: JSON Patch of the complete workflow. */
 function DefinitionForm({
   tenantId,
   workflowId,
@@ -701,7 +701,7 @@ function DefinitionForm({
   const usable = usableInfrastructures(infrastructures);
   const schedule = scheduleValues(workflow.schedule, usable.length === 1 ? usable[0]!.id : undefined);
   const tasks = workflow.tasks ?? [];
-  // Champs plats des reprises, un couple par étape : `retries:<nom>` et `retryDelay:<nom>`.
+  // Flat retry fields, one pair per step: `retries:<name>` and `retryDelay:<name>`.
   const retryValues: FormValues = Object.fromEntries(
     tasks.filter(retriable).flatMap((task) => [
       [`retries:${task.name ?? ''}`, task.retries ?? 0],
@@ -775,15 +775,15 @@ function DefinitionForm({
             ...retryValues,
           } satisfies FormValues
         }
-        /** Objet complet : `toJsonPatch` ne doit pas voir disparaître les clés non éditées. */
+        /** Complete object: `toJsonPatch` must not see the unedited keys disappear. */
         toPayload={(values) => ({
           ...workflow,
           name: String(values['name'] ?? ''),
           description: String(values['description'] ?? ''),
           labels: labelsPayload(values['labels']),
-          // Part de la planification existante : infrastructure, fuseau et rattrapage sont gardés.
+          // Starts from the existing schedule: infrastructure, time zone and backfill are kept.
           schedule: scheduleFromValues(values, workflow.schedule),
-          // Reprises : seules les étapes dont la valeur CHANGE émettent une opération (JSON Patch).
+          // Retries: only the steps whose value CHANGES emit an operation (JSON Patch).
           tasks: tasks.map((task) => {
             if (!retriable(task)) return task;
             const next = retryFields(
@@ -812,7 +812,7 @@ function DefinitionForm({
   );
 }
 
-/** Réussis, en échec, en cours : une barre segmentée, chaque part avec sa couleur de statut. */
+/** Succeeded, failed, running: a segmented bar, each part with its status color. */
 function RunBar({
   total,
   completed,
@@ -834,7 +834,7 @@ function RunBar({
   );
 }
 
-/** La règle de démarrage d'une étape (`trigger_rule`, contrat : `all_success` par défaut), traduite. */
+/** The start rule of a step (`trigger_rule`, contract: `all_success` by default), translated. */
 const DEFAULT_TRIGGER_RULE = 'all_success';
 
 function TriggerRule({ rule }: { rule: unknown }) {
@@ -868,7 +868,7 @@ const STATUS_DOT: Record<RunStatus, string> = {
   cancelled: 'bg-subtle-foreground',
 };
 
-/** Le statut d'une étape au dernier run, en pastille ; le libellé reste dans le titre (survol, lecteur d'écran). */
+/** The status of a step in the last run, as a badge; the label stays in the title (hover, screen reader). */
 function StatusDot({ status }: { status: RunStatus }) {
   const { t } = useTranslation();
   return (
@@ -962,7 +962,7 @@ function RunsTab({
   );
 }
 
-/** Coûts du workflow (`GET /costs?for=workflow&workflow=<id>`), comme l'écran Usage. */
+/** Costs of the workflow (`GET /costs?for=workflow&workflow=<id>`), like the Usage screen. */
 function CostsTab({ tenantId, workflowId }: { tenantId: string; workflowId: string }) {
   return (
     <ResourceCosts tenantId={tenantId} dimension={{ kind: 'workflow', workflowId }} testId="workflow-costs" />

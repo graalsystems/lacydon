@@ -43,14 +43,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /**
- * HashiCorp Vault, moteur <strong>KV v2</strong> (ADR 0095), par son API HTTP — le {@code vault-java-driver} hérité,
- * abandonné et qui ne vérifiait pas le certificat, est retiré. Authentification par jeton ou par AppRole (le jeton
- * obtenu est gardé en mémoire jusqu'à la fin de son bail, moins une marge).
+ * HashiCorp Vault, <strong>KV v2</strong> engine (ADR 0095), through its HTTP API — the inherited {@code
+ * vault-java-driver}, abandoned and which did not verify the certificate, is removed. Authentication by token
+ * or by AppRole (the token obtained is kept in memory until the end of its lease, minus a margin).
  *
- * <p>Une valeur : {@code <mount>/data/<path_prefix>/<locataire>/<id du secret>}, champ {@code value}. Supprimer efface
- * toutes ses versions ({@code DELETE <mount>/metadata/…}). L'adresse passe la garde de destination de graal-api à
- * CHAQUE appel ({@link DestinationPolicy}, {@code graal.connections.allowed-cidrs} pour un Vault sur adresse privée).
- * HTTPS exigé.</p>
+ * <p>One value: {@code <mount>/data/<path_prefix>/<tenant>/<secret id>}, field {@code value}. Deleting erases
+ * all its versions ({@code DELETE <mount>/metadata/…}). The address goes through graal-api's destination guard
+ * at EVERY call ({@link DestinationPolicy}, {@code graal.connections.allowed-cidrs} for a Vault on a private
+ * address).
+ * HTTPS required.</p>
  */
 @Component
 public class HashiCorpVaultSecretStoreAdapter implements ExternalSecretStoreAdapter {
@@ -78,7 +79,7 @@ public class HashiCorpVaultSecretStoreAdapter implements ExternalSecretStoreAdap
         this(DestinationPolicy.of(allowedCidrs), DestinationPolicy.DNS, false);
     }
 
-    /** Tests : une politique et un résolveur choisis, et l'HTTP en clair d'un Vault de développement. */
+    /** Tests: a chosen policy and resolver, and the plain HTTP of a development Vault. */
     HashiCorpVaultSecretStoreAdapter(DestinationPolicy policy, DestinationPolicy.Resolver resolver, boolean plainHttpAllowed) {
         this.policy = policy;
         this.resolver = resolver;
@@ -163,7 +164,7 @@ public class HashiCorpVaultSecretStoreAdapter implements ExternalSecretStoreAdap
         return path(c, "path_prefix", "graal") + "/" + ExternalSecretStoreErrors.safe(c.tenantId()) + "/" + ExternalSecretStoreErrors.safe(secretId);
     }
 
-    // --- appels --------------------------------------------------------------------------------------
+    // --- calls --------------------------------------------------------------------------------------
 
     @Override
     public Mono<String> write(SecretStoreConnection c, String secretId, String value) {
@@ -204,13 +205,13 @@ public class HashiCorpVaultSecretStoreAdapter implements ExternalSecretStoreAdap
     }
 
     private static void checkReference(String reference) {
-        // une référence vient de la base (écrite par write) : jamais « .. », jamais un chemin hors du préfixe
+        // a reference comes from the database (written by write): never "..", never a path outside the prefix
         if (reference == null || !REFERENCE.matcher(reference).matches() || reference.contains("..")) {
             throw ExternalSecretStoreErrors.invalid("malformed reference");
         }
     }
 
-    /** Un appel à l'API du Vault, adresse revérifiée, jeton résolu ; le corps JSON de la réponse, vide pour un 204. */
+    /** A call to the Vault API, address re-verified, token resolved; the JSON body of the response, empty for a 204. */
     private Mono<JsonNode> call(SecretStoreConnection c, HttpMethod method, String apiPath, Object body, String reference) {
         URI base = address(c);
         return checkDestination(base)
@@ -219,7 +220,7 @@ public class HashiCorpVaultSecretStoreAdapter implements ExternalSecretStoreAdap
                         .onErrorResume(e -> e instanceof InternalException ie && ie.getError() != null
                                         && "SECRET_STORE_DENIED".equals(ie.getError().getCode()) && "approle".equals(c.parameter("auth", "token")),
                                 e -> {
-                                    // jeton AppRole révoqué ou expiré avant son bail : on le reprendra au prochain appel
+                                    // AppRole token revoked or expired before its lease: it will be obtained again at the next call
                                     this.tokens.invalidate(c.fingerprint());
                                     return Mono.error(e);
                                 }));
@@ -276,7 +277,7 @@ public class HashiCorpVaultSecretStoreAdapter implements ExternalSecretStoreAdap
         login.put("role_id", c.parameter("role_id"));
         login.put("secret_id", c.credential("secret_id"));
         return exchange(c, base, HttpMethod.POST, "auth/" + path(c, "approle_mount", "approle") + "/login", login, null, null)
-                // Vault répond 400 « invalid role or secret ID » à un mauvais identifiant : c'est un refus
+                // Vault answers 400 "invalid role or secret ID" to a wrong credential: it is a refusal
                 .onErrorMap(e -> e instanceof InternalException ie && ie.getError() != null
                                 && "SECRET_STORE_UNAVAILABLE".equals(ie.getError().getCode())
                                 && String.valueOf(ie.getError().getMessage()).contains("HTTP 4"),

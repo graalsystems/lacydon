@@ -1,30 +1,30 @@
-# Console graal pour la pile compose « tout-en-un » (profil `app` de dev/compose.yaml).
+# graal console for the "all-in-one" compose stack (`app` profile of dev/compose.yaml).
 #
 #   docker compose -f dev/compose.yaml --profile app build console
 #
-# Contexte : web/. Seul Docker est requis sur le poste — ni Node, ni pnpm.
+# Context: web/. Only Docker is required on the workstation: neither Node nor pnpm.
 #
-# ── Pourquoi un second Dockerfile ──────────────────────────────────────────────────────────────
-# `web/apps/console/docker/Dockerfile` est l'image de PRODUCTION et elle attend un `dist/` déjà
-# construit par la CI (`pnpm -C web build`). Ce fichier ajoute l'étape qui construit, et ne fait
-# rien d'autre : l'étage d'exécution reprend la base, la configuration nginx, l'entrypoint et les
-# variables de l'image de production en les COPIANT depuis `apps/console/docker/` — un changement
-# de nginx.conf, des gabarits ou de 05-graal-prepare.sh arrive donc ici sans retouche. Seuls le
-# digest de la base et le bloc ENV sont recopiés : à garder identiques à l'image de production.
+# ── Why a second Dockerfile ────────────────────────────────────────────────────────────────────
+# `web/apps/console/docker/Dockerfile` is the PRODUCTION image and it expects a `dist/` already
+# built by CI (`pnpm -C web build`). This file adds the build step, and does
+# nothing else: the runtime stage reuses the base, the nginx configuration, the entrypoint and the
+# variables of the production image by COPYING them from `apps/console/docker/`: a change
+# to nginx.conf, to the templates or to 05-graal-prepare.sh therefore arrives here without any edit. Only the
+# base digest and the ENV block are copied by hand: keep them identical to the production image.
 #
-# Bases épinglées par digest (relevés le 2026-11-03) :
-#   node:24-slim                       →  Node 24.22.2 (`engines.node` de web/package.json : ≥ 24.21.0)
-#   nginxinc/nginx-unprivileged:1.29   →  le digest de web/apps/console/docker/Dockerfile
+# Bases pinned by digest (read on 2026-11-03):
+#   node:24-slim                       →  Node 24.22.2 (`engines.node` of web/package.json: ≥ 24.21.0)
+#   nginxinc/nginx-unprivileged:1.29   →  the digest of web/apps/console/docker/Dockerfile
 
 FROM node:24-slim@sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c AS build
-# pnpm vient du champ `packageManager` de web/package.json (corepack), comme dans la CI.
+# pnpm comes from the `packageManager` field of web/package.json (corepack), as in CI.
 ENV CI=true COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 WORKDIR /web
 COPY . .
-# Réseau d'entreprise qui intercepte TLS : son autorité arrive en SECRET de build (`build_ca`,
-# GRAAL_BUILD_CA_FILE dans dev/.env), facultatif, et ne sert qu'aux téléchargements de ce RUN
-# (pnpm lui-même, puis le registre npm). Absente, NODE_EXTRA_CA_CERTS n'est pas posée.
+# Corporate network that intercepts TLS: its authority arrives as a build SECRET (`build_ca`,
+# GRAAL_BUILD_CA_FILE in dev/.env), optional, and only serves the downloads of this RUN
+# (pnpm itself, then the npm registry). Absent, NODE_EXTRA_CA_CERTS is not set.
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     --mount=type=secret,id=build_ca,required=false \
     if [ -s /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi \

@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { isQuotaScope } from './quotas-api';
 
 /**
- * D'où vient le plafond (décision D6) : défaut de la plateforme, offre, ou fixé pour l'organisation par
- * l'administrateur de la plateforme. Une portée inconnue s'affiche telle quelle, jamais traduite au hasard.
+ * Where the ceiling comes from (decision D6): platform default, offer, or set for the organization by
+ * the platform administrator. An unknown scope is displayed as is, never translated at random.
  */
 export function QuotaScope({ scope }: { scope: string | undefined }) {
   const { t } = useTranslation();

@@ -36,8 +36,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Le jeton de run de la façade REST Iceberg (ADR 0029) : signé, lié à un run, à un locataire et à
- * l'identité du job, valable tant que le run tourne.
+ * The run token of the Iceberg REST facade (ADR 0029): signed, bound to a run, a tenant and
+ * the job's identity, valid as long as the run is running.
  */
 class RunTokensTest {
 
@@ -45,25 +45,25 @@ class RunTokensTest {
     private final RunTokens tokens = RunTokens.of("", "SK", true, Duration.ofDays(1)).orElseThrow();
 
     @Test
-    @DisplayName("un jeton émis se relit : locataire, job, run, identité")
+    @DisplayName("an issued token reads back: tenant, job, run, identity")
     void roundTrip() {
-        String t = this.tokens.issue("energie-demo", "job-1", "run-1", "identite-1", NOW);
+        String t = this.tokens.issue("energie-demo", "job-1", "run-1", "identity-1", NOW);
         assertThat(t).startsWith(RunTokens.PREFIX);
         RunTokens.Claims c = this.tokens.verify(t, NOW.plusSeconds(3600)).orElseThrow();
         assertThat(c.tenantId()).isEqualTo("energie-demo");
         assertThat(c.jobId()).isEqualTo("job-1");
         assertThat(c.runId()).isEqualTo("run-1");
-        assertThat(c.clientId()).isEqualTo("identite-1");
+        assertThat(c.clientId()).isEqualTo("identity-1");
     }
 
     @Test
-    @DisplayName("falsifié, signé d'une autre clé, trop vieux ou daté du futur : refusé")
+    @DisplayName("falsified, signed with another key, too old or dated in the future: refused")
     void refusals() {
-        String t = this.tokens.issue("energie-demo", "job-1", "run-1", "identite-1", NOW);
+        String t = this.tokens.issue("energie-demo", "job-1", "run-1", "identity-1", NOW);
         String body = t.substring(RunTokens.PREFIX.length(), t.lastIndexOf('.'));
-        String other = RunTokens.of("", "AUTRE", true, Duration.ofDays(1)).orElseThrow().issue("energie-demo", "job-1", "run-1", "identite-1", NOW);
+        String other = RunTokens.of("", "OTHER", true, Duration.ofDays(1)).orElseThrow().issue("energie-demo", "job-1", "run-1", "identity-1", NOW);
         String forged = RunTokens.PREFIX + java.util.Base64.getUrlEncoder().withoutPadding()
-                .encodeToString("{\"t\":\"autre\",\"j\":\"job-1\",\"r\":\"run-1\",\"c\":\"identite-1\",\"iat\":1790000000}".getBytes())
+                .encodeToString("{\"t\":\"other\",\"j\":\"job-1\",\"r\":\"run-1\",\"c\":\"identity-1\",\"iat\":1790000000}".getBytes())
                 + t.substring(t.lastIndexOf('.'));
         assertThat(this.tokens.verify(forged, NOW)).isEmpty();
         assertThat(this.tokens.verify(other, NOW)).isEmpty();
@@ -72,17 +72,17 @@ class RunTokensTest {
         assertThat(this.tokens.verify("eyJhbGciOi.x.y", NOW)).isEmpty();
         assertThat(this.tokens.verify(t, NOW.plus(Duration.ofHours(25)))).isEmpty();
         assertThat(this.tokens.verify(t, NOW.plus(Duration.ofHours(23)))).isPresent();
-        assertThat(this.tokens.verify(this.tokens.issue("energie-demo", "job-1", "run-1", "identite-1", NOW.plus(Duration.ofHours(1))), NOW)).isEmpty();
+        assertThat(this.tokens.verify(this.tokens.issue("energie-demo", "job-1", "run-1", "identity-1", NOW.plus(Duration.ofHours(1))), NOW)).isEmpty();
     }
 
     @Test
-    @DisplayName("clé dédiée d'au moins 32 octets ; la dérivation n'est qu'un repli local permis explicitement")
+    @DisplayName("dedicated key of at least 32 bytes; derivation is only a local fallback explicitly allowed")
     void keys() {
-        String dedicated = "cle-dediee-de-test-factice-32-octets-au-moins";
+        String dedicated = "dedicated-dummy-test-key-of-at-least-32-bytes";
         RunTokens explicit = RunTokens.of(dedicated, "SK", false, Duration.ofDays(1)).orElseThrow();
         assertThat(this.tokens.verify(explicit.issue("t", "j", "r", "c", NOW), NOW)).isEmpty();
         assertThat(explicit.verify(explicit.issue("t", "j", "r", "c", NOW), NOW)).isPresent();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> RunTokens.of("trop-courte", "SK", true, Duration.ofDays(1)))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> RunTokens.of("too-short", "SK", true, Duration.ofDays(1)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("32");
         assertThat(RunTokens.of("", "SK", false, Duration.ofDays(1))).isEmpty();
         assertThat(RunTokens.of("", "", true, Duration.ofDays(1))).isEmpty();
@@ -90,12 +90,12 @@ class RunTokensTest {
     }
 
     @Test
-    @DisplayName("la chaîne de sécurité reconnaît le même préfixe, et seulement sous /iceberg/")
+    @DisplayName("the security chain recognizes the same prefix, and only under /iceberg/")
     void prefixIsShared() {
         assertThat(TenantBasedReactiveAuthenticationManagerResolver.RUN_TOKEN_PREFIX).isEqualTo(RunTokens.PREFIX);
     }
 
-    // ── Authentification ────────────────────────────────────────────────────────────────────
+    // ── Authentication ────────────────────────────────────────────────────────────────────
 
     private static Tenant tenant(String id) {
         Tenant t = new Tenant();
@@ -123,11 +123,11 @@ class RunTokensTest {
     }
 
     private String token() {
-        return this.tokens.issue("energie-demo", "job-1", "run-1", "identite-1", Instant.now());
+        return this.tokens.issue("energie-demo", "job-1", "run-1", "identity-1", Instant.now());
     }
 
     @Test
-    @DisplayName("statuts actifs acceptés, dont « unknown », statut posé à la création par JobManager")
+    @DisplayName("active statuses accepted, including 'unknown', the status set at creation by JobManager")
     void activeStatuses() {
         for (String status : List.of("unknown", "running", "RUNNING", "pending", "scheduled", "started")) {
             assertThat(RunTokenAuthenticator.isActive(status)).as(status).isTrue();
@@ -138,7 +138,7 @@ class RunTokensTest {
     }
 
     @Test
-    @DisplayName("« unknown » : actif 15 min après la création seulement (Job absent ou API en erreur) ; jamais au-delà du timeout du job")
+    @DisplayName("status 'unknown': active only 15 min after creation (Job absent or API failing); never beyond the job timeout")
     void unknownIsBoundedAndTimeoutCaps() {
         Instant now = Instant.parse("2026-10-02T12:00:00Z");
         Job job = new Job();
@@ -150,21 +150,21 @@ class RunTokensTest {
         run.setCreated(now.minus(Duration.ofMinutes(16)));
         assertThat(RunTokenAuthenticator.acceptable(run, job, now.minus(Duration.ofMinutes(15)), now)).isFalse();
         run.setCreated(null);
-        assertThat(RunTokenAuthenticator.acceptable(run, job, now, now)).as("unknown sans date de création").isFalse();
+        assertThat(RunTokenAuthenticator.acceptable(run, job, now, now)).as("unknown without a creation date").isFalse();
         run.setStatus("running");
         run.setCreated(now.minus(Duration.ofHours(3)));
-        assertThat(RunTokenAuthenticator.acceptable(run, job, now.minus(Duration.ofMinutes(65)), now)).as("dans timeout + 10 min").isTrue();
-        assertThat(RunTokenAuthenticator.acceptable(run, job, now.minus(Duration.ofMinutes(71)), now)).as("au-delà du timeout du job").isFalse();
+        assertThat(RunTokenAuthenticator.acceptable(run, job, now.minus(Duration.ofMinutes(65)), now)).as("within timeout + 10 min").isTrue();
+        assertThat(RunTokenAuthenticator.acceptable(run, job, now.minus(Duration.ofMinutes(71)), now)).as("beyond the job timeout").isFalse();
         job.setTimeoutSeconds(null);
-        assertThat(RunTokenAuthenticator.acceptable(run, job, now.minus(Duration.ofHours(2)), now)).as("sans timeout : le plafond de RunTokens").isTrue();
+        assertThat(RunTokenAuthenticator.acceptable(run, job, now.minus(Duration.ofHours(2)), now)).as("without a timeout: the RunTokens cap").isTrue();
         assertThat(RunTokenAuthenticator.acceptable(run, null, now, now)).isFalse();
         assertThat(RunTokenAuthenticator.acceptable(null, job, now, now)).isFalse();
     }
 
     @Test
-    @DisplayName("run en cours : l'appel est fait sous l'identité du job, jeton CLIENT hors realm admin")
+    @DisplayName("run in progress: the call is made under the job's identity, CLIENT token outside the admin realm")
     void activeRunAuthenticatesAsTheJobIdentity() {
-        StepVerifier.create(authenticator("identite-1", "running").authenticate("energie-demo", token()))
+        StepVerifier.create(authenticator("identity-1", "running").authenticate("energie-demo", token()))
                 .assertNext(a -> {
                     InternalAuthentication ia = (InternalAuthentication) a;
                     assertThat(ia.getType()).isEqualTo(AuthenticationType.CLIENT);
@@ -172,7 +172,7 @@ class RunTokensTest {
                     assertThat(ia.isAdmin()).isFalse();
                     assertThat(ia.getUser()).isNull();
                     Jwt jwt = (Jwt) ia.getPrincipal();
-                    assertThat(jwt.getClaimAsString("azp")).isEqualTo("identite-1");
+                    assertThat(jwt.getClaimAsString("azp")).isEqualTo("identity-1");
                     assertThat(jwt.getClaimAsString("iss")).doesNotEndWith("/realms/admin");
                     assertThat(RunTokenAuthenticator.isRunToken(a)).isTrue();
                 })
@@ -180,18 +180,18 @@ class RunTokensTest {
     }
 
     @Test
-    @DisplayName("run terminé, run inconnu, job d'une autre identité, autre locataire : refusé")
+    @DisplayName("run finished, unknown run, job of another identity, another tenant: refused")
     void refusedAuthentications() {
-        // Liste d'ACCEPTATION : un statut terminal, inconnu du code ou absent révoque le jeton.
+        // ALLOW list: a terminal status, one unknown to the code or absent revokes the token.
         for (String status : List.of("complete", "Failed", "killed", "cancelled", "paused", "succeeded", "", "bizarre")) {
-            StepVerifier.create(authenticator("identite-1", status).authenticate("energie-demo", token()))
+            StepVerifier.create(authenticator("identity-1", status).authenticate("energie-demo", token()))
                     .as(status).expectError(BadCredentialsException.class).verify();
         }
-        StepVerifier.create(authenticator("identite-1", null).authenticate("energie-demo", token()))
+        StepVerifier.create(authenticator("identity-1", null).authenticate("energie-demo", token()))
                 .expectError(BadCredentialsException.class).verify();
-        StepVerifier.create(authenticator("autre-identite", "running").authenticate("energie-demo", token()))
+        StepVerifier.create(authenticator("other-identity", "running").authenticate("energie-demo", token()))
                 .expectError(BadCredentialsException.class).verify();
-        StepVerifier.create(authenticator("identite-1", "running").authenticate("autre-locataire", token()))
+        StepVerifier.create(authenticator("identity-1", "running").authenticate("other-tenant", token()))
                 .expectError(BadCredentialsException.class).verify();
         StepVerifier.create(new RunTokenAuthenticator(null, mock(JobManagerInputPort.class), mock(TenantManagerInputPort.class))
                         .authenticate("energie-demo", token()))
@@ -199,17 +199,17 @@ class RunTokensTest {
     }
 
     @Test
-    @DisplayName("seule l'identité d'un job (jeton CLIENT Keycloak) obtient un jeton de run")
+    @DisplayName("only the identity of a job (Keycloak CLIENT token) obtains a run token")
     void onlyAJobIdentityObtainsARunToken() {
-        Jwt client = Jwt.withTokenValue("x").header("alg", "RS256").claim("azp", "identite-1").subject("s").build();
+        Jwt client = Jwt.withTokenValue("x").header("alg", "RS256").claim("azp", "identity-1").subject("s").build();
         assertThat(IcebergRestHandler.callerClientId(
                 new InternalAuthentication("energie-demo", AuthenticationType.CLIENT, null, client, List.of(), false, null)))
-                .isEqualTo("identite-1");
+                .isEqualTo("identity-1");
         User claire = new User();
         claire.setId("claire");
         assertThat(IcebergRestHandler.callerClientId(
                 new InternalAuthentication("energie-demo", AuthenticationType.USER, claire, client, List.of(), false, null))).isNull();
-        RunTokens.Claims c = new RunTokens.Claims("energie-demo", "job-1", "run-1", "identite-1", Instant.now());
+        RunTokens.Claims c = new RunTokens.Claims("energie-demo", "job-1", "run-1", "identity-1", Instant.now());
         assertThat(IcebergRestHandler.callerClientId(RunTokenAuthenticator.authenticationOf(c, "grt1.x.y", Instant.now()))).isNull();
     }
 }

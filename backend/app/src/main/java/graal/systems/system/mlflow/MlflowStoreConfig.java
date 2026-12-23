@@ -20,14 +20,14 @@ import reactor.netty.http.client.HttpClient;
 import java.time.Duration;
 
 /**
- * MLflow comme MAGASIN de graal-api (ADR 0042) : le registre de modèles de {@code /api/v1/models} et,
- * quand un serveur est configuré, les expériences de {@code /api/v1/projects/{p}/experiments}.
- * Importée par {@code WorkloadsModule} avec le proxy, sous le même drapeau
- * ({@code graal.system.mlflow-proxy.enabled}) : coupé, les ports qu'elle fournit répondent 501
- * ({@code DisabledModulePorts}). Monté sans serveur ({@code graal.mlflow.url} vide) : 501
- * {@code feature_disabled: mlflow}, comme le proxy.
+ * MLflow as graal-api's STORE (ADR 0042): the model registry of {@code /api/v1/models} and,
+ * when a server is configured, the experiments of {@code /api/v1/projects/{p}/experiments}.
+ * Imported by {@code WorkloadsModule} with the proxy, under the same flag
+ * ({@code graal.system.mlflow-proxy.enabled}): switched off, the ports it provides answer 501
+ * ({@code DisabledModulePorts}). Mounted without a server ({@code graal.mlflow.url} empty): 501
+ * {@code feature_disabled: mlflow}, like the proxy.
  *
- * <p>PAS {@code @Configuration}, comme {@code MlflowProxyConfig} : chargée par l'{@code @Import} seul.</p>
+ * <p>NOT {@code @Configuration}, like {@code MlflowProxyConfig}: loaded by {@code @Import} only.</p>
  */
 public class MlflowStoreConfig {
 
@@ -36,9 +36,9 @@ public class MlflowStoreConfig {
                                           org.springframework.beans.factory.ObjectProvider<io.micrometer.observation.ObservationRegistry> observationRegistry) {
         HttpClient http = HttpClient.create()
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 10_000)
-                // Un artefact d'une version de modèle se télécharge en flux : la borne est large.
+                // An artifact of a model version is downloaded as a stream: the bound is wide.
                 .responseTimeout(Duration.ofMinutes(10));
-        // Serveur MLflow INTERNE : client instrumenté (span client, traceparent).
+        // INTERNAL MLflow server: instrumented client (client span, traceparent).
         WebClient client = graal.systems.core.metrics.InternalClients.instrument(WebClient.builder(), observationRegistry.getIfAvailable(), "mlflow")
                 .clientConnector(new ReactorClientHttpConnector(http))
                 .codecs(c -> c.defaultCodecs().maxInMemorySize(16 * 1024 * 1024))
@@ -52,10 +52,10 @@ public class MlflowStoreConfig {
     }
 
     /**
-     * Les expériences sur MLflow (ADR 0042 §2), À LA PLACE du magasin PostgreSQL dès qu'un serveur est
-     * configuré : {@code @Primary}, conditionné à {@code graal.mlflow.url} non vide. Sans serveur, le
-     * magasin PostgreSQL ({@code R2dbcExperimentRepositoryAdapterImpl}) reste seul : l'API des
-     * expériences ne dépend pas d'un composant absent.
+     * The experiments on MLflow (ADR 0042 §2), INSTEAD of the PostgreSQL store as soon as a server is
+     * configured: {@code @Primary}, conditional on a non-empty {@code graal.mlflow.url}. Without a server, the
+     * PostgreSQL store ({@code R2dbcExperimentRepositoryAdapterImpl}) remains alone: the experiments
+     * API does not depend on an absent component.
      */
     @Bean
     @org.springframework.context.annotation.Primary

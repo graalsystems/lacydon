@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Nettoyage : conversion, rejets comptés, texte répété, doublons sous la règle des ACL égales."""
+"""Cleaning: conversion, counted rejections, repeated text, duplicates under the equal-ACL rule."""
 
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ def test_too_large_raw_and_too_large_markdown(env: Env) -> None:
     entry_no_raw = doc("noraw", "z")
     manifest = seed(rt, [entry_no_raw])
     manifest.entries[p("noraw")]["raw_sha256"] = (
-        None  # fichier non téléchargé car trop gros
+        None  # file not downloaded because too large
     )
     manifest.entries[p("noraw")]["raw_size"] = 10**9
     manifest.save(rt.store)
@@ -134,7 +134,7 @@ def test_a_converter_that_raises_does_not_stop_the_run(env: Env) -> None:
 
     def converter(data: bytes, kind: str) -> str:
         if data.startswith(b"BOOM"):
-            raise RuntimeError("bibliothèque cassée")
+            raise RuntimeError("broken library")
         return data.decode()
 
     summary, entries = clean(env, converter)
@@ -170,7 +170,7 @@ def test_a_converter_that_crashes_the_process_is_contained(env: Env) -> None:
 
     def converter(data: bytes, kind: str) -> str:
         if data.startswith(b"DIE"):
-            os._exit(137)  # comme un OOM-kill
+            os._exit(137)  # like an OOM-kill
         return data.decode()
 
     _, entries = clean(env, converter)
@@ -253,7 +253,7 @@ def test_boilerplate_repeated_across_most_documents_is_removed(env: Env) -> None
     assert footer not in text and "Propriété de ACME" not in text
     assert "Contenu unique numéro 3" in text
     assert summary["boilerplate_lines"] >= 2
-    # Un bloc de code n'est jamais touché, même si la ligne est répétée ailleurs.
+    # A code block is never touched, even if the line is repeated elsewhere.
     assert footer in rt.store.read("clean/confluence/h/ENG/code.md").decode()
 
 
@@ -328,7 +328,7 @@ def test_near_duplicates_need_equal_acls_too(env: Env) -> None:
     assert entries[p("b")]["clean"]["status"] == "ok"
     assert (
         entries[p("c")]["clean"]["status"] == "ok"
-    )  # autre ACL : jamais un doublon de b
+    )  # different ACL: never a duplicate of b
 
 
 def test_clearly_different_documents_are_not_near_duplicates(env: Env) -> None:
@@ -390,15 +390,15 @@ def test_time_box_stops_new_conversions_and_the_next_run_continues(env: Env) -> 
     assert second["complete"] is True and second["pending"] == 0 and second["ok"] == 6
     assert (
         second["converted"] + first["converted"] == 6
-    )  # rien n'est converti deux fois
+    )  # nothing is converted twice
 
 
 def test_raw_bytes_are_read_one_conversion_at_a_time(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Chaque fichier brut est lu juste avant sa conversion, jamais tous d'avance.
+    """Each raw file is read just before its conversion, never all up front.
 
-    Lire d'avance tenait en mémoire jusqu'à 50 Mo par document : 476 documents ont fait tomber un pod de 2 Go.
+    Reading up front held up to 50 MB per document in memory: 476 documents brought down a 2 GB pod.
     """
     import graal_corpus.clean as clean_module
 

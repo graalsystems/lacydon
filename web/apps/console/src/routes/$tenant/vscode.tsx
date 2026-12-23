@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { WorkspacesPage } from '@/features/admin/workspaces/workspace-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Entrée « vscode » de la navigation : les espaces de travail de ce type (revue C13). */
+/** "vscode" navigation entry: the workspaces of this type (review C13). */
 export const Route = createFileRoute('/$tenant/vscode')({ component: VsCodeRoute });
 
 function VsCodeRoute() {

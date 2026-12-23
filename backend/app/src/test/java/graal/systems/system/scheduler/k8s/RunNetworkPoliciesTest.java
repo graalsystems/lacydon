@@ -35,10 +35,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * L'ORDRE des gestes de {@link RunNetworkPolicies#deploy} (ADR 0019), relu requête par requête sur un
- * apiserver simulé : la policy existe AVANT le Job, la policy définitive appartient au Job, et seuls
- * les verbes {@code create} et {@code delete} sont employés sur les NetworkPolicy (le Role de la PR
- * infra #756 n'accorde ni {@code update} ni {@code patch}).
+ * The ORDER of the gestures of {@link RunNetworkPolicies#deploy} (ADR 0019), read back request by request on a
+ * mock apiserver: the policy exists BEFORE the Job, the final policy belongs to the Job, and only
+ * the verbs {@code create} and {@code delete} are used on NetworkPolicy (the Role of PR
+ * infra #756 grants neither {@code update} nor {@code patch}).
  */
 class RunNetworkPoliciesTest {
 
@@ -64,7 +64,7 @@ class RunNetworkPoliciesTest {
     }
 
     @Test
-    @DisplayName("egress low-code : la destination d'un secret remis est ouverte en /32 sur SON port, et rien de plus ; sans secret, rien")
+    @DisplayName("low-code egress: the destination of a handed-over secret is opened as /32 on ITS port, and nothing more; without a secret, nothing")
     @SuppressWarnings("unchecked")
     void lowCodeDestinationIsTheOnlyExtraEgress() {
         Map<String, Object> base = model();
@@ -72,7 +72,7 @@ class RunNetworkPoliciesTest {
 
         Map<String, Object> root = new java.util.HashMap<>(base);
         root.put(RunNetworkPolicies.EXTRA_EGRESS, LowCodeEgress.resolve(java.util.Set.of("192.168.48.6:5432")));
-        NetworkPolicy with = this.policies.render(this.renderer, root, "avec", null);
+        NetworkPolicy with = this.policies.render(this.renderer, root, "with", null);
 
         List<io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicyEgressRule> added = new java.util.ArrayList<>(with.getSpec().getEgress());
         added.removeAll(without.getSpec().getEgress());
@@ -83,16 +83,16 @@ class RunNetworkPoliciesTest {
     }
 
     @Test
-    @DisplayName("egress low-code : boucle locale, lien local (métadonnées 169.254.169.254) refusés même liés à un secret ; hôte introuvable refusé")
+    @DisplayName("low-code egress: loopback, link-local (169.254.169.254 metadata) refused even when bound to a secret; host not found refused")
     void refusedDestinations() {
-        for (String destination : List.of("127.0.0.1:5432", "169.254.169.254:80", "0.0.0.0:5432", "hote-introuvable.invalid:5432")) {
+        for (String destination : List.of("127.0.0.1:5432", "169.254.169.254:80", "0.0.0.0:5432", "host-notfound.invalid:5432")) {
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> LowCodeEgress.resolve(java.util.Set.of(destination)))
                     .as(destination).hasMessageContaining("LOWCODE_SECRET");
         }
     }
 
     @Test
-    @DisplayName("amorce, PUIS Job, PUIS policy possédée par le Job, PUIS suppression de l'amorce — create et delete seulement")
+    @DisplayName("bootstrap, THEN Job, THEN policy owned by the Job, THEN deletion of the bootstrap — create and delete only")
     void thePolicyExistsBeforeTheJobAndEndsOwnedByIt() throws Exception {
         this.server.expect().post().withPath(POLICIES).andReturn(201, new NetworkPolicy()).always();
         this.server.expect().post().withPath(JOBS).andReturn(201, createdJob()).once();
@@ -103,7 +103,7 @@ class RunNetworkPoliciesTest {
                 () -> this.client.batch().v1().jobs().inNamespace(NS).resource(new JobBuilder()
                         .withNewMetadata().withName(TemplateModels.KEY + "-job").endMetadata().build()).create());
 
-        assertThat(owner.getMetadata().getUid()).isEqualTo("uid-du-job");
+        assertThat(owner.getMetadata().getUid()).isEqualTo("job-uid");
         List<RecordedRequest> requests = requests();
         assertThat(requests).extracting(r -> r.getMethod() + " " + r.getPath()).containsExactly(
                 "POST " + POLICIES,
@@ -121,17 +121,17 @@ class RunNetworkPoliciesTest {
             assertThat(ref.getApiVersion()).isEqualTo("batch/v1");
             assertThat(ref.getKind()).isEqualTo("Job");
             assertThat(ref.getName()).isEqualTo(TemplateModels.KEY + "-job");
-            assertThat(ref.getUid()).isEqualTo("uid-du-job");
-            // blockOwnerDeletion exigerait un droit sur jobs/finalizers : le GC n'en a pas besoin.
+            assertThat(ref.getUid()).isEqualTo("job-uid");
+            // blockOwnerDeletion would require a permission on jobs/finalizers: the GC does not need it.
             assertThat(ref.getBlockOwnerDeletion()).isNull();
         });
-        // La même isolation sous les deux noms : entre l'étape 2 et l'étape 4, rien ne s'ouvre.
+        // The same isolation under both names: between step 2 and step 4, nothing opens.
         assertThat(owned.getSpec()).isEqualTo(boot.getSpec());
         assertThat(owned.getMetadata().getLabels()).isEqualTo(boot.getMetadata().getLabels());
     }
 
     @Test
-    @DisplayName("L1 : avec le drapeau Cilium et un FQDN, la CNP suit le cycle de la NetworkPolicy (amorce, Job, possédée, suppression de l'amorce) ; sans drapeau, aucune CNP")
+    @DisplayName("L1: with the Cilium flag and an FQDN, the CNP follows the NetworkPolicy cycle (bootstrap, Job, owned, bootstrap deletion); without the flag, no CNP")
     void ciliumPolicyFollowsTheNetworkPolicyLifecycle() throws Exception {
         String cnps = "/apis/cilium.io/v2/namespaces/" + NS + "/ciliumnetworkpolicies";
         this.server.expect().post().withPath(POLICIES).andReturn(201, new NetworkPolicy()).always();
@@ -143,7 +143,7 @@ class RunNetworkPoliciesTest {
         RunNetworkPolicies withCilium = new RunNetworkPolicies(true, "kube-system", "graal", "8080", "", "app=graal-api");
         withCilium.setCilium(true);
         Map<String, Object> root = model();
-        root.put(RunNetworkPolicies.EXTRA_FQDNS, List.of("api.exemple.fr"));
+        root.put(RunNetworkPolicies.EXTRA_FQDNS, List.of("api.example.fr"));
         withCilium.deploy(this.client, this.renderer, root, NS, TemplateModels.KEY, null,
                 () -> this.client.batch().v1().jobs().inNamespace(NS).resource(new JobBuilder()
                         .withNewMetadata().withName(TemplateModels.KEY + "-job").endMetadata().build()).create());
@@ -155,13 +155,13 @@ class RunNetworkPoliciesTest {
     }
 
     @Test
-    @DisplayName("L1 : drapeau Cilium à false, aucune CiliumNetworkPolicy n'est posée même avec un FQDN")
+    @DisplayName("L1: Cilium flag false, no CiliumNetworkPolicy is set even with an FQDN")
     void noCiliumPolicyWithoutTheFlag() throws Exception {
         this.server.expect().post().withPath(POLICIES).andReturn(201, new NetworkPolicy()).always();
         this.server.expect().post().withPath(JOBS).andReturn(201, createdJob()).once();
         this.server.expect().delete().withPath(POLICIES + "/" + RunNetworkPolicies.bootName(TemplateModels.KEY)).andReturn(200, success()).once();
         Map<String, Object> root = model();
-        root.put(RunNetworkPolicies.EXTRA_FQDNS, List.of("api.exemple.fr"));
+        root.put(RunNetworkPolicies.EXTRA_FQDNS, List.of("api.example.fr"));
         this.policies.deploy(this.client, this.renderer, root, NS, TemplateModels.KEY, null,
                 () -> this.client.batch().v1().jobs().inNamespace(NS).resource(new JobBuilder()
                         .withNewMetadata().withName(TemplateModels.KEY + "-job").endMetadata().build()).create());
@@ -169,7 +169,7 @@ class RunNetworkPoliciesTest {
     }
 
     @Test
-    @DisplayName("lot KG1 : la sortie vers le KDC géré vise SES pods (namespace + app) sur 8888 ; une règle de namespace d'avant reste sans podSelector")
+    @DisplayName("lot KG1: egress to the managed KDC targets ITS pods (namespace + app) on 8888; a namespace rule from before stays without podSelector")
     void managedKdcEgressTargetsItsPods() {
         Map<String, Object> root = model();
         root.put(RunNetworkPolicies.EXTRA_NAMESPACES, List.of(
@@ -195,15 +195,15 @@ class RunNetworkPoliciesTest {
     }
 
     @Test
-    @DisplayName("DNS (canal d'exfiltration, 2026-11-02) : avec Cilium, la NetworkPolicy n'ouvre AUCUN port 53 et la CNP porte FQDN exacts + noms du cluster ; sans Cilium, le 53 reste dans la NetworkPolicy")
+    @DisplayName("DNS (exfiltration channel, 2026-11-02): with Cilium, the NetworkPolicy opens NO port 53 and the CNP carries exact FQDNs + cluster names; without Cilium, 53 stays in the NetworkPolicy")
     @SuppressWarnings("unchecked")
     void withCiliumDnsLivesOnlyInTheCiliumPolicy() {
         RunNetworkPolicies withCilium = new RunNetworkPolicies(true, "kube-system", "graal", "8080", "10.0.40.1/32:80", "app=graal-api",
-                "cluster.local", "*.rgw.exemple.fr");
+                "cluster.local", "*.rgw.example.fr");
         withCilium.setCilium(true);
         withCilium.setDnsRestricted(true);
         Map<String, Object> root = model();
-        root.put(RunNetworkPolicies.EXTRA_FQDNS, List.of("api.exemple.fr"));
+        root.put(RunNetworkPolicies.EXTRA_FQDNS, List.of("api.example.fr"));
         root.put(RunNetworkPolicies.EXTRA_NAMESPACES, List.of(Map.of("namespace", "dw-demo", "ports", List.of(5432))));
 
         NetworkPolicy np = withCilium.render(this.renderer, root, "k-run-network", null);
@@ -221,21 +221,21 @@ class RunNetworkPoliciesTest {
         List<Map<String, Object>> egress = (List<Map<String, Object>>) ((Map<String, Object>) cnp.get("spec")).get("egress");
         Map<String, Object> dnsPorts = ((List<Map<String, Object>>) egress.get(0).get("toPorts")).get(0);
         List<Map<String, String>> dns = (List<Map<String, String>>) ((Map<String, Object>) dnsPorts.get("rules")).get("dns");
-        assertThat(dns).contains(Map.of("matchName", "api.exemple.fr"),
+        assertThat(dns).contains(Map.of("matchName", "api.example.fr"),
                 Map.of("matchPattern", "*." + NS + ".svc.cluster.local"), Map.of("matchPattern", "*.*." + NS + ".svc.cluster.local"),
                 Map.of("matchPattern", "*.graal.svc.cluster.local"), Map.of("matchPattern", "*.dw-demo.svc.cluster.local"),
-                Map.of("matchPattern", "*.rgw.exemple.fr"));
+                Map.of("matchPattern", "*.rgw.example.fr"));
         assertThat(dns).noneMatch(d -> "*".equals(d.get("matchPattern")));
         assertThat(egress).hasSize(2);
 
-        // Sans Cilium (installation vanilla) : le 53 reste dans la NetworkPolicy.
+        // Without Cilium (vanilla installation): port 53 stays in the NetworkPolicy.
         NetworkPolicy vanilla = this.policies.render(this.renderer, root, "k-run-network", null);
         assertThat(vanilla.getSpec().getEgress()).anyMatch(rule -> rule.getPorts() != null
                 && rule.getPorts().stream().anyMatch(p -> Integer.valueOf(53).equals(p.getPort().getIntVal())));
     }
 
     @Test
-    @DisplayName("DNS : avec Cilium et SANS FQDN, la CNP est posée quand même (DNS seul, pas de toFQDNs) et suit le cycle de la NetworkPolicy")
+    @DisplayName("DNS: with Cilium and WITHOUT an FQDN, the CNP is set anyway (DNS only, no toFQDNs) and follows the NetworkPolicy cycle")
     void ciliumPolicyIsPostedEvenWithoutFqdn() throws Exception {
         String cnps = "/apis/cilium.io/v2/namespaces/" + NS + "/ciliumnetworkpolicies";
         this.server.expect().post().withPath(POLICIES).andReturn(201, new NetworkPolicy()).always();
@@ -258,31 +258,31 @@ class RunNetworkPoliciesTest {
     }
 
     @Test
-    @DisplayName("DNS désarmé (dns-restricted=false, défaut) : rendu EXACTEMENT celui d'avant, même avec Cilium — 53 dans la NetworkPolicy, CNP seulement avec FQDN, règle DNS = matchName seuls")
+    @DisplayName("DNS disarmed (dns-restricted=false, default): rendering EXACTLY as before, even with Cilium — 53 in the NetworkPolicy, CNP only with an FQDN, DNS rule = matchName only")
     @SuppressWarnings("unchecked")
     void withoutDnsRestrictedTheRenderIsUnchanged() throws Exception {
         RunNetworkPolicies armedCilium = new RunNetworkPolicies(true, "kube-system", "graal", "8080", "", "app=graal-api");
         armedCilium.setCilium(true);
         Map<String, Object> root = model();
-        root.put(RunNetworkPolicies.EXTRA_FQDNS, List.of("api.exemple.fr"));
+        root.put(RunNetworkPolicies.EXTRA_FQDNS, List.of("api.example.fr"));
         root.put(RunNetworkPolicies.EXTRA_NAMESPACES, List.of(Map.of("namespace", "dw-demo", "ports", List.of(5432))));
 
-        // NetworkPolicy : identique à celle d'une installation sans Cilium (mêmes réglages), 53 compris.
+        // NetworkPolicy: identical to that of an installation without Cilium (same settings), 53 included.
         assertThat(armedCilium.render(this.renderer, root, "k-run-network", null))
                 .isEqualTo(new RunNetworkPolicies(true, "kube-system", "graal", "8080", "", "app=graal-api")
                         .render(this.renderer, root, "k-run-network", null));
 
-        // CNP : l'ancien rendu, au caractère près (matchName seuls, puis toFQDNs 443/TCP).
+        // CNP: the old rendering, to the character (matchName only, then toFQDNs 443/TCP).
         String yaml = Serialization.asYaml(armedCilium.renderCilium(this.renderer, root, "k-run-fqdn", NS));
         assertThat(yaml).doesNotContain("matchPattern");
         Map<String, Object> cnp = (Map<String, Object>) Serialization.unmarshal(yaml, Map.class);
         List<Map<String, Object>> egress = (List<Map<String, Object>>) ((Map<String, Object>) cnp.get("spec")).get("egress");
         assertThat(egress).hasSize(2);
         Map<String, Object> dnsPorts = ((List<Map<String, Object>>) egress.get(0).get("toPorts")).get(0);
-        assertThat(((Map<String, Object>) dnsPorts.get("rules")).get("dns")).isEqualTo(List.of(Map.of("matchName", "api.exemple.fr")));
-        assertThat(egress.get(1).get("toFQDNs")).isEqualTo(List.of(Map.of("matchName", "api.exemple.fr")));
+        assertThat(((Map<String, Object>) dnsPorts.get("rules")).get("dns")).isEqualTo(List.of(Map.of("matchName", "api.example.fr")));
+        assertThat(egress.get(1).get("toFQDNs")).isEqualTo(List.of(Map.of("matchName", "api.example.fr")));
 
-        // Cycle de vie : sans FQDN, aucune CNP même avec Cilium.
+        // Lifecycle: without FQDN, no CNP even with Cilium.
         this.server.expect().post().withPath(POLICIES).andReturn(201, new NetworkPolicy()).always();
         this.server.expect().post().withPath(JOBS).andReturn(201, createdJob()).once();
         this.server.expect().delete().withPath(POLICIES + "/" + RunNetworkPolicies.bootName(TemplateModels.KEY)).andReturn(200, success()).once();
@@ -293,16 +293,16 @@ class RunNetworkPoliciesTest {
     }
 
     @Test
-    @DisplayName("DNS : un motif trop large ou un domaine invalide est refusé au démarrage")
+    @DisplayName("DNS: a pattern that is too broad or an invalid domain is refused at startup")
     void tooWideDnsPatternsAreRefused() {
         assertThatThrownBy(() -> RunNetworkPolicies.parseDnsPatterns("*")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> RunNetworkPolicies.parseDnsPatterns("**.exemple.fr")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> RunNetworkPolicies.parseDnsPatterns("**.example.fr")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new RunNetworkPolicies(true, "kube-system", "graal", "8080", "", "", "bad domain!", ""))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    @DisplayName("amorce refusée (403, Role sans networkpolicies) : aucun Job n'est créé, le run échoue")
+    @DisplayName("bootstrap refused (403, Role without networkpolicies): no Job is created, the run fails")
     void aRefusedPolicyStopsTheRunBeforeItsJob() {
         this.server.expect().post().withPath(POLICIES).andReturn(403, new StatusBuilder().withCode(403)
                 .withReason("Forbidden").withMessage("networkpolicies.networking.k8s.io is forbidden").build()).once();
@@ -320,7 +320,7 @@ class RunNetworkPoliciesTest {
     }
 
     @Test
-    @DisplayName("Job refusé : l'amorce est supprimée, l'erreur remonte")
+    @DisplayName("Job refused: the bootstrap is deleted, the error propagates")
     void aRefusedJobRemovesTheBootPolicy() throws Exception {
         this.server.expect().post().withPath(POLICIES).andReturn(201, new NetworkPolicy()).once();
         this.server.expect().delete().withPath(POLICIES + "/" + RunNetworkPolicies.bootName(TemplateModels.KEY))
@@ -337,7 +337,7 @@ class RunNetworkPoliciesTest {
     }
 
     @Test
-    @DisplayName("policy définitive refusée : le Job est supprimé avec ses pods, puis l'amorce")
+    @DisplayName("final policy refused: the Job is deleted with its pods, then the bootstrap")
     void aRefusedOwnedPolicyRemovesTheJob() throws Exception {
         this.server.expect().post().withPath(POLICIES).andReturn(201, new NetworkPolicy()).once();
         this.server.expect().post().withPath(POLICIES).andReturn(422, new StatusBuilder().withCode(422).build()).once();
@@ -359,16 +359,16 @@ class RunNetworkPoliciesTest {
     }
 
     @Test
-    @DisplayName("coupée par son drapeau : le Job seul, aucune requête sur les NetworkPolicy")
+    @DisplayName("turned off by its flag: the Job alone, no request on NetworkPolicies")
     void disabledCreatesOnlyTheJob() {
         RunNetworkPolicies off = new RunNetworkPolicies(false, "kube-system", "graal", "8080", "", "app=graal-api");
         HasMetadata owner = off.deploy(this.client, this.renderer, model(), NS, TemplateModels.KEY, null, RunNetworkPoliciesTest::createdJob);
-        assertThat(owner.getMetadata().getUid()).isEqualTo("uid-du-job");
+        assertThat(owner.getMetadata().getUid()).isEqualTo("job-uid");
         assertThat(this.server.getRequestCount()).isZero();
     }
 
     @Test
-    @DisplayName("le ménage par labels d'un run supprime son amorce par NOM : jamais de deletecollection sur les NetworkPolicy")
+    @DisplayName("the label-based cleanup of a run deletes its bootstrap by NAME: never a deletecollection on NetworkPolicies")
     void labelCleanupDeletesPoliciesByName() throws Exception {
         String boot = RunNetworkPolicies.bootName(TemplateModels.KEY);
         this.server.expect().get().withPath(POLICIES + "?labelSelector=job_id%3Djob-id%2Crun_id%3Drun-id")
@@ -387,7 +387,7 @@ class RunNetworkPoliciesTest {
     }
 
     @Test
-    @DisplayName("egress-cidrs : <cidr>:<port>[+<port>], une entrée sans port est refusée")
+    @DisplayName("egress-cidrs: <cidr>:<port>[+<port>], an entry without a port is refused")
     void cidrsAreParsedStrictly() {
         assertThat(RunNetworkPolicies.parseCidrs("10.0.40.1/32:80+443, 10.0.40.10/32:7480"))
                 .containsExactly(new RunNetworkPolicies.EgressCidr("10.0.40.1/32", List.of(80, 443)),
@@ -404,7 +404,7 @@ class RunNetworkPoliciesTest {
 
     private static io.fabric8.kubernetes.api.model.batch.v1.Job createdJob() {
         return new JobBuilder().withNewMetadata().withName(TemplateModels.KEY + "-job").withNamespace(NS)
-                .withUid("uid-du-job").endMetadata().build();
+                .withUid("job-uid").endMetadata().build();
     }
 
     private static Status success() {

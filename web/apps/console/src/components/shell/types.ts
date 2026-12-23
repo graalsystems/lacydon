@@ -48,27 +48,30 @@ export type AgentEvent = {
 };
 
 /**
- * Un niveau du fil d'Ariane. `label` accepte un nœud : le dernier niveau d'une page de détail est le
- * NOM de l'objet, résolu par `EntityName` (`features/references/`), jamais son identifiant brut.
+ * A breadcrumb level. `label` accepts a node: the last level of a detail page is the
+ * NAME of the object, resolved by `EntityName` (`features/references/`), never its raw id.
  */
 export type Crumb = { label: ReactNode; mono?: boolean };
 
-/** Un projet tel que le sélecteur de la barre supérieure le montre. */
+/** A project as the top bar selector shows it. */
 export type ProjectChoice = {
   id: string;
   name: string;
-  /** Couleur du projet (`badge` du contrat, nom de ton de `lib/project-colors.ts`) : pastille du bloc « Projet ». */
+  /** Project color (contract `badge`, tone name from `lib/project-colors.ts`): chip of the "Project" block. */
   badge?: string | undefined;
 };
 
 /**
- * Projets du locataire et projet ouvert. Posé par la coquille sur TOUTE route : `current` n'existe que
- * sous `/$tenant/projects/$projectId/…`. La barre supérieure n'affiche son sélecteur qu'avec `current` ;
- * le bloc « Projet » de la barre latérale montre l'un ou l'autre état (projet ouvert, ou à choisir).
+ * Tenant projects and open project. Set by the shell on EVERY route: `current` only exists
+ * under `/$tenant/projects/$projectId/…`. The top bar only shows its selector with `current`;
+ * the sidebar "Project" block shows either state (project open, or to be chosen).
  */
 export type ProjectSwitch = {
   current?: ProjectChoice | undefined;
-  /** Hors projet : le dernier projet ouvert sur ce poste (ou le seul), que le bloc « Projet » propose de reprendre. */
+  /**
+   * Outside a project: the last project opened on this workstation (or the only one), which the
+   * "Project" block offers to resume.
+   */
   resume?: (ProjectChoice & { href: string }) | undefined;
   projects: ProjectChoice[];
   onSelect: (project: ProjectChoice) => void;

@@ -38,8 +38,8 @@ public class NettyConfigurationTests {
         private final String uri;
 
         /**
-         * S1 : reactor-netty 1.3 a ajouté {@code connectionInformation()} à
-         * {@code AccessLogArgProvider}. Le bouchon de test doit l'implémenter.
+         * S1: reactor-netty 1.3 added {@code connectionInformation()} to
+         * {@code AccessLogArgProvider}. The test stub must implement it.
          */
         @Override
         public ConnectionInformation connectionInformation() {

@@ -1,15 +1,15 @@
-# Surcharge LOCALE (k3d) de deploy/keycloak — rien de tout ceci ne va dans deploy/.
+# LOCAL (k3d) override of deploy/keycloak — none of this goes into deploy/.
 #
-# Trois écarts avec l'infra cible, et rien d'autre :
-#   1. l'image vient de quay.io et non du proxy-cache Harbor (pas de pull secret
-#      `graal-pull-harbor` sur k3d, pas de route vers Harbor) ;
-#   2. l'hôte public est `identity.graal.localhost` — il n'existe pas de DNS ici ;
-#      on l'atteint par le contrôleur NGINX avec un en-tête `Host:` explicite ;
-#   3. le certificat est AUTO-SIGNÉ (Issuer local `graal-issuer`) au lieu de
-#      venir d'ACME dns01 — mais on reste en **https**, et ce n'est pas un
-#      détail : `KC_HOSTNAME` fige le schéma ET l'hôte. Avec `http://` derrière
-#      un ingress qui envoie `X-Forwarded-Proto: https`, Keycloak répond **403
-#      Forbidden** sur TOUTES ses routes, y compris la découverte OIDC. Mesuré.
+# Three differences from the target infrastructure, and nothing else:
+#   1. the image comes from quay.io and not from the Harbor proxy cache (no pull secret
+#      `graal-pull-harbor` on k3d, no route to Harbor);
+#   2. the public host is `identity.graal.localhost` — there is no DNS here;
+#      it is reached through the NGINX controller with an explicit `Host:` header;
+#   3. the certificate is SELF-SIGNED (local Issuer `graal-issuer`) instead of
+#      coming from ACME dns01 — but it stays **https**, and that is not a
+#      detail: `KC_HOSTNAME` fixes the scheme AND the host. With `http://` behind
+#      an ingress that sends `X-Forwarded-Proto: https`, Keycloak answers **403
+#      Forbidden** on ALL its routes, including OIDC discovery. Measured.
 environment: dev
 hostname: identity.graal.localhost
 urls:
@@ -24,11 +24,11 @@ keycloakx:
   image:
     repository: quay.io/keycloak/keycloak
     tag: "26.7.4"
-  # Aucun secret de pull sur k3d : les images sont chargées par `k3d image import`.
+  # No pull secret on k3d: images are loaded by `k3d image import`.
   imagePullSecrets: []
 
-# Le seed, le smoke et le MCP de la pile A obtiennent un jeton d'utilisateur `graal-ui` par le grant
-# `password` : ouvert ICI (valeur du realm), et non plus à la main par le seed — la réconciliation
-# du realm (ADR 0034) refermerait un grant ouvert hors du fichier.
+# The seed, the smoke test and the MCP of stack A obtain a `graal-ui` user token through the `password`
+# grant: opened HERE (realm value), and no longer by hand by the seed — the realm
+# reconciliation (ADR 0034) would close a grant opened outside the file.
 realm:
   uiDirectAccessGrants: true

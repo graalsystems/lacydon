@@ -15,18 +15,17 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 /**
- * Les beans de ce module, <strong>nommes</strong> : {@link S3ModelBlobStorageAdapter}, et le
- * {@link S3BlobStorageClient} partage de {@code s3-blob-storage}.
+ * The beans of this module, <strong>named</strong>: {@link S3ModelBlobStorageAdapter}, and the
+ * shared {@link S3BlobStorageClient} of {@code s3-blob-storage}.
  *
- * <h2>Pourquoi un {@code @Import} et plus un {@code @ComponentScan} (C7, 2026-09-28)</h2>
- * <p>{@code s3-data-blob-storage}, {@code s3-library-blob-storage}, {@code s3-model-blob-storage}
- * et {@code s3-blob-storage} rangent leurs classes dans le MEME paquet,
- * {@code graal.systems.system.blob.s3}. Chacune des trois configurations balayait ce paquet, donc
- * ramassait aussi les adaptateurs des deux autres : dans {@code graal-api}, {@code graal.system.s3-model-blob-storage.enabled=false}
- * ne coupait rien (« debordement », mesure par {@code FeatureFlagsContractTest}). Importer deux fois
- * {@link S3BlobStorageClient} depuis deux configurations est sans effet : Spring ne l'enregistre
- * qu'une fois. Quand ce module est coupe, {@code DisabledAdapters} (module app) fournit les ports
- * qui repondent 501 {@code feature_disabled}.</p>
+ * <h2>Why an {@code @Import} and no longer a {@code @ComponentScan} (C7, 2026-09-28)</h2>
+ * <p>{@code s3-data-blob-storage}, {@code s3-library-blob-storage}, {@code s3-model-blob-storage} and
+ * {@code s3-blob-storage} put their classes in the SAME package, {@code graal.systems.system.blob.s3}. Each
+ * of the three configurations scanned this package, and therefore also picked up the adapters of the two
+ * others: in {@code graal-api}, {@code graal.system.s3-model-blob-storage.enabled=false} cut nothing off
+ * ("overflow", measured by {@code FeatureFlagsContractTest}). Importing {@link S3BlobStorageClient} twice
+ * from two configurations has no effect: Spring only registers it once. When this module is switched off,
+ * {@code DisabledAdapters} (app module) provides the ports that answer 501 {@code feature_disabled}.</p>
  */
 @Configuration
 @Import({S3ModelBlobStorageAdapter.class, S3BlobStorageClient.class})

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ModelsPage } from '@/features/ml/models/models-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Entrée « Modèles » de la navigation : le registre de modèles du tenant (porting README #83). */
+/** "Models" navigation entry: the tenant's model registry (porting README #83). */
 export const Route = createFileRoute('/$tenant/models/')({ component: ModelsRoute });
 
 function ModelsRoute() {

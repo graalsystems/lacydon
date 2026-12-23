@@ -42,7 +42,7 @@ public class R2dbcTenantRegistryAdapterImpl implements TenantRegistryAdapter {
 
     private final DatabaseClient databaseClient;
 
-    /** Le coffre des locataires (ADR 0015) ; la logique de frontiere est dans {@link TenantMetadataSecrets}. */
+    /** The tenant vault (ADR 0015); the boundary logic is in {@link TenantMetadataSecrets}. */
     private final TenantMetadataSecrets secrets;
 
     private final PlatformDefaultConfig platformDefaultConfig;
@@ -66,8 +66,8 @@ public class R2dbcTenantRegistryAdapterImpl implements TenantRegistryAdapter {
         tenant.setRealm(row.get("realm", String.class));
         tenant.setDescription(row.get("description", String.class));
         tenant.setSku(row.get("sku", String.class));
-        // Écrit à la création, jamais relu jusqu'au 2026-10-02 : tout locataire relu perdait son type
-        // (`standard`, `trial`…). Trouvé en faisant enfin tourner R2dbcTenantRegistryAdapterImplIntegrationTests.
+        // Written at creation, never read back until 2026-10-02: every tenant read back lost its type
+        // (`standard`, `trial`…). Found when R2dbcTenantRegistryAdapterImplIntegrationTests was finally run.
         tenant.setType(row.get("type", String.class));
         tenant.setCreated(row.get("created", Instant.class));
         tenant.setUpdated(row.get("updated", Instant.class));
@@ -84,9 +84,9 @@ public class R2dbcTenantRegistryAdapterImpl implements TenantRegistryAdapter {
     }
 
     /**
-     * Ouvre les secrets a la lecture (ADR 0015). Avant : ne faisait quelque chose que si le
-     * locataire portait {@code vault-endpoint}, et relisait alors chaque sentinelle dans Vault. La
-     * forme de la valeur suffit maintenant a savoir quoi ouvrir, quel que soit le magasin.
+     * Opens secrets on read (ADR 0015). Before: only did something if the tenant carried
+     * {@code vault-endpoint}, and then reread each sentinel in Vault. The shape of the value is now
+     * enough to know what to open, whatever the store.
      */
     private Tenant processMetadata(Tenant tenant) {
         tenant.setMetadata(this.secrets.open(tenant, tenant.getMetadata()));
@@ -124,18 +124,18 @@ public class R2dbcTenantRegistryAdapterImpl implements TenantRegistryAdapter {
                         """)
                 .bind("id", tenant.getId())
                 .bind("description", fromOrEmpty(tenant.getDescription(), String.class))
-                // Scelle aussi a la creation : une cle nommee comme un secret, posee par le corps
-                // du POST, partait en clair (ADR 0015 ; TenantMetadataSecrets#isSecretByName).
+                // Also seals at creation: a key named like a secret, set by the body of the
+                // POST, went in clear text (ADR 0015; TenantMetadataSecrets#isSecretByName).
                 .bind("metadata", fromOrEmpty(tenant.getMetadata() == null ? null : JsonUtils.toJson(this.objectMapper, this.secrets.forStorage(tenant, Set.of()), new TypeReference<>() {
                 }), String.class))
-                // `bind(nom, null)` n'est PAS une liaison a NULL : le pilote R2DBC leve
+                // `bind(name, null)` is NOT a NULL binding: the R2DBC driver throws
                 //   IllegalArgumentException: Value for parameter sku must not be null.
                 //   Use bindNull(...) instead.
-                // Mesure du 2026-09-25 : POST /api/v1/tenants -> 500, APRES que le realm
-                // Keycloak ait ete cree. Le locataire n'existait donc que d'un cote.
-                // `description` et `metadata` etaient deja passes par fromOrEmpty ; les quatre
-                // colonnes facultatives qui suivent ne l'etaient pas. Un champ omis par l'appelant
-                // doit s'ecrire NULL en base, pas faire echouer la requete.
+                // Measured on 2026-09-25: POST /api/v1/tenants -> 500, AFTER the Keycloak
+                // realm had been created. The tenant therefore existed on one side only.
+                // `description` and `metadata` already went through fromOrEmpty; the four
+                // optional columns that follow did not. A field omitted by the caller
+                // must be written as NULL in the database, not make the query fail.
                 .bind("name", fromOrEmpty(tenant.getName(), String.class))
                 .bind("email", fromOrEmpty(tenant.getEmail(), String.class))
                 .bind("sku", fromOrEmpty(tenant.getSku(), String.class))
@@ -154,9 +154,9 @@ public class R2dbcTenantRegistryAdapterImpl implements TenantRegistryAdapter {
     }
 
     /**
-     * Rescelle avant d'ecrire (ADR 0015). La ligne courante est relue d'abord : c'est elle qui
-     * sait quelles cles etaient scellees quand l'objet a perdu son marquage dans un aller-retour
-     * JSON ({@code PATCH}). Voir {@link TenantMetadataSecrets#forStorage}.
+     * Reseals before writing (ADR 0015). The current row is read back first: it is the one that
+     * knows which keys were sealed when the object lost its marking in a JSON round trip
+     * ({@code PATCH}). See {@link TenantMetadataSecrets#forStorage}.
      */
     @Override
     public Mono<Tenant> updateTenant(Tenant tenant) {
@@ -182,7 +182,7 @@ public class R2dbcTenantRegistryAdapterImpl implements TenantRegistryAdapter {
                                     updated = :updated
                                     where id = :id
                                     """)
-                            // Meme raison qu'au-dessus : un PATCH qui ne cite pas `name` le laisse a null.
+                            // Same reason as above: a PATCH that does not mention `name` leaves it null.
                             .bind("name", fromOrEmpty(tenant.getName(), String.class))
                             .bind("description", fromOrEmpty(tenant.getDescription(), String.class))
                             .bind("metadata", fromOrEmpty(JsonUtils.toJson(this.objectMapper, forStorage, new TypeReference<>() {

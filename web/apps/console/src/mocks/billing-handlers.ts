@@ -10,16 +10,16 @@ import { isValidIban, MONTH, normalizeIban } from '@/features/billing/billing-mo
 import { runtimeEnv } from '@/lib/env';
 import { billingDb, notPlatformAdmin, stripeProvider } from './billing-db';
 import { CURRENT_USER, page } from './db';
-import { forbiddenFor, sansAdmin } from './sans-admin';
+import { forbiddenFor, withoutAdmin } from './no-admin';
 
 /**
- * Handlers MSW de la **facturation** (lot L01) : fournisseur de paiement, moyens de paiement,
- * factures (PDF compris), transactions. Chemins, statuts et médias types du contrat, validés contre
- * `merged.yaml` par `handlers.contract.test.ts` (cas de `handlers.contract.billing.ts`).
+ * MSW handlers of **billing** (lot L01): payment provider, payment methods,
+ * invoices (PDF included), transactions. Paths, statuses and media types of the contract, validated against
+ * `merged.yaml` by `handlers.contract.test.ts` (cases of `handlers.contract.billing.ts`).
  *
- * Droits, comme le backend : tout exige `/tenant/admin` (membre ordinaire des e2e : 403) ; générer
- * une facture et solder une transaction exigent l'administrateur de la PLATEFORME (mêmes e2e que
- * `GET /tenants` : `graal.mock.tenants = forbidden` → 403).
+ * Permissions, like the backend: everything requires `/tenant/admin` (ordinary member of the e2e: 403);
+ * generating an invoice and settling a transaction require the PLATFORM administrator (same e2e as
+ * `GET /tenants`: `graal.mock.tenants = forbidden` → 403).
  */
 const MEDIA = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
 const JSON_MEDIA = { 'Content-Type': 'application/json' };
@@ -46,7 +46,7 @@ const pageOf = <T>(request: Request, items: T[]) => {
   return page(items, Number(url.searchParams.get('page') ?? 0), Number(url.searchParams.get('size') ?? 200));
 };
 
-/** Un PDF minimal, assez pour qu'un lecteur l'ouvre (une page vide). */
+/** A minimal PDF, enough for a reader to open it (one blank page). */
 const PDF = `%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
@@ -55,7 +55,7 @@ trailer<</Root 1 0 R>>
 %%EOF
 `;
 
-/** Un `pain.008.001.08` réduit (en-tête et un `DrctDbtTxInf` par prélèvement), assez pour un téléchargement. */
+/** A reduced `pain.008.001.08` (header and one `DrctDbtTxInf` per debit), enough for a download. */
 function sepaFile(presented: ContractTransaction[], collectionDate: string): string {
   const total = presented.reduce((sum, item) => sum + Number(item.total?.amount ?? 0), 0).toFixed(2);
   const debits = presented
@@ -74,8 +74,8 @@ function sepaFile(presented: ContractTransaction[], collectionDate: string): str
 }
 
 /**
- * Les détails d'un essai, comme `PaymentMethodManager#prepareTrial` : `unlimited`, `expire` et `amount` sont
- * réservés à l'administrateur de la PLATEFORME (403 `UNAUTHORIZED` sinon) ; sans eux, 30 jours et 200 EUR.
+ * The details of a trial, like `PaymentMethodManager#prepareTrial`: `unlimited`, `expire` and `amount` are
+ * reserved to the PLATFORM administrator (403 `UNAUTHORIZED` otherwise); without them, 30 days and 200 EUR.
  */
 function trialFrom(raw: unknown): PaymentDetails | Response {
   const details = (raw ?? {}) as { unlimited?: unknown; expire?: unknown; amount?: { amount?: unknown } };
@@ -95,15 +95,15 @@ function trialFrom(raw: unknown): PaymentDetails | Response {
 
 export function billingHandlers() {
   return [
-    // --- fournisseur de paiement -----------------------------------------------------------
+    // --- payment provider ------------------------------------------------------------------
     http.get(route('/stripe/public-key'), () =>
-      sansAdmin() ? forbiddenAdmin() : HttpResponse.json(billingDb.provider(), { headers: JSON_MEDIA }),
+      withoutAdmin() ? forbiddenAdmin() : HttpResponse.json(billingDb.provider(), { headers: JSON_MEDIA }),
     ),
 
     http.post(route('/stripe/create-setup-intent'), ({ request }) => {
-      if (sansAdmin()) return forbiddenAdmin();
+      if (withoutAdmin()) return forbiddenAdmin();
       const provider = billingDb.provider();
-      // `?provider=manual` : la RUM d'un mandat déclaré, même sous Stripe (2026-11-06) ; autre valeur : 400.
+      // `?provider=manual`: the UMR of a declared mandate, even under Stripe (2026-11-06); any other value: 400.
       const wanted = new URL(request.url).searchParams.get('provider');
       if (wanted && wanted !== 'manual')
         return error(
@@ -111,7 +111,7 @@ export function billingHandlers() {
           'PAYMENT_PROVIDER_UNSUPPORTED',
           `Payment method setup is not supported by provider ${wanted}`,
         );
-      // Stripe : le `client_secret` d'un SetupIntent, que Stripe.js confirme (factice, jamais un vrai secret).
+      // Stripe: the `client_secret` of a SetupIntent, which Stripe.js confirms (fake, never a real secret).
       if (provider.provider === 'stripe' && wanted !== 'manual')
         return HttpResponse.json(
           {
@@ -133,15 +133,15 @@ export function billingHandlers() {
       );
     }),
 
-    // --- moyens de paiement --------------------------------------------------------------
+    // --- payment methods -----------------------------------------------------------------
     http.get(route('/paymentmethods'), () =>
-      sansAdmin()
+      withoutAdmin()
         ? forbiddenAdmin()
         : HttpResponse.json(billingDb.paymentMethods(), { headers: MEDIA('paymentmethod') }),
     ),
 
     http.post(route('/paymentmethods'), async ({ request }) => {
-      if (sansAdmin()) return forbiddenAdmin();
+      if (withoutAdmin()) return forbiddenAdmin();
       const body = (await readJson(request)) as
         | {
             details?: { type?: unknown; iban?: unknown; holder_name?: unknown };
@@ -161,27 +161,27 @@ export function billingHandlers() {
             'INVALID_PAYMENT_METHOD',
             'Invalid payment method: IBAN and holder name are required',
           );
-        // La RUM (`remote_payment_method_id`) vient de `create-setup-intent` ; sans elle, le backend
-        // refuse un moyen SEPA (`PaymentMethodManager#createPaymentMethod`, « Missing remote id »).
+        // The UMR (`remote_payment_method_id`) comes from `create-setup-intent`; without it, the backend
+        // refuses a SEPA method (`PaymentMethodManager#createPaymentMethod`, "Missing remote id").
         if (!reference) return error(400, 'UNKNOWN', 'Missing remote id when creating payment method');
         method = {
-          // Une RUM `GRAAL-` vient du fournisseur manuel, même sous Stripe (`PaymentMethodManager#providerFor`).
+          // A `GRAAL-` UMR comes from the manual provider, even under Stripe (`PaymentMethodManager#providerFor`).
           provider: reference.startsWith('GRAAL-') || !stripeProvider() ? 'manual' : 'stripe',
           status: 'succeeded',
           remote_payment_method_id: reference,
           details: {
             type: 'sepa',
-            // comme ManualPaymentProviderAdapterImpl.maskIban : pays, clé, 4 derniers caractères
+            // like ManualPaymentProviderAdapterImpl.maskIban: country, check digits, last 4 characters
             iban: `${iban.slice(0, 4)}${'*'.repeat(Math.max(0, iban.length - 8))}${iban.slice(-4)}`,
             country: iban.slice(0, 2),
             holder_name: holder,
-            // `mandate_signed_at` : posé par `addPaymentMethod`, à l'horloge du mock.
+            // `mandate_signed_at`: set by `addPaymentMethod`, on the mock clock.
             mandate_reference: reference,
           },
         };
       } else if (type === 'credit_card') {
-        // Stripe : graal ne reçoit que l'identifiant `pm_…` confirmé par Stripe.js, et relit la carte chez
-        // Stripe (`StripePaymentProviderAdapterImpl`) : quatre derniers chiffres et échéance seulement.
+        // Stripe: graal receives only the `pm_…` id confirmed by Stripe.js, and re-reads the card from
+        // Stripe (`StripePaymentProviderAdapterImpl`): last four digits and expiry only.
         const remote =
           typeof body?.remote_payment_method_id === 'string' ? body.remote_payment_method_id : '';
         if (!stripeProvider() || !remote.startsWith('pm_'))
@@ -218,12 +218,12 @@ export function billingHandlers() {
     }),
 
     http.patch(route('/paymentmethods/:paymentMethodId'), async ({ params, request }) => {
-      if (sansAdmin()) return forbiddenAdmin();
+      if (withoutAdmin()) return forbiddenAdmin();
       const id = String(params['paymentMethodId']);
       const method = billingDb.paymentMethod(id);
       if (!method) return error(404, 'PAYMENT_METHOD_NOT_FOUND', `Payment method ${id} not found`);
       const operations = ((await readJson(request)) ?? []) as Operations;
-      // L'essai se change d'un bloc (`replace /details`) : plateforme seule, même type (2026-11-06).
+      // The trial is changed in one block (`replace /details`): platform only, same type (2026-11-06).
       const details = operations.find((operation) => operation.path === '/details');
       if (
         details &&
@@ -249,11 +249,11 @@ export function billingHandlers() {
     }),
 
     http.delete(route('/paymentmethods/:paymentMethodId'), ({ params }) => {
-      if (sansAdmin()) return forbiddenAdmin();
+      if (withoutAdmin()) return forbiddenAdmin();
       const id = String(params['paymentMethodId']);
       const method = billingDb.paymentMethod(id);
       if (!method) return error(404, 'PAYMENT_METHOD_NOT_FOUND', `Payment method ${id} not found`);
-      // L'essai favori se retire par la plateforme ; le favori passe au premier moyen valide restant.
+      // The favorite trial is removed by the platform; favorite status passes to the first remaining valid method.
       if (method.details?.type === 'trial' && method.favorite && notPlatformAdmin())
         return forbiddenPlatform();
       if (method.favorite && method.details?.type !== 'trial')
@@ -262,9 +262,9 @@ export function billingHandlers() {
       return new HttpResponse(null, { status: 202 });
     }),
 
-    // --- factures ------------------------------------------------------------------------
+    // --- invoices ------------------------------------------------------------------------
     http.get(route('/invoices'), ({ request }) => {
-      if (sansAdmin()) return forbiddenAdmin();
+      if (withoutAdmin()) return forbiddenAdmin();
       const status = new URL(request.url).searchParams.get('status');
       return HttpResponse.json(pageOf(request, billingDb.invoices(status)), { headers: MEDIA('invoice') });
     }),
@@ -287,10 +287,10 @@ export function billingHandlers() {
       });
     }),
 
-    // `GET /invoices/{id}` et `GET /invoices/{id}?download` : le routeur choisit sur la PRÉSENCE de
-    // `download` (`RestApiConfig` du backend), MSW ne distingue pas la query — un seul handler.
+    // `GET /invoices/{id}` and `GET /invoices/{id}?download`: the router chooses on the PRESENCE of
+    // `download` (the backend's `RestApiConfig`), MSW does not distinguish the query — a single handler.
     http.get(route('/invoices/:invoiceId'), ({ params, request }) => {
-      if (sansAdmin()) return forbiddenAdmin();
+      if (withoutAdmin()) return forbiddenAdmin();
       const id = String(params['invoiceId']);
       const invoice = billingDb.invoice(id);
       if (!invoice) return error(404, 'INVOICE_NOT_FOUND', `Invoice ${id} not found`);
@@ -304,8 +304,8 @@ export function billingHandlers() {
       return HttpResponse.json(invoice, { headers: MEDIA('invoice') });
     }),
 
-    // Annuler par un AVOIR (`POST /invoices/{id}/credit-notes`, ADR 0038) : plateforme seule ; une facture
-    // émise ne se supprime plus.
+    // Cancel through a CREDIT NOTE (`POST /invoices/{id}/credit-notes`, ADR 0038): platform only; an issued
+    // invoice is no longer deleted.
     http.post(route('/invoices/:invoiceId/credit-notes'), ({ params }) => {
       if (notPlatformAdmin()) return forbiddenPlatform();
       const id = String(params['invoiceId']);
@@ -325,7 +325,7 @@ export function billingHandlers() {
       });
     }),
 
-    // --- prélèvements SEPA (plateforme) -------------------------------------------------
+    // --- SEPA direct debits (platform) --------------------------------------------------
     http.post(route('/sepa/direct-debits'), ({ request }) => {
       if (notPlatformAdmin()) return forbiddenPlatform();
       const date = new URL(request.url).searchParams.get('collection_date');
@@ -343,7 +343,7 @@ export function billingHandlers() {
 
     // --- transactions --------------------------------------------------------------------
     http.get(route('/transactions'), ({ request }) => {
-      if (sansAdmin()) return forbiddenAdmin();
+      if (withoutAdmin()) return forbiddenAdmin();
       const status = new URL(request.url).searchParams.get('status');
       return HttpResponse.json(pageOf(request, billingDb.transactions(status)), {
         headers: MEDIA('transaction'),
@@ -351,7 +351,7 @@ export function billingHandlers() {
     }),
 
     http.post(route('/transactions'), ({ request }) => {
-      if (sansAdmin()) return forbiddenAdmin();
+      if (withoutAdmin()) return forbiddenAdmin();
       const url = new URL(request.url);
       const invoiceId = url.searchParams.get('invoiceId') ?? '';
       const paymentMethodId = url.searchParams.get('paymentMethodId') ?? '';
@@ -366,7 +366,7 @@ export function billingHandlers() {
         return error(400, 'INVOICE_CANCELLED', `Invoice ${invoiceId} cancelled`);
       if (invoice.kind === 'credit_note')
         return error(400, 'INVOICE_NOT_PAYABLE', `Invoice ${invoiceId} can not be paid: a credit note`);
-      // Fournisseur `manual` (virement, SEPA déclaré) : `pending`, référence = le numéro de facture.
+      // `manual` provider (bank transfer, declared SEPA): `pending`, reference = the invoice number.
       const transaction = billingDb.addTransaction({
         type: 'payment',
         status: 'pending',
@@ -384,7 +384,7 @@ export function billingHandlers() {
     }),
 
     http.get(route('/transactions/:transactionId'), ({ params }) => {
-      if (sansAdmin()) return forbiddenAdmin();
+      if (withoutAdmin()) return forbiddenAdmin();
       const id = String(params['transactionId']);
       const transaction = billingDb.transaction(id);
       if (!transaction) return error(404, 'TRANSACTION_NOT_FOUND', `Transaction ${id} not found`);

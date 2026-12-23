@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Manifeste d'un conteneur : une ligne JSON par document, la vérité courante.
+"""Manifest of a container: one JSON line per document, the current truth.
 
-Champs d'une ligne :
+Fields of a line:
 
     path, source, container, title, url, author, labels, mime, modified_at, version
-    raw_sha256, raw_size            octets d'origine (raw_sha256 absent : fichier trop gros, non lu)
-    meta                            données propres à la source (parent SharePoint, nom du fichier)
-    acl                             liste de principaux C1, ou null (sans restriction)
-    acl_unresolved                  {count, samples} des principaux non résolus
-    acl_checked_at                  dernière lecture des permissions
+    raw_sha256, raw_size            original bytes (raw_sha256 absent: file too large, not read)
+    meta                            source-specific data (SharePoint parent, file name)
+    acl                             list of C1 principals, or null (unrestricted)
+    acl_unresolved                  {count, samples} of the unresolved principals
+    acl_checked_at                  last read of the permissions
     clean                           {status ok|rejected, reason, lang, chars, markdown_sha256,
-                                     duplicate_of, simhash, raw_sha256, at} ou null (à nettoyer)
-    loaded                          {content_sha256, acl_sha256, facets_sha256, at} ou null
-    load_error                      {at, error} de la dernière tentative de chargement
-    deleted_at                      date de disparition à la source (la ligne reste, pour l'expiration)
+                                     duplicate_of, simhash, raw_sha256, at} or null (to be cleaned)
+    loaded                          {content_sha256, acl_sha256, facets_sha256, at} or null
+    load_error                      {at, error} of the last load attempt
+    deleted_at                      date it disappeared at the source (the line stays, for expiry)
 """
 
 from __future__ import annotations

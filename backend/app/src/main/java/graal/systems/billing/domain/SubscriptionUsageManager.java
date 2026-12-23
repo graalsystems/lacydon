@@ -30,31 +30,35 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * La page « Abonnement » (ADR 0089, décision 4, chantier 5) : en {@code self-hosted}, le client paie à l'éditeur un
- * abonnement au vCPU du quota d'exécution. La page met côte à côte les vCPU SOUSCRITS (réglage
- * {@code graal.billing.subscription.vcpu}), le QUOTA CPU du namespace des runs (ResourceQuota, lecture seule) et le PIC
- * réellement alloué sur la période ({@link VcpuPeak}, depuis les usages {@code INSTANCE} de tous les locataires).
+ * The "Subscription" page (ADR 0089, decision 4, workstream 5): in {@code self-hosted}, the customer pays the
+ * vendor a
+ * subscription per vCPU of the execution quota. The page sets side by side the SUBSCRIBED vCPUs (setting
+ * {@code graal.billing.subscription.vcpu}), the CPU QUOTA of the runs namespace (ResourceQuota, read-only) and
+ * the PEAK
+ * actually allocated over the period ({@link VcpuPeak}, from the {@code INSTANCE} usage of all tenants).
  *
  * <ul>
- *   <li>{@code saas} : 501 {@code feature_disabled} ({@value #FEATURE}) — l'abonnement au vCPU ne concerne que
- *       l'installation chez le client ;</li>
- *   <li>administrateur de la PLATEFORME seul (le quota et le pic portent sur toute l'installation) : 403 sinon ;</li>
- *   <li>un quota illisible (403 sur {@code resourcequotas}, pas de quota, pas de cluster) rend {@code vcpu_quota} nul et
- *       la raison, jamais une erreur ; graal n'ajoute aucun Role (règle 4 du {@code CLAUDE.md}) ;</li>
- *   <li>si la période contient l'instant présent, le pic tient aussi compte de ce que le quota compte comme alloué
- *       maintenant ({@code status.used}) : les charges en cours n'ont pas encore de ligne d'usage.</li>
+ *   <li>{@code saas}: 501 {@code feature_disabled} ({@value #FEATURE}) — the per-vCPU subscription only concerns
+ *       the installation at a customer's site;</li>
+ *   <li>PLATFORM administrator only (the quota and the peak cover the whole installation): 403 otherwise;</li>
+ *   <li>an unreadable quota (403 on {@code resourcequotas}, no quota, no cluster) returns a null {@code
+ *   vcpu_quota} and
+ *       the reason, never an error; graal adds no Role (rule 4 of {@code CLAUDE.md});</li>
+ *   <li>if the period contains the present instant, the peak also takes into account what the quota counts as
+ *   allocated
+ *       now ({@code status.used}): running workloads do not have a usage line yet.</li>
  * </ul>
  */
 @Slf4j
 @Service
 public class SubscriptionUsageManager implements SubscriptionUsageManagerInputPort {
 
-    /** La fonction coupée en {@code saas}, rendue dans {@code reason} du 501. */
+    /** The feature turned off in {@code saas}, returned in the {@code reason} of the 501. */
     public static final String FEATURE = "billing.vcpu-subscription";
-    /** La propriété des vCPU souscrits. */
+    /** The property for subscribed vCPUs. */
     public static final String SUBSCRIBED_PROPERTY = "graal.billing.subscription.vcpu";
 
-    /** Une période qui finit à moins de cette marge de maintenant contient l'instant présent. */
+    /** A period that ends within this margin of now contains the present instant. */
     static final Duration NOW_SLACK = Duration.ofMinutes(5);
 
     private final BillingMode mode;
@@ -77,8 +81,8 @@ public class SubscriptionUsageManager implements SubscriptionUsageManagerInputPo
     }
 
     /**
-     * Vide ou absent : inconnu ({@code null}). Sinon un nombre de vCPU strictement positif ; toute autre valeur arrête le
-     * démarrage en nommant la variable — comme {@link BillingMode#parse}.
+     * Empty or absent: unknown ({@code null}). Otherwise a strictly positive number of vCPUs; any other value stops
+     * startup, naming the variable — like {@link BillingMode#parse}.
      */
     static BigDecimal parseSubscribed(String raw) {
         if (raw == null || raw.isBlank()) {
@@ -90,10 +94,10 @@ public class SubscriptionUsageManager implements SubscriptionUsageManagerInputPo
                 return value;
             }
         } catch (NumberFormatException e) {
-            // traité ci-dessous
+            // handled below
         }
-        throw new IllegalArgumentException(SUBSCRIBED_PROPERTY + " (GRAAL_BILLING_SUBSCRIPTION_VCPU) = « " + raw.trim()
-                + " » : nombre de vCPU souscrits attendu (strictement positif, ADR 0089), ou vide si inconnu");
+        throw new IllegalArgumentException(SUBSCRIBED_PROPERTY + " (GRAAL_BILLING_SUBSCRIPTION_VCPU) is '" + raw.trim()
+                + "': expected the number of subscribed vCPUs (strictly positive, ADR 0089), or empty if unknown");
     }
 
     @Override
@@ -109,7 +113,7 @@ public class SubscriptionUsageManager implements SubscriptionUsageManagerInputPo
     private Mono<SubscriptionUsage> compute(Tenant tenant, Instant from, Instant to) {
         Mono<RunQuota> quota = this.resourceMeasureAdapter.runQuota()
                 .onErrorResume(e -> {
-                    log.warn("Abonnement : quota du namespace des runs indisponible : {}", e.toString());
+                    log.warn("Subscription: runs namespace quota unavailable: {}", e.toString());
                     return Mono.just(RunQuota.unavailable());
                 })
                 .defaultIfEmpty(RunQuota.unavailable());

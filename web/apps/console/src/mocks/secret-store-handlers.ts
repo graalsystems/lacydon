@@ -2,18 +2,18 @@
 import { http, HttpResponse } from 'msw';
 import { runtimeEnv } from '@/lib/env';
 import { accessDb } from './access-db';
-import { forbiddenFor, sansAdmin } from './sans-admin';
+import { forbiddenFor, withoutAdmin } from './no-admin';
 
 /**
- * Coffre des secrets du locataire (ADR 0095) : `GET|PUT|DELETE /secret-store`, `POST …/check`,
- * `POST …/migrate`, avec les règles du backend — `/tenant/admin` partout (`graal.mock.sans-admin` → 403),
- * vérification de la connexion AVANT d'enregistrer (une adresse qui contient « injoignable » rend 502
- * `SECRET_STORE_UNAVAILABLE`, « refuse » rend 502 `SECRET_STORE_DENIED`), 409 `SECRET_STORE_IN_USE` quand on
- * retire ou change de coffre alors que des valeurs y vivent, identité ambiante fermée (501). Les identifiants
- * ne sont jamais rendus : seuls leurs noms (`credentials_set`).
+ * The tenant's secret vault (ADR 0095): `GET|PUT|DELETE /secret-store`, `POST …/check`,
+ * `POST …/migrate`, with the backend's rules — `/tenant/admin` everywhere (`graal.mock.no-admin` → 403),
+ * connection check BEFORE saving (an address containing "unreachable" returns 502
+ * `SECRET_STORE_UNAVAILABLE`, "refuse" returns 502 `SECRET_STORE_DENIED`), 409 `SECRET_STORE_IN_USE` when one
+ * removes or changes vault while values live in it, ambient identity closed (501). The credentials
+ * are never returned: only their names (`credentials_set`).
  *
- * `sessionStorage['graal.mock.secret-store'] = 'ambient'` ouvre l'identité ambiante ;
- * `= 'azure'` part d'un locataire déjà adossé à Azure Key Vault, deux valeurs dans le coffre externe.
+ * `sessionStorage['graal.mock.secret-store'] = 'ambient'` opens the ambient identity;
+ * `= 'azure'` starts from a tenant already backed by Azure Key Vault, two values in the external vault.
  */
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const ERROR_HEADERS = { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' };
@@ -25,7 +25,7 @@ const problem = (status: number, code: string, message: string) =>
 const PROVIDERS = ['azure-key-vault', 'hashicorp-vault', 'aws-secrets-manager'] as const;
 type Provider = (typeof PROVIDERS)[number];
 
-/** Ce que chaque fournisseur exige (mêmes règles que le backend), et ce qui désigne LE coffre. */
+/** What each provider requires (same rules as the backend), and what designates THE vault. */
 const RULES: Record<
   Provider,
   { params: Record<string, string[]>; creds: Record<string, string[]>; identity: string[]; ambient: string }
@@ -98,7 +98,7 @@ function storeOf(tenant: string): TenantStore {
   return store;
 }
 
-/** Tests : poser l'état d'un locataire. */
+/** Tests: set the state of a tenant. */
 export function seedSecretStore(tenant: string, store: TenantStore): void {
   stores.set(tenant, structuredClone(store));
 }
@@ -127,10 +127,10 @@ const strings = (value: unknown): Record<string, string> =>
       )
     : {};
 
-/** La vérification simulée : l'adresse du coffre dit si elle répond. */
+/** The simulated check: the vault address says whether it answers. */
 function probe(parameters: Record<string, string>): Response | undefined {
   const where = `${parameters['vault_url'] ?? ''} ${parameters['address'] ?? ''}`;
-  if (where.includes('injoignable'))
+  if (where.includes('unreachable'))
     return problem(
       502,
       'SECRET_STORE_UNAVAILABLE',
@@ -144,12 +144,12 @@ function probe(parameters: Record<string, string>): Response | undefined {
 export function secretStoreHandlers() {
   return [
     http.get(route('/secret-store'), ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       return HttpResponse.json(view(storeOf(tenantOf(request))), { headers: JSON_HEADERS });
     }),
 
     http.put(route('/secret-store'), async ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const store = storeOf(tenantOf(request));
       const body = (await request.json()) as Record<string, unknown>;
       const provider = body['provider'];
@@ -212,7 +212,7 @@ export function secretStoreHandlers() {
     }),
 
     http.delete(route('/secret-store'), ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const store = storeOf(tenantOf(request));
       if (!store.external) return problem(404, 'SECRET_STORE_NOT_FOUND', 'No external secret store');
       if (store.externalValues > 0)
@@ -226,7 +226,7 @@ export function secretStoreHandlers() {
     }),
 
     http.post(route('/secret-store/check'), ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const store = storeOf(tenantOf(request));
       if (!store.external)
         return HttpResponse.json(
@@ -249,7 +249,7 @@ export function secretStoreHandlers() {
     }),
 
     http.post(route('/secret-store/migrate'), async ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const store = storeOf(tenantOf(request));
       const to = ((await request.json()) as Record<string, unknown>)['to'];
       if (to !== 'external' && to !== 'database')

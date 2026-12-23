@@ -32,10 +32,10 @@ public class ActionHandler {
     private final RbacService rbacService;
 
     /**
-     * {@code POST /actions} est une route de la PLATEFORME (revue sécurité du 2026-11-25) : le locataire visé vient du
-     * corps ({@code metadata.tenant}), et {@code clean-tenant} supprime des objets Kubernetes. Avant, tout jeton
-     * authentifié la passait. {@code isPlatformAdministrator()} seul, comme {@code /tenants} ; le refus (403) est
-     * levé AVANT de lire le corps et hors du repli en 400 ci-dessous.
+     * {@code POST /actions} is a PLATFORM route (security review of 2026-11-25): the targeted tenant comes from
+     * the body ({@code metadata.tenant}), and {@code clean-tenant} deletes Kubernetes objects. Before, any
+     * authenticated token passed it. {@code isPlatformAdministrator()} only, like {@code /tenants}; the refusal
+     * (403) is raised BEFORE reading the body and outside the 400 fallback below.
      */
     public Mono<ServerResponse> execute(ServerRequest request) {
         return this.rbacService.isPlatformAdministrator()
@@ -51,11 +51,11 @@ public class ActionHandler {
                         .status(HttpStatus.CREATED)
                         .contentType(Constants.DATA_ACTION)
                         .bodyValue(action))
-                // Toute erreur devient 400, SAUF « fonction coupee » : une action qui s'appuie sur
-                // un module desactive (l'ordonnanceur Kubernetes pour force-update-status, par
-                // graal.system.kubernetes-scheduler.enabled=false) doit repondre 501
-                // feature_disabled, pas « requete invalide » (regle 2 ; mesure par
-                // FeatureFlagsContractTest, module app, C7). Meme garde que DataHandler.
+                // Any error becomes 400, EXCEPT "feature switched off": an action that relies on
+                // a disabled module (the Kubernetes scheduler for force-update-status, through
+                // graal.system.kubernetes-scheduler.enabled=false) must answer 501
+                // feature_disabled, not "invalid request" (rule 2; measured by
+                // FeatureFlagsContractTest, app module, C7). Same guard as DataHandler.
                 .onErrorResume(ex -> !(ex instanceof FeatureDisabledException), ex -> ServerResponse.badRequest().build());
     }
 }

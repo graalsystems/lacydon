@@ -69,9 +69,9 @@ public class KubernetesJobSchedulerAdapterTests {
     public static final String INFRA_ID = "infra-id";
     private final FreemarkerRenderer freemarkerRenderer = new FreemarkerRenderer(Optional.empty());
 
-    // fabric8 7 a supprime KubernetesServer, qui etait une @Rule JUnit 4 ; le remplacant publie
-    // en 8.0.0 est KubernetesMockServer, dont le cycle de vie se pilote a la main
-    // (init() / destroy()) et qui fabrique les clients avec createClient() et non getClient().
+    // fabric8 7 removed KubernetesServer, which was a JUnit 4 @Rule; the replacement published
+    // in 8.0.0 is KubernetesMockServer, whose lifecycle is driven by hand
+    // (init() / destroy()) and which creates clients with createClient() and not getClient().
     public final KubernetesMockServer server = new KubernetesMockServer(false);
 
     @BeforeEach
@@ -141,7 +141,7 @@ public class KubernetesJobSchedulerAdapterTests {
         this.infrastructure = new Infrastructure();
         this.target = new KubernetesTarget();
         this.infrastructure.setTarget(this.target);
-        // Les métriques d'un run partent vers le stockage de l'INFRASTRUCTURE (withTargetAndMetadata).
+        // A run's metrics go to the INFRASTRUCTURE's storage (withTargetAndMetadata).
         Metadata infrastructureMetadata = new Metadata();
         infrastructureMetadata.any().put("metric-storage-username", "metric-storage-username");
         infrastructureMetadata.any().put("metric-storage-password", "metric-storage-password");
@@ -231,7 +231,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setName("Test Job");
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -272,7 +272,7 @@ public class KubernetesJobSchedulerAdapterTests {
         library.setName("lib-name");
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -281,10 +281,10 @@ public class KubernetesJobSchedulerAdapterTests {
         KubernetesJobSchedulerAdapter jobScheduler = new KubernetesJobSchedulerAdapter(this.jobManagerInputPort, new MockKubernetesClientFactory(createMockClient()), this.freemarkerRenderer, this.kubernetesUtils, this.libraryManagerInputPort, this.secretManagerInputPort, this.dataWarehouseManagerInputPort, this.infrastructureManagerInputPort, this.deviceManagerInputPort, this.identityRepositoryAdapter, this.instanceTypeManagerInputPort, this.namespaceUtils, this.sharedPublicUrlsUtils, this.networkUtils, new ObjectMapper());
         jobScheduler.setRuntimeImageResolver(TestRuntimeImages.resolver());
 
-        // Un locataire SANS stockage de bibliothèques (le before() en pose un).
+        // A tenant WITHOUT library storage (before() sets one).
         this.tenant.getMetadata().any().keySet().removeIf(k -> k.startsWith("libraries-blob-storage-"));
 
-        // When / Then : une erreur nommée, pas une NPE, et pas un run lancé sans ses bibliothèques.
+        // When / Then: an explicit error, not an NPE, and not a run launched without its libraries.
         assertThatThrownBy(() -> jobScheduler.enrichWithInitContainers(this.tenant, job, jobRun, root, Arrays.asList(library)))
                 .isInstanceOf(InternalException.class)
                 .hasMessageContaining("TENANT_CONFIGURATION_ERROR");
@@ -312,7 +312,7 @@ public class KubernetesJobSchedulerAdapterTests {
         library.setName("test.jar");
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -411,7 +411,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setOptions(options);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -487,7 +487,7 @@ public class KubernetesJobSchedulerAdapterTests {
         String namespace = "test";
 
         Map<String, String> labels = new HashMap<>();
-        // Revue sécurité du 2026-11-25 : borné au locataire, jamais par le seul job_id (namespace partagé).
+        // Security review of 2026-11-25: bounded to the tenant, never by job_id alone (shared namespace).
         labels.put(KubernetesUtils.TENANT_ID, this.tenant.getId());
         labels.put(JOB_ID, jobId);
 
@@ -495,9 +495,9 @@ public class KubernetesJobSchedulerAdapterTests {
         jobScheduler.setRuntimeImageResolver(TestRuntimeImages.resolver());
 
         Mockito.when(this.infrastructureManagerInputPort.findInfrastructures(this.tenant)).thenReturn(Flux.just(this.infrastructure));
-        // Revue K2/K4 (mineur 2) : l'apiserver est à l'heure de graal-api.
+        // K2/K4 review (minor 2): the apiserver is on graal-api's time.
         jobScheduler.apiserverClock = c -> java.util.Optional.of(java.time.Instant.now());
-        // Le namespace des runs vient de NamespaceUtils, et les appareils enrôlés (ADR 0027) sont nettoyés aussi.
+        // The run namespace comes from NamespaceUtils, and enrolled devices (ADR 0027) are cleaned up too.
         Mockito.when(this.namespaceUtils.getRunNamespace(this.tenant, this.target)).thenReturn(namespace);
         Mockito.when(this.deviceManagerInputPort.findAllDevices(this.tenant)).thenReturn(Flux.empty());
         Mockito.when(this.kubernetesUtils.findResourcesWithLabels(any(), eq(namespace), eq(this.tenant.getId()))).thenReturn(Flux.just(new KubernetesUtils.RunObject(namespace, jobId, runId, java.time.Instant.now().minus(java.time.Duration.ofHours(2)))));
@@ -521,7 +521,7 @@ public class KubernetesJobSchedulerAdapterTests {
     }
 
     @Test
-    public void cleanWithOneManagedNamespaceAndARessourceAndRunNotFound() {
+    public void cleanWithOneManagedNamespaceAndAResourceAndRunNotFound() {
 
         // Given
         String jobId = "job1";
@@ -537,9 +537,9 @@ public class KubernetesJobSchedulerAdapterTests {
         jobScheduler.setRuntimeImageResolver(TestRuntimeImages.resolver());
 
         Mockito.when(this.infrastructureManagerInputPort.findInfrastructures(this.tenant)).thenReturn(Flux.just(this.infrastructure));
-        // Revue K2/K4 (mineur 2) : l'apiserver est à l'heure de graal-api.
+        // K2/K4 review (minor 2): the apiserver is on graal-api's time.
         jobScheduler.apiserverClock = c -> java.util.Optional.of(java.time.Instant.now());
-        // Le namespace des runs vient de NamespaceUtils, et les appareils enrôlés (ADR 0027) sont nettoyés aussi.
+        // The run namespace comes from NamespaceUtils, and enrolled devices (ADR 0027) are cleaned up too.
         Mockito.when(this.namespaceUtils.getRunNamespace(this.tenant, this.target)).thenReturn(namespace);
         Mockito.when(this.deviceManagerInputPort.findAllDevices(this.tenant)).thenReturn(Flux.empty());
         Mockito.when(this.kubernetesUtils.findResourcesWithLabels(any(), eq(namespace), eq(this.tenant.getId()))).thenReturn(Flux.just(new KubernetesUtils.RunObject(namespace, jobId, runId, java.time.Instant.now().minus(java.time.Duration.ofHours(2)))));
@@ -570,7 +570,7 @@ public class KubernetesJobSchedulerAdapterTests {
     }
 
     @Test
-    public void cleanWithOneManagedNamespaceAndARessource() {
+    public void cleanWithOneManagedNamespaceAndAResource() {
 
         // Given
         String jobId = "job1";
@@ -581,9 +581,9 @@ public class KubernetesJobSchedulerAdapterTests {
         jobScheduler.setRuntimeImageResolver(TestRuntimeImages.resolver());
 
         Mockito.when(this.infrastructureManagerInputPort.findInfrastructures(this.tenant)).thenReturn(Flux.just(this.infrastructure));
-        // Revue K2/K4 (mineur 2) : l'apiserver est à l'heure de graal-api.
+        // K2/K4 review (minor 2): the apiserver is on graal-api's time.
         jobScheduler.apiserverClock = c -> java.util.Optional.of(java.time.Instant.now());
-        // Le namespace des runs vient de NamespaceUtils, et les appareils enrôlés (ADR 0027) sont nettoyés aussi.
+        // The run namespace comes from NamespaceUtils, and enrolled devices (ADR 0027) are cleaned up too.
         Mockito.when(this.namespaceUtils.getRunNamespace(this.tenant, this.target)).thenReturn(namespace);
         Mockito.when(this.deviceManagerInputPort.findAllDevices(this.tenant)).thenReturn(Flux.empty());
         Mockito.when(this.kubernetesUtils.findResourcesWithLabels(any(), eq(namespace), eq(this.tenant.getId()))).thenReturn(Flux.just(new KubernetesUtils.RunObject(namespace, jobId, runId, java.time.Instant.now().minus(java.time.Duration.ofHours(2)))));
@@ -592,7 +592,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setId(jobId);
         Mockito.when(this.jobManagerInputPort.findJobByJobId(this.tenant, jobId)).thenReturn(Mono.just(job));
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId(runId);
         Mockito.when(this.jobManagerInputPort.findRunsByJobId(this.tenant, jobId)).thenReturn(Flux.just(jobRun));
 
@@ -648,10 +648,10 @@ public class KubernetesJobSchedulerAdapterTests {
         KubernetesJobSchedulerAdapter jobScheduler = new KubernetesJobSchedulerAdapter(null, new MockKubernetesClientFactory(createMockClient()), this.freemarkerRenderer, this.kubernetesUtils, this.libraryManagerInputPort, this.secretManagerInputPort, this.dataWarehouseManagerInputPort, this.infrastructureManagerInputPort, this.deviceManagerInputPort, this.identityRepositoryAdapter, this.instanceTypeManagerInputPort, this.namespaceUtils, this.sharedPublicUrlsUtils, this.networkUtils, new ObjectMapper());
         jobScheduler.setRuntimeImageResolver(TestRuntimeImages.resolver());
 
-        // R2.3 (ADR 0018) : un job planifié ne crée PLUS RIEN dans Kubernetes à sa préparation —
-        // ni CronJob, ni compte de service, ni ClusterRoleBinding. C'est le planificateur interne
-        // qui crée ses runs. Aucune attente n'est posée sur le serveur simulé : le moindre appel
-        // à l'API Kubernetes ferait échouer la requête, et l'infrastructure n'est pas lue.
+        // R2.3 (ADR 0018): a scheduled job no longer creates ANYTHING in Kubernetes at preparation time —
+        // no CronJob, no service account, no ClusterRoleBinding. The internal scheduler is what
+        // creates its runs. No expectation is set on the mock server: the slightest call
+        // to the Kubernetes API would make the request fail, and the infrastructure is not read.
         Job job = new Job();
         job.setId("job-id");
         job.setIdentityId(IDENTITY_ID);
@@ -700,7 +700,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -722,15 +722,15 @@ public class KubernetesJobSchedulerAdapterTests {
         KubernetesJobSchedulerAdapter jobScheduler = new KubernetesJobSchedulerAdapter(null, new MockKubernetesClientFactory(createMockClient()), this.freemarkerRenderer, this.kubernetesUtils, this.libraryManagerInputPort, this.secretManagerInputPort, this.dataWarehouseManagerInputPort, this.infrastructureManagerInputPort, this.deviceManagerInputPort, this.identityRepositoryAdapter, this.instanceTypeManagerInputPort, this.namespaceUtils, this.sharedPublicUrlsUtils, this.networkUtils, new ObjectMapper());
         jobScheduler.setRuntimeImageResolver(TestRuntimeImages.resolver());
 
-        // SEC-5 : une commande glissée dans la métadonnée `debugCommands` n'est plus exécutée.
+        // SEC-5: a command slipped into the `debugCommands` metadata is no longer executed.
         job.getMetadata().any().put("debugCommands", new ArrayList<>(List.of("echo \"[*] Example:\"\ncowsay\n")));
 
         // When
         String runSh = IOUtils.toString(this.freemarkerRenderer.renderFromTemplate("sas.run.sh.yaml.ftl", root), StandardCharsets.UTF_8);
 
-        // Then (L12, ADR 0052) : graal-sas, dernière commande du script (son code est celui du conteneur) ;
-        // plus de JVM Beam ni de code retour avalé (printf, dmesg) ; les paramètres en &SYSPARM, comme données ;
-        // le programme dans la clé program.sas ; le mode debug ne lit plus debugCommands.
+        // Then (L12, ADR 0052): graal-sas, last command of the script (its code is the container's);
+        // no more Beam JVM or swallowed return code (printf, dmesg); the parameters in &SYSPARM, as data;
+        // the program in the program.sas key; debug mode no longer reads debugCommands.
         assertThat(runSh)
                 .contains("  name: key-run-configmap\n")
                 .contains("    graal-sas run '/etc/graal-sas/program.sas' --out /workspace/out --files /workspace --secrets /workspace/secrets/unseal.properties")
@@ -758,7 +758,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -779,7 +779,7 @@ public class KubernetesJobSchedulerAdapterTests {
         KubernetesJobSchedulerAdapter jobScheduler = new KubernetesJobSchedulerAdapter(null, new MockKubernetesClientFactory(createMockClient()), this.freemarkerRenderer, this.kubernetesUtils, this.libraryManagerInputPort, this.secretManagerInputPort, this.dataWarehouseManagerInputPort, this.infrastructureManagerInputPort, this.deviceManagerInputPort, this.identityRepositoryAdapter, this.instanceTypeManagerInputPort, this.namespaceUtils, this.sharedPublicUrlsUtils, this.networkUtils, new ObjectMapper());
         jobScheduler.setRuntimeImageResolver(TestRuntimeImages.resolver());
 
-        // SEC-5 : une commande glissée dans la métadonnée `debugCommands` n'est plus exécutée.
+        // SEC-5: a command slipped into the `debugCommands` metadata is no longer executed.
         job.getMetadata().any().put("debugCommands", new ArrayList<>(List.of("echo \"[*] Example:\"\ncowsay\n")));
 
         // When
@@ -841,15 +841,15 @@ public class KubernetesJobSchedulerAdapterTests {
                     if [ -f /workspace/secrets/unseal.properties ]; then
                       COUNT=0
                       while IFS= read -r LINE || [ -n "$LINE" ]; do
-                        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
-                        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+                        # A line without an equals sign (continuation of a value with a line break) is not an entry: without this
+                        # guardrail, it became the variable NAME=NAME (the whole line served as name AND value).
                         case "$LINE" in *=*) ;; *) continue ;; esac
                         NAME=${LINE%%=*}
                         case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
                         export "$NAME=${LINE#*=}"
                         COUNT=$((COUNT + 1))
                       done < /workspace/secrets/unseal.properties
-                      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+                      echo "$COUNT job secret(s) exposed as environment variables"
                     fi
                     if [ -d /var/run/graal-connection-tokens ]; then
                       for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
@@ -863,7 +863,7 @@ public class KubernetesJobSchedulerAdapterTests {
                     fi
                     if [ -f /workspace/secrets/mlflow.env ]; then
                       . /workspace/secrets/mlflow.env
-                      echo "Suivi MLflow : $MLFLOW_TRACKING_URI"
+                      echo "MLflow tracking: $MLFLOW_TRACKING_URI"
                     fi
                     main() {
                     cowsay
@@ -883,7 +883,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setName("Test Job");
         job.setParameters(Arrays.asList("arg0", "arg1"));
         BashOptions options = new BashOptions();
-        options.setDockerImage("registry.example.com/graal-runtime/spark:3.5"); // registre autorisé (ImageRegistryAllowlist)
+        options.setDockerImage("registry.example.com/graal-runtime/spark:3.5"); // allowed registry (ImageRegistryAllowlist)
         options.setLines(Arrays.asList("cowsay"));
         options.setInstanceType("Standard_General_G4_v1");
         job.setOptions(options);
@@ -892,7 +892,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -1005,9 +1005,9 @@ public class KubernetesJobSchedulerAdapterTests {
                             - /bin/sh
                             - -c
                             - |
-                              # Ni trace du shell ni curl verbeux : la trace affichait la ligne BEARER (secret client de
-                              # l'identité, en clair dans `kubectl logs`), le mode verbeux l'en-tête Authorization (le jeton).
-                              # Mesuré le 2026-09-28 sur un run réel. Les erreurs restent visibles par `-S`.
+                              # No shell trace and no verbose curl: the trace displayed the BEARER line (client secret of
+                              # the identity, in plain text in `kubectl logs`), verbose mode the Authorization header (the token).
+                              # Measured on 2026-09-28 on a real run. Errors stay visible through `-S`.
                               # Download secrets
                               mkdir -p /workspace/secrets
                               export BEARER=$(echo -n identity-id:identity-secret | base64 | tr -d '\\n')
@@ -1015,53 +1015,54 @@ public class KubernetesJobSchedulerAdapterTests {
                               export TOKEN=$(echo $RES | jq -r -c '.access_token')
                               curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -H "Authorization:Bearer $TOKEN" -H "X-Tenant:tenant-id" "http://localhost:8080/api/v1/jobs/job-id/runs/run-id/files/unseal.properties" --output /workspace/secrets/unseal.properties -S -f
 
-                              # Catalogue Iceberg du locataire (ADR 0029) : la façade REST de graal-api, joignable du run,
-                              # et un JETON DE RUN (jamais une clé S3, jamais PostgreSQL, jamais le secret de l'identité),
-                              # valable tant que le run n'est pas terminé — le jeton Keycloak, lui, expire en quelques minutes.
-                              # Sans jeton (façade coupée, identité sans droit sur le catalogue) : ni iceberg.json, ni catalog/.
+                              # Iceberg catalog of the tenant (ADR 0029): the REST façade of graal-api, reachable from the run,
+                              # and a RUN TOKEN (never an S3 key, never PostgreSQL, never the identity secret),
+                              # valid as long as the run is not finished — the Keycloak token expires in a few minutes.
+                              # Without a token (façade disabled, identity without permission on the catalog): neither iceberg.json nor
+                              # catalog/.
                               umask 077
                               RUN_TOKEN_RES=$(curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -f -X POST -H "Authorization:Bearer $TOKEN" -H "X-Tenant:tenant-id" -H "Content-Type: application/json" -d '{"job_id":"job-id","run_id":"run-id"}' "http://localhost:8080/iceberg/tenant-id/run-token")
                               RUN_TOKEN=$(printf '%s' "$RUN_TOKEN_RES" | jq -r '.token // empty')
                               if [ -n "$RUN_TOKEN" ]; then
-                                # (1) Les DEUX seuls points propres au serveur de catalogue : son ADRESSE et son AUTHENTIFICATION
-                                #     (propriétés de catalogue REST Iceberg), lues dans le bloc `catalog` que rend graal-api — le
-                                #     SEUL point de bascule des runs (ADR 0084 §5, ADR 0087) : mode jdbc, la façade et le jeton de
-                                #     run ; mode rest, Polaris, le jeton de run comme `credential` OAuth2 auprès de graal-api et
-                                #     les identifiants S3 VENDUS par table. Tout ce qui suit est générique.
+                                # (1) The ONLY two points specific to the catalog server: its ADDRESS and its AUTHENTICATION
+                                #     (Iceberg REST catalog properties), read in the `catalog` block that graal-api returns — the
+                                #     ONLY switching point for runs (ADR 0084 §5, ADR 0087): jdbc mode, the façade and the run
+                                #     token; rest mode, Polaris, the run token as an OAuth2 `credential` against graal-api and
+                                #     the S3 credentials VENDED per table. Everything that follows is generic.
                                 CATALOG_URI=$(printf '%s' "$RUN_TOKEN_RES" | jq -r --arg facade "http://localhost:8080/iceberg/tenant-id" '.catalog.uri // $facade')
                                 CATALOG_AUTH=$(printf '%s' "$RUN_TOKEN_RES" | jq -c '(.catalog // {}) as $c | if $c.mode == "rest" then {credential: $c.credential, "oauth2-server-uri": $c["oauth2-server-uri"], scope: $c.scope, warehouse: $c.warehouse, "header.X-Iceberg-Access-Delegation": $c["header.X-Iceberg-Access-Delegation"]} else {token: .token} end')
                                 if [ -z "$CATALOG_URI" ] || [ -z "$CATALOG_AUTH" ]; then
-                                  # Réponse illisible (bloc `catalog` malformé) : aucun fichier plutôt qu'un iceberg.json vide.
-                                  echo "- Catalogue Iceberg : réponse du jeton de run illisible, catalogue non configuré"
+                                  # Unreadable response (malformed `catalog` block): no file rather than an empty iceberg.json.
+                                  echo "- Iceberg catalog: unreadable run token response, catalog not configured"
                                 else
-                                  # (2) La source unique, /workspace/secrets/iceberg.json : `properties` = les propriétés du catalogue
-                                  #     REST, les mêmes pour Spark, Flink et PyIceberg ; uri, namespace et token gardés pour les
-                                  #     lecteurs d'avant (low-code, hive, sqoop) : la FAÇADE, en lecture, dans les deux modes. Le
-                                  #     namespace par défaut = le schéma du locataire.
+                                  # (2) The single source, /workspace/secrets/iceberg.json: `properties` = the REST catalog
+                                  #     properties, the same for Spark, Flink and PyIceberg; uri, namespace and token kept for the
+                                  #     earlier readers (low-code, hive, sqoop): the FAÇADE, read-only, in both modes. The
+                                  #     default namespace = the tenant's schema.
                                   jq -n --arg facade "http://localhost:8080/iceberg/tenant-id" --arg uri "$CATALOG_URI" --arg token "$RUN_TOKEN" --arg ns "t_tenant_id" --argjson auth "$CATALOG_AUTH" '{catalog: "graal", uri: $facade, namespace: $ns, token: $token, properties: ({type: "rest", uri: $uri} + $auth)}' > /workspace/secrets/iceberg.json
-                                  # (3) Ses traductions par moteur, GÉNÉRÉES ici (jq), jamais écrites à la main : catalog/spark.conf
-                                  #     (une option --conf par ligne), catalog/.pyiceberg.yaml (PYICEBERG_HOME) et catalog/flink.sql
-                                  #     (`CREATE CATALOG graal`, apostrophes doublées). Lues par catalog.*.sh.ftl et flink.run.sh.ftl.
+                                  # (3) Its translations per engine, GENERATED here (jq), never written by hand: catalog/spark.conf
+                                  #     (one --conf option per line), catalog/.pyiceberg.yaml (PYICEBERG_HOME) and catalog/flink.sql
+                                  #     (`CREATE CATALOG graal`, doubled single quotes). Read by catalog.*.sh.ftl and flink.run.sh.ftl.
                                   mkdir -p /workspace/secrets/catalog
                                   jq -r '.catalog as $c | "spark.sql.extensions=org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions", "spark.sql.catalog.\\($c)=org.apache.iceberg.spark.SparkCatalog", "spark.sql.defaultCatalog=\\($c)", "spark.sql.catalog.\\($c).io-impl=org.apache.iceberg.aws.s3.S3FileIO", "spark.sql.catalog.\\($c).default-namespace=\\(.namespace)", (.properties | to_entries[] | "spark.sql.catalog.\\($c).\\(.key)=\\(.value)")' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/spark.conf
                                   jq -r '"catalog:", "  \\(.catalog):", (.properties | to_entries[] | "    \\(.key): \\(.value | tostring | @json)"), "default-catalog: \\(.catalog | @json)"' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/.pyiceberg.yaml
                                   jq -r --arg q "'" 'def lit: $q + (tostring | gsub($q; $q + $q)) + $q; "CREATE CATALOG `\\(.catalog)` WITH (" + ([{type: "iceberg", "io-impl": "org.apache.iceberg.aws.s3.S3FileIO", "default-database": .namespace} + (.properties | with_entries(if .key == "type" then .key = "catalog-type" else . end)) | to_entries[] | "\\(.key | lit)=\\(.value | lit)"] | join(", ")) + ");"' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/flink.sql
-                                  echo "- Catalogue Iceberg : $CATALOG_URI (namespace t_tenant_id), traductions spark.conf, .pyiceberg.yaml, flink.sql"
+                                  echo "- Iceberg catalog: $CATALOG_URI (namespace t_tenant_id), translations spark.conf, .pyiceberg.yaml, flink.sql"
                                 fi
                               else
-                                echo "- Catalogue Iceberg : aucun jeton de run (façade coupée, ou identité sans droit sur le catalogue)"
+                                echo "- Iceberg catalog: no run token (façade disabled, or identity without permission on the catalog)"
                               fi
                               unset RUN_TOKEN RUN_TOKEN_RES CATALOG_AUTH
 
-                              # Suivi MLflow du projet (ADR 0042 §2) : le proxy /mlflow/<locataire>/<projet> de graal-api, et le
-                              # MÊME jeton de run, émis à l'identité du job si elle lit les expériences du projet. Le code du run
-                              # lit /workspace/secrets/mlflow.env (sourcé par les scripts de lancement) : le client `mlflow` s'y
-                              # branche sans configuration. Sans jeton (MLflow absent, identité sans droit) : pas de fichier.
+                              # MLflow tracking of the project (ADR 0042 §2): the /mlflow/<tenant>/<project> proxy of graal-api, and the
+                              # SAME run token, issued to the job identity if it reads the project's experiments. The run code
+                              # reads /workspace/secrets/mlflow.env (sourced by the launch scripts): the `mlflow` client plugs into it
+                              # without configuration. Without a token (MLflow absent, identity without permission): no file.
                               MLFLOW_RUN_TOKEN=$(curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -f -X POST -H "Authorization:Bearer $TOKEN" -H "Content-Type: application/json" -d '{"job_id":"job-id","run_id":"run-id"}' "http://localhost:8080/mlflow/tenant-id/project-id/run-token" | jq -r '.token // empty')
                               if [ -n "$MLFLOW_RUN_TOKEN" ]; then
                                 printf 'export MLFLOW_TRACKING_URI=%s\\nexport MLFLOW_TRACKING_TOKEN=%s\\n' "http://localhost:8080/mlflow/tenant-id/project-id" "$MLFLOW_RUN_TOKEN" > /workspace/secrets/mlflow.env
                               else
-                                echo "- Suivi MLflow : aucun jeton de run (MLflow absent, ou identité sans droit sur les expériences du projet)"
+                                echo "- MLflow tracking: no run token (MLflow absent, or identity without permission on the project's experiments)"
                               fi
                               unset MLFLOW_RUN_TOKEN
 
@@ -1177,7 +1178,7 @@ public class KubernetesJobSchedulerAdapterTests {
         fileLibrary.setKey("key-lib-1");
         job.setLibraries(Arrays.asList(fileLibrary));
         BashOptions options = new BashOptions();
-        options.setDockerImage("registry.example.com/graal-runtime/spark:3.5"); // registre autorisé (ImageRegistryAllowlist)
+        options.setDockerImage("registry.example.com/graal-runtime/spark:3.5"); // allowed registry (ImageRegistryAllowlist)
         options.setLines(Arrays.asList("cowsay"));
         options.setInstanceType("Standard_General_G4_v1");
         job.setOptions(options);
@@ -1186,7 +1187,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -1310,9 +1311,9 @@ public class KubernetesJobSchedulerAdapterTests {
                             - /bin/sh
                             - -c
                             - |
-                              # Ni trace du shell ni curl verbeux : la trace affichait la ligne BEARER (secret client de
-                              # l'identité, en clair dans `kubectl logs`), le mode verbeux l'en-tête Authorization (le jeton).
-                              # Mesuré le 2026-09-28 sur un run réel. Les erreurs restent visibles par `-S`.
+                              # No shell trace and no verbose curl: the trace displayed the BEARER line (client secret of
+                              # the identity, in plain text in `kubectl logs`), verbose mode the Authorization header (the token).
+                              # Measured on 2026-09-28 on a real run. Errors stay visible through `-S`.
                               # Download secrets
                               mkdir -p /workspace/secrets
                               export BEARER=$(echo -n identity-id:identity-secret | base64 | tr -d '\\n')
@@ -1320,53 +1321,54 @@ public class KubernetesJobSchedulerAdapterTests {
                               export TOKEN=$(echo $RES | jq -r -c '.access_token')
                               curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -H "Authorization:Bearer $TOKEN" -H "X-Tenant:tenant-id" "http://localhost:8080/api/v1/jobs/job-id/runs/run-id/files/unseal.properties" --output /workspace/secrets/unseal.properties -S -f
 
-                              # Catalogue Iceberg du locataire (ADR 0029) : la façade REST de graal-api, joignable du run,
-                              # et un JETON DE RUN (jamais une clé S3, jamais PostgreSQL, jamais le secret de l'identité),
-                              # valable tant que le run n'est pas terminé — le jeton Keycloak, lui, expire en quelques minutes.
-                              # Sans jeton (façade coupée, identité sans droit sur le catalogue) : ni iceberg.json, ni catalog/.
+                              # Iceberg catalog of the tenant (ADR 0029): the REST façade of graal-api, reachable from the run,
+                              # and a RUN TOKEN (never an S3 key, never PostgreSQL, never the identity secret),
+                              # valid as long as the run is not finished — the Keycloak token expires in a few minutes.
+                              # Without a token (façade disabled, identity without permission on the catalog): neither iceberg.json nor
+                              # catalog/.
                               umask 077
                               RUN_TOKEN_RES=$(curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -f -X POST -H "Authorization:Bearer $TOKEN" -H "X-Tenant:tenant-id" -H "Content-Type: application/json" -d '{"job_id":"job-id","run_id":"run-id"}' "http://localhost:8080/iceberg/tenant-id/run-token")
                               RUN_TOKEN=$(printf '%s' "$RUN_TOKEN_RES" | jq -r '.token // empty')
                               if [ -n "$RUN_TOKEN" ]; then
-                                # (1) Les DEUX seuls points propres au serveur de catalogue : son ADRESSE et son AUTHENTIFICATION
-                                #     (propriétés de catalogue REST Iceberg), lues dans le bloc `catalog` que rend graal-api — le
-                                #     SEUL point de bascule des runs (ADR 0084 §5, ADR 0087) : mode jdbc, la façade et le jeton de
-                                #     run ; mode rest, Polaris, le jeton de run comme `credential` OAuth2 auprès de graal-api et
-                                #     les identifiants S3 VENDUS par table. Tout ce qui suit est générique.
+                                # (1) The ONLY two points specific to the catalog server: its ADDRESS and its AUTHENTICATION
+                                #     (Iceberg REST catalog properties), read in the `catalog` block that graal-api returns — the
+                                #     ONLY switching point for runs (ADR 0084 §5, ADR 0087): jdbc mode, the façade and the run
+                                #     token; rest mode, Polaris, the run token as an OAuth2 `credential` against graal-api and
+                                #     the S3 credentials VENDED per table. Everything that follows is generic.
                                 CATALOG_URI=$(printf '%s' "$RUN_TOKEN_RES" | jq -r --arg facade "http://localhost:8080/iceberg/tenant-id" '.catalog.uri // $facade')
                                 CATALOG_AUTH=$(printf '%s' "$RUN_TOKEN_RES" | jq -c '(.catalog // {}) as $c | if $c.mode == "rest" then {credential: $c.credential, "oauth2-server-uri": $c["oauth2-server-uri"], scope: $c.scope, warehouse: $c.warehouse, "header.X-Iceberg-Access-Delegation": $c["header.X-Iceberg-Access-Delegation"]} else {token: .token} end')
                                 if [ -z "$CATALOG_URI" ] || [ -z "$CATALOG_AUTH" ]; then
-                                  # Réponse illisible (bloc `catalog` malformé) : aucun fichier plutôt qu'un iceberg.json vide.
-                                  echo "- Catalogue Iceberg : réponse du jeton de run illisible, catalogue non configuré"
+                                  # Unreadable response (malformed `catalog` block): no file rather than an empty iceberg.json.
+                                  echo "- Iceberg catalog: unreadable run token response, catalog not configured"
                                 else
-                                  # (2) La source unique, /workspace/secrets/iceberg.json : `properties` = les propriétés du catalogue
-                                  #     REST, les mêmes pour Spark, Flink et PyIceberg ; uri, namespace et token gardés pour les
-                                  #     lecteurs d'avant (low-code, hive, sqoop) : la FAÇADE, en lecture, dans les deux modes. Le
-                                  #     namespace par défaut = le schéma du locataire.
+                                  # (2) The single source, /workspace/secrets/iceberg.json: `properties` = the REST catalog
+                                  #     properties, the same for Spark, Flink and PyIceberg; uri, namespace and token kept for the
+                                  #     earlier readers (low-code, hive, sqoop): the FAÇADE, read-only, in both modes. The
+                                  #     default namespace = the tenant's schema.
                                   jq -n --arg facade "http://localhost:8080/iceberg/tenant-id" --arg uri "$CATALOG_URI" --arg token "$RUN_TOKEN" --arg ns "t_tenant_id" --argjson auth "$CATALOG_AUTH" '{catalog: "graal", uri: $facade, namespace: $ns, token: $token, properties: ({type: "rest", uri: $uri} + $auth)}' > /workspace/secrets/iceberg.json
-                                  # (3) Ses traductions par moteur, GÉNÉRÉES ici (jq), jamais écrites à la main : catalog/spark.conf
-                                  #     (une option --conf par ligne), catalog/.pyiceberg.yaml (PYICEBERG_HOME) et catalog/flink.sql
-                                  #     (`CREATE CATALOG graal`, apostrophes doublées). Lues par catalog.*.sh.ftl et flink.run.sh.ftl.
+                                  # (3) Its translations per engine, GENERATED here (jq), never written by hand: catalog/spark.conf
+                                  #     (one --conf option per line), catalog/.pyiceberg.yaml (PYICEBERG_HOME) and catalog/flink.sql
+                                  #     (`CREATE CATALOG graal`, doubled single quotes). Read by catalog.*.sh.ftl and flink.run.sh.ftl.
                                   mkdir -p /workspace/secrets/catalog
                                   jq -r '.catalog as $c | "spark.sql.extensions=org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions", "spark.sql.catalog.\\($c)=org.apache.iceberg.spark.SparkCatalog", "spark.sql.defaultCatalog=\\($c)", "spark.sql.catalog.\\($c).io-impl=org.apache.iceberg.aws.s3.S3FileIO", "spark.sql.catalog.\\($c).default-namespace=\\(.namespace)", (.properties | to_entries[] | "spark.sql.catalog.\\($c).\\(.key)=\\(.value)")' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/spark.conf
                                   jq -r '"catalog:", "  \\(.catalog):", (.properties | to_entries[] | "    \\(.key): \\(.value | tostring | @json)"), "default-catalog: \\(.catalog | @json)"' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/.pyiceberg.yaml
                                   jq -r --arg q "'" 'def lit: $q + (tostring | gsub($q; $q + $q)) + $q; "CREATE CATALOG `\\(.catalog)` WITH (" + ([{type: "iceberg", "io-impl": "org.apache.iceberg.aws.s3.S3FileIO", "default-database": .namespace} + (.properties | with_entries(if .key == "type" then .key = "catalog-type" else . end)) | to_entries[] | "\\(.key | lit)=\\(.value | lit)"] | join(", ")) + ");"' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/flink.sql
-                                  echo "- Catalogue Iceberg : $CATALOG_URI (namespace t_tenant_id), traductions spark.conf, .pyiceberg.yaml, flink.sql"
+                                  echo "- Iceberg catalog: $CATALOG_URI (namespace t_tenant_id), translations spark.conf, .pyiceberg.yaml, flink.sql"
                                 fi
                               else
-                                echo "- Catalogue Iceberg : aucun jeton de run (façade coupée, ou identité sans droit sur le catalogue)"
+                                echo "- Iceberg catalog: no run token (façade disabled, or identity without permission on the catalog)"
                               fi
                               unset RUN_TOKEN RUN_TOKEN_RES CATALOG_AUTH
 
-                              # Suivi MLflow du projet (ADR 0042 §2) : le proxy /mlflow/<locataire>/<projet> de graal-api, et le
-                              # MÊME jeton de run, émis à l'identité du job si elle lit les expériences du projet. Le code du run
-                              # lit /workspace/secrets/mlflow.env (sourcé par les scripts de lancement) : le client `mlflow` s'y
-                              # branche sans configuration. Sans jeton (MLflow absent, identité sans droit) : pas de fichier.
+                              # MLflow tracking of the project (ADR 0042 §2): the /mlflow/<tenant>/<project> proxy of graal-api, and the
+                              # SAME run token, issued to the job identity if it reads the project's experiments. The run code
+                              # reads /workspace/secrets/mlflow.env (sourced by the launch scripts): the `mlflow` client plugs into it
+                              # without configuration. Without a token (MLflow absent, identity without permission): no file.
                               MLFLOW_RUN_TOKEN=$(curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -f -X POST -H "Authorization:Bearer $TOKEN" -H "Content-Type: application/json" -d '{"job_id":"job-id","run_id":"run-id"}' "http://localhost:8080/mlflow/tenant-id/project-id/run-token" | jq -r '.token // empty')
                               if [ -n "$MLFLOW_RUN_TOKEN" ]; then
                                 printf 'export MLFLOW_TRACKING_URI=%s\\nexport MLFLOW_TRACKING_TOKEN=%s\\n' "http://localhost:8080/mlflow/tenant-id/project-id" "$MLFLOW_RUN_TOKEN" > /workspace/secrets/mlflow.env
                               else
-                                echo "- Suivi MLflow : aucun jeton de run (MLflow absent, ou identité sans droit sur les expériences du projet)"
+                                echo "- MLflow tracking: no run token (MLflow absent, or identity without permission on the project's experiments)"
                               fi
                               unset MLFLOW_RUN_TOKEN
 
@@ -1497,7 +1499,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setName("Test Job");
         job.setParameters(Arrays.asList("arg0", "arg1"));
         BashOptions options = new BashOptions();
-        options.setDockerImage("registry.example.com/graal-runtime/spark:3.5"); // registre autorisé (ImageRegistryAllowlist)
+        options.setDockerImage("registry.example.com/graal-runtime/spark:3.5"); // allowed registry (ImageRegistryAllowlist)
         options.setLines(Arrays.asList("cowsay"));
         options.setInstanceType("Standard_General_G4_v1");
         job.setOptions(options);
@@ -1506,7 +1508,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -1607,9 +1609,9 @@ public class KubernetesJobSchedulerAdapterTests {
                             - /bin/sh
                             - -c
                             - |
-                              # Ni trace du shell ni curl verbeux : la trace affichait la ligne BEARER (secret client de
-                              # l'identité, en clair dans `kubectl logs`), le mode verbeux l'en-tête Authorization (le jeton).
-                              # Mesuré le 2026-09-28 sur un run réel. Les erreurs restent visibles par `-S`.
+                              # No shell trace and no verbose curl: the trace displayed the BEARER line (client secret of
+                              # the identity, in plain text in `kubectl logs`), verbose mode the Authorization header (the token).
+                              # Measured on 2026-09-28 on a real run. Errors stay visible through `-S`.
                               # Download secrets
                               mkdir -p /workspace/secrets
                               export BEARER=$(echo -n identity-id:identity-secret | base64 | tr -d '\\n')
@@ -1617,53 +1619,54 @@ public class KubernetesJobSchedulerAdapterTests {
                               export TOKEN=$(echo $RES | jq -r -c '.access_token')
                               curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -H "Authorization:Bearer $TOKEN" -H "X-Tenant:tenant-id" "http://localhost:8080/api/v1/jobs/job-id/runs/run-id/files/unseal.properties" --output /workspace/secrets/unseal.properties -S -f
 
-                              # Catalogue Iceberg du locataire (ADR 0029) : la façade REST de graal-api, joignable du run,
-                              # et un JETON DE RUN (jamais une clé S3, jamais PostgreSQL, jamais le secret de l'identité),
-                              # valable tant que le run n'est pas terminé — le jeton Keycloak, lui, expire en quelques minutes.
-                              # Sans jeton (façade coupée, identité sans droit sur le catalogue) : ni iceberg.json, ni catalog/.
+                              # Iceberg catalog of the tenant (ADR 0029): the REST façade of graal-api, reachable from the run,
+                              # and a RUN TOKEN (never an S3 key, never PostgreSQL, never the identity secret),
+                              # valid as long as the run is not finished — the Keycloak token expires in a few minutes.
+                              # Without a token (façade disabled, identity without permission on the catalog): neither iceberg.json nor
+                              # catalog/.
                               umask 077
                               RUN_TOKEN_RES=$(curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -f -X POST -H "Authorization:Bearer $TOKEN" -H "X-Tenant:tenant-id" -H "Content-Type: application/json" -d '{"job_id":"job-id","run_id":"run-id"}' "http://localhost:8080/iceberg/tenant-id/run-token")
                               RUN_TOKEN=$(printf '%s' "$RUN_TOKEN_RES" | jq -r '.token // empty')
                               if [ -n "$RUN_TOKEN" ]; then
-                                # (1) Les DEUX seuls points propres au serveur de catalogue : son ADRESSE et son AUTHENTIFICATION
-                                #     (propriétés de catalogue REST Iceberg), lues dans le bloc `catalog` que rend graal-api — le
-                                #     SEUL point de bascule des runs (ADR 0084 §5, ADR 0087) : mode jdbc, la façade et le jeton de
-                                #     run ; mode rest, Polaris, le jeton de run comme `credential` OAuth2 auprès de graal-api et
-                                #     les identifiants S3 VENDUS par table. Tout ce qui suit est générique.
+                                # (1) The ONLY two points specific to the catalog server: its ADDRESS and its AUTHENTICATION
+                                #     (Iceberg REST catalog properties), read in the `catalog` block that graal-api returns — the
+                                #     ONLY switching point for runs (ADR 0084 §5, ADR 0087): jdbc mode, the façade and the run
+                                #     token; rest mode, Polaris, the run token as an OAuth2 `credential` against graal-api and
+                                #     the S3 credentials VENDED per table. Everything that follows is generic.
                                 CATALOG_URI=$(printf '%s' "$RUN_TOKEN_RES" | jq -r --arg facade "http://localhost:8080/iceberg/tenant-id" '.catalog.uri // $facade')
                                 CATALOG_AUTH=$(printf '%s' "$RUN_TOKEN_RES" | jq -c '(.catalog // {}) as $c | if $c.mode == "rest" then {credential: $c.credential, "oauth2-server-uri": $c["oauth2-server-uri"], scope: $c.scope, warehouse: $c.warehouse, "header.X-Iceberg-Access-Delegation": $c["header.X-Iceberg-Access-Delegation"]} else {token: .token} end')
                                 if [ -z "$CATALOG_URI" ] || [ -z "$CATALOG_AUTH" ]; then
-                                  # Réponse illisible (bloc `catalog` malformé) : aucun fichier plutôt qu'un iceberg.json vide.
-                                  echo "- Catalogue Iceberg : réponse du jeton de run illisible, catalogue non configuré"
+                                  # Unreadable response (malformed `catalog` block): no file rather than an empty iceberg.json.
+                                  echo "- Iceberg catalog: unreadable run token response, catalog not configured"
                                 else
-                                  # (2) La source unique, /workspace/secrets/iceberg.json : `properties` = les propriétés du catalogue
-                                  #     REST, les mêmes pour Spark, Flink et PyIceberg ; uri, namespace et token gardés pour les
-                                  #     lecteurs d'avant (low-code, hive, sqoop) : la FAÇADE, en lecture, dans les deux modes. Le
-                                  #     namespace par défaut = le schéma du locataire.
+                                  # (2) The single source, /workspace/secrets/iceberg.json: `properties` = the REST catalog
+                                  #     properties, the same for Spark, Flink and PyIceberg; uri, namespace and token kept for the
+                                  #     earlier readers (low-code, hive, sqoop): the FAÇADE, read-only, in both modes. The
+                                  #     default namespace = the tenant's schema.
                                   jq -n --arg facade "http://localhost:8080/iceberg/tenant-id" --arg uri "$CATALOG_URI" --arg token "$RUN_TOKEN" --arg ns "t_tenant_id" --argjson auth "$CATALOG_AUTH" '{catalog: "graal", uri: $facade, namespace: $ns, token: $token, properties: ({type: "rest", uri: $uri} + $auth)}' > /workspace/secrets/iceberg.json
-                                  # (3) Ses traductions par moteur, GÉNÉRÉES ici (jq), jamais écrites à la main : catalog/spark.conf
-                                  #     (une option --conf par ligne), catalog/.pyiceberg.yaml (PYICEBERG_HOME) et catalog/flink.sql
-                                  #     (`CREATE CATALOG graal`, apostrophes doublées). Lues par catalog.*.sh.ftl et flink.run.sh.ftl.
+                                  # (3) Its translations per engine, GENERATED here (jq), never written by hand: catalog/spark.conf
+                                  #     (one --conf option per line), catalog/.pyiceberg.yaml (PYICEBERG_HOME) and catalog/flink.sql
+                                  #     (`CREATE CATALOG graal`, doubled single quotes). Read by catalog.*.sh.ftl and flink.run.sh.ftl.
                                   mkdir -p /workspace/secrets/catalog
                                   jq -r '.catalog as $c | "spark.sql.extensions=org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions", "spark.sql.catalog.\\($c)=org.apache.iceberg.spark.SparkCatalog", "spark.sql.defaultCatalog=\\($c)", "spark.sql.catalog.\\($c).io-impl=org.apache.iceberg.aws.s3.S3FileIO", "spark.sql.catalog.\\($c).default-namespace=\\(.namespace)", (.properties | to_entries[] | "spark.sql.catalog.\\($c).\\(.key)=\\(.value)")' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/spark.conf
                                   jq -r '"catalog:", "  \\(.catalog):", (.properties | to_entries[] | "    \\(.key): \\(.value | tostring | @json)"), "default-catalog: \\(.catalog | @json)"' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/.pyiceberg.yaml
                                   jq -r --arg q "'" 'def lit: $q + (tostring | gsub($q; $q + $q)) + $q; "CREATE CATALOG `\\(.catalog)` WITH (" + ([{type: "iceberg", "io-impl": "org.apache.iceberg.aws.s3.S3FileIO", "default-database": .namespace} + (.properties | with_entries(if .key == "type" then .key = "catalog-type" else . end)) | to_entries[] | "\\(.key | lit)=\\(.value | lit)"] | join(", ")) + ");"' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/flink.sql
-                                  echo "- Catalogue Iceberg : $CATALOG_URI (namespace t_tenant_id), traductions spark.conf, .pyiceberg.yaml, flink.sql"
+                                  echo "- Iceberg catalog: $CATALOG_URI (namespace t_tenant_id), translations spark.conf, .pyiceberg.yaml, flink.sql"
                                 fi
                               else
-                                echo "- Catalogue Iceberg : aucun jeton de run (façade coupée, ou identité sans droit sur le catalogue)"
+                                echo "- Iceberg catalog: no run token (façade disabled, or identity without permission on the catalog)"
                               fi
                               unset RUN_TOKEN RUN_TOKEN_RES CATALOG_AUTH
 
-                              # Suivi MLflow du projet (ADR 0042 §2) : le proxy /mlflow/<locataire>/<projet> de graal-api, et le
-                              # MÊME jeton de run, émis à l'identité du job si elle lit les expériences du projet. Le code du run
-                              # lit /workspace/secrets/mlflow.env (sourcé par les scripts de lancement) : le client `mlflow` s'y
-                              # branche sans configuration. Sans jeton (MLflow absent, identité sans droit) : pas de fichier.
+                              # MLflow tracking of the project (ADR 0042 §2): the /mlflow/<tenant>/<project> proxy of graal-api, and the
+                              # SAME run token, issued to the job identity if it reads the project's experiments. The run code
+                              # reads /workspace/secrets/mlflow.env (sourced by the launch scripts): the `mlflow` client plugs into it
+                              # without configuration. Without a token (MLflow absent, identity without permission): no file.
                               MLFLOW_RUN_TOKEN=$(curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -f -X POST -H "Authorization:Bearer $TOKEN" -H "Content-Type: application/json" -d '{"job_id":"job-id","run_id":"run-id"}' "http://localhost:8080/mlflow/tenant-id/project-id/run-token" | jq -r '.token // empty')
                               if [ -n "$MLFLOW_RUN_TOKEN" ]; then
                                 printf 'export MLFLOW_TRACKING_URI=%s\\nexport MLFLOW_TRACKING_TOKEN=%s\\n' "http://localhost:8080/mlflow/tenant-id/project-id" "$MLFLOW_RUN_TOKEN" > /workspace/secrets/mlflow.env
                               else
-                                echo "- Suivi MLflow : aucun jeton de run (MLflow absent, ou identité sans droit sur les expériences du projet)"
+                                echo "- MLflow tracking: no run token (MLflow absent, or identity without permission on the project's experiments)"
                               fi
                               unset MLFLOW_RUN_TOKEN
 
@@ -1780,7 +1783,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setSecrets(Arrays.asList("id1", "id2"));
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setInfrastructureId(INFRA_ID);
 
         KubernetesJobSchedulerAdapter jobScheduler = new KubernetesJobSchedulerAdapter(this.jobManagerInputPort, new MockKubernetesClientFactory(createMockClient()), this.freemarkerRenderer, this.kubernetesUtils, this.libraryManagerInputPort, this.secretManagerInputPort, this.dataWarehouseManagerInputPort, this.infrastructureManagerInputPort, this.deviceManagerInputPort, this.identityRepositoryAdapter, this.instanceTypeManagerInputPort, this.namespaceUtils, this.sharedPublicUrlsUtils, this.networkUtils, new ObjectMapper());
@@ -1828,7 +1831,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setSecrets(Arrays.asList("id1", "id2"));
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setInfrastructureId(INFRA_ID);
 
         KubernetesJobSchedulerAdapter jobScheduler = new KubernetesJobSchedulerAdapter(this.jobManagerInputPort, new MockKubernetesClientFactory(createMockClient()), this.freemarkerRenderer, this.kubernetesUtils, this.libraryManagerInputPort, this.secretManagerInputPort, this.dataWarehouseManagerInputPort, this.infrastructureManagerInputPort, this.deviceManagerInputPort, this.identityRepositoryAdapter, this.instanceTypeManagerInputPort, this.namespaceUtils, this.sharedPublicUrlsUtils, this.networkUtils, new ObjectMapper());
@@ -1871,7 +1874,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setInfrastructureId(INFRA_ID);
 
         KubernetesJobSchedulerAdapter jobScheduler = new KubernetesJobSchedulerAdapter(null, new MockKubernetesClientFactory(createMockClient()), this.freemarkerRenderer, this.kubernetesUtils, this.libraryManagerInputPort, this.secretManagerInputPort, this.dataWarehouseManagerInputPort, this.infrastructureManagerInputPort, this.deviceManagerInputPort, this.identityRepositoryAdapter, this.instanceTypeManagerInputPort, this.namespaceUtils, this.sharedPublicUrlsUtils, this.networkUtils, new ObjectMapper());
@@ -1905,7 +1908,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setParameters(Arrays.asList("arg0", "arg1"));
         job.setTimeoutSeconds(60000L);
         SparkOptions options = new SparkOptions();
-        options.setDockerImage("registry.example.com/graal-runtime/spark:3.5"); // registre autorisé (ImageRegistryAllowlist)
+        options.setDockerImage("registry.example.com/graal-runtime/spark:3.5"); // allowed registry (ImageRegistryAllowlist)
         options.setMainClassName("fr.layer4.data.spark.processing.Demo");
         options.setInstanceType("Standard_General_G3_v1");
         options.setDriverInstanceType("Standard_General_G4_v1");
@@ -1921,7 +1924,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -2035,9 +2038,9 @@ public class KubernetesJobSchedulerAdapterTests {
                             - /bin/sh
                             - -c
                             - |
-                              # Ni trace du shell ni curl verbeux : la trace affichait la ligne BEARER (secret client de
-                              # l'identité, en clair dans `kubectl logs`), le mode verbeux l'en-tête Authorization (le jeton).
-                              # Mesuré le 2026-09-28 sur un run réel. Les erreurs restent visibles par `-S`.
+                              # No shell trace and no verbose curl: the trace displayed the BEARER line (client secret of
+                              # the identity, in plain text in `kubectl logs`), verbose mode the Authorization header (the token).
+                              # Measured on 2026-09-28 on a real run. Errors stay visible through `-S`.
                               # Download secrets
                               mkdir -p /workspace/secrets
                               export BEARER=$(echo -n identity-id:identity-secret | base64 | tr -d '\\n')
@@ -2045,53 +2048,54 @@ public class KubernetesJobSchedulerAdapterTests {
                               export TOKEN=$(echo $RES | jq -r -c '.access_token')
                               curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -H "Authorization:Bearer $TOKEN" -H "X-Tenant:tenant-id" "http://localhost:8080/api/v1/jobs/job-id/runs/run-id/files/unseal.properties" --output /workspace/secrets/unseal.properties -S -f
 
-                              # Catalogue Iceberg du locataire (ADR 0029) : la façade REST de graal-api, joignable du run,
-                              # et un JETON DE RUN (jamais une clé S3, jamais PostgreSQL, jamais le secret de l'identité),
-                              # valable tant que le run n'est pas terminé — le jeton Keycloak, lui, expire en quelques minutes.
-                              # Sans jeton (façade coupée, identité sans droit sur le catalogue) : ni iceberg.json, ni catalog/.
+                              # Iceberg catalog of the tenant (ADR 0029): the REST façade of graal-api, reachable from the run,
+                              # and a RUN TOKEN (never an S3 key, never PostgreSQL, never the identity secret),
+                              # valid as long as the run is not finished — the Keycloak token expires in a few minutes.
+                              # Without a token (façade disabled, identity without permission on the catalog): neither iceberg.json nor
+                              # catalog/.
                               umask 077
                               RUN_TOKEN_RES=$(curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -f -X POST -H "Authorization:Bearer $TOKEN" -H "X-Tenant:tenant-id" -H "Content-Type: application/json" -d '{"job_id":"job-id","run_id":"run-id"}' "http://localhost:8080/iceberg/tenant-id/run-token")
                               RUN_TOKEN=$(printf '%s' "$RUN_TOKEN_RES" | jq -r '.token // empty')
                               if [ -n "$RUN_TOKEN" ]; then
-                                # (1) Les DEUX seuls points propres au serveur de catalogue : son ADRESSE et son AUTHENTIFICATION
-                                #     (propriétés de catalogue REST Iceberg), lues dans le bloc `catalog` que rend graal-api — le
-                                #     SEUL point de bascule des runs (ADR 0084 §5, ADR 0087) : mode jdbc, la façade et le jeton de
-                                #     run ; mode rest, Polaris, le jeton de run comme `credential` OAuth2 auprès de graal-api et
-                                #     les identifiants S3 VENDUS par table. Tout ce qui suit est générique.
+                                # (1) The ONLY two points specific to the catalog server: its ADDRESS and its AUTHENTICATION
+                                #     (Iceberg REST catalog properties), read in the `catalog` block that graal-api returns — the
+                                #     ONLY switching point for runs (ADR 0084 §5, ADR 0087): jdbc mode, the façade and the run
+                                #     token; rest mode, Polaris, the run token as an OAuth2 `credential` against graal-api and
+                                #     the S3 credentials VENDED per table. Everything that follows is generic.
                                 CATALOG_URI=$(printf '%s' "$RUN_TOKEN_RES" | jq -r --arg facade "http://localhost:8080/iceberg/tenant-id" '.catalog.uri // $facade')
                                 CATALOG_AUTH=$(printf '%s' "$RUN_TOKEN_RES" | jq -c '(.catalog // {}) as $c | if $c.mode == "rest" then {credential: $c.credential, "oauth2-server-uri": $c["oauth2-server-uri"], scope: $c.scope, warehouse: $c.warehouse, "header.X-Iceberg-Access-Delegation": $c["header.X-Iceberg-Access-Delegation"]} else {token: .token} end')
                                 if [ -z "$CATALOG_URI" ] || [ -z "$CATALOG_AUTH" ]; then
-                                  # Réponse illisible (bloc `catalog` malformé) : aucun fichier plutôt qu'un iceberg.json vide.
-                                  echo "- Catalogue Iceberg : réponse du jeton de run illisible, catalogue non configuré"
+                                  # Unreadable response (malformed `catalog` block): no file rather than an empty iceberg.json.
+                                  echo "- Iceberg catalog: unreadable run token response, catalog not configured"
                                 else
-                                  # (2) La source unique, /workspace/secrets/iceberg.json : `properties` = les propriétés du catalogue
-                                  #     REST, les mêmes pour Spark, Flink et PyIceberg ; uri, namespace et token gardés pour les
-                                  #     lecteurs d'avant (low-code, hive, sqoop) : la FAÇADE, en lecture, dans les deux modes. Le
-                                  #     namespace par défaut = le schéma du locataire.
+                                  # (2) The single source, /workspace/secrets/iceberg.json: `properties` = the REST catalog
+                                  #     properties, the same for Spark, Flink and PyIceberg; uri, namespace and token kept for the
+                                  #     earlier readers (low-code, hive, sqoop): the FAÇADE, read-only, in both modes. The
+                                  #     default namespace = the tenant's schema.
                                   jq -n --arg facade "http://localhost:8080/iceberg/tenant-id" --arg uri "$CATALOG_URI" --arg token "$RUN_TOKEN" --arg ns "t_tenant_id" --argjson auth "$CATALOG_AUTH" '{catalog: "graal", uri: $facade, namespace: $ns, token: $token, properties: ({type: "rest", uri: $uri} + $auth)}' > /workspace/secrets/iceberg.json
-                                  # (3) Ses traductions par moteur, GÉNÉRÉES ici (jq), jamais écrites à la main : catalog/spark.conf
-                                  #     (une option --conf par ligne), catalog/.pyiceberg.yaml (PYICEBERG_HOME) et catalog/flink.sql
-                                  #     (`CREATE CATALOG graal`, apostrophes doublées). Lues par catalog.*.sh.ftl et flink.run.sh.ftl.
+                                  # (3) Its translations per engine, GENERATED here (jq), never written by hand: catalog/spark.conf
+                                  #     (one --conf option per line), catalog/.pyiceberg.yaml (PYICEBERG_HOME) and catalog/flink.sql
+                                  #     (`CREATE CATALOG graal`, doubled single quotes). Read by catalog.*.sh.ftl and flink.run.sh.ftl.
                                   mkdir -p /workspace/secrets/catalog
                                   jq -r '.catalog as $c | "spark.sql.extensions=org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions", "spark.sql.catalog.\\($c)=org.apache.iceberg.spark.SparkCatalog", "spark.sql.defaultCatalog=\\($c)", "spark.sql.catalog.\\($c).io-impl=org.apache.iceberg.aws.s3.S3FileIO", "spark.sql.catalog.\\($c).default-namespace=\\(.namespace)", (.properties | to_entries[] | "spark.sql.catalog.\\($c).\\(.key)=\\(.value)")' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/spark.conf
                                   jq -r '"catalog:", "  \\(.catalog):", (.properties | to_entries[] | "    \\(.key): \\(.value | tostring | @json)"), "default-catalog: \\(.catalog | @json)"' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/.pyiceberg.yaml
                                   jq -r --arg q "'" 'def lit: $q + (tostring | gsub($q; $q + $q)) + $q; "CREATE CATALOG `\\(.catalog)` WITH (" + ([{type: "iceberg", "io-impl": "org.apache.iceberg.aws.s3.S3FileIO", "default-database": .namespace} + (.properties | with_entries(if .key == "type" then .key = "catalog-type" else . end)) | to_entries[] | "\\(.key | lit)=\\(.value | lit)"] | join(", ")) + ");"' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/flink.sql
-                                  echo "- Catalogue Iceberg : $CATALOG_URI (namespace t_tenant_id), traductions spark.conf, .pyiceberg.yaml, flink.sql"
+                                  echo "- Iceberg catalog: $CATALOG_URI (namespace t_tenant_id), translations spark.conf, .pyiceberg.yaml, flink.sql"
                                 fi
                               else
-                                echo "- Catalogue Iceberg : aucun jeton de run (façade coupée, ou identité sans droit sur le catalogue)"
+                                echo "- Iceberg catalog: no run token (façade disabled, or identity without permission on the catalog)"
                               fi
                               unset RUN_TOKEN RUN_TOKEN_RES CATALOG_AUTH
 
-                              # Suivi MLflow du projet (ADR 0042 §2) : le proxy /mlflow/<locataire>/<projet> de graal-api, et le
-                              # MÊME jeton de run, émis à l'identité du job si elle lit les expériences du projet. Le code du run
-                              # lit /workspace/secrets/mlflow.env (sourcé par les scripts de lancement) : le client `mlflow` s'y
-                              # branche sans configuration. Sans jeton (MLflow absent, identité sans droit) : pas de fichier.
+                              # MLflow tracking of the project (ADR 0042 §2): the /mlflow/<tenant>/<project> proxy of graal-api, and the
+                              # SAME run token, issued to the job identity if it reads the project's experiments. The run code
+                              # reads /workspace/secrets/mlflow.env (sourced by the launch scripts): the `mlflow` client plugs into it
+                              # without configuration. Without a token (MLflow absent, identity without permission): no file.
                               MLFLOW_RUN_TOKEN=$(curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -f -X POST -H "Authorization:Bearer $TOKEN" -H "Content-Type: application/json" -d '{"job_id":"job-id","run_id":"run-id"}' "http://localhost:8080/mlflow/tenant-id/project-id/run-token" | jq -r '.token // empty')
                               if [ -n "$MLFLOW_RUN_TOKEN" ]; then
                                 printf 'export MLFLOW_TRACKING_URI=%s\\nexport MLFLOW_TRACKING_TOKEN=%s\\n' "http://localhost:8080/mlflow/tenant-id/project-id" "$MLFLOW_RUN_TOKEN" > /workspace/secrets/mlflow.env
                               else
-                                echo "- Suivi MLflow : aucun jeton de run (MLflow absent, ou identité sans droit sur les expériences du projet)"
+                                echo "- MLflow tracking: no run token (MLflow absent, or identity without permission on the project's experiments)"
                               fi
                               unset MLFLOW_RUN_TOKEN
 
@@ -2219,7 +2223,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setParameters(Arrays.asList("arg0", "arg1"));
         job.setTimeoutSeconds(60000L);
         SparkOptions options = new SparkOptions();
-        options.setDockerImage("registry.example.com/graal-runtime/spark:3.5"); // registre autorisé (ImageRegistryAllowlist)
+        options.setDockerImage("registry.example.com/graal-runtime/spark:3.5"); // allowed registry (ImageRegistryAllowlist)
         options.setMainClassName("fr.layer4.data.spark.processing.Demo");
         options.setInstanceType("Standard_General_G3_v1");
         options.setDriverInstanceType("Standard_General_G4_v1");
@@ -2233,7 +2237,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -2343,9 +2347,9 @@ public class KubernetesJobSchedulerAdapterTests {
                             - /bin/sh
                             - -c
                             - |
-                              # Ni trace du shell ni curl verbeux : la trace affichait la ligne BEARER (secret client de
-                              # l'identité, en clair dans `kubectl logs`), le mode verbeux l'en-tête Authorization (le jeton).
-                              # Mesuré le 2026-09-28 sur un run réel. Les erreurs restent visibles par `-S`.
+                              # No shell trace and no verbose curl: the trace displayed the BEARER line (client secret of
+                              # the identity, in plain text in `kubectl logs`), verbose mode the Authorization header (the token).
+                              # Measured on 2026-09-28 on a real run. Errors stay visible through `-S`.
                               # Download secrets
                               mkdir -p /workspace/secrets
                               export BEARER=$(echo -n identity-id:identity-secret | base64 | tr -d '\\n')
@@ -2353,53 +2357,54 @@ public class KubernetesJobSchedulerAdapterTests {
                               export TOKEN=$(echo $RES | jq -r -c '.access_token')
                               curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -H "Authorization:Bearer $TOKEN" -H "X-Tenant:tenant-id" "http://localhost:8080/api/v1/jobs/job-id/runs/run-id/files/unseal.properties" --output /workspace/secrets/unseal.properties -S -f
 
-                              # Catalogue Iceberg du locataire (ADR 0029) : la façade REST de graal-api, joignable du run,
-                              # et un JETON DE RUN (jamais une clé S3, jamais PostgreSQL, jamais le secret de l'identité),
-                              # valable tant que le run n'est pas terminé — le jeton Keycloak, lui, expire en quelques minutes.
-                              # Sans jeton (façade coupée, identité sans droit sur le catalogue) : ni iceberg.json, ni catalog/.
+                              # Iceberg catalog of the tenant (ADR 0029): the REST façade of graal-api, reachable from the run,
+                              # and a RUN TOKEN (never an S3 key, never PostgreSQL, never the identity secret),
+                              # valid as long as the run is not finished — the Keycloak token expires in a few minutes.
+                              # Without a token (façade disabled, identity without permission on the catalog): neither iceberg.json nor
+                              # catalog/.
                               umask 077
                               RUN_TOKEN_RES=$(curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -f -X POST -H "Authorization:Bearer $TOKEN" -H "X-Tenant:tenant-id" -H "Content-Type: application/json" -d '{"job_id":"job-id","run_id":"run-id"}' "http://localhost:8080/iceberg/tenant-id/run-token")
                               RUN_TOKEN=$(printf '%s' "$RUN_TOKEN_RES" | jq -r '.token // empty')
                               if [ -n "$RUN_TOKEN" ]; then
-                                # (1) Les DEUX seuls points propres au serveur de catalogue : son ADRESSE et son AUTHENTIFICATION
-                                #     (propriétés de catalogue REST Iceberg), lues dans le bloc `catalog` que rend graal-api — le
-                                #     SEUL point de bascule des runs (ADR 0084 §5, ADR 0087) : mode jdbc, la façade et le jeton de
-                                #     run ; mode rest, Polaris, le jeton de run comme `credential` OAuth2 auprès de graal-api et
-                                #     les identifiants S3 VENDUS par table. Tout ce qui suit est générique.
+                                # (1) The ONLY two points specific to the catalog server: its ADDRESS and its AUTHENTICATION
+                                #     (Iceberg REST catalog properties), read in the `catalog` block that graal-api returns — the
+                                #     ONLY switching point for runs (ADR 0084 §5, ADR 0087): jdbc mode, the façade and the run
+                                #     token; rest mode, Polaris, the run token as an OAuth2 `credential` against graal-api and
+                                #     the S3 credentials VENDED per table. Everything that follows is generic.
                                 CATALOG_URI=$(printf '%s' "$RUN_TOKEN_RES" | jq -r --arg facade "http://localhost:8080/iceberg/tenant-id" '.catalog.uri // $facade')
                                 CATALOG_AUTH=$(printf '%s' "$RUN_TOKEN_RES" | jq -c '(.catalog // {}) as $c | if $c.mode == "rest" then {credential: $c.credential, "oauth2-server-uri": $c["oauth2-server-uri"], scope: $c.scope, warehouse: $c.warehouse, "header.X-Iceberg-Access-Delegation": $c["header.X-Iceberg-Access-Delegation"]} else {token: .token} end')
                                 if [ -z "$CATALOG_URI" ] || [ -z "$CATALOG_AUTH" ]; then
-                                  # Réponse illisible (bloc `catalog` malformé) : aucun fichier plutôt qu'un iceberg.json vide.
-                                  echo "- Catalogue Iceberg : réponse du jeton de run illisible, catalogue non configuré"
+                                  # Unreadable response (malformed `catalog` block): no file rather than an empty iceberg.json.
+                                  echo "- Iceberg catalog: unreadable run token response, catalog not configured"
                                 else
-                                  # (2) La source unique, /workspace/secrets/iceberg.json : `properties` = les propriétés du catalogue
-                                  #     REST, les mêmes pour Spark, Flink et PyIceberg ; uri, namespace et token gardés pour les
-                                  #     lecteurs d'avant (low-code, hive, sqoop) : la FAÇADE, en lecture, dans les deux modes. Le
-                                  #     namespace par défaut = le schéma du locataire.
+                                  # (2) The single source, /workspace/secrets/iceberg.json: `properties` = the REST catalog
+                                  #     properties, the same for Spark, Flink and PyIceberg; uri, namespace and token kept for the
+                                  #     earlier readers (low-code, hive, sqoop): the FAÇADE, read-only, in both modes. The
+                                  #     default namespace = the tenant's schema.
                                   jq -n --arg facade "http://localhost:8080/iceberg/tenant-id" --arg uri "$CATALOG_URI" --arg token "$RUN_TOKEN" --arg ns "t_tenant_id" --argjson auth "$CATALOG_AUTH" '{catalog: "graal", uri: $facade, namespace: $ns, token: $token, properties: ({type: "rest", uri: $uri} + $auth)}' > /workspace/secrets/iceberg.json
-                                  # (3) Ses traductions par moteur, GÉNÉRÉES ici (jq), jamais écrites à la main : catalog/spark.conf
-                                  #     (une option --conf par ligne), catalog/.pyiceberg.yaml (PYICEBERG_HOME) et catalog/flink.sql
-                                  #     (`CREATE CATALOG graal`, apostrophes doublées). Lues par catalog.*.sh.ftl et flink.run.sh.ftl.
+                                  # (3) Its translations per engine, GENERATED here (jq), never written by hand: catalog/spark.conf
+                                  #     (one --conf option per line), catalog/.pyiceberg.yaml (PYICEBERG_HOME) and catalog/flink.sql
+                                  #     (`CREATE CATALOG graal`, doubled single quotes). Read by catalog.*.sh.ftl and flink.run.sh.ftl.
                                   mkdir -p /workspace/secrets/catalog
                                   jq -r '.catalog as $c | "spark.sql.extensions=org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions", "spark.sql.catalog.\\($c)=org.apache.iceberg.spark.SparkCatalog", "spark.sql.defaultCatalog=\\($c)", "spark.sql.catalog.\\($c).io-impl=org.apache.iceberg.aws.s3.S3FileIO", "spark.sql.catalog.\\($c).default-namespace=\\(.namespace)", (.properties | to_entries[] | "spark.sql.catalog.\\($c).\\(.key)=\\(.value)")' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/spark.conf
                                   jq -r '"catalog:", "  \\(.catalog):", (.properties | to_entries[] | "    \\(.key): \\(.value | tostring | @json)"), "default-catalog: \\(.catalog | @json)"' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/.pyiceberg.yaml
                                   jq -r --arg q "'" 'def lit: $q + (tostring | gsub($q; $q + $q)) + $q; "CREATE CATALOG `\\(.catalog)` WITH (" + ([{type: "iceberg", "io-impl": "org.apache.iceberg.aws.s3.S3FileIO", "default-database": .namespace} + (.properties | with_entries(if .key == "type" then .key = "catalog-type" else . end)) | to_entries[] | "\\(.key | lit)=\\(.value | lit)"] | join(", ")) + ");"' /workspace/secrets/iceberg.json > /workspace/secrets/catalog/flink.sql
-                                  echo "- Catalogue Iceberg : $CATALOG_URI (namespace t_tenant_id), traductions spark.conf, .pyiceberg.yaml, flink.sql"
+                                  echo "- Iceberg catalog: $CATALOG_URI (namespace t_tenant_id), translations spark.conf, .pyiceberg.yaml, flink.sql"
                                 fi
                               else
-                                echo "- Catalogue Iceberg : aucun jeton de run (façade coupée, ou identité sans droit sur le catalogue)"
+                                echo "- Iceberg catalog: no run token (façade disabled, or identity without permission on the catalog)"
                               fi
                               unset RUN_TOKEN RUN_TOKEN_RES CATALOG_AUTH
 
-                              # Suivi MLflow du projet (ADR 0042 §2) : le proxy /mlflow/<locataire>/<projet> de graal-api, et le
-                              # MÊME jeton de run, émis à l'identité du job si elle lit les expériences du projet. Le code du run
-                              # lit /workspace/secrets/mlflow.env (sourcé par les scripts de lancement) : le client `mlflow` s'y
-                              # branche sans configuration. Sans jeton (MLflow absent, identité sans droit) : pas de fichier.
+                              # MLflow tracking of the project (ADR 0042 §2): the /mlflow/<tenant>/<project> proxy of graal-api, and the
+                              # SAME run token, issued to the job identity if it reads the project's experiments. The run code
+                              # reads /workspace/secrets/mlflow.env (sourced by the launch scripts): the `mlflow` client plugs into it
+                              # without configuration. Without a token (MLflow absent, identity without permission): no file.
                               MLFLOW_RUN_TOKEN=$(curl --user-agent "container: pull-secrets-and-files/tenant_id: tenant-id/project_id: project-id/job_id: job-id/run_id: run-id" -sS -f -X POST -H "Authorization:Bearer $TOKEN" -H "Content-Type: application/json" -d '{"job_id":"job-id","run_id":"run-id"}' "http://localhost:8080/mlflow/tenant-id/project-id/run-token" | jq -r '.token // empty')
                               if [ -n "$MLFLOW_RUN_TOKEN" ]; then
                                 printf 'export MLFLOW_TRACKING_URI=%s\\nexport MLFLOW_TRACKING_TOKEN=%s\\n' "http://localhost:8080/mlflow/tenant-id/project-id" "$MLFLOW_RUN_TOKEN" > /workspace/secrets/mlflow.env
                               else
-                                echo "- Suivi MLflow : aucun jeton de run (MLflow absent, ou identité sans droit sur les expériences du projet)"
+                                echo "- MLflow tracking: no run token (MLflow absent, or identity without permission on the project's experiments)"
                               fi
                               unset MLFLOW_RUN_TOKEN
 
@@ -2541,7 +2546,7 @@ public class KubernetesJobSchedulerAdapterTests {
         fileResolvedLibrary.setName("spark.jar");
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -2561,7 +2566,7 @@ public class KubernetesJobSchedulerAdapterTests {
         root.put("main_file", fileResolvedLibrary);
         root.put("libraries", null);
 
-        // SEC-5 : une commande glissée dans la métadonnée `debugCommands` n'est plus exécutée.
+        // SEC-5: a command slipped into the `debugCommands` metadata is no longer executed.
         job.getMetadata().any().put("debugCommands", new ArrayList<>(List.of("echo \"[*] Example:\"\ncowsay\n")));
 
         // When
@@ -2621,15 +2626,15 @@ public class KubernetesJobSchedulerAdapterTests {
                     if [ -f /workspace/secrets/unseal.properties ]; then
                       COUNT=0
                       while IFS= read -r LINE || [ -n "$LINE" ]; do
-                        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
-                        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+                        # A line without an equals sign (continuation of a value with a line break) is not an entry: without this
+                        # guardrail, it became the variable NAME=NAME (the whole line served as name AND value).
                         case "$LINE" in *=*) ;; *) continue ;; esac
                         NAME=${LINE%%=*}
                         case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
                         export "$NAME=${LINE#*=}"
                         COUNT=$((COUNT + 1))
                       done < /workspace/secrets/unseal.properties
-                      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+                      echo "$COUNT job secret(s) exposed as environment variables"
                     fi
                     if [ -d /var/run/graal-connection-tokens ]; then
                       for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
@@ -2643,7 +2648,7 @@ public class KubernetesJobSchedulerAdapterTests {
                     fi
                     if [ -f /workspace/secrets/mlflow.env ]; then
                       . /workspace/secrets/mlflow.env
-                      echo "Suivi MLflow : $MLFLOW_TRACKING_URI"
+                      echo "MLflow tracking: $MLFLOW_TRACKING_URI"
                     fi
                     mkdir -p /tmp/spark-local /tmp/spark-ivy /tmp/spark-warehouse
                     cd /workspace
@@ -2655,10 +2660,10 @@ public class KubernetesJobSchedulerAdapterTests {
                     if [ -s /workspace/secrets/catalog/spark.conf ]; then
                       sed -e 's/\\\\/\\\\\\\\/g' /workspace/secrets/catalog/spark.conf >> "$GRAAL_SPARK_PROPERTIES"
                       GRAAL_ICEBERG_NS=$(sed -n -e 's/^spark[.]sql[.]catalog[.]graal[.]default-namespace=//p' /workspace/secrets/catalog/spark.conf)
-                      echo "Catalogue Iceberg graal du locataire (namespace $GRAAL_ICEBERG_NS) : les tables se lisent par leur nom"
+                      echo "Tenant's graal Iceberg catalog (namespace $GRAAL_ICEBERG_NS): tables are read by their name"
                     else
                       GRAAL_ICEBERG_NS=
-                      echo "Aucun jeton de catalogue pour ce run : catalogue Iceberg graal non configuré (identité sans droit /catalog/read, ou façade coupée)"
+                      echo "No catalog token for this run: graal Iceberg catalog not configured (identity without the /catalog/read permission, or facade turned off)"
                     fi
                     export GRAAL_ICEBERG_NS
                     GRAAL_LINEAGE_EVENTS=/tmp/graal-lineage/events.jsonl
@@ -2674,7 +2679,7 @@ public class KubernetesJobSchedulerAdapterTests {
                         spark.openlineage.facets.spark_unknown.disabled=true \\
                         >> "$GRAAL_SPARK_PROPERTIES"
                       LINEAGE=(--conf spark.extraListeners=io.openlineage.spark.agent.OpenLineageSparkListener)
-                      echo "Lignage OpenLineage : événements écrits dans $GRAAL_LINEAGE_EVENTS, réimprimés en fin de run"
+                      echo "OpenLineage lineage: events written to $GRAAL_LINEAGE_EVENTS, reprinted at the end of the run"
                     fi
                     echo "Submitting (local[1], driver 614m)..."
                     /opt/spark/bin/spark-submit \\
@@ -2713,7 +2718,7 @@ public class KubernetesJobSchedulerAdapterTests {
                             *'"inputs":[{'*|*'"outputs":[{'*) printf 'GRAAL_OPENLINEAGE %s\\n' "$event"; printed=$((printed + 1)) ;;
                           esac
                         done < "$GRAAL_LINEAGE_EVENTS"
-                        echo "Lignage OpenLineage : $printed événement(s) réimprimé(s)"
+                        echo "OpenLineage lineage: $printed event(s) reprinted"
                       )
                     fi
                     echo "Exit with status $EXIT_CODE"
@@ -2754,7 +2759,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -2797,15 +2802,15 @@ public class KubernetesJobSchedulerAdapterTests {
                     if [ -f /workspace/secrets/unseal.properties ]; then
                       COUNT=0
                       while IFS= read -r LINE || [ -n "$LINE" ]; do
-                        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
-                        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+                        # A line without an equals sign (continuation of a value with a line break) is not an entry: without this
+                        # guardrail, it became the variable NAME=NAME (the whole line served as name AND value).
                         case "$LINE" in *=*) ;; *) continue ;; esac
                         NAME=${LINE%%=*}
                         case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
                         export "$NAME=${LINE#*=}"
                         COUNT=$((COUNT + 1))
                       done < /workspace/secrets/unseal.properties
-                      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+                      echo "$COUNT job secret(s) exposed as environment variables"
                     fi
                     if [ -d /var/run/graal-connection-tokens ]; then
                       for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
@@ -2819,7 +2824,7 @@ public class KubernetesJobSchedulerAdapterTests {
                     fi
                     if [ -f /workspace/secrets/mlflow.env ]; then
                       . /workspace/secrets/mlflow.env
-                      echo "Suivi MLflow : $MLFLOW_TRACKING_URI"
+                      echo "MLflow tracking: $MLFLOW_TRACKING_URI"
                     fi
                     mkdir -p /tmp/spark-local /tmp/spark-ivy /tmp/spark-warehouse
                     cd /workspace
@@ -2831,10 +2836,10 @@ public class KubernetesJobSchedulerAdapterTests {
                     if [ -s /workspace/secrets/catalog/spark.conf ]; then
                       sed -e 's/\\\\/\\\\\\\\/g' /workspace/secrets/catalog/spark.conf >> "$GRAAL_SPARK_PROPERTIES"
                       GRAAL_ICEBERG_NS=$(sed -n -e 's/^spark[.]sql[.]catalog[.]graal[.]default-namespace=//p' /workspace/secrets/catalog/spark.conf)
-                      echo "Catalogue Iceberg graal du locataire (namespace $GRAAL_ICEBERG_NS) : les tables se lisent par leur nom"
+                      echo "Tenant's graal Iceberg catalog (namespace $GRAAL_ICEBERG_NS): tables are read by their name"
                     else
                       GRAAL_ICEBERG_NS=
-                      echo "Aucun jeton de catalogue pour ce run : catalogue Iceberg graal non configuré (identité sans droit /catalog/read, ou façade coupée)"
+                      echo "No catalog token for this run: graal Iceberg catalog not configured (identity without the /catalog/read permission, or facade turned off)"
                     fi
                     export GRAAL_ICEBERG_NS
                     GRAAL_LINEAGE_EVENTS=/tmp/graal-lineage/events.jsonl
@@ -2850,7 +2855,7 @@ public class KubernetesJobSchedulerAdapterTests {
                         spark.openlineage.facets.spark_unknown.disabled=true \\
                         >> "$GRAAL_SPARK_PROPERTIES"
                       LINEAGE=(--conf spark.extraListeners=io.openlineage.spark.agent.OpenLineageSparkListener)
-                      echo "Lignage OpenLineage : événements écrits dans $GRAAL_LINEAGE_EVENTS, réimprimés en fin de run"
+                      echo "OpenLineage lineage: events written to $GRAAL_LINEAGE_EVENTS, reprinted at the end of the run"
                     fi
                     echo "Submitting (local[1], driver 614m)..."
                     /opt/spark/bin/spark-submit \\
@@ -2889,7 +2894,7 @@ public class KubernetesJobSchedulerAdapterTests {
                             *'"inputs":[{'*|*'"outputs":[{'*) printf 'GRAAL_OPENLINEAGE %s\\n' "$event"; printed=$((printed + 1)) ;;
                           esac
                         done < "$GRAAL_LINEAGE_EVENTS"
-                        echo "Lignage OpenLineage : $printed événement(s) réimprimé(s)"
+                        echo "OpenLineage lineage: $printed event(s) reprinted"
                       )
                     fi
                     echo "Exit with status $EXIT_CODE"
@@ -2923,7 +2928,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -2965,15 +2970,15 @@ public class KubernetesJobSchedulerAdapterTests {
                     if [ -f /workspace/secrets/unseal.properties ]; then
                       COUNT=0
                       while IFS= read -r LINE || [ -n "$LINE" ]; do
-                        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
-                        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+                        # A line without an equals sign (continuation of a value with a line break) is not an entry: without this
+                        # guardrail, it became the variable NAME=NAME (the whole line served as name AND value).
                         case "$LINE" in *=*) ;; *) continue ;; esac
                         NAME=${LINE%%=*}
                         case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
                         export "$NAME=${LINE#*=}"
                         COUNT=$((COUNT + 1))
                       done < /workspace/secrets/unseal.properties
-                      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+                      echo "$COUNT job secret(s) exposed as environment variables"
                     fi
                     if [ -d /var/run/graal-connection-tokens ]; then
                       for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
@@ -2987,7 +2992,7 @@ public class KubernetesJobSchedulerAdapterTests {
                     fi
                     if [ -f /workspace/secrets/mlflow.env ]; then
                       . /workspace/secrets/mlflow.env
-                      echo "Suivi MLflow : $MLFLOW_TRACKING_URI"
+                      echo "MLflow tracking: $MLFLOW_TRACKING_URI"
                     fi
                     mkdir -p /tmp/spark-local /tmp/spark-ivy /tmp/spark-warehouse
                     cd /workspace
@@ -2999,10 +3004,10 @@ public class KubernetesJobSchedulerAdapterTests {
                     if [ -s /workspace/secrets/catalog/spark.conf ]; then
                       sed -e 's/\\\\/\\\\\\\\/g' /workspace/secrets/catalog/spark.conf >> "$GRAAL_SPARK_PROPERTIES"
                       GRAAL_ICEBERG_NS=$(sed -n -e 's/^spark[.]sql[.]catalog[.]graal[.]default-namespace=//p' /workspace/secrets/catalog/spark.conf)
-                      echo "Catalogue Iceberg graal du locataire (namespace $GRAAL_ICEBERG_NS) : les tables se lisent par leur nom"
+                      echo "Tenant's graal Iceberg catalog (namespace $GRAAL_ICEBERG_NS): tables are read by their name"
                     else
                       GRAAL_ICEBERG_NS=
-                      echo "Aucun jeton de catalogue pour ce run : catalogue Iceberg graal non configuré (identité sans droit /catalog/read, ou façade coupée)"
+                      echo "No catalog token for this run: graal Iceberg catalog not configured (identity without the /catalog/read permission, or facade turned off)"
                     fi
                     export GRAAL_ICEBERG_NS
                     GRAAL_LINEAGE_EVENTS=/tmp/graal-lineage/events.jsonl
@@ -3018,7 +3023,7 @@ public class KubernetesJobSchedulerAdapterTests {
                         spark.openlineage.facets.spark_unknown.disabled=true \\
                         >> "$GRAAL_SPARK_PROPERTIES"
                       LINEAGE=(--conf spark.extraListeners=io.openlineage.spark.agent.OpenLineageSparkListener)
-                      echo "Lignage OpenLineage : événements écrits dans $GRAAL_LINEAGE_EVENTS, réimprimés en fin de run"
+                      echo "OpenLineage lineage: events written to $GRAAL_LINEAGE_EVENTS, reprinted at the end of the run"
                     fi
                     echo "Submitting (local[1], driver 614m)..."
                     /opt/spark/bin/spark-submit \\
@@ -3056,7 +3061,7 @@ public class KubernetesJobSchedulerAdapterTests {
                             *'"inputs":[{'*|*'"outputs":[{'*) printf 'GRAAL_OPENLINEAGE %s\\n' "$event"; printed=$((printed + 1)) ;;
                           esac
                         done < "$GRAAL_LINEAGE_EVENTS"
-                        echo "Lignage OpenLineage : $printed événement(s) réimprimé(s)"
+                        echo "OpenLineage lineage: $printed event(s) reprinted"
                       )
                     fi
                     echo "Exit with status $EXIT_CODE"
@@ -3278,7 +3283,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
         jobRun.setName("Run for job...");
 
@@ -3397,8 +3402,8 @@ public class KubernetesJobSchedulerAdapterTests {
 
         // Then
         assertThat(job.getMetadata()).isNotNull();
-        // SEC-5 (2026-10-06) : les blocs de debug sont fixes, dans debug.sh.ftl ; plus rien n'est écrit
-        // dans la métadonnée `debugCommands`, que le gabarit ne lit plus.
+        // SEC-5 (2026-10-06): the debug blocks are fixed, in debug.sh.ftl; nothing is written
+        // in the `debugCommands` metadata anymore, which the template no longer reads.
         assertThat(job.getMetadata().any()).doesNotContainKey("debugCommands");
 
         assertThat(((SparkOptions) job.getOptions()).getConf())
@@ -3427,7 +3432,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
 
         Map<String, Object> root = new HashMap<>();
@@ -3463,15 +3468,15 @@ public class KubernetesJobSchedulerAdapterTests {
                     if [ -f /workspace/secrets/unseal.properties ]; then
                       COUNT=0
                       while IFS= read -r LINE || [ -n "$LINE" ]; do
-                        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
-                        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+                        # A line without an equals sign (continuation of a value with a line break) is not an entry: without this
+                        # guardrail, it became the variable NAME=NAME (the whole line served as name AND value).
                         case "$LINE" in *=*) ;; *) continue ;; esac
                         NAME=${LINE%%=*}
                         case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
                         export "$NAME=${LINE#*=}"
                         COUNT=$((COUNT + 1))
                       done < /workspace/secrets/unseal.properties
-                      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+                      echo "$COUNT job secret(s) exposed as environment variables"
                     fi
                     if [ -d /var/run/graal-connection-tokens ]; then
                       for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
@@ -3510,7 +3515,7 @@ public class KubernetesJobSchedulerAdapterTests {
         job.setMetadata(metadata);
 
         JobRun jobRun = new JobRun();
-        jobRun.setMetadata(new Metadata()); // comme JobManager, qui en pose toujours une
+        jobRun.setMetadata(new Metadata()); // like JobManager, which always sets one
         jobRun.setId("run-id");
 
         Map<String, Object> root = new HashMap<>();
@@ -3525,16 +3530,16 @@ public class KubernetesJobSchedulerAdapterTests {
         root.put("instanceTypes", this.instanceTypes);
         root.put("authUrl", "authUrl");
 
-        // L'image que le résolveur rend pour un registre privé AUTORISÉ du locataire (ici posée à la main : le résolveur
-        // de test refuse ce registre) ; le Secret de pull `<clé>-pull` du lot L1, jamais les `credentials` du job.
+        // The image the resolver returns for an ALLOWED private registry of the tenant (set here by hand: the test resolver
+        // refuses this registry); the `<key>-pull` pull Secret of lot L1, never the job's `credentials`.
         root.put("image", "myprivate.docker.io/private/continuous-app:1.0");
         root.put("runnerImagePullSecret", "key-pull");
 
         // When
         String rendered = IOUtils.toString(this.freemarkerRenderer.renderFromTemplate("continuous.job.deployment.yaml.ftl", TemplateTypes.withJobType(root)), StandardCharsets.UTF_8);
 
-        // Then (2026-11-25 : le rendu octet pour octet est figé par le golden continuous.job.deployment.yaml/docker-continu ;
-        // ici, ce que ce cas a de propre : registre privé, label de l'utilisateur, aucun identifiant porté par le job)
+        // Then (2026-11-25: the byte-for-byte rendering is pinned by the golden continuous.job.deployment.yaml/docker-continu;
+        // here, what is specific to this case: private registry, user label, no credential carried by the job)
         @SuppressWarnings("unchecked")
         Map<String, Object> deployment = (Map<String, Object>) new org.yaml.snakeyaml.Yaml(
                 new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions())).load(rendered);
@@ -3597,22 +3602,22 @@ public class KubernetesJobSchedulerAdapterTests {
 //    }
 
     /**
-     * Ce que l'adapter pose TOUJOURS dans le modèle d'un run (image résolue, image toolbox des
-     * init-containers, modèle Spark local) et que ces tests, écrits avant, ne posaient pas. Sans
-     * écraser ce qu'un test a posé lui-même.
+     * What the adapter ALWAYS puts in a run's model (resolved image, toolbox image of the
+     * init containers, local Spark model) and which these tests, written earlier, did not set. Without
+     * overwriting what a test set itself.
      */
     private void withProductionModel(Map<String, Object> root, Job job) {
         RuntimeImageResolver images = TestRuntimeImages.resolver();
         root.putIfAbsent("toolboxImage", images.toolbox());
         root.putIfAbsent("infrastructureOrDevice", this.infrastructure);
-        // NetworkUtils.prepareNetworkPolicies : l'apiserver que le kubeconfig des init-containers vise.
+        // NetworkUtils.prepareNetworkPolicies: the apiserver targeted by the init containers' kubeconfig.
         root.putIfAbsent("apiserver", Map.of("ip", "10.43.0.1/32", "ip_raw", "10.43.0.1", "protocol", "TCP", "port", 443));
         if (job.getOptions() != null && !root.containsKey("image")) {
             try {
                 root.put("image", images.resolve(job));
             } catch (RuntimeException refused) {
-                // Image d'avant les règles du résolveur (registre non autorisé) : le test qui rend
-                // job.yaml.ftl pose alors la sienne.
+                // Image from before the resolver rules (unauthorized registry): the test that renders
+                // job.yaml.ftl then sets its own.
             }
         }
         if (job.getOptions() instanceof SparkOptions spark) {

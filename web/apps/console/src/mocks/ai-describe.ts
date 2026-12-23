@@ -3,10 +3,10 @@ import { HttpResponse } from 'msw';
 import { dataDb } from './data-db';
 
 /**
- * `POST /assist/tables/describe` du mock : la table est cherchée dans le catalogue du mock (nom ou
- * identifiant à chaque niveau, comme le backend), la description est tirée de ses champs, le profil
- * d'un échantillon fictif. `apply: true` l'écrit au catalogue avec la marque
- * `graal.ai.description = generated` (+ `.model`, `.at`), comme `AssistantManager#describeTable`.
+ * The mock's `POST /assist/tables/describe`: the table is looked up in the mock catalog (name or
+ * id at each level, like the backend), the description is drawn from its fields, the profile
+ * from a fictitious sample. `apply: true` writes it to the catalog with the mark
+ * `graal.ai.description = generated` (+ `.model`, `.at`), like `AssistantManager#describeTable`.
  */
 export function describeTableMock(input: Record<string, unknown>) {
   const error = (status: number, code: string, message: string) =>
@@ -21,12 +21,12 @@ export function describeTableMock(input: Record<string, unknown>) {
   const fields = dataDb.fields(table);
   const rows = typeof input['sample_rows'] === 'number' ? input['sample_rows'] : 50;
   const description =
-    `La table ${table.name} (couche ${table.layer}, base ${table.database}) contient une ligne par région et par jour ; ` +
-    `elle compte ${fields.length} colonne(s).\n` +
+    `Table ${table.name} (${table.layer} layer, database ${table.database}) contains one row per region per day; ` +
+    `it has ${fields.length} column(s).\n` +
     fields
       .map(
         (field) =>
-          `- ${field.technical_name} (${field.type}) : ${field.description ?? 'valeur observée dans l’échantillon'}.`,
+          `- ${field.technical_name} (${field.type}): ${field.description ?? 'value observed in the sample'}.`,
       )
       .join('\n');
   const profile = fields.map((field, index) => ({

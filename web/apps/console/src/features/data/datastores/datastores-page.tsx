@@ -17,8 +17,8 @@ import { datastoreFamily, datastoreStatus } from './datastore-model';
 import { DataStoreStatusBadge, EngineLabel } from './datastore-ui';
 
 /**
- * Magasins gérés (ADR 0120) — liste : `GET /datastores` (`DataStorePage`, pagination serveur), chaque magasin
- * avec son état lu de son cluster. « Nouveau magasin » est gardé par `/datastore/create` sur le locataire.
+ * Managed stores (ADR 0120) — list: `GET /datastores` (`DataStorePage`, server pagination), each store
+ * with its state read from its cluster. "New store" is guarded by `/datastore/create` on the tenant.
  */
 export function DataStoresPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();

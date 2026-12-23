@@ -23,27 +23,27 @@ import java.time.Instant;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue securite du 2026-09-29, point 5 : un jeton CLIENT qui cree un job ou un run doit se nommer
- * lui-meme {@code owner} ({@code azp}) — c'est sur {@code ("client", owner)} que le role
- * {@code job-owner} est pose. Utilise par {@code JobManager.createJob} et {@code createRun}.
+ * Security review of 2026-09-29, item 5: a CLIENT token that creates a job or a run must name itself
+ * {@code owner} ({@code azp}) — it is on {@code ("client", owner)} that the {@code job-owner} role is set.
+ * Used by {@code JobManager.createJob} and {@code createRun}.
  */
 class ClientOwnerTest {
 
     @Test
-    @DisplayName("owner = azp de l'appelant : accepte")
+    @DisplayName("owner = the caller's azp: accepted")
     void theCallerItselfIsAccepted() {
         assertThat(JobManager.<Object>checkClientOwner(client("agent-mcp"), "agent-mcp")).isNull();
     }
 
     @Test
-    @DisplayName("owner absent : 400 MISSING_OWNER")
+    @DisplayName("missing owner: 400 MISSING_OWNER")
     void aMissingOwnerIs400() {
         StepVerifier.create(JobManager.<Object>checkClientOwner(client("agent-mcp"), " "))
                 .verifyErrorSatisfies(e -> assertThat(((InternalException) e).getError().getCode()).isEqualTo("MISSING_OWNER"));
     }
 
     @Test
-    @DisplayName("owner = un autre principal (un autre client, un utilisateur) : 400 INVALID_OWNER")
+    @DisplayName("owner = another principal (another client, a user): 400 INVALID_OWNER")
     void anotherPrincipalIs400() {
         for (String other : new String[]{"agent-concurrent", "00000000-0000-4000-8000-000000000001", "AGENT-MCP"}) {
             Mono<Object> refused = JobManager.checkClientOwner(client("agent-mcp"), other);

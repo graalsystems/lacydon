@@ -9,7 +9,7 @@ import { runLabel } from '@/features/runs/run-label';
 import { isRunTab, type RunTab } from '@/features/runs/run-tabs';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Détail d'un run de job, sous son projet. L'onglet actif vit dans l'URL (`?tab=files`). */
+/** Detail of a job run, under its project. The active tab lives in the URL (`?tab=files`). */
 export const Route = createFileRoute('/$tenant/projects/$projectId/jobs/$jobId/runs/$runId')({
   validateSearch: (search: Record<string, unknown>): { tab: RunTab } => ({
     tab: isRunTab(search['tab']) ? search['tab'] : 'logs',
@@ -33,7 +33,7 @@ function RunRoute() {
       crumbs={[
         { label: t('nav.items.jobs') },
         { label: job.data?.name ?? jobId },
-        // Numéro, sinon nom, sinon identifiant court (`runLabel`), comme le titre du run.
+        // Number, otherwise name, otherwise short id (`runLabel`), like the run title.
         { label: run.data ? runLabel(run.data).text : shortId(runId), mono: true },
       ]}
     >

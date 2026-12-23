@@ -4,15 +4,15 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Smokes du lot **E4 — console de l'edge événementiel** (ADR 0085, « Le parcours ») : la liste des
- * appareils (pastille en ligne / hors ligne, dernier contact, version de l'agent, mode, filtre
- * `online`), « Ajouter un site edge » (commande, code de 24 h, exigence réseau, attente du site en
- * ligne, « Voir le site »), la fiche (bascule « fiable » réservée à l'administrateur de la
- * plateforme) et la frise de livraison d'un run sur un site edge (livré, expiré avec sa raison).
+ * Smokes of lot **E4 — event-driven edge console** (ADR 0085, "The user journey"): the device
+ * list (online / offline dot, last contact, agent version, mode, `online` filter),
+ * "Add an edge site" (command, 24 h code, network requirement, waiting for the site to be
+ * online, "View the site"), the record ("trusted" switch reserved to the platform
+ * administrator) and the delivery timeline of a run on an edge site (delivered, expired with its reason).
  *
- * Tout passe par MSW (`admin-handlers.ts`, `handlers.ts`) : le site « colle la commande »
- * `EDGE_ARRIVAL_MS` (4 s) après l'émission du code. Chaque route se rend sans une seule erreur de
- * console et laisse une capture `e4-*.png` dans `docs/design/routes/`.
+ * Everything goes through MSW (`admin-handlers.ts`, `handlers.ts`): the site "pastes the command"
+ * `EDGE_ARRIVAL_MS` (4 s) after the code is issued. Each route renders without a single console
+ * error and leaves a screenshot `e4-*.png` in `docs/design/routes/`.
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');
 const TENANT = 'energie-demo';
@@ -57,45 +57,43 @@ const atPath = (page: Page, path: string) => page.waitForURL((url) => url.pathna
 
 test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
-test.describe('edge — appareils (ADR 0085)', () => {
-  test('liste : pastille, dernier contact, version de l’agent, mode ; filtre « en ligne » dans l’URL', async ({
-    page,
-  }) => {
+test.describe('edge — devices (ADR 0085)', () => {
+  test('list: pill, last contact, agent version, mode; “online” filter in the URL', async ({ page }) => {
     const watch = watchConsole(page);
     await signIn(page, `/${TENANT}/resources/devices`);
     const list = page.getByTestId('devices-list');
-    const nantes = list.getByRole('row', { name: /poste-source-nantes/u });
+    const nantes = list.getByRole('row', { name: /substation-nantes/u });
     await expect(nantes.getByTestId('device-presence')).toHaveAttribute('data-presence', 'online');
     await expect(nantes).toContainText('1.0.0');
     await expect(nantes).toContainText('Agent (sortie 443)');
     await expect(nantes).toContainText(/il y a\s\d+\ss/u);
-    const angers = list.getByRole('row', { name: /poste-source-angers/u });
+    const angers = list.getByRole('row', { name: /substation-angers/u });
     await expect(angers.getByTestId('device-presence')).toHaveAttribute('data-presence', 'offline');
     await expect(angers).toContainText(/il y a\s3\sh/u);
-    const laval = list.getByRole('row', { name: /passerelle-laval/u });
+    const laval = list.getByRole('row', { name: /gateway-laval/u });
     await expect(laval.getByTestId('device-presence')).toHaveAttribute('data-presence', 'untracked');
     await expect(laval).toContainText('Kubeconfig (réseau privé)');
     await expect(page.getByTestId('resource-list-primary-action')).toContainText('Ajouter un site edge');
-    await shoot(page, 'e4-appareils');
+    await shoot(page, 'e4-devices');
 
     await page.getByTestId('devices-filter-online').click();
     await page.waitForURL((url) => url.searchParams.get('online') === 'true');
-    await expect(list.getByRole('row', { name: /poste-source-angers/u })).toHaveCount(0);
-    await expect(list).toContainText('poste-source-nantes');
-    await shoot(page, 'e4-appareils-en-ligne');
+    await expect(list.getByRole('row', { name: /substation-angers/u })).toHaveCount(0);
+    await expect(list).toContainText('substation-nantes');
+    await shoot(page, 'e4-devices-online');
 
     await page.getByTestId('devices-filter-offline').click();
     await page.waitForURL((url) => url.searchParams.get('online') === 'false');
-    await expect(list).toContainText('poste-source-angers');
-    await expect(list.getByRole('row', { name: /poste-source-nantes/u })).toHaveCount(0);
+    await expect(list).toContainText('substation-angers');
+    await expect(list.getByRole('row', { name: /substation-nantes/u })).toHaveCount(0);
 
     await page.getByTestId('devices-filter-all').click();
     await page.waitForURL((url) => !url.searchParams.has('online'));
-    await expect(list).toContainText('passerelle-laval');
+    await expect(list).toContainText('gateway-laval');
     clean(watch);
   });
 
-  test('ajouter un site edge : commande, code de 24 h, sortie 443 ; le site passe en ligne ; « Voir le site »', async ({
+  test('add an edge site: command, 24 h code, outbound 443; the site goes online; “Voir le site”', async ({
     page,
     context,
   }) => {
@@ -104,11 +102,11 @@ test.describe('edge — appareils (ADR 0085)', () => {
     await signIn(page, `/${TENANT}/resources/devices`);
     await page.getByTestId('resource-list-primary-action').click();
     await atPath(page, `/${TENANT}/resources/devices/enroll`);
-    // Le mode kubeconfig (PKCS#12) est replié par défaut.
+    // The kubeconfig mode (PKCS#12) is collapsed by default.
     await expect(page.getByTestId('enrollment-kubeconfig')).not.toHaveAttribute('open', '');
     await page.locator('#field-name').fill('Poste source de Saumur');
     await page.locator('#field-location').fill('Saumur, armoire A');
-    await shoot(page, 'e4-site-edge-formulaire');
+    await shoot(page, 'e4-site-edge-form');
     await page.getByTestId('edge-site-form-submit').click();
 
     const command = page.getByTestId('edge-install-command');
@@ -125,14 +123,14 @@ test.describe('edge — appareils (ADR 0085)', () => {
     await page.getByTestId('edge-install-copy').click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
     await expect(page.getByTestId('edge-waiting')).toContainText('En attente de « Poste source de Saumur »');
-    await shoot(page, 'e4-site-edge-commande');
+    await shoot(page, 'e4-site-edge-command');
 
-    // Le site « colle la commande » 4 s après l'émission ; la page relit la liste toutes les 3 s.
+    // The site "pastes the command" 4 s after issuance; the page rereads the list every 3 s.
     await expect(page.getByTestId('edge-arrived')).toContainText('« Poste source de Saumur » est en ligne', {
       timeout: 15_000,
     });
     await expect(page.getByTestId('edge-install-command')).toHaveCount(0);
-    await shoot(page, 'e4-site-edge-en-ligne');
+    await shoot(page, 'e4-site-edge-online');
 
     await page.getByTestId('edge-view-site').click();
     await page.waitForURL((url) => /\/resources\/devices\/dev_\d+$/u.test(url.pathname));
@@ -141,44 +139,44 @@ test.describe('edge — appareils (ADR 0085)', () => {
     await expect(summary.getByTestId('device-agent-version')).toHaveText('1.0.0');
     await expect(summary.getByTestId('device-mode')).toHaveText('Agent (sortie 443)');
     await expect(summary).toContainText('Saumur, armoire A');
-    await shoot(page, 'e4-site-edge-fiche');
+    await shoot(page, 'e4-site-edge-record');
 
-    // Retour par l'application (l'état du mock vit dans la page) : le site est dans la liste.
+    // Back through the application (the mock state lives in the page): the site is in the list.
     await page.getByRole('link', { name: 'Appareils' }).first().click();
     await expect(page.getByTestId('devices-list')).toContainText('Poste source de Saumur');
     clean(watch);
   });
 
-  test('fiche : « fiable » réservé à l’administrateur de la plateforme, avec la conséquence dite', async ({
+  test('detail page: “trusted” reserved to the platform administrator, with the consequence stated', async ({
     page,
   }) => {
     const watch = watchConsole(page);
-    await signIn(page, `/${TENANT}/resources/devices/dev_poste_source_nantes`);
+    await signIn(page, `/${TENANT}/resources/devices/dev_substation_nantes`);
     const trust = page.getByTestId('device-trust');
     await expect(trust).toContainText('peut recevoir l’identité des jobs');
     const toggle = page.getByTestId('device-trusted');
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await toggle.click();
     await expect(page.getByTestId('device-trust-confirm')).toContainText('quiconque contrôle ce boîtier');
-    await shoot(page, 'e4-appareil-fiable-confirmation');
+    await shoot(page, 'e4-device-trusted-confirmation');
     await page.getByTestId('device-trust-confirm-confirm').click();
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByText('Appareil marqué fiable.')).toBeVisible();
-    await shoot(page, 'e4-appareil-fiable');
+    await shoot(page, 'e4-device-trusted');
 
-    // Un utilisateur ordinaire (mock : `graal.mock.tenants = forbidden`) : l'état, pas la bascule.
+    // An ordinary user (mock: `graal.mock.tenants = forbidden`): the state, not the switch.
     await page.evaluate(() => sessionStorage.setItem('graal.mock.tenants', 'forbidden'));
-    await page.goto(`/${TENANT}/resources/devices/dev_poste_source_angers`);
+    await page.goto(`/${TENANT}/resources/devices/dev_desk_source_angers`);
     await expect(page.getByTestId('device-summary')).toContainText('Hors ligne');
     await expect(page.getByTestId('device-trusted')).toHaveCount(0);
     await expect(page.getByTestId('device-trust-readonly')).toContainText(
       'Seul l’administrateur de la plateforme peut changer ce réglage.',
     );
-    await shoot(page, 'e4-appareil-non-admin');
+    await shoot(page, 'e4-device-non-admin');
     clean(watch);
   });
 
-  test('run sur un site edge : la frise de livraison, puis l’échec d’un run expiré avec sa raison', async ({
+  test('run on an edge site: the delivery timeline, then the failure of an expired run with its reason', async ({
     page,
   }) => {
     const watch = watchConsole(page);
@@ -189,7 +187,7 @@ test.describe('edge — appareils (ADR 0085)', () => {
     await expect(delivery.locator('[data-step-state="done"]')).toHaveCount(5);
     await expect(delivery).toContainText('En file');
     await expect(delivery).toContainText('Terminé');
-    await shoot(page, 'e4-run-livre');
+    await shoot(page, 'e4-run-book');
 
     await page.goto(`${runs}/run_c3b5_203`);
     await expect(delivery).toHaveAttribute('data-state', 'expired');
@@ -199,11 +197,11 @@ test.describe('edge — appareils (ADR 0085)', () => {
       'Échéance passée avant la livraison.',
     );
     await expect(page.getByTestId('run-delivery-reason')).toContainText('RUN_EXPIRED');
-    await shoot(page, 'e4-run-expire');
+    await shoot(page, 'e4-run-expired');
 
-    // Un run sur cluster n'a pas de frise.
+    // A run on a cluster has no timeline.
     await page.goto(`/${TENANT}/projects/prj_conso/jobs/job_8f2c/runs/run_01J8Z6K4Q2`);
-    // Troisième chargement complet de la page : sous la charge de la CI, il a dépassé les 5 s par défaut (2026-11-06).
+    // Third full page load: under CI load, it exceeded the default 5 s (2026-11-06).
     await expect(page.getByTestId('run-detail')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('run-delivery')).toHaveCount(0);
     clean(watch);

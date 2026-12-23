@@ -257,7 +257,7 @@ export const kerberosK2En: DeepStrings<typeof kerberosK2Fr> = {
         principalRealm: 'Refused by the server: the principal is not of the chosen realm.',
         noSecretId: 'A “Cluster Secret” identity designates no platform secret.',
       },
-      /** Summary of the operations guide `docs/guides/kerberos-keytab-chez-le-client.md`, cluster side. */
+      /** Summary of the operations guide `docs/guides/kerberos-keytab-on-premises.md`, cluster side. */
       guide: {
         title: 'Cluster side: before creating the identity',
         namespace:

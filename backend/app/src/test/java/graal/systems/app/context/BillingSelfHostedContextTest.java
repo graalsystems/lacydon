@@ -8,7 +8,7 @@ package graal.systems.app.context;
  */
 
 import graal.systems.app.GraalApplication;
-import graal.systems.app.Garde;
+import graal.systems.app.Guard;
 import graal.systems.billing.BillingMode;
 import graal.systems.billing.api.EditorBillingOperations;
 import graal.systems.billing.domain.MonthlyInvoiceIssuer;
@@ -33,28 +33,29 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le mode {@code self-hosted}, le DÉFAUT de l'application (ADR 0089), sur le VRAI contexte : vraie base, vraie chaîne de
- * sécurité, vrais routeurs.
+ * The {@code self-hosted} mode, the application's DEFAULT (ADR 0089), on the REAL context: real database, real security
+ * chain, real routers.
  *
  * <ul>
- *   <li>chaque opération de {@link EditorBillingOperations#CUT} répond <strong>501 {@code feature_disabled}</strong>
- *       {@value EditorBillingOperations#FEATURE} à l'administrateur de la PLATEFORME — l'appelant qui, en {@code saas},
- *       émet, règle et annule — sans rien écrire. La raison prouve que c'est le routeur de billing (et non le repli du
- *       contrat, qui nommerait l'{@code operationId}) qui a répondu : la route existe, le mode l'éteint ;</li>
- *   <li>la refacturation interne reste servie : coûts, usages, prix (lecture et écriture), estimations, factures en
- *       lecture (vide), souscriptions ;</li>
- *   <li>l'émetteur mensuel ne tourne pas ; un anonyme reste en 401 sur une route protégée.</li>
+ *   <li>each operation of {@link EditorBillingOperations#CUT} answers <strong>501 {@code feature_disabled}</strong>
+ *       {@value EditorBillingOperations#FEATURE} to the PLATFORM administrator — the caller who, in {@code saas},
+ *       issues, settles and cancels — without writing anything. The reason proves that it is the billing router (and not
+ *       the contract fallback, which would name the {@code operationId}) that answered: the route exists, the mode turns
+ *       it off;</li>
+ *   <li>internal chargeback remains served: costs, usages, prices (read and write), estimates, invoices
+ *       read-only (empty), subscriptions;</li>
+ *   <li>the monthly issuer does not run; an anonymous caller still gets 401 on a protected route.</li>
  * </ul>
  *
- * <p>Le mode {@code saas} est celui du contexte partagé ({@link FullContext}) : les tests de facturation existants
+ * <p>The {@code saas} mode is that of the shared context ({@link FullContext}): the existing billing tests
  * ({@code BillingPaymentFlowContextTest}, {@code BillingCreditNoteSepaContextTest}, {@code BillingWritesContextTest})
- * en sont la preuve « saas inchangé ».</p>
+ * are its "saas unchanged" proof.</p>
  */
 @SpringBootTest(classes = GraalApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @AutoConfigureWebTestClient(timeout = "PT30S")
-@Garde
+@Guard
 class BillingSelfHostedContextTest {
 
     static final MediaType INVOICE = MediaType.parseMediaType("application/vnd.graal.systems.v1.invoice+json");
@@ -76,9 +77,9 @@ class BillingSelfHostedContextTest {
                 registry.add(name, () -> value);
             }
         });
-        // Le défaut de l'application, posé EXPLICITEMENT : le test ne dépend pas de la ligne d'application.yml.
+        // The application default, set EXPLICITLY: the test does not depend on the application.yml line.
         registry.add(BillingMode.PROPERTY, () -> "self-hosted");
-        // ADR 0089, chantier 5 : les vCPU souscrits, lus par GET /subscription-usage.
+        // ADR 0089, workstream 5: the subscribed vCPUs, read through GET /subscription-usage.
         registry.add("graal.billing.subscription.vcpu", () -> "64");
     }
 
@@ -118,7 +119,7 @@ class BillingSelfHostedContextTest {
         return (body == null ? spec : spec.contentType(contentType).bodyValue(body)).exchange().expectBody(String.class).returnResult();
     }
 
-    /** Une requête qui ATTEINT la route de chaque opération coupée (en-têtes et paramètres exigés par ses prédicats). */
+    /** A request that REACHES the route of each disabled operation (headers and parameters required by its predicates). */
     private EntityExchangeResult<String> request(EditorBillingOperations.Operation operation, String admin) {
         return switch (operation.operationId()) {
             case "createInvoice" -> call(HttpMethod.POST, "/api/v1/invoices?month=2026-08", admin, INVOICE, null, null);
@@ -138,16 +139,16 @@ class BillingSelfHostedContextTest {
             case "deletePaymentMethodById" -> call(HttpMethod.DELETE, "/api/v1/paymentmethods/sh-pm", admin, PAYMENT_METHOD, null, null);
             case "stripePublicKey" -> call(HttpMethod.GET, "/api/v1/stripe/public-key", admin, MediaType.APPLICATION_JSON, null, null);
             case "stripeCreateSetupIntent" -> call(HttpMethod.POST, "/api/v1/stripe/create-setup-intent", admin, MediaType.APPLICATION_JSON, null, null);
-            // Public (appelé par Stripe) : sans jeton.
+            // Public (called by Stripe): without token.
             case "stripeWebhook" -> this.client.post().uri("/api/v1/stripe/webhook").header("Stripe-Signature", "t=1,v1=00")
                     .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"type\":\"payment_intent.succeeded\"}")
                     .exchange().expectBody(String.class).returnResult();
-            default -> throw new IllegalStateException("opération coupée sans requête de test : " + operation);
+            default -> throw new IllegalStateException("disabled operation without a test request: " + operation);
         };
     }
 
     @Test
-    @DisplayName("self-hosted : chaque écriture de facturation de l'éditeur → 501 feature_disabled billing.editor-invoicing, rien d'écrit")
+    @DisplayName("self-hosted: every write of the vendor's billing → 501 feature_disabled billing.editor-invoicing, nothing written")
     void editorBillingWritesAreDisabled() {
         assertThat(this.context.getBean(BillingMode.class)).isEqualTo(BillingMode.SELF_HOSTED);
         String admin = FullContext.platformAdminToken();
@@ -160,19 +161,19 @@ class BillingSelfHostedContextTest {
                         + result.getStatus().value() + " " + body);
             }
         }
-        assertThat(violations).as("opérations coupées qui ne répondent pas 501 " + EditorBillingOperations.FEATURE).isEmpty();
-        assertThat(EditorBillingOperations.CUT).as("la liste exhaustive du commit et de backend/CLAUDE.md").hasSize(13);
+        assertThat(violations).as("disabled operations that do not answer 501 " + EditorBillingOperations.FEATURE).isEmpty();
+        assertThat(EditorBillingOperations.CUT).as("the exhaustive list of the commit and of backend/CLAUDE.md").hasSize(13);
 
         assertThat(FullContext.queryString("select count(*)::text from s_billing.invoice where tenant_id = '" + A
-                + "' and start_period = '2026-08-01 00:00:00'")).as("aucune facture émise").isEqualTo("0");
+                + "' and start_period = '2026-08-01 00:00:00'")).as("no invoice issued").isEqualTo("0");
         assertThat(FullContext.queryString("select status || ' ' || kind from s_billing.invoice where id = 'sh-invoice'"))
-                .as("ni modifiée, ni supprimée, ni annulée par un avoir").isEqualTo("UNPAID invoice");
+                .as("neither modified, nor deleted, nor cancelled by a credit note").isEqualTo("UNPAID invoice");
         assertThat(FullContext.queryString("select count(*)::text from s_billing.invoice where credited_invoice_id = 'sh-invoice'"))
                 .isEqualTo("0");
     }
 
     @Test
-    @DisplayName("self-hosted : la refacturation interne reste servie — coûts, usages, prix (lecture et écriture), estimations, factures en lecture")
+    @DisplayName("self-hosted: internal chargeback is still served — costs, usage, prices (read and write), estimates, read-only invoices")
     void internalChargebackIsServed() {
         String admin = FullContext.platformAdminToken();
         String alice = FullContext.userToken(FullContext.REALM_A, "sub-a");
@@ -185,32 +186,32 @@ class BillingSelfHostedContextTest {
         assertThat(call(HttpMethod.GET, "/api/v1/subscriptions", alice, SUBSCRIPTION, null, null).getStatus().value())
                 .as("GET /subscriptions").isEqualTo(200);
         EntityExchangeResult<String> estimation = call(HttpMethod.POST, "/api/v1/estimations", alice, ESTIMATION, ESTIMATION,
-                "{\"instance_type\":\"sh-inconnu\",\"instances\":1,\"duration\":60}");
-        assertThat(estimation.getStatus().value()).as("POST /estimations : pas coupé (%s)", estimation.getResponseBody()).isNotIn(404, 405, 501);
+                "{\"instance_type\":\"sh-unknown\",\"instances\":1,\"duration\":60}");
+        assertThat(estimation.getStatus().value()).as("POST /estimations: not disabled (%s)", estimation.getResponseBody()).isNotIn(404, 405, 501);
 
-        // La grille INTERNE du client : l'administrateur de la plateforme pose ses prix.
+        // The customer's INTERNAL price list: the platform administrator sets its prices.
         EntityExchangeResult<String> price = this.client.post().uri("/api/v1/prices").accept(PRICE).contentType(PRICE)
                 .header("Authorization", "Bearer " + admin).header("X-Tenant", FullContext.ADMIN_TENANT)
                 .bodyValue("{\"product_type\":\"INSTANCE\",\"product_reference\":\"sh-m5.large\",\"amount\":{\"amount\":120,\"currency\":\"EUR\"}}")
                 .exchange().expectBody(String.class).returnResult();
-        assertThat(price.getStatus().value()).as("POST /prices : %s", price.getResponseBody()).isEqualTo(201);
+        assertThat(price.getStatus().value()).as("POST /prices: %s", price.getResponseBody()).isEqualTo(201);
     }
 
     @Test
-    @DisplayName("self-hosted : l'émetteur mensuel ne tourne pas ; un anonyme reste en 401 sur une écriture coupée")
+    @DisplayName("self-hosted: the monthly issuer does not run; an anonymous caller still gets 401 on a disabled write")
     void nothingRunsAndSecurityComesFirst() {
-        assertThat(this.context.getBean(MonthlyInvoiceIssuer.class).isRunning()).as("émetteur mensuel").isFalse();
+        assertThat(this.context.getBean(MonthlyInvoiceIssuer.class).isRunning()).as("monthly issuer").isFalse();
         assertThat(call(HttpMethod.POST, "/api/v1/invoices?month=2026-08", null, INVOICE, null, null).getStatus().value())
-                .as("anonyme").isEqualTo(401);
+                .as("anonymous").isEqualTo(401);
     }
 
     @Test
-    @DisplayName("self-hosted : GET /subscription-usage — souscrits, quota (inconnu ici, avec sa raison), pic alloué ; plateforme seule")
+    @DisplayName("self-hosted: GET /subscription-usage — subscribed, quota (unknown here, with its reason), allocated peak; platform only")
     void subscriptionUsage() throws Exception {
         FullContext.sql(
                 "insert into s_system.instance_type(id, cpus, family, generation, gpus, memory, storage) values "
                         + "('sh-m', 4, 'sh', 1, 0, '8192MB', '10240MB') on conflict do nothing",
-                // Deux runs qui se chevauchent dans deux locataires : 2 × 4 vCPU + 1 × 4 vCPU = 12 vCPU au pic.
+                // Two runs that overlap in two tenants: 2 × 4 vCPU + 1 × 4 vCPU = 12 vCPU at peak.
                 "insert into s_billing.usage(id, tenant_id, product_type, product_reference, quantity, created, dimensions) values "
                         + "('sh-u1', '" + A + "', 'INSTANCE', 'sh-m', 240, now() - interval '1 hour', '{\"run_id\":\"sh-r1\",\"instances\":\"2\"}'), "
                         + "('sh-u2', '" + FullContext.TENANT_B + "', 'INSTANCE', 'sh-m', 60, now() - interval '90 minutes', '{\"run_id\":\"sh-r2\",\"instances\":\"1\"}')");
@@ -218,23 +219,23 @@ class BillingSelfHostedContextTest {
             EntityExchangeResult<String> ok = this.client.get().uri("/api/v1/subscription-usage").accept(SUBSCRIPTION_USAGE)
                     .header("Authorization", "Bearer " + FullContext.platformAdminToken()).header("X-Tenant", FullContext.ADMIN_TENANT)
                     .exchange().expectBody(String.class).returnResult();
-            assertThat(ok.getStatus().value()).as("plateforme : %s", ok.getResponseBody()).isEqualTo(200);
+            assertThat(ok.getStatus().value()).as("platform: %s", ok.getResponseBody()).isEqualTo(200);
             tools.jackson.databind.JsonNode usage = new tools.jackson.databind.ObjectMapper().readTree(ok.getResponseBody());
             assertThat(usage.path("mode").asString()).isEqualTo("self-hosted");
             assertThat(new java.math.BigDecimal(usage.path("vcpu_subscribed").asString())).isEqualByComparingTo("64");
-            // Le contexte n'a aucune infrastructure Kubernetes : quota inconnu, null (jamais 0), et la raison.
+            // The context has no Kubernetes infrastructure: quota unknown, null (never 0), and the reason.
             assertThat(usage.has("vcpu_quota")).isTrue();
             assertThat(usage.path("vcpu_quota").isNull()).isTrue();
             assertThat(usage.path("vcpu_quota_status").asString()).isEqualTo("no_infrastructure");
             assertThat(new java.math.BigDecimal(usage.path("vcpu_peak_allocated").asString()))
-                    .as("au moins le chevauchement des deux runs : %s", usage).isGreaterThanOrEqualTo(new java.math.BigDecimal("12"));
+                    .as("at least the overlap of the two runs: %s", usage).isGreaterThanOrEqualTo(new java.math.BigDecimal("12"));
             assertThat(usage.path("period").has("from")).isTrue();
 
-            // Un administrateur de LOCATAIRE n'y a pas accès : le quota et le pic portent sur toute l'installation.
+            // A TENANT administrator has no access to it: the quota and the peak cover the whole installation.
             assertThat(call(HttpMethod.GET, "/api/v1/subscription-usage", FullContext.userToken(FullContext.REALM_A, "sub-a"),
-                    SUBSCRIPTION_USAGE, null, null).getStatus().value()).as("administrateur du locataire A").isEqualTo(403);
+                    SUBSCRIPTION_USAGE, null, null).getStatus().value()).as("administrator of tenant A").isEqualTo(403);
             assertThat(call(HttpMethod.GET, "/api/v1/subscription-usage", null, SUBSCRIPTION_USAGE, null, null).getStatus().value())
-                    .as("anonyme").isEqualTo(401);
+                    .as("anonymous").isEqualTo(401);
         } finally {
             FullContext.sql("delete from s_billing.usage where id in ('sh-u1', 'sh-u2')", "delete from s_system.instance_type where id = 'sh-m'");
         }

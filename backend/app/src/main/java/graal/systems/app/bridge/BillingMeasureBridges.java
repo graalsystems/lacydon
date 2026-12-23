@@ -27,23 +27,23 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Le pont de <strong>billing</strong> vers <strong>system</strong> pour mettre l'ALLOUÉ en regard du MESURÉ (ADR 0089,
- * chantiers 4 et 5) : tailles des types d'instance, consommation relevée des runs, espaces et endpoints (ADR 0053),
- * ResourceQuota du namespace des runs.
+ * The bridge from <strong>billing</strong> to <strong>system</strong> to set ALLOCATED against MEASURED
+ * (ADR 0089, workstreams 4 and 5): sizes of instance types, recorded consumption of runs, workspaces and
+ * endpoints (ADR 0053), ResourceQuota of the runs namespace.
  *
- * <h2>Pourquoi une classe à part, et des {@link ObjectProvider}</h2>
- * <p>{@code CostManager} est déjà dans un cycle de construction : {@code JobManager} → pont des usages
- * ({@link BillingBridges}) → {@code PaymentMethodManager} → {@code CostManager}. Un pont qui recevrait les ports de
- * {@code system} par son constructeur le refermerait ({@code BeanCurrentlyInCreationException}, mesuré le 2026-10-26).
- * Les ports sont donc résolus à l'APPEL, jamais à la construction.</p>
+ * <h2>Why a separate class, and {@link ObjectProvider}s</h2>
+ * <p>{@code CostManager} is already in a construction cycle: {@code JobManager} → usage bridge
+ * ({@link BillingBridges}) → {@code PaymentMethodManager} → {@code CostManager}. A bridge that received the
+ * {@code system} ports through its constructor would close it ({@code BeanCurrentlyInCreationException},
+ * measured on 2026-10-26). The ports are therefore resolved at CALL time, never at construction.</p>
  *
- * <h2>Sémantique</h2>
+ * <h2>Semantics</h2>
  * <ul>
- *   <li><strong>Identité</strong> : celle de l'appel interne ({@link InternalCall}), comme tout pont ; billing a déjà
- *       vérifié le droit de l'appelant ({@code /tenant/admin} pour les coûts, administrateur de la plateforme pour
- *       l'abonnement) ;</li>
- *   <li><strong>Types d'instance</strong> : catalogue GLOBAL ; une mémoire absente compte 0 Gio ;</li>
- *   <li><strong>Quota</strong> : lecture seule, jamais d'erreur pour un refus (la raison est dans le statut).</li>
+ *   <li><strong>Identity</strong>: that of the internal call ({@link InternalCall}), like every bridge; billing
+ *       has already checked the caller's permission ({@code /tenant/admin} for costs, platform administrator for
+ *       the subscription);</li>
+ *   <li><strong>Instance types</strong>: GLOBAL catalog; an absent memory counts as 0 GiB;</li>
+ *   <li><strong>Quota</strong>: read-only, never an error for a refusal (the reason is in the status).</li>
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)

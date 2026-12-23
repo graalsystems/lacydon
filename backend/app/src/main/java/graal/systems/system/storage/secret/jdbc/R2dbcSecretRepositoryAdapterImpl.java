@@ -74,9 +74,9 @@ public class R2dbcSecretRepositoryAdapterImpl implements SecretRepositoryAdapter
                         updated = :updated
                         where tenant_id = :tenant_id and id = :id
                         """)
-                // La valeur (déjà SCELLÉE par SecretManager) n'est écrite que si le PATCH la remplace ; absente,
-                // l'ancienne reste. Avant, `data` n'était jamais écrite : « replace /data » rendait 200 sans
-                // rien changer, et une rotation après une fuite laissait l'ancienne valeur active (2026-10-05).
+                // The value (already SEALED by SecretManager) is only written if the PATCH replaces it; absent,
+                // the old one stays. Before, `data` was never written: "replace /data" returned 200 without
+                // changing anything, and a rotation after a leak left the old value active (2026-10-05).
                 .bind("data", fromOrEmpty(secret.getData(), String.class))
                 .bind("id", secret.getId())
                 .bind("tenant_id", tenant.getId())
@@ -88,7 +88,7 @@ public class R2dbcSecretRepositoryAdapterImpl implements SecretRepositoryAdapter
                 .bind("labels", fromOrEmpty(JsonUtils.toJson(this.objectMapper, secret.getLabels(), new TypeReference<>() {
                 }), String.class))
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(secret, () -> StandardErrorCodes.SECRET_NOT_FOUND.getError(secret.getId())))
                 ;
     }
@@ -170,7 +170,7 @@ public class R2dbcSecretRepositoryAdapterImpl implements SecretRepositoryAdapter
                 .bind("tenant_id", tenant.getId())
                 .bind("id", secret.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.SECRET_NOT_FOUND.getError(secret.getId())));
     }
 

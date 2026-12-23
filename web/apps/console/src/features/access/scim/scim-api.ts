@@ -7,27 +7,28 @@ import { identityProviderFamily } from '../access-forms';
 import type { ContractGroup, ContractIdentityProvider, ContractMember } from '../access-api';
 
 /**
- * Provisionnement SCIM du locataire (ADR 0121, §6 console) — tag `scim` de `merged.yaml`, opérations
- * d'ADMINISTRATION seulement (`/tenant/admin`) : `getScimConfiguration`, `updateScimConfiguration`,
- * `rotateScimToken`, `deleteScimConfiguration`. Le serveur SCIM lui-même (`/scim/v2/{tenantId}/…`) est celui
- * d'Entra : la console ne l'appelle jamais.
+ * SCIM provisioning of the tenant (ADR 0121, §6 console) — `scim` tag of `merged.yaml`, ADMINISTRATION
+ * operations only (`/tenant/admin`): `getScimConfiguration`, `updateScimConfiguration`,
+ * `rotateScimToken`, `deleteScimConfiguration`. The SCIM server itself (`/scim/v2/{tenantId}/…`) is
+ * Entra's: the console never calls it.
  *
- * Tout est en `application/json` (aucune `resource`). Appels typés locaux, comme le reste de l'aire Accès.
+ * Everything is `application/json` (no `resource`). Local typed calls, like the rest of the Access area.
  *
- * **Le jeton ne rentre jamais dans le cache.** `POST /scim/configuration/token` le rend UNE fois ; l'écran le
- * garde en état local le temps d'un affichage, et seule la `configuration` de la réponse (sans jeton : quatre
- * derniers caractères) est posée dans le cache.
+ * **The token never enters the cache.** `POST /scim/configuration/token` returns it ONCE; the screen
+ * keeps it in local state for the time of a display, and only the `configuration` of the response (without
+ * token: last
+ * four characters) is put in the cache.
  */
 
-/** Schéma `ScimConfiguration` : jamais le jeton. Sans configuration, `armed: false`. */
+/** `ScimConfiguration` schema: never the token. Without configuration, `armed: false`. */
 export type ScimConfiguration = {
   tenant_id: string;
   armed: boolean;
   /** `/api/v1/scim/v2/<tenantId>` */
   path: string;
-  /** L'URL complète, quand graal-api connaît son origine publique. */
+  /** The full URL, when graal-api knows its public origin. */
   url?: string;
-  /** L'IdP auquel les comptes provisionnés sont liés ; absent = aucun. */
+  /** The IdP the provisioned accounts are linked to; absent = none. */
   identity_provider_id?: string;
   token_last4?: string;
   created?: string;
@@ -36,7 +37,7 @@ export type ScimConfiguration = {
   last_used?: string;
 };
 
-/** Schéma `ScimToken` : le jeton (préfixe `graal_scim_`), montré dans CETTE réponse seulement. */
+/** `ScimToken` schema: the token (`graal_scim_` prefix), shown in THIS response only. */
 export type ScimToken = { token: string; configuration: ScimConfiguration };
 
 const JSON_BODY = { 'Content-Type': 'application/json' };
@@ -44,7 +45,7 @@ const JSON_BODY = { 'Content-Type': 'application/json' };
 export const getScimConfiguration = (signal?: AbortSignal) =>
   apiFetch<ScimConfiguration>({ url: '/scim/configuration', method: 'GET', signal });
 
-/** `PUT` (schéma `ScimConfigurationUpdate`) : l'IdP de liaison, ou `null` pour aucun. N'arme pas SCIM. */
+/** `PUT` (`ScimConfigurationUpdate` schema): the binding IdP, or `null` for none. Does not arm SCIM. */
 export const updateScimConfiguration = (identityProviderId: string | null) =>
   apiFetch<ScimConfiguration>({
     url: '/scim/configuration',
@@ -53,11 +54,11 @@ export const updateScimConfiguration = (identityProviderId: string | null) =>
     headers: JSON_BODY,
   });
 
-/** Crée ou fait tourner le jeton : l'ancien cesse AUSSITÔT d'être accepté. */
+/** Creates or rotates the token: the old one is IMMEDIATELY no longer accepted. */
 export const rotateScimToken = () =>
   apiFetch<ScimToken>({ url: '/scim/configuration/token', method: 'POST' });
 
-/** Désarme : plus aucun jeton accepté, l'IdP de liaison oublié ; les comptes et groupes provisionnés restent. */
+/** Disarms: no token accepted anymore, the binding IdP forgotten; provisioned accounts and groups remain. */
 export const disarmScim = () => apiFetch<void>({ url: '/scim/configuration', method: 'DELETE' });
 
 export const scimKeys = {
@@ -71,26 +72,26 @@ export const scimConfigurationQuery = (tenant: string) =>
     retry: false,
   });
 
-// --- marques posées par le serveur SCIM ------------------------------------------------------
+// --- marks set by the SCIM server ------------------------------------------------------
 
-/** Un compte créé ou adopté par l'annuaire : `User.origin = scim`. */
+/** An account created or adopted by the directory: `User.origin = scim`. */
 export const isScimMember = (member: ContractMember | undefined): boolean => member?.origin === 'scim';
 
-/** Un groupe géré par l'annuaire (`metadata.origin = scim`) : en lecture seule hors SCIM. */
+/** A group managed by the directory (`metadata.origin = scim`): read-only outside SCIM. */
 export const isScimGroup = (group: ContractGroup | undefined): boolean =>
   group?.metadata?.['origin'] === 'scim';
 
-/** L'IdP de liaison : tout fournisseur du locataire SAUF une fédération LDAP / Active Directory (400 sinon). */
+/** The binding IdP: any provider of the tenant EXCEPT an LDAP / Active Directory federation (400 otherwise). */
 export const linkableProviders = (providers: readonly ContractIdentityProvider[] | undefined) =>
   (providers ?? []).filter(
     (provider) => provider.id && identityProviderFamily(provider.type) !== 'directory',
   );
 
-/** L'URL à donner à Entra : celle du serveur, sinon l'origine de la console (même hôte que l'API, ADR 0006). */
+/** The URL to give Entra: the server's one, otherwise the console origin (same host as the API, ADR 0006). */
 export const scimTenantUrl = (configuration: ScimConfiguration, origin: string): string =>
   configuration.url ?? `${origin.replace(/\/+$/u, '')}${configuration.path}`;
 
-/** Le texte d'un geste refusé sur la configuration SCIM : jamais le `message` anglais du backend. */
+/** The text of a refused gesture on the SCIM configuration: never the backend's English `message`. */
 export function scimFailure(t: TFunction, error: unknown): string {
   if (error instanceof ApiError && error.code === 'SCIM_IDENTITY_PROVIDER_INVALID')
     return t('access.scim.errors.identityProviderInvalid');

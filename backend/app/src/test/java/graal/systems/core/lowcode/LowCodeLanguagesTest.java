@@ -17,17 +17,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@code mode} ≠ {@code LanguageType} — {@code docs/handoff/J2.md} §2ter, point 3.
+ * {@code mode} ≠ {@code LanguageType} — {@code docs/handoff/J2.md} §2ter, item 3.
  *
- * <p>Le gabarit du scheduler accepte {@code apache_beam} et {@code ray} ; le service low-code
- * connait {@code beam} et ne connait pas {@code ray} du tout. Un job low-code dans l'un de ces
- * deux modes partait donc en <strong>422</strong>, avec un message de validation pydantic sur une
+ * <p>The scheduler template accepts {@code apache_beam} and {@code ray}; the low-code service
+ * knows {@code beam} and does not know {@code ray} at all. A low-code job in either of these
+ * two modes therefore failed with <strong>422</strong>, with a pydantic validation message about an
  * enumeration.</p>
  */
 class LowCodeLanguagesTest {
 
     @Test
-    @DisplayName("les modes identiques des deux cotes passent tels quels")
+    @DisplayName("the modes identical on both sides pass as is")
     void identicalModesPassThrough() {
         assertThat(LowCodeLanguages.requireLanguageFor("pyspark")).isEqualTo("pyspark");
         assertThat(LowCodeLanguages.requireLanguageFor("pandas")).isEqualTo("pandas");
@@ -37,14 +37,14 @@ class LowCodeLanguagesTest {
     }
 
     @Test
-    @DisplayName("apache_beam est traduit en beam : c'est le seul vrai renommage")
+    @DisplayName("apache_beam is translated to beam: it is the only real renaming")
     void apacheBeamIsTranslated() {
         assertThat(LowCodeLanguages.requireLanguageFor("apache_beam")).isEqualTo("beam");
         assertThat(LowCodeLanguages.requireLanguageFor("beam")).isEqualTo("beam");
     }
 
     @Test
-    @DisplayName("ray est refuse ICI, et l'erreur nomme le champ fautif")
+    @DisplayName("ray is refused HERE, and the error names the faulty field")
     void rayIsRefusedEarly() {
         assertThat(LowCodeLanguages.languageFor("ray")).isEmpty();
 
@@ -54,15 +54,15 @@ class LowCodeLanguagesTest {
                     InternalException exception = (InternalException) e;
                     assertThat(exception.getError().getCode()).isEqualTo("WRONG_TYPE_PARAMETER");
                     assertThat(exception.getError().getMessage()).contains("ray").contains("pyspark");
-                    // Arbitrage 1 du contrat : l'erreur designe le champ, le front n'a plus a le
-                    // deviner dans le texte du message.
+                    // Contract decision 1: the error designates the field, the front end no longer has to
+                    // guess it from the message text.
                     assertThat(exception.getError().getErrors()).hasSize(1);
                     assertThat(exception.getError().getErrors().get(0).getField()).isEqualTo("mode");
                 });
     }
 
     @Test
-    @DisplayName("un mode vide, nul ou inconnu est refuse de la meme facon")
+    @DisplayName("an empty, null or unknown mode is refused the same way")
     void unknownModesAreRefused() {
         for (String mode : new String[]{null, "", "  ", "spark", "PySpark3"}) {
             assertThat(LowCodeLanguages.languageFor(mode)).as("mode %s", mode).isEmpty();
@@ -70,13 +70,13 @@ class LowCodeLanguagesTest {
     }
 
     @Test
-    @DisplayName("la casse et les espaces ne changent rien")
+    @DisplayName("case and spaces change nothing")
     void theLookupIsLenientOnCaseAndSpaces() {
         assertThat(LowCodeLanguages.requireLanguageFor(" APACHE_BEAM ")).isEqualTo("beam");
     }
 
     @Test
-    @DisplayName("tous les modes annonces sont effectivement traduisibles")
+    @DisplayName("all the announced modes can actually be translated")
     void everyAdvertisedModeIsTranslatable() {
         assertThat(LowCodeLanguages.SUPPORTED_MODES)
                 .isNotEmpty()
@@ -85,7 +85,7 @@ class LowCodeLanguagesTest {
     }
 
     @Test
-    @DisplayName("les six modes se lancent depuis le lot L04 (dette 54 fermée) ; un mode inconnu reste un 400 nommé")
+    @DisplayName("the six modes can be launched since lot L04 (debt 54 closed); an unknown mode remains an explicit 400")
     void everyModeLaunches() {
         for (String mode : new String[]{"pyspark", "pandas", "dask", " PySpark ", "java", "flink", "beam", "apache_beam"}) {
             LowCodeLanguages.requireRunnable(mode);
@@ -94,7 +94,7 @@ class LowCodeLanguagesTest {
     }
 
     @Test
-    @DisplayName("polars et duckdb se génèrent ET se lancent (image polars-duckdb) depuis le 2026-10-27")
+    @DisplayName("polars and duckdb are generated AND launched (polars-duckdb image) since 2026-10-27")
     void exportModesAreRunnable() {
         assertThat(LowCodeLanguages.requireLanguageFor("polars")).isEqualTo("polars");
         assertThat(LowCodeLanguages.requireLanguageFor(" DuckDB ")).isEqualTo("duckdb");

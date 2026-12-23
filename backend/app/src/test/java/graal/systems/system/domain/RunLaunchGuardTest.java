@@ -28,9 +28,9 @@ import java.util.Collections;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le garde-fou de lancement posé par les politiques d'agent, vu de {@code JobManager} : l'échéance qu'il impose devient
- * celle du run (donc l'{@code activeDeadlineSeconds} du Job Kubernetes : {@code job.yaml.ftl} le lit dans
- * {@code job.timeoutSeconds}), un refus arrête le lancement, et sans garde-fou rien ne change.
+ * The launch guardrail set by agent policies, seen from {@code JobManager}: the deadline it imposes becomes the
+ * run's (hence the {@code activeDeadlineSeconds} of the Kubernetes Job: {@code job.yaml.ftl} reads it from
+ * {@code job.timeoutSeconds}), a refusal stops the launch, and without a guardrail nothing changes.
  */
 class RunLaunchGuardTest {
 
@@ -52,14 +52,14 @@ class RunLaunchGuardTest {
     }
 
     @Test
-    @DisplayName("sans garde-fou : l'échéance du job ne bouge pas")
+    @DisplayName("without a guardrail: the job's deadline does not move")
     void noGuardLeavesTheDeadlineAlone() {
         StepVerifier.create(this.jobManager.guardLaunch(this.tenant, this.job, new JobRun())).verifyComplete();
         assertThat(this.job.getTimeoutSeconds()).isEqualTo(3600L);
     }
 
     @Test
-    @DisplayName("l'échéance imposée par le garde-fou devient celle du run : le Job Kubernetes est coupé à 600 s, pas à 3600 s")
+    @DisplayName("the deadline imposed by the guardrail becomes the run's: the Kubernetes Job is cut at 600 s, not at 3600 s")
     void theImposedDeadlineReplacesTheJobOne() {
         this.jobManager.setRunLaunchGuard((tenant, job, run) -> Mono.just(600L));
         StepVerifier.create(this.jobManager.guardLaunch(this.tenant, this.job, new JobRun())).verifyComplete();
@@ -67,7 +67,7 @@ class RunLaunchGuardTest {
     }
 
     @Test
-    @DisplayName("garde-fou muet : l'échéance du job reste")
+    @DisplayName("silent guardrail: the job's deadline remains")
     void aSilentGuardChangesNothing() {
         this.jobManager.setRunLaunchGuard((tenant, job, run) -> Mono.empty());
         StepVerifier.create(this.jobManager.guardLaunch(this.tenant, this.job, new JobRun())).verifyComplete();
@@ -75,7 +75,7 @@ class RunLaunchGuardTest {
     }
 
     @Test
-    @DisplayName("un refus du garde-fou arrête le lancement, avec son code nommé, sans toucher au job")
+    @DisplayName("a guardrail refusal stops the launch, with its explicit code, without touching the job")
     void aRefusalStopsTheLaunch() {
         Error error = new Error();
         error.setCode("AGENT_INSTANCE_TYPE_NOT_ALLOWED");

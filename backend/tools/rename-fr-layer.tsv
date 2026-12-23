@@ -1,67 +1,66 @@
-# Table du renommage fr.layer4 -> graal.systems (chantier C5, revue 2026-09-27 §4 C5 et §8 n° 11).
-# Lue par backend/tools/rename-fr-layer.sh. Cinq colonnes separees par une TABULATION :
+# Table of the fr.layer4 -> graal.systems rename (workstream C5, 2026-09-27 review §4 C5 and §8 no. 11).
+# Read by backend/tools/rename-fr-layer.sh. Five columns separated by a TAB:
 #
-#   type    portee    de    vers    pourquoi
+#   type    scope    from    to    why
 #
-# type    paquet  : remplace le prefixe « de » (paquet ou FQCN) par « vers », dans les deplacements de
-#                   fichiers comme dans les references. « vers » = « = » : garder tel quel (liste
-#                   blanche). Un prefixe ne correspond qu'a un segment entier : « fr.layer4.data.job »
-#                   ne touche pas « fr.layer4.data.jobs ».
-#         exclu   : fichiers ni deplaces, ni convertis (balayages, lignes de log). Leurs REFERENCES aux
-#                   paquets renommes suivent quand meme la table, sinon ils ne compileraient plus.
-#         intact  : fichiers dont le contenu n'est jamais reecrit (historique, cet outil).
-#         fichier : fichier hors de backend/ dont le contenu est reecrit.
-#         historique : fichier .toml hors de backend/ dont chaque reference renommee devient une
-#                   alternative « (?:ancien|nouveau) », precedee d'un commentaire : l'ancien chemin
-#                   reste vrai pour les commits d'avant le renommage (gitleaks git lit tout
-#                   l'historique avec la configuration du jour). Une deuxieme passe n'y touche plus.
-#         log     : ligne YAML « <de>: <NIVEAU> » supprimee si « vers » = « - » (graal.systems
-#                   couvre tout), sinon sa cle devient « vers » (paquet encore en liste blanche).
-# portee  « * » (tout le depot), ou un motif de chemin (fnmatch, « * » traverse les « / ») : un
-#         dossier se termine par « / ». Pour « paquet », la regle ne vaut que pour les fichiers
-#         SITUES sous ce chemin (chemin d'origine) : c'est ce qui permet une table PAR MODULE quand
-#         un meme paquet fr.layer4 est eclate sur plusieurs modules.
+# type    paquet  : replaces the "from" prefix (package or FQCN) with "to", in file moves as well as in
+#                   references. "to" = "=": keep as is (allowlist). A prefix only matches a whole
+#                   segment: "fr.layer4.data.job" does not touch "fr.layer4.data.jobs".
+#         exclu   : files neither moved nor converted (scans, log lines). Their REFERENCES to the renamed
+#                   packages still follow the table, otherwise they would no longer compile.
+#         intact  : files whose content is never rewritten (history, this tool).
+#         fichier : file outside backend/ whose content is rewritten.
+#         historique : .toml file outside backend/ in which each renamed reference becomes an alternative
+#                   "(?:old|new)", preceded by a comment: the old path stays true for the commits made
+#                   before the rename (gitleaks git reads the whole history with the current
+#                   configuration). A second pass no longer touches it.
+#         log     : YAML line "<from>: <LEVEL>" removed if "to" = "-" (graal.systems covers everything),
+#                   otherwise its key becomes "to" (package still on the allowlist).
+# scope   "*" (the whole repository), or a path pattern (fnmatch, "*" crosses "/"): a folder ends with
+#         "/". For "paquet", the rule only applies to the files LOCATED under this path (original path):
+#         that is what allows one table PER MODULE when the same fr.layer4 package is split over
+#         several modules.
 #
-# ORDRE : la PREMIERE regle « paquet » qui correspond gagne. Du plus specifique au plus general :
-# la liste blanche d'abord, puis les regles a portee de module, puis les regles globales, et la
-# racine fr.layer4.data.job -> graal.systems.system en DERNIER. Le script refuse une regle masquee
-# par une regle plus generale placee avant elle.
+# ORDER: the FIRST matching "paquet" rule wins. From the most specific to the most general: the
+# allowlist first, then the module-scoped rules, then the global rules, and the root
+# fr.layer4.data.job -> graal.systems.system LAST. The script refuses a rule masked by a more general
+# rule placed before it.
 
-# --- Liste blanche temporaire de C5 : VIDE depuis C6 (2026-09-27). Les 9 clients Feign et les 14
-# modules remote-* qu'elle protegeait ont ete supprimes ; system/extensions/remote-code, qui reste
-# (il parle au service low-code), suit desormais la racine fr.layer4.data.job -> graal.systems.system. ---
+# --- Temporary allowlist of C5: EMPTY since C6 (2026-09-27). The 9 Feign clients and the 14 remote-*
+# modules it protected were removed; system/extensions/remote-code, which stays (it talks to the
+# low-code service), now follows the root fr.layer4.data.job -> graal.systems.system. ---
 
-# --- Contenu jamais reecrit. ---
-intact	backend/tools/	-	-	cet outil et sa table
-intact	backend/COLLAPSE.md	-	-	historique date : le defaut 4 cite le paquet tel qu'il etait
-intact	*.csv	-	-	donnees utilisateur : main_class_name fr.layer4.data.spark.examples.Multi d'un jar externe (jeux dev, local, staging)
+# --- Content never rewritten. ---
+intact	backend/tools/	-	-	this tool and its table
+intact	backend/COLLAPSE.md	-	-	dated history: defect 4 quotes the package as it was
+intact	*.csv	-	-	user data: main_class_name fr.layer4.data.spark.examples.Multi of an external jar (dev, local, staging datasets)
 
-# --- Fichiers hors de backend/ qui citent un chemin de source. ---
-historique	.gitleaks.toml	-	-	liste blanche de CryptoUtils.java (forme en « / ») : le commit qui l'a importe (752b234) porte l'ancien chemin, que `gitleaks git` relit ; remplacer au lieu d'ajouter fait passer l'historique au rouge
-fichier	docs/securite/backend-secrets-trouves.md	-	-	inventaire des fichiers, chemin de CryptoUtils.java
+# --- Files outside backend/ that quote a source path. ---
+historique	.gitleaks.toml	-	-	allowlist entry of CryptoUtils.java ("/" form): the commit that imported it (752b234) carries the old path, which `gitleaks git` reads again; replacing instead of adding turns the history red
+fichier	docs/securite/backend-secrets-trouves.md	-	-	file inventory, path of CryptoUtils.java
 
-# --- Lignes de log : supprimees quand graal.systems est deja au meme niveau ou plus bavard juste a
-# cote ; converties quand elles reglent aussi des classes de la liste blanche. ---
-log	*	fr.layer4	-	app/application.yml : double racine de loggers (RN-11) ; root est deja a INFO, les clients et remote-* ne changent pas de niveau
-log	*	fr.layer4.data.model	-	7 application.yml de test : paquet qui n'existe pas (RN-11)
+# --- Log lines: removed when graal.systems is already at the same level or more verbose right
+# next to them; converted when they also set classes of the allowlist. ---
+log	*	fr.layer4	-	app/application.yml: duplicate logger root (RN-11); root is already at INFO, the clients and remote-* keep the same level
+log	*	fr.layer4.data.model	-	7 test application.yml files: package that does not exist (RN-11)
 
-# --- Paquets eclates sur plusieurs modules : table par module. ---
-paquet	backend/billing/extensions/jdbc-billing-storage/src/test/	fr.layer4.data.job.storage.job.jdbc	graal.systems.billing.jdbc	tests ranges a cote du code qu'ils testent (RN-08)
-paquet	backend/iam/extensions/jdbc-iam-storage/src/test/	fr.layer4.data.job.storage.job.jdbc	graal.systems.iam.jdbc	idem
-paquet	backend/meta/extensions/jdbc-meta-storage/src/test/	fr.layer4.data.job.storage.job.jdbc	graal.systems.meta.jdbc	idem
-paquet	backend/tenant/extensions/keycloak-identity-adapter/	fr.layer4.data.job.identity.keycloak	graal.systems.tenant.identity.keycloak	l'adaptateur Keycloak de tenant, pas celui d'iam
-paquet	backend/tenant/extensions/keycloak-identity-adapter/	fr.layer4.data.job.identity	graal.systems.tenant.identity	IdentityConfiguration de tenant
+# --- Packages split over several modules: one table per module. ---
+paquet	backend/billing/extensions/jdbc-billing-storage/src/test/	fr.layer4.data.job.storage.job.jdbc	graal.systems.billing.jdbc	tests placed next to the code they test (RN-08)
+paquet	backend/iam/extensions/jdbc-iam-storage/src/test/	fr.layer4.data.job.storage.job.jdbc	graal.systems.iam.jdbc	same
+paquet	backend/meta/extensions/jdbc-meta-storage/src/test/	fr.layer4.data.job.storage.job.jdbc	graal.systems.meta.jdbc	same
+paquet	backend/tenant/extensions/keycloak-identity-adapter/	fr.layer4.data.job.identity.keycloak	graal.systems.tenant.identity.keycloak	the Keycloak adapter of tenant, not that of iam
+paquet	backend/tenant/extensions/keycloak-identity-adapter/	fr.layer4.data.job.identity	graal.systems.tenant.identity	IdentityConfiguration of tenant
 
-# --- Regles globales, du plus specifique au plus general. ---
-paquet	*	fr.layer4.data.job.identity.keycloak.KeycloakTenantIdentityAdapter	graal.systems.tenant.identity.keycloak.KeycloakTenantIdentityAdapter	la classe de tenant, si un autre module la nomme par son FQCN
+# --- Global rules, from the most specific to the most general. ---
+paquet	*	fr.layer4.data.job.identity.keycloak.KeycloakTenantIdentityAdapter	graal.systems.tenant.identity.keycloak.KeycloakTenantIdentityAdapter	the tenant class, if another module names it by its FQCN
 paquet	*	fr.layer4.data.job.identity.keycloak	graal.systems.iam.keycloak	iam/extensions/keycloak-adapter
 paquet	*	fr.layer4.data.job.identity	graal.systems.tenant.identity	tenant/extensions/keycloak-identity-adapter (IdentityConfiguration)
 paquet	*	fr.layer4.data.job.tenant.jdbc	graal.systems.tenant.jdbc	tenant/extensions/jdbc-tenant-registry
-paquet	*	fr.layer4.data.job.storage.r2bc	graal.systems.jdbc.r2dbc	shared/jdbc-core, a cote de GraalCodecRegistrar (app)
+paquet	*	fr.layer4.data.job.storage.r2bc	graal.systems.jdbc.r2dbc	shared/jdbc-core, next to GraalCodecRegistrar (app)
 paquet	*	fr.layer4.data.job.k8s	graal.systems.k8s	shared/kubernetes-core
-paquet	*	fr.layer4.data.job.security	graal.systems.security	shared/rbac-security (.rbac) et le balayage de son test
-paquet	*	fr.layer4.data.job.api.security	graal.systems.rest.security	shared/rest-api-security, a cote de graal.systems.rest (rest-api-core)
+paquet	*	fr.layer4.data.job.security	graal.systems.security	shared/rbac-security (.rbac) and the scan of its test
+paquet	*	fr.layer4.data.job.api.security	graal.systems.rest.security	shared/rest-api-security, next to graal.systems.rest (rest-api-core)
 paquet	*	fr.layer4.data.job.vault	graal.systems.vault	shared/vault-adapter
 paquet	*	fr.layer4.data.tenant	graal.systems.tenant	tenant/extensions/kubernetes-platform-adapter
-paquet	*	fr.layer4.data.firewall	graal.systems.firewall	le service firewall
-paquet	*	fr.layer4.data.job	graal.systems.system	RACINE, en dernier : le service system (schema s_system, drapeaux graal.system.*)
+paquet	*	fr.layer4.data.firewall	graal.systems.firewall	the firewall service
+paquet	*	fr.layer4.data.job	graal.systems.system	ROOT, last: the system service (s_system schema, graal.system.* flags)

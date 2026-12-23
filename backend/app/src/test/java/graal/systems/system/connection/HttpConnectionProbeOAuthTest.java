@@ -29,24 +29,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * La sonde DIRECTE d'une connexion {@code http} en mode OAuth (ADR 0112 ; k3d, sur site : graal-api fait l'échange pour
- * le test et l'inspection, jamais pour un run) : un VRAI échange contre {@link FakeOAuthServer} (HTTPS local), pour les
- * deux modes — l'assertion RS256 signée par graal-api est vérifiée par le serveur avec la clé publique — puis le GET
- * de l'API avec le jeton obtenu. Un refus est nommé par son statut, jamais par le corps.
+ * The DIRECT probe of an {@code http} connection in OAuth mode (ADR 0112; k3d, on premises: graal-api does the
+ * exchange for the test and inspection, never for a run): a REAL exchange against {@link FakeOAuthServer} (local
+ * HTTPS), for both modes — the RS256 assertion signed by graal-api is verified by the server with the public
+ * key — then the GET of the API with the obtained token. A refusal is named by its status, never by the body.
  */
 class HttpConnectionProbeOAuthTest {
 
     private static final String SCOPE = "https://graph.microsoft.com/.default";
-    private static final String CLIENT_SECRET = String.join("-", "secret", "client", "de", "test", "jamais", "journalise");
+    private static final String CLIENT_SECRET = String.join("-", "secret", "client", "de", "test", "never", "journalise");
 
     private FakeOAuthServer server;
     private HttpConnectionProbe probe;
 
     @BeforeEach
     void start() throws Exception {
-        // La boucle locale n'est jamais permise à la sonde directe, même par allowed-cidrs : une adresse du poste.
+        // The loopback is never allowed to the direct probe, not even by allowed-cidrs: an address of the workstation.
         String host = TestAddresses.reachableIpv4();
-        org.junit.jupiter.api.Assumptions.assumeTrue(host != null, "aucune adresse IPv4 hors boucle locale sur ce poste");
+        org.junit.jupiter.api.Assumptions.assumeTrue(host != null, "no IPv4 address other than loopback on this workstation");
         this.server = new FakeOAuthServer(host);
         this.probe = new HttpConnectionProbe(HttpClient.newBuilder().sslContext(this.server.clientContext())
                 .connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build());
@@ -72,7 +72,7 @@ class HttpConnectionProbeOAuthTest {
     }
 
     @Test
-    @DisplayName("client_credentials : jeton obtenu (client, secret, portée), puis GET de l'API avec Bearer → HTTP 200")
+    @DisplayName("client_credentials: token obtained (client, secret, scope), then API GET with Bearer → HTTP 200")
     void clientCredentials() {
         this.server.expectClientCredentials("client-graph", CLIENT_SECRET, SCOPE);
         DataConnection c = connection(DataConnection.OAUTH2_CLIENT_CREDENTIALS);
@@ -84,15 +84,15 @@ class HttpConnectionProbeOAuthTest {
         assertThat(r.getMessage()).isEqualTo("HTTP 200");
         assertThat(this.server.tokenRequests()).singleElement().satisfies(form -> assertThat(form)
                 .containsEntry("grant_type", "client_credentials").containsEntry("client_secret", CLIENT_SECRET));
-        // L'inspection passe par le même jeton.
+        // The inspection goes through the same token.
         assertThat(this.probe.inspect(c, CLIENT_SECRET, null, 10).getRows()).hasSize(1);
     }
 
     @Test
-    @DisplayName("jwt-bearer : graal-api signe l'assertion RS256, le serveur la VÉRIFIE avec la clé publique, puis GET → 200")
+    @DisplayName("jwt-bearer: graal-api signs the RS256 assertion, the server VERIFIES it with the public key, then GET → 200")
     void jwtBearer() throws Exception {
-        SelfSignedCertificate key = SelfSignedCertificate.generate(List.of("compte-de-service.test"), Instant.now());
-        String issuer = "graal-ga@projet-c360.iam.gserviceaccount.com";
+        SelfSignedCertificate key = SelfSignedCertificate.generate(List.of("service-account.test"), Instant.now());
+        String issuer = "graal-ga@project-c360.iam.gserviceaccount.com";
         this.server.expectJwtBearer(key.certificatePem(), issuer, "https://www.googleapis.com/auth/analytics.readonly", null);
         DataConnection c = connection(DataConnection.OAUTH2_JWT_BEARER);
         c.setScope("https://www.googleapis.com/auth/analytics.readonly");
@@ -107,9 +107,9 @@ class HttpConnectionProbeOAuthTest {
     }
 
     @Test
-    @DisplayName("refus du point de jeton : message fixe avec le statut, ni secret ni corps ; l'API n'est pas appelée")
+    @DisplayName("token endpoint refusal: fixed message with the status, neither secret nor body; the API is not called")
     void refusedCredentials() {
-        this.server.expectClientCredentials("client-graph", "un-autre-secret", SCOPE);
+        this.server.expectClientCredentials("client-graph", "another-secret", SCOPE);
         DataConnection c = connection(DataConnection.OAUTH2_CLIENT_CREDENTIALS);
         c.setClientId("client-graph");
         c.setScope(SCOPE);
@@ -122,7 +122,7 @@ class HttpConnectionProbeOAuthTest {
     }
 
     @Test
-    @DisplayName("l'hôte de token_url passe la politique de destination : hors allowed-cidrs → refus avant tout envoi")
+    @DisplayName("the host of token_url goes through the destination policy: outside allowed-cidrs → refusal before anything is sent")
     void tokenHostIsChecked() {
         this.probe.setAllowedCidrs("");
         DataConnection c = connection(DataConnection.OAUTH2_CLIENT_CREDENTIALS);

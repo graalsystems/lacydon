@@ -43,41 +43,47 @@ import java.util.UUID;
 import java.util.function.Function;
 
 /**
- * Les connexions de données d'un projet (lot L07, 2026-10-10, ADR 0071) : CRUD, test et inspection
- * (F1.8 : schéma et aperçu à la création).
+ * The data connections of a project (lot L07, 2026-10-10, ADR 0071): CRUD, test and inspection
+ * (F1.8: schema and preview at creation).
  *
- * <h2>Droits</h2>
+ * <h2>Permissions</h2>
  * <ul>
- *   <li>lister, lire : {@code /project/read} sur le projet ;</li>
- *   <li>créer, modifier, supprimer, TESTER, INSPECTER : {@code /project/edit} — tester ouvre le
- *       secret et lit des données de la source ;</li>
- *   <li>désigner un secret : en plus {@code /secret/read} sur ce secret, et le secret doit être LIÉ
- *       au projet ({@code graal.systems/project}) et à la destination ({@code lowcode-host} =
- *       {@code hôte:port}) — la règle des secrets low-code (57b6b1a7) : un mot de passe ne part
- *       jamais ailleurs que là où son auteur l'a déclaré. Un secret de bucket est refusé ;</li>
- *   <li>une connexion S3 désigne un bucket : il doit se lire ({@code /bucket/read}).</li>
+ *   <li>list, read: {@code /project/read} on the project;</li>
+ *   <li>create, modify, delete, TEST, INSPECT: {@code /project/edit} — testing opens the
+ *       secret and reads data from the source;</li>
+ *   <li>designating a secret: additionally {@code /secret/read} on that secret, and the secret must be BOUND
+ *       to the project ({@code graal.systems/project}) and to the destination ({@code lowcode-host} =
+ *       {@code host:port}) — the rule of low-code secrets (57b6b1a7): a password never goes
+ *       anywhere else than where its author declared it. A bucket secret is refused;</li>
+ *   <li>an S3 connection designates a bucket: it must be readable ({@code /bucket/read}).</li>
  * </ul>
- * <p>Le corps est lu APRÈS le droit ({@code RightBeforeValidationTest}).</p>
+ * <p>The body is read AFTER the permission ({@code RightBeforeValidationTest}).</p>
  */
 @Slf4j
 @Service
 public class DataConnectionManager implements DataConnectionManagerInputPort {
 
     static final int DEFAULT_LIMIT = 20;
-    /** ADR 0114, lot K4 : les fonctions coupées d'une connexion kerbérisée depuis que graal-api ne parle plus Kerberos. */
+    /** ADR 0114, lot K4: the cut-off features of a kerberized connection since graal-api no longer speaks Kerberos. */
     static final String KERBEROS_INSPECT = "connection.kerberos.inspect";
     static final String KERBEROS_CATALOG = "connection.kerberos.catalog";
-    /** ADR 0114, K2 : le test d'une connexion à {@code kerberos_identity_id}, branché sur la sonde K4 avec les ressources K2. */
+    /**
+     * ADR 0114, K2: the test of a connection with {@code kerberos_identity_id}, plugged into the K4 probe with the
+     * K2 resources.
+     */
     static final String KERBEROS_IDENTITY_TEST = "connection.kerberos-identity.test";
 
-    /** Une connexion qui parle Kerberos, quelle que soit la forme (principal, KDC géré, identité K2). */
+    /** A connection that speaks Kerberos, whatever the form (principal, managed KDC, K2 identity). */
     private static boolean kerberized(DataConnection c) {
         return c.kerberos() || c.managedKerberos() || c.getKerberosIdentityId() != null && !c.getKerberosIdentityId().isBlank();
     }
     static final int MAX_LIMIT = 100;
-    /** Lignes qu'un aperçu peut sauter ({@code offset}) : la sonde lit {@code offset + limit} lignes, jamais plus de ce plafond. */
+    /**
+     * Rows a preview can skip ({@code offset}): the probe reads {@code offset + limit} rows, never more than this
+     * cap.
+     */
     static final int MAX_OFFSET = 1000;
-    /** Au-delà, un fichier de bucket n'est pas téléchargé pour un aperçu. */
+    /** Beyond it, a bucket file is not downloaded for a preview. */
     static final long MAX_PREVIEW_BYTES = 32L * 1024 * 1024;
 
     private final DataConnectionRepositoryAdapter repository;
@@ -132,15 +138,15 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     }
 
     /**
-     * Ce que la projection Kerberos d'un run lit, UNE fois par lecture : le KDC géré du locataire (situé), ses realms
-     * déclarés, et les identités que ses connexions désignent (par id dans le locataire ; le projet est vérifié par
-     * {@link #project}). Sans KDC géré ou sans dépôt des identités (tests qui construisent ce gestionnaire à la main) :
-     * vides — une connexion qui en dépend reste non projetée et le run est refusé en la nommant.
+     * What the Kerberos projection of a run reads, ONCE per read: the tenant's managed KDC (located), its
+     * declared realms, and the identities its connections designate (by id in the tenant; the project is checked
+     * by {@link #project}). Without a managed KDC or identity repository (tests that build this manager by
+     * hand): empty — a connection that depends on it stays unprojected and the run is refused, naming it.
      */
     record KerberosContext(java.util.Optional<graal.systems.system.ManagedKdc> kdc, java.util.Map<String, KerberosRealm> realmsById,
                            java.util.Map<String, KerberosIdentity> identities) {
 
-        /** Un realm par son NOM : déclaré, ou celui du KDC géré (projection en lecture seule). */
+        /** A realm by its NAME: declared, or that of the managed KDC (read-only projection). */
         java.util.Optional<KerberosRealm> realmNamed(String name) {
             if (name == null) {
                 return java.util.Optional.empty();
@@ -168,14 +174,15 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     }
 
     /**
-     * ADR 0114, lot K2 (PR 3) : une connexion kerbérisée lue pour un RUN devient en mémoire une connexion kerbérisée comme
-     * celles d'avant — principal et KDC posés — et porte sa {@link KerberosProjection} : l'identité EXPLICITE
-     * ({@code kerberos_identity_id} : principal de l'identité, KDC de son realm déclaré, ou {@code run/<projet>} du KDC géré)
-     * ou IMPLICITE ({@code kerberos_principal}, {@code kerberos_managed} : lot KG1, {@link #withManagedIdentity}), et les
-     * realms de ses principaux de service. Le secret n'est PAS posé ({@code secret_id} reste vide pour une identité
-     * explicite) : il ne s'ouvre qu'au lancement sous l'identité du job. Une identité introuvable, d'un autre projet ou
-     * d'un realm sans KDC, ou des jetons de délégation (K3b) cités par une connexion qui n'est pas {@code hdfs} : laissée telle quelle (non projetée), et le run est refusé ({@code RunConnections#select}).
-     * Rien n'est écrit.
+     * ADR 0114, lot K2 (PR 3): a kerberized connection read for a RUN becomes in memory a kerberized connection
+     * like the previous ones — principal and KDC set — and carries its {@link KerberosProjection}: the EXPLICIT
+     * identity ({@code kerberos_identity_id}: principal of the identity, KDC of its declared realm, or
+     * {@code run/<project>} of the managed KDC) or IMPLICIT one ({@code kerberos_principal},
+     * {@code kerberos_managed}: lot KG1, {@link #withManagedIdentity}), and the realms of its service
+     * principals. The secret is NOT set ({@code secret_id} stays empty for an explicit identity): it is only
+     * opened at launch under the job identity. An identity not found, of another project or of a realm without a
+     * KDC, or delegation tokens (K3b) cited by a connection that is not {@code hdfs}: left as is (unprojected),
+     * and the run is refused ({@code RunConnections#select}). Nothing is written.
      */
     static DataConnection project(DataConnection c, String projectId, KerberosContext context) {
         if (c.designatesKerberosIdentity()) {
@@ -190,7 +197,8 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                 graal.systems.system.ManagedKdc kdc = context.kdc().orElse(null);
                 m = withManagedIdentity(m, projectId, kdc);
                 if (!m.kerberos()) {
-                    // Sans KDC géré : kerberos_managed sans principal, que KerberosConnections refuse (KERBEROS_KDC_NOT_FOUND).
+                    // Without a managed KDC: kerberos_managed with no principal, which KerberosConnections refuses
+                    // (KERBEROS_KDC_NOT_FOUND).
                     return m;
                 }
                 realm = KerberosIdentityManager.projection(kdc);
@@ -202,8 +210,8 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                 m.setKerberosPrincipal(identity.getPrincipal());
                 m.setKerberosKdcs(List.copyOf(realm.getKdcs()));
             } else if (KerberosIdentity.CLUSTER_SECRET.equals(identity.getSource())) {
-                // ADR 0114, lot K3 : le Secret du cluster du client, jamais lu ici. Jetons de délégation (K3b) : `hdfs`
-                // seulement, et AUCUN KDC (ni kinit, ni krb5.conf, ni sortie vers un KDC) ; keytab : les KDC du realm.
+                // ADR 0114, lot K3: the Secret of the customer's cluster, never read here. Delegation tokens (K3b): `hdfs`
+                // only, and NO KDC (no kinit, no krb5.conf, no egress to a KDC); keytab: the KDCs of the realm.
                 boolean tokens = KerberosIdentity.CONTENT_DELEGATION_TOKEN.equals(identity.getContent());
                 realm = identity.getRealmId() == null ? null : context.realmsById().get(identity.getRealmId());
                 if (realm == null || identity.getPrincipal() == null || identity.getInfrastructureId() == null
@@ -219,7 +227,7 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
             KerberosIdentity seen = new KerberosIdentity();
             org.springframework.beans.BeanUtils.copyProperties(identity, seen);
             seen.setPrincipal(m.getKerberosPrincipal());
-            // Jetons de délégation (K3b) : aucun realm de service non plus — aucune sortie vers un KDC.
+            // Delegation tokens (K3b): no service realm either — no egress to a KDC.
             boolean tokens = KerberosIdentity.CLUSTER_SECRET.equals(identity.getSource())
                     && KerberosIdentity.CONTENT_DELEGATION_TOKEN.equals(identity.getContent());
             m.setKerberosProjection(new KerberosProjection(seen, realm, tokens ? List.of() : serviceRealms(m, realm.getName(), context)));
@@ -236,7 +244,7 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
         return m;
     }
 
-    /** Le realm du principal de SERVICE de la connexion, quand ce n'est pas celui de l'identité et qu'on le connaît. */
+    /** The realm of the SERVICE principal of the connection, when it is not that of the identity and it is known. */
     private static List<KerberosRealm> serviceRealms(DataConnection c, String identityRealm, KerberosContext context) {
         String service = c.effectiveServicePrincipal();
         int at = service == null ? -1 : service.lastIndexOf('@');
@@ -248,10 +256,10 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     }
 
     /**
-     * Lot KG1 : une connexion {@code kerberos_managed}, lue pour un RUN, devient en mémoire une connexion kerbérisée comme
-     * les autres — principal {@code run/<projet>@REALM}, KDC {@code <kdc>.<ns>.svc.cluster.local:88} — pour que les
-     * sources (HDFS, métastore, Spark, egress) la lisent sans le savoir. Sans KDC géré : laissée telle quelle (non
-     * kerbérisée), et {@code KerberosConnections} refuse le run en le nommant. Rien n'est écrit.
+     * Lot KG1: a {@code kerberos_managed} connection, read for a RUN, becomes in memory a kerberized connection
+     * like the others — principal {@code run/<project>@REALM}, KDC {@code <kdc>.<ns>.svc.cluster.local:88} — so
+     * that the sources (HDFS, metastore, Spark, egress) read it without knowing. Without a managed KDC: left as
+     * is (not kerberized), and {@code KerberosConnections} refuses the run, naming it. Nothing is written.
      */
     static DataConnection withManagedIdentity(DataConnection c, String projectId, graal.systems.system.ManagedKdc kdc) {
         if (!c.managedKerberos() || kdc == null || kdc.getHost() == null || projectId == null) {
@@ -265,7 +273,7 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
 
     private org.springframework.beans.factory.ObjectProvider<graal.systems.system.port.ManagedKdcManagerInputPort> managedKdcs;
 
-    /** ADR 0114, lot K2 : les identités Kerberos des projets ; absent des tests qui construisent ce gestionnaire à la main. */
+    /** ADR 0114, lot K2: the Kerberos identities of projects; absent from the tests that build this manager by hand. */
     private graal.systems.system.adapter.KerberosIdentityRepositoryAdapter kerberosIdentities;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -278,7 +286,7 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
         this.managedKdcs = managedKdcs;
     }
 
-    // ── ADR 0108 : les ressources gérées qu'une connexion désigne ───────────────────────────────
+    // ── ADR 0108: the managed resources a connection designates ───────────────────────────────
 
     private graal.systems.system.adapter.DataWarehouseRepositoryAdapter dataWarehouseRepository;
     private graal.systems.system.adapter.StreamRepositoryAdapter streamRepository;
@@ -297,10 +305,12 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     }
 
     /**
-     * L'entrepôt GÉRÉ que désigne la connexion (ADR 0108), lu dans le locataire de l'APPEL (un identifiant d'un autre
-     * locataire n'existe pas : 400 {@code DATAWAREHOUSE_NOT_FOUND}, comme un {@code bucket_id} inconnu) et sous le droit de l'appelant de LE LIRE ({@code /datawarehouse/read}) : le droit
-     * de lire l'entrepôt est le droit de l'explorer, comme pour son éditeur SQL. Un entrepôt externe, ou un schéma du
-     * Trino de la plateforme, n'est pas géré : 400 — c'est une connexion ordinaire qu'il faut, sous la règle stricte.
+     * The MANAGED warehouse the connection designates (ADR 0108), read in the tenant of the CALL (an id of
+     * another tenant does not exist: 400 {@code DATAWAREHOUSE_NOT_FOUND}, like an unknown {@code bucket_id}) and
+     * under the caller's permission to READ IT ({@code /datawarehouse/read}): the permission to read the
+     * warehouse is the permission to explore it, as for its SQL editor. An external warehouse, or a schema of
+     * the platform's Trino, is not managed: 400 — an ordinary connection is what is needed, under the strict
+     * rule.
      */
     Mono<DataWarehouse> managedWarehouse(Tenant tenant, String id) {
         if (this.dataWarehouseRepository == null) {
@@ -315,12 +325,12 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     }
 
     /**
-     * Une connexion de base qui désigne un entrepôt géré : même moteur, et l'hôte et le port de l'ENTREPÔT (posés par
-     * le serveur) remplacent ceux du corps ; la base de l'entrepôt à défaut d'une base nommée.
+     * A database connection that designates a managed warehouse: same engine, and the host and port of the
+     * WAREHOUSE (set by the server) replace those of the body; the warehouse database failing a named database.
      */
     private Mono<DataConnection> resolveWarehouse(Tenant tenant, DataConnection c) {
         if (c.managedKerberos()) {
-            // Lot KG1 : kerberos_managed sans KDC géré du locataire → 400 nommé, avant toute écriture.
+            // Lot KG1: kerberos_managed without a managed KDC of the tenant → explicit 400, before any write.
             graal.systems.system.port.ManagedKdcManagerInputPort kdcs = this.managedKdcs == null ? null : this.managedKdcs.getIfAvailable();
             Mono<Boolean> has = kdcs == null ? Mono.just(false) : kdcs.hasKdc(tenant);
             return has.flatMap(present -> present
@@ -360,8 +370,8 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                 .filter(c -> Boolean.TRUE.equals(c.getCatalogSync()))
                 .flatMap(c -> {
                     if (kerberized(c)) {
-                        // ADR 0114, lot K4 : plus de session Kerberos dans graal-api, donc plus de récolte d'un
-                        // métastore kerbérisé depuis graal-api (le catalogue passe par un run : à faire).
+                        // ADR 0114, lot K4: no more Kerberos session in graal-api, hence no more harvest of a
+                        // kerberized metastore from graal-api (the catalog goes through a run: to be done).
                         return Mono.error(new graal.systems.core.FeatureDisabledException(KERBEROS_CATALOG));
                     }
                     graal.systems.system.adapter.CatalogHarvestAdapter harvester = this.probes.stream()
@@ -371,7 +381,7 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                             .orElseThrow(() -> new graal.systems.core.FeatureDisabledException("connection." + c.getType() + ".catalog"));
                     Project project = new Project();
                     project.setId(c.getProjectId());
-                    // La liaison du secret (projet, destination, label de keytab) est revérifiée, comme pour un test.
+                    // The secret binding (project, destination, keytab label) is rechecked, as for a test.
                     return openSecret(tenant, project, c)
                             .flatMap(secret -> Blocking.call(() -> harvester.harvest(c, secret.orElse(null), max)));
                 });
@@ -402,8 +412,8 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
         return this.rbacService.doIfPermission(tenant, edit(project), Mono.defer(() -> this.repository.findConnectionById(tenant, project.getId(), id)
                 .flatMap(old -> patch.apply(copy(old))
                         .flatMap(c -> old.platformManaged()
-                                // ADR 0108 : la connexion de la plateforme ne change que de nom, de description, de
-                                // schéma et de chemin ; hôte, port, utilisateur, secret et ressource sont ceux du serveur.
+                                // ADR 0108: the platform connection only changes in name, description,
+                                // schema and path; host, port, user, secret and resource are the server's.
                                 ? Mono.fromCallable(() -> DataConnections.managedEdit(old, c, this.instantFactory.now()))
                                 .flatMap(m -> this.repository.updateConnection(tenant, m))
                                 : Mono.fromCallable(() -> DataConnections.validate(c))
@@ -414,13 +424,13 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     private Mono<DataConnection> updateOrdinary(Tenant tenant, Project project, DataConnection old, DataConnection patched) {
         return Mono.just(patched)
                         .flatMap(c -> {
-                            // Identité, rattachement et historique ne se patchent pas.
+                            // Identity, attachment and history are not patched.
                             c.setId(old.getId());
                             c.setProjectId(old.getProjectId());
                             c.setOwner(old.getOwner());
                             c.setCreated(old.getCreated());
                             c.setUpdated(this.instantFactory.now());
-                            // Une nouvelle destination SFTP n'hérite pas de l'empreinte de l'ancienne.
+                            // A new SFTP destination does not inherit the fingerprint of the old one.
                             if (DataConnection.SFTP.equals(c.getType()) && !java.util.Objects.equals(c.destination(), old.destination())
                                     && java.util.Objects.equals(c.getHostKey(), old.getHostKey())) {
                                 c.setHostKey(null);
@@ -431,9 +441,9 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     }
 
     /**
-     * ADR 0108 : la connexion de la PLATEFORME part avec sa ressource ; tant que la ressource existe, la supprimer à la
-     * main est refusé (400) — elle reviendrait au prochain rattrapage, et la ressource perdrait sa connexion. Une
-     * ressource déjà partie (ligne restée orpheline) : la suppression passe.
+     * ADR 0108: the PLATFORM connection goes with its resource; as long as the resource exists, deleting it by
+     * hand is refused (400) — it would come back at the next catch-up, and the resource would lose its
+     * connection. A resource already gone (row left orphaned): the deletion goes through.
      */
     @Override
     public Mono<DataConnection> deleteConnection(Tenant tenant, Project project, String id) {
@@ -445,7 +455,10 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                                 : this.repository.deleteConnection(tenant, c).thenReturn(c)))));
     }
 
-    /** La ressource gérée que désigne la connexion existe encore (lue sans droit : c'est une garde, rien n'est rendu). */
+    /**
+     * The managed resource the connection designates still exists (read without permission: it is a guard, nothing
+     * is returned).
+     */
     private Mono<Boolean> resourceExists(Tenant tenant, DataConnection c) {
         if (c.getDataWarehouseId() != null && this.dataWarehouseRepository != null) {
             return this.dataWarehouseRepository.findDataWarehouseById(tenant, c.getDataWarehouseId()).hasElement();
@@ -466,13 +479,13 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
         return this.rbacService.doIfPermission(tenant, edit(project), Mono.defer(() -> this.repository.findConnectionById(tenant, project.getId(), id)
                 .flatMap(c -> {
                     if (c.designatesKerberosIdentity()) {
-                        // ADR 0114, K2 (PR 3) : une connexion qui désigne une IDENTITÉ Kerberos passe par la sonde du run
-                        // éphémère (K4), l'identité projetée comme pour un run — jamais un test en authentification simple.
+                        // ADR 0114, K2 (PR 3): a connection that designates a Kerberos IDENTITY goes through the ephemeral run
+                        // probe (K4), the identity projected as for a run — never a test with simple authentication.
                         return testIdentity(tenant, project, c, infrastructureId);
                     }
                     if (graal.systems.system.ConnectionTestRuns.kerberos(c)) {
-                        // ADR 0114, lot K4 : graal-api ne parle plus Kerberos ; le test est un run éphémère qui porte le
-                        // ticket de la connexion (keytab du coffre ou KDC géré) et fait le geste minimal du type.
+                        // ADR 0114, lot K4: graal-api no longer speaks Kerberos; the test is an ephemeral run that carries the
+                        // connection's ticket (vault keytab or managed KDC) and performs the minimal action of the type.
                         return testKerberized(tenant, project, c, infrastructureId);
                     }
                     if (DataConnection.S3.equals(c.getType())) {
@@ -485,7 +498,7 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                         return testDataStore(tenant, c);
                     }
                     if (c.getDataWarehouseId() != null) {
-                        // ADR 0108 : l'entrepôt GÉRÉ du locataire, relu sous le droit de l'appelant à CHAQUE test.
+                        // ADR 0108: the tenant's MANAGED warehouse, read back under the caller's permission at EVERY test.
                         return managedWarehouse(tenant, c.getDataWarehouseId()).flatMap(dw -> DataConnection.TRINO.equals(c.getType())
                                 ? testSqlEngine(tenant, dw)
                                 : openSecret(tenant, project, c).flatMap(secret -> {
@@ -496,8 +509,8 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                     ConnectionProbeAdapter probe = probe(c);
                     ConnectionTestRunInputPort inRun = this.connectionTestRuns;
                     if (DataConnection.HTTP.equals(c.getType()) && inRun != null && inRun.enabled()) {
-                        // ADR 0071, addendum du 2026-11-04 : graal-api n'a pas de sortie Internet générique, le test
-                        // passe par un run de graal-run. La garde de destination d'abord, comme la sonde directe.
+                        // ADR 0071, addendum of 2026-11-04: graal-api has no generic Internet egress, the test
+                        // goes through a run in graal-run. The destination guard first, like the direct probe.
                         return Blocking.call(() -> {
                                     probe.checkDestination(c);
                                     return Boolean.TRUE;
@@ -512,12 +525,13 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     }
 
     /**
-     * ADR 0114, lot K4 : le test d'une connexion kerbérisée, TOUJOURS par un run ({@code ConnectionTestRunInputPort},
-     * quel que soit {@code test-in-run.enabled}, qui ne règle que {@code http}). Keytab du coffre : ouverte ici sous les
-     * règles d'un test (droit de l'appelant, liaison au projet et à la destination, label de keytab), elle ne part
-     * qu'au Secret du run, lue par le seul init-container {@code kinit}. KDC géré : l'identité {@code run/<projet>} du
-     * run, comme pour un run ordinaire (aucune keytab ici : l'ordonnanceur la calcule). Ni destination ni KDC ne sont
-     * joints par graal-api : la sortie du run est celle d'un run qui cite la connexion ({@code RunConnections}).
+     * ADR 0114, lot K4: the test of a kerberized connection, ALWAYS through a run
+     * ({@code ConnectionTestRunInputPort}, whatever {@code test-in-run.enabled}, which only governs
+     * {@code http}). Vault keytab: opened here under the rules of a test (caller's permission, binding to the
+     * project and destination, keytab label), it only goes to the run Secret, read by the {@code kinit} init
+     * container alone. Managed KDC: the run's {@code run/<project>} identity, as for an ordinary run (no keytab
+     * here: the scheduler computes it). Neither destination nor KDC is reached by graal-api: the run's egress is
+     * that of a run citing the connection ({@code RunConnections}).
      */
     private Mono<ConnectionTestResult> testKerberized(Tenant tenant, Project project, DataConnection c, String infrastructureId) {
         ConnectionTestRunInputPort inRun = this.connectionTestRuns;
@@ -544,11 +558,12 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     }
 
     /**
-     * ADR 0114, lot K2 (PR 3) : le test d'une connexion qui désigne une identité Kerberos, par le run éphémère du lot K4
-     * avec l'identité PROJETÉE comme pour un run ({@link #project}). KDC géré : {@code run/<projet>}, aucune clé ici.
-     * Keytab ou mot de passe : le secret de l'identité ouvert sous le droit de l'APPELANT (le job du test n'a pas
-     * d'identité, règle 9 de {@code backend/CLAUDE.md}) — {@code /secret/read}, lié au projet, label de SA source et de
-     * son realm ({@code KerberosIdentityManager#labelProblem}) — remis tel quel (base64) au seul Secret du run.
+     * ADR 0114, lot K2 (PR 3): the test of a connection that designates a Kerberos identity, by the lot K4
+     * ephemeral run with the identity PROJECTED as for a run ({@link #project}). Managed KDC:
+     * {@code run/<project>}, no key here. Keytab or password: the identity's secret opened under the CALLER's
+     * permission (the test job has no identity, rule 9 of {@code backend/CLAUDE.md}) — {@code /secret/read},
+     * bound to the project, label of ITS source and of its realm ({@code KerberosIdentityManager#labelProblem})
+     * — handed as is (base64) to the run Secret alone.
      */
     private Mono<ConnectionTestResult> testIdentity(Tenant tenant, Project project, DataConnection c, String infrastructureId) {
         ConnectionTestRunInputPort inRun = this.connectionTestRuns;
@@ -572,8 +587,8 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                         return inRun.test(tenant, project, projected, null, infrastructureId);
                     }
                     if (projection.clusterSecret()) {
-                        // ADR 0114, lot K3 : aucune clé ici (graal ne lit jamais le Secret) ; le run du test part sur
-                        // l'infrastructure de l'identité, seule à pouvoir monter ce Secret (une autre : 400 au lancement).
+                        // ADR 0114, lot K3: no key here (graal never reads the Secret); the test run leaves on
+                        // the identity's infrastructure, the only one able to mount this Secret (another: 400 at launch).
                         String where = infrastructureId == null || infrastructureId.isBlank()
                                 ? projection.identity().getInfrastructureId() : infrastructureId;
                         return inRun.test(tenant, project, projected, null, where);
@@ -594,9 +609,10 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     }
 
     /**
-     * Ce que la sonde en run reçoit au Secret du run (ADR 0112) : pour un mode OAuth, la preuve du client — le secret
-     * client, ou l'assertion que graal-api signe ici avec la clé du compte de service, qui ne part donc jamais dans le
-     * run ; sinon le secret tel quel. Une clé illisible : 400 {@code CONNECTION_SECRET} nommé, sans valeur.
+     * What the probe in a run receives in the run Secret (ADR 0112): for an OAuth mode, the client proof — the
+     * client secret, or the assertion that graal-api signs here with the service account key, which therefore
+     * never goes into the run; otherwise the secret as is. An unreadable key: explicit 400
+     * {@code CONNECTION_SECRET}, without value.
      */
     private Mono<java.util.Optional<String>> probeCredential(DataConnection c, String secret) {
         if (!c.oauth() || secret == null) {
@@ -610,9 +626,9 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     }
 
     /**
-     * Le test d'une connexion {@code http} par un run (ADR 0071, addendum du 2026-11-04) ; absent ou coupé
-     * ({@code graal.connections.test-in-run.enabled}) : appel direct depuis graal-api (k3d, sur site). Par setter
-     * (facultatif : les tests construisent ce gestionnaire à la main).
+     * The test of an {@code http} connection by a run (ADR 0071, addendum of 2026-11-04); absent or switched off
+     * ({@code graal.connections.test-in-run.enabled}): direct call from graal-api (k3d, on premises). By setter
+     * (optional: tests build this manager by hand).
      */
     private ConnectionTestRunInputPort connectionTestRuns;
 
@@ -621,11 +637,14 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
         this.connectionTestRuns = connectionTestRuns;
     }
 
-    // ── Trino dédié, Starburst, flux : par le chemin de LEUR ressource (ADR 0108) ─────────────────
+    // ── Dedicated Trino, Starburst, streams: through the path of THEIR resource (ADR 0108) ─────────────
 
     private static final java.util.regex.Pattern IDENT = java.util.regex.Pattern.compile("^[A-Za-z_][A-Za-z0-9_$]{0,127}$");
 
-    /** Un Trino dédié ou un Starburst : la requête part par l'entrepôt (politique, certificat épinglé, droit de lecture). */
+    /**
+     * A dedicated Trino or a Starburst: the query goes through the warehouse (policy, pinned certificate, read
+     * permission).
+     */
     private Mono<DataWarehouseQueryResult> sqlEngineQuery(Tenant tenant, DataWarehouse dw, String sql, int limit) {
         graal.systems.system.port.DataWarehouseManagerInputPort port = this.dataWarehouses == null ? null : this.dataWarehouses.getIfAvailable();
         if (port == null) {
@@ -675,7 +694,7 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
         if (parts.length > 2 || java.util.Arrays.stream(parts).anyMatch(p -> !IDENT.matcher(p).matches())) {
             return Mono.error(DataConnections.invalid("object must be <table> or <schema>.<table>, each part matching " + IDENT.pattern()));
         }
-        // Chaque partie validée puis quotée : aucun texte de l'utilisateur n'arrive tel quel dans le SQL.
+        // Each part validated then quoted: no user text arrives as is in the SQL.
         String from = String.join(".", java.util.Arrays.stream(parts).map(p -> "\"" + p + "\"").toList());
         return sqlEngineQuery(tenant, dw, "SELECT * FROM " + from, limit).map(r -> {
             ConnectionInspection inspection = new ConnectionInspection();
@@ -689,8 +708,9 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     }
 
     /**
-     * La connexion {@code managed} d'un flux sert le même explorateur que le flux (ADR 0108) : sans objet, ses
-     * sujets ; avec, un sujet, ses partitions et ses derniers messages (colonnes partition, offset, timestamp, key, value).
+     * The {@code managed} connection of a stream serves the same explorer as the stream (ADR 0108): without an
+     * object, its topics; with one, a topic, its partitions and its last messages (columns partition, offset,
+     * timestamp, key, value).
      */
     private Mono<ConnectionInspection> inspectStream(Tenant tenant, DataConnection c, String object, int limit) {
         long start = System.nanoTime();
@@ -725,7 +745,7 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                 });
     }
 
-    /** ADR 0120 : les magasins gérés ; absent des tests qui construisent ce gestionnaire à la main. */
+    /** ADR 0120: the managed data stores; absent from the tests that build this manager by hand. */
     private org.springframework.beans.factory.ObjectProvider<graal.systems.system.port.DataStoreManagerInputPort> dataStores;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -733,7 +753,10 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
         this.dataStores = dataStores;
     }
 
-    /** Un magasin géré (ADR 0120) : joignable s'il tourne (état lu sur ses pods, sous {@code /datastore/read}). */
+    /**
+     * A managed data store (ADR 0120): reachable if it is running (state read on its pods, under
+     * {@code /datastore/read}).
+     */
     private Mono<ConnectionTestResult> testDataStore(Tenant tenant, DataConnection c) {
         long start = System.nanoTime();
         graal.systems.system.port.DataStoreManagerInputPort port = this.dataStores == null ? null : this.dataStores.getIfAvailable();
@@ -752,7 +775,10 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                 });
     }
 
-    /** Un magasin géré : ses collections (ou index, labels), par {@code GET /datastores/{id}/inspect} ; un objet : 501. */
+    /**
+     * A managed data store: its collections (or indexes, labels), through {@code GET /datastores/{id}/inspect}; an
+     * object: 501.
+     */
     private Mono<ConnectionInspection> inspectDataStore(Tenant tenant, DataConnection c, String object) {
         graal.systems.system.port.DataStoreManagerInputPort port = this.dataStores == null ? null : this.dataStores.getIfAvailable();
         if (port == null || (object != null && !object.isBlank())) {
@@ -769,7 +795,7 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                 });
     }
 
-    /** Un flux géré : joignable si son moteur tourne (état lu sur son pod, sous {@code /stream/read}). */
+    /** A managed stream: reachable if its engine is running (state read on its pod, under {@code /stream/read}). */
     private Mono<ConnectionTestResult> testStream(Tenant tenant, DataConnection c) {
         long start = System.nanoTime();
         graal.systems.system.port.StreamManagerInputPort port = this.streams == null ? null : this.streams.getIfAvailable();
@@ -801,12 +827,12 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                     if (offset < 0 || offset + limit > MAX_OFFSET) {
                         return Mono.error(DataConnections.invalid("offset must be at least 0, and offset + limit at most " + MAX_OFFSET));
                     }
-                    // Pagination additive : la sonde lit offset + limit lignes, les `offset` premières sont écartées ici.
+                    // Additive pagination: the probe reads offset + limit rows, the first `offset` are discarded here.
                     return inspectPage(tenant, project, c, object, limit + offset).map(inspection -> skipRows(inspection, offset));
                 }))));
     }
 
-    /** Écarte les {@code offset} premières lignes d'un aperçu ; {@code truncated} dit toujours s'il en reste après. */
+    /** Discards the first {@code offset} rows of a preview; {@code truncated} still says whether there are more. */
     static ConnectionInspection skipRows(ConnectionInspection inspection, int offset) {
         if (offset > 0 && inspection.getRows() != null) {
             List<List<Object>> rows = inspection.getRows();
@@ -820,8 +846,8 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     private Mono<ConnectionInspection> inspectPage(Tenant tenant, Project project, DataConnection c, String object, int limit) {
         return Mono.defer(() -> {
                     if (kerberized(c)) {
-                        // ADR 0114, lot K4 : graal-api ne parle plus Kerberos au KDC d'un client. L'inspection d'une
-                        // connexion kerbérisée n'a pas (encore) de chemin par un run : coupée, nommée.
+                        // ADR 0114, lot K4: graal-api no longer speaks Kerberos to a customer's KDC. Inspecting a
+                        // kerberized connection has no path through a run (yet): cut off, explicitly.
                         return Mono.error(new graal.systems.core.FeatureDisabledException(KERBEROS_INSPECT));
                     }
                     if (DataConnection.S3.equals(c.getType())) {
@@ -927,16 +953,17 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
         return key.isEmpty() ? "/" : key;
     }
 
-    // ── Secret, bucket : les références d'une connexion ─────────────────────────────────────────
+    // ── Secret, bucket: the references of a connection ─────────────────────────────────────────
 
     /**
-     * Le secret désigné doit exister, se LIRE par l'appelant, et être LIÉ au projet et à la
-     * destination ; le bucket d'une connexion S3 doit se lire. Rien n'est ouvert ici.
+     * The designated secret must exist, be READ by the caller, and be BOUND to the project and the
+     * destination; the bucket of an S3 connection must be readable. Nothing is opened here.
      */
     /**
-     * Publier les tables d'un métastore dans le catalogue du LOCATAIRE (ADR 0106, lot H2b) les rend lisibles hors du
-     * projet : il faut aussi le droit de créer au catalogue ({@code /catalog/create} sur le locataire), à la mise en
-     * publication seulement — modifier une connexion déjà publiée n'exige rien de plus.
+     * Publishing the tables of a metastore in the TENANT's catalog (ADR 0106, lot H2b) makes them readable
+     * outside the project: the permission to create in the catalog is also needed ({@code /catalog/create} on
+     * the tenant), only when putting into publication — modifying an already published connection requires
+     * nothing more.
      */
     private Mono<DataConnection> publication(Tenant tenant, DataConnection old, DataConnection c) {
         if (!Boolean.TRUE.equals(c.getCatalogSync()) || old != null && Boolean.TRUE.equals(old.getCatalogSync())) {
@@ -951,15 +978,16 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     private Mono<DataConnection> checkReferences(Tenant tenant, Project project, DataConnection c) {
         Mono<DataConnection> checked = Mono.just(c);
         if (c.designatesKerberosIdentity()) {
-            // ADR 0114, lot K2 : une identité Kerberos du MÊME projet (une identité d'un autre projet ou d'un autre
-            // locataire n'existe pas ici). Lue sans droit propre : /project/edit sur le projet est déjà vérifié.
+            // ADR 0114, lot K2: a Kerberos identity of the SAME project (an identity of another project or another
+            // tenant does not exist here). Read without a permission of its own: /project/edit on the project is already
+            // checked.
             checked = this.kerberosIdentities == null
                     ? Mono.error(new graal.systems.core.FeatureDisabledException("kerberos.identities"))
                     : this.kerberosIdentities.findIdentityInTenant(tenant.getId(), c.getKerberosIdentityId())
                     .filter(identity -> project.getId().equals(identity.getProjectId()))
                     .switchIfEmpty(Mono.error(() -> DataConnections.invalid("kerberos_identity_id is not a Kerberos identity of the project"
                             + " (GET /projects/" + project.getId() + "/kerberos-identities)")))
-                    // ADR 0114, lot K3b : des jetons de délégation HDFS ne servent qu'une connexion hdfs.
+                    // ADR 0114, lot K3b: HDFS delegation tokens only serve an hdfs connection.
                     .flatMap(identity -> KerberosIdentity.CLUSTER_SECRET.equals(identity.getSource())
                             && KerberosIdentity.CONTENT_DELEGATION_TOKEN.equals(identity.getContent())
                             && !DataConnection.HDFS.equals(c.getType())
@@ -982,13 +1010,13 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
         return checked;
     }
 
-    /** Le secret, lu sous l'identité système (le droit de l'appelant a été vérifié avant). */
+    /** The secret, read under the system identity (the caller's permission was checked before). */
     private Mono<Secret> systemSecret(Tenant tenant, String id) {
         return SystemAuthentications.runAsSystem(this.secretManagerInputPort.findSecretById(tenant, id), tenant.getId(), this.issuerOrigin)
                 .switchIfEmpty(Mono.error(StandardErrorCodes.CONNECTION_SECRET.wrapAsException("secret " + id + " does not exist")));
     }
 
-    /** Le secret porte le label du projet et celui de la destination ; ce n'est pas un secret de bucket. */
+    /** The secret carries the project label and the destination one; it is not a bucket secret. */
     static Mono<Secret> bound(Project project, DataConnection c, Secret secret) {
         Map<String, String> labels = secret.getLabels() == null ? Map.of() : secret.getLabels();
         if (labels.containsKey(LowCodeCredentials.SECRET_BUCKET_LABEL)) {
@@ -999,7 +1027,7 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                     + " is not bound to the project (label " + LowCodeCredentials.PROJECT_LABEL + ")"));
         }
         if ("true".equals(labels.get(LowCodeCredentials.SECRET_PASSWORD_LABEL))) {
-            // ADR 0114, K2 (PR 3) : le mot de passe d'une identité Kerberos ne sert que son identité.
+            // ADR 0114, K2 (PR 3): the password of a Kerberos identity only serves its identity.
             return Mono.error(StandardErrorCodes.CONNECTION_SECRET.wrapAsException("secret " + secret.getId()
                     + " is the password of a Kerberos identity (label " + LowCodeCredentials.SECRET_PASSWORD_LABEL + "): only its identity uses it"));
         }
@@ -1009,13 +1037,13 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
                     + (c.kerberos() ? " must carry the label " + LowCodeCredentials.SECRET_KEYTAB_LABEL + "=true (the keytab of a Kerberos connection)"
                     : " is a Kerberos keytab (label " + LowCodeCredentials.SECRET_KEYTAB_LABEL + "): only a Kerberos connection uses it")));
         }
-        // ADR 0112 : pour un mode OAuth, l'hôte de token_url — là où part le secret client (ou l'assertion de la clé).
+        // ADR 0112: for an OAuth mode, the host of token_url — where the client secret (or the key assertion) goes.
         String destination = c.secretDestination();
         if (destination == null || !destination.equals(labels.get(LowCodeCredentials.SECRET_HOST_LABEL))) {
             return Mono.error(StandardErrorCodes.CONNECTION_SECRET.wrapAsException("secret " + secret.getId()
                     + " is not bound to " + destination + " (label " + LowCodeCredentials.SECRET_HOST_LABEL + ")"));
         }
-        // ADR 0112 (revue du 2026-11-05) : le jeton obtenu part vers base_url ; le secret lie aussi cet hôte.
+        // ADR 0112 (review of 2026-11-05): the obtained token goes to base_url; the secret also binds that host.
         String api = c.secretApiDestination();
         if (c.oauth() && (api == null || !api.equals(labels.get(LowCodeCredentials.SECRET_API_HOST_LABEL)))) {
             return Mono.error(StandardErrorCodes.CONNECTION_SECRET.wrapAsException("secret " + secret.getId()
@@ -1026,18 +1054,18 @@ public class DataConnectionManager implements DataConnectionManagerInputPort {
     }
 
     /**
-     * La valeur du secret, revérifiée (droit de l'appelant, liaison) au moment de l'ouvrir. Pour une connexion
-     * {@code hdfs} kerbérisée, la valeur est une keytab BINAIRE : elle reste en base64 (la décoder en UTF-8 la
-     * corromprait), la sonde la décode elle-même (ADR 0105, lot H1).
+     * The secret value, rechecked (caller's permission, binding) at the time of opening it. For a kerberized
+     * {@code hdfs} connection, the value is a BINARY keytab: it stays in base64 (decoding it as UTF-8 would
+     * corrupt it), the probe decodes it itself (ADR 0105, lot H1).
      */
     private Mono<java.util.Optional<String>> openSecret(Tenant tenant, Project project, DataConnection c) {
         if (c.getSecretId() == null) {
             return Mono.just(java.util.Optional.empty());
         }
         if (c.platformManaged()) {
-            // ADR 0108 : le secret de la connexion de la PLATEFORME (identifiants que graal a générés, scellés) n'est
-            // pas celui d'un utilisateur : il s'ouvre comme système, comme le mot de passe d'un entrepôt — le droit qui
-            // compte est celui sur la ressource (relu par l'appelant de openSecret), pas /secret/read.
+            // ADR 0108: the secret of the PLATFORM connection (credentials graal generated, sealed) is
+            // not a user's: it is opened as system, like the password of a warehouse — the permission that
+            // counts is the one on the resource (read back by the caller of openSecret), not /secret/read.
             return systemSecret(tenant, c.getSecretId())
                     .map(secret -> java.util.Optional.of(secret.getData() == null ? ""
                             : new String(Base64.getDecoder().decode(secret.getData()), StandardCharsets.UTF_8)));

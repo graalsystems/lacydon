@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""État local de l'agent : une base SQLite sur le PVC (protocole §6).
+"""Local state of the agent: a SQLite database on the PVC (protocol §6).
 
-- ``outbox`` : les événements signés, rejoués dans l'ordre (priorité, puis ordre d'arrivée), purgés
-  au PUBACK. Une ligne « en vol » au redémarrage repart : la plateforme est idempotente par ``id``.
-- ``seen`` : les ``id`` de commande déjà traités (idempotence, §4).
-- ``runs`` : chaque ``run_id`` connu (idempotence par ``run_id``), sa spec, son statut, le curseur
-  de ses logs.
-- ``kv`` : ``generation_applied`` et quelques horodatages.
+- ``outbox``: the signed events, replayed in order (priority, then arrival order), purged
+  on PUBACK. A row "in flight" at restart is sent again: the platform is idempotent by ``id``.
+- ``seen``: the command ``id``s already processed (idempotence, §4).
+- ``runs``: each known ``run_id`` (idempotence by ``run_id``), its spec, its status, the cursor
+  of its logs.
+- ``kv``: ``generation_applied`` and a few timestamps.
 
-Toutes les écritures passent par le fil principal de l'agent : une seule connexion, pas de verrou.
+All writes go through the agent's main thread: a single connection, no lock.
 """
 
 from __future__ import annotations
@@ -42,10 +42,10 @@ CREATE TABLE IF NOT EXISTS seen (
 );
 CREATE TABLE IF NOT EXISTS runs (
     run_id TEXT PRIMARY KEY,
-    source TEXT NOT NULL,            -- 'run' (commande) ou 'desired' (service continu)
-    mode TEXT NOT NULL,              -- 'batch' ou 'service'
+    source TEXT NOT NULL,            -- 'run' (command) or 'desired' (continuous service)
+    mode TEXT NOT NULL,              -- 'batch' or 'service'
     status TEXT NOT NULL,            -- pending, applied, running, complete, failed, killed
-    spec TEXT NOT NULL,              -- EdgeRunSpec reçue (JSON)
+    spec TEXT NOT NULL,              -- EdgeRunSpec received (JSON)
     digest TEXT NOT NULL,
     job_id TEXT,
     project_id TEXT,
@@ -96,8 +96,8 @@ class OutboxRow:
 
 class Store:
     def __init__(self, path: str | Path, *, readonly: bool = False):
-        """``readonly`` : pour ``graal-edge-agent status`` pendant que l'agent tourne — ni schéma, ni
-        remise à zéro des envois en vol (ce serait renvoyer ce que l'agent attend d'acquitter)."""
+        """``readonly``: for ``graal-edge-agent status`` while the agent is running — neither schema nor
+        reset of the in-flight sends (that would resend what the agent is waiting to acknowledge)."""
         self.path = str(path)
         if readonly:
             self.db = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, isolation_level=None)
@@ -109,10 +109,10 @@ class Store:
         self.db.row_factory = sqlite3.Row
         if self.path != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
-        # FULL : un événement acquis (ack accepted) ne se perd pas sur une coupure de courant.
+        # FULL: an acquired event (ack accepted) is not lost on a power cut.
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.executescript(SCHEMA)
-        # Au démarrage, rien n'est en vol : la bibliothèque MQTT a perdu sa mémoire.
+        # At startup, nothing is in flight: the MQTT library has lost its memory.
         self.db.execute("UPDATE outbox SET inflight = 0 WHERE inflight = 1")
 
     def close(self) -> None:
@@ -135,7 +135,7 @@ class Store:
         self, kind: str, msg_id: str, data: bytes, now_ms: int, run_id: str | None = None
     ) -> int:
         if kind == "presence":
-            # Seule la dernière présence compte : pas d'arriéré de présences après une coupure.
+            # Only the last presence counts: no backlog of presences after an outage.
             self.db.execute("DELETE FROM outbox WHERE kind = 'presence' AND inflight = 0")
         cur = self.db.execute(
             "INSERT INTO outbox (prio, kind, msg_id, run_id, data, created_ms) VALUES (?,?,?,?,?,?)",
@@ -190,7 +190,7 @@ class Store:
         )
 
     def purge(self, before_ms: int) -> None:
-        """Au-delà de la session persistante (7 j) et de ``not_after``, le broker ne rejoue plus rien."""
+        """Beyond the persistent session (7 d) and ``not_after``, the broker replays nothing anymore."""
         self.db.execute("DELETE FROM seen WHERE seen_ms < ?", (before_ms,))
         self.db.execute(
             "DELETE FROM runs WHERE status IN ('complete','failed','killed') AND updated_ms < ?",

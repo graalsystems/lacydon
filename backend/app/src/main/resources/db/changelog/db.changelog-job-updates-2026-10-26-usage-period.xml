@@ -5,19 +5,19 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-26-usage-period.xml">
 
-    <!-- 2026-10-26 (facturation à l'usage) : usage_period, jusqu'où une ressource QUI DURE (endpoint de
-         serving, espace de travail en marche, flux et entrepôt gérés) a déjà été facturée. Avant, un endpoint
-         n'était facturé qu'à sa suppression : un endpoint qui tournait tout le mois n'apparaissait pas dans la
-         facture du mois. Désormais chaque période se clôt à l'arrêt ou à la suppression ET à chaque changement
-         de mois (UsagePeriodCloser, leader seulement).
+    <!-- 2026-10-26 (usage-based billing): usage_period, up to where a LONG-LIVED resource (serving
+         endpoint, running workspace, managed streams and warehouses) has already been billed. Before, an
+         endpoint was only billed at its deletion: an endpoint that ran the whole month did not appear on that
+         month's invoice. From now on each period closes at stop or deletion AND at each change
+         of month (UsagePeriodCloser, leader only).
 
-           billed_until   la fin de la dernière période facturée : la suivante part de là ;
-           claimed_from   la valeur de billed_until AVANT la dernière réservation (nulle à la première) :
-                          rendue par l'UPSERT, elle dit à celui qui a gagné la réservation d'où partir.
+           billed_until   the end of the last billed period: the next one starts from there;
+           claimed_from   the value of billed_until BEFORE the last reservation (null on the first):
+                          returned by the UPSERT, it tells whoever won the reservation where to start from.
 
-         Une réservation est UNE instruction (insert … on conflict do update … where billed_until < :until
-         returning claimed_from) : deux répliques, ou la clôture mensuelle et une suppression concurrentes,
-         ne facturent jamais deux fois la même minute. Table ADDITIVE ; rollback : la supprimer. -->
+         A reservation is ONE statement (insert … on conflict do update … where billed_until < :until
+         returning claimed_from): two replicas, or the monthly closing and a concurrent deletion,
+         never bill the same minute twice. ADDITIVE table; rollback: drop it. -->
     <changeSet author="graal" id="2026-10-26-usage-period-1-table">
         <preConditions onFail="MARK_RAN">
             <not>

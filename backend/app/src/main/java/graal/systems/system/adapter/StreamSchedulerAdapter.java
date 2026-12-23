@@ -25,22 +25,22 @@ import java.util.List;
 public interface StreamSchedulerAdapter {
 
     /**
-     * Tout ce qui peut refuser un flux géré, AVANT la moindre écriture (base, coffre, cluster) : moteur
-     * servi, image configurée (501 {@code runtime-image/<moteur>}), type d'instance connu, configuration
-     * admise. Pose aussi {@code stream.version} (la version du moteur de l'image).
+     * Everything that can refuse a managed stream, BEFORE any write (database, vault, cluster): engine
+     * served, image configured (501 {@code runtime-image/<engine>}), known instance type, accepted
+     * configuration. Also sets {@code stream.version} (the engine version of the image).
      */
     default Mono<Void> prepare(Tenant tenant, Stream stream) {
         return Mono.empty();
     }
 
-    /** L'adresse d'amorçage d'un flux géré, telle qu'un run du locataire la joint ; {@code null} si aucune. */
+    /** The bootstrap address of a managed stream, as a tenant run reaches it; {@code null} if none. */
     default String address(Tenant tenant, Stream stream) {
         return null;
     }
 
     /**
-     * L'adresse d'amorçage dans le namespace de l'infrastructure du flux (2026-10-26) ; vide si aucune. Par
-     * défaut celle de {@link #address}, dans {@code graal.run.namespace}.
+     * The bootstrap address in the namespace of the stream's infrastructure (2026-10-26); empty if none. By
+     * default that of {@link #address}, in {@code graal.run.namespace}.
      */
     default Mono<String> relayAddress(Tenant tenant, Stream stream) {
         return Mono.justOrEmpty(address(tenant, stream));

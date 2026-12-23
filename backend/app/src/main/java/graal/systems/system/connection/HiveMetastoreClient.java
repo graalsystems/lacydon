@@ -26,16 +26,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Un client Thrift MINIMAL du métastore Hive (ADR 0106, lot H2a) : protocole binaire, transport non
- * tramé, SANS authentification. La négociation SASL GSSAPI d'un métastore kerbérisé est retirée au lot K4 de l'ADR
- * 0114 (2026-11-25) : graal-api ne parle plus Kerberos, le test d'un métastore kerbérisé passe par un run.
- * En lecture seulement : {@code get_all_databases}, {@code get_all_tables}, et la lecture d'une table par
- * {@code get_table_req} (Hive 3 et 4, qui ont retiré {@code get_table}), repliée sur {@code get_table} pour un
- * métastore qui ne la connaît pas (Hive 2.x). Rien d'autre du protocole n'est servi : le client ne sait pas écrire.
+ * A MINIMAL Thrift client of the Hive metastore (ADR 0106, lot H2a): binary protocol, non-framed transport,
+ * WITHOUT authentication. The SASL GSSAPI negotiation of a kerberized metastore is removed in lot K4 of
+ * ADR 0114 (2026-11-25): graal-api no longer speaks Kerberos, the test of a kerberized metastore goes
+ * through a run. Read-only: {@code get_all_databases}, {@code get_all_tables}, and reading a table through
+ * {@code get_table_req} (Hive 3 and 4, which removed {@code get_table}), falling back to {@code get_table}
+ * for a metastore that does not know it (Hive 2.x). Nothing else of the protocol is served: the client
+ * cannot write.
  *
- * <p>Le métastore n'est pas une source de confiance : chaque chaîne, chaque liste et chaque réponse sont bornées
- * ({@value #MAX_STRING} octets, {@value #MAX_ENTRIES} éléments, {@value #MAX_REPLY} octets), la profondeur d'une
- * structure inconnue aussi, et un délai de lecture borne chaque attente.</p>
+ * <p>The metastore is not a trusted source: every string, every list and every response is bounded
+ * ({@value #MAX_STRING} bytes, {@value #MAX_ENTRIES} elements, {@value #MAX_REPLY} bytes), so is the depth
+ * of an unknown structure, and a read timeout bounds every wait.</p>
  */
 final class HiveMetastoreClient implements Closeable {
 
@@ -44,7 +45,7 @@ final class HiveMetastoreClient implements Closeable {
     static final int MAX_REPLY = 64 << 20;
     private static final int MAX_DEPTH = 32;
 
-    // Thrift binaire : version 1, types de message, types de champ.
+    // Binary Thrift: version 1, message types, field types.
     private static final int VERSION_1 = 0x80010000;
     private static final int VERSION_MASK = 0xffff0000;
     private static final byte CALL = 1;
@@ -63,23 +64,23 @@ final class HiveMetastoreClient implements Closeable {
     private static final byte SET = 14;
     private static final byte LIST = 15;
 
-    /** Une colonne d'une table Hive. */
+    /** A column of a Hive table. */
     record Column(String name, String type, String comment) {
     }
 
-    /** Ce que la sonde et la récolte lisent d'une table. */
+    /** What the probe and the harvest read of a table. */
     record Table(String database, String name, String owner, String tableType, String location, String inputFormat,
                  List<Column> columns, List<Column> partitionKeys, Map<String, String> parameters) {
     }
 
-    /** Le métastore a répondu, mais par une erreur (exception déclarée ou {@code TApplicationException}). */
+    /** The metastore answered, but with an error (declared exception or {@code TApplicationException}). */
     static class MetastoreException extends IOException {
         MetastoreException(String message) {
             super(message);
         }
     }
 
-    /** {@code TApplicationException} de type {@code UNKNOWN_METHOD} : le métastore ne connaît pas cet appel. */
+    /** {@code TApplicationException} of type {@code UNKNOWN_METHOD}: the metastore does not know this call. */
     static final class UnknownMethodException extends MetastoreException {
         UnknownMethodException(String message) {
             super(message);
@@ -101,7 +102,7 @@ final class HiveMetastoreClient implements Closeable {
         this.out = new DataOutputStream(out);
     }
 
-    /** Ouvre la connexion, sans authentification (un métastore SASL refuse la première trame, nommé). */
+    /** Opens the connection, without authentication (a SASL metastore refuses the first frame, explicitly). */
     static HiveMetastoreClient open(String host, int port, int connectTimeoutMs, int readTimeoutMs) throws IOException {
         Socket socket = new Socket();
         try {
@@ -168,11 +169,12 @@ final class HiveMetastoreClient implements Closeable {
     }
 
     /**
-     * Vrai si le métastore sert encore {@code get_table}, l'appel du client Hive 2.3.9 que Spark 3.5 embarque (jobs
-     * {@code iceberg-migration} et {@code compare}). Hive 4.0 l'a retiré (« Invalid method name: 'get_table' », mesuré le
-     * 2026-11-05 sur 4.0.1) : sa sonde Thrift passe, puis le run échoue. Une table qui n'existe pas suffit : une
-     * {@code NoSuchObjectException} prouve que l'appel existe. Seul un refus {@code UNKNOWN_METHOD} rend faux : une
-     * coupure ou un délai ne prouvent rien, et ne valent pas un avertissement.
+     * True if the metastore still serves {@code get_table}, the call of the Hive 2.3.9 client that Spark 3.5
+     * embeds (jobs {@code iceberg-migration} and {@code compare}). Hive 4.0 removed it ("Invalid method name:
+     * 'get_table'", measured on 2026-11-05 on 4.0.1): its Thrift probe passes, then the run fails. A table that
+     * does not exist is enough: a {@code NoSuchObjectException} proves the call exists. Only an
+     * {@code UNKNOWN_METHOD} refusal returns false: a disconnection or a timeout prove nothing, and do not
+     * warrant a warning.
      */
     boolean servesGetTable() throws IOException {
         try {
@@ -197,7 +199,7 @@ final class HiveMetastoreClient implements Closeable {
         this.socket.close();
     }
 
-    // --- écriture d'un appel ---
+    // --- writing a call ---
 
     @FunctionalInterface
     private interface Args {
@@ -230,7 +232,7 @@ final class HiveMetastoreClient implements Closeable {
         out.write(bytes);
     }
 
-    // --- lecture d'une réponse ---
+    // --- reading a response ---
 
     @FunctionalInterface
     private interface Success<T> {
@@ -283,7 +285,7 @@ final class HiveMetastoreClient implements Closeable {
             if (id == 0) {
                 result = success.read(type);
             } else if (type == STRUCT) {
-                // une exception déclarée (MetaException, NoSuchObjectException…) : son champ 1 est le message
+                // a declared exception (MetaException, NoSuchObjectException…): its field 1 is the message
                 error = readExceptionMessage(0);
             } else {
                 skip(type, 0);
@@ -449,7 +451,7 @@ final class HiveMetastoreClient implements Closeable {
         return new String(readBounded(this.in, this.in.readInt(), MAX_STRING), StandardCharsets.UTF_8);
     }
 
-    /** Saute une valeur d'un type quelconque, profondeur et tailles bornées. */
+    /** Skips a value of any type, depth and sizes bounded. */
     private void skip(byte type, int depth) throws IOException {
         if (depth > MAX_DEPTH) {
             throw new MetastoreException("Thrift structure nested too deeply");
@@ -512,7 +514,7 @@ final class HiveMetastoreClient implements Closeable {
         return bytes;
     }
 
-    /** Le flux d'une connexion non tramée, borné à {@value #MAX_REPLY} octets par réponse. */
+    /** The stream of a non-framed connection, bounded to {@value #MAX_REPLY} bytes per response. */
     private static final class BoundedInput extends InputStream implements Bounded {
         private final InputStream in;
         private long read;
@@ -554,7 +556,7 @@ final class HiveMetastoreClient implements Closeable {
         }
     }
 
-    /** Une entrée dont la borne repart à zéro à chaque appel. */
+    /** An input whose bound starts again at zero at each call. */
     private interface Bounded {
         void newReply();
     }

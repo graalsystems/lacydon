@@ -18,7 +18,7 @@ public class Contact {
     private String firstName;
     private String lastName;
     private String email;
-    /** Jamais dans un journal (2026-10-19) : clair jusqu'au scellement, scellé ensuite. */
+    /** Never in a log (2026-10-19): in clear text until sealing, sealed afterwards. */
     @lombok.ToString.Exclude
     private String password;
     private String phone;

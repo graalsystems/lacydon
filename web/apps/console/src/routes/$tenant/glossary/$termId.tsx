@@ -6,7 +6,7 @@ import { GlossaryTermPage } from '@/features/data/catalog/glossary-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Un terme du glossaire : résumé, actifs liés (tables et colonnes), définition. `?tab=` dans l'URL. */
+/** A glossary term: summary, linked assets (tables and columns), definition. `?tab=` in the URL. */
 export const Route = createFileRoute('/$tenant/glossary/$termId')({
   validateSearch: (search: Record<string, unknown>): { tab?: GlossaryTab } =>
     isGlossaryTab(search['tab']) ? { tab: search['tab'] } : {},

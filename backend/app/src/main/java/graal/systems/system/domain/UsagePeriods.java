@@ -26,21 +26,21 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * La facturation PAR PÉRIODES des ressources qui durent (2026-10-26, facturation à l'usage) : endpoint de
- * serving, espace de travail en marche, flux et entrepôt gérés. Avant, un endpoint, un flux ou un entrepôt
- * n'était facturé qu'à sa SUPPRESSION, de sa création à maintenant : un endpoint qui tournait tout le mois
- * n'apparaissait pas dans la facture du mois, et tout tombait d'un bloc dans le mois de la suppression.
+ * PER-PERIOD billing of long-lived resources (2026-10-26, usage-based billing): serving
+ * endpoint, running workspace, managed stream and warehouse. Before, an endpoint, a stream or a warehouse
+ * was only billed on its DELETION, from its creation to now: an endpoint that ran all month
+ * did not appear on the month's invoice, and everything fell in one block into the month of deletion.
  *
- * <p>Une période se clôt à l'arrêt ou à la suppression (les gestionnaires) et à chaque changement de mois
- * ({@code UsagePeriodCloser}, leader seulement). Clore = réserver la période ({@link
- * UsagePeriodRepositoryAdapter#claim}, une instruction : jamais deux fois la même minute, même à deux
- * répliques ou quand la clôture du mois croise une suppression), puis écrire l'usage de
- * {@code max(début, fin de la période précédente) → until}, daté de {@code until − 1 ms} : le dernier
- * instant de la période, celui que la facture du mois inclut (sa borne haute est le 1er à 0 h − 1 ms).</p>
+ * <p>A period closes on stop or deletion (the managers) and at each change of month
+ * ({@code UsagePeriodCloser}, leader only). Closing = reserving the period ({@link
+ * UsagePeriodRepositoryAdapter#claim}, one statement: never the same minute twice, even with two
+ * replicas or when the month closing crosses a deletion), then writing the usage of
+ * {@code max(start, end of the previous period) → until}, dated {@code until − 1 ms}: the last
+ * instant of the period, the one the month's invoice includes (its upper bound is the 1st at 00:00 − 1 ms).</p>
  *
- * <p>La réservation passe AVANT l'écriture de l'usage : une écriture qui échoue perd la période (journal
- * ERROR), elle ne la facture jamais deux fois. Sans dépôt des périodes (tests qui construisent les
- * gestionnaires à la main), la période part du début de la ressource, comme avant.</p>
+ * <p>The reservation comes BEFORE the usage write: a write that fails loses the period (ERROR
+ * log), it never bills it twice. Without a period repository (tests that build the
+ * managers by hand), the period starts at the start of the resource, as before.</p>
  */
 @Slf4j
 public final class UsagePeriods {
@@ -53,7 +53,7 @@ public final class UsagePeriods {
     private UsagePeriods() {
     }
 
-    /** Ce qu'une période facture : depuis quand la ressource tourne, ses instances, ses dimensions d'usage. */
+    /** What a period bills: since when the resource has been running, its instances, its usage dimensions. */
     public record Resource(String kind, String id, Instant since, Map<String, Integer> instanceTypes, Map<String, String> dimensions) {
     }
 
@@ -66,7 +66,7 @@ public final class UsagePeriods {
         return new Resource(ENDPOINT, endpoint.getId(), endpoint.getCreated(), one(endpoint.getInstanceType()), dimensions);
     }
 
-    /** Un espace EN MARCHE depuis {@code since} (sa dernière mise en marche, à défaut sa création). */
+    /** A workspace RUNNING since {@code since} (its last start, failing that its creation). */
     public static Resource workspace(Workspace workspace, Instant since) {
         Map<String, String> dimensions = new HashMap<>();
         dimensions.put("workspace_id", workspace.getId());
@@ -76,7 +76,7 @@ public final class UsagePeriods {
         return new Resource(WORKSPACE, workspace.getId(), since, one(workspace.getInstanceType()), dimensions);
     }
 
-    /** Un flux : seul un flux {@code managed} a des instances à facturer. */
+    /** A stream: only a {@code managed} stream has instances to bill. */
     public static Resource stream(Stream stream) {
         Map<String, Integer> instanceTypes = StreamManager.MANAGED.equals(stream.getType())
                 ? StreamManager.getInstanceTypesForManagedStream(stream) : Map.of();
@@ -84,8 +84,9 @@ public final class UsagePeriods {
     }
 
     /**
-     * Un entrepôt : seuls Starburst et le Trino DÉDIÉ (ADR 0100, lot 2) ont des instances dédiées ; un schéma du Trino
-     * de la plateforme, aucune.
+     * A warehouse: only Starburst and the DEDICATED Trino (ADR 0100, lot 2) have dedicated instances; a schema of
+     * the
+     * platform's Trino, none.
      */
     public static Resource dataWarehouse(DataWarehouse dataWarehouse) {
         Map<String, Integer> instanceTypes = DataWarehouseManager.MANAGED.equals(dataWarehouse.getType())
@@ -100,8 +101,8 @@ public final class UsagePeriods {
     }
 
     /**
-     * Clôt la période de {@code resource} à {@code until} : réservation, puis une ligne d'usage par type
-     * d'instance. Ne propage jamais d'erreur (journalisée) : l'arrêt ou la suppression qui la déclenche a lieu.
+     * Closes the period of {@code resource} at {@code until}: reservation, then one usage line per instance
+     * type. Never propagates an error (logged): the stop or deletion that triggers it takes place.
      */
     public static Mono<Void> close(UsagePeriodRepositoryAdapter periods, UsageRepositoryAdapter usages, Tenant tenant,
                                    Resource resource, Instant until) {
@@ -114,18 +115,18 @@ public final class UsagePeriods {
                     if (lines.isEmpty()) {
                         return Mono.<Void>empty();
                     }
-                    log.debug("Période {} {} : {} → {}, {}", resource.kind(), resource.id(), start, until, lines);
-                    // Ligne par ligne, comme avant ce correctif (createUsage) : un échec n'empêche pas les suivantes.
+                    log.debug("Period {} {}: {} → {}, {}", resource.kind(), resource.id(), start, until, lines);
+                    // Line by line, as before this fix (createUsage): a failure does not prevent the following ones.
                     return reactor.core.publisher.Flux.fromIterable(lines)
                             .concatMap(line -> usages.createUsage(tenant, line)
                                     .onErrorResume(e -> {
-                                        log.error("Période {} {} jusqu'à {} : ligne {} non écrite", resource.kind(), resource.id(), until, line, e);
+                                        log.error("Period {} {} until {}: row {} not written", resource.kind(), resource.id(), until, line, e);
                                         return Mono.empty();
                                     }))
                             .then();
                 })
                 .onErrorResume(e -> {
-                    log.error("Période {} {} jusqu'à {} : usage non écrit", resource.kind(), resource.id(), until, e);
+                    log.error("Period {} {} until {}: usage not written", resource.kind(), resource.id(), until, e);
                     return Mono.empty();
                 });
     }

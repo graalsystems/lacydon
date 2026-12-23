@@ -15,32 +15,32 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * La file des purges de tables (ADR 0117, #446) : {@code s_system.iceberg_table_purge}. Une ligne par table
- * supprimée dont les fichiers restent à effacer. Prise sous bail par UNE réplique ; une seule purge en cours
- * par locataire.
+ * The queue of table purges (ADR 0117, #446): {@code s_system.iceberg_table_purge}. One row per dropped table
+ * whose files remain to be erased. Taken under a lease by ONE replica; a single purge in progress
+ * per tenant.
  */
 public interface IcebergPurgeStore {
 
-    /** Une table à purger : ce que graal-api a relu dans Polaris AVANT de la supprimer. */
+    /** A table to purge: what graal-api read back from Polaris BEFORE dropping it. */
     record Purge(String id, String tenantId, String table, String metadataLocation, String location, String requestedBy,
                  Instant requestedAt, int attempts) {
     }
 
-    /** Met une purge en file ; rend son identifiant. */
+    /** Queues a purge; returns its id. */
     Mono<String> enqueue(String tenantId, String table, String metadataLocation, String location, String requestedBy, Instant now);
 
     /**
-     * Prend la plus ancienne purge due, pour {@code lease}, sauf si son locataire en a déjà une en cours (bail
-     * vivant) : un locataire qui purge mille tables n'en fait qu'une à la fois. Vide : rien à faire.
+     * Takes the oldest due purge, for {@code lease}, unless its tenant already has one in progress (live
+     * lease): a tenant purging a thousand tables only does one at a time. Empty: nothing to do.
      */
     Mono<Purge> claim(Instant now, Duration lease);
 
-    /** Prolonge le bail et note l'avancement (objets supprimés jusque-là). */
+    /** Extends the lease and records the progress (objects deleted so far). */
     Mono<Void> renew(String id, Instant now, Duration lease, long deletedObjects);
 
-    /** Purge terminée : {@code done}, bail rendu. */
+    /** Purge finished: {@code done}, lease returned. */
     Mono<Void> complete(String id, Instant now, long deletedObjects, long skippedObjects);
 
-    /** Échec : reprise à {@code nextAttemptAt}, ou {@code failed} si {@code terminal}. */
+    /** Failure: retry at {@code nextAttemptAt}, or {@code failed} if {@code terminal}. */
     Mono<Void> fail(String id, Instant now, Instant nextAttemptAt, String error, boolean terminal);
 }

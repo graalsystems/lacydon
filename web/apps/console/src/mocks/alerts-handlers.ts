@@ -6,12 +6,12 @@ import { db } from './db';
 import { MOCK_JOB_ID } from './social-db';
 
 /**
- * Handlers MSW des alertes d'un job (chantier P2 « alertes produit », 2026-10-19), comme le backend :
- *   - à l'écriture d'un job (`PATCH /jobs/{id}`), un webhook sans `id` en reçoit un et un secret,
- *     rendu dans CETTE réponse seulement ; l'état gardé n'a jamais de secret (un secret envoyé par le
- *     client est ignoré) ;
- *   - une notification de type `ai` répond 501 `feature_disabled` ;
- *   - `GET /jobs/{jobId}/notification-deliveries` : les derniers envois, du plus récent au plus ancien.
+ * MSW handlers of a job's alerts (workstream P2 "product alerts", 2026-10-19), like the backend:
+ *   - when a job is written (`PATCH /jobs/{id}`), a webhook without an `id` receives one and a secret,
+ *     returned in THIS response only; the kept state never has a secret (a secret sent by the
+ *     client is ignored);
+ *   - a notification of type `ai` answers 501 `feature_disabled`;
+ *   - `GET /jobs/{jobId}/notification-deliveries`: the last deliveries, from the most recent to the oldest.
  */
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const ERROR_HEADERS = { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' };
@@ -85,7 +85,7 @@ const hex = (bytes: number) =>
     value.toString(16).padStart(2, '0'),
   ).join('');
 
-/** Le corps d'un PATCH déclare-t-il une notification `ai` (jamais implémentée) ? */
+/** Does the body of a PATCH declare an `ai` notification (never implemented)? */
 export function declaresAi(operations: { value?: unknown }[]): boolean {
   return JSON.stringify(operations.map((operation) => operation.value ?? null)).includes('"type":"ai"');
 }
@@ -94,16 +94,19 @@ export const featureDisabled = () =>
   HttpResponse.json(
     {
       code: 'feature_disabled',
-      message: 'La fonction « notifications.ai » n’est pas activée sur cette installation.',
+      message: 'The "notifications.ai" feature is not enabled on this installation.',
     },
     { status: 501, headers: ERROR_HEADERS },
   );
 
 /**
- * Après l'écriture : ids et secrets des webhooks nouveaux. Modifie l'objet GARDÉ (ids, aucun secret)
- * et rend une COPIE pour la réponse, avec les secrets créés.
+ * After the write: ids and secrets of the new webhooks. Modifies the KEPT object (ids, no secret)
+ * and returns a COPY for the response, with the secrets created.
  */
-/** Les webhooks sans `id` d'un job AVANT l'écriture (`url méthode`) : renvoyés tels quels, ils restent sans secret. */
+/**
+ * The webhooks without an `id` of a job BEFORE the write (`url method`): sent back as is, they stay without
+ * a secret.
+ */
 export function legacyWebhooks(job: object | undefined): string[] {
   const notifications = ((job as { notifications?: unknown } | undefined)?.notifications ?? {}) as Partial<
     Record<(typeof EVENTS)[number], Notification[]>
@@ -126,7 +129,7 @@ export function revealOnce<T extends object>(stored: T, legacy: string[] = []): 
     for (const notification of notifications[event] ?? []) {
       delete notification.secret;
       if (notification.type === 'webhook' && !notification.id) {
-        // Comme `NotificationSecrets` : un webhook d'avant renvoyé tel quel reste sans id ni secret.
+        // Like `NotificationSecrets`: an earlier webhook sent back as is stays without id or secret.
         const index = remaining.indexOf(fingerprint(notification));
         if (index >= 0) {
           remaining.splice(index, 1);
@@ -157,7 +160,7 @@ export function alertsHandlers() {
       const jobId = String(params['jobId']);
       if (!db.job(jobId))
         return HttpResponse.json(
-          { code: 'job_not_found', message: 'Job inconnu.' },
+          { code: 'job_not_found', message: 'Job unknown.' },
           { status: 404, headers: ERROR_HEADERS },
         );
       const list = deliveries

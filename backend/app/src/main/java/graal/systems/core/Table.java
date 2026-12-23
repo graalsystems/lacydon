@@ -38,16 +38,16 @@ public class Table {
     private Instant updated;
     private Metadata metadata;
 
-    // --- 2026-10-19 : la couche de gouvernance (additifs, NON_EMPTY par TableMixin) ---------------
-    /** Posés par la synchronisation avec le catalogue technique, jamais par un PATCH (MetaManager les restaure). */
+    // --- 2026-10-19: the governance layer (additive, NON_EMPTY through TableMixin) ---------------
+    /** Set by the synchronization with the technical catalog, never by a PATCH (MetaManager restores them). */
     private String qualifiedName;
     private TableEngine engine;
-    /** {@code active} ou {@code dropped} (disparue du catalogue technique, gardée avec sa gouvernance). */
+    /** {@code active} or {@code dropped} (gone from the technical catalog, kept with its governance). */
     private String status;
     private Instant droppedAt;
-    /** Les propriétés de la table Iceberg (colonne JSONB {@code properties}). */
+    /** The properties of the Iceberg table (JSONB column {@code properties}). */
     private Map<String, String> properties;
-    /** Interne : le fichier de métadonnées Iceberg vu à la dernière synchronisation (jamais sérialisé). */
+    /** Internal: the Iceberg metadata file seen at the last synchronization (never serialized). */
     private String engineMetadataLocation;
     private String qualityStatus;
 

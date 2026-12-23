@@ -26,9 +26,9 @@ import java.util.Base64;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code graal.k8s.api.requests{verb, code_class}} : l'intercepteur posé par
- * {@link DefaultKubernetesClientFactory} sur chaque client compte les réponses de l'apiserver, sans
- * hôte, chemin ni ressource.
+ * {@code graal.k8s.api.requests{verb, code_class}}: the interceptor set by
+ * {@link DefaultKubernetesClientFactory} on each client counts the apiserver's responses, without
+ * host, path or resource.
  */
 class KubernetesApiMetricsTest {
 
@@ -64,13 +64,13 @@ class KubernetesApiMetricsTest {
     }
 
     @Test
-    @DisplayName("un client de la fabrique compte ses réponses : GET 2xx, GET 4xx")
+    @DisplayName("a client from the factory counts its responses: GET 2xx, GET 4xx")
     void theFactoryClientCountsResponses() {
         String yaml = """
                 apiVersion: v1
                 kind: Config
                 clusters: [{name: faux, cluster: {server: "http://127.0.0.1:%d"}}]
-                users: [{name: graal, user: {token: jeton-de-test}}]
+                users: [{name: graal, user: {token: test-token}}]
                 contexts: [{name: faux, context: {cluster: faux, user: graal, namespace: graal-run}}]
                 current-context: faux
                 """.formatted(this.server.getAddress().getPort());
@@ -95,7 +95,7 @@ class KubernetesApiMetricsTest {
     }
 
     @Test
-    @DisplayName("un échec de connexion est compté en « error » ; un verbe inconnu devient OTHER")
+    @DisplayName("a connection failure is counted as “error”; an unknown verb becomes OTHER")
     void connectionFailuresAndOddVerbs() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         KubernetesApiMetrics metrics = new KubernetesApiMetrics(registry);
@@ -104,8 +104,8 @@ class KubernetesApiMetricsTest {
         HttpRequest odd = Mockito.mock(HttpRequest.class);
         Mockito.when(odd.method()).thenReturn("PROPFIND");
 
-        metrics.afterConnectionFailure(post, new IOException("refusé"));
-        metrics.afterConnectionFailure(odd, new IOException("refusé"));
+        metrics.afterConnectionFailure(post, new IOException("refused"));
+        metrics.afterConnectionFailure(odd, new IOException("refused"));
 
         assertThat(registry.get("graal.k8s.api.requests").tag("verb", "POST").tag("code_class", "error").counter().count()).isEqualTo(1);
         assertThat(registry.get("graal.k8s.api.requests").tag("verb", "OTHER").counter().count()).isEqualTo(1);

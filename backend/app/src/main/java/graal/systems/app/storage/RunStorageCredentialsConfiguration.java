@@ -24,9 +24,10 @@ import java.time.Clock;
 import java.time.Duration;
 
 /**
- * Les identifiants temporaires des runs ([ADR 0101]) : {@code graal.storage.sts.*}. Coupé par défaut — le bean existe
- * toujours (l'ordonnanceur et le domaine le consultent) et dit {@code enabled() == false}. Armé sans endpoint, rôle ou
- * clés de l'appelant : graal-api refuse de démarrer en nommant la variable, plutôt qu'un run qui échoue plus tard.
+ * The temporary credentials of runs ([ADR 0101]): {@code graal.storage.sts.*}. Off by default — the bean always
+ * exists (the scheduler and the domain consult it) and says {@code enabled() == false}. Armed without an
+ * endpoint, role or caller keys: graal-api refuses to start, naming the variable, rather than a run that fails
+ * later.
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
@@ -61,17 +62,17 @@ public class RunStorageCredentialsConfiguration {
         StsSettings settings = new StsSettings(true, allowUntrusted, endpoint.trim(), region, roleArn, accessKey, secretKey,
                 maxConcurrent, ratePerSecond, acquireTimeout, maxDuration, reuseMargin, retries, backoff, circuitFailures,
                 circuitOpen, cacheMaxEntries);
-        log.info("Identifiants temporaires des runs (ADR 0101) : ARMÉS sur {} (rôle {}), {} appel(s) simultané(s), {}/s, "
-                        + "durée ≤ {}, infrastructures non fiables {}", settings.endpoint(),
-                roleArn == null || roleArn.isBlank() ? "aucun (MinIO : droits de l'appelant ∩ session)" : roleArn, maxConcurrent, ratePerSecond, maxDuration,
-                allowUntrusted ? "ADMISES" : "refusées");
+        log.info("Temporary run credentials (ADR 0101): ARMED on {} (role {}), {} concurrent call(s), {}/s, "
+                        + "lifetime ≤ {}, untrusted infrastructures {}", settings.endpoint(),
+                roleArn == null || roleArn.isBlank() ? "none (MinIO: caller's permissions ∩ session)" : roleArn, maxConcurrent, ratePerSecond, maxDuration,
+                allowUntrusted ? "ALLOWED" : "refused");
         return new RunStorageCredentials(settings, new AwsSdkStsCaller(settings), meterRegistry.getIfAvailable(GraalMeter::noop),
                 Clock.systemUTC());
     }
 
     private static void require(String value, String variable) {
         if (value == null || value.isBlank() || "<no value>".equals(value.trim())) {
-            throw new IllegalStateException(variable + " est vide alors que graal.storage.sts.enabled est vrai (ADR 0101, backend/ENV.md)");
+            throw new IllegalStateException(variable + " is empty although graal.storage.sts.enabled is true (ADR 0101, backend/ENV.md)");
         }
     }
 }

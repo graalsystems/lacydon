@@ -5,8 +5,8 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { ProjectResolver } from '@/features/shell/project-resolver';
 
 /**
- * `/$tenant/endpoints` — entrée « Endpoints » hors projet : redirige vers
- * `/$tenant/projects/$projectId/endpoints` (un endpoint est porté par un projet au contrat).
+ * `/$tenant/endpoints` — "Endpoints" entry outside a project: redirects to
+ * `/$tenant/projects/$projectId/endpoints` (an endpoint is held by a project in the contract).
  */
 export const Route = createFileRoute('/$tenant/endpoints/')({ component: EndpointsRoute });
 

@@ -29,32 +29,35 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * La montée de MAJEURE d'une base PostgreSQL gérée (ADR 0100, addendum « montée de majeure »), par copie logique vers un
- * nouveau répertoire du MÊME volume.
+ * The MAJOR upgrade of a managed PostgreSQL database (ADR 0100, "major upgrade" addendum), by logical copy to a
+ * new directory on the SAME volume.
  *
- * <p>Pourquoi pas {@code pg_upgrade} : une image officielle ne porte que les binaires de SA majeure, et aucune image
- * portant les deux n'est publiée par l'exploitant. Pourquoi pas un second volume : le Role du client ne donne pas
- * {@code create persistentvolumeclaims}, et un StatefulSet ne change pas son {@code volumeClaimTemplates}. Reste une copie
- * LOGIQUE ({@code pg_dumpall}) dans un pod éphémère à deux serveurs :</p>
+ * <p>Why not {@code pg_upgrade}: an official image carries only the binaries of ITS major version, and no image
+ * carrying both is published by the operator. Why not a second volume: the customer's Role does not grant
+ * {@code create persistentvolumeclaims}, and a StatefulSet does not change its {@code volumeClaimTemplates}.
+ * That leaves
+ * a LOGICAL copy ({@code pg_dumpall}) in an ephemeral pod with two servers:</p>
  * <ol>
- *   <li>le serveur de l'ANCIENNE majeure (image du StatefulSet, conteneur d'initialisation « sidecar ») ouvre l'ancien
- *   répertoire {@code pgdata}, sans réseau : un socket Unix dans un {@code emptyDir} du pod, aucun autre client ;</li>
- *   <li>le conteneur {@code copy} (image de la NOUVELLE majeure) initialise {@code pgdata<N>}, en démarre un second
- *   serveur sur un autre socket, rejoue {@code pg_dumpall} dedans, COMPARE (rôles, objets par genre, nombre de lignes de
- *   chaque table) puis arrête le serveur proprement ;</li>
- *   <li>seulement alors graal-api bascule le StatefulSet (image et {@code PGDATA}). L'ancien répertoire n'a jamais été
- *   modifié : le retour arrière est la remise de l'ancienne image et de l'ancien {@code PGDATA}, tant qu'il est gardé.</li>
+ *   <li>the server of the OLD major version (StatefulSet image, "sidecar" init container) opens the old
+ *   {@code pgdata} directory, without network: a Unix socket in an {@code emptyDir} of the pod, no other
+ *   client;</li>
+ *   <li>the {@code copy} container (image of the NEW major version) initializes {@code pgdata<N>}, starts a
+ *   second server on another socket, replays {@code pg_dumpall} into it, COMPARES (roles, objects by kind, row
+ *   count of each table) then stops the server cleanly;</li>
+ *   <li>only then does graal-api switch the StatefulSet over (image and {@code PGDATA}). The old directory was
+ *   never modified: rolling back means restoring the old image and the old {@code PGDATA}, as long as it is
+ *   kept.</li>
  * </ol>
  */
 final class ManagedPostgresUpgrade {
 
-    /** Cible de la montée en cours, majeure ({@code 18}). */
+    /** Target of the upgrade in progress, major version ({@code 18}). */
     static final String TARGET = "graal.systems/upgrade-target";
-    /** Majeure d'origine. */
+    /** Source major version. */
     static final String FROM = "graal.systems/upgrade-from";
-    /** {@code stopping}, {@code copying} ou {@code failed} ; absent hors montée. */
+    /** {@code stopping}, {@code copying} or {@code failed}; absent outside an upgrade. */
     static final String PHASE = "graal.systems/upgrade-phase";
-    /** Après la bascule : de quoi revenir en arrière (image et répertoire d'avant). */
+    /** After the switchover: what is needed to roll back (previous image and directory). */
     static final String PREVIOUS_IMAGE = "graal.systems/previous-image";
     static final String PREVIOUS_PGDATA = "graal.systems/previous-pgdata";
     static final String UPGRADED_FROM = "graal.systems/upgraded-from";
@@ -72,7 +75,7 @@ final class ManagedPostgresUpgrade {
     private ManagedPostgresUpgrade() {
     }
 
-    /** {@code 17} de {@code .../postgres:17} ou {@code postgres:17.4-alpine@sha256:...} ; {@code null} si le tag n'est pas une majeure. */
+    /** {@code 17} from {@code .../postgres:17} or {@code :17.4-alpine@sha256:...}; {@code null} if no major tag. */
     static Integer majorOf(String image) {
         if (image == null) {
             return null;
@@ -85,7 +88,7 @@ final class ManagedPostgresUpgrade {
         return m.matches() ? Integer.valueOf(m.group(1)) : null;
     }
 
-    /** Le répertoire des données d'une majeure : {@code pgdata} pour la première base, {@code pgdata<N>} pour une copie. */
+    /** The data directory of a major version: {@code pgdata} for the first database, {@code pgdata<N>} for a copy. */
     static String pgdataOf(int major) {
         return BASE_PGDATA + major;
     }
@@ -98,7 +101,7 @@ final class ManagedPostgresUpgrade {
         return "data-" + statefulSetName + "-0";
     }
 
-    /** Le {@code PGDATA} du conteneur {@code database}, {@code null} si absent. */
+    /** The {@code PGDATA} of the {@code database} container, {@code null} if absent. */
     static String pgdataOf(StatefulSet statefulSet) {
         if (statefulSet.getSpec() == null || statefulSet.getSpec().getTemplate() == null || statefulSet.getSpec().getTemplate().getSpec() == null) {
             return null;
@@ -110,11 +113,12 @@ final class ManagedPostgresUpgrade {
     }
 
     /**
-     * Le Job de copie, dans le namespace du client, PSA restricted, sans ServiceAccount ni jeton, sans réseau (aucun port ni
-     * Service : le pod porte {@code app=<nom>-upgrade}, que la NetworkPolicy de la base ne laisse joindre à personne).
+     * The copy Job, in the customer's namespace, PSA restricted, without ServiceAccount or token, without network
+     * (no port or Service: the pod carries {@code app=<name>-upgrade}, which the database's NetworkPolicy lets no
+     * one be reached by).
      *
-     * @param fromImage image du StatefulSet (ancienne majeure) ; {@code toImage} : la nouvelle
-     * @param cpuMilli  et {@code memoryMi} : la moitié du type d'instance de la base pour chacun des deux serveurs
+     * @param fromImage StatefulSet image (old major version); {@code toImage}: the new one
+     * @param cpuMilli  and {@code memoryMi}: half of the database's instance type for each of the two servers
      */
     static Job job(String statefulSetName, String namespace, Map<String, String> labels, int from, int target, String fromImage,
                    String toImage, String adminUser, long cpuMilli, long memoryMi, long deadlineSeconds, long ttlSeconds) {
@@ -127,7 +131,7 @@ final class ManagedPostgresUpgrade {
                 env("OLD", BASE_PGDATA), env("NEW", pgdataOf(target)), env("DATA", DATA_MOUNT), env("SOCK", SOCKETS),
                 env("INITDB_ARGS", KubernetesManagedDatabaseSchedulerAdapter.PG_INITDB_ARGS));
         Container precheck = base("precheck", toImage, resources).withCommand("/bin/bash", "-c", PRECHECK).withEnv(env).build();
-        // Serveur de l'ancienne majeure : init container « sidecar » (reste vivant pendant la copie, arrêté à la fin du pod).
+        // Server of the old major version: "sidecar" init container (alive during the copy, stopped when the pod ends).
         Container oldServer = base("old-server", fromImage, resources)
                 .withRestartPolicy("Always")
                 .withCommand("/bin/bash", "-c", OLD_SERVER)
@@ -152,8 +156,8 @@ final class ManagedPostgresUpgrade {
                 .withEnableServiceLinks(false)
                 .withTerminationGracePeriodSeconds(120L)
                 .withNewSecurityContext().withRunAsNonRoot(true).withRunAsUser(999L).withRunAsGroup(999L).withFsGroup(999L)
-                // Comme le StatefulSet : sans OnRootMismatch, le kubelet rend TOUT le volume lisible et inscriptible par le
-                // groupe, et PostgreSQL refuse alors de démarrer sur son répertoire (« invalid permissions », 0700 attendu).
+                // Like the StatefulSet: without OnRootMismatch, the kubelet makes the WHOLE volume readable and writable by the
+                // group, and PostgreSQL then refuses to start on its directory ("invalid permissions", 0700 expected).
                 .withFsGroupChangePolicy("OnRootMismatch")
                 .withNewSeccompProfile().withType("RuntimeDefault").endSeccompProfile().endSecurityContext()
                 .addNewVolume().withName("data").withNewPersistentVolumeClaim().withClaimName(claimName(statefulSetName)).endPersistentVolumeClaim().endVolume()
@@ -181,9 +185,9 @@ final class ManagedPostgresUpgrade {
     }
 
     /**
-     * Avant tout geste : la source est bien de la majeure annoncée, la place suffit (le nouveau répertoire côtoie l'ancien
-     * sur le même volume), un {@code pgdata<N>} d'un essai interrompu (repéré par SON marqueur) est retiré — jamais un
-     * répertoire qui n'est pas le nôtre.
+     * Before any action: the source really is of the announced major version, there is enough room (the new
+     * directory sits next to the old one on the same volume), a {@code pgdata<N>} from an interrupted attempt
+     * (identified by ITS marker) is removed — never a directory that is not ours.
      */
     static final String PRECHECK = """
             set -Eeuo pipefail
@@ -207,13 +211,13 @@ final class ManagedPostgresUpgrade {
             : > "$mark.partial"
             """;
 
-    /** Le serveur de l'ancienne majeure : socket Unix du pod seulement ({@code listen_addresses} vide), jamais le réseau. */
+    /** The server of the old major version: pod Unix socket only ({@code listen_addresses} empty), never the network. */
     static final String OLD_SERVER = """
             set -Eeuo pipefail
             exec postgres -D "$OLD" -c listen_addresses= -c unix_socket_directories="$SOCK/old" -c hba_file="$SOCK/hba.conf"
             """;
 
-    /** La copie, la vérification et l'arrêt propre du nouveau serveur. Le marqueur {@code .ok} ne naît qu'à la toute fin. */
+    /** The copy, the verification and the new server's clean stop. The {@code .ok} marker appears only at the very end. */
     static final String COPY = """
             set -Eeuo pipefail
             mark="$DATA/.graal-upgrade-$TARGET"
@@ -257,18 +261,19 @@ final class ManagedPostgresUpgrade {
             echo "copy: done, major $TARGET in $NEW, major $FROM kept in $OLD"
             """;
 
-    // --- la machine à états, portée par les annotations du StatefulSet (rien en base : graal-api peut redémarrer) ----------
+    // --- the state machine, carried by StatefulSet annotations (nothing in the database: graal-api may restart) ---
 
-    /** Rendus par {@link #advance}. */
+    /** Returned by {@link #advance}. */
     static final String SWITCHED = "switched";
 
     /**
-     * Un pas de la montée, IDEMPOTENT : chaque appel relit l'état du cluster et fait le pas suivant.
-     * {@code stopping} (0 réplique demandée, on attend la fin du pod) puis {@code copying} (Job) puis la bascule
-     * ({@code switched}) ; {@code failed} garde l'ancienne base intacte, à l'arrêt, et un appel NON {@code resume} relance.
+     * One step of the upgrade, IDEMPOTENT: each call re-reads the cluster state and takes the next step.
+     * {@code stopping} (0 replicas requested, waiting for the pod to end) then {@code copying} (Job) then the
+     * switchover ({@code switched}); {@code failed} keeps the old database intact, stopped, and a NON-{@code
+     * resume} call reruns.
      *
-     * @param resume {@code true} pour un suivi (jamais de nouveau départ, jamais de relance, « déjà à la cible » = terminé) ;
-     *               {@code false} pour la demande de l'utilisateur (refus 409 nommé s'il n'y a rien à monter)
+     * @param resume {@code true} for a follow-up (never a new start, never a rerun, "already at target" = done);
+     *               {@code false} for the user's request (explicit 409 refusal if there is nothing to upgrade)
      */
     static String advance(KubernetesClient client, String namespace, String dataWarehouseId, Map<String, String> labels, String toImage,
                           int target, boolean resume, long deadlineSeconds, long ttlSeconds) {
@@ -358,7 +363,7 @@ final class ManagedPostgresUpgrade {
                 if (resume) {
                     return FAILED;
                 }
-                // Une relance : le Job raté part (ses pods avec), la copie repart de zéro (son répertoire partiel est retiré).
+                // A rerun: the failed Job goes (with its pods), the copy restarts from scratch (its partial directory is removed).
                 client.batch().v1().jobs().inNamespace(namespace).withName(jobName(name, target))
                         .withPropagationPolicy(DeletionPropagation.BACKGROUND).delete();
                 setPhase(resource, STOPPING);
@@ -368,8 +373,8 @@ final class ManagedPostgresUpgrade {
     }
 
     /**
-     * La bascule : image (les deux conteneurs) et {@code PGDATA} du nouveau répertoire, UNE réplique. L'ancien répertoire n'est
-     * pas touché ; de quoi revenir en arrière reste en annotation.
+     * The switchover: image (both containers) and {@code PGDATA} of the new directory, ONE replica. The old
+     * directory is not touched; what is needed to roll back stays in an annotation.
      */
     private static void switchOver(io.fabric8.kubernetes.client.dsl.Resource<StatefulSet> resource, String toImage, int from, int target) {
         KubernetesManagedDatabaseSchedulerAdapter.editWithRetry(resource, s -> {
@@ -400,8 +405,9 @@ final class ManagedPostgresUpgrade {
     }
 
     /**
-     * Abandonne une montée RATÉE (le {@code start} d'une base qui n'a pas fini sa copie) : les annotations et le Job partent,
-     * la base repart sur l'ancienne image et l'ancien répertoire, jamais modifiés. Refuse (409) une montée en cours.
+     * Abandons a FAILED upgrade (the {@code start} of a database that did not finish its copy): the annotations and
+     * the Job go away, the database restarts on the old image and the old directory, never modified. Refuses (409)
+     * an upgrade in progress.
      */
     static void abandonIfFailed(KubernetesClient client, String namespace, String dataWarehouseId, Map<String, String> labels) {
         for (StatefulSet sts : client.apps().statefulSets().inNamespace(namespace).withLabels(labels).list().getItems()) {
@@ -430,7 +436,7 @@ final class ManagedPostgresUpgrade {
         }
     }
 
-    /** {@code starting} tant que la montée travaille, {@code failed} si elle a échoué ; {@code null} hors montée. */
+    /** {@code starting} while the upgrade is working, {@code failed} if it failed; {@code null} outside an upgrade. */
     static String statusOf(StatefulSet sts) {
         String phase = sts.getMetadata() == null || sts.getMetadata().getAnnotations() == null ? null : sts.getMetadata().getAnnotations().get(PHASE);
         if (phase == null) {
@@ -463,14 +469,14 @@ final class ManagedPostgresUpgrade {
         }
     }
 
-    /** La moitié (appelant) du processeur de la base, en milli-cœurs, au moins 250. */
+    /** Half (caller) of the database's CPU, in millicores, at least 250. */
     static long cpuMilliOf(Container database) {
         Quantity q = database.getResources().getLimits().get("cpu");
         long milli = q == null ? 1000 : q.getNumericalAmount().multiply(java.math.BigDecimal.valueOf(1000)).longValue();
         return Math.max(500, milli);
     }
 
-    /** La mémoire de la base, en Mi, au moins 512. */
+    /** The database's memory, in Mi, at least 512. */
     static long memoryMiOf(Container database) {
         Quantity q = database.getResources().getLimits().get("memory");
         long mi = q == null ? 1024 : q.getNumericalAmount().longValue() / (1024 * 1024);

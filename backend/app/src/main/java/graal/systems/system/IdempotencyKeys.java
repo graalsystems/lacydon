@@ -19,34 +19,37 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * L'en-tête {@code Idempotency-Key} des créations ({@code POST /jobs/{jobId}/runs}, {@code POST
- * /projects/{projectId}/jobs}) : ses bornes, sa durée de conservation, l'empreinte de ce qu'il désigne.
+ * The {@code Idempotency-Key} header of creations ({@code POST /jobs/{jobId}/runs}, {@code POST
+ * /projects/{projectId}/jobs}): its bounds, its retention period, the fingerprint of what it designates.
  *
- * <p>Contrat : la clé est choisie par l'appelant (un UUID, ou un identifiant de sa demande) ; elle est
- * <strong>réservée</strong> pour (locataire, appelant, opération). Un rejeu avec la même clé et la même cible rend
- * la ressource déjà créée ({@code 200}, en-tête {@value #REPLAYED_HEADER}) au lieu d'en créer une seconde ; la même
- * clé pour une AUTRE cible est refusée (409 {@code IDEMPOTENCY_KEY_REUSED}) ; un rejeu pendant que la première
- * requête s'exécute encore répond 409 {@code IDEMPOTENCY_KEY_IN_PROGRESS} avec {@code Retry-After}. Conservée
- * {@link #RETENTION} ; au-delà, la clé n'existe plus et désigne une création neuve.</p>
+ * <p>Contract: the key is chosen by the caller (a UUID, or an identifier of their request); it is
+ * <strong>reserved</strong> for (tenant, caller, operation). A replay with the same key and the same target
+ * returns
+ * the already created resource ({@code 200}, {@value #REPLAYED_HEADER} header) instead of creating a second
+ * one; the
+ * same key for ANOTHER target is refused (409 {@code IDEMPOTENCY_KEY_REUSED}); a replay while the first
+ * request is still running answers 409 {@code IDEMPOTENCY_KEY_IN_PROGRESS} with {@code Retry-After}. Kept for
+ * {@link #RETENTION}; beyond that, the key no longer exists and designates a new creation.</p>
  */
 public final class IdempotencyKeys {
 
     public static final String HEADER = "Idempotency-Key";
-    /** Posé à {@code true} sur la réponse d'un rejeu : la ressource rendue n'a pas été créée par CETTE requête. */
+    /** Set to {@code true} on the response of a replay: the returned resource was not created by THIS request. */
     public static final String REPLAYED_HEADER = "Idempotent-Replayed";
-    /** Combien de temps une clé reste réservée. Documenté au contrat ({@code Idempotency-Key}). */
+    /** How long a key stays reserved. Documented in the contract ({@code Idempotency-Key}). */
     public static final Duration RETENTION = Duration.ofHours(24);
     public static final int MAX_LENGTH = 255;
 
-    /** ASCII imprimable sans espace : une clé se recopie dans un journal, une URL, un tableur. */
+    /** Printable ASCII without spaces: a key gets copied into a log, a URL, a spreadsheet. */
     private static final Pattern VALID = Pattern.compile("^[\\x21-\\x7E]{1," + MAX_LENGTH + "}$");
 
     private IdempotencyKeys() {
     }
 
     /**
-     * La clé de la requête : vide si l'en-tête est absent ; 400 {@code INVALID_IDEMPOTENCY_KEY} s'il est répété, vide,
-     * trop long ou hors de l'ASCII imprimable.
+     * The request's key: empty if the header is absent; 400 {@code INVALID_IDEMPOTENCY_KEY} if it is repeated,
+     * empty,
+     * too long or outside printable ASCII.
      */
     public static Optional<String> parse(List<String> headerValues) {
         if (headerValues == null || headerValues.isEmpty()) {
@@ -63,7 +66,7 @@ public final class IdempotencyKeys {
         return Optional.of(value);
     }
 
-    /** Empreinte SHA-256 (hex) des parties, séparées sans ambiguïté : ce que la clé désigne. */
+    /** SHA-256 fingerprint (hex) of the parts, unambiguously separated: what the key designates. */
     public static String fingerprint(String... parts) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

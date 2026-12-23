@@ -307,7 +307,7 @@ get_run · get_run_logs → follow it, and read the logs by cursor
 schedule_job         → set the cron
 ```
 
-Each write **pushes a notification** to the project owner and lights the « Agent »
+Each write **pushes a notification** to the project owner and lights the "Agent"
 badge in the console. You do not have to ask the agent what it did: it is written down.
 
 ## The agent's guard rails

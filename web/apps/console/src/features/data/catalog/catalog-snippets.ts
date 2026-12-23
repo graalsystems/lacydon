@@ -2,47 +2,47 @@
 import type { ContractCatalogTable } from './catalog-api';
 
 /**
- * Extraits de code « Copier un extrait » d'une table du catalogue — SEUL endroit qui connaît les
- * noms des moteurs et du module Python `graal`. Un nom qui change se corrige ici, et
- * `catalog-snippets.test.ts` fige le texte de chaque extrait.
+ * "Copy a snippet" code snippets of a catalog table — the ONLY place that knows the
+ * names of the engines and of the Python module `graal`. A name that changes is fixed here, and
+ * `catalog-snippets.test.ts` freezes the text of each snippet.
  *
- * Sources (lecture, 2026-10-19, worktree `cat-moteurs`, en cours d'écriture) :
- *   - Spark : `templates/catalog.spark.sh.ftl` — le catalogue Spark s'appelle `graal`
- *     (`spark.sql.catalog.graal`), `spark.table("graal.<namespace>.<table>")` ;
- *   - Python : `templates/graal_catalog.py` — `graal.read_table`, `graal.read_table_dask`,
- *     `graal.load_table` (table pyiceberg, `scan().to_duckdb(...)`), noms `schema.table` acceptés ;
- *   - Trino : `qualified_name` de `Table1` (`iceberg.t_<locataire>.<table>`), rendu par le serveur.
+ * Sources (read on 2026-10-19, `cat-engines` worktree, being written):
+ *   - Spark: `templates/catalog.spark.sh.ftl` — the Spark catalog is called `graal`
+ *     (`spark.sql.catalog.graal`), `spark.table("graal.<namespace>.<table>")`;
+ *   - Python: `templates/graal_catalog.py` — `graal.read_table`, `graal.read_table_dask`,
+ *     `graal.load_table` (pyiceberg table, `scan().to_duckdb(...)`), `schema.table` names accepted;
+ *   - Trino: `qualified_name` of `Table1` (`iceberg.t_<tenant>.<table>`), returned by the server.
  *
- * Les extraits ne valent que pour une table connue du moteur (`engine` renseigné) : une table
- * déclarée à la main n'a pas de nom côté moteur, l'écran le dit au lieu d'inventer un chemin.
+ * The snippets only apply to a table known to the engine (`engine` filled in): a table
+ * declared by hand has no engine-side name, the screen says so instead of inventing a path.
  */
 
-/** Nom du catalogue Iceberg des runs (Spark, Flink, PyIceberg) : `CATALOG_NAME` de `graal_catalog.py`. */
+/** Name of the runs' Iceberg catalog (Spark, Flink, PyIceberg): `CATALOG_NAME` of `graal_catalog.py`. */
 export const ENGINE_CATALOG = 'graal';
-/** Lignes de l'aperçu prérempli dans l'éditeur SQL. */
+/** Rows of the preview prefilled in the SQL editor. */
 export const QUERY_LIMIT = 100;
 
 export const SNIPPET_KINDS = ['trino', 'spark', 'python', 'dask', 'duckdb', 'jdbc'] as const;
 export type SnippetKind = (typeof SNIPPET_KINDS)[number];
 
-/** Les noms d'une table vus des moteurs, ou `undefined` sans référence moteur. */
+/** The names of a table as seen by the engines, or `undefined` without an engine reference. */
 export type EngineNames = {
-  /** `iceberg.t_energie_demo.conso` : ce qu'on tape dans Trino. */
+  /** `iceberg.t_energie_demo.conso`: what one types in Trino. */
   qualified: string;
   /** Catalogue Trino (`iceberg`). */
   trinoCatalog: string;
-  /** Namespace Iceberg = schéma Trino (`t_energie_demo`). */
+  /** Iceberg namespace = Trino schema (`t_energie_demo`). */
   namespace: string;
   table: string;
 };
 
 const SQL_IDENTIFIER = /^[a-z_][a-z0-9_]*$/u;
 
-/** Un identifiant SQL entre guillemets doubles quand il n'est pas « simple » (tiret, majuscule…). */
+/** A SQL identifier in double quotes when it is not "simple" (hyphen, capital…). */
 const quoteIdentifier = (part: string) =>
   SQL_IDENTIFIER.test(part) ? part : `"${part.replace(/"/gu, '""')}"`;
 
-/** Une chaîne Python entre guillemets doubles. */
+/** A Python string in double quotes. */
 const pyString = (value: string) => JSON.stringify(value);
 
 export function engineNames(table: ContractCatalogTable | undefined): EngineNames | undefined {
@@ -58,11 +58,11 @@ export function engineNames(table: ContractCatalogTable | undefined): EngineName
   };
 }
 
-/** La requête préremplie de « Requêter dans l'éditeur SQL ». */
+/** The prefilled query of "Query in the SQL editor". */
 export const selectStatement = (names: EngineNames, limit = QUERY_LIMIT) =>
   `SELECT * FROM ${names.qualified} LIMIT ${limit}`;
 
-/** Le nom `schema.table` que le module `graal` résout dans le catalogue du locataire. */
+/** The `schema.table` name that the `graal` module resolves in the tenant's catalog. */
 const helperName = (names: EngineNames) => `${names.namespace}.${names.table}`;
 
 export function snippet(kind: SnippetKind, names: EngineNames): string {
@@ -93,8 +93,8 @@ export function snippet(kind: SnippetKind, names: EngineNames): string {
         `con.sql(${pyString(`SELECT * FROM ${quoteIdentifier(names.table)} LIMIT ${QUERY_LIMIT}`)}).show()`,
       ].join('\n');
     case 'jdbc':
-      // Trino n'est pas exposé hors de la plateforme (analyse catalogue 2026-10-19, défaut 13) :
-      // l'hôte reste à fournir, l'extrait ne l'invente pas.
+      // Trino is not exposed outside the platform (catalog analysis 2026-10-19, defect 13):
+      // the host remains to be provided, the snippet does not invent it.
       return [
         `jdbc:trino://<trino-host>:443/${names.trinoCatalog}/${names.namespace}?SSL=true`,
         '',
@@ -103,7 +103,7 @@ export function snippet(kind: SnippetKind, names: EngineNames): string {
   }
 }
 
-/** Langage d'affichage d'un extrait (libellé du bloc de code). */
+/** Display language of a snippet (label of the code block). */
 export const SNIPPET_LANGUAGE: Record<SnippetKind, 'sql' | 'python' | 'jdbc'> = {
   trino: 'sql',
   spark: 'python',
@@ -113,5 +113,5 @@ export const SNIPPET_LANGUAGE: Record<SnippetKind, 'sql' | 'python' | 'jdbc'> = 
   jdbc: 'jdbc',
 };
 
-/** L'extrait « notebook » : celui qu'une cellule de session Python exécute tel quel. */
+/** The "notebook" snippet: the one a Python session cell runs as is. */
 export const notebookSnippet = (names: EngineNames) => snippet('python', names);

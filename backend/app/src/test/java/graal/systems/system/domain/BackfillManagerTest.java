@@ -31,9 +31,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 
 /**
- * Les backfills côté domaine (registre F3.12) : le DROIT d'abord (lancer un run de la cible), puis les
- * bornes (cible planifiée par cron, intervalle passé, au plus 100 dates, parallélisme 1 à 5), puis les
- * dates logiques calculées depuis le cron de la cible et sa cible d'exécution par défaut.
+ * Backfills on the domain side (register F3.12): the PERMISSION first (launch a run of the target), then the
+ * bounds (target scheduled by cron, past interval, at most 100 dates, parallelism 1 to 5), then the
+ * logical dates computed from the target's cron and its default execution target.
  */
 class BackfillManagerTest {
 
@@ -86,7 +86,7 @@ class BackfillManagerTest {
 
     @SuppressWarnings("unchecked")
     @Test
-    @DisplayName("un cron quotidien sur 3 jours → 3 dates logiques (bornes comprises), sur l'infrastructure du cron, au parallélisme demandé")
+    @DisplayName("a daily cron over 3 days → 3 logical dates (bounds included), on the cron's infrastructure, at the requested parallelism")
     void datesDuCron() {
         job("0 2 * * *");
         StepVerifier.create(this.manager.createBackfill(this.tenant, PlannedJob.JOB, "job-1",
@@ -104,8 +104,8 @@ class BackfillManagerTest {
     }
 
     @Test
-    @DisplayName("le DROIT passe avant la validation : sans droit, un corps invalide est refusé pour le droit, et rien n'est écrit")
-    void droitDAbord() {
+    @DisplayName("the PERMISSION comes before validation: without the permission, an invalid body is refused for the permission, and nothing is written")
+    void permissionFirst() {
         job("0 2 * * *");
         this.allowed = false;
         StepVerifier.create(this.manager.createBackfill(this.tenant, PlannedJob.JOB, "job-1",
@@ -116,8 +116,8 @@ class BackfillManagerTest {
     }
 
     @Test
-    @DisplayName("bornes : cible sans cron, fin dans le futur, début après la fin, parallélisme hors 1..5, plus de 100 dates → 400 BACKFILL_INVALID")
-    void bornes() {
+    @DisplayName("bounds: target without a cron, end in the future, start after the end, parallelism outside 1..5, more than 100 dates → 400 BACKFILL_INVALID")
+    void bounds() {
         job(null);
         expectInvalid(request("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z", 1), "not scheduled by cron");
         job("* * * * *");
@@ -134,10 +134,10 @@ class BackfillManagerTest {
     }
 
     @Test
-    @DisplayName("une cible absente (ou d'un autre locataire) → 404 JOB_NOT_FOUND, avant tout droit")
-    void cibleAbsente() {
+    @DisplayName("an absent target (or of another tenant) → 404 JOB_NOT_FOUND, before any permission")
+    void missingTarget() {
         Mockito.when(this.jobs.findJobByJobId(any(), any())).thenReturn(Mono.empty());
-        StepVerifier.create(this.manager.createBackfill(this.tenant, PlannedJob.JOB, "inconnu",
+        StepVerifier.create(this.manager.createBackfill(this.tenant, PlannedJob.JOB, "unknown",
                         request("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z", 1)))
                 .expectErrorSatisfies(e -> assertThat(e).hasMessageContaining("JOB_NOT_FOUND"))
                 .verify();

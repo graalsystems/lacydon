@@ -33,11 +33,11 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La vague 2 du lot L01 (2026-10-11, ADR 0038) de bout en bout, vrai contexte et vraie base :
- * mandat SEPA déclaré → facture (PDF/A-3 Factur-X SIGNÉ, clé générée et scellée en base) → paiement
- * prélevé → fichier {@code pain.008.001.08} (validé contre le XSD ISO 20022, IBAN du débiteur descellé)
- * → règlement → annulation par un AVOIR numéroté dans la même séquence ; et les refus (sans droit, Tenant
- * Administrator, suppression d'une facture émise).
+ * Wave 2 of lot L01 (2026-10-11, ADR 0038) end to end, real context and real database:
+ * declared SEPA mandate → invoice (SIGNED PDF/A-3 Factur-X, key generated and sealed in the database) → direct
+ * debit payment → {@code pain.008.001.08} file (validated against the ISO 20022 XSD, debtor IBAN unsealed)
+ * → settlement → cancellation by a CREDIT NOTE numbered in the same sequence; and the refusals (without
+ * permission, Tenant Administrator, deletion of an issued invoice).
  */
 class BillingCreditNoteSepaContextTest extends FullContextTest {
 
@@ -62,7 +62,7 @@ class BillingCreditNoteSepaContextTest extends FullContextTest {
                 "delete from s_billing.invoice_item where invoice_id in (select id from s_billing.invoice where tenant_id = '" + A
                         + "' and start_period = '2026-07-01 00:00:00')",
                 "delete from s_billing.invoice where tenant_id = '" + A + "' and start_period = '2026-07-01 00:00:00'",
-                // les prélèvements dus d'autres tests ne doivent pas entrer dans ce fichier
+                // the direct debits due from other tests must not go into this file
                 "update s_billing.transaction set status = 'cancelled' where status = 'pending' and provider = 'manual'",
                 "insert into s_billing.price(id, product_type, product_reference, amount, currency, created, metadata) values "
                         + "('l01b-price', 'EGRESS', 'l01b-internet', 0.50, 'EUR', now(), null)",
@@ -115,10 +115,10 @@ class BillingCreditNoteSepaContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("mandat → facture signée Factur-X → prélèvement → fichier pain.008 valide → règlement → avoir numéroté")
+    @DisplayName("mandate → signed Factur-X invoice → direct debit → valid pain.008 file → settlement → numbered credit note")
     void sepaCollectionThenCreditNote() throws Exception {
         String admin = FullContext.platformAdminToken();
-        // Le mandat SEPA, déclaré par le Tenant Administrator
+        // The SEPA mandate, declared by the Tenant Administrator
         EntityExchangeResult<byte[]> setup = call(HttpMethod.POST, "/api/v1/stripe/create-setup-intent", alice(), MediaType.APPLICATION_JSON, null, null);
         String reference = json(setup).get("mandate_reference").asString();
         this.mandates.add(reference);
@@ -128,7 +128,7 @@ class BillingCreditNoteSepaContextTest extends FullContextTest {
         String paymentMethod = json(pm).get("id").asString();
         this.paymentMethods.add(paymentMethod);
 
-        // La facture de juillet : PDF/A-3 signé, clé générée puis SCELLÉE en base
+        // The July invoice: signed PDF/A-3, key generated then SEALED in the database
         EntityExchangeResult<byte[]> issued = call(HttpMethod.POST, "/api/v1/invoices?month=2026-07", admin, INVOICE, null, null);
         assertThat(issued.getStatus().value()).as(body(issued)).isEqualTo(201);
         String number = json(issued).get("id").asString();
@@ -136,15 +136,15 @@ class BillingCreditNoteSepaContextTest extends FullContextTest {
         assertThat(json(issued).get("kind").asString()).isEqualTo("invoice");
         byte[] pdf = call(HttpMethod.GET, "/api/v1/invoices/" + number + "?download", alice(), MediaType.ALL, null, null).getResponseBody();
         try (PDDocument document = Loader.loadPDF(pdf)) {
-            assertThat(document.getSignatureDictionaries()).as("signée PAdES").hasSize(1);
+            assertThat(document.getSignatureDictionaries()).as("PAdES signed").hasSize(1);
             assertThat(document.getSignatureDictionaries().get(0).getSubFilter()).isEqualTo("ETSI.CAdES.detached");
             assertThat(document.getDocumentCatalog().getNames().getEmbeddedFiles().getNames()).containsKey("factur-x.xml");
             assertThat(document.getDocumentCatalog().getMetadata()).isNotNull();
         }
         assertThat(FullContext.queryString("select private_key from s_billing.signing_key where id = 'default'"))
-                .as("clé de signature scellée (ADR 0015)").startsWith("enc:v2:");
+                .as("sealed signing key (ADR 0015)").startsWith("enc:v2:");
 
-        // Le paiement par prélèvement attend le fichier SEPA
+        // The payment by direct debit waits for the SEPA file
         String pay = "/api/v1/transactions?invoiceId=" + number + "&paymentMethodId=" + paymentMethod;
         EntityExchangeResult<byte[]> paid = call(HttpMethod.POST, pay, alice(), TRANSACTION, null, null);
         assertThat(paid.getStatus().value()).as(body(paid)).isEqualTo(201);
@@ -152,10 +152,10 @@ class BillingCreditNoteSepaContextTest extends FullContextTest {
         this.transactions.add(tx);
         assertThat(json(paid).get("status").asString()).isEqualTo("pending");
 
-        // Le fichier pain.008 : plateforme seule
+        // The pain.008 file: platform only
         assertThat(call(HttpMethod.POST, "/api/v1/sepa/direct-debits", carole(), MediaType.ALL, null, null).getStatus().value()).isEqualTo(403);
         assertThat(call(HttpMethod.POST, "/api/v1/sepa/direct-debits", alice(), MediaType.ALL, null, null).getStatus().value())
-                .as("le Tenant Administrator n'émet pas le fichier de l'opérateur").isEqualTo(403);
+                .as("the Tenant Administrator does not produce the operator's file").isEqualTo(403);
         assertThat(call(HttpMethod.POST, "/api/v1/sepa/direct-debits?collection_date=hier", admin, MediaType.ALL, null, null).getStatus().value()).isEqualTo(400);
         EntityExchangeResult<byte[]> file = call(HttpMethod.POST, "/api/v1/sepa/direct-debits?collection_date=2099-01-15", admin, MediaType.ALL, null, null);
         assertThat(file.getStatus().value()).as(body(file)).isEqualTo(200);
@@ -172,20 +172,20 @@ class BillingCreditNoteSepaContextTest extends FullContextTest {
         assertThat(FullContext.queryString("select (first_collection_at is not null)::text from s_billing.sepa_mandate where reference = '" + reference + "'"))
                 .isEqualTo("true");
         assertThat(call(HttpMethod.POST, "/api/v1/sepa/direct-debits", admin, MediaType.ALL, null, null).getStatus().value())
-                .as("déjà présenté : plus rien à prélever").isEqualTo(204);
+                .as("already presented: nothing left to debit").isEqualTo(204);
 
-        // Le relevé bancaire lu : la plateforme solde le prélèvement présenté
+        // The bank statement read: the platform settles the presented direct debit
         EntityExchangeResult<byte[]> settled = call(HttpMethod.PATCH, "/api/v1/transactions/" + tx, admin, TRANSACTION, PATCH,
                 "[{\"op\":\"replace\",\"path\":\"/status\",\"value\":\"succeeded\"}]");
         assertThat(settled.getStatus().value()).as(body(settled)).isEqualTo(200);
         assertThat(FullContext.queryString("select status from s_billing.invoice where id = '" + number + "'")).isEqualTo("PAID");
 
-        // Une facture émise ne se supprime pas ; elle s'annule par un avoir
+        // An issued invoice is not deleted; it is canceled by a credit note
         assertThat(call(HttpMethod.DELETE, "/api/v1/invoices/" + number, admin, INVOICE, null, null).getStatus().value()).isEqualTo(400);
         String cancel = "/api/v1/invoices/" + number + "/credit-notes";
         assertThat(call(HttpMethod.POST, cancel, carole(), INVOICE, null, null).getStatus().value()).isEqualTo(403);
         assertThat(call(HttpMethod.POST, cancel, alice(), INVOICE, null, null).getStatus().value()).isEqualTo(403);
-        assertThat(call(HttpMethod.POST, "/api/v1/invoices/l01b-inconnue/credit-notes", admin, INVOICE, null, null).getStatus().value()).isEqualTo(404);
+        assertThat(call(HttpMethod.POST, "/api/v1/invoices/l01b-unknown/credit-notes", admin, INVOICE, null, null).getStatus().value()).isEqualTo(404);
         EntityExchangeResult<byte[]> credit = call(HttpMethod.POST, cancel, admin, INVOICE, null, null);
         assertThat(credit.getStatus().value()).as(body(credit)).isEqualTo(201);
         JsonNode note = json(credit);
@@ -193,17 +193,17 @@ class BillingCreditNoteSepaContextTest extends FullContextTest {
         this.invoices.add(creditNumber);
         assertThat(note.get("kind").asString()).isEqualTo("credit_note");
         assertThat(note.get("credited_invoice_id").asString()).isEqualTo(number);
-        assertThat(note.get("status").asString()).as("facture payée : avoir à rembourser").isEqualTo("REFUND_DUE");
-        // D7 (ADR 0098) : avoir et facture dans la MÊME séquence annuelle GS-<année>-<rang>, rang suivant.
+        assertThat(note.get("status").asString()).as("paid invoice: credit note to be refunded").isEqualTo("REFUND_DUE");
+        // D7 (ADR 0098): credit note and invoice in the SAME annual sequence GS-<year>-<rank>, next rank.
         java.util.regex.Matcher invoiceRank = graal.systems.billing.InvoiceNumber.FORMAT.matcher(number);
         java.util.regex.Matcher creditRank = graal.systems.billing.InvoiceNumber.FORMAT.matcher(creditNumber);
-        assertThat(invoiceRank.matches() && creditRank.matches()).as(number + " puis " + creditNumber).isTrue();
-        assertThat(creditRank.group(1)).as("même année").isEqualTo(invoiceRank.group(1));
-        assertThat(Long.parseLong(creditRank.group(2))).as("même séquence, numéro suivant").isEqualTo(Long.parseLong(invoiceRank.group(2)) + 1);
+        assertThat(invoiceRank.matches() && creditRank.matches()).as(number + " then " + creditNumber).isTrue();
+        assertThat(creditRank.group(1)).as("same year").isEqualTo(invoiceRank.group(1));
+        assertThat(Long.parseLong(creditRank.group(2))).as("same sequence, next number").isEqualTo(Long.parseLong(invoiceRank.group(2)) + 1);
         assertThat(new java.math.BigDecimal(note.get("total").get("amount").asString())).isNegative();
         assertThat(FullContext.queryString("select status || ' ' || credit_note_id from s_billing.invoice where id = '" + number + "'"))
                 .isEqualTo("CANCELLED " + creditNumber);
-        assertThat(call(HttpMethod.POST, cancel, admin, INVOICE, null, null).getStatus().value()).as("déjà annulée").isEqualTo(400);
+        assertThat(call(HttpMethod.POST, cancel, admin, INVOICE, null, null).getStatus().value()).as("already cancelled").isEqualTo(400);
         byte[] creditPdf = call(HttpMethod.GET, "/api/v1/invoices/" + creditNumber + "?download", alice(), MediaType.ALL, null, null).getResponseBody();
         try (PDDocument document = Loader.loadPDF(creditPdf)) {
             String text = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
@@ -214,9 +214,9 @@ class BillingCreditNoteSepaContextTest extends FullContextTest {
         }
         EntityExchangeResult<byte[]> list = call(HttpMethod.GET, "/api/v1/invoices", alice(), INVOICE, null, null);
         assertThat(body(list)).contains(creditNumber).contains("credit_note");
-        // Le mois annulé se réémet (une facture corrigée), sans trou de numérotation.
+        // The canceled month is issued again (a corrected invoice), without a gap in the numbering.
         EntityExchangeResult<byte[]> reissued = call(HttpMethod.POST, "/api/v1/invoices?month=2026-07", admin, INVOICE, null, null);
-        assertThat(reissued.getStatus().value()).as("le mois annulé se réémet : " + body(reissued)).isEqualTo(201);
+        assertThat(reissued.getStatus().value()).as("the cancelled month is issued again: " + body(reissued)).isEqualTo(201);
         this.invoices.add(json(reissued).get("id").asString());
     }
 }

@@ -36,16 +36,16 @@ import { DeleteAction } from '../delete-action';
 import { GrantForm } from '../grant-form';
 
 /**
- * Secret — détail (porting README #47). **La valeur n'est jamais réaffichée**, et la console ne
- * l'appelle même pas : `GET /secrets/{id}?data` (`findSecretDataById`) n'est utilisé nulle part. Le
- * legacy avait un bouton « Afficher » (`secret-details.component.ts`, `atob`) : il n'est pas porté.
+ * Secret — detail (porting README #47). **The value is never shown again**, and the console does not
+ * even request it: `GET /secrets/{id}?data` (`findSecretDataById`) is used nowhere. The
+ * legacy had an "Afficher" button (`secret-details.component.ts`, `atob`): it is not ported.
  *
- *   - Résumé : nom (la clé que lit un job), description, projet et destination (labels), qui s'en
- *     sert (jobs, connexions : `secret-usage.ts`, 2026-11-06), étiquettes, dates.
- *   - Définition : nom et description (`PATCH`, JSON Patch sans `/data`).
- *   - Valeur : la REMPLACER (`replace /data`) — l'ancienne n'est ni lue ni montrée.
- *   - Accès : qui porte un rôle sur ce secret (`GET /assignments?resource_type=secret`), octroi et
- *     révocation. C'est la seule portée qu'a un secret aujourd'hui : il n'a pas de projet (DM-13).
+ *   - Summary: name (the key a job reads), description, project and destination (labels), who
+ *     uses it (jobs, connections: `secret-usage.ts`, 2026-11-06), tags, dates.
+ *   - Definition: name and description (`PATCH`, JSON Patch without `/data`).
+ *   - Value: REPLACE it (`replace /data`) — the old one is neither read nor shown.
+ *   - Access: who holds a role on this secret (`GET /assignments?resource_type=secret`), grant and
+ *     revocation. It is the only scope a secret has today: it has no project (DM-13).
  */
 export function SecretDetailPage({
   tenantId,
@@ -135,7 +135,7 @@ export function SecretDetailPage({
 function SummaryTab({ tenantId, secret }: { tenantId: string; secret: ContractSecret | undefined }) {
   const { t, i18n } = useTranslation();
   const now = new Date();
-  // Même lecture que la liste (jobs du locataire, connexions du projet du label) : rien de plus par secret.
+  // Same read as the list (tenant jobs, connections of the label's project): nothing more per secret.
   const usage = useSecretUsage(tenantId, secret ? [secret] : []);
   if (!secret) return null;
   return (
@@ -227,9 +227,9 @@ function DefinitionTab({ tenantId, secret }: { tenantId: string; secret: Contrac
 }
 
 /**
- * Remplacer la valeur : `ResourceForm` en mode CRÉATION (le formulaire n'a pas d'original à
- * comparer, et ne doit surtout pas en avoir un : ce serait la valeur actuelle). Il émet un seul
- * `replace /data`. Le formulaire est remonté à neuf après chaque remplacement : le champ se vide.
+ * Replace the value: `ResourceForm` in CREATION mode (the form has no original to
+ * compare with, and above all must not have one: it would be the current value). It emits a single
+ * `replace /data`. The form is remounted fresh after each replacement: the field empties.
  */
 function ValueTab({
   tenantId,
@@ -240,7 +240,7 @@ function ValueTab({
   tenantId: string;
   secretId: string;
   name: string;
-  /** Label `bucket` du secret : la clé d'un bucket. GÉRÉ, sa valeur ne se remplace pas (35499723). */
+  /** `bucket` label of the secret: the key of a bucket. MANAGED, its value cannot be replaced (35499723). */
   bucketId?: string | undefined;
 }) {
   const { t } = useTranslation();
@@ -258,7 +258,7 @@ function ValueTab({
     },
   });
   if (managed) {
-    // Le backend refuserait en 400 SECRET_MANAGED : on ne propose pas le geste, on dit pourquoi.
+    // The backend would refuse with 400 SECRET_MANAGED: we do not offer the gesture, we say why.
     return (
       <div className="max-w-3xl" data-testid="secret-rotate-managed">
         <p className="rounded-lg border bg-surface-2 px-3 py-2 text-control text-muted-foreground">

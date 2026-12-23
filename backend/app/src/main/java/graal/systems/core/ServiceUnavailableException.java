@@ -10,16 +10,16 @@ package graal.systems.core;
  */
 
 /**
- * Un service INTERNE de la plateforme (le serveur MLflow derrière le registre de modèles, par exemple)
- * ne répond pas : {@code RefusalStatus} la sort en <strong>503</strong>, avec le code nommé de l'erreur
- * ({@code SERVICE_UNAVAILABLE}). Ce n'est ni une erreur de l'appelant (400) ni une fonction coupée
- * (501) : la fonction est là, son serveur est momentanément injoignable (ADR 0042).
+ * An INTERNAL service of the platform (the MLflow server behind the model registry, for instance)
+ * does not answer: {@code RefusalStatus} turns it into <strong>503</strong>, with the explicit error code
+ * ({@code SERVICE_UNAVAILABLE}). It is neither a caller error (400) nor a turned-off feature
+ * (501): the feature is there, its server is temporarily unreachable (ADR 0042).
  */
 public class ServiceUnavailableException extends InternalException {
 
     public static final String CODE = "SERVICE_UNAVAILABLE";
 
-    /** Secondes à attendre, rendues en {@code Retry-After} par {@code RefusalStatus} ; {@code null} : pas d'en-tête. */
+    /** Seconds to wait, returned as {@code Retry-After} by {@code RefusalStatus}; {@code null}: no header. */
     private final Integer retryAfterSeconds;
 
     public ServiceUnavailableException(String service) {
@@ -28,8 +28,8 @@ public class ServiceUnavailableException extends InternalException {
     }
 
     /**
-     * Une erreur NOMMÉE et passagère (2026-10-30 : {@code DATAWAREHOUSE_STARTING}, un moteur SQL dédié qui démarre) :
-     * 503 avec son propre code et {@code Retry-After}.
+     * An EXPLICIT and temporary error (2026-10-30: {@code DATAWAREHOUSE_STARTING}, a dedicated SQL engine that is
+     * starting): 503 with its own code and {@code Retry-After}.
      */
     public ServiceUnavailableException(Error error, int retryAfterSeconds) {
         super(error);

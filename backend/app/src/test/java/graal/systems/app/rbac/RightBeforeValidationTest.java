@@ -31,21 +31,21 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pas d'ORACLE D'EXISTENCE par la validation (2026-10-05). Une utilisatrice du locataire SANS affectation (carole)
- * rejoue chaque écriture du contrat avec un corps VIDE et un corps INVALIDE (JSON bien formé, types faux). Mesuré :
- * 34 opérations lui rendent 400 avant tout contrôle de droit. Ce 400 ne révèle que la FORME du contrat, qui est
- * public ({@code merged.yaml}) — sauf s'il distingue une ressource qui existe d'une qui n'existe pas. La règle
- * gardée est donc celle-ci : sur une route qui désigne une ressource, le statut de carole est le même pour un
- * identifiant existant et pour un identifiant inexistant, à moins qu'elle puisse de toute façon LIRE la ressource
- * ({@code GET} 2xx : le 400 ne lui apprend rien de plus). Mesuré le 2026-10-05 : aucun oracle (les cinq routes où
- * le statut diffère — PATCH de règle de pare-feu, ticket, moyen de paiement, facture, POST de version de runtime —
- * désignent des ressources qu'elle lit déjà). Les écarts voulus sont dans {@code rbac/droit-avant-validation.tsv},
- * liste qui ne peut que baisser.
+ * No EXISTENCE ORACLE through validation (2026-10-05). A user of the tenant WITHOUT any assignment (carole)
+ * replays every write of the contract with an EMPTY body and an INVALID body (well-formed JSON, wrong types).
+ * Measured: 34 operations return 400 to her before any permission check. That 400 only reveals the SHAPE of the
+ * contract, which is public ({@code merged.yaml}) — unless it tells a resource that exists from one that does
+ * not. So the guarded rule is this: on a route that designates a resource, carole's status is the same for an
+ * existing id and for a nonexistent one, unless she can READ the resource anyway
+ * ({@code GET} 2xx: the 400 teaches her nothing more). Measured on 2026-10-05: no oracle (the five routes where
+ * the status differs — PATCH of firewall rule, ticket, payment method, invoice, POST of runtime version —
+ * designate resources she already reads). The intended gaps are in {@code rbac/permission-before-validation.tsv},
+ * a list that can only shrink.
  */
 class RightBeforeValidationTest extends FullContextTest {
 
-    static final String INVENTORY = "rbac/droit-avant-validation.tsv";
-    static final String INVALID = "{\"name\":[\"x\"],\"description\":{\"a\":1},\"type\":[1],\"options\":\"pas un objet\",\"labels\":7}";
+    static final String INVENTORY = "rbac/permission-before-validation.tsv";
+    static final String INVALID = "{\"name\":[\"x\"],\"description\":{\"a\":1},\"type\":[1],\"options\":\"not an object\",\"labels\":7}";
 
     @BeforeEach
     void seed() throws Exception {
@@ -59,7 +59,7 @@ class RightBeforeValidationTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("la validation ne distingue jamais, pour qui n'a pas le droit, une ressource existante d'une inexistante")
+    @DisplayName("validation never distinguishes, for whoever lacks the permission, an existing resource from a nonexistent one")
     void noValidationErrorBeforeTheRight() throws Exception {
         String carole = FullContext.userToken(FullContext.REALM_A, "sub-c");
         Map<String, String> observed = new LinkedHashMap<>();
@@ -68,10 +68,10 @@ class RightBeforeValidationTest extends FullContextTest {
             if (!op.hasBody() || op.contentType().startsWith("multipart/")) {
                 continue;
             }
-            for (String variant : new String[]{"vide", "invalide"}) {
+            for (String variant : new String[]{"empty", "invalid"}) {
                 String body = "PATCH".equals(op.method())
-                        ? ("vide".equals(variant) ? "[]" : "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":[1]}]")
-                        : ("vide".equals(variant) ? "{}" : INVALID);
+                        ? ("empty".equals(variant) ? "[]" : "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":[1]}]")
+                        : ("empty".equals(variant) ? "{}" : INVALID);
                 EntityExchangeResult<String> r = this.client.method(HttpMethod.valueOf(op.method())).uri(WritesRequireAPermissionTest.concrete(op.path()))
                         .header("X-Tenant", FullContext.TENANT_A).header("Authorization", "Bearer " + carole)
                         .accept(MediaType.parseMediaType(op.accept().replace("*/*", "application/json")))
@@ -80,16 +80,16 @@ class RightBeforeValidationTest extends FullContextTest {
                 int status = r.getStatus().value();
                 report.add(op.key() + "\t" + variant + "\t" + status);
                 if (status / 100 != 5 && op.path().contains("{")) {
-                    // même appel sur des identifiants INEXISTANTS : un statut différent est un oracle d'existence
-                    String unknown = op.path().replaceAll("\\{[^}]+}", "inexistant-" + java.util.UUID.randomUUID());
+                    // same call on NONEXISTENT ids: a different status is an existence oracle
+                    String unknown = op.path().replaceAll("\\{[^}]+}", "missing-" + java.util.UUID.randomUUID());
                     int other = this.client.method(HttpMethod.valueOf(op.method())).uri("/api/v1" + unknown)
                             .header("X-Tenant", FullContext.TENANT_A).header("Authorization", "Bearer " + carole)
                             .accept(MediaType.parseMediaType(op.accept().replace("*/*", "application/json")))
                             .contentType(MediaType.parseMediaType(op.contentType())).bodyValue(body)
                             .exchange().expectBody(String.class).returnResult().getStatus().value();
-                    report.add(op.key() + "\t" + variant + "-inexistant\t" + other);
+                    report.add(op.key() + "\t" + variant + "-missing\t" + other);
                     if (other != status && (status == 400 || other == 400)) {
-                        // la ressource est-elle de toute façon LISIBLE par carole ? alors le 400 ne révèle rien de plus
+                        // is the resource READABLE by carole anyway? then the 400 reveals nothing more
                         int read = this.client.get().uri(WritesRequireAPermissionTest.concrete(op.path()))
                                 .header("X-Tenant", FullContext.TENANT_A).header("Authorization", "Bearer " + carole)
                                 .accept(MediaType.parseMediaType(op.accept().replace("*/*", "application/json")))
@@ -102,7 +102,7 @@ class RightBeforeValidationTest extends FullContextTest {
                 }
             }
         }
-        Files.writeString(Path.of("target/droit-avant-validation.tsv"), String.join("\n", report) + "\n");
+        Files.writeString(Path.of("target/permission-before-validation.tsv"), String.join("\n", report) + "\n");
 
         Map<String, String> expected = new LinkedHashMap<>();
         try (InputStream in = getClass().getClassLoader().getResourceAsStream(INVENTORY)) {
@@ -122,11 +122,11 @@ class RightBeforeValidationTest extends FullContextTest {
         List<String> gone = new ArrayList<>();
         expected.forEach((k, v) -> {
             if (!v.equals(observed.get(k))) {
-                gone.add(k + " (attendu « " + v + " », observé « " + observed.getOrDefault(k, "jamais 400") + " »)");
+                gone.add(k + " (expected '" + v + "', observed '" + observed.getOrDefault(k, "never 400") + "')");
             }
         });
-        assertThat(report).as("appels").hasSizeGreaterThan(100);
-        assertThat(news).as("oracles d'existence par la validation, absents de " + INVENTORY).isEmpty();
-        assertThat(gone).as("lignes de " + INVENTORY + " qui ne se constatent plus : les retirer").isEmpty();
+        assertThat(report).as("calls").hasSizeGreaterThan(100);
+        assertThat(news).as("existence oracles through validation, absent from " + INVENTORY).isEmpty();
+        assertThat(gone).as("lines of " + INVENTORY + " that are no longer observed: remove them").isEmpty();
     }
 }

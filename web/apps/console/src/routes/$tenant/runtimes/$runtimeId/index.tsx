@@ -6,7 +6,7 @@ import { RuntimeDetailPage } from '@/features/admin/runtimes/runtime-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Détail d'un runtime (porting README #41). L'onglet actif vit dans l'URL (`?tab=`). */
+/** Detail of a runtime (porting README #41). The active tab lives in the URL (`?tab=`). */
 export const Route = createFileRoute('/$tenant/runtimes/$runtimeId/')({
   validateSearch: (search: Record<string, unknown>): { tab: RuntimeTab } => ({
     tab: RUNTIME_TABS.parse(search['tab']),

@@ -18,33 +18,33 @@ import reactor.core.publisher.Mono;
 import java.util.Optional;
 
 /**
- * Le chemin d'exécution d'un device en mode {@code agent} (ADR 0085) : un run n'y passe PAS par
- * l'ordonnanceur Kubernetes. Il devient une commande signée, rangée dans la boîte d'envoi
- * ({@code s_system.device_message}) puis publiée sur le broker ; le statut revient par les
- * événements du device.
+ * The execution path of a device in {@code agent} mode (ADR 0085): a run does NOT go through
+ * the Kubernetes scheduler there. It becomes a signed command, placed in the outbox
+ * ({@code s_system.device_message}) then published on the broker; the status comes back through the
+ * device events.
  */
 public interface EdgeRunDispatcherAdapter {
 
     /**
-     * Le refus nommé (400) d'un run qui ne peut pas partir vers ce device : mode agent coupé
-     * ({@code EDGE_DISABLED}), type de job hors des quatre ({@code DEVICE_JOB_TYPE_UNSUPPORTED}),
-     * identité, secret ou identifiants de registre ({@code DEVICE_IDENTITY_UNSUPPORTED}). Vide sinon.
+     * The explicit refusal (400) of a run that cannot go to this device: agent mode switched off
+     * ({@code EDGE_DISABLED}), job type outside the four ({@code DEVICE_JOB_TYPE_UNSUPPORTED}),
+     * identity, secret or registry credentials ({@code DEVICE_IDENTITY_UNSUPPORTED}). Empty otherwise.
      */
     Optional<RuntimeException> refusal(Device device, Job job);
 
     /**
-     * Construit la commande (spec, fichiers, échéance) et la range dans la boîte d'envoi, RETENUE ;
-     * rend le run au statut {@code pending}. Un refus (spec trop grosse, image interdite) sort ici,
-     * avant que le run ne soit écrit avec son statut.
+     * Builds the command (spec, files, deadline) and places it in the outbox, HELD;
+     * returns the run with status {@code pending}. A refusal (spec too large, forbidden image) comes out here,
+     * before the run is written with its status.
      */
     Mono<JobRun> dispatch(Tenant tenant, Device device, Job job, JobRun run);
 
     /**
-     * Le run est écrit avec son statut : sa commande peut partir (sans cet appel, elle part quand même
-     * à l'échéance de sa retenue). Écrire le statut APRÈS l'événement du device l'écraserait.
+     * The run is written with its status: its command can leave (without this call, it leaves anyway
+     * when its hold expires). Writing the status AFTER the device event would overwrite it.
      */
     Mono<Void> release(Tenant tenant, Device device, JobRun run);
 
-    /** {@code kill} d'un run de device agent : une commande {@code cancel}, ou l'état désiré sans ce service. */
+    /** {@code kill} of an agent device run: a {@code cancel} command, or the desired state without this service. */
     Mono<Void> cancel(Tenant tenant, Device device, Job job, JobRun run);
 }

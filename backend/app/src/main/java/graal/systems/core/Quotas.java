@@ -27,31 +27,32 @@ public interface Quotas {
     String ENROLLMENTS_MAX = "enrollments.max";
 
     String DATAWAREHOUSES_MAX = "datawarehouses.max";
-    /** ADR 0120 : les magasins gérés non SQL d'un locataire. */
+    /** ADR 0120: the managed non-SQL data stores of a tenant. */
     String DATASTORES_MAX = "datastores.max";
     String ENDPOINTS_MAX = "endpoints.max";
 
     String EXPERIMENTS_MAX = "experiments.max";
     String EXPERIMENTRUNS_MAX = "experimentruns.max";
 
-    // SEC-12 (2026-10-06) : les ressources des runs, contrôlées au lancement (QuotaEnforcerJobEnricher).
-    /** Runs en cours à la fois, par locataire (nombre). Défaut seedé : 100. */
+    // SEC-12 (2026-10-06): run resources, checked at launch (QuotaEnforcerJobEnricher).
+    /** Runs in progress at once, per tenant (count). Seeded default: 100. */
     String RUN_MAX_PARALLEL = "run.max.parallel";
-    /** CPU d'UN run (vCPU, somme de ses pods). Défaut seedé : 4. */
+    /** CPU of ONE run (vCPU, sum of its pods). Seeded default: 4. */
     String JOB_CPU_MAX = "job.cpu.max";
-    /** Mémoire d'UN run (Gio, somme de ses pods). Défaut seedé : 10. */
+    /** Memory of ONE run (GiB, sum of its pods). Seeded default: 10. */
     String JOB_MEMORY_MAX = "job.memory.max";
-    /** CPU de tous les runs en cours du locataire, le nouveau compris (vCPU). Défaut seedé : 4. */
+    /** CPU of all the tenant's runs in progress, the new one included (vCPU). Seeded default: 4. */
     String RUNS_CPU_MAX = "runs.cpu.max";
-    /** Mémoire de tous les runs en cours du locataire, le nouveau compris (Gio). Défaut seedé : 16. */
+    /** Memory of all the tenant's runs in progress, the new one included (GiB). Seeded default: 16. */
     String RUNS_MEMORY_MAX = "runs.memory.max";
 
-    // ADR 0105, lot H7 (2026-10-29) : plafonds du pont YARN par locataire, relus à chaque demande de conteneurs
-    // (YarnApplications) ; le réglage global graal.yarn.max-* reste la borne haute et tient lieu de ligne « default ».
-    /** Conteneurs YARN d'une demande de l'ApplicationMaster (nombre). Défaut : {@code graal.yarn.max-containers}. */
+    // ADR 0105, lot H7 (2026-10-29): per-tenant ceilings of the YARN bridge, re-read on each container request
+    // (YarnApplications); the global setting graal.yarn.max-* remains the upper bound and stands for a "default"
+    // row.
+    /** YARN containers in one request of the ApplicationMaster (count). Default: {@code graal.yarn.max-containers}. */
     String YARN_CONTAINERS_MAX = "yarn.containers.max";
-    /** Mémoire d'UN conteneur YARN (Mio). Défaut : {@code graal.yarn.max-container-memory-mb}. */
+    /** Memory of ONE YARN container (MiB). Default: {@code graal.yarn.max-container-memory-mb}. */
     String YARN_CONTAINER_MEMORY_MAX = "yarn.container.memory-mb.max";
-    /** vCPU d'UN conteneur YARN. Défaut : {@code graal.yarn.max-container-vcores}. */
+    /** vCPU of ONE YARN container. Default: {@code graal.yarn.max-container-vcores}. */
     String YARN_CONTAINER_VCORES_MAX = "yarn.container.vcores.max";
 }

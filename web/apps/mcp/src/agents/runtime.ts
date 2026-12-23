@@ -14,32 +14,32 @@ import {
 } from './llm.ts';
 
 /**
- * Le runtime des agents intégrés (ADR 0080 §6, F8.7).
+ * The runtime of the built-in agents (ADR 0080 §6, F8.7).
  *
- * Une boucle classique d'agent à outils : le modèle (la passerelle graal, `llm.ts`) reçoit le rôle,
- * la demande et la liste blanche d'outils sous forme de fonctions OpenAI (dérivées des schémas zod
- * des outils) ; quand il demande un outil, le runtime l'exécute **en processus**, par les MÊMES
- * handlers que la session MCP (`invokeTool` : mêmes erreurs nommées, même filet `redactSecrets`), le
- * MÊME client REST et donc la MÊME identité (celle de la session, ou du jeton de l'agent) ; graal-api
- * applique la politique de cet agent à chaque appel, celui du modèle compris.
+ * A classic tool-agent loop: the model (the graal gateway, `llm.ts`) receives the role, the
+ * request and the tool allowlist as OpenAI functions (derived from the tools' zod schemas);
+ * when it asks for a tool, the runtime executes it **in process**, through the SAME handlers
+ * as the MCP session (`invokeTool`: same explicit errors, same `redactSecrets` safety net), the
+ * SAME REST client and therefore the SAME identity (the session's, or the agent token's); graal-api
+ * applies that agent's policy to every call, the model's included.
  *
- * Garde-fous propres au runtime :
- * - **liste blanche** : un outil hors de la liste de l'agent n'est pas exécuté (`tool_not_allowed`
- *   rendu au modèle) ;
- * - **projet** : `project_id` n'est pas proposé au modèle ; le runtime le pose, et refuse un autre
- *   projet ;
- * - **plafonds** : `max_steps` appels du modèle (défaut 8, au plus 12) et un budget de jetons cumulé
- *   (`max_total_tokens`, défaut 40 000) — la passerelle a en plus le budget du projet ;
- * - **validation humaine** : un outil qui rend `pending_approval` ARRÊTE la boucle ; le résultat le
- *   remonte tel quel (rien n'a été exécuté).
+ * Guardrails specific to the runtime:
+ * - **allowlist**: a tool outside the agent's list is not executed (`tool_not_allowed` returned
+ *   to the model);
+ * - **project**: `project_id` is not offered to the model; the runtime sets it, and refuses another
+ *   project;
+ * - **caps**: `max_steps` model calls (default 8, at most 12) and a cumulative token budget
+ *   (`max_total_tokens`, default 40,000) — the gateway also has the project budget;
+ * - **human approval**: a tool that returns `pending_approval` STOPS the loop; the result passes
+ *   it up as is (nothing has been executed).
  */
 
 export const DEFAULT_MAX_STEPS = 8;
 export const MAX_STEPS_CEILING = 12;
 export const DEFAULT_MAX_TOTAL_TOKENS = 40_000;
-/** Longueur maximale d'un résultat d'outil rendu au modèle (caractères). */
+/** Maximum length of a tool result returned to the model (characters). */
 export const MAX_TOOL_RESULT_CHARS = 12_000;
-/** Plafond de la réponse du modèle à chaque étape. */
+/** Cap on the model's response at each step. */
 const STEP_MAX_TOKENS = 1024;
 
 export type AgentStatus = 'completed' | 'max_steps' | 'token_limit' | 'pending_approval' | 'llm_error';
@@ -61,9 +61,9 @@ export type AgentRunResult = {
   steps: number;
   max_steps: number;
   usage: Usage;
-  /** Texte final du modèle (vide s'il n'a pas conclu). */
+  /** Final text of the model (empty if it did not conclude). */
   answer: string;
-  /** La sortie structurée de l'agent (JSON du modèle, complété par le runtime), ou `null`. */
+  /** The agent's structured output (the model's JSON, completed by the runtime), or `null`. */
   result: Record<string, unknown> | null;
   tool_calls: ToolCallTrace[];
   refused_tools: string[];
@@ -75,21 +75,21 @@ export type AgentRunOptions = {
   agent: AgentName;
   projectId: string;
   input: string;
-  /** Le catalogue d'outils où puiser la liste blanche (`TOOLS` de `src/tools/index.ts`). */
+  /** The tool catalog from which to draw the allowlist (`TOOLS` of `src/tools/index.ts`). */
   tools: readonly ToolDefinition[];
   maxSteps?: number | undefined;
   maxTotalTokens?: number | undefined;
   model?: string | undefined;
-  /** Défaut : la passerelle, sauf `GRAAL_AGENT_LLM_URL` (banc d'essai local). */
+  /** Default: the gateway, unless `GRAAL_AGENT_LLM_URL` (local test bench). */
   llm?: LlmTransport | undefined;
   env?: NodeJS.ProcessEnv | undefined;
 };
 
-/** Le schéma d'entrée d'un outil en fonction OpenAI, `project_id` retiré (le runtime le pose). */
+/** A tool's input schema as an OpenAI function, `project_id` removed (the runtime sets it). */
 export function functionOf(tool: ToolDefinition): FunctionTool {
   const shape = { ...tool.inputShape } as Record<string, z.ZodType>;
   delete shape['project_id'];
-  // `approval_id` ne concerne que les écritures, absentes des listes blanches : retiré par sûreté.
+  // `approval_id` only concerns writes, absent from the allowlists: removed for safety.
   delete shape['approval_id'];
   const schema = z.toJSONSchema(z.object(shape), { io: 'input', unrepresentable: 'any' }) as Record<
     string,
@@ -102,7 +102,7 @@ export function functionOf(tool: ToolDefinition): FunctionTool {
   };
 }
 
-/** Le premier objet JSON d'un texte (le modèle l'entoure parfois de prose ou d'une clôture de code). */
+/** The first JSON object of a text (the model sometimes surrounds it with prose or a code fence). */
 export function extractJson(text: string): Record<string, unknown> | null {
   const start = text.indexOf('{');
   if (start < 0) return null;
@@ -112,7 +112,7 @@ export function extractJson(text: string): Record<string, unknown> | null {
       if (value && typeof value === 'object' && !Array.isArray(value))
         return value as Record<string, unknown>;
     } catch {
-      /* essayer une fin plus courte */
+      /* try a shorter ending */
     }
   }
   return null;
@@ -141,8 +141,8 @@ function bounded(payload: unknown): string {
 }
 
 /**
- * Le DAG que l'agent data engineer rend est celui que le MOTEUR a vu, pas celui que le modèle
- * recopie : le dernier `generate_pipeline` valide, ou le dernier DAG accepté par `verify_dag`.
+ * The DAG returned by the data engineer agent is the one the ENGINE saw, not the one the model
+ * copies out: the last valid `generate_pipeline`, or the last DAG accepted by `verify_dag`.
  */
 type Verified = { dag: unknown; status: string; source: string } | null;
 
@@ -200,7 +200,7 @@ function finalize(
   };
 }
 
-/** Lance un agent intégré jusqu'à sa réponse finale, ou jusqu'à un plafond. */
+/** Runs a built-in agent until its final answer, or until a cap. */
 export async function runAgent(context: ToolContext, options: AgentRunOptions): Promise<AgentRunResult> {
   const definition = AGENTS[options.agent];
   assertProjectAllowed(context.tenant, options.projectId);
@@ -213,7 +213,7 @@ export async function runAgent(context: ToolContext, options: AgentRunOptions): 
   const allowed = new Map<string, ToolDefinition>();
   for (const name of definition.tools) {
     const tool = options.tools.find((item) => item.name === name);
-    // Une liste blanche ne contient que des lectures : un outil d'écriture n'y entre jamais.
+    // An allowlist contains only reads: a write tool never gets into it.
     if (tool && tool.readOnly && tool.name !== 'run_agent') allowed.set(name, tool);
   }
   const functions = [...allowed.values()].map(functionOf);

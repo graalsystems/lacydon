@@ -7,23 +7,23 @@ import { applyPatch, page } from './db';
 import { NOW } from '@/features/design-lab/fixtures';
 
 /**
- * Magasins GÉRÉS non SQL (ADR 0120) : `/datastores` (liste, création, détail, PATCH = mise à l'échelle,
- * suppression avec ou sans volumes, start/stop, journal, contenu) et la politique des moteurs
- * (`/datastore-engines`, défaut et surcharge par locataire), avec les règles du backend
- * (`DataStoreManager`, `DataStorePolicies`, `DataStoreEngines`, `DataStorePolicyManager`) :
+ * MANAGED non-SQL stores (ADR 0120): `/datastores` (list, creation, detail, PATCH = scaling,
+ * deletion with or without volumes, start/stop, log, contents) and the engine policy
+ * (`/datastore-engines`, default and per-tenant override), with the backend's rules
+ * (`DataStoreManager`, `DataStorePolicies`, `DataStoreEngines`, `DataStorePolicyManager`):
  *
- *   - Qdrant, OpenSearch et Neo4j sont servis par l'installation simulée ; Milvus répond « engine not implemented
- *     yet » (comme un moteur sans bean) : création 501 `datastore.milvus`. `sessionStorage['graal.mock.datastores']
- *     = 'off'` coupe tous les moteurs (501) ; `= 'neo4j-enterprise'` pose pour `graal-admin` une licence Enterprise
- *     attestée.
- *   - Réplication bornée par la politique effective ET la capacité du moteur (400 `DATASTORE_INVALID` nommant le
- *     champ) ; une descente d'échelle répond 501 `datastore.scale-down` (le drapeau du backend est éteint).
- *   - Placement : infrastructure Kubernetes fiable, privée, à namespace propre (400
- *     `INFRASTRUCTURE_WORKLOAD_UNSUPPORTED`, même règle que les entrepôts gérés).
- *   - Politique : administrateur de la plateforme seul (`graal.mock.tenants = 'forbidden'` → 403).
+ *   - Qdrant, OpenSearch and Neo4j are served by the simulated installation; Milvus answers "engine not
+ *     implemented yet" (like an engine without a bean): creation 501 `datastore.milvus`.
+ *     `sessionStorage['graal.mock.datastores'] = 'off'` disables all engines (501); `= 'neo4j-enterprise'` sets
+ *     an attested Enterprise license for `graal-admin`.
+ *   - Replication bounded by the effective policy AND the engine capability (400 `DATASTORE_INVALID` naming the
+ *     field); a scale-down answers 501 `datastore.scale-down` (the backend flag is off).
+ *   - Placement: trusted, private Kubernetes infrastructure with its own namespace (400
+ *     `INFRASTRUCTURE_WORKLOAD_UNSUPPORTED`, same rule as managed warehouses).
+ *   - Policy: platform administrator only (`graal.mock.tenants = 'forbidden'` → 403).
  *
- * Toutes ces opérations déclarent `application/json` (pas de média `vnd`). Validé contre le contrat par
- * `handlers.contract.magasins.ts`.
+ * All these operations declare `application/json` (no `vnd` media type). Validated against the contract by
+ * `handlers.contract.data-stores.ts`.
  */
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const ERROR_HEADERS = { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' };
@@ -36,7 +36,7 @@ const disabled = (feature: string) =>
     {
       code: 'feature_disabled',
       message: `feature_disabled: ${feature}`,
-      reason: 'Fonction désactivée sur cette installation.',
+      reason: 'Feature disabled on this installation.',
     },
     { status: 501, headers: ERROR_HEADERS },
   );
@@ -63,7 +63,7 @@ type Capability = {
   scale_down: boolean;
 };
 
-/** `DataStoreEngines.capability(engine, edition)` du backend. */
+/** The backend's `DataStoreEngines.capability(engine, edition)`. */
 function capability(engine: Engine, edition?: string): Capability {
   const editions = engine === 'neo4j' ? ['community', 'enterprise'] : [];
   switch (engine) {
@@ -86,7 +86,7 @@ function capability(engine: Engine, edition?: string): Capability {
         scale_down: false,
       };
     case 'ecphoria':
-      // Raft : 2 refusé (pas de quorum), pas de copies à choisir, pas de descente (EcphoriaEngine).
+      // Raft: 2 refused (no quorum), no copies to choose, no scale-down (EcphoriaEngine).
       return {
         max_replicas: 5,
         forbidden_replicas: [2],
@@ -140,7 +140,7 @@ type Policy = {
   updated: string;
 };
 
-/** `DataStoreEngines.defaultPolicy` : Qdrant et OpenSearch 1..5 (copies ≤ 3), Neo4j Community 1..1, Milvus 1..1. */
+/** `DataStoreEngines.defaultPolicy`: Qdrant and OpenSearch 1..5 (copies ≤ 3), Neo4j Community 1..1, Milvus 1..1. */
 function defaultPolicy(engine: Engine): Policy {
   const wide = engine === 'qdrant' || engine === 'opensearch' || engine === 'ecphoria';
   return {
@@ -186,7 +186,7 @@ export type MockDataStore = {
   connection_id?: string;
   created: string;
   updated: string;
-  /** Mock seulement : instant du dernier démarrage (l'état passe `starting` → `running` après 6 s). */
+  /** Mock only: instant of the last start (the state goes `starting` → `running` after 6 s). */
   startedAt?: number;
 };
 
@@ -208,11 +208,11 @@ const PORTS: Record<Engine, { name: string; protocol: string; port: number }[]> 
     { name: 'bolt', protocol: 'bolt+s', port: 7687 },
   ],
   milvus: [{ name: 'rest', protocol: 'https', port: 19530 }],
-  // Le REST d'Ecphoria ne sert pas le TLS : http dans le cluster, la NetworkPolicy du magasin est la frontière.
+  // Ecphoria's REST does not serve TLS: http inside the cluster, the store's NetworkPolicy is the boundary.
   ecphoria: [{ name: 'rest', protocol: 'http', port: 8432 }],
 };
 
-/** Un certificat factice, PUBLIC par nature (le vrai est auto-signé par graal) : aucune clé privée ici. */
+/** A fake certificate, PUBLIC by nature (the real one is self-signed by graal): no private key here. */
 const FAKE_CERTIFICATE = [
   '-----BEGIN CERTIFICATE-----',
   'MIIBszCCAVmgAwIBAgIUZ3JhYWwtbWFnYXNpbi1tb2NrMAoGCCqGSM49BAMCMCgx',
@@ -231,15 +231,15 @@ const endpointsOf = (engine: Engine, host: string): Endpoint[] =>
 
 function seedStores(): MockDataStore[] {
   const at = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
-  const qdrantHost = 'ds-6c1e0b5f7a2d.graal-entrepots.svc';
-  const neo4jHost = 'ds-0a7d3e9b1c5f.graal-entrepots.svc';
+  const qdrantHost = 'ds-6c1e0b5f7a2d.graal-warehouses.svc';
+  const neo4jHost = 'ds-0a7d3e9b1c5f.graal-warehouses.svc';
   return [
     {
       id: 'ds_qdrant_docs',
       name: 'embeddings-docs',
-      description: 'Vecteurs des notices techniques, pour l’assistant documentaire.',
+      description: 'Vectors of the technical manuals, for the documentation assistant.',
       project_id: 'prj_meteo',
-      infrastructure_id: 'inf_entrepots_prives',
+      infrastructure_id: 'inf_private_warehouses',
       engine: 'qdrant',
       family: 'vector',
       instance_type: 'Standard_General_D4_v1',
@@ -248,7 +248,7 @@ function seedStores(): MockDataStore[] {
       replication: { replicas: 3, copies: 2 },
       options: { engine: 'qdrant', replication_factor: 2 },
       owner: 'usr_claire',
-      labels: { 'graal.systems/project': 'prj_meteo', domaine: 'meteo' },
+      labels: { 'graal.systems/project': 'prj_meteo', domain: 'meteo' },
       version: VERSIONS.qdrant,
       status: 'running',
       endpoints: endpointsOf('qdrant', qdrantHost),
@@ -259,10 +259,10 @@ function seedStores(): MockDataStore[] {
     },
     {
       id: 'ds_neo4j_reseau',
-      name: 'graphe-reseau',
-      description: 'Topologie du réseau et dépendances entre postes sources.',
+      name: 'graph-reseau',
+      description: 'Grid topology and dependencies between substations.',
       project_id: 'prj_meteo',
-      infrastructure_id: 'inf_entrepots_prives',
+      infrastructure_id: 'inf_private_warehouses',
       engine: 'neo4j',
       family: 'graph',
       instance_type: 'Standard_Development_D2_v1',
@@ -282,10 +282,10 @@ function seedStores(): MockDataStore[] {
     },
     {
       id: 'ds_ecphoria_corpus',
-      name: 'memoire-corpus',
-      description: 'Mémoire documentaire du corpus : recherche hybride pour les agents.',
+      name: 'corpus-memory',
+      description: 'Document memory of the corpus: hybrid search for agents.',
       project_id: 'prj_meteo',
-      infrastructure_id: 'inf_entrepots_prives',
+      infrastructure_id: 'inf_private_warehouses',
       engine: 'ecphoria',
       family: 'search',
       instance_type: 'Standard_Development_D2_v1',
@@ -301,7 +301,7 @@ function seedStores(): MockDataStore[] {
           url: 'http://ollama.ia.svc:11434',
         },
         lexical_profile: 'multilingual',
-        // Empreinte d'une clé factice (mock) : jamais un secret.
+        // Fingerprint of a fake key (mock): never a secret.
         client_keys: [{ name: 'assistant-docs', role: 'reader', sha256: 'ab'.repeat(32) }],
         external_clients: [{ namespace: 'assistant', pod_labels: { app: 'assistant-docs' } }],
       },
@@ -309,7 +309,7 @@ function seedStores(): MockDataStore[] {
       labels: { 'graal.systems/project': 'prj_meteo' },
       version: VERSIONS.ecphoria,
       status: 'running',
-      endpoints: endpointsOf('ecphoria', 'ds-3d9a41c7e0b2.graal-entrepots.svc'),
+      endpoints: endpointsOf('ecphoria', 'ds-3d9a41c7e0b2.graal-warehouses.svc'),
       tls_certificate: FAKE_CERTIFICATE,
       connection_id: '5b8c1d2e-3f4a-4b6c-9d0e-1f2a3b4c5d6e',
       created: at(3),
@@ -338,12 +338,12 @@ export function resetDatastoreDb(): void {
   state = fresh();
 }
 
-/** Tests de contrat : l'appelant n'est PAS administrateur de la plateforme (remis à zéro par `resetDatastoreDb`). */
+/** Contract tests: the caller is NOT a platform administrator (reset by `resetDatastoreDb`). */
 export function denyPlatformAdmin(): void {
   state.denied = true;
 }
 
-/** Tests de contrat : une surcharge du locataire déjà posée (pour la retirer). */
+/** Contract tests: a tenant override already set (to remove it). */
 export function seedTenantPolicy(tenant: string, engine: Engine): void {
   state.policies = [...state.policies, { ...defaultPolicy(engine), tenant_id: tenant, max_replicas: 3 }];
 }
@@ -354,15 +354,17 @@ const platformAdmin = () =>
   !state.denied &&
   (typeof sessionStorage === 'undefined' || sessionStorage.getItem('graal.mock.tenants') !== 'forbidden');
 
-/** Tests de contrat : l'opérateur a épinglé l'image d'Ecphoria (`graal.datastore.ecphoria.image`). */
+/** Contract tests: the operator has pinned the Ecphoria image (`graal.datastore.ecphoria.image`). */
 export function pinEcphoriaImage(): void {
   state.ecphoriaPinned = true;
 }
 
 /**
- * Ce que sert l'installation simulée : Milvus n'a pas de moteur, `off` coupe tout. Ecphoria n'a AUCUNE image par
- * défaut (jamais de condensat inventé) : il reste indisponible — motif `graal.datastore.ecphoria.image is empty`,
- * création 501 — tant que l'opérateur ne l'a pas épinglée (`sessionStorage['graal.mock.datastores'] = 'ecphoria'`).
+ * What the simulated installation serves: Milvus has no engine, `off` disables everything. Ecphoria has NO
+ * default image (never a made-up digest): it stays unavailable — reason
+ * `graal.datastore.ecphoria.image is empty`,
+ * creation 501 — as long as the operator has not pinned it (`sessionStorage['graal.mock.datastores'] =
+ * 'ecphoria'`).
  */
 function unavailable(engine: Engine): string | undefined {
   if (scenario() === 'off') return 'graal.datastore.' + engine + '.image is empty';
@@ -371,7 +373,7 @@ function unavailable(engine: Engine): string | undefined {
   return engine === 'milvus' ? 'engine not implemented yet' : undefined;
 }
 
-/** La ligne du locataire, sinon le défaut (`DataStorePolicies.effective`). */
+/** The tenant's row, otherwise the default (`DataStorePolicies.effective`). */
 function effective(engine: Engine, tenant: string | null): Policy & { scope: 'default' | 'tenant' } {
   const own = state.policies.find((policy) => policy.engine === engine && policy.tenant_id === tenant);
   if (own) return { ...own, scope: 'tenant' };
@@ -407,7 +409,7 @@ function engineView(engine: Engine, tenant: string | null) {
   return view;
 }
 
-/** `DataStorePolicies.validatePolicy` : la politique écrite, ou le motif du refus. */
+/** `DataStorePolicies.validatePolicy`: the written policy, or the reason for refusal. */
 function validatePolicy(engine: Engine, body: Record<string, unknown>, tenant?: string): Policy | string {
   const defaults = defaultPolicy(engine);
   const cap = capability(engine);
@@ -460,7 +462,7 @@ const view = (store: MockDataStore) => {
 const find = (id: string) => state.stores.find((store) => store.id === id);
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-/** `DataStorePolicies.validateRequest` : la réplication, ou le motif du refus. */
+/** `DataStorePolicies.validateRequest`: the replication, or the reason for refusal. */
 function validateReplication(
   engine: Engine,
   policy: Policy,
@@ -483,7 +485,7 @@ function validateReplication(
   return undefined;
 }
 
-/** Le nom, la description ou les étiquettes changent-ils ? (le reste d'un PATCH Ecphoria identique est sans effet) */
+/** Do the name, description or labels change? (the rest of an identical Ecphoria PATCH has no effect) */
 const changedDefinition = (before: MockDataStore, after: MockDataStore) =>
   JSON.stringify([before.name, before.description, before.labels, before.project_id]) !==
   JSON.stringify([after.name, after.description, after.labels, after.project_id]);
@@ -497,7 +499,10 @@ const KEY_ROLES = ['reader', 'writer', 'service', 'admin'];
 
 type EcphoriaOptions = NonNullable<MockDataStore['options']> & { engine: 'ecphoria' };
 
-/** `EcphoriaDataStoreOptions.validate()` : les options normalisées, ou le motif du refus (400 `DATASTORE_INVALID`). */
+/**
+ * `EcphoriaDataStoreOptions.validate()`: the normalized options, or the reason for refusal (400
+ * `DATASTORE_INVALID`).
+ */
 function validateEcphoria(options: Record<string, unknown>): EcphoriaOptions | string {
   const lexical = text(options['lexical_profile']) || 'default';
   if (!['default', 'multilingual'].includes(lexical))
@@ -627,7 +632,7 @@ const INSPECTIONS: Record<Engine, { name: string; kind: string; properties: Reco
 
 export function datastoreHandlers() {
   return [
-    // ── Politique des moteurs (décision D4) ─────────────────────────────────
+    // ── Engine policy (decision D4) ─────────────────────────────────────────
     http.get(route('/datastore-engines'), ({ request }) =>
       HttpResponse.json(
         ENGINES.map((engine) => engineView(engine, request.headers.get('X-Tenant'))),
@@ -660,7 +665,7 @@ export function datastoreHandlers() {
       const engine = String(params['engine']);
       const tenant = String(params['tenantId']);
       if (!isEngine(engine)) return invalid(`engine must be one of ${ENGINES.join(', ')}`);
-      if (tenant === 'inconnu') return problem(404, 'TENANT_NOT_FOUND', `Tenant ${tenant} not found`);
+      if (tenant === 'unknown') return problem(404, 'TENANT_NOT_FOUND', `Tenant ${tenant} not found`);
       const body = (await request.json()) as Record<string, unknown>;
       const policy = validatePolicy(engine, body, tenant);
       if (typeof policy === 'string') return invalid(policy);
@@ -684,7 +689,7 @@ export function datastoreHandlers() {
       if (!platformAdmin()) return problem(403, 'UNAUTHORIZED', 'platform administrator only');
       const engine = String(params['engine']);
       const tenant = String(params['tenantId']);
-      if (tenant === 'inconnu') return problem(404, 'TENANT_NOT_FOUND', `Tenant ${tenant} not found`);
+      if (tenant === 'unknown') return problem(404, 'TENANT_NOT_FOUND', `Tenant ${tenant} not found`);
       const before = state.policies.length;
       state.policies = state.policies.filter(
         (item) => !(item.engine === engine && item.tenant_id === tenant),
@@ -694,7 +699,7 @@ export function datastoreHandlers() {
         : problem(404, 'DATASTORE_ENGINE_POLICY_NOT_FOUND', `No policy of ${engine} for tenant ${tenant}`);
     }),
 
-    // ── Magasins ────────────────────────────────────────────────────────────
+    // ── Stores ────────────────────────────────────────────────────────────
     http.get(route('/datastores'), ({ request }) => {
       const url = new URL(request.url);
       const number = Number(url.searchParams.get('page') ?? 0);
@@ -755,7 +760,7 @@ export function datastoreHandlers() {
         return invalid(`storage_size must be a Kubernetes quantity such as 10Gi, got ${storageSize}`);
       state.sequence += 1;
       const id = `ds_${engine}_${state.sequence.toString().padStart(3, '0')}`;
-      const host = `ds-${id.replace(/_/gu, '-')}.${infrastructure.target?.namespace ?? 'graal-entrepots'}.svc`;
+      const host = `ds-${id.replace(/_/gu, '-')}.${infrastructure.target?.namespace ?? 'graal-warehouses'}.svc`;
       const project = text(body['project_id']) || undefined;
       const now = new Date().toISOString();
       const store: MockDataStore = {
@@ -846,7 +851,7 @@ export function datastoreHandlers() {
       Object.assign(store, next, {
         replication: { replicas, copies },
         ...(store.engine === 'qdrant' ? { options: { ...next.options, replication_factor: copies } } : {}),
-        // Ecphoria : un PATCH identique ne touche à rien (ni Secret, ni NetworkPolicy, ni redémarrage).
+        // Ecphoria: an identical PATCH touches nothing (no Secret, no NetworkPolicy, no restart).
         ...(store.engine === 'ecphoria' && !accessChanged && !scaled && !changedDefinition(store, next)
           ? {}
           : { updated: new Date().toISOString() }),

@@ -21,70 +21,69 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * La construction d'une image de runtime PAR LE LOCATAIRE (ADR 0097, 2026-10-27 ; dette 53 rouverte) : ce que
- * le domaine et l'ordonnanceur partagent, sans Spring.
+ * The build of a runtime image BY THE TENANT (ADR 0097, 2026-10-27; debt 53 reopened): what
+ * the domain and the scheduler share, without Spring.
  *
- * <h2>La méthode</h2>
- * <p>Pas de Dockerfile. Une image de BASE de la plateforme (un nom logique de la table des runtimes, p. ex.
- * {@code python}) plus UNE couche de dépendances : un init-container non-root, dans l'image de base elle-même,
- * installe les paquets pip déclarés par la version ({@code nom==version}, roues seulement) dans le site
- * utilisateur de l'image ; le conteneur de la plateforme en fait une archive tar et l'ajoute à la base par
- * {@code crane append} (go-containerregistry), sans démon, sans root, sans privilège — PSA {@code restricted}.
- * L'image est poussée vers le dépôt du locataire ({@value #KEY_REPOSITORY}) et épinglée par digest dans la
- * version.</p>
+ * <h2>The method</h2>
+ * <p>No Dockerfile. A platform BASE image (a logical name from the runtimes table, e.g. {@code python}) plus
+ * ONE dependency layer: a non-root init container, in the base image itself, installs the pip packages
+ * declared by the version ({@code name==version}, wheels only) in the image's user site; the platform's
+ * container turns it into a tar archive and appends it to the base with {@code crane append}
+ * (go-containerregistry), with no daemon, no root, no privilege — PSA {@code restricted}. The image is
+ * pushed to the tenant's repository ({@value #KEY_REPOSITORY}) and pinned by digest in the version.</p>
  *
- * <h2>Ce que le locataire ne choisit pas</h2>
+ * <h2>What the tenant does not choose</h2>
  * <ul>
- *   <li>la base : une clé de {@code graal.runtime.build.bases}, jamais une référence d'image ;</li>
- *   <li>le dépôt de destination et son identifiant : métadonnées du locataire que seul l'administrateur de la
- *       plateforme écrit ({@value #KEY_REPOSITORY}, {@value #KEY_SECRET}) ;</li>
- *   <li>l'index des paquets : celui de la plateforme ({@code graal.runtime.build.pip-index-url}, par exemple
- *       un cache Artifact Keeper) ;</li>
- *   <li>la commande : pas de script, pas d'{@code apt}, pas de construction depuis les sources
- *       ({@code --only-binary=:all:} : aucun {@code setup.py} n'est exécuté).</li>
+ *   <li>the base: a key of {@code graal.runtime.build.bases}, never an image reference;</li>
+ *   <li>the destination repository and its credential: tenant metadata that only the platform
+ *       administrator writes ({@value #KEY_REPOSITORY}, {@value #KEY_SECRET});</li>
+ *   <li>the package index: the platform's ({@code graal.runtime.build.pip-index-url}, for example
+ *       an Artifact Keeper cache);</li>
+ *   <li>the command: no script, no {@code apt}, no build from source
+ *       ({@code --only-binary=:all:}: no {@code setup.py} is executed).</li>
  * </ul>
  */
 public final class RuntimeBuilds {
 
-    /** Le dépôt où la plateforme pousse les images construites du locataire, p. ex. {@code registry.example.com/graal-builds/acme}. */
+    /** The repository where the platform pushes the tenant's built images, e.g. {@code registry.example.com/graal-builds/acme}. */
     public static final String KEY_REPOSITORY = "runtime-build-repository";
-    /** L'id du secret du locataire (scellé, ADR 0015) qui porte {@code {"server","username","password"}} du robot de poussée. */
+    /** The id of the tenant secret (sealed, ADR 0015) that carries {@code {"server","username","password"}} of the push robot. */
     public static final String KEY_SECRET = "runtime-build-secret-id";
 
-    /** Les métadonnées du run de construction : la spécification calculée par le domaine, lue par l'ordonnanceur. */
+    /** The metadata of the build run: the specification computed by the domain, read by the scheduler. */
     public static final String RUN_METADATA = "runtime_build";
-    /** Les résultats publiés par le conteneur de poussée (ligne {@code GRAAL_RUN_RESULTS}). */
+    /** The results published by the push container ({@code GRAAL_RUN_RESULTS} line). */
     public static final String RESULT_IMAGE = "image";
     public static final String RESULT_DIGEST = "digest";
     public static final String RESULT_BASE_DIGEST = "base_digest";
 
-    /** Le gestionnaire de paquets de la v1 ; conda et R : ADR 0097, « ce qui reste ». */
+    /** The package manager of v1; conda and R: ADR 0097, "what remains". */
     public static final String MANAGER_PIP = "pip";
 
     public static final int MAX_DEPENDENCIES = 200;
 
-    /** Nom de distribution PEP 508 (avec extras facultatifs), sans opérateur ni URL ni option. */
+    /** PEP 508 distribution name (with optional extras), with no operator, URL or option. */
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?(?:\\[[A-Za-z0-9._,-]{1,100}\\])?");
-    /** Version EXACTE PEP 440 (caractères permis seulement) : l'épinglage est obligatoire, pas d'intervalle. */
+    /** EXACT PEP 440 version (allowed characters only): pinning is mandatory, no ranges. */
     private static final Pattern VERSION = Pattern.compile("[0-9][0-9A-Za-z.+!_-]{0,62}");
-    /** Préfixe de dépôt : {@code hôte[:port]/chemin}, minuscules (grammaire des références OCI). */
+    /** Repository prefix: {@code host[:port]/path}, lowercase (grammar of OCI references). */
     private static final Pattern REPOSITORY = Pattern.compile("[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]+([._-][a-z0-9]+)*)+");
 
     private RuntimeBuilds() {
     }
 
     /**
-     * Marque, dans le contexte Reactor, un lancement fait PAR {@code RuntimeManager} : seul ce chemin crée le
-     * job de construction et lance ses runs. Un {@code POST /jobs} de type {@code runtime}, ou un
-     * {@code POST /jobs/{id}/runs} sur le job de construction, n'a pas ce marqueur (aucun client HTTP ne
-     * peut le poser) et reçoit 400 {@code JOB_INVALID}.
+     * Marks, in the Reactor context, a launch made BY {@code RuntimeManager}: only this path creates the
+     * build job and launches its runs. A {@code POST /jobs} of type {@code runtime}, or a
+     * {@code POST /jobs/{id}/runs} on the build job, does not have this marker (no HTTP client can
+     * set it) and gets 400 {@code JOB_INVALID}.
      */
     public record InternalLaunch() {
     }
 
     public static final String NOT_A_PUBLIC_JOB = "a runtime build job is created by POST /runtimes and run by PATCH /runtimes/{runtime_id}/builds";
 
-    /** Le dépôt de destination déclaré pour ce locataire, sans barre finale ; vide s'il n'en a pas. */
+    /** The destination repository declared for this tenant, without trailing slash; empty if it has none. */
     public static Optional<String> repository(Tenant tenant) {
         Object value = metadata(tenant).get(KEY_REPOSITORY);
         if (value == null || value.toString().isBlank()) {
@@ -97,7 +96,7 @@ public final class RuntimeBuilds {
         return Optional.of(repository);
     }
 
-    /** L'id du secret de poussée du locataire, vide s'il n'en a pas. */
+    /** The id of the tenant's push secret, empty if it has none. */
     public static Optional<String> secretId(Tenant tenant) {
         Object value = metadata(tenant).get(KEY_SECRET);
         return value == null || value.toString().isBlank() ? Optional.empty() : Optional.of(value.toString().strip());
@@ -107,14 +106,14 @@ public final class RuntimeBuilds {
         return tenant == null || tenant.getMetadata() == null ? Map.of() : tenant.getMetadata().any();
     }
 
-    /** Vrai si le dépôt est une référence OCI bien formée (préfixe, sans tag ni digest). */
+    /** True if the repository is a well-formed OCI reference (prefix, with no tag or digest). */
     public static boolean isRepository(String repository) {
         return repository != null && repository.length() <= 200 && REPOSITORY.matcher(repository).matches();
     }
 
     /**
-     * Les dépendances d'une version, validées : 1 à {@value #MAX_DEPENDENCIES} paquets, noms PEP 508 sans
-     * opérateur, versions EXACTES, pas de doublon. 400 {@code RUNTIME_BUILD_INVALID} nommé sinon.
+     * The dependencies of a version, validated: 1 to {@value #MAX_DEPENDENCIES} packages, PEP 508 names with no
+     * operator, EXACT versions, no duplicates. Otherwise an explicit 400 {@code RUNTIME_BUILD_INVALID}.
      */
     public static List<Dependency> validate(List<Dependency> dependencies) {
         if (dependencies == null || dependencies.isEmpty()) {
@@ -153,20 +152,20 @@ public final class RuntimeBuilds {
         return value.length() > 40 ? value.substring(0, 40) + "…" : value;
     }
 
-    /** Les lignes du fichier d'exigences : {@code nom==version}, une par paquet, dans l'ordre déclaré. */
+    /** The lines of the requirements file: {@code name==version}, one per package, in the declared order. */
     public static List<String> requirements(List<Dependency> dependencies) {
         return validate(dependencies).stream().map(d -> d.getReference() + "==" + d.getVersion()).toList();
     }
 
     /**
-     * {@code <dépôt du locataire>/runtime-<id du runtime>} : le nom ne vient JAMAIS de l'appelant. Le tag est l'id
-     * du run de construction, posé par l'ordonnanceur ({@link #tagged}).
+     * {@code <tenant repository>/runtime-<runtime id>}: the name NEVER comes from the caller. The tag is the id
+     * of the build run, set by the scheduler ({@link #tagged}).
      */
     public static String target(String repository, String runtimeId) {
         return repository + "/runtime-" + runtimeId.toLowerCase(Locale.ROOT);
     }
 
-    /** {@code <dépôt cible>:<id du run>}. */
+    /** {@code <target repository>:<run id>}. */
     public static String tagged(String targetRepository, String runId) {
         return targetRepository + ":" + runId;
     }
@@ -175,7 +174,7 @@ public final class RuntimeBuilds {
     public static final String SPEC_BASE_IMAGE = "base_image";
     public static final String SPEC_REQUIREMENTS = "requirements";
 
-    /** La spécification d'une construction, telle que le domaine la pose dans les métadonnées du run. */
+    /** The specification of a build, as the domain puts it in the run metadata. */
     public static Map<String, Object> spec(String runtimeId, String versionId, String base, String baseImage, String targetRepository, List<String> requirements) {
         Map<String, Object> spec = new LinkedHashMap<>();
         spec.put("runtime_id", runtimeId);
@@ -188,7 +187,7 @@ public final class RuntimeBuilds {
         return spec;
     }
 
-    /** La spécification d'un run de construction, ou vide si le run n'en porte pas. */
+    /** The specification of a build run, or empty if the run carries none. */
     @SuppressWarnings("unchecked")
     public static Optional<Map<String, Object>> specOf(JobRun run) {
         if (run == null || run.getMetadata() == null) {
@@ -199,8 +198,9 @@ public final class RuntimeBuilds {
     }
 
     /**
-     * L'image qu'un run de construction a publiée : le dépôt cible de la spécification, épinglé par le digest
-     * sha256 publié. Vide si l'un manque ou si le digest est mal formé (rien d'incohérent n'est recopié).
+     * The image a build run published: the target repository of the specification, pinned by the
+     * published sha256 digest. Empty if either is missing or if the digest is malformed (nothing inconsistent
+     * is copied).
      */
     public static Optional<String> builtImage(Map<String, Object> spec, Map<String, Object> results) {
         if (spec == null || results == null) {

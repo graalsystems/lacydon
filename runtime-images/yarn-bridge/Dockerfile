@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-# yarn-bridge — le pont YARN de graal (ADR 0054) : un ResourceManager et un historique MapReduce ÉMULÉS,
-# servis par le serveur RPC de Hadoop 3.4.3 (protobuf, SASL TOKEN), pour qu'un client Hadoop stock soumette
-# `hadoop jar …` à graal comme à un cluster YARN ; et le côté RUN (graal.systems.yarn.LocalReplay), qui
-# exécute l'application soumise dans le pod de son run (mode local, D1). Une seule image : le Deployment du
-# pont (namespace graal, aucun droit Kubernetes, aucun identifiant vers graal-api) et les runs.
+# yarn-bridge — graal’s YARN bridge (ADR 0054): an EMULATED ResourceManager and MapReduce history server,
+# served by the Hadoop 3.4.3 RPC server (protobuf, SASL TOKEN), so that a stock Hadoop client submits
+# `hadoop jar …` to graal as to a YARN cluster; and the RUN side (graal.systems.yarn.LocalReplay), which
+# executes the submitted application in the pod of its run (local mode, D1). A single image: the bridge
+# Deployment (graal namespace, no Kubernetes permission, no credential towards graal-api) and the runs.
 #
-# Contrat pod (§6.4) : tini en PID 1, curl, uid/gid 10001 ; écritures dans /tmp, HOME et /workspace.
+# Pod contract (§6.4): tini as PID 1, curl, uid/gid 10001; writes to /tmp, HOME and /workspace.
 #
-# Hadoop est posé DIRECTEMENT dans l'image finale, par les mêmes deux RUN que runtime-images/hadoop
-# (mot pour mot) : plus d'étape « fetch » recopiée par COPY --from (voir plus bas, OOM Kaniko).
+# Hadoop is installed DIRECTLY in the final image, by the same two RUN as runtime-images/hadoop
+# (word for word): no more "fetch" stage copied over by COPY --from (see below, Kaniko OOM).
 
-# --- étape 1 : compilation du pont contre les jars de CETTE distribution (bytecode Java 11) ---
-# Même archive, même empreinte que plus bas ; seuls les jars des quatre modules sont extraits (le
-# reste ne sert pas à javac ; sous --wildcards, « * » traverse les « / » : lib/ comprise), l'archive
-# est effacée dans le même RUN.
+# --- stage 1: compilation of the bridge against the jars of THIS distribution (Java 11 bytecode) ---
+# Same archive, same hash as below; only the jars of the four modules are extracted (the
+# rest is useless to javac; with --wildcards, "*" crosses "/": lib/ included), the archive
+# is deleted in the same RUN.
 FROM maven:3.9.16-eclipse-temurin-17-noble@sha256:f1ab639371711ac150c8e344bff7d39d8161c17a531b5dd653d3fa03af554807 AS build
 COPY src /src
 RUN set -eu; \
@@ -35,9 +35,9 @@ RUN set -eu; \
     jar --create --file /out/yarn-bridge.jar -C /classes .; \
     rm -rf /opt/hadoop /classes
 
-# --- étape 2 : image finale (même base, mêmes paquets et mêmes RUN Hadoop que runtime-images/hadoop) ---
-# PySpark sur YARN (ADR 0054, phase 2) : le driver (ApplicationMaster) et les exécuteurs lancent `python3`. Python 3.11
-# (supporté par Spark 3.5) recopié de l'image officielle épinglée (la même que runtime-images/sas), préfixe /usr/local.
+# --- stage 2: final image (same base, same packages and same Hadoop RUN as runtime-images/hadoop) ---
+# PySpark on YARN (ADR 0054, phase 2): the driver (ApplicationMaster) and the executors launch `python3`. Python 3.11
+# (supported by Spark 3.5) copied from the pinned official image (the same as runtime-images/sas), /usr/local prefix.
 FROM python:3.11-slim-bookworm@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b AS python
 
 
@@ -62,33 +62,33 @@ RUN ln -s python3.11 /usr/local/bin/python3 && ln -s libpython3.11.so.1.0 /usr/l
     && ldconfig && python3 -c 'import socket, json, struct, random, operator; print("python", __import__("sys").version.split()[0])'
 
 
-# COUCHES PETITES, À DESSEIN (2026-10-15) : un seul RUN « archive + jars » faisait une couche de
-# ~1,1 Go (dont le SDK AWS, 720 Mo en UN fichier) et Kaniko mourait en OOM à 8Gi, plafond du
-# LimitRange, sur l'instantané « full filesystem » qui la suit (PipelineRun runtime-hadoop-fhkpl ;
-# rejoué hors cluster : Kaniko v1.23.2 sous --memory=8g, OOMKilled). Désormais : (1) l'archive, déjà
-# allégée, corrigée (jars remplacés, serveurs retirés) dans la MÊME couche, l'archive .tgz et les
-# fichiers temporaires effacés dans ce RUN ; (2) le SDK AWS seul dans la sienne. Plus d'étape
-# « fetch » recopiée (COPY --from, ~1,1 Go manipulé deux fois) : la mémoire de Kaniko croît avec le
-# volume écrit (rejoué sur hadoop : 7,8 Go de pic à deux étapes, OOM sous 6 Go ; une étape : OK).
+# SMALL LAYERS, ON PURPOSE (2026-10-15): a single "archive + jars" RUN made a layer of
+# ~1.1 GB (including the AWS SDK, 720 MB in ONE file) and Kaniko died OOM at 8Gi, the cap of the
+# LimitRange, on the "full filesystem" snapshot that follows it (PipelineRun runtime-hadoop-fhkpl;
+# replayed outside the cluster: Kaniko v1.23.2 under --memory=8g, OOMKilled). Now: (1) the archive, already
+# slimmed down, fixed (jars replaced, servers removed) in the SAME layer, the .tgz archive and the
+# temporary files deleted in that RUN; (2) the AWS SDK alone in its own. No more "fetch" stage
+# copied over (COPY --from, ~1.1 GB handled twice): Kaniko’s memory grows with the
+# volume written (replayed on hadoop: 7.8 GB peak with two stages, OOM under 6 GB; one stage: OK).
 #
-# sha256 de l'archive calculé après vérification du .sha512 publié par Apache
-# (e25be7e5…c7290e1) et de la signature GPG (clé 38237EE4 25050285 077DB57A D22CF846 DBB162A0,
-# Steve Loughran, dans KEYS de Hadoop).
+# sha256 of the archive computed after verification of the .sha512 published by Apache
+# (e25be7e5…c7290e1) and of the GPG signature (key 38237EE4 25050285 077DB57A D22CF846 DBB162A0,
+# Steve Loughran, in the Hadoop KEYS).
 #
-# CVE CRITICAL du scan bloquant (2026-10-15, PipelineRun runtime-hadoop-tbldm) : netty-handler
-# 4.1.127 (CVE-2026-75595) et bcprov 1.82 (CVE-2025-14813, CVE-2026-8763) livrés par l'archive.
-#   - le SDK AWS v2 passe de 2.35.4 (netty ombré 4.1.126) à 2.55.10 (netty 4.1.138), comme spark-py ;
-#   - chaque jar netty 4.1.127 et bouncycastle 1.82 est remplacé par l'artefact du MÊME nom en 4.1.139 /
-#     1.86, vérifié contre remplacements.sha256 AVANT usage ; le build ÉCHOUE s'il manque un remplaçant
-#     ou s'il reste une ancienne version ;
-#   - supprimés : la webapp « applications catalog » de YARN (.war, qui embarque netty et bcprov) et le
-#     service de timeline v2 (serveur ATSv2 sur HBase, hbase-shaded-netty 4.1.5 = netty 4.1.97) :
-#     des SERVEURS YARN, que ni le mode local ni le pont (yarn-bridge) ne lancent.
-COPY remplacements.sha256 /tmp/remplacements.sha256
+# CRITICAL CVEs of the blocking scan (2026-10-15, PipelineRun runtime-hadoop-tbldm): netty-handler
+# 4.1.127 (CVE-2026-75595) and bcprov 1.82 (CVE-2025-14813, CVE-2026-8763) shipped by the archive.
+#   - the AWS SDK v2 goes from 2.35.4 (shaded netty 4.1.126) to 2.55.10 (netty 4.1.138), like spark-py;
+#   - each netty 4.1.127 and bouncycastle 1.82 jar is replaced with the artifact of the SAME name in 4.1.139 /
+#     1.86, verified against replacements.sha256 BEFORE use; the build FAILS if a replacement is missing
+#     or if an old version remains;
+#   - removed: the YARN "applications catalog" webapp (.war, which bundles netty and bcprov) and the
+#     timeline service v2 (ATSv2 server on HBase, hbase-shaded-netty 4.1.5 = netty 4.1.97):
+#     YARN SERVERS, which neither local mode nor the bridge (yarn-bridge) launches.
+COPY replacements.sha256 /tmp/replacements.sha256
 RUN set -eu; \
-    # dlcdn (CDN d'Apache) d'abord, archive.apache.org ensuite : l'archive plafonne vers
-    # 100 Ko/s (mesuré le 2026-09-28 : 515 Mo, plus d'une heure) et dlcdn ne garde que les
-    # versions courantes. L'empreinte ci-dessous juge l'archive, d'où qu'elle vienne.
+    # dlcdn (Apache's CDN) first, archive.apache.org next: the archive caps at around
+    # 100 KB/s (measured on 2026-09-28: 515 MB, more than an hour) and dlcdn only keeps the
+    # current versions. The digest below judges the archive, wherever it comes from.
     p=hadoop/common/hadoop-3.4.3/hadoop-3.4.3.tar.gz; \
     curl -fsSL -o /tmp/hadoop.tgz "https://dlcdn.apache.org/$p" \
         || curl -fsSL -o /tmp/hadoop.tgz "https://archive.apache.org/dist/$p"; \
@@ -108,25 +108,25 @@ RUN set -eu; \
     fetch software/amazon/s3/analyticsaccelerator/analyticsaccelerator-s3/1.3.1/analyticsaccelerator-s3-1.3.1.jar \
           4959a9747cbb479c73c3ffbcd479bee5b014f8b2880994585a8693fb9d24675e; \
     mkdir /tmp/repl; \
-    grep -v '^#' /tmp/remplacements.sha256 | while read -r sha chemin; do \
-      f="/tmp/repl/${chemin##*/}"; \
-      curl -fsSL --retry 3 -o "$f" "$m2/$chemin"; \
+    grep -v '^#' /tmp/replacements.sha256 | while read -r sha file_or_url_path; do \
+      f="/tmp/repl/${file_or_url_path##*/}"; \
+      curl -fsSL --retry 3 -o "$f" "$m2/$file_or_url_path"; \
       echo "$sha  $f" | sha256sum -c --quiet -; \
     done; \
     n=0; \
     for old in $(find /opt/hadoop -name 'netty-*-4.1.127.Final*.jar' -o -name 'bc*-jdk18on-1.82.jar'); do \
       b="$(basename "$old")"; \
-      neuf="$(printf '%s' "$b" | sed -e 's/-4\.1\.127\.Final/-4.1.139.Final/' -e 's/-jdk18on-1\.82\.jar$/-jdk18on-1.86.jar/')"; \
-      [ -f "/tmp/repl/$neuf" ] || { echo "aucun remplaçant vérifié pour $old" >&2; exit 1; }; \
-      cp "/tmp/repl/$neuf" "$(dirname "$old")/$neuf"; rm "$old"; n=$((n + 1)); \
+      new_row="$(printf '%s' "$b" | sed -e 's/-4\.1\.127\.Final/-4.1.139.Final/' -e 's/-jdk18on-1\.82\.jar$/-jdk18on-1.86.jar/')"; \
+      [ -f "/tmp/repl/$new_row" ] || { echo "no verified replacement for $old" >&2; exit 1; }; \
+      cp "/tmp/repl/$new_row" "$(dirname "$old")/$new_row"; rm "$old"; n=$((n + 1)); \
     done; \
-    echo "jars remplacés : $n"; \
+    echo "jars replaced: $n"; \
     [ "$n" -gt 0 ]; \
-    restes="$(find /opt/hadoop \( -name '*4.1.127.Final*' -o -name '*-jdk18on-1.82.jar' -o -name 'bundle-*.jar' -o -name '*.war' \) | wc -l)"; \
-    [ "$restes" -eq 0 ] || { echo "ancienne(s) version(s) restante(s) : $restes" >&2; exit 1; }; \
-    rm -rf /tmp/repl /tmp/remplacements.sha256
+    leftovers="$(find /opt/hadoop \( -name '*4.1.127.Final*' -o -name '*-jdk18on-1.82.jar' -o -name 'bundle-*.jar' -o -name '*.war' \) | wc -l)"; \
+    [ "$leftovers" -eq 0 ] || { echo "old(s) version(s) restante(s) : $leftovers" >&2; exit 1; }; \
+    rm -rf /tmp/repl /tmp/replacements.sha256
 
-# Le SDK AWS v2, SEUL dans sa couche (720 Mo, un fichier).
+# The AWS SDK v2, ALONE in its layer (720 MB, one file).
 RUN set -eu; \
     curl -fsSL -o /opt/hadoop/share/hadoop/common/lib/bundle-2.55.10.jar \
         https://repo1.maven.org/maven2/software/amazon/awssdk/bundle/2.55.10/bundle-2.55.10.jar; \
@@ -136,19 +136,19 @@ RUN set -eu; \
 
 COPY --from=build /out/yarn-bridge.jar /opt/graal/yarn-bridge/lib/yarn-bridge.jar
 COPY bin/yarn-bridge /usr/local/bin/yarn-bridge
-# CVE-2026-114938 (CRITICAL, OpenJDK, compilateur JIT sur x86-64 AVX-512 VBMI) : JDK du 2026-11-17 au moins
-# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Garde : le build échoue si la JVM n'est pas à cette version.
-RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "11\.0\.33\.1' || { echo "JDK attendu 11.0.33.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
+# CVE-2026-114938 (CRITICAL, OpenJDK, JIT compiler on x86-64 AVX-512 VBMI): JDK of 2026-11-17 at least
+# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Guard: the build fails if the JVM is not at this version.
+RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "11\.0\.33\.1' || { echo "expected JDK 11.0.33.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
 
-# CVE-2026-114820 (CVSS 9.1, avis OpenJDK du 2026-10-24, JDK-8395690) : les clés de huit intermédiaires
-# eMudhra sont compromises ; une JVM qui fait confiance aux racines emSign accepte un certificat forgé.
-# trivy ne voit pas un JRE posé par archive : aucun rapport ne le signalait. Geste de
-# https://openjdk.org/emudhra, même recette que backend/Dockerfile (#801) : retrait PAR MOTIF (alias ou
-# sujet : les alias de Temurin sont tirés du sujet), puis garde — le build échoue si le magasin est
-# illisible ou s'il y reste une entrée eMudhra/emSign/« AAA Certificate Services ».
-# Mesuré le 2026-11-11 dans les images épinglées (sha256:3942e688… et 42baf06b…) : Temurin 11.0.32.1+1,
-# 118 entrées dont 4 emSign → 114.
-# À retirer quand le JRE embarquera JDK-8395690.
+# CVE-2026-114820 (CVSS 9.1, OpenJDK advisory of 2026-10-24, JDK-8395690): the keys of eight eMudhra
+# intermediates are compromised; a JVM that trusts the emSign roots accepts a forged certificate.
+# trivy does not see a JRE installed from an archive: no report flagged it. Procedure from
+# https://openjdk.org/emudhra, same recipe as backend/Dockerfile (#801): removal BY PATTERN (alias or
+# subject: Temurin aliases are derived from the subject), then a guard — the build fails if the store is
+# unreadable or if an eMudhra/emSign/"AAA Certificate Services" entry remains.
+# Measured on 2026-11-11 in the pinned images (sha256:3942e688… and 42baf06b…): Temurin 11.0.32.1+1,
+# 118 entries including 4 emSign → 114.
+# To be removed when the JRE includes JDK-8395690.
 RUN ks=/opt/java/openjdk/lib/security/cacerts; \
     kt() { /opt/java/openjdk/bin/keytool -J-Duser.language=en -storepass changeit -keystore "$ks" "$@"; }; \
     kt -list >/dev/null \

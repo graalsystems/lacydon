@@ -14,35 +14,35 @@ import {
 import { isMarkerType, isStepType } from './graph/step-types';
 
 /**
- * Étape « Tâches » de l'assistant de workflow — la logique pure, testée seule
- * (`workflow-tasks.test.ts`). Revue du 27/09 (CW-11) : l'assistant créait des workflows SANS
- * AUCUNE étape, alors que l'acte 4 prévoit « un workflow à 2 étapes (le job + une vérification) ».
+ * "Tasks" step of the workflow wizard — the pure logic, tested on its own
+ * (`workflow-tasks.test.ts`). 27/09 review (CW-11): the wizard created workflows WITHOUT
+ * ANY step, whereas act 4 calls for "a 2-step workflow (the job + a check)".
  *
- * Forme au contrat (`merged.yaml`, schéma `Task`, discriminant `type`) :
- *   - `JobTask`       `{type: 'job', name, ref, depends}` — `ref` = l'identifiant du job lancé ;
- *   - `ScriptTask`    `{type: 'script', name, script, depends}` — une vérification, par exemple ;
- *   - `WorkflowTask`  `{type: 'workflow', name, ref, depends}` — un sous-workflow du même projet,
- *     attendu jusqu'à sa fin (2026-10-19) ;
- *   - `ConditionTask` `{type: 'condition', name, expression, depends}` — fausse, l'étape et ce qui en
- *     dépend sont sautés (`skipped`) ;
- *   - `TimeTask`      `{type: 'time', name, duration_seconds | until, depends}` — une attente, sans pod ;
- *   - `ErrorTask`     `{type: 'error', name, message, depends}` — fait échouer le run.
- * `depends` porte les NOMS des tâches précédentes. Pas de tâche `start` / `end` : le moteur construit
- * son graphe depuis les `depends` seuls. Seules les étapes qui LANCENT un run (job, script,
- * sous-workflow) se reprennent : `retries` n'est écrit que pour elles.
+ * Shape in the contract (`merged.yaml`, `Task` schema, discriminator `type`):
+ *   - `JobTask`       `{type: 'job', name, ref, depends}` — `ref` = the id of the launched job;
+ *   - `ScriptTask`    `{type: 'script', name, script, depends}` — a check, for example;
+ *   - `WorkflowTask`  `{type: 'workflow', name, ref, depends}` — a sub-workflow of the same project,
+ *     awaited until it ends (2026-10-19);
+ *   - `ConditionTask` `{type: 'condition', name, expression, depends}` — false, the step and what
+ *     depends on it are skipped (`skipped`);
+ *   - `TimeTask`      `{type: 'time', name, duration_seconds | until, depends}` — a wait, without a pod;
+ *   - `ErrorTask`     `{type: 'error', name, message, depends}` — makes the run fail.
+ * `depends` carries the NAMES of the previous tasks. No `start` / `end` task: the engine builds
+ * its graph from the `depends` alone. Only the steps that LAUNCH a run (job, script,
+ * sub-workflow) are retried: `retries` is written only for them.
  *
- * Valeurs plates (règle du pattern) : une ligne par tâche, repérée par un numéro stable
- * (`taskRows`), et ses champs `task<n>Name`, `task<n>Kind`, `task<n>Ref`, `task<n>Script`,
- * `task<n>After` (numéro de la ligne dont elle dépend, ou `none`), `task<n>Retries` /
- * `task<n>RetryDelay` (reprises, 2026-10-10), et depuis le 2026-10-19 `task<n>Workflow`,
- * `task<n>Expression`, `task<n>WaitMode` (`duration` ou `until`, exclusifs), `task<n>Duration`,
- * `task<n>Until`, `task<n>Message`. Retirer une ligne ne renumérote pas les autres : leurs
- * dépendances restent justes.
+ * Flat values (pattern rule): one row per task, identified by a stable number
+ * (`taskRows`), and its fields `task<n>Name`, `task<n>Kind`, `task<n>Ref`, `task<n>Script`,
+ * `task<n>After` (number of the row it depends on, or `none`), `task<n>Retries` /
+ * `task<n>RetryDelay` (retries, 2026-10-10), and since 2026-10-19 `task<n>Workflow`,
+ * `task<n>Expression`, `task<n>WaitMode` (`duration` or `until`, exclusive), `task<n>Duration`,
+ * `task<n>Until`, `task<n>Message`. Removing a row does not renumber the others: their
+ * dependencies stay correct.
  */
 export const NO_DEPENDENCY = 'none';
 export const TASK_KINDS = ['job', 'script', 'workflow', 'condition', 'time', 'error'] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
-/** Les natures qui lancent un run : seules elles ont des reprises. */
+/** The kinds that launch a run: only they have retries. */
 export const LAUNCHING_KINDS: readonly string[] = ['job', 'script', 'workflow'];
 export const WAIT_MODES = ['duration', 'until'] as const;
 
@@ -50,8 +50,8 @@ const isKind = (value: unknown): value is TaskKind =>
   typeof value === 'string' && (TASK_KINDS as readonly string[]).includes(value);
 
 /**
- * Le libellé traduit d'un type d'étape — les 12 du contrat (ADR 0102) ; un type inconnu (`start`,
- * `end`…) s'affiche tel quel.
+ * The translated label of a step type — the 12 of the contract (ADR 0102); an unknown type (`start`,
+ * `end`…) is shown as is.
  */
 export const taskKindLabel = (t: TFunction, type: string | undefined): string =>
   isStepType(type)
@@ -60,7 +60,7 @@ export const taskKindLabel = (t: TFunction, type: string | undefined): string =>
       ? t(`workflowEditor.markers.${type}`)
       : (type ?? '—');
 
-/** Bornes du contrat (`TimeTask.duration_seconds`, `ConditionTask.expression`, `ErrorTask.message`). */
+/** Contract bounds (`TimeTask.duration_seconds`, `ConditionTask.expression`, `ErrorTask.message`). */
 export const MAX_WAIT_SECONDS = 604_800;
 export const MAX_EXPRESSION_LENGTH = 1024;
 export const MAX_MESSAGE_LENGTH = 4096;
@@ -92,7 +92,7 @@ const str = (values: FormValues, key: string): string => {
   return typeof value === 'string' ? value.trim() : '';
 };
 
-/** Le champ `script` du pattern stocke une ligne par entrée : on le relit en texte. */
+/** The pattern's `script` field stores one line per entry: it is read back as text. */
 const scriptOf = (values: FormValues, row: number): string => {
   const value = values[taskKey(row, 'Script')];
   return (
@@ -100,7 +100,7 @@ const scriptOf = (values: FormValues, row: number): string => {
   ).trim();
 };
 
-/** Une date ISO 8601 AVEC fuseau (`Z` ou `±hh:mm`) : le serveur la lit en `Instant`. */
+/** An ISO 8601 date WITH time zone (`Z` or `±hh:mm`): the server reads it as an `Instant`. */
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/u;
 export const validInstant = (value: string): boolean =>
   ISO_INSTANT.test(value) && !Number.isNaN(Date.parse(value));
@@ -108,7 +108,7 @@ export const validInstant = (value: string): boolean =>
 const validDuration = (value: unknown): boolean =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_WAIT_SECONDS;
 
-/** Une ligne neuve : un job, qui dépend de la précédente (enchaînement, le cas de l'acte 4). */
+/** A new row: a job, which depends on the previous one (chaining, the act 4 case). */
 export function addTask(values: FormValues): FormValues {
   const rows = taskRows(values);
   const row = rows.length === 0 ? 1 : Math.max(...rows) + 1;
@@ -131,7 +131,7 @@ export function addTask(values: FormValues): FormValues {
   };
 }
 
-/** Retirer une ligne : celles qui en dépendaient ne dépendent plus de rien. */
+/** Removing a row: those that depended on it no longer depend on anything. */
 export function removeTask(values: FormValues, row: number): FormValues {
   const rows = taskRows(values).filter((candidate) => candidate !== row);
   const patch: FormValues = { taskRows: rows };
@@ -143,9 +143,9 @@ export function removeTask(values: FormValues, row: number): FormValues {
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/u;
 
 /**
- * Schéma de l'étape. Les messages sont des clés du pattern (`required`, `invalidName`) ou des
- * phrases déjà traduites (`t`), que `FormFields` affiche telles quelles. La grammaire d'une condition
- * est vérifiée par le serveur (400 `WORKFLOW_INVALID` qui dit où) : ici, présence et longueur.
+ * Schema of the step. The messages are keys of the pattern (`required`, `invalidName`) or sentences
+ * already translated (`t`), which `FormFields` shows as is. The grammar of a condition
+ * is checked by the server (400 `WORKFLOW_INVALID` saying where): here, presence and length.
  */
 export const tasksSchema = (t: TFunction) =>
   z.custom<FormValues>().superRefine((values, context) => {
@@ -192,14 +192,14 @@ export const tasksSchema = (t: TFunction) =>
           issue(row, 'RetryDelay', t('orchestration.retries.invalidDelay'));
       }
 
-      // Une dépendance désigne une ligne ANTÉRIEURE : pas de cycle possible par construction.
+      // A dependency points to an EARLIER row: no cycle possible by construction.
       const after = values[taskKey(row, 'After')];
       if (after !== NO_DEPENDENCY && !rows.slice(0, rows.indexOf(row)).map(String).includes(String(after)))
         issue(row, 'After', 'invalid');
     }
   });
 
-/** Les noms des étapes en amont d'une ligne (sa chaîne de dépendances), que sa condition peut citer. */
+/** The names of the steps upstream of a row (its dependency chain), which its condition can cite. */
 export function upstreamNames(values: FormValues, row: number): string[] {
   const rows = taskRows(values);
   const names: string[] = [];
@@ -217,9 +217,9 @@ export function upstreamNames(values: FormValues, row: number): string[] {
 }
 
 /**
- * Champs d'une ligne, décrits pour `FormFields`. `workflows` : les workflows du projet qu'une étape
- * peut lancer — le workflow édité en est déjà retiré par l'appelant (un workflow ne se lance pas
- * lui-même ; le serveur refuse aussi tout cycle indirect).
+ * Fields of a row, described for `FormFields`. `workflows`: the project workflows a step
+ * can launch — the edited workflow is already removed by the caller (a workflow does not launch
+ * itself; the server also refuses any indirect cycle).
  */
 export function taskFields(
   t: TFunction,
@@ -372,8 +372,8 @@ export type ContractTask =
   | ({ type: 'error'; message?: string } & Base);
 
 /**
- * Les workflows qu'une étape « sous-workflow » peut lancer : ceux du projet, SAUF le workflow édité
- * (`currentId`), qui ne se lance pas lui-même.
+ * The workflows a "sub-workflow" step can launch: those of the project, EXCEPT the edited workflow
+ * (`currentId`), which does not launch itself.
  */
 export function subWorkflowOptions(
   workflows: readonly { id?: string; name?: string }[],
@@ -385,7 +385,7 @@ export function subWorkflowOptions(
     .map((workflow) => ({ value: workflow.id, label: workflow.name ?? workflow.id }));
 }
 
-/** Valeurs → `Workflow.tasks` du contrat. */
+/** Values → `Workflow.tasks` of the contract. */
 export function toTasks(values: FormValues): ContractTask[] {
   const rows = taskRows(values);
   return rows.map((row): ContractTask => {
@@ -393,7 +393,7 @@ export function toTasks(values: FormValues): ContractTask[] {
     const after = values[taskKey(row, 'After')];
     const parent = rows.find((other) => String(other) === String(after));
     const depends = parent === undefined ? {} : { depends: [str(values, taskKey(parent, 'Name'))] };
-    // Zéro reprise : rien n'est écrit (absent = aucune reprise, au contrat).
+    // Zero retries: nothing is written (absent = no retry, in the contract).
     const retry = retryFields(values[taskKey(row, 'Retries')], values[taskKey(row, 'RetryDelay')]);
     switch (values[taskKey(row, 'Kind')]) {
       case 'script':
@@ -419,15 +419,15 @@ export function toTasks(values: FormValues): ContractTask[] {
   });
 }
 
-/** Valeurs → corps de `POST /projects/{id}/workflows` (schéma `Workflow`), tâches comprises. */
+/** Values → body of `POST /projects/{id}/workflows` (`Workflow` schema), tasks included. */
 export function toWorkflowPayload(values: FormValues): ContractWorkflow {
   const description = String(values['description'] ?? '').trim();
   return {
     name: String(values['name'] ?? '').trim(),
     ...(description ? { description } : {}),
     tasks: toTasks(values),
-    // Un workflow planifié nomme son infrastructure (`CronSchedule.infrastructure_id`, 400 à chaque
-    // échéance sinon) et sa politique de rattrapage (`catch_up`), depuis le 2026-10-10.
+    // A scheduled workflow names its infrastructure (`CronSchedule.infrastructure_id`, 400 at every
+    // due time otherwise) and its backfill policy (`catch_up`), since 2026-10-10.
     schedule: scheduleFromValues(values, undefined),
   };
 }

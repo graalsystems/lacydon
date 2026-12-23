@@ -3,15 +3,15 @@
    tables: WORK.ACR, WORK.CNT, WORK.FMT1, WORK.FMT2
    construct: PROC REPORT, ACROSS, _Cn_, BY, ORDER=FREQ, ORDER=INTERNAL, format utilisateur (ORDER=FORMATTED), COMPUTE BEFORE, variable temporaire
 */
-/* Sorties calculées à la main :
-   ACR (BY annee) : colonnes 1 region, 2 T1/ca, 3 T2/ca, 4 tot, 5 ecart = _c3_ - _c2_.
-     2024 : Est T1 10, T2 20, tot 30, écart 10 ; Ouest T1 5+7=12, T2 sans observation (.), tot 12, écart . ;
+/* Outputs computed by hand:
+   ACR (BY annee): columns 1 region, 2 T1/ca, 3 T2/ca, 4 tot, 5 ecart = _c3_ - _c2_.
+     2024: Est T1 10, T2 20, tot 30, difference 10; Ouest T1 5+7=12, T2 without observation (.), tot 12, difference .;
             total 22, 20, 42, -2.
-     2025 : Est T1 3, T2 ., tot 3 ; Ouest T1 ., T2 8+2=10 ; total 3, 10, 13, 7.
-   CNT : ACROSS seul = N ; ORDER=FREQ : Ouest (4 obs) avant Est (3) ; 2024/2025 : Ouest 2/2, Est 2/1.
-   FMT1 : $reg. (Est='Zone B', Ouest='Zone A'), ORDER=FORMATTED -> Ouest d'abord ; ca Ouest 5+7+8+2=22,
-     Est 10+20+3=33 ; part = ca.sum / tot, tot retenu par COMPUTE BEFORE = 55 : 0,4 et 0,6.
-   FMT2 : ORDER=INTERNAL -> Est puis Ouest. */
+     2025: Est T1 3, T2 ., tot 3; Ouest T1 ., T2 8+2=10; total 3, 10, 13, 7.
+   CNT: ACROSS alone = N; ORDER=FREQ: Ouest (4 obs) before Est (3); 2024/2025: Ouest 2/2, Est 2/1.
+   FMT1: $reg. (Est='Zone B', Ouest='Zone A'), ORDER=FORMATTED -> Ouest first; ca Ouest 5+7+8+2=22,
+     Est 10+20+3=33; part = ca.sum / tot, tot retained by COMPUTE BEFORE = 55: 0.4 and 0.6.
+   FMT2: ORDER=INTERNAL -> Est then Ouest. */
 data ventes2;
   input annee trim $ region $ ca;
   datalines;

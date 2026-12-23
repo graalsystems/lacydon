@@ -21,9 +21,9 @@ import {
 } from './stream-api';
 
 /**
- * Une valeur de message TELLE QUE LA CONSOLE L'AFFICHE : du texte, jamais du HTML. Un JSON valide est
- * indenté ; tout le reste (JSON coupé à 4 Kio, texte, octets) reste tel quel. Le résultat n'est rendu
- * que comme texte d'un `<pre>` : React l'échappe.
+ * A message value AS THE CONSOLE DISPLAYS IT: text, never HTML. Valid JSON is
+ * indented; everything else (JSON cut at 4 KiB, text, bytes) stays as is. The result is only rendered
+ * as the text of a `<pre>`: React escapes it.
  */
 export function formatMessageValue(value: string | undefined): { text: string; json: boolean } {
   const raw = value ?? '';
@@ -32,15 +32,15 @@ export function formatMessageValue(value: string | undefined): { text: string; j
     try {
       return { text: JSON.stringify(JSON.parse(trimmed), null, 2), json: true };
     } catch {
-      // Pas du JSON (ou coupé) : le texte brut.
+      // Not JSON (or cut): the raw text.
     }
   }
   return { text: raw, json: false };
 }
 
 /**
- * « Explorer » un flux : `POST /streams/{id}/inspect` (lecture seule, sans groupe de consommateurs ni
- * offset validé). Les sujets, puis un sujet : ses partitions et ses derniers messages.
+ * "Explore" a stream: `POST /streams/{id}/inspect` (read-only, without a consumer group or
+ * committed offset). The topics, then a topic: its partitions and its latest messages.
  */
 export function StreamExploreTab({
   tenantId,

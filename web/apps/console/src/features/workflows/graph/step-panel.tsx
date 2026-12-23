@@ -38,7 +38,7 @@ import {
 import { useLiveForm } from './use-live-form';
 import { NONE_OPTION, readValue, writeValue, type Problem } from './workflow-graph';
 
-/** Un champ du panneau : sa description pour `FormFields` et son codage vers le contrat. */
+/** A panel field: its description for `FormFields` and its encoding to the contract. */
 type PanelField = { spec: FieldSpec; key: string; codec: Codec; template: boolean };
 
 const textKinds = new Set(['text', 'textarea']);
@@ -58,7 +58,7 @@ function selectOptions(
   ];
 }
 
-/** Les champs d'une étape : les siens (selon son type), puis l'exécution et la cible. */
+/** The fields of a step: its own (according to its type), then execution and target. */
 function panelFields(
   t: TFunction,
   task: ContractTask,
@@ -202,7 +202,7 @@ export function StepPanel({
   onDelete,
 }: {
   task: ContractTask;
-  /** Les étapes en amont (ancêtres) : ce que les gabarits de l'étape peuvent citer. */
+  /** The upstream steps (ancestors): what the step's templates can cite. */
   upstream: string[];
   inputs: readonly ContractWorkflowInput[];
   problems: Problem[];
@@ -219,12 +219,12 @@ export function StepPanel({
   const fields = [...own, ...rest];
   const byName = new Map(fields.map((field) => [field.spec.name, field]));
 
-  // Valeurs de saisie initiales : lues une fois (le panneau est remonté quand l'étape change ailleurs).
+  // Initial input values: read once (the panel is remounted when the step changes elsewhere).
   const [initial] = useState<FormValues>(() => ({
     name: task.name ?? '',
     description: typeof task.description === 'string' ? task.description : '',
     ...Object.fromEntries(fields.map((field) => [field.spec.name, readValue(task[field.key], field.codec)])),
-    // Les champs masqués selon le fournisseur ou le capteur aussi : ils peuvent réapparaître.
+    // Fields hidden according to provider or sensor too: they may reappear.
     ...Object.fromEntries(
       (isStepType(type) ? STEP_FIELDS[type] : []).map((field) => [
         field.key,
@@ -257,7 +257,7 @@ export function StepPanel({
   };
   const form = useLiveForm(initial, onChange, errors);
 
-  // Insertion d'une référence : dans le dernier champ texte gabarit qui a eu le focus.
+  // Insertion of a reference: into the last template text field that had focus.
   const [target, setTarget] = useState<string | null>(null);
   const onFocus = (event: FocusEvent<HTMLDivElement>) => {
     const id = event.target.id;
@@ -305,7 +305,7 @@ export function StepPanel({
 
   return (
     <ScrollArea className="min-h-0">
-      {/* Le focus est suivi au niveau du conteneur : c'est lui qui choisit où insérer une référence. */}
+      {/* Focus is tracked at container level: it is what chooses where to insert a reference. */}
       <div className="space-y-4 p-3" data-testid="workflow-step-panel" onFocus={onFocus}>
         <div className="flex items-start gap-2">
           <span
@@ -412,6 +412,6 @@ export function StepPanel({
   );
 }
 
-/** Le nom de champ du formulaire d'une clé du contrat (`ref` d'un sous-workflow = `workflowRef`). */
+/** The form field name of a contract key (`ref` of a sub-workflow = `workflowRef`). */
 const formNameOf = (key: string | undefined, type: string) =>
   key === 'ref' && type === 'workflow' ? 'workflowRef' : key;

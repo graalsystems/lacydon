@@ -20,7 +20,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Le modèle d'un run {@code compare} (ADR 0105, lot H8) : conf du métastore du client et plan, sans secret. */
+/** The model of a {@code compare} run (ADR 0105, lot H8): the customer's metastore conf and plan, without secret. */
 class CompareSourcesTest {
 
     private static DataConnection metastore() {
@@ -33,8 +33,8 @@ class CompareSourcesTest {
 
     private static CompareOptions options() {
         CompareOptions o = new CompareOptions();
-        o.setLeft("hive:ventes.commandes");
-        o.setRight("graal:lac.commandes");
+        o.setLeft("hive:ventes.orders");
+        o.setRight("graal:lac.orders");
         o.setKeys(List.of("id"));
         o.setMetastoreConnectionId("hms");
         o.setConnections(List.of("hms"));
@@ -42,18 +42,18 @@ class CompareSourcesTest {
     }
 
     @Test
-    @DisplayName("un côté hive : la conf Spark du métastore (H2d) ; le plan est le JSON de Compare.plan")
+    @DisplayName("a hive side: the metastore's Spark conf (H2d); the plan is the JSON of Compare.plan")
     void hiveSide() {
         Map<String, Object> model = CompareSources.build(options(), Map.of("hms", metastore()), "p");
         @SuppressWarnings("unchecked")
         Map<String, String> conf = (Map<String, String>) model.get("conf");
         assertThat(conf).containsEntry("spark.hadoop.hive.metastore.uris", "thrift://hms.corp.example:9083");
-        assertThat((String) model.get("plan")).contains("\"left\":{\"kind\":\"hive\",\"database\":\"ventes\",\"table\":\"commandes\"}")
+        assertThat((String) model.get("plan")).contains("\"left\":{\"kind\":\"hive\",\"database\":\"ventes\",\"table\":\"orders\"}")
                 .contains("\"keys\":[\"id\"]");
     }
 
     @Test
-    @DisplayName("sans côté hive : aucune conf ; connexion absente, d'un autre type ou non citée : refus nommé")
+    @DisplayName("without a hive side: no conf; connection absent, of another type or not cited: explicit refusal")
     void refusals() {
         CompareOptions s3 = new CompareOptions();
         s3.setLeft("parquet:s3a://lac/x");
@@ -69,7 +69,7 @@ class CompareSourcesTest {
     }
 
     @Test
-    @DisplayName("table Hive sur un HDFS kerbérisé : conf Kerberos du namenode ; connexion hdfs d'un autre type ou non citée : refus")
+    @DisplayName("Hive table on a kerberized HDFS: namenode Kerberos conf; hdfs connection of another type or not cited: refused")
     void hiveOnHdfs() {
         DataConnection nn = new DataConnection();
         nn.setId("nn");

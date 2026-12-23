@@ -5,17 +5,17 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.17-rattrapage-backfill.xml">
 
-    <!-- 2026-10-06 (`feat/planification-rattrapage`) : rattrapage des échéances manquées, planification
-         des WORKFLOWS, et backfills. Additif : les lignes existantes de job_schedule restent des jobs
-         (`kind` = job) à la politique par défaut (`catch_up` = last). timestamptz d'emblée (ADR 0031). -->
+    <!-- 2026-10-06 (`feat/planification-rattrapage`): backfill of missed due times, scheduling
+         of WORKFLOWS, and backfills. Additive: the existing rows of job_schedule remain jobs
+         (`kind` = job) with the default policy (`catch_up` = last). timestamptz from the start (ADR 0031). -->
     <changeSet author="graal" id="updates-1.17-schedule-kind-catch-up">
         <preConditions onFail="MARK_RAN">
             <not>
                 <columnExists tableName="job_schedule" columnName="kind"/>
             </not>
         </preConditions>
-        <!-- `job_id` porte l'identifiant de la CIBLE : un job (kind = job) ou un workflow (kind = workflow).
-             Les identifiants sont des UUID tirés par le serveur : la clé (tenant_id, job_id) reste unique. -->
+        <!-- `job_id` holds the identifier of the TARGET: a job (kind = job) or a workflow (kind = workflow).
+             Identifiers are UUIDs drawn by the server: the key (tenant_id, job_id) stays unique. -->
         <addColumn tableName="job_schedule">
             <column name="kind" type="VARCHAR(16)" defaultValue="job">
                 <constraints nullable="false"/>
@@ -113,8 +113,8 @@
         </createIndex>
     </changeSet>
 
-    <!-- Une date logique d'une cible ne se rejoue qu'une fois à la fois : deux backfills qui se recouvrent
-         ne lancent jamais deux runs pour la même date (une ligne annulée libère la sienne). -->
+    <!-- A logical date of a target is only replayed once at a time: two overlapping backfills
+         never launch two runs for the same date (a cancelled row frees its own). -->
     <changeSet author="graal" id="updates-1.17-backfill-item-unique" dbms="postgresql">
         <sql splitStatements="false"><![CDATA[
 create unique index if not exists backfill_item_target_date_unique

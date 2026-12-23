@@ -5,12 +5,12 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.18-workflow-steps.xml">
 
-    <!-- 2026-10-10 (`complet/orchestration`, registre F3.7/F3.9) : l'état d'exécution d'un workflow
-         passe EN BASE. Avant, il vivait dans la mémoire de la réplique qui avait accepté le run : un
-         redémarrage le laissait `running` pour toujours. Une ligne par TENTATIVE d'étape ; la clé
-         (workflow_run_id, task_name, attempt) est ce qui garantit qu'une étape n'est lancée qu'une
-         fois, même si deux répliques se croient leader un instant (insert … on conflict do nothing).
-         timestamptz d'emblée (ADR 0031). -->
+    <!-- 2026-10-10 (`complet/orchestration`, registry F3.7/F3.9): the execution state of a workflow
+         moves INTO THE DATABASE. Before, it lived in the memory of the replica that had accepted the run: a
+         restart left it `running` forever. One row per step ATTEMPT; the key
+         (workflow_run_id, task_name, attempt) is what guarantees that a step is launched only
+         once, even if two replicas believe themselves leader for a moment (insert … on conflict do nothing).
+         timestamptz from the start (ADR 0031). -->
     <changeSet author="graal" id="updates-1.18-workflow-run-step-table">
         <preConditions onFail="MARK_RAN">
             <not>

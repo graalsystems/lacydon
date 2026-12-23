@@ -14,21 +14,22 @@ import graal.systems.iam.ScimException;
 import java.util.Locale;
 
 /**
- * Le {@code filter} d'une liste SCIM (RFC 7644 §3.4.2.2), réduit à ce que Microsoft Entra envoie : UNE comparaison
- * {@code <attribut> eq <valeur>}, la valeur étant une chaîne JSON (ou {@code true}/{@code false}). L'attribut peut
- * porter un sous-filtre de valeur multiple ({@code emails[type eq "work"].value}) et le préfixe de son schéma. Tout
- * autre filtre : 400 {@code invalidFilter}, jamais un résultat faux.
+ * The {@code filter} of a SCIM list (RFC 7644 §3.4.2.2), reduced to what Microsoft Entra sends: ONE comparison
+ * {@code <attribute> eq <value>}, the value being a JSON string (or {@code true}/{@code false}). The attribute
+ * may
+ * carry a multi-value sub-filter ({@code emails[type eq "work"].value}) and the prefix of its schema. Any
+ * other filter: 400 {@code invalidFilter}, never a wrong result.
  *
- * @param attribute l'attribut, sans préfixe de schéma ni casse ({@code username}, {@code externalid},
- *                  {@code emails[type eq "work"].value} devient {@code emails.value})
- * @param value     la valeur comparée
+ * @param attribute the attribute, without schema prefix or case ({@code username}, {@code externalid},
+ *                  {@code emails[type eq "work"].value} becomes {@code emails.value})
+ * @param value     the compared value
  */
 public record ScimFilter(String attribute, String value) {
 
     static final String CORE_USER = "urn:ietf:params:scim:schemas:core:2.0:user:";
     static final String CORE_GROUP = "urn:ietf:params:scim:schemas:core:2.0:group:";
 
-    /** Le filtre, ou {@code null} sans filtre. */
+    /** The filter, or {@code null} without a filter. */
     public static ScimFilter parse(String filter) {
         if (filter == null || filter.isBlank()) {
             return null;
@@ -37,7 +38,7 @@ public record ScimFilter(String attribute, String value) {
         int i = 0;
         int depth = 0;
         StringBuilder path = new StringBuilder();
-        // Le chemin de l'attribut : jusqu'au premier blanc HORS d'un sous-filtre entre crochets.
+        // The attribute path: up to the first blank OUTSIDE a bracketed sub-filter.
         while (i < text.length()) {
             char c = text.charAt(i);
             if (c == '[') {
@@ -63,7 +64,7 @@ public record ScimFilter(String attribute, String value) {
         return new ScimFilter(normalize(path.toString()), literal(literal));
     }
 
-    /** {@code emails[type eq "work"].value} → {@code emails.value} ; préfixe de schéma retiré ; minuscules. */
+    /** {@code emails[type eq "work"].value} → {@code emails.value}; schema prefix removed; lower case. */
     static String normalize(String path) {
         String lower = path.toLowerCase(Locale.ROOT);
         if (lower.startsWith(CORE_USER)) {
@@ -74,7 +75,7 @@ public record ScimFilter(String attribute, String value) {
         return lower.replaceAll("\\[[^]]*]", "");
     }
 
-    /** Une chaîne JSON entre guillemets (échappements compris), ou {@code true}/{@code false}. */
+    /** A JSON string between quotes (escapes included), or {@code true}/{@code false}. */
     static String literal(String text) {
         if ("true".equalsIgnoreCase(text) || "false".equalsIgnoreCase(text)) {
             return text.toLowerCase(Locale.ROOT);
@@ -86,7 +87,7 @@ public record ScimFilter(String attribute, String value) {
         for (int i = 1; i < text.length() - 1; i++) {
             char c = text.charAt(i);
             if (c == '"') {
-                // Un guillemet non échappé avant la fin : une seconde expression (and, or…), non prise en charge.
+                // An unescaped quote before the end: a second expression (and, or…), not supported.
                 throw ScimException.invalidFilter("Unsupported filter: only one comparison is supported");
             }
             if (c == '\\' && i + 1 < text.length() - 1) {

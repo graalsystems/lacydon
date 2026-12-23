@@ -4,14 +4,14 @@ package graal.systems.system;
 import lombok.Data;
 
 /**
- * Le type de notification {@code ai} du contrat (Azure Log Analytics, {@code AzureLogAnalyticsNotification}).
- * Jamais implémenté, ni dans le legacy ni ici : le déclarer dans un job ou un workflow répond
- * <strong>501 {@code feature_disabled}</strong> (2026-10-19), au lieu d'un refus de désérialisation
- * qui ne disait pas pourquoi. La classe n'existe que pour reconnaître le type.
+ * The {@code ai} notification type of the contract (Azure Log Analytics, {@code AzureLogAnalyticsNotification}).
+ * Never implemented, neither in the legacy nor here: declaring it in a job or a workflow answers
+ * <strong>501 {@code feature_disabled}</strong> (2026-10-19), instead of a deserialization refusal
+ * that did not say why. The class exists only to recognize the type.
  */
 @Data
 public class AiNotification implements Notification {
-    /** La clé partagée de l'espace Log Analytics : jamais gardée, jamais journalisée. */
+    /** The shared key of the Log Analytics workspace: never kept, never logged. */
     @lombok.ToString.Exclude
     private String key;
 }

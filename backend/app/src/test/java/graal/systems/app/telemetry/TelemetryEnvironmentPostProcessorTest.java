@@ -16,11 +16,11 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** F9.8 (ADR 0053) : l'export OTLP n'est armé que si un collecteur est configuré. */
+/** F9.8 (ADR 0053): OTLP export is only armed if a collector is configured. */
 class TelemetryEnvironmentPostProcessorTest {
 
     @Test
-    @DisplayName("sans collecteur : export coupé, aucune adresse posée")
+    @DisplayName("without a collector: export off, no address set")
     void noCollectorNoExport() {
         Map<String, Object> properties = TelemetryEnvironmentPostProcessor.properties("  ", "");
         assertThat(properties).containsEntry("management.tracing.export.enabled", "false")
@@ -30,7 +30,7 @@ class TelemetryEnvironmentPostProcessorTest {
     }
 
     @Test
-    @DisplayName("avec collecteur : /v1/traces ajouté une fois, en-têtes clé=valeur")
+    @DisplayName("with a collector: /v1/traces appended once, headers key=value")
     void collectorArmsTheExport() {
         Map<String, Object> properties = TelemetryEnvironmentPostProcessor.properties("http://otel:4318/", "x-token=abc, tenant = graal");
         assertThat(properties).containsEntry("management.tracing.export.enabled", "true")

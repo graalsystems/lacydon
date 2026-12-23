@@ -97,7 +97,7 @@ public class ManagedKdcUserReconciliation implements SmartLifecycle {
             this.syncLoop = Flux.interval(this.syncInitialDelay, this.syncInterval, Schedulers.boundedElastic())
                     .onBackpressureDrop()
                     .concatMap(t -> syncOnce().onErrorResume(e -> {
-                        log.warn("KDC géré : synchronisation des utilisateurs impossible ce tour-ci ({})", e.getClass().getSimpleName());
+                        log.warn("Managed KDC: user synchronization impossible this round ({})", e.getClass().getSimpleName());
                         return Mono.just(List.of());
                     }), 1)
                     .subscribe();
@@ -108,7 +108,7 @@ public class ManagedKdcUserReconciliation implements SmartLifecycle {
         this.loop = Flux.interval(this.initialDelay, this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> reconcileOnce().onErrorResume(e -> {
-                    log.warn("KDC géré : rapprochement des utilisateurs impossible ce tour-ci ({})", e.getClass().getSimpleName());
+                    log.warn("Managed KDC: user reconciliation impossible this round ({})", e.getClass().getSimpleName());
                     return Mono.just(List.of());
                 }), 1)
                 .subscribe();

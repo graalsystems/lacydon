@@ -17,13 +17,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 
 /**
- * Le relais des espaces de travail ({@link WorkspaceProxyFilter}, ADR 0028), monté par
- * {@code WorkloadsModule} sous le drapeau {@code graal.system.workspace-proxy.enabled}.
+ * The workspace relay ({@link WorkspaceProxyFilter}, ADR 0028), mounted by
+ * {@code WorkloadsModule} under the flag {@code graal.system.workspace-proxy.enabled}.
  *
- * <p>PAS {@code @Configuration}, comme {@code MlflowProxyConfig} : la classe n'est chargée que par
- * l'{@code @Import} du module, et le paquet est exclu du balayage de
- * {@code graal.systems.system.api.RestApiConfig}. Sinon les tests de handlers de {@code system}
- * monteraient le filtre sans ses dépendances.</p>
+ * <p>NOT {@code @Configuration}, like {@code MlflowProxyConfig}: the class is only loaded by
+ * the module's {@code @Import}, and the package is excluded from the scan of
+ * {@code graal.systems.system.api.RestApiConfig}. Otherwise the handler tests of {@code system}
+ * would mount the filter without its dependencies.</p>
  */
 public class WorkspaceProxyConfig {
 
@@ -36,11 +36,11 @@ public class WorkspaceProxyConfig {
                                                      @Value("${public.urls.console:}") String consoleUrl,
                                                      graal.systems.system.adapter.SingleUseRepositoryAdapter singleUse,
                                                      graal.systems.system.port.WorkspaceActivityInputPort activity) {
-        // ObjectProvider : drapeau decide a l'execution (ADR 0107, lot 2), cette configuration est toujours la, meme
-        // quand shared.kubernetes-core (condition figee) a retire NamespaceUtils ; le filtre est alors neutralise par
-        // RuntimeFlagGate (cascade) et ne lit jamais ce champ.
+        // ObjectProvider: flag decided at runtime (ADR 0107, lot 2), this configuration is always there, even when
+        // shared.kubernetes-core (frozen condition) has removed NamespaceUtils; the filter is then neutralized by
+        // RuntimeFlagGate (cascade) and never reads this field.
         WorkspaceProxyFilter filter = new WorkspaceProxyFilter(keys, tenants, workspaces, namespaces.getIfAvailable(), upstream, domain, singleUse, activity);
-        // Une navigation sans session sur l'hôte d'un espace est renvoyée vers la console (2026-11-08).
+        // A navigation without a session on the host of a workspace is redirected to the console (2026-11-08).
         filter.setConsoleUrl(consoleUrl);
         return filter;
     }

@@ -24,9 +24,9 @@ public interface InterpreterAdapter {
     Mono<Blob> translate(String program, String source, String destination);
 
     /**
-     * Le rapport de vérification, en JSON ({@code POST /tasks/actions} type {@code verify}, 2026-10-06).
-     * Par défaut, la seule validité ; l'interpréteur low-code rend celui du moteur (schéma par tâche,
-     * frameworks compatibles). Un programme invalide lève comme {@link #isValid}.
+     * The verification report, as JSON ({@code POST /tasks/actions} type {@code verify}, 2026-10-06).
+     * By default, validity only; the low-code interpreter returns the engine's (schema per task,
+     * compatible frameworks). An invalid program throws like {@link #isValid}.
      */
     default Mono<String> check(String program, String source, String destination) {
         return isValid(program, source, destination).thenReturn("{\"valid\":true}");

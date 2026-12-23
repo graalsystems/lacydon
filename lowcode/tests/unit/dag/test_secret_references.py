@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Ni mot de passe SQL ni jeton SAS Azure littéral dans un DAG (dette 34, 2026-10-02).
+"""No literal SQL password or Azure SAS token in a DAG (debt 34, 2026-10-02).
 
-Avant : `password` (connecteur SQL) et `sas_token` (Azure) étaient des littéraux, recopiés dans
-le code généré (URL SQLAlchemy, `.option("password", …)`, `.config` Spark, `flink-conf.yaml`,
-chaîne de connexion adlfs/Beam), donc dans l'archive, le pod et la définition en base.
+Before: `password` (SQL connector) and `sas_token` (Azure) were literals, copied into
+the generated code (SQLAlchemy URL, `.option("password", …)`, Spark `.config`, `flink-conf.yaml`,
+adlfs/Beam connection string), hence into the archive, the pod and the definition in the database.
 
-Désormais seule une référence `${secret:<id>}` à un secret de la plateforme est acceptée ; le code
-généré lit `LOWCODE_SECRET_<ID>` dans son environnement (graal-api l'y pose par le Secret du run).
-Un littéral : 422, sans que la réponse le recopie. Les valeurs ci-dessous sont des marqueurs inertes.
+Now only a `${secret:<id>}` reference to a platform secret is accepted; the generated
+code reads `LOWCODE_SECRET_<ID>` from its environment (graal-api sets it there through the run's Secret).
+A literal: 422, without the response copying it. The values below are inert markers.
 """
 
 import pytest
@@ -45,7 +45,7 @@ def azure_dag(sas_token):
                 "type": "azure",
                 "options": {
                     "storage_name": "acct",
-                    "container": "conteneur",
+                    "container": "container",
                     "sas_token": sas_token,
                 },
             }
@@ -55,7 +55,7 @@ def azure_dag(sas_token):
 
 
 def test_env_name_matches_graal_api():
-    # Même règle que LowCodeCredentials.secretEnv côté graal-api.
+    # Same rule as LowCodeCredentials.secretEnv on the graal-api side.
     assert secret_env(REF) == ENV
 
 
@@ -96,13 +96,13 @@ def test_sas_token_is_read_from_the_environment(client, language):
 
 
 def test_flink_azure_is_refused(client):
-    """Refusé par la route (400, d'avant), et par le visiteur s'il y arrivait (le jeton
-    serait en clair dans `flink-conf.yaml`, qui ne lit pas l'environnement)."""
+    """Refused by the route (400, as before), and by the visitor if it got there (the token
+    would be in clear text in `flink-conf.yaml`, which does not read the environment)."""
     response = post_code(client, azure_dag(REF), "flink")
     assert response.status_code == 400, response.text[:300]
 
 
-# ── Revue de sécurité du 2026-10-02 : la destination ne se détourne pas (point 2) ────────────
+# ── 2026-10-02 security review: the destination cannot be hijacked (item 2) ────────────────
 
 
 @pytest.mark.parametrize(
@@ -135,7 +135,7 @@ def test_azure_storage_name_cannot_redirect_the_token(client, storage):
                 "type": "azure",
                 "options": {
                     "storage_name": storage,
-                    "container": "conteneur",
+                    "container": "container",
                     "sas_token": REF,
                 },
             }
@@ -145,7 +145,7 @@ def test_azure_storage_name_cannot_redirect_the_token(client, storage):
     assert post_code(client, body, "pandas").status_code == 422
 
 
-# ── Point 6 : le mot de passe n'est dans aucune chaîne d'URL ───────────────────────────────
+# ── Item 6: the password is in no URL string ───────────────────────────────────────────────
 
 
 @pytest.mark.parametrize("language", ["pandas"])
@@ -163,22 +163,22 @@ def test_sqlalchemy_url_is_built_without_the_password_in_a_string(client, langua
 
 
 def test_dask_sql_is_refused(client):
-    """Revue du 2026-10-02 (11) : read_sql_table / to_sql de Dask veulent une chaîne d'URI, gardée
-    dans le graphe de tâches avec le mot de passe."""
+    """2026-10-02 review (11): Dask's read_sql_table / to_sql want a URI string, kept
+    in the task graph with the password."""
     response = post_code(client, sql_dag(REF), "dask")
     assert response.status_code == 422, response.text[:300]
     assert "Dask" in response.text
 
 
 def test_pyspark_redacts_secrets_from_its_configuration(client):
-    """Revue du 2026-10-02 (13) : le jeton SAS ne sort ni dans l'onglet Environment ni dans l'event log."""
+    """2026-10-02 review (13): the SAS token appears neither in the Environment tab nor in the event log."""
     response = post_code(client, azure_dag(REF), "pyspark")
     assert response.status_code == 200, response.text[:300]
     assert "spark.redaction.regex" in code_file(unzip(response.content))
 
 
 def test_beam_connection_string_names_the_sas_token(client):
-    """Revue du 2026-10-02 (14) : `;SharedAccessSignature=` précède le jeton."""
+    """2026-10-02 review (14): `;SharedAccessSignature=` precedes the token."""
     response = post_code(client, azure_dag(REF), "beam")
     assert response.status_code == 200, response.text[:300]
     assert ";SharedAccessSignature=' + os.environ['" + ENV + "']" in code_file(
@@ -188,7 +188,7 @@ def test_beam_connection_string_names_the_sas_token(client):
 
 @pytest.mark.parametrize("language", ["pyspark", "java"])
 def test_jdbc_custom_schema_uses_spark_ddl_types(client, language):
-    """Mesuré sur k3d le 2026-10-02 : `double` devenait DECIMAL (decimal(10,0) : 12.5 relu 13)."""
+    """Measured on k3d on 2026-10-02: `double` became DECIMAL (decimal(10,0): 12.5 read back as 13)."""
     body = dag(sql_read(password=REF), write("src"))
     body["tasks"][0]["params"]["structure"] = [
         {"name": "id", "type": "int32"},
@@ -267,7 +267,7 @@ def test_sftp_needs_exactly_one_credential(client):
     for body in (both, none):
         response = post_code(client, body, "pandas")
         assert response.status_code == 422
-        assert "exactement un" in response.text
+        assert "exactly one" in response.text
 
 
 def test_sftp_host_key_is_mandatory(client):

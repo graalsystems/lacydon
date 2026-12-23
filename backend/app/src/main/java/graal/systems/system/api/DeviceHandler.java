@@ -52,9 +52,9 @@ public class DeviceHandler {
     private final ObjectMapper objectMapper;
 
     /**
-     * L'administrateur de la PLATEFORME (2026-10-03). Avant : tout jeton dont {@code iss} finit par
-     * {@code realms/admin} — une Application ou une identité de job du locataire {@code graal-admin}
-     * comprises, sans le rôle {@code platform-admin}. Garde : {@code PlatformAdministratorOnlyTest}.
+     * The PLATFORM administrator (2026-10-03). Before: any token whose {@code iss} ends with
+     * {@code realms/admin} — including an Application or a job identity of the {@code graal-admin}
+     * tenant, without the {@code platform-admin} role. Guard: {@code PlatformAdministratorOnlyTest}.
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();
@@ -62,7 +62,7 @@ public class DeviceHandler {
 
     public Mono<ServerResponse> findDevices(ServerRequest request) {
         Pageable pageRequest = PageUtils.getPageable(request);
-        // Lot E4 : ?online=true|false, facultatif ; toute autre valeur = 400 nommé (pas un filtre muet).
+        // Lot E4: ?online=true|false, optional; any other value = explicit 400 (not a silent filter).
         String rawOnline = request.queryParam("online").orElse(null);
         Boolean online = rawOnline == null || rawOnline.isBlank() ? null
                 : "true".equalsIgnoreCase(rawOnline) ? Boolean.TRUE : "false".equalsIgnoreCase(rawOnline) ? Boolean.FALSE : null;
@@ -131,12 +131,12 @@ public class DeviceHandler {
     }
 
     /**
-     * Le corps du PATCH, tel qu'il a été reçu. Pour une requête signée par l'appareil (ADR 0027),
-     * il doit être EXACTEMENT celui dont l'empreinte a été signée ({@code X-Graal-Content-SHA256}) :
-     * sans ce contrôle, une signature valide couvrirait n'importe quel patch — dont un
-     * {@code target.kubeconfig} vers un autre cluster.
+     * The PATCH body, as it was received. For a request signed by the device (ADR 0027),
+     * it must be EXACTLY the one whose digest was signed ({@code X-Graal-Content-SHA256}):
+     * without this check, a valid signature would cover any patch — including a
+     * {@code target.kubeconfig} to another cluster.
      */
-    /** Le corps d'un PATCH signé est-il celui dont l'empreinte a été signée ? La raison du refus, sinon. */
+    /** Is the body of a signed PATCH the one whose digest was signed? The reason for refusal, otherwise. */
     static java.util.Optional<String> signedBodyViolation(SignatureAuthenticationToken token, byte[] body) {
         if (!token.hasContentSha256()) {
             return java.util.Optional.of("header " + SignatureAuthenticationToken.CONTENT_SHA256_HEADER + " is required on a signed PATCH");
@@ -162,7 +162,7 @@ public class DeviceHandler {
                     try {
                         return this.objectMapper.readTree(body);
                     } catch (tools.jackson.core.JacksonException e) {
-                        // Le corps du CLIENT est illisible : 400 MALFORMED_BODY (MalformedBodyWebExceptionHandler), pas 500.
+                        // The CLIENT's body is unreadable: 400 MALFORMED_BODY (MalformedBodyWebExceptionHandler), not 500.
                         throw new org.springframework.core.codec.DecodingException("JSON decoding error", e);
                     }
                 });

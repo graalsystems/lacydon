@@ -19,18 +19,18 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * L'export CSV du journal d'audit (F8.10, 2026-10-10) : RFC 4180 (virgule, guillemets doubles,
- * CRLF), une ligne d'en-tete, une ligne par action, en UTF-8 — ecrit ligne a ligne, jamais toute
- * la page en memoire.
+ * The CSV export of the audit log (F8.10, 2026-10-10): RFC 4180 (comma, double quotes,
+ * CRLF), a header line, one line per action, in UTF-8 — written line by line, never the whole
+ * page in memory.
  *
- * <p><strong>Injection de formule</strong> : une cellule qui commence par {@code =}, {@code +},
- * {@code -}, {@code @}, tabulation ou retour chariot est prefixee d'une apostrophe. Un chemin, un
- * nom d'utilisateur ou un {@code azp} viennent de l'appelant ; un tableur ouvrirait sinon
- * {@code =HYPERLINK(...)} comme une formule (OWASP, « CSV Injection »).</p>
+ * <p><strong>Formula injection</strong>: a cell that starts with {@code =}, {@code +},
+ * {@code -}, {@code @}, tab or carriage return is prefixed with an apostrophe. A path, a
+ * user name or an {@code azp} come from the caller; a spreadsheet would otherwise open
+ * {@code =HYPERLINK(...)} as a formula (OWASP, "CSV Injection").</p>
  */
 public final class AuditCsv {
 
-    /** L'ordre des colonnes : c'est le contrat de l'export, il ne change que par ajout en fin. */
+    /** The column order: it is the contract of the export, it only changes by appending at the end. */
     static final List<Column> COLUMNS = List.of(
             new Column("created", a -> a.created() == null ? null : a.created().toString()),
             new Column("actor", AuditAction::actor),
@@ -51,7 +51,7 @@ public final class AuditCsv {
             new Column("request_id", AuditAction::requestId),
             new Column("ip", AuditAction::ip),
             new Column("id", AuditAction::id),
-            // 2026-12-05 : ajout en fin, comme le veut le contrat de l'export.
+            // 2026-12-05: appended at the end, as the export contract wants.
             new Column("external_ref", AuditAction::externalRef));
 
     record Column(String name, Function<AuditAction, String> value) {
@@ -101,8 +101,8 @@ public final class AuditCsv {
         return quote ? '"' + safe.replace("\"", "\"\"") + '"' : safe;
     }
 
-    /** Un identifiant de locataire dans un nom de fichier : lettres, chiffres, tiret, souligne. */
+    /** A tenant id in a file name: letters, digits, hyphen, underscore. */
     static String safeFileName(String value) {
-        return value == null ? "locataire" : value.replaceAll("[^A-Za-z0-9_-]", "_");
+        return value == null ? "tenant" : value.replaceAll("[^A-Za-z0-9_-]", "_");
     }
 }

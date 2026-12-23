@@ -9,18 +9,20 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-billing-updates-0.5-facture-unique-par-mois.xml">
-    <!-- Une seule facture non annulée par locataire et par mois (2026-10-26, ADR 0089, factures mensuelles
-         automatiques). InvoiceManager refuse déjà la seconde (400 INVOICE_ALREADY_EXISTS, lecture puis écriture) ;
-         cet index la refuse aussi dans la base, contre deux émissions CONCURRENTES : deux répliques qui se croient
-         leader pendant la fenêtre de PostgresLeaderElection (au plus un intervalle), ou l'émission automatique et un
-         POST /invoices au même instant. Le prédicat est celui de `findInvoiceForPeriod` : une facture (pas un avoir),
-         non annulée — un mois annulé par un avoir se réémet (ADR 0038).
+    <!-- A single non-cancelled invoice per tenant and per month (2026-10-26, ADR 0089, automatic monthly
+         invoices). InvoiceManager already refuses the second one (400 INVOICE_ALREADY_EXISTS, read then
+         write); this index also refuses it in the database, against two CONCURRENT issuances: two replicas
+         that both believe they are leader during the PostgresLeaderElection window (one interval at most),
+         or the automatic issuance and a POST /invoices at the same instant. The predicate is that of
+         `findInvoiceForPeriod`: an invoice (not a credit note), not cancelled — a month cancelled by a
+         credit note can be reissued (ADR 0038).
 
-         ADDITIF et SÛR sur une base existante : au 2026-10-26, la prod n'a aucune facture. Une base qui porterait déjà
-         deux factures non annulées du même mois (écrites avant le contrôle de L01) : la précondition le voit, le
-         changeset est SAUTÉ (`CONTINUE` : retenté à chaque démarrage, jamais marqué joué), le démarrage n'échoue pas et
-         InvoiceManager refuse quand même tout nouveau doublon. Pour le poser : annuler le doublon par un avoir
-         (POST /invoices/{id}/credit-notes), puis redémarrer. Contrôle : InvoicePeriodUniquenessOnPostgresTest. -->
+         ADDITIVE and SAFE on an existing database: as of 2026-10-26, prod has no invoice. For a database
+         that would already hold two non-cancelled invoices of the same month (written before the L01
+         check): the precondition sees it, the changeset is SKIPPED (`CONTINUE`: retried at each start-up,
+         never marked as run), start-up does not fail and InvoiceManager still refuses any new duplicate.
+         To apply it: cancel the duplicate with a credit note (POST /invoices/{id}/credit-notes), then
+         restart. Check: InvoicePeriodUniquenessOnPostgresTest. -->
     <changeSet author="graal" id="billing-updates-0.5-facture-unique-par-mois" dbms="postgresql">
         <preConditions onFail="CONTINUE" onFailMessage="s_billing.invoice porte deux factures non annulées d'un même mois pour un locataire : index unique non posé (ADR 0089)">
             <sqlCheck expectedResult="0">

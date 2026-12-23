@@ -19,18 +19,19 @@ import org.springframework.web.reactive.function.server.RouterFunctions;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
 /**
- * Le provisionnement SCIM (ADR 0121), sous son drapeau {@code graal.iam.scim.enabled} (vrai par défaut ;
- * {@code IdentityModule.IamScim}). Coupé, ses routes disparaissent et le repli du contrat répond 501
- * {@code feature_disabled}, administration comme serveur.
+ * SCIM provisioning (ADR 0121), under its flag {@code graal.iam.scim.enabled} (true by default;
+ * {@code IdentityModule.IamScim}). When turned off, its routes disappear and the contract fallback answers 501
+ * {@code feature_disabled}, administration as well as server.
  *
  * <ul>
- *   <li>{@code /api/v1/scim/configuration} (GET, PUT, DELETE) et {@code /api/v1/scim/configuration/token} (POST) :
- *       JWT du locataire, {@code /tenant/admin} ;</li>
- *   <li>{@code /api/v1/scim/v2/{tenantId}/…} : le serveur SCIM, public dans la chaîne de sécurité et authentifié par
- *       le jeton SCIM du locataire ({@link ScimHandler}).</li>
+ *   <li>{@code /api/v1/scim/configuration} (GET, PUT, DELETE) and {@code /api/v1/scim/configuration/token}
+ *   (POST):
+ *       tenant JWT, {@code /tenant/admin};</li>
+ *   <li>{@code /api/v1/scim/v2/{tenantId}/…}: the SCIM server, public in the security chain and authenticated by
+ *       the tenant's SCIM token ({@link ScimHandler}).</li>
  * </ul>
- * Aucun prédicat d'{@code Accept} ni de {@code Content-Type} : un client SCIM envoie {@code application/scim+json}
- * ou {@code application/json}, et rien d'autre ne doit le refuser en 406/415.
+ * No {@code Accept} or {@code Content-Type} predicate: a SCIM client sends {@code application/scim+json}
+ * or {@code application/json}, and nothing else must refuse it with 406/415.
  */
 @Configuration(proxyBeanMethods = false)
 @ComponentScan(basePackageClasses = ScimApiConfiguration.class,

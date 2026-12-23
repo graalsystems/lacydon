@@ -69,35 +69,40 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Les magasins GÉRÉS non SQL ({@code /datastores}, ADR 0120) : Neo4j, Milvus, Qdrant, OpenSearch, à côté des entrepôts
- * (dont le code ne bouge pas).
+ * The non-SQL MANAGED data stores ({@code /datastores}, ADR 0120): Neo4j, Milvus, Qdrant, OpenSearch,
+ * alongside the warehouses (whose code does not move).
  *
  * <ul>
- *   <li><b>Droits</b> (ADR 0096) : {@code /datastore/create} sur le LOCATAIRE (un magasin est toujours géré : il consomme
- *       le calcul de l'infrastructure), {@code /project/edit} pour le rattacher ; lire, modifier, supprimer sur le magasin ;
- *       le créateur en devient Data Store Owner. Le droit est contrôlé AVANT toute validation du corps.</li>
- *   <li><b>Politique</b> (§3, D4) : moteur coupé ou sans implémentation → 501 {@code datastore.<engine>} ; Neo4j Enterprise
- *       sans licence attestée → 501 {@code datastore.neo4j-enterprise} ; réplication hors des bornes → 400
- *       {@code DATASTORE_INVALID} qui nomme le champ.</li>
- *   <li><b>Ordre de création</b> : tout ce qui peut refuser (politique, quota {@code datastores.max}, lieu, type
- *       d'instance, stockage, quotas de ressources) AVANT le coffre, la ligne et le cluster ; puis les secrets, TOUS
- *       TENUS (lecture seule, écriture, administration ; revue du 2026-11-14 : {@code /secret/read} n'en ouvre aucun),
- *       la ligne, le déploiement. Moteur à compte unique (Neo4j Community) : pas de secret de lecture. Si le cluster
- *       refuse, ni la ligne ni les secrets ne restent.</li>
- *   <li><b>Échelle</b> : un PATCH de {@code replication.replicas} vaut mise à l'échelle ; la montée passe le quota sur
- *       l'écart ; la DESCENTE répond 501 {@code datastore.scale-down} tant que le drapeau d'exécution
- *       {@code graal.datastore.scale-down.enabled} est faux (ADR 0107), 501 {@code datastore.<engine>.scale-down} pour un
- *       moteur qui ne sait pas retirer un membre (Milvus, Neo4j Community) ; sinon un pas à la fois, magasin en marche :
- *       drainage propre au moteur, StatefulSet − 1, volume de l'ordinal retiré supprimé, membre oublié (lot 9).</li>
+ *   <li><b>Permissions</b> (ADR 0096): {@code /datastore/create} on the TENANT (a data store is always
+ *   managed: it
+ *       consumes the infrastructure's compute), {@code /project/edit} to attach it; read, modify, delete on
+ *       the data store; the creator becomes its Data Store Owner. The permission is checked BEFORE any
+ *       validation of the body.</li>
+ *   <li><b>Policy</b> (§3, D4): engine switched off or without implementation → 501
+ *   {@code datastore.<engine>};
+ *       Neo4j Enterprise without an attested license → 501 {@code datastore.neo4j-enterprise}; replication
+ *       out of bounds → 400 {@code DATASTORE_INVALID} naming the field.</li>
+ *   <li><b>Creation order</b>: everything that can refuse (policy, {@code datastores.max} quota, location,
+ *       instance type, storage, resource quotas) BEFORE the vault, the row and the cluster; then the
+ *       secrets, ALL HELD (read-only, write, administration; review of 2026-11-14: {@code /secret/read}
+ *       opens none of them), the row, the deployment. Single-account engine (Neo4j Community): no read
+ *       secret. If the cluster refuses, neither the row nor the secrets remain.</li>
+ *   <li><b>Scale</b>: a PATCH of {@code replication.replicas} counts as scaling; scaling up passes the quota
+ *   on
+ *       the difference; scaling DOWN answers 501 {@code datastore.scale-down} as long as the runtime flag
+ *       {@code graal.datastore.scale-down.enabled} is false (ADR 0107), 501
+ *       {@code datastore.<engine>.scale-down} for an engine that cannot remove a member (Milvus, Neo4j
+ *       Community); otherwise one step at a time, data store running: engine-specific draining, StatefulSet
+ *       − 1, volume of the removed ordinal deleted, member forgotten (lot 9).</li>
  * </ul>
  */
 @Slf4j
 @Service
 public class DataStoreManager implements DataStoreManagerInputPort {
 
-    /** La fonction que nomme le 501 d'une descente d'échelle tant qu'elle n'est pas prouvée (ADR 0120 §3, lot 9). */
+    /** The feature named by the 501 of a scale-down as long as it is not proven (ADR 0120 §3, lot 9). */
     public static final String SCALE_DOWN_FEATURE = "datastore.scale-down";
-    /** Neo4j Enterprise sans licence attestée pour le locataire (ADR 0120, D3). */
+    /** Neo4j Enterprise without an attested license for the tenant (ADR 0120, D3). */
     public static final String NEO4J_ENTERPRISE_FEATURE = "datastore.neo4j-enterprise";
 
     private final DataStoreRepositoryAdapter repository;
@@ -110,14 +115,14 @@ public class DataStoreManager implements DataStoreManagerInputPort {
     private final DataStoreQuotaGuard quotaGuard;
     private final ObjectProvider<ManagedConnectionsInputPort> managedConnections;
 
-    /** Le déploiement ; absent quand l'ordonnanceur Kubernetes est coupé (tout magasin répond alors 501). */
+    /** The deployment; absent when the Kubernetes scheduler is switched off (every data store then answers 501). */
     private DataStoreSchedulerAdapter scheduler;
 
     @Setter
     @Value("${graal.datastore.scale-down.enabled:false}")
     private boolean scaleDownEnabled;
 
-    /** Lot 9 : l'attente bornée du drainage d'un membre, puis celle du départ de son pod. */
+    /** Lot 9: the bounded wait for a member's draining, then for its pod to be gone. */
     @Setter
     @Value("${graal.datastore.scale-down.timeout:PT10M}")
     private Duration scaleDownTimeout = Duration.ofMinutes(10);
@@ -126,7 +131,10 @@ public class DataStoreManager implements DataStoreManagerInputPort {
     @Value("${keycloak.issuers:}")
     private String issuerOrigin;
 
-    /** L'état d'un magasin de la liste : au-delà, {@code unknown} (une infrastructure lente ne bloque pas la liste). */
+    /**
+     * The state of a data store of the list: beyond it, {@code unknown} (a slow infrastructure does not block the
+     * list).
+     */
     @Setter
     @Value("${graal.datastore.list.status-timeout-ms:3000}")
     private long listStatusTimeoutMs = 3000;
@@ -152,7 +160,7 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         this.scheduler = scheduler;
     }
 
-    // ── Lecture ─────────────────────────────────────────────────────────────────────────────────
+    // ── Read ─────────────────────────────────────────────────────────────────────────────────
 
     @Override
     public Mono<Page<DataStore>> findDataStores(Tenant tenant, Pageable pageable) {
@@ -180,7 +188,7 @@ public class DataStoreManager implements DataStoreManagerInputPort {
                 this.repository.findDataStoreById(tenant, id).flatMap(d -> withStatus(tenant, d)));
     }
 
-    /** L'état lu dans le cluster et ce que le moteur pose sur ses options ; {@code unknown} si rien ne répond. */
+    /** The state read in the cluster and what the engine sets on its options; {@code unknown} if nothing answers. */
     Mono<DataStore> withStatus(Tenant tenant, DataStore dataStore) {
         decorate(dataStore);
         if (this.scheduler == null) {
@@ -189,7 +197,7 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         }
         return Mono.defer(() -> this.scheduler.findStatus(tenant, dataStore))
                 .onErrorResume(e -> {
-                    log.debug("Magasin {} : état illisible ({})", dataStore.getId(), e.getClass().getSimpleName());
+                    log.debug("Data store {}: unreadable state ({})", dataStore.getId(), e.getClass().getSimpleName());
                     return Mono.just(DataStore.UNKNOWN);
                 })
                 .defaultIfEmpty(DataStore.UNKNOWN)
@@ -204,11 +212,11 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         this.engines.find(dataStore.getEngine()).ifPresent(e -> e.decorate(dataStore));
     }
 
-    // ── Création ────────────────────────────────────────────────────────────────────────────────
+    // ── Creation ────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * {@code @Transactional} : les quotas de ressources passent sous le verrou du locataire ({@link DataStoreQuotaGuard}),
-     * tenu jusqu'au commit de la ligne qui fait compter le magasin.
+     * {@code @Transactional}: resource quotas are checked under the tenant lock ({@link DataStoreQuotaGuard}),
+     * held until the commit of the row that makes the data store count.
      */
     @Override
     @Transactional
@@ -254,14 +262,14 @@ public class DataStoreManager implements DataStoreManagerInputPort {
             return Mono.error(DataStorePolicies.invalid("options.engine must be the engine of the data store (" + engineId + ")"));
         }
         if (dataStore.getOptions() instanceof graal.systems.system.EcphoriaDataStoreOptions ecphoria) {
-            // Rôle, empreinte, noms, namespace, labels : refusés ici, en 400 nommé, avant tout coffre et tout cluster.
+            // Role, fingerprint, names, namespace, labels: refused here, with an explicit 400, before any vault and cluster.
             try {
                 ecphoria.validate();
             } catch (RuntimeException e) {
                 return Mono.error(e);
             }
         }
-        // Ce que seul le serveur pose : effacé, quel que soit le corps.
+        // What only the server sets: erased, whatever the body.
         clearServerFields(dataStore);
         if (AuthenticationType.USER.equals(authentication.getType())) {
             dataStore.setOwner(authentication.getUser().getId());
@@ -301,21 +309,21 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         });
     }
 
-    /** Le lieu et le type d'instance, puis les quotas de ressources, puis le coffre, la ligne et le cluster. */
+    /** The location and instance type, then the resource quotas, then the vault, the row and the cluster. */
     private Mono<DataStore> deploy(Tenant tenant, DataStore dataStore, DataStoreEngine engine) {
         DataStoreCredentials credentials = engine.newCredentials(dataStore);
-        // Revue du 2026-11-14 : un moteur à compte UNIQUE (Neo4j Community) n'a pas de secret de lecture — son seul
-        // compte est le superutilisateur, TENU sous le label d'écriture et remis sous /datastore/edit seulement.
+        // Review of 2026-11-14: a SINGLE-account engine (Neo4j Community) has no read secret — its only
+        // account is the superuser, HELD under the write label and handed out under /datastore/edit only.
         boolean single = engine.singleAccount(dataStore);
         return this.scheduler.prepare(tenant, dataStore)
-                // ADR 0120 §3 : chaque réplique compte dans runs.cpu.max / runs.memory.max, refusé AVANT le coffre.
+                // ADR 0120 §3: each replica counts in runs.cpu.max / runs.memory.max, refused BEFORE the vault.
                 .then(Mono.defer(() -> this.quotaGuard.admit(tenant, dataStore)))
                 .then(Mono.defer(() -> single ? Mono.just(Optional.<Secret>empty())
                         : seal(tenant, readSecret(dataStore, credentials.read())).map(Optional::of)))
                 .map(read -> read.map(Secret::getId).orElse(""))
                 .flatMap(readSecretId -> Mono.defer(() -> seal(tenant, writeSecret(dataStore, credentials.write())))
                         .onErrorResume(e -> dropSecrets(tenant, dataStore, readSecretId, null).then(Mono.<Secret>error(e)))
-                        // Le compte d'administration (OpenSearch, Neo4j Enterprise, Milvus), TENU lui aussi ; absent : aucun.
+                        // The administration account (OpenSearch, Neo4j Enterprise, Milvus), HELD too; absent: none.
                         .flatMap(write -> (StringUtils.isBlank(credentials.admin()) ? Mono.just(Optional.<Secret>empty())
                                 : Mono.defer(() -> seal(tenant, adminSecret(dataStore, credentials.admin()))).map(Optional::of))
                                 .onErrorResume(e -> dropSecrets(tenant, dataStore, readSecretId, write.getId()).then(Mono.<Optional<Secret>>error(e)))
@@ -329,20 +337,20 @@ public class DataStoreManager implements DataStoreManagerInputPort {
                             dataStore.setAdminSecretId(adminId);
                             return this.repository.createDataStore(tenant, dataStore)
                                     .flatMap(row -> this.scheduler.create(tenant, dataStore, credentials)
-                                            // Le cluster a refusé : ni la ligne ni les secrets ne restent.
+                                            // The cluster refused: neither the row nor the secrets remain.
                                             .onErrorResume(e -> this.repository.deleteDataStore(tenant, dataStore.getId())
                                                     .onErrorResume(cleanup -> {
-                                                        log.error("Magasin {} : ligne non retirée après l'échec du déploiement", dataStore.getId(), cleanup);
+                                                        log.error("Data store {}: row not removed after the deployment failure", dataStore.getId(), cleanup);
                                                         return Mono.empty();
                                                     })
                                                     .then(Mono.defer(() -> dropSecrets(tenant, dataStore, readId, writeId, adminId)))
                                                     .then(Mono.<DataStore>error(e))))
-                                    // Certificat (public) et adresses posés par le déploiement : dans la ligne.
+                                    // Certificate (public) and addresses set by the deployment: in the row.
                                     .flatMap(deployed -> this.repository.updateDataStore(tenant, dataStore)
                                             .flatMap(d -> this.quotaManagerInputPort.incrementOrDecrementValueForQuota(tenant, Quotas.DATASTORES_MAX, 1)
                                                     .thenReturn(d))
-                                            // Une étape APRÈS le déploiement échoue : la transaction annule la ligne, le
-                                            // cluster et le coffre ne garderaient rien pour les retrouver.
+                                            // A step AFTER the deployment fails: the transaction cancels the row, the
+                                            // cluster and the vault would keep nothing to find them again.
                                             .onErrorResume(e -> undoDeployed(tenant, dataStore, readId, writeId, adminId).then(Mono.<DataStore>error(e))));
                         }))
                 .map(d -> {
@@ -374,7 +382,7 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         dataStore.setAdminSecretId(null);
     }
 
-    /** Le projet de rattachement : {@code project_id}, sinon le label {@code graal.systems/project}. */
+    /** The attachment project: {@code project_id}, otherwise the label {@code graal.systems/project}. */
     static String projectOf(DataStore dataStore) {
         String project = StringUtils.trimToNull(dataStore.getProjectId());
         return project != null ? project : DataResourceRights.project(dataStore.getLabels());
@@ -393,9 +401,10 @@ public class DataStoreManager implements DataStoreManagerInputPort {
     // ── Secrets ─────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Lecture seule, TENU ({@link HeldSecrets#DATASTORE_READ_LABEL}, revue du 2026-11-14) : scellé ordinaire avant, il
-     * s'obtenait par {@code /secret/read} seul, sans {@code /datastore/read}. Remis par {@link #internalRunAccount} sous
-     * {@code /datastore/read}, ouvert par graal-api pour l'inspection ; aucune copie dans la connexion gérée.
+     * Read-only, HELD ({@link HeldSecrets#DATASTORE_READ_LABEL}, review of 2026-11-14): sealed ordinary before,
+     * it could be obtained with {@code /secret/read} alone, without {@code /datastore/read}. Handed out by
+     * {@link #internalRunAccount} under {@code /datastore/read}, opened by graal-api for inspection; no copy in
+     * the managed connection.
      */
     static Secret readSecret(DataStore dataStore, String value) {
         Secret secret = new Secret();
@@ -408,7 +417,10 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         return secret;
     }
 
-    /** Écriture, TENU ({@link HeldSecrets#DATASTORE_WRITE_LABEL}) : ni {@code /secret/read} ni {@code /secret/delete}. */
+    /**
+     * Write, HELD ({@link HeldSecrets#DATASTORE_WRITE_LABEL}): neither {@code /secret/read} nor
+     * {@code /secret/delete}.
+     */
     static Secret writeSecret(DataStore dataStore, String value) {
         Secret secret = new Secret();
         secret.setName("Write credential of managed data store " + dataStore.getName());
@@ -420,7 +432,7 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         return secret;
     }
 
-    /** Administration, TENU ({@link HeldSecrets#DATASTORE_ADMIN_LABEL}) : remis à personne, ouvert par graal-api seul. */
+    /** Administration, HELD ({@link HeldSecrets#DATASTORE_ADMIN_LABEL}): handed to nobody, opened by graal-api alone. */
     static Secret adminSecret(DataStore dataStore, String value) {
         Secret secret = new Secret();
         secret.setName("Administration credential of managed data store " + dataStore.getName());
@@ -440,23 +452,23 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         return dropSecrets(tenant, dataStore, readId, writeId, null);
     }
 
-    /** Retire les secrets tenus du magasin ; un coffre qui refuse ne fait pas échouer l'appelant (journalisé). */
+    /** Removes the held secrets of the data store; a refusing vault does not fail the caller (logged). */
     private Mono<Void> dropSecrets(Tenant tenant, DataStore dataStore, String readId, String writeId, String adminId) {
         Mono<Void> read = StringUtils.isBlank(readId) ? Mono.empty() : Mono.defer(() -> this.secretManagerInputPort.internalDeleteHeldSecret(tenant, readId))
                 .onErrorResume(e -> {
-                    log.error("Magasin {} : secret de lecture non retiré ({})", dataStore.getId(), e.getClass().getSimpleName());
+                    log.error("Data store {}: read secret not removed ({})", dataStore.getId(), e.getClass().getSimpleName());
                     return Mono.empty();
                 })
                 .then();
         Mono<Void> write = StringUtils.isBlank(writeId) ? Mono.empty() : Mono.defer(() -> this.secretManagerInputPort.internalDeleteHeldSecret(tenant, writeId))
                 .onErrorResume(e -> {
-                    log.error("Magasin {} : secret tenu non retiré ({})", dataStore.getId(), e.getClass().getSimpleName());
+                    log.error("Data store {}: held secret not removed ({})", dataStore.getId(), e.getClass().getSimpleName());
                     return Mono.empty();
                 })
                 .then();
         Mono<Void> admin = StringUtils.isBlank(adminId) ? Mono.empty() : Mono.defer(() -> this.secretManagerInputPort.internalDeleteHeldSecret(tenant, adminId))
                 .onErrorResume(e -> {
-                    log.error("Magasin {} : secret d'administration non retiré ({})", dataStore.getId(), e.getClass().getSimpleName());
+                    log.error("Data store {}: administration secret not removed ({})", dataStore.getId(), e.getClass().getSimpleName());
                     return Mono.empty();
                 })
                 .then();
@@ -466,20 +478,20 @@ public class DataStoreManager implements DataStoreManagerInputPort {
     private Mono<Void> undoDeployed(Tenant tenant, DataStore dataStore, String readId, String writeId, String adminId) {
         return this.scheduler.delete(tenant, dataStore, true)
                 .onErrorResume(cleanup -> {
-                    log.error("Magasin {} : objets du cluster non retirés après l'échec de la création", dataStore.getId(), cleanup);
+                    log.error("Data store {}: cluster objects not removed after the creation failure", dataStore.getId(), cleanup);
                     return Mono.empty();
                 })
                 .then(Mono.defer(() -> dropSecrets(tenant, dataStore, readId, writeId, adminId)));
     }
 
-    // ── Modification, échelle ───────────────────────────────────────────────────────────────────
+    // ── Modification, scaling ───────────────────────────────────────────────────────────────────
 
     /**
-     * PAS {@code @Transactional} (revue du 2026-11-14) : la descente d'échelle draine un membre et attend le départ de
-     * son pod (jusqu'à 2 × {@code graal.datastore.scale-down.timeout}) — une transaction R2DBC ouverte autant de temps
-     * tenait une connexion du pool et le verrou du locataire. Les gestes de cluster d'une descente passent d'abord, HORS
-     * transaction ; puis une transaction COURTE écrit la ligne. La montée garde, elle, quota (verrou du locataire),
-     * StatefulSet et ligne dans la même transaction courte : le patch d'un StatefulSet ne bloque pas.
+     * NOT {@code @Transactional} (review of 2026-11-14): scaling down drains a member and waits for its pod to
+     * be gone (up to 2 × {@code graal.datastore.scale-down.timeout}) — an R2DBC transaction open that long held
+     * a connection of the pool and the tenant lock. The cluster actions of a scale-down go first, OUTSIDE any
+     * transaction; then a SHORT transaction writes the row. Scaling up, for its part, keeps quota (tenant lock),
+     * StatefulSet and row in the same short transaction: patching a StatefulSet does not block.
      */
     @Override
     public Mono<DataStore> updateDataStore(Tenant tenant, DataStore current, DataStore next) {
@@ -522,10 +534,11 @@ public class DataStoreManager implements DataStoreManagerInputPort {
     }
 
     /**
-     * ADR 0126 : après la création d'un magasin Ecphoria, {@code client_keys} et {@code external_clients} se modifient ;
-     * {@code embedding} et {@code lexical_profile} jamais (les changer invaliderait l'index) : 400
-     * {@code DATASTORE_OPTIONS_IMMUTABLE} qui dit pourquoi. Renvoie les options normalisées à poser, ou {@code null} quand
-     * rien ne change côté accès (autre moteur, options absentes, mêmes clés et mêmes clients : aucun geste, aucun redémarrage).
+     * ADR 0126: after the creation of an Ecphoria data store, {@code client_keys} and {@code external_clients}
+     * can be modified; {@code embedding} and {@code lexical_profile} never (changing them would invalidate the
+     * index): 400 {@code DATASTORE_OPTIONS_IMMUTABLE} saying why. Returns the normalized options to set, or
+     * {@code null} when nothing changes on the access side (other engine, absent options, same keys and same
+     * clients: no action, no restart).
      */
     static EcphoriaDataStoreOptions ecphoriaAccessChange(DataStore current, DataStore next) {
         if (!(current.getOptions() instanceof EcphoriaDataStoreOptions before) || !(next.getOptions() instanceof EcphoriaDataStoreOptions after)) {
@@ -541,9 +554,10 @@ public class DataStoreManager implements DataStoreManagerInputPort {
     }
 
     /**
-     * Les clés clientes et les clients externes d'un magasin Ecphoria déjà créé : relit les trois clés générées (coffre, en
-     * interne), puis demande au cluster de re-rendre le Secret des empreintes et la NetworkPolicy. 501 sans scheduler ou sans
-     * ce geste pour le moteur ; 400 si le magasin n'est pas encore déployé. Vide quand {@code access} est {@code null}.
+     * The client keys and external clients of an already created Ecphoria data store: reads back the three
+     * generated keys (vault, internally), then asks the cluster to re-render the digest Secret and the
+     * NetworkPolicy. 501 without a scheduler or without this action for the engine; 400 if the data store is not
+     * yet deployed. Empty when {@code access} is {@code null}.
      */
     private Mono<Void> applyAccess(Tenant tenant, DataStore current, EcphoriaDataStoreOptions access) {
         if (access == null) {
@@ -571,10 +585,10 @@ public class DataStoreManager implements DataStoreManagerInputPort {
     }
 
     /**
-     * La nouvelle réplication, dans les bornes de la politique, puis la ligne ({@code save}). La montée d'un magasin EN
-     * MARCHE passe le quota sur l'écart puis patche le StatefulSet, dans la transaction courte de la ligne ; la descente
-     * (lot 9) fait ses gestes de cluster AVANT et HORS de toute transaction, puis la ligne en transaction courte. Pose la
-     * réplication sur {@code current} seulement quand les gestes ont réussi.
+     * The new replication, within the bounds of the policy, then the row ({@code save}). Scaling up a RUNNING
+     * data store passes the quota on the difference then patches the StatefulSet, in the short transaction of
+     * the row; scaling down (lot 9) performs its cluster actions BEFORE and OUTSIDE any transaction, then the
+     * row in a short transaction. Sets the replication on {@code current} only when the actions succeeded.
      */
     private Mono<DataStore> rescaleAndSave(Tenant tenant, DataStore current, DataStore next, java.util.function.Supplier<Mono<DataStore>> save) {
         DataStoreReplication wanted = next.getReplication();
@@ -595,12 +609,12 @@ public class DataStoreManager implements DataStoreManagerInputPort {
             int before = current.wantedReplicas();
             int after = merged.getReplicas();
             if (after > before && this.engines.find(current.getEngine()).map(e -> !e.scalesUp(current)).orElse(false)) {
-                // Ecphoria : la composition du groupe Raft est posée au premier démarrage ; un nœud de plus serait un
-                // magasin SÉPARÉ derrière le même Service. Mieux vaut refuser que de diviser les données.
+                // Ecphoria: the composition of the Raft group is set at first startup; one more node would be a
+                // SEPARATE data store behind the same Service. Better to refuse than to split the data.
                 return Mono.error(new FeatureDisabledException("datastore." + current.getEngine() + ".scale-up"));
             }
             if (after < before) {
-                // Gestes de cluster d'abord, hors transaction ; un échec laisse la ligne intacte (rejouer le PATCH reprend).
+                // Cluster actions first, outside any transaction; a failure leaves the row intact (replaying the PATCH resumes).
                 return scaleDown(tenant, current, before, after)
                         .then(Mono.defer(() -> inTransaction(Mono.fromRunnable(() -> current.setReplication(merged)).then(Mono.defer(save)))));
             }
@@ -617,7 +631,10 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         });
     }
 
-    /** Les transactions courtes de la modification (revue du 2026-11-14) ; absent des tests qui construisent ce gestionnaire à la main. */
+    /**
+     * The short transactions of the modification (review of 2026-11-14); absent from the tests that build this
+     * manager by hand.
+     */
     private org.springframework.transaction.ReactiveTransactionManager transactionManager;
 
     @Autowired(required = false)
@@ -631,13 +648,14 @@ public class DataStoreManager implements DataStoreManagerInputPort {
     }
 
     /**
-     * La DESCENTE d'échelle (ADR 0120 §3, lot 9), derrière le drapeau d'exécution {@code graal.datastore.scale-down.enabled}
-     * (faux : 501 {@code datastore.scale-down}) et pour un moteur qui sait retirer un membre (sinon 501
-     * {@code datastore.<engine>.scale-down}). UN pas à la fois (400 sinon), magasin en marche (400 sinon) : drainage
-     * propre au moteur sous le compte d'administration (Qdrant : la clé d'écriture) en TLS épinglé, StatefulSet − 1,
-     * départ du pod attendu puis volume de l'ordinal retiré supprimé (sans quoi un vieil état de cluster reviendrait à
-     * la montée suivante), enfin le membre oublié du cluster. Un échec en cours laisse la réplication inchangée : rejouer
-     * le PATCH reprend (chaque étape est idempotente).
+     * SCALING DOWN (ADR 0120 §3, lot 9), behind the runtime flag {@code graal.datastore.scale-down.enabled}
+     * (false: 501 {@code datastore.scale-down}) and for an engine that can remove a member (otherwise 501
+     * {@code datastore.<engine>.scale-down}). ONE step at a time (400 otherwise), data store running (400
+     * otherwise): engine-specific draining under the administration account (Qdrant: the write key) over pinned
+     * TLS, StatefulSet − 1, departure of the pod awaited then volume of the removed ordinal deleted (otherwise
+     * an old cluster state would come back at the next scale-up), finally the member forgotten by the cluster. A
+     * failure along the way leaves the replication unchanged: replaying the PATCH resumes (each step is
+     * idempotent).
      */
     Mono<Void> scaleDown(Tenant tenant, DataStore current, int before, int after) {
         if (!this.scaleDownEnabled) {
@@ -670,7 +688,7 @@ public class DataStoreManager implements DataStoreManagerInputPort {
                         .then(Mono.defer(() -> this.scheduler.scale(tenant, shrunk, after)))
                         .then(Mono.defer(() -> this.scheduler.retire(tenant, shrunk, ordinal, this.scaleDownTimeout)))
                         .then(Mono.defer(() -> engine.forget(current, host, admin, current.getTlsCertificate(), ordinal))))
-                .doOnSuccess(v -> log.info("Magasin {} : membre {} retiré ({} → {} réplicas)", current.getId(), ordinal, before, after));
+                .doOnSuccess(v -> log.info("Data store {}: member {} removed ({} → {} replicas)", current.getId(), ordinal, before, after));
     }
 
     private static DataStore copyWithReplicas(DataStore dataStore, int replicas) {
@@ -680,7 +698,7 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         return copy;
     }
 
-    // ── Suppression, marche, arrêt ──────────────────────────────────────────────────────────────
+    // ── Deletion, start, stop ──────────────────────────────────────────────────────────────
 
     @Override
     public Mono<DataStore> deleteDataStore(Tenant tenant, String id, boolean purge) {
@@ -699,12 +717,12 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         ManagedConnectionsInputPort port = this.managedConnections.getIfAvailable();
         return port == null ? Mono.empty() : port.forget(tenant, ManagedResource.DATASTORE, dataStore.getId())
                 .onErrorResume(e -> {
-                    log.warn("Magasin {} : connexion gérée non retirée ({})", dataStore.getId(), e.getClass().getSimpleName());
+                    log.warn("Data store {}: managed connection not removed ({})", dataStore.getId(), e.getClass().getSimpleName());
                     return Mono.empty();
                 });
     }
 
-    /** Toutes ses réplicas ; un magasin arrêté repasse le quota de ressources sous le verrou du locataire. */
+    /** All its replicas; a stopped data store goes through the resource quota again under the tenant lock. */
     @Override
     @Transactional
     public Mono<DataStore> startDataStore(Tenant tenant, String id) {
@@ -725,7 +743,7 @@ public class DataStoreManager implements DataStoreManagerInputPort {
                         }));
     }
 
-    /** Zéro réplique, volumes gardés ; le magasin sort de la somme des quotas de ressources. */
+    /** Zero replicas, volumes kept; the data store leaves the sum of the resource quotas. */
     @Override
     public Mono<DataStore> stopDataStore(Tenant tenant, String id) {
         return this.rbacService.doIfPermission(tenant, CommonActions.DATASTORE, id, CommonActions.DATASTORE_EDIT,
@@ -769,8 +787,8 @@ public class DataStoreManager implements DataStoreManagerInputPort {
                     String endpointName = engine.restEndpoint(d);
                     graal.systems.system.DataStoreEndpoint endpoint = d.getEndpoints() == null ? null : d.getEndpoints().stream()
                             .filter(e -> endpointName.equals(e.getName())).findFirst().orElse(null);
-                    // Les deux secrets sont TENUS (revue du 2026-11-14) : seul ce chemin les remet, après le droit de
-                    // l'identité. Compte unique (Neo4j Community) : le secret d'écriture, sous /datastore/edit.
+                    // Both secrets are HELD (review of 2026-11-14): only this path hands them out, after the permission of
+                    // the identity. Single account (Neo4j Community): the write secret, under /datastore/edit.
                     String secretId = edit ? d.getWriteSecretId() : d.getReadSecretId();
                     if (endpoint == null || StringUtils.isAnyBlank(d.getTlsCertificate(), secretId)) {
                         return Mono.error(jobInvalid("the managed data store " + id + " is not deployed yet"));
@@ -793,17 +811,20 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         return StandardErrorCodes.JOB_INVALID.wrapAsException(reason);
     }
 
-    /** La valeur d'un secret TENU du magasin, ouverte par graal-api seul ; vide si le secret n'existe pas ou n'est pas tenu. */
+    /**
+     * The value of a HELD secret of the data store, opened by graal-api alone; empty if the secret does not exist
+     * or is not held.
+     */
     private Mono<String> openHeld(Tenant tenant, String secretId) {
         return Mono.defer(() -> this.secretManagerInputPort.internalOpenHeldSecret(tenant, secretId))
                 .map(s -> new String(Base64.getDecoder().decode(s.getData()), StandardCharsets.UTF_8));
     }
 
     /**
-     * Les collections, index ou labels du magasin, lus par graal-api avec le secret de LECTURE (TENU, ouvert en interne :
-     * lire le magasin n'exige pas de lire son secret, et la valeur ne sort pas de graal-api) en TLS épinglé sur SON
-     * certificat ; Neo4j Community, à compte unique, avec ce compte en session {@code READ} (ADR 0120 §5). 501
-     * {@code datastore.<engine>.inspect} pour un moteur qui ne le sait pas.
+     * The collections, indexes or labels of the data store, read by graal-api with the READ secret (HELD, opened
+     * internally: reading the data store does not require reading its secret, and the value does not leave
+     * graal-api) over TLS pinned on ITS certificate; Neo4j Community, with a single account, with that account
+     * in a {@code READ} session (ADR 0120 §5). 501 {@code datastore.<engine>.inspect} for an engine that cannot.
      */
     @Override
     public Mono<DataStoreInspection> inspectDataStore(Tenant tenant, String id) {
@@ -824,10 +845,10 @@ public class DataStoreManager implements DataStoreManagerInputPort {
     }
 
     /**
-     * Une erreur de TRANSPORT vers le magasin (connexion refusée, délai, TLS, réponse coupée) : la sienne ou une de ses
-     * causes est une {@link java.io.IOException} (dont celle que porte une erreur de requête d'un client web) ou une
-     * {@link java.util.concurrent.TimeoutException}. Une erreur déjà nommée
-     * ({@link graal.systems.core.InternalException} : 400, 501…) n'en est jamais une.
+     * A TRANSPORT error to the data store (connection refused, timeout, TLS, truncated response): its own or one
+     * of its causes is a {@link java.io.IOException} (including the one carried by a web client request error)
+     * or a {@link java.util.concurrent.TimeoutException}. An already explicit error
+     * ({@link graal.systems.core.InternalException}: 400, 501…) is never one.
      */
     static boolean isTransportFailure(Throwable error) {
         if (error instanceof graal.systems.core.InternalException) {
@@ -842,9 +863,9 @@ public class DataStoreManager implements DataStoreManagerInputPort {
     }
 
     /**
-     * 502 {@code DATASTORE_UNREACHABLE} (ADR 0120, 2026-11-16 ; avant : 500 anonyme, relevé par le banc de bout en bout du
-     * 2026-11-14). Le message nomme le magasin et le type d'erreur, jamais l'hôte, le port ni le secret ; la cause entière
-     * part au journal.
+     * 502 {@code DATASTORE_UNREACHABLE} (ADR 0120, 2026-11-16; before: anonymous 500, noted by the end-to-end
+     * test bench of 2026-11-14). The message names the data store and the error type, never the host, the port
+     * or the secret; the whole cause goes to the log.
      */
     private static graal.systems.core.BadGatewayException unreachable(DataStore dataStore, Throwable error) {
         log.warn("inspection of the data store {} failed in transport", dataStore.getId(), error);

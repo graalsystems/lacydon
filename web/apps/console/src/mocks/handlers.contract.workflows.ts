@@ -4,14 +4,14 @@ import { db, MOCK_COMPLETE_RUN_ID, MOCK_COMPLETE_WORKFLOW_ID, MOCK_PROJECT_ID } 
 import type { OrchestrationCase } from './handlers.contract.orchestration';
 
 /**
- * Cas du test de contrat pour les workflows complets (ADR 0102) : validation sans écriture, décision
- * d'une approbation, tentatives avec `outputs` / `progress`, création d'une définition produite par
- * l'éditeur de graphe et lancement avec paramètres (`handlers.contract.test.ts` les ajoute à `CASES`).
+ * Contract test cases for complete workflows (ADR 0102): validation without writing, decision
+ * of an approval, attempts with `outputs` / `progress`, creation of a definition produced by
+ * the graph editor and launch with parameters (`handlers.contract.test.ts` adds them to `CASES`).
  */
 const JSON_TYPE = 'application/json';
 const vnd = (resource: string) => `application/vnd.graal.systems.v1.${resource}+json`;
 
-/** Une définition à fan-out / fan-in, telle que l'éditeur l'envoie (positions comprises). */
+/** A fan-out / fan-in definition, as the editor sends it (positions included). */
 export function editorDefinition() {
   let steps = addStep([], 'http', { x: 40, y: 40 }).steps;
   steps = addStep(steps, 'job', { x: 340, y: 40 }).steps;
@@ -33,12 +33,12 @@ export function editorDefinition() {
         },
       };
     if (step.id === agent)
-      return { ...step, task: { ...step.task, prompt: 'Résume {{ steps["job-1"].outputs | json }}' } };
+      return { ...step, task: { ...step.task, prompt: 'Summarize {{ steps["job-1"].outputs | json }}' } };
     return step;
   });
   return toDefinition(
     {
-      name: 'conso-graphe',
+      name: 'conso-graph',
       schedule: { type: 'once' },
       max_parallel_tasks: 4,
       inputs: [{ name: 'mois', type: 'date', required: true }],
@@ -48,30 +48,30 @@ export function editorDefinition() {
 }
 
 export const WORKFLOWS_CONTRACT_DEFECTS: Record<string, { proof: string; symptom: string }> = {
-  'lancer un workflow avec paramètres': {
+  'run a workflow with parameters': {
     proof:
-      'WorkflowHandler#createRunForWorkflow : 201, média jobrun, corps WorkflowRun — le contrat déclare ' +
-      'le média workflowrun',
-    symptom: 'média type « application/vnd.graal.systems.v1.jobrun+json » non déclaré',
+      'WorkflowHandler#createRunForWorkflow: 201, jobrun media type, WorkflowRun body — the contract declares ' +
+      'the workflowrun media type',
+    symptom: 'media type "application/vnd.graal.systems.v1.jobrun+json" not declared',
   },
 };
 
 export function workflowsCases(): OrchestrationCase[] {
   return [
     {
-      name: 'W workflow complet (inputs, positions, étapes ADR 0102)',
+      name: 'W full workflow (inputs, positions, ADR 0102 steps)',
       method: 'GET',
       path: `/workflows/${MOCK_COMPLETE_WORKFLOW_ID}`,
       status: 200,
     },
     {
-      name: 'W tentatives avec sorties et progression',
+      name: 'W attempts with outputs and progress',
       method: 'GET',
       path: `/workflows/${MOCK_COMPLETE_WORKFLOW_ID}/runs/${MOCK_COMPLETE_RUN_ID}/steps`,
       status: 200,
     },
     {
-      name: 'W valider une définition de l’éditeur',
+      name: 'W validate a definition from the editor',
       method: 'POST',
       path: `/projects/${MOCK_PROJECT_ID}/workflows/validate`,
       body: editorDefinition(),
@@ -79,13 +79,13 @@ export function workflowsCases(): OrchestrationCase[] {
       status: 200,
     },
     {
-      name: 'W valider une définition refusée',
+      name: 'W validate a refused definition',
       method: 'POST',
       path: `/projects/${MOCK_PROJECT_ID}/workflows/validate`,
       body: {
         name: 'cycle',
         tasks: [
-          { name: 'a', type: 'job', ref: 'inconnu', depends: ['b'] },
+          { name: 'a', type: 'job', ref: 'unknown', depends: ['b'] },
           { name: 'b', type: 'job', ref: 'job_8f2c', depends: ['a'] },
         ],
       },
@@ -93,15 +93,15 @@ export function workflowsCases(): OrchestrationCase[] {
       status: 200,
     },
     {
-      name: 'W valider dans un projet inconnu',
+      name: 'W validate in an unknown project',
       method: 'POST',
-      path: '/projects/inconnu/workflows/validate',
+      path: '/projects/unknown/workflows/validate',
       body: { name: 'x', tasks: [] },
       contentType: JSON_TYPE,
       status: 404,
     },
     {
-      name: 'W créer le workflow de l’éditeur',
+      name: 'W create the workflow from the editor',
       method: 'POST',
       path: `/projects/${MOCK_PROJECT_ID}/workflows`,
       body: editorDefinition(),
@@ -109,7 +109,7 @@ export function workflowsCases(): OrchestrationCase[] {
       status: 201,
     },
     {
-      name: 'W approuver une étape en attente',
+      name: 'W approve a pending step',
       method: 'POST',
       path: `/workflows/${MOCK_COMPLETE_WORKFLOW_ID}/runs/${MOCK_COMPLETE_RUN_ID}/steps/validation/decision`,
       body: { approved: true, comment: 'Chiffres conformes.' },
@@ -117,39 +117,39 @@ export function workflowsCases(): OrchestrationCase[] {
       status: 200,
     },
     {
-      name: 'W décider une étape qui n’attend pas',
+      name: 'W decide a step that is not waiting',
       method: 'POST',
-      path: `/workflows/${MOCK_COMPLETE_WORKFLOW_ID}/runs/${MOCK_COMPLETE_RUN_ID}/steps/resume-ia/decision`,
+      path: `/workflows/${MOCK_COMPLETE_WORKFLOW_ID}/runs/${MOCK_COMPLETE_RUN_ID}/steps/ai-summary/decision`,
       body: { approved: false },
       contentType: JSON_TYPE,
       status: 409,
     },
     {
-      name: 'W historique des définitions',
+      name: 'W history of definitions',
       method: 'GET',
       path: `/workflows/${MOCK_COMPLETE_WORKFLOW_ID}/revisions`,
       status: 200,
     },
     {
-      name: 'W une révision avec sa définition',
+      name: 'W a revision with its definition',
       method: 'GET',
       path: `/workflows/${MOCK_COMPLETE_WORKFLOW_ID}/revisions/1`,
       status: 200,
     },
     {
-      name: 'W une révision inconnue',
+      name: 'W an unknown revision',
       method: 'GET',
       path: `/workflows/${MOCK_COMPLETE_WORKFLOW_ID}/revisions/99`,
       status: 404,
     },
     {
-      name: 'W historique d’un workflow inconnu',
+      name: 'W history of an unknown workflow',
       method: 'GET',
-      path: '/workflows/inconnu/revisions',
+      path: '/workflows/unknown/revisions',
       status: 404,
     },
     {
-      name: 'W approbation à quatre yeux décidée par le lanceur',
+      name: 'W four-eyes approval decided by the launcher',
       method: 'POST',
       path: `/workflows/${MOCK_COMPLETE_WORKFLOW_ID}/runs/${MOCK_COMPLETE_RUN_ID}/steps/validation/decision`,
       body: { approved: true },
@@ -163,10 +163,10 @@ export function workflowsCases(): OrchestrationCase[] {
       },
     },
     {
-      name: 'lancer un workflow avec paramètres',
+      name: 'run a workflow with parameters',
       method: 'POST',
       path: `/workflows/${MOCK_COMPLETE_WORKFLOW_ID}/runs`,
-      body: { infrastructure_id: 'inf_graal_run', parameters: ['mois=2026-10-01', 'mode=complet'] },
+      body: { infrastructure_id: 'inf_graal_run', parameters: ['mois=2026-10-01', 'mode=complete'] },
       contentType: vnd('workflowrun'),
       status: 201,
     },

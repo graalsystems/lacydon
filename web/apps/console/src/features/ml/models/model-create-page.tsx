@@ -9,10 +9,10 @@ import { modelCreateFields, modelCreateSchema, resourceDefaults, toCreatePayload
 import { createModel, modelHref, modelKeys, modelsHref, type ContractModel } from './model-api';
 
 /**
- * Modèle — création (`createModel`). Le registre est celui de MLflow (ADR 0042 §1) : un modèle
- * appartient à un PROJET, choisi ici parmi ceux que l'utilisateur lit, et le droit de créer est
- * `/experiment/edit` sur CE projet. Le formulaire ne pose donc pas de garde a priori (le projet n'est
- * pas encore choisi) : un refus du backend (403) s'affiche dans son bandeau.
+ * Model — creation (`createModel`). The registry is MLflow's (ADR 0042 §1): a model
+ * belongs to a PROJECT, chosen here among those the user can read, and the permission to create is
+ * `/experiment/edit` on THAT project. So the form sets no guard up front (the project is not
+ * chosen yet): a backend refusal (403) shows in its banner.
  */
 export function ModelCreatePage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();

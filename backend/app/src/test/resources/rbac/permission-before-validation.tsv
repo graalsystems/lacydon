@@ -1,0 +1,3 @@
+# Existence oracles through validation (RightBeforeValidationTest, 2026-10-05): a write that returns to a
+# user WITHOUT an assignment a different status for an existing resource and for a nonexistent one, on a
+# resource they cannot read. method path<TAB>variants<TAB>reason. This list CAN ONLY SHRINK.

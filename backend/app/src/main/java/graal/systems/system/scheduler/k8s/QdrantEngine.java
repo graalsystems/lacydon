@@ -39,17 +39,19 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Qdrant, pilote des magasins gérés (ADR 0120, lot 3). Image {@code *-unprivileged} (uid 1000), en cluster dès une
- * réplique ({@code QDRANT__CLUSTER__ENABLED}) : le pod 0 démarre en {@code --uri} sur son nom du Service headless, les
- * autres en {@code --bootstrap} vers lui. REST 6333 et gRPC 6334 en TLS sur le certificat auto-signé du magasin ;
- * p2p 6335 en TLS MUTUEL sur ce même certificat ({@code clientAuth}), entre membres seulement (NetworkPolicy).
+ * Qdrant, managed store driver (ADR 0120, lot 3). {@code *-unprivileged} image (uid 1000), clustered from one
+ * replica on ({@code QDRANT__CLUSTER__ENABLED}): pod 0 starts with {@code --uri} on its headless Service name,
+ * the others with {@code --bootstrap} to it. REST 6333 and gRPC 6334 over TLS on the store's self-signed
+ * certificate;
+ * p2p 6335 over MUTUAL TLS on that same certificate ({@code clientAuth}), between members only (NetworkPolicy).
  *
- * <p>Deux clés tirées par graal-api : {@code QDRANT__SERVICE__API_KEY} (écriture, secret TENU, aux identités
- * {@code /datastore/edit}) et {@code QDRANT__SERVICE__READ_ONLY_API_KEY} (lecture seule, secret TENU, aux identités {@code /datastore/read}).
- * Mesuré le 2026-11-14 sur {@code qdrant/qdrant:v1.15.5-unprivileged}, racine en lecture seule, toutes capacités
- * retirées : trois pairs forment le cluster, la clé en lecture seule reçoit 403 « Global manage access is required » sur
- * une création de collection, une collection {@code replication_factor: 2} répartit ses shards sur deux pairs,
- * {@code /healthz} et {@code /readyz} répondent sans clé.</p>
+ * <p>Two keys drawn by graal-api: {@code QDRANT__SERVICE__API_KEY} (write, HELD secret, to the
+ * {@code /datastore/edit} identities) and {@code QDRANT__SERVICE__READ_ONLY_API_KEY} (read-only, HELD secret,
+ * to the {@code /datastore/read} identities).
+ * Measured on 2026-11-14 on {@code qdrant/qdrant:v1.15.5-unprivileged}, read-only root, all capabilities
+ * dropped: three peers form the cluster, the read-only key gets 403 "Global manage access is required" on
+ * a collection creation, a collection with {@code replication_factor: 2} spreads its shards over two peers,
+ * {@code /healthz} and {@code /readyz} answer without a key.</p>
  */
 @Slf4j
 @Component
@@ -60,7 +62,7 @@ public class QdrantEngine implements DataStoreEngine {
     public static final int P2P_PORT = 6335;
 
     static final int KEY_LENGTH = 48;
-    /** Au plus autant de collections décrites par une inspection ; au-delà, nommées seulement. */
+    /** At most this many collections described by an inspection; beyond that, named only. */
     static final int MAX_DESCRIBED = 50;
 
     private static final char[] ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".toCharArray();
@@ -69,10 +71,10 @@ public class QdrantEngine implements DataStoreEngine {
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
     /**
-     * Le démarrage d'un pair (POSIX sh, aucune valeur de l'utilisateur) : l'ordinal vient du nom du pod
-     * ({@code <statefulset>-<n>}) ; le pod 0 fonde le cluster ({@code --uri} seul), les autres l'amorcent sur lui
-     * ({@code --bootstrap}). Chacun s'annonce par son nom du Service headless. {@code entrypoint.sh} est celui de l'image
-     * (reprise après un arrêt pendant l'initialisation).
+     * Startup of a peer (POSIX sh, no user value): the ordinal comes from the pod name
+     * ({@code <statefulset>-<n>}); pod 0 founds the cluster ({@code --uri} only), the others bootstrap on it
+     * ({@code --bootstrap}). Each advertises itself by its headless Service name. {@code entrypoint.sh} is the
+     * image's (recovery after a stop during initialization).
      */
     static final String START_SCRIPT = String.join("\n",
             "set -eu",
@@ -81,9 +83,10 @@ public class QdrantEngine implements DataStoreEngine {
             "if [ \"$ordinal\" = \"0\" ]; then",
             "  exec ./entrypoint.sh --uri \"$self\"",
             "fi",
-            // Mesuré sur k3s le 2026-11-14 (QdrantStartScriptTest) : un pair lancé AVANT que le pair 0 écoute panique
-            // (« Can't initialize consensus … transport error », code 101) et le magasin est lu failed. On attend que le
-            // port p2p du pair 0 accepte une connexion (bash de l'image, /dev/tcp), borné : ensuite Kubernetes relance.
+            // Measured on k3s on 2026-11-14 (QdrantStartScriptTest): a peer started BEFORE peer 0 listens panics
+            // ("Can't initialize consensus … transport error", code 101) and the store is read as failed. We wait for
+            // peer 0's p2p port to accept a connection (the image's bash, /dev/tcp), bounded: after that Kubernetes
+            // restarts it.
             "seed=\"${GRAAL_SEED}.${GRAAL_PEERS_DOMAIN}\"",
             "waited=0",
             "until timeout 2 bash -c \": > /dev/tcp/${seed}/${GRAAL_P2P_PORT}\" 2>/dev/null; do",
@@ -95,7 +98,7 @@ public class QdrantEngine implements DataStoreEngine {
 
     private java.util.List<String> imageRegistries = java.util.List.of();
 
-    /** Registres admis ({@value EngineImages#IMAGE_REGISTRIES}) ; vide : aucune contrainte (DP-1). */
+    /** Allowed registries ({@value EngineImages#IMAGE_REGISTRIES}); empty: no constraint (DP-1). */
     @Value("${" + EngineImages.IMAGE_REGISTRIES + ":}")
     public void setImageRegistries(String imageRegistries) {
         this.imageRegistries = EngineImages.registries(imageRegistries);
@@ -123,7 +126,7 @@ public class QdrantEngine implements DataStoreEngine {
         return this.image;
     }
 
-    /** {@code v1.15.5} de {@code …/qdrant:v1.15.5-unprivileged@sha256:…}. */
+    /** {@code v1.15.5} from {@code …/qdrant:v1.15.5-unprivileged@sha256:…}. */
     @Override
     public String version() {
         String noDigest = this.image.contains("@") ? this.image.substring(0, this.image.indexOf('@')) : this.image;
@@ -163,8 +166,8 @@ public class QdrantEngine implements DataStoreEngine {
         model.put("p2pTls", this.p2pTls);
         model.put("peerScheme", this.p2pTls ? "https" : "http");
         model.put("startScript", START_SCRIPT);
-        // Le facteur de réplication PAR DÉFAUT des collections (storage.collection.replication_factor de Qdrant) = les copies
-        // du magasin : une collection créée sans replication_factor (low-code : « default: the store's ») en hérite.
+        // The DEFAULT replication factor of collections (Qdrant's storage.collection.replication_factor) = the store's
+        // copies: a collection created without replication_factor (low-code: "default: the store's") inherits it.
         model.put("defaultReplicationFactor", dataStore.wantedCopies());
         return model;
     }
@@ -197,7 +200,7 @@ public class QdrantEngine implements DataStoreEngine {
                 new DataStoreEndpoint("grpc", "grpc+tls", host, GRPC_PORT, "https://" + host + ":" + GRPC_PORT));
     }
 
-    /** Le facteur de réplication par défaut des collections (posé aussi dans la configuration des pairs, {@link #model}) ; une collection peut le surcharger. */
+    /** Default replication factor of collections (also in the peers' config, {@link #model}); can be overridden. */
     @Override
     public void decorate(DataStore dataStore) {
         QdrantDataStoreOptions options = dataStore.getOptions() instanceof QdrantDataStoreOptions o ? o : new QdrantDataStoreOptions();
@@ -210,12 +213,12 @@ public class QdrantEngine implements DataStoreEngine {
         return Blocking.call(() -> collections(host, readSecret, certificate));
     }
 
-    /** {@code GET /collections}, puis {@code GET /collections/{name}} pour les {@value #MAX_DESCRIBED} premières. */
+    /** {@code GET /collections}, then {@code GET /collections/{name}} for the first {@value #MAX_DESCRIBED}. */
     static DataStoreInspection collections(String host, String readKey, String certificate) throws IOException {
         return collections(host, HTTP_PORT, readKey, certificate);
     }
 
-    /** {@link #collections(String, String, String)} sur un autre port (le relais d'un {@code port-forward} en test). */
+    /** {@link #collections(String, String, String)} on another port (the relay of a {@code port-forward} in tests). */
     static DataStoreInspection collections(String host, int port, String readKey, String certificate) throws IOException {
         long start = System.nanoTime();
         String base = "https://" + host + ":" + port;
@@ -256,7 +259,7 @@ public class QdrantEngine implements DataStoreEngine {
         return inspection;
     }
 
-    // ── Lot 9 : retirer un pair ─────────────────────────────────────────────────────────────────────
+    // ── Lot 9: removing a peer ──────────────────────────────────────────────────────────────────────
 
     private static final Duration POLL = Duration.ofSeconds(3);
     private static final java.util.regex.Pattern PEER_ID = java.util.regex.Pattern.compile("[0-9]{1,20}");
@@ -267,9 +270,9 @@ public class QdrantEngine implements DataStoreEngine {
     }
 
     /**
-     * Qdrant ne rééquilibre pas ses shards (open source) : chaque shard du pair retiré est SUPPRIMÉ de lui s'il a une
-     * copie ailleurs ({@code drop_replica}), sinon DÉPLACÉ vers le pair restant le moins chargé ({@code move_shard}), puis
-     * attente qu'aucun transfert ne reste et que le pair ne porte plus rien. Clé d'écriture (gestion globale).
+     * Qdrant does not rebalance its shards (open source): each shard of the removed peer is DROPPED from it if it
+     * has a copy elsewhere ({@code drop_replica}), otherwise MOVED to the least loaded remaining peer ({@code
+     * move_shard}), then wait until no transfer remains and the peer holds nothing. Write key (global manage).
      */
     @Override
     public Mono<Void> drain(DataStore dataStore, String host, String adminSecret, String certificate, int ordinal, Duration timeout) {
@@ -280,7 +283,7 @@ public class QdrantEngine implements DataStoreEngine {
         }).then();
     }
 
-    /** Le pod parti : {@code DELETE /cluster/peer/{id}} (le pair ne porte plus aucun shard). */
+    /** The pod is gone: {@code DELETE /cluster/peer/{id}} (the peer no longer holds any shard). */
     @Override
     public Mono<Void> forget(DataStore dataStore, String host, String adminSecret, String certificate, int ordinal) {
         String member = KubernetesDataStoreSchedulerAdapter.memberName(dataStore.getId(), ordinal);
@@ -290,7 +293,7 @@ public class QdrantEngine implements DataStoreEngine {
         }).then();
     }
 
-    /** L'identifiant Raft du pair dont l'URI annoncée est {@code <scheme>://<member>.<headless>…} ; {@code null} s'il n'y est plus. */
+    /** Raft ID of the peer advertising {@code <scheme>://<member>.<headless>…}; {@code null} if no longer there. */
     static String peerId(String base, Map<String, String> headers, String certificate, String member) throws IOException {
         DataStoreHttp.Response cluster = DataStoreHttp.get(base + "/cluster", headers, certificate, TIMEOUT);
         if (cluster.status() != 200) {
@@ -330,7 +333,7 @@ public class QdrantEngine implements DataStoreEngine {
                 String path = base + "/collections/" + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20") + "/cluster";
                 JsonNode result = JSON.readTree(DataStoreHttp.get(path, headers, certificate, TIMEOUT).body()).path("result");
                 transfers |= !result.path("shard_transfers").isEmpty();
-                // shard → pairs qui le portent (local = le pair interrogé).
+                // shard → peers that hold it (local = the queried peer).
                 Map<String, List<String>> holders = new LinkedHashMap<>();
                 Map<String, Integer> load = new HashMap<>();
                 String self = result.path("peer_id").asString();
@@ -363,7 +366,7 @@ public class QdrantEngine implements DataStoreEngine {
                     DataStoreHttp.Response r = DataStoreHttp.send("POST", base + "/collections/"
                             + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20") + "/cluster", headers, operation, certificate, TIMEOUT);
                     if (r.status() / 100 != 2) {
-                        log.warn("Qdrant : opération de drainage refusée ({}) sur {} : {}", r.status(), name, operation);
+                        log.warn("Qdrant: draining operation refused ({}) on {}: {}", r.status(), name, operation);
                     }
                 }
             }

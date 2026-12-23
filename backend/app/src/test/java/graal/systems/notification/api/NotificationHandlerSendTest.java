@@ -25,11 +25,12 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code POST /notifications} ({@code sendNotification}) sur la VRAIE route
- * ({@code RestApiConfig#notificationApiRouterFunction}) et le vrai handler. Le port rend un {@code Mono<Void>} :
- * avec {@code .flatMap(m -> ServerResponse.status(CREATED)…)}, le flatMap ne s'exécutait jamais et la
- * notification rangée répondait 200 sans corps ; le contrat dit 201. Défaut du 2026-10-25 (le serveur MCP
- * l'avait relevé : « la route répond 200 là où le contrat dit 201 »).
+ * {@code POST /notifications} ({@code sendNotification}) on the REAL route
+ * ({@code RestApiConfig#notificationApiRouterFunction}) and the real handler. The port returns a
+ * {@code Mono<Void>}:
+ * with {@code .flatMap(m -> ServerResponse.status(CREATED)…)}, the flatMap never executed and the
+ * stored notification answered 200 with no body; the contract says 201. Defect of 2026-10-25 (the MCP server
+ * had noticed it: "the route answers 200 where the contract says 201").
  */
 class NotificationHandlerSendTest {
 
@@ -49,13 +50,13 @@ class NotificationHandlerSendTest {
     }
 
     @Test
-    @DisplayName("POST /notifications réussi : 201, plus un 200 vide")
+    @DisplayName("successful POST /notifications: 201, no longer an empty 200")
     void sendingANotificationAnswers201() {
         Mockito.when(this.notifications.sendNotification(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.empty());
 
         this.client.post().uri("/api/v1/notifications").header("X-Tenant", "energie-demo")
                 .accept(Constants.DATA_NOTIFICATION).contentType(Constants.DATA_NOTIFICATION)
-                .bodyValue("{\"to\":\"usr-alice\",\"subject\":\"job\",\"body\":\"terminé\"}")
+                .bodyValue("{\"to\":\"usr-alice\",\"subject\":\"job\",\"body\":\"done\"}")
                 .exchange()
                 .expectStatus().isCreated();
 

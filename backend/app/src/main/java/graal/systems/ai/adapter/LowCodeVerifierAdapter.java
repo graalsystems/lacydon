@@ -15,11 +15,11 @@ import reactor.core.publisher.Mono;
 import java.util.Map;
 
 /**
- * La vérification d'un DAG par le moteur low-code ({@code POST /tasks/actions}, {@code type: verify}),
- * SOUS L'IDENTITÉ DE L'APPELANT ({@code /lowcode/execute} sur le locataire).
+ * The verification of a DAG by the low-code engine ({@code POST /tasks/actions}, {@code type: verify}),
+ * UNDER THE CALLER'S IDENTITY ({@code /lowcode/execute} on the tenant).
  */
 public interface LowCodeVerifierAdapter {
 
-    /** Le rapport du moteur ({@code valid}, {@code errors}…), tel qu'il le rend. */
+    /** The engine's report ({@code valid}, {@code errors}…), as it returns it. */
     Mono<Map<String, Object>> verify(Tenant tenant, String language, Map<String, Object> dag);
 }

@@ -324,7 +324,7 @@ export const billingEn: DeepStrings<typeof billingFr> = {
     add: 'Add a payment method',
     trial: 'Set a trial',
   },
-  /** ADR 0089: the « Pricing » page — per-minute grid (SaaS) or internal chargeback grid (self-hosted). */
+  /** ADR 0089: the "Pricing" page — per-minute grid (SaaS) or internal chargeback grid (self-hosted). */
   pricing: {
     title: {
       saas: 'Per-minute pricing',

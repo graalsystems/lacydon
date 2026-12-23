@@ -26,9 +26,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Le fichier {@code pain.008.001.08} (ADR 0038) se VALIDE contre le XSD officiel d'ISO 20022
- * ({@code src/test/resources/sepa/pain.008.001.08.xsd}, téléchargé le 2026-10-11 depuis
- * iso20022.org/…/pain.008.001.08.xsd, non modifié) : ce que la banque de l'opérateur acceptera.
+ * The {@code pain.008.001.08} file (ADR 0038) VALIDATES against the official ISO 20022 XSD
+ * ({@code src/test/resources/sepa/pain.008.001.08.xsd}, downloaded on 2026-10-11 from
+ * iso20022.org/…/pain.008.001.08.xsd, unmodified): what the operator's bank will accept.
  */
 class SepaPain008WriterTest {
 
@@ -42,7 +42,7 @@ class SepaPain008WriterTest {
             "Opérateur graal SAS", "FR76 3000 6000 0112 3456 7890 189", "AGRIFRPP", "FR12ZZZ123456");
 
     @Test
-    @DisplayName("deux prélèvements (FRST et RCUR) : XML valide contre le XSD ISO 20022, totaux et séquences")
+    @DisplayName("two direct debits (FRST and RCUR): XML valid against the ISO 20022 XSD, totals and sequences")
     void aFileWithFirstAndRecurringDebitsIsValid() throws Exception {
         byte[] xml = SepaPain008Writer.write("GRAAL-SDD-20261011093000", Instant.parse("2026-10-11T09:30:00Z"), LocalDate.of(2026, 10, 14), CREDITOR, List.of(
                 new SepaPain008Writer.Debit("GS42-1a2b3c4d", new BigDecimal("145.44"), "EUR", "GRAAL-K7MW3QX9PZ4TB2HD", LocalDate.of(2026, 10, 1),
@@ -66,7 +66,7 @@ class SepaPain008WriterTest {
     }
 
     @Test
-    @DisplayName("créancier sans BIC : NOTPROVIDED, toujours valide ; aucun prélèvement : refus")
+    @DisplayName("creditor without a BIC: NOTPROVIDED, still valid; no direct debit: refusal")
     void withoutBicAndWithoutDebits() throws Exception {
         byte[] xml = SepaPain008Writer.write("M1", Instant.parse("2026-10-11T09:30:00Z"), LocalDate.of(2026, 10, 14),
                 new SepaPain008Writer.Creditor("Op", "FR7630006000011234567890189", null, "FR12ZZZ123456"),
@@ -78,7 +78,7 @@ class SepaPain008WriterTest {
     }
 
     @Test
-    @DisplayName("jeu de caractères SEPA et longueurs")
+    @DisplayName("SEPA character set and lengths")
     void sepaCharset() {
         assertThat(SepaPain008Writer.text("Zoë & Ünal — ★ « test »", 70)).isEqualTo("Zoe Unal test");
         assertThat(SepaPain008Writer.text("x".repeat(80), 70)).hasSize(70);

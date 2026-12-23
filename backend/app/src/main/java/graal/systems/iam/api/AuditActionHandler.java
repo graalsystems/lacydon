@@ -30,9 +30,9 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * {@code GET /audit/actions} ({@code findAuditActions}) : une page du journal d'audit des actions,
- * de la plus recente a la plus ancienne. Le curseur de la page suivante part dans l'en-tete
- * {@code X-Cursor}, comme pour les logs d'un run ; il est absent sur la derniere page.
+ * {@code GET /audit/actions} ({@code findAuditActions}): a page of the audit log of actions,
+ * from newest to oldest. The cursor of the next page goes in the
+ * {@code X-Cursor} header, as for the logs of a run; it is absent on the last page.
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -69,10 +69,10 @@ public class AuditActionHandler {
     }
 
     /**
-     * F8.10 : {@code GET /audit/actions/export} — tout le journal filtre, en CSV ou en JSON (tableau),
-     * en piece jointe. Memes filtres que la liste, sans curseur ni limite (plafond
-     * {@link AuditActionQuery#EXPORT_MAX_ROWS}). {@code format=csv|json} ; a defaut, {@code Accept:
-     * text/csv} choisit le CSV, tout le reste le JSON. Le refus RBAC part AVANT la premiere ligne.
+     * F8.10: {@code GET /audit/actions/export} — the whole filtered log, as CSV or JSON (array),
+     * as an attachment. Same filters as the list, without cursor or limit (ceiling
+     * {@link AuditActionQuery#EXPORT_MAX_ROWS}). {@code format=csv|json}; failing that, {@code Accept:
+     * text/csv} selects CSV, anything else JSON. The RBAC refusal goes out BEFORE the first line.
      */
     public Mono<ServerResponse> exportAuditActions(ServerRequest request) {
         AuditActionQuery query;
@@ -132,7 +132,10 @@ public class AuditActionHandler {
         return value.orElse(null);
     }
 
-    /** Le filtre {@code external_ref} : les mêmes bornes que celle posée au lancement d'un run (256 caractères, sans caractère de contrôle). */
+    /**
+     * The {@code external_ref} filter: the same bounds as the one set at run launch (256 characters, without control
+     * characters).
+     */
     private static String externalRef(ServerRequest request) {
         String value = text(request, "external_ref");
         if (value != null && (value.codePointCount(0, value.length()) > 256 || value.codePoints().anyMatch(Character::isISOControl))) {

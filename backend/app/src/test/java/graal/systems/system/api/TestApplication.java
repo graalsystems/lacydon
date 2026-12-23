@@ -24,26 +24,26 @@ import org.springframework.context.annotation.Import;
 
 
 @ModuleTestApplication
-// C8 : le module system/extensions/rest-api n'avait pas sur son classpath de test les sous-paquets
-// admin, common et data (trois autres modules), dont la TestApplication d'admin et ses beans. Fusionne,
-// ce balayage les ramassait (graalJsonMapperBuilderCustomizer en double) ; il les exclut comme le fait
-// RestApiConfig, et rend a ces tests le contexte qu'ils avaient.
+// C8: the system/extensions/rest-api module did not have on its test classpath the subpackages
+// admin, common and data (three other modules), including admin's TestApplication and its beans. Once merged,
+// this sweep picked them up (duplicate graalJsonMapperBuilderCustomizer); it excludes them as
+// RestApiConfig does, and gives these tests back the context they had.
 @ComponentScan(excludeFilters = {
         @ComponentScan.Filter(type = FilterType.REGEX, pattern = "graal\\.systems\\.system\\.api\\.(admin|common|data)\\..*"),
         @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class),
         @ComponentScan.Filter(type = FilterType.CUSTOM, classes = AutoConfigurationExcludeFilter.class)})
 @Configuration
 /*
- * InfrastructureHandler injecte un PublicIpServiceManager (shared/public-ips). L'@Import vivait
- * dans RestApiConfig depuis le S2 ; il en est sorti au C7 (2026-09-28) parce que, dans graal-api,
- * il rendait graal.shared.public-ips.enabled=false inoperant. Les tests de ce module le retrouvent ici.
+ * InfrastructureHandler injects a PublicIpServiceManager (shared/public-ips). The @Import lived
+ * in RestApiConfig since S2; it left it in C7 (2026-09-28) because, in graal-api,
+ * it made graal.shared.public-ips.enabled=false ineffective. This module's tests find it again here.
  */
 @Import(graal.systems.network.PublicIpServiceManagerConfiguration.class)
 public class TestApplication {
 
     /**
-     * S1 : en Jackson 3 l'{@code ObjectMapper} est immuable ; la configuration passe par le
-     * constructeur de mapper, exposé par Boot 4 sous la forme d'un {@code JsonMapperBuilderCustomizer}.
+     * S1: in Jackson 3 the {@code ObjectMapper} is immutable; configuration goes through the
+     * mapper builder, exposed by Boot 4 as a {@code JsonMapperBuilderCustomizer}.
      */
     @Bean
     public JsonMapperBuilderCustomizer graalJsonMapperBuilderCustomizer() {

@@ -20,7 +20,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** L'import Ranger (ADR 0105, lot H9) : propositions et non-traduits, sans rien appliquer. */
+/** The Ranger import (ADR 0105, lot H9): proposals and untranslated items, without applying anything. */
 class RangerTranslatorTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -31,7 +31,7 @@ class RangerTranslatorTest {
     }
 
     @Test
-    @DisplayName("Hive select → lecteur du catalogue ; écriture → contributeur ; delegateAdmin → propriétaire ; doublons fusionnés")
+    @DisplayName("Hive select → catalog reader; write → contributor; delegateAdmin → owner; duplicates merged")
     void hive() {
         Map<String, Object> r = translate("""
                 {"policies":[
@@ -50,10 +50,10 @@ class RangerTranslatorTest {
     }
 
     @Test
-    @DisplayName("HDFS : lecture → lecteur du bucket, écriture → contributeur, chemin rapporté pour le plan de H3")
+    @DisplayName("HDFS: read → bucket reader, write → contributor, path reported for the H3 plan")
     void hdfs() {
         Map<String, Object> r = translate("""
-                [{"name":"brut","service":"cm_hdfs","serviceType":"hdfs","resources":{"path":{"values":["/data/raw"]}},
+                [{"name":"raw","service":"cm_hdfs","serviceType":"hdfs","resources":{"path":{"values":["/data/raw"]}},
                   "policyItems":[{"accesses":[{"type":"read","isAllowed":true},{"type":"execute","isAllowed":true}],"users":["bob"]},
                                  {"accesses":[{"type":"write","isAllowed":true}],"groups":["ingestion"]}]}]""");
         assertThat(r.get("proposals").toString()).contains("role_id=" + CommonRoles.BUCKET_READER).contains("role_id=" + CommonRoles.BUCKET_CONTRIBUTOR)
@@ -61,7 +61,7 @@ class RangerTranslatorTest {
     }
 
     @Test
-    @DisplayName("non traduits nommés : désactivée, masque, filtre, refus, colonnes, rôle Ranger, service inconnu")
+    @DisplayName("untranslated items named: disabled, mask, filter, deny, columns, Ranger role, unknown service")
     void untranslated() {
         Map<String, Object> r = translate("""
                 {"policies":[
@@ -72,13 +72,13 @@ class RangerTranslatorTest {
                   "denyPolicyItems":[{"users":["x"]}],"policyItems":[{"accesses":[{"type":"select"}],"roles":["auditeurs"]}]},
                  {"name":"cols","service":"s","serviceType":"hive","resources":{"database":{"values":["d"]},"table":{"values":["t"]},"column":{"values":["iban"]}}},
                  {"name":"queue","service":"s","serviceType":"yarn"}]}""");
-        assertThat(r.get("untranslated").toString()).contains("désactivée").contains("masque").contains("filtre de lignes")
-                .contains("denyPolicyItems").contains("colonne").contains("rôle Ranger « auditeurs »").contains("« yarn »");
+        assertThat(r.get("untranslated").toString()).contains("disabled").contains("mask").contains("row filter")
+                .contains("denyPolicyItems").contains("column").contains("Ranger role 'auditeurs'").contains("'yarn'");
         assertThat((List<?>) r.get("proposals")).isEmpty();
     }
 
     @Test
-    @DisplayName("pas un export Ranger : refus")
+    @DisplayName("not a Ranger export: refused")
     void refused() {
         assertThatThrownBy(() -> translate("{\"policies\":3}")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> translate("\"x\"")).isInstanceOf(IllegalArgumentException.class);

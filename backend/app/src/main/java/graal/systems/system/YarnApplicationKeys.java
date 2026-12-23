@@ -16,9 +16,9 @@ import java.security.GeneralSecurityException;
 import java.util.Base64;
 
 /**
- * Les clés d'UNE application YARN répartie (ADR 0054, phase 2), dérivées de la clé du pont
- * ({@code GRAAL_YARN_TOKEN_KEY}) par HMAC-SHA256 — le composant {@code yarn-bridge} fait le même calcul
- * ({@code YarnKeys}). Dans le modèle, pour que l'ordonnanceur Kubernetes et l'adaptateur du pont les partagent.
+ * The keys of ONE distributed YARN application (ADR 0054, phase 2), derived from the bridge key ({@code
+ * GRAAL_YARN_TOKEN_KEY}) by HMAC-SHA256 — the {@code yarn-bridge} component does the same computation
+ * ({@code YarnKeys}). In the model, so that the Kubernetes scheduler and the bridge adapter share them.
  */
 public final class YarnApplicationKeys {
 
@@ -31,16 +31,16 @@ public final class YarnApplicationKeys {
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(label.getBytes(StandardCharsets.UTF_8)));
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("HmacSHA256 indisponible", e);
+            throw new IllegalStateException("HmacSHA256 unavailable", e);
         }
     }
 
-    /** Le jeton des NodeManagers émulés et du pont pour cette application. */
+    /** The token of the emulated NodeManagers and the bridge for this application. */
     public static String nmRegistrationToken(byte[] bridgeKey, String applicationId) {
         return hmac(bridgeKey, "nm|" + applicationId);
     }
 
-    /** La clé des NMTokens et jetons de conteneur de cette application. */
+    /** The key of the NMTokens and container tokens of this application. */
     public static String nmKey(byte[] bridgeKey, String applicationId) {
         return hmac(bridgeKey, "nmkey|" + applicationId);
     }

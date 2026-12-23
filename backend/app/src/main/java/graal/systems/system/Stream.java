@@ -83,7 +83,7 @@ public class Stream implements Serializable, Persistable<String>  {
 
     private Map<String, String> labels = new HashMap<>();
 
-    /** La connexion que graal a créée pour ce flux GÉRÉ dans son projet (ADR 0108). Lecture seule, jamais écrite. */
+    /** The connection graal created for this MANAGED stream in its project (ADR 0108). Read-only, never written. */
     @Transient
     private String connectionId;
 

@@ -27,13 +27,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** traceparent sur les appels sortants vers le moteur low-code. */
+/** traceparent on outgoing calls to the low-code engine. */
 class TraceparentPropagationTest {
 
     private static Observation traced(String traceId, String spanId, Boolean sampled) {
         ObservationRegistry registry = ObservationRegistry.create();
         registry.observationConfig().observationHandler(context -> true);
-        Observation observation = Observation.start("requete", registry);
+        Observation observation = Observation.start("query", registry);
         TraceContext trace = mock(TraceContext.class);
         when(trace.traceId()).thenReturn(traceId);
         when(trace.spanId()).thenReturn(spanId);
@@ -51,7 +51,7 @@ class TraceparentPropagationTest {
     }
 
     @Test
-    @DisplayName("trace active : 00-<traceId>-<spanId>-01 ; non échantillonnée : -00")
+    @DisplayName("active trace: 00-<traceId>-<spanId>-01; not sampled: -00")
     void activeTrace() {
         Context context = Context.of(ObservationThreadLocalAccessor.KEY, traced("4bf92f3577b34da6a3ce929d0e0e4736", "00f067aa0ba902b7", true));
         assertThat(TraceparentPropagation.withTraceparent(request(), context).headers().getFirst("traceparent"))
@@ -61,7 +61,7 @@ class TraceparentPropagationTest {
     }
 
     @Test
-    @DisplayName("sans trace, traceur sans effet ou en-tête déjà posé : rien n'est ajouté ni remplacé")
+    @DisplayName("without a trace, with a no-op tracer or a header already set: nothing is added or replaced")
     void nothingToPropagate() {
         assertThat(TraceparentPropagation.withTraceparent(request(), Context.empty()).headers().containsHeader("traceparent")).isFalse();
         Context noop = Context.of(ObservationThreadLocalAccessor.KEY, traced("", "", null));

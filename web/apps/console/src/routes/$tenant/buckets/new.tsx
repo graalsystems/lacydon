@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { BucketCreatePage } from '@/features/data/buckets/bucket-create-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Déclarer un bucket S3 existant (porting README #68). */
+/** Declare an existing S3 bucket (porting README #68). */
 export const Route = createFileRoute('/$tenant/buckets/new')({ component: BucketCreateRoute });
 
 function BucketCreateRoute() {

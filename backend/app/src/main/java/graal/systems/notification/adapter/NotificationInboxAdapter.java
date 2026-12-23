@@ -12,20 +12,20 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * La boîte de notifications, partagée par toutes les répliques (audit R3.6) : table
+ * The notification inbox, shared by all replicas (audit R3.6): table
  * {@code s_notification.notification}.
  */
 public interface NotificationInboxAdapter {
 
     /**
-     * Range {@code notification} dans la boîte de son destinataire, n'y garde que les {@code keep}
-     * plus récentes, et rend le numéro d'ordre attribué.
+     * Puts {@code notification} in its recipient's inbox, keeps only the {@code keep}
+     * most recent there, and returns the sequence number assigned.
      */
     Mono<Long> append(String tenantId, Notification notification, int keep);
 
-    /** Les {@code limit} plus récentes du destinataire, de la plus ancienne à la plus récente. */
+    /** The {@code limit} most recent of the recipient, from oldest to newest. */
     Flux<Notification> latest(String recipient, int limit);
 
-    /** Une notification par son numéro d'ordre ; vide si elle a déjà été purgée. */
+    /** A notification by its sequence number; empty if it has already been purged. */
     Mono<Notification> find(long seq);
 }

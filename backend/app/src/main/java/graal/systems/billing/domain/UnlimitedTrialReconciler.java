@@ -41,22 +41,25 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Les locataires de la liste {@code graal.billing.unlimited-trial-tenants} ont TOUJOURS un essai sans fin ni plafond
- * (2026-11-08 : par exemple le locataire de l'exploitant lui-même, sans date de fin). #660 réserve l'essai sans fin
- * à un administrateur HUMAIN de la plateforme, par l'API : aucun jeton machine ne peut le poser. Ici, la décision est dans la configuration du déploiement (values du chart, revue et fusionnée par
- * un humain), pas dans un appel : le jeton {@code graal-seed} n'y gagne rien.
+ * The tenants in the list {@code graal.billing.unlimited-trial-tenants} ALWAYS have a trial with no end and no
+ * ceiling
+ * (2026-11-08: for instance the operator's own tenant, with no end date). #660 reserves the endless trial
+ * to a HUMAN platform administrator, through the API: no machine token can set it. Here, the decision is in the
+ * deployment configuration (chart values, reviewed and merged by
+ * a human), not in a call: the {@code graal-seed} token gains nothing from it.
  *
- * <p>Mode {@code saas} seulement (en {@code self-hosted}, les moyens de paiement répondent 501). La réplique leader
- * passe au démarrage puis toutes les {@code interval} : un locataire de la liste créé plus tard reçoit son essai au
- * passage suivant. Idempotent : un essai sans fin déjà présent n'est pas touché, ni son statut de favori (le
- * locataire peut en préférer un autre). Créé, il devient le favori, comme le veut la demande. Retirer le locataire de
- * la liste ne retire pas l'essai : c'est un geste de l'administrateur de la plateforme dans la console.</p>
+ * <p>{@code saas} mode only (in {@code self-hosted}, payment methods answer 501). The leader replica
+ * runs a pass at startup then every {@code interval}: a listed tenant created later receives its trial at the
+ * next pass. Idempotent: an endless trial already present is not touched, nor is its favorite status (the
+ * tenant may prefer another one). Once created, it becomes the favorite, as the requirement wants. Removing the
+ * tenant
+ * from the list does not remove the trial: that is an action of the platform administrator in the console.</p>
  */
 @Slf4j
 @Service
 public class UnlimitedTrialReconciler implements SmartLifecycle {
 
-    static final String CREATED = "créé";
+    static final String CREATED = "created";
 
     private final LocalPaymentMethodRepositoryAdapter paymentMethods;
     private final TenantRegistryAdapter tenants;
@@ -91,7 +94,7 @@ public class UnlimitedTrialReconciler implements SmartLifecycle {
         this.issuers = issuers;
     }
 
-    /** {@code "operateur, acme"} → {@code [operateur, acme]} ; vide → aucun. */
+    /** {@code "operator, acme"} → {@code [operator, acme]}; empty → none. */
     static Set<String> parse(String raw) {
         if (raw == null || raw.isBlank()) {
             return Set.of();
@@ -107,7 +110,7 @@ public class UnlimitedTrialReconciler implements SmartLifecycle {
                 && this.interval != null && !this.interval.isZero() && !this.interval.isNegative();
     }
 
-    /** Un passage. Rend les locataires où un essai a été créé. Un locataire absent ou en échec n'arrête pas les autres. */
+    /** A pass. Returns the tenants where a trial was created. A missing or failing tenant does not stop the others. */
     Mono<List<String>> reconcile() {
         if (!active() || !this.leadership.isLeader()) {
             return Mono.just(List.of());
@@ -116,13 +119,13 @@ public class UnlimitedTrialReconciler implements SmartLifecycle {
                 .concatMap(id -> this.tenants.findTenantById(id)
                         .flatMap(tenant -> SystemAuthentications.runAsSystem(ensure(tenant), tenant.getId(), this.issuers))
                         .onErrorResume(e -> {
-                            log.error("essai sans fin de {} : échec, reprise au prochain passage", id, e);
+                            log.error("endless trial of {}: failed, retried on the next pass", id, e);
                             return Mono.empty();
                         }))
                 .collectList();
     }
 
-    /** Crée l'essai sans fin du locataire s'il n'en a pas ; rend le locataire si créé, vide sinon. */
+    /** Creates the tenant's endless trial if it has none; returns the tenant if created, empty otherwise. */
     Mono<String> ensure(Tenant tenant) {
         return this.paymentMethods.findPaymentMethods(tenant)
                 .filter(pm -> pm.getDetails() instanceof TrialDetails trial && trial.withoutLimit())
@@ -144,7 +147,7 @@ public class UnlimitedTrialReconciler implements SmartLifecycle {
                     return this.paymentMethods.createPaymentMethod(tenant, trial)
                             .flatMap(created -> this.paymentMethods.updateFavoritePaymentMethod(tenant, created)
                                     .thenReturn(tenant.getId()))
-                            .doOnNext(id -> log.info("essai sans fin {} pour le locataire {} (graal.billing.unlimited-trial-tenants)",
+                            .doOnNext(id -> log.info("endless trial {} for tenant {} (graal.billing.unlimited-trial-tenants)",
                                     CREATED, id));
                 });
     }
@@ -155,16 +158,16 @@ public class UnlimitedTrialReconciler implements SmartLifecycle {
             return;
         }
         if (!active()) {
-            log.info("essais sans fin : coupés (graal.billing.unlimited-trial-interval={})", this.interval);
+            log.info("endless trials: disabled (graal.billing.unlimited-trial-interval={})", this.interval);
             return;
         }
-        log.info("essais sans fin assurés pour {} toutes les {}", this.tenantIds, this.interval);
+        log.info("endless trials ensured for {} every {}", this.tenantIds, this.interval);
         Duration first = this.interval.compareTo(Duration.ofMinutes(1)) < 0 ? this.interval : Duration.ofMinutes(1);
         this.loop = Flux.interval(first, this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> reconcile()
                         .onErrorResume(e -> {
-                            log.error("essais sans fin : passage en échec", e);
+                            log.error("endless trials: pass failed", e);
                             return Mono.empty();
                         }), 1)
                 .subscribe();

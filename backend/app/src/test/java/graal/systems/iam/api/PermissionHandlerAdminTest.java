@@ -23,10 +23,10 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2026-10-16 (suite live sur dev) : l'administrateur de la plateforme passe le RBAC sans affectation,
- * mais {@code GET /permissions} lui rendait ses seules affectations en base ({@code []}) et la console
- * grisait tous les boutons de création. Il reçoit désormais {@code /*} pour SES permissions ; sur un
- * autre principal, et pour tout autre appelant, ce sont les affectations en base.
+ * 2026-10-16 (live suite on dev): the platform administrator passes RBAC without any assignment,
+ * but {@code GET /permissions} returned only their assignments in the database ({@code []}) and the console
+ * greyed out all the creation buttons. They now receive {@code /*} for THEIR permissions; on
+ * another principal, and for any other caller, it is the assignments in the database.
  */
 class PermissionHandlerAdminTest {
 
@@ -65,20 +65,20 @@ class PermissionHandlerAdminTest {
     }
 
     @Test
-    @DisplayName("l'administrateur de la plateforme reçoit /* pour ses propres permissions, sans lire la base")
+    @DisplayName("the platform administrator receives /* for their own permissions, without reading the database")
     void aPlatformAdministratorGetsEverythingForHimself() {
         assertThat(permissionsOf(ADMIN_ID, caller(ADMIN_ID, true))).containsExactly("/*");
         Mockito.verifyNoInteractions(this.roles);
     }
 
     @Test
-    @DisplayName("interrogé sur un autre principal, l'administrateur lit les affectations en base")
+    @DisplayName("asked about another principal, the administrator reads the assignments from the database")
     void aPlatformAdministratorReadsTheAssignmentsOfSomeoneElse() {
-        assertThat(permissionsOf("autre-utilisateur", caller(ADMIN_ID, true))).containsExactly("/project/read");
+        assertThat(permissionsOf("other-user", caller(ADMIN_ID, true))).containsExactly("/project/read");
     }
 
     @Test
-    @DisplayName("un utilisateur ordinaire lit ses affectations en base, jamais /*")
+    @DisplayName("an ordinary user reads their assignments from the database, never /*")
     void aRegularUserReadsHisAssignments() {
         assertThat(permissionsOf("claire", caller("claire", false))).containsExactly("/project/read");
     }

@@ -1,7 +1,7 @@
 /* graal-corpus
    exit: 0
    tables: WORK.OU, WORK.O, WORK.OD
-   construct: OUTER UNION CORR, ORDER BY avec valeurs manquantes
+   construct: OUTER UNION CORR, ORDER BY with missing values
 */
 %include "donnees.sas";
 proc sql;

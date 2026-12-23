@@ -22,8 +22,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le statut d'une souscription est écrit à la création (2026-10-26, test de bout en bout de la facturation SaaS sur
- * dev) : il ne l'était pas, et l'émission mensuelle des factures (ADR 0089) lit un statut vide comme « active ».
+ * A subscription's status is written on creation (2026-10-26, end-to-end test of SaaS billing on
+ * dev): it was not, and the monthly invoice issue (ADR 0089) reads an empty status as "active".
  */
 class SubscriptionStatusOnPostgresTest {
 
@@ -45,7 +45,7 @@ class SubscriptionStatusOnPostgresTest {
 
     static Subscription subscription(String status) {
         Contact contact = new Contact();
-        contact.setEmail("facturation@example.invalid");
+        contact.setEmail("billing@example.invalid");
         Subscription subscription = new Subscription();
         subscription.setId(UUID.randomUUID().toString());
         subscription.setContact(contact);
@@ -56,9 +56,9 @@ class SubscriptionStatusOnPostgresTest {
     }
 
     @Test
-    @DisplayName("le statut posé à la création est relu tel quel, un statut absent reste absent")
+    @DisplayName("the status set on creation is read back as is, an absent status stays absent")
     void theStatusIsWrittenAtCreation() {
-        Tenant tenant = tenant("souscription-statut");
+        Tenant tenant = tenant("subscription-status");
         Subscription cancelled = subscriptions.createSubscription(tenant, subscription("cancelled")).block();
         Subscription active = subscriptions.createSubscription(tenant, subscription("active")).block();
         Subscription none = subscriptions.createSubscription(tenant, subscription(null)).block();

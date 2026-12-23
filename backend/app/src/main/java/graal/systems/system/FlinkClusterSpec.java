@@ -14,25 +14,25 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Optional;
 
 /**
- * Le cluster Flink STANDALONE d'un run (ADR 0044, seconde étape) : un JobManager et
- * {@code taskManagers} TaskManagers, créés par graal-api POUR le run (Deployments et Service du run,
- * possédés par son Job) et supprimés à sa fin. Le pod du run (le Job) n'est que le client qui soumet :
- * {@code flink run -m <jobmanager>} pour un job {@code flink}, le pilote Beam ({@code FlinkRunner})
- * pour un job {@code beam}.
+ * The STANDALONE Flink cluster of a run (ADR 0044, second step): one JobManager and
+ * {@code taskManagers} TaskManagers, created by graal-api FOR the run (Deployments and Service of the run,
+ * owned by its Job) and deleted when it ends. The run's pod (the Job) is only the client that submits:
+ * {@code flink run -m <jobmanager>} for a {@code flink} job, the Beam driver ({@code FlinkRunner})
+ * for a {@code beam} job.
  *
- * <p>Quand un run en a-t-il un ?</p>
+ * <p>When does a run have one?</p>
  * <ul>
- *   <li>{@code flink} : {@code number_task_managers} ≥ 1. Absent ou 0 : mode LOCAL, un seul pod
- *       ({@code flink run -t local}) ;</li>
- *   <li>{@code beam} : {@code runner = flink} ({@code number_task_managers} absent = 1).</li>
+ *   <li>{@code flink}: {@code number_task_managers} ≥ 1. Absent or 0: LOCAL mode, a single pod
+ *       ({@code flink run -t local});</li>
+ *   <li>{@code beam}: {@code runner = flink} ({@code number_task_managers} absent = 1).</li>
  * </ul>
- * <p>Types d'instance : {@code job_manager_instance_type} et {@code task_manager_instance_type}, à
- * défaut {@code instance_type}. Le MÊME calcul sert à l'ordonnanceur, aux quotas
- * ({@link RunFootprint}) et à la facturation ({@code EventManager.getInstanceTypes}).</p>
+ * <p>Instance types: {@code job_manager_instance_type} and {@code task_manager_instance_type}, failing that
+ * {@code instance_type}. The SAME computation serves the scheduler, the quotas
+ * ({@link RunFootprint}) and billing ({@code EventManager.getInstanceTypes}).</p>
  */
 public record FlinkClusterSpec(String jobManagerInstanceType, String taskManagerInstanceType, int taskManagers) {
 
-    /** Au-delà, un run réserverait une part déraisonnable du namespace : 400 à la création. */
+    /** Beyond this, a run would reserve an unreasonable share of the namespace: 400 at creation. */
     public static final int MAX_TASK_MANAGERS = 16;
 
     public static Optional<FlinkClusterSpec> of(Options options) {
@@ -52,23 +52,23 @@ public record FlinkClusterSpec(String jobManagerInstanceType, String taskManager
     }
 
     /**
-     * {@code number_task_managers} est une chaîne dans {@code FlinkOptions} (héritage) et un nombre au
-     * contrat : vide = 0 (mode local). Une valeur qui n'est pas un entier lève
-     * {@link IllegalArgumentException}, que la création du job rend en 400.
+     * {@code number_task_managers} is a string in {@code FlinkOptions} (legacy) and a number in the
+     * contract: empty = 0 (local mode). A value that is not an integer raises
+     * {@link IllegalArgumentException}, which job creation returns as 400.
      */
     public static int taskManagers(String value) {
         if (StringUtils.isBlank(value)) {
             return 0;
         }
         String trimmed = value.trim();
-        // Le contrat le déclare « number » : un client JSON peut envoyer 2.0.
+        // The contract declares it "number": a JSON client may send 2.0.
         if (trimmed.endsWith(".0")) {
             trimmed = trimmed.substring(0, trimmed.length() - 2);
         }
         try {
             return Integer.parseInt(trimmed);
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("number_task_managers : un entier est attendu, reçu « " + value + " »");
+            throw new IllegalArgumentException("number_task_managers: an integer is expected, got '" + value + "'");
         }
     }
 

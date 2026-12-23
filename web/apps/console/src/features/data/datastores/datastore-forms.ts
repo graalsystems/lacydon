@@ -37,14 +37,14 @@ import {
 } from './datastore-model';
 
 /**
- * Formulaires des magasins gérés (ADR 0120) : assistant de création en quatre étapes (moteur, placement,
- * réplication et coût, récapitulatif) et mise à l'échelle d'un magasin existant. Logique pure, testée par
- * `datastore-forms.test.ts`. Les valeurs du formulaire sont plates (`replicas`, `copies`, `edition`…) ;
- * `toDataStorePayload` reconstruit la forme du contrat.
+ * Forms of managed stores (ADR 0120): four-step creation wizard (engine, placement,
+ * replication and cost, summary) and scaling of an existing store. Pure logic, tested by
+ * `datastore-forms.test.ts`. The form values are flat (`replicas`, `copies`, `edition`…);
+ * `toDataStorePayload` rebuilds the contract shape.
  *
- * Placement : exactement celui des entrepôts gérés (ADR 0100 §1, `RelayedWorkloads.managedRefusal`) — une
- * infrastructure Kubernetes fiable, privée au locataire, à namespace propre (`managedCatalog`), un type
- * d'instance PAR infrastructure (`instanceType_<i>`), volume `10Gi`, classe Ceph obligatoire.
+ * Placement: exactly that of managed warehouses (ADR 0100 §1, `RelayedWorkloads.managedRefusal`) — a
+ * reliable Kubernetes infrastructure, private to the tenant, with its own namespace (`managedCatalog`), an
+ * instance type PER infrastructure (`instanceType_<i>`), `10Gi` volume, mandatory Ceph class.
  */
 
 export type CreateCatalogs = {
@@ -67,11 +67,11 @@ export const editionValue = (values: FormValues): Neo4jEdition | undefined =>
       : 'community'
     : undefined;
 
-/** Les bornes de la réplication pour le moteur et l'édition choisis dans le formulaire. */
+/** The replication bounds for the engine and edition chosen in the form. */
 export const boundsFor = (catalogs: CreateCatalogs, values: FormValues): ReplicationBounds =>
   replicationBounds(engineOf(catalogs, values['engine']), editionValue(values));
 
-/** Le premier moteur choisissable, à défaut aucun (l'étape « Moteur » le dit). */
+/** The first selectable engine, or none (the "Engine" step says so). */
 export function firstSelectable(engines: ContractDataStoreEngine[]): DataStoreEngineId | '' {
   for (const engine of DATASTORE_ENGINES) {
     if (isSelectable(engines.find((item) => item.engine === engine))) return engine;
@@ -79,7 +79,7 @@ export function firstSelectable(engines: ContractDataStoreEngine[]): DataStoreEn
   return '';
 }
 
-/** Index, dans le catalogue, de l'infrastructure choisie (son champ « type d'instance »). */
+/** Index, in the catalog, of the chosen infrastructure (its "instance type" field). */
 export const chosenIndex = (catalog: ManagedCatalog, values: FormValues) =>
   Math.max(
     catalog.selectable.findIndex((infrastructure) => infrastructure.id === values['infrastructure']),
@@ -114,7 +114,7 @@ export function datastoreDefaults(catalogs: CreateCatalogs, projectId?: string):
   };
 }
 
-/** Choisir un moteur (ou une édition) ramène la réplication à SON défaut : les bornes ont changé. */
+/** Choosing an engine (or an edition) resets replication to ITS default: the bounds have changed. */
 export function resetReplication(
   catalogs: CreateCatalogs,
   values: FormValues,
@@ -122,7 +122,7 @@ export function resetReplication(
   return { replicas: String(boundsFor(catalogs, values).preferred), copies: '1' };
 }
 
-// ── Étape 1 : moteur ──────────────────────────────────────────────────────────
+// ── Step 1: engine ────────────────────────────────────────────────────────────
 
 export function engineSchema(t: TFunction, catalogs: CreateCatalogs) {
   return z.custom<FormValues>().superRefine((values, context) => {
@@ -137,7 +137,7 @@ export function engineSchema(t: TFunction, catalogs: CreateCatalogs) {
   });
 }
 
-/** L'édition Neo4j : celles qu'autorise la politique du locataire (Enterprise : licence attestée). */
+/** The Neo4j edition: those the tenant's policy allows (Enterprise: attested license). */
 export function editionFields(t: TFunction, engine: ContractDataStoreEngine | undefined): FieldSpec[] {
   const editions = replicationBounds(engine).editions;
   return [
@@ -153,15 +153,15 @@ export function editionFields(t: TFunction, engine: ContractDataStoreEngine | un
   ];
 }
 
-// ── Étape « Options Ecphoria » ────────────────────────────────────────────────
+// ── "Ecphoria options" step ───────────────────────────────────────────────────
 
-/** Les champs de l'étape : l'index, puis l'accès (clés par empreinte, clients externes). */
+/** The step's fields: the index, then access (keys by fingerprint, external clients). */
 export const ecphoriaStepFields = (t: TFunction): FieldSpec[] => [
   ...ecphoriaIndexFields(t),
   ...ecphoriaAccessFields(t),
 ];
 
-/** Ecphoria seul a des options à fixer ; pour les autres moteurs l'étape passe. */
+/** Only Ecphoria has options to set; for the other engines the step passes. */
 export function optionsSchema(t: TFunction) {
   return z.custom<FormValues>().superRefine((values, context) => {
     if (values['engine'] !== 'ecphoria') return;
@@ -170,9 +170,9 @@ export function optionsSchema(t: TFunction) {
   });
 }
 
-// ── Étape 2 : placement ───────────────────────────────────────────────────────
+// ── Step 2: placement ─────────────────────────────────────────────────────────
 
-/** Les infrastructures écartées et leur raison, dans l'aide du champ (une option de select ne se grise pas). */
+/** The discarded infrastructures and their reason, in the field help (a select option cannot be greyed out). */
 function infrastructureHelp(t: TFunction, catalog: ManagedCatalog): string {
   const help = t('datastores.form.fields.infrastructureHelp');
   const lead = catalog.selectable.length === 0 ? `${t('datastores.form.noInfrastructure')} ` : '';
@@ -293,9 +293,9 @@ export function placementSchema(t: TFunction, catalogs: CreateCatalogs) {
   });
 }
 
-// ── Étape 3 : réplication ─────────────────────────────────────────────────────
+// ── Step 3: replication ───────────────────────────────────────────────────────
 
-/** Réplicas et copies, bornés par la politique effective : seules les valeurs permises sont proposées. */
+/** Replicas and copies, bounded by the effective policy: only the allowed values are offered. */
 export function replicationFields(t: TFunction, bounds: ReplicationBounds, replicas: number): FieldSpec[] {
   const replicaOptions = allowedReplicas(bounds).map((value) => ({
     value: String(value),
@@ -333,7 +333,7 @@ export function replicationFields(t: TFunction, bounds: ReplicationBounds, repli
   ];
 }
 
-/** Message traduit d'un refus de réplication (mêmes règles que le serveur). */
+/** Translated message of a replication refusal (same rules as the server). */
 export function replicationMessages(
   t: TFunction,
   bounds: ReplicationBounds,
@@ -385,17 +385,17 @@ export function toDataStorePayload(values: FormValues, catalogs: CreateCatalogs)
   };
 }
 
-// ── Mise à l'échelle d'un magasin existant ────────────────────────────────────
+// ── Scaling an existing store ─────────────────────────────────────────────────
 
-/** Valeurs du formulaire de mise à l'échelle : les réplicas et copies EN PLACE. */
+/** Values of the scaling form: the CURRENT replicas and copies. */
 export const scaleValues = (store: ContractDataStore): FormValues => ({
   replicas: String(store.replication?.replicas ?? 1),
   copies: String(store.replication?.copies ?? 1),
 });
 
 /**
- * La forme du contrat d'une mise à l'échelle : `toJsonPatch(store, payload)` n'émet que ce qui change
- * (`/replication/replicas`, `/replication/copies`). Le reste du magasin est recopié tel quel.
+ * The contract shape of a scaling: `toJsonPatch(store, payload)` only emits what changes
+ * (`/replication/replicas`, `/replication/copies`). The rest of the store is copied as is.
  */
 export const toScalePayload = (store: ContractDataStore, values: FormValues): ContractDataStore => ({
   ...store,

@@ -35,14 +35,14 @@ import { aiReadTools } from './ai.ts';
 import { agentReadTools } from './agents.ts';
 
 /**
- * Les outils de lecture (`search` retiré par l'ADR 0026). Chacun cite l'opération du contrat qu'il appelle ; `test/contract.test.ts`
- * vérifie que chaque couple (méthode, chemin, operationId) existe bien dans
- * `backend/protocol/src/main/resources/merged.yaml`, et qu'aucun ne tombe sur une opération que
- * le backend ne sert pas (501 par le repli du contrat).
+ * The read tools (`search` removed by ADR 0026). Each one cites the contract operation it calls;
+ * `test/contract.test.ts` checks that each (method, path, operationId) triple does exist in
+ * `backend/protocol/src/main/resources/merged.yaml`, and that none lands on an operation that
+ * the backend does not serve (501 through the contract fallback).
  *
- * Ce fichier porte les 8 outils d'origine (ADR 0012, moins `search` : ADR 0026) ; les autres vivent par domaine dans
- * `read-workloads.ts`, `read-data.ts` et `read-platform.ts` (ADR 0022). La liste exportée en fin
- * de fichier est LA liste.
+ * This file carries the 8 original tools (ADR 0012, minus `search`: ADR 0026); the others live by domain in
+ * `read-workloads.ts`, `read-data.ts` and `read-platform.ts` (ADR 0022). The list exported at the end
+ * of the file is THE list.
  */
 
 export const listProjects = defineTool({
@@ -61,7 +61,7 @@ export const listProjects = defineTool({
       accept: MEDIA.project,
     });
     const page = items<{ id?: string }>(data);
-    // Quand l'Application est limitée à un projet, on ne montre que celui-là.
+    // When the Application is limited to a project, we only show that one.
     const scoped = context.tenant.projectId
       ? page.items.filter((project) => project.id === context.tenant.projectId)
       : page.items;
@@ -94,9 +94,9 @@ export const listJobs = defineTool({
       method: 'GET',
       path: '/projects/{projectId}/jobs',
       operationId: 'findJobsByProjectId',
-      when: 'project_id fourni',
+      when: 'project_id given',
     },
-    { method: 'GET', path: '/jobs', operationId: 'findJobs', when: 'project_id omis' },
+    { method: 'GET', path: '/jobs', operationId: 'findJobs', when: 'project_id omitted' },
   ],
   async run(context, args) {
     const query = { ...(args.type ? { type: args.type } : {}), ...pageQuery(args) };
@@ -162,9 +162,9 @@ export const getRun = defineTool({
       method: 'GET',
       path: '/jobs/{jobId}/runs/{runId}',
       operationId: 'findRunByJobIdAndRunId',
-      when: 'run_id fourni',
+      when: 'run_id given',
     },
-    { method: 'GET', path: '/jobs/{jobId}/runs', operationId: 'findRunsByJobId', when: 'run_id omis' },
+    { method: 'GET', path: '/jobs/{jobId}/runs', operationId: 'findRunsByJobId', when: 'run_id omitted' },
     {
       method: 'GET',
       path: '/jobs/{jobId}/runs/{runId}/events',
@@ -198,8 +198,9 @@ export const getRun = defineTool({
 });
 
 /**
- * #1048 : la raison NOMMÉE d'un run en échec (`metadata.failure` posé par graal-api depuis l'événement `failed`),
- * remontée en tête de la réponse de `get_run` : un agent distingue « coupé à la durée max » d'un échec de son code.
+ * #1048: the NAMED reason of a failed run (`metadata.failure` set by graal-api from the `failed` event),
+ * moved to the top of the `get_run` response: an agent tells "cut at maximum duration" apart from a failure of
+ * its code.
  */
 function failureOf(run: unknown): { failure?: Record<string, unknown> } {
   if (typeof run !== 'object' || run === null) return {};
@@ -211,7 +212,7 @@ function failureOf(run: unknown): { failure?: Record<string, unknown> } {
     : {};
 }
 
-/** Après une première ligne, ce calme met fin à l'attente : l'agent lit sans attendre l'échéance. */
+/** After a first line, this quiet period ends the wait: the agent reads without waiting for the deadline. */
 const LOGS_QUIET_MS = 2_000;
 
 export const getRunLogs = defineTool({
@@ -259,7 +260,7 @@ export const getRunLogs = defineTool({
       return {
         job_id: args.job_id,
         run_id: args.run_id,
-        // Le contrat porte la pagination du journal dans l'en-tête X-Cursor (le LogViewer le lit aussi).
+        // The contract carries the log pagination in the X-Cursor header (the LogViewer reads it too).
         next_cursor: nextCursor ?? null,
         returned: Math.min(entries.length, limit),
         total_available: entries.length,
@@ -282,7 +283,7 @@ export const getRunLogs = defineTool({
     const wait = args.wait_seconds ?? 0;
     if (wait === 0) return read();
 
-    // Suivi : le flux SSE du run, lu jusqu'à `end`, l'échéance, ou un calme après les premières lignes.
+    // Follow: the run's SSE stream, read until `end`, the deadline, or a quiet period after the first lines.
     const started = Date.now();
     const deadline = started + wait * 1000;
     const entries: unknown[] = [];
@@ -328,13 +329,13 @@ export const getRunLogs = defineTool({
         } finally {
           clearTimeout(timer);
         }
-        // Calme après des lignes : on rend la main sans attendre l'échéance.
+        // Quiet after some lines: we hand back control without waiting for the deadline.
         if (entries.length > 0 || controller.signal.aborted) break;
-        // Fermé sans `end` ni ligne (relais, durée maximale) : on rouvre, brièvement espacé.
+        // Closed without `end` or a line (relay, maximum duration): we reopen, briefly spaced.
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
     } catch (error) {
-      // Flux indisponible (429 saturé, 501 coupé, ancien serveur) : une lecture simple par curseur.
+      // Stream unavailable (429 saturated, 501 disabled, old server): a plain read by cursor.
       if (error instanceof ApiError && [404, 403, 400].includes(error.status)) throw error;
       if (entries.length === 0) return { ...(await read()), streamed: false };
     }
@@ -360,12 +361,12 @@ export const listCatalog = defineTool({
     table: catalogKey('Table: `id`, `technical_name` or displayed name.').optional(),
   },
   operations: [
-    { method: 'GET', path: '/layers', operationId: 'findLayers', when: 'aucun argument' },
+    { method: 'GET', path: '/layers', operationId: 'findLayers', when: 'no argument' },
     {
       method: 'GET',
       path: '/layers/{layer_name}/databases',
       operationId: 'findDatabases',
-      when: 'layer seul',
+      when: 'layer only',
     },
     {
       method: 'GET',
@@ -379,14 +380,14 @@ export const listCatalog = defineTool({
       operationId: 'findFields',
       when: 'layer + database + table',
     },
-    // Sur 404 : relire les niveaux pour accepter un nom affiché (mêmes opérations, sans autre effet).
+    // On 404: reread the levels to accept a displayed name (same operations, no other effect).
     ...resolveOperations('table'),
   ],
   async run(context, args) {
     if (args.table && !(args.layer && args.database)) {
-      throw new TypeError('`table` exige `layer` et `database`.');
+      throw new TypeError('`table` requires `layer` and `database`.');
     }
-    if (args.database && !args.layer) throw new TypeError('`database` exige `layer`.');
+    if (args.database && !args.layer) throw new TypeError('`database` requires `layer`.');
 
     if (!args.layer) {
       const { data } = await context.api.call<unknown>({
@@ -416,7 +417,7 @@ export const listCatalog = defineTool({
       level,
       ...(found.resolved_from ? { resolved: found.keys, resolved_from: found.resolved_from } : {}),
       total: page.total,
-      // Une table porte `uri`, `public_uri`, `properties`, `metadata` : masqués comme dans get_table.
+      // A table carries `uri`, `public_uri`, `properties`, `metadata`: masked as in get_table.
       [level]: scrubCatalog(page.items),
     };
   },
@@ -434,12 +435,12 @@ export const listBucketFiles = defineTool({
     path: z.string().max(1024).optional().describe('Directory inside the bucket. Default: the root (`/`).'),
   },
   operations: [
-    { method: 'GET', path: '/buckets', operationId: 'findBuckets', when: 'bucket_id omis' },
+    { method: 'GET', path: '/buckets', operationId: 'findBuckets', when: 'bucket_id omitted' },
     {
       method: 'GET',
       path: '/buckets/{bucketId}/data',
       operationId: 'getDataFiles',
-      when: 'bucket_id fourni',
+      when: 'bucket_id given',
     },
   ],
   async run(context, args) {
@@ -456,7 +457,7 @@ export const listBucketFiles = defineTool({
     const { data } = await context.api.call<unknown>({
       method: 'GET',
       path: `/buckets/${encodeURIComponent(args.bucket_id)}/data`,
-      // `path` est obligatoire sur cette opération du contrat.
+      // `path` is mandatory on this contract operation.
       query: { path },
       accept: MEDIA.file,
     });
@@ -491,9 +492,9 @@ export const getCosts = defineTool({
       }),
       USAGE_FORBIDDEN_HINT,
     );
-    // Le montant sort en `amount` + `currency` (le `MonetaryAmount` de `CostStats.total`, déplié par
-    // `CostStatsMixin`) — et non en `total: number` comme l'écrit `merged.yaml` : mesuré le
-    // 2026-09-28 sur le vrai graal-api. On lit ce que l'API rend, sans deviner.
+    // The amount comes out as `amount` + `currency` (the `MonetaryAmount` of `CostStats.total`, unfolded by
+    // `CostStatsMixin`) — and not as `total: number` as `merged.yaml` writes it: measured on
+    // 2026-09-28 on the real graal-api. We read what the API returns, without guessing.
     const stats = (data ?? {}) as { amount?: unknown; currency?: unknown };
     return {
       scope: args.for ?? context.tenant.tenant,
@@ -504,7 +505,7 @@ export const getCosts = defineTool({
   },
 });
 
-/** Les 8 outils de lecture d'origine (ADR 0012 moins `search`, ADR 0026), dans leur ordre historique. */
+/** The 8 original read tools (ADR 0012 minus `search`, ADR 0026), in their historical order. */
 export const coreReadTools = [
   listProjects,
   listJobs,
@@ -527,24 +528,24 @@ export const readTools = [
   ...usageReadTools,
   ...endpointReadTools,
   ...mlSessionReadTools,
-  // Lot L01 (2026-10-10) : factures, transactions, moyens de paiement, fournisseur — lecture seule.
+  // Lot L01 (2026-10-10): invoices, transactions, payment methods, provider — read-only.
   ...billingReadTools,
   ...orchestrationReadTools,
-  // ADR 0080 §7 : passerelle LLM, RAG, assistants, dérive, gouvernance des agents, agents intégrés.
+  // ADR 0080 §7: LLM gateway, RAG, assistants, drift, agent governance, built-in agents.
   ...aiReadTools,
   ...agentReadTools,
-  // Lot L07 (2026-10-10) : connexions de données, recherche, lignage, qualité, aperçu.
+  // Lot L07 (2026-10-10): data connections, search, lineage, quality, preview.
   ...connectionReadTools,
   ...lineageReadTools,
-  // ADR 0085 (lot E5, 2026-10-19) : devices edge — lister, lire ; l'enrôlement reste humain.
+  // ADR 0085 (lot E5, 2026-10-19): edge devices — list, read; enrollment stays human.
   ...deviceReadTools,
-  // Couche de gouvernance du catalogue (contrat 929e8437, 2026-10-19) : recherche à facettes, fiche de
-  // table complète, aperçu, statistiques, historique, glossaire.
+  // Catalog governance layer (contract 929e8437, 2026-10-19): faceted search, full table
+  // record, preview, statistics, history, glossary.
   ...catalogReadTools,
-  // ADR 0102 (2026-11-03) : valider une définition de workflow, sans écriture.
+  // ADR 0102 (2026-11-03): validate a workflow definition, without writing.
   ...workflowReadTools,
-  // ADR 0114 (KG2e, 2026-11-09) : le KDC Kerberos géré et la configuration du poste ; JAMAIS d'émission de certificat.
+  // ADR 0114 (KG2e, 2026-11-09): the managed Kerberos KDC and workstation configuration; NEVER any certificate issuance.
   ...kerberosReadTools,
-  // ADR 0120 (lot 5, 2026-11-14) : magasins gérés non SQL et politique effective des moteurs, en lecture.
+  // ADR 0120 (lot 5, 2026-11-14): non-SQL managed data stores and effective engine policy, read-only.
   ...datastoreReadTools,
 ];

@@ -51,7 +51,7 @@ public class FreemarkerRenderer {
         this.freeMarkerConfiguration.setWrapUncheckedExceptions(true);
         this.freeMarkerConfiguration.setFallbackOnNullLoopVariable(false);
         this.freeMarkerConfiguration.setSharedVariable("indent", new IndentDirective());
-        // SEC-5 (2026-10-06) : le seul moyen de poser une valeur utilisateur dans un script shell.
+        // SEC-5 (2026-10-06): the only way to put a user value into a shell script.
         this.freeMarkerConfiguration.setSharedVariable("shq", new ShellQuoteTemplateModel());
         this.freeMarkerConfiguration.setObjectWrapper(new Java8ObjectWrapper(this.freeMarkerVersion));
     }

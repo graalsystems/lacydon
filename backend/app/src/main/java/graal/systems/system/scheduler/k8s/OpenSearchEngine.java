@@ -39,38 +39,41 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * OpenSearch 2.19 (Apache 2.0), magasin géré de recherche et de vecteurs (ADR 0120, lot 6). TOUJOURS en mode cluster,
- * même à un nœud : {@code discovery.seed_hosts} sur le Service headless, {@code cluster.initial_cluster_manager_nodes}
- * = les trois premiers membres (un seul à une réplique). {@code replicas} vaut 1, ou 3 et plus (2 : pas de quorum,
- * refusé par la capacité, {@code forbidden_replicas}). {@code copies} → {@code cluster.default_number_of_replicas} =
- * copies − 1, réglage du nœud (mesuré : un index créé sans réglage reçoit ce nombre de réplicas).
+ * OpenSearch 2.19 (Apache 2.0), managed search and vector store (ADR 0120, lot 6). ALWAYS in cluster mode,
+ * even with one node: {@code discovery.seed_hosts} on the headless Service, {@code
+ * cluster.initial_cluster_manager_nodes} = the first three members (only one with one replica). {@code
+ * replicas} is 1, or 3 and more (2: no quorum, refused by capacity, {@code forbidden_replicas}). {@code copies}
+ * → {@code cluster.default_number_of_replicas} = copies − 1, a node setting (measured: an index created without
+ * the setting receives that number of replicas).
  *
- * <p>Plugin de sécurité : TLS en transport ET en HTTP sur le certificat auto-signé du magasin, autorité de lui-même ;
- * le certificat porte {@code clientAuth} (les nœuds se le présentent en TLS mutuel) et son sujet est le seul
- * {@code plugins.security.nodes_dn}. Trois utilisateurs internes, condensés bcrypt ({@code $2y$}, coût 12) calculés
- * par graal-api — seuls les CONDENSÉS partent au Secret du namespace : {@code admin} ({@code all_access}, secret TENU,
- * remis à personne), {@code graal_rw} (écriture, secret tenu, {@code /datastore/edit}) et {@code graal_ro} (lecture,
- * secret tenu, {@code /datastore/read}). Rôles {@code graal_rw} / {@code graal_ro} ajoutés aux rôles de l'image.</p>
+ * <p>Security plugin: TLS on transport AND on HTTP on the store's self-signed certificate, its own authority;
+ * the certificate carries {@code clientAuth} (the nodes present it to each other over mutual TLS) and its
+ * subject is the only {@code plugins.security.nodes_dn}. Three internal users, bcrypt digests ({@code $2y$},
+ * cost 12) computed by graal-api — only the DIGESTS go to the namespace Secret: {@code admin} ({@code
+ * all_access}, HELD secret, handed to no one), {@code graal_rw} (write, held secret, {@code /datastore/edit})
+ * and {@code graal_ro} (read, held secret, {@code /datastore/read}). Roles {@code graal_rw} / {@code graal_ro}
+ * added to the image's roles.</p>
  *
- * <p><b>{@code transport.enforce_hostname_verification} reste {@code false}</b> (revue du 2026-11-14, écart documenté
- * dans l'ADR 0120 §3) : mesuré sous Docker sur 2.19.3 (trois nœuds en boucle locale, certificat de
- * {@code SelfSignedCertificate}), le réglage à {@code true} (avec {@code resolve_hostname: false} et
- * {@code network.publish_host} = nom du pod sous le headless) n'a AUCUN effet observable — le cluster se forme aussi
- * avec un certificat dont aucun SAN ne couvre les noms des nœuds, et avec des adresses publiées en IP — et il est
- * déprécié. Ce qui authentifie un pair : il présente LE certificat du magasin (seule autorité de confiance, propre à ce
- * magasin, sa clé ne quitte pas le Secret du namespace), en TLS mutuel, et son sujet est le seul {@code nodes_dn}.</p>
+ * <p><b>{@code transport.enforce_hostname_verification} stays {@code false}</b> (review of 2026-11-14, deviation
+ * documented in ADR 0120 §3): measured under Docker on 2.19.3 (three nodes on loopback, certificate from
+ * {@code SelfSignedCertificate}), setting it to {@code true} (with {@code resolve_hostname: false} and
+ * {@code network.publish_host} = pod name under the headless Service) has NO observable effect — the cluster
+ * also forms with a certificate none of whose SANs covers the node names, and with addresses published as IPs —
+ * and it is deprecated. What authenticates a peer: it presents THE store's certificate (the only trusted
+ * authority, specific to this store, its key never leaves the namespace Secret), over mutual TLS, and its
+ * subject is the only {@code nodes_dn}.</p>
  *
- * <p><b>{@code node.store.allow_mmap: false} obligatoire</b> : {@code vm.max_map_count} est un réglage du nœud, hors
- * d'atteinte sous PSA restricted. <b>Risque</b> : le bootstrap check {@code nofile ≥ 65535} (mode cluster) dépend du
- * {@code LimitNOFILE} de containerd sur les nœuds — non satisfiable sous le Docker de ce poste (20 000), à vérifier sur
- * les nœuds dev ; aucun contournement privilégié.</p>
+ * <p><b>{@code node.store.allow_mmap: false} mandatory</b>: {@code vm.max_map_count} is a node setting, out of
+ * reach under PSA restricted. <b>Risk</b>: the bootstrap check {@code nofile ≥ 65535} (cluster mode) depends on
+ * containerd's {@code LimitNOFILE} on the nodes — not satisfiable under this workstation's Docker (20,000), to
+ * be checked on the dev nodes; no privileged workaround.</p>
  *
- * <p>Mesuré le 2026-11-14 sous Docker, {@code opensearchproject/opensearch:2.19.3}, uid 1000, racine en lecture seule,
- * toutes capacités retirées, trois nœuds en boucle locale (les bootstrap checks n'y sont pas imposés) : cluster formé
- * en TLS, {@code /_plugins/_security/health} 200 sans identifiant (sonde), 401 sans identifiant ailleurs, condensés de
- * BouncyCastle acceptés, {@code graal_ro} lit et reçoit 403 en écriture, {@code graal_rw} crée et écrit mais reçoit 403
- * sur {@code _cluster/settings}, index créé avec {@code number_of_replicas} = 1, et le drainage (exclusion, plus aucun
- * shard, exclusion de vote, arrêt du nœud, cluster vert à deux).</p>
+ * <p>Measured on 2026-11-14 under Docker, {@code opensearchproject/opensearch:2.19.3}, uid 1000, read-only root,
+ * all capabilities dropped, three nodes on loopback (bootstrap checks are not enforced there): cluster formed
+ * over TLS, {@code /_plugins/_security/health} 200 without credentials (probe), 401 without credentials
+ * elsewhere, BouncyCastle digests accepted, {@code graal_ro} reads and gets 403 on writes, {@code graal_rw}
+ * creates and writes but gets 403 on {@code _cluster/settings}, index created with {@code number_of_replicas} =
+ * 1, and draining (exclusion, no shard left, voting exclusion, node stop, cluster green with two).</p>
  */
 @Slf4j
 @Component
@@ -83,7 +86,7 @@ public class OpenSearchEngine implements DataStoreEngine {
     static final String READ_USER = "graal_ro";
     static final String INTERNAL_USERS = "internal_users.yml";
     static final int BCRYPT_COST = 12;
-    /** Au plus autant d'index décrits par une inspection. */
+    /** At most this many indexes described by an inspection. */
     static final int MAX_DESCRIBED = 200;
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final Duration POLL = Duration.ofSeconds(3);
@@ -91,11 +94,11 @@ public class OpenSearchEngine implements DataStoreEngine {
     private static final ObjectMapper JSON = JsonMapper.builder().build();
 
     /**
-     * L'init-container {@code config} (même image, racine en lecture seule) : la configuration de l'image recopiée dans
-     * un volume inscriptible, le certificat et la clé dans {@code config/graal-tls} (OpenSearch exige des chemins sous
-     * sa configuration), les utilisateurs internes (condensés) du Secret, les rôles {@code graal_rw}/{@code graal_ro}
-     * ajoutés, leur correspondance, puis {@code opensearch.yml}. Aucune valeur de l'utilisateur : tout vient des
-     * variables {@code GRAAL_*} que pose le gabarit depuis le modèle.
+     * The {@code config} init container (same image, read-only root): the image's configuration copied into
+     * a writable volume, the certificate and key in {@code config/graal-tls} (OpenSearch requires paths under
+     * its configuration), the internal users (digests) from the Secret, the {@code graal_rw}/{@code graal_ro} roles
+     * added, their mapping, then {@code opensearch.yml}. No user value: everything comes from the
+     * {@code GRAAL_*} variables that the template sets from the model.
      */
     static final String INIT_SCRIPT = String.join("\n",
             "set -eu",
@@ -159,7 +162,7 @@ public class OpenSearchEngine implements DataStoreEngine {
             "plugins.security.ssl.transport.pemcert_filepath: graal-tls/tls.crt",
             "plugins.security.ssl.transport.pemkey_filepath: graal-tls/tls.key",
             "plugins.security.ssl.transport.pemtrustedcas_filepath: graal-tls/tls.crt",
-            // Sans effet mesuré sur 2.19.3 à true (voir la javadoc) : l'authentification d'un pair est le certificat épinglé.
+            // No measured effect on 2.19.3 when true (see the javadoc): a peer's authentication is the pinned certificate.
             "plugins.security.ssl.transport.enforce_hostname_verification: false",
             "plugins.security.ssl.http.enabled: true",
             "plugins.security.ssl.http.pemcert_filepath: graal-tls/tls.crt",
@@ -170,42 +173,44 @@ public class OpenSearchEngine implements DataStoreEngine {
             "plugins.security.restapi.roles_enabled: [\"all_access\"]",
             "plugins.security.system_indices.enabled: true",
             "YML",
-            "echo \"graal: configuration d'OpenSearch ecrite\"");
+            "echo \"graal: OpenSearch configuration written\"");
 
-    /** Le plancher de fichiers ouverts du bootstrap check d'OpenSearch en mode cluster ({@code max file descriptors}). */
+    /** The open files floor of OpenSearch's bootstrap check in cluster mode ({@code max file descriptors}). */
     static final int MIN_NOFILE = 65535;
 
     /**
-     * Le démarrage du conteneur {@code opensearch} : la limite SOUPLE de fichiers ouverts est remontée à la limite DURE
-     * (un processus non-root le peut ; Kubernetes n'a aucun champ {@code ulimit} et PSA restricted interdit tout
-     * init-container privilégié), puis, si elle reste sous {@value #MIN_NOFILE}, le conteneur sort en code 78 avec un
-     * message qui nomme la cause (le {@code LimitNOFILE} du runtime du nœud, une affaire d'infrastructure) au lieu du
-     * refus du bootstrap check au milieu des journaux de la JVM. Sinon l'ENTRYPOINT et la CMD de l'image, à l'identique
-     * ({@code opensearchproject/opensearch:2.19.3} : {@code ./opensearch-docker-entrypoint.sh opensearch}, WORKDIR
-     * {@code /usr/share/opensearch}, lus dans la configuration de l'image épinglée le 2026-11-15).
+     * Startup of the {@code opensearch} container: the SOFT open files limit is raised to the HARD limit
+     * (a non-root process can do that; Kubernetes has no {@code ulimit} field and PSA restricted forbids any
+     * privileged init container), then, if it stays below {@value #MIN_NOFILE}, the container exits with code 78
+     * with a message that names the cause (the {@code LimitNOFILE} of the node's runtime, an infrastructure matter)
+     * instead of the bootstrap check refusal in the middle of the JVM logs. Otherwise the image's ENTRYPOINT and
+     * CMD, identical ({@code opensearchproject/opensearch:2.19.3}: {@code ./opensearch-docker-entrypoint.sh
+     * opensearch}, WORKDIR {@code /usr/share/opensearch}, read from the configuration of the pinned image on
+     * 2026-11-15).
      *
-     * <p>Cas absorbé : une limite souple basse sous une dure haute (containerd 2 sous systemd ≥ 240 : 1024:524288). Cas
-     * nommé : une dure basse (le poste de ce chantier : 20 000, mesuré le 2026-11-14). Les nœuds de dev et prod posent
-     * {@code LimitNOFILE=1048576} sur l'unité k3s.</p>
+     * <p>Case absorbed: a low soft limit under a high hard one (containerd 2 under systemd ≥ 240: 1024:524288).
+     * Explicit
+     * case: a low hard limit (this workstream's workstation: 20,000, measured on 2026-11-14). The dev and prod
+     * nodes set {@code LimitNOFILE=1048576} on the k3s unit.</p>
      */
     static final String START_SCRIPT = String.join("\n",
             "hard=$(ulimit -Hn)",
             "ulimit -n \"$hard\" 2>/dev/null || true",
             "soft=$(ulimit -n)",
             "if [ \"$soft\" != unlimited ] && [ \"$soft\" -lt " + MIN_NOFILE + " ]; then",
-            "  echo \"graal: nofile=$soft (dur: $hard) < " + MIN_NOFILE + " : OpenSearch refuserait de demarrer en cluster."
-                    + " Le LimitNOFILE du runtime de conteneurs du noeud est trop bas : reglage d'infrastructure,"
-                    + " pas de graal (ADR 0120).\" >&2",
+            "  echo \"graal: nofile=$soft (hard: $hard) < " + MIN_NOFILE + ": OpenSearch would refuse to start in a cluster."
+                    + " The LimitNOFILE of the node's container runtime is too low: an infrastructure setting,"
+                    + " not a graal one (ADR 0120).\" >&2",
             "  exit 78",
             "fi",
-            // Le répertoire de travail est celui de l'image (WORKDIR /usr/share/opensearch) : `command` ne le change pas.
+            // The working directory is the image's (WORKDIR /usr/share/opensearch): `command` does not change it.
             "exec ./opensearch-docker-entrypoint.sh opensearch");
 
     private final String image;
 
     private java.util.List<String> imageRegistries = java.util.List.of();
 
-    /** Registres admis ({@value EngineImages#IMAGE_REGISTRIES}) ; vide : aucune contrainte (DP-1). */
+    /** Allowed registries ({@value EngineImages#IMAGE_REGISTRIES}); empty: no constraint (DP-1). */
     @Value("${" + EngineImages.IMAGE_REGISTRIES + ":}")
     public void setImageRegistries(String imageRegistries) {
         this.imageRegistries = EngineImages.registries(imageRegistries);
@@ -250,13 +255,13 @@ public class OpenSearchEngine implements DataStoreEngine {
         return 1000;
     }
 
-    /** Les nœuds se présentent le certificat du magasin en transport (TLS mutuel) : {@code clientAuth}. */
+    /** The nodes present the store's certificate to each other on transport (mutual TLS): {@code clientAuth}. */
     @Override
     public boolean mutualTls() {
         return true;
     }
 
-    /** Les trois premiers membres (un seul à une réplique) : ceux qui amorcent le premier vote. */
+    /** The first three members (only one with one replica): those that bootstrap the first vote. */
     static List<String> initialManagers(DataStore dataStore) {
         List<String> names = new ArrayList<>();
         for (int i = 0; i < Math.min(3, Math.max(1, dataStore.wantedReplicas())); i++) {
@@ -283,7 +288,7 @@ public class OpenSearchEngine implements DataStoreEngine {
         return new DataStoreCredentials(EngineImages.password(), EngineImages.password(), EngineImages.password());
     }
 
-    /** Les CONDENSÉS seulement : aucun mot de passe en clair ne part au namespace du client. */
+    /** DIGESTS only: no plaintext password goes to the customer's namespace. */
     @Override
     public Map<String, String> secretData(DataStoreCredentials credentials) {
         Map<String, String> data = new LinkedHashMap<>();
@@ -309,7 +314,7 @@ public class OpenSearchEngine implements DataStoreEngine {
                 "");
     }
 
-    /** Le condensé bcrypt ({@code $2y$}, coût {@value #BCRYPT_COST}) que lit le plugin de sécurité. */
+    /** The bcrypt digest ({@code $2y$}, cost {@value #BCRYPT_COST}) that the security plugin reads. */
     static String bcrypt(String password) {
         if (password == null || password.isEmpty()) {
             throw new IllegalArgumentException("an OpenSearch internal user needs a password");
@@ -334,14 +339,14 @@ public class OpenSearchEngine implements DataStoreEngine {
         return WRITE_USER;
     }
 
-    // ── Inspection : les index (graal_ro) ───────────────────────────────────────────────────────────
+    // ── Inspection: the indexes (graal_ro) ──────────────────────────────────────────────────────────
 
     @Override
     public Mono<DataStoreInspection> inspect(DataStore dataStore, String host, String readSecret, String certificate) {
         return Blocking.call(() -> indices(host, HTTP_PORT, readSecret, certificate));
     }
 
-    /** {@code GET _cat/indices} en JSON, sans les index système ({@code .}). */
+    /** {@code GET _cat/indices} as JSON, without system indexes ({@code .}). */
     static DataStoreInspection indices(String host, int port, String readPassword, String certificate) throws IOException {
         long start = System.nanoTime();
         DataStoreHttp.Response list = DataStoreHttp.get("https://" + host + ":" + port
@@ -375,7 +380,7 @@ public class OpenSearchEngine implements DataStoreEngine {
         return inspection;
     }
 
-    // ── Lot 9 : retirer un nœud ─────────────────────────────────────────────────────────────────────
+    // ── Lot 9: removing a node ──────────────────────────────────────────────────────────────────────
 
     @Override
     public boolean scalesDown(DataStore dataStore) {
@@ -400,10 +405,10 @@ public class OpenSearchEngine implements DataStoreEngine {
     }
 
     /**
-     * {@code cluster.routing.allocation.exclude._name} = le membre (persistant), attente qu'il ne porte plus AUCUN shard
-     * et qu'aucune relocalisation ne reste ({@code _cat/allocation}, {@code _cluster/health}), puis exclusion de vote (il
-     * peut être éligible au rôle de gestionnaire). Le compte {@code admin} : {@code graal_rw} reçoit 403 sur
-     * {@code _cluster/settings} (mesuré).
+     * {@code cluster.routing.allocation.exclude._name} = the member (persistent), wait until it holds NO shard
+     * and no relocation remains ({@code _cat/allocation}, {@code _cluster/health}), then voting exclusion (it
+     * may be cluster-manager eligible). The {@code admin} account: {@code graal_rw} gets 403 on
+     * {@code _cluster/settings} (measured).
      */
     static void drainBlocking(String base, String admin, String certificate, String member, Duration timeout) throws IOException {
         Map<String, String> auth = DataStoreHttp.basic(ADMIN_USER, admin);
@@ -428,7 +433,7 @@ public class OpenSearchEngine implements DataStoreEngine {
                 certificate, Duration.ofSeconds(40)), "voting exclusion of " + member);
     }
 
-    /** Une fois le nœud parti : exclusions de vote levées, exclusion d'allocation retirée (le nom reviendra à la montée). */
+    /** Once the node is gone: voting and allocation exclusions removed (the name will come back on scale-up). */
     static void forgetBlocking(String base, String admin, String certificate) throws IOException {
         Map<String, String> auth = DataStoreHttp.basic(ADMIN_USER, admin);
         expect(DataStoreHttp.send("DELETE", base + "/_cluster/voting_config_exclusions?wait_for_removal=false", auth, null, certificate, TIMEOUT),
@@ -437,7 +442,7 @@ public class OpenSearchEngine implements DataStoreEngine {
                 "{\"persistent\":{\"cluster.routing.allocation.exclude._name\":null}}", certificate, TIMEOUT), "clear the exclusion");
     }
 
-    /** Les shards d'un nœud dans {@code _cat/allocation/<nœud>} ; 0 si le nœud n'y figure plus. */
+    /** The shards of a node in {@code _cat/allocation/<node>}; 0 if the node is no longer listed. */
     static int shards(String body) {
         int total = 0;
         for (JsonNode row : JSON.readTree(body)) {

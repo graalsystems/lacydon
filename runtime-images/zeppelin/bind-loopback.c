@@ -1,18 +1,18 @@
 /*
- * bind-loopback.c — préchargé (LD_PRELOAD) dans les processus de l'image zeppelin.
+ * bind-loopback.c — preloaded (LD_PRELOAD) into the processes of the zeppelin image.
  *
- * Pourquoi : Zeppelin 0.12.1 crée ses serveurs Thrift par `new TServerSocket(port)`, SANS
- * adresse (RemoteInterpreterEventServer côté serveur, RemoteInterpreterServer dans chaque
- * processus d'interpréteur) : ils écoutent sur toutes les interfaces, et AUCUNE option de
- * configuration ne change cette adresse (lu dans le bytecode 0.12.1 le 2026-09-28 ;
- * ZEPPELIN_LOCAL_IP ne règle que l'adresse ANNONCÉE). En mode local tout tient dans le
- * conteneur : seule la boucle locale est utile.
+ * Why: Zeppelin 0.12.1 creates its Thrift servers through `new TServerSocket(port)`, WITHOUT
+ * an address (RemoteInterpreterEventServer on the server side, RemoteInterpreterServer in each
+ * interpreter process): they listen on all interfaces, and NO configuration option
+ * changes that address (read in the 0.12.1 bytecode on 2026-09-28;
+ * ZEPPELIN_LOCAL_IP only sets the ANNOUNCED address). In local mode everything fits in the
+ * container: only loopback is useful.
  *
- * Ce que fait la bibliothèque : un bind() TCP (SOCK_STREAM) sur l'adresse « quelconque »
- * (0.0.0.0, ou :: pour une socket IPv6) est réécrit vers la boucle locale (127.0.0.1, ou
- * ::ffff:127.0.0.1 pour une socket IPv6 double pile, ce qu'ouvre la JVM ; ::1 si la socket
- * est IPv6 seule). Tout autre bind() (adresse explicite, UDP, socket UNIX) passe tel quel.
- * GRAAL_BIND_LOOPBACK=0 désactive la réécriture (diagnostic).
+ * What the library does: a TCP bind() (SOCK_STREAM) on the "any" address
+ * (0.0.0.0, or :: for an IPv6 socket) is rewritten to loopback (127.0.0.1, or
+ * ::ffff:127.0.0.1 for a dual-stack IPv6 socket, which is what the JVM opens; ::1 if the socket
+ * is IPv6 only). Any other bind() (explicit address, UDP, UNIX socket) goes through unchanged.
+ * GRAAL_BIND_LOOPBACK=0 disables the rewrite (diagnostics).
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>

@@ -5,18 +5,18 @@ import { expect, test, type Page } from '@playwright/test';
 import { MODES, THEMES as CONSOLE_THEMES } from '../src/theme/themes';
 
 /**
- * Captures du design lab : chaque thème de la console (src/theme/themes.ts : un seul, `graal-night`,
- * la direction « nuit électrique » du design system) × 2 modes × 6 vues → docs/design/lab/<thème>-<mode>-<vue>.png.
- * Le site en publie trois (apps/site/scripts/copy-screenshots.mjs). `bare=1` masque la barre d'outils du lab :
- * la capture ne montre que le produit. Tout l'état est dans l'URL → rendus déterministes.
+ * Screenshots of the design lab: each console theme (src/theme/themes.ts: only one, `graal-night`,
+ * the "electric night" direction of the design system) × 2 modes × 6 views → docs/design/lab/<theme>-<mode>-<view>.png.
+ * The site publishes three of them (apps/site/scripts/copy-screenshots.mjs). `bare=1` hides the lab toolbar:
+ * the screenshot shows only the product. The whole state is in the URL → deterministic renders.
  */
-// La liste vient de la console : un thème ajouté ou retiré change les captures sans toucher ce fichier.
+// The list comes from the console: a theme added or removed changes the screenshots without touching this file.
 const THEMES = CONSOLE_THEMES.map((theme) => theme.id);
 const VIEWS = ['jobs', 'run', 'palette', 'agents', 'editor', 'login'] as const;
 
 const LAB_DIR = resolve(import.meta.dirname, '../../../../docs/design/lab');
 
-/** Stabilise le rendu : plus d'animation, curseur de saisie masqué, polices chargées. */
+/** Stabilizes the rendering: no more animation, text cursor hidden, fonts loaded. */
 async function settle(page: Page) {
   await page.addStyleTag({
     content: `*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }`,
@@ -53,7 +53,7 @@ test.describe('design lab', () => {
           mkdirSync(dirname(file), { recursive: true });
           await page.screenshot({ path: file, animations: 'disabled' });
 
-          expect(errors, `erreurs console sur ${theme}/${mode}/${view}`).toEqual([]);
+          expect(errors, `errors console sur ${theme}/${mode}/${view}`).toEqual([]);
         });
       }
     }

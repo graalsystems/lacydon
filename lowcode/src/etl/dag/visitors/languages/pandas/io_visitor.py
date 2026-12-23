@@ -48,9 +48,9 @@ logger = logging.getLogger(__name__)
 
 
 def database_url_py(reader) -> str:
-    """L'URL SQLAlchemy en EXPRESSION Python, par `URL.create` : le mot de passe (lu dans
-    l'environnement, dette 34) n'est dans aucune chaîne d'URL — ni requête ni journal (revue du
-    2026-10-02, point 6). Oracle : `db` est le nom de service (`query={'service_name': …}`)."""
+    """The SQLAlchemy URL as a Python EXPRESSION, via `URL.create`: the password (read from the
+    environment, debt 34) is in no URL string, neither in a query nor in a log (2026-10-02
+    review, item 6). Oracle: `db` is the service name (`query={'service_name': …}`)."""
     dialect = sql_dialects.dialect(reader.url)
     if dialect.scheme == "oracle":
         database = f"database=None, query={{'service_name': {py_str(reader.db)}}}"
@@ -65,16 +65,16 @@ def database_url_py(reader) -> str:
 
 
 def create_engine_py(reader) -> str:
-    """`sa.create_engine(...)` ; `ssl_mode` → `connect_args` FIXES (module d'exécution)."""
+    """`sa.create_engine(...)`; `ssl_mode` → FIXED `connect_args` (runtime module)."""
     mode = sql_dialects.ssl_value(reader)
     if mode is None:
         return "engine = sa.create_engine(database_url)"
     scheme = sql_dialects.dialect(reader.url).scheme
     if scheme == "sqlserver" and mode != "disable":
         raise UnsafeValueError(
-            "connecteur SQL sqlserver : ssl_mode « require »/« verify » non disponible en "
-            "Pandas dans cette version (python-tds exige pyOpenSSL, absent de l'image) ; "
-            "PySpark le porte"
+            "sqlserver SQL connector: ssl_mode 'require'/'verify' not available in "
+            "Pandas in this version (python-tds requires pyOpenSSL, absent from the image); "
+            "PySpark supports it"
         )
     return (
         "engine = sa.create_engine(database_url, "
@@ -88,8 +88,8 @@ class IOVisitor(AbstractVisitor):
     def __init__(self, task, frame: str = "df"):
         """Initialize IOVisitor.
 
-        `frame` : préfixe des variables de trame. PySpark réutilise ce visiteur pour lire et
-        écrire PAR PANDAS sur le driver (SFTP, sas7bdat) avec `frame="pdf"`.
+        `frame`: prefix of the frame variables. PySpark reuses this visitor to read and
+        write THROUGH PANDAS on the driver (SFTP, sas7bdat) with `frame="pdf"`.
         """
         self.buffer = Buffer()
         self.task = task
@@ -102,7 +102,7 @@ class IOVisitor(AbstractVisitor):
         self.buffer.modules.append(RUNTIME_IMPORT)
 
     def conform(self, extra=()):
-        """Avec une `structure` : colonnes et types annoncés (conversion tolérante)."""
+        """With a `structure`: declared columns and types (tolerant conversion)."""
         structure = self.task.params.structure
         if not structure:
             return
@@ -127,7 +127,7 @@ class IOVisitor(AbstractVisitor):
             Task for writing parquet files.
         """
         if self.remote():
-            # SFTP (système de fichiers épinglé) et HDFS (WebHDFS) : par fsspec.
+            # SFTP (pinned file system) and HDFS (WebHDFS): through fsspec.
             self.buffer.logic.append(
                 f"{self.frame_of(self.task.dependency[0])}.to_parquet("
                 f"{py_str(self.task.params.get_file_path(protocol='abfs'))}, index=False, "
@@ -175,9 +175,9 @@ class IOVisitor(AbstractVisitor):
         self.buffer.modules.append("import pandas as pd")
         self.buffer.modules.append("import pyarrow as pa")
         self.buffer.modules.append("import pyarrow.parquet as pq")
-        # pyarrow seul : le code ecrit par pyarrow.parquet et n'importe jamais fastparquet. Le
-        # reclamer faisait partir pip sur le reseau a chaque run (graal-run n'en a pas : ~400 s
-        # perdus, mesure sur dev le 2026-10-01).
+        # pyarrow only: the code writes through pyarrow.parquet and never imports fastparquet.
+        # Requiring it sent pip out to the network on every run (graal-run has none: ~400 s
+        # lost, measured on dev on 2026-10-01).
         self.buffer.requirements.append("pyarrow")
 
     @dispatch(CsvWriter)  # type: ignore[no-redef]
@@ -247,7 +247,7 @@ class IOVisitor(AbstractVisitor):
             names = [col_dict["name"] for col_dict in structure]
             dtypes = {
                 col_dict["name"]: dag_type(
-                    PandasTypes, col_dict["type"], "un schéma de fichier CSV"
+                    PandasTypes, col_dict["type"], "a CSV file schema"
                 ).name
                 for col_dict in structure
             }
@@ -295,8 +295,8 @@ class IOVisitor(AbstractVisitor):
 
     @dispatch(SQLDataReader)
     def visit(self, reader: SQLDataReader):
-        """Lecture SQL : `read_sql_table` (plus d'`index_col="id"` : une table sans colonne
-        `id` cassait), schéma et table validés (identifiants SQL)."""
+        """SQL read: `read_sql_table` (no more `index_col="id"`: a table without an `id`
+        column broke), schema and table validated (SQL identifiers)."""
         self.sql_engine(reader)
         self.buffer.logic.append(
             f"with engine.begin() as conn:\n"
@@ -307,7 +307,7 @@ class IOVisitor(AbstractVisitor):
 
     @dispatch(SQLDataWriter)
     def visit(self, reader: SQLDataWriter):
-        """Écriture SQL : `to_sql`, `overwrite` (remplace la table) ou `append`, sans index."""
+        """SQL write: `to_sql`, `overwrite` (replaces the table) or `append`, without index."""
         self.sql_engine(reader)
         if_exists = "append" if reader.mode.value == "append" else "replace"
         frame = self.frame_of(self.task.dependency[0])
@@ -410,10 +410,10 @@ class IOVisitor(AbstractVisitor):
         self.buffer.requirements.append("psycopg2-binary")
         self.conform(extra=CDC_COLUMNS)
 
-    # ── Magasins gérés non SQL (ADR 0120, 2026-11-14) : REST par le module d'exécution ──
+    # ── Non-SQL managed data stores (ADR 0120, 2026-11-14): REST via the runtime module ──
 
     def datastore_read(self):
-        """`df = gr.<moteur>_read(gr.connection(...), ...)` puis la `structure` si donnée."""
+        """`df = gr.<engine>_read(gr.connection(...), ...)` then the `structure` if given."""
         self.runtime()
         self.buffer.logic.append(
             f"{self.frame_of(self.task.id)} = {self.task.params.read_py()}"

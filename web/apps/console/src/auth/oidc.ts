@@ -2,15 +2,15 @@
 import { UserManager, WebStorageStateStore, type UserManagerSettings } from 'oidc-client-ts';
 import { runtimeEnv } from '@/lib/env';
 
-/** Routes dédiées du flow : elles doivent exister dans le routeur ET dans les redirectUris du client. */
+/** Dedicated routes of the flow: they must exist in the router AND in the client's redirectUris. */
 export const CALLBACK_PATH = '/callback';
 export const SILENT_CALLBACK_PATH = '/silent-callback';
 export const LOGIN_PATH = '/login';
 
 /**
- * Un `UserManager` par realm (un realm Keycloak par tenant, cf. dev/keycloak/README.md §1).
- * Le realm n'est connu qu'après le lookup public tenant → realm, donc les managers sont créés à
- * la demande et mémorisés : deux onglets sur deux tenants gardent deux sessions distinctes.
+ * One `UserManager` per realm (one Keycloak realm per tenant, see dev/keycloak/README.md §1).
+ * The realm is only known after the public tenant → realm lookup, so managers are created on
+ * demand and memoized: two tabs on two tenants keep two distinct sessions.
  */
 const managers = new Map<string, UserManager>();
 
@@ -23,21 +23,21 @@ export function oidcSettings(realm: string): UserManagerSettings {
   return {
     authority: `${env.oidcBaseUrl.replace(/\/+$/, '')}/realms/${realm}`,
     client_id: env.oidcClientId,
-    // `graal-ui` est PUBLIC : pas de client_secret. PKCE S256 est imposé côté realm
-    // (`pkce.code.challenge.method: S256`) et oidc-client-ts n'émet que du S256 en code flow.
+    // `graal-ui` is PUBLIC: no client_secret. PKCE S256 is enforced on the realm side
+    // (`pkce.code.challenge.method: S256`) and oidc-client-ts only emits S256 in code flow.
     redirect_uri: `${origin()}${CALLBACK_PATH}`,
-    // Piège déjà rencontré sur une autre application : sans silent_redirect_uri distinct, l'iframe de renouvellement
-    // silencieux réutilise /callback, court-circuite le signinRedirectCallback interactif et
-    // consomme deux fois le même code PKCE (« Code already used » côté Keycloak, double login).
+    // Pitfall already met on another application: without a distinct silent_redirect_uri, the silent
+    // renewal iframe reuses /callback, short-circuits the interactive signinRedirectCallback and
+    // consumes the same PKCE code twice ("Code already used" on the Keycloak side, double login).
     silent_redirect_uri: `${origin()}${SILENT_CALLBACK_PATH}`,
     post_logout_redirect_uri: `${origin()}${LOGIN_PATH}`,
     response_type: 'code',
     scope: 'openid profile email',
     automaticSilentRenew: true,
-    // Jetons en sessionStorage : ils meurent avec l'onglet, et ne sont pas partagés entre onglets.
+    // Tokens in sessionStorage: they die with the tab, and are not shared between tabs.
     userStore: new WebStorageStateStore({ store: window.sessionStorage }),
     stateStore: new WebStorageStateStore({ store: window.sessionStorage }),
-    // Pas d'iframe de check-session : Keycloak 26 ne la sert plus par défaut et elle bruite la console.
+    // No check-session iframe: Keycloak 26 no longer serves it by default and it adds noise to the console.
     monitorSession: false,
     loadUserInfo: false,
   };
@@ -55,7 +55,7 @@ export function knownRealms(): string[] {
   return [...managers.keys()];
 }
 
-/** Tests uniquement. */
+/** Tests only. */
 export function resetUserManagers(): void {
   for (const manager of managers.values()) manager.stopSilentRenew();
   managers.clear();

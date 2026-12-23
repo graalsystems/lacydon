@@ -33,9 +33,9 @@ public interface TransactionManagerInputPort {
     Mono<Void> updateTransactionStatusByRemoteTransactionId(Tenant tenant, String remoteTransactionId, String status);
 
     /**
-     * {@code PATCH /transactions/{id}} (L01, 2026-10-10) : l'administrateur de la plateforme constate un
-     * paiement reçu hors de graal-api (virement, prélèvement présenté), ou son échec. {@code status} :
-     * {@code succeeded} ou {@code failed} ; une transaction déjà soldée, ou portée par Stripe, est refusée.
+     * {@code PATCH /transactions/{id}} (L01, 2026-10-10): the platform administrator records a
+     * payment received outside graal-api (bank transfer, presented direct debit), or its failure. {@code status}:
+     * {@code succeeded} or {@code failed}; a transaction already settled, or carried by Stripe, is refused.
      */
     Mono<Transaction> settleTransaction(Tenant tenant, String transactionId, String status);
 }

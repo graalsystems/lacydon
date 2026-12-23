@@ -23,9 +23,9 @@ public interface CodeManagerInputPort {
     Mono<Boolean> verifyCode(Tenant tenant, String source, String destination, Flux<Blob> data);
 
     /**
-     * Le code d'un run low-code, traduit depuis la définition STOCKÉE dans son job : l'appelant
-     * (l'init-container {@code low-code}) n'envoie que la référence du run, jamais la définition.
-     * Seule l'identité du job peut l'obtenir.
+     * The code of a low-code run, translated from the definition STORED in its job: the caller
+     * (the {@code low-code} init container) only sends the reference of the run, never the definition.
+     * Only the job identity can obtain it.
      */
     Mono<Blob> downloadCodeForRun(Tenant tenant, String source, String destination, String jobId, String runId);
 }

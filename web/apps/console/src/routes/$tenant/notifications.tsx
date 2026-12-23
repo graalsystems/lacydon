@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { NotificationsPage } from '@/features/admin/activity/notifications-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Entrée « Activité » de la navigation : la page complète des notifications (porting README #89). */
+/** "Activity" navigation entry: the full notifications page (porting README #89). */
 export const Route = createFileRoute('/$tenant/notifications')({ component: NotificationsRoute });
 
 function NotificationsRoute() {

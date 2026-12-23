@@ -14,32 +14,35 @@ import lombok.Data;
 import java.util.List;
 
 /**
- * Le type {@code iceberg-migration} (ADR 0105, lot H4) : des tables Hive du métastore du client (connexion
- * {@code hive-metastore}, H2) converties en tables Iceberg du catalogue {@code graal} du locataire, par un script Spark
- * de la plateforme (image {@code spark}).
+ * The {@code iceberg-migration} type (ADR 0105, lot H4): Hive tables of the customer's metastore
+ * ({@code hive-metastore} connection, H2) converted into Iceberg tables of the tenant's {@code graal}
+ * catalog, by a
+ * platform Spark script ({@code spark} image).
  *
  * <ul>
- *   <li>{@code copy} (défaut) : les données sont RÉÉCRITES dans l'entrepôt de graal, partitions gardées — ce qui sort
- *       vraiment d'Hadoop ;</li>
- *   <li>{@code snapshot}, {@code add_files} : table Iceberg qui RÉFÉRENCE les fichiers en place (HDFS du client) ;</li>
- *   <li>{@code migrate} : remplace la table Hive par une table Iceberg DANS le métastore du client — une écriture chez
- *       lui, refusée sans {@code allow_migrate}.</li>
+ *   <li>{@code copy} (default): the data is REWRITTEN into graal's warehouse, partitions kept — what truly
+ *       gets out of Hadoop;</li>
+ *   <li>{@code snapshot}, {@code add_files}: Iceberg table that REFERENCES the files in place (customer
+ *   HDFS);</li>
+ *   <li>{@code migrate}: replaces the Hive table with an Iceberg table IN the customer's metastore — a write
+ *   on their
+ *       side, refused without {@code allow_migrate}.</li>
  * </ul>
  */
 @Data
 public class IcebergMigrationOptions extends Options {
     private String metastoreConnectionId;
-    /** La connexion {@code hdfs} où vivent les fichiers des tables (egress, ticket Kerberos) ; facultative. */
+    /** The {@code hdfs} connection where the table files live (egress, Kerberos ticket); optional. */
     private String hdfsConnectionId;
     /** Les tables, {@code base.table}. */
     private List<String> tables;
     /** {@code copy}, {@code snapshot}, {@code add_files} ou {@code migrate}. */
     private String action;
     /**
-     * RETIRÉ le 2026-11-05 : le namespace cible est toujours celui du locataire ({@code t_<locataire>}), le seul que
-     * la façade Iceberg lui ouvre. Gardé pour REFUSER une valeur (400) au lieu de l'ignorer en silence ; jamais rendu.
+     * REMOVED on 2026-11-05: the target namespace is always that of the tenant ({@code t_<tenant>}), the only one
+     * the Iceberg facade opens to it. Kept to REFUSE a value (400) instead of silently ignoring it; never returned.
      */
     private String targetNamespace;
-    /** Exigé à {@code true} pour {@code migrate}. */
+    /** Required to be {@code true} for {@code migrate}. */
     private Boolean allowMigrate;
 }

@@ -16,8 +16,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Lit un flux Kafka ou Pulsar SANS rien changer : pas de groupe de consommateurs, pas d'abonnement durable, aucun
- * decalage valide. Delais bornes (5 s de connexion, 10 s de lecture).
+ * Reads a Kafka or Pulsar stream WITHOUT changing anything: no consumer group, no durable subscription, no
+ * offset committed. Bounded timeouts (5 s to connect, 10 s to read).
  */
 public interface StreamInspectorAdapter {
 
@@ -25,18 +25,18 @@ public interface StreamInspectorAdapter {
     String PULSAR = "pulsar";
 
     /**
-     * Ou et comment joindre le moteur.
+     * Where and how to reach the engine.
      *
-     * @param engine      {@code kafka} ou {@code pulsar}
-     * @param bootstrap   Kafka : les brokers {@code hote:port} ; Pulsar : vide
-     * @param adminUrl    Pulsar : {@code http://hote:8080} ; Kafka : {@code null}
-     * @param clientProps Kafka : proprietes de securite (SASL, TLS), sans rien d'autre
+     * @param engine      {@code kafka} or {@code pulsar}
+     * @param bootstrap   Kafka: the {@code host:port} brokers; Pulsar: empty
+     * @param adminUrl    Kafka: {@code null}; Pulsar: {@code http://host:8080}
+     * @param clientProps Kafka: security properties (SASL, TLS), with nothing else
      */
     record Endpoint(String engine, List<String> bootstrap, String adminUrl, Map<String, String> clientProps) {
     }
 
     boolean supports(String engine);
 
-    /** {@code topic} {@code null} : les sujets ; sinon ses partitions et ses {@code limit} derniers messages. */
+    /** {@code topic} {@code null}: the topics; otherwise its partitions and its {@code limit} last messages. */
     Mono<StreamInspection> inspect(Endpoint endpoint, String topic, int limit);
 }

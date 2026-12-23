@@ -101,7 +101,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(OrderTask)  # type: ignore[no-redef]
     def visit(self, task: OrderTask):
-        # `direction` est validée (asc ou desc) par OrderParams.
+        # `direction` is validated (asc or desc) by OrderParams.
         source = var("df", task.dependency[0])
         columns = [
             f"{source}.col({java_str(columns['name'])}).{columns['direction']}()"
@@ -206,7 +206,7 @@ class Visitor(AbstractVisitor):
             "import org.apache.spark.sql.Dataset;"
         )
 
-    # ── Préparation de données (2026-09-28) ───────────────────────────────────
+    # ── Data preparation (2026-09-28) ─────────────────────────────────────────
 
     SPARK_TYPES = {
         "int32": "int",
@@ -295,7 +295,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(FillNullTask)  # type: ignore[no-redef]
     def visit(self, task: FillNullTask):
-        # `Map<String, Object>` explicite : `na().fill(Map)` ne prend que ce type.
+        # Explicit `Map<String, Object>`: `na().fill(Map)` only takes this type.
         src, out = self.names(task)
         entries = ", ".join(
             f"java.util.Map.entry({java_str(name)}, {java_literal(value)})"
@@ -328,7 +328,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(UnpivotTask)  # type: ignore[no-redef]
     def visit(self, task: UnpivotTask):
-        # Une sélection par colonne dépivotée, réunies (Spark 3.3 n'a pas `unpivot`).
+        # One select per unpivoted column, unioned (Spark 3.3 has no `unpivot`).
         src, out = self.names(task)
         params = task.params
         ids = [self.col(c) for c in params.id_columns]
@@ -363,7 +363,7 @@ class Visitor(AbstractVisitor):
         else:
             spec = f"Window.orderBy({order})"
         if params.function == "cumulative_sum":
-            # Cadre en LIGNES, comme le cumul Pandas (voir le visiteur PySpark).
+            # Frame in ROWS, like the Pandas running total (see the PySpark visitor).
             expression = (
                 f"functions.sum({java_str(params.column)}).over({spec}"
                 ".rowsBetween(Window.unboundedPreceding(), Window.currentRow()))"
@@ -415,7 +415,7 @@ class Visitor(AbstractVisitor):
             f"functions.{function}(functions.to_date({self.col(task.params.column)})));"
         )
 
-    # ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────
+    # ── Lot "functions" (2026-10-27) ────────────────────────────────────────
 
     @dispatch(DeduplicateTask)  # type: ignore[no-redef]
     def visit(self, task: DeduplicateTask):
@@ -460,7 +460,7 @@ class Visitor(AbstractVisitor):
         params = task.params
         spec = date_spec(params.format)
         column = self.col(params.column)
-        # Voir PySpark : une date impossible lèverait sous la politique EXCEPTION.
+        # See PySpark: an impossible date would raise under the EXCEPTION policy.
         self.buffer.logic.append(
             'spark.conf().set("spark.sql.legacy.timeParserPolicy", "CORRECTED");'
         )

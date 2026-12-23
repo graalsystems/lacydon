@@ -25,17 +25,17 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * « Administrateur » = {@code RbacService.isPlatformAdministrator()}, jamais « un jeton dont {@code iss} finit
- * par {@code realms/admin} » (2026-10-03). Ce realm émet aussi les jetons des Applications et des identités de
- * job du locataire {@code graal-admin}, sans le rôle {@code platform-admin} : seize contrôles les traitaient en
- * administrateurs — facturation, messages, tickets, identités, devices, applications, et surtout
- * l'affectation de rôles (RoleManager : n'importe quel rôle, n'importe où). Seule la chaîne de sécurité lit
- * l'émetteur : le décodeur, le résolveur de realm, le RBAC lui-même, et les jetons internes qu'elle fabrique.
- * Lit la source (hors commentaires).
+ * "Administrator" = {@code RbacService.isPlatformAdministrator()}, never "a token whose {@code iss} ends
+ * with {@code realms/admin}" (2026-10-03). That realm also issues the tokens of the Applications and job
+ * identities of the {@code graal-admin} tenant, without the {@code platform-admin} role: sixteen checks treated
+ * them as administrators — billing, messages, tickets, identities, devices, applications, and above all
+ * role assignment (RoleManager: any role, anywhere). Only the security chain reads
+ * the issuer: the decoder, the realm resolver, RBAC itself, and the internal tokens it builds.
+ * Reads the source (excluding comments).
  */
 class PlatformAdministratorOnlyTest {
 
-    /** Les fichiers dont c'est le rôle de lire ou de fabriquer l'émetteur. */
+    /** The files whose role is to read or build the issuer. */
     static final Set<String> SECURITY_CHAIN = Set.of(
             "SharedConstants.java",
             "SystemAuthentications.java",
@@ -48,7 +48,7 @@ class PlatformAdministratorOnlyTest {
             "ADMIN_REALM_FULL|\"/realms/\"\\s*\\+\\s*SharedConstants\\.ADMIN_REALM|getIssuer\\(\\)[^;]*endsWith|ISS\\)[^;]*endsWith");
 
     @Test
-    @DisplayName("hors de la chaîne de sécurité, aucun contrôle d'administrateur par l'émetteur du jeton")
+    @DisplayName("outside the security chain, no administrator check by the token issuer")
     void noAdminByIssuer() throws IOException {
         List<String> found = new ArrayList<>();
         int read = 0;
@@ -70,18 +70,18 @@ class PlatformAdministratorOnlyTest {
                 }
             }
         }
-        assertThat(read).as("sources lues").isGreaterThan(500);
-        assertThat(found).as("contrôles d'administrateur par l'émetteur : utiliser RbacService.isPlatformAdministrator()").isEmpty();
+        assertThat(read).as("sources read").isGreaterThan(500);
+        assertThat(found).as("administrator checks by issuer: use RbacService.isPlatformAdministrator()").isEmpty();
     }
 
     /**
-     * Revue sécurité du 2026-11-25 : {@code POST /api/v1/actions} ({@code clean-tenant}, {@code prepare-tenant},
-     * {@code reindex}…, sur le locataire NOMMÉ dans le corps) était ouvert à tout jeton authentifié. Le gestionnaire
-     * HTTP le réserve à {@code isPlatformAdministrator()}, décidé AVANT de lire le corps : le refus ne doit pas tomber
-     * dans le repli « toute erreur devient 400 » du handler. Preuve de comportement : {@code AdminHandlerTest}.
+     * Security review of 2026-11-25: {@code POST /api/v1/actions} ({@code clean-tenant}, {@code prepare-tenant},
+     * {@code reindex}…, on the tenant NAMED in the body) was open to any authenticated token. The HTTP
+     * handler reserves it to {@code isPlatformAdministrator()}, decided BEFORE reading the body: the refusal must
+     * not fall into the handler's "any error becomes 400" fallback. Behavioral proof: {@code AdminHandlerTest}.
      */
     @Test
-    @DisplayName("/actions : réservé à isPlatformAdministrator(), décidé avant le corps")
+    @DisplayName("/actions: reserved to isPlatformAdministrator(), decided before the body")
     void actionsArePlatformAdministratorOnly() throws IOException {
         Path handler = Path.of("src/main/java/graal/systems/system/api/admin/ActionHandler.java");
         String code = String.join("\n", Files.readAllLines(handler, StandardCharsets.UTF_8).stream()
@@ -89,27 +89,27 @@ class PlatformAdministratorOnlyTest {
                 .filter(line -> !line.startsWith("//") && !line.startsWith("*") && !line.startsWith("/*"))
                 .toList());
         int guard = code.indexOf("this.rbacService.isPlatformAdministrator()");
-        assertThat(guard).as("isPlatformAdministrator() dans " + handler).isPositive();
-        assertThat(guard).as("le contrôle précède la lecture du corps").isLessThan(code.indexOf("bodyToMono(Action.class)"));
-        assertThat(code).as("refus nommé (403)").contains("SharedErrorCodes.UNAUTHORIZED");
+        assertThat(guard).as("isPlatformAdministrator() in " + handler).isPositive();
+        assertThat(guard).as("the check comes before reading the body").isLessThan(code.indexOf("bodyToMono(Action.class)"));
+        assertThat(code).as("explicit refusal (403)").contains("SharedErrorCodes.UNAUTHORIZED");
     }
 
     /**
-     * Revue du 2026-11-07 : l'essai sans fin ni plafond (créer, changer, retirer le favori) est un geste d'un
-     * administrateur HUMAIN. {@code isPlatformAdministrator()} est vrai pour l'appel interne des ponts
-     * ({@code InternalCall}) : il ne doit plus apparaître dans le gestionnaire des moyens de paiement.
+     * Review of 2026-11-07: the trial with no end and no cap (create, change, remove the favorite) is the act of a
+     * HUMAN administrator. {@code isPlatformAdministrator()} is true for the bridges' internal call
+     * ({@code InternalCall}): it must no longer appear in the payment method manager.
      */
     @Test
-    @DisplayName("moyens de paiement : l'essai ne se décide que par isHumanPlatformAdministrator(), jamais par isPlatformAdministrator()")
+    @DisplayName("payment methods: the trial is decided only by isHumanPlatformAdministrator(), never by isPlatformAdministrator()")
     void trialGesturesRequireAHumanPlatformAdministrator() throws IOException {
         Path manager = Path.of("src/main/java/graal/systems/billing/domain/PaymentMethodManager.java");
         List<String> code = Files.readAllLines(manager, StandardCharsets.UTF_8).stream()
                 .map(String::strip)
                 .filter(line -> !line.startsWith("//") && !line.startsWith("*") && !line.startsWith("/*"))
                 .toList();
-        assertThat(code).as("isPlatformAdministrator() dans " + manager)
+        assertThat(code).as("isPlatformAdministrator() in " + manager)
                 .noneMatch(line -> line.contains("isPlatformAdministrator("));
         assertThat(code.stream().filter(line -> line.contains("isHumanPlatformAdministrator(")).count())
-                .as("création, modification, retrait du favori d'un essai").isGreaterThanOrEqualTo(3);
+                .as("creation, modification, favorite removal of a trial").isGreaterThanOrEqualTo(3);
     }
 }

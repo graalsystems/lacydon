@@ -63,10 +63,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Le gestionnaire des magasins gérés (ADR 0120, lots 2 et 3) : le droit AVANT la validation, la politique (bornes,
- * moteur coupé ou sans implémentation en 501, Neo4j Enterprise sans licence en 501), l'ordre de création (refus du
- * lieu avant le coffre ; secrets, ligne, déploiement ; rien ne reste si le cluster refuse), l'échelle (montée sous
- * quota, descente en 501 {@code datastore.scale-down}).
+ * The manager of managed data stores (ADR 0120, lots 2 and 3): the permission BEFORE validation, the policy
+ * (bounds, engine turned off or without an implementation as 501, Neo4j Enterprise without a license as 501), the
+ * creation order (refusal of the location before the vault; secrets, row, deployment; nothing stays if the
+ * cluster refuses), scaling (scale-up under quota, scale-down as 501 {@code datastore.scale-down}).
  */
 class DataStoreManagerTest {
 
@@ -139,9 +139,9 @@ class DataStoreManagerTest {
 
     static DataStore qdrant(Integer replicas, Integer copies) {
         DataStore d = new DataStore();
-        d.setName("vecteurs");
+        d.setName("vectors");
         d.setEngine("qdrant");
-        d.setProjectId("projet-1");
+        d.setProjectId("project-1");
         d.setInfrastructureId("infra-1");
         d.setInstanceType("small");
         d.setStorageClass("ceph-rbd");
@@ -176,7 +176,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("création : lieu et quotas d'abord, puis coffre (lecture SCELLÉE, écriture TENUE), ligne, déploiement, quota ; propriétaire")
+    @DisplayName("creation: location and quotas first, then vault (SEALED read, HELD write), row, deployment, quota; owner")
     void creationOrder() {
         StepVerifier.create(asUser(this.manager.createDataStore(this.tenant, qdrant(3, 2))))
                 .assertNext(d -> {
@@ -187,7 +187,7 @@ class DataStoreManagerTest {
                     assertThat(d.getReplication().getReplicas()).isEqualTo(3);
                     assertThat(d.getReplication().getCopies()).isEqualTo(2);
                     assertThat(((QdrantDataStoreOptions) d.getOptions()).getReplicationFactor()).isEqualTo(2);
-                    assertThat(d.getLabels()).containsEntry("graal.systems/project", "projet-1");
+                    assertThat(d.getLabels()).containsEntry("graal.systems/project", "project-1");
                     assertThat(d.getStatus()).isEqualTo(DataStore.STARTING);
                 })
                 .verifyComplete();
@@ -205,7 +205,8 @@ class DataStoreManagerTest {
 
         Secret read = sealed.getAllValues().get(0);
         Secret write = sealed.getAllValues().get(1);
-        // Revue du 2026-11-14 : la lecture est TENUE elle aussi, sans le label du projet (rien ne la remet par lui).
+        // Review of 2026-11-14: the read secret is HELD too, without the project's label (nothing puts it back through
+        // it).
         assertThat(HeldSecrets.isHeld(read)).isTrue();
         assertThat(read.getLabels()).containsOnlyKeys(HeldSecrets.DATASTORE_READ_LABEL);
         assertThat(write.getLabels()).containsOnlyKeys(HeldSecrets.DATASTORE_WRITE_LABEL);
@@ -214,7 +215,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("sans réplication : le défaut de la politique (1 pair, 1 copie)")
+    @DisplayName("without replication: the policy default (1 peer, 1 copy)")
     void defaultsOfThePolicy() {
         StepVerifier.create(asUser(this.manager.createDataStore(this.tenant, qdrant(null, null))))
                 .assertNext(d -> assertThat(d.getReplication()).isEqualTo(new DataStoreReplication(1, 1)))
@@ -222,20 +223,20 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("le DROIT avant toute validation : sans /datastore/create, un corps sans moteur rend 403, rien n'est lu ni écrit")
+    @DisplayName("the PERMISSION before any validation: without /datastore/create, a body without an engine returns 403, nothing is read or written")
     @SuppressWarnings("unchecked")
     void theRightComesFirst() {
         Mockito.when(this.rbac.doIfAnyPermissions(any(Tenant.class), Mockito.anyList(), any(Mono.class)))
                 .thenReturn(Mono.error(StandardErrorCodes.UNAUTHORIZED.wrapAsException()));
         DataStore body = new DataStore();
-        body.setName("balayage");
+        body.setName("sweep");
         refused(this.manager.createDataStore(this.tenant, body), "UNAUTHORIZED", "");
         Mockito.verifyNoInteractions(this.policies);
         nothingWritten();
     }
 
     @Test
-    @DisplayName("validation : moteur absent ou inconnu, réplicas hors bornes, copies > réplicas, au-delà de max_copies — 400 qui nomme le champ")
+    @DisplayName("validation: engine missing or unknown, replicas out of bounds, copies > replicas, above max_copies — 400 that names the field")
     void validationNamesTheField() {
         DataStore noEngine = qdrant(1, 1);
         noEngine.setEngine(null);
@@ -254,7 +255,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("501 : moteur sans implémentation (datastore.neo4j), Neo4j Enterprise sans licence attestée, moteur coupé par la politique")
+    @DisplayName("501: engine without an implementation (datastore.neo4j), Neo4j Enterprise without an attested license, engine disabled by policy")
     void disabledEnginesAre501() {
         DataStore neo4j = qdrant(1, 1);
         neo4j.setEngine("neo4j");
@@ -277,7 +278,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("Milvus et Neo4j Community ne répliquent pas : copies > 1 refusé AVANT le 501 du moteur")
+    @DisplayName("Milvus and Neo4j Community do not replicate: copies > 1 refused BEFORE the engine's 501")
     void engineWithoutReplicationRefusesCopies() {
         this.qdrantPolicy.setMaxReplicas(5);
         DataStore milvus = qdrant(1, 2);
@@ -286,7 +287,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("refus du lieu (INFRASTRUCTURE_WORKLOAD_UNSUPPORTED) : ni secret, ni ligne, ni objet")
+    @DisplayName("location refusal (INFRASTRUCTURE_WORKLOAD_UNSUPPORTED): no secret, no row, no object")
     void placeRefusal() {
         Mockito.when(this.scheduler.prepare(any(), any())).thenReturn(Mono.error(
                 StandardErrorCodes.INFRASTRUCTURE_WORKLOAD_UNSUPPORTED.wrapAsException("infra-1", "managed data store", "not trusted")));
@@ -296,7 +297,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("quotas : datastores.max atteint, ou runs.cpu.max dépassé — 400 avant le coffre")
+    @DisplayName("quotas: datastores.max reached, or runs.cpu.max exceeded — 400 before the vault")
     void quotas() {
         Mockito.when(this.quota.canUpdateQuota(any(), eq("datastores.max"), anyInt())).thenReturn(Mono.just(Tuples.of(false, 10, 10, 1)));
         refused(this.manager.createDataStore(this.tenant, qdrant(1, 1)), "QUOTA_EXCEEDED", "dataStores");
@@ -307,7 +308,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("le cluster refuse : la ligne et les deux secrets sont retirés")
+    @DisplayName("the cluster refuses: the row and both secrets are removed")
     void clusterRefusalLeavesNothing() {
         Mockito.doReturn(Mono.error(new IllegalStateException("apiserver"))).when(this.scheduler).create(any(), any(), any());
         StepVerifier.create(asUser(this.manager.createDataStore(this.tenant, qdrant(1, 1)))).verifyError(IllegalStateException.class);
@@ -322,7 +323,7 @@ class DataStoreManagerTest {
         DataStore d = qdrant(replicas, 1);
         d.setId("ds-1");
         d.setStopped(stopped);
-        d.setLabels(Map.of("graal.systems/project", "projet-1"));
+        d.setLabels(Map.of("graal.systems/project", "project-1"));
         d.setOptions(new QdrantDataStoreOptions());
         return d;
     }
@@ -334,7 +335,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("PATCH replicas 1 → 3 d'un magasin en marche : l'écart (2) passe le quota, puis le StatefulSet monte")
+    @DisplayName("PATCH replicas 1 → 3 of a running store: the difference (2) passes the quota, then the StatefulSet scales up")
     void scaleUp() {
         DataStore current = existing(1, false);
         StepVerifier.create(this.manager.updateDataStore(this.tenant, current, patched(current, n -> n.setReplication(new DataStoreReplication(3, 2)))))
@@ -347,7 +348,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("PATCH replicas 3 → 2 : 501 datastore.scale-down tant que le drapeau d'exécution est faux ; rien n'est touché")
+    @DisplayName("PATCH replicas 3 → 2: 501 datastore.scale-down while the runtime flag is false; nothing is touched")
     void scaleDownIs501() {
         DataStore current = existing(3, false);
         StepVerifier.create(this.manager.updateDataStore(this.tenant, current, patched(current, n -> n.setReplication(new DataStoreReplication(2, 1)))))
@@ -356,7 +357,7 @@ class DataStoreManagerTest {
         Mockito.verify(this.repository, Mockito.never()).updateDataStore(any(), any());
     }
 
-    /** Un moteur simulé qui sait retirer un membre (le drainage réel est éprouvé par DataStoreScaleDownTest). */
+    /** A simulated engine that can remove a member (the real drain is exercised by DataStoreScaleDownTest). */
     private graal.systems.system.adapter.DataStoreEngine drainingQdrant(Mono<Void> drain) {
         graal.systems.system.adapter.DataStoreEngine engine = Mockito.mock(graal.systems.system.adapter.DataStoreEngine.class);
         Mockito.when(engine.id()).thenReturn("qdrant");
@@ -384,14 +385,14 @@ class DataStoreManagerTest {
         m.setScaleDownEnabled(true);
         m.setScaleDownTimeout(java.time.Duration.ofSeconds(5));
         Secret key = new Secret();
-        key.setData(Base64.getEncoder().encodeToString("cleEcritureFactice".getBytes()));
+        key.setData(Base64.getEncoder().encodeToString("keyWriteDummy".getBytes()));
         Mockito.when(this.secrets.internalOpenHeldSecret(any(), eq("held-1"))).thenReturn(Mono.just(key));
         Mockito.when(this.scheduler.retire(any(), any(), anyInt(), any())).thenReturn(Mono.empty());
         return m;
     }
 
     @Test
-    @DisplayName("lot 9, drapeau vrai : 3 → 2 = drainage du membre 2 (clé d'écriture tenue), StatefulSet à 2, départ du pod et volume retiré, membre oublié")
+    @DisplayName("lot 9, flag true: 3 → 2 = drain of member 2 (write key held), StatefulSet to 2, pod gone and volume removed, member forgotten")
     void scaleDownOneStep() {
         graal.systems.system.adapter.DataStoreEngine engine = drainingQdrant(Mono.empty());
         DataStoreManager m = drainingManager(engine);
@@ -400,15 +401,15 @@ class DataStoreManagerTest {
                 .assertNext(d -> assertThat(d.getReplication()).isEqualTo(new DataStoreReplication(2, 1)))
                 .verifyComplete();
         InOrder order = Mockito.inOrder(engine, this.scheduler, this.repository);
-        order.verify(engine).drain(any(), eq("ds-x.ns.svc"), eq("cleEcritureFactice"), anyString(), eq(2), any());
+        order.verify(engine).drain(any(), eq("ds-x.ns.svc"), eq("keyWriteDummy"), anyString(), eq(2), any());
         order.verify(this.scheduler).scale(any(), any(), eq(2));
         order.verify(this.scheduler).retire(any(), any(), eq(2), any());
-        order.verify(engine).forget(any(), eq("ds-x.ns.svc"), eq("cleEcritureFactice"), anyString(), eq(2));
+        order.verify(engine).forget(any(), eq("ds-x.ns.svc"), eq("keyWriteDummy"), anyString(), eq(2));
         order.verify(this.repository).updateDataStore(any(), any());
         Mockito.verify(this.guard, Mockito.never()).admit(any(), any(), anyInt());
     }
 
-    /** Un gestionnaire de transactions simulé qui note, à chaque ouverture, ce que le drainage a déjà fait. */
+    /** A simulated transaction manager that records, at each opening, what the drain has already done. */
     private org.springframework.transaction.ReactiveTransactionManager recordingTransactions(List<String> journal) {
         org.springframework.transaction.ReactiveTransactionManager tm = Mockito.mock(org.springframework.transaction.ReactiveTransactionManager.class);
         Mockito.when(tm.getReactiveTransaction(any())).thenAnswer(i -> {
@@ -427,7 +428,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-11-14 : la descente draine, réduit et retire HORS transaction ; seule l'écriture de la ligne est dans une transaction courte")
+    @DisplayName("2026-11-14 review: the scale-down drains, shrinks and removes OUTSIDE a transaction; only the row write is in a short transaction")
     void scaleDownRunsOutsideTheTransaction() {
         List<String> journal = new java.util.concurrent.CopyOnWriteArrayList<>();
         graal.systems.system.adapter.DataStoreEngine engine = drainingQdrant(Mono.fromRunnable(() -> journal.add("drain")));
@@ -445,7 +446,7 @@ class DataStoreManagerTest {
                 .verifyComplete();
         assertThat(journal).containsExactly("drain", "retire", "forget", "begin", "row", "commit");
 
-        // La montée, elle, garde quota, StatefulSet et ligne dans la même transaction courte (verrou du locataire).
+        // Scale-up, for its part, keeps quota, StatefulSet and row in the same short transaction (tenant lock).
         journal.clear();
         Mockito.when(this.guard.admit(any(), any(), anyInt())).thenAnswer(i -> Mono.fromRunnable(() -> journal.add("admit")));
         DataStore two = deployed(2, false);
@@ -456,7 +457,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("lot 9 : deux pas d'un coup, magasin arrêté, moteur qui ne sait pas retirer — refusés, rien n'est drainé ni touché")
+    @DisplayName("lot 9: two steps at once, stopped store, engine that cannot remove — refused, nothing is drained or touched")
     void scaleDownRefusals() {
         graal.systems.system.adapter.DataStoreEngine engine = drainingQdrant(Mono.empty());
         DataStoreManager m = drainingManager(engine);
@@ -475,7 +476,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("lot 9 : un drainage qui échoue — ni StatefulSet, ni volume, ni ligne ne changent (rejouer le PATCH reprend)")
+    @DisplayName("lot 9: a failing drain — neither StatefulSet, volume nor row changes (replaying the PATCH resumes)")
     void aFailedDrainChangesNothing() {
         graal.systems.system.adapter.DataStoreEngine engine = drainingQdrant(
                 Mono.error(StandardErrorCodes.DATASTORE_INVALID.wrapAsException("qdrant: the peer still holds shards")));
@@ -490,7 +491,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("PATCH d'un champ figé (moteur, infrastructure, type d'instance, stockage) : 400 qui le nomme")
+    @DisplayName("PATCH of a frozen field (engine, infrastructure, instance type, storage): 400 that names it")
     void immutableFields() {
         DataStore current = existing(1, false);
         refused(this.manager.updateDataStore(this.tenant, current, patched(current, n -> n.setInstanceType("large"))), "DATASTORE_INVALID", "instance_type");
@@ -499,7 +500,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("start d'un magasin arrêté : le quota de ressources de TOUTES ses réplicas, puis la reprise ; stop : 0 réplique et sortie de la somme")
+    @DisplayName("start of a stopped store: the resource quota of ALL its replicas, then the resume; stop: 0 replicas and removal from the sum")
     void startAndStop() {
         DataStore stopped = existing(3, true);
         Mockito.when(this.repository.findDataStoreById(any(), eq("ds-1"))).thenReturn(Mono.just(stopped));
@@ -516,7 +517,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("suppression : objets (volumes gardés sans purge), connexion gérée, deux secrets, ligne, quota, affectations")
+    @DisplayName("deletion: objects (volumes kept without purge), managed connection, two secrets, row, quota, assignments")
     void delete() {
         DataStore d = existing(1, false);
         d.setReadSecretId("read-1");
@@ -533,7 +534,7 @@ class DataStoreManagerTest {
         order.verify(this.rbac).forgetResource(any(), eq(CommonActions.DATASTORE), eq("ds-1"));
     }
 
-    /** Un gestionnaire qui connaît aussi les moteurs des lots 6 à 8. */
+    /** A manager that also knows the engines of lots 6 to 8. */
     private DataStoreManager withEngines(graal.systems.system.adapter.DataStoreEngine... more) {
         List<graal.systems.system.adapter.DataStoreEngine> engines = new java.util.ArrayList<>(List.of(new QdrantEngine(IMAGE, true)));
         engines.addAll(List.of(more));
@@ -556,7 +557,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("OpenSearch (lot 6) : TROIS secrets, tous TENUS — lecture, écriture, ADMINISTRATION (label datastore_admin), tous retirés si le cluster refuse")
+    @DisplayName("OpenSearch (lot 6): THREE secrets, all HELD — read, write, ADMINISTRATION (label datastore_admin), all removed if the cluster refuses")
     void openSearchHoldsItsAdministrationAccount() {
         distinctSecretIds();
         DataStoreManager m = withEngines(new graal.systems.system.scheduler.k8s.OpenSearchEngine(
@@ -578,7 +579,7 @@ class DataStoreManagerTest {
         Mockito.verify(this.scheduler).create(any(), any(), credentials.capture());
         assertThat(credentials.getValue().admin()).isEqualTo(new String(Base64.getDecoder().decode(created.getAllValues().get(2).getData())));
 
-        // 2 nœuds : pas de quorum, refusé par la capacité du moteur.
+        // 2 nodes: no quorum, refused by the engine's capacity.
         DataStore two = qdrant(2, 1);
         two.setEngine("opensearch");
         refused(m.createDataStore(this.tenant, two), "DATASTORE_INVALID", "can not be 2");
@@ -593,7 +594,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("Neo4j Community (lot 7, revue du 2026-11-14) : un seul compte, le superutilisateur — UN secret, TENU sous le label d'écriture ; ni secret de lecture ni d'administration")
+    @DisplayName("Neo4j Community (lot 7, 2026-11-14 review): a single account, the superuser — ONE secret, HELD under the write label; no read or administration secret")
     void neo4jCommunityHasOneAccount() {
         distinctSecretIds();
         DataStoreManager m = withEngines(new graal.systems.system.scheduler.k8s.Neo4jEngine(
@@ -616,7 +617,7 @@ class DataStoreManagerTest {
         ArgumentCaptor<graal.systems.system.DataStoreCredentials> credentials = ArgumentCaptor.forClass(graal.systems.system.DataStoreCredentials.class);
         Mockito.verify(this.scheduler).create(any(), any(), credentials.capture());
         assertThat(new String(Base64.getDecoder().decode(created.getValue().getData()))).isEqualTo(credentials.getValue().write());
-        // Community : une réplique au plus, quelle que soit la politique.
+        // Community: one replica at most, whatever the policy.
         this.qdrantPolicy.setMaxReplicas(5);
         DataStore three = qdrant(3, 1);
         three.setEngine("neo4j");
@@ -624,7 +625,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("Neo4j Enterprise (lot 7) : 501 sans licence attestée ; attestée : trois secrets ; copies 2 refusé (primaires 1 ou 3)")
+    @DisplayName("Neo4j Enterprise (lot 7): 501 without an attested license; attested: three secrets; copies 2 refused (1 or 3 primaries)")
     void neo4jEnterpriseNeedsAnAttestedLicence() {
         distinctSecretIds();
         DataStoreManager m = withEngines(new graal.systems.system.scheduler.k8s.Neo4jEngine(
@@ -644,7 +645,7 @@ class DataStoreManagerTest {
         attested.setMaxCopies(3);
         attested.setEditions(new java.util.ArrayList<>(List.of("community", "enterprise")));
         attested.setLicenceReference("BYOL-2026-001");
-        attested.setLicenceAttestedBy("plateforme");
+        attested.setLicenceAttestedBy("platform");
         attested.setLicenceAttestedAt(java.time.Instant.parse("2026-11-14T00:00:00Z"));
         Mockito.when(this.policies.effective(any(), eq("neo4j"))).thenReturn(Mono.just(attested));
         StepVerifier.create(asUser(m.createDataStore(this.tenant, enterprise)))
@@ -659,7 +660,7 @@ class DataStoreManagerTest {
         two.setOptions(twoOptions);
         refused(m.createDataStore(this.tenant, two), "DATASTORE_INVALID", "1 or 3");
 
-        // Attestée mais sans image Enterprise servable : 501 datastore.neo4j-enterprise.
+        // Attested but without a servable Enterprise image: 501 datastore.neo4j-enterprise.
         DataStoreManager noImage = withEngines(new graal.systems.system.scheduler.k8s.Neo4jEngine(
                 "registry.example.com/dockerhub-proxy/library/neo4j:5.26-community", ""));
         DataStore again = qdrant(3, 1);
@@ -671,7 +672,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("Milvus (lot 8) : standalone — 2 réplicas refusé (max 1, politique ET capacité), une réplique : trois secrets (root tenu)")
+    @DisplayName("Milvus (lot 8): standalone — 2 replicas refused (max 1, policy AND capacity), one replica: three secrets (root held)")
     void milvusIsStandalone() {
         distinctSecretIds();
         DataStoreManager m = withEngines(new graal.systems.system.scheduler.k8s.MilvusEngine(
@@ -687,7 +688,7 @@ class DataStoreManagerTest {
                     assertThat(d.getAdminSecretId()).startsWith("held-");
                 })
                 .verifyComplete();
-        // Une politique de locataire qui monterait à 3 ne passe pas la capacité du moteur (standalone).
+        // A tenant policy that would go up to 3 does not pass the engine's capacity (standalone).
         graal.systems.system.DataStoreEnginePolicy wide = DataStoreEngines.defaultPolicy("milvus");
         wide.setMaxReplicas(3);
         Mockito.when(this.policies.effective(any(), eq("milvus"))).thenReturn(Mono.just(wide));
@@ -711,50 +712,50 @@ class DataStoreManagerTest {
                 new graal.systems.system.DataStoreEndpoint("rest", "https", "ds-x.ns.svc", 9200, "https://ds-x.ns.svc:9200"))));
         Mockito.when(this.repository.findDataStoreById(any(), eq("ds-1"))).thenReturn(Mono.just(d));
         Secret read = new Secret();
-        read.setData(Base64.getEncoder().encodeToString("motLectureFactice".getBytes()));
+        read.setData(Base64.getEncoder().encodeToString("motReadDummy".getBytes()));
         Mockito.when(this.secrets.internalOpenHeldSecret(any(), eq("read-1"))).thenReturn(Mono.just(read));
         Secret held = new Secret();
-        held.setData(Base64.getEncoder().encodeToString("motEcritureFactice".getBytes()));
+        held.setData(Base64.getEncoder().encodeToString("dummyWriteWord".getBytes()));
         Mockito.when(this.secrets.internalOpenHeldSecret(any(), eq("held-1"))).thenReturn(Mono.just(held));
         return d;
     }
 
     private void identityMay(String action, boolean granted) {
         Mockito.when(this.rbac.hasPermission(any(Tenant.class), eq(graal.systems.security.rbac.Scope.of(CommonActions.DATASTORE, "ds-1", action)),
-                eq("client"), eq("identite"))).thenReturn(Mono.just(granted));
+                eq("client"), eq("identity"))).thenReturn(Mono.just(granted));
     }
 
     @Test
-    @DisplayName("liaison d'un run (ADR 0120 §4) : lecture sous /datastore/read (compte graal_ro, secret TENU de lecture) ; écriture sous /datastore/edit (graal_rw, secret TENU), sinon 400 JOB_INVALID")
+    @DisplayName("run binding (ADR 0120 §4): read under /datastore/read (account graal_ro, HELD read secret); write under /datastore/edit (graal_rw, HELD secret), otherwise 400 JOB_INVALID")
     void runAccountFollowsTheIdentity() {
         DataStoreManager m = withEngines(new graal.systems.system.scheduler.k8s.OpenSearchEngine(
                 "registry.example.com/dockerhub-proxy/opensearchproject/opensearch:2.19.3"));
         runnable("opensearch", null);
         identityMay(CommonActions.DATASTORE_READ, true);
         identityMay(CommonActions.DATASTORE_EDIT, false);
-        StepVerifier.create(m.internalRunAccount(this.tenant, "ds-1", "identite", false))
+        StepVerifier.create(m.internalRunAccount(this.tenant, "ds-1", "identity", false))
                 .assertNext(a -> {
                     assertThat(a.user()).isEqualTo("graal_ro");
-                    assertThat(a.password()).isEqualTo("motLectureFactice");
+                    assertThat(a.password()).isEqualTo("motReadDummy");
                     assertThat(a.baseUrl()).isEqualTo("https://ds-x.ns.svc:9200");
                     assertThat(a.port()).isEqualTo(9200);
                 })
                 .verifyComplete();
-        refused(m.internalRunAccount(this.tenant, "ds-1", "identite", true), "JOB_INVALID", "/datastore/edit");
+        refused(m.internalRunAccount(this.tenant, "ds-1", "identity", true), "JOB_INVALID", "/datastore/edit");
         identityMay(CommonActions.DATASTORE_EDIT, true);
-        StepVerifier.create(m.internalRunAccount(this.tenant, "ds-1", "identite", true))
+        StepVerifier.create(m.internalRunAccount(this.tenant, "ds-1", "identity", true))
                 .assertNext(a -> {
                     assertThat(a.user()).isEqualTo("graal_rw");
-                    assertThat(a.password()).isEqualTo("motEcritureFactice");
+                    assertThat(a.password()).isEqualTo("dummyWriteWord");
                 })
                 .verifyComplete();
         refused(m.internalRunAccount(this.tenant, "ds-1", "", false), "JOB_INVALID", "identity");
-        Mockito.when(this.repository.findDataStoreById(any(), eq("inconnu"))).thenReturn(Mono.empty());
-        refused(m.internalRunAccount(this.tenant, "inconnu", "identite", false), "JOB_INVALID", "does not exist");
+        Mockito.when(this.repository.findDataStoreById(any(), eq("unknown"))).thenReturn(Mono.empty());
+        refused(m.internalRunAccount(this.tenant, "unknown", "identity", false), "JOB_INVALID", "does not exist");
     }
 
     @Test
-    @DisplayName("ecphoria : la liaison d'un run reçoit la clé de LECTURE sous /datastore/read, celle d'ÉCRITURE sous /datastore/edit ; la clé d'ADMINISTRATION n'est jamais ouverte")
+    @DisplayName("ecphoria: a run binding receives the READ key under /datastore/read, the WRITE key under /datastore/edit; the ADMINISTRATION key is never opened")
     void ecphoriaRunAccountNeverOpensTheAdminKey() {
         DataStoreManager m = withEngines(new EcphoriaEngine(ECPHORIA_IMAGE));
         DataStore d = runnable("ecphoria", null);
@@ -762,48 +763,48 @@ class DataStoreManagerTest {
         d.setEndpoints(new java.util.ArrayList<>(List.of(
                 new graal.systems.system.DataStoreEndpoint("rest", "http", "ds-x.ns.svc", 8432, "http://ds-x.ns.svc:8432"))));
         Secret admin = new Secret();
-        admin.setData(Base64.getEncoder().encodeToString("cleAdminFactice".getBytes()));
+        admin.setData(Base64.getEncoder().encodeToString("keyAdminDummy".getBytes()));
         Mockito.when(this.secrets.internalOpenHeldSecret(any(), eq("admin-1"))).thenReturn(Mono.just(admin));
         identityMay(CommonActions.DATASTORE_READ, true);
         identityMay(CommonActions.DATASTORE_EDIT, false);
-        StepVerifier.create(m.internalRunAccount(this.tenant, "ds-1", "identite", false))
+        StepVerifier.create(m.internalRunAccount(this.tenant, "ds-1", "identity", false))
                 .assertNext(a -> {
                     assertThat(a.engine()).isEqualTo("ecphoria");
                     assertThat(a.baseUrl()).isEqualTo("http://ds-x.ns.svc:8432");
-                    assertThat(a.password()).isEqualTo("motLectureFactice");
+                    assertThat(a.password()).isEqualTo("motReadDummy");
                 })
                 .verifyComplete();
-        refused(m.internalRunAccount(this.tenant, "ds-1", "identite", true), "JOB_INVALID", "/datastore/edit");
+        refused(m.internalRunAccount(this.tenant, "ds-1", "identity", true), "JOB_INVALID", "/datastore/edit");
         identityMay(CommonActions.DATASTORE_EDIT, true);
-        StepVerifier.create(m.internalRunAccount(this.tenant, "ds-1", "identite", true))
-                .assertNext(a -> assertThat(a.password()).isEqualTo("motEcritureFactice"))
+        StepVerifier.create(m.internalRunAccount(this.tenant, "ds-1", "identity", true))
+                .assertNext(a -> assertThat(a.password()).isEqualTo("dummyWriteWord"))
                 .verifyComplete();
         Mockito.verify(this.secrets, Mockito.never()).internalOpenHeldSecret(any(), eq("admin-1"));
     }
 
     @Test
-    @DisplayName("Neo4j Community, un seul compte : une liaison de LECTURE exige aussi /datastore/edit (ADR 0120 §5) ; adresse HTTPS (Query API)")
+    @DisplayName("Neo4j Community, a single account: a READ binding also requires /datastore/edit (ADR 0120 §5); HTTPS address (Query API)")
     void neo4jCommunityReadNeedsEdit() {
         DataStoreManager m = withEngines(new graal.systems.system.scheduler.k8s.Neo4jEngine(
                 "registry.example.com/dockerhub-proxy/library/neo4j:5.26-community", ""));
         runnable("neo4j", "community");
         identityMay(CommonActions.DATASTORE_READ, true);
         identityMay(CommonActions.DATASTORE_EDIT, false);
-        refused(m.internalRunAccount(this.tenant, "ds-1", "identite", false), "JOB_INVALID", "single account");
+        refused(m.internalRunAccount(this.tenant, "ds-1", "identity", false), "JOB_INVALID", "single account");
         identityMay(CommonActions.DATASTORE_EDIT, true);
-        StepVerifier.create(m.internalRunAccount(this.tenant, "ds-1", "identite", false))
+        StepVerifier.create(m.internalRunAccount(this.tenant, "ds-1", "identity", false))
                 .assertNext(a -> {
                     assertThat(a.user()).isEqualTo("neo4j");
                     assertThat(a.baseUrl()).isEqualTo("https://ds-x.ns.svc:7473");
-                    // Le compte unique est le secret TENU d'écriture, jamais un secret de lecture.
-                    assertThat(a.password()).isEqualTo("motEcritureFactice");
+                    // The single account is the HELD write secret, never a read secret.
+                    assertThat(a.password()).isEqualTo("dummyWriteWord");
                 })
                 .verifyComplete();
         Mockito.verify(this.secrets, Mockito.never()).internalOpenHeldSecret(any(), eq("read-1"));
     }
 
     @Test
-    @DisplayName("revue du 2026-11-14 : une identité qui n'a que /secret/read (Tenant Developer) ne reçoit ni le compte de lecture ni le compte unique de Neo4j Community — et aucun secret n'est ouvert")
+    @DisplayName("2026-11-14 review: an identity that only has /secret/read (Tenant Developer) gets neither the read account nor the single account of Neo4j Community — and no secret is opened")
     void secretReadAloneOpensNoDataStoreAccount() {
         DataStoreManager m = withEngines(
                 new graal.systems.system.scheduler.k8s.OpenSearchEngine("registry.example.com/dockerhub-proxy/opensearchproject/opensearch:2.19.3"),
@@ -811,16 +812,16 @@ class DataStoreManagerTest {
         identityMay(CommonActions.DATASTORE_READ, false);
         identityMay(CommonActions.DATASTORE_EDIT, false);
         runnable("opensearch", null);
-        refused(m.internalRunAccount(this.tenant, "ds-1", "identite", false), "JOB_INVALID", "/datastore/read");
+        refused(m.internalRunAccount(this.tenant, "ds-1", "identity", false), "JOB_INVALID", "/datastore/read");
         runnable("neo4j", "community");
-        refused(m.internalRunAccount(this.tenant, "ds-1", "identite", false), "JOB_INVALID", "/datastore/edit");
+        refused(m.internalRunAccount(this.tenant, "ds-1", "identity", false), "JOB_INVALID", "/datastore/edit");
         Mockito.verify(this.secrets, Mockito.never()).internalOpenHeldSecret(any(), anyString());
         Mockito.verify(this.secrets, Mockito.never()).findSecretById(any(), anyString());
         Mockito.verify(this.secrets, Mockito.never()).findSecretsByIds(any(), Mockito.anyList());
     }
 
     @Test
-    @DisplayName("inspection : graal-api ouvre en interne le secret TENU de lecture (Neo4j Community : le compte unique), jamais par le chemin /secret/read")
+    @DisplayName("inspection: graal-api opens the HELD read secret internally (Neo4j Community: the single account), never through the /secret/read path")
     void inspectionOpensTheHeldReadSecret() {
         graal.systems.system.adapter.DataStoreEngine engine = Mockito.mock(graal.systems.system.adapter.DataStoreEngine.class);
         Mockito.when(engine.id()).thenReturn("qdrant");
@@ -828,23 +829,23 @@ class DataStoreManagerTest {
         DataStoreManager m = drainingManager(engine);
         runnable("qdrant", null);
         StepVerifier.create(m.inspectDataStore(this.tenant, "ds-1")).expectNextCount(1).verifyComplete();
-        Mockito.verify(engine).inspect(any(), eq("ds-x.ns.svc"), eq("motLectureFactice"), anyString());
+        Mockito.verify(engine).inspect(any(), eq("ds-x.ns.svc"), eq("motReadDummy"), anyString());
 
         Mockito.when(engine.singleAccount(any())).thenReturn(true);
         StepVerifier.create(m.inspectDataStore(this.tenant, "ds-1")).expectNextCount(1).verifyComplete();
-        Mockito.verify(engine).inspect(any(), eq("ds-x.ns.svc"), eq("motEcritureFactice"), anyString());
+        Mockito.verify(engine).inspect(any(), eq("ds-x.ns.svc"), eq("dummyWriteWord"), anyString());
         Mockito.verify(this.secrets, Mockito.never()).findSecretById(any(), anyString());
     }
 
     @Test
-    @DisplayName("inspection d'un magasin injoignable : 502 DATASTORE_UNREACHABLE nommé (500 anonyme avant, banc du 2026-11-14) ; une erreur déjà nommée passe telle quelle")
+    @DisplayName("inspection of an unreachable store: explicit 502 DATASTORE_UNREACHABLE (anonymous 500 before, test bench of 2026-11-14); an already explicit error passes through unchanged")
     void inspectionOfAnUnreachableStoreIs502() {
         graal.systems.system.adapter.DataStoreEngine engine = Mockito.mock(graal.systems.system.adapter.DataStoreEngine.class);
         Mockito.when(engine.id()).thenReturn("qdrant");
         DataStoreManager m = drainingManager(engine);
         runnable("qdrant", null);
 
-        // Comme le client HTTP des moteurs (DataStoreHttp) : une ConnectException, enveloppée par Blocking.call.
+        // Like the engines' HTTP client (DataStoreHttp): a ConnectException, wrapped by Blocking.call.
         Mockito.when(engine.inspect(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Mono.error(new java.io.UncheckedIOException(new java.net.ConnectException("Connection refused"))));
         StepVerifier.create(m.inspectDataStore(this.tenant, "ds-1"))
@@ -852,7 +853,7 @@ class DataStoreManagerTest {
                     assertThat(e).isInstanceOf(graal.systems.core.BadGatewayException.class);
                     graal.systems.core.InternalException ie = (graal.systems.core.InternalException) e;
                     assertThat(ie.getError().getCode()).isEqualTo("DATASTORE_UNREACHABLE");
-                    assertThat(ie.getError().getMessage()).contains("ds-1").doesNotContain("svc").doesNotContain("Factice");
+                    assertThat(ie.getError().getMessage()).contains("ds-1").doesNotContain("svc").doesNotContain("Dummy");
                 })
                 .verify();
 
@@ -860,14 +861,14 @@ class DataStoreManagerTest {
                 .thenReturn(Mono.error(new java.util.concurrent.TimeoutException()));
         refused(m.inspectDataStore(this.tenant, "ds-1"), "DATASTORE_UNREACHABLE", "ds-1");
 
-        // Une réponse du moteur qui n'est pas 200 reste un refus nommé du moteur, jamais un 502.
+        // An engine response that is not 200 remains an explicit refusal by the engine, never a 502.
         Mockito.when(engine.inspect(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Mono.error(StandardErrorCodes.DATASTORE_INVALID.wrapAsException("qdrant answered 401 to the collection list")));
         refused(m.inspectDataStore(this.tenant, "ds-1"), "DATASTORE_INVALID", "401");
     }
 
     @Test
-    @DisplayName("suppression d'un magasin à compte d'administration : le secret d'administration part aussi")
+    @DisplayName("deletion of a store with an administration account: the administration secret goes too")
     void deleteDropsTheAdministrationSecret() {
         DataStore d = existing(1, false);
         d.setReadSecretId("read-1");
@@ -880,7 +881,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("sans ordonnanceur Kubernetes : 501 datastore.<engine>, rien n'est écrit")
+    @DisplayName("without a Kubernetes scheduler: 501 datastore.<engine>, nothing is written")
     void noSchedulerIs501() {
         this.manager.setScheduler(null);
         refused(this.manager.createDataStore(this.tenant, qdrant(1, 1)), FeatureDisabledException.CODE, "datastore.qdrant");
@@ -894,18 +895,18 @@ class DataStoreManagerTest {
         return d;
     }
 
-    /** Un magasin Ecphoria déployé, avec ses trois secrets tenus et ses options à la création. */
+    /** A deployed Ecphoria store, with its three held secrets and its options at creation. */
     private DataStore storedEcphoria(EcphoriaDataStoreOptions options) {
         options.validate();
         DataStore d = ecphoria(1, options);
         d.setId("ds-1");
-        d.setLabels(Map.of("graal.systems/project", "projet-1"));
+        d.setLabels(Map.of("graal.systems/project", "project-1"));
         d.setReadSecretId("read-1");
         d.setWriteSecretId("held-1");
         d.setAdminSecretId("admin-1");
         for (String id : List.of("read-1", "held-1", "admin-1")) {
             Secret key = new Secret();
-            key.setData(Base64.getEncoder().encodeToString(("cle-" + id).getBytes()));
+            key.setData(Base64.getEncoder().encodeToString(("key-" + id).getBytes()));
             Mockito.when(this.secrets.internalOpenHeldSecret(any(), eq(id))).thenReturn(Mono.just(key));
         }
         Mockito.when(this.scheduler.updateAccess(any(), any(), any())).thenReturn(Mono.empty());
@@ -928,7 +929,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("ecphoria, PATCH des clés et des clients (ADR 0126) : ajout puis retrait d'une clé, ajout d'un client externe — le cluster re-rend avec les trois clés relues du coffre, puis la ligne porte les nouvelles options")
+    @DisplayName("ecphoria, PATCH of keys and clients (ADR 0126): add then remove a key, add an external client — the cluster re-renders with the three keys reread from the vault, then the row carries the new options")
     void ecphoriaKeysAndClientsAreUpdatable() {
         DataStore current = storedEcphoria(ecphoriaOptions(List.of(EcphoriaDataStoreOptionsTest.key("client", "service", EcphoriaDataStoreOptionsTest.SHA)), null));
         EcphoriaDataStoreOptions added = ecphoriaOptions(List.of(EcphoriaDataStoreOptionsTest.key("client", "service", EcphoriaDataStoreOptionsTest.SHA),
@@ -938,7 +939,7 @@ class DataStoreManagerTest {
                 .assertNext(d -> {
                     EcphoriaDataStoreOptions o = (EcphoriaDataStoreOptions) d.getOptions();
                     assertThat(o.getClientKeys()).extracting(EcphoriaDataStoreOptions.ClientKey::getName).containsExactly("client", "backfill");
-                    assertThat(o.getClientKeys().get(1).getRole()).as("normalisé").isEqualTo("writer");
+                    assertThat(o.getClientKeys().get(1).getRole()).as("normalized").isEqualTo("writer");
                     assertThat(o.getExternalClients()).singleElement().satisfies(c -> assertThat(c.getNamespace()).isEqualTo("client"));
                 })
                 .verifyComplete();
@@ -948,11 +949,11 @@ class DataStoreManagerTest {
         order.verify(this.scheduler).updateAccess(any(), updated.capture(), keys.capture());
         order.verify(this.repository).updateDataStore(any(), any());
         assertThat(((EcphoriaDataStoreOptions) updated.getValue().getOptions()).getClientKeys()).hasSize(2);
-        assertThat(keys.getValue().read()).isEqualTo("cle-read-1");
-        assertThat(keys.getValue().write()).isEqualTo("cle-held-1");
-        assertThat(keys.getValue().admin()).isEqualTo("cle-admin-1");
+        assertThat(keys.getValue().read()).isEqualTo("key-read-1");
+        assertThat(keys.getValue().write()).isEqualTo("key-held-1");
+        assertThat(keys.getValue().admin()).isEqualTo("key-admin-1");
 
-        // Retrait de la clé « backfill » et du client externe.
+        // Removal of the "backfill" key and of the external client.
         DataStore afterAdd = storedEcphoria(added);
         EcphoriaDataStoreOptions removed = ecphoriaOptions(List.of(EcphoriaDataStoreOptionsTest.key("client", "service", EcphoriaDataStoreOptionsTest.SHA)), null);
         StepVerifier.create(asUser(this.manager.updateDataStore(this.tenant, afterAdd, nextOf(afterAdd, removed))))
@@ -965,7 +966,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("ecphoria, PATCH identique (ou clés dans un autre ordre) : aucun geste vers le cluster, donc aucun redémarrage")
+    @DisplayName("ecphoria, identical PATCH (or keys in another order): no action on the cluster, so no restart")
     void ecphoriaIdenticalPatchTouchesNothing() {
         List<EcphoriaDataStoreOptions.ClientKey> keys = List.of(EcphoriaDataStoreOptionsTest.key("a", "service", EcphoriaDataStoreOptionsTest.SHA),
                 EcphoriaDataStoreOptionsTest.key("b", "reader", "b".repeat(64)));
@@ -978,7 +979,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("ecphoria, PATCH de l'embedding ou du profil lexical : 400 DATASTORE_OPTIONS_IMMUTABLE qui dit pourquoi (l'index serait invalide) ; ni cluster ni ligne")
+    @DisplayName("ecphoria, PATCH of the embedding or the lexical profile: 400 DATASTORE_OPTIONS_IMMUTABLE that says why (the index would be invalid); neither cluster nor row")
     void ecphoriaIndexSettingsAreImmutable() {
         EcphoriaDataStoreOptions created = ecphoriaOptions(null, null);
         EcphoriaDataStoreOptions.Embedding e = new EcphoriaDataStoreOptions.Embedding();
@@ -991,7 +992,7 @@ class DataStoreManagerTest {
         EcphoriaDataStoreOptions otherModel = ecphoriaOptions(null, null);
         EcphoriaDataStoreOptions.Embedding e2 = new EcphoriaDataStoreOptions.Embedding();
         e2.setProvider("ollama");
-        e2.setModel("autre-modele");
+        e2.setModel("other-model");
         e2.setDimension(768);
         otherModel.setEmbedding(e2);
         refused(this.manager.updateDataStore(this.tenant, current, nextOf(current, otherModel)), "DATASTORE_OPTIONS_IMMUTABLE", "index would be invalid");
@@ -1004,7 +1005,7 @@ class DataStoreManagerTest {
         multilingual.setLexicalProfile("multilingual");
         refused(this.manager.updateDataStore(this.tenant, current, nextOf(current, multilingual)), "DATASTORE_OPTIONS_IMMUTABLE", "lexical_profile");
 
-        // Même changement d'embedding MÊLÉ à un ajout de clé : refusé en entier, la clé n'est pas posée.
+        // Same embedding change MIXED with a key addition: refused entirely, the key is not set.
         EcphoriaDataStoreOptions mixed = ecphoriaOptions(List.of(EcphoriaDataStoreOptionsTest.key("k", "reader", EcphoriaDataStoreOptionsTest.SHA)), null);
         mixed.setEmbedding(e2);
         refused(this.manager.updateDataStore(this.tenant, current, nextOf(current, mixed)), "DATASTORE_OPTIONS_IMMUTABLE", "fixed at creation");
@@ -1013,7 +1014,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("ecphoria, PATCH d'une clé mal formée : 400 DATASTORE_INVALID qui nomme le champ ; si le cluster refuse, la ligne garde ses anciennes options")
+    @DisplayName("ecphoria, PATCH of a malformed key: 400 DATASTORE_INVALID that names the field; if the cluster refuses, the row keeps its old options")
     void ecphoriaBadKeyAndClusterFailure() {
         DataStore current = storedEcphoria(ecphoriaOptions(null, null));
         refused(this.manager.updateDataStore(this.tenant, current, nextOf(current,
@@ -1028,7 +1029,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("ecphoria : des options mal formées (rôle, empreinte, pod_labels vide) sont refusées en 400 qui nomme le champ, avant tout coffre et tout cluster")
+    @DisplayName("ecphoria: malformed options (role, fingerprint, empty pod_labels) are refused with a 400 that names the field, before any vault and any cluster")
     void ecphoriaOptionsAreValidatedBeforeAnythingIsWritten() {
         refused(this.manager.createDataStore(this.tenant, ecphoria(1, EcphoriaDataStoreOptionsTest.keys(
                 EcphoriaDataStoreOptionsTest.key("k", "root", EcphoriaDataStoreOptionsTest.SHA)))), "DATASTORE_INVALID", "options.client_keys[0].role");
@@ -1040,7 +1041,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("ecphoria : création — famille search, trois comptes (lecture, écriture, administration) TENUS, options normalisées, 2 répliques refusées (pas de quorum)")
+    @DisplayName("ecphoria: creation — search family, three accounts (read, write, administration) HELD, options normalized, 2 replicas refused (no quorum)")
     void ecphoriaCreation() {
         EcphoriaDataStoreOptions options = EcphoriaDataStoreOptionsTest.keys(EcphoriaDataStoreOptionsTest.key("client", "Service", EcphoriaDataStoreOptionsTest.SHA));
         StepVerifier.create(asUser(this.manager.createDataStore(this.tenant, ecphoria(3, options))))
@@ -1060,7 +1061,7 @@ class DataStoreManagerTest {
     }
 
     @Test
-    @DisplayName("ecphoria : monter d'échelle un magasin existant est refusé (501 datastore.ecphoria.scale-up) : la composition du groupe Raft est posée au premier démarrage")
+    @DisplayName("ecphoria: scaling up an existing store is refused (501 datastore.ecphoria.scale-up): the Raft group membership is set at first startup")
     void ecphoriaCannotScaleUp() {
         DataStore current = existing(1, false);
         current.setEngine("ecphoria");

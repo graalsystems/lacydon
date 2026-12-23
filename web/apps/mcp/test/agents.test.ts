@@ -12,10 +12,10 @@ import { TOOLS } from '../src/tools/index.ts';
 import { connect, FAKE_PROJECT, msw, testConfig, type Harness } from './harness.ts';
 
 /**
- * Les agents intégrés (ADR 0080 §6, F8.7) contre un faux modèle DÉTERMINISTE : le faux graal-api
- * rend des `tool_calls` scriptés puis une réponse finale (`fakeAi.scriptLlm`). On prouve que la
- * boucle appelle les outils (mêmes handlers, même client), s'arrête au plafond, refuse un outil hors
- * de la liste blanche, et remonte un 202 `pending_approval`.
+ * The built-in agents (ADR 0080 §6, F8.7) against a DETERMINISTIC fake model: the fake graal-api
+ * returns scripted `tool_calls` then a final answer (`fakeAi.scriptLlm`). We prove that the
+ * loop calls the tools (same handlers, same client), stops at the cap, refuses a tool outside
+ * the allowlist, and passes up a 202 `pending_approval`.
  */
 
 let harness: Harness;
@@ -39,15 +39,15 @@ function context() {
 }
 
 const DIAGNOSTIC = JSON.stringify({
-  probable_cause: 'La colonne eolien contient des valeurs ND.',
-  evidence: ['WARN  colonne `eolien` : 3 valeurs `ND` converties en null'],
-  proposed_action: 'Nettoyer la source puis relancer le run.',
+  probable_cause: 'The eolien column contains ND values.',
+  evidence: ['WARN  column `eolien`: 3 `ND` values converted to null'],
+  proposed_action: 'Clean the source then rerun the run.',
   run_id: 'run_8f2c_1284',
   job_id: 'job_8f2c',
 });
 
-describe('définitions', () => {
-  it('deux agents, des listes blanches de LECTURES qui existent au catalogue, sans run_agent', () => {
+describe('definitions', () => {
+  it('two agents, READ allowlists that exist in the catalog, without run_agent', () => {
     expect([...AGENT_NAMES]).toEqual(['exploitation', 'data-engineer']);
     for (const agent of Object.values(AGENTS)) {
       for (const name of agent.tools) {
@@ -60,7 +60,7 @@ describe('définitions', () => {
     expect(AGENTS['data-engineer'].tools).not.toContain('create_job');
   });
 
-  it('les fonctions dérivent des schémas zod, sans project_id (posé par le runtime)', () => {
+  it('the functions derive from the zod schemas, without project_id (set by the runtime)', () => {
     const fn = functionOf(TOOLS.find((tool) => tool.name === 'get_run_logs')!);
     expect(fn.function.name).toBe('get_run_logs');
     expect(fn.function.parameters).toMatchObject({
@@ -72,14 +72,14 @@ describe('définitions', () => {
     expect(generate.function.parameters['$schema']).toBeUndefined();
   });
 
-  it('extractJson tolère une clôture de code et de la prose autour', () => {
-    expect(extractJson('Voici :\n```json\n{"a": {"b": 1}}\n```\nFin.')).toEqual({ a: { b: 1 } });
-    expect(extractJson('pas de json')).toBeNull();
+  it('extractJson tolerates a code fence and surrounding prose', () => {
+    expect(extractJson('Here it is:\n```json\n{"a": {"b": 1}}\n```\nEnd.')).toEqual({ a: { b: 1 } });
+    expect(extractJson('no json')).toBeNull();
   });
 });
 
-describe('agent exploitation (via run_agent, en processus)', () => {
-  it('appelle les outils demandés par le modèle, puis rend un diagnostic structuré', async () => {
+describe('exploitation agent (via run_agent, in process)', () => {
+  it('calls the tools the model asks for, then returns a structured diagnosis', async () => {
     fakeAi.scriptLlm([
       { tool_calls: [{ name: 'get_run', arguments: { job_id: 'job_8f2c', run_id: 'run_8f2c_1284' } }] },
       {
@@ -92,7 +92,7 @@ describe('agent exploitation (via run_agent, en processus)', () => {
     const { isError, payload } = await harness.call('run_agent', {
       agent: 'exploitation',
       project_id: FAKE_PROJECT,
-      input: 'Pourquoi le dernier run de job_8f2c a-t-il échoué ?',
+      input: 'Why did the last run of job_8f2c fail?',
     });
     expect(isError, JSON.stringify(payload)).toBe(false);
     expect(payload).toMatchObject({
@@ -102,8 +102,8 @@ describe('agent exploitation (via run_agent, en processus)', () => {
       steps: 3,
       llm: { kind: 'gateway' },
       result: {
-        probable_cause: 'La colonne eolien contient des valeurs ND.',
-        proposed_action: 'Nettoyer la source puis relancer le run.',
+        probable_cause: 'The eolien column contains ND values.',
+        proposed_action: 'Clean the source then rerun the run.',
         run_id: 'run_8f2c_1284',
       },
       refused_tools: [],
@@ -118,27 +118,27 @@ describe('agent exploitation (via run_agent, en processus)', () => {
 
     const requests = fakeAi.llmRequests();
     expect(requests).toHaveLength(3);
-    // Le modèle passe par la passerelle, facturé au projet de l'agent, avec SA liste blanche seulement.
+    // The model goes through the gateway, billed to the agent's project, with ITS allowlist only.
     for (const request of requests) expect(request.project).toBe(FAKE_PROJECT);
     const offered = (requests[0]!.body['tools'] as Array<{ function: { name: string } }>).map(
       (t) => t.function.name,
     );
     expect(offered.sort()).toEqual([...AGENTS.exploitation.tools].sort());
-    // Le résultat réel de l'outil est rendu au modèle à l'étape suivante.
+    // The actual result of the tool is returned to the model at the next step.
     const messages = requests[2]!.body['messages'] as Array<{ role: string; content: string }>;
     const toolMessages = messages.filter((message) => message.role === 'tool');
     expect(toolMessages).toHaveLength(2);
-    expect(toolMessages[1]!.content).toContain('agrégation quotidienne');
+    expect(toolMessages[1]!.content).toContain('daily aggregation');
   });
 
-  it('s’arrête au plafond d’étapes (max_steps)', async () => {
+  it('stops at the step limit (max_steps)', async () => {
     fakeAi.scriptLlm([{ tool_calls: [{ name: 'list_runs', arguments: { job_id: 'job_8f2c' } }] }], {
       repeatLast: true,
     });
     const { payload } = await harness.call('run_agent', {
       agent: 'exploitation',
       project_id: FAKE_PROJECT,
-      input: 'boucle',
+      input: 'loop',
       max_steps: 3,
     });
     expect(payload).toMatchObject({ status: 'max_steps', steps: 3, max_steps: 3, result: null });
@@ -146,7 +146,7 @@ describe('agent exploitation (via run_agent, en processus)', () => {
     expect(payload.tool_calls).toHaveLength(3);
   });
 
-  it('refuse un outil hors de sa liste blanche : rien n’est exécuté, le modèle en est informé', async () => {
+  it('refuses a tool outside its allowlist: nothing is executed, the model is told', async () => {
     const jobsBefore = fake.jobs().length;
     fakeAi.scriptLlm([
       {
@@ -160,7 +160,7 @@ describe('agent exploitation (via run_agent, en processus)', () => {
     const { payload } = await harness.call('run_agent', {
       agent: 'exploitation',
       project_id: FAKE_PROJECT,
-      input: 'crée un job',
+      input: 'create a job',
     });
     expect(payload.status).toBe('completed');
     expect(payload.refused_tools).toEqual(['create_job', 'cancel_run']);
@@ -171,13 +171,13 @@ describe('agent exploitation (via run_agent, en processus)', () => {
     expect(second.filter((message) => message.role === 'tool')[0]!.content).toContain('tool_not_allowed');
   });
 
-  it('refuse un autre projet que celui du run, et des arguments invalides, sans appel réseau', async () => {
+  it('refuses a project other than that of the run, and invalid arguments, without a network call', async () => {
     fakeAi.scriptLlm([
       {
         tool_calls: [
           { name: 'list_runs', arguments: { project_id: 'prj_meteo' } },
           { name: 'get_run', arguments: { job_id: '../../secrets' } },
-          { name: 'get_job', arguments: '{pas du json' },
+          { name: 'get_job', arguments: '{not json' },
         ],
       },
       { content: DIAGNOSTIC },
@@ -185,7 +185,7 @@ describe('agent exploitation (via run_agent, en processus)', () => {
     const { payload } = await harness.call('run_agent', {
       agent: 'exploitation',
       project_id: FAKE_PROJECT,
-      input: 'regarde ailleurs',
+      input: 'look elsewhere',
     });
     expect(
       payload.tool_calls.map((call: { outcome: string; kind?: string }) => [call.outcome, call.kind]),
@@ -198,7 +198,7 @@ describe('agent exploitation (via run_agent, en processus)', () => {
 });
 
 describe('agent data engineer', () => {
-  it('rend le DAG vu par le MOTEUR (pas celui que recopie le modèle) et ne crée aucun job', async () => {
+  it('returns the DAG seen by the ENGINE (not the one the model copies) and creates no job', async () => {
     const jobsBefore = fake.jobs().length;
     fakeAi.scriptLlm([
       { tool_calls: [{ name: 'list_catalog', arguments: {} }] },
@@ -206,13 +206,13 @@ describe('agent data engineer', () => {
         tool_calls: [
           {
             name: 'generate_pipeline',
-            arguments: { description: 'Lire eco2mix.csv, garder le Grand Est, écrire en parquet' },
+            arguments: { description: 'Read eco2mix.csv, keep Grand Est, write as parquet' },
           },
         ],
       },
       {
         content: JSON.stringify({
-          explanation: 'Lecture du CSV brut, filtre sur la région, écriture parquet en gold.',
+          explanation: 'Read of the raw CSV, filter on the region, parquet write in gold.',
           tables_used: ['raw.eco2mix'],
           dag: { tasks: [] },
         }),
@@ -221,11 +221,11 @@ describe('agent data engineer', () => {
     const { payload } = await harness.call('run_agent', {
       agent: 'data-engineer',
       project_id: FAKE_PROJECT,
-      input: 'Je veux la conso du Grand Est en parquet',
+      input: 'I want the Grand Est consumption in parquet',
     });
     expect(payload.status).toBe('completed');
     expect(payload.result).toMatchObject({
-      explanation: 'Lecture du CSV brut, filtre sur la région, écriture parquet en gold.',
+      explanation: 'Read of the raw CSV, filter on the region, parquet write in gold.',
       dag_status: 'valid',
       dag_source: 'generate_pipeline',
       model_dag_differs: true,
@@ -233,15 +233,15 @@ describe('agent data engineer', () => {
     expect(payload.result.dag.tasks).toHaveLength(3);
     expect(payload.result.next_step).toContain('create_job');
     expect(fake.jobs()).toHaveLength(jobsBefore);
-    // generate_pipeline a reçu le projet de l'agent, posé par le runtime.
+    // generate_pipeline received the agent's project, set by the runtime.
     expect(payload.tool_calls[1].arguments.project_id).toBe(FAKE_PROJECT);
   });
 
-  it('remonte un 202 de gouvernance : pending_approval, la boucle s’arrête', async () => {
+  it('passes up a governance 202: pending_approval, the loop stops', async () => {
     fakeAi.requireApproval('POST', /^\/graphs\/generate$/, 'generateGraph');
     fakeAi.scriptLlm([
       { tool_calls: [{ name: 'generate_pipeline', arguments: { description: 'un pipeline' } }] },
-      { content: '{"explanation": "ne doit pas arriver"}' },
+      { content: '{"explanation": "must not happen"}' },
     ]);
     const { isError, payload } = await harness.call('run_agent', {
       agent: 'data-engineer',
@@ -264,8 +264,8 @@ describe('agent data engineer', () => {
   });
 });
 
-describe('runtime : plafonds et erreurs du modèle', () => {
-  it('budget de jetons cumulé atteint : token_limit', async () => {
+describe('runtime: limits and model errors', () => {
+  it('cumulative token budget reached: token_limit', async () => {
     fakeAi.scriptLlm([{ tool_calls: [{ name: 'list_runs', arguments: {} }] }], { repeatLast: true });
     const result = await runAgent(context(), {
       agent: 'exploitation',
@@ -278,7 +278,7 @@ describe('runtime : plafonds et erreurs du modèle', () => {
     expect(result.steps).toBe(1);
   });
 
-  it('budget du projet épuisé à la passerelle : llm_error nommé', async () => {
+  it('project budget exhausted at the gateway: explicit llm_error', async () => {
     fakeAi.exhaustQuota();
     const result = await runAgent(context(), {
       agent: 'exploitation',
@@ -290,7 +290,7 @@ describe('runtime : plafonds et erreurs du modèle', () => {
     expect(result.error).toMatchObject({ kind: 'llm_quota_exceeded' });
   });
 
-  it('agent révoqué : la passerelle refuse dès le premier appel du modèle', async () => {
+  it('revoked agent: the gateway refuses from the first model call', async () => {
     fakeAi.deny({ status: 403, code: 'AGENT_REVOKED', message: 'revoked' });
     const result = await runAgent(context(), {
       agent: 'data-engineer',
@@ -301,7 +301,7 @@ describe('runtime : plafonds et erreurs du modèle', () => {
     expect(result).toMatchObject({ status: 'llm_error', error: { kind: 'agent_revoked' } });
   });
 
-  it('le modèle choisi : argument, sinon GRAAL_AGENT_MODEL', async () => {
+  it('the chosen model: argument, otherwise GRAAL_AGENT_MODEL', async () => {
     fakeAi.scriptLlm([{ content: '{}' }, { content: '{}' }]);
     await runAgent(context(), {
       agent: 'exploitation',
@@ -321,16 +321,16 @@ describe('runtime : plafonds et erreurs du modèle', () => {
     expect(fakeAi.llmRequests().map((request) => request.body['model'])).toEqual(['qwen-env', 'qwen-arg']);
   });
 
-  it('GRAAL_AGENT_LLM_URL hors de la boucle locale est refusée', () => {
-    expect(() => directTransport('http://llm.exemple.fr/v1')).toThrow(/boucle locale/);
+  it('GRAAL_AGENT_LLM_URL outside the loopback is refused', () => {
+    expect(() => directTransport('http://llm.example.com/v1')).toThrow(/outside the loopback/);
     expect(directTransport('http://127.0.0.1:11435/v1').target).toBe(
       'http://127.0.0.1:11435/v1/chat/completions',
     );
   });
 });
 
-describe('commande agent', () => {
-  it('lit nom, projet, demande et options', () => {
+describe('command agent', () => {
+  it('reads name, project, request and options', () => {
     expect(
       parseAgentArgs([
         '--agent',
@@ -343,7 +343,7 @@ describe('commande agent', () => {
         '4',
       ]),
     ).toEqual({ agent: 'exploitation', projectId: 'prj', input: 'pourquoi ?', maxSteps: 4 });
-    expect(() => parseAgentArgs(['--agent', 'inconnu'])).toThrow(AgentCliUsageError);
+    expect(() => parseAgentArgs(['--agent', 'unknown'])).toThrow(AgentCliUsageError);
     expect(() => parseAgentArgs(['--agent', 'exploitation', '--project', 'p'])).toThrow(AgentCliUsageError);
     expect(() =>
       parseAgentArgs(['--agent', 'exploitation', '--project', 'p', '--input', 'x', '--max-steps', '0']),

@@ -20,8 +20,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * La validation d'un job {@code compare} (ADR 0105, lot H8), à l'écriture, et son plan (JSON du script). Identifiants et
- * chemins en liste blanche : le script les compose en SQL et en chemins sans autre échappement.
+ * The validation of a {@code compare} job (ADR 0105, lot H8), on write, and its plan (the script's JSON).
+ * Identifiers
+ * and paths are allow-listed: the script composes them into SQL and paths without any other escaping.
  */
 public final class Compare {
 
@@ -86,7 +87,7 @@ public final class Compare {
         }
     }
 
-    /** Le plan JSON du script (côtés analysés, clés, colonnes, tolérance, échantillon, échec sur écart). */
+    /** The JSON plan of the script (analyzed sides, keys, columns, tolerance, sample, fail on difference). */
     public static Map<String, Object> plan(CompareOptions options) {
         Map<String, Object> plan = new LinkedHashMap<>();
         plan.put("left", side(options.getLeft(), "left"));
@@ -99,7 +100,7 @@ public final class Compare {
         return plan;
     }
 
-    /** Le bucket d'un côté S3, ou {@code null}. */
+    /** The bucket of an S3 side, or {@code null}. */
     public static String bucket(String spec) {
         Matcher m = spec == null ? null : SIDE.matcher(spec.strip());
         return m != null && m.matches() ? m.group(6) : null;

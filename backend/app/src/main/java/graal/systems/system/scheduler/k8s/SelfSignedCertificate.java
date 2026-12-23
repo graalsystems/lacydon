@@ -61,10 +61,11 @@ public record SelfSignedCertificate(String certificatePem, String privateKeyPem)
     }
 
     /**
-     * {@code clientAuth} (ADR 0120, magasins gérés) : le certificat porte AUSSI {@code clientAuth}, parce que les membres
-     * d'un cluster (pairs Qdrant en p2p TLS) se le présentent les uns aux autres en TLS MUTUEL, chacun vérifiant l'autre
-     * contre ce même certificat. Sans lui, Qdrant 1.15.5 refuse le pair (« transport error », mesuré le 2026-11-14 ;
-     * avec lui, trois pairs forment le cluster, un certificat auto-signé servant d'autorité à lui-même).
+     * {@code clientAuth} (ADR 0120, managed stores): the certificate ALSO carries {@code clientAuth}, because the
+     * members of a cluster (Qdrant peers over p2p TLS) present it to one another over MUTUAL TLS, each one
+     * verifying the other against that same certificate. Without it, Qdrant 1.15.5 refuses the peer ("transport
+     * error", measured on 2026-11-14;
+     * with it, three peers form the cluster, a self-signed certificate serving as its own authority).
      */
     public static SelfSignedCertificate generate(List<String> dnsNames, Instant now, boolean clientAuth) {
         if (dnsNames == null || dnsNames.isEmpty()) {
@@ -92,7 +93,7 @@ public record SelfSignedCertificate(String certificatePem, String privateKeyPem)
         }
     }
 
-    /** Le sujet du certificat de {@code dnsNames} : {@code CN=<premier nom qui tient>,O=graal}. */
+    /** The subject of the certificate of {@code dnsNames}: {@code CN=<first name that fits>,O=graal}. */
     static X500Name subject(List<String> dnsNames) {
         String commonName = dnsNames.stream().filter(n -> n.length() <= MAX_COMMON_NAME).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("no name of the certificate fits in a commonName"));
@@ -100,9 +101,10 @@ public record SelfSignedCertificate(String certificatePem, String privateKeyPem)
     }
 
     /**
-     * Le sujet, en RFC 2253, tel que Java le lit sur le certificat ({@code X500Principal#getName()}) — ce que compare
-     * {@code plugins.security.nodes_dn} d'OpenSearch (ADR 0120, lot 6) : les nœuds qui présentent CE certificat en
-     * transport sont des membres du cluster. Calculé AVANT le certificat (le gabarit est rendu avec le modèle).
+     * The subject, in RFC 2253, as Java reads it on the certificate ({@code X500Principal#getName()}) — what
+     * OpenSearch's {@code plugins.security.nodes_dn} compares (ADR 0120, lot 6): the nodes that present THIS
+     * certificate on transport are members of the cluster. Computed BEFORE the certificate (the template is
+     * rendered with the model).
      */
     public static String subjectDn(List<String> dnsNames) {
         try {

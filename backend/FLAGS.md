@@ -1,58 +1,58 @@
-# backend/FLAGS.md — les 96 configurations auto, et les drapeaux qu'elles deviennent
+# backend/FLAGS.md — the 96 auto-configurations, and the flags they become
 
-Produit au S1 par la conversion des 95 `META-INF/spring.factories` vers l'idiome Boot 4,
+Produced in S1 by converting the 95 `META-INF/spring.factories` to the Boot 4 idiom,
 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
 
-## Pourquoi cette conversion n'était pas optionnelle
+## Why this conversion was not optional
 
-`AutoConfigurationImportSelector` de Boot 4.1.1 ne lit **que** le fichier `.imports` :
+Boot 4.1.1's `AutoConfigurationImportSelector` reads **only** the `.imports` file:
 
 ```java
 ImportCandidates importCandidates = ImportCandidates.load(this.autoConfigurationAnnotation, getBeanClassLoader());
 ```
 
-Un `spring.factories` portant `EnableAutoConfiguration=` n'est plus lu du tout — il n'y a ni
-avertissement ni erreur. Les 96 configurations auraient disparu **en silence**, ce qui est
-exactement le mode de panne que `docs/plan-relance.md` redoutait pour le renommage des FQCN.
+A `spring.factories` carrying `EnableAutoConfiguration=` is no longer read at all — there is neither
+a warning nor an error. The 96 configurations would have vanished **silently**, which is
+exactly the failure mode that `docs/relaunch-plan.md` feared for the FQCN renaming.
 
-## Ce qui a été fait, et ce qui ne l'a pas été
+## What was done, and what was not
 
 | | |
 |---|---|
-| **Fait** | 95 `spring.factories` supprimés, 95 `.imports` écrits, 96 classes conservées à l'identique |
-| **Pas fait** | les classes restent annotées `@Configuration` et non `@AutoConfiguration`. `@AutoConfiguration` implique `@Configuration(proxyBeanMethods = false)` : le poser sur 96 classes d'un coup changerait la sémantique des appels entre méthodes `@Bean` sans qu'aucun test ne le couvre. Le sélecteur de Boot 4 n'exige pas l'annotation ; elle ne sert qu'aux indications d'ordre (`before`/`after`) |
-| **Pas fait** | le remplacement par un `@Import` explicite depuis le module `app`. `app` n'existe pas encore (c'est l'étape S1 de `.claude/agents/java-merge.md`, le collapse des 10 services). Le tableau ci-dessous **est** l'inventaire à reprendre à ce moment-là : une ligne = un `@Import` = un drapeau |
+| **Done** | 95 `spring.factories` removed, 95 `.imports` written, 96 classes kept identical |
+| **Not done** | the classes are still annotated `@Configuration` and not `@AutoConfiguration`. `@AutoConfiguration` implies `@Configuration(proxyBeanMethods = false)`: putting it on 96 classes at once would change the semantics of calls between `@Bean` methods without any test covering it. Boot 4's selector does not require the annotation; it only matters for ordering hints (`before`/`after`) |
+| **Not done** | replacement by an explicit `@Import` from the `app` module. `app` does not exist yet (that is step S1 of `.claude/agents/java-merge.md`, the collapse of the 10 services). The table below **is** the inventory to take up at that point: one row = one `@Import` = one flag |
 
-## Le tableau
+## The table
 
-Colonne « drapeau proposé » : nom pressenti pour la propriété qui coupera la fonction (contrat
-stable : une fonction coupée répond **501 `feature_disabled`**, jamais 404). Une ligne barrée : la
-configuration est importée sans drapeau depuis le C7 (voir la dernière section).
+"Proposed flag" column: intended name of the property that will switch the feature off (stable
+contract: a feature that is switched off answers **501 `feature_disabled`**, never 404). A struck-through row: the
+configuration has been imported without a flag since C7 (see the last section).
 
 
 ### `billing` — 4 configurations
 
-| Module Maven | Classe de configuration | Drapeau proposé |
+| Maven module | Configuration class | Proposed flag |
 |---|---|---|
-| `billing/api` | `graal.systems.billing.ApiConfiguration` | ~~`graal.billing.api.enabled`~~ **sans drapeau depuis le C7** (configuration vide) |
+| `billing/api` | `graal.systems.billing.ApiConfiguration` | ~~`graal.billing.api.enabled`~~ **no flag since C7** (empty configuration) |
 | `billing/domain` | `graal.systems.billing.domain.DomainConfiguration` | `graal.billing.domain.enabled` |
 | `billing/extensions/jdbc-billing-storage` | `graal.systems.billing.jdbc.BillingStorageConfig` | `graal.billing.jdbc-billing-storage.enabled` |
 | `billing/extensions/rest-api` | `graal.systems.billing.api.RestApiConfig` | `graal.billing.rest-api.enabled` |
 
 ### `code` — 4 configurations
 
-| Module Maven | Classe de configuration | Drapeau proposé |
+| Maven module | Configuration class | Proposed flag |
 |---|---|---|
-| `code/api` | `graal.systems.code.ApiConfiguration` | ~~`graal.code.api.enabled`~~ **sans drapeau depuis le C7** (configuration vide) |
+| `code/api` | `graal.systems.code.ApiConfiguration` | ~~`graal.code.api.enabled`~~ **no flag since C7** (empty configuration) |
 | `code/domain` | `graal.systems.code.domain.DomainConfiguration` | `graal.code.domain.enabled` |
 | `code/extensions/etl-interpreter` | `graal.systems.code.etl.EtlCodeInterpreterConfig` | `graal.code.etl-interpreter.enabled` |
 | `code/extensions/rest-api` | `graal.systems.code.api.RestApiConfig` | `graal.code.rest-api.enabled` |
 
 ### `firewall` — 5 configurations
 
-| Module Maven | Classe de configuration | Drapeau proposé |
+| Maven module | Configuration class | Proposed flag |
 |---|---|---|
-| `firewall/api` | `graal.systems.firewall.ApiConfiguration` | ~~`graal.firewall.api.enabled`~~ **sans drapeau depuis le C7** (configuration vide) |
+| `firewall/api` | `graal.systems.firewall.ApiConfiguration` | ~~`graal.firewall.api.enabled`~~ **no flag since C7** (empty configuration) |
 | `firewall/domain` | `graal.systems.firewall.domain.DomainConfiguration` | `graal.firewall.domain.enabled` |
 | `firewall/extensions/common-rest-api` | `graal.systems.firewall.api.common.CommonRestApiConfig` | `graal.firewall.common-rest-api.enabled` |
 | `firewall/extensions/jdbc-firewall-storage` | `graal.systems.firewall.storage.jdbc.FirewallStorageConfig` | `graal.firewall.jdbc-firewall-storage.enabled` |
@@ -60,29 +60,29 @@ configuration est importée sans drapeau depuis le C7 (voir la dernière section
 
 ### `iam` — 6 configurations
 
-| Module Maven | Classe de configuration | Drapeau proposé |
+| Maven module | Configuration class | Proposed flag |
 |---|---|---|
-| `iam/api` | `graal.systems.iam.ApiConfiguration` | ~~`graal.iam.api.enabled`~~ **sans drapeau depuis le C7** (configuration vide) |
+| `iam/api` | `graal.systems.iam.ApiConfiguration` | ~~`graal.iam.api.enabled`~~ **no flag since C7** (empty configuration) |
 | `iam/domain` | `graal.systems.iam.domain.DomainConfiguration` | `graal.iam.domain.enabled` |
 | `iam/extensions/jdbc-iam-storage` | `graal.systems.iam.jdbc.IdentityAndUserStorageConfig` | `graal.iam.jdbc-iam-storage.enabled` |
 | `iam/extensions/keycloak-adapter` | `graal.systems.iam.keycloak.KeycloakConfiguration` | `graal.iam.keycloak-adapter.enabled` |
 | `iam/extensions/rest-api` | `graal.systems.iam.api.RestApiConfig` | `graal.iam.rest-api.enabled` |
-| `iam/scim` | `graal.systems.iam.scim.ScimApiConfiguration` | `graal.iam.scim.enabled` — provisionnement SCIM d'un locataire ([ADR 0121](../docs/adr/0121-provisionnement-scim-des-utilisateurs-et-groupes-d-un-locataire.md), 2026-11-16), vrai par défaut |
+| `iam/scim` | `graal.systems.iam.scim.ScimApiConfiguration` | `graal.iam.scim.enabled` — SCIM provisioning of a tenant ([ADR 0121](../docs/adr/0121-scim-provisioning-of-tenant-users-and-groups.md), 2026-11-16), true by default |
 
 ### `meta` — 4 configurations
 
-| Module Maven | Classe de configuration | Drapeau proposé |
+| Maven module | Configuration class | Proposed flag |
 |---|---|---|
-| `meta/api` | `graal.systems.meta.ApiConfiguration` | ~~`graal.meta.api.enabled`~~ **sans drapeau depuis le C7** (configuration vide) |
+| `meta/api` | `graal.systems.meta.ApiConfiguration` | ~~`graal.meta.api.enabled`~~ **no flag since C7** (empty configuration) |
 | `meta/domain` | `graal.systems.meta.domain.DomainConfiguration` | `graal.meta.domain.enabled` |
 | `meta/extensions/jdbc-meta-storage` | `graal.systems.meta.jdbc.MetaStorageConfig` | `graal.meta.jdbc-meta-storage.enabled` |
 | `meta/extensions/rest-api` | `graal.systems.meta.api.RestApiConfig` | `graal.meta.rest-api.enabled` |
 
 ### `notification` — 7 configurations
 
-| Module Maven | Classe de configuration | Drapeau proposé |
+| Maven module | Configuration class | Proposed flag |
 |---|---|---|
-| `notification/api` | `graal.systems.notification.ApiConfiguration` | ~~`graal.notification.api.enabled`~~ **sans drapeau depuis le C7** (configuration vide) |
+| `notification/api` | `graal.systems.notification.ApiConfiguration` | ~~`graal.notification.api.enabled`~~ **no flag since C7** (empty configuration) |
 | `notification/domain` | `graal.systems.notification.domain.DomainConfiguration` | `graal.notification.domain.enabled` |
 | `notification/extensions/jdbc-notification-registry` | `graal.systems.notification.jdbc.NotificationRepositoryConfig` | `graal.notification.jdbc-notification-registry.enabled` |
 | `notification/extensions/rest-api` | `graal.systems.notification.api.RestApiConfig` | `graal.notification.rest-api.enabled` |
@@ -92,32 +92,32 @@ configuration est importée sans drapeau depuis le C7 (voir la dernière section
 
 ### `shared` — 9 configurations
 
-| Module Maven | Classe de configuration | Drapeau proposé |
+| Maven module | Configuration class | Proposed flag |
 |---|---|---|
-| `shared/common` | `graal.systems.common.SharedCommonConfig` | `graal.shared.common.enabled` — **plus un drapeau depuis le 2026-11-05** (ADR 0107, lot 6) |
-| `shared/jdbc-core` | `graal.systems.jdbc.r2dbc.ProtectedLiquibaseConfiguration` | `graal.shared.jdbc-core.enabled` — **plus un drapeau depuis le 2026-11-05** (ADR 0107, lot 6) |
-| `shared/jdbc-core` | `graal.systems.jdbc.r2dbc.R2dbcConfiguration` | `graal.shared.jdbc-core.enabled` — **plus un drapeau depuis le 2026-11-05** (ADR 0107, lot 6) |
+| `shared/common` | `graal.systems.common.SharedCommonConfig` | `graal.shared.common.enabled` — **no longer a flag since 2026-11-05** (ADR 0107, lot 6) |
+| `shared/jdbc-core` | `graal.systems.jdbc.r2dbc.ProtectedLiquibaseConfiguration` | `graal.shared.jdbc-core.enabled` — **no longer a flag since 2026-11-05** (ADR 0107, lot 6) |
+| `shared/jdbc-core` | `graal.systems.jdbc.r2dbc.R2dbcConfiguration` | `graal.shared.jdbc-core.enabled` — **no longer a flag since 2026-11-05** (ADR 0107, lot 6) |
 | `shared/kubernetes-core` | `graal.systems.k8s.CoreKubernetesConfig` | `graal.shared.kubernetes-core.enabled` |
-| `shared/netty-common` | `graal.systems.netty.NettyConfiguration` | `graal.shared.netty-common.enabled` — **plus un drapeau depuis le 2026-11-05** (ADR 0107, lot 6) |
+| `shared/netty-common` | `graal.systems.netty.NettyConfiguration` | `graal.shared.netty-common.enabled` — **no longer a flag since 2026-11-05** (ADR 0107, lot 6) |
 | `shared/public-ips` | `graal.systems.network.PublicIpServiceManagerConfiguration` | `graal.shared.public-ips.enabled` |
-| `shared/rbac-security` | `graal.systems.security.rbac.RbacSecurityConfiguration` | ~~`graal.shared.rbac-security.enabled`~~ **sans drapeau depuis le C7** (configuration vide) |
-| `shared/rest-api-security` | `graal.systems.rest.security.RestApiSecurityConfig` | ~~`graal.shared.rest-api-security.enabled`~~ **sans drapeau depuis le C7** (configuration vide) |
+| `shared/rbac-security` | `graal.systems.security.rbac.RbacSecurityConfiguration` | ~~`graal.shared.rbac-security.enabled`~~ **no flag since C7** (empty configuration) |
+| `shared/rest-api-security` | `graal.systems.rest.security.RestApiSecurityConfig` | ~~`graal.shared.rest-api-security.enabled`~~ **no flag since C7** (empty configuration) |
 | `shared/vault-adapter` | `graal.systems.vault.VaultConfiguration` | `graal.shared.vault-adapter.enabled` |
 
 ### `support` — 4 configurations
 
-| Module Maven | Classe de configuration | Drapeau proposé |
+| Maven module | Configuration class | Proposed flag |
 |---|---|---|
-| `support/api` | `graal.systems.support.ApiConfiguration` | ~~`graal.support.api.enabled`~~ **sans drapeau depuis le C7** (configuration vide) |
+| `support/api` | `graal.systems.support.ApiConfiguration` | ~~`graal.support.api.enabled`~~ **no flag since C7** (empty configuration) |
 | `support/domain` | `graal.systems.support.domain.DomainConfiguration` | `graal.support.domain.enabled` |
 | `support/extensions/jdbc-support-registry` | `graal.systems.support.jdbc.SupportRepositoryConfig` | `graal.support.jdbc-support-registry.enabled` |
 | `support/extensions/rest-api` | `graal.systems.support.api.RestApiConfig` | `graal.support.rest-api.enabled` |
 
 ### `system` — 17 configurations
 
-| Module Maven | Classe de configuration | Drapeau proposé |
+| Maven module | Configuration class | Proposed flag |
 |---|---|---|
-| `system/api` | `graal.systems.system.ApiConfiguration` | ~~`graal.system.api.enabled`~~ **sans drapeau depuis le C7** (configuration vide) |
+| `system/api` | `graal.systems.system.ApiConfiguration` | ~~`graal.system.api.enabled`~~ **no flag since C7** (empty configuration) |
 | `system/domain` | `graal.systems.system.domain.DomainConfiguration` | `graal.system.domain.enabled` |
 | `system/extensions/admin-rest-api` | `graal.systems.system.api.admin.AdminRestApiConfig` | `graal.system.admin-rest-api.enabled` |
 | `system/extensions/api-docs` | `graal.systems.system.doc.ApiDocConfiguration` | `graal.system.api-docs.enabled` |
@@ -137,49 +137,49 @@ configuration est importée sans drapeau depuis le C7 (voir la dernière section
 
 ### `tenant` — 6 configurations
 
-| Module Maven | Classe de configuration | Drapeau proposé |
+| Maven module | Configuration class | Proposed flag |
 |---|---|---|
-| `tenant/api` | `graal.systems.tenant.ApiConfiguration` | ~~`graal.tenant.api.enabled`~~ **sans drapeau depuis le C7** (configuration vide) |
+| `tenant/api` | `graal.systems.tenant.ApiConfiguration` | ~~`graal.tenant.api.enabled`~~ **no flag since C7** (empty configuration) |
 | `tenant/domain` | `graal.systems.tenant.domain.DomainConfiguration` | `graal.tenant.domain.enabled` |
 | `tenant/extensions/jdbc-tenant-registry` | `graal.systems.tenant.jdbc.TenantRegistryConfig` | `graal.tenant.jdbc-tenant-registry.enabled` |
 | `tenant/extensions/keycloak-identity-adapter` | `graal.systems.tenant.identity.IdentityConfiguration` | `graal.tenant.keycloak-identity-adapter.enabled` |
 | `tenant/extensions/kubernetes-platform-adapter` | `graal.systems.tenant.adapter.kubernetes.KubernetesPlatformAdapter` | `graal.tenant.kubernetes-platform-adapter.enabled` |
 | `tenant/extensions/rest-api` | `graal.systems.tenant.api.RestApiConfig` | `graal.tenant.rest-api.enabled` |
 
-**Total : 65 configurations dans 64 modules.** (96 dans 95 au S1 ; le chantier C3 du 2026-09-27 a retiré les 8 `*/extensions/remote-tenant-registry`, remplacées par les ponts en mémoire de `app/.../bridge/TenantRegistryBridges.java`, et leurs drapeaux ; le chantier C6, le même jour, les 14 autres `*/extensions/remote-*` — remplacés par les ponts `IamBridges`, `NotificationBridges`, `BillingBridges`, `MetaBridges` et `FirewallBridges` du même paquet — et les 9 `clients/*` Feign, avec leurs 23 drapeaux. `system/extensions/remote-code` reste : il parle au service low-code, pas à l'API.)
+**Total: 65 configurations in 64 modules.** (96 in 95 at S1; workstream C3 of 2026-09-27 removed the 8 `*/extensions/remote-tenant-registry`, replaced by the in-memory bridges of `app/.../bridge/TenantRegistryBridges.java`, and their flags; workstream C6, the same day, removed the 14 other `*/extensions/remote-*` — replaced by the `IamBridges`, `NotificationBridges`, `BillingBridges`, `MetaBridges` and `FirewallBridges` bridges of the same package — and the 9 Feign `clients/*`, with their 23 flags. `system/extensions/remote-code` stays: it talks to the low-code service, not to the API.)
 
-**Cascades (C7, 2026-09-28).** Trois drapeaux en coupent d'autres. Deux parce que leurs handlers
-injectent le `TenantWebArgumentResolver` d'un module `common-rest-api` : couper
-`graal.system.common-rest-api` coupe aussi `graal.system.rest-api` et `graal.system.data-rest-api` ;
-couper `graal.firewall.common-rest-api` coupe aussi `graal.firewall.rest-api`. Leurs routes tombent
-alors dans le repli du contrat (501). Le troisième parce que l'ordonnanceur et le bare-metal ne
-savent rien faire sans client Kubernetes : couper `graal.shared.kubernetes-core` coupe aussi
-`graal.system.baremetal-k8s` et `graal.system.kubernetes-scheduler`, dont les ports répondent alors
-501. Ce que chaque drapeau fait réellement une fois à `false` est mesuré par
-`FeatureFlagsContractTest` (module `app`), ligne par ligne dans
-`app/src/test/resources/flags/drapeaux.tsv`.
+**Cascades (C7, 2026-09-28).** Three flags switch off others. Two because their handlers
+inject the `TenantWebArgumentResolver` of a `common-rest-api` module: switching off
+`graal.system.common-rest-api` also switches off `graal.system.rest-api` and `graal.system.data-rest-api`;
+switching off `graal.firewall.common-rest-api` also switches off `graal.firewall.rest-api`. Their routes then
+fall into the contract fallback (501). The third because the scheduler and bare metal cannot
+do anything without a Kubernetes client: switching off `graal.shared.kubernetes-core` also switches off
+`graal.system.baremetal-k8s` and `graal.system.kubernetes-scheduler`, whose ports then answer
+501. What each flag actually does once set to `false` is measured by
+`FeatureFlagsContractTest` (`app` module), row by row in
+`app/src/test/resources/flags/flags.tsv`.
 
-## Au C7 (2026-09-28) : 53 drapeaux, et ce que chacun fait à `false`
+## At C7 (2026-09-28): 53 flags, and what each does when `false`
 
-**Onze configurations ne sont plus sous drapeau** (barrées ci-dessus) : les neuf `ApiConfiguration`,
-`RbacSecurityConfiguration` et `RestApiSecurityConfig` ne définissent aucun bean — au plus un
-`@PostConstruct` qui enregistre BouncyCastle. Leur drapeau à `false` ne coupait rien, et aucune
-opération ne pouvait répondre 501 : c'était un interrupteur qui ment. Elles restent importées (leur
-module porte les ports et les modèles dont les autres ont besoin) ; aucune fonction n'est retirée.
-`FeatureFlagsContractTest#everyFlagCutsSomething` refuse désormais un drapeau dont la configuration
-est vide.
+**Eleven configurations are no longer behind a flag** (struck through above): the nine `ApiConfiguration`,
+`RbacSecurityConfiguration` and `RestApiSecurityConfig` define no bean — at most a
+`@PostConstruct` that registers BouncyCastle. Setting their flag to `false` switched off nothing, and no
+operation could answer 501: it was a switch that lied. They remain imported (their
+module carries the ports and models the others need); no feature is removed.
+`FeatureFlagsContractTest#everyFlagCutsSomething` now rejects a flag whose configuration
+is empty.
 
-Mesure du 2026-09-28 (`FeatureFlagsContractTest`, 55 cas, 0 échec ; PostgreSQL local jetable, le
-chemin Testcontainers n'ayant pas pu être rejoué, Docker du poste muet) :
+Measurement of 2026-09-28 (`FeatureFlagsContractTest`, 55 cases, 0 failures; disposable local PostgreSQL, the
+Testcontainers path could not be re-run because Docker on the workstation was unresponsive):
 
-| Observation | Drapeaux | Comment |
+| Observation | Flags | How |
 |---|---|---|
-| **501 par une opération HTTP** | 47 | le repli du contrat (module REST coupé), `DisabledModulePorts` (tout port d'un module coupé que plus rien ne fournit : domaines, stockages JDBC, adaptateurs), `DisabledModuleAdapters` (S3, IP publiques, canaux `mail` et `teams`), `DisabledRoutes` (`/push`, `/docs/**`) |
-| **501 au port** | 2 | `system.remote-code` et `tenant.kubernetes-platform-adapter` : leur seul appelant exige un système absent du harnais (service low-code ; API d'administration de Keycloak), le port lui-même est appelé |
-| **fonction annexe** | 1 | `system.jdbc-timeline` : l'écriture de l'activité est un effet de bord que le domaine ignore en erreur (20 appels sur 20) — `PATCH /projects/{id}` répond 200, l'activité n'est pas écrite. Sa lecture (`GET /activities`) n'a aucun routeur : repli 501, drapeau actif ou non |
-| **socle proposé** | 3 | `shared.common` (ne démarre pas : `PlatformDefaultConfig`, `FreemarkerRenderer`, des classes que tout le monde injecte), `shared.jdbc-core` (la connexion R2DBC ; coupée, l'auto-configuration de Boot la remplace), `shared.netty-common` (le journal d'accès) : aucune opération ne peut répondre 501 |
+| **501 through an HTTP operation** | 47 | the contract fallback (REST module switched off), `DisabledModulePorts` (any port of a switched-off module that nothing provides any more: domains, JDBC storages, adapters), `DisabledModuleAdapters` (S3, public IPs, `mail` and `teams` channels), `DisabledRoutes` (`/push`, `/docs/**`) |
+| **501 at the port** | 2 | `system.remote-code` and `tenant.kubernetes-platform-adapter`: their only caller requires a system absent from the harness (low-code service; Keycloak administration API), so the port itself is called |
+| **side feature** | 1 | `system.jdbc-timeline`: writing the activity is a side effect whose errors the domain ignores (20 calls out of 20) — `PATCH /projects/{id}` answers 200, the activity is not written. Reading it (`GET /activities`) has no router: 501 fallback, whether the flag is on or not |
+| **proposed foundation** | 3 | `shared.common` (does not start: `PlatformDefaultConfig`, `FreemarkerRenderer`, classes that everyone injects), `shared.jdbc-core` (the R2DBC connection; when switched off, Boot's auto-configuration replaces it), `shared.netty-common` (the access log): no operation can answer 501 |
 
-**Décision attendue de Vincent** : déclarer ces trois drapeaux « socle, non désactivables » (retirer
-leur `@ConditionalOnProperty`, comme pour les onze configurations vides), ou dire quelle opération
-chacun doit couper. Tant qu'elle n'est pas prise, leurs lignes restent des écarts figés dans
-`drapeaux.tsv`.
+**Decision expected from Vincent**: declare these three flags "foundation, cannot be disabled" (remove
+their `@ConditionalOnProperty`, as for the eleven empty configurations), or say which operation
+each one must switch off. Until it is made, their rows remain frozen discrepancies in
+`flags.tsv`.

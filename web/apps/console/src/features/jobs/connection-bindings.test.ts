@@ -11,13 +11,13 @@ import {
 
 const CONNECTIONS = [
   { id: 'cnx_pg', type: 'postgresql', host: 'pg.internal' },
-  { id: 'cnx_http', type: 'http', base_url: 'https://api.exemple.fr' },
+  { id: 'cnx_http', type: 'http', base_url: 'https://api.example.com' },
   { id: 'cnx_s3', type: 's3', bucket_id: 'bkt_1' },
-  { id: 'cnx_sftp', type: 'sftp', host: 'sftp.exemple.fr' },
+  { id: 'cnx_sftp', type: 'sftp', host: 'sftp.example.com' },
   { id: 'cnx_eco', type: 'ecphoria', host: 'ds-x.ns.svc', data_store_id: 'ds_ecphoria_corpus' },
-  { id: 'cnx_eco_vide', type: 'ecphoria', host: 'ds-x.ns.svc' },
+  { id: 'cnx_eco_empty', type: 'ecphoria', host: 'ds-x.ns.svc' },
   { id: 'cnx_qdrant', type: 'qdrant', host: 'ds-q.ns.svc', data_store_id: 'ds_q' },
-  { id: 'cnx_vide', type: 'http' },
+  { id: 'cnx_empty', type: 'http' },
 ];
 const problems = (
   bindings: { connection_id?: unknown; role?: unknown; prefix?: unknown }[],
@@ -29,15 +29,15 @@ const problems = (
     detail,
   ]);
 
-describe('connexions liées (ADR 0109) : les règles de ConnectionBindingRules', () => {
-  it('le séparateur suit le préfixe : « _ », ou « __ » s’il en contient déjà (convention dlt)', () => {
+describe('bound connections (ADR 0109): the rules of ConnectionBindingRules', () => {
+  it('the separator follows the prefix: “_”, or “__” if it already contains one (dlt convention)', () => {
     expect(bindingVariable('SOURCE_PG', 'HOST')).toBe('SOURCE_PG_HOST');
     expect(bindingVariable('DESTINATION__POSTGRES', 'CREDENTIALS')).toBe(
       'DESTINATION__POSTGRES__CREDENTIALS',
     );
   });
 
-  it('les variables d’une base, d’un http et d’un s3 ; les secrètes et le fichier sont nommés', () => {
+  it('the variables of a database, an http and an s3; the secret ones and the file are named', () => {
     const pg = bindingVariables('postgresql', 'PG');
     expect(pg.map((variable) => variable.name)).toEqual([
       'PG_TYPE',
@@ -61,7 +61,7 @@ describe('connexions liées (ADR 0109) : les règles de ConnectionBindingRules',
     ]);
     expect(pg.find((variable) => variable.name === 'PG_SSLROOTCERT')?.kind).toBe('file');
     expect(bindingVariables('http', 'API').map((variable) => variable.name)).toContain('API_AUTH_HEADER');
-    // <P>_URL = base_url, en clair : BOOND_API donne BOOND_API_URL (client360)
+    // <P>_URL = base_url, in clear text: BOOND_API gives BOOND_API_URL (client360)
     const boond = bindingVariables('http', 'BOOND_API');
     expect(boond.find((variable) => variable.name === 'BOOND_API_URL')?.kind).toBe('plain');
     expect(boond.map((variable) => variable.name)).toContain('BOOND_API_BASE_URL');
@@ -72,7 +72,7 @@ describe('connexions liées (ADR 0109) : les règles de ConnectionBindingRules',
     expect(bindingVariables('sftp', 'X')).toEqual([]);
   });
 
-  it('une liaison valide ne lève rien', () => {
+  it('a valid binding raises nothing', () => {
     expect(
       problems([
         { connection_id: 'cnx_pg', role: 'source', prefix: 'SOURCE_PG' },
@@ -81,11 +81,11 @@ describe('connexions liées (ADR 0109) : les règles de ConnectionBindingRules',
     ).toEqual([]);
   });
 
-  it('forme : connexion, rôle, motif du préfixe, réservé, doublon, prolongement', () => {
+  it('shape: connection, role, prefix pattern, reserved, duplicate, extension', () => {
     expect(problems([{ connection_id: '', role: 'source', prefix: 'A' }])).toEqual([
       [0, 'connectionRequired', undefined],
     ]);
-    expect(problems([{ connection_id: 'cnx_pg', role: 'lecture', prefix: 'A' }])).toEqual([
+    expect(problems([{ connection_id: 'cnx_pg', role: 'read', prefix: 'A' }])).toEqual([
       [0, 'roleInvalid', undefined],
     ]);
     expect(problems([{ connection_id: 'cnx_pg', role: 'source', prefix: 'pg' }])).toEqual([
@@ -94,7 +94,7 @@ describe('connexions liées (ADR 0109) : les règles de ConnectionBindingRules',
     expect(problems([{ connection_id: 'cnx_pg', role: 'source', prefix: 'AWS_PG' }])).toEqual([
       [0, 'prefixReserved', 'AWS_PG'],
     ]);
-    // `GRAALX` ne prolonge pas `GRAAL` (pas de « _ ») : accepté, comme au serveur.
+    // `GRAALX` does not extend `GRAAL` (no "_"): accepted, as on the server.
     expect(problems([{ connection_id: 'cnx_pg', role: 'source', prefix: 'GRAALX' }])).toEqual([]);
     expect(
       problems([
@@ -116,14 +116,14 @@ describe('connexions liées (ADR 0109) : les règles de ConnectionBindingRules',
     expect(problems(many)[0]).toEqual([-1, 'tooMany', undefined]);
   });
 
-  it('connexion : du projet, d’un type liable, avec sa destination ; aucune variable déjà dans env', () => {
-    expect(problems([{ connection_id: 'cnx_ailleurs', role: 'source', prefix: 'A' }])).toEqual([
+  it('connection: from the project, of a bindable type, with its destination; no variable already in env', () => {
+    expect(problems([{ connection_id: 'cnx_elsewhere', role: 'source', prefix: 'A' }])).toEqual([
       [0, 'connectionUnknown', undefined],
     ]);
     expect(problems([{ connection_id: 'cnx_sftp', role: 'source', prefix: 'A' }])).toEqual([
       [0, 'connectionUnsupported', 'sftp'],
     ]);
-    expect(problems([{ connection_id: 'cnx_vide', role: 'source', prefix: 'A' }])).toEqual([
+    expect(problems([{ connection_id: 'cnx_empty', role: 'source', prefix: 'A' }])).toEqual([
       [0, 'connectionIncomplete', undefined],
     ]);
     expect(
@@ -131,11 +131,11 @@ describe('connexions liées (ADR 0109) : les règles de ConnectionBindingRules',
     ).toEqual([[0, 'envCollision', 'PG_PASSWORD']]);
   });
 
-  it('sans la liste des connexions, seule la forme est jugée (le serveur reste le juge)', () => {
+  it('without the connection list, only the shape is judged (the server stays the judge)', () => {
     expect(connectionBindingProblems([{ connection_id: 'cnx_x', role: 'source', prefix: 'A' }])).toEqual([]);
   });
 
-  it('« Utilisée par » : une ligne par liaison, sur la liste des jobs', () => {
+  it('“Used by”: one line per binding, on the job list', () => {
     const jobs = [
       {
         id: 'j1',
@@ -160,10 +160,10 @@ describe('connexions liées (ADR 0109) : les règles de ConnectionBindingRules',
       ['j1', 'source', 'A'],
       ['j2', 'destination', 'OUT'],
     ]);
-    expect(bindingsOf({ connection_bindings: 'pas une liste' })).toEqual([]);
+    expect(bindingsOf({ connection_bindings: 'not a list' })).toEqual([]);
   });
 
-  it('un magasin Ecphoria : URL, clé au Secret du run, locataire, certificat ; jamais la clé d’administration', () => {
+  it('an Ecphoria store: URL, key in the run Secret, tenant, certificate; never the administration key', () => {
     const eco = bindingVariables('ecphoria', 'CORPUS');
     expect(eco.map((variable) => variable.name)).toEqual([
       'CORPUS_TYPE',
@@ -178,15 +178,15 @@ describe('connexions liées (ADR 0109) : les règles de ConnectionBindingRules',
     expect(
       problems([
         { connection_id: 'cnx_eco', role: 'destination', prefix: 'CORPUS' },
-        { connection_id: 'cnx_eco', role: 'source', prefix: 'CORPUS_LECTURE' },
+        { connection_id: 'cnx_eco', role: 'source', prefix: 'CORPUS_READ' },
       ]),
     ).toEqual([[1, 'prefixOverlap', 'CORPUS']]);
     expect(problems([{ connection_id: 'cnx_eco', role: 'source', prefix: 'CORPUS' }])).toEqual([]);
-    // sans magasin désigné : refusée, comme `ConnectionBindingRules.check`
-    expect(problems([{ connection_id: 'cnx_eco_vide', role: 'source', prefix: 'CORPUS' }])).toEqual([
+    // without a designated store: rejected, like `ConnectionBindingRules.check`
+    expect(problems([{ connection_id: 'cnx_eco_empty', role: 'source', prefix: 'CORPUS' }])).toEqual([
       [0, 'connectionIncomplete', undefined],
     ]);
-    // les autres magasins gérés ne se lient toujours pas
+    // the other managed stores still cannot be bound
     expect(problems([{ connection_id: 'cnx_qdrant', role: 'source', prefix: 'VEC' }])).toEqual([
       [0, 'connectionUnsupported', 'qdrant'],
     ]);

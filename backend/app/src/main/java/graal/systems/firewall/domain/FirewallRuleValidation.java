@@ -19,40 +19,42 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * La validation d'une règle de pare-feu, à la création comme à la modification (2026-10-06). Avant,
- * quatre {@code TODO} et rien d'autre : n'importe quelle chaîne partait en base, puis dans le gabarit
- * {@code network-policies-egress-whitelist.yaml.ftl}, qui recopie {@code target} et chaque port TELS
- * QUELS dans le YAML d'une NetworkPolicy (une cible {@code "1.2.3.4/32\n  - to: …"} y ajoutait des
- * lignes), et dans {@code FirewallRuleHandler#checkIp}, qui résout {@code source} par
- * {@code InetAddress.getByName} — une résolution DNS sur la boucle d'événements pour un nom d'hôte.
+ * The validation of a firewall rule, on creation as on modification (2026-10-06). Before,
+ * four {@code TODO}s and nothing else: any string went to the database, then into the template
+ * {@code network-policies-egress-whitelist.yaml.ftl}, which copies {@code target} and each port AS
+ * IS into the YAML of a NetworkPolicy (a target {@code "1.2.3.4/32\n  - to: …"} added
+ * lines to it), and into {@code FirewallRuleHandler#checkIp}, which resolves {@code source} with
+ * {@code InetAddress.getByName} — a DNS resolution on the event loop for a host name.
  *
- * <p>Ce qui est exigé, aligné sur le formulaire de la console ({@code firewall-forms.ts}) :</p>
+ * <p>What is required, aligned with the console form ({@code firewall-forms.ts}):</p>
  * <ul>
- *   <li>{@code type} : {@code ingress} ou {@code egress} (le contrat en fait une énumération), rangé en minuscules ;</li>
- *   <li>{@code protocol} : {@code tcp}, {@code udp} ou {@code any}, sans égard à la casse (le seed écrit {@code TCP}) ;</li>
- *   <li>{@code ports} : {@code *}, ou une liste de ports et de plages {@code début-fin}, de 1 à 65535,
- *       une plage strictement croissante ;</li>
- *   <li>le côté EXTERNE — {@code source} d'une entrante, {@code target} d'une sortante — : une adresse
- *       IPv4 ou un bloc CIDR IPv4, littéral (jamais un nom à résoudre) ;</li>
- *   <li>le côté PLATEFORME — {@code target} d'une entrante, {@code source} d'une sortante — : un nom
- *       ({@code internal}, {@code console}, {@code graal-run}…) ou, comme le legacy l'admettait, un
- *       bloc CIDR.</li>
+ *   <li>{@code type}: {@code ingress} or {@code egress} (the contract makes it an enumeration), stored in lower
+ *   case;</li>
+ *   <li>{@code protocol}: {@code tcp}, {@code udp} or {@code any}, case-insensitive (the seed writes {@code
+ *   TCP});</li>
+ *   <li>{@code ports}: {@code *}, or a list of ports and {@code start-end} ranges, from 1 to 65535,
+ *       a range strictly increasing;</li>
+ *   <li>the EXTERNAL side — {@code source} of an ingress rule, {@code target} of an egress one —: a literal IPv4
+ *       address or IPv4 CIDR block (never a name to resolve);</li>
+ *   <li>the PLATFORM side — {@code target} of an ingress rule, {@code source} of an egress one —: a name
+ *       ({@code internal}, {@code console}, {@code graal-run}…) or, as the legacy code allowed, a
+ *       CIDR block.</li>
  * </ul>
- * Erreur : 400 {@code MISSING_PARAMETER} ou {@code WRONG_TYPE_PARAMETER}, qui nomment le champ.
+ * Error: 400 {@code MISSING_PARAMETER} or {@code WRONG_TYPE_PARAMETER}, which name the field.
  */
 final class FirewallRuleValidation {
 
     static final Set<String> TYPES = Set.of("ingress", "egress");
     static final Set<String> PROTOCOLS = Set.of("tcp", "udp", "any");
 
-    /** Un nom de la plateforme : une étiquette DNS (RFC 1123), comme les noms de Service. */
+    /** A platform name: a DNS label (RFC 1123), like Service names. */
     static final Pattern PLATFORM_NAME = Pattern.compile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$");
     private static final Pattern PORT = Pattern.compile("^\\d{1,5}$");
 
     private FirewallRuleValidation() {
     }
 
-    /** Valide la règle et range {@code type} en minuscules ; lève une {@link InternalException} 400 sinon. */
+    /** Validates the rule and stores {@code type} in lower case; throws an {@link InternalException} 400 otherwise. */
     static void validate(FirewallRule rule) {
         String type = FirewallRule.normalizedType(required("type", rule.getType()));
         if (!TYPES.contains(type)) {

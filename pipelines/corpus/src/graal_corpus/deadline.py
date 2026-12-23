@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Boîte de temps d'une exécution : le jeton OAuth d'une connexion `http` n'est jamais renouvelé (ADR 0112)."""
+"""Time box of a run: the OAuth token of an `http` connection is never renewed (ADR 0112)."""
 
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ from dataclasses import dataclass, field
 
 @dataclass
 class Deadline:
-    """Échéance d'une étape : durée maximale ET expiration des jetons des sources.
+    """Deadline of a step: maximum duration AND expiry of the source tokens.
 
-    `expired()` répond vrai dès que la durée est écoulée, ou que l'un des jetons expire dans moins
-    de `token_margin` secondes. `reason` dit laquelle des deux a joué (`time_box`,
-    `token_expiring`), pour le résumé de l'exécution.
+    `expired()` answers true as soon as the duration has elapsed, or one of the tokens expires in less
+    than `token_margin` seconds. `reason` says which of the two applied (`time_box`,
+    `token_expiring`), for the run summary.
     """
 
     max_seconds: float

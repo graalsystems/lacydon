@@ -19,21 +19,23 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Les connexions qu'un DAG low-code CITE (ADR 0120 §4) : un connecteur {@code neo4j}, {@code milvus}, {@code qdrant} ou
- * {@code opensearch} ne porte que {@code options.connection} = l'UUID d'une connexion du projet ; graal-api la LIE au run
- * (liaison implicite, ADR 0109) et pose {@code <P>_BASE_URL}, {@code _HOST}, {@code _PORT}, {@code _USER},
- * {@code _PASSWORD}, {@code _SSLROOTCERT}, avec {@code <P>} = {@link #prefix}. Sans état, sans lecture : la forme
- * seulement ; les droits et la connexion se décident au lancement ({@code scheduler.k8s.ConnectionBindings}).
+ * The connections a low-code DAG CITES (ADR 0120 §4): a {@code neo4j}, {@code milvus}, {@code qdrant} or
+ * {@code opensearch} connector only carries {@code options.connection} = the UUID of a project connection;
+ * graal-api
+ * BINDS it to the run (implicit binding, ADR 0109) and sets {@code <P>_BASE_URL}, {@code _HOST}, {@code _PORT},
+ * {@code _USER}, {@code _PASSWORD}, {@code _SSLROOTCERT}, with {@code <P>} = {@link #prefix}. Stateless, without
+ * reading: the shape only; permissions and connection are decided at launch ({@code
+ * scheduler.k8s.ConnectionBindings}).
  */
 public final class LowCodeConnections {
 
     public static final String PREFIX = "LOWCODE_CONN_";
-    /** Les types de connecteur du low-code qui citent une connexion de magasin géré. */
+    /** The low-code connector types that cite a managed store connection. */
     public static final List<String> TYPES = List.of(DataConnection.NEO4J, DataConnection.MILVUS, DataConnection.QDRANT, DataConnection.OPENSEARCH);
-    /** Comme {@code codegen.CONNECTION_ID_PATTERN} du moteur. */
+    /** Like the engine's {@code codegen.CONNECTION_ID_PATTERN}. */
     static final Pattern UUID = Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
-    /** Une connexion citée : son id (minuscules), le type du connecteur, et si une tâche {@code write} l'écrit. */
+    /** A cited connection: its id (lowercase), the connector type, and whether a {@code write} task writes it. */
     public record Reference(String connectionId, String type, boolean write) {
     }
 
@@ -41,8 +43,9 @@ public final class LowCodeConnections {
     }
 
     /**
-     * {@code LOWCODE_CONN_<UUID EN MAJUSCULES SANS TIRETS>} — 45 caractères, dans {@code ^[A-Z][A-Z0-9_]{0,47}$}. La
-     * MÊME fonction que {@code codegen.connection_env_prefix} du moteur (parité :
+     * {@code LOWCODE_CONN_<UPPERCASE UUID WITHOUT HYPHENS>} — 45 characters, within {@code
+     * ^[A-Z][A-Z0-9_]{0,47}$}. The
+     * SAME function as the engine's {@code codegen.connection_env_prefix} (parity:
      * {@code 00000000-0000-4000-8000-00000000abcd} → {@code LOWCODE_CONN_0000000000004000800000000000ABCD}).
      */
     public static String prefix(String connectionId) {
@@ -53,9 +56,10 @@ public final class LowCodeConnections {
     }
 
     /**
-     * Les connexions citées par les connecteurs de magasin du DAG ({@code tasks.*.params.connector}), dans l'ordre, une
-     * fois chacune ; une connexion lue ET écrite est {@code write}. Un connecteur sans {@code connection} est ignoré ici
-     * (le moteur l'a déjà refusé en 422) ; deux types différents pour la même connexion : 400 {@code JOB_INVALID}.
+     * The connections cited by the DAG's store connectors ({@code tasks.*.params.connector}), in order, once
+     * each; a connection read AND written is {@code write}. A connector without {@code connection} is ignored here
+     * (the engine has already refused it with 422); two different types for the same connection: 400 {@code
+     * JOB_INVALID}.
      */
     public static List<Reference> references(JsonNode definition) {
         Map<String, Reference> found = new LinkedHashMap<>();

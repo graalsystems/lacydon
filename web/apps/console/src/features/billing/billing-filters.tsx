@@ -5,9 +5,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 const ALL = 'all';
 
 /**
- * Filtre SERVEUR par statut (`GET /invoices?status=`, `GET /transactions?status=`), posé dans
- * l'emplacement `serverFilters` de `ResourceListPage` : il change la requête, pas la page chargée.
- * `''` = tous les statuts (le paramètre n'est alors pas envoyé).
+ * SERVER filter by status (`GET /invoices?status=`, `GET /transactions?status=`), placed in
+ * the `serverFilters` slot of `ResourceListPage`: it changes the query, not the loaded page.
+ * `''` = all statuses (the parameter is then not sent).
  */
 export function StatusFilter({
   value,

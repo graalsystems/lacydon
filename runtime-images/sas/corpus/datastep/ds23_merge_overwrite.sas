@@ -2,7 +2,7 @@
    exit: 0
    tables: WORK.U
 */
-/* variable commune hors BY : la table de droite l'emporte ; one-to-one sans BY */
+/* common variable outside BY: the right table wins; one-to-one without BY */
 data a; input k x; datalines;
 1 1
 2 2

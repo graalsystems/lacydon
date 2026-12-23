@@ -29,25 +29,25 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * Le modèle {@code jvmRuntime} des types JVM, flux et Hadoop du registre §0 (lot L04, 2026-10-10) :
+ * The {@code jvmRuntime} model of the JVM, stream and Hadoop types of register §0 (lot L04, 2026-10-10):
  * {@code jvm.run.sh.ftl} (spring-batch, spring-cloud-data-flow, akka-data-pipeline, beam),
  * {@code hadoop.jar.run.sh.ftl} (apachehadoop, apachemapreduce), {@code pulsar.run.sh.ftl},
- * {@code sqoop.run.sh.ftl} et {@code hive.run.sh.ftl}. Un seul pod, dimensionné par
- * {@code instanceType} comme {@link LocalRuntimeMode} — sauf Beam sur FlinkRunner, dont le cluster
- * est {@link RunFlinkCluster}.
+ * {@code sqoop.run.sh.ftl} and {@code hive.run.sh.ftl}. A single pod, sized by
+ * {@code instanceType} like {@link LocalRuntimeMode} — except Beam on FlinkRunner, whose cluster
+ * is {@link RunFlinkCluster}.
  *
  * <ul>
- *   <li>{@code cpus}, {@code memoryMb} : l'instance du pod (jamais les cœurs du nœud) ;</li>
- *   <li>{@code heapMb} : {@value #HEAP_RATIO} de la mémoire, le {@code -Xmx} du programme ;</li>
- *   <li>{@code properties} : les {@code -D} de l'utilisateur, triés ; un mot inerte chacun au rendu ;</li>
- *   <li>Beam : {@code runner} ({@code DirectRunner} ou {@code FlinkRunner}), {@code flinkMaster},
- *       {@code parallelism} ;</li>
- *   <li>Pulsar : {@code brokerHeapMb}, {@code brokerDirectMb}, {@code clientHeapMb} (le broker et le
- *       programme partagent le pod), {@code topics} en URL complète ;</li>
- *   <li>Sqoop (façade Spark JDBC, ADR 0045) : {@code sqoopWords} ({@link SqoopCommand}),
- *       {@code passwordEnv}, {@code driverMemoryMb} ;</li>
- *   <li>Hive : {@code cores}, {@code driverMemoryMb} ({@link SparkLocalMode#HEAP_RATIO}), {@code conf}
- *       filtrée par {@link SparkLocalMode#ignored} et {@link SparkLocalMode#reserved}, {@code ignoredConf},
+ *   <li>{@code cpus}, {@code memoryMb}: the pod's instance (never the node's cores);</li>
+ *   <li>{@code heapMb}: {@value #HEAP_RATIO} of the memory, the program's {@code -Xmx};</li>
+ *   <li>{@code properties}: the user's {@code -D}, sorted; each an inert word at rendering;</li>
+ *   <li>Beam: {@code runner} ({@code DirectRunner} or {@code FlinkRunner}), {@code flinkMaster},
+ *       {@code parallelism};</li>
+ *   <li>Pulsar: {@code brokerHeapMb}, {@code brokerDirectMb}, {@code clientHeapMb} (the broker and the
+ *       program share the pod), {@code topics} as full URLs;</li>
+ *   <li>Sqoop (Spark JDBC facade, ADR 0045): {@code sqoopWords} ({@link SqoopCommand}),
+ *       {@code passwordEnv}, {@code driverMemoryMb};</li>
+ *   <li>Hive: {@code cores}, {@code driverMemoryMb} ({@link SparkLocalMode#HEAP_RATIO}), {@code conf}
+ *       filtered by {@link SparkLocalMode#ignored} and {@link SparkLocalMode#reserved}, {@code ignoredConf},
  *       {@code reservedConf}.</li>
  * </ul>
  */
@@ -109,18 +109,18 @@ final class JvmRuntimeMode {
         } else if (options instanceof SqoopOptions sqoop) {
             model.put("sqoopWords", SqoopCommand.parse(sqoop.getCommand()));
             String passwordEnv = StringUtils.trimToEmpty(sqoop.getPasswordEnv());
-            // Rendu tel quel dans `${NOM+x}` du script : un identifiant shell, sinon rien ne part (400 à la création).
+            // Rendered as is in `${NAME+x}` of the script: a shell identifier, otherwise nothing starts (400 at creation).
             if (!passwordEnv.isEmpty() && !passwordEnv.matches("[A-Za-z_][A-Za-z0-9_]*")) {
-                throw new IllegalArgumentException("password_env : un nom de secret du job est attendu, reçu « " + passwordEnv + " »");
+                throw new IllegalArgumentException("password_env: a secret name of the job is expected, got '" + passwordEnv + "'");
             }
             model.put("passwordEnv", passwordEnv);
             model.put("driverMemoryMb", sparkDriverMemoryMb(memoryMb, options.getInstanceType()));
         } else if (options instanceof graal.systems.system.KafkaMirrorOptions) {
-            // ADR 0105, H10 : MirrorMaker 2 n'a besoin que du tas (heapMb), posé plus haut.
+            // ADR 0105, H10: MirrorMaker 2 only needs the heap (heapMb), set above.
             model.put("cores", cpus);
         } else if (options instanceof graal.systems.system.IcebergMigrationOptions
                 || options instanceof graal.systems.system.CompareOptions) {
-            // ADR 0105, H4 et H8 : spark-submit local, mêmes cœurs et mémoire du driver que hive.
+            // ADR 0105, H4 and H8: local spark-submit, same cores and driver memory as hive.
             model.put("cores", cpus);
             model.put("driverMemoryMb", sparkDriverMemoryMb(memoryMb, options.getInstanceType()));
         } else if (options instanceof HiveOptions hive) {
@@ -157,21 +157,22 @@ final class JvmRuntimeMode {
     }
 
     /**
-     * Le tas du driver Spark (façade Sqoop, Hive) : {@link SparkLocalMode#HEAP_RATIO} de l'instance. Spark refuse de
-     * démarrer sous ~450 Mio de mémoire système (« INVALID_DRIVER_MEMORY … must be at least 471859200 ») : une instance
-     * trop petite est refusée ICI (400 au lancement, avec le type nommé) plutôt qu'un run qui échoue au démarrage
-     * (mesuré sur dev le 2026-10-24 : Sqoop sur Standard_Development_D0_v1, driver 307m, run failed).
+     * The heap of the Spark driver (Sqoop facade, Hive): {@link SparkLocalMode#HEAP_RATIO} of the instance. Spark
+     * refuses to start under ~450 MiB of system memory ("INVALID_DRIVER_MEMORY … must be at least 471859200"): an
+     * instance that is too small is refused HERE (400 at launch, with the type named) rather than a run that
+     * fails at startup (measured on dev on 2026-10-24: Sqoop on Standard_Development_D0_v1, driver 307m, run
+     * failed).
      */
     static long sparkDriverMemoryMb(long memoryMb, String instanceType) {
         long driverMemoryMb = (long) (memoryMb * SparkLocalMode.HEAP_RATIO);
         if (driverMemoryMb < SPARK_MIN_DRIVER_MB) {
-            throw new IllegalArgumentException("le type d'instance " + instanceType + " (" + memoryMb + " Mio) est trop petit "
-                    + "pour Spark : " + SPARK_MIN_DRIVER_MB + " Mio de tas au moins, soit une instance d'au moins "
-                    + (long) Math.ceil(SPARK_MIN_DRIVER_MB / SparkLocalMode.HEAP_RATIO) + " Mio");
+            throw new IllegalArgumentException("instance type " + instanceType + " (" + memoryMb + " MiB) is too small "
+                    + "for Spark: at least " + SPARK_MIN_DRIVER_MB + " MiB of heap, i.e. an instance of at least "
+                    + (long) Math.ceil(SPARK_MIN_DRIVER_MB / SparkLocalMode.HEAP_RATIO) + " MiB");
         }
         return driverMemoryMb;
     }
 
-    /** Le plus petit tas avec lequel le driver Spark démarre (450 Mio de mémoire système exigés, plus la marge de la JVM). */
+    /** The smallest heap with which the Spark driver starts (450 MiB of system memory required, plus the JVM margin). */
     static final long SPARK_MIN_DRIVER_MB = 512;
 }

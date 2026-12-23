@@ -57,20 +57,20 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * R0.4 (revue du 2026-09-28) puis règle du 2026-10-23 : qui pose un kubeconfig, vers quel apiserver,
- * dans quel namespace. L'administrateur de la PLATEFORME pose tout kubeconfig sain ; un administrateur
- * de LOCATAIRE, seulement sur une infrastructure privée de son locataire et vers un apiserver public ou
- * de la liste blanche ; personne avec un exec-plugin. Les droits du kubeconfig sont vérifiés avant
- * l'écriture (sauf {@code skip_check}, plateforme seule).
+ * R0.4 (review of 2026-09-28) then the rule of 2026-10-23: who sets a kubeconfig, toward which apiserver,
+ * in which namespace. The PLATFORM administrator sets any healthy kubeconfig; a TENANT administrator, only
+ * on a private infrastructure of their tenant and toward a public or allowlisted apiserver; nobody with an
+ * exec plugin. The kubeconfig's permissions are checked before the write (except with {@code skip_check},
+ * platform only).
  */
 @ExtendWith(MockitoExtension.class)
 class InfrastructureKubeconfigGuardTest {
 
     private static final String KC = "http://localhost:8089";
 
-    /** Un apiserver public (adresse résolue par le faux DNS ci-dessous). */
+    /** A public apiserver (address resolved by the fake DNS below). */
     static final String PUBLIC_SERVER = "https://api.cluster.example:6443";
-    /** Un apiserver du réseau interne (RFC 1918). */
+    /** An apiserver of the internal network (RFC 1918). */
     static final String PRIVATE_SERVER = "https://k3d-graal-serverlb:6443";
 
     static String kubeconfig(String server) {
@@ -114,7 +114,7 @@ class InfrastructureKubeconfigGuardTest {
             current-context: evil
             """;
 
-    /** Un faux DNS : aucune requête réseau dans ce test. */
+    /** A fake DNS: no network request in this test. */
     static InetAddress[] resolve(String host) throws UnknownHostException {
         return switch (host) {
             case "api.cluster.example" -> new InetAddress[]{InetAddress.getByAddress(host, new byte[]{51, 15, 0, 10})};
@@ -149,14 +149,14 @@ class InfrastructureKubeconfigGuardTest {
         this.tenant = new Tenant();
         this.tenant.setId("energie-demo");
         this.tenant.setRealm("energie-demo");
-        // Contre-revue (D) : par défaut, aucune charge servie sur l'infrastructure.
+        // Counter-review (D): by default, no workload served on the infrastructure.
         org.mockito.Mockito.lenient().when(this.infrastructureRepositoryAdapter.countWorkloads(any())).thenReturn(Mono.just(0L));
-        // Par défaut, une infrastructure globale (propriétaire vide).
+        // By default, a global infrastructure (empty owner).
         org.mockito.Mockito.lenient().when(this.infrastructureRepositoryAdapter.findOwnerTenantId(any())).thenReturn(Mono.just(""));
     }
 
     static InfrastructureCheck ready(boolean networkPolicies) {
-        return new InfrastructureCheck("equipe-data", PUBLIC_SERVER, List.of(
+        return new InfrastructureCheck("team-data", PUBLIC_SERVER, List.of(
                 new InfrastructureCheck.Check("create", "jobs", "batch", true, true, null, null),
                 new InfrastructureCheck.Check("create", "networkpolicies", "networking.k8s.io", networkPolicies, true, null, null),
                 new InfrastructureCheck.Check("patch", "deployments", "apps", false, false, null, null)),
@@ -181,24 +181,24 @@ class InfrastructureKubeconfigGuardTest {
         });
     }
 
-    // --- administrateur de locataire -------------------------------------------------------------
+    // --- tenant administrator --------------------------------------------------------------------
 
     @Test
-    @DisplayName("TENANT_ADMIN : infrastructure privée vers un apiserver PUBLIC, namespace choisi -> écrite, droits vérifiés")
+    @DisplayName("TENANT_ADMIN: private infrastructure to a PUBLIC apiserver, chosen namespace -> written, permissions checked")
     void tenantAdminCreatesAPrivateInfrastructureOnAPublicServer() {
         tenantMayCreate();
         Infrastructure infrastructure = infrastructure(kubeconfig(PUBLIC_SERVER));
-        target(infrastructure).setNamespace("equipe-data");
+        target(infrastructure).setNamespace("team-data");
 
         StepVerifier.create(this.manager.createInfrastructure(this.tenant, infrastructure).contextWrite(as(tenantAdmin())))
                 .assertNext(created -> assertThat(created.getType()).isEqualTo(InfrastructureManager.PRIVATE_TYPE))
                 .verifyComplete();
-        assertThat(this.checked).singleElement().satisfies(t -> assertThat(t.getNamespace()).isEqualTo("equipe-data"));
+        assertThat(this.checked).singleElement().satisfies(t -> assertThat(t.getNamespace()).isEqualTo("team-data"));
         verify(this.infrastructureRepositoryAdapter).createInfrastructure(this.tenant, infrastructure);
     }
 
     @Test
-    @DisplayName("TENANT_ADMIN : apiserver du réseau interne hors liste blanche -> 400 KUBECONFIG_SERVER_NOT_ALLOWED, rien n'est écrit ni joint")
+    @DisplayName("TENANT_ADMIN: apiserver on the internal network outside the allowlist -> 400 KUBECONFIG_SERVER_NOT_ALLOWED, nothing is written or contacted")
     void tenantAdminCannotAimAtAPrivateServer() {
         StepVerifier.create(this.manager.createInfrastructure(this.tenant, infrastructure(SAFE_KUBECONFIG)).contextWrite(as(tenantAdmin())))
                 .verifyErrorSatisfies(e -> {
@@ -210,10 +210,10 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("TENANT_ADMIN : apiserver interne MAIS dans graal.infrastructures.kubeconfig.allowed-servers -> accepté")
+    @DisplayName("TENANT_ADMIN: internal apiserver BUT listed in graal.infrastructures.kubeconfig.allowed-servers -> accepted")
     void tenantAdminMayUseAnAllowListedServer() {
         tenantMayCreate();
-        this.manager.setKubeconfigServerPolicy(new KubeconfigServerPolicy(" https://autre:443, " + PRIVATE_SERVER + "/ ",
+        this.manager.setKubeconfigServerPolicy(new KubeconfigServerPolicy(" https://other:443, " + PRIVATE_SERVER + "/ ",
                 InfrastructureKubeconfigGuardTest::resolve));
 
         StepVerifier.create(this.manager.createInfrastructure(this.tenant, infrastructure(SAFE_KUBECONFIG)).contextWrite(as(tenantAdmin())))
@@ -223,7 +223,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("TENANT_ADMIN : http:// ou adresse avec identifiants -> 400 KUBECONFIG_SERVER_NOT_ALLOWED")
+    @DisplayName("TENANT_ADMIN: http:// or an address with credentials -> 400 KUBECONFIG_SERVER_NOT_ALLOWED")
     void tenantAdminNeedsHttpsWithoutCredentials() {
         for (String server : List.of("http://api.cluster.example:6443", "https://u:p@api.cluster.example:6443", "https://169.254.169.254")) {
             StepVerifier.create(this.manager.createInfrastructure(this.tenant, infrastructure(kubeconfig(server))).contextWrite(as(tenantAdmin())))
@@ -233,7 +233,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("TENANT_ADMIN : PATCH du kubeconfig d'une infrastructure PARTAGÉE -> 403 KUBECONFIG_PLATFORM_ADMIN_ONLY, rien n'est écrit")
+    @DisplayName("TENANT_ADMIN: PATCH of the kubeconfig of a SHARED infrastructure -> 403 KUBECONFIG_PLATFORM_ADMIN_ONLY, nothing is written")
     void tenantAdminCannotPatchASharedInfrastructure() {
         when(this.infrastructureRepositoryAdapter.findOwnerTenantId("inf-1")).thenReturn(Mono.just(""));
         Infrastructure old = infrastructure(null);
@@ -247,7 +247,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("TENANT_ADMIN : PATCH du kubeconfig de SON infrastructure privée vers un apiserver public -> écrit")
+    @DisplayName("TENANT_ADMIN: PATCH of the kubeconfig of THEIR private infrastructure to a public apiserver -> written")
     void tenantAdminPatchesItsPrivateInfrastructure() {
         when(this.infrastructureRepositoryAdapter.findOwnerTenantId("inf-1")).thenReturn(Mono.just("energie-demo"));
         when(this.infrastructureRepositoryAdapter.updateInfrastructure(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
@@ -261,14 +261,14 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("TENANT_ADMIN : changer SEULEMENT le namespace ou le contexte d'identifiants posés par la plateforme -> 400 KUBECONFIG_REQUIRED")
+    @DisplayName("TENANT_ADMIN: changing ONLY the namespace or the context of credentials set by the platform -> 400 KUBECONFIG_REQUIRED")
     void tenantAdminCannotRedirectPlatformCredentials() {
         when(this.infrastructureRepositoryAdapter.findOwnerTenantId("inf-1")).thenReturn(Mono.just("energie-demo"));
         for (boolean namespace : List.of(true, false)) {
             Infrastructure old = infrastructure(kubeconfig(PUBLIC_SERVER));
             Infrastructure patched = infrastructure(kubeconfig(PUBLIC_SERVER));
             if (namespace) {
-                target(patched).setNamespace("autre-namespace");
+                target(patched).setNamespace("other-namespace");
             } else {
                 target(patched).setContext("k3d");
             }
@@ -284,15 +284,15 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("TENANT_ADMIN : changer le namespace de SON kubeconfig (infrastructure déjà non fiable) -> écrit, toujours non fiable")
+    @DisplayName("TENANT_ADMIN: changing the namespace of THEIR kubeconfig (infrastructure already untrusted) -> written, still untrusted")
     void tenantAdminMayMoveItsOwnKubeconfig() {
         when(this.infrastructureRepositoryAdapter.findOwnerTenantId("inf-1")).thenReturn(Mono.just("energie-demo"));
         when(this.infrastructureRepositoryAdapter.updateInfrastructure(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
         Infrastructure old = infrastructure(kubeconfig(PUBLIC_SERVER));
         old.setTrusted(false);
         Infrastructure patched = infrastructure(kubeconfig(PUBLIC_SERVER));
-        patched.setTrusted(true); // un corps ne pose JAMAIS trusted : recalculé
-        target(patched).setNamespace("autre-namespace");
+        patched.setTrusted(true); // a body NEVER sets trusted: recomputed
+        target(patched).setNamespace("other-namespace");
 
         StepVerifier.create(this.manager.updateInfrastructure(this.tenant, old, patched).contextWrite(as(tenantAdmin())))
                 .assertNext(written -> {
@@ -300,17 +300,17 @@ class InfrastructureKubeconfigGuardTest {
                     assertThat(target(written).isUntrusted()).isTrue();
                 })
                 .verifyComplete();
-        assertThat(this.checked).singleElement().satisfies(t -> assertThat(t.isUntrusted()).as("client épinglé à la vérification").isTrue());
+        assertThat(this.checked).singleElement().satisfies(t -> assertThat(t.isUntrusted()).as("client pinned at verification").isTrue());
     }
 
     @Test
-    @DisplayName("TENANT_ADMIN : son kubeconfig (non fiable) qui vise un apiserver interne, namespace changé -> 400 KUBECONFIG_SERVER_NOT_ALLOWED")
+    @DisplayName("TENANT_ADMIN: their kubeconfig (untrusted) that targets an internal apiserver, namespace changed -> 400 KUBECONFIG_SERVER_NOT_ALLOWED")
     void tenantAdminCannotMoveAnInternalKubeconfig() {
         when(this.infrastructureRepositoryAdapter.findOwnerTenantId("inf-1")).thenReturn(Mono.just("energie-demo"));
         Infrastructure old = infrastructure(SAFE_KUBECONFIG);
         old.setTrusted(false);
         Infrastructure patched = infrastructure(SAFE_KUBECONFIG);
-        target(patched).setNamespace("autre-namespace");
+        target(patched).setNamespace("other-namespace");
 
         StepVerifier.create(this.manager.updateInfrastructure(this.tenant, old, patched).contextWrite(as(tenantAdmin())))
                 .verifyErrorSatisfies(e -> assertError(e, "KUBECONFIG_SERVER_NOT_ALLOWED"));
@@ -318,7 +318,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("private_tenant_id : la plateforme écrit une infra de confiance PRIVÉE à ce locataire (ligne du locataire cible, type private, trusted, ni quota ni rôle)")
+    @DisplayName("private_tenant_id: the platform writes a trusted infrastructure PRIVATE to this tenant (row of the target tenant, type private, trusted, no quota or role)")
     void platformCreatesATrustedInfrastructurePrivateToATenant() {
         Tenant owner = new Tenant();
         owner.setId("client360");
@@ -343,7 +343,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("private_tenant_id : un administrateur de locataire -> 403 PRIVATE_TENANT_PLATFORM_ADMIN_ONLY, rien n'est joint ni écrit")
+    @DisplayName("private_tenant_id: a tenant administrator -> 403 PRIVATE_TENANT_PLATFORM_ADMIN_ONLY, nothing is contacted or written")
     void aTenantAdminCannotCreateAnInfrastructurePrivateToAnotherTenant() {
         Tenant owner = new Tenant();
         owner.setId("client360");
@@ -355,7 +355,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("private_tenant_id : meme avec TENANT_ADMIN accorde et pour SON propre locataire -> 403, seul l'administrateur de la plateforme")
+    @DisplayName("private_tenant_id: even with TENANT_ADMIN granted and for THEIR own tenant -> 403, only the platform administrator")
     void aTenantAdminWithTheTenantRightCannotCreateAPrivateInfrastructureEvenForHisOwnTenant() {
         StepVerifier.create(this.manager.createPrivateInfrastructure(this.tenant, this.tenant, infrastructure(kubeconfig(PUBLIC_SERVER)), false)
                         .contextWrite(as(tenantAdmin())))
@@ -365,7 +365,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("trusted : faux après une cible écrite par un TENANT_ADMIN, vrai par la plateforme, inchangé sans changement de cible")
+    @DisplayName("trusted: false after a target written by a TENANT_ADMIN, true by the platform, unchanged without a target change")
     void trustedIsComputedOnEveryWrite() {
         tenantMayCreate();
         Infrastructure byTenant = infrastructure(kubeconfig(PUBLIC_SERVER));
@@ -384,15 +384,15 @@ class InfrastructureKubeconfigGuardTest {
         old.setTrusted(false);
         Infrastructure described = infrastructure(null);
         target(described).setMode("in-cluster");
-        described.setDescription("APRES");
+        described.setDescription("AFTER");
         when(this.infrastructureRepositoryAdapter.updateInfrastructure(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
         StepVerifier.create(this.manager.updateInfrastructure(this.tenant, old, described).contextWrite(as(tenantAdmin())))
-                .assertNext(written -> assertThat(written.isTrusted()).as("celui de la ligne").isFalse())
+                .assertNext(written -> assertThat(written.isTrusted()).as("that of the row").isFalse())
                 .verifyComplete();
     }
 
     @Test
-    @DisplayName("TENANT_ADMIN : l'identité de graal-api (in-cluster) vers un autre namespace -> 403")
+    @DisplayName("TENANT_ADMIN: graal-api's identity (in-cluster) to another namespace -> 403")
     void tenantAdminCannotPointGraalApiItselfElsewhere() {
         Infrastructure infrastructure = infrastructure(null);
         target(infrastructure).setMode("in-cluster");
@@ -404,7 +404,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("un membre sans TENANT_ADMIN -> 403 KUBECONFIG_TENANT_ADMIN_ONLY")
+    @DisplayName("a member without TENANT_ADMIN -> 403 KUBECONFIG_TENANT_ADMIN_ONLY")
     void aMemberCannotSetAKubeconfig() {
         this.rbac.granted = false;
 
@@ -414,13 +414,13 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("un TENANT_ADMIN modifie encore le reste d'une infrastructure (cible inchangée), sans vérification")
+    @DisplayName("a TENANT_ADMIN still edits the rest of an infrastructure (target unchanged), without verification")
     void tenantAdminCanStillPatchOtherFields() {
         Infrastructure old = infrastructure(null);
         target(old).setMode("in-cluster");
         Infrastructure patched = infrastructure(null);
         target(patched).setMode("in-cluster");
-        patched.setDescription("APRES");
+        patched.setDescription("AFTER");
         when(this.infrastructureRepositoryAdapter.updateInfrastructure(any(), any())).thenReturn(Mono.just(patched));
 
         StepVerifier.create(this.manager.updateInfrastructure(this.tenant, old, patched)
@@ -432,7 +432,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("TENANT_ADMIN : ?skip_check=true -> 403 SKIP_CHECK_PLATFORM_ADMIN_ONLY")
+    @DisplayName("TENANT_ADMIN: ?skip_check=true -> 403 SKIP_CHECK_PLATFORM_ADMIN_ONLY")
     void tenantAdminCannotSkipTheCheck() {
         StepVerifier.create(this.manager.createInfrastructure(this.tenant, infrastructure(kubeconfig(PUBLIC_SERVER)), true)
                         .contextWrite(as(tenantAdmin())))
@@ -440,12 +440,12 @@ class InfrastructureKubeconfigGuardTest {
         verifyNoInteractions(this.infrastructureRepositoryAdapter);
     }
 
-    // --- tous -------------------------------------------------------------------------------------
+    // --- all --------------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("namespace hors DNS-1123 -> 400 INFRASTRUCTURE_NAMESPACE_INVALID, même pour la plateforme")
+    @DisplayName("namespace not DNS-1123 -> 400 INFRASTRUCTURE_NAMESPACE_INVALID, even for the platform")
     void anInvalidNamespaceIsRefused() {
-        for (String namespace : List.of("Graal_Run", "-run", "a".repeat(64), "run.equipe")) {
+        for (String namespace : List.of("Graal_Run", "-run", "a".repeat(64), "run.team")) {
             Infrastructure infrastructure = infrastructure(kubeconfig(PUBLIC_SERVER));
             target(infrastructure).setNamespace(namespace);
             StepVerifier.create(this.manager.createInfrastructure(this.tenant, infrastructure).contextWrite(as(platformAdmin())))
@@ -456,7 +456,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("droits insuffisants -> 400 KUBECONFIG_INSUFFICIENT_RIGHTS qui liste les droits requis manquants, rien n'est écrit")
+    @DisplayName("insufficient permissions -> 400 KUBECONFIG_INSUFFICIENT_RIGHTS that lists the missing required permissions, nothing is written")
     void insufficientRightsAreRefused() {
         this.checkResult = ready(false);
 
@@ -464,14 +464,14 @@ class InfrastructureKubeconfigGuardTest {
                 .verifyErrorSatisfies(e -> {
                     assertError(e, "KUBECONFIG_INSUFFICIENT_RIGHTS");
                     assertThat(((InternalException) e).getError().getMessage())
-                            .contains("equipe-data").contains("create networkpolicies.networking.k8s.io")
+                            .contains("team-data").contains("create networkpolicies.networking.k8s.io")
                             .doesNotContain("deployments").doesNotContain("redacted");
                 });
         verifyNoInteractions(this.infrastructureRepositoryAdapter);
     }
 
     @Test
-    @DisplayName("contexte nommé absent du kubeconfig -> 400 INVALID_KUBECONFIG")
+    @DisplayName("named context absent from the kubeconfig -> 400 INVALID_KUBECONFIG")
     void anUndeclaredContextIsRefused() {
         Infrastructure infrastructure = infrastructure(kubeconfig(PUBLIC_SERVER));
         target(infrastructure).setContext("prod");
@@ -483,10 +483,10 @@ class InfrastructureKubeconfigGuardTest {
                 });
     }
 
-    // --- administrateur de plateforme -------------------------------------------------------------
+    // --- platform administrator -------------------------------------------------------------------
 
     @Test
-    @DisplayName("l'administrateur plateforme avec un kubeconfig a exec-plugin recoit 400 INVALID_KUBECONFIG")
+    @DisplayName("the platform administrator with an exec-plugin kubeconfig gets 400 INVALID_KUBECONFIG")
     void platformAdminWithAnExecPluginGets400() {
         StepVerifier.create(this.manager.createInfrastructure(this.tenant, infrastructure(EXEC_KUBECONFIG))
                         .contextWrite(as(platformAdmin())))
@@ -499,7 +499,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("l'administrateur plateforme ne fait plus lire file:/etc/passwd : 400, jamais de lecture")
+    @DisplayName("the platform administrator can no longer have file:/etc/passwd read: 400, never a read")
     void platformAdminCannotPointAtAFile() {
         StepVerifier.create(this.manager.createInfrastructure(this.tenant, infrastructure("file:/etc/passwd"))
                         .contextWrite(as(platformAdmin())))
@@ -510,7 +510,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("l'administrateur plateforme pose un kubeconfig en ligne sain (base64:), apiserver interne compris, droits vérifiés")
+    @DisplayName("the platform administrator sets a sound inline kubeconfig (base64:), internal apiserver included, permissions checked")
     void platformAdminCanSetASafeKubeconfig() {
         String value = "base64:" + Base64.getEncoder().encodeToString(SAFE_KUBECONFIG.getBytes(StandardCharsets.UTF_8));
         Infrastructure infrastructure = infrastructure(value);
@@ -524,7 +524,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("l'administrateur plateforme : ?skip_check=true écrit sans joindre l'apiserver")
+    @DisplayName("the platform administrator: ?skip_check=true writes without contacting the apiserver")
     void platformAdminMaySkipTheCheck() {
         this.checkResult = ready(false);
         Infrastructure infrastructure = infrastructure(SAFE_KUBECONFIG);
@@ -539,7 +539,7 @@ class InfrastructureKubeconfigGuardTest {
     // --- POST /infrastructures/{id}/check --------------------------------------------------------
 
     @Test
-    @DisplayName("check : TENANT_ADMIN sur une infrastructure partagée -> 403 ; sur la sienne -> le résultat ; plateforme -> le résultat")
+    @DisplayName("check: TENANT_ADMIN on a shared infrastructure -> 403; on their own -> the result; platform -> the result")
     void checkIsReservedToWhoCanModifyTheInfrastructure() {
         Infrastructure infrastructure = infrastructure(kubeconfig(PUBLIC_SERVER));
         when(this.infrastructureRepositoryAdapter.findInfrastructureById(this.tenant, "inf-1")).thenReturn(Mono.just(infrastructure));
@@ -561,7 +561,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("check : un membre sans droit d'édition -> refusé, l'apiserver n'est pas joint")
+    @DisplayName("check: a member without edit permission -> refused, the apiserver is not contacted")
     void checkWithoutTheEditRightIsRefused() {
         this.rbac.granted = false;
         when(this.infrastructureRepositoryAdapter.findInfrastructureById(this.tenant, "inf-1")).thenReturn(Mono.just(infrastructure(kubeconfig(PUBLIC_SERVER))));
@@ -573,18 +573,18 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("check : infrastructure inconnue -> vide (404) AVANT tout contrôle de droit ou de propriétaire")
+    @DisplayName("check: unknown infrastructure -> empty (404) BEFORE any permission or owner check")
     void checkOfAnUnknownInfrastructureIsEmptyFirst() {
-        when(this.infrastructureRepositoryAdapter.findInfrastructureById(this.tenant, "inconnue")).thenReturn(Mono.empty());
+        when(this.infrastructureRepositoryAdapter.findInfrastructureById(this.tenant, "unknown")).thenReturn(Mono.empty());
 
-        StepVerifier.create(this.manager.checkInfrastructure(this.tenant, "inconnue").contextWrite(as(tenantAdmin())))
+        StepVerifier.create(this.manager.checkInfrastructure(this.tenant, "unknown").contextWrite(as(tenantAdmin())))
                 .verifyComplete();
         verify(this.infrastructureRepositoryAdapter, never()).findOwnerTenantId(any());
         assertThat(this.checked).isEmpty();
     }
 
     @Test
-    @DisplayName("check : TENANT_ADMIN sur sa cible in-cluster (identité de graal-api) -> 403 ; la plateforme -> le résultat")
+    @DisplayName("check: TENANT_ADMIN on their in-cluster target (graal-api's identity) -> 403; the platform -> the result")
     void checkOfGraalApiItselfIsPlatformOnly() {
         Infrastructure infrastructure = infrastructure(null);
         target(infrastructure).setMode("in-cluster");
@@ -601,7 +601,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("contexte hors mode kubeconfig : ignoré (aucun contrôle, aucune vérification)")
+    @DisplayName("context outside kubeconfig mode: ignored (no check, no verification)")
     void aContextOutsideKubeconfigModeIsIgnored() {
         Infrastructure old = infrastructure(null);
         target(old).setMode("in-cluster");
@@ -616,55 +616,55 @@ class InfrastructureKubeconfigGuardTest {
         assertThat(this.checked).isEmpty();
     }
 
-    // --- contre-revue du 2026-10-24 ----------------------------------------------------------------
+    // --- counter-review of 2026-10-24 --------------------------------------------------------------
 
     @Test
-    @DisplayName("(A) plateforme : changer SEULEMENT le namespace d'une infrastructure non fiable la garde non fiable ; fournir le kubeconfig ou in-cluster la rend fiable")
+    @DisplayName("(A) platform: changing ONLY the namespace of an untrusted infrastructure keeps it untrusted; supplying the kubeconfig or in-cluster makes it trusted")
     void thePlatformRestoresTrustOnlyWithItsOwnCredentials() {
         when(this.infrastructureRepositoryAdapter.updateInfrastructure(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
         Infrastructure old = infrastructure(kubeconfig(PUBLIC_SERVER));
         old.setTrusted(false);
 
         Infrastructure moved = infrastructure(kubeconfig(PUBLIC_SERVER));
-        target(moved).setNamespace("autre-namespace");
+        target(moved).setNamespace("other-namespace");
         StepVerifier.create(this.manager.updateInfrastructure(this.tenant, old, moved).contextWrite(as(platformAdmin())))
                 .assertNext(written -> {
-                    assertThat(written.isTrusted()).as("le kubeconfig du locataire reste en place").isFalse();
+                    assertThat(written.isTrusted()).as("the tenant's kubeconfig stays in place").isFalse();
                     assertThat(target(written).isUntrusted()).isTrue();
                 })
                 .verifyComplete();
 
-        Infrastructure rekeyed = infrastructure(kubeconfig("https://api.plateforme.example:6443"));
+        Infrastructure rekeyed = infrastructure(kubeconfig("https://api.platform.example:6443"));
         StepVerifier.create(this.manager.updateInfrastructure(this.tenant, old, rekeyed).contextWrite(as(platformAdmin())))
-                .assertNext(written -> assertThat(written.isTrusted()).as("kubeconfig fourni par la plateforme").isTrue())
+                .assertNext(written -> assertThat(written.isTrusted()).as("kubeconfig supplied by the platform").isTrue())
                 .verifyComplete();
 
         Infrastructure inCluster = infrastructure(kubeconfig(PUBLIC_SERVER));
         target(inCluster).setMode("in-cluster");
         StepVerifier.create(this.manager.updateInfrastructure(this.tenant, old, inCluster).contextWrite(as(platformAdmin())))
-                .assertNext(written -> assertThat(written.isTrusted()).as("identité de graal-api").isTrue())
+                .assertNext(written -> assertThat(written.isTrusted()).as("graal-api's identity").isTrue())
                 .verifyComplete();
     }
 
     @Test
-    @DisplayName("(B) deux PATCH d'un TENANT_ADMIN (in-cluster, puis kubeconfig dans un autre namespace) : le kubeconfig de la plateforme est retiré dès le premier")
+    @DisplayName("(B) two PATCHes by a TENANT_ADMIN (in-cluster, then kubeconfig in another namespace): the platform's kubeconfig is removed from the first one")
     void platformCredentialsNeverSurviveTheSwitchToUntrusted() {
         when(this.infrastructureRepositoryAdapter.findOwnerTenantId("inf-1")).thenReturn(Mono.just("energie-demo"));
         when(this.infrastructureRepositoryAdapter.updateInfrastructure(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
-        Infrastructure platformOwned = infrastructure(SAFE_KUBECONFIG); // posé par la plateforme : fiable
+        Infrastructure platformOwned = infrastructure(SAFE_KUBECONFIG); // set by the platform: trusted
 
-        // PATCH 1 : mode in-cluster, namespace nul — le JSON Patch renvoie le kubeconfig intact.
+        // PATCH 1: in-cluster mode, null namespace — the JSON Patch sends the kubeconfig back intact.
         Infrastructure first = infrastructure(SAFE_KUBECONFIG);
         target(first).setMode("in-cluster");
         Infrastructure afterFirst = this.manager.updateInfrastructure(this.tenant, platformOwned, first)
                 .contextWrite(as(tenantAdmin())).block();
         assertThat(afterFirst.isTrusted()).isFalse();
-        assertThat(target(afterFirst).getKubeconfig()).as("identifiants de la plateforme retirés").isNull();
+        assertThat(target(afterFirst).getKubeconfig()).as("platform credentials removed").isNull();
 
-        // PATCH 2 : retour en kubeconfig dans un autre namespace — il n'y a plus rien à rediriger.
+        // PATCH 2: back to a kubeconfig in another namespace — there is nothing left to redirect.
         Infrastructure second = infrastructure(target(afterFirst).getKubeconfig());
         target(second).setMode("kubeconfig");
-        target(second).setNamespace("autre-namespace");
+        target(second).setNamespace("other-namespace");
         Infrastructure afterSecond = this.manager.updateInfrastructure(this.tenant, afterFirst, second)
                 .contextWrite(as(tenantAdmin())).block();
         assertThat(afterSecond.isTrusted()).isFalse();
@@ -673,7 +673,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("supprimer une infrastructure qui porte des entrepôts ou des charges -> 409 INFRASTRUCTURE_TARGET_IN_USE, rien n'est supprimé ; sans charge -> supprimée")
+    @DisplayName("deleting an infrastructure that carries warehouses or workloads -> 409 INFRASTRUCTURE_TARGET_IN_USE, nothing is deleted; without workloads -> deleted")
     void anInfrastructureHoldingWorkloadsIsNotDeleted() {
         Infrastructure infrastructure = infrastructure(kubeconfig(PUBLIC_SERVER));
         when(this.infrastructureRepositoryAdapter.findInfrastructureById(any(), eq("inf-1"))).thenReturn(Mono.just(infrastructure));
@@ -691,7 +691,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("2026-11-03 : la plateforme supprime l'infrastructure PRIVÉE d'un locataire sous ce locataire (avant : périmètre des globales, 404, ligne et kubeconfig orphelins)")
+    @DisplayName("2026-11-03: the platform deletes a tenant's PRIVATE infrastructure under that tenant (before: scope of the global ones, 404, orphaned row and kubeconfig)")
     void platformDeletesAPrivateInfrastructureUnderItsTenant() {
         Infrastructure infrastructure = infrastructure(kubeconfig(PUBLIC_SERVER));
         when(this.infrastructureRepositoryAdapter.findInfrastructureById(any(), eq("inf-1"))).thenReturn(Mono.just(infrastructure));
@@ -706,27 +706,27 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("suppression du locataire : ses infrastructures PRIVÉES partent sous son périmètre ; une globale lue avec elles n'est jamais visée")
+    @DisplayName("tenant deletion: its PRIVATE infrastructures go under its scope; a global one read along with them is never targeted")
     void tenantDeletionRemovesOnlyItsPrivateInfrastructures() {
-        Infrastructure prive = infrastructure(kubeconfig(PUBLIC_SERVER));
-        prive.setType(InfrastructureManager.PRIVATE_TYPE);
-        Infrastructure globale = infrastructure(kubeconfig(PUBLIC_SERVER));
-        globale.setId("inf-globale");
-        globale.setType("shared");
-        when(this.infrastructureRepositoryAdapter.findInfrastructures(this.tenant)).thenReturn(reactor.core.publisher.Flux.just(prive, globale));
-        when(this.infrastructureRepositoryAdapter.deleteInfrastructure(eq(this.tenant), eq(prive))).thenReturn(Mono.just(true));
+        Infrastructure privateNet = infrastructure(kubeconfig(PUBLIC_SERVER));
+        privateNet.setType(InfrastructureManager.PRIVATE_TYPE);
+        Infrastructure global = infrastructure(kubeconfig(PUBLIC_SERVER));
+        global.setId("inf-global");
+        global.setType("shared");
+        when(this.infrastructureRepositoryAdapter.findInfrastructures(this.tenant)).thenReturn(reactor.core.publisher.Flux.just(privateNet, global));
+        when(this.infrastructureRepositoryAdapter.deleteInfrastructure(eq(this.tenant), eq(privateNet))).thenReturn(Mono.just(true));
         when(this.searchOperationAdapter.delete(any(Tenant.class), any())).thenReturn(Mono.empty());
 
         StepVerifier.create(this.manager.deletePrivateInfrastructuresOfTenant(this.tenant))
                 .expectNext(1L)
                 .verifyComplete();
 
-        verify(this.infrastructureRepositoryAdapter, never()).deleteInfrastructure(any(), eq(globale));
+        verify(this.infrastructureRepositoryAdapter, never()).deleteInfrastructure(any(), eq(global));
         verify(this.infrastructureRepositoryAdapter, never()).deleteInfrastructure(org.mockito.ArgumentMatchers.isNull(), any());
     }
 
     @Test
-    @DisplayName("la plateforme supprime une infrastructure GLOBALE sous le périmètre des globales (dépôt sans locataire), inchangé")
+    @DisplayName("the platform deletes a GLOBAL infrastructure under the global scope (repository without tenant), unchanged")
     void platformDeletesAGlobalInfrastructureWithoutTenant() {
         Infrastructure infrastructure = infrastructure(kubeconfig(PUBLIC_SERVER));
         when(this.infrastructureRepositoryAdapter.findInfrastructureById(any(), eq("inf-1"))).thenReturn(Mono.just(infrastructure));
@@ -740,7 +740,7 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("2026-11-03 : la plateforme modifie l'infrastructure PRIVÉE d'un locataire sous ce locataire (avant : update muet sur le périmètre des globales)")
+    @DisplayName("2026-11-03: the platform edits a tenant's PRIVATE infrastructure under that tenant (before: silent update on the global scope)")
     void platformUpdatesAPrivateInfrastructureUnderItsTenant() {
         Infrastructure old = infrastructure(kubeconfig(PUBLIC_SERVER));
         Infrastructure updated = infrastructure(kubeconfig(PUBLIC_SERVER));
@@ -756,14 +756,14 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("(D) cible déplacée (namespace) avec des charges servies -> 409 INFRASTRUCTURE_TARGET_IN_USE ; jeton renouvelé pour les mêmes clusters -> passe")
+    @DisplayName("(D) target moved (namespace) with served workloads -> 409 INFRASTRUCTURE_TARGET_IN_USE; token renewed for the same clusters -> passes")
     void aTargetInUseDoesNotMove() {
         when(this.infrastructureRepositoryAdapter.countWorkloads("inf-1")).thenReturn(Mono.just(2L));
         when(this.infrastructureRepositoryAdapter.updateInfrastructure(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
         Infrastructure old = infrastructure(kubeconfig(PUBLIC_SERVER));
 
         Infrastructure moved = infrastructure(kubeconfig(PUBLIC_SERVER));
-        target(moved).setNamespace("autre-namespace");
+        target(moved).setNamespace("other-namespace");
         StepVerifier.create(this.manager.updateInfrastructure(this.tenant, old, moved).contextWrite(as(platformAdmin())))
                 .verifyErrorSatisfies(e -> assertThat(e).isInstanceOfSatisfying(graal.systems.core.ConflictException.class,
                         c -> assertThat(c.getError().getCode()).isEqualTo("INFRASTRUCTURE_TARGET_IN_USE")));
@@ -773,16 +773,16 @@ class InfrastructureKubeconfigGuardTest {
                 .expectNextCount(1)
                 .verifyComplete();
 
-        Infrastructure elsewhere = infrastructure(kubeconfig("https://api.autre.example:6443"));
+        Infrastructure elsewhere = infrastructure(kubeconfig("https://api.other.example:6443"));
         StepVerifier.create(this.manager.updateInfrastructure(this.tenant, old, elsewhere).contextWrite(as(platformAdmin())))
                 .verifyErrorSatisfies(e -> assertThat(e).isInstanceOf(graal.systems.core.ConflictException.class));
     }
 
     @Test
-    @DisplayName("(G) hôte inconnu ou adresse interne : la MÊME raison (pas d'oracle DNS)")
+    @DisplayName("(G) unknown host or internal address: the SAME reason (no DNS oracle)")
     void unresolvedAndForbiddenHostsShareOneReason() {
         java.util.Set<String> messages = new java.util.HashSet<>();
-        for (String server : List.of(PRIVATE_SERVER, "https://inconnu.example:6443")) {
+        for (String server : List.of(PRIVATE_SERVER, "https://unknown.example:6443")) {
             StepVerifier.create(this.manager.createInfrastructure(this.tenant, infrastructure(kubeconfig(server))).contextWrite(as(tenantAdmin())))
                     .verifyErrorSatisfies(e -> {
                         assertError(e, "KUBECONFIG_SERVER_NOT_ALLOWED");
@@ -792,30 +792,30 @@ class InfrastructureKubeconfigGuardTest {
         assertThat(messages).hasSize(1);
     }
 
-    // --- vérification finale du 2026-10-24 ---------------------------------------------------------
+    // --- final check of 2026-10-24 -----------------------------------------------------------------
 
     @Test
-    @DisplayName("(1) aller-retour de mode par la plateforme : in-cluster retire le kubeconfig du locataire, le retour en kubeconfig sans en fournir n'est pas de confiance")
+    @DisplayName("(1) mode round trip by the platform: in-cluster removes the tenant's kubeconfig, returning to kubeconfig mode without supplying one is not trusted")
     void aModeRoundTripNeverTrustsTheTenantKubeconfig() {
         when(this.infrastructureRepositoryAdapter.updateInfrastructure(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
         Infrastructure tenantOwned = infrastructure(kubeconfig(PUBLIC_SERVER));
         tenantOwned.setTrusted(false);
 
-        Infrastructure inCluster = infrastructure(kubeconfig(PUBLIC_SERVER)); // le JSON Patch renvoie le kubeconfig intact
+        Infrastructure inCluster = infrastructure(kubeconfig(PUBLIC_SERVER)); // the JSON Patch sends the kubeconfig back intact
         target(inCluster).setMode("in-cluster");
         Infrastructure afterInCluster = this.manager.updateInfrastructure(this.tenant, tenantOwned, inCluster)
                 .contextWrite(as(platformAdmin())).block();
-        assertThat(afterInCluster.isTrusted()).as("identité de graal-api").isTrue();
-        assertThat(target(afterInCluster).getKubeconfig()).as("kubeconfig du locataire retiré").isNull();
+        assertThat(afterInCluster.isTrusted()).as("graal-api's identity").isTrue();
+        assertThat(target(afterInCluster).getKubeconfig()).as("tenant kubeconfig removed").isNull();
 
         Infrastructure back = infrastructure(target(afterInCluster).getKubeconfig());
         target(back).setMode("kubeconfig");
         Infrastructure afterBack = this.manager.updateInfrastructure(this.tenant, afterInCluster, back)
                 .contextWrite(as(platformAdmin())).block();
         assertThat(target(afterBack).getKubeconfig()).isNull();
-        assertThat(afterBack.isTrusted()).as("aucun kubeconfig fourni par la plateforme").isFalse();
+        assertThat(afterBack.isTrusted()).as("no kubeconfig supplied by the platform").isFalse();
 
-        // Même sans le retrait (ligne écrite avant ce correctif), le kubeconfig du locataire n'est pas de confiance.
+        // Even without the removal (row written before this fix), the tenant's kubeconfig is not trusted.
         Infrastructure legacyInCluster = infrastructure(kubeconfig(PUBLIC_SERVER));
         target(legacyInCluster).setMode("in-cluster");
         Infrastructure backAgain = infrastructure(kubeconfig(PUBLIC_SERVER));
@@ -825,19 +825,19 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     @Test
-    @DisplayName("(3) perte de confiance avec des charges servies : 409, même pour les mêmes clusters")
+    @DisplayName("(3) loss of trust with served workloads: 409, even for the same clusters")
     void losingTrustCountsAsAMove() {
         when(this.infrastructureRepositoryAdapter.findOwnerTenantId("inf-1")).thenReturn(Mono.just("energie-demo"));
         when(this.infrastructureRepositoryAdapter.countWorkloads("inf-1")).thenReturn(Mono.just(1L));
         Infrastructure old = infrastructure(kubeconfig(PUBLIC_SERVER));
-        Infrastructure rotated = infrastructure(kubeconfig(PUBLIC_SERVER).replace("token: redacted", "token: du-locataire"));
+        Infrastructure rotated = infrastructure(kubeconfig(PUBLIC_SERVER).replace("token: redacted", "token: tenant-owned"));
 
         StepVerifier.create(this.manager.updateInfrastructure(this.tenant, old, rotated).contextWrite(as(tenantAdmin())))
                 .verifyErrorSatisfies(e -> assertThat(e).isInstanceOfSatisfying(graal.systems.core.ConflictException.class,
                         c -> assertThat(c.getError().getCode()).isEqualTo("INFRASTRUCTURE_TARGET_IN_USE")));
     }
 
-    // --- outillage -----------------------------------------------------------------------------
+    // --- tooling -----------------------------------------------------------------------------
 
     private static Infrastructure infrastructure(String kubeconfig) {
         KubernetesTarget target = new KubernetesTarget();
@@ -857,7 +857,7 @@ class InfrastructureKubeconfigGuardTest {
         return ReactiveSecurityContextHolder.withAuthentication(authentication);
     }
 
-    /** Un utilisateur du realm du locataire, administrateur de CE locataire. */
+    /** A user of the tenant's realm, administrator of THIS tenant. */
     private InternalAuthentication tenantAdmin() {
         User user = new User();
         user.setId("u-tenant-admin");
@@ -865,7 +865,7 @@ class InfrastructureKubeconfigGuardTest {
                 jwt(KC + "/realms/" + this.tenant.getRealm()), null, false, null);
     }
 
-    /** Un utilisateur resolu dans le locataire graal-admin : isAdmin = vrai. */
+    /** A user resolved in the graal-admin tenant: isAdmin = true. */
     private InternalAuthentication platformAdmin() {
         User user = new User();
         user.setId("u-platform-admin");
@@ -884,9 +884,9 @@ class InfrastructureKubeconfigGuardTest {
     }
 
     /**
-     * Le vrai {@link AbstractRbacService} (c'est lui qui decide « plateforme ou non »), dont les
-     * affectations en base sont remplacees par « tout est accorde » ({@code granted}) : le cas d'un
-     * TENANT_ADMIN, qui porte toutes les permissions de son locataire — ou « rien » pour un membre.
+     * The real {@link AbstractRbacService} (it is what decides "platform or not"), whose assignments in the
+     * database are replaced by "everything is granted" ({@code granted}): the case of a
+     * TENANT_ADMIN, who holds all the permissions of their tenant — or "nothing" for a member.
      */
     private static final class ConfigurableRbacService extends AbstractRbacService {
         boolean granted = true;

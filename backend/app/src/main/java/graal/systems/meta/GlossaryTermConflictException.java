@@ -9,7 +9,7 @@ package graal.systems.meta;
 
 import graal.systems.core.InternalException;
 
-/** Un nom de terme de glossaire déjà pris dans le locataire : 409 {@code GLOSSARY_TERM_ALREADY_EXISTS}. */
+/** A glossary term name already taken in the tenant: 409 {@code GLOSSARY_TERM_ALREADY_EXISTS}. */
 public class GlossaryTermConflictException extends InternalException {
 
     public GlossaryTermConflictException(String name) {

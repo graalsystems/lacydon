@@ -20,8 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * L'image d'un espace de travail (D1, 2026-09-29) : {@code vscode} et {@code jupyter} lisent
- * {@code graal.runtime.images.<type>}, et repondent 501 quand la cle est vide.
+ * A workspace image (D1, 2026-09-29): {@code vscode} and {@code jupyter} read
+ * {@code graal.runtime.images.<type>}, and answer 501 when the key is empty.
  */
 class WorkspaceImageTest {
 
@@ -34,7 +34,7 @@ class WorkspaceImageTest {
     }
 
     @Test
-    @DisplayName("vscode configure : l'image, le tag et le digest de la cle (ADR 0030), pas la version choisie a la creation")
+    @DisplayName("vscode configured: the image, tag and digest of the key (ADR 0030), not the version chosen at creation")
     void vscodeReadsItsKey() {
         RuntimeImageResolver resolver = TestRuntimeImages.of(Map.of(
                 "vscode", "registry.example.com/graal-runtime/code-server:4.138.0@sha256:" + "c".repeat(64)));
@@ -45,7 +45,7 @@ class WorkspaceImageTest {
     }
 
     @Test
-    @DisplayName("jupyter configure : l'image, le tag et le digest de la cle ; un tag SEUL est refuse (ADR 0030)")
+    @DisplayName("jupyter configured: the image, tag and digest of the key; a tag ALONE is refused (ADR 0030)")
     void jupyterReadsItsKey() {
         RuntimeImageResolver resolver = TestRuntimeImages.of(Map.of(
                 "jupyter", "registry.example.com/graal-runtime/jupyter:2026-09-21@sha256:" + "c".repeat(64)));
@@ -60,7 +60,7 @@ class WorkspaceImageTest {
     }
 
     @Test
-    @DisplayName("vscode sans image : 501 feature_disabled runtime-image/vscode, jamais Docker Hub")
+    @DisplayName("vscode without image: 501 feature_disabled runtime-image/vscode, never Docker Hub")
     void vscodeWithoutImageIsDisabled() {
         RuntimeImageResolver resolver = TestRuntimeImages.of(Map.of("vscode", ""));
 
@@ -70,7 +70,7 @@ class WorkspaceImageTest {
     }
 
     @Test
-    @DisplayName("jupyter sans image : 501 feature_disabled runtime-image/jupyter")
+    @DisplayName("jupyter without image: 501 feature_disabled runtime-image/jupyter")
     void jupyterWithoutImageIsDisabled() {
         RuntimeImageResolver resolver = TestRuntimeImages.of(Map.of());
 
@@ -80,7 +80,7 @@ class WorkspaceImageTest {
     }
 
     @Test
-    @DisplayName("une image sans tag ni digest est refusee (501 runtime-image/<type>, le journal nomme le reglage), plutot que tiree en :latest")
+    @DisplayName("an image with no tag or digest is refused (501 runtime-image/<type>, the log names the setting), rather than pulled as :latest")
     void anUntaggedImageIsRefused() {
         RuntimeImageResolver resolver = TestRuntimeImages.of(Map.of(
                 "jupyter", "registry.example.com:443/graal-runtime/jupyter"));
@@ -91,21 +91,21 @@ class WorkspaceImageTest {
     }
 
     @Test
-    @DisplayName("les types non repris (sas-studio, livecoding) : 501 avant toute image, plus de docker.io (ADR 0028)")
+    @DisplayName("types not carried over (sas-studio, livecoding): 501 before any image, no more docker.io (ADR 0028)")
     void otherTypesAreFeatureDisabled() {
-        // ADR 0028 : les types non repris répondent 501 AVANT toute image (plus de pull de docker.io/graalsystems/*).
+        // ADR 0028: the types not carried over answer 501 BEFORE any image (no more pull of docker.io/graalsystems/*).
         for (String type : new String[]{"sas-studio", "livecoding"}) {
             assertThatThrownBy(() -> KubernetesWorkspaceSchedulerAdapter.requireServable(
-                    new graal.systems.core.WorkspaceKeys("cle-de-test-des-espaces"), workspace(type, "1")))
+                    new graal.systems.core.WorkspaceKeys("workspaces-test-key"), workspace(type, "1")))
                     .isInstanceOf(FeatureDisabledException.class)
                     .hasMessageContaining("workspace/" + type);
         }
     }
 
     @Test
-    @DisplayName("grafana, superset, metabase, zeppelin (2026-10-19) : servis avec la clé des espaces ; sans image, 501 runtime-image/<type> ; tag seul refusé")
+    @DisplayName("grafana, superset, metabase, zeppelin (2026-10-19): served with the workspaces key; without image, 501 runtime-image/<type>; tag alone refused")
     void theFourToolsAreServedFromTheirHarborImage() {
-        graal.systems.core.WorkspaceKeys keys = new graal.systems.core.WorkspaceKeys("cle-de-test-des-espaces");
+        graal.systems.core.WorkspaceKeys keys = new graal.systems.core.WorkspaceKeys("workspaces-test-key");
         String digest = "sha256:" + "b".repeat(64);
         for (String type : new String[]{"grafana", "superset", "metabase", "zeppelin"}) {
             KubernetesWorkspaceSchedulerAdapter.requireServable(keys, workspace(type, "1"));
@@ -117,7 +117,7 @@ class WorkspaceImageTest {
             RuntimeImageResolver pinned = TestRuntimeImages.of(Map.of(type, "registry.example.com/graal-runtime/" + type + ":abc@" + digest));
             assertThat(KubernetesWorkspaceSchedulerAdapter.imageAndVersion(pinned, workspace(type, "1")))
                     .containsExactly("registry.example.com/graal-runtime/" + type, "abc@" + digest);
-            assertThat(KubernetesWorkspaceSchedulerAdapter.toolPort(type)).as("port ouvert par l'infra").isEqualTo(8080);
+            assertThat(KubernetesWorkspaceSchedulerAdapter.toolPort(type)).as("port opened by the infra").isEqualTo(8080);
         }
     }
 }

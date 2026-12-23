@@ -21,16 +21,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Le stockage du lignage et de la qualité (lot L07) : {@code s_system.lineage_*} et
- * {@code s_system.run_quality}. Tout est filtré par locataire.
+ * The storage of lineage and quality (lot L07): {@code s_system.lineage_*} and
+ * {@code s_system.run_quality}. Everything is filtered by tenant.
  */
 public interface LineageRepositoryAdapter {
 
-    /** Un jeu lu ou écrit par un run : arête, et projection du jeu (schéma, dernier run). */
+    /** A dataset read or written by a run: edge, and projection of the dataset (schema, last run). */
     record DatasetUse(String namespace, String name, String direction, List<LineageDataset.Field> fields) {
     }
 
-    /** Une dépendance colonne → colonne. */
+    /** A column → column dependency. */
     record ColumnUse(String outNamespace, String outName, String outField,
                      String inNamespace, String inName, String inField, String transformation) {
     }
@@ -38,13 +38,13 @@ public interface LineageRepositoryAdapter {
     Mono<Void> saveEvent(Tenant tenant, String id, String projectId, String jobId, String runId, String eventType,
                          Instant eventTime, String producer, String payload);
 
-    /** Remplace ce que le run a dit de ses jeux (un run rejoué ne double rien). */
+    /** Replaces what the run said about its datasets (a replayed run doubles nothing). */
     Mono<Void> saveRunLineage(Tenant tenant, String projectId, String jobId, String jobName, String runId, Instant at,
                               List<DatasetUse> datasets, List<ColumnUse> columns);
 
     Mono<Void> saveQuality(Tenant tenant, RunQuality quality);
 
-    /** Le statut qualité du run sur les jeux qu'il a ÉCRITS. */
+    /** The quality status of the run on the datasets it WROTE. */
     Mono<Void> markOutputsQuality(Tenant tenant, String runId, String status);
 
     Flux<Map<String, Object>> findRunEvents(Tenant tenant, String runId);
@@ -55,15 +55,15 @@ public interface LineageRepositoryAdapter {
 
     Mono<LineageDataset> findDataset(Tenant tenant, String namespace, String name);
 
-    /** Les arêtes (jeu → job en lecture, job → jeu en écriture) qui touchent ce jeu. */
+    /** The edges (dataset → job on read, job → dataset on write) that touch this dataset. */
     Flux<LineageGraph.Edge> findEdges(Tenant tenant, String namespace, String name);
 
-    /** Le nom et le projet d'un job vu par le lignage. */
+    /** The name and project of a job as seen by the lineage. */
     Mono<LineageGraph.Node> findJobNode(Tenant tenant, String jobId);
 
-    /** Les jeux lus ou écrits par un job (tous ses runs). */
+    /** The datasets read or written by a job (all its runs). */
     Flux<LineageGraph.Edge> findJobEdges(Tenant tenant, String jobId);
 
-    /** Le lignage colonne du DERNIER run qui a écrit chacun de ces jeux. */
+    /** The column lineage of the LAST run that wrote each of these datasets. */
     Flux<LineageGraph.ColumnEdge> findColumns(Tenant tenant, List<String> datasetIds);
 }

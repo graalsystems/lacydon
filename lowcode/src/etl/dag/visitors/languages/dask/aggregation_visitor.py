@@ -17,9 +17,9 @@ logger = logging.getLogger(__name__)
 
 
 class AggregationVisitor(AbstractVisitor):
-    """Agrégations nommées, émises dans `.aggregate(**{"alias": ("colonne", "fonction")})`.
+    """Named aggregations, emitted in `.aggregate(**{"alias": ("column", "function")})`.
 
-    Voir le visiteur Pandas : le nom de colonne n'est plus un nom de paramètre.
+    See the Pandas visitor: the column name is no longer a parameter name.
     """
 
     def __init__(self, task, buffer):

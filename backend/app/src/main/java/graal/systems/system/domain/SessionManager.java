@@ -41,13 +41,14 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * Les sessions interactives (ADR 0042 §5). Une session est un noyau Jupyter vivant, porté par un ESPACE
- * DE TRAVAIL de type {@code kernel} : ses droits (créer, lire, exécuter = ouvrir, supprimer), ses quotas,
- * sa NetworkPolicy et son arrêt sur inactivité sont ceux de l'espace (ADR 0028) — ce gestionnaire n'en
- * réécrit aucun. Une cellule exécutée compte comme activité de l'espace.
+ * Interactive sessions (ADR 0042 §5). A session is a live Jupyter kernel, carried by a WORKSPACE
+ * of type {@code kernel}: its permissions (create, read, execute = open, delete), its quotas,
+ * its NetworkPolicy and its stop on inactivity are those of the workspace (ADR 0028) — this manager
+ * rewrites none of them. An executed cell counts as workspace activity.
  *
- * <p>Le DAG low-code ({@code POST /sessions/{id}} au contrat legacy) est traduit en pandas par le moteur
- * low-code puis exécuté dans le noyau : l'aperçu interactif d'un graphe, sans Zeppelin.</p>
+ * <p>The low-code DAG ({@code POST /sessions/{id}} in the legacy contract) is translated to pandas by the
+ * low-code
+ * engine then executed in the kernel: the interactive preview of a graph, without Zeppelin.</p>
  */
 @Slf4j
 @Service
@@ -81,12 +82,12 @@ public class SessionManager implements SessionManagerInputPort {
         Workspace workspace = new Workspace();
         workspace.setType(TYPE);
         workspace.setName(name);
-        workspace.setDescription("Session interactive (noyau " + kernelOrDefault + ")");
+        workspace.setDescription("Interactive session (kernel " + kernelOrDefault + ")");
         workspace.setInfrastructureId(infrastructureId);
         workspace.setInstanceType(instanceType);
         workspace.setProjectId(projectId == null || projectId.isBlank() ? null : projectId.trim());
-        // Le droit de créer un espace (/workspace/create sur le locataire) AVANT toute validation
-        // (RightBeforeValidationTest) ; WorkspaceManager le revérifie, avec le rattachement au projet.
+        // The permission to create a workspace (/workspace/create on the tenant) BEFORE any validation
+        // (RightBeforeValidationTest); WorkspaceManager checks it again, with the attachment to the project.
         return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.WORKSPACE_CREATE, Mono.defer(() -> {
                     if (name == null || name.isBlank() || name.length() > 128) {
                         return Mono.error(StandardErrorCodes.SESSION_INVALID.wrapAsException("workspace_name is required (at most 128 characters)"));
@@ -119,8 +120,8 @@ public class SessionManager implements SessionManagerInputPort {
                 .flatMap(session -> readable(tenant, session)
                         .flatMap(readable -> this.workspaces.findWorkspaceById(tenant, session.getWorkspaceId())
                                 .map(Workspace::getStatus)
-                                // Le droit est déjà vérifié (readWorkspace) : un statut illisible (cluster
-                                // injoignable, infrastructure non lisible par l'appelant) n'est pas un refus.
+                                // The permission is already checked (readWorkspace): an unreadable status (unreachable
+                                // cluster, infrastructure not readable by the caller) is not a refusal.
                                 .onErrorReturn("unknown")
                                 .defaultIfEmpty("unknown")
                                 .map(status -> {
@@ -171,7 +172,10 @@ public class SessionManager implements SessionManagerInputPort {
                                 .thenReturn(session)));
     }
 
-    /** La session à exécuter : son espace OUVERT ({@code /workspace/edit}, ou {@code /project/edit}). Illisible : vide (404). */
+    /**
+     * The session to execute: its workspace OPENED ({@code /workspace/edit}, or {@code /project/edit}). Unreadable:
+     * empty (404).
+     */
     private Mono<Opened> opened(Tenant tenant, String id) {
         return this.sessions.findSessionById(tenant, id)
                 .flatMap(session -> readable(tenant, session)
@@ -180,8 +184,8 @@ public class SessionManager implements SessionManagerInputPort {
     }
 
     /**
-     * L'espace de la session, s'il est LISIBLE : un refus de lecture rend vide (404, pas d'oracle), comme une
-     * session d'un autre locataire. Lisible sans être ouvrable : le refus d'ouvrir reste un 403.
+     * The session's workspace, if it is READABLE: a read refusal returns empty (404, no oracle), like a
+     * session of another tenant. Readable without being openable: the refusal to open remains a 403.
      */
     private Mono<Workspace> readable(Tenant tenant, Session session) {
         return this.workspaces.readWorkspace(tenant, session.getWorkspaceId())
@@ -208,7 +212,7 @@ public class SessionManager implements SessionManagerInputPort {
         return port == null ? Mono.empty() : port.touch(tenant.getId(), workspace.getId()).onErrorResume(e -> Mono.empty());
     }
 
-    /** {@code src/code.py} de l'archive du moteur low-code (pandas). */
+    /** {@code src/code.py} of the low-code engine's archive (pandas). */
     static String mainCode(byte[] archive) {
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
             for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {

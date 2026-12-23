@@ -6,14 +6,14 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- La SORTIE des runs d'un locataire vers SON flux géré (KubernetesStreamSchedulerAdapter).
-     La NetworkPolicy de chaque run (network-policies-run.yaml.ftl) n'ouvre l'egress qu'au run lui-même,
-     au DNS et à la plateforme : sans cette policy, aucun run n'atteindrait le flux. Les NetworkPolicy
-     s'ADDITIONNENT : celle-ci n'ajoute, aux pods des runs du locataire (`tenant_id` ET
-     `graal.systems/run-id`, posés par les gabarits), que les ports du flux vers les pods du flux.
-     Elle ne choisit que des pods qui ont DÉJÀ une policy de run (le label `graal.systems/run-id`) :
-     elle ne fait passer aucun pod d'un egress ouvert à un egress fermé. Possédée par le Deployment du
-     flux (ownerReference posée en Java), labels du flux pour le ménage. -->
+<#-- The EGRESS of a tenant's runs to ITS managed stream (KubernetesStreamSchedulerAdapter).
+     The NetworkPolicy of each run (network-policies-run.yaml.ftl) only opens egress to the run itself,
+     to DNS and to the platform: without this policy, no run would reach the stream. NetworkPolicies
+     ADD UP: this one only adds, to the pods of the tenant's runs (`tenant_id` AND
+     `graal.systems/run-id`, set by the templates), the ports of the stream towards the stream's pods.
+     It only selects pods that ALREADY have a run policy (the `graal.systems/run-id` label):
+     it does not move any pod from open egress to closed egress. Owned by the stream's
+     Deployment (ownerReference set in Java), labels of the stream for cleanup. -->
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

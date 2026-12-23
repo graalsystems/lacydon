@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# smoke.sh — image mxnet (FIGÉE, projet retiré : voir Dockerfile), sous contrainte PSA
-# restricted simulée (--cap-drop=ALL --security-opt=no-new-privileges) et SANS --user :
-# c'est l'identité par défaut de l'image qui est vérifiée (uid/gid 10001).
-# Usage : runtime-images/mxnet/smoke.sh [image]     (défaut : graal-rt-test/mxnet:1.9.1)
+# smoke.sh — mxnet image (FROZEN, retired project: see Dockerfile), under a simulated PSA
+# restricted constraint (--cap-drop=ALL --security-opt=no-new-privileges) and WITHOUT --user:
+# it is the image’s default identity that is verified (uid/gid 10001).
+# Usage: runtime-images/mxnet/smoke.sh [image]     (default: graal-rt-test/mxnet:1.9.1)
 set -euo pipefail
 IMG=${1:-graal-rt-test/mxnet:1.9.1}
 
@@ -14,33 +14,33 @@ RO=("${RUN[@]}" --read-only
     --tmpfs /workspace:rw,exec,nosuid,uid=10001,gid=10001,mode=0770)
 step() { printf '\n== %s\n' "$*"; }
 ok()   { printf '   OK  %s\n' "$*"; }
-die()  { printf '   ÉCHEC  %s\n' "$*" >&2; exit 1; }
+die()  { printf '   FAILED  %s\n' "$*" >&2; exit 1; }
 cid=""; trap '[ -n "$cid" ] && docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
 
-step "identité par défaut (sans --user)"
+step "default identity (without --user)"
 ids=$("${RUN[@]}" "$IMG" sh -c 'echo "$(id -u):$(id -g)"')
-[ "$ids" = "10001:10001" ] || die "uid:gid = $ids, attendu 10001:10001"
+[ "$ids" = "10001:10001" ] || die "uid:gid = $ids, expected 10001:10001"
 ok "uid:gid = $ids"
 
-step "tini en PID 1, curl présent"
+step "tini as PID 1, curl present"
 "${RUN[@]}" "$IMG" sh -c '[ "$(cat /proc/1/comm)" = tini ] || { echo "PID 1 = $(cat /proc/1/comm)"; exit 1; }
   /usr/bin/tini --version; curl --version | head -1' || die "tini/curl"
 ok "PID 1 = tini"
 
-step "commande du gabarit (§6.4) : tini -g -- /bin/sh …, code de sortie relayé"
+step "template command (§6.4): tini -g -- /bin/sh …, exit code relayed"
 rc=0; "${RUN[@]}" --entrypoint /usr/bin/tini "$IMG" -g -- /bin/sh -c 'exit 3' || rc=$?
-[ "$rc" = 3 ] || die "code $rc, attendu 3"
-ok "code 3 relayé"
+[ "$rc" = 3 ] || die "code $rc, expected 3"
+ok "code 3 relayed"
 
-step "SIGTERM relayé par tini (python sans gestionnaire)"
+step "SIGTERM relayed by tini (python without a handler)"
 cid=$(docker run -d "${PSA[@]}" "$IMG" python3 -c 'import time; time.sleep(600)')
 sleep 2; t0=$(date +%s%N); docker stop -t 10 "$cid" >/dev/null; t1=$(date +%s%N)
 rc=$(docker inspect -f '{{.State.ExitCode}}' "$cid"); docker rm "$cid" >/dev/null; cid=""
 ms=$(( (t1 - t0) / 1000000 ))
-[ "$rc" = 143 ] && [ "$ms" -lt 5000 ] || die "code $rc en ${ms} ms (attendu 143, < 5 s)"
-ok "arrêt en ${ms} ms, code 143"
+[ "$rc" = 143 ] && [ "$ms" -lt 5000 ] || die "code $rc en ${ms} ms (expected 143, < 5 s)"
+ok "stopped in ${ms} ms, code 143"
 
-# Entraînement minuscule (gluon) : régression linéaire y = x·[1,2,3,4], 50 pas de SGD.
+# Tiny training (gluon): linear regression y = x·[1,2,3,4], 50 SGD steps.
 TRAIN_PY=$(cat <<'EOF'
 import platform, numpy as np, mxnet as mx
 from mxnet import autograd, gluon, nd
@@ -60,22 +60,22 @@ print(f"python {platform.python_version()} mxnet {mx.__version__} numpy {np.__ve
 EOF
 )
 
-step "entraînement minuscule (gluon, CPU)"
-"${RUN[@]}" "$IMG" python3 - <<<"$TRAIN_PY" || die "entraînement mxnet"
-ok "perte divisée par > 20"
+step "tiny training (gluon, CPU)"
+"${RUN[@]}" "$IMG" python3 - <<<"$TRAIN_PY" || die "mxnet training"
+ok "loss divided by > 20"
 
-# Rendez-vous ps-lite de la fiche §3.12 dans un conteneur : scheduler (`import mxnet`),
-# server (`import mxnet`), worker (kvstore dist_sync). Question ouverte du §3.12 :
-# « ps-lite accepte-t-il un nom d'hôte ? ». Réponse mesurée : le SCHEDULER fait un bind
-# ZMQ sur DMLC_PS_ROOT_URI, qui doit donc être une IP (avec un nom : « bind failed ») ;
-# server et worker, eux, joignent le scheduler par son nom sans difficulté. Forme à
-# retenir en Kubernetes : scheduler DMLC_PS_ROOT_URI=$POD_IP, les autres
-# DMLC_PS_ROOT_URI=scheduler.r-<clé>… Le nom du conteneur (résolu par /etc/hosts) joue
-# ici le rôle du nom DNS du cluster.
+# ps-lite rendezvous of record §3.12 in one container: scheduler (`import mxnet`),
+# server (`import mxnet`), worker (kvstore dist_sync). Open question of §3.12:
+# "does ps-lite accept a host name?". Measured answer: the SCHEDULER does a ZMQ bind
+# on DMLC_PS_ROOT_URI, which must therefore be an IP (with a name: "bind failed");
+# server and worker, on the other hand, reach the scheduler by name without trouble. Shape to
+# use in Kubernetes: scheduler DMLC_PS_ROOT_URI=$POD_IP, the others
+# DMLC_PS_ROOT_URI=scheduler.r-<key>… The container name (resolved through /etc/hosts) plays
+# the role of the cluster DNS name here.
 PSLITE_SH=$(cat <<'EOF'
 set -eu
 export DMLC_PS_ROOT_PORT=9092 DMLC_NUM_SERVER=1 DMLC_NUM_WORKER=1
-rendezvous() {   # $1 = DMLC_PS_ROOT_URI du scheduler, $2 = celui du server et du worker
+rendezvous() {   # $1 = DMLC_PS_ROOT_URI of the scheduler, $2 = that of the server and worker
   DMLC_PS_ROOT_URI="$1" DMLC_ROLE=scheduler timeout 60 python3 -c 'import mxnet' >/tmp/sched.log 2>&1 &
   s=$!
   DMLC_PS_ROOT_URI="$2" DMLC_ROLE=server timeout 60 python3 -c 'import mxnet' >/tmp/server.log 2>&1 &
@@ -87,28 +87,28 @@ kv.init(3, mx.nd.ones((2, 3)))
 kv.push(3, mx.nd.ones((2, 3)) * 8)
 out = mx.nd.zeros((2, 3)); kv.pull(3, out=out)
 assert (out.asnumpy() == 8).all(), out
-print("  worker rang", kv.rank, "/", kv.num_workers, ": push 8 -> pull", out.asnumpy()[0].tolist())
-' || { echo "worker en échec"; tail -3 /tmp/sched.log /tmp/server.log; return 1; }
+print("  worker rank", kv.rank, "/", kv.num_workers, ": push 8 -> pull", out.asnumpy()[0].tolist())
+' || { echo "worker failed"; tail -3 /tmp/sched.log /tmp/server.log; return 1; }
   rs=0; wait $s || rs=$?; rv=0; wait $v || rv=$?
-  echo "  scheduler sur $1, server/worker vers $2 : scheduler sorti en $rs, server sorti en $rv"
+  echo "  scheduler on $1, server/worker to $2: scheduler exited with $rs, server exited with $rv"
   [ "$rs" = 0 ] && [ "$rv" = 0 ]
 }
 rendezvous 127.0.0.1 127.0.0.1
 rendezvous "$(hostname -i)" "$(hostname)"
-# Le scheduler lancé avec un NOM échoue tout de suite (bind ZMQ) : on le constate.
+# The scheduler started with a NAME fails immediately (ZMQ bind): we observe it.
 rc=0; DMLC_PS_ROOT_URI="$(hostname)" DMLC_ROLE=scheduler timeout 20 python3 -c 'import mxnet' >/tmp/sched-nom.log 2>&1 || rc=$?
 grep -q "bind failed" /tmp/sched-nom.log && [ "$rc" != 0 ] \
-  || { echo "attendu : scheduler en échec « bind failed » avec un nom (code $rc)"; tail -3 /tmp/sched-nom.log; exit 1; }
-echo "  scheduler avec DMLC_PS_ROOT_URI=<nom> : code $rc, « bind failed » (constat, attendu)"
+  || { echo "expected: scheduler fails with 'bind failed' with a name (code $rc)"; tail -3 /tmp/sched-nom.log; exit 1; }
+echo "  scheduler with DMLC_PS_ROOT_URI=<name>: code $rc, 'bind failed' (observation, expected)"
 EOF
 )
 
-step "ps-lite : scheduler + server + worker (dist_sync), par IP, puis clients par nom d'hôte"
-"${RUN[@]}" "$IMG" sh -s <<<"$PSLITE_SH" || die "rendez-vous ps-lite"
-ok "ps-lite IP/IP et IP/nom ; scheduler et server sortent seuls en 0 ; scheduler par nom = bind failed"
+step "ps-lite: scheduler + server + worker (dist_sync), by IP, then clients by host name"
+"${RUN[@]}" "$IMG" sh -s <<<"$PSLITE_SH" || die "ps-lite rendezvous"
+ok "ps-lite IP/IP and IP/name; scheduler and server exit on their own with 0; scheduler by name = bind failed"
 
-step "racine en lecture seule (/tmp et /workspace seuls inscriptibles)"
-"${RO[@]}" "$IMG" python3 - <<<"$TRAIN_PY" || die "entraînement en lecture seule"
-ok "entraînement en lecture seule"
+step "read-only root (only /tmp and /workspace writable)"
+"${RO[@]}" "$IMG" python3 - <<<"$TRAIN_PY" || die "read-only training"
+ok "read-only training"
 
 printf '\nSMOKE mxnet OK (%s)\n' "$IMG"

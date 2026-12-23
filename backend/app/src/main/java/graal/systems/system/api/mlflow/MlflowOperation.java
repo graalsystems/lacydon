@@ -16,24 +16,24 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Ce que le proxy sait faire d'une requete du client MLflow : la <strong>liste blanche</strong>
- * des operations relayees, et pour chacune le droit graal exige sur le PROJET et la facon dont
- * l'appartenance au projet se verifie.
+ * What the proxy knows how to do with a request of the MLflow client: the <strong>allowlist</strong>
+ * of relayed operations, and for each the graal permission required on the PROJECT and the way
+ * membership in the project is checked.
  *
- * <p>Tout ce qui n'est pas dans cette liste repond 501 {@code feature_disabled} (traces,
- * passerelle, prompts…) : relayer une operation sans savoir a quel projet elle touche, ce serait
- * ouvrir MLflow entier a tout porteur de jeton. Le REGISTRE DE MODELES (registered-models,
- * model-versions) est relaye depuis le 2026-10-03, sous les memes droits {@code /experiment/*} que
- * les experiences (choix ecrit : un modele enregistre prolonge les runs d'un projet ; pas de roles
- * a part) — voir {@code MlflowProxyHandler}. Les chemins sont ceux de
- * {@code mlflow/server/handlers.py} (MLflow 3.16.1) : {@code /api/2.0/mlflow/...} et
+ * <p>Everything not in this list answers 501 {@code feature_disabled} (traces,
+ * gateway, prompts…): relaying an operation without knowing which project it touches would
+ * open the whole of MLflow to any token bearer. The MODEL REGISTRY (registered-models,
+ * model-versions) has been relayed since 2026-10-03, under the same {@code /experiment/*} permissions as
+ * experiments (a written choice: a registered model extends the runs of a project; no separate
+ * roles) — see {@code MlflowProxyHandler}. The paths are those of
+ * {@code mlflow/server/handlers.py} (MLflow 3.16.1): {@code /api/2.0/mlflow/...} and
  * {@code /api/2.0/mlflow-artifacts/...}.</p>
  *
- * @param kind       comment l'appartenance se verifie
- * @param permission le droit graal exige sur le projet ({@code /experiment/...})
- * @param detail     l'identifiant tire du chemin ({@code logged-models/<id>}) ou le chemin
- *                   d'artefact ; {@code null} sinon
- * @param feature    renseigne pour une operation NON relayee : la fonction nommee par le 501
+ * @param kind       how membership is checked
+ * @param permission the graal permission required on the project ({@code /experiment/...})
+ * @param detail     the identifier taken from the path ({@code logged-models/<id>}) or the artifact
+ *                   path; {@code null} otherwise
+ * @param feature    set for a NON-relayed operation: the feature named by the 501
  */
 record MlflowOperation(Kind kind, String permission, String detail, String feature) {
 
@@ -41,49 +41,49 @@ record MlflowOperation(Kind kind, String permission, String detail, String featu
     static final String ARTIFACTS = "/api/2.0/mlflow-artifacts/";
 
     enum Kind {
-        /** {@code experiments/create} : nom prefixe, tags {@code graal.*} imposes. */
+        /** {@code experiments/create}: prefixed name, imposed {@code graal.*} tags. */
         EXPERIMENT_CREATE,
         /** {@code experiments/get?experiment_id=} */
         EXPERIMENT_GET,
-        /** {@code experiments/get-by-name?experiment_name=} : nom prefixe a l'aller, retire au retour. */
+        /** {@code experiments/get-by-name?experiment_name=}: name prefixed on the way in, removed on the way back. */
         EXPERIMENT_GET_BY_NAME,
-        /** {@code experiments/search} : filtre restreint au projet, reponse filtree. */
+        /** {@code experiments/search}: filter restricted to the project, filtered response. */
         EXPERIMENT_SEARCH,
         /** {@code experiments/update} : {@code new_name} prefixe. */
         EXPERIMENT_UPDATE,
-        /** Corps {@code experiment_id} : delete, restore. */
+        /** Body {@code experiment_id} : delete, restore. */
         EXPERIMENT_BODY,
-        /** {@code set-experiment-tag}, {@code delete-experiment-tag} : les tags {@code graal.*} sont refuses. */
+        /** {@code set-experiment-tag}, {@code delete-experiment-tag}: {@code graal.*} tags are refused. */
         EXPERIMENT_TAG,
-        /** {@code runs/create} : corps {@code experiment_id}. */
+        /** {@code runs/create} : body {@code experiment_id}. */
         RUN_CREATE,
-        /** {@code runs/search} : corps {@code experiment_ids}, tous du projet. */
+        /** {@code runs/search}: {@code experiment_ids} body, all of the project. */
         RUN_SEARCH,
-        /** Corps {@code run_id} (ou {@code run_uuid}) : log-*, set-tag, update, delete… */
+        /** Body {@code run_id} (or {@code run_uuid}): log-*, set-tag, update, delete… */
         RUN_BODY,
-        /** Requete {@code run_id} (ou {@code run_uuid}) : runs/get, metrics/get-history, artifacts/list. */
+        /** Query {@code run_id} (or {@code run_uuid}): runs/get, metrics/get-history, artifacts/list. */
         RUN_QUERY,
-        /** Requete {@code run_ids} (plusieurs) : metrics/get-history-bulk-interval. */
+        /** Query {@code run_ids} (several): metrics/get-history-bulk-interval. */
         RUNS_QUERY,
-        /** {@code logged-models} (POST) : corps {@code experiment_id}. */
+        /** {@code logged-models} (POST) : body {@code experiment_id}. */
         LOGGED_MODEL_CREATE,
-        /** {@code logged-models/search} : corps {@code experiment_ids}. */
+        /** {@code logged-models/search} : body {@code experiment_ids}. */
         LOGGED_MODEL_SEARCH,
-        /** {@code logged-models/<id>[/...]} : l'experience du modele. */
+        /** {@code logged-models/<id>[/...]}: the model's experiment. */
         LOGGED_MODEL_ID,
-        /** {@code mlflow-artifacts/artifacts/<chemin>} et {@code mpu/.../<chemin>} : 1er segment = experience. */
+        /** {@code mlflow-artifacts/artifacts/<path>} and {@code mpu/.../<path>}: 1st segment = experiment. */
         ARTIFACT_PATH,
-        /** {@code mlflow-artifacts/artifacts?path=<chemin>} : liste. */
+        /** {@code mlflow-artifacts/artifacts?path=<path>}: list. */
         ARTIFACT_LIST,
-        /** {@code registered-models/create} : nom prefixe, tags {@code graal.*} imposes. */
+        /** {@code registered-models/create}: prefixed name, imposed {@code graal.*} tags. */
         REGISTRY_CREATE,
-        /** Toute operation du registre qui designe un modele par son {@code name} (corps ou requete). */
+        /** Any registry operation that designates a model by its {@code name} (body or query). */
         REGISTRY_NAME,
-        /** {@code registered-models/search} : filtre restreint au projet, reponse filtree. */
+        /** {@code registered-models/search}: filter restricted to the project, filtered response. */
         REGISTRY_SEARCH,
-        /** {@code model-versions/create} : nom prefixe, SOURCE du projet (run, artefact, modele journalise). */
+        /** {@code model-versions/create}: prefixed name, SOURCE of the project (run, artifact, logged model). */
         VERSION_CREATE,
-        /** {@code model-versions/search} : filtre restreint au projet, reponse filtree. */
+        /** {@code model-versions/search}: filter restricted to the project, filtered response. */
         VERSION_SEARCH,
         /** Non relayee : 501. */
         UNSUPPORTED
@@ -127,7 +127,7 @@ record MlflowOperation(Kind kind, String permission, String detail, String featu
     }
 
     /**
-     * @param rest le chemin APRES {@code /mlflow/<locataire>/<projet>}, decode, commencant par {@code /}
+     * @param rest the path AFTER {@code /mlflow/<tenant>/<project>}, decoded, starting with {@code /}
      */
     static MlflowOperation classify(HttpMethod method, String rest) {
         if (rest.startsWith(TRACKING)) {
@@ -173,7 +173,7 @@ record MlflowOperation(Kind kind, String permission, String detail, String featu
         return unsupported("mlflow");
     }
 
-    /** Le registre de modeles de MLflow 3.16.1 (mlflow/protos/model_registry.proto) : 19 operations. */
+    /** The model registry of MLflow 3.16.1 (mlflow/protos/model_registry.proto): 19 operations. */
     private static MlflowOperation registry(HttpMethod method, String op) {
         boolean get = HttpMethod.GET.equals(method);
         return switch (op) {

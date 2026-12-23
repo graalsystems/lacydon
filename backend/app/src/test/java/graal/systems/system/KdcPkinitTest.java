@@ -69,7 +69,7 @@ public class KdcPkinitTest {
     // --- derivation, without Docker ------------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("scalaire : HMAC lu comme un entier de 256 bits, réduit modulo n, jamais nul")
+    @DisplayName("scalar: HMAC read as a 256-bit integer, reduced modulo n, never zero")
     void scalar() {
         BigInteger n = KdcPkinit.P256_N;
         assertThat(KdcPkinit.reduce(n.add(BigInteger.ONE))).isEqualTo(BigInteger.ONE);
@@ -88,7 +88,7 @@ public class KdcPkinitTest {
     }
 
     @Test
-    @DisplayName("autorité : mêmes octets à chaque calcul, propre à la clé racine et au realm, CA:TRUE, dates fixes")
+    @DisplayName("authority: same bytes on every computation, specific to the root key and the realm, CA:TRUE, fixed dates")
     void authorityIsDeterministic() throws Exception {
         String root = randomRoot();
         X509Certificate a = new KdcPkinit(root).authority(REALM);
@@ -105,19 +105,19 @@ public class KdcPkinitTest {
     }
 
     @Test
-    @DisplayName("certificat du KDC : EKU id-pkinit-KPKdc, SAN krbtgt/REALM@REALM, signé par l'autorité")
+    @DisplayName("KDC certificate: EKU id-pkinit-KPKdc, SAN krbtgt/REALM@REALM, signed by the authority")
     void kdcCertificate() throws Exception {
         KdcPkinit pkinit = new KdcPkinit(randomRoot());
         X509Certificate kdc = pkinit.kdcCertificate(REALM);
         kdc.verify(pkinit.authority(REALM).getPublicKey());
         assertThat(kdc.getExtendedKeyUsage()).containsExactly(KdcPkinit.ID_PKINIT_KP_KDC);
         assertThat(kdc.getBasicConstraints()).isEqualTo(-1);
-        assertThat(sans(kdc)).containsExactly("2:krbtgt/" + REALM + "@" + REALM);
+        assertThat(without(kdc)).containsExactly("2:krbtgt/" + REALM + "@" + REALM);
         assertThat(kdc.getPublicKey()).isEqualTo(pkinit.kdcPublicKey(REALM));
     }
 
     @Test
-    @DisplayName("certificat d'utilisateur : EKU id-pkinit-KPClientAuth, SAN du principal, 5 min au plus ; principal de run refusé")
+    @DisplayName("user certificate: EKU id-pkinit-KPClientAuth, SAN of the principal, 5 min at most; run principal refused")
     void clientCertificate() throws Exception {
         KdcPkinit pkinit = new KdcPkinit(randomRoot());
         KeyPair client = clientKeys();
@@ -125,7 +125,7 @@ public class KdcPkinitTest {
         X509Certificate cert = pkinit.issueClientCertificate(client.getPublic(), "alice", REALM, Duration.ofMinutes(5), now);
         cert.verify(pkinit.authority(REALM).getPublicKey());
         assertThat(cert.getExtendedKeyUsage()).containsExactly(KdcPkinit.ID_PKINIT_KP_CLIENT_AUTH);
-        assertThat(sans(cert)).containsExactly("1:alice@" + REALM);
+        assertThat(without(cert)).containsExactly("1:alice@" + REALM);
         assertThat(cert.getNotBefore().toInstant()).isEqualTo(now.minus(KdcPkinit.CLOCK_SKEW));
         assertThat(cert.getNotAfter().toInstant()).isEqualTo(now.plus(Duration.ofMinutes(5)));
         assertThat(cert.getPublicKey()).isEqualTo(client.getPublic());
@@ -148,7 +148,7 @@ public class KdcPkinitTest {
     }
 
     /** {@code "<name-type>:<a>/<b>@<realm>"} for each id-pkinit-san of the certificate. */
-    public static List<String> sans(X509Certificate cert) throws Exception {
+    public static List<String> without(X509Certificate cert) throws Exception {
         List<String> out = new ArrayList<>();
         Collection<List<?>> names = cert.getSubjectAlternativeNames();
         for (List<?> name : names) {
@@ -184,9 +184,9 @@ public class KdcPkinitTest {
     }
 
     @Test
-    @DisplayName("graal-kdc.sh : reduce256 (bash, tranches de 32 bits) = BigInteger.mod(n), sur des valeurs au-dessus de n")
+    @DisplayName("graal-kdc.sh: reduce256 (bash, 32-bit slices) = BigInteger.mod(n), on values above n")
     void shellReductionMatchesJava() throws Exception {
-        assumeTrue(imageHasPkinit(), "Docker ou l'image " + IMAGE + " avec PKINIT absent (runtime-images/kdc)");
+        assumeTrue(imageHasPkinit(), "Docker or the image " + IMAGE + " with PKINIT absent (runtime-images/kdc)");
         BigInteger n = KdcPkinit.P256_N;
         BigInteger top = BigInteger.ONE.shiftLeft(256);
         SecureRandom random = new SecureRandom();
@@ -215,9 +215,9 @@ public class KdcPkinitTest {
     }
 
     @Test
-    @DisplayName("vrai KDC PKINIT : kinit -X avec un certificat de graal-api → TGT ; expiré, autre autorité, autre SAN, principal de run, mot de passe sso : refusés")
+    @DisplayName("real PKINIT KDC: kinit -X with a graal-api certificate → TGT; expired, other authority, other SAN, run principal, sso password: refused")
     void kinitWithPkinitAgainstTheRealKdc(@TempDir Path dir) throws Exception {
-        assumeTrue(imageHasPkinit(), "Docker ou l'image " + IMAGE + " avec PKINIT absent (runtime-images/kdc)");
+        assumeTrue(imageHasPkinit(), "Docker or the image " + IMAGE + " with PKINIT absent (runtime-images/kdc)");
         String root = randomRoot();
         String run = "run/" + UUID.randomUUID();
         KdcPkinit pkinit = new KdcPkinit(root);
@@ -260,7 +260,7 @@ public class KdcPkinitTest {
             }
             String logs = docker(List.of("logs", name)).output();
             assertThat(up).as(logs).isTrue();
-            assertThat(logs).contains("PKINIT actif").doesNotContain(root);
+            assertThat(logs).contains("PKINIT active").doesNotContain(root);
 
             // The pod's own material: same authority (subject, key, key identifier) and same KDC key as graal-api's.
             X509Certificate podCa = certificate(exec(name, "cat /var/lib/graal-kdc/pkinit/ca.crt").output());
@@ -270,10 +270,10 @@ public class KdcPkinitTest {
             assertThat(podCa.getSubjectX500Principal()).isEqualTo(javaCa.getSubjectX500Principal());
             assertThat(podCa.getExtensionValue("2.5.29.14")).isEqualTo(javaCa.getExtensionValue("2.5.29.14"));
             assertThat(podKdc.getPublicKey()).isEqualTo(pkinit.kdcPublicKey(REALM));
-            assertThat(sans(podKdc)).containsExactly("2:krbtgt/" + REALM + "@" + REALM);
+            assertThat(without(podKdc)).containsExactly("2:krbtgt/" + REALM + "@" + REALM);
             assertThat(podKdc.getExtendedKeyUsage()).containsExactly(KdcPkinit.ID_PKINIT_KP_KDC);
             assertThat(exec(name, "ls /var/lib/graal-kdc/pkinit").output().lines().toList())
-                    .as("la clé de l'autorité est effacée").containsExactlyInAnyOrder("ca.crt", "kdc.crt", "kdc.key");
+                    .as("the authority key is erased").containsExactlyInAnyOrder("ca.crt", "kdc.crt", "kdc.key");
 
             KdcKeysTest.Result granted = exec(name, kinitX("alice", "alice") + " -l 10h -r 2d && klist -f");
             assertThat(granted.exit()).as(granted.output()).isZero();
@@ -283,25 +283,25 @@ public class KdcPkinitTest {
             KdcKeysTest.Result bobGranted = exec(name, kinitX("bob", "bob") + " && klist");
             assertThat(bobGranted.exit()).as(bobGranted.output()).isZero();
 
-            // Expired: MIT's client refuses to sign with it (« certificate has expired »), nothing reaches the KDC.
-            assertRefused(exec(name, kinitX("expired", "alice")), "certificat expiré", "certificate has expired");
+            // Expired: MIT's client refuses to sign with it ("certificate has expired"), nothing reaches the KDC.
+            assertRefused(exec(name, kinitX("expired", "alice")), "expired certificate", "certificate has expired");
             // Another authority: the client anchors on BOTH (an attacker would), so the AS-REQ is sent and the KDC refuses.
             assertRefused(exec(name, kinitX("foreign", "alice", "-X X509_anchors=FILE:/kt/foreign-ca.pem ")),
-                    "certificat d'une autre autorité", "Can't verify certificate");
+                    "certificate from another authority", "Can't verify certificate");
             assertThat(docker(List.of("logs", name)).output()).contains("PREAUTH_FAILED: alice@" + REALM);
-            assertRefused(exec(name, kinitX("bob", "alice")), "SAN d'un autre principal", "Client name mismatch");
+            assertRefused(exec(name, kinitX("bob", "alice")), "SAN of another principal", "Client name mismatch");
             // A certificate of the authority for a run principal (graal-api never issues one): pkinit_cert_match refuses it.
-            assertRefused(exec(name, kinitX("run", run)), "certificat pour un principal de run", "Certificate mismatch");
+            assertRefused(exec(name, kinitX("run", run)), "certificate for a run principal", "Certificate mismatch");
             // No key: the KDC offers no password pre-authentication at all, a derived password included.
             String derived = KdcKeys.secret(root, "principal|alice@" + REALM + "|1");
-            assertRefused(exec(name, "printf '%s\\n' " + derived + " | kinit alice@" + REALM), "mot de passe dérivé sur un principal sso", "");
-            assertRefused(exec(name, "printf 'x\\n' | kinit alice@" + REALM), "mot de passe quelconque sur un principal sso", "");
+            assertRefused(exec(name, "printf '%s\\n' " + derived + " | kinit alice@" + REALM), "derived password on an sso principal", "");
+            assertRefused(exec(name, "printf 'x\\n' | kinit alice@" + REALM), "arbitrary password on an sso principal", "");
 
             KdcKeysTest.Result keytab = exec(name, "kinit -k -t /kt/run.keytab " + run + "@" + REALM + " && klist");
-            assertThat(keytab.exit()).as("keytab du run, PKINIT actif : " + keytab.output()).isZero();
+            assertThat(keytab.exit()).as("run keytab, PKINIT enabled: " + keytab.output()).isZero();
             String runPassword = KdcKeys.password(root, REALM, run, 1);
             assertThat(exec(name, "printf '%s\\n' " + runPassword + " | kinit " + run + "@" + REALM + " >/dev/null").exit())
-                    .as("mot de passe du run, PKINIT actif").isZero();
+                    .as("run password, PKINIT active").isZero();
 
             String allLogs = docker(List.of("logs", name)).output();
             assertThat(allLogs).doesNotContain(root).doesNotContain(derived).doesNotContain(runPassword);
@@ -321,7 +321,7 @@ public class KdcPkinitTest {
     }
 
     private static void assertRefused(KdcKeysTest.Result result, String what, String reason) {
-        assertThat(result.exit()).as(what + " : " + result.output()).isNotZero();
+        assertThat(result.exit()).as(what + ": " + result.output()).isNotZero();
         assertThat(result.output()).as(what).contains(reason).doesNotContain("Default principal");
     }
 
@@ -336,7 +336,7 @@ public class KdcPkinitTest {
         assertThat(life).as(klist).isLessThanOrEqualTo(Duration.ofHours(8)).isGreaterThan(Duration.ofHours(7));
         Matcher flags = Pattern.compile("Flags: (\\S*)").matcher(klist.substring(m.end()));
         assertThat(flags.find()).as(klist).isTrue();
-        assertThat(flags.group(1)).as("drapeaux du TGT").doesNotContain("R");
+        assertThat(flags.group(1)).as("TGT flags").doesNotContain("R");
         assertThat(klist.substring(m.end())).doesNotContain("renew until");
     }
 

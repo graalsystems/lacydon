@@ -26,25 +26,25 @@ import org.springframework.r2dbc.core.DatabaseClient;
 import java.time.Duration;
 
 /**
- * Ce qui permet à {@code graal-api} de tourner à PLUSIEURS répliques (audit R3.6) : le canal de
- * diffusion entre répliques ({@link ReplicaBus}) et l'élection du leader du suivi des runs
+ * What allows {@code graal-api} to run with SEVERAL replicas (audit R3.6): the broadcast
+ * channel between replicas ({@link ReplicaBus}) and the leader election for run monitoring
  * ({@link LeaderElection}).
  *
- * <p>Les deux reposent sur la base PostgreSQL que l'application utilise déjà
- * ({@code LISTEN}/{@code NOTIFY}, verrou consultatif de session) : aucun composant nouveau à
- * déployer. Chacun tient UNE connexion JDBC dédiée, hors pool, ouverte avec la même URL que les
- * migrations ({@code graal.liquibase.jdbc-url}, sinon dérivée de {@code spring.r2dbc.url}) et les
- * mêmes identifiants — soit deux connexions de plus par réplique.</p>
+ * <p>Both rely on the PostgreSQL database that the application already uses
+ * ({@code LISTEN}/{@code NOTIFY}, session advisory lock): no new component to
+ * deploy. Each holds ONE dedicated JDBC connection, outside the pool, opened with the same URL as the
+ * migrations ({@code graal.liquibase.jdbc-url}, otherwise derived from {@code spring.r2dbc.url}) and the
+ * same credentials — that is, two more connections per replica.</p>
  *
- * <p>Sans drapeau, à dessein : ce n'est pas une fonction qu'on coupe, c'est la condition pour
- * qu'une seconde réplique ne casse rien. Une base qui n'est pas PostgreSQL retombe sur les
- * implémentations en mémoire, correctes pour une seule réplique.</p>
+ * <p>No flag, on purpose: this is not a feature to switch off, it is the condition for a
+ * second replica to break nothing. A database that is not PostgreSQL falls back on the
+ * in-memory implementations, correct for a single replica.</p>
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
 public class ReplicaClusterConfiguration {
 
-    /** La clé du verrou du suivi des runs : « graal » en ASCII, puis {@code 0x57} (« W »). */
+    /** The key of the run monitoring lock: "graal" in ASCII, then {@code 0x57} ("W"). */
     public static final long RUN_WATCHER_LOCK = 0x677261616C000057L;
 
     private static final org.postgresql.Driver DRIVER = new org.postgresql.Driver();
@@ -79,14 +79,14 @@ public class ReplicaClusterConfiguration {
             java.util.Properties properties = new java.util.Properties();
             properties.setProperty("user", this.username == null ? "" : this.username);
             properties.setProperty("password", this.password == null ? "" : this.password);
-            // Visible dans pg_stat_activity : « qui tient ce LISTEN, ce verrou ? »
+            // Visible in pg_stat_activity: "who holds this LISTEN, this lock?"
             properties.setProperty("ApplicationName", "graal-api-replica");
-            // Le pilote PostgreSQL DIRECTEMENT, pas DriverManager : DriverManager charge TOUS les
-            // pilotes du classpath, dont celui de Snowflake, qui inscrit au passage SA copie ombrée
-            // de BouncyCastle parmi les fournisseurs JCA (mesuré le 2026-10-02 : après un test qui
-            // joue Liquibase, DeviceEnrollmentTest#pkcs12IterationCountIsBounded obtient le MAC
-            // PKCS#12 de cette copie, « inappropriate parameter type »). Ne pas en rajouter.
-            // Session en UTC, quel que soit le serveur ou la JVM (ADR 0031, étape 1).
+            // The PostgreSQL driver DIRECTLY, not DriverManager: DriverManager loads ALL the
+            // drivers on the classpath, including Snowflake's, which along the way registers ITS shaded copy
+            // of BouncyCastle among the JCA providers (measured on 2026-10-02: after a test that
+            // runs Liquibase, DeviceEnrollmentTest#pkcs12IterationCountIsBounded gets the PKCS#12 MAC
+            // from that copy, "inappropriate parameter type"). Do not add any.
+            // Session in UTC, whatever the server or the JVM (ADR 0031, step 1).
             return graal.systems.jdbc.SessionTimeZone.jdbc(DRIVER.connect(url, properties));
         };
     }
@@ -95,7 +95,7 @@ public class ReplicaClusterConfiguration {
     public ReplicaBus replicaBus(JdbcConnections replicaJdbcConnections, DatabaseClient databaseClient,
                                  @Value("${graal.cluster.replica-bus.poll:PT0.5S}") Duration poll) {
         if (!postgres()) {
-            log.warn("Diffusion entre répliques EN MÉMOIRE (base non PostgreSQL) : une seule réplique de graal-api est correcte");
+            log.warn("IN-MEMORY broadcast between replicas (non-PostgreSQL database): only a single graal-api replica is correct");
             return new LocalReplicaBus();
         }
         PostgresReplicaBus bus = new PostgresReplicaBus(replicaJdbcConnections, databaseClient, poll);
@@ -110,16 +110,16 @@ public class ReplicaClusterConfiguration {
                                                     @Value("${graal.cluster.leader.lock:}") String lock) {
         MeterRegistry registry = meterRegistry.getIfAvailable(GraalMeter::noop);
         if (!postgres()) {
-            log.warn("Élection du leader du suivi des runs ABSENTE (base non PostgreSQL) : une seule réplique de graal-api est correcte");
+            log.warn("NO leader election for run tracking (non-PostgreSQL database): only a single graal-api replica is correct");
             LeaderElection.bindGauge(registry, "run-watcher", LeaderElection.ALWAYS);
             return LeaderElection.ALWAYS;
         }
-        // Boucle locale seulement (GRAAL_CLUSTER_LEADER_LOCK, lot L04, 2026-10-10) : un graal-api de PREUVE qui
-        // partage la base d'autres instances (dev/smoke/types-jvm-flux.sh) élit son propre leader, pour suivre
-        // les runs de SON cluster. Jamais en dev ni en prod : deux leaders y suivraient les mêmes runs.
+        // Local loop only (GRAAL_CLUSTER_LEADER_LOCK, lot L04, 2026-10-10): a PROOF graal-api that
+        // shares the database of other instances (dev/smoke/types-jvm-flux.sh) elects its own leader, to monitor
+        // the runs of ITS cluster. Never in dev or prod: two leaders would monitor the same runs there.
         long key = lock == null || lock.isBlank() ? RUN_WATCHER_LOCK : Long.decode(lock.trim());
         if (key != RUN_WATCHER_LOCK) {
-            log.warn("Élection du leader sur la clé {} (graal.cluster.leader.lock) : instance de preuve isolée, jamais en dev ni en prod", lock);
+            log.warn("Leader election on key {} (graal.cluster.leader.lock): isolated proof instance, never in dev or prod", lock);
         }
         PostgresLeaderElection election = new PostgresLeaderElection("run-watcher", key, replicaJdbcConnections, interval);
         election.start();

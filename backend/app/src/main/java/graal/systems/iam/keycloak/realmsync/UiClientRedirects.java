@@ -18,14 +18,14 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Ajoute des {@code redirectUris} EXACTES au client public {@code graal-ui} de chaque realm — le rappel du
- * connecteur claude.ai du serveur MCP (RFC 8252 / spec MCP Authorization) — sans rien changer d'autre.
+ * Adds EXACT {@code redirectUris} to the public client {@code graal-ui} of each realm — the callback of the
+ * claude.ai connector of the MCP server (RFC 8252 / MCP Authorization spec) — without changing anything else.
  *
- * <p>Additif et idempotent par construction : le document client est relu ENTIER et renvoyé entier, avec
- * pour seule différence l'union des {@code redirectUris} ; {@code directAccessGrantsEnabled}, les
- * {@code webOrigins}, les attributs (PKCE) et le secret éventuel ne sont jamais touchés ; rien n'est
- * retiré ; aucun client n'est créé. Un realm sans client public {@code graal-ui} est laissé tel quel.
- * Un client dont les URI sont déjà {@code *} (installation non configurée) n'est pas modifié.</p>
+ * <p>Additive and idempotent by construction: the client document is read WHOLE and sent back whole, with
+ * as only difference the union of the {@code redirectUris}; {@code directAccessGrantsEnabled}, the
+ * {@code webOrigins}, the attributes (PKCE) and the secret if any are never touched; nothing is
+ * removed; no client is created. A realm without a public client {@code graal-ui} is left as is.
+ * A client whose URIs are already {@code *} (unconfigured installation) is not changed.</p>
  */
 @Slf4j
 public final class UiClientRedirects {
@@ -33,7 +33,7 @@ public final class UiClientRedirects {
     private UiClientRedirects() {
     }
 
-    /** Un tour sur tous les realms hors {@code master}. Rend les changements faits. */
+    /** A round over all the realms except {@code master}. Returns the changes made. */
     public static List<String> extend(RealmAdmin admin, String uiClientId, List<String> extras) {
         List<String> changes = new ArrayList<>();
         if (extras.isEmpty() || uiClientId.isBlank()) {
@@ -46,8 +46,8 @@ public final class UiClientRedirects {
             try {
                 extendRealm(admin, realm, uiClientId, extras).ifPresent(changes::add);
             } catch (RuntimeException e) {
-                // Un realm en défaut ne doit pas empêcher les suivants.
-                log.warn("realm {} : rappels du connecteur non ajoutés ce tour-ci : {}", realm, e.toString());
+                // A faulty realm must not block the following ones.
+                log.warn("realm {}: connector callbacks not added this round: {}", realm, e.toString());
             }
         }
         return changes;
@@ -72,12 +72,12 @@ public final class UiClientRedirects {
             return Optional.empty();
         }
         if (!"S256".equals(live.path("attributes").path("pkce.code.challenge.method").asString(""))) {
-            log.warn("realm {} : {} n'impose pas PKCE S256 — non corrigé ici (le serveur MCP l'exige côté client)", realm, uiClientId);
+            log.warn("realm {}: {} does not enforce PKCE S256 — not fixed here (the MCP server requires it on the client side)", realm, uiClientId);
         }
         uris.addAll(missing);
         var array = live.putArray("redirectUris");
         uris.forEach(array::add);
         admin.updateClient(realm, live.path("id").asString(), live);
-        return Optional.of("realm " + realm + " : client " + uiClientId + " : +" + missing.size() + " redirectUris");
+        return Optional.of("realm " + realm + ": client " + uiClientId + ": +" + missing.size() + " redirectUris");
     }
 }

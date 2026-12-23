@@ -15,15 +15,15 @@ import graal.systems.billing.port.*;
 import graal.systems.core.date.InstantFactory;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-// Dette 13 : le gestionnaire des InternalException est UNIQUE (app.errors) ; il venait avant
-// d'une copie dans le paquet api de chaque module, que le contexte de tranche ramassait.
+// Debt 13: the InternalException handler is UNIQUE (app.errors); it used to come
+// from a copy in each module's api package, which the slice context picked up.
 @org.springframework.context.annotation.Import(graal.systems.app.errors.InternalErrorWebExceptionHandler.class)
 public abstract class BaseHandlerTests {
 
     @MockitoBean
     protected InstantFactory instantFactory;
 
-    // UsageHandler.create est réservé à la plateforme (balayage des écritures, 2026-10-03)
+    // UsageHandler.create is reserved to the platform (sweep of writes, 2026-10-03)
     @MockitoBean
     protected graal.systems.security.rbac.RbacService rbacService;
 
@@ -52,11 +52,11 @@ public abstract class BaseHandlerTests {
     @MockitoBean
     protected graal.systems.billing.port.PaymentProviderManagerInputPort paymentProviderManagerInputPort;
 
-    /** Le fichier de prélèvement SEPA, {@code POST /sepa/direct-debits} (L01 vague 2, ADR 0038). */
+    /** The SEPA direct debit file, {@code POST /sepa/direct-debits} (L01 wave 2, ADR 0038). */
     @MockitoBean
     protected SepaDirectDebitManagerInputPort sepaDirectDebitManagerInputPort;
 
-    /** La page « Abonnement », {@code GET /subscription-usage} (ADR 0089, chantier 5). */
+    /** The "Subscription" page, {@code GET /subscription-usage} (ADR 0089, workstream 5). */
     @MockitoBean
     protected SubscriptionUsageManagerInputPort subscriptionUsageManagerInputPort;
 
@@ -66,8 +66,8 @@ public abstract class BaseHandlerTests {
     @MockitoBean
     protected TenantManagerInputPort tenantManagerInputPort;
 
-    // « administrateur » = isPlatformAdministrator (2026-10-03) : un mock nu rendrait null ; par défaut,
-    // pas l'administrateur de la plateforme.
+    // "administrator" = isPlatformAdministrator (2026-10-03): a bare mock would return null; by default,
+    // not the platform administrator.
     @org.junit.jupiter.api.BeforeEach
     void notThePlatformByDefault() {
         org.mockito.Mockito.when(this.rbacService.isPlatformAdministrator()).thenReturn(reactor.core.publisher.Mono.just(false));

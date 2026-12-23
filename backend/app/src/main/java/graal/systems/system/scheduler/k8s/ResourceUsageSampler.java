@@ -54,26 +54,26 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Le relevé de l'usage CPU et mémoire des pods de {@code graal-run} (ADR 0053) : toutes les
- * {@code graal.metrics.sampling.interval} (30 s), sur la <strong>réplique leader</strong> du suivi des
- * runs (même verrou PostgreSQL que {@link RunEventWatcher} : un seul relevé par pas), pour chaque
- * infrastructure Kubernetes du locataire plateforme.
+ * Sampling of the CPU and memory usage of the {@code graal-run} pods (ADR 0053): every
+ * {@code graal.metrics.sampling.interval} (30 s), on the <strong>leader replica</strong> of run
+ * watching (same PostgreSQL lock as {@link RunEventWatcher}: a single sample per step), for each
+ * Kubernetes infrastructure of the platform tenant.
  *
  * <ul>
- *   <li><strong>Source</strong> : l'API {@code metrics.k8s.io/v1beta1} ({@code PodMetrics}), que sert
- *       metrics-server — embarqué par k3s, standard sur les clusters de la plateforme. Le Role
- *       {@code graal-scheduler} doit accorder {@code get, list} sur {@code pods} du groupe
- *       {@code metrics.k8s.io}. Sans lui (403) ou sans metrics-server (404), le relevé le dit UNE fois
- *       par infrastructure, au niveau WARN, et les séries restent vides — rien ne casse.</li>
- *   <li><strong>Rattachement</strong> : par les labels que graal-api pose sur ses pods —
- *       {@code run_id} (+ {@code job_id}, {@code project_id}) pour un run, {@code workspace_id} pour un
- *       espace, {@code endpoint_id} pour un endpoint, toujours {@code tenant_id}. Un pod sans ces
- *       labels n'est pas relevé.</li>
- *   <li><strong>Rétention</strong> : plus ici depuis le 2026-10-19. Le cumul horaire et la purge des
- *       relevés fins ({@code graal.usage.retention.fine}, 7 jours) puis du cumul
- *       ({@code graal.usage.retention.hourly}, 90 jours) sont l'affaire de
- *       {@code ResourceUsageRetention} : une purge à heure fixe ne doit jamais retirer une heure
- *       que le cumul n'a pas encore lue.</li>
+ *   <li><strong>Source</strong>: the {@code metrics.k8s.io/v1beta1} API ({@code PodMetrics}), served by
+ *       metrics-server — bundled with k3s, standard on the platform's clusters. The
+ *       {@code graal-scheduler} Role must grant {@code get, list} on {@code pods} of the
+ *       {@code metrics.k8s.io} group. Without it (403) or without metrics-server (404), the sampler says so ONCE
+ *       per infrastructure, at WARN level, and the series stay empty — nothing breaks.</li>
+ *   <li><strong>Attribution</strong>: through the labels graal-api puts on its pods —
+ *       {@code run_id} (+ {@code job_id}, {@code project_id}) for a run, {@code workspace_id} for a
+ *       workspace, {@code endpoint_id} for an endpoint, always {@code tenant_id}. A pod without these
+ *       labels is not sampled.</li>
+ *   <li><strong>Retention</strong>: no longer here since 2026-10-19. The hourly rollup and the purge of
+ *       fine samples ({@code graal.usage.retention.fine}, 7 days) then of the rollup
+ *       ({@code graal.usage.retention.hourly}, 90 days) are the job of
+ *       {@code ResourceUsageRetention}: a purge at a fixed time must never remove an hour
+ *       that the rollup has not read yet.</li>
  * </ul>
  */
 @Slf4j
@@ -92,7 +92,7 @@ public class ResourceUsageSampler {
     private final Counter samplesCounter;
     private final Counter failuresCounter;
 
-    /** Les infrastructures dont l'API de métriques a déjà refusé : un avertissement par infrastructure. */
+    /** The infrastructures whose metrics API has already refused: one warning per infrastructure. */
     private final Map<String, String> warned = new ConcurrentHashMap<>();
     private ScheduledExecutorService scheduler;
 
@@ -123,7 +123,7 @@ public class ResourceUsageSampler {
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
         if (!this.enabled) {
-            log.warn("Relevé d'usage des pods COUPÉ (graal.metrics.sampling.enabled=false) : les séries cpu et memory resteront vides");
+            log.warn("Pod usage sampling DISABLED (graal.metrics.sampling.enabled=false): the cpu and memory series will stay empty");
             return;
         }
         this.scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -132,7 +132,7 @@ public class ResourceUsageSampler {
             return t;
         });
         this.scheduler.scheduleWithFixedDelay(this::tick, this.interval.toSeconds(), this.interval.toSeconds(), TimeUnit.SECONDS);
-        log.info("Relevé d'usage des pods démarré : toutes les {} s, sur la réplique leader", this.interval.toSeconds());
+        log.info("Pod usage sampling started: every {} s, on the leader replica", this.interval.toSeconds());
     }
 
     @PreDestroy
@@ -142,7 +142,7 @@ public class ResourceUsageSampler {
         }
     }
 
-    /** Un pas : relever, écrire. Sur le leader seul. */
+    /** One step: sample, write. On the leader only. */
     void tick() {
         if (!this.leadership.isLeader()) {
             return;
@@ -161,7 +161,7 @@ public class ResourceUsageSampler {
                 sample(infrastructure, at);
             }
         } catch (Exception e) {
-            log.warn("Relevé d'usage impossible ce pas : {}", e.getMessage());
+            log.warn("Usage reading impossible on this step: {}", e.getMessage());
         }
     }
 
@@ -172,7 +172,7 @@ public class ResourceUsageSampler {
             if (client == null) {
                 return;
             }
-            // Le namespace de CETTE infrastructure (2026-10-23), sinon celui de la plateforme.
+            // The namespace of THIS infrastructure (2026-10-23), otherwise the platform's.
             String namespace = this.namespaceUtils.getRunNamespace(null, (KubernetesTarget) infrastructure.getTarget());
             List<PodMetrics> metrics = client.top().pods().inNamespace(namespace).metrics().getItems();
             Map<String, Map<String, String>> labels = new HashMap<>();
@@ -185,17 +185,17 @@ public class ResourceUsageSampler {
                 this.samplesCounter.increment(written);
             }
             if (this.warned.remove(infrastructure.getId()) != null) {
-                log.info("Relevé d'usage rétabli sur {}", infrastructure.getName());
+                log.info("Usage reading restored on {}", infrastructure.getName());
             }
         } catch (KubernetesClientException e) {
             if (this.failuresCounter != null) {
                 this.failuresCounter.increment();
             }
             String reason = e.getCode() == 403
-                    ? "403 : le Role graal-scheduler n'accorde pas get/list sur pods du groupe metrics.k8s.io"
-                    : e.getCode() == 404 ? "404 : l'API metrics.k8s.io est absente (metrics-server non installé)" : e.getMessage();
+                    ? "403: the graal-scheduler Role does not grant get/list on pods of the metrics.k8s.io group"
+                    : e.getCode() == 404 ? "404: the metrics.k8s.io API is missing (metrics-server not installed)" : e.getMessage();
             if (this.warned.put(infrastructure.getId(), reason) == null) {
-                log.warn("Relevé d'usage impossible sur {} — {} ; les séries cpu et memory resteront vides", infrastructure.getName(), reason);
+                log.warn("Usage reading impossible on {} — {}; the cpu and memory series will stay empty", infrastructure.getName(), reason);
             }
         }
     }
@@ -206,8 +206,8 @@ public class ResourceUsageSampler {
     }
 
     /**
-     * Les relevés d'un pas : un par pod RATTACHÉ (labels de graal-api), la somme de ses conteneurs. Les
-     * labels sont ceux du pod (lus à part : metrics-server ne les recopie pas toujours).
+     * The samples of one step: one per ATTRIBUTED pod (graal-api labels), the sum of its containers. The
+     * labels are those of the pod (read separately: metrics-server does not always copy them).
      */
     static List<ResourceUsageSample> samples(List<PodMetrics> metrics, Map<String, Map<String, String>> podLabels, Instant at) {
         List<ResourceUsageSample> samples = new ArrayList<>();

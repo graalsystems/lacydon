@@ -17,33 +17,34 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import reactor.core.publisher.Mono;
 
-/** Les magasins gérés non SQL ({@code /datastores}, ADR 0120). */
+/** The non-SQL managed data stores ({@code /datastores}, ADR 0120). */
 public interface DataStoreManagerInputPort {
 
-    /** Ceux que l'appelant lit, chacun avec son état ({@code unknown} si l'infrastructure ne répond pas à temps). */
+    /** Those the caller reads, each with its state ({@code unknown} if the infrastructure does not answer in time). */
     Mono<Page<DataStore>> findDataStores(Tenant tenant, Pageable pageable);
 
-    /** Sous {@code /datastore/read} ; vide s'il n'existe pas. */
+    /** Under {@code /datastore/read}; empty if it does not exist. */
     Mono<DataStore> findDataStoreById(Tenant tenant, String id);
 
     Mono<DataStore> createDataStore(Tenant tenant, DataStore dataStore);
 
     /**
-     * Le droit de créer un magasin ({@code /datastore/create} sur le locataire), contrôlé par le handler AVANT la lecture
-     * du corps (revue du 2026-11-14) : vide si accordé, 403 sinon. {@link #createDataStore} le revérifie, avec le projet.
+     * The permission to create a data store ({@code /datastore/create} on the tenant), checked by the handler
+     * BEFORE reading the body (review of 2026-11-14): empty if granted, 403 otherwise. {@link #createDataStore}
+     * checks it again, with the project.
      */
     Mono<Void> requireDataStoreCreate(Tenant tenant);
 
     /**
-     * Le droit de modifier le magasin {@code id} ({@code /datastore/edit}), contrôlé par le handler AVANT d'appliquer le
-     * JSON Patch : un lecteur reçoit 403, jamais le 400 de la validation. Vide si accordé.
+     * The permission to modify data store {@code id} ({@code /datastore/edit}), checked by the handler BEFORE
+     * applying the JSON Patch: a reader gets 403, never the validation 400. Empty if granted.
      */
     Mono<Void> requireDataStoreEdit(Tenant tenant, String id);
 
-    /** {@code next} = le magasin patché ; un changement de {@code replication.replicas} vaut mise à l'échelle. */
+    /** {@code next} = the patched data store; a change of {@code replication.replicas} counts as scaling. */
     Mono<DataStore> updateDataStore(Tenant tenant, DataStore current, DataStore next);
 
-    /** Vide s'il n'existe pas ; {@code purge} retire aussi les volumes. */
+    /** Empty if it does not exist; {@code purge} also removes the volumes. */
     Mono<DataStore> deleteDataStore(Tenant tenant, String id, boolean purge);
 
     Mono<DataStore> startDataStore(Tenant tenant, String id);
@@ -55,12 +56,12 @@ public interface DataStoreManagerInputPort {
     Mono<DataStoreInspection> inspectDataStore(Tenant tenant, String id);
 
     /**
-     * Le compte qu'un RUN reçoit pour le magasin {@code id} qu'il lie (ADR 0120 §4, liaisons implicites du low-code),
-     * décidé par l'IDENTITÉ du job ({@code identityId}), jamais par le lanceur : lecture → compte en lecture seule si
-     * l'identité a {@code /datastore/read} (Neo4j Community, un seul compte : {@code /datastore/edit}) ; écriture
-     * ({@code write}) → compte d'écriture si elle a {@code /datastore/edit} (modèle de {@code targetDatabaseAccount}).
-     * Sinon, magasin inconnu ou pas déployé : 400 {@code JOB_INVALID} qui le nomme. Interne : aucun contrôle de
-     * l'appelant (l'ordonnanceur, sous le système).
+     * The account a RUN receives for data store {@code id} that it binds (ADR 0120 §4, implicit low-code bindings),
+     * decided by the job's IDENTITY ({@code identityId}), never by the launcher: read → read-only account if
+     * the identity has {@code /datastore/read} (Neo4j Community, single account: {@code /datastore/edit}); write
+     * ({@code write}) → write account if it has {@code /datastore/edit} (model of {@code targetDatabaseAccount}).
+     * Otherwise, unknown or undeployed data store: 400 {@code JOB_INVALID} naming it. Internal: no check of
+     * the caller (the scheduler, under the system).
      */
     Mono<graal.systems.system.DataStoreRunAccount> internalRunAccount(Tenant tenant, String id, String identityId, boolean write);
 }

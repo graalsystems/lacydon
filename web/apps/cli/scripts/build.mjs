@@ -3,11 +3,11 @@ import { chmodSync } from 'node:fs';
 import { build } from 'esbuild';
 
 /**
- * Construit la CLI en UN fichier exécutable par `node` : dist/graal.mjs.
+ * Builds the CLI as ONE file executable by `node`: dist/graal.mjs.
  *
- * Aucune dépendance d'exécution : le fichier ne contient que le code de la CLI et les modules de Node
- * (`node:crypto`, `node:child_process`…). Pas de `tsc` : les imports relatifs portent leur extension
- * `.ts` (comme apps/mcp), que Node exécute en développement (`node src/bin.ts`) et qu'esbuild résout ici.
+ * No runtime dependency: the file only contains the CLI code and Node modules
+ * (`node:crypto`, `node:child_process`…). No `tsc`: relative imports carry their `.ts`
+ * extension (like apps/mcp), which Node runs in development (`node src/bin.ts`) and esbuild resolves here.
  */
 const outfile = 'dist/graal.mjs';
 
@@ -19,7 +19,7 @@ await build({
   format: 'esm',
   target: 'node24',
   sourcemap: false,
-  // Le shebang est posé ici, nulle part dans les sources (sinon esbuild en écrirait deux).
+  // The shebang is set here, nowhere in the sources (otherwise esbuild would write two).
   banner: { js: '#!/usr/bin/env node' },
   logLevel: 'info',
 });

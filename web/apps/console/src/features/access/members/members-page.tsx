@@ -12,10 +12,10 @@ import { isScimMember } from '../scim/scim-api';
 import { ScimBadge } from '../scim/scim-badge';
 
 /**
- * Membres de l'organisation — les utilisateurs du tenant (porting README #2 : `/$tenant/members`).
- * `GET /users` : tableau nu. Aucun mot de passe ici : le backend rend `***************`, et `redact`
- * retire même ce masque. Les groupes et les fournisseurs d'identité sont à un clic (actions
- * secondaires), comme les affectations depuis la liste des rôles.
+ * Organization members — the tenant's users (porting README #2: `/$tenant/members`).
+ * `GET /users`: bare array. No password here: the backend returns `***************`, and `redact`
+ * removes even this mask. Groups and identity providers are one click away (secondary
+ * actions), like assignments from the role list.
  */
 export function MembersPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -57,7 +57,7 @@ export function MembersPage({ tenantId }: { tenantId: string }) {
       id: 'origin',
       header: t('access.members.columns.origin'),
       sortValue: (member) => member.origin ?? '',
-      // ADR 0121 : un compte posé par l'annuaire porte le badge « SCIM » (`origin = scim`).
+      // ADR 0121: an account set up by the directory carries the "SCIM" badge (`origin = scim`).
       cell: (member) =>
         isScimMember(member) ? (
           <ScimBadge testId={`member-scim-${member.id ?? ''}`} />

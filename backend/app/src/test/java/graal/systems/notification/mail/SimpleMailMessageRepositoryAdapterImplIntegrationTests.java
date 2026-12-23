@@ -30,9 +30,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 
 /**
- * L'envoi d'un courriel par {@link SimpleMailMessageChannelAdapterImpl}, contre un serveur SMTP SIMULÉ
- * dans le processus ({@link SmtpSink}). Avant (dette 2), ce test envoyait un vrai courriel à une
- * adresse personnelle, sans rien vérifier, et ne tournait jamais.
+ * Sending an email through {@link SimpleMailMessageChannelAdapterImpl}, against an SMTP server SIMULATED
+ * inside the process ({@link SmtpSink}). Before (debt 2), this test sent a real email to a personal
+ * address, checked nothing, and never ran.
  */
 @ActiveProfiles("mail-test")
 @SpringBootTest
@@ -67,7 +67,7 @@ public class SimpleMailMessageRepositoryAdapterImplIntegrationTests {
         Message message = new Message();
         String body = StreamUtils.copyToString(SimpleMailMessageRepositoryAdapterImplIntegrationTests.class.getClassLoader().getResourceAsStream("welcome.html"), StandardCharsets.UTF_8);
         message.setBody(body);
-        message.setSubject("Bienvenue sur graal");
+        message.setSubject("Welcome to graal");
         message.setTo("claire@example.test");
         message.setFrom("noreply@graal.systems");
 
@@ -76,7 +76,7 @@ public class SimpleMailMessageRepositoryAdapterImplIntegrationTests {
         assertThat(SMTP.received()).singleElement().satisfies(received -> {
             assertThat(received.from()).contains("noreply@graal.systems");
             assertThat(received.to()).singleElement().satisfies(to -> assertThat(to).contains("claire@example.test"));
-            assertThat(received.data()).contains("Subject: Bienvenue sur graal").contains("text/html");
+            assertThat(received.data()).contains("Subject: Welcome to graal").contains("text/html");
         });
     }
 }

@@ -1,38 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
-# rstudio — espace RStudio Server en mono-utilisateur NON-ROOT
-# (docs/design/orchestrateur-runs.md §4.2 ; catalogue §3.27). Socle : rocker/rstudio:4.6.1
+# rstudio — RStudio Server workspace as single-user NON-ROOT
+# (docs/design/run-orchestrator.md §4.2; catalog §3.27). Base: rocker/rstudio:4.6.1
 # (Ubuntu 24.04, R 4.6.1, RStudio Server 2026.09.0+174).
 #
-# LICENCES : RStudio Server (édition libre) est sous AGPL-3.0 ; R est sous GPL-2|GPL-3 ;
-# pandoc (GPL-2) et quarto sont aussi dans le socle. Image distribuée à part, logiciels
-# non modifiés : à signaler dans runtime-images/README.md, non bloquant.
+# LICENSES: RStudio Server (open-source edition) is under AGPL-3.0; R is under GPL-2|GPL-3;
+# pandoc (GPL-2) and quarto are also in the base. Image distributed separately, software
+# unmodified: to be stated in runtime-images/README.md, not blocking.
 #
-# Non-root : le socle démarre par s6 (/init) EN ROOT, crée l'utilisateur à l'exécution et
-# authentifie par PAM. Ici ni s6, ni PAM, ni root : `rserver` tourne sous 10001 avec
-# --server-user = l'utilisateur courant ; la session R (rsession) est lancée sous le même uid,
-# sans changement d'identité. Données serveur, base SQLite, clé de cookie et PID dans
-# /tmp/rstudio-server ; journaux sur stderr (logging.conf) ; session dans HOME et /tmp.
+# Non-root: the base starts with s6 (/init) AS ROOT, creates the user at run time and
+# authenticates through PAM. Here no s6, no PAM, no root: `rserver` runs as 10001 with
+# --server-user = the current user; the R session (rsession) is started under the same uid,
+# without changing identity. Server data, SQLite database, cookie key and PID in
+# /tmp/rstudio-server; logs on stderr (logging.conf); session in HOME and /tmp.
 #
-# Authentification (ADR 0028) : JAMAIS --auth-none. La connexion est vérifiée par
-# graal-auth-helper (--auth-pam-helper-path), qui n'admet que l'utilisateur du conteneur avec
-# l'identifiant dérivé posé par graal-api dans GRAAL_TOOL_CREDENTIAL ; sans lui, graal-rstudio-start
-# refuse de démarrer. graal-api ouvre la session à la place du navigateur, sur l'hôte de l'espace.
+# Authentication (ADR 0028): NEVER --auth-none. The login is checked by
+# graal-auth-helper (--auth-pam-helper-path), which only admits the container user with
+# the derived credential set by graal-api in GRAAL_TOOL_CREDENTIAL; without it, graal-rstudio-start
+# refuses to start. graal-api opens the session in place of the browser, on the workspace host.
 #
-# Contrat : `graal-rstudio-start` (rserver --server-daemonize=0, --www-address de
-# RSTUDIO_WWW_ADDRESS, défaut 127.0.0.1, --www-port 8787, options non-root et d'authentification).
+# Contract: `graal-rstudio-start` (rserver --server-daemonize=0, --www-address from
+# RSTUDIO_WWW_ADDRESS, default 127.0.0.1, --www-port 8787, non-root and authentication options).
 FROM rocker/rstudio:4.6.1@sha256:32446ec3971379748b66639b96e72caed30901f1ebd50b9a38e5ca30d930f6eb
 
 LABEL org.opencontainers.image.title="graal-runtime/rstudio" \
       org.opencontainers.image.licenses="AGPL-3.0-only AND GPL-2.0-or-later"
 
 ARG DEBIAN_FRONTEND=noninteractive
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
-# linux-libc-dev (en-têtes du noyau du socle, pour compiler des paquets R) : 6.8.0-139 -> 6.8.0-149 (noble-updates,
-# relevé le 2026-11-08) corrige 7 CVE CRITICAL sans exception (CVE-2026-63886..64007 en 142, CVE-2026-72399 et
-# CVE-2026-74345 en 147). Version VÉRIFIÉE : échec franc si le dépôt Ubuntu avance (à relever alors).
-# 2026-12-08 : 6.8.0-149 retirée de noble-updates, seule 6.8.0-155.155 publiée -> relevée ; ses CVE CRITICAL
-# (en-têtes seuls, aucun noyau dans l'image) sont dans .trivyignore.yaml, purl linux-libc-dev@6.8.0-155.155
-# (39 au 2026-12-08 : 30 + 9 relevées par runtime-rstudio-7qkjm).
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
+# linux-libc-dev (kernel headers of the base, to compile R packages): 6.8.0-139 -> 6.8.0-149 (noble-updates,
+# read on 2026-11-08) fixes 7 CRITICAL CVEs without exception (CVE-2026-63886..64007 in 142, CVE-2026-72399 and
+# CVE-2026-74345 in 147). Version VERIFIED: clean failure if the Ubuntu repository moves on (read it again then).
+# 2026-12-08: 6.8.0-149 removed from noble-updates, only 6.8.0-155.155 published -> bumped; its CRITICAL CVEs
+# (headers only, no kernel in the image) are in .trivyignore.yaml, purl linux-libc-dev@6.8.0-155.155
+# (39 as of 2026-12-08: 30 + 9 reported by runtime-rstudio-7qkjm).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \

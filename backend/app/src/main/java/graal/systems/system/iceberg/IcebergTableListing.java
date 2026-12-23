@@ -59,33 +59,33 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
- * Lecture des tables Iceberg du namespace du locataire ({@code t_<locataire>}) dans le catalogue de la
- * plateforme : liste, table seule (colonnes aux types normalisés, propriétés, fichier de métadonnées),
- * historique des instantanés, statistiques. Lecture seule, bloquante (JDBC, métadonnées et manifestes
- * sur S3) : sur un fil élastique ({@link Blocking}).
+ * Reading the Iceberg tables of the tenant's namespace ({@code t_<tenant>}) in the platform
+ * catalog: list, single table (columns with normalized types, properties, metadata file),
+ * snapshot history, statistics. Read-only, blocking (JDBC, metadata and manifests
+ * on S3): on an elastic thread ({@link Blocking}).
  *
- * <p>Le namespace est TOUJOURS {@link TenantSchemas#of} du locataire : aucune méthode n'en reçoit un.</p>
+ * <p>The namespace is ALWAYS {@link TenantSchemas#of} of the tenant: no method receives one.</p>
  */
 @Slf4j
 public class IcebergTableListing implements IcebergTableCatalogAdapter {
 
-    /** Au-delà, les métriques de colonne ne sont lues que sur les premiers fichiers ({@code complete=false}). */
+    /** Beyond this, column metrics are read only from the first files ({@code complete=false}). */
     static final int MAX_FILES = 10_000;
     static final int MAX_BOUND = 128;
-    /** Statistiques gardées en mémoire, par réplique (revue de sécurité du 2026-10-20). */
+    /** Statistics kept in memory, per replica (security review of 2026-10-20). */
     static final int STATISTICS_CACHE_SIZE = 256;
 
     private final Supplier<Catalog> catalog;
     private final BooleanSupplier enabled;
-    /** ADR 0087 : en mode {@code rest}, Polaris est la source ; {@code null} = catalogue JDBC seul. */
+    /** ADR 0087: in {@code rest} mode, Polaris is the source; {@code null} = JDBC catalog only. */
     private final PolarisCatalog polaris;
 
     /**
-     * La clé des statistiques : (locataire, table, instantané) et le fichier de métadonnées courant. Les
-     * manifestes d'un instantané ne changent pas ; le fichier de métadonnées change, lui, sans nouvel
-     * instantané quand le schéma évolue ou qu'un ANALYZE pose un fichier de statistiques (NDV) — il est
-     * donc dans la clé. Avant : chaque appel relisait TOUS les manifestes (jusqu'à {@value #MAX_FILES}
-     * fichiers), ce qu'un lecteur du catalogue pouvait rejouer à volonté.
+     * The statistics key: (tenant, table, snapshot) and the current metadata file. A
+     * snapshot's manifests do not change; the metadata file, however, does change without a new
+     * snapshot when the schema evolves or an ANALYZE adds a statistics file (NDV) — so it
+     * is in the key. Before: every call re-read ALL the manifests (up to {@value #MAX_FILES}
+     * files), which a catalog reader could replay at will.
      */
     record StatisticsKey(String tenant, String table, long snapshotId, String metadataLocation) {
     }
@@ -96,15 +96,15 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
             .build();
 
     /**
-     * Les refus du contrôle des manifestes (mode {@code rest}), sous la même clé : un instantané refusé
-     * ne fait pas relire sa liste de manifestes à chaque appel (revue de sécurité de 6821dfd2).
+     * Refusals of the manifest check ({@code rest} mode), under the same key: a refused snapshot
+     * does not get its manifest list re-read on every call (security review of 6821dfd2).
      */
     private final Cache<StatisticsKey, RuntimeException> refusedStatistics = CacheBuilder.newBuilder()
             .maximumSize(STATISTICS_CACHE_SIZE)
             .expireAfterWrite(java.time.Duration.ofHours(6))
             .build();
 
-    /** Au-delà, les statistiques sont rendues partielles ({@code complete=false}), comme au-delà de {@value #MAX_FILES} fichiers. */
+    /** Beyond this, statistics are returned partial ({@code complete=false}), as beyond {@value #MAX_FILES} files. */
     static final java.time.Duration MAX_STATISTICS_TIME = java.time.Duration.ofSeconds(60);
 
     public IcebergTableListing(IcebergCatalogs catalogs) {
@@ -115,7 +115,7 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
         this(catalogs::catalog, catalogs::enabled, polaris);
     }
 
-    /** Pour les tests : un catalogue fourni (InMemoryCatalog). */
+    /** For tests: a supplied catalog (InMemoryCatalog). */
     public IcebergTableListing(Supplier<Catalog> catalog, BooleanSupplier enabled) {
         this(catalog, enabled, null);
     }
@@ -126,7 +126,7 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
         this.polaris = polaris;
     }
 
-    /** Le drapeau de bascule (ADR 0084) : le catalogue de graal se lit dans Polaris. */
+    /** The switchover flag (ADR 0084): graal's catalog is read from Polaris. */
     private boolean rest() {
         return this.polaris != null && this.polaris.rest();
     }
@@ -141,16 +141,16 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
     }
 
     /**
-     * La table du locataire, ou {@code null} si elle n'existe pas. Bloquant. En mode {@code rest}
-     * (ADR 0087), celle que Polaris pointe : le catalogue JDBC n'est plus la source après la bascule.
+     * The tenant's table, or {@code null} if it does not exist. Blocking. In {@code rest} mode
+     * (ADR 0087), the one Polaris points to: the JDBC catalog is no longer the source after the switchover.
      */
     private Table load(Tenant tenant, String name) {
         if (rest()) {
             try {
                 return this.polaris.tenantTable(tenant, name);
             } catch (PolarisClient.PolarisException e) {
-                // Polaris injoignable ou en erreur : 503 NOMMÉ, pas un 500 inconnu (POC k3d du 2026-10-23, D2).
-                log.warn("Table Iceberg {}.{} illisible dans Polaris : {}", TenantSchemas.of(tenant), name, e.getMessage());
+                // Polaris unreachable or in error: an EXPLICIT 503, not an unknown 500 (k3d POC of 2026-10-23, D2).
+                log.warn("Iceberg table {}.{} unreadable in Polaris: {}", TenantSchemas.of(tenant), name, e.getMessage());
                 throw new graal.systems.core.ServiceUnavailableException("iceberg.polaris");
             }
         }
@@ -173,7 +173,7 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
                 try {
                     loaded = this.polaris.tenantTables(tenant, max);
                 } catch (PolarisClient.PolarisException e) {
-                    log.warn("Tables Iceberg de {} illisibles dans Polaris : {}", TenantSchemas.of(tenant), e.getMessage());
+                    log.warn("Iceberg tables of {} unreadable in Polaris: {}", TenantSchemas.of(tenant), e.getMessage());
                     throw new graal.systems.core.ServiceUnavailableException("iceberg.polaris");
                 }
                 for (tools.jackson.databind.JsonNode t : loaded) {
@@ -202,11 +202,11 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
                 try {
                     tables.add(describe(namespace.toString(), id.name(), c.loadTable(id)));
                 } catch (NoSuchTableException e) {
-                    // supprimée entre la liste et la lecture : elle n'est plus là
+                    // deleted between the list and the read: it is gone
                 } catch (RuntimeException e) {
-                    // Une table illisible (métadonnées absentes sur S3) n'est pas « disparue » : on la reporte
-                    // sans colonnes plutôt que de la laisser marquer dropped.
-                    log.warn("Table Iceberg {} illisible pour le catalogue : {}", id, e.getClass().getSimpleName());
+                    // An unreadable table (metadata missing on S3) has not "disappeared": it is reported
+                    // without columns rather than left to be marked dropped.
+                    log.warn("Iceberg table {} unreadable for the catalog: {}", id, e.getClass().getSimpleName());
                     tables.add(new EngineTable(namespace.toString(), id.name(), null, null, null, null, null, null, Map.of()));
                 }
             }
@@ -246,11 +246,11 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
     }
 
     /**
-     * Une réponse {@code loadTable} du catalogue REST (Polaris, ADR 0087) → la même fiche que depuis le catalogue
-     * JDBC : le schéma COURANT relu par Iceberg ({@code SchemaParser}, mêmes types normalisés), le
-     * dernier instantané, le fichier de métadonnées et les propriétés. Une réponse illisible n'est pas
-     * une table « disparue » : elle est reportée sans colonnes (comme en JDBC), jamais sautée — la
-     * synchronisation la marquerait {@code dropped}.
+     * A {@code loadTable} response from the REST catalog (Polaris, ADR 0087) → the same record as from the JDBC
+     * catalog: the CURRENT schema re-read by Iceberg ({@code SchemaParser}, same normalized types), the
+     * latest snapshot, the metadata file and the properties. An unreadable response is not
+     * a "disappeared" table: it is reported without columns (as in JDBC), never skipped — the
+     * synchronization would mark it {@code dropped}.
      */
     static EngineTable fromRestCatalog(String namespace, tools.jackson.databind.JsonNode response) {
         String name = response.path("graal-table-name").asString("");
@@ -284,12 +284,12 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
                     snapshotId < 0 ? null : snapshotId, snapshotId < 0 ? null : snapshotAt,
                     metadataLocation.isBlank() ? null : metadataLocation, Map.copyOf(properties));
         } catch (RuntimeException e) {
-            log.warn("Table Iceberg {}.{} (catalogue REST) illisible pour le catalogue : {}", namespace, name, e.getClass().getSimpleName());
+            log.warn("Iceberg table {}.{} (REST catalog) unreadable for the catalog: {}", namespace, name, e.getClass().getSimpleName());
             return new EngineTable(namespace, name, null, null, null, null, null, null, Map.of());
         }
     }
 
-    // --- historique ---------------------------------------------------------------------------------
+    // --- history ---------------------------------------------------------------------------------
 
     @Override
     public Flux<TableSnapshot> snapshots(Tenant tenant, String name, int limit) {
@@ -334,7 +334,7 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
         }
     }
 
-    // --- statistiques ---------------------------------------------------------------------------------
+    // --- statistics ---------------------------------------------------------------------------------
 
     @Override
     public Mono<TableStatistics> statistics(Tenant tenant, String name) {
@@ -348,7 +348,7 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
             }
             Snapshot snapshot = table.currentSnapshot();
             if (snapshot == null) {
-                // une table vide : rien à relire, rien à garder
+                // an empty table: nothing to re-read, nothing to keep
                 return statistics(table, MAX_FILES);
             }
             StatisticsKey key = new StatisticsKey(tenant.getId(), name, snapshot.snapshotId(), metadataLocation(table));
@@ -379,7 +379,7 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
                 ? ops.operations().current().metadataFileLocation() : null;
     }
 
-    /** Une colonne en cours d'agrégation. */
+    /** A column being aggregated. */
     private static final class Acc {
         final Types.NestedField field;
         Long values;
@@ -461,7 +461,7 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
-            // NDV : un fichier de statistiques (Puffin, écrit par ANALYZE de Trino) de l'instantané courant
+            // NDV: a statistics file (Puffin, written by Trino's ANALYZE) of the current snapshot
             for (StatisticsFile stats : table.statisticsFiles()) {
                 if (stats.snapshotId() != snapshot.snapshotId()) {
                     continue;
@@ -472,7 +472,7 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
                         try {
                             columns.get(blob.fields().get(0)).ndv = Long.parseLong(ndv.strip());
                         } catch (NumberFormatException ignored) {
-                            // une propriété illisible n'est pas une statistique
+                            // an unreadable property is not a statistic
                         }
                     }
                 }
@@ -503,7 +503,7 @@ public class IcebergTableListing implements IcebergTableCatalogAdapter {
         }
     }
 
-    /** Une borne lisible : dates et horodatages en ISO-8601, binaire omis, chaîne tronquée. */
+    /** A readable bound: dates and timestamps in ISO-8601, binary omitted, string truncated. */
     static String render(Type type, Object value) {
         if (value == null) {
             return null;

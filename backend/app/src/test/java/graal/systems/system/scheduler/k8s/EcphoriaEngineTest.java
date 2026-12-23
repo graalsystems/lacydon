@@ -36,9 +36,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ecphoria (ADR 0120, famille {@code search}) : ce que le moteur rend — Secret des clés (jamais un secret client en
- * clair), StatefulSet (ports, sondes, environnement, PSA restricted, racine en lecture seule), NetworkPolicy avec et sans
- * {@code external_clients} — et ce qu'il refuse (montée d'échelle, option qui ouvrirait un namespace).
+ * Ecphoria (ADR 0120, {@code search} family): what the engine renders — keys Secret (never a client secret in
+ * clear text), StatefulSet (ports, probes, environment, PSA restricted, read-only root), NetworkPolicy with and
+ * without {@code external_clients} — and what it refuses (scaling up, an option that would open a namespace).
  */
 class EcphoriaEngineTest {
 
@@ -77,10 +77,10 @@ class EcphoriaEngineTest {
         return ((List<Map<String, Object>>) at(statefulSet, "spec", "template", "spec").get("containers")).get(0);
     }
 
-    // ── identité ─────────────────────────────────────────────────────────────────────────────────────
+    // ── identity ─────────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("identité : famille search, ports rest 8432 (client) et raft 9433 (pair, seulement au-delà d'une réplique), uid 1000, REST en http")
+    @DisplayName("identity: search family, ports rest 8432 (client) and raft 9433 (peer, only beyond one replica), uid 1000, REST over http")
     void identity() {
         assertThat(this.engine.id()).isEqualTo("ecphoria");
         assertThat(DataStoreEngines.family("ecphoria")).isEqualTo("search");
@@ -107,7 +107,7 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("sans image : indisponible (501), comme tout moteur ; hors des registres admis aussi")
+    @DisplayName("without an image: unavailable (501), like any engine; outside the allowed registries too")
     void availability() {
         assertThat(new EcphoriaEngine("").unavailable()).contains("graal.datastore.ecphoria.image").contains("empty");
         EcphoriaEngine outside = new EcphoriaEngine("docker.io/ecphoria/ecphoria:1");
@@ -116,10 +116,10 @@ class EcphoriaEngineTest {
         assertThat(this.engine.unavailable()).isNull();
     }
 
-    // ── le Secret ────────────────────────────────────────────────────────────────────────────────────
+    // ── the Secret ───────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("Secret : trois clés générées (admin, écriture, lecture) en clair sous leur nom ; Ecphoria ne reçoit que leurs EMPREINTES + celles des clés déclarées")
+    @DisplayName("Secret: three generated keys (admin, write, read) in clear under their names; Ecphoria only receives their FINGERPRINTS + those of the declared keys")
     void secretData() {
         EcphoriaDataStoreOptions options = EcphoriaDataStoreOptionsTest.keys(EcphoriaDataStoreOptionsTest.key("client", "service", SHA),
                 EcphoriaDataStoreOptionsTest.key("backfill", "writer", "b".repeat(64)));
@@ -139,21 +139,21 @@ class EcphoriaEngineTest {
                 "sha256:" + EcphoriaEngine.sha256(credentials.read()) + "@default:reader",
                 "sha256:" + SHA + "@default:service",
                 "sha256:" + "b".repeat(64) + "@default:writer");
-        // Jamais un secret en clair dans la valeur d'environnement : ni ceux qu'on a tirés, ni celui d'un client (qu'on n'a pas).
+        // Never a clear-text secret in the environment value: neither the drawn ones, nor a client's (which we do not have).
         assertThat(keys).doesNotContain(credentials.admin()).doesNotContain(credentials.write()).doesNotContain(credentials.read());
         assertThat(data.get("cluster-secret")).matches("[0-9a-f]{64}").isNotEqualTo(EcphoriaEngine.sha256(credentials.admin()))
                 .doesNotContain(credentials.admin());
-        // Sans option : seulement les trois clés générées.
+        // Without options: only the three generated keys.
         assertThat(this.engine.secretData(ecphoria(1, null), credentials).get("gateway-api-keys").split(",")).hasSize(3);
         assertThat(this.engine.secretData(credentials).get("gateway-api-keys").split(",")).hasSize(3);
         assertThatThrownBy(() -> this.engine.secretData(d, new DataStoreCredentials("w", "r"))).isInstanceOf(IllegalArgumentException.class);
         assertThat(credentials.toString()).doesNotContain(credentials.admin());
     }
 
-    // ── le StatefulSet ───────────────────────────────────────────────────────────────────────────────
+    // ── the StatefulSet ──────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("StatefulSet (une réplique) : port 8432 seul, sondes /health et /ready en HTTP, clés par secretKeyRef, racine en lecture seule, /data et /tmp, pas de cluster")
+    @DisplayName("StatefulSet (one replica): port 8432 only, /health and /ready probes over HTTP, keys through secretKeyRef, read-only root, /data and /tmp, no cluster")
     @SuppressWarnings("unchecked")
     void statefulSetSingle() {
         Map<String, Object> sts = load(render("datastore.ecphoria.statefulset.yaml.ftl", ecphoria(1, null)));
@@ -183,7 +183,7 @@ class EcphoriaEngineTest {
                 .containsEntry("name", KubernetesDataStoreSchedulerAdapter.secretName(DS_ID)).containsEntry("key", "gateway-api-keys");
         assertThat(((List<String>) container.get("args")).get(0)).isEqualTo(EcphoriaEngine.START_SCRIPT);
         assertThat(at(sts, "spec").get("replicas")).isEqualTo(1);
-        // Chaque variable qui nomme un secret vient d'un Secret, jamais d'une valeur.
+        // Every variable that names a secret comes from a Secret, never from a value.
         envOf(container).forEach((k, v) -> {
             if (k.contains("KEY") || k.contains("SECRET")) {
                 assertThat(v).as(k).isInstanceOf(Map.class);
@@ -192,7 +192,7 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("StatefulSet (3 répliques) : port Raft 9433, secret partagé des RPC par secretKeyRef, journal Raft sous /data")
+    @DisplayName("StatefulSet (3 replicas): Raft port 9433, shared RPC secret through secretKeyRef, Raft log under /data")
     @SuppressWarnings("unchecked")
     void statefulSetCluster() {
         Map<String, Object> container = main(load(render("datastore.ecphoria.statefulset.yaml.ftl", ecphoria(3, null))));
@@ -207,7 +207,7 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("options → environnement : fournisseur de vecteurs, dimension, profil multilingue ; rien d'autre ne vient de l'utilisateur")
+    @DisplayName("options → environment: embedding provider, dimension, multilingual profile; nothing else comes from the user")
     void optionsBecomeEnvironment() {
         EcphoriaDataStoreOptions o = new EcphoriaDataStoreOptions();
         EcphoriaDataStoreOptions.Embedding e = new EcphoriaDataStoreOptions.Embedding();
@@ -225,9 +225,9 @@ class EcphoriaEngineTest {
                 .containsEntry("ECPHORIA_MEMORY__LEXICAL__PROFILE", "multilingual").doesNotContainKey("ECPHORIA_EMBEDDING__OLLAMA_URL");
     }
 
-    // ── le script de démarrage ───────────────────────────────────────────────────────────────────────
+    // ── the startup script ───────────────────────────────────────────────────────────────────────────
 
-    /** Le script, exécuté par /bin/sh avec un faux {@code ecphoria-server} qui note son environnement. */
+    /** The script, executed by /bin/sh with a fake {@code ecphoria-server} that records its environment. */
     private static String run(java.nio.file.Path dir, String hostname, int replicas) throws Exception {
         java.nio.file.Path bin = dir.resolve("bin");
         java.nio.file.Files.createDirectories(bin);
@@ -249,7 +249,7 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("le script de démarrage : une réplique = aucune variable de cluster ; trois = identifiant n+1, voteurs RPC et REST sur le headless")
+    @DisplayName("the startup script: one replica = no cluster variable; three = identifier n+1, RPC and REST voters on the headless")
     void startScript(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
         assertThat(run(dir, "ds-x-0", 1)).isEmpty();
         String out = run(dir, "ds-x-1", 3);
@@ -260,7 +260,7 @@ class EcphoriaEngineTest {
         assertThat(run(dir, "ds-x-0", 3)).contains("ECPHORIA_CLUSTER__NODE_ID=1");
     }
 
-    // ── la NetworkPolicy ─────────────────────────────────────────────────────────────────────────────
+    // ── the NetworkPolicy ────────────────────────────────────────────────────────────────────────────
 
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> clientFrom(Map<String, Object> policy) {
@@ -268,7 +268,7 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("NetworkPolicy sans external_clients : les trois entrées d'un magasin ordinaire sur 8432, aucune entrée de plus, aucune sortie hors DNS")
+    @DisplayName("NetworkPolicy without external_clients: the three ingresses of an ordinary store on 8432, no ingress more, no egress outside DNS")
     @SuppressWarnings("unchecked")
     void networkPolicyWithoutExternalClients() {
         Map<String, Object> policy = load(render("datastore.network-policy.yaml.ftl", ecphoria(1, null)));
@@ -281,7 +281,7 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("NetworkPolicy avec external_clients : un `from` de plus par client, namespace ET labels de pods, sur les mêmes ports clients")
+    @DisplayName("NetworkPolicy with external_clients: one more `from` per client, namespace AND pod labels, on the same client ports")
     @SuppressWarnings("unchecked")
     void networkPolicyWithExternalClients() {
         EcphoriaDataStoreOptions o = EcphoriaDataStoreOptionsTest.externals(
@@ -298,7 +298,7 @@ class EcphoriaEngineTest {
         Map<String, Object> dev = from.get(4);
         assertThat(at(dev, "namespaceSelector", "matchLabels")).containsEntry("kubernetes.io/metadata.name", "app-dev");
         assertThat(at(dev, "podSelector", "matchLabels")).containsEntry("app.kubernetes.io/name", "api");
-        // Aucune entrée n'a de sélecteur de pods vide : ce serait tout un namespace.
+        // No ingress rule has an empty pod selector: that would be a whole namespace.
         assertThat(from).allSatisfy(f -> assertThat(f).containsKey("podSelector"));
         assertThat(from.subList(3, 5)).allSatisfy(f -> assertThat(at(f, "podSelector", "matchLabels")).isNotEmpty());
         assertThat((List<Map<String, Object>>) ((List<Map<String, Object>>) at(policy, "spec").get("ingress")).get(0).get("ports"))
@@ -306,17 +306,17 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("le gabarit ne rend JAMAIS une entrée externe sans labels de pods, même si la validation était contournée")
+    @DisplayName("the template NEVER renders an external ingress without pod labels, even if validation were bypassed")
     void theTemplateNeverRendersAnEmptySelector() {
-        EcphoriaDataStoreOptions o = EcphoriaDataStoreOptionsTest.externals(EcphoriaDataStoreOptionsTest.external("ouvert", Map.of()));
-        // Pas de validate() : on contourne exprès.
+        EcphoriaDataStoreOptions o = EcphoriaDataStoreOptionsTest.externals(EcphoriaDataStoreOptionsTest.external("open", Map.of()));
+        // No validate(): bypassed on purpose.
         Map<String, Object> policy = load(render("datastore.network-policy.yaml.ftl", ecphoria(1, o)));
         assertThat(clientFrom(policy)).hasSize(3);
-        assertThat(render("datastore.network-policy.yaml.ftl", ecphoria(1, o))).doesNotContain("ouvert");
+        assertThat(render("datastore.network-policy.yaml.ftl", ecphoria(1, o))).doesNotContain("open");
     }
 
     @Test
-    @DisplayName("NetworkPolicy en cluster : les membres s'admettent aussi sur 8432 (un suiveur relaie l'écriture au chef), entrée et sortie, et 9433 entre eux")
+    @DisplayName("NetworkPolicy in a cluster: members also admit each other on 8432 (a follower relays the write to the leader), ingress and egress, and 9433 between them")
     @SuppressWarnings("unchecked")
     void networkPolicyCluster() {
         Map<String, Object> policy = load(render("datastore.network-policy.yaml.ftl", ecphoria(3, null)));
@@ -332,7 +332,7 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("un fournisseur de vecteurs réseau ouvre la SORTIE sur son seul port ; rien sans fournisseur ni avec local")
+    @DisplayName("a network embedding provider opens EGRESS on its single port; nothing without a provider or with local")
     @SuppressWarnings("unchecked")
     void embeddingEgress() {
         EcphoriaDataStoreOptions o = new EcphoriaDataStoreOptions();
@@ -353,7 +353,7 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("les autres moteurs rendent leur NetworkPolicy exactement comme avant : aucune entrée ni sortie de plus")
+    @DisplayName("the other engines render their NetworkPolicy exactly as before: no ingress or egress more")
     void otherEnginesAreUnchanged() {
         for (String engine : List.of(DataStoreEngines.QDRANT, DataStoreEngines.OPENSEARCH)) {
             String rendered = render("datastore.network-policy.yaml.ftl", DataStoreEnginesComplianceTest.store(engine, 3, 1));
@@ -386,17 +386,17 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("inspect : /health puis /documents/stats avec la clé de LECTURE ; un 404 (route pas encore livrée) est toléré")
+    @DisplayName("inspect: /health then /documents/stats with the READ key; a 404 (route not delivered yet) is tolerated")
     void inspect() throws Exception {
         List<String> seen = new CopyOnWriteArrayList<>();
         HttpServer ok = server(200, "{\"data\":{\"documents\":12,\"sections\":340,\"restricted\":5,\"last_ingest_at\":\"2026-12-12T10:00:00Z\"}}", seen);
         try {
-            DataStoreInspection inspection = EcphoriaEngine.inspection("127.0.0.1", ok.getAddress().getPort(), "CleDeLecture");
+            DataStoreInspection inspection = EcphoriaEngine.inspection("127.0.0.1", ok.getAddress().getPort(), "KeyDeRead");
             assertThat(inspection.getEngine()).isEqualTo("ecphoria");
             assertThat(inspection.getObjects()).extracting(o -> o.getName() + ":" + o.getKind()).containsExactly("node:node", "documents:documents");
             assertThat(inspection.getObjects().get(1).getProperties()).containsEntry("documents", 12).containsEntry("sections", 340)
                     .containsEntry("restricted", 5).containsEntry("last_ingest_at", "2026-12-12T10:00:00Z");
-            assertThat(seen).containsExactly("health null", "stats Bearer CleDeLecture");
+            assertThat(seen).containsExactly("health null", "stats Bearer KeyDeRead");
         } finally {
             ok.stop(0);
         }
@@ -410,7 +410,7 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("inspect : un nœud qui ne répond pas à /health est une erreur nommée ; le client HTTP clair refuse https")
+    @DisplayName("inspect: a node that does not answer /health is an explicit error; the plain HTTP client refuses https")
     void inspectFailures() throws Exception {
         HttpServer down = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         down.createContext("/health", x -> {
@@ -426,7 +426,7 @@ class EcphoriaEngineTest {
         assertThatThrownBy(() -> DataStoreHttp.getPlain("https://x:1/health", Map.of(), java.time.Duration.ofSeconds(1))).isInstanceOf(IOException.class);
     }
 
-    // ── TLS du REST (réglage d'exploitant graal.datastore.ecphoria.tls) : rendu de gabarit seulement ───────────
+    // ── REST TLS (operator setting graal.datastore.ecphoria.tls): template rendering only ──────────────────────
 
     private static EcphoriaEngine tlsEngine() {
         return new EcphoriaEngine(DataStoreEnginesComplianceTest.ECPHORIA_IMAGE, true);
@@ -440,7 +440,7 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("TLS désactivé (défaut) : ni volume, ni variable TLS, ni https, adresse en http : rien ne change")
+    @DisplayName("TLS disabled (default): no volume, no TLS variable, no https, address over http: nothing changes")
     @SuppressWarnings("unchecked")
     void tlsOffChangesNothing() {
         assertThat(this.engine.tls()).isFalse();
@@ -453,7 +453,7 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("TLS activé : le certificat du magasin est monté, les deux variables de la passerelle posées, les sondes en HTTPS")
+    @DisplayName("TLS enabled: the store certificate is mounted, the two gateway variables set, the probes over HTTPS")
     @SuppressWarnings("unchecked")
     void tlsOnMountsTheCertificate() {
         Map<String, Object> sts = load(renderTls("datastore.ecphoria.statefulset.yaml.ftl", ecphoria(1, null)));
@@ -469,12 +469,12 @@ class EcphoriaEngineTest {
         List<Map<String, Object>> volumes = (List<Map<String, Object>>) at(sts, "spec", "template", "spec").get("volumes");
         Map<String, Object> tls = volumes.stream().filter(v -> "tls".equals(v.get("name"))).findFirst().orElseThrow();
         assertThat(at(tls, "secret")).containsEntry("secretName", KubernetesDataStoreSchedulerAdapter.tlsSecretName(DS_ID)).containsEntry("defaultMode", 288);
-        // Aucune clé privée ni secret en clair dans le gabarit.
+        // No private key or clear-text secret in the template.
         assertThat(renderTls("datastore.ecphoria.statefulset.yaml.ftl", ecphoria(1, null))).doesNotContain("PRIVATE KEY");
     }
 
     @Test
-    @DisplayName("TLS activé : l'adresse rest est https ; le script de démarrage relaie les pairs en https quand GRAAL_HTTP_SCHEME le dit")
+    @DisplayName("TLS enabled: the rest address is https; the startup script relays peers over https when GRAAL_HTTP_SCHEME says so")
     void tlsOnEndpointAndPeers(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
         assertThat(tlsEngine().endpoints(ecphoria(1, null), "h.ns.svc")).singleElement().satisfies(e -> {
             assertThat(e.getName()).isEqualTo("rest");
@@ -483,13 +483,13 @@ class EcphoriaEngineTest {
         });
         assertThat(tlsEngine().model(ecphoria(1, null))).containsEntry("tls", true).containsEntry("httpScheme", "https");
         assertThat(this.engine.model(ecphoria(1, null))).containsEntry("tls", false).containsEntry("httpScheme", "http");
-        // Et la liaison de job, depuis cette adresse : _SSLROOTCERT apparaît (https) ; sans TLS, jamais.
+        // And the job binding, from this address: _SSLROOTCERT appears (https); without TLS, never.
         graal.systems.system.DataStoreRunAccount https = new graal.systems.system.DataStoreRunAccount("ecphoria", "https://h.ns.svc:8432", "h.ns.svc", 8432, "", "k", "PEM");
         graal.systems.system.DataStoreRunAccount http = new graal.systems.system.DataStoreRunAccount("ecphoria", "http://h.ns.svc:8432", "h.ns.svc", 8432, "", "k", "PEM");
         graal.systems.system.ConnectionBinding binding = new graal.systems.system.ConnectionBinding("c", "source", "ECPHORIA");
         assertThat(ConnectionBindings.ecphoriaVariables(binding, https)).extracting(v -> v.name()).contains("ECPHORIA_SSLROOTCERT");
         assertThat(ConnectionBindings.ecphoriaVariables(binding, http)).extracting(v -> v.name()).doesNotContain("ECPHORIA_SSLROOTCERT");
-        // Le script : https sur les adresses REST des pairs (jamais sur Raft, dont rien ne dit qu'il suit la passerelle).
+        // The script: https on the peers' REST addresses (never on Raft, which nothing says follows the gateway).
         java.nio.file.Path bin = dir.resolve("bin");
         java.nio.file.Files.createDirectories(bin);
         java.nio.file.Path server = bin.resolve("ecphoria-server");
@@ -512,15 +512,15 @@ class EcphoriaEngineTest {
     }
 
     @Test
-    @DisplayName("inspect en https : le certificat du magasin est épinglé (un serveur de certificat étranger est refusé) ; la clé de lecture voyage")
+    @DisplayName("inspect over https: the store certificate is pinned (a server with a foreign certificate is refused); the read key travels")
     void inspectOverPinnedHttps() throws Exception {
         try (FakeEngineServer server = new FakeEngineServer(r -> r.path().equals("/health")
                 ? new FakeEngineServer.Reply(200, "{\"status\":\"ok\"}")
                 : new FakeEngineServer.Reply(200, "{\"documents\":2,\"sections\":9,\"restricted\":1}"))) {
-            DataStoreInspection inspection = EcphoriaEngine.inspection("https", "localhost", server.port(), "CleDeLecture", server.pem());
+            DataStoreInspection inspection = EcphoriaEngine.inspection("https", "localhost", server.port(), "KeyDeRead", server.pem());
             assertThat(inspection.getObjects()).extracting(o -> o.getName()).containsExactly("node", "documents");
             assertThat(inspection.getObjects().get(1).getProperties()).containsEntry("documents", 2).containsEntry("sections", 9);
-            assertThat(server.requests).extracting(r -> r.authorization()).containsExactly(null, "Bearer CleDeLecture");
+            assertThat(server.requests).extracting(r -> r.authorization()).containsExactly(null, "Bearer KeyDeRead");
             String other = SelfSignedCertificate.generate(List.of("localhost"), java.time.Instant.now(), false).certificatePem();
             assertThatThrownBy(() -> EcphoriaEngine.inspection("https", "localhost", server.port(), "k", other)).isInstanceOf(IOException.class);
         }

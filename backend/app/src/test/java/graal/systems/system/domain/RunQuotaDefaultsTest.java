@@ -19,11 +19,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** D6 (2026-10-27) : le plafond par défaut de la somme des runs d'un locataire, réglé par le chart. */
+/** D6 (2026-10-27): the default cap on the sum of a tenant's runs, set by the chart. */
 class RunQuotaDefaultsTest {
 
     @Test
-    @DisplayName("les défauts de l'application : 8 vCPU et 16 Gio")
+    @DisplayName("the application defaults: 8 vCPU and 16 GiB")
     void defaults() {
         assertThat(new RunQuotaDefaults("8", "16").limits())
                 .containsEntry(Quotas.RUNS_CPU_MAX, 8).containsEntry(Quotas.RUNS_MEMORY_MAX, 16)
@@ -32,7 +32,7 @@ class RunQuotaDefaultsTest {
     }
 
     @Test
-    @DisplayName("ADR 0105, H7 : les plafonds du pont YARN tiennent lieu de ligne default des clés yarn.* ; invalides, le démarrage s'arrête")
+    @DisplayName("ADR 0105, H7: the caps of the YARN bridge stand in for the default row of the yarn.* keys; invalid, startup stops")
     void yarnBridgeLimitsAreTheYarnDefaults() {
         RunQuotaDefaults defaults = new RunQuotaDefaults("8", "16", "32", "8192", "4");
         assertThat(defaults.synthesize(Quotas.YARN_CONTAINERS_MAX))
@@ -45,7 +45,7 @@ class RunQuotaDefaultsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "  ", "0", "-4", "8.5", "huit"})
-    @DisplayName("vide, nul, négatif, décimal ou texte : le démarrage s'arrête en nommant la variable")
+    @DisplayName("empty, zero, negative, decimal or text: startup stops, naming the variable")
     void anInvalidValueStopsTheStart(String raw) {
         assertThatThrownBy(() -> new RunQuotaDefaults(raw, "16"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("GRAAL_QUOTA_RUNS_CPU_MAX");
@@ -54,7 +54,7 @@ class RunQuotaDefaultsTest {
     }
 
     @Test
-    @DisplayName("seule une ligne de portée default d'une clé réglée prend le réglage ; tenant et sku restent")
+    @DisplayName("only a default-scope row of a configured key takes the setting; tenant and sku stay")
     void onlyTheDefaultRowFollowsTheSetting() {
         RunQuotaDefaults defaults = new RunQuotaDefaults("12", "24");
         assertThat(defaults.apply(quota(Quotas.RUNS_CPU_MAX, "default", 4)).getLimit()).isEqualTo(12);

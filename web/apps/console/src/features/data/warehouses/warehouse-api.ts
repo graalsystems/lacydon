@@ -11,21 +11,21 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import type { ManagedEngine } from './managed-warehouse';
 
 /**
- * Entrepôts SQL — tag `datawarehouse` de `merged.yaml` : `findDataWarehouses`,
- * `findDataWarehouseById`, `findTables`, `findChanges`, `getLogsForDatawarehouse`, et depuis le
+ * SQL warehouses — `datawarehouse` tag of `merged.yaml`: `findDataWarehouses`,
+ * `findDataWarehouseById`, `findTables`, `findChanges`, `getLogsForDatawarehouse`, and since
  * 2026-10-23 `createDataWarehouse`, `updateDataWarehouse`, `deleteDataWarehouseById`.
  *
- * TODO client généré : aucune de ces opérations n'est dans le client de la console
- * (`src/api/contract.ts`), et `web/packages/api` est régénéré depuis `backend/protocol` par C7.
- * Ces appels typés locaux disparaissent au profit du client orval quand il sera là.
+ * TODO generated client: none of these operations is in the console client
+ * (`src/api/contract.ts`), and `web/packages/api` is regenerated from `backend/protocol` by C7.
+ * These local typed calls disappear in favor of the orval client once it is there.
  *
- * La REQUÊTE SQL (`POST /datawarehouses/{id}/queries`, ADR 0020 §5) vit dans `sql-query.ts`.
+ * The SQL QUERY (`POST /datawarehouses/{id}/queries`, ADR 0020 §5) lives in `sql-query.ts`.
  */
 
 /**
- * `DataWarehouseOptions` discriminé par `type` : `TrinoOptions` (+ `ManagedOptions`) pour un schéma du
- * Trino de la plateforme, `ExternalOptions` (`PostgreSQLOptions`, `MySQLOptions`…) pour une base
- * existante.
+ * `DataWarehouseOptions` discriminated by `type`: `TrinoOptions` (+ `ManagedOptions`) for a schema of the
+ * platform's Trino, `ExternalOptions` (`PostgreSQLOptions`, `MySQLOptions`…) for an existing
+ * database.
  */
 export type ContractWarehouseOptions = {
   type?: string;
@@ -38,12 +38,12 @@ export type ContractWarehouseOptions = {
   database?: string;
   schema?: string;
   ssl_mode?: 'disable' | 'require' | 'verify';
-  /** `SnowflakeOptions` (ADR 0094) : compte, entrepôt de calcul, rôle, mode d'authentification. */
+  /** `SnowflakeOptions` (ADR 0094): account, compute warehouse, role, authentication mode. */
   account?: string;
   warehouse?: string;
   role?: string;
   authentication?: SnowflakeAuthentication;
-  /** Base GÉRÉE (ADR 0100) : volume (`10Gi` par défaut) et classe de stockage (Ceph RBD, obligatoire). */
+  /** MANAGED database (ADR 0100): volume (`10Gi` by default) and storage class (Ceph RBD, mandatory). */
   storage_size?: string;
   storage_class?: string;
 };
@@ -54,13 +54,13 @@ export type SnowflakeAuthentication = (typeof SNOWFLAKE_AUTHENTICATIONS)[number]
 export type ContractDataWarehouse = {
   id?: string;
   name?: string;
-  /** `managed` ou `external` (`DataWarehouseManager`) ; le moteur est `options.type`. */
+  /** `managed` or `external` (`DataWarehouseManager`); the engine is `options.type`. */
   type?: string;
   description?: string;
   version?: string;
   options?: ContractWarehouseOptions;
   owner?: string;
-  // `username` / `password` existent au contrat : la console ne les lit pas et ne les affiche jamais.
+  // `username` / `password` exist in the contract: the console does not read them and never displays them.
   identity_id?: string;
   infrastructure_id?: string;
   public_url?: string;
@@ -68,11 +68,11 @@ export type ContractDataWarehouse = {
   created?: string;
   updated?: string;
   labels?: Record<string, string>;
-  /** ADR 0108 : la connexion que graal a créée pour cet entrepôt GÉRÉ dans son projet (lecture seule). */
+  /** ADR 0108: the connection graal created for this MANAGED warehouse in its project (read-only). */
   connection_id?: string;
 };
 
-/** `Table` du contrat côté entrepôt : le nom seul. */
+/** The contract's `Table` on the warehouse side: the name alone. */
 export type ContractWarehouseTable = { name?: string };
 
 export type ContractChange = {
@@ -92,7 +92,7 @@ export type ContractWarehouseLogEntry = { at?: string; message?: string; source?
 
 const warehouseUrl = (warehouseId: string) => `/datawarehouses/${encodeURIComponent(warehouseId)}`;
 
-/** `GET /datawarehouses?page&size` — `DataWarehousePage` : pagination serveur au contrat. */
+/** `GET /datawarehouses?page&size` — `DataWarehousePage`: server pagination in the contract. */
 export const listDataWarehouses = (params: { page: number; size: number }, signal?: AbortSignal) =>
   apiFetch<SpringPage<ContractDataWarehouse>>({ url: '/datawarehouses', method: 'GET', params, signal }).then(
     (payload): NormalizedPage<ContractDataWarehouse> => toPage(payload),
@@ -102,14 +102,14 @@ export const getDataWarehouse = (warehouseId: string, signal?: AbortSignal) =>
   apiFetch<ContractDataWarehouse>({ url: warehouseUrl(warehouseId), method: 'GET', signal });
 
 /**
- * `GET /datawarehouses/{id}/tables` — tableau nu de `{name}`. Le contrat déclare `page`/`size`,
- * le backend les ignore (`DataWarehouseHandler#findTables`, pageable commenté) : pas de pagination
- * serveur ici. La lecture JDBC est bloquante côté backend (revue DM-10).
+ * `GET /datawarehouses/{id}/tables` — bare array of `{name}`. The contract declares `page`/`size`,
+ * the backend ignores them (`DataWarehouseHandler#findTables`, pageable commented out): no server
+ * pagination here. The JDBC read is blocking on the backend side (review DM-10).
  */
 export const listWarehouseTables = (warehouseId: string, signal?: AbortSignal) =>
   apiFetch<ContractWarehouseTable[]>({ url: `${warehouseUrl(warehouseId)}/tables`, method: 'GET', signal });
 
-/** `GET /datawarehouses/{id}/changes?page&size` — `ChangePage`, historique des migrations. */
+/** `GET /datawarehouses/{id}/changes?page&size` — `ChangePage`, migration history. */
 export const listWarehouseChanges = (
   warehouseId: string,
   params: { page: number; size: number },
@@ -122,7 +122,7 @@ export const listWarehouseChanges = (
     signal,
   }).then((payload): NormalizedPage<ContractChange> => toPage(payload));
 
-/** `GET /datawarehouses/{id}/logs` — le curseur voyage en en-tête `X-Cursor`, comme pour un run. */
+/** `GET /datawarehouses/{id}/logs` — the cursor travels in the `X-Cursor` header, as for a run. */
 export async function getWarehouseLogs(
   warehouseId: string,
   cursor: string | undefined,
@@ -138,8 +138,8 @@ export async function getWarehouseLogs(
 }
 
 /**
- * Bases EXTERNES proposées (ADR 0094 : DB2 et Snowflake compris). Le pilote DB2 d'IBM n'est pas dans
- * l'image : sans le jar fourni par l'exploitant, sa création répond 501 `datawarehouse.driver.db2`.
+ * EXTERNAL databases offered (ADR 0094: DB2 and Snowflake included). IBM's DB2 driver is not in
+ * the image: without the jar provided by the operator, its creation answers 501 `datawarehouse.driver.db2`.
  */
 export const EXTERNAL_ENGINES = [
   'postgresql',
@@ -153,16 +153,16 @@ export const EXTERNAL_ENGINES = [
 export type ExternalEngine = (typeof EXTERNAL_ENGINES)[number];
 
 /**
- * Corps de `POST /datawarehouses`. `managed` + `trino` : un Trino DÉDIÉ sur une infrastructure du locataire
- * (`DataWarehouseManager#createDataWarehouse` ; ADR 0104 : sans infrastructure, 501
- * `datawarehouse.trino-platform`). `external` : le mot de passe part UNE fois, le backend le range dans le coffre du locataire et
- * ne garde que l'identifiant du secret.
+ * Body of `POST /datawarehouses`. `managed` + `trino`: a DEDICATED Trino on a tenant infrastructure
+ * (`DataWarehouseManager#createDataWarehouse`; ADR 0104: without infrastructure, 501
+ * `datawarehouse.trino-platform`). `external`: the password is sent ONCE, the backend puts it in the tenant's
+ * vault and only keeps the secret id.
  */
 export type WarehouseInput =
   | {
       /**
-       * Trino DÉDIÉ (ADR 0100 lot 2, ADR 0104) : déployé sur une infrastructure du locataire. Sans
-       * `infrastructure_id`, le serveur répond 501 `datawarehouse.trino-platform` (plus de Trino de la plateforme).
+       * DEDICATED Trino (ADR 0100 lot 2, ADR 0104): deployed on a tenant infrastructure. Without
+       * `infrastructure_id`, the server answers 501 `datawarehouse.trino-platform` (no more platform Trino).
        */
       name: string;
       description?: string;
@@ -173,8 +173,8 @@ export type WarehouseInput =
     }
   | {
       /**
-       * Base GÉRÉE (ADR 0100) : graal-api la déploie dans le namespace de l'infrastructure (fiable, privée
-       * au locataire), tire les mots de passe et pose `host` / `port` / `username` lui-même.
+       * MANAGED database (ADR 0100): graal-api deploys it into the infrastructure's namespace (trusted, private
+       * to the tenant), draws the passwords and sets `host` / `port` / `username` itself.
        */
       name: string;
       description?: string;
@@ -198,7 +198,7 @@ export type WarehouseInput =
       password: string;
       options: {
         type: ExternalEngine;
-        /** Absent pour Snowflake : le serveur le déduit de `account`. */
+        /** Absent for Snowflake: the server derives it from `account`. */
         host?: string;
         port: number;
         database: string;
@@ -211,7 +211,7 @@ export type WarehouseInput =
       };
     };
 
-/** `resource: 'datawarehouse'` : `Content-Type: application/vnd.graal.systems.v1.datawarehouse+json` exigé. */
+/** `resource: 'datawarehouse'`: `Content-Type: application/vnd.graal.systems.v1.datawarehouse+json` required. */
 export const createDataWarehouse = (input: WarehouseInput) =>
   apiFetch<ContractDataWarehouse>({
     url: '/datawarehouses',
@@ -220,13 +220,13 @@ export const createDataWarehouse = (input: WarehouseInput) =>
     resource: 'datawarehouse',
   });
 
-/** `PATCH /datawarehouses/{id}` — JSON Patch ; le moteur ne change pas (400 `DATAWAREHOUSE_INVALID`). */
+/** `PATCH /datawarehouses/{id}` — JSON Patch; the engine does not change (400 `DATAWAREHOUSE_INVALID`). */
 export const patchDataWarehouse = (warehouseId: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractDataWarehouse>({ url: warehouseUrl(warehouseId), method: 'PATCH', data: operations });
 
 /**
- * `DELETE /datawarehouses/{id}[?purge=true]` — 202 ; le schéma Trino et ses tables sont conservés. Base
- * gérée : sans `purge`, le volume reste (`Retain`) ; `purge=true` le supprime, sans retour possible.
+ * `DELETE /datawarehouses/{id}[?purge=true]` — 202; the Trino schema and its tables are kept. Managed
+ * database: without `purge`, the volume stays (`Retain`); `purge=true` deletes it, with no way back.
  */
 export const deleteDataWarehouse = (warehouseId: string, options: { purge?: boolean } = {}) =>
   apiFetch<void>({
@@ -236,9 +236,9 @@ export const deleteDataWarehouse = (warehouseId: string, options: { purge?: bool
   });
 
 /**
- * `POST /datawarehouses/{id}/start` et `/stop` (ADR 0100) — 202, la base passe à une réplique ou à zéro ;
- * le volume reste. Droit `/datawarehouse/edit`. 400 `DATAWAREHOUSE_INVALID` hors base gérée, 501
- * `feature_disabled` si l'installation ne déploie pas de bases gérées.
+ * `POST /datawarehouses/{id}/start` and `/stop` (ADR 0100) — 202, the database goes to one replica or zero;
+ * the volume stays. Permission `/datawarehouse/edit`. 400 `DATAWAREHOUSE_INVALID` outside a managed database, 501
+ * `feature_disabled` if the installation does not deploy managed databases.
  */
 export const startDataWarehouse = (warehouseId: string) =>
   apiFetch<void>({ url: `${warehouseUrl(warehouseId)}/start`, method: 'POST' });
@@ -246,7 +246,7 @@ export const startDataWarehouse = (warehouseId: string) =>
 export const stopDataWarehouse = (warehouseId: string) =>
   apiFetch<void>({ url: `${warehouseUrl(warehouseId)}/stop`, method: 'POST' });
 
-// --- requêtes ----------------------------------------------------------------
+// --- queries -----------------------------------------------------------------
 
 export const warehouseKeys = {
   all: (tenant: string) => [tenant, 'datawarehouses'] as const,

@@ -2,19 +2,19 @@
 import i18next from 'i18next';
 
 /**
- * Tailles et gabarits des types d'instance, lisibles par un humain — UN seul formateur pour tous les écrans
- * qui montrent un type d'instance (catalogue, détail, infrastructures, formulaires de job, d'espace, d'endpoint,
- * de flux et d'entrepôt géré, « Tarifs »).
+ * Sizes and shapes of instance types, human-readable — ONE single formatter for all the screens
+ * that show an instance type (catalog, detail, infrastructures, job, workspace, endpoint,
+ * stream and managed warehouse forms, "Pricing").
  *
- * Pourquoi (2026-10-30, prod) : `InstanceType.memory|storage|gpu_memory` sont des `DataSize` Spring que
- * `DataSizeSerializer` écrit par `DataSize#toString()`, c'est-à-dire EN OCTETS (« 536870912B », « 17179869184B »).
- * La console les affichait tels quels ; le mock, lui, rendait la forme du CSV de graine (« 512MB »), ce qui
- * masquait le défaut. Toutes les formes connues sont lues : octets nus (`536870912`, `536870912B`), unités Spring
- * (`512MB`, `4GB` — multiples de 1 024, comme `DataSize.parse`), unités Kubernetes binaires (`8Gi`, `512Mi`) et
- * décimales (`8G`, `500M`). Une valeur illisible est rendue telle quelle, jamais inventée.
+ * Why (2026-10-30, production): `InstanceType.memory|storage|gpu_memory` are Spring `DataSize`s that
+ * `DataSizeSerializer` writes through `DataSize#toString()`, that is, IN BYTES ("536870912B", "17179869184B").
+ * The console showed them as is; the mock, for its part, returned the form of the seed CSV ("512MB"), which
+ * hid the defect. All known forms are read: bare bytes (`536870912`, `536870912B`), Spring units
+ * (`512MB`, `4GB` — multiples of 1,024, like `DataSize.parse`), binary Kubernetes units (`8Gi`, `512Mi`) and
+ * decimal ones (`8G`, `500M`). An unreadable value is returned as is, never made up.
  *
- * Aucun texte à traduire : les unités sortent d'`Intl.NumberFormat` (« 8 Go » en français, « 8 GB » en anglais),
- * comme les tailles de fichier de l'aire Données ; « vCPU » et « GPU » sont des sigles invariants.
+ * No text to translate: the units come out of `Intl.NumberFormat` ("8 Go" in French, "8 GB" in English),
+ * like the file sizes of the Data area; "vCPU" and "GPU" are invariant acronyms.
  */
 
 const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'petabyte'] as const;
@@ -23,7 +23,7 @@ const DATA_SIZE = /^\s*(\d+(?:[.,]\d+)?)\s*([kmgtp]?)(i?)(b?)\s*$/iu;
 
 const currentLocale = (): string => i18next.language || 'fr';
 
-/** Une taille (`DataSize` Spring, quantité Kubernetes ou nombre d'octets) → octets ; illisible → `undefined`. */
+/** A size (Spring `DataSize`, Kubernetes quantity or number of bytes) → bytes; unreadable → `undefined`. */
 export function parseDataSize(value: string | number | null | undefined): number | undefined {
   if (value === null || value === undefined) return undefined;
   if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : undefined;
@@ -31,12 +31,12 @@ export function parseDataSize(value: string | number | null | undefined): number
   if (!match) return undefined;
   const [, amount = '', prefix = '', binary = '', bytes = ''] = match;
   const power = PREFIXES.indexOf(prefix.toUpperCase() as (typeof PREFIXES)[number]);
-  // `Gi`/`GiB` et `GB` (Spring) sont binaires ; `G` seul est la quantité DÉCIMALE de Kubernetes.
+  // `Gi`/`GiB` and `GB` (Spring) are binary; `G` alone is the DECIMAL Kubernetes quantity.
   const base = binary || bytes ? 1024 : 1000;
   return Number(amount.replace(',', '.')) * base ** power;
 }
 
-/** Octets → « 512 Mo », « 16 Go », « 1,5 To » (unité la plus grande qui laisse au moins 1). */
+/** Bytes → "512 MB", "16 GB", "1.5 TB" (largest unit that leaves at least 1). */
 export function formatBytes(
   size: number | string | null | undefined,
   locale: string = currentLocale(),
@@ -57,7 +57,7 @@ export function formatBytes(
   }).format(amount);
 }
 
-/** Une taille telle que le serveur la rend → lisible ; absente → `—` ; illisible → telle quelle. */
+/** A size as the server returns it → readable; absent → `—`; unreadable → as is. */
 export function formatDataSize(
   value: string | number | null | undefined,
   locale: string = currentLocale(),
@@ -67,7 +67,7 @@ export function formatDataSize(
   return bytes === undefined ? String(value) : formatBytes(bytes, locale);
 }
 
-/** Les champs d'un type d'instance qui en disent le gabarit (`InstanceType` du contrat). */
+/** The fields of an instance type that give its shape (contract `InstanceType`). */
 export type InstanceTypeSize = {
   id?: string;
   cpus?: number;
@@ -81,8 +81,8 @@ export const formatCpus = (cpus: number, locale: string = currentLocale()): stri
   `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(cpus)} vCPU`;
 
 /**
- * GPU : nombre, et mémoire de CHAQUE carte quand le catalogue la donne (« 1 GPU · 16 Go »). Le contrat ne porte
- * pas le modèle de la carte : rien n'est inventé. Sans GPU → `undefined`.
+ * GPU: number, and memory of EACH card when the catalog gives it ("1 GPU · 16 GB"). The contract does not carry
+ * the card model: nothing is made up. Without GPU → `undefined`.
  */
 export function formatGpus(
   type: InstanceTypeSize | undefined,
@@ -93,7 +93,7 @@ export function formatGpus(
   return type.gpu_memory ? `${count} · ${formatDataSize(type.gpu_memory, locale)}` : count;
 }
 
-/** « 2 vCPU · 8 Go », GPU compris : le gabarit d'un type, sans son nom. */
+/** "2 vCPU · 8 GB", GPU included: the shape of a type, without its name. */
 export function instanceTypeResources(
   type: InstanceTypeSize | undefined,
   locale: string = currentLocale(),
@@ -108,7 +108,7 @@ export function instanceTypeResources(
     .join(' · ');
 }
 
-/** Libellé d'option d'un sélecteur : « Standard_General_G1_v1 — 2 vCPU · 8 Go » ; type inconnu → son identifiant. */
+/** Option label of a selector: "Standard_General_G1_v1 — 2 vCPU · 8 GB"; unknown type → its id. */
 export function instanceTypeOptionLabel(
   type: InstanceTypeSize | undefined,
   id: string,

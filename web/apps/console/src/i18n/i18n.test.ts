@@ -23,15 +23,15 @@ function interpolations(tree: object): Record<string, string[]> {
 }
 
 describe('i18n', () => {
-  it('fr et en ont les mêmes clés', () => {
+  it('fr and en have the same keys', () => {
     expect(keys(en).sort()).toEqual(keys(fr).sort());
   });
 
-  it('les variables interpolées sont identiques', () => {
+  it('interpolated variables are identical', () => {
     expect(interpolations(en)).toEqual(interpolations(fr));
   });
 
-  it('aucune traduction vide', () => {
+  it('no empty translation', () => {
     const values = (tree: object): string[] =>
       Object.values(tree).flatMap((v) => (typeof v === 'string' ? [v] : values(v as object)));
     expect([...values(fr), ...values(en)].filter((v) => v.trim().length === 0)).toEqual([]);

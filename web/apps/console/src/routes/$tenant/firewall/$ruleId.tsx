@@ -6,7 +6,7 @@ import { FirewallRuleDetailPage } from '@/features/admin/firewall/firewall-pages
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Détail d'une règle de pare-feu (porting README #22). L'onglet actif vit dans l'URL (`?tab=`). */
+/** Detail of a firewall rule (porting README #22). The active tab lives in the URL (`?tab=`). */
 export const Route = createFileRoute('/$tenant/firewall/$ruleId')({
   validateSearch: (search: Record<string, unknown>): { tab: FirewallRuleTab } => ({
     tab: FIREWALL_RULE_TABS.parse(search['tab']),

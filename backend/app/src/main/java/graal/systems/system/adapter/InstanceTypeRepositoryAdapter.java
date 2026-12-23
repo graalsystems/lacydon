@@ -22,12 +22,12 @@ public interface InstanceTypeRepositoryAdapter {
 
     Mono<InstanceType> findInstanceTypeById(Tenant tenant, String id);
 
-    /** Insère un type ; un identifiant déjà pris est une erreur (aucun écrasement). */
+    /** Inserts a type; an id already taken is an error (no overwrite). */
     Mono<InstanceType> createInstanceType(InstanceType instanceType);
 
-    /** Vrai si un job, un run ou un espace de travail nomme ce type. */
+    /** True if a job, a run or a workspace names this type. */
     Mono<Boolean> isInstanceTypeUsed(String id);
 
-    /** Supprime un type ; aucune ligne supprimée : {@code NothingWrittenException} ({@code INSTANCE_TYPE_NOT_FOUND}). */
+    /** Deletes a type; no row deleted: {@code NothingWrittenException} ({@code INSTANCE_TYPE_NOT_FOUND}). */
     Mono<Void> deleteInstanceTypeById(String id);
 }

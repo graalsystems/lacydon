@@ -6,9 +6,9 @@ import { parse } from 'yaml';
 import { HELP, VERSION } from '../src/cli.ts';
 
 /**
- * La CLI lit les champs du contrat sans le client généré (aucune dépendance d'exécution) : ce test les
- * relie à `backend/protocol/src/main/resources/merged.yaml`, déjà matérialisé par le clone de la CI
- * (`SPARSE_DIRS`). Un champ renommé côté serveur fait échouer ce test, pas un `graal kinit` sur un poste.
+ * The CLI reads the contract fields without the generated client (no runtime dependency): this test ties them
+ * to `backend/protocol/src/main/resources/merged.yaml`, already materialized by the CI clone
+ * (`SPARSE_DIRS`). A field renamed on the server side fails this test, not a `graal kinit` on a workstation.
  */
 const merged = parse(
   readFileSync(
@@ -20,8 +20,8 @@ const merged = parse(
   components: { schemas: Record<string, { properties?: Record<string, unknown>; required?: string[] }> };
 };
 
-describe('contrat des routes me/*', () => {
-  it('GET /kerberos/kdc/me/client-config rend les champs que lit la CLI (proxy_url facultatif)', () => {
+describe('contract of the me/* routes', () => {
+  it('GET /kerberos/kdc/me/client-config returns the fields the CLI reads (proxy_url optional)', () => {
     const op = merged.paths['/kerberos/kdc/me/client-config']?.['get'];
     expect(op?.operationId).toBe('getKerberosClientConfig');
     expect(Object.keys(op?.responses ?? {})).toEqual(
@@ -33,7 +33,7 @@ describe('contrat des routes me/*', () => {
     );
   });
 
-  it('POST /kerberos/kdc/me/certificate : public_key en entrée, principal et certificate_pem en sortie', () => {
+  it('POST /kerberos/kdc/me/certificate: public_key as input, principal and certificate_pem as output', () => {
     const op = merged.paths['/kerberos/kdc/me/certificate']?.['post'];
     expect(op?.operationId).toBe('issueKerberosUserCertificate');
     expect(merged.components.schemas['KerberosCertificateRequest']?.required).toEqual(['public_key']);
@@ -41,15 +41,15 @@ describe('contrat des routes me/*', () => {
     expect(props).toEqual(expect.arrayContaining(['principal', 'certificate_pem', 'not_after']));
   });
 
-  it('le lookup public tenant → realm existe', () => {
+  it('the public tenant → realm lookup exists', () => {
     expect(merged.paths['/tenants/{tenantId}?attribute=realm']?.['get']?.operationId).toBe(
       'findRealmByTenantId',
     );
   });
 });
 
-describe('aide et version', () => {
-  it('la version affichée est celle du paquet ; l’aide nomme les codes de sortie', () => {
+describe('help and version', () => {
+  it('the displayed version is the package’s; the help names the exit codes', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
       version: string;
     };

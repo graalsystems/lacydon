@@ -8,16 +8,16 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Format java.util.Properties (ce que lit Liquibase) : `\`, CR et LF de la valeur sont échappés. Le certificat
-     épinglé d'une base gérée MySQL / MariaDB est dans l'URL (serverSslCert, PEM en ligne : JdbcUtils), sur
-     plusieurs lignes ; une valeur de l'utilisateur (hôte, base, compte) ne peut pas non plus ajouter de clé. -->
+<#-- java.util.Properties format (what Liquibase reads): `\`, CR and LF of the value are escaped. The pinned
+     certificate of a managed MySQL / MariaDB database is in the URL (serverSslCert, inline PEM:
+     JdbcUtils), on several lines; a user value (host, database, account) cannot add a key either. -->
 <#function prop value>
   <#return value?replace("\\", "\\\\")?replace("\r", "\\r")?replace("\n", "\\n")>
 </#function>
 driver: ${prop(driver)}
 url: ${prop(url)}
 username: ${prop(dataWarehouse.username)}
-# password : LIQUIBASE_COMMAND_PASSWORD, depuis le Secret du run (jamais dans cette ConfigMap).
+# password: LIQUIBASE_COMMAND_PASSWORD, from the run's Secret (never in this ConfigMap).
 
 liquibase.showBanner: false
 logLevel: debug

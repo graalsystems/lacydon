@@ -4,20 +4,20 @@ import { runtimeEnv } from '@/lib/env';
 import { accessDb } from './access-db';
 import { dataDb } from './data-db';
 import { CURRENT_USER, db } from './db';
-import { searchCatalog, searchParamsOf } from './catalogue-db';
+import { searchCatalog, searchParamsOf } from './catalog-db';
 import { connectionDb, inspect, lineageDb, previewDb, testResult } from './l07-db';
 import { k2IdentitiesOff, k2Identity } from './kerberos-k2-handlers';
 
 /**
- * Handlers MSW du lot **L07** — tags `connection`, `lineage` et `table` du contrat. Comme le
- * backend (`DataConnectionHandler`, `LineageHandler`, `LowCodePreviewHandler`, `MetaHandler#searchTables`) :
- *   - routes sans prédicat de `Content-Type` (la console envoie `application/json`) ;
- *   - réponses dans leur média type `vnd` (`connection`, `connection-test`, `connection-inspection`,
- *     `lineage`, `quality`, `preview`, `table`) ;
- *   - une connexion valide ses références : le secret existe, n'est pas un secret de bucket, porte le
- *     label du projet et celui de la destination (`CONNECTION_SECRET`), le bucket d'une connexion S3
- *     existe (`BUCKET_NOT_FOUND`) ; un champ requis manquant → `CONNECTION_INVALID` ;
- *   - un run sans rapport de qualité → 404 `RUN_NOT_FOUND` (c'est ce que rend `LineageHandler`).
+ * MSW handlers of lot **L07** — `connection`, `lineage` and `table` tags of the contract. Like the
+ * backend (`DataConnectionHandler`, `LineageHandler`, `LowCodePreviewHandler`, `MetaHandler#searchTables`):
+ *   - routes without a `Content-Type` predicate (the console sends `application/json`);
+ *   - responses in their `vnd` media type (`connection`, `connection-test`, `connection-inspection`,
+ *     `lineage`, `quality`, `preview`, `table`);
+ *   - a connection validates its references: the secret exists, is not a bucket secret, carries the
+ *     project label and the destination one (`CONNECTION_SECRET`), the bucket of an S3 connection
+ *     exists (`BUCKET_NOT_FOUND`); a missing required field → `CONNECTION_INVALID`;
+ *   - a run without a quality report → 404 `RUN_NOT_FOUND` (that is what `LineageHandler` returns).
  */
 const vnd = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
 const route = (path: string) => `${runtimeEnv().apiUrl.replace(/\/+$/u, '')}${path}`;
@@ -37,7 +37,7 @@ const TYPES = [
   'http',
   'hdfs',
   'hive-metastore',
-  // ADR 0114 : un broker Kafka externe, déclaré avec Kerberos seulement (`DataConnections#kafka`).
+  // ADR 0114: an external Kafka broker, declared with Kerberos only (`DataConnections#kafka`).
   'kafka',
 ];
 const DATABASES = TYPES.slice(0, 5);
@@ -52,9 +52,9 @@ const DEFAULT_PORTS: Record<string, number> = {
   'hive-metastore': 9083,
   kafka: 9092,
 };
-/** `DataConnection.HIVE_VERSIONS` : version majeure d'un métastore Hive. */
+/** `DataConnection.HIVE_VERSIONS`: major version of a Hive metastore. */
 const HIVE_VERSIONS = ['1', '2', '3', '4'];
-/** Champs du contrat qu'une écriture peut poser ; tout autre champ est ignoré, comme Jackson. */
+/** Contract fields a write can set; any other field is ignored, like Jackson. */
 const WRITABLE = [
   'name',
   'description',
@@ -78,7 +78,7 @@ const WRITABLE = [
   'token_subject',
   'rpc_port',
   'hive_version',
-  // ADR 0105/0114 : l'ancien mode Kerberos (déprécié, accepté toute la v1) et l'identité désignée (K2).
+  // ADR 0105/0114: the old Kerberos mode (deprecated, accepted throughout v1) and the pointed-to identity (K2).
   'kerberos_principal',
   'kerberos_kdcs',
   'kerberos_service_principal',
@@ -89,7 +89,7 @@ const KERBEROS_TYPES = ['hdfs', 'hive-metastore', 'kafka'];
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-/** `DataConnection#destination` : `hôte:port` en minuscules, `undefined` pour S3. */
+/** `DataConnection#destination`: `host:port` in lowercase, `undefined` for S3. */
 function destination(input: Record<string, unknown>): string | undefined {
   const type = text(input['type']);
   if (type === 'http') {
@@ -106,7 +106,7 @@ function destination(input: Record<string, unknown>): string | undefined {
   return `${host.toLowerCase()}:${port}`;
 }
 
-/** Destination du point de jeton (OAuth) : `hôte:port` de `token_url`. */
+/** Destination of the token endpoint (OAuth): `host:port` of `token_url`. */
 function tokenDestination(input: Record<string, unknown>): string | undefined {
   try {
     const url = new URL(text(input['token_url']));
@@ -116,10 +116,10 @@ function tokenDestination(input: Record<string, unknown>): string | undefined {
   }
 }
 
-/** `DataConnections#validate` + `DataConnectionManager#checkReferences`, réduits au mock. */
+/** `DataConnections#validate` + `DataConnectionManager#checkReferences`, reduced to the mock. */
 function problem(input: Record<string, unknown>, projectId: string, tenant: string): Response | undefined {
   const type = text(input['type']);
-  // ADR 0114, K2 : `kerberos_identity_id` ; tant que les identités ne sont pas servies, 501 AVANT toute validation.
+  // ADR 0114, K2: `kerberos_identity_id`; as long as identities are not served, 501 BEFORE any validation.
   const identityId = text(input['kerberos_identity_id']);
   if (identityId) {
     if (k2IdentitiesOff())
@@ -154,7 +154,7 @@ function problem(input: Record<string, unknown>, projectId: string, tenant: stri
         'CONNECTION_INVALID',
         `Connection invalid: ${identityId} is not a Kerberos identity of the project`,
       );
-    // ADR 0114, lot K3b (`DataConnectionManager#checkReferences`) : des jetons de délégation ne servent que `hdfs`.
+    // ADR 0114, lot K3b (`DataConnectionManager#checkReferences`): delegation tokens serve only `hdfs`.
     if (
       designated.source === 'cluster-secret' &&
       designated.content === 'delegation-token' &&
@@ -257,7 +257,7 @@ const owner = `${CURRENT_USER.firstname} ${CURRENT_USER.lastname}`;
 export function l07Handlers() {
   const base = '/projects/:projectId/connections';
   return [
-    // --- connexions ------------------------------------------------------------------------
+    // --- connections ------------------------------------------------------------------------
     http.get(route(base), ({ params }) => {
       const projectId = String(params['projectId']);
       if (!project(projectId)) return error(404, 'PROJECT_NOT_FOUND', `Project ${projectId} doesn't exist`);
@@ -295,13 +295,13 @@ export function l07Handlers() {
           `Connection ${String(params['connectionId'])} doesn't exist`,
         );
       const operations = (await request.json()) as { op: string; path: string; value?: unknown }[];
-      // Le type ne change pas (`DataConnectionManager#updateConnection`), et rien hors du contrat.
+      // The type does not change (`DataConnectionManager#updateConnection`), and nothing outside the contract.
       if (operations.some((operation) => !WRITABLE.includes(operation.path.split('/')[1] ?? '')))
         return error(400, 'CONNECTION_INVALID', 'Connection invalid: unknown field');
       if (operations.some((operation) => operation.path === '/type'))
         return error(400, 'CONNECTION_INVALID', 'Connection invalid: the type cannot change');
-      // ADR 0108 (`DataConnections#managedEdit`) : la connexion de la plateforme ne change que de nom, de
-      // description, de schéma et de chemin.
+      // ADR 0108 (`DataConnections#managedEdit`): the platform connection only changes name,
+      // description, schema and path.
       if (
         connection.managed &&
         operations.some(
@@ -326,7 +326,7 @@ export function l07Handlers() {
     }),
 
     http.delete(route(`${base}/:connectionId`), ({ params }) => {
-      // ADR 0108 : la connexion de la plateforme part avec sa ressource, pas à la main.
+      // ADR 0108: the platform connection goes away with its resource, not by hand.
       if (connectionDb.get(String(params['projectId']), String(params['connectionId']))?.managed)
         return error(
           400,
@@ -376,7 +376,7 @@ export function l07Handlers() {
       return json(inspection, 'connection-inspection');
     }),
 
-    // --- lignage et qualité ----------------------------------------------------------------
+    // --- lineage and quality ---------------------------------------------------------------
     http.get(route('/lineage/datasets'), ({ request }) => {
       const url = new URL(request.url);
       const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 100) || 100, 1), 500);
@@ -407,15 +407,15 @@ export function l07Handlers() {
       return json(quality, 'quality');
     }),
 
-    // --- recherche du catalogue ------------------------------------------------------------
+    // --- catalog search --------------------------------------------------------------------
     http.get(route('/tables'), ({ request }) => {
       const url = new URL(request.url);
       const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 50) || 50, 1), 200);
-      // Gouvernance (2026-10-19) : facettes, colonnes, tables disparues — `catalogue-db.ts`.
+      // Governance (2026-10-19): facets, columns, dropped tables: `catalog-db.ts`.
       return json(searchCatalog(searchParamsOf(url), limit), 'table');
     }),
 
-    // --- aperçu par étape ------------------------------------------------------------------
+    // --- per-step preview ------------------------------------------------------------------
     http.post(route('/jobs/:jobId/previews'), async ({ params, request }) => {
       const jobId = String(params['jobId']);
       const job = db.job(jobId);

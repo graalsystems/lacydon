@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Verrou de conteneur : création exclusive, reprise conditionnelle, repli journalisé."""
+"""Container lock: exclusive creation, conditional takeover, logged fallback."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def test_two_concurrent_takes_on_local_storage_one_wins(env: Env) -> None:
                 winners.append(rt.run_id)
                 for _ in range(
                     len(runtimes) - 1
-                ):  # tient jusqu'à ce que les autres aient essayé
+                ):  # holds until the others have tried
                     attempted.acquire(timeout=10)
         except LockedError:
             losers.append(rt.run_id)
@@ -61,7 +61,7 @@ def test_two_concurrent_takes_on_local_storage_one_wins(env: Env) -> None:
     for t in threads:
         t.join(timeout=30)
     assert len(winners) == 1 and len(losers) == len(runtimes) - 1
-    assert not runtimes[0].store.exists(LOCK_KEY)  # libéré
+    assert not runtimes[0].store.exists(LOCK_KEY)  # released
 
 
 def test_live_lock_of_another_run_raises_locked(env: Env) -> None:
@@ -69,7 +69,7 @@ def test_live_lock_of_another_run_raises_locked(env: Env) -> None:
     write_lock(rt, "autre-run", T0 + 600)
     with pytest.raises(LockedError, match="autre-run"):
         with rt.container_lock("acl_refresh"):
-            raise AssertionError("ne doit pas entrer")
+            raise AssertionError("must not get in")
     assert rt.store.read_json(LOCK_KEY)["run_id"] == "autre-run"  # intact
 
 
@@ -79,7 +79,7 @@ def test_expired_lock_is_taken_over_and_released(env: Env) -> None:
     with rt.container_lock("extract"):
         held = rt.store.read_json(LOCK_KEY)
         assert held["run_id"] == rt.run_id and held["stage"] == "extract"
-        assert held["expires_at"] == T0 + LOCK_TTL_SECONDS  # durée et format inchangés
+        assert held["expires_at"] == T0 + LOCK_TTL_SECONDS  # duration and format unchanged
         assert set(held) == {"run_id", "stage", "expires_at"}
     assert not rt.store.exists(LOCK_KEY)
 
@@ -87,20 +87,20 @@ def test_expired_lock_is_taken_over_and_released(env: Env) -> None:
 def test_lock_retaken_by_a_rival_during_the_takeover_is_not_overwritten(
     env: Env,
 ) -> None:
-    """Le remplacement est conditionnel : un rival qui reprend le verrou avant nous le garde."""
+    """The replacement is conditional: a rival that takes the lock before us keeps it."""
     rt = runtime(env)
     write_lock(rt, "mort", T0 - 1)
     real = rt.store.read_versioned
 
     def read_then_rival_wins(key: str) -> tuple[bytes, str] | None:
         out = real(key)
-        write_lock(rt, "rival", T0 + 3600)  # entre notre lecture et notre écriture
+        write_lock(rt, "rival", T0 + 3600)  # between our read and our write
         return out
 
     rt.store.read_versioned = read_then_rival_wins  # type: ignore[method-assign]
     with pytest.raises(LockedError, match="rival"):
         with rt.container_lock("extract"):
-            raise AssertionError("ne doit pas entrer")
+            raise AssertionError("must not get in")
     assert rt.store.read_json(LOCK_KEY)["run_id"] == "rival"
 
 
@@ -109,13 +109,13 @@ def test_release_leaves_a_lock_that_another_run_took_over(env: Env) -> None:
     with rt.container_lock("extract"):
         write_lock(
             rt, "repreneur", T0 + 99
-        )  # repris après expiration, pendant notre run
+        )  # taken over after expiry, during our run
     assert rt.store.read_json(LOCK_KEY)["run_id"] == "repreneur"
 
 
 def test_unreadable_lock_is_treated_as_expired(env: Env) -> None:
     rt = runtime(env)
-    rt.store.write(LOCK_KEY, b"{pas du json")
+    rt.store.write(LOCK_KEY, b"{not json")
     with rt.container_lock("extract"):
         assert rt.store.read_json(LOCK_KEY)["run_id"] == rt.run_id
 
@@ -133,12 +133,12 @@ def test_create_exclusive_on_local_storage(env: Env) -> None:
     assert store.read("state/x/y.lock") == b"trois"
 
 
-# Stockage objet simulé -----------------------------------------------------------------------
+# Simulated object storage --------------------------------------------------------------------
 
 
 def s3_error(code: str, condition: str | None, status: int) -> OSError:
-    """L'erreur que s3fs lève vraiment, par sa propre traduction d'une erreur botocore."""
-    body = {"Code": code, "Message": "refusé"}
+    """The error that s3fs really raises, through its own translation of a botocore error."""
+    body = {"Code": code, "Message": "refused"}
     if condition:
         body["Condition"] = condition
     client_error = ClientError(
@@ -148,7 +148,7 @@ def s3_error(code: str, condition: str | None, status: int) -> OSError:
 
 
 class FakeObjectFs:
-    """Un `fs` minimal qui parle comme s3fs : `mode="create"`, `IfMatch`, ETag, erreurs traduites."""
+    """A minimal `fs` that talks like s3fs: `mode="create"`, `IfMatch`, ETag, translated errors."""
 
     def __init__(self, *, conditional: bool = True) -> None:
         self.objects: dict[str, tuple[bytes, str]] = {}
@@ -207,9 +207,9 @@ def test_object_storage_uses_conditional_puts_and_never_a_blind_one(env: Env) ->
         assert fs.puts == [{"path": "bucket/corpus/" + LOCK_KEY, "mode": "create"}]
         with pytest.raises(LockedError):
             with other.container_lock("load"):
-                raise AssertionError("ne doit pas entrer")
+                raise AssertionError("must not get in")
     assert fs.objects == {}
-    # Un verrou expiré est repris avec `If-Match` sur l'ETag lu, jamais par un PUT aveugle.
+    # An expired lock is taken over with `If-Match` on the ETag read, never by a blind PUT.
     path = "bucket/corpus/" + LOCK_KEY
     fs.objects[path] = (
         json.dumps({"run_id": "mort", "stage": "x", "expires_at": T0 - 1}).encode(),
@@ -233,13 +233,13 @@ def test_object_storage_takeover_loses_when_the_etag_moved(env: Env) -> None:
     path = "bucket/corpus/" + LOCK_KEY
     rt.store.fs.objects[path] = (b"{}", '"v1"')  # type: ignore[attr-defined]
     data, token = rt.store.read_versioned(LOCK_KEY) or (b"", "")
-    fs.objects[path] = (b'{"run_id": "rival"}', '"v2"')  # un rival écrit entre-temps
+    fs.objects[path] = (b'{"run_id": "rival"}', '"v2"')  # a rival writes in the meantime
     assert rt.store.replace_if_unchanged(LOCK_KEY, b"x", token) is False
     assert fs.objects[path][0] == b'{"run_id": "rival"}'
 
 
 def test_takeover_works_on_a_server_that_compares_the_bare_etag(env: Env) -> None:
-    """Ceph RGW 19.2.0 refuse en 412 l'ETag entre guillemets et n'accepte que la valeur nue."""
+    """Ceph RGW 19.2.0 refuses the quoted ETag with 412 and only accepts the bare value."""
 
     class BareEtagFs(FakeObjectFs):
         def pipe_file(
@@ -247,7 +247,7 @@ def test_takeover_works_on_a_server_that_compares_the_bare_etag(env: Env) -> Non
         ) -> None:
             if "IfMatch" in kw:
                 given = kw["IfMatch"]
-                kw["IfMatch"] = "refusé" if given.startswith('"') else f'"{given}"'
+                kw["IfMatch"] = "refused" if given.startswith('"') else f'"{given}"'
             super().pipe_file(path, data, mode, **kw)
 
     fs = BareEtagFs()
@@ -282,21 +282,21 @@ def test_storage_refusing_conditions_falls_back_and_warns_once_per_run(
             held = json.loads(fs.objects["bucket/corpus/" + LOCK_KEY][0])
             assert (
                 held["run_id"] == rt.run_id
-            )  # le comportement d'avant : lu, contrôlé, écrit
+            )  # the previous behavior: read, checked, written
         with rt.container_lock("load"):
             pass
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
     message = json.loads(warnings[0].getMessage())
     assert (
-        message["event"] == "lock_not_exclusive" and "plus exclusif" in message["risk"]
+        message["event"] == "lock_not_exclusive" and "no longer exclusive" in message["risk"]
     )
-    assert fs.objects == {}  # libéré
-    # Le contrôle d'avant reste : un verrou vivant d'un autre run refuse toujours.
+    assert fs.objects == {}  # released
+    # The previous check remains: a live lock of another run always refuses.
     fs.objects["bucket/corpus/" + LOCK_KEY] = (
         json.dumps({"run_id": "autre", "stage": "x", "expires_at": T0 + 60}).encode(),
         '"e"',
     )
     with pytest.raises(LockedError, match="autre"):
         with rt.container_lock("extract"):
-            raise AssertionError("ne doit pas entrer")
+            raise AssertionError("must not get in")

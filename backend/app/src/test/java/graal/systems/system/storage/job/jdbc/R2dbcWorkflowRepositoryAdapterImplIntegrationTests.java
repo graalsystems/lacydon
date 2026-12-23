@@ -137,7 +137,7 @@ public class R2dbcWorkflowRepositoryAdapterImplIntegrationTests {
 
     private WorkflowRun getRun() {
         WorkflowRun workflowRun = new WorkflowRun();
-        // Le domaine pose l'identifiant (UUID) et le propriétaire avant le dépôt : on fait pareil.
+        // The domain sets the identifier (UUID) and the owner before the repository: we do the same.
         workflowRun.setId(java.util.UUID.randomUUID().toString());
         workflowRun.setOwner("owner-1");
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
@@ -155,7 +155,7 @@ public class R2dbcWorkflowRepositoryAdapterImplIntegrationTests {
 
     private Workflow getWorkflow() {
         Workflow workflow = new Workflow();
-        // Le domaine pose l'identifiant (UUID) et le propriétaire avant le dépôt : on fait pareil.
+        // The domain sets the identifier (UUID) and the owner before the repository: we do the same.
         workflow.setId(java.util.UUID.randomUUID().toString());
         workflow.setOwner("owner-1");
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);

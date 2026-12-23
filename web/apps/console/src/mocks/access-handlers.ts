@@ -5,22 +5,22 @@ import { accessDb } from './access-db';
 import { dataDb } from './data-db';
 import { multipartFiles } from './data-handlers';
 import { applyPatch as applyPatchTo, CURRENT_USER, db, type ContractUser } from './db';
-import { forbiddenFor, sansAdmin } from './sans-admin';
+import { forbiddenFor, withoutAdmin } from './no-admin';
 import { previewFile } from './file-preview-fixtures';
 import { rangedResponse } from './ranged-response';
 
 /**
- * Handlers MSW de l'aire **Accès** (lot L4) : utilisateurs, groupes, jetons (identités et
- * Applications), secrets, librairies, fournisseurs d'identité. Chemins, statuts et médias types du
- * contrat, validés contre `merged.yaml` par `handlers.contract.test.ts`.
+ * MSW handlers of the **Access** area (lot L4): users, groups, tokens (identities and
+ * Applications), secrets, libraries, identity providers. Paths, statuses and media types of the
+ * contract, validated against `merged.yaml` by `handlers.contract.test.ts`.
  *
- * Le mock rend les valeurs secrètes que rend le BACKEND (voir `access-db.ts`) : c'est ce qui éprouve
- * le caviardage de la console. Créations en 201 (`ServerResponse.created`), suppressions en 202
- * sans corps, comme les autres routeurs IAM. Aucun 409 : le contrat n'en déclare sur aucune de ces
- * créations, et le comportement du backend sur un doublon n'est pas mesuré.
+ * The mock returns the secret values that the BACKEND returns (see `access-db.ts`): that is what tests
+ * the console's redaction. Creations in 201 (`ServerResponse.created`), deletions in 202
+ * without body, like the other IAM routers. No 409: the contract declares none on any of these
+ * creations, and the backend behavior on a duplicate is not measured.
  *
- * `GET /users` et `GET /identities` restent dans `handlers.ts` (lot de gouvernance) ; ils servent
- * désormais l'état de `db.ts`, que ce module fait évoluer.
+ * `GET /users` and `GET /identities` stay in `handlers.ts` (governance lot); they now serve
+ * the state of `db.ts`, which this module evolves.
  */
 const MEDIA = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
 const route = (path: string) => `${runtimeEnv().apiUrl.replace(/\/+$/u, '')}${path}`;
@@ -30,16 +30,16 @@ const badRequest = (code: string, reason: string) =>
   HttpResponse.json({ code, message: 'Bad request', reason }, { status: 400, headers: MEDIA('error') });
 const accepted = () => new HttpResponse(null, { status: 202 });
 
-/** Le routeur backend exige ce `Content-Type` exact sur certaines créations : sinon, 404. */
+/** The backend router requires this exact `Content-Type` on some creations: otherwise, 404. */
 const hasMedia = (request: Request, resource: string) =>
   (request.headers.get('Content-Type') ?? '').includes(`vnd.graal.systems.v1.${resource}+json`);
 
 type Operations = { op: string; path: string; value?: unknown }[];
 
 /**
- * F8.8 : les règles de forme de `IdentityProviderTypes#problem`, messages compris (anglais, comme le
- * backend) — 400 `IDENTITY_PROVIDER_INVALID`. Une liaison à un annuaire dont l'hôte est en
- * `.invalid` (RFC 2606) est REFUSÉE, comme le test de connexion du backend avant création.
+ * F8.8: the shape rules of `IdentityProviderTypes#problem`, messages included (English, like the
+ * backend) — 400 `IDENTITY_PROVIDER_INVALID`. A link to a directory whose host is in
+ * `.invalid` (RFC 2606) is REFUSED, like the backend connection test before creation.
  */
 const SOCIAL_PROVIDERS = ['google', 'github', 'gitlab', 'microsoft', 'linkedin-openid-connect'];
 const ALL_PROVIDERS = [
@@ -164,18 +164,18 @@ export function identityProviderProblem(input: Record<string, unknown>): string 
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-/** `UserManager#anon` : le mot de passe est rendu masqué, jamais absent. */
+/** `UserManager#anon`: the password is returned masked, never absent. */
 export const MASKED_PASSWORD = '***************';
 const anon = (user: ContractUser) => ({ ...user, password: MASKED_PASSWORD });
 
 export function accessHandlers() {
   return [
-    // --- utilisateurs --------------------------------------------------------
+    // --- users --------------------------------------------------------
     http.get(route('/users/:userId/auditlogs'), ({ params }) => {
       const user = db.user(String(params['userId']));
-      if (!user) return notFound('USER_NOT_FOUND', 'Utilisateur inconnu.');
-      // 9a9b9a95 : ses propres connexions, ou qui lit l'audit du locataire (/tenant/admin, /audit/read).
-      if (sansAdmin() && user.id !== CURRENT_USER.id) return forbiddenFor('/tenant/admin, /audit/read');
+      if (!user) return notFound('USER_NOT_FOUND', 'Unknown user.');
+      // 9a9b9a95: one's own sign-ins, or whoever reads the tenant audit (/tenant/admin, /audit/read).
+      if (withoutAdmin() && user.id !== CURRENT_USER.id) return forbiddenFor('/tenant/admin, /audit/read');
       return HttpResponse.json(
         db.auditLogsOf(user.id).map((entry) => ({ ...entry, user: anon(entry.user) })),
         { headers: MEDIA('auditlog') },
@@ -184,16 +184,16 @@ export function accessHandlers() {
 
     http.get(route('/users/:userId'), ({ params }) => {
       const user = db.user(String(params['userId']));
-      if (!user) return notFound('USER_NOT_FOUND', 'Utilisateur inconnu.');
+      if (!user) return notFound('USER_NOT_FOUND', 'Unknown user.');
       return HttpResponse.json(anon(user), { headers: MEDIA('user') });
     }),
 
     http.post(route('/users'), async ({ request }) => {
       if (!hasMedia(request, 'user'))
-        return notFound('not_found', 'Route inconnue (Content-Type : user+json).');
+        return notFound('not_found', 'Route unknown (Content-Type : user+json).');
       const input = (await request.json()) as Record<string, unknown>;
       for (const field of ['username', 'firstname', 'lastname', 'email', 'password'])
-        if (!text(input[field])) return badRequest('MISSING_PARAMETER', `${field} est obligatoire.`);
+        if (!text(input[field])) return badRequest('MISSING_PARAMETER', `${field} is required.`);
       const user = db.createUser({
         username: text(input['username']),
         firstname: text(input['firstname']),
@@ -206,27 +206,27 @@ export function accessHandlers() {
 
     http.patch(route('/users/:userId'), async ({ params, request }) => {
       const user = db.patchUser(String(params['userId']), (await request.json()) as Operations);
-      if (!user) return notFound('USER_NOT_FOUND', 'Utilisateur inconnu.');
+      if (!user) return notFound('USER_NOT_FOUND', 'Unknown user.');
       return HttpResponse.json(anon(user), { headers: MEDIA('user') });
     }),
 
     http.delete(route('/users/:userId'), ({ params }) => {
-      if (!db.deleteUser(String(params['userId']))) return notFound('USER_NOT_FOUND', 'Utilisateur inconnu.');
+      if (!db.deleteUser(String(params['userId']))) return notFound('USER_NOT_FOUND', 'Unknown user.');
       return accepted();
     }),
 
-    // --- groupes -------------------------------------------------------------
+    // --- groups -------------------------------------------------------------
     http.get(route('/groups'), () => HttpResponse.json(db.groups(), { headers: MEDIA('group') })),
 
     http.get(route('/groups/:groupId'), ({ params }) => {
       const group = db.group(String(params['groupId']));
-      if (!group) return notFound('GROUP_NOT_FOUND', 'Groupe inconnu.');
+      if (!group) return notFound('GROUP_NOT_FOUND', 'Unknown group.');
       return HttpResponse.json(group, { headers: MEDIA('group') });
     }),
 
     http.post(route('/groups'), async ({ request }) => {
       const input = (await request.json()) as Record<string, unknown>;
-      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name est obligatoire.');
+      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name is required.');
       const group = db.createGroup({
         name: text(input['name']),
         ...(text(input['description']) ? { description: text(input['description']) } : {}),
@@ -235,7 +235,7 @@ export function accessHandlers() {
     }),
 
     http.delete(route('/groups/:groupId'), ({ params }) => {
-      // ADR 0121 : un groupe SCIM ne s'écrit que par l'annuaire (`GroupManager`, 409 `GROUP_MANAGED_BY_SCIM`).
+      // ADR 0121: a SCIM group is written only by the directory (`GroupManager`, 409 `GROUP_MANAGED_BY_SCIM`).
       const groupId = String(params['groupId']);
       if (db.group(groupId)?.metadata?.['origin'] === 'scim')
         return HttpResponse.json(
@@ -245,20 +245,20 @@ export function accessHandlers() {
           },
           { status: 409, headers: MEDIA('error') },
         );
-      if (!db.deleteGroup(groupId)) return notFound('GROUP_NOT_FOUND', 'Groupe inconnu.');
+      if (!db.deleteGroup(groupId)) return notFound('GROUP_NOT_FOUND', 'Unknown group.');
       return accepted();
     }),
 
-    // --- jetons d'agent (identités) -------------------------------------------
+    // --- agent tokens (identities) --------------------------------------------
     http.get(route('/identities/:identityId'), ({ params }) => {
       const identity = db.identity(String(params['identityId']));
-      if (!identity) return notFound('IDENTITY_NOT_FOUND', 'Identité inconnue.');
+      if (!identity) return notFound('IDENTITY_NOT_FOUND', 'Unknown identity.');
       return HttpResponse.json(identity, { headers: MEDIA('identity') });
     }),
 
     http.post(route('/identities'), async ({ request }) => {
       const input = (await request.json()) as Record<string, unknown>;
-      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name est obligatoire.');
+      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name is required.');
       const identity = db.createIdentity({
         name: text(input['name']),
         ...(text(input['description']) ? { description: text(input['description']) } : {}),
@@ -268,30 +268,30 @@ export function accessHandlers() {
 
     http.patch(route('/identities/:identityId'), async ({ params, request }) => {
       const identity = db.patchIdentity(String(params['identityId']), (await request.json()) as Operations);
-      if (!identity) return notFound('IDENTITY_NOT_FOUND', 'Identité inconnue.');
+      if (!identity) return notFound('IDENTITY_NOT_FOUND', 'Unknown identity.');
       return HttpResponse.json(identity, { headers: MEDIA('identity') });
     }),
 
     http.delete(route('/identities/:identityId'), ({ params }) => {
       if (!db.deleteIdentity(String(params['identityId'])))
-        return notFound('IDENTITY_NOT_FOUND', 'Identité inconnue.');
+        return notFound('IDENTITY_NOT_FOUND', 'Unknown identity.');
       return accepted();
     }),
 
-    // --- jetons API (Applications) --------------------------------------------
+    // --- tokens API (Applications) --------------------------------------------
     http.get(route('/applications'), () =>
       HttpResponse.json(db.applications(), { headers: MEDIA('application') }),
     ),
 
     http.get(route('/applications/:applicationId'), ({ params }) => {
       const application = db.application(String(params['applicationId']));
-      if (!application) return notFound('APPLICATION_NOT_FOUND', 'Application inconnue.');
+      if (!application) return notFound('APPLICATION_NOT_FOUND', 'Application unknown.');
       return HttpResponse.json(application, { headers: MEDIA('application') });
     }),
 
     http.post(route('/applications'), async ({ request }) => {
       const input = (await request.json()) as Record<string, unknown>;
-      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name est obligatoire.');
+      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name is required.');
       const application = db.createApplication({
         name: text(input['name']),
         ...(text(input['description']) ? { description: text(input['description']) } : {}),
@@ -301,7 +301,7 @@ export function accessHandlers() {
 
     http.delete(route('/applications/:applicationId'), ({ params }) => {
       if (!db.deleteApplication(String(params['applicationId'])))
-        return notFound('APPLICATION_NOT_FOUND', 'Application inconnue.');
+        return notFound('APPLICATION_NOT_FOUND', 'Application unknown.');
       return accepted();
     }),
 
@@ -310,34 +310,34 @@ export function accessHandlers() {
 
     http.get(route('/secrets/:secretId'), ({ params }) => {
       const secret = accessDb.secret(String(params['secretId']));
-      if (!secret) return notFound('SECRET_NOT_FOUND', 'Secret inconnu.');
+      if (!secret) return notFound('SECRET_NOT_FOUND', 'Secret unknown.');
       return HttpResponse.json(secret, { headers: MEDIA('secret') });
     }),
 
     http.post(route('/secrets'), async ({ request }) => {
       if (!hasMedia(request, 'secret'))
-        return notFound('not_found', 'Route inconnue (Content-Type : secret+json).');
+        return notFound('not_found', 'Route unknown (Content-Type : secret+json).');
       const input = (await request.json()) as Record<string, unknown>;
-      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name est obligatoire.');
+      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name is required.');
       if (typeof input['data'] !== 'string' || input['data'] === '')
-        return badRequest('MISSING_PARAMETER', 'data est obligatoire.');
+        return badRequest('MISSING_PARAMETER', 'data is required.');
       const labels = input['labels'];
       const secret = accessDb.createSecret({
         name: text(input['name']),
         data: input['data'],
         ...(text(input['description']) ? { description: text(input['description']) } : {}),
-        // Lot L07 : un secret de connexion naît avec ses labels (projet, `lowcode-host`).
+        // Lot L07: a connection secret is born with its labels (project, `lowcode-host`).
         ...(labels && typeof labels === 'object' ? { labels: labels as Record<string, string> } : {}),
       });
-      // Le clair revient à l'appelant (`SecretManager#createSecret`) : la console le caviarde.
+      // The clear value comes back to the caller (`SecretManager#createSecret`): the console redacts it.
       return HttpResponse.json(secret, { status: 201, headers: MEDIA('secret') });
     }),
 
     http.patch(route('/secrets/:secretId'), async ({ params, request }) => {
       const secret = accessDb.secret(String(params['secretId']));
-      if (!secret) return notFound('PROJECT_NOT_FOUND', 'Secret inconnu.');
+      if (!secret) return notFound('PROJECT_NOT_FOUND', 'Secret unknown.');
       const operations = (await request.clone().json()) as Operations;
-      // 35499723 : la valeur d'une clé de bucket GÉRÉ ne se remplace pas (SecretManager#refuseManagedValueChange).
+      // 35499723: the value of a MANAGED bucket key cannot be replaced (SecretManager#refuseManagedValueChange).
       const bucketId = (secret as { labels?: Record<string, string> }).labels?.['bucket'];
       if (
         bucketId &&
@@ -348,8 +348,8 @@ export function accessHandlers() {
           'SECRET_MANAGED',
           `Secret ${secret.id} is managed by the platform (keys of managed bucket ${bucketId})`,
         );
-      // Média `project` : c'est ce qu'émet `SecretHandler#updateSecret` (`Constants.DATA_PROJECT`),
-      // écart déclaré dans `handlers.contract.test.ts`.
+      // `project` media type: it is what `SecretHandler#updateSecret` emits (`Constants.DATA_PROJECT`),
+      // deviation declared in `handlers.contract.test.ts`.
       return HttpResponse.json(accessDb.patchSecret(secret, (await request.json()) as Operations), {
         headers: MEDIA('project'),
       });
@@ -357,26 +357,26 @@ export function accessHandlers() {
 
     http.delete(route('/secrets/:secretId'), ({ params }) => {
       if (!accessDb.deleteSecret(String(params['secretId'])))
-        return notFound('SECRET_NOT_FOUND', 'Secret inconnu.');
+        return notFound('SECRET_NOT_FOUND', 'Secret unknown.');
       return accepted();
     }),
 
-    // --- librairies ------------------------------------------------------------
+    // --- libraries ------------------------------------------------------------
     http.get(route('/libraries'), () =>
       HttpResponse.json(accessDb.libraries(), { headers: MEDIA('blobmetadata') }),
     ),
 
-    /** Multipart, une pièce `filename` par fichier ; `Accept` compatible `blobmetadata+json` exigé. */
+    /** Multipart, one `filename` part per file; `Accept` compatible with `blobmetadata+json` required. */
     http.post(route('/libraries'), async ({ request }) => {
       if (!(request.headers.get('Content-Type') ?? '').startsWith('multipart/form-data'))
-        return notFound('not_found', 'Route inconnue (Content-Type : multipart/form-data).');
+        return notFound('not_found', 'Route unknown (Content-Type : multipart/form-data).');
       const accept = request.headers.get('Accept') ?? '*/*';
       if (!/\*\/\*|application\/\*\+json|blobmetadata\+json/u.test(accept))
-        return notFound('not_found', 'Route inconnue (Accept : blobmetadata+json).');
-      // Même lecteur que le dépôt dans un bucket : sous vitest, `formData()` de Node lève sur un corps
-      // encodé par jsdom (voir `multipartFiles`).
+        return notFound('not_found', 'Route unknown (Accept : blobmetadata+json).');
+      // Same reader as the upload into a bucket: under vitest, Node's `formData()` throws on a body
+      // encoded by jsdom (see `multipartFiles`).
       const files = await multipartFiles(request);
-      if (files.length === 0) return badRequest('MISSING_PARAMETER', 'Aucun fichier.');
+      if (files.length === 0) return badRequest('MISSING_PARAMETER', 'No file.');
       const created = files.map((file) =>
         accessDb.addLibrary({ filename: file.name, size: file.size, content_type: file.type }),
       );
@@ -385,7 +385,7 @@ export function accessHandlers() {
 
     http.get(route('/libraries/:libraryId'), ({ params, request }) => {
       const library = accessDb.library(String(params['libraryId']));
-      if (!library) return notFound('LIBRARY_NOT_FOUND', 'Librairie inconnue.');
+      if (!library) return notFound('LIBRARY_NOT_FOUND', 'Unknown library.');
       return rangedResponse(request, previewFile(library.filename), {
         'Content-Type': 'application/octet-stream',
         'Content-Disposition': `attachment; filename="${library.filename}"`,
@@ -393,28 +393,28 @@ export function accessHandlers() {
     }),
 
     http.delete(route('/libraries/:libraryId'), ({ params }) => {
-      // Membre ordinaire (e2e : sessionStorage['graal.mock.sans-admin'] = '1') : les bibliothèques du
-      // mock ne sont pas les siennes — 403, comme le backend pour qui n'est ni propriétaire ni admin.
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      // Ordinary member (e2e: sessionStorage['graal.mock.no-admin'] = '1'): the mock's libraries are
+      // not theirs — 403, like the backend for someone who is neither owner nor admin.
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       if (!accessDb.deleteLibrary(String(params['libraryId'])))
-        return notFound('LIBRARY_NOT_FOUND', 'Librairie inconnue.');
+        return notFound('LIBRARY_NOT_FOUND', 'Unknown library.');
       return accepted();
     }),
 
-    // --- fournisseurs d'identité ---------------------------------------------
+    // --- identity providers --------------------------------------------------
     http.get(route('/identity-providers'), () =>
       HttpResponse.json(accessDb.identityProviders(), { headers: MEDIA('identity-provider') }),
     ),
 
     http.get(route('/identity-providers/:identityProviderId'), ({ params }) => {
       const provider = accessDb.identityProvider(String(params['identityProviderId']));
-      if (!provider) return notFound('IDENTITY_PROVIDER_NOT_FOUND', 'Fournisseur inconnu.');
+      if (!provider) return notFound('IDENTITY_PROVIDER_NOT_FOUND', 'Unknown provider.');
       return HttpResponse.json(provider, { headers: MEDIA('identity-provider') });
     }),
 
     http.post(route('/identity-providers'), async ({ request }) => {
       const input = (await request.json()) as Record<string, unknown>;
-      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name est obligatoire.');
+      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name is required.');
       const problem = identityProviderProblem(input);
       if (problem) return invalidProvider(problem);
       const metadata = Object.fromEntries(
@@ -438,10 +438,10 @@ export function accessHandlers() {
 
     http.patch(route('/identity-providers/:identityProviderId'), async ({ params, request }) => {
       const provider = accessDb.identityProvider(String(params['identityProviderId']));
-      if (!provider) return notFound('IDENTITY_NOT_FOUND', 'Fournisseur inconnu.');
+      if (!provider) return notFound('IDENTITY_NOT_FOUND', 'Unknown provider.');
       const operations = (await request.json()) as Operations;
-      // `IdentityProviderHandler#updateIdentityProvider` : le secret se remplace, ne se retire pas ;
-      // le type ne change pas ; une configuration changée repasse les règles de la création.
+      // `IdentityProviderHandler#updateIdentityProvider`: the secret is replaced, not removed;
+      // the type does not change; a changed configuration goes through the creation rules again.
       if (operations.some((operation) => operation.path === '/client_secret' && operation.op === 'remove'))
         return invalidProvider('its client_secret can be replaced, not removed');
       const candidate = structuredClone(provider) as Record<string, unknown>;
@@ -465,7 +465,7 @@ export function accessHandlers() {
 
     http.delete(route('/identity-providers/:identityProviderId'), ({ params }) => {
       if (!accessDb.deleteIdentityProvider(String(params['identityProviderId'])))
-        return notFound('IDENTITY_PROVIDER_NOT_FOUND', 'Fournisseur inconnu.');
+        return notFound('IDENTITY_PROVIDER_NOT_FOUND', 'Unknown provider.');
       return accepted();
     }),
   ];

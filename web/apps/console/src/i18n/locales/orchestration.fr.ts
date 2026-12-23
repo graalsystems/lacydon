@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Textes de l'orchestration (2026-10-10, branche `complet/orchestration`) : reprises d'étape et
- * tentatives d'un run de workflow, politique de rattrapage d'un cron, backfills, déclencheurs sur
- * événement. Branchés dans `fr.ts` sous `orchestration` ; `orchestration.en.ts` porte exactement les
- * mêmes clés (typage + `i18n.test.ts`).
+ * Orchestration texts (2026-10-10, branch `complet/orchestration`): step retries and
+ * attempts of a workflow run, backfill policy of a cron, backfills, event
+ * triggers. Plugged into `fr.ts` under `orchestration`; `orchestration.en.ts` carries exactly the
+ * same keys (typing + `i18n.test.ts`).
  */
 export const orchestrationFr = {
   schedule: {
@@ -114,7 +114,7 @@ export const orchestrationFr = {
     title: 'Déclencheurs',
     subtitle:
       'Lancer un job ou un workflow de {{project}} quand un événement arrive : la fin d’un run, un objet déposé dans un bucket, un appel signé.',
-    // Variante sans nom (contexte i18next `unnamed`) tant que le nom du projet n'est pas lu : jamais d'identifiant dans la phrase.
+    // Variant without a name (i18next context `unnamed`) while the project name is not read: never an identifier in the sentence.
     subtitle_unnamed:
       'Lancer un job ou un workflow de ce projet quand un événement arrive : la fin d’un run, un objet déposé dans un bucket, un appel signé.',
     create: 'Nouveau déclencheur',

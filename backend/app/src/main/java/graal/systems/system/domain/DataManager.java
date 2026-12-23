@@ -40,12 +40,12 @@ public class DataManager implements DataManagerInputPort {
                 .filter(e -> e.isSupported(tenant))
                 .findFirst()
                 .orElseThrow(() -> {
-                    // Le seul refus du lac qui ne passait pas par TenantStorage.require : il ne nommait rien
-                    // (prod, 2026-10-30 : job SQL en échec, « Tenant is misconfigured », aucune ligne qui dise
-                    // quoi). Le type n'est pas un secret : on le dit.
+                    // The only lake refusal that did not go through TenantStorage.require: it named nothing
+                    // (prod, 2026-10-30: SQL job failing, "Tenant is misconfigured", no line saying
+                    // what). The type is not a secret: we say it.
                     Object type = tenant.getMetadata() == null ? null : tenant.getMetadata().any().get(DATALAKE_TYPE);
-                    log.warn("Lac de données du locataire {} non configuré : métadonnée « {} » {}", tenant.getId(), DATALAKE_TYPE,
-                            type == null ? "absente" : "= « " + type + " », aucun adaptateur (attendu : s3)");
+                    log.warn("Data lake of tenant {} not configured: metadata '{}' {}", tenant.getId(), DATALAKE_TYPE,
+                            type == null ? "absent" : "is '" + type + "', no adapter (expected: s3)");
                     return StandardErrorCodes.TENANT_CONFIGURATION_ERROR.wrapAsException();
                 });
         return dataStorageAdapter;
@@ -81,7 +81,7 @@ public class DataManager implements DataManagerInputPort {
         return getAdapter(tenant).downloadFile(tenant, id);
     }
 
-    /** Mêmes conditions que le fichier entier (le lac du locataire de la requête) ; seule la lecture est bornée. */
+    /** Same conditions as the whole file (the lake of the request's tenant); only the read is bounded. */
     @Override
     public Mono<graal.systems.core.BlobDownload> downloadFile(Tenant tenant, String id, graal.systems.core.ByteRange range) {
         return getAdapter(tenant).downloadFile(tenant, id, range);

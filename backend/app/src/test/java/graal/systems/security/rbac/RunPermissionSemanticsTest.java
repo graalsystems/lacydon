@@ -22,27 +22,27 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La difference entre {@code doIfAnyPermissions} et {@code doIfAllPermissions}, et pourquoi
- * lancer un job a besoin de la premiere.
+ * The difference between {@code doIfAnyPermissions} and {@code doIfAllPermissions}, and why
+ * launching a job needs the former.
  *
- * <h2>Le defaut mesure</h2>
- * <p>{@code JobManager.createRunForJob} et {@code WorkflowManager.createRunForWorkflow}
- * utilisaient {@code doIfAllPermissions} : {@code /run/create} sur le PROJET
- * <strong>et</strong> sur le JOB. <strong>Aucun role du catalogue seede ne satisfait les deux</strong> :
- * {@code Project Owner} porte {@code /run/*} sur son projet et rien sur un job qu'il n'a pas cree,
- * {@code Job Owner} porte {@code /run/*} sur SON job et rien sur le projet. Seul un
- * {@code Tenant Administrator} passait — son affectation est portee par le locataire, et la requete
- * de permissions ramene les droits du locataire pour <em>toute</em> ressource.</p>
+ * <h2>The measured defect</h2>
+ * <p>{@code JobManager.createRunForJob} and {@code WorkflowManager.createRunForWorkflow}
+ * used {@code doIfAllPermissions}: {@code /run/create} on the PROJECT
+ * <strong>and</strong> on the JOB. <strong>No role of the seeded catalog satisfies both</strong>:
+ * {@code Project Owner} carries {@code /run/*} on their project and nothing on a job they did not create,
+ * {@code Job Owner} carries {@code /run/*} on THEIR job and nothing on the project. Only a
+ * {@code Tenant Administrator} passed — their assignment is carried by the tenant, and the permission
+ * query brings back the tenant's permissions for <em>any</em> resource.</p>
  *
- * <p>Mesure du 2026-09-26, compte {@code agent-mcp} du locataire {@code energie-demo} :
- * {@code POST /jobs/{id}/runs} rendait {@code 400 UNAUTHORIZED}. C'est le blocage des actes 4 et 7
- * de la demonstration, attribue jusque-la au catalogue de roles
- * ({@code docs/handoff/J3-15.md} §1ter : « seul un Tenant Administrator peut lancer »).</p>
+ * <p>Measured on 2026-09-26, {@code agent-mcp} account of tenant {@code energie-demo}:
+ * {@code POST /jobs/{id}/runs} returned {@code 400 UNAUTHORIZED}. This is what blocked acts 4 and 7
+ * of the demonstration, until then attributed to the role catalog
+ * ({@code docs/handoff/J3-15.md} §1ter: "only a Tenant Administrator can launch").</p>
  */
 class RunPermissionSemanticsTest {
 
     private static final Tenant TENANT = tenant();
-    private static final Scope PROJET = Scope.of("project", "30070f44", "/run/create");
+    private static final Scope PROJECT = Scope.of("project", "30070f44", "/run/create");
     private static final Scope JOB = Scope.of("job", "76a8339c", "/run/create");
 
     private static Tenant tenant() {
@@ -51,15 +51,15 @@ class RunPermissionSemanticsTest {
         return t;
     }
 
-    /** Un service qui n'accorde que les portees citees : le decor exact d'un {@code Job Owner}. */
-    private static AbstractRbacService accordant(Scope... accordees) {
-        Set<String> cles = Set.of(java.util.Arrays.stream(accordees)
+    /** A service that only grants the scopes listed: the exact setting of a {@code Job Owner}. */
+    private static AbstractRbacService granting(Scope... accordees) {
+        Set<String> keys = Set.of(java.util.Arrays.stream(accordees)
                 .map(s -> s.getType() + "/" + s.getId() + "/" + s.getPermission())
                 .toArray(String[]::new));
         return new AbstractRbacService() {
             @Override
             public Mono<Boolean> hasPermission(Tenant tenant, Scope scope) {
-                return Mono.just(cles.contains(scope.getType() + "/" + scope.getId() + "/" + scope.getPermission()));
+                return Mono.just(keys.contains(scope.getType() + "/" + scope.getId() + "/" + scope.getPermission()));
             }
 
             @Override
@@ -76,45 +76,45 @@ class RunPermissionSemanticsTest {
     }
 
     @Test
-    @DisplayName("un Job Owner (droit sur le JOB seulement) peut lancer : c'est ANY")
+    @DisplayName("a Job Owner (permission on the JOB only) can launch: it is ANY")
     void aJobOwnerCanRun() {
-        StepVerifier.create(accordant(JOB).doIfAnyPermissions(TENANT, List.of(PROJET, JOB), Mono.just("run")))
+        StepVerifier.create(granting(JOB).doIfAnyPermissions(TENANT, List.of(PROJECT, JOB), Mono.just("run")))
                 .expectNext("run")
                 .verifyComplete();
     }
 
     @Test
-    @DisplayName("un Project Owner (droit sur le PROJET seulement) peut lancer : c'est ANY")
+    @DisplayName("a Project Owner (permission on the PROJECT only) can launch: it is ANY")
     void aProjectOwnerCanRun() {
-        StepVerifier.create(accordant(PROJET).doIfAnyPermissions(TENANT, List.of(PROJET, JOB), Mono.just("run")))
+        StepVerifier.create(granting(PROJECT).doIfAnyPermissions(TENANT, List.of(PROJECT, JOB), Mono.just("run")))
                 .expectNext("run")
                 .verifyComplete();
     }
 
     @Test
-    @DisplayName("ALL refuse les deux — c'est le defaut qui bloquait les actes 4 et 7")
+    @DisplayName("ALL refuses both — that is the default that blocked acts 4 and 7")
     void allRefusesBoth() {
-        for (Scope accordee : List.of(PROJET, JOB)) {
-            StepVerifier.create(accordant(accordee).doIfAllPermissions(TENANT, List.of(PROJET, JOB), Mono.just("run")))
+        for (Scope granted : List.of(PROJECT, JOB)) {
+            StepVerifier.create(granting(granted).doIfAllPermissions(TENANT, List.of(PROJECT, JOB), Mono.just("run")))
                     .verifyErrorSatisfies(e -> assertThat(e).isInstanceOf(InternalException.class));
         }
     }
 
     @Test
-    @DisplayName("sans aucun droit, le refus NOMME les deux portees, separees")
+    @DisplayName("without any permission, the refusal NAMES both scopes, separately")
     void theRefusalNamesBothScopes() {
-        StepVerifier.create(accordant().doIfAnyPermissions(TENANT, List.of(PROJET, JOB), Mono.just("run")))
+        StepVerifier.create(granting().doIfAnyPermissions(TENANT, List.of(PROJECT, JOB), Mono.just("run")))
                 .verifyErrorSatisfies(e -> assertThat(e.getMessage())
-                        // Sans separateur, les deux droits sortaient colles : « …on project
-                        // 30070f44/run/create on job 76a8339c », qu'on lisait comme UN droit sur
-                        // une ressource au nom absurde.
+                        // Without a separator, the two permissions came out glued: "…on project
+                        // 30070f44/run/create on job 76a8339c", which read as ONE permission on
+                        // a resource with an absurd name.
                         .contains("/run/create on project 30070f44, /run/create on job 76a8339c"));
     }
 
     @Test
-    @DisplayName("describe() liste les portees separement")
+    @DisplayName("describe() lists the scopes separately")
     void describeSeparates() {
-        assertThat(AbstractRbacService.describe(List.of(PROJET, JOB)))
+        assertThat(AbstractRbacService.describe(List.of(PROJECT, JOB)))
                 .isEqualTo("/run/create on project 30070f44, /run/create on job 76a8339c");
         assertThat(AbstractRbacService.describe(List.of(JOB))).isEqualTo("/run/create on job 76a8339c");
     }

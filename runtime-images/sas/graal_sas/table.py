@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Les tables SAS en mémoire : un DataFrame pandas (numérique = float64 avec NaN, caractère = str sans
-blancs de fin) et les métadonnées de chaque colonne (type, longueur, format, informat, libellé)."""
+"""SAS tables in memory: a pandas DataFrame (numeric = float64 with NaN, character = str without
+trailing blanks) and the metadata of each column (type, length, format, informat, label)."""
 
 import re
 from dataclasses import dataclass, replace
@@ -14,7 +14,7 @@ from .errors import SasError
 @dataclass
 class Column:
     name: str
-    type: str = "N"          # N ou C
+    type: str = "N"          # N or C
     length: int = 8
     format: str | None = None
     informat: str | None = None
@@ -59,7 +59,7 @@ class Table:
 
     @classmethod
     def from_dataframe(cls, df, metas=None):
-        """Un DataFrame quelconque (CSV, Parquet, SQL) normalisé vers les deux types SAS."""
+        """Any DataFrame (CSV, Parquet, SQL) normalized to the two SAS types."""
         metas = {k.upper(): v for k, v in (metas or {}).items()}
         cols = []
         out = {}
@@ -147,8 +147,8 @@ class Table:
 
 
 def expand_varlist(tokens, available, line=None, allow_new=False):
-    """Une liste de variables SAS (``a b``, ``x1-x3``, ``a--c``, ``_numeric_``, ``pre:``) contre une
-    liste ordonnée de colonnes ``available`` (objets Column)."""
+    """A SAS variable list (``a b``, ``x1-x3``, ``a--c``, ``_numeric_``, ``pre:``) against an
+    ordered list of ``available`` columns (Column objects)."""
     names = [c.name for c in available]
     upper = [n.upper() for n in names]
     out = []
@@ -166,24 +166,24 @@ def expand_varlist(tokens, available, line=None, allow_new=False):
             p = tu[:-1]
             hits = [n for n, u in zip(names, upper) if u.startswith(p)]
             if not hits and not allow_new:
-                raise SasError(f"Aucune variable ne commence par {t[:-1]}", line)
+                raise SasError(f"No variable starts with {t[:-1]}", line)
             out.extend(hits)
         elif "--" in t:
             a, b = t.split("--", 1)
             typ = None
             if "-NUMERIC-" in tu or "-CHARACTER-" in tu:
-                raise SasError(f"Liste de variables non prise en charge : {t}", line)
+                raise SasError(f"Unsupported variable list: {t}", line)
             try:
                 ia, ib = upper.index(a.upper()), upper.index(b.upper())
             except ValueError:
-                raise SasError(f"Variable inconnue dans la liste {t}", line)
+                raise SasError(f"Unknown variable in list {t}", line)
             out.extend(names[ia:ib + 1] if ia <= ib else names[ib:ia + 1])
         elif "-" in t:
             m = re.fullmatch(r"([A-Za-z_]+?)(\d+)-\1?(\d+)", t, re.I)
             if not m:
                 m2 = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*?)(\d+)-([A-Za-z_][A-Za-z0-9_]*?)(\d+)", t)
                 if not m2 or m2.group(1).upper() != m2.group(3).upper():
-                    raise SasError(f"Liste de variables invalide : {t}", line)
+                    raise SasError(f"Invalid variable list: {t}", line)
                 pre, a, b = m2.group(1), m2.group(2), m2.group(4)
             else:
                 pre, a, b = m.group(1), m.group(2), m.group(3)
@@ -196,16 +196,16 @@ def expand_varlist(tokens, available, line=None, allow_new=False):
                 elif allow_new:
                     out.append(nm)
                 else:
-                    raise SasError(f"Variable {nm} inconnue (liste {t})", line)
+                    raise SasError(f"Unknown variable {nm} (list {t})", line)
         else:
             if tu in upper:
                 out.append(names[upper.index(tu)])
             elif allow_new:
                 out.append(t)
             else:
-                raise SasError(f"Variable {t} introuvable", line)
+                raise SasError(f"Variable {t} not found", line)
         i += 1
-    # dédoublonnage en gardant l'ordre
+    # deduplication keeping the order
     seen = set()
     res = []
     for n in out:
@@ -216,7 +216,7 @@ def expand_varlist(tokens, available, line=None, allow_new=False):
 
 
 def read_varlist(lx, stop_ops=(";",), stop_names=()):
-    """Lit des jetons de liste de variables depuis un lexer jusqu'à un opérateur d'arrêt."""
+    """Reads variable list tokens from a lexer up to a stop operator."""
     toks = []
     while True:
         t = lx.peek()

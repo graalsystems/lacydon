@@ -50,12 +50,12 @@ public abstract class JobRunMixin {
     @JsonProperty("instance_type")
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
     private String instanceType;
-    // Référence externe libre posée au lancement par l'appelant (≤ 256), rendue avec le run ; absente sinon (ADR 0014).
+    // Free external reference set at launch by the caller (≤ 256), returned with the run; absent otherwise (ADR 0014).
     @JsonView(Views.Public.class)
     @JsonProperty("external_ref")
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
     private String externalRef;
-    // ADR 0085 (lot E4) : la livraison au device agent, en lecture seule ; absente sinon.
+    // ADR 0085 (lot E4): the delivery to the device agent, read-only; absent otherwise.
     @JsonView(Views.Public.class)
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     @JsonProperty(value = "delivery", access = JsonProperty.Access.READ_ONLY)

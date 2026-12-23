@@ -1,4 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// Réexport fin : le composant vit dans le design system (@graalsystems/react), source unique. Les imports
-// de la console (`@/components/ui/input`) ne changent pas.
+// Thin re-export: the component lives in the design system (@graalsystems/react), single source. The console
+// imports (`@/components/ui/input`) do not change.
 export * from '@graalsystems/react/input';

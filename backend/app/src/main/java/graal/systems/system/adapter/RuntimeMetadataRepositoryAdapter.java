@@ -43,24 +43,24 @@ public interface RuntimeMetadataRepositoryAdapter {
 
     Mono<RuntimeVersion> createVersionForRuntime(Tenant tenant, String runtimeId, RuntimeVersion runtimeVersion);
 
-    /** ADR 0097 : les dépendances déclarées d'une version, écrites avec elle (une ligne par paquet). */
+    /** ADR 0097: the declared dependencies of a version, written with it (one row per package). */
     default Mono<Void> createDependencies(Tenant tenant, String runtimeVersionId, java.util.List<Dependency> dependencies) {
         return Mono.empty();
     }
 
-    /** ADR 0097 : les dépendances d'une version supprimée partent avec elle. */
+    /** ADR 0097: the dependencies of a deleted version go with it. */
     default Mono<Void> deleteDependenciesByRuntimeVersionId(Tenant tenant, String runtimeVersionId) {
         return Mono.empty();
     }
 
-    /** ADR 0097 : le Job de construction d'un runtime du locataire, posé à la première construction. */
+    /** ADR 0097: the build Job of a tenant runtime, set at the first build. */
     default Mono<Void> setJobId(Tenant tenant, String runtimeId, String jobId) {
         return Mono.empty();
     }
 
     /**
-     * ADR 0097 : l'image produite (épinglée par digest) et le run qui l'a produite, dans la version d'un
-     * runtime DE CE LOCATAIRE ; rien (0 ligne) si la version n'est pas à lui.
+     * ADR 0097: the produced image (pinned by digest) and the run that produced it, in the version of a
+     * runtime OF THIS TENANT; nothing (0 rows) if the version is not theirs.
      */
     default Mono<Long> recordVersionImage(Tenant tenant, String runtimeId, String versionId, String image, String buildId) {
         return Mono.just(0L);

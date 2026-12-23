@@ -32,12 +32,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Le Service d'un job docker CONTINU est possédé par son Deployment (le ramasse-miettes le retire avec lui) ; un
- * Service refusé retire le Deployment. 2026-11-26 (décision B de Vincent, ADR 0018) : AUCUN Ingress — ni créé, ni
- * cherché, ni supprimé : le Role {@code graal-scheduler} ne les accorde pas, et cert-manager aurait posé un Secret TLS
- * dans {@code graal-run}. Le service reste joignable dans le cluster par {@code continuous-job-<id du job>:8080}.
+ * The Service of a CONTINUOUS docker job is owned by its Deployment (the garbage collector removes it with it); a
+ * refused Service removes the Deployment. 2026-11-26 (Vincent's decision B, ADR 0018): NO Ingress — neither
+ * created, nor looked up, nor deleted: the {@code graal-scheduler} Role does not grant them, and cert-manager
+ * would have set a TLS Secret in {@code graal-run}. The service remains reachable in the cluster through
+ * {@code continuous-job-<job id>:8080}.
  *
- * <p>L'apiserver simulé n'accepte que les appels attendus : tout autre lui arrive en 404 et fait échouer l'appel.</p>
+ * <p>The simulated apiserver only accepts the expected calls: any other gets a 404 and fails the call.</p>
  */
 class ContinuousJobDeploymentTest {
 
@@ -67,7 +68,7 @@ class ContinuousJobDeploymentTest {
 
     private static Deployment owner() {
         return new DeploymentBuilder().withApiVersion("apps/v1").withKind("Deployment")
-                .withMetadata(new ObjectMetaBuilder().withName("runkey-continuous-job").withUid("uid-du-deployment").build())
+                .withMetadata(new ObjectMetaBuilder().withName("runkey-continuous-job").withUid("deployment-uid").build())
                 .build();
     }
 
@@ -80,7 +81,7 @@ class ContinuousJobDeploymentTest {
     }
 
     @Test
-    @DisplayName("le Service seul, possédé par le Deployment ; aucun appel aux Ingresses (décision B, 2026-11-26)")
+    @DisplayName("the Service only, owned by the Deployment; no call to Ingresses (decision B, 2026-11-26)")
     void onlyTheServiceIsCreatedAndOwnedByTheDeployment() throws Exception {
         this.server.expect().post().withPath(SERVICES).andReturn(201, new Service()).once();
 
@@ -94,17 +95,17 @@ class ContinuousJobDeploymentTest {
             assertThat(ref.getKind()).isEqualTo("Deployment");
             assertThat(ref.getApiVersion()).isEqualTo("apps/v1");
             assertThat(ref.getName()).isEqualTo("runkey-continuous-job");
-            assertThat(ref.getUid()).isEqualTo("uid-du-deployment");
+            assertThat(ref.getUid()).isEqualTo("deployment-uid");
         });
         assertThat(service.getMetadata().getLabels()).containsEntry("tenant_id", "energie-demo").containsEntry("run_id", "run-id");
-        // Le point d'entrée documenté (backend/CLAUDE.md, ADR 0018) : continuous-job-<id du job>, port 8080.
+        // The documented entry point (backend/CLAUDE.md, ADR 0018): continuous-job-<job id>, port 8080.
         assertThat(service.getMetadata().getName()).isEqualTo("continuous-job-job-id");
         assertThat(service.getSpec().getPorts()).singleElement().satisfies(port -> assertThat(port.getPort()).isEqualTo(8080));
         assertThat(service.getSpec().getSelector()).containsEntry("app", "runkey-continuous-job");
     }
 
     @Test
-    @DisplayName("Service refusé : le Deployment est supprimé par son nom et l'erreur remonte (aucun service à moitié déployé)")
+    @DisplayName("Service refused: the Deployment is deleted by its name and the error propagates (no half-deployed service)")
     void aRefusedServiceDeletesTheDeployment() throws Exception {
         this.server.expect().post().withPath(SERVICES).andReturn(409, "{\"kind\":\"Status\",\"code\":409,\"reason\":\"AlreadyExists\"}").once();
         this.server.expect().delete().withPath(DEPLOYMENT).andReturn(200, "{}").once();

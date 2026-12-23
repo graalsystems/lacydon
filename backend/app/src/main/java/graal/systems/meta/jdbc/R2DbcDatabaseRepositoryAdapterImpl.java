@@ -99,15 +99,15 @@ public class R2DbcDatabaseRepositoryAdapterImpl implements DatabaseRepositoryAda
 
     @Override
     public Mono<Void> deleteDatabaseById(Tenant tenant, Layer layer, String id) {
-        // Avant (dette 29, 2026-10-02) : « technical_name = :name » recevait l'ID de la base — aucune
-        // ligne supprimée, 202 rendu ; et sans layer_id, un vrai nom aurait visé toutes les couches.
+        // Before (debt 29, 2026-10-02): "technical_name = :name" received the database's ID — no
+        // row deleted, 202 returned; and without layer_id, a real name would have targeted all layers.
         return this.databaseClient
                 .sql("delete from s_meta.database where tenant_id = :tenant_id and layer_id = :layer_id and id = :id")
                 .bind("tenant_id", tenant.getId())
                 .bind("layer_id", layer.getId())
                 .bind("id", id)
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.DATABASE_NOT_FOUND.getError(id)));
     }
 
@@ -131,7 +131,7 @@ public class R2DbcDatabaseRepositoryAdapterImpl implements DatabaseRepositoryAda
                 .bind("layer_id", layer.getId())
                 .bind("id", database.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(database, () -> StandardErrorCodes.DATABASE_NOT_FOUND.getError(database.getId())))
                 ;
     }

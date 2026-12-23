@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { WarehousesPage } from '@/features/data/warehouses/warehouses-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Entrée « Entrepôt SQL » de la navigation : la liste des entrepôts (porting README #73). */
+/** "SQL warehouse" navigation entry: the list of warehouses (porting README #73). */
 export const Route = createFileRoute('/$tenant/sql/')({ component: WarehousesRoute });
 
 function WarehousesRoute() {

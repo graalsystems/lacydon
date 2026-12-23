@@ -24,14 +24,14 @@ function directory(handler: (url: string) => Response | Promise<Response>) {
 }
 
 describe('TenantDirectory', () => {
-  it('cherche le realm par attribute=realm et rend un tenant sans secret', async () => {
+  it('looks up the realm by attribute=realm and returns a tenant without a secret', async () => {
     const { dir, calls } = directory(() => reply(200, { id: 'graal-admin', realm: 'admin' }));
     const tenant = await dir.find('graal-admin');
     expect(tenant).toEqual({ tenant: 'graal-admin', realm: 'admin', clientId: 'graal-ui' });
     expect(calls).toEqual(['http://api.test/api/v1/tenants/graal-admin?attribute=realm']);
   });
 
-  it('le cache positif dure 5 minutes, puis la recherche est refaite', async () => {
+  it('the positive cache lasts 5 minutes, then the lookup is done again', async () => {
     const { dir, calls, advance } = directory(() => reply(200, { id: 't1', realm: 'r1' }));
     await dir.find('t1');
     advance(POSITIVE_TTL_MS - 1);
@@ -42,7 +42,7 @@ describe('TenantDirectory', () => {
     expect(calls).toHaveLength(2);
   });
 
-  it('le cache négatif est court', async () => {
+  it('the negative cache is short', async () => {
     const { dir, calls, advance } = directory(() => reply(404));
     expect(await dir.find('t1')).toBeUndefined();
     expect(await dir.find('t1')).toBeUndefined();
@@ -52,7 +52,7 @@ describe('TenantDirectory', () => {
     expect(calls).toHaveLength(2);
   });
 
-  it('un nom invalide ne part jamais vers l’API', async () => {
+  it('an invalid name never goes to the API', async () => {
     const { dir, calls } = directory(() => reply(200, { id: 'x', realm: 'r' }));
     for (const name of ['', 'A', '-a', 'a/b', 'a?b', '../x', 'a b', 'x'.repeat(64)]) {
       expect(await dir.find(name)).toBeUndefined();
@@ -60,12 +60,12 @@ describe('TenantDirectory', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('une panne ou une réponse inattendue est TenantDirectoryUnavailable, jamais mise en cache', async () => {
+  it('an outage or an unexpected response is TenantDirectoryUnavailable, never cached', async () => {
     let mode: 'down' | 'html' | 'other' | 'ok' = 'down';
     const { dir, calls } = directory(() => {
       if (mode === 'down') return reply(502);
       if (mode === 'html') return new Response('<html>', { status: 200 });
-      if (mode === 'other') return reply(200, { id: 'autre', realm: 'r' });
+      if (mode === 'other') return reply(200, { id: 'other', realm: 'r' });
       return reply(200, { id: 't1', realm: 'r1' });
     });
     for (const m of ['down', 'html', 'other'] as const) {
@@ -77,14 +77,14 @@ describe('TenantDirectory', () => {
     expect(calls).toHaveLength(4);
   });
 
-  it('une API injoignable (fetch qui échoue) est TenantDirectoryUnavailable', async () => {
+  it('an unreachable API (failing fetch) is TenantDirectoryUnavailable', async () => {
     const dir = new TenantDirectory('http://api.test', 'graal-ui', {
       fetch: (() => Promise.reject(new Error('ECONNREFUSED 10.0.0.1'))) as unknown as typeof fetch,
     });
-    await expect(dir.find('t1')).rejects.toThrow('graal-api injoignable');
+    await expect(dir.find('t1')).rejects.toThrow('graal-api unreachable');
   });
 
-  it('findByRealm retrouve le tenant d’un realm <tenant>-<uuid>, et refuse un realm qui n’est pas le sien', async () => {
+  it('findByRealm finds the tenant of a realm <tenant>-<uuid>, and refuses a realm that is not its own', async () => {
     const uuid = '11111111-2222-3333-4444-555555555555';
     const { dir } = directory((url) =>
       url.includes('/tenants/acme?') ? reply(200, { id: 'acme', realm: `acme-${uuid}` }) : reply(404),

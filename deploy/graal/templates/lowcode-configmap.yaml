@@ -8,14 +8,14 @@ metadata:
   labels:
     {{- include "graal.labels" (dict "ctx" . "component" "lowcode") | nindent 4 }}
 data:
-  # Le moteur low-code transforme un DAG en code (Pandas / PySpark / …). Il ne
-  # parle ni à la base, ni à Keycloak, ni au stockage objet : il reçoit un DAG et
-  # rend du texte. D'où une configuration quasi vide — et c'est ce qui permet de
-  # le laisser sans aucun secret.
+  # The low-code engine turns a DAG into code (Pandas / PySpark / …). It
+  # talks neither to the database, nor to Keycloak, nor to object storage: it receives a DAG and
+  # returns text. Hence an almost empty configuration — and that is what allows
+  # leaving it without any secret.
   PORT: {{ .Values.lowcode.port | quote }}
   {{- with .Values.lowcode.logging }}
   {{- if .format }}
-  # `json` : une ligne JSON par événement, trace_id compris (lowcode/src/etl/log.py).
+  # `json`: one JSON line per event, trace_id included (lowcode/src/etl/log.py).
   LOG_FORMAT: {{ .format | quote }}
   {{- end }}
   {{- end }}

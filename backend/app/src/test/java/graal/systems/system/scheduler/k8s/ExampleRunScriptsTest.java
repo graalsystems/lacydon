@@ -32,20 +32,20 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Banc des exemples publics ({@code graalsystems/examples}) : le {@code job.json} de chaque exemple,
- * désérialisé par le MÊME Jackson que l'API ({@link CoreJacksonConfigurer}), puis rendu par le MÊME
- * gabarit {@code <type>.run.sh.yaml.ftl} que l'ordonnanceur, avec le modèle de {@link TemplateModels}
- * (celui des golden). Le {@code run.sh} obtenu est écrit à côté, pour être exécuté dans l'image de
- * runtime en conditions de pod ({@code docker run --read-only --user 10001 --cap-drop ALL}).
+ * Test bench for the public examples ({@code graalsystems/examples}): each example's {@code job.json},
+ * deserialized by the SAME Jackson as the API ({@link CoreJacksonConfigurer}), then rendered by the SAME
+ * {@code <type>.run.sh.yaml.ftl} template as the scheduler, with the model of {@link TemplateModels}
+ * (that of the golden files). The resulting {@code run.sh} is written next to it, to be executed in the runtime
+ * image under pod conditions ({@code docker run --read-only --user 10001 --cap-drop ALL}).
  *
- * <p>Sauté sans {@code -Dexamples.dir=<clone de graalsystems/examples>} ; sortie dans
- * {@code -Dexamples.out} (défaut {@code target/example-run-scripts}). Ce test ne prouve pas que
- * l'exemple tourne : il prouve que son {@code job.json} est accepté tel quel par le modèle de l'API et
- * donne le script que le banc exécute.</p>
+ * <p>Skipped without {@code -Dexamples.dir=<clone of graalsystems/examples>}; output in
+ * {@code -Dexamples.out} (default {@code target/example-run-scripts}). This test does not prove that
+ * the example runs: it proves that its {@code job.json} is accepted as is by the API model and
+ * yields the script the test bench executes.</p>
  */
 class ExampleRunScriptsTest {
 
-    /** Le gabarit {@code run.sh} de chaque type, tel que {@link GoldenTemplatesTest} le fige. */
+    /** The {@code run.sh} template of each type, as {@link GoldenTemplatesTest} pins it. */
     static final Map<String, String> RUN_TEMPLATE = Map.ofEntries(
             Map.entry("bash", "bash.run.sh.yaml.ftl"),
             Map.entry("python", "python.run.sh.yaml.ftl"),
@@ -82,7 +82,7 @@ class ExampleRunScriptsTest {
     @Test
     void rendersTheRunScriptOfEveryExample() throws IOException {
         String dir = System.getProperty("examples.dir");
-        Assumptions.assumeTrue(dir != null && !dir.isBlank(), "-Dexamples.dir absent : banc des exemples sauté");
+        Assumptions.assumeTrue(dir != null && !dir.isBlank(), "-Dexamples.dir absent: examples test bench skipped");
         Path out = Path.of(System.getProperty("examples.out", "target/example-run-scripts"));
         List<Path> jobs;
         try (Stream<Path> walk = Files.walk(Path.of(dir), 3)) {
@@ -93,15 +93,15 @@ class ExampleRunScriptsTest {
         }
         List<String> rendered = new ArrayList<>();
         for (Path file : jobs) {
-            // Les <PLACEHOLDERS> que deploy.sh remplit : une image autorisée pour <IMAGE>, un jeton pour le reste.
+            // The <PLACEHOLDERS> that deploy.sh fills in: an allowed image for <IMAGE>, a token for the rest.
             String text = Files.readString(file, StandardCharsets.UTF_8)
                     .replace("<IMAGE>", "registry.example.com/graal-examples/image:1")
-                    .replaceAll("<([A-Z][A-Z0-9_]*)>", "banc-$1");
+                    .replaceAll("<([A-Z][A-Z0-9_]*)>", "bench-$1");
             JsonNode json = this.mapper.readTree(text);
             String type = json.path("options").path("type").asString();
             String template = RUN_TEMPLATE.get(type);
             if ("lowcode".equals(type)) {
-                // Le gabarit du mode, comme preLowCode : pyspark → spark.run.sh, pandas → python.run.sh (golden lowcode-*).
+                // The mode's template, as preLowCode does: pyspark → spark.run.sh, pandas → python.run.sh (golden lowcode-*).
                 String mode = json.path("options").path("mode").asString();
                 template = "pyspark".equals(mode) ? "spark.run.sh.yaml.ftl" : "pandas".equals(mode) ? "python.run.sh.yaml.ftl" : null;
             }
@@ -110,12 +110,12 @@ class ExampleRunScriptsTest {
             }
             Options options = this.mapper.treeToValue(json.get("options"), Options.class);
             if (options.getDockerImage() == null) {
-                // Le modèle des golden ne connaît que les images par défaut (python, spark, bash) : l'image
-                // n'entre pas dans run.sh, le banc l'exécute dans SON image de runtime.
-                options.setDockerImage("registry.example.com/graal-runtime/" + type + ":banc");
+                // The golden model knows only the default images (python, spark, bash): the image
+                // does not go into run.sh, the test bench runs it in ITS runtime image.
+                options.setDockerImage("registry.example.com/graal-runtime/" + type + ":bench");
             }
             if (!TemplateModels.instanceTypes().containsKey(options.getInstanceType())) {
-                // Le catalogue du modèle des golden : 2 vCPU, 8 Gio, le gabaritage des tailles de l'exemple.
+                // The golden model's catalog: 2 vCPU, 8 GiB, the templating of the example's sizes.
                 options.setInstanceType(TemplateModels.INSTANCE_TYPE);
             }
             Job job = TemplateModels.job(options);
@@ -124,8 +124,8 @@ class ExampleRunScriptsTest {
             json.path("parameters").forEach(p -> parameters.add(p.asString()));
             job.setParameters(parameters);
             Map<String, Object> root = TemplateModels.prepared(job);
-            // Un run lancé sans paramètres, et sans la bibliothèque fictive `lib/extra.jar` des golden : le
-            // fichier principal garde le nom du modèle (`app/main.jar`, `src/main.py`…), que le banc pose.
+            // A run launched without parameters, and without the golden files' fictitious library `lib/extra.jar`: the
+            // main file keeps the model's name (`app/main.jar`, `src/main.py`…), which the test bench puts in place.
             ((graal.systems.system.JobRun) root.get("run")).setParameters(List.of());
             if (root.get("libraries") instanceof List<?> libraries && !libraries.isEmpty() && root.containsKey("main_file")) {
                 root.put("libraries", List.of());
@@ -139,7 +139,7 @@ class ExampleRunScriptsTest {
             Files.writeString(target.resolve("type"), type, StandardCharsets.UTF_8);
             rendered.add(name + " (" + type + ")");
         }
-        System.out.println("[exemples] rendus : " + rendered);
+        System.out.println("[examples] rendered: " + rendered);
         assertThat(rendered).isNotEmpty();
     }
 }

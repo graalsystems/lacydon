@@ -19,9 +19,9 @@ import { ioRowsOf, workflowIo } from './step-io';
 import { stepEdges, type EditorStep } from './workflow-graph';
 
 /**
- * Mise en page des ÉTAPES seules (refonte du 2026-11-08) sur le workflow `c360-rafraichissement` de la prod :
- * cartes à pastilles (une rangée de sources, une de destinations), pied de statut, positions enregistrées qui
- * se chevauchent.
+ * Layout of the STEPS alone (redesign of 2026-11-08) on the production `c360-refresh` workflow:
+ * cards with chips (one row of sources, one of destinations), status footer, saved positions that
+ * overlap.
  */
 const IO = workflowIo(C360_STEPS, C360_JOBS, C360_CONNECTIONS);
 const sizeOf = (id: string): Size => estimatedStepSize(true, ioRowsOf(IO.byStep.get(id)));
@@ -38,7 +38,10 @@ function collisions(boxes: ReadonlyMap<string, Box>): string[] {
   return found;
 }
 
-/** Les liens dont un trait (horizontal à la source, vertical, horizontal à la cible) passe sous une autre carte. */
+/**
+ * The links of which one segment (horizontal at the source, vertical, horizontal at the target) passes under
+ * another card.
+ */
 function edgesUnderCards(steps: readonly EditorStep[], layout: GraphLayout, size = sizeOf): string[] {
   const boxes = boxesOf(layout.positions, size);
   const edges = stepEdges(steps);
@@ -59,7 +62,7 @@ function edgesUnderCards(steps: readonly EditorStep[], layout: GraphLayout, size
       const spanX = (a: number, b: number) => Math.max(a, b) > box.x && Math.min(a, b) < box.x + box.width;
       const spanY = (a: number, b: number) => Math.max(a, b) > box.y && Math.min(a, b) < box.y + box.height;
       if ((inY(sy) && spanX(sx, X)) || (inX(X) && spanY(sy, ty)) || (inY(ty) && spanX(X, tx)))
-        found.push(`${edge.id} sous ${id}`);
+        found.push(`${edge.id} sub ${id}`);
     }
   }
   return found;
@@ -68,8 +71,8 @@ function edgesUnderCards(steps: readonly EditorStep[], layout: GraphLayout, size
 const xOf = (layout: GraphLayout, name: string) =>
   layout.positions.get(C360_STEPS.find((step) => step.task.name === name)!.id)!.x;
 
-describe('mise en page en couches des étapes d’un workflow (c360-rafraichissement)', () => {
-  it('les positions enregistrées en prod se chevauchent une fois les pastilles posées : l’éditeur les refait', () => {
+describe('layered layout of the steps of a workflow (c360-refresh)', () => {
+  it('positions saved in prod overlap once the pills are set: the editor redoes them', () => {
     expect(needsAutoLayout(C360_STEPS, sizeOf)).toBe(true);
     const layout = layeredLayout(C360_STEPS, sizeOf);
     const placed = C360_STEPS.map((step) => ({
@@ -77,28 +80,28 @@ describe('mise en page en couches des étapes d’un workflow (c360-rafraichisse
       task: { ...step.task, position: layout.positions.get(step.id)! },
     }));
     expect(needsAutoLayout(placed, sizeOf)).toBe(false);
-    // Une étape sans position : à refaire aussi.
+    // A step without a position: to be redone too.
     expect(needsAutoLayout([...placed, { id: 'x', task: { name: 'x', type: 'job' } }], sizeOf)).toBe(true);
   });
 
   for (const maxRows of [Infinity, 6, 4, 3])
-    it(`aucune carte sur une autre, aucun lien sous une carte (colonnes de ${maxRows} au plus)`, () => {
+    it(`no card on another, no link under a card (columns of at most ${maxRows})`, () => {
       const layout = layeredLayout(C360_STEPS, sizeOf, { maxRows });
       expect(layout.positions.size).toBe(C360_STEPS.length);
       expect(collisions(boxesOf(layout.positions, sizeOf))).toEqual([]);
       expect(edgesUnderCards(C360_STEPS, layout)).toEqual([]);
-      // Le flux va de gauche à droite : extractions, condition, transformation, politiques.
-      expect(xOf(layout, 'extract-contrats')).toBeLessThan(xOf(layout, 'sources-critiques'));
-      expect(xOf(layout, 'sources-critiques')).toBeLessThan(xOf(layout, 'transform'));
+      // The flow goes from left to right: extractions, condition, transformation, policies.
+      expect(xOf(layout, 'extract-contracts')).toBeLessThan(xOf(layout, 'critical-sources'));
+      expect(xOf(layout, 'critical-sources')).toBeLessThan(xOf(layout, 'transform'));
       expect(xOf(layout, 'transform')).toBeLessThan(xOf(layout, 'policies'));
     });
 
-  it('aucun croisement sur le workflow c360, ni avant ni après', () => {
+  it('no crossing on the c360 workflow, neither before nor after', () => {
     const { crossings } = layeredLayout(C360_STEPS, sizeOf);
     expect(crossings).toBe(0);
   });
 
-  it('une colonne repliée l’est en quinconce : la condition reste au milieu de ses parents', () => {
+  it('a folded column is staggered: the condition stays in the middle of its parents', () => {
     const layout = layeredLayout(C360_STEPS, sizeOf, { maxRows: 4 });
     const extracts = C360_STEPS.slice(0, 8).map((step) => layout.positions.get(step.id)!);
     expect(new Set(extracts.map((position) => position.x)).size).toBe(2);
@@ -110,19 +113,19 @@ describe('mise en page en couches des étapes d’un workflow (c360-rafraichisse
     expect(Math.abs(condition - mean)).toBeLessThan(1);
   });
 
-  it('le résumé choisit la forme qui tient au plus grand zoom', () => {
+  it('the summary chooses the shape that holds at the largest zoom', () => {
     const wide = fittedLayout(C360_STEPS, sizeOf, { width: 1200, height: 760 });
     const straight = layeredLayout(C360_STEPS, sizeOf);
     expect(wide.zoom).toBeGreaterThanOrEqual(zoomToFit(straight, { width: 1200, height: 760 }));
     expect(collisions(boxesOf(wide.positions, sizeOf))).toEqual([]);
     expect(edgesUnderCards(C360_STEPS, wide)).toEqual([]);
-    // Un nom de 14 px reste lisible (≥ 9 px à l'écran) au zoom d'ajustement d'un cadre de 1 200 × 760.
+    // A 14 px name stays readable (≥ 9 px on screen) at the fit zoom of a 1,200 × 760 frame.
     expect(14 * wide.zoom).toBeGreaterThanOrEqual(9);
   });
 });
 
-describe('réduction des croisements', () => {
-  it('des colonnes rangées à l’envers par l’utilisateur sont remises dans l’ordre (3 croisements → 0)', () => {
+describe('crossing reduction', () => {
+  it('columns arranged backwards by the user are put back in order (3 crossings → 0)', () => {
     const tasks: ContractTask[] = [
       { name: 'a', type: 'job', position: { x: 0, y: 0 } },
       { name: 'b', type: 'job', position: { x: 0, y: 100 } },
@@ -139,16 +142,16 @@ describe('réduction des croisements', () => {
     expect(layout.crossings).toBeLessThan(layout.initialCrossings);
   });
 
-  it('un lien qui saute une colonne passe par un nœud fictif et ne croise pas pour rien', () => {
-    // La forme de `conso-complet` : un capteur qui n'attend rien, rejoint par la DERNIÈRE étape.
+  it('a link that skips a column goes through a dummy node and does not cross for nothing', () => {
+    // The shape of `conso-complete`: a sensor that waits for nothing, joined by the LAST step.
     const tasks: ContractTask[] = [
-      { name: 'lister', type: 'http' },
-      { name: 'attendre', type: 'wait' },
-      { name: 'extraire', type: 'job', depends: ['lister'] },
-      { name: 'resume', type: 'agent', depends: ['extraire'] },
-      { name: 'controle', type: 'catalog', depends: ['extraire'] },
+      { name: 'list', type: 'http' },
+      { name: 'wait', type: 'wait' },
+      { name: 'extract', type: 'job', depends: ['list'] },
+      { name: 'resume', type: 'agent', depends: ['extract'] },
+      { name: 'controle', type: 'catalog', depends: ['extract'] },
       { name: 'validation', type: 'approval', depends: ['resume', 'controle'] },
-      { name: 'publier', type: 'job', depends: ['validation', 'attendre'] },
+      { name: 'publish', type: 'job', depends: ['validation', 'wait'] },
     ];
     const steps = tasks.map((task, index) => ({ id: `s-${index + 1}`, task }));
     const size = (id: string) => ({ width: 232, height: id === 's-3' ? 120 : 64 });
@@ -158,7 +161,7 @@ describe('réduction des croisements', () => {
     expect(edgesUnderCards(steps, layout, size)).toEqual([]);
   });
 
-  it('un cycle, des étapes sans dépendance, un graphe vide : toujours placés, aucun recouvrement', () => {
+  it('a cycle, steps without dependency, an empty graph: always placed, no overlap', () => {
     const steps: EditorStep[] = [
       { id: 's-1', task: { name: 'a', type: 'job' } },
       { id: 's-2', task: { name: 'b', type: 'job', depends: ['a'] } },

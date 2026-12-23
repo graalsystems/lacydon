@@ -62,15 +62,15 @@ class RelationalOperator(BaseModel):
 
     Notes
     -----
-    Les valeurs sont rendues BRUTES : c'est au visiteur de les émettre par
-    `etl.dag.codegen` (`py_value`, `java_value`). L'ancien `concat()` les
-    entourait lui-même d'apostrophes sans échappement
-    (`yield v if v.isdecimal() else f"'{v}'"`) : c'était la source de
-    l'injection mesurée par la revue du 2026-09-27 (C2 b).
+    The values are returned RAW: it is up to the visitor to emit them through
+    `etl.dag.codegen` (`py_value`, `java_value`). The former `concat()` wrapped
+    them in apostrophes itself, without escaping
+    (`yield v if v.isdecimal() else f"'{v}'"`): that was the source of the
+    injection measured by the 2026-09-27 review (C2 b).
 
-    `coerce_numbers_to_str` rétablit ce que pydantic 1 faisait sans le dire :
-    un `"right": 10` JSON devient `"10"`. Sans lui, le DAG de référence
-    `tests/e2e/resources/dags/filter.json` est refusé depuis le passage à
+    `coerce_numbers_to_str` restores what pydantic 1 did without saying so:
+    a JSON `"right": 10` becomes `"10"`. Without it, the reference DAG
+    `tests/e2e/resources/dags/filter.json` is rejected since the move to
     pydantic 2.
     """
 
@@ -278,8 +278,8 @@ AndFilter_ = ForwardRef("AndFilter")
 OrFilter_ = ForwardRef("OrFilter")
 NotFilter_ = ForwardRef("NotFilter")
 
-# Plus de `str` nu dans l'union : une condition « chaîne » n'était émise par
-# aucun visiteur (AttributeError, donc 400) — c'est désormais un 422 explicite.
+# No more bare `str` in the union: a "string" condition was emitted by no
+# visitor (AttributeError, hence 400); it is now an explicit 422.
 union_filter = Annotated[
     Union[
         GreaterOrEqualThanFilter,

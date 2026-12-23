@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""job_conso_temp — le pipeline de la démo, exécutable HORS de graal (preuve n° 1 du positionnement §5.2).
+"""job_conso_temp — the demo pipeline, executable OUTSIDE graal (proof no. 1 of positioning §5.2).
 
-Lit `raw/eco2mix/` et `raw/temperature/` (Parquet, moyennes quotidiennes par région, déposés par dev/seed),
-joint sur (code_insee_region, date), garde les jours complets, agrège par mois et par région, et écrit
+Reads `raw/eco2mix/` and `raw/temperature/` (Parquet, daily averages per region, uploaded by dev/seed),
+joins on (code_insee_region, date), keeps the complete days, aggregates by month and by region, and writes
 `curated/conso_temperature/year=YYYY/data.parquet`.
 
-Aucune dépendance graal : pyarrow seulement (lecture/écriture S3 par pyarrow.fs). Les paramètres non
-secrets viennent de l'environnement, comme dans un pod :
+No graal dependency: pyarrow only (S3 read/write through pyarrow.fs). The non-secret parameters
+come from the environment, as in a pod:
 
-  GRAAL_BUCKET            bucket (défaut : energie-demo)
-  GRAAL_S3_ENDPOINT       ex. http://localhost:8333 (SeaweedFS de dev/compose.yaml)
+  GRAAL_BUCKET            bucket (default: energie-demo)
+  GRAAL_S3_ENDPOINT       e.g. http://localhost:8333 (SeaweedFS of dev/compose.yaml)
 
-Les identifiants S3 (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`) viennent du COFFRE de la
-plateforme (dette 28, backend/CLAUDE.md), jamais de l'environnement du pod : l'init-container
-`pull-secrets-and-files` rappelle l'API avec l'IDENTITÉ du job et dépose un fichier `.properties`
-(une ligne `NOM=valeur` par secret déclaré sur `job.secrets`) à
-`/workspace/secrets/unseal.properties`, monté sur le même volume que ce script. C'est ce fichier
-qu'on lit en premier ; l'environnement reste un REPLI pour lancer ce script à la main, hors pod :
+The S3 credentials (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`) come from the platform VAULT
+(debt 28, backend/CLAUDE.md), never from the pod environment: the
+`pull-secrets-and-files` init container calls the API back with the job's IDENTITY and drops a `.properties` file
+(one `NAME=value` line per secret declared on `job.secrets`) at
+`/workspace/secrets/unseal.properties`, mounted on the same volume as this script. That file
+is read first; the environment remains a FALLBACK to run this script by hand, outside a pod:
 
   AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… GRAAL_S3_ENDPOINT=http://localhost:8333 python3 job_conso_temp.py
 """
@@ -36,85 +36,85 @@ from pyarrow import fs
 
 BUCKET = os.environ.get("GRAAL_BUCKET", "energie-demo")
 ENDPOINT = os.environ.get("GRAAL_S3_ENDPOINT", "http://localhost:8333")
-SORTIE = "curated/conso_temperature"
+OUTPUT = "curated/conso_temperature"
 
-# Déposé par l'init-container `pull-secrets-and-files` (jamais par ce script) : voir le docstring.
-FICHIER_SECRETS = os.environ.get("GRAAL_SECRETS_FILE", "/workspace/secrets/unseal.properties")
+# Dropped by the `pull-secrets-and-files` init container (never by this script): see the docstring.
+SECRETS_FILE = os.environ.get("GRAAL_SECRETS_FILE", "/workspace/secrets/unseal.properties")
 
 
-def _secrets_du_coffre(chemin: str) -> dict[str, str]:
-    """Lit un `.properties` `NOM=valeur` (une ligne par secret). Absent (script lancé hors pod, ou
-    job sans secret déclaré) : dict vide — ce n'est pas une erreur, seulement un repli qui échoue
-    plus loin si l'environnement ne complète pas."""
-    valeurs: dict[str, str] = {}
+def _vault_secrets(file_or_url_path: str) -> dict[str, str]:
+    """Reads a `NAME=value` `.properties` file (one line per secret). Absent (script run outside a pod, or
+    job without a declared secret): empty dict — it is not an error, only a fallback that fails
+    further on if the environment does not fill in."""
+    values: dict[str, str] = {}
     try:
-        with open(chemin, encoding="utf-8") as f:
-            for ligne in f:
-                ligne = ligne.strip()
-                if not ligne or ligne.startswith("#") or "=" not in ligne:
+        with open(file_or_url_path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
                     continue
-                cle, _, valeur = ligne.partition("=")
-                valeurs[cle.strip()] = valeur.strip()
+                key_name, _, value = line.partition("=")
+                values[key_name.strip()] = value.strip()
     except FileNotFoundError:
         pass
-    return valeurs
+    return values
 
 
-SECRETS_COFFRE = _secrets_du_coffre(FICHIER_SECRETS)
+VAULT_SECRETS = _vault_secrets(SECRETS_FILE)
 
 
-def _identifiant(cle: str) -> str | None:
-    """Le coffre de la plateforme d'abord (dette 28 fermée), l'environnement en repli (script
-    lancé à la main, hors pod — voir le docstring du module)."""
-    return SECRETS_COFFRE.get(cle) or os.environ.get(cle)
+def _identifier(key_name: str) -> str | None:
+    """The platform vault first (debt 28 closed), the environment as a fallback (script
+    run by hand, outside a pod — see the module docstring)."""
+    return VAULT_SECRETS.get(key_name) or os.environ.get(key_name)
 
 
-def systeme_fichiers() -> fs.S3FileSystem:
-    scheme, _, hote = ENDPOINT.partition("://")
+def file_system() -> fs.S3FileSystem:
+    scheme, _, host_name = ENDPOINT.partition("://")
     return fs.S3FileSystem(
-        access_key=_identifiant("AWS_ACCESS_KEY_ID"),
-        secret_key=_identifiant("AWS_SECRET_ACCESS_KEY"),
-        endpoint_override=hote,
+        access_key=_identifier("AWS_ACCESS_KEY_ID"),
+        secret_key=_identifier("AWS_SECRET_ACCESS_KEY"),
+        endpoint_override=host_name,
         scheme=scheme or "http",
         region="us-east-1",
         allow_bucket_creation=False,
     )
 
 
-def lire(s3: fs.S3FileSystem, prefixe: str) -> pa.Table:
-    # Partition Hive `year=YYYY` : la colonne `year` est ajoutée par le dataset, on ne la garde pas.
+def read_data(s3: fs.S3FileSystem, prefix_value: str) -> pa.Table:
+    # Hive partition `year=YYYY`: the `year` column is added by the dataset, we do not keep it.
     table = ds.dataset(
-        f"{BUCKET}/{prefixe}", filesystem=s3, format="parquet", partitioning="hive"
+        f"{BUCKET}/{prefix_value}", filesystem=s3, format="parquet", partitioning="hive"
     ).to_table()
     return table.drop_columns([c for c in ("year",) if c in table.column_names])
 
 
 def main() -> int:
     t0 = time.monotonic()
-    s3 = systeme_fichiers()
-    eco2mix = lire(s3, "raw/eco2mix")
-    temperature = lire(s3, "raw/temperature")
+    s3 = file_system()
+    eco2mix = read_data(s3, "raw/eco2mix")
+    temperature = read_data(s3, "raw/temperature")
     print(
-        f"lu : eco2mix {eco2mix.num_rows} lignes, temperature {temperature.num_rows} lignes",
+        f"read: eco2mix {eco2mix.num_rows} rows, temperature {temperature.num_rows} rows",
         flush=True,
     )
 
-    # Jointure sur la clé (région, jour) — `date` est le jour LOCAL, pas dérivé de date_heure UTC.
-    jointe = eco2mix.join(
+    # Join on the key (region, day) — `date` is the LOCAL day, not derived from date_heure UTC.
+    joined = eco2mix.join(
         temperature.select(["code_insee_region", "date", "tmin", "tmax", "tmoy"]),
         keys=["code_insee_region", "date"],
         join_type="inner",
     )
-    # Jours complets seulement (48 pas de 30 min ; 46 le jour du passage à l'heure d'été) et température connue.
-    complete = jointe.filter(
-        pc.and_(pc.greater_equal(jointe["nb_mesures"], 46), pc.is_valid(jointe["tmoy"]))
+    # Complete days only (48 steps of 30 min; 46 on the day of the switch to summer time) and known temperature.
+    complete = joined.filter(
+        pc.and_(pc.greater_equal(joined["nb_mesures"], 46), pc.is_valid(joined["tmoy"]))
     )
-    print(f"jointure : {jointe.num_rows} lignes, jours complets : {complete.num_rows}", flush=True)
+    print(f"join: {joined.num_rows} rows, full days: {complete.num_rows}", flush=True)
 
-    annee = pc.year(complete["date"])
-    mois = pc.month(complete["date"])
-    complete = complete.append_column("annee", annee).append_column("mois", mois)
-    mensuel = complete.group_by(["code_insee_region", "libelle_region", "annee", "mois"]).aggregate(
+    year_value = pc.year(complete["date"])
+    month_value = pc.month(complete["date"])
+    complete = complete.append_column("annee", year_value).append_column("mois", month_value)
+    monthly = complete.group_by(["code_insee_region", "libelle_region", "annee", "mois"]).aggregate(
         [
             ("consommation", "mean"),
             ("tmoy", "mean"),
@@ -123,7 +123,7 @@ def main() -> int:
             ("date", "count"),
         ]
     )
-    mensuel = mensuel.rename_columns(
+    monthly = monthly.rename_columns(
         {
             "consommation_mean": "consommation_moyenne_mw",
             "tmoy_mean": "temperature_moyenne_c",
@@ -133,15 +133,15 @@ def main() -> int:
         }
     ).sort_by([("code_insee_region", "ascending"), ("annee", "ascending"), ("mois", "ascending")])
 
-    ecrits = 0
-    for an in sorted(set(mensuel["annee"].to_pylist())):
-        part = mensuel.filter(pc.equal(mensuel["annee"], an))
-        chemin = f"{BUCKET}/{SORTIE}/year={an}/data.parquet"
-        with s3.open_output_stream(chemin) as flux:
+    written = 0
+    for an in sorted(set(monthly["annee"].to_pylist())):
+        part = monthly.filter(pc.equal(monthly["annee"], an))
+        file_or_url_path = f"{BUCKET}/{OUTPUT}/year={an}/data.parquet"
+        with s3.open_output_stream(file_or_url_path) as flux:
             pq.write_table(part, flux, compression="zstd")
-        ecrits += part.num_rows
+        written += part.num_rows
     print(
-        f"écrit : {ecrits} lignes (région × mois) sous s3://{BUCKET}/{SORTIE}/ en {time.monotonic() - t0:.1f}s"
+        f"written: {written} rows (region × month) under s3://{BUCKET}/{OUTPUT}/ in {time.monotonic() - t0:.1f}s"
     )
     return 0
 

@@ -15,10 +15,10 @@
                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
         logicalFilePath="db/changelog/db.changelog-ai-master.xml">
 
-    <!-- 2026-10-10 (ADR 0080) : le schéma s_ai du contexte ai — passerelle LLM, RAG, assistants,
-         gouvernance des agents. Aucune donnée de seed : les droits /llm/* et /rag/* sont dans le
-         catalogue d'iam (iam-updates-1.7-ia). Tout en timestamptz (ADR 0031). -->
-    <!-- Le contexte de seed de graal, déclaré comme dans les autres maîtres (SeedGraalContextTest). -->
+    <!-- 2026-10-10 (ADR 0080): the s_ai schema of the ai context — LLM gateway, RAG, assistants,
+         agent governance. No seed data: the /llm/* and /rag/* permissions are in the
+         iam catalog (iam-updates-1.7-ia). All in timestamptz (ADR 0031). -->
+    <!-- graal's seed context, declared as in the other masters (SeedGraalContextTest). -->
     <property name="context" value="graal" context="graal"/>
 
     <include file="db.changelog-ai-init.xml" relativeToChangelogFile="true"/>

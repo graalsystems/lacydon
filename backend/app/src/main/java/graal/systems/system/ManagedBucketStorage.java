@@ -17,15 +17,16 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Le stockage objet d'une infrastructure qui porte des buckets GÉRÉS : lu dans les métadonnées de
- * l'infrastructure (clés {@code custom-blob-storage-*}).
+ * The object storage of an infrastructure that carries MANAGED buckets: read in the infrastructure
+ * metadata (keys {@code custom-blob-storage-*}).
  *
- * <p>Prod, 2026-10-30 (trace db22a7d40c623f6717e1876056d40770) : {@code POST /buckets} d'un bucket géré sur une
- * infrastructure SANS métadonnées sortait en 500 ({@code getMetadata().any()} sur {@code null}) — et APRÈS
- * l'écriture de la ligne du bucket et de ses deux secrets de clés. Désormais {@link #require} est lu AVANT toute
- * écriture et rend 400 {@code INFRASTRUCTURE_CONFIGURATION_ERROR} qui nomme l'infrastructure et chaque clé absente
- * (des noms, jamais une valeur). {@link #endpointOf} et {@link #regionOf} sont la lecture tolérante de l'affichage
- * d'un bucket : une infrastructure incomplète ne fait pas tomber la liste des buckets.</p>
+ * <p>Prod, 2026-10-30 (trace db22a7d40c623f6717e1876056d40770): {@code POST /buckets} of a managed bucket on an
+ * infrastructure WITHOUT metadata came out as 500 ({@code getMetadata().any()} on {@code null}) — and AFTER
+ * writing the bucket row and its two key secrets. Now {@link #require} is read BEFORE any
+ * write and returns 400 {@code INFRASTRUCTURE_CONFIGURATION_ERROR} that names the infrastructure and each
+ * missing key
+ * (names, never a value). {@link #endpointOf} and {@link #regionOf} are the tolerant read for displaying
+ * a bucket: an incomplete infrastructure does not bring down the bucket list.</p>
  */
 public record ManagedBucketStorage(String endpoint, String accessId, String accessSecret) {
 
@@ -34,13 +35,13 @@ public record ManagedBucketStorage(String endpoint, String accessId, String acce
     public static final String ACCESS_SECRET = "custom-blob-storage-access-secret";
     public static final String REGION = "custom-blob-storage-region";
     public static final String PATH_STYLE_ACCESS = "custom-blob-storage-path-style-access";
-    /** Le discriminant du stockage (2026-10-30) : {@link #TYPE_MINIO} par défaut, {@link #TYPE_CEPH} pour un RGW. */
+    /** The storage discriminator (2026-10-30): {@link #TYPE_MINIO} by default, {@link #TYPE_CEPH} for an RGW. */
     public static final String TYPE = "custom-blob-storage-type";
     public static final String TYPE_MINIO = "minio";
     public static final String TYPE_CEPH = "ceph";
     static final List<String> TYPES = List.of(TYPE_MINIO, TYPE_CEPH);
 
-    /** Ce que l'administration du stockage exige ; 400 nommé sinon. */
+    /** What storage administration requires; explicit 400 otherwise. */
     public static ManagedBucketStorage require(Infrastructure infrastructure) {
         Map<String, Object> metadata = infrastructure.getMetadata() == null ? Map.of() : infrastructure.getMetadata().any();
         List<String> missing = new ArrayList<>();
@@ -55,9 +56,9 @@ public record ManagedBucketStorage(String endpoint, String accessId, String acce
     }
 
     /**
-     * Le type de stockage qui porte les buckets gérés : {@code minio} (API d'administration MinIO) ou
-     * {@code ceph} (API d'administration du RGW, {@code <endpoint>/admin}). Absent : {@code minio}, le
-     * comportement d'avant la clé (2026-10-30). Inconnu : 400 nommé, avant toute écriture.
+     * The storage type that carries managed buckets: {@code minio} (MinIO administration API) or
+     * {@code ceph} (RGW administration API, {@code <endpoint>/admin}). Absent: {@code minio}, the
+     * behavior from before the key (2026-10-30). Unknown: explicit 400, before any write.
      */
     public static String typeOf(Infrastructure infrastructure) {
         String type = value(infrastructure, TYPE);
@@ -101,7 +102,7 @@ public record ManagedBucketStorage(String endpoint, String accessId, String acce
         return value.toString();
     }
 
-    /** Jamais le secret dans un journal ni une trace. */
+    /** Never the secret in a log or a trace. */
     @Override
     public String toString() {
         return "ManagedBucketStorage[endpoint=" + this.endpoint + ", accessId=" + this.accessId + "]";

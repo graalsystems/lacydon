@@ -4,7 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { BridgesPage } from '@/features/admin/bridges/bridge-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Bridges vers un cluster Hadoop existant. La page courante vit dans l'URL (`?page=`), la première ne l'écrit pas. */
+/**
+ * Bridges to an existing Hadoop cluster. The current page lives in the URL (`?page=`), the first does not
+ * write it.
+ */
 export const Route = createFileRoute('/$tenant/bridges/')({
   validateSearch: (search: Record<string, unknown>): { page?: number } => {
     const page = Number(search['page']);

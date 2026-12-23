@@ -85,23 +85,23 @@ import {
 } from './node-types';
 
 /**
- * Éditeur bas-code — brief `docs/porting/vague-1/editeur-bas-code.md`, **acte 3 de la démo**.
+ * Low-code editor — brief `docs/porting/wave-1/low-code-editor.md`, **act 3 of the demo**.
  *
- * Ce que ce portage supprime, et c'est le point du chantier : le legacy (`draw/draw.component.ts`)
- * n'était qu'une coquille qui chargeait `environment.drawUrl` dans une **`<iframe>`** et parlait
- * avec elle par `MessageChannel` + `postMessage(..., "*")` — **sans aucun contrôle d'origine**.
- * Dix-huit types de messages transitaient par ce canal, dont la création de jobs. Ici : pas
- * d'iframe, pas de `MessageChannel`, pas de `postMessage`. Le canvas est @xyflow/react 12 monté
- * dans la console, et les opérations du contrat sont appelées directement.
+ * What this port removes, and it is the point of the workstream: the legacy (`draw/draw.component.ts`)
+ * was only a shell that loaded `environment.drawUrl` in an **`<iframe>`** and talked
+ * with it through `MessageChannel` + `postMessage(..., "*")` — **without any origin check**.
+ * Eighteen types of messages went through this channel, including job creation. Here: no
+ * iframe, no `MessageChannel`, no `postMessage`. The canvas is @xyflow/react 12 mounted
+ * in the console, and the contract operations are called directly.
  *
- * Depuis le 2026-10-06 (#54) : la **galerie de gabarits** (`findTemplates`…, `GenerateTemplate`)
- * a son écran, `templates/template-pages.tsx` (« Partir d'un gabarit » de la liste des graphes), et
- * « Vérifier » appelle `applyTask` `verify` : le moteur juge le DAG (schéma par tâche, frameworks)
- * sans rien produire.
+ * Since 2026-10-06 (#54): the **template gallery** (`findTemplates`…, `GenerateTemplate`)
+ * has its screen, `templates/template-pages.tsx` ("Start from a template" of the graph list), and
+ * "Check" calls `applyTask` `verify`: the engine judges the DAG (schema per task, frameworks)
+ * without producing anything.
  *
- * Non porté, volontairement : l'**aperçu live / sessions Zeppelin** (`CreateSession`,
- * `CreateNotebook`, `RunSession`) — supprimé (`perimetre-v1.md` §7, 501 au backend). Aucun de ces
- * appels n'est branché : une fonction qu'on ne porte pas ne s'appelle pas « au cas où ».
+ * Deliberately not ported: the **live preview / Zeppelin sessions** (`CreateSession`,
+ * `CreateNotebook`, `RunSession`) — removed (`v1-scope.md` §7, 501 in the backend). None of these
+ * calls is wired: a function that is not ported is not called "just in case".
  */
 export function EditorPage({ tenantId, graphId }: { tenantId: string; graphId: string }) {
   const graph = useQuery(graphQuery(tenantId, graphId));
@@ -117,8 +117,8 @@ export function EditorPage({ tenantId, graphId }: { tenantId: string; graphId: s
     );
   if (!graph.data?.id) return <ResourceState kind="not-found" />;
 
-  // `key` : changer de graphe remonte l'éditeur, donc son état repart du graphe chargé. Pas
-  // d'effet de synchronisation, donc pas de rendu en cascade ni de saisie écrasée par un refetch.
+  // `key`: changing graph remounts the editor, so its state restarts from the loaded graph. No
+  // synchronization effect, hence no cascading renders or input overwritten by a refetch.
   return <GraphEditor key={graph.data.id} tenantId={tenantId} graphId={graphId} graph={graph.data} />;
 }
 
@@ -144,8 +144,8 @@ function GraphEditor({
   const save = useMutation({
     mutationFn: () => {
       const operations: JsonPatchOperation[] = [
-        // Même chemin que le legacy (`draw.service.ts#createPatchDraftJob`) : le graphe vit
-        // dans `metadata.flow`, le contrat n'ayant aucun champ pour lui.
+        // Same path as the legacy (`draw.service.ts#createPatchDraftJob`): the graph lives
+        // in `metadata.flow`, the contract having no field for it.
         { op: 'replace', path: '/metadata/flow', value: toFlow(nodes, edges) },
       ];
       return patchGraph(graphId, operations);
@@ -170,10 +170,10 @@ function GraphEditor({
   });
 
   /**
-   * « Exporter le code » — le canevas est d'abord converti en DAG du service low-code (`toDag`),
-   * puis envoyé à `POST /code?download&source=etl&destination=<langage>` ; la réponse est une
-   * archive. Un nœud sans équivalent low-code arrête l'export en le nommant, plutôt que de
-   * rendre un code faux (`DagConversionError`).
+   * "Export the code" — the canvas is first converted into a DAG of the low-code service (`toDag`),
+   * then sent to `POST /code?download&source=etl&destination=<language>`; the response is an
+   * archive. A node without a low-code equivalent stops the export naming it, rather than
+   * returning wrong code (`DagConversionError`).
    */
   const exportCode = useMutation({
     mutationFn: (language: ExportLanguage) =>
@@ -199,12 +199,12 @@ function GraphEditor({
   });
 
   /**
-   * « Vérifier » — même conversion que l'export (`toDag`), puis `POST /tasks/actions`
-   * `{type: 'verify', language: 'pyspark', dag}`. Le rapport (ou le refus du moteur) s'ouvre dans
-   * une boîte de dialogue ; un nœud sans équivalent low-code est nommé avant tout appel.
+   * "Check" — same conversion as the export (`toDag`), then `POST /tasks/actions`
+   * `{type: 'verify', language: 'pyspark', dag}`. The report (or the engine's refusal) opens in
+   * a dialog; a node without a low-code equivalent is named before any call.
    */
   const [verifyOutcome, setVerifyOutcome] = useState<VerifyOutcome | null>(null);
-  // Lot L08 : « Décrire le pipeline » (langage naturel → `POST /graphs/generate`).
+  // Lot L08: "Describe the pipeline" (natural language → `POST /graphs/generate`).
   const [describing, setDescribing] = useState(false);
   const verify = useMutation({
     mutationFn: () => verifyDag(toDag(graph.name ?? 'pipeline', nodes, edges), 'pyspark'),
@@ -267,10 +267,10 @@ function GraphEditor({
   const selectedNode = nodes.find((node) => node.id === selected);
 
   /**
-   * « Créer un job » (revue du 27/09, CW-02/CW-04) : ouvre l'assistant `jobs/new` prérempli — type
-   * `lowcode`, ce graphe. Le job recopie le DAG du graphe ENREGISTRÉ : bloqué tant qu'il reste des
-   * modifications, ou que le DAG ne passerait pas (même vérification que l'export). Le projet
-   * est celui de l'URL la plus récente (`recallProject`), sinon le premier du tenant.
+   * "Create a job" (review of 27/09, CW-02/CW-04): opens the `jobs/new` wizard prefilled — type
+   * `lowcode`, this graph. The job copies the DAG of the SAVED graph: blocked while there are unsaved
+   * changes, or while the DAG would not pass (same check as the export). The project
+   * is that of the most recent URL (`recallProject`), otherwise the tenant's first.
    */
   const projects = useQuery(projectsQuery(tenantId));
   const projectIds = (projects.data?.items ?? [])
@@ -338,7 +338,7 @@ function GraphEditor({
               <Can permission="/lowcode/execute" resource={{ type: 'tenant', id: tenantId }} mode="disable">
                 <Button
                   variant="outline"
-                  // Un DAG incomplet n'a rien à faire juger : le bandeau dit déjà ce qui manque.
+                  // An incomplete DAG has nothing to get judged: the banner already says what is missing.
                   disabled={problem !== null || verify.isPending}
                   onClick={() => verify.mutate()}
                   data-testid="editor-verify"
@@ -349,7 +349,7 @@ function GraphEditor({
               </Can>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  {/* `disabled` : un DAG incomplet n'a pas de code à produire. */}
+                  {/* `disabled`: an incomplete DAG has no code to produce. */}
                   <Button variant="outline" disabled={problem !== null} data-testid="editor-export">
                     <DownloadIcon />
                     {t('editor.exportCode')}
@@ -414,11 +414,11 @@ function GraphEditor({
       </div>
 
       {/*
-        `min-h-[34rem]` : mesuré sur cette coquille, `main` ne fait jamais la hauteur du viewport
-        (534 px sur /jobs, 367 px sur les workflows, pour 900 px de fenêtre) — c'est vrai de TOUS
-        les écrans, y compris les trois écrans de référence, donc un défaut de `components/shell`
-        et pas de celui-ci. Une liste s'en accommode, un canevas non : sans ce plancher il reste
-        à 376 px. Signalé au propriétaire de la coquille dans le rapport de portage.
+        `min-h-[34rem]`: measured on this shell, `main` is never as tall as the viewport
+        (534 px on /jobs, 367 px on workflows, for a 900 px window) — this is true of ALL
+        screens, including the three reference screens, hence a defect of `components/shell`
+        and not of this one. A list copes with it, a canvas does not: without this floor it stays
+        at 376 px. Reported to the owner of the shell in the porting report.
       */}
       <div className="grid min-h-[34rem] flex-1 grid-cols-[13rem_1fr_17rem] border-t">
         <Palette onAdd={addNode} />
@@ -467,7 +467,7 @@ function GraphEditor({
         tenantId={tenantId}
         projectId={targetProject}
         onLoad={(flow) => {
-          // Remplace le canevas, sans enregistrer : « Enregistrer » reste le geste de l'utilisateur.
+          // Replaces the canvas, without saving: "Save" remains the user's action.
           setNodes(flow.nodes);
           setEdges(flow.edges);
           setSelected(null);
@@ -479,7 +479,7 @@ function GraphEditor({
   );
 }
 
-/** Ordre des groupes de la palette : sources, transformations, destinations (lot L07 : 37 boîtes). */
+/** Order of the palette groups: sources, transformations, destinations (lot L07: 37 boxes). */
 const PALETTE_KINDS: GraalNodeData['kind'][] = ['source', 'transform', 'sink'];
 
 function Palette({ onAdd }: { onAdd: (type: NodeTypeId) => void }) {
@@ -523,8 +523,8 @@ function Palette({ onAdd }: { onAdd: (type: NodeTypeId) => void }) {
 }
 
 /**
- * Panneau de propriétés : les paramètres d'un nœud sont des `FieldSpec` rendus par `FormFields`.
- * Aucun `<input>` n'est écrit ici — même règle que pour un formulaire de ressource.
+ * Properties panel: a node's parameters are `FieldSpec`s rendered by `FormFields`.
+ * No `<input>` is written here — same rule as for a resource form.
  */
 function Properties({
   node,
@@ -571,10 +571,10 @@ function EmptyProperties() {
 }
 
 /**
- * Le panneau de propriétés n'a **pas d'état à lui** : le nœud du canvas est la source de vérité,
- * et `FormApi` n'est ici qu'une vue par-dessus. C'est ce qui évite l'effet de synchronisation
- * « valeurs du formulaire → nœud » et ses rendus en cascade. Les paramètres d'un nœud n'ont ni
- * validation ni envoi : les trois membres qui s'y rapportent sont donc inertes, et dits tels.
+ * The properties panel has **no state of its own**: the canvas node is the source of truth,
+ * and `FormApi` is only a view on top of it here. This is what avoids the synchronization effect
+ * "form values → node" and its cascading renders. A node's parameters have neither
+ * validation nor submission: the three members that relate to them are therefore inert, and said to be.
  */
 function useNodeParamsForm(node: GraalNode, onChange: (nodeId: string, params: NodeParams) => void) {
   return useMemo<FormApi>(
@@ -603,7 +603,7 @@ function NodeProperties({
   node: GraalNode;
   onChange: (nodeId: string, params: NodeParams) => void;
   translate: (key: string) => string;
-  /** Choix d'une connexion du projet, pour les boîtes de connecteur (lot L07) ; rien sinon. */
+  /** Choice of a project connection, for connector boxes (lot L07); nothing otherwise. */
   connectionPicker: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -634,11 +634,11 @@ const KIND_CLASSES: Record<GraalNodeData['kind'], string> = {
   sink: 'bg-success-subtle text-success-text',
 };
 
-/** Nœud du pipeline : type, nature et paramètres renseignés. */
+/** Pipeline node: type, nature and filled-in parameters. */
 function PipelineNode({ data, selected }: NodeProps<GraalNode>) {
   const { t } = useTranslation();
   const Icon = NODE_TYPES[data.nodeType].icon;
-  // `Object.entries` perd l'union : le cast la rétablit, et `paramsOf` garantit qu'elle tient.
+  // `Object.entries` loses the union: the cast restores it, and `paramsOf` guarantees it holds.
   const filled = (Object.entries(data.params) as [NodeParamKey, string][]).filter(
     ([, value]) => value.trim() !== '',
   );
@@ -646,7 +646,7 @@ function PipelineNode({ data, selected }: NodeProps<GraalNode>) {
     <div
       className={cn(
         'w-56 rounded-xl border bg-surface-1 text-left shadow-sm transition-colors',
-        selected && 'border-signal-text', // sélection = signal (Graphite)
+        selected && 'border-signal-text', // selection = signal (Graphite)
       )}
     >
       {data.kind !== 'source' && <Handle type="target" position={Position.Left} />}

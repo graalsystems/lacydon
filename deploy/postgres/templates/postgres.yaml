@@ -1,16 +1,16 @@
 ---
-# CR de l'opérateur Zalando, forme minimale : pas de connection pooler, pas de
-# sauvegarde logique.
+# Zalando operator CR, minimal form: no connection pooler, no logical
+# backup.
 apiVersion: acid.zalan.do/v1
 kind: postgresql
 metadata:
   name: {{ .Values.clusterName }}
   namespace: {{ .Values.namespace }}
   annotations:
-    # PostgreSQL se synchronise avant tout le reste de cette Application…
+    # PostgreSQL syncs before everything else in this Application…
     argocd.argoproj.io/sync-wave: "-2"
-    # …et n'est JAMAIS pruné ni supprimé avec l'Application (Delete=false) : supprimer le CR supprime les données. Retirer le
-    # cluster est une opération manuelle délibérée.
+    # …and is NEVER pruned or deleted with the Application (Delete=false): deleting the CR deletes the data. Removing the
+    # cluster is a deliberate manual operation.
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
   labels:
     env: {{ .Values.environment }}
@@ -32,14 +32,14 @@ spec:
       {{- end }}
   volume:
     size: {{ .Values.volume.size }}
-    {{- /* Vide = la StorageClass PAR DÉFAUT du cluster (champ omis). Par défaut,
-    `local-path` — nommée par values.yaml, donc une dépendance à un objet
-    cluster-scoped : sur un autre cluster, la poser à sa classe réelle. */}}
+    {{- /* Empty = the cluster's DEFAULT StorageClass (field omitted). By default,
+    `local-path`, named by values.yaml, hence a dependency on a cluster-scoped
+    object: on another cluster, set it to its actual class. */}}
     {{- with .Values.volume.storageClass }}
     storageClass: {{ . }}
     {{- end }}
-  {{- /* ADR 0084 / 0087 : la base du catalogue Iceberg REST (Polaris), ajoutée seulement quand il est armé — un
-       rôle et une base que personne ne lit n'ont rien à faire sur un cluster (ni leur Secret). */}}
+  {{- /* ADR 0084 / 0087: the Iceberg REST catalog database (Polaris), added only when it is armed: a
+       role and a database nobody reads have no place on a cluster (nor does their Secret). */}}
   {{- $users := deepCopy .Values.users }}
   {{- $databases := deepCopy .Values.databases }}
   {{- if .Values.catalogueRest.enabled }}
@@ -52,13 +52,13 @@ spec:
     {{- toYaml $users | nindent 4 }}
   databases:
     {{- toYaml $databases | nindent 4 }}
-  # ⚠️ `| quote` OBLIGATOIRE sur les quatre. La CRD `postgresql` de Zalando type
-  # ces champs en `string`, PAS en int-or-string comme le fait un podSpec
-  # standard : `cpu: 2` (un nombre YAML) est REFUSÉ par l'apiserver, alors que
-  # `cpu: 500m` passe tout seul puisqu'il n'est pas convertible en nombre. Sans
-  # les guillemets, la valeur 2 casse et la valeur 500m marche — exactement le
-  # genre d'écart qu'on ne voit qu'en prod. Attrapé par
-  # `deploy/check-charts.sh` le 2026-09-24, grâce au catalogue de schémas CRD.
+  # ⚠️ `| quote` MANDATORY on all four. Zalando's `postgresql` CRD types
+  # these fields as `string`, NOT int-or-string as a standard podSpec
+  # does: `cpu: 2` (a YAML number) is REFUSED by the apiserver, while
+  # `cpu: 500m` goes through by itself since it cannot be converted to a number. Without
+  # the quotes, the value 2 breaks and the value 500m works: exactly the
+  # kind of discrepancy that only shows up in prod. Caught by
+  # `deploy/check-charts.sh` on 2026-09-24, thanks to the CRD schema catalog.
   resources:
     requests:
       cpu: {{ .Values.resources.requests.cpu | quote }}
@@ -69,31 +69,31 @@ spec:
   {{- $cloneSecret := .Values.clone.secretName | default .Values.walgSecretName }}
 {{- if .Values.clone.enabled }}
   {{- if not $cloneSecret }}
-  {{- fail "graal-postgres: clone.enabled exige les identifiants S3 du cluster SOURCE — `walgSecretName` ou `clone.secretName`. Le `pod-config` partagé ne fournit AUCUNE variable CLONE_AWS_* : sans elles, le clone n'a pas de quoi lire le bucket (docs/runbooks/restauration-postgres.md)." }}
+  {{- fail "graal-postgres: clone.enabled requires the S3 credentials of the SOURCE cluster — `walgSecretName` or `clone.secretName`. The shared `pod-config` provides NO CLONE_AWS_* variable: without them, the clone cannot read the bucket (docs/runbooks/postgres-restore.md)." }}
   {{- end }}
-  # Restauration à un point dans le temps (docs/runbooks/restauration-postgres.md).
-  # Spilo lit `spilo/<cluster SOURCE>/wal/17`, rejoue le dernier base backup
-  # antérieur à `timestamp`, puis les WAL jusqu'à `timestamp`.
+  # Point-in-time recovery (docs/runbooks/postgres-restore.md).
+  # Spilo reads `spilo/<SOURCE cluster>/wal/17`, replays the last base backup
+  # prior to `timestamp`, then the WAL up to `timestamp`.
   clone:
-    cluster: {{ required "graal-postgres: clone.cluster est requis (le cluster SOURCE)" .Values.clone.cluster | quote }}
-    timestamp: {{ required "graal-postgres: clone.timestamp est requis, en RFC 3339 AVEC décalage (ex. 2026-10-02T09:41:00+00:00)" .Values.clone.timestamp | quote }}
+    cluster: {{ required "graal-postgres: clone.cluster is required (the SOURCE cluster)" .Values.clone.cluster | quote }}
+    timestamp: {{ required "graal-postgres: clone.timestamp is required, in RFC 3339 WITH offset (e.g. 2026-10-02T09:41:00+00:00)" .Values.clone.timestamp | quote }}
 {{- end }}
-  # `spec.env` SURCHARGE le `pod-config` global de l'opérateur, et c'est la seule
-  # voie qui produise un vrai `secretKeyRef` : tout ce qui passe par la
-  # configuration de l'opérateur est recopié EN CLAIR dans le spec du pod
-  # (une clé WAL partagée y figurerait).
+  # `spec.env` OVERRIDES the operator's global `pod-config`, and it is the only
+  # way that produces a real `secretKeyRef`: everything that goes through the
+  # operator configuration is copied IN CLEAR TEXT into the pod spec
+  # (a shared WAL key would appear there).
   env:
-    # Base backup et rétention propres à ce cluster (surchargent le 10:00 / 5 du
-    # `pod-config` partagé).
+    # Base backup and retention specific to this cluster (override the 10:00 / 5 of the
+    # shared `pod-config`).
     - name: BACKUP_SCHEDULE
       value: {{ .Values.backup.schedule | quote }}
     - name: BACKUP_NUM_TO_RETAIN
       value: {{ .Values.backup.retain | quote }}
   {{- if .Values.walgSecretName }}
-    # Identité S3 propre au cluster. Le nom porte le suffixe d'environnement parce
-    # que Spilo construit le même chemin interne `spilo/<cluster>/wal/<version>` en
-    # dev et en prod : un bucket sans suffixe serait écrit AUX MÊMES CHEMINS par
-    # les deux — écrasé, pas partagé.
+    # S3 identity specific to the cluster. The name carries the environment suffix because
+    # Spilo builds the same internal path `spilo/<cluster>/wal/<version>` in
+    # dev and in prod: a bucket without a suffix would be written AT THE SAME PATHS by
+    # both: overwritten, not shared.
     - name: WAL_S3_BUCKET
       valueFrom:
         secretKeyRef: {name: {{ .Values.walgSecretName }}, key: WAL_S3_BUCKET}
@@ -105,13 +105,13 @@ spec:
         secretKeyRef: {name: {{ .Values.walgSecretName }}, key: AWS_SECRET_ACCESS_KEY}
   {{- end }}
   {{- with .Values.extraEnv }}
-    # Réglages Spilo propres à ce cluster (values-demo-source.yaml : archivage coupé).
+    # Spilo settings specific to this cluster (values-demo-source.yaml: archiving off).
     {{- toYaml . | nindent 4 }}
   {{- end }}
   {{- if .Values.clone.enabled }}
-    # Le clone lit le bucket du cluster SOURCE, et Spilo n'emploie pour cela que
-    # les variables préfixées `CLONE_` : le `pod-config` n'en pose aucune pour S3
-    # (ni bucket, ni clés, ni endpoint). Sans elles, aucun base backup trouvé.
+    # The clone reads the bucket of the SOURCE cluster, and Spilo only uses for that
+    # the variables prefixed `CLONE_`: the `pod-config` sets none of them for S3
+    # (no bucket, no keys, no endpoint). Without them, no base backup found.
     - name: CLONE_WAL_S3_BUCKET
       valueFrom:
         secretKeyRef: {name: {{ $cloneSecret }}, key: WAL_S3_BUCKET}
@@ -122,5 +122,5 @@ spec:
       valueFrom:
         secretKeyRef: {name: {{ $cloneSecret }}, key: AWS_SECRET_ACCESS_KEY}
     - name: CLONE_AWS_ENDPOINT
-      value: {{ required "graal-postgres: clone.endpoint est requis (VIP S3 du RGW)" .Values.clone.endpoint | quote }}
+      value: {{ required "graal-postgres: clone.endpoint is required (S3 VIP of the RGW)" .Values.clone.endpoint | quote }}
   {{- end }}

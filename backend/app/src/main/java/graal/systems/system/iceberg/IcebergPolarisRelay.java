@@ -39,59 +39,62 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Le relais de l'API Iceberg REST de Polaris par graal-api (ADR 0087, mode {@code rest}) :
- * {@code /iceberg/<locataire>/polaris/v1/**} → {@code <polaris>/api/catalog/v1/**}.
+ * The relay of Polaris's Iceberg REST API through graal-api (ADR 0087, {@code rest} mode):
+ * {@code /iceberg/<tenant>/polaris/v1/**} → {@code <polaris>/api/catalog/v1/**}.
  *
- * <p><strong>Pourquoi</strong> : un run ne joint graal-api que par son Service (comme la façade en mode
- * {@code jdbc}) ; Polaris, lui, n'est ouvert qu'au namespace {@code graal-run}. Les runs d'une infrastructure
- * par kubeconfig (ADR 0088, autre namespace) ne le joignaient pas. Avec le relais, le bloc {@code catalog} du
- * jeton de run désigne graal-api, joignable partout où il l'est. Polaris ne sera FERMÉ aux runs qu'une fois
- * retirées les entrées 8181 de la politique réseau de base de l'exploitant (namespace graal-run) : les NetworkPolicy
- * s'additionnent. Seules les MÉTADONNÉES passent ici : les fichiers vont au RGW avec les identifiants vendus.</p>
+ * <p><strong>Why</strong>: a run only reaches graal-api through its Service (like the facade in {@code jdbc}
+ * mode); Polaris, for its part, is only open to the {@code graal-run} namespace. The runs of an infrastructure
+ * by kubeconfig (ADR 0088, another namespace) did not reach it. With the relay, the {@code catalog} block of the
+ * run token designates graal-api, reachable wherever it is. Polaris will only be CLOSED to runs once
+ * the 8181 entries are removed from the operator's base network policy (graal-run namespace): NetworkPolicies
+ * add up. Only METADATA goes through here: the files go to the RGW with the vended credentials.</p>
  *
- * <p><strong>Ce qui passe</strong> :</p>
+ * <p><strong>What goes through</strong>:</p>
  * <ul>
- *   <li>un jeton émis par graal-api pour un RUN de CE locataire ({@link IcebergOidcIssuer#verify},
- *       {@link IcebergOidcEndpoints#claimsOf}) — jamais celui d'administration ({@code root}), ni celui de
- *       Trino ; Polaris revérifie le jeton et applique ses droits ;</li>
- *   <li>GET, HEAD, POST, DELETE sous {@code v1/} seulement : ni l'API de gestion, ni la santé ;</li>
- *   <li>le chemin RELAYÉ est exactement celui qui est contrôlé ({@code pathWithinApplication}, encodé) ; un
- *       préfixe de contexte (posé par {@code X-Forwarded-Prefix}, revue de sécurité du relais, point 1) rend 404 ;</li>
- *   <li>aucun segment {@code .}/{@code ..}, ni barre, point, anti-barre ou pour-cent encodés
- *       ({@code %2F}, {@code %2E}, {@code %5C}, {@code %25}), ni paramètre matriciel ({@code ;}) ;</li>
- *   <li>une seule valeur d'{@code Authorization}, celle qui a été vérifiée ; les autres en-têtes d'une liste
- *       BLANCHE, dans les deux sens ;</li>
- *   <li>un corps de {@value #MAX_BODY} octets au plus, de longueur déclarée ; un pool de connexions borné et
- *       un délai sur l'échange entier : quelques runs lents ne saturent pas le relais des autres ;</li>
- *   <li><strong>jamais une purge</strong> (ADR 0117, #446) : un {@code DELETE …/tables/<t>?purgeRequested=true}
- *       (pyiceberg {@code purge_table}, Spark {@code DROP TABLE … PURGE}, tout {@code DROP TABLE} d'un Trino dédié)
- *       part chez Polaris en {@code purgeRequested=false} ; si Polaris l'accepte, graal-api met la purge en file
- *       ({@link IcebergTablePurges}) et l'exécute lui-même, à débit plafonné, avec son propre client S3. Polaris
- *       refuse d'ailleurs toute purge (catalogue en {@code drop-with-purge=false}). La règle du locataire
- *       ({@value IcebergTablePurges#POLICY_KEY} = {@code admins}) refuse en 403 la purge demandée par un run dont
- *       l'identité n'administre pas le locataire, AVANT que rien ne parte chez Polaris.</li>
+ *   <li>a token issued by graal-api for a RUN of THIS tenant ({@link IcebergOidcIssuer#verify},
+ *       {@link IcebergOidcEndpoints#claimsOf}) — never the administration one ({@code root}), nor
+ *       Trino's; Polaris checks the token again and applies its permissions;</li>
+ *   <li>GET, HEAD, POST, DELETE under {@code v1/} only: neither the management API nor health;</li>
+ *   <li>the RELAYED path is exactly the one that is checked ({@code pathWithinApplication}, encoded); a
+ *       context prefix (set by {@code X-Forwarded-Prefix}, security review of the relay, point 1) returns
+ *       404;</li>
+ *   <li>no {@code .}/{@code ..} segment, nor encoded slash, dot, backslash or percent
+ *       ({@code %2F}, {@code %2E}, {@code %5C}, {@code %25}), nor matrix parameter ({@code ;});</li>
+ *   <li>a single {@code Authorization} value, the one that was verified; the other headers from an
+ *       ALLOWlist, in both directions;</li>
+ *   <li>a body of {@value #MAX_BODY} bytes at most, of declared length; a bounded connection pool and
+ *       a timeout on the whole exchange: a few slow runs do not saturate the relay for the others;</li>
+ *   <li><strong>never a purge</strong> (ADR 0117, #446): a {@code DELETE …/tables/<t>?purgeRequested=true}
+ *       (pyiceberg {@code purge_table}, Spark {@code DROP TABLE … PURGE}, any {@code DROP TABLE} of a dedicated
+ *       Trino)
+ *       goes to Polaris as {@code purgeRequested=false}; if Polaris accepts it, graal-api queues the purge
+ *       ({@link IcebergTablePurges}) and runs it itself, at a capped rate, with its own S3 client. Polaris
+ *       refuses any purge anyway (catalog with {@code drop-with-purge=false}). The tenant's rule
+ *       ({@value IcebergTablePurges#POLICY_KEY} = {@code admins}) refuses with 403 a purge requested by a run
+ *       whose
+ *       identity does not administer the tenant, BEFORE anything goes to Polaris.</li>
  * </ul>
- * <p>Comme les autres routes de {@code /iceberg/**}, il est INTERNE : une requête passée par un ingress reçoit
- * 404. En service, le {@code ForwardedHeaderTransformer} retire X-Forwarded-For et Forwarded avant les
- * filtres : c'est {@code X-Real-IP} (posé par l'ingress) qui décide. Filtre AVANT la chaîne de sécurité : le
- * jeton Polaris n'est pas un jeton de graal-api, c'est le relais qui le vérifie.</p>
+ * <p>Like the other routes of {@code /iceberg/**}, it is INTERNAL: a request that came through an ingress gets
+ * 404. In service, the {@code ForwardedHeaderTransformer} removes X-Forwarded-For and Forwarded before the
+ * filters: it is {@code X-Real-IP} (set by the ingress) that decides. Filter BEFORE the security chain: the
+ * Polaris token is not a graal-api token, the relay is what verifies it.</p>
  */
 @Slf4j
 public class IcebergPolarisRelay implements WebFilter, Ordered {
 
     static final Pattern PATH = Pattern.compile("^/iceberg/([A-Za-z0-9_-]+)/polaris/(v1/.*)$");
-    /** {@code v1/<catalogue>/namespaces/<ns>/tables/<table>} (segments ENCODÉS) : la cible d'un DROP. */
+    /** {@code v1/<catalog>/namespaces/<ns>/tables/<table>} (ENCODED segments): the target of a DROP. */
     static final Pattern TABLE = Pattern.compile("^v1/[^/]+/namespaces/([^/]+)/tables/([^/]+)$");
-    /** Le paramètre d'Iceberg REST qui demande la purge ; toute casse de valeur, toute place dans la requête. */
+    /** The Iceberg REST parameter that requests the purge; any value case, any position in the query. */
     static final Pattern PURGE_REQUESTED = Pattern.compile("(^|&)purgeRequested=([^&]*)");
     static final Set<HttpMethod> METHODS = Set.of(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.POST, HttpMethod.DELETE);
-    /** Vers Polaris : ce qu'un client Iceberg REST envoie. */
+    /** Toward Polaris: what an Iceberg REST client sends. */
     static final List<String> REQUEST_HEADERS = List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT,
             HttpHeaders.CONTENT_ENCODING, "X-Iceberg-Access-Delegation", "X-Client-Version", "X-Client-Git-Commit-Short");
-    /** Vers le run : le type, l'ETag (chargement conditionnel d'une table) et l'encodage. */
+    /** Toward the run: the type, the ETag (conditional loading of a table) and the encoding. */
     static final List<String> RESPONSE_HEADERS = List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.ETAG, HttpHeaders.CONTENT_ENCODING);
     private static final Pattern FORBIDDEN_RAW = Pattern.compile("(?i)%2f|%2e|%5c|%25|\\\\|;");
-    /** Le plus gros corps relayé (un commit de table : quelques Kio en pratique). */
+    /** The largest relayed body (a table commit: a few KiB in practice). */
     static final long MAX_BODY = 10L * 1024 * 1024;
     static final Duration EXCHANGE_TIMEOUT = Duration.ofMinutes(2);
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -99,12 +102,12 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
     private final PolarisCatalog catalog;
     private final boolean enabled;
     private final WebClient client;
-    /** ADR 0117 : la file des purges et ce qu'il faut pour juger l'identité d'un run ; {@code null} = aucune purge relayée. */
+    /** ADR 0117: the purge queue and what is needed to judge a run's identity; {@code null} = no relayed purge. */
     private IcebergTablePurges purges;
     private RunTokenAuthenticator runTokens;
     private graal.systems.system.port.TenantManagerInputPort tenants;
 
-    /** {@code enabled} : {@code graal.iceberg.polaris.run-relay} ; faux = 501, les runs joignent Polaris en direct. */
+    /** {@code enabled}: {@code graal.iceberg.polaris.run-relay}; false = 501, runs reach Polaris directly. */
     public IcebergPolarisRelay(PolarisCatalog catalog, boolean enabled) {
         this(catalog, enabled, WebClient.builder().clientConnector(new ReactorClientHttpConnector(
                 HttpClient.create(ConnectionProvider.builder("graal-polaris-relay")
@@ -125,7 +128,7 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
     }
 
     /**
-     * Arme le traitement des purges (ADR 0117). Sans lui, une purge part telle quelle et Polaris la refuse (403,
+     * Arms the purge processing (ADR 0117). Without it, a purge goes as is and Polaris refuses it (403,
      * {@code drop-with-purge=false}).
      */
     public IcebergPolarisRelay withPurges(IcebergTablePurges purges, RunTokenAuthenticator runTokens,
@@ -154,13 +157,13 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
             return status(exchange, HttpStatus.NOT_FOUND);
         }
         if (!this.enabled || !this.catalog.enabled() || !this.catalog.settings().rest()) {
-            return error(exchange, HttpStatus.NOT_IMPLEMENTED, "feature_disabled", "iceberg.polaris : relais servi en mode rest seulement");
+            return error(exchange, HttpStatus.NOT_IMPLEMENTED, "feature_disabled", "iceberg.polaris: relay served in rest mode only");
         }
         HttpMethod method = exchange.getRequest().getMethod();
         if (!METHODS.contains(method)) {
             return error(exchange, HttpStatus.METHOD_NOT_ALLOWED, "MethodNotAllowed", "method not relayed");
         }
-        // `tail` vient du chemin dans l'application, ENCODÉ : c'est lui, et lui seul, qui part chez Polaris.
+        // `tail` comes from the path within the application, ENCODED: it is that, and that alone, that goes to Polaris.
         String tail = m.group(2);
         String query = exchange.getRequest().getURI().getRawQuery();
         if (!safe(tail) || FORBIDDEN_RAW.matcher(tail).find() || (query != null && query.contains("%25"))) {
@@ -177,7 +180,7 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
                 : relay(exchange, method, h, path, tail, query, authorization, null));
     }
 
-    /** {@code purgeRequested=true} (toute casse) parmi les paramètres de la requête. */
+    /** {@code purgeRequested=true} (any case) among the query parameters. */
     static boolean purgeRequested(String query) {
         if (query == null) {
             return false;
@@ -191,15 +194,15 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
         return false;
     }
 
-    /** La même requête, chaque {@code purgeRequested} réécrit à {@code false} (ADR 0117 : Polaris ne purge jamais). */
+    /** The same query, each {@code purgeRequested} rewritten to {@code false} (ADR 0117: Polaris never purges). */
     static String withoutPurge(String query) {
         return PURGE_REQUESTED.matcher(query).replaceAll("$1purgeRequested=false");
     }
 
     /**
-     * Un DROP avec purge (ADR 0117) : la règle du locataire pour un run, la table relue (emplacement et métadonnées
-     * courantes) sous le compte de graal-api, puis le DROP SANS purge chez Polaris sous le jeton du client (Polaris
-     * juge le droit), et seulement s'il réussit, la purge en file.
+     * A DROP with purge (ADR 0117): the tenant's rule for a run, the table read back (current location and
+     * metadata) under graal-api's account, then the DROP WITHOUT purge at Polaris under the client's token (Polaris
+     * judges the permission), and only if it succeeds, the purge is queued.
      */
     private Mono<Void> purge(ServerWebExchange exchange, HttpHeaders h, String path, String tail, String query, String authorization,
                              String tenantId, String nsSegment, String tableSegment) {
@@ -217,11 +220,12 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
                                     .contextWrite(org.springframework.security.core.context.ReactiveSecurityContextHolder.withAuthentication(a))))
                     .defaultIfEmpty(false)
                     .onErrorResume(e -> {
-                        log.warn("Relais Polaris : purge refusée, identité du run {} illisible ({})", run.runId(), e.toString());
+                        log.warn("Polaris relay: purge refused, unreadable identity of run {} ({})", run.runId(), e.toString());
                         return Mono.just(false);
                     });
         } else {
-            // Le moteur d'un entrepôt dédié : graal-api compose son DROP (sortie `replace`), droit du lanceur vérifié.
+            // The engine of a dedicated warehouse: graal-api composes its DROP (`replace` output), launcher permission
+            // checked.
             requestedBy = "engine " + engineOf(c);
             allowed = Mono.just(true);
         }
@@ -231,15 +235,15 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
                         + " this tenant (" + IcebergTablePurges.POLICY_KEY + "=admins); a DROP without PURGE is allowed")
                 : this.purges.locate(tenantId, namespace, table)
                         .onErrorResume(e -> {
-                            log.warn("Relais Polaris : table {}.{} illisible avant sa purge ({}), DROP relayé sans purge", namespace, table,
+                            log.warn("Polaris relay: table {}.{} unreadable before its purge ({}), DROP relayed without a purge", namespace, table,
                                     e.toString());
                             return Mono.just(java.util.Optional.empty());
                         })
                         .flatMap(target -> relay(exchange, HttpMethod.DELETE, h, path, tail, rewritten, authorization,
                                 target.isEmpty() ? null : Mono.defer(() -> this.purges.enqueue(tenantId, target.get(), requestedBy))
                                         .onErrorResume(e -> {
-                                            log.error("Relais Polaris : {} SUPPRIMÉE mais sa purge n'a pas pu être mise en file — "
-                                                    + "fichiers orphelins sous {} ({})", target.get().display(), target.get().location(), e.toString());
+                                            log.error("Polaris relay: {} DELETED but its purge could not be queued — "
+                                                    + "orphaned files under {} ({})", target.get().display(), target.get().location(), e.toString());
                                             return Mono.empty();
                                         }).then())));
     }
@@ -252,7 +256,7 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
         }
     }
 
-    /** {@code afterSuccess} : joué si Polaris répond 2xx, AVANT d'écrire la réponse (la purge en file). */
+    /** {@code afterSuccess}: run if Polaris answers 2xx, BEFORE writing the response (the purge queued). */
     private Mono<Void> relay(ServerWebExchange exchange, HttpMethod method, HttpHeaders h, String path, String tail,
                              String query, String authorization, Mono<Void> afterSuccess) {
         if (HttpMethod.POST.equals(method) && (h.getContentLength() < 0 || h.getContentLength() > MAX_BODY)) {
@@ -280,7 +284,7 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
                 })
                 .timeout(EXCHANGE_TIMEOUT)
                 .onErrorResume(e -> {
-                    log.warn("Relais Polaris : {} {} en échec ({})", method, path, e.toString());
+                    log.warn("Polaris relay: {} {} failed ({})", method, path, e.toString());
                     return exchange.getResponse().isCommitted() ? Mono.error(e)
                             : error(exchange, HttpStatus.SERVICE_UNAVAILABLE, "ServiceUnavailableException", "iceberg.polaris unreachable");
                 });
@@ -301,8 +305,8 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
     }
 
     /**
-     * Un jeton de graal-api, valide, pour un run de {@code tenantId} ; ou un jeton de MOTEUR dont l'entrepôt EXISTE encore
-     * (revue ADR 0113, point 5 : un jeton émis avant la suppression de l'entrepôt ne survit pas à la suppression).
+     * A valid graal-api token for a run of {@code tenantId}; or an ENGINE token whose warehouse STILL EXISTS
+     * (review ADR 0113, point 5: a token issued before the warehouse was deleted does not survive the deletion).
      */
     Mono<Boolean> runTokenOf(String tenantId, String authorization) {
         IcebergOidcIssuer issuer = this.catalog.issuer();
@@ -328,7 +332,7 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
         return Mono.just(false);
     }
 
-    /** Aucun segment vide, {@code .} ni {@code ..}, ni anti-barre (chemin ENCODÉ : les formes encodées sont refusées à part). */
+    /** No empty, {@code .} or {@code ..} segment, nor backslash (ENCODED path: the encoded forms are refused separately). */
     static boolean safe(String tail) {
         for (String segment : tail.split("/", -1)) {
             if (".".equals(segment) || "..".equals(segment) || segment.contains("\\")) {
@@ -338,7 +342,7 @@ public class IcebergPolarisRelay implements WebFilter, Ordered {
         return !tail.contains("//");
     }
 
-    /** L'erreur au format Iceberg REST ({@code {"error": {message, type, code}}}). */
+    /** The error in Iceberg REST format ({@code {"error": {message, type, code}}}). */
     private static Mono<Void> error(ServerWebExchange exchange, HttpStatus status, String type, String message) {
         exchange.getResponse().setStatusCode(status);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);

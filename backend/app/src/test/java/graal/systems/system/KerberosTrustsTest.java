@@ -17,11 +17,11 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Lot KG3 : les règles pures des confiances (partenaire admis, fragment de krb5.conf des clients de l'AD, entrée de l'image). */
+/** Lot KG3: the pure rules of trusts (partner admitted, krb5.conf fragment of the AD's clients, image entry). */
 class KerberosTrustsTest {
 
     @Test
-    @DisplayName("partenaire : un realm en MAJUSCULES, jamais celui du KDC ; le motif ne renvoie jamais la valeur")
+    @DisplayName("partner: a realm in UPPERCASE, never that of the KDC; the reason never echoes the value")
     void partnerRules() {
         assertThat(KerberosTrusts.partnerProblem("ACME.GRAAL", "AD.ACME.FR")).isNull();
         assertThat(KerberosTrusts.partnerProblem("ACME.GRAAL", "CORP-2.ACME.FR")).isNull();
@@ -37,7 +37,7 @@ class KerberosTrustsTest {
     }
 
     @Test
-    @DisplayName("fragment des clients de l'AD : le realm géré et son KDC dans le cluster (jamais le relais), [capaths] direct, ni DNS ni secret")
+    @DisplayName("AD client fragment: the managed realm and its KDC in the cluster (never the relay), direct [capaths], neither DNS nor secret")
     void partnerKrb5Conf() {
         String inside = KerberosTrusts.partnerKrb5Conf("ACME.GRAAL", "AD.ACME.FR", "kdc-abc.tenant-acme.svc.cluster.local:88");
         assertThat(inside).contains("[realms]\n    ACME.GRAAL = {\n        kdc = kdc-abc.tenant-acme.svc.cluster.local:88\n    }\n")
@@ -51,7 +51,7 @@ class KerberosTrustsTest {
     }
 
     @Test
-    @DisplayName("entrée de l'image : PARTENAIRE:in:kvno, ou :kvno-1 quand le précédent est gardé")
+    @DisplayName("image entry: PARTNER:in:kvno, or :kvno-1 when the previous one is kept")
     void entry() {
         ManagedKdcTrust trust = new ManagedKdcTrust();
         trust.setPartnerRealm("AD.ACME.FR");

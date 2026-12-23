@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Bibliothèques SAS → stockage de graal (docs/adr/0052-programmes-sas-sans-licence.md §3).
+"""SAS libraries → graal storage (docs/adr/0052-sas-programs-without-a-license.md §3).
 
-| LIBNAME | Cible |
+| LIBNAME | Target |
 |---|---|
-| WORK (défaut) | mémoire du run |
-| ``libname x "chemin";`` (BASE, V9) | répertoire : lecture ``.sas7bdat`` / ``.xpt`` / ``.parquet``, écriture Parquet |
-| ``libname x s3 "s3://bucket/préfixe" [accesskey= secretkey= endpoint= region=];`` | idem sur S3 (s3fs) |
-| ``libname x iceberg [namespace="…"];`` | catalogue Iceberg du locataire par la façade REST de graal-api (ADR 0029) |
+| WORK (default) | run memory |
+| ``libname x "path";`` (BASE, V9) | directory: reads ``.sas7bdat`` / ``.xpt`` / ``.parquet``, writes Parquet |
+| ``libname x s3 "s3://bucket/prefix" [accesskey= secretkey= endpoint= region=];`` | same on S3 (s3fs) |
+| ``libname x iceberg [namespace="…"];`` | the tenant’s Iceberg catalog through graal-api’s REST façade (ADR 0029) |
 | ``libname x postgres server= port= database= schema= user= password=;`` | PostgreSQL (psycopg2) |
-| ``libname x jdbc url="jdbc:postgresql://…" user= password=;`` | idem, URL JDBC PostgreSQL seulement |
+| ``libname x jdbc url="jdbc:postgresql://…" user= password=;`` | same, PostgreSQL JDBC URL only |
 
-Un identifiant n'est JAMAIS un littéral du programme : ``password=`` (et ``secretkey=``) n'acceptent
-qu'une référence ``"${secret:<nom>}"``, résolue dans ``/workspace/secrets/unseal.properties`` (les
-secrets du job, livrés par graal) — c'est la leçon du legacy, qui recopiait le mot de passe en clair.
+A credential is NEVER a literal of the program: ``password=`` (and ``secretkey=``) only accept
+a ``"${secret:<name>}"`` reference, resolved in ``/workspace/secrets/unseal.properties`` (the job
+secrets, delivered by graal) — this is the lesson of the legacy, which copied the password in clear text.
 """
 
 import io
@@ -33,12 +33,12 @@ def resolve_secret(value, what, session):
     v = (value or "").strip()
     m = SECRET_RE.match(v)
     if not m:
-        raise SasError(f"{what} : un identifiant ne s'écrit jamais en clair dans le programme ; "
-                       f"utiliser \"${{secret:<nom>}}\" (secret du job)")
+        raise SasError(f"{what}: a credential is never written in clear text in the program; "
+                       f"use \"${{secret:<name>}}\" (job secret)")
     name = m.group(1)
     secrets = session.job_secrets()
     if name not in secrets:
-        raise SasError(f"{what} : le secret « {name} » n'est pas attaché au job")
+        raise SasError(f"{what}: the secret '{name}' is not attached to the job")
     return secrets[name]
 
 
@@ -58,14 +58,14 @@ def _meta_from_json(raw):
     return cols, d.get("label")
 
 
-# Une date SAS compte les jours depuis le 1960-01-01, un datetime les secondes ; Arrow (et donc Parquet,
-# Iceberg, Trino) part du 1970-01-01.
+# A SAS date counts days since 1960-01-01, a datetime counts seconds; Arrow (and therefore Parquet,
+# Iceberg, Trino) starts from 1970-01-01.
 SAS_EPOCH_DAYS = 3653
 SAS_EPOCH_SECONDS = SAS_EPOCH_DAYS * 86400
 
 
 def _temporal(fmt):
-    """« date », « datetime » ou None selon le format SAS de la colonne (formats natifs seulement)."""
+    """“date”, “datetime” or None depending on the column’s SAS format (native formats only)."""
     from . import formats as F
     if not fmt:
         return None
@@ -83,8 +83,8 @@ def _temporal(fmt):
 
 
 def _numeric_array(c, s):
-    """Une colonne numérique : en date32 ou timestamp quand son format le dit (lisible comme une date par
-    Trino, Spark et le catalogue), en float64 sinon — ou si une valeur ne tient pas dans le type."""
+    """A numeric column: as date32 or timestamp when its format says so (readable as a date by
+    Trino, Spark and the catalog), as float64 otherwise — or if a value does not fit the type."""
     import numpy as np
     import pyarrow as pa
     values = s.astype("float64").to_numpy()
@@ -117,7 +117,7 @@ def to_arrow(table):
 
 
 def _iceberg_columns(schema):
-    """(nom, type Iceberg) des colonnes qu'écrit to_arrow, pour reconnaître une table au schéma changé."""
+    """(name, Iceberg type) of the columns written by to_arrow, to recognize a table whose schema changed."""
     import pyarrow as pa
     kinds = []
     for field in schema:
@@ -134,7 +134,7 @@ def _iceberg_columns(schema):
 
 
 def _sas_numbers(at):
-    """L'inverse de _numeric_array : date32 → jours SAS, timestamp → secondes SAS (float64)."""
+    """Inverse of _numeric_array: date32 → SAS days, timestamp → SAS seconds (float64)."""
     import pyarrow as pa
     import pyarrow.compute as pc
     columns = []
@@ -152,8 +152,8 @@ def _sas_numbers(at):
 def from_arrow(at):
     meta = (at.schema.metadata or {}).get(META_KEY)
     metas, label = _meta_from_json(meta) if meta else (None, None)
-    # Une table écrite par graal-sas garde le format de chaque colonne : ses dates reviennent en nombres SAS.
-    # Une table d'un autre moteur (sans ces métadonnées) passe par from_dataframe, qui sait lire un datetime.
+    # A table written by graal-sas keeps the format of each column: its dates come back as SAS numbers.
+    # A table from another engine (without this metadata) goes through from_dataframe, which can read a datetime.
     if metas:
         at = _sas_numbers(at)
     df = at.to_pandas(date_as_object=False)
@@ -191,8 +191,8 @@ def read_sas7bdat(fileobj_or_path, log=None, name=""):
                 if F.known_format(cand):
                     fspec = cand
                 elif log is not None:
-                    log.warning(f"{name} : le format {fmt.strip()} de la colonne {cname} n'est pas pris en charge ; "
-                                "il est ignoré à l'affichage.")
+                    log.warning(f"{name}: format {fmt.strip()} of column {cname} is not supported; "
+                                "it is ignored on display.")
             cols.append(Column(cname, "C" if is_char else "N", int(c.length) if is_char else 8, fspec, None,
                                label or None))
         frame = pd.DataFrame(out, columns=[c.name for c in cols])
@@ -237,7 +237,7 @@ class WorkLibrary(Library):
     def get(self, member):
         t = self.tables.get(member.upper())
         if t is None:
-            raise SasError(f"La table {self.name}.{member.upper()} n'existe pas.")
+            raise SasError(f"Table {self.name}.{member.upper()} does not exist.")
         return t
 
     def put(self, member, table):
@@ -260,8 +260,8 @@ class WorkLibrary(Library):
 
 
 class ConcatLibrary(Library):
-    """``LIBNAME x (a b …)`` : bibliothèques déjà affectées, lues dans l'ordre (la première qui a la table) ;
-    une table écrite va dans la première, comme SAS."""
+    """``LIBNAME x (a b …)``: already assigned libraries, read in order (the first that has the table);
+    a written table goes into the first, like SAS."""
     engine = "CONCAT"
 
     def __init__(self, name, libs):
@@ -274,7 +274,7 @@ class ConcatLibrary(Library):
     def get(self, member):
         lib = self._holder(member)
         if lib is None:
-            raise SasError(f"La table {self.name}.{member.upper()} n'existe pas.")
+            raise SasError(f"Table {self.name}.{member.upper()} does not exist.")
         return lib.get(member)
 
     def put(self, member, table):
@@ -299,7 +299,7 @@ class ConcatLibrary(Library):
 
 
 class FsLibrary(Library):
-    """Un répertoire, local ou S3 (fsspec)."""
+    """A directory, local or S3 (fsspec)."""
 
     engine = "BASE"
 
@@ -311,7 +311,7 @@ class FsLibrary(Library):
         self.log = log
         if fs is None:
             if not os.path.isdir(self.path):
-                raise SasError(f"LIBNAME {self.name} : le répertoire « {path} » n'existe pas.")
+                raise SasError(f"LIBNAME {self.name}: directory '{path}' does not exist.")
 
     def _join(self, f):
         return f"{self.path}/{f}"
@@ -340,7 +340,7 @@ class FsLibrary(Library):
     def get(self, member):
         f, ext = self._find(member)
         if f is None:
-            raise SasError(f"La table {self.name}.{member.upper()} n'existe pas ({self.path}).")
+            raise SasError(f"Table {self.name}.{member.upper()} does not exist ({self.path}).")
         if ext == "parquet":
             import pyarrow.parquet as pq
             with self._open(f) as fh:
@@ -358,12 +358,12 @@ class FsLibrary(Library):
 
     def put(self, member, table):
         if self.readonly:
-            raise SasError(f"La bibliothèque {self.name} est en lecture seule.")
+            raise SasError(f"Library {self.name} is read-only.")
         import pyarrow.parquet as pq
         f, ext = self._find(member)
         if f is not None and ext != "parquet":
-            raise SasError(f"{self.name}.{member.upper()} existe en .{ext} : graal-sas n'écrit que du Parquet "
-                           f"(écrire sous un autre nom).")
+            raise SasError(f"{self.name}.{member.upper()} exists as .{ext}: graal-sas only writes Parquet "
+                           f"(write under another name).")
         at = to_arrow(table)
         target = f"{member.lower()}.parquet"
         if self.fs is None:
@@ -394,9 +394,9 @@ class FsLibrary(Library):
 
 
 class IcebergLibrary(Library):
-    """Le catalogue Iceberg du locataire et le jeton de run (ADR 0029, ADR 0087) : `properties` de
-    iceberg.json — la façade REST de graal-api en mode jdbc (signature S3 déportée), Polaris en mode rest
-    (identifiants S3 vendus par table). Aucune clé S3 de l'entrepôt dans le run."""
+    """The tenant’s Iceberg catalog and the run token (ADR 0029, ADR 0087): `properties` of
+    iceberg.json — graal-api’s REST façade in jdbc mode (remote S3 signing), Polaris in rest mode
+    (S3 credentials vended per table). No warehouse S3 key in the run."""
 
     engine = "ICEBERG"
 
@@ -409,8 +409,8 @@ class IcebergLibrary(Library):
         if os.path.exists(path):
             with open(path) as f:
                 cfg = json.load(f)
-        # `properties` d'abord : en mode rest, l'`uri` de premier niveau est la façade, en LECTURE seule
-        # (503 en écriture). GRAAL_ICEBERG_URI / _TOKEN restent la surcharge explicite (bancs d'essai).
+        # `properties` first: in rest mode, the top-level `uri` is the façade, READ-only
+        # (503 on write). GRAAL_ICEBERG_URI / _TOKEN remain the explicit override (test benches).
         props = {k: v for k, v in (cfg.get("properties") or {}).items() if k != "type"}
         if uri or token or not props:
             uri = uri or cfg.get("uri")
@@ -418,13 +418,13 @@ class IcebergLibrary(Library):
             props = {"uri": uri, "token": token} if uri and token else {}
         self.namespace = namespace or os.environ.get("GRAAL_ICEBERG_NAMESPACE") or cfg.get("namespace")
         if not props.get("uri"):
-            raise SasError(f"LIBNAME {self.name} ICEBERG : aucun catalogue pour ce run (pas de "
-                           "/workspace/secrets/iceberg.json : façade coupée, ou identité du job sans droit "
-                           "sur le catalogue).")
+            raise SasError(f"LIBNAME {self.name} ICEBERG: no catalog for this run (no "
+                           "/workspace/secrets/iceberg.json: facade disabled, or job identity without permission "
+                           "on the catalog).")
         from pyiceberg.catalog.rest import RestCatalog
         self.catalog = RestCatalog("graal", **props)
         if not self.namespace:
-            raise SasError(f"LIBNAME {self.name} ICEBERG : namespace inconnu")
+            raise SasError(f"LIBNAME {self.name} ICEBERG: unknown namespace")
 
     def _id(self, member):
         return (self.namespace, member.lower())
@@ -434,7 +434,7 @@ class IcebergLibrary(Library):
         try:
             tbl = self.catalog.load_table(self._id(member))
         except NoSuchTableError:
-            raise SasError(f"La table {self.name}.{member.upper()} n'existe pas (Iceberg {self.namespace}).")
+            raise SasError(f"Table {self.name}.{member.upper()} does not exist (Iceberg {self.namespace}).")
         at = tbl.scan().to_arrow()
         props = tbl.properties or {}
         meta = props.get("graal.sas")
@@ -450,7 +450,7 @@ class IcebergLibrary(Library):
         meta = _meta_json(table)
         try:
             tbl = self.catalog.load_table(ident)
-            # Un type changé (une date écrite en double avant le 2026-10-23) recrée la table, comme un nom.
+            # A changed type (a date written as a double before 2026-10-23) recreates the table, like a name.
             if [(f.name, str(f.field_type)) for f in tbl.schema().fields] != _iceberg_columns(plain.schema):
                 self.catalog.drop_table(ident)
                 raise NoSuchTableError(str(ident))
@@ -458,8 +458,8 @@ class IcebergLibrary(Library):
             with tbl.transaction() as tx:
                 tx.set_properties({"graal.sas": meta})
         except NoSuchTableError:
-            # Le namespace du locataire peut ne pas exister encore (catalogue neuf) : la façade ne laisse
-            # créer que t_<locataire>, le seul que ce run nomme.
+            # The tenant namespace may not exist yet (new catalog): the façade only lets
+            # t_<tenant> be created, the only one this run names.
             from pyiceberg.exceptions import NamespaceAlreadyExistsError
             try:
                 self.catalog.create_namespace(self.namespace)
@@ -488,17 +488,17 @@ class PostgresLibrary(Library):
         if url:
             m = re.match(r"^jdbc:postgresql://([^/:?]+)(?::(\d+))?/([^?]+)", url.strip())
             if not m:
-                raise Unsupported(f"LIBNAME {name} JDBC", detail="seule une URL jdbc:postgresql:// est prise en charge")
+                raise Unsupported(f"LIBNAME {name} JDBC", detail="only a jdbc:postgresql:// URL is supported")
             host, port, db = m.group(1), int(m.group(2) or 5432), m.group(3)
         else:
             host = opts.get("SERVER") or opts.get("HOST")
             port = int(opts.get("PORT") or 5432)
             db = opts.get("DATABASE") or opts.get("DB")
         if not host or not db:
-            raise SasError(f"LIBNAME {name} : SERVER= et DATABASE= (ou URL=) sont obligatoires")
+            raise SasError(f"LIBNAME {name}: SERVER= and DATABASE= (or URL=) are mandatory")
         user = opts.get("USER") or opts.get("UID")
         if not user:
-            raise SasError(f"LIBNAME {name} : USER= est obligatoire")
+            raise SasError(f"LIBNAME {name}: USER= is required")
         if user.startswith("${secret:"):
             user = resolve_secret(user, f"LIBNAME {name} USER=", session)
         pwd = opts.get("PASSWORD") or opts.get("PWD")
@@ -511,8 +511,8 @@ class PostgresLibrary(Library):
         try:
             with self.engine_.connect() as c:
                 c.exec_driver_sql("select 1")
-        except Exception as e:  # noqa: BLE001 — le pilote lève des types variés
-            raise SasError(f"LIBNAME {name} : connexion à PostgreSQL {host}:{port}/{db} impossible "
+        except Exception as e:  # noqa: BLE001 — the driver raises various types
+            raise SasError(f"LIBNAME {name}: cannot connect to PostgreSQL {host}:{port}/{db} "
                            f"({type(e).__name__})")
 
     def get(self, member):
@@ -521,7 +521,7 @@ class PostgresLibrary(Library):
         names = {n.lower(): n for n in insp.get_table_names(schema=self.schema)}
         real = names.get(member.lower())
         if real is None:
-            raise SasError(f"La table {self.name}.{member.upper()} n'existe pas (schéma {self.schema}).")
+            raise SasError(f"Table {self.name}.{member.upper()} does not exist (schema {self.schema}).")
         with self.engine_.connect() as c:
             df = pd.read_sql_table(real, c, schema=self.schema)
         return Table.from_dataframe(df)
@@ -555,7 +555,7 @@ def s3_filesystem(opts, session):
     secret = opts.get("SECRETKEY") or opts.get("SECRET")
     if key or secret:
         if not (key and secret):
-            raise SasError("LIBNAME S3 : ACCESSKEY= et SECRETKEY= vont ensemble")
+            raise SasError("LIBNAME S3: ACCESSKEY= and SECRETKEY= go together")
         if key.startswith("${secret:"):
             key = resolve_secret(key, "LIBNAME S3 ACCESSKEY=", session)
         secret = resolve_secret(secret, "LIBNAME S3 SECRETKEY=", session)

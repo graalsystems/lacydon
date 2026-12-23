@@ -15,9 +15,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 /**
- * Le flux Pulsar GÉRÉ (dette 53) : sans ce nom de type, `{"type":"pulsar"}` ne se désérialisait pas
- * en {@link graal.systems.system.PulsarOptions} — le flux Pulsar géré était inatteignable par l'API
- * (2026-10-19). Distinct du type de JOB `pulsar` ({@link PulsarJobOptionsMixin}) : autre base polymorphe.
+ * The MANAGED Pulsar stream (debt 53): without this type name, `{"type":"pulsar"}` did not deserialize
+ * into {@link graal.systems.system.PulsarOptions} — the managed Pulsar stream was unreachable through the API
+ * (2026-10-19). Distinct from the `pulsar` JOB type ({@link PulsarJobOptionsMixin}): another polymorphic base.
  */
 @JsonTypeName("pulsar")
 public abstract class PulsarOptionsMixin {

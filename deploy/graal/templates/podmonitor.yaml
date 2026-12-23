@@ -1,9 +1,9 @@
 {{- if .Values.monitoring.podMonitor.enabled }}
 {{- /*
-PodMonitor (Prometheus Operator) : le pendant des VMPodScrape pour une installation sur
-Prometheus Operator (profil vanilla, INSTALL.md « Observabilité »). Mêmes cibles, mêmes chemins.
-Le port de graal-api : `management` quand le chart sépare le port de gestion
-(`api.managementPort`), `http` sinon — l'actuator suit le port de gestion.
+PodMonitor (Prometheus Operator): the counterpart of the VMPodScrapes for an installation on
+Prometheus Operator (vanilla profile, INSTALL.md "Observability"). Same targets, same paths.
+The graal-api port: `management` when the chart separates the management port
+(`api.managementPort`), `http` otherwise — the actuator follows the management port.
 */}}
 {{- $apiPort := ternary "management" "http" (not (empty (dig "managementPort" "" .Values.api))) }}
 {{- $targets := list (dict "component" "api" "port" $apiPort "path" "/actuator/prometheus") }}

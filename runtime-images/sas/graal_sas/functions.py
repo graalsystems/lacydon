@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Les fonctions de l'étape DATA de la liste publiée (≈ 120). Une fonction absente lève Unsupported
-avec son nom : jamais d'appel ignoré."""
+"""The DATA step functions of the published list (≈ 120). A missing function raises Unsupported
+with its name: a call is never ignored."""
 
 import datetime as _dt
 import math
@@ -47,7 +47,7 @@ def _nonmissing(vals):
     return out
 
 
-# --- numériques ------------------------------------------------------------------------------------
+# --- numeric ---------------------------------------------------------------------------------------
 
 def _fuzz_round(x, unit=1.0):
     if x != x or unit != unit:
@@ -205,7 +205,7 @@ def _probit(p):
     return statistics.NormalDist().inv_cdf(p)
 
 
-# --- caractères ------------------------------------------------------------------------------------
+# --- character -------------------------------------------------------------------------------------
 
 def f_substr(args):
     s = chr_(args[0])
@@ -216,12 +216,12 @@ def f_substr(args):
     ln = num(args[2]) if len(args) > 2 else None
     if pos < 1 or pos > max(len(s), 1) + 0:
         if pos < 1 or pos > len(s.ljust(max(len(s), 1))):
-            raise SasError(f"Argument 2 de SUBSTR invalide : {pos}")
+            raise SasError(f"Invalid argument 2 of SUBSTR: {pos}")
     if ln is None or ln != ln:
         return s[pos - 1:]
     ln = int(ln)
     if ln < 0:
-        raise SasError(f"Argument 3 de SUBSTR invalide : {ln}")
+        raise SasError(f"Invalid argument 3 of SUBSTR: {ln}")
     return s[pos - 1:pos - 1 + ln]
 
 
@@ -527,12 +527,12 @@ def _prx(pattern):
         return _PRX_CACHE[p]
     m = re.match(r"^(s?)/(.*)/([a-z]*)$", p, re.S)
     if not m:
-        raise SasError(f"Expression régulière Perl invalide : {p}")
+        raise SasError(f"Invalid Perl regular expression: {p}")
     if m.group(1) == "s":
         body = m.group(2)
         parts = re.split(r"(?<!\\)/", body)
         if len(parts) != 2:
-            raise SasError(f"Substitution PRX invalide : {p}")
+            raise SasError(f"Invalid PRX substitution: {p}")
         pat, repl = parts
         repl = re.sub(r"\$(\d+)", r"\\\1", repl)
     else:
@@ -561,7 +561,7 @@ def f_prxmatch(args):
 def f_prxchange(args):
     rx, repl = _prx(args[0])
     if repl is None:
-        raise SasError("PRXCHANGE exige une expression s/…/…/")
+        raise SasError("PRXCHANGE requires an s/…/…/ expression")
     times = int(num(args[1]))
     s = chr_(args[2]).rstrip(" ")
     return rx.sub(repl, s, count=0 if times < 0 else times)
@@ -653,15 +653,15 @@ def _interval(name):
     s = chr_strip(name).strip().upper()
     m = re.fullmatch(r"(DT)?([A-Z]+?)(\d*)(\.\d+)?", s)
     if not m:
-        raise SasError(f"Intervalle de date invalide : {s}")
+        raise SasError(f"Invalid date interval: {s}")
     dt, base, mult, shift = m.groups()
     if shift:
-        raise Unsupported(f"L'intervalle décalé {s}")
+        raise Unsupported(f"The shifted interval {s}")
     mult = int(mult) if mult else 1
     if base in ("HOUR", "MINUTE", "SECOND"):
         return ("T", {"HOUR": 3600, "MINUTE": 60, "SECOND": 1}[base] * mult, False)
     if base not in _INTERVALS:
-        raise Unsupported(f"L'intervalle {s}")
+        raise Unsupported(f"The interval {s}")
     return (base, mult, bool(dt))
 
 
@@ -678,7 +678,7 @@ def _period_index(d, base):
         return d.year * 2 + (d.month - 1) // 6
     if base == "YEAR":
         return d.year
-    raise Unsupported(f"L'intervalle {base}")
+    raise Unsupported(f"The interval {base}")
 
 
 def _period_start(idx, base):
@@ -694,7 +694,7 @@ def _period_start(idx, base):
         return _dt.date(idx // 2, (idx % 2) * 6 + 1, 1)
     if base == "YEAR":
         return _dt.date(idx, 1, 1)
-    raise Unsupported(f"L'intervalle {base}")
+    raise Unsupported(f"The interval {base}")
 
 
 def _period_end(idx, base):
@@ -756,7 +756,7 @@ def _intnx_date(d, base, n, align):
     if align == "M":
         s, e = _period_start(idx, base), _period_end(idx, base)
         return s + _dt.timedelta(days=(e - s).days // 2)
-    # S : même jour, borné à la fin de la période
+    # S: same day, bounded to the end of the period
     if base in ("MONTH", "QTR", "SEMIYEAR", "YEAR"):
         months = {"MONTH": 1, "QTR": 3, "SEMIYEAR": 6, "YEAR": 12}[base] * n
         y, m = divmod(d.month - 1 + months, 12)
@@ -778,7 +778,7 @@ def f_intnx(args):
     n = int(n) * mult
     align = chr_strip(args[3]).strip().upper()[:1] if len(args) > 3 else "B"
     if align not in ("B", "M", "E", "S"):
-        raise SasError(f"Alignement INTNX invalide : {args[3]}")
+        raise SasError(f"Invalid INTNX alignment: {args[3]}")
     if base == "T":
         if align == "B":
             return (math.floor(x / mult) + n) * mult
@@ -806,12 +806,12 @@ def f_yrdif(args):
     da, db = V.date_from_sas(a), V.date_from_sas(b)
     if basis == "AGE":
         years = db.year - da.year
-        anniv = _safe_date(db.year, da.month, da.day)
-        if db < anniv:
+        birthday = _safe_date(db.year, da.month, da.day)
+        if db < birthday:
             years -= 1
-            anniv = _safe_date(db.year - 1, da.month, da.day)
-        nxt = _safe_date(anniv.year + 1, da.month, da.day)
-        return years + (db - anniv).days / (nxt - anniv).days
+            birthday = _safe_date(db.year - 1, da.month, da.day)
+        nxt = _safe_date(birthday.year + 1, da.month, da.day)
+        return years + (db - birthday).days / (nxt - birthday).days
     if basis == "ACT/ACT" or basis == "ACTUAL":
         if da.year == db.year:
             return (db - da).days / (366 if _leap(da.year) else 365)
@@ -827,7 +827,7 @@ def f_yrdif(args):
         d1 = min(da.day, 30)
         d2 = min(db.day, 30) if d1 == 30 or db.day < 31 else db.day
         return ((db.year - da.year) * 360 + (db.month - da.month) * 30 + (d2 - d1)) / 360.0
-    raise SasError(f"Base YRDIF invalide : {basis}")
+    raise SasError(f"Invalid YRDIF basis: {basis}")
 
 
 def f_datdif(args):
@@ -943,8 +943,8 @@ def _missing_fn(args):
     return 1.0 if V.is_missing(args[0]) else 0.0
 
 
-# nom -> (fonction(args), type de retour, longueur, min arg, max arg)
-#   longueur : entier, "arg0" (longueur du 1er argument) ou "fmt"
+# name -> (function(args), return type, length, min args, max args)
+#   length: integer, "arg0" (length of the 1st argument) or "fmt"
 REGISTRY = {
     "ABS": (lambda a: abs(num(a[0])), "N", 8, 1, 1),
     "CEIL": (lambda a: _ceil(a[0]), "N", 8, 1, 1),
@@ -992,7 +992,7 @@ REGISTRY = {
     "PROBNORM": (lambda a: _probnorm(a[0]), "N", 8, 1, 1),
     "PROBIT": (lambda a: _probit(a[0]), "N", 8, 1, 1),
     "MISSING": (_missing_fn, "N", 8, 1, 1),
-    # caractères
+    # character
     "SUBSTR": (f_substr, "C", "arg0", 2, 3),
     "SUBSTRN": (f_substrn, "C", "arg0", 2, 3),
     "UPCASE": (lambda a: chr_(a[0]).upper(), "C", "arg0", 1, 1),
@@ -1071,24 +1071,24 @@ REGISTRY = {
     "DATDIF": (f_datdif, "N", 8, 2, 3),
 }
 
-UNSUPPORTED_FUNCTIONS = {"PUTN", "PUTC", "INPUTN", "INPUTC"}  # voir compile_call : prises en charge à part
+UNSUPPORTED_FUNCTIONS = {"PUTN", "PUTC", "INPUTN", "INPUTC"}  # see compile_call: handled separately
 
 
 def call_by_name(name, args):
-    """Appel direct (pour %SYSFUNC) : valeurs Python déjà converties."""
+    """Direct call (for %SYSFUNC): Python values already converted."""
     spec = REGISTRY.get(name.upper())
     if spec is None:
-        raise Unsupported(f"La fonction {name.upper()}")
+        raise Unsupported(f"The {name.upper()} function")
     fn, rtype, rlen, nmin, nmax = spec
     if not (nmin <= len(args) <= nmax):
-        raise SasError(f"Nombre d'arguments invalide pour {name.upper()} ({len(args)})")
+        raise SasError(f"Invalid number of arguments for {name.upper()} ({len(args)})")
     try:
         return fn(list(args)), rtype
     except (IndexError, TypeError, ValueError, OverflowError) as e:
-        raise SasError(f"Arguments invalides pour la fonction {name.upper()} ({e})")
+        raise SasError(f"Invalid arguments for function {name.upper()} ({e})")
 
 
-# --- compilation des appels --------------------------------------------------------------------
+# --- compilation of calls ----------------------------------------------------------------------
 
 def _flatten_args(compiler, node):
     out = []
@@ -1098,7 +1098,7 @@ def _flatten_args(compiler, node):
                 if kind == "ARRAY":
                     arr = compiler.env.array(item)
                     if arr is None:
-                        raise SasError(f"Tableau {item} non défini", node.line)
+                        raise SasError(f"Undefined array {item}", node.line)
                     for s in arr.slots:
                         out.append(Compiled((lambda i: lambda pdv: pdv[i])(s), arr.type, arr.length))
                 else:
@@ -1120,7 +1120,7 @@ def _fmt_arg(node, compiler, what):
     if node.kind == "num":
         v = node.a
         return (str(int(v)) if float(v).is_integer() else str(v)) + "."
-    raise SasError(f"{what} : un nom de format est attendu", node.line)
+    raise SasError(f"{what}: a format name is expected", node.line)
 
 
 def compile_call(compiler, node):
@@ -1131,7 +1131,7 @@ def compile_call(compiler, node):
         m = re.fullmatch(r"(LAG|DIF)(\d*)", name)
         k = int(m.group(2) or 1)
         if len(raw_args) != 1:
-            raise SasError(f"{name} prend un argument", node.line)
+            raise SasError(f"{name} takes one argument", node.line)
         arg = compiler.compile(raw_args[0])
         f = arg.fn
         is_char = arg.is_char
@@ -1157,16 +1157,16 @@ def compile_call(compiler, node):
         return Compiled(dif, "N", 8, node)
     if name in ("PUT", "PUTN", "PUTC"):
         if len(raw_args) != 2:
-            raise SasError(f"{name} prend deux arguments", node.line)
+            raise SasError(f"{name} takes two arguments", node.line)
         arg = compiler.compile(raw_args[0])
         a1 = raw_args[1]
         f = arg.fn
         if a1.kind == "fmt" or name == "PUT":
             spec = F.check_format(_fmt_arg(a1, compiler, name), node.line)
             if arg.is_char and not spec.is_char and not F.CATALOG.get(spec.name):
-                raise SasError(f"Le format {spec.text()} est numérique, la valeur est caractère", node.line)
+                raise SasError(f"Format {spec.text()} is numeric, the value is character", node.line)
             if not arg.is_char and spec.is_char:
-                raise SasError(f"Le format {spec.text()} est caractère, la valeur est numérique", node.line)
+                raise SasError(f"Format {spec.text()} is character, the value is numeric", node.line)
             width = F.format_width(spec) if (not spec.is_char or spec.w) else (arg.length or 8)
             return Compiled(lambda pdv: F.format_value(f(pdv), spec).rstrip(" "), "C", width, node)
         fa = compiler.compile(a1).fn
@@ -1174,11 +1174,11 @@ def compile_call(compiler, node):
                         "C", 200, node)
     if name in ("INPUT", "INPUTN", "INPUTC"):
         if len(raw_args) != 2:
-            raise SasError(f"{name} prend deux arguments", node.line)
+            raise SasError(f"{name} takes two arguments", node.line)
         arg = compiler.compile(raw_args[0])
         spec = F.parse_spec(_fmt_arg(raw_args[1], compiler, name))
         if not F.known_informat(spec):
-            raise Unsupported(f"L'informat {spec.text()}", node.line)
+            raise Unsupported(f"The informat {spec.text()}", node.line)
         f = arg.fn
         notes = env.data_notes
         if spec.is_char:
@@ -1193,10 +1193,10 @@ def compile_call(compiler, node):
         return Compiled(inp, "N", 8, node)
     if name in ("DIM", "HBOUND", "LBOUND"):
         if not raw_args or raw_args[0].kind not in ("var", "arrall"):
-            raise SasError(f"{name} attend un nom de tableau", node.line)
+            raise SasError(f"{name} expects an array name", node.line)
         arr = env.array(raw_args[0].a)
         if arr is None:
-            raise SasError(f"Tableau {raw_args[0].a} non défini", node.line)
+            raise SasError(f"Undefined array {raw_args[0].a}", node.line)
         d = 1
         if len(raw_args) > 1:
             d = int(raw_args[1].a)
@@ -1205,7 +1205,7 @@ def compile_call(compiler, node):
         v = float({"DIM": size, "LBOUND": lo, "HBOUND": lo + size - 1}[name])
         return Compiled(lambda pdv: v, "N", 8, node)
     if name == "ENVLEN":
-        # longueur d'une variable d'environnement, -1 si elle n'existe pas (idiome : tester avant SYSGET)
+        # length of an environment variable, -1 if it does not exist (idiom: test before SYSGET)
         import os
         arg = compiler.compile(raw_args[0]).fn
 
@@ -1214,7 +1214,7 @@ def compile_call(compiler, node):
             return -1.0 if v is None else float(len(v))
         return Compiled(envlen, "N", 8, node)
     if name == "SYSGET":
-        # variable d'environnement du run (variables du job dans graal) ; absente : chaîne vide et une note
+        # environment variable of the run (job variables in graal); absent: empty string and a note
         import os
         arg = compiler.compile(raw_args[0]).fn
 
@@ -1222,7 +1222,7 @@ def compile_call(compiler, node):
             k = chr_(arg(pdv)).strip()
             v = os.environ.get(k)
             if v is None:
-                env.runtime_note(f"SYSGET : la variable d'environnement {k} n'existe pas.")
+                env.runtime_note(f"SYSGET: the environment variable {k} does not exist.")
                 return ""
             return v
         return Compiled(sysget, "C", 200, node)
@@ -1234,13 +1234,13 @@ def compile_call(compiler, node):
             from .macro import unmask
             v = sess.macro.lookup(chr_(arg(pdv)).strip())
             if v is None:
-                env.runtime_note(f"SYMGET : variable macro {chr_(arg(pdv)).strip()} introuvable.")
+                env.runtime_note(f"SYMGET: macro variable {chr_(arg(pdv)).strip()} not found.")
                 return ""
             return unmask(v)
         return Compiled(symget, "C", 200, node)
     if name in ("VNAME",):
         if raw_args[0].kind != "var" and raw_args[0].kind != "arr":
-            raise SasError("VNAME attend une variable", node.line)
+            raise SasError("VNAME expects a variable", node.line)
         if raw_args[0].kind == "var":
             v = env.var(raw_args[0].a).name
             return Compiled(lambda pdv: v, "C", 32, node)
@@ -1269,11 +1269,11 @@ def compile_call(compiler, node):
         return Compiled(lambda pdv: 1.0 if (lambda v: v != v)(num(f(pdv))) else 0.0, "N", 8, node)
     spec = REGISTRY.get(name)
     if spec is None:
-        raise Unsupported(f"La fonction {name}", node.line)
+        raise Unsupported(f"The {name} function", node.line)
     fn, rtype, rlen, nmin, nmax = spec
     args = _flatten_args(compiler, node)
     if not (nmin <= len(args) <= nmax):
-        raise SasError(f"Nombre d'arguments invalide pour la fonction {name} ({len(args)})", node.line)
+        raise SasError(f"Invalid number of arguments for function {name} ({len(args)})", node.line)
     if rlen == "arg0":
         rlen = args[0].length if args and args[0].is_char else 200
         if name == "SUBSTR" and len(raw_args) == 3 and raw_args[2].kind == "num" and raw_args[2].a == raw_args[2].a:
@@ -1288,7 +1288,7 @@ def compile_call(compiler, node):
         except SasError:
             raise
         except (IndexError, TypeError, ValueError, OverflowError, ZeroDivisionError) as e:
-            raise SasError(f"Arguments invalides pour la fonction {_name} ({e})")
+            raise SasError(f"Invalid arguments for function {_name} ({e})")
     if n == 0:
         return Compiled(lambda pdv: fn([]), rtype, rlen, node)
     if n == 1:

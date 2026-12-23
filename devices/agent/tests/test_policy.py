@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Politique locale : registres, types, plafonds, défauts, fichier absent ou invalide."""
+"""Local policy: registries, types, caps, defaults, missing or invalid file."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def reason(policy, **over):
     return e.value.reason
 
 
-def test_fichier_absent_refuse_tout(tmp_path):
+def test_missing_file_refuses_everything(tmp_path):
     policy = Policy.load(str(tmp_path / "absent.yaml"))
     assert reason(policy) == "POLICY_REGISTRY_DENIED"
 
@@ -31,17 +31,17 @@ def test_fichier_absent_refuse_tout(tmp_path):
     [
         (IMAGE, True),
         ("harbor.example/graal", True),
-        ("harbor.example/graal/sous/chemin:1", True),
+        ("harbor.example/graal/sub/path:1", True),
         ("harbor.example/graalevil/x:1", False),
         ("harbor.example.evil.com/graal/x:1", False),
         ("evil.io/harbor.example/graal/x:1", False),
     ],
 )
-def test_registre_par_frontiere_de_segment(policy, image, ok):
+def test_registry_by_segment_boundary(policy, image, ok):
     assert policy.registry_allowed(image) is ok
 
 
-def test_types_autorises(policy):
+def test_allowed_types(policy):
     restricted = Policy.from_dict(
         {"allowed_registries": ["harbor.example"], "allowed_types": ["python"]}
     )
@@ -49,7 +49,7 @@ def test_types_autorises(policy):
     restricted.check(s(type="python"))
 
 
-def test_plafonds_et_defauts(policy):
+def test_caps_and_defaults(policy):
     assert reason(policy, resources={"cpu": "2500m"}) == "POLICY_CPU_EXCEEDED"
     assert reason(policy, resources={"memory": "5Gi"}) == "POLICY_MEMORY_EXCEEDED"
     r = policy.check(s(resources={}, timeout_s=None))
@@ -58,13 +58,13 @@ def test_plafonds_et_defauts(policy):
     assert (r.cpu, r.memory) == ("2", "4Gi")
 
 
-def test_digest_exige():
+def test_digest_required():
     strict = Policy.from_dict({"allowed_registries": ["harbor.example"], "require_digest": True})
     assert reason(strict, image="harbor.example/graal/x:latest") == "POLICY_DIGEST_REQUIRED"
     strict.check(s())
 
 
-def test_timeout_plafonne():
+def test_timeout_capped():
     p = Policy.from_dict({"allowed_registries": ["harbor.example"], "max_timeout_s": 100})
     assert reason(p, timeout_s=101) == "POLICY_TIMEOUT_EXCEEDED"
 
@@ -74,17 +74,17 @@ def test_timeout_plafonne():
     [
         {"run_as_user": 0},
         {"allowed_types": ["spark"]},
-        {"inconnue": 1},
-        {"max_cpu": "beaucoup"},
-        {"service_ingress_cidrs": ["pas-un-cidr"]},
+        {"unknown": 1},
+        {"max_cpu": "a-lot"},
+        {"service_ingress_cidrs": ["not-a-cidr"]},
     ],
 )
-def test_politique_invalide(data):
+def test_invalid_policy(data):
     with pytest.raises((ValueError, SpecError)):
         Policy.from_dict(data)
 
 
-def test_politique_invalide_sur_disque_refuse_tout(tmp_path):
+def test_invalid_policy_on_disk_refuses_everything(tmp_path):
     path = tmp_path / "policy.yaml"
     path.write_text("run_as_user: 0\nallowed_registries: [harbor.example]\n")
     holder = PolicyHolder(str(path))
@@ -94,10 +94,10 @@ def test_politique_invalide_sur_disque_refuse_tout(tmp_path):
 
     os.utime(path, (1, 1))
     holder()._check()
-    holder().check(s())  # relue sans redémarrage
+    holder().check(s())  # reread without restart
 
 
-def test_quantites():
+def test_quantities():
     assert parse_cpu("500m") == parse_cpu("0.5")
     assert parse_memory("1Gi") == 2**30 and parse_memory("1G") == 10**9
     assert parse_memory("1024") == 1024

@@ -14,14 +14,16 @@ import lombok.Data;
 import java.util.List;
 
 /**
- * Le type {@code hadoop-assess} (ADR 0105, lot H6) : un run de la PLATEFORME (image {@code hadoop-assess}) qui lit
- * le parc Hadoop du client par les connexions du projet, sans jamais lui écrire, et imprime son évaluation
- * ({@code GRAAL_RUN_REPORT}, {@code GRAAL_RUN_RESULTS}). Chaque source est facultative ; il en faut une.
+ * The {@code hadoop-assess} type (ADR 0105, lot H6): a PLATFORM run ({@code hadoop-assess} image) that reads
+ * the customer's Hadoop estate through the project connections, without ever writing to it, and prints its
+ * assessment
+ * ({@code GRAAL_RUN_REPORT}, {@code GRAAL_RUN_RESULTS}). Each source is optional; one is required.
  *
  * <ul>
- *   <li>ResourceManager, JobHistory, Oozie, Ranger : une connexion {@code http} sans authentification, ou
- *       Kerberos (SPNEGO) par le ticket du run — le principal d'une connexion {@code hdfs} kerbérisée citée ;</li>
- *   <li>WebHDFS : une connexion {@code hdfs} ({@code hdfs_paths} : les répertoires à mesurer).</li>
+ *   <li>ResourceManager, JobHistory, Oozie, Ranger: an {@code http} connection without authentication, or
+ *       Kerberos (SPNEGO) with the run's ticket — the principal of a cited kerberized {@code hdfs}
+ *       connection;</li>
+ *   <li>WebHDFS: an {@code hdfs} connection ({@code hdfs_paths}: the directories to measure).</li>
  * </ul>
  */
 @Data
@@ -31,10 +33,10 @@ public class HadoopAssessOptions extends Options {
     private String oozieConnectionId;
     private String rangerConnectionId;
     private String hdfsConnectionId;
-    /** Les répertoires HDFS mesurés (absolus) ; absents : {@code /}. */
+    /** The measured HDFS directories (absolute); absent: {@code /}. */
     private List<String> hdfsPaths;
-    /** La fenêtre des applications YARN lues, en jours (30 par défaut). */
+    /** The window of YARN applications read, in days (30 by default). */
     private Integer windowDays;
-    /** Le nombre maximal d'applications (et d'exécutions Oozie) lues par source (1 000 par défaut). */
+    /** The maximum number of applications (and Oozie executions) read per source (1,000 by default). */
     private Integer maxApplications;
 }

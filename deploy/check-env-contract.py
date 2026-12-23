@@ -1,38 +1,38 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Le chart et l'application parlent-ils le même dictionnaire ?
+"""Do the chart and the application speak the same dictionary?
 
-Ce contrôle existe parce que la réponse a été NON pendant tout le montage de la
-plateforme, sans qu'aucun outil ne le dise. Sur les 22 clés du ConfigMap
-`graal-api-config`, 4 étaient lues ; sur les 7 clés du garde `preflight`, 1 ; sur
-les 2 clés `env:` du conteneur, ZÉRO. L'application démarrait quand même, et
-`/actuator/health` répondait : une variable d'environnement que personne ne lit
-ne produit aucune erreur, et un placeholder `${VAR:defaut}` dont la variable
-manque prend son défaut en silence. Le pod visait `localhost:5432`.
+This check exists because the answer was NO throughout the whole build-up of the
+platform, without any tool saying so. Of the 22 keys of the ConfigMap
+`graal-api-config`, 4 were read; of the 7 keys of the `preflight` guard, 1; of
+the 2 `env:` keys of the container, ZERO. The application started anyway, and
+`/actuator/health` answered: an environment variable that nobody reads
+produces no error, and a `${VAR:defaut}` placeholder whose variable
+is missing silently takes its default. The pod was targeting `localhost:5432`.
 
-Ni `helm lint`, ni `kubeconform`, ni `check-rendered.py` ne peuvent voir ça : les
-objets étaient parfaitement bien formés et parfaitement admissibles. Il faut
-confronter le RENDU à la SOURCE de l'application.
+Neither `helm lint`, nor `kubeconform`, nor `check-rendered.py` can see that: the
+objects were perfectly well formed and perfectly admissible. The RENDER has to be
+compared with the application SOURCE.
 
     helm template … | deploy/check-env-contract.py --name <chart/env>
 
-Trois confrontations, chacune sur un écart qui s'est déjà produit :
+Three comparisons, each on a gap that has already happened:
 
-  1. ÉMIS SANS LECTEUR — une variable posée dans le ConfigMap ou en `env:` du
-     conteneur `api` qu'aucun `${…}` de l'application ne résout. Symptôme réel :
-     `POSTGRES_HOST`, qui laissait la base par défaut.
-  2. LU SANS DÉFAUT ET NON ÉMIS — un placeholder obligatoire que le chart ne
-     fournit pas : le contexte Spring refuse de démarrer sur
-     « Could not resolve placeholder ». C'est la seule catégorie qui casse
-     BRUYAMMENT, et donc la seule qu'on ne découvre pas trop tard.
-  3. CLÉ DE COFFRE HORS CONTRAT — un `secretKeyRef` ou un
-     `api.requiredSecretKeys` qui nomme une clé absente de `backend/ENV.md`.
-     L'opérateur Infisical ne signale pas une clé absente : il matérialise
-     « <no value> ». Une clé hors contrat est donc garantie fausse, en silence.
+  1. EMITTED WITHOUT A READER — a variable set in the ConfigMap or in the `env:` of
+     the `api` container that no `${…}` of the application resolves. Real symptom:
+     `POSTGRES_HOST`, which left the database at its default.
+  2. READ WITHOUT A DEFAULT AND NOT EMITTED — a mandatory placeholder that the chart
+     does not provide: the Spring context refuses to start with
+     "Could not resolve placeholder". It is the only category that breaks
+     LOUDLY, and therefore the only one not discovered too late.
+  3. VAULT KEY OUTSIDE THE CONTRACT — a `secretKeyRef` or an
+     `api.requiredSecretKeys` that names a key absent from `backend/ENV.md`.
+     The Infisical operator does not report a missing key: it materializes
+     "<no value>". A key outside the contract is therefore guaranteed wrong, silently.
 
-LECTURE SEULE sur `backend/` : ce script n'écrit rien, il lit la source comme
-référence. Le sens de l'alignement est déjà tranché — c'est le chart qui suit
-l'application.
+READ-ONLY on `backend/`: this script writes nothing, it reads the source as a
+reference. The direction of the alignment is already decided — the chart follows
+the application.
 """
 import argparse
 import os
@@ -42,208 +42,208 @@ import sys
 try:
     import yaml
 except ImportError:  # pragma: no cover
-    sys.exit("PyYAML manquant : `pip install pyyaml` ou `uv run --with pyyaml`.")
+    sys.exit("PyYAML missing: `pip install pyyaml` or `uv run --with pyyaml`.")
 
-# ── La SOURCE DE VÉRITÉ, côté application ────────────────────────────────────
-# Les deux fichiers où vivent tous les placeholders d'environnement du
-# monolithe. `graal-defaults.yml` est importé par `application.yml`
-# (`spring.config.import`), et chacune de ses lignes correspond à un
-# « Could not resolve placeholder » rencontré à un démarrage RÉEL.
+# ── The SOURCE OF TRUTH, application side ────────────────────────────────────
+# The two files where all the environment placeholders of the
+# monolith live. `graal-defaults.yml` is imported by `application.yml`
+# (`spring.config.import`), and each of its lines corresponds to a
+# "Could not resolve placeholder" met on a REAL startup.
 APP_CONFIG_FILES = (
     "backend/app/src/main/resources/application.yml",
     "backend/app/src/main/resources/graal-defaults.yml",
-    # `feign-loopback.yml` en faisait partie (importé lui aussi par `spring.config.import`) ; il a
-    # disparu avec les clients Feign au chantier C6 (2026-09-27). Le jour où un fichier est de
-    # nouveau importé, il faut l'ajouter ici : un oubli serait invisible.
+    # `feign-loopback.yml` was one of them (also imported through `spring.config.import`); it
+    # disappeared with the Feign clients in workstream C6 (2026-09-27). The day a file is imported
+    # again, it must be added here: an omission would be invisible.
 )
-# Le code peut aussi nommer une variable d'environnement directement dans un
-# `@Value`. Aujourd'hui il n'en existe aucun (tous les `@Value` visent des
-# propriétés POINTÉES, résolues par les fichiers ci-dessus) — on balaie quand
-# même, parce que le jour où il y en aura un, il sera invisible autrement.
+# The code can also name an environment variable directly in a
+# `@Value`. Today there is none (every `@Value` targets DOTTED
+# properties, resolved by the files above) — we sweep anyway,
+# because the day there is one, it will be invisible otherwise.
 #
-# ⚠️ On ne balaie QUE le contenu des annotations `@Value`, et JAMAIS les sources
-# de test. Le balayage naïf de tout le texte `.java` a produit un faux positif le
-# 2026-09-25 : la javadoc de `SeedGraalContextTest` cite `{@code ${S3_ACCESS_KEY_ID}}`
-# — sans le `:` qui marque un défaut — et le contrôle a conclu que l'application
-# refuserait de démarrer. Un contrôle qui crie à tort est un contrôle qu'on finit
-# par ignorer. Même piège que les commentaires des `.yml`, déjà traité plus bas.
+# ⚠️ We ONLY sweep the content of `@Value` annotations, and NEVER the test
+# sources. A naive sweep of all the `.java` text produced a false positive on
+# 2026-09-25: the javadoc of `SeedGraalContextTest` quotes `{@code ${S3_ACCESS_KEY_ID}}`
+# — without the `:` that marks a default — and the check concluded that the application
+# would refuse to start. A check that cries wolf is a check people end up
+# ignoring. Same trap as the `.yml` comments, already handled further down.
 JAVA_GLOBS = ("backend",)
-JAVA_EXCLUS = ("/src/test/", "/target/")
+JAVA_EXCLUDED = ("/src/test/", "/target/")
 VALUE_ANNOTATION = re.compile(r'@Value\s*\(\s*"([^"]*)"')
 
-# `${NOM}` ou `${NOM:defaut}`. On capture aussi les imbrications
-# (`${A:${B:}}`) : les deux noms comptent comme lus.
+# `${NAME}` or `${NAME:default}`. Nestings are also captured
+# (`${A:${B:}}`): both names count as read.
 PLACEHOLDER = re.compile(r"\$\{([A-Z][A-Z0-9_]*)(:?)")
-# `${graal.devices.api-endpoint:}` : les propriétés POINTÉES lues par un @Value
-# (pour LUS_PAR_RELAXED_BINDING, plus bas).
-PROPRIETE_POINTEE = re.compile(r"\$\{([a-z][a-z0-9.-]*)")
-PROPRIETES_VALUE = set()
+# `${graal.devices.api-endpoint:}`: the DOTTED properties read by a @Value
+# (for READ_BY_RELAXED_BINDING, further down).
+DOTTED_PROPERTY = re.compile(r"\$\{([a-z][a-z0-9.-]*)")
+VALUE_PROPERTIES = set()
 
-# ── Ce qui n'est PAS un placeholder de l'application, et c'est normal ────────
-# Spring lit `SPRING_PROFILES_ACTIVE`, `LOGGING_LEVEL_…`, `MANAGEMENT_…` par
-# relaxed binding : ces noms n'apparaissent dans AUCUN `${…}` du code, et
-# pourtant ils configurent l'application. Idem `JAVA_TOOL_OPTIONS`, lu par la
-# JVM avant tout code. Ils sont listés — pas ignorés : une faute de frappe sur
-# un de ces préfixes reste invisible, et il faut le savoir en lisant le rapport.
+# ── What is NOT an application placeholder, and that is normal ────────
+# Spring reads `SPRING_PROFILES_ACTIVE`, `LOGGING_LEVEL_…`, `MANAGEMENT_…` through
+# relaxed binding: these names appear in NO `${…}` of the code, and
+# yet they configure the application. Same for `JAVA_TOOL_OPTIONS`, read by the
+# JVM before any code. They are listed — not ignored: a typo on
+# one of these prefixes stays invisible, and you need to know that when reading the report.
 PREFIXES_RELAXED = ("SPRING_", "MANAGEMENT_", "LOGGING_", "SERVER_")
-NOMS_HORS_PLACEHOLDER = {"JAVA_TOOL_OPTIONS"}
+NAMES_OUTSIDE_PLACEHOLDER = {"JAVA_TOOL_OPTIONS"}
 
-# ── Dérogations : émis SANS lecteur, volontairement ──────────────────────────
-# Chaque entrée est une dette explicite, pas un silence. Le contrôle échoue
-# aussi quand une dérogation devient OBSOLÈTE (le backend s'est mis à lire la
-# variable) : c'est lui qui vient alors demander de retirer la ligne.
-EMIS_SANS_LECTEUR = {
+# ── Waivers: emitted WITHOUT a reader, on purpose ──────────────────────────
+# Each entry is an explicit debt, not a silence. The check also fails
+# when a waiver becomes OBSOLETE (the backend started reading the
+# variable): it is then the check that asks for the line to be removed.
+EMITTED_WITHOUT_READER = {
 }
 
-# ── Lus par RELAXED BINDING, sans aucun `${NOM}` ─────────────────────────────
-# Spring résout une propriété pointée depuis la variable d'environnement de même
-# forme (`graal.devices.api-endpoint` ← `GRAAL_DEVICES_API_ENDPOINT`) même quand
-# aucun fichier de configuration ne l'écrit en placeholder. NOM → propriété
-# pointée ; le contrôle EXIGE que la propriété soit lue par un `@Value("${…}")`
-# du code principal (sinon la ligne ment), et réclame le retrait de la ligne le
-# jour où un placeholder `${NOM…}` apparaît dans application.yml.
-LUS_PAR_RELAXED_BINDING = {
+# ── Read through RELAXED BINDING, without any `${NOM}` ─────────────────────────────
+# Spring resolves a dotted property from the environment variable of the same
+# shape (`graal.devices.api-endpoint` ← `GRAAL_DEVICES_API_ENDPOINT`) even when
+# no configuration file writes it as a placeholder. NAME → dotted
+# property; the check REQUIRES that the property be read by a `@Value("${…}")`
+# in the main code (otherwise the line lies), and asks for the line to be removed the
+# day a `${NOM…}` placeholder appears in application.yml.
+READ_BY_RELAXED_BINDING = {
     "GRAAL_DEVICES_API_ENDPOINT": "graal.devices.api-endpoint",
 }
 
-# ── Lu par l'application, volontairement NON émis ────────────────────────────
-# Toutes ces variables ont un défaut : leur absence ne casse rien, elle laisse
-# une fonction éteinte. Ce qui serait grave, c'est de ne pas savoir LAQUELLE.
-LU_SANS_EMISSION_ATTENDUE = {
-    # ADR 0101 : identifiants temporaires des runs, émis SEULEMENT quand api.s3.sts.enabled (coupé par défaut :
-    # le rendu par défaut est inchangé). Les plafonds sans valeur du chart prennent le défaut d'application.yml.
-    **{f"GRAAL_STORAGE_STS_{k}": "STS des runs (ADR 0101) : émise seulement quand api.s3.sts.enabled ; sinon défaut d'application.yml (coupé)."
+# ── Read by the application, deliberately NOT emitted ────────────────────────────
+# All these variables have a default: their absence breaks nothing, it leaves
+# a feature off. What would be serious is not knowing WHICH one.
+READ_WITHOUT_EMISSION_EXPECTED = {
+    # ADR 0101: temporary credentials of the runs, emitted ONLY when api.s3.sts.enabled (off by default:
+    # the default render is unchanged). Caps without a value in the chart take the application.yml default.
+    **{f"GRAAL_STORAGE_STS_{k}": "STS of runs (ADR 0101): emitted only when api.s3.sts.enabled; otherwise the application.yml default (off)."
        for k in ("ENABLED", "ALLOW_UNTRUSTED", "ENDPOINT", "REGION", "ROLE_ARN", "ACCESS_KEY", "SECRET_KEY",
                  "MAX_CONCURRENT", "RATE_PER_SECOND", "MAX_DURATION", "CIRCUIT_FAILURES", "CIRCUIT_OPEN")},
     "GRAAL_LIQUIBASE_SKIP_WHEN_UNCHANGED":
-        "Saut de Liquibase quand la base a déjà joué ces changelogs (ADR 0103) : vrai par défaut dans "
-        "application.yml ; ne se pose à faux que le temps d'un démarrage, à la main (backend/ENV.md §2.2).",
+        "Liquibase skip when the database has already run these changelogs (ADR 0103): true by default in "
+        "application.yml; only set to false for the duration of one startup, by hand (backend/ENV.md §2.2).",
     "GRAAL_IAM_DECLARED_IDENTITY_PROVIDERS":
-        "Fournisseurs d'identité déclarés (ADR 0129) : émise seulement quand api.declaredIdentityProviders n'est pas "
-        "vide ; sinon vide d'application.yml (rien n'est fait).",
+        "Declared identity providers (ADR 0129): emitted only when api.declaredIdentityProviders is not "
+        "empty; otherwise the empty application.yml value (nothing is done).",
     "GRAAL_LOG_LEVEL":
-        "Niveau racine des journaux : émis seulement quand api.logging.level est posé ; vide = INFO d'application.yml.",
+        "Root log level: emitted only when api.logging.level is set; empty = INFO from application.yml.",
     "GRAAL_YARN_TOKEN_LIFETIME_SECONDS":
-        "Pont YARN (ADR 0054) : durée de vie d'un jeton remis, défaut de application.yml (7 jours).",
+        "YARN bridge (ADR 0054): lifetime of an issued token, application.yml default (7 days).",
     "GRAAL_YARN_APPLICATION_TIMEOUT_SECONDS":
-        "Pont YARN (ADR 0054) : borne d'un run d'application, défaut de application.yml (4 h).",
+        "YARN bridge (ADR 0054): bound on an application run, application.yml default (4 h).",
     "KEYCLOAK_AUTH_ENDPOINT":
-        "Repli legacy de GRAAL_KEYCLOAK_URL, que le chart émet. L'émettre "
-        "aussi donnerait deux vérités pour la même URL.",
+        "Legacy fallback of GRAAL_KEYCLOAK_URL, which the chart emits. Emitting it "
+        "too would give two truths for the same URL.",
     "GRAAL_PLATFORM_DOCKER_CONFIG_JSON":
-        "Volontairement VIDE. Le backend s'en sert pour poser un pull secret "
-        "dans le namespace de run ; or les images de runtime vivent dans le "
-        "projet Harbor PUBLIC `graal-runtime` et se tirent anonymement, "
-        "justement pour que `graal-run` ne contienne aucun Secret lisible par "
-        "le code d'utilisateur (deploy/CLAUDE.md, convention 4). Le câbler "
-        "reviendrait à contredire cette règle.",
+        "Intentionally EMPTY. The backend uses it to set a pull secret "
+        "in the run namespace; but the runtime images live in the "
+        "PUBLIC Harbor project `graal-runtime` and are pulled anonymously, "
+        "precisely so that `graal-run` contains no Secret readable by "
+        "user code (deploy/CLAUDE.md, convention 4). Wiring it "
+        "would amount to contradicting this rule.",
     "GRAAL_STARBURST_DOCKER_CONFIG_JSON":
-        "Entrepôt Starburst non déployé en v1 (Trino arrive au S9). Même "
-        "objection de fond que ci-dessus sur le pull secret.",
+        "Starburst warehouse not deployed in v1 (Trino arrives at S9). Same "
+        "fundamental objection as above about the pull secret.",
     "GRAAL_STARBURST_META_PROXY_VERSION":
-        "Entrepôt Starburst non déployé en v1.",
+        "Starburst warehouse not deployed in v1.",
     "GRAAL_STARBURST_REGISTRY_USERNAME":
-        "Entrepôt Starburst non déployé en v1.",
+        "Starburst warehouse not deployed in v1.",
     "GRAAL_STARBURST_REGISTRY_PASSWORD":
-        "Entrepôt Starburst non déployé en v1.",
+        "Starburst warehouse not deployed in v1.",
     "GRAAL_CANALS_TEAMS_WEBHOOK":
-        "Canal Teams : aucune destination Teams n'existe pour graal. Poser une "
-        "URL de webhook vide ou inventée ne donnerait qu'une fonction qui "
-        "échoue à l'usage. À câbler le jour où un canal est décidé "
-        "(`TEAMS_WEBHOOK_URL` existe déjà dans le coffre).",
+        "Teams channel: no Teams destination exists for graal. Setting an "
+        "empty or invented webhook URL would only give a function that "
+        "fails in use. To be wired the day a channel is decided "
+        "(`TEAMS_WEBHOOK_URL` already exists in the vault).",
     "GRAAL_PLATFORM_IPS":
-        "Sens non établi : la valeur sert de `root` à des templates FreeMarker "
-        "du scheduler, sans contrat écrit nulle part. Inventer une liste d'IP "
-        "serait pire que la laisser vide. À instruire avec le backend.",
+        "Meaning not established: the value serves as `root` for FreeMarker templates "
+        "of the scheduler, with no contract written anywhere. Inventing a list of IPs "
+        "would be worse than leaving it empty. To be investigated with the backend.",
     "GRAAL_SEED_USER_PASSWORD":
-        "Seeds Liquibase des données de démonstration, qui ne tournent pas "
+        "Liquibase seeds of the demo data, which do not run "
         "(`spring.liquibase.enabled: false`).",
 }
 
 
-def _read(path, commentaire="#"):
-    """Contenu d'un fichier, LIGNES DE COMMENTAIRE RETIRÉES.
+def _read(path, comment="#"):
+    """Content of a file, COMMENT LINES REMOVED.
 
-    Sans ça, `application.yml` fait entrer un `${VAR}` fantôme dans la liste des
-    variables lues : il est cité en exemple dans son propre en-tête (« toute
-    valeur sensible est un placeholder ${VAR} »). Un contrôle qui invente une
-    variable obligatoire inexistante échoue sur rien et finit par être ignoré.
+    Without this, `application.yml` adds a phantom `${VAR}` to the list of
+    variables read: it is quoted as an example in its own header ("every
+    sensitive value is a ${VAR} placeholder"). A check that invents a
+    nonexistent mandatory variable fails on nothing and ends up being ignored.
     """
     with open(path, "r", encoding="utf-8") as fh:
-        lignes = fh.read().splitlines()
-    return "\n".join(l for l in lignes if not l.lstrip().startswith(commentaire))
+        lines = fh.read().splitlines()
+    return "\n".join(l for l in lines if not l.lstrip().startswith(comment))
 
 
-def lues_par_application(root):
-    """{NOM: a_un_defaut} — ce que l'application résout réellement.
+def read_by_application(root):
+    """{NAME: has_a_default} — what the application actually resolves.
 
-    `a_un_defaut` False = placeholder OBLIGATOIRE : sans la variable, le
-    contexte Spring ne démarre pas (« Could not resolve placeholder »).
+    `has_a_default` False = MANDATORY placeholder: without the variable, the
+    Spring context does not start ("Could not resolve placeholder").
     """
-    lues = {}
-    manquants = []
+    read_names = {}
+    missing = []
     for rel in APP_CONFIG_FILES:
         path = os.path.join(root, rel)
         if not os.path.exists(path):
-            manquants.append(rel)
+            missing.append(rel)
             continue
-        for nom, deux_points in PLACEHOLDER.findall(_read(path)):
-            # Un même nom peut apparaître deux fois, une avec défaut et une
-            # sans : c'est la version SANS défaut qui commande.
-            lues[nom] = lues.get(nom, True) and bool(deux_points)
-    if manquants:
-        sys.exit("check-env-contract : source introuvable — " + ", ".join(manquants)
-                 + ". Ce contrôle n'a de sens que dans le dépôt complet ; "
-                 "le lancer depuis la racine du dépôt.")
+        for item_name, colon in PLACEHOLDER.findall(_read(path)):
+            # The same name can appear twice, once with a default and once
+            # without: the one WITHOUT a default wins.
+            read_names[item_name] = read_names.get(item_name, True) and bool(colon)
+    if missing:
+        sys.exit("check-env-contract: source not found — " + ", ".join(missing)
+                 + ". This check only makes sense in the complete repository; "
+                 "run it from the repository root.")
 
-    # Balayage des @Value du code, pour les noms d'environnement écrits en dur.
-    # On ne lit QUE l'intérieur des annotations, et jamais les sources de test :
-    # un `${VAR}` cité dans une javadoc n'est pas une lecture, c'est une phrase.
-    for sous_dossier in JAVA_GLOBS:
-        base = os.path.join(root, sous_dossier)
-        for dossier, _, fichiers in os.walk(base):
-            chemin_norme = (dossier + os.sep).replace(os.sep, "/")
-            if any(x in chemin_norme for x in JAVA_EXCLUS):
+    # Sweep of the code's @Value, for hard-coded environment names.
+    # We ONLY read inside the annotations, and never the test sources:
+    # a `${VAR}` quoted in a javadoc is not a read, it is a sentence.
+    for subfolder in JAVA_GLOBS:
+        base = os.path.join(root, subfolder)
+        for folder, _, file_list in os.walk(base):
+            normalized_path = (folder + os.sep).replace(os.sep, "/")
+            if any(x in normalized_path for x in JAVA_EXCLUDED):
                 continue
-            for f in fichiers:
+            for f in file_list:
                 if not f.endswith(".java"):
                     continue
-                texte = _read(os.path.join(dossier, f), commentaire="//")
-                for expression in VALUE_ANNOTATION.findall(texte):
-                    for nom, deux_points in PLACEHOLDER.findall(expression):
-                        lues[nom] = lues.get(nom, True) and bool(deux_points)
-                    PROPRIETES_VALUE.update(PROPRIETE_POINTEE.findall(expression))
-    return lues
+                text_value = _read(os.path.join(folder, f), comment="//")
+                for expression in VALUE_ANNOTATION.findall(text_value):
+                    for item_name, colon in PLACEHOLDER.findall(expression):
+                        read_names[item_name] = read_names.get(item_name, True) and bool(colon)
+                    VALUE_PROPERTIES.update(DOTTED_PROPERTY.findall(expression))
+    return read_names
 
 
-def cles_du_coffre(root):
-    """Les noms de clés Infisical déclarés par `backend/ENV.md` (le contrat)."""
+def vault_keys(root):
+    """The Infisical key names declared by `backend/ENV.md` (the contract)."""
     path = os.path.join(root, "backend/ENV.md")
     if not os.path.exists(path):
         return None
-    # Les tables du contrat nomment la variable en tête de ligne, en `code`.
-    return set(re.findall(r"^\|\s*`([A-Z][A-Z0-9_]*)`\s*\|", _read(path, commentaire="\x00"), re.M))
+    # The contract tables name the variable at the start of the line, as `code`.
+    return set(re.findall(r"^\|\s*`([A-Z][A-Z0-9_]*)`\s*\|", _read(path, comment="\x00"), re.M))
 
 
-def emis_par_le_rendu(docs, deployment, conteneur):
-    """(noms émis, clés de coffre référencées, clés du garde preflight).
+def emitted_by_render(docs, deployment, container_spec):
+    """(emitted names, referenced vault keys, preflight guard keys).
 
-    On ne regarde QUE le conteneur applicatif : la console et le moteur
-    low-code ont leur propre dictionnaire (`/env.js`, `PORT`), qui n'a rien à
-    voir avec les placeholders du backend.
+    We ONLY look at the application container: the console and the low-code
+    engine have their own dictionary (`/env.js`, `PORT`), which has nothing to
+    do with the backend placeholders.
     """
     configmaps = {
         (d.get("metadata") or {}).get("name"): (d.get("data") or {})
         for d in docs if d.get("kind") == "ConfigMap"
     }
-    noms, cles_secret, cles_preflight = set(), set(), set()
-    trouve = False
-    # Le Secret APPLICATIF (Infisical). On le déduit du garde preflight, qui le
-    # lit en entier : c'est le seul endroit du chart qui le nomme sans ambiguïté.
-    # Les autres `secretKeyRef` du pod visent le Secret GÉNÉRÉ par l'opérateur
-    # Zalando (clés `username` / `password`), qui n'a rien à voir avec le coffre
-    # et ne doit surtout pas être confronté à `backend/ENV.md` (ADR 0003).
-    secret_applicatif = None
+    names, secret_keys, preflight_keys = set(), set(), set()
+    found = False
+    # The APPLICATION Secret (Infisical). It is deduced from the preflight guard, which reads it
+    # whole: it is the only place in the chart that names it unambiguously.
+    # The other `secretKeyRef` of the pod target the Secret GENERATED by the Zalando
+    # operator (keys `username` / `password`), which has nothing to do with the vault
+    # and must above all not be compared with `backend/ENV.md` (ADR 0003).
+    application_secret = None
     refs = []
 
     for doc in docs:
@@ -254,46 +254,46 @@ def emis_par_le_rendu(docs, deployment, conteneur):
         pod = ((doc.get("spec") or {}).get("template") or {}).get("spec") or {}
 
         for c in (pod.get("containers") or []):
-            if c.get("name") != conteneur:
+            if c.get("name") != container_spec:
                 continue
-            trouve = True
+            found = True
             for src in (c.get("envFrom") or []):
                 if "configMapRef" in src:
-                    noms |= set(configmaps.get(src["configMapRef"]["name"], {}))
+                    names |= set(configmaps.get(src["configMapRef"]["name"], {}))
                 if "secretRef" in src:
-                    # Le cas que cet alignement supprime : `envFrom` injecte les
-                    # clés SOUS LEUR NOM DE COFFRE et ne sait pas renommer.
-                    noms.add("__ENVFROM_SECRET__")
+                    # The case this alignment removes: `envFrom` injects the
+                    # keys UNDER THEIR VAULT NAME and cannot rename them.
+                    names.add("__ENVFROM_SECRET__")
             for e in (c.get("env") or []):
-                noms.add(e["name"])
+                names.add(e["name"])
                 refs.append(((e.get("valueFrom") or {}).get("secretKeyRef") or {}))
 
-        # Le garde preflight lit le Secret EN ENTIER : les clés qu'il nomme sont
-        # donc des noms de COFFRE, pas des noms lus par l'application.
+        # The preflight guard reads the WHOLE Secret: the keys it names are
+        # therefore VAULT names, not names read by the application.
         for c in (pod.get("initContainers") or []):
             if c.get("name") != "preflight-secrets":
                 continue
             for src in (c.get("envFrom") or []):
                 if "secretRef" in src:
-                    secret_applicatif = src["secretRef"]["name"]
-            commande = " ".join(c.get("command") or [])
-            m = re.search(r"for k in ([^;]+); do", commande)
+                    application_secret = src["secretRef"]["name"]
+            command = " ".join(c.get("command") or [])
+            m = re.search(r"for k in ([^;]+); do", command)
             if m:
-                cles_preflight |= set(m.group(1).split())
+                preflight_keys |= set(m.group(1).split())
 
-    if not trouve:
-        sys.exit(f"check-env-contract : conteneur `{conteneur}` du Deployment "
-                 f"`{deployment}` introuvable dans le rendu. Un contrôle qui ne "
-                 "trouve pas sa cible passerait pour de mauvaises raisons.")
+    if not found:
+        sys.exit(f"check-env-contract: container `{container_spec}` of Deployment "
+                 f"`{deployment}` not found in the render. A check that does not "
+                 "find its target would pass for the wrong reasons.")
     for ref in refs:
-        if ref.get("key") and ref.get("name") == secret_applicatif:
-            cles_secret.add(ref["key"])
-    return noms, cles_secret, cles_preflight
+        if ref.get("key") and ref.get("name") == application_secret:
+            secret_keys.add(ref["key"])
+    return names, secret_keys, preflight_keys
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--name", default="<rendu>")
+    ap.add_argument("--name", default="<rendered>")
     ap.add_argument("--repo-root",
                     default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     ap.add_argument("--deployment", default="graal-api")
@@ -302,108 +302,108 @@ def main():
 
     docs = [d for d in yaml.safe_load_all(sys.stdin) if isinstance(d, dict)]
     if not docs:
-        sys.exit(f"{args.name} : le rendu est VIDE.")
+        sys.exit(f"{args.name}: the render is EMPTY.")
 
-    lues = lues_par_application(args.repo_root)
-    contrat = cles_du_coffre(args.repo_root)
-    noms, cles_secret, cles_preflight = emis_par_le_rendu(
+    read_names = read_by_application(args.repo_root)
+    contract = vault_keys(args.repo_root)
+    names, secret_keys, preflight_keys = emitted_by_render(
         docs, args.deployment, args.container)
 
-    erreurs, notes = [], []
+    errors, notes = [], []
 
-    # 1 ─ émis sans lecteur
-    relaxed = sorted(n for n in noms
-                     if n.startswith(PREFIXES_RELAXED) or n in NOMS_HORS_PLACEHOLDER)
-    if "__ENVFROM_SECRET__" in noms:
-        erreurs.append(
-            f"{args.container} : `envFrom: secretRef` est de retour. Il injecte "
-            "les clés SOUS LEUR NOM DE COFFRE et ne sait pas renommer — c'est "
-            "exactement ce qui faisait que 1 des 7 clés surveillées arrivait au "
-            "bon endroit. Utiliser `api.secretEnv` (secretKeyRef nommés).")
-        noms.discard("__ENVFROM_SECRET__")
+    # 1 ─ emitted without a reader
+    relaxed = sorted(n for n in names
+                     if n.startswith(PREFIXES_RELAXED) or n in NAMES_OUTSIDE_PLACEHOLDER)
+    if "__ENVFROM_SECRET__" in names:
+        errors.append(
+            f"{args.container}: `envFrom: secretRef` is back. It injects "
+            "the keys UNDER THEIR VAULT NAME and cannot rename — this is "
+            "exactly why only 1 of the 7 watched keys arrived at the "
+            "right place. Use `api.secretEnv` (named secretKeyRef).")
+        names.discard("__ENVFROM_SECRET__")
 
-    orphelines = sorted(n for n in noms
-                        if n not in lues
+    orphans = sorted(n for n in names
+                        if n not in read_names
                         and n not in relaxed
-                        and n not in EMIS_SANS_LECTEUR
-                        and n not in LUS_PAR_RELAXED_BINDING)
-    for n in orphelines:
-        erreurs.append(
-            f"{n} : ÉMISE ET LUE PAR PERSONNE. Aucun `${{{n}}}` dans "
-            f"{', '.join(APP_CONFIG_FILES)} ni dans un @Value. La poser ne "
-            "configure rien et laisse croire le contraire — l'application prend "
-            "son défaut. Soit c'est une faute de frappe, soit la clé doit "
-            "partir, soit elle rejoint EMIS_SANS_LECTEUR avec sa raison.")
+                        and n not in EMITTED_WITHOUT_READER
+                        and n not in READ_BY_RELAXED_BINDING)
+    for n in orphans:
+        errors.append(
+            f"{n}: EMITTED AND READ BY NOBODY. No `${{{n}}}` in "
+            f"{', '.join(APP_CONFIG_FILES)} nor in an @Value. Setting it "
+            "configures nothing and suggests otherwise — the application takes "
+            "its default. Either it is a typo, or the key must "
+            "go, or it joins EMITTED_WITHOUT_READER with its reason.")
 
-    # 1bis ─ dérogation devenue obsolète : le backend s'est mis à lire la clé
-    for n, raison in sorted(EMIS_SANS_LECTEUR.items()):
-        if n in lues:
-            erreurs.append(
-                f"{n} : DÉROGATION OBSOLÈTE — l'application la lit désormais. "
-                "Retirer l'entrée de EMIS_SANS_LECTEUR de ce fichier et le "
-                f"commentaire correspondant du ConfigMap. (Raison d'alors : "
-                f"{raison[:80]}…)")
+    # 1bis ─ waiver now obsolete: the backend started reading the key
+    for n, reason in sorted(EMITTED_WITHOUT_READER.items()):
+        if n in read_names:
+            errors.append(
+                f"{n}: OBSOLETE WAIVER — the application now reads it. "
+                "Remove the entry from EMITTED_WITHOUT_READER in this file and the "
+                f"corresponding comment in the ConfigMap. (Reason at the time: "
+                f"{reason[:80]}…)")
 
-    # 1ter ─ lus par relaxed binding : la propriété pointée doit être lue, et la
-    # ligne disparaître le jour où un placeholder la remplace
-    for n, propriete in sorted(LUS_PAR_RELAXED_BINDING.items()):
-        if n in lues:
-            erreurs.append(
-                f"{n} : LIGNE OBSOLÈTE de LUS_PAR_RELAXED_BINDING — un placeholder "
-                f"`${{{n}…}}` existe désormais. Retirer la ligne de ce fichier.")
-        elif n in noms and propriete not in PROPRIETES_VALUE:
-            erreurs.append(
-                f"{n} : émise pour `{propriete}`, qu'AUCUN @Value du code principal ne "
-                "lit plus. La variable ne configure rien.")
+    # 1ter ─ read through relaxed binding: the dotted property must be read, and the
+    # line must disappear the day a placeholder replaces it
+    for n, property_name in sorted(READ_BY_RELAXED_BINDING.items()):
+        if n in read_names:
+            errors.append(
+                f"{n}: OBSOLETE LINE of READ_BY_RELAXED_BINDING — a placeholder "
+                f"`${{{n}…}}` now exists. Remove the line from this file.")
+        elif n in names and property_name not in VALUE_PROPERTIES:
+            errors.append(
+                f"{n}: emitted for `{property_name}`, which NO @Value of the main code reads "
+                "anymore. The variable configures nothing.")
 
-    # 2 ─ lu sans défaut et non émis : le démarrage échoue
-    for n, a_defaut in sorted(lues.items()):
-        if n in noms:
+    # 2 ─ read without a default and not emitted: startup fails
+    for n, has_default in sorted(read_names.items()):
+        if n in names:
             continue
-        if not a_defaut:
-            erreurs.append(
-                f"{n} : LUE SANS DÉFAUT et non émise. Le contexte Spring "
-                "refusera de démarrer — « Could not resolve placeholder ».")
-        elif n not in LU_SANS_EMISSION_ATTENDUE:
+        if not has_default:
+            errors.append(
+                f"{n}: READ WITHOUT DEFAULT and not emitted. The Spring context "
+                "will refuse to start — 'Could not resolve placeholder'.")
+        elif n not in READ_WITHOUT_EMISSION_EXPECTED:
             notes.append(
-                f"{n} : lue par l'application, NON émise par le chart. Défaut "
-                "vide ou inoffensif : rien n'échoue, la fonction est éteinte. "
-                "La câbler, ou l'inscrire dans LU_SANS_EMISSION_ATTENDUE.")
+                f"{n}: read by the application, NOT emitted by the chart. Empty or "
+                "harmless default: nothing fails, the feature is off. "
+                "Wire it, or list it in READ_WITHOUT_EMISSION_EXPECTED.")
 
-    # 3 ─ clés de coffre hors contrat
-    if contrat is None:
-        notes.append("backend/ENV.md introuvable : les clés Infisical n'ont pas "
-                     "été confrontées au contrat.")
+    # 3 ─ vault keys outside the contract
+    if contract is None:
+        notes.append("backend/ENV.md not found: the Infisical keys were not "
+                     "checked against the contract.")
     else:
-        for n in sorted(cles_secret | cles_preflight):
-            if n not in contrat:
-                erreurs.append(
-                    f"{n} : clé Infisical HORS CONTRAT `backend/ENV.md`. "
-                    "L'opérateur Infisical ne signale pas une clé absente : il "
-                    "matérialise « <no value> » et se déclare Ready. Une clé "
-                    "hors contrat est donc garantie fausse, en silence.")
+        for n in sorted(secret_keys | preflight_keys):
+            if n not in contract:
+                errors.append(
+                    f"{n}: Infisical key OUTSIDE THE `backend/ENV.md` CONTRACT. "
+                    "The Infisical operator does not report a missing key: it "
+                    "materializes '<no value>' and declares itself Ready. A key "
+                    "outside the contract is therefore guaranteed wrong, silently.")
 
-    # ── Rapport ──────────────────────────────────────────────────────────────
-    alignees = sorted(n for n in noms if n in lues)
-    print(f"{args.name} : {len(noms)} variables émises vers "
-          f"{args.deployment}/{args.container} ; "
-          f"{len(alignees)} alignées sur un placeholder de l'application, "
-          f"{len(relaxed)} lues nativement par Spring/la JVM ({', '.join(relaxed)}), "
-          f"{len(set(EMIS_SANS_LECTEUR) & noms)} sous dérogation, "
-          f"{len(set(LUS_PAR_RELAXED_BINDING) & noms)} par relaxed binding "
-          f"({', '.join(sorted(set(LUS_PAR_RELAXED_BINDING) & noms)) or '—'}).")
-    print(f"{args.name} : {len(cles_secret)} clés de coffre renommées vers le "
-          f"nom lu, {len(cles_preflight)} surveillées par le garde preflight.")
+    # ── Report ──────────────────────────────────────────────────────────────
+    aligned = sorted(n for n in names if n in read_names)
+    print(f"{args.name}: {len(names)} variables emitted to "
+          f"{args.deployment}/{args.container}; "
+          f"{len(aligned)} aligned on an application placeholder, "
+          f"{len(relaxed)} read natively by Spring/the JVM ({', '.join(relaxed)}), "
+          f"{len(set(EMITTED_WITHOUT_READER) & names)} under waiver, "
+          f"{len(set(READ_BY_RELAXED_BINDING) & names)} by relaxed binding "
+          f"({', '.join(sorted(set(READ_BY_RELAXED_BINDING) & names)) or '—'}).")
+    print(f"{args.name}: {len(secret_keys)} vault keys renamed to the "
+          f"name read, {len(preflight_keys)} watched by the preflight guard.")
     for n in notes:
         print(f"  · {n}")
 
-    if erreurs:
-        print(f"\n{args.name} : {len(erreurs)} ÉCART(S) DE DICTIONNAIRE",
+    if errors:
+        print(f"\n{args.name}: {len(errors)} DICTIONARY DISCREPANCY(IES)",
               file=sys.stderr)
-        for e in erreurs:
+        for e in errors:
             print(f"  ✗ {e}", file=sys.stderr)
         sys.exit(1)
-    print(f"{args.name} : le chart et l'application parlent le même dictionnaire.")
+    print(f"{args.name}: the chart and the application speak the same dictionary.")
 
 
 if __name__ == "__main__":

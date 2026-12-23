@@ -2,18 +2,18 @@
 {{- $host := include "graal.siteHost" . }}
 {{- if eq (include "graal.ingressKind" .) "virtualserver" }}
 ---
-# Le site public est sur un hôte SÉPARÉ de la console et de l'API.
+# The public site is on a host SEPARATE from the console and the API.
 #
-# Pourquoi pas la racine de l'hôte `app.` (ADR 0006) : l'hôte applicatif sert la
-# console, qui a sa propre politique de sécurité de contenu et son `/env.js`.
-# Le site, lui, est public, anonyme, et porte une CSP à empreintes bien plus
-# stricte. Les mélanger obligerait à prendre la plus permissive des deux pour
-# tout le monde.
+# Why not the root of the `app.` host (ADR 0006): the application host serves the
+# console, which has its own content security policy and its `/env.js`.
+# The site, for its part, is public, anonymous, and carries a much stricter
+# hash-based CSP. Mixing them would force taking the more permissive of the two for
+# everyone.
 #
-# L'hôte est l'APEX du domaine (`graal.systems` en prod, `dev.graal.systems` en
-# dev) : `hostPrefix` + `domain`, sans composant de préfixe — contrairement à
-# `app.`, `identity.` et `mcp.`. C'est pour cela que le helper `graal.host`
-# n'est pas utilisé ici.
+# The host is the APEX of the domain (`graal.systems` in prod, `dev.graal.systems` in
+# dev): `hostPrefix` + `domain`, without a prefix component — unlike
+# `app.`, `identity.` and `mcp.`. That is why the `graal.host` helper
+# is not used here.
 apiVersion: k8s.nginx.org/v1
 kind: VirtualServer
 metadata:
@@ -29,14 +29,14 @@ spec:
       service: {{ include "graal.fullname" . }}-site-svc
       port: 80
       keepalive: 32
-      # Le site est statique : une requête qui échoue peut être rejouée sans
-      # effet de bord, contrairement à l'API (voir virtualserver-app.yaml).
+      # The site is static: a failed request can be replayed without
+      # side effects, unlike the API (see virtualserver-app.yaml).
       next-upstream: "error timeout http_502 http_503"
       next-upstream-tries: 2
-    # SEC-8 (2026-10-06) : le formulaire de contact ouvre un ticket SANS compte, défi ALTCHA compris,
-    # sur l'hôte du site lui-même : la CSP du site reste `connect-src 'self'` et graal-api n'a besoin
-    # d'aucun CORS. Deux chemins exacts, une méthode chacun ; le reste de l'API n'est pas servi ici.
-    # Jamais de `next-upstream` sur un POST (voir virtualserver-app.yaml) ; corps borné (un ticket).
+    # SEC-8 (2026-10-06): the contact form opens a ticket WITHOUT an account, ALTCHA challenge included,
+    # on the site host itself: the site CSP stays `connect-src 'self'` and graal-api needs
+    # no CORS. Two exact paths, one method each; the rest of the API is not served here.
+    # Never a `next-upstream` on a POST (see virtualserver-app.yaml); bounded body (one ticket).
     - name: api
       service: {{ include "graal.fullname" . }}-api-svc
       port: 80
@@ -73,10 +73,10 @@ spec:
         pass: site
 {{- if .Values.site.ingress.wwwRedirect }}
 ---
-# `www.<hôte du site>` → 301 vers l'hôte du site, chemin et requête conservés.
-# Aucun upstream : ce VirtualServer ne sert rien. `http://www.graal.systems/x`
-# fait deux sauts (80 → 443 sur www par `tls.redirect`, puis www → apex) : le
-# certificat de `www.` est nécessaire de toute façon pour le second.
+# `www.<site host>` → 301 to the site host, path and query preserved.
+# No upstream: this VirtualServer serves nothing. `http://www.graal.systems/x`
+# makes two hops (80 → 443 on www through `tls.redirect`, then www → apex): the
+# `www.` certificate is needed anyway for the second.
 apiVersion: k8s.nginx.org/v1
 kind: VirtualServer
 metadata:

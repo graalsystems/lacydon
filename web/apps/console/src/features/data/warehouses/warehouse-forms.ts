@@ -30,24 +30,24 @@ import {
 import { WAREHOUSE_ENGINES } from './warehouse-model';
 
 /**
- * Formulaires d'un entrepôt SQL (porting README #74, legacy `data/datawarehouse/new`) : création et
- * définition. Purs, testés par `warehouse-forms.test.ts`.
+ * Forms of a SQL warehouse (porting README #74, legacy `data/datawarehouse/new`): creation and
+ * definition. Pure, tested by `warehouse-forms.test.ts`.
  *
- * Le legacy proposait Starburst, Synapse, Snowflake… dans un même formulaire radio. Ici, ce que le
- * backend sert : Trino DÉDIÉ (ADR 0104 : plus de Trino de la plateforme, un Trino est instancié sur une
- * infrastructure du locataire — sans elle, 501 `datawarehouse.trino-platform`) et les bases externes, DB2 et
- * Snowflake compris depuis l'ADR 0094. Starburst est coupé (501 `datawarehouse.starburst`, dette 53).
- * Snowflake se décrit par son COMPTE (l'hôte en est déduit par le serveur, port 443, toujours chiffré et
- * vérifié : ni hôte, ni port, ni chiffrement à choisir) et s'authentifie par mot de passe ou par paire de
- * clés (la clé privée PEM part dans `password`, scellée par le serveur, jamais relue).
+ * The legacy offered Starburst, Synapse, Snowflake… in a single radio form. Here, what the
+ * backend serves: DEDICATED Trino (ADR 0104: no more platform Trino, a Trino is instantiated on a
+ * tenant infrastructure — without it, 501 `datawarehouse.trino-platform`) and external databases, DB2 and
+ * Snowflake included since ADR 0094. Starburst is cut (501 `datawarehouse.starburst`, debt 53).
+ * Snowflake is described by its ACCOUNT (the server derives the host from it, port 443, always encrypted and
+ * verified: no host, port or encryption to choose) and authenticates by password or by key
+ * pair (the PEM private key is sent in `password`, sealed by the server, never read back).
  *
- * **Géré par graal (ADR 0100, 2026-10-28)** : pour PostgreSQL, MySQL et MariaDB, l'hébergement
- * « Géré par graal » remplace la connexion (hôte, port, compte, mot de passe) par un déploiement : une
- * infrastructure fiable et privée au locataire (`managed-warehouse.ts`), un type d'instance de cette
- * infrastructure, la taille et la classe du volume (Ceph RBD, jamais un disque local du nœud), le nom
- * de la base. Hôte, port et comptes sont posés par le serveur.
+ * **Managed by graal (ADR 0100, 2026-10-28)**: for PostgreSQL, MySQL and MariaDB, the
+ * "Managed by graal" hosting replaces the connection (host, port, account, password) with a deployment: a
+ * trusted infrastructure private to the tenant (`managed-warehouse.ts`), an instance type of that
+ * infrastructure, the size and class of the volume (Ceph RBD, never a local disk of the node), the name
+ * of the database. Host, port and accounts are set by the server.
  */
-/** Créer un entrepôt : `/datawarehouse/create` sur le LOCATAIRE (`CommonActions.DATAWAREHOUSE_CREATE`). */
+/** Create a warehouse: `/datawarehouse/create` on the TENANT (`CommonActions.DATAWAREHOUSE_CREATE`). */
 export const warehouseCreateGuard = (tenantId: string) => ({
   permission: '/datawarehouse/create',
   resource: { type: 'tenant', id: tenantId },
@@ -67,28 +67,28 @@ export const DEFAULT_PORTS: Record<ExternalEngine, number> = {
   snowflake: 443,
 };
 
-/** Mêmes formes que `ExternalJdbc` (SNOWFLAKE_ACCOUNT, SNOWFLAKE_IDENTIFIER) : refus avant l'aller-retour. */
+/** Same shapes as `ExternalJdbc` (SNOWFLAKE_ACCOUNT, SNOWFLAKE_IDENTIFIER): refusal before the round trip. */
 const SNOWFLAKE_ACCOUNT = /^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/u;
 const SNOWFLAKE_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_$]{0,254}$/u;
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const externalOf = (value: unknown): ExternalEngine | undefined =>
   EXTERNAL_ENGINES.find((engine) => engine === value);
-/** Hébergement d'une base PostgreSQL, MySQL ou MariaDB : connexion à une base existante, ou base gérée. */
+/** Hosting of a PostgreSQL, MySQL or MariaDB database: connection to an existing database, or managed database. */
 export const HOSTINGS = ['external', 'managed'] as const;
 export const hasHostingChoice = (values: Record<string, unknown>) => isManagedEngine(values['engine']);
 export const isManagedHosting = (values: Record<string, unknown>) =>
   hasHostingChoice(values) && values['hosting'] === 'managed';
-/** Un Trino est toujours DÉDIÉ (ADR 0104) : déployé sur une infrastructure du locataire, jamais un schéma partagé. */
+/** A Trino is always DEDICATED (ADR 0104): deployed on a tenant infrastructure, never a shared schema. */
 const isDedicatedTrino = (values: Record<string, unknown>) => values['engine'] === 'trino';
-/** Ce qui se déploie sur une infrastructure : une base gérée ou un Trino dédié. */
+/** What is deployed on an infrastructure: a managed database or a dedicated Trino. */
 export const needsInfrastructure = (values: Record<string, unknown>) =>
   isManagedHosting(values) || isDedicatedTrino(values);
 const isExternal = (values: Record<string, unknown>) =>
   externalOf(values['engine']) !== undefined && !isManagedHosting(values);
 const hasDatabase = (values: Record<string, unknown>) => isExternal(values) || isManagedHosting(values);
 const isSnowflake = (values: Record<string, unknown>) => values['engine'] === 'snowflake';
-/** Une base jointe par hôte et port (toutes sauf Snowflake, joint par son compte). */
+/** A database reached by host and port (all but Snowflake, reached by its account). */
 const isHostBased = (values: Record<string, unknown>) => isExternal(values) && !isSnowflake(values);
 const isKeyPair = (values: Record<string, unknown>) =>
   isSnowflake(values) && values['authentication'] === 'key_pair';
@@ -102,15 +102,15 @@ const descriptionSchema = z
   .optional()
   .refine((value) => text(value).length <= DESCRIPTION_MAX, 'tooLong');
 
-/** Index, dans le catalogue, de l'infrastructure choisie (son champ « type d'instance »). */
+/** Index, in the catalog, of the chosen infrastructure (its "instance type" field). */
 const chosenIndex = (catalog: ManagedCatalog, values: Record<string, unknown>) =>
   catalog.selectable.findIndex((infrastructure) => infrastructure.id === values['infrastructure']);
 
-/** Le champ « type d'instance » visible : celui de l'infrastructure choisie (le premier à défaut). */
+/** The visible "instance type" field: that of the chosen infrastructure (the first one by default). */
 export const visibleInstanceField = (catalog: ManagedCatalog, values: Record<string, unknown>) =>
   instanceTypeField(Math.max(chosenIndex(catalog, values), 0));
 
-/** Infrastructure et type d'instance : exigés d'une base gérée comme d'un Trino dédié. */
+/** Infrastructure and instance type: required of a managed database as of a dedicated Trino. */
 function refineInfrastructure(
   catalog: ManagedCatalog,
   values: Record<string, unknown>,
@@ -183,7 +183,7 @@ export function warehouseSchema(t: TFunction, catalog: ManagedCatalog = EMPTY_MA
         storageClass: z.unknown().optional(),
         labels: labelsSchema,
       })
-      // Les champs « type d'instance » (un par infrastructure) passent tels quels : `refineManaged` les juge.
+      // The "instance type" fields (one per infrastructure) pass as is: `refineManaged` judges them.
       .catchall(z.unknown())
       .superRefine((values, context) => {
         if (isDedicatedTrino(values)) {
@@ -239,7 +239,7 @@ export const warehouseDefaults = (catalog: ManagedCatalog = EMPTY_MANAGED_CATALO
   description: '',
   engine: 'trino',
   hosting: 'external',
-  // Une seule infrastructure possible : elle est prise d'office.
+  // Only one possible infrastructure: it is picked automatically.
   infrastructure: catalog.selectable.length === 1 ? (catalog.selectable[0]?.id ?? '') : '',
   storageSize: DEFAULT_STORAGE_SIZE,
   storageClass: DEFAULT_STORAGE_CLASS,
@@ -264,7 +264,7 @@ export const warehouseDefaults = (catalog: ManagedCatalog = EMPTY_MANAGED_CATALO
   labels: {},
 });
 
-/** Les infrastructures écartées et leur raison, dans l'aide du champ (une option de select ne se grise pas). */
+/** The discarded infrastructures and their reason, in the field help (a select option cannot be greyed out). */
 function infrastructureHelp(t: TFunction, catalog: ManagedCatalog): string {
   const help = t('managedWarehouse.fields.infrastructureHelp');
   const lead = catalog.selectable.length === 0 ? `${t('managedWarehouse.fields.noInfrastructure')} ` : '';
@@ -367,7 +367,7 @@ export function warehouseFields(t: TFunction, catalog: ManagedCatalog = EMPTY_MA
       kind: 'text',
       label: t('warehouseManage.fields.host'),
       required: true,
-      placeholder: 'pg.interne.example',
+      placeholder: 'pg.internal.example',
       visibleWhen: isHostBased,
     },
     {
@@ -474,7 +474,8 @@ export function toWarehousePayload(
     ...(labels ? { labels } : {}),
   };
   const engine = externalOf(values['engine']);
-  // ADR 0104 : un Trino géré porte TOUJOURS son infrastructure (Trino dédié) ; sans elle, le serveur répond 501.
+  // ADR 0104: a managed Trino ALWAYS carries its infrastructure (dedicated Trino); without it, the server answers
+  // 501.
   if (!engine)
     return {
       ...base,
@@ -500,7 +501,7 @@ export function toWarehousePayload(
   const username = text(values['username']);
   const database = text(values['database']);
   if (engine === 'snowflake') {
-    // Ni hôte, ni chiffrement : le serveur joint <compte>.snowflakecomputing.com en HTTPS vérifié.
+    // No host, no encryption: the server reaches <account>.snowflakecomputing.com over verified HTTPS.
     const keyPair = isKeyPair(values);
     const computeWarehouse = text(values['computeWarehouse']);
     const role = text(values['role']);
@@ -539,7 +540,7 @@ export function toWarehousePayload(
   };
 }
 
-// --- définition ---------------------------------------------------------------------------
+// --- definition ---------------------------------------------------------------------------
 
 export function warehouseEditSchema() {
   return z.object({ name: nameSchema, description: descriptionSchema, labels: labelsSchema });
@@ -563,7 +564,7 @@ export const warehouseEditValues = (warehouse: ContractDataWarehouse): FormValue
   labels: labelsValue(warehouse.labels),
 });
 
-/** Objet COMPLET édité : une description ou des étiquettes vidées sont retirées, jamais `''` ni `{}`. */
+/** COMPLETE edited object: a cleared description or tags are removed, never `''` or `{}`. */
 export function toWarehouseEditPayload(
   warehouse: ContractDataWarehouse,
   values: FormValues,

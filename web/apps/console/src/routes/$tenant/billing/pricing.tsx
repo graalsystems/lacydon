@@ -5,8 +5,10 @@ import { PricingPage } from '@/features/billing/pricing/pricing-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * « Tarifs » (ADR 0089) : la grille à la minute (SaaS) ou de refacturation interne (self-hosted) et la calculatrice.
- * Tout membre du locataire : `GET /prices`, `GET /instance-types` et `POST /estimations` n'exigent aucun droit.
+ * "Pricing" (ADR 0089): the per-minute price list (SaaS) or internal rebilling one (self-hosted) and the
+ * calculator.
+ * Every member of the tenant: `GET /prices`, `GET /instance-types` and `POST /estimations` require no
+ * permission.
  */
 export const Route = createFileRoute('/$tenant/billing/pricing')({ component: PricingRoute });
 

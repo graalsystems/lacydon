@@ -2,8 +2,8 @@
    exit: 0
    tables: WORK.R
    unordered: WORK.R
-   log: refusionner
-   construct: refusion (remerge), FORMAT=
+   log: requires remerging
+   construct: remerge, FORMAT=
 */
 %include "donnees.sas";
 proc sql;

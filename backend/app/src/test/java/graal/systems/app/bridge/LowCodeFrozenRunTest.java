@@ -18,8 +18,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Revue de sécurité du 2026-09-30, point 3 : l'init-container reçoit le code de la définition FIGÉE
- * au lancement du run (avec son empreinte), pas de la définition courante du job.
+ * Security review of 2026-09-30, point 3: the init container receives the code of the definition FROZEN
+ * when the run was launched (with its digest), not of the job's current definition.
  */
 class LowCodeFrozenRunTest {
 
@@ -38,14 +38,14 @@ class LowCodeFrozenRunTest {
     }
 
     @Test
-    @DisplayName("le lancement fige définition, empreinte, identité et mode ; la définition courante n'y entre plus")
+    @DisplayName("the launch freezes definition, digest, identity and mode; the current definition no longer enters into it")
     void theLaunchFreezesTheDefinition() {
         Job job = job(V1);
         JobRun run = new JobRun();
         JobManager.freezeLowCodeDefinition(job, run);
-        // L'auteur change le DAG APRÈS le lancement : le run garde la version lancée.
+        // The author changes the DAG AFTER the launch: the run keeps the launched version.
         ((LowCodeOptions) job.getOptions()).setDefinition(MAPPER.readTree("{\"id\":\"v2\",\"tasks\":[]}"));
-        job.setIdentityId("autre-identite");
+        job.setIdentityId("other-identity");
 
         Optional<LowCodeRunRepositoryAdapter.LowCodeRun> frozen = SystemBridges.frozen(run);
         assertThat(frozen).hasValueSatisfying(r -> {
@@ -57,17 +57,17 @@ class LowCodeFrozenRunTest {
     }
 
     @Test
-    @DisplayName("une empreinte qui ne correspond pas, ou un run sans définition figée : rien (404)")
+    @DisplayName("a digest that does not match, or a run without a frozen definition: nothing (404)")
     void aTamperedOrUnfrozenRunGivesNothing() {
         JobRun run = new JobRun();
         JobManager.freezeLowCodeDefinition(job(V1), run);
-        run.getMetadata().set(LowCodeCredentials.RUN_DEFINITION, "{\"id\":\"autre\",\"tasks\":[]}");
+        run.getMetadata().set(LowCodeCredentials.RUN_DEFINITION, "{\"id\":\"other\",\"tasks\":[]}");
         assertThat(SystemBridges.frozen(run)).isEmpty();
         assertThat(SystemBridges.frozen(new JobRun())).isEmpty();
     }
 
     @Test
-    @DisplayName("une définition figée qui porte une clé littérale est refusée à la traduction (LowCodeCredentials.check)")
+    @DisplayName("a frozen definition that carries a literal key is refused at translation (LowCodeCredentials.check)")
     void aFrozenLiteralIsRefused() {
         String literal = "{\"tasks\":[{\"params\":{\"connector\":{\"type\":\"s3\",\"options\":{\"bucket\":\"b\",\"secret_key\":\"PLACEHOLDER\"}}}}]}";
         JobRun run = new JobRun();

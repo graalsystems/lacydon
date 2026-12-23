@@ -2,10 +2,10 @@
 import type { TimelineTone } from '@/components/ui/timeline';
 
 /**
- * Teinte du repère de chronologie d'un événement de run (job ou workflow). Les cinq types du
- * legacy (`prestart`, `started`, `prestop`, `complete`, `failed`) suivent la même grille que
- * `StatusBadge` : planifié = ambre, en cours = bleu, terminé = vert, échec = rouge ; un type
- * inconnu reste neutre plutôt que d'inventer un état.
+ * Hue of the timeline marker of a run event (job or workflow). The five legacy types
+ * (`prestart`, `started`, `prestop`, `complete`, `failed`) follow the same grid as
+ * `StatusBadge`: scheduled = amber, running = blue, finished = green, failure = red; an unknown
+ * type stays neutral rather than inventing a state.
  */
 const TONES: Record<string, TimelineTone> = {
   prestart: 'scheduled',

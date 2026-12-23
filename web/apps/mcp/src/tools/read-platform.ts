@@ -18,15 +18,15 @@ import {
 } from './shared.ts';
 
 /**
- * Lecture — espaces de travail, expériences et modèles ML, bibliothèques, secrets (NOMS
- * seulement), infrastructures, runtimes, types d'instance, quotas, usages et activité (ADR 0022) ;
- * coût par projet, export du journal des actions et fournisseurs d'identité (F8.8, F8.10, F8.12,
+ * Read — workspaces, ML experiments and models, libraries, secrets (NAMES
+ * only), infrastructures, runtimes, instance types, quotas, usages and activity (ADR 0022);
+ * cost per project, action log export and identity providers (F8.8, F8.10, F8.12,
  * 2026-10-10).
  *
- * Chaque sortie est une projection : un secret perd sa valeur (`data`), une infrastructure sa
- * cible (`target`, qui porte un kubeconfig), un utilisateur d'audit son mot de passe, un
- * fournisseur d'identité son `client_secret`. Le filet de
- * `src/api/redact.ts` repasse derrière sur toute sortie.
+ * Each output is a projection: a secret loses its value (`data`), an infrastructure its
+ * target (`target`, which carries a kubeconfig), an audit user their password, an
+ * identity provider its `client_secret`. The net of
+ * `src/api/redact.ts` goes over every output afterwards.
  */
 
 const WORKSPACE_FIELDS = [
@@ -148,7 +148,7 @@ export const getExperiment = defineTool({
     {
       method: 'GET',
       path: '/projects/{projectId}/experiments/{experimentId}/metrics',
-      // Sic : l'operationId du contrat pour les métriques d'une expérience est `getExperimentById`.
+      // Sic: the contract's operationId for the metrics of an experiment is `getExperimentById`.
       operationId: 'getExperimentById',
     },
   ],
@@ -272,12 +272,12 @@ export const listModels = defineTool({
     ...pageShape,
   },
   operations: [
-    { method: 'GET', path: '/models', operationId: 'findModels', when: 'model_id omis' },
+    { method: 'GET', path: '/models', operationId: 'findModels', when: 'model_id omitted' },
     {
       method: 'GET',
       path: '/models/{modelId}/versions',
       operationId: 'findVersionsForModel',
-      when: 'model_id fourni',
+      when: 'model_id given',
     },
   ],
   async run(context, args) {
@@ -360,7 +360,7 @@ export const listSecrets = defineTool({
       path: '/secrets',
       accept: MEDIA.secret,
     });
-    // Projection stricte : `data` (la valeur) n'est JAMAIS recopiée.
+    // Strict projection: `data` (the value) is NEVER copied.
     const secrets = items<unknown>(data).items.map((secret) =>
       pick(secret, ['id', 'name', 'description', 'labels', 'created', 'updated']),
     );
@@ -395,7 +395,7 @@ export const listInfrastructures = defineTool({
         'allowed_instance_types',
         'locked',
       ]),
-      // La cible porte le kubeconfig : seul son type sort.
+      // The target carries the kubeconfig: only its type comes out.
       ...(infrastructure.target
         ? { target_type: pick(infrastructure.target, ['type'])['type'] ?? null }
         : {}),
@@ -413,12 +413,12 @@ export const listRuntimes = defineTool({
   readOnly: true,
   inputShape: { runtime_id: id('Runtime id. Given: list its versions.').optional() },
   operations: [
-    { method: 'GET', path: '/runtimes', operationId: 'findRuntimes', when: 'runtime_id omis' },
+    { method: 'GET', path: '/runtimes', operationId: 'findRuntimes', when: 'runtime_id omitted' },
     {
       method: 'GET',
       path: '/runtimes/{runtimeId}/versions',
       operationId: 'findVersionsForRuntime',
-      when: 'runtime_id fourni',
+      when: 'runtime_id given',
     },
   ],
   async run(context, args) {
@@ -438,7 +438,7 @@ export const listRuntimes = defineTool({
       path: '/runtimes',
       accept: MEDIA.runtime,
     });
-    // `dockerfile` est volumineux et sans intérêt pour choisir un runtime : il ne sort pas.
+    // `dockerfile` is bulky and of no interest for choosing a runtime: it does not come out.
     const runtimes = items<unknown>(data).items.map((runtime) =>
       pick(runtime, ['id', 'name', 'technical_name', 'description', 'status', 'enabled', 'labels']),
     );
@@ -568,24 +568,24 @@ export const listUsages = defineTool({
 });
 
 /**
- * Lire l'audit du locataire (connexions `GET /auditlogs`, actions `GET /audit/actions`) exige
- * `/tenant/admin` ou `/audit/read` sur le locataire (9a9b9a95 pour les connexions). Sans ce rôle,
- * le 403 garde le corps du contrat, mais le hint générique (« RBAC par projet ») égarerait
- * l'agent : il nomme ici le rôle manquant et qui peut l'accorder.
+ * Reading the tenant's audit (logins `GET /auditlogs`, actions `GET /audit/actions`) requires
+ * `/tenant/admin` or `/audit/read` on the tenant (9a9b9a95 for logins). Without this role,
+ * the 403 keeps the contract body, but the generic hint ("RBAC per project") would lead the
+ * agent astray: it names here the missing role and who can grant it.
  */
 const AUDIT_FORBIDDEN_HINT =
-  "Lire l'audit du locataire exige le rôle /audit/read (ou /tenant/admin) sur le locataire. " +
-  "Ne pas réessayer : le dire à l'utilisateur, un administrateur l'accorde à l'Application de l'agent.";
+  'Reading the tenant audit requires the /audit/read role (or /tenant/admin) on the tenant. ' +
+  'Do not retry: tell the user, an administrator grants it to the agent’s Application.';
 
 const withAuditHint = <T>(call: Promise<T>) => withForbiddenHint(call, AUDIT_FORBIDDEN_HINT);
 
 /**
- * L'usage (facturation) du LOCATAIRE est réservé à `/tenant/admin` (lot des lectures sans droit) ;
- * celui d'un projet suit la lecture du projet.
+ * The TENANT's usage (billing) is reserved to `/tenant/admin` (lot of reads without permission);
+ * that of a project follows the project's read permission.
  */
 export const USAGE_FORBIDDEN_HINT =
-  "L'usage et les coûts du locataire exigent le rôle /tenant/admin ; ceux d'un projet, le droit de lire ce projet. " +
-  "Ne pas réessayer : préciser `for` (un projet de l'agent), ou le dire à l'utilisateur.";
+  'Tenant usage and costs require the /tenant/admin role; those of a project, the permission to read that project. ' +
+  'Do not retry: specify `for` (a project of the agent), or tell the user.';
 
 export const listActivity = defineTool({
   name: 'list_activity',
@@ -622,7 +622,7 @@ export const listActivity = defineTool({
       if (!projectId)
         throw new TypeError('`project_id` is required with kind "project" (see `list_projects`).');
       assertProjectAllowed(context.tenant, projectId);
-      // La timeline sert au plus 100 activités par page (`TimelineQuery.MAX_LIMIT`).
+      // The timeline serves at most 100 activities per page (`TimelineQuery.MAX_LIMIT`).
       const { data, response } = await context.api.call<unknown>({
         method: 'GET',
         path: '/activities',
@@ -665,7 +665,7 @@ export const listActivity = defineTool({
       total: all.length,
       entries: all.slice(0, limit).map((entry) => ({
         ...pick(entry, ['type', 'ip', 'location', 'created']),
-        // L'utilisateur du contrat porte `password` : seule son identité sort.
+        // The contract's user carries `password`: only their identity comes out.
         ...(entry.user ? { user: pick(entry.user, ['id', 'username', 'firstname', 'lastname']) } : {}),
       })),
     };
@@ -673,8 +673,8 @@ export const listActivity = defineTool({
 });
 
 /**
- * Les filtres communs au journal des actions et à son export (`findAuditActions`,
- * `exportAuditActions`) : mêmes noms, mêmes valeurs que le contrat (F8.10, 2026-10-10).
+ * The filters common to the action log and its export (`findAuditActions`,
+ * `exportAuditActions`): same names, same values as the contract (F8.10, 2026-10-10).
  */
 const auditFilterShape = {
   from: isoDate('Only the actions recorded at or after this instant, ISO 8601.').optional(),
@@ -718,7 +718,7 @@ type AuditFilters = {
   kind?: string | undefined;
 };
 
-/** Les paramètres de requête des filtres posés (le projet est résolu à part : garde de projet). */
+/** The query parameters of the filters set (the project is resolved separately: project guard). */
 function auditQuery(args: AuditFilters, projectId: string | undefined) {
   return {
     ...period(args),
@@ -732,7 +732,7 @@ function auditQuery(args: AuditFilters, projectId: string | undefined) {
   };
 }
 
-/** Projection d'une ligne d'audit : `ip` est omise exprès (l'adresse d'un humain n'est pas utile à un agent). */
+/** Projection of an audit row: `ip` is omitted on purpose (a human's address is of no use to an agent). */
 const AUDIT_ACTION_FIELDS = [
   'id',
   'created',
@@ -754,7 +754,7 @@ const AUDIT_ACTION_FIELDS = [
   'request_id',
 ] as const;
 
-/** Le projet de la requête d'audit : celui demandé, sinon celui de la configuration (garde de projet). */
+/** The project of the audit query: the one requested, otherwise that of the configuration (project guard). */
 function auditProject(context: ToolContext, requested: string | undefined): string | undefined {
   const projectId = requested ?? context.tenant.projectId;
   if (projectId) assertProjectAllowed(context.tenant, projectId);
@@ -762,12 +762,12 @@ function auditProject(context: ToolContext, requested: string | undefined): stri
 }
 
 /**
- * Le journal d'audit des ACTIONS (R2.4, `GET /audit/actions`), qui remplace `search` dans le
- * compte des 50 (ADR 0022 amendée par 0026). Il dit à l'agent, et à qui le supervise, ce que lui
- * et les autres ont lu, écrit ou se sont vu refuser (les lectures authentifiées y sont depuis
- * F8.10, 2026-10-10). Le backend exige `/tenant/admin` ou `/audit/read` : sans ce rôle, la
- * réponse est un refus du contrat, rendu tel quel.
- * Un agent limité à un projet (`GRAAL_MCP_PROJECT_ID`) ne lit que les actions de ce projet.
+ * The audit log of ACTIONS (R2.4, `GET /audit/actions`), which replaces `search` in the
+ * count of 50 (ADR 0022 amended by 0026). It tells the agent, and whoever supervises it, what it
+ * and the others have read, written or been refused (authenticated reads are in it since
+ * F8.10, 2026-10-10). The backend requires `/tenant/admin` or `/audit/read`: without this role, the
+ * response is a contract refusal, returned as is.
+ * An agent limited to a project (`GRAAL_MCP_PROJECT_ID`) only reads that project's actions.
  */
 export const listAuditActions = defineTool({
   name: 'list_audit_actions',
@@ -805,17 +805,17 @@ export const listAuditActions = defineTool({
     return {
       ...(projectId ? { project_id: projectId } : {}),
       returned: entries.length,
-      // Le contrat porte la page suivante dans l'en-tête X-Cursor, absent sur la dernière page.
+      // The contract carries the next page in the X-Cursor header, absent on the last page.
       next_cursor: response.headers.get('X-Cursor'),
       entries,
     };
   },
 });
 
-/** Ce que le backend exporte au plus (`AuditActionQuery.EXPORT_MAX_ROWS`) : au-delà, resserrer `from`/`to`. */
+/** The most the backend exports (`AuditActionQuery.EXPORT_MAX_ROWS`): beyond it, narrow `from`/`to`. */
 export const AUDIT_EXPORT_SERVER_MAX = 100_000;
 
-/** Compte des lignes par valeur d'un champ (`result`, `actor`, `kind`) : la synthèse d'un export tronqué. */
+/** Row count per value of a field (`result`, `actor`, `kind`): the summary of a truncated export. */
 function countBy(lines: Array<Record<string, unknown>>, key: string): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const line of lines) {
@@ -826,11 +826,11 @@ function countBy(lines: Array<Record<string, unknown>>, key: string): Record<str
 }
 
 /**
- * L'export du journal des actions (F8.10, `GET /audit/actions/export?format=json`) : TOUTES les
- * lignes qui passent les filtres, sans curseur, en un tableau JSON (`application/json`, pièce
- * jointe). Le backend en sert au plus 100 000 ; l'outil n'en rend que `limit` (500 par défaut,
- * 2 000 au plus) — les plus récentes — mais compte la période entière (`total`, `by_result`,
- * `by_actor`, `by_kind`). Même droit, même garde de projet, même projection que `list_audit_actions`.
+ * The export of the action log (F8.10, `GET /audit/actions/export?format=json`): ALL the
+ * rows that pass the filters, without cursor, as a JSON array (`application/json`,
+ * attachment). The backend serves at most 100,000; the tool returns only `limit` of them (500 by default,
+ * 2,000 at most) — the most recent — but counts the whole period (`total`, `by_result`,
+ * `by_actor`, `by_kind`). Same permission, same project guard, same projection as `list_audit_actions`.
  */
 export const exportAuditActions = defineTool({
   name: 'export_audit_actions',
@@ -859,7 +859,7 @@ export const exportAuditActions = defineTool({
       context.api.call<unknown>({
         method: 'GET',
         path: '/audit/actions/export',
-        // `format=json` : sans lui, le backend choisit selon l'Accept (text/csv → CSV, sinon JSON).
+        // `format=json`: without it, the backend chooses according to the Accept (text/csv → CSV, otherwise JSON).
         query: { ...auditQuery(args, projectId), format: 'json' },
         accept: 'application/json',
       }),
@@ -872,7 +872,7 @@ export const exportAuditActions = defineTool({
       total: all.length,
       returned: entries.length,
       truncated: all.length > limit,
-      // Le backend s'arrête à 100 000 lignes : un total qui l'atteint n'est pas toute la période.
+      // The backend stops at 100,000 rows: a total that reaches it is not the whole period.
       server_capped: all.length >= AUDIT_EXPORT_SERVER_MAX,
       by_result: countBy(all, 'result'),
       by_actor: countBy(all, 'actor'),
@@ -882,7 +882,7 @@ export const exportAuditActions = defineTool({
   },
 });
 
-/** Un montant du contrat (`number`), ou sa forme texte si un `BigDecimal` sort en chaîne ; sinon `null`. */
+/** A contract amount (`number`), or its text form if a `BigDecimal` comes out as a string; otherwise `null`. */
 function amountOf(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)))
@@ -891,9 +891,9 @@ function amountOf(value: unknown): number | null {
 }
 
 /**
- * Le taux d'utilisation d'une ligne de `GET /costs/projects` (ADR 0089, chantier 4) : seulement quand l'API le porte
- * (la ligne a de l'usage d'instance, `cpu_allocated_core_hours`). Un champ que l'API omet (inconnu) sort `null`,
- * jamais 0 : un agent ne doit pas lire « 0 % utilisé » là où rien n'a été mesuré.
+ * The utilization rate of a `GET /costs/projects` row (ADR 0089, workstream 4): only when the API carries it
+ * (the row has instance usage, `cpu_allocated_core_hours`). A field the API omits (unknown) comes out as `null`,
+ * never 0: an agent must not read "0% used" where nothing was measured.
  */
 function utilization(cost: Record<string, unknown>): Record<string, number | null> {
   if (amountOf(cost['cpu_allocated_core_hours']) === null) return {};
@@ -911,14 +911,14 @@ function utilization(cost: Record<string, unknown>): Record<string, number | nul
 }
 
 const COSTS_BY_PROJECT_FORBIDDEN_HINT =
-  'Le coût par projet du locataire exige le rôle /tenant/admin. ' +
-  "Ne pas réessayer : pour un seul projet, `get_costs` avec `for` (un projet de l'agent), ou le dire à l'utilisateur.";
+  'The tenant’s cost per project requires the /tenant/admin role. ' +
+  'Do not retry: for a single project, `get_costs` with `for` (a project of the agent), or tell the user.';
 
 /**
- * Le coût de chaque projet du locataire sur une fenêtre (F8.12, `GET /costs/projects`) : l'usage
- * relevé multiplié par la grille des prix, le plus cher d'abord ; l'usage rattaché à aucun projet a
- * sa ligne, sans `project_id` (rendu `null` ici). Réservé à `/tenant/admin`. Un agent limité à un
- * projet n'en voit que la ligne de ce projet.
+ * The cost of each project of the tenant over a window (F8.12, `GET /costs/projects`): the measured
+ * usage multiplied by the price grid, most expensive first; usage attached to no project has
+ * its own row, without `project_id` (returned as `null` here). Reserved to `/tenant/admin`. An agent limited to
+ * a project only sees that project's row.
  */
 export const getCostsByProject = defineTool({
   name: 'get_costs_by_project',
@@ -986,9 +986,9 @@ export const getCostsByProject = defineTool({
 });
 
 /**
- * Les champs d'un fournisseur d'identité qui sortent. `client_secret` (le secret OIDC, ou le mot de
- * passe de liaison d'un annuaire) n'y est PAS : le contrat le dit en écriture seule, mais le backend
- * le descelle à la lecture (ADR 0015). Le filet `redactSecrets` repasse derrière, `metadata` comprise.
+ * The fields of an identity provider that come out. `client_secret` (the OIDC secret, or the bind
+ * password of a directory) is NOT among them: the contract says it is write-only, but the backend
+ * unseals it on read (ADR 0015). The `redactSecrets` net goes over it again, `metadata` included.
  */
 const IDENTITY_PROVIDER_FIELDS = [
   'id',
@@ -1019,7 +1019,7 @@ export const listIdentityProviders = defineTool({
       path: '/identity-providers',
       accept: MEDIA.identityProvider,
     });
-    // Projection stricte : `client_secret` n'est JAMAIS recopié.
+    // Strict projection: `client_secret` is NEVER copied.
     const providers = items<unknown>(data).items.map((provider) => pick(provider, IDENTITY_PROVIDER_FIELDS));
     return { total: providers.length, identity_providers: providers };
   },
@@ -1047,7 +1047,7 @@ export const getMfaPolicy = defineTool({
   },
 });
 
-/** Ce qu'un agent lit du coffre des secrets (ADR 0095) : jamais un identifiant, seulement leurs NOMS. */
+/** What an agent reads of the secrets vault (ADR 0095): never a credential, only their NAMES. */
 const SECRET_STORE_FIELDS = [
   'provider',
   'writes',
@@ -1079,7 +1079,7 @@ export const getSecretStore = defineTool({
       path: '/secret-store',
       accept: JSON_MEDIA,
     });
-    // Projection stricte : un champ que graal-api ne rend pas aujourd'hui (des identifiants) ne sortirait pas.
+    // Strict projection: a field that graal-api does not return today (credentials) would not come out.
     return pick(data, SECRET_STORE_FIELDS);
   },
 });

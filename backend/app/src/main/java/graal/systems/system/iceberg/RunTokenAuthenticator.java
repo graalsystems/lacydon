@@ -33,16 +33,16 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Authentifie un jeton de run ({@link RunTokens}, ADR 0029) sur la façade REST Iceberg et sur le proxy
- * MLflow (ADR 0042 §2), et SEULEMENT là : la chaîne de sécurité ne le lui présente que sous
- * {@code /iceberg/<locataire>/v1/**} et {@code /mlflow/<locataire>/<projet>/api/2.0/**}.
+ * Authenticates a run token ({@link RunTokens}, ADR 0029) on the Iceberg REST facade and on the
+ * MLflow proxy (ADR 0042 §2), and ONLY there: the security chain presents it to it only under
+ * {@code /iceberg/<tenant>/v1/**} and {@code /mlflow/<tenant>/<project>/api/2.0/**}.
  *
- * <p>Un jeton est accepté si sa signature est bonne, si son locataire est celui du chemin, et si son
- * run existe et n'est pas terminé. L'appel est alors fait sous l'identité du job ({@code azp}), avec
- * ses affectations : le jeton de run ne donne AUCUN droit que l'identité n'a pas.</p>
+ * <p>A token is accepted if its signature is good, if its tenant is that of the path, and if its
+ * run exists and has not finished. The call is then made under the job's identity ({@code azp}), with
+ * its assignments: the run token grants NO permission the identity does not have.</p>
  *
- * <p>L'état du run est relu au plus toutes les {@link #RUN_STATE_TTL} : un run terminé perd la façade
- * dans ce délai.</p>
+ * <p>The run state is re-read at most every {@link #RUN_STATE_TTL}: a finished run loses the facade
+ * within that delay.</p>
  */
 @Slf4j
 public class RunTokenAuthenticator {
@@ -50,12 +50,12 @@ public class RunTokenAuthenticator {
     public static final String ISSUER = "http://graal-api.internal/iceberg-run-token";
     static final Duration RUN_STATE_TTL = Duration.ofSeconds(20);
     /**
-     * Les statuts d'un run EN COURS — liste d'ACCEPTATION (revue du 2026-10-02) : tout autre statut,
-     * terminal ou inconnu, révoque le jeton. Relevés dans le code : `unknown` est le statut que
-     * `JobManager` pose à la création, avant que le watcher n'ait vu le pod (l'init-container qui
-     * demande le jeton peut tourner avant) ; `running` vient de `RunEventWatcher` (prestart, started).
-     * Les autres sont des synonymes d'attente ou de démarrage, acceptés pour ne pas révoquer un run
-     * vivant si un adaptateur les emploie. Partagée avec les quotas des runs (SEC-12) : {@link RunActivity}.
+     * The statuses of a run IN PROGRESS — ACCEPTANCE list (review of 2026-10-02): any other status,
+     * terminal or unknown, revokes the token. Read from the code: `unknown` is the status that
+     * `JobManager` sets at creation, before the watcher has seen the pod (the init container that
+     * requests the token can run before that); `running` comes from `RunEventWatcher` (prestart, started).
+     * The others are synonyms of waiting or starting, accepted so as not to revoke a live run
+     * if an adapter uses them. Shared with the run quotas (SEC-12): {@link RunActivity}.
      */
     static final Set<String> ACTIVE = RunActivity.ACTIVE;
 
@@ -65,32 +65,32 @@ public class RunTokenAuthenticator {
     private final Cache<String, Boolean> active = CacheBuilder.newBuilder()
             .expireAfterWrite(RUN_STATE_TTL).maximumSize(10_000).build();
 
-    /** @param tokens {@code null} si aucune clé n'est configurée : tout jeton de run est refusé */
+    /** @param tokens {@code null} if no key is configured: every run token is refused */
     public RunTokenAuthenticator(RunTokens tokens, JobManagerInputPort jobs, TenantManagerInputPort tenants) {
         this.tokens = tokens;
         this.jobs = jobs;
         this.tenants = tenants;
     }
 
-    /** {@code null} si aucune clé n'est configurée. */
+    /** {@code null} if no key is configured. */
     RunTokens tokens() {
         return this.tokens;
     }
 
-    /** Délai pendant lequel {@code unknown} (statut de création, ou Job introuvable) vaut « actif ». */
+    /** Delay during which {@code unknown} (creation status, or Job not found) counts as "active". */
     static final Duration UNKNOWN_GRACE = Duration.ofMinutes(15);
-    /** Marge au-delà du timeout du job (démarrage du pod, nettoyage). */
+    /** Margin beyond the job timeout (pod startup, cleanup). */
     static final Duration TIMEOUT_GRACE = Duration.ofMinutes(10);
 
     /**
-     * Le run autorise-t-il encore son jeton (revue de contrôle du 2026-10-02, point 7) ?
+     * Does the run still authorize its token (control review of 2026-10-02, item 7)?
      * <ul>
-     *   <li>statut actif hors {@code unknown} : oui ;</li>
-     *   <li>{@code unknown} : seulement pendant {@link #UNKNOWN_GRACE} après la création du run. Le
-     *       watcher rend aussi {@code unknown} quand le Job Kubernetes est ABSENT ou que l'API répond
-     *       en erreur : passé ce délai, c'est traité comme terminé ;</li>
-     *   <li>tout autre statut : non ;</li>
-     *   <li>et jamais au-delà du timeout du job (+ {@link #TIMEOUT_GRACE}) compté depuis l'émission.</li>
+     *   <li>active status other than {@code unknown}: yes;</li>
+     *   <li>{@code unknown}: only during {@link #UNKNOWN_GRACE} after the run's creation. The
+     *       watcher also returns {@code unknown} when the Kubernetes Job is ABSENT or when the API answers
+     *       with an error: past that delay, it is treated as finished;</li>
+     *   <li>any other status: no;</li>
+     *   <li>and never beyond the job timeout (+ {@link #TIMEOUT_GRACE}) counted from issuance.</li>
      * </ul>
      */
     static boolean acceptable(JobRun run, graal.systems.system.Job job, Instant issuedAt, Instant now) {
@@ -112,39 +112,39 @@ public class RunTokenAuthenticator {
         return status != null && ACTIVE.contains(status.trim().toLowerCase(Locale.ROOT));
     }
 
-    /** @param tenantId le locataire du CHEMIN ({@code X-Tenant}, recopié par le filtre de la façade) */
+    /** @param tenantId the tenant of the PATH ({@code X-Tenant}, copied by the facade filter) */
     public Mono<Authentication> authenticate(String tenantId, String token) {
         Instant now = Instant.now();
         RunTokens.Claims claims = this.tokens == null ? null : this.tokens.verify(token, now).orElse(null);
         if (claims == null) {
-            return Mono.error(new BadCredentialsException("Jeton de run invalide ou expiré"));
+            return Mono.error(new BadCredentialsException("Invalid or expired run token"));
         }
         if (!claims.tenantId().equals(tenantId)) {
-            return Mono.error(new BadCredentialsException("Jeton de run d'un autre locataire"));
+            return Mono.error(new BadCredentialsException("Run token belongs to another tenant"));
         }
         return runIsActive(claims).flatMap(ok -> {
             if (!ok) {
-                return Mono.error(new BadCredentialsException("Le run " + claims.runId() + " est terminé"));
+                return Mono.error(new BadCredentialsException("Run " + claims.runId() + " is finished"));
             }
             return Mono.just(authenticationOf(claims, token, now));
         });
     }
 
     /**
-     * Le MÊME contrôle qu'{@link #authenticate}, pour des revendications déjà vérifiées par ailleurs :
-     * celles d'un jeton Polaris émis contre un jeton de run (échange de jeton, ADR 0084 §2). Le run
-     * doit être encore actif ; sinon le jeton meurt avec lui.
+     * The SAME check as {@link #authenticate}, for claims already verified elsewhere:
+     * those of a Polaris token issued against a run token (token exchange, ADR 0084 §2). The run
+     * must still be active; otherwise the token dies with it.
      */
     Mono<Authentication> authenticateClaims(RunTokens.Claims claims) {
         Instant now = Instant.now();
-        // Un jeton Polaris échangé ne survit pas au jeton de run d'où il dérive (revue du lot 1, point 6) :
-        // graal_run_iat + run-token-max-lifetime borne la chaîne d'échanges, même si le run tourne encore.
+        // An exchanged Polaris token does not outlive the run token it derives from (review of lot 1, item 6):
+        // graal_run_iat + run-token-max-lifetime bounds the chain of exchanges, even if the run is still running.
         if (this.tokens != null && claims.issuedAt().plus(this.tokens.maxLifetime()).isBefore(now)) {
-            return Mono.error(new BadCredentialsException("Le jeton de run d'origine a dépassé sa durée de vie maximale"));
+            return Mono.error(new BadCredentialsException("The original run token has exceeded its maximum lifetime"));
         }
         return runIsActive(claims).flatMap(ok -> ok
                 ? Mono.just((Authentication) authenticationOf(claims, "graal-catalog-exchange", now))
-                : Mono.error(new BadCredentialsException("Le run " + claims.runId() + " est terminé")));
+                : Mono.error(new BadCredentialsException("Run " + claims.runId() + " is finished")));
     }
 
     private Mono<Boolean> runIsActive(RunTokens.Claims claims) {
@@ -160,7 +160,7 @@ public class RunTokenAuthenticator {
                                 .map((JobRun run) -> acceptable(run, job, claims.issuedAt(), Instant.now()))))
                 .defaultIfEmpty(false)
                 .onErrorResume(e -> {
-                    log.warn("Jeton de run : état du run {} illisible ({}), refusé", claims.runId(), e.toString());
+                    log.warn("Run token: unreadable state of run {} ({}), refused", claims.runId(), e.toString());
                     return Mono.just(false);
                 });
         return SystemAuthentications.runAsSystem(lookup, claims.tenantId(), null)
@@ -168,9 +168,9 @@ public class RunTokenAuthenticator {
     }
 
     /**
-     * L'authentification de l'identité du job : un jeton CLIENT dont {@code azp} est l'identité, comme
-     * celui que Keycloak lui aurait remis, mais d'un émetteur propre ({@link #ISSUER}) — jamais celui du
-     * realm {@code admin}, donc jamais un jeton de plateforme.
+     * The authentication of the job's identity: a CLIENT token whose {@code azp} is the identity, like
+     * the one Keycloak would have given it, but from a dedicated issuer ({@link #ISSUER}) — never that of the
+     * {@code admin} realm, hence never a platform token.
      */
     static InternalAuthentication authenticationOf(RunTokens.Claims claims, String token, Instant now) {
         Jwt jwt = Jwt.withTokenValue(token)
@@ -179,7 +179,7 @@ public class RunTokenAuthenticator {
                 .subject(claims.clientId())
                 .claim("azp", claims.clientId())
                 .claim("graal_run", claims.runId())
-                // Le job du run : le proxy MLflow en marque les runs qu'il crée (ADR 0042 §2).
+                // The run's job: the MLflow proxy tags the runs it creates with it (ADR 0042 §2).
                 .claim("graal_job", claims.jobId())
                 .issuedAt(claims.issuedAt())
                 .expiresAt(now.plus(RUN_STATE_TTL))
@@ -187,7 +187,7 @@ public class RunTokenAuthenticator {
         return new InternalAuthentication(claims.tenantId(), AuthenticationType.CLIENT, null, jwt, List.of(), false, null);
     }
 
-    /** Vrai si l'authentification courante vient d'un jeton de run (et non de Keycloak). */
+    /** True if the current authentication comes from a run token (and not from Keycloak). */
     public static boolean isRunToken(Authentication authentication) {
         return authentication != null && authentication.getPrincipal() instanceof Jwt jwt
                 && ISSUER.equals(jwt.getClaimAsString("iss"));

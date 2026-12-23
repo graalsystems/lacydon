@@ -6,11 +6,11 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Prélude des runs JVM, flux et Hadoop (lot L04 ; JvmRuntimeMode). Le conteneur principal tourne en
-     readOnlyRootFilesystem : seuls /tmp et /workspace (emptyDir) s'écrivent, HOME passe sous /tmp. Les
-     secrets du job (/workspace/secrets/unseal.properties, déposé par pull-secrets-and-files) deviennent
-     des variables d'environnement du programme — jamais un mot de passe dans une ConfigMap ni dans la
-     spec du pod. Un nom qui n'est pas un identifiant shell est ignoré. -->
+<#-- Prelude of the JVM, stream and Hadoop runs (lot L04; JvmRuntimeMode). The main container runs with
+     readOnlyRootFilesystem: only /tmp and /workspace (emptyDir) are writable, HOME moves under /tmp. The
+     job secrets (/workspace/secrets/unseal.properties, dropped by pull-secrets-and-files) become
+     environment variables of the program — never a password in a ConfigMap nor in the
+     pod spec. A name that is not a shell identifier is ignored. -->
 export HOME=/tmp/graal-home
 mkdir -p "$HOME" /tmp/graal-tmp
 cd /workspace

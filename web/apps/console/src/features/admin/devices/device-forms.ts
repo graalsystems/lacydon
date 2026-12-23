@@ -12,8 +12,8 @@ import {
 import { COUNTRY, descriptionField, edited, optionalText, requiredText, text } from '../shared/form-helpers';
 
 /**
- * Formulaires des appareils (lot L5) : enrôlement (une description qui dira à quoi sert le
- * certificat) et définition d'un appareil enrôlé. Purs, testés par `device-forms.test.ts`.
+ * Device forms (lot L5): enrollment (a description that will say what the
+ * certificate is for) and definition of an enrolled device. Pure, tested by `device-forms.test.ts`.
  */
 export const enrollmentSchema = z.object({ description: requiredText(256) });
 export const enrollmentDefaults = (): FormValues => ({ description: '' });
@@ -30,11 +30,11 @@ export const enrollmentFields = (t: TFunction): FieldSpec[] => [
 export const toEnrollmentPayload = (values: FormValues) => ({ description: text(values['description']) });
 
 /**
- * « Ajouter un site edge » (ADR 0085, geste 1) : un nom et un lieu. Le nom part en `description` de
- * l'enrôlement — c'est lui que `DeviceManager#enrollAgent` reprend quand l'agent n'envoie pas de nom —,
- * le lieu en `metadata.location`.
- * TODO backend (lot E1) : `enrollAgent` préfère le nom d'hôte que l'agent envoie toujours, et ne lit
- * pas `metadata.location` : le site créé ne porte encore ni le nom ni le lieu saisis ici.
+ * "Add an edge site" (ADR 0085, gesture 1): a name and a location. The name goes as `description` of
+ * the enrollment — this is what `DeviceManager#enrollAgent` takes up when the agent sends no name —,
+ * the location in `metadata.location`.
+ * TODO backend (lot E1): `enrollAgent` prefers the host name the agent always sends, and does not read
+ * `metadata.location`: the created site does not yet carry the name or location typed here.
  */
 export const edgeSiteSchema = z.object({ name: requiredText(255), location: optionalText(64) });
 export const edgeSiteDefaults = (): FormValues => ({ name: '', location: '' });
@@ -104,7 +104,7 @@ export const deviceValuesOf = (device: {
   labels: labelsValue(device.labels),
 });
 
-/** Objet complet pour `toJsonPatch` : `labels` posé s'il en reste, retiré sinon. */
+/** Complete object for `toJsonPatch`: `labels` set if any remain, removed otherwise. */
 export const toDeviceEditPayload = (entry: Record<string, unknown>, values: FormValues) => {
   const next = edited(entry, values, ['name', 'description', 'location', 'country']);
   const labels = labelsPayload(values['labels']);

@@ -35,9 +35,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Lit un Pulsar par son API d'ADMINISTRATION (HTTP) : liste des sujets, statistiques internes, et
- * {@code examinemessage} qui lit un message SANS abonnement ni curseur. Rien n'est cree sur le broker.
- * Connexion bornee a 5 s, lecture a 10 s au total.
+ * Reads a Pulsar through its ADMINISTRATION API (HTTP): list of topics, internal statistics, and
+ * {@code examinemessage}, which reads a message WITHOUT a subscription or a cursor. Nothing is created on the
+ * broker.
+ * Connection bounded to 5 s, read to 10 s in total.
  */
 @Slf4j
 public class PulsarStreamInspector implements StreamInspectorAdapter {
@@ -48,7 +49,7 @@ public class PulsarStreamInspector implements StreamInspectorAdapter {
     static final int MAX_PARTITIONS_READ = 16;
 
     private static final Pattern PARTITION = Pattern.compile("^(.*)-partition-(\\d+)$");
-    /** {@code persistent://tenant/namespace/nom} ou le nom seul (tenant {@code public}, namespace {@code default}). */
+    /** {@code persistent://tenant/namespace/name} or the name alone (tenant {@code public}, namespace {@code default}). */
     private static final Pattern FULL = Pattern.compile("^persistent://([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.%-]+)$");
     private static final Pattern SHORT = Pattern.compile("^[A-Za-z0-9_.%-]+$");
 
@@ -90,7 +91,7 @@ public class PulsarStreamInspector implements StreamInspectorAdapter {
         TreeMap<String, Integer> topics = new TreeMap<>();
         List<String> namespaces = new ArrayList<>();
         for (JsonNode tenant : getJson(base + "/admin/v2/tenants", deadline)) {
-            // Le tenant « pulsar » est celui du systeme (fonctions, heartbeats) : pas les donnees de l'utilisateur.
+            // The "pulsar" tenant is the system's (functions, heartbeats): not the user's data.
             if ("pulsar".equals(tenant.asText())) {
                 continue;
             }
@@ -118,7 +119,7 @@ public class PulsarStreamInspector implements StreamInspectorAdapter {
                 out.setTruncated(true);
                 break;
             }
-            // 0 partition comptee : un sujet simple, une seule « partition » pour l'utilisateur.
+            // 0 partitions counted: a simple topic, a single "partition" for the user.
             out.getTopics().add(new StreamInspection.Topic(e.getKey(), Math.max(1, e.getValue())));
         }
     }
@@ -176,7 +177,7 @@ public class PulsarStreamInspector implements StreamInspectorAdapter {
         }
     }
 
-    /** Le n-ieme message en partant du plus recent ; {@code null} s'il n'y en a plus. */
+    /** The n-th message counting from the most recent; {@code null} if there are no more. */
     private StreamInspection.Message examine(String topicPath, int n, int partition, long deadline) throws IOException, InterruptedException {
         HttpResponse<byte[]> response = get(topicPath + "/examinemessage?initialPosition=latest&messagePosition=" + n, deadline);
         if (response.statusCode() == 404 || response.statusCode() == 412) {
@@ -194,7 +195,7 @@ public class PulsarStreamInspector implements StreamInspectorAdapter {
             String[] ids = id.split(":");
             if (ids.length >= 2) {
                 try {
-                    // ledger:entry ; l'entree sert de « decalage » dans le ledger courant.
+                    // ledger:entry; the entry serves as the "offset" in the current ledger.
                     m.setOffset(Long.parseLong(ids[1]));
                 } catch (NumberFormatException ignored) {
                     m.setOffset(null);
@@ -226,7 +227,7 @@ public class PulsarStreamInspector implements StreamInspectorAdapter {
         }
     }
 
-    /** {@code [tenant, namespace, nom]} ; un refus nomme (400) pour tout ce qui ne ressemble pas a un sujet. */
+    /** {@code [tenant, namespace, name]}; an explicit refusal (400) for anything that does not look like a topic. */
     static String[] parse(String topic) {
         Matcher full = FULL.matcher(topic);
         if (full.matches()) {

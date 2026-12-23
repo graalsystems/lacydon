@@ -28,10 +28,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Lot L2, {@code max_active_runs} sur un VRAI PostgreSQL : N transactions concurrentes (chacune sur sa connexion du
- * pool) font « verrou d'admission, compte, insertion » comme {@code WorkflowManager}. Au plus {@code max} insèrent ;
- * sans le verrou ({@code pg_advisory_xact_lock}), elles lisent toutes le même compte. Nécessite Docker
- * (Testcontainers) ou {@code GRAAL_TEST_POSTGRES_URL} ; N'A PAS ENCORE TOURNÉ (Docker indisponible le 2026-10-21).
+ * Lot L2, {@code max_active_runs} on a REAL PostgreSQL: N concurrent transactions (each on its pool
+ * connection) do "admission lock, count, insert" like {@code WorkflowManager}. At most {@code max} insert;
+ * without the lock ({@code pg_advisory_xact_lock}), they all read the same count. Requires Docker
+ * (Testcontainers) or {@code GRAAL_TEST_POSTGRES_URL}; HAS NOT RUN YET (Docker unavailable on 2026-10-21).
  */
 class WorkflowRunAdmissionOnPostgresTest {
 
@@ -98,8 +98,8 @@ class WorkflowRunAdmissionOnPostgresTest {
     }
 
     @Test
-    @DisplayName("16 transactions concurrentes, max_active_runs = 3 : exactement 3 runs insérés, les 13 autres refusées")
-    void auPlusMaxRunsActifs() {
+    @DisplayName("16 concurrent transactions, max_active_runs = 3: exactly 3 runs inserted, the other 13 refused")
+    void atMostMaxActiveRuns() {
         assertThat(admitted(true)).isEqualTo(3);
     }
 }

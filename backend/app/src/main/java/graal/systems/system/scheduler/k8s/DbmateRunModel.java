@@ -19,17 +19,18 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Le modèle d'un run {@code dbmate} (ADR 0118) pour {@code dbmate.run.sh.ftl}. Calculé par la MÊME méthode en
- * production ({@code KubernetesJobSchedulerAdapter.preDbmate}) et dans les tests ({@code TemplateModels}). Le dépôt
- * lui-même passe par {@link GitCloneModel} ({@code gitClone}).
+ * The model of a {@code dbmate} run (ADR 0118) for {@code dbmate.run.sh.ftl}. Computed by the SAME method in
+ * production ({@code KubernetesJobSchedulerAdapter.preDbmate}) and in tests ({@code TemplateModels}). The
+ * repository itself goes through {@link GitCloneModel} ({@code gitClone}).
  *
  * <ul>
- *   <li>{@code command} : {@code up} (ou {@code migrate}, son synonyme), {@code status}, {@code rollback} ;</li>
- *   <li>{@code migrationsDir}, {@code after}, {@code pythonPath} : relatifs au dépôt ;</li>
- *   <li>{@code noDumpSchema} : vrai par défaut ;</li>
- *   <li>{@code urlVar} : le NOM de la variable {@code <prefixe>_URL} de la liaison {@code destination} (ADR 0109), dont
- *       la valeur devient {@code DATABASE_URL} ; vide sans liaison (alors {@code DATABASE_URL} vient de l'environnement
- *       du job ou de ses secrets). La valeur n'entre jamais dans le modèle.</li>
+ *   <li>{@code command}: {@code up} (or {@code migrate}, its synonym), {@code status}, {@code rollback};</li>
+ *   <li>{@code migrationsDir}, {@code after}, {@code pythonPath}: relative to the repository;</li>
+ *   <li>{@code noDumpSchema}: true by default;</li>
+ *   <li>{@code urlVar}: the NAME of the variable {@code <prefix>_URL} of the {@code destination} binding
+ *   (ADR 0109), whose
+ *       value becomes {@code DATABASE_URL}; empty without a binding (then {@code DATABASE_URL} comes from the
+ *       job's environment or its secrets). The value never enters the model.</li>
  * </ul>
  */
 final class DbmateRunModel {

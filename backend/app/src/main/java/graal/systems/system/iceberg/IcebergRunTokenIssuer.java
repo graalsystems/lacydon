@@ -22,9 +22,9 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 
 /**
- * Les jetons de run, pour le proxy MLflow (ADR 0042 §2) : les MÊMES que ceux de la façade Iceberg
- * (même clé, même vérification par {@link RunTokenAuthenticator}), émis sous la même règle — l'appelant
- * est l'identité du job, le run tourne — plus une : le job appartient au projet visé.
+ * Run tokens, for the MLflow proxy (ADR 0042 §2): the SAME as those of the Iceberg facade
+ * (same key, same verification by {@link RunTokenAuthenticator}), issued under the same rule — the caller
+ * is the job's identity, the run is running — plus one: the job belongs to the targeted project.
  */
 public class IcebergRunTokenIssuer implements RunTokenIssuer {
 

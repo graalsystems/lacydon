@@ -12,11 +12,11 @@ package graal.systems.ai;
 import java.time.Instant;
 
 /**
- * Le budget de jetons d'un projet : un plafond par jour ou par mois (UTC), et deux réglages de
- * confidentialité. Sans ligne en base, {@code LlmGatewayManager} applique le plafond par défaut de la
- * plateforme, avec masquage.
+ * The token budget of a project: a cap per day or per month (UTC), and two privacy
+ * settings. Without a row in the database, {@code LlmGatewayManager} applies the platform's default
+ * cap, with masking.
  *
- * @param period {@link #DAY} ou {@link #MONTH}
+ * @param period {@link #DAY} or {@link #MONTH}
  */
 public record LlmBudget(String tenantId, String projectId, String period, long tokenLimit, boolean piiMasking,
                         Instant updated) {

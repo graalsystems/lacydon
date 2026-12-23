@@ -46,13 +46,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 
 /**
- * Lot DK1 (ADR 0125) dans le VRAI graal-api (base, Liquibase, SCIM, RBAC, contrat) : une personne provisionnée par SCIM a
- * son principal d'utilisateur AVANT tout {@code graal kinit} ; {@code active: false} le révoque (raison {@code directory},
- * visible en lecture admin) et {@code active: true} le rétablit ; une révocation de l'administrateur reste ; deux personnes
- * dont les noms se rejoignent : la première garde le nom, l'autre est nommée dans {@code GET /kerberos/kdc}
- * ({@code user_sync.issues}) ; un {@code DELETE} SCIM révoque ; un seul patch du Deployment par tour. Keycloak est le realm
- * en mémoire de {@link ScimContextTest} ; l'ordonnanceur Kubernetes est simulé (il note les listes patchées). Le tour est
- * appelé directement ({@code graal.kerberos.kdc.user-sync.enabled=false} dans le harnais).
+ * Lot DK1 (ADR 0125) in the REAL graal-api (database, Liquibase, SCIM, RBAC, contract): a person provisioned by SCIM has
+ * their user principal BEFORE any {@code graal kinit}; {@code active: false} revokes it (reason {@code directory},
+ * visible on admin read) and {@code active: true} restores it; a revocation by the administrator stays; two people
+ * whose names collide: the first keeps the name, the other is named in {@code GET /kerberos/kdc}
+ * ({@code user_sync.issues}); a SCIM {@code DELETE} revokes; a single Deployment patch per round. Keycloak is the
+ * in-memory realm of {@link ScimContextTest}; the Kubernetes scheduler is simulated (it records the patched lists). The
+ * round is called directly ({@code graal.kerberos.kdc.user-sync.enabled=false} in the harness).
  */
 class ManagedKdcUserSyncContextTest extends FullContextTest {
 
@@ -72,7 +72,7 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
     ManagedKdcSchedulerAdapter scheduler;
 
     /**
-     * Revue de DK1 (2026-12-06) : the name of a principal created in advance is the user name of the KEYCLOAK account. The
+     * DK1 review (2026-12-06): the name of a principal created in advance is the user name of the KEYCLOAK account. The
      * realm here is the SCIM test's fake one; the users seeded by FullContext (not in it) answer with their record's name,
      * as their Keycloak account would.
      */
@@ -93,7 +93,7 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
         FullContext.seedTwoTenants();
         FullContext.sql(
                 "insert into s_iam.identity_provider(id, tenant_id, type, name, client_id, client_secret, created, updated) values "
-                        + "('" + ENTRA + "', '" + TENANT_A + "', 'microsoft', 'Entra', 'client', 'secret-de-test', now(), now()) on conflict do nothing",
+                        + "('" + ENTRA + "', '" + TENANT_A + "', 'microsoft', 'Entra', 'client', 'test-secret', now(), now()) on conflict do nothing",
                 "delete from s_system.kerberos_kdc where tenant_id = '" + TENANT_A + "'",
                 "delete from s_system.kerberos_principal where tenant_id = '" + TENANT_A + "'",
                 "delete from s_system.kerberos_user_binding where tenant_id = '" + TENANT_A + "'",
@@ -125,7 +125,7 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
         });
         Mockito.when(this.scheduler.updatePrincipals(any(), any(), anyList())).thenAnswer(inv -> {
             if (this.patchFails.get()) {
-                return Mono.error(new IllegalStateException("apiserver muet"));
+                return Mono.error(new IllegalStateException("apiserver mute"));
             }
             ManagedKdc kdc = inv.getArgument(1);
             List<ManagedKdcPrincipal> list = inv.getArgument(2);
@@ -173,7 +173,7 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
                 "{\"schemas\":[\"urn:ietf:params:scim:schemas:core:2.0:User\"],\"externalId\":\"" + objectId + "\",\"userName\":\"" + userName
                         + "\",\"active\":true,\"name\":{\"givenName\":\"Ada\",\"familyName\":\"Lovelace\"},"
                         + "\"emails\":[{\"primary\":true,\"type\":\"work\",\"value\":\"" + objectId + "@dk1.test\"}]}");
-        assertThat(created.getStatus().value()).as("POST /Users : %s", created.getResponseBody()).isEqualTo(201);
+        assertThat(created.getStatus().value()).as("POST /Users: %s", created.getResponseBody()).isEqualTo(201);
         return JSON.readTree(created.getResponseBody()).get("id").asString();
     }
 
@@ -212,27 +212,27 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("DK1 : SCIM POST → principal AVANT tout kinit (un patch) ; active false → révoqué « directory » (lu par l'admin) ; active true → rétabli ; révocation de l'admin gardée ; conflit nommé dans GET /kerberos/kdc ; DELETE SCIM → révoqué")
+    @DisplayName("DK1: SCIM POST → principal BEFORE any kinit (one patch); active false → revoked “directory” (read by the admin); active true → restored; the admin's revocation kept; conflict named in GET /kerberos/kdc; SCIM DELETE → revoked")
     void scimDrivesThePrincipals() {
         String armed = arm();
         String ada = provision(armed, "dk1.ada@acme.test", "oid-ada");
         String adaSub = subjectOf(ada);
-        assertThat(principalRow(adaSub)).as("aucun principal avant le tour").isNull();
+        assertThat(principalRow(adaSub)).as("no principal before the pass").isNull();
 
         List<String> round = sync();
         assertThat(round).singleElement().satisfies(r -> assertThat(r).startsWith(TENANT_A + ": +"));
         assertThat(principalRow(adaSub)).isEqualTo("dk1.ada-acme.test|false|");
-        assertThat(this.patches).as("un seul patch pour le tour").hasSize(1);
+        assertThat(this.patches).as("a single patch for the pass").hasSize(1);
         assertThat(this.patches.getLast()).contains("dk1.ada-acme.test:1:sso").contains("alice:1:sso");
         assertThat(FullContext.queryString("select name from s_system.kerberos_user_binding where tenant_id = '" + TENANT_A
                 + "' and user_subject = '" + adaSub + "'")).isEqualTo("dk1.ada-acme.test");
         JsonNode kdc = JSON.readTree(admin(HttpMethod.GET, "/api/v1/kerberos/kdc", null).getResponseBody());
         assertThat(kdc.get("user_sync").get("synced_at").asString()).isNotBlank();
-        assertThat(kdc.get("user_sync").toString()).as("ada est publiée").doesNotContain(ada);
+        assertThat(kdc.get("user_sync").toString()).as("ada is published").doesNotContain(ada);
         assertThat(sync()).isNotEmpty();
-        assertThat(this.patches).as("second tour sans changement : aucun patch").hasSize(1);
+        assertThat(this.patches).as("second pass without a change: no patch").hasSize(1);
 
-        // Désactivation par l'annuaire du client.
+        // Deactivation by the customer's directory.
         active(armed, ada, false);
         sync();
         assertThat(principalRow(adaSub)).isEqualTo("dk1.ada-acme.test|true|directory");
@@ -242,15 +242,15 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
         assertThat(revoked.get("retired").asBoolean()).isTrue();
         assertThat(revoked.get("revoked_by").asString()).isEqualTo("directory");
 
-        // Réactivation : le même nom revient.
+        // Reactivation: the same name comes back.
         active(armed, ada, true);
         sync();
         assertThat(principalRow(adaSub)).isEqualTo("dk1.ada-acme.test|false|");
         assertThat(this.patches).hasSize(3);
         assertThat(this.patches.getLast()).contains("dk1.ada-acme.test:1:sso");
-        assertThat(principalView(adaSub).has("revoked_by")).as("actif : pas de revoked_by").isFalse();
+        assertThat(principalView(adaSub).has("revoked_by")).as("active: no revoked_by").isFalse();
 
-        // Révocation par l'administrateur : désactiver puis réactiver ne la défait pas.
+        // Revocation by the administrator: deactivating then reactivating does not undo it.
         String principalId = principalView(adaSub).get("id").asString();
         assertThat(admin(HttpMethod.DELETE, "/api/v1/kerberos/kdc/principals/" + principalId, null).getStatus().value()).isEqualTo(204);
         assertThat(principalView(adaSub).get("revoked_by").asString()).isEqualTo("admin");
@@ -260,7 +260,7 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
         sync();
         assertThat(principalRow(adaSub)).isEqualTo("dk1.ada-acme.test|true|admin");
 
-        // Deux personnes dont les noms se rejoignent : la première garde le nom, l'autre est NOMMÉE.
+        // Two people whose names collide: the first keeps the name, the other is NAMED.
         String first = provision(armed, "dk1.x@acme.test", "oid-x1");
         String second = provision(armed, "dk1.x-acme.test", "oid-x2");
         int before = this.patches.size();
@@ -271,17 +271,17 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
         kdc = JSON.readTree(admin(HttpMethod.GET, "/api/v1/kerberos/kdc", null).getResponseBody());
         List<String> issues = new ArrayList<>();
         kdc.get("user_sync").get("issues").forEach(i -> issues.add(i.get("user_id").asString() + "|" + i.get("name").asString() + "|" + i.get("reason").asString()));
-        // (D'autres utilisateurs du locataire A, semés par d'autres tests, peuvent y figurer : seuls ces deux-là comptent.)
+        // (Other users of tenant A, seeded by other tests, may appear there: only these two count.)
         assertThat(issues).contains(second + "|dk1.x-acme.test|name_taken").noneMatch(i -> i.startsWith(first + "|"));
-        assertThat(kdc.toString()).as("jamais le sub d'une personne").doesNotContain(subjectOf(second));
+        assertThat(kdc.toString()).as("never a person's sub").doesNotContain(subjectOf(second));
 
-        // Suppression SCIM : révoqué (directory).
+        // SCIM deletion: revoked (directory).
         assertThat(scim(HttpMethod.DELETE, "/Users/" + first, armed, null).getStatus().value()).isEqualTo(204);
         String firstSub = FullContext.queryString("select user_subject from s_system.kerberos_principal where kdc_id = '" + KDC_ID
                 + "' and name = 'dk1.x-acme.test'");
         sync();
         assertThat(principalRow(firstSub)).isEqualTo("dk1.x-acme.test|true|directory");
-        assertThat(principalRow(subjectOf(second))).as("le nom reste figé au premier").isNull();
+        assertThat(principalRow(subjectOf(second))).as("the name stays fixed on the first one").isNull();
     }
 
     private String column(String column, String subject) {
@@ -296,7 +296,7 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("revue de DK1 sur la VRAIE base : DELETE admin d'un révoqué « directory » → 204 et raison admin (le déverrouillage ne le rétablit pas) ; proxyId PAR UTILISATEUR renouvelé à la révocation et au rétablissement, l'ancien → 404 ; patch raté → marque « à pousser » en base, poussée au tour suivant ; « depuis » d'un conflit gardé (diff)")
+    @DisplayName("DK1 review on the REAL database: admin DELETE of a “directory” revocation → 204 and admin reason (unlocking does not restore it); PER USER proxyId renewed on revocation and on restoration, the old one → 404; failed patch → “to push” mark in the database, pushed on the next pass; the “since” of a conflict kept (diff)")
     void reviewOfDk1OnTheRealDatabase() {
         String armed = arm();
         String bea = provision(armed, "dk1.bea@acme.test", "oid-bea");
@@ -315,20 +315,20 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
         assertThat(relay(first, KdcProxyMessage.encodeRequest(KdcProxyMessage.encodeAsReq("dk1.bea-acme.test", REALM), REALM))).isEqualTo(404);
         assertThat(relay(revoked, KdcProxyMessage.encodeRequest(KdcProxyMessage.encodeAsReq("dk1.bea-acme.test", REALM), REALM))).isEqualTo(404);
 
-        // BLOQUANT : the administrator's DELETE of the principal ALREADY revoked by the directory: 204, reason admin.
+        // BLOCKING: the administrator's DELETE of the principal ALREADY revoked by the directory: 204, reason admin.
         String id = principalView(beaSub).get("id").asString();
         int patches = this.patches.size();
         assertThat(admin(HttpMethod.DELETE, "/api/v1/kerberos/kdc/principals/" + id, null).getStatus().value()).isEqualTo(204);
         assertThat(principalRow(beaSub)).isEqualTo("dk1.bea-acme.test|true|admin");
-        assertThat(this.patches).as("déjà hors du KDC").hasSize(patches);
+        assertThat(this.patches).as("already out of the KDC").hasSize(patches);
         active(armed, bea, true);
         sync();
-        assertThat(principalRow(beaSub)).as("le déverrouillage ne défait pas la révocation de l'administrateur").isEqualTo("dk1.bea-acme.test|true|admin");
+        assertThat(principalRow(beaSub)).as("unlocking does not undo the administrator's revocation").isEqualTo("dk1.bea-acme.test|true|admin");
         assertThat(admin(HttpMethod.POST, "/api/v1/kerberos/kdc/principals/" + id + "/restore", null).getStatus().value()).isEqualTo(200);
         String restored = column("proxy_id", beaSub);
         assertThat(restored).isNotEqualTo(first).isNotEqualTo(revoked);
 
-        // A refused patch: the KDC is « to push » IN THE DATABASE; the next round pushes it and clears the mark.
+        // A refused patch: the KDC is "to push" IN THE DATABASE; the next round pushes it and clears the mark.
         this.patchFails.set(true);
         String cleo = provision(armed, "dk1.cleo@acme.test", "oid-cleo");
         sync();
@@ -343,7 +343,7 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
                 .isEqualTo("t");
         assertThat(column("proxy_id", subjectOf(cleo))).matches("^[0-9a-f]{32}$").isNotEqualTo(restored);
 
-        // A conflict: its row is written once, its « since » kept by the next rounds (a diff, not delete-insert).
+        // A conflict: its row is written once, its "since" kept by the next rounds (a diff, not delete-insert).
         String second = provision(armed, "dk1.cleo-acme.test", "oid-cleo-2");
         sync();
         String since = FullContext.queryString("select since::text from s_system.kerberos_user_issue where kdc_id = '" + KDC_ID
@@ -354,33 +354,33 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
         assertThat(FullContext.queryString("select since::text from s_system.kerberos_user_issue where kdc_id = '" + KDC_ID
                 + "' and user_id = '" + second + "'")).isEqualTo(since);
         assertThat(FullContext.queryString("select ctid::text from s_system.kerberos_user_issue where kdc_id = '" + KDC_ID + "' and user_id = '" + second + "'"))
-                .as("la ligne n'est pas réécrite").isEqualTo(ctid);
+                .as("the row is not rewritten").isEqualTo(ctid);
     }
 
     @Autowired
     graal.systems.system.adapter.ManagedKdcRepositoryAdapter kdcRepository;
 
     @Test
-    @DisplayName("seconde revue de DK1 sur la VRAIE base : date butoir de l'ancien proxyId du KDC (défaut de colonne = maintenant + 12 h), lookup à l'horloge de PostgreSQL, retiré (NULL) par le tour passé la date ; marque « à pousser » à l'horloge de la base")
+    @DisplayName("second DK1 review on the REAL database: deadline of the KDC's old proxyId (column default = now + 12 h), lookup on the PostgreSQL clock, removed (NULL) by the pass once past the date; “to push” mark on the database clock")
     void formerKdcProxyIdDeadlineOnTheRealDatabase() {
         String former = "d1".repeat(16);
         assertThat(FullContext.queryString("select proxy_id_until between now() + interval '11 hours 59 minutes' and now() + interval '12 hours 1 minute'"
-                + " from s_system.kerberos_kdc where id = '" + KDC_ID + "'")).as("défaut de la colonne").isEqualTo("t");
+                + " from s_system.kerberos_kdc where id = '" + KDC_ID + "'")).as("column default").isEqualTo("t");
         assertThat(this.kdcRepository.findKdcByProxyId(former).block()).isNotNull();
         sync();
         assertThat(FullContext.queryString("select proxy_id from s_system.kerberos_kdc where id = '" + KDC_ID + "'"))
-                .as("avant la date, la clé reste").isEqualTo(former);
+                .as("before the date, the key remains").isEqualTo(former);
 
         // The deadline passed (by the database's clock).
         FullContext.queryString("with u as (update s_system.kerberos_kdc set proxy_id_until = now() - interval '1 second' where id = '"
                 + KDC_ID + "' returning 1) select count(*) from u");
-        assertThat(this.kdcRepository.findKdcByProxyId(former).block()).as("passé la date : plus servie").isNull();
+        assertThat(this.kdcRepository.findKdcByProxyId(former).block()).as("past the date: no longer served").isNull();
         assertThat(this.kdcRepository.findKdcByProxyIdIgnoringDeadline(former).block()).as("mode keep").isNotNull();
         sync();
         assertThat(FullContext.queryString("select coalesce(proxy_id, 'NULL') || '|' || coalesce(proxy_id_until::text, 'NULL')"
                 + " from s_system.kerberos_kdc where id = '" + KDC_ID + "'")).isEqualTo("NULL|NULL");
 
-        // The « to push » mark and the horizon of a patch: both by the clock of PostgreSQL.
+        // The "to push" mark and the horizon of a patch: both by the clock of PostgreSQL.
         java.time.Instant before = this.kdcRepository.databaseNow().block();
         this.kdcRepository.markPrincipalsPending(TENANT_A, KDC_ID).block();
         java.time.Instant mark = java.time.Instant.parse(FullContext.queryString("select to_char(principals_pending_since at time zone 'UTC',"
@@ -388,7 +388,7 @@ class ManagedKdcUserSyncContextTest extends FullContextTest {
         assertThat(mark).isAfter(before);
         this.kdcRepository.clearPrincipalsPending(TENANT_A, KDC_ID, before).block();
         assertThat(FullContext.queryString("select principals_pending_since is not null from s_system.kerberos_kdc where id = '" + KDC_ID + "'"))
-                .as("une marque posée après l'horizon du patch reste").isEqualTo("t");
+                .as("a mark set after the patch horizon remains").isEqualTo("t");
         this.kdcRepository.clearPrincipalsPending(TENANT_A, KDC_ID, this.kdcRepository.databaseNow().block()).block();
         assertThat(FullContext.queryString("select principals_pending_since is null from s_system.kerberos_kdc where id = '" + KDC_ID + "'"))
                 .isEqualTo("t");

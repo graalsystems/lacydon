@@ -26,28 +26,30 @@ import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * La passe périodique de {@link PolarisCatalog#reconcile()} (ADR 0087) : sur la réplique LEADER
- * seulement (une seule écriture de grants dans la flotte), toutes les
- * {@code graal.iceberg.polaris.reconcile-interval}, première passe 30 s après le démarrage. Sans
- * Polaris ({@code enabled()} faux), elle ne démarre pas. Une passe en cours n'est jamais doublée.
+ * The periodic pass of {@link PolarisCatalog#reconcile()} (ADR 0087): on the LEADER replica
+ * only (a single writer of grants in the fleet), every
+ * {@code graal.iceberg.polaris.reconcile-interval}, first pass 30 s after startup. Without
+ * Polaris ({@code enabled()} false), it does not start. A pass in progress is never doubled.
  *
- * <p>Son élection est la SIENNE ({@link #LOCK}, verrou consultatif PostgreSQL), pas celle du suivi
- * des runs : le leader est une réplique qui porte ce code — jamais une instance plus ancienne qui
- * partage la base (graal-api d'un autre chantier sur la boucle locale, réplique d'avant la mise à
- * jour pendant un déploiement progressif) et qui tiendrait le verrou des runs sans réconcilier.</p>
+ * <p>Its election is its OWN ({@link #LOCK}, PostgreSQL advisory lock), not that of the run
+ * tracking: the leader is a replica that carries this code — never an older instance that
+ * shares the database (graal-api of another workstream on the local loop, a replica from before the
+ * upgrade during a rolling deployment) and would hold the run lock without reconciling.</p>
  *
- * <p>Chaque passe repose d'abord la politique du bucket de l'entrepôt ({@link TenantS3Isolation#ensureBucketPolicy()},
- * revérifiée toutes les heures) : en mode {@code rest}, la façade ne signe presque plus rien, et c'était la seule à la
- * poser — or elle borne aussi les identifiants que Polaris vend sur le même bucket (clés à segment {@code ..}).</p>
+ * <p>Each pass first puts back the warehouse bucket policy ({@link TenantS3Isolation#ensureBucketPolicy()},
+ * checked again every hour): in {@code rest} mode, the facade signs almost nothing anymore, and it was the
+ * only one
+ * setting it — yet it also bounds the credentials Polaris vends on the same bucket (keys with a {@code ..}
+ * segment).</p>
  */
 @Slf4j
 public class PolarisReconciler implements DisposableBean {
 
     private final PolarisCatalog catalog;
     /**
-     * « graal » en ASCII, puis {@code 0x50} (« P », Polaris) — à côté du verrou du suivi des runs ({@code …57}).
-     * Pas celui de Lakekeeper ({@code …4C}) : une réplique d'avant la bascule qui le tiendrait encore ne
-     * doit pas empêcher la réconciliation de Polaris.
+     * "graal" in ASCII, then {@code 0x50} ("P", Polaris) — next to the run tracking lock ({@code …57}).
+     * Not Lakekeeper's ({@code …4C}): a replica from before the switchover that still held it must
+     * not prevent the Polaris reconciliation.
      */
     public static final long LOCK = 0x677261616C000050L;
 
@@ -61,7 +63,7 @@ public class PolarisReconciler implements DisposableBean {
         this(catalog, connections, () -> { });
     }
 
-    /** {@code bucketPolicy} : pose (idempotente) de la politique du bucket, avant chaque passe. */
+    /** {@code bucketPolicy}: (idempotent) setting of the bucket policy, before each pass. */
     public PolarisReconciler(PolarisCatalog catalog, ObjectProvider<JdbcConnections> connections, Runnable bucketPolicy) {
         this.catalog = catalog;
         this.bucketPolicy = bucketPolicy;
@@ -75,7 +77,7 @@ public class PolarisReconciler implements DisposableBean {
         }
         Duration every = this.catalog.settings().reconcileEvery();
         if (every == null || every.isZero() || every.isNegative()) {
-            log.info("Polaris : réconciliation périodique désactivée (reconcile-interval = {})", every);
+            log.info("Polaris: periodic reconciliation disabled (reconcile-interval = {})", every);
             return;
         }
         JdbcConnections jdbc = this.connections.getIfAvailable();
@@ -90,34 +92,34 @@ public class PolarisReconciler implements DisposableBean {
                 .filter(t -> isLeader())
                 .concatMap(t -> once().onErrorResume(e -> Mono.empty()))
                 .subscribe();
-        log.info("Polaris : réconciliation toutes les {} (réplique leader), mode {}", every, this.catalog.settings().mode());
+        log.info("Polaris: reconciliation every {} (leader replica), mode {}", every, this.catalog.settings().mode());
     }
 
-    /** Une passe ; vide si une autre tourne déjà sur cette réplique. */
+    /** One pass; empty if another one is already running on this replica. */
     Mono<PolarisCatalog.Report> once() {
         if (!this.running.compareAndSet(false, true)) {
             return Mono.empty();
         }
         return Mono.fromRunnable(this::ensureBucketPolicy).then(this.catalog.reconcile())
                 .doOnNext(r -> {
-                    // Pendant un geste de bascule piloté par drapeau (enregistrement, retour arrière), CHAQUE
-                    // passe est journalisée : c'est la preuve que l'opérateur lit (handoff catalogue-polaris, ADR 0084 §5).
+                    // During a flag-driven switchover action (registration, rollback), EVERY
+                    // pass is logged: it is the proof the operator reads (catalogue-polaris handoff, ADR 0084 §5).
                     PolarisSettings s = this.catalog.settings();
                     boolean tablesWork = !s.rest() && (s.shadowRegister() || s.reverse());
                     if (tablesWork || r.grantsRemoved() > 0 || r.registered() > 0 || r.updated() > 0 || !r.failures().isEmpty()) {
-                        log.info("Polaris : réconciliation{} — {}", s.reverse() ? " inverse" : "", r);
+                        log.info("Polaris: reconciliation{} — {}", s.reverse() ? " (reverse)" : "", r);
                     }
                 })
-                .doOnError(e -> log.warn("Polaris : réconciliation en échec ({})", e.toString()))
+                .doOnError(e -> log.warn("Polaris: reconciliation failed ({})", e.toString()))
                 .doFinally(s -> this.running.set(false));
     }
 
-    /** Un échec (RGW injoignable) est journalisé et ne coupe pas la passe : la politique en place reste. */
+    /** A failure (RGW unreachable) is logged and does not stop the pass: the policy in place remains. */
     void ensureBucketPolicy() {
         try {
             this.bucketPolicy.run();
         } catch (RuntimeException e) {
-            log.warn("Polaris : politique du bucket non reposée ({})", e.toString());
+            log.warn("Polaris: bucket policy not set again ({})", e.toString());
         }
     }
 
@@ -136,7 +138,7 @@ public class PolarisReconciler implements DisposableBean {
             try {
                 c.close();
             } catch (Exception e) {
-                log.debug("Polaris : fermeture de l'élection ({})", e.toString());
+                log.debug("Polaris: closing the election ({})", e.toString());
             }
         }
     }

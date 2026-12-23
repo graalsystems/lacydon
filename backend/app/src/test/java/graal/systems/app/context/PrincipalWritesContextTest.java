@@ -18,8 +18,8 @@ import org.springframework.http.MediaType;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Audit du 2026-10-03 : créer et supprimer un utilisateur ou une identité, supprimer l'application
- * d'un autre, ne vérifiaient AUCUN droit. Refus mesurés AVANT tout appel à Keycloak : la ligne reste.
+ * Audit of 2026-10-03: creating and deleting a user or an identity, deleting someone else's
+ * application, checked NO permission. Refusals measured BEFORE any call to Keycloak: the row remains.
  */
 class PrincipalWritesContextTest extends FullContextTest {
 
@@ -28,7 +28,7 @@ class PrincipalWritesContextTest extends FullContextTest {
     @BeforeEach
     void seed() {
         FullContext.seedTwoTenants();
-        // eve : utilisatrice du locataire A, sans aucune affectation ; une application appartenant à carole.
+        // eve: user of tenant A, without any assignment; an application belonging to carole.
         FullContext.sql(
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
                         + "('c7-user-e', '" + TENANT_A + "', 'sub-e', 'eve', '***************', 'eve@graal.test', false, now(), now()) on conflict do nothing",
@@ -37,10 +37,10 @@ class PrincipalWritesContextTest extends FullContextTest {
     }
 
     /**
-     * Ménage : l'application de carole et eve ne doivent pas survivre à ce test. Sans lui, selon l'ordre
-     * d'exécution, {@code ReadsRequireAPermissionTest} voyait carole lister SA propre application
-     * ({@code GET /applications → 200}) et la comptait comme une fuite — rouge en CI le 2026-10-06
-     * (graal-api-bjfdr), vert en local.
+     * Cleanup: carole's application and eve must not survive this test. Without it, depending on execution
+     * order, {@code ReadsRequireAPermissionTest} saw carole list HER own application
+     * ({@code GET /applications → 200}) and counted it as a leak — red in CI on 2026-10-06
+     * (graal-api-bjfdr), green locally.
      */
     @AfterEach
     void cleanUp() {
@@ -64,18 +64,18 @@ class PrincipalWritesContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans droit : 403 sur DELETE /users, /identities, /applications d'un autre, et la ligne reste")
+    @DisplayName("without the permission: 403 on DELETE /users, /identities, /applications of someone else, and the row remains")
     void deletionsAreGated() {
-        assertThat(call("DELETE", "/api/v1/users/c7-user-a", null, null)).as("supprimer alice").isEqualTo(403);
+        assertThat(call("DELETE", "/api/v1/users/c7-user-a", null, null)).as("delete alice").isEqualTo(403);
         assertThat(exists("\"user\"", "c7-user-a")).isEqualTo("1");
-        assertThat(call("DELETE", "/api/v1/identities/" + FullContext.IDENTITY_A, null, null)).as("supprimer l'identité d'un job").isEqualTo(403);
+        assertThat(call("DELETE", "/api/v1/identities/" + FullContext.IDENTITY_A, null, null)).as("delete a job's identity").isEqualTo(403);
         assertThat(exists("identity", FullContext.IDENTITY_A)).isEqualTo("1");
-        assertThat(call("DELETE", "/api/v1/applications/c7-app-carole", null, null)).as("supprimer l'application de carole").isEqualTo(403);
+        assertThat(call("DELETE", "/api/v1/applications/c7-app-carole", null, null)).as("delete l'application de carole").isEqualTo(403);
         assertThat(exists("application", "c7-app-carole")).isEqualTo("1");
     }
 
     @Test
-    @DisplayName("sans droit : 403 sur POST /users et POST /identities")
+    @DisplayName("without the permission: 403 on POST /users and POST /identities")
     void creationsAreGated() {
         assertThat(call("POST", "/api/v1/users", "{\"username\":\"intrus\",\"email\":\"intrus@graal.test\",\"password\":\"x\"}",
                 "application/vnd.graal.systems.v1.user+json")).isEqualTo(403);

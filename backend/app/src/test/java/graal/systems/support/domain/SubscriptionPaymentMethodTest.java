@@ -38,11 +38,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Le moyen de paiement d'une demande d'abonnement ({@code TicketManager#getOrChangePaymentMethod}).
- * Jusqu'au 2026-10-19, tout moyen autre que l'essai répondait 501 {@code support-subscription-external-payment} ;
- * désormais, avec le fournisseur MANUEL (ADR 0036) : essai et virement gardés, mandat SEPA déclaré (IBAN
- * vérifié, scellé, masqué, preuve gardée), carte et PayPal refusés en 400 nommé ; sans moyen de paiement,
- * 400 {@code MISSING_PARAMETER} (avant le 2026-10-06 : NPE, 500).
+ * The payment method of a subscription request ({@code TicketManager#getOrChangePaymentMethod}).
+ * Until 2026-10-19, any method other than the trial answered 501 {@code support-subscription-external-payment};
+ * now, with the MANUAL provider (ADR 0036): trial and bank transfer kept, declared SEPA mandate (IBAN
+ * checked, sealed, masked, proof kept), card and PayPal refused with an explicit 400; without a payment method,
+ * 400 {@code MISSING_PARAMETER} (before 2026-10-06: NPE, 500).
  */
 class SubscriptionPaymentMethodTest {
 
@@ -51,7 +51,7 @@ class SubscriptionPaymentMethodTest {
     private TicketRepositoryAdapter repository;
     private EncryptedMetadataTenantSecretStore secrets;
     private TicketManager manager;
-    /** Le mot de passe du contact AU MOMENT où le dépôt reçoit le ticket (l'objet est mutable). */
+    /** The contact's password AT THE MOMENT the repository receives the ticket (the object is mutable). */
     private final java.util.List<String> passwordsWritten = new java.util.ArrayList<>();
 
     @BeforeEach
@@ -109,20 +109,20 @@ class SubscriptionPaymentMethodTest {
     }
 
     @Test
-    @DisplayName("un essai : le ticket est créé")
+    @DisplayName("a trial: the ticket is created")
     void aTrialSubscriptionIsCreated() {
         assertThat(this.manager.createTicket(Optional.empty(), subscription(paidBy(new TrialDetails())), true).block()).isNotNull();
     }
 
     @Test
-    @DisplayName("un virement (in_person) : le ticket est créé, le moyen de paiement gardé tel quel")
+    @DisplayName("a bank transfer (in_person): the ticket is created, the payment method kept as is")
     void aBankTransferSubscriptionIsCreated() {
         Ticket created = this.manager.createTicket(Optional.empty(), subscription(paidBy(new InPersonDetails())), true).block();
         assertThat(paymentMethodOf(created).getDetails()).isInstanceOf(InPersonDetails.class);
     }
 
     @Test
-    @DisplayName("un mandat SEPA : IBAN masqué et SCELLÉ dans le ticket, preuve gardée, métadonnées de l'appelant écartées")
+    @DisplayName("a SEPA mandate: IBAN masked and SEALED in the ticket, proof kept, caller metadata discarded")
     void aSepaMandateIsDeclaredSealedAndMasked() {
         PaymentMethod declared = paidBy(sepa("Energie SA", "fr76 3000 6000 0112 3456 7890 189"));
         Metadata forged = new Metadata();
@@ -140,7 +140,7 @@ class SubscriptionPaymentMethodTest {
         assertThat(details.getHolderName()).isEqualTo("Energie SA");
         assertThat(details.getCountry()).isEqualTo("FR");
         assertThat(details.getMandateSignedAt()).isNotNull();
-        assertThat(kept.getRemotePaymentMethodId()).as("la RUM est tirée par billing, jamais par l'appelant").isNull();
+        assertThat(kept.getRemotePaymentMethodId()).as("the UMR is drawn by billing, never by the caller").isNull();
 
         Object sealed = kept.getMetadata().any().get(SignupSepaMandate.SEALED_IBAN);
         assertThat(sealed).isInstanceOf(String.class).isNotEqualTo("enc:v2:forge");
@@ -153,7 +153,7 @@ class SubscriptionPaymentMethodTest {
     }
 
     @Test
-    @DisplayName("un mandat SEPA à l'IBAN faux : 400 MANDATE_INVALID, rien n'est écrit")
+    @DisplayName("a SEPA mandate with a wrong IBAN: 400 MANDATE_INVALID, nothing is written")
     void anInvalidIbanIsRefused() {
         assertThatThrownBy(() -> this.manager.createTicket(Optional.empty(), subscription(paidBy(sepa("Energie SA", "FR7630006000011234567890188"))), true).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("IBAN is not valid");
@@ -161,7 +161,7 @@ class SubscriptionPaymentMethodTest {
     }
 
     @Test
-    @DisplayName("un mandat SEPA sans titulaire : 400 MISSING_PARAMETER qui nomme le champ")
+    @DisplayName("a SEPA mandate without a holder: 400 MISSING_PARAMETER naming the field")
     void aMandateWithoutHolderIsRefused() {
         assertThatThrownBy(() -> this.manager.createTicket(Optional.empty(), subscription(paidBy(sepa(" ", IBAN))), true).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("holder_name");
@@ -169,7 +169,7 @@ class SubscriptionPaymentMethodTest {
     }
 
     @Test
-    @DisplayName("une carte : refus propre 400 PAYMENT_METHOD_NOT_ACCEPTED (plus 501), rien n'est écrit")
+    @DisplayName("a card: clean refusal 400 PAYMENT_METHOD_NOT_ACCEPTED (no longer 501), nothing is written")
     void aCardIsRefusedCleanly() {
         assertThatThrownBy(() -> this.manager.createTicket(Optional.empty(), subscription(paidBy(new CreditCardDetails())), true).block())
                 .isInstanceOfSatisfying(InternalException.class,
@@ -178,7 +178,7 @@ class SubscriptionPaymentMethodTest {
     }
 
     @Test
-    @DisplayName("PayPal : même refus propre")
+    @DisplayName("PayPal: same clean refusal")
     void paypalIsRefusedCleanly() {
         assertThatThrownBy(() -> this.manager.createTicket(Optional.empty(), subscription(paidBy(new PaypalDetails())), true).block())
                 .isInstanceOfSatisfying(InternalException.class,
@@ -196,21 +196,21 @@ class SubscriptionPaymentMethodTest {
     }
 
     @Test
-    @DisplayName("mot de passe du contact : SCELLÉ quand le dépôt reçoit le ticket, jamais en clair ; il se descelle")
+    @DisplayName("contact password: SEALED when the repository receives the ticket, never in clear text; it unseals")
     void thePasswordIsSealedBeforeTheTicketIsWritten() {
-        this.manager.createTicket(Optional.empty(), subscriptionWithPassword("pas-un-vrai"), true).block();
+        this.manager.createTicket(Optional.empty(), subscriptionWithPassword("not-a-real-one"), true).block();
 
         assertThat(this.passwordsWritten).hasSize(1);
         String stored = this.passwordsWritten.get(0);
-        assertThat(stored).isNotEqualTo("pas-un-vrai").doesNotContain("pas-un-vrai");
+        assertThat(stored).isNotEqualTo("not-a-real-one").doesNotContain("not-a-real-one");
         assertThat(this.secrets.isSealed(stored)).isTrue();
-        assertThat(graal.systems.support.SubscriptionTicketSecrets.openPassword(this.secrets, stored)).isEqualTo("pas-un-vrai");
+        assertThat(graal.systems.support.SubscriptionTicketSecrets.openPassword(this.secrets, stored)).isEqualTo("not-a-real-one");
     }
 
     @Test
-    @DisplayName("PATCH qui pose un mot de passe en clair : scellé avant l'écriture, lui aussi")
+    @DisplayName("PATCH that sets a clear-text password: sealed before the write, too")
     void aPatchedPlaintextPasswordIsSealed() {
-        Ticket patched = subscriptionWithPassword("Nouveau-clair-2");
+        Ticket patched = subscriptionWithPassword("New-clair-2");
         patched.setId("t-1");
         graal.systems.core.Tenant admin = new graal.systems.core.Tenant();
         admin.setId("graal-admin");
@@ -219,11 +219,11 @@ class SubscriptionPaymentMethodTest {
 
         assertThat(this.passwordsWritten).hasSize(1);
         assertThat(this.secrets.isSealed(this.passwordsWritten.get(0))).isTrue();
-        assertThat(graal.systems.support.SubscriptionTicketSecrets.openPassword(this.secrets, this.passwordsWritten.get(0))).isEqualTo("Nouveau-clair-2");
+        assertThat(graal.systems.support.SubscriptionTicketSecrets.openPassword(this.secrets, this.passwordsWritten.get(0))).isEqualTo("New-clair-2");
     }
 
     @Test
-    @DisplayName("un mot de passe déjà scellé n'est pas rescellé")
+    @DisplayName("an already sealed password is not resealed")
     void anAlreadySealedPasswordIsKept() {
         String sealed = graal.systems.support.SubscriptionTicketSecrets.sealPassword(this.secrets, "deja");
         this.manager.createTicket(Optional.empty(), subscriptionWithPassword(sealed), true).block();
@@ -231,7 +231,7 @@ class SubscriptionPaymentMethodTest {
     }
 
     @Test
-    @DisplayName("sans moyen de paiement : 400 MISSING_PARAMETER payment_method, plus une NPE")
+    @DisplayName("without a payment method: 400 MISSING_PARAMETER payment_method, no longer an NPE")
     void aMissingPaymentMethodIsNamed() {
         assertThatThrownBy(() -> this.manager.createTicket(Optional.empty(), subscription(null), true).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("payment_method");

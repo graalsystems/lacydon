@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Un Ceph RGW 20.2.4 (Tentacle, la version du RGW de `data`) en CONTENEUR, avec STS, pour le POC de
-# l'ADR 0084 — le risque n° 1 du POC est un comportement du RGW, SeaweedFS ne le dit pas.
+# A Ceph RGW 20.2.4 (Tentacle, the version of the `data` RGW) in a CONTAINER, with STS, for the POC of
+# ADR 0084: risk no. 1 of the POC is a behavior of the RGW, which SeaweedFS does not tell.
 #
-#   dev/k3d/lakekeeper/rgw.sh            # démarre (ou reprend) le RGW, compte de l'entrepôt, rôle STS
-#   dev/k3d/lakekeeper/rgw.sh --k3d      # + le branche au réseau du cluster k3d `graal` (POC sur k3d)
-#   dev/k3d/lakekeeper/rgw.sh --down     # supprime le conteneur et son réseau
+#   dev/k3d/lakekeeper/rgw.sh            # starts (or resumes) the RGW, warehouse account, STS role
+#   dev/k3d/lakekeeper/rgw.sh --k3d      # + plugs it into the network of the k3d `graal` cluster (POC on k3d)
+#   dev/k3d/lakekeeper/rgw.sh --down     # deletes the container and its network
 #
-# ┌─ COMMENT, SANS CEPHADM NI DISQUE ───────────────────────────────────────────────────────────────┐
-# │ L'image quay.io/ceph/ceph:v20.2.4 porte radosgw, ceph-mon, ceph-osd, mais plus le script `demo`. │
-# │ On reprend celui de quay.io/ceph/demo:latest-squid (le même qui a servi aux mesures RGW 19.2 de   │
-# │ l'ADR 0029), monté en lecture seule : un MON, un MGR, un OSD bluestore sur fichier, un RGW beast. │
-# │ Pools ramenés à une copie (un seul OSD). STS : rgw_s3_auth_use_sts + rgw_sts_key, puis radosgw   │
-# │ relancé (la configuration n'est lue qu'au démarrage).                                           │
+# ┌─ HOW, WITHOUT CEPHADM OR DISK ───────────────────────────────────────────────────────────────────┐
+# │ The quay.io/ceph/ceph:v20.2.4 image carries radosgw, ceph-mon, ceph-osd, but no more `demo`      │
+# │ script. We reuse that of quay.io/ceph/demo:latest-squid (the same one used for the RGW 19.2      │
+# │ measurements of ADR 0029), mounted read-only: one MON, one MGR, one bluestore OSD on a file, one │
+# │ RGW beast. Pools reduced to one copy (a single OSD). STS: rgw_s3_auth_use_sts + rgw_sts_key,     │
+# │ then radosgw restarted (the configuration is only read at startup).                              │
 # └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 #
-# Les clés du compte de l'ENTREPÔT (`graal-lakekeeper-poc`, en qui le rôle `graal-iceberg-tenant` a
-# confiance) sont TIRÉES au premier démarrage et gardées dans dev/data/rgw-poc/keys.env (gitignoré,
-# chmod 600) : `. dev/data/rgw-poc/keys.env` donne POC_S3_ACCESS_KEY / POC_S3_SECRET_KEY.
+# The keys of the WAREHOUSE account (`graal-lakekeeper-poc`, which the `graal-iceberg-tenant` role
+# trusts) are DRAWN at the first start and kept in dev/data/rgw-poc/keys.env (gitignored,
+# chmod 600): `. dev/data/rgw-poc/keys.env` gives POC_S3_ACCESS_KEY / POC_S3_SECRET_KEY.
 #
-# Mesuré le 2026-10-19 avec ce conteneur (dev/k3d/lakekeeper/politique-session-rgw.py) : la politique
-# de session de Lakekeeper (objets de la TABLE seuls) laisse passer un envoi multipart de 100 Mo sur
-# 20.2.4 (18/18) et le REFUSE sur 19.2.0 (CreateMultipartUpload 403, 16/18) — le risque n° 1 du POC
-# est levé par la version, pas par la configuration.
+# Measured on 2026-10-19 with this container (dev/k3d/lakekeeper/rgw-session-policy.py): Lakekeeper's
+# session policy (objects of the TABLE only) lets a 100 MB multipart upload through on
+# 20.2.4 (18/18) and REFUSES it on 19.2.0 (CreateMultipartUpload 403, 16/18): risk no. 1 of the POC
+# is lifted by the version, not by the configuration.
 set -euo pipefail
 # shellcheck source=../../lib/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../../lib/common.sh"
@@ -46,7 +46,7 @@ ok() { printf '%s\n' "${C_GREEN}✔${C_OFF} $*"; }
 down() {
   docker rm -f "$NAME" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
-  ok "RGW du POC supprimé (les clés restent dans $DATA/keys.env)"
+  ok "POC RGW deleted (the keys stay in $DATA/keys.env)"
 }
 
 keys() {
@@ -80,12 +80,12 @@ start() {
   keys
   demo_scripts
   if docker ps --format '{{.Names}}' | grep -qx "$NAME"; then
-    ok "RGW $NAME déjà démarré"
+    ok "RGW $NAME already started"
   else
     docker network inspect "$NET" >/dev/null 2>&1 || docker network create --subnet "$SUBNET" "$NET" >/dev/null
     docker rm -f "$NAME" >/dev/null 2>&1 || true
     docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull -q "$IMAGE" >/dev/null
-    log "démarrage de Ceph $IMAGE (MON, MGR, OSD sur fichier, RGW) — ~1 min"
+    log "starting Ceph $IMAGE (MON, MGR, OSD on a file, RGW) — ~1 min"
     docker run -d --name "$NAME" --hostname rgwpoc --network "$NET" --ip "$IP" -p "127.0.0.1:$PORT:7480" \
       -v "$DATA/ceph-container:/opt/ceph-container:ro" \
       -e MON_IP="$IP" -e CEPH_PUBLIC_NETWORK="$SUBNET" -e DEMO_DAEMONS=osd,rgw -e RGW_FRONTEND_PORT=7480 \
@@ -97,7 +97,7 @@ start() {
       sleep 3
     done
   fi
-  # Une copie par pool (un seul OSD), STS, radosgw relancé pour lire sa configuration.
+  # One copy per pool (a single OSD), STS, radosgw restarted to read its configuration.
   docker exec -e STS="$POC_RGW_STS_KEY" "$NAME" bash -c '
     set -e
     ceph config set global mon_allow_pool_size_one true
@@ -116,18 +116,18 @@ start() {
     fi'
   docker exec -e AK="$POC_S3_ACCESS_KEY" -e SK="$POC_S3_SECRET_KEY" -e U="$USER_ID" -e R="$ROLE" -e B="$BUCKET" "$NAME" bash -c '
     radosgw-admin user info --uid="$U" >/dev/null 2>&1 \
-      || radosgw-admin user create --uid="$U" --display-name="compte de l entrepot (POC ADR 0084)" --access-key="$AK" --secret-key="$SK" >/dev/null
+      || radosgw-admin user create --uid="$U" --display-name="warehouse account (POC ADR 0084)" --access-key="$AK" --secret-key="$SK" >/dev/null
     radosgw-admin role get --role-name="$R" >/dev/null 2>&1 \
       || radosgw-admin role create --role-name="$R" --assume-role-policy-doc="{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"arn:aws:iam:::user/$U\"]},\"Action\":[\"sts:AssumeRole\"]}]}" >/dev/null
     radosgw-admin role-policy put --role-name="$R" --policy-name=bucket --policy-doc="{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::$B\",\"arn:aws:s3:::$B/*\"]}]}" >/dev/null'
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" || true)"
-  [ "$code" = 200 ] || die "RGW injoignable sur 127.0.0.1:$PORT (HTTP $code) — docker logs $NAME ; docker exec $NAME tail /var/log/demo.log"
-  # Le bucket de l'entrepôt, propriété du compte de l'entrepôt (comme `graal-trino-dev` sur `data`), et la
-  # politique du bucket que graal-api pose (TenantS3Isolation#bucketPolicy : copies, ACL non privées, grants).
+  [ "$code" = 200 ] || die "RGW unreachable on 127.0.0.1:$PORT (HTTP $code) — docker logs $NAME ; docker exec $NAME tail /var/log/demo.log"
+  # The warehouse bucket, owned by the warehouse account (like `graal-trino-dev` on `data`), and the
+  # bucket policy graal-api sets (TenantS3Isolation#bucketPolicy: copies, non-private ACLs, grants).
   local sig=(--aws-sigv4 "aws:amz:us-east-1:s3" --user "${POC_S3_ACCESS_KEY}:${POC_S3_SECRET_KEY}")
   code="$(curl -s -o /dev/null -w '%{http_code}' "${sig[@]}" -X PUT "http://127.0.0.1:$PORT/$BUCKET")"
-  case "$code" in 200|409) ;; *) die "création du bucket $BUCKET : HTTP $code" ;; esac
+  case "$code" in 200|409) ;; *) die "creation of bucket $BUCKET: HTTP $code" ;; esac
   local objects="arn:aws:s3:::$BUCKET/*" policy grant
   policy='{"Version":"2012-10-17","Statement":['
   policy+='{"Sid":"GraalDenyCopy","Effect":"Deny","Principal":"*","Action":"s3:PutObject","Resource":"'"$objects"'","Condition":{"StringLike":{"s3:x-amz-copy-source":"*"}}},'
@@ -136,21 +136,21 @@ start() {
     policy+='{"Sid":"GraalDenyGrant'"${grant//-/}"'","Effect":"Deny","Principal":"*","Action":"s3:PutObject","Resource":"'"$objects"'","Condition":{"StringLike":{"s3:x-amz-grant-'"$grant"'":"*"}}},'
   done
   policy+='{"Sid":"GraalDenyObjectAcl","Effect":"Deny","Principal":"*","Action":["s3:PutObjectAcl","s3:PutObjectVersionAcl"],"Resource":"'"$objects"'"}]}'
-  # `--data` enverrait `Content-Type: application/x-www-form-urlencoded`, et le RGW répond alors 403
-  # AccessDenied (mesuré sur 20.2.4) : le type JSON est OBLIGATOIRE.
+  # `--data` would send `Content-Type: application/x-www-form-urlencoded`, and the RGW then answers 403
+  # AccessDenied (measured on 20.2.4): the JSON type is MANDATORY.
   code="$(curl -s -o /dev/null -w '%{http_code}' "${sig[@]}" -H "Content-Type: application/json" -X PUT --data-binary "$policy" "http://127.0.0.1:$PORT/$BUCKET?policy")"
-  case "$code" in 200|204) ;; *) die "politique du bucket $BUCKET : HTTP $code" ;; esac
-  ok "RGW $(docker exec "$NAME" ceph --version | awk '{print $3}') : http://127.0.0.1:$PORT (hôte), http://$IP:7480 (réseau $NET), STS actif, rôle arn:aws:iam:::role/$ROLE, compte $USER_ID"
+  case "$code" in 200|204) ;; *) die "policy of bucket $BUCKET: HTTP $code" ;; esac
+  ok "RGW $(docker exec "$NAME" ceph --version | awk '{print $3}'): http://127.0.0.1:$PORT (host), http://$IP:7480 (network $NET), STS active, role arn:aws:iam:::role/$ROLE, account $USER_ID"
 }
 
 k3d_net() {
   local net="k3d-$K3D_CLUSTER"
-  docker network inspect "$net" >/dev/null 2>&1 || die "réseau $net absent : cluster k3d non créé (dev/k3d/up.sh)"
+  docker network inspect "$net" >/dev/null 2>&1 || die "network $net missing: k3d cluster not created (dev/k3d/up.sh)"
   docker inspect "$NAME" -f "{{with index .NetworkSettings.Networks \"$net\"}}{{.IPAddress}}{{end}}" | grep -q . \
     || docker network connect "$net" "$NAME"
   local ip
   ip="$(docker inspect "$NAME" -f "{{with index .NetworkSettings.Networks \"$net\"}}{{.IPAddress}}{{end}}")"
-  ok "RGW joignable depuis les pods k3d : http://$ip:7480"
+  ok "RGW reachable from the k3d pods: http://$ip:7480"
   printf '%s\n' "$ip" > "$DATA/k3d-ip"
 }
 

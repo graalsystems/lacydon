@@ -5,10 +5,11 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-01-yarn-container.xml">
 
-    <!-- 2026-11-01, ADR 0105 lot H7 : les conteneurs YARN d'un run (pont, mode réparti), réservés au quota des runs
-         du locataire AVANT la création de leur pod et facturés à la fin du run. Une ligne par slot, écrite par
-         graal-api sous le verrou des lancements (pg_advisory_xact_lock) ; le type d'instance du catalogue est choisi
-         à la création (facturation et taux d'utilisation). Table ADDITIVE ; rollback : la supprimer. -->
+    <!-- 2026-11-01, ADR 0105 lot H7: the YARN containers of a run (bridge, distributed mode), reserved against the
+ tenant's
+         run quota BEFORE their pod is created and billed at the end of the run. One row per slot, written by
+         graal-api under the launch lock (pg_advisory_xact_lock); the catalog instance type is chosen
+         at creation (billing and utilization rate). ADDITIVE table; rollback: drop it. -->
     <changeSet author="graal" id="updates-2026-11-01-yarn-container-1-table">
         <preConditions onFail="MARK_RAN">
             <not>

@@ -4,43 +4,43 @@ import { formatDataSize } from '@/lib/instance-type-format';
 import type { ContractEstimation, ContractPrice } from './pricing-api';
 
 /**
- * Calculs purs de la page « Tarifs » (ADR 0089), testés par `pricing-model.test.ts`.
+ * Pure computations of the "Rates" page (ADR 0089), tested by `pricing-model.test.ts`.
  *
- * La règle est celle de la facture, et une seule :
- *   - `s_billing.price` stocke le prix MENSUEL d'un type d'instance ;
- *   - le prix d'une minute = mensuel ÷ 43 200 (`Constants.MINUTES_IN_MONTH` du backend : 30 × 24 × 60) ;
- *   - une charge (run, espace, endpoint) est comptée en minutes ENTAMÉES, du démarrage effectif à la fin
- *     (`RunUsage.billedMinutes`, `EventManager.computeUsageForDuration` : ⌈secondes ÷ 60⌉), multipliées par son
- *     nombre d'instances (`Usage.quantity = minutes × instances`) ;
- *   - le coût = prix minute × quantité (`CostManager.computeCostFromUsage`, `InvoiceManager.items`, qui arrondit
- *     ensuite chaque ligne de facture au centime).
+ * The rule is that of the invoice, and there is only one:
+ *   - `s_billing.price` stores the MONTHLY price of an instance type;
+ *   - the price of one minute = monthly ÷ 43,200 (backend `Constants.MINUTES_IN_MONTH`: 30 × 24 × 60);
+ *   - a workload (run, workspace, endpoint) is counted in STARTED minutes, from the actual start to the end
+ *     (`RunUsage.billedMinutes`, `EventManager.computeUsageForDuration`: ⌈seconds ÷ 60⌉), multiplied by its
+ *     number of instances (`Usage.quantity = minutes × instances`);
+ *   - cost = minute price × quantity (`CostManager.computeCostFromUsage`, `InvoiceManager.items`, which then
+ *     rounds each invoice line to the cent).
  *
- * Le TOTAL affiché vient du backend (`POST /estimations`, même calcul que `CostManager`) ; la formule d'ici sert à
- * afficher la grille et à vérifier que l'estimation reçue correspond bien à la grille affichée.
+ * The TOTAL displayed comes from the backend (`POST /estimations`, same computation as `CostManager`); the formula
+ * here is used to display the price list and to check that the estimate received matches the displayed list.
  *
- * Les montants sont calculés en DÉCIMAL EXACT (entiers `bigint`), jamais en flottant : 69,12 ÷ 43 200 vaut 0,0016,
- * pas 0,0016000000000000003.
+ * Amounts are computed in EXACT DECIMAL (`bigint` integers), never in floating point: 69.12 ÷ 43,200 is 0.0016,
+ * not 0.0016000000000000003.
  */
 
 /** `graal.systems.billing.Constants.MINUTES_IN_MONTH` (30 × 24 × 60). */
 export const MINUTES_IN_MONTH = 43_200;
-/** Arrondi d'affichage d'un prix à la minute. */
+/** Display rounding of a per-minute price. */
 export const PRICE_DIGITS = 4;
-/** Une heure, un jour : les raccourcis de durée de la calculatrice. */
+/** One hour, one day: the calculator's duration shortcuts. */
 export const MINUTES_PER_HOUR = 60;
 export const MINUTES_PER_DAY = 1_440;
 
-// --- décimal exact ----------------------------------------------------------------------------
+// --- exact decimal ----------------------------------------------------------------------------
 
-/** Un nombre rationnel `n / d` (d > 0). */
+/** A rational number `n / d` (d > 0). */
 export type Ratio = { n: bigint; d: bigint };
 
 const TEN = 10n;
 const pow10 = (exponent: number): bigint => TEN ** BigInt(exponent);
 
 /**
- * Lit un montant du backend : `BigDecimal` sérialisé en nombre JSON (`JavaxMoneyModule`), ou en chaîne (le contrat
- * déclare `amount: string`). Notation exponentielle acceptée (`2E-4`). `null` si ce n'est pas un décimal.
+ * Reads a backend amount: `BigDecimal` serialized as a JSON number (`JavaxMoneyModule`), or as a string (the
+ * contract declares `amount: string`). Exponential notation accepted (`2E-4`). `null` if it is not a decimal.
  */
 export function parseDecimal(value: unknown): Ratio | null {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
@@ -63,7 +63,7 @@ export const mul = (a: Ratio, b: Ratio): Ratio => ratio(a.n * b.n, a.d * b.d);
 export const add = (a: Ratio, b: Ratio): Ratio => ratio(a.n * b.d + b.n * a.d, a.d * b.d);
 export const ZERO: Ratio = ratio(0n);
 
-/** Arrondi au plus proche, moitié vers l'extérieur (`RoundingMode.HALF_UP` de la facture), à `digits` décimales. */
+/** Round to nearest, half away from zero (the invoice's `RoundingMode.HALF_UP`), to `digits` decimals. */
 export function roundRatio(value: Ratio, digits: number): Ratio {
   const scale = pow10(digits);
   const negative = value.n < 0n !== value.d < 0n;
@@ -75,10 +75,10 @@ export function roundRatio(value: Ratio, digits: number): Ratio {
   return ratio(negative ? -units : units, scale);
 }
 
-/** Égalité exacte de deux rationnels. */
+/** Exact equality of two rationals. */
 export const sameRatio = (a: Ratio, b: Ratio): boolean => a.n * b.d === b.n * a.d;
 
-/** Un rationnel ARRONDI (≤ 15 chiffres significatifs) en `number`, pour `Intl.NumberFormat`. */
+/** A ROUNDED rational (≤ 15 significant digits) as `number`, for `Intl.NumberFormat`. */
 export function toNumber(value: Ratio, digits = 6): number {
   const rounded = roundRatio(value, digits);
   return Number(rounded.n) / Number(rounded.d);
@@ -86,21 +86,21 @@ export function toNumber(value: Ratio, digits = 6): number {
 
 // --- grille -----------------------------------------------------------------------------------
 
-/** Le prix d'UNE minute d'instance : mensuel ÷ 43 200. */
+/** The price of ONE instance minute: monthly ÷ 43,200. */
 export const perMinute = (monthly: Ratio): Ratio => mul(monthly, ratio(1n, BigInt(MINUTES_IN_MONTH)));
 
-/** Le prix d'une heure : 60 minutes. */
+/** The price of one hour: 60 minutes. */
 export const perHour = (monthly: Ratio): Ratio => mul(perMinute(monthly), ratio(BigInt(MINUTES_PER_HOUR)));
 
 export type PricingRow = {
-  /** Le type d'instance (`product_reference`), clé de l'usage et de la grille. */
+  /** The instance type (`product_reference`), key of the usage and of the price list. */
   reference: string;
   family: string | null;
   cpus: number | null;
   memory: string | null;
   gpus: number | null;
   gpuMemory: string | null;
-  /** Absent du catalogue des types d'instance : taille inconnue (le prix reste vrai). */
+  /** Absent from the instance type catalog: unknown size (the price stays true). */
   unsized: boolean;
   monthly: Ratio;
   currency: string;
@@ -127,8 +127,8 @@ const familyRank = (family: string | null) => {
 };
 
 /**
- * La grille affichée : les prix `INSTANCE`, chacun avec la taille de son type (`GET /instance-types`). Un prix sans
- * montant lisible est écarté (jamais un 0 inventé). Ordre : famille, puis vCPU, puis nom.
+ * The displayed price list: the `INSTANCE` prices, each with the size of its type (`GET /instance-types`). A price
+ * without a readable amount is discarded (never an invented 0). Order: family, then vCPU, then name.
  */
 export function pricingRows(
   prices: ContractPrice[] | undefined,
@@ -163,7 +163,7 @@ export function pricingRows(
   );
 }
 
-/** Les prix qui ne sont pas des instances (trafic sortant, journaux, support) : leur unité n'est pas la minute. */
+/** Prices that are not instances (outbound traffic, logs, support): their unit is not the minute. */
 export function otherPrices(prices: ContractPrice[] | undefined): OtherPrice[] {
   return (prices ?? [])
     .filter((price) => !isInstance(price) && price.product_reference)
@@ -187,43 +187,43 @@ export function otherPrices(prices: ContractPrice[] | undefined): OtherPrice[] {
 
 export type ChargeLine = {
   id: string;
-  /** Type d'instance choisi ; vide = ligne incomplète. */
+  /** Chosen instance type; empty = incomplete line. */
   reference: string;
   instances: number;
   minutes: number;
 };
 
-/** Une durée saisie en minutes : entière, minute ENTAMÉE comptée (2,1 min → 3), jamais négative. */
+/** A duration typed in minutes: integer, STARTED minute counted (2.1 min → 3), never negative. */
 export function billedMinutes(minutes: number): number {
   if (!Number.isFinite(minutes) || minutes <= 0) return 0;
   return Math.ceil(minutes - 1e-9);
 }
 
-/** Un nombre d'instances : entier ≥ 0. */
+/** A number of instances: integer ≥ 0. */
 export function instancesOf(instances: number): number {
   if (!Number.isFinite(instances) || instances <= 0) return 0;
   return Math.floor(instances);
 }
 
-/** La quantité facturée d'une charge : minutes entamées × instances (`Usage.quantity`). */
+/** The billed quantity of a workload: started minutes × instances (`Usage.quantity`). */
 export const quantityOf = (line: ChargeLine): number =>
   billedMinutes(line.minutes) * instancesOf(line.instances);
 
-/** Une ligne qui coûte quelque chose : type tarifé, au moins une minute et une instance. */
+/** A line that costs something: priced type, at least one minute and one instance. */
 export const isComplete = (line: ChargeLine, priced: ReadonlySet<string>): boolean =>
   priced.has(line.reference) && quantityOf(line) > 0;
 
-/** Le coût d'une charge par la formule de la facture : mensuel × quantité ÷ 43 200. */
+/** The cost of a workload by the invoice formula: monthly × quantity ÷ 43,200. */
 export function chargeCost(monthly: Ratio, line: ChargeLine): Ratio {
   return mul(perMinute(monthly), ratio(BigInt(quantityOf(line))));
 }
 
-/** Le coût d'UNE minute de la charge (toutes ses instances). */
+/** The cost of ONE minute of the workload (all its instances). */
 export function chargePerMinute(monthly: Ratio, line: ChargeLine): Ratio {
   return mul(perMinute(monthly), ratio(BigInt(instancesOf(line.instances))));
 }
 
-/** La demande d'estimation (`POST /estimations`) : une requête par charge complète, dans l'ordre des lignes. */
+/** The estimate request (`POST /estimations`): one request per complete workload, in line order. */
 export function toEstimationRequest(lines: ChargeLine[], priced: ReadonlySet<string>): ContractEstimation {
   return {
     requests: lines
@@ -238,20 +238,21 @@ export function toEstimationRequest(lines: ChargeLine[], priced: ReadonlySet<str
 }
 
 export type EstimationView = {
-  /** Montant de chaque charge, par identifiant de ligne (`Request.name`), tel que le backend l'a calculé. */
+  /** Amount of each workload, by line id (`Request.name`), as computed by the backend. */
   byLine: Map<string, Ratio>;
   total: Ratio;
   currency: string;
   /**
-   * L'estimation du serveur diffère de la formule appliquée à la grille AFFICHÉE (la grille a changé depuis le
-   * chargement, ou un type n'a plus de prix) : l'écran le dit au lieu de montrer deux chiffres qui se contredisent.
+   * The server's estimate differs from the formula applied to the DISPLAYED price list (the list has changed since
+   * loading, or a type no longer has a price): the screen says so instead of showing two contradictory figures.
    */
   mismatch: boolean;
 };
 
 /**
- * Lit la réponse de `POST /estimations` et la confronte, charge par charge, à la formule de la facture appliquée à la
- * grille affichée (comparaison au millionième d'euro : le backend divise avec 256 chiffres significatifs).
+ * Reads the response of `POST /estimations` and compares it, workload by workload, with the invoice formula applied
+ * to the displayed price list (comparison to the millionth of a euro: the backend divides with 256 significant
+ * digits).
  */
 export function estimationView(
   estimation: ContractEstimation | undefined,
@@ -282,9 +283,9 @@ export function estimationView(
   };
 }
 
-// --- affichage --------------------------------------------------------------------------------
+// --- display --------------------------------------------------------------------------------
 
-/** Un montant en devise, `min`–`max` décimales (arrondi exact avant formatage). */
+/** An amount in a currency, `min`–`max` decimals (exact rounding before formatting). */
 export function formatAmount(
   value: Ratio,
   currency: string,
@@ -306,15 +307,15 @@ export function formatAmount(
 }
 
 /**
- * « 512MB », « 8Gi », et surtout les OCTETS que rend le serveur (« 536870912B », `DataSize#toString`) → « 512 Mo »,
- * « 8 Go » (fr) ; une autre forme reste telle quelle. Délègue au formateur partagé des types d'instance.
+ * "512MB", "8Gi", and above all the BYTES the server returns ("536870912B", `DataSize#toString`) → "512 MB",
+ * "8 GB" (fr); another form stays as is. Delegates to the shared formatter of instance types.
  */
 export function formatMemory(value: string | null, locale: string): string | null {
   return value ? formatDataSize(value, locale) : null;
 }
 
 let nextLine = 0;
-/** Un identifiant de ligne, stable pendant la vie de l'écran (`Request.name`). */
+/** A line identifier, stable for the life of the screen (`Request.name`). */
 export function newLineId(): string {
   nextLine += 1;
   return `charge-${nextLine}`;

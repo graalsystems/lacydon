@@ -40,11 +40,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 
 /**
- * Revue sécurité de DK1 (2026-12-06), énumération : un {@code proxyId} du relais KKDCP PAR UTILISATEUR. Le relais retrouve le
- * principal ACTIF de ce {@code proxyId}, puis son KDC ; un AS-REQ doit nommer CE principal ({@code cname} lu dans le DER),
- * sinon le même 404 que tout le reste, sans joindre le KDC ; un TGS-REQ passe. Renouvelé à la révocation et au
- * rétablissement : un ancien {@code proxyId} ne mène plus à rien. Le {@code proxyId} d'un KDC ne relaie plus que des TGS-REQ.
- * Ordre sans oracle et 404 uniforme inchangés ; débits par utilisateur puis par KDC.
+ * Security review of DK1 (2026-12-06), enumeration: one KKDCP relay {@code proxyId} PER USER. The relay finds
+ * the ACTIVE principal of this {@code proxyId}, then its KDC; an AS-REQ must name THIS principal ({@code cname}
+ * read from the DER), otherwise the same 404 as everything else, without reaching the KDC; a TGS-REQ passes.
+ * Renewed on revocation and restoration: an old {@code proxyId} no longer leads anywhere. The {@code proxyId}
+ * of a KDC now relays TGS-REQs only. Order without oracle and uniform 404 unchanged; rates per user then per KDC.
  */
 class ManagedKdcUserProxyTest {
 
@@ -143,7 +143,7 @@ class ManagedKdcUserProxyTest {
             call.run();
         } catch (NothingWrittenException e) {
             assertThat(e.getError().getCode()).isEqualTo("KERBEROS_KDC_PROXY_NOT_FOUND");
-            assertThat(e.getError().getMessage()).as("le corps du 404 est le même pour tous").isEqualTo(
+            assertThat(e.getError().getMessage()).as("the 404 body is the same for everyone").isEqualTo(
                     graal.systems.system.StandardErrorCodes.KERBEROS_KDC_PROXY_NOT_FOUND.getError().getMessage());
             return "404";
         } catch (InternalException e) {
@@ -153,7 +153,7 @@ class ManagedKdcUserProxyTest {
     }
 
     @Test
-    @DisplayName("son proxyId : l'AS-REQ de SON nom est relayé vers SON KDC ; un TGS-REQ aussi")
+    @DisplayName("their own proxyId: the AS-REQ for THEIR name is relayed to THEIR KDC; a TGS-REQ too")
     void theUsersOwnProxyIdReachesItsKdc() {
         ManagedKdcPrincipal alice = user(this.a, "alice");
         assertThat(code(() -> relay(alice.getProxyId(), asReq("alice", "A.GRAAL", "A.GRAAL")))).isEqualTo("200");
@@ -162,7 +162,7 @@ class ManagedKdcUserProxyTest {
     }
 
     @Test
-    @DisplayName("un AS-REQ d'un AUTRE nom par son proxyId : 404 uniforme, le KDC n'est jamais joint (plus d'énumération) — autre personne, deux composants, autre realm, sans cname, mal lu")
+    @DisplayName("an AS-REQ for ANOTHER name through their proxyId: uniform 404, the KDC is never contacted (no more enumeration) — other person, two components, other realm, without cname, misread")
     void anAsReqForAnotherNameIsTheUniform404() {
         ManagedKdcPrincipal alice = user(this.a, "alice");
         user(this.a, "bob");
@@ -178,7 +178,7 @@ class ManagedKdcUserProxyTest {
     }
 
     @Test
-    @DisplayName("révocation → l'ancien proxyId : 404 ; rétablissement → un NOUVEAU proxyId, l'ancien et celui de la révocation : 404")
+    @DisplayName("revocation → the old proxyId: 404; restoration → a NEW proxyId, the old one and that of the revocation: 404")
     void revokedAndRestoredRenewTheProxyId() {
         ManagedKdcPrincipal alice = user(this.a, "alice");
         String first = alice.getProxyId();
@@ -187,8 +187,8 @@ class ManagedKdcUserProxyTest {
         String whileRevoked = this.repository.bySubject("sub-alice").getProxyId();
         assertThat(whileRevoked).isNotEqualTo(first);
         assertThat(code(() -> relay(first, asReq("alice", "A.GRAAL", "A.GRAAL")))).isEqualTo("404");
-        assertThat(code(() -> relay(first, tgsReq("A.GRAAL")))).as("un TGS-REQ non plus").isEqualTo("404");
-        assertThat(code(() -> relay(whileRevoked, asReq("alice", "A.GRAAL", "A.GRAAL")))).as("un principal révoqué n'a aucun proxyId servi").isEqualTo("404");
+        assertThat(code(() -> relay(first, tgsReq("A.GRAAL")))).as("nor a TGS-REQ").isEqualTo("404");
+        assertThat(code(() -> relay(whileRevoked, asReq("alice", "A.GRAAL", "A.GRAAL")))).as("a revoked principal has no proxyId served").isEqualTo("404");
         this.repository.restoreUserPrincipal("tenant-a", "kdc-a", alice.getId(), 500).block();
         String restored = this.repository.bySubject("sub-alice").getProxyId();
         assertThat(restored).isNotEqualTo(first).isNotEqualTo(whileRevoked);
@@ -202,7 +202,7 @@ class ManagedKdcUserProxyTest {
     }
 
     @Test
-    @DisplayName("isolation : le proxyId de carol (locataire B) ne joint que le KDC de B ; sso_users faux : 404")
+    @DisplayName("isolation: carol's proxyId (tenant B) only reaches B's KDC; sso_users false: 404")
     void isolationAndSsoUsers() {
         ManagedKdcPrincipal carol = user(this.b, "carol");
         assertThat(code(() -> relay(carol.getProxyId(), asReq("carol", "A.GRAAL", "A.GRAAL")))).isEqualTo("404");
@@ -215,7 +215,7 @@ class ManagedKdcUserProxyTest {
     }
 
     @Test
-    @DisplayName("le proxyId du KDC (KG2c, encore dans les krb5.conf d'avant) : TGS-REQ seulement — aucun AS-REQ, quel que soit le nom")
+    @DisplayName("the KDC's proxyId (KG2c, still in the older krb5.conf files): TGS-REQ only — no AS-REQ, whatever the name")
     void theFormerKdcProxyIdIsTgsOnly() {
         user(this.a, "alice");
         assertThat(code(() -> relay(KDC_PROXY_A, asReq("alice", "A.GRAAL", "A.GRAAL")))).isEqualTo("404");
@@ -226,7 +226,7 @@ class ManagedKdcUserProxyTest {
     }
 
     @Test
-    @DisplayName("débits : par proxyId d'utilisateur (5 ici), puis par KDC tous utilisateurs ensemble (8 ici) ; un AS-REQ d'un autre nom ne compte que chez les inconnus (seconde revue, n° 5)")
+    @DisplayName("rate limits: per user proxyId (5 here), then per KDC all users together (8 here); an AS-REQ for another name counts only among the unknown ones (second review, no. 5)")
     void rates() {
         // 5 per user proxyId, 8 per KDC, 3 for the unknown ones.
         this.manager = manager(new KdcRateLimits(30, 1000, 5, 8, 3));
@@ -240,8 +240,8 @@ class ManagedKdcUserProxyTest {
             assertThat(code(() -> relay(alice.getProxyId(), asReq("bob", "A.GRAAL", "A.GRAAL")))).isEqualTo("404");
         }
         assertThatThrownBy(() -> relay(alice.getProxyId(), asReq("bob", "A.GRAAL", "A.GRAAL")))
-                .as("le budget des inconnus, épuisé").isInstanceOf(TooManyRequestsException.class);
-        assertThat(code(() -> relay(alice.getProxyId(), tgsReq("A.GRAAL")))).as("5e requête d'alice").isEqualTo("200");
+                .as("the unknown ones' budget, exhausted").isInstanceOf(TooManyRequestsException.class);
+        assertThat(code(() -> relay(alice.getProxyId(), tgsReq("A.GRAAL")))).as("alice's 5th request").isEqualTo("200");
         assertThatThrownBy(() -> relay(alice.getProxyId(), tgsReq("A.GRAAL"))).isInstanceOf(TooManyRequestsException.class);
         // The KDC: 5 used by alice (the 6th was refused before it), 3 left for bob.
         for (int i = 0; i < 3; i++) {
@@ -251,7 +251,7 @@ class ManagedKdcUserProxyTest {
     }
 
     @Test
-    @DisplayName("seconde revue, n° 1 : l'ancien proxyId du KDC a SON budget (3 ici), hors de celui du KDC ; ses TGS-REQ n'épuisent plus celui des utilisateurs")
+    @DisplayName("second review, no. 1: the KDC's old proxyId has ITS own budget (3 here), outside the KDC's; its TGS-REQs no longer exhaust the users' budget")
     void theFormerKdcProxyIdHasABudgetOfItsOwn() {
         // 100 per user, 4 per KDC, 3 for the former key of the KDC.
         this.manager = manager(new KdcRateLimits(30, 1000, 100, 4, 1000, 3));
@@ -269,13 +269,13 @@ class ManagedKdcUserProxyTest {
     }
 
     @Test
-    @DisplayName("seconde revue, n° 1 : date butoir de l'ancien proxyId du KDC ; passée, 404 (horloge de la base), puis la clé est retirée (NULL)")
+    @DisplayName("second review, no. 1: cutoff date of the KDC's old proxyId; once passed, 404 (database clock), then the key is removed (NULL)")
     void theFormerKdcProxyIdStopsAtItsDeadline() {
         assertThat(code(() -> relay(KDC_PROXY_A, tgsReq("A.GRAAL")))).isEqualTo("200");
         // The database is 13 h later (the deadline is 12 h after the migration).
         this.repository.databaseOffset = java.time.Duration.ofHours(13);
-        assertThat(code(() -> relay(KDC_PROXY_A, tgsReq("A.GRAAL")))).as("passé la date butoir").isEqualTo("404");
-        assertThat(this.repository.kdc("tenant-a").getProxyId()).as("pas encore retirée : seul le relais l'ignore").isEqualTo(KDC_PROXY_A);
+        assertThat(code(() -> relay(KDC_PROXY_A, tgsReq("A.GRAAL")))).as("past the cutoff date").isEqualTo("404");
+        assertThat(this.repository.kdc("tenant-a").getProxyId()).as("not removed yet: only the relay ignores it").isEqualTo(KDC_PROXY_A);
         assertThat(this.repository.retireFormerKdcProxyIds().block()).isEqualTo(2L);
         assertThat(this.repository.kdc("tenant-a").getProxyId()).isNull();
         assertThat(this.repository.kdc("tenant-a").getProxyIdUntil()).isNull();
@@ -284,25 +284,25 @@ class ManagedKdcUserProxyTest {
     }
 
     @Test
-    @DisplayName("seconde revue, n° 1 : former-kdc-key = keep (postes Windows d'un AD en confiance) — la date butoir est ignorée, TGS-REQ seulement, budget propre ; valeur inconnue refusée")
+    @DisplayName("second review, no. 1: former-kdc-key = keep (Windows workstations of a trusting AD) — the cutoff date is ignored, TGS-REQ only, own budget; unknown value refused")
     void theFormerKdcProxyIdIsKeptOnDemand() {
         this.manager.setFormerKdcKey("keep");
         this.repository.databaseOffset = java.time.Duration.ofHours(13);
-        assertThat(code(() -> relay(KDC_PROXY_A, tgsReq("A.GRAAL")))).as("date butoir passée, gardée").isEqualTo("200");
-        assertThat(code(() -> relay(KDC_PROXY_A, asReq("alice", "A.GRAAL", "A.GRAAL")))).as("jamais un AS-REQ").isEqualTo("404");
+        assertThat(code(() -> relay(KDC_PROXY_A, tgsReq("A.GRAAL")))).as("cutoff date passed, kept").isEqualTo("200");
+        assertThat(code(() -> relay(KDC_PROXY_A, asReq("alice", "A.GRAAL", "A.GRAAL")))).as("never an AS-REQ").isEqualTo("404");
         this.manager.setFormerKdcKey("deadline");
         assertThat(code(() -> relay(KDC_PROXY_A, tgsReq("A.GRAAL")))).isEqualTo("404");
-        assertThatThrownBy(() -> this.manager.setFormerKdcKey("toujours")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> this.manager.setFormerKdcKey("always")).isInstanceOf(IllegalArgumentException.class);
         assertThat(this.contacted).containsExactly("kdc-kdc-a");
     }
 
     @Test
-    @DisplayName("seconde revue, n° 2 : un AS-REQ armé par FAST (padata 136) par le proxyId de l'utilisateur, même à SON nom : 404 uniforme, le KDC n'est jamais joint ; d'autres padata passent")
+    @DisplayName("second review, no. 2: a FAST-armored AS-REQ (padata 136) through the user's proxyId, even for THEIR name: uniform 404, the KDC is never contacted; other padata pass")
     void aFastArmoredAsReqIsTheUniform404() {
         ManagedKdcPrincipal alice = user(this.a, "alice");
         byte[] fast = KdcProxyMessage.encodeRequest(KdcProxyMessage.encodeAsReq("alice", "A.GRAAL", 128, 136), "A.GRAAL");
         assertThat(KdcProxyMessage.decode(fast).asReq()).isTrue();
-        assertThat(KdcProxyMessage.decode(fast).asReqClient()).as("FAST : aucun client lisible").isEmpty();
+        assertThat(KdcProxyMessage.decode(fast).asReqClient()).as("FAST: no readable client").isEmpty();
         assertThat(code(() -> relay(alice.getProxyId(), fast))).isEqualTo("404");
         assertThat(code(() -> relay(alice.getProxyId(), KdcProxyMessage.encodeRequest(
                 KdcProxyMessage.encodeAsReq("alice", "A.GRAAL", 136), "A.GRAAL")))).isEqualTo("404");
@@ -314,7 +314,7 @@ class ManagedKdcUserProxyTest {
     }
 
     @Test
-    @DisplayName("KdcProxyMessage : cname et realm lus dans un AS-REQ (le nôtre, et un vrai de MIT 1.21 avec PA-DATA) ; rien pour un TGS-REQ ni un AS-REQ illisible")
+    @DisplayName("KdcProxyMessage: cname and realm read from an AS-REQ (ours, and a real one from MIT 1.21 with PA-DATA); nothing for a TGS-REQ or an unreadable AS-REQ")
     void clientNameOfAnAsReq() {
         KdcProxyMessage.Request request = KdcProxyMessage.decode(asReq("alice", "A.GRAAL", "A.GRAAL"));
         assertThat(request.asReq()).isTrue();
@@ -331,20 +331,20 @@ class ManagedKdcUserProxyTest {
         assertThat(KdcProxyMessage.decode(KdcProxyMessage.encodeRequest(KdcProxyMessage.frame(new byte[]{0x6a, 1, 2}), "A.GRAAL")).asReqClient()).isEmpty();
         // With PA-DATA before req-body (what MIT sends after PREAUTH_REQUIRED; MIT's own AS-REQ of `kinit -X` goes through
         // the relay in ManagedKdcSsoContextTest, against the real KDC image).
-        assertThat(KdcProxyMessage.decode(KdcProxyMessage.encodeRequest(withPaData(KdcProxyMessage.encodeAsReq("alice", "EXEMPLE.GRAAL")), "EXEMPLE.GRAAL"))
-                .asReqClient()).hasValueSatisfying(c -> assertThat(c.is("alice", "EXEMPLE.GRAAL")).isTrue());
+        assertThat(KdcProxyMessage.decode(KdcProxyMessage.encodeRequest(withPaData(KdcProxyMessage.encodeAsReq("alice", "EXAMPLE.GRAAL")), "EXAMPLE.GRAAL"))
+                .asReqClient()).hasValueSatisfying(c -> assertThat(c.is("alice", "EXAMPLE.GRAAL")).isTrue());
     }
 
     /** {@code framed} (our AS-REQ) with a PA-DATA sequence (PA-PAC-REQUEST, type 128) inserted before {@code req-body} [4]. */
     static byte[] withPaData(byte[] framed) {
         byte[] message = java.util.Arrays.copyOfRange(framed, 4, framed.length);
         // 6a L 30 L | a1 .. a2 .. | a4 ...
-        int seq = 2 + lengthOctets(message, 1);
-        int body = seq + 2 + lengthOctets(message, seq + 1);
+        int seq = 2 + lengthBytes(message, 1);
+        int body = seq + 2 + lengthBytes(message, seq + 1);
         int fields = body;
         int reqBody = fields;
         while ((message[reqBody] & 0xFF) != 0xA4) {
-            reqBody += 2 + lengthOctets(message, reqBody + 1) + length(message, reqBody + 1);
+            reqBody += 2 + lengthBytes(message, reqBody + 1) + length(message, reqBody + 1);
         }
         byte[] paData = der(0xA3, der(0x30, der(0x30, concat(der(0xA1, der(0x02, new byte[]{0, (byte) 0x80})),
                 der(0xA2, der(0x04, der(0x30, der(0xA0, der(0x01, new byte[]{(byte) 0xFF})))))))));
@@ -352,7 +352,7 @@ class ManagedKdcUserProxyTest {
         return KdcProxyMessage.frame(der(0x6A, der(0x30, inner)));
     }
 
-    private static int lengthOctets(byte[] der, int at) {
+    private static int lengthBytes(byte[] der, int at) {
         int first = der[at] & 0xFF;
         return first < 0x80 ? 0 : first & 0x7F;
     }

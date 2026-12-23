@@ -46,21 +46,21 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('toLogBatch et appendBounded', () => {
-  it('un lot `log` lisible, rien sinon', () => {
+describe('toLogBatch and appendBounded', () => {
+  it('a readable `log` batch, nothing otherwise', () => {
     expect(toLogBatch(log('c1', 'a'))).toHaveLength(1);
     expect(toLogBatch({ event: 'status', data: '{}' })).toBeUndefined();
-    expect(toLogBatch({ event: 'log', data: 'pas du json' })).toBeUndefined();
+    expect(toLogBatch({ event: 'log', data: 'not json' })).toBeUndefined();
   });
 
-  it('borne l’écran et compte les lignes retirées', () => {
+  it('bounds the screen and counts the removed lines', () => {
     expect(appendBounded([1, 2, 3], [4, 5], 4)).toEqual({ lines: [2, 3, 4, 5], dropped: 1 });
     expect(appendBounded([], [1], 4)).toEqual({ lines: [1], dropped: 0 });
   });
 });
 
 describe('useRunLogs', () => {
-  it('ajoute les lots poussés, sans relecture, jusqu’à `end`', async () => {
+  it('appends pushed batches, without re-reading, until `end`', async () => {
     sse.openSse.mockImplementation(({ onOpen, onMessage }: OpenArgs) => {
       onOpen?.();
       onMessage(log('c1', 'a', 'b'));
@@ -77,7 +77,7 @@ describe('useRunLogs', () => {
     expect(contract.getRunLogs).not.toHaveBeenCalled();
   });
 
-  it('flux fermé sans `end` : reconnexion avec Last-Event-ID = dernier curseur reçu', async () => {
+  it('stream closed without `end`: reconnection with Last-Event-ID = last cursor received', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const calls: (string | undefined)[] = [];
     sse.openSse.mockImplementation(({ lastEventId, onOpen, onMessage }: OpenArgs) => {
@@ -98,7 +98,7 @@ describe('useRunLogs', () => {
     expect(result.current.entries.map((entry) => entry.message)).toEqual(['a']);
   });
 
-  it('flux refusé (403) : relecture par curseur, puis une dernière au passage terminal', async () => {
+  it('stream refused (403): re-reading by cursor, then a last one at the terminal transition', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     sse.openSse.mockRejectedValue(new ApiError(403, { code: 'UNAUTHORIZED' }));
     contract.getRunLogs

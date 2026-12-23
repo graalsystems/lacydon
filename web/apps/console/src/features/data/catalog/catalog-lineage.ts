@@ -3,15 +3,15 @@ import type { LineageDataset } from '../lineage/lineage-api';
 import type { ContractCatalogTable } from './catalog-api';
 
 /**
- * Le jeu OpenLineage d'une table du catalogue, pour l'onglet Lignage (2026-10-19, toutes les
- * tables et plus seulement la couche `lineage`). Trois sources, dans l'ordre :
- *   1. `metadata.lineage_namespace` : posé par `LineageManager#syncOutputs` sur les tables que le
- *      lignage a versées — namespace exact, nom = nom technique ;
- *   2. l'emplacement (`uri`) : un jeu dont `namespace/name` est cet emplacement (s3://bucket/chemin) ;
- *   3. le nom côté moteur, QUALIFIÉ : un jeu nommé `<namespace>.<table>` (ou terminé par lui, comme
- *      `iceberg.<namespace>.<table>`), ou dont le chemin finit par `/<namespace>/<table>` (emplacement
- *      d'entrepôt). Jamais le nom nu : `conso` d'un autre namespace n'est pas cette table.
- * Aucune correspondance : `undefined`, l'onglet dit « aucun lignage connu », sans requête en 404.
+ * The OpenLineage dataset of a catalog table, for the Lineage tab (2026-10-19, all
+ * tables and no longer only the `lineage` layer). Three sources, in order:
+ *   1. `metadata.lineage_namespace`: set by `LineageManager#syncOutputs` on the tables that
+ *      lineage has written — exact namespace, name = technical name;
+ *   2. the location (`uri`): a dataset whose `namespace/name` is this location (s3://bucket/path);
+ *   3. the engine-side name, QUALIFIED: a dataset named `<namespace>.<table>` (or ending with it, like
+ *      `iceberg.<namespace>.<table>`), or whose path ends with `/<namespace>/<table>` (warehouse
+ *      location). Never the bare name: `conso` from another namespace is not this table.
+ * No match: `undefined`, the tab says "no known lineage", without a 404 request.
  */
 export type LineageTarget = { namespace: string; name: string };
 
@@ -56,6 +56,6 @@ const pick = (dataset: LineageTarget): LineageTarget => ({
   name: dataset.name,
 });
 
-/** Le texte cherché dans `GET /lineage/datasets?search` pour trouver le jeu d'une table. */
+/** The text searched in `GET /lineage/datasets?search` to find a table's dataset. */
 export const lineageSearchText = (table: ContractCatalogTable | undefined) =>
   table?.engine?.name ?? table?.technical_name ?? '';

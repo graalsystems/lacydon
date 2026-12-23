@@ -31,8 +31,8 @@ public interface EnrollmentRepositoryAdapter {
     Mono<Void> deleteEnrollment(Tenant tenant, Enrollment enrollment);
 
     /**
-     * Consomme l'enrôlement : le supprime et dit si CETTE requête l'a supprimé (ADR 0027, revue du
-     * 2026-10-01 point 6). Deux POST /devices simultanés du même certificat : un seul obtient vrai.
+     * Consumes the enrollment: deletes it and says whether THIS request deleted it (ADR 0027, review of
+     * 2026-10-01 item 6). Two simultaneous POST /devices of the same certificate: only one gets true.
      */
     Mono<Boolean> consumeEnrollment(Tenant tenant, String enrollmentId);
 

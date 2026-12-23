@@ -15,9 +15,9 @@ import { quotaQuery, type ContractQuota } from './quotas-api';
 import { QuotaScope } from './quota-scope';
 
 /**
- * Détail d'un quota : compteur, limite, et les demandes d'augmentation en cours (tickets `quota`
- * dont `scope` est la clé). L'onglet « Demander plus » ouvre un ticket : un quota ne s'édite pas
- * depuis la console (le contrat n'a ni `POST` ni `PATCH` sur `/quotas`).
+ * Detail of a quota: counter, limit, and the pending increase requests (`quota` tickets
+ * whose `scope` is the key). The "Request more" tab opens a ticket: a quota is not edited
+ * from the console (the contract has neither `POST` nor `PATCH` on `/quotas`).
  */
 export function QuotaDetailPage({
   tenantId,

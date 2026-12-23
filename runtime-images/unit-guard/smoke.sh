@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# smoke.sh — unit-guard (Envoy + jwt_authn), sous contrainte PSA restricted simulée.
+# smoke.sh — unit-guard (Envoy + jwt_authn), under a simulated PSA restricted constraint.
 #
-#   runtime-images/unit-guard/smoke.sh [image]      (défaut : graal-rt-test/unit-guard:1.39.1)
+#   runtime-images/unit-guard/smoke.sh [image]      (default: graal-rt-test/unit-guard:1.39.1)
 #
-# Jamais de --user : on prouve l'identité PAR DÉFAUT (10001). Toujours
-# --cap-drop=ALL --security-opt=no-new-privileges ; `guard` tourne en --read-only.
+# Never --user: we prove the DEFAULT identity (10001). Always
+# --cap-drop=ALL --security-opt=no-new-privileges; `guard` runs with --read-only.
 #
-# Mise en scène d'un pod exposé (§4.1) : un conteneur « app » (la même image, Envoy
-# en second rôle) tient l'espace réseau du pod et sert, sur 127.0.0.1 seulement,
-# l'application (qui renvoie les en-têtes reçus) et la JWKS « de graal-api » ;
-# `guard` rejoint cet espace réseau avec envoy.example.yaml rendu (JWKS DISTANTE,
-# comme en production) ; un client, sur le réseau Docker, appelle <ip du pod>:8443.
-# Les JWT ES256 sont signés sur l'hôte avec une clé jetable (openssl).
+# Staging of an exposed pod (§4.1): an "app" container (the same image, Envoy
+# in a second role) holds the pod’s network namespace and serves, on 127.0.0.1 only,
+# the application (which returns the received headers) and the "graal-api" JWKS;
+# `guard` joins that network namespace with envoy.example.yaml rendered (REMOTE JWKS,
+# as in production); a client, on the Docker network, calls <pod ip>:8443.
+# The ES256 JWTs are signed on the host with a throwaway key (openssl).
 #
-# Ce qui est vérifié : identité, tini en PID 1, version d'Envoy, validation de la
-# configuration ; sans JWT -> 401 ; JWT valide -> 200, identité = `sub`, assertion
-# non relayée, en-tête d'identité forgé par le client écrasé (et retiré quand le JWT
-# n'a pas de `sub`) ; JWT expiré, sans exp,
-# mauvais émetteur, mauvaise clé, ou présenté dans Authorization ou en paramètre
-# d'URL -> 401 ; mauvaise
-# audience -> 403 ; port de l'application et port d'administration injoignables de
-# l'extérieur du pod.
+# What is verified: identity, tini as PID 1, Envoy version, validation of the
+# configuration; without a JWT -> 401; valid JWT -> 200, identity = `sub`, assertion
+# not forwarded, identity header forged by the client overwritten (and removed when the JWT
+# has no `sub`); JWT expired, without exp,
+# wrong issuer, wrong key, or presented in Authorization or as a URL
+# parameter -> 401; wrong
+# audience -> 403; application port and administration port unreachable from
+# outside the pod.
 #
-# Dépendances hôte : docker, openssl, python3 (bibliothèque standard seulement).
+# Host dependencies: docker, openssl, python3 (standard library only).
 set -euo pipefail
 
 IMAGE="${1:-graal-rt-test/unit-guard:1.39.1}"
@@ -44,22 +44,22 @@ trap cleanup EXIT
 fail=0
 pass() { printf 'PASS  %s\n' "$1"; }
 ko()   { printf 'FAIL  %s\n' "$1"; fail=1; }
-expect() { if [ "$2" = "$3" ]; then pass "$1 = $3"; else ko "$1 : attendu [$2], obtenu [$3]"; fi; }
+expect() { if [ "$2" = "$3" ]; then pass "$1 = $3"; else ko "$1: expected [$2], got [$3]"; fi; }
 run() { docker run --rm "${PSA[@]}" "$@"; }
 
 echo "== $IMAGE"
 
-# 1. Identité, PID 1, version -----------------------------------------------------
-expect "id -u (défaut)" 10001 "$(run "$IMAGE" id -u)"
-expect "id -g (défaut)" 10001 "$(run "$IMAGE" id -g)"
+# 1. Identity, PID 1, version -----------------------------------------------------
+expect "id -u (default)" 10001 "$(run "$IMAGE" id -u)"
+expect "id -g (default)" 10001 "$(run "$IMAGE" id -g)"
 expect "PID 1" tini "$(run "$IMAGE" cat /proc/1/comm)"
 v="$(run "$IMAGE" curl --version | head -1 | cut -d' ' -f2)"
-if [ -n "$v" ]; then pass "curl présent ($v)"; else ko "curl absent"; fi
+if [ -n "$v" ]; then pass "curl present ($v)"; else ko "curl missing"; fi
 expect "version Envoy" 1.39.1 "$(run "$IMAGE" envoy --version | sed -nE 's#.*/([0-9]+\.[0-9]+\.[0-9]+)/.*#\1#p')"
 
-# 2. Clés et jetons (hôte) ------------------------------------------------------
-openssl ecparam -name prime256v1 -genkey -noout -out "$WORK/cle.pem" 2>/dev/null
-openssl ecparam -name prime256v1 -genkey -noout -out "$WORK/autre.pem" 2>/dev/null
+# 2. Keys and tokens (host) -----------------------------------------------------
+openssl ecparam -name prime256v1 -genkey -noout -out "$WORK/key.pem" 2>/dev/null
+openssl ecparam -name prime256v1 -genkey -noout -out "$WORK/other.pem" 2>/dev/null
 python3 - "$WORK" "$AUD" <<'EOF'
 import base64, json, subprocess, sys, time
 work, aud = sys.argv[1], sys.argv[2]
@@ -75,7 +75,7 @@ def point(pem):
     return pt[1:33], pt[33:]
 
 def raw_sig(der):
-    # ECDSA-Sig-Value DER (SEQUENCE { INTEGER r, INTEGER s }) -> r || s sur 32 octets
+    # ECDSA-Sig-Value DER (SEQUENCE { INTEGER r, INTEGER s }) -> r || s on 32 bytes
     assert der[0] == 0x30
     i = 2 if der[1] < 0x80 else 2 + (der[1] & 0x7F)
     out = b""
@@ -94,29 +94,29 @@ def jwt(pem, claims):
                          input=signing_input, capture_output=True, check=True).stdout
     return f"{head}.{body}.{b64u(raw_sig(der))}"
 
-x, y = point(f"{work}/cle.pem")
+x, y = point(f"{work}/key.pem")
 with open(f"{work}/jwks.json", "w") as f:
     json.dump({"keys": [{"kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig",
                          "kid": "gw-1", "x": b64u(x), "y": b64u(y)}]}, f)
 
 now = int(time.time())
 base = {"iss": "graal-apps-gateway", "aud": aud, "sub": "alice", "iat": now, "exp": now + 60}
-cle, autre = f"{work}/cle.pem", f"{work}/autre.pem"
-jetons = {
-    "OK": jwt(cle, base),
-    "AUD": jwt(cle, {**base, "aud": "unit:autre"}),
-    "EXP": jwt(cle, {**base, "iat": now - 700, "exp": now - 600}),
-    "NOEXP": jwt(cle, {k: v for k, v in base.items() if k != "exp"}),
-    "ISS": jwt(cle, {**base, "iss": "quelqu-un-d-autre"}),
-    "CLE": jwt(autre, base),
-    "NOSUB": jwt(cle, {k: v for k, v in base.items() if k != "sub"}),
+key_name, other = f"{work}/key.pem", f"{work}/other.pem"
+tokens = {
+    "OK": jwt(key_name, base),
+    "AUD": jwt(key_name, {**base, "aud": "unit:other"}),
+    "EXP": jwt(key_name, {**base, "iat": now - 700, "exp": now - 600}),
+    "NOEXP": jwt(key_name, {k: v for k, v in base.items() if k != "exp"}),
+    "ISS": jwt(key_name, {**base, "iss": "someone-else"}),
+    "KEY": jwt(other, base),
+    "NOSUB": jwt(key_name, {k: v for k, v in base.items() if k != "sub"}),
 }
-with open(f"{work}/jetons.env", "w") as f:
-    for k, v in jetons.items():
+with open(f"{work}/tokens.env", "w") as f:
+    for k, v in tokens.items():
         f.write(f"JWT_{k}={v}\n")
 EOF
 
-# 3. Configurations : guard = envoy.example.yaml rendu ; app = Envoy de test ------
+# 3. Configurations: guard = envoy.example.yaml rendered; app = test Envoy -------
 mkdir -p "$WORK/guard" "$WORK/app"
 sed -e "s/__AUDIENCE__/$AUD/g" \
     -e "s/__APP_PORT__/$APP_PORT/g" \
@@ -124,11 +124,11 @@ sed -e "s/__AUDIENCE__/$AUD/g" \
     -e "s/__JWKS_HOST__/127.0.0.1/g" \
     -e "s/__JWKS_PORT__/$JWKS_PORT/g" \
     "$HERE/envoy.example.yaml" > "$WORK/guard/envoy.yaml"
-if grep -q '__[A-Z_]*__' "$WORK/guard/envoy.yaml"; then ko "jeton non remplacé dans le gabarit"; fi
+if grep -q '__[A-Z_]*__' "$WORK/guard/envoy.yaml"; then ko "placeholder not replaced in the template"; fi
 
 JWKS_JSON="$(cat "$WORK/jwks.json")"
 cat > "$WORK/app/envoy.yaml" <<EOF
-# « Application » et « graal-api » du pod de test, sur 127.0.0.1 seulement.
+# "Application" and "graal-api" of the test pod, on 127.0.0.1 only.
 static_resources:
   listeners:
   - name: app
@@ -176,29 +176,29 @@ EOF
 chmod 0755 "$WORK" "$WORK/guard" "$WORK/app"
 chmod 0644 "$WORK/guard/envoy.yaml" "$WORK/app/envoy.yaml"
 
-# 4. Validation du gabarit rendu -----------------------------------------------
+# 4. Validation of the rendered template ---------------------------------------
 if out="$(run --read-only -v "$WORK/guard:/etc/envoy:ro" "$IMAGE" \
             envoy --mode validate -c /etc/envoy/envoy.yaml 2>&1)"; then
-  pass "envoy --mode validate (gabarit rendu)"
+  pass "envoy --mode validate (rendered template)"
 else
   ko "envoy --mode validate"; printf '%s\n' "$out" | tail -20
 fi
 
-# 5. Le « pod » : app (tient l'espace réseau), puis guard, puis un client externe ---
+# 5. The "pod": app (holds the network namespace), then guard, then an external client ---
 docker run -d --name "$TAG-app" "${PSA[@]}" --read-only \
   -v "$WORK/app:/etc/envoy:ro" "$IMAGE" >/dev/null
 docker run -d --name "$TAG-guard" "${PSA[@]}" --read-only \
   --network "container:$TAG-app" -v "$WORK/guard:/etc/envoy:ro" "$IMAGE" >/dev/null
 IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$TAG-app")"
-expect "guard : PID 1" tini "$(docker exec "$TAG-guard" cat /proc/1/comm)"
-expect "guard : uid du processus envoy" 10001 "$(docker exec "$TAG-guard" sh -c '
+expect "guard: PID 1" tini "$(docker exec "$TAG-guard" cat /proc/1/comm)"
+expect "guard: uid of the envoy process" 10001 "$(docker exec "$TAG-guard" sh -c '
   for p in /proc/[0-9]*; do
     [ "$(cat "$p/comm" 2>/dev/null)" = envoy ] && awk "/^Uid:/ { print \$2 }" "$p/status"
   done' | head -1)"
 
 # shellcheck disable=SC2016
 CLIENT='
-req() { # req <nom> [en-têtes curl…]
+req() { # req <name> [curl headers…]
   n=$1; shift
   h=$(curl -s -o /dev/null -D - --max-time 5 "$@" "http://$IP:8443/w/42/" | tr -d "\r")
   code=$(printf "%s\n" "$h" | sed -n "1s/^HTTP[^ ]* \([0-9]*\).*/\1/p")
@@ -210,45 +210,45 @@ for _ in $(seq 1 50); do
   c=$(curl -s -o /dev/null -w "%{http_code}" --max-time 2 "http://$IP:8443/" || true)
   [ "$c" = 401 ] && break; sleep 0.2
 done
-req sans_jwt
-req valide       -H "X-Graal-Assertion: $JWT_OK"
-req valide_forge -H "X-Graal-Assertion: $JWT_OK" -H "X-Graal-User: mallory"
-req forge_seul   -H "X-Graal-User: mallory"
-req sans_sub     -H "X-Graal-Assertion: $JWT_NOSUB" -H "X-Graal-User: mallory"
+req without_jwt
+req valid       -H "X-Graal-Assertion: $JWT_OK"
+req valid_forge -H "X-Graal-Assertion: $JWT_OK" -H "X-Graal-User: mallory"
+req forge_alone   -H "X-Graal-User: mallory"
+req without_sub     -H "X-Graal-Assertion: $JWT_NOSUB" -H "X-Graal-User: mallory"
 req audience     -H "X-Graal-Assertion: $JWT_AUD"
 req expire       -H "X-Graal-Assertion: $JWT_EXP"
-req sans_exp     -H "X-Graal-Assertion: $JWT_NOEXP"
+req without_exp     -H "X-Graal-Assertion: $JWT_NOEXP"
 req emetteur     -H "X-Graal-Assertion: $JWT_ISS"
-req autre_cle    -H "X-Graal-Assertion: $JWT_CLE"
+req other_key    -H "X-Graal-Assertion: $JWT_KEY"
 req bearer       -H "Authorization: Bearer $JWT_OK"
 echo "query=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "http://$IP:8443/w/42/?access_token=$JWT_OK" || true)"
 echo "port_app=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 "http://$IP:'"$APP_PORT"'/" || true)"
 echo "port_admin=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 "http://$IP:9901/" || true)"
 '
-out="$(run --env-file "$WORK/jetons.env" -e IP="$IP" "$IMAGE" sh -c "$CLIENT")"
+out="$(run --env-file "$WORK/tokens.env" -e IP="$IP" "$IMAGE" sh -c "$CLIENT")"
 get() { printf '%s\n' "$out" | sed -n "s/^$1=//p"; }
 
-expect "sans JWT -> 401" "401||" "$(get sans_jwt)"
-expect "JWT valide -> 200, identité = sub, assertion retirée" "200|[alice]|[]" "$(get valide)"
-expect "JWT valide + X-Graal-User forgé -> identité = sub" "200|[alice]|[]" "$(get valide_forge)"
-expect "X-Graal-User forgé sans JWT -> 401" "401||" "$(get forge_seul)"
-# JWT valide mais sans `sub` : claim_to_headers n'écrit rien, et l'en-tête forgé ne doit
-# pas atteindre l'application. Contrôle négatif fait le 2026-09-28 : sans le filtre
-# header_mutation, ce cas passe aussi (jwt_authn 1.39 retire de lui-même les en-têtes
-# de claim_to_headers reçus du client) ; header_mutation est une seconde barrière.
-expect "JWT sans sub + X-Graal-User forgé -> aucune identité relayée" "200|[]|[]" "$(get sans_sub)"
-expect "mauvaise audience -> 403" "403||" "$(get audience)"
-expect "JWT expiré -> 401" "401||" "$(get expire)"
-expect "JWT sans exp -> 401" "401||" "$(get sans_exp)"
-expect "mauvais émetteur -> 401" "401||" "$(get emetteur)"
-expect "signé par une autre clé -> 401" "401||" "$(get autre_cle)"
-expect "JWT dans Authorization (et non X-Graal-Assertion) -> 401" "401||" "$(get bearer)"
-expect "JWT en paramètre d'URL (access_token) -> 401" 401 "$(get query)"
-expect "port de l'application ($APP_PORT) injoignable hors du pod" 000 "$(get port_app)"
-expect "pas d'interface d'administration (9901)" 000 "$(get port_admin)"
+expect "without JWT -> 401" "401||" "$(get without_jwt)"
+expect "valid JWT -> 200, identity = sub, assertion stripped" "200|[alice]|[]" "$(get valid)"
+expect "valid JWT + forged X-Graal-User -> identity = sub" "200|[alice]|[]" "$(get valid_forge)"
+expect "forged X-Graal-User without JWT -> 401" "401||" "$(get forge_alone)"
+# Valid JWT but without `sub`: claim_to_headers writes nothing, and the forged header must
+# not reach the application. Negative control done on 2026-09-28: without the
+# header_mutation filter, this case passes too (jwt_authn 1.39 strips by itself the
+# claim_to_headers headers received from the client); header_mutation is a second barrier.
+expect "JWT without sub + forged X-Graal-User -> no identity forwarded" "200|[]|[]" "$(get without_sub)"
+expect "bad audience -> 403" "403||" "$(get audience)"
+expect "expired JWT -> 401" "401||" "$(get expire)"
+expect "JWT without exp -> 401" "401||" "$(get without_exp)"
+expect "wrong issuer -> 401" "401||" "$(get emetteur)"
+expect "signed by another key -> 401" "401||" "$(get other_key)"
+expect "JWT in Authorization (and not X-Graal-Assertion) -> 401" "401||" "$(get bearer)"
+expect "JWT as a URL parameter (access_token) -> 401" 401 "$(get query)"
+expect "application port ($APP_PORT) unreachable from outside the pod" 000 "$(get port_app)"
+expect "no administration interface (9901)" 000 "$(get port_admin)"
 
 if [ "$fail" -ne 0 ]; then
-  echo "--- journaux guard"; docker logs "$TAG-guard" 2>&1 | tail -20
+  echo "--- logs guard"; docker logs "$TAG-guard" 2>&1 | tail -20
 fi
 
 echo

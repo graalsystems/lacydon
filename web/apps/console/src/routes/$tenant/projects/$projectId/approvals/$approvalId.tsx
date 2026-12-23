@@ -5,7 +5,7 @@ import { ApprovalDetailPage } from '@/features/ai/agents/agents-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Une validation d’agent : corps figé, approuver ou refuser (ré-authentification). */
+/** An agent approval: frozen body, approve or refuse (re-authentication). */
 export const Route = createFileRoute('/$tenant/projects/$projectId/approvals/$approvalId')({
   component: ApprovalDetailRoute,
 });

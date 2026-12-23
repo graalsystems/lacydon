@@ -8,9 +8,9 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Le Service de l'espace (ADR 0028) : joint par graal-api seulement (NetworkPolicy de l'espace,
-     entrée depuis le namespace de la plateforme), jamais par un Ingress. Port 8080, cible = le port
-     de l'outil. -->
+<#-- The Service of the workspace (ADR 0028): reached by graal-api only (NetworkPolicy of the workspace,
+     ingress from the platform namespace), never through an Ingress. Port 8080, target = the tool's
+     port. -->
 ---
 apiVersion: v1
 kind: Service

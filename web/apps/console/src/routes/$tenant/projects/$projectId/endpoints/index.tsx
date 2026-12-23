@@ -4,7 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { EndpointsPage } from '@/features/admin/endpoints/endpoint-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Endpoints de serving d'un projet (porting README #52). La page courante vit dans l'URL (`?page=`), la première ne l'écrit pas. */
+/**
+ * Serving endpoints of a project (porting README #52). The current page lives in the URL (`?page=`), the
+ * first does
+ * not write it.
+ */
 export const Route = createFileRoute('/$tenant/projects/$projectId/endpoints/')({
   validateSearch: (search: Record<string, unknown>): { page?: number } => {
     const page = Number(search['page']);

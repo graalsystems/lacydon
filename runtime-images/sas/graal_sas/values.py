@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Les valeurs SAS : numérique = double (valeur manquante = NaN), caractère = chaîne SANS les blancs de
-fin (la longueur de la variable est portée par sa métadonnée, et rétablie là où SAS la voit :
-concaténation, LENGTHC). Dates : jours depuis le 1960-01-01 ; date-heure : secondes depuis
+"""SAS values: numeric = double (missing value = NaN), character = string WITHOUT trailing
+blanks (the variable length is carried by its metadata, and restored where SAS sees it:
+concatenation, LENGTHC). Dates: days since 1960-01-01; date-time: seconds since
 1960-01-01 00:00:00."""
 
 import datetime as _dt
@@ -31,7 +31,7 @@ def num_missing(v):
 
 
 def truth(v):
-    """Vrai SAS : numérique non nul et non manquant. Une chaîne est convertie en nombre."""
+    """SAS true: numeric, non-zero and non-missing. A string is converted to a number."""
     if isinstance(v, str):
         v = to_num(v)
     if v is None or v != v:
@@ -40,7 +40,7 @@ def truth(v):
 
 
 def to_num(v, notes=None):
-    """Conversion implicite caractère → numérique (informat BEST) ; invalide = manquant."""
+    """Implicit character → numeric conversion (BEST informat); invalid = missing."""
     if isinstance(v, (int, float)):
         return float(v)
     if v is None:
@@ -68,12 +68,12 @@ def _looks_numeric(s):
 
 def _invalid(s, notes):
     if notes is not None:
-        notes.append(f"Donnée numérique invalide : « {s} »")
+        notes.append(f"Invalid numeric data: '{s}'")
     return MISSING
 
 
 def to_char(v, width=12):
-    """Conversion implicite numérique → caractère : BESTw., alignée à droite (comme SAS)."""
+    """Implicit numeric → character conversion: BESTw., right-aligned (like SAS)."""
     if isinstance(v, str):
         return v
     from .formats import best
@@ -81,7 +81,7 @@ def to_char(v, width=12):
 
 
 def compare(a, b):
-    """-1, 0, 1 avec l'ordre SAS : manquant < tout nombre ; chaînes complétées par des blancs."""
+    """-1, 0, 1 with SAS order: missing < any number; strings padded with blanks."""
     if isinstance(a, str) or isinstance(b, str):
         sa = a if isinstance(a, str) else to_char(a)
         sb = b if isinstance(b, str) else to_char(b)

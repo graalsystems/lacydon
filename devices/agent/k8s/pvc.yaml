@@ -1,5 +1,5 @@
-# Clé du device (0600), identité, file locale SQLite : survivent au redémarrage du pod et du k3s.
-# local-path (classe par défaut de k3s). Perdre ce volume = ré-enrôler le device.
+# Device key (0600), identity, local SQLite queue: they survive a restart of the pod and of k3s.
+# local-path (k3s default class). Losing this volume = enrolling the device again.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Smoke de runtime-images/beam-java, sous contrainte PSA restricted simulée (--cap-drop=ALL,
-# no-new-privileges, SANS --user), readOnlyRootFilesystem (--read-only, /tmp exécutable et
-# /workspace en tmpfs comme les emptyDir) et réseau coupé (--network none).
-#   1. identité, tini en PID 1, curl ;
-#   2. un vrai pipeline Beam (smoke/WordCountSmoke.java), compilé ici par un JDK 17 épinglé contre
-#      /opt/beam/lib extrait de l'image, lancé comme la fiche §3.22 :
-#        a. DirectRunner, --targetParallelism=2 ;
-#        b. FlinkRunner, --flinkMaster=[local] (mini-cluster Flink 1.20 dans le pilote : prouve que le
-#           runner Flink de l'image fonctionne, sans cluster).
-# Usage : runtime-images/beam-java/smoke.sh [image]   (défaut graal-rt-test/beam-java:2.76.0)
+# Smoke of runtime-images/beam-java, under a simulated PSA restricted constraint (--cap-drop=ALL,
+# no-new-privileges, WITHOUT --user), readOnlyRootFilesystem (--read-only, executable /tmp and
+# /workspace as tmpfs like the emptyDirs) and network cut (--network none).
+#   1. identity, tini as PID 1, curl;
+#   2. a real Beam pipeline (smoke/WordCountSmoke.java), compiled here by a pinned JDK 17 against
+#      /opt/beam/lib extracted from the image, launched as in record §3.22:
+#        a. DirectRunner, --targetParallelism=2;
+#        b. FlinkRunner, --flinkMaster=[local] (Flink 1.20 mini-cluster in the driver: proves that the
+#           Flink runner of the image works, without a cluster).
+# Usage: runtime-images/beam-java/smoke.sh [image]   (default graal-rt-test/beam-java:2.76.0)
 set -euo pipefail
 
 IMAGE=${1:-graal-rt-test/beam-java:2.76.0}
@@ -20,9 +20,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 step() { printf '\n== %s\n' "$*"; }
-fail() { echo "ÉCHEC : $*" >&2; exit 1; }
+fail() { echo "FAILED: $*" >&2; exit 1; }
 
-step "identité par défaut (sans --user)"
+step "default identity (without --user)"
 ids=$(docker run "${RESTRICT[@]}" "$IMAGE" sh -c 'echo "$(id -u):$(id -g)"')
 [ "$ids" = "10001:10001" ] || fail "uid:gid = $ids"
 echo "uid:gid = $ids"
@@ -34,7 +34,7 @@ docker run "${RESTRICT[@]}" "$IMAGE" curl --version | head -1
 docker run "${RESTRICT[@]}" "$IMAGE" java -version 2>&1 | head -1
 docker run "${RESTRICT[@]}" "$IMAGE" sh -c 'ls /opt/beam/lib | grep -E "^beam-(sdks-java-core|runners-direct-java|runners-flink-1.20)-2.76.0.jar$"'
 
-step "compilation du pipeline de test (JDK 17 épinglé, hors image)"
+step "compiling the test pipeline (pinned JDK 17, outside the image)"
 mkdir -p "$work/files" "$work/classes"
 tmp=$(docker create "$IMAGE"); docker cp -q "$tmp:/opt/beam/lib" "$work/lib"; docker rm "$tmp" >/dev/null
 cp "$here/smoke/WordCountSmoke.java" "$work/"
@@ -46,14 +46,14 @@ chmod -R a+rX "$work/files"
 
 POD=(--network none --hostname localhost --read-only --tmpfs /tmp:exec --tmpfs /home/graal:uid=10001,gid=10001
      --tmpfs /workspace:uid=10001,gid=10001 -v "$work/files:/workspace/files:ro")
-run() { # run <options du runner…> : lance le pipeline, affiche le fichier de sortie
+run() { # run <runner options…>: runs the pipeline, prints the output file
     docker run "${RESTRICT[@]}" "${POD[@]}" "$IMAGE" sh -ec '
         java -cp "/workspace/files/smoke.jar:$BEAM_CLASSPATH" WordCountSmoke \
             --inputFile=/workspace/files/in.txt --output=/workspace/out/counts.txt "$@" >/tmp/run.log 2>&1 \
             || { tail -n 40 /tmp/run.log; exit 1; }
         sort /workspace/out/counts.txt' sh "$@"
 }
-check() { for w in be:3 to:3 question:1; do grep -qx "$w" <<<"$1" || fail "compte $w absent"; done; }
+check() { for w in be:3 to:3 question:1; do grep -qx "$w" <<<"$1" || fail "count $w missing"; done; }
 
 step "DirectRunner (§3.22, Java direct)"
 out=$(run --runner=DirectRunner --targetParallelism=2)

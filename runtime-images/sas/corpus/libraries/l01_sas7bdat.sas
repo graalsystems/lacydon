@@ -2,7 +2,7 @@
    exit: 0
    tables: WORK.A, WORK.S, WORK.DT, WORK.META
    log: MINGUO
-   construct: LIBNAME (répertoire), lecture .sas7bdat, ACCESS=READONLY
+   construct: LIBNAME (directory), .sas7bdat reading, ACCESS=READONLY
 */
 libname src 'data' access=readonly;
 data a; set src.airline(obs=3 keep=year y); y = round(y, 0.001); run;

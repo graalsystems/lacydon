@@ -18,8 +18,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue sécurité du 2026-10-01, point 2 : le kubeconfig d'un device ne doit pas faire de graal-api
- * une sonde SSRF. Un test par refus.
+ * Security review of 2026-10-01, item 2: a device's kubeconfig must not turn graal-api into
+ * an SSRF probe. One test per refusal.
  */
 class DeviceApiserverPolicyTest {
 
@@ -36,7 +36,7 @@ class DeviceApiserverPolicyTest {
                     cluster:
                       server: %s
                 %s
-                users: [{name: graal, user: {token: jeton-de-test}}]
+                users: [{name: graal, user: {token: test-token}}]
                 contexts: [{name: device, context: {cluster: device, user: graal, namespace: graal-run}}]
                 current-context: device
                 """.formatted(server, ca ? "      certificate-authority-data: Zm9v" : "");
@@ -44,14 +44,14 @@ class DeviceApiserverPolicyTest {
     }
 
     @Test
-    @DisplayName("apiserver du device en https, CA présente, adresse WireGuard déclarée (IPv4 ou IPv6 littérale) : accepté")
+    @DisplayName("device apiserver over https, CA present, declared WireGuard address (literal IPv4 or IPv6): accepted")
     void accepted() {
         assertThat(this.policy.violation(kubeconfig("https://10.75.0.2:6443", true))).isEmpty();
         assertThat(this.policy.violation(kubeconfig("https://[fd00::2]:6443", true))).isEmpty();
     }
 
     @Test
-    @DisplayName("revue N2 : un NOM d'hôte est refusé, même s'il résoudrait dans la liste blanche (rebinding DNS)")
+    @DisplayName("N2 review: a host NAME is refused, even if it would resolve within the allowlist (DNS rebinding)")
     void hostNameRefused() {
         assertThat(this.policy.violation(kubeconfig("https://device.wg:6443", true)))
                 .hasValueSatisfying(r -> assertThat(r).contains("IP literal"));
@@ -60,7 +60,7 @@ class DeviceApiserverPolicyTest {
     }
 
     @Test
-    @DisplayName("revue N2 : notations détournées — décimale, hexadécimale, IPv4 encapsulée dans l'IPv6 — refusées")
+    @DisplayName("N2 review: disguised notations — decimal, hexadecimal, IPv4 embedded in IPv6 — refused")
     void obfuscatedNotationsRefused() {
         for (String server : new String[]{"https://3232235777:6443", "https://0x7f000001:6443", "https://2130706433",
                 "https://[::ffff:10.75.0.2]:6443", "https://[::ffff:127.0.0.1]:6443", "https://[::10.75.0.2]:6443",
@@ -74,20 +74,20 @@ class DeviceApiserverPolicyTest {
     }
 
     @Test
-    @DisplayName("http:// refusé")
+    @DisplayName("http:// refused")
     void httpRefused() {
         assertThat(this.policy.violation(kubeconfig("http://10.75.0.2:6443", true))).hasValueSatisfying(r -> assertThat(r).contains("https"));
     }
 
     @Test
-    @DisplayName("sans certificate-authority-data : refusé")
+    @DisplayName("without certificate-authority-data: refused")
     void caRequired() {
         assertThat(this.policy.violation(kubeconfig("https://10.75.0.2:6443", false)))
                 .hasValueSatisfying(r -> assertThat(r).contains("certificate-authority-data"));
     }
 
     @Test
-    @DisplayName("liste blanche vide (défaut) : tout est refusé, la propriété est nommée")
+    @DisplayName("empty allowlist (default): everything is refused, the property is named")
     void emptyAllowlistRefusesEverything() {
         DeviceApiserverPolicy defaults = new DeviceApiserverPolicy("", "10.42.0.0/16,10.43.0.0/16");
         assertThat(defaults.violation(kubeconfig("https://10.75.0.2:6443", true)))
@@ -95,37 +95,37 @@ class DeviceApiserverPolicyTest {
     }
 
     @Test
-    @DisplayName("hors de la liste blanche : refusé (balayage du réseau interne)")
+    @DisplayName("outside the allowlist: refused (internal network scanning)")
     void outsideAllowlist() {
         assertThat(this.policy.violation(kubeconfig("https://10.20.30.40:6443", true)))
                 .hasValueSatisfying(r -> assertThat(r).contains("outside"));
     }
 
     @Test
-    @DisplayName("bouclage refusé même s'il est en liste blanche, IPv4 et IPv6")
+    @DisplayName("loopback refused even if it is in the allowlist, IPv4 and IPv6")
     void loopbackRefused() {
         assertThat(this.policy.violation(kubeconfig("https://127.0.0.1:8080", true))).hasValueSatisfying(r -> assertThat(r).contains("loopback"));
         assertThat(this.policy.violation(kubeconfig("https://[::1]:6443", true))).hasValueSatisfying(r -> assertThat(r).contains("loopback"));
     }
 
     @Test
-    @DisplayName("link-local (métadonnées du nuage 169.254.169.254) refusé")
+    @DisplayName("link-local (cloud metadata 169.254.169.254) refused")
     void linkLocalRefused() {
         assertThat(this.policy.violation(kubeconfig("https://169.254.169.254", true))).hasValueSatisfying(r -> assertThat(r).contains("link-local"));
         assertThat(this.policy.violation(kubeconfig("https://[fe80::1]:6443", true))).hasValueSatisfying(r -> assertThat(r).contains("link-local"));
     }
 
     @Test
-    @DisplayName("CIDR pods et services de la plateforme refusés (low-code, Keycloak, graal-api…)")
+    @DisplayName("platform pod and service CIDRs refused (low-code, Keycloak, graal-api…)")
     void platformCidrsRefused() {
         assertThat(this.policy.violation(kubeconfig("https://10.42.1.7:6443", true))).hasValueSatisfying(r -> assertThat(r).contains("forbidden-cidrs"));
         assertThat(this.policy.violation(kubeconfig("https://10.43.0.10:443", true))).hasValueSatisfying(r -> assertThat(r).contains("forbidden-cidrs"));
     }
 
     @Test
-    @DisplayName("hôte qui ne se résout pas, kubeconfig sans cluster, exec-plugin : refusés")
+    @DisplayName("host that does not resolve, kubeconfig without a cluster, exec-plugin: refused")
     void otherRefusals() {
-        assertThat(this.policy.violation(kubeconfig("https://inconnu.invalid:6443", true))).isPresent();
+        assertThat(this.policy.violation(kubeconfig("https://unknown.invalid:6443", true))).isPresent();
         assertThat(this.policy.violation("base64:" + Base64.getEncoder().encodeToString("apiVersion: v1\nkind: Config\n".getBytes())))
                 .hasValueSatisfying(r -> assertThat(r).contains("no cluster"));
         assertThat(this.policy.violation("users: [{name: x, user: {exec: {command: id}}}]")).hasValueSatisfying(r -> assertThat(r).contains("exec"));

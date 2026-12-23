@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Adresses des identités Kerberos d'un projet (ADR 0114, lot K2). */
+/** Addresses of a project's Kerberos identities (ADR 0114, lot K2). */
 const enc = encodeURIComponent;
 const base = (tenant: string, projectId: string) =>
   `/${tenant}/projects/${enc(projectId)}/kerberos-identities`;
@@ -10,7 +10,7 @@ export const identityHref = {
   identity: (tenant: string, projectId: string, id: string) => `${base(tenant, projectId)}/${enc(id)}`,
 };
 
-/** Lire = `/project/read` ; écrire = `/project/edit` (+ `/secret/read`, `/infrastructure/edit`, vérifiés au serveur). */
+/** Read = `/project/read`; write = `/project/edit` (+ `/secret/read`, `/infrastructure/edit`, checked on the server). */
 export const identityGuard = (projectId: string) => ({
   permission: '/project/edit',
   resource: { type: 'project', id: projectId },

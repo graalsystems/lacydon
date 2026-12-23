@@ -22,20 +22,20 @@ import {
 } from './warehouse-forms';
 
 /**
- * Nouvel entrepôt SQL (porting README #74). `POST /datawarehouses` sous `/datawarehouse/create` sur le
- * locataire (`DataWarehouseManager#createDataWarehouse`). Un Trino est DÉDIÉ (ADR 0104) : il exige une
- * infrastructure, comme une base gérée ; sans elle le serveur répondrait 501 `datawarehouse.trino-platform`,
- * et un 501 reste « fonction indisponible » dans le bandeau du formulaire, sans rouge.
+ * New SQL warehouse (porting README #74). `POST /datawarehouses` under `/datawarehouse/create` on the
+ * tenant (`DataWarehouseManager#createDataWarehouse`). A Trino is DEDICATED (ADR 0104): it requires an
+ * infrastructure, like a managed database; without it the server would answer 501
+ * `datawarehouse.trino-platform`, and a 501 stays "feature unavailable" in the form banner, without red.
  *
- * Le mot de passe d'une base externe est saisi une fois : `EphemeralMutations` évite que la mutation
- * interne de `ResourceForm` le garde 5 min en cache (piège consigné dans `apps/console/CLAUDE.md`), et
- * `createDataWarehouse` est appelé directement, sans `useMutation` de plus.
+ * The password of an external database is typed once: `EphemeralMutations` prevents the internal
+ * mutation of `ResourceForm` from keeping it 5 min in cache (pitfall recorded in `apps/console/CLAUDE.md`), and
+ * `createDataWarehouse` is called directly, without an extra `useMutation`.
  *
- * Base GÉRÉE (ADR 0100) : le choix d'infrastructure lit `GET /infrastructures` et `GET /instance-types`.
- * Une lecture refusée ou en échec ne bloque pas le formulaire (les bases existantes restent
- * possibles) : le sélecteur dit alors qu'aucune infrastructure ne peut accueillir une base gérée. Les
- * refus du serveur (`INFRASTRUCTURE_WORKLOAD_UNSUPPORTED`, `MISSING_PARAMETER`…) sont rendus par leur
- * code (`managedServerErrors`) ; un 501 `feature_disabled` reste « fonction indisponible ».
+ * MANAGED database (ADR 0100): the infrastructure choice reads `GET /infrastructures` and
+ * `GET /instance-types`. A rejected or failed read does not block the form (existing databases stay
+ * possible): the selector then says that no infrastructure can host a managed database. The server's
+ * refusals (`INFRASTRUCTURE_WORKLOAD_UNSUPPORTED`, `MISSING_PARAMETER`…) are rendered by their
+ * code (`managedServerErrors`); a 501 `feature_disabled` stays "feature unavailable".
  */
 export function WarehouseCreatePage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -47,7 +47,7 @@ export function WarehouseCreatePage({ tenantId }: { tenantId: string }) {
     () => managedCatalog(infrastructures.data, instanceTypes.data),
     [infrastructures.data, instanceTypes.data],
   );
-  // Le champ « type d'instance » de la dernière base gérée envoyée : un refus du serveur s'y affiche.
+  // The "instance type" field of the last managed database sent: a server refusal is displayed there.
   const [lastManaged, setLastManaged] = useState<string | undefined>(undefined);
 
   const create = async (payload: unknown) => {

@@ -93,7 +93,7 @@ public class R2dbcProjectRepositoryAdapterImpl implements ProjectRepositoryAdapt
                 .bind("tenant_id", tenant.getId())
                 .bind("id", project.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(project, () -> StandardErrorCodes.PROJECT_NOT_FOUND.getError(project.getId())))
                 ;
     }
@@ -161,7 +161,7 @@ public class R2dbcProjectRepositoryAdapterImpl implements ProjectRepositoryAdapt
                 .bind("tenant_id", tenant.getId())
                 .bind("id", project.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.PROJECT_NOT_FOUND.getError(project.getId())));
     }
 

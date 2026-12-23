@@ -24,9 +24,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SelfSignedCertificateTest {
 
     @Test
-    @DisplayName("namespace long (63 caractères) : le CN se replie sur le nom du Service, tous les noms restent en SAN")
+    @DisplayName("long namespace (63 characters): the CN falls back to the Service name, all names remain in SAN")
     void aLongNamespaceStillGetsACertificate() throws Exception {
-        // Measured on k3d on 2026-10-28: dw-<sig40>.graal-dwh-preuve-a6ded9.svc is 71 characters, and BouncyCastle
+        // Measured on k3d on 2026-10-28: dw-<sig40>.graal-dwh-proof-a6ded9.svc is 71 characters, and BouncyCastle
         // refused the commonName (RFC 5280 ub-common-name = 64): the dedicated engine could not be created at all.
         String name = KubernetesManagedSqlEngineSchedulerAdapter.resourceName("0b6c1f9e-3f5d-4c55-9e2a-6d1e0c3b7a11");
         String namespace = "n".repeat(63);

@@ -39,16 +39,16 @@ import {
 } from './catalog-snippets';
 
 /**
- * Actions d'une table du catalogue (2026-10-19) — le pont catalogue → exécution :
- *   - « Requêter dans l'éditeur SQL » : l'éditeur de l'entrepôt Trino du locataire
- *     (`/$tenant/sql/$warehouseId/query?sql=`), prérempli de `SELECT * FROM <qualified_name> LIMIT 100` ;
- *   - « Ouvrir dans un notebook » : une session Python interactive (ADR 0042 §5, seul flux notebook
- *     de la console où l'on peut poser du code), cellule préremplie de `graal.read_table(...)` ;
- *   - « Copier un extrait » : Trino, Spark, Python, Dask, DuckDB, JDBC (`catalog-snippets.ts`) ;
- *   - « Gouvernance » : propriétaire, stewards, tags, certification, glossaire (`/catalog/edit`).
- * Les trois premières n'ont de sens que pour une table connue du moteur. L'en-tête du pattern ne
- * replie pas ses actions : notebook et extraits partagent un menu « Utiliser », pour que le titre de
- * la table reste lisible à 1440 px.
+ * Actions of a catalog table (2026-10-19) — the catalog → execution bridge:
+ *   - "Query in the SQL editor": the editor of the tenant's Trino warehouse
+ *     (`/$tenant/sql/$warehouseId/query?sql=`), prefilled with `SELECT * FROM <qualified_name> LIMIT 100`;
+ *   - "Open in a notebook": an interactive Python session (ADR 0042 §5, the only notebook flow
+ *     of the console where code can be placed), cell prefilled with `graal.read_table(...)`;
+ *   - "Copy a snippet": Trino, Spark, Python, Dask, DuckDB, JDBC (`catalog-snippets.ts`);
+ *   - "Governance": owner, stewards, tags, certification, glossary (`/catalog/edit`).
+ * The first three only make sense for a table known to the engine. The pattern's header does not
+ * wrap its actions: notebook and snippets share a "Use" menu, so that the table's title
+ * stays readable at 1440 px.
  */
 export function TableActions({
   tenantId,
@@ -111,8 +111,8 @@ export function TableActions({
 }
 
 /**
- * L'entrepôt `trino` du locataire (ADR 0029 : il porte TOUT le locataire) : celui qui tourne d'abord.
- * Aucun entrepôt Trino : le bouton reste visible, grisé, et dit pourquoi.
+ * The tenant's `trino` warehouse (ADR 0029: it carries the WHOLE tenant): a running one first.
+ * No Trino warehouse: the button stays visible, greyed out, and says why.
  */
 function QueryInEditor({ tenantId, names }: { tenantId: string; names: EngineNames }) {
   const { t } = useTranslation();
@@ -121,7 +121,7 @@ function QueryInEditor({ tenantId, names }: { tenantId: string; names: EngineNam
     (warehouse) => warehouse.options?.type === 'trino' && warehouse.id,
   );
   const target = trino.find((warehouse) => warehouseStatus(warehouse.status) === 'running') ?? trino[0];
-  // Libellé court dans l'en-tête ; l'infobulle dit l'action en entier.
+  // Short label in the header; the tooltip states the action in full.
   const label = (
     <>
       <DatabaseZapIcon />
@@ -132,7 +132,7 @@ function QueryInEditor({ tenantId, names }: { tenantId: string; names: EngineNam
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          {/* Même forme que `Can mode="disable"` : le bouton désactivé, l'infobulle sur son enveloppe. */}
+          {/* Same shape as `Can mode="disable"`: the disabled button, the tooltip on its wrapper. */}
           <span className="inline-flex cursor-not-allowed">
             <Button variant="outline" disabled data-testid="catalog-query-sql">
               {label}
@@ -210,7 +210,7 @@ function SnippetsDialog({
   );
 }
 
-/** Choisir une session Python, ou en créer une ; la première cellule porte l'extrait `graal`. */
+/** Choose a Python session, or create one; the first cell carries the `graal` snippet. */
 function NotebookDialog({
   tenantId,
   names,

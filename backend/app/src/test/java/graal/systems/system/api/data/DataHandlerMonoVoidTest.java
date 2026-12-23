@@ -28,10 +28,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 
 /**
- * {@code POST /data} et {@code DELETE /data} sur la VRAIE route ({@code DataRestApiConfig#dataRouterFunction})
- * et le vrai handler : les deux ports rendent un {@code Mono<Void>}. Avec {@code .flatMap(m -> ServerResponse…)},
- * le flatMap ne s'exécutait jamais et un dépôt (une suppression) réussi répondait 200 sans corps ; le contrat
- * dit 201 ({@code uploadTenantDataFile}) et 202 ({@code deleteTenantDataFiles}). Défaut du 2026-10-25.
+ * {@code POST /data} and {@code DELETE /data} on the REAL route ({@code DataRestApiConfig#dataRouterFunction})
+ * and the real handler: both ports return a {@code Mono<Void>}. With {@code .flatMap(m -> ServerResponse…)},
+ * the flatMap never executed and a successful upload (a deletion) answered 200 without a body; the contract
+ * says 201 ({@code uploadTenantDataFile}) and 202 ({@code deleteTenantDataFiles}). Defect of 2026-10-25.
  */
 class DataHandlerMonoVoidTest {
 
@@ -49,7 +49,7 @@ class DataHandlerMonoVoidTest {
     }
 
     @Test
-    @DisplayName("POST /data réussi : 201, plus un 200 vide")
+    @DisplayName("successful POST /data: 201, no longer an empty 200")
     void uploadingAFileAnswers201() {
         Mockito.when(this.data.uploadFile(ArgumentMatchers.any(), ArgumentMatchers.eq("/raw"), ArgumentMatchers.any())).thenReturn(Mono.empty());
         MultipartBodyBuilder body = new MultipartBodyBuilder();
@@ -69,7 +69,7 @@ class DataHandlerMonoVoidTest {
     }
 
     @Test
-    @DisplayName("DELETE /data réussi : 202, plus un 200 vide")
+    @DisplayName("successful DELETE /data: 202, no longer an empty 200")
     void deletingFilesAnswers202() {
         Mockito.when(this.data.deleteFiles(ArgumentMatchers.any(), ArgumentMatchers.eq(List.of("a.csv", "b.csv")))).thenReturn(Mono.empty());
 

@@ -13,7 +13,7 @@ import graal.systems.system.adapter.StreamInspectorAdapter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Les lecteurs de flux (explorateur Kafka et Pulsar) ; importee avec les sondes de connexion. */
+/** The stream readers (Kafka and Pulsar explorer); imported with the connection probes. */
 @Configuration(proxyBeanMethods = false)
 public class StreamInspectorConfig {
 

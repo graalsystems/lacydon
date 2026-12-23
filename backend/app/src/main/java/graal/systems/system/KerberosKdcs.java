@@ -17,15 +17,17 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * La FORME d'un KDC ({@code hôte[:port]}) qu'un locataire déclare (ADR 0114) : un realm déclaré
- * ({@code /kerberos/realms}), et les {@code kerberos_kdcs} d'une connexion d'avant pour la seule règle des adresses
- * déguisées. Contrôle sans résolution DNS ; la défense qui fait foi reste la sortie RÉSOLUE du run
- * ({@code KerberosRealmEgress}, revue sécurité de #941, n° 2).
+ * The SHAPE of a KDC ({@code host[:port]}) that a tenant declares (ADR 0114): a declared realm
+ * ({@code /kerberos/realms}), and the {@code kerberos_kdcs} of an earlier connection for the
+ * disguised-address rule
+ * only. Check without DNS resolution; the authoritative defense remains the RESOLVED egress of the run
+ * ({@code KerberosRealmEgress}, security review of #941, no. 2).
  *
- * <p>Adresse déguisée : {@code 0x7f.1}, {@code 0x7f000001}, {@code 2130706433}, {@code 0xa9.0xfe.0xa9.0xfe} passent la
- * grammaire d'un nom DNS, et {@code getaddrinfo} de glibc les lit comme des adresses (boucle locale, métadonnées du
- * nœud). Un hôte dont la DERNIÈRE étiquette est numérique ou hexadécimale ({@value #NUMERIC_LABEL_RULE}) est refusé
- * quand ce n'est pas une IPv4 stricte : aucun domaine de premier niveau n'est numérique.</p>
+ * <p>Disguised address: {@code 0x7f.1}, {@code 0x7f000001}, {@code 2130706433}, {@code 0xa9.0xfe.0xa9.0xfe}
+ * pass the
+ * grammar of a DNS name, and glibc's {@code getaddrinfo} reads them as addresses (loopback, node
+ * metadata). A host whose LAST label is numeric or hexadecimal ({@value #NUMERIC_LABEL_RULE}) is refused
+ * when it is not a strict IPv4: no top-level domain is numeric.</p>
  */
 public final class KerberosKdcs {
 
@@ -33,23 +35,26 @@ public final class KerberosKdcs {
     private static final Pattern NUMERIC_LABEL = Pattern.compile(NUMERIC_LABEL_RULE, Pattern.CASE_INSENSITIVE);
     private static final Pattern IPV4 = Pattern.compile("^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}$");
     /**
-     * Les noms du cluster et de l'hôte, jamais le KDC d'un realm déclaré ; {@code .pod} depuis la revue de K2/K4
-     * (2026-11-25, mineur 4) : {@code a-b-c-d.<ns>.pod} est le nom d'un pod par les domaines de recherche du cluster.
+     * The cluster's and host's names, never the KDC of a declared realm; {@code .pod} since the K2/K4 review
+     * (2026-11-25, minor 4): {@code a-b-c-d.<ns>.pod} is the name of a pod through the cluster search domains.
      */
     public static final List<String> CLUSTER_SUFFIXES = List.of(".svc", ".cluster.local", ".localhost", ".local", ".pod");
 
     /**
-     * Les CIDR des pods et des services du cluster par défaut (revue K2/K4, mineur 4) : ceux de k3s et RKE2
-     * ({@code 10.42.0.0/16} pods, {@code 10.43.0.0/16} services, et leurs pendants IPv6 en double pile). Un autre cluster
-     * (Cilium en {@code cluster-pool}, défaut {@code 10.0.0.0/8} ; kubeadm, {@code 10.96.0.0/12} pour les services) se
-     * règle par {@code graal.kerberos.cluster-cidrs} — graal-api ne lit pas ceux du cluster (le Role n'a pas les nœuds).
+     * The default pod and service CIDRs of the cluster (K2/K4 review, minor 4): those of k3s and RKE2
+     * ({@code 10.42.0.0/16} pods, {@code 10.43.0.0/16} services, and their dual-stack IPv6 counterparts). Another
+     * cluster
+     * (Cilium in {@code cluster-pool}, default {@code 10.0.0.0/8}; kubeadm, {@code 10.96.0.0/12} for services) is
+     * set with {@code graal.kerberos.cluster-cidrs} — graal-api does not read those of the cluster (the Role has
+     * no nodes).
      */
     public static final String DEFAULT_CLUSTER_CIDRS = "10.42.0.0/16,10.43.0.0/16,2001:cafe:42::/56,2001:cafe:43::/112";
 
     /**
-     * Les adresses du cluster que le KDC d'un realm déclaré ne vise JAMAIS, même ouvertes par
-     * {@code graal.connections.allowed-cidrs} : {@code configured} ({@code a,b,c}) ; vide = {@link #DEFAULT_CLUSTER_CIDRS} ;
-     * {@code none} = aucune (geste d'exploitant, banc seul : un KDC dans les pods du cluster d'exécution).
+     * The cluster addresses that the KDC of a declared realm NEVER targets, even when opened by
+     * {@code graal.connections.allowed-cidrs}: {@code configured} ({@code a,b,c}); empty = {@link
+     * #DEFAULT_CLUSTER_CIDRS};
+     * {@code none} = none (operator action, test bench only: a KDC in the pods of the execution cluster).
      */
     public static java.util.function.Predicate<InetAddress> clusterAddresses(String configured) {
         String value = configured == null || configured.isBlank() ? DEFAULT_CLUSTER_CIDRS : configured.strip();
@@ -62,12 +67,12 @@ public final class KerberosKdcs {
     private KerberosKdcs() {
     }
 
-    /** Vrai si {@code host} est une IPv4 en notation pointée stricte (quatre nombres décimaux de 0 à 255). */
+    /** True if {@code host} is an IPv4 in strict dotted notation (four decimal numbers from 0 to 255). */
     public static boolean strictIpv4(String host) {
         return host != null && IPV4.matcher(host).matches();
     }
 
-    /** Vrai pour une adresse DÉGUISÉE en nom : dernière étiquette numérique ou hexadécimale, sans être une IPv4 stricte. */
+    /** True for an address DISGUISED as a name: last label numeric or hexadecimal, without being a strict IPv4. */
     public static boolean disguisedAddress(String host) {
         if (host == null || host.isEmpty() || strictIpv4(host)) {
             return false;
@@ -78,9 +83,11 @@ public final class KerberosKdcs {
     }
 
     /**
-     * {@code null} si {@code entry} ({@code hôte[:port]}, déjà en minuscules) est un KDC de realm DÉCLARÉ acceptable ;
-     * sinon la raison, texte fixe : un nom DNS ou une IPv4 stricte, un port de 1 à 65535, jamais {@code localhost} ni un
-     * nom du cluster, jamais une adresse déguisée, jamais boucle locale, lien local, adresse non spécifiée ni multidiffusion.
+     * {@code null} if {@code entry} ({@code host[:port]}, already lowercase) is an acceptable KDC of a DECLARED
+     * realm;
+     * otherwise the reason, fixed text: a DNS name or a strict IPv4, a port from 1 to 65535, never {@code
+     * localhost} or a
+     * cluster name, never a disguised address, never loopback, link-local, unspecified address or multicast.
      */
     public static String problem(String entry) {
         String e = entry == null ? "" : entry.strip().toLowerCase(Locale.ROOT);
@@ -102,8 +109,8 @@ public final class KerberosKdcs {
         if (disguisedAddress(host)) {
             return "kdcs entries must be a DNS name or an IPv4 address in dotted decimal (a numeric or hexadecimal last label is an address in disguise)";
         }
-        // Revue K2/K4 (mineur 4) : un nom court (une seule étiquette) n'a de sens que par les domaines de recherche — ceux
-        // du cluster pour un run ({@code <service>} du namespace). Un nom pleinement qualifié ou une IPv4 stricte seulement.
+        // K2/K4 review (minor 4): a short name (a single label) only makes sense through the search domains — those
+        // of the cluster for a run (the namespace's {@code <service>}). A fully qualified name or a strict IPv4 only.
         String bare = host.endsWith(".") ? host.substring(0, host.length() - 1) : host;
         if (!strictIpv4(host) && !bare.contains(".")) {
             return "kdcs entries must be a fully qualified DNS name (at least two labels) or an IPv4 address: a short name resolves through the search domains of the cluster";
@@ -111,7 +118,7 @@ public final class KerberosKdcs {
         if (strictIpv4(host)) {
             InetAddress ip;
             try {
-                ip = InetAddress.getByName(host); // un littéral : aucune résolution
+                ip = InetAddress.getByName(host); // a literal: no resolution
             } catch (java.net.UnknownHostException ex) {
                 return "kdcs entries must be host[:port]";
             }

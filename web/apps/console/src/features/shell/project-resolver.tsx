@@ -9,13 +9,13 @@ import { Button } from '@/components/ui/button';
 import { pickProject, projectHref, recallProject, type ProjectSection } from './current-project';
 
 /**
- * Entrée de navigation hors projet (`/$tenant/overview`, `/$tenant/jobs`, `/$tenant/workflows`) :
- * elle ne rend aucun écran de projet elle-même, elle **redirige** vers l'URL du projet.
+ * Navigation entry outside a project (`/$tenant/overview`, `/$tenant/jobs`, `/$tenant/workflows`):
+ * it renders no project screen itself, it **redirects** to the project URL.
  *
- * Deux défauts du « premier projet implicite » (revue du 27/09, CW-13) qu'elle corrige :
- *   - sur un tenant **sans projet**, l'ancien écran affichait un squelette sans fin
- *     (`isPending || !projectId`) ; ici, un état vide qui dit quoi faire ;
- *   - le projet choisi n'apparaissait nulle part ; ici, il est dans l'URL et dans le sélecteur.
+ * Two defects of the "implicit first project" (27/09 review, CW-13) that it fixes:
+ *   - on a tenant **without a project**, the old screen showed an endless skeleton
+ *     (`isPending || !projectId`); here, an empty state that says what to do;
+ *   - the chosen project appeared nowhere; here, it is in the URL and in the selector.
  */
 export function ProjectResolver({ tenantId, section }: { tenantId: string; section: ProjectSection }) {
   const { t } = useTranslation();

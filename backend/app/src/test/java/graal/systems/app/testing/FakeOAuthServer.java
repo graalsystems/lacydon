@@ -56,24 +56,24 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Un faux fournisseur OAuth 2.0 en HTTPS sur la boucle locale (ADR 0112), avec l'API qu'il protège : JDK
- * {@code HttpsServer}, certificat auto-signé pour {@code localhost}.
+ * A fake OAuth 2.0 provider over HTTPS on the loopback (ADR 0112), with the API it protects: JDK
+ * {@code HttpsServer}, self-signed certificate for {@code localhost}.
  *
  * <ul>
- *   <li>{@code POST /tenant-x/oauth2/v2.0/token} : {@code client_credentials} (client, secret et portée attendus) ou
- *       {@code jwt-bearer} — l'assertion est VÉRIFIÉE (RS256, clé publique du compte de service, {@code iss}, {@code aud}
- *       = l'URL du point de jeton, {@code scope}, {@code sub}, {@code exp - iat} = 3600, non échue). Refus :
- *       401 {@code invalid_client} ou 400 {@code invalid_grant}, avec un {@code error_description} qui ne doit jamais
- *       atteindre un journal ;</li>
- *   <li>{@code GET /v1.0/me} : 200 avec le jeton émis, 401 sinon.</li>
+ *   <li>{@code POST /tenant-x/oauth2/v2.0/token}: {@code client_credentials} (expected client, secret and scope) or
+ *       {@code jwt-bearer} — the assertion is VERIFIED (RS256, service account public key, {@code iss}, {@code aud}
+ *       = the token endpoint URL, {@code scope}, {@code sub}, {@code exp - iat} = 3600, not expired). Refusals:
+ *       401 {@code invalid_client} or 400 {@code invalid_grant}, with an {@code error_description} that must never
+ *       reach a log;</li>
+ *   <li>{@code GET /v1.0/me}: 200 with the issued token, 401 otherwise.</li>
  * </ul>
  */
 public final class FakeOAuthServer implements AutoCloseable {
 
     public static final String TOKEN_PATH = "/tenant-x/oauth2/v2.0/token";
     public static final String API_PATH = "/v1.0/me";
-    /** Le détail d'un refus : s'il apparaît dans un journal, la sonde ou le script a imprimé le corps. */
-    public static final String REFUSAL_DETAIL = "detail-du-refus-qui-ne-sort-jamais";
+    /** The detail of a refusal: if it appears in a log, the probe or the script printed the body. */
+    public static final String REFUSAL_DETAIL = "refusal-detail-that-never-leaks";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -99,8 +99,8 @@ public final class FakeOAuthServer implements AutoCloseable {
     }
 
     /**
-     * Sur {@code host} (une adresse IPv4) : la sonde directe de graal-api refuse la boucle locale même ouverte par
-     * {@code allowed-cidrs}, ses tests lient donc le serveur à une adresse du poste.
+     * On {@code host} (an IPv4 address): graal-api's direct probe refuses the loopback even when opened by
+     * {@code allowed-cidrs}, so its tests bind the server to an address of the workstation.
      */
     public FakeOAuthServer(String host) throws Exception {
         this.host = host;
@@ -115,7 +115,7 @@ public final class FakeOAuthServer implements AutoCloseable {
         this.server.start();
     }
 
-    /** Attend un {@code client_credentials} de ce client, ce secret et cette portée (ou aucune, {@code null}). */
+    /** Expects a {@code client_credentials} from this client, this secret and this scope (or none, {@code null}). */
     public FakeOAuthServer expectClientCredentials(String clientId, String clientSecret, String scope) {
         this.clientId = clientId;
         this.clientSecret = clientSecret;
@@ -123,7 +123,7 @@ public final class FakeOAuthServer implements AutoCloseable {
         return this;
     }
 
-    /** Attend une assertion signée par la clé de ce certificat, de cet émetteur, de ce sujet ({@code null} : aucun). */
+    /** Expects an assertion signed by this certificate's key, from this issuer, for this subject ({@code null}: none). */
     public FakeOAuthServer expectJwtBearer(String certificatePem, String issuer, String scope, String subject) throws Exception {
         this.serviceAccountKey = CertificateFactory.getInstance("X.509")
                 .generateCertificate(new ByteArrayInputStream(certificatePem.getBytes(StandardCharsets.US_ASCII))).getPublicKey();
@@ -133,18 +133,18 @@ public final class FakeOAuthServer implements AutoCloseable {
         return this;
     }
 
-    /** Les {@code count} prochaines requêtes de jeton répondent {@code status} (une panne passagère). */
+    /** The next {@code count} token requests answer {@code status} (a transient failure). */
     public FakeOAuthServer failNext(int count, int status) {
         this.failuresBeforeSuccess.set(count);
         this.failureStatus = status;
         return this;
     }
 
-    /** Le fichier JSON d'une clé de compte de service, à la forme de celui que Google remet. */
+    /** The JSON file of a service account key, in the shape of the one Google hands out. */
     public static String serviceAccountJson(String privateKeyPem, String email, String keyId) {
         Map<String, Object> key = new LinkedHashMap<>();
         key.put("type", "service_account");
-        key.put("project_id", "projet-c360");
+        key.put("project_id", "project-c360");
         key.put("private_key_id", keyId);
         key.put("private_key", privateKeyPem);
         key.put("client_email", email);
@@ -168,7 +168,7 @@ public final class FakeOAuthServer implements AutoCloseable {
         return this.accessToken;
     }
 
-    /** Le certificat TLS du serveur (SAN : son adresse et localhost), en PEM : le {@code CURL_CA_BUNDLE} des tests. */
+    /** The server's TLS certificate (SAN: its address and localhost), in PEM: the tests' {@code CURL_CA_BUNDLE}. */
     public String certificatePem() {
         try {
             return "-----BEGIN CERTIFICATE-----\n"
@@ -187,7 +187,7 @@ public final class FakeOAuthServer implements AutoCloseable {
         return List.copyOf(this.verifiedAssertions);
     }
 
-    /** Un contexte TLS client qui ne fait confiance qu'au certificat de ce serveur. */
+    /** A TLS client context that trusts only this server's certificate. */
     public SSLContext clientContext() throws Exception {
         KeyStore trust = KeyStore.getInstance("PKCS12");
         trust.load(null, null);
@@ -204,7 +204,7 @@ public final class FakeOAuthServer implements AutoCloseable {
         this.server.stop(0);
     }
 
-    // ── Les deux routes ────────────────────────────────────────────────────────────────────────
+    // ── The two routes ─────────────────────────────────────────────────────────────────────────
 
     private void token(HttpExchange exchange) throws IOException {
         if (!"POST".equals(exchange.getRequestMethod())) {
@@ -250,7 +250,7 @@ public final class FakeOAuthServer implements AutoCloseable {
         }
     }
 
-    /** L'assertion : signature RS256 par la clé publique attendue, puis les revendications. */
+    /** The assertion: RS256 signature by the expected public key, then the claims. */
     private boolean verify(String assertion) {
         if (assertion == null || this.serviceAccountKey == null) {
             return false;
@@ -302,7 +302,7 @@ public final class FakeOAuthServer implements AutoCloseable {
         }
     }
 
-    /** Un certificat auto-signé pour l'adresse du serveur et localhost (BouncyCastle, déjà dans l'application). */
+    /** A self-signed certificate for the server's address and localhost (BouncyCastle, already in the application). */
     private static X509Certificate selfSigned(KeyPair pair, String host) throws Exception {
         Instant now = Instant.now();
         X500Name subject = new X500Name("CN=localhost,O=graal-test");

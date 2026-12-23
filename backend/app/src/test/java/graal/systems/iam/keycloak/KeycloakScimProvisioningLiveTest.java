@@ -49,18 +49,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * ADR 0121 contre un VRAI Keycloak (26.7.4, celui de la plateforme) : ce que le serveur SCIM demande à
- * {@link KeycloakRemoteUserRegistryAdapter}, et surtout la PROMESSE de l'ADR — un compte provisionné SANS mot de passe
- * et lié à {@code (fournisseur, identité)} est celui qu'ouvre la PREMIÈRE connexion par ce fournisseur, sans étape de
- * liaison. Un second realm joue Microsoft Entra (courtier OIDC) : son identifiant d'utilisateur (le {@code sub}) tient
- * le rôle de l'objectId que Graph rend à Keycloak.
+ * ADR 0121 against a REAL Keycloak (26.7.4, the platform's): what the SCIM server asks of
+ * {@link KeycloakRemoteUserRegistryAdapter}, and above all the PROMISE of the ADR — an account provisioned
+ * WITHOUT a password and linked to {@code (provider, identity)} is the one opened by the FIRST sign-in through
+ * that provider, with no linking step. A second realm plays Microsoft Entra (OIDC broker): its user id (the
+ * {@code sub}) takes the role of the objectId that Graph returns to Keycloak.
  *
- * <p>Mots de passe tirés au hasard à chaque exécution, jamais écrits. <strong>Docker requis</strong> : sans Docker (CI
- * Tekton), le test est SAUTÉ, pas vert.</p>
+ * <p>Passwords drawn at random on each run, never written. <strong>Docker required</strong>: without Docker (Tekton
+ * CI), the test is SKIPPED, not green.</p>
  */
 class KeycloakScimProvisioningLiveTest {
 
-    static final String SP = "scim-locataire";
+    static final String SP = "scim-tenant";
     static final String IDP = "scim-entra";
     static final String ALIAS = "entra";
     static final String APP = "scim-app";
@@ -79,7 +79,7 @@ class KeycloakScimProvisioningLiveTest {
 
     @BeforeAll
     static void start() {
-        Assumptions.assumeTrue(KeycloakFederationLiveTest.dockerAvailable(), "Docker absent : la preuve live du provisionnement SCIM est sautée");
+        Assumptions.assumeTrue(KeycloakFederationLiveTest.dockerAvailable(), "Docker absent: the live proof of SCIM provisioning is skipped");
         keycloak = new GenericContainer<>(KeycloakFederationLiveTest.KEYCLOAK_IMAGE)
                 .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
                 .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", KC_ADMIN_PASSWORD)
@@ -109,14 +109,14 @@ class KeycloakScimProvisioningLiveTest {
         }
     }
 
-    /** Le realm du locataire (une application, le courtier OIDC « entra ») et le realm qui joue Entra. */
+    /** The tenant's realm (an application, the "entra" OIDC broker) and the realm that plays Entra. */
     static void realms() {
         RealmRepresentation idp = new RealmRepresentation();
         idp.setRealm(IDP);
         idp.setEnabled(true);
         admin.realms().create(idp);
         ClientRepresentation broker = new ClientRepresentation();
-        // Pas « broker » : ce client existe déjà dans tout realm, en bearer-only.
+        // Not "broker": that client already exists in every realm, as bearer-only.
         broker.setClientId("graal-broker");
         broker.setSecret(BROKER_SECRET);
         broker.setPublicClient(false);
@@ -142,7 +142,7 @@ class KeycloakScimProvisioningLiveTest {
         entra.setEnabled(true);
         entra.setFirstBrokerLoginFlowAlias("first broker login");
         Map<String, String> config = new LinkedHashMap<>();
-        // Le navigateur joint Keycloak par le port publié ; Keycloak, lui, appelle son propre port interne.
+        // The browser reaches Keycloak through the published port; Keycloak itself calls its own internal port.
         config.put("authorizationUrl", baseUrl + "/realms/" + IDP + "/protocol/openid-connect/auth");
         config.put("tokenUrl", "http://localhost:8080/realms/" + IDP + "/protocol/openid-connect/token");
         config.put("clientId", "graal-broker");
@@ -156,7 +156,7 @@ class KeycloakScimProvisioningLiveTest {
         admin.realm(SP).identityProviders().create(entra).close();
     }
 
-    /** Une personne de « l'annuaire » (le realm qui joue Entra) ; rend son identifiant, l'objectId du rôle. */
+    /** A person of "the directory" (the realm that plays Entra); returns their id, the role's objectId. */
     static String directoryPerson(String username) {
         UserRepresentation person = new UserRepresentation();
         person.setUsername(username);
@@ -186,7 +186,7 @@ class KeycloakScimProvisioningLiveTest {
     }
 
     @Test
-    @DisplayName("compte provisionné SANS mot de passe, lié à (entra, objectId) : la PREMIÈRE connexion par le courtier ouvre CE compte ; désactivé, plus de connexion")
+    @DisplayName("account provisioned WITHOUT a password, linked to (entra, objectId): the FIRST sign-in through the broker opens THIS account; disabled, no more sign-in")
     void theFirstSignInOpensTheProvisionedAccount() throws Exception {
         String objectId = directoryPerson("ada");
         User provisioned = adapter.createProvisionedUser(tenant, user("ada.lovelace"), true).block();
@@ -195,32 +195,32 @@ class KeycloakScimProvisioningLiveTest {
         UserRepresentation account = admin.realm(SP).users().get(accountId).toRepresentation();
         assertThat(account.isEnabled()).isTrue();
         assertThat(account.isEmailVerified()).isTrue();
-        assertThat(admin.realm(SP).users().get(accountId).credentials()).as("aucun mot de passe").isEmpty();
+        assertThat(admin.realm(SP).users().get(accountId).credentials()).as("no password").isEmpty();
 
         adapter.linkFederatedIdentity(tenant, accountId, new FederatedIdentityLink(ALIAS, objectId, "ada")).block();
         assertThat(adapter.findFederatedIdentities(tenant, accountId).collectList().block())
                 .containsExactly(new FederatedIdentityLink(ALIAS, objectId, "ada"));
 
         String code = brokerLogin("ada", IDP_USER_PASSWORD);
-        assertThat(code).as("connexion par le courtier").isNotNull();
-        assertThat(subjectOf(code)).as("le jeton est celui du compte PROVISIONNÉ").isEqualTo(accountId);
-        assertThat(admin.realm(SP).users().search("ada", 0, 10)).as("aucun second compte créé").hasSize(1);
+        assertThat(code).as("sign-in through the broker").isNotNull();
+        assertThat(subjectOf(code)).as("the token is that of the PROVISIONED account").isEqualTo(accountId);
+        assertThat(admin.realm(SP).users().search("ada", 0, 10)).as("no second account created").hasSize(1);
 
-        // Entra envoie active: false — le compte ne s'ouvre plus. Une retouche du profil ne le réactive pas.
+        // Entra sends active: false — the account no longer opens. A profile edit does not reactivate it.
         adapter.setEnabled(tenant, accountId, false).block();
         provisioned.setFirstname("Augusta");
         adapter.updateUser(tenant, provisioned).block();
         UserRepresentation disabled = admin.realm(SP).users().get(accountId).toRepresentation();
-        assertThat(disabled.isEnabled()).as("updateUser ne réactive pas").isFalse();
+        assertThat(disabled.isEnabled()).as("updateUser does not reactivate").isFalse();
         assertThat(disabled.getFirstName()).isEqualTo("Augusta");
-        assertThat(brokerLogin("ada", IDP_USER_PASSWORD)).as("compte désactivé : pas de code").isNull();
+        assertThat(brokerLogin("ada", IDP_USER_PASSWORD)).as("disabled account: no code").isNull();
 
         adapter.setEnabled(tenant, accountId, true).block();
         assertThat(admin.realm(SP).users().get(accountId).toRepresentation().isEnabled()).isTrue();
     }
 
     @Test
-    @DisplayName("une identité liée à un compte ne se lie pas à un autre (FEDERATED_IDENTITY_TAKEN) ; un nom pris : 409")
+    @DisplayName("an identity linked to one account does not link to another (FEDERATED_IDENTITY_TAKEN); a name taken: 409")
     void anIdentityIsLinkedToOneAccount() {
         String objectId = UUID.randomUUID().toString();
         String first = adapter.createProvisionedUser(tenant, user("grace"), true).block().getRemoteUserId();
@@ -229,31 +229,31 @@ class KeycloakScimProvisioningLiveTest {
         assertThatThrownBy(() -> adapter.linkFederatedIdentity(tenant, second, new FederatedIdentityLink(ALIAS, objectId, "grace")).block())
                 .isInstanceOfSatisfying(ConflictException.class, e -> assertThat(e.getError().getCode()).isEqualTo("FEDERATED_IDENTITY_TAKEN"));
         assertThatThrownBy(() -> adapter.linkFederatedIdentity(tenant, first, new FederatedIdentityLink(ALIAS, UUID.randomUUID().toString(), "g")).block())
-                .as("un compte déjà lié à ce fournisseur").isInstanceOf(ConflictException.class);
+                .as("an account already linked to this provider").isInstanceOf(ConflictException.class);
         assertThatThrownBy(() -> adapter.createProvisionedUser(tenant, user("GRACE"), true).block())
                 .isInstanceOf(ConflictException.class);
     }
 
     @Test
-    @DisplayName("adoption : un compte du realm se retrouve par son nom OU son adresse, sans casse ; rien pour un inconnu")
+    @DisplayName("adoption: a realm account is found by its name OR its address, ignoring case; nothing for an unknown one")
     void findByUsernameOrEmail() {
         String id = adapter.createProvisionedUser(tenant, user("barbara"), true).block().getRemoteUserId();
         assertThat(adapter.findUserByUsernameOrEmail(tenant, "BARBARA", null).block().getRemoteUserId()).isEqualTo(id);
-        assertThat(adapter.findUserByUsernameOrEmail(tenant, "inconnue", "Barbara@A.test").block().getRemoteUserId()).isEqualTo(id);
-        assertThat(adapter.findUserByUsernameOrEmail(tenant, "inconnue", "inconnue@a.test").blockOptional()).isEmpty();
-        // Deux comptes distincts pour le nom et pour l'adresse : aucune adoption (ce serait un pari).
+        assertThat(adapter.findUserByUsernameOrEmail(tenant, "unknown", "Barbara@A.test").block().getRemoteUserId()).isEqualTo(id);
+        assertThat(adapter.findUserByUsernameOrEmail(tenant, "unknown", "unknown@a.test").blockOptional()).isEmpty();
+        // Two distinct accounts for the name and for the address: no adoption (it would be a gamble).
         User other = user("linus");
         other.setEmail("barbara-bis@a.test");
         adapter.createProvisionedUser(tenant, other, true).block();
         assertThat(adapter.findUserByUsernameOrEmail(tenant, "linus", "barbara@a.test").blockOptional()).isEmpty();
     }
 
-    // --- navigateur minimal ------------------------------------------------------------------------------------
+    // --- browser minimal ------------------------------------------------------------------------------------
 
     /**
-     * La connexion par le courtier {@value #ALIAS} ({@code kc_idp_hint}) : le formulaire du realm qui joue Entra, puis
-     * le retour vers l'application. Rend le code, ou {@code null} si le parcours finit sur une page sans formulaire
-     * (compte désactivé).
+     * Sign-in through the {@value #ALIAS} broker ({@code kc_idp_hint}): the form of the realm that plays Entra, then
+     * the return to the application. Returns the code, or {@code null} if the journey ends on a page without a form
+     * (account disabled).
      */
     static String brokerLogin(String username, String password) throws Exception {
         Map<String, String> jar = new LinkedHashMap<>();
@@ -292,7 +292,7 @@ class KeycloakScimProvisioningLiveTest {
             }
             if (fields.containsKey("password")) {
                 if (credentialsSent) {
-                    // Le formulaire revient : la connexion a été refusée.
+                    // The form comes back: the sign-in was refused.
                     return null;
                 }
                 fields.put("username", username);
@@ -304,10 +304,10 @@ class KeycloakScimProvisioningLiveTest {
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .POST(HttpRequest.BodyPublishers.ofString(KeycloakFederationLiveTest.form(fields))));
         }
-        throw new AssertionError("le parcours du courtier ne s'est pas terminé en 20 étapes");
+        throw new AssertionError("the broker journey did not complete in 20 steps");
     }
 
-    /** Le {@code sub} du jeton d'accès que le code donne à l'application. */
+    /** The {@code sub} of the access token that the code gives to the application. */
     static String subjectOf(String code) throws Exception {
         HttpResponse<String> token = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
                         URI.create(baseUrl + "/realms/" + SP + "/protocol/openid-connect/token"))

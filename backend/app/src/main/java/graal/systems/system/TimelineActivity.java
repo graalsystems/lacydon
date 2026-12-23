@@ -14,11 +14,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Une activité de la timeline ({@code Activity} au contrat) : qui ({@code actorId}, {@code null} pour
- * la plateforme) a fait quoi ({@code verb} : {@code projectcreation}, {@code jobrun},
- * {@code tablefollow}…) sur quelle ressource ({@code target*}), rangée sous le parent et l'ancêtre de
- * cette ressource. {@code data} est le document libre que rend l'API ; {@code reactions}, le compte
- * des réactions, rempli à la lecture.
+ * A timeline activity ({@code Activity} in the contract): who ({@code actorId}, {@code null} for
+ * the platform) did what ({@code verb}: {@code projectcreation}, {@code jobrun},
+ * {@code tablefollow}…) on which resource ({@code target*}), filed under the parent and the ancestor of
+ * that resource. {@code data} is the free-form document the API returns; {@code reactions}, the reaction
+ * count, filled on read.
  */
 public record TimelineActivity(String id, String tenantId, Instant time, String verb, String actorId,
                                String targetType, String targetId,

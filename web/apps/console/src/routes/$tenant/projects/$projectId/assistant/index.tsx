@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { AssistantPage } from '@/features/ai/rag/rag-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Projet → « Assistant documentaire » : les index du projet. */
+/** Project → "Documentation assistant": the project's indexes. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/assistant/')({
   component: AssistantRoute,
 });

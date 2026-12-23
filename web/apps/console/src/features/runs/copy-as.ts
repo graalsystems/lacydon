@@ -2,25 +2,26 @@
 import { vndMediaType } from '@graal/api';
 
 /**
- * « Copier en tant que… » du détail d'un run : deux formats, et seulement deux.
+ * "Copy as…" of the run detail: two formats, and only two.
  *
- * Ce que la revue du 27/09 a relevé (CW-10, `run-detail.tsx` l.45-47), et qui est corrigé ici :
- *   - le curl visait `https://api.graal.systems/runs/{id}/logs` avec `X-Tenant: energie-demo` en
- *     dur : ni le préfixe `/api/v1`, ni le `jobId`, ni l'hôte réel, ni le tenant courant. La route
- *     est `GET /jobs/{jobId}/runs/{runId}/logs` (`getLogs`), sur l'hôte de la console (ADR 0006) ;
- *   - l'appel MCP passait `run_id` seul et un `follow` que l'outil `get_run_logs` n'a pas : il exige
- *     `job_id` ET `run_id` (le suivi passe par `cursor`) ;
- *   - l'entrée « CLI » proposait `graal run logs`, une commande qui n'existe pas (perimetre-v1 §8).
+ * What the 27/09 review found (CW-10, `run-detail.tsx` l.45-47), and which is fixed here:
+ *   - the curl targeted `https://api.graal.systems/runs/{id}/logs` with a hardcoded
+ *     `X-Tenant: energie-demo`: neither the `/api/v1` prefix, nor the `jobId`, nor the real host, nor
+ *     the current tenant. The route is `GET /jobs/{jobId}/runs/{runId}/logs` (`getLogs`), on the
+ *     console host (ADR 0006);
+ *   - the MCP call passed `run_id` alone and a `follow` that the `get_run_logs` tool does not have: it
+ *     requires `job_id` AND `run_id` (following goes through `cursor`);
+ *   - the "CLI" entry offered `graal run logs`, a command that does not exist (perimeter-v1 §8).
  */
 export type CopyTarget = {
-  /** Base absolue de l'API, `/api/v1` compris (`runtimeEnv().apiUrl` résolu sur l'origine). */
+  /** Absolute base of the API, `/api/v1` included (`runtimeEnv().apiUrl` resolved against the origin). */
   apiBase: string;
   tenantId: string;
   jobId: string;
   runId: string;
 };
 
-/** Base absolue de l'API à partir de `apiUrl` (relatif en production : même hôte que la console). */
+/** Absolute base of the API from `apiUrl` (relative in production: same host as the console). */
 export const absoluteApiBase = (apiUrl: string, origin: string): string =>
   new URL(apiUrl.replace(/\/+$/u, ''), `${origin.replace(/\/+$/u, '')}/`).toString().replace(/\/+$/u, '');
 
@@ -34,7 +35,7 @@ export function curlSnippet({ apiBase, tenantId, jobId, runId }: CopyTarget): st
   ].join('\n');
 }
 
-/** Arguments exacts de l'outil MCP `get_run_logs` (`web/apps/mcp/src/tools/read.ts`). */
+/** Exact arguments of the `get_run_logs` MCP tool (`web/apps/mcp/src/tools/read.ts`). */
 export const mcpArguments = ({ jobId, runId }: Pick<CopyTarget, 'jobId' | 'runId'>) => ({
   job_id: jobId,
   run_id: runId,

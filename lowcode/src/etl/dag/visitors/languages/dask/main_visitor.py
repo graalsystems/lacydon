@@ -88,8 +88,8 @@ class Visitor(AbstractVisitor):
         logger.info(task)
         filter_string = visitor.visit(task.params)
 
-        # Un masque booléen et non plus `.query("…")` : la chaîne de requête était
-        # elle-même un langage (pandas.eval) où les valeurs entraient sans échappement.
+        # A boolean mask and no longer `.query("…")`: the query string was
+        # itself a language (pandas.eval) into which values went without escaping.
         self.buffer.logic.append(
             f"{var('df', task.id)} = {var('df', task.dependency[0])}[{filter_string}]"
         )
@@ -184,9 +184,9 @@ class Visitor(AbstractVisitor):
 
         self.buffer.logic.append(buffer.get())
 
-    # ── Préparation de données (2026-09-28) ───────────────────────────────────
-    # Une instruction par entrée du tampon : le séparateur de `logic` indente chaque
-    # entrée dans `main()`, pas les lignes d'une entrée multiligne.
+    # ── Data preparation (2026-09-28) ─────────────────────────────────────────
+    # One statement per buffer entry: the separator of `logic` indents each
+    # entry in `main()`, not the lines of a multi-line entry.
 
     def emit(self, statements, *modules):
         for statement in statements:
@@ -205,7 +205,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(UnionTask)
     def visit(self, task: UnionTask):
-        # Union PAR NOM de colonne : chaque table est réordonnée comme la première.
+        # Union BY column NAME: each table is reordered like the first one.
         first = var("df", task.dependency[0])
         others = [
             f"{var('df', dep)}[list({first}.columns)]" for dep in task.dependency[1:]
@@ -220,7 +220,7 @@ class Visitor(AbstractVisitor):
     @dispatch(LimitTask)
     def visit(self, task: LimitTask):
         src, out = self.names(task)
-        # `npartitions=-1` : les n premières lignes du jeu, pas de la première partition.
+        # `npartitions=-1`: the first n rows of the dataset, not of the first partition.
         self.emit(
             [f"{out} = {src}.head({int(task.params.n)}, npartitions=-1, compute=False)"]
         )
@@ -256,8 +256,8 @@ class Visitor(AbstractVisitor):
 
     @dispatch(PivotTask)
     def visit(self, task: PivotTask):
-        # `pivot_table` de Dask exige une colonne catégorielle et UNE seule colonne
-        # d'index : agrégation conditionnelle, comme Pandas et Beam.
+        # Dask's `pivot_table` requires a categorical column and ONLY ONE index
+        # column: conditional aggregation, like Pandas and Beam.
         self.emit(frames.conditional_pivot(*self.names(task), task.params))
 
     @dispatch(UnpivotTask)
@@ -266,7 +266,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(WindowTask)
     def visit(self, task: WindowTask):
-        # `rank` et `dense_rank` sont refusés par FrameworkVisitor (UnsupportedTaskError).
+        # `rank` and `dense_rank` are refused by FrameworkVisitor (UnsupportedTaskError).
         src, out = self.names(task)
         params = task.params
         partition = list(params.partition_by)
@@ -323,9 +323,9 @@ class Visitor(AbstractVisitor):
             )
         )
 
-    # ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────
-    # Le code Pandas, appliqué partition par partition (`map_partitions`) : `str.extract`,
-    # `pd.to_datetime(format=…)` et `pd.cut` n'ont pas d'équivalent différé dans Dask.
+    # ── "Functions" lot (2026-10-27) ──────────────────────────────────────────
+    # The Pandas code, applied partition by partition (`map_partitions`): `str.extract`,
+    # `pd.to_datetime(format=…)` and `pd.cut` have no deferred equivalent in Dask.
 
     @staticmethod
     def per_partition(src: str, out: str, name: str, expression: str) -> str:
@@ -336,8 +336,8 @@ class Visitor(AbstractVisitor):
 
     @dispatch(DeduplicateTask)
     def visit(self, task: DeduplicateTask):
-        # `shuffle(on=clé)` : toutes les lignes d'une clé dans la même partition, puis
-        # le tri et la première ligne par clé, comme Pandas, dans chaque partition.
+        # `shuffle(on=key)`: all the rows of a key in the same partition, then
+        # the sort and the first row per key, like Pandas, within each partition.
         src, out = self.names(task)
         self.emit(
             [

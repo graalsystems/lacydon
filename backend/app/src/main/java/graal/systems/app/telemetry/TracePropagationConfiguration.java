@@ -16,18 +16,18 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * F9.8 (ADR 0053) : la propagation W3C ({@code traceparent}) reste armée quand l'EXPORT est coupé.
+ * F9.8 (ADR 0053): W3C propagation ({@code traceparent}) stays armed when EXPORT is off.
  *
- * <h2>Pourquoi</h2>
- * <p>Spring Boot 4.1 ne pose sa propagation OpenTelemetry ({@code OpenTelemetryPropagationConfigurations})
- * que sous {@code @ConditionalOnEnabledTracingExport} ; sinon il installe un {@code TextMapPropagator}
- * NEUTRE. Or {@link TelemetryEnvironmentPostProcessor} coupe l'export tant qu'aucun collecteur n'est
- * configuré : jusqu'ici, AUCUN client instrumenté n'émettait {@code traceparent} — mesuré le 2026-10-19
- * sur le vrai contexte (propagateur {@code NoopTextMapPropagator}, en-tête absent vers MLflow). L'ADR 0053
- * promettait « identifiants, propagation W3C » sans collecteur : c'est ce bean qui la tient.</p>
+ * <h2>Why</h2>
+ * <p>Spring Boot 4.1 only sets up its OpenTelemetry propagation ({@code OpenTelemetryPropagationConfigurations})
+ * under {@code @ConditionalOnEnabledTracingExport}; otherwise it installs a NO-OP
+ * {@code TextMapPropagator}. Now {@link TelemetryEnvironmentPostProcessor} switches export off as long as no
+ * collector is configured: until now, NO instrumented client emitted {@code traceparent} — measured on
+ * 2026-10-19 on the real context (propagator {@code NoopTextMapPropagator}, header absent toward MLflow).
+ * ADR 0053 promised "identifiers, W3C propagation" without a collector: this bean keeps that promise.</p>
  *
- * <p>Collecteur configuré ({@code management.tracing.export.enabled=true}) : ce bean n'existe pas, la
- * propagation de Boot (W3C et bagages) s'applique telle quelle.</p>
+ * <p>Collector configured ({@code management.tracing.export.enabled=true}): this bean does not exist, Boot's
+ * propagation (W3C and baggage) applies as is.</p>
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnBooleanProperty(name = "management.tracing.export.enabled", havingValue = false)

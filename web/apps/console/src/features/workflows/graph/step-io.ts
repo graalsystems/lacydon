@@ -4,29 +4,29 @@ import { stepTarget } from './step-links';
 import type { EditorStep } from './workflow-graph';
 
 /**
- * Les ENTRÉES et SORTIES d'une étape, portées par sa carte (retour de Vincent du 2026-11-08 : « mettre les
- * inputs et outputs directement sur la carte du job »). Le graphe ne dessine plus que le flux de CONTRÔLE ;
- * le flux de DONNÉES se lit sur les cartes (pastilles), par la mise en évidence d'une connexion (survol d'une
- * pastille, ligne du panneau « Données ») et dans ce panneau.
+ * The INPUTS and OUTPUTS of a step, carried by its card (feedback from Vincent of 2026-11-08: "put the
+ * inputs and outputs directly on the job card"). The graph now draws only the CONTROL flow;
+ * the DATA flow reads on the cards (chips), through the highlighting of a connection (hover of a
+ * chip, row of the "Data" panel) and in that panel.
  *
- * Source des liaisons (ADR 0109) : `options.connection_bindings` du job qu'une étape `job` lance (la liste des
- * jobs du projet, une requête) ; une étape `script` qui porte elle-même des `connection_bindings` (champ inconnu
- * gardé par l'éditeur) les montre aussi. Déduites, jamais écrites dans la définition.
+ * Source of the bindings (ADR 0109): `options.connection_bindings` of the job a `job` step launches (the list of
+ * the project's jobs, one request); a `script` step that itself carries `connection_bindings` (unknown field
+ * kept by the editor) shows them too. Derived, never written into the definition.
  */
 export type IoPill = {
   connectionId: string;
   role: BindingRole;
-  /** Préfixes des variables du run, sans doublon (un job peut lier deux fois la même connexion). */
+  /** Prefixes of the run variables, without duplicates (a job can bind the same connection twice). */
   prefixes: string[];
-  /** Nom de la connexion, s'il est connu de la liste du projet ; sinon on affiche l'identifiant court. */
+  /** Name of the connection, if known from the project list; otherwise the short id is shown. */
   name?: string;
-  /** Type de la connexion (icône, infobulle). */
+  /** Type of the connection (icon, tooltip). */
   type?: string;
 };
 
 export type StepIo = { sources: IoPill[]; destinations: IoPill[] };
 
-/** Une connexion du workflow, pour le panneau « Données » : qui la lit, qui l'écrit (identifiants d'étapes). */
+/** A connection of the workflow, for the "Data" panel: who reads it, who writes it (step ids). */
 export type DataConnection = {
   connectionId: string;
   name?: string;
@@ -38,11 +38,11 @@ export type DataConnection = {
 export type WorkflowIo = {
   byStep: Map<string, StepIo>;
   connections: DataConnection[];
-  /** Préfixe commun aux noms des connexions (« c360- »), retiré des pastilles. */
+  /** Prefix common to the connection names ("c360-"), removed from the chips. */
   commonPrefix: string;
 };
 
-/** Au plus deux pastilles par rangée ; au-delà, « +N ». */
+/** At most two chips per row; beyond that, "+N". */
 export const IO_PILLS_PER_ROW = 2;
 
 type JobLike = { id?: string; options?: unknown };
@@ -50,7 +50,7 @@ type ConnectionLike = { id?: string; name?: string; type?: string };
 
 export const EMPTY_IO: WorkflowIo = { byStep: new Map(), connections: [], commonPrefix: '' };
 
-/** Les liaisons de chaque étape et l'inventaire des connexions du workflow, dans l'ordre des étapes. */
+/** The bindings of each step and the inventory of the workflow's connections, in step order. */
 export function workflowIo(
   steps: readonly EditorStep[],
   jobs: readonly JobLike[] | undefined,
@@ -110,24 +110,24 @@ export function workflowIo(
   };
 }
 
-/** Nombre de rangées (sources, destinations) qu'une carte porte : 0, 1 ou 2. */
+/** Number of rows (sources, destinations) a card carries: 0, 1 or 2. */
 export const ioRowsOf = (io: StepIo | undefined): number =>
   io ? (io.sources.length > 0 ? 1 : 0) + (io.destinations.length > 0 ? 1 : 0) : 0;
 
-/** Les pastilles affichées d'une rangée, et le nombre de celles qui passent dans « +N ». */
+/** The chips shown in a row, and the number of those that go into "+N". */
 export function visiblePills<T>(pills: readonly T[], max = IO_PILLS_PER_ROW): { shown: T[]; more: T[] } {
-  // Au-delà de `max`, les suivantes passent dans « +N » (infobulle : leurs noms).
+  // Beyond `max`, the following ones go into "+N" (tooltip: their names).
   if (pills.length <= max) return { shown: [...pills], more: [] };
   return { shown: pills.slice(0, max), more: pills.slice(max) };
 }
 
-/** Caractères d'un libellé quand deux pastilles partagent une rangée (mesuré : ~10 tiennent dans une carte). */
+/** Characters of a label when two chips share a row (measured: ~10 fit in a card). */
 export const IO_PAIR_LABEL_MAX = 10;
 
 /**
- * Le libellé d'une pastille qui partage sa rangée, coupé AU MILIEU : la fin du nom est ce qui distingue deux
- * connexions voisines (`pennylanemock-lyon`, `pennylanemock-paris` → `penny…lyon`, `penn…paris`) — une coupe en
- * fin les rendait identiques (`pennylane…`). Le dernier segment est gardé entier s'il laisse 3 caractères de tête.
+ * The label of a chip sharing its row, cut IN THE MIDDLE: the end of the name is what distinguishes two
+ * neighboring connections (`pennylanemock-lyon`, `pennylanemock-paris` → `penny…lyon`, `penn…paris`) — a cut at
+ * the end made them identical (`pennylane…`). The last segment is kept whole if it leaves 3 leading characters.
  */
 export function pairLabel(label: string, max = IO_PAIR_LABEL_MAX): string {
   if (label.length <= max) return label;
@@ -137,8 +137,8 @@ export function pairLabel(label: string, max = IO_PAIR_LABEL_MAX): string {
 }
 
 /**
- * Les libellés d'une rangée : intacts s'ils tiennent ENSEMBLE (≈ 2 × `IO_PAIR_LABEL_MAX` caractères), sinon chacun
- * coupé au milieu dans la place que lui laisse son voisin (au moins `IO_PAIR_LABEL_MAX`).
+ * The labels of a row: intact if they fit TOGETHER (≈ 2 × `IO_PAIR_LABEL_MAX` characters), otherwise each
+ * cut in the middle within the room its neighbor leaves it (at least `IO_PAIR_LABEL_MAX`).
  */
 export function rowLabels(labels: readonly string[], max = IO_PAIR_LABEL_MAX): string[] {
   const total = labels.reduce((sum, label) => sum + label.length, 0);
@@ -146,7 +146,7 @@ export function rowLabels(labels: readonly string[], max = IO_PAIR_LABEL_MAX): s
   return labels.map((label) => pairLabel(label, Math.max(max, 2 * max - (total - label.length))));
 }
 
-/** Une étape lit ou écrit-elle cette connexion ? */
+/** Does a step read or write this connection? */
 export const stepUses = (io: StepIo | undefined, connectionId: string): boolean =>
   Boolean(
     io &&
@@ -155,8 +155,8 @@ export const stepUses = (io: StepIo | undefined, connectionId: string): boolean 
   );
 
 /**
- * Le préfixe commun aux noms (à une frontière de « - » ou « _ »), s'il en reste quelque chose de chaque nom :
- * `c360-ui-boondmanager-com`, `c360-base-dlt` → `c360-`. Un seul nom : aucun préfixe (rien à comparer).
+ * The prefix common to the names (at a "-" or "_" boundary), if something remains of each name:
+ * `c360-ui-boondmanager-com`, `c360-base-dlt` → `c360-`. A single name: no prefix (nothing to compare).
  */
 export function commonNamePrefix(names: readonly string[]): string {
   if (names.length < 2) return '';
@@ -172,7 +172,7 @@ export function commonNamePrefix(names: readonly string[]): string {
   return names.every((name) => name.length > result.length) ? result : '';
 }
 
-/** Suffixes de domaine reconnus dans un nom dérivé d'un hôte (`api-webflow-com`). */
+/** Domain suffixes recognized in a name derived from a host (`api-webflow-com`). */
 const TLDS = new Set([
   'com',
   'fr',
@@ -193,16 +193,16 @@ const TLDS = new Set([
 ]);
 
 /**
- * Le nom COURT d'une connexion sur une pastille : sans le préfixe commun du workflow, et un nom tiré d'un
- * hôte réduit à son nom de domaine (`c360-ui-boondmanager-com` → `boondmanager`,
+ * The SHORT name of a connection on a chip: without the common prefix of the workflow, and a name taken from a
+ * host reduced to its domain name (`c360-ui-boondmanager-com` → `boondmanager`,
  * `c360-app-pennylane-com-france` → `pennylane-france`, `c360-login-microsoftonline-com` → `microsoftonline`).
- * Le nom entier reste dans l'infobulle et le panneau « Données ».
+ * The full name stays in the tooltip and the "Data" panel.
  */
 export function shortConnectionName(name: string, commonPrefix = ''): string {
   const rest = commonPrefix && name.startsWith(commonPrefix) ? name.slice(commonPrefix.length) : name;
   const parts = rest.split(/[-_.]/u).filter(Boolean);
-  // Le DERNIER suffixe de domaine qui n'est pas le premier mot : ce qui précède est l'hôte, ce qui suit un
-  // qualificatif (`-france`, le compte).
+  // The LAST domain suffix that is not the first word: what precedes is the host, what follows a
+  // qualifier (`-france`, the account).
   let tld = -1;
   for (let index = parts.length - 1; index > 0; index -= 1)
     if (TLDS.has(parts[index]!.toLowerCase())) {
@@ -213,7 +213,7 @@ export function shortConnectionName(name: string, commonPrefix = ''): string {
   return [parts[tld - 1]!, ...parts.slice(tld + 1)].join('-');
 }
 
-/** Le libellé d'une pastille : le nom court, sinon l'identifiant (court s'il est opaque). */
+/** The label of a chip: the short name, otherwise the id (short if opaque). */
 export const pillLabel = (
   pill: { name?: string; connectionId: string },
   commonPrefix: string,

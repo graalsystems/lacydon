@@ -23,21 +23,21 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Le job {@code bash} qui porte une {@link ScriptTask} (2026-10-19).
+ * The {@code bash} job that carries a {@link ScriptTask} (2026-10-19).
  *
- * <p>Une étape script est exécutée comme un run de job bash ORDINAIRE, par le même chemin que
- * {@code POST /jobs/{id}/runs} ({@code JobManager#createRunForJob}) : pod PSA restricted, NetworkPolicy du
- * run (ADR 0019), image {@code graal.runtime.images.bash} (ADR 0016), quota, usage. Ce job est GÉRÉ par
- * graal :
+ * <p>A script step is executed like an ORDINARY bash job run, through the same path as
+ * {@code POST /jobs/{id}/runs} ({@code JobManager#createRunForJob}): PSA restricted pod, run NetworkPolicy
+ * (ADR 0019), {@code graal.runtime.images.bash} image (ADR 0016), quota, usage. This job is MANAGED by
+ * graal:
  * <ul>
- *   <li>un identifiant DÉTERMINISTE par (locataire, workflow, étape) ;</li>
- *   <li>portée {@code system} : absent des listes de jobs et des derniers runs (requêtes
- *   {@code scope = 'user'}), sans affectation de rôle, sans quota {@code JOBS_MAX} ;</li>
- *   <li>AUCUNE identité ({@code identity_id} vide : pas d'init-container qui rappelle l'API, pas de
- *   Secret de run d'identité), AUCUN secret, aucune bibliothèque, aucune variable : le script n'a que
- *   ce qu'il écrit ;</li>
- *   <li>son script est réécrit à chaque lancement d'après le workflow COURANT ; il est supprimé avec
- *   le workflow.</li>
+ *   <li>a DETERMINISTIC ID per (tenant, workflow, step);</li>
+ *   <li>{@code system} scope: absent from job lists and latest runs ({@code scope = 'user'}
+ *   queries), without role assignment, without the {@code JOBS_MAX} quota;</li>
+ *   <li>NO identity ({@code identity_id} empty: no init container calling the API back, no identity
+ *   run Secret), NO secret, no library, no variable: the script only has
+ *   what it writes;</li>
+ *   <li>its script is rewritten at each launch from the CURRENT workflow; it is deleted with
+ *   the workflow.</li>
  * </ul>
  */
 @Slf4j
@@ -50,9 +50,9 @@ final class WorkflowScriptJobs {
     private final JobRepositoryAdapter jobs;
 
     /**
-     * Le type d'instance d'une étape script : le PLUS PETIT du locataire (CPU puis mémoire). Le job géré n'en
-     * avait pas, et le gabarit job.yaml.ftl échouait sur `job.options.instanceType` (relevé sur dev le
-     * 2026-10-19 : toute étape script finissait « non lancée »). Absent (tests) : aucun type posé.
+     * The instance type of a script step: the SMALLEST of the tenant (CPU then memory). The managed job had
+     * none, and the job.yaml.ftl template failed on `job.options.instanceType` (noted on dev on
+     * 2026-10-19: every script step ended "not launched"). Absent (tests): no type set.
      */
     private volatile java.util.function.Function<Tenant, Mono<String>> smallestInstanceType = t -> Mono.empty();
 
@@ -70,13 +70,13 @@ final class WorkflowScriptJobs {
         this.jobs = jobs;
     }
 
-    /** L'identifiant du job d'une étape script : stable, propre au locataire, au workflow et à l'étape. */
+    /** The job ID of a script step: stable, specific to the tenant, the workflow and the step. */
     static String jobId(String tenantId, String workflowId, String taskName) {
         String key = "graal-workflow-script\u0000" + tenantId + "\u0000" + workflowId + "\u0000" + taskName;
         return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    /** Le job tel qu'il doit être pour ce script. */
+    /** The job as it must be for this script. */
     static Job desired(Tenant tenant, Workflow workflow, ScriptTask task, Instant now) {
         Job job = new Job();
         job.setId(jobId(tenant.getId(), workflow.getId(), task.getName()));
@@ -102,7 +102,7 @@ final class WorkflowScriptJobs {
         return job;
     }
 
-    /** Crée ou réécrit le job de l'étape ; rend son identifiant. */
+    /** Creates or rewrites the step's job; returns its ID. */
     Mono<String> upsert(Tenant tenant, Workflow workflow, ScriptTask task, Instant now) {
         if (this.jobs == null) {
             return Mono.error(new IllegalStateException("no job store: script steps cannot run"));
@@ -117,7 +117,7 @@ final class WorkflowScriptJobs {
         return this.jobs.findJobByJobId(tenant, wanted.getId())
                 .flatMap(existing -> rewrite(tenant, existing, wanted))
                 .switchIfEmpty(Mono.defer(() -> this.jobs.createJob(tenant, project(workflow), wanted)
-                        // Deux runs du même workflow ont pu créer le job en même temps : on réécrit celui qui gagne.
+                        // Two runs of the same workflow may have created the job at the same time: we rewrite the one that wins.
                         .onErrorResume(e -> this.jobs.findJobByJobId(tenant, wanted.getId())
                                 .flatMap(existing -> rewrite(tenant, existing, wanted))
                                 .switchIfEmpty(Mono.error(e)))))
@@ -125,8 +125,8 @@ final class WorkflowScriptJobs {
     }
 
     private Mono<Job> rewrite(Tenant tenant, Job existing, Job wanted) {
-        // Jamais un job d'utilisateur, jamais un autre projet : l'identifiant est dérivé, une collision
-        // n'arrive pas — mais on ne lance pas en système ce qu'on n'a pas soi-même écrit.
+        // Never a user job, never another project: the ID is derived, a collision
+        // does not happen — but we do not launch as system what we did not write ourselves.
         if (!SCOPE.equals(existing.getScope()) || existing.getProjectId() == null
                 || !existing.getProjectId().equals(wanted.getProjectId())) {
             return Mono.error(new IllegalStateException("job " + existing.getId() + " is not the managed job of this script step"));
@@ -143,7 +143,7 @@ final class WorkflowScriptJobs {
         return this.jobs.updateJob(tenant, existing);
     }
 
-    /** Supprime les jobs gérés des étapes script d'un workflow (suppression du workflow), au mieux. */
+    /** Deletes the managed jobs of a workflow's script steps (workflow deletion), best effort. */
     Mono<Void> forget(Tenant tenant, Workflow workflow) {
         if (this.jobs == null || workflow.getTasks() == null) {
             return Mono.empty();
@@ -155,7 +155,7 @@ final class WorkflowScriptJobs {
                         .filter(job -> SCOPE.equals(job.getScope()))
                         .flatMap(job -> this.jobs.deleteRunForJob(tenant, job).then(this.jobs.deleteJob(tenant, job)))
                         .onErrorResume(e -> {
-                            log.warn("workflow {} : job géré de l'étape « {} » non supprimé ({})", workflow.getId(), name, e.toString());
+                            log.warn("workflow {}: managed job of step '{}' not deleted ({})", workflow.getId(), name, e.toString());
                             return Mono.empty();
                         }))
                 .then();

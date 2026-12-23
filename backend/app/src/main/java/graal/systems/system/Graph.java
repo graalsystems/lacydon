@@ -67,22 +67,22 @@ public class Graph implements Serializable, Persistable<String> {
     private Metadata metadata;
 
     /**
-     * Modes d'execution possibles de ce graphe — S3, arbitrage 3 du contrat.
+     * Possible execution modes of this graph — S3, decision 3 of the contract.
      *
-     * <p>Le legacy stockait cette information dans {@code metadata.compatible_framework} : une
-     * map {@code framework -> booleen} que l'editeur posait a partir de la reponse du service
-     * low-code ({@code FrameworkVisitor.frameworks_list}). Rien ne la declarait, donc la console
-     * React a du figer {@code ['pyspark', 'pandas']} faute de mieux.</p>
+     * <p>The legacy stored this information in {@code metadata.compatible_framework}: a
+     * {@code framework -> boolean} map that the editor set from the response of the low-code
+     * service ({@code FrameworkVisitor.frameworks_list}). Nothing declared it, so the React console
+     * had to hardcode {@code ['pyspark', 'pandas']} for lack of anything better.</p>
      *
-     * <p>Ce champ est la <strong>projection typee</strong> de cette meme donnee. Le stockage ne
-     * change pas : la source de verite reste {@code metadata}, qui est persistee en JSON. Le
-     * getter la derive quand le champ n'a pas ete pose explicitement, et le setter l'y reecrit,
-     * si bien qu'un aller-retour par l'API conserve la valeur.</p>
+     * <p>This field is the <strong>typed projection</strong> of that same data. Storage does not
+     * change: the source of truth remains {@code metadata}, which is persisted as JSON. The
+     * getter derives it when the field has not been set explicitly, and the setter writes it back there,
+     * so that a round trip through the API keeps the value.</p>
      */
     @Transient
     private List<String> compatibleFramework;
 
-    /** Cle historique dans {@code metadata}. */
+    /** Historical key in {@code metadata}. */
     private static final String COMPATIBLE_FRAMEWORK = "compatible_framework";
 
     public List<String> getCompatibleFramework() {
@@ -103,14 +103,14 @@ public class Graph implements Serializable, Persistable<String> {
     }
 
     /**
-     * Deux formes ont circule et les deux doivent se lire :
+     * Two shapes have circulated and both must be readable:
      * <ul>
-     *   <li>la map du legacy, {@code {"pyspark": true, "flink": false}} — on ne garde que les
-     *       vrais, c'est ce que faisait {@code job-new.component.ts} ;</li>
-     *   <li>la liste du service low-code, {@code ["pyspark", "pandas"]}.</li>
+     *   <li>the legacy map, {@code {"pyspark": true, "flink": false}} — only the true ones
+     *       are kept, which is what {@code job-new.component.ts} did;</li>
+     *   <li>the low-code service list, {@code ["pyspark", "pandas"]}.</li>
      * </ul>
-     * {@code null} si la cle est absente : le champ disparait alors de la reponse, il ne devient
-     * pas un tableau vide qui ferait croire « aucun mode possible ».
+     * {@code null} if the key is absent: the field then disappears from the response, it does not become
+     * an empty array that would suggest "no possible mode".
      */
     static List<String> fromMetadata(Metadata metadata) {
         if (metadata == null) {

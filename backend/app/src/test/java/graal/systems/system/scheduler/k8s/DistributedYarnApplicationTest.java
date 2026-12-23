@@ -22,8 +22,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pont YARN, mode réparti (ADR 0054, phase 2) : un run porte une application répartie seulement s'il est un run
- * du job d'un pont et que son paramètre (posé par graal-api) la décrit en mode {@code distributed}.
+ * YARN bridge, distributed mode (ADR 0054, phase 2): a run carries a distributed application only if it is a run
+ * of a bridge job and its parameter (set by graal-api) describes it in {@code distributed} mode.
  */
 class DistributedYarnApplicationTest {
 
@@ -42,7 +42,7 @@ class DistributedYarnApplicationTest {
     }
 
     @Test
-    @DisplayName("application répartie : identifiant rendu ; mode local, job ordinaire ou paramètre forgé : rien")
+    @DisplayName("distributed application: id returned; local mode, ordinary job or forged parameter: nothing")
     void onlyDistributedApplicationsOfABridgeJob() {
         assertThat(KubernetesJobSchedulerAdapter.distributedYarnApplication(bridgeJob(),
                 run("{\"application_id\":\"application_1_0001\",\"mode\":\"distributed\"}"))).contains("application_1_0001");
@@ -55,7 +55,7 @@ class DistributedYarnApplicationTest {
         assertThat(KubernetesJobSchedulerAdapter.distributedYarnApplication(bridgeJob(),
                 run("{\"application_id\":\"../../etc\",\"mode\":\"distributed\"}"))).isEmpty();
         JobRun garbage = new JobRun();
-        garbage.setParameters(List.of("pas du base64 !"));
+        garbage.setParameters(List.of("not base64!"));
         assertThat(KubernetesJobSchedulerAdapter.distributedYarnApplication(bridgeJob(), garbage)).isEmpty();
     }
 }

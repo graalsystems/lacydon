@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Les portes d'émission de `etl.dag.codegen` (C2 b, revue du 2026-09-27).
+"""The emission doors of `etl.dag.codegen` (C2 b, 2026-09-27 review).
 
-Propriété centrale : ce qu'émet `py_str` (resp. `java_str`) se relit, par Python (resp.
-par l'analyseur lexical Java de `codegen_checks`), comme UN littéral dont la valeur
-est exactement la chaîne d'origine — quelle que soit la chaîne. Vérifiée sur des cas
-choisis puis sur 3 000 chaînes aléatoires à graine fixe.
+Central property: what `py_str` (resp. `java_str`) emits reads back, by Python (resp.
+by the Java lexical analyzer of `codegen_checks`), as ONE literal whose value
+is exactly the original string, whatever the string. Checked on chosen
+cases then on 3,000 random strings with a fixed seed.
 """
 
 import ast
@@ -41,14 +41,14 @@ TRICKY = [
     "a\nb\r\nc\td",
     "\x00\x01\x1b\x7f",
     "{__import__('os').system('id')}",
-    "x # commentaire",
+    "x # comment",
     'x"); Runtime.getRuntime().exec("id"); ("',
     "x\\u0022); Runtime.getRuntime().exec(\\u0022id\\u0022); (\\u0022",
     "\\\\u0022",
     "x */ y /* z",
     "  ﻿",
     "emoji 😀 et 𝔘𝔫𝔦𝔠𝔬𝔡𝔢",
-    "\ud800 seul",
+    "\ud800 alone",
 ]
 
 
@@ -84,7 +84,7 @@ def test_py_str_takes_the_value_of_a_str_enum():
     class Mode(str, Enum):
         OVERWRITE = "overwrite"
 
-    # f"{Mode.OVERWRITE}" rend « Mode.OVERWRITE » en Python 3.12+ : on veut la valeur.
+    # f"{Mode.OVERWRITE}" gives "Mode.OVERWRITE" in Python 3.12+: we want the value.
     assert py_str(Mode.OVERWRITE) == "'overwrite'"
 
 
@@ -98,10 +98,10 @@ def test_py_str_refuses_non_strings(value):
     "value, expected",
     [
         ("10", "10"),
-        ("007", "7"),  # « 007 » tel quel est une SyntaxError en Python 3
+        ("007", "7"),  # "007" as is is a SyntaxError in Python 3
         ("-3", "'-3'"),
         ("3.5", "'3.5'"),
-        ("١٢", "'١٢'"),  # isdecimal() l'acceptait : code invalide
+        ("١٢", "'١٢'"),  # isdecimal() accepted it: invalid code
         ("10 or 1", "'10 or 1'"),
     ],
 )
@@ -149,7 +149,7 @@ def test_java_str_fuzz():
 
 
 def test_java_str_neutralises_unicode_escapes():
-    # javac traduit `"` en « " » AVANT l'analyse : l'antislash doit être doublé.
+    # javac translates `"` into """ BEFORE parsing: the backslash must be doubled.
     assert java_str("\\u0022") == '"\\\\u0022"'
 
 
@@ -167,7 +167,7 @@ def test_java_value(value, expected):
     assert java_value(value) == expected
 
 
-# ── Identifiants ──────────────────────────────────────────────────────────────
+# ── Identifiers ──────────────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -181,7 +181,7 @@ def test_task_ids_accepted(task_id):
     "task_id", ["", "-a", "_a", "a b", "a.b", "a'b", "é", "a\n", "x" * 129, None, 1]
 )
 def test_task_ids_rejected(task_id):
-    with pytest.raises(UnsafeValueError, match="identifiant de tâche refusé"):
+    with pytest.raises(UnsafeValueError, match="task id refused"):
         check_task_id(task_id)
 
 
@@ -197,7 +197,7 @@ def test_sql_identifier_accepted(name):
 
 @pytest.mark.parametrize("name", ["", "1t", "t;drop", "a.b", "t t", "é", "x" * 64])
 def test_sql_identifier_rejected(name):
-    with pytest.raises(UnsafeValueError, match="refusé"):
+    with pytest.raises(UnsafeValueError, match="refused"):
         check_sql_identifier(name, "table SQL")
 
 
@@ -210,7 +210,7 @@ def test_port():
 
 def test_sql_quote_doubles_backticks():
     assert sql_quote("a`b") == "`a``b`"
-    assert sql_quote("prix d'achat") == "`prix d'achat`"
+    assert sql_quote("price d'achat") == "`price d'achat`"
 
 
 @pytest.mark.parametrize("value", ["a\nb", "a\rb", "a#b", "a\x00", "a\x7f"])

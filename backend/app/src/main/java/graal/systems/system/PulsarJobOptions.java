@@ -17,17 +17,17 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * Un programme Pulsar (registre §0, type {@code pulsar}) : graal démarre un Pulsar STANDALONE dans le
- * pod du run (broker, BookKeeper et métadonnées dans un processus, données sous {@code /tmp}), crée
- * les {@code topics} demandés, lance le jar de l'utilisateur avec {@code PULSAR_SERVICE_URL} et
- * {@code PULSAR_ADMIN_URL}, puis arrête le broker. Rien ne survit au run.
+ * A Pulsar program (registry §0, {@code pulsar} type): graal starts a STANDALONE Pulsar in the
+ * run's pod (broker, BookKeeper and metadata in one process, data under {@code /tmp}), creates
+ * the requested {@code topics}, runs the user's jar with {@code PULSAR_SERVICE_URL} and
+ * {@code PULSAR_ADMIN_URL}, then stops the broker. Nothing survives the run.
  *
- * <p>À ne pas confondre avec {@link PulsarOptions}, le flux GÉRÉ (StatefulSet durable).</p>
+ * <p>Not to be confused with {@link PulsarOptions}, the MANAGED stream (durable StatefulSet).</p>
  */
 @Getter
 @Setter
 public class PulsarJobOptions extends JvmOptions {
-    /** Sujets créés avant le programme (nom court {@code public/default/<nom>} ou URL {@code persistent://…}). */
+    /** Topics created before the program (short name {@code public/default/<name>} or {@code persistent://…} URL). */
     private List<String> topics;
 
     private static final Pattern SHORT = Pattern.compile("[A-Za-z0-9_.=-]{1,200}");
@@ -35,8 +35,8 @@ public class PulsarJobOptions extends JvmOptions {
             "(persistent|non-persistent)://[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.=-]{1,200}");
 
     /**
-     * Les sujets en URL complète : un nom court devient {@code persistent://public/default/<nom>}. Un nom
-     * hors de ces deux formes lève {@link IllegalArgumentException} (400 à la création du job).
+     * The topics as full URLs: a short name becomes {@code persistent://public/default/<name>}. A name
+     * outside these two shapes raises {@link IllegalArgumentException} (400 at job creation).
      */
     public static List<String> normalizedTopics(List<String> topics) {
         List<String> normalized = new ArrayList<>();
@@ -53,7 +53,7 @@ public class PulsarJobOptions extends JvmOptions {
             } else if (SHORT.matcher(t).matches()) {
                 normalized.add("persistent://public/default/" + t);
             } else {
-                throw new IllegalArgumentException("topics : « " + t + " » n'est ni un nom court ni une URL persistent://tenant/namespace/sujet");
+                throw new IllegalArgumentException("topics: '" + t + "' is neither a short name nor a persistent://tenant/namespace/topic URL");
             }
         }
         return normalized;

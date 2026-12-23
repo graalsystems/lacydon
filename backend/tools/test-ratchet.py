@@ -1,37 +1,37 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Cliquet des tests rouges du backend, nom par nom.
+"""Ratchet of the backend's red tests, name by name.
 
-    python3 backend/tools/test-ratchet.py                # depuis la racine du depot
-    python3 tools/test-ratchet.py                        # depuis backend/
-    python3 tools/test-ratchet.py --elaguer              # retire de la liste les rouges corriges
-    python3 tools/test-ratchet.py --key simple           # apres la fusion des poms (C8)
+    python3 backend/tools/test-ratchet.py                # from the repository root
+    python3 tools/test-ratchet.py                        # from backend/
+    python3 tools/test-ratchet.py --prune                # removes the fixed reds from the list
+    python3 tools/test-ratchet.py --key simple           # after the merge of the poms (C8)
 
-┌─ POURQUOI CE FICHIER EXISTE ────────────────────────────────────────────────┐
-│ `testFailureIgnore=true` (backend/pom.xml) fait rendre `verify` en exit 0   │
-│ avec 103 rouges herites. Le retirer aujourd'hui peindrait CHAQUE build en   │
-│ rouge, donc plus rien ne se lirait. Le garder sans rien d'autre laisse      │
-│ passer n'importe quel NOUVEAU rouge. Ce script est l'entre-deux : la liste  │
-│ des rouges connus (`known-red-tests.txt`) est le plafond, et un rouge qui   │
-│ n'y est pas fait echouer le build.                                         │
+┌─ WHY THIS FILE EXISTS ──────────────────────────────────────────────────────┐
+│ `testFailureIgnore=true` (backend/pom.xml) makes `verify` return exit 0     │
+│ with 103 inherited reds. Removing it today would paint EVERY build red, so  │
+│ nothing could be read anymore. Keeping it with nothing else lets any NEW    │
+│ red through. This script is the in-between: the list of known reds          │
+│ (`known-red-tests.txt`) is the ceiling, and a red that is not in it makes   │
+│ the build fail.                                                             │
 │                                                                            │
-│ La liste NE FAIT QUE BAISSER. On n'y ajoute jamais une ligne pour faire     │
-│ passer un build : on corrige le test, ou on le supprime en le declarant.   │
+│ The list ONLY SHRINKS. Never add a line to get a build through: fix the     │
+│ test, or delete it and declare it.                                          │
 └─────────────────────────────────────────────────────────────────────────────┘
 
-Identite d'un test (`--key`) :
-  module (defaut) : (module Maven, classe SIMPLE, methode). Le paquet peut changer
-                    (renommage fr.layer4 -> graal.systems, C5) sans toucher la liste.
-  simple          : (classe SIMPLE, methode). Le module peut changer aussi (fusion C8).
-Les deux comptent en multi-ensemble : deux `ClientTests#clients` rouges demandent deux lignes.
+Identity of a test (`--key`):
+  module (default): (Maven module, SIMPLE class, method). The package may change
+                    (rename fr.layer4 -> graal.systems, C5) without touching the list.
+  simple          : (SIMPLE class, method). The module may change too (merge C8).
+Both count as a multiset: two red `ClientTests#clients` require two lines.
 
-Lu : `**/target/surefire-reports/TEST-*.xml` sous la racine du backend. failsafe ecrit ses
-rapports dans ce MEME dossier (pom racine, `reportsDirectory`) : les classes
-`*IntegrationTest(s)` sont donc ecartees par defaut — elles auront leur propre plafond
-(C9-5). `--inclure-it` les compte quand meme.
+Read: `**/target/surefire-reports/TEST-*.xml` under the backend root. failsafe writes its
+reports into this SAME folder (root pom, `reportsDirectory`): the
+`*IntegrationTest(s)` classes are therefore excluded by default — they will have their own ceiling
+(C9-5). `--with-it` counts them anyway.
 
-Sortie : 0 si ROUGES <= plafond et aucun rouge inconnu ; 1 si le cliquet mord ;
-2 si rien n'a ete lu (aucun rapport = aucune suite lancee, ce n'est PAS « vert »).
+Exit: 0 if REDS <= ceiling and no unknown red; 1 if the ratchet bites;
+2 if nothing was read (no report = no suite launched, this is NOT "green").
 """
 import argparse
 import collections
@@ -41,151 +41,151 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-ICI = os.path.dirname(os.path.abspath(__file__))
-RACINE_DEFAUT = os.path.dirname(ICI)
-LISTE_DEFAUT = os.path.join(ICI, "known-red-tests.txt")
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_ROOT = os.path.dirname(HERE)
+DEFAULT_LIST = os.path.join(HERE, "known-red-tests.txt")
 IT_FAILSAFE = re.compile(r"IntegrationTests?$")
 
 
-def cle(mode, module, classe, methode):
-    simple = classe.split(".")[-1]
-    return (simple, methode) if mode == "simple" else (module, simple, methode)
+def test_key(mode, module, class_name, method):
+    simple = class_name.split(".")[-1]
+    return (simple, method) if mode == "simple" else (module, simple, method)
 
 
-def nom(k):
+def item_name(k):
     return "#".join(k[-2:]) if len(k) == 2 else f"{k[0]} {k[1]}#{k[2]}"
 
 
-def lire_rapports(racine, inclure_it):
-    """[(statut, module, classe, methode)] depuis les rapports surefire/failsafe."""
-    lignes, ecartes, illisibles = [], 0, []
-    motif = os.path.join(racine, "**", "target", "surefire-reports", "TEST-*.xml")
-    for p in sorted(glob.glob(motif, recursive=True)):
-        module = os.path.relpath(p, racine).split(os.sep + "target" + os.sep)[0]
+def read_reports(root, with_it):
+    """[(status, module, class, method)] from the surefire/failsafe reports."""
+    lines, excluded, unreadable = [], 0, []
+    reason = os.path.join(root, "**", "target", "surefire-reports", "TEST-*.xml")
+    for p in sorted(glob.glob(reason, recursive=True)):
+        module = os.path.relpath(p, root).split(os.sep + "target" + os.sep)[0]
         try:
-            racine_xml = ET.parse(p).getroot()
+            xml_root = ET.parse(p).getroot()
         except ET.ParseError:
-            illisibles.append(p)
+            unreadable.append(p)
             continue
-        for tc in racine_xml.iter("testcase"):
-            classe = tc.get("classname") or ""
-            if not inclure_it and IT_FAILSAFE.search(classe):
-                ecartes += 1
+        for tc in xml_root.iter("testcase"):
+            class_name = tc.get("classname") or ""
+            if not with_it and IT_FAILSAFE.search(class_name):
+                excluded += 1
                 continue
             if tc.find("failure") is not None:
-                statut = "FAIL"
+                status = "FAIL"
             elif tc.find("error") is not None:
-                statut = "ERROR"
+                status = "ERROR"
             elif tc.find("skipped") is not None:
-                statut = "SKIP"
+                status = "SKIP"
             else:
-                statut = "OK"
-            lignes.append((statut, module, classe, tc.get("name") or ""))
-    return lignes, ecartes, illisibles
+                status = "OK"
+            lines.append((status, module, class_name, tc.get("name") or ""))
+    return lines, excluded, unreadable
 
 
-def lire_liste(chemin):
-    """Lignes « module<TAB>classe<TAB>methode » ; « # » = commentaire."""
-    entetes, entrees = [], []
-    with open(chemin, encoding="utf-8") as f:
-        for n, brute in enumerate(f, 1):
-            ligne = brute.rstrip("\n")
-            if not ligne.strip() or ligne.lstrip().startswith("#"):
-                if not entrees:
-                    entetes.append(ligne)
+def read_list(file_or_url_path):
+    """Lines "module<TAB>class<TAB>method"; "#" = comment."""
+    headers, entries = [], []
+    with open(file_or_url_path, encoding="utf-8") as f:
+        for n, raw in enumerate(f, 1):
+            line = raw.rstrip("\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                if not entries:
+                    headers.append(line)
                 continue
-            champs = ligne.split("\t")
-            if len(champs) != 3 or not all(champs):
-                sys.exit(f"{chemin}:{n}: attendu « module<TAB>classe<TAB>methode », lu {ligne!r}")
-            entrees.append(tuple(champs))
-    return entetes, entrees
+            fields = line.split("\t")
+            if len(fields) != 3 or not all(fields):
+                sys.exit(f"{file_or_url_path}:{n}: expected 'module<TAB>class<TAB>method', read {line!r}")
+            entries.append(tuple(fields))
+    return headers, entries
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--racine", default=RACINE_DEFAUT, help="racine du backend (defaut : ..)")
-    ap.add_argument("--liste", default=LISTE_DEFAUT, help="liste des rouges connus")
+    ap.add_argument("--root", default=DEFAULT_ROOT, help="backend root (default: ..)")
+    ap.add_argument("--entries", default=DEFAULT_LIST, help="list of known red tests")
     ap.add_argument("--key", choices=("module", "simple"), default="module")
-    ap.add_argument("--inclure-it", action="store_true",
-                    help="compter aussi les *IntegrationTest(s) de failsafe")
-    ap.add_argument("--elaguer", action="store_true",
-                    help="reecrire la liste SANS les rouges devenus verts ou absents (jamais d'ajout)")
+    ap.add_argument("--with-it", action="store_true",
+                    help="also count the failsafe *IntegrationTest(s)")
+    ap.add_argument("--prune", action="store_true",
+                    help="rewrite the list WITHOUT the red tests that turned green or are absent (never any addition)")
     a = ap.parse_args()
 
-    tests, ecartes, illisibles = lire_rapports(a.racine, a.inclure_it)
-    entetes, entrees = lire_liste(a.liste)
-    plafond = len(entrees)
+    tests, excluded, unreadable = read_reports(a.root, a.with_it)
+    headers, entries = read_list(a.entries)
+    cap = len(entries)
 
-    for p in illisibles:
-        print(f"AVERTISSEMENT: rapport illisible, ignore : {os.path.relpath(p, a.racine)}")
+    for p in unreadable:
+        print(f"WARNING: unreadable report, skipped: {os.path.relpath(p, a.root)}")
     if not tests:
-        print(f"ERREUR: aucun rapport surefire sous {a.racine}/**/target/surefire-reports.", file=sys.stderr)
-        print("       Aucune suite n'a tourne : ce n'est PAS « zero rouge ».", file=sys.stderr)
+        print(f"ERROR: no surefire report under {a.root}/**/target/surefire-reports.", file=sys.stderr)
+        print("       No suite ran: this is NOT 'zero red'.", file=sys.stderr)
         return 2
 
-    rouge = lambda s: s in ("FAIL", "ERROR")
-    connus = collections.Counter(cle(a.key, *e) for e in entrees)
-    rouges = collections.Counter(cle(a.key, m, c, t) for s, m, c, t in tests if rouge(s))
-    vus = collections.defaultdict(list)
+    red = lambda s: s in ("FAIL", "ERROR")
+    known = collections.Counter(test_key(a.key, *e) for e in entries)
+    failures = collections.Counter(test_key(a.key, m, c, t) for s, m, c, t in tests if red(s))
+    seen_keys = collections.defaultdict(list)
     for s, m, c, t in tests:
-        vus[cle(a.key, m, c, t)].append(s)
+        seen_keys[test_key(a.key, m, c, t)].append(s)
 
-    nouveaux = []
-    for k, n in sorted(rouges.items()):
-        if n > connus.get(k, 0):
-            nouveaux.append((k, n - connus.get(k, 0)))
-    corriges = sorted(k for k in connus if k in vus and rouges.get(k, 0) < connus[k])
-    absents = sorted(k for k in connus if k not in vus)
+    new_items = []
+    for k, n in sorted(failures.items()):
+        if n > known.get(k, 0):
+            new_items.append((k, n - known.get(k, 0)))
+    fixed = sorted(k for k in known if k in seen_keys and failures.get(k, 0) < known[k])
+    absent = sorted(k for k in known if k not in seen_keys)
 
-    total_rouges = sum(rouges.values())
-    compte = collections.Counter("ROUGE" if rouge(s) else s for s, *_ in tests)
-    print(f"tests={len(tests)} verts={compte['OK']} ignores={compte['SKIP']} rouges={total_rouges}"
-          f" (cle={a.key}, *IntegrationTest(s) ecartes={ecartes})")
+    total_failures = sum(failures.values())
+    item_count = collections.Counter("RED" if red(s) else s for s, *_ in tests)
+    print(f"tests={len(tests)} green={item_count['OK']} skipped={item_count['SKIP']} red={total_failures}"
+          f" (key={a.key}, *IntegrationTest(s) excluded={excluded})")
 
-    if a.elaguer:
-        garder, retires = [], []
-        restants = collections.Counter(rouges)
-        for e in entrees:
-            k = cle(a.key, *e)
-            if restants[k] > 0:
-                restants[k] -= 1
-                garder.append(e)
+    if a.prune:
+        keep, removed = [], []
+        remaining_items = collections.Counter(failures)
+        for e in entries:
+            k = test_key(a.key, *e)
+            if remaining_items[k] > 0:
+                remaining_items[k] -= 1
+                keep.append(e)
             else:
-                retires.append(e)
-        with open(a.liste, "w", encoding="utf-8") as f:
-            f.write("\n".join(entetes).rstrip("\n") + "\n")
-            f.writelines("\t".join(e) + "\n" for e in garder)
-        for e in retires:
-            print(f"   retire : {e[0]} {e[1]}#{e[2]}")
-        print(f"liste elaguee : {plafond} -> {len(garder)} lignes ({len(retires)} retirees)")
-        entrees, plafond = garder, len(garder)
-        connus = collections.Counter(cle(a.key, *e) for e in entrees)
-        corriges, absents = [], []
+                removed.append(e)
+        with open(a.entries, "w", encoding="utf-8") as f:
+            f.write("\n".join(headers).rstrip("\n") + "\n")
+            f.writelines("\t".join(e) + "\n" for e in keep)
+        for e in removed:
+            print(f"   removed: {e[0]} {e[1]}#{e[2]}")
+        print(f"list pruned: {cap} -> {len(keep)} lines ({len(removed)} removed)")
+        entries, cap = keep, len(keep)
+        known = collections.Counter(test_key(a.key, *e) for e in entries)
+        fixed, absent = [], []
 
-    echec = False
-    if nouveaux:
-        echec = True
-        print(f"\nNOUVEAUX ROUGES ({sum(n for _, n in nouveaux)}) — absents de {os.path.relpath(a.liste)} :")
-        for k, n in nouveaux:
-            statuts = ",".join(sorted(set(s for s in vus[k] if rouge(s))))
-            print(f"   {nom(k)}  [{statuts}]" + (f"  x{n}" if n > 1 else ""))
-        print("   -> corriger le test. On n'ajoute PAS de ligne a la liste pour faire passer un build.")
-    if total_rouges > plafond:
-        echec = True
-        print(f"\nROUGES={total_rouges} > plafond={plafond}")
-    if corriges or absents:
-        print(f"\nRouges connus qui ne le sont plus ({len(corriges)} verts, {len(absents)} absents) :")
-        for k in corriges:
-            print(f"   vert   : {nom(k)}")
-        for k in absents:
-            print(f"   absent : {nom(k)}")
-        print("   -> les retirer de la liste : python3 tools/test-ratchet.py --elaguer (depuis backend/),")
-        print("      apres un verify COMPLET. Le plafond ne remonte jamais.")
+    failure = False
+    if new_items:
+        failure = True
+        print(f"\nNEW REDS ({sum(n for _, n in new_items)}) — absent from {os.path.relpath(a.entries)}:")
+        for k, n in new_items:
+            statuses = ",".join(sorted(set(s for s in seen_keys[k] if red(s))))
+            print(f"   {item_name(k)}  [{statuses}]" + (f"  x{n}" if n > 1 else ""))
+        print("   -> fix the test. Do NOT add a line to the list to make a build pass.")
+    if total_failures > cap:
+        failure = True
+        print(f"\nREDS={total_failures} > cap={cap}")
+    if fixed or absent:
+        print(f"\nKnown red tests that no longer are ({len(fixed)} green, {len(absent)} absent):")
+        for k in fixed:
+            print(f"   green  : {item_name(k)}")
+        for k in absent:
+            print(f"   absent : {item_name(k)}")
+        print("   -> remove them from the list: python3 tools/test-ratchet.py --prune (from backend/),")
+        print("      after a FULL verify. The ceiling never goes back up.")
 
-    if echec:
-        print("\nCLIQUET : ECHEC")
+    if failure:
+        print("\nRATCHET: FAILED")
         return 1
-    print(f"\nROUGES={total_rouges} ≤ plafond={plafond}")
+    print(f"\nREDS={total_failures} ≤ cap={cap}")
     return 0
 
 

@@ -6,19 +6,19 @@ import { id } from './shared.ts';
 import type { ToolContext, ToolDefinition } from './types.ts';
 
 /**
- * La gouvernance des agents, côté MCP (ADR 0080 §6). Elle est APPLIQUÉE par graal-api
- * (`AgentPolicyWebFilter`) : ce serveur ne décide rien, il rend lisible ce que l'API a décidé.
+ * Agent governance, MCP side (ADR 0080 §6). It is ENFORCED by graal-api
+ * (`AgentPolicyWebFilter`): this server decides nothing, it makes readable what the API decided.
  *
- * - Une requête soumise à validation reçoit **202** `approval_required` et n'est PAS exécutée. Le
- *   client lève `ApprovalRequiredError` ; l'outil rend un résultat structuré `pending_approval`
- *   (pas une erreur), et ne notifie pas (rien n'a eu lieu).
- * - Toute écriture accepte `approval_id` : l'outil rejoue alors la MÊME requête (mêmes arguments,
- *   donc même corps) avec `X-Graal-Approval: <id>`, posé sur sa requête d'écriture seulement
- *   (`GraalApiClient.withApproval`). graal-api la laisse passer une fois si l'empreinte est celle
- *   qui a été validée ; sinon 409 `APPROVAL_MISMATCH`, que `toToolErrorPayload` nomme.
+ * - A request subject to approval gets **202** `approval_required` and is NOT executed. The
+ *   client throws `ApprovalRequiredError`; the tool returns a structured `pending_approval` result
+ *   (not an error), and does not notify (nothing happened).
+ * - Every write accepts `approval_id`: the tool then replays the SAME request (same arguments,
+ *   hence same body) with `X-Graal-Approval: <id>`, set on its write request only
+ *   (`GraalApiClient.withApproval`). graal-api lets it through once if the fingerprint is the one
+ *   that was approved; otherwise 409 `APPROVAL_MISMATCH`, which `toToolErrorPayload` names.
  *
- * Les refus de politique (403 `AGENT_*`, 429 `AGENT_RATE_LIMITED`, 409 `APPROVAL_*`) sont des
- * `kind` nommés (`src/api/errors.ts`).
+ * Policy refusals (403 `AGENT_*`, 429 `AGENT_RATE_LIMITED`, 409 `APPROVAL_*`) are explicit
+ * `kind`s (`src/api/errors.ts`).
  */
 
 export const approvalIdShape = {
@@ -28,7 +28,7 @@ export const approvalIdShape = {
   ).optional(),
 };
 
-/** Ajoute `approval_id` à une écriture et rend `pending_approval` sur un 202 de la gouvernance. */
+/** Adds `approval_id` to a write and returns `pending_approval` on a governance 202. */
 export function governed(tool: ToolDefinition): ToolDefinition {
   const replayable = !tool.readOnly;
   return {
@@ -55,13 +55,13 @@ export function governed(tool: ToolDefinition): ToolDefinition {
 export type ToolOutcome = { payload: unknown; isError: boolean };
 
 /**
- * Exécute un outil comme le fait une session MCP : mêmes handlers, mêmes erreurs nommées, même
- * filet `redactSecrets`, succès comme erreur. Le serveur (`src/server.ts`) et le runtime des agents
- * intégrés (`src/agents/runtime.ts`) passent tous deux par ici.
+ * Executes a tool as an MCP session does: same handlers, same explicit errors, same
+ * `redactSecrets` net, success or error. The server (`src/server.ts`) and the built-in agents'
+ * runtime (`src/agents/runtime.ts`) both go through here.
  *
- * `allowReveal` : seul le serveur le pose, pour un outil `revealsSecret` (create_trigger rend une
- * fois le secret de son webhook dans un `RevealedSecret`) ; jamais sur une erreur, jamais pour un
- * agent intégré (le secret n'entre pas dans le contexte d'un modèle).
+ * `allowReveal`: only the server sets it, for a `revealsSecret` tool (create_trigger returns
+ * the secret of its webhook once in a `RevealedSecret`); never on an error, never for a
+ * built-in agent (the secret does not enter a model's context).
  */
 export async function invokeTool(
   tool: ToolDefinition,
@@ -77,7 +77,7 @@ export async function invokeTool(
   }
 }
 
-/** Le résultat d'un outil est-il une attente de validation ? */
+/** Is a tool's result a wait for approval? */
 export function isPendingApproval(
   payload: unknown,
 ): payload is { status: 'pending_approval'; approval_id: string } {
@@ -88,7 +88,7 @@ export function isPendingApproval(
   );
 }
 
-/** Le schéma d'entrée d'un outil, en objet zod (validation des arguments d'un agent intégré). */
+/** A tool's input schema, as a zod object (validation of a built-in agent's arguments). */
 export function inputSchema(tool: ToolDefinition) {
   return z.object(tool.inputShape);
 }

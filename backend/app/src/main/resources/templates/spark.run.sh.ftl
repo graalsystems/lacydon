@@ -8,45 +8,46 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Spark LOCAL (décision D1, 2026-09-29) : un seul pod, `--master local[N]`, N = cœurs de l'instance
-     du pod. Plus de `k8s://` ni de `--deploy-mode cluster` : ni ServiceAccount par job, ni pod
-     template, ni executor Kubernetes (SparkLocalMode, backend/CLAUDE.md dette 25).
-     Le rootfs est en lecture seule : tout ce que Spark écrit va sous /tmp (emptyDir).
-     Les valeurs utilisateur (conf, fichiers, paramètres) sont passées entre apostrophes : `shq`
+<#-- LOCAL Spark (decision D1, 2026-09-29): a single pod, `--master local[N]`, N = cores of the pod's
+     instance. No more `k8s://` or `--deploy-mode cluster`: no per-job ServiceAccount, no pod
+     template, no Kubernetes executor (SparkLocalMode, backend/CLAUDE.md debt 25).
+     The rootfs is read-only: everything Spark writes goes under /tmp (emptyDir).
+     The user values (conf, files, parameters) are passed between single quotes: `shq`
      (FreemarkerRenderer, SEC-5). -->
 <#assign sl = sparkLocal>
 #!/bin/bash
 <#include "debug.sh.ftl">
-<#-- #449 (2026-10-29) : les secrets du job en variables d'environnement, et le suivi MLflow, comme python,
-     bash et la JVM — un driver Spark n'avait que /workspace/secrets/unseal.properties. Pas de
-     catalog.python.sh.ftl : le driver lit le catalogue par Spark (catalog.spark.sh.ftl, plus bas), et le module
-     graal recopierait ~250 lignes dans chaque run.sh. -->
+<#-- #449 (2026-10-29): the job secrets as environment variables, and MLflow tracking, like python,
+     bash and the JVM — a Spark driver only had /workspace/secrets/unseal.properties. No
+     catalog.python.sh.ftl: the driver reads the catalog through Spark (catalog.spark.sh.ftl, below), and the
+     graal module would copy ~250 lines into every run.sh. -->
 <#include "secrets.env.sh.ftl">
 <#include "mlflow.env.sh.ftl">
 mkdir -p ${sl.scratch}/spark-local ${sl.scratch}/spark-ivy ${sl.scratch}/spark-warehouse
 cd /workspace
 <#include "kerberos.hadoop.sh.ftl">
-<#-- Le catalogue Iceberg `graal` du locataire (lot 0, volet moteurs) : tableau CATALOG (`--properties-file`,
-     le jeton du run n'est jamais sur la ligne de commande), en local comme en distribué — les exécuteurs reçoivent la conf du driver, et chacun signe ses lectures S3 par la façade
-     avec le jeton du run (les pods du run joignent graal-api, NetworkPolicy du run). -->
+<#-- The tenant's `graal` Iceberg catalog (lot 0, engines part): CATALOG array (`--properties-file`,
+     the run token is never on the command line), local as well as distributed — the executors receive the driver
+     conf, and each signs its S3 reads through the façade with the run token (the run's pods reach graal-api,
+     run NetworkPolicy). -->
 <#include "catalog.spark.sh.ftl">
 <#include "lineage.spark.sh.ftl">
 <@lineageSetup listeners=(sl.extraListeners!"")/>
 <#include "spark.distributed.submit.ftl">
 <#if sl.ignoredConf?has_content>
-printf 'Spark local : conf ignorée (sans objet dans un seul pod) : %s\n' ${shq(sl.ignoredConf?join(", "))}
+printf 'Local Spark: conf ignored (not applicable in a single pod): %s\n' ${shq(sl.ignoredConf?join(", "))}
 </#if>
 <#if (sl.reservedConf![])?has_content>
-printf 'Spark : conf réservée à la plateforme, ignorée (masquage des secrets du run dans les journaux) : %s\n' ${shq(sl.reservedConf?join(", "))}
+printf 'Spark: conf reserved by the platform, ignored (masking of run secrets in the logs): %s\n' ${shq(sl.reservedConf?join(", "))}
 </#if>
 <#if sparkDistributed??>
 <#assign sd = sparkDistributed>
-<#-- Spark DISTRIBUÉ (2026-10-10, F4.1, ADR 0047) : master et workers standalone du run, créés par
-     graal-api ; le driver est ici, en mode client. On attend que le master écoute (borné). -->
-<#-- Le driver exige spark.authenticate.secret en CONF (les démons, eux, lisent _SPARK_AUTH_SECRET) :
-     AJOUTÉ au fichier de propriétés 0600 du catalogue (catalog.spark.sh.ftl, /tmp, emptyDir) — spark-submit
-     n'en lit qu'un —, jamais la ligne de commande. Spark le masque dans ses journaux (spark.redaction.regex,
-     que la conf de l'utilisateur ne peut pas redéfinir : SparkLocalMode). -->
+<#-- DISTRIBUTED Spark (2026-10-10, F4.1, ADR 0047): standalone master and workers of the run, created by
+     graal-api; the driver is here, in client mode. We wait for the master to listen (bounded). -->
+<#-- The driver requires spark.authenticate.secret as CONF (the daemons read _SPARK_AUTH_SECRET):
+     ADDED to the 0600 properties file of the catalog (catalog.spark.sh.ftl, /tmp, emptyDir) — spark-submit
+     only reads one —, never the command line. Spark masks it in its logs (spark.redaction.regex,
+     which the user conf cannot redefine: SparkLocalMode). -->
 <@sparkWaitMaster sd=sd/>
 echo "Submitting (standalone, ${sd.workers?c} workers x ${sd.workerCores?c} cores, executor ${sd.executorMemoryMb?c}m, driver ${sl.driverMemoryMb?c}m)..."
 /opt/spark/bin/spark-submit \

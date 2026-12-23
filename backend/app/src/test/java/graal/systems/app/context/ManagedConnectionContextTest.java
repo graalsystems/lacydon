@@ -34,15 +34,16 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0108 dans le vrai contexte (base réelle, routes, coffre) — le cas du 2026-11-04 : la connexion
- * {@code c360-base} vers l'entrepôt géré {@code c360-analytics-graal} :
+ * ADR 0108 in the real context (real database, routes, vault) — the case of 2026-11-04: the connection
+ * {@code c360-base} to the managed warehouse {@code c360-analytics-graal}:
  * <ol>
- *   <li>(B) l'entrepôt géré d'un projet reçoit SA connexion de la plateforme, liée dans les deux sens, avec un secret
- *       scellé jamais rendu ; le rattrapage rejoué ne la duplique pas ; elle ne se supprime pas tant que l'entrepôt vit ;</li>
- *   <li>(A) une connexion qui désigne l'entrepôt GÉRÉ ({@code data_warehouse_id}) passe la garde de destination par la
- *       politique de l'entrepôt (le refus porte sur la résolution du nom du Service, absent du harnais : la garde
- *       {@code allowed-cidrs} n'est plus en cause) ; le MÊME hôte sans référence reste « host is not allowed » ; un AUTRE
- *       locataire qui donne l'identifiant de l'entrepôt reçoit 400 {@code DATAWAREHOUSE_NOT_FOUND}.</li>
+ *   <li>(B) the managed warehouse of a project receives ITS connection from the platform, linked both ways, with a
+ *       sealed secret never returned; the replayed backfill does not duplicate it; it cannot be deleted while the
+ *       warehouse lives;</li>
+ *   <li>(A) a connection that designates the MANAGED warehouse ({@code data_warehouse_id}) passes the destination guard
+ *       through the warehouse policy (the refusal is about resolving the Service name, absent from the harness: the guard
+ *       {@code allowed-cidrs} is no longer involved); the SAME host without reference remains "host is not allowed";
+ *       ANOTHER tenant that gives the warehouse identifier receives 400 {@code DATAWAREHOUSE_NOT_FOUND}.</li>
  * </ol>
  */
 class ManagedConnectionContextTest extends FullContextTest {
@@ -96,15 +97,15 @@ class ManagedConnectionContextTest extends FullContextTest {
     @BeforeEach
     void seed() {
         FullContext.seedTwoTenants();
-        this.project = "adr0105-projet-" + UUID.randomUUID();
-        this.projectB = "adr0105-projet-b-" + UUID.randomUUID();
+        this.project = "adr0105-project-" + UUID.randomUUID();
+        this.projectB = "adr0105-project-b-" + UUID.randomUUID();
         FullContext.sql(
                 "insert into s_system.project(id, tenant_id, name, description, scope, created, updated, locked, favorite, badge, owner) values "
                         + "('" + this.project + "', '" + TENANT_A + "', 'client360', 'adr 0105', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-a')",
                 "insert into s_system.project(id, tenant_id, name, description, scope, created, updated, locked, favorite, badge, owner) values "
-                        + "('" + this.projectB + "', '" + TENANT_B + "', 'autre', 'adr 0105', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-b')");
+                        + "('" + this.projectB + "', '" + TENANT_B + "', 'other', 'adr 0105', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-b')");
 
-        // L'entrepôt GÉRÉ tel que le déploiement le laisse : hôte du Service, compte en lecture seule, son secret scellé.
+        // The MANAGED warehouse as the deployment leaves it: Service host, read-only account, its sealed secret.
         String id = UUID.randomUUID().toString();
         this.serviceHost = "dw-" + Utils.sig40(id) + ".graal-c360.svc";
         PostgreSQLOptions options = new PostgreSQLOptions();
@@ -131,16 +132,16 @@ class ManagedConnectionContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("(B) l'entrepôt géré reçoit sa connexion, liée dans les deux sens ; secret jamais rendu ; rattrapage idempotent ; suppression gardée")
+    @DisplayName("(B) the managed warehouse gets its connection, linked both ways; secret never returned; idempotent backfill; guarded deletion")
     void theManagedWarehouseHasItsConnection() {
         String connectionId = managed().ensure(tenant(TENANT_A), this.warehouse).block().getId();
         assertThat(managed().connectionIdOf(tenant(TENANT_A), ManagedResource.DATAWAREHOUSE, this.warehouse.getId()).block())
-                .as("la ressource dit sa connexion").isEqualTo(connectionId);
+                .as("the resource names its connection").isEqualTo(connectionId);
 
         EntityExchangeResult<String> read = call(HttpMethod.GET, "/projects/" + this.project + "/connections/" + connectionId, alice(), null);
         assertThat(read.getStatus().value()).as(read.getResponseBody()).isEqualTo(200);
         JsonNode c = body(read);
-        assertThat(c.get("data_warehouse_id").asString()).as("la connexion dit sa ressource").isEqualTo(this.warehouse.getId());
+        assertThat(c.get("data_warehouse_id").asString()).as("the connection names its resource").isEqualTo(this.warehouse.getId());
         assertThat(c.get("managed").asBoolean()).isTrue();
         assertThat(c.get("type").asString()).isEqualTo("postgresql");
         assertThat(c.get("host").asString()).isEqualTo(this.serviceHost);
@@ -148,64 +149,65 @@ class ManagedConnectionContextTest extends FullContextTest {
         assertThat(c.get("secret_id").asString()).isNotBlank().isNotEqualTo(this.warehouse.getPassword());
         assertThat(read.getResponseBody()).doesNotContain("genere-");
 
-        // Rejoué (le rattrapage fait la même chose par ressource) : la même ligne, l'index unique de la vraie base tient.
+        // Replayed (the backfill does the same thing per resource): the same row, the unique index of the real
+        //     database holds.
         assertThat(managed().ensure(tenant(TENANT_A), this.warehouse).block().getId()).isEqualTo(connectionId);
         JsonNode list = body(call(HttpMethod.GET, "/projects/" + this.project + "/connections", alice(), null));
         assertThat(list.findValuesAsString("data_warehouse_id")).containsExactly(this.warehouse.getId());
 
-        // La connexion de la plateforme ne change que de nom ; elle ne se supprime pas tant que l'entrepôt vit.
+        // The platform connection only changes name; it cannot be deleted while the warehouse lives.
         EntityExchangeResult<String> hostPatch = call(HttpMethod.PATCH, "/projects/" + this.project + "/connections/" + connectionId, alice(),
                 TENANT_A, "application/json-patch+json", "[{\"op\":\"replace\",\"path\":\"/host\",\"value\":\"10.0.0.1\"}]");
         assertThat(hostPatch.getStatus().value()).isEqualTo(400);
         EntityExchangeResult<String> rename = call(HttpMethod.PATCH, "/projects/" + this.project + "/connections/" + connectionId, alice(),
-                TENANT_A, "application/json-patch+json", "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"entrepot analytique\"}]");
+                TENANT_A, "application/json-patch+json", "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"analytics warehouse\"}]");
         assertThat(rename.getStatus().value()).as(rename.getResponseBody()).isEqualTo(200);
-        assertThat(body(rename).get("name").asString()).isEqualTo("entrepot analytique");
+        assertThat(body(rename).get("name").asString()).isEqualTo("analytics warehouse");
         assertThat(call(HttpMethod.DELETE, "/projects/" + this.project + "/connections/" + connectionId, alice(), null).getStatus().value())
                 .isEqualTo(400);
 
-        // L'entrepôt part : sa connexion aussi.
+        // The warehouse goes: its connection too.
         managed().forget(tenant(TENANT_A), ManagedResource.DATAWAREHOUSE, this.warehouse.getId()).block();
         assertThat(call(HttpMethod.GET, "/projects/" + this.project + "/connections/" + connectionId, alice(), null).getStatus().value()).isEqualTo(404);
     }
 
     @Test
-    @DisplayName("(A) data_warehouse_id : la politique de l'entrepôt géré, plus allowed-cidrs ; même hôte sans référence et autre locataire refusés")
+    @DisplayName("(A) data_warehouse_id: the managed warehouse's policy, plus allowed-cidrs; same host without a reference and other tenant refused")
     void aConnectionToTheManagedWarehouseIsJoinedByItsPolicy() {
         String base = "/projects/" + this.project + "/connections";
         String userSecret = secret(alice(), TENANT_A, "\"graal.systems/project\":\"" + this.project + "\",\"lowcode-host\":\"" + this.serviceHost + ":5432\"");
 
-        // La connexion « c360-base » : utilisateur dbt, SON secret, l'entrepôt désigné — l'hôte reçu est remplacé.
+        // The "c360-base" connection: user dbt, ITS secret, the warehouse designated — the received host is replaced.
         EntityExchangeResult<String> linked = call(HttpMethod.POST, base, alice(), "{\"name\":\"c360-base\",\"type\":\"postgresql\","
                 + "\"host\":\"ignored.example.com\",\"database\":\"analytics\",\"username\":\"dbt\",\"secret_id\":\"" + userSecret
                 + "\",\"data_warehouse_id\":\"" + this.warehouse.getId() + "\"}");
         assertThat(linked.getStatus().value()).as(linked.getResponseBody()).isEqualTo(201);
         assertThat(body(linked).get("host").asString()).isEqualTo(this.serviceHost);
-        assertThat(body(linked).has("managed")).as("connexion d'utilisateur").isFalse();
+        assertThat(body(linked).has("managed")).as("user connection").isFalse();
         EntityExchangeResult<String> test = call(HttpMethod.POST, base + "/" + body(linked).get("id").asString() + "/test", alice(), null);
         assertThat(test.getStatus().value()).as(test.getResponseBody()).isEqualTo(400);
         assertThat(test.getResponseBody())
-                .as("la garde de destination de l'entrepôt GÉRÉ, seul le nom du Service manque au harnais")
+                .as("the destination guard of the MANAGED warehouse, only the Service name is missing from the harness")
                 .contains("host cannot be resolved").doesNotContain("allowed-cidrs").doesNotContain("host is not allowed");
 
-        // Le MÊME hôte sans référence : la garde anti-SSRF entière.
-        EntityExchangeResult<String> plain = call(HttpMethod.POST, base, alice(), "{\"name\":\"meme-hote\",\"type\":\"postgresql\",\"host\":\""
+        // The SAME host without reference: the full anti-SSRF guard.
+        EntityExchangeResult<String> plain = call(HttpMethod.POST, base, alice(), "{\"name\":\"meme-host\",\"type\":\"postgresql\",\"host\":\""
                 + this.serviceHost + "\",\"database\":\"analytics\",\"username\":\"dbt\",\"secret_id\":\"" + userSecret + "\"}");
         assertThat(plain.getStatus().value()).as(plain.getResponseBody()).isEqualTo(201);
         EntityExchangeResult<String> refused = call(HttpMethod.POST, base + "/" + body(plain).get("id").asString() + "/test", alice(), null);
         assertThat(refused.getStatus().value()).isEqualTo(400);
         assertThat(refused.getResponseBody()).contains("host is not allowed").contains("allowed-cidrs");
 
-        // Un AUTRE locataire qui donne l'identifiant de l'entrepôt de A : il n'existe pas chez lui.
+        // ANOTHER tenant that gives the identifier of A's warehouse: it does not exist there.
         String secretB = secret(bob(), TENANT_B, "\"graal.systems/project\":\"" + this.projectB + "\",\"lowcode-host\":\"" + this.serviceHost + ":5432\"");
         EntityExchangeResult<String> crossTenant = call(HttpMethod.POST, "/projects/" + this.projectB + "/connections", bob(), TENANT_B,
                 "application/json", "{\"name\":\"vol\",\"type\":\"postgresql\",\"database\":\"analytics\",\"username\":\"dbt\",\"secret_id\":\""
                         + secretB + "\",\"data_warehouse_id\":\"" + this.warehouse.getId() + "\"}");
-        // 400 nommé, comme un bucket_id inconnu dans un corps : la référence n'existe pas dans CE locataire.
+        // Explicit 400, like an unknown bucket_id in a body: the reference does not exist in THIS tenant.
         assertThat(crossTenant.getStatus().value()).as(crossTenant.getResponseBody()).isEqualTo(400);
         assertThat(body(crossTenant).get("code").asString()).isEqualTo("DATAWAREHOUSE_NOT_FOUND");
 
-        // Une connexion utilisateur ne déclare ni trino, ni kafka, ni pulsar : graal les crée.
+        // A user connection declares neither trino, nor kafka, nor pulsar: graal creates them.
         EntityExchangeResult<String> trino = call(HttpMethod.POST, base, alice(), "{\"name\":\"t\",\"type\":\"trino\",\"data_warehouse_id\":\""
                 + this.warehouse.getId() + "\"}");
         assertThat(trino.getStatus().value()).isEqualTo(400);

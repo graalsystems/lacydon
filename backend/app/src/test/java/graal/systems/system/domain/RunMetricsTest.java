@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** {@code graal.runs.*} : type borné (discriminant du contrat), issue d'un lancement, durée et attente. */
+/** {@code graal.runs.*}: bounded type (contract discriminant), outcome of a launch, duration and wait. */
 class RunMetricsTest {
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
@@ -45,7 +45,7 @@ class RunMetricsTest {
     }
 
     @Test
-    @DisplayName("le type d'un job est le discriminant du contrat (spark, database-migration), « unknown » sans options")
+    @DisplayName("the type of a job is the contract discriminator (spark, database-migration), 'unknown' without options")
     void typeIsTheContractDiscriminant() {
         assertThat(RunMetrics.type(job(new SparkOptions()))).isEqualTo("spark");
         assertThat(RunMetrics.type(job(new DatabaseMigrationOptions()))).isEqualTo("database-migration");
@@ -54,16 +54,16 @@ class RunMetricsTest {
     }
 
     @Test
-    @DisplayName("issue : refus nommé = rejected (y compris fonction coupée) ; service injoignable et panne = error")
+    @DisplayName("outcome: explicit refusal = rejected (including a disabled feature); unreachable service and outage = error")
     void outcomeOfAnError() {
         assertThat(RunMetrics.outcomeOf(new InternalException(new Error()))).isEqualTo("rejected");
         assertThat(RunMetrics.outcomeOf(new FeatureDisabledException("job.sql"))).isEqualTo("rejected");
         assertThat(RunMetrics.outcomeOf(new ServiceUnavailableException("mlflow"))).isEqualTo("error");
-        assertThat(RunMetrics.outcomeOf(new IllegalStateException("panne"))).isEqualTo("error");
+        assertThat(RunMetrics.outcomeOf(new IllegalStateException("outage"))).isEqualTo("error");
     }
 
     @Test
-    @DisplayName("un lancement est compté UNE fois : scheduled, rejected (vide ou refus), error ; le type lu à la fin")
+    @DisplayName("a launch is counted ONCE: scheduled, rejected (empty or refusal), error; the type read at the end")
     void launchesAreCountedOnce() {
         String[] type = {"unknown"};
         Mono<String> scheduled = Mono.fromSupplier(() -> {
@@ -82,7 +82,7 @@ class RunMetricsTest {
     }
 
     @Test
-    @DisplayName("fin : compteur, durée (création → fin) et attente (création → started) ; sans started, pas d'attente")
+    @DisplayName("end: counter, duration (creation → end) and wait (creation → started); without started, no wait")
     void finishedRecordsDurationAndQueue() {
         Instant created = Instant.parse("2026-10-19T10:00:00Z");
         this.metrics.finished("spark", "complete", created, created.plusSeconds(90), created.plusSeconds(600));

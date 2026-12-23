@@ -22,8 +22,8 @@ const SESSION: Session = {
 
 const mode = (path: string) => statSync(path).mode & 0o777;
 
-describe('rangement des jetons', () => {
-  it('session dans $XDG_CONFIG_HOME/graal/session.json : fichier 0600, répertoire 0700, quel que soit le umask', async () => {
+describe('token storage', () => {
+  it('session in $XDG_CONFIG_HOME/graal/session.json: file 0600, directory 0700, whatever the umask', async () => {
     const ctx = testContext();
     ctx.env['XDG_CONFIG_HOME'] = join(ctx.home, 'xdg');
     const previous = process.umask(0o000);
@@ -35,20 +35,20 @@ describe('rangement des jetons', () => {
     } finally {
       process.umask(previous);
     }
-    // Aucun fichier temporaire laissé derrière l'écriture atomique.
+    // No temporary file left behind the atomic write.
     expect(readdirSync(configDir(ctx))).toEqual(['session.json']);
     expect(JSON.parse(readFileSync(sessionPath(ctx), 'utf8'))).toEqual(SESSION);
     expect(await loadSession(ctx)).toEqual(SESSION);
   });
 
-  it('sans XDG_CONFIG_HOME : ~/.config/graal ; un XDG relatif est ignoré', async () => {
+  it('without XDG_CONFIG_HOME: ~/.config/graal; a relative XDG is ignored', async () => {
     const ctx = testContext();
     expect(configDir(ctx)).toBe(join(ctx.home, '.config', 'graal'));
-    ctx.env['XDG_CONFIG_HOME'] = 'relatif';
+    ctx.env['XDG_CONFIG_HOME'] = 'relative';
     expect(configDir(ctx)).toBe(join(ctx.home, '.config', 'graal'));
   });
 
-  it('un répertoire existant trop ouvert est refermé en 0700', async () => {
+  it('an overly open existing directory is closed back to 0700', async () => {
     const ctx = testContext();
     await saveSession(ctx, SESSION);
     chmodSync(configDir(ctx), 0o755);
@@ -56,7 +56,7 @@ describe('rangement des jetons', () => {
     expect(mode(configDir(ctx))).toBe(0o700);
   });
 
-  it('un fichier de session lisible par les autres est REFUSÉ (code 3), comme ssh', async () => {
+  it('a session file readable by others is REFUSED (code 3), like ssh', async () => {
     const ctx = testContext();
     await saveSession(ctx, SESSION);
     chmodSync(sessionPath(ctx), 0o644);
@@ -67,7 +67,7 @@ describe('rangement des jetons', () => {
     expect((error as CliError).message).not.toContain('refresh-secret');
   });
 
-  it('pas de session : undefined ; un fichier illisible : code 3', async () => {
+  it('no session: undefined; an unreadable file: code 3', async () => {
     const ctx = testContext();
     expect(await loadSession(ctx)).toBeUndefined();
     await saveSession(ctx, { ...SESSION, accessToken: '' });

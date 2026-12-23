@@ -35,13 +35,13 @@ import java.util.TreeMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * dbt, Dask et Ray en mode LOCAL (D1, vague v1.1), et Flink (ADR 0044) : un run ne crée QUE sa
- * ConfigMap {@code run.sh} avant le Job — ni ServiceAccount, ni RoleBinding, ni CRD (RayCluster,
- * DaskCluster), ni ConfigMap {@code kubernetes.yaml} de {@code KubeCluster}, ni gabarits de pod
- * JobManager/TaskManager, ni Secret (règles 8 et 9 ; ADR 0018).
+ * dbt, Dask and Ray in LOCAL mode (D1, wave v1.1), and Flink (ADR 0044): a run creates ONLY its
+ * {@code run.sh} ConfigMap before the Job — no ServiceAccount, no RoleBinding, no CRD (RayCluster,
+ * DaskCluster), no {@code KubeCluster} {@code kubernetes.yaml} ConfigMap, no JobManager/TaskManager
+ * pod templates, no Secret (rules 8 and 9; ADR 0018).
  *
- * <p>L'apiserver simulé n'accepte que {@code POST …/configmaps} : toute autre création lui arrive en
- * 404 et fait échouer {@code createLocalRuntimeResources}.</p>
+ * <p>The mock apiserver accepts only {@code POST …/configmaps}: any other creation gets a
+ * 404 and makes {@code createLocalRuntimeResources} fail.</p>
  */
 class LocalRuntimeRunObjectsTest {
 
@@ -65,7 +65,7 @@ class LocalRuntimeRunObjectsTest {
         this.server.destroy();
     }
 
-    @ParameterizedTest(name = "{0} : une seule ConfigMap, rien d'autre")
+    @ParameterizedTest(name = "{0}: a single ConfigMap, nothing else")
     @CsvSource({"dbt, dbt.run.sh.yaml.ftl", "dask, dask.run.sh.yaml.ftl", "ray, ray.run.sh.yaml.ftl"})
     void onlyTheRunConfigMapIsCreated(String type, String template) throws Exception {
         Job job = TemplateModels.job(TemplateModels.options(type));
@@ -90,7 +90,7 @@ class LocalRuntimeRunObjectsTest {
     }
 
     @Test
-    @DisplayName("dask : LocalCluster dans le pod, 2 threads et 90 % de 8 Gio ; valeurs utilisateur entre apostrophes, jamais dans le Python")
+    @DisplayName("dask: LocalCluster in the pod, 2 threads and 90% of 8 GiB; user values in single quotes, never in the Python")
     void daskRunsALocalCluster() throws Exception {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("dask")));
         String runSh = this.renderer.renderFromTemplateAsString("dask.run.sh.ftl", root);
@@ -106,7 +106,7 @@ class LocalRuntimeRunObjectsTest {
     }
 
     @Test
-    @DisplayName("ray : tête locale sur 127.0.0.1, 2 CPU, magasin d'objets à 30 % ; le code de sortie est celui du programme")
+    @DisplayName("ray: local head on 127.0.0.1, 2 CPUs, object store at 30%; the exit code is the program's")
     void rayStartsALocalHead() throws Exception {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("ray")));
         String runSh = this.renderer.renderFromTemplateAsString("ray.run.sh.ftl", root);
@@ -121,7 +121,7 @@ class LocalRuntimeRunObjectsTest {
     }
 
     @Test
-    @DisplayName("dbt : run puis test, profils du projet, secrets du job en variables, résultats en dernière ligne")
+    @DisplayName("dbt: run then test, project profiles, job secrets as variables, results on the last line")
     void dbtRunsEachCommandAndPublishesItsResults() throws Exception {
         DbtOptions options = (DbtOptions) TemplateModels.options("dbt");
         options.setCommand("run test");
@@ -136,23 +136,23 @@ class LocalRuntimeRunObjectsTest {
                 .contains("done < /workspace/secrets/unseal.properties")
                 .contains("filter=\"data\"")
                 .contains("print(\"GRAAL_RUN_RESULTS \" + payload, flush=True)")
-                // le rapport d'exécution au format de la PLATEFORME : le vocabulaire de dbt est traduit dans le script
+                // the execution report in the PLATFORM's format: dbt's vocabulary is translated in the script
                 .contains("print(\"GRAAL_RUN_REPORT \" + payload, flush=True)").contains("\"producer\": \"dbt\"")
                 .doesNotContain("GRAAL_DBT_ARTIFACTS")
                 .doesNotContain("dbt-ol").doesNotContain("OPENLINEAGE_URL").doesNotContain("/root/.dbt")
-                // 2026-11-04 : le lignage par le journal, comme le low-code, jamais par un collecteur
+                // 2026-11-04: lineage through the log, like low-code, never through a collector
                 .contains("python3 /tmp/graal-dbt/openlineage.py \"$PROJECT_DIR\" \"$PROFILES_DIR\" 'demo' \"$EXIT_CODE\" $DONE");
         assertThat(runSh.indexOf("GRAAL_RUN_RESULTS")).isGreaterThan(runSh.indexOf("for COMMAND in"));
     }
 
     @Test
-    @DisplayName("dbt : un dossier de profils relatif est relatif au projet ; l'ancien /root/.dbt veut dire « le projet »")
+    @DisplayName("dbt: a relative profiles folder is relative to the project; the old /root/.dbt means 'the project'")
     void dbtProfilesDir() throws Exception {
         DbtOptions options = (DbtOptions) TemplateModels.options("dbt");
-        options.setProfile("profils");
+        options.setProfile("profiles");
         String runSh = this.renderer.renderFromTemplateAsString("dbt.run.sh.ftl",
                 TemplateModels.prepared(TemplateModels.job(options)));
-        assertThat(runSh).contains("PROFILES_DIR=\"$PROJECT_DIR\"/'profils'");
+        assertThat(runSh).contains("PROFILES_DIR=\"$PROJECT_DIR\"/'profiles'");
 
         assertThat(LocalRuntimeMode.profilesDir("/root/.dbt")).isEmpty();
         assertThat(LocalRuntimeMode.profilesDir(null)).isEmpty();
@@ -160,7 +160,7 @@ class LocalRuntimeRunObjectsTest {
     }
 
     @Test
-    @DisplayName("flink : une seule ConfigMap, ni gabarits de pod, ni run-application, ni ServiceAccount, ni kubeconfig")
+    @DisplayName("flink: a single ConfigMap, no pod templates, no run-application, no ServiceAccount, no kubeconfig")
     void flinkCreatesOnlyItsRunConfigMap() throws Exception {
         Job job = TemplateModels.job(TemplateModels.options("flink"));
         FlinkOptions options = (FlinkOptions) job.getOptions();
@@ -187,17 +187,17 @@ class LocalRuntimeRunObjectsTest {
     }
 
     @Test
-    @DisplayName("flink : 2 slots et parallélisme 2 (l'instance, pas le nœud), -Xmx à 70 % de 8 Gio, conf de déploiement écartée")
+    @DisplayName("flink: 2 slots and parallelism 2 (the instance, not the node), -Xmx at 70% of 8 GiB, deployment conf discarded")
     void flinkRunsAMiniClusterSizedByTheInstance() throws Exception {
         FlinkOptions options = (FlinkOptions) TemplateModels.options("flink");
         options.setConf(new TreeMap<>(Map.of(
                 "execution.target", "kubernetes-application",
                 "kubernetes.namespace", "kube-system",
                 "high-availability.type", "kubernetes",
-                "jobmanager.rpc.address", "ailleurs",
+                "jobmanager.rpc.address", "elsewhere",
                 "taskmanager.numberOfTaskSlots", "64",
                 "parallelism.default", "64",
-                "pipeline.name", "comptage")));
+                "pipeline.name", "count")));
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(options));
         String runSh = this.renderer.renderFromTemplateAsString("flink.run.sh.ftl", root);
 
@@ -206,17 +206,17 @@ class LocalRuntimeRunObjectsTest {
                 .contains("cp /opt/flink/conf/log4j-console.properties /tmp/flink-conf/log4j-cli.properties")
                 .contains("-Dtaskmanager.numberOfTaskSlots=2 \\\n")
                 .contains("-Dparallelism.default=2 \\\n")
-                .contains("'-Dpipeline.name=comptage'")
+                .contains("'-Dpipeline.name=count'")
                 .contains("-C 'file:///workspace/lib/extra.jar'")
                 .contains("-c 'fr.example.Pipeline'")
                 .contains("'/workspace/target/pipeline.jar' 'arg0' 'arg1' 'run-arg0'")
-                .contains("conf ignoree (sans objet dans un seul pod) : %s\\n' 'execution.target, high-availability.type, "
+                .contains("conf ignored (not applicable in a single pod): %s\\n' 'execution.target, high-availability.type, "
                         + "jobmanager.rpc.address, kubernetes.namespace, parallelism.default, taskmanager.numberOfTaskSlots'")
-                .doesNotContain("kube-system").doesNotContain("ailleurs").doesNotContain("=64");
+                .doesNotContain("kube-system").doesNotContain("elsewhere").doesNotContain("=64");
     }
 
     @Test
-    @DisplayName("flink : sans instanceType, le pod prend la taille du JobManager ; TaskManagers ignorés")
+    @DisplayName("flink: without instanceType, the pod takes the JobManager size; TaskManagers ignored")
     void flinkFallsBackToTheJobManagerInstance() {
         FlinkOptions options = (FlinkOptions) TemplateModels.options("flink");
         options.setInstanceType(null);
@@ -237,7 +237,7 @@ class LocalRuntimeRunObjectsTest {
     }
 
     @Test
-    @DisplayName("le modèle local : jamais 0 CPU, et l'instance absente donne 1 CPU / 1 Gio")
+    @DisplayName("the local model: never 0 CPU, and a missing instance gives 1 CPU / 1 GiB")
     @SuppressWarnings("unchecked")
     void localModelBounds() {
         Map<String, Object> model = LocalRuntimeMode.model(TemplateModels.options("dask"), Map.of());

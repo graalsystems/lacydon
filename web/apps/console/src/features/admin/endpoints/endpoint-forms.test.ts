@@ -28,7 +28,7 @@ const CATALOGS = {
 describe('endpoint de serving', () => {
   const schema = endpointSchema(t, CATALOGS);
 
-  it('le modèle est une VERSION du registre, choisie dans la liste — pas un identifiant saisi', () => {
+  it('the model is a registry VERSION, chosen from the list — not a typed identifier', () => {
     const defaults = endpointDefaults(CATALOGS);
     expect(defaults['replicas']).toBe(1);
     expect(issues(schema.safeParse(defaults))).toEqual({ name: 'required', model: 'required' });
@@ -38,7 +38,7 @@ describe('endpoint de serving', () => {
     expect(schema.safeParse({ ...defaults, name: 'prevision', model: 'p1.prevision@4' }).success).toBe(true);
   });
 
-  it('répliques : un entier de 0 à 10', () => {
+  it('replicas: an integer from 0 to 10', () => {
     const valid = { ...endpointDefaults(CATALOGS), name: 'prevision', model: 'p1.prevision@3' };
     expect(schema.safeParse({ ...valid, replicas: 0 }).success).toBe(true);
     expect(schema.safeParse({ ...valid, replicas: 10 }).success).toBe(true);
@@ -48,17 +48,17 @@ describe('endpoint de serving', () => {
       });
   });
 
-  it('corps `Endpoint` : `model_id` et `model_version` séparés, `replicas` en nombre', () => {
+  it('the `Endpoint` body: separate `model_id` and `model_version`, `replicas` as a number', () => {
     expect(
       toEndpointPayload({
         ...endpointDefaults(CATALOGS),
-        name: 'prevision-pointe',
+        name: 'peak-forecast',
         type: 'mlflow',
         model: 'p1.prevision@4',
         replicas: 2,
       }),
     ).toEqual({
-      name: 'prevision-pointe',
+      name: 'peak-forecast',
       type: 'mlflow',
       model_id: 'p1.prevision',
       model_version: '4',
@@ -69,16 +69,16 @@ describe('endpoint de serving', () => {
     expect(splitModelOption(modelOption('p1.a-b', '12'))).toEqual({ modelId: 'p1.a-b', version: '12' });
   });
 
-  it('étiquettes à la création : envoyées si présentes, omises sinon ; clé invalide refusée', () => {
+  it('labels at creation: sent if present, omitted otherwise; invalid key refused', () => {
     const valid = { ...endpointDefaults(CATALOGS), name: 'prevision', model: 'p1.prevision@3' };
-    expect(toEndpointPayload({ ...valid, labels: { modele: 'gbm' } })).toMatchObject({
-      labels: { modele: 'gbm' },
+    expect(toEndpointPayload({ ...valid, labels: { modelName: 'gbm' } })).toMatchObject({
+      labels: { modelName: 'gbm' },
     });
     expect(toEndpointPayload(valid)).not.toHaveProperty('labels');
     expect(issues(schema.safeParse({ ...valid, labels: { '': 'x' } }))).toEqual({ labels: 'invalidLabels' });
   });
 
-  it('définition : répliques et description ; JSON Patch minimal (0 arrête)', () => {
+  it('definition: replicas and description; minimal JSON Patch (0 stops)', () => {
     const entry = { id: 'ept_1', name: 'prevision', replicas: 2, description: 'GBM' };
     expect(endpointEditSchema.safeParse({ replicas: 11 }).success).toBe(false);
     expect(toJsonPatch(entry, toEndpointEditPayload(entry, { replicas: 0, description: 'GBM' }))).toEqual([
@@ -86,17 +86,17 @@ describe('endpoint de serving', () => {
     ]);
   });
 
-  it('définition : étiquettes posées, inchangées (aucun patch), retirées ; clé invalide refusée', () => {
-    const entry = { id: 'ept_1', name: 'prevision', replicas: 2, labels: { modele: 'gbm' } };
+  it('definition: labels set, unchanged (no patch), removed; invalid key refused', () => {
+    const entry = { id: 'ept_1', name: 'prevision', replicas: 2, labels: { modelName: 'gbm' } };
     const values = endpointEditValues(entry);
-    expect(values['labels']).toEqual({ modele: 'gbm' });
+    expect(values['labels']).toEqual({ modelName: 'gbm' });
     expect(toJsonPatch(entry, toEndpointEditPayload(entry, values))).toEqual([]);
     expect(
       toJsonPatch(
         entry,
-        toEndpointEditPayload(entry, { ...values, labels: { modele: 'gbm', equipe: 'prevision' } }),
+        toEndpointEditPayload(entry, { ...values, labels: { modelName: 'gbm', team: 'prevision' } }),
       ),
-    ).toEqual([{ op: 'add', path: '/labels/equipe', value: 'prevision' }]);
+    ).toEqual([{ op: 'add', path: '/labels/team', value: 'prevision' }]);
     expect(toJsonPatch(entry, toEndpointEditPayload(entry, { ...values, labels: {} }))).toEqual([
       { op: 'remove', path: '/labels' },
     ]);
@@ -104,8 +104,8 @@ describe('endpoint de serving', () => {
   });
 });
 
-describe('requête de test (proxy/infer)', () => {
-  it('un objet JSON à la forme MLflow, avec des lignes', () => {
+describe('test request (proxy/infer)', () => {
+  it('a JSON object in MLflow shape, with rows', () => {
     expect(parseInferPayload(INFER_EXAMPLE)).toMatchObject({ ok: true });
     expect(parseInferPayload('{"instances": [[1, 2]]}')).toEqual({
       ok: true,
@@ -117,7 +117,7 @@ describe('requête de test (proxy/infer)', () => {
     ).toBe(true);
     for (const invalid of [
       '',
-      'pas du json',
+      'not json',
       '[1,2]',
       '{"inputs": []}',
       '{"data": [1]}',

@@ -32,12 +32,12 @@ import { isStepType } from './step-types';
 import { stepEdges, stepsFromWorkflow } from './workflow-graph';
 
 /**
- * Le graphe d'un run (ADR 0102) : chaque étape colorée par son statut (réussi, en échec, ignoré, en
- * cours, en attente), les éléments d'un éventail regroupés sous leur étape, et pour l'étape choisie ses
- * tentatives avec `outputs` et `progress`. Une approbation qui attend se décide ici (`decideWorkflowRunStep`).
+ * The graph of a run (ADR 0102): each step colored by its status (succeeded, failed, skipped, running,
+ * waiting), the elements of a fan-out grouped under their step, and for the chosen step its
+ * attempts with `outputs` and `progress`. A pending approval is decided here (`decideWorkflowRunStep`).
  *
- * Ici le clic sur un nœud le CHOISIT (tentatives, sorties, approbation dans le panneau) ; ce qui mène au
- * run du job de l'étape (sinon à son job), c'est le lien ↗ du nœud et celui du panneau (2026-11-05).
+ * Here a click on a node CHOOSES it (attempts, outputs, approval in the panel); what leads to the
+ * job run of the step (otherwise to its job) is the node's ↗ link and the panel's (2026-11-05).
  */
 export function WorkflowRunGraph({
   tenantId,
@@ -358,7 +358,7 @@ function AttemptCard({
       )}
       {attempt.error && (
         <p className="font-mono text-2xs text-danger-text">
-          <span className="font-sans text-muted-foreground">{t('workflowEditor.run.error')} · </span>
+          <span className="font-without text-muted-foreground">{t('workflowEditor.run.error')} · </span>
           {attempt.error}
         </p>
       )}
@@ -464,13 +464,13 @@ function DecisionDialog({
                 await refresh();
                 return decided;
               } catch (error) {
-                // Quatre yeux, ou hors des approbateurs (ADR 0102 §6) : un refus attendu, dit tel quel.
+                // Four eyes, or outside the approvers (ADR 0102 §6): an expected refusal, said as such.
                 if (error instanceof ApiError && error.status === 403) {
                   toast.error(t('workflowEditor.run.approvals.forbidden'));
                   onClose();
                   return undefined;
                 }
-                // Décidée ailleurs entre-temps : on le dit et on relit, ce n'est pas une panne.
+                // Decided elsewhere in the meantime: we say so and re-read, it is not an outage.
                 if (!(error instanceof ApiError && error.status === 409)) throw error;
                 toast.info(t('workflowEditor.run.approvals.notWaiting'));
                 await refresh();

@@ -38,8 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 
 /**
- * Le gestionnaire d'un entrepôt GÉRÉ (ADR 0100) : l'ordre des gestes (coffre, ligne, cluster), le retrait de ce qui a été
- * écrit si le cluster refuse, la coupure en 501, l'immutabilité du déploiement, la suppression avant la ligne.
+ * The manager of a MANAGED warehouse (ADR 0100): the order of the steps (vault, row, cluster), removal of what
+ * was written if the cluster refuses, the 501 cutoff, immutability of the deployment, deletion before the row.
  */
 class ManagedDatabaseManagerTest {
 
@@ -109,12 +109,12 @@ class ManagedDatabaseManagerTest {
 
     private static final String MIGRATION_SECRET = "migration-1";
 
-    /** Un PEM factice (le contenu n'est pas lu par le gestionnaire). */
+    /** A dummy PEM (the content is not read by the manager). */
     private static final String PEM = String.join("\n", "-----BEGIN CERTIFICATE-----", "Y2VydGlmaWNhdA==", "-----END CERTIFICATE-----");
 
     private static DataWarehouse warehouse(String infrastructureId) {
         DataWarehouse dw = new DataWarehouse();
-        dw.setName("entrepot");
+        dw.setName("warehouse");
         dw.setType("managed");
         dw.setInfrastructureId(infrastructureId);
         PostgreSQLOptions options = new PostgreSQLOptions();
@@ -133,7 +133,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("création : refus du cluster d'abord, puis coffre, ligne, déploiement ; le mot de passe scellé est celui du cluster")
+    @DisplayName("creation: cluster refusal first, then vault, row, deployment; the sealed password is the cluster's")
     void creationOrderAndSealedPassword() {
         StepVerifier.create(asUser(this.manager.createDataWarehouse(this.tenant, warehouse("infra-1"))))
                 .assertNext(dw -> assertThat(dw.getPassword()).isEqualTo("secret-1"))
@@ -167,18 +167,18 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("le secret scellé porte l'entrepôt, et son projet quand l'entrepôt en a un")
+    @DisplayName("the sealed secret carries the warehouse, and its project when the warehouse has one")
     void theSealedSecretCarriesTheProjectOfTheWarehouse() {
         DataWarehouse dw = warehouse("infra-1");
         dw.setId("dw-1");
         assertThat(DataWarehouseManager.companionLabels(dw)).containsExactly(Map.entry("datawarehouse", "dw-1"));
-        dw.setLabels(Map.of(LowCodeCredentials.PROJECT_LABEL, "prj-1", "autre", "x"));
+        dw.setLabels(Map.of(LowCodeCredentials.PROJECT_LABEL, "prj-1", "other", "x"));
         assertThat(DataWarehouseManager.companionLabels(dw))
                 .containsOnly(Map.entry("datawarehouse", "dw-1"), Map.entry(LowCodeCredentials.PROJECT_LABEL, "prj-1"));
     }
 
     @Test
-    @DisplayName("le cluster refuse le déploiement : la ligne et le secret scellé sont retirés, le quota n'est pas touché")
+    @DisplayName("the cluster refuses the deployment: the row and the sealed secret are removed, the quota is not touched")
     void aClusterFailureRemovesWhatWasWritten() {
         Mockito.doReturn(Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("boom")))
                 .when(this.adapter).create(any(), any(), anyString(), anyString(), anyString());
@@ -191,7 +191,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("l'infrastructure refuse (plateforme, non fiable, graal-run) : rien n'est écrit, ni coffre ni ligne")
+    @DisplayName("the infrastructure refuses (platform, untrusted, graal-run): nothing is written, neither vault nor row")
     void aPrepareRefusalWritesNothing() {
         Mockito.when(this.adapter.prepare(any(), any()))
                 .thenReturn(Mono.error(StandardErrorCodes.INFRASTRUCTURE_WORKLOAD_UNSUPPORTED.wrapAsException("infra-1", "managed datawarehouse", "untrusted")));
@@ -202,7 +202,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("sans infrastructure_id : 400 MISSING_PARAMETER, aucun déploiement")
+    @DisplayName("without infrastructure_id: 400 MISSING_PARAMETER, no deployment")
     void missingInfrastructure() {
         StepVerifier.create(asUser(this.manager.createDataWarehouse(this.tenant, warehouse(null))))
                 .verifyErrorMatches(e -> e instanceof InternalException ie && ie.getError().getCode().equals("MISSING_PARAMETER")
@@ -211,7 +211,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("sans adaptateur de bases gérées (module coupé) : 501 datawarehouse.managed-database")
+    @DisplayName("without a managed database adapter (module disabled): 501 datawarehouse.managed-database")
     void withoutAdapterIs501() {
         this.manager.setManagedDatabaseSchedulerAdapter(null);
         StepVerifier.create(asUser(this.manager.createDataWarehouse(this.tenant, warehouse("infra-1"))))
@@ -219,7 +219,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("un PATCH ne change ni l'infrastructure, ni l'hôte, ni le stockage d'une base gérée")
+    @DisplayName("a PATCH changes neither the infrastructure, the host nor the storage of a managed database")
     void deploymentFieldsAreImmutable() {
         DataWarehouse old = warehouse("infra-1");
         DataWarehouse moved = warehouse("infra-2");
@@ -234,7 +234,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("suppression : le cluster d'abord (avec le drapeau purge), la ligne ensuite")
+    @DisplayName("deletion: the cluster first (with the purge flag), the row next")
     void deleteRunsTheClusterBeforeTheRow() {
         DataWarehouse stored = warehouse("infra-1");
         stored.setId("dw-1");
@@ -242,10 +242,10 @@ class ManagedDatabaseManagerTest {
         Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-1"))).thenReturn(Mono.just(stored));
 
         StepVerifier.create(this.manager.deleteDataWarehouseById(this.tenant, "dw-1", true)).expectNextCount(1).verifyComplete();
-        // Purge : le volume part, le mot de passe scellé aussi.
+        // Purge: the volume goes, the sealed password too.
         Mockito.verify(this.secrets, Mockito.times(1)).deleteSecretById(any(), eq("secret-1"));
         StepVerifier.create(this.manager.deleteDataWarehouseById(this.tenant, "dw-1")).expectNextCount(1).verifyComplete();
-        // Sans purge : le volume reste, le mot de passe scellé reste la seule copie de celui qui l'ouvre.
+        // Without purge: the volume stays, the sealed password remains the only copy of the one that opens it.
         Mockito.verify(this.secrets, Mockito.times(1)).deleteSecretById(any(), eq("secret-1"));
 
         InOrder order = Mockito.inOrder(this.adapter, this.repo);
@@ -257,7 +257,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("start/stop : l'adaptateur est appelé, un entrepôt absent rend vide")
+    @DisplayName("start/stop: the adapter is called, an absent warehouse returns empty")
     void startAndStopReachTheAdapter() {
         DataWarehouse stored = warehouse("infra-1");
         stored.setId("dw-1");
@@ -276,7 +276,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("start/stop : un entrepôt externe est refusé en 400, sans adaptateur 501")
+    @DisplayName("start/stop: an external warehouse is refused with a 400, without an adapter 501")
     void startRefusesNonManagedAndMissingAdapter() {
         DataWarehouse external = warehouse("infra-1");
         external.setId("dw-2");
@@ -294,7 +294,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("suppression : un cluster qui refuse laisse la ligne en place")
+    @DisplayName("deletion: a cluster that refuses leaves the row in place")
     void aClusterFailureOnDeleteKeepsTheRow() {
         DataWarehouse stored = warehouse("infra-1");
         stored.setId("dw-1");
@@ -306,7 +306,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("purge : un coffre qui refuse de retirer le secret n'empêche pas la suppression de la ligne")
+    @DisplayName("purge: a vault that refuses to remove the secret does not prevent the row's deletion")
     void aVaultFailureOnPurgeDoesNotKeepTheRow() {
         DataWarehouse stored = warehouse("infra-1");
         stored.setId("dw-1");
@@ -319,7 +319,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("sans infrastructure_id NI type d'instance : c'est infrastructure_id qui est nommé d'abord")
+    @DisplayName("with neither infrastructure_id NOR instance type: infrastructure_id is named first")
     void infrastructureIsReportedBeforeTheInstanceType() {
         DataWarehouse dw = warehouse(null);
         ((ExternalDataWarehouseOptions) dw.getOptions()).setInstanceType(null);
@@ -330,7 +330,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("TLS : le certificat posé par le déploiement est écrit dans la ligne (GET le rend, graal-api l'épingle) ; celui de l'appelant est effacé")
+    @DisplayName("TLS: the certificate set by the deployment is written in the row (GET returns it, graal-api pins it); the caller's is cleared")
     void creationKeepsTheCertificate() {
         Mockito.doAnswer(i -> {
             DataWarehouse dw = i.getArgument(1);
@@ -338,7 +338,7 @@ class ManagedDatabaseManagerTest {
             return Mono.just(dw);
         }).when(this.adapter).create(any(), any(), anyString(), anyString(), anyString());
         DataWarehouse asked = warehouse("infra-1");
-        ((ExternalDataWarehouseOptions) asked.getOptions()).setTlsCertificate("certificat-de-l-appelant");
+        ((ExternalDataWarehouseOptions) asked.getOptions()).setTlsCertificate("caller-certificate");
         Mockito.doAnswer(i -> {
             assertThat(((ExternalDataWarehouseOptions) ((DataWarehouse) i.getArgument(1)).getOptions()).getTlsCertificate()).isNull();
             return Mono.empty();
@@ -354,9 +354,9 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("revue de #466 : une étape APRÈS le déploiement échoue — objets du cluster purgés, ligne et secret scellé retirés, l'erreur d'origine rendue")
+    @DisplayName("review of #466: a step AFTER the deployment fails — cluster objects purged, row and sealed secret removed, the original error returned")
     void aFailureAfterTheDeploymentRemovesTheClusterObjects() {
-        RuntimeException boom = new IllegalStateException("écriture de la ligne");
+        RuntimeException boom = new IllegalStateException("writing the row");
         Mockito.doReturn(Mono.error(boom)).when(this.repo).updateDataWarehouse(any(), any());
         StepVerifier.create(asUser(this.manager.createDataWarehouse(this.tenant, warehouse("infra-1"))))
                 .verifyErrorSatisfies(e -> assertThat(e).isSameAs(boom));
@@ -368,7 +368,7 @@ class ManagedDatabaseManagerTest {
         order.verify(this.secrets).internalDeleteHeldSecret(any(), eq(MIGRATION_SECRET));
         Mockito.verify(this.quota, Mockito.never()).incrementOrDecrementValueForQuota(any(), anyString(), anyInt());
 
-        // Le quota ou l'index de recherche échouent : même nettoyage.
+        // The quota or the search index fail: same cleanup.
         Mockito.clearInvocations(this.adapter, this.repo, this.secrets);
         Mockito.doAnswer(i -> Mono.just(i.getArgument(1))).when(this.repo).updateDataWarehouse(any(), any());
         Mockito.doReturn(Mono.error(new IllegalStateException("index"))).when(this.search).save(any(Tenant.class), any());
@@ -377,7 +377,7 @@ class ManagedDatabaseManagerTest {
         Mockito.verify(this.secrets).deleteSecretById(any(), eq("secret-1"));
     }
 
-    /** Un gestionnaire de transactions qui compte celles qui sont ouvertes : dit si un appel tombe dans l'une d'elles. */
+    /** A transaction manager that counts those open: tells whether a call falls inside one of them. */
     static final class CountingTransactionManager extends org.springframework.transaction.reactive.AbstractReactiveTransactionManager {
         final java.util.concurrent.atomic.AtomicInteger open = new java.util.concurrent.atomic.AtomicInteger();
         final java.util.concurrent.atomic.AtomicInteger begun = new java.util.concurrent.atomic.AtomicInteger();
@@ -410,7 +410,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("revue de #466 : la reprise d'une base du lot 1 appelle le cluster HORS transaction ; la ligne du certificat et les quotas, chacun dans une transaction courte")
+    @DisplayName("review of #466: resuming a lot 1 database calls the cluster OUTSIDE a transaction; the certificate row and the quotas, each in a short transaction")
     void startCallsTheClusterOutsideAnyTransaction() {
         CountingTransactionManager tx = new CountingTransactionManager();
         this.manager.setTransactionManager(tx);
@@ -426,7 +426,7 @@ class ManagedDatabaseManagerTest {
             return PEM;
         }));
         Mockito.doAnswer(i -> Mono.fromSupplier(() -> {
-            seen.add("ligne:" + tx.open.get());
+            seen.add("line:" + tx.open.get());
             return (DataWarehouse) i.getArgument(1);
         })).when(this.repo).updateDataWarehouse(any(), any());
         Mockito.when(guard.admit(any(), any())).thenAnswer(i -> Mono.fromRunnable(() -> seen.add("quotas:" + tx.open.get())));
@@ -438,18 +438,18 @@ class ManagedDatabaseManagerTest {
             return (String) i.getArgument(2);
         }));
         Mockito.when(this.repo.setMigrationSecretIdIfAbsent(any(), eq("dw-1"), anyString())).thenAnswer(i -> Mono.fromSupplier(() -> {
-            seen.add("colonne:" + tx.open.get());
+            seen.add("column:" + tx.open.get());
             return true;
         }));
 
         StepVerifier.create(this.manager.startDataWarehouse(this.tenant, "dw-1")).expectNextCount(1).verifyComplete();
-        assertThat(seen).containsExactly("enableTls:0", "ligne:1", "migration:0", "colonne:1", "quotas:1", "start:0");
+        assertThat(seen).containsExactly("enableTls:0", "line:1", "migration:0", "column:1", "quotas:1", "start:0");
         assertThat(tx.begun.get()).isEqualTo(3);
         assertThat(tx.open.get()).isZero();
     }
 
     @Test
-    @DisplayName("compte de migration d'une base d'avant lui : posé à la reprise (secret TENU, colonne) ; une base qui l'a n'y repasse pas ; le perdant d'une course retire le sien")
+    @DisplayName("migration account of a database that predates it: set at resume (HELD secret, column); a database that has it is not revisited; the loser of a race removes its own")
     void startProvisionsTheMigrationAccountOfADatabaseOfBefore() {
         DataWarehouse before = warehouse("infra-1");
         before.setId("dw-1");
@@ -457,7 +457,7 @@ class ManagedDatabaseManagerTest {
         Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-1"))).thenReturn(Mono.just(before));
         Mockito.when(this.adapter.start(any(), any())).thenReturn(Mono.empty());
         Mockito.when(this.repo.findMigrationSecretId(any(), eq("dw-1"))).thenReturn(Mono.empty());
-        Mockito.when(this.adapter.enableMigrationAccount(any(), any(), anyString())).thenReturn(Mono.just("motDePasseDuSecretDuNamespace"));
+        Mockito.when(this.adapter.enableMigrationAccount(any(), any(), anyString())).thenReturn(Mono.just("motDePassDuSecretDuNamespace"));
 
         StepVerifier.create(this.manager.startDataWarehouse(this.tenant, "dw-1")).expectNextCount(1).verifyComplete();
         ArgumentCaptor<Secret> held = ArgumentCaptor.forClass(Secret.class);
@@ -468,7 +468,7 @@ class ManagedDatabaseManagerTest {
         order.verify(this.adapter).start(any(), eq(before));
         // The password of the namespace's Secret (which wins a race), sealed as a held secret.
         assertThat(graal.systems.system.HeldSecrets.isHeld(held.getValue())).isTrue();
-        assertThat(new String(java.util.Base64.getDecoder().decode(held.getValue().getData()))).isEqualTo("motDePasseDuSecretDuNamespace");
+        assertThat(new String(java.util.Base64.getDecoder().decode(held.getValue().getData()))).isEqualTo("motDePassDuSecretDuNamespace");
         Mockito.verify(this.secrets, Mockito.never()).internalDeleteHeldSecret(any(), anyString());
         Mockito.verify(this.adapter, Mockito.never()).enableTls(any(), any());
 
@@ -485,7 +485,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-11-12 : une colonne qui cite un secret tenu disparu est vidée puis le compte reposé ; une colonne non écrite retire le secret scellé")
+    @DisplayName("2026-11-12 review: a column that cites a vanished held secret is cleared then the account set again; an unwritten column removes the sealed secret")
     void aDanglingMigrationSecretIsRepaired() {
         DataWarehouse dw = warehouse("infra-1");
         dw.setId("dw-1");
@@ -509,7 +509,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("suppression, purge ou non : le secret tenu du compte de migration part APRÈS la ligne (sans ligne, personne ne l'ouvrirait plus)")
+    @DisplayName("deletion, purge or not: the held secret of the migration account goes AFTER the row (without the row, nobody could open it anymore)")
     void deleteDropsTheMigrationSecret() {
         DataWarehouse stored = warehouse("infra-1");
         stored.setId("dw-1");
@@ -523,12 +523,12 @@ class ManagedDatabaseManagerTest {
         StepVerifier.create(this.manager.deleteDataWarehouseById(this.tenant, "dw-1", true)).expectNextCount(1).verifyComplete();
         Mockito.verify(this.secrets, Mockito.times(2)).internalDeleteHeldSecret(any(), eq(MIGRATION_SECRET));
         // A vault that refuses does not keep the row.
-        Mockito.when(this.secrets.internalDeleteHeldSecret(any(), anyString())).thenReturn(Mono.error(new IllegalStateException("coffre")));
+        Mockito.when(this.secrets.internalDeleteHeldSecret(any(), anyString())).thenReturn(Mono.error(new IllegalStateException("vault")));
         StepVerifier.create(this.manager.deleteDataWarehouseById(this.tenant, "dw-1", true)).expectNextCount(1).verifyComplete();
     }
 
     @Test
-    @DisplayName("mot de passe de migration : seulement si l'IDENTITÉ du job a /datawarehouse/edit ; identité absente, base non gérée, compte non posé : refus nommés")
+    @DisplayName("migration password: only if the job's IDENTITY has /datawarehouse/edit; absent identity, unmanaged database, account not set: explicit refusals")
     void theMigrationPasswordGoesOnlyToAnIdentityThatMayWrite() {
         DataWarehouse dw = warehouse("infra-1");
         dw.setId("dw-1");
@@ -536,9 +536,9 @@ class ManagedDatabaseManagerTest {
         opened.setData(java.util.Base64.getEncoder().encodeToString("motDeMigration".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         Mockito.when(this.secrets.internalOpenHeldSecret(any(), eq(MIGRATION_SECRET))).thenReturn(Mono.just(opened));
 
-        StepVerifier.create(this.manager.internalMigrationPassword(this.tenant, dw, "identite-1")).expectNext("motDeMigration").verifyComplete();
+        StepVerifier.create(this.manager.internalMigrationPassword(this.tenant, dw, "identity-1")).expectNext("motDeMigration").verifyComplete();
         Mockito.verify(this.rbac).hasPermission(any(Tenant.class), eq(graal.systems.security.rbac.Scope.of(graal.systems.security.rbac.CommonActions.DATAWAREHOUSE,
-                "dw-1", graal.systems.security.rbac.CommonActions.DATAWAREHOUSE_EDIT)), eq("client"), eq("identite-1"));
+                "dw-1", graal.systems.security.rbac.CommonActions.DATAWAREHOUSE_EDIT)), eq("client"), eq("identity-1"));
 
         // The identity may not write: refused BEFORE the vault is opened.
         Mockito.clearInvocations(this.secrets);
@@ -558,18 +558,18 @@ class ManagedDatabaseManagerTest {
         DataWarehouse external = warehouse("infra-1");
         external.setId("dw-2");
         external.setType("external");
-        StepVerifier.create(this.manager.internalMigrationPassword(this.tenant, external, "identite-1"))
+        StepVerifier.create(this.manager.internalMigrationPassword(this.tenant, external, "identity-1"))
                 .verifyErrorMatches(e -> e instanceof InternalException ie && ie.getError().getCode().equals("DATAWAREHOUSE_INVALID"));
 
         // Created before the account and not restarted since: the refusal says how to provision it.
         Mockito.when(this.repo.findMigrationSecretId(any(), eq("dw-1"))).thenReturn(Mono.empty());
-        StepVerifier.create(this.manager.internalMigrationPassword(this.tenant, dw, "identite-1"))
+        StepVerifier.create(this.manager.internalMigrationPassword(this.tenant, dw, "identity-1"))
                 .verifyErrorMatches(e -> e instanceof InternalException ie && ie.getError().getCode().equals("DATAWAREHOUSE_INVALID")
                         && e.getMessage().contains("/start"));
     }
 
     @Test
-    @DisplayName("TLS d'une base du lot 1 : posé à la reprise suivante (certificat gardé dans la ligne AVANT le démarrage) ; une base qui l'a déjà n'y repasse pas")
+    @DisplayName("TLS of a lot 1 database: set at the next resume (certificate kept in the row BEFORE startup); a database that already has it is not revisited")
     void startEnablesTlsOnALegacyDatabase() {
         DataWarehouse legacy = warehouse("infra-1");
         legacy.setId("dw-1");
@@ -583,21 +583,21 @@ class ManagedDatabaseManagerTest {
                 PEM.equals(((ExternalDataWarehouseOptions) dw.getOptions()).getTlsCertificate())));
         order.verify(this.adapter).start(any(), eq(legacy));
 
-        // Seconde reprise : le certificat est là, rien n'est relancé ni réécrit.
+        // Second resume: the certificate is there, nothing is relaunched or rewritten.
         StepVerifier.create(this.manager.startDataWarehouse(this.tenant, "dw-1")).expectNextCount(1).verifyComplete();
         Mockito.verify(this.adapter, Mockito.times(1)).enableTls(any(), any());
         Mockito.verify(this.repo, Mockito.times(1)).updateDataWarehouse(any(), any());
     }
 
     @Test
-    @DisplayName("PATCH : tls_certificate d'une base gérée ne change pas (400 nommé) ; celui d'un entrepôt externe n'est pas écrit")
+    @DisplayName("PATCH: tls_certificate of a managed database does not change (explicit 400); that of an external warehouse is not written")
     void theCertificateIsReadOnly() {
         DataWarehouse old = warehouse("infra-1");
         old.setId("dw-1");
         ((ExternalDataWarehouseOptions) old.getOptions()).setTlsCertificate(PEM);
         DataWarehouse changed = warehouse("infra-1");
         changed.setId("dw-1");
-        ((ExternalDataWarehouseOptions) changed.getOptions()).setTlsCertificate("autre");
+        ((ExternalDataWarehouseOptions) changed.getOptions()).setTlsCertificate("other");
         assertThat(DataWarehouseManager.managedDatabaseChange(old, changed)).isEqualTo("tls_certificate");
         StepVerifier.create(this.manager.updateDataWarehouse(this.tenant, old, changed))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("DATAWAREHOUSE_INVALID").hasMessageContaining("tls_certificate"));
@@ -608,7 +608,7 @@ class ManagedDatabaseManagerTest {
         DataWarehouse patched = warehouse(null);
         patched.setId("dw-2");
         patched.setType("external");
-        ((ExternalDataWarehouseOptions) patched.getOptions()).setTlsCertificate("autre");
+        ((ExternalDataWarehouseOptions) patched.getOptions()).setTlsCertificate("other");
         Mockito.when(this.search.update(any(Tenant.class), any())).thenReturn(Mono.empty());
         StepVerifier.create(this.manager.updateDataWarehouse(this.tenant, external, patched)).expectNextCount(1).verifyComplete();
         Mockito.verify(this.repo).updateDataWarehouse(any(), Mockito.argThat(dw ->
@@ -616,7 +616,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("PATCH : la version est celle du serveur (création, bascule d'une montée), jamais celle d'un corps")
+    @DisplayName("PATCH: the version is the server's (creation, switchover of an upgrade), never that of a body")
     void theVersionIsNeverReadFromABody() {
         DataWarehouse external = warehouse(null);
         external.setId("dw-3");
@@ -632,7 +632,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("quotas (ADR 0100 §4) : création refusée AVANT le coffre et la ligne ; reprise d'une base arrêtée admise puis notée en marche avant le démarrage ; arrêt noté après")
+    @DisplayName("quotas (ADR 0100 §4): creation refused BEFORE the vault and the row; resume of a stopped database admitted then recorded as running before startup; stop recorded after")
     void quotasAtCreationStartAndStop() {
         DataWarehouseQuotaGuard guard = Mockito.mock(DataWarehouseQuotaGuard.class);
         this.manager.setDataWarehouseQuotaGuard(guard);
@@ -652,29 +652,29 @@ class ManagedDatabaseManagerTest {
         Mockito.when(this.adapter.start(any(), any())).thenReturn(Mono.empty());
         Mockito.when(this.adapter.stop(any(), any())).thenReturn(Mono.empty());
         Mockito.when(this.repo.isDataWarehouseStopped(any(), eq("dw-1"))).thenReturn(Mono.just(true));
-        // Arrêtée, au plafond : refusée, ni notée en marche ni démarrée.
+        // Stopped, at the cap: refused, neither recorded as running nor started.
         StepVerifier.create(this.manager.startDataWarehouse(this.tenant, "dw-1"))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("QUOTA_EXCEEDED"));
         Mockito.verify(this.adapter, Mockito.never()).start(any(), any());
         Mockito.verify(this.repo, Mockito.never()).markDataWarehouseStopped(any(), anyString(), eq(false));
-        // Sous le plafond : admise, notée en marche AVANT le démarrage.
+        // Under the cap: admitted, recorded as running BEFORE startup.
         Mockito.when(guard.admit(any(), any())).thenReturn(Mono.empty());
         StepVerifier.create(this.manager.startDataWarehouse(this.tenant, "dw-1")).expectNextCount(1).verifyComplete();
         InOrder order = Mockito.inOrder(guard, this.repo, this.adapter);
         order.verify(guard).admit(any(), eq(stored));
         order.verify(this.repo).markDataWarehouseStopped(any(), eq("dw-1"), eq(false));
         order.verify(this.adapter).start(any(), eq(stored));
-        // Déjà en marche : ni recomptée ni refusée.
+        // Already running: neither counted again nor refused.
         Mockito.when(this.repo.isDataWarehouseStopped(any(), eq("dw-1"))).thenReturn(Mono.just(false));
         Mockito.clearInvocations(guard);
         StepVerifier.create(this.manager.startDataWarehouse(this.tenant, "dw-1")).expectNextCount(1).verifyComplete();
         Mockito.verifyNoInteractions(guard);
-        // Arrêt : noté APRÈS l'arrêt réussi.
+        // Stop: recorded AFTER the successful stop.
         StepVerifier.create(this.manager.stopDataWarehouse(this.tenant, "dw-1")).expectNextCount(1).verifyComplete();
         InOrder stop = Mockito.inOrder(this.adapter, this.repo);
         stop.verify(this.adapter).stop(any(), eq(stored));
         stop.verify(this.repo).markDataWarehouseStopped(any(), eq("dw-1"), eq(true));
-        // Un arrêt refusé par le cluster ne sort pas l'entrepôt des quotas.
+        // A stop refused by the cluster does not take the warehouse out of the quotas.
         Mockito.clearInvocations(this.repo);
         Mockito.when(this.adapter.stop(any(), any())).thenReturn(Mono.error(new IllegalStateException("cluster")));
         StepVerifier.create(this.manager.stopDataWarehouse(this.tenant, "dw-1")).expectError().verify();
@@ -693,7 +693,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("promote (ADR 0119) : le cluster d'abord, puis la ligne passe hors standby")
+    @DisplayName("promote (ADR 0119): the cluster first, then the row leaves standby")
     void promoteRemovesTheStandby() {
         this.manager.setAdoptedClusterEnabled(true);
         DataWarehouse dw = adopted(true);
@@ -706,7 +706,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("promote : 409 DATAWAREHOUSE_NOT_STANDBY si déjà promu, 400 si ce n'est pas un cluster adopté")
+    @DisplayName("promote: 409 DATAWAREHOUSE_NOT_STANDBY if already promoted, 400 if it is not an adopted cluster")
     void promoteRefusals() {
         this.manager.setAdoptedClusterEnabled(true);
         adopted(false);
@@ -720,7 +720,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("promote : drapeau coupé = 501 datawarehouse.adopted-cluster, sans droit = refus, rien n'atteint le cluster")
+    @DisplayName("promote: flag off = 501 datawarehouse.adopted-cluster, without permission = refusal, nothing reaches the cluster")
     void promoteIsGated() {
         adopted(true);
         StepVerifier.create(this.manager.promoteDataWarehouse(this.tenant, "dw-a"))
@@ -733,7 +733,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("upgrade (ADR 0100, addendum) : la demande lance la montée, la ligne n'est mise à jour qu'à la bascule, suivie par l'instance")
+    @DisplayName("upgrade (ADR 0100, addendum): the request starts the upgrade, the row is updated only at the switchover, followed by the instance")
     void upgradeFollowsTheCopyUntilTheSwitch() {
         this.manager.setUpgradePollSeconds(1);
         DataWarehouse dw = warehouse("infra-1");
@@ -745,13 +745,13 @@ class ManagedDatabaseManagerTest {
 
         StepVerifier.create(this.manager.upgradeDataWarehouse(this.tenant, "dw-m")).expectNext(dw).verifyComplete();
         Mockito.verify(this.repo, Mockito.never()).updateDataWarehouse(any(), any());
-        // le suivi : trois pas, puis la ligne
+        // the monitoring: three steps, then the row
         Mockito.verify(this.repo, Mockito.timeout(10_000)).updateDataWarehouse(any(), eq(dw));
         Mockito.verify(this.adapter, Mockito.times(3)).upgrade(any(), eq(dw), eq(true));
     }
 
     @Test
-    @DisplayName("upgrade : une montée ratée n'écrit rien en base ; un cluster adopté promu est monté par l'opérateur (ligne mise à jour)")
+    @DisplayName("upgrade: a failed upgrade writes nothing to the database; a promoted adopted cluster is upgraded by the operator (row updated)")
     void upgradeFailureAndAdoptedCluster() {
         this.manager.setUpgradePollSeconds(1);
         DataWarehouse failing = warehouse("infra-1");
@@ -775,7 +775,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("upgrade : refusé (409) pour un cluster adopté encore en standby ou sans archive propre, (400) pour une base qui n'est pas PostgreSQL géré ; rien n'atteint le cluster")
+    @DisplayName("upgrade: refused (409) for an adopted cluster still in standby or without its own archive, (400) for a database that is not managed PostgreSQL; nothing reaches the cluster")
     void upgradeRefusals() {
         this.manager.setAdoptedClusterEnabled(true);
         DataWarehouse standby = adopted(true);
@@ -793,7 +793,7 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("upgrade : sans adaptateur 501 datawarehouse.managed-upgrade, cluster adopté drapeau coupé 501, sans droit refusé")
+    @DisplayName("upgrade: without an adapter 501 datawarehouse.managed-upgrade, adopted cluster with flag off 501, refused without permission")
     void upgradeIsGated() {
         this.manager.setManagedDatabaseSchedulerAdapter(null);
         StepVerifier.create(this.manager.upgradeDataWarehouse(this.tenant, "dw-a"))

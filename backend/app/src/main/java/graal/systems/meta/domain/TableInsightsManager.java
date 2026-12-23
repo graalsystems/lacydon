@@ -31,19 +31,19 @@ import reactor.core.publisher.Mono;
 import java.util.Map;
 
 /**
- * Ce que le MOTEUR sait d'une table du catalogue (2026-10-19) : son historique (snapshots Iceberg), ses
- * statistiques (métadonnées Iceberg), un aperçu de ses lignes (Trino de la plateforme), ses usages
- * (déclarés, 501 jusqu'à l'event listener Trino).
+ * What the ENGINE knows about a catalog table (2026-10-19): its history (Iceberg snapshots), its
+ * statistics (Iceberg metadata), a preview of its rows (platform Trino), its usages
+ * (declared, 501 until the Trino event listener).
  *
- * <p>Droit : {@code /catalog/read} sur la couche, revérifié ici (le handler l'a déjà obtenu en lisant la
- * table) ; l'aperçu exige EN PLUS {@code /datawarehouse/read} sur l'entrepôt trino, vérifié par le port
- * de requête de {@code system} sous l'identité de l'appelant. Les statistiques rendent les compteurs à tout
- * lecteur du catalogue, mais le min et le max des colonnes (des VALEURS de la table) seulement à qui a ce
- * même droit (revue de sécurité du 2026-10-20) ; sinon ils sont absents.</p>
+ * <p>Permission: {@code /catalog/read} on the layer, rechecked here (the handler already obtained it by
+ * reading the table); the preview ALSO requires {@code /datawarehouse/read} on the trino warehouse, checked by
+ * {@code system}'s query port under the caller's identity. The statistics return the counters to any
+ * catalog reader, but the min and max of the columns (VALUES of the table) only to whoever has this
+ * same permission (security review of 2026-10-20); otherwise they are absent.</p>
  *
- * <p>La table doit porter une référence moteur — posée par la synchronisation, jamais par un client
- * ({@link CatalogGovernance}) — dans le namespace DU LOCATAIRE ; sinon 400 {@code TABLE_WITHOUT_ENGINE}.
- * Le moteur ne la connaît plus : 404.</p>
+ * <p>The table must carry an engine reference — set by the synchronization, never by a client
+ * ({@link CatalogGovernance}) — in the TENANT's namespace; otherwise 400 {@code TABLE_WITHOUT_ENGINE}.
+ * The engine no longer knows it: 404.</p>
  */
 @Service
 public class TableInsightsManager implements TableInsightsInputPort {
@@ -66,7 +66,7 @@ public class TableInsightsManager implements TableInsightsInputPort {
         return this.technical.getIfAvailable(() -> TechnicalCatalogAdapter.NONE);
     }
 
-    /** La référence moteur de la table, dans le namespace du locataire ; l'erreur nommée sinon. */
+    /** The engine reference of the table, in the tenant's namespace; the explicit error otherwise. */
     private Mono<TableEngine> engine(Tenant tenant, Layer layer, Table table) {
         return this.rbacService.doIfPermission(tenant, CommonActions.CATALOG, layer.getId(), CommonActions.CATALOG_READ, Mono.defer(() -> {
             TableEngine engine = table.getEngine();
@@ -79,8 +79,8 @@ public class TableInsightsManager implements TableInsightsInputPort {
             }
             if (!java.util.Objects.equals(engine.namespace(), tech.namespace(tenant))
                     || !java.util.Objects.equals(engine.catalog(), tech.engineCatalog())) {
-                // une référence hors du namespace du locataire, ou d'un autre catalogue que celui de la plateforme,
-                // ne se lit jamais (défense en profondeur ; le catalogue vérifié depuis le 2026-10-20)
+                // a reference outside the tenant's namespace, or from a catalog other than the platform's,
+                // is never read (defense in depth; the catalog checked since 2026-10-20)
                 return Mono.error(StandardErrorCodes.TABLE_WITHOUT_ENGINE.wrapAsException(table.getTechnicalName()));
             }
             return Mono.just(engine);
@@ -107,8 +107,8 @@ public class TableInsightsManager implements TableInsightsInputPort {
     }
 
     /**
-     * Le droit de voir les bornes min/max = celui de l'aperçu, sous l'identité de l'appelant. Fermé par
-     * défaut : pas d'adaptateur d'aperçu, pas d'entrepôt trino, ou une erreur en le vérifiant → pas de bornes.
+     * The permission to see the min/max bounds = that of the preview, under the caller's identity. Closed by
+     * default: no preview adapter, no trino warehouse, or an error while checking it → no bounds.
      */
     private Mono<Boolean> boundsAllowed(Tenant tenant) {
         TablePreviewAdapter adapter = this.previews.getIfAvailable();

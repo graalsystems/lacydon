@@ -40,24 +40,24 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * SEC-12 (2026-10-06, {@code fix/quotas-atomiques}) : le contrôle des quotas et l'écriture du run sont
- * atomiques PAR LOCATAIRE. Sur un vrai PostgreSQL et les vrais beans, {@value #LAUNCHES} lancements
- * simultanés, chacun dans sa transaction comme {@code JobManager#createRunForJob} : contrôle
- * ({@link QuotaEnforcerJobEnricher}), écriture du run, puis 300 ms avant le commit — la place de
- * l'ordonnancement Kubernetes. Avec {@code run.max.parallel} = {@value #LIMIT}, jamais plus de
- * {@value #LIMIT} runs écrits.
+ * SEC-12 (2026-10-06, {@code fix/quotas-atomiques}): the quota check and the run write are
+ * atomic PER TENANT. On a real PostgreSQL and the real beans, {@value #LAUNCHES} simultaneous
+ * launches, each in its own transaction like {@code JobManager#createRunForJob}: check
+ * ({@link QuotaEnforcerJobEnricher}), run write, then 300 ms before the commit — the place of
+ * Kubernetes scheduling. With {@code run.max.parallel} = {@value #LIMIT}, never more than
+ * {@value #LIMIT} runs written.
  *
- * <p>Le témoin rejoue la même chose SANS le verrou (l'usage lu directement) : tous les lancements
- * comptent zéro run avant qu'aucun ne commite, et tous passent. C'est ce que le verrou empêche ; si le
- * témoin cessait de dépasser, le premier test ne prouverait plus rien.</p>
+ * <p>The control replays the same thing WITHOUT the lock (usage read directly): all launches
+ * count zero run before any commits, and all pass. That is what the lock prevents; if the
+ * control stopped exceeding, the first test would prove nothing anymore.</p>
  *
- * <p>Pas par HTTP : dans le harnais, aucune infrastructure ne sait ordonnancer, la transaction de
- * {@code createRunForJob} y finit en rollback et ne laisse aucun run à compter.</p>
+ * <p>Not through HTTP: in the harness, no infrastructure knows how to schedule, the transaction of
+ * {@code createRunForJob} ends there in a rollback and leaves no run to count.</p>
  */
 class RunQuotaConcurrencyContextTest extends FullContextTest {
 
     static final String TENANT = "rq-concurrence";
-    static final String PROJECT = "rq-concurrence-projet";
+    static final String PROJECT = "rq-concurrence-project";
     static final String INFRA = "rq-concurrence-infra";
     static final int LAUNCHES = 6;
     static final int LIMIT = 2;
@@ -97,24 +97,24 @@ class RunQuotaConcurrencyContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("6 lancements simultanés, run.max.parallel = 2 : exactement 2 runs écrits, 4 refus QUOTA_EXCEEDED")
+    @DisplayName("6 simultaneous launches, run.max.parallel = 2: exactly 2 runs written, 4 QUOTA_EXCEEDED refusals")
     void parallelLaunchesNeverExceedTheQuota() {
         QuotaEnforcerJobEnricher enricher = this.context.getBean(QuotaEnforcerJobEnricher.class);
 
         List<String> outcomes = launchAll(run -> enricher.verifyAndPrepareForRun(this.tenant, this.job, run).then());
 
-        assertThat(runs()).as("runs écrits (issues : %s)", outcomes).isEqualTo(String.valueOf(LIMIT));
-        assertThat(outcomes).filteredOn("lancé"::equals).hasSize(LIMIT);
+        assertThat(runs()).as("runs written (outcomes: %s)", outcomes).isEqualTo(String.valueOf(LIMIT));
+        assertThat(outcomes).filteredOn("launched"::equals).hasSize(LIMIT);
         assertThat(outcomes).filteredOn("QUOTA_EXCEEDED"::equals).hasSize(LAUNCHES - LIMIT);
     }
 
     @Test
-    @DisplayName("témoin sans verrou : les mêmes lancements dépassent le quota")
+    @DisplayName("control without a lock: the same launches exceed the quota")
     void withoutTheLockTheQuotaIsExceeded() {
         ResourceUsageInputPort usage = this.context.getBean(ResourceUsageInputPort.class);
         QuotaManagerInputPort quotas = this.context.getBean(QuotaManagerInputPort.class);
 
-        // Le même contrôle que l'enrichisseur pour run.max.parallel, SANS lockRunLaunches.
+        // The same check as the enricher for run.max.parallel, WITHOUT lockRunLaunches.
         List<String> outcomes = launchAll(run -> quotas.findQuotaLimitsForTenantOrSkuOrDefault(this.tenant)
                 .filter(q -> "run.max.parallel".equals(q.getKey()))
                 .map(Quota::getLimit)
@@ -124,14 +124,14 @@ class RunQuotaConcurrencyContextTest extends FullContextTest {
                         ? Mono.<Void>error(new IllegalStateException("QUOTA_EXCEEDED"))
                         : Mono.empty()));
 
-        assertThat(Integer.parseInt(runs())).as("runs écrits sans verrou (issues : %s)", outcomes).isGreaterThan(LIMIT);
+        assertThat(Integer.parseInt(runs())).as("runs written without a lock (outcomes: %s)", outcomes).isGreaterThan(LIMIT);
     }
 
     @Test
-    @DisplayName("le vrai chemin de lancement est transactionnel : le verrou y tient jusqu'à l'écriture du run")
+    @DisplayName("the real launch path is transactional: the lock holds there until the run is written")
     void theRealLaunchPathIsTransactional() throws NoSuchMethodException {
         Object jobs = this.context.getBean(graal.systems.system.port.JobManagerInputPort.class);
-        assertThat(org.springframework.aop.support.AopUtils.isAopProxy(jobs)).as("JobManager derrière un proxy").isTrue();
+        assertThat(org.springframework.aop.support.AopUtils.isAopProxy(jobs)).as("JobManager behind a proxy").isTrue();
         java.lang.reflect.Method method = graal.systems.system.domain.JobManager.class
                 .getMethod("createRunForJob", Tenant.class, String.class, JobRun.class);
         org.springframework.transaction.interceptor.TransactionAttribute attribute =
@@ -150,7 +150,7 @@ class RunQuotaConcurrencyContextTest extends FullContextTest {
                     Mono<String> launch = check.apply(run)
                             .then(jobs.createRunForJob(this.tenant, this.job, run))
                             .delayElement(SCHEDULING)
-                            .thenReturn("lancé");
+                            .thenReturn("launched");
                     return transaction.transactional(launch)
                             .onErrorResume(e -> Mono.just(e instanceof InternalException ie
                                     ? ie.getError().getCode()

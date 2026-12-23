@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { GlossaryListPage } from '@/features/data/catalog/glossary-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Glossaire métier du locataire (`GET /glossary/terms?search`) ; la recherche vit dans l'URL. */
+/** Business glossary of the tenant (`GET /glossary/terms?search`); the search lives in the URL. */
 export const Route = createFileRoute('/$tenant/glossary/')({
   validateSearch: (search: Record<string, unknown>): { search?: string } => {
     const value = typeof search['search'] === 'string' ? search['search'].trim() : '';

@@ -67,13 +67,13 @@ class JobPlannerTest {
 
     @SuppressWarnings("unchecked")
     @Test
-    @DisplayName("une échéance réservée donne un run NORMAL, sous l'identité système, avec la cible du cron")
-    void unRunParEcheance() {
+    @DisplayName("a reserved due time gives a NORMAL run, under the system identity, with the cron's target")
+    void oneRunPerSchedule() {
         Mockito.when(this.schedules.claimDue(eq(NOW), eq(20), any())).thenReturn(Flux.just(planned("job-1")));
         Mockito.when(this.jobs.createRunForJob(any(), eq("job-1"), any())).thenAnswer(inv -> {
             JobRun run = inv.getArgument(2);
             return ReactiveSecurityContextHolder.getContext().map(SecurityContext::getAuthentication).map(a -> {
-                assertThat(((InternalAuthentication) a).isAdmin()).as("identité système").isTrue();
+                assertThat(((InternalAuthentication) a).isAdmin()).as("system identity").isTrue();
                 run.setId("run-1");
                 return run;
             });
@@ -90,20 +90,20 @@ class JobPlannerTest {
         JobRun run = created.getValue();
         assertThat(run.getInfrastructureId()).isEqualTo("infra-1");
         assertThat(run.getName()).isEqualTo("cron-20260930-1000");
-        assertThat(run.getOwner()).as("propriétaire = l'appelant système").isEqualTo(SystemAuthentications.SUBJECT);
+        assertThat(run.getOwner()).as("owner = the system caller").isEqualTo(SystemAuthentications.SUBJECT);
         assertThat(LogicalDate.of(run)).contains(NOW.toString());
 
         ArgumentCaptor<Function<PlannedJob, Optional<Instant>>> next = ArgumentCaptor.forClass(Function.class);
         Mockito.verify(this.schedules).claimDue(eq(NOW), eq(20), next.capture());
-        // L'échéance suivante est calculée depuis MAINTENANT : pas de rattrapage.
+        // The next due time is computed from NOW: no catch-up.
         assertThat(next.getValue().apply(planned("job-1"))).contains(NOW.plusSeconds(60));
     }
 
     @Test
-    @DisplayName("une échéance en échec est journalisée et n'arrête pas les suivantes")
-    void unEchecNArretePasLesAutres() {
+    @DisplayName("a failed due time is logged and does not stop the following ones")
+    void aFailureDoesNotStopTheOthers() {
         Mockito.when(this.schedules.claimDue(eq(NOW), anyInt(), any())).thenReturn(Flux.just(planned("job-ko"), planned("job-ok")));
-        Mockito.when(this.jobs.createRunForJob(any(), eq("job-ko"), any())).thenReturn(Mono.error(new IllegalStateException("infrastructure supprimée")));
+        Mockito.when(this.jobs.createRunForJob(any(), eq("job-ko"), any())).thenReturn(Mono.error(new IllegalStateException("infrastructure deleted")));
         Mockito.when(this.jobs.createRunForJob(any(), eq("job-ok"), any())).thenAnswer(inv -> {
             JobRun run = inv.getArgument(2);
             run.setId("run-ok");
@@ -124,10 +124,10 @@ class JobPlannerTest {
     }
 
     @Test
-    @DisplayName("RATTRAPAGE après une coupure de 3 h d'un cron horaire : last (défaut) = la dernière occurrence seule ; all = les trois ; none = rien")
-    void rattrapageApresCoupure() {
+    @DisplayName("BACKFILL after a 3 h outage of an hourly cron: last (default) = the last occurrence only; all = the three; none = nothing")
+    void catchUpAfterOutage() {
         runsCreated();
-        Instant due = NOW.minusSeconds(3 * 3600 - 60); // 07:01 : graal-api arrêté depuis
+        Instant due = NOW.minusSeconds(3 * 3600 - 60); // 07:01: graal-api stopped since
         for (String policy : new String[]{"last", "all", "none"}) {
             Mockito.clearInvocations(this.jobs);
             PlannedJob late = new PlannedJob("energie-demo", "job-h", "1 * * * *", "UTC", "infra-1", null, due, PlannedJob.JOB, policy);
@@ -143,8 +143,8 @@ class JobPlannerTest {
     }
 
     @Test
-    @DisplayName("une occurrence À L'HEURE part aussi avec none ; une occurrence plus vieille que la fenêtre (24 h) ne part jamais")
-    void alHeureEtFenetre() {
+    @DisplayName("an ON TIME occurrence also starts with none; an occurrence older than the window (24 h) never starts")
+    void onTimeAndWindow() {
         runsCreated();
         PlannedJob onTime = new PlannedJob("energie-demo", "job-m", "* * * * *", "UTC", "infra-1", null, NOW, PlannedJob.JOB, "none");
         PlannedJob ancient = new PlannedJob("energie-demo", "job-d", "0 3 1 1 *", "UTC", "infra-1", null,
@@ -154,8 +154,8 @@ class JobPlannerTest {
     }
 
     @Test
-    @DisplayName("un WORKFLOW planifié par cron donne un run de workflow, avec sa date logique")
-    void workflowPlanifie() {
+    @DisplayName("a WORKFLOW scheduled by cron gives a workflow run, with its logical date")
+    void scheduledWorkflow() {
         PlannedJob wf = new PlannedJob("energie-demo", "wf-1", "* * * * *", "UTC", "infra-1", null, NOW, PlannedJob.WORKFLOW, "last");
         Mockito.when(this.schedules.claimDue(eq(NOW), anyInt(), any())).thenReturn(Flux.just(wf));
         Mockito.when(this.workflows.createRunForWorkflow(any(), eq("wf-1"), any())).thenAnswer(inv -> {
@@ -176,8 +176,8 @@ class JobPlannerTest {
     }
 
     @Test
-    @DisplayName("une réplique qui n'est pas leader ne réserve aucune échéance")
-    void pasLeader() {
+    @DisplayName("a replica that is not the leader reserves no due time")
+    void notLeader() {
         JobPlanner follower = planner(new LeaderElection() {
             @Override
             public boolean isLeader() {
@@ -194,13 +194,13 @@ class JobPlannerTest {
     }
 
     @Test
-    @DisplayName("lot L2 : max_active_runs atteint, l'échéance du workflow est SAUTÉE (pas d'erreur, pas de run) et les suivantes partent")
-    void concurrenceSautee() {
-        PlannedJob plein = new PlannedJob("energie-demo", "wf-plein", "* * * * *", "UTC", "infra-1", null, NOW, PlannedJob.WORKFLOW, "last");
-        PlannedJob libre = new PlannedJob("energie-demo", "wf-libre", "* * * * *", "UTC", "infra-1", null, NOW, PlannedJob.WORKFLOW, "last");
-        Mockito.when(this.schedules.claimDue(eq(NOW), anyInt(), any())).thenReturn(Flux.just(plein, libre));
-        Mockito.when(this.workflows.createRunForWorkflow(any(), eq("wf-plein"), any()))
-                .thenReturn(Mono.error(graal.systems.system.StandardErrorCodes.WORKFLOW_CONCURRENCY.conflict("wf-plein", 1L, 1)));
+    @DisplayName("lot L2: max_active_runs reached, the workflow's due time is SKIPPED (no error, no run) and the following ones start")
+    void concurrencySkipped() {
+        PlannedJob dueSchedule = new PlannedJob("energie-demo", "wf-full", "* * * * *", "UTC", "infra-1", null, NOW, PlannedJob.WORKFLOW, "last");
+        PlannedJob free = new PlannedJob("energie-demo", "wf-libre", "* * * * *", "UTC", "infra-1", null, NOW, PlannedJob.WORKFLOW, "last");
+        Mockito.when(this.schedules.claimDue(eq(NOW), anyInt(), any())).thenReturn(Flux.just(dueSchedule, free));
+        Mockito.when(this.workflows.createRunForWorkflow(any(), eq("wf-full"), any()))
+                .thenReturn(Mono.error(graal.systems.system.StandardErrorCodes.WORKFLOW_CONCURRENCY.conflict("wf-full", 1L, 1)));
         Mockito.when(this.workflows.createRunForWorkflow(any(), eq("wf-libre"), any())).thenAnswer(inv -> {
             WorkflowRun run = inv.getArgument(2);
             run.setId("wr-libre");

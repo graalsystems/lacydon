@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { SearchPage } from '@/features/search/search-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Recherche globale (ADR 0043) — `GET /search`. Le terme vit dans l'URL : `?q=`. */
+/** Global search (ADR 0043) — `GET /search`. The term lives in the URL: `?q=`. */
 export const Route = createFileRoute('/$tenant/search')({
   validateSearch: (search: Record<string, unknown>): { q: string } => ({
     q: typeof search['q'] === 'string' ? search['q'].slice(0, 200) : '',

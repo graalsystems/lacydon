@@ -26,51 +26,51 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * L'identite sous laquelle un pont appelle le domaine voisin : <strong>celle que l'appel HTTP
- * presentait</strong>, ni plus ni moins.
+ * The identity under which a bridge calls the neighboring domain: <strong>the one that the HTTP call
+ * presented</strong>, no more, no less.
  *
- * <h2>Ce que l'appel HTTP faisait, lu dans le code</h2>
- * <p>Les adaptateurs {@code remote-*} appelaient {@code graal-api} lui-meme par Feign. Chaque appel
- * portait deux choses, et deux seulement :</p>
+ * <h2>What the HTTP call did, as read in the code</h2>
+ * <p>The {@code remote-*} adapters called {@code graal-api} itself through Feign. Each call
+ * carried two things, and two only:</p>
  * <ul>
- *   <li>l'en-tete {@code X-Tenant} = l'identifiant du locataire que l'appelant avait deja resolu ;</li>
- *   <li>un jeton {@code client_credentials} du client {@code internal.client-id}
- *       ({@code graal-internal} en dev, {@code dev/keycloak/README.md} §3), emis par le realm
- *       plateforme {@code admin} et portant le role realm {@code platform-admin}.</li>
+ *   <li>the {@code X-Tenant} header = the identifier of the tenant that the caller had already resolved;</li>
+ *   <li>a {@code client_credentials} token of the {@code internal.client-id} client
+ *       ({@code graal-internal} in dev, {@code dev/keycloak/README.md} §3), issued by the platform
+ *       realm {@code admin} and carrying the realm role {@code platform-admin}.</li>
  * </ul>
- * <p>La chaine de securite ({@code TenantBasedReactiveAuthenticationManagerResolver}) en faisait un
- * {@link InternalAuthentication} de type {@link AuthenticationType#CLIENT}, sans utilisateur, avec
- * {@code isAdmin = false} : c'est la ligne {@code new InternalAuthentication(tenantId,
- * authenticationType, null, jwt, null, false, null)} de ce resolveur. Tout ce que les gestionnaires
- * cibles decident ensuite, ils le decident sur cette authentification-la :</p>
+ * <p>The security chain ({@code TenantBasedReactiveAuthenticationManagerResolver}) turned it into an
+ * {@link InternalAuthentication} of type {@link AuthenticationType#CLIENT}, without a user, with
+ * {@code isAdmin = false}: that is the line {@code new InternalAuthentication(tenantId,
+ * authenticationType, null, jwt, null, false, null)} of that resolver. Everything the target
+ * managers then decide, they decide on that authentication:</p>
  * <ul>
- *   <li>{@code AbstractRbacService.hasPermission} : accorde, par la branche « jeton machine du realm
- *       plateforme portant le role exige » ({@code isInternalPlatformToken}) ;</li>
- *   <li>les {@code isAdmin()} locaux des gestionnaires et des handlers (emetteur qui finit par
- *       {@code realms/admin}) : vrai — c'est ce qui ouvre {@code MessageManager.sendMessage},
- *       {@code SubscriptionManager.createSubscription} et la vue {@code Internal} des identites ;</li>
- *   <li>tout test sur {@code InternalAuthentication.isAdmin()} : faux, comme pour le vrai jeton.</li>
+ *   <li>{@code AbstractRbacService.hasPermission}: grants, through the branch "machine token of the platform
+ *       realm carrying the required role" ({@code isInternalPlatformToken});</li>
+ *   <li>the local {@code isAdmin()} of the managers and handlers (issuer ending in
+ *       {@code realms/admin}): true — this is what opens {@code MessageManager.sendMessage},
+ *       {@code SubscriptionManager.createSubscription} and the {@code Internal} view of identities;</li>
+ *   <li>any test on {@code InternalAuthentication.isAdmin()}: false, as for the real token.</li>
  * </ul>
  *
- * <h2>Ce que fait cette classe</h2>
- * <p>Elle reconstruit exactement cette authentification — meme type, meme emetteur (a l'origine
- * pres, dont seul le suffixe {@code realms/admin} est jamais lu), meme {@code azp}, meme role realm
- * — et la pose dans le contexte Reactor de l'appel au port cible, a la place de celle de
- * l'appelant, comme le faisait la frontiere HTTP. Un pont ne voit donc ni plus ni moins de droits
- * que l'appel qu'il remplace : il ne contourne aucun controle, et il n'en ajoute pas (executer la
- * cible sous l'utilisateur appelant ferait echouer, par exemple, l'inscription publique de
- * {@code POST /tickets}, qui n'a pas d'utilisateur, ou l'envoi d'un courriel de facturation).</p>
+ * <h2>What this class does</h2>
+ * <p>It rebuilds exactly that authentication — same type, same issuer (except for the
+ * origin, of which only the {@code realms/admin} suffix is ever read), same {@code azp}, same realm role
+ * — and puts it into the Reactor context of the call to the target port, in place of the
+ * caller's, as the HTTP boundary did. A bridge therefore sees neither more nor fewer permissions
+ * than the call it replaces: it bypasses no check, and it adds none (executing the
+ * target under the calling user would, for example, make public sign-up through
+ * {@code POST /tickets} fail, since it has no user, or the sending of a billing e-mail).</p>
  *
- * <p>Le jeton construit ici n'est <strong>jamais signe, jamais emis, jamais accepte</strong> par la
- * chaine de securite HTTP : il n'existe que dans le contexte Reactor de l'appel, et seul le code du
- * processus peut l'y poser. Meme construction que {@code SystemAuthentications} du watcher de
- * runs, a une difference pres, voulue : ici {@code isAdmin} reste {@code false}, parce que c'etait
- * la valeur que l'appel HTTP produisait.</p>
+ * <p>The token built here is <strong>never signed, never issued, never accepted</strong> by the
+ * HTTP security chain: it only exists in the Reactor context of the call, and only the code of the
+ * process can put it there. Same construction as the {@code SystemAuthentications} of the run
+ * watcher, with one intentional difference: here {@code isAdmin} stays {@code false}, because that was
+ * the value the HTTP call produced.</p>
  */
 @Component
 public class InternalCall {
 
-    /** Origine par defaut de l'emetteur quand {@code keycloak.issuers} est vide. */
+    /** Default origin of the issuer when {@code keycloak.issuers} is empty. */
     static final String DEFAULT_ISSUER_ORIGIN = "http://graal-api.internal";
 
     private final String issuerOrigin;
@@ -87,7 +87,7 @@ public class InternalCall {
         this.platformRole = platformRole;
     }
 
-    /** L'authentification que l'appel HTTP interne produisait pour le locataire {@code tenantId}. */
+    /** The authentication that the internal HTTP call produced for tenant {@code tenantId}. */
     public InternalAuthentication authentication(String tenantId) {
         Instant now = Instant.now();
         Jwt.Builder jwt = Jwt.withTokenValue("graal-internal-call")
@@ -103,12 +103,12 @@ public class InternalCall {
         return new InternalAuthentication(tenantId, AuthenticationType.CLIENT, null, jwt.build(), null, false, null);
     }
 
-    /** Execute {@code mono} sous l'identite de l'appel interne, pour le locataire {@code tenantId}. */
+    /** Executes {@code mono} under the identity of the internal call, for tenant {@code tenantId}. */
     public <T> Mono<T> as(String tenantId, Mono<T> mono) {
         return Mono.defer(() -> mono.contextWrite(ReactiveSecurityContextHolder.withAuthentication(authentication(tenantId))));
     }
 
-    /** Execute {@code flux} sous l'identite de l'appel interne, pour le locataire {@code tenantId}. */
+    /** Executes {@code flux} under the identity of the internal call, for tenant {@code tenantId}. */
     public <T> Flux<T> as(String tenantId, Flux<T> flux) {
         return Flux.defer(() -> flux.contextWrite(ReactiveSecurityContextHolder.withAuthentication(authentication(tenantId))));
     }

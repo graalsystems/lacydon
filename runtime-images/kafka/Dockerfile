@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-# kafka — stream Kafka 4 en KRaft combiné (broker + contrôleur), un nœud par pod
-# (docs/design/orchestrateur-runs.md §4.4 ; catalogue §3.27).
-# Socle : image officielle Apache Kafka 4.3.1 (Alpine 3.23, Temurin JRE 21), Apache-2.0.
+# kafka: Kafka 4 stream in combined KRaft (broker + controller), one node per pod
+# (docs/design/run-orchestrator.md §4.4; catalog §3.27).
+# Base: official Apache Kafka 4.3.1 image (Alpine 3.23, Temurin JRE 21), Apache-2.0.
 #
-# Écarts au socle :
-# - tini (PID 1) et curl (init unseal, §6.4) ajoutés, versions apk épinglées ;
-# - uid/gid 10001 (au lieu de appuser/1000) ;
-# - /opt/kafka/config devient un lien vers /tmp/kafka/config : les scripts amont
-#   (/etc/kafka/docker/run) y écrivent la configuration finale au démarrage, ce qui
-#   rend l'image compatible readOnlyRootFilesystem (seul /tmp doit être inscriptible).
-#   Les fichiers d'origine restent dans /opt/kafka/config.dist et sont recopiés par
-#   graal-kafka-start ; LOG_DIR pointe aussi dans /tmp.
+# Differences from the base:
+# - tini (PID 1) and curl (unseal init, §6.4) added, pinned apk versions;
+# - uid/gid 10001 (instead of appuser/1000);
+# - /opt/kafka/config becomes a link to /tmp/kafka/config: the upstream scripts
+#   (/etc/kafka/docker/run) write the final configuration there at startup, which
+#   makes the image compatible with readOnlyRootFilesystem (only /tmp must be writable).
+#   The original files stay in /opt/kafka/config.dist and are copied back by
+#   graal-kafka-start; LOG_DIR also points into /tmp.
 FROM eclipse-temurin:21.0.13.1_2-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70 AS jre
 FROM apache/kafka:4.3.1@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837
 
 USER root
 
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
-# CVE-2026-111497 (CRITICAL, décodeur brotli) : le socle porte brotli-libs 1.2.0 ; Alpine publie 1.2.1-r0
-# (relevé le 2026-11-08). Même correctif que web/apps/console/docker/Dockerfile ; retirer quand le socle
-# embarque >= 1.2.1-r0. L'exception de .trivyignore.yaml expire le 2026-11-21.
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
+# CVE-2026-111497 (CRITICAL, brotli decoder): the base ships brotli-libs 1.2.0; Alpine publishes 1.2.1-r0
+# (checked on 2026-11-08). Same fix as web/apps/console/docker/Dockerfile; remove it when the base
+# ships >= 1.2.1-r0. The .trivyignore.yaml exception expires on 2026-11-21.
 RUN apk add --no-cache \
         tini=0.19.0-r3 \
         curl=8.23.0-r0 \
@@ -35,23 +35,23 @@ RUN apk add --no-cache \
     && [ "$(apk version -t "$(apk info -e -v brotli-libs | sed 's/^brotli-libs-//')" 1.2.1-r0)" != "<" ]
 
 COPY --chmod=0755 graal-kafka-start.sh /usr/local/bin/graal-kafka-start
-# CVE-2026-114938 (CRITICAL, OpenJDK, compilateur JIT sur x86-64 AVX-512 VBMI) : JDK du 2026-11-17 au moins
-# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Garde : le build échoue si la JVM n'est pas à cette version.
-# apache/kafka:4.3.1 livre Temurin 21.0.11 (musl) : remplacé par le JRE Temurin musl corrigé.
+# CVE-2026-114938 (CRITICAL, OpenJDK, JIT compiler on x86-64 AVX-512 VBMI): JDK of 2026-11-17 at least
+# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Guard: the build fails if the JVM is not at this version.
+# apache/kafka:4.3.1 ships Temurin 21.0.11 (musl): replaced with the fixed Temurin musl JRE.
 RUN rm -rf /opt/java/openjdk
 COPY --from=jre /opt/java/openjdk /opt/java/openjdk
-RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "21\.0\.13\.1' || { echo "JDK attendu 21.0.13.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
+RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "21\.0\.13\.1' || { echo "expected JDK 21.0.13.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
 
-# LOG_DIR : journaux GC et fichiers de kafka-run-class.sh (défaut amont /opt/kafka/logs).
-# CVE-2026-114820 (CVSS 9.1, avis OpenJDK du 2026-10-24, JDK-8395690) : les clés de huit intermédiaires
-# eMudhra sont compromises ; une JVM qui fait confiance aux racines emSign accepte un certificat forgé.
-# trivy ne voit pas un JRE posé par archive : aucun rapport ne le signalait. Geste de
-# https://openjdk.org/emudhra, même recette que backend/Dockerfile (#801) : retrait PAR MOTIF (alias ou
-# sujet : les alias de Temurin sont tirés du sujet), puis garde — le build échoue si le magasin est
-# illisible ou s'il y reste une entrée eMudhra/emSign/« AAA Certificate Services ».
-# Mesuré le 2026-11-11 dans l'image épinglée (sha256:82ebea95…) : Temurin 21.0.11+10 du socle
-# apache/kafka, 144 entrées dont 4 emSign → 140.
-# À retirer quand le JRE embarquera JDK-8395690.
+# LOG_DIR: GC logs and files of kafka-run-class.sh (upstream default /opt/kafka/logs).
+# CVE-2026-114820 (CVSS 9.1, OpenJDK advisory of 2026-10-24, JDK-8395690): the keys of eight eMudhra
+# intermediates are compromised; a JVM that trusts the emSign roots accepts a forged certificate.
+# trivy does not see a JRE installed from an archive: no report flagged it. Procedure of
+# https://openjdk.org/emudhra, same recipe as backend/Dockerfile (#801): removal BY PATTERN (alias or
+# subject: Temurin's aliases are derived from the subject), then a guard: the build fails if the store is
+# unreadable or if an eMudhra/emSign/"AAA Certificate Services" entry remains in it.
+# Measured on 2026-11-11 in the pinned image (sha256:82ebea95…): Temurin 21.0.11+10 of the
+# apache/kafka base, 144 entries, 4 of them emSign → 140.
+# To be removed when the JRE ships JDK-8395690.
 RUN ks=/opt/java/openjdk/lib/security/cacerts; \
     kt() { /opt/java/openjdk/bin/keytool -J-Duser.language=en -storepass changeit -keystore "$ks" "$@"; }; \
     kt -list >/dev/null \

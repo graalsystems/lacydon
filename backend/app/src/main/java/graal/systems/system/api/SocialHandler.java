@@ -36,15 +36,15 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Les routes du volet social (feat/social, 2026-10-06) : {@code /activities…},
- * {@code /<ressources>/{id}/followers}, {@code /following/<ressources>/{id}},
- * {@code /users/{id}/following}, {@code /resources/{id}/years}. Les corps sortent en
- * {@code application/json}, comme le contrat les déclare (l'ancien service Python), et avec ses noms
- * de champs ({@code reaction_count}, {@code create_time}…).
+ * The routes of the social area (feat/social, 2026-10-06): {@code /activities…},
+ * {@code /<resources>/{id}/followers}, {@code /following/<resources>/{id}},
+ * {@code /users/{id}/following}, {@code /resources/{id}/years}. The bodies go out as
+ * {@code application/json}, as the contract declares them (the old Python service), and with its field
+ * names ({@code reaction_count}, {@code create_time}…).
  *
- * <p>Les en-têtes {@code X-User} et {@code x-internal} que le contrat déclare sur les abonnements aux
- * expériences et aux endpoints viennent de l'ancien service, qui recevait l'utilisateur de son
- * appelant : ils sont ignorés, l'utilisateur est celui du jeton.</p>
+ * <p>The {@code X-User} and {@code x-internal} headers that the contract declares on the follows of
+ * experiments and endpoints come from the old service, which received the user from its
+ * caller: they are ignored, the user is that of the token.</p>
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -55,7 +55,7 @@ public class SocialHandler {
     private final SocialManagerInputPort socialManagerInputPort;
     private final TenantWebArgumentResolver tenantWebArgumentResolver;
 
-    // --- activités -----------------------------------------------------------------------------
+    // --- activities -----------------------------------------------------------------------------
 
     /** {@code GET /activities} ({@code get_activities_from_timeline}). */
     public Mono<ServerResponse> getActivitiesFromTimeline(ServerRequest request) {
@@ -83,7 +83,7 @@ public class SocialHandler {
                 .onErrorResume(SocialNotFoundException.class, SocialHandler::notFound);
     }
 
-    /** {@code POST /activities} ({@code create_activity}) : réservé à la plateforme. */
+    /** {@code POST /activities} ({@code create_activity}): reserved to the platform. */
     @SuppressWarnings("unchecked")
     public Mono<ServerResponse> createActivity(ServerRequest request) {
         Mono<Map<String, Object>> data = request.bodyToMono(Map.class)
@@ -110,7 +110,10 @@ public class SocialHandler {
                 .onErrorResume(SocialNotFoundException.class, SocialHandler::notFound);
     }
 
-    /** {@code GET /resources/{resource_id}/years} ({@code get_creation_date}) ; {@code parent_id} est déduit, plus lu. */
+    /**
+     * {@code GET /resources/{resource_id}/years} ({@code get_creation_date}); {@code parent_id} is derived, no
+     * longer read.
+     */
     public Mono<ServerResponse> getCreationDate(ServerRequest request) {
         String type;
         try {
@@ -124,7 +127,7 @@ public class SocialHandler {
                 .onErrorResume(SocialNotFoundException.class, SocialHandler::notFound);
     }
 
-    // --- réactions -----------------------------------------------------------------------------
+    // --- reactions -----------------------------------------------------------------------------
 
     public Mono<ServerResponse> getReactionsFromActivity(ServerRequest request) {
         return this.tenantWebArgumentResolver.getTenant(request)
@@ -133,7 +136,7 @@ public class SocialHandler {
                 .onErrorResume(SocialNotFoundException.class, SocialHandler::notFound);
     }
 
-    /** 201 quand la réaction change (ou est posée), 200 quand l'utilisateur l'avait déjà ; le corps : les comptes. */
+    /** 201 when the reaction changes (or is set), 200 when the user already had it; the body: the counts. */
     @SuppressWarnings("unchecked")
     public Mono<ServerResponse> createReactionForActivity(ServerRequest request) {
         Mono<String> reaction = request.bodyToMono(Map.class)
@@ -153,7 +156,7 @@ public class SocialHandler {
                 .onErrorResume(SocialNotFoundException.class, SocialHandler::notFound);
     }
 
-    // --- commentaires --------------------------------------------------------------------------
+    // --- comments --------------------------------------------------------------------------
 
     public Mono<ServerResponse> getCommentsFromActivity(ServerRequest request) {
         return this.tenantWebArgumentResolver.getTenant(request)
@@ -162,7 +165,7 @@ public class SocialHandler {
                 .onErrorResume(SocialNotFoundException.class, SocialHandler::notFound);
     }
 
-    /** 200 et la liste des commentaires de l'activité, le nouveau compris (le contrat ne déclare que 200). */
+    /** 200 and the list of comments of the activity, the new one included (the contract only declares 200). */
     public Mono<ServerResponse> createCommentForActivity(ServerRequest request) {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant -> this.socialManagerInputPort.createComment(tenant, request.pathVariable("activity_id"), commentText(request)))
@@ -170,7 +173,7 @@ public class SocialHandler {
                 .onErrorResume(SocialNotFoundException.class, SocialHandler::notFound);
     }
 
-    /** 201 et la liste des commentaires (le contrat ne déclare que 201) ; seul l'auteur modifie. */
+    /** 201 and the list of comments (the contract only declares 201); only the author modifies. */
     public Mono<ServerResponse> updateCommentForActivity(ServerRequest request) {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant -> this.socialManagerInputPort.updateComment(tenant, request.pathVariable("activity_id"),
@@ -187,16 +190,16 @@ public class SocialHandler {
                 .onErrorResume(SocialNotFoundException.class, SocialHandler::notFound);
     }
 
-    /** Le corps {@code Comment} ({@code {"comment": "…"}}), lu seulement quand le domaine le demande. */
+    /** The {@code Comment} body ({@code {"comment": "…"}}), read only when the domain asks for it. */
     @SuppressWarnings("unchecked")
     private static Mono<String> commentText(ServerRequest request) {
         return request.bodyToMono(Map.class)
                 .flatMap(body -> body.get("comment") instanceof String text ? Mono.just(text) : Mono.empty());
     }
 
-    // --- abonnements ---------------------------------------------------------------------------
+    // --- subscriptions ---------------------------------------------------------------------------
 
-    /** {@code GET /<ressources>/{x_id}/followers} : la variable de chemin est {@code <type>_id}. */
+    /** {@code GET /<resources>/{x_id}/followers}: the path variable is {@code <type>_id}. */
     public Mono<ServerResponse> getFollowers(ServerRequest request, String type) {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant -> this.socialManagerInputPort.findFollowers(tenant, type, request.pathVariable(type + "_id")))
@@ -204,7 +207,7 @@ public class SocialHandler {
                 .onErrorResume(SocialNotFoundException.class, SocialHandler::notFound);
     }
 
-    /** 201 et l'abonnement créé, 200 s'il existait déjà. */
+    /** 201 and the created follow, 200 if it already existed. */
     public Mono<ServerResponse> createFollower(ServerRequest request, String type) {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant -> this.socialManagerInputPort.follow(tenant, type, request.pathVariable(type + "_id")))
@@ -221,7 +224,7 @@ public class SocialHandler {
                 .onErrorResume(SocialNotFoundException.class, SocialHandler::notFound);
     }
 
-    /** {@code GET /users/{user_id}/following} : les ressources qu'il suit et que l'appelant peut lire. */
+    /** {@code GET /users/{user_id}/following}: the resources they follow and that the caller can read. */
     public Mono<ServerResponse> getUserFollowing(ServerRequest request) {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant -> this.socialManagerInputPort.findFollowing(tenant, request.pathVariable("user_id")))
@@ -229,7 +232,7 @@ public class SocialHandler {
                 .onErrorResume(SocialNotFoundException.class, SocialHandler::notFound);
     }
 
-    // --- forme des réponses (noms de champs du contrat) ----------------------------------------
+    // --- response shapes (field names of the contract) ----------------------------------------
 
     static Map<String, Object> activity(TimelineActivity activity) {
         Map<String, Object> json = new LinkedHashMap<>();
@@ -264,7 +267,7 @@ public class SocialHandler {
         return json;
     }
 
-    /** {@code Follow} ; son {@code id} (l'abonnement) en tête — ajout NON_EMPTY au schéma, 2026-10-06. */
+    /** {@code Follow}; its {@code id} (the follow) first — NON_EMPTY addition to the schema, 2026-10-06. */
     static Map<String, Object> follow(Follow follow) {
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("id", follow.id());
@@ -303,7 +306,7 @@ public class SocialHandler {
         return ServerResponse.status(HttpStatus.NOT_FOUND).contentType(Constants.DATA_ERROR).bodyValue(e.getError());
     }
 
-    // --- paramètres ----------------------------------------------------------------------------
+    // --- parameters ----------------------------------------------------------------------------
 
     private static Optional<String> text(ServerRequest request, String name) {
         return request.queryParam(name).map(String::trim).filter(v -> !v.isEmpty());

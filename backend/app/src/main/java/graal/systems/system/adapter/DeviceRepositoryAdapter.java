@@ -25,9 +25,9 @@ public interface DeviceRepositoryAdapter {
     Mono<Page<Device>> findAllDevices(Tenant tenant, Pageable pageable);
 
     /**
-     * Comme {@link #findAllDevices(Tenant, Pageable)}, filtré en base sur {@code online} (lot E4) : {@code true}
-     * = en ligne d'après la dernière presence, {@code false} = hors ligne (un device {@code kubeconfig}, qui
-     * n'émet pas de presence, n'est ni l'un ni l'autre) ; {@code null} = tous.
+     * Like {@link #findAllDevices(Tenant, Pageable)}, filtered in the database on {@code online} (lot E4):
+     * {@code true} = online according to the last presence, {@code false} = offline (a {@code kubeconfig}
+     * device, which emits no presence, is neither); {@code null} = all.
      */
     default Mono<Page<Device>> findAllDevices(Tenant tenant, Pageable pageable, Boolean online) {
         return findAllDevices(tenant, pageable);

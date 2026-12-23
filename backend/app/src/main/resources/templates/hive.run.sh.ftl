@@ -6,18 +6,18 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- hive (registre §0, lot L04 ; JvmRuntimeMode) : le HiveQL du job exécuté par `spark-sql` en mode
-     LOCAL (un pod, local[N]) dans l'image `spark`. Pas de metastore Thrift : le catalogue par défaut
-     `graal` est le catalogue Iceberg du locataire (façade REST de graal-api, ADR 0029, jeton DU RUN
-     déposé dans /workspace/secrets/iceberg.json, signature S3 déportée : aucune clé dans le pod), et à
-     défaut (façade coupée, identité sans droit) un catalogue Iceberg ÉPHÉMÈRE sous /tmp, nommé dans le
-     journal. Le script est écrit ligne par ligne, chaque ligne un mot inerte (`shq`, SEC-5) ; il est
-     lu par spark-sql, jamais par un shell. -->
+<#-- hive (registry §0, lot L04; JvmRuntimeMode): the job's HiveQL executed by `spark-sql` in LOCAL
+     mode (one pod, local[N]) in the `spark` image. No Thrift metastore: the default catalog
+     `graal` is the tenant's Iceberg catalog (REST façade of graal-api, ADR 0029, RUN token
+     dropped in /workspace/secrets/iceberg.json, remote S3 signing: no key in the pod), and
+     otherwise (façade disabled, identity without permission) an EPHEMERAL Iceberg catalog under /tmp, named in
+     the log. The script is written line by line, each line an inert word (`shq`, SEC-5); it is
+     read by spark-sql, never by a shell. -->
 <#assign jr = jvmRuntime>
 #!/bin/bash
 <#include "debug.sh.ftl">
 <#include "jvm.prelude.sh.ftl">
-<#-- ADR 0114, K1 (2026-11-23) : le client Hadoop kerbérisé du run (core-site.xml, principal du namenode). -->
+<#-- ADR 0114, K1 (2026-11-23): the run's kerberized Hadoop client (core-site.xml, namenode principal). -->
 <#include "kerberos.hadoop.sh.ftl">
 mkdir -p /tmp/spark-local /tmp/spark-ivy /tmp/spark-warehouse /tmp/graal-hive
 printf '%s\n' \
@@ -37,17 +37,17 @@ fi
 printf 'USE graal.%s;\n' "$GRAAL_ICEBERG_NS" >> /tmp/graal-hive/run.sql
 cat /tmp/graal-hive/query.sql >> /tmp/graal-hive/run.sql
 <#if jr.ignoredConf?has_content>
-printf 'Hive : conf ignorée (sans objet dans un seul pod) : %s\n' ${shq(jr.ignoredConf?join(", "))}
+printf 'Hive: conf ignored (not applicable in a single pod): %s\n' ${shq(jr.ignoredConf?join(", "))}
 </#if>
 <#if (jr.reservedConf![])?has_content>
-printf 'Hive : conf réservée à la plateforme, ignorée (masquage des secrets du run dans les journaux) : %s\n' ${shq(jr.reservedConf?join(", "))}
+printf 'Hive: conf reserved by the platform, ignored (masking of run secrets in the logs): %s\n' ${shq(jr.reservedConf?join(", "))}
 </#if>
 <#include "spark.distributed.submit.ftl">
 <#if sparkDistributed??>
-<#-- ADR 0105, lot H7 : le HiveQL sur le cluster Spark standalone du run (master et workers créés par graal-api,
-     ADR 0047) ; spark-sql est le driver, en mode client, dans ce pod. -->
+<#-- ADR 0105, lot H7: the HiveQL on the run's standalone Spark cluster (master and workers created by graal-api,
+     ADR 0047); spark-sql is the driver, in client mode, in this pod. -->
 <@sparkWaitMaster sd=sparkDistributed/>
-echo "Running (spark-sql distribué, ${sparkDistributed.workers?c} workers x ${sparkDistributed.workerCores?c} cores, driver ${jr.driverMemoryMb?c}m)..."
+echo "Running (distributed spark-sql, ${sparkDistributed.workers?c} workers x ${sparkDistributed.workerCores?c} cores, driver ${jr.driverMemoryMb?c}m)..."
 <#else>
 echo "Running (spark-sql local[${jr.cores?c}], driver ${jr.driverMemoryMb?c}m)..."
 </#if>

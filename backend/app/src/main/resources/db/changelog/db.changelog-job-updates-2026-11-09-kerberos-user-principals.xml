@@ -5,13 +5,13 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-09-kerberos-user-principals.xml">
 
-    <!-- 2026-11-09, lot KG2b (ADR 0114, addendum) : les principaux d'UTILISATEUR d'un KDC géré. La colonne `kind`
-         existe depuis KG1 (run | service) et reçoit désormais `user`. `user_subject` = le `sub` du jeton de
-         l'utilisateur à qui le nom est FIGÉ ; unique par KDC (un utilisateur, un nom ; un nom n'a jamais deux `sub` :
-         l'unicité (kdc_id, name) de KG1 le garantit). `retired` : un principal d'utilisateur supprimé par
-         l'administrateur est RÉVOQUÉ — il reste en base, hors de la liste du KDC, et son utilisateur ne reçoit plus
-         de certificat (409 KERBEROS_USER_REVOKED) ; aucune route ne le rétablit dans ce lot.
-         Colonnes ADDITIVES, nulle ou fausse par défaut : aucune ligne existante ne change. Rollback : les retirer. -->
+    <!-- 2026-11-09, lot KG2b (ADR 0114, addendum): the USER principals of a managed KDC. The `kind` column
+         has existed since KG1 (run | service) and now also receives `user`. `user_subject` = the `sub` of
+         the token of the user for whom the name is FIXED; unique per KDC (one user, one name; a name never
+         has two `sub`: the (kdc_id, name) uniqueness of KG1 guarantees it). `retired`: a user principal
+         deleted by the administrator is REVOKED — it stays in the database, out of the KDC's list, and its
+         user no longer gets a certificate (409 KERBEROS_USER_REVOKED); no route restores it in this lot.
+         ADDITIVE columns, null or false by default: no existing row changes. Rollback: remove them. -->
     <changeSet author="graal" id="updates-2026-11-09-kerberos-user-principals">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -32,10 +32,10 @@
         </rollback>
     </changeSet>
 
-    <!-- Revue sécurité du 2026-11-09 : le nom d'un utilisateur est figé au niveau du LOCATAIRE, pas du KDC — un KDC
-         supprimé puis recréé reprend le même realm par défaut, et les ACL écrites par nom en aval (HDFS, Ranger, Trino)
-         changeraient sinon de titulaire. Une ligne par (locataire, nom) et par (locataire, sub), jamais effacée avec
-         le KDC. Table ADDITIVE. Rollback : la supprimer. -->
+    <!-- Security review of 2026-11-09: a user's name is fixed at the TENANT level, not the KDC level — a KDC
+         deleted then re-created takes the same default realm again, and the ACLs written by name downstream
+         (HDFS, Ranger, Trino) would otherwise change holder. One row per (tenant, name) and per (tenant,
+         sub), never erased with the KDC. ADDITIVE table. Rollback: drop it. -->
     <changeSet author="graal" id="updates-2026-11-09-kerberos-user-binding">
         <preConditions onFail="MARK_RAN">
             <not>

@@ -16,9 +16,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
- * L'adaptateur R2DBC lève AVANT de rendre son Mono quand un champ NOT NULL manque (`bind(nom, null)` ;
- * `firstname` est facultatif au contrat). Mesuré le 2026-10-29 : l'utilisateur restait dans Keycloak, la
- * compensation n'étant attachée qu'au Mono jamais construit. Elle doit s'appliquer dans les deux cas.
+ * The R2DBC adapter throws BEFORE returning its Mono when a NOT NULL field is missing (`bind(name, null)`;
+ * `firstname` is optional in the contract). Measured on 2026-10-29: the user stayed in Keycloak, the
+ * compensation being attached only to the Mono never built. It must apply in both cases.
  */
 class UserCreationCompensationTest {
 

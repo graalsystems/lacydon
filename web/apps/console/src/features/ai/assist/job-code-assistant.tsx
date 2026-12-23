@@ -7,8 +7,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { CodeAssistantPanel } from './code-assistant-panel';
 
 /**
- * Le code qu'on sait lire dans les options d'un job : le script (`lines`, une ligne par entrée), une
- * requête (`query`, `sql`) ou un code en ligne (`code`). Rien d'autre n'est deviné.
+ * The code we know how to read in a job's options: the script (`lines`, one line per entry), a
+ * query (`query`, `sql`) or inline code (`code`). Nothing else is guessed.
  */
 export function jobCode(options: Record<string, unknown> | undefined): { code: string; language: string } {
   const type = typeof options?.['type'] === 'string' ? options['type'] : '';
@@ -29,7 +29,7 @@ export function jobCode(options: Record<string, unknown> | undefined): { code: s
   return { code, language };
 }
 
-/** Bouton « Assistant de code » du détail d'un job : un panneau latéral prérempli avec son script. */
+/** "Code assistant" button of a job's detail: a side panel prefilled with its script. */
 export function JobCodeAssistant({
   projectId,
   options,

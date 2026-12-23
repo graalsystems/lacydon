@@ -15,23 +15,23 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * L'hôte d'un espace de travail (ADR 0028) : {@code <id>.<domaine des espaces>}, une origine par
- * espace. Partagé par le relais, la chaîne de sécurité et le calcul de {@code public_url}.
+ * The host of a workspace (ADR 0028): {@code <id>.<workspaces domain>}, one origin per
+ * workspace. Shared by the relay, the security chain and the computation of {@code public_url}.
  */
 public final class WorkspaceHosts {
 
-    /** Un label DNS : les id des espaces sont des UUID en minuscules. */
+    /** A DNS label: workspace ids are lower-case UUIDs. */
     private static final Pattern LABEL = Pattern.compile("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?");
 
     private WorkspaceHosts() {
     }
 
-    /** Le domaine des espaces, sans point initial ni final, en minuscules ; vide s'il n'est pas configuré. */
+    /** The workspaces domain, without leading or trailing dot, in lower case; empty if not configured. */
     public static String normalize(String domain) {
         return StringUtils.strip(StringUtils.trimToEmpty(domain), ".").toLowerCase(Locale.ROOT);
     }
 
-    /** L'espace servi par {@code host}, ou {@code null} si ce n'est pas l'hôte d'un espace. */
+    /** The workspace served by {@code host}, or {@code null} if it is not a workspace host. */
     public static String workspaceOf(String host, String domain) {
         String suffix = normalize(domain);
         if (host == null || suffix.isEmpty()) {
@@ -46,8 +46,8 @@ public final class WorkspaceHosts {
     }
 
     /**
-     * Vrai pour TOUT hôte sous le domaine des espaces, valide ou non ({@code a.b.<domaine>}) : le
-     * wildcard NGINX les route vers graal-api, qui ne doit jamais leur servir ses propres routes.
+     * True for ANY host under the workspaces domain, valid or not ({@code a.b.<domain>}): the
+     * NGINX wildcard routes them to graal-api, which must never serve them its own routes.
      */
     public static boolean isUnderDomain(String host, String domain) {
         String suffix = normalize(domain);
@@ -55,9 +55,9 @@ public final class WorkspaceHosts {
     }
 
     /**
-     * L'hôte BRUT de la requête : l'en-tête {@code Host} reçu, sans port. Pas l'URI, que
-     * {@code ForwardedHeaderTransformer} réécrit d'après des en-têtes {@code Forwarded} que le client
-     * peut forger ; le {@code Host}, lui, est celui que NGINX a fait correspondre au VirtualServer.
+     * The RAW host of the request: the received {@code Host} header, without port. Not the URI, which
+     * {@code ForwardedHeaderTransformer} rewrites from {@code Forwarded} headers that the client
+     * can forge; the {@code Host} is the one NGINX matched to the VirtualServer.
      */
     public static String rawHost(String hostHeader) {
         if (hostHeader == null) {
@@ -71,7 +71,7 @@ public final class WorkspaceHosts {
         return colon < 0 ? host : host.substring(0, colon);
     }
 
-    /** L'origine publique de l'espace : {@code https://<id>.<domaine>}. */
+    /** The public origin of the workspace: {@code https://<id>.<domain>}. */
     public static String origin(String workspaceId, String domain) {
         return "https://" + workspaceId + "." + normalize(domain);
     }

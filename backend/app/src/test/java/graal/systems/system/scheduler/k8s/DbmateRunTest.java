@@ -40,13 +40,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Un run {@code dbmate} de bout en bout (ADR 0118) : {@code dbmate.run.sh.ftl} rendu par le MÊME modèle que la
- * production, puis joué dans l'image dbmate de la plateforme ({@value #DEFAULT_IMAGE}, propriété
- * {@code graal.test.dbmate.image}) contre un VRAI PostgreSQL (Testcontainers, réseau Docker dédié) : rootfs en lecture
- * seule, {@code /tmp} en tmpfs, dépôt monté en lecture seule là où l'init-container {@code git-clone} l'aurait cloné,
- * identité de l'image, {@code DATABASE_URL} dans l'environnement (le cas « env du job », sans liaison). Sauté sans
- * Docker ou sans l'image (CI Tekton, comme {@link DltRunTest}). Couvre : migrations appliquées, deuxième passe
- * idempotente, script {@code after}, code de sortie (échec d'une migration, échec de {@code after}).
+ * A {@code dbmate} run end to end (ADR 0118): {@code dbmate.run.sh.ftl} rendered by the SAME model as
+ * production, then run in the platform's dbmate image ({@value #DEFAULT_IMAGE}, property
+ * {@code graal.test.dbmate.image}) against a REAL PostgreSQL (Testcontainers, dedicated Docker network):
+ * read-only rootfs, {@code /tmp} on tmpfs, repository mounted read-only where the {@code git-clone} init
+ * container would have cloned it, image identity, {@code DATABASE_URL} in the environment (the "job env" case,
+ * without a binding). Skipped without Docker or without the image (Tekton CI, like {@link DltRunTest}). Covers:
+ * migrations applied, idempotent second pass, {@code after} script, exit code (failure of a migration, failure of
+ * {@code after}).
  */
 @org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true)
 class DbmateRunTest {
@@ -65,13 +66,13 @@ class DbmateRunTest {
 
     record Result(int exit, String output) {
         Map<String, Object> results() {
-            return RunResults.parse(this.output).orElseThrow(() -> new AssertionError("pas de GRAAL_RUN_RESULTS :\n" + this.output));
+            return RunResults.parse(this.output).orElseThrow(() -> new AssertionError("no GRAAL_RUN_RESULTS:\n" + this.output));
         }
     }
 
     @BeforeAll
     static void startDatabase() {
-        assumeTrue(dockerHasImage(image()), "Docker ou l'image " + image() + " absent (runtime-images/dbmate)");
+        assumeTrue(dockerHasImage(image()), "Docker or the image " + image() + " absent (runtime-images/dbmate)");
         network = Network.newNetwork();
         postgres = new PostgreSQLContainer(DockerImageName.parse(POSTGRES).asCompatibleSubstituteFor("postgres"))
                 .withNetwork(network).withNetworkAliases("pg").withDatabaseName("app").withUsername("app").withPassword("app-test");
@@ -102,7 +103,7 @@ class DbmateRunTest {
         }
     }
 
-    /** {@code dbmate.run.sh} rendu : le MÊME modèle que {@code KubernetesJobSchedulerAdapter.preDbmate}. */
+    /** {@code dbmate.run.sh} rendered: the SAME model as {@code KubernetesJobSchedulerAdapter.preDbmate}. */
     private String render(Consumer<DbmateOptions> setup) {
         DbmateOptions options = (DbmateOptions) TemplateModels.options("dbmate");
         setup.accept(options);
@@ -119,7 +120,10 @@ class DbmateRunTest {
         Files.writeString(file, content);
     }
 
-    /** Le dépôt « cloné » : {@code repo/.git}, deux migrations, le script {@code after}, le commit noté par l'init. */
+    /**
+     * The "cloned" repository: {@code repo/.git}, two migrations, the {@code after} script, the commit noted by the
+     * init.
+     */
     private Path workspace(String secondMigration, String afterScript) throws IOException {
         Path workspace = Files.createDirectories(this.dir.resolve("workspace"));
         Path repo = Files.createDirectories(workspace.resolve("repo"));
@@ -134,7 +138,7 @@ class DbmateRunTest {
                 -- migrate:down
                 DROP TABLE clients;
                 """);
-        write(migrations.resolve("20261102000000_commandes.sql"), secondMigration);
+        write(migrations.resolve("20261102000000_orders.sql"), secondMigration);
         write(repo.resolve("database/scripts/apply_role_passwords.py"), afterScript);
         Files.writeString(workspace.resolve(".graal-git-commit"), COMMIT + "\n");
         return workspace;
@@ -142,14 +146,14 @@ class DbmateRunTest {
 
     private static final String GOOD_SECOND = """
             -- migrate:up
-            CREATE TABLE commandes (id integer PRIMARY KEY, client integer REFERENCES clients(id));
-            INSERT INTO commandes VALUES (10, 1);
+            CREATE TABLE orders (id integer PRIMARY KEY, client integer REFERENCES clients(id));
+            INSERT INTO orders VALUES (10, 1);
 
             -- migrate:down
-            DROP TABLE commandes;
+            DROP TABLE orders;
             """;
 
-    /** Le script du client : idempotent, lit DATABASE_URL de l'environnement. */
+    /** The customer's script: idempotent, reads DATABASE_URL from the environment. */
     private static final String AFTER_OK = """
             import os
             import psycopg
@@ -157,10 +161,10 @@ class DbmateRunTest {
             with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as cnx:
                 cnx.execute("CREATE TABLE IF NOT EXISTS after_marker (passes integer NOT NULL)")
                 cnx.execute("INSERT INTO after_marker VALUES (1)")
-            print("after : marqueur posé")
+            print("after: marker set")
             """;
 
-    private static final String AFTER_FAIL = "import sys\nprint('after : échec voulu')\nsys.exit(5)\n";
+    private static final String AFTER_FAIL = "import sys\nprint('after: intentional failure')\nsys.exit(5)\n";
 
     private void readableByAll() throws IOException {
         try (Stream<Path> paths = Files.walk(this.dir)) {
@@ -206,7 +210,7 @@ class DbmateRunTest {
     };
 
     @Test
-    @DisplayName("dbmate réel : migrations appliquées, after exécuté, deuxième passe idempotente, code de sortie 0")
+    @DisplayName("real dbmate: migrations applied, after executed, second pass idempotent, exit code 0")
     void migrationsAreAppliedThenASecondPassIsIdempotent() throws Exception {
         reset();
         Path workspace = workspace(GOOD_SECOND, AFTER_OK);
@@ -214,25 +218,25 @@ class DbmateRunTest {
 
         Result first = inImage(runSh, workspace);
         assertThat(first.exit()).as(first.output()).isZero();
-        assertThat(first.output()).contains("dbmate : dépôt " + COMMIT).contains("Applied: 20261101000000_clients.sql")
-                .contains("Applied: 20261102000000_commandes.sql").contains("after : marqueur posé").contains("Exit with status 0");
+        assertThat(first.output()).contains("dbmate: repository " + COMMIT).contains("Applied: 20261101000000_clients.sql")
+                .contains("Applied: 20261102000000_orders.sql").contains("after: marker set").contains("Exit with status 0");
         assertThat(first.results()).containsEntry("tool", "dbmate").containsEntry("command", "up").containsEntry("exit_code", 0)
                 .containsEntry("status", "complete").containsEntry("applied", 2);
         assertThat(sql("SELECT count(*) FROM clients")).isEqualTo("2");
-        assertThat(sql("SELECT count(*) FROM commandes")).isEqualTo("1");
+        assertThat(sql("SELECT count(*) FROM orders")).isEqualTo("1");
         assertThat(sql("SELECT count(*) FROM schema_migrations")).isEqualTo("2");
         assertThat(sql("SELECT count(*) FROM after_marker")).isEqualTo("1");
 
-        // Deuxième passe : rien à appliquer, les données ne bougent pas, `after` rejoue (idempotent), même code de sortie.
+        // Second pass: nothing to apply, the data does not move, `after` replays (idempotent), same exit code.
         Result second = inImage(runSh, workspace);
         assertThat(second.exit()).as(second.output()).isZero();
-        assertThat(second.output()).doesNotContain("Applied: 2026").contains("after : marqueur posé");
+        assertThat(second.output()).doesNotContain("Applied: 2026").contains("after: marker set");
         assertThat(second.results()).containsEntry("exit_code", 0).containsEntry("status", "complete").containsEntry("applied", 0);
         assertThat(sql("SELECT count(*) FROM clients")).isEqualTo("2");
         assertThat(sql("SELECT count(*) FROM schema_migrations")).isEqualTo("2");
         assertThat(sql("SELECT count(*) FROM after_marker")).isEqualTo("2");
 
-        // status : lecture seule, rien d'appliqué, `after` jamais joué.
+        // status: read only, nothing applied, `after` never run.
         Result status = inImage(render(o -> {
             UP.accept(o);
             o.setCommand("status");
@@ -245,34 +249,34 @@ class DbmateRunTest {
     }
 
     @Test
-    @DisplayName("dbmate réel : une migration en échec fait échouer le run (code non nul), after n'est pas joué")
+    @DisplayName("real dbmate: a failing migration makes the run fail (non-zero code), after is not run")
     void aFailingMigrationFailsTheRunAndSkipsAfter() throws Exception {
         reset();
         Path workspace = workspace("""
                 -- migrate:up
-                CREATE TABLE commandes (id integer PRIMARY KEY, client integer REFERENCES inexistante(id));
+                CREATE TABLE orders (id integer PRIMARY KEY, client integer REFERENCES missing(id));
 
                 -- migrate:down
-                DROP TABLE commandes;
+                DROP TABLE orders;
                 """, AFTER_OK);
         Result result = inImage(render(UP), workspace);
 
         assertThat(result.exit()).as(result.output()).isNotZero();
-        assertThat(result.output()).doesNotContain("after : marqueur posé");
+        assertThat(result.output()).doesNotContain("after: marker set");
         assertThat(result.results()).containsEntry("status", "failed").containsEntry("applied", 1);
         assertThat(result.results().get("exit_code")).isNotEqualTo(0);
         assertThat(sql("SELECT count(*) FROM schema_migrations")).isEqualTo("1");
     }
 
     @Test
-    @DisplayName("dbmate réel : le code de sortie du script after est celui du run")
+    @DisplayName("real dbmate: the exit code of the after script is that of the run")
     void theAfterScriptExitCodeIsTheRunExitCode() throws Exception {
         reset();
         Result result = inImage(render(UP), workspace(GOOD_SECOND, AFTER_FAIL));
 
         assertThat(result.exit()).as(result.output()).isEqualTo(5);
-        assertThat(result.output()).contains("after : échec voulu").contains("Exit with status 5");
-        // les migrations, elles, sont bien appliquées : seul `after` échoue
+        assertThat(result.output()).contains("after: intentional failure").contains("Exit with status 5");
+        // the migrations themselves are indeed applied: only `after` fails
         assertThat(result.results()).containsEntry("status", "complete").containsEntry("applied", 2);
         assertThat(sql("SELECT count(*) FROM schema_migrations")).isEqualTo("2");
     }

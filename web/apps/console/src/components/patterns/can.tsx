@@ -5,19 +5,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { usePermission, type PermissionVerdict, type ResourceRef } from './permissions';
 
 /**
- * Pattern `Can` — le SEUL moyen autorisé de conditionner une action aux droits.
+ * `Can` pattern — the ONLY allowed way to make an action depend on permissions.
  *
- * Deux modes, jamais un troisième :
- *   - `hide` (défaut) : l'action n'existe pas dans le DOM. Pour ce qui n'a aucun sens sans le droit
- *     (un onglet, une entrée de menu destructrice).
- *   - `disable` : l'action reste visible mais **non cliquable**, avec une infobulle qui dit pourquoi.
- *     Pour ce qui doit rester découvrable (le bouton principal d'un écran).
+ * Two modes, never a third:
+ *   - `hide` (default): the action does not exist in the DOM. For what makes no sense without the permission
+ *     (a tab, a destructive menu entry).
+ *   - `disable`: the action stays visible but **not clickable**, with a tooltip that says why.
+ *     For what must remain discoverable (the primary button of a screen).
  *
- * Dans les deux cas, tant que la vérification n'a pas répondu, l'action n'est pas cliquable.
- * C'est l'invariant : on ne laisse jamais partir un clic qui finira en 403.
+ * In both cases, until the check has answered, the action is not clickable.
+ * This is the invariant: we never let through a click that will end in 403.
  *
- * `children` peut aussi être une fonction `(verdict) => ReactNode` quand l'écran doit décider
- * lui-même (afficher une explication à la place d'un panneau, par exemple).
+ * `children` can also be a function `(verdict) => ReactNode` when the screen must decide
+ * itself (show an explanation instead of a panel, for example).
  */
 export function Can({
   permission,

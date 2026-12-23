@@ -196,7 +196,7 @@ public class EndpointHandler {
                                                                         .contentType(Constants.DATA_ERROR)
                                                                         .bodyValue(StandardErrorCodes.ENDPOINT_NOT_FOUND.getError(endpointId))
                                                                 ))
-                                                // Un corps absent ou qui n'est pas un objet JSON : 400, pas un 200 vide.
+                                                // An absent body or one that is not a JSON object: 400, not an empty 200.
                                                 .switchIfEmpty(ServerResponse.badRequest()
                                                         .contentType(Constants.DATA_ERROR)
                                                         .bodyValue(StandardErrorCodes.ENDPOINT_INFERENCE_INVALID.getError("the body must be a JSON object"))))

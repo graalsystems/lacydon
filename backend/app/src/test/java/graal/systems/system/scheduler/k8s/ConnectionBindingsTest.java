@@ -59,15 +59,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link ConnectionBindings} (ADR 0109) : chaque famille de connexion liée (bases, base GÉRÉE, http, s3), les noms et la
- * place de chaque valeur (clair, Secret du run, fichier), et les refus — identité sans droit, secret lié ailleurs,
- * connexion d'un autre projet, device. Le vrai {@link LowCodeSecrets} et le vrai {@link LowCodeS3Credentials} décident
- * (RBAC et coffre doublés) : c'est la règle de l'identité du job qui est éprouvée, pas un simulacre.
+ * {@link ConnectionBindings} (ADR 0109): each family of bound connection (databases, MANAGED database, http, s3),
+ * the names and place of each value (plaintext, run Secret, file), and the refusals — identity without
+ * permission, secret bound elsewhere, connection of another project, device. The real {@link LowCodeSecrets} and
+ * the real {@link LowCodeS3Credentials} decide (RBAC and vault doubled): it is the job identity rule that is
+ * exercised, not a sham.
  */
 class ConnectionBindingsTest {
 
-    private static final String PASSWORD = "m0t de/passe@:?";
-    private static final String TOKEN = "jeton-tres-secret";
+    private static final String PASSWORD = "m0t de/pass@:?";
+    private static final String TOKEN = "very-secret-token";
 
     private final Tenant tenant = new Tenant();
     private final RbacService rbac = Mockito.mock(RbacService.class);
@@ -80,7 +81,7 @@ class ConnectionBindingsTest {
     {
         this.tenant.setId("t");
         when(this.rbac.hasPermission(any(), any(Scope.class), anyString(), anyString())).thenReturn(Mono.just(false));
-        when(this.connections.internalFindConnections(any(), eq("projet"))).thenAnswer(i -> Flux.fromIterable(this.projectConnections));
+        when(this.connections.internalFindConnections(any(), eq("project"))).thenAnswer(i -> Flux.fromIterable(this.projectConnections));
     }
 
     @SuppressWarnings("unchecked")
@@ -99,8 +100,8 @@ class ConnectionBindingsTest {
         options.setConnectionBindings(List.of(bindings));
         Job job = new Job();
         job.setId("j");
-        job.setProjectId("projet");
-        job.setIdentityId("identite");
+        job.setProjectId("project");
+        job.setIdentityId("identity");
         job.setOptions(options);
         return job;
     }
@@ -110,7 +111,7 @@ class ConnectionBindingsTest {
     }
 
     private void grant(Scope scope) {
-        when(this.rbac.hasPermission(eq(this.tenant), eq(scope), eq("client"), eq("identite"))).thenReturn(Mono.just(true));
+        when(this.rbac.hasPermission(eq(this.tenant), eq(scope), eq("client"), eq("identity"))).thenReturn(Mono.just(true));
     }
 
     private void grantSecret(String id) {
@@ -121,16 +122,19 @@ class ConnectionBindingsTest {
         Secret s = new Secret();
         s.setId(id);
         s.setData(Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8)));
-        s.setLabels(Map.of(LowCodeCredentials.PROJECT_LABEL, "projet", LowCodeCredentials.SECRET_HOST_LABEL, host));
+        s.setLabels(Map.of(LowCodeCredentials.PROJECT_LABEL, "project", LowCodeCredentials.SECRET_HOST_LABEL, host));
         when(this.secrets.findSecretById(any(), eq(id))).thenReturn(Mono.just(s));
     }
 
-    /** Le secret d'une connexion OAuth (ADR 0112) : lié à l'hôte de token_url ET, par un second label, à celui de base_url. */
+    /**
+     * The secret of an OAuth connection (ADR 0112): bound to the host of token_url AND, through a second label, to
+     * that of base_url.
+     */
     private void storeOAuthSecret(String id, String value, String tokenHost, String apiHost) {
         Secret s = new Secret();
         s.setId(id);
         s.setData(Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8)));
-        Map<String, String> labels = new HashMap<>(Map.of(LowCodeCredentials.PROJECT_LABEL, "projet", LowCodeCredentials.SECRET_HOST_LABEL, tokenHost));
+        Map<String, String> labels = new HashMap<>(Map.of(LowCodeCredentials.PROJECT_LABEL, "project", LowCodeCredentials.SECRET_HOST_LABEL, tokenHost));
         if (apiHost != null) {
             labels.put(LowCodeCredentials.SECRET_API_HOST_LABEL, apiHost);
         }
@@ -142,7 +146,7 @@ class ConnectionBindingsTest {
         DataConnection c = new DataConnection();
         c.setId(id);
         c.setType(type);
-        c.setProjectId("projet");
+        c.setProjectId("project");
         c.setHost(host);
         c.setPort(port);
         c.setDatabase("analytics");
@@ -156,10 +160,10 @@ class ConnectionBindingsTest {
         return r.variables().stream().collect(Collectors.toMap(ConnectionBindings.Variable::name, v -> v, (a, b) -> b, LinkedHashMap::new));
     }
 
-    // ── Règles ─────────────────────────────────────────────────────────────────────────────────
+    // ── Rules ──────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("forme : au plus 16, rôle, motif du préfixe, préfixes réservés, doublon et imbrication refusés en JOB_INVALID")
+    @DisplayName("form: at most 16, role, prefix pattern, reserved prefixes, duplicate and nesting refused with JOB_INVALID")
     void shapeRules() {
         ConnectionBindingRules.validate(List.of(new ConnectionBinding("c", "source", "SOURCE_PG"),
                 new ConnectionBinding("c", "destination", "DESTINATION__POSTGRES")));
@@ -168,7 +172,7 @@ class ConnectionBindingsTest {
             many.add(new ConnectionBinding("c", "source", "P" + i));
         }
         for (List<ConnectionBinding> bad : List.of(many,
-                List.of(new ConnectionBinding("c", "lecture", "A")),
+                List.of(new ConnectionBinding("c", "read", "A")),
                 List.of(new ConnectionBinding(" ", "source", "A")),
                 List.of(new ConnectionBinding("c", "source", "a_minuscule")),
                 List.of(new ConnectionBinding("c", "source", "_A")),
@@ -185,7 +189,7 @@ class ConnectionBindingsTest {
     }
 
     @Test
-    @DisplayName("à l'écriture : type non pris en charge, base sans hôte, variable déjà posée par options.env → JOB_INVALID")
+    @DisplayName("at write time: unsupported type, database without a host, variable already set by options.env → JOB_INVALID")
     void connectionRules() {
         DataConnection sftp = new DataConnection();
         sftp.setId("sftp");
@@ -194,7 +198,7 @@ class ConnectionBindingsTest {
         ConnectionBinding b = new ConnectionBinding("sftp", "source", "SRC");
         assertThatThrownBy(() -> ConnectionBindingRules.check(0, b, sftp, Map.of())).hasMessageContaining("JOB_INVALID").hasMessageContaining("sftp");
         DataConnection pg = database("pg", "postgresql", "pg.example", null);
-        ConnectionBindingRules.check(0, new ConnectionBinding("pg", "source", "SRC"), pg, Map.of("AUTRE", "x"));
+        ConnectionBindingRules.check(0, new ConnectionBinding("pg", "source", "SRC"), pg, Map.of("OTHER", "x"));
         assertThatThrownBy(() -> ConnectionBindingRules.check(0, new ConnectionBinding("pg", "source", "SRC"), pg, Map.of("SRC_HOST", "x")))
                 .hasMessageContaining("SRC_HOST");
         pg.setHost(null);
@@ -204,7 +208,7 @@ class ConnectionBindingsTest {
     // ── Bases ──────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("postgresql : hôte, port, base, utilisateur en clair ; mot de passe, DSN encodé au Secret du run ; JDBC sans mot de passe")
+    @DisplayName("postgresql: host, port, database, user in clear; password, encoded DSN in the run Secret; JDBC without a password")
     void postgresql() {
         DataConnection pg = database("pg", "postgresql", "PG.example", 5433);
         pg.setSslMode("require");
@@ -226,25 +230,25 @@ class ConnectionBindingsTest {
             assertThat(p.kind()).isEqualTo(Kind.SECRET);
             assertThat(p.value()).isEqualTo(PASSWORD);
         });
-        String dsn = "postgresql://dbt:m0t%20de%2Fpasse%40%3A%3F@PG.example:5433/analytics?sslmode=require";
+        String dsn = "postgresql://dbt:m0t%20de%2Fpass%40%3A%3F@PG.example:5433/analytics?sslmode=require";
         assertThat(v.get("SOURCE_PG_URL").value()).isEqualTo(dsn);
         assertThat(v.get("SOURCE_PG_URL").kind()).isEqualTo(Kind.SECRET);
         assertThat(v.get("SOURCE_PG_CREDENTIALS").value()).isEqualTo(dsn);
         assertThat(v.get("SOURCE_PG_JDBC_URL").kind()).isEqualTo(Kind.PLAIN);
         assertThat(v.get("SOURCE_PG_JDBC_URL").value()).startsWith("jdbc:postgresql://PG.example:5433/analytics?").contains("sslmode=require")
-                .doesNotContain("passe");
+                .doesNotContain("pass");
         assertThat(v).doesNotContainKey("SOURCE_PG_SSLROOTCERT");
-        // Aucune valeur secrète en clair : ni dans les variables PLAIN, ni dans le modèle des gabarits, ni dans un journal.
-        assertThat(r.variables()).filteredOn(x -> x.kind() == Kind.PLAIN).allSatisfy(x -> assertThat(x.value()).doesNotContain("passe"));
-        assertThat(String.valueOf(r.model())).doesNotContain("passe").contains("binding.SOURCE_PG_PASSWORD");
-        assertThat(r.toString()).doesNotContain("passe");
+        // No secret value in plaintext: neither in the PLAIN variables, nor in the templates' model, nor in a log.
+        assertThat(r.variables()).filteredOn(x -> x.kind() == Kind.PLAIN).allSatisfy(x -> assertThat(x.value()).doesNotContain("pass"));
+        assertThat(String.valueOf(r.model())).doesNotContain("pass").contains("binding.SOURCE_PG_PASSWORD");
+        assertThat(r.toString()).doesNotContain("pass");
         assertThat(r.secretData()).containsEntry("binding.SOURCE_PG_PASSWORD", PASSWORD).containsEntry("binding.SOURCE_PG_URL", dsn)
                 .allSatisfy((k, x) -> assertThat(k).startsWith(ConnectionBindings.SECRET_KEY_PREFIX));
-        assertThat(r.hosts()).as("une base externe : sa sortie réseau vient de la connexion citée").isEmpty();
+        assertThat(r.hosts()).as("an external database: its network egress comes from the cited connection").isEmpty();
     }
 
     @Test
-    @DisplayName("convention dlt : DESTINATION__POSTGRES donne DESTINATION__POSTGRES__CREDENTIALS, le DSN")
+    @DisplayName("dlt convention: DESTINATION__POSTGRES gives DESTINATION__POSTGRES__CREDENTIALS, the DSN")
     void dltConvention() {
         database("pg", "postgresql", "pg.example", null);
         grantSecret("s-pg");
@@ -256,7 +260,7 @@ class ConnectionBindingsTest {
     }
 
     @Test
-    @DisplayName("les autres bases : schéma du DSN par moteur ; TLS épinglé pour MySQL/MariaDB avec certificat (forme SQLAlchemy MySQLdb/PyMySQL)")
+    @DisplayName("the other databases: DSN scheme per engine; pinned TLS for MySQL/MariaDB with certificate (SQLAlchemy MySQLdb/PyMySQL form)")
     void otherDatabases() {
         assertThat(ConnectionBindings.dsn("mysql", "my.example", 3306, "d", "u", "p", "require", null)).isEqualTo("mysql://u:p@my.example:3306/d");
         String pem = ConnectionBindings.MOUNT + "/WH_SSLROOTCERT.pem";
@@ -274,7 +278,7 @@ class ConnectionBindingsTest {
     }
 
     @Test
-    @DisplayName("base sans secret : aucune identité requise, le DSN sans mot de passe reste au Secret du run")
+    @DisplayName("database without a secret: no identity required, the DSN without a password stays in the run Secret")
     void databaseWithoutSecret() {
         DataConnection pg = database("pg", "postgresql", "pg.example", null);
         pg.setSecretId(null);
@@ -287,9 +291,9 @@ class ConnectionBindingsTest {
     }
 
     @Test
-    @DisplayName("base GÉRÉE (ADR 0108) : hôte et port de l'ENTREPÔT, certificat monté, verify-full ; /datawarehouse/read ET /secret/read de l'identité")
+    @DisplayName("MANAGED database (ADR 0108): host and port of the WAREHOUSE, certificate mounted, verify-full; /datawarehouse/read AND /secret/read of the identity")
     void managedWarehouse() {
-        DataConnection pg = database("pg", "postgresql", "ancien.hote", 5432);
+        DataConnection pg = database("pg", "postgresql", "old.host", 5432);
         pg.setDataWarehouseId("dw-1");
         pg.setManaged(true);
         pg.setUsername("graal_ro");
@@ -304,19 +308,19 @@ class ConnectionBindingsTest {
         o.setTlsCertificate("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----");
         dw.setOptions(o);
         when(this.dataWarehouses.findDataWarehouseById(any(), eq("dw-1"))).thenReturn(Mono.just(dw));
-        storeSecret("s-pg", "lecture-seule", "dw-abc.graal-c360.svc:5432");
+        storeSecret("s-pg", "read-alone", "dw-abc.graal-c360.svc:5432");
 
-        // Sans aucun droit : refusé sur l'entrepôt, AVANT de le lire (ni hôte, ni certificat, ni secret).
+        // Without any permission: refused on the warehouse, BEFORE reading it (no host, certificate or secret).
         assertThatThrownBy(() -> resolve(job(new ConnectionBinding("pg", "source", "WH"))))
                 .hasMessageContaining("RUN_CONNECTION_INVALID").hasMessageContaining("/datawarehouse/read on datawarehouse dw-1");
         verify(this.dataWarehouses, never()).findDataWarehouseById(any(), anyString());
         verify(this.secrets, never()).findSecretById(any(), anyString());
 
-        // Seulement /datawarehouse/read (option A de la revue du 2026-11-05) : le mot de passe de graal_ro n'est PAS remis.
+        // Only /datawarehouse/read (option A of the 2026-11-05 review): the graal_ro password is NOT handed out.
         grant(Scope.of(CommonActions.DATAWAREHOUSE, "dw-1", CommonActions.DATAWAREHOUSE_READ));
         assertThatThrownBy(() -> resolve(job(new ConnectionBinding("pg", "source", "WH"))))
                 .hasMessageContaining("RUN_CONNECTION_INVALID").hasMessageContaining("/secret/read on secret s-pg")
-                .hasMessageNotContaining("lecture-seule");
+                .hasMessageNotContaining("read-alone");
         verify(this.secrets, never()).findSecretById(any(), anyString());
 
         grantSecret("s-pg");
@@ -327,7 +331,7 @@ class ConnectionBindingsTest {
         assertThat(v.get("WH_SSLROOTCERT").kind()).isEqualTo(Kind.FILE);
         assertThat(v.get("WH_SSLROOTCERT").value()).contains("BEGIN CERTIFICATE");
         String path = ConnectionBindings.MOUNT + "/WH_SSLROOTCERT.pem";
-        assertThat(v.get("WH_URL").value()).isEqualTo("postgresql://graal_ro:lecture-seule@dw-abc.graal-c360.svc:5432/analytics?sslmode=verify-full&sslrootcert=" + path);
+        assertThat(v.get("WH_URL").value()).isEqualTo("postgresql://graal_ro:read-alone@dw-abc.graal-c360.svc:5432/analytics?sslmode=verify-full&sslrootcert=" + path);
         assertThat(v.get("WH_JDBC_URL").value()).contains("sslmode=verify-full").endsWith("&sslrootcert=" + path);
         assertThat(r.hosts()).containsExactly("dw-abc.graal-c360.svc:5432");
         @SuppressWarnings("unchecked")
@@ -337,9 +341,9 @@ class ConnectionBindingsTest {
     }
 
     @Test
-    @DisplayName("base GÉRÉE MySQL : _URL et _CREDENTIALS épinglés (ssl_ca + ssl_check_hostname), jamais sans TLS")
+    @DisplayName("MANAGED MySQL database: _URL and _CREDENTIALS pinned (ssl_ca + ssl_check_hostname), never without TLS")
     void managedMysqlIsPinned() {
-        DataConnection my = database("my", "mysql", "ancien.hote", 3306);
+        DataConnection my = database("my", "mysql", "old.host", 3306);
         my.setDataWarehouseId("dw-my");
         my.setManaged(true);
         my.setUsername("graal_ro");
@@ -367,38 +371,38 @@ class ConnectionBindingsTest {
     }
 
     @Test
-    @DisplayName("toute connexion qui désigne un entrepôt (même non gérée, même sans secret) exige /datawarehouse/read de l'identité")
+    @DisplayName("any connection that designates a warehouse (even unmanaged, even without a secret) requires /datawarehouse/read of the identity")
     void anyWarehouseConnectionNeedsWarehouseRead() {
         DataConnection pg = database("pg", "postgresql", "h", 5432);
-        pg.setDataWarehouseId("dw-externe");
+        pg.setDataWarehouseId("dw-external");
         pg.setSecretId(null);
         assertThatThrownBy(() -> resolve(job(new ConnectionBinding("pg", "source", "WH")))).hasMessageContaining("RUN_CONNECTION_INVALID")
-                .hasMessageContaining("/datawarehouse/read on datawarehouse dw-externe");
+                .hasMessageContaining("/datawarehouse/read on datawarehouse dw-external");
         Job anonymous = job(new ConnectionBinding("pg", "source", "WH"));
         anonymous.setIdentityId(null);
         assertThatThrownBy(() -> resolve(anonymous)).hasMessageContaining("/datawarehouse/read").hasMessageContaining("identity_id absent");
         verify(this.dataWarehouses, never()).findDataWarehouseById(any(), anyString());
 
-        // Lisible mais non GÉRÉ par graal : toujours refusé (aucun hôte relu d'un entrepôt externe).
+        // Readable but not MANAGED by graal: still refused (no host read back from an external warehouse).
         DataWarehouse external = new DataWarehouse();
-        external.setId("dw-externe");
+        external.setId("dw-external");
         external.setType("external");
         PostgreSQLOptions o = new PostgreSQLOptions();
         o.setHost("x");
         external.setOptions(o);
-        when(this.dataWarehouses.findDataWarehouseById(any(), eq("dw-externe"))).thenReturn(Mono.just(external));
-        grant(Scope.of(CommonActions.DATAWAREHOUSE, "dw-externe", CommonActions.DATAWAREHOUSE_READ));
+        when(this.dataWarehouses.findDataWarehouseById(any(), eq("dw-external"))).thenReturn(Mono.just(external));
+        grant(Scope.of(CommonActions.DATAWAREHOUSE, "dw-external", CommonActions.DATAWAREHOUSE_READ));
         assertThatThrownBy(() -> resolve(job(new ConnectionBinding("pg", "source", "WH")))).hasMessageContaining("RUN_CONNECTION_INVALID")
                 .hasMessageContaining("not a data warehouse managed by graal");
     }
 
     @Test
-    @DisplayName("entrepôt d'un autre locataire, externe ou d'un autre moteur : refusé")
+    @DisplayName("warehouse of another tenant, external or of another engine: refused")
     void managedWarehouseRefusals() {
         DataConnection pg = database("pg", "postgresql", "h", 5432);
-        pg.setDataWarehouseId("dw-ailleurs");
-        when(this.dataWarehouses.findDataWarehouseById(any(), eq("dw-ailleurs"))).thenReturn(Mono.empty());
-        grant(Scope.of(CommonActions.DATAWAREHOUSE, "dw-ailleurs", CommonActions.DATAWAREHOUSE_READ));
+        pg.setDataWarehouseId("dw-elsewhere");
+        when(this.dataWarehouses.findDataWarehouseById(any(), eq("dw-elsewhere"))).thenReturn(Mono.empty());
+        grant(Scope.of(CommonActions.DATAWAREHOUSE, "dw-elsewhere", CommonActions.DATAWAREHOUSE_READ));
         assertThatThrownBy(() -> resolve(job(new ConnectionBinding("pg", "source", "WH")))).hasMessageContaining("RUN_CONNECTION_INVALID")
                 .hasMessageContaining("not a data warehouse managed by graal of this tenant");
         DataWarehouse external = new DataWarehouse();
@@ -412,10 +416,10 @@ class ConnectionBindingsTest {
         assertThat(ConnectionBindings.managedEngine(external, "mysql")).isFalse();
     }
 
-    // ── Refus : l'identité du job décide ──────────────────────────────────────────────────────────
+    // ── Refusals: the job's identity decides ──────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("l'identité du job n'a pas /secret/read, n'existe pas, ou le secret est lié ailleurs : RUN_CONNECTION_INVALID, rien n'est ouvert")
+    @DisplayName("the job identity does not have /secret/read, does not exist, or the secret is bound elsewhere: RUN_CONNECTION_INVALID, nothing is opened")
     void identityDecides() {
         database("pg", "postgresql", "pg.example", null);
         storeSecret("s-pg", PASSWORD, "pg.example:5432");
@@ -429,15 +433,15 @@ class ConnectionBindingsTest {
         assertThatThrownBy(() -> resolve(anonymous)).hasMessageContaining("identity_id absent");
 
         grantSecret("s-pg");
-        storeSecret("s-pg", PASSWORD, "autre.hote:5432");
+        storeSecret("s-pg", PASSWORD, "other.host:5432");
         assertThatThrownBy(() -> resolve(job(new ConnectionBinding("pg", "source", "PG")))).hasMessageContaining("RUN_CONNECTION_INVALID");
     }
 
     @Test
-    @DisplayName("connexion d'un autre projet, run sur un device : refusés")
+    @DisplayName("connection of another project, run on a device: refused")
     void scopeRefusals() {
-        assertThatThrownBy(() -> resolve(job(new ConnectionBinding("ailleurs", "source", "PG"))))
-                .hasMessageContaining("RUN_CONNECTION_INVALID").hasMessageContaining("not a data connection of project projet");
+        assertThatThrownBy(() -> resolve(job(new ConnectionBinding("elsewhere", "source", "PG"))))
+                .hasMessageContaining("RUN_CONNECTION_INVALID").hasMessageContaining("not a data connection of project project");
         database("pg", "postgresql", "pg.example", null);
         JobRun onDevice = new JobRun();
         onDevice.setDeviceId("device-1");
@@ -454,10 +458,10 @@ class ConnectionBindingsTest {
         DataConnection c = new DataConnection();
         c.setId("api-" + auth);
         c.setType("http");
-        c.setProjectId("projet");
+        c.setProjectId("project");
         c.setBaseUrl("https://graph.microsoft.com");
         c.setAuthType(auth);
-        c.setUsername("compte");
+        c.setUsername("account");
         c.setAuthHeader("X-Api-Key");
         c.setSecretId("none".equals(auth) ? null : "s-api-" + auth);
         this.projectConnections.add(c);
@@ -469,7 +473,7 @@ class ConnectionBindingsTest {
     }
 
     @Test
-    @DisplayName("http : BASE_URL en clair ; porteur, basique, en-tête nommé → jeton et en-tête prêt à envoyer, au Secret du run")
+    @DisplayName("http: BASE_URL in clear; bearer, basic, named header → token and ready-to-send header, in the run Secret")
     void httpFamilies() {
         http("none");
         http("bearer");
@@ -481,7 +485,7 @@ class ConnectionBindingsTest {
                 new ConnectionBinding("api-header", "source", "HDR")));
         Map<String, ConnectionBindings.Variable> v = byName(r);
         assertThat(v.get("NONE_BASE_URL").value()).isEqualTo("https://graph.microsoft.com");
-        // <P>_URL : la même valeur, le nom que lisent les programmes d'un client (BOOND_API_URL…)
+        // <P>_URL: the same value, the name that a customer's programs read (BOOND_API_URL…)
         assertThat(v.get("NONE_URL").value()).isEqualTo("https://graph.microsoft.com");
         assertThat(v.get("NONE_URL").kind()).isEqualTo(Kind.PLAIN);
         assertThat(v.keySet()).filteredOn(n -> n.startsWith("NONE_")).containsExactlyInAnyOrder("NONE_TYPE", "NONE_ROLE", "NONE_BASE_URL", "NONE_URL");
@@ -489,9 +493,9 @@ class ConnectionBindingsTest {
         assertThat(v.get("BEARER_TOKEN").value()).isEqualTo(TOKEN);
         assertThat(v.get("BEARER_AUTH_HEADER").value()).isEqualTo("Bearer " + TOKEN);
         assertThat(v.get("BEARER_AUTH_HEADER_NAME").value()).isEqualTo("Authorization");
-        assertThat(v.get("BASIC_USER").value()).isEqualTo("compte");
+        assertThat(v.get("BASIC_USER").value()).isEqualTo("account");
         assertThat(v.get("BASIC_PASSWORD").value()).isEqualTo(TOKEN);
-        assertThat(v.get("BASIC_AUTH_HEADER").value()).isEqualTo("Basic " + Base64.getEncoder().encodeToString(("compte:" + TOKEN).getBytes(StandardCharsets.UTF_8)));
+        assertThat(v.get("BASIC_AUTH_HEADER").value()).isEqualTo("Basic " + Base64.getEncoder().encodeToString(("account:" + TOKEN).getBytes(StandardCharsets.UTF_8)));
         assertThat(v.get("HDR_AUTH_HEADER_NAME").value()).isEqualTo("X-Api-Key");
         assertThat(v.get("HDR_AUTH_HEADER").value()).isEqualTo(TOKEN);
         assertThat(r.variables()).filteredOn(x -> x.kind() == Kind.PLAIN).allSatisfy(x -> assertThat(x.value()).doesNotContain(TOKEN));
@@ -499,7 +503,7 @@ class ConnectionBindingsTest {
     }
 
     @Test
-    @DisplayName("http : <P>_URL = base_url ; BOOND_API fournit BOOND_API_URL, réservé face à options.env, sans collision")
+    @DisplayName("http: <P>_URL = base_url; BOOND_API provides BOOND_API_URL, reserved against options.env, without collision")
     void httpUrlAlias() {
         DataConnection c = http("none");
         c.setBaseUrl(" https://ui.boondmanager.com/api ");
@@ -507,17 +511,17 @@ class ConnectionBindingsTest {
         assertThat(v.get("BOOND_API_URL").value()).isEqualTo("https://ui.boondmanager.com/api");
         assertThat(v.get("BOOND_API_URL").value()).isEqualTo(v.get("BOOND_API_BASE_URL").value());
         assertThat(v.get("BOOND_API_URL").kind()).isEqualTo(Kind.PLAIN);
-        // séparateur de dlt : le même suffixe
+        // dlt's separator: the same suffix
         assertThat(ConnectionBindingRules.names("http", "SOURCES__BOOND")).contains("SOURCES__BOOND__URL", "SOURCES__BOOND__BASE_URL");
-        // une liaison ne pose jamais deux fois le même nom (URL, BASE_URL, TOKEN_URL restent distincts)
+        // a binding never sets the same name twice (URL, BASE_URL, TOKEN_URL remain distinct)
         List<String> names = ConnectionBindingRules.names("http", "BOOND_API");
         assertThat(names).doesNotHaveDuplicates().contains("BOOND_API_URL");
-        // deux liaisons dont les noms se recouvriraient (BOOND et BOOND_API → BOOND_API_URL) : refusé par l'imbrication
+        // two bindings whose names would overlap (BOOND and BOOND_API → BOOND_API_URL): refused by the nesting
         assertThatThrownBy(() -> ConnectionBindingRules.validate(List.of(new ConnectionBinding("a", "source", "BOOND"),
                 new ConnectionBinding("b", "source", "BOOND_API")))).hasMessageContaining("JOB_INVALID").hasMessageContaining("overlap");
-        // réservé face à options.env : la liaison l'écraserait sans le dire
+        // reserved against options.env: the binding would overwrite it without saying so
         assertThatThrownBy(() -> ConnectionBindingRules.check(0, new ConnectionBinding("api-none", "source", "BOOND_API"), c,
-                Map.of("BOOND_API_URL", "https://autre")))
+                Map.of("BOOND_API_URL", "https://other")))
                 .hasMessageContaining("JOB_INVALID").hasMessageContaining("BOOND_API_URL");
     }
 
@@ -527,7 +531,7 @@ class ConnectionBindingsTest {
         DataConnection c = new DataConnection();
         c.setId(id);
         c.setType("http");
-        c.setProjectId("projet");
+        c.setProjectId("project");
         c.setBaseUrl("https://graph.microsoft.com");
         c.setAuthType(auth);
         c.setTokenUrl(tokenUrl);
@@ -537,13 +541,13 @@ class ConnectionBindingsTest {
     }
 
     @Test
-    @DisplayName("oauth2-client-credentials : rien de secret en variable ; le secret client sous token.<P>, pour l'init-container seul")
+    @DisplayName("oauth2-client-credentials: nothing secret in a variable; the client secret under token.<P>, for the init-container only")
     void oauthClientCredentials() {
         DataConnection c = oauth("graph", DataConnection.OAUTH2_CLIENT_CREDENTIALS, "https://login.microsoftonline.com/t-1/oauth2/v2.0/token");
         c.setClientId("client-graph");
         c.setScope("https://graph.microsoft.com/.default");
         grantSecret("s-graph");
-        // Lié à l'hôte de token_url, là où le secret part, et à celui de base_url, où part le jeton.
+        // Bound to the host of token_url, where the secret goes, and to that of base_url, where the token goes.
         storeOAuthSecret("s-graph", TOKEN, "login.microsoftonline.com:443", "graph.microsoft.com:443");
 
         ConnectionBindings.Resolved r = resolve(job(new ConnectionBinding("graph", "source", "GRAPH")));
@@ -565,14 +569,14 @@ class ConnectionBindingsTest {
         assertThat(r.hasSecretMaterial()).isTrue();
         assertThat(r.secretData()).containsExactly(Map.entry("token.GRAPH", TOKEN));
         assertThat(r.toString()).doesNotContain(TOKEN);
-        // Aucune variable du conteneur principal ne vient du Secret du run.
+        // No variable of the main container comes from the run's Secret.
         assertThat((List<?>) r.model().get("secretEnv")).isEmpty();
         assertThat(String.valueOf(r.model().get("tokens"))).contains("GRAPH_TOKEN", "GRAPH_AUTH_HEADER", "GRAPH_TOKEN_EXPIRES_AT", "token.GRAPH")
                 .doesNotContain(TOKEN);
     }
 
     @Test
-    @DisplayName("oauth : un secret lié à base_url (et non à token_url) ou sans /secret/read de l'identité → refus nommé")
+    @DisplayName("oauth: a secret bound to base_url (and not to token_url) or without /secret/read of the identity → explicit refusal")
     void oauthSecretMustBeBoundToTheTokenHost() {
         DataConnection c = oauth("graph", DataConnection.OAUTH2_CLIENT_CREDENTIALS, "https://login.microsoftonline.com/t-1/oauth2/v2.0/token");
         c.setClientId("client-graph");
@@ -585,8 +589,8 @@ class ConnectionBindingsTest {
         grantSecret("s-graph");
         assertThatThrownBy(() -> resolve(job(new ConnectionBinding("graph", "source", "GRAPH"))))
                 .hasMessageContaining("lowcode-host=login.microsoftonline.com:443");
-        // Revue du 2026-11-05 : lié à token_url mais pas à base_url (label absent, ou un AUTRE hôte d'API) → refus :
-        // qui modifie base_url sans lire le secret n'envoie pas le jeton ailleurs.
+        // Review of 2026-11-05: bound to token_url but not to base_url (label absent, or ANOTHER API host) → refusal:
+        // whoever modifies base_url without reading the secret does not send the token elsewhere.
         storeOAuthSecret("s-graph", TOKEN, "login.microsoftonline.com:443", null);
         assertThatThrownBy(() -> resolve(job(new ConnectionBinding("graph", "source", "GRAPH"))))
                 .hasMessageContaining("lowcode-api-host=graph.microsoft.com:443");
@@ -598,10 +602,10 @@ class ConnectionBindingsTest {
     }
 
     @Test
-    @DisplayName("oauth2-jwt-bearer : la clé reste dans graal-api ; token.<P> = l'assertion RS256 signée maintenant, vérifiée par la clé publique")
+    @DisplayName("oauth2-jwt-bearer: the key stays in graal-api; token.<P> = the RS256 assertion signed now, verified with the public key")
     void oauthJwtBearer() throws Exception {
-        SelfSignedCertificate key = SelfSignedCertificate.generate(List.of("compte.test"), java.time.Instant.now());
-        String issuer = "graal-ga@projet-c360.iam.gserviceaccount.com";
+        SelfSignedCertificate key = SelfSignedCertificate.generate(List.of("account.test"), java.time.Instant.now());
+        String issuer = "graal-ga@project-c360.iam.gserviceaccount.com";
         DataConnection c = oauth("ga", DataConnection.OAUTH2_JWT_BEARER, "https://oauth2.googleapis.com/token");
         c.setBaseUrl("https://analyticsdata.googleapis.com");
         c.setScope("https://www.googleapis.com/auth/analytics.readonly");
@@ -629,15 +633,15 @@ class ConnectionBindingsTest {
                 "\"iat\":" + now.getEpochSecond(), "\"exp\":" + (now.getEpochSecond() + 3600));
         assertThat(r.secretData()).containsOnlyKeys("token.GA");
 
-        // Une clé illisible : refus nommé, sans la valeur.
-        storeOAuthSecret("s-ga", "pas-une-cle-valable-du-tout", "oauth2.googleapis.com:443", "analyticsdata.googleapis.com:443");
+        // An unreadable key: explicit refusal, without the value.
+        storeOAuthSecret("s-ga", "not-a-valid-key-at-all", "oauth2.googleapis.com:443", "analyticsdata.googleapis.com:443");
         assertThatThrownBy(() -> resolve(job(new ConnectionBinding("ga", "source", "GA"))))
                 .hasMessageContaining("RUN_CONNECTION_INVALID").hasMessageContaining("PKCS#8")
-                .satisfies(e -> assertThat(e.getMessage()).doesNotContain("pas-une-cle-valable"));
+                .satisfies(e -> assertThat(e.getMessage()).doesNotContain("not-a-valid-key"));
     }
 
     @Test
-    @DisplayName("oauth : les noms de la liaison sont réservés face à options.env (GRAPH_TOKEN_URL, GRAPH_TOKEN_EXPIRES_AT…)")
+    @DisplayName("oauth: the binding names are reserved against options.env (GRAPH_TOKEN_URL, GRAPH_TOKEN_EXPIRES_AT…)")
     void oauthNamesCollideWithUserEnv() {
         assertThat(ConnectionBindingRules.names("http", "GRAPH")).contains("GRAPH_TOKEN_URL", "GRAPH_CLIENT_ID", "GRAPH_SCOPE",
                 "GRAPH_TOKEN_FILE", "GRAPH_AUTH_HEADER_FILE", "GRAPH_TOKEN_EXPIRES_AT");
@@ -652,22 +656,22 @@ class ConnectionBindingsTest {
         DataConnection c = new DataConnection();
         c.setId("lac");
         c.setType("s3");
-        c.setProjectId("projet");
+        c.setProjectId("project");
         c.setBucketId("b-1");
-        c.setPath("/brut/2026");
+        c.setPath("/raw/2026");
         this.projectConnections.add(c);
         Bucket bucket = new Bucket();
         bucket.setId("b-1");
-        bucket.setLabels(new HashMap<>(Map.of(LowCodeCredentials.PROJECT_LABEL, "projet")));
+        bucket.setLabels(new HashMap<>(Map.of(LowCodeCredentials.PROJECT_LABEL, "project")));
         ManagedS3Uri uri = new ManagedS3Uri();
-        uri.setPath("s3://lac-projet/");
+        uri.setPath("s3://lac-project/");
         uri.setEndpoint("https://s3.example");
         uri.setRegion("eu-west-3");
         uri.setAccessKey("k-id");
         uri.setSecretKey("k-secret");
         bucket.setUri(uri);
         when(this.buckets.findBucketByBucketId(any(), eq("b-1"))).thenReturn(Mono.just(bucket));
-        for (String[] key : new String[][]{{"k-id", "AKIA-TEST"}, {"k-secret", "cle-secrete-s3"}}) {
+        for (String[] key : new String[][]{{"k-id", "AKIA-TEST"}, {"k-secret", "key-secrete-s3"}}) {
             Secret s = new Secret();
             s.setId(key[0]);
             s.setData(Base64.getEncoder().encodeToString(key[1].getBytes(StandardCharsets.UTF_8)));
@@ -678,20 +682,20 @@ class ConnectionBindingsTest {
     }
 
     @Test
-    @DisplayName("s3 : endpoint, bucket, région, préfixe, URL en clair ; les deux clés du BUCKET au Secret du run ; destination = /bucket/edit")
+    @DisplayName("s3: endpoint, bucket, region, prefix, URL in clear; the two BUCKET keys in the run Secret; destination = /bucket/edit")
     void s3() {
         bucket();
         Map<String, ConnectionBindings.Variable> v = byName(resolve(job(new ConnectionBinding("lac", "source", "LAKE"))));
         assertThat(v.get("LAKE_ENDPOINT_URL").value()).isEqualTo("https://s3.example");
-        assertThat(v.get("LAKE_BUCKET").value()).isEqualTo("lac-projet");
+        assertThat(v.get("LAKE_BUCKET").value()).isEqualTo("lac-project");
         assertThat(v.get("LAKE_REGION").value()).isEqualTo("eu-west-3");
-        assertThat(v.get("LAKE_PATH").value()).isEqualTo("brut/2026");
-        assertThat(v.get("LAKE_URL").value()).isEqualTo("s3://lac-projet/brut/2026");
+        assertThat(v.get("LAKE_PATH").value()).isEqualTo("raw/2026");
+        assertThat(v.get("LAKE_URL").value()).isEqualTo("s3://lac-project/raw/2026");
         assertThat(v.get("LAKE_ACCESS_KEY_ID")).satisfies(k -> {
             assertThat(k.kind()).isEqualTo(Kind.SECRET);
             assertThat(k.value()).isEqualTo("AKIA-TEST");
         });
-        assertThat(v.get("LAKE_SECRET_ACCESS_KEY").value()).isEqualTo("cle-secrete-s3");
+        assertThat(v.get("LAKE_SECRET_ACCESS_KEY").value()).isEqualTo("key-secrete-s3");
 
         assertThatThrownBy(() -> resolve(job(new ConnectionBinding("lac", "destination", "LAKE"))))
                 .hasMessageContaining("RUN_CONNECTION_INVALID").hasMessageContaining("/bucket/edit");

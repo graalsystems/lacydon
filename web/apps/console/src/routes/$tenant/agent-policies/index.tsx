@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { PoliciesPage } from '@/features/ai/agents/agents-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Administration → « Agents » : politiques des jetons machine (ADR 0080 §6). */
+/** Administration → "Agents": policies of machine tokens (ADR 0080 §6). */
 export const Route = createFileRoute('/$tenant/agent-policies/')({ component: PoliciesRoute });
 
 function PoliciesRoute() {

@@ -52,9 +52,9 @@ public class StyleHandler {
     }
 
     /**
-     * F9.11 (2026-10-11) : {@code GET /api/v1/domains/{host}}, PUBLIC — la console servie sur un domaine
-     * personnalise y lit son locataire et son realm, comme {@code /tenants/{id}?attribute=realm} (memes
-     * champs publics, rien de plus). 404 pour un domaine inconnu.
+     * F9.11 (2026-10-11): {@code GET /api/v1/domains/{host}}, PUBLIC — the console served on a custom
+     * domain reads its tenant and realm there, like {@code /tenants/{id}?attribute=realm} (same
+     * public fields, nothing more). 404 for an unknown domain.
      */
     public Mono<ServerResponse> findTenantByDomain(ServerRequest request) {
         String host = request.pathVariable("host");
@@ -71,10 +71,10 @@ public class StyleHandler {
     }
 
     /**
-     * Marque blanche (2026-11-17) : {@code GET /api/v1/brand/{tenant}/logo}, PUBLIC — le logo televerse du
-     * locataire, servi par l'origine de la console (CSP {@code img-src 'self'}), lu avant toute connexion
-     * par un {@code <img>} qui ne porte aucun jeton. Contenu inerte (valide a l'ecriture) ET defendu a la
-     * lecture : {@code nosniff} et une CSP {@code default-src 'none'} propre a la reponse. ETag = empreinte.
+     * White label (2026-11-17): {@code GET /api/v1/brand/{tenant}/logo}, PUBLIC — the logo uploaded by the
+     * tenant, served by the console's origin (CSP {@code img-src 'self'}), read before any login
+     * by an {@code <img>} that carries no token. Inert content (validated on write) AND defended on
+     * read: {@code nosniff} and a CSP {@code default-src 'none'} specific to the response. ETag = digest.
      */
     public Mono<ServerResponse> findLogo(ServerRequest request) {
         String tenant = request.pathVariable("tenant");
@@ -97,7 +97,7 @@ public class StyleHandler {
                         .bodyValue(graal.systems.system.StandardErrorCodes.LOGO_NOT_FOUND.getError(tenant)));
     }
 
-    /** {@code PUT /api/v1/style/logo} : le corps EST l'image ({@code image/png} ou {@code image/svg+xml}), bornee. */
+    /** {@code PUT /api/v1/style/logo}: the body IS the image ({@code image/png} or {@code image/svg+xml}), bounded. */
     public Mono<ServerResponse> putLogo(ServerRequest request) {
         String contentType = request.headers().contentType().map(org.springframework.http.MediaType::toString).orElse("");
         if (request.headers().contentLength().orElse(0L) > LogoValidator.MAX_BYTES) {
@@ -122,7 +122,7 @@ public class StyleHandler {
                         .flatMap(style -> ServerResponse.ok().contentType(Constants.DATA_STYLE).bodyValue(style)));
     }
 
-    /** {@code DELETE /api/v1/style/logo} : retire le logo televerse (et le {@code logo_url} qui y pointait). */
+    /** {@code DELETE /api/v1/style/logo}: removes the uploaded logo (and the {@code logo_url} that pointed to it). */
     public Mono<ServerResponse> deleteLogo(ServerRequest request) {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(this.tenantManagerInputPort::deleteLogo)
@@ -134,8 +134,8 @@ public class StyleHandler {
     }
 
     /**
-     * Réponse du lookup PUBLIC par domaine : ordre fixe et une absence non écrite. {@code Map.of} levait sur
-     * une valeur nulle et changeait d'ordre d'une JVM à l'autre (même défaut que le lookup du realm,
+     * Response of the PUBLIC lookup by domain: fixed order and an absence not written. {@code Map.of} threw on
+     * a null value and changed order from one JVM to another (same flaw as the realm lookup,
      * 2026-11-04, {@code PublicTenantLookupContextTest}).
      */
     static java.util.Map<String, Object> domainLookup(String id, String realm, String host, java.util.Map<String, String> brand) {
@@ -147,7 +147,7 @@ public class StyleHandler {
             body.put("realm", realm);
         }
         body.put("domain", host.trim().toLowerCase(java.util.Locale.ROOT));
-        // Marque blanche avant connexion (2026-11-17) : uniquement les champs publics (PublicBrand), omis si vides.
+        // White label before login (2026-11-17): only the public fields (PublicBrand), omitted if empty.
         if (brand != null && !brand.isEmpty()) {
             body.put("brand", brand);
         }

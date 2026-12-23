@@ -16,9 +16,9 @@ import lombok.Data;
 import java.time.Instant;
 
 /**
- * Une attente (2026-10-19), sans pod : le moteur note l'étape en cours et la termine au premier tic
- * après l'échéance. Exactement UN des deux : {@code durationSeconds} (à compter du début de l'étape)
- * ou {@code until} (une date).
+ * A wait (2026-10-19), without a pod: the engine marks the step as running and finishes it at the first tick
+ * after the deadline. Exactly ONE of the two: {@code durationSeconds} (counted from the start of the step)
+ * or {@code until} (a date).
  */
 @Data
 public class TimeTask extends Task {

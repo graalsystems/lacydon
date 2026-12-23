@@ -39,13 +39,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * ADR 0101 contre un VRAI Ceph RGW — JAMAIS le RGW partagé de {@code data} : un RGW 20.2.4 JETABLE en conteneur, STS
- * actif, un rôle {@code graal-run} en qui seul l'utilisateur {@code graal-sts} a confiance, deux utilisateurs
- * {@code t1}, {@code t2} propriétaires de {@code t1-libraries}, {@code t2-libraries} (commandes dans l'ADR 0101,
- * § « Mesures »). Sauté sans {@code GRAAL_TEST_RGW_STS_ENDPOINT}.
+ * ADR 0101 against a REAL Ceph RGW — NEVER the shared RGW of {@code data}: a DISPOSABLE RGW 20.2.4 in a
+ * container, STS enabled, a {@code graal-run} role that only the {@code graal-sts} user is trusted by, two users
+ * {@code t1}, {@code t2} owners of {@code t1-libraries}, {@code t2-libraries} (commands in ADR 0101,
+ * § "Measurements"). Skipped without {@code GRAAL_TEST_RGW_STS_ENDPOINT}.
  *
- * <p>Variables : {@code GRAAL_TEST_RGW_STS_ENDPOINT}, {@code GRAAL_TEST_RGW_STS_ROLE_ARN},
- * {@code GRAAL_TEST_RGW_STS_ACCESS_KEY}/{@code _SECRET_KEY} (graal-sts), {@code GRAAL_TEST_RGW_T1_ACCESS_KEY}/{@code _SECRET_KEY},
+ * <p>Variables: {@code GRAAL_TEST_RGW_STS_ENDPOINT}, {@code GRAAL_TEST_RGW_STS_ROLE_ARN},
+ * {@code GRAAL_TEST_RGW_STS_ACCESS_KEY}/{@code _SECRET_KEY} (graal-sts),
+ * {@code GRAAL_TEST_RGW_T1_ACCESS_KEY}/{@code _SECRET_KEY},
  * {@code GRAAL_TEST_RGW_T2_ACCESS_KEY}/{@code _SECRET_KEY}.</p>
  */
 class RunStorageCredentialsRgwLiveTest {
@@ -71,10 +72,10 @@ class RunStorageCredentialsRgwLiveTest {
     }
 
     @Test
-    @DisplayName("RGW réel : portée seule, un appel pour N runs identiques, plafond tenu, ARN dangereuse refusée AVANT le RGW (qui reste vivant)")
+    @DisplayName("real RGW: scope only, one call for N identical runs, ceiling held, dangerous ARN refused BEFORE the RGW (which stays alive)")
     void againstARealRgw() throws Exception {
         String endpoint = env("GRAAL_TEST_RGW_STS_ENDPOINT");
-        Assumptions.assumeTrue(endpoint != null && !endpoint.isBlank(), "GRAAL_TEST_RGW_STS_ENDPOINT absent : pas de RGW de test");
+        Assumptions.assumeTrue(endpoint != null && !endpoint.isBlank(), "GRAAL_TEST_RGW_STS_ENDPOINT absent: no test RGW");
         for (String[] t : List.of(new String[]{"T1", "t1-libraries"}, new String[]{"T2", "t2-libraries"})) {
             S3Client owner = s3(endpoint, AwsBasicCredentials.create(env("GRAAL_TEST_RGW_" + t[0] + "_ACCESS_KEY"), env("GRAAL_TEST_RGW_" + t[0] + "_SECRET_KEY")));
             status(() -> owner.createBucket(r -> r.bucket(t[1])));
@@ -116,18 +117,18 @@ class RunStorageCredentialsRgwLiveTest {
                         List.of(RunStorageScope.Grant.readObject("t1-libraries", "burst/" + (i % 3) + ".jar"))), Duration.ofMinutes(5)), 30)
                 .collectList().block(Duration.ofSeconds(60));
         assertThat(burst).hasSize(30);
-        assertThat(calls.get()).as("30 runs, 3 portées").isEqualTo(3);
+        assertThat(calls.get()).as("30 runs, 3 scopes").isEqualTo(3);
         assertThat(maxInFlight.get()).isLessThanOrEqualTo(2);
 
         calls.set(0);
         assertThatThrownBy(() -> broker.credentials("t1", RunStorageScope.of(endpoint,
                 List.of(RunStorageScope.Grant.readObject("t1-libraries", "a".repeat(1024)))), Duration.ofMinutes(1)).block())
-                .as("clé de 1024 octets : refusée à la construction de la portée").isInstanceOf(IllegalArgumentException.class);
+                .as("1024-byte key: refused when the scope is built").isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> RunStorageScope.Grant.readObject("t1-libraries", "€".repeat(340)))
-                .as("clé multi-octet (1020 octets en 340 caractères)").isInstanceOf(IllegalArgumentException.class);
-        assertThat(calls.get()).as("aucune requête n'est partie").isZero();
+                .as("multi-byte key (1020 bytes in 340 characters)").isInstanceOf(IllegalArgumentException.class);
+        assertThat(calls.get()).as("no request was sent").isZero();
         HttpResponse<Void> alive = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(endpoint + "/")).build(),
                 HttpResponse.BodyHandlers.discarding());
-        assertThat(alive.statusCode()).as("le RGW répond toujours").isEqualTo(200);
+        assertThat(alive.statusCode()).as("the RGW still answers").isEqualTo(200);
     }
 }

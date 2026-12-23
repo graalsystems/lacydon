@@ -65,8 +65,8 @@ public class S3BlobStorageClient {
 
     @PostConstruct
     public void init() {
-        // Certificats VÉRIFIÉS (2026-10-05) : le RGW est en HTTP interne, MinIO local aussi ; un S3
-        // en HTTPS à certificat privé se déclare par le truststore de la JVM (NoInsecureTlsTest).
+        // Certificates VERIFIED (2026-10-05): the RGW is in internal HTTP, local MinIO too; an S3
+        // over HTTPS with a private certificate is declared through the JVM truststore (NoInsecureTlsTest).
         this.httpClient = NettyNioAsyncHttpClient.builder()
                 .writeTimeout(Duration.ofMillis(3000))
                 .connectionTimeout(Duration.ofMillis(3000))
@@ -103,10 +103,10 @@ public class S3BlobStorageClient {
     }
 
     /**
-     * Un objet absent est une ABSENCE, pas une panne : `GET` répond {@code NoSuchKeyException}, `HEAD` une
-     * {@link S3Exception} de statut 404 (sans corps, donc sans code). Rendu vide, les handlers en font un 404
-     * nommé ({@code LIBRARY_NOT_FOUND}…). Avant (relevé sur dev le 2026-10-19) : 500 « Unknown error » sur
-     * {@code GET /libraries/{id}} et {@code ?metadata} d'un identifiant inconnu.
+     * An absent object is an ABSENCE, not an outage: `GET` answers {@code NoSuchKeyException}, `HEAD` a
+     * {@link S3Exception} with status 404 (without body, hence without code). Returned empty, the handlers turn
+     * it into an explicit 404 ({@code LIBRARY_NOT_FOUND}…). Before (noted on dev on 2026-10-19): 500 "Unknown
+     * error" on {@code GET /libraries/{id}} and {@code ?metadata} of an unknown id.
      */
     static boolean isAbsent(Throwable error) {
         Throwable e = error instanceof java.util.concurrent.CompletionException && error.getCause() != null ? error.getCause() : error;
@@ -342,15 +342,16 @@ public class S3BlobStorageClient {
     }
 
     /**
-     * Le téléchargement d'une PLAGE d'octets (2026-10-30, aperçu des gros Parquet de la console) : la plage
-     * part au stockage dans le {@code GetObject} lui-même ({@code Range}), le flux rendu est celui de S3,
-     * déjà borné — rien n'est lu en mémoire, et rien de plus que la plage ne sort du stockage.
+     * Downloading a byte RANGE (2026-10-30, preview of large Parquet files in the console): the range
+     * goes to the storage in the {@code GetObject} itself ({@code Range}), the returned stream is that of S3,
+     * already bounded — nothing is read into memory, and nothing more than the range leaves the storage.
      *
-     * <p>Sans plage ({@code range == null}) : {@link #downloadBlob(Metadata, String, String, String)}, inchangé.
-     * La plage effective et la taille de l'objet se relisent dans le {@code Content-Range} de S3 ; un
-     * stockage qui ignorerait la plage (réponse sans {@code Content-Range}) rend l'objet entier, servi en 200.
-     * Une plage hors de l'objet (S3 : 416 {@code InvalidRange}) ou {@code bytes=-0} : un {@code HEAD} donne la
-     * taille du 416. Objet absent : vide, comme sans plage.</p>
+     * <p>Without a range ({@code range == null}): {@link #downloadBlob(Metadata, String, String, String)},
+     * unchanged. The effective range and the object size are read back from S3's {@code Content-Range}; a
+     * storage that ignored the range (response without {@code Content-Range}) returns the whole object, served
+     * as
+     * 200. A range outside the object (S3: 416 {@code InvalidRange}) or {@code bytes=-0}: a {@code HEAD} gives
+     * the size for the 416. Absent object: empty, as without a range.</p>
      */
     public Mono<BlobDownload> downloadBlob(Metadata metadata, String prefix, String bucket, String id, ByteRange range) {
         if (range == null) {
@@ -397,7 +398,7 @@ public class S3BlobStorageClient {
         return blob;
     }
 
-    /** S3 refuse une plage hors de l'objet en 416 {@code InvalidRange}. */
+    /** S3 refuses a range outside the object with 416 {@code InvalidRange}. */
     static boolean isUnsatisfiableRange(Throwable error) {
         Throwable e = error instanceof java.util.concurrent.CompletionException && error.getCause() != null ? error.getCause() : error;
         return e instanceof S3Exception s3 && (s3.statusCode() == 416
@@ -405,7 +406,7 @@ public class S3BlobStorageClient {
     }
 
     public S3AsyncClient s3Client(Metadata metadata, String prefix) {
-        // 2026-10-03 : un locataire sans stockage configuré rendait 500 (NPE sur .toString()) ; 400 nommé.
+        // 2026-10-03: a tenant without configured storage returned 500 (NPE on .toString()); explicit 400.
         String accessKeyId = graal.systems.core.TenantStorage.require(metadata, prefix + "-blob-storage-access-id");
         String accessKeySecret = graal.systems.core.TenantStorage.require(metadata, prefix + "-blob-storage-access-secret");
         String region = graal.systems.core.TenantStorage.require(metadata, prefix + "-blob-storage-region");

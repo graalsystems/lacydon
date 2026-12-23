@@ -20,13 +20,13 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** La connexion {@code hive-metastore} (ADR 0106, lot H2a) : hôte, 9083, et Kerberos ou rien. */
+/** The {@code hive-metastore} connection (ADR 0106, lot H2a): host, 9083, and Kerberos or nothing. */
 class DataConnectionHiveMetastoreTest {
 
     private static DataConnection metastore() {
         DataConnection c = new DataConnection();
         c.setId("hms");
-        c.setName("metastore du lac");
+        c.setName("lake metastore");
         c.setType("Hive-Metastore");
         c.setHost("HMS.example.com");
         return c;
@@ -40,7 +40,7 @@ class DataConnectionHiveMetastoreTest {
     }
 
     @Test
-    @DisplayName("sans Kerberos : hôte, port 9083 par défaut ; ni utilisateur, ni chemin, ni secret")
+    @DisplayName("without Kerberos: host, port 9083 by default; no user, no path, no secret")
     void simple() {
         DataConnection c = metastore();
         c.setUsername("hive");
@@ -53,12 +53,12 @@ class DataConnectionHiveMetastoreTest {
         assertThat(c.getPath()).isNull();
         assertThat(c.kerberos()).isFalse();
         DataConnection withSecret = metastore();
-        withSecret.setSecretId("mot-de-passe");
+        withSecret.setSecretId("password");
         assertInvalid(withSecret, "takes no secret_id without Kerberos");
     }
 
     @Test
-    @DisplayName("Kerberos : KDC et keytab exigés, principal du service hive/_HOST@REALM par défaut")
+    @DisplayName("Kerberos: KDC and keytab required, service principal hive/_HOST@REALM by default")
     void kerberos() {
         DataConnection c = metastore();
         c.setKerberosPrincipal("graal-svc@EXAMPLE.COM");
@@ -72,7 +72,7 @@ class DataConnectionHiveMetastoreTest {
     }
 
     @Test
-    @DisplayName("ni port RPC ni datanodes : ce sont des champs de hdfs")
+    @DisplayName("neither RPC port nor datanodes: those are hdfs fields")
     void hdfsFieldsAreRefused() {
         DataConnection rpc = metastore();
         rpc.setRpcPort(8020);
@@ -83,7 +83,7 @@ class DataConnectionHiveMetastoreTest {
     }
 
     @Test
-    @DisplayName("l'egress d'un run qui cite le métastore kerbérisé : le métastore et ses KDC (TCP 88), rien d'autre")
+    @DisplayName("egress of a run that cites the kerberized metastore: the metastore and its KDCs (TCP 88), nothing else")
     void runEgress() {
         DataConnection c = metastore();
         c.setKerberosPrincipal("graal-svc@EXAMPLE.COM");
@@ -94,7 +94,7 @@ class DataConnectionHiveMetastoreTest {
     }
 
     @Test
-    @DisplayName("catalog_sync : publié (vrai) ou absent (jamais faux) ; réservé au métastore")
+    @DisplayName("catalog_sync: published (true) or absent (never false); reserved for the metastore")
     void catalogSync() {
         DataConnection published = metastore();
         published.setCatalogSync(true);
@@ -111,7 +111,7 @@ class DataConnectionHiveMetastoreTest {
     }
 
     @Test
-    @DisplayName("hive_version : version majeure 1 à 4 du métastore, vide = absente ; réservée au métastore")
+    @DisplayName("hive_version: metastore major version 1 to 4, empty = absent; reserved for the metastore")
     void hiveVersion() {
         DataConnection four = metastore();
         four.setHiveVersion(" 4 ");

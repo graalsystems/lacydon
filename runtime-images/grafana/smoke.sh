@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Smoke grafana — PSA restricted simulé (--cap-drop=ALL, no-new-privileges, SANS --user),
-# racine en lecture seule (--read-only + tmpfs sur /tmp, /workspace et HOME, comme les
-# emptyDir du pod), puis :
-#   1. serveur démarré avec la commande par défaut, /api/health répond 200, écoute sur
-#      127.0.0.1:3000 seulement ;
-#   2. authentification JWT native (§4.2), configurée comme le ferait le déploiement :
-#      clé ES256 jetable, JWKS monté en fichier (en production : l'URL JWKS de graal-api),
-#      en-tête X-Graal-Assertion, iss/aud attendus. Un JWT valide ouvre /api/user sous le
-#      `sub` ; sans jeton, avec une autre audience ou expiré : 401.
-# Prérequis hôte : openssl, xxd, base64.
-# Usage : runtime-images/grafana/smoke.sh [image]   (défaut graal-rt-test/grafana:13.2.2)
+# Smoke grafana: simulated PSA restricted (--cap-drop=ALL, no-new-privileges, WITHOUT --user),
+# read-only root (--read-only + tmpfs on /tmp, /workspace and HOME, like the
+# pod's emptyDirs), then:
+#   1. server started with the default command, /api/health answers 200, listening on
+#      127.0.0.1:3000 only;
+#   2. native JWT authentication (§4.2), configured as the deployment would:
+#      throwaway ES256 key, JWKS mounted as a file (in production: graal-api's JWKS URL),
+#      X-Graal-Assertion header, expected iss/aud. A valid JWT opens /api/user under the
+#      `sub`; without token, with another audience or expired: 401.
+# Host prerequisites: openssl, xxd, base64.
+# Usage: runtime-images/grafana/smoke.sh [image]   (default graal-rt-test/grafana:13.2.2)
 set -euo pipefail
 
 IMG="${1:-graal-rt-test/grafana:13.2.2}"
@@ -24,7 +24,7 @@ RO=(--read-only
 AUD="unit:smoke"
 ISS="graal-apps-gateway"
 
-fail() { echo "ÉCHEC: $*" >&2; docker logs --tail 40 "$NAME" >&2 2>/dev/null || true; exit 1; }
+fail() { echo "FAILED: $*" >&2; docker logs --tail 40 "$NAME" >&2 2>/dev/null || true; exit 1; }
 cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$W"; }
 trap cleanup EXIT
 
@@ -45,7 +45,7 @@ listeners() {
     done
 }
 
-# --- JWT ES256 avec openssl seul -----------------------------------------------------
+# --- ES256 JWT with openssl only -----------------------------------------------------
 b64url() { base64 -w0 | tr '+/' '-_' | tr -d '='; }
 openssl ecparam -name prime256v1 -genkey -noout -out "$W/key.pem" 2>/dev/null
 pub=$(openssl ec -in "$W/key.pem" -pubout -outform DER 2>/dev/null | tail -c 64 | xxd -p -c 64)
@@ -63,7 +63,7 @@ jwt() { # $1 = aud, $2 = exp (epoch)
   r=$(sed -n 1p <<<"$ints"); s=$(sed -n 2p <<<"$ints")
   printf '%s.%s.%s' "$h" "$p" "$(printf '%064s%064s' "$r" "$s" | tr ' ' 0 | xxd -r -p | b64url)"
 }
-code() { # $1 = jeton ('' = aucun) -> code HTTP de /api/user
+code() { # $1 = token ('' = none) -> HTTP code of /api/user
   if [ -n "$1" ]; then
     docker exec "$NAME" curl -s -o /dev/null -w '%{http_code}' -H "X-Graal-Assertion: $1" http://127.0.0.1:3000/api/user
   else
@@ -71,13 +71,13 @@ code() { # $1 = jeton ('' = aucun) -> code HTTP de /api/user
   fi
 }
 
-echo "== identité par défaut (sans --user)"
+echo "== default identity (without --user)"
 uid=$(docker run --rm "${PSA[@]}" "$IMG" id -u)
-[ "$uid" = 10001 ] || fail "id -u = $uid, attendu 10001"
-# set -e : un curl absent ou cassé (init unseal, §6.4) fait échouer le smoke, pas seulement un message.
-docker run --rm "${PSA[@]}" "$IMG" sh -c 'set -e; id; curl --version >/dev/null; curl --version | head -1; test -x /usr/bin/tini; echo "tini: /usr/bin/tini"; grafana --version' || fail "curl, tini ou grafana absent"
+[ "$uid" = 10001 ] || fail "id -u = $uid, expected 10001"
+# set -e: a missing or broken curl (unseal init, §6.4) makes the smoke fail, not just print a message.
+docker run --rm "${PSA[@]}" "$IMG" sh -c 'set -e; id; curl --version >/dev/null; curl --version | head -1; test -x /usr/bin/tini; echo "tini: /usr/bin/tini"; grafana --version' || fail "curl, tini or grafana missing"
 
-echo "== démarrage, commande par défaut + JWT natif (racine en lecture seule)"
+echo "== startup, default command + native JWT (read-only root)"
 docker run -d --name "$NAME" "${PSA[@]}" "${RO[@]}" \
   -v "$W/jwks.json:/etc/graal/jwks.json:ro" \
   -e GF_AUTH_JWT_ENABLED=true \
@@ -89,7 +89,7 @@ docker run -d --name "$NAME" "${PSA[@]}" "${RO[@]}" \
   -e GF_AUTH_JWT_AUTO_SIGN_UP=true \
   "$IMG" >/dev/null
 pid1=$(docker exec "$NAME" cat /proc/1/comm)
-[ "$pid1" = tini ] || fail "PID 1 = $pid1, attendu tini"
+[ "$pid1" = tini ] || fail "PID 1 = $pid1, expected tini"
 echo "PID 1 = $pid1"
 
 for _ in $(seq 1 60); do
@@ -98,24 +98,24 @@ for _ in $(seq 1 60); do
   fi
   sleep 2
 done
-[ "${ready:-0}" = 1 ] || fail "serveur non prêt après 120 s"
+[ "${ready:-0}" = 1 ] || fail "server not ready after 120 s"
 echo "/api/health : $(docker exec "$NAME" curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/health)"
 
-echo "== écoute"
+echo "== listening"
 L=$(listeners); echo "$L"
-grep -qx '127.0.0.1:3000' <<<"$L" || fail "3000 pas sur 127.0.0.1"
-if grep -Eq '^(0\.0\.0\.0|\[::\]):3000$' <<<"$L"; then fail "3000 exposé hors loopback"; fi
+grep -qx '127.0.0.1:3000' <<<"$L" || fail "3000 not on 127.0.0.1"
+if grep -Eq '^(0\.0\.0\.0|\[::\]):3000$' <<<"$L"; then fail "3000 exposed beyond loopback"; fi
 
-echo "== JWT natif"
+echo "== JWT native"
 now=$(date +%s)
-ok=$(jwt "$AUD" $((now + 60))); other=$(jwt "unit:autre" $((now + 60))); old=$(jwt "$AUD" $((now - 120)))
+ok=$(jwt "$AUD" $((now + 60))); other=$(jwt "unit:other" $((now + 60))); old=$(jwt "$AUD" $((now - 120)))
 c_ok=$(code "$ok"); c_none=$(code ""); c_other=$(code "$other"); c_old=$(code "$old")
-echo "valide=$c_ok sans=$c_none autre-aud=$c_other expiré=$c_old"
-[ "$c_ok" = 200 ] || fail "JWT valide refusé ($c_ok)"
-[ "$c_none" = 401 ] && [ "$c_other" = 401 ] && [ "$c_old" = 401 ] || fail "un JWT invalide a été accepté"
+echo "valid=$c_ok without=$c_none other-aud=$c_other expired=$c_old"
+[ "$c_ok" = 200 ] || fail "valid JWT refused ($c_ok)"
+[ "$c_none" = 401 ] && [ "$c_other" = 401 ] && [ "$c_old" = 401 ] || fail "an invalid JWT was accepted"
 login=$(docker exec "$NAME" curl -s -H "X-Graal-Assertion: $ok" http://127.0.0.1:3000/api/user \
         | sed -n 's/.*"login":"\([^"]*\)".*/\1/p')
-[ "$login" = alice ] || fail "login '$login', attendu alice"
-echo "utilisateur : $login"
+[ "$login" = alice ] || fail "login '$login', expected alice"
+echo "user: $login"
 
-echo "OK grafana : uid 10001, tini PID 1, racine RO, 127.0.0.1:3000, HTTP 200, JWT natif (1 accepté, 3 refusés)"
+echo "OK grafana: uid 10001, tini PID 1, RO root, 127.0.0.1:3000, HTTP 200, native JWT (1 accepted, 3 refused)"

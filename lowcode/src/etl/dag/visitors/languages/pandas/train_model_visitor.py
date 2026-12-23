@@ -61,5 +61,5 @@ class TrainModelVisitor(IntVisitor):
         )
 
         self.buffer.modules.append(
-            "from sklearn.ensemble import RandomForestClassifier"
+            "from sklearn.set import RandomForestClassifier"
         )

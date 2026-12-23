@@ -43,10 +43,10 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * ADR 0129 (2026-12-17) : les fournisseurs d'identité des locataires DÉCLARÉS dans le déploiement
- * ({@code api.declaredIdentityProviders} du chart → {@code GRAAL_IAM_DECLARED_IDENTITY_PROVIDERS}, une liste JSON).
- * Jusqu'ici un fournisseur ne se créait que par {@code POST /api/v1/identity-providers} avec un jeton
- * d'administrateur : un geste manuel, hors de git.
+ * ADR 0129 (2026-12-17): the identity providers of tenants DECLARED in the deployment
+ * (chart's {@code api.declaredIdentityProviders} → {@code GRAAL_IAM_DECLARED_IDENTITY_PROVIDERS}, a JSON list).
+ * Until now a provider could only be created through {@code POST /api/v1/identity-providers} with an
+ * administrator token: a manual action, outside git.
  *
  * <pre>
  * [{"tenant": "diametral", "name": "SSO Diametral", "type": "keycloak-oidc", "clientId": "graal-data",
@@ -54,46 +54,51 @@ import java.util.Set;
  *   "defaultScope": "openid email profile", "autoRedirect": true, "linkExistingAccountsByEmail": true}]
  * </pre>
  *
- * <p>La réplique LEADER passe au démarrage puis toutes les {@code interval}. Pour chaque entrée, le fournisseur du
- * locataire ({@code tenant} : identifiant, ou à défaut nom) qui porte ce {@code name} est créé s'il manque, et sa
- * configuration (identifiant client, {@code metadata.discovery_url}, {@code metadata.default_scope},
- * {@code metadata.auto_redirect}) rapprochée si elle diffère — PAR LE MÊME CHEMIN QUE L'API
- * ({@link IdentityProviderManagerInputPort} : Keycloak puis la base, mêmes contrôles de forme, même règle « un seul
- * renvoi d'office par locataire »), sous l'identité système. Rien n'est écrit quand tout est conforme.
- * <strong>Rien n'est jamais supprimé</strong> : ni un fournisseur créé à la main (l'Entra de Diametral), ni un
- * fournisseur dont l'entrée a été retirée de la liste.</p>
+ * <p>The LEADER replica runs a pass at startup then every {@code interval}. For each entry, the tenant's
+ * provider
+ * ({@code tenant}: id, failing that name) carrying this {@code name} is created if missing, and its
+ * configuration (client id, {@code metadata.discovery_url}, {@code metadata.default_scope},
+ * {@code metadata.auto_redirect}) reconciled if it differs — THROUGH THE SAME PATH AS THE API
+ * ({@link IdentityProviderManagerInputPort}: Keycloak then the database, same shape checks, same rule "only one
+ * automatic redirect per tenant"), under the system identity. Nothing is written when everything conforms.
+ * <strong>Nothing is ever deleted</strong>: neither a provider created by hand (Diametral's Entra), nor a
+ * provider whose entry has been removed from the list.</p>
  *
- * <p><strong>Aucun secret ne passe par les valeurs du chart.</strong> Seuls les types {@code keycloak-oidc} et
- * {@code oidc} sont admis, pour un client PUBLIC du SSO amont (PKCE S256) : le courtier de Keycloak exige un
- * {@code client_secret}, il reçoit {@value #PUBLIC_CLIENT_SECRET}, qu'un client public ignore. Une entrée qui porte un
- * secret, ou d'un autre type (SAML, social, LDAP : tous exigent un vrai secret ou un certificat), est ignorée avec un
- * WARN. Le secret d'un fournisseur EXISTANT n'est jamais réécrit.</p>
+ * <p><strong>No secret goes through the chart values.</strong> Only the types {@code keycloak-oidc} and
+ * {@code oidc} are admitted, for a PUBLIC client of the upstream SSO (PKCE S256): the Keycloak broker requires a
+ * {@code client_secret}, it receives {@value #PUBLIC_CLIENT_SECRET}, which a public client ignores. An entry
+ * carrying a
+ * secret, or of another type (SAML, social, LDAP: all require a real secret or a certificate), is ignored with a
+ * WARN. The secret of an EXISTING provider is never rewritten.</p>
  *
- * <p>{@code autoRedirect: true} (ADR 0128) : si un AUTRE fournisseur du locataire renvoie déjà d'office, un WARN, et
- * le réglage n'est pas forcé (le fournisseur est créé ou rapproché sans lui).</p>
+ * <p>{@code autoRedirect: true} (ADR 0128): if ANOTHER provider of the tenant already redirects automatically, a
+ * WARN,
+ * and the setting is not forced (the provider is created or reconciled without it).</p>
  *
- * <p>{@code linkExistingAccountsByEmail: true} : les comptes existants du realm sont reliés par adresse au premier
- * passage ({@code trustEmail} et flux {@code graal-trusted-broker-login}, voir
- * {@code KeycloakTrustedBrokerLogin}). C'est une prise de compte sur un fournisseur quelconque : sûr SEULEMENT parce
- * que l'entrée est dans git (revue humaine) et que le SSO amont vérifie les adresses. Jamais atteignable par l'API
- * publique. Une entrée passée à {@code false} perd la liaison au tour suivant ; retirée aussi, tant que le locataire
- * garde une autre entrée (un locataire sans entrée n'est plus visité : passer d'abord à {@code false}).</p>
+ * <p>{@code linkExistingAccountsByEmail: true}: the existing accounts of the realm are linked by address on
+ * first
+ * sign-in ({@code trustEmail} and flow {@code graal-trusted-broker-login}, see
+ * {@code KeycloakTrustedBrokerLogin}). This is an account takeover on any provider: safe ONLY because
+ * the entry is in git (human review) and the upstream SSO verifies addresses. Never reachable through the public
+ * API. An entry switched to {@code false} loses the linking on the next round; a removed one too, as long as the
+ * tenant
+ * keeps another entry (a tenant without an entry is no longer visited: switch to {@code false} first).</p>
  *
- * <p>Locataire introuvable : un WARN, les autres continuent. Une entrée en échec n'empêche pas les suivantes ;
- * Keycloak absent : un WARN, le tour suivant réessaie.</p>
+ * <p>Tenant not found: a WARN, the others continue. A failing entry does not prevent the following ones;
+ * Keycloak absent: a WARN, the next round retries.</p>
  */
 @Slf4j
 @Component
 public class DeclaredIdentityProviders implements SmartLifecycle {
 
-    /** Le {@code client_secret} posé sur un client PUBLIC : Keycloak en exige un, un client public l'ignore. */
+    /** The {@code client_secret} set on a PUBLIC client: Keycloak requires one, a public client ignores it. */
     public static final String PUBLIC_CLIENT_SECRET = "public-client-no-secret";
     static final Set<String> TYPES = Set.of(IdentityProviderTypes.KEYCLOAK_OIDC, IdentityProviderTypes.OIDC);
     static final Set<String> FIELDS = Set.of("tenant", "name", "type", "clientId", "discoveryUrl", "defaultScope", "autoRedirect",
             "linkExistingAccountsByEmail");
-    static final String DESCRIPTION = "Déclaré par l'exploitant (api.declaredIdentityProviders, ADR 0129)";
+    static final String DESCRIPTION = "Declared by the operator (api.declaredIdentityProviders, ADR 0129)";
 
-    /** Une entrée de la liste, validée. */
+    /** An entry of the list, validated. */
     public record Declared(String tenant, String name, String type, String clientId, String discoveryUrl, String defaultScope,
                            boolean autoRedirect, boolean linkExistingAccountsByEmail) {
     }
@@ -131,11 +136,11 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
         this.issuers = issuers;
     }
 
-    // ── La liste ────────────────────────────────────────────────────────────────────────────────────────────
+    // ── The list ────────────────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * La liste JSON du déploiement, entrées invalides écartées (WARN nommant l'entrée, JAMAIS sa valeur entière : elle
-     * pourrait porter un secret collé par erreur). Vide ou illisible : aucune entrée (le démarrage ne casse pas).
+     * The JSON list of the deployment, invalid entries discarded (WARN naming the entry, NEVER its whole value: it
+     * could carry a secret pasted by mistake). Empty or unreadable: no entry (startup does not break).
      */
     public static List<Declared> parse(String json) {
         if (json == null || json.isBlank()) {
@@ -145,11 +150,11 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
         try {
             root = JsonMapper.builder().build().readTree(json);
         } catch (RuntimeException e) {
-            log.warn("graal.iam.declared-identity-providers : JSON illisible ({}) — aucun fournisseur déclaré", e.getClass().getSimpleName());
+            log.warn("graal.iam.declared-identity-providers: unreadable JSON ({}) — no provider declared", e.getClass().getSimpleName());
             return List.of();
         }
         if (!root.isArray()) {
-            log.warn("graal.iam.declared-identity-providers : une LISTE est attendue — aucun fournisseur déclaré");
+            log.warn("graal.iam.declared-identity-providers: a LIST is expected — no provider declared");
             return List.of();
         }
         List<Declared> entries = new ArrayList<>();
@@ -159,7 +164,7 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
             String where = "graal.iam.declared-identity-providers[" + index++ + "]";
             String problem = problem(node);
             if (problem != null) {
-                log.warn("{} ignorée : {}", where, problem);
+                log.warn("{} ignored: {}", where, problem);
                 continue;
             }
             Declared entry = new Declared(text(node, "tenant"), text(node, "name"), text(node, "type"), text(node, "clientId"),
@@ -167,11 +172,11 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
                     node.path("linkExistingAccountsByEmail").asBoolean(false));
             java.util.Optional<String> shape = IdentityProviderTypes.problem(create(entry, false));
             if (shape.isPresent()) {
-                log.warn("{} ({} / {}) ignorée : {}", where, entry.tenant(), entry.name(), shape.get());
+                log.warn("{} ({} / {}) ignored: {}", where, entry.tenant(), entry.name(), shape.get());
                 continue;
             }
             if (!seen.add(entry.tenant() + "\u0000" + entry.name())) {
-                log.warn("{} ({} / {}) ignorée : déjà déclarée plus haut", where, entry.tenant(), entry.name());
+                log.warn("{} ({} / {}) ignored: already declared above", where, entry.tenant(), entry.name());
                 continue;
             }
             entries.add(entry);
@@ -181,28 +186,28 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
 
     private static String problem(JsonNode node) {
         if (!node.isObject()) {
-            return "un objet est attendu";
+            return "an object is expected";
         }
         for (Map.Entry<String, JsonNode> field : node.properties()) {
             String key = field.getKey();
             if (key.toLowerCase(java.util.Locale.ROOT).replace("_", "").contains("secret")) {
-                return "aucun secret ne passe par les valeurs du chart (" + key + ") : seul un client PUBLIC est déclarable";
+                return "no secret goes through the chart values (" + key + "): only a PUBLIC client can be declared";
             }
             if (!FIELDS.contains(key)) {
-                return "champ inconnu " + key + " (admis : " + String.join(", ", FIELDS.stream().sorted().toList()) + ")";
+                return "unknown field " + key + " (allowed: " + String.join(", ", FIELDS.stream().sorted().toList()) + ")";
             }
         }
         for (String required : List.of("tenant", "name", "type", "clientId", "discoveryUrl")) {
             if (text(node, required) == null) {
-                return required + " est requis";
+                return required + " is required";
             }
         }
         if (!TYPES.contains(text(node, "type"))) {
-            return "type " + text(node, "type") + " non déclarable (admis : keycloak-oidc, oidc — les autres exigent un vrai secret)";
+            return "type " + text(node, "type") + " cannot be declared (allowed: keycloak-oidc, oidc — the others require a real secret)";
         }
         for (String flag : List.of("autoRedirect", "linkExistingAccountsByEmail")) {
             if (node.has(flag) && !node.get(flag).isBoolean()) {
-                return flag + " vaut true ou false";
+                return flag + " must be true or false";
             }
         }
         return null;
@@ -217,7 +222,7 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
         return text.isEmpty() ? null : text;
     }
 
-    /** Le fournisseur à créer pour {@code entry} ({@code redirect} : le renvoi d'office effectivement posé). */
+    /** The provider to create for {@code entry} ({@code redirect}: the automatic redirect actually set). */
     static IdentityProvider create(Declared entry, boolean redirect) {
         IdentityProvider provider = new IdentityProvider();
         provider.setType(entry.type());
@@ -241,13 +246,13 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
         return this.declared;
     }
 
-    // ── La réconciliation ───────────────────────────────────────────────────────────────────────────────────
+    // ── The reconciliation ───────────────────────────────────────────────────────────────────────────────────
 
-    /** Ce qu'une entrée a donné : l'id du fournisseur rapproché (nul si l'entrée n'a rien désigné), les changements. */
+    /** What an entry yielded: the id of the reconciled provider (null if the entry designated nothing), the changes. */
     record Outcome(String id, List<String> changes) {
     }
 
-    /** Un passage (leader seulement). Rend les changements faits ; vide quand tout est conforme. */
+    /** A pass (leader only). Returns the changes made; empty when everything conforms. */
     public Mono<List<String>> reconcile() {
         if (this.declared.isEmpty() || !this.leadership.isLeader()) {
             return Mono.just(List.of());
@@ -258,23 +263,23 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
                 .concatMap(group -> resolve(group.getKey())
                         .flatMap(tenant -> SystemAuthentications.runAsSystem(reconcileTenant(tenant, group.getValue()), tenant.getId(), this.issuers))
                         .switchIfEmpty(Mono.fromSupplier(() -> {
-                            log.warn("fournisseurs d'identité déclarés : locataire {} introuvable — {} entrée(s) en attente", group.getKey(),
+                            log.warn("declared identity providers: tenant {} not found — {} entry(ies) pending", group.getKey(),
                                     group.getValue().size());
                             return List.<String>of();
                         }))
                         .onErrorResume(e -> {
-                            log.warn("fournisseurs d'identité déclarés du locataire {} : non rapprochés ce tour-ci ({})", group.getKey(), e.toString());
+                            log.warn("declared identity providers of tenant {}: not reconciled this round ({})", group.getKey(), e.toString());
                             return Mono.just(List.of());
                         }))
                 .collectList()
                 .map(lists -> {
                     List<String> changes = lists.stream().flatMap(List::stream).toList();
-                    changes.forEach(c -> log.info("fournisseur d'identité déclaré : {}", c));
+                    changes.forEach(c -> log.info("declared identity provider: {}", c));
                     return changes;
                 });
     }
 
-    /** Le locataire par son identifiant, à défaut par son nom (unique). */
+    /** The tenant by its id, failing that by its (unique) name. */
     private Mono<Tenant> resolve(String reference) {
         return this.tenants.findTenantById(reference)
                 .switchIfEmpty(Mono.defer(() -> this.tenants.findTenants().filter(t -> reference.equals(t.getName())).next()));
@@ -287,27 +292,27 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
         return Flux.fromIterable(entries)
                 .concatMap(entry -> reconcileEntry(tenant, entry)
                         .doOnNext(outcome -> {
-                            outcome.changes().forEach(c -> changes.add(tenant.getId() + " / " + entry.name() + " : " + c));
+                            outcome.changes().forEach(c -> changes.add(tenant.getId() + " / " + entry.name() + ": " + c));
                             if (entry.linkExistingAccountsByEmail() && outcome.id() != null) {
                                 linked.add(outcome.id());
                             }
                         })
                         .onErrorResume(e -> {
-                            // Une entrée liante en échec : on ne sait pas quel fournisseur elle désigne — aucune liaison
-                            // n'est retirée ce tour-ci (le retrait est le sens sûr, mais pas sur une erreur passagère).
+                            // A linking entry failed: it is not known which provider it designates — no linking
+                            // is removed this round (removal is the safe direction, but not on a transient error).
                             if (entry.linkExistingAccountsByEmail()) {
                                 complete[0] = false;
                             }
-                            log.warn("fournisseur d'identité déclaré {} / {} : non rapproché ce tour-ci ({})", tenant.getId(), entry.name(), e.toString());
+                            log.warn("declared identity provider {} / {}: not reconciled this round ({})", tenant.getId(), entry.name(), e.toString());
                             return Mono.empty();
                         }), 1)
                 .then(Mono.defer(() -> this.keycloak.convergeEmailLinking(tenant, Set.copyOf(linked), complete[0])))
                 .map(done -> {
-                    done.forEach(c -> changes.add(tenant.getId() + " : " + c));
+                    done.forEach(c -> changes.add(tenant.getId() + ": " + c));
                     return List.copyOf(changes);
                 })
                 .onErrorResume(e -> {
-                    log.warn("liaison par adresse du locataire {} : non rapprochée ce tour-ci ({})", tenant.getId(), e.toString());
+                    log.warn("address-based linking of tenant {}: not reconciled this round ({})", tenant.getId(), e.toString());
                     return Mono.just(List.copyOf(changes));
                 });
     }
@@ -316,7 +321,7 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
         return this.identityProviders.findIdentityProviders(tenant).collectList().flatMap(all -> {
             List<IdentityProvider> named = all.stream().filter(p -> entry.name().equals(p.getName())).toList();
             if (named.size() > 1) {
-                log.warn("fournisseur d'identité déclaré {} / {} : {} fournisseurs portent ce nom — aucun n'est touché", tenant.getId(),
+                log.warn("declared identity provider {} / {}: {} providers carry this name — none is touched", tenant.getId(),
                         entry.name(), named.size());
                 return Mono.just(new Outcome(null, List.of()));
             }
@@ -329,12 +334,12 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
                     warnRedirect(tenant, entry, otherRedirect.get());
                 }
                 return this.identityProviders.createIdentityProvider(tenant, create(entry, redirect))
-                        .map(created -> new Outcome(created.getId(), List.of("créé (" + created.getId() + ")"
-                                + (redirect ? ", renvoi d'office" : ""))));
+                        .map(created -> new Outcome(created.getId(), List.of("created (" + created.getId() + ")"
+                                + (redirect ? ", automatic redirect" : ""))));
             }
             if (!Objects.equals(current.getType(), entry.type())) {
-                log.warn("fournisseur d'identité déclaré {} / {} : le fournisseur existant est de type {}, pas {} — non touché "
-                        + "(un type ne se change pas en place)", tenant.getId(), entry.name(), current.getType(), entry.type());
+                log.warn("declared identity provider {} / {}: the existing provider is of type {}, not {} — not touched "
+                        + "(a type cannot be changed in place)", tenant.getId(), entry.name(), current.getType(), entry.type());
                 return Mono.just(new Outcome(null, List.of()));
             }
             List<String> differences = new ArrayList<>();
@@ -367,16 +372,16 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
             }
             wanted.setUpdated(this.instantFactory.now());
             return this.identityProviders.updateIdentityProvider(tenant, current, wanted)
-                    .map(updated -> new Outcome(current.getId(), List.of("rapproché (" + String.join(", ", differences) + ")")));
+                    .map(updated -> new Outcome(current.getId(), List.of("reconciled (" + String.join(", ", differences) + ")")));
         });
     }
 
     private static void warnRedirect(Tenant tenant, Declared entry, IdentityProvider other) {
-        log.warn("fournisseur d'identité déclaré {} / {} : autoRedirect NON posé — {} ({}) renvoie déjà d'office, un seul par locataire "
-                + "(ADR 0128) ; couper d'abord le sien", tenant.getId(), entry.name(), other.getName(), other.getId());
+        log.warn("declared identity provider {} / {}: autoRedirect NOT set — {} ({}) already redirects automatically, only one per tenant "
+                + "(ADR 0128); disable its own first", tenant.getId(), entry.name(), other.getName(), other.getId());
     }
 
-    /** Une copie détachée : le fournisseur lu reste l'« avant » du PATCH. Le secret existant est GARDÉ tel quel. */
+    /** A detached copy: the provider read remains the "before" of the PATCH. The existing secret is KEPT as is. */
     private static IdentityProvider copy(IdentityProvider source) {
         IdentityProvider copy = new IdentityProvider();
         copy.setId(source.getId());
@@ -396,7 +401,7 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
         return copy;
     }
 
-    // ── La boucle ───────────────────────────────────────────────────────────────────────────────────────────
+    // ── The loop ────────────────────────────────────────────────────────────────────────────────────────────
 
     boolean active() {
         return !this.declared.isEmpty() && this.interval != null && !this.interval.isZero() && !this.interval.isNegative();
@@ -408,16 +413,16 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
             return;
         }
         if (!active()) {
-            log.info("fournisseurs d'identité déclarés : coupés (graal.iam.declared-identity-providers-interval={})", this.interval);
+            log.info("declared identity providers: disabled (graal.iam.declared-identity-providers-interval={})", this.interval);
             return;
         }
-        log.info("fournisseurs d'identité déclarés : {} entrée(s), rapprochées toutes les {} (leader seulement)", this.declared.size(), this.interval);
+        log.info("declared identity providers: {} entry(ies), reconciled every {} (leader only)", this.declared.size(), this.interval);
         Duration first = this.interval.compareTo(Duration.ofSeconds(30)) < 0 ? this.interval : Duration.ofSeconds(30);
         this.loop = Flux.interval(first, this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> reconcile()
                         .onErrorResume(e -> {
-                            log.warn("fournisseurs d'identité déclarés : passage impossible ce tour-ci ({})", e.toString());
+                            log.warn("declared identity providers: pass impossible this round ({})", e.toString());
                             return Mono.empty();
                         }), 1)
                 .subscribe();

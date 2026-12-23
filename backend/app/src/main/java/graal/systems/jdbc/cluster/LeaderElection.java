@@ -12,29 +12,29 @@ import io.micrometer.core.instrument.MeterRegistry;
 import reactor.core.publisher.Flux;
 
 /**
- * « Suis-je la réplique qui fait ce travail ? » — pour les tâches qui ne doivent tourner qu'UNE fois
- * dans la flotte (le suivi des runs, {@code RunEventWatcher}).
+ * "Am I the replica that does this work?" — for tasks that must run only ONCE
+ * in the fleet (run monitoring, {@code RunEventWatcher}).
  *
- * <p>Production : {@link PostgresLeaderElection}, verrou consultatif de session PostgreSQL. Repli :
- * {@link #ALWAYS}, toujours leader, qui ne vaut que pour une réplique.</p>
+ * <p>Production: {@link PostgresLeaderElection}, PostgreSQL session advisory lock. Fallback:
+ * {@link #ALWAYS}, always leader, which is only valid for one replica.</p>
  */
 public interface LeaderElection {
 
     boolean isLeader();
 
-    /** L'état courant à l'abonnement, puis chaque changement. */
+    /** The current state on subscription, then each change. */
     Flux<Boolean> leadership();
 
     /**
-     * {@code graal.cluster.leader{name}} : 1 sur la réplique qui tient le verrou, 0 ailleurs. La somme sur
-     * les répliques vaut 1 ; 0 dit « aucun leader » (le suivi des runs est arrêté), 2 dit « deux leaders »
-     * (la fenêtre de {@link PostgresLeaderElection}, au plus un intervalle).
+     * {@code graal.cluster.leader{name}}: 1 on the replica that holds the lock, 0 elsewhere. The sum over
+     * the replicas is 1; 0 says "no leader" (run monitoring is stopped), 2 says "two leaders"
+     * (the window of {@link PostgresLeaderElection}, at most one interval).
      */
     static void bindGauge(MeterRegistry registry, String name, LeaderElection election) {
         GraalMeter.CLUSTER_LEADER.gauge(registry, election, e -> e.isLeader() ? 1 : 0, name);
     }
 
-    /** Une seule réplique, ou pas de PostgreSQL : on est toujours leader. */
+    /** A single replica, or no PostgreSQL: one is always the leader. */
     LeaderElection ALWAYS = new LeaderElection() {
         @Override
         public boolean isLeader() {

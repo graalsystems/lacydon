@@ -12,8 +12,8 @@ import {
   slotOf,
 } from './compare-selection';
 
-describe('sélection des runs comparés (`?runs=`)', () => {
-  it('lecture de l’URL : trois emplacements au plus, un doublon ou un vide libère sa place', () => {
+describe('selection of compared runs (`?runs=`)', () => {
+  it('reading the URL: three slots at most, a duplicate or an empty one frees its place', () => {
     expect(parseSelection('run_a,run_b')).toEqual(['run_a', 'run_b']);
     expect(parseSelection(',run_b,run_c')).toEqual([null, 'run_b', 'run_c']);
     expect(parseSelection('run_a,run_a,run_c')).toEqual(['run_a', null, 'run_c']);
@@ -24,7 +24,7 @@ describe('sélection des runs comparés (`?runs=`)', () => {
     expect(parseSelection(['run_a', 'run_b'])).toEqual(['run_a', 'run_b']);
   });
 
-  it('écriture dans l’URL : l’aller-retour est exact, une sélection vide ne s’écrit pas', () => {
+  it('writing into the URL: the round trip is exact, an empty selection is not written', () => {
     for (const raw of ['run_a', 'run_a,run_b,run_c', ',run_b', ',,run_c']) {
       expect(serializeSelection(parseSelection(raw))).toBe(raw);
     }
@@ -32,24 +32,24 @@ describe('sélection des runs comparés (`?runs=`)', () => {
     expect(serializeSelection([])).toBeUndefined();
   });
 
-  it('la couleur suit le run : retirer un run ne déplace pas les autres', () => {
+  it('the color follows the run: removing a run does not move the others', () => {
     const selection = ['run_a', 'run_b', 'run_c'];
     const without = removeRun(selection, 'run_a');
     expect(without).toEqual([null, 'run_b', 'run_c']);
     expect(slotOf(without, 'run_b')).toBe(1);
     expect(slotOf(without, 'run_c')).toBe(2);
-    // Le prochain run ajouté reprend l'emplacement libéré.
+    // The next run added takes back the freed slot.
     expect(addRun(without, 'run_d')).toEqual(['run_d', 'run_b', 'run_c']);
     expect(removeRun(['run_a', 'run_b'], 'run_b')).toEqual(['run_a']);
   });
 
-  it('au-delà de trois, rien n’est ajouté ; un run déjà là ne l’est pas deux fois', () => {
+  it('beyond three, nothing is added; a run already there is not added twice', () => {
     expect(addRun(['a', 'b', 'c'], 'd')).toEqual(['a', 'b', 'c']);
     expect(addRun(['a'], 'a')).toEqual(['a']);
     expect(addRun([], 'a')).toEqual(['a']);
   });
 
-  it('la liste cochée du ToggleGroup devient une sélection qui garde les emplacements', () => {
+  it('the checked list of the ToggleGroup becomes a selection that keeps the slots', () => {
     expect(applyToggle(['run_a', 'run_b'], ['run_b'])).toEqual([null, 'run_b']);
     expect(applyToggle([null, 'run_b'], ['run_b', 'run_c'])).toEqual(['run_c', 'run_b']);
     expect(applyToggle(['run_a'], ['run_a', 'run_b', 'run_c'])).toEqual(['run_a', 'run_b', 'run_c']);
@@ -57,7 +57,7 @@ describe('sélection des runs comparés (`?runs=`)', () => {
     expect(selectedIds([null, 'run_b', 'run_c'])).toEqual(['run_b', 'run_c']);
   });
 
-  it('sans sélection dans l’URL : les trois runs les plus récents', () => {
+  it('without a selection in the URL: the three most recent runs', () => {
     expect(
       defaultSelection([
         { id: 'run_old', start: '2026-09-20T10:00:00Z' },

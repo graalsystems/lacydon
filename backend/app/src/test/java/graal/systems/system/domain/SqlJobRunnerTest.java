@@ -46,8 +46,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * F3.3 (lot L05) : le job SQL — une LECTURE classée par le classifieur de la façade, des options
- * fermées, un entrepôt lisible, un résultat exporté sans injection (CSV) ni chemin arbitraire.
+ * F3.3 (lot L05): the SQL job — a READ classified by the facade's classifier, closed
+ * options, a readable warehouse, an exported result without injection (CSV) or arbitrary path.
  */
 class SqlJobRunnerTest {
 
@@ -57,7 +57,10 @@ class SqlJobRunnerTest {
     private final SqlJobRunner runner = new SqlJobRunner(this.warehouses, this.sql, mock(SecretManagerInputPort.class),
             mock(DataManagerInputPort.class), mock(EventManagerInputPort.class), this.rbac, "", 1000, 60);
 
-    /** Le lanceur a (ou non) ces droits sur le locataire ; doIfPermission laisse passer ou refuse comme le vrai service. */
+    /**
+     * The launcher has (or not) these permissions on the tenant; doIfPermission lets through or refuses like the real
+     * service.
+     */
     @SuppressWarnings("unchecked")
     private void callerHolds(String... permissions) {
         java.util.Set<String> held = java.util.Set.of(permissions);
@@ -76,7 +79,7 @@ class SqlJobRunnerTest {
     }
 
     @Test
-    @DisplayName("une écriture, deux instructions ou un SHOW ne sont pas un job SQL : refusés AVANT tout entrepôt")
+    @DisplayName("a write, two statements or a SHOW are not an SQL job: refused BEFORE any warehouse")
     void onlyReadsAreJobs() {
         for (String statement : List.of("DROP TABLE t", "SELECT 1; DROP TABLE t", "SHOW TABLES", "INSERT INTO t VALUES (1)")) {
             StepVerifier.create(this.runner.checkDefinition(this.tenant, job(options(statement))))
@@ -86,7 +89,7 @@ class SqlJobRunnerTest {
     }
 
     @Test
-    @DisplayName("options fermées : sortie, mode, format, table, chemin relatif sans .., plafond de lignes")
+    @DisplayName("closed options: output, mode, format, table, relative path without .., row cap")
     void optionsAreClosed() {
         SqlOptions o = options("SELECT 1");
         assertThat(SqlJobRunner.invalid(o, 1000)).isNull();
@@ -98,7 +101,7 @@ class SqlJobRunnerTest {
         o.setTable("t; drop");
         assertThat(SqlJobRunner.invalid(o, 1000)).contains("table");
         o = options("SELECT 1");
-        o.setPath("../../autre-locataire");
+        o.setPath("../../other-tenant");
         assertThat(SqlJobRunner.invalid(o, 1000)).contains("path");
         o.setPath("/absolu");
         assertThat(SqlJobRunner.invalid(o, 1000)).contains("path");
@@ -111,7 +114,7 @@ class SqlJobRunnerTest {
     }
 
     @Test
-    @DisplayName("une sortie table s'écrit par le Trino du locataire (ADR 0104 D3) : sans lui 400 nommé ; un entrepôt nommé qui n'est pas un dédié est refusé")
+    @DisplayName("a table output is written through the tenant's Trino (ADR 0104 D3): without it explicit 400; a named warehouse that is not a dedicated one is refused")
     void tableOutputNeedsTheTenantTrino() {
         callerHolds("/catalog/read", "/catalog/edit");
         SqlOptions o = options("SELECT * FROM conso");
@@ -125,7 +128,7 @@ class SqlJobRunnerTest {
         when(this.warehouses.findTenantTrino(any())).thenReturn(Mono.just(dedicatedTrino()));
         StepVerifier.create(this.runner.checkDefinition(this.tenant, job(o))).verifyComplete();
 
-        // Point 7 de la revue : un entrepôt externe n'est plus remplacé en silence par le Trino du locataire.
+        // Item 7 of the review: an external warehouse is no longer silently replaced by the tenant's Trino.
         when(this.warehouses.findDataWarehouseById(any(), anyString())).thenReturn(Mono.just(warehouse(new PostgreSQLOptions())));
         StepVerifier.create(this.runner.checkDefinition(this.tenant, job(o)))
                 .expectErrorSatisfies(e -> assertThat(e).hasMessageContaining("dedicated Trino")).verify();
@@ -139,7 +142,7 @@ class SqlJobRunnerTest {
     }
 
     @Test
-    @DisplayName("revue sécurité : la table s'écrit sous le principal du moteur, donc le lanceur doit tenir /catalog/read ET /catalog/edit (définition ET lancement)")
+    @DisplayName("security review: the table is written under the engine's principal, so the launcher must hold /catalog/read AND /catalog/edit (definition AND launch)")
     void tableOutputNeedsTheCallersCatalogRights() {
         SqlOptions o = options("SELECT * FROM conso");
         o.setOutput("table");
@@ -159,7 +162,7 @@ class SqlJobRunnerTest {
     }
 
     @Test
-    @DisplayName("revue sécurité : mode replace sur le Trino dédié supprime une table du lac : 400 nommé sans /catalog/delete")
+    @DisplayName("security review: replace mode on the dedicated Trino drops a lake table: explicit 400 without /catalog/delete")
     void replaceNeedsCatalogDelete() {
         SqlOptions o = options("SELECT * FROM conso");
         o.setOutput("table");
@@ -175,7 +178,7 @@ class SqlJobRunnerTest {
     }
 
     @Test
-    @DisplayName("au lancement : un moteur injoignable (pilote absent, Trino non configuré) répond 501 nommé ; sinon le run part en running")
+    @DisplayName("at launch: an unreachable engine (missing driver, Trino not configured) answers explicit 501; otherwise the run goes to running")
     void prepareChecksTheEngine() {
         SqlOptions o = options("SELECT 1");
         when(this.warehouses.findDataWarehouseById(any(), anyString())).thenReturn(Mono.just(warehouse(new TrinoOptions())));
@@ -188,7 +191,7 @@ class SqlJobRunnerTest {
     }
 
     @Test
-    @DisplayName("revue sécurité : prepare FIGE l'entrepôt validé dans le run (start le relit par identifiant, sans refaire findTenantTrino)")
+    @DisplayName("security review: prepare FREEZES the validated warehouse in the run (start rereads it by id, without calling findTenantTrino again)")
     void prepareFreezesTheValidatedWarehouse() {
         SqlOptions o = options("SELECT 1");
         when(this.warehouses.findDataWarehouseById(any(), anyString())).thenReturn(Mono.just(dedicatedTrino()));
@@ -201,7 +204,7 @@ class SqlJobRunnerTest {
     }
 
     @Test
-    @DisplayName("revue sécurité : une sortie fichier sur un Trino dédié lit le lac sous graal_reader : /catalog/read exigé")
+    @DisplayName("security review: a file output on a dedicated Trino reads the lake under graal_reader: /catalog/read required")
     void fileOutputOnDedicatedTrinoNeedsCatalogRead() {
         SqlOptions o = options("SELECT 1");
         when(this.warehouses.findDataWarehouseById(any(), anyString())).thenReturn(Mono.just(dedicatedTrino()));
@@ -214,7 +217,7 @@ class SqlJobRunnerTest {
     }
 
     @Test
-    @DisplayName("CSV : RFC 4180, et une cellule qui commence par = + - @ est neutralisée (injection de formule)")
+    @DisplayName("CSV: RFC 4180, and a cell that starts with = + - @ is neutralized (formula injection)")
     void csvIsSafe() {
         DataWarehouseQueryResult result = new DataWarehouseQueryResult();
         result.getColumns().add(new DataWarehouseQueryResult.Column("region", "varchar"));
@@ -223,14 +226,14 @@ class SqlJobRunnerTest {
         result.getRows().add(new ArrayList<>(List.of("=HYPERLINK(\"x\")", 3)));
         List<Object> nulls = new ArrayList<>();
         nulls.add(null);
-        nulls.add("\"cité\"");
+        nulls.add("\"quoted\"");
         result.getRows().add(nulls);
         String csv = new String(SqlJobRunner.csv(result), StandardCharsets.UTF_8);
-        assertThat(csv).isEqualTo("region,conso\r\n\"Bretagne, Ouest\",-12.5\r\n\"'=HYPERLINK(\"\"x\"\")\",3\r\n,\"\"\"cité\"\"\"\r\n");
+        assertThat(csv).isEqualTo("region,conso\r\n\"Bretagne, Ouest\",-12.5\r\n\"'=HYPERLINK(\"\"x\"\")\",3\r\n,\"\"\"quoted\"\"\"\r\n");
     }
 
     @Test
-    @DisplayName("le dossier du lac : sql-results/<job>/<run> par défaut, sinon le chemin relatif de l'utilisateur")
+    @DisplayName("the lake folder: sql-results/<job>/<run> by default, otherwise the user's relative path")
     void folder() {
         Job job = job(options("SELECT 1"));
         JobRun run = new JobRun();
@@ -241,7 +244,7 @@ class SqlJobRunnerTest {
     }
 
     @Test
-    @DisplayName("prod 2026-10-30 (job 3767838d) : sortie fichier sans lac provisionné → run failed qui NOMME la métadonnée, sans lancer la requête")
+    @DisplayName("prod 2026-10-30 (job 3767838d): file output without a provisioned lake → run failed that NAMES the metadata, without launching the query")
     void aFileOutputWithoutDataLakeSaysWhatIsMissing() {
         EventManagerInputPort events = mock(EventManagerInputPort.class);
         DataManagerInputPort data = mock(DataManagerInputPort.class);
@@ -251,7 +254,7 @@ class SqlJobRunnerTest {
         Tenant tenant = new Tenant();
         tenant.setId("graal-admin");
         Metadata metadata = new Metadata();
-        // Ce que porte graal-admin en prod : libraries-* et projects-*, aucun datalake-*.
+        // What graal-admin carries in prod: libraries-* and projects-*, no datalake-*.
         metadata.set("projects-blob-storage-type", "s3");
         metadata.set("projects-blob-storage-bucket", "graal-admin-projects");
         tenant.setMetadata(metadata);

@@ -2,9 +2,9 @@
 import type { ActivityData } from './social-api';
 
 /**
- * Où mène une activité : l'écran de sa cible, rangé sous son projet (`/$tenant/projects/$p/…`), et,
- * pour un run de job, l'écran du run. Une ressource SUPPRIMÉE (`*deletion`) ou sans projet connu ne
- * mène nulle part : un lien vers un 404 serait pire qu'un nom en clair. Pur, testé.
+ * Where an activity leads: the screen of its target, filed under its project (`/$tenant/projects/$p/…`),
+ * and, for a job run, the run screen. A DELETED resource (`*deletion`) or one with no known project leads
+ * nowhere: a link to a 404 would be worse than a plain name. Pure, tested.
  */
 export function targetHref(tenantId: string, data: ActivityData | undefined): string | undefined {
   const target = data?.target;
@@ -27,7 +27,7 @@ export function targetHref(tenantId: string, data: ActivityData | undefined): st
   }
 }
 
-/** Le run d'un `jobrun` (le seul écran de run joignable par son seul identifiant de job). */
+/** The run of a `jobrun` (the only run screen reachable through its job id alone). */
 export function runHref(tenantId: string, data: ActivityData | undefined): string | undefined {
   const project = data?.parent?.type === 'project' ? data.parent.id : undefined;
   if (data?.verb !== 'jobrun' || !project || !data.target?.id || !data.run?.id) return undefined;

@@ -38,15 +38,16 @@ import java.util.function.Function;
 /**
  * {@link ApplyManagerInputPort} (lot L6, 2026-10-21).
  * <ul>
- *   <li>Le droit d'ÉCRIRE dans le projet ({@code PROJECT_EDIT}) est vérifié AVANT de lire le corps et avant de
- *   chercher par nom : un appelant sans droit ne distingue pas « existe » de « n'existe pas ».</li>
- *   <li>Le nom du chemin fait foi : un corps qui en porte un autre est refusé ({@code APPLY_NAME_MISMATCH}) ;
- *   un corps sans nom prend celui du chemin.</li>
- *   <li>Plusieurs objets du même nom dans le projet : refus {@code APPLY_AMBIGUOUS_NAME} (on ne devine pas lequel
- *   écraser). Pour les jobs, seuls ceux du périmètre {@code user} comptent (les jobs {@code system} sont internes).</li>
- *   <li>Création et mise à jour sont déléguées aux managers : validations, quotas, {@code UserLabels.verify},
- *   droits {@code JOB_EDIT}/{@code WORKFLOW_EDIT} de la mise à jour. Aucun secret ne transite : une connexion ne
- *   porte que la référence {@code secretId}.</li>
+ *   <li>The WRITE permission in the project ({@code PROJECT_EDIT}) is checked BEFORE reading the body and
+ *   before searching by name: a caller without permission cannot tell "exists" from "does not exist".</li>
+ *   <li>The name in the path is authoritative: a body carrying another one is refused
+ *   ({@code APPLY_NAME_MISMATCH}); a body without a name takes the one in the path.</li>
+ *   <li>Several objects with the same name in the project: {@code APPLY_AMBIGUOUS_NAME} refusal (we do not
+ *   guess which one to overwrite). For jobs, only those of scope {@code user} count ({@code system} jobs are
+ *   internal).</li>
+ *   <li>Creation and update are delegated to the managers: validations, quotas, {@code UserLabels.verify},
+ *   {@code JOB_EDIT}/{@code WORKFLOW_EDIT} permissions of the update. No secret passes through: a connection
+ *   only carries the {@code secretId} reference.</li>
  * </ul>
  */
 @Service
@@ -70,7 +71,7 @@ public class ApplyManager implements ApplyManagerInputPort {
         return Mono.empty();
     }
 
-    /** Zéro : créer ; un : mettre à jour ; plusieurs : ambigu. */
+    /** Zero: create; one: update; several: ambiguous. */
     private <T> Mono<Applied<T>> apply(String kind, String name, Flux<T> existing, Function<T, Mono<T>> update, Mono<T> create) {
         return existing.collectList().flatMap(list -> {
             if (list.size() > 1) {
@@ -97,7 +98,7 @@ public class ApplyManager implements ApplyManagerInputPort {
                     job.setName(name);
                     return apply("job", name, this.jobRepositoryAdapter.findUserJobsByProjectAndName(tenant, project.getId(), name),
                             old -> {
-                                // Identité, rattachement et historique ne s'appliquent pas : ils restent ceux de l'existant.
+                                // Identity, attachment and history do not apply: they remain those of the existing object.
                                 job.setId(old.getId());
                                 job.setProjectId(old.getProjectId());
                                 job.setOwner(old.getOwner());
@@ -117,7 +118,7 @@ public class ApplyManager implements ApplyManagerInputPort {
         return gated(tenant, project, body
                 .switchIfEmpty(Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("body")))
                 .flatMap(wf -> checkName(name, wf.getName()).thenReturn(wf))
-                // Le manager de workflow ne vérifie pas les étiquettes : l'apply le fait, comme pour un job.
+                // The workflow manager does not check labels: apply does it, as for a job.
                 .flatMap(wf -> UserLabels.verify(wf.getMetadata(), StandardErrorCodes.WORKFLOW_INVALID).thenReturn(wf))
                 .flatMap(wf -> {
                     wf.setName(name);

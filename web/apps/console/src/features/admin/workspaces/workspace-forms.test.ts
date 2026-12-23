@@ -25,10 +25,10 @@ const CATALOGS = {
   infrastructures: [{ value: 'inf_graal_run', label: 'graal-run' }],
 };
 
-describe('espace de travail', () => {
+describe('workspace', () => {
   const schema = workspaceSchema(t, CATALOGS);
 
-  it('Jupyter, VS Code, RStudio, Grafana, Superset, Metabase et Zeppelin livrés ; SAS Studio proposé avec « bientôt » ; rien d’autre', () => {
+  it('Jupyter, VS Code, RStudio, Grafana, Superset, Metabase and Zeppelin delivered; SAS Studio offered with “bientôt”; nothing else', () => {
     const delivered = ['jupyter', 'vscode', 'rstudio', 'grafana', 'superset', 'metabase', 'zeppelin'];
     expect(WORKSPACE_TYPES).toEqual([...delivered, 'sas-studio']);
     expect(DELIVERED_WORKSPACE_TYPES).toEqual(delivered);
@@ -39,12 +39,12 @@ describe('espace de travail', () => {
     ]);
   });
 
-  it('un espace Grafana, Superset, Metabase ou Zeppelin se crée comme les autres', () => {
+  it('a Grafana, Superset, Metabase or Zeppelin workspace is created like the others', () => {
     for (const type of ['grafana', 'superset', 'metabase', 'zeppelin'] as const) {
-      const values = { ...workspaceDefaults(type, CATALOGS), name: `${type}-essai` };
+      const values = { ...workspaceDefaults(type, CATALOGS), name: `${type}-trial` };
       expect(schema.safeParse(values).success).toBe(true);
       expect(toWorkspacePayload(values)).toEqual({
-        name: `${type}-essai`,
+        name: `${type}-trial`,
         type,
         instance_type: 'Standard_Development_D2_v1',
         infrastructure_id: 'inf_graal_run',
@@ -52,7 +52,7 @@ describe('espace de travail', () => {
     }
   });
 
-  it('une seule infrastructure : prise d’office ; plusieurs : à choisir', () => {
+  it('a single infrastructure: chosen automatically; several: to be chosen', () => {
     expect(workspaceDefaults('vscode', CATALOGS)).toEqual({
       type: 'vscode',
       name: '',
@@ -69,38 +69,38 @@ describe('espace de travail', () => {
     expect(workspaceDefaults('jupyter', two)['infrastructure']).toBe('');
   });
 
-  it('nom k8s ; type, type d’instance et infrastructure pris dans leurs catalogues', () => {
+  it('k8s name; type, instance type and infrastructure taken from their catalogs', () => {
     expect(
-      schema.safeParse({ ...workspaceDefaults('jupyter', CATALOGS), name: 'jupyter-essai' }).success,
+      schema.safeParse({ ...workspaceDefaults('jupyter', CATALOGS), name: 'jupyter-trial' }).success,
     ).toBe(true);
     expect(
       issues(
         schema.safeParse({
           ...workspaceDefaults('jupyter', CATALOGS),
           type: 'livecoding',
-          name: 'Jupyter Essai',
-          instanceType: 'Standard_Inconnu',
+          name: 'Jupyter Trial',
+          instanceType: 'Standard_Unknown',
         }),
       ),
     ).toEqual({ type: 'required', name: 'admin.common.errors.resourceName', instanceType: 'required' });
   });
 
-  it('corps `Workspace` : le propriétaire et la version sont posés par le backend', () => {
+  it('the `Workspace` body: the owner and version are set by the backend', () => {
     expect(
       toWorkspacePayload({
         ...workspaceDefaults('rstudio', CATALOGS),
-        name: 'rstudio-essai',
+        name: 'rstudio-trial',
         description: '',
       }),
     ).toEqual({
-      name: 'rstudio-essai',
+      name: 'rstudio-trial',
       type: 'rstudio',
       instance_type: 'Standard_Development_D2_v1',
       infrastructure_id: 'inf_graal_run',
     });
   });
 
-  it('définition : nom et description seulement (le type ne change pas)', () => {
+  it('definition: name and description only (the type does not change)', () => {
     const entry = { id: 'wks-1', name: 'jupyter-conso', type: 'jupyter', description: 'Exploration' };
     expect(workspaceEditSchema(t).safeParse({ name: 'Jupyter' }).success).toBe(false);
     expect(
@@ -111,26 +111,26 @@ describe('espace de travail', () => {
     ).toEqual([{ op: 'replace', path: '/name', value: 'jupyter-conso-2' }]);
   });
 
-  it('projet (#55) : facultatif ; proposé d’office s’il est connu ; jamais `none` au serveur', () => {
+  it('project (#55): optional; proposed automatically if known; never `none` to the server', () => {
     const withProjects = { ...CATALOGS, projects: [{ value: 'prj_conso', label: 'conso-regionale' }] };
     const fields = workspaceFields(t, withProjects);
     expect(fields.find((field) => field.name === 'project')?.options?.map((option) => option.value)).toEqual([
       NO_PROJECT,
       'prj_conso',
     ]);
-    // Sans catalogue de projets, pas de champ (et le corps reste celui d'avant).
+    // Without a project catalog, no field (and the body stays as before).
     expect(workspaceFields(t, CATALOGS).some((field) => field.name === 'project')).toBe(false);
     expect(workspaceDefaults('jupyter', withProjects, 'prj_conso')['project']).toBe('prj_conso');
-    expect(workspaceDefaults('jupyter', withProjects, 'prj_inconnu')['project']).toBe(NO_PROJECT);
+    expect(workspaceDefaults('jupyter', withProjects, 'prj_unknown')['project']).toBe(NO_PROJECT);
     const schema = workspaceSchema(t, withProjects);
-    const values = { ...workspaceDefaults('jupyter', withProjects, 'prj_conso'), name: 'jupyter-essai' };
+    const values = { ...workspaceDefaults('jupyter', withProjects, 'prj_conso'), name: 'jupyter-trial' };
     expect(schema.safeParse(values).success).toBe(true);
-    expect(schema.safeParse({ ...values, project: 'prj_autre' }).success).toBe(false);
+    expect(schema.safeParse({ ...values, project: 'prj_other' }).success).toBe(false);
     expect(toWorkspacePayload(values)).toMatchObject({ project_id: 'prj_conso' });
     expect(toWorkspacePayload({ ...values, project: NO_PROJECT })).not.toHaveProperty('project_id');
   });
 
-  it('définition : rattacher (add), changer (replace), détacher (remove) en JSON Patch', () => {
+  it('definition: attach (add), change (replace), detach (remove) as JSON Patch', () => {
     const free = { id: 'wks-1', name: 'jupyter-conso', type: 'jupyter' };
     expect(
       toJsonPatch(free, toWorkspaceEditPayload(free, { ...workspaceEditValues(free), project: 'prj_conso' })),
@@ -149,15 +149,15 @@ describe('espace de travail', () => {
         toWorkspaceEditPayload(attached, { ...workspaceEditValues(attached), project: NO_PROJECT }),
       ),
     ).toEqual([{ op: 'remove', path: '/project_id' }]);
-    // Le projet en place, illisible pour l'utilisateur, reste proposé par son identifiant.
+    // The current project, unreadable to the user, is still offered by its id.
     expect(withCurrentProject([], 'prj_cache')).toEqual([{ value: 'prj_cache', label: 'prj_cache' }]);
   });
 
-  it('étiquettes : envoyées à la création, posées puis retirées en JSON Patch, clé invalide refusée', () => {
-    const values = { ...workspaceDefaults('jupyter', CATALOGS), name: 'jupyter-essai' };
+  it('labels: sent at creation, set then removed as JSON Patch, invalid key refused', () => {
+    const values = { ...workspaceDefaults('jupyter', CATALOGS), name: 'jupyter-trial' };
     expect(toWorkspacePayload(values)).not.toHaveProperty('labels');
-    expect(toWorkspacePayload({ ...values, labels: { domaine: 'energie' } })).toMatchObject({
-      labels: { domaine: 'energie' },
+    expect(toWorkspacePayload({ ...values, labels: { domain: 'energie' } })).toMatchObject({
+      labels: { domain: 'energie' },
     });
     expect(schema.safeParse({ ...values, labels: { 'clé invalide': 'x' } }).success).toBe(false);
 
@@ -166,10 +166,10 @@ describe('espace de travail', () => {
     expect(
       toJsonPatch(
         free,
-        toWorkspaceEditPayload(free, { ...workspaceEditValues(free), labels: { domaine: 'energie' } }),
+        toWorkspaceEditPayload(free, { ...workspaceEditValues(free), labels: { domain: 'energie' } }),
       ),
-    ).toEqual([{ op: 'add', path: '/labels', value: { domaine: 'energie' } }]);
-    const labelled = { ...free, labels: { domaine: 'energie' } };
+    ).toEqual([{ op: 'add', path: '/labels', value: { domain: 'energie' } }]);
+    const labelled = { ...free, labels: { domain: 'energie' } };
     expect(toJsonPatch(labelled, toWorkspaceEditPayload(labelled, workspaceEditValues(labelled)))).toEqual(
       [],
     );
@@ -184,7 +184,7 @@ describe('espace de travail', () => {
     );
   });
 
-  it('dossier de dépôt : absolu, sans « .. »', () => {
+  it('upload folder: absolute, without “..”', () => {
     for (const valid of ['/', '/carnets', '/carnets/2026/']) expect(isUploadPath(valid), valid).toBe(true);
     for (const invalid of ['carnets', '/../etc', '/a b', ''])
       expect(isUploadPath(invalid), invalid).toBe(false);

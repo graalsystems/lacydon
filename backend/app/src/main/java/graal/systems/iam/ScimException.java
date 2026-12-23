@@ -10,10 +10,10 @@ package graal.systems.iam;
  */
 
 /**
- * Un refus SCIM (RFC 7644 §3.12) : le statut HTTP, le {@code scimType} quand la RFC en nomme un
+ * A SCIM refusal (RFC 7644 §3.12): the HTTP status, the {@code scimType} when the RFC names one
  * ({@code uniqueness}, {@code invalidValue}, {@code invalidFilter}, {@code invalidSyntax}, {@code mutability},
- * {@code tooMany}…) et un détail SANS donnée secrète. Le serveur SCIM le rend au format
- * {@code urn:ietf:params:scim:api:messages:2.0:Error}.
+ * {@code tooMany}…) and a detail WITHOUT secret data. The SCIM server renders it in the
+ * {@code urn:ietf:params:scim:api:messages:2.0:Error} format.
  */
 public class ScimException extends RuntimeException {
 
@@ -34,7 +34,7 @@ public class ScimException extends RuntimeException {
         return this.scimType;
     }
 
-    /** Le refus UNIQUE de toute authentification manquée (locataire inconnu, SCIM non armé, jeton absent ou faux). */
+    /** The SINGLE refusal of any failed authentication (unknown tenant, SCIM not armed, token missing or wrong). */
     public static ScimException unauthorized() {
         return new ScimException(401, null, "Authentication failed");
     }

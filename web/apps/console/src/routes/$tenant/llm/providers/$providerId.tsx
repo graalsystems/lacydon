@@ -6,7 +6,7 @@ import { ProviderDetailPage } from '@/features/ai/llm/llm-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Détail d’un fournisseur : résumé, test de connexion, définition. */
+/** Detail of a provider: summary, connection test, definition. */
 export const Route = createFileRoute('/$tenant/llm/providers/$providerId')({
   validateSearch: (search: Record<string, unknown>): { tab: DetailTabId } => ({
     tab: asDetailTab(search['tab']),

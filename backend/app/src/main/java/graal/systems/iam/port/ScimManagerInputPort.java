@@ -19,30 +19,30 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Le provisionnement SCIM d'un locataire (ADR 0121) : l'administration de son jeton (Tenant Administrator,
- * {@code /tenant/admin}) et le serveur SCIM lui-même, authentifié par ce jeton et non par un JWT.
+ * A tenant's SCIM provisioning (ADR 0121): the administration of its token (Tenant Administrator,
+ * {@code /tenant/admin}) and the SCIM server itself, authenticated by that token and not by a JWT.
  */
 public interface ScimManagerInputPort {
 
-    // --- administration (JWT du locataire, /tenant/admin) -----------------------------------------------------
+    // --- administration (tenant JWT, /tenant/admin) -----------------------------------------------------
 
-    /** La configuration, ou une configuration non armée si le locataire n'en a aucune. */
+    /** The configuration, or an unarmed configuration if the tenant has none. */
     Mono<ScimConfiguration> findConfiguration(Tenant tenant);
 
-    /** Choisit (ou retire, {@code null}) le fournisseur d'identité de liaison. */
+    /** Chooses (or removes, {@code null}) the linking identity provider. */
     Mono<ScimConfiguration> updateConfiguration(Tenant tenant, String identityProviderId);
 
-    /** Crée ou fait tourner le jeton : l'ancien cesse aussitôt. Le jeton n'est rendu qu'ici. */
+    /** Creates or rotates the token: the old one stops immediately. The token is only returned here. */
     Mono<ScimToken> rotateToken(Tenant tenant);
 
-    /** Désarme : plus aucun jeton accepté ; les comptes provisionnés restent. */
+    /** Disarms: no token accepted any more; provisioned accounts remain. */
     Mono<Boolean> deleteConfiguration(Tenant tenant);
 
-    // --- serveur SCIM (jeton SCIM du locataire) ---------------------------------------------------------------
+    // --- SCIM server (tenant SCIM token) ---------------------------------------------------------------
 
     /**
-     * Le locataire si {@code authorization} porte SON jeton SCIM ; sinon {@code ScimException} 401, LA MÊME pour
-     * un locataire inconnu, un SCIM non armé, un jeton absent ou faux. Comparaison en temps constant.
+     * The tenant if {@code authorization} carries ITS SCIM token; otherwise {@code ScimException} 401, THE SAME for
+     * an unknown tenant, an unarmed SCIM, a token missing or wrong. Constant-time comparison.
      */
     Mono<Tenant> authenticate(String tenantId, String authorization);
 
@@ -52,10 +52,10 @@ public interface ScimManagerInputPort {
 
     Mono<ScimUser> createUser(Tenant tenant, ScimUser user);
 
-    /** Remplace l'état SCIM de l'utilisateur ({@code PUT}, ou {@code PATCH} déjà appliqué) ; {@code null} : inchangé. */
+    /** Replaces the user's SCIM state ({@code PUT}, or {@code PATCH} already applied); {@code null}: unchanged. */
     Mono<ScimUser> replaceUser(Tenant tenant, String id, ScimUser user);
 
-    /** Vide si l'utilisateur est inconnu. */
+    /** Empty if the user is unknown. */
     Mono<Boolean> deleteUser(Tenant tenant, String id);
 
     Flux<ScimGroup> findGroups(Tenant tenant, boolean members);
@@ -66,6 +66,6 @@ public interface ScimManagerInputPort {
 
     Mono<ScimGroup> updateGroup(Tenant tenant, String id, ScimGroupChange change);
 
-    /** Vide si le groupe est inconnu (ou n'est pas géré par SCIM). */
+    /** Empty if the group is unknown (or not managed by SCIM). */
     Mono<Boolean> deleteGroup(Tenant tenant, String id);
 }

@@ -38,12 +38,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Revue de sécurité du 2026-11-14 (constats 1 et 2) : les comptes d'un magasin géré — lecture seule, et pour Neo4j
- * Community le compte UNIQUE (superutilisateur {@code neo4j}) — étaient scellés ordinaires : une identité qui n'avait que
- * {@code /secret/read} (Tenant Member, Tenant Developer) les recevait en citant leur id dans les secrets d'un job
- * ({@code unseal.properties} → {@code findSecretsByIds}), sans {@code /datastore/read} ni {@code /datastore/edit}. Ils sont
- * désormais TENUS : refusés par tous les chemins ordinaires, même avec le droit {@code /secret/read} accordé ; seul
- * {@code internalOpenHeldSecret} (graal-api) les ouvre.
+ * Security review of 2026-11-14 (findings 1 and 2): the accounts of a managed store — read-only, and for Neo4j
+ * Community the SINGLE account (superuser {@code neo4j}) — were sealed as ordinary ones: an identity that only
+ * had {@code /secret/read} (Tenant Member, Tenant Developer) received them by citing their id in a job's secrets
+ * ({@code unseal.properties} → {@code findSecretsByIds}), without {@code /datastore/read} or
+ * {@code /datastore/edit}. They are now HELD: refused by all ordinary paths, even with the {@code /secret/read}
+ * permission granted; only {@code internalOpenHeldSecret} (graal-api) opens them.
  */
 class SecretManagerDataStoreHeldTest {
 
@@ -68,26 +68,26 @@ class SecretManagerDataStoreHeldTest {
 
         DataStore qdrant = new DataStore();
         qdrant.setId("ds-qdrant");
-        qdrant.setName("vecteurs");
-        qdrant.setProjectId("projet-1");
-        this.read = DataStoreManager.readSecret(qdrant, "cleLectureFactice");
+        qdrant.setName("vectors");
+        qdrant.setProjectId("project-1");
+        this.read = DataStoreManager.readSecret(qdrant, "dummyReadKey");
         this.read.setId("read-1");
         DataStore neo4j = new DataStore();
         neo4j.setId("ds-neo4j");
-        neo4j.setName("graphe");
-        // Neo4j Community : le compte unique est scellé sous le label d'écriture (aucun secret de lecture).
-        this.single = DataStoreManager.writeSecret(neo4j, "motNeo4jFactice");
+        neo4j.setName("graph");
+        // Neo4j Community: the single account is sealed under the write label (no read secret).
+        this.single = DataStoreManager.writeSecret(neo4j, "motNeo4jDummy");
         this.single.setId("single-1");
         this.plain = new Secret();
         this.plain.setId("plain-1");
         this.plain.setLabels(Map.of());
-        this.plain.setData("valeur");
+        this.plain.setData("value");
 
         Map<String, Secret> rows = Map.of("read-1", this.read, "single-1", this.single, "plain-1", this.plain);
         Mockito.when(this.repository.findSecretById(any(), anyString())).thenAnswer(i -> Mono.justOrEmpty(rows.get((String) i.getArgument(1))));
         Mockito.when(this.repository.findSecretsByIds(any(), Mockito.anyList())).thenAnswer(i ->
                 Flux.fromIterable((List<String>) i.getArgument(1)).mapNotNull(rows::get));
-        // Le droit /secret/read est ACCORDÉ partout : c'est le cas du Tenant Developer.
+        // The /secret/read permission is GRANTED everywhere: this is the Tenant Developer's case.
         Mockito.when(this.rbac.hasPermission(any(Tenant.class), any(Object.class), eq(CommonActions.SECRET_READ))).thenReturn(Mono.just(true));
         Mockito.when(this.rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class)))
                 .thenAnswer(i -> i.getArgument(4));
@@ -100,7 +100,7 @@ class SecretManagerDataStoreHeldTest {
     }
 
     @Test
-    @DisplayName("les deux secrets portent un label TENU, sans le label du projet")
+    @DisplayName("the two secrets carry a HELD label, without the project label")
     void theyAreHeld() {
         assertThat(this.read.getLabels()).containsOnlyKeys(HeldSecrets.DATASTORE_READ_LABEL);
         assertThat(this.single.getLabels()).containsOnlyKeys(HeldSecrets.DATASTORE_WRITE_LABEL);
@@ -109,7 +109,7 @@ class SecretManagerDataStoreHeldTest {
     }
 
     @Test
-    @DisplayName("cités dans les secrets d'un job (unseal.properties → findSecretsByIds) avec /secret/read : SECRET_HELD, aucune valeur ouverte")
+    @DisplayName("cited in a job's secrets (unseal.properties → findSecretsByIds) with /secret/read: SECRET_HELD, no value opened")
     void aJobCitingThemIsRefused() {
         StepVerifier.create(this.manager.findSecretsByIds(this.tenant, List.of("read-1")).collectList()).verifyErrorSatisfies(SecretManagerDataStoreHeldTest::held);
         StepVerifier.create(this.manager.findSecretsByIds(this.tenant, List.of("plain-1", "single-1")).collectList())
@@ -119,7 +119,7 @@ class SecretManagerDataStoreHeldTest {
     }
 
     @Test
-    @DisplayName("GET /secrets/{id} (findSecretById) avec /secret/read : SECRET_HELD ; seul internalOpenHeldSecret les ouvre")
+    @DisplayName("GET /secrets/{id} (findSecretById) with /secret/read: SECRET_HELD; only internalOpenHeldSecret opens them")
     void onlyGraalApiOpensThem() {
         StepVerifier.create(this.manager.findSecretById(this.tenant, "read-1")).verifyErrorSatisfies(SecretManagerDataStoreHeldTest::held);
         StepVerifier.create(this.manager.findSecretById(this.tenant, "single-1")).verifyErrorSatisfies(SecretManagerDataStoreHeldTest::held);

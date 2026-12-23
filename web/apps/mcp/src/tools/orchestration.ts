@@ -17,30 +17,30 @@ import {
 } from './shared.ts';
 
 /**
- * Les outils de l'orchestration (lot `complet/orchestration`, 2026-10-10 — ADR 0049) :
- * planifier un workflow, rejouer une planification sur un intervalle passé (backfill), suivre les
- * tentatives d'étape d'un run de workflow, et les déclencheurs sur événement (fin de run, objet
- * déposé, webhook signé).
+ * The orchestration tools (lot `complete/orchestration`, 2026-10-10 — ADR 0049):
+ * schedule a workflow, replay a schedule over a past interval (backfill), follow the
+ * step attempts of a workflow run, and event triggers (end of run, uploaded object,
+ * signed webhook).
  *
- * Deux particularités, toutes deux voulues :
- * 1. **Média `application/json`** (`JSON_MEDIA`) en `Accept` comme en `Content-Type` : ces
- *    opérations ne déclarent que lui, et leur routeur n'a aucun prédicat de média. Le faux les
- *    refuse sous un autre média, pour que la règle ne se perde pas.
- * 2. **Un `202` n'a pas de corps pour le client** (`readBody` du mutator rend `undefined`) : l'arrêt
- *    d'un backfill RELIT le backfill après le `DELETE` au lieu de croire la réponse.
+ * Two particularities, both intended:
+ * 1. **`application/json` media** (`JSON_MEDIA`) in `Accept` as in `Content-Type`: these
+ *    operations declare only that one, and their router has no media predicate. The fake refuses
+ *    them under another media type, so that the rule does not get lost.
+ * 2. **A `202` has no body for the client** (the mutator's `readBody` returns `undefined`): stopping
+ *    a backfill READS the backfill back after the `DELETE` instead of believing the response.
  *
- * Même chaîne que toute écriture : garde de projet avant l'écriture (lecture de la cible), `owner`
- * posé par le backend depuis le jeton (jamais par l'outil), notification « Agent » après le succès.
- * `cancel_backfill` et `delete_trigger` sont **destructifs** : enregistrés seulement avec
+ * Same chain as any write: project guard before writing (reading the target), `owner`
+ * set by the backend from the token (never by the tool), "Agent" notification after success.
+ * `cancel_backfill` and `delete_trigger` are **destructive**: registered only with
  * `GRAAL_MCP_ALLOW_DESTRUCTIVE=1`.
  */
 
-// --- planification cron (partagée avec `schedule_job`) ----------------------------------------
+// --- cron scheduling (shared with `schedule_job`) ---------------------------------------------
 
-/** Cinq champs séparés par des espaces : minute heure jour-du-mois mois jour-de-semaine. */
+/** Five space-separated fields: minute hour day-of-month month day-of-week. */
 export const CRON = /^\s*\S+(\s+\S+){4}\s*$/;
 
-/** Rattrapage des échéances manquées pendant un arrêt du planificateur (`CronSchedule.catch_up`). */
+/** Backfill of the due dates missed while the scheduler was stopped (`CronSchedule.catch_up`). */
 export const CATCH_UP = ['none', 'last', 'all'] as const;
 
 export const catchUpShape = z
@@ -82,7 +82,7 @@ const TARGET = {
   { media: string; path: (id: string) => string; read: ContractOperation; patch: ContractOperation }
 >;
 
-/** Lit la cible (job ou workflow) et applique la garde de projet. */
+/** Reads the target (job or workflow) and applies the project guard. */
 async function readTarget(context: ToolContext, kind: Kind, targetId: string): Promise<TargetLike> {
   const { data } = await context.api.call<TargetLike>({
     method: 'GET',
@@ -95,16 +95,16 @@ async function readTarget(context: ToolContext, kind: Kind, targetId: string): P
 
 const blank = (value: string | null | undefined) => (value === null || value === '' ? undefined : value);
 
-/** Les opérations que déclare un outil de planification (`schedule_job`, `schedule_workflow`). */
+/** The operations declared by a scheduling tool (`schedule_job`, `schedule_workflow`). */
 export function scheduleOperations(kind: Kind): ContractOperation[] {
   return [
-    { ...TARGET[kind].read, when: 'lecture avant patch (garde de projet, planification en place)' },
+    { ...TARGET[kind].read, when: 'read before patch (project guard, schedule in place)' },
     TARGET[kind].patch,
     {
       method: 'GET',
       path: '/infrastructures',
       operationId: 'findInfrastructures',
-      when: 'infrastructure_id omis et planification en place sans infrastructure',
+      when: 'infrastructure_id omitted and schedule in place without infrastructure',
     },
     ...NOTIFY_OPERATIONS,
   ];
@@ -118,19 +118,19 @@ export type ScheduleArgs = {
 };
 
 /**
- * Pose (ou remplace) la planification cron d'un job ou d'un workflow, en JSON Patch RFC 6902.
+ * Sets (or replaces) the cron schedule of a job or a workflow, as an RFC 6902 JSON Patch.
  *
- * `schedule` est une union discriminée par `type` : on la remplace d'un bloc (`replace /schedule`,
- * mesuré sur le vrai backend le 2026-09-25). Remplacer d'un bloc PERDAIT ce que l'appelant ne
- * redisait pas (défaut relevé le 2026-10-10) : changer l'heure d'un cron effaçait son fuseau, son
- * `catch_up` et son `device_id`, et ramenait son infrastructure à la PREMIÈRE exposée. Désormais,
- * un champ omis garde la valeur de la planification cron en place ; l'infrastructure n'est résolue
- * (configuration, puis `GET /infrastructures`) que si la planification en place n'en a pas.
+ * `schedule` is a union discriminated by `type`: it is replaced as a whole (`replace /schedule`,
+ * measured on the real backend on 2026-09-25). Replacing as a whole LOST whatever the caller did not
+ * repeat (defect noted on 2026-10-10): changing the hour of a cron erased its timezone, its
+ * `catch_up` and its `device_id`, and brought its infrastructure back to the FIRST exposed one. Now,
+ * an omitted field keeps the value of the cron schedule in place; the infrastructure is resolved
+ * (configuration, then `GET /infrastructures`) only if the schedule in place has none.
  */
 export async function planCron(context: ToolContext, kind: Kind, targetId: string, args: ScheduleArgs) {
   if (!CRON.test(args.cron_expression)) {
     throw new TypeError(
-      `« ${args.cron_expression} » n'est pas une expression cron à 5 champs (minute heure jour mois jour-semaine).`,
+      `“${args.cron_expression}” is not a 5-field cron expression (minute hour day month day-of-week).`,
     );
   }
   const before = await readTarget(context, kind, targetId);
@@ -145,12 +145,12 @@ export async function planCron(context: ToolContext, kind: Kind, targetId: strin
   };
   const timezone = keep('timezone', args.timezone, blank(cron?.timezone));
   const catchUp = keep('catch_up', args.catch_up, blank(cron?.catch_up) as ScheduleArgs['catch_up']);
-  // Une infrastructure demandée remplace l'ancienne cible d'exécution, appareil compris.
+  // A requested infrastructure replaces the old execution target, device included.
   const deviceId =
     args.infrastructure_id === undefined ? keep('device_id', undefined, blank(cron?.device_id)) : undefined;
   let infrastructureId = keep('infrastructure_id', args.infrastructure_id, blank(cron?.infrastructure_id));
-  // `CronSchedule` porte `infrastructure_id` : une planification sans lui (ni appareil) produirait,
-  // à chaque échéance, le même 500 que `run_job` sans infrastructure (acte 7, 2026-09-25).
+  // `CronSchedule` carries `infrastructure_id`: a schedule without it (or a device) would produce,
+  // at every due date, the same 500 as `run_job` without infrastructure (act 7, 2026-09-25).
   if (infrastructureId === undefined && deviceId === undefined) {
     infrastructureId = await resolveInfrastructure(context, undefined);
   }
@@ -172,11 +172,11 @@ export async function planCron(context: ToolContext, kind: Kind, targetId: strin
     blank(cron.catch_up) === catchUp;
   if (unchanged) {
     throw new OutOfScopeError(
-      `Le ${kind} ${targetId} porte déjà exactement cette planification.`,
-      'Aucune écriture émise : rien à changer.',
+      `The ${kind} ${targetId} already carries exactly this schedule.`,
+      'No write issued: nothing to change.',
     );
   }
-  // RFC 6902 : `replace` exige que le membre existe, `add` sinon (tout job neuf porte `{type: once}`).
+  // RFC 6902: `replace` requires the member to exist, `add` otherwise (every new job carries `{type: once}`).
   const patch: JsonPatchOperation[] = [
     { op: current === undefined ? 'add' : 'replace', path: '/schedule', value: schedule },
   ];
@@ -218,8 +218,8 @@ export const scheduleWorkflow = defineTool({
     const planned = await planCron(context, 'workflow', args.workflow_id, args);
     const notified = await context.notify({
       icon: 'calendar',
-      subject: `Workflow planifié : ${planned.data?.name ?? planned.before.name ?? args.workflow_id}`,
-      body: `Un agent MCP a planifié le workflow ${args.workflow_id} sur « ${planned.schedule.cron_expression} ».`,
+      subject: `Workflow scheduled: ${planned.data?.name ?? planned.before.name ?? args.workflow_id}`,
+      body: `An MCP agent scheduled workflow ${args.workflow_id} on "${planned.schedule.cron_expression}".`,
       vars: {
         action: 'schedule_workflow',
         workflow_id: args.workflow_id,
@@ -244,7 +244,7 @@ export const scheduleWorkflow = defineTool({
 
 const kindShape = z.enum(['job', 'workflow']).describe('What is backfilled: a job or a workflow.');
 
-/** Date-heure ISO 8601 complète, avec son décalage (`Z` ou `±hh:mm`) : le backend lit un `Instant`. */
+/** Full ISO 8601 date-time, with its offset (`Z` or `±hh:mm`): the backend reads an `Instant`. */
 const dateTime = (what: string) =>
   z
     .string()
@@ -309,7 +309,7 @@ export const createBackfill = defineTool({
     infrastructure_id: id('Infrastructure of the runs. Omitted: the one of the cron schedule.').optional(),
   },
   operations: [
-    ...both((kind) => TARGET[kind].read, 'lecture de la cible (garde de projet, planification cron)'),
+    ...both((kind) => TARGET[kind].read, 'read of the target (project guard, cron schedule)'),
     { method: 'POST', path: BACKFILL_PATH.job, operationId: 'createJobBackfill', when: 'kind job' },
     {
       method: 'POST',
@@ -322,18 +322,18 @@ export const createBackfill = defineTool({
   async run(context, args) {
     const start = Date.parse(args.start);
     const end = Date.parse(args.end);
-    if (Number.isNaN(start) || Number.isNaN(end)) throw new TypeError('`start` et `end` : dates invalides.');
-    // Mêmes bornes que `BackfillManager.logicalDates`, vérifiées avant le réseau.
-    if (start >= end) throw new TypeError('`start` doit précéder `end`.');
+    if (Number.isNaN(start) || Number.isNaN(end)) throw new TypeError('`start` and `end`: invalid dates.');
+    // Same bounds as `BackfillManager.logicalDates`, checked before the network.
+    if (start >= end) throw new TypeError('`start` must precede `end`.');
     if (end > Date.now()) {
-      throw new TypeError('`end` ne doit pas être dans le futur : un backfill rejoue des échéances passées.');
+      throw new TypeError('`end` must not be in the future: a backfill replays past scheduled times.');
     }
     const target = await readTarget(context, args.kind, args.target_id);
     const schedule = target.schedule as CronLike | undefined;
     if (schedule && schedule.type !== 'cron') {
       throw new PreconditionError(
-        `Le ${args.kind} ${args.target_id} n'est pas planifié par cron : il n'y a pas d'échéances à rejouer.`,
-        `Le planifier d'abord avec ${args.kind === 'job' ? 'schedule_job' : 'schedule_workflow'}.`,
+        `The ${args.kind} ${args.target_id} is not scheduled by cron: there are no scheduled times to replay.`,
+        `Schedule it first with ${args.kind === 'job' ? 'schedule_job' : 'schedule_workflow'}.`,
       );
     }
     const { data } = await context.api.call<BackfillLike>({
@@ -350,10 +350,10 @@ export const createBackfill = defineTool({
     });
     const notified = await context.notify({
       icon: 'history',
-      subject: `Backfill lancé : ${target.name ?? args.target_id}`,
+      subject: `Backfill launched: ${target.name ?? args.target_id}`,
       body:
-        `Un agent MCP a lancé le rejeu du ${args.kind} ${args.target_id} du ${new Date(start).toISOString()} ` +
-        `au ${new Date(end).toISOString()} (${data?.total ?? '?'} runs).`,
+        `An MCP agent launched the replay of ${args.kind} ${args.target_id} from ${new Date(start).toISOString()} ` +
+        `to ${new Date(end).toISOString()} (${data?.total ?? '?'} runs).`,
       vars: {
         action: 'create_backfill',
         kind: args.kind,
@@ -401,13 +401,13 @@ export const getBackfill = defineTool({
       method: 'GET',
       path: BACKFILL_PATH.job,
       operationId: 'findJobBackfills',
-      when: 'kind job, backfill_id omis',
+      when: 'kind job, backfill_id omitted',
     },
     {
       method: 'GET',
       path: BACKFILL_PATH.workflow,
       operationId: 'findWorkflowBackfills',
-      when: 'kind workflow, backfill_id omis',
+      when: 'kind workflow, backfill_id omitted',
     },
   ],
   async run(context, args) {
@@ -450,14 +450,14 @@ export const cancelBackfill = defineTool({
     backfill_id: id('Backfill id.'),
   },
   operations: [
-    ...both((kind) => TARGET[kind].read, 'lecture de la cible (garde de projet)'),
+    ...both((kind) => TARGET[kind].read, 'read of the target (project guard)'),
     ...both(
       (kind) => ({
         method: 'GET',
         path: `${BACKFILL_PATH[kind]}/{backfillId}`,
         operationId: kind === 'job' ? 'findJobBackfill' : 'findWorkflowBackfill',
       }),
-      'avant l’arrêt, puis relecture : le client ne lit pas le corps d’un 202',
+      'before the stop, then read again: the client does not read the body of a 202',
     ),
     {
       method: 'DELETE',
@@ -490,12 +490,12 @@ export const cancelBackfill = defineTool({
       };
     }
     await context.api.call<unknown>({ method: 'DELETE', path, accept: JSON_MEDIA });
-    // 202 : le backend rend le backfill annulé, mais le mutator ne lit pas le corps d'un 202.
+    // 202: the backend returns the cancelled backfill, but the mutator does not read the body of a 202.
     const { data: after } = await context.api.call<BackfillLike>({ method: 'GET', path, accept: JSON_MEDIA });
     const notified = await context.notify({
       icon: 'square',
-      subject: `Backfill arrêté : ${target.name ?? args.target_id}`,
-      body: `Un agent MCP a arrêté le backfill ${args.backfill_id} du ${args.kind} ${args.target_id}.`,
+      subject: `Backfill stopped: ${target.name ?? args.target_id}`,
+      body: `An MCP agent stopped backfill ${args.backfill_id} of ${args.kind} ${args.target_id}.`,
       vars: {
         action: 'cancel_backfill',
         kind: args.kind,
@@ -515,7 +515,7 @@ export const cancelBackfill = defineTool({
   },
 });
 
-// --- tentatives d'étape d'un run de workflow -------------------------------------------------
+// --- step attempts of a workflow run ---------------------------------------------------------
 
 type StepLike = {
   task_name?: string;
@@ -532,7 +532,7 @@ type StepLike = {
 
 type OutputLimits = { text: number; items: number; keys: number; depth: number };
 
-/** Deux passes de plus en plus serrées : on garde la forme (clés, premiers éléments) avant le détail. */
+/** Two increasingly tight passes: we keep the shape (keys, first elements) before the detail. */
 const OUTPUT_PASSES: OutputLimits[] = [
   { text: 256, items: 10, keys: 30, depth: 4 },
   { text: 64, items: 3, keys: 10, depth: 2 },
@@ -560,8 +560,8 @@ function shrink(value: unknown, limits: OutputLimits, depth: number): unknown {
 }
 
 /**
- * Les sorties d'une tentative (ADR 0102, 64 Kio au plus côté graal-api), ramenées sous `maxChars` de
- * JSON en gardant leur forme lisible : chaînes coupées avec leur longueur, listes et objets résumés.
+ * The outputs of an attempt (ADR 0102, at most 64 KiB on the graal-api side), brought under `maxChars` of
+ * JSON while keeping their shape readable: strings cut with their length, lists and objects summarized.
  */
 export function readableOutputs(
   outputs: unknown,
@@ -663,12 +663,12 @@ export const getWorkflowRunSteps = defineTool({
   },
 });
 
-// --- déclencheurs ----------------------------------------------------------------------------
+// --- triggers --------------------------------------------------------------------------------
 
 const TRIGGER_TYPES = ['run_completed', 'object_created', 'webhook'] as const;
 const RUN_STATUSES = ['complete', 'failed', 'killed'] as const;
 
-/** Les champs rendus d'un déclencheur — `secret` n'y est JAMAIS (le filet le masquerait de toute façon). */
+/** The fields returned for a trigger — `secret` is NEVER in it (the net would mask it anyway). */
 const TRIGGER_FIELDS = [
   'id',
   'project_id',
@@ -702,7 +702,7 @@ type TriggerLike = {
 const hookUrl = (context: ToolContext, triggerId: string) =>
   `${context.api.baseUrl}/triggers/${encodeURIComponent(triggerId)}/hooks`;
 
-/** Comment signer un appel au webhook (`TriggerManager.sign`, ADR 0046). */
+/** How to sign a call to the webhook (`TriggerManager.sign`, ADR 0046). */
 const SIGNATURE = {
   method: 'POST',
   headers: {
@@ -715,8 +715,8 @@ const SIGNATURE = {
 } as const;
 
 /**
- * L'URL du webhook : celle que rend l'API (`hook_url`, son adresse PUBLIQUE, `GRAAL_TRIGGERS_PUBLIC_URL`),
- * à défaut celle par laquelle CE serveur joint l'API (qui peut être interne).
+ * The webhook URL: the one the API returns (`hook_url`, its PUBLIC address, `GRAAL_TRIGGERS_PUBLIC_URL`),
+ * failing that the one through which THIS server reaches the API (which may be internal).
  */
 function publicHookUrl(context: ToolContext, trigger: unknown, triggerId: string): string {
   const fromApi = (trigger as TriggerLike | undefined)?.hook_url;
@@ -730,7 +730,7 @@ function triggerView(context: ToolContext, trigger: unknown) {
     : view;
 }
 
-/** Lit un déclencheur et applique la garde de projet. */
+/** Reads a trigger and applies the project guard. */
 async function readTrigger(context: ToolContext, triggerId: string): Promise<TriggerLike> {
   const { data } = await context.api.call<TriggerLike>({
     method: 'GET',
@@ -745,7 +745,7 @@ const READ_TRIGGER: ContractOperation = {
   method: 'GET',
   path: '/triggers/{triggerId}',
   operationId: 'findTriggerById',
-  when: 'lecture du déclencheur (garde de projet)',
+  when: 'read of the trigger (project guard)',
 };
 
 export const listTriggers = defineTool({
@@ -774,12 +774,12 @@ export const listTriggers = defineTool({
   },
 });
 
-/** Préfixe d'objet : mêmes règles que `TriggerManager.validate` (1024, ni `..` ni caractère de contrôle). */
+/** Object prefix: same rules as `TriggerManager.validate` (1024, neither `..` nor control character). */
 const prefixShape = z
   .string()
   .max(1024)
   .refine((value) => !value.includes('..'), "prefix must not contain '..'")
-  // eslint-disable-next-line no-control-regex -- c'est précisément ce qu'on refuse
+  // eslint-disable-next-line no-control-regex -- this is precisely what we reject
   .refine((value) => !/[\u0000-\u001f]/.test(value), 'prefix must not contain control characters')
   .optional()
   .describe('object_created: the key prefix watched in the bucket (e.g. raw/eco2mix/).');
@@ -824,32 +824,30 @@ export const createTrigger = defineTool({
     ...NOTIFY_OPERATIONS,
   ],
   async run(context, args) {
-    // Validations par type, avant le réseau (`TriggerManager.validate` les refait côté API).
+    // Validations per type, before the network (`TriggerManager.validate` redoes them on the API side).
     if (args.type === 'run_completed') {
       if (args.source_kind !== 'job' && args.source_kind !== 'workflow') {
-        throw new TypeError('run_completed : `source_kind` doit valoir job ou workflow.');
+        throw new TypeError('run_completed: `source_kind` must be job or workflow.');
       }
       if (!args.source_id)
-        throw new TypeError('run_completed : `source_id` (le job ou workflow surveillé) manque.');
+        throw new TypeError('run_completed: `source_id` (the watched job or workflow) is missing.');
       if (args.source_kind === args.target_kind && args.source_id === args.target_id) {
-        throw new TypeError('run_completed : un run ne peut pas déclencher sa propre cible (boucle).');
+        throw new TypeError('run_completed: a run cannot trigger its own target (loop).');
       }
       if (args.prefix !== undefined)
-        throw new TypeError('run_completed : `prefix` ne vaut que pour object_created.');
+        throw new TypeError('run_completed: `prefix` only applies to object_created.');
     } else if (args.type === 'object_created') {
       if (args.source_kind !== undefined && args.source_kind !== 'bucket') {
-        throw new TypeError('object_created : la source est un bucket (`source_kind` bucket ou omis).');
+        throw new TypeError('object_created: the source is a bucket (`source_kind` bucket or omitted).');
       }
-      if (!args.source_id) throw new TypeError('object_created : `source_id` (le bucket) manque.');
+      if (!args.source_id) throw new TypeError('object_created: `source_id` (the bucket) is missing.');
       if (args.prefix === undefined) {
-        throw new TypeError('object_created : `prefix` manque (chaîne vide = tout le bucket).');
+        throw new TypeError('object_created: `prefix` is missing (empty string = the whole bucket).');
       }
-      if (args.statuses) throw new TypeError('object_created : `statuses` ne vaut que pour run_completed.');
+      if (args.statuses) throw new TypeError('object_created: `statuses` only applies to run_completed.');
     } else {
       if (args.source_kind || args.source_id || args.statuses || args.prefix !== undefined) {
-        throw new TypeError(
-          'webhook : pas de source, de `statuses` ni de `prefix` — l’appel signé est l’événement.',
-        );
+        throw new TypeError('webhook: no source, `statuses` or `prefix` — the signed call is the event.');
       }
     }
     assertProjectAllowed(context.tenant, args.project_id);
@@ -880,11 +878,11 @@ export const createTrigger = defineTool({
       },
     });
     const triggerId = data?.id ?? '';
-    // La notification ne porte JAMAIS le secret : identifiant et type seulement.
+    // The notification NEVER carries the secret: identifier and type only.
     const notified = await context.notify({
       icon: 'zap',
-      subject: `Déclencheur créé : ${data?.name ?? args.name}`,
-      body: `Un agent MCP a créé le déclencheur « ${args.name} » (${args.type}) vers le ${args.target_kind} ${args.target_id}.`,
+      subject: `Trigger created: ${data?.name ?? args.name}`,
+      body: `An MCP agent created trigger "${args.name}" (${args.type}) targeting ${args.target_kind} ${args.target_id}.`,
       vars: {
         action: 'create_trigger',
         project_id: args.project_id,
@@ -905,7 +903,7 @@ export const createTrigger = defineTool({
                 ? 'The public address of the webhook, as configured on graal-api (GRAAL_TRIGGERS_PUBLIC_URL).'
                 : 'Built from GRAAL_API_URL (how this MCP server reaches the API): graal-api did not return its ' +
                   'public address (GRAAL_TRIGGERS_PUBLIC_URL unset); an external caller may need another one.',
-              // L'UNIQUE exception au filet anti-secrets (`src/api/redact.ts`) : rendu ici, une fois.
+              // The ONLY exception to the anti-secrets net (`src/api/redact.ts`): returned here, once.
               secret: data?.secret
                 ? new RevealedSecret(data.secret, 'webhook HMAC secret, returned on creation only')
                 : null,
@@ -974,13 +972,13 @@ export const deleteTrigger = defineTool({
   idempotent: true,
   inputShape: { trigger_id: id('Trigger id.') },
   operations: [
-    { ...READ_TRIGGER, when: 'lecture avant suppression (garde de projet)' },
+    { ...READ_TRIGGER, when: 'read before deletion (project guard)' },
     { method: 'DELETE', path: '/triggers/{triggerId}', operationId: 'deleteTriggerById' },
     ...NOTIFY_OPERATIONS,
   ],
   async run(context, args) {
     const before = await readTrigger(context, args.trigger_id);
-    // 202 sans corps (`TriggerHandler.deleteTrigger`).
+    // 202 without body (`TriggerHandler.deleteTrigger`).
     await context.api.call<unknown>({
       method: 'DELETE',
       path: `/triggers/${encodeURIComponent(args.trigger_id)}`,
@@ -988,8 +986,8 @@ export const deleteTrigger = defineTool({
     });
     const notified = await context.notify({
       icon: 'trash',
-      subject: `Déclencheur supprimé : ${before.name ?? args.trigger_id}`,
-      body: `Un agent MCP a supprimé le déclencheur ${before.name ?? args.trigger_id} (${before.type ?? '?'}).`,
+      subject: `Trigger deleted: ${before.name ?? args.trigger_id}`,
+      body: `An MCP agent deleted trigger ${before.name ?? args.trigger_id} (${before.type ?? '?'}).`,
       vars: { action: 'delete_trigger', trigger_id: args.trigger_id, type: before.type ?? '' },
       to: await recipientsFor(context.api, before.project_id),
     });
@@ -1002,9 +1000,9 @@ export const deleteTrigger = defineTool({
   },
 });
 
-/** Lectures de l'orchestration. */
+/** Orchestration reads. */
 export const orchestrationReadTools = [getBackfill, getWorkflowRunSteps, listTriggers, listTriggerEvents];
-/** Écritures non destructives de l'orchestration. */
+/** Non-destructive writes of orchestration. */
 export const orchestrationWriteTools = [scheduleWorkflow, createBackfill, createTrigger];
-/** Destructifs de l'orchestration (enregistrés sur option : GRAAL_MCP_ALLOW_DESTRUCTIVE=1). */
+/** Destructive tools of orchestration (registered opt-in: GRAAL_MCP_ALLOW_DESTRUCTIVE=1). */
 export const orchestrationDestructiveTools = [cancelBackfill, deleteTrigger];

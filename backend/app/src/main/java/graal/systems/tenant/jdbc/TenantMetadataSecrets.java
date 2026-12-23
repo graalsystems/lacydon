@@ -21,18 +21,18 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Ce que le registre fait des secrets a la frontiere de la base (ADR 0015), isole du R2DBC pour
- * etre prouve sans base.
+ * What the registry does with secrets at the database boundary (ADR 0015), isolated from R2DBC so it
+ * can be proven without a database.
  *
  * <ul>
- *   <li>{@link #open} — a la LECTURE : chaque valeur scellee est ouverte et sa cle marquee
- *       secrete ; le domaine recoit du clair, l'API saura quoi ne pas rendre.</li>
- *   <li>{@link #forStorage} — a l'ECRITURE : une copie ou chaque cle secrete est scellee si elle
- *       ne l'est pas deja. « Secrete » = marquee sur l'objet, scellee dans la ligne courante, OU
- *       nommee comme un secret ({@link #SECRET_SUFFIXES}) :
- *       le marquage ne survit pas a l'aller-retour JSON d'un {@code PATCH}, la base, si. Sans ce
- *       second critere, un {@code PATCH /tenants/{id}} reecrivait EN CLAIR ce que la lecture avait
- *       ouvert — c'etait deja vrai du legacy avec Vault.</li>
+ *   <li>{@link #open} — on READ: each sealed value is opened and its key marked
+ *       secret; the domain gets clear text, the API will know what not to return.</li>
+ *   <li>{@link #forStorage} — on WRITE: a copy where each secret key is sealed if it
+ *       is not already. "Secret" = marked on the object, sealed in the current row, OR
+ *       named like a secret ({@link #SECRET_SUFFIXES}):
+ *       the marking does not survive the JSON round trip of a {@code PATCH}, the database does. Without
+ *       this second criterion, a {@code PATCH /tenants/{id}} rewrote IN CLEAR TEXT what the read had
+ *       opened — this was already true of the legacy code with Vault.</li>
  * </ul>
  */
 final class TenantMetadataSecrets {
@@ -43,7 +43,7 @@ final class TenantMetadataSecrets {
         this.store = store;
     }
 
-    /** Metadonnees ouvertes : valeurs scellees dechiffrees et marquees, valeurs nulles ecartees. */
+    /** Opened metadata: sealed values decrypted and marked, null values discarded. */
     Metadata open(Tenant tenant, Metadata stored) {
         Metadata opened = new Metadata();
         if (stored == null) {
@@ -60,8 +60,8 @@ final class TenantMetadataSecrets {
             } else {
                 opened.set(entry.getKey(), value);
                 if (isSecretByName(entry.getKey())) {
-                    // une ligne d'avant le scellement par nom : caviardee des maintenant, scellee
-                    // a la prochaine ecriture
+                    // a row from before sealing by name: redacted from now on, sealed
+                    // at the next write
                     opened.markSecret(entry.getKey());
                 }
             }
@@ -70,19 +70,19 @@ final class TenantMetadataSecrets {
     }
 
     /**
-     * Suffixes d'une cle de metadonnees SECRETE par son nom (2026-10-03). Avant, seule une cle deja
-     * scellee ou marquee l'etait : une cle NOUVELLE ({@code registry-password},
-     * {@code notification-mail-password}, {@code vault-token}… ajoutee par {@code PATCH} ou a la
-     * creation) partait EN CLAIR en base.
+     * Suffixes of a metadata key that is SECRET by its name (2026-10-03). Before, only a key already
+     * sealed or marked was secret: a NEW key ({@code registry-password},
+     * {@code notification-mail-password}, {@code vault-token}… added by {@code PATCH} or at
+     * creation) went IN CLEAR TEXT into the database.
      */
     static final List<String> SECRET_SUFFIXES = graal.systems.core.SecretMetadataKeys.SECRET_SUFFIXES;
 
-    /** La règle est partagée avec les métadonnées d'une infrastructure (2026-10-30) : {@link graal.systems.core.SecretMetadataKeys}. */
+    /** The rule is shared with the metadata of an infrastructure (2026-10-30): {@link graal.systems.core.SecretMetadataKeys}. */
     static boolean isSecretByName(String key) {
         return graal.systems.core.SecretMetadataKeys.isSecretByName(key);
     }
 
-    /** Les cles dont la valeur est scellee, telles que la base les porte. */
+    /** The keys whose value is sealed, as the database holds them. */
     Set<String> sealedKeys(Metadata stored) {
         Set<String> keys = new LinkedHashSet<>();
         if (stored == null) {
@@ -97,9 +97,9 @@ final class TenantMetadataSecrets {
     }
 
     /**
-     * La copie a ecrire en base. L'objet du locataire n'est pas modifie, sauf son marquage : les
-     * cles rescellees y sont marquees secretes, pour que ce qui est rendu apres l'ecriture soit
-     * caviarde comme ce qui est lu.
+     * The copy to write to the database. The tenant object is not modified, except for its marking: the
+     * resealed keys are marked secret on it, so that what is returned after the write is
+     * redacted like what is read.
      */
     Metadata forStorage(Tenant tenant, Set<String> previouslySealed) {
         Metadata copy = new Metadata();

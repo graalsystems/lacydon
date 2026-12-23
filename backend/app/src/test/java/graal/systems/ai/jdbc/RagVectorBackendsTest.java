@@ -38,21 +38,21 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les deux moteurs de recherche du RAG contre de VRAIS PostgreSQL migrés par Liquibase : avec pgvector
- * ({@code pgvector/pgvector:pg16}) l'extension est installée, un index HNSW partiel est posé par index
- * RAG et le planificateur s'en sert ; sans ({@code postgres:16-alpine}), la similarité cosinus est
- * calculée en SQL. Les deux rendent le même classement.
+ * The two RAG search engines against REAL PostgreSQL instances migrated by Liquibase: with pgvector
+ * ({@code pgvector/pgvector:pg16}) the extension is installed, a partial HNSW index is created per RAG
+ * index and the planner uses it; without ({@code postgres:16-alpine}), cosine similarity is
+ * computed in SQL. Both return the same ranking.
  *
- * <p>Lance ses propres conteneurs : sauté sans Docker ({@code disabledWithoutDocker}), comme
- * {@code ExternalEnginesContainersTest}. La CI Tekton n'a pas de Docker (PostgreSQL en sidecar) : sans
- * cela, `graal-api-nzwlx` tombait en « Could not find a valid Docker environment » (2026-10-15).</p>
+ * <p>Starts its own containers: skipped without Docker ({@code disabledWithoutDocker}), like
+ * {@code ExternalEnginesContainersTest}. Tekton CI has no Docker (PostgreSQL as a sidecar): without
+ * this, `graal-api-nzwlx` failed with "Could not find a valid Docker environment" (2026-10-15).</p>
  */
 @org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true)
 class RagVectorBackendsTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"pgvector/pgvector:pg16", "postgres:16-alpine"})
-    @DisplayName("même classement avec ou sans pgvector ; l'index HNSW partiel n'existe qu'avec pgvector")
+    @DisplayName("same ranking with or without pgvector; the partial HNSW index only exists with pgvector")
     void bothBackendsRankTheSame(String image) throws Exception {
         try (PostgreSQLContainer postgres = new PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres"))
                 .withDatabaseName("graal").withUsername("graal").withPassword("graal")) {
@@ -82,15 +82,15 @@ class RagVectorBackendsTest {
             String doc = UUID.randomUUID().toString();
             List<RagChunk> chunks = List.of(
                     new RagChunk("c-un-" + doc, "t-rag", index.id(), doc, 0, "un", new float[]{1, 0, 0}),
-                    new RagChunk("c-deux-" + doc, "t-rag", index.id(), doc, 1, "deux", new float[]{0, 1, 0}),
-                    new RagChunk("c-trois-" + doc, "t-rag", index.id(), doc, 2, "trois", new float[]{0.9f, 0.1f, 0}));
+                    new RagChunk("c-two-" + doc, "t-rag", index.id(), doc, 1, "two", new float[]{0, 1, 0}),
+                    new RagChunk("c-three-" + doc, "t-rag", index.id(), doc, 2, "three", new float[]{0.9f, 0.1f, 0}));
             repository.saveDocument(new RagDocument(doc, "t-rag", index.id(), "doc", "src", "text/plain", 10, 3, Map.of(), now), chunks).block();
-            // un autre locataire, même index : jamais rendu
-            repository.saveDocument(new RagDocument("autre-" + doc, "t-autre", index.id(), "autre", "src", "text/plain", 1, 1, Map.of(), now),
-                    List.of(new RagChunk("c-autre-" + doc, "t-autre", index.id(), "autre-" + doc, 0, "autre", new float[]{1, 0, 0}))).block();
+            // another tenant, same index: never returned
+            repository.saveDocument(new RagDocument("other-" + doc, "t-other", index.id(), "other", "src", "text/plain", 1, 1, Map.of(), now),
+                    List.of(new RagChunk("c-other-" + doc, "t-other", index.id(), "other-" + doc, 0, "other", new float[]{1, 0, 0}))).block();
 
             List<RagHit> hits = repository.search(fixed, new float[]{1, 0, 0}, 2).collectList().block();
-            assertThat(hits).extracting(RagHit::content).containsExactly("un", "trois");
+            assertThat(hits).extracting(RagHit::content).containsExactly("un", "three");
             assertThat(hits.getFirst().score()).isGreaterThan(0.999);
             assertThat(hits.get(1).score()).isBetween(0.98, 0.999);
 
@@ -109,7 +109,7 @@ class RagVectorBackendsTest {
                             plan.append(rs.getString(1)).append('\n');
                         }
                     }
-                    assertThat(plan.toString()).as("le planificateur prend l'index HNSW").contains(R2dbcRagRepositoryAdapterImpl.hnswName(index.id()));
+                    assertThat(plan.toString()).as("the query planner takes the HNSW index").contains(R2dbcRagRepositoryAdapterImpl.hnswName(index.id()));
                 }
             }
             assertThat(repository.deleteIndex("t-rag", index.id()).block()).isTrue();

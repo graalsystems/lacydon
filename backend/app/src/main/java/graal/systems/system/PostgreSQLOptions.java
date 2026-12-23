@@ -16,18 +16,21 @@ import lombok.Data;
 @Data
 public class PostgreSQLOptions extends ExternalDataWarehouseOptions {
 
-    /** Moteur GÉRÉ seulement : {@value #ENGINE_ZALANDO} = un cluster Zalando adopté en standby (ADR 0119) ; absent = le StatefulSet. */
+    /**
+     * MANAGED engine only: {@value #ENGINE_ZALANDO} = a Zalando cluster adopted as standby (ADR 0119); absent = the
+     * StatefulSet.
+     */
     public static final String ENGINE_ZALANDO = "zalando";
 
     private String engine;
 
-    /** Cluster adopté seulement : de quoi suivre le cluster source (jamais de secret : une référence au coffre). */
+    /** Adopted cluster only: what is needed to follow the source cluster (never a secret: a reference to the vault). */
     private AdoptOptions adopt;
 
-    /** Cluster adopté seulement, posé par le SERVEUR : vrai jusqu'à la promotion (lecture seule). Jamais lu d'un corps. */
+    /** Adopted cluster only, set by the SERVER: true until promotion (read-only). Never read from a body. */
     private Boolean standby;
 
-    /** Vrai pour un entrepôt géré dont le moteur est un cluster Zalando adopté. */
+    /** True for a managed warehouse whose engine is an adopted Zalando cluster. */
     @com.fasterxml.jackson.annotation.JsonIgnore
     public boolean isAdopted() {
         return ENGINE_ZALANDO.equals(engine);

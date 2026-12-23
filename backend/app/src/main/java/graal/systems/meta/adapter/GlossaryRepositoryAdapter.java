@@ -15,7 +15,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.Collection;
 
-/** Le glossaire métier du locataire ({@code s_meta.glossary_term} et ses liaisons). */
+/** The tenant's business glossary ({@code s_meta.glossary_term} and its links). */
 public interface GlossaryRepositoryAdapter {
 
     Flux<GlossaryTerm> findTerms(Tenant tenant, String search, int limit);
@@ -24,16 +24,16 @@ public interface GlossaryRepositoryAdapter {
 
     Mono<GlossaryTerm> findTermByName(Tenant tenant, String name);
 
-    /** Ceux des identifiants qui existent dans le locataire. */
+    /** Those of the identifiers that exist in the tenant. */
     Flux<GlossaryTerm> findTermsByIds(Tenant tenant, Collection<String> ids);
 
     Mono<GlossaryTerm> createTerm(Tenant tenant, GlossaryTerm term);
 
     Mono<GlossaryTerm> updateTerm(Tenant tenant, GlossaryTerm term);
 
-    /** Supprime le terme ; ses liaisons partent en cascade. 404 (NothingWritten) s'il n'existe pas. */
+    /** Deletes the term; its links go in cascade. 404 (NothingWritten) if it does not exist. */
     Mono<Void> deleteTerm(Tenant tenant, String id);
 
-    /** Les tables et colonnes rattachées, chacune avec l'identifiant de sa couche (filtré ensuite par droit). */
+    /** The attached tables and columns, each with the identifier of its layer (then filtered by permission). */
     Flux<GlossaryTermAsset> findAssets(Tenant tenant, String termId);
 }

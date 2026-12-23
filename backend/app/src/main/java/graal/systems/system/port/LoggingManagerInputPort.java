@@ -22,12 +22,12 @@ public interface LoggingManagerInputPort {
     Mono<PagedLogs> getLogs(Tenant tenant, Job job, JobRun jobRun, String cursor);
 
     /**
-     * Le journal du run en direct, depuis {@code cursor} : lots de lignes nouvelles, changements de
-     * statut, puis {@code end} une fois le run terminé et son journal lu jusqu'au bout.
+     * The live log of the run, from {@code cursor}: batches of new lines, status
+     * changes, then {@code end} once the run has finished and its log has been read to the end.
      */
     Flux<LogStreamEvent> streamLogs(Tenant tenant, Job job, JobRun jobRun, String cursor);
 
-    /** Le journal entier du run : son archive, sinon ce que Kubernetes garde encore. */
+    /** The whole log of the run: its archive, otherwise what Kubernetes still keeps. */
     Mono<java.util.List<LogEntry>> fullLog(Tenant tenant, Job job, JobRun jobRun);
 
     Mono<PagedLogs> getLogs(Tenant tenant, Runtime runtime, JobRun jobRun, String cursor);

@@ -32,10 +32,10 @@ import reactor.core.publisher.Flux;
 import static org.mockito.Mockito.mock;
 
 /**
- * Revue securite du 2026-09-29, point 3 (option a) : {@code POST /api/v1/devices} reste public —
- * la signature de l'enrolement est le vrai controle — mais son corps est borne. La VRAIE chaine
- * {@link GraalSecurityConfig} et le vrai {@link DeviceRegistrationBodyLimit}, borne ramenee a
- * 1 Kio pour le test ; le handler lit tout le corps, comme {@code DeviceHandler#createDevice}.
+ * Security review of 2026-09-29, item 3 (option a): {@code POST /api/v1/devices} remains public —
+ * the enrollment signature is the real check — but its body is bounded. The REAL chain
+ * {@link GraalSecurityConfig} and the real {@link DeviceRegistrationBodyLimit}, limit lowered to
+ * 1 KiB for the test; the handler reads the whole body, like {@code DeviceHandler#createDevice}.
  */
 class DeviceRegistrationBodyLimitTest {
 
@@ -56,7 +56,7 @@ class DeviceRegistrationBodyLimitTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/devices sans jeton, corps sous la borne : atteint le handler (route publique)")
+    @DisplayName("POST /api/v1/devices without a token, body under the limit: reaches the handler (public route)")
     void anonymousRegistrationUnderTheLimitReachesTheHandler() {
         this.client.post().uri("/api/v1/devices").bodyValue(new byte[LIMIT])
                 .exchange()
@@ -64,7 +64,7 @@ class DeviceRegistrationBodyLimitTest {
     }
 
     @Test
-    @DisplayName("Content-Length au-dela de la borne : 413, le handler n'est pas appele")
+    @DisplayName("Content-Length beyond the limit: 413, the handler is not called")
     void anAnnouncedOversizedBodyIs413() {
         this.client.post().uri("/api/v1/devices").bodyValue(new byte[LIMIT + 1])
                 .exchange()
@@ -72,7 +72,7 @@ class DeviceRegistrationBodyLimitTest {
     }
 
     @Test
-    @DisplayName("corps sans Content-Length (chunked) au-dela de la borne : 413")
+    @DisplayName("body without Content-Length (chunked) beyond the limit: 413")
     void aChunkedOversizedBodyIs413() {
         Flux<DataBuffer> chunks = Flux.range(0, 4)
                 .map(i -> DefaultDataBufferFactory.sharedInstance.wrap(new byte[LIMIT / 2]));
@@ -82,7 +82,7 @@ class DeviceRegistrationBodyLimitTest {
     }
 
     @Test
-    @DisplayName("la borne ne concerne que POST /api/v1/devices")
+    @DisplayName("the limit only applies to POST /api/v1/devices")
     void otherRoutesAreNotBounded() {
         this.client.post().uri("/api/v1/tickets").bodyValue(new byte[LIMIT * 4])
                 .exchange()

@@ -18,11 +18,13 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * La validation d'un job {@code hadoop-assess} (ADR 0105, lot H6), à l'écriture : tout ce qui ferait échouer le run
- * dans son pod est refusé ICI (400 nommé), et les connexions désignées deviennent {@code options.connections} — ce
- * qui ouvre leur egress au run ({@link RunConnections}) et, pour une connexion {@code hdfs} kerbérisée, son
- * init-container {@code kinit}. Le type et l'authentification de chaque connexion sont contrôlés au LANCEMENT
- * (une connexion change après l'écriture du job).
+ * The validation of a {@code hadoop-assess} job (ADR 0105, lot H6), on write: everything that would make the
+ * run fail
+ * in its pod is refused HERE (explicit 400), and the designated connections become {@code
+ * options.connections} — which
+ * opens their egress to the run ({@link RunConnections}) and, for a kerberized {@code hdfs} connection, its
+ * {@code kinit} init container. The type and authentication of each connection are checked at LAUNCH
+ * (a connection changes after the job is written).
  */
 public final class HadoopAssess {
 
@@ -31,13 +33,13 @@ public final class HadoopAssess {
     public static final int MAX_APPLICATIONS = 10_000;
 
     private static final Pattern CONNECTION_ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
-    /** Un chemin HDFS absolu, sans {@code ..} ni caractère de contrôle (il part encodé dans une URL WebHDFS). */
+    /** An absolute HDFS path, without {@code ..} or control characters (it goes encoded into a WebHDFS URL). */
     private static final Pattern HDFS_PATH = Pattern.compile("/[\\p{L}\\p{N}._@=+,: /-]{0,1023}");
 
     private HadoopAssess() {
     }
 
-    /** Valide et pose {@code options.connections} ; sans effet pour un autre type. */
+    /** Validates and sets {@code options.connections}; no effect for another type. */
     public static void normalize(Job job) {
         if (job == null || !(job.getOptions() instanceof HadoopAssessOptions options)) {
             return;

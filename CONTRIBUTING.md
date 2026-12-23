@@ -10,9 +10,9 @@ issues, documentation, fixes and features.
   [form](https://github.com/graalsystems/lacydon/issues/new/choose): bug, feature request or question.
 - For a change larger than a fix, open an issue first. A structuring decision gets an ADR in
   [`docs/adr/`](docs/adr/) (format and numbering: [`docs/adr/README.md`](docs/adr/README.md)).
-- Issues and pull requests can be written in French or English. Code comments and the
-  documentation in `docs/` are in French; the public documentation in `docs/site/` is in French and
-  English.
+- The project works in English: code, comments, log and error messages, tests, commit messages, the
+  documentation in `docs/`, issues and pull requests. Two things are also translated into French: the
+  public documentation (`docs/site/en/` and `docs/site/fr/`) and the texts of the console, through i18n.
 
 ## Developer Certificate of Origin
 

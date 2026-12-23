@@ -49,59 +49,59 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * L'émetteur OIDC INTERNE de graal-api, le seul que Polaris croit (ADR 0087, qui reprend l'ADR 0084 §2).
+ * graal-api's INTERNAL OIDC issuer, the only one Polaris trusts (ADR 0087, which takes over ADR 0084 §2).
  *
- * <p>Pourquoi graal-api et pas Keycloak : un fournisseur par realm de locataire demanderait un
- * redémarrage de Polaris à chaque {@code POST /tenants} (ses tenants OIDC Quarkus sont statiques).
- * graal-api vérifie le jeton du locataire (jeton de run, ADR 0029 §3) et rend un JWT ES256 de 10 min :
- * {@code iss} = l'émetteur, {@code aud=polaris}, {@code sub=<locataire>~<identifiant>} — le nom du
- * principal Polaris de l'appelant, que graal-api crée et dont il pose les rôles (projection du RBAC).
- * Chaque jeton porte {@code roles: ["PRINCIPAL_ROLE:ALL"]} : Polaris active alors TOUS les rôles
- * accordés au principal, et rien de plus (mesuré : un rôle réclamé mais non accordé est refusé, 401).
- * Le client technique ({@code trino-catalog}) a un {@code sub} sans locataire ; graal-api lui-même
- * administre Polaris sous {@link #ADMIN} ({@code root}, le principal que l'outil d'administration de
- * Polaris amorce — aucun secret de Polaris n'existe, l'authentification y est externe seule).</p>
+ * <p>Why graal-api and not Keycloak: a provider per tenant realm would require a
+ * Polaris restart on every {@code POST /tenants} (its Quarkus OIDC tenants are static).
+ * graal-api verifies the tenant's token (run token, ADR 0029 §3) and returns a 10-min ES256 JWT:
+ * {@code iss} = the issuer, {@code aud=polaris}, {@code sub=<tenant>~<identifier>} — the name of the
+ * caller's Polaris principal, which graal-api creates and whose roles it sets (projection of the RBAC).
+ * Each token carries {@code roles: ["PRINCIPAL_ROLE:ALL"]}: Polaris then activates ALL the roles
+ * granted to the principal, and nothing more (measured: a role claimed but not granted is refused, 401).
+ * The technical client ({@code trino-catalog}) has a {@code sub} without a tenant; graal-api itself
+ * administers Polaris under {@link #ADMIN} ({@code root}, the principal that the Polaris administration tool
+ * bootstraps — no Polaris secret exists, authentication there is external only).</p>
  *
- * <p>Clé DÉDIÉE ({@code ICEBERG_CATALOG_SIGNING_KEY}), P-256, PKCS#8 ou SEC1 en PEM — ou ce PEM en
- * base64 (une valeur de coffre sur une ligne). La clé publique est DÉRIVÉE de la clé privée : il n'y a
- * qu'un secret à poser. Sans clé, l'émetteur n'existe pas (501).</p>
+ * <p>DEDICATED key ({@code ICEBERG_CATALOG_SIGNING_KEY}), P-256, PKCS#8 or SEC1 as PEM — or that PEM in
+ * base64 (a vault value on one line). The public key is DERIVED from the private key: there is
+ * only one secret to set. Without a key, the issuer does not exist (501).</p>
  */
 public final class IcebergOidcIssuer {
 
-    /** L'audience des jetons, celle que Polaris exige ({@code QUARKUS_OIDC_TOKEN_AUDIENCE}). */
+    /** The audience of the tokens, the one Polaris requires ({@code QUARKUS_OIDC_TOKEN_AUDIENCE}). */
     public static final String AUDIENCE = "polaris";
     public static final String SCOPE = "polaris";
     /**
-     * Le {@code sub} sous lequel graal-api ADMINISTRE Polaris : le principal {@code root}, amorcé par l'outil
-     * d'administration (son nom est fixé par l'outil). Aucun autre chemin ne rend ce sujet : un principal de
-     * locataire porte toujours {@link #SEP}, le client technique a un nom fixe.
+     * The {@code sub} under which graal-api ADMINISTERS Polaris: the {@code root} principal, bootstrapped by the
+     * administration tool (its name is set by the tool). No other path yields this subject: a tenant
+     * principal always carries {@link #SEP}, the technical client has a fixed name.
      */
     public static final String ADMIN = "root";
-    /** L'{@code azp} des jetons émis ici. */
+    /** The {@code azp} of the tokens issued here. */
     public static final String SELF = "graal-api";
-    /** La revendication des rôles (Polaris : {@code QUARKUS_OIDC_ROLES_ROLE_CLAIM_PATH=roles}). */
+    /** The roles claim (Polaris: {@code QUARKUS_OIDC_ROLES_ROLE_CLAIM_PATH=roles}). */
     public static final String ROLES_CLAIM = "roles";
-    /** Tous les rôles de principal ACCORDÉS au principal (Polaris), rien de plus. */
+    /** All the principal roles GRANTED to the principal (Polaris), nothing more. */
     public static final String ALL_ROLES = "PRINCIPAL_ROLE:ALL";
-    /** Séparateur locataire / identifiant dans le {@code sub} (et donc dans le nom du principal Polaris). */
+    /** Tenant / identifier separator in the {@code sub} (and hence in the name of the Polaris principal). */
     public static final String SEP = "~";
-    /** Le préfixe des seules revendications que {@code extra} peut porter (liste blanche). */
+    /** The prefix of the only claims that {@code extra} may carry (allowlist). */
     static final String GRAAL_CLAIMS = "graal_";
 
-    /** Plafond de la durée d'un jeton (revue du lot 1, point 11) : au-delà, graal-api refuse de démarrer. */
+    /** Ceiling on the lifetime of a token (review of lot 1, point 11): beyond it, graal-api refuses to start. */
     public static final Duration MAX_LIFETIME = Duration.ofHours(1);
 
     private final String issuer;
     private final Duration lifetime;
     private final ECKey jwk;
     private final ECDSASigner signer;
-    /** La clé PRÉCÉDENTE (rotation), publique seule : publiée dans le JWKS et acceptée en vérification, jamais en signature. */
+    /** The PREVIOUS key (rotation), public only: published in the JWKS and accepted for verification, never for signing. */
     private ECKey previous;
 
     private IcebergOidcIssuer(String issuer, Duration lifetime, ECPrivateKey privateKey, ECPublicKey publicKey) {
         this.issuer = StringUtils.removeEnd(issuer.trim(), "/");
         if (lifetime == null || lifetime.isNegative() || lifetime.isZero() || lifetime.compareTo(MAX_LIFETIME) > 0) {
-            throw new IllegalStateException("graal.iceberg.oidc.token-lifetime vaut " + lifetime + " : attendu entre 1 s et " + MAX_LIFETIME);
+            throw new IllegalStateException("graal.iceberg.oidc.token-lifetime is " + lifetime + ": expected between 1 s and " + MAX_LIFETIME);
         }
         this.lifetime = lifetime;
         try {
@@ -110,23 +110,24 @@ public final class IcebergOidcIssuer {
             this.jwk = key;
             this.signer = new ECDSASigner(key);
         } catch (JOSEException e) {
-            throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY : clé ES256 inutilisable (" + e.getMessage() + ")", e);
+            throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY: unusable ES256 key (" + e.getMessage() + ")", e);
         }
     }
 
     /**
-     * @param issuer   {@code graal.iceberg.oidc.issuer} — la MÊME chaîne que {@code QUARKUS_OIDC_AUTH_SERVER_URL} de Polaris
+     * @param issuer   {@code graal.iceberg.oidc.issuer} — the SAME string as Polaris's
+     *                 {@code QUARKUS_OIDC_AUTH_SERVER_URL}
      * @param key      {@code graal.iceberg.oidc.signing-key}
-     * @return vide si la clé OU l'émetteur manquent : l'émetteur n'existe pas (501)
-     * @throws IllegalStateException clé posée mais illisible ou hors P-256 : graal-api refuse de démarrer
+     * @return empty if the key OR the issuer is missing: the issuer does not exist (501)
+     * @throws IllegalStateException key set but unreadable or not P-256: graal-api refuses to start
      */
     public static Optional<IcebergOidcIssuer> of(String issuer, String key, Duration lifetime) {
         return of(issuer, key, null, lifetime);
     }
 
     /**
-     * @param previousKey {@code graal.iceberg.oidc.previous-signing-key} (rotation) : l'ancienne clé, dont la
-     *                    partie PUBLIQUE reste dans le JWKS le temps que ses jetons expirent ; vide = aucune
+     * @param previousKey {@code graal.iceberg.oidc.previous-signing-key} (rotation): the old key, whose
+     *                    PUBLIC part stays in the JWKS while its tokens expire; empty = none
      */
     public static Optional<IcebergOidcIssuer> of(String issuer, String key, String previousKey, Duration lifetime) {
         if (StringUtils.isAnyBlank(issuer, key)) {
@@ -143,7 +144,7 @@ public final class IcebergOidcIssuer {
                     i.previous = p;
                 }
             } catch (JOSEException e) {
-                throw new IllegalStateException("graal.iceberg.oidc.previous-signing-key : clé ES256 inutilisable", e);
+                throw new IllegalStateException("graal.iceberg.oidc.previous-signing-key: unusable ES256 key", e);
             }
         }
         return Optional.of(i);
@@ -169,7 +170,7 @@ public final class IcebergOidcIssuer {
         return this.issuer + "/jwks";
     }
 
-    /** {@code <issuer>/.well-known/openid-configuration} : {@code issuer} et {@code jwks_uri}, ce que Quarkus OIDC (Polaris) lit. */
+    /** {@code <issuer>/.well-known/openid-configuration}: {@code issuer} and {@code jwks_uri}, what Quarkus OIDC (Polaris) reads. */
     public Map<String, Object> discovery() {
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("issuer", this.issuer);
@@ -184,7 +185,7 @@ public final class IcebergOidcIssuer {
         return d;
     }
 
-    /** Le JWKS : les clés PUBLIQUES — la courante, et la précédente pendant une rotation. */
+    /** The JWKS: the PUBLIC keys — the current one, and the previous one during a rotation. */
     public Map<String, Object> jwks() {
         List<com.nimbusds.jose.jwk.JWK> keys = new java.util.ArrayList<>();
         keys.add(this.jwk.toPublicJWK());
@@ -195,45 +196,60 @@ public final class IcebergOidcIssuer {
     }
 
     /**
-     * Le secret client du Trino dédié d'un entrepôt ({@code client_id = <locataire>~engine-<entrepôt>}) : un HMAC-SHA256 de
-     * (locataire, entrepôt, génération) sous une sous-clé HKDF (étiquette {@code engine-secret}) de la clé privée de signature
-     * (jamais la clé elle-même). La génération est celle de la ligne de l'entrepôt : elle monte à la reprise d'un moteur
-     * arrêté, le Secret du moteur est réécrit, l'ancien secret est refusé. Il ne sort que dans le Secret du moteur, créé par
-     * graal-api. Changer la clé de signature l'invalide (le moteur se recrée alors).
+     * The client secret of the dedicated Trino of a warehouse ({@code client_id = <tenant>~engine-<warehouse>}): an
+     * HMAC-SHA256 of (tenant, warehouse, generation) under an HKDF subkey (label {@code engine-secret}) of the
+     * private
+     * signing key (never the key itself). The generation is that of the warehouse row: it goes up when a stopped
+     * engine is
+     * resumed, the engine's Secret is rewritten, the old secret is refused. It only goes out in the engine's Secret,
+     * created
+     * by graal-api. Changing the signing key invalidates it (the engine is then recreated).
      */
     public String engineSecret(String tenantId, String dwhId, int generation) {
         return derive("engine-secret", tenantId, dwhId + "\u0000" + generation);
     }
 
     /**
-     * Le mot de passe du compte d'ÉCRITURE du Trino dédié (sorties {@code table} des jobs SQL, bornées à {@code t_<locataire>}) :
-     * une autre sous-clé HKDF (étiquette {@code engine-writer}), rien à stocker ; seul son hachage bcrypt va au Secret du moteur.
-     * Il suit la GÉNÉRATION du secret du moteur (ADR 0113, suite 2) et tourne avec lui ; la génération 0 rend le mot de passe
-     * d'avant la suite 2 (un moteur jamais tourné le garde, son Secret reste valable).
+     * The password of the WRITE account of the dedicated Trino ({@code table} outputs of SQL jobs, bounded to
+     * {@code t_<tenant>}): another HKDF subkey (label {@code engine-writer}), nothing to store; only its bcrypt hash
+     * goes
+     * to the engine's Secret. It follows the GENERATION of the engine secret (ADR 0113, follow-up 2) and rotates
+     * with it;
+     * generation 0 gives the password from before follow-up 2 (a never-rotated engine keeps it, its Secret stays
+     * valid).
      */
     public String engineWriterPassword(String tenantId, String dwhId, int generation) {
         return derive("engine-writer", tenantId, generational(dwhId, generation));
     }
 
     /**
-     * Le mot de passe du compte de LECTURE interne ({@code graal_reader}) du Trino dédié : graal-api lit le lac du locataire
-     * sous ce compte (SELECT seul, sur {@code t_<locataire>}), APRÈS avoir vérifié {@code /catalog/read} de l'appelant. Autre
-     * sous-clé HKDF (étiquette {@code engine-reader}) ; il ne sort jamais de graal-api (seul son hachage bcrypt va au moteur). Il
-     * suit la génération comme {@link #engineWriterPassword}.
+     * The password of the internal READ account ({@code graal_reader}) of the dedicated Trino: graal-api reads the
+     * tenant's
+     * datalake under this account (SELECT only, on {@code t_<tenant>}), AFTER checking the caller's {@code
+     * /catalog/read}.
+     * Another HKDF subkey (label {@code engine-reader}); it never leaves graal-api (only its bcrypt hash goes to the
+     * engine).
+     * It follows the generation like {@link #engineWriterPassword}.
      */
     public String engineReaderPassword(String tenantId, String dwhId, int generation) {
         return derive("engine-reader", tenantId, generational(dwhId, generation));
     }
 
-    /** Le message d'une dérivation qui suit la génération ; la génération 0 garde celui d'avant la suite 2 de l'ADR 0113. */
+    /**
+     * The message of a derivation that follows the generation; generation 0 keeps the one from before follow-up 2 of
+     * ADR 0113.
+     */
     static String generational(String dwhId, int generation) {
         if (generation < 0) {
-            throw new IllegalArgumentException("génération négative");
+            throw new IllegalArgumentException("negative generation");
         }
         return generation == 0 ? dwhId : dwhId + "\u0000" + generation;
     }
 
-    /** HKDF-SHA256 (RFC 5869, sans sel, 32 octets) de la clé privée, étiquetée par {@code info}, puis HMAC du message. */
+    /**
+     * HKDF-SHA256 (RFC 5869, without salt, 32 bytes) of the private key, labeled by {@code info}, then HMAC of the
+     * message.
+     */
     private String derive(String info, String tenantId, String message) {
         try {
             javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
@@ -246,28 +262,28 @@ public final class IcebergOidcIssuer {
             byte[] out = mac.doFinal((tenantId + "\u0000" + message).getBytes(StandardCharsets.UTF_8));
             return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(out);
         } catch (java.security.GeneralSecurityException e) {
-            throw new IllegalStateException("secret du moteur impossible", e);
+            throw new IllegalStateException("cannot derive the engine secret", e);
         }
     }
 
-    /** Le {@code sub} d'un principal de locataire : {@code <locataire>~<identifiant>}. */
+    /** The {@code sub} of a tenant principal: {@code <tenant>~<identifier>}. */
     public static String subjectOf(String tenantId, String principalId) {
         return tenantId + SEP + principalId;
     }
 
     /**
-     * Un JWT pour Polaris. {@code extra} : revendications de graal ({@code graal_tenant},
-     * {@code graal_run}…), jamais un secret ; elles ne peuvent pas remplacer {@code sub}, {@code aud} ni les rôles.
+     * A JWT for Polaris. {@code extra}: graal claims ({@code graal_tenant},
+     * {@code graal_run}…), never a secret; they cannot replace {@code sub}, {@code aud} or the roles.
      */
     public String mint(String subject, String displayName, Map<String, Object> extra, Instant now) {
         if (ADMIN.equals(subject)) {
-            // Le principal d'administration de Polaris ne sort QUE par mintAdmin (PolarisClient).
-            throw new IllegalArgumentException("le sujet " + ADMIN + " est réservé à l'administration de Polaris");
+            // The Polaris administration principal ONLY goes out through mintAdmin (PolarisClient).
+            throw new IllegalArgumentException("the subject " + ADMIN + " is reserved for the administration of Polaris");
         }
         return sign(subject, displayName, extra, now);
     }
 
-    /** Le jeton sous lequel graal-api ADMINISTRE Polaris ({@link #ADMIN}) ; seul {@link PolarisClient} l'appelle. */
+    /** The token under which graal-api ADMINISTERS Polaris ({@link #ADMIN}); only {@link PolarisClient} calls it. */
     String mintAdmin(Instant now) {
         return sign(ADMIN, SELF, Map.of(), now);
     }
@@ -287,8 +303,8 @@ public final class IcebergOidcIssuer {
             c.claim("name", displayName);
         }
         if (extra != null) {
-            // Liste BLANCHE : seules les revendications de graal (graal_*) ; aucune ne remplace ce qui décide
-            // chez Polaris (sub, aud, roles…).
+            // ALLOWlist: only graal's claims (graal_*); none replaces what decides
+            // in Polaris (sub, aud, roles…).
             extra.forEach((k, v) -> {
                 if (k.startsWith(GRAAL_CLAIMS)) {
                     c.claim(k, v);
@@ -300,14 +316,14 @@ public final class IcebergOidcIssuer {
         try {
             jwt.sign(this.signer);
         } catch (JOSEException e) {
-            throw new IllegalStateException("signature du jeton du catalogue impossible", e);
+            throw new IllegalStateException("unable to sign the catalog token", e);
         }
         return jwt.serialize();
     }
 
     /**
-     * Un jeton émis ICI, vérifié : signature (cette clé), émetteur, audience, non expiré. Sert à
-     * l'échange de jeton (RFC 8693) par lequel les clients Iceberg Java renouvellent le leur.
+     * A token issued HERE, verified: signature (this key), issuer, audience, not expired. Used for
+     * the token exchange (RFC 8693) by which Java Iceberg clients renew theirs.
      */
     public Optional<com.nimbusds.jwt.JWTClaimsSet> verify(String token, Instant now) {
         try {
@@ -328,7 +344,7 @@ public final class IcebergOidcIssuer {
         }
     }
 
-    // ── Clé ────────────────────────────────────────────────────────────────────────────────────
+    // ── Key ────────────────────────────────────────────────────────────────────────────────────
 
     static ECPrivateKey parsePrivateKey(String value) {
         String text = value.strip();
@@ -337,7 +353,7 @@ public final class IcebergOidcIssuer {
             try {
                 decoded = Base64.getMimeDecoder().decode(text);
             } catch (IllegalArgumentException e) {
-                throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY n'est ni un PEM ni du base64", e);
+                throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY is neither a PEM nor base64", e);
             }
             String asText = new String(decoded, StandardCharsets.US_ASCII);
             if (asText.contains("-----BEGIN")) {
@@ -347,7 +363,7 @@ public final class IcebergOidcIssuer {
             }
         }
         try (PEMParser parser = new PEMParser(new StringReader(text))) {
-            // `openssl ecparam -genkey` écrit d'abord un bloc EC PARAMETERS : on va jusqu'à la clé.
+            // `openssl ecparam -genkey` first writes an EC PARAMETERS block: we go on to the key.
             Object o = parser.readObject();
             while (o != null && !(o instanceof PEMKeyPair) && !(o instanceof PrivateKeyInfo)) {
                 o = parser.readObject();
@@ -359,19 +375,19 @@ public final class IcebergOidcIssuer {
             } else if (o instanceof PrivateKeyInfo info) {
                 key = converter.getPrivateKey(info);
             } else {
-                throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY : PEM sans clé privée EC");
+                throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY: PEM without an EC private key");
             }
             return ec(key);
         } catch (java.io.IOException e) {
-            throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY : PEM illisible", e);
+            throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY: unreadable PEM", e);
         }
     }
 
     /**
-     * Une clé SEC1 ({@code EC PRIVATE KEY}) peut omettre ses paramètres de courbe (champ optionnel ;
-     * c'est ce qu'écrit {@code JcaPEMWriter} depuis une clé du JDK, sans clé publique non plus) : le
-     * JDK refuse alors de la lire. Le scalaire est pris comme clé P-256 — seule courbe acceptée ; si
-     * la clé publique est jointe, d·G sur P-256 doit la redonner, sinon c'est une autre courbe : refus.
+     * A SEC1 key ({@code EC PRIVATE KEY}) may omit its curve parameters (optional field;
+     * this is what {@code JcaPEMWriter} writes from a JDK key, without a public key either): the
+     * JDK then refuses to read it. The scalar is taken as a P-256 key — the only accepted curve; if
+     * the public key is attached, d·G on P-256 must give it back, otherwise it is another curve: refusal.
      */
     private static PrivateKeyInfo withP256IfUnnamed(PrivateKeyInfo info) throws java.io.IOException {
         org.bouncycastle.asn1.ASN1Encodable params = info.getPrivateKeyAlgorithm().getParameters();
@@ -383,7 +399,7 @@ public final class IcebergOidcIssuer {
         BigInteger d = sec1.getKey();
         if (d.signum() <= 0 || d.compareTo(p256.getN()) >= 0
                 || (sec1.getPublicKey() != null && !p256MatchesPublic(p256, sec1))) {
-            throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY doit être sur la courbe P-256 (secp256r1)");
+            throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY must be on the P-256 curve (secp256r1)");
         }
         return new PrivateKeyInfo(new org.bouncycastle.asn1.x509.AlgorithmIdentifier(
                 org.bouncycastle.asn1.x9.X9ObjectIdentifiers.id_ecPublicKey,
@@ -395,7 +411,7 @@ public final class IcebergOidcIssuer {
             org.bouncycastle.math.ec.ECPoint declared = p256.getCurve().decodePoint(sec1.getPublicKey().getOctets());
             return declared.equals(p256.getG().multiply(sec1.getKey()).normalize());
         } catch (IllegalArgumentException e) {
-            return false;   // point hors de P-256
+            return false;   // point not on P-256
         }
     }
 
@@ -403,24 +419,24 @@ public final class IcebergOidcIssuer {
         try {
             return KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(der));
         } catch (java.security.GeneralSecurityException e) {
-            throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY : DER PKCS#8 EC illisible", e);
+            throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY: unreadable DER PKCS#8 EC", e);
         }
     }
 
     private static ECPrivateKey ec(PrivateKey key) {
         if (!(key instanceof ECPrivateKey ec) || ec.getParams().getCurve().getField().getFieldSize() != 256) {
-            throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY doit être une clé EC P-256 (ES256) : "
+            throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY must be an EC P-256 key (ES256): "
                     + "openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | base64 -w0");
         }
-        // Une clé d'une autre courbe à 256 bits (secp256k1) serait refusée par Quarkus OIDC (ES256 = P-256) : on vérifie le générateur.
+        // A key of another 256-bit curve (secp256k1) would be refused by Quarkus OIDC (ES256 = P-256): we check the generator.
         ECNamedCurveParameterSpec p256 = ECNamedCurveTable.getParameterSpec("secp256r1");
         if (!ec.getParams().getGenerator().getAffineX().equals(p256.getG().normalize().getAffineXCoord().toBigInteger())) {
-            throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY doit être sur la courbe P-256 (secp256r1)");
+            throw new IllegalStateException("ICEBERG_CATALOG_SIGNING_KEY must be on the P-256 curve (secp256r1)");
         }
         return ec;
     }
 
-    /** Q = d·G, sur P-256 : la clé publique se déduit de la privée, un seul secret à poser. */
+    /** Q = d·G, on P-256: the public key is deduced from the private one, a single secret to set. */
     static ECPublicKey publicKeyOf(ECPrivateKey privateKey) {
         ECNamedCurveParameterSpec p256 = ECNamedCurveTable.getParameterSpec("secp256r1");
         org.bouncycastle.math.ec.ECPoint q = p256.getG().multiply(privateKey.getS()).normalize();
@@ -429,7 +445,7 @@ public final class IcebergOidcIssuer {
         try {
             return (ECPublicKey) KeyFactory.getInstance("EC").generatePublic(new ECPublicKeySpec(new ECPoint(x, y), privateKey.getParams()));
         } catch (java.security.GeneralSecurityException e) {
-            throw new IllegalStateException("dérivation de la clé publique ES256 impossible", e);
+            throw new IllegalStateException("unable to derive the ES256 public key", e);
         }
     }
 }

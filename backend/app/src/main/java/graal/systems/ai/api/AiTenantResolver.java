@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.server.ServerRequest;
 import reactor.core.publisher.Mono;
 
-/** Le locataire de la requête ({@code X-Tenant}, déjà authentifié par la chaîne de sécurité). */
+/** The tenant of the request ({@code X-Tenant}, already authenticated by the security chain). */
 @Component
 public class AiTenantResolver {
 

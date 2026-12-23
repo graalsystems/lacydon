@@ -42,10 +42,10 @@ import {
   type PricingRow,
 } from './pricing-model';
 
-/** Le type proposé à la première ligne : une instance d'usage général de taille moyenne, sinon la première de la grille. */
+/** The type offered on the first line: a medium general-purpose instance, otherwise the first of the price list. */
 const DEFAULT_REFERENCE = 'Standard_General_G1_v1';
 
-/** Une ligne telle que saisie : nombres gardés en texte (un champ vidé ne devient pas « 0 » sous le curseur). */
+/** A line as typed: numbers kept as text (a cleared field does not become "0" under the cursor). */
 type LineInput = { id: string; reference: string; instances: string; minutes: string };
 
 const toLine = (input: LineInput): ChargeLine => ({
@@ -55,7 +55,7 @@ const toLine = (input: LineInput): ChargeLine => ({
   minutes: Number(input.minutes),
 });
 
-/** Une valeur qui ne change qu'après `delay` ms de calme : la calculatrice ne poste pas une estimation par frappe. */
+/** A value that only changes after `delay` ms of quiet: the calculator does not post one estimate per keystroke. */
 function useDebounced<T>(value: T, delay = 300): T {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -77,7 +77,7 @@ const FAMILIES = [
 const isFamily = (family: string): family is (typeof FAMILIES)[number] =>
   (FAMILIES as readonly string[]).includes(family);
 
-/** Une famille connue est traduite ; une famille nouvelle du catalogue reste telle quelle, jamais rangée ailleurs. */
+/** A known family is translated; a new catalog family stays as is, never filed elsewhere. */
 function familyLabel(t: TFunction, family: string | null): string {
   if (!family) return t('billing.pricing.none');
   return isFamily(family) ? t(`billing.pricing.families.${family}`) : family;
@@ -89,7 +89,7 @@ const otherLabel = (t: TFunction, type: string): string => {
   return known ? t(`billing.pricing.others.${known}`) : type;
 };
 
-/** « Standard_General_G1_v1 · 2 vCPU · 8 Go » : de quoi choisir sans ouvrir le catalogue. */
+/** "Standard_General_G1_v1 · 2 vCPU · 8 GB": enough to choose without opening the catalog. */
 function rowLabel(row: PricingRow, locale: string): string {
   const parts = [row.reference];
   if (row.cpus !== null) parts.push(`${formatNumber(row.cpus, locale)} vCPU`);
@@ -100,13 +100,13 @@ function rowLabel(row: PricingRow, locale: string): string {
 }
 
 /**
- * La calculatrice : des charges (type, instances, minutes) → coût par minute de chacune (la grille), coût de chacune
- * et total HT (`POST /estimations`, le backend). Une seule source de calcul pour le montant : graal-api, qui applique
- * la règle de la facture (`CostManager`) ; la formule locale ne sert qu'à vérifier que l'estimation reçue correspond à
- * la grille affichée.
+ * The calculator: workloads (type, instances, minutes) → per-minute cost of each (the price list), cost of each
+ * and total excl. tax (`POST /estimations`, the backend). A single source of computation for the amount:
+ * graal-api, which applies the invoice rule (`CostManager`); the local formula only serves to check that the
+ * estimate received matches the displayed price list.
  *
- * Champs posés avec les primitives `ui` et non `ResourceForm` : ce n'est pas un formulaire qui écrit une ressource,
- * c'est un outil de calcul qui se met à jour à chaque saisie, avec un nombre de lignes variable.
+ * Fields placed with the `ui` primitives and not `ResourceForm`: this is not a form that writes a resource,
+ * it is a calculation tool that updates on every input, with a variable number of lines.
  */
 function Calculator({ tenantId, rows }: { tenantId: string; rows: PricingRow[] }) {
   const { t, i18n } = useTranslation();
@@ -119,7 +119,7 @@ function Calculator({ tenantId, rows }: { tenantId: string; rows: PricingRow[] }
   ]);
 
   const lines = useMemo(() => inputs.map(toLine), [inputs]);
-  // La demande part en texte (clé stable) et ne part qu'après une pause de saisie.
+  // The request is sent as text (stable key) and only goes after a typing pause.
   const requestText = useMemo(() => JSON.stringify(toEstimationRequest(lines, priced)), [lines, priced]);
   const debouncedText = useDebounced(requestText);
   const debouncedLines = useDebounced(lines);
@@ -378,10 +378,10 @@ function Calculator({ tenantId, rows }: { tenantId: string; rows: PricingRow[] }
 }
 
 /**
- * La page « Tarifs » (ADR 0089) : la grille à la minute — `GET /prices` (prix mensuel stocké) joint au catalogue
- * `GET /instance-types` (vCPU, mémoire, GPU) — puis la calculatrice. Le libellé suit le modèle de facturation du
- * déploiement (`env.js`, `billingMode`) : `saas` = les tarifs de graal.systems, `self-hosted` = la grille de
- * refacturation interne que pose l'administrateur de la plateforme du client.
+ * The "Rates" page (ADR 0089): the per-minute price list — `GET /prices` (stored monthly price) joined to the
+ * `GET /instance-types` catalog (vCPU, memory, GPU) — then the calculator. The label follows the billing model
+ * of the deployment (`env.js`, `billingMode`): `saas` = graal.systems rates, `self-hosted` = the internal
+ * chargeback list set by the administrator of the customer's platform.
  */
 export function PricingPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -389,7 +389,7 @@ export function PricingPage({ tenantId }: { tenantId: string }) {
   const mode = billingMode() === 'saas' ? 'saas' : 'selfHosted';
   const prices = useQuery(pricesQuery(tenantId));
   const instanceTypes = useQuery(instanceTypesFullQuery(tenantId));
-  // Le catalogue n'apporte que les tailles : illisible, la grille s'affiche quand même (taille « — »).
+  // The catalog only brings sizes: if unreadable, the price list is displayed anyway (size "—").
   const catalogReady = !instanceTypes.isPending;
   const rows = useMemo(() => pricingRows(prices.data, instanceTypes.data), [prices.data, instanceTypes.data]);
   const others = useMemo(() => otherPrices(prices.data), [prices.data]);

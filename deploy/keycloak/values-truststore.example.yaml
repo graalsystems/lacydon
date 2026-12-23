@@ -1,37 +1,38 @@
-# deploy/keycloak — SURCOUCHE d'exemple : autorités de certification supplémentaires de Keycloak
-# (`global.graal.truststore`, 2026-11-28 ; ADR 0114, précision du 2026-11-27). Cas d'usage premier : l'autorité du
-# certificat LDAPS de votre Active Directory, pour une fédération LDAP « Active Directory » en `ldaps://`
-# (l'AD refuse la liaison simple en clair). Dev et prod de graal ne l'empilent pas.
-# À empiler sur votre profil (et, pour le SSO Windows, sur values-kerberos.example.yaml) :
+# deploy/keycloak: example OVERLAY: additional certificate authorities for Keycloak
+# (`global.graal.truststore`, 2026-11-28; ADR 0114, clarification of 2026-11-27). First use case: the authority of
+# your Active Directory's LDAPS certificate, for an "Active Directory" LDAP federation over `ldaps://`
+# (AD refuses a simple bind in clear text). graal's dev and prod do not stack it.
+# To be stacked on your profile (and, for Windows SSO, on values-kerberos.example.yaml):
 #   helm upgrade --install graal-keycloak deploy/keycloak --namespace graal \
 #     -f values-vanilla.example.yaml -f values-kerberos.example.yaml -f values-truststore.example.yaml
-# Ou, sans recopier le PEM dans un fichier de valeurs :
+# Or, without copying the PEM into a values file:
 #   --set global.graal.truststore.enabled=true --set-file 'global.graal.truststore.certificates.ad-ca\.pem=./ad-ca.pem'
-# Rendu contrôlé par deploy/check-charts.sh (14e couche) ; parcours prouvé en Docker par dev/smoke/sso-spnego.sh --ldap.
-# Guide : docs/guides/sso-windows-mono-locataire.md (§5.2).
+# Render checked by deploy/check-charts.sh (14th layer); journey proven in Docker by dev/smoke/sso-spnego.sh --ldap.
+# Guide: docs/guides/sso-windows-single-tenant.md (§5.2).
 #
-# Chaque fichier est monté en lecture seule sous /opt/keycloak/truststores/<nom> et cité par KC_TRUSTSTORE_PATHS ;
-# Keycloak garde le magasin de la JVM (et le CA du ServiceAccount, conf/truststores) en plus. Keycloak ne relit son
-# magasin qu'au démarrage : redémarrez le StatefulSet après un changement.
+# Each file is mounted read-only under /opt/keycloak/truststores/<name> and listed by KC_TRUSTSTORE_PATHS;
+# Keycloak also keeps the JVM's store (and the ServiceAccount CA, conf/truststores). Keycloak only rereads its
+# store at startup: restart the StatefulSet after a change.
 
 global:
   graal:
     truststore:
       enabled: true
-      # SOURCE 1 (celle de cet exemple) : les certificats en valeurs. Ils sont PUBLICS : le chart les rend dans la
-      # ConfigMap `graal-keycloak-truststore` ; une clé privée est refusée au rendu. Remplacez le corps par l'autorité
-      # exportée de votre AD (certutil -ca.cert ad-ca.cer, puis openssl x509 -inform der -in ad-ca.cer -out ad-ca.pem).
+      # SOURCE 1 (the one in this example): the certificates as values. They are PUBLIC: the chart renders them into the
+      # `graal-keycloak-truststore` ConfigMap; a private key is refused at render time. Replace the body with the authority
+      # exported from your AD (certutil -ca.cert ad-ca.cer, then
+      # openssl x509 -inform der -in ad-ca.cer -out ad-ca.pem).
       certificates:
         ad-ca.pem: |
           -----BEGIN CERTIFICATE-----
-          REMPLACER-PAR-LE-CORPS-BASE64-DE-L-AUTORITE-DE-VOTRE-AD
+          REPLACE-WITH-THE-BASE64-BODY-OF-YOUR-AD-AUTHORITY
           -----END CERTIFICATE-----
-      # SOURCE 2 : votre ConfigMap (bundle d'entreprise, trust-manager…). Retirez `certificates` ci-dessus.
-      #   configMapName: bundle-entreprise
+      # SOURCE 2: your ConfigMap (corporate bundle, trust-manager…). Remove `certificates` above.
+      #   configMapName: bundle-company
       #   keys: [ca-bundle.pem]
-      # SOURCE 3 : votre Secret, créé PAR VOUS (jamais par ce chart) — ex. le `ca.crt` d'un Secret TLS ; seules les clés
-      # citées sont montées (`tls.key` n'en fait jamais partie : une clé `*.key` est refusée).
+      # SOURCE 3: your Secret, created BY YOU (never by this chart), e.g. the `ca.crt` of a TLS Secret; only the listed
+      # keys are mounted (`tls.key` is never one of them: a `*.key` key is refused).
       #   secretName: autorite-ad
       #   keys: [ca.crt]
-      # Chemins absolus ajoutés à KC_TRUSTSTORE_PATHS (un magasin monté par vos soins ailleurs). Facultatif.
+      # Absolute paths added to KC_TRUSTSTORE_PATHS (a store you mounted yourself elsewhere). Optional.
       additionalPaths: []

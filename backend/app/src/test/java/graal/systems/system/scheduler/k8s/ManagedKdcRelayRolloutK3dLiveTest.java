@@ -69,7 +69,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @EnabledIfEnvironmentVariable(named = "GRAAL_TEST_K3D_KDC_RELAY_IMAGE", matches = ".+")
 class ManagedKdcRelayRolloutK3dLiveTest {
 
-    private static final String REALM = "KDC-RELAIS.GRAAL";
+    private static final String REALM = "KDC-RELAY.GRAAL";
     private static final String PACKAGE_PATH = "graal/systems/system/scheduler/k8s/";
     private static final Pattern SUMMARY = Pattern.compile("PROBE SUMMARY end=(\\d+) raw_ok=(\\d+) raw_ko=(\\d+) relay_ok=(\\d+) relay_ko=(\\d+)");
 
@@ -90,7 +90,7 @@ class ManagedKdcRelayRolloutK3dLiveTest {
     }
 
     @Test
-    @DisplayName("k3d : AS-REQ en boucle par le relais pendant le rollout de sso_users puis d'un principal ajouté → 0 échec du relais")
+    @DisplayName("k3d: AS-REQ in a loop through the relay during the rollout for sso_users then for an added principal → 0 relay failures")
     @SuppressWarnings("unchecked")
     void relayDuringRollouts() throws Exception {
         String namespace = env("GRAAL_TEST_K3D_KDC_NAMESPACE");
@@ -119,7 +119,7 @@ class ManagedKdcRelayRolloutK3dLiveTest {
                     new RunNetworkPolicies(true, "kube-system", runNamespace, "8080", "", "app=graal-api"), kdcImage);
 
             Tenant tenant = new Tenant();
-            tenant.setId("k3d-kdc-relais");
+            tenant.setId("k3d-kdc-relay");
             ManagedKdc kdc = new ManagedKdc();
             kdc.setId(UUID.randomUUID().toString());
             kdc.setTenantId(tenant.getId());
@@ -130,14 +130,14 @@ class ManagedKdcRelayRolloutK3dLiveTest {
             String root = HexFormat.of().formatHex(random);
             List<ManagedKdcPrincipal> principals = new ArrayList<>(List.of(
                     principal("run/" + UUID.randomUUID(), ManagedKdcPrincipal.RUN),
-                    principal("hive/hms.relais.svc.cluster.local", ManagedKdcPrincipal.SERVICE)));
+                    principal("hive/hms.relay.svc.cluster.local", ManagedKdcPrincipal.SERVICE)));
 
             adapter.prepare(tenant, kdc).block(Duration.ofSeconds(30));
             adapter.create(tenant, kdc, root, principals).block(Duration.ofMinutes(1));
             String name = KubernetesManagedKdcSchedulerAdapter.resourceName(kdc.getId());
             String host = kdc.getHost();
-            String probe = "kdc-relais-sonde";
-            String classes = "kdc-relais-sonde-classes";
+            String probe = "kdc-relay-probe";
+            String classes = "kdc-relay-probe-classes";
             try {
                 assertThat(adapter.awaitPrincipals(tenant, kdc, principals, Duration.ofMinutes(3)).block(Duration.ofMinutes(4))).isTrue();
                 // The address the relay uses (ManagedKdcManager#relay): the Service of the KDC, port 88.
@@ -167,7 +167,7 @@ class ManagedKdcRelayRolloutK3dLiveTest {
                         .withEnableServiceLinks(false)
                         .withTerminationGracePeriodSeconds(1L)
                         .withNewSecurityContext().withRunAsNonRoot(true).withRunAsUser(10001L).withNewSeccompProfile().withType("RuntimeDefault").endSeccompProfile().endSecurityContext()
-                        .addNewContainer().withName("sonde").withImage(env("GRAAL_TEST_K3D_KDC_RELAY_IMAGE")).withImagePullPolicy("IfNotPresent")
+                        .addNewContainer().withName("probe").withImage(env("GRAAL_TEST_K3D_KDC_RELAY_IMAGE")).withImagePullPolicy("IfNotPresent")
                         .withCommand("java", "-XX:-UsePerfData", "-Xmx128m", "-Djava.io.tmpdir=/tmp",
                                 "-cp", "/probe:/app/graal-api.jar:/app/lib/*", "graal.systems.system.scheduler.k8s.KdcRelayRolloutProbe",
                                 host, "88", REALM, Long.toString(maxSeconds))
@@ -184,7 +184,7 @@ class ManagedKdcRelayRolloutK3dLiveTest {
                         .build();
                 admin.pods().inNamespace(runNamespace).resource(pod).create();
                 awaitLog(admin, runNamespace, probe, "PROBE READY", Duration.ofMinutes(3));
-                log.info("k3d : sonde du relais prête dans {} (pod app=graal-api, image {})", runNamespace, env("GRAAL_TEST_K3D_KDC_RELAY_IMAGE"));
+                log.info("k3d: relay probe ready in {} (pod app=graal-api, image {})", runNamespace, env("GRAAL_TEST_K3D_KDC_RELAY_IMAGE"));
 
                 // The rollouts of PATCH /kerberos/kdc {sso_users: true}, then of a principal added — `rounds` times
                 // (sso_users off and on again in between: each change of the pod template is a rollout).
@@ -195,7 +195,7 @@ class ManagedKdcRelayRolloutK3dLiveTest {
                         if ("sso_users".equals(step)) {
                             kdc.setSsoUsers(!kdc.isSsoUsers());
                         } else {
-                            principals.add(principal("HTTP/r" + round + ".relais.svc.cluster.local", ManagedKdcPrincipal.SERVICE));
+                            principals.add(principal("HTTP/r" + round + ".relay.svc.cluster.local", ManagedKdcPrincipal.SERVICE));
                         }
                         Instant patched = Instant.now();
                         adapter.updatePrincipals(tenant, kdc, principals).block(Duration.ofSeconds(30));
@@ -216,14 +216,14 @@ class ManagedKdcRelayRolloutK3dLiveTest {
                 int rawKo = Integer.parseInt(m.group(3));
                 int relayOk = Integer.parseInt(m.group(4));
                 int relayKo = Integer.parseInt(m.group(5));
-                long retries = logs.lines().filter(l -> l.contains("nouvel essai")).count();
-                log.info("k3d : rollouts {} en {} s ; AS-REQ : brut {} ok / {} échec(s), relais {} ok / {} échec(s), nouveaux essais du relais {}",
+                long retries = logs.lines().filter(l -> l.contains("retrying")).count();
+                log.info("k3d: rollouts {} in {} s; AS-REQ: direct {} ok / {} failure(s), relay {} ok / {} failure(s), relay retries {}",
                         rollouts, Duration.between(first, Instant.now()).toSeconds(), rawOk, rawKo, relayOk, relayKo, retries);
-                logs.lines().filter(l -> l.startsWith("PROBE RAW_KO") || l.startsWith("PROBE RELAY_KO") || l.contains("nouvel essai"))
-                        .limit(40).forEach(l -> log.info("k3d : sonde : {}", l));
-                assertThat(end).as("la boucle a couvert les rollouts").isGreaterThan(first.toEpochMilli());
-                assertThat(relayOk).as("échanges du relais").isGreaterThan(50 * rounds);
-                assertThat(relayKo).as("502 du relais pendant les rollouts").isZero();
+                logs.lines().filter(l -> l.startsWith("PROBE RAW_KO") || l.startsWith("PROBE RELAY_KO") || l.contains("retrying"))
+                        .limit(40).forEach(l -> log.info("k3d: probe: {}", l));
+                assertThat(end).as("the loop covered the rollouts").isGreaterThan(first.toEpochMilli());
+                assertThat(relayOk).as("relay exchanges").isGreaterThan(50 * rounds);
+                assertThat(relayKo).as("relay 502s during the rollouts").isZero();
             } finally {
                 admin.pods().inNamespace(runNamespace).withName(probe).delete();
                 admin.configMaps().inNamespace(runNamespace).withName(classes).delete();
@@ -262,7 +262,7 @@ class ManagedKdcRelayRolloutK3dLiveTest {
             }
             TimeUnit.SECONDS.sleep(2);
         }
-        throw new AssertionError("no « " + marker + " » from " + pod + ": " + logs.lines().filter(l -> l.startsWith("PROBE") || l.contains("Exception")).limit(30).toList()
+        throw new AssertionError("no '" + marker + "' from " + pod + ": " + logs.lines().filter(l -> l.startsWith("PROBE") || l.contains("Exception")).limit(30).toList()
                 + " " + runKubectl("-n", namespace, "describe", "pod", pod));
     }
 

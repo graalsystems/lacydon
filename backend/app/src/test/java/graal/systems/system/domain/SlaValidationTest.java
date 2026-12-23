@@ -17,7 +17,7 @@ import reactor.test.StepVerifier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Les bornes de l'engagement de service : un refus 400 à code nommé (lot L5, 2026-10-21). */
+/** The bounds of the service commitment: a 400 refusal with an explicit code (lot L5, 2026-10-21). */
 class SlaValidationTest {
 
     private static Sla sla(Long a, Double f, Double t) {
@@ -29,7 +29,7 @@ class SlaValidationTest {
     }
 
     @Test
-    @DisplayName("valeurs absentes ou dans les bornes : accepté")
+    @DisplayName("values absent or within bounds: accepted")
     void accepted() {
         assertThat(SlaValidation.check(null, StandardErrorCodes.JOB_INVALID)).isNull();
         assertThat(SlaValidation.check(sla(null, null, null), StandardErrorCodes.JOB_INVALID)).isNull();
@@ -38,7 +38,7 @@ class SlaValidationTest {
     }
 
     @Test
-    @DisplayName("hors bornes : refus au code du type d'objet")
+    @DisplayName("out of bounds: refused with the code of the object type")
     void refused() {
         assertThat(SlaValidation.check(sla(0L, null, null), StandardErrorCodes.JOB_INVALID)).isNotNull();
         assertThat(SlaValidation.check(sla(-5L, null, null), StandardErrorCodes.JOB_INVALID)).isNotNull();

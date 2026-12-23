@@ -51,21 +51,21 @@ import { EntityRef } from '@/features/references/entity-ref';
 import { PROJECT_LABEL } from '@/features/data/connections/connection-api';
 
 /**
- * Entrepôt SQL — détail (porting README #75, brief `docs/porting/vague-2/entrepot-detail.md`).
- * Cinq onglets, chacun sur une opération du contrat : Résumé (`findDataWarehouseById`), Tables
- * (`findTables`), Migrations (`findChanges`), Journal (`getLogsForDatawarehouse`), Coûts
- * (`GET /costs`, 501 « fonction indisponible » tant que la facturation est coupée).
+ * SQL warehouse — detail (porting README #75, brief `docs/porting/wave-2/warehouse-detail.md`).
+ * Five tabs, each on an operation of the contract: Summary (`findDataWarehouseById`), Tables
+ * (`findTables`), Migrations (`findChanges`), Log (`getLogsForDatawarehouse`), Costs
+ * (`GET /costs`, 501 "feature unavailable" as long as billing is switched off).
  *
- * Le bouton « Requêter » ouvre l'écran SQL (`POST /datawarehouses/{id}/queries`, ADR 0020 §5).
+ * The "Query" button opens the SQL screen (`POST /datawarehouses/{id}/queries`, ADR 0020 §5).
  *
- * 2026-10-23 (écarts avec la console Angular) : onglet Définition (`PATCH`, nom, description,
- * étiquettes ; droit `/datawarehouse/edit`) et « Supprimer l'entrepôt » (`DELETE`, droit
- * `/datawarehouse/delete`, confirmation). Le moteur et la connexion ne se modifient pas ici.
+ * 2026-10-23 (gaps with the Angular console): Definition tab (`PATCH`, name, description,
+ * tags; permission `/datawarehouse/edit`) and "Delete the warehouse" (`DELETE`, permission
+ * `/datawarehouse/delete`, confirmation). The engine and the connection are not modified here.
  *
- * 2026-10-28 (ADR 0100) : une base GÉRÉE (PostgreSQL, MySQL, MariaDB) montre son adresse `host:port`
- * (posée par le serveur, lecture seule), son volume, et porte « Démarrer » / « Arrêter » ; sa suppression
- * propose d'effacer aussi le volume (`purge=true`, confirmation par le nom). Tant qu'elle démarre, la fiche
- * est relue toutes les 3 s.
+ * 2026-10-28 (ADR 0100): a MANAGED database (PostgreSQL, MySQL, MariaDB) shows its `host:port` address
+ * (set by the server, read-only), its volume, and carries "Start" / "Stop"; its deletion
+ * offers to erase the volume too (`purge=true`, confirmation by name). While it is starting, the record
+ * is read again every 3 s.
  */
 export function WarehouseDetailPage({
   tenantId,
@@ -239,7 +239,7 @@ function SummaryTab({
           </DefinitionRow>
         )}
         {warehouse?.type === 'managed' && (
-          // ADR 0108 : la connexion que graal a créée pour cet entrepôt géré, dans son projet.
+          // ADR 0108: the connection graal created for this managed warehouse, in its project.
           <DefinitionRow label={t('managedWarehouse.dataConnection')}>
             <span data-testid="warehouse-connection">
               <EntityRef
@@ -454,9 +454,9 @@ function LogsTab({ tenantId, warehouseId }: { tenantId: string; warehouseId: str
 }
 
 /**
- * Le backend ne mesure pas les coûts par entrepôt : `CostHandler` ne connaît que tenant, project,
- * job, jobrun, workflow et workflowrun. L'ancien appel (`for=datawarehouse:<id>`) rendait un 400 ;
- * l'onglet dit « fonction indisponible » sans appel (2026-10-05).
+ * The backend does not measure costs per warehouse: `CostHandler` only knows tenant, project,
+ * job, jobrun, workflow and workflowrun. The former call (`for=datawarehouse:<id>`) returned a 400;
+ * the tab says "feature unavailable" without a call (2026-10-05).
  */
 function CostsTab() {
   return <ResourceState kind="unavailable" />;

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
-/** Badge violet « Agent » : marque toute ressource ou action issue d'un agent IA (MCP). */
+/** Purple "Agent" badge: marks any resource or action coming from an AI agent (MCP). */
 export function AgentBadge({ className, client }: { className?: string; client?: string }) {
   const { t } = useTranslation();
   return (

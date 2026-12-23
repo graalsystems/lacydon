@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2026-10-16 (suite live sur dev) : un pod d'espace présent mais pas encore prêt était lu
- * {@code stopped} ; la console cessait de relire l'espace et « Ouvrir » restait grisé une fois le pod
- * prêt. Il est désormais {@code starting}, un état que la console relit.
+ * 2026-10-16 (live suite on dev): a workspace pod present but not yet ready was read as
+ * {@code stopped}; the console stopped rereading the workspace and "Open" stayed greyed out once the pod
+ * was ready. It is now {@code starting}, a state the console rereads.
  */
 class WorkspaceStatusTest {
 
@@ -27,31 +27,31 @@ class WorkspaceStatusTest {
     }
 
     @Test
-    @DisplayName("aucun pod : stopped")
+    @DisplayName("no pod: stopped")
     void noPodIsStopped() {
         assertThat(KubernetesWorkspaceSchedulerAdapter.statusOf(null)).isEqualTo("stopped");
     }
 
     @Test
-    @DisplayName("pod en attente (image en cours de tirage, aucun conteneur) : starting, pas stopped ni unknown")
+    @DisplayName("pending pod (image being pulled, no container): starting, not stopped or unknown")
     void aPendingPodIsStarting() {
         assertThat(KubernetesWorkspaceSchedulerAdapter.statusOf(pod("Pending", null, null))).isEqualTo("starting");
     }
 
     @Test
-    @DisplayName("conteneur démarré mais pas prêt : starting")
+    @DisplayName("container started but not ready: starting")
     void aStartedButNotReadyContainerIsStarting() {
         assertThat(KubernetesWorkspaceSchedulerAdapter.statusOf(pod("Running", true, false))).isEqualTo("starting");
     }
 
     @Test
-    @DisplayName("conteneur démarré et prêt : running")
+    @DisplayName("container started and ready: running")
     void aReadyContainerIsRunning() {
         assertThat(KubernetesWorkspaceSchedulerAdapter.statusOf(pod("Running", true, true))).isEqualTo("running");
     }
 
     @Test
-    @DisplayName("pod en cours de suppression : stopping ; pod en échec : failed")
+    @DisplayName("pod being deleted: stopping; failed pod: failed")
     void deletionAndFailure() {
         Pod deleting = pod("Running", true, true);
         deleting.getMetadata().setDeletionTimestamp("2026-10-16T13:00:00Z");

@@ -14,12 +14,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Ce que dit une alerte de run (2026-10-10, registre F3.10), le même contenu pour toutes les
- * destinations : le corps JSON d'un webhook ou d'un Event Hub, le texte d'un courriel. Avant, un
- * webhook partait SANS corps (ni run, ni statut) et un courriel tenait en une ligne.
+ * What a run alert says (2026-10-10, registry F3.10), the same content for all
+ * destinations: the JSON body of a webhook or an Event Hub, the text of an email. Before, a
+ * webhook went WITHOUT a body (neither run nor status) and an email fit in one line.
  *
- * <p>{@code event} : {@code run.started}, {@code run.complete}, {@code run.failed}, ou
- * {@code workflow_run.*}. Jamais de secret, de paramètre ni de métadonnée du run.
+ * <p>{@code event}: {@code run.started}, {@code run.complete}, {@code run.failed}, or
+ * {@code workflow_run.*}. Never a secret, a parameter or a metadata of the run.
  */
 public final class AlertPayload {
 
@@ -73,10 +73,10 @@ public final class AlertPayload {
     }
 
     /**
-     * Une alerte de SLA (lot L5, 2026-10-21). {@code type} : {@code late}, {@code slow}, {@code failed},
-     * {@code recovered}. {@code target_kind} : {@code job} ou {@code workflow}. {@code detail} : une phrase
-     * (seuil franchi), sans donnée du run. Les clés {@code job_name}/{@code workflow_name} et {@code status}
-     * sont celles que le sujet et le texte des courriels lisent déjà.
+     * An SLA alert (lot L5, 2026-10-21). {@code type}: {@code late}, {@code slow}, {@code failed},
+     * {@code recovered}. {@code target_kind}: {@code job} or {@code workflow}. {@code detail}: a sentence
+     * (threshold crossed), without run data. The keys {@code job_name}/{@code workflow_name} and {@code status}
+     * are those that the subject and text of emails already read.
      */
     public static Map<String, Object> sla(Tenant tenant, String kind, String projectId, String targetId, String name,
                                           String type, String detail, Instant at, String console) {
@@ -107,17 +107,17 @@ public final class AlertPayload {
         return JSON.writeValueAsString(payload);
     }
 
-    /** Le sujet par défaut d'un courriel : {@code [graal] Job « nom » : failed}. */
+    /** The default subject of an email: {@code [graal] Job "name": failed}. */
     public static String subject(Map<String, Object> payload) {
         boolean workflow = String.valueOf(payload.get("event")).startsWith("workflow_run") || "workflow".equals(payload.get("target_kind"));
         Object name = payload.getOrDefault(workflow ? "workflow_name" : "job_name", payload.get(workflow ? "workflow_id" : "job_id"));
-        return "[graal] " + (workflow ? "Workflow" : "Job") + " « " + name + " » : " + payload.get("status");
+        return "[graal] " + (workflow ? "Workflow" : "Job") + " '" + name + "': " + payload.get("status");
     }
 
-    /** Le texte d'un courriel : une ligne par champ, dans l'ordre. */
+    /** The text of an email: one line per field, in order. */
     public static String text(Map<String, Object> payload) {
         StringBuilder text = new StringBuilder(subject(payload).substring("[graal] ".length())).append("\n\n");
-        payload.forEach((k, v) -> text.append(k).append(" : ").append(v).append('\n'));
+        payload.forEach((k, v) -> text.append(k).append(": ").append(v).append('\n'));
         return text.toString();
     }
 }

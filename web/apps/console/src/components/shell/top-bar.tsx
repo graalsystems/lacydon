@@ -26,29 +26,29 @@ export type TopBarProps = {
   crumbs: Crumb[];
   tenants: Tenant[];
   tenant: Tenant;
-  /** Projets du locataire ; le sélecteur du fil d'Ariane n'apparaît qu'avec un projet ouvert (`current`). */
+  /** Tenant projects; the breadcrumb selector only appears with an open project (`current`). */
   project?: ProjectSwitch;
   user: CurrentUser;
   notifications: AppNotification[];
-  /** « Tout marquer comme lu » : absent = bouton inerte (design lab). */
+  /** "Mark all as read": absent = inert button (design lab). */
   onMarkAllRead?: () => void;
   now: Date;
   agentsOnline: number;
   agentsOpen: boolean;
   onToggleAgents: () => void;
   onOpenPalette: () => void;
-  /** Changer d'organisation = changer d'URL (/$tenant/…) ET de realm : c'est la route qui tranche. */
+  /** Switching organization = switching URL (/$tenant/…) AND realm: the route decides. */
   onSelectTenant?: (tenant: Tenant) => void;
   onSignOut?: () => void;
-  /** Profil de l'utilisateur (« Mon fil », « Abonnements ») : absent = entrées inertes (design lab). */
+  /** User profile ("My feed", "Following"): absent = inert entries (design lab). */
   onOpenProfile?: (tab: 'feed' | 'following') => void;
-  /** Préférences (thème, langue ; stockage local) : absent = entrée inerte (design lab). */
+  /** Preferences (theme, language; local storage): absent = inert entry (design lab). */
   onOpenPreferences?: () => void;
-  /** Documentation interactive de l'API : absent = entrée masquée (design lab). */
+  /** Interactive API documentation: absent = entry hidden (design lab). */
   onOpenApiDocs?: () => void;
 };
 
-/** Barre supérieure : fil d'Ariane (tenant ▾ / …), ⌘K, Agents ⌘J, notifications, menu utilisateur. */
+/** Top bar: breadcrumb (tenant ▾ / …), ⌘K, Agents ⌘J, notifications, user menu. */
 export function TopBar({
   crumbs,
   tenants,

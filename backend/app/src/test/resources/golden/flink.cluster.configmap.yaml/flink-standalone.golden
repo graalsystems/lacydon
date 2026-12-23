@@ -25,7 +25,7 @@ data:
       -D jobmanager.memory.process.size=7372m \
       -D io.tmp.dirs=/tmp/flink-tmp \
       -D parallelism.default=8 \
-      -D 'pipeline.name=comptage' \
+      -D 'pipeline.name=count' \
       -D 'state.backend.type=hashmap' \
       -D web.submit.enable=true
   taskmanager.sh: |-
@@ -41,6 +41,6 @@ data:
       -D taskmanager.host=$POD_IP \
       -D taskmanager.numberOfTaskSlots=4 \
       -D taskmanager.memory.process.size=14745m \
-      -D 'pipeline.name=comptage' \
+      -D 'pipeline.name=count' \
       -D 'state.backend.type=hashmap' \
       -D io.tmp.dirs=/tmp/flink-tmp

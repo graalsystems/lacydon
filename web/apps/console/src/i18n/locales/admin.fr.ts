@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Textes du lot L5 — administration et exécution (français, langue de référence). Branché sous la
- * clé `admin` de `fr.ts` ; `admin.en.ts` porte exactement les mêmes clés (typage + `i18n.test.ts`).
+ * Texts of lot L5, administration and execution (French, reference language). Plugged in under the
+ * `admin` key of `fr.ts`; `admin.en.ts` carries exactly the same keys (typing + `i18n.test.ts`).
  */
 export const adminFr = {
   common: {
@@ -62,7 +62,7 @@ export const adminFr = {
     },
     title: 'Usage et coûts',
     subtitle: 'Ce que le tenant a consommé et ce que cela coûte, par période.',
-    /** ADR 0089 : la règle de calcul, dite là où s'affichent des minutes et des montants. */
+    /** ADR 0089: the calculation rule, stated where minutes and amounts are displayed. */
     billingRule: 'Facturé à la minute entamée, du démarrage effectif à la fin.',
     seePricing: 'Voir les tarifs',
     period: 'Période',
@@ -334,7 +334,7 @@ export const adminFr = {
       confirmDelete: 'Supprimer la règle « {{name}} » ?',
       deleted: 'Règle « {{name}} » supprimée.',
     },
-    /** 2026-11-06 : ce que les connexions ouvrent aux runs, en lecture seule. */
+    /** 2026-11-06: what the connections open to runs, read-only. */
     egress: {
       title: 'Flux sortants autorisés par les connexions',
       description:

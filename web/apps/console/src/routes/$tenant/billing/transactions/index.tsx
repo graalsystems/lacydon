@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { TransactionsPage } from '@/features/billing/transactions-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Transactions du locataire (lot L01) : chaque paiement d'une facture. */
+/** Transactions of the tenant (lot L01): each payment of an invoice. */
 export const Route = createFileRoute('/$tenant/billing/transactions/')({ component: TransactionsRoute });
 
 function TransactionsRoute() {

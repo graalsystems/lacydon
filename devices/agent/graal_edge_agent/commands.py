@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Traitement des commandes reçues (protocole §3, §4.1).
+"""Processing of received commands (protocol §3, §4.1).
 
-Ordre des contrôles, pour chaque message de ``…/cmd`` :
+Order of the checks, for each message of ``…/cmd``:
 
-1. enveloppe : JSON, base64, ``kid`` connu (sinon relecture de ``GET /api/v1/edge/keys``),
-   signature de la plateforme sur les octets du payload ;
-2. message : ``v == 1``, ``id`` UUID, sujet == ``graal/v1/<t>/<d>/cmd``, ``tenant`` et ``device`` ==
-   ceux de l'identité du device ;
-3. idempotence par ``id`` : un ``id`` déjà vu est ignoré (son ``ack`` est déjà dans la file) ;
-4. selon ``kind`` : ``run`` (``run_id`` connu → ``duplicate`` ; ``not_after`` passé → ``expired`` ;
-   politique), ``cancel``, ``desired`` (``generation`` ≤ appliquée → ignorée).
+1. envelope: JSON, base64, known ``kid`` (otherwise reread ``GET /api/v1/edge/keys``),
+   platform signature over the payload bytes;
+2. message: ``v == 1``, ``id`` UUID, topic == ``graal/v1/<t>/<d>/cmd``, ``tenant`` and ``device`` ==
+   those of the device identity;
+3. idempotence by ``id``: an ``id`` already seen is ignored (its ``ack`` is already in the queue);
+4. according to ``kind``: ``run`` (known ``run_id`` → ``duplicate``; ``not_after`` passed → ``expired``;
+   policy), ``cancel``, ``desired`` (``generation`` ≤ applied → ignored).
 
-Tout passe dans UNE transaction SQLite (``seen`` + run + ``ack``) : le PUBACK au broker n'est envoyé
-qu'après. Aucun objet Kubernetes n'est créé ici : un run accepté est ``pending`` et la boucle de
-l'agent l'applique (et le réessaie si le k3s ne répond pas).
+Everything goes through ONE SQLite transaction (``seen`` + run + ``ack``): the PUBACK to the broker is sent
+only afterwards. No Kubernetes object is created here: an accepted run is ``pending`` and the agent
+loop applies it (and retries it if k3s does not respond).
 """
 
 from __future__ import annotations
@@ -45,8 +45,8 @@ from .store import Store
 
 log = logging.getLogger("graal_edge_agent.commands")
 
-# Un message non authentifié reçoit un `ack rejected` (§3), mais pas au-delà de ce débit : un broker
-# compromis ne transforme pas le device en amplificateur.
+# An unauthenticated message receives an `ack rejected` (§3), but not beyond this rate: a
+# compromised broker does not turn the device into an amplifier.
 REJECT_BURST, REJECT_WINDOW_S = 30, 60
 
 
@@ -73,16 +73,16 @@ class CommandProcessor:
         self.on_desired_applied = on_desired_applied
         self._rejects: list[float] = []
 
-    # ── entrée ────────────────────────────────────────────────────────────────
+    # ── input ─────────────────────────────────────────────────────────────────
 
     def handle(self, topic: str, raw: bytes) -> bool:
-        """Traite une commande ; ``True`` = PUBACK au broker. Lève seulement si la base est en panne
-        (pas de PUBACK : le broker la redonnera)."""
+        """Processes a command; ``True`` = PUBACK to the broker. Raises only if the database is down
+        (no PUBACK: the broker will deliver it again)."""
         try:
             opened = self._open(raw)
         except EnvelopeError as e:
             log.warning(
-                "commande ignorée : enveloppe non authentique",
+                "command ignored: envelope not authentic",
                 extra={"reason": e.reason, "detail": e.detail, "message_id": e.message_id},
             )
             if e.message_id and is_uuid(e.message_id) and self._may_reject():
@@ -92,11 +92,11 @@ class CommandProcessor:
         message = opened.message
         message_id = message.get("id")
         if not is_uuid(message_id):
-            log.warning("commande ignorée : id absent ou pas un UUID")
+            log.warning("command ignored: id missing or not a UUID")
             return True
         with self.store.tx():
             if self.store.seen(message_id):
-                log.info("commande déjà traitée : ignorée", extra={"message_id": message_id})
+                log.info("command already processed: ignored", extra={"message_id": message_id})
                 return True
             self.store.mark_seen(message_id, str(message.get("kind")), self.emitter.now_ms())
             try:
@@ -104,7 +104,7 @@ class CommandProcessor:
                 self._dispatch(message)
             except Rejected as r:
                 log.warning(
-                    "commande refusée",
+                    "command refused",
                     extra={
                         "message_id": message_id,
                         "kind": message.get("kind"),
@@ -119,7 +119,7 @@ class CommandProcessor:
         try:
             return open_envelope(raw, self.keyring.keys)
         except EnvelopeError as e:
-            # Rotation de la clé de la plateforme : relire les clés publiées, une fois.
+            # Rotation of the platform key: reread the published keys, once.
             if e.reason == "UNKNOWN_KID" and self.keyring.refresh():
                 return open_envelope(raw, self.keyring.keys)
             raise
@@ -134,19 +134,19 @@ class CommandProcessor:
 
     def _check_addressing(self, topic: str, message: dict[str, Any]) -> None:
         if message.get("v") != VERSION:
-            raise Rejected(REJECTED, f"BAD_VERSION: v={message.get('v')!r}, 1 attendu")
+            raise Rejected(REJECTED, f"BAD_VERSION: v={message.get('v')!r}, 1 expected")
         if message.get("tenant") != self.identity.tenant:
-            raise Rejected(REJECTED, "WRONG_TENANT: le message vise un autre locataire")
+            raise Rejected(REJECTED, "WRONG_TENANT: the message targets another tenant")
         if message.get("device") != self.identity.device_id:
-            raise Rejected(REJECTED, "WRONG_DEVICE: le message vise un autre device")
+            raise Rejected(REJECTED, "WRONG_DEVICE: the message targets another device")
         if topic != self.identity.topic_cmd:
-            raise Rejected(REJECTED, f"TOPIC_MISMATCH: reçu sur {topic}")
+            raise Rejected(REJECTED, f"TOPIC_MISMATCH: received on {topic}")
 
     def _dispatch(self, message: dict[str, Any]) -> None:
         kind = message.get("kind")
         body = message.get("body")
         if not isinstance(body, dict):
-            raise Rejected(REJECTED, "MALFORMED: body doit être un objet")
+            raise Rejected(REJECTED, "MALFORMED: body must be an object")
         if kind == CMD_RUN:
             self._run(message, body)
         elif kind == CMD_CANCEL:
@@ -162,19 +162,19 @@ class CommandProcessor:
         message_id = message["id"]
         run_id = body.get("run_id")
         if not is_uuid(run_id):
-            raise Rejected(REJECTED, "MALFORMED: run_id absent ou pas un UUID")
+            raise Rejected(REJECTED, "MALFORMED: run_id missing or not a UUID")
         run_id = run_id.lower()
         not_after = message.get("not_after")
         if not isinstance(not_after, int) or isinstance(not_after, bool):
-            raise Rejected(REJECTED, "MALFORMED: not_after (s Unix) est requis sur un run")
+            raise Rejected(REJECTED, "MALFORMED: not_after (s Unix) is required on a run")
         if self.store.get_run(run_id) is not None:
-            raise Rejected(DUPLICATE, "RUN_ALREADY_KNOWN: run_id déjà reçu, pas de relance")
+            raise Rejected(DUPLICATE, "RUN_ALREADY_KNOWN: run_id already received, not rerun")
         if self.clock() > not_after:
-            raise Rejected(EXPIRED, f"RUN_EXPIRED: not_after {not_after} dépassé")
+            raise Rejected(EXPIRED, f"RUN_EXPIRED: not_after {not_after} passed")
         spec = self._spec(body.get("spec"))
         if spec.mode != "batch":
             raise Rejected(
-                REJECTED, "SPEC_INVALID: un service continu passe par desired, pas par run"
+                REJECTED, "SPEC_INVALID: a continuous service goes through desired, not through run"
             )
         self._check_policy(spec)
         self.store.insert_run(
@@ -190,7 +190,7 @@ class CommandProcessor:
         )
         self.emitter.ack(message_id, ACCEPTED)
         log.info(
-            "run accepté", extra={"message_id": message_id, "run_id": run_id, "type": spec.type}
+            "run accepted", extra={"message_id": message_id, "run_id": run_id, "type": spec.type}
         )
 
     def _spec(self, data: Any) -> EdgeRunSpec:
@@ -211,20 +211,20 @@ class CommandProcessor:
         message_id = message["id"]
         run_id = body.get("run_id")
         if not is_uuid(run_id):
-            raise Rejected(REJECTED, "MALFORMED: run_id absent ou pas un UUID")
+            raise Rejected(REJECTED, "MALFORMED: run_id missing or not a UUID")
         run_id = run_id.lower()
         run = self.store.get_run(run_id)
         if run is None:
-            raise Rejected(REJECTED, "UNKNOWN_RUN: run_id inconnu de ce device")
+            raise Rejected(REJECTED, "UNKNOWN_RUN: run_id unknown to this device")
         if run.terminal:
-            # Un statut terminal ne se réécrit pas (§4.2) : rien à arrêter.
+            # A terminal status is not rewritten (§4.2): nothing to stop.
             self.emitter.ack(message_id, ACCEPTED, f"ALREADY_TERMINAL: {run.status}")
             return
         now = self.emitter.now_ms()
         self.store.set_status(run_id, KILLED, now)
         self.emitter.ack(message_id, ACCEPTED)
         self.emitter.run(run_id, KILLED, reason="CANCELLED")
-        log.info("run annulé", extra={"message_id": message_id, "run_id": run_id})
+        log.info("run cancelled", extra={"message_id": message_id, "run_id": run_id})
 
     # ── desired ───────────────────────────────────────────────────────────────
 
@@ -232,13 +232,13 @@ class CommandProcessor:
         message_id = message["id"]
         generation = message.get("generation")
         if not isinstance(generation, int) or isinstance(generation, bool) or generation < 0:
-            raise Rejected(REJECTED, "MALFORMED: generation (entier) est requis sur desired")
+            raise Rejected(REJECTED, "MALFORMED: generation (integer) is required on desired")
         applied = self.store.generation_applied
         if generation <= applied:
-            raise Rejected(DUPLICATE, f"STALE_GENERATION: {generation} ≤ {applied} déjà appliquée")
+            raise Rejected(DUPLICATE, f"STALE_GENERATION: {generation} ≤ {applied} already applied")
         services = body.get("services")
         if not isinstance(services, list):
-            raise Rejected(REJECTED, "MALFORMED: services doit être une liste")
+            raise Rejected(REJECTED, "MALFORMED: services must be a list")
 
         policy = self.policy()
         wanted: dict[str, EdgeRunSpec] = {}
@@ -246,14 +246,14 @@ class CommandProcessor:
         for item in services:
             run_id = item.get("run_id") if isinstance(item, dict) else None
             if not is_uuid(run_id):
-                raise Rejected(REJECTED, "MALFORMED: chaque service porte un run_id UUID")
+                raise Rejected(REJECTED, "MALFORMED: each service carries a run_id UUID")
             run_id = run_id.lower()
             if run_id in wanted or run_id in refused:
-                raise Rejected(REJECTED, f"MALFORMED: run_id {run_id} en double")
+                raise Rejected(REJECTED, f"MALFORMED: run_id {run_id} duplicated")
             try:
                 spec = EdgeRunSpec.from_dict(item)
                 if spec.mode != "service":
-                    raise SpecError("un élément de desired est un service (mode service)")
+                    raise SpecError("an element of desired is a service (service mode)")
                 policy.check(spec)
                 wanted[run_id] = spec
             except SpecError as e:
@@ -266,7 +266,7 @@ class CommandProcessor:
         for run_id, spec in wanted.items():
             known = current.get(run_id) or self.store.get_run(run_id)
             if known is not None and known.source != "desired":
-                refused[run_id] = "RUN_ID_CONFLICT: run_id déjà utilisé par un run ponctuel"
+                refused[run_id] = "RUN_ID_CONFLICT: run_id already used by a one-off run"
                 continue
             if known is None:
                 self.store.insert_run(
@@ -278,8 +278,8 @@ class CommandProcessor:
                     now_ms=now,
                 )
             elif known.terminal:
-                # Un statut terminal ne se réécrit pas (§4.2) : un service relancé prend un run_id neuf.
-                refused[run_id] = f"RUN_TERMINAL: run_id déjà {known.status}"
+                # A terminal status is not rewritten (§4.2): a restarted service takes a new run_id.
+                refused[run_id] = f"RUN_TERMINAL: run_id already {known.status}"
             elif known.digest != spec.digest:
                 self.store.update_spec(run_id, spec.raw, spec.digest, now)
         for run_id in current:
@@ -294,9 +294,9 @@ class CommandProcessor:
                 self.emitter.run(run_id, KILLED, reason="REMOVED_FROM_DESIRED")
         for run_id, reason in refused.items():
             if run_id in current:
-                continue  # déjà signalé ci-dessus
+                continue  # already reported above
             known = self.store.get_run(run_id)
-            if known is None:  # un run_id inconnu refusé : la plateforme apprend pourquoi
+            if known is None:  # an unknown run_id refused: the platform learns why
                 self.emitter.run(run_id, FAILED, reason=f"RUN_REJECTED: {reason}")
 
         self.store.generation_applied = generation
@@ -306,7 +306,7 @@ class CommandProcessor:
         else:
             self.emitter.ack(message_id, ACCEPTED)
         log.info(
-            "état désiré appliqué",
+            "desired state applied",
             extra={"generation": generation, "services": len(wanted), "refused": len(refused)},
         )
         self.emitter.presence()

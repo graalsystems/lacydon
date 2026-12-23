@@ -37,26 +37,26 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Un RGW Ceph EN MÉMOIRE, à état : utilisateurs (uid → clés, {@code max-buckets}), buckets (nom → propriétaire), et un
- * client S3 qui n'accepte une requête que signée par une clé connue — c'est ce qui donne un sens à la preuve
- * {@code HeadBucket}. Ce n'est PAS le dialecte du RGW : la mesure qui compte reste un vrai RGW (non fait).
+ * A stateful IN-MEMORY Ceph RGW: users (uid → keys, {@code max-buckets}), buckets (name → owner), and an S3
+ * client that accepts a request only if signed by a known key — this is what gives meaning to the
+ * {@code HeadBucket} proof. It is NOT the RGW's dialect: the measurement that counts is still a real RGW (not done).
  */
 public class FakeRgw implements CephManagedBucketInfrastructureAdapter.RgwConnections {
 
     public enum Mode {
-        /** Se comporte comme un RGW. */
+        /** Behaves like an RGW. */
         NORMAL,
-        /** L'administration rend 2xx et ne fait RIEN (la leçon SeaweedFS). */
+        /** Administration returns 2xx and does NOTHING (the SeaweedFS lesson). */
         ADMIN_NOOP,
-        /** Pas d'API {@code /admin} : 404, que le client rend en {@code null}. */
+        /** No {@code /admin} API: 404, which the client returns as {@code null}. */
         ADMIN_ABSENT,
-        /** Les clés d'administration n'ont pas les caps : 403 AccessDenied. */
+        /** The administration keys do not have the caps: 403 AccessDenied. */
         ADMIN_FORBIDDEN,
-        /** L'administration est injoignable (IOException → RgwAdminException 500). */
+        /** The administration is unreachable (IOException → RgwAdminException 500). */
         ADMIN_DOWN,
-        /** L'administration répond, le S3 ne répond plus (après la création de l'utilisateur). */
+        /** Administration answers, S3 no longer does (after the user is created). */
         S3_DOWN,
-        /** Tout passe, sauf la preuve : le HeadBucket signé est refusé (403). */
+        /** Everything passes, except the proof: the signed HeadBucket is refused (403). */
         HEAD_DENIED
     }
 
@@ -65,7 +65,7 @@ public class FakeRgw implements CephManagedBucketInfrastructureAdapter.RgwConnec
 
     public final Map<String, Key> users = new ConcurrentHashMap<>();
     public final Map<String, String> maxBuckets = new ConcurrentHashMap<>();
-    /** nom du bucket → uid du propriétaire. */
+    /** bucket name → owner uid. */
     public final Map<String, String> buckets = new ConcurrentHashMap<>();
     public final List<String> calls = new CopyOnWriteArrayList<>();
     public final List<String> threads = new CopyOnWriteArrayList<>();

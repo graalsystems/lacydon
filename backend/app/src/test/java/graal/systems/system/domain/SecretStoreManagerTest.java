@@ -35,15 +35,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Le coffre externe d'un locataire (ADR 0095), sans base ni réseau : un fournisseur en mémoire, les deux tables en
- * mémoire, le VRAI chiffrement en base. Désigner (vérifié avant d'être enregistré), écrire et lire par la forme,
- * migrer aller et retour, retirer, et les refus nommés.
+ * A tenant's external vault (ADR 0095), without database or network: an in-memory provider, both tables in
+ * memory, the REAL encryption in the database. Designate (checked before being recorded), write and read by
+ * shape, migrate there and back, remove, and the explicit refusals.
  */
 class SecretStoreManagerTest {
 
     static final String SALT = "0123456789abcdef0123456789abcdef";
 
-    /** Un coffre externe en mémoire, qu'on peut couper. */
+    /** An in-memory external vault, which can be switched off. */
     static final class MemoryStore implements ExternalSecretStoreAdapter {
         final Map<String, String> values = new ConcurrentHashMap<>();
         final AtomicInteger calls = new AtomicInteger();
@@ -80,7 +80,7 @@ class SecretStoreManagerTest {
                 if (this.down) {
                     throw StandardErrorCodes.SECRET_STORE_UNAVAILABLE.badGateway("memoire", "down");
                 }
-                if (!"bon-jeton".equals(c.credential("token"))) {
+                if (!"good-token".equals(c.credential("token"))) {
                     throw StandardErrorCodes.SECRET_STORE_DENIED.badGateway("memoire", "HTTP 403");
                 }
                 return work.get();
@@ -114,7 +114,7 @@ class SecretStoreManagerTest {
 
         @Override
         public Mono<Void> check(SecretStoreConnection c) {
-            return write(c, "check", "sonde").flatMap(ref -> read(c, ref)).then();
+            return write(c, "check", "probe").flatMap(ref -> read(c, ref)).then();
         }
     }
 
@@ -216,7 +216,7 @@ class SecretStoreManagerTest {
 
     @BeforeEach
     void rights() {
-        tenant.setId("locataire-a");
+        tenant.setId("tenant-a");
         Mockito.when(rbac.doIfPermission(Mockito.eq(tenant), Mockito.any(Scope.class), Mockito.<Mono<Object>>any()))
                 .thenAnswer(a -> this.allowed ? a.getArgument(2) : Mono.error(StandardErrorCodes.UNAUTHORIZED.wrapAsException()));
     }
@@ -231,7 +231,7 @@ class SecretStoreManagerTest {
 
     Map<String, Object> designate(SecretStoreManager m) {
         return m.update(tenant, Mono.just(body("provider", "memoire", "parameters", Map.of("bucket", "b1"),
-                "credentials", Map.of("token", "bon-jeton")))).block();
+                "credentials", Map.of("token", "good-token")))).block();
     }
 
     void seedDatabaseSecret(String id, String clear) {
@@ -247,7 +247,7 @@ class SecretStoreManagerTest {
     }
 
     @Test
-    @DisplayName("sans coffre externe : provider database, et les valeurs se scellent en base")
+    @DisplayName("without an external vault: provider database, and the values are sealed in the database")
     void defaultIsTheDatabase() {
         Map<String, Object> view = manager("memoire", false).find(tenant).block();
         assertThat(view).containsEntry("provider", "database").containsEntry("writes", "database")
@@ -258,7 +258,7 @@ class SecretStoreManagerTest {
     }
 
     @Test
-    @DisplayName("désigner : vérifié AVANT d'être enregistré ; identifiants scellés en base, jamais rendus (noms seulement)")
+    @DisplayName("designate: verified BEFORE being saved; credentials sealed in the database, never returned (names only)")
     void designateChecksThenStoresSealedCredentials() {
         SecretStoreManager m = manager("memoire", false);
         memory.down = true;
@@ -269,23 +269,23 @@ class SecretStoreManagerTest {
         Map<String, Object> view = designate(m);
         assertThat(view).containsEntry("provider", "memoire").containsEntry("writes", "external")
                 .containsEntry("credentials_set", List.of("token")).containsEntry("parameters", Map.of("bucket", "b1"));
-        assertThat(view.toString()).doesNotContain("bon-jeton");
-        SecretStoreSettings row = settings.rows.get("locataire-a");
-        assertThat(row.sealedCredentials()).startsWith("enc:v2:").doesNotContain("bon-jeton");
-        assertThat(store.open(tenant, SecretStoreSettings.credentialsKey("locataire-a"), row.sealedCredentials())).contains("bon-jeton");
+        assertThat(view.toString()).doesNotContain("good-token");
+        SecretStoreSettings row = settings.rows.get("tenant-a");
+        assertThat(row.sealedCredentials()).startsWith("enc:v2:").doesNotContain("good-token");
+        assertThat(store.open(tenant, SecretStoreSettings.credentialsKey("tenant-a"), row.sealedCredentials())).contains("good-token");
     }
 
     @Test
-    @DisplayName("écrire va au coffre externe (référence ext:v1:) ; lire suit la FORME ; un coffre absent ou coupé est nommé")
+    @DisplayName("write goes to the external vault (ext:v1: reference); read follows the FORM; an absent or disabled vault is named")
     void writeAndReadByForm() {
         designate(manager("memoire", false));
         String stored = values.seal(tenant, "s1", "clair").block();
-        assertThat(stored).isEqualTo("ext:v1:memoire:b1/locataire-a/s1");
-        assertThat(memory.values).containsEntry("b1/locataire-a/s1", "clair");
+        assertThat(stored).isEqualTo("ext:v1:memoire:b1/tenant-a/s1");
+        assertThat(memory.values).containsEntry("b1/tenant-a/s1", "clair");
         assertThat(values.open(tenant, "s1", stored).block()).isEqualTo("clair");
-        // une valeur scellée en base AVANT reste lisible
-        String old = values.sealInDatabase(tenant, "s0", "ancien");
-        assertThat(values.open(tenant, "s0", old).block()).isEqualTo("ancien");
+        // a value sealed in the database BEFORE remains readable
+        String old = values.sealInDatabase(tenant, "s0", "old");
+        assertThat(values.open(tenant, "s0", old).block()).isEqualTo("old");
 
         memory.down = true;
         assertThatThrownBy(() -> values.open(tenant, "s1", stored).block())
@@ -299,72 +299,72 @@ class SecretStoreManagerTest {
     }
 
     @Test
-    @DisplayName("un délai dépassé est un coffre injoignable (502), pas un 500")
+    @DisplayName("an exceeded timeout is an unreachable vault (502), not a 500")
     void timeoutIsNamed() {
         ExternalSecretStoreAdapter slow = Mockito.mock(ExternalSecretStoreAdapter.class);
         Mockito.when(slow.provider()).thenReturn("lent");
         Mockito.when(slow.read(Mockito.any(), Mockito.any())).thenReturn(Mono.never());
         TenantSecretValues v = new TenantSecretValues(store, settings, List.of(slow), Duration.ofMillis(200));
-        settings.rows.put("locataire-a", new SecretStoreSettings("locataire-a", "lent", "external", Map.of(), null, null, null));
+        settings.rows.put("tenant-a", new SecretStoreSettings("tenant-a", "lent", "external", Map.of(), null, null, null));
         assertThatThrownBy(() -> v.open(tenant, "s", "ext:v1:lent:x").block())
                 .satisfies(e -> assertThat(code(e)).isEqualTo("SECRET_STORE_UNAVAILABLE"))
                 .hasMessageContaining("no answer");
     }
 
     @Test
-    @DisplayName("migrer vers le coffre externe puis revenir : chaque valeur déplacée, l'écriture concurrente gagne, puis retrait")
+    @DisplayName("migrate to the external vault then come back: each value moved, the concurrent write wins, then removal")
     void migrateBothWaysThenRemove() {
         SecretStoreManager m = manager("memoire", false);
         seedDatabaseSecret("s1", "un");
-        seedDatabaseSecret("s2", "deux");
-        seedDatabaseSecret("s3", "trois");
+        seedDatabaseSecret("s2", "two");
+        seedDatabaseSecret("s3", "three");
         designate(m);
         secrets.concurrentlyChanged.add("s3");
 
         Map<String, Object> out = m.migrate(tenant, Mono.just(body("to", "external"))).block();
         assertThat(out).containsEntry("to", "external").containsEntry("moved", 2L).containsEntry("skipped", 1L).containsEntry("failed", 0L);
-        assertThat(secrets.rows.get("s1").getData()).isEqualTo("ext:v1:memoire:b1/locataire-a/s1");
-        assertThat(memory.values).containsEntry("b1/locataire-a/s1", "un").doesNotContainKey("b1/locataire-a/s3");
+        assertThat(secrets.rows.get("s1").getData()).isEqualTo("ext:v1:memoire:b1/tenant-a/s1");
+        assertThat(memory.values).containsEntry("b1/tenant-a/s1", "un").doesNotContainKey("b1/tenant-a/s3");
         assertThat(out.get("values")).isEqualTo(Map.of("database", 1L, "external", 2L));
         secrets.concurrentlyChanged.clear();
 
-        // changer de coffre, ou retirer, pendant que des valeurs y vivent : 409
+        // changing vault, or removing it, while values live in it: 409
         assertThatThrownBy(() -> m.update(tenant, Mono.just(body("provider", "memoire", "parameters", Map.of("bucket", "b2")))).block())
                 .satisfies(e -> assertThat(code(e)).isEqualTo("SECRET_STORE_IN_USE"));
         assertThatThrownBy(() -> m.delete(tenant).block()).satisfies(e -> assertThat(code(e)).isEqualTo("SECRET_STORE_IN_USE"));
-        // une rotation du seul jeton (même coffre) passe, les autres identifiants gardés
+        // a rotation of the token alone (same vault) passes, the other credentials kept
         m.update(tenant, Mono.just(body("provider", "memoire", "writes", "database", "parameters", Map.of("bucket", "b1")))).block();
-        assertThat(values.seal(tenant, "s9", "neuf").block()).startsWith("enc:v2:");
+        assertThat(values.seal(tenant, "s9", "new").block()).startsWith("enc:v2:");
 
         Map<String, Object> back = m.migrate(tenant, Mono.just(body("to", "database"))).block();
         assertThat(back).containsEntry("moved", 2L).containsEntry("failed", 0L);
         assertThat(secrets.rows.values()).allSatisfy(s -> assertThat(s.getData()).startsWith("enc:v2:"));
         assertThat(values.open(tenant, "s1", secrets.rows.get("s1").getData()).block()).isEqualTo("un");
-        assertThat(memory.values).doesNotContainKeys("b1/locataire-a/s1", "b1/locataire-a/s2");
+        assertThat(memory.values).doesNotContainKeys("b1/tenant-a/s1", "b1/tenant-a/s2");
 
         assertThat(m.delete(tenant).block()).isTrue();
         assertThat(m.delete(tenant).block()).isNull();
     }
 
     @Test
-    @DisplayName("une valeur qui ne se déplace pas est comptée en échec avec son code, les autres passent")
+    @DisplayName("a value that cannot be moved is counted as failed with its code, the others pass")
     void migrationFailureIsCounted() {
         SecretStoreManager m = manager("memoire", false);
         designate(m);
-        values.seal(tenant, "perdu", "x").block();
+        values.seal(tenant, "lost", "x").block();
         Secret lost = new Secret();
-        lost.setId("perdu");
-        lost.setData("ext:v1:memoire:b1/locataire-a/perdu");
+        lost.setId("lost");
+        lost.setData("ext:v1:memoire:b1/tenant-a/lost");
         secrets.createSecret(tenant, lost).block();
         memory.values.clear();
         seedDatabaseSecret("ok", "y");
         Map<String, Object> back = m.migrate(tenant, Mono.just(body("to", "database"))).block();
         assertThat(back).containsEntry("failed", 1L);
-        assertThat(back.get("failures")).isEqualTo(List.of(Map.of("secret_id", "perdu", "code", "SECRET_STORE_VALUE_MISSING")));
+        assertThat(back.get("failures")).isEqualTo(List.of(Map.of("secret_id", "lost", "code", "SECRET_STORE_VALUE_MISSING")));
     }
 
     @Test
-    @DisplayName("refus : fournisseur inconnu (400), non admis (501), identité ambiante fermée (501), identifiant sous parameters (400)")
+    @DisplayName("refusals: unknown provider (400), not allowed (501), ambient identity closed (501), credential under parameters (400)")
     void refusals() {
         assertThatThrownBy(() -> manager("memoire", false).update(tenant, Mono.just(body("provider", "gcp"))).block())
                 .satisfies(e -> assertThat(code(e)).isEqualTo("SECRET_STORE_INVALID"));
@@ -374,7 +374,7 @@ class SecretStoreManagerTest {
                 "parameters", Map.of("bucket", "b1", "auth", "ambiante")))).block())
                 .isInstanceOf(FeatureDisabledException.class).hasMessageContaining("ambient-identity");
         assertThatThrownBy(() -> manager("memoire", false).update(tenant, Mono.just(body("provider", "memoire",
-                "parameters", Map.of("bucket", "b1", "token", "fuite")))).block())
+                "parameters", Map.of("bucket", "b1", "token", "leak")))).block())
                 .satisfies(e -> assertThat(code(e)).isEqualTo("SECRET_STORE_INVALID")).hasMessageContaining("credential");
         assertThatThrownBy(() -> manager("memoire", false).migrate(tenant, Mono.just(body("to", "external"))).block())
                 .satisfies(e -> assertThat(code(e)).isEqualTo("SECRET_STORE_NOT_CONFIGURED"));
@@ -382,7 +382,7 @@ class SecretStoreManagerTest {
     }
 
     @Test
-    @DisplayName("sans le droit : rien n'est lu ni écrit, le coffre externe n'est jamais appelé")
+    @DisplayName("without the permission: nothing is read or written, the external vault is never called")
     void noRightNoCall() {
         allowed = false;
         SecretStoreManager m = manager("memoire", false);
@@ -393,7 +393,7 @@ class SecretStoreManagerTest {
     }
 
     @Test
-    @DisplayName("vérifier rend 200 ok:false avec le code nommé, jamais une erreur")
+    @DisplayName("verify returns 200 ok:false with the explicit code, never an error")
     void checkReportsTheCode() {
         SecretStoreManager m = manager("memoire", false);
         assertThat(m.check(tenant).block()).containsEntry("ok", true).containsEntry("provider", "database");

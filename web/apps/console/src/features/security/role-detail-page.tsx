@@ -28,12 +28,12 @@ import type { RoleTab } from './role-tabs';
 import { isRoleTab } from './role-tabs';
 
 /**
- * Rôle — détail. Brief : `docs/porting/vague-2/securite-roles.md`. **Acte 7b** : on y montre le
- * rôle porté par `agent-mcp`, puis on le révoque en direct (onglet Titulaires).
+ * Role — detail. Brief: `docs/porting/wave-2/security-roles.md`. **Act 7b**: it shows the
+ * role held by `agent-mcp`, then revokes it live (Holders tab).
  *
- * Le legacy n'avait qu'un onglet ; « qui porte ce rôle » vivait dans l'écran Affectations. Ici
- * les titulaires sont un onglet du rôle : `GET /assignments` ne filtre pas par rôle au contrat
- * (`resource_type`/`resource_id` seulement), le filtre est donc en mémoire.
+ * The legacy had only one tab; "who holds this role" lived in the Assignments screen. Here
+ * the holders are a tab of the role: `GET /assignments` does not filter by role in the contract
+ * (`resource_type`/`resource_id` only), so the filter is in memory.
  */
 export function RoleDetailPage({
   tenantId,
@@ -112,7 +112,7 @@ export function RoleDetailPage({
         activeTab={tab}
         onTabChange={(next) => onTabChange(isRoleTab(next) ? next : 'summary')}
         actions={
-          // Un rôle système ne se supprime pas : l'action n'existe pas pour lui.
+          // A system role cannot be deleted: the action does not exist for it.
           type === 'custom' ? (
             <Can permission="/role/delete" resource={{ type: 'tenant', id: tenantId }} mode="disable">
               <Button

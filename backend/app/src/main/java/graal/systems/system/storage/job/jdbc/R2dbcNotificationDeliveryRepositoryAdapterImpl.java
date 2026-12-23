@@ -17,7 +17,7 @@ import java.util.Collection;
 
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
-/** Voir {@link NotificationDeliveryRepositoryAdapter} ; tables du changelog {@code job-updates-1.20}. */
+/** See {@link NotificationDeliveryRepositoryAdapter}; tables of changelog {@code job-updates-1.20}. */
 @Service
 public class R2dbcNotificationDeliveryRepositoryAdapterImpl implements NotificationDeliveryRepositoryAdapter {
 
@@ -74,8 +74,8 @@ public class R2dbcNotificationDeliveryRepositoryAdapterImpl implements Notificat
                 .bind("duration_ms", fromOrEmpty(d.getDurationMs(), Long.class))
                 .bind("created", utc(d.getCreated()))
                 .then();
-        // La rétention se tient à l'écriture, sans balayage à part : tout envoi trop ancien (toutes sources,
-        // celles des jobs supprimés comprises), et ce qui dépasse le plafond de la source écrite.
+        // Retention is held on write, without a separate sweep: every delivery too old (all sources,
+        // those of deleted jobs included), and whatever exceeds the cap of the source written.
         Mono<Void> prune = this.databaseClient.sql("delete from s_system.notification_delivery where created < :before"
                         + " or (tenant_id = :tenant_id and source_kind = :source_kind and source_id = :source_id and id not in ("
                         + "select id from s_system.notification_delivery where tenant_id = :tenant_id and source_kind = :source_kind"
@@ -125,7 +125,7 @@ public class R2dbcNotificationDeliveryRepositoryAdapterImpl implements Notificat
 
     @Override
     public Mono<Void> forgetSecretsExcept(String tenantId, String sourceKind, String sourceId, Collection<String> kept) {
-        // `<> all(:kept)` sur un tableau vide est vrai : tout part, c'est voulu (plus aucun webhook).
+        // `<> all(:kept)` on an empty array is true: everything goes, on purpose (no webhook left).
         return this.databaseClient.sql("delete from s_system.notification_secret where tenant_id = :tenant_id"
                         + " and source_kind = :source_kind and source_id = :source_id and id <> all(:kept)")
                 .bind("tenant_id", tenantId)

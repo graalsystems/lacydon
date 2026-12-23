@@ -2,23 +2,23 @@
 import type { RunStatus } from '@/components/patterns';
 
 /**
- * Métriques et paramètres d'un run d'expérience — fonctions pures, testées par `metrics.test.ts`.
+ * Metrics and parameters of an experiment run — pure functions, tested by `metrics.test.ts`.
  *
- * Deux écarts entre le contrat et le backend sont absorbés ICI, et nulle part ailleurs :
- *   - `RunMetric.timestamp` : le contrat déclare une date ISO 8601, le backend émet un `Long`
- *     (millisecondes, `RunMetric.java`) — les deux sont lus ;
- *   - `RunParam.value` : le contrat déclare un nombre, le backend une chaîne (`RunParam.java`), et
- *     un hyperparamètre MLflow est une chaîne (`optimizer=adam`) — les deux sont lus.
- * Les deux écarts sont déclarés dans `mocks/handlers.contract.test.ts` (CONTRACT_DEFECTS).
+ * Two gaps between the contract and the backend are absorbed HERE, and nowhere else:
+ *   - `RunMetric.timestamp`: the contract declares an ISO 8601 date, the backend emits a `Long`
+ *     (milliseconds, `RunMetric.java`) — both are read;
+ *   - `RunParam.value`: the contract declares a number, the backend a string (`RunParam.java`), and
+ *     an MLflow hyperparameter is a string (`optimizer=adam`) — both are read.
+ * Both gaps are declared in `mocks/handlers.contract.test.ts` (CONTRACT_DEFECTS).
  */
 
-/** Un point de métrique normalisé : `at` en millisecondes depuis l'époque, ou absent. */
+/** A normalized metric point: `at` in milliseconds since the epoch, or absent. */
 export type MetricPoint = { key: string; value: number; step: number; at: number | undefined };
 
-/** Forme reçue (`RunMetric`) : chaque champ peut manquer, `timestamp` a deux formes. */
+/** Received shape (`RunMetric`): each field may be missing, `timestamp` has two forms. */
 export type RawMetric = { key?: string; value?: number; step?: number; timestamp?: string | number };
 
-/** Date ISO (contrat) ou millisecondes (backend) → millisecondes ; illisible → `undefined`. */
+/** ISO date (contract) or milliseconds (backend) → milliseconds; unreadable → `undefined`. */
 export function toEpochMs(value: unknown): number | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
   if (typeof value !== 'string' || value.trim() === '') return undefined;
@@ -27,7 +27,7 @@ export function toEpochMs(value: unknown): number | undefined {
   return Number.isNaN(parsed) ? undefined : parsed;
 }
 
-/** Points exploitables d'une réponse `RunMetric[]` : sans clé ou sans valeur finie, ignorés. */
+/** Usable points of a `RunMetric[]` response: without a key or a finite value, ignored. */
 export function toMetricPoints(raw: readonly RawMetric[] | undefined): MetricPoint[] {
   return (raw ?? []).flatMap((metric) =>
     typeof metric.key === 'string' &&
@@ -49,10 +49,10 @@ export function toMetricPoints(raw: readonly RawMetric[] | undefined): MetricPoi
 const byStep = (a: MetricPoint, b: MetricPoint) => a.step - b.step || (a.at ?? 0) - (b.at ?? 0);
 
 /**
- * Regroupement par clé (le composant legacy faisait de même pour ses courbes), chaque série triée
- * par `step` puis par horodatage : le contrat ne garantit AUCUN ordre d'arrivée des points.
- * Les clés sortent par ordre alphabétique, pour que deux runs présentent leurs graphiques au même
- * endroit.
+ * Grouping by key (the legacy component did the same for its curves), each series sorted
+ * by `step` then by timestamp: the contract guarantees NO arrival order of the points.
+ * The keys come out in alphabetical order, so that two runs present their charts in the same
+ * place.
  */
 export function groupByKey(points: readonly MetricPoint[]): Map<string, MetricPoint[]> {
   const groups = new Map<string, MetricPoint[]>();
@@ -64,12 +64,12 @@ export function groupByKey(points: readonly MetricPoint[]): Map<string, MetricPo
   );
 }
 
-/** Dernière valeur d'une série : le plus grand `step`, puis le plus récent. */
+/** Last value of a series: the largest `step`, then the most recent. */
 export function lastPoint(series: readonly MetricPoint[]): MetricPoint | undefined {
   return [...series].sort(byStep).at(-1);
 }
 
-/** Sens d'une métrique : `min` = plus petit est meilleur (erreurs), `max` = plus grand est meilleur. */
+/** Direction of a metric: `min` = smaller is better (errors), `max` = larger is better. */
 export type MetricDirection = 'min' | 'max';
 
 const LOWER_IS_BETTER = /(^|[_\-. ])(rmse|mse|mae|mape|smape|loss|error|err|log_?loss)($|[_\-. @])/iu;
@@ -77,8 +77,8 @@ const HIGHER_IS_BETTER =
   /(^|[_\-. ])(r2|r²|accuracy|acc|auc|roc_auc|f1|precision|recall|score|ndcg|map)($|[_\-. @])/iu;
 
 /**
- * Sens d'une métrique déduit de son nom (conventions de scikit-learn et de MLflow). Un nom inconnu
- * n'a pas de sens : la comparaison ne désigne alors aucun « meilleur » run plutôt que d'inventer.
+ * Direction of a metric deduced from its name (scikit-learn and MLflow conventions). An unknown name
+ * has no direction: the comparison then designates no "best" run rather than making one up.
  */
 export function metricDirection(key: string): MetricDirection | undefined {
   if (LOWER_IS_BETTER.test(key)) return 'min';
@@ -87,8 +87,8 @@ export function metricDirection(key: string): MetricDirection | undefined {
 }
 
 /**
- * Index de la meilleure valeur, ou `undefined` : sens inconnu, moins de deux valeurs, ou égalité
- * au sommet (deux runs également bons ne se départagent pas en silence).
+ * Index of the best value, or `undefined`: unknown direction, fewer than two values, or a tie
+ * at the top (two equally good runs are not silently separated).
  */
 export function bestIndex(
   values: readonly (number | undefined)[],
@@ -106,8 +106,8 @@ export function bestIndex(
 }
 
 /**
- * Graduations « rondes » (1, 2, 2,5, 5 × 10ⁿ) couvrant `[min, max]` — au plus `count + 2` valeurs.
- * Un intervalle nul s'élargit autour de sa valeur pour garder un axe lisible.
+ * "Round" ticks (1, 2, 2.5, 5 × 10ⁿ) covering `[min, max]` — at most `count + 2` values.
+ * A zero interval is widened around its value to keep a readable axis.
  */
 export function niceTicks(min: number, max: number, count = 4): number[] {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
@@ -124,13 +124,13 @@ export function niceTicks(min: number, max: number, count = 4): number[] {
   const start = Math.floor(low / step) * step;
   const end = Math.ceil(high / step) * step;
   const ticks: number[] = [];
-  // Arrondi à la précision du pas : 0.1 + 0.2 ne doit pas afficher 0.30000000000000004.
+  // Rounded to the precision of the step: 0.1 + 0.2 must not display 0.30000000000000004.
   const decimals = Math.max(0, -Math.floor(Math.log10(step)) + 1);
   for (let value = start; value <= end + step / 2; value += step) ticks.push(Number(value.toFixed(decimals)));
   return ticks;
 }
 
-/** Valeur d'un paramètre, quelle que soit sa forme reçue (chaîne au backend, nombre au contrat). */
+/** Value of a parameter, whatever its received shape (string in the backend, number in the contract). */
 export function paramValue(value: unknown): string {
   if (typeof value === 'string') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
@@ -139,9 +139,9 @@ export function paramValue(value: unknown): string {
 }
 
 /**
- * Statut MLflow d'un run d'expérience (`RUNNING`, `SCHEDULED`, `FINISHED`, `FAILED`, `KILLED` —
- * `ExperimentManager#createRunForExperiment` pose `RUNNING`) → statut du `StatusBadge`, seul
- * composant autorisé pour un statut de run. Une valeur inconnue devient `pending`.
+ * MLflow status of an experiment run (`RUNNING`, `SCHEDULED`, `FINISHED`, `FAILED`, `KILLED` —
+ * `ExperimentManager#createRunForExperiment` sets `RUNNING`) → status of the `StatusBadge`, the only
+ * component allowed for a run status. An unknown value becomes `pending`.
  */
 export function experimentRunStatus(status: string | undefined): RunStatus {
   switch ((status ?? '').toUpperCase()) {
@@ -160,7 +160,7 @@ export function experimentRunStatus(status: string | undefined): RunStatus {
   }
 }
 
-/** Durée d'un run en secondes ; un run sans fin se mesure jusqu'à `now`. */
+/** Duration of a run in seconds; a run without an end is measured up to `now`. */
 export function runDurationSeconds(
   start: string | undefined,
   end: string | undefined,
@@ -172,7 +172,7 @@ export function runDurationSeconds(
   return to >= from ? (to - from) / 1000 : undefined;
 }
 
-/** Valeur de métrique lisible : 4 chiffres significatifs au plus, séparateurs de la langue. */
+/** Readable metric value: 4 significant digits at most, separators of the language. */
 export function formatMetric(value: number | undefined, locale: string): string {
   if (value === undefined || !Number.isFinite(value)) return '—';
   return new Intl.NumberFormat(locale, { maximumSignificantDigits: 4 }).format(value);

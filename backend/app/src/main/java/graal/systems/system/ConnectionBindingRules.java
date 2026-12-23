@@ -17,43 +17,47 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Les règles des connexions LIÉES à un job (ADR 0109, 2026-11-05) — forme des liaisons, types pris en charge, noms des
- * variables du run. Partagées par l'écriture du job ({@code JobManager}, 400 {@code JOB_INVALID}) et le lancement
- * ({@code scheduler.k8s.ConnectionBindings}) : un nom ne se calcule qu'ici.
+ * The rules of the connections BOUND to a job (ADR 0109, 2026-11-05) — shape of the bindings, supported
+ * types, names of
+ * the run's variables. Shared by the writing of the job ({@code JobManager}, 400 {@code JOB_INVALID}) and the
+ * launch
+ * ({@code scheduler.k8s.ConnectionBindings}): a name is computed only here.
  *
- * <h2>Les noms</h2>
- * <p>{@code <prefix><sep><SUFFIXE>}, où le séparateur vaut {@code __} si le préfixe contient déjà {@code __} (convention
- * des chemins de configuration de dlt : {@code DESTINATION__POSTGRES} donne {@code DESTINATION__POSTGRES__CREDENTIALS},
- * le DSN que dlt lit), {@code _} sinon ({@code SOURCE_PG} donne {@code SOURCE_PG_PASSWORD}). Les suffixes par famille :
+ * <h2>The names</h2>
+ * <p>{@code <prefix><sep><SUFFIX>}, where the separator is {@code __} if the prefix already contains {@code
+ * __} (convention
+ * of dlt's configuration paths: {@code DESTINATION__POSTGRES} gives {@code DESTINATION__POSTGRES__CREDENTIALS},
+ * the DSN that dlt reads), {@code _} otherwise ({@code SOURCE_PG} gives {@code SOURCE_PG_PASSWORD}). Suffixes
+ * by family:
  * {@link #DATABASE_SUFFIXES}, {@link #HTTP_SUFFIXES}, {@link #S3_SUFFIXES}.</p>
  *
- * <h2>Pourquoi les préfixes réservés et l'imbrication interdite</h2>
- * <p>Les variables d'une liaison sont posées APRÈS celles de l'utilisateur et de la plateforme : sans ces deux règles,
- * un préfixe {@code AWS} remplacerait les clés S3 du low-code, un préfixe {@code GRAAL} les variables du run, et deux
- * liaisons {@code A} et {@code A_BASE} produiraient toutes deux {@code A_BASE_URL}.</p>
+ * <h2>Why the reserved prefixes and the forbidden nesting</h2>
+ * <p>A binding's variables are set AFTER those of the user and the platform: without these two rules,
+ * an {@code AWS} prefix would replace the low-code S3 keys, a {@code GRAAL} prefix the run's variables, and two
+ * bindings {@code A} and {@code A_BASE} would both produce {@code A_BASE_URL}.</p>
  */
 public final class ConnectionBindingRules {
 
-    /** Au plus 16 liaisons par job (comme les connexions citées, {@link RunConnections#MAX}). */
+    /** At most 16 bindings per job (like the cited connections, {@link RunConnections#MAX}). */
     public static final int MAX = 16;
     public static final String PREFIX_PATTERN = "^[A-Z][A-Z0-9_]{0,47}$";
     private static final Pattern PREFIX = Pattern.compile(PREFIX_PATTERN);
 
-    /** Les préfixes des variables de la plateforme et des outils du pod : un préfixe de liaison ne les prend pas. */
+    /** The prefixes of the platform's and the pod tools' variables: a binding prefix does not take them. */
     public static final List<String> RESERVED = List.of("GRAAL", "LOWCODE", "OTEL", "AWS", "KRB5", "HADOOP", "SPARK",
             "JDK", "JAVA", "PYTHON", "LIQUIBASE", "POD", "NODE", "VIDEO");
 
-    /** Ce que porte une variable : une valeur en clair dans le Job, une valeur du Secret du run, un fichier monté. */
+    /** What a variable carries: a clear value in the Job, a value of the run's Secret, a mounted file. */
     public enum Kind { PLAIN, SECRET, FILE }
 
     public static final List<String> DATABASE_SUFFIXES = List.of("TYPE", "ROLE", "HOST", "PORT", "DATABASE", "SCHEMA", "USER",
             "SSLMODE", "SSLROOTCERT", "PASSWORD", "URL", "CREDENTIALS", "JDBC_URL");
     /**
-     * {@code URL} porte la même valeur que {@code BASE_URL} (2026-11-06 : client360 lit {@code BOOND_API_URL},
-     * {@code WEBFLOW_API_URL}… ; un préfixe {@code BOOND_API} les fournit). Les modes OAuth (ADR 0112) ajoutent
-     * {@code TOKEN_URL}, {@code CLIENT_ID}, {@code SCOPE} (en clair), les chemins
-     * {@code TOKEN_FILE} et {@code AUTH_HEADER_FILE}, et {@code TOKEN_EXPIRES_AT}, exporté depuis son fichier comme
-     * {@code TOKEN} et {@code AUTH_HEADER}.
+     * {@code URL} carries the same value as {@code BASE_URL} (2026-11-06: client360 reads {@code BOOND_API_URL},
+     * {@code WEBFLOW_API_URL}…; a {@code BOOND_API} prefix provides them). The OAuth modes (ADR 0112) add
+     * {@code TOKEN_URL}, {@code CLIENT_ID}, {@code SCOPE} (in clear), the paths
+     * {@code TOKEN_FILE} and {@code AUTH_HEADER_FILE}, and {@code TOKEN_EXPIRES_AT}, exported from its file like
+     * {@code TOKEN} and {@code AUTH_HEADER}.
      */
     public static final List<String> HTTP_SUFFIXES = List.of("TYPE", "ROLE", "BASE_URL", "URL", "USER", "PASSWORD", "TOKEN",
             "AUTH_HEADER_NAME", "AUTH_HEADER", "TOKEN_URL", "CLIENT_ID", "SCOPE", "TOKEN_FILE", "AUTH_HEADER_FILE", "TOKEN_EXPIRES_AT");
@@ -61,8 +65,8 @@ public final class ConnectionBindingRules {
             "ACCESS_KEY_ID", "SECRET_ACCESS_KEY");
 
     /**
-     * Un magasin {@code ecphoria} (ADR 0109 étendue, ADR 0126) : l'adresse REST, la clé de LA liaison (jamais celle d'administration),
-     * le locataire fixe du magasin et, seulement si l'adresse est en https, le certificat racine à épingler.
+     * An {@code ecphoria} store (extended ADR 0109, ADR 0126): the REST address, the key of THE binding (never the
+     * administration one), the store's fixed tenant and, only if the address is https, the root certificate to pin.
      */
     public static final List<String> ECPHORIA_SUFFIXES = List.of("TYPE", "ROLE", "BASE_URL", "API_KEY", "TENANT", "SSLROOTCERT");
 
@@ -70,8 +74,8 @@ public final class ConnectionBindingRules {
     }
 
     /**
-     * Les types qu'une liaison sait remettre à un run : les bases, {@code http}, {@code s3} et {@code ecphoria}. Les autres
-     * magasins gérés (neo4j, milvus, qdrant, opensearch) ne se lient qu'implicitement, par un DAG low-code.
+     * The types a binding can hand to a run: databases, {@code http}, {@code s3} and {@code ecphoria}. The other
+     * managed stores (neo4j, milvus, qdrant, opensearch) are only bound implicitly, through a low-code DAG.
      */
     public static boolean supports(String type) {
         return type != null && (DataConnection.DATABASES.contains(type) || DataConnection.HTTP.equals(type) || DataConnection.S3.equals(type)
@@ -86,7 +90,7 @@ public final class ConnectionBindingRules {
         return prefix + separator(prefix) + suffix;
     }
 
-    /** Tous les noms qu'une liaison de ce type PEUT produire (selon les champs de la connexion, certains restent absents). */
+    /** All the names that a binding of this type CAN produce (depending on the connection's fields, some stay absent). */
     public static List<String> names(String type, String prefix) {
         List<String> suffixes = DataConnection.HTTP.equals(type) ? HTTP_SUFFIXES
                 : DataConnection.S3.equals(type) ? S3_SUFFIXES
@@ -97,7 +101,7 @@ public final class ConnectionBindingRules {
         return names;
     }
 
-    /** Les connexions que le job cite ({@code connections}) et celles qu'il LIE, sans doublon, dans cet ordre. */
+    /** The connections the job cites ({@code connections}) and those it BINDS, without duplicates, in this order. */
     public static List<String> connectionIds(Options options) {
         if (options == null) {
             return List.of();
@@ -114,9 +118,10 @@ public final class ConnectionBindingRules {
     }
 
     /**
-     * La forme des liaisons, sans rien lire : au plus {@value #MAX}, une connexion, un rôle {@code source} ou
-     * {@code destination}, un préfixe {@value #PREFIX_PATTERN} hors {@link #RESERVED}, unique, et qu'aucun autre ne
-     * prolonge ({@code A} et {@code A_B} : refusé). 400 {@code JOB_INVALID} qui nomme la liaison.
+     * The shape of the bindings, without reading anything: at most {@value #MAX}, a connection, a {@code source} or
+     * {@code destination} role, a {@value #PREFIX_PATTERN} prefix outside {@link #RESERVED}, unique, and that no
+     * other
+     * one extends ({@code A} and {@code A_B}: refused). 400 {@code JOB_INVALID} that names the binding.
      */
     public static void validate(List<ConnectionBinding> bindings) {
         if (bindings == null || bindings.isEmpty()) {
@@ -160,8 +165,8 @@ public final class ConnectionBindingRules {
     }
 
     /**
-     * Ce que la connexion liée doit être, une fois lue : un type pris en charge et ses champs, et aucun de ses noms déjà
-     * posé par l'utilisateur dans {@code env} (la liaison l'écraserait sans le dire).
+     * What the bound connection must be, once read: a supported type and its fields, and none of its names already
+     * set by the user in {@code env} (the binding would overwrite it without saying so).
      */
     public static void check(int index, ConnectionBinding binding, DataConnection c, Map<String, String> userEnv) {
         String at = "connection_bindings[" + index + "]";

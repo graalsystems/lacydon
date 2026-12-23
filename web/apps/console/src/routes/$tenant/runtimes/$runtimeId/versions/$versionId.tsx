@@ -5,7 +5,7 @@ import { RuntimeVersionPage } from '@/features/admin/runtimes/runtime-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Version d'un runtime et ses dépendances (porting README #43). */
+/** Version of a runtime and its dependencies (porting README #43). */
 export const Route = createFileRoute('/$tenant/runtimes/$runtimeId/versions/$versionId')({
   component: RuntimeVersionRoute,
 });

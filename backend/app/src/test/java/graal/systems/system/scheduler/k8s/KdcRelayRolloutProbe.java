@@ -28,7 +28,7 @@ import java.time.format.DateTimeFormatter;
  * (image of graal-api, this class and {@link TcpManagedKdcRelayAdapter} of the branch first on the classpath): sends an
  * AS-REQ to the Service of the managed KDC in a loop, each time twice — once by ONE raw TCP attempt (the relay before
  * 2026-11-26), once by the relay of the branch ({@code TcpManagedKdcRelayAdapter#exchange}) — and prints one line per
- * failure and a summary. Any reply of the KDC counts (a KRB-ERROR « principal unknown » is a reply): only the transport is
+ * failure and a summary. Any reply of the KDC counts (a KRB-ERROR "principal unknown" is a reply): only the transport is
  * measured. Stops when {@code /tmp/stop} exists or after {@code max-seconds}.
  *
  * <p>Arguments: {@code host port realm max-seconds}.</p>
@@ -134,7 +134,7 @@ public final class KdcRelayRolloutProbe {
     static byte[] asReq(String realm) {
         byte[] body = tlv(0x30, concat(
                 ctx(0, tlv(0x03, new byte[]{0x00, 0x50, 0x00, 0x00, 0x00})),
-                ctx(1, principalName(1, "relais-sonde")),
+                ctx(1, principalName(1, "relay-probe")),
                 ctx(2, string(realm)),
                 ctx(3, principalName(2, "krbtgt", realm)),
                 ctx(5, tlv(0x18, ZonedDateTime.now(ZoneOffset.UTC).plusHours(1)

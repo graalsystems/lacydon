@@ -65,26 +65,26 @@ import {
 } from './job-type-options';
 import { isJobType, JOB_TYPES, type JobType } from './types';
 
-/** Préremplissage par l'URL : `?type=lowcode&graph=gph_x` (éditeur) ou `?from=job_x` (« Dupliquer »). */
+/** Prefill through the URL: `?type=lowcode&graph=gph_x` (editor) or `?from=job_x` ("Duplicate"). */
 export type JobWizardPrefill = { type?: JobType; graph?: string; from?: string };
 
 /**
- * Assistant de création de job — route `/$tenant/projects/$projectId/jobs/new`, brief
- * `docs/porting/registre-types-de-job.md` §5-§7 (revue du 27/09 : CW-04, C11 tâche 6).
+ * Job creation wizard — route `/$tenant/projects/$projectId/jobs/new`, brief
+ * `docs/porting/job-type-register.md` §5-§7 (review of 27/09: CW-04, C11 task 6).
  *
- * Le legacy (`new/job/job-new.component.*`, 2 384 lignes) mêlait les champs de tous les types dans
- * un seul formulaire plat. Ici : `Wizard` (Type → Définition → Options → Planification → Avancé →
- * Récapitulatif) sur le registre `JOB_TYPE_REGISTRY` — l'étape Options ne rend que les champs du
- * type choisi, validés par son schéma zod.
+ * The legacy (`new/job/job-new.component.*`, 2,384 lines) mixed the fields of all types in
+ * a single flat form. Here: `Wizard` (Type → Definition → Options → Schedule → Advanced →
+ * Recap) on the `JOB_TYPE_REGISTRY` registry — the Options step only renders the fields of the
+ * chosen type, validated by its zod schema.
  *
- * Trois choses que le legacy ne faisait pas :
- *   - un type non prouvé (registre §0) est sélectionnable mais marqué « bientôt », et son 501
- *     `feature_disabled` s'affiche « fonction indisponible » (pattern `Wizard`), pas en erreur ;
- *   - un job low-code porte le **DAG** du graphe (`LowCodeOptions.definition`, un objet au
- *     contrat), converti par `toDag` et vérifié AVANT l'envoi — plus l'identifiant du graphe,
- *     que le gabarit `low-code.yaml.ftl` aurait recopié tel quel vers `/code` ;
- *   - un job planifié nomme son infrastructure (`CronSchedule.infrastructure_id`), sans quoi ses
- *     runs partiraient en 400 `MISSING_PARAMETER`.
+ * Three things the legacy did not do:
+ *   - an unproven type (registry §0) is selectable but marked "coming soon", and its 501
+ *     `feature_disabled` is displayed as "feature unavailable" (`Wizard` pattern), not as an error;
+ *   - a low-code job carries the **DAG** of the graph (`LowCodeOptions.definition`, an object in the
+ *     contract), converted by `toDag` and checked BEFORE sending — no longer the graph id,
+ *     which the `low-code.yaml.ftl` template would have copied as is to `/code`;
+ *   - a scheduled job names its infrastructure (`CronSchedule.infrastructure_id`), without which its
+ *     runs would end in 400 `MISSING_PARAMETER`.
  */
 export function JobWizardPage({
   tenantId,
@@ -101,7 +101,7 @@ export function JobWizardPage({
   const graphs = useQuery(graphsQuery(tenantId));
   const infrastructures = useQuery(infrastructuresQuery(tenantId));
 
-  // Les valeurs initiales se lisent une fois (`Wizard`) : on attend ce qui les préremplit.
+  // Initial values are read once (`Wizard`): we wait for what prefills them.
   if (
     (prefill.from && source.isPending) ||
     (prefill.graph && graphs.isPending) ||
@@ -126,14 +126,14 @@ export function JobWizardPage({
     ...(prefill.graph ? { type: 'lowcode', definition: prefill.graph, name: slug(graph?.name ?? '') } : {}),
     ...(source.data ? fromJob(source.data as Record<string, unknown>) : {}),
   };
-  // Une seule infrastructure utilisable : elle est implicite pour un job planifié, comme pour
-  // « Exécuter » (`decideInfrastructure`). Plusieurs : l'utilisateur choisit à l'étape Planification.
+  // A single usable infrastructure: it is implicit for a scheduled job, as for
+  // "Run" (`decideInfrastructure`). Several: the user chooses at the Schedule step.
   const usable = usableInfrastructures(infrastructures.data);
   if (usable.length === 1 && !initial['infrastructureId']) initial['infrastructureId'] = usable[0]!.id;
   const notice = source.data
     ? [
         t('jobs.wizard.duplicateOf', { name: source.data.name ?? prefill.from ?? '' }),
-        // Le mot de passe git de l'original est scellé pour LUI : jamais repris, à ressaisir.
+        // The git password of the original is sealed for IT: never reused, to be typed again.
         ...(initial[SAS_PASSWORD_TO_REENTER] === true ? [t('jobs.wizard.reenterGitPassword')] : []),
       ].join(' ')
     : graph
@@ -179,9 +179,9 @@ function JobWizard({
   const graphs = useQuery(graphsQuery(tenantId));
   const infrastructures = useQuery(infrastructuresQuery(tenantId));
   const identities = useQuery(identitiesQuery(tenantId));
-  // Connexions d'un job Sqoop : chargées par l'étape Options de ce type seulement (`useSqoopConnections`).
+  // Connections of a Sqoop job: loaded by the Options step of that type only (`useSqoopConnections`).
   const { catalogs, libraryOptions } = useJobCatalogs(tenantId, { archive: initialValues['sasArchive'] });
-  // ADR 0109 : les connexions liables du projet (bases, http, s3), pour tous les types.
+  // ADR 0109: the project's bindable connections (databases, http, s3), for all types.
   const bindable = useBindableConnections(tenantId, projectId);
   const infrastructureOptions: FieldOption[] = usableInfrastructures(infrastructures.data).map((item) => ({
     value: item.id,
@@ -191,8 +191,8 @@ function JobWizard({
     .filter((item): item is typeof item & { id: string } => Boolean(item.id) && item.locked !== true)
     .map((item) => ({ value: item.id, label: item.name ?? item.id }));
   /**
-   * `GET /graphs` rend des `Graph` complets (`metadata.flow` compris : `select *` du dépôt R2DBC,
-   * lu, pas mesuré en live) — le DAG se calcule donc sans requête de plus.
+   * `GET /graphs` returns complete `Graph`s (`metadata.flow` included: `select *` of the R2DBC repository,
+   * read, not measured live) — the DAG is therefore computed without one more request.
    */
   const dagFor = (graphId: unknown): GraphDagOutcome | undefined => {
     const graph = (graphs.data?.items ?? []).find((item) => item.id === graphId);
@@ -227,19 +227,19 @@ function JobWizard({
       const problem = dagProblem(t, dagFor(values['definition']));
       if (problem) context.addIssue({ code: 'custom', path: ['definition'], message: problem });
     }
-    // Sqoop clé en main (ADR 0071) : la connexion du projet exclut --connect, --username et
-    // password_env ; sans elle, --connect est requis. Mêmes refus que le backend (400), avant l'envoi.
+    // Turnkey Sqoop (ADR 0071): the project connection excludes --connect, --username and
+    // password_env; without it, --connect is required. Same refusals as the backend (400), before sending.
     if (type === 'apachesqoop') {
       for (const { path, message } of sqoopIssues(t, values))
         context.addIssue({ code: 'custom', path: [path], message });
     }
-    // Beam (§3.22) : jar en Java ; en Python, un fichier relatif à /workspace OU un module. Mêmes refus que
-    // `JobManager.checkBeamLanguage` (400), avant l'envoi.
+    // Beam (§3.22): jar in Java; in Python, a file relative to /workspace OR a module. Same refusals as
+    // `JobManager.checkBeamLanguage` (400), before sending.
     if (type === 'beam') {
       for (const { path, message } of beamIssues(t, values))
         context.addIssue({ code: 'custom', path: [path], message });
     }
-    // Connexions liées (ADR 0109) : mêmes refus que `ConnectionBindingRules` (400 JOB_INVALID), avant l'envoi.
+    // Bound connections (ADR 0109): same refusals as `ConnectionBindingRules` (400 JOB_INVALID), before sending.
     for (const { path, message } of bindingIssues(t, values, bindable.connections))
       context.addIssue({ code: 'custom', path: [path], message });
   });
@@ -322,14 +322,14 @@ function JobWizard({
   );
 }
 
-/** 409 : le nom est pris dans ce projet. Sinon, la convention `errors` du backend si elle est là. */
+/** 409: the name is taken in this project. Otherwise, the backend's `errors` convention if it is there. */
 function serverFieldErrors(t: TFunction, error: ApiError): FieldErrors {
   if (error.status === 409) return { name: t('jobs.wizard.alreadyExists') };
   const bindings = bindingServerErrors(error);
   return Object.keys(bindings).length > 0 ? bindings : listedFieldErrors(error);
 }
 
-/** Message d'un graphe dont on ne peut pas tirer de DAG ; `undefined` s'il est prêt. */
+/** Message for a graph from which no DAG can be drawn; `undefined` if it is ready. */
 function dagProblem(t: TFunction, outcome: GraphDagOutcome | undefined): string | undefined {
   if (!outcome) return t('jobs.wizard.graphUnknown');
   if (outcome.kind === 'incomplete')
@@ -352,9 +352,9 @@ const slug = (value: string) =>
     .slice(0, 63);
 
 /**
- * Étape 1 — la roue de sélection, en cinq groupes. Un seul type à la fois : chaque groupe est un
- * `ToggleGroup` (flèches du clavier, `aria-checked`) dont la valeur est le type courant s'il en
- * fait partie. Un type non prouvé porte le badge « bientôt » : sélectionnable, mais annoncé.
+ * Step 1 — the selection wheel, in five groups. A single type at a time: each group is a
+ * `ToggleGroup` (keyboard arrows, `aria-checked`) whose value is the current type if it
+ * belongs to it. An unproven type carries the "coming soon" badge: selectable, but announced.
  */
 function TypePicker({ form }: { form: FormApi }) {
   const { t } = useTranslation();
@@ -427,7 +427,7 @@ function TypePicker({ form }: { form: FormApi }) {
   );
 }
 
-/** Bandeau d'un type non prouvé : neutre, pas un avertissement rouge — c'est un état annoncé. */
+/** Banner of an unproven type: neutral, not a red warning — it is an announced state. */
 function SoonNotice({ type }: { type: JobType }) {
   const { t } = useTranslation();
   return (
@@ -441,7 +441,7 @@ function SoonNotice({ type }: { type: JobType }) {
   );
 }
 
-/** Étape 3 — les champs du type choisi, et seulement eux (plus l'état du DAG pour un low-code). */
+/** Step 3 — the fields of the chosen type, and only those (plus the DAG status for a low-code job). */
 function OptionsStep({
   form,
   catalogs,
@@ -469,7 +469,7 @@ function OptionsStep({
       <FormFields
         fields={[
           ...descriptor.fields(t, { ...catalogs, connections, ...assess, projectConnections }),
-          // Tous les types (ADR 0109 : le conteneur principal de chaque job ordinaire reçoit ses liaisons).
+          // All types (ADR 0109: the main container of every ordinary job receives its bindings).
           connectionBindingsField(t, bindable),
         ]}
         form={form}
@@ -480,7 +480,7 @@ function OptionsStep({
   );
 }
 
-/** Une connexion choisie : d'où viennent --connect, --username et le mot de passe. */
+/** A chosen connection: where --connect, --username and the password come from. */
 function SqoopConnectionNotice({ form, connections }: { form: FormApi; connections: FieldOption[] }) {
   const { t } = useTranslation();
   const chosen = sqoopConnectionOf(form.values);
@@ -537,7 +537,7 @@ function DagStatus({
   );
 }
 
-/** Étape 6 — ce qui partira : le type, les champs renseignés de chaque étape, la planification. */
+/** Step 6 — what will be sent: the type, the filled fields of each step, the schedule. */
 function Review({
   form,
   catalogs,
@@ -570,7 +570,7 @@ function Review({
   const rows = visibleFields(fields, form.values)
     .map((field) => ({
       label: field.label,
-      // Un secret (mot de passe git d'un projet SAS) ne se relit jamais, même au récapitulatif.
+      // A secret (git password of a SAS project) is never read back, not even in the recap.
       value:
         field.kind === 'secret'
           ? displayValue(form.values[field.name], undefined) === ''

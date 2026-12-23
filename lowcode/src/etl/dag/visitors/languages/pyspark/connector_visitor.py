@@ -36,21 +36,21 @@ class ConnectorVisitor(AbstractVisitor):
 
     @dispatch(S3Connector)
     def visit(self, connector):
-        # Chaque morceau COMMENCE par « \\ + fin de ligne » et ne finit jamais par
-        # un antislash : la chaîne reste valide quel que soit le dernier morceau
-        # (l'ancienne forme cassait la syntaxe avec une région et sans jeton).
+        # Each piece STARTS with "\\ + line break" and never ends with
+        # a backslash: the string stays valid whatever the last piece is
+        # (the old form broke the syntax with a region and without a token).
         def config(key: str, value: str) -> str:
             return f" \\\n\t.config({py_str(key)}, {py_str(value)})"
 
-        # Dette 12 (levée le 2026-10-10) : plus de `spark.jars.packages` hadoop-aws 3.2.2 —
-        # Ivy n'a pas de réseau dans le pod, et l'image porte hadoop-aws 3.4.2 + le bundle AWS
-        # SDK v2 dans /opt/spark/jars.
+        # Debt 12 (lifted on 2026-10-10): no more `spark.jars.packages` hadoop-aws 3.2.2:
+        # Ivy has no network in the pod, and the image ships hadoop-aws 3.4.2 + the AWS
+        # SDK v2 bundle in /opt/spark/jars.
         self.buffer.session.append(
             config("spark.hadoop.fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem")
         )
 
-        # Les identifiants sont LUS dans l'environnement du conteneur, jamais écrits
-        # (correctif du 2026-09-29) : `os.environ[...]`, pas un littéral.
+        # The credentials are READ from the container environment, never written
+        # (fix of 2026-09-29): `os.environ[...]`, not a literal.
         def config_code(key: str, expression: str) -> str:
             return f" \\\n\t.config({py_str(key)}, {expression})"
 
@@ -67,7 +67,7 @@ class ConnectorVisitor(AbstractVisitor):
                     "spark.hadoop.fs.s3a.endpoint", connector.options.endpoint_py()
                 )
             )
-            # `spark.hadoop.` : sans ce préfixe, Spark ne passait pas l'option à Hadoop.
+            # `spark.hadoop.`: without this prefix, Spark did not pass the option to Hadoop.
             self.buffer.session.append(
                 config("spark.hadoop.fs.s3a.path.style.access", "true")
             )
@@ -80,8 +80,8 @@ class ConnectorVisitor(AbstractVisitor):
             )
 
         if connector.options.session_token is not None:
-            # Dette 7 (levée le 2026-10-10) : identifiants temporaires (STS), jeton lu dans
-            # l'environnement.
+            # Debt 7 (lifted on 2026-10-10): temporary credentials (STS), token read from
+            # the environment.
             self.buffer.session.append(
                 config(
                     "spark.hadoop.fs.s3a.aws.credentials.provider",
@@ -124,16 +124,16 @@ class ConnectorVisitor(AbstractVisitor):
 
     @dispatch(SQLConnector)
     def visit(self, connector):
-        # Pilotes JDBC de l'image spark-py (/opt/spark/jars) : pgjdbc 42.7.13, et depuis le lot
-        # L07 Connector/J MariaDB (mysql ET mariadb), mssql-jdbc, ojdbc11. Rien n'est téléchargé.
+        # JDBC drivers of the spark-py image (/opt/spark/jars): pgjdbc 42.7.13, and since lot
+        # L07 MariaDB Connector/J (mysql AND mariadb), mssql-jdbc, ojdbc11. Nothing is downloaded.
         pass
 
     # ── Lot L07 (2026-10-10) ──────────────────────────────────────────────────
 
     @dispatch(SftpConnector)  # type: ignore[no-redef]
     def visit(self, connector):
-        # Système de fichiers fsspec `graalsftp` du module d'exécution (clé d'hôte épinglée) ;
-        # le secret est lu par `os.environ`.
+        # `graalsftp` fsspec file system of the runtime module (pinned host key);
+        # the secret is read through `os.environ`.
         self.buffer.modules.append("import os")
         self.buffer.modules.append(RUNTIME_IMPORT)
         self.buffer.requirements.append("fsspec")
@@ -141,8 +141,8 @@ class ConnectorVisitor(AbstractVisitor):
 
     @dispatch(HdfsConnector)  # type: ignore[no-redef]
     def visit(self, connector):
-        # Kerberos (ADR 0105, H1) : Hadoop lit le ticket du run (KRB5CCNAME) et le krb5.conf
-        # (java.security.krb5.conf, posé par graal-api) ; le code ne porte ni keytab ni principal client.
+        # Kerberos (ADR 0105, H1): Hadoop reads the run ticket (KRB5CCNAME) and krb5.conf
+        # (java.security.krb5.conf, set by graal-api); the code carries neither keytab nor client principal.
         if not connector.options.kerberos:
             return
 
@@ -170,8 +170,8 @@ class ConnectorVisitor(AbstractVisitor):
     def visit(self, connector):
         pass
 
-    # Magasins gérés non SQL (ADR 0120) : l'id de connexion seulement ; le module d'exécution lit
-    # les variables `LOWCODE_CONN_<ID>_*` (`gr.connection`).
+    # Non-SQL managed data stores (ADR 0120): the connection id only; the runtime module reads
+    # the `LOWCODE_CONN_<ID>_*` variables (`gr.connection`).
     @dispatch(DatastoreConnector)  # type: ignore[no-redef]
     def visit(self, connector):
         pass

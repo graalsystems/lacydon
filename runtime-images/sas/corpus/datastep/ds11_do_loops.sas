@@ -3,7 +3,7 @@
    tables: WORK.L
 */
 data l;
-  /* boucle itérative avec BY négatif, liste, WHILE et UNTIL */
+  /* iterative loop with negative BY, list, WHILE and UNTIL */
   do i = 10 to 1 by -4;
     kind = 'iter '; v = i; output;
   end;

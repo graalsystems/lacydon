@@ -6,8 +6,8 @@ import { catalogSearch } from '@/features/data/catalog/catalog-tabs';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * Une table : vue d'ensemble (onglet par défaut), schéma, aperçu, statistiques, historique, lignage,
- * usages, définition (`catalog-tabs.ts`).
+ * A table: overview (default tab), schema, preview, statistics, history, lineage,
+ * usages, definition (`catalog-tabs.ts`).
  */
 export const Route = createFileRoute('/$tenant/catalog/$layer/$database/$table/')({
   validateSearch: catalogSearch,

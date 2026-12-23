@@ -32,9 +32,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * L'identite des ponts est EXACTEMENT celle que l'appel HTTP interne produisait : ni plus de droits
- * (un pont qui contournerait un controle), ni moins (un pont qui casserait l'inscription publique
- * ou l'envoi d'un courriel de facturation).
+ * The identity of the bridges is EXACTLY the one the internal HTTP call produced: no more permissions
+ * (a bridge that would bypass a check), no fewer (a bridge that would break public sign-up
+ * or the sending of a billing email).
  */
 class InternalCallTest {
 
@@ -42,12 +42,12 @@ class InternalCallTest {
             "graal-internal", "platform-admin");
 
     @Test
-    @DisplayName("l'authentification est celle du jeton interne : CLIENT, sans utilisateur, isAdmin faux")
+    @DisplayName("the authentication is that of the internal token: CLIENT, without a user, isAdmin false")
     void theAuthenticationIsTheOneTheInternalTokenProduced() {
         InternalAuthentication authentication = this.internalCall.authentication("energie-demo");
 
-        // new InternalAuthentication(tenantId, CLIENT, null, jwt, null, false, null) :
-        // la ligne du resolveur de la chaine de securite pour un jeton machine.
+        // new InternalAuthentication(tenantId, CLIENT, null, jwt, null, false, null):
+        // the line of the security chain resolver for a machine token.
         assertThat(authentication.getType()).isEqualTo(AuthenticationType.CLIENT);
         assertThat(authentication.getTenantId()).isEqualTo("energie-demo");
         assertThat(authentication.getUser()).isNull();
@@ -58,12 +58,12 @@ class InternalCallTest {
         assertThat(jwt.getClaimAsString("iss")).isEqualTo("https://identity.graal.test/realms/admin");
         assertThat(jwt.getIssuer().toString()).endsWith(SharedConstants.ADMIN_REALM_FULL);
         assertThat(jwt.getClaimAsString("azp")).isEqualTo("graal-internal");
-        assertThat(jwt.getClaimAsString("user")).as("aucun utilisateur : un jeton machine").isNull();
+        assertThat(jwt.getClaimAsString("user")).as("no user: a machine token").isNull();
         assertThat(jwt.<Map<String, Object>>getClaim("realm_access")).containsEntry("roles", List.of("platform-admin"));
     }
 
     @Test
-    @DisplayName("sans emetteur configure, l'origine par defaut garde le suffixe realms/admin")
+    @DisplayName("without a configured issuer, the default origin keeps the realms/admin suffix")
     void theDefaultIssuerStillEndsWithThePlatformRealm() {
         InternalCall bare = new InternalCall("", "", "platform-admin");
         Jwt jwt = (Jwt) bare.authentication("t").getPrincipal();
@@ -73,7 +73,7 @@ class InternalCallTest {
     }
 
     @Test
-    @DisplayName("le RBAC accorde, par la branche « jeton machine du realm plateforme », et par elle seule")
+    @DisplayName("RBAC grants, through the 'machine token of the platform realm' branch, and through it alone")
     void theRbacGrantsThroughTheInternalPlatformTokenBranch() {
         Tenant tenant = tenant("energie-demo");
         Scope scope = Scope.of("project", "p1", "/project/delete");
@@ -81,9 +81,9 @@ class InternalCallTest {
         Boolean granted = this.internalCall.as("energie-demo", new DenyingRbacService().hasPermission(tenant, scope)).block();
         assertThat(granted).isTrue();
 
-        // Le meme appel, sans le role realm : il tombe sur les affectations en base (ici : aucune).
-        // C'est la preuve que l'acces vient du role porte par le jeton, pas d'un blanc-seing du pont.
-        InternalCall withoutRole = new InternalCall("", "graal-internal", "un-autre-role");
+        // The same call, without the realm role: it falls back on the assignments in the database (here: none).
+        // This proves that access comes from the role carried by the token, not from a blank check of the bridge.
+        InternalCall withoutRole = new InternalCall("", "graal-internal", "another-role");
         DenyingRbacService rbac = new DenyingRbacService();
         rbac.setAdminRealmRole("platform-admin");
         Boolean refused = withoutRole.as("energie-demo", rbac.hasPermission(tenant, scope)).block();
@@ -92,34 +92,34 @@ class InternalCallTest {
     }
 
     @Test
-    @DisplayName("l'appel interne est administrateur de la plateforme, jamais un administrateur HUMAIN ; l'identité système non plus")
+    @DisplayName("the internal call is a platform administrator, never a HUMAN administrator; neither is the system identity")
     void theInternalCallIsNeverAHumanPlatformAdministrator() {
         DenyingRbacService rbac = new DenyingRbacService();
         rbac.setAdminRealmRole("platform-admin");
-        assertThat(this.internalCall.as("operateur", rbac.isPlatformAdministrator()).block()).isTrue();
-        assertThat(this.internalCall.as("operateur", rbac.isHumanPlatformAdministrator()).block()).isFalse();
+        assertThat(this.internalCall.as("operator", rbac.isPlatformAdministrator()).block()).isTrue();
+        assertThat(this.internalCall.as("operator", rbac.isHumanPlatformAdministrator()).block()).isFalse();
 
-        InternalAuthentication system = graal.systems.core.SystemAuthentications.system("operateur", "http://graal-api.internal");
-        assertThat(system.isAdmin()).as("l'identité système porte isAdmin").isTrue();
+        InternalAuthentication system = graal.systems.core.SystemAuthentications.system("operator", "http://graal-api.internal");
+        assertThat(system.isAdmin()).as("the system identity carries isAdmin").isTrue();
         assertThat(rbac.isHumanPlatformAdministrator()
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(system)).block()).isFalse();
 
-        Jwt jwt = Jwt.withTokenValue("jeton-humain").header("alg", "none").subject("vincent").build();
+        Jwt jwt = Jwt.withTokenValue("token-humain").header("alg", "none").subject("vincent").build();
         InternalAuthentication human = new InternalAuthentication(SharedConstants.ADMIN_TENANT, AuthenticationType.USER,
                 User.builder().id("u-vincent").build(), jwt, List.of(), true, null);
         assertThat(rbac.isHumanPlatformAdministrator()
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(human)).block()).isTrue();
 
-        InternalAuthentication tenantAdmin = new InternalAuthentication("operateur", AuthenticationType.USER,
+        InternalAuthentication tenantAdmin = new InternalAuthentication("operator", AuthenticationType.USER,
                 User.builder().id("u-claire").build(), jwt, List.of(), false, null);
         assertThat(rbac.isHumanPlatformAdministrator()
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(tenantAdmin)).block()).isFalse();
     }
 
     @Test
-    @DisplayName("l'identite de l'appelant est REMPLACEE, comme a la frontiere HTTP")
+    @DisplayName("the caller's identity is REPLACED, as at the HTTP boundary")
     void theCallersIdentityIsReplaced() {
-        InternalAuthentication caller = new InternalAuthentication("autre", AuthenticationType.USER,
+        InternalAuthentication caller = new InternalAuthentication("other", AuthenticationType.USER,
                 User.builder().id("claire").build(), null, List.of(), false, null);
 
         Authentication seen = this.internalCall.as("energie-demo", currentAuthentication())
@@ -133,7 +133,7 @@ class InternalCallTest {
     }
 
     @Test
-    @DisplayName("un Flux voit la meme identite, et chaque abonnement recoit un jeton neuf")
+    @DisplayName("a Flux sees the same identity, and every subscription receives a new token")
     void aFluxSeesTheSameIdentity() {
         Flux<Authentication> flux = this.internalCall.as("energie-demo",
                 Flux.range(0, 2).flatMap(i -> currentAuthentication()));
@@ -144,7 +144,7 @@ class InternalCallTest {
     }
 
     @Test
-    @DisplayName("aucun appel bloquant : utilisable depuis un fil non bloquant de Reactor")
+    @DisplayName("no blocking call: usable from a non-blocking Reactor thread")
     void itNeverBlocks() {
         Authentication seen = this.internalCall.as("energie-demo", currentAuthentication())
                 .subscribeOn(Schedulers.parallel())
@@ -163,7 +163,7 @@ class InternalCallTest {
         return tenant;
     }
 
-    /** Aucune affectation en base : seule une branche « jeton » peut accorder. */
+    /** No assignment in the database: only a "token" branch can grant. */
     private static final class DenyingRbacService extends AbstractRbacService {
 
         private String askedFor;

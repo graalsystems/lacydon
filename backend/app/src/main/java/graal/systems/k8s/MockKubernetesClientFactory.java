@@ -38,7 +38,7 @@ public class MockKubernetesClientFactory implements KubernetesClientFactory {
                 getKubernetesClientFromCache(target),
                 client -> toExecute.apply(client),
                 client -> Mono.fromCallable(() -> {
-                    log.debug(Thread.currentThread().getName() + " : Closing the client.");
+                    log.debug(Thread.currentThread().getName() + ": Closing the client.");
                     client.close();
                     return 1;
                 }));
@@ -50,7 +50,7 @@ public class MockKubernetesClientFactory implements KubernetesClientFactory {
                 getKubernetesClientFromCache(target),
                 client -> Mono.just(toExecute.apply(client)),
                 client -> Mono.fromCallable(() -> {
-                    log.debug(Thread.currentThread().getName() + " : Closing the client.");
+                    log.debug(Thread.currentThread().getName() + ": Closing the client.");
                     client.close();
                     return 1;
                 }));

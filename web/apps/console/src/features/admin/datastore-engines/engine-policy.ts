@@ -9,19 +9,19 @@ import type {
 } from '@/features/data/datastores/datastore-api';
 
 /**
- * Politique d'un moteur de magasins gérés (ADR 0120, décision D4) — logique pure, testée par
- * `engine-policy.test.ts`. Mêmes règles que `DataStorePolicies.validatePolicy` du backend, qui reste le juge
- * (400 `DATASTORE_INVALID` nommant le champ) :
- *   - 1 ≤ min ≤ défaut ≤ max ≤ ce que le moteur supporte (`capability.max_replicas`) ;
- *   - le défaut n'est pas une valeur interdite (OpenSearch : 2, pas de quorum) ;
- *   - 1 ≤ copies max ≤ min(max, `capability.max_copies`) ;
- *   - Neo4j : `enterprise` n'est permis que sur la ligne d'UN locataire, avec une référence de licence (BYOL,
- *     attestation de l'administrateur, pas une vérification technique) ; jamais sur la politique par défaut.
+ * Policy of a managed store engine (ADR 0120, decision D4) — pure logic, tested by
+ * `engine-policy.test.ts`. Same rules as the backend's `DataStorePolicies.validatePolicy`, which remains the judge
+ * (400 `DATASTORE_INVALID` naming the field):
+ *   - 1 ≤ min ≤ default ≤ max ≤ what the engine supports (`capability.max_replicas`);
+ *   - the default is not a forbidden value (OpenSearch: 2, no quorum);
+ *   - 1 ≤ max copies ≤ min(max, `capability.max_copies`);
+ *   - Neo4j: `enterprise` is only allowed on the row of ONE tenant, with a license reference (BYOL,
+ *     administrator attestation, not a technical check); never on the default policy.
  */
 
 export type PolicyScope = 'default' | 'tenant';
 
-/** Onglets du détail d'un moteur : l'onglet actif vit dans l'URL (`?tab=`). */
+/** Tabs of the detail of an engine: the active tab lives in the URL (`?tab=`). */
 export const DATASTORE_ENGINE_TABS = ['summary', 'tenant', 'default'] as const;
 export type DataStoreEngineTab = (typeof DATASTORE_ENGINE_TABS)[number];
 export const isDataStoreEngineTab = (value: unknown): value is DataStoreEngineTab =>
@@ -191,7 +191,7 @@ export const policySchema = (
       });
   });
 
-/** Corps du `PUT` : toute la politique (un `PUT` remplace la ligne), l'attestation sur la ligne du locataire. */
+/** Body of the `PUT`: the whole policy (a `PUT` replaces the row), the attestation on the tenant's row. */
 export function toPolicyInput(
   engine: DataStoreEngineId,
   scope: PolicyScope,

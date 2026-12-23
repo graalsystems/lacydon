@@ -121,7 +121,7 @@ public class EventManagerTests {
     }
 
     @Test
-    public void laFinDUnRunEstMesureeAvecSonAttente() {
+    public void theEndOfARunIsMeasuredWithItsWait() {
         io.micrometer.core.instrument.simple.SimpleMeterRegistry registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
         this.eventManager.setMeterRegistry(registry);
         Instant created = Instant.parse("2026-10-19T10:00:00Z");
@@ -142,7 +142,7 @@ public class EventManagerTests {
                 .thenReturn(reactor.core.publisher.Flux.just(started, complete));
 
         this.eventManager.recordFinished(this.tenant, complete, job, run).block();
-        // Un événement qui n'est pas une fin n'est pas compté, et ne lit rien.
+        // An event that is not an end is not counted, and reads nothing.
         this.eventManager.recordFinished(this.tenant, started, job, run).block();
 
         assertEquals(1.0, registry.get("graal.runs.finished").tag("type", "bash").tag("status", "complete").counter().count());
@@ -152,7 +152,7 @@ public class EventManagerTests {
     }
 
     @Test
-    public void unDebutIllisibleNEmpechePasDeCompterLaFin() {
+    public void anUnreadableStartDoesNotPreventCountingTheEnd() {
         io.micrometer.core.instrument.simple.SimpleMeterRegistry registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
         this.eventManager.setMeterRegistry(registry);
         Job job = new Job();
@@ -165,7 +165,7 @@ public class EventManagerTests {
         failed.setObjectId("run-2");
         failed.setAt(Instant.parse("2026-10-19T10:01:00Z"));
         Mockito.when(this.eventRepositoryAdapter.findEventsForObjectTypeAndId(this.tenant, "run", "run-2"))
-                .thenReturn(reactor.core.publisher.Flux.error(new IllegalStateException("base indisponible")));
+                .thenReturn(reactor.core.publisher.Flux.error(new IllegalStateException("base unavailable")));
 
         this.eventManager.recordFinished(this.tenant, failed, job, run).block();
 
@@ -194,7 +194,7 @@ public class EventManagerTests {
         run.setInfrastructureId("infra-1");
         run.setJobId(job.getId());
         run.setCreated(now.minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS));
-        // 2026-10-26 : facturé depuis le DÉMARRAGE (50 min), pas depuis la création (1 h, file d'attente comprise).
+        // 2026-10-26: billed from STARTUP (50 min), not from creation (1 h, queue included).
         run.setStartedAt(now.minus(50, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MICROS));
         run.setUpdated(now.minus(1, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MICROS));
 
@@ -220,22 +220,22 @@ public class EventManagerTests {
 
         Mockito.verify(this.notificationRepositoryAdapter).completeJobRun(this.tenant, run.getOwner(), job, run);
         Mockito.verify(this.usageRepositoryAdapter).createUsages(this.tenant, List.of(expectedInstanceUsage));
-        // Aucun usage d'egress (createUsage au singulier) : verifyNoMoreInteractions le garde en @AfterEach.
+        // No egress usage (createUsage in the singular): verifyNoMoreInteractions guards it in @AfterEach.
         Mockito.verify(this.instantFactory).now();
     }
 
     /**
-     * Fin de run sans aucun ERROR au journal, et sans demande de la serie {@code egress}.
+     * End of a run without any ERROR in the log, and without asking for the {@code egress} series.
      *
-     * <p>Avant correctif (2026-10-19), {@code processEvent} demandait la serie {@code egress} a
-     * {@code getMetricsForRun} ; {@code ResourceMetrics.require} n'accepte que {@code cpu} et
-     * {@code memory}, donc chaque fin de run journalisait « Can not create egress usage » en ERROR
-     * avec sa pile, sans rien facturer. Le trafic sortant n'est pas mesure : l'appel est retire, et
-     * avec lui la dependance a {@link MetricRepositoryAdapter} — {@code getMetricsForRun(…, "egress", …)}
-     * ne peut plus etre appele, ce que le test verifie sur les constructeurs.</p>
+     * <p>Before the fix (2026-10-19), {@code processEvent} asked {@code getMetricsForRun} for the {@code egress}
+     * series; {@code ResourceMetrics.require} only accepts {@code cpu} and
+     * {@code memory}, so every run end logged "Can not create egress usage" at ERROR
+     * with its stack, without billing anything. Outgoing traffic is not measured: the call is removed, and
+     * with it the dependency on {@link MetricRepositoryAdapter} — {@code getMetricsForRun(…, "egress", …)}
+     * can no longer be called, which the test checks on the constructors.</p>
      */
     @Test
-    public void processEvent_finDeRunSansEgressNiErreurAuJournal() {
+    public void processEvent_runEndWithoutEgressNorErrorInTheLog() {
         this.tenant.setName("Le tenant");
         this.tenant.setId("tenant-1");
 
@@ -276,25 +276,25 @@ public class EventManagerTests {
         Mockito.verify(this.usageRepositoryAdapter, Mockito.never()).createUsage(Mockito.any(), Mockito.any());
         Mockito.verify(this.instantFactory).now();
         assertThat(this.logs.list)
-                .as("aucun ERROR en fin de run (avant : « Can not create egress usage » a chaque run)")
+                .as("no ERROR at the end of a run (before: 'Can not create egress usage' on every run)")
                 .noneMatch(e -> e.getLevel() == Level.ERROR);
         assertThat(java.util.Arrays.stream(EventManager.class.getDeclaredConstructors())
                 .flatMap(c -> java.util.Arrays.stream(c.getParameterTypes())))
-                .as("EventManager ne depend plus du port des metriques : la serie egress ne peut plus etre demandee")
+                .as("EventManager no longer depends on the metrics port: the egress series can no longer be requested")
                 .doesNotContain(MetricRepositoryAdapter.class);
     }
 
     /**
-     * Les deux effets sont attendus, meme quand l'un se termine AVANT les autres.
+     * Both effects are awaited, even when one finishes BEFORE the others.
      *
-     * <p>C'est le second defaut, plus subtil : {@code Mono.zip} veut une valeur de chaque source, or
-     * un {@code Mono<Void>} se termine <em>sans emettre</em>. Des que la premiere se terminait, zip
-     * annulait les deux autres. Ici la notification est volontairement RETARDEE : avec {@code zip}
-     * elle etait annulee par l'usage d'instance, qui se termine tout de suite ; avec {@link Mono#when}
-     * elle a lieu.</p>
+     * <p>This is the second, subtler defect: {@code Mono.zip} wants a value from each source, but
+     * a {@code Mono<Void>} completes <em>without emitting</em>. As soon as the first one completed, zip
+     * cancelled the two others. Here the notification is deliberately DELAYED: with {@code zip}
+     * it was cancelled by the instance usage, which completes right away; with {@link Mono#when}
+     * it takes place.</p>
      */
     @Test
-    public void processEvent_attendLesDeuxEffetsMemeQuandLUnEstPlusLent() {
+    public void processEvent_awaitsBothEffectsEvenWhenOneIsSlower() {
         this.tenant.setName("Le tenant");
         this.tenant.setId("tenant-1");
 
@@ -320,24 +320,24 @@ public class EventManagerTests {
         event.setObjectId(run.getId());
         event.setObjectType(job.getId());
 
-        java.util.concurrent.atomic.AtomicBoolean notifiee = new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicBoolean notified = new java.util.concurrent.atomic.AtomicBoolean(false);
 
         Mockito.when(this.instantFactory.now()).thenReturn(now);
         Mockito.when(this.usageRepositoryAdapter.createUsages(Mockito.eq(this.tenant), Mockito.anyList()))
                 .thenReturn(Mono.just(List.of()));
         Mockito.when(this.notificationRepositoryAdapter.completeJobRun(this.tenant, run.getOwner(), job, run))
                 .thenReturn(Mono.delay(Duration.ofMillis(120))
-                        .doOnNext(x -> notifiee.set(true))
+                        .doOnNext(x -> notified.set(true))
                         .then());
 
         this.eventManager.processEvent(this.tenant, event, job, run, event.getObjectId(), event.getObjectType())
                 .block();
 
-        assertThat(notifiee).as("la notification, plus lente que l'usage, a-t-elle eu lieu ?").isTrue();
+        assertThat(notified).as("did the notification, slower than the usage, happen?").isTrue();
     }
 
     @Test
-    public void unEchecNotifieParOnFailureEtPasParOnSuccess() {
+    public void aFailureNotifiesThroughOnFailureAndNotOnSuccess() {
         Job job = new Job();
         Notifications notifications = new Notifications();
         List<Notification> onFailure = List.of(new WebHookNotification());
@@ -359,8 +359,8 @@ public class EventManagerTests {
     }
 
     @Test
-    @DisplayName("l'échec d'un WORKFLOW notifie ses on_failure (avant le 2026-10-10 : Mono.zip annulait l'effet, rien ne partait)")
-    public void unEchecDeWorkflowNotifieParOnFailure() {
+    @DisplayName("a failing WORKFLOW notifies its on_failure (before 2026-10-10: Mono.zip canceled the effect, nothing was sent)")
+    public void aWorkflowFailureNotifiesThroughOnFailure() {
         graal.systems.system.Workflow workflow = new graal.systems.system.Workflow();
         Notifications notifications = new Notifications();
         List<Notification> onFailure = List.of(new WebHookNotification());
@@ -394,7 +394,7 @@ public class EventManagerTests {
         run.setId("run-1");
         run.setJobId(job.getId());
         run.setCreated(now.minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS));
-        // 2026-10-26 : facturé depuis le DÉMARRAGE (50 min), pas depuis la création (1 h, file d'attente comprise).
+        // 2026-10-26: billed from STARTUP (50 min), not from creation (1 h, queue included).
         run.setStartedAt(now.minus(50, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MICROS));
         run.setUpdated(now.minus(1, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MICROS));
 
@@ -457,14 +457,14 @@ public class EventManagerTests {
 
         Map<String, Integer> instanceTypes = EventManager.getInstanceTypes(job);
 
-        // Spark DISTRIBUÉ (numberExecutors >= 2, ADR 0047) : le driver à la taille d'instanceType, et les
-        // trois workers à celle d'executorInstanceType. Le master, de taille fixe, n'est pas facturé.
+        // DISTRIBUTED Spark (numberExecutors >= 2, ADR 0047): the driver at the instanceType size, and the
+        // three workers at that of executorInstanceType. The master, of fixed size, is not billed.
         assertThat(instanceTypes).hasSize(2)
                 .containsEntry("standard_1", 1)
                 .containsEntry("standard_2", 3);
 
         options.setNumberExecutors(1);
-        // Spark LOCAL (D1) : un seul pod, dimensionné par instanceType.
+        // LOCAL Spark (D1): a single pod, sized by instanceType.
         assertThat(EventManager.getInstanceTypes(job)).hasSize(1).containsEntry("standard_1", 1);
 
     }
@@ -474,21 +474,21 @@ public class EventManagerTests {
         Event event = new Event();
         graal.systems.core.Metadata metadata = new graal.systems.core.Metadata();
         metadata.set("status", "complete");
-        metadata.set(graal.systems.system.port.RunRetentionManagerInputPort.LOG, "ligne 1\nligne 2");
+        metadata.set(graal.systems.system.port.RunRetentionManagerInputPort.LOG, "line 1\nline 2");
         metadata.set(graal.systems.system.port.RunRetentionManagerInputPort.REPORT, Map.of("steps", List.of()));
         event.setMetadata(metadata);
 
         Object[] retained = EventManager.takeRetained(event);
 
-        assertThat(retained[0]).isEqualTo("ligne 1\nligne 2");
+        assertThat(retained[0]).isEqualTo("line 1\nline 2");
         assertThat(retained[1]).isEqualTo(Map.of("steps", List.of()));
-        // l'événement rangé reste léger : plus que le statut
+        // the stored event stays light: no more than the status
         assertThat(event.getMetadata().any()).containsOnlyKeys("status");
         assertThat(EventManager.takeRetained(new Event())).containsExactly(null, null);
     }
 
     @Test
-    @DisplayName("ADR 0111 : la durée est posée par le serveur à la fin, depuis le démarrage effectif")
+    @DisplayName("ADR 0111: the duration is set by the server at the end, from the effective start")
     void copyDurationIsServerSide() {
         Instant start = Instant.parse("2026-11-05T10:00:00Z");
         JobRun run = new JobRun();
@@ -504,7 +504,7 @@ public class EventManagerTests {
     }
 
     @Test
-    @DisplayName("ADR 0111 : pas de durée pour un événement qui ne termine pas, ni pour une fin avant le début")
+    @DisplayName("ADR 0111: no duration for an event that does not end, nor for an end before the start")
     void copyDurationIgnoresOtherEvents() {
         Instant start = Instant.parse("2026-11-05T10:00:00Z");
         JobRun run = new JobRun();

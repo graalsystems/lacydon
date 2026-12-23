@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ProjectActivityPage } from '@/features/social/project-activity-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Activité d'un projet (#52) : fil, réactions, commentaires, abonnement. Entrée : « Activité » de la vue d'ensemble. */
+/** Activity of a project (#52): feed, reactions, comments, subscription. Entry: "Activity" of the overview. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/activity')({
   component: ProjectActivityRoute,
 });

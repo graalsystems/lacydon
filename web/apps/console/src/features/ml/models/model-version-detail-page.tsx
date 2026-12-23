@@ -47,14 +47,14 @@ import { VersionRunLink } from './model-detail-page';
 import { isVersionTab, type VersionTab } from './model-tabs';
 
 /**
- * Version de modèle — détail. Deux onglets : Résumé (étape, run d'origine, source — la version est
- * retrouvée dans `findVersionsForModel`, le contrat n'a pas de lecture unitaire) et Artefact
- * (`findModelVersionMetadata`, téléchargement par `downloadModel`). Deux gestes : changer d'étape
- * (`updateModelVersion`, JSON Patch sur `metadata.stage`) et supprimer (`deleteModelVersionById`).
+ * Model version — detail. Two tabs: Summary (stage, source run, source — the version is
+ * found in `findVersionsForModel`, the contract has no single read) and Artifact
+ * (`findModelVersionMetadata`, download through `downloadModel`). Two actions: change stage
+ * (`updateModelVersion`, JSON Patch on `metadata.stage`) and delete (`deleteModelVersionById`).
  *
- * Contre le backend d'aujourd'hui (revue DM-08) : `PATCH` sans routeur (404), métadonnées et
- * téléchargement en `TENANT_CONFIGURATION_ERROR` tant que le stockage des modèles n'est pas
- * provisionné. L'écran suit le contrat ; le mock le sert.
+ * Against today's backend (review DM-08): `PATCH` with no router (404), metadata and
+ * download in `TENANT_CONFIGURATION_ERROR` as long as model storage is not
+ * provisioned. The screen follows the contract; the mock serves it.
  */
 export function ModelVersionDetailPage({
   tenantId,
@@ -178,9 +178,9 @@ export function ModelVersionDetailPage({
 }
 
 /**
- * Changement d'étape : le formulaire `ResourceForm` (mode édition) produit le JSON Patch de la
- * version visée ; passer en `Production` peut archiver les autres versions en production
- * (`stageTransition`). L'interrupteur n'entre pas dans le patch : `toPayload` le note au passage.
+ * Stage change: the `ResourceForm` form (edit mode) produces the JSON Patch of the
+ * targeted version; moving to `Production` can archive the other versions in production
+ * (`stageTransition`). The toggle does not go into the patch: `toPayload` notes it on the way.
  */
 function StageDialog({
   open,
@@ -226,7 +226,7 @@ function StageDialog({
           }}
           onPatch={async (operations: JsonPatchOperation[]) => {
             await patchModelVersion(modelId, versionId, operations);
-            // Les autres versions à archiver : tout sauf la première entrée, qui est la version visée.
+            // The other versions to archive: everything except the first entry, which is the targeted version.
             const others = stageTransition(
               versions,
               versionId,

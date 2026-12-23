@@ -30,20 +30,24 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Le plafond CPU du namespace des runs, lu sur ses ResourceQuota (ADR 0089, page « Abonnement ») : {@code get, list}
- * sur {@code resourcequotas} du namespace, rien d'autre — la règle existe dans le Role du manifeste d'installation
- * ({@code deploy/install/graal-run-rbac.yaml}, pour {@code GET /capacity}) et dans le miroir k3d. Sur un cluster dont
- * le Role ne l'accorde pas, la lecture reçoit 403 : rendu {@link RunNamespaceQuota#FORBIDDEN}, jamais un Role ajouté
- * par graal (règle 4 du {@code CLAUDE.md} : c'est un geste d'infrastructure).
+ * The CPU cap of the run namespace, read from its ResourceQuotas (ADR 0089, "Subscription" page): {@code get,
+ * list} on {@code resourcequotas} of the namespace, nothing else — the rule exists in the Role of the
+ * installation manifest ({@code deploy/install/graal-run-rbac.yaml}, for {@code GET /capacity}) and in the k3d
+ * mirror. On a cluster whose Role does not grant it, the read gets a 403: rendered as {@link
+ * RunNamespaceQuota#FORBIDDEN}, never a Role added by graal (rule 4 of {@code CLAUDE.md}: it is an
+ * infrastructure action).
  *
  * <ul>
- *   <li><strong>Namespace</strong> : {@code graal.run.namespace} (celui de la plateforme) ;</li>
- *   <li><strong>Cluster</strong> : la première infrastructure Kubernetes du locataire plateforme qui lance ses charges
- *       dans ce namespace (comme {@code ResourceUsageSampler}) ;</li>
- *   <li><strong>Plafond</strong> : pour chaque ResourceQuota, sa clé CPU la plus stricte parmi {@code limits.cpu},
- *       {@code requests.cpu} et {@code cpu} (= {@code requests.cpu}) — les gabarits posent requests = limits ; puis le
- *       plus petit des ResourceQuota, chacun étant une contrainte. {@code status.hard}, à défaut {@code spec.hard} ;</li>
- *   <li><strong>Alloué maintenant</strong> : {@code status.used} de la clé qui borne.</li>
+ *   <li><strong>Namespace</strong>: {@code graal.run.namespace} (the platform's);</li>
+ *   <li><strong>Cluster</strong>: the first Kubernetes infrastructure of the platform tenant that launches its
+ *   workloads
+ *       in this namespace (like {@code ResourceUsageSampler});</li>
+ *   <li><strong>Cap</strong>: for each ResourceQuota, its strictest CPU key among {@code limits.cpu},
+ *       {@code requests.cpu} and {@code cpu} (= {@code requests.cpu}) — the templates set requests = limits;
+ *       then the
+ *       smallest of the ResourceQuotas, each being a constraint. {@code status.hard}, failing that {@code
+ *       spec.hard};</li>
+ *   <li><strong>Allocated now</strong>: {@code status.used} of the binding key.</li>
  * </ul>
  */
 @Slf4j
@@ -81,7 +85,7 @@ public class RunNamespaceQuotas implements RunNamespaceQuotaPort {
                 .switchIfEmpty(Mono.fromSupplier(() -> RunNamespaceQuota.unknown(
                         this.namespaceUtils.getRunNamespace(platformTenant()), RunNamespaceQuota.NO_INFRASTRUCTURE)))
                 .onErrorResume(e -> {
-                    log.warn("Quota du namespace des runs illisible : {}", e.toString());
+                    log.warn("Unreadable quota of the runs namespace: {}", e.toString());
                     return Mono.just(RunNamespaceQuota.unknown(this.namespaceUtils.getRunNamespace(platformTenant()), RunNamespaceQuota.ERROR));
                 });
     }
@@ -99,19 +103,19 @@ public class RunNamespaceQuotas implements RunNamespaceQuotaPort {
                                 return of(namespace, client.resourceQuotas().inNamespace(namespace).list().getItems());
                             } catch (KubernetesClientException e) {
                                 if (e.getCode() == 403) {
-                                    log.warn("Quota de {} : 403, le Role de graal-api n'accorde pas get/list sur resourcequotas", namespace);
+                                    log.warn("Quota of {}: 403, graal-api's Role does not grant get/list on resourcequotas", namespace);
                                     return RunNamespaceQuota.unknown(namespace, RunNamespaceQuota.FORBIDDEN);
                                 }
                                 throw e;
                             }
                         })
                 .onErrorResume(e -> {
-                    log.warn("Quota de {} illisible sur {} : {}", namespace, infrastructure.getName(), e.toString());
+                    log.warn("Quota of {} unreadable on {}: {}", namespace, infrastructure.getName(), e.toString());
                     return Mono.just(RunNamespaceQuota.unknown(namespace, RunNamespaceQuota.ERROR));
                 });
     }
 
-    /** Le plafond CPU qui borne parmi ces ResourceQuota, et ce qu'il compte comme alloué. */
+    /** The binding CPU cap among these ResourceQuotas, and what it counts as allocated. */
     static RunNamespaceQuota of(String namespace, List<ResourceQuota> quotas) {
         String boundKey = null;
         Double hard = null;

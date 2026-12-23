@@ -10,10 +10,10 @@ package graal.systems.ai;
  */
 
 /**
- * Une requête d'un jeton machine, telle que la gouvernance la juge : son locataire, son principal, l'opération
- * du contrat qu'elle vise et le projet qu'elle désigne (chemin, ou en-tête {@code X-Graal-Project}).
+ * A request from a machine token, as governance judges it: its tenant, its principal, the contract
+ * operation it targets and the project it designates (path, or {@code X-Graal-Project} header).
  *
- * @param approvalId la validation présentée ({@code X-Graal-Approval}), ou {@code null}
+ * @param approvalId the approval presented ({@code X-Graal-Approval}), or {@code null}
  */
 public record AgentRequest(String tenantId, String principalId, String operationId, String method, String path,
                            String query, String projectId, String approvalId) {

@@ -40,8 +40,9 @@ public interface LocalPaymentMethodRepositoryAdapter {
     Mono<Void> updateFavoritePaymentMethod(Tenant tenant, PaymentMethod paymentMethod);
 
     /**
-     * Réécrit les {@code details} (et {@code updated}) d'un moyen de paiement : l'essai que l'administrateur de la
-     * PLATEFORME modifie (2026-11-06). {@link #updatePaymentMethod} n'écrit que les métadonnées.
+     * Rewrites the {@code details} (and {@code updated}) of a payment method: the trial that the PLATFORM
+     * administrator
+     * changes (2026-11-06). {@link #updatePaymentMethod} only writes the metadata.
      */
     Mono<PaymentMethod> updatePaymentMethodDetails(Tenant tenant, PaymentMethod paymentMethod);
 }

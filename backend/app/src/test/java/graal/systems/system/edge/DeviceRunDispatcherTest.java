@@ -34,7 +34,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
-/** Le chemin d'un run vers un device agent : échéance, retenue, refus, kill, service. */
+/** The path of a run to a device agent: deadline, hold, refusal, kill, service. */
 class DeviceRunDispatcherTest {
 
     static final Instant NOW = Instant.parse("2026-10-19T10:00:00Z");
@@ -61,7 +61,7 @@ class DeviceRunDispatcherTest {
     static Job bashJob() {
         Job job = new Job();
         job.setId("job-1");
-        job.setProjectId("projet-1");
+        job.setProjectId("project-1");
         BashOptions options = new BashOptions();
         options.setLines(List.of("true"));
         job.setOptions(options);
@@ -76,7 +76,7 @@ class DeviceRunDispatcherTest {
     }
 
     @Test
-    @DisplayName("run ponctuel : commande run en file, RETENUE, not_after = maintenant + 24 h (défaut), statut pending ; release la libère")
+    @DisplayName("one-off run: run command queued, HELD, not_after = now + 24 h (default), status pending; release frees it")
     void batchRunIsQueuedWithItsDeadline() {
         Mockito.when(this.specs.build(any(), any(), any(), any(), any())).thenReturn(Mono.just(Map.of("type", "bash", "mode", "batch")));
         DeviceRunDispatcher dispatcher = dispatcher(EdgeSettings.defaults(), EdgeKeys.of(EdgeTestKeys.p256().getPrivate()));
@@ -103,7 +103,7 @@ class DeviceRunDispatcherTest {
     }
 
     @Test
-    @DisplayName("graal.edge.run.not-after est réglable")
+    @DisplayName("graal.edge.run.not-after is configurable")
     void notAfterIsConfigurable() {
         Mockito.when(this.specs.build(any(), any(), any(), any(), any())).thenReturn(Mono.just(Map.of("type", "bash", "mode", "batch")));
         dispatcher(EdgeSettings.defaults().withNotAfter(Duration.ofMinutes(10)), EdgeKeys.of(EdgeTestKeys.p256().getPrivate()))
@@ -114,7 +114,7 @@ class DeviceRunDispatcherTest {
     }
 
     @Test
-    @DisplayName("mode agent coupé (drapeau ou clé) : refus nommé EDGE_DISABLED, rien en file")
+    @DisplayName("agent mode disabled (flag or key): explicit EDGE_DISABLED refusal, nothing queued")
     void disabled() {
         EdgeSettings off = new EdgeSettings(false, "", "", "/", Duration.ofHours(24), Duration.ofSeconds(30), 1 << 20, 10, Duration.ofHours(24),
                 Duration.ofSeconds(2), Duration.ofMinutes(1), "p");
@@ -127,7 +127,7 @@ class DeviceRunDispatcherTest {
     }
 
     @Test
-    @DisplayName("commande trop grosse : DEVICE_SPEC_TOO_LARGE, rien en file")
+    @DisplayName("command too large: DEVICE_SPEC_TOO_LARGE, nothing queued")
     void tooLarge() {
         Mockito.when(this.specs.build(any(), any(), any(), any(), any())).thenReturn(Mono.just(Map.of("type", "bash", "mode", "batch", "x", "y".repeat(4096))));
         assertThatThrownBy(() -> dispatcher(EdgeSettings.defaults().withMaxMessageBytes(1024), EdgeKeys.of(EdgeTestKeys.p256().getPrivate()))
@@ -137,7 +137,7 @@ class DeviceRunDispatcherTest {
     }
 
     @Test
-    @DisplayName("kill d'un run jamais publié : commande retirée, aucun cancel ; déjà publié : cancel")
+    @DisplayName("kill of a never published run: command removed, no cancel; already published: cancel")
     void kill() {
         DeviceRunDispatcher dispatcher = dispatcher(EdgeSettings.defaults(), EdgeKeys.of(EdgeTestKeys.p256().getPrivate()));
         Mockito.when(this.store.isService("tenant-a", "run-1")).thenReturn(Mono.just(false));
@@ -154,11 +154,11 @@ class DeviceRunDispatcherTest {
     }
 
     @Test
-    @DisplayName("service continu : état désiré (génération + 1) au lieu d'une commande run ; kill → l'état désiré sans lui")
+    @DisplayName("continuous service: desired state (generation + 1) instead of a run command; kill → the desired state without it")
     void services() {
         Job job = new Job();
         job.setId("job-2");
-        job.setProjectId("projet-1");
+        job.setProjectId("project-1");
         job.setContinuous(true);
         DockerOptions options = new DockerOptions();
         options.setImage("registry.example.com/client/svc:1");

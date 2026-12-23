@@ -27,16 +27,16 @@ import java.time.Duration;
 import java.util.Map;
 
 /**
- * Le client de l'API REST de Stripe, réduit aux six appels dont graal a besoin (ADR 0036) :
- * recherche et création d'un client, SetupIntent, lecture et détachement d'un PaymentMethod,
- * PaymentIntent. Écrit sur le {@code WebClient} réactif plutôt qu'avec {@code stripe-java} : la
- * bibliothèque pèse 20 Mo pour la version courante, ne fait que du bloquant, et ne se configure (clé,
- * racine de l'API) que par des statiques du processus — un faux serveur de test y serait global.
+ * The client of Stripe's REST API, reduced to the six calls graal needs (ADR 0036):
+ * searching and creating a customer, SetupIntent, reading and detaching a PaymentMethod,
+ * PaymentIntent. Written on the reactive {@code WebClient} rather than with {@code stripe-java}: the
+ * library weighs 20 MB for the current version, only does blocking calls, and can only be configured (key,
+ * API root) through process statics — a fake test server would be global there.
  *
- * <p>Corps en {@code application/x-www-form-urlencoded} (la seule forme qu'accepte l'API v1),
- * version d'API épinglée par {@code Stripe-Version}, délai de 20 s, aucune nouvelle tentative
- * automatique : un {@code POST /v1/payment_intents} porte une {@code Idempotency-Key} (l'identifiant
- * de la transaction graal) qui rend un rejeu sans double débit.</p>
+ * <p>Body as {@code application/x-www-form-urlencoded} (the only form the v1 API accepts),
+ * API version pinned by {@code Stripe-Version}, 20 s timeout, no automatic
+ * retry: a {@code POST /v1/payment_intents} carries an {@code Idempotency-Key} (the id
+ * of the graal transaction) which makes a replay safe from a double charge.</p>
  */
 @Slf4j
 public class StripeApi {
@@ -54,7 +54,7 @@ public class StripeApi {
                 .build();
     }
 
-    /** Une erreur rendue par Stripe : son statut HTTP, son code ({@code card_declined}…) et son message. */
+    /** An error returned by Stripe: its HTTP status, its code ({@code card_declined}…) and its message. */
     public static class StripeException extends RuntimeException {
         private final int status;
         private final String code;
@@ -127,7 +127,7 @@ public class StripeApi {
                 });
     }
 
-    /** Le texte d'un champ, ou {@code null} s'il est absent ou nul. */
+    /** The text of a field, or {@code null} if it is absent or null. */
     public static String text(JsonNode node, String field) {
         if (node == null) {
             return null;

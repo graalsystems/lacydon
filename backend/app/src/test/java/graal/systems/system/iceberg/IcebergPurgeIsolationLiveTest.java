@@ -63,20 +63,21 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * LA preuve de #446 (ADR 0117), sur le VRAI Polaris 1.8.0 limité à un CPU comme dans le chart, et un vrai S3
- * (MinIO) : le locataire A supprime trois tables de 1 300 fichiers AVEC purge pendant que le locataire B commite en
- * continu sur sa table (un chargement + un ajout toutes les 200 ms). On compte les opérations de B.
+ * THE proof of #446 (ADR 0117), on the REAL Polaris 1.8.0 limited to one CPU as in the chart, and a real S3
+ * (MinIO): tenant A deletes three tables of 1,300 files WITH purge while tenant B commits
+ * continuously on its table (one load + one append every 200 ms). We count B's operations.
  *
  * <ul>
- *   <li><strong>avant</strong> — ce que graal faisait jusqu'ici : catalogue en {@code drop-with-purge=true}, la purge
- *       part chez Polaris. Attendu, et mesuré : B échoue (pool S3 de Polaris épuisé, {@code CLOSE_WAIT}) ;</li>
- *   <li><strong>après</strong> — le correctif : catalogue en {@link PolarisCatalog#DROP_WITH_PURGE_VALUE} (Polaris
- *       refuse la purge : 403), DROP réécrit comme le relais le réécrit ({@link IcebergPolarisRelay#withoutPurge}),
- *       purge en file puis faite par {@link IcebergPurgeWorker} et {@link IcebergTablePurger} (client S3 propre,
- *       débit plafonné). Attendu : 0 échec de B, et les fichiers de A effacés.</li>
+ *   <li><strong>before</strong> — what graal did until now: catalog with {@code drop-with-purge=true}, the purge
+ *       goes to Polaris. Expected, and measured: B fails (Polaris's S3 pool exhausted, {@code CLOSE_WAIT});</li>
+ *   <li><strong>after</strong> — the fix: catalog with {@link PolarisCatalog#DROP_WITH_PURGE_VALUE} (Polaris
+ *       refuses the purge: 403), DROP rewritten as the relay rewrites it
+ *       ({@link IcebergPolarisRelay#withoutPurge}), purge queued then done by {@link IcebergPurgeWorker} and
+ *       {@link IcebergTablePurger} (its own S3 client, capped rate). Expected: 0 failures for B, and A's files
+ *       erased.</li>
  * </ul>
- * <p>Lourd (deux Polaris, ~4 min) : lancé par {@code dev/smoke/purge-isolee.sh}, sauté sans
- * {@code GRAAL_TEST_PURGE_ISOLATION=1}. Rapport chiffré sur la sortie et dans {@code dev/data/purge-isolee/}.</p>
+ * <p>Heavy (two Polaris, ~4 min): launched by {@code dev/smoke/purge-isolee.sh}, skipped without
+ * {@code GRAAL_TEST_PURGE_ISOLATION=1}. Figures reported on the output and in {@code dev/data/purge-isolee/}.</p>
  */
 @EnabledIfEnvironmentVariable(named = "GRAAL_TEST_PURGE_ISOLATION", matches = "1")
 class IcebergPurgeIsolationLiveTest {
@@ -91,49 +92,49 @@ class IcebergPurgeIsolationLiveTest {
     static final Schema SCHEMA = new Schema(Types.NestedField.optional(1, "k", Types.LongType.get()));
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    /** Une opération de B : début, réussite, durée, erreur. */
+    /** One operation of B: start, success, duration, error. */
     record Op(Instant at, boolean ok, long millis, String error) {
     }
 
-    /** Le bilan d'un scénario. */
+    /** The results of a scenario. */
     record Report(String scenario, int okBefore, int koBefore, int okAfter, int koAfter, long p95After, int closeWait,
                   int poolTimeouts, long objectsLeft, List<String> errors) {
         String line() {
-            return String.format(Locale.ROOT, "%-6s | B avant : %d ok / %d ko | B pendant/après : %d ok / %d ko (p95 %d ms) | "
-                            + "CLOSE_WAIT Polaris→S3 : %d | « Timeout waiting for connection from pool » : %d | objets de A restants : %d",
+            return String.format(Locale.ROOT, "%-6s | B before: %d ok / %d ko | B during/after: %d ok / %d ko (p95 %d ms) | "
+                            + "CLOSE_WAIT Polaris→S3: %d | 'Timeout waiting for connection from pool': %d | A objects remaining: %d",
                     this.scenario, this.okBefore, this.koBefore, this.okAfter, this.koAfter, this.p95After, this.closeWait,
                     this.poolTimeouts, this.objectsLeft);
         }
     }
 
     @Test
-    @DisplayName("#446 : la purge de A par Polaris met B en échec ; la purge par graal-api, non")
+    @DisplayName("#446: A's purge by Polaris makes B fail; the purge by graal-api does not")
     void aPurgeOfOneTenantNoLongerStarvesAnother() throws Exception {
         List<Report> reports = new ArrayList<>();
         try (Network network = Network.newNetwork()) {
-            reports.add(scenario(network, "avant", "true"));
-            reports.add(scenario(network, "après", PolarisCatalog.DROP_WITH_PURGE_VALUE));
+            reports.add(scenario(network, "before", "true"));
+            reports.add(scenario(network, "after", PolarisCatalog.DROP_WITH_PURGE_VALUE));
         }
         StringBuilder text = new StringBuilder("#446 — Polaris " + POLARIS_IMAGE + " --cpus=1, " + TABLES + " tables × " + FILES
-                + " fichiers purgées, B commite toutes les 200 ms (" + Instant.now() + ")\n");
-        reports.forEach(r -> text.append(r.line()).append('\n').append("       erreurs de B : ").append(r.errors()).append('\n'));
+                + " files purged, B commits every 200 ms (" + Instant.now() + ")\n");
+        reports.forEach(r -> text.append(r.line()).append('\n').append("       B's errors: ").append(r.errors()).append('\n'));
         System.out.println(text);
         Path out = Path.of(System.getProperty("user.dir")).resolve("../../dev/data/purge-isolee").normalize();
         try {
             Files.createDirectories(out);
-            Files.writeString(out.resolve("rapport-" + Instant.now().toString().replace(':', '-') + ".txt"), text);
+            Files.writeString(out.resolve("report-" + Instant.now().toString().replace(':', '-') + ".txt"), text);
         } catch (IOException e) {
-            System.out.println("rapport non écrit : " + e);
+            System.out.println("report not written: " + e);
         }
 
         Report before = reports.get(0);
         Report after = reports.get(1);
-        assertThat(before.koBefore()).as("avant : B sain avant la purge").isZero();
-        assertThat(before.koAfter()).as("avant : la purge de A par Polaris met B en échec (#446)").isPositive();
-        assertThat(after.koBefore()).as("après : B sain avant la purge").isZero();
-        assertThat(after.koAfter()).as("après : la purge de A par graal-api ne prive pas B").isZero();
-        assertThat(after.okAfter()).as("après : B a travaillé pendant la purge").isGreaterThan(50);
-        assertThat(after.objectsLeft()).as("après : les fichiers de A sont effacés").isZero();
+        assertThat(before.koBefore()).as("before: B healthy before the purge").isZero();
+        assertThat(before.koAfter()).as("before: A's purge by Polaris makes B fail (#446)").isPositive();
+        assertThat(after.koBefore()).as("after: B healthy before the purge").isZero();
+        assertThat(after.koAfter()).as("after: A's purge by graal-api does not starve B").isZero();
+        assertThat(after.okAfter()).as("after: B worked during the purge").isGreaterThan(50);
+        assertThat(after.objectsLeft()).as("after: A's files are erased").isZero();
         assertThat(after.poolTimeouts()).isZero();
     }
 
@@ -150,7 +151,7 @@ class IcebergPurgeIsolationLiveTest {
                      .withEnv(Map.of("POLARIS_BOOTSTRAP_CREDENTIALS", "POLARIS,root," + ROOT_SECRET,
                              "AWS_ACCESS_KEY_ID", CountingMinio.ACCESS_KEY, "AWS_SECRET_ACCESS_KEY", CountingMinio.SECRET_KEY,
                              "AWS_REGION", "us-east-1", "JAVA_MAX_MEM_RATIO", "60"))
-                     // La limite du chart (polaris.resources.limits : 1 CPU, 1 Gi) : un seul porteur de fils virtuels.
+                     // The chart's limit (polaris.resources.limits: 1 CPU, 1 Gi): a single carrier for virtual threads.
                      .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withNanoCPUs(1_000_000_000L).withMemory(1024L * 1024 * 1024))
                      .withExposedPorts(8181, 8182)
                      .waitingFor(Wait.forHttp("/q/health/ready").forPort(8182).withStartupTimeout(Duration.ofMinutes(3)))) {
@@ -174,7 +175,7 @@ class IcebergPurgeIsolationLiveTest {
                         Map.entry("io-impl", "org.apache.iceberg.aws.s3.S3FileIO"), Map.entry("s3.endpoint", s3Host),
                         Map.entry("s3.path-style-access", "true"), Map.entry("s3.access-key-id", CountingMinio.ACCESS_KEY),
                         Map.entry("s3.secret-access-key", CountingMinio.SECRET_KEY), Map.entry("client.region", "us-east-1"),
-                        // graal-api n'embarque que le client HTTP du JDK pour le SDK AWS (pas apache-client).
+                        // graal-api only ships the JDK's HTTP client for the AWS SDK (not apache-client).
                         Map.entry("http-client.type", "urlconnection"),
                         Map.entry("rest.client.socket-timeout-ms", "15000"), Map.entry("rest.client.connection-timeout-ms", "5000")));
                 catalog.createNamespace(Namespace.of("t_a"));
@@ -189,34 +190,34 @@ class IcebergPurgeIsolationLiveTest {
 
                 ConcurrentLinkedQueue<Op> ops = new ConcurrentLinkedQueue<>();
                 AtomicBoolean stop = new AtomicBoolean();
-                Thread loop = Thread.ofPlatform().name("locataire-b").start(() -> victimLoop(catalog, victim, ops, stop));
+                Thread loop = Thread.ofPlatform().name("tenant-b").start(() -> victimLoop(catalog, victim, ops, stop));
                 Thread.sleep(BASELINE.toMillis());
                 Instant purgeAt = Instant.now();
                 Thread purgeThread = null;
                 if ("true".equals(dropWithPurge)) {
                     for (TableIdentifier id : big) {
-                        assertThat(admin.drop(id, "purgeRequested=true")).as("Polaris accepte la purge").isEqualTo(204);
+                        assertThat(admin.drop(id, "purgeRequested=true")).as("Polaris accepts the purge").isEqualTo(204);
                     }
                 } else {
-                    // Polaris refuse toute purge, quel que soit le client.
-                    assertThat(admin.drop(big.get(0), "purgeRequested=true")).as("Polaris refuse la purge (ADR 0117)").isEqualTo(403);
+                    // Polaris refuses any purge, whatever the client.
+                    assertThat(admin.drop(big.get(0), "purgeRequested=true")).as("Polaris refuses the purge (ADR 0117)").isEqualTo(403);
                     InMemoryStore store = new InMemoryStore();
                     for (TableIdentifier id : big) {
                         JsonNode loaded = admin.load(id);
-                        // Le relais : DROP sans purge sous le jeton du client, puis la purge en file.
+                        // The relay: DROP without purge under the client's token, then the purge queued.
                         assertThat(admin.drop(id, IcebergPolarisRelay.withoutPurge("purgeRequested=true"))).isEqualTo(204);
                         store.enqueue("a", id.toString(), loaded.path("metadata-location").asString(""),
                                 loaded.path("metadata").path("location").asString(""), "test", Instant.now()).block();
                     }
-                    // Le locataire de l'emplacement : t_a = TenantSchemas.of("a").
+                    // The tenant of the location: t_a = TenantSchemas.of("a").
                     IcebergPurgeSettings settings = IcebergPurgeSettings.defaults();
-                    IcebergTablePurger purger = new IcebergTablePurger(settings, "lake", "", IcebergTablePurger.stsScoped(
+                    IcebergTablePurger purgeTables = new IcebergTablePurger(settings, "lake", "", IcebergTablePurger.stsScoped(
                             new PolarisSettings.Storage("lake", "", s3Host, s3Host, "us-east-1", "", "", CountingMinio.ACCESS_KEY,
                                     CountingMinio.SECRET_KEY)));
-                    IcebergPurgeWorker worker = new IcebergPurgeWorker(store, purger, settings, () -> true);
+                    IcebergPurgeWorker worker = new IcebergPurgeWorker(store, purgeTables, settings, () -> true);
                     purgeThread = Thread.ofPlatform().name("purge-graal").start(() -> {
                         while (worker.once().block() != null) {
-                            // une purge par pas
+                            // one purge per step
                         }
                     });
                 }
@@ -233,7 +234,7 @@ class IcebergPurgeIsolationLiveTest {
                 String logs = polaris.getLogs();
                 int poolTimeouts = logs.split("Timeout waiting for connection from pool", -1).length - 1;
                 long left = count(root, "t_a/");
-                System.out.printf(Locale.ROOT, "%s : objets de A avant purge %d, restants %d%n", name, objectsOfA, left);
+                System.out.printf(Locale.ROOT, "%s: A objects before purge %d, remaining %d%n", name, objectsOfA, left);
                 return new Report(name, (int) before.stream().filter(Op::ok).count(), (int) before.stream().filter(o -> !o.ok()).count(),
                         (int) after.stream().filter(Op::ok).count(), (int) after.stream().filter(o -> !o.ok()).count(),
                         lat.isEmpty() ? -1 : lat.get(Math.min(lat.size() - 1, (int) (lat.size() * 0.95))), closeWait(polaris),
@@ -242,7 +243,7 @@ class IcebergPurgeIsolationLiveTest {
         }
     }
 
-    /** {@code FILES} objets de données dans UN manifeste (un seul ajout), comme les tables de #446. */
+    /** {@code FILES} data objects in ONE manifest (a single append), like the tables of #446. */
     private static TableIdentifier bigTable(RESTCatalog catalog, S3Client root, TableIdentifier id) throws Exception {
         Table t = catalog.createTable(id, SCHEMA, PartitionSpec.unpartitioned(), Map.of());
         String location = t.location().replaceFirst("^s3://lake/", "");
@@ -263,7 +264,7 @@ class IcebergPurgeIsolationLiveTest {
         return id;
     }
 
-    /** B : un chargement et un ajout toutes les 200 ms ; une opération qui dépasse {@link #OP_TIMEOUT} est un échec. */
+    /** B: one load and one append every 200 ms; an operation that exceeds {@link #OP_TIMEOUT} is a failure. */
     private static void victimLoop(RESTCatalog catalog, TableIdentifier victim, ConcurrentLinkedQueue<Op> ops, AtomicBoolean stop) {
         try (ExecutorService pool = Executors.newCachedThreadPool()) {
             int n = 0;
@@ -281,7 +282,7 @@ class IcebergPurgeIsolationLiveTest {
                     f.get(OP_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
                     ops.add(new Op(at, true, (System.nanoTime() - start) / 1_000_000, null));
                 } catch (java.util.concurrent.TimeoutException e) {
-                    ops.add(new Op(at, false, OP_TIMEOUT.toMillis(), "délai de " + OP_TIMEOUT.toSeconds() + " s dépassé"));
+                    ops.add(new Op(at, false, OP_TIMEOUT.toMillis(), "timeout of " + OP_TIMEOUT.toSeconds() + " s exceeded"));
                     f.cancel(true);
                 } catch (Exception e) {
                     Throwable c = e.getCause() == null ? e : e.getCause();
@@ -303,7 +304,7 @@ class IcebergPurgeIsolationLiveTest {
         return s3.listObjectsV2Paginator(r -> r.bucket("lake").prefix(prefix)).contents().stream().count();
     }
 
-    /** Connexions de Polaris vers S3 (port 9000) en CLOSE_WAIT (état 08 de /proc/net/tcp*). */
+    /** Polaris's connections to S3 (port 9000) in CLOSE_WAIT (state 08 of /proc/net/tcp*). */
     private static int closeWait(GenericContainer<?> polaris) throws Exception {
         String tcp = polaris.execInContainer("sh", "-c", "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null").getStdout();
         int n = 0;
@@ -316,7 +317,7 @@ class IcebergPurgeIsolationLiveTest {
         return n;
     }
 
-    /** L'API de Polaris sous {@code root} (authentification interne du banc). */
+    /** The Polaris API as {@code root} (the bench's internal authentication). */
     private static final class Admin {
         private final String base;
         private final HttpClient http = HttpClient.newHttpClient();
@@ -330,7 +331,7 @@ class IcebergPurgeIsolationLiveTest {
                     .header("Content-Type", "application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString(form)).build(),
                     HttpResponse.BodyHandlers.ofString());
             this.token = JSON.readTree(r.body()).path("access_token").asString("");
-            assertThat(this.token).as("jeton root : " + r.body()).isNotBlank();
+            assertThat(this.token).as("root token: " + r.body()).isNotBlank();
         }
 
         private HttpResponse<String> call(String method, String path, String body) throws Exception {
@@ -349,7 +350,7 @@ class IcebergPurgeIsolationLiveTest {
                     .formatted(dropWithPurge, endpoint, endpointInternal);
             HttpResponse<String> r = call("POST", "/api/management/v1/catalogs", body);
             assertThat(r.statusCode()).as(r.body()).isEqualTo(201);
-            // Comme les rôles de locataire de graal (TABLE_DROP + écriture), en un droit pour le banc.
+            // Like graal's tenant roles (TABLE_DROP + write), in a single grant for the bench.
             r = call("PUT", "/api/management/v1/catalogs/graal/catalog-roles/catalog_admin/grants",
                     "{\"grant\": {\"type\": \"catalog\", \"privilege\": \"CATALOG_MANAGE_CONTENT\"}}");
             assertThat(r.statusCode()).as(r.body()).isBetween(200, 204);
@@ -366,7 +367,7 @@ class IcebergPurgeIsolationLiveTest {
         }
     }
 
-    /** La file, en mémoire (la vraie est en base : {@link IcebergPurgeWorkerOnPostgresTest}). */
+    /** The queue, in memory (the real one is in the database: {@link IcebergPurgeWorkerOnPostgresTest}). */
     private static final class InMemoryStore implements IcebergPurgeStore {
         private final ConcurrentLinkedQueue<Purge> pending = new ConcurrentLinkedQueue<>();
 
@@ -395,7 +396,7 @@ class IcebergPurgeIsolationLiveTest {
 
         @Override
         public reactor.core.publisher.Mono<Void> fail(String id, Instant now, Instant nextAttemptAt, String error, boolean terminal) {
-            return reactor.core.publisher.Mono.error(new AssertionError("purge en échec : " + error));
+            return reactor.core.publisher.Mono.error(new AssertionError("purge failed: " + error));
         }
     }
 }

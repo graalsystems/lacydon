@@ -3,20 +3,20 @@ import { apiFetch } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Passerelle LLM (ADR 0080 §2) — tag `llm` de `merged.yaml`. Appels typés locaux sur le contrat,
- * comme le reste de la console : le client orval (`packages/api/src/generated/llm`) est gitignoré et
- * n'est pas exporté par `@graal/api` (même décision que `src/api/contract.ts`).
+ * LLM gateway (ADR 0080 §2) — tag `llm` of `merged.yaml`. Local typed calls on the contract,
+ * like the rest of the console: the orval client (`packages/api/src/generated/llm`) is gitignored and
+ * is not exported by `@graal/api` (same decision as `src/api/contract.ts`).
  *
- * Le contexte `ai` du backend rend tout en `application/json`, sans prédicat d'`Accept` ni de
- * `Content-Type` (`AiRestApiConfiguration`) : l'`Accept` par défaut du mutator convient, et les
- * corps partent en `application/json` (aucune `resource`).
+ * The backend's `ai` context returns everything as `application/json`, with no `Accept` or
+ * `Content-Type` predicate (`AiRestApiConfiguration`): the mutator's default `Accept` is fine, and
+ * bodies are sent as `application/json` (no `resource`).
  *
- * Droits (descriptions du contrat) : `/llm/admin` sur le locataire pour les fournisseurs, les
- * modèles, les budgets écrits et le journal complet ; `/llm/admin` sur le PROJET pour ses clés ;
- * `/llm/read` sur le projet pour son budget et son journal.
+ * Permissions (contract descriptions): `/llm/admin` on the tenant for providers,
+ * models, written budgets and the complete log; `/llm/admin` on the PROJECT for its keys;
+ * `/llm/read` on the project for its budget and log.
  *
- * Écritures : le contrat n'a que des `PUT` où « les champs présents sont remplacés ». La console
- * n'envoie donc QUE les champs modifiés (`partialFromPatch`, `ai-forms.ts`) — jamais l'objet entier.
+ * Writes: the contract only has `PUT`s where "the fields present are replaced". The console
+ * therefore sends ONLY the modified fields (`partialFromPatch`, `ai-forms.ts`) — never the whole object.
  */
 export const LLM_PROVIDER_KINDS = ['openai', 'ollama', 'vllm', 'llamacpp', 'tgi'] as const;
 export type LlmProviderKind = (typeof LLM_PROVIDER_KINDS)[number];
@@ -25,7 +25,7 @@ export type LlmCapability = (typeof LLM_CAPABILITIES)[number];
 export const BUDGET_PERIODS = ['day', 'month'] as const;
 export type BudgetPeriod = (typeof BUDGET_PERIODS)[number];
 
-/** Schéma `LlmProvider` : la clé d'API n'est JAMAIS rendue, seulement `has_api_key`. */
+/** `LlmProvider` schema: the API key is NEVER returned, only `has_api_key`. */
 export type LlmProvider = {
   id: string;
   name: string;
@@ -38,7 +38,7 @@ export type LlmProvider = {
   created?: string;
   updated?: string;
 };
-/** Schéma `LlmProviderInput` (`api_key: null` retire la clé). */
+/** `LlmProviderInput` schema (`api_key: null` removes the key). */
 export type LlmProviderInput = {
   name?: string;
   kind?: LlmProviderKind;
@@ -70,7 +70,7 @@ export type LlmModelInput = {
   enabled?: boolean;
 };
 
-/** Schéma `LlmKey` : `prefix` et `last_four`, jamais la clé. */
+/** `LlmKey` schema: `prefix` and `last_four`, never the key. */
 export type LlmKey = {
   id: string;
   project_id: string;
@@ -83,7 +83,7 @@ export type LlmKey = {
   revoked?: string | null;
   last_used?: string | null;
 };
-/** Schéma `LlmKeyCreated` : la clé, rendue UNE fois, dans `key`. */
+/** `LlmKeyCreated` schema: the key, returned ONCE, in `key`. */
 export type LlmKeyCreated = LlmKey & { key?: string };
 export type LlmKeyInput = { project_id: string; name?: string; expires_in_days?: number };
 
@@ -101,11 +101,11 @@ export type LlmBudgetConsumption = {
   reserved?: number;
   remaining?: number;
 };
-/** Schéma `LlmBudgetView` : le budget (ou le défaut de la plateforme) et sa fenêtre courante. */
+/** `LlmBudgetView` schema: the budget (or the platform default) and its current window. */
 export type LlmBudgetView = LlmBudget & { platform_default?: boolean; consumption?: LlmBudgetConsumption };
 export type LlmBudgetInput = { period?: BudgetPeriod; token_limit: number; pii_masking?: boolean };
 
-/** Schéma `LlmUsage` : les MÉTADONNÉES d'un appel — jamais son contenu. */
+/** `LlmUsage` schema: the METADATA of a call — never its content. */
 export type LlmUsage = {
   id: string;
   project_id: string;
@@ -125,12 +125,12 @@ export type LlmUsage = {
 };
 export type LlmUsageFilter = { projectId?: string | undefined; since?: string | undefined; limit?: number };
 
-/** Usage du jeton (`LlmTokenUsage`), commun aux réponses des assistants. */
+/** Token usage (`LlmTokenUsage`), common to the assistants' responses. */
 export type LlmTokenUsage = { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 
 const enc = encodeURIComponent;
 
-// --- fournisseurs -----------------------------------------------------------------------------
+// --- suppliers -----------------------------------------------------------------------------
 export const listLlmProviders = (signal?: AbortSignal) =>
   apiFetch<LlmProvider[]>({ url: '/llm/providers', method: 'GET', signal });
 export const getLlmProvider = (id: string, signal?: AbortSignal) =>
@@ -141,11 +141,11 @@ export const updateLlmProvider = (id: string, input: LlmProviderInput) =>
   apiFetch<LlmProvider>({ url: `/llm/providers/${enc(id)}`, method: 'PUT', data: input });
 export const deleteLlmProvider = (id: string) =>
   apiFetch<void>({ url: `/llm/providers/${enc(id)}`, method: 'DELETE' });
-/** `POST /llm/providers/{id}/check` : le serveur appelle `GET /models` du fournisseur. */
+/** `POST /llm/providers/{id}/check`: the server calls the provider's `GET /models`. */
 export const checkLlmProvider = (id: string) =>
   apiFetch<LlmProviderCheck>({ url: `/llm/providers/${enc(id)}/check`, method: 'POST' });
 
-// --- modèles ----------------------------------------------------------------------------------
+// --- models -----------------------------------------------------------------------------------
 export const listLlmModels = (signal?: AbortSignal) =>
   apiFetch<LlmModel[]>({ url: '/llm/models', method: 'GET', signal });
 export const getLlmModel = (id: string, signal?: AbortSignal) =>
@@ -158,9 +158,9 @@ export const deleteLlmModel = (id: string) =>
   apiFetch<void>({ url: `/llm/models/${enc(id)}`, method: 'DELETE' });
 
 /**
- * `GET /llm/v1/models` (`listLlmModels` au contrat) : les modèles appelables par la passerelle, par le nom à
- * mettre dans `model`. Contrairement à `GET /llm/models`, elle n'exige pas `/llm/admin` : c'est elle qui
- * alimente le choix du modèle d'une étape de workflow (ADR 0102).
+ * `GET /llm/v1/models` (`listLlmModels` in the contract): the models callable through the gateway, by the name to
+ * put in `model`. Unlike `GET /llm/models`, it does not require `/llm/admin`: it is what
+ * feeds the model choice of a workflow step (ADR 0102).
  */
 export type GatewayModel = { id?: string; object?: string; owned_by?: string; capability?: LlmCapability };
 export const listGatewayModels = (signal?: AbortSignal) =>
@@ -171,10 +171,10 @@ export const listGatewayModels = (signal?: AbortSignal) =>
     signal,
   }).then((list) => list.data ?? []);
 
-// --- clés d'un projet -------------------------------------------------------------------------
+// --- project keys -----------------------------------------------------------------------------
 export const listLlmKeys = (projectId: string, signal?: AbortSignal) =>
   apiFetch<LlmKey[]>({ url: '/llm/keys', method: 'GET', params: { project_id: projectId }, signal });
-/** La réponse porte la clé EN CLAIR : elle ne doit entrer dans aucun cache (voir `key-reveal.tsx`). */
+/** The response carries the key IN CLEAR TEXT: it must not enter any cache (see `key-reveal.tsx`). */
 export const createLlmKey = (input: LlmKeyInput) =>
   apiFetch<LlmKeyCreated>({ url: '/llm/keys', method: 'POST', data: input });
 export const revokeLlmKey = (id: string) => apiFetch<void>({ url: `/llm/keys/${enc(id)}`, method: 'DELETE' });
@@ -186,7 +186,7 @@ export const getLlmBudget = (projectId: string, signal?: AbortSignal) =>
   apiFetch<LlmBudgetView>({ url: `/llm/budgets/${enc(projectId)}`, method: 'GET', signal });
 export const saveLlmBudget = (projectId: string, input: LlmBudgetInput) =>
   apiFetch<LlmBudgetView>({ url: `/llm/budgets/${enc(projectId)}`, method: 'PUT', data: input });
-/** Retirer le budget écrit : le projet repasse au plafond par défaut de la plateforme. */
+/** Remove the written budget: the project goes back to the platform's default cap. */
 export const deleteLlmBudget = (projectId: string) =>
   apiFetch<void>({ url: `/llm/budgets/${enc(projectId)}`, method: 'DELETE' });
 

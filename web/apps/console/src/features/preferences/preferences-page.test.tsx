@@ -6,14 +6,14 @@ import { renderWithProviders } from '@/test/render';
 import { ThemeProvider } from '@/theme/theme-provider';
 import { PreferencesPage } from './preferences-page';
 
-describe('préférences', () => {
+describe('preferences', () => {
   beforeAll(() => i18n.changeLanguage('fr'));
   afterEach(async () => {
     localStorage.clear();
     await i18n.changeLanguage('fr');
   });
 
-  it('le mode choisi s’applique à <html> et se garde dans ce navigateur', () => {
+  it('the chosen mode applies to <html> and is kept in this browser', () => {
     renderWithProviders(
       <ThemeProvider>
         <PreferencesPage />
@@ -25,7 +25,7 @@ describe('préférences', () => {
     expect(screen.getByTestId('preferences-theme-light').getAttribute('data-state')).toBe('on');
   });
 
-  it('la langue change l’interface aussitôt', async () => {
+  it('the language changes the interface at once', async () => {
     renderWithProviders(
       <ThemeProvider>
         <PreferencesPage />

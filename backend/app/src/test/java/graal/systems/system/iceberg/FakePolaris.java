@@ -29,12 +29,12 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Un Polaris EN MÉMOIRE, au protocole de la 1.8.0 (API de gestion et catalogue REST, chemins et corps relus
- * dans spec/polaris-management-service.yml de l'amont, et mesurés le 2026-10-23 par
- * dev/k3d/catalogue-alternatives/sonde.sh) : ce que {@link PolarisClient} appelle, et rien d'autre. Chaque
- * appel doit porter un jeton de l'émetteur de graal-api au {@code sub} {@code root}, avec
- * {@code PRINCIPAL_ROLE:ALL}, et l'en-tête {@code Polaris-Realm} (sinon 401) — comme le vrai, en
- * authentification externe seule.
+ * An IN-MEMORY Polaris, speaking the 1.8.0 protocol (management API and REST catalog, paths and bodies read
+ * back from the upstream spec/polaris-management-service.yml, and measured on 2026-10-23 by
+ * dev/k3d/catalog-alternatives/probe.sh): what {@link PolarisClient} calls, and nothing else. Each
+ * call must carry a token of graal-api's issuer with {@code sub} {@code root}, with
+ * {@code PRINCIPAL_ROLE:ALL}, and the {@code Polaris-Realm} header (else 401) — like the real one, with
+ * external authentication only.
  */
 final class FakePolaris implements AutoCloseable {
 
@@ -44,17 +44,17 @@ final class FakePolaris implements AutoCloseable {
 
     final HttpServer server;
     final IcebergOidcIssuer issuer;
-    /** Le catalogue (corps de création, plus entityVersion), {@code null} tant qu'il n'existe pas. */
+    /** The catalog (creation body, plus entityVersion), {@code null} as long as it does not exist. */
     ObjectNode catalog;
-    /** rôle de catalogue → droits « type|chemin|privilège ». */
+    /** catalog role → grants "type|path|privilege". */
     final Map<String, Set<String>> catalogRoles = new LinkedHashMap<>();
-    /** rôle de principal → rôles de catalogue qu'il porte. */
+    /** principal role → catalog roles it carries. */
     final Map<String, Set<String>> principalRoles = new LinkedHashMap<>();
-    /** principal → rôles de principal. */
+    /** principal → principal roles. */
     final Map<String, Set<String>> principals = new LinkedHashMap<>();
-    /** namespace (niveaux séparés par \u001F) → corps (namespace, propriétés). */
+    /** namespace (levels separated by \u001F) → body (namespace, properties). */
     final Map<String, ObjectNode> namespaces = new LinkedHashMap<>();
-    /** « ns.table » → metadata-location. */
+    /** "ns.table" → metadata-location. */
     final Map<String, String> tables = new LinkedHashMap<>();
     final List<String> calls = new CopyOnWriteArrayList<>();
 
@@ -156,7 +156,7 @@ final class FakePolaris implements AutoCloseable {
         } else if (seg.length == 3) {
             send(ex, 200, names("roles", this.catalogRoles.keySet()));
         } else if (seg.length == 4 && method.equals("DELETE")) {
-            // DELETE catalogs/graal/catalog-roles/{r} : le rôle et ses droits partent, et il quitte les rôles de principal.
+            // DELETE catalogs/graal/catalog-roles/{r}: the role and its grants go, and it leaves the principal roles.
             String role = dec(seg[3]);
             if (this.catalogRoles.remove(role) == null) {
                 send(ex, 404, JSON.createObjectNode().put("error", "NotFound"));
@@ -169,7 +169,7 @@ final class FakePolaris implements AutoCloseable {
         }
     }
 
-    /** {@code catalogs/graal/catalog-roles/{r}/grants} : GET liste, PUT ajoute, POST retire. */
+    /** {@code catalogs/graal/catalog-roles/{r}/grants}: GET lists, PUT adds, POST removes. */
     private void grants(HttpExchange ex, String method, Set<String> g, JsonNode body) throws IOException {
         if (g == null) {
             send(ex, 404, JSON.createObjectNode().put("error", "NotFound"));
@@ -232,7 +232,7 @@ final class FakePolaris implements AutoCloseable {
         if (carried == null) {
             send(ex, 404, JSON.createObjectNode().put("error", "NotFound"));
         } else if (seg.length == 2 && method.equals("DELETE")) {
-            // DELETE principal-roles/{r} : le rôle part, et ses principaux le perdent.
+            // DELETE principal-roles/{r}: the role goes, and its principals lose it.
             this.principalRoles.remove(pr);
             this.principals.values().forEach(roles -> roles.remove(pr));
             send(ex, 204, null);
@@ -295,13 +295,13 @@ final class FakePolaris implements AutoCloseable {
         return r;
     }
 
-    /** L'emplacement que Polaris CALCULE pour un namespace : la base du catalogue, puis ses niveaux. */
+    /** The location that Polaris COMPUTES for a namespace: the catalog's base, then its levels. */
     private String locationOf(String ns) {
         String base = this.catalog.path("properties").path("default-base-location").asString("");
         return base + ns.replace("\u001F", "/") + "/";
     }
 
-    /** Un namespace tel que le rendrait Polaris (emplacement calculé), pour amorcer un test. */
+    /** A namespace as Polaris would return it (computed location), to bootstrap a test. */
     ObjectNode putNamespace(String name, Map<String, String> properties) {
         ObjectNode ns = JSON.createObjectNode();
         for (String l : name.split("\u001F")) {
@@ -380,7 +380,7 @@ final class FakePolaris implements AutoCloseable {
             send(ex, 200, r);
         } else {
             if (query != null && query.contains("snapshots=refs")) {
-                // Polaris 1.8.0, mesuré : 400 sur une table à instantanés hors de toute ref (POC k3d, D1).
+                // Polaris 1.8.0, measured: 400 on a table with snapshots outside any ref (POC k3d, D1).
                 send(ex, 400, JSON.createObjectNode().put("error", "Cannot set metadata location with changes to table metadata"));
                 return;
             }
@@ -395,7 +395,7 @@ final class FakePolaris implements AutoCloseable {
             m.put("table-uuid", UUID.nameUUIDFromBytes((ns + "." + table).getBytes(StandardCharsets.UTF_8)).toString());
             m.put("location", "s3://graal-iceberg/" + ns + "/x").put("current-schema-id", 0).put("current-snapshot-id", 7);
             ObjectNode schema = m.putArray("schemas").addObject().put("type", "struct").put("schema-id", 0);
-            schema.putArray("fields").addObject().put("id", 1).put("name", "jour").put("required", true).put("type", "date");
+            schema.putArray("fields").addObject().put("id", 1).put("name", "day").put("required", true).put("type", "date");
             m.putArray("snapshots").addObject().put("snapshot-id", 7).put("timestamp-ms", 1_760_000_000_000L);
             send(ex, 200, r);
         }

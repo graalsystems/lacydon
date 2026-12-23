@@ -17,15 +17,15 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * S2 — correction d'un balayage qui ne trouvait rien.
+ * S2 — fix of a scan that found nothing.
  *
- * <p>Cette configuration balayait {@code graal.systems.system.timeline.remote}, paquet qui
- * n'existe plus : le module {@code remote-timeline} a été écarté à l'import S0
- * ({@code backend/IMPORT.md} §2.2) et {@code jdbc-timeline} le remplace, avec son adaptateur dans
- * {@code graal.systems.system.timeline.local}. Le balayage ne ramenait donc AUCUN bean, en silence.
- * Symptôme au premier démarrage de {@code graal-api} :
+ * <p>This configuration scanned {@code graal.systems.system.timeline.remote}, a package that no longer
+ * exists: the {@code remote-timeline} module was left out at the S0 import
+ * ({@code backend/IMPORT.md} §2.2) and {@code jdbc-timeline} replaces it, with its adapter in
+ * {@code graal.systems.system.timeline.local}. So the scan brought back NO bean, silently.
+ * Symptom at the first startup of {@code graal-api}:
  * {@code ProjectManager required a bean of type 'ActivityRepositoryAdapter' that could not be
- * found} — alors que {@code R2dbcActivityRepositoryAdapterImpl} était bien sur le classpath.</p>
+ * found} — although {@code R2dbcActivityRepositoryAdapterImpl} was indeed on the classpath.</p>
  */
 @Configuration
 @ComponentScan(basePackageClasses = TimelineConfig.class,

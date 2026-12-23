@@ -74,9 +74,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Les ponts notification : un test par pont (trois beans), et ce que la frontiere HTTP imposait —
- * l'emetteur plateforme que {@code MessageManager} exige, le locataire relu, et les variables de
- * gabarit qui traversaient le JSON.
+ * The notification bridges: one test per bridge (three beans), and what the HTTP boundary imposed —
+ * the platform issuer that {@code MessageManager} requires, the tenant reread, and the template
+ * variables that went through JSON.
  */
 class NotificationBridgesTest {
 
@@ -84,7 +84,7 @@ class NotificationBridgesTest {
     private final MessageManagerInputPort messages = mock(MessageManagerInputPort.class);
     private final NotificationManagerInputPort notifications = mock(NotificationManagerInputPort.class);
 
-    /** Le mapper de l'application : memes mixins que ceux que le JSON de la requete traversait. */
+    /** The application mapper: same mixins as those the request JSON went through. */
     private final JsonMapper objectMapper = mapper();
 
     private final NotificationBridges bridges = new NotificationBridges(new InternalCall("", "graal-internal", "platform-admin"),
@@ -105,7 +105,7 @@ class NotificationBridgesTest {
     void before() {
         when(this.tenants.findTenantById("energie-demo")).thenReturn(Mono.just(this.notificationTenant).hide());
         when(this.tenants.findTenantById(SharedConstants.ADMIN_TENANT)).thenReturn(Mono.just(this.adminTenant).hide());
-        when(this.tenants.findTenantById("inconnu")).thenReturn(Mono.<Tenant>empty().hide());
+        when(this.tenants.findTenantById("unknown")).thenReturn(Mono.<Tenant>empty().hide());
         when(this.messages.sendMessage(any(), any(), any())).thenAnswer(i -> observed(i.getArgument(1)));
         when(this.notifications.sendNotification(any(), any())).thenAnswer(i -> observed(null).then());
     }
@@ -115,15 +115,15 @@ class NotificationBridgesTest {
     }
 
     /**
-     * Le pont est APPELE depuis un fil non bloquant de Reactor, pas seulement souscrit : un
-     * {@code block()} a l'assemblage leverait aussi {@code IllegalStateException}.
+     * The bridge is CALLED from a non-blocking Reactor thread, not only subscribed: a
+     * {@code block()} at assembly would also throw {@code IllegalStateException}.
      */
     private static void call(Supplier<Mono<?>> mono) {
         Mono.defer(mono).subscribeOn(Schedulers.parallel()).block();
     }
 
     @Test
-    @DisplayName("billing : MessageSenderAdapter, courriel de facturation et facture jointe")
+    @DisplayName("billing: MessageSenderAdapter, billing email and attached invoice")
     void billingMessageSenderBridge() {
         var bridge = this.bridges.billingMessageSenderBridge();
         Subscription subscription = new Subscription();
@@ -142,8 +142,8 @@ class NotificationBridgesTest {
         assertThat(sent.getSubject()).isEqualTo("Billing Statement Available [Account: energie-demo]");
         assertThat(sent.getFrom()).isEqualTo("no-reply@graal.systems");
         assertThat(sent.getTo()).isEqualTo("mail:claire@energie.test");
-        // Par HTTP, vars traversait le JSON : le gabarit lit des cartes aux cles du contrat, pas
-        // des beans Java. « paymentmethod » porte la societe, comme l'adaptateur Feign l'envoyait.
+        // Over HTTP, vars went through JSON: the template reads maps keyed by the contract keys, not
+        // Java beans. "paymentmethod" carries the company, as the Feign adapter sent it.
         assertThat(sent.getVars().get("contact")).isInstanceOf(Map.class);
         assertThat((Map<String, Object>) sent.getVars().get("contact")).containsEntry("first_name", "Claire");
         assertThat((Map<String, Object>) sent.getVars().get("paymentmethod")).containsEntry("name", "Energie SA");
@@ -151,10 +151,10 @@ class NotificationBridgesTest {
 
         ByteBufferBlob pdf = new ByteBufferBlob();
         BlobMetadata metadata = new BlobMetadata();
-        metadata.setFilename("facture.pdf");
+        metadata.setFilename("invoice.pdf");
         metadata.setContentType(MimeTypeUtils.parseMimeType("application/pdf"));
         pdf.setMetadata(metadata);
-        byte[] bytes = "%PDF-1.7 facture".getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = "%PDF-1.7 invoice".getBytes(StandardCharsets.UTF_8);
         pdf.setData(Flux.just(DefaultDataBufferFactory.sharedInstance.wrap(bytes)));
 
         call(() -> bridge.sendInvoiceMail(this.tenant, subscription, invoice, Optional.of(pdf)));
@@ -165,7 +165,7 @@ class NotificationBridgesTest {
         assertThat(message.getValue().getBody()).isEqualTo("template:invoice");
         assertThat(message.getValue().getVars()).doesNotContainKey("paymentmethod");
         Blob joined = attachment.getValue().orElseThrow();
-        assertThat(joined.getMetadata().getFilename()).isEqualTo("facture.pdf");
+        assertThat(joined.getMetadata().getFilename()).isEqualTo("invoice.pdf");
         assertThat(joined.getMetadata().getContentType().toString()).isEqualTo("application/pdf");
         assertThat(joined.getMetadata().getSize()).isEqualTo(bytes.length);
         assertThat(joined.toBytes().block()).isEqualTo(bytes);
@@ -174,7 +174,7 @@ class NotificationBridgesTest {
     }
 
     @Test
-    @DisplayName("support : MessageSenderAdapter, accueil et message aux equipes internes")
+    @DisplayName("support: MessageSenderAdapter, welcome and message to the internal teams")
     void supportMessageSenderBridge() {
         var bridge = this.bridges.supportMessageSenderBridge();
 
@@ -201,7 +201,7 @@ class NotificationBridgesTest {
     }
 
     @Test
-    @DisplayName("support : un ticket qui n'est pas une inscription n'envoie rien ; un champ nul rend une erreur, pas une exception")
+    @DisplayName("support: a ticket that is not a sign-up sends nothing; a null field yields an error, not an exception")
     void supportBusinessNotificationEdges() {
         var bridge = this.bridges.supportMessageSenderBridge();
         Ticket other = new Ticket();
@@ -209,14 +209,14 @@ class NotificationBridgesTest {
         call(() -> bridge.sendBusinessNotificationMessage(other));
         verify(this.messages, never()).sendMessage(any(), any(), any());
 
-        // Map.of refuse une valeur nulle : dans le Mono.fromCallable d'origine c'etait un signal
-        // d'erreur, que TicketManager rattrape et journalise. Le pont ne doit pas lever a l'assemblage.
+        // Map.of rejects a null value: in the original Mono.fromCallable it was an error
+        // signal, which TicketManager catches and logs. The bridge must not throw at assembly.
         Mono<Void> withoutPhone = bridge.sendBusinessNotificationMessage(subscriptionTicket(null));
         assertThatThrownBy(() -> call(() -> withoutPhone)).isInstanceOf(NullPointerException.class);
     }
 
     @Test
-    @DisplayName("system : NotificationRepositoryAdapter, six notifications de run, erreurs avalees")
+    @DisplayName("system: NotificationRepositoryAdapter, six notifications de run, errors avalees")
     void systemNotificationRepositoryBridge() {
         var bridge = this.bridges.systemNotificationRepositoryBridge();
         Job job = new Job();
@@ -224,7 +224,7 @@ class NotificationBridgesTest {
         JobRun run = new JobRun();
         run.setId("r1");
         Workflow workflow = new Workflow();
-        workflow.setName("chaine");
+        workflow.setName("chain");
         WorkflowRun workflowRun = new WorkflowRun();
         workflowRun.setId("w1");
 
@@ -243,47 +243,47 @@ class NotificationBridgesTest {
         assertThat(notification.getAllValues()).extracting(Notification::getIcon).containsExactly(
                 "success", "success", "failed", "success", "success", "failed");
         assertThat(notification.getAllValues().get(0).getBody()).isEqualTo("Run r1 for job prevision has started");
-        assertThat(notification.getAllValues().get(5).getBody()).isEqualTo("Run w1 for workflow chaine has failed");
+        assertThat(notification.getAllValues().get(5).getBody()).isEqualTo("Run w1 for workflow chain has failed");
         assertThat(notification.getAllValues()).extracting(Notification::getTo).containsOnly("claire");
         assertOnlyThePlatformIssuerWasSeen(6, "energie-demo");
 
-        // Une notification perdue ne fait jamais echouer le run : locataire inconnu, gestionnaire en erreur.
-        call(() -> bridge.startedJobRun(tenant("inconnu"), "claire", job, run));
-        when(this.notifications.sendNotification(any(), any())).thenReturn(Mono.error(new IllegalStateException("boite pleine")));
+        // A lost notification never makes the run fail: unknown tenant, manager in error.
+        call(() -> bridge.startedJobRun(tenant("unknown"), "claire", job, run));
+        when(this.notifications.sendNotification(any(), any())).thenReturn(Mono.error(new IllegalStateException("mailbox full")));
         call(() -> bridge.completeJobRun(this.tenant, "claire", job, run));
     }
 
     @Test
-    @DisplayName("locataire inconnu de notification : TENANT_NOT_FOUND avant le gestionnaire")
+    @DisplayName("tenant unknown to notification: TENANT_NOT_FOUND before the manager")
     void anUnknownTenantIsRefusedBeforeTheManager() {
         assertNamedError(() -> call(() -> this.bridges.supportMessageSenderBridge()
-                .sendWelcomeMail(tenant("inconnu"), "Claire", "claire@energie.test")), "TENANT_NOT_FOUND");
+                .sendWelcomeMail(tenant("unknown"), "Claire", "claire@energie.test")), "TENANT_NOT_FOUND");
         verify(this.messages, never()).sendMessage(any(), any(), any());
     }
 
     /**
-     * Les autres tests simulent {@code MessageManager} : ils ne voient donc pas ce que le vrai
-     * gestionnaire fait de l'envoi. Ici tout est reel jusqu'au transport SMTP — pont,
-     * {@code InternalCall}, {@code MessageManager} et son controle d'emetteur, gabarit FreeMarker,
-     * {@code SimpleMailMessageChannelAdapterImpl} — et seul {@code doSend} est remplace, pour noter
-     * sur quel fil il s'execute. Le pont est appele depuis un fil non bloquant de Reactor, comme
-     * depuis la boucle d'evenements ou le fil du pilote R2DBC ({@code POST /tickets}) : l'envoi,
-     * bloquant, ne doit pas y rester.
+     * The other tests simulate {@code MessageManager}: so they do not see what the real
+     * manager does with the sending. Here everything is real down to the SMTP transport — bridge,
+     * {@code InternalCall}, {@code MessageManager} and its issuer check, FreeMarker template,
+     * {@code SimpleMailMessageChannelAdapterImpl} — and only {@code doSend} is replaced, to record
+     * on which thread it runs. The bridge is called from a non-blocking Reactor thread, as from
+     * the event loop or the R2DBC driver thread ({@code POST /tickets}): the sending,
+     * which blocks, must not stay there.
      */
     @Test
-    @DisplayName("support : l'accueil, du pont jusqu'au serveur SMTP, n'est jamais envoye sur un fil non bloquant")
+    @DisplayName("support: the welcome, from the bridge to the SMTP server, is never sent on a non-blocking thread")
     void theWelcomeMailNeverBlocksTheCallerThread() {
-        List<String> fils = new ArrayList<>();
-        List<Boolean> filsNonBloquants = new ArrayList<>();
-        List<String> destinataires = new ArrayList<>();
+        List<String> threads = new ArrayList<>();
+        List<Boolean> nonBlockingThreads = new ArrayList<>();
+        List<String> recipients = new ArrayList<>();
         JavaMailSenderImpl smtp = new JavaMailSenderImpl() {
             @Override
             protected void doSend(MimeMessage[] mimeMessages, Object[] originalMessages) {
                 for (MimeMessage mimeMessage : mimeMessages) {
-                    fils.add(Thread.currentThread().getName());
-                    filsNonBloquants.add(Schedulers.isInNonBlockingThread());
+                    threads.add(Thread.currentThread().getName());
+                    nonBlockingThreads.add(Schedulers.isInNonBlockingThread());
                     try {
-                        destinataires.add(mimeMessage.getAllRecipients()[0].toString());
+                        recipients.add(mimeMessage.getAllRecipients()[0].toString());
                     } catch (MessagingException e) {
                         throw new IllegalStateException(e);
                     }
@@ -293,8 +293,8 @@ class NotificationBridgesTest {
         SharedPublicUrlsProperties urls = new SharedPublicUrlsProperties();
         urls.setConsole("https://console.graal.test");
         urls.setDocumentation("https://docs.graal.test");
-        // La vraie règle « administrateur de la plateforme » (AbstractRbacService) : InternalCall porte
-        // platform-admin, et c'est ce qui ouvre MessageManager.sendMessage depuis le 2026-10-03.
+        // The real "platform administrator" rule (AbstractRbacService): InternalCall carries
+        // platform-admin, and that is what opens MessageManager.sendMessage since 2026-10-03.
         MessageManager manager = new MessageManager(new graal.systems.security.rbac.AbstractRbacService() {
             @Override
             public reactor.core.publisher.Mono<Void> assign(graal.systems.core.Tenant t, String r, String pt, String pi, String rt, String ri) {
@@ -312,28 +312,28 @@ class NotificationBridgesTest {
 
         call(() -> real.supportMessageSenderBridge().sendWelcomeMail(this.tenant, "Claire", "claire@energie.test"));
 
-        assertThat(destinataires).containsExactly("claire@energie.test");
-        assertThat(filsNonBloquants)
-                .as("envoi SMTP sur le fil non bloquant %s — il doit partir sur boundedElastic", fils)
+        assertThat(recipients).containsExactly("claire@energie.test");
+        assertThat(nonBlockingThreads)
+                .as("SMTP send on the non-blocking thread %s — it must go out on boundedElastic", threads)
                 .containsExactly(false);
-        assertThat(fils.getFirst()).startsWith("boundedElastic-");
+        assertThat(threads.getFirst()).startsWith("boundedElastic-");
     }
 
     /**
-     * Dette 27 (2026-10-06) : le courriel de facture n'etait jamais parti, faute de gabarit
-     * {@code invoice.html}. Tout est reel jusqu'au transport SMTP, comme ci-dessus — pont, mapper de
-     * l'application AVEC les mixins de billing (cles {@code start_period}, {@code total.amount}…),
-     * {@code MessageManager}, FreeMarker, {@code SimpleMailMessageChannelAdapterImpl} — et le
-     * {@code MimeMessage} reellement construit est relu : sujet, corps HTML, piece jointe PDF.
+     * Debt 27 (2026-10-06): the invoice email had never been sent, for lack of an
+     * {@code invoice.html} template. Everything is real down to the SMTP transport, as above — bridge, application
+     * mapper WITH the billing mixins (keys {@code start_period}, {@code total.amount}…),
+     * {@code MessageManager}, FreeMarker, {@code SimpleMailMessageChannelAdapterImpl} — and the
+     * {@code MimeMessage} actually built is read back: subject, HTML body, PDF attachment.
      */
     @Test
-    @DisplayName("billing : le courriel de facture est rendu par le vrai gabarit et part avec son PDF")
+    @DisplayName("billing: the invoice email is rendered by the real template and goes out with its PDF")
     void theInvoiceMailIsRenderedAndSentWithItsPdf() throws Exception {
-        List<MimeMessage> envoyes = new ArrayList<>();
+        List<MimeMessage> sentList = new ArrayList<>();
         JavaMailSenderImpl smtp = new JavaMailSenderImpl() {
             @Override
             protected void doSend(MimeMessage[] mimeMessages, Object[] originalMessages) {
-                capture(envoyes, mimeMessages);
+                capture(sentList, mimeMessages);
             }
         };
         JsonMapper.Builder builder = JsonMapper.builder();
@@ -343,7 +343,7 @@ class NotificationBridgesTest {
 
         Subscription subscription = new Subscription();
         Contact contact = contact();
-        contact.setPassword("ne-doit-pas-sortir");
+        contact.setPassword("must-not-leak");
         subscription.setContact(contact);
         Company company = new Company();
         company.setName("Energie <SA>");
@@ -361,13 +361,13 @@ class NotificationBridgesTest {
         metadata.setFilename("INV-2026-0042.pdf");
         metadata.setContentType(MimeTypeUtils.parseMimeType("application/pdf"));
         pdf.setMetadata(metadata);
-        byte[] bytes = "%PDF-1.7 facture INV-2026-0042".getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = "%PDF-1.7 invoice INV-2026-0042".getBytes(StandardCharsets.UTF_8);
         pdf.setData(Flux.just(DefaultDataBufferFactory.sharedInstance.wrap(bytes)));
 
         call(() -> real.billingMessageSenderBridge().sendInvoiceMail(this.tenant, subscription, invoice, Optional.of(pdf)));
 
-        assertThat(envoyes).hasSize(1);
-        MimeMessage mail = envoyes.getFirst();
+        assertThat(sentList).hasSize(1);
+        MimeMessage mail = sentList.getFirst();
         assertThat(mail.getAllRecipients()[0].toString()).isEqualTo("claire@energie.test");
         assertThat(mail.getSubject()).isEqualTo("Invoice INV-2026-0042 paid [Account: energie-demo]");
 
@@ -382,7 +382,7 @@ class NotificationBridgesTest {
                 html = (String) part.getContent();
             }
         }
-        assertThat(html).as("corps HTML du courriel").isNotNull();
+        assertThat(html).as("HTML body of the email").isNotNull();
         assertThat(html)
                 .contains("Hello Claire,")
                 .contains("you will find it attached to this e-mail as a PDF")
@@ -393,9 +393,9 @@ class NotificationBridgesTest {
                 .contains("1200.00 EUR").contains("240.00 EUR").contains("1440.00 EUR")
                 .contains("PAID")
                 .contains("href=\"https://console.graal.test\"")
-                // L'echappement HTML est automatique : un nom de societe n'injecte aucune balise.
+                // HTML escaping is automatic: a company name injects no tag.
                 .contains("Energie &lt;SA&gt;").doesNotContain("Energie <SA>")
-                .doesNotContain("ne-doit-pas-sortir")
+                .doesNotContain("must-not-leak")
                 .doesNotContain("${");
         assertThat(joined).as("piece jointe PDF").isNotNull();
         assertThat(joined.getFileName()).isEqualTo("INV-2026-0042.pdf");
@@ -404,17 +404,17 @@ class NotificationBridgesTest {
     }
 
     /**
-     * Le gabarit tient sans les champs facultatifs : une facture sans periode ni sous-totaux, un
-     * contact sans prenom, une societe sans nom — FreeMarker leve sur toute variable absente.
+     * The template holds without the optional fields: an invoice without period or subtotals, a
+     * contact without a first name, a company without a name — FreeMarker throws on any missing variable.
      */
     @Test
-    @DisplayName("billing : le courriel de facture se rend avec les seuls champs obligatoires")
+    @DisplayName("billing: the invoice email renders with only the mandatory fields")
     void theInvoiceMailRendersWithoutOptionalFields() throws Exception {
-        List<MimeMessage> envoyes = new ArrayList<>();
+        List<MimeMessage> sentList = new ArrayList<>();
         JavaMailSenderImpl smtp = new JavaMailSenderImpl() {
             @Override
             protected void doSend(MimeMessage[] mimeMessages, Object[] originalMessages) {
-                capture(envoyes, mimeMessages);
+                capture(sentList, mimeMessages);
             }
         };
         JsonMapper.Builder builder = JsonMapper.builder();
@@ -422,7 +422,7 @@ class NotificationBridgesTest {
         NotificationBridges real = realBridges(smtp, builder.build());
         Subscription subscription = new Subscription();
         Contact contact = new Contact();
-        contact.setEmail("compta@energie.test");
+        contact.setEmail("accounting@energie.test");
         subscription.setContact(contact);
         subscription.setCompany(new Company());
         Invoice invoice = new Invoice();
@@ -436,9 +436,9 @@ class NotificationBridgesTest {
 
         call(() -> real.billingMessageSenderBridge().sendInvoiceMail(this.tenant, subscription, invoice, Optional.of(pdf)));
 
-        assertThat(envoyes).hasSize(1);
+        assertThat(sentList).hasSize(1);
         List<jakarta.mail.Part> parts = new ArrayList<>();
-        leaves(envoyes.getFirst(), parts);
+        leaves(sentList.getFirst(), parts);
         assertThat(parts).anySatisfy(p -> {
             assertThat(p.isMimeType("text/html")).isTrue();
             assertThat((String) p.getContent()).contains("Hello,").contains("INV-1").doesNotContain("Billing period");
@@ -446,18 +446,18 @@ class NotificationBridgesTest {
     }
 
     /**
-     * Une facture SANS document — la generation PDF est coupee (R3.1) : le courriel part quand
-     * meme, sans piece jointe, et dit que le PDF sera dans la console (dette 27, 2026-10-06 ;
-     * avant, il echouait sur le blob vide). Meme chaine reelle que ci-dessus.
+     * An invoice WITHOUT a document — PDF generation is disabled (R3.1): the email is sent all the
+     * same, without attachment, and says that the PDF will be in the console (debt 27, 2026-10-06;
+     * before, it failed on the empty blob). Same real chain as above.
      */
     @Test
-    @DisplayName("billing : une facture sans document part sans piece jointe et renvoie a la console")
+    @DisplayName("billing: an invoice without a document goes out without an attachment and points to the console")
     void theInvoiceMailWithoutDocumentIsSentWithoutAttachment() throws Exception {
-        List<MimeMessage> envoyes = new ArrayList<>();
+        List<MimeMessage> sentList = new ArrayList<>();
         JavaMailSenderImpl smtp = new JavaMailSenderImpl() {
             @Override
             protected void doSend(MimeMessage[] mimeMessages, Object[] originalMessages) {
-                capture(envoyes, mimeMessages);
+                capture(sentList, mimeMessages);
             }
         };
         JsonMapper.Builder builder = JsonMapper.builder();
@@ -475,8 +475,8 @@ class NotificationBridgesTest {
 
         call(() -> real.billingMessageSenderBridge().sendInvoiceMail(this.tenant, subscription, invoice, Optional.empty()));
 
-        assertThat(envoyes).hasSize(1);
-        MimeMessage mail = envoyes.getFirst();
+        assertThat(sentList).hasSize(1);
+        MimeMessage mail = sentList.getFirst();
         assertThat(mail.getSubject()).isEqualTo("Invoice INV-2026-0043 paid [Account: energie-demo]");
         List<jakarta.mail.Part> parts = new ArrayList<>();
         leaves(mail, parts);
@@ -498,7 +498,7 @@ class NotificationBridgesTest {
         });
     }
 
-    /** Pont reel sur un {@code MessageManager} reel, jusqu'au {@code JavaMailSender} donne. */
+    /** Real bridge on a real {@code MessageManager}, down to the given {@code JavaMailSender}. */
     private NotificationBridges realBridges(JavaMailSenderImpl smtp, JsonMapper mapper) {
         SharedPublicUrlsProperties urls = new SharedPublicUrlsProperties();
         urls.setConsole("https://console.graal.test");
@@ -519,22 +519,22 @@ class NotificationBridgesTest {
     }
 
     /**
-     * Ce que {@code JavaMailSenderImpl.doSend} ferait avant le transport : {@code saveChanges}
-     * calcule les en-tetes ({@code Content-Type} des parties compris), sans quoi le message relu
-     * n'a pas encore de type.
+     * What {@code JavaMailSenderImpl.doSend} would do before the transport: {@code saveChanges}
+     * computes the headers ({@code Content-Type} of the parts included), without which the reread message
+     * has no type yet.
      */
-    private static void capture(List<MimeMessage> envoyes, MimeMessage[] mimeMessages) {
+    private static void capture(List<MimeMessage> sentList, MimeMessage[] mimeMessages) {
         for (MimeMessage mimeMessage : mimeMessages) {
             try {
                 mimeMessage.saveChanges();
             } catch (MessagingException e) {
                 throw new IllegalStateException(e);
             }
-            envoyes.add(mimeMessage);
+            sentList.add(mimeMessage);
         }
     }
 
-    /** Les feuilles d'un message MIME (corps et pieces jointes), dans l'ordre. */
+    /** The leaves of a MIME message (body and attachments), in order. */
     private static void leaves(jakarta.mail.Part part, List<jakarta.mail.Part> out) throws Exception {
         if (part.isMimeType("multipart/*")) {
             jakarta.mail.Multipart multipart = (jakarta.mail.Multipart) part.getContent();
@@ -553,8 +553,8 @@ class NotificationBridgesTest {
     }
 
     /**
-     * {@code MessageManager.sendMessage} refuse tout emetteur qui n'est pas le realm plateforme : le
-     * pont doit lui presenter celui du jeton interne, pas l'utilisateur qui a declenche l'envoi.
+     * {@code MessageManager.sendMessage} rejects any issuer that is not the platform realm: the
+     * bridge must present it with that of the internal token, not the user who triggered the sending.
      */
     private void assertOnlyThePlatformIssuerWasSeen(int atLeast, String tenantId) {
         assertThat(this.seen).hasSizeGreaterThanOrEqualTo(atLeast);

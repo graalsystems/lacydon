@@ -1,9 +1,9 @@
 /* graal-corpus
    exit: 0
    tables: WORK.R
-   construct: PROC REPORT, colonne calculée nommée comme une instruction globale (x, title)
+   construct: PROC REPORT, computed column named like a global statement (x, title)
 */
-/* « x = … » dans un COMPUTE est une affectation, pas l'instruction X. g a : 1+2=3 -> x=30 ; b : 5 -> 50. */
+/* "x = …" in a COMPUTE is an assignment, not the X statement. g a: 1+2=3 -> x=30; b: 5 -> 50. */
 data a;
   input g $ v;
   datalines;

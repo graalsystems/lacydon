@@ -134,7 +134,7 @@ public class DeviceHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("lot E4 : ?online=true passe au gestionnaire ; un device agent rend mode=agent, sans sa cible")
+    @DisplayName("lot E4: ?online=true is passed to the handler; an agent device returns mode=agent, without its target")
     public void findDevices_onlineTrue() {
         Device device = new Device();
         device.setId("agent-1");
@@ -150,7 +150,7 @@ public class DeviceHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("lot E4 : ?online=false passe au gestionnaire")
+    @DisplayName("lot E4: ?online=false passed to the manager")
     public void findDevices_onlineFalse() {
         when(this.deviceManagerInputPort.findDevices(Mockito.eq(this.tenant), Mockito.eq(defaultPage()), Mockito.eq(Boolean.FALSE))).thenReturn(Mono.just(new PageImpl<>(List.<Device>of())));
         listDevices("?online=false").expectStatus().isOk().expectBody().jsonPath("$.content").isEmpty();
@@ -158,9 +158,9 @@ public class DeviceHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("lot E4 : ?online=peut-etre → 400 INVALID_DEFINITION, le gestionnaire n'est pas appelé")
+    @DisplayName("lot E4: ?online=perhaps → 400 INVALID_DEFINITION, the handler is not called")
     public void findDevices_onlineInvalid() {
-        listDevices("?online=peut-etre").expectStatus().isBadRequest();
+        listDevices("?online=perhaps").expectStatus().isBadRequest();
     }
 
     @Test
@@ -207,7 +207,7 @@ public class DeviceHandlerTests extends BaseHanderTests {
                 .expectStatus().isOk()
                 .expectHeader().contentType(Constants.DATA_DEVICE)
                 .expectBody()
-                // Un appelant NON admin : metadata n'est pas dans la vue Public (DeviceMixin).
+                // A NON-admin caller: metadata is not in the Public view (DeviceMixin).
                 .jsonPath("$.metadata").doesNotExist()
                 .json("""
                         {
@@ -238,8 +238,8 @@ public class DeviceHandlerTests extends BaseHanderTests {
         target.setContext("XXX");
         target.setSubtype("baremetal");
         target.setKubeconfig("base64:XXX");
-        // Le corps du PATCH porte `"namespace": "default"` : ignoré jusqu'au 2026-10-23, il est désormais lu
-        // (KubernetesTarget#namespace, le namespace d'exécution de la cible).
+        // The PATCH body carries `"namespace": "default"`: ignored until 2026-10-23, it is now read
+        // (KubernetesTarget#namespace, the target's execution namespace).
         target.setNamespace("default");
         newDevice.setTarget(target);
 
@@ -283,7 +283,7 @@ public class DeviceHandlerTests extends BaseHanderTests {
                 .expectStatus().isOk()
                 .expectHeader().contentType(Constants.DATA_DEVICE)
                 .expectBody()
-                // Un appelant NON admin : target (et son kubeconfig) est en vue Internal (DeviceMixin).
+                // A NON-admin caller: target (and its kubeconfig) is in the Internal view (DeviceMixin).
                 .jsonPath("$.target").doesNotExist()
                 .json("""
                         {
@@ -299,7 +299,7 @@ public class DeviceHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("PATCH d'un device au JSON cassé → 400 MALFORMED_BODY, pas 500, et le corps n'est pas recopié")
+    @DisplayName("PATCH of a device with broken JSON → 400 MALFORMED_BODY, not 500, and the body is not echoed")
     public void updateDeviceWithMalformedJson_is400() {
         Device device = new Device();
         device.setId("device1");
@@ -310,29 +310,29 @@ public class DeviceHandlerTests extends BaseHanderTests {
                 .uri(getBase() + "/devices/device1")
                 .contentType(Constants.DATA_PATCH)
                 .accept(Constants.DATA_DEVICE)
-                .bodyValue("[ {\"op\":\"add\", \"value\":\"{\n  \"secret-a-ne-pas-recopier\": 1 }, \"path\":\"/target\"} ]")
+                .bodyValue("[ {\"op\":\"add\", \"value\":\"{\n  \"secret-not-to-copy-back\": 1 }, \"path\":\"/target\"} ]")
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
                 .jsonPath("$.code").isEqualTo(MalformedBodyWebExceptionHandler.CODE)
                 .consumeWith(r -> org.assertj.core.api.Assertions.assertThat(new String(r.getResponseBody()))
-                        .doesNotContain("secret-a-ne-pas-recopier"));
+                        .doesNotContain("secret-not-to-copy-back"));
         Mockito.verify(this.deviceManagerInputPort).findDeviceById(this.tenant, "device1");
     }
 
     @Test
-    @DisplayName("dette 40 (14), de bout en bout : un PATCH SIGNÉ dont le corps n'est pas celui de l'empreinte → refusé, rien d'écrit ; le bon corps passe")
+    @DisplayName("debt 40 (14), end to end: a SIGNED PATCH whose body is not that of the digest → refused, nothing written; the right body passes")
     public void signedPatchWithAnotherBody_isRefused() {
         Device device = new Device();
         device.setId("device1");
-        device.setName("avant");
+        device.setName("before");
         Device renamed = new Device();
         renamed.setId("device1");
-        renamed.setName("signé");
+        renamed.setName("signed");
         when(this.deviceManagerInputPort.findDeviceById(this.tenant, "device1")).thenReturn(Mono.just(device));
         when(this.deviceManagerInputPort.updateDevice(Mockito.eq(this.tenant), Mockito.eq(device), Mockito.any())).thenReturn(Mono.just(renamed));
-        String signed = "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"signé\"}]";
-        String substituted = "[{\"op\":\"add\",\"path\":\"/target\",\"value\":{\"kubeconfig\":\"autre-cluster\"}}]";
+        String signed = "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"signed\"}]";
+        String substituted = "[{\"op\":\"add\",\"path\":\"/target\",\"value\":{\"kubeconfig\":\"other-cluster\"}}]";
         String digest = SignatureAuthenticationToken.sha256Hex(signed.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         java.util.function.Supplier<SignatureAuthenticationToken> token = () ->
                 new SignatureAuthenticationToken("c2ln", "PATCH", "/api/v1/devices/device1", "t", "1", "nonce-0000000000000001", digest);
@@ -354,7 +354,7 @@ public class DeviceHandlerTests extends BaseHanderTests {
                 .bodyValue(signed)
                 .exchange()
                 .expectStatus().isOk()
-                .expectBody().jsonPath("$.name").isEqualTo("signé");
+                .expectBody().jsonPath("$.name").isEqualTo("signed");
         Mockito.verify(this.deviceManagerInputPort, Mockito.times(2)).findDeviceById(this.tenant, "device1");
         Mockito.verify(this.deviceManagerInputPort).updateDevice(Mockito.eq(this.tenant), Mockito.eq(device), Mockito.any());
     }

@@ -32,16 +32,16 @@ public interface RbacService {
     Mono<Void> assignForCurrentUser(Tenant tenant, String roleId, String resourceType, String resourceId);
 
     /**
-     * Retire TOUTES les affectations portées par une ressource supprimée (dette 17, 2026-10-03) :
-     * sans cela, {@code s_iam.role_assignment} gardait des lignes vers une ressource disparue — et un
-     * droit fantôme le jour où un identifiant serait réutilisé. Rend le nombre de lignes retirées.
-     * Par défaut rien ({@code LocalRbacServiceImpl} l'implémente) : c'est un ménage, jamais un contrôle.
+     * Removes ALL the assignments carried by a deleted resource (debt 17, 2026-10-03):
+     * without this, {@code s_iam.role_assignment} kept rows pointing to a vanished resource — and a
+     * ghost permission the day an identifier was reused. Returns the number of rows removed.
+     * Nothing by default ({@code LocalRbacServiceImpl} implements it): it is a cleanup, never a check.
      */
     default Mono<Long> forgetResource(Tenant tenant, String resourceType, String resourceId) {
         return Mono.just(0L);
     }
 
-    /** Le pendant pour un PRINCIPAL supprimé (utilisateur, identité, application) : ses affectations partent. */
+    /** The counterpart for a deleted PRINCIPAL (user, identity, application): its assignments go. */
     default Mono<Long> forgetPrincipal(Tenant tenant, String principalType, String principalId) {
         return Mono.just(0L);
     }
@@ -67,20 +67,20 @@ public interface RbacService {
     <T> Flux<T> doIfAnyPermissions(Tenant tenant, List<Scope> scopes, Flux<T> flux);
 
     /**
-     * Vrai si l'appelant est l'administrateur de la PLATEFORME — un utilisateur resolu dans le
-     * locataire {@code graal-admin} ({@code isAdmin}) ou un jeton machine du realm plateforme
-     * portant le role exige — et non un simple administrateur de locataire. Par defaut : faux.
+     * True if the caller is the PLATFORM administrator — a user resolved in the
+     * {@code graal-admin} tenant ({@code isAdmin}) or a machine token of the platform realm
+     * carrying the required role — and not a mere tenant administrator. By default: false.
      */
     default Mono<Boolean> isPlatformAdministrator() {
         return Mono.just(false);
     }
 
     /**
-     * Vrai si l'appelant est un administrateur de la plateforme HUMAIN : un UTILISATEUR résolu dans le locataire
-     * {@code graal-admin} ({@code isAdmin}). Jamais un jeton machine — ni l'appel interne des ponts
-     * ({@code InternalCall}, jeton {@code graal-internal-call}), ni l'identité système du watcher, ni
-     * {@code graal-seed} —, que {@link #isPlatformAdministrator()} reconnaît. Pour les gestes qu'aucun automate ne
-     * doit faire à la place d'un humain (essai sans fin ni plafond, revue du 2026-11-07). Par défaut : faux.
+     * True if the caller is a HUMAN platform administrator: a USER resolved in the {@code graal-admin}
+     * tenant ({@code isAdmin}). Never a machine token — neither the bridges' internal call
+     * ({@code InternalCall}, {@code graal-internal-call} token), nor the watcher's system identity, nor
+     * {@code graal-seed} —, which {@link #isPlatformAdministrator()} recognizes. For actions that no automaton must
+     * perform in place of a human (trial with no end or cap, review of 2026-11-07). By default: false.
      */
     default Mono<Boolean> isHumanPlatformAdministrator() {
         return Mono.just(false);

@@ -15,10 +15,10 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-iam-updates-1.1-role-locataire.xml">
 
-    <!-- Isolation (2026-10-02) : un rôle « custom » créé par POST /roles n'avait pas de locataire —
-         visible de TOUS les locataires (GET /roles), et le DELETE visait l'id seul. Colonne nullable,
-         additive : NULL = rôle de la plateforme (les rôles livrés), sinon le locataire propriétaire.
-         Les rôles custom d'avant restent NULL (leur locataire n'est écrit nulle part). -->
+    <!-- Isolation (2026-10-02): a "custom" role created by POST /roles had no tenant —
+         visible to ALL tenants (GET /roles), and DELETE targeted the id alone. Nullable,
+         additive column: NULL = platform role (the shipped roles), otherwise the owning tenant.
+         Earlier custom roles stay NULL (their tenant is written nowhere). -->
     <changeSet author="graal" id="iam-updates-1.1-role-tenant-id">
         <preConditions onFail="MARK_RAN">
             <not>

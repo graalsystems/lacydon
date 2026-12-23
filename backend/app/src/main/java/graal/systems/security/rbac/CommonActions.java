@@ -31,9 +31,9 @@ public class CommonActions {
     public static final String TENANT_WRITE = S + TENANT + EDIT;
 
     /**
-     * Le journal d'audit des actions (R2.4, 2026-09-30) : {@code /audit/read} le lit, en plus de
-     * {@link #TENANT_ADMIN}. Aucun role seede ne le porte encore : il s'accorde par un role du
-     * locataire ({@code POST /roles}).
+     * The action audit log (R2.4, 2026-09-30): {@code /audit/read} reads it, in addition to
+     * {@link #TENANT_ADMIN}. No seeded role carries it yet: it is granted by a role of the
+     * tenant ({@code POST /roles}).
      */
     public static final String AUDIT = "audit";
     public static final String AUDIT_READ = S + AUDIT + READ;
@@ -101,14 +101,14 @@ public class CommonActions {
     public static final String DATAWAREHOUSE_GRANT = S + DATAWAREHOUSE + GRANT;
     public static final String DATAWAREHOUSE_WRITE = S + DATAWAREHOUSE + EDIT;
 
-    /** ADR 0120 : un magasin géré non SQL ({@code DataStore} : le type RBAC est le nom de la classe en minuscules). */
+    /** ADR 0120: a non-SQL managed store ({@code DataStore}: the RBAC type is the class name in lowercase). */
     public static final String DATASTORE = "datastore";
     public static final String DATASTORE_READ = S + DATASTORE + READ;
     public static final String DATASTORE_EDIT = S + DATASTORE + EDIT;
     public static final String DATASTORE_CREATE = S + DATASTORE + CREATE;
     public static final String DATASTORE_DELETE = S + DATASTORE + DELETE;
     public static final String DATASTORE_GRANT = S + DATASTORE + GRANT;
-    /** Le catalogue de graal (couches, bases, tables, champs) : ressource = la COUCHE. */
+    /** The graal catalog (layers, databases, tables, fields): resource = the LAYER. */
     public static final String CATALOG = "catalog";
     public static final String CATALOG_READ = S + CATALOG + READ;
     public static final String CATALOG_EDIT = S + CATALOG + EDIT;
@@ -137,7 +137,7 @@ public class CommonActions {
     public static final String IDENTITY_CREATE = S + IDENTITY + CREATE;
     public static final String IDENTITY_DELETE = S + IDENTITY + DELETE;
     public static final String IDENTITY_GRANT = S + IDENTITY + GRANT;
-    /** Poser cette identité sur un job (revue du 2026-10-02) : ni la lire en entier, ni la modifier. */
+    /** Setting this identity on a job (review of 2026-10-02): neither reading it in full, nor modifying it. */
     public static final String IDENTITY_USE = S + IDENTITY + S + "use";
     public static final String IDENTITY_WRITE = S + IDENTITY + EDIT;
 
@@ -207,10 +207,10 @@ public class CommonActions {
     public static final String BUCKET_GRANT = S + BUCKET + GRANT;
     public static final String BUCKET_EDIT = S + BUCKET + EDIT;
     /**
-     * Créer (gérer) ou déclarer un bucket (ADR 0096, 2026-10-27). Avant, la création exigeait
-     * {@code /bucket/edit} sur le locataire — donc le droit d'écrire dans TOUS ses buckets. La migration
-     * {@code iam-updates-1.9-ressources-donnees} pose {@code /bucket/create} sur chaque rôle qui portait
-     * {@code /bucket/edit} : personne ne perd la création.
+     * Creating (managing) or declaring a bucket (ADR 0096, 2026-10-27). Before, creation required
+     * {@code /bucket/edit} on the tenant — hence the permission to write into ALL its buckets. The
+     * {@code iam-updates-1.9-ressources-donnees} migration sets {@code /bucket/create} on every role that carried
+     * {@code /bucket/edit}: nobody loses creation.
      */
     public static final String BUCKET_CREATE = S + BUCKET + CREATE;
 
@@ -222,12 +222,12 @@ public class CommonActions {
     public static final String STREAM_CREATE = S + STREAM + CREATE;
 
     /**
-     * Le low-code hors graphe (2026-10-06, {@code feat/501-sessions-templates}) : la galerie de gabarits
-     * ({@code GET /templates…}) et la liste des actions ({@code GET /tasks/actions}) exigent
-     * {@code /lowcode/read} ; rendre un gabarit ({@code POST /renders…}) et appliquer une action à un DAG
-     * ({@code POST /tasks/actions}) exigent {@code /lowcode/execute}. Ressource = le LOCATAIRE. Seedés par
-     * {@code iam-updates-1.4-lowcode} : Tenant Member lit, Tenant Developer et Tenant Privileged ont
-     * {@code /lowcode/*}, Tenant Administrator les a déjà ({@code /*}).
+     * Low-code outside the graph (2026-10-06, {@code feat/501-sessions-templates}): the template gallery
+     * ({@code GET /templates…}) and the list of actions ({@code GET /tasks/actions}) require
+     * {@code /lowcode/read}; rendering a template ({@code POST /renders…}) and applying an action to a DAG
+     * ({@code POST /tasks/actions}) require {@code /lowcode/execute}. Resource = the TENANT. Seeded by
+     * {@code iam-updates-1.4-lowcode}: Tenant Member reads, Tenant Developer and Tenant Privileged have
+     * {@code /lowcode/*}, Tenant Administrator already has them ({@code /*}).
      */
     public static final String LOWCODE = "lowcode";
     public static final String LOWCODE_READ = S + LOWCODE + READ;

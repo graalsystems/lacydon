@@ -14,7 +14,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
 
-/** {@code Session} au contrat (schéma legacy en snake_case) ; les additions sont {@code NON_EMPTY}. */
+/** {@code Session} in the contract (legacy schema in snake_case); the additions are {@code NON_EMPTY}. */
 public abstract class SessionMixin {
     @JsonProperty("tenant_id")
     private String tenantId;

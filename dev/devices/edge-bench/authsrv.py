@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Banc E0 : serveur d'auth HTTP pour rabbitmq_auth_backend_http, §5 de devices/protocole-v1.md.
+"""E0 test bench: HTTP auth server for rabbitmq_auth_backend_http, §5 of devices/protocol-v1.md.
 
-Bibliothèque standard SEULEMENT (la vérification ECDSA P-256 est écrite ici, ~40 lignes). Il joue le
-rôle de `/internal/edge/broker/{user,vhost,resource,topic}` de graal-api :
-  - user     : jeton GRAAL-EDGE-V1.<t>.<d>.<exp>.<nonce>.<sig> vérifié contre la clé publique du device ;
-               username = <d> ; client_id (envoyé par le plugin MQTT) = graal-<d> ;
-  - vhost    : « / » seulement ;
-  - resource : échange amq.topic (read/write) et files de session mqtt-subscription-graal-<d>qos{0,1} ;
-  - topic    : read sur graal.v1.<t>.<d>.cmd, write sur graal.v1.<t>.<d>.evt, rien d'autre.
-Chaque requête est journalisée en JSON sur stdout (sans le mot de passe) : c'est la preuve de ce que
-RabbitMQ demande réellement.
+Standard library ONLY (the ECDSA P-256 verification is written here, ~40 lines). It plays the
+role of graal-api's `/internal/edge/broker/{user,vhost,resource,topic}`:
+  - user     : GRAAL-EDGE-V1.<t>.<d>.<exp>.<nonce>.<sig> token checked against the device's public key;
+               username = <d>; client_id (sent by the MQTT plugin) = graal-<d>;
+  - vhost    : "/" only;
+  - resource : amq.topic exchange (read/write) and session queues mqtt-subscription-graal-<d>qos{0,1};
+  - topic    : read on graal.v1.<t>.<d>.cmd, write on graal.v1.<t>.<d>.evt, nothing else.
+Each request is logged as JSON on stdout (without the password): this is the proof of what
+RabbitMQ really asks.
 
-  python3 -I authsrv.py <registre.json> [port]
-registre : {"devices": {"<d>": {"tenant": "<t>", "public_key_pem": "-----BEGIN PUBLIC KEY-----…"}}}
+  python3 -I authsrv.py <registry.json> [port]
+registry: {"devices": {"<d>": {"tenant": "<t>", "public_key_pem": "-----BEGIN PUBLIC KEY-----…"}}}
 """
 import base64
 import hashlib
@@ -63,23 +63,23 @@ def _mul(k, pt):
 def spki_point(pem: str):
     der = base64.b64decode("".join(l for l in pem.strip().splitlines() if not l.startswith("-----")))
     if OID_EC not in der or OID_P256 not in der or len(der) != 91 or der[-65] != 4:
-        raise ValueError("clé publique : P-256 non compressée attendue")
+        raise ValueError("public key: uncompressed P-256 expected")
     x, y = int.from_bytes(der[-64:-32], "big"), int.from_bytes(der[-32:], "big")
     if (y * y - (x * x * x + A * x + B)) % P:
-        raise ValueError("point hors courbe")
+        raise ValueError("point not on the curve")
     return x, y
 
 
 def _der_sig(sig: bytes):
     if len(sig) < 8 or sig[0] != 0x30 or sig[1] != len(sig) - 2 or sig[2] != 2:
-        raise ValueError("signature DER illisible")
+        raise ValueError("unreadable DER signature")
     lr = sig[3]
     r = int.from_bytes(sig[4:4 + lr], "big")
     if sig[4 + lr] != 2:
-        raise ValueError("signature DER illisible")
+        raise ValueError("unreadable DER signature")
     ls = sig[5 + lr]
     if 6 + lr + ls != len(sig):
-        raise ValueError("signature DER illisible")
+        raise ValueError("unreadable DER signature")
     return r, int.from_bytes(sig[6 + lr:6 + lr + ls], "big")
 
 
@@ -93,7 +93,7 @@ def ecdsa_verify(q, msg: bytes, sig_der: bytes) -> bool:
     return pt is not None and pt[0] % N == r
 
 
-# --------------------------------------------------------------------------------------- politique §5
+# --------------------------------------------------------------------------------------- policy §5
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 MAX_TTL = 3600
@@ -113,41 +113,41 @@ class Policy:
         d, pwd, cid = p.get("username", ""), p.get("password", ""), p.get("client_id")
         dev = self.devices.get(d)
         if dev is None:
-            return "deny", "device inconnu"
+            return "deny", "unknown device"
         if cid is None:
-            return "deny", "client_id absent (MQTT seulement)"
+            return "deny", "client_id missing (MQTT only)"
         if cid != f"graal-{d}":
             return "deny", f"client_id {cid} != graal-{d}"
         parts = pwd.split(".")
         if len(parts) != 6 or parts[0] != "GRAAL-EDGE-V1":
-            return "deny", "jeton mal formé"
+            return "deny", "malformed token"
         _, t, td, exp, nonce, sig = parts
         if td != d or t != dev["tenant"]:
-            return "deny", "jeton d'un autre device ou locataire"
+            return "deny", "token of another device or tenant"
         if not exp.isdigit():
-            return "deny", "exp illisible"
+            return "deny", "unreadable exp"
         now = int(time.time())
         if int(exp) <= now:
-            return "deny", "jeton expiré"
+            return "deny", "expired token"
         if int(exp) > now + MAX_TTL:
-            return "deny", "exp au-delà de 3600 s"
+            return "deny", "exp beyond 3600 s"
         if not NONCE_RE.match(nonce):
-            return "deny", "nonce invalide"
+            return "deny", "invalid nonce"
         try:
             ok = ecdsa_verify(dev["q"], f"GRAAL-EDGE-MQTT-V1\n{t}\n{d}\n{exp}\n{nonce}".encode(), b64url_dec(sig))
         except ValueError as e:
             return "deny", str(e)
-        return ("allow", "jeton valide") if ok else ("deny", "signature invalide")
+        return ("allow", "valid token") if ok else ("deny", "invalid signature")
 
     def vhost(self, p):
         if p.get("username") not in self.devices:
-            return "deny", "device inconnu"
+            return "deny", "unknown device"
         return ("allow", "") if p.get("vhost") == "/" else ("deny", "vhost")
 
     def resource(self, p):
         d = p.get("username", "")
         if d not in self.devices or p.get("vhost") != "/":
-            return "deny", "device ou vhost"
+            return "deny", "device or vhost"
         kind, name, perm = p.get("resource"), p.get("name"), p.get("permission")
         if kind == "exchange" and name == "amq.topic" and perm in ("read", "write"):
             return "allow", ""
@@ -160,7 +160,7 @@ class Policy:
         d = p.get("username", "")
         dev = self.devices.get(d)
         if dev is None or p.get("vhost") != "/" or p.get("name") != "amq.topic":
-            return "deny", "device, vhost ou échange"
+            return "deny", "device, vhost or exchange"
         base = f"graal.v1.{dev['tenant']}.{d}"
         rk, perm = p.get("routing_key"), p.get("permission")
         if perm == "read" and rk == f"{base}.cmd":
@@ -180,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
         what = self.path.rsplit("/", 1)[-1]
         fn = {"user": self.policy.user, "vhost": self.policy.vhost, "resource": self.policy.resource,
               "topic": self.policy.topic}.get(what) if self.path.startswith("/internal/edge/broker/") else None
-        decision, why = fn(params) if fn else ("deny", "route inconnue")
+        decision, why = fn(params) if fn else ("deny", "unknown route")
         logged = {k: v for k, v in params.items() if k != "password"}
         print(json.dumps({"t": round(time.time(), 3), "route": what, "decision": decision, "why": why, **logged},
                          ensure_ascii=False), flush=True)

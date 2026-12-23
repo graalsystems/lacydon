@@ -9,24 +9,24 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.function.Function;
 
-/** Les échéances des jobs planifiés (R2.3, ADR 0018) : {@code s_system.job_schedule}. */
+/** The due times of scheduled jobs (R2.3, ADR 0018): {@code s_system.job_schedule}. */
 public interface JobScheduleRepositoryAdapter {
 
-    /** Crée ou remplace l'échéance d'un job (création, ou PATCH de son {@code schedule}). */
+    /** Creates or replaces the due time of a job (creation, or PATCH of its {@code schedule}). */
     Mono<Void> save(PlannedJob planned);
 
-    /** Retire l'échéance d'un job (job supprimé, ou dont le {@code schedule} n'est plus un cron). */
+    /** Removes the due time of a job (job deleted, or whose {@code schedule} is no longer a cron). */
     Mono<Void> delete(String tenantId, String jobId);
 
     Mono<PlannedJob> find(String tenantId, String jobId);
 
     /**
-     * RÉSERVE au plus {@code limit} échéances dues à {@code now}, dans UNE transaction :
-     * {@code SELECT … FOR UPDATE SKIP LOCKED}, puis {@code next_fire_at} avancé à {@code next(ligne)}
-     * (ou la ligne supprimée si vide). Deux planificateurs concurrents ne reçoivent jamais la même
-     * échéance : le second saute les lignes que le premier a verrouillées, et les retrouve avancées.
+     * RESERVES at most {@code limit} due times that are due at {@code now}, in ONE transaction:
+     * {@code SELECT … FOR UPDATE SKIP LOCKED}, then {@code next_fire_at} advanced to {@code next(row)}
+     * (or the row deleted if empty). Two concurrent schedulers never receive the same
+     * due time: the second skips the rows the first has locked, and finds them advanced.
      *
-     * @return les échéances réservées, avec la valeur {@code nextFireAt} qui était DUE
+     * @return the reserved due times, with the {@code nextFireAt} value that was DUE
      */
     Flux<PlannedJob> claimDue(Instant now, int limit, Function<PlannedJob, Optional<Instant>> next);
 }

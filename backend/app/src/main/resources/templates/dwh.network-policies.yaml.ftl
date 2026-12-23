@@ -111,8 +111,9 @@ spec:
           port: ${port?c}
 </#list>
 </#list>
-<#-- ADR 0106, lot H2c : le catalogue hive — le métastore, ses KDC (TCP), le namenode et les datanodes déclarés, chacun
-     en /32 résolu au déploiement sur SON port. Rien d'autre. -->
+<#-- ADR 0106, lot H2c: the hive catalog — the metastore, its KDCs (TCP), the declared namenode and datanodes,
+ each
+     as a /32 resolved at deployment on ITS port. Nothing else. -->
 <#list (hiveEgress)![] as egress>
     - to:
         - ipBlock:

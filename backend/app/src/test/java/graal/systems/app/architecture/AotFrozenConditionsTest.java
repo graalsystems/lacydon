@@ -9,7 +9,7 @@ package graal.systems.app.architecture;
  * #L%
  */
 
-import graal.systems.app.Garde;
+import graal.systems.app.Guard;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -28,23 +28,23 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Chantier natif (ADR 0107) : l'inventaire des conditions que l'AOT de Spring FIGERAIT au build.
+ * Native workstream (ADR 0107): the inventory of the conditions that Spring AOT would FREEZE at build time.
  *
- * <p>Une condition sur une PROPRIÉTÉ ({@code @ConditionalOnProperty}, {@code @ConditionalOnBooleanProperty},
- * {@code @ConditionalOnEnabledTracingExport}, {@code @ConditionalOnExpression}, {@code @Profile}, et une
- * {@code @Conditional} maison qui lit l'environnement ; écrite courte ou qualifiée) est évaluée quand le graphe des beans se construit :
- * au démarrage sur la JVM, mais AU BUILD pour l'AOT et une image native, où le chart ne peut plus rien y changer.
- * Ce cliquet les liste ({@value #INVENTORY}) et ne peut que baisser : une nouvelle condition sur propriété fait
- * échouer le build (la poser en {@code @RuntimeFlag}, ou l'inscrire à la main en le justifiant) ; une condition
- * retirée doit quitter la liste ({@code ECARTS_UPDATE=true}). Les conditions qui ne dépendent pas de
- * l'environnement ({@code @ConditionalOnClass}, {@code @ConditionalOnMissingBean}) donnent la même réponse au build
- * et à l'exécution : elles ne sont pas comptées.</p>
+ * <p>A condition on a PROPERTY ({@code @ConditionalOnProperty}, {@code @ConditionalOnBooleanProperty},
+ * {@code @ConditionalOnEnabledTracingExport}, {@code @ConditionalOnExpression}, {@code @Profile}, and a
+ * homegrown {@code @Conditional} that reads the environment; written short or qualified) is evaluated when the bean graph is built:
+ * at startup on the JVM, but AT BUILD TIME for AOT and a native image, where the chart can no longer change anything.
+ * This ratchet lists them ({@value #INVENTORY}) and can only go down: a new condition on a property makes
+ * the build fail (set it as {@code @RuntimeFlag}, or add it by hand with a justification); a removed
+ * condition must leave the list ({@code GAPS_UPDATE=true}). Conditions that do not depend on the
+ * environment ({@code @ConditionalOnClass}, {@code @ConditionalOnMissingBean}) give the same answer at build
+ * and at runtime: they are not counted.</p>
  *
- * <p>Lu dans la SOURCE, comme {@code NoBlockingCallOnEventLoopTest} : une ligne par occurrence,
- * {@code <chemin> <TAB> <annotation, espaces réduits>}, suffixée {@code #n} si le même texte revient dans le
- * fichier.</p>
+ * <p>Read in the SOURCE, like {@code NoBlockingCallOnEventLoopTest}: one line per occurrence,
+ * {@code <path> <TAB> <annotation, collapsed whitespace>}, suffixed with {@code #n} if the same text recurs in the
+ * file.</p>
  */
-@Garde
+@Guard
 class AotFrozenConditionsTest {
 
     static final String INVENTORY = "src/test/resources/aot/conditions-figees.txt";
@@ -58,14 +58,14 @@ class AotFrozenConditionsTest {
         List<String> lines = new ArrayList<>();
         try (Stream<Path> files = Files.walk(MAIN)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".java")).sorted().toList()) {
-                // Sans les commentaires : une javadoc qui CITE une annotation n'est pas une condition.
+                // Without the comments: a javadoc that QUOTES an annotation is not a condition.
                 String source = Files.readString(file, StandardCharsets.UTF_8)
                         .replaceAll("(?s)/\\*.*?\\*/", " ")
                         .replaceAll("//[^\\n]*", " ");
                 Matcher matcher = CONDITION.matcher(source);
                 Map<String, Integer> seen = new HashMap<>();
                 while (matcher.find()) {
-                    // Le nom simple, que l'annotation soit écrite courte ou qualifiée (MlflowStoreConfig).
+                    // The simple name, whether the annotation is written short or qualified (MlflowStoreConfig).
                     String text = ("@" + matcher.group(1) + (matcher.group(2) == null ? "" : matcher.group(2))).replaceAll("\\s+", " ");
                     int n = seen.merge(text, 1, Integer::sum);
                     String path = MAIN.relativize(file).toString().replace('\\', '/');
@@ -77,10 +77,10 @@ class AotFrozenConditionsTest {
     }
 
     @Test
-    @DisplayName("les conditions sur propriété (figées par l'AOT au build) ne peuvent que baisser")
+    @DisplayName("property conditions (frozen by AOT at build time) can only decrease")
     void frozenConditionsCanOnlyGoDown() throws IOException {
         List<String> observed = observed();
-        assertThat(observed).as("le balayage lit bien la source").isNotEmpty();
-        Ratchet.check("Conditions figées au build (AOT)", Path.of(INVENTORY), observed);
+        assertThat(observed).as("the scan does read the source").isNotEmpty();
+        Ratchet.check("Conditions frozen at build time (AOT)", Path.of(INVENTORY), observed);
     }
 }

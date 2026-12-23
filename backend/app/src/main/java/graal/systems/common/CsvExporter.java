@@ -27,19 +27,19 @@ public class CsvExporter {
     private CsvMapper csvMapper;
 
     /**
-     * Construit le {@code CsvMapper} à partir de la MÊME configuration que le mapper JSON.
+     * Builds the {@code CsvMapper} from the SAME configuration as the JSON mapper.
      * <p>
-     * S1 : avant la montée, cette méthode prenait l'{@code ObjectMapper} de l'application et
-     * recopiait ses mixins par <b>réflexion sur les champs privés de Jackson</b>
+     * S1: before the upgrade, this method took the application's {@code ObjectMapper} and
+     * copied its mixins by <b>reflection on Jackson's private fields</b>
      * ({@code ObjectMapper._mixIns}, {@code SimpleMixInResolver._localMixIns},
-     * {@code ClassKey._class}). En Jackson 3 ce n'est plus seulement sale, c'est impossible :
-     * {@code ObjectMapper} est immuable et {@code SimpleMixInResolver} n'existe plus.
+     * {@code ClassKey._class}). In Jackson 3 this is no longer just dirty, it is impossible:
+     * {@code ObjectMapper} is immutable and {@code SimpleMixInResolver} no longer exists.
      * <p>
-     * On prend donc directement le configurateur du service (le même
-     * {@code XxxCoreJacksonConfigurer::configure} que celui posé sur le mapper JSON) et on
-     * l'applique au constructeur du {@code CsvMapper}. Le résultat est celui que la réflexion
-     * cherchait à obtenir, sans réflexion — et les modules sont découverts par
-     * {@code findAndAddModules()} au lieu d'être filtrés à la main.
+     * So the service's configurator is taken directly (the same
+     * {@code XxxCoreJacksonConfigurer::configure} as the one set on the JSON mapper) and
+     * applied to the {@code CsvMapper} builder. The result is what the reflection
+     * was trying to obtain, without reflection — and modules are discovered by
+     * {@code findAndAddModules()} instead of being filtered by hand.
      */
     public void configure(Consumer<MapperBuilder<?, ?>> configurateur) {
         CsvMapper.Builder builder = CsvMapper.builder();

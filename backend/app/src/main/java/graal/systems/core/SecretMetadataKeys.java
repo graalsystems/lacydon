@@ -13,17 +13,17 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Une clé de métadonnées est SECRÈTE par son nom (ADR 0015) : scellée à l'écriture, même NOUVELLE, et
- * caviardée à la lecture. Règle écrite le 2026-10-03 pour les métadonnées d'un locataire
- * ({@code TenantMetadataSecrets}), étendue le 2026-10-30 à celles d'une infrastructure
- * ({@code custom-blob-storage-access-secret}, le secret d'administration S3 des buckets gérés, était en
- * clair). Une seule règle pour les deux, ici.
+ * A metadata key is SECRET by its name (ADR 0015): sealed on write, even a NEW one, and
+ * redacted on read. Rule written on 2026-10-03 for a tenant's metadata
+ * ({@code TenantMetadataSecrets}), extended on 2026-10-30 to that of an infrastructure
+ * ({@code custom-blob-storage-access-secret}, the S3 administration secret of managed buckets, was in
+ * clear text). A single rule for both, here.
  */
 public final class SecretMetadataKeys {
 
     public static final List<String> SECRET_SUFFIXES = List.of("-access-id", "-access-secret", "-secret", "-password", "-token");
 
-    /** Ce qu'une réponse de l'API montre à la place d'une valeur secrète : qu'elle existe, jamais laquelle. */
+    /** What an API response shows in place of a secret value: that it exists, never which one. */
     public static final String MASK = "***";
 
     private SecretMetadataKeys() {

@@ -1,65 +1,65 @@
 # SPDX-License-Identifier: Apache-2.0
-# spark-py — runtime des jobs Spark (types `spark`, `hive`, `lowcode` pyspark ;
-# orchestrateur-runs.md §3.3, §3.21, §3.27). Remplace
-# graalsystems/spark:python-3.3.1-release-2. Pas de soumission k8s:// : mode local
-# (`--master local[N]`) ou standalone master/workers/driver du run (§3.3).
+# spark-py — runtime of Spark jobs (`spark`, `hive`, `lowcode` pyspark types;
+# run-orchestrator.md §3.3, §3.21, §3.27). Replaces
+# graalsystems/spark:python-3.3.1-release-2. No k8s:// submission: local mode
+# (`--master local[N]`) or the run’s own standalone master/workers/driver (§3.3).
 #
-# Socle Java 17 (variante `-java17-python3` du même Spark 3.5.9, même Ubuntu 22.04,
-# même Python 3.10) : iceberg-spark-runtime 1.11.0 est compilé pour Java 17 (classes
-# version 61) et ne se charge pas sur le Java 11 de l'ancien socle. 1.11.0 est la
-# version d'Iceberg de Trino 483 (dep.iceberg.version du POM trino-root-483) : un
-# seul Iceberg entre Spark et Trino (ADR 0020 « compatibles entre elles et avec
-# Trino »).
+# Java 17 base (the `-java17-python3` variant of the same Spark 3.5.9, same Ubuntu 22.04,
+# same Python 3.10): iceberg-spark-runtime 1.11.0 is compiled for Java 17 (class
+# version 61) and does not load on the Java 11 of the old base. 1.11.0 is the
+# Iceberg version of Trino 483 (dep.iceberg.version of the trino-root-483 POM): a
+# single Iceberg between Spark and Trino (ADR 0020 "compatible with each other and with
+# Trino").
 #
-# Jars ajoutés dans /opt/spark/jars (et, pour un métastore Hive 4.x, un client Hive 3.1.3 isolé sous
-# /opt/graal/hive-3.1, voir son bloc), chacun vérifié par sha256 AU BUILD :
-# - Hadoop 3.4.2 à la place du 3.3.4 du socle (hadoop-client-api, hadoop-client-runtime,
-#   hadoop-aws) et SDK AWS v2 (software.amazon.awssdk:bundle 2.55.10) à la place du SDK v1 :
-#   S3A (2026-10-02). Le 3.3.4 ombrait avro 1.7.7 (CVE-2024-47561, corrigé en 1.11.4 à
-#   partir de Hadoop 3.4.2) et le SDK v1, même en 1.12.797, netty < 4.1.137
-#   (CVE-2026-75595). Hadoop 3.4.2 épingle le bundle 2.29.52, qui ombre netty 4.1.115 :
-#   2.55.10 (netty 4.1.138). Signatures : KEYS Apache Hadoop (Ahmar Suhail), clé
-#   « AWS SDKs and Tools » FEB9209F…6692DADD ;
-# - iceberg-spark-runtime-3.5_2.12 1.11.0 : Scala 2.12 comme le socle ;
-# - postgresql 42.7.13 (pilote JDBC, 2026-10-02) : les connecteurs SQL low-code (format jdbc)
-#   échouaient en « No suitable driver ». sha1 identique au .sha1 de Maven Central, signature
-#   PGP vérifiée (« pgjdbc releases », 86C0 1449 0973 9E0E E3D1 B545 305F 296E AC47 556B).
-# Empreintes relevées le 2026-09-28 : sha1 identique au .sha1 de Maven Central,
-# signature PGP vérifiée (Iceberg : KEYS Apache Iceberg ; hadoop-aws : KEYS Apache
-# Hadoop ; aws-java-sdk-bundle : clé « AWS SDKs and Tools » FEB9209F…6692DADD),
-# sha256 Iceberg identique au .sha256 publié.
+# Jars added to /opt/spark/jars (and, for a Hive 4.x metastore, an isolated Hive 3.1.3 client under
+# /opt/graal/hive-3.1, see its block), each verified by sha256 AT BUILD:
+# - Hadoop 3.4.2 instead of the base’s 3.3.4 (hadoop-client-api, hadoop-client-runtime,
+#   hadoop-aws) and AWS SDK v2 (software.amazon.awssdk:bundle 2.55.10) instead of SDK v1:
+#   S3A (2026-10-02). 3.3.4 shaded avro 1.7.7 (CVE-2024-47561, fixed in 1.11.4 as of
+#   Hadoop 3.4.2) and SDK v1, even at 1.12.797, netty < 4.1.137
+#   (CVE-2026-75595). Hadoop 3.4.2 pins bundle 2.29.52, which shades netty 4.1.115:
+#   2.55.10 (netty 4.1.138). Signatures: Apache Hadoop KEYS (Ahmar Suhail), key
+#   "AWS SDKs and Tools" FEB9209F…6692DADD;
+# - iceberg-spark-runtime-3.5_2.12 1.11.0: Scala 2.12 like the base;
+# - postgresql 42.7.13 (JDBC driver, 2026-10-02): the low-code SQL connectors (jdbc format)
+#   failed with "No suitable driver". sha1 identical to the Maven Central .sha1, PGP
+#   signature verified ("pgjdbc releases", 86C0 1449 0973 9E0E E3D1 B545 305F 296E AC47 556B).
+# Hashes read on 2026-09-28: sha1 identical to the Maven Central .sha1,
+# PGP signature verified (Iceberg: Apache Iceberg KEYS; hadoop-aws: Apache Hadoop
+# KEYS; aws-java-sdk-bundle: key "AWS SDKs and Tools" FEB9209F…6692DADD),
+# Iceberg sha256 identical to the published .sha256.
 #
-# Python : pandas et pyarrow (toPandas(), UDF pandas) par un verrou complet
-# (requirements.in -> requirements.lock, dépendances transitives comprises), chaque
-# roue vérifiée par son sha256 (--require-hashes), roues seulement (--only-binary),
-# rien hors du verrou (--no-deps). pip 22.0.2 d'Ubuntu : pas de --root-user-action.
+# Python: pandas and pyarrow (toPandas(), pandas UDFs) through a complete lock
+# (requirements.in -> requirements.lock, transitive dependencies included), each
+# wheel verified by its sha256 (--require-hashes), wheels only (--only-binary),
+# nothing outside the lock (--no-deps). Ubuntu pip 22.0.2: no --root-user-action.
 #
-# tini (/usr/bin/tini, 0.19.0-1) et curl (7.81.0-1ubuntu1.25) sont déjà dans le
-# socle, figés par son digest ; le build VÉRIFIE ces deux versions (dpkg-query) et
-# échoue si le socle change. ENTRYPOINT = tini (PID 1, §6.4) PUIS l'entrypoint
-# amont /opt/entrypoint.sh : en mode normal il fait `exec "$@"` (la commande devient
-# l'enfant direct de tini) ; il reste là pour les modes driver/executor de
-# Spark-on-k8s, que le scheduler legacy utilise encore (soumission k8s:// avec
-# spark.kubernetes.container.image=…/spark-py:3.5.9) tant que l'orchestrateur ne l'a
-# pas remplacé. Le pod de l'orchestrateur pose sa propre `command` (tini compris).
+# tini (/usr/bin/tini, 0.19.0-1) and curl (7.81.0-1ubuntu1.25) are already in the
+# base, frozen by its digest; the build VERIFIES these two versions (dpkg-query) and
+# fails if the base changes. ENTRYPOINT = tini (PID 1, §6.4) THEN the upstream
+# entrypoint /opt/entrypoint.sh: in normal mode it does `exec "$@"` (the command becomes
+# the direct child of tini); it stays there for the driver/executor modes of
+# Spark-on-k8s, which the legacy scheduler still uses (k8s:// submission with
+# spark.kubernetes.container.image=…/spark-py:3.5.9) until the orchestrator has
+# replaced it. The orchestrator pod sets its own `command` (tini included).
 FROM eclipse-temurin:17.0.21.1_2-jdk@sha256:0a05b81b23c4695bbf6bfcd057feb642db27709891e77b97eedfd564800b4ffe AS jdk
 FROM apache/spark:3.5.9-java17-python3@sha256:f3d6eaa8bab8ec2e38f3c3918a5b2f8b253c95bcb19f9e87ad0e0cdacf9df2d5
 
 USER root
 
 COPY requirements.lock /tmp/requirements.lock
-# Lot L07 : pyiceberg entre aussi dans spark-py (écriture Iceberg du low-code PySpark par le driver) :
-# le même correctif de la signature distante que l'image python (python/patch_pyiceberg_signer.py,
-# PR #40), prouvé au build par le même test de course. Copies conformes, gardées à l'identique.
+# Lot L07: pyiceberg also goes into spark-py (Iceberg write of low-code PySpark by the driver):
+# the same fix for remote signing as the python image (python/patch_pyiceberg_signer.py,
+# PR #40), proven at build by the same race test. Exact copies, kept identical.
 COPY patch_pyiceberg_signer.py test_signer_race.py /tmp/
-# Index PyPI : la CI (`kaniko-build` du catalogue) passe le cache de la plateforme (Artifact
-# Keeper sur build) ; ailleurs, PyPI. Les fichiers servis sont ceux de PyPI : --require-hashes tient.
+# PyPI index: CI (the catalog's `kaniko-build`) passes the platform cache (Artifact
+# Keeper on build); elsewhere, PyPI. The files served are those of PyPI: --require-hashes holds.
 ARG PIP_INDEX_URL=https://pypi.org/simple/
-# Délai des clients : la CI passe 300 s — un amont
-# muet fait servir l'index périmé du cache en ~30 s. Défauts = ceux de pip et uv.
+# Client timeout: CI passes 300 s — a silent
+# upstream gets the stale index of the cache served in ~30 s. Defaults = those of pip and uv.
 ARG PIP_DEFAULT_TIMEOUT=15
 ARG UV_HTTP_TIMEOUT=30
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 RUN set -eux; \
     test -x /usr/bin/tini; \
     test "$(dpkg-query -W -f='${Version}' tini)" = "0.19.0-1"; \
@@ -81,18 +81,18 @@ RUN set -eux; \
       https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-3.5_2.12/1.11.0/iceberg-spark-runtime-3.5_2.12-1.11.0.jar; \
     curl -fsSL -o postgresql-42.7.13.jar \
       https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.13/postgresql-42.7.13.jar; \
-# Lot L07 (2026-10-10, ADR 0070) : les pilotes JDBC des autres SGBD du low-code. MySQL ET MariaDB
-# par MariaDB Connector/J (LGPL-2.1, jar non modifié), SQL Server par mssql-jdbc (MIT), Oracle
-# par ojdbc11 (Oracle Free Use Terms). sha1 identique au .sha1 de Maven Central, sha256 figé.
+# Lot L07 (2026-10-10, ADR 0070): the JDBC drivers of the other low-code DBMSs. MySQL AND MariaDB
+# through MariaDB Connector/J (LGPL-2.1, unmodified jar), SQL Server through mssql-jdbc (MIT), Oracle
+# through ojdbc11 (Oracle Free Use Terms). sha1 identical to the Maven Central .sha1, sha256 frozen.
     curl -fsSL -o mariadb-java-client-3.5.10.jar \
       https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/3.5.10/mariadb-java-client-3.5.10.jar; \
     curl -fsSL -o mssql-jdbc-13.4.0.jre11.jar \
       https://repo1.maven.org/maven2/com/microsoft/sqlserver/mssql-jdbc/13.4.0.jre11/mssql-jdbc-13.4.0.jre11.jar; \
     curl -fsSL -o ojdbc11-23.26.3.0.0.jar \
       https://repo1.maven.org/maven2/com/oracle/database/jdbc/ojdbc11/23.26.3.0.0/ojdbc11-23.26.3.0.0.jar; \
-# ADR 0105, lot H9 (2026-11-01) : l'auditeur OpenLineage de Spark (Apache-2.0), posé par le gabarit de la plateforme
-# (lineage.spark.sh.ftl, transport `file`) — jamais par spark-defaults.conf, que --properties-file rend inopérant.
-# 1.54.0 publiée le 2026-10-12 ; sha1 identique au .sha1 de Maven Central (4aacb916…), sha256 figé ci-dessous.
+# ADR 0105, lot H9 (2026-11-01): the Spark OpenLineage listener (Apache-2.0), set by the platform template
+# (lineage.spark.sh.ftl, `file` transport) — never by spark-defaults.conf, which --properties-file disables.
+# 1.54.0 published on 2026-10-12; sha1 identical to the Maven Central .sha1 (4aacb916…), sha256 frozen below.
     curl -fsSL -o openlineage-spark_2.12-1.54.0.jar \
       https://repo1.maven.org/maven2/io/openlineage/openlineage-spark_2.12/1.54.0/openlineage-spark_2.12-1.54.0.jar; \
     printf '%s  %s\n' \
@@ -113,12 +113,12 @@ RUN set -eux; \
     pip3 install --no-cache-dir --no-deps --require-hashes --only-binary=:all: \
       -r /tmp/requirements.lock; \
     pip3 check; \
-# CVE CRITICAL du scan Trivy bloquant (2026-10-02, Trivy 0.75.0) : netty 4.1.96 de
-# Spark (CVE-2026-75595) → 4.1.137.Final, même ligne 4.1, les 18 modules ensemble ;
-# ZooKeeper 3.6.3 (CVE-2023-44981, client des seuls modes HA) → 3.9.6, jute avec.
-# Chaque jar : sha1 identique au .sha1 de Maven Central, signature PGP vérifiée
-# (netty : « Netty Project Bot » 0D35D3F600786551 26908E8AF3D1600878E85A3D ;
-# ZooKeeper : KEYS Apache ZooKeeper, Andor Molnar), sha256 figé ci-dessous.
+# CRITICAL CVEs of the blocking Trivy scan (2026-10-02, Trivy 0.75.0): netty 4.1.96 of
+# Spark (CVE-2026-75595) → 4.1.137.Final, same 4.1 line, the 18 modules together;
+# ZooKeeper 3.6.3 (CVE-2023-44981, client of the HA modes only) → 3.9.6, jute with it.
+# Each jar: sha1 identical to the Maven Central .sha1, PGP signature verified
+# (netty: "Netty Project Bot" 0D35D3F600786551 26908E8AF3D1600878E85A3D;
+# ZooKeeper: Apache ZooKeeper KEYS, Andor Molnar), sha256 frozen below.
     cd /opt/spark/jars; \
     for old in netty-all netty-buffer netty-codec netty-codec-http2 netty-codec-http \
                netty-codec-socks netty-common netty-handler netty-handler-proxy netty-resolver \
@@ -173,19 +173,19 @@ RUN set -eux; \
       | sha256sum -c -; \
     chmod 0644 netty-*-4.1.137.Final*.jar zookeeper-3.9.6.jar zookeeper-jute-3.9.6.jar; \
     test -z "$(ls | grep -E '^(netty-.*4\.1\.96|zookeeper(-jute)?-3\.6)')"; \
-# Client Hive 3.1.3 ISOLÉ pour un métastore Hive 4.x (2026-11-07) : le client intégré de Spark (2.3.9) appelle
-# `get_table`, que le métastore 4.0 ne sert plus. Une connexion `hive-metastore` déclarée `hive_version: 4` fait poser
-# par graal-api spark.sql.hive.metastore.version=3.1.3, .jars=path, .jars.path=file:///opt/graal/hive-3.1/*.jar : ce
-# client ne sert QUE le catalogue de session de Spark, jamais le classpath principal. Le plus petit jeu qui marche,
-# mesuré contre de vrais métastores 4.0.1 et 3.1.3 (lecture, partitions, copy, snapshot, add_files ; tables créées et
-# relues en Parquet, ORC, texte et Avro) : huit jars de Hive 3.1.3 (hive-exec en classificateur `core`, sans
-# dépendances ombrées), calcite-core exigé au chargement de la classe `Hive` (1.42.0 et pas la 1.16.0 de Hive 3.1.3 :
-# CVE-2022-39135, critique) et, par LIENS, quinze jars que Spark porte déjà (journalisation, commons, thrift 0.12.0 au
-# lieu du 0.9.3 de Hive, servlet, storage-api 2.8.1, et pour les SerDe : parquet-hadoop, orc-core, avro, joda-time,
+# ISOLATED Hive 3.1.3 client for a Hive 4.x metastore (2026-11-07): Spark’s built-in client (2.3.9) calls
+# `get_table`, which the 4.0 metastore no longer serves. A `hive-metastore` connection declared `hive_version: 4` makes
+# graal-api set spark.sql.hive.metastore.version=3.1.3, .jars=path, .jars.path=file:///opt/graal/hive-3.1/*.jar: this
+# client serves ONLY Spark’s session catalog, never the main classpath. The smallest set that works,
+# measured against real 4.0.1 and 3.1.3 metastores (read, partitions, copy, snapshot, add_files; tables created and
+# read back as Parquet, ORC, text and Avro): eight Hive 3.1.3 jars (hive-exec with the `core` classifier, without
+# shaded dependencies), calcite-core required when the `Hive` class loads (1.42.0 and not the 1.16.0 of Hive 3.1.3:
+# CVE-2022-39135, critical) and, through LINKS, fifteen jars that Spark already carries (logging, commons, thrift 0.12.0
+# instead of Hive’s 0.9.3, servlet, storage-api 2.8.1, and for the SerDes: parquet-hadoop, orc-core, avro, joda-time,
 # jackson). sha1
-# identiques aux .sha1 de Maven Central, signatures PGP vérifiées (KEYS Apache Hive : Naveen Gangam
-# 0042A0F1…ED75ECEE, clé expirée depuis, signature valide ; KEYS Apache Calcite : Stamatis Zampetakis
-# 04749577…F1927570), sha256 figés ci-dessous.
+# identical to the Maven Central .sha1 files, PGP signatures verified (Apache Hive KEYS: Naveen Gangam
+# 0042A0F1…ED75ECEE, key since expired, signature valid; Apache Calcite KEYS: Stamatis Zampetakis
+# 04749577…F1927570), sha256 frozen below.
     mkdir -p /opt/graal/hive-3.1; \
     cd /opt/graal/hive-3.1; \
     curl -fsSL -o hive-exec-3.1.3-core.jar https://repo1.maven.org/maven2/org/apache/hive/hive-exec/3.1.3/hive-exec-3.1.3-core.jar; \
@@ -215,13 +215,13 @@ RUN set -eux; \
       test -f "/opt/spark/jars/$j.jar"; ln -s "/opt/spark/jars/$j.jar" "$j.jar"; \
     done; \
     test "$(ls /opt/graal/hive-3.1 | wc -l)" = 24; \
-# linux-libc-dev (8 CVE CRITICAL du noyau, dont 4 sans correctif amont) n'est là que pour
-# la chaîne de compilation du socle (gcc, g++, build-essential, python3-dev, libc6-dev).
-# Rien ne compile ici : pip n'installe que des roues (--only-binary). Purgée.
+# linux-libc-dev (8 CRITICAL kernel CVEs, 4 of them without an upstream fix) is only there for
+# the base’s compilation toolchain (gcc, g++, build-essential, python3-dev, libc6-dev).
+# Nothing compiles here: pip only installs wheels (--only-binary). Purged.
     apt-get purge -y --auto-remove build-essential gcc g++ gcc-11 g++-11 cpp cpp-11 \
       python3-dev libpython3-dev libpython3.10-dev libc6-dev linux-libc-dev libgcc-11-dev libstdc++-11-dev; \
     rm -rf /var/lib/apt/lists/*; \
-    if dpkg-query -W linux-libc-dev >/dev/null 2>&1 || command -v gcc; then echo 'chaîne de compilation restée' >&2; exit 1; fi; \
+    if dpkg-query -W linux-libc-dev >/dev/null 2>&1 || command -v gcc; then echo 'compilation toolchain still present' >&2; exit 1; fi; \
     python3 -c 'import pandas, pyarrow, fsspec, paramiko, requests, pyiceberg, psycopg2'; \
     python3 /tmp/patch_pyiceberg_signer.py; \
     python3 /tmp/test_signer_race.py; \
@@ -233,21 +233,21 @@ RUN set -eux; \
     mkdir -p /opt/spark/conf /workspace; \
     chown -R 10001:0 /opt/spark/work-dir /opt/spark/conf /home/graal /workspace; \
     chmod -R g=u /opt/spark/work-dir /opt/spark/conf /home/graal /workspace
-# CVE-2026-114938 (CRITICAL, OpenJDK, compilateur JIT sur x86-64 AVX-512 VBMI) : JDK du 2026-11-17 au moins
-# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Garde : le build échoue si la JVM n'est pas à cette version.
-# apache/spark:3.5.9-java17-python3 livre Temurin 17.0.19 : JDK remplacé, même chemin.
+# CVE-2026-114938 (CRITICAL, OpenJDK, JIT compiler on x86-64 AVX-512 VBMI): JDK of 2026-11-17 at least
+# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Guard: the build fails if the JVM is not at this version.
+# apache/spark:3.5.9-java17-python3 ships Temurin 17.0.19: JDK replaced, same path.
 RUN rm -rf /opt/java/openjdk
 COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
-RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "17\.0\.21\.1' || { echo "JDK attendu 17.0.21.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
+RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "17\.0\.21\.1' || { echo "expected JDK 17.0.21.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
 
-# CVE-2026-114820 (CVSS 9.1, avis OpenJDK du 2026-10-24, JDK-8395690) : les clés de huit intermédiaires
-# eMudhra sont compromises ; une JVM qui fait confiance aux racines emSign accepte un certificat forgé.
-# trivy ne voit pas un JRE posé par archive : aucun rapport ne le signalait. Geste de
-# https://openjdk.org/emudhra, même recette que backend/Dockerfile (#801) : retrait PAR MOTIF (alias ou
-# sujet : les alias de Temurin sont tirés du sujet), puis garde — le build échoue si le magasin est
-# illisible ou s'il y reste une entrée eMudhra/emSign/« AAA Certificate Services ».
-# Mesuré le 2026-11-11 dans l'image épinglée (sha256:14bd49fb…) : Temurin 17.0.19+10 du socle apache/spark, 144 entrées dont 4 emSign → 140.
-# À retirer quand le JRE embarquera JDK-8395690.
+# CVE-2026-114820 (CVSS 9.1, OpenJDK advisory of 2026-10-24, JDK-8395690): the keys of eight eMudhra
+# intermediates are compromised; a JVM that trusts the emSign roots accepts a forged certificate.
+# trivy does not see a JRE installed from an archive: no report flagged it. Procedure from
+# https://openjdk.org/emudhra, same recipe as backend/Dockerfile (#801): removal BY PATTERN (alias or
+# subject: Temurin aliases are derived from the subject), then a guard — the build fails if the store is
+# unreadable or if an eMudhra/emSign/"AAA Certificate Services" entry remains.
+# Measured on 2026-11-11 in the pinned image (sha256:14bd49fb…): Temurin 17.0.19+10 of the apache/spark base, 144 entries including 4 emSign → 140.
+# To be removed when the JRE includes JDK-8395690.
 RUN ks=/opt/java/openjdk/lib/security/cacerts; \
     kt() { /opt/java/openjdk/bin/keytool -J-Duser.language=en -storepass changeit -keystore "$ks" "$@"; }; \
     kt -list >/dev/null \

@@ -2,14 +2,14 @@
 import { DEFAULT_MODE, MODES, type Mode } from '@graalsystems/tokens';
 
 /**
- * Les thèmes de la console (aucune couleur ici : les valeurs vivent dans @graalsystems/tokens et
- * @graalsystems/themes). Le thème s'applique via <html data-theme="…" data-mode="…">.
+ * The console's themes (no color here: the values live in @graalsystems/tokens and
+ * @graalsystems/themes). The theme is applied through <html data-theme="…" data-mode="…">.
  *
- * Un seul thème : `graal-night`, la direction « nuit électrique » du design system (angles droits,
- * filets teintés). Un identifiant mémorisé qui n'est plus dans cette liste — dont `graal`, le thème
- * Graphite d'avant la migration sur le design system — retombe sur DEFAULT_THEME (`isThemeId`). La
- * liste reste un tableau : l'entrée d'un thème de déploiement (`deployment-theme.ts`) ou d'une marque
- * blanche ne change pas le mécanisme.
+ * A single theme: `graal-night`, the "electric night" direction of the design system (square corners,
+ * tinted rules). A saved identifier that is no longer in this list — including `graal`, the Graphite
+ * theme from before the migration to the design system — falls back to DEFAULT_THEME (`isThemeId`). The
+ * list remains an array: the entry of a deployment theme (`deployment-theme.ts`) or of a white label
+ * does not change the mechanism.
  */
 export const THEMES = [{ id: 'graal-night', letter: 'N', name: 'Graal Night', recommended: true }] as const;
 

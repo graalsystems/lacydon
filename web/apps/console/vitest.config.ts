@@ -5,14 +5,14 @@ import { searchForWorkspaceRoot } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 /**
- * Le contrat qui fait foi vit hors de `web/` (`backend/protocol/src/main/resources`) : les tests
- * de conformité des mocks le lisent en `?raw`. Vite refuse par défaut tout fichier hors de
- * l'espace de travail pnpm — on ouvre CE dossier-là, et lui seul.
+ * The authoritative contract lives outside `web/` (`backend/protocol/src/main/resources`): the mock
+ * conformance tests read it with `?raw`. By default Vite refuses any file outside the pnpm
+ * workspace — we open THAT folder, and it alone.
  */
 const CONTRACT_DIR = fileURLToPath(new URL('../../../backend/protocol/src/main/resources', import.meta.url));
 /**
- * ADR 0089 : la grille SaaS versionnée et le catalogue des types d'instance du backend, que les mocks de la page
- * « Tarifs » recopient (`src/mocks/pricing-db.test.ts` les compare). Deux dossiers de DONNÉES, en lecture.
+ * ADR 0089: the versioned SaaS price grid and the backend's catalog of instance types, which the mocks of
+ * the "Pricing" page copy (`src/mocks/pricing-db.test.ts` compares them). Two DATA folders, read-only.
  */
 const PRICE_GRID_DIR = fileURLToPath(new URL('../../../dev/billing', import.meta.url));
 const CHANGELOG_DIR = fileURLToPath(

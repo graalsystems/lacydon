@@ -7,6 +7,6 @@ package graal.systems.core.catalog;
  * #L%
  */
 
-/** Un terme de glossaire rattaché à une table ou une colonne : on écrit l'identifiant, on relit aussi le nom. */
+/** A glossary term attached to a table or a column: the id is written, the name is read back too. */
 public record GlossaryTermRef(String id, String name) {
 }

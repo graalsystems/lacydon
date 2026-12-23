@@ -63,15 +63,15 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 /**
- * La course du 2026-11-26 (1 fois sur 6 sur dev, {@code dev/smoke/k2-dev.sh}) : un run passait {@code complete} sans
- * {@code metadata.results}, posés quelques instants plus tard. Le {@code RunEventWatcher} émettait {@code prestop} AU
- * STATUT TERMINAL, lisait ensuite le journal du pod, puis émettait {@code complete} avec les résultats : un client qui
- * lisait le run pendant la lecture du journal le trouvait fini et sans résultats.
+ * The race of 2026-11-26 (1 time in 6 on dev, {@code dev/smoke/k2-dev.sh}): a run went {@code complete} without
+ * {@code metadata.results}, set a few moments later. The {@code RunEventWatcher} emitted {@code prestop} AT
+ * TERMINAL STATUS, then read the pod's log, then emitted {@code complete} with the results: a client that
+ * read the run while the log was being read found it finished and without results.
  *
- * <p>Le banc : le VRAI watcher et le VRAI {@link EventManager}, une base simulée qui tient le run comme l'UPDATE
- * conditionnel de {@code transitionRun}, et le relevé d'un client à deux instants — pendant la lecture du journal (la
- * fenêtre de la course) et après chaque écriture du run (tout ce qu'un {@code GET /jobs/{id}/runs/{id}} peut jamais
- * voir). Rouge sur le code d'avant : le relevé pendant la lecture voit {@code complete}, sans résultats.</p>
+ * <p>The test bench: the REAL watcher and the REAL {@link EventManager}, a mocked database that holds the run like
+ * the conditional UPDATE of {@code transitionRun}, and a client's reading at two instants — while the log is being read
+ * (the race window) and after each write of the run (everything a {@code GET /jobs/{id}/runs/{id}} can ever
+ * see). Red on the previous code: the reading during the log read sees {@code complete}, without results.</p>
  */
 class RunResultsBeforeTerminalTest {
 
@@ -79,7 +79,7 @@ class RunResultsBeforeTerminalTest {
     private static final String TENANT = SharedConstants.ADMIN_TENANT;
     private static final Instant AT = Instant.parse("2026-11-26T10:00:00Z");
 
-    /** Ce qu'un client lit du run : son statut et ses résultats. */
+    /** What a client reads from the run: its status and its results. */
     record Seen(String when, String status, Object results) {
     }
 
@@ -89,12 +89,12 @@ class RunResultsBeforeTerminalTest {
     private RunEventWatcher watcher;
     private final Tenant tenant = new Tenant();
 
-    /** La base : le run tel que {@code transitionRun} l'a écrit. */
+    /** The database: the run as {@code transitionRun} wrote it. */
     private String stored = "running";
     private boolean finished;
     private Metadata storedMetadata = new Metadata();
     private final List<Seen> seen = new CopyOnWriteArrayList<>();
-    /** Ce que le journal du pod rend (les résultats de la ligne GRAAL_RUN_RESULTS, ou rien). */
+    /** What the pod's log returns (the results of the GRAAL_RUN_RESULTS line, or nothing). */
     private Map<String, Object> published;
 
     @BeforeEach
@@ -113,9 +113,10 @@ class RunResultsBeforeTerminalTest {
         options.setInstanceType("small");
         job.setOptions(options);
         when(jobs.findJobByJobId(any(), Mockito.eq("job-1"))).thenReturn(Mono.just(job));
-        // Chaque lecture rend le run TEL QU'EN BASE (une copie), comme le dépôt R2DBC.
+        // Each read returns the run AS IN THE DATABASE (a copy), like the R2DBC repository.
         when(jobs.findRunByJobIdAndRunId(any(), Mockito.eq("job-1"), Mockito.eq("run-1"))).thenAnswer(i -> Mono.fromSupplier(this::read));
-        // L'UPDATE … WHERE finished_at IS NULL AND (statut non terminal OU même statut) de R2dbcJobRepositoryAdapterImpl.
+        // The UPDATE … WHERE finished_at IS NULL AND (non-terminal status OR same status)
+        // of R2dbcJobRepositoryAdapterImpl.
         when(jobs.transitionRun(any(), any(), any(), Mockito.anyBoolean())).thenAnswer(i -> {
             JobRun run = i.getArgument(2);
             boolean finishing = i.getArgument(3);
@@ -124,7 +125,7 @@ class RunResultsBeforeTerminalTest {
                 this.stored = run.getStatus();
                 this.finished = finishing;
                 this.storedMetadata = run.getMetadata() == null ? new Metadata() : copy(run.getMetadata());
-                observe("après l'écriture");
+                observe("after the write");
             }
             return Mono.just(written);
         });
@@ -150,8 +151,8 @@ class RunResultsBeforeTerminalTest {
                 Mockito.mock(ReplicaBus.class), false, 60, "", false) {
             @Override
             RunJournal journal(KubernetesClient client, String namespace, String jobId, String runId) {
-                // La fenêtre de la course : un client lit le run PENDANT que le watcher lit le journal du pod.
-                observe("pendant la lecture du journal");
+                // The race window: a client reads the run WHILE the watcher reads the pod's log.
+                observe("during the log read");
                 return new RunJournal(published, Map.of());
             }
         };
@@ -202,27 +203,27 @@ class RunResultsBeforeTerminalTest {
 
     @ParameterizedTest(name = "Job {0} → run {1}")
     @CsvSource({"Completed,complete", "BackoffLimitExceeded,failed", "DeadlineExceeded,failed", "PodFailurePolicy,failed"})
-    @DisplayName("aucun relevé ne voit un statut terminal sans les résultats que le conteneur a publiés — ni pendant la lecture du journal, ni après aucune écriture")
+    @DisplayName("no reading sees a terminal status without the results the container published — neither during the log read, nor after any write")
     void neverTerminalWithoutResults(String reason, String status) {
         serveJob();
         this.published = Map.of("rows", 42, "principal", "run/p1@REALM");
 
         this.watcher.onEvent(this.client, jobEvent(reason));
 
-        assertThat(this.seen).as("le watcher a lu le journal et écrit le run").isNotEmpty();
+        assertThat(this.seen).as("the watcher read the log and wrote the run").isNotEmpty();
         assertThat(this.seen).filteredOn(s -> RunStatuses.isTerminal(s.status()))
-                .as("tout relevé terminal porte les résultats (la course : %s)", this.seen)
+                .as("every terminal reading carries the results (the race: %s)", this.seen)
                 .isNotEmpty()
                 .allSatisfy(s -> assertThat(s.results()).isEqualTo(Map.of("rows", 42, "principal", "run/p1@REALM")));
         assertThat(this.seen).filteredOn(s -> s.when().startsWith("pendant"))
-                .allSatisfy(s -> assertThat(RunStatuses.isTerminal(s.status())).as("statut pendant la lecture du journal : %s", s.status()).isFalse());
+                .allSatisfy(s -> assertThat(RunStatuses.isTerminal(s.status())).as("status during the log read: %s", s.status()).isFalse());
         assertThat(this.stored).isEqualTo(status);
         assertThat(this.finished).isTrue();
     }
 
-    @ParameterizedTest(name = "Job {0} → run {1}, sans résultats")
+    @ParameterizedTest(name = "Job {0} → run {1}, without results")
     @CsvSource({"Completed,complete", "BackoffLimitExceeded,failed"})
-    @DisplayName("un conteneur qui ne publie AUCUN résultat : le run finit quand même, sans résultats")
+    @DisplayName("a container that publishes NO result: the run still ends, without results")
     void aRunWithoutResultsStillEnds(String reason, String status) {
         serveJob();
         this.published = null;

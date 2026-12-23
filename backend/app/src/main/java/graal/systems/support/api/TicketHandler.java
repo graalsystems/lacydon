@@ -48,7 +48,7 @@ public class TicketHandler {
     private final TicketManagerInputPort ticketManagerInputPort;
     private final ChallengeManagerInputPort challengeManagerInputPort;
     private final ActionManagerInputPort actionManagerInputPort;
-    /** L'inscription sur invitation (D9, 2026-11-15). */
+    /** Sign-up by invitation (D9, 2026-11-15). */
     private final graal.systems.support.port.SignupGateInputPort signupGate;
     private final ObjectMapper objectMapper;
 
@@ -67,10 +67,10 @@ public class TicketHandler {
     }
 
     /**
-     * L'adresse de l'appelant transmise au vérificateur du défi : {@code X-Real-IP}, que NGINX écrase avec
-     * l'adresse réelle (règle 10, SEC-8, 2026-10-06). Avant : {@code X-Forwarded-For[0]}, fourni par
-     * l'appelant, et à défaut l'adresse de connexion, que le {@code ForwardedHeaderTransformer} réécrit
-     * depuis ce même en-tête. Sans {@code X-Real-IP} : {@code null}, le paramètre {@code remoteip} est omis.
+     * The caller's address passed to the challenge verifier: {@code X-Real-IP}, which NGINX overwrites with
+     * the real address (rule 10, SEC-8, 2026-10-06). Before: {@code X-Forwarded-For[0]}, supplied by
+     * the caller, and failing that the connection address, which {@code ForwardedHeaderTransformer} rewrites
+     * from that same header. Without {@code X-Real-IP}: {@code null}, the {@code remoteip} parameter is omitted.
      */
     protected static String getRootClientIP(ServerRequest request) {
         return StringUtils.trimToNull(request.headers().firstHeader("X-Real-IP"));
@@ -79,8 +79,8 @@ public class TicketHandler {
     private static final java.util.regex.Pattern IP_LITERAL = java.util.regex.Pattern.compile("^[0-9A-Fa-f:.]{2,45}$");
 
     /**
-     * La preuve de consentement d'un mandat SEPA déclaré à l'inscription, comme {@code PaymentMethodHandler}
-     * de billing : {@code X-Real-IP} s'il a la forme d'une adresse (règle 10), et le navigateur.
+     * The proof of consent of a SEPA mandate declared at signup, like billing's {@code PaymentMethodHandler}:
+     * {@code X-Real-IP} if it has the shape of an address (rule 10), and the browser.
      */
     static graal.systems.support.SignatureEvidence evidence(ServerRequest request) {
         String ip = getRootClientIP(request);
@@ -91,9 +91,9 @@ public class TicketHandler {
     }
 
     /**
-     * {@code GET /tickets/challenge} (SEC-8, 2026-10-06) : un défi ALTCHA neuf, public comme
-     * {@code POST /tickets}. Rendu en {@code application/json} (le widget le lit sans en-tête
-     * {@code Accept}), jamais mis en cache.
+     * {@code GET /tickets/challenge} (SEC-8, 2026-10-06): a new ALTCHA challenge, public like
+     * {@code POST /tickets}. Returned as {@code application/json} (the widget reads it without an
+     * {@code Accept} header), never cached.
      */
     public Mono<ServerResponse> challenge(ServerRequest request) {
         return this.challengeManagerInputPort.createChallenge()
@@ -118,7 +118,7 @@ public class TicketHandler {
                                 {
                                     Mono<Ticket> ticketMono = request.bodyToMono(Ticket.class);
                                     return ticketMono
-                                            // D9 : une demande d'abonnement exige une invitation (ou l'administrateur de la plateforme)
+                                            // D9: a subscription request requires an invitation (or the platform administrator)
                                             .flatMap(ticket -> this.signupGate.admit(ticket, request.queryParam("invitation").orElse(null)).thenReturn(ticket))
                                             .flatMap(ticket -> this.ticketManagerInputPort.createTicket(tenant, ticket, res, evidence(request)))
                                             .flatMap(m -> ServerResponse.created(request.uriBuilder().pathSegment(m.getId()).build())
@@ -178,9 +178,9 @@ public class TicketHandler {
     }
 
     /**
-     * {@code POST /signup-invitations} (D9, 2026-11-15) : l'administrateur de la plateforme invite une adresse à
-     * s'inscrire. Corps {@code {"email": "...", "validityHours": 168}} ; rend le jeton, à transmettre à l'invité
-     * (paramètre {@code invitation} de {@code POST /tickets}).
+     * {@code POST /signup-invitations} (D9, 2026-11-15): the platform administrator invites an address to
+     * sign up. Body {@code {"email": "...", "validityHours": 168}}; returns the token, to pass on to the invitee
+     * ({@code invitation} parameter of {@code POST /tickets}).
      */
     public Mono<ServerResponse> invite(ServerRequest request) {
         return request.bodyToMono(JsonNode.class)
@@ -197,7 +197,7 @@ public class TicketHandler {
 
     public Mono<ServerResponse> execute(ServerRequest request) {
         String ticketId = request.pathVariable("ticket_id");
-        // D9 : créer le locataire d'un abonnement est un geste de l'éditeur (administrateur de la plateforme).
+        // D9: creating the tenant of a subscription is a vendor action (platform administrator).
         return this.signupGate.requireOperator().then(Mono.defer(() -> this.tenantWebArgumentResolver.getTenant(request)))
                 .flatMap(tenant ->
                                 this.ticketManagerInputPort.findTicketByTicketId(tenant, ticketId)

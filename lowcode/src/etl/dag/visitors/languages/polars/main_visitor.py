@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Export Polars (2026-10-27) : le DAG en un script Polars (API « eager », un processus).
+"""Polars export (2026-10-27): the DAG as a Polars script (eager API, one process).
 
-Polars est le DataFrame mono-nœud le plus rapide de l'écosystème Python (moteur Rust,
-colonnes Arrow) : c'est l'export qui fait tourner sur un poste ou un petit pod ce que
-Pandas ferait plus lentement, sans grappe. La référence de sens reste Pandas : chaque
-tâche est traduite pour rendre les MÊMES lignes (`tests/unit/dag/test_export_languages.py`
-exécute les deux et compare). Les écarts assumés sont écrits dans `lowcode/README.md`.
+Polars is the fastest single-node DataFrame of the Python ecosystem (Rust engine,
+Arrow columns): it is the export that runs on a workstation or a small pod what
+Pandas would do more slowly, without a cluster. Pandas remains the semantic reference: each
+task is translated to return the SAME rows (`tests/unit/dag/test_export_languages.py`
+runs both and compares). The accepted differences are written in `lowcode/README.md`.
 
-Sources et destinations : fichiers CSV et Parquet, en local ou sur S3 (identifiants lus
-dans l'environnement, comme les autres langages). Le reste est refusé, en le nommant,
-par `FrameworkVisitor`. Toute valeur du DAG passe par `codegen.py` (règle 9).
+Sources and destinations: CSV and Parquet files, local or on S3 (credentials read
+from the environment, like the other languages). The rest is refused, naming it,
+by `FrameworkVisitor`. Every value of the DAG goes through `codegen.py` (rule 9).
 """
 
 from dataclasses import dataclass, field
@@ -144,8 +144,8 @@ def col(name: str) -> str:
 
 
 def typed_value(value: str, kind) -> str:
-    """Littéral d'un filtre selon le type CONNU de la colonne : Polars refuse de comparer
-    un texte à un nombre (Pandas rendrait faux). Type inconnu : règle de `py_value`."""
+    """Literal of a filter according to the KNOWN type of the column: Polars refuses to compare
+    a text with a number (Pandas would return false). Unknown type: the `py_value` rule."""
     if kind == column_types.STR:
         return py_str(value)
     if kind in (column_types.INT, column_types.FLOAT):
@@ -160,7 +160,7 @@ def typed_value(value: str, kind) -> str:
 
 
 class FilterVisitor(IntVisitor):
-    """Filtre Polars : une expression `pl.col("x") <op> <littéral>`."""
+    """Polars filter: an expression `pl.col("x") <op> <literal>`."""
 
     def __init__(self, schema):
         self.schema = schema
@@ -213,7 +213,7 @@ class FilterVisitor(IntVisitor):
 
     @dispatch(LikeFilter)
     def visit(self, node):
-        # Même sens que Pandas (`str.contains`) : recherche d'une expression régulière.
+        # Same meaning as Pandas (`str.contains`): a regular expression search.
         return f"{col(node.left)}.str.contains({py_str(node.right)})"
 
     @dispatch(InFilter)
@@ -235,7 +235,7 @@ class Visitor(AbstractVisitor):
     def before_tasks(self, dag):
         self.schemas = schema_hints.known_schemas(dag)
 
-    # ── Outils ────────────────────────────────────────────────────────────────
+    # ── Tools ────────────────────────────────────────────────────────────────
 
     def emit(self, statement: str, *modules):
         self.buffer.logic.append(statement)
@@ -250,14 +250,14 @@ class Visitor(AbstractVisitor):
         return self.schemas.get(task_id)
 
     def path(self, params) -> str:
-        """Chemin du fichier : `s3a://` (Hadoop) devient `s3://` (object_store)."""
+        """File path: `s3a://` (Hadoop) becomes `s3://` (object_store)."""
         path = params.get_file_path(protocol="abfs")
         if path.startswith("s3a://"):
             path = "s3://" + path[len("s3a://") :]
         return py_str(path)
 
     def storage_options(self, params) -> str:
-        """Identifiants S3 lus dans l'environnement (règle 10), jamais un littéral."""
+        """S3 credentials read from the environment (rule 10), never a literal."""
         connector = params.connector
         if connector.type != ConnectorType.S3:
             return ""
@@ -269,7 +269,7 @@ class Visitor(AbstractVisitor):
         if options.session_token:
             entries.append(f"'aws_session_token': {py_env(S3_SESSION_TOKEN_ENV)}")
         if options.endpoint:
-            # L'endpoint vient du bucket (MinIO, Ceph RGW) : adressage par chemin.
+            # The endpoint comes from the bucket (MinIO, Ceph RGW): path-style addressing.
             entries.append(f"'aws_endpoint_url': {py_env(S3_ENDPOINT_ENV)}")
             entries.append("'aws_virtual_hosted_style_request': 'false'")
             entries.append("'aws_allow_http': 'true'")
@@ -285,16 +285,16 @@ class Visitor(AbstractVisitor):
             return ""
         if len(value) != 1:
             raise UnsafeValueError(
-                "export Polars : séparateur CSV refusé, un seul caractère attendu"
+                "Polars export: CSV separator refused, a single character expected"
             )
         return f", separator={py_str(value)}"
 
-    # ── Lecture, écriture, affichage ──────────────────────────────────────────
+    # ── Read, write, display ──────────────────────────────────────────────────
 
     def visit_read(self, task: ReadTask):
-        # `scan_*().collect()` et non `read_*` : le `read_csv` « eager » de Polars ne lit S3 que par
-        # fsspec (« fsspec is required for storage_options », mesuré le 2026-10-27 sur MinIO avec
-        # l'image polars-duckdb), le `scan_*` par son client natif (object_store).
+        # `scan_*().collect()` and not `read_*`: Polars' eager `read_csv` only reads S3 through
+        # fsspec ("fsspec is required for storage_options", measured on 2026-10-27 on MinIO with
+        # the polars-duckdb image), `scan_*` through its native client (object_store).
         params = task.params
         out = var("df", task.id)
         kind = params.object.type.value
@@ -351,7 +351,7 @@ class Visitor(AbstractVisitor):
         head = "" if lines is None else f".head({int(lines)})"
         self.emit(f"print({var('df', task.dependency[0])}{head})")
 
-    # ── Tâches historiques ────────────────────────────────────────────────────
+    # ── Historical tasks ──────────────────────────────────────────────────────
 
     @dispatch(FilterTask)  # type: ignore[no-redef]
     def visit(self, task: FilterTask):
@@ -394,14 +394,14 @@ class Visitor(AbstractVisitor):
 
     @dispatch(JoinTask)  # type: ignore[no-redef]
     def visit(self, task: JoinTask):
-        """Comme `DataFrame.merge` de Pandas : une clé de même nom n'apparaît qu'une fois
-        (valeur de droite à défaut de gauche), deux clés de noms différents restent
-        toutes deux ; une autre colonne présente des deux côtés devient `_x`/`_y`."""
+        """Like Pandas `DataFrame.merge`: a key with the same name appears only once
+        (right value when the left one is missing), two keys with different names both
+        remain; another column present on both sides becomes `_x`/`_y`."""
         params = task.params
         how = JOIN_TYPES.get(params.join_type)
         if how is None:
             raise UnsafeValueError(
-                f"jointure : type {params.join_type!r} refusé, attendu "
+                f"join: type {params.join_type!r} refused, expected "
                 f"{', '.join(sorted(JOIN_TYPES))}"
             )
         left, right = (var("df", dep) for dep in task.dependency)
@@ -441,7 +441,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(AggTask)  # type: ignore[no-redef]
     def visit(self, task: AggTask):
-        # Pandas (`groupby`) écarte les groupes de clé nulle : même chose ici.
+        # Pandas (`groupby`) discards the groups with a null key: same thing here.
         src, out = self.names(task)
         groups = task.params.group_columns
         expressions = []
@@ -461,7 +461,7 @@ class Visitor(AbstractVisitor):
             f".agg({', '.join(expressions)})"
         )
 
-    # ── Préparation de données ────────────────────────────────────────────────
+    # ── Data preparation ──────────────────────────────────────────────────────
 
     @dispatch(SelectTask)  # type: ignore[no-redef]
     def visit(self, task: SelectTask):
@@ -470,7 +470,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(UnionTask)  # type: ignore[no-redef]
     def visit(self, task: UnionTask):
-        # Union PAR NOM : chaque table est réordonnée comme la première.
+        # Union BY NAME: each table is reordered like the first one.
         first = var("df", task.dependency[0])
         others = [
             f"{var('df', dep)}.select({first}.columns)" for dep in task.dependency[1:]
@@ -504,8 +504,8 @@ class Visitor(AbstractVisitor):
 
     @dispatch(CastTask)  # type: ignore[no-redef]
     def visit(self, task: CastTask):
-        # Conversion tolérante (une valeur illisible devient nulle) ; vers un entier, la
-        # partie décimale est TRONQUÉE, comme Pandas (`np.trunc`) et Spark.
+        # Tolerant conversion (an unreadable value becomes null); to an integer, the
+        # decimal part is TRUNCATED, like Pandas (`np.trunc`) and Spark.
         src, out = self.names(task)
         casts = []
         for target in task.params.columns:
@@ -544,8 +544,8 @@ class Visitor(AbstractVisitor):
 
     @dispatch(PivotTask)  # type: ignore[no-redef]
     def visit(self, task: PivotTask):
-        # Agrégation conditionnelle, comme Pandas : null (pas 0) pour une combinaison
-        # sans valeur, groupes de clé nulle écartés.
+        # Conditional aggregation, like Pandas: null (not 0) for a combination
+        # with no value, groups with a null key discarded.
         src, out = self.names(task)
         params = task.params
         method = {"sum": "sum", "mean": "mean", "min": "min", "max": "max"}
@@ -580,7 +580,7 @@ class Visitor(AbstractVisitor):
             column_types.INT,
             column_types.FLOAT,
         }:
-            # Polars n'empile que des colonnes de même type : entiers et décimaux en Float64.
+            # Polars only stacks columns of the same type: integers and decimals as Float64.
             frame += f".with_columns(pl.col({py_list(params.value_columns)}).cast(pl.Float64))"
         self.emit(
             f"{out} = {frame}.unpivot(on={py_list(params.value_columns)}, "
@@ -595,8 +595,8 @@ class Visitor(AbstractVisitor):
 
     @dispatch(WindowTask)  # type: ignore[no-redef]
     def visit(self, task: WindowTask):
-        # Tri stable par partition puis par ordre (nulls en dernier, comme Pandas), puis
-        # l'expression évaluée partition par partition (`over`).
+        # Stable sort by partition then by order (nulls last, like Pandas), then
+        # the expression evaluated partition by partition (`over`).
         src, out = self.names(task)
         params = task.params
         partition = list(params.partition_by)
@@ -607,7 +607,7 @@ class Visitor(AbstractVisitor):
         if function == "row_number":
             expression = f"{row_number}{over}"
         elif function == "rank":
-            # Le rang d'une ligne : le numéro de la PREMIÈRE ligne de ses ex aequo.
+            # The rank of a row: the number of the FIRST row among its ties.
             ties = partition + [c["name"] for c in params.order_by]
             self.emit(
                 f"{out} = {out}.with_columns({row_number}{over}.alias('__graal_rn'))"
@@ -638,7 +638,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(ExplodeTask)  # type: ignore[no-redef]
     def visit(self, task: ExplodeTask):
-        # `str.split` de Polars coupe sur un texte LITTÉRAL ; un null reste une ligne nulle.
+        # Polars `str.split` splits on a LITERAL text; a null stays one null row.
         src, out = self.names(task)
         name = py_str(task.params.column)
         self.emit(
@@ -666,7 +666,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(DatePartTask)  # type: ignore[no-redef]
     def visit(self, task: DatePartTask):
-        # Date ISO (`AAAA-MM-JJ`, avec ou sans heure) ; illisible : null.
+        # ISO date (`AAAA-MM-JJ`, with or without time); unreadable: null.
         src, out = self.names(task)
         params = task.params
         source = col(params.column)
@@ -680,7 +680,7 @@ class Visitor(AbstractVisitor):
             f".alias({py_str(params.output)}))"
         )
 
-    # ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────
+    # ── Lot "functions" (2026-10-27) ────────────────────────────────────────
 
     @dispatch(DeduplicateTask)  # type: ignore[no-redef]
     def visit(self, task: DeduplicateTask):
@@ -697,8 +697,8 @@ class Visitor(AbstractVisitor):
         params = task.params
         source = col(params.column)
         if params.operation.value == "extract":
-            # Groupe 0 = toute la correspondance (numérotation du moteur) ; null sans
-            # correspondance, comme Pandas.
+            # Group 0 = the whole match (engine numbering); null when there is no
+            # match, like Pandas.
             expression = (
                 f"{source}.str.extract({py_str(params.pattern)}, {int(params.group)})"
             )

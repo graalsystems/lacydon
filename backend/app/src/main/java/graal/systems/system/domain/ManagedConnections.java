@@ -40,35 +40,46 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * « Toute création de bucket, de flux, d'entrepôt… crée une connexion et y est liée » (retour de Vincent du
- * 2026-11-04, ADR 0108). Pour chaque ressource de données GÉRÉE par graal et rattachée à un projet
- * ({@code graal.systems/project}) : UNE connexion de la plateforme ({@code managed}) dans ce projet, qui désigne la
- * ressource ({@code data_warehouse_id}, {@code stream_id}, {@code bucket_id}) — et la ressource rend son
+ * "Any creation of a bucket, stream, warehouse… creates a connection and is bound to it" (Vincent's feedback of
+ * 2026-11-04, ADR 0108). For each data resource MANAGED by graal and attached to a project
+ * ({@code graal.systems/project}): ONE platform connection ({@code managed}) in that project, which designates
+ * the
+ * resource ({@code data_warehouse_id}, {@code stream_id}, {@code bucket_id}) — and the resource returns its
  * {@code connection_id}.
  *
  * <ul>
- *   <li><b>Base gérée</b> (PostgreSQL, MySQL, MariaDB) : le compte en LECTURE SEULE que graal a créé ({@code graal_ro}),
- *       son mot de passe recopié dans un secret de la connexion, scellé par le coffre (ADR 0015) et lié au projet et à la
- *       destination ({@code lowcode-host}) comme tout secret de connexion. Le superutilisateur ne sort jamais du
- *       namespace du client. Aucune valeur n'est rendue, ni journalisée : la réponse ne porte que {@code secret_id}.</li>
- *   <li><b>Trino dédié, Starburst</b> : type {@code trino}, même compte en lecture seule, même règle de secret.</li>
- *   <li><b>Flux géré</b> (Kafka, Pulsar) : types {@code kafka}, {@code pulsar}, l'adresse d'amorçage du Service ; le
- *       moteur n'a pas d'authentification, donc pas de secret.</li>
- *   <li><b>Bucket géré</b> : type {@code s3} et {@code bucket_id} ; le bucket porte ses identifiants (pas de secret).</li>
- *   <li><b>Magasin géré</b> (ADR 0120) : types {@code neo4j|milvus|qdrant|opensearch} et {@code data_store_id}, SANS
- *       secret (revue du 2026-11-14) : les comptes du magasin sont tenus et ne partent que par la liaison d'un run.</li>
+ *   <li><b>Managed database</b> (PostgreSQL, MySQL, MariaDB): the READ-ONLY account that graal created
+ *       ({@code graal_ro}), its password copied into a secret of the connection, sealed by the vault (ADR 0015)
+ *       and bound
+ *       to the project and the destination ({@code lowcode-host}) like any connection secret. The superuser
+ *       never leaves
+ *       the customer's namespace. No value is returned or logged: the response carries only {@code
+ *       secret_id}.</li>
+ *   <li><b>Dedicated Trino, Starburst</b>: type {@code trino}, same read-only account, same secret rule.</li>
+ *   <li><b>Managed stream</b> (Kafka, Pulsar): types {@code kafka}, {@code pulsar}, the Service's bootstrap
+ *     address; the
+ *       engine has no authentication, hence no secret.</li>
+ *   <li><b>Managed bucket</b>: type {@code s3} and {@code bucket_id}; the bucket carries its credentials (no
+ *     secret).</li>
+ *   <li><b>Managed store</b> (ADR 0120): types {@code neo4j|milvus|qdrant|opensearch} and {@code data_store_id},
+ *     WITHOUT
+ *       secret (review of 2026-11-14): the store's accounts are held and only go out through a run's
+ *       binding.</li>
  * </ul>
  *
- * <p><b>Sans projet</b> : pas de connexion (une connexion est l'objet d'un projet) ; rattacher la ressource plus tard la
- * crée, la détacher la retire, la changer de projet la déplace. <b>Suppression</b> : la connexion et son secret partent
- * avec la ressource ({@link #forget}). Unicité garantie par la base (index partiels uniques) : deux créations
- * concurrentes ne posent pas deux lignes.</p>
+ * <p><b>Without a project</b>: no connection (a connection is the object of a project); attaching the resource
+ * later
+ * creates it, detaching it removes it, changing its project moves it. <b>Deletion</b>: the connection and its
+ * secret go
+ * with the resource ({@link #forget}). Uniqueness guaranteed by the database (partial unique indexes): two
+ * concurrent
+ * creations do not put two rows.</p>
  */
 @Slf4j
 @Service
 public class ManagedConnections implements ManagedConnectionsInputPort {
 
-    /** Le label qui relie le secret d'une connexion de la plateforme à sa connexion. */
+    /** The label that links the secret of a platform connection to its connection. */
     public static final String CONNECTION_LABEL = "graal.systems/connection";
 
     private final DataConnectionRepositoryAdapter connections;
@@ -99,8 +110,10 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
     }
 
     /**
-     * Le type de connexion d'un entrepôt GÉRÉ, ou {@code null} s'il n'est pas géré par graal (externe, schéma du Trino de
-     * la plateforme) : la même règle que la politique de destination de l'entrepôt ({@code JdbcDataWarehouseSqlAdapter#policyFor}).
+     * The connection type of a MANAGED warehouse, or {@code null} if graal does not manage it (external, schema of
+     * the
+     * platform's Trino): the same rule as the warehouse's destination policy
+     * ({@code JdbcDataWarehouseSqlAdapter#policyFor}).
      */
     public static String connectionTypeOf(DataWarehouse dataWarehouse) {
         if (dataWarehouse == null || !DataWarehouseManager.MANAGED.equals(dataWarehouse.getType())) {
@@ -134,14 +147,14 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
         return null;
     }
 
-    // ── Ce qu'une opération a fait ─────────────────────────────────────────────────────────────
+    // ── What an operation did ─────────────────────────────────────────────────────────────
 
     enum Outcome { CREATED, PRESENT, UNATTACHED, REMOVED }
 
     record Result(Outcome outcome, DataConnection connection) {
     }
 
-    // ── Entrepôt ───────────────────────────────────────────────────────────────────────────────
+    // ── Warehouse ───────────────────────────────────────────────────────────────────────────────
 
     @Override
     public Mono<DataConnection> ensure(Tenant tenant, DataWarehouse dataWarehouse) {
@@ -162,7 +175,7 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
                 c.setHost(lower(o.getHost()));
                 c.setPort(o.getPort());
                 c.setDatabase(o.getDatabase());
-                // Chiffré depuis un run ; graal-api, lui, épingle TOUJOURS le certificat de l'entrepôt (verify-full).
+                // Encrypted from a run; graal-api, for its part, ALWAYS pins the warehouse's certificate (verify-full).
                 c.setSslMode("require");
             } else if (dataWarehouse.getOptions() instanceof ManagedDataWarehouseOptions o) {
                 c.setHost(lower(o.getHost()));
@@ -186,7 +199,7 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
         }
         StreamSchedulerAdapter scheduler = this.streamScheduler.getIfAvailable();
         Mono<String> address = scheduler == null ? Mono.empty() : scheduler.relayAddress(tenant, stream).onErrorResume(e -> {
-            log.warn("Flux {} : adresse d'amorçage illisible, connexion sans hôte ({})", stream.getId(), e.getClass().getSimpleName());
+            log.warn("Stream {}: unreadable bootstrap address, connection without a host ({})", stream.getId(), e.getClass().getSimpleName());
             return Mono.empty();
         });
         return address.defaultIfEmpty("").flatMap(bootstrap ->
@@ -199,7 +212,7 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
                 }, Mono::empty));
     }
 
-    /** {@code <hôte>:<port>} ou {@code pulsar://<hôte>:<port>} (l'adresse d'amorçage de l'ordonnanceur). */
+    /** {@code <host>:<port>} or {@code pulsar://<host>:<port>} (the scheduler's bootstrap address). */
     static void hostPort(DataConnection c, String address) {
         String a = address == null ? "" : address.replaceFirst("^[a-z+]+://", "");
         int colon = a.lastIndexOf(':');
@@ -234,9 +247,9 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
         }, Mono::empty);
     }
 
-    // ── Magasin (ADR 0120) ─────────────────────────────────────────────────────────────────────
+    // ── Store (ADR 0120) ─────────────────────────────────────────────────────────────────────
 
-    /** Les magasins (ADR 0120) ; absent des tests qui construisent ce rattrapage à la main. */
+    /** The stores (ADR 0120); absent from the tests that build this backfill by hand. */
     private DataStoreRepositoryAdapter dataStores;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -244,16 +257,20 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
         this.dataStores = dataStores;
     }
 
-    /** Le type de connexion d'un magasin géré : son moteur ({@code neo4j}, {@code milvus}, {@code qdrant}, {@code opensearch}). */
+    /**
+     * The connection type of a managed store: its engine ({@code neo4j}, {@code milvus}, {@code qdrant},
+     * {@code opensearch}).
+     */
     static String connectionTypeOf(DataStore dataStore) {
         return dataStore == null || dataStore.getEngine() == null || !DataConnection.DATASTORES.contains(dataStore.getEngine())
                 ? null : dataStore.getEngine();
     }
 
     /**
-     * Le magasin désigné par {@code data_store_id}, joint à l'hôte et au port de sa PREMIÈRE adresse (REST pour Qdrant),
-     * avec son compte (ou sa clé) en LECTURE SEULE recopié dans un secret de la connexion ; le compte d'écriture n'y va
-     * jamais (il reste un secret TENU, ADR 0120).
+     * The store designated by {@code data_store_id}, reached at the host and port of its FIRST address (REST for
+     * Qdrant),
+     * with its READ-ONLY account (or key) copied into a secret of the connection; the write account never goes
+     * there (it remains a HELD secret, ADR 0120).
      */
     @Override
     public Mono<DataConnection> ensure(Tenant tenant, DataStore dataStore) {
@@ -274,19 +291,21 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
                 c.setPort(dataStore.getEndpoints().get(0).getPort());
             }
             return c;
-        // Revue de sécurité du 2026-11-14 : AUCUN secret. Recopié ici, le compte de lecture (et pour Neo4j Community le
-        // superutilisateur) s'ouvrait par /secret/read seul ; les comptes du magasin sont tenus, remis aux runs par
-        // DataStoreManager#internalRunAccount sous /datastore/read ou /datastore/edit, et le test comme l'inspection de la
-        // connexion passent par graal-api (DataConnectionManager → DataStoreManager).
+        // Security review of 2026-11-14: NO secret. Copied here, the read account (and for Neo4j Community the
+        // superuser) opened up through /secret/read alone; the store's accounts are held, handed to runs by
+        // DataStoreManager#internalRunAccount under /datastore/read or /datastore/edit, and both the test and the
+        // inspection
+        // of the connection go through graal-api (DataConnectionManager → DataStoreManager).
         }, Mono::empty);
     }
 
-    // ── Le cœur : une ressource, son projet, sa connexion ──────────────────────────────────────
+    // ── The core: a resource, its project, its connection ──────────────────────────────────────
 
     /**
-     * Amène la ressource à « une connexion de la plateforme dans son projet » : celles d'un autre projet partent (la
-     * ressource a changé de projet), celle du bon projet reste, sinon elle est créée — avec le secret ouvert par
-     * {@code secret} recopié dans un secret de la connexion. Sans projet : toutes partent.
+     * Brings the resource to "one platform connection in its project": those of another project go (the
+     * resource changed project), that of the right project stays, otherwise it is created — with the secret opened
+     * by
+     * {@code secret} copied into a secret of the connection. Without a project: all go.
      */
     private Mono<Result> reconcile(Tenant tenant, ManagedResource kind, String resourceId, String project,
                                    java.util.function.Function<String, DataConnection> template, Supplier<Mono<Secret>> secret) {
@@ -315,8 +334,8 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
                     companion.ifPresent(s -> c.setSecretId(s.getId()));
                     return this.connections.createConnection(tenant, c)
                             .map(created -> new Result(Outcome.CREATED, created))
-                            // Index unique : une autre création (rattrapage, seconde réplique) est passée la première.
-                            // Notre secret part, la connexion déjà posée est celle de la ressource.
+                            // Unique index: another creation (backfill, second replica) got there first.
+                            // Our secret goes, the connection already set is the resource's.
                             .onErrorResume(e -> Mono.justOrEmpty(companion).flatMap(s -> deleteSecret(tenant, s.getId())).then(
                                     this.connections.findConnectionsByResource(tenant, kind, resourceId)
                                             .filter(x -> x.platformManaged() && c.getProjectId().equals(x.getProjectId()))
@@ -326,7 +345,7 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
                 });
     }
 
-    /** Le secret de la connexion : la valeur de la ressource, recopiée et scellée, liée au projet et à la destination. */
+    /** The connection's secret: the resource's value, copied and sealed, bound to the project and the destination. */
     private Mono<Secret> companion(Tenant tenant, DataConnection c, Secret source) {
         if (source.getData() == null) {
             return Mono.empty();
@@ -353,7 +372,7 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
     private Mono<Void> deleteSecret(Tenant tenant, String secretId) {
         return SystemAuthentications.runAsSystem(this.secrets.deleteSecretById(tenant, secretId), tenant.getId(), this.issuerOrigin)
                 .onErrorResume(e -> {
-                    log.warn("Secret {} d'une connexion de la plateforme non retiré ({})", secretId, e.getClass().getSimpleName());
+                    log.warn("Secret {} of a platform connection not removed ({})", secretId, e.getClass().getSimpleName());
                     return Mono.empty();
                 })
                 .then();
@@ -362,7 +381,7 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
     private Mono<Void> remove(Tenant tenant, DataConnection c) {
         return this.connections.deleteConnection(tenant, c)
                 .onErrorResume(e -> {
-                    log.warn("Connexion {} de la plateforme non retirée ({})", c.getId(), e.getClass().getSimpleName());
+                    log.warn("Platform connection {} not removed ({})", c.getId(), e.getClass().getSimpleName());
                     return Mono.empty();
                 })
                 .then(c.getSecretId() == null ? Mono.<Void>empty() : deleteSecret(tenant, c.getSecretId()));
@@ -386,7 +405,7 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
         return value == null ? null : value.strip().toLowerCase(Locale.ROOT);
     }
 
-    // ── Suppression, lecture ───────────────────────────────────────────────────────────────────
+    // ── Suppression, read ───────────────────────────────────────────────────────────────────
 
     @Override
     public Mono<Void> forget(Tenant tenant, ManagedResource kind, String resourceId) {
@@ -404,7 +423,7 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
                 .map(DataConnection::getId);
     }
 
-    // ── Rattrapage ─────────────────────────────────────────────────────────────────────────────
+    // ── Catchup ─────────────────────────────────────────────────────────────────────────────
 
     @Override
     public Mono<Report> reconcile() {
@@ -419,7 +438,7 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
                                 .doOnNext(r -> counts[r.outcome().ordinal()]++)
                                 .onErrorResume(e -> {
                                     counts[4]++;
-                                    log.warn("Locataire {} : connexion d'une ressource gérée non rattrapée ({})", tenant.getId(), e.getClass().getSimpleName());
+                                    log.warn("Tenant {}: connection of a managed resource not backfilled ({})", tenant.getId(), e.getClass().getSimpleName());
                                     return Mono.empty();
                                 })))
                 .then(Mono.fromSupplier(() -> new Report(counts[0], counts[1], counts[2], counts[3], counts[4])));
@@ -436,11 +455,11 @@ public class ManagedConnections implements ManagedConnectionsInputPort {
         Flux<Supplier<Mono<Result>>> stores = bu == null ? Flux.empty()
                 : bu.findBucketsWithUserScope(tenant).map(b -> (Supplier<Mono<Result>>) () -> reconcile(tenant, b));
         DataStoreRepositoryAdapter ds = this.dataStores;
-        Flux<Supplier<Mono<Result>>> magasins = ds == null ? Flux.empty()
+        Flux<Supplier<Mono<Result>>> storeSupplies = ds == null ? Flux.empty()
                 : ds.findDataStores(tenant).map(d -> (Supplier<Mono<Result>>) () -> reconcile(tenant, d));
-        return Flux.concat(warehouses, flows, stores, magasins)
+        return Flux.concat(warehouses, flows, stores, storeSupplies)
                 .onErrorResume(e -> {
-                    log.warn("Locataire {} : ressources gérées illisibles, rattrapage partiel ({})", tenant.getId(), e.getClass().getSimpleName());
+                    log.warn("Tenant {}: managed resources unreadable, partial backfill ({})", tenant.getId(), e.getClass().getSimpleName());
                     return Flux.empty();
                 });
     }

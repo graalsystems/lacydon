@@ -16,8 +16,8 @@ import { startHttp } from '../src/transport/http.ts';
 import { connect, FAKE_PROJECT, FAKE_TENANT, msw, testConfig, type Harness } from './harness.ts';
 
 /**
- * Télémétrie des appels d'outils (`src/telemetry.ts`) : journal stderr sans arguments ni résultat,
- * métriques Prometheus sur un listener séparé, `traceparent` W3C constant pendant un appel.
+ * Telemetry of tool calls (`src/telemetry.ts`): stderr log without arguments or result,
+ * Prometheus metrics on a separate listener, W3C `traceparent` constant during a call.
  */
 
 const TRACEPARENT = /^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$/;
@@ -43,7 +43,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-/** Les lignes de journal d'appel d'outil (JSON portant `tool`) écrites sur stderr. */
+/** The tool call log lines (JSON carrying `tool`) written to stderr. */
 const toolLines = () =>
   stderr
     .join('')
@@ -52,14 +52,14 @@ const toolLines = () =>
     .map((line) => JSON.parse(line) as Record<string, unknown>)
     .filter((entry) => 'tool' in entry);
 
-describe('journal des appels d’outils (stderr)', () => {
-  it('une ligne par appel, six clés exactement, ni argument ni résultat', async () => {
-    const marker = 'marqueur-argument-7f3a';
+describe('log of tool calls (stderr)', () => {
+  it('one line per call, exactly six keys, no argument or result', async () => {
+    const marker = 'argument-marker-7f3a';
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
       name: marker,
       type: 'bash',
-      lines: [`echo ${marker}-ligne`],
+      lines: [`echo ${marker}-line`],
     });
     expect(isError).toBe(false);
 
@@ -73,26 +73,26 @@ describe('journal des appels d’outils (stderr)', () => {
     expect(line?.['traceId']).toMatch(/^[0-9a-f]{32}$/);
     expect(typeof line?.['durationMs']).toBe('number');
 
-    // Rien de l'appel ne sort : ni les arguments, ni le résultat (identifiant du job créé, projet).
+    // Nothing of the call comes out: neither the arguments nor the result (identifier of the created job, project).
     const all = stderr.join('');
     expect(all).not.toContain(marker);
     expect(all).not.toContain(FAKE_PROJECT);
     expect(all).not.toContain(String(payload.job_id));
   });
 
-  it('une erreur rendue par l’outil est `tool_error`, pas `ok`', async () => {
-    const { isError } = await harness.call('get_project', { project_id: 'prj_inexistant' });
+  it('an error returned by the tool is `tool_error`, not `ok`', async () => {
+    const { isError } = await harness.call('get_project', { project_id: 'prj_missing' });
     expect(isError).toBe(true);
     expect(toolLines()).toEqual([expect.objectContaining({ tool: 'get_project', outcome: 'tool_error' })]);
-    expect(stderr.join('')).not.toContain('prj_inexistant');
+    expect(stderr.join('')).not.toContain('prj_missing');
   });
 });
 
 describe('traceparent W3C', () => {
-  it('le même sur toutes les requêtes d’un appel, un autre à l’appel suivant, traceId = journal', async () => {
+  it('the same on all requests of one call, another on the next call, traceId = log', async () => {
     const seen: Array<string | null> = [];
     msw.events.on('request:start', ({ request }) => {
-      // Les jetons Keycloak ne passent pas par `#headers` : seules les requêtes à graal-api comptent.
+      // The Keycloak tokens do not go through `#headers`: only the requests to graal-api count.
       if (!request.url.includes('/protocol/openid-connect/')) seen.push(request.headers.get('traceparent'));
     });
 
@@ -103,7 +103,7 @@ describe('traceparent W3C', () => {
       lines: ['echo un'],
     });
     const first = [...seen];
-    // create_job lit (identités, types d'instance), écrit, puis notifie : plusieurs requêtes.
+    // create_job reads (identities, instance types), writes, then notifies: several requests.
     expect(first.length).toBeGreaterThan(1);
     expect(new Set(first).size).toBe(1);
     expect(first[0]).toMatch(TRACEPARENT);
@@ -118,7 +118,7 @@ describe('traceparent W3C', () => {
     msw.events.removeAllListeners();
   });
 
-  it('drapeau d’échantillonnage selon le ratio, identifiants jamais nuls', () => {
+  it('sampling flag according to the ratio, identifiers never zero', () => {
     expect(formatTraceparent(newTraceContext(0.1, () => 0.05))).toMatch(/-01$/);
     expect(formatTraceparent(newTraceContext(0.1, () => 0.5))).toMatch(/-00$/);
     expect(formatTraceparent(newTraceContext(0, () => 0))).toMatch(/-00$/);
@@ -128,7 +128,7 @@ describe('traceparent W3C', () => {
     expect(formatTraceparent(trace)).toMatch(TRACEPARENT);
   });
 
-  it('parseTraceparent : reprend un en-tête W3C valide, refuse le reste', () => {
+  it('parseTraceparent: takes over a valid W3C header, refuses the rest', () => {
     const id = '4bf92f3577b34da6a3ce929d0e0e4736';
     const span = '00f067aa0ba902b7';
     expect(parseTraceparent(`00-${id}-${span}-01`)).toEqual({
@@ -138,14 +138,14 @@ describe('traceparent W3C', () => {
       flags: '01',
     });
     expect(parseTraceparent(`00-${id}-${span}-00`)?.sampled).toBe(false);
-    // Les bits inconnus des drapeaux sont conservés (W3C §3.3).
+    // The unknown bits of the flags are kept (W3C §3.3).
     expect(formatTraceparent(parseTraceparent(`00-${id}-${span}-09`)!)).toBe(`00-${id}-${span}-09`);
-    // Version supérieure : lue sur ses quatre premiers champs, renvoyée en version 00.
+    // Higher version: read on its first four fields, sent back as version 00.
     expect(parseTraceparent(`01-${id}-${span}-01-extra`)?.traceId).toBe(id);
     expect(parseTraceparent(undefined)).toBeUndefined();
     for (const bad of [
       '',
-      'n-importe-quoi',
+      'anything',
       `00-${id.toUpperCase()}-${span}-01`,
       `00-${'0'.repeat(32)}-${span}-01`,
       `00-${id}-${'0'.repeat(16)}-01`,
@@ -159,7 +159,7 @@ describe('traceparent W3C', () => {
     }
   });
 
-  it('GRAAL_MCP_TRACE_SAMPLE_RATIO : défaut 0.1, hors [0, 1] refusé', () => {
+  it('GRAAL_MCP_TRACE_SAMPLE_RATIO: default 0.1, outside [0, 1] refused', () => {
     expect(testConfig().traceSampleRatio).toBe(0.1);
     expect(testConfig({ GRAAL_MCP_TRACE_SAMPLE_RATIO: '1' }).traceSampleRatio).toBe(1);
     expect(() => testConfig({ GRAAL_MCP_TRACE_SAMPLE_RATIO: '1.5' })).toThrow(ConfigError);
@@ -167,7 +167,7 @@ describe('traceparent W3C', () => {
   });
 });
 
-/** Analyse simple du format d'exposition texte : chaque ligne est un commentaire ou un échantillon. */
+/** Simple parsing of the text exposition format: each line is a comment or a sample. */
 function parseExposition(text: string) {
   expect(text.endsWith('\n')).toBe(true);
   const samples: Array<{ name: string; labels: Record<string, string>; value: number }> = [];
@@ -180,11 +180,11 @@ function parseExposition(text: string) {
     }
     if (line.startsWith('# HELP ')) continue;
     const sample = /^([a-zA-Z_:][a-zA-Z0-9_:]*)\{([^}]*)\} (\S+)$/.exec(line);
-    expect(sample, `ligne illisible : ${line}`).not.toBeNull();
+    expect(sample, `unreadable line: ${line}`).not.toBeNull();
     const labels: Record<string, string> = {};
     for (const pair of sample?.[2]?.split(',') ?? []) {
       const match = /^(\w+)="((?:[^"\\]|\\.)*)"$/.exec(pair);
-      expect(match, `étiquette illisible : ${pair}`).not.toBeNull();
+      expect(match, `unreadable label: ${pair}`).not.toBeNull();
       if (match?.[1]) labels[match[1]] = match[2] ?? '';
     }
     const value = Number(sample?.[3]);
@@ -194,8 +194,8 @@ function parseExposition(text: string) {
   return { samples, types };
 }
 
-describe('métriques Prometheus', () => {
-  it('format d’exposition valide : compteur par issue, histogramme cumulatif cohérent', () => {
+describe('Prometheus metrics', () => {
+  it('valid exposition format: counter by outcome, consistent cumulative histogram', () => {
     const metrics = new ToolMetrics();
     metrics.observe('list_projects', 'ok', 0.03);
     metrics.observe('list_projects', 'ok', 0.7);
@@ -224,9 +224,9 @@ describe('métriques Prometheus', () => {
     );
     expect(buckets.map((b) => b.labels['le'])).toEqual([...DURATION_BUCKETS.map(String), '+Inf']);
     const values = buckets.map((b) => b.value);
-    expect(values).toEqual([...values].sort((a, b) => a - b)); // cumulatif : jamais décroissant
+    expect(values).toEqual([...values].sort((a, b) => a - b)); // cumulative: never decreasing
     expect(values[0]).toBe(1); // 0.03 ≤ 0.05
-    expect(values.at(-2)).toBe(2); // 120 s dépasse 60 : seul +Inf le compte
+    expect(values.at(-2)).toBe(2); // 120 s exceeds 60: only +Inf counts it
     expect(values.at(-1)).toBe(3);
     const count = samples.find(
       (s) => s.name === 'graal_mcp_tool_duration_seconds_count' && s.labels['tool'] === 'list_projects',
@@ -238,7 +238,7 @@ describe('métriques Prometheus', () => {
     expect(sum?.value).toBeCloseTo(120.73);
   });
 
-  it('un appel d’outil réel incrémente le registre du processus', async () => {
+  it('a real tool call increments the process registry', async () => {
     const before = parseExposition(toolMetrics.render()).samples.find(
       (s) =>
         s.name === 'graal_mcp_tool_calls_total' &&
@@ -256,9 +256,9 @@ describe('métriques Prometheus', () => {
   });
 });
 
-describe('listener des métriques, séparé du port principal', () => {
-  it('/metrics répond sur son port, et PAS sur le port principal (que l’ingress route en entier)', async () => {
-    msw.close(); // vrais serveurs Node sur des ports réels : MSW ne doit rien intercepter
+describe('metrics listener, separate from the main port', () => {
+  it('/metrics answers on its port, and NOT on the main port (which the ingress routes entirely)', async () => {
+    msw.close(); // real Node servers on real ports: MSW must intercept nothing
     const api = await startFakeApi(0);
     const config = testConfig({
       GRAAL_API_URL: api.url,
@@ -289,11 +289,11 @@ describe('listener des métriques, séparé du port principal', () => {
     }
   });
 
-  it('GRAAL_MCP_METRICS_PORT : vide = aucun listener, égal au port principal = refusé', () => {
+  it('GRAAL_MCP_METRICS_PORT: empty = no listener, equal to the main port = refused', () => {
     expect(testConfig().metricsPort).toBeUndefined();
     expect(testConfig({ GRAAL_MCP_METRICS_PORT: '' }).metricsPort).toBeUndefined();
     expect(testConfig({ GRAAL_MCP_METRICS_PORT: '9464' }).metricsPort).toBe(9464);
     expect(() => testConfig({ GRAAL_MCP_PORT: '7332', GRAAL_MCP_METRICS_PORT: '7332' })).toThrow(ConfigError);
-    expect(() => testConfig({ GRAAL_MCP_METRICS_PORT: 'neuf' })).toThrow(ConfigError);
+    expect(() => testConfig({ GRAAL_MCP_METRICS_PORT: 'new' })).toThrow(ConfigError);
   });
 });

@@ -48,11 +48,11 @@ public class Invoice implements Serializable, Persistable<String> {
     private String tenantId;
     /** {@value #INVOICE} ou {@value #CREDIT_NOTE} (L01 vague 2, ADR 0038). */
     private String kind = INVOICE;
-    /** Sur un avoir : la facture qu'il annule. */
+    /** On a credit note: the invoice it cancels. */
     private String creditedInvoiceId;
-    /** Sur une facture annulée : son avoir. */
+    /** On a canceled invoice: its credit note. */
     private String creditNoteId;
-    /** Sur un avoir, au rendu seulement : la date d'émission de la facture annulée (BT-26). Non persisté. */
+    /** On a credit note, at rendering only: the issue date of the canceled invoice (BT-26). Not persisted. */
     @Transient
     private transient Instant creditedInvoiceIssuedAt;
 

@@ -22,8 +22,8 @@ public class CronSchedule implements Schedule {
     private String infrastructureId;
     private String deviceId;
     /**
-     * Rattrapage des échéances manquées (2026-10-06) : {@code none}, {@code last} (défaut, absent = last)
-     * ou {@code all}. Voir {@code JobPlanning#fires}.
+     * Catch-up of missed occurrences (2026-10-06): {@code none}, {@code last} (default, absent = last)
+     * or {@code all}. See {@code JobPlanning#fires}.
      */
     private String catchUp;
 }

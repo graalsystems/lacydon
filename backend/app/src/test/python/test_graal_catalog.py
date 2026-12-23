@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests du module `graal` (templates/graal_catalog.py), le catalogue Iceberg des runs Python par le NOM.
+"""Tests of the `graal` module (templates/graal_catalog.py), the Iceberg catalog of Python runs by NAME.
 
-Hors Maven (aucun Python dans `mvnw verify`). Depuis la racine du dépôt :
+Outside Maven (no Python in `mvnw verify`). From the repository root:
 
     uv run --no-project --python 3.12 \
       --with 'pyiceberg[pyarrow,sql-sqlite]==0.12.0' --with 'dask[dataframe,distributed]==2026.8.0' \
       --with pandas==3.0.6 --with pyarrow==25.0.1 --with pytest \
       python -m pytest -q backend/app/src/test/python
 
-Le catalogue est un catalogue SQL pyiceberg sur SQLite, sous un répertoire temporaire : le module ne
-connaît que les `properties` de iceberg.json, il ne voit pas la différence avec la façade REST. Le
-chemin REST (jeton de run, signature S3 déportée) est prouvé sur k3d (docs/handoff/catalogue-moteurs.md).
+The catalog is a pyiceberg SQL catalog on SQLite, under a temporary directory: the module only knows the
+`properties` of iceberg.json, it does not see the difference from the REST facade. The
+REST path (run token, remote S3 signing) is proven on k3d (docs/handoff/catalogue-moteurs.md).
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ TEMPLATES = pathlib.Path(__file__).resolve().parents[2] / "main" / "resources" /
 
 @pytest.fixture(scope="session")
 def package_dir(tmp_path_factory):
-    """Le module tel que le run l'écrit : /tmp/graal-catalog/python/graal/__init__.py."""
+    """The module as the run writes it: /tmp/graal-catalog/python/graal/__init__.py."""
     root = tmp_path_factory.mktemp("python")
     (root / "graal").mkdir()
     (root / "graal" / "__init__.py").write_text((TEMPLATES / "graal_catalog.py").read_text(encoding="utf-8"))
@@ -40,7 +40,7 @@ def package_dir(tmp_path_factory):
 @pytest.fixture()
 def graal(package_dir, monkeypatch):
     monkeypatch.syspath_prepend(str(package_dir))
-    # Les workers dask (processus « spawn ») importent `graal` par PYTHONPATH, comme dans le pod.
+    # The dask workers ("spawn" processes) import `graal` through PYTHONPATH, as in the pod.
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join([str(package_dir), os.environ.get("PYTHONPATH", "")]))
     sys.modules.pop("graal", None)
     spec = importlib.util.spec_from_file_location("graal", package_dir / "graal" / "__init__.py")
@@ -51,25 +51,25 @@ def graal(package_dir, monkeypatch):
     sys.modules.pop("graal", None)
 
 
-JETON = "jeton-du-run-qui-ne-doit-pas-voyager"
+TOKEN = "run-token-that-must-not-travel"
 
 
 @pytest.fixture()
 def configured(graal, tmp_path, monkeypatch):
-    """iceberg.json au format de l'init-container, sur un catalogue SQL local. Les propriétés portent un
-    `token`, comme celles de la façade : pyiceberg le recopie dans les propriétés du FileIO des tables."""
+    """iceberg.json in the init container's format, on a local SQL catalog. The properties carry a
+    `token`, like the facade's: pyiceberg copies it into the properties of the tables' FileIO."""
     warehouse = tmp_path / "warehouse"
     warehouse.mkdir()
     config = {
         "catalog": "graal",
         "uri": "sqlite:///" + str(tmp_path / "catalog.db"),
         "namespace": "t_energie_demo",
-        "token": JETON,
+        "token": TOKEN,
         "properties": {
             "type": "sql",
             "uri": "sqlite:///" + str(tmp_path / "catalog.db"),
             "warehouse": "file://" + str(warehouse),
-            "token": JETON,
+            "token": TOKEN,
         },
     }
     path = tmp_path / "iceberg.json"
@@ -79,14 +79,14 @@ def configured(graal, tmp_path, monkeypatch):
     return graal
 
 
-def test_sans_jeton_le_module_le_dit(graal, tmp_path, monkeypatch):
+def test_without_token_the_module_says_so(graal, tmp_path, monkeypatch):
     monkeypatch.setenv("GRAAL_CATALOG_CONFIG", str(tmp_path / "absent.json"))
     with pytest.raises(graal.CatalogUnavailable, match="/catalog/read"):
         graal.read_table("ventes")
 
 
-def test_les_proprietes_passent_telles_quelles(graal, tmp_path, monkeypatch):
-    """Adresse et authentification ne sont lues qu'ici : un catalogue OAuth2 ne change que iceberg.json."""
+def test_properties_pass_through_unchanged(graal, tmp_path, monkeypatch):
+    """Address and authentication are only read here: an OAuth2 catalog only changes iceberg.json."""
     seen = {}
     properties = {"type": "rest", "uri": "https://catalogue.example/catalog", "credential": "id:secret",
                   "oauth2-server-uri": "https://kc.example/token", "header.X-Iceberg-Access-Delegation": "vended-credentials"}
@@ -100,24 +100,24 @@ def test_les_proprietes_passent_telles_quelles(graal, tmp_path, monkeypatch):
     assert seen == {"name": "graal", **properties}
 
 
-def test_ancien_format_uri_et_jeton(graal, tmp_path, monkeypatch):
+def test_old_uri_and_token_format(graal, tmp_path, monkeypatch):
     path = tmp_path / "iceberg.json"
-    path.write_text(json.dumps({"uri": "http://graal-api/iceberg/x", "namespace": "t_x", "token": "jeton"}))
+    path.write_text(json.dumps({"uri": "http://graal-api/iceberg/x", "namespace": "t_x", "token": "token"}))
     monkeypatch.setenv("GRAAL_CATALOG_CONFIG", str(path))
-    assert graal._properties(graal.config()) == {"type": "rest", "uri": "http://graal-api/iceberg/x", "token": "jeton"}
+    assert graal._properties(graal.config()) == {"type": "rest", "uri": "http://graal-api/iceberg/x", "token": "token"}
 
 
-def test_noms_de_table(configured):
+def test_table_names(configured):
     graal = configured
     assert graal.identifier("ventes") == ("t_energie_demo", "ventes")
-    assert graal.identifier("autre.ventes") == ("autre", "ventes")
+    assert graal.identifier("other.ventes") == ("other", "ventes")
     assert graal.identifier("graal.t_energie_demo.ventes") == ("t_energie_demo", "ventes")
     assert graal.identifier(("a", "b")) == ("a", "b")
     with pytest.raises(ValueError):
         graal.identifier("")
 
 
-def test_ecrire_puis_relire_par_le_nom(configured):
+def test_write_then_reread_by_name(configured):
     graal = configured
     graal.write_table(pd.DataFrame({"id": [1, 2, 3], "grp": ["a", "b", "a"]}), "ventes")
     table = graal.write_table(pa.table({"id": pa.array([4], pa.int64()), "grp": ["b"]}), "ventes")
@@ -131,34 +131,34 @@ def test_ecrire_puis_relire_par_le_nom(configured):
     assert graal.read_table("ventes")["id"].tolist() == [9]
 
 
-def test_colonne_inconnue_refusee(configured):
+def test_unknown_column_refused(configured):
     graal = configured
-    graal.write_table(pd.DataFrame({"id": [1]}), "stricte")
+    graal.write_table(pd.DataFrame({"id": [1]}), "strict")
     with pytest.raises(ValueError, match="intrus"):
-        graal.write_table(pd.DataFrame({"id": [2], "intrus": ["x"]}), "stricte")
+        graal.write_table(pd.DataFrame({"id": [2], "intrus": ["x"]}), "strict")
     with pytest.raises(ValueError, match="mode"):
-        graal.write_table(pd.DataFrame({"id": [2]}), "stricte", mode="merge")
+        graal.write_table(pd.DataFrame({"id": [2]}), "strict", mode="merge")
 
 
-def test_create_false_exige_la_table(configured):
+def test_create_false_requires_the_table(configured):
     from pyiceberg.exceptions import NoSuchTableError
 
     with pytest.raises(NoSuchTableError):
-        configured.write_table(pd.DataFrame({"id": [1]}), "absente", create=False)
+        configured.write_table(pd.DataFrame({"id": [1]}), "absent", create=False)
 
 
-def test_dask_une_partition_par_fichier_lue_par_les_workers(configured):
+def test_dask_one_partition_per_file_read_by_workers(configured):
     graal = configured
     from dask.distributed import Client, LocalCluster
 
-    for lot in range(3):  # trois appends = trois fichiers de données
-        graal.write_table(pd.DataFrame({"k": [i % 3 for i in range(100)], "v": range(lot * 100, lot * 100 + 100)}), "mesures")
+    for lot in range(3):  # three appends = three data files
+        graal.write_table(pd.DataFrame({"k": [i % 3 for i in range(100)], "v": range(lot * 100, lot * 100 + 100)}), "measurements")
     with LocalCluster(n_workers=2, threads_per_worker=1, processes=True, dashboard_address=None) as cluster, \
             Client(cluster):
-        ddf = graal.read_table_dask("mesures")
+        ddf = graal.read_table_dask("measurements")
         assert ddf.npartitions == 3
         assert int(ddf["v"].sum().compute()) == sum(range(300))
-        filtered = graal.read_table_dask("mesures", columns=["v"], row_filter="v < 50")
+        filtered = graal.read_table_dask("measurements", columns=["v"], row_filter="v < 50")
         assert list(filtered.columns) == ["v"]
         assert int(filtered["v"].count().compute()) == 50
 
@@ -169,38 +169,38 @@ def _worker_io_cache_size():
     return graal._worker_io.cache_info().currsize
 
 
-def test_dask_le_jeton_du_run_ne_voyage_pas_dans_le_graphe(configured):
-    """Le graphe de tâches (sérialisé vers le scheduler et les workers) ne porte ni le jeton du run ni
-    les propriétés du FileIO : chaque worker reconstruit le sien depuis iceberg.json."""
+def test_dask_run_token_does_not_travel_in_the_graph(configured):
+    """The task graph (serialized towards the scheduler and the workers) carries neither the run token nor
+    the FileIO properties: each worker rebuilds its own from iceberg.json."""
     import cloudpickle
     from dask.distributed import Client, LocalCluster
 
     graal = configured
     graal.write_table(pd.DataFrame({"v": range(10)}), "secretes")
     graal.write_table(pd.DataFrame({"v": range(10, 20)}), "secretes")
-    # Le défaut corrigé : le FileIO du client porte bien le jeton (ce qu'on passait avant aux workers).
-    assert JETON in graal.load_table("secretes").io.properties.values()
+    # The fixed defect: the client's FileIO does carry the token (what used to be passed to the workers).
+    assert TOKEN in graal.load_table("secretes").io.properties.values()
     ddf = graal.read_table_dask("secretes")
     graph = dict(ddf.__dask_graph__())
     for blob in (cloudpickle.dumps(graph), cloudpickle.dumps(ddf)):
-        assert JETON.encode() not in blob
+        assert TOKEN.encode() not in blob
     with LocalCluster(n_workers=2, threads_per_worker=1, processes=True, dashboard_address=None) as cluster, \
             Client(cluster) as client:
         assert int(ddf["v"].sum().compute()) == sum(range(20))
-        # Un worker au moins (processus distinct du client) a reconstruit son FileIO depuis le catalogue.
+        # At least one worker (a process distinct from the client) rebuilt its FileIO from the catalog.
         assert any(client.run(_worker_io_cache_size).values())
 
 
-def test_dask_table_vide(configured):
+def test_dask_empty_table(configured):
     graal = configured
-    graal.catalog().create_table(("t_energie_demo", "vide"), schema=pa.schema([("id", pa.int64())]))
-    ddf = graal.read_table_dask("vide")
+    graal.catalog().create_table(("t_energie_demo", "empty"), schema=pa.schema([("id", pa.int64())]))
+    ddf = graal.read_table_dask("empty")
     assert list(ddf.columns) == ["id"] and len(ddf.compute()) == 0
 
 
-def test_dask_refuse_les_fichiers_de_suppression(configured, monkeypatch):
+def test_dask_refuses_delete_files(configured, monkeypatch):
     graal = configured
-    graal.write_table(pd.DataFrame({"id": [1, 2]}), "avec_suppressions")
+    graal.write_table(pd.DataFrame({"id": [1, 2]}), "with_deletions")
     from pyiceberg.table import DataScan
 
     real = DataScan.plan_files
@@ -211,29 +211,29 @@ def test_dask_refuse_les_fichiers_de_suppression(configured, monkeypatch):
 
     monkeypatch.setattr(DataScan, "plan_files", lambda self: [Task(t) for t in real(self)])
     with pytest.raises(NotImplementedError, match="suppression"):
-        graal.read_table_dask("avec_suppressions")
+        graal.read_table_dask("with_deletions")
 
 
-def test_le_fileio_d_un_worker_se_renouvelle(configured, monkeypatch):
-    """#447 : des identifiants vendus expirent (1 h) ; le FileIO d'un worker ne vit pas plus d'une tranche
-    de REFRESH_SECONDS, sinon ACCESS_DENIED au premier GetObject après l'expiration."""
+def test_worker_fileio_renews_itself(configured, monkeypatch):
+    """#447: vended credentials expire (1 h); a worker's FileIO lives no longer than one slice
+    of REFRESH_SECONDS, otherwise ACCESS_DENIED at the first GetObject after expiry."""
     graal = configured
     graal.write_table(pd.DataFrame({"x": [1, 2]}), "renouvele")
     ident = graal.identifier("renouvele")
     location = graal.load_table("renouvele").metadata.location
     graal._worker_io.cache_clear()
-    appels = []
-    vrai = graal.catalog
+    calls = []
+    true_value = graal.catalog
 
-    def compte():
-        appels.append(1)
-        return vrai()
+    def item_count():
+        calls.append(1)
+        return true_value()
 
-    monkeypatch.setattr(graal, "catalog", compte)
+    monkeypatch.setattr(graal, "catalog", item_count)
     graal._worker_io(ident, location, 0)
     graal._worker_io(ident, location, 0)
-    assert len(appels) == 1, "une fois par tranche"
+    assert len(calls) == 1, "once per slice"
     graal._worker_io(ident, location, 1)
-    assert len(appels) == 2, "rechargé à la tranche suivante"
-    # La tranche que _read_task passe : l'heure divisée par REFRESH_SECONDS.
+    assert len(calls) == 2, "reloaded at the next slice"
+    # The slice that _read_task passes: the hour divided by REFRESH_SECONDS.
     assert "int(time.time() // REFRESH_SECONDS)" in (TEMPLATES / "graal_catalog.py").read_text(encoding="utf-8")

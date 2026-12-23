@@ -25,13 +25,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * La façade Sqoop (ADR 0105, lot H7 : import incrémental) EXÉCUTÉE par python3 contre un faux {@code pyspark} qui
- * enregistre la source JDBC, les écritures Iceberg et le SQL : le filtre incrémental, la dernière valeur publiée dans
- * {@code GRAAL_RUN_RESULTS}, le {@code MERGE INTO} d'une clé de fusion — sans Spark.
+ * The Sqoop facade (ADR 0105, lot H7: incremental import) EXECUTED by python3 against a fake {@code pyspark} that
+ * records the JDBC source, the Iceberg writes and the SQL: the incremental filter, the last value published in
+ * {@code GRAAL_RUN_RESULTS}, the {@code MERGE INTO} of a merge key — without Spark.
  */
 class SqoopFacadeIncrementalScriptTest {
 
-    /** Un faux pyspark : la lecture JDBC rend 3 lignes (max de la colonne de contrôle : 57) ; tableExists suit l'environnement. */
+    /** A fake pyspark: the JDBC read returns 3 rows (max of the check column: 57); tableExists follows the environment. */
     private static final String FAKE_PYSPARK = """
             import os
             LOG = os.environ["GRAAL_FAKE_LOG"]
@@ -112,7 +112,7 @@ class SqoopFacadeIncrementalScriptTest {
     }
 
     @Test
-    @DisplayName("append : filtre strict sur la dernière valeur (nombre tel quel), le maximum importé publié en last_value")
+    @DisplayName("append: strict filter on the last value (number as is), the maximum imported published as last_value")
     void append() throws Exception {
         assumeTrue(python(), "python3 absent");
         Result r = run(true, "3", "import", "--connect", "jdbc:postgresql://h/d", "--table", "conso", "--hive-import",
@@ -123,7 +123,7 @@ class SqoopFacadeIncrementalScriptTest {
     }
 
     @Test
-    @DisplayName("lastmodified + --merge-key : littéral entre apostrophes doublées, MERGE INTO sur la table existante")
+    @DisplayName("lastmodified + --merge-key: literal between doubled apostrophes, MERGE INTO on the existing table")
     void lastModifiedMerge() throws Exception {
         assumeTrue(python(), "python3 absent");
         Result r = run(true, "3", "import", "--connect", "jdbc:postgresql://h/d", "--table", "conso", "--hive-import",
@@ -138,20 +138,20 @@ class SqoopFacadeIncrementalScriptTest {
     }
 
     @Test
-    @DisplayName("sans dernière valeur : tout est importé ; rien de neuf : la valeur reçue est republiée")
+    @DisplayName("without a last value: everything is imported; nothing new: the received value is republished")
     void firstRunAndEmptyIncrement() throws Exception {
         assumeTrue(python(), "python3 absent");
         Result first = run(false, "3", "import", "--connect", "jdbc:postgresql://h/d", "--table", "conso", "--hive-import",
                 "--hive-table", "demo.conso", "--incremental", "append", "--check-column", "id");
         assertThat(first.calls()).contains("dbtable conso", "create graal.demo.conso");
-        assertThat(first.stdout()).contains("tout est importé").contains("\"last_value\": \"57\"");
+        assertThat(first.stdout()).contains("everything is imported").contains("\"last_value\": \"57\"");
         Result empty = run(true, "0", "import", "--connect", "jdbc:postgresql://h/d", "--table", "conso", "--hive-import",
                 "--hive-table", "demo.conso", "--incremental", "append", "--check-column", "id", "--last-value", "57");
         assertThat(empty.stdout()).contains("\"last_value\": \"57\"");
     }
 
     @Test
-    @DisplayName("refus : colonne hors forme, fusion sans --hive-import, option orpheline — aucune lecture JDBC")
+    @DisplayName("refusals: malformed column, merge without --hive-import, orphan option — no JDBC read")
     void refusals() throws Exception {
         assumeTrue(python(), "python3 absent");
         for (String[] args : new String[][]{

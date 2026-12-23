@@ -37,43 +37,47 @@ import java.time.Duration;
 import java.util.Comparator;
 
 /**
- * Le test d'une connexion {@code http} par un run ÉPHÉMÈRE dans {@code graal-run} (ADR 0071, addendum du
- * 2026-11-04) : graal-api garde zéro sortie Internet générique, le run joint la seule destination de la connexion
- * par la CiliumNetworkPolicy FQDN de son run ({@link graal.systems.system.RunConnections}).
+ * The test of an {@code http} connection by an EPHEMERAL run in {@code graal-run} (ADR 0071, addendum of
+ * 2026-11-04): graal-api keeps zero generic Internet egress, the run reaches the connection's single
+ * destination through the FQDN CiliumNetworkPolicy of its run ({@link graal.systems.system.RunConnections}).
  *
  * <ol>
- *   <li>Le job {@code system} du test du projet ({@link ConnectionTestRuns#JOB_NAME}, hors des listes) est
- *       retrouvé, ou créé une fois par le chemin ordinaire ({@code JobManager.createJob} : quota de jobs).</li>
- *   <li>Le run part par le chemin ordinaire ({@code createRunForJob} : {@code /infrastructure/read},
- *       {@code /run/create}, quotas des runs, egress), avec {@link ConnectionTestRuns.Launch} dans le contexte
- *       Reactor : {@code JobManager} remplace le job par sa forme canonique (seule la connexion testée est
- *       citée), l'ordonnanceur rend le {@code run.sh} de la sonde et pose le secret au Secret du run.</li>
- *   <li>graal-api attend au plus {@code timeout} que le run range son résultat (relu en base, quelle que soit
- *       la réplique qui observe le run), puis rend un {@link ConnectionTestResult} à message FIXE. Délai dépassé :
- *       {@code ok=false}.</li>
- *   <li>Revue sécurité de K4 (2026-11-25) : l'attente finie (résultat, délai dépassé, erreur ou appelant parti), le
- *       run est ARRÊTÉ, détaché de la réponse — fini, ses objets sont supprimés (le Job, et avec lui, par
- *       {@code ownerReference}, le Secret du run qui porte la keytab ou le secret de la sonde) ; encore en cours, il
- *       est tué ({@code killed}). Un seul test en vol par connexion : un second rend 429
- *       {@code CONNECTION_TEST_IN_PROGRESS} (en mémoire sur la réplique, et en base : un run de test de la connexion
- *       non terminé, plus jeune que l'échéance du job).</li>
- *   <li>Revue sécurité de K2/K4 (2026-11-25, mineur 1) : la clé du verrou est l'IDENTITÉ Kerberos que la connexion
- *       désigne, sinon la connexion ({@link ConnectionTestRuns#lockKey}, posée dans les métadonnées du run) ; le contrôle
- *       en base et la création du run tiennent dans UNE transaction sous {@code pg_try_advisory_xact_lock}
- *       (locataire, clé) : une autre réplique qui teste en même temps trouve le verrou pris (429), ou, après le commit,
- *       le run. La création n'est plus annulable par l'appelant : parti, elle va à son terme, et l'arrêt du run est
- *       BRANCHÉ dès que le run existe ({@link StopOnce}) — un appelant parti pendant {@code createRunForJob} ne laisse
- *       plus de run orphelin avec sa keytab ou son mot de passe.</li>
+ *   <li>The project's test {@code system} job ({@link ConnectionTestRuns#JOB_NAME}, outside the lists) is
+ *       found, or created once through the ordinary path ({@code JobManager.createJob}: job quota).</li>
+ *   <li>The run leaves through the ordinary path ({@code createRunForJob}: {@code /infrastructure/read},
+ *       {@code /run/create}, run quotas, egress), with {@link ConnectionTestRuns.Launch} in the Reactor
+ *       context: {@code JobManager} replaces the job with its canonical form (only the tested connection is
+ *       cited), the scheduler renders the probe's {@code run.sh} and puts the secret into the run
+ *       Secret.</li>
+ *   <li>graal-api waits at most {@code timeout} for the run to store its result (read back from the
+ *   database,
+ *       whichever replica observes the run), then returns a {@link ConnectionTestResult} with a FIXED
+ *       message. Timeout exceeded: {@code ok=false}.</li>
+ *   <li>Security review of K4 (2026-11-25): once the wait is over (result, timeout, error or caller gone),
+ *   the
+ *       run is STOPPED, detached from the response — finished, its objects are deleted (the Job, and with
+ *       it, through {@code ownerReference}, the run Secret that carries the keytab or the probe secret);
+ *       still running, it is killed ({@code killed}). Only one test in flight per connection: a second one
+ *       returns 429 {@code CONNECTION_TEST_IN_PROGRESS} (in memory on the replica, and in the database: an
+ *       unfinished test run of the connection, younger than the job deadline).</li>
+ *   <li>Security review of K2/K4 (2026-11-25, minor 1): the lock key is the Kerberos IDENTITY the connection
+ *       designates, otherwise the connection ({@link ConnectionTestRuns#lockKey}, put into the run
+ *       metadata); the database check and the run creation fit in ONE transaction under
+ *       {@code pg_try_advisory_xact_lock} (tenant, key): another replica testing at the same time finds the
+ *       lock taken (429), or, after the commit, the run. Creation can no longer be canceled by the caller:
+ *       once gone, it runs to completion, and the run stop is PLUGGED IN as soon as the run exists
+ *       ({@link StopOnce}) — a caller gone during {@code createRunForJob} no longer leaves an orphan run
+ *       with their keytab or password.</li>
  * </ol>
- * <p>L'infrastructure du run : {@code graal.connections.test-in-run.infrastructure-id}, sinon la première
- * infrastructure FIABLE et Kubernetes que le locataire voit (globales d'abord) et qui admet le type d'instance ;
- * aucune → 501 {@value #NO_INFRASTRUCTURE}.</p>
+ * <p>The run infrastructure: {@code graal.connections.test-in-run.infrastructure-id}, otherwise the first
+ * TRUSTED Kubernetes infrastructure that the tenant sees (global ones first) and that admits the instance
+ * type; none → 501 {@value #NO_INFRASTRUCTURE}.</p>
  */
 @Slf4j
 @Service
 public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
 
-    /** La fonction que nomme le 501 quand aucune infrastructure ne peut porter le run du test. */
+    /** The feature named by the 501 when no infrastructure can carry the test run. */
     static final String NO_INFRASTRUCTURE = "connection-test/infrastructure";
 
     private final JobRepositoryAdapter jobRepositoryAdapter;
@@ -85,19 +89,19 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
     private final String infrastructureId;
     private final String instanceType;
     private final long jobTimeoutSeconds;
-    /** Les tests en vol sur cette réplique : {@code <locataire>/<clé du verrou>} ({@link ConnectionTestRuns#lockKey}). */
+    /** The tests in flight on this replica: {@code <tenant>/<lock key>} ({@link ConnectionTestRuns#lockKey}). */
     private final java.util.Set<String> inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /** Le délai de {@code Retry-After} du 429 {@code CONNECTION_TEST_IN_PROGRESS}. */
+    /** The {@code Retry-After} delay of the 429 {@code CONNECTION_TEST_IN_PROGRESS}. */
     static final int IN_PROGRESS_RETRY_AFTER_SECONDS = 30;
 
-    /** Borne de l'arrêt détaché du run de test. */
+    /** Bound of the detached stop of the test run. */
     static final Duration STOP_TIMEOUT = Duration.ofSeconds(60);
 
-    /** L'heure des contrôles ; réglable par les tests. */
+    /** The clock of the checks; adjustable by tests. */
     java.time.Clock clock = java.time.Clock.systemUTC();
 
-    /** L'ordonnanceur, pour supprimer les objets d'un run de test fini ; par setter (les tests construisent à la main). */
+    /** The scheduler, to delete the objects of a finished test run; by setter (tests build by hand). */
     private ObjectProvider<graal.systems.system.adapter.JobSchedulerAdapter> schedulers;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -106,8 +110,8 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
     }
 
     /**
-     * La transaction du contrôle en base et de la création du run (revue K2/K4, mineur 1) ; par setter (les tests
-     * construisent à la main, sans base : pas de transaction, le verrou du dépôt simulé fait foi).
+     * The transaction of the database check and of the run creation (K2/K4 review, minor 1); by setter (tests
+     * build by hand, without a database: no transaction, the lock of the mocked repository is authoritative).
      */
     private org.springframework.transaction.ReactiveTransactionManager transactionManager;
 
@@ -116,7 +120,7 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
         this.transactionManager = transactionManager;
     }
 
-    /** L'origine de Keycloak, pour l'identité système du locataire qui arrête le run. */
+    /** The Keycloak origin, for the tenant's system identity that stops the run. */
     private String issuers;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -148,8 +152,8 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
     }
 
     /**
-     * ADR 0114, lot K4 : l'attente d'un test KERBÉRISÉ ({@code graal.connections.test-in-run.kerberos-timeout},
-     * PT55S : sous les 60 s du contrôleur NGINX de l'ingress) — pod, {@code kinit}, puis un client JVM.
+     * ADR 0114, lot K4: the wait of a KERBERIZED test ({@code graal.connections.test-in-run.kerberos-timeout},
+     * PT55S: under the 60 s of the ingress NGINX controller) — pod, {@code kinit}, then a JVM client.
      */
     private Duration kerberosTimeout = Duration.ofSeconds(55);
 
@@ -179,8 +183,8 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
             if (!this.inFlight.add(key)) {
                 return Mono.error(inProgress(connection));
             }
-            // La place est rendue AVANT que l'appelant reçoive le résultat (doFinally passerait après : un second test
-            // lancé aussitôt la réponse reçue tomberait encore sur elle).
+            // The slot is given back BEFORE the caller receives the result (doFinally would run after: a second test
+            // launched as soon as the response is received would still hit it).
             return launch(tenant, project, connection, secret, infrastructureId)
                     .doOnSuccess(result -> this.inFlight.remove(key))
                     .doOnError(error -> this.inFlight.remove(key))
@@ -192,7 +196,7 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
         long start = System.nanoTime();
         JobManagerInputPort jobManager = this.jobs.getObject();
         ConnectionTestRuns.Launch launch = new ConnectionTestRuns.Launch(connection, secret, this.instanceType, this.jobTimeoutSeconds);
-        // ADR 0114, K4 : un run Kerberos démarre un client JVM (hdfs, Spark, outils Kafka) après kinit : son propre délai.
+        // ADR 0114, K4: a Kerberos run starts a JVM client (hdfs, Spark, Kafka tools) after kinit: its own timeout.
         Duration wait = ConnectionTestRuns.kerberos(connection) ? this.kerberosTimeout : this.timeout;
         Mono<String> where = StringUtils.isNotBlank(infrastructureId) ? Mono.just(infrastructureId.strip()) : infrastructure(tenant);
         return where
@@ -201,14 +205,14 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
                             String lockKey = ConnectionTestRuns.lockKey(connection);
                             JobRun run = new JobRun();
                             run.setInfrastructureId(infrastructure);
-                            run.setName("Test de connexion " + StringUtils.defaultIfBlank(connection.getName(), connection.getId()));
-                            run.setDescription("Test de la connexion " + connection.getId() + " depuis graal-run");
+                            run.setName("Connection test " + StringUtils.defaultIfBlank(connection.getName(), connection.getId()));
+                            run.setDescription("Test of connection " + connection.getId() + " from graal-run");
                             Metadata metadata = new Metadata();
                             metadata.set(ConnectionTestRuns.RUN_MARKER, connection.getId());
                             metadata.set(ConnectionTestRuns.RUN_LOCK, lockKey);
                             run.setMetadata(metadata);
-                            // Revue K2/K4, mineur 1 : verrou (locataire, clé), runs en cours et écriture du run dans UNE
-                            // transaction — le run n'est visible des autres répliques qu'au commit, le verrou les arrête avant.
+                            // K2/K4 review, minor 1: (tenant, key) lock, running runs and run write in ONE
+                            // transaction — the run is only visible to other replicas at commit, the lock stops them before.
                             Mono<JobRun> create = this.jobRepositoryAdapter.tryLockConnectionTest(tenant, lockKey)
                                     .defaultIfEmpty(false)
                                     .flatMap(locked -> locked
@@ -223,23 +227,23 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
                             Mono<JobRun> creation = create;
                             return Mono.deferContextual(ctx -> {
                                 StopOnce stopper = new StopOnce(tenant, job);
-                                // Détachée de l'appelant (suppressCancel) : parti, la création va à son terme, et le run
-                                // créé est arrêté dès qu'il existe si l'attente est déjà finie (appelant parti).
+                                // Detached from the caller (suppressCancel): once gone, the creation runs to completion, and the created
+                                // run is stopped as soon as it exists if the wait is already over (caller gone).
                                 java.util.concurrent.CompletableFuture<JobRun> created = creation
                                         .doOnNext(r -> stopper.created(r.getId()))
                                         .contextWrite(ctx)
                                         .toFuture();
                                 return Mono.fromFuture(created, true)
                                         .flatMap(started -> await(tenant, job.getId(), started.getId(), start, wait))
-                                        // Résultat, délai dépassé, erreur ou appelant parti : le run s'arrête.
+                                        // Result, timeout, error or caller gone: the run stops.
                                         .doFinally(stopper::finished);
                             });
                         }));
     }
 
     /**
-     * L'arrêt d'un run de test, UNE fois, quand le run existe ET que l'attente est finie — dans n'importe quel ordre
-     * (revue K2/K4, mineur 1 : l'appelant peut partir pendant {@code createRunForJob}, avant que le run n'existe).
+     * The stop of a test run, ONCE, when the run exists AND the wait is over — in either order
+     * (K2/K4 review, minor 1: the caller can leave during {@code createRunForJob}, before the run exists).
      */
     final class StopOnce {
         private final Tenant tenant;
@@ -272,16 +276,16 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
         }
     }
 
-    /** 429 nommé : un test de cette connexion est déjà en vol. */
+    /** Explicit 429: a test of this connection is already in flight. */
     private static graal.systems.core.TooManyRequestsException inProgress(DataConnection connection) {
         return new graal.systems.core.TooManyRequestsException(graal.systems.system.StandardErrorCodes.CONNECTION_TEST_IN_PROGRESS
                 .getError(connection.getId(), IN_PROGRESS_RETRY_AFTER_SECONDS), IN_PROGRESS_RETRY_AFTER_SECONDS);
     }
 
     /**
-     * Un run de test de la MÊME clé (identité Kerberos ou connexion ; un run d'avant la clé : la même connexion) non
-     * terminé, plus jeune que l'échéance du job (au-delà, son statut n'est plus qu'un reste) : 429, quelle que soit la
-     * réplique qui l'a lancé. Les connexions d'une identité sont de son projet, donc du même job de test.
+     * An unfinished test run of the SAME key (Kerberos identity or connection; a run from before the key: the
+     * same connection), younger than the job deadline (beyond it, its status is only a leftover): 429, whichever
+     * replica launched it. The connections of an identity belong to its project, hence to the same test job.
      */
     private Mono<Void> refuseIfRunning(Tenant tenant, Job job, DataConnection connection, String lockKey) {
         java.time.Instant oldest = this.clock.instant().minusSeconds(this.jobTimeoutSeconds + 60);
@@ -298,21 +302,21 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
                 .flatMap(r -> Mono.<Void>error(inProgress(connection)));
     }
 
-    /** {@link #stop}, détaché de la réponse et borné ; un échec est journalisé. */
+    /** {@link #stop}, detached from the response and bounded; a failure is logged. */
     private void stopDetached(Tenant tenant, Job job, String runId, reactor.core.publisher.SignalType signal) {
         stop(tenant, job, runId)
                 .timeout(STOP_TIMEOUT)
                 .onErrorResume(e -> {
-                    log.warn("Test de connexion : run {}/{} non arrêté ({}) — {}", job.getId(), runId, signal, e.toString());
+                    log.warn("Connection test: run {}/{} not stopped ({}) — {}", job.getId(), runId, signal, e.toString());
                     return Mono.empty();
                 })
                 .subscribe();
     }
 
     /**
-     * L'arrêt du run de test, sous l'identité SYSTÈME du locataire (le job {@code system} n'est pas celui de l'appelant) :
-     * fini, ses objets Kubernetes sont supprimés (le Secret du run part avec son Job) ; encore en cours, il est tué par
-     * le chemin d'un PATCH {@code killed} (ménage, usage, statut).
+     * Stopping the test run, under the tenant's SYSTEM identity (the {@code system} job is not the caller's):
+     * finished, its Kubernetes objects are deleted (the run Secret goes with its Job); still running, it is
+     * killed through the path of a PATCH {@code killed} (cleanup, usage, status).
      */
     Mono<Void> stop(Tenant tenant, Job job, String runId) {
         JobManagerInputPort jobManager = this.jobs.getObject();
@@ -320,10 +324,10 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
         Mono<Void> stopping = this.jobRepositoryAdapter.findRunByJobIdAndRunId(tenant, job.getId(), runId)
                 .flatMap(old -> {
                     if (RunStatuses.isTerminal(old.getStatus())) {
-                        log.info("Test de connexion : run {}/{} fini ({}), objets supprimés", job.getId(), runId, old.getStatus());
+                        log.info("Connection test: run {}/{} finished ({}), objects deleted", job.getId(), runId, old.getStatus());
                         return scheduler == null ? Mono.<Void>empty() : scheduler.cleanForRun(tenant, job, old);
                     }
-                    log.info("Test de connexion : run {}/{} encore {} à la fin de l'attente, tué", job.getId(), runId, old.getStatus());
+                    log.info("Connection test: run {}/{} still {} at the end of the wait, killed", job.getId(), runId, old.getStatus());
                     JobRun next = copy(old);
                     next.setStatus("killed");
                     return jobManager.updateRun(tenant, job, old, next).then();
@@ -350,22 +354,23 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
         return next;
     }
 
-    /** Le résultat rangé par {@code EventManager}, ou la fin sans résultat ; au plus {@code timeout}. */
+    /** The result stored by {@code EventManager}, or the end without a result; at most {@code timeout}. */
     Mono<ConnectionTestResult> await(Tenant tenant, String jobId, String runId, long start) {
         return await(tenant, jobId, runId, start, this.timeout);
     }
 
-    /** Le même, au plus {@code wait}. */
+    /** The same, at most {@code wait}. */
     Mono<ConnectionTestResult> await(Tenant tenant, String jobId, String runId, long start, Duration wait) {
-        // Banc K4 (2026-11-25) : le RunEventWatcher émettait `prestop` (statut terminal posé, sans fin) PUIS `complete`/`failed`
-        // (journal, artefacts, raison Kerberos) ; un relevé tombé entre les deux rendait « ended without a result » (1 fois sur
-        // 3 au banc), d'où une attente de 5 s après tout statut terminal sans résultat. Retirée le 2026-11-26 : le statut
-        // terminal n'est plus écrit que par l'événement de fin, dans la même mise à jour que le résultat
-        // (EventManager#statusOf, RunEventWatcher#STOPPING). Un run terminal sans résultat n'en aura plus.
+        // K4 test bench (2026-11-25): RunEventWatcher emitted `prestop` (terminal status set, no end) THEN
+        // `complete`/`failed` (log, artifacts, Kerberos reason); a reading falling between the two returned "ended
+        // without a result" (1 time in 3 on the bench), hence a 5 s wait after any terminal status without result.
+        // Removed on 2026-11-26: the terminal status is now only written by the end event, in the same update as the
+        // result (EventManager#statusOf, RunEventWatcher#STOPPING). A terminal run without a result will not get one
+        // anymore.
         return Flux.interval(this.pollInterval, this.pollInterval)
                 .concatMap(tick -> this.jobRepositoryAdapter.findRunByJobIdAndRunId(tenant, jobId, runId)
                         .onErrorResume(e -> {
-                            log.warn("Test de connexion : run {} illisible ({})", runId, e.getClass().getSimpleName());
+                            log.warn("Connection test: run {} unreadable ({})", runId, e.getClass().getSimpleName());
                             return Mono.empty();
                         }))
                 .filter(run -> ConnectionTestRuns.resultOf(run).isPresent() || RunStatuses.isTerminal(run.getStatus()))
@@ -373,12 +378,12 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
                 .map(run -> ConnectionTestRuns.resultOf(run)
                         .orElseGet(() -> ConnectionTestRuns.endedWithoutResult(run.getStatus(), elapsed(start))))
                 .timeout(wait, Mono.fromSupplier(() -> {
-                    log.info("Test de connexion : run {}/{} sans résultat après {}", jobId, runId, wait);
+                    log.info("Connection test: run {}/{} with no result after {}", jobId, runId, wait);
                     return ConnectionTestRuns.timedOut(wait, elapsed(start));
                 }));
     }
 
-    /** Le job du test du projet ; créé une fois (deux créations concurrentes : le plus ancien sert ensuite). */
+    /** The project's test job; created once (two concurrent creations: the oldest is used afterwards). */
     private Mono<Job> testJob(Tenant tenant, Project project, JobManagerInputPort jobManager) {
         return this.jobRepositoryAdapter.findSystemJobsByProjectAndName(tenant, project.getId(), ConnectionTestRuns.JOB_NAME)
                 .filter(ConnectionTestRuns::isTestJob)
@@ -387,7 +392,7 @@ public class ConnectionTestRunManager implements ConnectionTestRunInputPort {
                         ConnectionTestRuns.newTestJob(this.instanceType, this.jobTimeoutSeconds))));
     }
 
-    /** L'infrastructure du run du test (voir la Javadoc de la classe). */
+    /** The infrastructure of the test run (see the class Javadoc). */
     Mono<String> infrastructure(Tenant tenant) {
         if (!this.infrastructureId.isEmpty()) {
             return Mono.just(this.infrastructureId);

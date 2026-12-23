@@ -31,19 +31,19 @@ class JdbcDataWarehouseSqlAdapterTest {
     }
 
     @Test
-    @DisplayName("dette 43 : une erreur de Trino qui nomme un schéma ou un catalogue d'ailleurs devient le refus uniforme")
+    @DisplayName("debt 43: a Trino error that names a schema or catalog from elsewhere becomes the uniform refusal")
     void engineErrorsNamingOutsideObjectsAreUniform() {
         String own = "t_energie_demo";
-        // Messages RÉELS de Trino 483 (e2e live du 2026-10-02 et sorties du CLI).
+        // REAL messages from Trino 483 (live e2e of 2026-10-02 and CLI outputs).
         for (String m : List.of("Query failed (#2026): line 1:46: Schema 't_graal_admin' does not exist",
                 "line 1:15: Table 'iceberg.t_autre.temperature_quotidienne' does not exist",
                 "line 1:15: Catalog 'system' not found",
-                "Schema 'iceberg.t_autre' does not exist",
-                "Access Denied: Cannot select from table iceberg.t_autre.x")) {
+                "Schema 'iceberg.t_other' does not exist",
+                "Access Denied: Cannot select from table iceberg.t_other.x")) {
             assertThat(JdbcDataWarehouseSqlAdapter.namesOutside(m, "iceberg", own)).as(m).isTrue();
         }
-        for (String m : List.of("line 1:15: Table 'iceberg.t_energie_demo.absente' does not exist",
-                "line 1:15: Table 't_energie_demo.absente' does not exist",
+        for (String m : List.of("line 1:15: Table 'iceberg.t_energie_demo.absent' does not exist",
+                "line 1:15: Table 't_energie_demo.absent' does not exist",
                 "line 1:8: Column 'x' cannot be resolved",
                 "line 1:1: mismatched input 'SELEC'")) {
             assertThat(JdbcDataWarehouseSqlAdapter.namesOutside(m, "iceberg", own)).as(m).isFalse();
@@ -51,7 +51,7 @@ class JdbcDataWarehouseSqlAdapterTest {
         assertThat(JdbcDataWarehouseSqlAdapter.namesOutside("Schema 'x' does not exist", "iceberg", null)).isFalse();
     }
 
-    /** Une connexion simulée qui rend {@code rows} lignes d'une colonne, chacune valant {@code cell}. */
+    /** A mock connection that returns {@code rows} rows of one column, each worth {@code cell}. */
     private static java.sql.Connection oneColumn(String cell, int rows) throws Exception {
         java.sql.Connection c = org.mockito.Mockito.mock(java.sql.Connection.class);
         java.sql.Statement st = org.mockito.Mockito.mock(java.sql.Statement.class);
@@ -70,7 +70,7 @@ class JdbcDataWarehouseSqlAdapterTest {
     }
 
     @Test
-    @DisplayName("ADR 0100 : une requete sur un entrepot gere suit la politique MANAGED (liee a son service), un externe reste STRICT")
+    @DisplayName("ADR 0100: a query on a managed warehouse follows the MANAGED policy (bound to its service), an external one stays STRICT")
     void aManagedWarehouseQueryUsesTheManagedPolicy() throws Exception {
         DataWarehouse managed = new DataWarehouse();
         managed.setId("11111111-2222-4333-8444-555555555555");
@@ -80,7 +80,7 @@ class JdbcDataWarehouseSqlAdapterTest {
         DestinationPolicy policy = adapter("jdbc:trino://x:8443").policyFor(managed);
         String own = JdbcDataWarehouseSqlAdapter.managedServiceName(managed.getId()) + ".client-ns.svc";
         assertThat(policy.check(own, privateIp)).isEqualTo(own);
-        assertThatThrownBy(() -> policy.check("autre.client-ns.svc", privateIp)).isInstanceOf(DestinationPolicy.RefusedDestinationException.class);
+        assertThatThrownBy(() -> policy.check("other.client-ns.svc", privateIp)).isInstanceOf(DestinationPolicy.RefusedDestinationException.class);
         assertThatThrownBy(() -> policy.check(JdbcDataWarehouseSqlAdapter.managedServiceName(managed.getId()) + ".kube-system.svc", privateIp))
                 .isInstanceOf(DestinationPolicy.RefusedDestinationException.class);
         DataWarehouse external = new DataWarehouse();
@@ -93,7 +93,7 @@ class JdbcDataWarehouseSqlAdapterTest {
     }
 
     @Test
-    @DisplayName("dette 44 : une cellule trop grande est coupée, une page trop lourde s'arrête — truncated dans les deux cas")
+    @DisplayName("debt 44: a cell that is too large is cut, a page that is too heavy stops — truncated in both cases")
     void cellAndPageAreBounded() throws Exception {
         DataWarehouseQueryResult big = adapter("jdbc:trino://x:8443").page(oneColumn("x".repeat(100), 1), "SELECT c", 0, 10, System.nanoTime(), 10, 1_000_000);
         assertThat(big.getRows()).hasSize(1);
@@ -108,7 +108,7 @@ class JdbcDataWarehouseSqlAdapterTest {
         assertThat(JdbcDataWarehouseSqlAdapter.MAX_CELL_CHARS).isEqualTo(64 * 1024);
     }
 
-    /** Plan réel de Trino 483 (k3d, 2026-09-30) pour une jointure avec information_schema. */
+    /** Real plan from Trino 483 (k3d, 2026-09-30) for a join with information_schema. */
     private static String plan(String... schemaTables) {
         StringBuilder b = new StringBuilder("{\"inputTableColumnInfos\":[");
         for (int i = 0; i < schemaTables.length; i++) {
@@ -120,7 +120,7 @@ class JdbcDataWarehouseSqlAdapterTest {
     }
 
     @Test
-    @DisplayName("ISOLATION : une table d'un autre schéma, d'un autre catalogue ou information_schema est refusée")
+    @DisplayName("ISOLATION: a table of another schema, another catalog or information_schema is refused")
     void planOutsideTheTenantSchemaIsRefused() {
         assertThatCode(() -> JdbcDataWarehouseSqlAdapter.checkPlan(plan("iceberg.t_a.conso", "iceberg.t_a.meteo"), "iceberg", "t_a"))
                 .doesNotThrowAnyException();
@@ -138,18 +138,18 @@ class JdbcDataWarehouseSqlAdapterTest {
     }
 
     @Test
-    @DisplayName("SHOW COLUMNS : seulement une table du schéma de l'entrepôt")
+    @DisplayName("SHOW COLUMNS: only a table of the warehouse schema")
     void showColumnsStaysInTheSchema() {
         JdbcDataWarehouseSqlAdapter a = adapter("https://trino:8443");
         assertThat(a.resolveTable(List.of("conso"), "t_a")).isEqualTo("conso");
         assertThat(a.resolveTable(List.of("t_a", "conso"), "t_a")).isEqualTo("conso");
         assertThat(a.resolveTable(List.of("iceberg", "t_a", "conso"), "t_a")).isEqualTo("conso");
         assertThatThrownBy(() -> a.resolveTable(List.of("t_b", "conso"), "t_a")).isInstanceOf(InternalException.class);
-        assertThatThrownBy(() -> a.resolveTable(List.of("autre", "t_a", "conso"), "t_a")).isInstanceOf(InternalException.class);
+        assertThatThrownBy(() -> a.resolveTable(List.of("other", "t_a", "conso"), "t_a")).isInstanceOf(InternalException.class);
     }
 
     @Test
-    @DisplayName("le schéma d'un locataire est dérivé de son identifiant, réduit à [a-z0-9_]")
+    @DisplayName("a tenant's schema is derived from its id, reduced to [a-z0-9_]")
     void tenantSchema() {
         Tenant t = new Tenant();
         t.setId("energie-demo");
@@ -157,7 +157,7 @@ class JdbcDataWarehouseSqlAdapterTest {
     }
 
     @Test
-    @DisplayName("Trino non configuré : 501 nommé ; pilotes présents (dont Snowflake et DB2, ADR 0094) : rien")
+    @DisplayName("Trino not configured: explicit 501; drivers present (including Snowflake and DB2, ADR 0094): nothing")
     void missingFeatures() {
         DataWarehouse trino = new DataWarehouse();
         trino.setOptions(new TrinoOptions());
@@ -167,14 +167,14 @@ class JdbcDataWarehouseSqlAdapterTest {
         DataWarehouse pg = new DataWarehouse();
         pg.setOptions(new PostgreSQLOptions());
         assertThat(adapter("").missingFeature(pg)).isNull();
-        // Lot L07 (ADR 0070) : MySQL, MariaDB, SQL Server et Oracle ont leur pilote.
+        // Lot L07 (ADR 0070): MySQL, MariaDB, SQL Server and Oracle have their driver.
         for (DataWarehouseOptions present : List.of(new MySQLOptions(), new MariaDBOptions(), new SqlServerOptions(), new OracleOptions())) {
             DataWarehouse dw = new DataWarehouse();
             dw.setOptions(present);
             assertThat(adapter("").missingFeature(dw)).as(present.getClass().getSimpleName()).isNull();
         }
-        // ADR 0094 (2026-10-27) : Snowflake revient dans l'image ; DB2 est fourni par l'exploitant (non
-        // redistribuable, absent du dépôt public) : sans lui, 501 nommé ; avec lui (classpath de l'exploitant), rien.
+        // ADR 0094 (2026-10-27): Snowflake comes back into the image; DB2 is provided by the operator (not
+        // redistributable, absent from the public repository): without it, explicit 501; with it (operator's classpath), nothing.
         DataWarehouse snowflake = new DataWarehouse();
         snowflake.setOptions(new SnowflakeOptions());
         assertThat(adapter("").missingFeature(snowflake)).isNull();
@@ -182,12 +182,12 @@ class JdbcDataWarehouseSqlAdapterTest {
         db2.setOptions(new DB2Options());
         assertThat(adapter("").missingFeature(db2))
                 .isEqualTo(ExternalDriversTest.present("com.ibm.db2.jcc.DB2Driver") ? null : "datawarehouse.driver.db2");
-        // Un pilote introuvable (ni image ni répertoire) : 501 nommé d'après le type, jamais un 500.
+        // A driver not found (neither image nor directory): explicit 501 named after the type, never a 500.
         assertThat(new ExternalDrivers(java.nio.file.Path.of("/nonexistent-graal-drivers")).ensure("com.example.AbsentDriver")).isFalse();
     }
 
     @Test
-    @DisplayName("les valeurs sortent en JSON sûr : NaN en texte, dates en ISO, octets en base64")
+    @DisplayName("values come out as safe JSON: NaN as text, dates in ISO, bytes in base64")
     void values() {
         assertThat(JdbcDataWarehouseSqlAdapter.value(Double.NaN)).isEqualTo("NaN");
         assertThat(JdbcDataWarehouseSqlAdapter.value(1.5d)).isEqualTo(1.5d);
@@ -197,21 +197,21 @@ class JdbcDataWarehouseSqlAdapterTest {
     }
 
     @Test
-    @DisplayName("le jeton Trino exige une clé d'au moins 32 octets")
+    @DisplayName("the Trino token requires a key of at least 32 bytes")
     void tokenKey() {
         assertThatThrownBy(() -> new TrinoTokens("", "graal-api", "trino")).isInstanceOf(IllegalStateException.class);
         assertThat(new TrinoTokens(KEY, "graal-api", "trino").mint(java.time.Instant.now()).split("\\.")).hasSize(3);
     }
 
     @Test
-    @DisplayName("ADR 0087 : le contrôle EXPLAIN est TOUJOURS actif — en mode rest aussi, Trino lit Polaris sous un principal de plateforme")
+    @DisplayName("ADR 0087: the EXPLAIN check is ALWAYS active — in rest mode too, Trino reads Polaris under a platform principal")
     void planCheckIsAlwaysActive() {
         JdbcDataWarehouseSqlAdapter adapter = adapter("https://trino:8443");
         assertThat(adapter.planCheckActive()).isTrue();
         adapter.setRestCatalog(new org.springframework.beans.factory.support.StaticListableBeanFactory()
                 .getBeanProvider(graal.systems.system.adapter.IcebergCatalogAccessAdapter.class));
         assertThat(adapter.planCheckActive()).isTrue();
-        // Polaris armé mais Trino encore en JDBC (étape 1), puis Polaris maître (étape 4) : toujours actif.
+        // Polaris armed but Trino still on JDBC (step 1), then Polaris as master (step 4): always active.
         adapter.setRestCatalog(provider(catalog(false)));
         assertThat(adapter.planCheckActive()).isTrue();
         adapter.setRestCatalog(provider(catalog(true)));

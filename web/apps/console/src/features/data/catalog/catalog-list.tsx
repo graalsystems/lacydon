@@ -22,11 +22,11 @@ import { useCatalogCreateGuard } from './catalog-guards';
 type Row = ContractCatalogTable & ContractCatalogField;
 
 /**
- * Une collection du catalogue — les couches à la racine, les bases d'une couche, les tables
- * d'une base, les champs d'une table. Un seul écran paramétré par le niveau : les colonnes
- * changent (format et emplacement d'une table, type d'un champ), le reste est le pattern.
+ * A catalog collection — the layers at the root, the databases of a layer, the tables
+ * of a database, the fields of a table. A single screen parameterized by level: the columns
+ * change (format and location of a table, type of a field), the rest is the pattern.
  *
- * Chaque niveau rend un tableau nu au contrat : pagination en mémoire.
+ * Each level returns a bare array in the contract: pagination in memory.
  */
 export function CatalogChildrenList({
   tenantId,
@@ -42,7 +42,7 @@ export function CatalogChildrenList({
   const { t, i18n } = useTranslation();
   const level = childLevel(parent);
   const children = useQuery(catalogChildrenQuery(tenantId, parent));
-  // ADR 0096 : `/catalog/create` sur le locataire pour une couche, `/catalog/edit` sur la couche au-dessous.
+  // ADR 0096: `/catalog/create` on the tenant for a layer, `/catalog/edit` on the layer below.
   const createGuard = useCatalogCreateGuard(tenantId, parent);
   const now = new Date();
 

@@ -39,22 +39,22 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ce que le catalogue de gouvernance lit d'Iceberg (2026-10-19), contre un vrai catalogue Iceberg en
- * mémoire ({@link InMemoryCatalog} d'iceberg-core 1.11 : métadonnées, manifestes et listes de manifestes
- * réellement écrits, dans un FileIO en mémoire) : liste, types normalisés et types Trino, historique des
- * instantanés, statistiques (métriques des fichiers, partition, tri, NDV d'un fichier de statistiques),
- * et le cloisonnement par namespace du locataire.
+ * What the governance catalog reads from Iceberg (2026-10-19), against a real in-memory Iceberg
+ * catalog ({@link InMemoryCatalog} of iceberg-core 1.11: metadata, manifests and manifest lists
+ * really written, in an in-memory FileIO): list, normalized types and Trino types, snapshot
+ * history, statistics (file metrics, partition, sort, NDV from a statistics file),
+ * and isolation by the tenant's namespace.
  */
 class IcebergTableListingTest {
 
     static final Schema SCHEMA = new Schema(
             Types.NestedField.required(1, "id", Types.LongType.get()),
-            Types.NestedField.optional(2, "region", Types.StringType.get(), "la région"),
-            Types.NestedField.optional(3, "montant", Types.DecimalType.of(10, 2)),
-            Types.NestedField.optional(4, "jour", Types.DateType.get()),
+            Types.NestedField.optional(2, "region", Types.StringType.get(), "the region"),
+            Types.NestedField.optional(3, "amount", Types.DecimalType.of(10, 2)),
+            Types.NestedField.optional(4, "day", Types.DateType.get()),
             Types.NestedField.optional(5, "vu_a", Types.TimestampType.withZone()),
             Types.NestedField.optional(6, "tags", Types.ListType.ofOptional(7, Types.StringType.get())),
-            Types.NestedField.optional(8, "adresse", Types.StructType.of(
+            Types.NestedField.optional(8, "address", Types.StructType.of(
                     Types.NestedField.optional(9, "ville", Types.StringType.get()),
                     Types.NestedField.optional(10, "cp", Types.IntegerType.get()))));
 
@@ -71,16 +71,16 @@ class IcebergTableListingTest {
         this.tenant = new Tenant();
         this.tenant.setId("energie-demo");
         this.other = new Tenant();
-        this.other.setId("autre");
+        this.other.setId("other");
         this.catalog.createNamespace(Namespace.of("t_energie_demo"));
-        this.catalog.createNamespace(Namespace.of("t_autre"));
+        this.catalog.createNamespace(Namespace.of("t_other"));
     }
 
-    Table ventes() {
+    Table sales() {
         PartitionSpec spec = PartitionSpec.builderFor(SCHEMA).identity("region").build();
         return this.catalog.buildTable(TableIdentifier.of("t_energie_demo", "ventes"), SCHEMA)
                 .withPartitionSpec(spec)
-                .withSortOrder(SortOrder.builderFor(SCHEMA).desc("montant").build())
+                .withSortOrder(SortOrder.builderFor(SCHEMA).desc("amount").build())
                 .withProperty("write.format.default", "parquet")
                 .create();
     }
@@ -106,9 +106,9 @@ class IcebergTableListingTest {
     }
 
     @Test
-    @DisplayName("liste : types normalisés (sans les identifiants de champs) et types Trino, documentation, position, propriétés, fichier de métadonnées")
+    @DisplayName("list: normalized types (without field ids) and Trino types, documentation, position, properties, metadata file")
     void listsWithNormalizedTypes() {
-        ventes();
+        sales();
         List<EngineTable> tables = this.listing.listTables(this.tenant, 10).collectList().block(Duration.ofSeconds(30));
         assertThat(tables).hasSize(1);
         EngineTable t = tables.get(0);
@@ -117,39 +117,39 @@ class IcebergTableListingTest {
         assertThat(t.format()).isEqualTo("parquet");
         assertThat(t.metadataLocation()).isNotBlank();
         assertThat(t.properties()).containsEntry("write.format.default", "parquet");
-        assertThat(t.columns()).extracting(EngineColumn::name).containsExactly("id", "region", "montant", "jour", "vu_a", "tags", "adresse");
+        assertThat(t.columns()).extracting(EngineColumn::name).containsExactly("id", "region", "amount", "day", "vu_a", "tags", "address");
         assertThat(t.columns()).extracting(EngineColumn::type)
                 .containsExactly("long", "string", "decimal(10,2)", "date", "timestamptz", "list<string>", "struct<ville: string, cp: int>");
         assertThat(t.columns()).extracting(EngineColumn::trinoType).containsExactly("bigint", "varchar", "decimal(10,2)", "date",
                 "timestamp(6) with time zone", "array(varchar)", "row(\"ville\" varchar, \"cp\" integer)");
         assertThat(t.columns().get(0).required()).isTrue();
-        assertThat(t.columns().get(1).doc()).isEqualTo("la région");
+        assertThat(t.columns().get(1).doc()).isEqualTo("the region");
         assertThat(t.columns().get(2).position()).isEqualTo(2);
     }
 
     @Test
-    @DisplayName("cloisonnement : un locataire ne voit que son namespace ; namespace absent → vide ; table absente → vide")
+    @DisplayName("isolation: a tenant only sees its own namespace; namespace absent → empty; table absent → empty")
     void tenantNamespaceOnly() {
-        ventes();
+        sales();
         assertThat(this.listing.listTables(this.other, 10).collectList().block()).isEmpty();
         assertThat(this.listing.loadTable(this.other, "ventes").blockOptional()).isEmpty();
         assertThat(this.listing.snapshots(this.other, "ventes", 10).collectList().block()).isEmpty();
         assertThat(this.listing.statistics(this.other, "ventes").blockOptional()).isEmpty();
         Tenant nobody = new Tenant();
-        nobody.setId("sans-namespace");
+        nobody.setId("without-namespace");
         assertThat(this.listing.listTables(nobody, 10).collectList().block()).isEmpty();
-        assertThat(this.listing.loadTable(this.tenant, "absente").blockOptional()).isEmpty();
-        // borne : au plus max tables
+        assertThat(this.listing.loadTable(this.tenant, "absent").blockOptional()).isEmpty();
+        // bound: at most max tables
         this.catalog.createTable(TableIdentifier.of("t_energie_demo", "b"), SCHEMA);
         assertThat(this.listing.listTables(this.tenant, 1).collectList().block()).hasSize(1);
-        // désactivé : rien
+        // disabled: nothing
         assertThat(new IcebergTableListing(() -> this.catalog, () -> false).listTables(this.tenant, 10).collectList().block()).isEmpty();
     }
 
     @Test
-    @DisplayName("historique : instantanés du plus récent au plus ancien, parent, opération, résumé, courant")
+    @DisplayName("history: snapshots from newest to oldest, parent, operation, summary, current")
     void snapshots() {
-        Table table = ventes();
+        Table table = sales();
         table.newAppend().appendFile(file(table, "mem://d/a.parquet", "nord", 10, 1, "Amiens", "Lille", 20000, 20010)).commit();
         table.newAppend().appendFile(file(table, "mem://d/b.parquet", "sud", 5, 0, "Marseille", "Toulon", 20005, 20020)).commit();
         List<TableSnapshot> snapshots = this.listing.snapshots(this.tenant, "ventes", 10).collectList().block();
@@ -167,9 +167,9 @@ class IcebergTableListingTest {
     }
 
     @Test
-    @DisplayName("statistiques : lignes, fichiers, taille ; partition et tri ; par colonne nulls, min, max ; NDV d'un fichier de statistiques")
+    @DisplayName("statistics: rows, files, size; partitioning and sort; per column nulls, min, max; NDV from a statistics file")
     void statistics() {
-        Table table = ventes();
+        Table table = sales();
         TableStatistics none = this.listing.statistics(this.tenant, "ventes").block();
         assertThat(none.recordCount()).isZero();
         assertThat(none.snapshotId()).isNull();
@@ -189,42 +189,42 @@ class IcebergTableListingTest {
         assertThat(stats.complete()).isTrue();
         assertThat(stats.filesScanned()).isEqualTo(2);
         assertThat(stats.partitionSpec()).containsExactly(new TableStatistics.PartitionField("region", "region", "identity"));
-        assertThat(stats.sortOrder()).containsExactly(new TableStatistics.SortField("montant", "identity", "desc", "nulls-last"));
+        assertThat(stats.sortOrder()).containsExactly(new TableStatistics.SortField("amount", "identity", "desc", "nulls-last"));
         TableStatistics.ColumnStatistics region = stats.columns().stream().filter(c -> c.name().equals("region")).findFirst().orElseThrow();
         assertThat(region.nullCount()).isEqualTo(1L);
         assertThat(region.valueCount()).isEqualTo(15L);
         assertThat(region.min()).isEqualTo("Amiens");
         assertThat(region.max()).isEqualTo("Toulon");
         assertThat(region.distinctCount()).isEqualTo(7L);
-        TableStatistics.ColumnStatistics montant = stats.columns().stream().filter(c -> c.name().equals("montant")).findFirst().orElseThrow();
-        assertThat(montant.min()).isEqualTo("1.50");
-        assertThat(montant.max()).isEqualTo("99.90");
-        TableStatistics.ColumnStatistics jour = stats.columns().stream().filter(c -> c.name().equals("jour")).findFirst().orElseThrow();
-        assertThat(jour.min()).isEqualTo(LocalDate.ofEpochDay(20000).toString());
-        assertThat(jour.max()).isEqualTo(LocalDate.ofEpochDay(20020).toString());
+        TableStatistics.ColumnStatistics amount = stats.columns().stream().filter(c -> c.name().equals("amount")).findFirst().orElseThrow();
+        assertThat(amount.min()).isEqualTo("1.50");
+        assertThat(amount.max()).isEqualTo("99.90");
+        TableStatistics.ColumnStatistics day = stats.columns().stream().filter(c -> c.name().equals("day")).findFirst().orElseThrow();
+        assertThat(day.min()).isEqualTo(LocalDate.ofEpochDay(20000).toString());
+        assertThat(day.max()).isEqualTo(LocalDate.ofEpochDay(20020).toString());
 
-        // borne : un seul fichier lu → complete=false
+        // bound: a single file read → complete=false
         TableStatistics partial = IcebergTableListing.statistics(table, 1);
         assertThat(partial.complete()).isFalse();
         assertThat(partial.filesScanned()).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("statistiques en cache : même instantané et mêmes métadonnées → aucune relecture ; nouvel instantané, ANALYZE ou autre locataire → recalcul")
+    @DisplayName("cached statistics: same snapshot and same metadata → no reread; new snapshot, ANALYZE or another tenant → recomputed")
     void statisticsAreCachedPerSnapshot() {
-        Table table = ventes();
+        Table table = sales();
         table.newAppend().appendFile(file(table, "mem://d/a.parquet", "nord", 10, 1, "Amiens", "Lille", 20000, 20010)).commit();
         TableStatistics first = this.listing.statistics(this.tenant, "ventes").block();
         TableStatistics again = this.listing.statistics(this.tenant, "ventes").block();
-        assertThat(again).as("le même instantané n'est pas relu").isSameAs(first);
+        assertThat(again).as("the same snapshot is not reread").isSameAs(first);
 
-        // nouvel instantané : recalculé
+        // new snapshot: recomputed
         table.newAppend().appendFile(file(table, "mem://d/b.parquet", "sud", 5, 0, "Marseille", "Toulon", 20005, 20020)).commit();
         TableStatistics second = this.listing.statistics(this.tenant, "ventes").block();
         assertThat(second).isNotSameAs(first);
         assertThat(second.recordCount()).isEqualTo(15L);
 
-        // ANALYZE (fichier de statistiques) sans nouvel instantané : nouvelles métadonnées → recalcul, NDV vu
+        // ANALYZE (statistics file) without a new snapshot: new metadata → recomputation, NDV seen
         table.refresh();
         long snapshotId = table.currentSnapshot().snapshotId();
         table.updateStatistics().setStatistics(new GenericStatisticsFile(snapshotId, "mem://d/stats.puffin", 100L, 10L,
@@ -233,14 +233,14 @@ class IcebergTableListingTest {
         assertThat(analyzed.snapshotId()).isEqualTo(second.snapshotId());
         assertThat(analyzed.columns().stream().filter(c -> c.name().equals("region")).findFirst().orElseThrow().distinctCount()).isEqualTo(7L);
 
-        // la clé porte le locataire : un autre locataire ne lit jamais l'entrée d'un premier
+        // the key carries the tenant: another tenant never reads a first one's entry
         assertThat(new IcebergTableListing.StatisticsKey("energie-demo", "ventes", 1L, "m"))
-                .isNotEqualTo(new IcebergTableListing.StatisticsKey("autre", "ventes", 1L, "m"));
+                .isNotEqualTo(new IcebergTableListing.StatisticsKey("other", "ventes", 1L, "m"));
         assertThat(this.listing.statistics(this.other, "ventes").blockOptional()).isEmpty();
     }
 
     @Test
-    @DisplayName("types : tous les primitifs d'Iceberg 1.11 ont une forme normalisée, et un type Trino quand Trino en a un")
+    @DisplayName("types: all primitives of Iceberg 1.11 have a normalized form, and a Trino type when Trino has one")
     void types() {
         assertThat(IcebergTypes.normalize(Types.TimestampType.withoutZone())).isEqualTo("timestamp");
         assertThat(IcebergTypes.trino(Types.TimestampType.withoutZone())).isEqualTo("timestamp(6)");

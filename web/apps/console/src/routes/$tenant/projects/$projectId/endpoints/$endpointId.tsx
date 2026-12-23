@@ -6,7 +6,7 @@ import { EndpointDetailPage } from '@/features/admin/endpoints/endpoint-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Détail d'un endpoint de serving (porting README #54). L'onglet actif vit dans l'URL (`?tab=`). */
+/** Detail of a serving endpoint (porting README #54). The active tab lives in the URL (`?tab=`). */
 export const Route = createFileRoute('/$tenant/projects/$projectId/endpoints/$endpointId')({
   validateSearch: (search: Record<string, unknown>): { tab: EndpointTab } => ({
     tab: ENDPOINT_TABS.parse(search['tab']),

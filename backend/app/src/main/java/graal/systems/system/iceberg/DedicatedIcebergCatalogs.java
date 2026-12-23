@@ -30,24 +30,32 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Le catalogue {@code iceberg} d'un Trino DÉDIÉ (ADR 0104, lot 2) : le moteur lit et écrit les tables du lac du locataire
- * à travers le RELAIS de graal-api vers Polaris, sous un principal PROPRE à l'entrepôt ({@code engine-<entrepôt>}).
+ * The {@code iceberg} catalog of a DEDICATED Trino (ADR 0104, lot 2): the engine reads and writes the tables of
+ * the
+ * tenant's datalake through graal-api's RELAY to Polaris, under a principal SPECIFIC to the warehouse
+ * ({@code engine-<warehouse>}).
  *
  * <ul>
- *   <li>Droits : un rôle PROPRE au moteur ({@code t_<locataire>__engine-<entrepôt>}), borné à l'espace
- *       {@code t_<locataire>} — lire, créer et écrire des tables, {@code TABLE_DROP} —, jamais {@code CATALOG_MANAGE_CONTENT}
- *       (voir {@link PolarisCatalog#ENGINE_PRIVILEGES}) ; les rôles {@code t_<locataire>__read|edit} restent aux jetons de graal.</li>
- *   <li>Identifiants S3 : VENDUS par Polaris, table par table, bornés au préfixe de l'espace ; le moteur n'a aucune clé S3.</li>
- *   <li>Secret : {@code client_id:client_secret} dans le Secret du moteur (clé {@value DedicatedEngineCatalogAdapter#CREDENTIAL_KEY}), jamais dans un
- *       manifeste ; le secret se dérive (HKDF) de la clé de signature et de la GÉNÉRATION de la ligne de l'entrepôt
- *       ({@link IcebergOidcIssuer#engineSecret}) ; il change quand le moteur arrêté est repris.</li>
- *   <li>Réseau : graal-api (relais) et le RGW en /32, rien d'autre.</li>
+ *   <li>Permissions: a role SPECIFIC to the engine ({@code t_<tenant>__engine-<warehouse>}), bounded to the
+ *     namespace
+ *       {@code t_<tenant>} — read, create and write tables, {@code TABLE_DROP} —, never {@code
+ *       CATALOG_MANAGE_CONTENT}
+ *       (see {@link PolarisCatalog#ENGINE_PRIVILEGES}); the roles {@code t_<tenant>__read|edit} stay with
+ *       graal's
+ *       tokens.</li>
+ *   <li>S3 credentials: VENDED by Polaris, table by table, bounded to the namespace prefix; the engine has no S3
+ *     key.</li>
+ *   <li>Secret: {@code client_id:client_secret} in the engine's Secret (key {@value
+ *     DedicatedEngineCatalogAdapter#CREDENTIAL_KEY}), never in a
+ *       manifest; the secret is derived (HKDF) from the signing key and the GENERATION of the warehouse row
+ *       ({@link IcebergOidcIssuer#engineSecret}); it changes when the stopped engine is resumed.</li>
+ *   <li>Network: graal-api (relay) and the RGW as /32, nothing else.</li>
  * </ul>
  */
 @Slf4j
 public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, EngineWriterCredentialsAdapter {
 
-    /** Le nom du catalogue dans le moteur, et du fichier {@code iceberg.properties}. */
+    /** The name of the catalog in the engine, and of the {@code iceberg.properties} file. */
     public static final String CATALOG = "iceberg";
 
     private final ObjectProvider<PolarisCatalog> polaris;
@@ -67,7 +75,7 @@ public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, 
         this.apiPort = apiPort;
     }
 
-    /** Polaris maître du catalogue, joignable, avec une clé de signature : sinon pas de catalogue {@code iceberg}. */
+    /** Polaris master of the catalog, reachable, with a signing key: otherwise no {@code iceberg} catalog. */
     PolarisCatalog restCatalog() {
         PolarisCatalog catalog = this.polaris.getIfAvailable();
         if (catalog == null || !catalog.enabled() || !catalog.rest() || catalog.issuer() == null) {
@@ -106,12 +114,12 @@ public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, 
         model.put("apiPort", this.apiPort);
         DataWarehouseRepositoryAdapter repository = this.warehouses.getIfAvailable();
         Mono<Integer> generation = repository == null ? Mono.just(0) : repository.engineSecretGeneration(tenant, dwhId);
-        // Le moteur est créé AVANT l'insertion de la ligne de l'entrepôt : ligne absente = génération 0 (défaut de la colonne),
-        // jamais un Mono vide (revue du 2026-11-07 : aucun moteur ne se créait, un secret scellé restait orphelin).
+        // The engine is created BEFORE the warehouse row is inserted: row absent = generation 0 (the column default),
+        // never an empty Mono (review of 2026-11-07: no engine was created, a sealed secret was left orphaned).
         return generation.defaultIfEmpty(0).map(g -> {
             String credential = IcebergOidcIssuer.subjectOf(tenantId, PolarisCatalog.enginePrincipalId(dwhId))
                     + ":" + issuer.engineSecret(tenantId, dwhId, g);
-            // ADR 0113, suite 2 : les comptes graal_writer et graal_reader suivent la MÊME génération que le secret du moteur.
+            // ADR 0113, follow-up 2: graal_writer and graal_reader accounts follow the SAME generation as the engine secret.
             return Optional.of(new Resolved(model, credential, issuer.engineWriterPassword(tenantId, dwhId, g),
                     issuer.engineReaderPassword(tenantId, dwhId, g),
                     Set.of(hostPort(storage.endpoint()))));
@@ -175,17 +183,17 @@ public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, 
         return candidates(tenant, dataWarehouseId, IcebergOidcIssuer::engineReaderPassword);
     }
 
-    /** La dérivation d'un mot de passe de compte du moteur, pour une génération. */
+    /** The derivation of an engine account password, for a generation. */
     @FunctionalInterface
     interface AccountPassword {
         String derive(IcebergOidcIssuer issuer, String tenantId, String dwhId, int generation);
     }
 
     /**
-     * Les candidats, lus à CHAQUE appel depuis la ligne de l'entrepôt (jamais une génération gardée en mémoire) : la
-     * génération courante, puis la précédente (moteur en cours de redémarrage après une rotation), puis la 0 (moteur
-     * déployé avant la suite 2 de l'ADR 0113, tourné depuis sans réécriture de {@code password.db}). Ligne absente :
-     * génération 0. Vide sans catalogue REST.
+     * The candidates, read on EVERY call from the warehouse row (never a generation held in memory): the
+     * current generation, then the previous one (engine restarting after a rotation), then 0 (engine
+     * deployed before follow-up 2 of ADR 0113, rotated since without rewriting {@code password.db}). Row absent:
+     * generation 0. Empty without a REST catalog.
      */
     Mono<List<String>> candidates(Tenant tenant, String dwhId, AccountPassword account) {
         PolarisCatalog catalog = restCatalog();
@@ -215,7 +223,7 @@ public class DedicatedIcebergCatalogs implements DedicatedEngineCatalogAdapter, 
             return Mono.empty();
         }
         return catalog.deleteEnginePrincipal(tenant, dwhId).onErrorResume(e -> {
-            log.warn("Principal du Trino dédié {} non supprimé de Polaris : {}", dwhId, e.toString());
+            log.warn("Principal of dedicated Trino {} not deleted from Polaris: {}", dwhId, e.toString());
             return Mono.empty();
         });
     }

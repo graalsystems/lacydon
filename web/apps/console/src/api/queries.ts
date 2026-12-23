@@ -49,8 +49,8 @@ import {
 import type { RunStatus } from '@/components/patterns/status-badge';
 
 /**
- * Clés de cache : toujours préfixées par le tenant. Changer d'organisation change de realm ET de
- * jeu de données — deux tenants ne doivent jamais partager une entrée de cache.
+ * Cache keys: always prefixed by the tenant. Switching organization switches both realm AND
+ * data set — two tenants must never share a cache entry.
  */
 export const queryKeys = {
   tenants: () => ['tenants'] as const,
@@ -86,7 +86,7 @@ export const queryKeys = {
   workflow: (tenant: string, workflowId: string) => [tenant, 'workflow', workflowId] as const,
   workflowStats: (tenant: string, workflowId: string) => [tenant, 'workflow', workflowId, 'stats'] as const,
   workflowRuns: (tenant: string, workflowId: string) => [tenant, 'workflow', workflowId, 'runs'] as const,
-  // Sous la clé du workflow : l'invalider (enregistrement, restauration) relit aussi l'historique.
+  // Under the workflow key: invalidating it (save, restore) also re-reads the history.
   workflowRevisions: (tenant: string, workflowId: string) =>
     [tenant, 'workflow', workflowId, 'revisions'] as const,
   workflowRevision: (tenant: string, workflowId: string, revision: number) =>
@@ -113,17 +113,17 @@ export const queryKeys = {
 };
 
 /**
- * Suivi d'un run en cours. Le legacy rafraîchissait les événements d'un run de workflow toutes
- * les 5 s (`timer(0, 5000)` dans `workflow-run-details.component.ts`) : on garde la cadence, mais
- * seulement tant que le run n'est pas dans un état terminal — un run fini n'est plus interrogé.
+ * Tracking of a running run. The legacy refreshed the events of a workflow run every
+ * 5 s (`timer(0, 5000)` in `workflow-run-details.component.ts`): we keep the pace, but
+ * only while the run is not in a terminal state — a finished run is no longer polled.
  */
 export const LIVE_POLL_MS = 5_000;
 
 const TERMINAL: readonly RunStatus[] = ['succeeded', 'failed', 'cancelled', 'skipped'];
 /**
- * Passe par `asRunStatus` : l'API rend `complete` (et non `succeeded`) pour un run réussi. Comparé
- * au statut brut, un run terminé restait « en cours » et la page relisait run et journal toutes les
- * 5 s, sans fin.
+ * Goes through `asRunStatus`: the API returns `complete` (not `succeeded`) for a successful run. Compared
+ * with the raw status, a finished run stayed "running" and the page re-read run and log every
+ * 5 s, endlessly.
  */
 export const isTerminal = (status: string | undefined): boolean =>
   typeof status === 'string' && TERMINAL.includes(asRunStatus(status));
@@ -173,7 +173,7 @@ export const runQuery = (tenant: string, jobId: string, runId: string) =>
 export const runLogsQuery = (tenant: string, jobId: string, runId: string) =>
   queryOptions({
     queryKey: queryKeys.runLogs(tenant, jobId, runId),
-    // Le curseur X-Cursor est conservé pour le suivi incrémental (J3) ; ici on lit tout le journal.
+    // The X-Cursor cursor is kept for incremental tracking (J3); here we read the whole log.
     queryFn: ({ signal }) => getRunLogs(jobId, runId, undefined, signal),
   });
 
@@ -184,8 +184,8 @@ export const runEventsQuery = (tenant: string, jobId: string, runId: string) =>
   });
 
 /**
- * Une série de métriques d'un run. Métriques coupées en v1 (501) : on ne retente pas une fonction
- * désactivée, comme pour les coûts.
+ * A metrics series of a run. Metrics switched off in v1 (501): a disabled feature is not
+ * retried, as for costs.
  */
 export const runMetricQuery = (
   tenant: string,
@@ -214,7 +214,7 @@ export const currentUserQuery = (tenant: string) =>
     staleTime: 5 * 60_000,
   });
 
-/** Droits effectifs d'un principal sur une ressource — consommé par le pattern `Can`. */
+/** Effective permissions of a principal on a resource — consumed by the `Can` pattern. */
 export const permissionsQuery = (
   tenant: string,
   resourceType: string,
@@ -248,7 +248,7 @@ export const workflowsQuery = (tenant: string, projectId: string, page = 0, size
     queryFn: ({ signal }) => listWorkflows(projectId, { page, size }, signal),
   });
 
-/** Coûts : coupés en v1 (501 `feature_disabled`). On ne retente pas une fonction désactivée. */
+/** Costs: switched off in v1 (501 `feature_disabled`). A disabled feature is not retried. */
 
 export const instanceTypesQuery = (tenant: string) =>
   queryOptions({
@@ -257,7 +257,7 @@ export const instanceTypesQuery = (tenant: string) =>
     staleTime: 5 * 60_000,
   });
 
-/** Infrastructures d'exécution du tenant : lues au moment de lancer un run, puis gardées 5 min. */
+/** The tenant's execution infrastructures: read when launching a run, then kept 5 min. */
 export const infrastructuresQuery = (tenant: string) =>
   queryOptions({
     queryKey: queryKeys.infrastructures(tenant),
@@ -286,7 +286,7 @@ export const workflowRunsQuery = (tenant: string, workflowId: string) =>
     queryFn: ({ signal }) => listWorkflowRuns(workflowId, signal),
   });
 
-/** ADR 0102 §6 : l'historique des définitions, et une révision avec sa définition. */
+/** ADR 0102 §6: the history of definitions, and a revision with its definition. */
 export const workflowRevisionsQuery = (tenant: string, workflowId: string) =>
   queryOptions({
     queryKey: queryKeys.workflowRevisions(tenant, workflowId),
@@ -297,7 +297,7 @@ export const workflowRevisionQuery = (tenant: string, workflowId: string, revisi
   queryOptions({
     queryKey: queryKeys.workflowRevision(tenant, workflowId, revision),
     queryFn: ({ signal }) => getWorkflowRevision(workflowId, revision, signal),
-    // Une révision écrite ne change plus.
+    // A written revision never changes.
     staleTime: Infinity,
   });
 
@@ -313,14 +313,14 @@ export const workflowRunEventsQuery = (tenant: string, workflowId: string, runId
     queryFn: ({ signal }) => listWorkflowRunEvents(workflowId, runId, signal),
   });
 
-/** `GET /graphs/{graphId}` — graphe ouvert dans l'éditeur bas-code. */
+/** `GET /graphs/{graphId}` — graph opened in the low-code editor. */
 export const graphQuery = (tenant: string, graphId: string) =>
   queryOptions({
     queryKey: queryKeys.graph(tenant, graphId),
     queryFn: ({ signal }) => getGraph(graphId, signal),
   });
 
-// --- gouvernance (acte 7b) ---------------------------------------------------
+// --- governance (act 7b) ---------------------------------------------------
 
 export const rolesQuery = (tenant: string) =>
   queryOptions({ queryKey: queryKeys.roles(tenant), queryFn: ({ signal }) => listRoles(signal) });
@@ -338,14 +338,14 @@ export const rolePermissionsQuery = (tenant: string, roleId: string) =>
     staleTime: 60_000,
   });
 
-/** Toutes les affectations du tenant ; les écrans filtrent en mémoire (par rôle, par principal). */
+/** All the tenant's assignments; screens filter in memory (by role, by principal). */
 export const assignmentsQuery = (tenant: string) =>
   queryOptions({
     queryKey: queryKeys.assignments(tenant),
     queryFn: ({ signal }) => listAssignments(undefined, signal),
   });
 
-/** Identités machine (jetons d'agent) : sert à reconnaître un agent dans le journal d'audit. */
+/** Machine identities (agent tokens): used to recognize an agent in the audit log. */
 export const identitiesQuery = (tenant: string) =>
   queryOptions({
     queryKey: queryKeys.identities(tenant),
@@ -357,12 +357,12 @@ export const auditLogsQuery = (tenant: string) =>
   queryOptions({ queryKey: queryKeys.auditLogs(tenant), queryFn: ({ signal }) => listAuditLogs(signal) });
 
 /**
- * Notifications de l'utilisateur courant. Le chemin nominal est le websocket `/push`
- * (`useNotificationsPush`, `api/push.ts`) : chaque message relit cette requête. Tant qu'il est
- * ouvert, on n'interroge PAS ; s'il tombe ou n'a jamais pu s'ouvrir (mocks, module coupé, proxy),
- * repli sur l'interrogation toutes les `NOTIFICATIONS_POLL_MS` — ce qui allumait seul le badge
- * « Agent » de l'acte 7 jusqu'au 2026-10-03 (J3-13). Un 401 (jeton machine) ou un 501 ne sont pas
- * retentés : la cloche reste vide, l'écran ne rougit pas.
+ * Notifications of the current user. The nominal path is the `/push` websocket
+ * (`useNotificationsPush`, `api/push.ts`): each message re-reads this query. While it is
+ * open, we do NOT poll; if it drops or could never open (mocks, switched-off module, proxy),
+ * fall back to polling every `NOTIFICATIONS_POLL_MS` — which alone lit the "Agent"
+ * badge of act 7 until 2026-10-03 (J3-13). A 401 (machine token) or a 501 are not
+ * retried: the bell stays empty, the screen does not turn red.
  */
 export const NOTIFICATIONS_POLL_MS = 4_000;
 
@@ -378,14 +378,14 @@ export const notificationsQuery = (tenant: string, enabled = true) =>
 
 // --- orchestration (2026-10-10) ------------------------------------------------
 
-/** Tentatives d'étape d'un run de workflow : relues comme les événements, tant que le run tourne. */
+/** Step attempts of a workflow run: re-read like events, while the run is running. */
 export const workflowRunStepsQuery = (tenant: string, workflowId: string, runId: string) =>
   queryOptions({
     queryKey: queryKeys.workflowRunSteps(tenant, workflowId, runId),
     queryFn: ({ signal }) => listWorkflowRunSteps(workflowId, runId, signal),
   });
 
-/** Un backfill en cours progresse seul (un run lancé à la fois, ou `max_parallel`) : on relit. */
+/** A running backfill progresses on its own (one run launched at a time, or `max_parallel`): we re-read. */
 export const backfillsQuery = (tenant: string, kind: BackfillKind, targetId: string) =>
   queryOptions({
     queryKey: queryKeys.backfills(tenant, kind, targetId),

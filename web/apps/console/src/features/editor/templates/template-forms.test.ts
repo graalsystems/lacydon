@@ -12,10 +12,10 @@ import {
   toTemplateValues,
 } from './template-forms';
 
-const FILTER = TEMPLATES.find((item) => item.name === 'filtrer-parquet-s3')!;
+const FILTER = TEMPLATES.find((item) => item.name === 'filter-parquet-s3')!;
 
-describe('formulaire d’un gabarit', () => {
-  it('un champ par paramètre déclaré, typé ; le nom du graphe en tête', () => {
+describe('template form', () => {
+  it('one field per declared parameter, typed; the graph name first', () => {
     const fields = templateFields(t, FILTER.parameters);
     expect(fields.map((field) => [field.name, field.kind])).toEqual([
       ['graphName', 'text'],
@@ -35,18 +35,18 @@ describe('formulaire d’un gabarit', () => {
     expect(typed.map((field) => field.kind)).toEqual(['number', 'number', 'switch', 'textarea']);
   });
 
-  it('prérempli des exemples du gabarit : le rendu passe tel quel', () => {
+  it('prefilled with the template examples: the render passes as is', () => {
     const defaults = templateDefaults(FILTER.name, FILTER.parameters);
-    expect(defaults['graphName']).toBe('filtrer-parquet-s3-1');
+    expect(defaults['graphName']).toBe('filter-parquet-s3-1');
     expect(templateSchema(t, FILTER.parameters).safeParse(defaults).success).toBe(true);
     const values = toTemplateValues(FILTER.parameters, defaults);
-    // `structure` repart en TABLEAU, pas en chaîne : le backend refuse une valeur mal typée.
+    // `structure` goes back as an ARRAY, not a string: the backend rejects a mistyped value.
     expect(Array.isArray(values['structure'])).toBe(true);
     expect(Object.keys(values).sort()).toEqual(FILTER.parameters.map((p) => p.name).sort());
     expect('dag' in renderTemplate(FILTER, values)).toBe(true);
   });
 
-  it('refuse un JSON illisible ou du mauvais type, un champ vide, un nom de graphe invalide', () => {
+  it('refuses unreadable JSON or of the wrong type, an empty field, an invalid graph name', () => {
     const schema = templateSchema(t, FILTER.parameters);
     const defaults = templateDefaults(FILTER.name, FILTER.parameters);
     const issues = (patch: Record<string, unknown>) => {
@@ -60,24 +60,24 @@ describe('formulaire d’un gabarit', () => {
       'p_structure:gallery.form.errors.array',
     ]);
     expect(issues({ [fieldName('column')]: '  ' })).toEqual(['p_column:required']);
-    expect(issues({ graphName: 'Mon Graphe' })).toEqual(['graphName:invalidName']);
+    expect(issues({ graphName: 'Mon Graph' })).toEqual(['graphName:invalidName']);
   });
 
-  it('un nom de gabarit quelconque donne un nom de graphe valide', () => {
-    expect(suggestedGraphName('Moyenne par groupe (S3)')).toBe('moyenne-par-groupe-s3--1');
-    expect(suggestedGraphName('___')).toBe('gabarit-1');
+  it('any template name gives a valid graph name', () => {
+    expect(suggestedGraphName('Average per group (S3)')).toBe('average-per-group-s3--1');
+    expect(suggestedGraphName('___')).toBe('template-1');
   });
 });
 
-describe('rapport de vérification', () => {
-  it('lit [schéma par tâche, frameworks] et ignore ce qui n’en a pas la forme', () => {
+describe('verification report', () => {
+  it('reads [schema per task, frameworks] and ignores what does not have that shape', () => {
     expect(
       parseVerifyReport([
-        { lecture: [{ name: 'c', type: 'str' }, 'bruit'], vide: null },
+        { read: [{ name: 'c', type: 'str' }, 'bruit'], empty: null },
         ['pandas', 1, 'pyspark'],
       ]),
     ).toEqual({
-      schemas: { lecture: [{ name: 'c', type: 'str' }], vide: [] },
+      schemas: { read: [{ name: 'c', type: 'str' }], empty: [] },
       frameworks: ['pandas', 'pyspark'],
     });
     expect(parseVerifyReport(null)).toEqual({ schemas: {}, frameworks: [] });

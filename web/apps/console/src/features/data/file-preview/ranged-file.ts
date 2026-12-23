@@ -9,13 +9,14 @@ import {
 } from './capped-read';
 
 /**
- * Un fichier distant lu PAR PLAGES (`Range: bytes=…`, 2026-10-30) : c'est l'`AsyncBuffer` que hyparquet sait
- * lire (`byteLength` + `slice(start, end)`). Un Parquet de plusieurs Go s'ouvre ainsi en deux requêtes : le
- * pied de page (les derniers octets, `bytes=-N`, qui donnent aussi la taille), puis la plage des premiers
- * groupes de lignes (`prefetch`) — jamais le fichier entier.
+ * A remote file read BY RANGES (`Range: bytes=…`, 2026-10-30): it is the `AsyncBuffer` hyparquet knows how to
+ * read (`byteLength` + `slice(start, end)`). A multi-GB Parquet thus opens in two requests: the
+ * footer (the last bytes, `bytes=-N`, which also give the size), then the range of the first row
+ * groups (`prefetch`) — never the whole file.
  *
- * Chaque plage lue est gardée ; une `slice` qui tombe dans une plage déjà lue ne coûte aucune requête. Un
- * BUDGET borne le total tiré du serveur : au-delà, `slice` refuse (`RangeBudgetExceeded`) au lieu de lire.
+ * Each range read is kept; a `slice` that falls in an already-read range costs no request. A
+ * BUDGET bounds the total pulled from the server: beyond it, `slice` refuses (`RangeBudgetExceeded`) instead of
+ * reading.
  */
 export class RangeBudgetExceeded extends Error {
   constructor(readonly needed: number) {
@@ -29,9 +30,9 @@ type Chunk = { start: number; bytes: Uint8Array };
 export class RangedFile {
   readonly byteLength: number;
   private readonly chunks: Chunk[] = [];
-  /** Octets reçus du serveur (corps des 206), toutes requêtes confondues. */
+  /** Bytes received from the server (206 bodies), all requests combined. */
   fetched = 0;
-  /** Requêtes envoyées, la première comprise. */
+  /** Requests sent, the first included. */
   requests = 1;
 
   constructor(
@@ -46,7 +47,7 @@ export class RangedFile {
     this.fetched = first.bytes.length;
   }
 
-  /** Les derniers octets lus à l'ouverture (le pied de page). */
+  /** The last bytes read at opening (the footer). */
   get tail(): Uint8Array {
     return (this.chunks[0] as Chunk).bytes;
   }
@@ -58,7 +59,7 @@ export class RangedFile {
     return view.slice().buffer;
   }
 
-  /** Lit `[start, end)` d'une seule requête et la garde (sans rien rendre). */
+  /** Reads `[start, end)` in a single request and keeps it (returning nothing). */
   async prefetch(start: number, end: number): Promise<void> {
     const from = Math.max(0, start);
     const to = Math.min(this.byteLength, end);
@@ -70,7 +71,7 @@ export class RangedFile {
     if (opened.response.status !== 206 || !range || range.first !== from || range.total !== this.byteLength) {
       opened.abort();
       opened.release();
-      // Le serveur a servi une plage au premier appel et plus maintenant (objet remplacé entre-temps…).
+      // The server served a range on the first call and no longer does (object replaced in the meantime…).
       throw new Error(`unexpected answer to a byte range (${opened.response.status})`);
     }
     const { bytes } = await readBodyCapped(opened, to - from);
@@ -88,16 +89,16 @@ export class RangedFile {
 }
 
 export type RangedOpen =
-  /** Le serveur sert les plages : le fichier se lit par morceaux. */
+  /** The server serves ranges: the file is read in pieces. */
   | { kind: 'ranged'; file: RangedFile }
-  /** Le serveur a ignoré `Range` (backend d'avant, bucket Azure) : la réponse est l'objet ENTIER, en flux. */
+  /** The server ignored `Range` (older backend, Azure bucket): the response is the WHOLE object, as a stream. */
   | { kind: 'whole'; read: (cap: number) => Promise<CappedRead>; cancel: () => void }
-  /** 416 sur une plage suffixe : l'objet est vide. */
+  /** 416 on a suffix range: the object is empty. */
   | { kind: 'empty' };
 
 /**
- * Ouvre `source` par ses `tail` derniers octets (`Range: bytes=-tail`). Rien n'est lu au-delà ; la taille
- * du fichier vient du `Content-Range` de la réponse.
+ * Opens `source` by its last `tail` bytes (`Range: bytes=-tail`). Nothing is read beyond that; the file
+ * size comes from the response's `Content-Range`.
  */
 export async function openRanged(
   source: DownloadSource,

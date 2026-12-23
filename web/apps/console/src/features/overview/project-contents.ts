@@ -3,21 +3,21 @@ import type { ContractRun } from '@/api/contract';
 import { PROJECT_LABEL } from '@/features/data/connections/connection-api';
 
 /**
- * Ce qui est rattaché à un projet (retour de Vincent du 2026-11-06 : vue d'ensemble « très vide ») —
- * les règles de rattachement, pures et testées (`project-contents.test.ts`).
+ * What is attached to a project (feedback from Vincent of 2026-11-06: overview "very empty") —
+ * the attachment rules, pure and tested (`project-contents.test.ts`).
  *
- * Trois façons d'appartenir à un projet, comme au backend :
- *   - la ressource VIT sous le projet (`/projects/{id}/jobs|workflows|triggers|connections|endpoints`) :
- *     la liste du projet suffit ;
- *   - elle porte `project_id` (espace de travail, `WorkspaceManager`) ;
- *   - elle porte le label `graal.systems/project` (entrepôt, flux, bucket, secret :
- *     `DataResourceRights#project`, ADR 0096). Un entrepôt ou un flux GÉRÉ que désigne une connexion du
- *     projet (`data_warehouse_id`, `stream_id`, ADR 0108) en fait partie aussi.
+ * Three ways of belonging to a project, as in the backend:
+ *   - the resource LIVES under the project (`/projects/{id}/jobs|workflows|triggers|connections|endpoints`):
+ *     the project list is enough;
+ *   - it carries `project_id` (workspace, `WorkspaceManager`);
+ *   - it carries the label `graal.systems/project` (warehouse, stream, bucket, secret:
+ *     `DataResourceRights#project`, ADR 0096). A MANAGED warehouse or stream pointed to by a connection
+ *     of the project (`data_warehouse_id`, `stream_id`, ADR 0108) is part of it too.
  *
- * Les listes du locataire (entrepôts, flux, espaces de travail) sont lues UNE fois et filtrées ici :
- * aucune requête par ligne.
+ * The tenant lists (warehouses, streams, workspaces) are read ONCE and filtered here:
+ * no request per row.
  */
-/** Lignes montrées par section ; le compteur et « Voir tout » disent le reste. */
+/** Rows shown per section; the counter and "See all" tell the rest. */
 export const SECTION_PREVIEW = 5;
 
 type Labelled = { id?: string | null; labels?: Record<string, string> | null };
@@ -26,7 +26,7 @@ type Linked = { data_warehouse_id?: string | null; stream_id?: string | null };
 export const attachedByLabel = (projectId: string, item: Labelled): boolean =>
   item.labels?.[PROJECT_LABEL] === projectId;
 
-/** Entrepôts (bases) du projet : label de rattachement, ou désignés par une connexion du projet. */
+/** Warehouses (databases) of the project: attachment label, or pointed to by a connection of the project. */
 export function projectWarehouses<T extends Labelled>(
   projectId: string,
   warehouses: T[],
@@ -38,7 +38,7 @@ export function projectWarehouses<T extends Labelled>(
   );
 }
 
-/** Flux du projet : label de rattachement, ou désignés par une connexion du projet. */
+/** Streams of the project: attachment label, or pointed to by a connection of the project. */
 export function projectStreams<T extends Labelled>(
   projectId: string,
   streams: T[],
@@ -50,16 +50,16 @@ export function projectStreams<T extends Labelled>(
   );
 }
 
-/** Espaces de travail du projet (`project_id`, facultatif au contrat). */
+/** Workspaces of the project (`project_id`, optional in the contract). */
 export const projectWorkspaces = <T extends { project_id?: string | null }>(
   projectId: string,
   workspaces: T[],
 ): T[] => workspaces.filter((workspace) => workspace.project_id === projectId);
 
 /**
- * Le dernier run de chaque job, d'après `GET /projects/{id}/runs` (les plus récents du projet, une
- * requête). Un job absent de cette fenêtre n'a pas de dernier run CONNU ici — l'écran dit « aucun run
- * récent », jamais « jamais lancé ».
+ * The last run of each job, from `GET /projects/{id}/runs` (the most recent of the project, one
+ * request). A job absent from this window has no KNOWN last run here — the screen says "no recent
+ * run", never "never launched".
  */
 export function lastRunByJob(runs: ContractRun[]): Map<string, ContractRun> {
   const latest = new Map<string, ContractRun>();
@@ -71,7 +71,7 @@ export function lastRunByJob(runs: ContractRun[]): Map<string, ContractRun> {
   return latest;
 }
 
-/** Nombre de jobs par type (`options.type`), du plus fréquent au plus rare, puis par nom de type. */
+/** Number of jobs per type (`options.type`), from the most frequent to the rarest, then by type name. */
 export function jobTypeCounts(jobs: { options?: { type?: string } | undefined }[]): [string, number][] {
   const counts = new Map<string, number>();
   for (const job of jobs) {
@@ -81,7 +81,7 @@ export function jobTypeCounts(jobs: { options?: { type?: string } | undefined }[
   return [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
 }
 
-/** Tri « le plus récent d'abord » sur une date ISO (absente = la plus ancienne). */
+/** "Most recent first" sort on an ISO date (absent = the oldest). */
 export const byRecent =
   <T>(at: (item: T) => string | null | undefined) =>
   (a: T, b: T): number =>

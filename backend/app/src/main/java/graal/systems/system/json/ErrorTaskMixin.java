@@ -18,7 +18,7 @@ import com.fasterxml.jackson.annotation.JsonTypeName;
 @JsonTypeName("error")
 public abstract class ErrorTaskMixin {
 
-    // Addition du 2026-10-19 : NON_EMPTY, absente du JSON tant qu'on ne la pose pas (ADR 0014).
+    // Addition of 2026-10-19: NON_EMPTY, absent from the JSON as long as it is not set (ADR 0014).
     @JsonProperty("message")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String message;

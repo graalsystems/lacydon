@@ -1,9 +1,9 @@
 {{/*
-Upstreams et routes de l'hôte applicatif (console + API), partagés par l'hôte de la
-plateforme (virtualserver-app.yaml) et par chaque DOMAINE PERSONNALISÉ d'un locataire
-(virtualserver-domains.yaml, F9.11, 2026-10-11) : les mêmes routes, au caractère près.
-`graalAliasRedirect` (posé par virtualserver-app.yaml pour un ALIAS, `api.ingress.aliases`) : l'URL
-de l'hôte canonique ; la route `/` (la console) y renvoie alors en 301, sans upstream de console.
+Upstreams and routes of the application host (console + API), shared by the platform
+host (virtualserver-app.yaml) and by each CUSTOM DOMAIN of a tenant
+(virtualserver-domains.yaml, F9.11, 2026-10-11): the same routes, to the character.
+`graalAliasRedirect` (set by virtualserver-app.yaml for an ALIAS, `api.ingress.aliases`): the URL
+of the canonical host; the `/` route (the console) then redirects there with a 301, without a console upstream.
 */}}
 {{- define "graal.appVsUpstreamsRoutes" -}}
 upstreams:
@@ -11,19 +11,19 @@ upstreams:
     service: {{ include "graal.fullname" . }}-api-svc
     port: 80
     buffering: false
-    # Téléversement de code, de wheels et de jeux de données : pas de plafond
-    # ici, c'est l'application qui décide.
+    # Upload of code, wheels and datasets: no cap
+    # here, the application decides.
     client-max-body-size: "0"
-    # ⚠️ DÉLIBÉRÉMENT PAS DE `next-upstream` SUR LES MÉTHODES NON IDEMPOTENTES,
-    # et de toute façon inutile : il n'y a qu'une seule réplique (voir
-    # api-deployment.yaml). Rejouer un POST « lancer ce job » créerait deux runs.
+    # ⚠️ DELIBERATELY NO `next-upstream` ON NON-IDEMPOTENT METHODS,
+    # and useless anyway: there is only one replica (see
+    # api-deployment.yaml). Replaying a POST "launch this job" would create two runs.
     next-upstream: "error timeout"
     next-upstream-tries: 1
     keepalive: 32
-    # Le websocket de notifications et le suivi de logs en direct tiennent une
-    # connexion ouverte sans octet pendant de longues minutes. Le défaut nginx
-    # (60 s) la couperait, et le symptôme côté console serait « les logs
-    # s'arrêtent » — pas une erreur.
+    # The notification websocket and live log following keep a
+    # connection open without a byte for long minutes. The nginx default
+    # (60 s) would cut it, and the symptom on the console side would be "the logs
+    # stop" — not an error.
     read-timeout: {{ .Values.api.ingress.longPollTimeout | quote }}
     send-timeout: {{ .Values.api.ingress.longPollTimeout | quote }}
 {{- if and .Values.console.enabled (not .graalAliasRedirect) }}
@@ -33,10 +33,10 @@ upstreams:
     keepalive: 32
 {{- end }}
 {{- if .Values.edge.enabled }}
-  # Broker de l'edge (ADR 0085) : MQTT 5 sur WebSocket, web_mqtt en clair derrière ce TLS. Une
-  # connexion vit des heures : sans ce plafond, NGINX la couperait au bout de 60 s de silence (le
-  # keep-alive MQTT est de 60 s : la marge serait nulle). Pas de tampon : un message MQTT doit
-  # partir tout de suite, pas quand un tampon est plein. Jamais de rejeu sur un autre pod.
+  # Edge broker (ADR 0085): MQTT 5 over WebSocket, web_mqtt in clear text behind this TLS. A
+  # connection lives for hours: without this cap, NGINX would cut it after 60 s of silence (the
+  # MQTT keep-alive is 60 s: the margin would be zero). No buffering: an MQTT message must
+  # go out right away, not when a buffer is full. Never replayed on another pod.
   - name: edge
     service: {{ include "graal.fullname" . }}-edge-svc
     port: {{ .Values.edge.webMqttPort }}
@@ -46,7 +46,7 @@ upstreams:
     next-upstream: "error"
     next-upstream-tries: 1
 {{- if and .Values.edge.registry.enabled .graalPlatformHost }}
-  # Relais d'images des sites (ADR 0099) : des couches jusqu'à ~1 Gio, relayées sans tampon.
+  # Image relay for sites (ADR 0099): layers up to ~1 GiB, relayed without buffering.
   - name: edge-registry
     service: {{ include "graal.fullname" . }}-edge-registry-svc
     port: {{ .Values.edge.registry.port }}
@@ -59,18 +59,18 @@ upstreams:
 {{- end }}
 {{- end }}
 routes:
-  # La façade REST Iceberg (ADR 0029) est INTERNE : jamais servie par l'hôte public, même si une
-  # route plus bas relaie `/` vers graal-api. graal-api la refuse aussi (X-Real-IP, chemin décodé).
+  # The Iceberg REST façade (ADR 0029) is INTERNAL: never served by the public host, even if a
+  # route further down relays `/` to graal-api. graal-api refuses it too (X-Real-IP, decoded path).
   - path: "/iceberg"
     action:
       return:
         code: 404
         type: text/plain
         body: "Not Found"
-  # Les routes INTERNES de graal-api (ADR 0085 : le hook d'authentification du broker,
-  # `/internal/edge/broker/*`) : refusées ici sur TOUT hôte qui relaie vers graal-api, console
-  # coupée comprise (la route `/` relaie alors vers l'API). Rendue que l'edge soit armé ou non :
-  # la route existe dans graal-api dans les deux cas. graal-api la refuse aussi (en-têtes de relais).
+  # The INTERNAL routes of graal-api (ADR 0085: the broker authentication hook,
+  # `/internal/edge/broker/*`): refused here on EVERY host that relays to graal-api, console
+  # turned off included (the `/` route then relays to the API). Rendered whether the edge is armed or not:
+  # the route exists in graal-api in both cases. graal-api refuses it too (relay headers).
   - path: "/internal"
     action:
       return:
@@ -78,43 +78,43 @@ routes:
         type: text/plain
         body: "Not Found"
 {{- if .Values.edge.enabled }}
-  # Correspondance EXACTE : le chemin `ws_path` de web_mqtt, et rien d'autre vers le broker.
+  # EXACT match: the `ws_path` path of web_mqtt, and nothing else to the broker.
   - path: "=/mqtt"
     action:
       pass: edge
 {{- end }}
 {{- if and .Values.edge.enabled .Values.edge.registry.enabled .graalPlatformHost }}
-  # Sur l'hôte de la PLATEFORME seulement (`graalPlatformHost`, posé par virtualserver-app.yaml),
-  # jamais sur le domaine personnalisé d'un locataire. Le protocole des registres impose `/v2/` à la racine de l'hôte. Le relais n'y sert que des
-  # lectures par digest du projet public `graal-runtime` ; tout le reste y répond 404.
+  # On the PLATFORM host only (`graalPlatformHost`, set by virtualserver-app.yaml),
+  # never on a tenant's custom domain. The registry protocol imposes `/v2/` at the root of the host. The relay only serves
+  # reads by digest of the public `graal-runtime` project there; everything else answers 404.
   - path: "/v2/"
     action:
       pass: edge-registry
 {{- end }}
-  # L'API d'abord : les préfixes sont évalués dans l'ordre déclaré, et `/`
-  # capturerait tout.
+  # The API first: the prefixes are evaluated in the declared order, and `/`
+  # would capture everything.
   - path: {{ .Values.api.ingress.basePath | quote }}
     action:
       proxy:
         upstream: api
-  # Proxy MLflow de graal-api (décision D3) : `/mlflow/<locataire>/<projet>/**`,
-  # jeton graal exigé, relayé au serveur MLflow INTERNE (composant `mlflow`,
-  # jamais routé ici). Même processus que l'API, donc même upstream.
+  # graal-api's MLflow proxy (decision D3): `/mlflow/<tenant>/<project>/**`,
+  # graal token required, relayed to the INTERNAL MLflow server (`mlflow` component,
+  # never routed here). Same process as the API, hence same upstream.
   - path: "/mlflow"
     action:
       proxy:
         upstream: api
-  # Websocket de notifications (dette 16) : même processus que l'API. Correspondance EXACTE,
-  # rien d'autre sous /push. Le jeton passe dans `Sec-WebSocket-Protocol`, jamais dans l'URL :
-  # le journal d'accès de l'ingress ne voit que `?tenant=` (PushHandshakeFilter). Le délai de
-  # silence est celui de l'upstream (`longPollTimeout`).
+  # Notification websocket (debt 16): same process as the API. EXACT match,
+  # nothing else under /push. The token goes through `Sec-WebSocket-Protocol`, never in the URL:
+  # the ingress access log only sees `?tenant=` (PushHandshakeFilter). The silence
+  # timeout is that of the upstream (`longPollTimeout`).
   - path: "=/push"
     action:
       proxy:
         upstream: api
 {{- if .graalAliasRedirect }}
-  # ALIAS (`api.ingress.aliases`) : un navigateur est renvoyé vers l'hôte canonique, même chemin et même
-  # requête (`${request_uri}`). Les chemins des machines, plus haut, restent servis ici.
+  # ALIAS (`api.ingress.aliases`): a browser is redirected to the canonical host, same path and same
+  # query (`${request_uri}`). The machine paths, above, are still served here.
   - path: "/"
     action:
       redirect:
@@ -125,7 +125,7 @@ routes:
     action:
       pass: console
 {{- else }}
-  # Sans console, l'hôte ne sert que l'API : on évite un 404 nu à la racine.
+  # Without a console, the host only serves the API: this avoids a bare 404 at the root.
   - path: "/"
     action:
       proxy:
@@ -134,8 +134,8 @@ routes:
 {{- end -}}
 
 {{/*
-Domaines personnalisés (F9.11) : un nom d'objet sûr dérivé de l'hôte, et le Secret TLS du
-domaine — celui fourni par l'installateur (`tlsSecretName`), sinon celui qu'écrit cert-manager.
+Custom domains (F9.11): a safe object name derived from the host, and the TLS Secret of the
+domain — the one provided by the installer (`tlsSecretName`), otherwise the one cert-manager writes.
 */}}
 {{- define "graal.domainSlug" -}}
 {{- . | lower | replace "." "-" | trunc 50 | trimSuffix "-" -}}

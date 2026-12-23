@@ -18,32 +18,32 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * Comment Spring Modulith decoupe {@code graal.systems} — sans une seule annotation dans le code
- * de production.
+ * How Spring Modulith splits {@code graal.systems} — without a single annotation in production
+ * code.
  *
- * <p>Les modules sont les sous-paquets directs de {@code graal.systems} (la strategie par defaut
- * de Modulith). Ce qui change, c'est ce que chacun EXPOSE :</p>
+ * <p>The modules are the direct sub-packages of {@code graal.systems} (Modulith's default
+ * strategy). What changes is what each one EXPOSES:</p>
  * <ul>
- *   <li><strong>la plateforme</strong> ({@link #PLATFORM}) est <em>ouverte</em> : tous ses types
- *       sont publics. C'est le socle partage ({@code core}, {@code rest}, le RBAC…), fait pour etre
- *       utilise par tous les contextes — l'equivalent de {@code @ApplicationModule(type = OPEN)}
- *       que la revue recommandait, sans {@code package-info} dans neuf modules Maven ;</li>
- *   <li><strong>un contexte</strong> n'expose que son API hexagonale : son paquet de base (le
- *       modele), {@code adapter} (ports sortants), {@code port} (ports entrants) et {@code json}.
- *       Son domaine et ses adaptateurs ({@code domain}, {@code api} REST, {@code jdbc}…) sont
- *       internes.</li>
+ *   <li><strong>the platform</strong> ({@link #PLATFORM}) is <em>open</em>: all its types
+ *       are public. It is the shared foundation ({@code core}, {@code rest}, RBAC…), made to be
+ *       used by all contexts — the equivalent of {@code @ApplicationModule(type = OPEN)}
+ *       that the review recommended, without {@code package-info} in nine Maven modules;</li>
+ *   <li><strong>a context</strong> only exposes its hexagonal API: its base package (the
+ *       model), {@code adapter} (outbound ports), {@code port} (inbound ports) and {@code json}.
+ *       Its domain and its adapters ({@code domain}, {@code api} REST, {@code jdbc}…) are
+ *       internal.</li>
  * </ul>
  *
- * <p>Branchee par {@code spring.modulith.detection-strategy} (propriete systeme posee par
- * {@link ModularityTest}), et donc limitee aux tests.</p>
+ * <p>Plugged in through {@code spring.modulith.detection-strategy} (system property set by
+ * {@link ModularityTest}), and therefore limited to tests.</p>
  */
 public class GraalModuleDetectionStrategy implements ApplicationModuleDetectionStrategy {
 
-    /** Le socle partage : ouvert, et ne depend d'aucun contexte. */
+    /** The shared foundation: open, and depends on no context. */
     static final Set<String> PLATFORM = Set.of(
             "core", "common", "rest", "security", "jdbc", "k8s", "netty", "network", "vault");
 
-    /** Ce qu'un contexte expose : la forme de ses modules Maven {@code <contexte>/api}. */
+    /** What a context exposes: the shape of its {@code <context>/api} Maven modules. */
     static final Set<String> CONTEXT_API = Set.of("adapter", "port", "json");
 
     @Override

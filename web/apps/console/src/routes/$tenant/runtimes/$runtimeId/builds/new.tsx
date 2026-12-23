@@ -5,7 +5,7 @@ import { RuntimeBuildCreatePage } from '@/features/admin/runtimes/runtime-pages'
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Construire une version d'un runtime de l'organisation (ADR 0097). */
+/** Build a version of a runtime of the organization (ADR 0097). */
 export const Route = createFileRoute('/$tenant/runtimes/$runtimeId/builds/new')({
   component: NewRuntimeBuildRoute,
 });

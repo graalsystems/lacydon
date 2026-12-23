@@ -14,9 +14,9 @@ import org.springframework.context.annotation.ConditionContext;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
- * Stripe est monté quand {@code graal.billing.stripe.secret-key} porte une valeur. Pas
- * {@code @ConditionalOnProperty} : une variable d'environnement PRÉSENTE et vide gagne sur le défaut
- * (règle 7) et passerait pour configurée.
+ * Stripe is mounted when {@code graal.billing.stripe.secret-key} carries a value. Not
+ * {@code @ConditionalOnProperty}: an environment variable that is PRESENT and empty wins over the default
+ * (rule 7) and would pass as configured.
  */
 public class StripeConfigured implements Condition {
 

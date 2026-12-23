@@ -47,13 +47,14 @@ public interface InvoiceRepositoryAdapter {
 
     Flux<Invoice> findUnpaidInvoices(Tenant tenant);
 
-    /** La facture non annulée du locataire qui commence à {@code startPeriod}, ou vide (L01, 2026-10-10). */
+    /** The tenant's non-canceled invoice starting at {@code startPeriod}, or empty (L01, 2026-10-10). */
     Mono<Invoice> findInvoiceForPeriod(Tenant tenant, java.time.Instant startPeriod);
 
     /**
-     * Vrai si le locataire a DÉJÀ une facture (pas un avoir) qui commence à {@code startPeriod}, annulée comprise
-     * (ADR 0089) : l'émission automatique ne réémet jamais un mois qu'un administrateur a annulé par un avoir — la
-     * réémission reste un geste explicite ({@code POST /invoices?month=}). Défaut : la facture non annulée seule.
+     * True if the tenant ALREADY has an invoice (not a credit note) starting at {@code startPeriod}, canceled ones
+     * included (ADR 0089): automatic issuing never reissues a month that an administrator canceled with a credit
+     * note —
+     * reissuing remains an explicit action ({@code POST /invoices?month=}). Default: the non-canceled invoice only.
      */
     default Mono<Boolean> anyInvoiceForPeriod(Tenant tenant, java.time.Instant startPeriod) {
         return findInvoiceForPeriod(tenant, startPeriod).hasElement();

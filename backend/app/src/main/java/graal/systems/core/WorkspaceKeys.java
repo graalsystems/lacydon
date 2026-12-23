@@ -23,20 +23,20 @@ import java.util.HexFormat;
 import java.util.Optional;
 
 /**
- * Les secrets DÉRIVÉS des espaces de travail (ADR 0028), d'une seule clé :
+ * The DERIVED secrets of workspaces (ADR 0028), from a single key:
  * {@code platform.workspace.proxy-cookie-secret} ({@code GRAAL_PLATFORM_WORKSPACE_PROXY_COOKIE_SECRET}).
  *
  * <ul>
- *   <li>{@link #toolCredential} : l'identifiant que l'outil de l'espace attend (jeton Jupyter,
- *       {@code HASHED_PASSWORD} de code-server). Dérivé, jamais stocké : le gabarit le pose dans le
- *       pod, le relais de graal-api le recalcule et l'injecte à chaque requête.</li>
- *   <li>{@link #sign} / {@link #verify} avec {@link Purpose#TICKET} : le ticket à usage unique (60 s)
- *       que la console échange contre le cookie, sur l'hôte de l'espace ;</li>
- *   <li>avec {@link Purpose#SESSION} : le cookie {@code graal_ws} de l'hôte de l'espace.</li>
+ *   <li>{@link #toolCredential}: the credential that the workspace tool expects (Jupyter token,
+ *       code-server's {@code HASHED_PASSWORD}). Derived, never stored: the template puts it in the
+ *       pod, the graal-api relay recomputes it and injects it on every request.</li>
+ *   <li>{@link #sign} / {@link #verify} with {@link Purpose#TICKET}: the single-use ticket (60 s)
+ *       that the console exchanges for the cookie, on the workspace host;</li>
+ *   <li>with {@link Purpose#SESSION}: the {@code graal_ws} cookie of the workspace host.</li>
  * </ul>
- * <p>Un préfixe par usage ({@code tool:}, {@code ticket:}, {@code session:}) : une valeur signée pour
- * l'un ne vaut jamais pour l'autre. Sans clé, ou avec une clé de moins de {@value #MIN_KEY_BYTES}
- * octets, les espaces de travail répondent 501 {@code feature_disabled}. Déclarée par
+ * <p>One prefix per use ({@code tool:}, {@code ticket:}, {@code session:}): a value signed for
+ * one is never valid for another. Without a key, or with a key of fewer than {@value #MIN_KEY_BYTES}
+ * bytes, workspaces answer 501 {@code feature_disabled}. Declared by
  * {@code CoreBeans}.</p>
  */
 @Slf4j
@@ -45,7 +45,7 @@ public class WorkspaceKeys {
     public static final String FEATURE = "workspace-proxy";
     static final int MIN_KEY_BYTES = 16;
 
-    /** Ce que signe une valeur : un ticket ne vaut pas une session, et inversement. */
+    /** What a value signs: a ticket is not valid as a session, and vice versa. */
     public enum Purpose {
         TICKET, SESSION
     }
@@ -55,7 +55,7 @@ public class WorkspaceKeys {
     public WorkspaceKeys(String secret) {
         byte[] bytes = StringUtils.isBlank(secret) ? null : secret.trim().getBytes(StandardCharsets.UTF_8);
         if (bytes != null && bytes.length < MIN_KEY_BYTES) {
-            log.error("platform.workspace.proxy-cookie-secret fait {} octets (minimum {}) : espaces de travail COUPÉS (501)",
+            log.error("platform.workspace.proxy-cookie-secret is {} bytes long (minimum {}): workspaces DISABLED (501)",
                     bytes.length, MIN_KEY_BYTES);
             bytes = null;
         }
@@ -66,14 +66,14 @@ public class WorkspaceKeys {
         return this.key != null;
     }
 
-    /** L'identifiant de l'outil {@code type} pour l'espace {@code workspaceId} : 64 caractères hexadécimaux. */
+    /** The credential of the {@code type} tool for workspace {@code workspaceId}: 64 hexadecimal characters. */
     public String toolCredential(String type, String workspaceId) {
         return HexFormat.of().formatHex(hmac("tool:" + type + ":" + workspaceId));
     }
 
     /**
-     * Le contenu signé : qui, sur quel espace, de quel type, jusqu'à quand. {@code nonce} rend un
-     * ticket unique (consommé une fois) ; vide pour une session.
+     * The signed content: who, on which workspace, of which type, until when. {@code nonce} makes a
+     * ticket unique (consumed once); empty for a session.
      */
     public record Session(String tenantId, String workspaceId, String type, String userId, long expiresAt, String nonce,
                           String namespace) {
@@ -87,15 +87,16 @@ public class WorkspaceKeys {
         }
 
         /**
-         * Le même contenu, avec le namespace où joindre l'espace (posé par graal-api, jamais par le client) ; un nom qui
-         * n'est pas un label DNS-1123 est ignoré (vide = {@code graal.run.namespace}).
+         * The same content, with the namespace where the workspace is reached (set by graal-api, never by the client); a
+         * name
+         * that is not a DNS-1123 label is ignored (empty = {@code graal.run.namespace}).
          */
         public Session withNamespace(String value) {
             return new Session(tenantId, workspaceId, type, userId, expiresAt, nonce, isNamespace(value) ? value : "");
         }
     }
 
-    /** Un label DNS-1123 (le namespace d'une charge), comme {@code NamespaceUtils.isValidNamespace}. */
+    /** A DNS-1123 label (the namespace of a workload), like {@code NamespaceUtils.isValidNamespace}. */
     static final java.util.regex.Pattern NAMESPACE = java.util.regex.Pattern.compile("[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?");
 
     static boolean isNamespace(String value) {
@@ -103,11 +104,11 @@ public class WorkspaceKeys {
     }
 
     /**
-     * Le namespace (2026-10-26) n'entre dans la valeur signée que s'il est posé : une session de
-     * {@code graal.run.namespace} garde exactement l'ancien format, qu'un pod pas encore mis à jour vérifie.
+     * The namespace (2026-10-26) only goes into the signed value if it is set: a session of
+     * {@code graal.run.namespace} keeps exactly the old format, which a pod not yet updated verifies.
      */
     public String sign(Purpose purpose, Session session) {
-        // Revue du 2026-10-26 : un `|` dans un champ décalerait les suivants à la lecture (7 champs sont admis).
+        // Review of 2026-10-26: a `|` in a field would shift the following ones on read (7 fields are allowed).
         for (String field : new String[]{session.tenantId(), session.workspaceId(), session.type(), session.userId(), session.nonce()}) {
             if (field != null && field.indexOf('|') >= 0) {
                 throw new IllegalArgumentException("a workspace session field cannot contain '|'");
@@ -126,7 +127,7 @@ public class WorkspaceKeys {
                 + b64.encodeToString(hmac(prefix(purpose) + payload));
     }
 
-    /** La valeur signée pour {@code purpose}, si sa signature est bonne et qu'elle n'a pas expiré à {@code now}. */
+    /** The value signed for {@code purpose}, if its signature is good and it has not expired at {@code now}. */
     public Optional<Session> verify(Purpose purpose, String value, Instant now) {
         if (!enabled() || StringUtils.isBlank(value)) {
             return Optional.empty();

@@ -127,7 +127,7 @@ public class R2DbcLocalTransactionRepositoryAdapterImpl implements LocalTransact
                 .bind("id", transaction.getId())
                 .bind("tenant_id", tenant.getId())
                 .bind("invoice_id", transaction.getInvoiceId())
-                // L01 (2026-10-10) : liait l'identifiant de la FACTURE (le chemin n'avait jamais tourné).
+                // L01 (2026-10-10): bound the id of the INVOICE (the path had never run).
                 .bind("payment_method_id", transaction.getPaymentMethodId())
                 .bind("infos", fromOrEmpty(transaction.getInfos(), String.class))
                 .bind("payment_reference", fromOrEmpty(transaction.getPaymentReference(), String.class))
@@ -206,13 +206,13 @@ public class R2DbcLocalTransactionRepositoryAdapterImpl implements LocalTransact
     @Transactional(readOnly = true)
     @Override
     public Mono<Page<Transaction>> findTransactions(Tenant tenant, Pageable pageable, Optional<String> status) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String resultsSql = "select * from s_billing.transaction where tenant_id = :tenant_id";
         String countSql = "select count(*) as total from s_billing.transaction where tenant_id = :tenant_id";
         if (status.isPresent()) {
             resultsSql += " and status = :f_status";
-            filtres.put("f_status", status.get());
+            filters.put("f_status", status.get());
             countSql += " and status = :f_status";
         }
         resultsSql += " order by created desc, id limit :limit offset :offset";
@@ -220,7 +220,7 @@ public class R2DbcLocalTransactionRepositoryAdapterImpl implements LocalTransact
         return Mono.zip(
                         this.databaseClient
                                 .sql(resultsSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .bind("limit", pageable.getPageSize())
                                 .bind("offset", pageable.getOffset())
@@ -229,7 +229,7 @@ public class R2DbcLocalTransactionRepositoryAdapterImpl implements LocalTransact
                                 .collectList(),
                         this.databaseClient
                                 .sql(countSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .map(this.totalMapper)
                                 .one()
@@ -239,13 +239,13 @@ public class R2DbcLocalTransactionRepositoryAdapterImpl implements LocalTransact
 
     @Override
     public Mono<Page<Transaction>> findAllTransactions(Pageable pageable, Optional<String> status) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String resultsSql = "select * from s_billing.transaction where 1=1";
         String countSql = "select count(*) as total from s_billing.transaction where 1=1";
         if (status.isPresent()) {
             resultsSql += " and status = :f_status";
-            filtres.put("f_status", status.get());
+            filters.put("f_status", status.get());
             countSql += " and status = :f_status";
         }
         resultsSql += " order by created desc, id limit :limit offset :offset";
@@ -253,7 +253,7 @@ public class R2DbcLocalTransactionRepositoryAdapterImpl implements LocalTransact
         return Mono.zip(
                         this.databaseClient
                                 .sql(resultsSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("limit", pageable.getPageSize())
                                 .bind("offset", pageable.getOffset())
                                 .map(this.transactionMapper)
@@ -261,7 +261,7 @@ public class R2DbcLocalTransactionRepositoryAdapterImpl implements LocalTransact
                                 .collectList(),
                         this.databaseClient
                                 .sql(countSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .map(this.totalMapper)
                                 .one()
                 )

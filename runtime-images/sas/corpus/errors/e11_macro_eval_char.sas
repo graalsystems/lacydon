@@ -1,5 +1,5 @@
 /* graal-corpus
    exit: 2
-   error: Opérande caractère
+   error: Character operand
 */
 %put %eval(abc + 1);

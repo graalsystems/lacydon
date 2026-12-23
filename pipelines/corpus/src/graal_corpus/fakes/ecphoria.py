@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Faux Ecphoria : le contrat C3 (API des documents) avec sa sémantique réelle.
+"""Fake Ecphoria: contract C3 (documents API) with its real semantics.
 
-Ce qui compte pour les tests de sécurité est reproduit : visibilité par ACL (`acl` nul = sans
-restriction, `[]` = personne, sinon intersection non vide avec les principaux), mise à jour en place
-de l'ACL et des facettes sans nouvelle version, expiration par chemin, statistiques, erreurs par
-document dans un lot, rôles (seuls `service` et `admin` posent des principaux).
+What matters for the security tests is reproduced: ACL-based visibility (`acl` null = no
+restriction, `[]` = nobody, otherwise non-empty intersection with the principals), in-place update
+of the ACL and facets without a new version, expiry by path, statistics, per-document errors
+in a batch, roles (only `service` and `admin` set principals).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ HEADING = re.compile(r"^#{1,6}\s+(.*)$", re.MULTILINE)
 
 
 def sections_of(markdown: str) -> list[tuple[str, str]]:
-    """(titre de section, texte) : découpe sur les titres, une section minimum."""
+    """(section title, text): splits on headings, at least one section."""
     parts: list[tuple[str, str]] = []
     trail = ""
     current: list[str] = []
@@ -41,7 +41,7 @@ def sections_of(markdown: str) -> list[tuple[str, str]]:
 
 class FakeEcphoria:
     def __init__(self) -> None:
-        # clé -> (rôle, locataire) ; la clé du rédacteur et celle du service des tests.
+        # key -> (role, tenant); the writer's key and the test service's key.
         self.keys: dict[str, tuple[str, str]] = {
             "writer-key": ("writer", "t1"),
             "service-key": ("service", "t1"),
@@ -50,17 +50,17 @@ class FakeEcphoria:
         self.projects: dict[str, dict[str, dict[str, Any]]] = {}
         self.requests: list[
             tuple[str, str, int]
-        ] = []  # (route, project, nb d'éléments)
+        ] = []  # (route, project, number of items)
         self.batches: list[list[str]] = []
         self.sent_content: Counter[str] = Counter()
         self.fail_paths: set[str] = set()
         self.inject: dict[str, list[int]] = {}
-        self.role = ""  # rôle de la requête en cours (les statistiques en dépendent)
+        self.role = ""  # role of the current request (the statistics depend on it)
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
 
-    # Lecture directe pour les assertions des tests --------------------------------------------
+    # Direct read for the test assertions ----------------------------------------------------
 
     def docs(self, project: str = "kb") -> dict[str, dict[str, Any]]:
         return self.projects.get(project, {})
@@ -88,7 +88,7 @@ class FakeEcphoria:
         auth = request.headers.get("Authorization", "")
         key = auth.removeprefix("Bearer ").strip()
         if key not in self.keys:
-            return self._error(401, "unauthorized", "clé inconnue")
+            return self._error(401, "unauthorized", "unknown key")
         role, _tenant = self.keys[key]
         path = request.url.path
         route = path.removeprefix("/api/v1/documents/")
@@ -96,18 +96,18 @@ class FakeEcphoria:
         if queued:
             return httpx.Response(queued.pop(0), headers={"Retry-After": "0"}, json={})
         if len(request.content) > MAX_BODY:
-            return self._error(413, "payload_too_large", "corps trop gros")
+            return self._error(413, "payload_too_large", "body too large")
         body = json.loads(request.content) if request.content else {}
         principals = body.get("principals") or [
             p for p in request.headers.get("X-Ecphoria-Principals", "").split(",") if p
         ]
         if principals and role not in ("service", "admin"):
-            return self._error(403, "forbidden", "principals réservés au rôle service")
+            return self._error(403, "forbidden", "principals reserved for the service role")
         write = role in ("writer", "admin")
         if route in ("batch", "acl", "expire", "prune") and not write:
-            return self._error(403, "forbidden", "rôle rédacteur requis")
+            return self._error(403, "forbidden", "writer role required")
         if route in ("search", "read") and role not in ("service", "admin"):
-            return self._error(403, "forbidden", "rôle service requis")
+            return self._error(403, "forbidden", "service role required")
         handler = {
             "batch": self._batch,
             "acl": self._acl,
@@ -120,7 +120,7 @@ class FakeEcphoria:
             return self._error(404, "not_found", path)
         project = body.get("project") or request.url.params.get("project") or ""
         if not project:
-            return self._error(400, "invalid_request", "project requis")
+            return self._error(400, "invalid_request", "project required")
         self.role = role
         status, payload = handler(project, body, principals)
         return httpx.Response(status, json=payload)
@@ -134,7 +134,7 @@ class FakeEcphoria:
         self.requests.append(("batch", project, len(documents)))
         if len(documents) > MAX_DOCS:
             return 400, {
-                "error": {"code": "too_many_documents", "message": "500 au plus"}
+                "error": {"code": "too_many_documents", "message": "500 at most"}
             }
         store = self.projects.setdefault(project, {})
         results: list[dict[str, Any]] = []
@@ -143,19 +143,19 @@ class FakeEcphoria:
         for doc in documents:
             path = doc.get("path")
             if not isinstance(path, str) or not path or "#" in path:
-                errors.append({"path": str(path), "error": "chemin invalide"})
+                errors.append({"path": str(path), "error": "invalid path"})
                 continue
             if not (doc.get("content") or "").strip():
-                errors.append({"path": path, "error": "contenu vide"})
+                errors.append({"path": path, "error": "empty content"})
                 continue
             acl = doc.get("acl")
             if acl is not None and not (
                 isinstance(acl, list) and all(isinstance(a, str) for a in acl)
             ):
-                errors.append({"path": path, "error": "acl invalide"})
+                errors.append({"path": path, "error": "invalid acl"})
                 continue
             if path in self.fail_paths:
-                errors.append({"path": path, "error": "échec injecté"})
+                errors.append({"path": path, "error": "injected failure"})
                 continue
             chunks = len(sections_of(doc["content"]))
             existing = store.get(path)
@@ -270,7 +270,7 @@ class FakeEcphoria:
     ) -> tuple[int, Any]:
         doc = self.docs(project).get(body.get("path", ""))
         if doc is None or not self.visible(doc, principals):
-            return 404, {"error": {"code": "not_found", "message": "document inconnu"}}
+            return 404, {"error": {"code": "not_found", "message": "unknown document"}}
         return 200, {
             "path": body["path"],
             "title": doc["facets"].get("title"),
@@ -284,7 +284,7 @@ class FakeEcphoria:
     ) -> tuple[int, Any]:
         active = self.active(project)
         if self.role == "reader":
-            # Une clé de lecture seule ne voit que les documents non restreints (serveur réel).
+            # A read-only key only sees unrestricted documents (real server).
             active = {p: d for p, d in active.items() if d["acl"] is None}
         by_source: Counter[str] = Counter()
         by_container: Counter[str] = Counter()

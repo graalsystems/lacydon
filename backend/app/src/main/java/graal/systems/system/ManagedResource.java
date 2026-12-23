@@ -10,13 +10,13 @@ package graal.systems.system;
  */
 
 /**
- * Les ressources de données GÉRÉES par graal qu'une connexion peut désigner (ADR 0108) : un entrepôt (base
- * PostgreSQL, MySQL, MariaDB déployée par graal, Trino dédié, Starburst), un flux (Kafka, Pulsar), un bucket.
+ * The data resources MANAGED by graal that a connection can designate (ADR 0108): a warehouse (PostgreSQL,
+ * MySQL, MariaDB database deployed by graal, dedicated Trino, Starburst), a stream (Kafka, Pulsar), a bucket.
  */
 public enum ManagedResource {
     DATAWAREHOUSE,
     STREAM,
     BUCKET,
-    /** Un magasin géré non SQL (ADR 0120) : Neo4j, Milvus, Qdrant, OpenSearch. */
+    /** A non-SQL managed store (ADR 0120): Neo4j, Milvus, Qdrant, OpenSearch. */
     DATASTORE
 }

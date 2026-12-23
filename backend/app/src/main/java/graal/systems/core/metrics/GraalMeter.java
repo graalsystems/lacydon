@@ -22,96 +22,97 @@ import java.util.Locale;
 import java.util.function.ToDoubleFunction;
 
 /**
- * Le catalogue des métriques MÉTIER de {@code graal-api} : un nom, un type, des CLÉS de tags fixées ici
- * et nulle part ailleurs. Tout compteur, minuteur ou jauge {@code graal.*} se construit par ce
- * catalogue — {@code MetricsCatalogueContextTest} refuse un nom exposé qui n'y est pas, et en tire
+ * The catalog of the BUSINESS metrics of {@code graal-api}: a name, a type, tag KEYS fixed here
+ * and nowhere else. Every {@code graal.*} counter, timer or gauge is built through this
+ * catalog — {@code MetricsCatalogueContextTest} refuses an exposed name that is not in it, and derives from it
  * {@code deploy/graal/observability/metrics.txt}.
  *
- * <h2>Faible cardinalité, par construction</h2>
- * <p>Les valeurs de tags se passent dans l'ordre des clés déclarées : un appelant ne peut pas ajouter une
- * clé. Aucune clé ne nomme un locataire, un projet, un job, un run ou un utilisateur
- * ({@code MeterTagsContextTest}), sauf l'exception bornée {@link #boundedPerJob()} : une série par run ferait de
- * Prometheus une base de données des runs.
- * Ces identifiants vont aux traces (attributs de span), aux journaux et en base — jamais ici.</p>
+ * <h2>Low cardinality, by construction</h2>
+ * <p>Tag values are passed in the order of the declared keys: a caller cannot add a
+ * key. No key names a tenant, a project, a job, a run or a user
+ * ({@code MeterTagsContextTest}), except the bounded exception {@link #boundedPerJob()}: one series per run
+ * would turn
+ * Prometheus into a database of runs.
+ * Those identifiers go to traces (span attributes), logs and the database — never here.</p>
  */
 public enum GraalMeter {
 
     AUDIT_ACTIONS("graal.audit.actions", Kind.COUNTER,
-            "Lignes du journal d'audit des actions : écrites, ou perdues (base indisponible)", "outcome"),
+            "Action audit log entries: written, or lost (database unavailable)", "outcome"),
     METRICS_SAMPLES("graal.metrics.samples", Kind.COUNTER,
-            "Relevés d'usage de pods écrits (ADR 0053)"),
+            "Pod usage readings written (ADR 0053)"),
     METRICS_SAMPLING_FAILURES("graal.metrics.sampling.failures", Kind.COUNTER,
-            "Relevés d'usage impossibles, par infrastructure et par pas"),
+            "Impossible usage readings, by infrastructure and by step"),
 
     RUNS_LAUNCHED("graal.runs.launched", Kind.COUNTER,
-            "Lancements de runs : scheduled (parti vers l'ordonnanceur), rejected (refus nommé), error", "type", "outcome"),
+            "Run launches: scheduled (sent to the scheduler), rejected (explicit refusal), error", "type", "outcome"),
     RUNS_FINISHED("graal.runs.finished", Kind.COUNTER,
-            "Runs terminés, une fois par run : complete, failed, killed", "type", "status"),
+            "Finished runs, once per run: complete, failed, killed", "type", "status"),
     RUNS_DURATION("graal.runs.duration", Kind.TIMER,
-            "Durée d'un run, de sa création à sa fin", Slo.RUNS, "type", "status"),
+            "Duration of a run, from its creation to its end", Slo.RUNS, "type", "status"),
     RUNS_QUEUE("graal.runs.queue", Kind.TIMER,
-            "Attente d'un run, de sa création à son démarrage (événement started)", Slo.RUNS, "type", "status"),
+            "Wait time of a run, from its creation to its start (started event)", Slo.RUNS, "type", "status"),
 
     K8S_API_REQUESTS("graal.k8s.api.requests", Kind.COUNTER,
-            "Requêtes vers les apiservers Kubernetes, par verbe HTTP et classe de réponse", "verb", "code_class"),
+            "Requests to the Kubernetes apiservers, by HTTP verb and response class", "verb", "code_class"),
 
     CLUSTER_LEADER("graal.cluster.leader", Kind.GAUGE,
-            "1 si cette réplique tient le verrou de l'élection nommée, 0 sinon", "name"),
+            "1 if this replica holds the lock of the named election, 0 otherwise", "name"),
     RUN_WATCHER_WATCHES("graal.run.watcher.watches", Kind.GAUGE,
-            "Watches d'événements Kubernetes ouvertes par le suivi des runs (une par infrastructure)"),
+            "Kubernetes event watches opened by run tracking (one per infrastructure)"),
     RUN_WATCHER_EVENTS("graal.run.watcher.events", Kind.COUNTER,
-            "Événements de run remis au gestionnaire : applied, duplicate (déjà traité), error", "outcome"),
+            "Run events handed to the manager: applied, duplicate (already processed), error", "outcome"),
 
     WORKFLOW_TICKS("graal.workflow.ticks", Kind.TIMER,
-            "Tics du moteur de workflows sur le leader", Slo.NONE, "outcome"),
+            "Workflow engine ticks on the leader", Slo.NONE, "outcome"),
     WORKFLOW_STEPS("graal.workflow.steps", Kind.COUNTER,
-            "Étapes de workflow : launched, launch_failed, succeeded, failed", "outcome"),
+            "Workflow steps: launched, launch_failed, succeeded, failed", "outcome"),
 
     NOTIFICATIONS_DELIVERIES("graal.notifications.deliveries", Kind.COUNTER,
-            "Alertes de run et de workflow : sent, failed, unsupported", "channel", "event", "outcome"),
+            "Run and workflow alerts: sent, failed, unsupported", "channel", "event", "outcome"),
 
     LLM_REQUESTS("graal.llm.requests", Kind.TIMER,
-            "Requêtes de la passerelle LLM vers le fournisseur", Slo.NONE, "model", "outcome"),
+            "LLM gateway requests to the provider", Slo.NONE, "model", "outcome"),
     LLM_TOKENS("graal.llm.tokens", Kind.COUNTER,
-            "Jetons de la passerelle LLM : in (prompt), out (complétion)", "model", "direction"),
+            "LLM gateway tokens: in (prompt), out (completion)", "model", "direction"),
 
     AGENT_DECISIONS("graal.agent.decisions", Kind.COUNTER,
-            "Décisions de la gouvernance des agents appliquées à une requête", "decision"),
+            "Agent governance decisions applied to a request", "decision"),
 
     LOGS_STREAMS("graal.logs.streams", Kind.COUNTER,
-            "Journaux de run en direct demandés (SSE) : opened, rejected (429 LOG_STREAM_LIMIT)", "outcome"),
+            "Live run logs requested (SSE): opened, rejected (429 LOG_STREAM_LIMIT)", "outcome"),
     LOGS_STREAMS_OPEN("graal.logs.streams.open", Kind.GAUGE,
-            "Journaux de run en direct ouverts sur cette réplique"),
+            "Live run logs open on this replica"),
     LOGS_ARCHIVES("graal.logs.archives", Kind.COUNTER,
-            "Archives de journaux de run : archived, empty (rien à archiver), skipped (pas de stockage objet), failed", "outcome"),
+            "Run log archives: archived, empty (nothing to archive), skipped (no object storage), failed", "outcome"),
 
     BILLING_MONTHLY_INVOICES("graal.billing.monthly.invoices", Kind.COUNTER,
-            "Factures mensuelles automatiques (mode saas, ADR 0089), par locataire souscrit et par passage : issued, "
-                    + "skipped (déjà facturé, ou rien à facturer), failed", "outcome"),
+            "Automatic monthly invoices (saas mode, ADR 0089), per subscribed tenant and per pass: issued, "
+                    + "skipped (already billed, or nothing to bill), failed", "outcome"),
 
     STORAGE_STS_CALLS("graal.storage.sts.calls", Kind.COUNTER,
-            "Identifiants temporaires des runs (ADR 0101), par demande : issued (un AssumeRole a abouti), cached, joined "
-                    + "(un appel identique était en vol), refused, unavailable, throttled, circuit_open, invalid_scope", "outcome"),
+            "Temporary run credentials (ADR 0101), per request: issued (an AssumeRole succeeded), cached, joined "
+                    + "(an identical call was in flight), refused, unavailable, throttled, circuit_open, invalid_scope", "outcome"),
 
     CLIENT_ERRORS("graal.client.errors", Kind.COUNTER,
-            "Erreurs rapportées par la console (POST /client-errors)", "kind"),
+            "Errors reported by the console (POST /client-errors)", "kind"),
     CLIENT_ERRORS_REJECTED("graal.client.errors.rejected", Kind.COUNTER,
-            "Rapports d'erreur de la console refusés (POST /client-errors)", "reason"),
+            "Console error reports refused (POST /client-errors)", "reason"),
 
     /**
-     * Séries PAR JOB du suivi de service (lot L5, ADR 0083 §5) : la seule exception à la règle de
-     * cardinalité, BORNÉE à {@code graal.metrics.runs.max-series} séries (500, puis {@code _other}) et
-     * coupée par {@code graal.metrics.runs.enabled=false} — voir {@link #boundedPerJob()}.
+     * PER-JOB series of service monitoring (lot L5, ADR 0083 §5): the only exception to the cardinality
+     * rule, BOUNDED to {@code graal.metrics.runs.max-series} series (500, then {@code _other}) and
+     * turned off by {@code graal.metrics.runs.enabled=false} — see {@link #boundedPerJob()}.
      */
     RUN_DURATION("graal.run.duration", Kind.TIMER,
-            "Durée des runs terminés, par job (séries bornées)", "tenant", "project", "job"),
+            "Duration of finished runs, per job (bounded series)", "tenant", "project", "job"),
     RUN_LAST_SUCCESS("graal.run.last.success.timestamp.seconds", Kind.GAUGE,
-            "Horodatage Unix du dernier succès du job (séries bornées)", "tenant", "project", "job");
+            "Unix timestamp of the job's last success (bounded series)", "tenant", "project", "job");
 
-    /** Les trois types de compteurs Micrometer qu'emploie graal-api. */
+    /** The three types of Micrometer meters that graal-api uses. */
     public enum Kind { COUNTER, TIMER, GAUGE }
 
-    /** Les seuils (SLO) des minuteurs : des buckets fixes, jamais un histogramme complet. */
+    /** The thresholds (SLOs) of timers: fixed buckets, never a full histogram. */
     public enum Slo {
         NONE(),
         RUNS(Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(15), Duration.ofHours(1), Duration.ofHours(4));
@@ -123,7 +124,7 @@ public enum GraalMeter {
         }
     }
 
-    /** La valeur d'un tag absent ou vide : jamais {@code null} (Micrometer le refuse), jamais une chaîne vide. */
+    /** The value of an absent or empty tag: never {@code null} (Micrometer refuses it), never an empty string. */
     public static final String UNKNOWN = "unknown";
 
     private static final MeterRegistry NOOP = new CompositeMeterRegistry();
@@ -147,8 +148,8 @@ public enum GraalMeter {
     }
 
     /**
-     * Un registre qui n'enregistre rien (composite sans enfant) : le défaut des classes construites à la
-     * main (tests) ou d'un contexte sans actuator. Les instrumentations n'ont jamais à tester {@code null}.
+     * A registry that records nothing (composite without children): the default of classes built by
+     * hand (tests) or of a context without actuator. The instrumentation never has to test for {@code null}.
      */
     public static MeterRegistry noop() {
         return NOOP;
@@ -171,17 +172,17 @@ public enum GraalMeter {
     }
 
     /**
-     * Vrai pour les séries par job du suivi de service ({@code RunSlaMetrics}) : leurs clés {@code tenant},
-     * {@code project}, {@code job} sont des identifiants, en nombre BORNÉ par {@code max-series}.
+     * True for the per-job series of service monitoring ({@code RunSlaMetrics}): their keys {@code tenant},
+     * {@code project}, {@code job} are identifiers, in a number BOUNDED by {@code max-series}.
      */
     public boolean boundedPerJob() {
         return this == RUN_DURATION || this == RUN_LAST_SUCCESS;
     }
 
-    /** Les tags, valeurs dans l'ordre des clés déclarées. */
+    /** The tags, values in the order of the declared keys. */
     public Tags tags(String... values) {
         if (values.length != this.tagKeys.size()) {
-            throw new IllegalArgumentException(this.meterName + " attend les tags " + this.tagKeys + ", reçu " + values.length + " valeur(s)");
+            throw new IllegalArgumentException(this.meterName + " expects the tags " + this.tagKeys + ", got " + values.length + " value(s)");
         }
         Tags tags = Tags.empty();
         for (int i = 0; i < values.length; i++) {
@@ -212,11 +213,11 @@ public enum GraalMeter {
 
     private void require(Kind expected) {
         if (this.kind != expected) {
-            throw new IllegalStateException(this.meterName + " est un " + this.kind + ", pas un " + expected);
+            throw new IllegalStateException(this.meterName + " is a " + this.kind + ", not a " + expected);
         }
     }
 
-    /** Une valeur de tag : {@value #UNKNOWN} si absente ou vide. */
+    /** A tag value: {@value #UNKNOWN} if absent or empty. */
     static String value(String raw) {
         if (raw == null || raw.isBlank()) {
             return UNKNOWN;
@@ -224,7 +225,7 @@ public enum GraalMeter {
         return raw.trim();
     }
 
-    /** Un nom de tag lisible depuis un code : {@code SOME_KIND} → {@code some_kind}. */
+    /** A readable tag name from a code: {@code SOME_KIND} → {@code some_kind}. */
     public static String lower(String raw) {
         return raw == null ? UNKNOWN : raw.toLowerCase(Locale.ROOT);
     }

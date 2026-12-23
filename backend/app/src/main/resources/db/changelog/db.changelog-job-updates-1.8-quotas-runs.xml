@@ -5,14 +5,14 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.8-quotas-runs.xml">
 
-    <!-- 2026-10-06, SEC-12 : quotas de ressources des runs (QuotaEnforcerJobEnricher). Défauts de
-         PLATEFORME (portée default) pour la somme des runs en cours d'un locataire : sans eux,
-         run.max.parallel (100) × job.cpu.max (4) laissait un seul locataire réclamer 400 vCPU sur le
-         cluster partagé (graal-run : 6 vCPU de requests en dev). 4 vCPU = un run de la taille maximale
-         (job.cpu.max), ou huit runs Standard_Development_D1_v1 ; 16 Gio couvre un run de
-         job.memory.max (10). Relever pour un locataire : une ligne de portée tenant (même clé,
-         tenant_id renseigné). Sans contexte : joué partout. Additive ; une ligne déjà présente
-         (posée à la main) n'est pas écrasée. -->
+    <!-- 2026-10-06, SEC-12: run resource quotas (QuotaEnforcerJobEnricher). PLATFORM
+         defaults (default scope) for the sum of a tenant's running runs: without them,
+         run.max.parallel (100) × job.cpu.max (4) let a single tenant claim 400 vCPU on the
+         shared cluster (graal-run: 6 vCPU of requests in dev). 4 vCPU = one run of the maximum size
+         (job.cpu.max), or eight Standard_Development_D1_v1 runs; 16 GiB covers a run of
+         job.memory.max (10). To raise it for a tenant: a row of tenant scope (same key,
+         tenant_id set). Without a context: run everywhere. Additive; a row already present
+         (added by hand) is not overwritten. -->
     <changeSet author="graal" id="updates-1.8-quotas-runs-cpu-default">
         <preConditions onFail="MARK_RAN">
             <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.quota WHERE key = 'runs.cpu.max' AND scope = 'default'</sqlCheck>

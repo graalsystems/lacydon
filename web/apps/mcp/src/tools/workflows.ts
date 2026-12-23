@@ -18,20 +18,20 @@ import {
 } from './shared.ts';
 
 /**
- * Écrire, valider et piloter un workflow complet (ADR 0102) : `validate_workflow` (lecture, sans
- * effet), `get_workflow_revisions` (lecture des révisions, §6), `create_workflow`, `update_workflow`
- * (apply par nom, idempotent) et `decide_workflow_step` (décision sur une étape `approval`, notifiée,
- * non destructive).
+ * Writing, validating and driving a complete workflow (ADR 0102): `validate_workflow` (read, without
+ * effect), `get_workflow_revisions` (reading revisions, §6), `create_workflow`, `update_workflow`
+ * (apply by name, idempotent) and `decide_workflow_step` (decision on an `approval` step, notified,
+ * non-destructive).
  *
- * Le schéma d'entrée décrit TOUS les types d'étape du contrat (`Task` et ses 14 sous-types), en objets
- * stricts : un champ inconnu est refusé au lieu d'être retiré en silence. Les contrôles croisés bon
- * marché (noms uniques, dépendances connues, cycle, « exactement un de », paramètres) se font avant le
- * réseau ; le reste (gabarits, ancêtres cités, droits sur les références) est le travail de graal-api.
+ * The input schema describes ALL the step types of the contract (`Task` and its 14 subtypes), as strict
+ * objects: an unknown field is refused instead of being silently removed. The cheap cross-checks
+ * (unique names, known dependencies, cycle, "exactly one of", parameters) are done before the
+ * network; the rest (templates, cited ancestors, permissions on references) is graal-api's job.
  */
 
 const LABELS = { 'graal.systems/created-by': 'agent', 'graal.systems/agent': 'agent-mcp' };
 
-// eslint-disable-next-line no-control-regex -- c'est précisément ce qu'on refuse
+// eslint-disable-next-line no-control-regex -- this is precisely what we reject
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
 const label = (what: string, max: number) =>
@@ -48,7 +48,7 @@ const label = (what: string, max: number) =>
 const workflowName = (what: string) =>
   label(what, 200).refine((value) => !value.includes('/'), `${what}: no '/'`);
 
-// --- paramètres "name=value" ------------------------------------------------------------------
+// --- "name=value" parameters -----------------------------------------------------------------
 
 const PARAMETER_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/;
 const MAX_PARAMETERS = 64;
@@ -67,7 +67,7 @@ export const parametersShape = (what: string) =>
 
 export type Parameters = string[] | Record<string, string | number | boolean>;
 
-/** `name=value` du contrat, et ce qui ne va pas (nom, valeur, nom de secret). */
+/** `name=value` of the contract, and what is wrong (name, value, secret name). */
 export function parameterList(value: Parameters, where: string): { list: string[]; problems: string[] } {
   const pairs: Array<[string, string | undefined]> = Array.isArray(value)
     ? value.map((entry) => {
@@ -89,7 +89,7 @@ export function parameterList(value: Parameters, where: string): { list: string[
   return { list: pairs.map(([name, inner]) => `${name}=${inner ?? ''}`), problems };
 }
 
-// --- types d'étape (union discriminée sur `type`) -----------------------------------------------
+// --- step types (union discriminated on `type`) ------------------------------------------------
 
 const WEEK = 604_800;
 
@@ -124,7 +124,7 @@ const common = {
   position: z.strictObject({ x: z.number(), y: z.number() }).optional().describe('Console layout only.'),
 };
 
-/** Une étape qui attend (capteur, approbation) peut attendre sept jours. */
+/** A step that waits (sensor, approval) can wait seven days. */
 const longTimeout = {
   timeout_seconds: z.number().int().min(1).max(WEEK).optional().describe('Max wait, up to 7 days.'),
 };
@@ -373,7 +373,7 @@ const scheduleShape = z
 
 type ScheduleInput = z.infer<typeof scheduleShape>;
 
-// --- contrôles croisés, avant le réseau ---------------------------------------------------------
+// --- cross-checks, before the network -----------------------------------------------------------
 
 const NO_FAN_OUT = new Set(['approval', 'start', 'end', 'condition', 'error']);
 const REFUSED_HEADER = /^(authorization|cookie|host|proxy-.*)$/i;
@@ -450,10 +450,10 @@ function taskProblems(task: TaskInput): string[] {
   return problems;
 }
 
-/** Le premier cycle trouvé, en noms d'étape (`a → b → a`), ou `undefined`. */
+/** The first cycle found, as step names (`a → b → a`), or `undefined`. */
 function findCycle(tasks: TaskInput[]): string[] | undefined {
   const graph = new Map<string, string[]>();
-  // Un nom en double est signalé à part : la première étape de ce nom fait foi pour le graphe.
+  // A duplicate name is reported separately: the first step with that name is authoritative for the graph.
   for (const task of tasks) if (!graph.has(task.name)) graph.set(task.name, task.depends ?? []);
   const state = new Map<string, 'visiting' | 'done'>();
   const path: string[] = [];
@@ -497,7 +497,7 @@ export type Definition = {
   schedule?: ScheduleInput | undefined;
 };
 
-/** Ce qu'on refuse avant le réseau : graphe, champs croisés, paramètres, entrées, planification. */
+/** What we refuse before the network: graph, cross fields, parameters, inputs, schedule. */
 export function definitionProblems(definition: Definition): string[] {
   const problems: string[] = [];
   const names = new Set<string>();
@@ -539,9 +539,9 @@ function refuseProblems(definition: Definition): void {
   }
 }
 
-// --- sérialisation vers le contrat --------------------------------------------------------------
+// --- serialization to the contract --------------------------------------------------------------
 
-/** L'étape telle que le contrat la lit (`Task` et son sous-type) : paramètres en "name=value", sans vide. */
+/** The step as the contract reads it (`Task` and its subtype): parameters as "name=value", nothing empty. */
 export function toContractTask(task: TaskInput): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(task)) {
@@ -576,7 +576,7 @@ type DefinitionArgs = Definition & {
   max_active_runs?: number | null | undefined;
 };
 
-/** Le corps `Workflow` des champs fournis (aucun champ absent n'est envoyé). */
+/** The `Workflow` body of the fields provided (no absent field is sent). */
 async function definitionBody(context: ToolContext, args: DefinitionArgs): Promise<Record<string, unknown>> {
   return {
     ...(args.name === undefined ? {} : { name: args.name }),
@@ -596,7 +596,7 @@ type WorkflowLike = {
   tasks?: Array<{ name?: string; type?: string; depends?: string[] }>;
 } & Record<string, unknown>;
 
-/** Une vue compacte du workflow écrit : l'agent relit la définition entière avec `get_workflow`. */
+/** A compact view of the written workflow: the agent rereads the whole definition with `get_workflow`. */
 function workflowView(workflow: WorkflowLike | undefined) {
   return {
     ...pick(workflow, [
@@ -614,7 +614,7 @@ function workflowView(workflow: WorkflowLike | undefined) {
   };
 }
 
-// --- les outils ---------------------------------------------------------------------------------
+// --- the tools ----------------------------------------------------------------------------------
 
 const TASKS_DESCRIPTION =
   'The steps (at least one), each with a unique name and a `type`. `depends` lists upstream steps; ' +
@@ -672,13 +672,13 @@ export const validateWorkflow = defineTool({
       method: 'GET',
       path: '/infrastructures',
       operationId: 'findInfrastructures',
-      when: 'schedule sans infrastructure_id ni device_id',
+      when: 'schedule without infrastructure_id or device_id',
     },
   ],
   async run(context, args) {
     assertProjectAllowed(context.tenant, args.project_id);
     const problems = definitionProblems(args);
-    // Les refus bon marché répondent sans réseau, sous la même forme que ceux du serveur.
+    // Cheap refusals answer without network, in the same shape as the server's.
     if (problems.length > 0) return { valid: false, errors: problems, levels: [], checked_by: 'mcp' };
     const { data } = await context.api.call<{ valid?: boolean; errors?: string[]; levels?: string[][] }>({
       method: 'POST',
@@ -718,12 +718,12 @@ export const createWorkflow = defineTool({
   },
   operations: [
     { method: 'POST', path: '/projects/{projectId}/workflows', operationId: 'createWorkflowForProject' },
-    { method: 'GET', path: '/identities', operationId: 'findIdentities', when: 'identity_id omis' },
+    { method: 'GET', path: '/identities', operationId: 'findIdentities', when: 'identity_id omitted' },
     {
       method: 'GET',
       path: '/infrastructures',
       operationId: 'findInfrastructures',
-      when: 'schedule sans infrastructure_id ni device_id',
+      when: 'schedule without infrastructure_id or device_id',
     },
     ...NOTIFY_OPERATIONS,
   ],
@@ -741,15 +741,15 @@ export const createWorkflow = defineTool({
         project_id: args.project_id,
         ...(await definitionBody(context, args)),
         identity_id: identityId,
-        // Jeton machine : le backend pose `owner = azp` s'il manque ; le donner rend le corps explicite.
+        // Machine token: the backend sets `owner = azp` if missing; giving it makes the body explicit.
         ...(owner ? { owner } : {}),
         labels: LABELS,
       },
     });
     const notified = await context.notify({
       icon: 'plus',
-      subject: `Workflow créé : ${data?.name ?? args.name}`,
-      body: `Un agent MCP a créé le workflow « ${args.name} » (${args.tasks.length} étapes) dans le projet ${args.project_id}.`,
+      subject: `Workflow created: ${data?.name ?? args.name}`,
+      body: `An MCP agent created workflow "${args.name}" (${args.tasks.length} steps) in project ${args.project_id}.`,
       vars: {
         action: 'create_workflow',
         project_id: args.project_id,
@@ -768,7 +768,7 @@ export const createWorkflow = defineTool({
   },
 });
 
-/** Les champs qu'`update_workflow` garde du workflow en place quand l'appelant ne les redit pas. */
+/** The fields `update_workflow` keeps from the workflow in place when the caller does not repeat them. */
 const KEPT_WHEN_OMITTED = [
   'description',
   'inputs',
@@ -776,13 +776,13 @@ const KEPT_WHEN_OMITTED = [
   'max_active_runs',
   'schedule',
 ] as const;
-/** Ceux que l'outil ne sait pas écrire : toujours repris (alertes et leurs secrets, SLA, étiquettes). */
+/** Those the tool cannot write: always carried over (alerts and their secrets, SLA, labels). */
 const ALWAYS_KEPT = ['notifications', 'sla', 'labels', 'metadata', 'identity_id'] as const;
 
 const PAGE_SIZE = 200;
 const MAX_PAGES = 20;
 
-/** Les workflows du projet qui portent ce nom (pages lues jusqu'au bout, bornées). */
+/** The project's workflows that carry this name (pages read to the end, bounded). */
 async function workflowsNamed(
   context: ToolContext,
   projectId: string,
@@ -834,19 +834,24 @@ export const updateWorkflow = defineTool({
       method: 'GET',
       path: '/projects/{projectId}/workflows',
       operationId: 'findWorkflowsByProjectId',
-      when: 'lecture du workflow en place (champs gardés)',
+      when: 'read of the workflow in place (kept fields)',
     },
     {
       method: 'PUT',
       path: '/projects/{projectId}/apply/workflows/{name}',
       operationId: 'applyWorkflowByName',
     },
-    { method: 'GET', path: '/identities', operationId: 'findIdentities', when: 'création, identity_id omis' },
+    {
+      method: 'GET',
+      path: '/identities',
+      operationId: 'findIdentities',
+      when: 'creation, identity_id omitted',
+    },
     {
       method: 'GET',
       path: '/infrastructures',
       operationId: 'findInfrastructures',
-      when: 'schedule sans infrastructure_id ni device_id',
+      when: 'schedule without infrastructure_id or device_id',
     },
     ...NOTIFY_OPERATIONS,
   ],
@@ -892,8 +897,8 @@ export const updateWorkflow = defineTool({
     const created = response.status === 201;
     const notified = await context.notify({
       icon: created ? 'plus' : 'pencil',
-      subject: `Workflow ${created ? 'créé' : 'mis à jour'} : ${args.name}`,
-      body: `Un agent MCP a ${created ? 'créé' : 'mis à jour'} le workflow « ${args.name} » (${args.tasks.length} étapes) du projet ${args.project_id}.`,
+      subject: `Workflow ${created ? 'created' : 'updated'}: ${args.name}`,
+      body: `An MCP agent ${created ? 'created' : 'updated'} workflow "${args.name}" (${args.tasks.length} steps) of project ${args.project_id}.`,
       vars: {
         action: 'update_workflow',
         project_id: args.project_id,
@@ -941,7 +946,7 @@ export const decideWorkflowStep = defineTool({
       method: 'GET',
       path: '/workflows/{workflowId}/runs/{runId}',
       operationId: 'findRunByWorkflowIdAndRunId',
-      when: 'lecture avant décision (garde de projet)',
+      when: 'read before decision (project guard)',
     },
     {
       method: 'POST',
@@ -965,11 +970,11 @@ export const decideWorkflowStep = defineTool({
       accept: JSON_MEDIA,
       body: { approved: args.approved, ...(args.comment === undefined ? {} : { comment: args.comment }) },
     });
-    const verdict = args.approved ? 'approuvée' : 'rejetée';
+    const verdict = args.approved ? 'approved' : 'rejected';
     const notified = await context.notify({
       icon: args.approved ? 'check' : 'x',
-      subject: `Étape ${verdict} : ${args.task_name}`,
-      body: `Un agent MCP a ${args.approved ? 'approuvé' : 'rejeté'} l'étape « ${args.task_name} » du run ${args.run_id} (workflow ${args.workflow_id})${args.comment ? ` : ${args.comment}` : ''}.`,
+      subject: `Step ${verdict}: ${args.task_name}`,
+      body: `An MCP agent ${args.approved ? 'approved' : 'rejected'} step "${args.task_name}" of run ${args.run_id} (workflow ${args.workflow_id})${args.comment ? `: ${args.comment}` : ''}.`,
       vars: {
         action: 'decide_workflow_step',
         workflow_id: args.workflow_id,
@@ -1030,19 +1035,19 @@ export const getWorkflowRevisions = defineTool({
       method: 'GET',
       path: '/workflows/{workflowId}',
       operationId: 'findWorkflowById',
-      when: 'revision omis, agent limité à un projet (garde de projet)',
+      when: 'revision omitted, agent limited to one project (project guard)',
     },
     {
       method: 'GET',
       path: '/workflows/{workflowId}/revisions',
       operationId: 'findWorkflowRevisions',
-      when: 'revision omis',
+      when: 'revision omitted',
     },
     {
       method: 'GET',
       path: '/workflows/{workflowId}/revisions/{revision}',
       operationId: 'findWorkflowRevision',
-      when: 'revision fourni',
+      when: 'revision given',
     },
   ],
   async run(context, args) {
@@ -1064,7 +1069,7 @@ export const getWorkflowRevisions = defineTool({
         next: 'To restore it: update_workflow with this definition (it becomes a new revision).',
       };
     }
-    // La liste ne porte pas le projet : un agent limité à un projet relit le workflow d'abord.
+    // The list does not carry the project: an agent limited to a project rereads the workflow first.
     if (context.tenant.projectId) {
       const { data: workflow } = await context.api.call<{ project_id?: string }>({
         method: 'GET',
@@ -1100,7 +1105,7 @@ export const WORKFLOW_TOOL_NAMES = [
   'decide_workflow_step',
 ];
 
-/** Les lectures : valider ne crée rien (le `POST` est sans état, comme `verify_dag`) ; les révisions. */
+/** The reads: validating creates nothing (the `POST` is stateless, like `verify_dag`); the revisions. */
 export const workflowReadTools = [validateWorkflow, getWorkflowRevisions];
-/** Les écritures, aucune destructive. */
+/** The writes, none destructive. */
 export const workflowWriteTools = [createWorkflow, updateWorkflow, decideWorkflowStep];

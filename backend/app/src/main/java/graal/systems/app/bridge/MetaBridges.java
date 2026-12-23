@@ -20,22 +20,22 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Le pont vers le domaine <strong>meta</strong> (catalogue) : les couches, lues par {@code system}
- * pour les entrepots et les resultats.
+ * The bridge to the <strong>meta</strong> (catalog) domain: the layers, read by {@code system}
+ * for warehouses and results.
  *
- * <h2>Ce qui est remplace</h2>
- * <p>{@code system/extensions/remote-meta} : 1 adaptateur, 2 methodes, vers {@code GET /layers} et
- * {@code GET /layers/{name}} du meme processus.</p>
+ * <h2>What is replaced</h2>
+ * <p>{@code system/extensions/remote-meta}: 1 adapter, 2 methods, to {@code GET /layers} and
+ * {@code GET /layers/{name}} of the same process.</p>
  *
- * <h2>Meme semantique que l'appel HTTP</h2>
+ * <h2>Same semantics as the HTTP call</h2>
  * <ul>
- *   <li><strong>Identite</strong> : celle du jeton interne ({@link InternalCall}) ;</li>
- *   <li><strong>Locataire</strong> : relu par le {@link TenantManagerInputPort} de meta,
- *       {@code TENANT_NOT_FOUND} s'il manque ;</li>
- *   <li><strong>Lecture d'une couche</strong> : le handler appelait
- *       {@code findLayerByIdOrName} — identifiant OU nom (la couche {@code default} n'est plus creee a
- *       la premiere lecture depuis le 2026-10-19) ; absente, il repondait 404 {@code LAYER_NOT_FOUND},
- *       que l'adaptateur relevait en erreur de meme code : le pont fait les deux.</li>
+ *   <li><strong>Identity</strong>: that of the internal token ({@link InternalCall});</li>
+ *   <li><strong>Tenant</strong>: re-read by meta's {@link TenantManagerInputPort},
+ *       {@code TENANT_NOT_FOUND} if missing;</li>
+ *   <li><strong>Reading a layer</strong>: the handler called
+ *       {@code findLayerByIdOrName} — identifier OR name (the {@code default} layer is no longer created on
+ *       first read since 2026-10-19); absent, it answered 404 {@code LAYER_NOT_FOUND},
+ *       which the adapter rethrew as an error with the same code: the bridge does both.</li>
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
@@ -54,7 +54,7 @@ public class MetaBridges {
         this.sync = sync;
     }
 
-    /** 2026-10-19 : la fin d'un run demande la réconciliation du catalogue (bail de meta), sans l'attendre. */
+    /** 2026-10-19: the end of a run requests catalog reconciliation (meta lease), without waiting for it. */
     Mono<Void> requestTechnicalSync(Tenant tenant) {
         return Mono.fromRunnable(() -> {
             graal.systems.meta.port.CatalogSyncInputPort port = this.sync.getIfAvailable();
@@ -64,7 +64,7 @@ public class MetaBridges {
         });
     }
 
-    /** 2026-10-19 : une couche et ses tables ({@code base|table}), sous l'identité de la plateforme (pour le lignage). */
+    /** 2026-10-19: a layer and its tables ({@code base|table}), under the platform's identity (for lineage). */
     Mono<graal.systems.system.adapter.MetaRepositoryAdapter.CatalogLayerView> catalogLayer(Tenant tenant, String technicalName) {
         return this.internalCall.as(tenant.getId(), tenant(tenant).flatMap(t -> this.meta.findLayers(t)
                 .filter(l -> technicalName.equals(l.getTechnicalName()))
@@ -90,10 +90,10 @@ public class MetaBridges {
     }
 
     /**
-     * Lot L07 (F5.3) : inscrire une table au catalogue en fin de run (lignage, Iceberg). Couche, base
-     * et table cherchées par nom technique puis créées ; la table reçoit ses métadonnées (statut
-     * qualité, run, emplacement) ; un champ manquant est créé, un type changé est mis à jour, un champ
-     * absent du run est GARDÉ.
+     * Lot L07 (F5.3): register a table in the catalog at the end of a run (lineage, Iceberg). Layer, database
+     * and table looked up by technical name then created; the table receives its metadata (quality
+     * status, run, location); a missing field is created, a changed type is updated, a field
+     * absent from the run is KEPT.
      */
     Mono<Void> syncTable(Tenant tenant, graal.systems.system.adapter.MetaRepositoryAdapter.CatalogEntry entry) {
         return this.internalCall.as(tenant.getId(), tenant(tenant).flatMap(t -> layer(t, entry)
@@ -103,9 +103,9 @@ public class MetaBridges {
     }
 
     private Mono<Layer> layer(Tenant tenant, graal.systems.system.adapter.MetaRepositoryAdapter.CatalogEntry entry) {
-        // Par NOM TECHNIQUE seulement (revue de sécurité du 2026-10-20) : le nom d'affichage se choisit et se
-        // modifie librement, une couche nommée « lineage » par un utilisateur aurait reçu les jeux des runs.
-        // Le nom technique, lui, est réservé à la plateforme (MetaManager.RESERVED_LAYERS) et ne se patche pas.
+        // By TECHNICAL NAME only (security review of 2026-10-20): the display name is freely chosen and
+        // modified, a layer named "lineage" by a user would have received the datasets of the runs.
+        // The technical name is reserved to the platform (MetaManager.RESERVED_LAYERS) and cannot be patched.
         return this.meta.findLayers(tenant)
                 .filter(l -> entry.layer().equals(l.getTechnicalName()))
                 .next()
@@ -113,7 +113,7 @@ public class MetaBridges {
                     Layer layer = new Layer();
                     layer.setName(entry.layer());
                     layer.setTechnicalName(entry.layer());
-                    layer.setDescription("Inscrit par la plateforme en fin de run (lignage, Iceberg)");
+                    layer.setDescription("Registered by the platform at the end of a run (lineage, Iceberg)");
                     return this.meta.createLayer(tenant, layer);
                 }));
     }
@@ -158,11 +158,11 @@ public class MetaBridges {
             try {
                 table.setUri(java.net.URI.create(entry.uri()));
             } catch (IllegalArgumentException ignored) {
-                // un nom de jeu qui n'est pas une URI reste sans emplacement
+                // a dataset name that is not a URI is left without a location
             }
         }
         if (table.getUri() == null) {
-            // La colonne est NOT NULL : un emplacement inconnu se dit par une URI interne.
+            // The column is NOT NULL: an unknown location is expressed by an internal URI.
             table.setUri(java.net.URI.create("graal:catalog/" + java.net.URLEncoder.encode(entry.database() + "/" + entry.table(),
                     java.nio.charset.StandardCharsets.UTF_8)));
         }
@@ -200,7 +200,7 @@ public class MetaBridges {
                 .then();
     }
 
-    /** Ce que {@code TenantWebArgumentResolver} de meta faisait de l'en-tete {@code X-Tenant}. */
+    /** What meta's {@code TenantWebArgumentResolver} did with the {@code X-Tenant} header. */
     private Mono<Tenant> tenant(Tenant tenant) {
         return this.tenants.findTenantById(tenant.getId())
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.TENANT_NOT_FOUND.wrapAsException(tenant.getId())));

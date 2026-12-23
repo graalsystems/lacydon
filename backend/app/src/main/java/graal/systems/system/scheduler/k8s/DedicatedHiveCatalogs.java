@@ -38,25 +38,29 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Le catalogue {@code hive} d'un Trino DÉDIÉ (ADR 0106, lot H2c) : la connexion {@code hive-metastore} d'un projet et,
- * facultative, la connexion {@code hdfs} du même projet où ses fichiers vivent.
+ * The {@code hive} catalog of a DEDICATED Trino (ADR 0106, lot H2c): a project's {@code hive-metastore}
+ * connection and, optionally, the {@code hdfs} connection of the same project where its files live.
  *
  * <ul>
- *   <li>Rattacher : le droit d'ÉCRIRE le projet ({@code /project/edit}), à la création du moteur — les lecteurs du moteur
- *       liront ces tables ; ensuite le catalogue ne change plus ({@code DataWarehouseManager#sqlEngineChange}).</li>
- *   <li>Kerberos : une seule identité (même principal, même keytab, mêmes KDC) pour le métastore et HDFS. La keytab est
- *       relue sous l'identité de la plateforme, liée au projet et à la destination de sa connexion, label
- *       {@value LowCodeCredentials#SECRET_KEYTAB_LABEL} exigé ; elle part au Secret du moteur, dans le namespace du client
- *       (ADR 0100), jamais dans {@code graal-run}.</li>
- *   <li>Réseau : le métastore, ses KDC, le namenode (WebHDFS et RPC) et les datanodes déclarés, et rien d'autre.</li>
+ *   <li>Attaching: the permission to WRITE the project ({@code /project/edit}), at engine creation — the
+ *   engine's readers
+ *       will read these tables; afterwards the catalog no longer changes ({@code
+ *       DataWarehouseManager#sqlEngineChange}).</li>
+ *   <li>Kerberos: a single identity (same principal, same keytab, same KDCs) for the metastore and HDFS. The
+ *   keytab is
+ *       re-read under the platform identity, bound to its connection's project and destination, label
+ *       {@value LowCodeCredentials#SECRET_KEYTAB_LABEL} required; it goes to the engine's Secret, in the
+ *       customer's namespace (ADR 0100), never into {@code graal-run}.</li>
+ *   <li>Network: the metastore, its KDCs, the namenode (WebHDFS and RPC) and the declared datanodes, and
+ *   nothing else.</li>
  * </ul>
  */
 @Component
 public class DedicatedHiveCatalogs {
 
-    /** Le nom du catalogue dans le moteur, et du fichier {@code hive.properties}. */
+    /** The name of the catalog in the engine, and of the {@code hive.properties} file. */
     public static final String CATALOG = "hive";
-    /** La clé du Secret du moteur qui porte la keytab (base64). */
+    /** The key of the engine's Secret that carries the keytab (base64). */
     static final String KEYTAB_KEY = "krb5.keytab";
 
     private final ObjectProvider<DataConnectionManagerInputPort> connections;
@@ -72,7 +76,7 @@ public class DedicatedHiveCatalogs {
         this.issuers = issuers;
     }
 
-    /** Ce que le moteur reçoit : le modèle du gabarit, la keytab (ou {@code null}), les destinations {@code hôte:port}. */
+    /** What the engine receives: the template model, the keytab (or {@code null}), the {@code host:port} destinations. */
     public record Resolved(Map<String, Object> model, String keytab, Set<String> destinations, Set<String> realmKdcs) {
         public Resolved(Map<String, Object> model, String keytab, Set<String> destinations) {
             this(model, keytab, destinations, Set.of());
@@ -88,7 +92,7 @@ public class DedicatedHiveCatalogs {
         }
     }
 
-    /** Le droit du demandeur (création du moteur), puis la résolution ; {@code catalog} absent : rien. */
+    /** The requester's permission (engine creation), then resolution; {@code catalog} absent: nothing. */
     public Mono<Resolved> authorizeAndResolve(Tenant tenant, HiveCatalog catalog) {
         if (catalog == null) {
             return Mono.empty();
@@ -102,9 +106,9 @@ public class DedicatedHiveCatalogs {
     }
 
     /**
-     * ADR 0114, K2 (PR 3, revue de #941, n° 1) : une connexion du catalogue qui désigne une identité Kerberos ne donne sa
-     * keytab au moteur que si le DEMANDEUR lit le secret de l'identité ({@code /secret/read}) — rattacher la connexion
-     * d'une autre ne suffit pas.
+     * ADR 0114, K2 (PR 3, review of #941, no. 1): a catalog connection that designates a Kerberos identity only
+     * gives its keytab to the engine if the REQUESTER reads the identity's secret ({@code /secret/read}) —
+     * attaching someone else's connection is not enough.
      */
     private Mono<Void> identitySecretsReadable(Tenant tenant, HiveCatalog catalog) {
         DataConnectionManagerInputPort port = this.connections.getIfAvailable();
@@ -126,7 +130,7 @@ public class DedicatedHiveCatalogs {
                 .then();
     }
 
-    /** Sans contrôle du demandeur (déploiement, après {@link #authorizeAndResolve}). */
+    /** Without a check of the requester (deployment, after {@link #authorizeAndResolve}). */
     public Mono<Resolved> resolve(Tenant tenant, HiveCatalog catalog) {
         if (catalog == null) {
             return Mono.empty();
@@ -159,14 +163,14 @@ public class DedicatedHiveCatalogs {
                         "hive_catalog: a connection designates a Kerberos identity (kerberos_identity_id) that a dedicated engine cannot use"));
             }
             if (used.stream().anyMatch(c -> c.getKerberosProjection() != null && c.getKerberosProjection().password())) {
-                // ADR 0114, K2 (PR 3) : le connecteur Hive de Trino s'authentifie par une keytab (hive.metastore.client.keytab,
-                // hive.hdfs.trino.keytab), jamais par un mot de passe ; une identité `password` sert les RUNS seulement.
+                // ADR 0114, K2 (PR 3): Trino's Hive connector authenticates with a keytab (hive.metastore.client.keytab,
+                // hive.hdfs.trino.keytab), never with a password; a `password` identity serves RUNS only.
                 return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
                         "hive_catalog: a Kerberos identity of source password serves runs only; a dedicated engine (Trino) needs a keytab identity"));
             }
             if (used.stream().anyMatch(c -> c.getKerberosProjection() != null && c.getKerberosProjection().clusterSecret())) {
-                // ADR 0114, K3 : la clé reste dans un Secret du namespace d'une infrastructure (graal ne la lit jamais) ;
-                // elle ne sert que les RUNS de cette infrastructure, jamais un moteur dédié.
+                // ADR 0114, K3: the key stays in a Secret of an infrastructure's namespace (graal never reads it);
+                // it serves only the RUNS of that infrastructure, never a dedicated engine.
                 return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
                         "hive_catalog: a Kerberos identity of source cluster-secret serves the runs of its infrastructure only; a dedicated engine (Trino) needs a keytab identity"));
             }
@@ -176,12 +180,12 @@ public class DedicatedHiveCatalogs {
                 return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("hive_catalog: " + e.getMessage()));
             }
             if (used.stream().anyMatch(DataConnection::managedKerberos)) {
-                // Lot KG1 : l'identité du KDC géré est celle des RUNS d'un projet, jamais celle d'un moteur.
+                // Lot KG1: the identity of the managed KDC is that of a project's RUNS, never that of an engine.
                 return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
                         "hive_catalog: a kerberos_managed connection serves the runs of a project, not a dedicated engine"));
             }
             List<DataConnection> kerberized = used.stream().filter(DataConnection::kerberos).toList();
-            // Une identité désignée (lot K2) n'a pas de secret_id en mémoire : son id fait l'identité (List.of refuse null).
+            // A designated identity (lot K2) has no secret_id in memory: its id makes the identity (List.of refuses null).
             if (kerberized.stream().map(k -> k.designatesKerberosIdentity() ? List.of("identity", k.getKerberosIdentityId())
                             : java.util.Arrays.asList(k.getKerberosPrincipal(), k.getSecretId(), List.copyOf(new TreeSet<>(k.getKerberosKdcs()))))
                     .distinct().count() > 1) {
@@ -200,11 +204,11 @@ public class DedicatedHiveCatalogs {
         });
     }
 
-    /** La keytab, liée au projet, à la destination de SA connexion, et marquée keytab ; sous l'identité de la plateforme. */
+    /** The keytab, bound to the project, to the destination of ITS connection, and marked keytab; under the platform identity. */
     private Mono<String> keytab(Tenant tenant, String projectId, DataConnection c) {
         graal.systems.system.KerberosProjection projection = c.getKerberosProjection();
         if (projection != null && projection.explicit()) {
-            // ADR 0114, K2 (PR 3) : la keytab d'une IDENTITÉ — liée au projet, label de keytab et de SON realm.
+            // ADR 0114, K2 (PR 3): the keytab of an IDENTITY — bound to the project, keytab label and label of ITS realm.
             String realm = projection.realm().getName();
             String secretId = projection.identity().getSecretId();
             return SystemAuthentications.runAsSystem(this.secrets.findSecretById(tenant, secretId), tenant.getId(), this.issuers)
@@ -234,7 +238,7 @@ public class DedicatedHiveCatalogs {
                 && !labels.containsKey(LowCodeCredentials.SECRET_BUCKET_LABEL);
     }
 
-    /** Le modèle de {@code dwh.configmap.yaml.ftl} : valeurs d'une connexion VALIDÉE (hôtes, principaux en liste blanche). */
+    /** The model of {@code dwh.configmap.yaml.ftl}: values of a VALIDATED connection (hosts, principals on an allowlist). */
     static Map<String, Object> model(DataConnection metastore, DataConnection hdfs) {
         Map<String, Object> model = new LinkedHashMap<>();
         model.put("catalog", CATALOG);

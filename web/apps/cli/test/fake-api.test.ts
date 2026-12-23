@@ -4,12 +4,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { type FakeApi, normalise, startFakeApi } from './support/fake-api.ts';
 
 /**
- * Le faux graal-api sert de banc RÉEL (`scripts/live-proof.sh`, `dev/smoke/sso-spnego.sh --kinit`) : le principal qu'il
- * rend doit être celui de graal-api, `KerberosUserSso.normalise(preferred_username)` de l'utilisateur AUTHENTIFIÉ
- * (`ManagedKdcManager#candidateName`). Mêmes cas que `ManagedKdcSsoUsersTest#names` (backend).
+ * The fake graal-api serves as a REAL bench (`scripts/live-proof.sh`, `dev/smoke/sso-spnego.sh --kinit`): the principal it
+ * returns must be that of graal-api, `KerberosUserSso.normalise(preferred_username)` of the AUTHENTICATED user
+ * (`ManagedKdcManager#candidateName`). Same cases as `ManagedKdcSsoUsersTest#names` (backend).
  */
 describe('normalise (port de KerberosUserSso.normalise)', () => {
-  it('rend le nom de ManagedKdcSsoUsersTest#names', () => {
+  it('returns the name from ManagedKdcSsoUsersTest#names', () => {
     expect(normalise('Alice')).toBe('alice');
     expect(normalise('  Élodie.Müller ')).toBe('elodie.muller');
     expect(normalise('alice@acme.fr')).toBe('alice-acme.fr');
@@ -17,7 +17,7 @@ describe('normalise (port de KerberosUserSso.normalise)', () => {
     expect(normalise('bob.martin')).toBe('bob.martin');
   });
 
-  it('refuse ce que refuse la règle Java', () => {
+  it('refuses what the Java rule refuses', () => {
     for (const refused of [
       '',
       '   ',
@@ -37,19 +37,19 @@ describe('normalise (port de KerberosUserSso.normalise)', () => {
     expect(normalise(undefined)).toBeUndefined();
   });
 
-  it('ne retire que ce que retire String#trim de Java (≤ U+0020)', () => {
+  it('only strips what Java String#trim strips (≤ U+0020)', () => {
     expect(normalise('\talice\n')).toBe('alice');
     expect(normalise(' alice')).toBeUndefined();
   });
 });
 
-describe('principal rendu par le faux graal-api', () => {
+describe('principal returned by the fake graal-api', () => {
   const servers: FakeApi[] = [];
   afterEach(async () => {
     await Promise.all(servers.splice(0).map((s) => s.close()));
   });
 
-  /** Un jeton du faux fournisseur pour `username`, par le device flow (deux sondages : le premier est « pending »). */
+  /** A token of the fake provider for `username`, through the device flow (two polls: the first is "pending"). */
   async function token(api: FakeApi): Promise<string> {
     const base = `${api.oidcBaseUrl}/realms/${api.options.realm}/protocol/openid-connect`;
     const device = (await (
@@ -76,12 +76,12 @@ describe('principal rendu par le faux graal-api', () => {
       headers: { Authorization: `Bearer ${access}`, 'X-Tenant': api.options.tenant },
     });
 
-  it('dérive le principal du preferred_username du jeton (accents retirés), et le certificat porte ce nom', async () => {
-    const api = await startFakeApi({ username: 'Éloïse.Roux', kerberosRealm: 'GERE.GRAAL.TEST' });
+  it('derives the principal from the token’s preferred_username (accents removed), and the certificate carries that name', async () => {
+    const api = await startFakeApi({ username: 'Éloïse.Roux', kerberosRealm: 'MANAGED.GRAAL.TEST' });
     servers.push(api);
     const access = await token(api);
     const config = (await (await get(api, access)).json()) as { principal: string };
-    expect(config.principal).toBe('eloise.roux@GERE.GRAAL.TEST');
+    expect(config.principal).toBe('eloise.roux@MANAGED.GRAAL.TEST');
     const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
     const issued = await fetch(`${api.url}/api/v1/kerberos/kdc/me/certificate`, {
       method: 'POST',
@@ -92,10 +92,10 @@ describe('principal rendu par le faux graal-api', () => {
       },
       body: JSON.stringify({ public_key: publicKey.export({ type: 'spki', format: 'pem' }) }),
     });
-    expect(((await issued.json()) as { principal: string }).principal).toBe('eloise.roux@GERE.GRAAL.TEST');
+    expect(((await issued.json()) as { principal: string }).principal).toBe('eloise.roux@MANAGED.GRAAL.TEST');
   });
 
-  it('un preferred_username sans principal possible : 400 KERBEROS_USER_NAME_INVALID, comme graal-api', async () => {
+  it('a preferred_username with no possible principal: 400 KERBEROS_USER_NAME_INVALID, like graal-api', async () => {
     const api = await startFakeApi({ username: 'jean pierre' });
     servers.push(api);
     const response = await get(api, await token(api));

@@ -19,7 +19,7 @@ class LogCursorTest {
     }
 
     @Test
-    @DisplayName("sans curseur : tout est nouveau, lecture depuis le début du run")
+    @DisplayName("without a cursor: everything is new, read from the start of the run")
     void start() {
         LogCursor cursor = LogCursor.parse(null);
         assertThat(cursor.since("driver")).isNull();
@@ -27,27 +27,27 @@ class LogCursorTest {
     }
 
     @Test
-    @DisplayName("deux lignes de même horodatage : la seconde n'est plus perdue")
+    @DisplayName("two lines with the same timestamp: the second one is no longer lost")
     void sameInstantIsNotLost() {
         LogCursor next = LogCursor.parse(LogCursor.start().advance(List.of(line("driver", T))).encode());
-        assertThat(next.accepts("driver", T, 0)).as("déjà livrée").isFalse();
-        assertThat(next.accepts("driver", T, 1)).as("même horodatage, rang suivant").isTrue();
+        assertThat(next.accepts("driver", T, 0)).as("already delivered").isFalse();
+        assertThat(next.accepts("driver", T, 1)).as("same timestamp, next rank").isTrue();
         assertThat(next.accepts("driver", T.plusNanos(1), 0)).isTrue();
-        assertThat(next.since("driver")).as("sinceTime de Kubernetes : à la seconde").isEqualTo(Instant.parse("2026-10-19T10:00:00Z"));
+        assertThat(next.since("driver")).as("Kubernetes sinceTime: to the second").isEqualTo(Instant.parse("2026-10-19T10:00:00Z"));
     }
 
     @Test
-    @DisplayName("les sources avancent chacune de leur côté : un pod en retard ne perd rien")
+    @DisplayName("the sources each advance on their own side: a lagging pod loses nothing")
     void sourcesAreIndependent() {
         LogCursor next = LogCursor.parse(LogCursor.start()
                 .advance(List.of(line("driver", T.plusSeconds(60)), line("worker-0", T))).encode());
-        assertThat(next.accepts("worker-0", T.plusSeconds(1), 0)).as("plus tôt que le driver, mais nouveau pour ce pod").isTrue();
+        assertThat(next.accepts("worker-0", T.plusSeconds(1), 0)).as("earlier than the driver, but new for this pod").isTrue();
         assertThat(next.accepts("driver", T.plusSeconds(1), 0)).isFalse();
-        assertThat(next.accepts("nouveau", T, 0)).as("source inconnue : depuis le début").isTrue();
+        assertThat(next.accepts("new", T, 0)).as("unknown source: from the start").isTrue();
     }
 
     @Test
-    @DisplayName("le rang s'accumule sur plusieurs lectures à horodatage égal")
+    @DisplayName("the rank accumulates over several reads at an equal timestamp")
     void rankAccumulates() {
         LogCursor once = LogCursor.start().advance(List.of(line("driver", T), line("driver", T)));
         LogCursor twice = LogCursor.parse(once.encode()).advance(List.of(line("driver", T)));
@@ -56,18 +56,18 @@ class LogCursorTest {
     }
 
     @Test
-    @DisplayName("ancien curseur (Base64 d'une date ISO) : toujours lu, strictement après")
+    @DisplayName("old cursor (Base64 of an ISO date): still read, strictly after")
     void legacy() {
         String raw = Base64.getEncoder().encodeToString("2026-10-19T10:00:00.5Z".getBytes(StandardCharsets.UTF_8));
         LogCursor legacy = LogCursor.parse(raw);
         assertThat(legacy.accepts("driver", T, 0)).isFalse();
         assertThat(legacy.accepts("driver", T.plusMillis(1), 0)).isTrue();
         LogCursor next = LogCursor.parse(legacy.advance(List.of(line("driver", T.plusSeconds(1)))).encode());
-        assertThat(next.accepts("worker-0", T, 0)).as("source muette : reprise inclusive, sans perte").isTrue();
+        assertThat(next.accepts("worker-0", T, 0)).as("silent source: inclusive resume, without loss").isTrue();
     }
 
     @Test
-    @DisplayName("trop de sources : repli sur la plus ancienne position, doublons possibles, aucune perte")
+    @DisplayName("too many sources: fallback to the oldest position, duplicates possible, no loss")
     void tooManySources() {
         List<LogEntry> lines = new java.util.ArrayList<>();
         for (int i = 0; i < 200; i++) {
@@ -81,19 +81,19 @@ class LogCursorTest {
     }
 
     @Test
-    @DisplayName("curseur illisible : erreur de l'appelant")
+    @DisplayName("unreadable cursor: caller error")
     void invalid() {
         assertThatThrownBy(() -> LogCursor.parse("v2.@@@")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> LogCursor.parse("pas-une-date")).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> LogCursor.parse("not-a-date")).isInstanceOf(RuntimeException.class);
     }
 
     @Test
-    @DisplayName("niveau deviné : error, warn, info")
+    @DisplayName("guessed level: error, warn, info")
     void levels() {
         assertThat(LogLines.level("26/10/19 10:00:00 ERROR SparkContext: boom")).isEqualTo("error");
         assertThat(LogLines.level("Traceback (most recent call last):")).isEqualTo("error");
-        assertThat(LogLines.level("WARNING:root:disque presque plein")).isEqualTo("warn");
-        assertThat(LogLines.level("0 errors, terminé")).isEqualTo("info");
+        assertThat(LogLines.level("WARNING:root:disk almost full")).isEqualTo("warn");
+        assertThat(LogLines.level("0 errors, finished")).isEqualTo("info");
         assertThat(LogLines.timestamp("2026-10-19T10:00:00.123456789Z bonjour")).isEqualTo(Instant.parse("2026-10-19T10:00:00.123456789Z"));
         assertThat(LogLines.timestamp("bonjour")).isNull();
     }

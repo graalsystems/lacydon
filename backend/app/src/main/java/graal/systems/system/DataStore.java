@@ -19,14 +19,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Un magasin GÉRÉ non SQL (ADR 0120) : une base graphe ({@code neo4j}), vectorielle ({@code milvus}, {@code qdrant}) ou
- * de recherche ({@code opensearch}) que graal déploie en StatefulSet dans le namespace d'une infrastructure fiable et
- * privée au locataire (même lieu que les entrepôts gérés, ADR 0100). Ressource à part des entrepôts : ni requête SQL, ni
- * tables, ni rotation.
+ * A MANAGED non-SQL store (ADR 0120): a graph ({@code neo4j}), vector ({@code milvus}, {@code qdrant}) or
+ * search ({@code opensearch}) database that graal deploys as a StatefulSet in the namespace of a trusted
+ * infrastructure private to the tenant (same place as managed warehouses, ADR 0100). A resource separate from
+ * warehouses: no SQL query, no tables, no rotation.
  *
- * <p>L'utilisateur choisit le moteur, la taille, le stockage et la réplication ({@code replication}) dans les bornes que
- * l'administrateur de la plateforme fixe par moteur ({@link DataStoreEnginePolicy}). Le serveur pose {@code family},
- * {@code version}, {@code status}, {@code endpoints}, {@code tls_certificate} et {@code connection_id}.</p>
+ * <p>The user chooses the engine, the size, the storage and the replication ({@code replication}) within the
+ * bounds that
+ * the platform administrator sets per engine ({@link DataStoreEnginePolicy}). The server sets {@code family},
+ * {@code version}, {@code status}, {@code endpoints}, {@code tls_certificate} and {@code connection_id}.</p>
  */
 @Data
 public class DataStore implements Serializable {
@@ -41,27 +42,30 @@ public class DataStore implements Serializable {
     private String id;
     private String name;
     private String description;
-    /** Le projet de rattachement (ADR 0108 : la connexion gérée y vit) ; reflété dans le label {@code graal.systems/project}. */
+    /**
+     * The attachment project (ADR 0108: the managed connection lives there); reflected in the
+     * {@code graal.systems/project} label.
+     */
     private String projectId;
     private String infrastructureId;
     /** {@code neo4j}, {@code milvus}, {@code qdrant}, {@code opensearch}. */
     private String engine;
-    /** {@code graph}, {@code vector}, {@code search} : déduite du moteur, posée par le serveur. */
+    /** {@code graph}, {@code vector}, {@code search}: deduced from the engine, set by the server. */
     private String family;
     private String instanceType;
     private String storageSize;
     private String storageClass;
     private DataStoreReplication replication;
-    /** Les options propres au moteur (discriminant {@code engine}) ; absentes : celles par défaut du moteur. */
+    /** The engine-specific options ({@code engine} discriminator); absent: the engine's defaults. */
     private DataStoreOptions options;
 
-    // --- posés par le serveur ---------------------------------------------------------------------
+    // --- set by the server ---------------------------------------------------------------------
     private String version;
     private String status;
     private List<DataStoreEndpoint> endpoints = new ArrayList<>();
-    /** Le certificat AUTO-SIGNÉ (PEM, public) du magasin : graal-api l'épingle, un client du locataire peut aussi. */
+    /** The store's SELF-SIGNED certificate (PEM, public): graal-api pins it, a tenant client can too. */
     private String tlsCertificate;
-    /** La connexion gérée du magasin dans son projet (ADR 0108) ; jamais écrite dans la ligne du magasin. */
+    /** The managed connection of the store in its project (ADR 0108); never written into the store's row. */
     private String connectionId;
 
     private String owner;
@@ -69,28 +73,29 @@ public class DataStore implements Serializable {
     private Instant created;
     private Instant updated;
 
-    // --- internes, jamais au contrat --------------------------------------------------------------
-    /** Vrai après un {@code POST …/stop} réussi : le magasin sort de la somme des quotas. */
+    // --- internal, never in the contract --------------------------------------------------------------
+    /** True after a successful {@code POST …/stop}: the store leaves the quota sum. */
     private boolean stopped;
     /**
-     * Le secret TENU ({@link HeldSecrets#DATASTORE_READ_LABEL}) du compte (ou de la clé) en lecture seule ; {@code null}
-     * pour un moteur à compte unique (Neo4j Community : le secret d'écriture sert aussi la lecture).
+     * The HELD secret ({@link HeldSecrets#DATASTORE_READ_LABEL}) of the read-only account (or key); {@code null}
+     * for a single-account engine (Neo4j Community: the write secret also serves reading).
      */
     private String readSecretId;
-    /** Le secret TENU ({@link HeldSecrets#DATASTORE_WRITE_LABEL}) du compte (ou de la clé) d'écriture. */
+    /** The HELD secret ({@link HeldSecrets#DATASTORE_WRITE_LABEL}) of the write account (or key). */
     private String writeSecretId;
     /**
-     * Le secret TENU ({@link HeldSecrets#DATASTORE_ADMIN_LABEL}) du compte d'administration, quand le moteur en a un
-     * distinct de l'écriture (OpenSearch, Neo4j Enterprise, Milvus) ; {@code null} sinon.
+     * The HELD secret ({@link HeldSecrets#DATASTORE_ADMIN_LABEL}) of the administration account, when the engine
+     * has one
+     * distinct from the write one (OpenSearch, Neo4j Enterprise, Milvus); {@code null} otherwise.
      */
     private String adminSecretId;
 
-    /** Le nombre de réplicas voulu : celui de {@code replication}, sinon 1. */
+    /** The wanted number of replicas: that of {@code replication}, otherwise 1. */
     public int wantedReplicas() {
         return this.replication == null || this.replication.getReplicas() == null ? 1 : this.replication.getReplicas();
     }
 
-    /** Les copies voulues : celles de {@code replication}, sinon 1. */
+    /** The wanted copies: those of {@code replication}, otherwise 1. */
     public int wantedCopies() {
         return this.replication == null || this.replication.getCopies() == null ? 1 : this.replication.getCopies();
     }

@@ -31,81 +31,81 @@ import java.util.Properties;
 import java.util.regex.Pattern;
 
 /**
- * L'URL JDBC et le pilote d'un moteur EXTERNE (reprise de {@code scheduler.k8s.JdbcUtils}, qui reste
- * à l'adaptateur Kubernetes pour Starburst : deux adaptateurs ne se parlent pas, règle R3 de
+ * The JDBC URL and driver of an EXTERNAL engine (taken from {@code scheduler.k8s.JdbcUtils}, which stays
+ * with the Kubernetes adapter for Starburst: two adapters do not talk to each other, rule R3 of
  * {@code HexagonalArchitectureTest}).
  *
- * <p>Pilotes présents dans l'image : PostgreSQL ({@code org.postgresql}), SQL Server et Synapse
- * ({@code mssql-jdbc}, MIT) et, depuis le lot L07 (2026-10-10, ADR 0070), MySQL et MariaDB par
- * <b>MariaDB Connector/J</b> (LGPL-2.1, jar non modifié, chargé par {@code DriverManager} — le
- * Connector/J d'Oracle, GPL avec exception FOSS, n'entre pas) et Oracle par {@code ojdbc11}
- * (licence « Oracle Free Use Terms and Conditions », redistribuable sans frais). Depuis le 2026-10-27
- * (ADR 0094) : Snowflake par son pilote officiel ({@code snowflake-jdbc} 4.x, Apache-2.0, ~99 Mo) et
- * DB2 par celui d'IBM ({@code com.ibm.db2:jcc}), que l'image n'embarque PAS (licence IPLA, sans droit
- * de redistribution vérifiable) : l'exploitant le fournit ({@link ExternalDrivers}). Pilote introuvable :
+ * <p>Drivers present in the image: PostgreSQL ({@code org.postgresql}), SQL Server and Synapse
+ * ({@code mssql-jdbc}, MIT) and, since lot L07 (2026-10-10, ADR 0070), MySQL and MariaDB through
+ * <b>MariaDB Connector/J</b> (LGPL-2.1, unmodified jar, loaded by {@code DriverManager} — Oracle's
+ * Connector/J, GPL with FOSS exception, does not get in) and Oracle through {@code ojdbc11}
+ * ("Oracle Free Use Terms and Conditions" license, redistributable at no charge). Since 2026-10-27
+ * (ADR 0094): Snowflake through its official driver ({@code snowflake-jdbc} 4.x, Apache-2.0, ~99 MB) and
+ * DB2 through IBM's ({@code com.ibm.db2:jcc}), which the image does NOT bundle (IPLA license, without a
+ * verifiable redistribution right): the operator provides it ({@link ExternalDrivers}). Driver not found:
  * 501 {@code datawarehouse.driver.<type>}.</p>
  *
  * <h2>Snowflake</h2>
- * <p>L'hôte est {@code <account>.snowflakecomputing.com} (ou un hôte explicite sous
- * {@code snowflakecomputing.com}/{@code .cn}, PrivateLink compris) : un compte Snowflake ne se joint
- * qu'en HTTPS vérifié, et graal-api ne parle jamais à un « Snowflake » d'un autre domaine — le pilote
- * suit ensuite les URL que le service lui rend (morceaux de résultat sur S3, Azure ou GCS), qu'un
- * serveur quelconque ne doit pas pouvoir choisir. {@code ssl_mode} {@code disable}/{@code require} est
- * refusé. Authentification par mot de passe, ou par paire de clés : le secret porte la clé privée
- * PKCS#8 (PEM), lue ici en {@link PrivateKey} et passée au pilote sous {@code privateKey} — jamais un
- * fichier ({@code private_key_file}), jamais un {@code authenticator} (SSO, OAuth, Okta : des URL
- * fournies par l'utilisateur). Les transferts de fichiers {@code PUT}/{@code GET} sont coupés
- * ({@code enablePutGet=false}) : ils liraient et écriraient le disque de graal-api.</p>
+ * <p>The host is {@code <account>.snowflakecomputing.com} (or an explicit host under
+ * {@code snowflakecomputing.com}/{@code .cn}, PrivateLink included): a Snowflake account is only reached
+ * over verified HTTPS, and graal-api never talks to a "Snowflake" of another domain — the driver
+ * then follows the URLs that the service returns to it (result chunks on S3, Azure or GCS), which an
+ * arbitrary server must not be able to choose. {@code ssl_mode} {@code disable}/{@code require} is
+ * refused. Authentication by password, or by key pair: the secret carries the PKCS#8 (PEM) private
+ * key, read here into a {@link PrivateKey} and passed to the driver as {@code privateKey} — never a
+ * file ({@code private_key_file}), never an {@code authenticator} (SSO, OAuth, Okta: URLs
+ * supplied by the user). The {@code PUT}/{@code GET} file transfers are turned off
+ * ({@code enablePutGet=false}): they would read and write graal-api's disk.</p>
  *
  * <h2>DB2</h2>
- * <p>{@code jdbc:db2://hôte:port/base}, schéma par {@code currentSchema}. TLS : {@code require} =
- * chiffré, chaîne vérifiée par le magasin de la JVM, nom d'hôte non vérifié (JCC n'a pas de mode « sans
- * vérification ») ; {@code verify} = en plus le nom d'hôte ({@code sslClientHostnameValidation=BASIC}).
- * Le réacheminement client ({@code client reroute}, liste de serveurs SECONDAIRES rendue par le serveur
- * à la connexion) est coupé : graal-api ne se connecte qu'à l'hôte contrôlé.</p>
+ * <p>{@code jdbc:db2://host:port/database}, schema through {@code currentSchema}. TLS: {@code require} =
+ * encrypted, chain verified against the JVM's trust store, host name not verified (JCC has no "no
+ * verification" mode); {@code verify} = the host name on top ({@code sslClientHostnameValidation=BASIC}).
+ * Client reroute ({@code client reroute}, a list of SECONDARY servers returned by the server
+ * on connection) is turned off: graal-api only connects to the checked host.</p>
  *
- * <p>MySQL passe par le pilote MariaDB, en {@code jdbc:mariadb://} : il parle le même protocole, et
- * gère {@code caching_sha2_password} (MySQL 8) — chiffré ({@code ssl_mode} {@code require} ou
- * {@code verify}), ou avec {@code allowPublicKeyRetrieval} seulement quand l'utilisateur a choisi
+ * <p>MySQL goes through the MariaDB driver, as {@code jdbc:mariadb://}: it speaks the same protocol, and
+ * handles {@code caching_sha2_password} (MySQL 8) — encrypted ({@code ssl_mode} {@code require} or
+ * {@code verify}), or with {@code allowPublicKeyRetrieval} only when the user chose
  * {@code disable}.</p>
  *
- * <h2>Revue sécurité du 2026-10-02, point (3)</h2>
- * <p>graal-api se connecte LUI-MÊME à l'hôte que l'utilisateur déclare. Trois risques, trois
- * réponses :</p>
+ * <h2>Security review of 2026-10-02, point (3)</h2>
+ * <p>graal-api ITSELF connects to the host the user declares. Three risks, three
+ * answers:</p>
  * <ol>
- *   <li><b>SSRF</b> vers le réseau du cluster (API Kubernetes, PostgreSQL de la plateforme,
- *       métadonnées du nuage en 169.254.169.254) : {@link #checkHost} refuse les noms internes
- *       ({@code localhost}, {@code *.svc}, {@code *.cluster.local}…) puis CHAQUE adresse résolue
- *       interdite ({@link #isForbidden}) ;</li>
- *   <li><b>injection de paramètres de pilote</b> par l'URL ({@code ?socketFactory=…} de pgjdbc
- *       instancie une classe arbitraire, {@code allowLoadLocalInfile} de MySQL lit un fichier
- *       local, {@code ;trustServerCertificate=true} de SQL Server…) : l'URL ne porte plus AUCUN
- *       paramètre, l'hôte, le port, la base et le schéma sont validés, les options passent par
- *       {@link Properties} ({@link #properties}) ;</li>
- *   <li><b>fuite du message brut du pilote</b> (adresses, existence d'un service) :
- *       {@link #connect} rend {@code DATAWAREHOUSE_UNAVAILABLE} avec un texte fixe, le détail part
- *       au journal du serveur seulement.</li>
+ *   <li><b>SSRF</b> towards the cluster network (Kubernetes API, platform PostgreSQL,
+ *       cloud metadata at 169.254.169.254): {@link #checkHost} refuses internal names
+ *       ({@code localhost}, {@code *.svc}, {@code *.cluster.local}…) then EVERY forbidden resolved
+ *       address ({@link #isForbidden});</li>
+ *   <li><b>driver parameter injection</b> through the URL (pgjdbc's {@code ?socketFactory=…}
+ *       instantiates an arbitrary class, MySQL's {@code allowLoadLocalInfile} reads a local
+ *       file, SQL Server's {@code ;trustServerCertificate=true}…): the URL no longer carries ANY
+ *       parameter, host, port, database and schema are validated, options go through
+ *       {@link Properties} ({@link #properties});</li>
+ *   <li><b>leak of the driver's raw message</b> (addresses, existence of a service):
+ *       {@link #connect} returns {@code DATAWAREHOUSE_UNAVAILABLE} with a fixed text, the detail goes
+ *       to the server log only.</li>
  * </ol>
  *
- * <p><b>LIMITE CONNUE — rebinding DNS.</b> Le nom est résolu ici, puis résolu À NOUVEAU par le
- * pilote. Un DNS hostile (TTL nul) peut répondre une adresse publique au contrôle et une adresse
- * interne à la connexion. Épingler l'adresse casserait la vérification TLS du nom par certains
- * pilotes ; la défense qui fait foi est une NetworkPolicy d'egress de graal-api qui n'ouvre vers
- * l'extérieur que le hors-cluster.</p>
+ * <p><b>KNOWN LIMIT — DNS rebinding.</b> The name is resolved here, then resolved AGAIN by the
+ * driver. A hostile DNS (zero TTL) can answer a public address to the check and an internal
+ * address to the connection. Pinning the address would break TLS name verification by some
+ * drivers; the authoritative defense is an egress NetworkPolicy of graal-api that only opens
+ * to the outside what is off-cluster.</p>
  *
- * <p><b>Pas d'exception pour la boucle locale.</b> Aucun entrepôt EXTERNE de {@code dev/}, des
- * tests ou de la démo ne vise une adresse privée (vérifié le 2026-10-02 : le seul entrepôt seedé
- * est {@code trino}, qui ne passe pas par ici) : pas de propriété d'ouverture, rien de silencieux.</p>
+ * <p><b>No exception for loopback.</b> No EXTERNAL warehouse of {@code dev/}, of the
+ * tests or of the demo targets a private address (checked on 2026-10-02: the only seeded warehouse
+ * is {@code trino}, which does not go through here): no opening property, nothing silent.</p>
  */
 @Slf4j
 final class ExternalJdbc {
 
-    /** La résolution de nom, remplaçable en test. */
+    /** Name resolution, replaceable in tests. */
     @FunctionalInterface
     interface Resolver extends DestinationPolicy.Resolver {
     }
 
-    /** L'ouverture de la connexion, remplaçable en test. */
+    /** The opening of the connection, replaceable in tests. */
     @FunctionalInterface
     interface Connector {
         Connection connect(String url, Properties properties) throws SQLException;
@@ -113,24 +113,24 @@ final class ExternalJdbc {
 
     private static final Resolver DNS = InetAddress::getAllByName;
 
-    /** Base et schéma : rien qui puisse ouvrir une liste de paramètres dans l'URL d'un pilote. */
+    /** Database and schema: nothing that can open a parameter list in a driver's URL. */
     static final Pattern NAME = Pattern.compile("^[A-Za-z0-9_.-]+$");
 
 
     /**
-     * Propriétés de pilote qui chargent une classe, lisent ou écrivent un fichier local, ou affaiblissent
-     * TLS. Elles sont RETIRÉES, pas posées à vide : pgjdbc et mssql-jdbc tentent d'instancier toute
-     * valeur non nulle, chaîne vide comprise, ce qui casserait chaque connexion — l'absence est leur
-     * valeur neutre. L'URL ne portant plus de paramètre et {@link #properties} partant d'un objet
-     * vide, ce retrait est un filet : il tient même si une option y est un jour ajoutée par erreur.
-     * Les drapeaux booléens dangereux sont, eux, posés explicitement à {@code false}.
+     * Driver properties that load a class, read or write a local file, or weaken
+     * TLS. They are REMOVED, not set to empty: pgjdbc and mssql-jdbc try to instantiate any
+     * non-null value, the empty string included, which would break every connection — absence is their
+     * neutral value. Since the URL no longer carries parameters and {@link #properties} starts from an empty
+     * object, this removal is a safety net: it holds even if an option is one day added there by mistake.
+     * The dangerous boolean flags are, for their part, explicitly set to {@code false}.
      */
     static final List<String> REMOVED_PROPERTIES = List.of(
             // PostgreSQL (pgjdbc)
             "socketFactory", "socketFactoryArg", "sslfactory", "sslfactoryarg", "sslhostnameverifier",
             "sslpasswordcallback", "authenticationPluginClassName", "loggerFile", "loggerLevel",
             "sslcert", "sslkey", "sslrootcert", "service", "options",
-            // MySQL (Connector/J) et MariaDB
+            // MySQL (Connector/J) and MariaDB
             "queryInterceptors", "exceptionInterceptors", "connectionLifecycleInterceptors",
             "authenticationPlugins", "propertiesTransform", "clientInfoProvider", "logger",
             "profilerEventHandler", "localSocketAddress", "serverSslCert", "keyStore", "trustStore",
@@ -138,7 +138,7 @@ final class ExternalJdbc {
             "socketFactoryClass", "socketFactoryConstructorArg", "trustManagerClass",
             "trustManagerConstructorArg", "trustStorePassword", "keyStoreLocation", "keyStoreSecret",
             "accessTokenCallbackClass", "hostNameInCertificate", "serverCertificate",
-            // Snowflake (pilote 4.x : SFSessionProperty)
+            // Snowflake (driver 4.x : SFSessionProperty)
             "tracing", "authenticator", "private_key_file", "client_config_file", "serverURL",
             "private_key_base64", "private_key_pwd", "private_key_file_pwd", "token", "passcode",
             "oauthAuthorizationUrl", "oauthTokenRequestUrl", "oauthRedirectUri", "oauthClientID", "oauthClientSecret",
@@ -180,17 +180,17 @@ final class ExternalJdbc {
         return options == null ? "unknown" : options.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
     }
 
-    /** Le pilote attendu, ou {@code null} pour un type qui n'est pas un moteur externe JDBC. */
+    /** The expected driver, or {@code null} for a type that is not an external JDBC engine. */
     static String driver(DataWarehouseOptions options) {
         if (options instanceof PostgreSQLOptions) {
             return "org.postgresql.Driver";
         } else if (options instanceof SynapseOptions || options instanceof SqlServerOptions) {
             return "com.microsoft.sqlserver.jdbc.SQLServerDriver";
         } else if (options instanceof SnowflakeOptions) {
-            // Pilote 4.x ; net.snowflake.client.jdbc.SnowflakeDriver n'y est plus qu'un alias déprécié.
+            // 4.x driver; net.snowflake.client.jdbc.SnowflakeDriver is only a deprecated alias in it.
             return "net.snowflake.client.api.driver.SnowflakeDriver";
         } else if (options instanceof MySQLOptions) {
-            // Le pilote MariaDB, qui parle aussi à MySQL (ADR 0070) : pas de Connector/J GPL.
+            // The MariaDB driver, which also talks to MySQL (ADR 0070): no GPL Connector/J.
             return "org.mariadb.jdbc.Driver";
         } else if (options instanceof MariaDBOptions) {
             return "org.mariadb.jdbc.Driver";
@@ -211,8 +211,8 @@ final class ExternalJdbc {
     }
 
     /**
-     * L'URL du moteur, SANS paramètre : hôte, port et base validés ; schéma et autres options dans
-     * {@link #properties}. Refuse ({@code DATAWAREHOUSE_INVALID}) un hôte interne ou mal formé.
+     * The engine's URL, WITHOUT parameters: host, port and database validated; schema and other options in
+     * {@link #properties}. Refuses ({@code DATAWAREHOUSE_INVALID}) an internal or malformed host.
      */
     static String url(DataWarehouseOptions raw, Resolver resolver, DestinationPolicy policy) {
         if (!(raw instanceof ExternalDataWarehouseOptions o)) {
@@ -233,7 +233,7 @@ final class ExternalJdbc {
         } else if (o instanceof MySQLOptions || o instanceof MariaDBOptions) {
             return "jdbc:mariadb://" + authority + "/" + database;
         } else if (o instanceof OracleOptions) {
-            // EZConnect, la base est le NOM DE SERVICE (FREEPDB1, ORCLPDB1…).
+            // EZConnect, the database is the SERVICE NAME (FREEPDB1, ORCLPDB1…).
             return "jdbc:oracle:thin:@//" + authority + "/" + database;
         } else if (o instanceof DB2Options) {
             return "jdbc:db2://" + authority + "/" + database;
@@ -241,7 +241,7 @@ final class ExternalJdbc {
         throw invalid("unsupported type " + type(o));
     }
 
-    /** Les modes de chiffrement acceptés ({@code ssl_mode}), absent = défaut du pilote. */
+    /** The accepted encryption modes ({@code ssl_mode}), absent = driver default. */
     static final List<String> SSL_MODES = List.of("disable", "require", "verify");
 
     static String sslMode(ExternalDataWarehouseOptions o) {
@@ -254,11 +254,11 @@ final class ExternalJdbc {
             throw invalid("ssl_mode must be one of " + SSL_MODES);
         }
         if (o instanceof OracleOptions && !lower.equals("disable")) {
-            // TLS Oracle = protocole TCPS et portefeuille : hors périmètre, refusé plutôt qu'ignoré.
+            // Oracle TLS = TCPS protocol and wallet: out of scope, refused rather than ignored.
             throw invalid("ssl_mode require|verify is not supported for oracle");
         }
         if (o instanceof SnowflakeOptions && !lower.equals("verify")) {
-            // Snowflake ne se joint qu'en HTTPS vérifié : un mode plus faible est refusé, pas ignoré.
+            // Snowflake is only reached over verified HTTPS: a weaker mode is refused, not ignored.
             throw invalid("snowflake is always encrypted and verified: ssl_mode must be verify or absent");
         }
         return lower;
@@ -266,22 +266,22 @@ final class ExternalJdbc {
 
     // ── Snowflake ──────────────────────────────────────────────────────────────────────────────
 
-    /** Les domaines de Snowflake (commercial et Chine), PrivateLink compris. */
+    /** Snowflake's domains (commercial and China), PrivateLink included. */
     static final List<String> SNOWFLAKE_DOMAINS = List.of(".snowflakecomputing.com", ".snowflakecomputing.cn");
 
-    /** Identifiant de compte : {@code orgname-accountname} ou localisateur {@code xy12345.eu-west-1}. */
+    /** Account identifier: {@code orgname-accountname} or locator {@code xy12345.eu-west-1}. */
     static final Pattern SNOWFLAKE_ACCOUNT = Pattern.compile("^[A-Za-z][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*$");
 
-    /** Entrepôt de calcul et rôle : identifiants Snowflake NON quotés. */
+    /** Compute warehouse and role: UNQUOTED Snowflake identifiers. */
     static final Pattern SNOWFLAKE_IDENTIFIER = Pattern.compile("^[A-Za-z_][A-Za-z0-9_$]{0,254}$");
 
-    /** Les bornes d'une clé PKCS#8 en PEM (composées : le crochet anti-secret du dépôt lit le littéral). */
+    /** The boundaries of a PKCS#8 key in PEM (composed: the repository's anti-secret hook reads the literal). */
     static final String PEM_BEGIN = "-----BEGIN" + " PRIVATE KEY-----";
     static final String PEM_END = "-----END" + " PRIVATE KEY-----";
 
     /**
-     * L'hôte d'un compte Snowflake : {@code host} s'il est donné (sous un domaine de Snowflake), sinon
-     * {@code <account>.snowflakecomputing.com}. Ni l'un ni l'autre : {@code DATAWAREHOUSE_INVALID}.
+     * The host of a Snowflake account: {@code host} if given (under a Snowflake domain), otherwise
+     * {@code <account>.snowflakecomputing.com}. Neither: {@code DATAWAREHOUSE_INVALID}.
      */
     static String snowflakeHost(SnowflakeOptions o) {
         String host = o.getHost() == null ? "" : o.getHost().strip().toLowerCase(Locale.ROOT);
@@ -302,7 +302,7 @@ final class ExternalJdbc {
         return host;
     }
 
-    /** {@code password} (défaut) ou {@code key_pair}. */
+    /** {@code password} (default) or {@code key_pair}. */
     static String snowflakeAuthentication(SnowflakeOptions o) {
         String auth = o.getAuthentication();
         if (auth == null || auth.isBlank()) {
@@ -327,10 +327,10 @@ final class ExternalJdbc {
     }
 
     /**
-     * La clé privée d'une authentification par paire de clés : PKCS#8 non chiffrée ({@link #PEM_BEGIN}),
-     * RSA. Tolère une clé collée sans ses retours à la ligne (un champ masqué de navigateur les retire).
-     * Une clé chiffrée ou PKCS#1 est refusée avec la commande qui la convertit ; le texte du refus ne
-     * cite jamais la clé.
+     * The private key of a key pair authentication: unencrypted PKCS#8 ({@link #PEM_BEGIN}),
+     * RSA. Tolerates a key pasted without its line breaks (a masked browser field removes them).
+     * An encrypted or PKCS#1 key is refused with the command that converts it; the refusal text never
+     * quotes the key.
      */
     static PrivateKey privateKey(String pem) {
         if (pem == null || pem.isBlank()) {
@@ -354,7 +354,7 @@ final class ExternalJdbc {
         }
     }
 
-    /** Les options de connexion : identifiants, base ou schéma, et les réglages sûrs du pilote. */
+    /** The connection options: credentials, database or schema, and the driver's safe settings. */
     static Properties properties(ExternalDataWarehouseOptions o, String user, String password) {
         Properties p = new Properties();
         if (user != null) {
@@ -362,7 +362,7 @@ final class ExternalJdbc {
         }
         boolean keyPair = o instanceof SnowflakeOptions s && SnowflakeOptions.AUTH_KEY_PAIR.equals(snowflakeAuthentication(s));
         if (keyPair) {
-            // Objet PrivateKey, pas une chaîne : le pilote ne lit ni fichier ni base64 (REMOVED_PROPERTIES).
+            // PrivateKey object, not a string: the driver reads neither file nor base64 (REMOVED_PROPERTIES).
             p.put("privateKey", privateKey(password));
         } else if (password != null) {
             p.setProperty("password", password);
@@ -389,8 +389,8 @@ final class ExternalJdbc {
             p.setProperty("loginTimeout", "30");
         } else if (o instanceof SqlServerOptions) {
             p.setProperty("databaseName", checkName("database", o.getDatabase(), true));
-            // Défaut sûr : chiffré ET vérifié. `require` accepte un certificat auto-signé (SQL Server
-            // en génère un au démarrage), `disable` coupe le chiffrement.
+            // Safe default: encrypted AND verified. `require` accepts a self-signed certificate (SQL Server
+            // generates one at startup), `disable` turns encryption off.
             p.setProperty("encrypt", "disable".equals(ssl) ? "false" : "true");
             p.setProperty("trustServerCertificate", "require".equals(ssl) ? "true" : "false");
             p.setProperty("loginTimeout", "30");
@@ -407,22 +407,22 @@ final class ExternalJdbc {
             if (role != null) {
                 p.setProperty("role", role);
             }
-            // OCSP vérifié (insecureMode est déprécié en 4.x au profit de disableOCSPChecks).
+            // OCSP verified (insecureMode is deprecated in 4.x in favor of disableOCSPChecks).
             p.setProperty("disableOCSPChecks", "false");
             p.setProperty("enablePutGet", "false");
             p.setProperty("loginTimeout", "30");
-            // Résultats en JSON : le format Arrow exige --add-opens=java.base/java.nio sur Java 17+.
+            // Results in JSON: the Arrow format requires --add-opens=java.base/java.nio on Java 17+.
             p.setProperty("JDBC_QUERY_RESULT_FORMAT", "JSON");
             p.setProperty("application", "graal");
         } else if (o instanceof DB2Options) {
             if (schema != null) {
-                // JCC pose CURRENT SCHEMA tel quel (sensible à la casse) : « compta » chercherait
-                // "compta".ITEMS, introuvable — DB2 range les identifiants non quotés en majuscules
-                // (mesuré sur DB2 12.1 Community, ExternalEnginesContainersTest#db2, 2026-10-27).
+                // JCC sets CURRENT SCHEMA as is (case-sensitive): "accounting" would look for
+                // "accounting".ITEMS, not found — DB2 stores unquoted identifiers in uppercase
+                // (measured on DB2 12.1 Community, ExternalEnginesContainersTest#db2, 2026-10-27).
                 p.setProperty("currentSchema", schema.toUpperCase(Locale.ROOT));
             }
             p.setProperty("loginTimeout", "30");
-            // Le texte du serveur dans les messages d'erreur (sinon « SQLCODE=-204 » seul).
+            // The server text in error messages (otherwise "SQLCODE=-204" alone).
             p.setProperty("retrieveMessagesFromServerOnGetMessage", "true");
             if (ssl != null) {
                 p.setProperty("sslConnection", "disable".equals(ssl) ? "false" : "true");
@@ -430,8 +430,8 @@ final class ExternalJdbc {
                     p.setProperty("sslClientHostnameValidation", "BASIC");
                 }
             }
-            // Pas de réacheminement vers des serveurs que le SERVEUR désigne (client reroute, affinités,
-            // Sysplex) : graal-api ne joint que l'hôte qu'il a contrôlé (DB2BaseDataSource.NO = 2).
+            // No rerouting to servers that the SERVER designates (client reroute, affinities,
+            // Sysplex): graal-api only reaches the host it checked (DB2BaseDataSource.NO = 2).
             p.setProperty("maxRetriesForClientReroute", "0");
             p.setProperty("enableClientAffinitiesList", "2");
             p.setProperty("enableSeamlessFailover", "2");
@@ -447,8 +447,8 @@ final class ExternalJdbc {
                     default -> "verify-full";
                 });
             }
-            // caching_sha2_password (MySQL 8) sans TLS a besoin de la clé RSA du serveur : on ne la
-            // demande QUE si l'utilisateur a explicitement renoncé au chiffrement.
+            // caching_sha2_password (MySQL 8) without TLS needs the server's RSA key: it is only
+            // requested if the user explicitly gave up encryption.
             p.setProperty("allowPublicKeyRetrieval", "disable".equals(ssl) ? "true" : "false");
         } else if (o instanceof OracleOptions) {
             p.setProperty("oracle.net.CONNECT_TIMEOUT", "10000");
@@ -459,11 +459,12 @@ final class ExternalJdbc {
     }
 
     /**
-     * Le certificat ÉPINGLÉ d'une base gérée (ADR 0100, suite du lot 1) : graal-api l'a généré, il est le seul ancrage
-     * de confiance (un fichier PEM de {@link PinnedCertificates}, jamais le magasin de la JVM) et le nom d'hôte est
-     * vérifié contre ses SAN ({@code <svc>.<ns>.svc}). PostgreSQL : {@code sslmode=verify-full} +
-     * {@code sslrootcert} ; MySQL et MariaDB (pilote MariaDB) : {@code sslMode=verify-full} + {@code serverSslCert}.
-     * Posés APRÈS le retrait de {@link #REMOVED_PROPERTIES} (qui les retire d'un appelant) : seul le serveur les écrit.
+     * The PINNED certificate of a managed database (ADR 0100, follow-up to lot 1): graal-api generated it, it is
+     * the only trust anchor (a PEM file from {@link PinnedCertificates}, never the JVM's trust store) and the host
+     * name is verified against its SANs ({@code <svc>.<ns>.svc}). PostgreSQL: {@code sslmode=verify-full} +
+     * {@code sslrootcert}; MySQL and MariaDB (MariaDB driver): {@code sslMode=verify-full} + {@code serverSslCert}.
+     * Set AFTER the removal of {@link #REMOVED_PROPERTIES} (which removes them from a caller): only the server
+     * writes them.
      */
     static Properties pinned(Properties p, DataWarehouseOptions options, String pinnedCertificate) {
         if (pinnedCertificate == null || pinnedCertificate.isBlank()) {
@@ -484,9 +485,9 @@ final class ExternalJdbc {
     }
 
     /**
-     * Ouvre la connexion. Un échec rend {@code DATAWAREHOUSE_UNAVAILABLE} avec un texte FIXE : le
-     * message du pilote (adresses, existence d'un service, utilisateur) ne part qu'au journal du
-     * serveur, mot de passe masqué.
+     * Opens the connection. A failure returns {@code DATAWAREHOUSE_UNAVAILABLE} with a FIXED text: the
+     * driver's message (addresses, existence of a service, user) only goes to the server
+     * log, password masked.
      */
     static Connection connect(String dataWarehouseId, DataWarehouseOptions options, String user, String password) {
         return connect(dataWarehouseId, options, user, password, DestinationPolicy.STRICT);
@@ -498,9 +499,9 @@ final class ExternalJdbc {
     }
 
     /**
-     * {@code pinnedCertificate} (PEM) : celui d'une base GÉRÉE (ADR 0100, suite du lot 1), que graal-api a généré — la
-     * connexion est alors chiffrée et vérifiée contre LUI SEUL, chaîne et nom ({@link #pinned}), quel que soit
-     * {@code ssl_mode}. {@code null} : la règle de l'entrepôt externe.
+     * {@code pinnedCertificate} (PEM): that of a MANAGED database (ADR 0100, follow-up to lot 1), which graal-api
+     * generated — the connection is then encrypted and verified against IT ALONE, chain and name ({@link #pinned}),
+     * whatever {@code ssl_mode} says. {@code null}: the external warehouse rule.
      */
     static Connection connect(String dataWarehouseId, DataWarehouseOptions options, String user, String password,
                               DestinationPolicy policy, String pinnedCertificate) {
@@ -521,7 +522,7 @@ final class ExternalJdbc {
                               Resolver resolver, Connector connector, DestinationPolicy policy, String pinnedCertificate) {
         String url = url(options, resolver, policy);
         Properties properties = pinned(properties((ExternalDataWarehouseOptions) options, user, password), options, pinnedCertificate);
-        // Un pilote fourni par l'exploitant (DB2) s'inscrit auprès de DriverManager à sa première utilisation.
+        // A driver provided by the operator (DB2) registers with DriverManager on first use.
         ExternalDrivers.available(driver(options));
         try {
             return connector.connect(url, properties);
@@ -538,7 +539,7 @@ final class ExternalJdbc {
 
     // ── Validation ─────────────────────────────────────────────────────────────────────────────
 
-    /** L'hôte tel qu'il entre dans l'URL (IPv6 entre crochets), ou un refus {@code DATAWAREHOUSE_INVALID}. */
+    /** The host as it goes into the URL (IPv6 between brackets), or a {@code DATAWAREHOUSE_INVALID} refusal. */
     static String checkHost(String raw, Resolver resolver) {
         return checkHost(raw, resolver, DestinationPolicy.STRICT);
     }
@@ -551,7 +552,7 @@ final class ExternalJdbc {
         }
     }
 
-    /** Voir {@link DestinationPolicy#isForbidden} — la règle vit là depuis le lot L07. */
+    /** See {@link DestinationPolicy#isForbidden} — the rule has lived there since lot L07. */
     static boolean isForbidden(InetAddress address) {
         return DestinationPolicy.isForbidden(address);
     }

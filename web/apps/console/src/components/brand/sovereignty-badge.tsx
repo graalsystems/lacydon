@@ -5,8 +5,8 @@ import { runtimeEnv } from '@/lib/env';
 import { cn } from '@/lib/utils';
 
 /**
- * Badge de souveraineté : affiche où tourne l'instance (valeurs de env.js, jamais codées en dur).
- * N'affirme aucune qualification (SecNumCloud, HDS…) : uniquement l'hébergement déclaré par l'opérateur.
+ * Sovereignty badge: shows where the instance runs (values from env.js, never hard-coded).
+ * Claims no qualification (SecNumCloud, HDS…): only the hosting declared by the operator.
  */
 export function SovereigntyBadge({
   className,

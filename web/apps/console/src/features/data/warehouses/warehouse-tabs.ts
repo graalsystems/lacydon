@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Onglets du détail d'un entrepôt. Le brief en demandait trois (Résumé, Coûts, Permissions) ; les
- * opérations du contrat en portent davantage : tables exposées, migrations, journal. L'onglet
- * actif vit dans l'URL (`?tab=`). « Définition » (2026-10-23) : nom, description, étiquettes en JSON Patch. Pas d'onglet « Requêter » : la requête SQL est un écran à part
+ * Tabs of a warehouse's detail. The brief asked for three (Summary, Costs, Permissions); the
+ * contract's operations carry more: exposed tables, migrations, log. The active
+ * tab lives in the URL (`?tab=`). "Definition" (2026-10-23): name, description, tags as JSON Patch. No "Query" tab: the SQL query is a separate screen
  * (`/$tenant/sql/$warehouseId/query`, `sql-query.ts`).
  */
 export const WAREHOUSE_TABS = ['summary', 'tables', 'changes', 'logs', 'costs', 'definition'] as const;

@@ -30,9 +30,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0027 : les services locaux d'un appareil (métadonnées, courtier vidéo Akri) sont des
- * PROPRIÉTÉS (défauts = les noms du legacy), et leur absence est journalisée en nommant l'appareil,
- * le service, la cause et la conséquence — le run, lui, n'échoue pas.
+ * ADR 0027: a device's local services (metadata, Akri video broker) are
+ * PROPERTIES (defaults = the legacy names), and their absence is logged naming the device,
+ * the service, the cause and the consequence — the run itself does not fail.
  */
 class DeviceLocalServicesTest {
 
@@ -59,7 +59,7 @@ class DeviceLocalServicesTest {
     }
 
     @Test
-    @DisplayName("les défauts sont les noms du legacy ; les propriétés les remplacent")
+    @DisplayName("the defaults are the legacy names; the properties replace them")
     void defaultsAreTheLegacyNames() {
         DeviceLocalServices defaults = DeviceLocalServices.defaults();
         assertThat(defaults.getEdgeNamespace()).isEqualTo("addons-dev-edge");
@@ -69,7 +69,7 @@ class DeviceLocalServicesTest {
     }
 
     @Test
-    @DisplayName("services trouvés (noms configurés) : leurs adresses entrent dans le modèle du run")
+    @DisplayName("services found (configured names): their addresses go into the run template")
     void servicesFound() {
         DeviceLocalServices services = new DeviceLocalServices("edge", "meta", "akri", "video");
         this.server.expect().get().withPath("/api/v1/namespaces/edge/endpoints/meta")
@@ -88,13 +88,13 @@ class DeviceLocalServicesTest {
     }
 
     @Test
-    @DisplayName("service absent ou interdit (403) : rien dans le modèle, et un WARN qui nomme appareil, service, cause et conséquence")
+    @DisplayName("service absent or forbidden (403): nothing in the template, and a WARN that names device, service, cause and consequence")
     void absenceIsLoggedExplicitly() {
         DeviceLocalServices services = DeviceLocalServices.defaults();
         Status forbidden = new StatusBuilder().withCode(403).withReason("Forbidden").withMessage("endpoints is forbidden").build();
         this.server.expect().get().withPath("/api/v1/namespaces/addons-dev-edge/endpoints/edge-edge-svc")
                 .andReturn(403, forbidden).once();
-        // Le courtier vidéo : pas d'attente déclarée → 404 de l'apiserver simulé.
+        // The video broker: no declared wait → 404 from the mock apiserver.
 
         Map<String, Object> root = new HashMap<>();
         services.enrich(this.client, "device-1", root);
@@ -104,11 +104,11 @@ class DeviceLocalServicesTest {
                 .anySatisfy(e -> assertThat(e.getFormattedMessage())
                         .contains("device-1").contains("addons-dev-edge/edge-edge-svc").contains("403").contains("metadata.local"))
                 .anySatisfy(e -> assertThat(e.getFormattedMessage())
-                        .contains("device-1").contains("addons-dev-device/akri-udev-video-svc").contains("introuvable").contains("VIDEO_BROKER_IP"));
+                        .contains("device-1").contains("addons-dev-device/akri-udev-video-svc").contains("not found").contains("VIDEO_BROKER_IP"));
     }
 
     @Test
-    @DisplayName("revue point 13 : une « IP » qui n'en est pas une (injection YAML) est écartée ; IPv4 et IPv6 littérales passent")
+    @DisplayName("review point 13: an 'IP' that is not one (YAML injection) is discarded; literal IPv4 and IPv6 pass")
     void onlyIpLiterals() {
         assertThat(DeviceLocalServices.isIpLiteral("10.42.0.7")).isTrue();
         assertThat(DeviceLocalServices.isIpLiteral("fd00::7")).isTrue();

@@ -35,8 +35,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Lot KG2c : la jambe TCP du relais KKDCP contre un vrai serveur TCP local — message écrit tel quel (préfixe compris), une
- * réponse lue par sa longueur, délais et tailles bornés, échanges en vol plafonnés.
+ * Lot KG2c: the TCP leg of the KKDCP relay against a real local TCP server — message written as is (prefix included),
+ * a response read by its length, bounded timeouts and sizes, capped in-flight exchanges.
  */
 class TcpManagedKdcRelayAdapterTest {
 
@@ -73,7 +73,7 @@ class TcpManagedKdcRelayAdapterTest {
     }
 
     @Test
-    @DisplayName("un échange : le message part tel quel, la réponse revient cadrée (préfixe de 4 octets compris)")
+    @DisplayName("one exchange: the message goes as is, the response comes back framed (4-byte prefix included)")
     void exchanges() throws Exception {
         int port = serve((body, out) -> {
             try {
@@ -91,7 +91,7 @@ class TcpManagedKdcRelayAdapterTest {
     }
 
     @Test
-    @DisplayName("KDC muet : 502 KERBEROS_KDC_UNREACHABLE au délai ; KDC qui raccroche ; port fermé ; réponse trop longue ou à bit réservé")
+    @DisplayName("silent KDC: 502 KERBEROS_KDC_UNREACHABLE at the timeout; KDC hanging up; closed port; response too long or with reserved bit")
     void failures() throws Exception {
         CountDownLatch never = new CountDownLatch(1);
         int silent = serve((body, out) -> {
@@ -144,7 +144,7 @@ class TcpManagedKdcRelayAdapterTest {
     }
 
     @Test
-    @DisplayName("message mal cadré : refusé sans connexion ; au-delà de max-concurrent échanges en vol : 503 KERBEROS_KDC_PROXY_BUSY")
+    @DisplayName("badly framed message: refused without connecting; beyond max-concurrent exchanges in flight: 503 KERBEROS_KDC_PROXY_BUSY")
     void boundedInFlight() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         int slow = serve((body, out) -> {
@@ -168,7 +168,7 @@ class TcpManagedKdcRelayAdapterTest {
     }
 
     @Test
-    @DisplayName("revue KG2c : une requête ANNULÉE garde sa place tant que son fil lit ; au plus 8 échanges en vol vers UN KDC")
+    @DisplayName("KG2c review: a CANCELLED request keeps its slot while its thread reads; at most 8 exchanges in flight to ONE KDC")
     void placesBoundTheThreadsNotTheRequests() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         int silent = serve((body, out) -> {
@@ -226,7 +226,7 @@ class TcpManagedKdcRelayAdapterTest {
     }
 
     @Test
-    @DisplayName("2026-11-26 : un pod du KDC qui s'en va (rollout) raccroche avant toute réponse — UN nouvel essai, le même message, et la réponse du suivant")
+    @DisplayName("2026-11-26: a departing KDC pod (rollout) hangs up before any response — ONE new attempt, the same message, and the next one's response")
     void oneNewTryWhenTheKdcHangsUpBeforeAnyReply() throws Exception {
         byte[] request = KdcProxyMessage.frame(new byte[]{5, 6, 7});
         java.util.List<byte[]> received = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -242,13 +242,13 @@ class TcpManagedKdcRelayAdapterTest {
         long start = System.nanoTime();
         byte[] reply = relay(Duration.ofSeconds(5), 4).exchange("127.0.0.1", port, request).block(Duration.ofSeconds(10));
         assertThat(reply).isEqualTo(KdcProxyMessage.frame(new byte[]{9, 9}));
-        assertThat(this.connections.get()).as("deux connexions : l'essai, puis UN nouvel essai").isEqualTo(2);
+        assertThat(this.connections.get()).as("two connections: the attempt, then ONE new attempt").isEqualTo(2);
         assertThat(received).hasSize(2).allSatisfy(body -> assertThat(body).isEqualTo(new byte[]{5, 6, 7}));
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(TcpManagedKdcRelayAdapter.RETRY_PAUSE_MS));
     }
 
     @Test
-    @DisplayName("2026-11-26 : un KDC toujours injoignable — deux essais, pas trois, puis 502 KERBEROS_KDC_UNREACHABLE")
+    @DisplayName("2026-11-26: a KDC still unreachable — two attempts, not three, then 502 KERBEROS_KDC_UNREACHABLE")
     void theNewTryIsOnlyOne() throws Exception {
         int port = servePerConnection((n, body, out, socket) -> socket.setSoLinger(true, 0));
         assertThatThrownBy(() -> relay(Duration.ofSeconds(5), 4).exchange("127.0.0.1", port, KdcProxyMessage.frame(new byte[]{1})).block(Duration.ofSeconds(10)))
@@ -265,7 +265,7 @@ class TcpManagedKdcRelayAdapterTest {
     }
 
     @Test
-    @DisplayName("2026-11-26 : une réponse COMMENCÉE n'est jamais rejouée (coupée au milieu, ou mal formée) : 502 après UNE connexion")
+    @DisplayName("2026-11-26: a response that has STARTED is never replayed (cut midway, or malformed): 502 after ONE connection")
     void anAnsweredRequestIsNeverReplayed() throws Exception {
         int partial = servePerConnection((n, body, out, socket) -> {
             out.write(new byte[]{0, 0}); // half of the length, then the connection goes
@@ -274,7 +274,7 @@ class TcpManagedKdcRelayAdapterTest {
         });
         assertThatThrownBy(() -> relay(Duration.ofSeconds(5), 4).exchange("127.0.0.1", partial, KdcProxyMessage.frame(new byte[]{1})).block(Duration.ofSeconds(10)))
                 .isInstanceOf(BadGatewayException.class);
-        assertThat(this.connections.get()).as("réponse commencée : aucun nouvel essai").isEqualTo(1);
+        assertThat(this.connections.get()).as("response started: no new attempt").isEqualTo(1);
         close();
 
         int halfBody = servePerConnection((n, body, out, socket) -> {
@@ -292,11 +292,11 @@ class TcpManagedKdcRelayAdapterTest {
         });
         assertThatThrownBy(() -> relay(Duration.ofSeconds(5), 4).exchange("127.0.0.1", reserved, KdcProxyMessage.frame(new byte[]{1})).block(Duration.ofSeconds(10)))
                 .isInstanceOf(BadGatewayException.class);
-        assertThat(this.connections.get()).as("le KDC a répondu (mal) : aucun nouvel essai").isEqualTo(1);
+        assertThat(this.connections.get()).as("the KDC answered (badly): no new attempt").isEqualTo(1);
     }
 
     @Test
-    @DisplayName("2026-11-26 : sous le budget minimal du délai global, pas de nouvel essai ; le délai global n'est jamais dépassé")
+    @DisplayName("2026-11-26: below the minimum budget of the overall timeout, no new attempt; the overall timeout is never exceeded")
     void theNewTryStaysWithinTheTimeout() throws Exception {
         int port = servePerConnection((n, body, out, socket) -> socket.setSoLinger(true, 0));
         Duration timeout = Duration.ofMillis(TcpManagedKdcRelayAdapter.RETRY_MIN_BUDGET_MS - 200);
@@ -325,7 +325,7 @@ class TcpManagedKdcRelayAdapterTest {
     }
 
     @Test
-    @DisplayName("2026-11-27 : un délai de CONNEXION dépassé n'est pas réessayé (rien ne répond à cette adresse) : 502 après un seul connect-timeout")
+    @DisplayName("2026-11-27: an exceeded CONNECT timeout is not retried (nothing answers at this address): 502 after a single connect-timeout")
     void aConnectTimeoutIsNotTriedAgain() throws Exception {
         // A listener that never accepts, its queue full: Linux drops the next SYNs, and a connect times out.
         try (ServerSocket full = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
@@ -342,15 +342,15 @@ class TcpManagedKdcRelayAdapterTest {
                         socket.close();
                     }
                 }
-                assumeTrue(timesOut, "ce système n'abandonne pas les SYN d'une file d'acceptation pleine : pas de délai de connexion simulable");
+                assumeTrue(timesOut, "this system does not drop the SYNs of a full accept queue: no connect timeout can be simulated");
                 Duration connectTimeout = Duration.ofMillis(800);
                 TcpManagedKdcRelayAdapter relay = new TcpManagedKdcRelayAdapter(connectTimeout, Duration.ofSeconds(5), 4);
                 long start = System.nanoTime();
                 assertThatThrownBy(() -> relay.exchange("127.0.0.1", full.getLocalPort(), KdcProxyMessage.frame(new byte[]{1})).block(Duration.ofSeconds(10)))
                         .isInstanceOf(BadGatewayException.class).hasMessageContaining("KERBEROS_KDC_UNREACHABLE");
                 Duration took = Duration.ofNanos(System.nanoTime() - start);
-                assertThat(took).as("le connect a bien attendu son délai").isGreaterThanOrEqualTo(connectTimeout.minusMillis(100));
-                assertThat(took).as("un seul connect-timeout, sans pause ni second essai (%d + %d + %d ms avec)", connectTimeout.toMillis(),
+                assertThat(took).as("the connect did wait for its timeout").isGreaterThanOrEqualTo(connectTimeout.minusMillis(100));
+                assertThat(took).as("a single connect-timeout, without a pause or a second attempt (%d + %d + %d ms with)", connectTimeout.toMillis(),
                                 TcpManagedKdcRelayAdapter.RETRY_PAUSE_MS, connectTimeout.toMillis())
                         .isLessThan(connectTimeout.plusMillis(TcpManagedKdcRelayAdapter.RETRY_PAUSE_MS + 300));
             } finally {

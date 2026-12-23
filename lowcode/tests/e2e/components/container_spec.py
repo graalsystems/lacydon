@@ -12,7 +12,7 @@ from tests.schema import E2EPaths
 
 # dotenv.load_dotenv()
 config = Config(".env")
-# Les tests ne sont pas lancés depuis src
+# The tests are not run from src
 LOG_CONFIG = config("LOG_CONFIG", default="src/etl/logging.conf")
 DOCKER_USERNAME = config("DOCKER_USERNAME")
 DOCKER_PASSWORD = config("DOCKER_PASSWORD")

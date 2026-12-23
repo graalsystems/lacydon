@@ -30,10 +30,10 @@ public class CompositeJwtDecoder implements JwtDecoder {
 
     @Override
     public Jwt decode(String token) throws JwtException {
-        // BadJwtException, pas JwtException : JwtAuthenticationProvider rend la première en
-        // InvalidBearerTokenException (401) et toute autre en AuthenticationServiceException (500).
-        // Avant le 2026-10-03, « Authorization: Bearer n-importe-quoi » sortait en 500, et un jeton
-        // sans `iss` en NullPointerException.
+        // BadJwtException, not JwtException: JwtAuthenticationProvider turns the former into
+        // InvalidBearerTokenException (401) and any other into AuthenticationServiceException (500).
+        // Before 2026-10-03, "Authorization: Bearer anything-at-all" came out as 500, and a token
+        // without `iss` as NullPointerException.
         String issuer;
         try {
             issuer = SignedJWT.parse(token).getJWTClaimsSet().getStringClaim(JwtClaimNames.ISS);

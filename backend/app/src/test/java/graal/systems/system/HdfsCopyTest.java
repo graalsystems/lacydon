@@ -25,7 +25,7 @@ class HdfsCopyTest {
         HdfsCopyOptions o = new HdfsCopyOptions();
         o.setHdfsConnectionId("nn-1");
         o.setSources(List.of("/data/raw/", "/user/hive/warehouse/ventes.db"));
-        o.setTarget("s3a://lac-projet/hdfs/");
+        o.setTarget("s3a://lac-project/hdfs/");
         return o;
     }
 
@@ -36,23 +36,23 @@ class HdfsCopyTest {
     }
 
     @Test
-    @DisplayName("chaque répertoire va sous <cible>/<son nom> ; la connexion devient options.connections ; le bucket se lit")
+    @DisplayName("each directory goes under <target>/<its name>; the connection becomes options.connections; the bucket is read")
     void planAndConnections() {
         HdfsCopyOptions o = options();
-        o.setConnections(List.of("autre"));
+        o.setConnections(List.of("other"));
         HdfsCopy.normalize(job(o));
         assertThat(o.getConnections()).containsExactly("nn-1");
         assertThat(HdfsCopy.plan(o)).containsExactly(
-                Map.of("source", "/data/raw", "destination", "s3a://lac-projet/hdfs/raw"),
-                Map.of("source", "/user/hive/warehouse/ventes.db", "destination", "s3a://lac-projet/hdfs/ventes.db"));
-        assertThat(HdfsCopy.bucket("s3a://lac-projet/hdfs")).isEqualTo("lac-projet");
+                Map.of("source", "/data/raw", "destination", "s3a://lac-project/hdfs/raw"),
+                Map.of("source", "/user/hive/warehouse/ventes.db", "destination", "s3a://lac-project/hdfs/ventes.db"));
+        assertThat(HdfsCopy.bucket("s3a://lac-project/hdfs")).isEqualTo("lac-project");
         assertThat(HdfsCopy.bucket("s3a://Lac/x")).isNull();
-        o.setTarget("s3a://lac-projet");
-        assertThat(HdfsCopy.plan(o).getFirst()).containsEntry("destination", "s3a://lac-projet/raw");
+        o.setTarget("s3a://lac-project");
+        assertThat(HdfsCopy.plan(o).getFirst()).containsEntry("destination", "s3a://lac-project/raw");
     }
 
     @Test
-    @DisplayName("refus nommés : connexion, sources (vide, racine, relatif, '..', injection, même nom, trop), cible, bornes, GPU, image")
+    @DisplayName("explicit refusals: connection, sources (empty, root, relative, '..', injection, same name, too many), target, bounds, GPU, image")
     void refusals() {
         HdfsCopyOptions noConnection = options();
         noConnection.setHdfsConnectionId("a;b");

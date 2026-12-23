@@ -45,7 +45,7 @@ public class R2dbcInstanceTypeRepositoryAdapterImpl implements InstanceTypeRepos
         String gpusMemory = row.get("gpu_memory", String.class);
         instanceType.setGpuMemory(StringUtils.isBlank(gpusMemory) ? null : DataSize.parse(gpusMemory));
 
-        // Colonne facultative : NULL n'est pas « une carte » (l'unboxing sortait en NullPointerException).
+        // Optional column: NULL is not "a card" (unboxing came out as a NullPointerException).
         Integer gpus = row.get("gpus", Integer.class);
         instanceType.setGpus(gpus == null ? 0 : gpus);
 
@@ -99,10 +99,10 @@ public class R2dbcInstanceTypeRepositoryAdapterImpl implements InstanceTypeRepos
     }
 
     /**
-     * Un job nomme ses types dans ses options (JSON : {@code "instance_type"}, {@code
-     * "worker_instance_type"}…), un run dans {@code instance_type}, un espace dans le sien. Le test
-     * sur le JSON des options est textuel et volontairement LARGE : mieux vaut refuser une suppression
-     * à tort que retirer un type qu'un job planifié lancera cette nuit.
+     * A job names its types in its options (JSON: {@code "instance_type"}, {@code
+     * "worker_instance_type"}…), a run in {@code instance_type}, a workspace in its own. The test
+     * on the options JSON is textual and deliberately WIDE: better to refuse a deletion
+     * wrongly than to remove a type that a scheduled job will launch tonight.
      */
     @Override
     public Mono<Boolean> isInstanceTypeUsed(String id) {

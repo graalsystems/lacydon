@@ -28,9 +28,10 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Le modèle d'un run {@code iceberg-migration} (ADR 0105, lot H4), au LANCEMENT : la configuration Spark du métastore
- * du client (celle de {@link HiveMetastoreConnections#conf}, H2d), celle du client HDFS kerbérisé si une connexion
- * {@code hdfs} est citée, et le plan JSON passé au script ({@code action}, {@code namespace}, tables). Aucun secret.
+ * The model of an {@code iceberg-migration} run (ADR 0105, lot H4), at LAUNCH: the Spark configuration of the
+ * customer's metastore (that of {@link HiveMetastoreConnections#conf}, H2d), that of the Kerberized HDFS
+ * client if an {@code hdfs} connection is cited, and the JSON plan passed to the script ({@code action},
+ * {@code namespace}, tables). No secret.
  */
 @Component
 public class IcebergMigrationSources {
@@ -73,22 +74,22 @@ public class IcebergMigrationSources {
         String action = IcebergMigration.action(options);
         if ("migrate".equals(action)) {
             if (metastore.hive4()) {
-                // Le HiveCatalog d'Iceberg charge le client Hive du classpath PRINCIPAL de Spark (2.3.9, get_table) : le
-                // client 3.1.3 isolé ne sert que le catalogue de session. Mesuré le 2026-11-07 sur un vrai 4.0.1.
+                // Iceberg's HiveCatalog loads the Hive client of Spark's MAIN classpath (2.3.9, get_table): the
+                // isolated 3.1.3 client only serves the session catalog. Measured on 2026-11-07 on a real 4.0.1.
                 throw StandardErrorCodes.RUN_CONNECTION_INVALID.wrapAsException(
                         "iceberg-migration: migrate rewrites the table inside the metastore through Iceberg's Hive client, which "
                                 + "cannot read a Hive 4.x metastore (connection " + metastore.getId() + ", hive_version 4): use "
                                 + "snapshot, add_files or copy");
             }
-            // migrate remplace la table DANS le catalogue de session : il doit être celui d'Iceberg, sur le métastore.
+            // migrate replaces the table IN the session catalog: it must be Iceberg's, on the metastore.
             conf.put("spark.sql.catalog.spark_catalog", "org.apache.iceberg.spark.SparkSessionCatalog");
             conf.put("spark.sql.catalog.spark_catalog.type", "hive");
         } else if ("snapshot".equals(action)) {
-            // snapshot exige un catalogue de session d'Iceberg (sinon « Cannot create Iceberg table in non-Iceberg
-            // Catalog ») ; la table Hive source y est lue par le catalogue de session de SPARK, à qui SparkSessionCatalog
-            // délègue toute table qui n'est pas Iceberg. Le catalogue Iceberg propre de la session ne sert à rien ici :
-            // un catalogue hadoop JETABLE sous /tmp, jamais le HiveCatalog — qui appellerait get_table avec le client
-            // 2.3.9 et casserait un métastore 4.x. Mesuré le 2026-11-07 sur de vrais 3.1.3 et 4.0.1.
+            // snapshot requires an Iceberg session catalog (otherwise "Cannot create Iceberg table in non-Iceberg
+            // Catalog"); the source Hive table is read there by SPARK's session catalog, to which SparkSessionCatalog
+            // delegates any table that is not Iceberg. The session's own Iceberg catalog is of no use here:
+            // a DISPOSABLE hadoop catalog under /tmp, never the HiveCatalog — which would call get_table with the
+            // 2.3.9 client and break a 4.x metastore. Measured on 2026-11-07 on real 3.1.3 and 4.0.1.
             conf.put("spark.sql.catalog.spark_catalog", "org.apache.iceberg.spark.SparkSessionCatalog");
             conf.put("spark.sql.catalog.spark_catalog.type", "hadoop");
             conf.put("spark.sql.catalog.spark_catalog.warehouse", "/tmp/graal-session-catalog");

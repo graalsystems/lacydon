@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le modèle de sécurité, fonction par fonction : chaque règle a son test qui échoue sans elle."""
+"""The security model, function by function: each rule has its test that fails without it."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def test_hidden_email_falls_back_to_atlassian_account_id() -> None:
 def test_user_without_email_or_account_is_unresolved_never_guessed() -> None:
     layer = (UserEntry(email=None, account_id=None, label="user:Bob"),)
     result = resolve_acl([layer])
-    assert result.acl == []  # fail closed : jamais None
+    assert result.acl == []  # fail closed: never None
     assert result.unresolved == ("user:Bob",)
     assert result.unresolved_summary == {"count": 1, "samples": ["user:Bob"]}
 
@@ -79,7 +79,7 @@ def test_intersection_never_emits_group_principals() -> None:
     space = (GroupEntry("g-space", members),)
     page = (GroupEntry("g-page", (Member(email="b@x.fr"),)),)
     result = resolve_acl([space, page])
-    assert result.acl == ["user:b@x.fr"]  # ni group:g-space ni group:g-page
+    assert result.acl == ["user:b@x.fr"]  # neither group:g-space nor group:g-page
 
 
 def test_disjoint_layers_give_an_empty_list() -> None:
@@ -169,7 +169,7 @@ def test_overrides_file_resolves_a_principal_as_last_resort(tmp_path) -> None:  
     entries = overrides.entries_for(["nope", "siteGroup:s1:7"])
     assert entries is not None
     result = resolve_acl([entries])
-    assert result.acl == ["org:all"]  # org:all est dans la liste : toute l'organisation
+    assert result.acl == ["org:all"]  # org:all is in the list: the whole organization
     only = overrides.entries_for(["siteGroup:s1:7"])
     assert only is not None
     assert resolve_acl([only[:3]]).acl == [

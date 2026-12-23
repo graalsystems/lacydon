@@ -31,15 +31,15 @@ public class Metadata implements Serializable {
     private Map<String, Object> others = new HashMap<>();
 
     /**
-     * Cles dont la valeur est un SECRET (ADR 0015) : chiffree en base, ouverte en clair pour le
-     * domaine, et jamais rendue par l'API.
+     * Keys whose value is a SECRET (ADR 0015): encrypted in the database, opened in clear text for the
+     * domain, and never returned by the API.
      *
-     * <p>Ce marquage est <strong>transitoire</strong> : il n'est ni serialise en JSON (donc jamais
-     * ecrit en base ni rendu par l'API), ni compare par {@code equals}. Il est pose par le magasin
-     * de secrets quand il scelle une valeur ({@code TenantSecretStore#sealInto}) et par le
-     * registre quand il ouvre une valeur scellee a la lecture. Il ne survit pas a un aller-retour
-     * JSON (un {@code PATCH} passe par la), et c'est pour cela que le registre relit AUSSI la
-     * ligne en base avant d'ecrire : la base sait quelles cles etaient scellees.</p>
+     * <p>This marking is <strong>transient</strong>: it is neither serialized to JSON (hence never
+     * written to the database or returned by the API), nor compared by {@code equals}. It is set by the secret
+     * store when it seals a value ({@code TenantSecretStore#sealInto}) and by the
+     * registry when it opens a sealed value on read. It does not survive a JSON
+     * round trip (a {@code PATCH} goes through one), and this is why the registry ALSO re-reads the
+     * row in the database before writing: the database knows which keys were sealed.</p>
      */
     @JsonIgnore
     @ToString.Exclude
@@ -60,7 +60,7 @@ public class Metadata implements Serializable {
         return !others.isEmpty();
     }
 
-    /** Marque {@code key} comme secrete (voir {@link #secretKeys}). */
+    /** Marks {@code key} as secret (see {@link #secretKeys}). */
     public void markSecret(String key) {
         if (this.secretKeys == null) {
             this.secretKeys = new LinkedHashSet<>();
@@ -68,13 +68,13 @@ public class Metadata implements Serializable {
         this.secretKeys.add(key);
     }
 
-    /** Vrai si {@code key} a ete marquee secrete sur CET objet. */
+    /** True if {@code key} has been marked secret on THIS object. */
     @JsonIgnore
     public boolean isSecret(String key) {
         return this.secretKeys != null && this.secretKeys.contains(key);
     }
 
-    /** Les cles marquees secretes sur cet objet (vide, jamais {@code null}). Lecture seule. */
+    /** The keys marked secret on this object (empty, never {@code null}). Read-only. */
     @JsonIgnore
     public Set<String> secretKeys() {
         return this.secretKeys == null ? Collections.emptySet() : Collections.unmodifiableSet(this.secretKeys);

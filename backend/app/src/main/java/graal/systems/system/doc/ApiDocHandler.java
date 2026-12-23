@@ -23,30 +23,31 @@ import reactor.core.scheduler.Schedulers;
 import java.util.List;
 
 /**
- * La documentation interactive du contrat (dette 24, décision D3 du 2026-10-27), sous
- * {@code /api/v1/docs} : la page, ses fichiers et le document OpenAPI, tous servis par graal-api, sur la
- * même origine que la console (ADR 0006), sans CDN.
+ * The interactive documentation of the contract (debt 24, decision D3 of 2026-10-27), under
+ * {@code /api/v1/docs}: the page, its files and the OpenAPI document, all served by graal-api, on the
+ * same origin as the console (ADR 0006), without a CDN.
  *
  * <ul>
- *   <li>{@code GET /api/v1/docs} et {@code GET /api/v1/docs/assets/{asset}} : publics (la page et la
- *       distribution Swagger UI ne disent rien de l'installation), liste fermée ({@link ApiDocAssets}) ;</li>
- *   <li>{@code GET /api/v1/docs/openapi.json} : le contrat ({@link ApiDocContract}), derrière un jeton,
- *       sauf si l'exploitant publie la documentation ({@code graal.system.api-docs.public}, voir
+ *   <li>{@code GET /api/v1/docs} and {@code GET /api/v1/docs/assets/{asset}}: public (the page and the
+ *       Swagger UI distribution say nothing about the installation), closed list
+ *       ({@link ApiDocAssets});</li>
+ *   <li>{@code GET /api/v1/docs/openapi.json}: the contract ({@link ApiDocContract}), behind a token,
+ *       unless the operator publishes the documentation ({@code graal.system.api-docs.public}, see
  *       {@code GraalSecurityConfig}).</li>
  * </ul>
  *
- * <p>Chaque réponse porte sa propre politique : {@code default-src 'none'}, scripts, styles et connexions
- * vers {@code 'self'} seulement (rien d'externe ne peut se charger, même par une description du contrat
- * rendue en Markdown), {@code frame-ancestors 'self'} et {@code X-Frame-Options: SAMEORIGIN} (la console
- * l'embarque ; aucun autre site). Les en-têtes posés ici gagnent sur ceux de Spring Security, qui
- * n'écrit un en-tête que s'il est absent de la réponse ({@code ApiDocsContextTest} le mesure).</p>
+ * <p>Each response carries its own policy: {@code default-src 'none'}, scripts, styles and connections
+ * to {@code 'self'} only (nothing external can be loaded, even through a contract description
+ * rendered as Markdown), {@code frame-ancestors 'self'} and {@code X-Frame-Options: SAMEORIGIN} (the console
+ * embeds it; no other site). The headers set here win over Spring Security's, which
+ * only writes a header if it is absent from the response ({@code ApiDocsContextTest} measures it).</p>
  */
 @Component
 public class ApiDocHandler {
 
     /**
-     * {@code style-src 'unsafe-inline'} : Swagger UI pose des attributs {@code style} (React) ; aucun script
-     * en ligne n'est admis, ni {@code eval}. {@code img-src data:} : les icônes de sa feuille de style.
+     * {@code style-src 'unsafe-inline'}: Swagger UI sets {@code style} attributes (React); no inline
+     * script is allowed, nor {@code eval}. {@code img-src data:}: the icons of its stylesheet.
      */
     static final String CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             + "img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; "
@@ -76,7 +77,7 @@ public class ApiDocHandler {
     }
 
     public Mono<ServerResponse> contract(ServerRequest request) {
-        // Jamais dans un cache partagé : derrière un jeton par défaut.
+        // Never in a shared cache: behind a token by default.
         return this.contract.flatMap(asset -> serve(request, asset, "private, no-cache"));
     }
 

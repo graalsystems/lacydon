@@ -20,9 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * ADR 0113, suite 2 : graal-api se connecte au moteur avec le mot de passe de la génération COURANTE ; il ne passe au
- * candidat suivant (génération précédente, puis 0) que sur un refus d'AUTHENTIFICATION — le temps qu'un moteur en cours
- * de redémarrage porte le nouveau Secret. Toute autre erreur remonte au premier essai : aucune requête n'est rejouée.
+ * ADR 0113, follow-up 2: graal-api connects to the engine with the password of the CURRENT generation; it only moves to
+ * the next candidate (previous generation, then 0) on an AUTHENTICATION refusal — the time it takes for an engine
+ * being restarted to carry the new Secret. Any other error surfaces on the first try: no query is replayed.
  */
 class EngineAccountCandidatesTest {
 
@@ -31,7 +31,7 @@ class EngineAccountCandidatesTest {
     }
 
     @Test
-    @DisplayName("génération courante acceptée : un seul essai")
+    @DisplayName("current generation accepted: a single attempt")
     void theCurrentGenerationIsTriedFirstAndAlone() throws SQLException {
         List<String> tried = new ArrayList<>();
         String result = JdbcDataWarehouseSqlAdapter.withCandidates(List.of("g3", "g2", "g0"), p -> {
@@ -43,7 +43,7 @@ class EngineAccountCandidatesTest {
     }
 
     @Test
-    @DisplayName("refus d'authentification : le candidat suivant ; tous refusés : le dernier refus remonte")
+    @DisplayName("authentication refused: the next candidate; all refused: the last refusal is raised")
     void anAuthenticationRefusalTriesTheNext() throws SQLException {
         List<String> tried = new ArrayList<>();
         String result = JdbcDataWarehouseSqlAdapter.withCandidates(List.of("g3", "g2", "g0"), p -> {
@@ -65,7 +65,7 @@ class EngineAccountCandidatesTest {
     }
 
     @Test
-    @DisplayName("toute autre erreur (requête fausse, moteur injoignable) : remontée au premier essai, rien n'est rejoué")
+    @DisplayName("any other error (wrong query, engine unreachable): raised at the first attempt, nothing is replayed")
     void anyOtherErrorIsNotRetried() {
         List<String> tried = new ArrayList<>();
         assertThatThrownBy(() -> JdbcDataWarehouseSqlAdapter.withCandidates(List.of("g3", "g2"), p -> {

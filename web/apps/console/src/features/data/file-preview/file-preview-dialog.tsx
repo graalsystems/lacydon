@@ -30,25 +30,25 @@ import {
 } from './preview-kind';
 
 /**
- * Aperçu d'un fichier (objet d'un bucket, librairie) dans un dialogue : code et texte, JSON indenté,
- * CSV en tableau, PDF, image, Parquet (schéma + premières lignes). Un type inconnu ou binaire :
- * « aperçu indisponible » et le bouton Télécharger.
+ * Preview of a file (bucket object, library) in a dialog: code and text, indented JSON,
+ * CSV as a table, PDF, image, Parquet (schema + first rows). An unknown or binary type:
+ * "preview unavailable" and the Download button.
  *
- * SÉCURITÉ — le contenu est une donnée utilisateur NON FIABLE :
- * - texte, JSON, CSV, Parquet sont rendus comme des NŒUDS TEXTE React (échappés) ; aucun
- *   `dangerouslySetInnerHTML`, aucun rendu Markdown/HTML/SVG — un `.html` ou un `.svg` montre sa source ;
- * - image : `<img>` sur une URL `blob:` dont le type vient des OCTETS (PNG, JPEG, GIF, WebP) ; un
- *   SVG n'est jamais affiché comme image ;
- * - PDF : cadre sur une URL `blob:` de type `application/pdf` POSÉ par la console (signature `%PDF-`
- *   vérifiée), jamais repris de la réponse ; le navigateur ne peut donc que lancer son lecteur PDF.
- *   Le cadre n'a PAS d'attribut `sandbox` : Chromium refuse d'ouvrir son lecteur PDF dans un cadre
- *   isolé (mesuré le 2026-10-30, Chromium 1243 : `sandbox=""` et `sandbox="allow-scripts"` rendent
- *   la page d'erreur, sans `sandbox` le PDF s'affiche). La CSP de la console autorise `frame-src blob:`
- *   pour lui, et garde `object-src 'none'` (`docker/templates/http-default.conf.template`).
+ * SECURITY — the content is UNTRUSTED user data:
+ * - text, JSON, CSV, Parquet are rendered as React TEXT NODES (escaped); no
+ *   `dangerouslySetInnerHTML`, no Markdown/HTML/SVG rendering — a `.html` or `.svg` shows its source;
+ * - image: `<img>` on a `blob:` URL whose type comes from the BYTES (PNG, JPEG, GIF, WebP); an
+ *   SVG is never displayed as an image;
+ * - PDF: frame on a `blob:` URL of type `application/pdf` SET by the console (`%PDF-` signature
+ *   checked), never taken from the response; the browser can therefore only launch its PDF viewer.
+ *   The frame has NO `sandbox` attribute: Chromium refuses to open its PDF viewer in an isolated
+ *   frame (measured on 2026-10-30, Chromium 1243: `sandbox=""` and `sandbox="allow-scripts"` render
+ *   the error page, without `sandbox` the PDF displays). The console's CSP allows `frame-src blob:`
+ *   for it, and keeps `object-src 'none'` (`docker/templates/http-default.conf.template`).
  *
- * TAILLE — jamais plus que le plafond de `PREVIEW_LIMITS` : lecture partielle pour le texte (`Range`), refus
- * AVANT téléchargement au-delà du plafond pour PDF et image, Parquet lu par plages — pied de page puis
- * premiers groupes de lignes, quel que soit le fichier (`load-preview.ts`, `ranged-file.ts`).
+ * SIZE — never more than the cap of `PREVIEW_LIMITS`: partial read for text (`Range`), refusal
+ * BEFORE download beyond the cap for PDF and image, Parquet read by ranges — footer then
+ * first row groups, whatever the file (`load-preview.ts`, `ranged-file.ts`).
  */
 export function FilePreviewDialog({
   tenantId,
@@ -59,9 +59,9 @@ export function FilePreviewDialog({
   testId = 'file-preview',
 }: {
   tenantId: string;
-  /** `null` = dialogue fermé. */
+  /** `null` = dialog closed. */
   file: PreviewFile | null;
-  /** Requête de téléchargement du fichier (celle du bouton Télécharger) ; `null` quand fermé. */
+  /** Download request of the file (that of the Download button); `null` when closed. */
   source: DownloadSource | null;
   onOpenChange: (open: boolean) => void;
   onDownload: () => void;
@@ -75,7 +75,7 @@ export function FilePreviewDialog({
     queryFn: ({ signal }) =>
       loadPreview(file as PreviewFile, format as PreviewFormat, source as DownloadSource, { signal }),
     enabled: open,
-    // Jusqu'à 32 Mio en mémoire : rien ne reste en cache une fois le dialogue fermé.
+    // Up to 32 MiB in memory: nothing stays cached once the dialog is closed.
     gcTime: 0,
     staleTime: Infinity,
     retry: false,
@@ -216,9 +216,9 @@ function Note({ children, testId }: { children: ReactNode; testId?: string }) {
 }
 
 /**
- * Pose une URL `blob:` sur l'élément le temps qu'il est monté, et la révoque à son retrait : une
- * fonction de nettoyage de `ref` (React 19), sans état ni effet — un `useEffect` + `setState` rendrait
- * deux fois, et le double montage du mode strict révoquerait une URL encore affichée.
+ * Sets a `blob:` URL on the element while it is mounted, and revokes it on removal: a
+ * `ref` cleanup function (React 19), without state or effect — a `useEffect` + `setState` would render
+ * twice, and strict mode's double mount would revoke a URL still displayed.
  */
 function useBlobSource<T extends HTMLIFrameElement | HTMLImageElement>(blob: Blob) {
   return useCallback(
@@ -235,7 +235,7 @@ function useBlobSource<T extends HTMLIFrameElement | HTMLImageElement>(blob: Blo
 function PdfFrame({ blob, name, testId }: { blob: Blob; name: string; testId: string }) {
   const { t } = useTranslation();
   const attach = useBlobSource<HTMLIFrameElement>(blob);
-  // Pas de `sandbox` : voir l'en-tête du fichier (Chromium n'ouvre pas son lecteur PDF dans un cadre isolé).
+  // No `sandbox`: see the file header (Chromium does not open its PDF viewer in an isolated frame).
   return (
     <iframe
       ref={attach}

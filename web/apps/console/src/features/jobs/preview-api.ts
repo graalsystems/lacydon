@@ -3,10 +3,10 @@ import { apiFetch, apiRequest } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Aperçu d'une étape d'un job low-code (lot L07, F2.4) — `createLowCodePreview`, `findLowCodePreview`.
- * Un run ÉPHÉMÈRE (le DAG réduit à l'étape et à ses ancêtres), lancé comme n'importe quel run : il
- * exige `/run/create` et consomme du quota ; le job n'est pas modifié. Le statut se RELIT toutes les
- * 2,5 s jusqu'à `complete` ou `failed`.
+ * Preview of a step of a low-code job (lot L07, F2.4) — `createLowCodePreview`, `findLowCodePreview`.
+ * An EPHEMERAL run (the DAG reduced to the step and its ancestors), launched like any run: it
+ * requires `/run/create` and consumes quota; the job is not modified. The status is READ again every
+ * 2.5 s until `complete` or `failed`.
  */
 export type PreviewStatus = 'pending' | 'running' | 'complete' | 'failed';
 export type LowCodePreview = {
@@ -36,9 +36,9 @@ export const isPreviewDone = (status: string | undefined) => status === 'complet
 const previewsUrl = (jobId: string) => `/jobs/${encodeURIComponent(jobId)}/previews`;
 
 /**
- * `POST /jobs/{id}/previews` → **202 avec un corps** (l'aperçu créé). Le mutator de `@graal/api` ne
- * lit aucun corps de 202 (`readBody`, pensé pour les suppressions) : on relit donc la réponse ici,
- * dont le flux n'a pas été consommé. Défaut signalé au propriétaire de `packages/api`.
+ * `POST /jobs/{id}/previews` → **202 with a body** (the created preview). The `@graal/api` mutator does not
+ * read any 202 body (`readBody`, designed for deletions): so we read the response here,
+ * whose stream has not been consumed. Defect reported to the owner of `packages/api`.
  */
 export async function createPreview(
   jobId: string,
@@ -73,7 +73,7 @@ export const previewQuery = (tenant: string, jobId: string, previewId: string) =
     refetchInterval: (query) => (isPreviewDone(query.state.data?.status) ? false : PREVIEW_POLL_MS),
   });
 
-/** Les étapes du DAG d'un job low-code (`options.definition.tasks`), dans l'ordre du DAG. */
+/** The steps of the DAG of a low-code job (`options.definition.tasks`), in DAG order. */
 export function dagTasks(options: unknown): { id: string; type?: string }[] {
   const definition = (options as { definition?: unknown } | undefined)?.definition;
   const parsed: unknown = typeof definition === 'string' ? safeJson(definition) : definition;

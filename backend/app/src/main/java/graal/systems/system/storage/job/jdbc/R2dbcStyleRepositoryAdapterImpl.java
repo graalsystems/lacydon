@@ -56,8 +56,8 @@ public class R2dbcStyleRepositoryAdapterImpl implements StyleRepositoryAdapter {
     @Override
     public Mono<String> findTenantIdByDomain(String host) {
         return this.databaseClient
-                // Le CASE garde le cast hors des lignes qui ne nomment pas la cle (metadata est un texte
-                // libre herite : une ligne non JSON ne doit pas faire echouer la recherche).
+                // The CASE keeps the cast away from rows that do not name the key (metadata is inherited
+                // free text: a non-JSON row must not fail the search).
                 .sql("""
                         select id from s_system.style
                         where case when metadata like '%"custom_domain"%'

@@ -23,9 +23,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Chantier démarrage (2026-11-03) : Liquibase n'est plus relancé quand la base a déjà joué jusqu'au
- * bout exactement ces changelogs (3 à 5 s par démarrage). Ce test tient les deux sens : on saute
- * quand rien n'a changé, on rejoue dès que quelque chose a changé ou que le saut est refusé.
+ * Startup workstream (2026-11-03): Liquibase is no longer rerun when the database has already played
+ * exactly these changelogs to the end (3 to 5 s per startup). This test holds both directions: we skip
+ * when nothing has changed, we replay as soon as something has changed or the skip is refused.
  */
 class GraalMigrationsFingerprintTest {
 
@@ -58,41 +58,41 @@ class GraalMigrationsFingerprintTest {
     }
 
     @Test
-    @DisplayName("base neuve : tout est joué et l'empreinte inscrite ; au redémarrage, rien n'est relancé ; "
-            + "contextes changés, empreinte effacée ou saut refusé : Liquibase tourne")
+    @DisplayName("new database: everything is played and the fingerprint recorded; on restart, nothing is run again; "
+            + "contexts changed, fingerprint erased or skip refused: Liquibase runs")
     void liquibaseIsSkippedOnlyWhenNothingChanged() throws Exception {
         GraalMigrations first = migrate("graal", Map.of(), true);
-        assertThat(first.skipped()).as("base neuve : les changelogs sont joués").isFalse();
+        assertThat(first.skipped()).as("new database: the changelogs are played").isFalse();
         assertThat(count("select count(*) from " + GraalMigrations.FINGERPRINT_TABLE)).isEqualTo(1);
         assertThat(count("select count(*) from s_tenant.databasechangelog")).isPositive();
 
-        // Preuve que Liquibase ne passe PAS : une ligne de DATABASECHANGELOG effacée à la main ne
-        // serait pas réinscrite par un saut (Liquibase, lui, rejouerait le changeset et la réinscrirait).
+        // Proof that Liquibase does NOT run: a DATABASECHANGELOG row erased by hand would not be
+        // re-recorded by a skip (Liquibase, for its part, would replay the changeset and record it again).
         long seeded = count("select count(*) from s_firewall.databasechangelog");
         execute("create table s_firewall.databasechangelog_keep as select * from s_firewall.databasechangelog");
         execute("delete from s_firewall.databasechangelog");
         GraalMigrations restart = migrate("graal", Map.of(), true);
-        assertThat(restart.skipped()).as("même empreinte : aucun changelog lancé").isTrue();
+        assertThat(restart.skipped()).as("same fingerprint: no changelog run").isTrue();
         assertThat(count("select count(*) from s_firewall.databasechangelog")).isZero();
         execute("insert into s_firewall.databasechangelog select * from s_firewall.databasechangelog_keep");
         execute("drop table s_firewall.databasechangelog_keep");
         assertThat(count("select count(*) from s_firewall.databasechangelog")).isEqualTo(seeded);
 
-        // Le saut refusé (GRAAL_LIQUIBASE_SKIP_WHEN_UNCHANGED=false) : Liquibase tourne, rien à jouer.
+        // The skip refused (GRAAL_LIQUIBASE_SKIP_WHEN_UNCHANGED=false): Liquibase runs, nothing to play.
         assertThat(migrate("graal", Map.of(), false).skipped()).isFalse();
 
-        // Des paramètres de changelog : jamais de saut (leur valeur n'entre jamais en base, même hachée).
+        // Changelog parameters: never a skip (their value never goes into the database, even hashed).
         assertThat(migrate("graal", Map.of("LOKI_PASSWORD", "p"), true).skipped()).isFalse();
         assertThat(count("select count(*) from " + GraalMigrations.FINGERPRINT_TABLE)).isEqualTo(1);
 
-        // Empreinte effacée (le geste documenté) : Liquibase tourne, et la réinscrit.
+        // Fingerprint erased (the documented gesture): Liquibase runs, and records it again.
         execute("delete from " + GraalMigrations.FINGERPRINT_TABLE);
         assertThat(migrate("graal", Map.of(), true).skipped()).isFalse();
         assertThat(migrate("graal", Map.of(), true).skipped()).isTrue();
     }
 
     @Test
-    @DisplayName("l'empreinte est stable d'un appel à l'autre, et change avec les contextes")
+    @DisplayName("the fingerprint is stable from one call to the next, and changes with the contexts")
     void theFingerprintDependsOnTheContexts() throws Exception {
         GraalMigrations graal = new GraalMigrations(db.dataSource(), "graal", Map.of(), true);
         graal.setResourceLoader(new DefaultResourceLoader());

@@ -25,11 +25,11 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * {@link RealmAdmin} par l'API REST d'administration de Keycloak, en JSON brut : le document relu est
- * renvoyé tel quel, champs inconnus compris (aucune perte par une représentation Java plus ancienne
- * que le serveur). Jeton : celui du compte de provisionnement de graal-api (realm {@code master}),
- * fourni par le client d'administration existant. Appels BLOQUANTS : à n'appeler que hors boucle
- * d'événements ({@code Blocking}).
+ * {@link RealmAdmin} through Keycloak's administration REST API, in raw JSON: the document read back is
+ * sent back as is, unknown fields included (no loss through a Java representation older
+ * than the server). Token: that of graal-api's provisioning account (realm {@code master}),
+ * provided by the existing administration client. BLOCKING calls: only to be called outside the event
+ * loop ({@code Blocking}).
  */
 public final class HttpRealmAdmin implements RealmAdmin {
 
@@ -68,7 +68,7 @@ public final class HttpRealmAdmin implements RealmAdmin {
 
     @Override
     public ObjectNode realm(String realm) {
-        return (ObjectNode) get(realmPath(realm)).orElseThrow(() -> new IllegalStateException("realm " + realm + " absent"));
+        return (ObjectNode) get(realmPath(realm)).orElseThrow(() -> new IllegalStateException("realm " + realm + " missing"));
     }
 
     @Override
@@ -137,16 +137,16 @@ public final class HttpRealmAdmin implements RealmAdmin {
                     .header("Accept", "application/json")
                     .timeout(Duration.ofSeconds(30)).build(), HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
-            throw new IllegalStateException("Keycloak injoignable : " + e.getMessage(), e);
+            throw new IllegalStateException("Keycloak unreachable: " + e.getMessage(), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("appel Keycloak interrompu", e);
+            throw new IllegalStateException("Keycloak call interrupted", e);
         }
     }
 
     private static void check(String method, String url, HttpResponse<String> response) {
         if (response.statusCode() / 100 != 2) {
-            // Jamais le corps : une erreur de Keycloak peut citer la représentation envoyée.
+            // Never the body: a Keycloak error may quote the representation sent.
             throw new IllegalStateException(method + " " + url + " → " + response.statusCode());
         }
     }

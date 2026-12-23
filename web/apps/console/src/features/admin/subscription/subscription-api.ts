@@ -4,9 +4,9 @@ import { queryOptions } from '@tanstack/react-query';
 import type { CostRange } from '../usage/usage-api';
 
 /**
- * `GET /subscription-usage` (`getSubscriptionUsage`, ADR 0089, chantier 5) : la page « Abonnement » d'une installation
- * `self-hosted`. Administrateur de la PLATEFORME seul (403 sinon) ; 501 `feature_disabled`
- * (`billing.vcpu-subscription`) en `saas`. Un champ inconnu est `null`, jamais 0 : l'écran dit pourquoi.
+ * `GET /subscription-usage` (`getSubscriptionUsage`, ADR 0089, workstream 5): the "Subscription" page of a `self-hosted`
+ * installation. PLATFORM administrator only (403 otherwise); 501 `feature_disabled`
+ * (`billing.vcpu-subscription`) in `saas`. An unknown field is `null`, never 0: the screen says why.
  */
 export type VcpuQuotaStatus = 'ok' | 'forbidden' | 'absent' | 'no_infrastructure' | 'error' | 'unavailable';
 

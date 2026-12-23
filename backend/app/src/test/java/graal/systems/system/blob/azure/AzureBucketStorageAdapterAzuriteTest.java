@@ -46,16 +46,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Un bucket Azure contre Azurite, l'émulateur officiel de Microsoft (2026-10-27) : le parcours complet
- * ({@link AzureBucketScenario}) par la clé du compte, le nom RÉEL des blobs sous la base du bucket, et les
- * refus du service (mauvaise clé, conteneur absent) en 400 nommés.
+ * An Azure bucket against Azurite, Microsoft's official emulator (2026-10-27): the complete journey
+ * ({@link AzureBucketScenario}) with the account key, the REAL name of the blobs under the bucket's base, and the
+ * service's refusals (wrong key, absent container) as explicit 400s.
  *
- * <p>Le compte d'Azurite est déclaré par {@code AZURITE_ACCOUNTS} avec une clé TIRÉE à chaque exécution :
- * aucune clé, même d'émulateur, n'est écrite dans le dépôt.</p>
+ * <p>The Azurite account is declared through {@code AZURITE_ACCOUNTS} with a key DRAWN on each run:
+ * no key, not even an emulator's, is written in the repository.</p>
  *
- * <p>Docker requis : sans démon (CI à sidecar PostgreSQL), la classe est SAUTÉE et le dit
- * ({@code disabledWithoutDocker}) ; si l'image ne démarre pas (poste sans accès au registre de Microsoft),
- * elle est interrompue avec la raison. Image : {@code crane pull mcr.microsoft.com/azure-storage/azurite:3.35.0 a.tar && docker load -i a.tar}.</p>
+ * <p>Docker required: without a daemon (CI with a PostgreSQL sidecar), the class is SKIPPED and says so
+ * ({@code disabledWithoutDocker}); if the image does not start (workstation without access to Microsoft's
+ * registry), it is aborted with the reason. Image:
+ * {@code crane pull mcr.microsoft.com/azure-storage/azurite:3.35.0 a.tar && docker load -i a.tar}.</p>
  */
 @org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true)
 class AzureBucketStorageAdapterAzuriteTest {
@@ -80,7 +81,7 @@ class AzureBucketStorageAdapterAzuriteTest {
         try {
             azurite.start();
         } catch (RuntimeException e) {
-            Assumptions.abort("Azurite (" + IMAGE + ") ne démarre pas sur ce poste : " + e.getMessage());
+            Assumptions.abort("Azurite (" + IMAGE + ") does not start on this workstation: " + e.getMessage());
         }
         endpointTemplate = "http://" + azurite.getHost() + ":" + azurite.getMappedPort(10000) + "/%s";
         direct = new BlobServiceClientBuilder()
@@ -99,42 +100,42 @@ class AzureBucketStorageAdapterAzuriteTest {
     }
 
     @Test
-    @DisplayName("parcours complet par la clé du compte, sous une base : lister, déposer, télécharger, supprimer")
+    @DisplayName("full journey with the account key, under a base: list, upload, download, delete")
     void scenarioWithAccountKey() throws Exception {
-        AzureBucketStorageAdapter adapter = adapter(Map.of("secret-cle", KEY));
-        AzureBucketScenario.run(adapter, TENANT, bucket("https://" + ACCOUNT + ".blob.core.windows.net/" + CONTAINER + "/base", "secret-cle"));
+        AzureBucketStorageAdapter adapter = adapter(Map.of("secret-key", KEY));
+        AzureBucketScenario.run(adapter, TENANT, bucket("https://" + ACCOUNT + ".blob.core.windows.net/" + CONTAINER + "/base", "secret-key"));
     }
 
     @Test
-    @DisplayName("les blobs vivent sous la base du bucket, et un bucket sans base sert la racine du conteneur")
+    @DisplayName("the blobs live under the bucket base, and a bucket without a base serves the container root")
     void blobsLiveUnderTheBase() {
-        AzureBucketStorageAdapter adapter = adapter(Map.of("secret-cle", KEY));
-        Bucket based = bucket("abfss://" + CONTAINER + "@" + ACCOUNT + ".dfs.core.windows.net/equipe-a", "secret-cle");
+        AzureBucketStorageAdapter adapter = adapter(Map.of("secret-key", KEY));
+        Bucket based = bucket("abfss://" + CONTAINER + "@" + ACCOUNT + ".dfs.core.windows.net/team-a", "secret-key");
         adapter.uploadFile(TENANT, based, "2026/", Flux.just(AzureBucketScenario.blob("a.csv", "text/csv", AzureBucketScenario.CSV))).block();
-        assertThat(direct.listBlobs().stream().map(BlobItem::getName)).contains("equipe-a/2026/a.csv");
+        assertThat(direct.listBlobs().stream().map(BlobItem::getName)).contains("team-a/2026/a.csv");
 
-        Bucket root = bucket("https://" + ACCOUNT + ".blob.core.windows.net/" + CONTAINER, "secret-cle");
-        assertThat(adapter.getChildren(TENANT, root, "/").collectList().block()).extracting(graal.systems.system.File::getName).contains("equipe-a/");
-        assertThat(adapter.getChildren(TENANT, root, "equipe-a/2026").collectList().block()).extracting(graal.systems.system.File::getPath)
-                .containsExactly("equipe-a/2026/a.csv");
+        Bucket root = bucket("https://" + ACCOUNT + ".blob.core.windows.net/" + CONTAINER, "secret-key");
+        assertThat(adapter.getChildren(TENANT, root, "/").collectList().block()).extracting(graal.systems.system.File::getName).contains("team-a/");
+        assertThat(adapter.getChildren(TENANT, root, "team-a/2026").collectList().block()).extracting(graal.systems.system.File::getPath)
+                .containsExactly("team-a/2026/a.csv");
 
         adapter.deleteFiles(TENANT, based, List.of("2026/a.csv")).block();
-        assertThat(direct.listBlobs().stream().map(BlobItem::getName)).doesNotContain("equipe-a/2026/a.csv");
+        assertThat(direct.listBlobs().stream().map(BlobItem::getName)).doesNotContain("team-a/2026/a.csv");
     }
 
     @Test
-    @DisplayName("refus du service : mauvaise clé, conteneur absent → 400 BUCKET_STORAGE_REFUSED ; clé illisible → 400 BUCKET_INVALID")
+    @DisplayName("service refusals: wrong key, absent container → 400 BUCKET_STORAGE_REFUSED; unreadable key → 400 BUCKET_INVALID")
     void serviceRefusalsAreNamed() {
         String otherKey = randomKey();
-        AzureBucketStorageAdapter adapter = adapter(Map.of("mauvaise-cle", otherKey, "cle-illisible", "pas une clé", "secret-cle", KEY));
+        AzureBucketStorageAdapter adapter = adapter(Map.of("bad-key", otherKey, "key-unreadable", "not a key", "secret-key", KEY));
 
-        assertThatThrownBy(() -> adapter.getChildren(TENANT, bucket("https://" + ACCOUNT + ".blob.core.windows.net/" + CONTAINER, "mauvaise-cle"), "/").collectList().block())
+        assertThatThrownBy(() -> adapter.getChildren(TENANT, bucket("https://" + ACCOUNT + ".blob.core.windows.net/" + CONTAINER, "bad-key"), "/").collectList().block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("BUCKET_STORAGE_REFUSED").hasMessageNotContaining(otherKey);
-        assertThatThrownBy(() -> adapter.getChildren(TENANT, bucket("https://" + ACCOUNT + ".blob.core.windows.net/conteneur-absent", "secret-cle"), "/").collectList().block())
+        assertThatThrownBy(() -> adapter.getChildren(TENANT, bucket("https://" + ACCOUNT + ".blob.core.windows.net/container-absent", "secret-key"), "/").collectList().block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("BUCKET_STORAGE_REFUSED").hasMessageContaining("ContainerNotFound");
-        assertThatThrownBy(() -> adapter.getChildren(TENANT, bucket("https://" + ACCOUNT + ".blob.core.windows.net/" + CONTAINER, "cle-illisible"), "/").collectList().block())
+        assertThatThrownBy(() -> adapter.getChildren(TENANT, bucket("https://" + ACCOUNT + ".blob.core.windows.net/" + CONTAINER, "key-unreadable"), "/").collectList().block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("BUCKET_INVALID");
-        assertThatThrownBy(() -> adapter.getChildren(TENANT, bucket("https://" + ACCOUNT + ".blob.core.windows.net/" + CONTAINER, "secret-inconnu"), "/").collectList().block())
+        assertThatThrownBy(() -> adapter.getChildren(TENANT, bucket("https://" + ACCOUNT + ".blob.core.windows.net/" + CONTAINER, "secret-unknown"), "/").collectList().block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("BUCKET_INVALID");
     }
 

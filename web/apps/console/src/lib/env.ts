@@ -2,29 +2,29 @@
 import { z } from 'zod';
 
 /**
- * Configuration d'exécution injectée par /env.js (public/env.js en dev, template envsubst en image).
- * Une seule image pour tous les environnements : rien n'est figé au build.
+ * Runtime configuration injected by /env.js (public/env.js in dev, envsubst template in the image).
+ * A single image for all environments: nothing is frozen at build time.
  */
 const RuntimeEnvSchema = z.object({
-  /** Le backend sert tout sous /api/v1 : `/api` seul répond 404 (mesuré 2026-09-25). */
+  /** The backend serves everything under /api/v1: `/api` alone answers 404 (measured 2026-09-25). */
   apiUrl: z.string().min(1).default('/api/v1'),
   oidcBaseUrl: z.string().default(''),
-  /** clientId public de la console dans chaque realm — `graal-ui` (dev/keycloak/README.md §3). */
+  /** Public clientId of the console in each realm — `graal-ui` (dev/keycloak/README.md §3). */
   oidcClientId: z.string().min(1).default('graal-ui'),
   mcpUrl: z.string().default(''),
   hostingLabel: z.string().default(''),
   hostingCountry: z.string().default('FR'),
   defaultTenant: z.string().default(''),
   /**
-   * Le modèle de facturation du déploiement (ADR 0089) : la MÊME valeur que `GRAAL_BILLING_MODE` de graal-api (le
-   * chart les dérive toutes deux de `billing.mode`). `self-hosted` par défaut, comme l'application ; seule la page
-   * « Abonnement » en dépend (un masque : le backend répond 501 en `saas`).
+   * The billing model of the deployment (ADR 0089): the SAME value as graal-api's `GRAAL_BILLING_MODE` (the
+   * chart derives both from `billing.mode`). `self-hosted` by default, like the application; only the
+   * "Subscription" page depends on it (a mask: the backend answers 501 in `saas`).
    */
   /**
-   * Thème de déploiement (`GRAAL_THEME_URL`) : l'URL, de la MÊME origine (`/theme` en image : le volume
-   * ConfigMap `console.theme.configMap` du chart), d'un dossier construit par `graal-theme folder`
-   * (`theme.resolved.json`, un thème résolu de @graalsystems/theme, et `theme.css`). Vide = pas de thème de déploiement, aucune requête ne part
-   * (`features/branding/deployment-theme.ts`).
+   * Deployment theme (`GRAAL_THEME_URL`): the URL, of the SAME origin (`/theme` in the image: the chart's
+   * `console.theme.configMap` ConfigMap volume), of a folder built by `graal-theme folder`
+   * (`theme.resolved.json`, a resolved theme of @graalsystems/theme, and `theme.css`). Empty = no deployment
+   * theme, no request goes out (`features/branding/deployment-theme.ts`).
    */
   themeUrl: z.string().default(''),
   billingMode: z
@@ -34,19 +34,19 @@ const RuntimeEnvSchema = z.object({
       value.trim().toLowerCase() === 'saas' ? 'saas' : 'self-hosted',
     ),
   /**
-   * Mocks MSW : '1' branche le service worker MSW **et** le fournisseur d'authentification
-   * local — aucun appel réseau ne sort. Toute autre valeur = vraie API + vrai Keycloak
-   * (`GRAAL_LIVE=1 pnpm dev` en développement, `GRAAL_MOCKS=` vide en image).
+   * MSW mocks: '1' connects the MSW service worker **and** the local authentication
+   * provider — no network call goes out. Any other value = real API + real Keycloak
+   * (`GRAAL_LIVE=1 pnpm dev` in development, `GRAAL_MOCKS=` empty in the image).
    */
   mocks: z
     .union([z.string(), z.boolean()])
     .default('')
     .transform((value) => value === true || value === '1' || value === 'true'),
   /**
-   * Fournisseur d'authentification, indépendant des mocks d'API :
-   * `oidc` = vrai Keycloak, `mock` = session locale. Vide = déduit de `mocks`.
-   * Les deux sont séparés pour pouvoir vérifier le vrai flow OIDC contre un Keycloak local
-   * alors que `graal-api` (donc le lookup tenant → realm) n'existe pas encore.
+   * Authentication provider, independent of the API mocks:
+   * `oidc` = real Keycloak, `mock` = local session. Empty = derived from `mocks`.
+   * The two are separate so that the real OIDC flow can be checked against a local Keycloak
+   * while `graal-api` (hence the tenant → realm lookup) does not exist yet.
    */
   auth: z.enum(['oidc', 'mock']).or(z.literal('')).default(''),
 });
@@ -76,7 +76,7 @@ export function authMode(): 'oidc' | 'mock' {
   return env.auth === '' ? (env.mocks ? 'mock' : 'oidc') : env.auth;
 }
 
-/** Tests uniquement : rejoue la lecture de window.__GRAAL_ENV__. */
+/** Tests only: replays the read of window.__GRAAL_ENV__. */
 export function resetRuntimeEnv(): void {
   cached = undefined;
 }

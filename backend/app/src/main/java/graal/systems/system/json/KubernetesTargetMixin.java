@@ -29,10 +29,10 @@ public abstract class KubernetesTargetMixin {
     @JsonProperty("auth_mode")
     private String authMode;
     private String kubeconfig;
-    /** Addition du 2026-10-23 : absente du JSON tant qu'elle est vide (contrat octet pour octet, ADR 0014). */
+    /** Addition of 2026-10-23: absent from the JSON while empty (byte-for-byte contract, ADR 0014). */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String namespace;
-    /** Jamais sérialisé ni lu (2026-10-24) : déduit de Infrastructure.trusted, voir KubernetesTarget#untrusted. */
+    /** Never serialized or read (2026-10-24): derived from Infrastructure.trusted, see KubernetesTarget#untrusted. */
     @JsonIgnore
     private boolean untrusted;
 

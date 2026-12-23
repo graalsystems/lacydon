@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Le logo graal vit dans le design system : lettres en `currentColor`, ligature « aa » en
-// `primary-text` (le même lime en sombre, un olive lisible en clair), tracés de @graalsystems/brand. La
-// console le connaissait sous le nom `Wordmark` ; `Wordmark` est, dans @graalsystems/react, le logo d'une
-// marque de déploiement (nom + logo du thème), d'où l'alias. Le nom accessible vient des libellés
-// (`logo`, branché sur `common.appName` par `ConsoleLabelsProvider`).
+// The graal logo lives in the design system: letters in `currentColor`, "aa" ligature in
+// `primary-text` (the same lime in dark, a readable olive in light), paths from @graalsystems/brand. The
+// console knew it under the name `Wordmark`; `Wordmark` is, in @graalsystems/react, the logo of a
+// deployment brand (theme name + logo), hence the alias. The accessible name comes from the labels
+// (`logo`, wired to `common.appName` by `ConsoleLabelsProvider`).
 export { Logo as Wordmark, Sigle } from '@graalsystems/react/logo';

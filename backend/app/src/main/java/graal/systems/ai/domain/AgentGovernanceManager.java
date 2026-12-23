@@ -55,29 +55,29 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * La gouvernance des agents (F8.3 à F8.6, ADR 0080 §6), appliquée dans graal-api — pas seulement dans
- * le serveur MCP : un agent qui appelle l'API directement y est soumis de même.
+ * Agent governance (F8.3 to F8.6, ADR 0080 §6), applied in graal-api — not only in
+ * the MCP server: an agent that calls the API directly is subject to it just the same.
  *
- * <h2>La décision, dans cet ordre</h2>
+ * <h2>The decision, in this order</h2>
  * <ol>
- *   <li>pas de politique : la requête passe comme avant ({@code UNGOVERNED}), et figure au fil ;</li>
- *   <li>politique révoquée : <strong>403 {@code AGENT_REVOKED}</strong>, à la requête suivante, sans
- *       attendre l'expiration du jeton (F8.4) ;</li>
- *   <li>opération hors des motifs permis : 403 {@code AGENT_OPERATION_NOT_ALLOWED} ; projet hors de la
- *       liste : 403 {@code AGENT_PROJECT_NOT_ALLOWED} ; hors des heures : 403 {@code AGENT_OUTSIDE_HOURS} ;
- *       plafond horaire atteint : 429 {@code AGENT_RATE_LIMITED} ;</li>
- *   <li>validation présentée ({@code X-Graal-Approval}) : rejouée UNE fois si elle est accordée et que
- *       l'empreinte de la requête est celle qui a été validée ;</li>
- *   <li>opération soumise à validation : la requête est figée (corps scellé par le coffre du locataire)
- *       et l'agent reçoit <strong>202 {@code approval_required}</strong> (F8.5).</li>
+ *   <li>no policy: the request goes through as before ({@code UNGOVERNED}), and appears in the feed;</li>
+ *   <li>revoked policy: <strong>403 {@code AGENT_REVOKED}</strong>, on the next request, without
+ *       waiting for the token to expire (F8.4);</li>
+ *   <li>operation outside the allowed patterns: 403 {@code AGENT_OPERATION_NOT_ALLOWED}; project outside the
+ *       list: 403 {@code AGENT_PROJECT_NOT_ALLOWED}; outside the hours: 403 {@code AGENT_OUTSIDE_HOURS};
+ *       hourly cap reached: 429 {@code AGENT_RATE_LIMITED};</li>
+ *   <li>approval presented ({@code X-Graal-Approval}): replayed ONCE if it is granted and the
+ *       digest of the request is the one that was approved;</li>
+ *   <li>operation subject to approval: the request is frozen (body sealed by the tenant vault)
+ *       and the agent receives <strong>202 {@code approval_required}</strong> (F8.5).</li>
  * </ol>
  *
- * <h2>Valider</h2>
- * <p>Un humain (jamais un jeton machine), ré-authentifié depuis moins de
- * {@code graal.ai.approval.reauthentication-max-age} (revendication {@code auth_time} du jeton), qui porte
- * {@code /approval/decide} sur le projet visé ou le locataire, et qui n'est ni l'auteur de la politique
- * ni un propriétaire de l'identité de l'agent. Les deux gestes — la demande et la décision — sont des
- * écritures, donc deux lignes du journal d'audit.</p>
+ * <h2>Approving</h2>
+ * <p>A human (never a machine token), re-authenticated less than
+ * {@code graal.ai.approval.reauthentication-max-age} ago ({@code auth_time} claim of the token), who holds
+ * {@code /approval/decide} on the targeted project or the tenant, and who is neither the author of the policy
+ * nor an owner of the agent's identity. Both actions — the request and the decision — are
+ * writes, hence two lines of the audit log.</p>
  */
 @Slf4j
 @Service
@@ -89,7 +89,7 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
     public static final String APPROVAL_DECIDE = "/approval/decide";
     public static final String AUDIT_READ = "/audit/read";
 
-    /** L'opération par laquelle un agent suit sa propre validation : toujours permise. */
+    /** The operation through which an agent follows its own approval: always allowed. */
     static final String OWN_APPROVAL_OPERATION = "findAgentApprovalById";
     static final int MAX_BODY = 1024 * 1024;
 
@@ -98,7 +98,7 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
     private final TenantSecretStore secrets;
     private final Duration reauthentication;
     private final Duration ttl;
-    /** Le canal entre répliques du fil en direct : chaque réplique y lit l'identifiant d'un appel et le relit en base. */
+    /** The live feed channel between replicas: each replica reads a call ID there and re-reads it from the database. */
     static final String CHANNEL = "graal_agent_activity";
 
     private final Sinks.Many<AgentEvent> live = Sinks.many().multicast().directBestEffort();
@@ -119,10 +119,10 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
     }
 
     /**
-     * Deux répliques de graal-api en dev : un appel servi par l'une doit paraître au fil ouvert sur
-     * l'autre. Chaque appel est publié sur {@link ReplicaBus} (son locataire et son identifiant, jamais le
-     * document) ; chaque réplique le relit en base et le diffuse à ses abonnés. Sans bus (tests), la
-     * diffusion reste locale.
+     * Two graal-api replicas in dev: a call served by one must appear in the feed open on
+     * the other. Each call is published on {@link ReplicaBus} (its tenant and its identifier, never the
+     * document); each replica re-reads it from the database and broadcasts it to its subscribers. Without a bus
+     * (tests), the broadcast stays local.
      */
     @PostConstruct
     void listen() {
@@ -137,7 +137,7 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
                             .onErrorResume(e -> Mono.empty());
                 })
                 .subscribe(event -> this.live.tryEmitNext(event),
-                        e -> log.error("Fil des agents : écoute entre répliques interrompue ({})", e.toString()));
+                        e -> log.error("Agent feed: listening between replicas interrupted ({})", e.toString()));
     }
 
     @PreDestroy
@@ -167,7 +167,7 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
         return LlmGatewayManager.tenant(id);
     }
 
-    // --- la décision -----------------------------------------------------------------------------
+    // --- the decision ----------------------------------------------------------------------------
 
     static boolean matches(List<String> patterns, String value) {
         if (value == null) {
@@ -206,7 +206,7 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
         String operation = r.operationId() != null ? r.operationId() : r.method() + " " + r.path();
         if (p.revoked() != null) {
             return Mono.just(AgentDecision.deny(p.id(), 403, "AGENT_REVOKED", "This agent was revoked on " + p.revoked()
-                    + (p.revokedReason() == null ? "" : " : " + p.revokedReason()), null));
+                    + (p.revokedReason() == null ? "" : ": " + p.revokedReason()), null));
         }
         if (OWN_APPROVAL_OPERATION.equals(r.operationId())) {
             return Mono.just(AgentDecision.allow(p.id()));
@@ -282,7 +282,7 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
                     }
                     if ("rejected".equals(a.status())) {
                         return Mono.just(AgentDecision.deny(d.policyId(), 403, "APPROVAL_REJECTED", "Approval " + a.id() + " was rejected"
-                                + (a.comment() == null ? "" : " : " + a.comment()), null));
+                                + (a.comment() == null ? "" : ": " + a.comment()), null));
                     }
                     if (!"approved".equals(a.status())) {
                         return Mono.just(AgentDecision.deny(d.policyId(), 409, "APPROVAL_ALREADY_USED", "Approval " + a.id() + " is " + a.status(), null));
@@ -317,12 +317,12 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
                 .then(outcomeOfReplay)
                 .then(Mono.defer(() -> broadcast(event)))
                 .onErrorResume(e -> {
-                    log.error("Fil des agents : appel de {} non enregistré ({})", r.principalId(), e.toString());
+                    log.error("Agent feed: call from {} not recorded ({})", r.principalId(), e.toString());
                     return Mono.empty();
                 });
     }
 
-    // --- administration : politiques ---------------------------------------------------------------
+    // --- administration : policies ---------------------------------------------------------------
 
     private Scope onTenant(Tenant tenant, String permission) {
         return Scope.of(CommonActions.TENANT, tenant.getId(), permission);
@@ -385,7 +385,7 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
     static final java.util.Set<String> COMPUTE_FIELDS = java.util.Set.of("allowed_instance_types", "allowed_job_types",
             "max_run_duration_seconds", "max_concurrent_runs", "max_run_cost", "max_daily_cost");
 
-    /** Un montant : un nombre positif ou nul, jamais une chaîne (pas d'ambiguïté de format), borné à un million. */
+    /** An amount: a positive or zero number, never a string (no format ambiguity), capped at one million. */
     static java.math.BigDecimal amount(Map<?, ?> compute, String field) {
         Object raw = compute.get(field);
         if (raw == null) {
@@ -402,9 +402,9 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
     }
 
     /**
-     * Les garde-fous de calcul de la politique ({@code compute_limits}) : un objet, jamais une valeur nue. Un champ
-     * inconnu est refusé (400) : une faute de frappe ne doit pas laisser une borne en moins sans que personne le voie.
-     * {@code null} (ou un objet sans aucune borne) = aucun garde-fou.
+     * The compute guardrails of the policy ({@code compute_limits}): an object, never a bare value. An unknown
+     * field is refused (400): a typo must not leave a limit missing without anyone seeing it.
+     * {@code null} (or an object without any limit) = no guardrail.
      */
     @SuppressWarnings("unchecked")
     static ComputeLimits computeLimits(Map<String, Object> body) {
@@ -566,7 +566,7 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
                 .switchIfEmpty(Mono.error(() -> AiException.notFound("APPROVAL_NOT_FOUND", "Approval " + id + " does not exist"))));
     }
 
-    /** Le corps figé d'une validation, en clair, pour qui la lit (l'approbateur doit voir ce qu'il valide). */
+    /** The frozen body of an approval, in clear text, for whoever reads it (the approver must see what they approve). */
     @Override
     public String bodyOf(AgentApproval approval) {
         if (approval.bodySealed() == null) {
@@ -611,7 +611,7 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
                 })));
     }
 
-    // --- administration : fil des appels -------------------------------------------------------------
+    // --- administration: call feed -------------------------------------------------------------------
 
     private Mono<Boolean> canReadFeed(Tenant tenant, String projectId) {
         List<Scope> scopes = new ArrayList<>(List.of(onTenant(tenant, AGENT_READ), onTenant(tenant, AGENT_ADMIN), onTenant(tenant, AUDIT_READ)));

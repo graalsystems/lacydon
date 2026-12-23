@@ -10,7 +10,7 @@ import java.security.PublicKey;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Une clé illisible ou absente se lit {@code null}, sans lever : voir {@link R2dbcDeviceRepositoryAdapterImpl#readPublicKey}. */
+/** An unreadable or absent key reads as {@code null}, without raising: see {@link R2dbcDeviceRepositoryAdapterImpl#readPublicKey}. */
 class DevicePublicKeyReadTest {
 
     static {
@@ -28,7 +28,7 @@ class DevicePublicKeyReadTest {
 
     @Test
     void anUnreadableOrMissingKeyIsNull() {
-        assertThat(R2dbcDeviceRepositoryAdapterImpl.readPublicKey("d", "pas-une-cle")).isNull();
+        assertThat(R2dbcDeviceRepositoryAdapterImpl.readPublicKey("d", "not-a-key")).isNull();
         assertThat(R2dbcDeviceRepositoryAdapterImpl.readPublicKey("d", "AAAA")).isNull();
         assertThat(R2dbcDeviceRepositoryAdapterImpl.readPublicKey("d", "")).isNull();
         assertThat(R2dbcDeviceRepositoryAdapterImpl.readPublicKey("d", null)).isNull();

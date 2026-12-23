@@ -67,21 +67,21 @@ public class Workflow implements Serializable, Persistable<String> {
 
     private Notifications notifications;
 
-    /** Engagement de service (lot L5) : facultatif. */
+    /** Service commitment (lot L5): optional. */
     private Sla sla;
     /**
-     * Nombre maximal de runs EN COURS à la fois (2026-10-21, lot L2) ; absent = illimité (le comportement
-     * d'avant). Au-delà, un lancement manuel est refusé (409 {@code workflow_concurrency}) et une échéance
-     * du planificateur est sautée et journalisée. Au moins 1.
+     * Maximum number of runs IN PROGRESS at once (2026-10-21, lot L2); absent = unlimited (the previous
+     * behavior). Beyond it, a manual launch is refused (409 {@code workflow_concurrency}) and a scheduled
+     * occurrence is skipped and logged. At least 1.
      */
     private Integer maxActiveRuns;
     /** Steps in flight at the same time in ONE run (ADR 0102) ; absent = unlimited. */
     private Integer maxParallelTasks;
     /**
-     * Ce qu'un échec définitif fait au reste du run (2026-12-11) : {@link #FAILURE_POLICY_STOP} (défaut, le comportement
-     * d'avant) — plus aucune étape {@code all_success} ne démarre, où qu'elle soit ; {@link #FAILURE_POLICY_DOWNSTREAM}
-     * — seules les étapes {@code all_success} EN AVAL de l'échec sont sautées, les branches indépendantes continuent. Le
-     * run finit en échec dans les deux cas.
+     * What a definitive failure does to the rest of the run (2026-12-11): {@link #FAILURE_POLICY_STOP} (default,
+     * the previous behavior) — no {@code all_success} step starts anymore, wherever it is;
+     * {@link #FAILURE_POLICY_DOWNSTREAM} — only the {@code all_success} steps DOWNSTREAM of the failure are
+     * skipped, independent branches continue. The run ends in failure in both cases.
      */
     private String failurePolicy;
 

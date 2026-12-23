@@ -6,7 +6,7 @@ import { InfrastructureDetailPage } from '@/features/admin/infrastructures/infra
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Détail d'une infrastructure. L'onglet actif vit dans l'URL (`?tab=`). */
+/** Detail of an infrastructure. The active tab lives in the URL (`?tab=`). */
 export const Route = createFileRoute('/$tenant/resources/infrastructures/$infrastructureId')({
   validateSearch: (search: Record<string, unknown>): { tab: InfrastructureTab } => ({
     tab: INFRASTRUCTURE_TABS.parse(search['tab']),

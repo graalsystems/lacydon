@@ -8,9 +8,9 @@ package graal.systems.core.catalog;
  */
 
 /**
- * Une colonne du catalogue TECHNIQUE (le schéma Iceberg) : identifiant de champ Iceberg, nom, type
- * normalisé ({@code long}, {@code decimal(10,2)}, {@code list<string>}…), type tel que Trino le lit
- * ({@code bigint}…), obligatoire ou non, position (à partir de 0) et documentation.
+ * A column of the TECHNICAL catalog (the Iceberg schema): Iceberg field id, name, normalized
+ * type ({@code long}, {@code decimal(10,2)}, {@code list<string>}…), type as Trino reads it
+ * ({@code bigint}…), required or not, position (starting at 0) and documentation.
  */
 public record EngineColumn(int fieldId, String name, String type, String trinoType, boolean required, int position, String doc) {
 }

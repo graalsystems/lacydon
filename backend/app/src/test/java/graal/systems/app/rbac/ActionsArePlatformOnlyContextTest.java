@@ -22,9 +22,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue sécurité du 2026-11-25 : {@code POST /api/v1/actions} ({@code clean-tenant}, {@code prepare-tenant},
- * {@code reindex}…) agit sur le locataire NOMMÉ dans le corps et n'exigeait qu'un jeton authentifié — un membre de A
- * lançait {@code clean-tenant} sur B. Désormais {@code isPlatformAdministrator()} seul, comme {@code /tenants}.
+ * Security review of 2026-11-25: {@code POST /api/v1/actions} ({@code clean-tenant}, {@code prepare-tenant},
+ * {@code reindex}…) acts on the tenant NAMED in the body and only required an authenticated token — a member of A
+ * ran {@code clean-tenant} on B. From now on {@code isPlatformAdministrator()} only, like {@code /tenants}.
  */
 class ActionsArePlatformOnlyContextTest extends FullContextTest {
 
@@ -42,7 +42,7 @@ class ActionsArePlatformOnlyContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un membre sans affectation et un Tenant Administrator de A : 403 sur chaque action, sur B comme sur A")
+    @DisplayName("a member without an assignment and a Tenant Administrator of A: 403 on each action, on B as on A")
     void onlyThePlatformRunsActions() {
         List<String> violations = new ArrayList<>();
         for (String subject : new String[]{"sub-c", "sub-a"}) {
@@ -56,13 +56,13 @@ class ActionsArePlatformOnlyContextTest extends FullContextTest {
                 }
             }
         }
-        assertThat(violations).as("actions qui ne rendent pas 403 hors administrateur de la plateforme").isEmpty();
+        assertThat(violations).as("actions that do not return 403 outside the platform administrator").isEmpty();
     }
 
     @Test
-    @DisplayName("l'administrateur de la plateforme passe la garde (une action inconnue : 400, pas 403)")
+    @DisplayName("the platform administrator passes the guard (an unknown action: 400, not 403)")
     void thePlatformAdministratorPassesTheGuard() {
         assertThat(status(FullContext.platformAdminToken(), FullContext.ADMIN_TENANT,
-                "{\"type\":\"action-inconnue\",\"metadata\":{\"tenant\":\"" + FullContext.TENANT_A + "\"}}")).isEqualTo(400);
+                "{\"type\":\"action-unknown\",\"metadata\":{\"tenant\":\"" + FullContext.TENANT_A + "\"}}")).isEqualTo(400);
     }
 }

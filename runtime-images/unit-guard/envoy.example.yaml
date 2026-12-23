@@ -1,27 +1,27 @@
-# envoy.example.yaml — configuration de référence du sidecar `guard` (image
-# unit-guard, orchestrateur-runs.md §4.1). graal-api la rend dans la ConfigMap de
-# l'unité, montée en /etc/envoy/envoy.yaml ; runtime-images/unit-guard/smoke.sh
-# démarre Envoy sur CE fichier (jetons remplacés) : le gabarit est donc testé.
+# envoy.example.yaml — reference configuration of the `guard` sidecar (unit-guard
+# image, run-orchestrator.md §4.1). graal-api renders it into the unit’s
+# ConfigMap, mounted at /etc/envoy/envoy.yaml; runtime-images/unit-guard/smoke.sh
+# starts Envoy on THIS file (placeholders replaced): the template is therefore tested.
 #
-# Jetons à remplacer (aucun n'est un secret) :
-#   __AUDIENCE__         audience attendue, `unit:<id>`
-#   __APP_PORT__         port de l'application, qui n'écoute que sur 127.0.0.1
-#   __IDENTITY_HEADER__  en-tête d'identité lu par l'application (§4.2), en minuscules
-#   __JWKS_HOST__        hôte de graal-api (graal-api.graal.svc.cluster.local)
-#   __JWKS_PORT__        port de graal-api (8080)
+# Placeholders to replace (none is a secret):
+#   __AUDIENCE__         expected audience, `unit:<id>`
+#   __APP_PORT__         port of the application, which listens on 127.0.0.1 only
+#   __IDENTITY_HEADER__  identity header read by the application (§4.2), in lowercase
+#   __JWKS_HOST__        graal-api host (graal-api.graal.svc.cluster.local)
+#   __JWKS_PORT__        graal-api port (8080)
 #
-# Ce que fait la chaîne de filtres, dans l'ordre :
-#   1. header_mutation retire l'en-tête d'identité envoyé par le client (seconde
-#      barrière : jwt_authn 1.39 retire déjà les en-têtes de claim_to_headers reçus
-#      du client, constaté le 2026-09-28 en rejouant le smoke sans ce filtre ; celle-ci
-#      ne dépend pas de ce comportement interne) ;
-#   2. jwt_authn exige un JWT dans X-Graal-Assertion (et nulle part ailleurs : ni
-#      Authorization, ni paramètre d'URL), vérifie signature (JWKS), iss, aud et exp
-#      (exp obligatoire), retire X-Graal-Assertion (forward: false) et recrée
-#      l'en-tête d'identité depuis `sub` ; sinon 401 (403 si seule l'audience diffère) ;
-#   3. router relaie vers 127.0.0.1:__APP_PORT__ (WebSocket compris, sans délai
-#      global de requête : noyaux Jupyter, terminaux).
-# Pas d'interface d'administration Envoy : aucun port autre que 8443.
+# What the filter chain does, in order:
+#   1. header_mutation strips the identity header sent by the client (second
+#      barrier: jwt_authn 1.39 already strips the claim_to_headers headers received
+#      from the client, observed on 2026-09-28 by replaying the smoke without this filter; this one
+#      does not depend on that internal behavior);
+#   2. jwt_authn requires a JWT in X-Graal-Assertion (and nowhere else: neither
+#      Authorization nor URL parameter), verifies signature (JWKS), iss, aud and exp
+#      (exp mandatory), strips X-Graal-Assertion (forward: false) and recreates
+#      the identity header from `sub`; otherwise 401 (403 if only the audience differs);
+#   3. router forwards to 127.0.0.1:__APP_PORT__ (WebSocket included, without a global
+#      request timeout: Jupyter kernels, terminals).
+# No Envoy administration interface: no port other than 8443.
 static_resources:
   listeners:
   - name: guard

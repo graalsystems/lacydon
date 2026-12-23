@@ -48,21 +48,21 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Le pont des garde-fous de CALCUL d'une politique d'agent (2026-12-05) : {@code system} y demande la permission de
- * lancer un run ({@link RunLaunchGuardAdapter}), {@code ai} y lit les runs récents du principal et la grille des
- * prix ({@link AgentComputeAdapter}).
+ * The bridge of the COMPUTE guardrails of an agent policy (2026-12-05): {@code system} asks it for permission to
+ * launch a run ({@link RunLaunchGuardAdapter}), {@code ai} reads through it the principal's recent runs and the
+ * price grid ({@link AgentComputeAdapter}).
  *
- * <h2>Qui est gouverné</h2>
- * <p>Un jeton machine ({@code CLIENT}) du locataire, sous le nom duquel les runs sont lancés
- * ({@code JobManager#checkClientOwner}) : il n'a de garde-fous que si sa politique en porte. Un utilisateur, un
- * appel interne, le planificateur n'ont pas de politique d'agent : ils passent comme avant. Les ports de {@code ai}
- * et de {@code billing} sont résolus à l'APPEL ({@link ObjectProvider}) : aucun cycle de construction avec
+ * <h2>Who is governed</h2>
+ * <p>A machine token ({@code CLIENT}) of the tenant, under whose name the runs are launched
+ * ({@code JobManager#checkClientOwner}): it only has guardrails if its policy carries some. A user, an
+ * internal call, the scheduler have no agent policy: they go through as before. The ports of {@code ai}
+ * and {@code billing} are resolved at CALL time ({@link ObjectProvider}): no construction cycle with
  * {@code JobManager}.</p>
  *
- * <h2>Le refus</h2>
- * <p>{@code AiException} 403 → {@link ForbiddenException} (403), 429 → {@link TooManyRequestsException} (429 et
- * {@code Retry-After}) : le code {@code AGENT_*} et le message nomment la borne. Gouvernance coupée par son drapeau :
- * le lancement passe comme avant.</p>
+ * <h2>The refusal</h2>
+ * <p>{@code AiException} 403 → {@link ForbiddenException} (403), 429 → {@link TooManyRequestsException} (429 and
+ * {@code Retry-After}): the {@code AGENT_*} code and the message name the limit. Governance switched off by its
+ * flag: the launch goes through as before.</p>
  */
 @Configuration(proxyBeanMethods = false)
 public class AgentComputeBridges {
@@ -78,7 +78,7 @@ public class AgentComputeBridges {
         this.prices = prices;
     }
 
-    /** Les types d'instance de tous les pods du run, ceux du type choisi au lancement compris ; vide sans options. */
+    /** The instance types of all the pods of the run, the type chosen at launch included; empty without options. */
     static Map<String, Integer> instanceTypesOf(Job job) {
         if (job.getOptions() == null) {
             return Map.of();
@@ -92,7 +92,7 @@ public class AgentComputeBridges {
         }
     }
 
-    /** Le refus nommé de {@code ai}, tel que l'API le rend. */
+    /** The explicit refusal from {@code ai}, as the API returns it. */
     static InternalException refusal(AiException refusal) {
         Error error = new Error();
         error.setCode(refusal.code());
@@ -128,9 +128,9 @@ public class AgentComputeBridges {
     }
 
     /**
-     * Le prix à la minute que {@code GET /instance-types} publie (issue tranibor-agents#104) : la grille du
-     * garde-fou lui-même ({@link AgentComputeInputPort#prices}), jamais un second calcul. Sans le port de {@code ai} :
-     * aucun prix, le catalogue se rend comme avant.
+     * The per-minute price that {@code GET /instance-types} publishes (issue tranibor-agents#104): the grid of the
+     * guardrail itself ({@link AgentComputeInputPort#prices}), never a second computation. Without the {@code ai}
+     * port: no price, the catalog is returned as before.
      */
     @Bean
     public InstanceTypePriceAdapter instanceTypePriceBridge() {
@@ -180,7 +180,7 @@ public class AgentComputeBridges {
                             Map<String, BigDecimal> perMinute = new HashMap<>();
                             String currency = Constants.DEFAULT_CURRENCY;
                             for (graal.systems.billing.Price price : list) {
-                                // La grille est MENSUELLE, facturée à la minute (CostManager) : prix ÷ minutes du mois.
+                                // The grid is MONTHLY, billed by the minute (CostManager): price ÷ minutes of the month.
                                 perMinute.put(price.getProductReference(), price.getAmount().getNumber().numberValueExact(BigDecimal.class)
                                         .divide(BigDecimal.valueOf(Constants.MINUTES_IN_MONTH), 10, RoundingMode.HALF_UP));
                                 currency = price.getAmount().getCurrency().getCurrencyCode();

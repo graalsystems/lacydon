@@ -3,10 +3,10 @@ import { http, HttpResponse, type HttpHandler } from 'msw';
 import { handleApi, handleToken, type FakeRequest } from './fake-api.ts';
 
 /**
- * Handlers MSW du faux `graal-api`, dans la lignée de ceux de la console
- * (`web/apps/console/src/mocks/handlers.ts`) : mêmes chemins, mêmes media types, même état.
- * Ils délèguent à `handleApi`, donc les tests et le serveur HTTP de `serve-fake-api.ts` exercent
- * exactement le même faux.
+ * MSW handlers of the fake `graal-api`, in the line of the console's
+ * (`web/apps/console/src/mocks/handlers.ts`): same paths, same media types, same state.
+ * They delegate to `handleApi`, so the tests and the HTTP server of `serve-fake-api.ts` exercise
+ * exactly the same fake.
  */
 export const FAKE_API_URL = 'http://graal-api.test';
 export const FAKE_KEYCLOAK_URL = 'http://keycloak.test';

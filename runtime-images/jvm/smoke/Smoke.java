@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Programme de test du smoke de runtime-images/jvm (compilé par smoke.sh, jamais dans l'image).
-//   compute      : un vrai calcul parallèle (nombre de premiers <= 200 000, attendu 17984) et le tas
-//                  maximal vu par la JVM (doit suivre -XX:MaxRAMPercentage et la limite mémoire)
-//   exit <n>     : System.exit(n), pour vérifier que tini rend le code de sortie de l'enfant
-//   sleep        : attend SIGTERM ; le crochet d'arrêt prouve que tini relaie le signal
+// Test program of the runtime-images/jvm smoke (compiled by smoke.sh, never in the image).
+//   compute      : a real parallel computation (number of primes <= 200,000, expected 17984) and the maximum
+//                  heap seen by the JVM (must follow -XX:MaxRAMPercentage and the memory limit)
+//   exit <n>     : System.exit(n), to check that tini returns the exit code of the child
+//   sleep        : waits for SIGTERM; the shutdown hook proves that tini relays the signal
 import java.util.stream.LongStream;
 
 public class Smoke {

@@ -16,25 +16,25 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** L'import Atlas (ADR 0105, lot H9) : termes du glossaire, classifications rapprochées de la liste du catalogue. */
+/** The Atlas import (ADR 0105, lot H9): glossary terms, classifications reconciled with the catalog's list. */
 class AtlasTranslatorTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Test
-    @DisplayName("termes : description longue sinon courte, synonymes, doublons et sans-nom écartés ; essai à blanc par défaut")
+    @DisplayName("terms: long description otherwise short, synonyms, duplicates and nameless ones discarded; dry run by default")
     void terms() {
         AtlasTranslator.Translation t = AtlasTranslator.translate(JSON.readTree("""
                 {"terms":[{"name":"Client","shortDescription":"court","longDescription":"long","synonyms":[{"displayText":"Acheteur"},"Payeur"]},
-                          {"name":"client"},{"shortDescription":"sans nom"},{"name":"Commande","shortDescription":"court"}]}"""));
+                          {"name":"client"},{"shortDescription":"without a name"},{"name":"Commande","shortDescription":"court"}]}"""));
         assertThat(t.dryRun()).isTrue();
         assertThat(t.terms()).extracting(term -> term.getName() + "|" + term.getDescription() + "|" + term.getSynonyms())
                 .containsExactly("Client|long|[Acheteur, Payeur]", "Commande|court|null");
-        assertThat(t.untranslated().toString()).contains("en double").contains("sans nom");
+        assertThat(t.untranslated().toString()).contains("duplicated").contains("without a name");
     }
 
     @Test
-    @DisplayName("classifications : PII, sensible, confidentiel, interne, public rapprochées ; les autres non traduites")
+    @DisplayName("classifications: PII, sensitive, confidential, internal, public mapped; the others not translated")
     void classifications() {
         AtlasTranslator.Translation t = AtlasTranslator.translate(JSON.readTree("""
                 {"classification_defs":[{"name":"PII"},{"name":"Confidentiel"},{"name":"Finance"}],"dry_run":false}"""));
@@ -45,7 +45,7 @@ class AtlasTranslatorTest {
     }
 
     @Test
-    @DisplayName("forme refusée : pas un objet, terms qui n'est pas un tableau")
+    @DisplayName("refused shape: not an object, terms that is not an array")
     void refused() {
         assertThatThrownBy(() -> AtlasTranslator.translate(JSON.readTree("[]"))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> AtlasTranslator.translate(JSON.readTree("{\"terms\":{}}"))).isInstanceOf(IllegalArgumentException.class);

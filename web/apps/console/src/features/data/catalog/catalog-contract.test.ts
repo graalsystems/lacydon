@@ -15,10 +15,10 @@ import type {
 import type { GlossaryTerm, GlossaryTermAsset } from './glossary-api';
 
 /**
- * Les types du catalogue sont écrits à la main (le client orval n'est pas importé, voir
- * `catalog-api.ts`) : ce test les tient au contrat. Chaque exemplaire est `Required<…>` — TypeScript
- * exige TOUTES les propriétés du type console —, puis il est validé contre le schéma de `merged.yaml`,
- * qui refuse une propriété qu'il ne déclare pas. Un champ inventé côté console casse ici.
+ * The catalog types are hand-written (the orval client is not imported, see
+ * `catalog-api.ts`): this test holds them to the contract. Each instance is `Required<…>` — TypeScript
+ * requires ALL the properties of the console type —, then it is validated against the schema of `merged.yaml`,
+ * which rejects a property it does not declare. A field invented on the console side breaks here.
  */
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const AT = '2026-10-19T10:00:00Z';
@@ -180,7 +180,7 @@ const asset: Required<GlossaryTermAsset> = {
   qualified_name: 'iceberg.t_x.conso',
 };
 
-describe('types du catalogue ↔ schémas du contrat', () => {
+describe('catalog types ↔ contract schemas', () => {
   it.each([
     ['Table1', table],
     ['Field', field],
@@ -193,7 +193,7 @@ describe('types du catalogue ↔ schémas du contrat', () => {
     ['TableSearchResult', result],
     ['GlossaryTerm', term],
     ['GlossaryTermAsset', asset],
-  ] as const)('%s : aucune propriété hors contrat', (schema, sample) => {
+  ] as const)('%s: no property outside the contract', (schema, sample) => {
     expect(validate(sample, ref(schema)).join('\n')).toBe('');
   });
 });

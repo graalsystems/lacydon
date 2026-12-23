@@ -20,25 +20,25 @@ import org.springframework.core.type.classreading.MetadataReaderFactory;
 import java.io.IOException;
 
 /**
- * Le contexte complet ne voit pas les classes de TEST des anciens modules (C8, 2026-09-28).
+ * The full context does not see the TEST classes of the old modules (C8, 2026-09-28).
  *
- * <p>Tant que chaque module etait un pom, ses classes de test n'etaient sur aucun autre classpath.
- * Fusionnees dans {@code app}, elles le sont toutes, et les balayages des modules
- * ({@code @ComponentScan(basePackageClasses = ...)}) les ramassent : le {@code RepositoryTestConfiguration}
- * de test de {@code graal.systems.tenant.jdbc} redefinissait {@code instantFactory}
- * ({@code BeanDefinitionOverrideException}), les {@code TestApplication} y auraient pose leur propre
+ * <p>As long as each module was a pom, its test classes were on no other classpath.
+ * Merged into {@code app}, they all are, and the scans of the modules
+ * ({@code @ComponentScan(basePackageClasses = ...)}) pick them up: the test {@code RepositoryTestConfiguration}
+ * of {@code graal.systems.tenant.jdbc} redefined {@code instantFactory}
+ * ({@code BeanDefinitionOverrideException}), the {@code TestApplication} classes would have added their own
  * {@code @SpringBootApplication}.</p>
  *
- * <p>Les 50 balayages excluent {@link TypeExcludeFilter}, qui ne fait rien tant qu'aucun delegue n'est
- * enregistre — donc rien en production. Ce listener, declare par le {@code spring.factories} de TEST
- * d'{@code app}, en enregistre un, et seulement pour une application dont la source est
- * {@link GraalApplication} : les tests de module gardent exactement le contexte qu'ils avaient (leurs
- * {@code TestApplication} et leurs configurations de test y restent visibles, certains en
- * dependent). Il couvre aussi les tests qui demarrent par {@code GraalApplication.main} ou
- * {@code GraalApplication.application().run}, hors du cadre de Spring Test.</p>
+ * <p>The 50 scans exclude {@link TypeExcludeFilter}, which does nothing as long as no delegate is
+ * registered — hence nothing in production. This listener, declared by the TEST {@code spring.factories}
+ * of {@code app}, registers one, and only for an application whose source is
+ * {@link GraalApplication}: the module tests keep exactly the context they had (their
+ * {@code TestApplication} and their test configurations remain visible there, some
+ * depend on them). It also covers the tests that start through {@code GraalApplication.main} or
+ * {@code GraalApplication.application().run}, outside the Spring Test framework.</p>
  *
- * <p>Est ecartee toute classe chargee depuis un repertoire {@code test-classes} et hors de
- * {@code graal.systems.app}.</p>
+ * <p>Any class loaded from a {@code test-classes} directory and outside
+ * {@code graal.systems.app} is excluded.</p>
  */
 public class ModuleTestClassesExclusion implements SpringApplicationRunListener {
 

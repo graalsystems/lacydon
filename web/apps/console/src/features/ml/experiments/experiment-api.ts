@@ -3,19 +3,19 @@ import { apiFetch, toPage, type JsonPatchOperation, type NormalizedPage, type Sp
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 
 /**
- * Suivi d'expériences — tag `experiment` de `merged.yaml`, sous un projet
- * (`/projects/{projectId}/experiments/…`) : `findExperiments`, `createExperiment`,
- * `findExperimentById`, `updateExperiment`, `deleteExperimentById`, `getExperimentById` (les
- * métriques de l'expérience), `findRunsForExperiment`, `findExperimentRunById`,
+ * Experiment tracking — `experiment` tag of `merged.yaml`, under a project
+ * (`/projects/{projectId}/experiments/…`): `findExperiments`, `createExperiment`,
+ * `findExperimentById`, `updateExperiment`, `deleteExperimentById`, `getExperimentById` (the
+ * experiment's metrics), `findRunsForExperiment`, `findExperimentRunById`,
  * `deleteExperimentRunById`, `getExperimentRunMetrics`, `getExperimentRunParams`.
  *
- * TODO client généré : aucune de ces opérations n'est dans le client de la console
- * (`src/api/contract.ts`), et `web/packages/api` est régénéré depuis `backend/protocol` par C7.
- * Ces appels typés locaux disparaissent au profit du client orval quand il sera là.
+ * TODO generated client: none of these operations is in the console client
+ * (`src/api/contract.ts`), and `web/packages/api` is regenerated from `backend/protocol` by C7.
+ * These local typed calls disappear in favor of the orval client once it is there.
  *
- * La console ne JOURNALISE ni métrique ni paramètre (`LogExperimentRunMetrics`,
- * `LogExperimentRunParams`) : c'est le travail du job d'entraînement, par le client MLflow.
- * `POST …/params` répond d'ailleurs 500 aujourd'hui (revue DM-07, chantier C14).
+ * The console LOGS neither metric nor parameter (`LogExperimentRunMetrics`,
+ * `LogExperimentRunParams`): that is the training job's work, through the MLflow client.
+ * `POST …/params` answers 500 today anyway (review DM-07, workstream C14).
  */
 
 export type ContractExperiment = {
@@ -37,7 +37,7 @@ export type ContractExperimentRun = {
   experiment_id?: string;
   project_id?: string;
   owner?: string;
-  /** Statut MLflow : `RUNNING`, `SCHEDULED`, `FINISHED`, `FAILED`, `KILLED`. */
+  /** Status MLflow : `RUNNING`, `SCHEDULED`, `FINISHED`, `FAILED`, `KILLED`. */
   status?: string;
   start?: string;
   end?: string;
@@ -45,15 +45,15 @@ export type ContractExperimentRun = {
   artifact_uri?: string;
   labels?: Record<string, string>;
   metadata?: Record<string, unknown>;
-  /** Le run de job graal qui a produit ce run MLflow (jeton de run, ADR 0042 §2) ; absent sinon. */
+  /** The graal job run that produced this MLflow run (run token, ADR 0042 §2); absent otherwise. */
   job_id?: string;
   job_run_id?: string;
 };
 
-/** `RunMetric` : `timestamp` est une date ISO au contrat, des millisecondes au backend (`metrics.ts`). */
+/** `RunMetric`: `timestamp` is an ISO date in the contract, milliseconds in the backend (`metrics.ts`). */
 export type ContractRunMetric = { key?: string; value?: number; step?: number; timestamp?: string | number };
 
-/** `RunParam` : `value` est un nombre au contrat, une chaîne au backend (`metrics.ts`). */
+/** `RunParam`: `value` is a number in the contract, a string in the backend (`metrics.ts`). */
 export type ContractRunParam = { key?: string; value?: string | number };
 
 const enc = encodeURIComponent;
@@ -63,7 +63,7 @@ const experimentUrl = (projectId: string, experimentId: string) =>
 const runUrl = (projectId: string, experimentId: string, runId: string) =>
   `${experimentUrl(projectId, experimentId)}/runs/${enc(runId)}`;
 
-/** `GET /projects/{id}/experiments?page&size` — `ExperimentPage` : pagination serveur au contrat. */
+/** `GET /projects/{id}/experiments?page&size` — `ExperimentPage`: server pagination in the contract. */
 export const listExperiments = (
   projectId: string,
   params: { page: number; size: number },
@@ -79,7 +79,7 @@ export const listExperiments = (
 export const getExperiment = (projectId: string, experimentId: string, signal?: AbortSignal) =>
   apiFetch<ContractExperiment>({ url: experimentUrl(projectId, experimentId), method: 'GET', signal });
 
-/** Création : le backend répond 201 (`ServerResponse.created`), le contrat déclare 200. */
+/** Creation: the backend answers 201 (`ServerResponse.created`), the contract declares 200. */
 export const createExperiment = (projectId: string, input: ContractExperiment) =>
   apiFetch<ContractExperiment>({
     url: experimentsUrl(projectId),
@@ -88,7 +88,7 @@ export const createExperiment = (projectId: string, input: ContractExperiment) =
     resource: 'experiment',
   });
 
-/** Édition en JSON Patch RFC 6902 — jamais de PUT complet (règle 5 de `web/CLAUDE.md`). */
+/** Editing as RFC 6902 JSON Patch — never a full PUT (rule 5 of `web/CLAUDE.md`). */
 export const patchExperiment = (projectId: string, experimentId: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractExperiment>({
     url: experimentUrl(projectId, experimentId),
@@ -96,14 +96,14 @@ export const patchExperiment = (projectId: string, experimentId: string, operati
     data: operations,
   });
 
-/** Suppression : 202 sans corps. */
+/** Deletion: 202 without a body. */
 export const deleteExperiment = (projectId: string, experimentId: string) =>
   apiFetch<void>({ url: experimentUrl(projectId, experimentId), method: 'DELETE' });
 
 /**
- * `GET …/experiments/{id}/metrics` (`getExperimentById` au contrat, nom trompeur) : les points de
- * TOUS les runs de l'expérience. Le contrat ne dit pas de quel run vient un point (le backend émet
- * un `runId` que `RunMetric` ne déclare pas) : l'écran n'en tire que les métriques suivies.
+ * `GET …/experiments/{id}/metrics` (`getExperimentById` in the contract, misleading name): the points of
+ * ALL the experiment's runs. The contract does not say which run a point comes from (the backend emits
+ * a `runId` that `RunMetric` does not declare): the screen only draws the tracked metrics from it.
  */
 export const getExperimentMetrics = (projectId: string, experimentId: string, signal?: AbortSignal) =>
   apiFetch<ContractRunMetric[]>({
@@ -113,9 +113,9 @@ export const getExperimentMetrics = (projectId: string, experimentId: string, si
   });
 
 /**
- * `GET …/runs` — `ExperimentRunPage`. Le contrat ne déclare pas `page`/`size` sur cette opération ;
- * le backend les lit (`PageUtils.getPageable`, `ExperimentHandler#findRunsForExperiment`) : sans eux,
- * il servirait sa page par défaut, et la comparaison ne verrait pas tous les runs.
+ * `GET …/runs` — `ExperimentRunPage`. The contract does not declare `page`/`size` on this operation;
+ * the backend reads them (`PageUtils.getPageable`, `ExperimentHandler#findRunsForExperiment`): without them,
+ * it would serve its default page, and the comparison would not see all the runs.
  */
 export const listExperimentRuns = (
   projectId: string,
@@ -154,10 +154,10 @@ export const getRunParams = (projectId: string, experimentId: string, runId: str
     signal,
   });
 
-// --- requêtes ----------------------------------------------------------------
+// --- queries -----------------------------------------------------------------
 
 export const EXPERIMENTS_PAGE_SIZE = 20;
-/** Les runs d'une expérience se lisent d'un bloc : la comparaison doit pouvoir les proposer tous. */
+/** The runs of an experiment are read in one block: the comparison must be able to offer them all. */
 export const RUNS_FETCH_SIZE = 100;
 
 export const experimentKeys = {
@@ -222,7 +222,7 @@ export const runParamsQuery = (tenant: string, projectId: string, experimentId: 
     queryFn: ({ signal }) => getRunParams(projectId, experimentId, runId, signal),
   });
 
-/** URL de la console d'une expérience, d'un run, de la comparaison. */
+/** Console URL of an experiment, of a run, of the comparison. */
 export const experimentsHref = (tenant: string, projectId: string) =>
   `/${tenant}/projects/${enc(projectId)}/experiments`;
 export const experimentHref = (tenant: string, projectId: string, experimentId: string) =>

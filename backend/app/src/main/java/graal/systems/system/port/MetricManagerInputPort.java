@@ -32,8 +32,8 @@ public interface MetricManagerInputPort {
     Flux<Metric> getMetricsForEndpoint(Tenant tenant, Project project, Endpoint endpoint, String metric, Instant from, Instant to);
 
     /**
-     * La consommation mesurée de chaque périmètre, dans l'ordre de {@code scopes} (ADR 0089, taux d'utilisation des
-     * coûts par projet). L'usage de TOUT le locataire : {@code /tenant/admin}, comme {@link #getMetricsForTenant}.
+     * The measured consumption of each scope, in the order of {@code scopes} (ADR 0089, utilization rate of
+     * per-project costs). The usage of the WHOLE tenant: {@code /tenant/admin}, like {@link #getMetricsForTenant}.
      */
     reactor.core.publisher.Mono<java.util.List<MeasuredConsumption>> getConsumption(Tenant tenant, java.util.List<MeasuredScope> scopes);
 }

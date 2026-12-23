@@ -13,10 +13,10 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import java.util.Map;
 
 /**
- * Indice d'un administrateur plateforme federe dans un realm de locataire : le role pose par le mappeur
- * d'IdP {@code graal-platform-admin}, ou (realms non encore rapproches) l'ancien suffixe {@code (admin)}
- * du nom. Les deux sont controlables par le locataire : ils ne servent QU'A decider de faire l'echange
- * de jeton du broker, qui est la preuve (emetteur {@code /realms/admin}).
+ * Hint of a platform administrator federated into a tenant realm: the role set by the IdP
+ * mapper {@code graal-platform-admin}, or (realms not yet reconciled) the old {@code (admin)}
+ * suffix of the name. Both are controllable by the tenant: they serve ONLY to decide to do the
+ * broker token exchange, which is the proof (issuer {@code /realms/admin}).
  */
 final class PlatformAdminHint {
 

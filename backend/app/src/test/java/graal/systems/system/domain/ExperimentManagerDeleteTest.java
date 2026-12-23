@@ -33,10 +33,10 @@ import reactor.test.StepVerifier;
 import java.util.List;
 
 /**
- * {@link ExperimentManager#deleteExperimentById} : {@code deleteExperiment} rend un {@code Mono<Void>}. Avec
- * {@code .flatMap(r -> …)}, l'entrée « expérience supprimée » du fil d'activité n'était JAMAIS écrite
- * (balayage typé du 2026-10-25) ; avec {@code .then(…)}, elle l'est, et son échec ne fait pas échouer la
- * suppression.
+ * {@link ExperimentManager#deleteExperimentById}: {@code deleteExperiment} returns a {@code Mono<Void>}. With
+ * {@code .flatMap(r -> …)}, the "experiment deleted" entry of the activity feed was NEVER written
+ * (typed sweep of 2026-10-25); with {@code .then(…)}, it is, and its failure does not fail the
+ * deletion.
  */
 class ExperimentManagerDeleteTest {
 
@@ -75,7 +75,7 @@ class ExperimentManagerDeleteTest {
     }
 
     @Test
-    @DisplayName("supprimer une expérience l'inscrit au fil d'activité du projet, et rend l'expérience")
+    @DisplayName("deleting an experiment records it in the project's activity feed, and returns the experiment")
     void deletionIsRecordedInTheActivityFeed() {
         Mockito.when(this.activities.deleteExperiment(this.tenant, this.alice, this.project, this.experiment)).thenReturn(Mono.empty());
 
@@ -85,10 +85,10 @@ class ExperimentManagerDeleteTest {
     }
 
     @Test
-    @DisplayName("un fil d'activité en panne ne fait pas échouer la suppression")
+    @DisplayName("a failing activity feed does not make the deletion fail")
     void aFailingActivityFeedDoesNotFailTheDeletion() {
         Mockito.when(this.activities.deleteExperiment(this.tenant, this.alice, this.project, this.experiment))
-                .thenReturn(Mono.error(new IllegalStateException("timeline indisponible")));
+                .thenReturn(Mono.error(new IllegalStateException("timeline unavailable")));
 
         StepVerifier.create(deleteAsAlice()).expectNext(this.experiment).verifyComplete();
     }

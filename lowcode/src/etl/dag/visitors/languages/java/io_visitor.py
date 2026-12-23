@@ -22,8 +22,8 @@ logger = logging.getLogger(__name__)
 
 
 def database_url(reader) -> str:
-    """URL JDBC (PostgreSQL seulement en Java Spark, lot L07) : une seule chaîne, émise par
-    `java_str`. `ssl_mode` devient le paramètre `sslmode` de pgjdbc, valeur FIXE."""
+    """JDBC URL (PostgreSQL only in Java Spark, lot L07): a single string, emitted by
+    `java_str`. `ssl_mode` becomes pgjdbc's `sslmode` parameter, a FIXED value."""
     sql_dialects.check_language(reader, "Java Spark")
     url = sql_dialects.jdbc_url(reader)
     properties = sql_dialects.jdbc_properties(reader)
@@ -33,15 +33,15 @@ def database_url(reader) -> str:
 
 
 def dbtable(reader) -> str:
-    """`schema.table` ou `table` : identifiants validés par le modèle."""
+    """`schema.table` or `table`: identifiers validated by the model."""
     return sql_dialects.qualified_table(reader)
 
 
 class IOVisitor(AbstractVisitor):
     """IO visitor.
 
-    Chemins, séparateurs, noms de colonne, URL et identifiants de connexion passent
-    tous par `java_str` (C2 b, revue du 2026-09-27).
+    Paths, separators, column names, URLs and credentials all go
+    through `java_str` (C2 b, 2026-09-27 review).
     """
 
     def __init__(self, task):
@@ -86,7 +86,7 @@ class IOVisitor(AbstractVisitor):
         )
 
         if reader.mode:
-            # Chaîne Java et `.value` : `.mode('SaveMode.OVERWRITE')` ne compilait pas.
+            # Java string and `.value`: `.mode('SaveMode.OVERWRITE')` did not compile.
             buffer.append(f".mode({java_str(reader.mode.value)})")
 
         if reader.partition_by:
@@ -180,10 +180,10 @@ class IOVisitor(AbstractVisitor):
     @dispatch(SQLDataReader)
     def visit(self, reader: SQLDataReader):
         if self.task.params.structure:
-            # Option `customSchema` : un DDL Spark. Chaque nom de colonne y est
-            # quoté par backticks, puis le DDL entier est un littéral Java.
+            # `customSchema` option: a Spark DDL. Each column name in it is
+            # quoted with backticks, then the whole DDL is a Java literal.
             schema = ", ".join(
-                f"{sql_quote(column['name'])} {dag_type(SQLTypes, column['type'], 'un schéma JDBC').spark_ddl}"
+                f"{sql_quote(column['name'])} {dag_type(SQLTypes, column['type'], 'a JDBC schema').spark_ddl}"
                 for column in self.task.params.structure
             )
             self.buffer.logic.append(

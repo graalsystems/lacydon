@@ -7,9 +7,9 @@ import { fake } from '../src/testing/fake-api.ts';
 import { connect, msw, testConfig } from './harness.ts';
 
 /**
- * Invariants d'isolation. Le mutator de `@graal/api` garde le tenant et le jeton dans des
- * variables de module : parfait pour une SPA, dangereux pour un serveur multi-tenant. Ces tests
- * disent que le serveur MCP ne s'en sert jamais — si `@graal/api` change de politique, ils cassent.
+ * Isolation invariants. The `@graal/api` mutator keeps the tenant and the token in
+ * module variables: perfect for a SPA, dangerous for a multi-tenant server. These tests
+ * state that the MCP server never uses them — if `@graal/api` changes policy, they break.
  */
 
 beforeAll(() => msw.listen({ onUnhandledRequest: 'error' }));
@@ -18,7 +18,7 @@ afterAll(() => msw.close());
 beforeEach(() => fake.reset());
 
 describe('isolation de tenant', () => {
-  it('les variables globales du mutator restent vides, même après des appels', async () => {
+  it('the global variables of the mutator stay empty, even after calls', async () => {
     const session = await connect();
     await session.call('list_projects');
     await session.call('run_job', { job_id: 'job_1a7e' });
@@ -28,7 +28,7 @@ describe('isolation de tenant', () => {
     await session.close();
   });
 
-  it('l’en-tête X-Tenant envoyé est celui de la session, sur chaque requête', async () => {
+  it('the X-Tenant header sent is that of the session, on every request', async () => {
     const seen: string[] = [];
     msw.events.on('request:start', ({ request }) => {
       const tenant = request.headers.get('X-Tenant');
@@ -45,34 +45,34 @@ describe('isolation de tenant', () => {
 });
 
 describe('configuration', () => {
-  it('refuse de démarrer sans tenant', () => {
-    expect(() => loadConfig({} as NodeJS.ProcessEnv)).toThrowError(/Aucun tenant configuré/);
+  it('refuses to start without a tenant', () => {
+    expect(() => loadConfig({} as NodeJS.ProcessEnv)).toThrowError(/No tenant configured/);
   });
 
-  it('accepte la forme mono-tenant', () => {
+  it('accepts the single-tenant form', () => {
     const config = loadConfig({
       GRAAL_MCP_TENANT: 'energie-demo',
       GRAAL_MCP_CLIENT_ID: 'agent-mcp',
       GRAAL_MCP_CLIENT_SECRET: 'x',
     } as NodeJS.ProcessEnv);
     expect(config.defaultTenant).toBe('energie-demo');
-    // Sans GRAAL_MCP_REALM, le realm vaut le nom du tenant (un realm par tenant).
+    // Without GRAAL_MCP_REALM, the realm is the tenant name (one realm per tenant).
     expect(config.tenants.get('energie-demo')?.realm).toBe('energie-demo');
   });
 
-  it('refuse un GRAAL_MCP_TENANTS qui n’est pas du JSON', () => {
-    expect(() => loadConfig({ GRAAL_MCP_TENANTS: 'pas du json' } as NodeJS.ProcessEnv)).toThrowError(
-      /tableau JSON/,
+  it('refuses a GRAAL_MCP_TENANTS that is not JSON', () => {
+    expect(() => loadConfig({ GRAAL_MCP_TENANTS: 'not json' } as NodeJS.ProcessEnv)).toThrowError(
+      /JSON array/,
     );
   });
 
-  it('la forme imprimable de la configuration ne contient aucun secret', () => {
+  it('the printable form of the configuration contains no secret', () => {
     const printed = JSON.stringify(redact(testConfig()));
-    expect(printed).not.toContain('secret-de-test-non-reel');
+    expect(printed).not.toContain('not-a-real-test-secret');
     expect(printed).toContain('"clientSecret":"***"');
   });
 
-  it('le port par défaut du transport HTTP n’est ni 5173 ni 4321', () => {
+  it('the default port of the HTTP transport is neither 5173 nor 4321', () => {
     const config = testConfig();
     expect(config.httpPort).toBe(7332);
   });

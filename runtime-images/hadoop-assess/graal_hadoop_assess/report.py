@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Du brut des sources au rapport : le résumé (``GRAAL_RUN_RESULTS``, ≤ 64 Kio), les étapes
-(``GRAAL_RUN_REPORT``, ≤ 1 Mio) et un texte Markdown pour le journal du run.
+"""From the raw data of the sources to the report: the summary (``GRAAL_RUN_RESULTS``, ≤ 64 KiB), the steps
+(``GRAAL_RUN_REPORT``, ≤ 1 MiB) and a Markdown text for the run log.
 
-Le rapport ne porte que des NOMS (applications, files, workflows, répertoires) et des chiffres : jamais un
-argument de commande, une configuration ou un contenu de fichier.
+The report only carries NAMES (applications, queues, workflows, directories) and figures: never a
+command argument, a configuration or a file content.
 """
 
 import json
@@ -28,7 +28,7 @@ SOURCE_LABELS = {
 
 
 def distribution(version):
-    """La distribution d'après la version Hadoop du ResourceManager (``3.1.1.7.1.7.0-551`` : CDP 7.1.7)."""
+    """The distribution according to the Hadoop version of the ResourceManager (``3.1.1.7.1.7.0-551``: CDP 7.1.7)."""
     if not version:
         return None
     if re.search(r"cdh", version, re.IGNORECASE):
@@ -42,7 +42,7 @@ def distribution(version):
 
 
 def applications(rm):
-    """Les applications regroupées par famille de nom : classe, cible, exécutions, vCore·h, Go·h, files."""
+    """The applications grouped by name family: class, target, runs, vCore·h, GB·h, queues."""
     groups = {}
     for app in rm.get("applications") or []:
         cls, target, reason = classify_application(app)
@@ -73,7 +73,7 @@ def applications(rm):
 
 
 def oozie_translatability(oz):
-    """Par workflow : actions traduisibles ou non (estimation par type, le traducteur H5 n'étant pas livré)."""
+    """Per workflow: actions translatable or not (estimate per type, the H5 translator not being delivered)."""
     workflows = []
     for wf in oz.get("workflows") or []:
         translatable, blocking = 0, []
@@ -117,8 +117,8 @@ def ranger_summary(rg):
 
 
 def waves(apps, workflows):
-    """La proposition de vagues (méthode, phases 2 à 4) : d'abord ce qui passe par le pont sans changement, puis
-    les types natifs et les workflows traduisibles, enfin ce qui se réécrit. Hors périmètre : à part."""
+    """The proposal of waves (method, phases 2 to 4): first what goes through the bridge without change, then
+    the native types and the translatable workflows, finally what is rewritten. Out of scope: separately."""
     def names(cls):
         return [a["name"] for a in apps if a["class"] == cls][:TOP]
 
@@ -126,20 +126,20 @@ def waves(apps, workflows):
         return sum(1 for a in apps if a["class"] == cls)
 
     return [
-        {"wave": 1, "title": "Cohabitation : pont YARN sans changement", "class": "bridge",
+        {"wave": 1, "title": "Coexistence: YARN bridge without change", "class": "bridge",
          "families": count("bridge"), "examples": names("bridge")},
-        {"wave": 2, "title": "Types natifs et workflows traduisibles", "class": "native",
+        {"wave": 2, "title": "Native types and translatable workflows", "class": "native",
          "families": count("native"), "examples": names("native"),
          "workflows": sum(1 for w in workflows if w["fully_translatable"])},
-        {"wave": 3, "title": "Réécriture", "class": "rewrite", "families": count("rewrite"), "examples": names("rewrite"),
+        {"wave": 3, "title": "Rewrite", "class": "rewrite", "families": count("rewrite"), "examples": names("rewrite"),
          "workflows": sum(1 for w in workflows if not w["fully_translatable"])},
-        {"wave": None, "title": "Hors périmètre (étude au cas par cas)", "class": "out_of_scope",
+        {"wave": None, "title": "Out of scope (case-by-case study)", "class": "out_of_scope",
          "families": count("out_of_scope"), "examples": names("out_of_scope")},
     ]
 
 
 def build(config, outcomes):
-    """``outcomes`` : par source, ``{"status": "ok"|"failed"|"absent", "message", "data"}``."""
+    """``outcomes``: per source, ``{"status": "ok"|"failed"|"absent", "message", "data"}``."""
     rm = (outcomes.get("resource_manager") or {}).get("data") or {}
     jh = (outcomes.get("job_history") or {}).get("data") or {}
     oz = (outcomes.get("oozie") or {}).get("data") or {}
@@ -172,7 +172,7 @@ def build(config, outcomes):
         "oozie": {"workflow_runs": oz.get("workflow_runs", 0), "workflows": len(workflows),
                   "fully_translatable": sum(1 for w in workflows if w["fully_translatable"]),
                   "coordinators": len(oz.get("coordinators") or []), "bundles": len(oz.get("bundles") or []),
-                  "estimate": "par type d'action ; le traducteur Oozie (H5) n'est pas livré"} if oz else None,
+                  "estimate": "by action type; the Oozie translator (H5) is not delivered"} if oz else None,
         "hdfs": {"bytes": sum(p["bytes"] or 0 for p in volumes), "files": sum(p["files"] or 0 for p in volumes),
                  "paths": [{k: p[k] for k in ("path", "bytes", "files", "mean_file_bytes", "small_files")}
                            for p in volumes]} if hd else None,
@@ -187,40 +187,40 @@ def _outcome(status):
 
 
 def steps(outcomes, apps, workflows, volumes, rg):
-    """Les étapes du rapport : une par source (son issue), puis une par famille d'applications, workflow,
-    répertoire HDFS et service Ranger. ``depends_on`` relie chaque détail à sa source."""
+    """The steps of the report: one per source (its outcome), then one per application family, workflow,
+    HDFS directory and Ranger service. ``depends_on`` links each detail to its source."""
     out = []
     for s in SOURCES:
-        o = outcomes.get(s) or {"status": "absent", "message": "source non désignée dans le job"}
+        o = outcomes.get(s) or {"status": "absent", "message": "source not designated in the job"}
         warnings = ((o.get("data") or {}).get("warnings")) or []
         status = "partial" if o["status"] == "ok" and warnings else o["status"]
         message = o.get("message") or ""
         if warnings:
-            message = (message + " ; " if message else "") + " ; ".join(warnings[:20])
+            message = (message + "; " if message else "") + "; ".join(warnings[:20])
         out.append({"id": "source." + s, "name": SOURCE_LABELS[s], "kind": "source", "status": o["status"],
                     "outcome": _outcome(status), "message": message[:2000] or None})
     for a in apps:
         out.append({"id": "app." + a["class"] + "." + a["name"], "name": a["name"], "kind": "application",
                     "status": LABELS[a["class"]], "outcome": "success" if a["class"] in ("bridge", "native") else "warning",
                     "duration_seconds": a["mean_seconds"], "rows_affected": a["runs"], "failures": a["failed"],
-                    "message": f"{a['type']} → {a['target'] or '—'} : {a['reason']} ; {a['vcore_hours']} vCore·h, "
-                               f"{a['gb_hours']} Go·h ; files {', '.join(a['queues'][:5]) or '—'}",
+                    "message": f"{a['type']} → {a['target'] or '—'}: {a['reason']}; {a['vcore_hours']} vCore·h, "
+                               f"{a['gb_hours']} GB·h; queues {', '.join(a['queues'][:5]) or '—'}",
                     "depends_on": ["source.resource_manager"]})
     for w in workflows:
         out.append({"id": "oozie." + w["name"], "name": w["name"], "kind": "oozie-workflow",
-                    "status": "traduisible" if w["fully_translatable"] else "à reprendre",
+                    "status": "translatable" if w["fully_translatable"] else "to rework",
                     "outcome": "success" if w["fully_translatable"] else "warning",
                     "rows_affected": w["actions"], "failures": w["actions"] - w["translatable"],
-                    "message": f"{w['translatable']}/{w['actions']} actions traduisibles (estimation)"
-                               + (f" ; bloquantes : {', '.join(w['blocking'])}" if w["blocking"] else ""),
+                    "message": f"{w['translatable']}/{w['actions']} translatable actions (estimate)"
+                               + (f"; blocking: {', '.join(w['blocking'])}" if w["blocking"] else ""),
                     "depends_on": ["source.oozie"]})
     for p in volumes:
         for entry in [p] + p["children"]:
-            out.append({"id": "hdfs." + entry["path"], "name": entry["path"], "kind": "hdfs-path", "status": "lu",
+            out.append({"id": "hdfs." + entry["path"], "name": entry["path"], "kind": "hdfs-path", "status": "read",
                         "outcome": "success", "rows_affected": entry.get("files"),
-                        "message": f"{_size(entry.get('bytes'))}, {entry.get('files')} fichiers, "
-                                   f"{entry.get('directories')} répertoires"
-                                   + (" ; petits fichiers (moyenne < 16 Mio)" if entry is p and p["small_files"] else ""),
+                        "message": f"{_size(entry.get('bytes'))}, {entry.get('files')} files, "
+                                   f"{entry.get('directories')} directories"
+                                   + ("; small files (average < 16 MiB)" if entry is p and p["small_files"] else ""),
                         "depends_on": ["source.webhdfs"]})
     services = defaultdict(lambda: {"policies": 0, "users": set(), "groups": set(), "type": None})
     for pol in rg.get("policies") or []:
@@ -232,24 +232,24 @@ def steps(outcomes, apps, workflows, volumes, rg):
     for name, sv in sorted(services.items()):
         out.append({"id": "ranger." + name, "name": name, "kind": "ranger-service", "status": sv["type"],
                     "outcome": "success", "rows_affected": sv["policies"],
-                    "message": f"{sv['policies']} politiques, {len(sv['users'])} utilisateurs, "
-                               f"{len(sv['groups'])} groupes (import en propositions : lot H9)",
+                    "message": f"{sv['policies']} policies, {len(sv['users'])} users, "
+                               f"{len(sv['groups'])} groups (import as proposals: lot H9)",
                     "depends_on": ["source.ranger"]})
     return out
 
 
 def _size(n):
     if n is None:
-        return "taille inconnue"
-    for unit in ("o", "Kio", "Mio", "Gio", "Tio", "Pio"):
-        if n < 1024 or unit == "Pio":
-            return f"{n:.0f} {unit}" if unit == "o" else f"{n:.1f} {unit}"
+        return "unknown size"
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB", "PiB"):
+        if n < 1024 or unit == "PiB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
         n /= 1024
     return str(n)
 
 
 def bounded_results(summary):
-    """Le résumé en une ligne JSON de moins de ``RESULTS_MAX`` octets : les listes d'exemples raccourcies d'abord."""
+    """The summary as one JSON line of less than ``RESULTS_MAX`` bytes: the example lists shortened first."""
     doc = json.loads(json.dumps(summary))
     line = json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
     for keep in (5, 1, 0):
@@ -265,8 +265,8 @@ def bounded_results(summary):
 
 
 def bounded_report(report_steps):
-    """Le rapport en une ligne JSON de moins de ``REPORT_MAX`` octets : les détails coupés à la fin, les étapes
-    des sources toujours gardées, la coupure dite dans l'invocation (``truncated``)."""
+    """The report as one JSON line of less than ``REPORT_MAX`` bytes: the details cut at the end, the steps
+    of the sources always kept, the cut stated in the invocation (``truncated``)."""
     keep = list(report_steps)
     while True:
         doc = {"producer": "graal-hadoop-assess",
@@ -279,35 +279,35 @@ def bounded_report(report_steps):
 
 
 def markdown(summary):
-    """Le résumé lisible, imprimé dans le journal du run."""
-    lines = ["# Évaluation du parc Hadoop", ""]
+    """The readable summary, printed in the run log."""
+    lines = ["# Hadoop estate assessment", ""]
     c = summary["cluster"]
     if c.get("hadoop_version"):
-        lines.append(f"Cluster : Hadoop {c['hadoop_version']} ({c['distribution']}), {c.get('nodes')} nœuds, "
-                     f"{c.get('total_vcores')} vCores, {c.get('total_mb')} Mo.")
-    lines += ["", "| Source | État | Note |", "|---|---|---|"]
+        lines.append(f"Cluster: Hadoop {c['hadoop_version']} ({c['distribution']}), {c.get('nodes')} nodes, "
+                     f"{c.get('total_vcores')} vCores, {c.get('total_mb')} MB.")
+    lines += ["", "| Source | Status | Note |", "|---|---|---|"]
     for s in SOURCES:
         src = summary["sources"][s]
         lines.append(f"| {SOURCE_LABELS[s]} | {src['status']} | {(src['message'] or '').replace('|', '/')} |")
     a = summary["applications"]
-    lines += ["", f"Applications : {a['runs']} exécutions, {a['families']} familles"
-                  + (" (fenêtre tronquée)" if a["truncated"] else "") + ".", "",
-              "| Classe | Familles | Exécutions | vCore·h |", "|---|---|---|---|"]
+    lines += ["", f"Applications: {a['runs']} runs, {a['families']} families"
+                  + (" (truncated window)" if a["truncated"] else "") + ".", "",
+              "| Class | Families | Runs | vCore·h |", "|---|---|---|---|"]
     for cls in CLASSES:
         b = a["by_class"][cls]
         lines.append(f"| {LABELS[cls]} | {b['families']} | {b['runs']} | {b['vcore_hours']} |")
     if summary.get("oozie"):
         o = summary["oozie"]
-        lines += ["", f"Oozie : {o['workflows']} workflows ({o['fully_translatable']} traduisibles, estimation), "
-                      f"{o['coordinators']} coordinateurs, {o['bundles']} bundles."]
+        lines += ["", f"Oozie: {o['workflows']} workflows ({o['fully_translatable']} translatable, estimate), "
+                      f"{o['coordinators']} coordinators, {o['bundles']} bundles."]
     if summary.get("hdfs"):
         h = summary["hdfs"]
-        lines += ["", f"HDFS : {_size(h['bytes'])}, {h['files']} fichiers."]
+        lines += ["", f"HDFS: {_size(h['bytes'])}, {h['files']} files."]
     if summary.get("ranger"):
         r = summary["ranger"]
-        lines += ["", f"Ranger : {r['policies']} politiques, {r['users']} utilisateurs, {r['groups']} groupes."]
-    lines += ["", "Vagues proposées :"]
+        lines += ["", f"Ranger: {r['policies']} policies, {r['users']} users, {r['groups']} groups."]
+    lines += ["", "Proposed waves:"]
     for w in summary["waves"]:
-        label = f"vague {w['wave']}" if w["wave"] else "à part"
-        lines.append(f"- {label} — {w['title']} : {w['families']} familles")
+        label = f"wave {w['wave']}" if w["wave"] else "separate"
+        lines.append(f"- {label} — {w['title']}: {w['families']} families")
     return "\n".join(lines)

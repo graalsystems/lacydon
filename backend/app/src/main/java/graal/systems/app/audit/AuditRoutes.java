@@ -24,29 +24,29 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Ce que le journal d'audit dit d'une requete a partir de son SEUL chemin : l'operation du contrat
- * qu'elle vise ({@code merged.yaml}, lu par {@link ContractOperations}), l'action
- * ({@code /job/create}), la ressource et le projet.
+ * What the audit log says about a request from its path ALONE: the contract operation
+ * it targets ({@code merged.yaml}, read by {@link ContractOperations}), the action
+ * ({@code /job/create}), the resource and the project.
  *
- * <h2>La regle de nommage</h2>
- * <p>L'action suit la forme des droits du RBAC ({@code /<type>/<verbe>}, {@code CommonActions}) :</p>
+ * <h2>The naming rule</h2>
+ * <p>The action follows the shape of RBAC permissions ({@code /<type>/<verb>}, {@code CommonActions}):</p>
  * <ul>
- *   <li>une <strong>collection</strong> (dernier segment litteral, au pluriel) :
- *       {@code POST /projects/{projectId}/jobs} → {@code /job/create} ;</li>
- *   <li>un <strong>element</strong> (dernier segment variable) :
- *       {@code PATCH /jobs/{jobId}} → {@code /job/edit}, {@code DELETE} → {@code /job/delete} ;</li>
- *   <li>un <strong>geste</strong> sur un element (dernier segment litteral au singulier, apres une
- *       variable) : {@code POST /identities/{identityId}/secret} → {@code /identity/secret}.</li>
+ *   <li>a <strong>collection</strong> (last segment literal, plural):
+ *       {@code POST /projects/{projectId}/jobs} → {@code /job/create};</li>
+ *   <li>an <strong>element</strong> (last segment variable):
+ *       {@code PATCH /jobs/{jobId}} → {@code /job/edit}, {@code DELETE} → {@code /job/delete};</li>
+ *   <li>an <strong>action</strong> on an element (last segment literal singular, after a
+ *       variable): {@code POST /identities/{identityId}/secret} → {@code /identity/secret}.</li>
  * </ul>
- * <p>Quand le RBAC refuse, c'est le droit qu'il exigeait qui fait foi, pas cette deduction
+ * <p>When RBAC refuses, the permission it required is authoritative, not this derivation
  * ({@code AuditTrail}).</p>
  */
 public final class AuditRoutes {
 
     /**
-     * Ce que le chemin dit de la requete. Les champs absents sont {@code null}. {@code template} : le gabarit
-     * du contrat tel qu'il est servi ({@code /api/v1/jobs/{jobId}}), jamais le chemin brut — il ne porte ni
-     * identifiant ni donnee de l'appelant (journaux structures, {@code RequestContextWebFilter}).
+     * What the path says about the request. Absent fields are {@code null}. {@code template}: the contract
+     * template as it is served ({@code /api/v1/jobs/{jobId}}), never the raw path — it carries neither
+     * identifiers nor caller data (structured logs, {@code RequestContextWebFilter}).
      */
     public record Route(String operationId, String action, String resourceType, String resourceId, String projectId,
                         String template) {
@@ -63,7 +63,7 @@ public final class AuditRoutes {
         for (ContractOperations.Operation operation : operations) {
             list.add(new Candidate(operation, parser.parse(operation.route())));
         }
-        // Le plus specifique d'abord : /jobs/{jobId}/runs avant /jobs/{jobId}.
+        // The most specific first: /jobs/{jobId}/runs before /jobs/{jobId}.
         list.sort(Comparator.comparing(Candidate::pattern, PathPattern.SPECIFICITY_COMPARATOR));
         this.candidates = List.copyOf(list);
     }
@@ -72,7 +72,7 @@ public final class AuditRoutes {
         return new AuditRoutes(ContractOperations.load());
     }
 
-    /** La route de la requete : celle du contrat si une operation correspond, sinon deduite du chemin brut. */
+    /** The route of the request: that of the contract if an operation matches, otherwise derived from the raw path. */
     public Route resolve(HttpMethod method, String path, MultiValueMap<String, String> query) {
         PathContainer container = PathContainer.parsePath(path);
         Candidate fallback = null;
@@ -131,7 +131,7 @@ public final class AuditRoutes {
             type = singular(last);
             verb = verbOf(method, true);
         } else {
-            // Un geste sur un element : POST /identities/{identityId}/secret -> /identity/secret.
+            // An action on an element: POST /identities/{identityId}/secret -> /identity/secret.
             type = segments.length >= 3 ? singular(segments[segments.length - 3]) : "unknown";
             verb = last.toLowerCase(Locale.ROOT);
             resourceId = variables.get(name(segments[segments.length - 2]));
@@ -142,7 +142,7 @@ public final class AuditRoutes {
         return new Route(operation.operationId(), "/" + type + "/" + verb, type, resourceId, projectId, operation.route());
     }
 
-    /** Hors contrat (route servie sans etre declaree) : le premier segment nomme le type. */
+    /** Outside the contract (route served without being declared): the first segment names the type. */
     private static Route describeRaw(HttpMethod method, String path) {
         String trimmed = trim(path.startsWith(ContractOperations.PREFIX) ? path.substring(ContractOperations.PREFIX.length()) : path);
         String[] segments = trimmed.isEmpty() ? new String[]{"unknown"} : trimmed.split("/");

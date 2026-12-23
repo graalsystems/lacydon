@@ -90,8 +90,8 @@ public class NotificationManager implements NotificationManagerInputPort {
     }
 
     /**
-     * {@code graal.notifications.deliveries} pour ce qu'aucun processeur ne sert ({@code unsupported}) ou
-     * qui lève ({@code failed}) ; l'issue d'un envoi est comptée par son processeur. Facultatif (tests).
+     * {@code graal.notifications.deliveries} for what no processor serves ({@code unsupported}) or
+     * what throws ({@code failed}); the outcome of a send is counted by its processor. Optional (tests).
      */
     private NotificationDeliveries metrics = new NotificationDeliveries(null);
 
@@ -100,7 +100,7 @@ public class NotificationManager implements NotificationManagerInputPort {
         this.metrics = new NotificationDeliveries(meterRegistry);
     }
 
-    /** Le span {@code graal.trace.notification.send} de chaque alerte ; facultatif. */
+    /** The {@code graal.trace.notification.send} span of each alert; optional. */
     private ObservationRegistry observationRegistry = ObservationRegistry.NOOP;
 
     @Autowired(required = false)
@@ -108,10 +108,10 @@ public class NotificationManager implements NotificationManagerInputPort {
         this.observationRegistry = observationRegistry;
     }
 
-    /** {@code event} : {@code start}, {@code success} ou {@code failure}, le tag de la métrique. */
+    /** {@code event}: {@code start}, {@code success} or {@code failure}, the metric tag. */
     public void on(String event, OnCallback callback, List<Notification> notifications) {
        if (notifications == null) {
-            return; // un job qui n'a que onSuccess : un échec ne lève plus de NPE
+            return; // a job that only has onSuccess: a failure no longer throws an NPE
         }
         for (Notification notification : notifications) {
             boolean served = false;
@@ -119,7 +119,7 @@ public class NotificationManager implements NotificationManagerInputPort {
                 if (processor.getSupportedNotificationTypes().contains(notification.getClass())) {
                     served = true;
                     try {
-                        // Un span par envoi : canal et événement (bornés) ; jamais la destination.
+                        // One span per send: channel and event (bounded); never the destination.
                         GraalObservations.observe(this.observationRegistry, GraalObservations.NOTIFICATION_SEND, "notification send",
                                 KeyValues.of(GraalObservations.kv("channel", NotificationDeliveries.channel(notification)),
                                         GraalObservations.kv("event", event)),

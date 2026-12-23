@@ -83,15 +83,15 @@ import {
 } from './device-forms';
 import { arrivedDevice, installHost, issuedSite, type IssuedEdgeSite } from './edge-site';
 
-/** Enrôler : geste d'administration (le backend ne vérifie que le quota `ENROLLMENTS_MAX`). */
+/** Enroll: an administration gesture (the backend only checks the `ENROLLMENTS_MAX` quota). */
 const adminGuard = (tenantId: string) => ({
   permission: '/tenant/admin',
   resource: { type: 'tenant', id: tenantId },
 });
 
-/** Relecture de la liste pendant l'attente d'un site : la présence arrive en moins de 60 s (ADR 0085). */
+/** Re-reading of the list while waiting for a site: presence arrives in under 60 s (ADR 0085). */
 export const ARRIVAL_POLL_MS = 3_000;
-/** Relecture de la fiche d'un appareil en mode agent : sa présence change sans geste de la console. */
+/** Re-reading of the record of an agent-mode device: its presence changes without any console gesture. */
 const PRESENCE_POLL_MS = 15_000;
 
 function Relative({ value }: { value: string | undefined }) {
@@ -110,7 +110,7 @@ const PRESENCE_DOT: Record<DevicePresence, string> = {
   untracked: 'border border-muted-foreground bg-transparent',
 };
 
-/** Pastille de présence : point ET libellé (la couleur n'est jamais seule, WCAG 1.4.1). */
+/** Presence chip: dot AND label (color is never alone, WCAG 1.4.1). */
 export function DevicePresenceBadge({ device }: { device: ContractDevice }) {
   const { t } = useTranslation();
   const presence = devicePresence(device);
@@ -130,10 +130,10 @@ const fromFilter = (value: string): OnlineFilter =>
   value === 'online' ? true : value === 'offline' ? false : undefined;
 
 /**
- * Appareils en périphérie (lot L5, ADR 0085) — postes sources, passerelles de mesure : des boîtiers
- * k3s rattachés au tenant, qui exécutent des jobs au plus près des capteurs. Pagination du contrat
- * (`page`/`size`), filtre de présence serveur (`online`, dans l'URL). Un appareil n'est jamais créé
- * d'ici : il s'enrôle lui-même (voir `device-api.ts`).
+ * Edge devices (lot L5, ADR 0085) — substations, metering gateways: k3s boxes
+ * attached to the tenant, which run jobs as close as possible to the sensors. Contract pagination
+ * (`page`/`size`), server presence filter (`online`, in the URL). A device is never created
+ * from here: it enrolls itself (see `device-api.ts`).
  */
 export function DevicesPage({
   tenantId,
@@ -246,15 +246,15 @@ export function DevicesPage({
 }
 
 /**
- * L'ORIGINE de l'API de cette console (même origine, ADR 0006), sans `/api/v1` : c'est ce que
- * l'agent de l'appareil attend dans `GRAAL_API` (il signe le chemin complet, ADR 0027).
+ * The ORIGIN of this console's API (same origin, ADR 0006), without `/api/v1`: this is what
+ * the device agent expects in `GRAAL_API` (it signs the full path, ADR 0027).
  */
 const apiOrigin = () => new URL(runtimeEnv().apiUrl, window.location.origin).origin;
 
 /**
- * `device_certificate` est le magasin PKCS#12 lui-même (alias `device`, mot de passe vide), encodé en
- * base64 par l'API (`X509CertificateSerializer`) — pas un PEM. Le téléchargement rend le binaire,
- * celui que l'agent lit dans `GRAAL_DEVICE_P12`.
+ * `device_certificate` is the PKCS#12 keystore itself (alias `device`, empty password), base64
+ * encoded by the API (`X509CertificateSerializer`) — not a PEM. The download returns the binary,
+ * the one the agent reads in `GRAAL_DEVICE_P12`.
  */
 const pkcs12Bytes = (base64: string): Uint8Array<ArrayBuffer> => {
   const binary = atob(base64.replace(/\s+/gu, ''));
@@ -263,7 +263,7 @@ const pkcs12Bytes = (base64: string): Uint8Array<ArrayBuffer> => {
   return bytes;
 };
 
-/** Le certificat émis (mode kubeconfig), affiché une fois après l'enrôlement : à copier ou télécharger. */
+/** The issued certificate (kubeconfig mode), displayed once after enrollment: to copy or download. */
 function IssuedCertificate({ enrollment }: { enrollment: ContractEnrollment }) {
   const { t } = useTranslation();
   const certificate = enrollment.device_certificate ?? '';
@@ -273,7 +273,7 @@ function IssuedCertificate({ enrollment }: { enrollment: ContractEnrollment }) {
       <p className="text-control text-muted-foreground">{t('admin.devices.enroll.issuedHint')}</p>
       <CodeBlock code={certificate} copyable={false} className="text-2xs" />
       <div className="flex flex-wrap gap-2">
-        {/* Le magasin est déjà affiché au-dessus : un bouton seul, pas `CopyValue` qui le répéterait à plat. */}
+        {/* The keystore is already displayed above: a button only, not `CopyValue` which would repeat it flat. */}
         <Button
           variant="outline"
           size="sm"
@@ -294,7 +294,7 @@ function IssuedCertificate({ enrollment }: { enrollment: ContractEnrollment }) {
           onClick={() =>
             saveBlob(
               new Blob([pkcs12Bytes(certificate)], { type: 'application/x-pkcs12' }),
-              `graal-${enrollment.id ?? 'appareil'}.p12`,
+              `graal-${enrollment.id ?? 'device'}.p12`,
             )
           }
           data-testid="enrollment-download"
@@ -305,7 +305,7 @@ function IssuedCertificate({ enrollment }: { enrollment: ContractEnrollment }) {
       </div>
       <p className="text-control text-muted-foreground">{t('admin.devices.enroll.command')}</p>
       <CodeBlock
-        code={`GRAAL_API=${apiOrigin()} GRAAL_DEVICE_P12=./graal-${enrollment.id ?? 'appareil'}.p12 graal-device-agent.sh enroll`}
+        code={`GRAAL_API=${apiOrigin()} GRAAL_DEVICE_P12=./graal-${enrollment.id ?? 'device'}.p12 graal-device-agent.sh enroll`}
         className="text-2xs"
         data-testid="enrollment-command"
       />
@@ -314,9 +314,9 @@ function IssuedCertificate({ enrollment }: { enrollment: ContractEnrollment }) {
 }
 
 /**
- * La commande d'installation, en gros, avec son code. Rendue UNE fois par `POST /enrollments` : elle
- * vit dans l'état local de l'écran (ni URL, ni cache de requêtes, ni stockage), et quitter l'écran la
- * perd — même règle que le secret d'un jeton (`token-reveal.tsx`), qui ne masque rien après la copie.
+ * The installation command, in large, with its code. Returned ONCE by `POST /enrollments`: it
+ * lives in the local state of the screen (neither URL, nor query cache, nor storage), and leaving the screen
+ * loses it — same rule as a token secret (`token-reveal.tsx`), which hides nothing after copying.
  */
 function EdgeInstallCommand({ site }: { site: IssuedEdgeSite }) {
   const { t, i18n } = useTranslation();
@@ -380,7 +380,7 @@ function EdgeInstallCommand({ site }: { site: IssuedEdgeSite }) {
   );
 }
 
-/** Le site émis et la première liste vue : ce que l'écran garde en mémoire, le temps d'un ajout. */
+/** The issued site and the first list seen: what the screen keeps in memory, for the time of one addition. */
 type Issued = {
   site: IssuedEdgeSite;
   enrollment: ContractEnrollment;
@@ -388,9 +388,9 @@ type Issued = {
 };
 
 /**
- * La commande, puis l'attente du site : `GET /devices?online=true` relu toutes les 3 s jusqu'à voir
- * un device EN LIGNE créé après l'enrôlement (`arrivedDevice`). La relecture s'arrête à l'arrivée ou
- * à l'échéance du code. Arrivé, le code est consommé : la commande disparaît, « Voir le site » reste.
+ * The command, then waiting for the site: `GET /devices?online=true` re-read every 3 s until seeing
+ * an ONLINE device created after the enrollment (`arrivedDevice`). Re-reading stops on arrival or
+ * when the code expires. Once arrived, the code is consumed: the command disappears, "View the site" stays.
  */
 function EdgeSiteFlow({ tenantId, issued }: { tenantId: string; issued: Issued }) {
   const { t } = useTranslation();
@@ -403,7 +403,7 @@ function EdgeSiteFlow({ tenantId, issued }: { tenantId: string; issued: Issued }
       const page = await listDevices({ page: 0, size: 200, online: true }, signal);
       const device = arrivedDevice(page.items, site.since, known);
       if (device) void queryClient.invalidateQueries({ queryKey: [tenantId, 'devices'] });
-      // L'échéance se constate à la lecture (jamais au rendu) : la dernière relecture la dit.
+      // Expiry is observed at read time (never at render): the last re-read says it.
       return { device, expired: !device && Date.now() > site.expiresAt.getTime() };
     },
     refetchInterval: (query) =>
@@ -471,10 +471,10 @@ function EdgeSiteFlow({ tenantId, issued }: { tenantId: string; issued: Issued }
 }
 
 /**
- * Ajouter un site edge (ADR 0085, « Le parcours ») : nom et lieu → `POST /enrollments` → la commande
- * à coller, son code (24 h) et la seule exigence réseau → l'attente du site en ligne → « Voir le site ».
- * L'ancien parcours (magasin PKCS#12 de l'ADR 0027) reste là, replié : « mode kubeconfig ». Les
- * enrôlements en attente, communs aux deux modes, sont listés dessous.
+ * Add an edge site (ADR 0085, "The journey"): name and location → `POST /enrollments` → the command
+ * to paste, its code (24 h) and the only network requirement → waiting for the site online → "View the site".
+ * The old journey (PKCS#12 keystore of ADR 0027) is still there, collapsed: "kubeconfig mode". Pending
+ * enrollments, common to both modes, are listed below.
  */
 export function DeviceEnrollPage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -487,10 +487,10 @@ export function DeviceEnrollPage({ tenantId }: { tenantId: string }) {
   const [certificate, setCertificate] = useState<ContractEnrollment | undefined>();
   const [certificateGeneration, setCertificateGeneration] = useState(0);
   const [removing, setRemoving] = useState<ContractEnrollment | undefined>();
-  // `gcTime: 0` : la réponse porte le code et la commande, elle ne survit pas dans le cache des mutations.
+  // `gcTime: 0`: the response carries the code and the command, it does not survive in the mutation cache.
   const createSite = useMutation({
     mutationFn: async (payload: EnrollmentInput) => {
-      // La liste d'avant : un device qui y figure n'est pas le nouveau site (garde, voir `arrivedDevice`).
+      // The previous list: a device that appears in it is not the new site (guard, see `arrivedDevice`).
       const known = await listDevices({ page: 0, size: 200 })
         .then((page) => new Set(page.items.map((device) => device.id ?? '')))
         .catch(() => undefined);
@@ -502,7 +502,7 @@ export function DeviceEnrollPage({ tenantId }: { tenantId: string }) {
       const site = issuedSite(enrollment, payload.description ?? '', new Date());
       queryClient.removeQueries({ queryKey: deviceKeys.arrivals(tenantId) });
       setIssued({ site, enrollment, known });
-      // Mode agent coupé (pas de code) : le magasin PKCS#12 de la même réponse sert de repli.
+      // Agent mode switched off (no code): the PKCS#12 keystore of the same response serves as fallback.
       if (!site.code) setKubeconfigOpen(true);
       toast.success(t(site.code ? 'admin.devices.edge.created' : 'admin.devices.enroll.created'));
       await queryClient.invalidateQueries({ queryKey: deviceKeys.enrollments(tenantId) });
@@ -671,11 +671,11 @@ export function DeviceEnrollPage({ tenantId }: { tenantId: string }) {
 }
 
 /**
- * « Fiable » (`trusted`) : l'appareil peut recevoir l'identité des jobs qu'il exécute (ADR 0025,
- * « cluster externe » ; ADR 0027 M9). Réservé à l'administrateur de la PLATEFORME (`usePlatformAdmin`,
- * même garde que les gestes réservés de la facturation) ET au droit `/device/edit`, que
- * `DeviceManager#updateDevice` exige aussi ; le backend refuse de toute façon (403). Passer à
- * « fiable » se confirme, le retirer non. JSON Patch du seul champ (`toJsonPatch`).
+ * "Trusted" (`trusted`): the device may receive the identity of the jobs it runs (ADR 0025,
+ * "external cluster"; ADR 0027 M9). Reserved for the PLATFORM administrator (`usePlatformAdmin`,
+ * same guard as the reserved billing gestures) AND the `/device/edit` permission, which
+ * `DeviceManager#updateDevice` also requires; the backend refuses anyway (403). Switching to
+ * "trusted" is confirmed, removing it is not. JSON Patch of the single field (`toJsonPatch`).
  */
 export function DeviceTrust({ tenantId, device }: { tenantId: string; device: ContractDevice }) {
   const { t } = useTranslation();

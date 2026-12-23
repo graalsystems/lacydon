@@ -14,41 +14,41 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Une erreur de la console rapportée par {@code POST /client-errors} (2026-10-19) : ce que la frontière
- * d'erreur et les {@code onError} globaux de React Query ont vu, et rien d'autre. Les champs sont ceux du
- * corps tels que reçus (chaînes, {@code null} si absents) ; le domaine les valide, les tronque et retire
- * toute query string avant de les journaliser.
+ * A console error reported by {@code POST /client-errors} (2026-10-19): what React Query's error
+ * boundary and global {@code onError} handlers saw, and nothing else. The fields are those of the
+ * body as received (strings, {@code null} if absent); the domain validates them, truncates them and removes
+ * any query string before logging them.
  *
- * <p><strong>Jamais de donnée saisie par l'utilisateur</strong> : la console n'envoie ni valeur de
- * formulaire, ni corps de requête, ni URL complète — la route est un chemin, sans {@code ?} ni {@code #}.</p>
+ * <p><strong>Never any data typed by the user</strong>: the console sends no form value,
+ * no request body and no full URL — the route is a path, without {@code ?} or {@code #}.</p>
  *
- * @param kind      ce qui a levé l'erreur, borné ({@link Kind})
- * @param message   le message de l'erreur
- * @param stack     la pile JavaScript, facultative
- * @param route     le chemin de la console ({@code /energie-demo/jobs}), facultatif
- * @param userAgent l'agent utilisateur du navigateur, facultatif
- * @param traceId   la référence de corrélation de l'API ({@code X-Request-Id}) quand l'erreur en vient
- * @param release   la version de la console qui l'a vue
+ * @param kind      what raised the error, bounded ({@link Kind})
+ * @param message   the error message
+ * @param stack     the JavaScript stack, optional
+ * @param route     the console path ({@code /energie-demo/jobs}), optional
+ * @param userAgent the browser's user agent, optional
+ * @param traceId   the API correlation reference ({@code X-Request-Id}) when the error comes from it
+ * @param release   the version of the console that saw it
  */
 public record ClientError(String kind, String message, String stack, String route, String userAgent,
                           String traceId, String release) {
 
-    /** Les noms de champs acceptés dans le corps, et eux seuls. */
+    /** The field names accepted in the body, and only those. */
     public static final java.util.List<String> FIELDS =
             java.util.List.of("kind", "message", "stack", "route", "userAgent", "traceId", "release");
 
     /**
-     * Ce qui a levé l'erreur côté console. Borné : c'est aussi l'étiquette {@code kind} du compteur
-     * {@code graal.client.errors}, dont la cardinalité ne doit pas dépendre de l'appelant.
+     * What raised the error on the console side. Bounded: it is also the {@code kind} label of the
+     * {@code graal.client.errors} counter, whose cardinality must not depend on the caller.
      */
     public enum Kind {
-        /** frontière d'erreur : un rendu ou un chargement de route a levé */
+        /** error boundary: a render or a route load threw */
         RENDER,
-        /** {@code QueryCache.onError} : une lecture a échoué */
+        /** {@code QueryCache.onError}: a read failed */
         QUERY,
-        /** {@code MutationCache.onError} : une écriture a échoué */
+        /** {@code MutationCache.onError}: a write failed */
         MUTATION,
-        /** autre source */
+        /** other source */
         OTHER;
 
         public String wire() {

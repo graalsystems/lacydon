@@ -1,15 +1,15 @@
 apiVersion: v2
 name: graal
 description: >-
-  Chart umbrella de graal : l'API `graal-api` (Spring Boot WebFlux, une seule
-  réplique), le moteur low-code (interne, proxifié par l'API), la console React,
-  et l'unique VirtualServer qui les expose sur `app.<domaine>`. Les dépendances
-  avec état vivent dans les charts voisins (`deploy/postgres`, `deploy/keycloak`),
-  chacune synchronisée comme sa propre Application ArgoCD.
+  Umbrella chart of graal: the `graal-api` API (Spring Boot WebFlux, a single
+  replica), the low-code engine (internal, proxied by the API), the React console,
+  and the single VirtualServer that exposes them on `app.<domain>`. The stateful
+  dependencies live in the neighboring charts (`deploy/postgres`, `deploy/keycloak`),
+  each one synchronized as its own ArgoCD Application.
 
-  Ce chart ne pose AUCUN Secret, Role, RoleBinding, NetworkPolicy, ResourceQuota
-  ni objet cluster-scoped : ce sont des objets de la plateforme (CLAUDE.md règle 4,
-  `namespaceResourceBlacklist` de l'AppProject `tenant-graal`).
+  This chart creates NO Secret, Role, RoleBinding, NetworkPolicy, ResourceQuota
+  nor cluster-scoped object: these are platform objects (CLAUDE.md rule 4,
+  `namespaceResourceBlacklist` of the AppProject `tenant-graal`).
 type: application
 version: 0.1.0
 appVersion: "0.1"

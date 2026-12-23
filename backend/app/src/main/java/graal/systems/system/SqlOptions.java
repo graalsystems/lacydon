@@ -13,13 +13,13 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * Un job SQL (F3.3, lot L05) : une instruction de LECTURE exécutée sur un entrepôt du locataire par la
- * façade SQL de graal-api (son classifieur, sa garde de plan Trino), sans pod. Le résultat va :
+ * A SQL job (F3.3, lot L05): a READ statement executed on a tenant warehouse by graal-api's SQL
+ * façade (its classifier, its Trino plan guard), without a pod. The result goes:
  * <ul>
- *   <li>{@code output = "table"} : dans une table Iceberg du schéma de l'entrepôt ({@code CREATE TABLE
- *       … AS}), Trino de la plateforme seulement ;</li>
- *   <li>{@code output = "file"} (défaut) : dans un fichier CSV ou JSON (une ligne par enregistrement) du
- *       lac de données du locataire, sous {@code path} (défaut {@code sql-results/<job>/<run>/}).</li>
+ *   <li>{@code output = "table"}: into an Iceberg table of the warehouse schema ({@code CREATE TABLE
+ *       … AS}), the platform Trino only;</li>
+ *   <li>{@code output = "file"} (default): into a CSV or JSON file (one line per record) in the
+ *       tenant's data lake, under {@code path} (default {@code sql-results/<job>/<run>/}).</li>
  * </ul>
  */
 @Data

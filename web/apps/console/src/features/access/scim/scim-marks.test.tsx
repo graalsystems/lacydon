@@ -11,7 +11,7 @@ import { GroupDetailPage } from '../groups/group-pages';
 import { GroupsPage } from '../groups/groups-page';
 import { MembersPage } from '../members/members-page';
 
-// Pas de routeur dans les tests d'écran : un lien rend son adresse.
+// No router in screen tests: a link renders its address.
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
     to,
@@ -45,7 +45,7 @@ const SCIM_MEMBER: ContractMember = {
 };
 const LOCAL_MEMBER: ContractMember = { id: 'usr_yanis', username: 'yanis.benali', origin: 'keycloak' };
 
-/** Droits posés AVANT le rendu (`/group/delete` sur le groupe) : `Can` est armé dès le premier rendu. */
+/** Permissions set BEFORE the render (`/group/delete` on the group): `Can` is armed from the first render. */
 function renderGroup(group: ContractGroup) {
   const client = seedPermissions(createTestQueryClient(), {
     tenantId: TENANT,
@@ -62,8 +62,8 @@ function renderGroup(group: ContractGroup) {
   );
 }
 
-describe('ADR 0121 — marques SCIM et groupe en lecture seule', () => {
-  it('un groupe SCIM : badge, explication, AUCUN geste de suppression', () => {
+describe('ADR 0121 — SCIM marks and read-only group', () => {
+  it('a SCIM group: badge, explanation, NO deletion action', () => {
     renderGroup(SCIM_GROUP);
     expect(screen.getByTestId('group-scim')).toBeTruthy();
     expect(screen.getByTestId('group-scim-note').textContent).toBe(i18n.t('access.scim.group.readOnly'));
@@ -71,14 +71,14 @@ describe('ADR 0121 — marques SCIM et groupe en lecture seule', () => {
     expect(screen.queryByTestId('group-members-note')).toBeNull();
   });
 
-  it('un groupe interne garde sa suppression et n’a pas de badge (témoin)', () => {
+  it('an internal group keeps its deletion and has no badge (control)', () => {
     renderGroup(LOCAL_GROUP);
     expect(screen.queryByTestId('group-scim')).toBeNull();
     expect(screen.queryByTestId('group-scim-note')).toBeNull();
     expect(screen.getByTestId('group-delete')).toBeTruthy();
   });
 
-  it('la liste des groupes porte le badge « SCIM » sur le seul groupe provisionné', async () => {
+  it('the group list carries the “SCIM” badge on the provisioned group only', async () => {
     stubFetch([
       { match: /\/groups$/u, body: [SCIM_GROUP, LOCAL_GROUP] },
       { match: /\/assignments/u, body: [] },
@@ -94,7 +94,7 @@ describe('ADR 0121 — marques SCIM et groupe en lecture seule', () => {
     expect(screen.queryByTestId('group-scim-grp_data_team')).toBeNull();
   });
 
-  it('la liste des membres porte le badge « SCIM » à la place de l’origine brute', async () => {
+  it('the member list carries the “SCIM” badge instead of the raw origin', async () => {
     stubFetch([
       { match: /\/users$/u, body: [SCIM_MEMBER, LOCAL_MEMBER] },
       { match: /\/me$/u, body: { id: 'usr_camille' } },
@@ -112,8 +112,8 @@ describe('ADR 0121 — marques SCIM et groupe en lecture seule', () => {
   });
 });
 
-describe('ADR 0121 §5 — « Ajouter un membre » d’un Project Owner', () => {
-  it('sans `/user/read` ni `/group/read`, le formulaire demande quand même l’annuaire et propose personnes et groupes', async () => {
+describe('ADR 0121 §5 — “Add a member” of a Project Owner', () => {
+  it('without `/user/read` or `/group/read`, the form still requests the directory and offers people and groups', async () => {
     stubFetch([
       { match: /\/users$/u, body: [SCIM_MEMBER, LOCAL_MEMBER] },
       { match: /\/groups$/u, body: [SCIM_GROUP, LOCAL_GROUP] },
@@ -135,7 +135,7 @@ describe('ADR 0121 §5 — « Ajouter un membre » d’un Project Owner', () => 
       </PermissionsProvider>,
       { client },
     );
-    // Le formulaire est armé (droit `/project/grant` seul) et les deux listes de l'annuaire sont demandées.
+    // The form is armed (`/project/grant` permission only) and both directory lists are requested.
     const submit = await screen.findByTestId('grant-form-submit');
     expect(submit.hasAttribute('disabled')).toBe(false);
     const asked = (fetch as unknown as { mock: { calls: [RequestInfo | URL][] } }).mock.calls.map(
@@ -143,7 +143,7 @@ describe('ADR 0121 §5 — « Ajouter un membre » d’un Project Owner', () => 
     );
     expect(asked).toContain('/api/v1/users');
     expect(asked).toContain('/api/v1/groups');
-    // L'annuaire servi au sélecteur comprend Inès, provisionnée par SCIM et jamais connectée.
+    // The directory served to the selector includes Inès, provisioned by SCIM and never signed in.
     await waitFor(() => expect(client.getQueryData(accessKeys.groups(TENANT))).toBeDefined());
     expect(client.getQueryData(accessKeys.members(TENANT))).toEqual([SCIM_MEMBER, LOCAL_MEMBER]);
   });

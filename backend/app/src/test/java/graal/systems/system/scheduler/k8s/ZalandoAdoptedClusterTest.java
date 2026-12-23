@@ -13,7 +13,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Le CR, les Secrets et les refus de l'adoption d'un cluster Zalando (ADR 0119), sans cluster. */
+/** The CR, the Secrets and the refusals of adopting a Zalando cluster (ADR 0119), without a cluster. */
 class ZalandoAdoptedClusterTest {
 
     private static AdoptOptions valid() {
@@ -164,7 +164,7 @@ class ZalandoAdoptedClusterTest {
                 .extracting(peer -> peer.getNamespaceSelector().getMatchLabels().get("kubernetes.io/metadata.name"))
                 .containsExactly("insights360", "bi-1");
         assertThat(with.getSpec().getIngress().get(0).getPorts()).extracting(p -> p.getPort().getIntVal()).containsExactly(5432);
-        // la règle des membres (5432 + 8008) ne change pas : jamais 8008 pour un client
+        // the members' rule (5432 + 8008) does not change: never 8008 for a client
         assertThat(with.getSpec().getIngress().get(1)).isEqualTo(without.getSpec().getIngress().get(1));
         assertThat(with.getSpec().getIngress()).hasSize(2);
     }
@@ -204,7 +204,7 @@ class ZalandoAdoptedClusterTest {
     void theMajorComesFromTheSourceThenTheOperatorSetting() {
         AdoptOptions adopt = valid();
         adopt.setSourceVersion(null);
-        // L'archive ne dit pas sa majeure : l'exploitant décide (18 par défaut, réglable)
+        // The archive does not state its major: the operator decides (18 by default, configurable)
         adopt.setS3WalPath("s3://bucket-wal/archive");
         assertThat(ZalandoAdoptedCluster.versionOf(adopt)).isEqualTo("18");
         assertThat(ZalandoAdoptedCluster.versionOf(adopt, "19")).isEqualTo("19");
@@ -217,30 +217,30 @@ class ZalandoAdoptedClusterTest {
     }
 
     @Test
-    @DisplayName("la majeure d'un cluster adopté : source_version, sinon l'archive (.../wal/17), sinon le défaut 18 ; deux majeures contradictoires refusées")
+    @DisplayName("the major of an adopted cluster: source_version, else the archive (.../wal/17), else the default 18; two contradictory majors refused")
     void theMajorFollowsTheSourceBeforeTheDefault() {
         AdoptOptions given = valid();
         given.setSourceVersion("16");
         given.setS3WalPath("s3://bucket-wal/spilo/source-pg/wal/16");
         assertThat(ZalandoAdoptedCluster.versionOf(given, "18")).isEqualTo("16");
-        // pas de source_version : celle que porte le chemin d'archive de Spilo, jamais le défaut
+        // no source_version: the one carried by Spilo's archive path, never the default
         AdoptOptions fromPath = valid();
         fromPath.setSourceVersion(null);
         assertThat(ZalandoAdoptedCluster.versionOf(fromPath, "18")).isEqualTo("17");
         assertThat(ZalandoAdoptedCluster.versionOf(fromPath, "18")).isEqualTo("17");
-        // ni l'un ni l'autre : le défaut, PostgreSQL 18
+        // neither one: the default, PostgreSQL 18
         AdoptOptions neither = valid();
         neither.setSourceVersion(null);
         neither.setS3WalPath("s3://bucket-wal/some/prefix");
         assertThat(ZalandoAdoptedCluster.versionOf(neither, "18")).isEqualTo("18");
         assertThat(ZalandoAdoptedCluster.versionOf(neither)).isEqualTo("18");
         assertThat(ZalandoAdoptedCluster.versionOf(neither, " ")).isEqualTo("18");
-        // le CR suit la même règle
+        // the CR follows the same rule
         @SuppressWarnings("unchecked")
         Map<String, Object> postgresql = (Map<String, Object>) ((Map<String, Object>) ZalandoAdoptedCluster
                 .clusterSpec("dw-abc", "ns", Map.of(), fromPath, "1", 2048, "10Gi", "csi-rbd-sc", null, "18").get("spec")).get("postgresql");
         assertThat(postgresql).containsEntry("version", "17");
-        // contradiction : un standby de 18 sur une archive de 17 ne démarrerait jamais
+        // contradiction: an 18 standby on a 17 archive would never start
         AdoptOptions contradictory = valid();
         contradictory.setSourceVersion("18");
         assertThat(ZalandoAdoptedCluster.refusal(contradictory)).contains("source_version", "17");

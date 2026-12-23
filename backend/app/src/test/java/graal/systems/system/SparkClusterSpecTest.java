@@ -20,8 +20,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le cluster Spark standalone d'un run (ADR 0047 ; hive et apachesqoop depuis l'ADR 0105, lot H7) : une seule spec,
- * lue par l'ordonnanceur, les quotas et la facturation.
+ * A run's standalone Spark cluster (ADR 0047; hive and apachesqoop since ADR 0105, lot H7): a single spec,
+ * read by the scheduler, quotas and billing.
  */
 class SparkClusterSpecTest {
 
@@ -51,7 +51,7 @@ class SparkClusterSpecTest {
     }
 
     @Test
-    @DisplayName("absent ou < 2 : local ; ≥ 2 : distribué, plafonné à 16, type des workers à défaut instance_type")
+    @DisplayName("absent or < 2: local; ≥ 2: distributed, capped at 16, worker type defaulting to instance_type")
     void spec() {
         assertThat(SparkClusterSpec.of(hive(null, null))).isEmpty();
         assertThat(SparkClusterSpec.of(hive(1, "l"))).isEmpty();
@@ -64,7 +64,7 @@ class SparkClusterSpecTest {
     }
 
     @Test
-    @DisplayName("quotas et facturation : le driver plus les workers, pour spark, hive et apachesqoop")
+    @DisplayName("quotas and billing: the driver plus the workers, for spark, hive and apachesqoop")
     void footprintAndBilling() {
         assertThat(RunFootprint.of(job(hive(3, "l")), TYPES)).isEqualTo(new RunFootprint(1000 + 3 * 4000, 2048 + 3 * 16384));
         assertThat(RunFootprint.of(job(hive(null, "l")), TYPES)).isEqualTo(new RunFootprint(1000, 2048));

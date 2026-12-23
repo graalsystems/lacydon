@@ -12,41 +12,45 @@ package graal.systems.system;
 import lombok.Data;
 
 /**
- * Ce qu'il faut à graal pour suivre un cluster Zalando existant en standby, par le rejeu de son archive WAL-G sur S3
- * (ADR 0119). Le cluster source n'est jamais lu ni écrit par graal-api. Aucun secret ici : {@code credentialsSecretId}
- * désigne un secret du locataire (JSON : {@code s3_access_key}, {@code s3_secret_key}, {@code postgres_password},
+ * What graal needs to follow an existing Zalando cluster as a standby, by replaying its WAL-G archive on S3
+ * (ADR 0119). The source cluster is never read or written by graal-api. No secret here: {@code credentialsSecretId}
+ * designates a tenant secret (JSON: {@code s3_access_key}, {@code s3_secret_key}, {@code postgres_password},
  * {@code standby_password}, {@code read_only_user}, {@code read_only_password}).
  */
 @Data
 public class AdoptOptions {
     private String credentialsSecretId;
-    /** {@code s3://<bucket>/<préfixe>} de l'archive WAL-G de la source. */
+    /** {@code s3://<bucket>/<prefix>} of the source's WAL-G archive. */
     private String s3WalPath;
-    /** Point d accès S3 (http ou https) ; vide pour AWS. */
+    /** S3 endpoint (http or https); empty for AWS. */
     private String s3Endpoint;
     private String s3Region;
-    /** Version majeure de PostgreSQL de la source (17). */
+    /** PostgreSQL major version of the source (17). */
     private String sourceVersion;
     /**
-     * Réglages de la source qu'un standby doit égaler ou dépasser (liste fermée {@code ZalandoAdoptedCluster.PARAMETERS},
-     * entiers seulement). Sans eux, l'opérateur part de ses défauts (max_connections 100 contre 300 à la source), Patroni
-     * pose « pending restart » et l'opérateur redémarre PostgreSQL à chaque synchro, toutes les 30 min (mesuré le 2026-11-29).
+     * Source settings that a standby must equal or exceed (closed list {@code ZalandoAdoptedCluster.PARAMETERS},
+     * integers only). Without them, the operator starts from its defaults (max_connections 100 against 300 at the
+     * source), Patroni sets "pending restart" and the operator restarts PostgreSQL on every sync, every 30 min
+     * (measured on 2026-11-29).
      */
     private java.util.Map<String, String> parameters;
     /**
-     * Namespaces du MÊME cluster Kubernetes dont TOUS les pods peuvent joindre le port 5432 du cluster adopté (au plus 5,
-     * ADR 0119, précision du 2026-12-10). Modifiable après coup par PATCH : la NetworkPolicy est réécrite.
+     * Namespaces of the SAME Kubernetes cluster whose pods can ALL reach port 5432 of the adopted cluster (at most 5,
+     * ADR 0119, clarification of 2026-12-10). Modifiable afterwards by PATCH: the NetworkPolicy is rewritten.
      */
     private java.util.List<String> clientNamespaces;
     /**
-     * Secret du namespace du cluster qui porte SA PROPRE identité S3 de sauvegarde (format du rôle {@code postgres-walg-bucket}
-     * de la plateforme : {@code WAL_S3_BUCKET}, {@code AWS_ACCESS_KEY_ID}, {@code AWS_SECRET_ACCESS_KEY}), nommé
-     * {@code <cluster>-walg-<env>}. Sans lui, un cluster promu n'archive rien : l'opérateur ne fournit pas de clés S3
-     * (mesuré le 2026-12-11, 0 WAL archivé depuis la promotion). Modifiable par PATCH ; graal ne lit jamais ses valeurs.
+     * Secret of the cluster namespace that carries ITS OWN backup S3 identity (format of the platform's
+     * {@code postgres-walg-bucket} role: {@code WAL_S3_BUCKET}, {@code AWS_ACCESS_KEY_ID}, {@code
+     * AWS_SECRET_ACCESS_KEY}),
+     * named {@code <cluster>-walg-<env>}. Without it, a promoted cluster archives nothing: the operator provides
+     * no S3 keys
+     * (measured on 2026-12-11, 0 WAL archived since the promotion). Modifiable by PATCH; graal never reads its
+     * values.
      */
     private String backupSecret;
 
-    /** Vrai si tout est identique, {@code clientNamespaces} et {@code backupSecret} mis à part (champs qu'un PATCH peut changer). */
+    /** True if everything is identical, {@code clientNamespaces} and {@code backupSecret} aside (fields a PATCH can change). */
     public boolean sameSourceAs(AdoptOptions other) {
         if (other == null) {
             return false;
@@ -68,7 +72,7 @@ public class AdoptOptions {
         return mine.equals(theirs);
     }
 
-    /** {@code clientNamespaces} sans {@code null} : liste vide si absent. */
+    /** {@code clientNamespaces} without {@code null}: empty list if absent. */
     public java.util.List<String> clientNamespacesOrEmpty() {
         return clientNamespaces == null ? java.util.List.of() : clientNamespaces;
     }

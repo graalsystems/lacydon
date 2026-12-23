@@ -12,8 +12,8 @@ package graal.systems.ai;
 import java.util.Map;
 
 /**
- * Ce que la passerelle rend d'une complétion : la réponse au format OpenAI ({@code model} = l'alias),
- * le texte de la première réponse, et les comptes du journal d'usage.
+ * What the gateway returns from a completion: the response in OpenAI format ({@code model} = the alias),
+ * the text of the first answer, and the usage log counts.
  */
 public record ChatOutcome(Map<String, Object> response, String text, String model, int promptTokens,
                           int completionTokens, int piiMasked) {

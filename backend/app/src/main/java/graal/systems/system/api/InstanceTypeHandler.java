@@ -32,7 +32,10 @@ public class InstanceTypeHandler {
     private final InstanceTypeManagerInputPort instanceTypeManagerInputPort;
     private final TenantWebArgumentResolver tenantWebArgumentResolver;
 
-    /** Chaque type porte {@code price_per_minute} et {@code price_currency} quand la grille a un prix (issue tranibor-agents#104). */
+    /**
+     * Each type carries {@code price_per_minute} and {@code price_currency} when the grid has a price (issue
+     * tranibor-agents#104).
+     */
     public Mono<ServerResponse> findInstanceTypes(ServerRequest request) {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant ->
@@ -57,7 +60,7 @@ public class InstanceTypeHandler {
                                 ));
     }
 
-    /** {@code POST /instance-types} (lot L05, F4.2) : administrateur de la plateforme seul, 201 + Location. */
+    /** {@code POST /instance-types} (lot L05, F4.2): platform administrator only, 201 + Location. */
     public Mono<ServerResponse> createInstanceType(ServerRequest request) {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant -> this.instanceTypeManagerInputPort.createInstanceType(tenant, request.bodyToMono(InstanceType.class))
@@ -66,7 +69,7 @@ public class InstanceTypeHandler {
                                 .bodyValue(m)));
     }
 
-    /** {@code DELETE /instance-types/{id}} : administrateur de la plateforme seul ; un type en usage est refusé (400). */
+    /** {@code DELETE /instance-types/{id}}: platform administrator only; a type in use is refused (400). */
     public Mono<ServerResponse> deleteInstanceTypeById(ServerRequest request) {
         String instanceType = request.pathVariable("instance_type_id");
         return this.tenantWebArgumentResolver.getTenant(request)

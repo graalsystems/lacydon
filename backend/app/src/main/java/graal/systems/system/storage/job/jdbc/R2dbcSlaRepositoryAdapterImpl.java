@@ -22,10 +22,10 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Lectures du suivi de service (lot L5, 2026-10-21). Les noms de table et de colonne viennent de
- * {@link SlaRepositoryAdapter.Kind} (constantes), jamais d'une entrée. Une fenêtre est bornée à {@link #MAX_RUNS} runs terminés
- * (les plus récents) : le p95 d'une fenêtre de 30 jours n'a pas besoin de plus, et la requête reste
- * bornée pour un job qui tourne à la minute.
+ * Reads of the service level monitoring (lot L5, 2026-10-21). Table and column names come from
+ * {@link SlaRepositoryAdapter.Kind} (constants), never from an input. A window is limited to {@link #MAX_RUNS}
+ * finished runs (the most recent): the p95 of a 30-day window does not need more, and the query stays
+ * bounded for a job that runs every minute.
  */
 @Service
 public class R2dbcSlaRepositoryAdapterImpl implements SlaRepositoryAdapter {

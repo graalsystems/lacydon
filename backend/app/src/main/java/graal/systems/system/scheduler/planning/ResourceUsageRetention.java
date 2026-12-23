@@ -27,48 +27,48 @@ import java.time.temporal.ChronoUnit;
 import java.util.function.IntFunction;
 
 /**
- * La rétention de l'usage mesuré des pods de {@code graal-run} (ADR 0053, mise à jour du 2026-10-19,
- * chantier P2) : cumul horaire, puis purge bornée des relevés fins et du cumul.
+ * Retention of the measured usage of the {@code graal-run} pods (ADR 0053, update of 2026-10-19,
+ * workstream P2): hourly rollup, then bounded purge of the fine samples and of the rollup.
  *
- * <p>Toutes les {@code graal.usage.retention.interval} (10 min), la réplique LEADER — la même élection
- * que le relevé ({@code ResourceUsageSampler}) et l'arrêt des espaces inactifs
- * ({@link WorkspaceIdleSweeper}) — fait un passage :</p>
+ * <p>Every {@code graal.usage.retention.interval} (10 min), the LEADER replica — the same election
+ * as the sampler ({@code ResourceUsageSampler}) and the stopping of idle workspaces
+ * ({@link WorkspaceIdleSweeper}) — makes a pass:</p>
  * <ol>
- *   <li><strong>cumul</strong> : chaque heure CLOSE (finie depuis {@link #GRACE}, le temps qu'un relevé
- *       en retard s'écrive) qui suit la dernière heure cumulée et porte au moins un relevé fin, dans
- *       l'ordre, au plus {@link #MAX_HOURS_PER_PASS} par passage. Le cumul n'attend pas les 7 jours :
- *       une heure est cumulée dès qu'elle est close, pendant que ses relevés fins existent tous —
- *       c'est ce qui la rend exacte. L'écriture est un upsert par (locataire, périmètre, heure) :
- *       rejouer une heure (crash entre deux instructions, deux leaders pendant une bascule) la
- *       réécrit à l'identique, sans double compte ;</li>
- *   <li><strong>purge des relevés fins</strong> antérieurs à
- *       {@code min(heure(maintenant - fine), fin de la dernière heure cumulée)} : sur une frontière
- *       d'heure (aucune heure à moitié purgée), et jamais une heure que le cumul n'a pas lue — un cumul
- *       en panne arrête la purge au lieu de perdre l'usage ;</li>
- *   <li><strong>purge du cumul</strong> au-delà de {@code graal.usage.retention.hourly} (90 jours).</li>
+ *   <li><strong>rollup</strong>: each CLOSED hour (ended for {@link #GRACE}, the time for a late
+ *       sample to be written) that follows the last rolled-up hour and carries at least one fine sample, in
+ *       order, at most {@link #MAX_HOURS_PER_PASS} per pass. The rollup does not wait for the 7 days:
+ *       an hour is rolled up as soon as it is closed, while all its fine samples exist —
+ *       that is what makes it exact. The write is an upsert per (tenant, scope, hour):
+ *       replaying an hour (crash between two statements, two leaders during a switchover) rewrites
+ *       it identically, without double counting;</li>
+ *   <li><strong>purge of the fine samples</strong> older than
+ *       {@code min(hour(now - fine), end of the last rolled-up hour)}: on an hour boundary (no
+ *       half-purged hour), and never an hour that the rollup has not read — a broken rollup
+ *       stops the purge instead of losing usage;</li>
+ *   <li><strong>purge of the rollup</strong> beyond {@code graal.usage.retention.hourly} (90 days).</li>
  * </ol>
  *
- * <p>Chaque purge procède par instructions d'au plus {@code graal.usage.retention.batch-size} lignes,
- * au plus {@link #MAX_BATCHES_PER_PASS} par table et par passage : un rattrapage (premier déploiement,
- * leader longtemps absent) s'étale sur plusieurs passages au lieu de tenir un verrou long. Tout passe
- * par R2DBC, sur {@code boundedElastic} : rien ne bloque une boucle d'événements.</p>
+ * <p>Each purge proceeds by statements of at most {@code graal.usage.retention.batch-size} rows,
+ * at most {@link #MAX_BATCHES_PER_PASS} per table and per pass: a backfill (first deployment,
+ * leader long absent) spreads over several passes instead of holding a long lock. Everything goes
+ * through R2DBC, on {@code boundedElastic}: nothing blocks an event loop.</p>
  *
- * <p>Hors périmètre : {@code s_billing.usage} (l'usage facturable que produit {@code EventManager} à
- * la fin d'un run) n'est ni lu ni touché ici ; les factures n'en dépendent pas.</p>
+ * <p>Out of scope: {@code s_billing.usage} (the billable usage that {@code EventManager} produces at
+ * the end of a run) is neither read nor touched here; invoices do not depend on it.</p>
  */
 @Slf4j
 @Service
 public class ResourceUsageRetention implements SmartLifecycle {
 
     static final Duration HOUR = Duration.ofHours(1);
-    /** Le délai après la fin d'une heure avant de la cumuler : un relevé s'écrit en moins de 90 s. */
+    /** The delay after the end of an hour before rolling it up: a sample is written in less than 90 s. */
     static final Duration GRACE = Duration.ofMinutes(5);
-    /** Heures cumulées au plus par passage : un rattrapage de 7 jours prend 7 passages. */
+    /** Hours rolled up at most per pass: a 7-day backfill takes 7 passes. */
     static final int MAX_HOURS_PER_PASS = 24;
-    /** Instructions de purge au plus, par table et par passage. */
+    /** Purge statements at most, per table and per pass. */
     static final int MAX_BATCHES_PER_PASS = 20;
 
-    /** Ce qu'un passage a fait. */
+    /** What a pass did. */
     record Pass(int hoursRolledUp, long samplesPurged, long hourlyPurged) {
         static final Pass IDLE = new Pass(0, 0, 0);
 
@@ -115,7 +115,7 @@ public class ResourceUsageRetention implements SmartLifecycle {
         return this.interval != null && !this.interval.isZero() && !this.interval.isNegative();
     }
 
-    /** Un passage complet : rien hors du leader, rien quand coupé. */
+    /** A full pass: nothing outside the leader, nothing when turned off. */
     Mono<Pass> pass(Instant now) {
         if (!enabled() || !this.leadership.isLeader()) {
             return Mono.just(Pass.IDLE);
@@ -127,7 +127,7 @@ public class ResourceUsageRetention implements SmartLifecycle {
                 .defaultIfEmpty(Instant.EPOCH)
                 .flatMap(from -> rollUp(from, closed, MAX_HOURS_PER_PASS))
                 .flatMap(hours -> this.repository.rolledUpUntil()
-                        // Sans aucun cumul, rien n'a été lu : on ne purge aucun relevé fin.
+                        // Without any rollup, nothing has been read: no fine sample is purged.
                         .flatMap(until -> purge(limit -> this.repository.purgeSamplesBefore(min(fineCut, until), limit), MAX_BATCHES_PER_PASS))
                         .defaultIfEmpty(0L)
                         .flatMap(samples -> purge(limit -> this.repository.purgeHourlyBefore(hourlyCut, limit), MAX_BATCHES_PER_PASS)
@@ -135,8 +135,8 @@ public class ResourceUsageRetention implements SmartLifecycle {
     }
 
     /**
-     * Les heures closes à partir de {@code from}, dans l'ordre, en sautant celles sans relevé : on
-     * demande le premier relevé suivant plutôt que de parcourir des heures vides.
+     * The closed hours from {@code from}, in order, skipping those without a sample: we ask for the
+     * next first sample rather than going through empty hours.
      */
     Mono<Integer> rollUp(Instant from, Instant closed, int remaining) {
         if (remaining <= 0) {
@@ -151,7 +151,7 @@ public class ResourceUsageRetention implements SmartLifecycle {
                 .defaultIfEmpty(0);
     }
 
-    /** Des instructions d'au plus {@code batchSize} lignes, jusqu'à une instruction incomplète ou {@code remaining}. */
+    /** Statements of at most {@code batchSize} rows, until an incomplete statement or {@code remaining}. */
     Mono<Long> purge(IntFunction<Mono<Long>> batch, int remaining) {
         if (remaining <= 0) {
             return Mono.just(0L);
@@ -170,22 +170,22 @@ public class ResourceUsageRetention implements SmartLifecycle {
     @Override
     public void start() {
         if (!enabled()) {
-            log.info("rétention de l'usage : coupée (graal.usage.retention.interval=0) — relevés fins jamais cumulés ni purgés");
+            log.info("usage retention: disabled (graal.usage.retention.interval=0) — detailed readings never aggregated or purged");
             return;
         }
-        log.info("rétention de l'usage : relevés fins {} puis cumul horaire {}, passage toutes les {} (leader seulement)",
+        log.info("usage retention: detailed readings {} then hourly aggregate {}, pass every {} (leader only)",
                 this.fine, this.hourly, this.interval);
         this.loop = Flux.interval(this.interval, this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> pass(this.instantFactory.now())
                         .doOnNext(p -> {
                             if (!p.idle()) {
-                                log.info("rétention de l'usage : {} heure(s) cumulée(s), {} relevé(s) fin(s) et {} ligne(s) de cumul purgés",
+                                log.info("usage retention: {} hour(s) aggregated, {} detailed reading(s) and {} aggregate row(s) purged",
                                         p.hoursRolledUp(), p.samplesPurged(), p.hourlyPurged());
                             }
                         })
                         .onErrorResume(e -> {
-                            log.error("rétention de l'usage : passage en échec", e);
+                            log.error("usage retention: pass failed", e);
                             return Mono.empty();
                         }), 1)
                 .subscribe();

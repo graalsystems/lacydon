@@ -78,22 +78,22 @@ import { JOB_TYPE_REGISTRY, jobBasicsFields } from './job-types';
 import { isJobType, type JobType } from './types';
 
 /**
- * Écran de référence n°2 — **un détail à onglets**. Brief : `docs/porting/vague-1/job-detail.md`
- * (2 491 lignes de HTML en legacy, 6 onglets).
+ * Reference screen no. 2 — **a tabbed detail**. Brief: `docs/porting/wave-1/job-detail.md`
+ * (2,491 lines of HTML in the legacy, 6 tabs).
  *
- * Ce que cet écran démontre, et qui vaut pour les 9 autres écrans à onglets du périmètre :
- *   - les 6 onglets sont déclarés, le contenu n'est construit que pour l'onglet actif ;
- *   - l'onglet **Coûts** appelle `GET /costs`, qui répond 501 `feature_disabled` : il affiche
- *     « fonction indisponible » et n'a pas disparu de la barre ;
- *   - l'onglet **Définition** édite en **JSON Patch RFC 6902** ; sans modification, aucune requête ;
- *   - l'onglet **Permissions** garde le geste `/job/grant` avec `Can` en mode `disable`, comme la
- *     directive `*hasPermission="'/job/grant'; id job.id; type 'job'"` du legacy.
+ * What this screen demonstrates, and which holds for the 9 other tabbed screens of the scope:
+ *   - the 6 tabs are declared, the content is only built for the active tab;
+ *   - the **Costs** tab calls `GET /costs`, which answers 501 `feature_disabled`: it displays
+ *     "feature unavailable" and has not disappeared from the bar;
+ *   - the **Definition** tab edits in **RFC 6902 JSON Patch**; without a change, no request;
+ *   - the **Permissions** tab keeps the `/job/grant` action with `Can` in `disable` mode, like the legacy
+ *     directive `*hasPermission="'/job/grant'; id job.id; type 'job'"`.
  */
 /**
- * Onglets Résumé et Définition (2026-11-04, retour de Vincent sur la prod : « on ne voit pas les
- * définitions spécifiques des jobs ») : les options PROPRES au type (`options`, discriminant `type`)
- * se lisent et s'éditent avec les champs du registre `JOB_TYPE_REGISTRY` — ceux de l'étape Options de
- * l'assistant —, via `descriptor.editor(options)`. Aucun écran par type.
+ * Summary and Definition tabs (2026-11-04, Vincent's feedback on prod: "the jobs' specific definitions
+ * are not visible"): the options SPECIFIC to the type (`options`, discriminant `type`)
+ * are read and edited with the fields of the `JOB_TYPE_REGISTRY` registry — those of the wizard's
+ * Options step —, via `descriptor.editor(options)`. No screen per type.
  */
 const definitionSchema = z
   .object({
@@ -113,7 +113,7 @@ const definitionSchema = z
       (typeof values.cronExpression === 'string' && validateCron(values.cronExpression) === null),
     { path: ['cronExpression'], message: 'invalidCron' },
   )
-  // Un job planifié crée ses runs seul : sans infrastructure, chaque échéance finit en 400.
+  // A scheduled job creates its runs on its own: without infrastructure, every due date ends in a 400.
   .refine(cronNeedsInfrastructure, { path: ['infrastructureId'], message: 'required' });
 
 export function JobDetailPage({
@@ -188,7 +188,7 @@ export function JobDetailPage({
       label: t('jobs.detail.tabs.permissions'),
       content: () => <PermissionsTab jobId={jobId} />,
     },
-    // Lot L07 (F2.4) : l'aperçu d'une étape du DAG, sur un run éphémère — low-code seulement.
+    // Lot L07 (F2.4): the preview of a DAG step, on an ephemeral run — low-code only.
     ...(type === 'lowcode'
       ? [
           {
@@ -221,7 +221,7 @@ export function JobDetailPage({
       actions={
         <>
           <FollowButton tenantId={tenantId} type="job" id={jobId} name={job.data?.name ?? jobId} />
-          {/* Lot L08 : expliquer, générer, compléter le script du job (passerelle LLM du projet). */}
+          {/* Lot L08: explain, generate, complete the job's script (the project's LLM gateway). */}
           <JobCodeAssistant
             projectId={projectId}
             options={job.data?.options as Record<string, unknown> | undefined}
@@ -346,7 +346,7 @@ function SummaryTab({
         <Row label={t('jobs.detail.created')}>
           <span className="text-muted-foreground">{formatDate(job?.updated, i18n.language)}</span>
         </Row>
-        {/* `identity_id`, pas `owner` (l'utilisateur qui a créé le job) : le compte qui l'exécute. */}
+        {/* `identity_id`, not `owner` (the user who created the job): the account that runs it. */}
         <Row label={t('jobs.detail.identity')}>
           <EntityRef tenantId={tenantId} kind="identity" id={job?.identity_id} />
         </Row>
@@ -379,7 +379,7 @@ function DefinitionTab({
   const infrastructures = useQuery(infrastructuresQuery(tenantId));
   const options = useMemo(() => (job?.options ?? {}) as Record<string, unknown>, [job?.options]);
   const type: JobType = isJobType(options['type']) ? options['type'] : 'python';
-  // Les options propres au type : mêmes champs que l'étape Options de l'assistant (registre).
+  // The type-specific options: same fields as the wizard's Options step (registry).
   const editor = useMemo(() => JOB_TYPE_REGISTRY[type].editor(options), [type, options]);
   const { catalogs } = useJobCatalogs(tenantId, {
     archive: editor.values['sasArchive'],
@@ -388,14 +388,14 @@ function DefinitionTab({
   });
   const connections = useSqoopConnections(tenantId, projectId, type);
   const assess = useAssessConnections(tenantId, projectId, type);
-  // « Connexions réseau » (`options.connections`) : toutes les connexions du projet, par leur nom.
+  // "Network connections" (`options.connections`): all the project's connections, by their name.
   const projectConnections = useProjectConnections(tenantId, projectId);
-  // ADR 0109 : les connexions liables du projet, choisies par leur nom.
+  // ADR 0109: the project's bindable connections, chosen by their name.
   const bindable = useBindableConnections(tenantId, projectId);
   if (!job || infrastructures.isPending) return <ResourceState kind="loading" rows={3} />;
   const continuous = (job as { continuous?: boolean }).continuous === true;
 
-  // Une seule infrastructure utilisable : implicite pour un job planifié, comme dans l'assistant.
+  // A single usable infrastructure: implicit for a scheduled job, as in the wizard.
   const usable = usableInfrastructures(infrastructures.data);
   const schedule = scheduleValues(job.schedule, usable.length === 1 ? usable[0]!.id : undefined);
   const basics = jobBasicsFields(t);
@@ -441,7 +441,7 @@ function DefinitionTab({
     { name: 'maxRetries', kind: 'number', label: t('jobs.fields.maxRetries'), required: true, min: 0 },
   ];
 
-  // Champs communs, puis options du type (seuls les champs MODIFIÉS y sont validés), puis Sqoop.
+  // Common fields, then type options (only the MODIFIED fields are validated there), then Sqoop.
   const schema = z.custom<FormValues>().superRefine((values, context) => {
     for (const result of [definitionSchema.safeParse(values), editor.schema.safeParse(values)]) {
       if (result.success) continue;
@@ -452,12 +452,12 @@ function DefinitionTab({
       for (const { path, message } of sqoopIssues(t, values))
         context.addIssue({ code: 'custom', path: [path], message });
     }
-    // Beam : passer de Java à Python (ou l'inverse) exige le point d'entrée de l'autre langage.
+    // Beam: switching from Java to Python (or the reverse) requires the other language's entry point.
     if (type === 'beam' && editor.changed(values)) {
       for (const { path, message } of beamIssues(t, values))
         context.addIssue({ code: 'custom', path: [path], message });
     }
-    // Connexions liées : jugées si elles ou `env` ont changé (une liaison acceptée n'est pas re-validée).
+    // Bound connections: judged if they or `env` have changed (an accepted binding is not re-validated).
     const envChanged = JSON.stringify(values['env'] ?? {}) !== JSON.stringify(editor.values['env'] ?? {});
     if (editor.bindingsChanged(values) || envChanged) {
       for (const { path, message } of bindingIssues(t, values, bindable.connections))
@@ -486,8 +486,8 @@ function DefinitionTab({
           } satisfies FormValues
         }
         /**
-         * Objet complet : `toJsonPatch` ne doit pas voir disparaître les clés non éditées. Une clé
-         * absente du job et laissée vide n'est pas ajoutée (pas de `add /description ""`).
+         * Complete object: `toJsonPatch` must not see the unedited keys disappear. A key
+         * absent from the job and left empty is not added (no `add /description ""`).
          */
         toPayload={(values) =>
           withoutUndefined({
@@ -498,15 +498,15 @@ function DefinitionTab({
             parameters: unlessNew(source, 'parameters', nonBlank(values['parameters'])),
             timeout_seconds: values['timeoutSeconds'],
             max_retries: values['maxRetries'],
-            // Corrigé le 2026-10-10 : le schedule était reconstruit en `{type, cron_expression}`, ce qui
-            // effaçait `infrastructure_id` et `timezone` — un cron sans infrastructure échoue à chaque
-            // échéance. `scheduleFromValues` part de la planification existante.
-            // Un job sans planification (créé par l'API) reste sans : pas de `add /schedule {once}`.
+            // Fixed on 2026-10-10: the schedule was rebuilt as `{type, cron_expression}`, which
+            // erased `infrastructure_id` and `timezone` — a cron without infrastructure fails at each
+            // due date. `scheduleFromValues` starts from the existing schedule.
+            // A job without a schedule (created through the API) stays without one: no `add /schedule {once}`.
             schedule:
               !job.schedule && values['scheduleType'] !== 'cron'
                 ? undefined
                 : scheduleFromValues(values, job.schedule),
-            // Discriminant, clés non éditées (`init_steps`, `connections`…) et secrets scellés gardés.
+            // Discriminant, unedited keys (`init_steps`, `connections`…) and sealed secrets kept.
             options: editor.toOptions(values),
           })
         }
@@ -541,11 +541,11 @@ const isEmpty = (value: unknown): boolean =>
   (Array.isArray(value) && value.length === 0) ||
   (typeof value === 'object' && value !== null && Object.keys(value).length === 0);
 
-/** Une valeur vide pour une clé que le job n'avait pas : rien à écrire. */
+/** An empty value for a key the job did not have: nothing to write. */
 const unlessNew = <T,>(source: object, key: string, value: T): T | undefined =>
   isEmpty(value) && !(key in source) ? undefined : value;
 
-/** `toJsonPatch` émettrait un `add` de `undefined` : les clés indéfinies sortent du corps. */
+/** `toJsonPatch` would emit an `add` of `undefined`: undefined keys leave the body. */
 const withoutUndefined = (source: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(source).filter(([, value]) => value !== undefined));
 
@@ -553,7 +553,7 @@ function RunsTab({ tenantId, projectId, jobId }: { tenantId: string; projectId: 
   const { t, i18n } = useTranslation();
   const runs = useQuery(jobRunsQuery(tenantId, jobId));
   const now = new Date();
-  // ADR 0111 : une colonne épinglable sur une mesure déclarée (un point par run, `GET …/measures/{name}`).
+  // ADR 0111: a column that can be pinned on a declared measure (one point per run, `GET …/measures/{name}`).
   const [pinned, setPinned] = useState<string | undefined>(undefined);
   const unitLabel = useUnitLabel();
   const pinnedSeries = useQuery(jobMeasureSeriesQuery(tenantId, jobId, pinned));
@@ -567,8 +567,8 @@ function RunsTab({ tenantId, projectId, jobId }: { tenantId: string; projectId: 
     {
       id: 'number',
       header: t('jobs.detail.runNumber'),
-      // Numéro, sinon nom, sinon identifiant court (runs sans `metadata.number`, dlt en prod) ; la
-      // première cellule est le lien vers le run (`rowHref`).
+      // Number, otherwise name, otherwise short id (runs without `metadata.number`, dlt in prod); the
+      // first cell is the link to the run (`rowHref`).
       sortValue: runSortValue,
       cell: (item) => {
         const label = runLabel(item);

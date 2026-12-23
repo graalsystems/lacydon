@@ -28,28 +28,28 @@ import reactor.core.publisher.Mono;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * {@code POST /api/v1/devices} reste PUBLIC — decision de l'orchestrateur, revue securite du
+ * {@code POST /api/v1/devices} stays PUBLIC — orchestrator decision, security review of
  * 2026-09-29, option (a).
  *
- * <p>Un appareil qui s'enrole n'a pas encore de jeton. Le vrai controle est la <strong>signature
- * de l'enrolement</strong> ({@code DeviceManager#createDevice}) : le certificat present dans le
- * PKCS#12 doit etre signe par la cle de plateforme de l'enrolement que designent ses extensions
- * (locataire, enrolement), sinon rien n'est cree. Ce que la route publique laissait ouvert, c'est
- * le cout : un anonyme pouvait envoyer un corps de taille arbitraire, lu et parse avant toute
- * verification. D'ou cette borne, explicite : au-dela de
- * {@code graal.security.device-registration.max-body-bytes} (defaut 64 Kio — un magasin PKCS#12
- * d'appareil en fait quelques-uns), <strong>413</strong>, que le corps annonce sa taille
- * ({@code Content-Length}) ou qu'il arrive en {@code chunked}.</p>
+ * <p>A device enrolling itself has no token yet. The real check is the <strong>signature
+ * of the enrollment</strong> ({@code DeviceManager#createDevice}): the certificate present in the
+ * PKCS#12 must be signed by the platform key of the enrollment designated by its extensions
+ * (tenant, enrollment), otherwise nothing is created. What the public route left open was
+ * the cost: an anonymous caller could send a body of arbitrary size, read and parsed before any
+ * verification. Hence this explicit limit: beyond
+ * {@code graal.security.device-registration.max-body-bytes} (default 64 KiB — a device PKCS#12
+ * store is a few), <strong>413</strong>, whether the body announces its size
+ * ({@code Content-Length}) or arrives {@code chunked}.</p>
  *
- * <p><strong>Reste a faire</strong> : une limite de DEBIT sur cette route (nombre de tentatives
- * par adresse, {@code X-Real-IP}). Voir {@code backend/CLAUDE.md}.</p>
+ * <p><strong>Still to be done</strong>: a RATE limit on this route (number of attempts
+ * per address, {@code X-Real-IP}). See {@code backend/CLAUDE.md}.</p>
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class DeviceRegistrationBodyLimit implements WebFilter {
 
     public static final String PATH = "/api/v1/devices";
-    /** L'enrôlement edge (ADR 0085 §7) : « même borne de corps et de débit que POST /devices ». */
+    /** Edge enrollment (ADR 0085 §7): "same body and rate limit as POST /devices". */
     public static final java.util.Set<String> PATHS = java.util.Set.of(PATH, GraalSecurityConfig.EDGE_ENROLL);
     public static final long DEFAULT_MAX_BODY_BYTES = 64 * 1024;
 

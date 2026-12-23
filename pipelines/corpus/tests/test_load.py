@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Chargement : ne renvoyer que ce qui a changé, par la bonne route, et rejouer sans risque."""
+"""Loading: only send again what changed, through the right route, and replay without risk."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def test_second_run_without_source_change_sends_nothing(env: Env) -> None:
     requests = list(env.ecphoria.requests)
     again = confluence(env)
     assert again["load"]["sent_documents"] == 0 and again["load"]["unchanged"] == 5
-    assert env.ecphoria.requests == requests  # pas une seule requête de plus
+    assert env.ecphoria.requests == requests  # not a single request more
 
 
 def test_changed_content_is_the_only_thing_resent(env: Env) -> None:
@@ -69,9 +69,9 @@ def test_acl_only_change_uses_the_acl_route_and_resends_no_content(env: Env) -> 
     confluence(env)
     assert (
         env.ecphoria.visible_paths(["user:bob@x.fr"]) == set()
-    )  # bob a un email masqué
+    )  # bob has a hidden email
     env.confluence.restrict(ids["plain"], users=["u-alice"])
-    # La restriction ne change pas la version de la page : seul acl_refresh la voit.
+    # The restriction does not change the page version: only acl_refresh sees it.
     from tests.flow import refresh
 
     summary = refresh(env, "confluence", "ENG")
@@ -89,7 +89,7 @@ def test_deleted_page_is_expired(env: Env) -> None:
     assert out["load"]["expired_documents"] == 1
     assert path(ids["home"]) not in env.ecphoria.active()
     again = confluence(env)
-    assert again["load"]["expired_documents"] == 0  # une seule fois
+    assert again["load"]["expired_documents"] == 0  # only once
 
 
 def test_a_document_that_becomes_rejected_is_expired(env: Env) -> None:
@@ -111,7 +111,7 @@ def test_per_document_errors_are_recorded_and_retried_next_run(env: Env) -> None
     )
     assert first["load"]["complete"] is True and first["load"]["exit_code"] == 0
     entry = manifest_of(env, "confluence", "ENG")[path("1002")]
-    assert entry["loaded"] is None and "échec injecté" in entry["load_error"]["error"]
+    assert entry["loaded"] is None and "injected failure" in entry["load_error"]["error"]
     env.ecphoria.fail_paths = set()
     second = confluence(env)
     assert (
@@ -119,12 +119,12 @@ def test_per_document_errors_are_recorded_and_retried_next_run(env: Env) -> None
     )
     assert path("1002") in env.ecphoria.active()
     assert manifest_of(env, "confluence", "ENG")[path("1002")]["load_error"] is None
-    assert env.ecphoria.sent_content[path("1001")] == 1  # les autres : jamais renvoyés
+    assert env.ecphoria.sent_content[path("1001")] == 1  # the others: never sent again
 
 
 def test_a_failed_request_does_not_mark_documents_as_loaded(env: Env) -> None:
     seed_confluence(env.confluence)
-    env.ecphoria.inject["batch"] = [500] * 20  # au-delà des reprises
+    env.ecphoria.inject["batch"] = [500] * 20  # beyond the retries
     out = confluence(env)
     assert out["load"]["failed_requests"] == 1 and out["load"]["exit_code"] == 1
     assert out["load"]["complete"] is False and env.ecphoria.active() == {}
@@ -140,7 +140,7 @@ def test_unknown_path_on_acl_update_resends_the_content(env: Env) -> None:
     ids = seed_confluence(env.confluence)
     confluence(env)
     env.ecphoria.docs()[path(ids["plain"])]["active"] = (
-        False  # expiré côté magasin, à notre insu
+        False  # expired on the store side, without our knowing
     )
     env.confluence.restrict(ids["plain"], users=["u-alice"])
     from tests.flow import refresh
@@ -253,13 +253,13 @@ def test_plan_is_pure_and_distinguishes_the_three_routes(env: Env) -> None:
     )
     plan = plan_load(manifest)
     assert len(plan.content) == 3 and plan.acl == [] and plan.expire == []
-    json.dumps(plan.__dict__)  # sérialisable
+    json.dumps(plan.__dict__)  # serializable
     with pytest.raises(AssertionError):
         assert plan.unchanged == 3
 
 
 def test_plan_resends_content_when_only_the_markdown_changed() -> None:
-    """Sans changement de facettes ni d'ACL, un Markdown différent doit quand même repartir."""
+    """Without a change of facets or ACL, a different Markdown must still be sent again."""
     from graal_corpus.load import digests_of
 
     entry = {

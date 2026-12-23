@@ -15,31 +15,31 @@ import reactor.core.publisher.Mono;
 import java.util.List;
 
 /**
- * Ce que le journal d'audit des actions (R2.4) apprend PENDANT le traitement d'une requete, et que
- * le point d'ecriture unique ({@code graal.systems.app.audit.AuditActionWebFilter}) lit a la fin.
+ * What the action audit log (R2.4) learns DURING the processing of a request, and which
+ * the single write point ({@code graal.systems.app.audit.AuditActionWebFilter}) reads at the end.
  *
- * <p>Une instance par requete, posee dans le contexte Reactor par le filtre
- * ({@link #KEY}). Le RBAC ({@code AbstractRbacService}) y note son <strong>refus</strong> — le
- * droit exige et la ressource visee — juste avant de lever {@code UNAUTHORIZED}. Le filtre ne
- * voit que le statut HTTP (un refus sort en 403 depuis la dette 13 ; 400 avant le 2026-10-02) : sans
- * cette note, un refus RBAC ne se distinguerait pas d'un corps invalide.</p>
+ * <p>One instance per request, put into the Reactor context by the filter
+ * ({@link #KEY}). RBAC ({@code AbstractRbacService}) records its <strong>refusal</strong> there — the
+ * required permission and the targeted resource — just before raising {@code UNAUTHORIZED}. The filter
+ * only sees the HTTP status (a refusal goes out as 403 since debt 13; 400 before 2026-10-02): without
+ * this note, an RBAC refusal could not be told apart from an invalid body.</p>
  *
- * <p>Hors d'une requete HTTP (un pont, un watcher, un test unitaire), il n'y a pas d'instance dans
- * le contexte : {@link #markDenied} ne fait rien.</p>
+ * <p>Outside an HTTP request (a bridge, a watcher, a unit test), there is no instance in
+ * the context: {@link #markDenied} does nothing.</p>
  */
 public final class AuditTrail {
 
-    /** La cle du contexte Reactor. */
+    /** The key of the Reactor context. */
     public static final String KEY = AuditTrail.class.getName();
 
-    /** Le premier refus RBAC de la requete : le droit exige et la ressource visee. */
+    /** The first RBAC refusal of the request: the required permission and the targeted resource. */
     public record Denial(String permission, String resourceType, String resourceId) {
     }
 
     /**
-     * L'acteur d'une requête que la chaîne de sécurité laisse ANONYME parce qu'elle s'authentifie elle-même (ADR 0121 :
-     * le serveur SCIM d'un locataire, authentifié par son jeton) : posé par le handler APRÈS sa vérification, il fait
-     * écrire la ligne du journal au nom de cet acteur. Jamais lu d'un en-tête.
+     * The actor of a request that the security chain leaves ANONYMOUS because it authenticates itself (ADR 0121:
+     * a tenant's SCIM server, authenticated by its token): set by the handler AFTER its check, it causes
+     * the log line to be written under this actor's name. Never read from a header.
      */
     public record Actor(String tenantId, String principalType, String principalName, String actor) {
     }
@@ -48,31 +48,31 @@ public final class AuditTrail {
     private volatile Actor actor;
     private volatile String externalRef;
 
-    /** Le premier refus note, ou {@code null}. */
+    /** The first noted refusal, or {@code null}. */
     public Denial denial() {
         return this.denial;
     }
 
-    /** Note un refus ; seul le premier compte (c'est lui qui a arrete la requete). */
+    /** Records a refusal; only the first one counts (it is the one that stopped the request). */
     public void deny(String permission, String resourceType, String resourceId) {
         if (this.denial == null) {
             this.denial = new Denial(permission, resourceType, resourceId);
         }
     }
 
-    /** L'acteur vérifié par le handler, ou {@code null}. */
+    /** The actor verified by the handler, or {@code null}. */
     public Actor actor() {
         return this.actor;
     }
 
-    /** La référence externe notée par le handler (celle que l'appelant a posée au lancement d'un run), ou {@code null}. */
+    /** The external reference recorded by the handler (the one the caller set when launching a run), or {@code null}. */
     public String externalRef() {
         return this.externalRef;
     }
 
     /**
-     * Note, dans le journal de la requête en cours s'il y en a un, la référence externe que l'appelant a posée (lancement
-     * d'un run) : elle est écrite dans la ligne d'audit. Ne lève rien et ne bloque rien : un {@code Mono} vide.
+     * Records, in the log of the current request if there is one, the external reference that the caller set (run
+     * launch): it is written into the audit line. Throws nothing and blocks nothing: an empty {@code Mono}.
      */
     public static Mono<Void> markExternalRef(String externalRef) {
         return Mono.deferContextual(context -> {
@@ -84,8 +84,8 @@ public final class AuditTrail {
     }
 
     /**
-     * Note, dans le journal de la requête en cours s'il y en a un, l'acteur que le handler vient d'authentifier
-     * lui-même. Ne lève rien et ne bloque rien : un {@code Mono} vide.
+     * Records, in the log of the current request if there is one, the actor that the handler has just
+     * authenticated itself. Throws nothing and blocks nothing: an empty {@code Mono}.
      */
     public static Mono<Void> markActor(Actor actor) {
         return Mono.deferContextual(context -> {
@@ -95,8 +95,9 @@ public final class AuditTrail {
     }
 
     /**
-     * Note, dans le journal de la requete en cours s'il y en a un, un refus de POLITIQUE (et non de droit RBAC) : la
-     * ligne est ecrite {@code DENIED}, l'action deduite du chemin. Ne leve rien et ne bloque rien : un {@code Mono} vide.
+     * Records, in the log of the current request if there is one, a POLICY refusal (not an RBAC one): the
+     * line is written {@code DENIED}, the action deduced from the path. Throws nothing and blocks nothing: an empty
+     * {@code Mono}.
      */
     public static Mono<Void> markRefused() {
         return Mono.deferContextual(context -> {
@@ -106,8 +107,8 @@ public final class AuditTrail {
     }
 
     /**
-     * Note, dans le journal de la requete en cours s'il y en a un, le refus des {@code scopes}.
-     * Ne leve rien et ne bloque rien : un {@code Mono} vide.
+     * Records, in the log of the current request if there is one, the refusal of the {@code scopes}.
+     * Throws nothing and blocks nothing: an empty {@code Mono}.
      */
     public static Mono<Void> markDenied(List<Scope> scopes) {
         return Mono.deferContextual(context -> {

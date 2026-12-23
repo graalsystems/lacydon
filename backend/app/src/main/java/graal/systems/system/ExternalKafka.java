@@ -18,7 +18,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** La validation d'un Kafka externe raccordé (ADR 0105, lot H10), à la création et au PATCH du flux. */
+/** The validation of an attached external Kafka (ADR 0105, lot H10), at creation and on PATCH of the stream. */
 public final class ExternalKafka {
 
     public static final Set<String> PROTOCOLS = Set.of("PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL");
@@ -30,7 +30,7 @@ public final class ExternalKafka {
     private ExternalKafka() {
     }
 
-    /** Normalise les options (protocole en majuscules, brokers dédoublonnés) ; 400 {@code STREAM_INVALID} sinon. */
+    /** Normalizes the options (protocol in uppercase, brokers deduplicated); 400 {@code STREAM_INVALID} otherwise. */
     public static void normalize(ExternalKafkaOptions options) {
         List<String> brokers = options.getBootstrapServers() == null ? List.of() : options.getBootstrapServers();
         Set<String> clean = new LinkedHashSet<>();
@@ -57,7 +57,7 @@ public final class ExternalKafka {
                 throw invalid("sasl_mechanism: one of PLAIN, SCRAM-SHA-256, SCRAM-SHA-512 with " + protocol);
             }
             options.setSaslMechanism(mechanism.toUpperCase(Locale.ROOT));
-            // Absent : l'utilisateur du flux ({@code username}) en tient lieu au lancement d'un kafka-mirror.
+            // Absent: the stream's user ({@code username}) stands in for it when a kafka-mirror is launched.
             if (StringUtils.isNotBlank(options.getSaslUsername())) {
                 if (!USER.matcher(options.getSaslUsername().strip()).matches()) {
                     throw invalid("sasl_username: [A-Za-z0-9._@+=-], 256 at most");

@@ -182,7 +182,7 @@
           "type": "string"
         },
         "sas_token": {
-          "description": "Reference '${secret:<id>}' to a platform secret holding the SAS token: never a literal (dette 34).",
+          "description": "Reference '${secret:<id>}' to a platform secret holding the SAS token: never a literal (debt 34).",
           "title": "SAS token",
           "type": "string"
         },
@@ -279,7 +279,7 @@
       "type": "object"
     },
     "BinParams": {
-      "description": "Discrétisation : `labels[i]` pour `edges[i] <= valeur < edges[i + 1]` ; hors des\nbornes ou null : null.",
+      "description": "Discretization: `labels[i]` for `edges[i] <= value < edges[i + 1]`; out of\nbounds or null: null.",
       "properties": {
         "column": {
           "minLength": 1,
@@ -287,7 +287,7 @@
           "type": "string"
         },
         "edges": {
-          "description": "Bornes strictement croissantes.",
+          "description": "Strictly increasing bounds.",
           "items": {
             "anyOf": [
               {
@@ -304,7 +304,7 @@
           "type": "array"
         },
         "labels": {
-          "description": "Une étiquette par intervalle.",
+          "description": "One label per interval.",
           "items": {
             "type": "string"
           },
@@ -325,7 +325,7 @@
     "BinTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -341,13 +341,13 @@
         },
         "params": {
           "$ref": "#/$defs/BinParams",
-          "description": "Paramètres de la tâche « discrétisation ».",
+          "description": "Parameters of the “discretization” task.",
           "title": "BinTask parameters"
         },
         "type": {
           "const": "bin",
           "default": "bin",
-          "description": "Type de la tâche « discrétisation ».",
+          "description": "Type of the “discretization” task.",
           "title": "BinTask type",
           "type": "string"
         }
@@ -409,7 +409,7 @@
           "title": "Right"
         },
         "type": {
-          "description": "Opération arithmétique. `divide` rend toujours un décimal.",
+          "description": "Arithmetic operation. `divide` always returns a decimal.",
           "enum": ["add", "subtract", "multiply", "divide"],
           "title": "Type",
           "type": "string"
@@ -437,7 +437,7 @@
     "CastParams": {
       "properties": {
         "columns": {
-          "description": "Colonnes converties et leur type cible.",
+          "description": "Cast columns and their target type.",
           "items": {
             "$ref": "#/$defs/CastColumn"
           },
@@ -453,7 +453,7 @@
     "CastTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -469,13 +469,13 @@
         },
         "params": {
           "$ref": "#/$defs/CastParams",
-          "description": "Paramètres de la tâche « conversion de type ».",
+          "description": "Parameters of the “type cast” task.",
           "title": "CastTask parameters"
         },
         "type": {
           "const": "cast",
           "default": "cast",
-          "description": "Type de la tâche « conversion de type ».",
+          "description": "Type of the “type cast” task.",
           "title": "CastTask type",
           "type": "string"
         }
@@ -485,7 +485,7 @@
       "type": "object"
     },
     "CdcParams": {
-      "description": "`{type: cdc, connector: {type: postgresql_cdc, options}, structure?}` (pas d'`object`).",
+      "description": "`{type: cdc, connector: {type: postgresql_cdc, options}, structure?}` (no `object`).",
       "properties": {
         "connector": {
           "$ref": "#/$defs/PostgresCdcConnector"
@@ -525,7 +525,7 @@
       "type": "object"
     },
     "CheckSeverity": {
-      "description": "Un contrôle `error` en échec fait échouer le run ; `warning` le laisse passer.",
+      "description": "A failing `error` check fails the run; `warning` lets it through.",
       "enum": ["error", "warning"],
       "title": "CheckSeverity",
       "type": "string"
@@ -533,7 +533,7 @@
     "ColumnExpression": {
       "properties": {
         "name": {
-          "description": "Colonne lue.",
+          "description": "Column read.",
           "minLength": 1,
           "title": "Name",
           "type": "string"
@@ -550,7 +550,7 @@
       "type": "object"
     },
     "ColumnType": {
-      "description": "Types de colonne d'un schéma de DAG : les valeurs de `SparkTypes`/`PandasTypes`.",
+      "description": "Column types of a DAG schema: the values of `SparkTypes`/`PandasTypes`.",
       "enum": ["int32", "int64", "str", "bool", "double", "vector"],
       "title": "ColumnType",
       "type": "string"
@@ -558,13 +558,13 @@
     "ComputeParams": {
       "properties": {
         "column": {
-          "description": "Colonne produite (remplacée si elle existe).",
+          "description": "Produced column (replaced if it exists).",
           "minLength": 1,
           "title": "Column",
           "type": "string"
         },
         "expression": {
-          "description": "Expression arithmétique, en arbre.",
+          "description": "Arithmetic expression, as a tree.",
           "discriminator": {
             "mapping": {
               "add": "#/$defs/BinaryExpression",
@@ -597,7 +597,7 @@
     "ComputeTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -613,13 +613,13 @@
         },
         "params": {
           "$ref": "#/$defs/ComputeParams",
-          "description": "Paramètres de la tâche « colonne calculée ».",
+          "description": "Parameters of the “computed column” task.",
           "title": "ComputeTask parameters"
         },
         "type": {
           "const": "compute",
           "default": "compute",
-          "description": "Type de la tâche « colonne calculée ».",
+          "description": "Type of the “computed column” task.",
           "title": "ComputeTask type",
           "type": "string"
         }
@@ -794,7 +794,7 @@
     },
     "CursorPagination": {
       "additionalProperties": false,
-      "description": "Le curseur de la page suivante est lu à `cursor_path` dans la réponse, renvoyé en\n`?<param>=…` ; arrêt quand il manque ou que la page est vide.",
+      "description": "The cursor of the next page is read at `cursor_path` in the response, sent back as\n`?<param>=…`; stops when it is missing or the page is empty.",
       "properties": {
         "cursor_path": {
           "title": "Cursor Path",
@@ -850,7 +850,7 @@
     },
     "DatastoreConnectorOptions": {
       "additionalProperties": false,
-      "description": "L'id (UUID) d'une connexion du projet, rien d'autre : ni hôte, ni port, ni utilisateur, ni\nsecret. graal-api lie la connexion au job (ADR 0109) et pose `LOWCODE_CONN_<ID>_*` dans le pod.",
+      "description": "The id (UUID) of a project connection, nothing else: no host, port, user or\nsecret. graal-api binds the connection to the job (ADR 0109) and sets `LOWCODE_CONN_<ID>_*` in the pod.",
       "properties": {
         "connection": {
           "description": "Id (UUID) of a connection of the project (Neo4j, Qdrant, Milvus or OpenSearch).",
@@ -863,7 +863,7 @@
       "type": "object"
     },
     "DateFormat": {
-      "description": "Formats de date lus par `date_parse` : liste FERMÉE, traduite par moteur.\n\nJour, mois et heures sur DEUX chiffres, année sur quatre : chaque moteur vérifie\nd'abord la forme (expression régulière), puis la date ; une date impossible\n(31/02) ou mal formée donne un null partout.",
+      "description": "Date formats read by `date_parse`: CLOSED list, translated per engine.\n\nDay, month and hours on TWO digits, year on four: each engine first checks\nthe shape (regular expression), then the date; an impossible date\n(31/02) or a malformed one gives null everywhere.",
       "enum": [
         "DD/MM/YYYY",
         "DD-MM-YYYY",
@@ -879,7 +879,7 @@
       "type": "string"
     },
     "DateParseParams": {
-      "description": "Texte daté dans un format de la liste fermée → texte ISO `AAAA-MM-JJ`\n(`AAAA-MM-JJ HH:MM:SS` pour un format avec heure). Mal formé ou impossible : null.",
+      "description": "Dated text in a format of the closed list → ISO text `YYYY-MM-DD`\n(`YYYY-MM-DD HH:MM:SS` for a format with time). Malformed or impossible: null.",
       "properties": {
         "column": {
           "minLength": 1,
@@ -899,7 +899,7 @@
             }
           ],
           "default": null,
-          "description": "Colonne produite (défaut : la colonne elle-même).",
+          "description": "Produced column (default: the column itself).",
           "title": "Output"
         }
       },
@@ -910,7 +910,7 @@
     "DateParseTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -926,13 +926,13 @@
         },
         "params": {
           "$ref": "#/$defs/DateParseParams",
-          "description": "Paramètres de la tâche « lecture de date ».",
+          "description": "Parameters of the “date parsing” task.",
           "title": "DateParseTask parameters"
         },
         "type": {
           "const": "date_parse",
           "default": "date_parse",
-          "description": "Type de la tâche « lecture de date ».",
+          "description": "Type of the “date parsing” task.",
           "title": "DateParseTask type",
           "type": "string"
         }
@@ -942,7 +942,7 @@
       "type": "object"
     },
     "DatePart": {
-      "description": "Partie extraite d'une date (texte ISO `AAAA-MM-JJ[ HH:MM:SS]`).",
+      "description": "Part extracted from a date (ISO text `YYYY-MM-DD[ HH:MM:SS]`).",
       "enum": ["year", "quarter", "month", "day"],
       "title": "DatePart",
       "type": "string"
@@ -950,12 +950,12 @@
     "DatePartParams": {
       "properties": {
         "column": {
-          "description": "Colonne texte au format ISO `AAAA-MM-JJ`.",
+          "description": "Text column in ISO `YYYY-MM-DD` format.",
           "title": "Column",
           "type": "string"
         },
         "output": {
-          "description": "Colonne produite (entier).",
+          "description": "Produced column (integer).",
           "minLength": 1,
           "title": "Output",
           "type": "string"
@@ -971,7 +971,7 @@
     "DatePartTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -987,13 +987,13 @@
         },
         "params": {
           "$ref": "#/$defs/DatePartParams",
-          "description": "Paramètres de la tâche « extraction de date ».",
+          "description": "Parameters of the “date extraction” task.",
           "title": "DatePartTask parameters"
         },
         "type": {
           "const": "date_part",
           "default": "date_part",
-          "description": "Type de la tâche « extraction de date ».",
+          "description": "Type of the “date extraction” task.",
           "title": "DatePartTask type",
           "type": "string"
         }
@@ -1003,10 +1003,10 @@
       "type": "object"
     },
     "DeduplicateParams": {
-      "description": "Une ligne par clé : la PREMIÈRE selon `order_by` (nulls en dernier).\n\n`distinct` garde une ligne quelconque ; ici l'utilisateur dit laquelle (la plus\nrécente, la plus chère…). Deux lignes d'une même clé à égalité sur `order_by` :\nlaquelle reste n'est pas garantie (comme en SQL).",
+      "description": "One row per key: the FIRST according to `order_by` (nulls last).\n\n`distinct` keeps an arbitrary row; here the user says which one (the most\nrecent, the most expensive…). Two rows of the same key tied on `order_by`:\nwhich one remains is not guaranteed (as in SQL).",
       "properties": {
         "keys": {
-          "description": "Colonnes de la clé.",
+          "description": "Key columns.",
           "items": {
             "type": "string"
           },
@@ -1015,7 +1015,7 @@
           "type": "array"
         },
         "order_by": {
-          "description": "Ordre dans la clé, `[{name, direction}]` : la première ligne reste.",
+          "description": "Order within the key, `[{name, direction}]`: the first row remains.",
           "items": {
             "additionalProperties": {
               "type": "string"
@@ -1034,7 +1034,7 @@
     "DeduplicateTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -1050,13 +1050,13 @@
         },
         "params": {
           "$ref": "#/$defs/DeduplicateParams",
-          "description": "Paramètres de la tâche « dédoublonnage ordonné ».",
+          "description": "Parameters of the “ordered deduplication” task.",
           "title": "DeduplicateTask parameters"
         },
         "type": {
           "const": "deduplicate",
           "default": "deduplicate",
-          "description": "Type de la tâche « dédoublonnage ordonné ».",
+          "description": "Type of the “ordered deduplication” task.",
           "title": "DeduplicateTask type",
           "type": "string"
         }
@@ -1122,7 +1122,7 @@
     "DropNullParams": {
       "properties": {
         "columns": {
-          "description": "Colonnes examinées.",
+          "description": "Columns examined.",
           "items": {
             "type": "string"
           },
@@ -1133,7 +1133,7 @@
         "how": {
           "$ref": "#/$defs/NullHandling",
           "default": "any",
-          "description": "`any` : une colonne nulle suffit ; `all` : toutes doivent l'être."
+          "description": "`any`: one null column is enough; `all`: all must be."
         }
       },
       "required": ["columns"],
@@ -1143,7 +1143,7 @@
     "DropNullTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -1159,13 +1159,13 @@
         },
         "params": {
           "$ref": "#/$defs/DropNullParams",
-          "description": "Paramètres de la tâche « suppression des nulls ».",
+          "description": "Parameters of the “drop nulls” task.",
           "title": "DropNullTask parameters"
         },
         "type": {
           "const": "drop_null",
           "default": "drop_null",
-          "description": "Type de la tâche « suppression des nulls ».",
+          "description": "Type of the “drop nulls” task.",
           "title": "DropNullTask type",
           "type": "string"
         }
@@ -1298,10 +1298,10 @@
       "type": "object"
     },
     "ExpectTask": {
-      "description": "Contrôles qualité : passe-plat (la sortie est l'entrée, inchangée).",
+      "description": "Quality checks: pass-through (the output is the input, unchanged).",
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -1317,13 +1317,13 @@
         },
         "params": {
           "$ref": "#/$defs/ExpectParams",
-          "description": "Contrôles évalués à l'exécution.",
+          "description": "Checks evaluated at run time.",
           "title": "ExpectTask parameters"
         },
         "type": {
           "const": "expect",
           "default": "expect",
-          "description": "Type de la tâche « contrôles qualité ».",
+          "description": "Type of the “quality checks” task.",
           "title": "ExpectTask type",
           "type": "string"
         }
@@ -1335,12 +1335,12 @@
     "ExplodeParams": {
       "properties": {
         "column": {
-          "description": "Colonne texte éclatée en lignes.",
+          "description": "Text column exploded into rows.",
           "title": "Column",
           "type": "string"
         },
         "separator": {
-          "description": "Séparateur, pris littéralement (jamais une expression régulière).",
+          "description": "Separator, taken literally (never a regular expression).",
           "maxLength": 256,
           "minLength": 1,
           "title": "Separator",
@@ -1354,7 +1354,7 @@
     "ExplodeTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -1370,13 +1370,13 @@
         },
         "params": {
           "$ref": "#/$defs/ExplodeParams",
-          "description": "Paramètres de la tâche « explosion ».",
+          "description": "Parameters of the “explode” task.",
           "title": "ExplodeTask parameters"
         },
         "type": {
           "const": "explode",
           "default": "explode",
-          "description": "Type de la tâche « explosion ».",
+          "description": "Type of the “explode” task.",
           "title": "ExplodeTask type",
           "type": "string"
         }
@@ -1404,7 +1404,7 @@
               }
             ]
           },
-          "description": "Valeur de remplacement des nulls, par colonne.",
+          "description": "Replacement value of nulls, per column.",
           "minProperties": 1,
           "title": "Values",
           "type": "object"
@@ -1417,7 +1417,7 @@
     "FillNullTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -1433,13 +1433,13 @@
         },
         "params": {
           "$ref": "#/$defs/FillNullParams",
-          "description": "Paramètres de la tâche « remplacement des nulls ».",
+          "description": "Parameters of the “fill nulls” task.",
           "title": "FillNullTask parameters"
         },
         "type": {
           "const": "fill_null",
           "default": "fill_null",
-          "description": "Type de la tâche « remplacement des nulls ».",
+          "description": "Type of the “fill nulls” task.",
           "title": "FillNullTask type",
           "type": "string"
         }
@@ -1522,7 +1522,7 @@
     },
     "FreshnessCheck": {
       "additionalProperties": false,
-      "description": "La valeur la plus récente de `column` (date ou texte ISO 8601, UTC si sans fuseau) a au\nplus `max_age_seconds`.",
+      "description": "The most recent value of `column` (date or ISO 8601 text, UTC if without time zone) is at\nmost `max_age_seconds` old.",
       "properties": {
         "check": {
           "const": "freshness",
@@ -1619,7 +1619,7 @@
     },
     "HdfsConnectorOptions": {
       "additionalProperties": false,
-      "description": "HDFS en authentification simple (`user`), ou Kerberos (ADR 0105, lot H1).\n\nAvec `kerberos`, le moteur ne voit JAMAIS la keytab : le run reçoit un ticket ouvert par\nl'init-container `kinit` de graal-api (`KRB5CCNAME`, `KRB5_CONFIG`), à condition que le job\ncite la connexion kerbérisée dans `options.connections`. Le code généré ne fait que\ndemander l'authentification Kerberos à sa bibliothèque.",
+      "description": "HDFS with simple authentication (`user`), or Kerberos (ADR 0105, lot H1).\n\nWith `kerberos`, the engine NEVER sees the keytab: the run receives a ticket opened by\ngraal-api's `kinit` init container (`KRB5CCNAME`, `KRB5_CONFIG`), provided the job\ncites the kerberized connection in `options.connections`. The generated code only\nasks its library for Kerberos authentication.",
       "properties": {
         "http_port": {
           "default": 9870,
@@ -1938,7 +1938,7 @@
     },
     "IcebergConnectorOptions": {
       "additionalProperties": false,
-      "description": "La table seulement : l'URI du catalogue, le jeton et le namespace par défaut (`t_<locataire>`)\nviennent du fichier `/workspace/secrets/iceberg.json` posé par graal-api, jamais du DAG.",
+      "description": "The table only: the catalog URI, the token and the default namespace (`t_<tenant>`)\ncome from the file `/workspace/secrets/iceberg.json` set by graal-api, never from the DAG.",
       "properties": {
         "namespace": {
           "anyOf": [
@@ -1977,14 +1977,14 @@
       "type": "object"
     },
     "IcebergWriteMode": {
-      "description": "Écriture Iceberg : ajout, remplacement, ou fusion (upsert sur `keys`).",
+      "description": "Iceberg write: append, overwrite, or merge (upsert on `keys`).",
       "enum": ["append", "overwrite", "merge"],
       "title": "IcebergWriteMode",
       "type": "string"
     },
     "IcebergWriter": {
       "additionalProperties": false,
-      "description": "`append` (défaut), `overwrite`, ou `merge` : upsert sur `keys` ; une colonne `_op`\nvalant `d` supprime les clés concernées (et `t`, une troncature, vide la table).",
+      "description": "`append` (default), `overwrite`, or `merge`: upsert on `keys`; a `_op` column\nequal to `d` deletes the keys concerned (and `t`, a truncation, empties the table).",
       "properties": {
         "keys": {
           "anyOf": [
@@ -2192,7 +2192,7 @@
     },
     "JsonReader": {
       "additionalProperties": false,
-      "description": "JSON : une ligne par enregistrement (`lines`, défaut) ou un tableau d'objets.",
+      "description": "JSON: one line per record (`lines`, default) or an array of objects.",
       "properties": {
         "lines": {
           "default": true,
@@ -2319,7 +2319,7 @@
     "LimitParams": {
       "properties": {
         "n": {
-          "description": "Nombre de lignes gardées.",
+          "description": "Number of rows kept.",
           "maximum": 1000000000,
           "minimum": 0,
           "title": "N",
@@ -2333,7 +2333,7 @@
     "LimitTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -2349,13 +2349,13 @@
         },
         "params": {
           "$ref": "#/$defs/LimitParams",
-          "description": "Paramètres de la tâche « limite ».",
+          "description": "Parameters of the “limit” task.",
           "title": "LimitTask parameters"
         },
         "type": {
           "const": "limit",
           "default": "limit",
-          "description": "Type de la tâche « limite ».",
+          "description": "Type of the “limit” task.",
           "title": "LimitTask type",
           "type": "string"
         }
@@ -2366,7 +2366,7 @@
     },
     "LinkPagination": {
       "additionalProperties": false,
-      "description": "En-tête `Link: <…>; rel=\"next\"` (RFC 8288) ; même hôte obligatoire, sinon arrêt.",
+      "description": "`Link: <…>; rel=\"next\"` header (RFC 8288); same host required, otherwise stops.",
       "properties": {
         "type": {
           "const": "link",
@@ -2395,7 +2395,7 @@
               "type": "number"
             }
           ],
-          "description": "Nombre littéral.",
+          "description": "Literal number.",
           "title": "Value"
         }
       },
@@ -2565,7 +2565,7 @@
     },
     "MilvusReader": {
       "additionalProperties": false,
-      "description": "`POST /v2/vectordb/entities/query`, paginé par `offset` ; `offset + limit` ≤ 16 384\n(fenêtre de requête de Milvus).",
+      "description": "`POST /v2/vectordb/entities/query`, paginated by `offset`; `offset + limit` ≤ 16,384\n(Milvus query window).",
       "properties": {
         "collection": {
           "title": "Collection",
@@ -2720,7 +2720,7 @@
     },
     "MilvusWriter": {
       "additionalProperties": false,
-      "description": "Collection créée si absente : clé primaire `id_column` (Int64 si les ids sont entiers,\nVarChar sinon), vecteur `vector_column` (FloatVector de `dimension`), champ dynamique pour les\nautres colonnes, index `index` en métrique `metric`, puis chargée.",
+      "description": "Collection created if absent: primary key `id_column` (Int64 if the ids are integers,\nVarChar otherwise), vector `vector_column` (FloatVector of `dimension`), dynamic field for the\nother columns, index `index` with metric `metric`, then loaded.",
       "properties": {
         "batch_size": {
           "default": 500,
@@ -2810,7 +2810,7 @@
       "type": "object"
     },
     "Neo4jMode": {
-      "description": "Ce qu'une tâche Neo4j lit ou écrit : des nœuds d'un label, ou des relations d'un type.",
+      "description": "What a Neo4j task reads or writes: nodes of a label, or relationships of a type.",
       "enum": ["nodes", "relationships"],
       "title": "Neo4jMode",
       "type": "string"
@@ -2854,7 +2854,7 @@
     },
     "Neo4jReader": {
       "additionalProperties": false,
-      "description": "Mode `nodes` : `MATCH (n:Label)` ; mode `relationships` :\n`MATCH (a:From)-[r:TYPE]->(b:To)`, colonnes `source` (= `a.from_key`), `target` (= `b.to_key`)\npuis les propriétés de la relation.",
+      "description": "`nodes` mode: `MATCH (n:Label)`; `relationships` mode:\n`MATCH (a:From)-[r:TYPE]->(b:To)`, columns `source` (= `a.from_key`), `target` (= `b.to_key`)\nthen the relationship properties.",
       "properties": {
         "database": {
           "default": "neo4j",
@@ -3021,7 +3021,7 @@
     },
     "Neo4jWriter": {
       "additionalProperties": false,
-      "description": "Mode `nodes` : `UNWIND $rows AS r MERGE (n:Label {key: r.key}) SET n += r.props` ;\nmode `relationships` : `MATCH` des deux extrémités (par `from_key` = colonne\n`source_column`, `to_key` = colonne `target_column`), puis `MERGE` de la relation. Paramétré :\nles valeurs ne sont jamais dans le Cypher.",
+      "description": "`nodes` mode: `UNWIND $rows AS r MERGE (n:Label {key: r.key}) SET n += r.props`;\n`relationships` mode: `MATCH` of both ends (by `from_key` = column\n`source_column`, `to_key` = column `target_column`), then `MERGE` of the relationship. Parameterized:\nvalues are never in the Cypher.",
       "properties": {
         "batch_size": {
           "default": 1000,
@@ -3359,14 +3359,14 @@
       "type": "object"
     },
     "NullHandling": {
-      "description": "`drop_null` : supprimer la ligne si UNE colonne est nulle, ou si TOUTES le sont.",
+      "description": "`drop_null`: drop the row if ONE column is null, or if ALL of them are.",
       "enum": ["any", "all"],
       "title": "NullHandling",
       "type": "string"
     },
     "OffsetPagination": {
       "additionalProperties": false,
-      "description": "`?<param>=0&<limit_param>=<limit>`, puis `<param>=limit`… Arrêt sur page vide.",
+      "description": "`?<param>=0&<limit_param>=<limit>`, then `<param>=limit`… Stops on an empty page.",
       "properties": {
         "limit": {
           "maximum": 100000,
@@ -3449,7 +3449,7 @@
     },
     "OpenSearchReader": {
       "additionalProperties": false,
-      "description": "`POST /{index}/_search`, tri `_id`, pages enchaînées par `search_after`. Filtre traduit en\nrequête `bool` (égalité = `term` : exacte, voir l'écriture).",
+      "description": "`POST /{index}/_search`, sorted by `_id`, pages chained with `search_after`. Filter translated into a\n`bool` query (equality = `term`: exact, see the write).",
       "properties": {
         "fields": {
           "anyOf": [
@@ -3580,7 +3580,7 @@
       "type": "object"
     },
     "OpenSearchWriteMode": {
-      "description": "Action `_bulk` : `index` (remplace le document), `create` (échoue s'il existe),\n`upsert` (`update` + `doc_as_upsert`, `id_column` obligatoire).",
+      "description": "`_bulk` action: `index` (replaces the document), `create` (fails if it exists),\n`upsert` (`update` + `doc_as_upsert`, `id_column` mandatory).",
       "enum": ["index", "create", "upsert"],
       "title": "OpenSearchWriteMode",
       "type": "string"
@@ -3624,7 +3624,7 @@
     },
     "OpenSearchWriter": {
       "additionalProperties": false,
-      "description": "`POST /_bulk` par lots, puis `_refresh`. Index créé si absent : chaînes en `keyword`\n(sous-champ `<champ>.text` en `text`), et `knn_vector` de `dimension` sur `vector_column`.",
+      "description": "`POST /_bulk` in batches, then `_refresh`. Index created if absent: strings as `keyword`\n(sub-field `<field>.text` as `text`), and `knn_vector` of `dimension` on `vector_column`.",
       "properties": {
         "batch_size": {
           "default": 500,
@@ -3826,7 +3826,7 @@
     },
     "PagePagination": {
       "additionalProperties": false,
-      "description": "`?<param>=<start>`, `<start+1>`… ; `size_param=size` si donné. Arrêt sur page vide.",
+      "description": "`?<param>=<start>`, `<start+1>`…; `size_param=size` if given. Stops on an empty page.",
       "properties": {
         "param": {
           "title": "Param",
@@ -3995,7 +3995,7 @@
       "type": "object"
     },
     "PivotAggregation": {
-      "description": "Agrégation d'un pivot (une seule par pivot).",
+      "description": "Aggregation of a pivot (only one per pivot).",
       "enum": ["sum", "mean", "min", "max", "count"],
       "title": "PivotAggregation",
       "type": "string"
@@ -4007,7 +4007,7 @@
           "default": "sum"
         },
         "index": {
-          "description": "Colonnes gardées en lignes.",
+          "description": "Columns kept as rows.",
           "items": {
             "type": "string"
           },
@@ -4016,12 +4016,12 @@
           "type": "array"
         },
         "pivot_column": {
-          "description": "Colonne (texte) dont les valeurs deviennent des colonnes.",
+          "description": "(Text) column whose values become columns.",
           "title": "Pivot Column",
           "type": "string"
         },
         "pivot_values": {
-          "description": "Valeurs de `pivot_column` qui deviennent des colonnes. Explicites : le schéma de sortie doit être connu avant l'exécution.",
+          "description": "Values of `pivot_column` that become columns. Explicit: the output schema must be known before execution.",
           "items": {
             "type": "string"
           },
@@ -4031,7 +4031,7 @@
           "type": "array"
         },
         "value_column": {
-          "description": "Colonne agrégée.",
+          "description": "Aggregated column.",
           "title": "Value Column",
           "type": "string"
         }
@@ -4043,7 +4043,7 @@
     "PivotTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -4059,13 +4059,13 @@
         },
         "params": {
           "$ref": "#/$defs/PivotParams",
-          "description": "Paramètres de la tâche « pivot ».",
+          "description": "Parameters of the “pivot” task.",
           "title": "PivotTask parameters"
         },
         "type": {
           "const": "pivot",
           "default": "pivot",
-          "description": "Type de la tâche « pivot ».",
+          "description": "Type of the “pivot” task.",
           "title": "PivotTask type",
           "type": "string"
         }
@@ -4093,7 +4093,7 @@
     },
     "PostgresCdcConnectorOptions": {
       "additionalProperties": false,
-      "description": "Lecture BORNÉE du flux de réplication logique d'UNE table (micro-lot).",
+      "description": "BOUNDED read of the logical replication stream of ONE table (micro-batch).",
       "properties": {
         "create": {
           "default": true,
@@ -4204,10 +4204,10 @@
       "type": "object"
     },
     "PreviewTask": {
-      "description": "Aperçu des premières lignes de l'entrée (ligne `GRAAL_PREVIEW`) : passe-plat.",
+      "description": "Preview of the first rows of the input (`GRAAL_PREVIEW` line): pass-through.",
       "properties": {
         "dependency": {
-          "description": "La tâche dont on veut l'aperçu.",
+          "description": "The task to preview.",
           "items": {
             "type": "string"
           },
@@ -4223,13 +4223,13 @@
         },
         "params": {
           "$ref": "#/$defs/PreviewParams",
-          "description": "Nombre de lignes (1 à 500, défaut 100).",
+          "description": "Number of rows (1 to 500, default 100).",
           "title": "PreviewTask parameters"
         },
         "type": {
           "const": "preview",
           "default": "preview",
-          "description": "Type de la tâche « aperçu ».",
+          "description": "Type of the “preview” task.",
           "title": "PreviewTask type",
           "type": "string"
         }
@@ -4358,7 +4358,7 @@
     },
     "QdrantReader": {
       "additionalProperties": false,
-      "description": "`POST /collections/{collection}/points/scroll`, page après page (`next_page_offset`).",
+      "description": "`POST /collections/{collection}/points/scroll`, page after page (`next_page_offset`).",
       "properties": {
         "collection": {
           "title": "Collection",
@@ -4494,7 +4494,7 @@
       "type": "object"
     },
     "QdrantWriteMode": {
-      "description": "`upsert` (défaut) : collection créée si absente ; `overwrite` : supprimée puis recréée.",
+      "description": "`upsert` (default): collection created if absent; `overwrite`: dropped then recreated.",
       "enum": ["upsert", "overwrite"],
       "title": "QdrantWriteMode",
       "type": "string"
@@ -4538,7 +4538,7 @@
     },
     "QdrantWriter": {
       "additionalProperties": false,
-      "description": "Collection créée si absente (`vectors.size` = `dimension`, `distance`) ; points écrits par\nlots `PUT /collections/{collection}/points?wait=true`. Clé d'API : en-tête `api-key`.",
+      "description": "Collection created if absent (`vectors.size` = `dimension`, `distance`); points written in\nbatches `PUT /collections/{collection}/points?wait=true`. API key: `api-key` header.",
       "properties": {
         "batch_size": {
           "default": 256,
@@ -4937,7 +4937,7 @@
     },
     "RegexCheck": {
       "additionalProperties": false,
-      "description": "La valeur ENTIÈRE doit correspondre au motif (nulls ignorés : voir `not_null`).",
+      "description": "The WHOLE value must match the pattern (nulls ignored: see `not_null`).",
       "properties": {
         "check": {
           "const": "regex",
@@ -4966,13 +4966,13 @@
       "type": "object"
     },
     "RegexOperation": {
-      "description": "`extract` : le groupe demandé de la PREMIÈRE correspondance (null sinon) ;\n`replace` : toutes les correspondances remplacées par un texte LITTÉRAL.",
+      "description": "`extract`: the requested group of the FIRST match (null otherwise);\n`replace`: all matches replaced by a LITERAL text.",
       "enum": ["extract", "replace"],
       "title": "RegexOperation",
       "type": "string"
     },
     "RegexParams": {
-      "description": "Expression régulière sur une colonne texte : sous-ensemble PORTABLE\n(`etl.dag.portable`), recherche (pas correspondance entière), sensible à la casse.",
+      "description": "Regular expression on a text column: PORTABLE subset\n(`etl.dag.portable`), search (not full match), case-sensitive.",
       "properties": {
         "column": {
           "minLength": 1,
@@ -4981,7 +4981,7 @@
         },
         "group": {
           "default": 1,
-          "description": "`extract` : groupe rendu (0 : toute la correspondance).",
+          "description": "`extract`: group returned (0: the whole match).",
           "maximum": 9,
           "minimum": 0,
           "title": "Group",
@@ -5000,7 +5000,7 @@
             }
           ],
           "default": null,
-          "description": "Colonne produite (défaut : la colonne elle-même).",
+          "description": "Produced column (default: the column itself).",
           "title": "Output"
         },
         "pattern": {
@@ -5011,7 +5011,7 @@
         },
         "replacement": {
           "default": "",
-          "description": "`replace` : texte LITTÉRAL, sans antislash ni dollar.",
+          "description": "`replace`: LITERAL text, without backslash or dollar.",
           "maxLength": 256,
           "title": "Replacement",
           "type": "string"
@@ -5024,7 +5024,7 @@
     "RegexTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -5040,13 +5040,13 @@
         },
         "params": {
           "$ref": "#/$defs/RegexParams",
-          "description": "Paramètres de la tâche « expression régulière ».",
+          "description": "Parameters of the “regular expression” task.",
           "title": "RegexTask parameters"
         },
         "type": {
           "const": "regex",
           "default": "regex",
-          "description": "Type de la tâche « expression régulière ».",
+          "description": "Type of the “regular expression” task.",
           "title": "RegexTask type",
           "type": "string"
         }
@@ -5169,7 +5169,7 @@
     },
     "S3ConnectorOptions": {
       "additionalProperties": false,
-      "description": "Options to connect to a S3 bucket.\n\nLes identifiants ne sont PAS des clés : ce sont des références d'environnement aux\nnoms fixes (`${AWS_ACCESS_KEY_ID}`, `${AWS_SECRET_ACCESS_KEY}`, et\n`${AWS_SESSION_TOKEN}` s'il y a un jeton). Le code généré lit ces variables par\n`os.environ` (`System.getenv` en Java) ; c'est graal-api qui les pose dans le pod,\ndepuis le secret du bucket, par le Secret du run (ADR 0025). Une clé littérale est\nrefusée (422) : elle finirait dans le code, l'archive, le pod et la base\n(correctif du 2026-09-29, `fix/lowcode-definition`).\n\nAttributes\n----------\nbucket : str\n    Bucket name.\naccess_key : str\n    Référence `${AWS_ACCESS_KEY_ID}` (défaut).\nsecret_key : str\n    Référence `${AWS_SECRET_ACCESS_KEY}` (défaut).\nsession_token : str\n    Référence `${AWS_SESSION_TOKEN}`, facultative.\nendpoint : str\n    Absent, ou la seule référence `${AWS_ENDPOINT_URL}` : l'endpoint vient du\n    BUCKET, pas du DAG. Un endpoint littéral est refusé (422) — revue de sécurité\n    du 2026-09-30 : le DAG pouvait lire le bucket sur le vrai endpoint puis écrire\n    (ou lire un pickle) sur un endpoint que contrôle l'auteur, avec les clés.",
+      "description": "Options to connect to a S3 bucket.\n\nThe credentials are NOT keys: they are environment references with\nfixed names (`${AWS_ACCESS_KEY_ID}`, `${AWS_SECRET_ACCESS_KEY}`, and\n`${AWS_SESSION_TOKEN}` if there is a token). The generated code reads these variables through\n`os.environ` (`System.getenv` in Java); graal-api sets them in the pod,\nfrom the bucket's secret, through the run's Secret (ADR 0025). A literal key is\nrejected (422): it would end up in the code, the archive, the pod and the database\n(fix of 2026-09-29, `fix/lowcode-definition`).\n\nAttributes\n----------\nbucket : str\n    Bucket name.\naccess_key : str\n    `${AWS_ACCESS_KEY_ID}` reference (default).\nsecret_key : str\n    `${AWS_SECRET_ACCESS_KEY}` reference (default).\nsession_token : str\n    `${AWS_SESSION_TOKEN}` reference, optional.\nendpoint : str\n    Absent, or only the `${AWS_ENDPOINT_URL}` reference: the endpoint comes from the\n    BUCKET, not from the DAG. A literal endpoint is rejected (422) — security review\n    of 2026-09-30: the DAG could read the bucket on the real endpoint then write\n    (or read a pickle) on an endpoint controlled by the author, with the keys.",
       "properties": {
         "access_key": {
           "default": "${AWS_ACCESS_KEY_ID}",
@@ -5273,7 +5273,7 @@
           "type": "string"
         },
         "password": {
-          "description": "Reference '${secret:<id>}' to a platform secret holding the password: never a literal (dette 34).",
+          "description": "Reference '${secret:<id>}' to a platform secret holding the password: never a literal (debt 34).",
           "title": "Password",
           "type": "string"
         },
@@ -5357,7 +5357,7 @@
           "title": "Write mode"
         },
         "password": {
-          "description": "Reference '${secret:<id>}' to a platform secret holding the password: never a literal (dette 34).",
+          "description": "Reference '${secret:<id>}' to a platform secret holding the password: never a literal (debt 34).",
           "title": "Password",
           "type": "string"
         },
@@ -5430,7 +5430,7 @@
     "SampleParams": {
       "properties": {
         "fraction": {
-          "description": "Part des lignes gardées (tirage de Bernoulli), dans ]0, 1].",
+          "description": "Share of rows kept (Bernoulli sampling), in ]0, 1].",
           "exclusiveMinimum": 0,
           "maximum": 1,
           "title": "Fraction",
@@ -5448,7 +5448,7 @@
             }
           ],
           "default": null,
-          "description": "Graine du tirage.",
+          "description": "Seed of the draw.",
           "title": "Seed"
         }
       },
@@ -5459,7 +5459,7 @@
     "SampleTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -5475,13 +5475,13 @@
         },
         "params": {
           "$ref": "#/$defs/SampleParams",
-          "description": "Paramètres de la tâche « échantillon ».",
+          "description": "Parameters of the “sample” task.",
           "title": "SampleTask parameters"
         },
         "type": {
           "const": "sample",
           "default": "sample",
-          "description": "Type de la tâche « échantillon ».",
+          "description": "Type of the “sample” task.",
           "title": "SampleTask type",
           "type": "string"
         }
@@ -5492,7 +5492,7 @@
     },
     "Sas7bdatReader": {
       "additionalProperties": false,
-      "description": "Fichier SAS `.sas7bdat` (lecture seulement, lot L07 §4).",
+      "description": "File SAS `.sas7bdat` (lecture seulement, lot L07 §4).",
       "properties": {
         "encoding": {
           "$ref": "#/$defs/SasEncoding",
@@ -5516,7 +5516,7 @@
       "type": "object"
     },
     "SasEncoding": {
-      "description": "Encodages acceptés pour un fichier sas7bdat.",
+      "description": "Encodings accepted for a sas7bdat file.",
       "enum": ["infer", "utf-8", "latin-1", "cp1252"],
       "title": "SasEncoding",
       "type": "string"
@@ -5568,7 +5568,7 @@
     "SelectParams": {
       "properties": {
         "columns": {
-          "description": "Colonnes gardées, dans cet ordre.",
+          "description": "Columns kept, in this order.",
           "items": {
             "type": "string"
           },
@@ -5584,7 +5584,7 @@
     "SelectTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -5600,13 +5600,13 @@
         },
         "params": {
           "$ref": "#/$defs/SelectParams",
-          "description": "Paramètres de la tâche « sélection de colonnes ».",
+          "description": "Parameters of the “column selection” task.",
           "title": "SelectTask parameters"
         },
         "type": {
           "const": "select",
           "default": "select",
-          "description": "Type de la tâche « sélection de colonnes ».",
+          "description": "Type of the “column selection” task.",
           "title": "SelectTask type",
           "type": "string"
         }
@@ -5634,7 +5634,7 @@
     },
     "SftpConnectorOptions": {
       "additionalProperties": false,
-      "description": "Serveur SFTP. L'empreinte de la clé d'hôte est OBLIGATOIRE : le code généré la compare\nAVANT toute authentification (jamais `AutoAddPolicy`). Mot de passe OU clé privée, exactement\nun des deux, en référence `${secret:<id>}`.",
+      "description": "SFTP server. The host key fingerprint is MANDATORY: the generated code compares it\nBEFORE any authentication (never `AutoAddPolicy`). Password OR private key, exactly\none of the two, as a `${secret:<id>}` reference.",
       "properties": {
         "host": {
           "description": "Host name or IPv4 address.",
@@ -5689,13 +5689,13 @@
       "type": "object"
     },
     "SslMode": {
-      "description": "TLS d'une connexion SQL (§1 du lot L07). Absent : le défaut du pilote.\n\nTraduit par pilote en options FIXES (jamais une option libre) : voir\n`etl.dag.sql_dialects`.",
+      "description": "TLS of a SQL connection (§1 of lot L07). Absent: the driver's default.\n\nTranslated per driver into FIXED options (never a free option): see\n`etl.dag.sql_dialects`.",
       "enum": ["disable", "require", "verify"],
       "title": "SslMode",
       "type": "string"
     },
     "StringOperation": {
-      "description": "Opérations sur une colonne texte. `trim` retire les ESPACES (comme SQL TRIM).",
+      "description": "Operations on a text column. `trim` removes SPACES (like SQL TRIM).",
       "enum": ["upper", "lower", "trim"],
       "title": "StringOperation",
       "type": "string"
@@ -5719,7 +5719,7 @@
             }
           ],
           "default": null,
-          "description": "Colonne produite (défaut : la colonne elle-même).",
+          "description": "Produced column (default: the column itself).",
           "title": "Output"
         }
       },
@@ -5730,7 +5730,7 @@
     "StringTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -5746,13 +5746,13 @@
         },
         "params": {
           "$ref": "#/$defs/StringParams",
-          "description": "Paramètres de la tâche « opération sur le texte ».",
+          "description": "Parameters of the “text operation” task.",
           "title": "StringTask parameters"
         },
         "type": {
           "const": "string",
           "default": "string",
-          "description": "Type de la tâche « opération sur le texte ».",
+          "description": "Type of the “text operation” task.",
           "title": "StringTask type",
           "type": "string"
         }
@@ -5819,7 +5819,7 @@
       "properties": {
         "distinct": {
           "default": false,
-          "description": "Retirer les doublons après l'union (UNION plutôt que UNION ALL).",
+          "description": "Remove duplicates after the union (UNION rather than UNION ALL).",
           "title": "Distinct",
           "type": "boolean"
         }
@@ -5830,7 +5830,7 @@
     "UnionTask": {
       "properties": {
         "dependency": {
-          "description": "Tables réunies, par nom de colonne (2 à 16).",
+          "description": "Tables combined, by column name (2 to 16).",
           "items": {
             "type": "string"
           },
@@ -5846,13 +5846,13 @@
         },
         "params": {
           "$ref": "#/$defs/UnionParams",
-          "description": "Paramètres de la tâche « union ».",
+          "description": "Parameters of the “union” task.",
           "title": "UnionTask parameters"
         },
         "type": {
           "const": "union",
           "default": "union",
-          "description": "Type de la tâche « union ».",
+          "description": "Type of the “union” task.",
           "title": "UnionTask type",
           "type": "string"
         }
@@ -5891,7 +5891,7 @@
     "UnpivotParams": {
       "properties": {
         "id_columns": {
-          "description": "Colonnes gardées telles quelles.",
+          "description": "Columns kept as is.",
           "items": {
             "type": "string"
           },
@@ -5905,7 +5905,7 @@
           "type": "string"
         },
         "value_columns": {
-          "description": "Colonnes dépivotées : chacune devient une ligne.",
+          "description": "Unpivoted columns: each becomes a row.",
           "items": {
             "type": "string"
           },
@@ -5927,7 +5927,7 @@
     "UnpivotTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -5943,13 +5943,13 @@
         },
         "params": {
           "$ref": "#/$defs/UnpivotParams",
-          "description": "Paramètres de la tâche « dépivot ».",
+          "description": "Parameters of the “unpivot” task.",
           "title": "UnpivotTask parameters"
         },
         "type": {
           "const": "unpivot",
           "default": "unpivot",
-          "description": "Type de la tâche « dépivot ».",
+          "description": "Type of the “unpivot” task.",
           "title": "UnpivotTask type",
           "type": "string"
         }
@@ -5959,7 +5959,7 @@
       "type": "object"
     },
     "WindowFunction": {
-      "description": "Fonctions de fenêtre.",
+      "description": "Window functions.",
       "enum": [
         "row_number",
         "rank",
@@ -5985,7 +5985,7 @@
             }
           ],
           "default": null,
-          "description": "Colonne lue (`cumulative_sum`, `lag`, `lead`, `rolling_sum`, `rolling_mean`).",
+          "description": "Column read (`cumulative_sum`, `lag`, `lead`, `rolling_sum`, `rolling_mean`).",
           "title": "Column"
         },
         "function": {
@@ -6003,11 +6003,11 @@
             }
           ],
           "default": null,
-          "description": "Décalage en lignes de `lag`/`lead` (défaut 1).",
+          "description": "Row offset of `lag`/`lead` (default 1).",
           "title": "Offset"
         },
         "order_by": {
-          "description": "Tri dans la partition : `[{name, direction}]`.",
+          "description": "Sort within the partition: `[{name, direction}]`.",
           "items": {
             "additionalProperties": {
               "type": "string"
@@ -6019,13 +6019,13 @@
           "type": "array"
         },
         "output": {
-          "description": "Colonne produite.",
+          "description": "Column produced.",
           "minLength": 1,
           "title": "Output",
           "type": "string"
         },
         "partition_by": {
-          "description": "Colonnes de partition (vide : tout le jeu).",
+          "description": "Partition columns (empty: the whole dataset).",
           "items": {
             "type": "string"
           },
@@ -6044,7 +6044,7 @@
             }
           ],
           "default": null,
-          "description": "Cadre glissant de `rolling_*`, en lignes : la ligne courante et les `size - 1` précédentes de la partition (cadre partiel en tête).",
+          "description": "Sliding frame of `rolling_*`, in rows: the current row and the `size - 1` previous ones of the partition (partial frame at the start).",
           "title": "Size"
         }
       },
@@ -6055,7 +6055,7 @@
     "WindowTask": {
       "properties": {
         "dependency": {
-          "description": "La tâche d'entrée.",
+          "description": "The input task.",
           "items": {
             "type": "string"
           },
@@ -6071,13 +6071,13 @@
         },
         "params": {
           "$ref": "#/$defs/WindowParams",
-          "description": "Paramètres de la tâche « fenêtre ».",
+          "description": "Parameters of the “window” task.",
           "title": "WindowTask parameters"
         },
         "type": {
           "const": "window",
           "default": "window",
-          "description": "Type de la tâche « fenêtre ».",
+          "description": "Type of the “window” task.",
           "title": "WindowTask type",
           "type": "string"
         }

@@ -36,10 +36,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 
 /**
- * Lot KG3 dans le VRAI graal-api (chaîne de sécurité, RBAC, base, contrat) : {@code /kerberos/kdc/trusts}. Seul
- * l'ordonnanceur Kubernetes est simulé ; il note la liste des confiances que chaque patch du Deployment emporte
- * ({@code GRAAL_KDC_TRUSTS}). Le mot de passe rendu par la route est celui que l'image dérive ({@code KdcKeysTest}
- * prouve l'égalité des clés contre la vraie image).
+ * Lot KG3 in the REAL graal-api (security chain, RBAC, database, contract): {@code /kerberos/kdc/trusts}. Only
+ * the Kubernetes scheduler is mocked; it records the list of trusts that each patch of the Deployment carries
+ * ({@code GRAAL_KDC_TRUSTS}). The password returned by the route is the one the image derives
+ * ({@code KdcKeysTest} proves the equality of the keys against the real image).
  */
 class ManagedKdcTrustContextTest extends FullContextTest {
 
@@ -120,7 +120,7 @@ class ManagedKdcTrustContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("créer, lire, tourner (avec puis sans le précédent), supprimer, recréer : mot de passe rendu une fois, jamais relu, jamais en base ; kvno jamais réutilisé ; chaque patch emporte la liste")
+    @DisplayName("create, read, rotate (with then without the previous one), delete, recreate: password returned once, never read back, never in the database; kvno never reused; each patch carries the list")
     void lifecycle() {
         EntityExchangeResult<String> created = call("POST", "/trusts", alice(), "{\"partner_realm\":\"" + AD + "\"}");
         status(created, 201, null);
@@ -144,14 +144,14 @@ class ManagedKdcTrustContextTest extends FullContextTest {
         String row = FullContext.queryString("select row_to_json(t)::text from s_system.kerberos_trust t where id = '" + id + "'");
         assertThat(row).contains(AD).doesNotContain(password(1));
 
-        // Rotation sans coupure : kvno 2, le 1 gardé.
+        // Rotation without interruption: kvno 2, kvno 1 kept.
         EntityExchangeResult<String> rotated = call("POST", "/trusts/" + id + "/rotate", alice(), null);
         status(rotated, 200, null);
         assertThat(rotated.getResponseHeaders().getCacheControl()).isEqualTo("no-store");
         assertThat(json(rotated).get("trust").get("kvno").asInt()).isEqualTo(2);
         assertThat(json(rotated).get("trust").get("previous_kvno").asInt()).isEqualTo(1);
         assertThat(json(rotated).get("trust_password").asText()).isEqualTo(password(2)).isNotEqualTo(password(1));
-        // Après une fuite : le précédent n'est plus servi.
+        // After a leak: the previous one is no longer served.
         EntityExchangeResult<String> leaked = call("POST", "/trusts/" + id + "/rotate", alice(), "{\"keep_previous\":false}");
         status(leaked, 200, null);
         assertThat(json(leaked).get("trust").get("kvno").asInt()).isEqualTo(3);
@@ -166,7 +166,7 @@ class ManagedKdcTrustContextTest extends FullContextTest {
         status(call("DELETE", "/trusts/" + id, alice(), null), 404, "KERBEROS_TRUST_NOT_FOUND");
         status(call("POST", "/trusts/" + id + "/rotate", alice(), null), 404, "KERBEROS_TRUST_NOT_FOUND");
 
-        // Recréée : un kvno jamais servi pour ce partenaire, donc un autre mot de passe que tous ceux rendus.
+        // Recreated: a kvno never served for this partner, hence a password different from all those returned.
         EntityExchangeResult<String> again = call("POST", "/trusts", alice(), "{\"partner_realm\":\"" + AD + "\",\"direction\":\"in\"}");
         status(again, 201, null);
         assertThat(json(again).get("trust").get("kvno").asInt()).isEqualTo(4);
@@ -175,7 +175,7 @@ class ManagedKdcTrustContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("refus : membre 403 avant le corps ; out/both 501 ; partenaire invalide, le realm du KDC, champ inconnu 400 ; doublon et sixième 409 ; image absente 501 ; pas de KDC 404")
+    @DisplayName("refusals: member 403 before the body; out/both 501; invalid partner, the realm of the KDC, unknown field 400; duplicate and sixth 409; image absent 501; no KDC 404")
     void refusals() {
         status(call("GET", "/trusts", carole(), null), 403, "UNAUTHORIZED");
         status(call("POST", "/trusts", carole(), "{\"nonsense\":"), 403, "UNAUTHORIZED");
@@ -210,7 +210,7 @@ class ManagedKdcTrustContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("patch refusé : la confiance est retirée (son kvno brûlé, son mot de passe jamais montré) ; la suivante prend le kvno d'après")
+    @DisplayName("patch refused: the trust is removed (its kvno burned, its password never shown); the next one takes the following kvno")
     void aRefusedPatchRetiresTheTrust() {
         Mockito.doReturn(Mono.error(StandardErrorCodes.KERBEROS_KDC_NOT_FOUND.wrapAsException()))
                 .when(this.scheduler).updatePrincipals(any(), any(), anyList());

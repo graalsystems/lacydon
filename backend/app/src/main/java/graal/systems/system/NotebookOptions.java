@@ -16,29 +16,29 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Un job NOTEBOOK (F3.4, ADR 0042 §4) : un {@code .ipynb} exécuté de bout en bout par {@code nbclient},
- * comme papermill (cellule taguée {@code parameters}, valeurs injectées juste après), dans l'image
- * {@code jupyter} de la plateforme. Le notebook exécuté (et sa version HTML) est la SORTIE du run :
- * rangé comme artefacts d'un run MLflow du projet quand le suivi est disponible, résumé dans
- * {@code run.metadata.results} dans tous les cas.
+ * A NOTEBOOK job (F3.4, ADR 0042 §4): an {@code .ipynb} executed end to end by {@code nbclient},
+ * like papermill (cell tagged {@code parameters}, values injected right after), in the platform's
+ * {@code jupyter} image. The executed notebook (and its HTML version) is the OUTPUT of the run:
+ * stored as artifacts of an MLflow run of the project when tracking is available, summarized in
+ * {@code run.metadata.results} in all cases.
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class NotebookOptions extends Options {
 
-    /** Plafond du notebook INLINE ({@link #source}) : il voyage dans la ConfigMap du run (≤ 1 Mio). */
+    /** Cap of the INLINE notebook ({@link #source}): it travels in the run's ConfigMap (≤ 1 MiB). */
     public static final int MAX_SOURCE_BYTES = 512 * 1024;
 
-    /** Le notebook déposé dans {@code /workspace} (bibliothèque du job), chemin relatif. */
+    /** The notebook uploaded into {@code /workspace} (job library), relative path. */
     private String notebook;
-    /** OU le notebook lui-même (JSON nbformat 4), pour un notebook court. */
+    /** OR the notebook itself (nbformat 4 JSON), for a short notebook. */
     private String source;
-    /** Les valeurs injectées après la cellule taguée {@code parameters} (sinon en tête). */
+    /** The values injected after the cell tagged {@code parameters} (otherwise at the top). */
     private Map<String, Object> parameters = new LinkedHashMap<>();
-    /** Le noyau (défaut {@code python3}). */
+    /** The kernel (default {@code python3}). */
     private String kernel;
-    /** Délai d'une cellule, en secondes (défaut 600). */
+    /** Timeout of a cell, in seconds (default 600). */
     private Integer cellTimeoutSeconds;
-    /** L'expérience MLflow du projet où ranger les sorties (défaut {@code notebooks}). */
+    /** The MLflow experiment of the project where the outputs are stored (default {@code notebooks}). */
     private String experiment;
 }

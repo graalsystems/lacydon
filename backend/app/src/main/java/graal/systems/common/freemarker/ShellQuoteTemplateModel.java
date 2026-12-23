@@ -21,34 +21,35 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * {@code shq(valeur)} : LE mécanisme unique (SEC-5, 2026-10-06) pour poser une valeur de l'utilisateur
- * (paramètre de job ou de run, nom de fichier, module, option, variable d'environnement…) dans un
- * script bash rendu par FreeMarker. La valeur sort en UN mot shell inerte, jamais interprété :
+ * {@code shq(value)}: THE single mechanism (SEC-5, 2026-10-06) to put a user value
+ * (job or run parameter, file name, module, option, environment variable…) into a
+ * bash script rendered by FreeMarker. The value comes out as ONE inert shell word, never interpreted:
  *
  * <ul>
- *   <li>cas courant : entre apostrophes, chaque {@code '} réécrit {@code '\''} — dans des
- *       apostrophes, bash n'interprète ni {@code $(…)}, ni accent grave, ni {@code ;}, ni {@code $VAR} ;</li>
- *   <li>valeur qui porte un caractère de contrôle (saut de ligne, retour chariot, tabulation…) ou un
- *       séparateur de ligne Unicode (U+0085, U+2028, U+2029) : quotation ANSI-C de bash {@code $'…'},
- *       ces caractères écrits en octets UTF-8 {@code \xHH}. Le script rendu ne contient donc JAMAIS de
- *       saut de ligne venu de l'utilisateur : une valeur ne peut ni fermer un heredoc (ligne
- *       {@code EOF}), ni casser le bloc YAML {@code run.sh: |-} de la ConfigMap qui porte le script
- *       (SnakeYAML tient U+0085/U+2028/U+2029 pour des fins de ligne).</li>
+ *   <li>common case: between single quotes, each {@code '} rewritten as {@code '\''} — within
+ *       single quotes, bash interprets neither {@code $(…)}, nor backticks, nor {@code ;}, nor {@code
+ *       $VAR};</li>
+ *   <li>value carrying a control character (newline, carriage return, tab…) or a
+ *       Unicode line separator (U+0085, U+2028, U+2029): bash ANSI-C quoting {@code $'…'},
+ *       those characters written as UTF-8 bytes {@code \xHH}. The rendered script therefore NEVER contains a
+ *       newline coming from the user: a value can neither close a heredoc (line
+ *       {@code EOF}), nor break the YAML block {@code run.sh: |-} of the ConfigMap that carries the script
+ *       (SnakeYAML treats U+0085/U+2028/U+2029 as line ends).</li>
  * </ul>
  *
- * <p>{@code $'…'} est du bash : les scripts {@code *.run.sh.ftl} commencent tous par
- * {@code #!/bin/bash}. Les init-containers en {@code /bin/sh} ne reçoivent pas de valeur
- * utilisateur dans leur script : elles passent par {@code env} (YAML échappé par {@code ?json_string})
- * et le script lit {@code "$VARIABLE"}.</p>
+ * <p>{@code $'…'} is bash: the {@code *.run.sh.ftl} scripts all start with
+ * {@code #!/bin/bash}. The init containers in {@code /bin/sh} do not receive user
+ * values in their script: those go through {@code env} (YAML escaped by {@code ?json_string})
+ * and the script reads {@code "$VARIABLE"}.</p>
  *
- * <p>Le caractère NUL est refusé (une chaîne bash ne peut pas le porter : il la tronquerait).</p>
+ * <p>The NUL character is refused (a bash string cannot carry it: it would truncate the string).</p>
  */
 public class ShellQuoteTemplateModel implements TemplateMethodModelEx {
 
     @Override
     public Object exec(List args) throws TemplateModelException {
         if (args.size() != 1) {
-            throw new TemplateModelException("shq attend un seul argument");
+            throw new TemplateModelException("shq expects a single argument");
         }
         return new SimpleScalar(quote(asString((TemplateModel) args.get(0))));
     }
@@ -67,13 +68,13 @@ public class ShellQuoteTemplateModel implements TemplateMethodModelEx {
         if (model instanceof TemplateBooleanModel bool) {
             return String.valueOf(bool.getAsBoolean());
         }
-        throw new TemplateModelException("shq : valeur non textuelle (" + model.getClass().getSimpleName() + ")");
+        throw new TemplateModelException("shq: non-text value (" + model.getClass().getSimpleName() + ")");
     }
 
-    /** La valeur, en un mot bash inerte. */
+    /** The value, as one inert bash word. */
     public static String quote(String value) throws TemplateModelException {
         if (value.indexOf('\0') >= 0) {
-            throw new TemplateModelException("shq : caractère NUL refusé dans une valeur passée au shell");
+            throw new TemplateModelException("shq: NUL character refused in a value passed to the shell");
         }
         if (value.codePoints().noneMatch(ShellQuoteTemplateModel::needsAnsiC)) {
             return "'" + value.replace("'", "'\\''") + "'";

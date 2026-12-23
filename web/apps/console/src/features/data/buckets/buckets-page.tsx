@@ -11,11 +11,11 @@ import { bucketCreateGuard } from './bucket-forms';
 import { BUCKET_TYPES, bucketType } from './bucket-types';
 
 /**
- * Buckets — liste (porting README #67). `GET /buckets` rend un tableau nu : pagination en mémoire.
+ * Buckets — list (porting README #67). `GET /buckets` returns a bare array: pagination in memory.
  *
- * « Nouveau bucket » (2026-10-23) : `POST /buckets` range les clés dans le coffre chiffré du
- * locataire (le 501 `tenant-secret-store` du Vault legacy est levé depuis le 2026-09-26), et les
- * patterns ont un champ `secret` masqué depuis le lot L4 (`bucket-create-page.tsx`).
+ * "New bucket" (2026-10-23): `POST /buckets` puts the keys in the tenant's encrypted
+ * vault (the legacy Vault's 501 `tenant-secret-store` has been lifted since 2026-09-26), and the
+ * patterns have had a masked `secret` field since lot L4 (`bucket-create-page.tsx`).
  */
 export function BucketsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();

@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ce que le journal d'audit deduit d'un chemin, contre le VRAI contrat ({@code merged.yaml}).
+ * What the audit log deduces from a path, against the REAL contract ({@code merged.yaml}).
  */
 class AuditRoutesTest {
 
@@ -37,7 +37,7 @@ class AuditRoutesTest {
     }
 
     @Test
-    @DisplayName("create_job du MCP : POST /projects/{projectId}/jobs -> /job/create, sur le projet")
+    @DisplayName("create_job of the MCP: POST /projects/{projectId}/jobs -> /job/create, on the project")
     void createJob() {
         AuditRoutes.Route route = resolve("POST", "/api/v1/projects/p-1/jobs");
         assertThat(route.operationId()).isEqualTo("createJobForProject");
@@ -48,7 +48,7 @@ class AuditRoutesTest {
     }
 
     @Test
-    @DisplayName("run_job et schedule_job : /run/create et /job/edit, avec l'id du job")
+    @DisplayName("run_job and schedule_job: /run/create and /job/edit, with the job id")
     void runAndScheduleJob() {
         AuditRoutes.Route run = resolve("POST", "/api/v1/jobs/j-1/runs");
         assertThat(run.operationId()).isEqualTo("createRunForJob");
@@ -61,7 +61,7 @@ class AuditRoutesTest {
     }
 
     @Test
-    @DisplayName("un geste sur un element : POST /identities/{id}/secret -> /identity/secret")
+    @DisplayName("an action on an item: POST /identities/{id}/secret -> /identity/secret")
     void aGestureOnAnItem() {
         AuditRoutes.Route route = resolve("POST", "/api/v1/identities/i-1/secret");
         assertThat(route.operationId()).isEqualTo("rotateIdentitySecret");
@@ -71,7 +71,7 @@ class AuditRoutesTest {
     }
 
     @Test
-    @DisplayName("suppression d'un projet : /project/delete, le projet est la ressource")
+    @DisplayName("deletion of a project: /project/delete, the project is the resource")
     void deleteProject() {
         AuditRoutes.Route route = resolve("DELETE", "/api/v1/projects/p-9");
         assertThat(route.action()).isEqualTo("/project/delete");
@@ -79,15 +79,15 @@ class AuditRoutesTest {
     }
 
     @Test
-    @DisplayName("hors contrat : deduit du premier segment, sans operation")
+    @DisplayName("outside the contract: deduced from the first segment, without an operation")
     void outsideTheContract() {
-        AuditRoutes.Route route = resolve("POST", "/api/v1/nulle-part");
+        AuditRoutes.Route route = resolve("POST", "/api/v1/null-part");
         assertThat(route.operationId()).isNull();
-        assertThat(route.action()).isEqualTo("/nulle-part/create");
+        assertThat(route.action()).isEqualTo("/null-part/create");
     }
 
     @Test
-    @DisplayName("singulier : identities -> identity, jobs -> job")
+    @DisplayName("singulier: identities -> identity, jobs -> job")
     void singular() {
         assertThat(AuditRoutes.singular("identities")).isEqualTo("identity");
         assertThat(AuditRoutes.singular("jobs")).isEqualTo("job");
@@ -95,13 +95,13 @@ class AuditRoutesTest {
     }
 
     @Test
-    @DisplayName("curseur : aller-retour exact a la nanoseconde, et un curseur forge est refuse")
+    @DisplayName("cursor: exact round trip to the nanosecond, and a forged cursor is refused")
     void cursorRoundTrip() {
         AuditActionCursor cursor = new AuditActionCursor("2026-09-30T10:00:00.123456", "0b6a4c1e-8f2d-4d6e-9a51-3c2b1a0f9e8d");
         assertThat(AuditActionCursor.decode(cursor.encode())).isEqualTo(cursor);
-        assertThatThrownBy(() -> AuditActionCursor.decode("pas-un-curseur")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> AuditActionCursor.decode("not-a-cursor")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> AuditActionCursor.decode("")).isInstanceOf(IllegalArgumentException.class);
-        // Un curseur bien encode mais dont la date n'en est pas une : refuse avant la base.
+        // A well-encoded cursor whose date is not one: rejected before the database.
         String forged = java.util.Base64.getUrlEncoder().withoutPadding()
                 .encodeToString("v1|1' or '1'='1|abc".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         assertThatThrownBy(() -> AuditActionCursor.decode(forged)).isInstanceOf(IllegalArgumentException.class);

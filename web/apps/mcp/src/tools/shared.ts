@@ -6,12 +6,12 @@ import { PreconditionError } from '../api/errors.ts';
 import type { ContractOperation, NotifyResult, ToolContext } from './types.ts';
 
 /**
- * Briques communes aux outils : normalisation des listes, schémas d'entrée validés, projections
- * compactes, résolution des défauts (type d'instance, identité, infrastructure) et forme du
- * résultat d'une écriture.
+ * Building blocks common to the tools: list normalization, validated input schemas, compact
+ * projections, resolution of defaults (instance type, identity, infrastructure) and shape of the
+ * result of a write.
  */
 
-/** Certaines opérations rendent un tableau, d'autres une page Spring : on normalise les deux. */
+/** Some operations return an array, others a Spring page: we normalize both. */
 export function items<T>(payload: unknown): {
   items: T[];
   total: number;
@@ -29,8 +29,8 @@ export function items<T>(payload: unknown): {
 }
 
 /**
- * Identifiant d'une ressource du contrat (UUID, `job_8f2c`, `prj_conso`…). Il part dans un chemin
- * d'URL : on refuse tout ce qui pourrait en changer la forme (`/`, `?`, `#`, `..`, espaces).
+ * Identifier of a contract resource (UUID, `job_8f2c`, `prj_conso`…). It goes into a URL
+ * path: we refuse anything that could change its shape (`/`, `?`, `#`, `..`, spaces).
  */
 export const id = (what: string) =>
   z
@@ -40,7 +40,7 @@ export const id = (what: string) =>
     .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/, `${what}: letters, digits, '.', '_', ':' or '-' only`)
     .describe(what);
 
-/** Nom d'une couche, d'une base ou d'une table du catalogue (segment de chemin). */
+/** Name of a catalog layer, database or table (path segment). */
 export const catalogName = (what: string) =>
   z
     .string()
@@ -49,7 +49,7 @@ export const catalogName = (what: string) =>
     .regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/, `${what}: letters, digits, '_', '.' or '-' only`)
     .describe(what);
 
-/** Chemin dans un bucket : absolu, sans segment `..`, sans caractère de contrôle. */
+/** Path in a bucket: absolute, without a `..` segment, without control characters. */
 export const bucketPath = (what: string) =>
   z
     .string()
@@ -57,33 +57,33 @@ export const bucketPath = (what: string) =>
     .max(1024)
     .refine((value) => value.startsWith('/'), `${what} must start with '/'`)
     .refine((value) => !value.split('/').includes('..'), `${what} must not contain '..'`)
-    // eslint-disable-next-line no-control-regex -- c'est précisément ce qu'on refuse
+    // eslint-disable-next-line no-control-regex -- this is precisely what we reject
     .refine((value) => !/[\u0000-\u001f]/.test(value), `${what} must not contain control characters`)
     .describe(what);
 
-/** Date ISO 8601 (date seule ou date-heure). */
+/** ISO 8601 date (date only or date-time). */
 export const isoDate = (what: string) =>
   z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}([T ][0-9:.]+(Z|[+-]\d{2}:?\d{2})?)?$/, `${what}: ISO 8601 expected`)
     .describe(what);
 
-/** Fenêtre `from` / `to` d'une requête d'usage, de coût ou d'audit (paramètres omis s'ils sont absents). */
+/** `from` / `to` window of a usage, cost or audit query (parameters omitted if absent). */
 export function period(args: { from?: string | undefined; to?: string | undefined }) {
   return { ...(args.from ? { from: args.from } : {}), ...(args.to ? { to: args.to } : {}) };
 }
 
 /**
- * Portée d'un `GET /costs` ou `GET /usages` : `for` nomme la DIMENSION (`tenant`, `project`, `job`…)
- * et l'identifiant part dans le paramètre du même nom — `for=project&project=<id>`
- * (`CostHandler.findCosts`, `UsageHandler.findUsages`). Envoyer `for=<id>` rendait un 400
- * `WRONG_TYPE_PARAMETER` (corrigé le 2026-10-10). Sans projet : la dimension par défaut, le locataire.
+ * Scope of a `GET /costs` or `GET /usages`: `for` names the DIMENSION (`tenant`, `project`, `job`…)
+ * and the identifier goes in the parameter of the same name — `for=project&project=<id>`
+ * (`CostHandler.findCosts`, `UsageHandler.findUsages`). Sending `for=<id>` returned a 400
+ * `WRONG_TYPE_PARAMETER` (fixed on 2026-10-10). Without a project: the default dimension, the tenant.
  */
 export function projectScope(projectId: string | undefined): Record<string, string> {
   return projectId ? { for: 'project', project: projectId } : {};
 }
 
-/** Pagination du contrat (`page` à partir de 0, `size` bornée). */
+/** Contract pagination (`page` starting at 0, bounded `size`). */
 export const pageShape = {
   page: z.number().int().min(0).optional().describe('Page number, starting at 0.'),
   size: z.number().int().min(1).max(200).optional().describe('Page size (1-200).'),
@@ -96,7 +96,7 @@ export function pageQuery(args: { page?: number | undefined; size?: number | und
   };
 }
 
-/** Enveloppe paginée rendue par les outils de liste. */
+/** Paginated envelope returned by the list tools. */
 export function paged<T>(page: ReturnType<typeof items<unknown>>, key: string, map: (item: T) => unknown) {
   return {
     total: page.total,
@@ -109,7 +109,7 @@ export function paged<T>(page: ReturnType<typeof items<unknown>>, key: string, m
 
 type Loose = Record<string, unknown>;
 
-/** Garde les champs nommés d'un objet (sortie compacte), en omettant ceux qui sont absents. */
+/** Keeps the named fields of an object (compact output), omitting the absent ones. */
 export function pick(value: unknown, keys: readonly string[]): Loose {
   if (!value || typeof value !== 'object') return {};
   const source = value as Loose;
@@ -120,30 +120,30 @@ export function pick(value: unknown, keys: readonly string[]): Loose {
   return out;
 }
 
-/** Garde les `limit` derniers éléments (journaux, événements) et dit si c'est tronqué. */
+/** Keeps the last `limit` elements (logs, events) and says whether it is truncated. */
 export function tail<T>(list: T[], limit: number): { entries: T[]; truncated: boolean } {
   return list.length > limit
     ? { entries: list.slice(-limit), truncated: true }
     : { entries: list, truncated: false };
 }
 
-/** Le plus récent d'abord, par `created` (ISO 8601 UTC : la comparaison de chaînes est juste). */
+/** Most recent first, by `created` (ISO 8601 UTC: string comparison is correct). */
 export function newestFirst<T extends { created?: unknown }>(list: T[]): T[] {
   return [...list].sort((a, b) => String(b.created ?? '').localeCompare(String(a.created ?? '')));
 }
 
-/** Les deux opérations que toute écriture appelle pour notifier (déclarées pour `contract.test.ts`). */
+/** The two operations every write calls to notify (declared for `contract.test.ts`). */
 export const NOTIFY_OPERATIONS: ContractOperation[] = [
   {
     method: 'GET',
     path: '/projects/{projectId}',
     operationId: 'findProjectById',
-    when: 'destinataire de la notification : le propriétaire du projet',
+    when: 'notification recipient: the project owner',
   },
-  { method: 'POST', path: '/notifications', operationId: 'sendNotification', when: 'notification « Agent »' },
+  { method: 'POST', path: '/notifications', operationId: 'sendNotification', when: '"Agent" notification' },
 ];
 
-/** Les trois champs que porte le résultat de toute écriture (règle 3 : l'action ne dépend pas d'eux). */
+/** The three fields carried by the result of every write (rule 3: the action does not depend on them). */
 export function notification(notified: NotifyResult) {
   return {
     notified: notified.delivered,
@@ -153,8 +153,8 @@ export function notification(notified: NotifyResult) {
 }
 
 /**
- * Type d'instance : celui demandé, sinon celui de la configuration, sinon le plus petit que la
- * plateforme connaît (`GET /instance-types`, référentiel seedé par Liquibase).
+ * Instance type: the one requested, otherwise that of the configuration, otherwise the smallest the
+ * platform knows (`GET /instance-types`, reference data seeded by Liquibase).
  */
 export async function resolveInstanceType(
   context: ToolContext,
@@ -174,24 +174,24 @@ export async function resolveInstanceType(
     .sort((a, b) => (a.cpus ?? 0) - (b.cpus ?? 0) || String(a.memory).localeCompare(String(b.memory)))[0];
   if (!smallest?.id) {
     throw new PreconditionError(
-      `Aucun type d'instance n'est connu de cette installation : impossible de créer ${what}.`,
-      'Le référentiel des types d’instance vient du seed Liquibase (contexte graal). Sinon, renseigner GRAAL_MCP_INSTANCE_TYPE.',
+      `No instance type is known to this installation: cannot create ${what}.`,
+      'The instance type reference data comes from the Liquibase seed (graal context). Otherwise, set GRAAL_MCP_INSTANCE_TYPE.',
     );
   }
   return smallest.id;
 }
 
 /**
- * Identité d'un job : celle demandée, sinon celle de la configuration, sinon la première du tenant
- * que l'appelant peut voir (`GET /identities`), sinon — appelant CLIENT — la sienne propre.
+ * Identity of a job: the one requested, otherwise that of the configuration, otherwise the first of the tenant
+ * that the caller can see (`GET /identities`), otherwise — CLIENT caller — its own.
  *
- * Ce dernier recours (2026-12-18) : un jeton d'agent est une identité du tenant, et `graal-api`
- * laisse une identité se poser elle-même sur un job sans `/identity/use` (`IdentityUse`). Mais
- * `GET /identities` filtre sur `/identity/read|use|edit` : l'agent ne s'y voit pas, la liste revient
- * vide, et `create_job` refusait « aucune identité » alors que l'appelant en était une (premier
- * branchement du connecteur `compute` de Tranibor sur la prod). Une Application n'est pas une
- * identité : le backend refuse alors en `IDENTITY_NOT_USABLE`, un refus nommé. Un jeton
- * d'utilisateur n'a pas de principal client : sans identité visible, le refus reste celui d'ici.
+ * This last resort (2026-12-18): an agent token is an identity of the tenant, and `graal-api`
+ * lets an identity set itself on a job without `/identity/use` (`IdentityUse`). But
+ * `GET /identities` filters on `/identity/read|use|edit`: the agent does not see itself there, the list comes
+ * back empty, and `create_job` refused with "no identity" while the caller was one (first
+ * hook-up of Tranibor's `compute` connector to production). An Application is not an
+ * identity: the backend then refuses with `IDENTITY_NOT_USABLE`, an explicit refusal. A user
+ * token has no client principal: without a visible identity, the refusal remains the one from here.
  */
 export async function resolveIdentity(context: ToolContext, requested: string | undefined): Promise<string> {
   const chosen = requested ?? context.tenant.identityId;
@@ -207,18 +207,18 @@ export async function resolveIdentity(context: ToolContext, requested: string | 
   const self = await context.api.principal();
   if (self) return self;
   throw new PreconditionError(
-    `Le tenant « ${context.tenant.tenant} » n'a aucune identité : un job en exige une (identity_id).`,
-    'Créer une identité dans la console (ou POST /identities), ou renseigner GRAAL_MCP_IDENTITY_ID.',
+    `Tenant "${context.tenant.tenant}" has no identity: a job requires one (identity_id).`,
+    'Create an identity in the console (or POST /identities), or set GRAAL_MCP_IDENTITY_ID.',
   );
 }
 
 /**
- * Infrastructure d'un run ou d'un espace de travail : celle demandée, sinon celle de la
- * configuration, sinon la première que la plateforme expose (`GET /infrastructures` — le chantier
- * 12 en a livré une **globale**, `tenant_id` vide, donc visible par tous les locataires).
+ * Infrastructure of a run or a workspace: the one requested, otherwise that of the
+ * configuration, otherwise the first the platform exposes (`GET /infrastructures` — workstream
+ * 12 delivered a **global** one, empty `tenant_id`, hence visible to all tenants).
  *
- * Sans elle, `graal-api` répond 500 « Need at least an infrastructure or a device » : c'est la
- * panne que les répétitions de l'acte 7 ont rencontrée trois fois sur trois le 2026-09-25.
+ * Without it, `graal-api` answers 500 "Need at least an infrastructure or a device": it is the
+ * failure that the act 7 rehearsals hit three times out of three on 2026-09-25.
  */
 export async function resolveInfrastructure(
   context: ToolContext,
@@ -235,19 +235,19 @@ export async function resolveInfrastructure(
   const first = infrastructures.find((infrastructure) => typeof infrastructure.id === 'string');
   if (!first?.id) {
     throw new PreconditionError(
-      `Aucune infrastructure n'est exposée à « ${context.tenant.tenant} » : un run en exige une.`,
-      'Déclarer une infrastructure (console, ou POST /infrastructures), ou renseigner GRAAL_MCP_INFRASTRUCTURE_ID.',
+      `No infrastructure is exposed to "${context.tenant.tenant}": a run requires one.`,
+      'Declare an infrastructure (console, or POST /infrastructures), or set GRAAL_MCP_INFRASTRUCTURE_ID.',
     );
   }
   return first.id;
 }
 
-/** Décodage d'un fichier téléchargé : texte UTF-8 s'il en est un, base64 sinon ; borné. */
+/** Decoding of a downloaded file: UTF-8 text if it is one, base64 otherwise; bounded. */
 export function fileContent(bytes: Uint8Array, maxBytes: number) {
   const truncated = bytes.length > maxBytes;
   const slice = truncated ? bytes.subarray(0, maxBytes) : bytes;
   const text = new TextDecoder('utf-8', { fatal: false }).decode(slice);
-  // Un octet NUL ou un taux de caractères de remplacement élevé : c'est du binaire.
+  // A NUL byte or a high rate of replacement characters: it is binary.
   const binary = slice.includes(0) || (text.match(/�/g)?.length ?? 0) > slice.length / 100;
   return {
     size_bytes: bytes.length,
@@ -259,8 +259,8 @@ export function fileContent(bytes: Uint8Array, maxBytes: number) {
 }
 
 /**
- * Un 403 du contrat garde son corps, mais le hint générique (« RBAC par projet ») égare l'agent
- * quand le droit manquant est au niveau du LOCATAIRE : l'outil nomme ici le rôle exigé.
+ * A contract 403 keeps its body, but the generic hint ("RBAC per project") leads the agent astray
+ * when the missing permission is at the TENANT level: the tool names here the required role.
  */
 export async function withForbiddenHint<T>(call: Promise<T>, hint: string): Promise<T> {
   try {
@@ -275,8 +275,8 @@ export async function withForbiddenHint<T>(call: Promise<T>, hint: string): Prom
 }
 
 /**
- * Un 404 du contrat garde son corps (et son `code`), mais l'agent ne sait pas toujours d'où tirer
- * le bon identifiant : l'outil lui nomme l'outil qui le donne. Un `hint` du backend l'emporte.
+ * A contract 404 keeps its body (and its `code`), but the agent does not always know where to get
+ * the right identifier from: the tool names the tool that gives it. A backend `hint` takes precedence.
  */
 export async function withNotFoundHint<T>(call: Promise<T>, hint: string): Promise<T> {
   try {

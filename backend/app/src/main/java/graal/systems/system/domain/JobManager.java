@@ -80,15 +80,15 @@ public class JobManager implements JobManagerInputPort {
     private final RbacService rbacService;
 
     /**
-     * Les secrets de signature des webhooks d'alerte (2026-10-19) ; absent dans les tests unitaires qui
-     * construisent le gestionnaire à la main (le {@code secret} venu du client est effacé quand même).
+     * The signing secrets of alert webhooks (2026-10-19); absent in the unit tests that
+     * build the manager by hand (the {@code secret} coming from the client is erased anyway).
      */
     @Setter
     @Autowired(required = false)
     @Lazy
     private graal.systems.system.domain.notifications.NotificationSecrets notificationSecrets;
 
-    /** Avant l'écriture : ids et secrets des webhooks ; {@code revealed} reçoit ceux à rendre une fois. */
+    /** Before the write: webhook ids and secrets; {@code revealed} receives those to return once. */
     private Mono<Void> prepareNotifications(Tenant tenant, String jobId, Notifications previous, Notifications notifications, java.util.Map<String, String> revealed) {
         graal.systems.system.domain.notifications.NotificationSecrets.strip(notifications);
         if (this.notificationSecrets == null) {
@@ -104,46 +104,49 @@ public class JobManager implements JobManagerInputPort {
     @Value("${graal.billing.payment-method-gate.enabled:false}")
     private boolean paymentMethodGateEnabled;
 
-    /** R0.5 : registres d'où un {@code docker_image} explicite peut venir ({@link ImageRegistryAllowlist}). */
+    /** R0.5: registries an explicit {@code docker_image} may come from ({@link ImageRegistryAllowlist}). */
     @Setter
     @Value("${" + ImageRegistryAllowlist.PROPERTY + ":" + ImageRegistryAllowlist.DEFAULT + "}")
     private String allowedRegistries = ImageRegistryAllowlist.DEFAULT;
 
     /**
-     * Lot L1 (ADR 0083) : préfixe du projet Harbor public des images de runtime, seul à se tirer sans
-     * identifiant ni allowlist de locataire ({@link TenantImages}).
+     * Lot L1 (ADR 0083): prefix of the public Harbor project of the runtime images, the only one pulled without
+     * credentials or a tenant allowlist ({@link TenantImages}).
      */
     @Setter
     @Value("${" + TenantImages.PUBLIC_PROPERTY + ":" + TenantImages.PUBLIC_DEFAULT + "}")
     private String publicImagePrefix = TenantImages.PUBLIC_DEFAULT;
 
     /**
-     * Le suivi des runs ({@code RunEventWatcher}) est-il actif ? Alors un statut TERMINAL lu sur le Job Kubernetes d'un run
-     * encore {@code unknown} n'est pas rendu tel quel ({@link #remoteStatus}).
+     * Is run follow-up ({@code RunEventWatcher}) active? Then a TERMINAL status read on the Kubernetes Job of a run
+     * still {@code unknown} is not returned as is ({@link #remoteStatus}).
      */
     @Setter
     @Value("${graal.run.watcher.enabled:true}")
     private boolean runWatcherEnabled = true;
 
-    /** Lot L1 (ADR 0083 §2) : Cilium présent, donc l'egress FQDN des connexions {@code http} possible (501 sinon). */
+    /** Lot L1 (ADR 0083 §2): Cilium present, so FQDN egress for {@code http} connections is possible (501 otherwise). */
     @Setter
     @Value("${graal.run.network-policy.cilium:false}")
     private boolean ciliumFqdn;
 
-    /** Lot L1 : les connexions du projet qu'un job cite par {@code options.connections}. Par champ : constructeur figé par les tests. */
+    /**
+     * Lot L1: the project connections that a job cites through {@code options.connections}. Per field: constructor
+     * frozen by the tests.
+     */
     @Setter
     @org.springframework.context.annotation.Lazy
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private graal.systems.system.port.DataConnectionManagerInputPort dataConnections;
 
     /**
-     * Revue securite du 2026-09-29 : un jeton CLIENT nomme {@code owner}, et le role
-     * {@code job-owner} est pose sur {@code ("client", owner)}. Sans controle, un client designait
-     * n'importe quel autre principal comme proprietaire — il lui donnait des droits, ou prenait son
-     * nom dans les notifications. {@code owner} doit donc etre l'appelant lui-meme ({@code azp},
-     * a defaut {@code sub}) : absent → 400 {@code MISSING_OWNER}, autre → 400 {@code INVALID_OWNER}.
+     * Security review of 2026-09-29: a CLIENT token names {@code owner}, and the
+     * {@code job-owner} role is set on {@code ("client", owner)}. Without a check, a client designated
+     * any other principal as owner — it gave them permissions, or took their
+     * name in notifications. {@code owner} must therefore be the caller itself ({@code azp},
+     * failing that {@code sub}): absent → 400 {@code MISSING_OWNER}, other → 400 {@code INVALID_OWNER}.
      *
-     * @return {@code null} si le proprietaire est l'appelant, sinon l'erreur a rendre
+     * @return {@code null} if the owner is the caller, otherwise the error to return
      */
     static <T> Mono<T> checkClientOwner(InternalAuthentication authentication, String owner) {
         if (StringUtils.isBlank(owner)) {
@@ -156,30 +159,31 @@ public class JobManager implements JobManagerInputPort {
         return null;
     }
 
-    /** 400 {@code IMAGE_REGISTRY_NOT_ALLOWED} si le {@code docker_image} du job vient d'ailleurs. */
+    /** 400 {@code IMAGE_REGISTRY_NOT_ALLOWED} if the job's {@code docker_image} comes from elsewhere. */
     /**
-     * Revue de sécurité du 2026-10-02 (bloquant) : {@code identity_id} était libre à la création et au
-     * PATCH d'un job. Avec {@code /job/edit}, on y posait l'identité d'une AUTRE application du
-     * locataire (l'agent MCP, l'identité d'un autre projet), et le lancement remettait au pod ce que
-     * CETTE identité peut lire (clés S3 de ses buckets, secrets). Poser une identité exige désormais
-     * {@code /identity/use} sur elle (rôle « Identity User », ou {@code /identity/*} du locataire) —
-     * ou d'être cette identité. Refus : 400 {@code IDENTITY_NOT_USABLE}, le même que l'identité existe
-     * ou non (pas d'oracle).
+     * Security review of 2026-10-02 (blocking): {@code identity_id} was free at creation and on the
+     * PATCH of a job. With {@code /job/edit}, one set on it the identity of ANOTHER application of the
+     * tenant (the MCP agent, the identity of another project), and the launch handed the pod whatever
+     * THAT identity can read (S3 keys of its buckets, secrets). Setting an identity now requires
+     * {@code /identity/use} on it (the "Identity User" role, or {@code /identity/*} of the tenant) —
+     * or being that identity. Refusal: 400 {@code IDENTITY_NOT_USABLE}, the same whether the identity exists
+     * or not (no oracle).
      */
     Mono<Void> checkIdentityUse(Tenant tenant, String identityId) {
         return IdentityUse.check(this.rbacService, tenant, identityId);
     }
 
     /**
-     * Les secrets d'un run sont tirés par {@code pull-secrets-and-files} SOUS l'identité du job, et ce
-     * conteneur n'est rendu que si elle existe (identité facultative, {@code findOptionalIdentity}). Un job
-     * avec {@code secrets} sans {@code identity_id} finissait donc {@code complete} avec ses variables VIDES,
-     * sans rien dire (mesuré sur dev le 2026-10-28, preuve du coffre HashiCorp Vault). Refus nommé, 400.
+     * The secrets of a run are pulled by {@code pull-secrets-and-files} UNDER the identity of the job, and this
+     * container is only rendered if it exists (optional identity, {@code findOptionalIdentity}). A job
+     * with {@code secrets} and no {@code identity_id} therefore ended {@code complete} with its variables EMPTY,
+     * without saying anything (measured on dev on 2026-10-28, HashiCorp Vault proof). Explicit refusal, 400.
      */
     /**
-     * kafka-mirror (ADR 0105, H10) : l'auteur du job lit la source et écrit dans la cible, avec SES droits — le run,
-     * lui, relit les deux flux sous l'identité de la plateforme. Sans ce contrôle, un job répliquerait un flux d'un
-     * autre projet que son auteur ne lit pas.
+     * kafka-mirror (ADR 0105, H10): the job's author reads the source and writes into the target, with THEIR
+     * permissions —
+     * the run, for its part, reads both streams back under the platform's identity. Without this check, a job would
+     * replicate a stream from another project that its author does not read.
      */
     Mono<Void> checkMirrorStreams(Tenant tenant, Job job) {
         if (!(job.getOptions() instanceof KafkaMirrorOptions mirror)) {
@@ -197,28 +201,28 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Lot L1 (ADR 0083) : l'allowlist d'images PAR LOCATAIRE (400 {@code IMAGE_NOT_ALLOWED_FOR_TENANT}) et les
-     * connexions citées par le job (400 {@code RUN_CONNECTION_INVALID}, 501 {@code feature_disabled}
-     * {@code run-egress/fqdn} sans Cilium), en plus de l'allowlist globale. Au lancement, l'adaptateur
-     * refait les mêmes contrôles : l'écriture n'est pas la seule porte.
+     * Lot L1 (ADR 0083): the PER-TENANT image allowlist (400 {@code IMAGE_NOT_ALLOWED_FOR_TENANT}) and the
+     * connections cited by the job (400 {@code RUN_CONNECTION_INVALID}, 501 {@code feature_disabled}
+     * {@code run-egress/fqdn} without Cilium), in addition to the global allowlist. At launch, the adapter
+     * redoes the same checks: the write is not the only door.
      */
     Mono<Void> checkDockerImage(Tenant tenant, Job job) {
         return checkImage(tenant, job).then(checkConnections(tenant, job));
     }
 
-    /** Les seules images (allowlists globale et du locataire) : aucune connexion lue. */
+    /** The images only (global and tenant allowlists): no connection read. */
     private Mono<Void> checkImage(Tenant tenant, Job job) {
         return checkDockerImage(job)
                 .then(Mono.fromRunnable(() -> TenantImages.check(job, tenant, this.publicImagePrefix)));
     }
 
     private Mono<Void> checkConnections(Tenant tenant, Job job) {
-        // Différé : un job hadoop-assess ou hdfs-copy reçoit ses connexions d'une étape précédente de la chaîne.
+        // Deferred: a hadoop-assess or hdfs-copy job receives its connections from an earlier step of the chain.
         return Mono.defer(() -> checkConnectionsNow(tenant, job));
     }
 
     private Mono<Void> checkConnectionsNow(Tenant tenant, Job job) {
-        // ADR 0109 : une connexion LIÉE est aussi citée (elle ouvre la sortie réseau du run).
+        // ADR 0109: a BOUND connection is also cited (it opens the run's network egress).
         List<String> ids = job == null ? null : graal.systems.system.ConnectionBindingRules.connectionIds(job.getOptions());
         if (ids == null || ids.isEmpty()) {
             return Mono.empty();
@@ -238,12 +242,16 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * ADR 0109 : les connexions LIÉES au job ({@code options.connection_bindings}). Forme (au plus 16, rôle, préfixe
-     * valide, unique, non réservé, non imbriqué), puis chaque connexion : du MÊME projet que le job (une connexion d'un
-     * autre projet ou d'un autre locataire n'existe pas ici), LISIBLE par l'appelant ({@code /project/read}, la règle de
-     * lecture des connexions), d'un type que le run sait recevoir, et dont aucune variable n'est déjà posée par
-     * {@code options.env}. Tout refus : 400 {@code JOB_INVALID} qui nomme la liaison. Rien n'est ouvert ici : les secrets
-     * se décident au lancement, sous l'IDENTITÉ du job.
+     * ADR 0109: the connections BOUND to the job ({@code options.connection_bindings}). Shape (at most 16, role,
+     * prefix
+     * valid, unique, not reserved, not nested), then each connection: from the SAME project as the job (a connection
+     * of
+     * another project or another tenant does not exist here), READABLE by the caller ({@code /project/read}, the
+     * read
+     * rule of connections), of a type the run knows how to receive, and none of whose variables is already set by
+     * {@code options.env}. Any refusal: 400 {@code JOB_INVALID} naming the binding. Nothing is opened here: the
+     * secrets
+     * are decided at launch, under the job's IDENTITY.
      */
     Mono<Void> checkConnectionBindings(Tenant tenant, Job job) {
         return Mono.defer(() -> {
@@ -288,27 +296,28 @@ public class JobManager implements JobManagerInputPort {
     }
 
     Mono<Void> checkDockerImage(Job job) {
-        // Un job de construction d'image de runtime (ADR 0097) n'est créé que par RuntimeManager, qui pose
-        // RuntimeBuilds.InternalLaunch dans le contexte Reactor ; par POST/PATCH /jobs : 400 JOB_INVALID.
-        // (Dette 53, 2026-10-03 : c'était 501, le chemin kaniko étant coupé.)
+        // A runtime image build job (ADR 0097) is only created by RuntimeManager, which puts
+        // RuntimeBuilds.InternalLaunch in the Reactor context; through POST/PATCH /jobs: 400 JOB_INVALID.
+        // (Debt 53, 2026-10-03: it was 501, the kaniko path being disabled.)
         if (job != null && job.getOptions() instanceof RuntimeOptions) {
             return refuseOutsideRuntimeBuilds();
         }
         return Mono.fromRunnable(() -> ImageRegistryAllowlist.checkJob(job, ImageRegistryAllowlist.parse(this.allowedRegistries)));
     }
 
-    /** 501 {@value HadoopOptions#FEATURE} pour un job {@code hadoop} brut (type coupé le 2026-11-03), vide sinon. */
+    /** 501 {@value HadoopOptions#FEATURE} for a raw {@code hadoop} job (type disabled on 2026-11-03), empty otherwise. */
     static Mono<Void> refuseHadoopJobType(Job job) {
         return job != null && job.getOptions() instanceof HadoopOptions
                 ? Mono.error(() -> new FeatureDisabledException(HadoopOptions.FEATURE)) : Mono.empty();
     }
 
     /**
-     * Le job du test des connexions ({@link graal.systems.system.ConnectionTestRuns}) : sous
-     * {@link graal.systems.system.ConnectionTestRuns.Launch} (posé par {@code ConnectionTestRunManager}, aucun client
-     * HTTP ne peut le poser), il est REMPLACÉ en mémoire par sa forme canonique — le job stocké ne fournit que son
-     * identité, la seule connexion citée est celle du test ; sans ce marqueur, 400 {@code JOB_INVALID}. Un autre job
-     * sous ce marqueur est refusé de même. Les autres passent tels quels.
+     * The connection test job ({@link graal.systems.system.ConnectionTestRuns}): under
+     * {@link graal.systems.system.ConnectionTestRuns.Launch} (set by {@code ConnectionTestRunManager}, no HTTP
+     * client can set it), it is REPLACED in memory by its canonical form — the stored job only provides its
+     * identity, the only connection cited is that of the test; without this marker, 400 {@code JOB_INVALID}. Another
+     * job
+     * under this marker is refused likewise. The others pass through as is.
      */
     static Mono<Job> connectionTestLaunch(Job job) {
         return Mono.deferContextual(ctx -> {
@@ -324,41 +333,41 @@ public class JobManager implements JobManagerInputPort {
             if (!job.getProjectId().equals(launch.get().connection().getProjectId())) {
                 return Mono.error(StandardErrorCodes.JOB_INVALID.wrapAsException(graal.systems.system.ConnectionTestRuns.NOT_A_PUBLIC_JOB));
             }
-            // Type d'instance et échéance : ceux du gestionnaire (réglages), jamais ceux du job stocké, qu'un PATCH change.
+            // Instance type and deadline: the manager's (settings), never those of the stored job, which a PATCH changes.
             return Mono.just(graal.systems.system.ConnectionTestRuns.canonicalJob(job, launch.get().connection().getId(),
                     launch.get().instanceType(), launch.get().timeoutSeconds()));
         });
     }
 
-    /** Vide sous {@link graal.systems.system.RuntimeBuilds.InternalLaunch}, 400 {@code JOB_INVALID} sinon. */
+    /** Empty under {@link graal.systems.system.RuntimeBuilds.InternalLaunch}, 400 {@code JOB_INVALID} otherwise. */
     static Mono<Void> refuseOutsideRuntimeBuilds() {
         return Mono.deferContextual(ctx -> ctx.hasKey(graal.systems.system.RuntimeBuilds.InternalLaunch.class)
                 ? Mono.<Void>empty()
                 : Mono.error(StandardErrorCodes.JOB_INVALID.wrapAsException(graal.systems.system.RuntimeBuilds.NOT_A_PUBLIC_JOB)));
     }
 
-    /** Fige la définition low-code du job dans les métadonnées du run (champ existant du contrat). */
-    /** Les métadonnées d'un run que seul {@link #freezeLowCodeDefinition} écrit. */
+    /** Freezes the job's low-code definition in the run metadata (existing contract field). */
+    /** The metadata of a run that only {@link #freezeLowCodeDefinition} writes. */
     static final List<String> FROZEN_LOWCODE_KEYS = LowCodeCredentials.RUN_KEYS;
 
     /**
-     * Revue de contrôle du 2026-09-30, point 3 : {@code PATCH /jobs/{job}/runs/{run}} réécrivait les
-     * métadonnées du run, donc la définition figée ET son empreinte, que l'init-container fait traduire.
-     * Les quatre clés {@code lowcode_*} sont recopiées depuis le run stocké : un PATCH ne les change
-     * ni ne les retire, et ne peut pas en ajouter à un run qui n'en a pas.
+     * Control review of 2026-09-30, point 3: {@code PATCH /jobs/{job}/runs/{run}} rewrote the
+     * run metadata, hence the frozen definition AND its fingerprint, which the init-container has translated.
+     * The four {@code lowcode_*} keys are copied over from the stored run: a PATCH neither changes
+     * nor removes them, and cannot add any to a run that has none.
      */
     static void keepFrozenLowCodeDefinition(JobRun oldJobRun, JobRun newJobRun) {
         if (newJobRun.getMetadata() == null) {
             newJobRun.setMetadata(new Metadata());
         }
-        // ADR 0097 : la spécification d'une construction d'image (runtime_build) est figée de même.
+        // ADR 0097: the specification of an image build (runtime_build) is frozen likewise.
         List<String> keys = new java.util.ArrayList<>(FROZEN_LOWCODE_KEYS);
         keys.add(graal.systems.system.RuntimeBuilds.RUN_METADATA);
-        // ADR 0071, addendum : le marqueur et le résultat d'un test de connexion ne se posent ni ne se changent par PATCH.
+        // ADR 0071, addendum: the marker and the result of a connection test are neither set nor changed by PATCH.
         keys.add(graal.systems.system.ConnectionTestRuns.RUN_MARKER);
         keys.add(graal.systems.system.ConnectionTestRuns.RUN_RESULT);
         keys.add(graal.systems.system.ConnectionTestRuns.RUN_LOCK);
-        // #1048 : la raison nommée de l'échec d'un run est écrite par le serveur seul.
+        // #1048: the explicit reason for a run's failure is written by the server alone.
         keys.add(graal.systems.system.RunFailures.RUN_METADATA);
         for (String key : keys) {
             Object frozen = oldJobRun.getMetadata() == null ? null : oldJobRun.getMetadata().any().get(key);
@@ -385,9 +394,9 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * 400 {@code LOWCODE_LITERAL_CREDENTIALS} si la définition low-code porte une clé S3 littérale
-     * (fix/lowcode-definition, 2026-09-29) : elle serait stockée en clair dans les options du job.
-     * Refusée à la création, à la mise à jour et au lancement d'un run (jobs écrits avant).
+     * 400 {@code LOWCODE_LITERAL_CREDENTIALS} if the low-code definition carries a literal S3 key
+     * (fix/lowcode-definition, 2026-09-29): it would be stored in clear text in the job options.
+     * Refused at creation, on update and at the launch of a run (jobs written before).
      */
     static Mono<Void> checkLowCodeCredentials(Job job) {
         return Mono.fromRunnable(() -> {
@@ -406,9 +415,9 @@ public class JobManager implements JobManagerInputPort {
     private final ActivityRepositoryAdapter activityRepositoryAdapter;
     private final ProjectManagerInputPort projectManagerInputPort;
     private final SharedPublicUrlsUtils sharedPublicUrlsUtils;
-    /** Les échéances des jobs planifiés, lues par le planificateur interne (R2.3, ADR 0018). */
+    /** The due times of scheduled jobs, read by the internal scheduler (R2.3, ADR 0018). */
     private final JobScheduleRepositoryAdapter jobScheduleRepositoryAdapter;
-    /** Journaux et rapports conservés des runs : partent avec le job ou le run (lots L3 et L4). */
+    /** Retained run logs and reports: they go with the job or the run (lots L3 and L4). */
     private final graal.systems.system.port.RunRetentionManagerInputPort runRetentionManagerInputPort;
 
     @Override
@@ -421,14 +430,17 @@ public class JobManager implements JobManagerInputPort {
     }
 
     static final String KILLED = "killed";
-    /** Statuts d'un run fini : le tuer ne les réécrit pas (un run « complete » le reste). */
+    /** Statuses of a finished run: killing it does not rewrite them (a "complete" run stays so). */
     static final java.util.Set<String> TERMINAL = graal.systems.system.RunStatuses.TERMINAL;
 
     static String statusAfterKill(String before) {
         return before != null && TERMINAL.contains(before.toLowerCase(java.util.Locale.ROOT)) ? before : KILLED;
     }
 
-    /** Archive des journaux (paresseuse : elle passe par le scheduler, qui dépend de ce gestionnaire) ; absente des tests qui le construisent à la main. */
+    /**
+     * Log archive (lazy: it goes through the scheduler, which depends on this manager); absent from the tests that
+     * build it by hand.
+     */
     private RunLogArchiver runLogArchiver;
 
     @Autowired(required = false)
@@ -436,7 +448,7 @@ public class JobManager implements JobManagerInputPort {
         this.runLogArchiver = runLogArchiver;
     }
 
-    /** Délai laissé à l'archive du journal d'un run annulé : au-delà, le ménage passe. */
+    /** Time left to the log archive of a canceled run: beyond that, the cleanup goes ahead. */
     static final java.time.Duration KILL_ARCHIVE_TIMEOUT = java.time.Duration.ofSeconds(10);
 
     private Mono<Void> archiveBeforeKill(Tenant tenant, Job job, JobRun run) {
@@ -444,7 +456,7 @@ public class JobManager implements JobManagerInputPort {
             return Mono.empty();
         }
         return this.runLogArchiver.archive(tenant, job, run)
-                .timeout(KILL_ARCHIVE_TIMEOUT, Mono.fromRunnable(() -> log.warn("Run {} annulé : archive du journal abandonnée au bout de {}", run.getId(), KILL_ARCHIVE_TIMEOUT)));
+                .timeout(KILL_ARCHIVE_TIMEOUT, Mono.fromRunnable(() -> log.warn("Run {} canceled: log archiving abandoned after {}", run.getId(), KILL_ARCHIVE_TIMEOUT)));
     }
 
     private Mono<JobRun> internalUpdateRun(Tenant tenant, Job job, JobRun oldJobRun, JobRun newJobRun) {
@@ -452,12 +464,12 @@ public class JobManager implements JobManagerInputPort {
         Mono<JobRun> res = Mono.just(newJobRun);
         boolean killing = !oldJobRun.getStatus().equals(newJobRun.getStatus()) && KILLED.equals(newJobRun.getStatus());
         if (killing) {
-            // Le statut ne vient d'ici qu'une fois le ménage fait. Avant (mesuré sur dev le 2026-10-02) :
-            // l'ancien statut était remis « pour que le watcher décide » — mais le Job supprimé n'émet
-            // plus aucun événement de fin, le run restait « running » pour toujours.
+            // The status only comes from here once the cleanup is done. Before (measured on dev on 2026-10-02):
+            // the old status was put back "for the watcher to decide" — but the deleted Job emits
+            // no end event anymore, the run stayed "running" forever.
             String before = oldJobRun.getStatus();
             newJobRun.setStatus(before);
-            // Le journal d'abord : le ménage supprime les pods, et avec eux tout ce que Kubernetes en gardait.
+            // The log first: the cleanup deletes the pods, and with them everything Kubernetes kept of it.
             res = archiveBeforeKill(tenant, job, oldJobRun)
                     .then(cleanForKilledRun(tenant, job, newJobRun))
                     .then(Mono.fromSupplier(() -> {
@@ -470,8 +482,8 @@ public class JobManager implements JobManagerInputPort {
             return r;
         });
         return res.flatMap(r -> this.jobRepositoryAdapter.updateExistingRun(tenant, job, newJobRun))
-                // Un run tué n'émet plus d'événement de fin (son Job est supprimé) : sa fin se compte ici,
-                // et seulement s'il n'était pas déjà fini (statusAfterKill garde alors l'ancien statut).
+                // A killed run emits no end event anymore (its Job is deleted): its end is counted here,
+                // and only if it was not already finished (statusAfterKill then keeps the old status).
                 .doOnNext(saved -> {
                     if (killing && KILLED.equals(newJobRun.getStatus())) {
                         this.runMetrics.finished(RunMetrics.type(job), KILLED,
@@ -484,7 +496,7 @@ public class JobManager implements JobManagerInputPort {
                         : Mono.just(saved));
     }
 
-    /** L'usage des runs (facturation) ; absent des tests qui construisent ce gestionnaire à la main. */
+    /** Run usage (billing); absent from the tests that build this manager by hand. */
     private UsageRepositoryAdapter usageRepositoryAdapter;
 
     @Autowired(required = false)
@@ -492,7 +504,7 @@ public class JobManager implements JobManagerInputPort {
         this.usageRepositoryAdapter = usageRepositoryAdapter;
     }
 
-    /** ADR 0105, lot H7 : les conteneurs YARN réservés par un run, facturés à son annulation aussi. */
+    /** ADR 0105, lot H7: the YARN containers reserved by a run, billed on its cancellation too. */
     private graal.systems.system.adapter.YarnContainerRepositoryAdapter yarnContainerRepositoryAdapter;
 
     @Autowired(required = false)
@@ -506,13 +518,14 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * La fin d'un run ANNULÉ (2026-10-26, facturation à l'usage) : il n'émet plus d'événement de fin (son
-     * Job est supprimé), donc rien n'écrivait son usage — un run tué au bout de trois heures ne coûtait
-     * rien. Il est marqué fini par la MÊME écriture conditionnelle que les événements
-     * ({@code transitionRun}, {@code finished_at}) : seul le gagnant facture, deux arrêts concurrents (PATCH
-     * et arrêt du workflow) ou une fin arrivée entre-temps n'écrivent pas deux fois. Durée facturée :
-     * démarrage effectif ({@code started_at}, lu en base AVANT l'arrêt) → annulation ; jamais démarré = 0.
-     * Un échec est journalisé : l'arrêt, lui, a eu lieu.
+     * The end of a CANCELED run (2026-10-26, usage-based billing): it emits no end event anymore (its
+     * Job is deleted), so nothing wrote its usage — a run killed after three hours cost
+     * nothing. It is marked finished by the SAME conditional write as the events
+     * ({@code transitionRun}, {@code finished_at}): only the winner bills, two concurrent stops (PATCH
+     * and workflow stop) or an end that arrived in between do not write twice. Billed duration:
+     * effective start ({@code started_at}, read from the database BEFORE the stop) → cancellation; never started =
+     * 0.
+     * A failure is logged: the stop, for its part, did happen.
      */
     private Mono<Void> finishKilledRun(Tenant tenant, Job job, JobRun oldJobRun, JobRun killed) {
         return this.jobRepositoryAdapter.transitionRun(tenant, job, killed, true)
@@ -526,32 +539,32 @@ public class JobManager implements JobManagerInputPort {
                     usages.addAll(RunUsage.containerUsages(job, oldJobRun, job.getId(), oldJobRun.getId(), containers,
                             oldJobRun.getStartedAt(), killed.getUpdated()));
                     if (usages.isEmpty()) {
-                        log.info("Run {}/{} annulé : aucun usage d'instance (démarrage {})", job.getId(), oldJobRun.getId(),
-                                oldJobRun.getStartedAt() == null ? "inconnu" : oldJobRun.getStartedAt());
+                        log.info("Run {}/{} canceled: no instance usage (start {})", job.getId(), oldJobRun.getId(),
+                                oldJobRun.getStartedAt() == null ? "unknown" : oldJobRun.getStartedAt());
                         return Mono.<Void>empty();
                     }
                     return this.usageRepositoryAdapter.createUsages(tenant, usages).then();
                     });
                 })
                 .onErrorResume(e -> {
-                    log.error("Run {}/{} annulé : usage d'instance non écrit", job.getId(), oldJobRun.getId(), e);
+                    log.error("Run {}/{} canceled: instance usage not written", job.getId(), oldJobRun.getId(), e);
                     return Mono.empty();
                 });
     }
 
     /**
-     * Le ménage d'un run tué. Sur un device en mode agent (ADR 0085), il n'y a pas d'apiserver à
-     * joindre : une commande {@code cancel} (ou l'état désiré sans ce service) part vers le device ;
-     * ailleurs, l'ordonnanceur Kubernetes supprime ses objets.
+     * The cleanup of a killed run. On a device in agent mode (ADR 0085), there is no apiserver to
+     * reach: a {@code cancel} command (or the desired state without this service) goes to the device;
+     * elsewhere, the Kubernetes scheduler deletes its objects.
      */
     private Mono<Void> cleanForKilledRun(Tenant tenant, Job job, JobRun run) {
         return cleanOnTarget(tenant, job, run, Mono.defer(() -> this.jobSchedulerAdapter.cleanForRun(tenant, job, run)));
     }
 
     /**
-     * Le ménage d'un run qu'on supprime (le run seul, ou tout son job) : un run encore vivant sur un
-     * device agent — un service surtout — est retiré du device ; sans cela, il y tourne sans fin
-     * (preuve e2e du 2026-10-19). Un run terminé n'y a plus rien.
+     * The cleanup of a run being deleted (the run alone, or its whole job): a run still alive on an
+     * agent device — a service especially — is removed from the device; without this, it runs there
+     * endlessly (e2e proof of 2026-10-19). A finished run has nothing left there.
      */
     private Mono<Void> cleanForDeletedRun(Tenant tenant, Job job, JobRun run, Mono<Void> otherwise) {
         if (graal.systems.system.RunStatuses.isTerminal(run.getStatus())) {
@@ -560,7 +573,7 @@ public class JobManager implements JobManagerInputPort {
         return cleanOnTarget(tenant, job, run, otherwise);
     }
 
-    /** Les runs vivants d'un job qu'on supprime, retirés de leurs devices agents ; le reste passe par {@code cleanForJob}. */
+    /** The live runs of a job being deleted, removed from their agent devices; the rest goes through {@code cleanForJob}. */
     private Mono<Void> cleanAgentRunsForJob(Tenant tenant, Job job) {
         if (this.deviceRepositoryAdapter == null) {
             return Mono.empty();
@@ -581,7 +594,7 @@ public class JobManager implements JobManagerInputPort {
                 .flatMap(device -> {
                     if (device.isPresent() && graal.systems.system.DeviceModes.isAgent(device.get())) {
                         if (this.edgeRunDispatcher == null) {
-                            log.warn("Run {} tué sur le device agent {} : aucun composant edge, aucune commande cancel envoyée",
+                            log.warn("Run {} killed on device agent {}: no edge component, no cancel command sent",
                                     run.getId(), run.getDeviceId());
                             return Mono.<Void>empty();
                         }
@@ -592,8 +605,8 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Le chemin d'exécution des devices en mode agent (ADR 0085). Par CHAMP et facultatif, comme
-     * {@code sqlJobRunner} : les tests de ce gestionnaire le construisent avec ses arguments positionnels.
+     * The execution path of devices in agent mode (ADR 0085). Per FIELD and optional, like
+     * {@code sqlJobRunner}: this manager's tests build it with its positional arguments.
      */
     @Setter
     @Autowired(required = false)
@@ -601,10 +614,11 @@ public class JobManager implements JobManagerInputPort {
     private graal.systems.system.adapter.EdgeRunDispatcherAdapter edgeRunDispatcher;
 
     /**
-     * ADR 0101 : STS armé ET {@code allow-untrusted} — une infrastructure non fiable reçoit les bibliothèques et le
-     * staging hadoop par des identifiants temporaires bornés ; ce ne sont plus des « clés du locataire » à retenir.
-     * Par setter et facultatif (pas par champ : {@code ModularityTest}) : absent pour les tests qui construisent ce
-     * gestionnaire à la main.
+     * ADR 0101: STS armed AND {@code allow-untrusted} — an untrusted infrastructure receives the libraries and the
+     * hadoop staging through bounded temporary credentials; these are no longer "tenant keys" to hold back.
+     * Through a setter and optional (not through a field: {@code ModularityTest}): absent for the tests that build
+     * this
+     * manager by hand.
      */
     private graal.systems.core.storage.sts.RunStorageCredentials runStorageCredentials;
 
@@ -626,8 +640,8 @@ public class JobManager implements JobManagerInputPort {
 
     @Override
     public Mono<Job> updateJob(Tenant tenant, Job oldJob, Job newJob) {
-        // Le refus était CONSTRUIT puis jeté (`Mono.error(...)` en instruction, sans `return`) : un PATCH
-        // changeait le type en silence, et des options absentes sortaient en NPE, donc 500 (2026-10-03,
+        // The refusal was BUILT then thrown away (`Mono.error(...)` as a statement, without `return`): a PATCH
+        // changed the type silently, and absent options came out as an NPE, hence a 500 (2026-10-03,
         // NoDiscardedErrorTest).
         if (newJob.getOptions() == null) {
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("options"));
@@ -645,12 +659,12 @@ public class JobManager implements JobManagerInputPort {
                                 Scope.of(CommonActions.JOB, oldJob.getId(), CommonActions.JOB_EDIT),
                                 Scope.of(CommonActions.PROJECT, oldJob.getProjectId(), CommonActions.JOB_EDIT)
                         ),
-                        // ADR 0109 : les connexions (liées, puis citées) ne sont lues qu'APRÈS le droit d'éditer le job
-                        // (revue du 2026-11-05) : un lecteur n'apprend rien d'une connexion par un PATCH refusé.
+                        // ADR 0109: the connections (bound, then cited) are only read AFTER the permission to edit the job
+                        // (review of 2026-11-05): a reader learns nothing about a connection from a refused PATCH.
                         checkConnectionBindings(tenant, newJob).then(checkConnections(tenant, newJob))
                                 .then(UserLabels.verify(newJob.getMetadata(), StandardErrorCodes.JOB_INVALID)).then(SlaValidation.verify(newJob.getSla(), StandardErrorCodes.JOB_INVALID))
                                 .then(ScheduleTarget.check(this.rbacService, tenant, oldJob.getSchedule(), newJob.getSchedule(), StandardErrorCodes.JOB_INVALID))
-                                // Le type `ai` n'a jamais été implémenté : 501, après le droit (2026-10-19).
+                                // The `ai` type was never implemented: 501, after the permission (2026-10-19).
                                 .then(graal.systems.system.domain.notifications.NotificationSecrets.refuseUnsupported(newJob.getNotifications())).then(Mono.zip(
                                         Mono.just(newJob),
                                         this.projectManagerInputPort.findProjectById(tenant, oldJob.getProjectId())
@@ -663,9 +677,9 @@ public class JobManager implements JobManagerInputPort {
                                 })
                                 .flatMap(t2 -> prepareNotifications(tenant, oldJob.getId(), oldJob.getNotifications(), t2.getT1().getNotifications(), revealed).thenReturn(t2))
                                 .flatMap(t2 -> this.jobRepositoryAdapter.updateJob(tenant, t2.getT1()).thenReturn(t2))
-                                // Un PATCH du `schedule` (outil MCP `schedule_job`) est pris en compte ICI :
-                                // l'échéance est recalculée depuis maintenant, ou retirée si le job n'est
-                                // plus planifié. Avant R2.3, il était persisté puis ignoré.
+                                // A PATCH of the `schedule` (MCP tool `schedule_job`) is taken into account HERE:
+                                // the due time is recomputed from now, or removed if the job is no longer
+                                // scheduled. Before R2.3, it was persisted then ignored.
                                 .flatMap(t2 -> planify(tenant, t2.getT1()).thenReturn(t2))
                                 .flatMap(t2 -> ReactiveSecurityContextHolder.getContext()
                                         .map(SecurityContext::getAuthentication)
@@ -679,7 +693,7 @@ public class JobManager implements JobManagerInputPort {
                                         })
                                         .onErrorResume(e -> Mono.just(t2.getT1())))
                                 .flatMap(j -> this.searchOperationAdapter.update(tenant, j).thenReturn(j))
-                                // Les secrets créés ne sont posés que sur la RÉPONSE, après toute écriture.
+                                // The created secrets are only put on the RESPONSE, after all writes.
                                 .map(j -> graal.systems.system.domain.notifications.NotificationSecrets.reveal(j, j.getNotifications(), revealed))
                 ));
     }
@@ -781,9 +795,9 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Les métriques du cycle de vie des runs ({@code graal.runs.launched}, et {@code graal.runs.finished}
-     * pour un arrêt). Par setter et facultatif, comme {@link #deviceApiserverPolicy} : les tests de ce
-     * gestionnaire le construisent avec ses arguments positionnels, et n'enregistrent alors rien.
+     * The run lifecycle metrics ({@code graal.runs.launched}, and {@code graal.runs.finished}
+     * for a stop). Through a setter and optional, like {@link #deviceApiserverPolicy}: this
+     * manager's tests build it with its positional arguments, and then record nothing.
      */
     private RunMetrics runMetrics = new RunMetrics(null);
 
@@ -792,7 +806,7 @@ public class JobManager implements JobManagerInputPort {
         this.runMetrics = new RunMetrics(meterRegistry);
     }
 
-    /** Le span {@code graal.trace.run.launch} ; facultatif (tests construits à la main : aucun span). */
+    /** The {@code graal.trace.run.launch} span; optional (hand-built tests: no span). */
     private ObservationRegistry observationRegistry = ObservationRegistry.NOOP;
 
     @Autowired(required = false)
@@ -801,17 +815,17 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Un lancement de run, compté UNE fois par appel dans {@code graal.runs.launched} : {@code scheduled}
-     * (parti vers l'ordonnanceur), {@code rejected} (refus nommé : paramètre, droit, quota, fonction
-     * coupée, job introuvable), {@code error} (le reste). Le type est celui du job, une fois lu.
+     * A run launch, counted ONCE per call in {@code graal.runs.launched}: {@code scheduled}
+     * (sent to the scheduler), {@code rejected} (explicit refusal: parameter, permission, quota, disabled
+     * feature, job not found), {@code error} (the rest). The type is the job's, once read.
      */
     @Transactional
     @Override
     public Mono<JobRun> createRunForJob(Tenant tenant, String jobId, JobRun jobRun) {
         AtomicReference<String> type = new AtomicReference<>(GraalMeter.UNKNOWN);
-        // Span du lancement : type en attribut faible cardinalité ; locataire, job et run en attributs
-        // du span seulement. Le TRACEPARENT posé dans le pod du run (RunTelemetry) est celui d'un span
-        // enfant de celui-ci.
+        // Launch span: type as a low-cardinality attribute; tenant, job and run as
+        // span attributes only. The TRACEPARENT put in the run's pod (RunTelemetry) is that of a child
+        // span of this one.
         return GraalObservations.observe(this.observationRegistry, GraalObservations.RUN_LAUNCH, "run launch",
                 KeyValues.empty(),
                 KeyValues.of(GraalObservations.kv(GraalObservations.TENANT_ID, tenant == null ? null : tenant.getId()),
@@ -822,7 +836,8 @@ public class JobManager implements JobManagerInputPort {
     }
 
     private Mono<JobRun> launchRun(Tenant tenant, String jobId, JobRun jobRun, AtomicReference<String> launchedType) {
-        // La référence externe est bornée AVANT toute écriture (l'API la contrôle déjà : ce garde-fou couvre les autres appelants).
+        // The external reference is bounded BEFORE any write (the API already checks it: this guardrail covers
+        // the other callers).
         try {
             ExternalRefs.check(jobRun.getExternalRef());
         } catch (RuntimeException invalid) {
@@ -844,10 +859,10 @@ public class JobManager implements JobManagerInputPort {
             scope = Scope.of(CommonActions.DEVICE, deviceId, CommonActions.DEVICE_READ);
             withTargetAndMetadata = deviceReadyForRun(this.deviceRepositoryAdapter.findDeviceById(tenant, deviceId), deviceId, this.deviceApiserverPolicy);
         } else {
-            // Un 500 `UNKNOWN` avec la vraie raison uniquement dans le journal : c'est le blocage n° 1
-            // de l'acte 7 (l'outil MCP `run_job` ne pouvait pas deviner qu'il manquait un paramètre —
-            // docs/handoff/J3-15.md §2). `MISSING_PARAMETER` rend un 400 qui NOMME le champ, et
-            // remplit `errors[].field` (ADR 0014 §1) pour que la console le pointe.
+            // A 500 `UNKNOWN` with the real reason only in the log: this is blocker no. 1
+            // of act 7 (the MCP tool `run_job` could not guess that a parameter was missing —
+            // docs/handoff/J3-15.md §2). `MISSING_PARAMETER` returns a 400 that NAMES the field, and
+            // fills `errors[].field` (ADR 0014 §1) so that the console points to it.
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("infrastructure_id"));
         }
 
@@ -891,20 +906,20 @@ public class JobManager implements JobManagerInputPort {
 
                                                     return this.internalFindJobById(tenant, jobId)
                                                             .doOnNext(j -> launchedType.set(RunMetrics.type(j)))
-                                                            // ADR 0097 : le job de construction d'un runtime ne se lance que par
-                                                            // PATCH /runtimes/{id}/builds (RuntimeManager), jamais par POST …/runs.
+                                                            // ADR 0097: the build job of a runtime is only launched through
+                                                            // PATCH /runtimes/{id}/builds (RuntimeManager), never through POST …/runs.
                                                             .flatMap(j -> j.getOptions() instanceof RuntimeOptions
                                                                     ? refuseOutsideRuntimeBuilds().thenReturn(j) : Mono.just(j))
-                                                            // Type hadoop brut coupé (2026-11-03) : 501 avant la création du run.
+                                                            // Raw hadoop type disabled (2026-11-03): 501 before the run is created.
                                                             .flatMap(j -> refuseHadoopJobType(j).thenReturn(j))
-                                                            // ADR 0071, addendum du 2026-11-04 : le job du test des connexions ne
-                                                            // part QUE du gestionnaire du test, sous sa forme canonique.
+                                                            // ADR 0071, addendum of 2026-11-04: the connection test job is
+                                                            // ONLY started by the test manager, in its canonical form.
                                                             .flatMap(JobManager::connectionTestLaunch)
-                                                            // Lot L07 (F2.4) : un APERÇU lance le job avec une définition
-                                                            // réduite (ancêtres de l'étape + tâche `preview`), posée dans le
-                                                            // contexte Reactor par createPreviewRun — en mémoire seulement,
-                                                            // le job stocké ne change pas ; tout le reste (droits, quotas,
-                                                            // secrets, egress, figement) est le chemin d'un run ordinaire.
+                                                            // Lot L07 (F2.4): a PREVIEW launches the job with a reduced
+                                                            // definition (ancestors of the step + `preview` task), put in the
+                                                            // Reactor context by createPreviewRun — in memory only,
+                                                            // the stored job does not change; everything else (permissions, quotas,
+                                                            // secrets, egress, freezing) is the path of an ordinary run.
                                                             .flatMap(j -> Mono.deferContextual(ctx -> {
                                                                 ctx.<PreviewOverride>getOrEmpty(PreviewOverride.class).ifPresent(o -> {
                                                                     if (j.getOptions() instanceof LowCodeOptions lowCode) {
@@ -914,20 +929,20 @@ public class JobManager implements JobManagerInputPort {
                                                                 });
                                                                 return Mono.just(j);
                                                             }))
-                                                            // ANY, pas ALL. Exiger `/run/create` sur le projet ET sur le job
-                                                            // rendait le lancement impossible a tout le monde sauf a un
-                                                            // Tenant Administrator : `Project Owner` porte `/run/*` sur son
-                                                            // PROJET et rien sur un job qu'il n'a pas cree, `Job Owner` porte
-                                                            // `/run/*` sur SON job et rien sur le projet. Aucun role du
-                                                            // catalogue ne satisfait les deux. Mesure du 2026-09-26, compte
-                                                            // `agent-mcp` du locataire energie-demo :
+                                                            // ANY, not ALL. Requiring `/run/create` on the project AND on the job
+                                                            // made launching impossible for everyone except a
+                                                            // Tenant Administrator: `Project Owner` carries `/run/*` on its
+                                                            // PROJECT and nothing on a job it did not create, `Job Owner` carries
+                                                            // `/run/*` on ITS job and nothing on the project. No role of the
+                                                            // catalog satisfies both. Measurement of 2026-09-26, account
+                                                            // `agent-mcp` of the energie-demo tenant:
                                                             //   POST /jobs/{id}/runs -> 400 UNAUTHORIZED
-                                                            //   « /run/create on project 30070f44…/run/create on job 76a8339c… »
-                                                            // C'est le blocage des actes 4 (claire lance le job) et 7
-                                                            // (l'agent le lance) — docs/handoff/J3-15.md §1ter, ou il etait
-                                                            // attribue au catalogue de roles.
-                                                            // Le message d'erreur lui-meme dit « at one of the following
-                                                            // action » : la conjonction n'a jamais ete voulue.
+                                                            //   "/run/create on project 30070f44…/run/create on job 76a8339c…"
+                                                            // This is the blocker of acts 4 (claire launches the job) and 7
+                                                            // (the agent launches it) — docs/handoff/J3-15.md §1ter, where it was
+                                                            // attributed to the role catalog.
+                                                            // The error message itself says "at one of the following
+                                                            // action": the conjunction was never intended.
                                                             .flatMap(j -> this.rbacService.doIfAnyPermissions(tenant,
                                                                     List.of(
                                                                             Scope.of(CommonActions.PROJECT, j.getProjectId(), CommonActions.RUN_CREATE),
@@ -942,25 +957,25 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Un appareil ne peut recevoir un run qu'une fois son cluster déclaré (ADR 0027) : enrôlé mais
-     * sans {@code target.kubeconfig}, l'ordonnanceur tombait sur un {@code null} (500 anonyme). Un
-     * appareil inconnu rend 400 {@code DEVICE_NOT_FOUND}, pas un {@code Mono} vide.
+     * A device can only receive a run once its cluster is declared (ADR 0027): enrolled but
+     * without {@code target.kubeconfig}, the scheduler hit a {@code null} (anonymous 500). An
+     * unknown device returns 400 {@code DEVICE_NOT_FOUND}, not an empty {@code Mono}.
      */
     static Mono<Device> deviceReadyForRun(Mono<Device> device, String deviceId, DeviceApiserverPolicy policy) {
         return device
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.DEVICE_NOT_FOUND.wrapAsException(deviceId)))
                 .flatMap(d -> {
                     if (graal.systems.system.DeviceModes.isAgent(d)) {
-                        // ADR 0085 : un device agent n'a ni kubeconfig ni apiserver ; ce qui peut partir
-                        // vers lui est décidé par le chemin edge (EdgeRunDispatcherAdapter#refusal).
+                        // ADR 0085: an agent device has neither kubeconfig nor apiserver; what may be sent
+                        // to it is decided by the edge path (EdgeRunDispatcherAdapter#refusal).
                         return Mono.just(d);
                     }
                     if (!(d.getTarget() instanceof KubernetesTarget target)) {
                         return Mono.error(StandardErrorCodes.DEVICE_NOT_READY.wrapAsException(deviceId));
                     }
-                    // Revérifiée à CHAQUE run (revue du 2026-10-01, point 2) : la liste blanche a pu
-                    // changer depuis l'écriture, et un nom d'hôte se résout de nouveau ici.
-                    // Sans politique (contexte mal monté), AUCUN run ne part vers un device (revue N4).
+                    // Checked again on EVERY run (review of 2026-10-01, point 2): the allowlist may have
+                    // changed since the write, and a hostname is resolved again here.
+                    // Without a policy (badly mounted context), NO run goes to a device (review N4).
                     Optional<String> refusal = policy == null
                             ? Optional.of("no device apiserver policy in this process: runs to devices are refused")
                             : policy.violation(target.getKubeconfig());
@@ -970,14 +985,14 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Où un device peut envoyer graal-api (ADR 0027). Par CHAMP et facultatif : les tests de ce
-     * gestionnaire le construisent avec ses arguments positionnels.
+     * Where a device may send graal-api (ADR 0027). Per FIELD and optional: this
+     * manager's tests build it with its positional arguments.
      */
     @Setter
     @Autowired(required = false)
     private DeviceApiserverPolicy deviceApiserverPolicy;
 
-    /** Scelle le mot de passe git d'un job sas ({@link SasGitPasswords}) ; injecté par SETTER (pas de champ injecté : ModularityTest). */
+    /** Seals the git password of a sas job ({@link SasGitPasswords}); injected by SETTER (no injected field: ModularityTest). */
     private graal.systems.core.adapter.TenantSecretStore secretStore;
 
     @Autowired(required = false)
@@ -986,19 +1001,19 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Garde du moyen de paiement — S3, correctif obligatoire du plan ({@code docs/plan-relance.md}
-     * §2 : « gate moyen de paiement desactive par config dans JobManager, vers la l.308 »).
+     * Payment method guard — S3, mandatory fix of the plan ({@code docs/relaunch-plan.md}
+     * §2: "payment method gate disabled by config in JobManager, around l.308").
      *
-     * <p>Le legacy exigeait un moyen de paiement valide avant CHAQUE lancement de run, sans
-     * aucun interrupteur : {@code findFavoriteOrRandomValidPaymentMethod} vide ⇒
-     * {@code NO_VALID_PAYMENT_METHOD}. Le perimetre v1 supprime Stripe et la facturation ; le
-     * seul adaptateur restant est un client Feign en boucle sur soi-meme. En l'etat, tout run
-     * echouait — la garde n'etait pas « desactivee par config », elle etait <strong>armee sans
-     * moyen de la desarmer</strong>, sur une fonction qui n'existe plus.</p>
+     * <p>The legacy required a valid payment method before EVERY run launch, with
+     * no switch whatsoever: {@code findFavoriteOrRandomValidPaymentMethod} empty ⇒
+     * {@code NO_VALID_PAYMENT_METHOD}. The v1 scope removes Stripe and billing; the
+     * only remaining adapter is a Feign client looping back to itself. As it stood, every run
+     * failed — the guard was not "disabled by config", it was <strong>armed with no
+     * way of disarming it</strong>, on a feature that no longer exists.</p>
      *
-     * <p>Elle devient donc un drapeau explicite, <strong>a {@code false} par defaut</strong>,
-     * comme le reste du tableau de {@code backend/FLAGS.md}. Le jour ou la facturation revient,
-     * une ligne de configuration la rearme, et le code du controle n'a pas bouge.</p>
+     * <p>It therefore becomes an explicit flag, <strong>{@code false} by default</strong>,
+     * like the rest of the table of {@code backend/FLAGS.md}. The day billing comes back,
+     * one line of configuration rearms it, and the check code has not moved.</p>
      */
     protected Mono<Boolean> checkPaymentMethodAndCosts(Tenant tenant) {
         if (!this.paymentMethodGateEnabled) {
@@ -1012,7 +1027,7 @@ public class JobManager implements JobManagerInputPort {
                 .switchIfEmpty(Mono.error(StandardErrorCodes.NO_VALID_PAYMENT_METHOD.wrapAsException()));
     }
 
-    /** Lot L07 (F2.4) : la définition et le mode d'un run d'APERÇU, en contexte Reactor. */
+    /** Lot L07 (F2.4): the definition and mode of a PREVIEW run, in the Reactor context. */
     public record PreviewOverride(tools.jackson.databind.JsonNode definition, String mode) {
     }
 
@@ -1023,31 +1038,31 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Le nom qu'on donne a un run que l'appelant n'a pas nomme : le nom du job, puis l'instant en
-     * UTC a la seconde. Lisible dans la liste des executions, et suffisant pour distinguer deux
-     * lancements du meme job — la colonne n'a aucune contrainte d'unicite.
+     * The name given to a run that the caller has not named: the job name, then the instant in
+     * UTC to the second. Readable in the list of executions, and enough to distinguish two
+     * launches of the same job — the column has no uniqueness constraint.
      */
-    static String defaultRunName(String lance, Instant now) {
-        String base = StringUtils.isBlank(lance) ? "run" : lance.trim();
+    static String defaultRunName(String launched, Instant now) {
+        String base = StringUtils.isBlank(launched) ? "run" : launched.trim();
         return base + " " + now.truncatedTo(ChronoUnit.SECONDS).toString().replace("T", " ").replace("Z", "") + " UTC";
     }
 
     /**
-     * Ce qu'un run peut emporter vers un DEVICE (ADR 0027, ADR 0025 « cluster externe », revue
-     * sécurité du 2026-10-01 point 3). Le cluster d'un device est contrôlé par un membre du
-     * locataire : le Secret du run y est lisible par lui.
+     * What a run may take with it to a DEVICE (ADR 0027, ADR 0025 "external cluster", security
+     * review of 2026-10-01 point 3). A device's cluster is controlled by a member of the
+     * tenant: the run's Secret is readable there by them.
      * <ul>
-     *   <li>une bibliothèque fichier ou une source S3 low-code demanderait les clés RGW du LOCATAIRE
-     *       (tous ses buckets, en écriture) : jamais vers un device, fiable ou non ;</li>
-     *   <li>l'identité du job (son secret client) : seulement vers un device marqué {@code trusted}
-     *       par l'administrateur de la plateforme.</li>
+     *   <li>a file library or a low-code S3 source would require the TENANT's RGW keys
+     *       (all its buckets, with write access): never to a device, trusted or not;</li>
+     *   <li>the job identity (its client secret): only to a device marked {@code trusted}
+     *       by the platform administrator.</li>
      * </ul>
      */
     static Optional<InternalException> deviceRunViolation(Device device, Job job) {
         return deviceRunViolation(device, job, null);
     }
 
-    /** Avec le locataire : un job hadoop sur son datalake S3 emporte aussi ses clés (contre-revue du 2026-10-24, C). */
+    /** With the tenant: a hadoop job on its S3 datalake also takes its keys with it (counter-review of 2026-10-24, C). */
     static Optional<InternalException> deviceRunViolation(Device device, Job job, Tenant tenant) {
         if (UntrustedClusters.carriesObjectStorageKeys(job)) {
             return Optional.of(StandardErrorCodes.DEVICE_S3_UNSUPPORTED.wrapAsException(device.getId()));
@@ -1068,10 +1083,10 @@ public class JobManager implements JobManagerInputPort {
 
     private Mono<JobRun> createRun(Tenant tenant, Authentication a, JobRun jobRun, WithTargetAndMetadata withTargetAndMetadata, Job job, List<FirewallRule> firewallRules) {
         if (withTargetAndMetadata instanceof Device device && graal.systems.system.DeviceModes.isAgent(device)) {
-            // ADR 0085 : un device agent ne reçoit JAMAIS d'identité, de secret ni d'identifiants de
-            // registre en v1, fiable ou non — refus nommé (DEVICE_IDENTITY_UNSUPPORTED), comme
-            // deviceRunViolation refuse plutôt que d'omettre. Les bibliothèques fichier, elles, partent
-            // DANS la commande signée : les clés S3 du locataire restent sur la plateforme.
+            // ADR 0085: an agent device NEVER receives an identity, a secret or registry
+            // credentials in v1, trusted or not — explicit refusal (DEVICE_IDENTITY_UNSUPPORTED), just as
+            // deviceRunViolation refuses rather than omits. File libraries, for their part, go
+            // INSIDE the signed command: the tenant's S3 keys stay on the platform.
             Optional<RuntimeException> refused = this.edgeRunDispatcher == null
                     ? Optional.of(StandardErrorCodes.EDGE_DISABLED.wrapAsException("no edge component in this process"))
                     : this.edgeRunDispatcher.refusal(device, job);
@@ -1084,8 +1099,8 @@ public class JobManager implements JobManagerInputPort {
                 return Mono.error(refused.get());
             }
         } else if (withTargetAndMetadata instanceof Infrastructure infrastructure) {
-            // Revue du 2026-10-24 (ADR 0025) : une infrastructure dont la cible a été écrite par un administrateur
-            // de locataire vise un cluster qu'il contrôle — même règle qu'un device NON fiable, refus nommé.
+            // Review of 2026-10-24 (ADR 0025): an infrastructure whose target was written by a tenant
+            // administrator points to a cluster they control — same rule as an UNTRUSTED device, explicit refusal.
             Optional<InternalException> refused = UntrustedClusters.infrastructureRunViolation(infrastructure, job, tenant,
                     scopedTenantStorageOnUntrusted());
             if (refused.isPresent()) {
@@ -1098,20 +1113,20 @@ public class JobManager implements JobManagerInputPort {
                     if (refused != null) {
                         return Mono.error(refused);
                     }
-                    // Le type choisi au lancement remplace celui du job pour CE run (lot L05, F4.2) :
-                    // enrichisseurs (quota), ordonnanceur (limites du pod) et usage le voient tous.
+                    // The type chosen at launch replaces the job's for THIS run (lot L05, F4.2):
+                    // enrichers (quota), scheduler (pod limits) and usage all see it.
                     RunInstanceType.applyTo(job, jobRun);
-                    // Les garde-fous de calcul d'une politique d'agent (2026-12-05) : types, durée, simultanéité,
-                    // dépense — AVANT toute écriture. L'échéance imposée ne vaut que pour CE run (job en mémoire).
+                    // The compute guardrails of an agent policy (2026-12-05): types, duration, concurrency,
+                    // spending — BEFORE any write. The imposed deadline only applies to THIS run (job in memory).
                     return guardLaunch(tenant, job, jobRun)
                             .then(Mono.defer(() -> createCheckedRun(tenant, a, jobRun, withTargetAndMetadata, job, firewallRules)));
                 });
     }
 
     /**
-     * Le garde-fou de lancement posé par le pont des politiques d'agent (absent : rien). Un refus est une erreur nommée ;
-     * sinon l'échéance qu'il impose, plus courte que celle du job, devient celle du run : l'ordonnanceur coupe le run à
-     * cette échéance ({@code activeDeadlineSeconds}). Le job stocké ne change pas.
+     * The launch guardrail set by the agent policy bridge (absent: nothing). A refusal is an explicit error;
+     * otherwise the deadline it imposes, shorter than the job's, becomes the run's: the scheduler cuts the run at
+     * this deadline ({@code activeDeadlineSeconds}). The stored job does not change.
      */
     Mono<Void> guardLaunch(Tenant tenant, Job job, JobRun jobRun) {
         if (this.runLaunchGuard == null) {
@@ -1122,21 +1137,21 @@ public class JobManager implements JobManagerInputPort {
                 .then();
     }
 
-    /** Le garde-fou de lancement (politiques d'agent) ; absent dans les tests qui construisent le gestionnaire à la main. */
+    /** The launch guardrail (agent policies); absent in the tests that build the manager by hand. */
     @Setter
     @Autowired(required = false)
     private graal.systems.system.adapter.RunLaunchGuardAdapter runLaunchGuard;
 
     private Mono<JobRun> createCheckedRun(Tenant tenant, Authentication a, JobRun jobRun, WithTargetAndMetadata withTargetAndMetadata, Job job, List<FirewallRule> firewallRules) {
-        // L'identifiant d'un run lancé sous `Idempotency-Key` est attribué AVANT la création (IdempotentCreationManager) :
-        // c'est ce qui permet à un rejeu de retrouver le run. Sans clé, un UUID tiré au hasard, comme toujours.
+        // The id of a run launched under `Idempotency-Key` is assigned BEFORE creation (IdempotentCreationManager):
+        // that is what allows a replay to find the run again. Without a key, a random UUID, as always.
         return Mono.deferContextual(context -> createCheckedRun(tenant, a, jobRun, withTargetAndMetadata, job, firewallRules,
                 IdempotentCreation.idFrom(context)));
     }
 
     private Mono<JobRun> createCheckedRun(Tenant tenant, Authentication a, JobRun jobRun, WithTargetAndMetadata withTargetAndMetadata, Job job, List<FirewallRule> firewallRules, String runId) {
         jobRun.setStatus("unknown");
-        // #1048 : la raison d'un échec est écrite par le serveur à la fin du run, jamais posée au lancement.
+        // #1048: the reason for a failure is written by the server at the end of the run, never set at launch.
         if (jobRun.getMetadata() != null) {
             jobRun.getMetadata().any().remove(graal.systems.system.RunFailures.RUN_METADATA);
         }
@@ -1145,14 +1160,14 @@ public class JobManager implements JobManagerInputPort {
         jobRun.setJobId(job.getId());
         jobRun.setProjectId(job.getProjectId());
 
-        // `s_system.run.name` est NOT NULL en base et FACULTATIF au contrat. Sans nom, la requete
-        // tombait sur `IllegalArgumentException: Value for parameter name must not be null` —
-        // rendu au client en 500 `UNKNOWN` (meme famille que tenant.name / tenant.email, mesure
-        // du 2026-09-26). Un nom de run se DEDUIT, donc on ne refuse pas l'appel : on le nomme,
-        // comme la console l'affichera. Les clients qui en fabriquaient un (l'outil MCP
-        // `run_job`) continuent d'imposer le leur.
+        // `s_system.run.name` is NOT NULL in the database and OPTIONAL in the contract. Without a name, the request
+        // hit `IllegalArgumentException: Value for parameter name must not be null` —
+        // returned to the client as a 500 `UNKNOWN` (same family as tenant.name / tenant.email, measurement
+        // of 2026-09-26). A run name is DERIVED, so the call is not refused: it is named,
+        // as the console will display it. Clients that made one up (the MCP tool
+        // `run_job`) keep imposing theirs.
         if (StringUtils.isBlank(jobRun.getName())) {
-            // `created` vient d'etre pose par createRunForJob ; le repli couvre les autres appelants.
+            // `created` has just been set by createRunForJob; the fallback covers the other callers.
             jobRun.setName(defaultRunName(job.getName(), jobRun.getCreated() == null ? this.instantFactory.now() : jobRun.getCreated()));
         }
 
@@ -1175,37 +1190,37 @@ public class JobManager implements JobManagerInputPort {
             }
         }
         if (job.getOptions() instanceof LowCodeOptions options) {
-            // Un job écrit avant le correctif peut encore porter des clés : il ne part pas vers un pod.
+            // A job written before the fix may still carry keys: it does not go to a pod.
             just = checkLowCodeCredentials(job).then(just);
             just = just.flatMap(t2 -> this.codeVerifierAdapter.verify(tenant, "etl", options.getMode(), options.getDefinition().toPrettyString()).thenReturn(t2));
         }
 
         return just
-                // Revue du 2026-09-30, point 3 : la définition low-code est FIGÉE dans le run (empreinte,
-                // identité, mode) ; l'init-container reçoit le code de CETTE version, pas de la
-                // définition courante du job, que son auteur a pu changer depuis le lancement.
+                // Review of 2026-09-30, point 3: the low-code definition is FROZEN in the run (fingerprint,
+                // identity, mode); the init-container receives the code of THAT version, not of the
+                // current definition of the job, which its author may have changed since the launch.
                 .doOnNext(t3 -> freezeLowCodeDefinition(t3.getT2(), t3.getT3()))
-                // Point 6 : on fige ET on lance le MÊME objet job (celui des enrichisseurs, t3.getT2()) :
-                // les clés S3 sont résolues sur la définition qui est figée, pas sur une autre copie.
+                // Point 6: we freeze AND launch the SAME job object (that of the enrichers, t3.getT2()):
+                // the S3 keys are resolved on the definition that is frozen, not on another copy.
                 .flatMap(t3 -> this.jobRepositoryAdapter.createRunForJob(tenant, t3.getT2(), t3.getT3())
                         .flatMap(res -> t3.getT2().getOptions() instanceof SqlOptions
-                                // F3.3 (lot L05) : un job SQL ne passe pas par l'ordonnanceur Kubernetes.
+                                // F3.3 (lot L05): a SQL job does not go through the Kubernetes scheduler.
                                 ? sqlJobRunner().prepare(tenant, t3.getT2(), res)
-                                // ADR 0085 : un device agent non plus — commande signée dans la boîte d'envoi.
+                                // ADR 0085: neither does an agent device — signed command in the outbox.
                                 : withTargetAndMetadata instanceof Device device && graal.systems.system.DeviceModes.isAgent(device)
                                 ? edgeRunDispatcher().dispatch(tenant, device, t3.getT2(), res)
                                 : this.jobSchedulerAdapter.run(tenant, t3.getT2(), res, firewallRules))
                         // TODO
                         .flatMap(res -> this.jobRepositoryAdapter.updateRun(tenant, job, res).map(r -> Tuples.of(job, r)))
-                        // Le run est écrit (statut `running`) : l'exécution SQL peut commencer, ses
-                        // événements ne seront plus écrasés par cette écriture.
+                        // The run is written (status `running`): the SQL execution can start, its
+                        // events will no longer be overwritten by this write.
                         .doOnNext(r -> {
                             if (t3.getT2().getOptions() instanceof SqlOptions) {
                                 sqlJobRunner().start(tenant, t3.getT2(), r.getT2());
                             }
                         })
-                        // ADR 0085 : de même, la commande edge ne part qu'une fois le statut `pending` écrit —
-                        // un événement du device plus rapide que cette écriture serait écrasé par elle.
+                        // ADR 0085: likewise, the edge command only goes once the `pending` status is written —
+                        // a device event faster than this write would be overwritten by it.
                         .flatMap(r -> withTargetAndMetadata instanceof Device device && graal.systems.system.DeviceModes.isAgent(device)
                                 ? edgeRunDispatcher().release(tenant, device, r.getT2()).thenReturn(r)
                                 : Mono.just(r))
@@ -1229,10 +1244,10 @@ public class JobManager implements JobManagerInputPort {
     @Transactional(readOnly = true)
     @Override
     public Flux<JobRun> findRunsByJobId(Tenant tenant, String jobId) {
-        // `findJobByJobId` rend un Mono VIDE pour un job inconnu, et un flatMapMany sur du vide rend
-        // une liste vide : la route répondait donc `200 []` pour un identifiant qui n'existe pas —
-        // « aucun run » et « aucun job » devenaient indistinguables (mesuré par le chantier 15,
-        // docs/handoff/J3-15.md §2). Un agent qui sonde un run ne peut rien en conclure.
+        // `findJobByJobId` returns an EMPTY Mono for an unknown job, and a flatMapMany on empty returns
+        // an empty list: the route therefore answered `200 []` for an id that does not exist —
+        // "no run" and "no job" became indistinguishable (measured by workstream 15,
+        // docs/handoff/J3-15.md §2). An agent probing a run can conclude nothing from it.
         return this.findJobByJobId(tenant, jobId)
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.JOB_NOT_FOUND.wrapAsException(jobId)))
                 .flatMapMany(j -> this.jobRepositoryAdapter.findRunsByJobId(tenant, j).map(r -> Tuples.of(j, r)))
@@ -1240,11 +1255,14 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Le statut rendu pour un run encore {@code unknown} d'après son Job Kubernetes (lecture seule, rien n'est écrit).
-     * Suivi des runs actif (2026-11-26) : un Job fini est rendu {@code running} — le run n'est {@code complete} ou
-     * {@code failed} qu'une fois l'événement de fin écrit, avec ses résultats ({@code EventManager#statusOf}) ; un client
-     * qui lisait les résultats au premier statut terminal les ratait. Suivi coupé ({@code graal.run.watcher.enabled=false}) :
-     * ce sondage est la seule source du statut, rendu tel quel. Visible pour les tests.
+     * The status returned for a run still {@code unknown} according to its Kubernetes Job (read only, nothing is
+     * written).
+     * Run follow-up active (2026-11-26): a finished Job is returned as {@code running} — the run is {@code complete}
+     * or
+     * {@code failed} only once the end event is written, with its results ({@code EventManager#statusOf}); a client
+     * that read the results at the first terminal status missed them. Follow-up disabled
+     * ({@code graal.run.watcher.enabled=false}): this probe is the only source of the status, returned as is.
+     * Visible for tests.
      */
     static String remoteStatus(String remote, boolean watcherEnabled) {
         return watcherEnabled && graal.systems.system.RunStatuses.isTerminal(remote) ? "running" : remote;
@@ -1273,8 +1291,8 @@ public class JobManager implements JobManagerInputPort {
         return this.findJobByJobId(tenant, jobId)
                 .flatMap(j -> this.jobRepositoryAdapter.findRunByJobIdAndRunId(tenant, jobId, runId)
                         .map(r -> {
-                            // Un service sur un device (ADR 0085) n'a ni métadonnées ni infrastructure : pas d'URL
-                            // publique, et surtout pas de NullPointerException (GET et PATCH du run en 500).
+                            // A service on a device (ADR 0085) has neither metadata nor infrastructure: no public
+                            // URL, and above all no NullPointerException (GET and PATCH of the run as 500).
                             if (j.isContinuous() && StringUtils.isNotBlank(r.getInfrastructureId())) {
                                 if (r.getMetadata() == null) {
                                     r.setMetadata(new Metadata());
@@ -1288,8 +1306,8 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Le job SQL (F3.3, lot L05) : par CHAMP et facultatif, comme {@link #deviceApiserverPolicy} — les
-     * tests de ce gestionnaire le construisent avec ses arguments positionnels.
+     * The SQL job (F3.3, lot L05): per FIELD and optional, like {@link #deviceApiserverPolicy} — this
+     * manager's tests build it with its positional arguments.
      */
     @Setter
     @Autowired(required = false)
@@ -1310,7 +1328,7 @@ public class JobManager implements JobManagerInputPort {
         return Mono.defer(() -> sqlJobRunner().checkDefinition(tenant, job));
     }
 
-    /** Un type d'instance facultatif : absent, rien ; nommé, il doit exister. */
+    /** An optional instance type: absent, nothing; named, it must exist. */
     private static void checkOptionalInstanceType(Map<String, InstanceType> instanceTypes, String instanceType) {
         if (StringUtils.isNotBlank(instanceType) && !instanceTypes.containsKey(instanceType)) {
             throw StandardErrorCodes.INSTANCE_TYPE_NOT_FOUND.wrapAsException(instanceType);
@@ -1318,9 +1336,9 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Une bibliothèque {@code file} sans clé : 400 {@code MISSING_PARAMETER} qui nomme le champ, à l'écriture du job.
-     * Avant (mesuré le 2026-10-29), le job s'enregistrait, et c'est son LANCEMENT qui sortait en 500 anonyme
-     * (« Key cannot be empty », SDK S3) — le cas d'un client qui pose la clé rendue par un envoi échoué.
+     * A {@code file} library without a key: 400 {@code MISSING_PARAMETER} naming the field, when the job is written.
+     * Before (measured on 2026-10-29), the job was saved, and it was its LAUNCH that came out as an anonymous 500
+     * ("Key cannot be empty", S3 SDK) — the case of a client that puts in the key returned by a failed upload.
      */
     static Mono<Void> checkFileLibraryKeys(Job job) {
         List<graal.systems.system.Library> libraries = job.getLibraries();
@@ -1347,9 +1365,9 @@ public class JobManager implements JobManagerInputPort {
     @Transactional
     @Override
     public Mono<Job> createJob(Tenant tenant, Project project, Job job) {
-        // Le projet AVANT les contrôles : celui des connexions (options.connections) lit les connexions du
-        // projet du job. Posé plus bas seulement, toute création qui citait une connexion sortait en 400
-        // MISSING_PARAMETER project_id (mesuré le 2026-10-21, dev/smoke/client360.sh).
+        // The project BEFORE the checks: the connections one (options.connections) reads the connections of the
+        // job's project. Set only further down, every creation that cited a connection came out as a 400
+        // MISSING_PARAMETER project_id (measured on 2026-10-21, dev/smoke/client360.sh).
         job.setProjectId(project.getId());
         java.util.Map<String, String> revealed = new java.util.concurrent.ConcurrentHashMap<>();
         return refuseHadoopJobType(job).then(Mono.fromRunnable(() -> { HadoopAssess.normalize(job); HdfsCopy.normalize(job); IcebergMigration.normalize(job); Compare.normalize(job); KafkaMirror.normalize(job); })).then(checkMirrorStreams(tenant, job)).then(graal.systems.system.domain.notifications.NotificationSecrets.refuseUnsupported(job.getNotifications())).then(checkFileLibraryKeys(job)).then(checkSecretsNeedIdentity(job)).then(checkConnectionBindings(tenant, job)).then(checkDockerImage(tenant, job)).then(JobPlanning.checkCatchUp(job.getSchedule(), StandardErrorCodes.JOB_INVALID)).then(checkLowCodeCredentials(job)).then(checkSql(tenant, job)).then(checkIdentityUse(tenant, job.getIdentityId())).then(ScheduleTarget.check(this.rbacService, tenant, null, job.getSchedule(), StandardErrorCodes.JOB_INVALID)).then(UserLabels.verify(job.getMetadata(), StandardErrorCodes.JOB_INVALID)).then(SlaValidation.verify(job.getSla(), StandardErrorCodes.JOB_INVALID)).then(
@@ -1368,20 +1386,20 @@ public class JobManager implements JobManagerInputPort {
                                                             throw StandardErrorCodes.MISSING_PARAMETER.wrapAsException("options");
                                                         }
 
-                                                        // Attribué d'avance sous `Idempotency-Key` (IdempotentCreationManager), tiré au hasard sinon.
+                                                        // Assigned in advance under `Idempotency-Key` (IdempotentCreationManager), random otherwise.
                                                         job.setId(IdempotentCreation.idFrom(context));
                                                         job.setProjectId(project.getId());
                                                         SasGitPasswords.seal(this.secretStore, tenant, job.getId(), job);
 
                                                         InternalAuthentication authentication = (InternalAuthentication) a;
                                                         if (AuthenticationType.USER.equals(authentication.getType())) {
-                                                            // C'est l'owner du JOB qu'on pose ici, pas celui du projet : la ligne
-                                                            // écrivait `project.setOwner(...)`, un copier-coller de
-                                                            // `createProject` — le projet n'est même pas réécrit ensuite, donc
-                                                            // l'affectation était perdue ET le job partait avec `owner: null`.
-                                                            // Mesuré par le chantier 15 (docs/handoff/J3-15.md §2) : un job créé
-                                                            // par un utilisateur n'avait pas de propriétaire, et c'est `owner`
-                                                            // que lisent les notifications de fin de run
+                                                            // It is the JOB's owner that is set here, not the project's: the line
+                                                            // wrote `project.setOwner(...)`, a copy-paste from
+                                                            // `createProject` — the project is not even rewritten afterwards, so
+                                                            // the assignment was lost AND the job went out with `owner: null`.
+                                                            // Measured by workstream 15 (docs/handoff/J3-15.md §2): a job created
+                                                            // by a user had no owner, and it is `owner`
+                                                            // that the end-of-run notifications read
                                                             // (`EventManager#createJobNotification`).
                                                             job.setOwner(authentication.getUser().getId());
                                                         } else if (AuthenticationType.CLIENT.equals(authentication.getType())) {
@@ -1423,16 +1441,17 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Les affectations posées à la création d'un job.
+     * The assignments set when a job is created.
      * <ol>
-     *   <li>{@code job-owner} à son créateur (l'utilisateur courant, ou le propriétaire déclaré par
-     *       une Application) ;</li>
-     *   <li><strong>{@code Job Reader} à l'identité du job</strong> ({@code identity_id}), quel que soit
-     *       le créateur. Au démarrage de chaque run, l'init-container {@code pull-secrets-and-files}
-     *       rappelle l'API SOUS CETTE IDENTITÉ ({@code GET /jobs/{id}/runs/{id}/files/unseal.properties}),
-     *       et {@code getFile} exige {@code /job/read} sur le job. Sans ce droit, mesuré le 2026-09-30 :
-     *       un job créé par agent-mcp ({@code create_job}) lançait des runs qui recevaient 400, et le
-     *       seed devait poser ce rôle à la main pour le job de démonstration.</li>
+     *   <li>{@code job-owner} to its creator (the current user, or the owner declared by
+     *       an Application);</li>
+     *   <li><strong>{@code Job Reader} to the job identity</strong> ({@code identity_id}), whoever
+     *       the creator. When each run starts, the {@code pull-secrets-and-files} init-container
+     *       calls the API back UNDER THIS IDENTITY ({@code GET /jobs/{id}/runs/{id}/files/unseal.properties}),
+     *       and {@code getFile} requires {@code /job/read} on the job. Without this permission, measured on
+     *       2026-09-30:
+     *       a job created by agent-mcp ({@code create_job}) launched runs that received 400, and the
+     *       seed had to set this role by hand for the demonstration job.</li>
      * </ol>
      */
     Mono<Job> assignAfterCreation(Tenant tenant, InternalAuthentication authentication, Job job, Job created) {
@@ -1461,9 +1480,9 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Un job notebook (ADR 0042 §4) : un notebook déposé ({@code notebook}, chemin relatif sous
-     * {@code /workspace}) OU inline ({@code source}, JSON nbformat 4, au plus
-     * {@value graal.systems.system.NotebookOptions#MAX_SOURCE_BYTES} octets), jamais les deux.
+     * A notebook job (ADR 0042 §4): an uploaded notebook ({@code notebook}, relative path under
+     * {@code /workspace}) OR inline ({@code source}, nbformat 4 JSON, at most
+     * {@value graal.systems.system.NotebookOptions#MAX_SOURCE_BYTES} bytes), never both.
      */
     static void checkNotebook(graal.systems.system.NotebookOptions notebook) {
         boolean path = notebook.getNotebook() != null && !notebook.getNotebook().isBlank();
@@ -1510,23 +1529,23 @@ public class JobManager implements JobManagerInputPort {
     }
 
     private Map<String, InstanceType> checkInstanceTypes(Job job, Map<String, InstanceType> instanceTypes) {
-        // Sans options, la ligne suivante tombait en NullPointerException : un 500 anonyme pour un
-        // corps incomplet (mesuré le 2026-10-01, POST /projects/{id}/jobs sans options).
+        // Without options, the next line hit a NullPointerException: an anonymous 500 for an
+        // incomplete body (measured on 2026-10-01, POST /projects/{id}/jobs without options).
         if (job.getOptions() == null) {
             throw StandardErrorCodes.MISSING_PARAMETER.wrapAsException("options");
         }
         if (job.getOptions() instanceof SqlOptions) {
-            // F3.3 (lot L05) : un job SQL n'a pas de pod, son type d'instance est facultatif.
+            // F3.3 (lot L05): a SQL job has no pod, its instance type is optional.
             checkOptionalInstanceType(instanceTypes, job.getOptions().getInstanceType());
         } else {
             checkInstanceType(instanceTypes, job.getOptions().getInstanceType(), "instanceType");
         }
         if (job.getOptions() instanceof SparkOptions) {
-            // Spark LOCAL (D1, 2026-09-29) : un seul pod, dimensionné par instanceType ; DISTRIBUÉ dès
-            // numberExecutors >= 2 (ADR 0047, SparkClusterSpec). driverInstanceType est accepté et ignoré.
+            // Spark LOCAL (D1, 2026-09-29): a single pod, sized by instanceType; DISTRIBUTED from
+            // numberExecutors >= 2 (ADR 0047, SparkClusterSpec). driverInstanceType is accepted and ignored.
         } else if (job.getOptions() instanceof FlinkOptions) {
-            // Flink (ADR 0044) : LOCAL (un seul pod, instanceType) sans number_task_managers ; au-delà,
-            // un cluster STANDALONE du run (FlinkClusterSpec), dont les types d'instance sont vérifiés.
+            // Flink (ADR 0044): LOCAL (a single pod, instanceType) without number_task_managers; beyond that,
+            // a STANDALONE cluster of the run (FlinkClusterSpec), whose instance types are checked.
             if (job.getOptions().isGpu()) {
                 throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("GPU unavailable for the Flink runtime");
             }
@@ -1541,12 +1560,12 @@ public class JobManager implements JobManagerInputPort {
             }
             checkNotebook(notebook);
         } else if (job.getOptions() instanceof DaskOptions) {
-            // Dask LOCAL (D1, v1.1) : un seul pod, dimensionné par instanceType (LocalRuntimeMode).
-            // driverInstanceType, workerInstanceType et numberWorkers sont acceptés et ignorés.
+            // Dask LOCAL (D1, v1.1): a single pod, sized by instanceType (LocalRuntimeMode).
+            // driverInstanceType, workerInstanceType and numberWorkers are accepted and ignored.
         } else if (DistributedTraining.isDistributed(job.getOptions())) {
-            // ADR 0048 : un Job indexé, tous les membres à la taille des workers (DistributedTraining).
-            // Les types d'instance des rôles sont FACULTATIFS (à défaut : instanceType), mais un type
-            // nommé doit exister ; le nombre de membres est borné.
+            // ADR 0048: an indexed Job, all members at the workers' size (DistributedTraining).
+            // The instance types of the roles are OPTIONAL (failing that: instanceType), but a
+            // named type must exist; the number of members is bounded.
             try {
                 DistributedTraining.of(job.getOptions());
             } catch (IllegalArgumentException e) {
@@ -1567,10 +1586,10 @@ public class JobManager implements JobManagerInputPort {
             } else if (job.getOptions() instanceof XgboostOptions options) {
                 checkOptionalInstanceType(instanceTypes, options.getMasterInstanceType());
                 checkOptionalInstanceType(instanceTypes, options.getWorkerInstanceType());
-                // F4.3 (lot L05) : XGBoost sait se servir d'une carte (image pytorch-gpu, device=cuda).
+                // F4.3 (lot L05): XGBoost knows how to use a card (pytorch-gpu image, device=cuda).
             } else if (job.getOptions() instanceof RayOptions options) {
-                // Ray RÉPARTI (number_workers >= 2) : tête + workers de la taille des workers. Pas de carte : l'image
-                // ray est celle du CPU (F4.3 : aucun nœud GPU prouvé).
+                // DISTRIBUTED Ray (number_workers >= 2): head + workers at the workers' size. No card: the
+                // ray image is the CPU one (F4.3: no GPU node proven).
                 checkOptionalInstanceType(instanceTypes, options.getDriverInstanceType());
                 checkOptionalInstanceType(instanceTypes, options.getWorkerInstanceType());
                 if (job.getOptions().isGpu()) {
@@ -1581,8 +1600,8 @@ public class JobManager implements JobManagerInputPort {
             if (job.getOptions().isGpu()) {
                 throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("GPU unavailable for the DBT runtime");
             }
-            // D1, v1.1 : une commande hors liste est refusée ICI (400), pas dans le pod ; un adaptateur
-            // absent de l'image répond 501 feature_disabled (DbtCommands).
+            // D1, v1.1: a command outside the list is refused HERE (400), not in the pod; an adapter
+            // missing from the image answers 501 feature_disabled (DbtCommands).
             try {
                 DbtCommands.parse(options.getCommand());
             } catch (IllegalArgumentException e) {
@@ -1603,20 +1622,20 @@ public class JobManager implements JobManagerInputPort {
                 throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("GPU unavailable for the Airflow runtime");
             }
         } else if (job.getOptions() instanceof SASOptions sas) {
-            // L12 (ADR 0052) : le programme part dans la ConfigMap du run (1 Mio au plus, clés et
-            // métadonnées comprises) ; vide ou trop gros, il est refusé ICI (400), pas dans le pod.
+            // L12 (ADR 0052): the program goes into the run's ConfigMap (1 MiB at most, keys and
+            // metadata included); empty or too big, it is refused HERE (400), not in the pod.
             SasPrograms.check(sas);
             if (job.getOptions().isGpu()) {
                 throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("GPU unavailable for the SAS runtime");
             }
         } else if (job.getOptions() instanceof graal.systems.system.DltOptions dlt) {
-            // ADR 0110 : dépôt, répertoire, point d'entrée et paramètres refusés ICI (400 nommé), pas dans le pod.
+            // ADR 0110: repository, directory, entry point and parameters refused HERE (explicit 400), not in the pod.
             graal.systems.system.DltPrograms.check(dlt);
             if (job.getOptions().isGpu()) {
                 throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("GPU unavailable for the dlt runtime");
             }
         } else if (job.getOptions() instanceof graal.systems.system.DbmateOptions dbmate) {
-            // ADR 0118 : dépôt, dossier des migrations, commande, script `after` et base visée refusés ICI (400 nommé).
+            // ADR 0118: repository, migrations folder, command, `after` script, target database: refused HERE (explicit 400).
             graal.systems.system.DbmatePrograms.check(dbmate, job.getSecrets() != null && !job.getSecrets().isEmpty());
             if (job.getOptions().isGpu()) {
                 throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("GPU unavailable for the dbmate runtime");
@@ -1628,8 +1647,8 @@ public class JobManager implements JobManagerInputPort {
             }
         }
         if (job.getOptions().isGpu()) {
-            // F4.3 (lot L05) : seuls TensorFlow, PyTorch et XGBoost ont une image GPU ; et le pod doit
-            // être d'un type d'instance qui porte des cartes (gpus >= 1), sinon il ne demanderait rien.
+            // F4.3 (lot L05): only TensorFlow, PyTorch and XGBoost have a GPU image; and the pod must
+            // be of an instance type that carries cards (gpus >= 1), otherwise it would request nothing.
             if (!GpuScheduling.supportsGpu(job.getOptions())) {
                 throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("GPU unavailable for the "
                         + job.getOptions().getClass().getSimpleName().replace("Options", "") + " runtime");
@@ -1644,12 +1663,12 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Lot L04 (2026-10-10) : les types JVM, flux et Hadoop du registre §0 ({@code spring-batch},
+     * Lot L04 (2026-10-10): the JVM, stream and Hadoop types of registry §0 ({@code spring-batch},
      * {@code spring-cloud-data-flow}, {@code akka-data-pipeline}, {@code beam}, {@code pulsar},
      * {@code apachehadoop}, {@code apachemapreduce}, {@code hive}, {@code apachesqoop}, {@code docker}).
-     * Tout ce qui ferait échouer le run dans son pod est refusé ICI, en 400 nommé.
+     * Everything that would make the run fail in its pod is refused HERE, with an explicit 400.
      */
-    /** Le type d'instance des workers Spark d'un hive ou d'un apachesqoop distribué (ADR 0105, H7) : connu, s'il est écrit. */
+    /** The instance type of the Spark workers of a distributed hive or apachesqoop (ADR 0105, H7): known, if written. */
     static void checkExecutorInstanceType(Map<String, InstanceType> instanceTypes, String executorInstanceType) {
         if (StringUtils.isNotBlank(executorInstanceType) && instanceTypes != null && !instanceTypes.containsKey(executorInstanceType)) {
             throw StandardErrorCodes.INSTANCE_TYPE_NOT_FOUND.wrapAsException(executorInstanceType);
@@ -1657,9 +1676,10 @@ public class JobManager implements JobManagerInputPort {
     }
 
     /**
-     * Sqoop distribué (ADR 0105, H7) : les workers n'ont pas les clés S3 du bucket (elles ne vont qu'au driver, règle 9) ;
-     * seul un import vers une table Iceberg ({@code --hive-import}, signature déportée par la façade du catalogue) y
-     * écrit. Ailleurs : 400 nommé, plutôt qu'un run qui échoue chez les exécuteurs.
+     * Distributed Sqoop (ADR 0105, H7): the workers do not have the bucket's S3 keys (they only go to the driver,
+     * rule 9);
+     * only an import into an Iceberg table ({@code --hive-import}, signing offloaded to the catalog facade) writes
+     * there. Elsewhere: explicit 400, rather than a run that fails in the executors.
      */
     static void checkDistributedSqoop(SqoopOptions sqoop, java.util.List<String> words) {
         if (graal.systems.system.SparkClusterSpec.of(sqoop).isEmpty()) {
@@ -1681,7 +1701,7 @@ public class JobManager implements JobManagerInputPort {
                     + options.getClass().getSimpleName().replace("Options", "") + " runtime");
         }
         if (options instanceof BeamOptions beam) {
-            // Beam Python (§3.22, 2026-11-09) : point d'entrée Python, pas de jar ; les champs Java y sont refusés.
+            // Beam Python (§3.22, 2026-11-09): Python entry point, no jar; the Java fields are refused for it.
             checkBeamLanguage(beam);
         } else if (options instanceof JvmOptions jvm && jvm.getMainLibrary() == null) {
             throw StandardErrorCodes.MISSING_PARAMETER.wrapAsException("main_library");
@@ -1713,51 +1733,53 @@ public class JobManager implements JobManagerInputPort {
             }
             checkDistributedSqoop(sqoop, words);
             checkExecutorInstanceType(instanceTypes, sqoop.getExecutorInstanceType());
-            // Sqoop clé en main (2026-10-19) : la connexion du projet fournit --connect, --username et le mot de
-            // passe ; les écrire aussi serait ambigu (lequel gagne ?). Sans connexion, --connect est requis.
+            // Turnkey Sqoop (2026-10-19): the project connection provides --connect, --username and the
+            // password; writing them too would be ambiguous (which one wins?). Without a connection, --connect is required.
             boolean connect = words.stream().anyMatch(w -> w.equals("--connect") || w.startsWith("--connect="));
             boolean username = words.stream().anyMatch(w -> w.equals("--username") || w.startsWith("--username="));
             if (StringUtils.isNotBlank(sqoop.getConnectionId())) {
                 if (!sqoop.getConnectionId().strip().matches("[A-Za-z0-9-]{1,64}")) {
                     throw graal.systems.core.SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException(
-                            "connection_id", "l'identifiant d'une connexion de données du projet", sqoop.getConnectionId());
+                            "connection_id", "the identifier of a data connection of the project", sqoop.getConnectionId());
                 }
                 if (connect || username || StringUtils.isNotBlank(sqoop.getPasswordEnv())) {
-                    throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("connection_id : la connexion fournit"
-                            + " --connect, --username et le mot de passe ; les retirer de command et de password_env");
+                    throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("connection_id: the connection provides"
+                            + " --connect, --username and the password; remove them from command and password_env");
                 }
             } else if (!connect) {
-                throw StandardErrorCodes.MISSING_PARAMETER.wrapAsException("connection_id (ou --connect dans command)");
+                throw StandardErrorCodes.MISSING_PARAMETER.wrapAsException("connection_id (or --connect in command)");
             }
             if (StringUtils.isNotBlank(sqoop.getPasswordEnv()) && !sqoop.getPasswordEnv().matches("[A-Za-z_][A-Za-z0-9_]*")) {
                 throw graal.systems.core.SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException(
-                        "password_env", "un nom de secret du job ([A-Za-z_][A-Za-z0-9_]*)", sqoop.getPasswordEnv());
+                        "password_env", "a secret name of the job ([A-Za-z_][A-Za-z0-9_]*)", sqoop.getPasswordEnv());
             }
         } else if (options instanceof DockerOptions docker) {
             if (StringUtils.isBlank(docker.getImage()) && StringUtils.isBlank(docker.getDockerImage())) {
                 throw StandardErrorCodes.MISSING_PARAMETER.wrapAsException("image");
             }
-            // Règle 9 (backend/CLAUDE.md, ADR 0083) : jamais d'identifiant de registre PORTÉ PAR LE JOB. Une image
-            // privée se tire avec `<clé>-pull`, créé depuis le secret de registre du LOCATAIRE (métadonnée
-            // `registry-secret-id`, posée par l'administrateur) si l'allowlist du locataire autorise l'image.
+            // Rule 9 (backend/CLAUDE.md, ADR 0083): never a registry credential CARRIED BY THE JOB. A private
+            // image is pulled with `<key>-pull`, created from the TENANT's registry secret (metadata
+            // `registry-secret-id`, set by the administrator) if the tenant allowlist permits the image.
             if (StringUtils.isNotBlank(docker.getCredentials())) {
-                throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("credentials : un job docker ne porte aucun"
-                        + " identifiant de registre ; une image privée se tire avec le secret de registre du locataire"
-                        + " (déclaré par l'administrateur de la plateforme) si l'allowlist du locataire l'autorise");
+                throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("credentials: a docker job carries no"
+                        + " registry credential; a private image is pulled with the tenant's registry secret"
+                        + " (declared by the platform administrator) if the tenant's allowlist permits it");
             }
         }
     }
 
     /**
-     * {@code init_steps} d'un job docker (2026-10-26, {@link DockerInitStep}) : au plus {@value DockerInitStep#MAX_STEPS},
-     * chacune nommée (DNS court, unique), avec une image et une commande. Les images passent par les allowlists
-     * avec celle du job ({@code checkDockerImage}). Un job docker CONTINU n'a pas d'étape : son Deployment
-     * redémarrerait les init-containers à chaque pod, et il n'y a rien « avant » un service.
+     * {@code init_steps} of a docker job (2026-10-26, {@link DockerInitStep}): at most {@value
+     * DockerInitStep#MAX_STEPS},
+     * each one named (short DNS, unique), with an image and a command. The images go through the allowlists
+     * along with the job's ({@code checkDockerImage}). A CONTINUOUS docker job has no step: its Deployment
+     * would restart the init-containers on every pod, and there is nothing "before" a service.
      */
     /**
-     * L'UID des deux conteneurs Kerberos de la plateforme ({@code kinit}, sidecar {@code krb5-renew} : {@code platformUid}
-     * de {@code templates/_kerberos.ftl}, ADR 0114 lot K1) : une étape d'utilisateur ne le prend jamais (contre-revue
-     * sécurité du 2026-11-22, B-1).
+     * The UID of the platform's two Kerberos containers ({@code kinit}, {@code krb5-renew} sidecar: {@code
+     * platformUid}
+     * of {@code templates/_kerberos.ftl}, ADR 0114 lot K1): a user step never takes it (security
+     * counter-review of 2026-11-22, B-1).
      */
     static final int KERBEROS_PLATFORM_UID = 10002;
 
@@ -1767,19 +1789,19 @@ public class JobManager implements JobManagerInputPort {
             return;
         }
         if (continuous) {
-            throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("init_steps : réservées à un job docker ponctuel");
+            throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("init_steps: reserved for a one-off docker job");
         }
         if (steps.size() > DockerInitStep.MAX_STEPS) {
-            throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("init_steps : au plus " + DockerInitStep.MAX_STEPS + " étapes");
+            throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("init_steps: at most " + DockerInitStep.MAX_STEPS + " steps");
         }
         java.util.Set<String> names = new java.util.HashSet<>();
         for (DockerInitStep step : steps) {
             if (step == null || StringUtils.isBlank(step.getName()) || !DockerInitStep.NAME.matcher(step.getName()).matches()) {
                 throw graal.systems.core.SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException(
-                        "init_steps[].name", "un nom DNS court ([a-z0-9-], 30 caractères au plus)", step == null ? null : step.getName());
+                        "init_steps[].name", "a short DNS name ([a-z0-9-], at most 30 characters)", step == null ? null : step.getName());
             }
             if (!names.add(step.getName())) {
-                throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("init_steps : nom en double « " + step.getName() + " »");
+                throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("init_steps: duplicate name '" + step.getName() + "'");
             }
             if (StringUtils.isBlank(step.getImage())) {
                 throw StandardErrorCodes.MISSING_PARAMETER.wrapAsException("init_steps[" + step.getName() + "].image");
@@ -1790,20 +1812,20 @@ public class JobManager implements JobManagerInputPort {
             if (step.getRunAsUser() != null && (step.getRunAsUser() < 1 || step.getRunAsUser() > Integer.MAX_VALUE
                     || step.getRunAsUser() == KERBEROS_PLATFORM_UID)) {
                 throw graal.systems.core.SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException(
-                        "init_steps[" + step.getName() + "].run_as_user", "un uid non root (1 à 2147483647), sauf "
-                                + KERBEROS_PLATFORM_UID + " (réservé aux conteneurs Kerberos de la plateforme)", String.valueOf(step.getRunAsUser()));
+                        "init_steps[" + step.getName() + "].run_as_user", "a non-root uid (1 to 2147483647), except "
+                                + KERBEROS_PLATFORM_UID + " (reserved for the platform's Kerberos containers)", String.valueOf(step.getRunAsUser()));
             }
         }
     }
 
-    /** Un module Python : des identifiants séparés par des points ({@code pipelines.comptage}). */
+    /** A Python module: identifiers separated by dots ({@code pipelines.count}). */
     private static final java.util.regex.Pattern PYTHON_MODULE =
             java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*");
 
     /**
-     * Le langage d'un job {@code beam} (§3.22) : {@code java} (défaut) exige {@code main_library} et refuse
-     * {@code file}/{@code module} ; {@code python} exige {@code file} OU {@code module} (pas les deux) et
-     * refuse le jar, la classe et les {@code -D}, qui n'y seraient pas lus. Tout autre langage : 400.
+     * The language of a {@code beam} job (§3.22): {@code java} (default) requires {@code main_library} and refuses
+     * {@code file}/{@code module}; {@code python} requires {@code file} OR {@code module} (not both) and
+     * refuses the jar, the class and the {@code -D}s, which would not be read there. Any other language: 400.
      */
     static void checkBeamLanguage(BeamOptions beam) {
         String language = beam.normalizedLanguage();
@@ -1812,7 +1834,7 @@ public class JobManager implements JobManagerInputPort {
         if (BeamOptions.JAVA.equals(language)) {
             if (file || module) {
                 throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                        "file, module : réservés à un pipeline Beam Python (language: python)");
+                        "file, module: reserved for a Python Beam pipeline (language: python)");
             }
             if (beam.getMainLibrary() == null) {
                 throw StandardErrorCodes.MISSING_PARAMETER.wrapAsException("main_library");
@@ -1828,24 +1850,24 @@ public class JobManager implements JobManagerInputPort {
         }
         if (file && module) {
             throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                    "file, module : l'un ou l'autre, pas les deux");
+                    "file, module: one or the other, not both");
         }
         if (module && !PYTHON_MODULE.matcher(beam.getModule().strip()).matches()) {
             throw graal.systems.core.SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException(
-                    "module", "un module Python (identifiants séparés par des points)", beam.getModule());
+                    "module", "a Python module (identifiers separated by dots)", beam.getModule());
         }
         if (file && (beam.getFile().strip().startsWith("/") || java.util.Arrays.asList(beam.getFile().strip().split("/")).contains(".."))) {
             throw graal.systems.core.SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException(
-                    "file", "un chemin relatif à /workspace, sans « .. »", beam.getFile());
+                    "file", "a path relative to /workspace, without '..'", beam.getFile());
         }
         if (beam.getMainLibrary() != null || StringUtils.isNotBlank(beam.getMainClassName())
                 || (beam.getProperties() != null && !beam.getProperties().isEmpty())) {
-            throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("main_library, main_class_name, properties :"
-                    + " réservés à un pipeline Beam Java ; en Python, file ou module et les bibliothèques du job");
+            throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("main_library, main_class_name, properties:"
+                    + " reserved for a Java Beam pipeline; in Python, use file or module and the job's libraries");
         }
     }
 
-    /** Le cluster Flink standalone du run (flink, beam sur FlinkRunner) : nombre et types d'instance. */
+    /** The run's standalone Flink cluster (flink, beam on FlinkRunner): number and instance types. */
     static void checkFlinkCluster(Map<String, InstanceType> instanceTypes, Options options) {
         java.util.Optional<FlinkClusterSpec> cluster;
         try {
@@ -1855,17 +1877,17 @@ public class JobManager implements JobManagerInputPort {
         }
         cluster.ifPresent(spec -> {
             if (spec.taskManagers() > FlinkClusterSpec.MAX_TASK_MANAGERS) {
-                throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("number_task_managers : au plus "
-                        + FlinkClusterSpec.MAX_TASK_MANAGERS + " TaskManagers par run");
+                throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("number_task_managers: at most "
+                        + FlinkClusterSpec.MAX_TASK_MANAGERS + " TaskManagers per run");
             }
             checkInstanceType(instanceTypes, spec.jobManagerInstanceType(), "jobManagerInstanceType");
             checkInstanceType(instanceTypes, spec.taskManagerInstanceType(), "taskManagerInstanceType");
-            // Un JobManager ou un TaskManager sous 1 Gio ne démarre pas (calcul de la mémoire de Flink).
+            // A JobManager or a TaskManager under 1 GiB does not start (Flink's memory computation).
             for (String instanceType : List.of(spec.jobManagerInstanceType(), spec.taskManagerInstanceType())) {
                 InstanceType instance = instanceTypes.get(instanceType);
                 if (instance.getMemory() != null && instance.getMemory().toMegabytes() < 1024) {
-                    throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("cluster Flink : l'instance " + instanceType
-                            + " a moins de 1 Gio, trop peu pour un JobManager ou un TaskManager");
+                    throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("Flink cluster: instance " + instanceType
+                            + " has less than 1 GiB, too little for a JobManager or a TaskManager");
                 }
             }
         });
@@ -1884,7 +1906,7 @@ public class JobManager implements JobManagerInputPort {
                         ));
     }
 
-    /** Écrit (ou retire) l'échéance du job : un job qui n'est plus planifié par cron n'en a plus. */
+    /** Writes (or removes) the job's due time: a job that is no longer scheduled by cron has none anymore. */
     private Mono<Job> planify(Tenant tenant, Job job) {
         return JobPlanning.plan(tenant.getId(), job, this.instantFactory.now())
                 .map(planned -> this.jobScheduleRepositoryAdapter.save(planned))
@@ -1896,8 +1918,8 @@ public class JobManager implements JobManagerInputPort {
         return this.projectRepositoryAdapter.findProjectById(tenant, j.getProjectId())
                 .flatMap(project ->
                         cleanAgentRunsForJob(tenant, j)
-                                // Où ses runs ont tourné : le ménage ne vise plus que ces infrastructures et devices,
-                                // chacune bornée (une cible injoignable tenait la suppression ~15 min, 2026-11-24).
+                                // Where its runs ran: the cleanup now only targets these infrastructures and devices,
+                                // each one bounded (an unreachable target held up the deletion ~15 min, 2026-11-24).
                                 .then(this.jobRepositoryAdapter.findRunTargetsByJobId(tenant, j).collectList())
                                 .flatMap(runs -> this.jobSchedulerAdapter.cleanForJob(tenant, j, runs))
                                 .then(this.jobRepositoryAdapter.deleteRunForJob(tenant, j))
@@ -1937,9 +1959,9 @@ public class JobManager implements JobManagerInputPort {
     @Transactional
     @Override
     public Mono<JobRun> deleteRunByJobIdAndRunId(Tenant tenant, String jobId, String runId) {
-        // 2026-12-11 (revue sécurité) : la suppression d'un run n'était protégée que par la LECTURE du job (un Project
-        // Reader supprimait un run en cours et tuait ses pods). Il faut /job/edit ou /run/delete sur le job, ou
-        // /run/delete sur son projet.
+        // 2026-12-11 (security review): deleting a run was only protected by the READ permission on the job (a Project
+        // Reader deleted a run in progress and killed its pods). /job/edit or /run/delete on the job, or
+        // /run/delete on its project, is required.
         return this.findJobByJobId(tenant, jobId)
                 .flatMap(j -> this.rbacService.doIfAnyPermissions(tenant, j.getProjectId() == null
                                 ? List.of(Scope.of(CommonActions.JOB, j.getId(), CommonActions.JOB_EDIT),

@@ -13,13 +13,13 @@ import {
 } from './shared.ts';
 
 /**
- * Outils du lot L02 (ADR 0042 ; §6 pour le catalogue, qui amende le compte de l'ADR 0033) : sessions interactives (`/sessions`,
- * un noyau Jupyter porté par un espace `kernel`, chaque cellule relayée par graal-api) et écritures du
- * registre de modèles (`/models`, façade du registre MLflow : identifiant `<projet>.<nom>`).
+ * Tools of lot L02 (ADR 0042; §6 for the catalog, which amends the count of ADR 0033): interactive sessions
+ * (`/sessions`, a Jupyter kernel carried by a `kernel` workspace, each cell relayed by graal-api) and writes of
+ * the model registry (`/models`, facade of the MLflow registry: identifier `<project>.<name>`).
  *
- * Mêmes règles que toute écriture : garde de projet avant le réseau quand la ressource nomme son
- * projet, notification « Agent » après le succès. `delete_session` est destructif (supprime l'espace
- * et son noyau) : enregistré seulement avec `GRAAL_MCP_ALLOW_DESTRUCTIVE=1`.
+ * Same rules as any write: project guard before the network when the resource names its
+ * project, "Agent" notification after success. `delete_session` is destructive (deletes the workspace
+ * and its kernel): registered only with `GRAAL_MCP_ALLOW_DESTRUCTIVE=1`.
  */
 
 type SessionLike = {
@@ -74,12 +74,12 @@ export const listSessions = defineTool({
   readOnly: true,
   inputShape: { session_id: id('Session id. Given: read that session.').optional() },
   operations: [
-    { method: 'GET', path: '/sessions', operationId: 'GetSessions', when: 'session_id omis' },
+    { method: 'GET', path: '/sessions', operationId: 'GetSessions', when: 'session_id omitted' },
     {
       method: 'GET',
       path: '/sessions/{session_id}',
       operationId: 'CreateNotebook',
-      when: 'session_id fourni',
+      when: 'session_id given',
     },
   ],
   async run(context, args) {
@@ -117,19 +117,24 @@ export const createSession = defineTool({
   },
   operations: [
     { method: 'POST', path: '/sessions', operationId: 'CreateSession' },
-    { method: 'GET', path: '/instance-types', operationId: 'findInstanceTypes', when: 'instance_type omis' },
+    {
+      method: 'GET',
+      path: '/instance-types',
+      operationId: 'findInstanceTypes',
+      when: 'instance_type omitted',
+    },
     {
       method: 'GET',
       path: '/infrastructures',
       operationId: 'findInfrastructures',
-      when: 'infrastructure_id omis',
+      when: 'infrastructure_id omitted',
     },
     ...NOTIFY_OPERATIONS,
   ],
   async run(context, args) {
     if (args.project_id) assertProjectAllowed(context.tenant, args.project_id);
     const projectId = args.project_id ?? context.tenant.projectId;
-    const instanceType = await resolveInstanceType(context, args.instance_type, 'une session');
+    const instanceType = await resolveInstanceType(context, args.instance_type, 'a session');
     const infrastructureId = await resolveInfrastructure(context, args.infrastructure_id);
     const { data } = await context.api.call<SessionLike>({
       method: 'POST',
@@ -145,8 +150,8 @@ export const createSession = defineTool({
     });
     const notified = await context.notify({
       icon: 'terminal',
-      subject: `Session interactive démarrée : ${args.name}`,
-      body: `Un agent MCP a démarré la session interactive « ${args.name} » (noyau ${data?.kernel ?? 'python3'}).`,
+      subject: `Interactive session started: ${args.name}`,
+      body: `An MCP agent started interactive session "${args.name}" (kernel ${data?.kernel ?? 'python3'}).`,
       vars: { action: 'create_session', session_id: data?.id ?? '', workspace_id: data?.workspace_id ?? '' },
       to: await recipientsFor(context.api, projectId),
     });
@@ -176,7 +181,7 @@ export const runSessionCell = defineTool({
     timeout_seconds: z.number().int().min(1).max(3600).optional().describe('Cell timeout. Omitted: 60 s.'),
   },
   operations: [
-    { method: 'GET', path: '/sessions/{session_id}', operationId: 'CreateNotebook', when: 'garde de projet' },
+    { method: 'GET', path: '/sessions/{session_id}', operationId: 'CreateNotebook', when: 'project guard' },
     { method: 'POST', path: '/sessions/{session_id}', operationId: 'RunSession' },
     ...NOTIFY_OPERATIONS,
   ],
@@ -196,8 +201,8 @@ export const runSessionCell = defineTool({
     });
     const notified = await context.notify({
       icon: 'terminal',
-      subject: `Cellule exécutée : ${before.name ?? args.session_id}`,
-      body: `Un agent MCP a exécuté une cellule (${args.code.length} caractères) dans la session « ${before.name ?? args.session_id} » : ${data?.status ?? '?'}.`,
+      subject: `Cell executed: ${before.name ?? args.session_id}`,
+      body: `An MCP agent executed a cell (${args.code.length} characters) in session "${before.name ?? args.session_id}": ${data?.status ?? '?'}.`,
       vars: { action: 'run_session_cell', session_id: args.session_id, status: data?.status ?? '' },
       to: await recipientsFor(context.api, before.project_id),
     });
@@ -235,9 +240,9 @@ export const registerModelVersion = defineTool({
       method: 'GET',
       path: '/models/{modelId}',
       operationId: 'findModelById',
-      when: 'le modèle existe-t-il ?',
+      when: 'does the model exist?',
     },
-    { method: 'POST', path: '/models', operationId: 'createModel', when: 'modèle absent' },
+    { method: 'POST', path: '/models', operationId: 'createModel', when: 'model missing' },
     { method: 'POST', path: '/models/{modelId}/versions', operationId: 'createModelVersion' },
     ...NOTIFY_OPERATIONS,
   ],
@@ -272,8 +277,8 @@ export const registerModelVersion = defineTool({
     });
     const notified = await context.notify({
       icon: 'box',
-      subject: `Version de modèle enregistrée : ${args.name} v${String(data?.id ?? '?')}`,
-      body: `Un agent MCP a enregistré la version ${String(data?.id ?? '?')} du modèle « ${args.name} » depuis ${args.source}.`,
+      subject: `Model version registered: ${args.name} v${String(data?.id ?? '?')}`,
+      body: `An MCP agent registered version ${String(data?.id ?? '?')} of model "${args.name}" from ${args.source}.`,
       vars: { action: 'register_model_version', model_id: modelId, version: String(data?.id ?? '') },
       to: await recipientsFor(context.api, args.project_id),
     });
@@ -325,8 +330,8 @@ export const setModelVersionStage = defineTool({
     });
     const notified = await context.notify({
       icon: 'box',
-      subject: `Version de modèle modifiée : ${args.model_id} v${args.version_id}`,
-      body: `Un agent MCP a passé la version ${args.version_id} du modèle ${args.model_id} en ${args.stage ?? 'inchangé'}${args.aliases ? ` (alias : ${args.aliases.join(', ')})` : ''}.`,
+      subject: `Model version modified: ${args.model_id} v${args.version_id}`,
+      body: `An MCP agent moved version ${args.version_id} of model ${args.model_id} to ${args.stage ?? 'unchanged'}${args.aliases ? ` (alias: ${args.aliases.join(', ')})` : ''}.`,
       vars: {
         action: 'set_model_version_stage',
         model_id: args.model_id,
@@ -354,7 +359,7 @@ export const deleteSession = defineTool({
       method: 'GET',
       path: '/sessions/{session_id}',
       operationId: 'CreateNotebook',
-      when: 'lecture avant suppression',
+      when: 'read before deletion',
     },
     { method: 'DELETE', path: '/sessions/{session_id}', operationId: 'DeleteSession' },
     ...NOTIFY_OPERATIONS,
@@ -368,8 +373,8 @@ export const deleteSession = defineTool({
     });
     const notified = await context.notify({
       icon: 'trash',
-      subject: `Session supprimée : ${before.name ?? args.session_id}`,
-      body: `Un agent MCP a supprimé la session interactive ${before.name ?? args.session_id} et son noyau.`,
+      subject: `Session deleted: ${before.name ?? args.session_id}`,
+      body: `An MCP agent deleted interactive session ${before.name ?? args.session_id} and its kernel.`,
       vars: {
         action: 'delete_session',
         session_id: args.session_id,

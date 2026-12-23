@@ -11,6 +11,6 @@ package graal.systems.system;
 
 import java.util.List;
 
-/** Une page de timeline, et le curseur de la suivante ({@code null} sur la dernière). */
+/** A timeline page, and the cursor of the next one ({@code null} on the last). */
 public record TimelinePage(List<TimelineActivity> activities, TimelineCursor next) {
 }

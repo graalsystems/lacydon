@@ -39,9 +39,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Un run qui ne déclare aucun événement OpenLineage (une image de client, job {@code docker}) : la plateforme
- * écrit le couple START puis COMPLETE ou FAIL de SON job, sans aucun jeu (2026-11-04). Un run qui déclare ses
- * événements n'en reçoit aucun de plus. Et les bornes relevées pour dbt.
+ * A run that declares no OpenLineage event (a customer image, {@code docker} job): the platform
+ * writes the START then COMPLETE or FAIL pair of ITS job, without any dataset (2026-11-04). A run that declares
+ * its events receives no extra one. And the bounds recorded for dbt.
  */
 class LineagePlatformEventsTest {
 
@@ -60,7 +60,7 @@ class LineagePlatformEventsTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         this.tenant = new Tenant();
-        this.tenant.setId("operateur");
+        this.tenant.setId("operator");
         this.job = new Job();
         this.job.setId("job-extract");
         this.job.setName("c360-extract");
@@ -82,7 +82,7 @@ class LineagePlatformEventsTest {
     }
 
     @Test
-    @DisplayName("run sans événement déclaré : START au démarrage, COMPLETE à la fin, job = (locataire, id du job), aucun jeu")
+    @DisplayName("run without a declared event: START at startup, COMPLETE at the end, job = (tenant, job id), no dataset")
     void aRunWithoutDeclaredEventsGetsThePlatformPair() {
         this.manager.recordRun(this.tenant, this.job, this.run, "complete", Map.of()).block(Duration.ofSeconds(5));
 
@@ -94,16 +94,16 @@ class LineagePlatformEventsTest {
         assertThat(type.getAllValues()).containsExactly("START", "COMPLETE");
         assertThat(time.getAllValues()).containsExactly(STARTED, FINISHED);
         assertThat(payload.getAllValues()).allSatisfy(p -> assertThat(p)
-                .contains("\"namespace\":\"operateur\"").contains("\"name\":\"job-extract\"")
+                .contains("\"namespace\":\"operator\"").contains("\"name\":\"job-extract\"")
                 .contains("\"runId\":\"6c1d3f2e-7a4b-4c5d-9e8f-0a1b2c3d4e5f\"")
                 .contains("\"inputs\":[]").contains("\"outputs\":[]"));
-        // ni arête, ni jeu, ni catalogue : rien n'est inventé
+        // no edge, no dataset, no catalog: nothing is made up
         verify(this.repository, never()).saveRunLineage(any(), any(), any(), any(), anyString(), any(), anyList(), anyList());
         verify(this.catalog, never()).syncTable(any(), any());
     }
 
     @Test
-    @DisplayName("run en échec : START puis FAIL ; un run jamais démarré part de sa création")
+    @DisplayName("failed run: START then FAIL; a run never started starts from its creation")
     void aFailedRunNeverStarted() {
         this.run.setStartedAt(null);
         List<Map<String, Object>> events = LineageManager.platformEvents(this.tenant, this.job, this.run, "failed", FINISHED);
@@ -115,7 +115,7 @@ class LineagePlatformEventsTest {
     }
 
     @Test
-    @DisplayName("run qui déclare ses événements (low-code, dbt) : les siens seulement, aucun couple de la plateforme")
+    @DisplayName("run that declares its events (low-code, dbt): only its own, no pair from the platform")
     void declaredEventsWin() {
         Map<String, Object> event = Map.of("eventType", "COMPLETE", "eventTime", FINISHED.toString(), "producer", "https://graal.systems/runtime/dbt",
                 "outputs", List.of(Map.of("namespace", "postgres://pg:5432", "name", "analytics.marts.dim_customers")));
@@ -128,7 +128,7 @@ class LineagePlatformEventsTest {
     }
 
     @Test
-    @DisplayName("bornes relevées pour dbt : 500 événements, 1000 jeux par run")
+    @DisplayName("raised bounds for dbt: 500 events, 1000 datasets per run")
     void boundsForDbt() {
         Map<String, LineageRepositoryAdapter.DatasetUse> datasets = new LinkedHashMap<>();
         List<Map<String, Object>> outputs = new java.util.ArrayList<>();

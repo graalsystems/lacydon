@@ -36,9 +36,10 @@ import static graal.systems.system.api.Constants.DATA_JOB;
 import static graal.systems.system.api.Constants.DATA_WORKFLOW;
 
 /**
- * {@code PUT /projects/{project_id}/apply/{jobs|workflows|connections}/{name}} (lot L6, 2026-10-21) : l'apply
- * idempotent par nom. 201 si l'objet est créé, 200 s'il est mis à jour ; le droit d'écrire est vérifié par le
- * domaine AVANT la lecture du corps. Le projet se lit d'abord (absent : 404 {@code PROJECT_NOT_FOUND}).
+ * {@code PUT /projects/{project_id}/apply/{jobs|workflows|connections}/{name}} (lot L6, 2026-10-21): the
+ * idempotent apply by name. 201 if the object is created, 200 if it is updated; the write permission is
+ * checked by the domain BEFORE the body is read. The project is read first (absent: 404
+ * {@code PROJECT_NOT_FOUND}).
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))

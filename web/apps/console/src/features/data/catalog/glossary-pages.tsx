@@ -52,13 +52,13 @@ import {
 } from './glossary-forms';
 
 /**
- * Glossaire métier (2026-10-19, contrat 929e8437) : les termes du locataire, leurs synonymes, leur
- * propriétaire, et les tables et colonnes qui les portent. Lecture `/catalog/read`, écriture
- * `/catalog/edit` sur le locataire. Les liens terme → actif s'écrivent depuis la table (onglet
- * Vue d'ensemble, « Gouvernance ») : le terme ne fait que les montrer.
+ * Business glossary (2026-10-19, contract 929e8437): the tenant's terms, their synonyms, their
+ * owner, and the tables and columns that carry them. Read `/catalog/read`, write
+ * `/catalog/edit` on the tenant. The term → asset links are written from the table (Overview
+ * tab, "Governance"): the term only shows them.
  */
 
-/** 409 `GLOSSARY_TERM_ALREADY_EXISTS` : rattaché au champ `name`, pas en bandeau. */
+/** 409 `GLOSSARY_TERM_ALREADY_EXISTS`: attached to the `name` field, not as a banner. */
 function useGlossaryServerErrors() {
   const { t } = useTranslation();
   return (error: ApiError) =>
@@ -338,7 +338,7 @@ export function GlossaryTermPage({
   );
 }
 
-/** Les tables et colonnes qui portent le terme — chacune ouvre sa page du catalogue. */
+/** The tables and columns that carry the term — each opens its catalog page. */
 function GlossaryAssets({ tenantId, termId }: { tenantId: string; termId: string }) {
   const { t } = useTranslation();
   const assets = useQuery(glossaryTermAssetsQuery(tenantId, termId));

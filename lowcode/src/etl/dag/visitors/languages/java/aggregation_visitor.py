@@ -22,10 +22,10 @@ class AggregationVisitor(AbstractVisitor):
         self.task = task
 
     def aliased(self, function: str, columns, prefix: str = "", alias: str = None):
-        """`functions.mean("x").as("mean_x"), …` — colonne et alias sont des littéraux.
+        """`functions.mean("x").as("mean_x"), …`: column and alias are literals.
 
-        L'ancienne jointure `'", "'.join(...)` rendait un Java invalide dès deux
-        colonnes.
+        The old join `'", "'.join(...)` produced invalid Java from two
+        columns on.
         """
         expressions = [
             f"functions.{function}({java_str(column)})"

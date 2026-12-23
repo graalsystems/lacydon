@@ -13,7 +13,7 @@ import org.springframework.web.reactive.function.server.ServerRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Dette 13 : un refus de droit n'est plus un 400. */
+/** Debt 13: a permission refusal is no longer a 400. */
 class RefusalStatusTest {
 
     private static ServerRequest request(String authorization) {
@@ -25,7 +25,7 @@ class RefusalStatusTest {
     }
 
     @Test
-    @DisplayName("UNAUTHORIZED authentifié → 403 ; sans en-tête Authorization → 401 ; tout autre code → 400")
+    @DisplayName("authenticated UNAUTHORIZED → 403; without an Authorization header → 401; any other code → 400")
     void statuses() {
         assertThat(RefusalStatus.of(SharedErrorCodes.UNAUTHORIZED.wrapAsException("/project/read"), request("Bearer x"))).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(RefusalStatus.of(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException(), request("Signature x"))).isEqualTo(HttpStatus.FORBIDDEN);
@@ -34,7 +34,7 @@ class RefusalStatusTest {
     }
 
     @Test
-    @DisplayName("un refus de politique (garde-fous de calcul d'un agent) → 403 avec son code nommé, jamais 400")
+    @DisplayName("a policy refusal (compute guardrails of an agent) → 403 with its explicit code, never 400")
     void policyRefusalIsForbidden() {
         var error = new graal.systems.core.Error();
         error.setCode("AGENT_INSTANCE_TYPE_NOT_ALLOWED");
@@ -44,17 +44,17 @@ class RefusalStatusTest {
     }
 
     @Test
-    @DisplayName("dette 29 : une écriture qui n'a touché aucune ligne → 404, avec le *_NOT_FOUND de la ressource")
+    @DisplayName("debt 29: a write that touched no row → 404, with the resource's *_NOT_FOUND")
     void nothingWrittenIsNotFound() {
         var error = graal.systems.system.StandardErrorCodes.PROJECT_NOT_FOUND.getError("p");
         var response = RefusalStatus.response(new graal.systems.core.NothingWrittenException(error), request("Bearer x")).build().block();
         assertThat(response.statusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(RefusalStatus.of(graal.systems.system.StandardErrorCodes.PROJECT_NOT_FOUND.wrapAsException("p"), request("Bearer x")))
-                .as("le même code levé ailleurs garde son 400 historique").isEqualTo(HttpStatus.BAD_REQUEST);
+                .as("the same code raised elsewhere keeps its historical 400").isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
-    @DisplayName("2026-10-30 : un moteur SQL dédié qui démarre → 503 DATAWAREHOUSE_STARTING avec Retry-After ; le 503 d'un service sans délai n'en porte pas")
+    @DisplayName("2026-10-30: a dedicated SQL engine that is starting → 503 DATAWAREHOUSE_STARTING with Retry-After; the 503 of a service without a delay carries none")
     void startingIs503WithRetryAfter() {
         var error = graal.systems.system.StandardErrorCodes.DATAWAREHOUSE_STARTING.getError("dw-1", 10);
         var response = RefusalStatus.response(new graal.systems.core.ServiceUnavailableException(error, 10), request("Bearer x")).build().block();
@@ -67,7 +67,7 @@ class RefusalStatusTest {
     }
 
     @Test
-    @DisplayName("un 401 porte WWW-Authenticate: Bearer")
+    @DisplayName("a 401 carries WWW-Authenticate: Bearer")
     void unauthorizedCarriesTheChallenge() {
         var response = RefusalStatus.response(SharedErrorCodes.UNAUTHORIZED.wrapAsException("x"), request(null)).build().block();
         assertThat(response.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -75,7 +75,7 @@ class RefusalStatusTest {
     }
 
     @Test
-    @DisplayName("lot L2 : un refus d'état (workflow_concurrency, workflow_run_not_finished) → 409, avec le code nommé dans le corps")
+    @DisplayName("lot L2: a state refusal (workflow_concurrency, workflow_run_not_finished) → 409, with the explicit code in the body")
     void conflictIs409() {
         var concurrency = graal.systems.system.StandardErrorCodes.WORKFLOW_CONCURRENCY.conflict("wf-1", 2L, 2);
         assertThat(RefusalStatus.of(concurrency, request("Bearer x"))).isEqualTo(HttpStatus.CONFLICT);

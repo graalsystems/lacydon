@@ -15,18 +15,18 @@ import graal.systems.system.JobRun;
 import reactor.core.publisher.Mono;
 
 /**
- * Le garde-fou de LANCEMENT d'un run, posé par un autre contexte (les garde-fous de calcul d'une politique d'agent,
- * contexte {@code ai}, 2026-12-05) : un pont d'{@code app}, {@code system} ne dépend d'aucun autre contexte.
+ * The LAUNCH guardrail of a run, set by another context (the compute guardrails of an agent policy,
+ * {@code ai} context, 2026-12-05): an {@code app} bridge, {@code system} depends on no other context.
  *
- * <p>Appelé par {@code JobManager} dans la transaction du lancement, APRÈS le choix du type d'instance du run et
- * AVANT toute écriture : un refus ne laisse ni run ni objet Kubernetes.</p>
+ * <p>Called by {@code JobManager} in the launch transaction, AFTER the choice of the run's instance type and
+ * BEFORE any write: a refusal leaves neither a run nor a Kubernetes object.</p>
  */
 public interface RunLaunchGuardAdapter {
 
     /**
-     * Permet le lancement, ou refuse par une {@code InternalException} nommée (403 {@code AGENT_*}, 429). Le
-     * {@code Mono} rendu porte, s'il y en a une, l'ÉCHÉANCE à imposer au run (secondes), plus courte que celle du
-     * job ; vide : rien à imposer.
+     * Allows the launch, or refuses with an explicit {@code InternalException} (403 {@code AGENT_*}, 429). The
+     * returned {@code Mono} carries, if there is one, the DEADLINE to impose on the run (seconds), shorter than
+     * that of the job; empty: nothing to impose.
      */
     Mono<Long> check(Tenant tenant, Job job, JobRun run);
 }

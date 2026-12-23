@@ -8,27 +8,27 @@ package graal.systems.system;
  */
 
 /**
- * Le plafond CPU du namespace des runs ({@code graal.run.namespace}), lu sur son ResourceQuota (ADR 0089, chantier 5 :
- * l'unité de l'abonnement est le vCPU de ce quota).
+ * The CPU cap of the run namespace ({@code graal.run.namespace}), read from its ResourceQuota (ADR 0089, workstream 5:
+ * the subscription unit is the vCPU of that quota).
  *
- * @param namespace le namespace lu
- * @param status    {@link #OK}, ou la raison pour laquelle {@code hardVcpu} est inconnu
- * @param key       la clé du quota qui borne : {@code limits.cpu}, {@code requests.cpu} ou {@code cpu}
- * @param hardVcpu  le plafond, en vCPU (le plus petit des plafonds CPU des ResourceQuota du namespace) ; {@code null}
- *                  si inconnu
- * @param usedVcpu  ce que le quota compte comme alloué MAINTENANT pour la même clé ; {@code null} si inconnu
+ * @param namespace the namespace read
+ * @param status    {@link #OK}, or the reason why {@code hardVcpu} is unknown
+ * @param key       the quota key that bounds: {@code limits.cpu}, {@code requests.cpu} or {@code cpu}
+ * @param hardVcpu  the cap, in vCPU (the smallest of the CPU caps of the namespace's ResourceQuotas); {@code null}
+ *                  if unknown
+ * @param usedVcpu  what the quota counts as allocated NOW for the same key; {@code null} if unknown
  */
 public record RunNamespaceQuota(String namespace, String status, String key, Double hardVcpu, Double usedVcpu) {
 
-    /** Plafond lu. */
+    /** Cap read. */
     public static final String OK = "ok";
-    /** graal-api n'a pas le droit de lire les ResourceQuota du namespace (403) : un geste d'infrastructure. */
+    /** graal-api is not allowed to read the namespace's ResourceQuotas (403): an infrastructure action. */
     public static final String FORBIDDEN = "forbidden";
-    /** Le namespace n'a aucun ResourceQuota qui borne le CPU. */
+    /** The namespace has no ResourceQuota that bounds CPU. */
     public static final String ABSENT = "absent";
-    /** Aucune infrastructure Kubernetes de la plateforme ne vise ce namespace. */
+    /** No Kubernetes infrastructure of the platform targets this namespace. */
     public static final String NO_INFRASTRUCTURE = "no_infrastructure";
-    /** Lecture impossible pour une autre raison (cluster injoignable…), journalisée. */
+    /** Read impossible for another reason (unreachable cluster…), logged. */
     public static final String ERROR = "error";
 
     public static RunNamespaceQuota unknown(String namespace, String status) {

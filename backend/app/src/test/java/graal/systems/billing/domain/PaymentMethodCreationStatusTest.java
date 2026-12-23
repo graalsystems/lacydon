@@ -32,9 +32,9 @@ import javax.money.Monetary;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * L'ancien {@code TODO ? check against 0?} de {@code createPaymentMethod} (2026-10-06) : le statut d'un moyen
- * de paiement CRÉÉ se calculait contre un coût nul. Un essai ouvert par un locataire qui avait déjà consommé
- * plus que son montant sortait {@code succeeded} à la création, puis {@code failed} à la première relecture.
+ * The old {@code TODO ? check against 0?} of {@code createPaymentMethod} (2026-10-06): the status of a CREATED
+ * payment method was computed against a zero cost. A trial opened by a tenant that had already consumed
+ * more than its amount came out {@code succeeded} on creation, then {@code failed} on the first read back.
  */
 class PaymentMethodCreationStatusTest {
 
@@ -72,14 +72,14 @@ class PaymentMethodCreationStatusTest {
     }
 
     @Test
-    @DisplayName("un essai créé par un locataire qui a déjà dépassé le montant d'essai sort `failed`, comme à la relecture")
+    @DisplayName("a trial created by a tenant that has already exceeded the trial amount comes out `failed`, as on re-read")
     void aTrialOverItsAmountIsFailedAtCreation() {
         spent(PaymentMethodManager.MAX_TRIAL_AMOUNT + 50);
         assertThat(trial().getStatus()).isEqualTo(Constants.FAILED);
     }
 
     @Test
-    @DisplayName("un essai sous son montant sort `succeeded`")
+    @DisplayName("a trial below its amount comes out `succeeded`")
     void aTrialUnderItsAmountSucceeds() {
         spent(10);
         assertThat(trial().getStatus()).isEqualTo(Constants.SUCCEEDED);

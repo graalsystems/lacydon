@@ -1,8 +1,8 @@
 /* graal-corpus
    exit: 2
-   error: n'existe pas
-   log: n'a pas été exécutée
+   error: does not exist
+   log: was not executed
 */
 data a; set absente; run;
 data b; x = 1; run;
-/* l'étape suivante n'est pas exécutée : WORK.B ne doit pas exister */
+/* the next step is not executed: WORK.B must not exist */

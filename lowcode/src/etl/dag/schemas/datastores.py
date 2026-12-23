@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Nœuds des magasins gérés non SQL (ADR 0120 §4, 2026-11-14) : Neo4j, Qdrant, Milvus, OpenSearch.
+"""Nodes of the non-SQL managed stores (ADR 0120 §4, 2026-11-14): Neo4j, Qdrant, Milvus, OpenSearch.
 
-Forme FERMÉE, comme les sources du lot L07 :
+CLOSED form, like the sources of lot L07:
 
-- le connecteur ne porte que l'id (UUID) d'une connexion du projet (`DatastoreConnectorOptions`) ;
-- chaque nom (label, type de relation, propriété, collection, index, champ, colonne) passe une liste
-  blanche de `codegen.py` ; aucun Cypher, aucune expression Milvus, aucun DSL OpenSearch libre ;
-- un filtre est l'ARBRE d'opérateurs du moteur (`operators.union_filter`), émis comme littéral
-  (`py_literal`) et traduit à l'exécution par le module (`graal_runtime.py`), qui échappe ses
-  valeurs : jamais interpolé dans le code généré ;
-- Pandas et PySpark (par Pandas sur le driver) seulement : les six autres langages refusent EN LE
-  NOMMANT (`FrameworkVisitor.check_io`).
+- the connector only carries the id (UUID) of a connection of the project (`DatastoreConnectorOptions`);
+- each name (label, relationship type, property, collection, index, field, column) passes an allow
+  list of `codegen.py`; no free Cypher, Milvus expression or OpenSearch DSL;
+- a filter is the engine's operator TREE (`operators.union_filter`), emitted as a literal
+  (`py_literal`) and translated at run time by the module (`graal_runtime.py`), which escapes its
+  values: never interpolated into the generated code;
+- Pandas and PySpark (through Pandas on the driver) only: the six other languages refuse BY
+  NAMING IT (`FrameworkVisitor.check_io`).
 
-Les appels émis (`gr.neo4j_read(...)`, `gr.qdrant_write(...)`…) sont construits ici, toutes les
-valeurs passant par `codegen.py` (règle 9 de `lowcode/CLAUDE.md`).
+The emitted calls (`gr.neo4j_read(...)`, `gr.qdrant_write(...)`…) are built here, all
+values going through `codegen.py` (rule 9 of `lowcode/CLAUDE.md`).
 """
 
 from typing import Dict, List, Literal, Optional
@@ -70,7 +70,7 @@ MAX_DIMENSION = 65_536
 MAX_BATCH = 10_000
 MAX_READ_ROWS = 100_000_000
 _CONTROL = {chr(code) for code in range(0x20)} | {"\x7f"}
-# Les références avant de `union_filter` (« AndFilter »…) se résolvent dans CE module.
+# The forward references of `union_filter` ("AndFilter"…) are resolved in THIS module.
 LOGICAL_FILTERS = (AndFilter, OrFilter, NotFilter)
 
 
@@ -78,42 +78,42 @@ def _names(values, check, what, empty=True):
     if values is None:
         return None
     if not empty and not values:
-        raise UnsafeValueError(f"{what} : liste vide refusée")
+        raise UnsafeValueError(f"{what}: empty list refused")
     if len(values) > MAX_NAMES:
-        raise UnsafeValueError(f"{what} : {MAX_NAMES} noms au plus")
+        raise UnsafeValueError(f"{what}: {MAX_NAMES} names at most")
     seen = set()
     for value in values:
         check(value, what)
         if value in seen:
-            raise UnsafeValueError(f"{what} : « {value} » en double")
+            raise UnsafeValueError(f"{what}: '{value}' duplicated")
         seen.add(value)
     return values
 
 
 def _distinct(*named):
-    """Colonnes qui doivent être différentes (id, vecteur, source, cible…)."""
+    """Columns that must be different (id, vector, source, target…)."""
     seen = {}
     for role, value in named:
         if value is None:
             continue
         if value in seen:
             raise UnsafeValueError(
-                f"« {role} » et « {seen[value]} » désignent la même colonne « {value} »"
+                f"“{role}” and “{seen[value]}” designate the same column “{value}”"
             )
         seen[value] = role
 
 
-# ── Filtre : l'arbre d'opérateurs du moteur ───────────────────────────────────
+# ── Filter: the engine's operator tree ────────────────────────────────────────
 
 
 def filter_nodes(node) -> List:
-    """Tous les nœuds de l'arbre (relationnels et logiques), en profondeur."""
+    """All the nodes of the tree (relational and logical), depth first."""
     out, stack = [], [node]
     while stack:
         current = stack.pop()
         out.append(current)
         if len(out) > MAX_FILTER_NODES:
-            raise UnsafeValueError(f"filtre : {MAX_FILTER_NODES} nœuds au plus")
+            raise UnsafeValueError(f"filter: {MAX_FILTER_NODES} nodes at most")
         condition = getattr(current, "condition", None)
         if condition is not None:
             stack.append(condition)
@@ -122,14 +122,14 @@ def filter_nodes(node) -> List:
 
 
 def check_filter(tree, check_field, what: str, check_value=None):
-    """Valide les champs (`left`) de l'arbre — et ses valeurs si le moteur l'exige."""
+    """Validates the fields (`left`) of the tree — and its values if the engine requires it."""
     if tree is None:
         return None
     for node in filter_nodes(tree):
         left = getattr(node, "left", None)
         if left is None:
             continue
-        check_field(left, f"champ de filtre {what}")
+        check_field(left, f"{what} filter field")
         if check_value is not None:
             for value in node.values():
                 check_value(node, value)
@@ -141,17 +141,17 @@ def filter_py(tree) -> str:
 
 
 def _milvus_value(node, value):
-    """Une expression Milvus est un TEXTE (construit par le module, valeurs échappées) : ni
-    caractère de contrôle, ni joker dans un `like` (Milvus n'a pas d'échappement documenté pour
-    « % » et « _ »)."""
+    """A Milvus expression is TEXT (built by the module, values escaped): no
+    control character, no wildcard in a `like` (Milvus has no documented escape for
+    "%" and "_")."""
     if any(char in _CONTROL for char in value):
         raise UnsafeValueError(
-            "valeur de filtre Milvus refusée : caractère de contrôle"
+            "Milvus filter value refused: control character"
         )
     if node.type.value == "like" and ("%" in value or "_" in value):
         raise UnsafeValueError(
-            "valeur de filtre Milvus « like » refusée : ni « % » ni « _ » (jokers de Milvus, "
-            "sans échappement documenté)"
+            "Milvus 'like' filter value refused: neither '%' nor '_' (Milvus wildcards, "
+            "no documented escaping)"
         )
 
 
@@ -168,25 +168,25 @@ class DatastoreParams(BaseModel, IntVisited):
 
     def get_schema(self):
         raise UnsafeValueError(
-            f"magasin {self.type.value} : le moteur low-code n'a ni l'adresse ni le secret de la "
-            "connexion (graal-api les pose dans le pod du run) ; donner la « structure » de la "
-            "lecture"
+            f"{self.type.value} data store: the low-code engine has neither the address nor the secret of the "
+            "connection (graal-api puts them in the run pod); provide the 'structure' of the "
+            "read"
         )
 
     def required_columns(self) -> List[str]:
-        """Colonnes que l'écriture lit dans la trame amont (vérifiées si le schéma est connu)."""
+        """Columns that the write reads from the upstream frame (checked if the schema is known)."""
         return []
 
     def vector_column(self) -> Optional[str]:
-        """La colonne de type `vector` qu'exige l'écriture, s'il y en a une."""
+        """The `vector` type column that the write requires, if there is one."""
         return None
 
     def dataset_name(self) -> str:
         raise NotImplementedError
 
     def lineage_dataset(self) -> dict:
-        """Jeu OpenLineage : l'hôte n'est connu qu'au run (variables de la liaison), résolu par
-        le module d'exécution (`_dataset`)."""
+        """OpenLineage dataset: the host is only known at run time (binding variables), resolved by
+        the runtime module (`_dataset`)."""
         return {
             "datastore": {
                 "engine": self.type.value,
@@ -249,19 +249,19 @@ class Neo4jObject(BaseModel):
     @field_validator("properties")
     @classmethod
     def _properties(cls, value):
-        return _names(value, _neo4j_name, "propriétés Neo4j")
+        return _names(value, _neo4j_name, "Neo4j properties")
 
     def _require(self, mode_fields, other_fields):
         mode = self.mode.value
         for name in mode_fields:
             if getattr(self, name) is None:
                 raise UnsafeValueError(
-                    f"Neo4j mode « {mode} » : « {name} » est obligatoire"
+                    f"Neo4j mode '{mode}': '{name}' is required"
                 )
         for name in other_fields:
             if getattr(self, name) is not None:
                 raise UnsafeValueError(
-                    f"Neo4j mode « {mode} » : « {name} » n'a pas de sens ici"
+                    f"Neo4j mode '{mode}': '{name}' makes no sense here"
                 )
 
     def check_mode(self, node_fields, relationship_fields):
@@ -277,9 +277,9 @@ class Neo4jObject(BaseModel):
 
 
 class Neo4jReader(Neo4jObject):
-    """Mode `nodes` : `MATCH (n:Label)` ; mode `relationships` :
-    `MATCH (a:From)-[r:TYPE]->(b:To)`, colonnes `source` (= `a.from_key`), `target` (= `b.to_key`)
-    puis les propriétés de la relation."""
+    """In `nodes` mode: `MATCH (n:Label)`; `relationships` mode:
+    `MATCH (a:From)-[r:TYPE]->(b:To)`, columns `source` (= `a.from_key`), `target` (= `b.to_key`)
+    then the properties of the relationship."""
 
     limit: Optional[StrictInt] = Field(default=None, ge=1, le=MAX_READ_ROWS)
 
@@ -292,17 +292,17 @@ class Neo4jReader(Neo4jObject):
             for reserved in ("source", "target"):
                 if reserved in (self.properties or []):
                     raise UnsafeValueError(
-                        f"lecture Neo4j de relations : « {reserved} » est la colonne de "
-                        "l'extrémité, pas une propriété"
+                        f"Neo4j relationship read: '{reserved}' is the column of the "
+                        "endpoint, not a property"
                     )
         return self
 
 
 class Neo4jWriter(Neo4jObject):
-    """Mode `nodes` : `UNWIND $rows AS r MERGE (n:Label {key: r.key}) SET n += r.props` ;
-    mode `relationships` : `MATCH` des deux extrémités (par `from_key` = colonne
-    `source_column`, `to_key` = colonne `target_column`), puis `MERGE` de la relation. Paramétré :
-    les valeurs ne sont jamais dans le Cypher."""
+    """In `nodes` mode: `UNWIND $rows AS r MERGE (n:Label {key: r.key}) SET n += r.props`;
+    `relationships` mode: `MATCH` of both ends (by `from_key` = column
+    `source_column`, `to_key` = column `target_column`), then `MERGE` of the relationship. Parameterized:
+    the values are never in the Cypher."""
 
     key: Optional[str] = Field(
         default=None, description="Merge key (property and column), mode nodes."
@@ -338,11 +338,11 @@ class Neo4jWriter(Neo4jObject):
             for name in ("source_column", "target_column"):
                 if getattr(self, name) is not None:
                     raise UnsafeValueError(
-                        f"Neo4j mode « nodes » : « {name} » n'a pas de sens ici"
+                        f"Neo4j mode 'nodes': '{name}' makes no sense here"
                     )
             if self.key in (self.properties or []):
                 raise UnsafeValueError(
-                    "Neo4j : la clé « key » n'est pas une propriété à poser"
+                    "Neo4j: the key 'key' is not a property to set"
                 )
         else:
             if self.source_column is None:
@@ -356,7 +356,7 @@ class Neo4jWriter(Neo4jObject):
             for column in (self.source_column, self.target_column):
                 if column in (self.properties or []):
                     raise UnsafeValueError(
-                        f"Neo4j : « {column} » est une extrémité, pas une propriété"
+                        f"Neo4j: '{column}' is an endpoint, not a property"
                     )
         return self
 
@@ -370,7 +370,7 @@ class Neo4jWriter(Neo4jObject):
 
 
 def _neo4j_shape(obj) -> Dict[str, str]:
-    """Arguments communs (tous émis, `None` compris : forme d'AST constante)."""
+    """Common arguments (all emitted, `None` included: constant AST shape)."""
     return {
         "database": py_str(obj.database),
         "mode": py_str(obj.mode.value),
@@ -424,7 +424,7 @@ class Neo4jWriteParams(Neo4jParams):
 
 
 class QdrantReader(BaseModel):
-    """`POST /collections/{collection}/points/scroll`, page après page (`next_page_offset`)."""
+    """`POST /collections/{collection}/points/scroll`, page after page (`next_page_offset`)."""
 
     model_config = ConfigDict(extra="forbid")
     type: Literal[ObjectType.QDRANT] = Field(default=ObjectType.QDRANT)
@@ -450,7 +450,7 @@ class QdrantReader(BaseModel):
     @field_validator("fields")
     @classmethod
     def _fields(cls, value):
-        return _names(value, check_datastore_field, "champs Qdrant")
+        return _names(value, check_datastore_field, "fields Qdrant")
 
     @field_validator("id_column", "vector_column")
     @classmethod
@@ -469,8 +469,8 @@ class QdrantReader(BaseModel):
 
 
 class QdrantWriter(BaseModel):
-    """Collection créée si absente (`vectors.size` = `dimension`, `distance`) ; points écrits par
-    lots `PUT /collections/{collection}/points?wait=true`. Clé d'API : en-tête `api-key`."""
+    """Collection created if absent (`vectors.size` = `dimension`, `distance`); points written in
+    batches with `PUT /collections/{collection}/points?wait=true`. API key: `api-key` header."""
 
     model_config = ConfigDict(extra="forbid")
     type: Literal[ObjectType.QDRANT] = Field(default=ObjectType.QDRANT)
@@ -504,7 +504,7 @@ class QdrantWriter(BaseModel):
     @field_validator("payload")
     @classmethod
     def _payload(cls, value):
-        return _names(value, check_datastore_name, "charge utile Qdrant")
+        return _names(value, check_datastore_name, "Qdrant payload")
 
     @model_validator(mode="after")
     def _distinct_columns(self):
@@ -512,7 +512,7 @@ class QdrantWriter(BaseModel):
         for column in (self.id_column, self.vector_column):
             if column in (self.payload or []):
                 raise UnsafeValueError(
-                    f"Qdrant : « {column} » ne va pas dans la charge utile"
+                    f"Qdrant: '{column}' does not go into the payload"
                 )
         return self
 
@@ -578,8 +578,8 @@ class QdrantWriteParams(QdrantParams):
 
 
 class MilvusReader(BaseModel):
-    """`POST /v2/vectordb/entities/query`, paginé sur la clé primaire (`clé > dernière vue`) : la
-    fenêtre `offset + limit` ≤ 16 384 de Milvus ne borne pas la lecture."""
+    """`POST /v2/vectordb/entities/query`, paginated on the primary key (`key > last seen`): the
+    Milvus `offset + limit` ≤ 16,384 window does not bound the read."""
 
     model_config = ConfigDict(extra="forbid")
     type: Literal[ObjectType.MILVUS] = Field(default=ObjectType.MILVUS)
@@ -601,7 +601,7 @@ class MilvusReader(BaseModel):
     @field_validator("output_fields")
     @classmethod
     def _fields(cls, value):
-        return _names(value, check_datastore_name, "champs Milvus")
+        return _names(value, check_datastore_name, "fields Milvus")
 
     @field_validator("filter")
     @classmethod
@@ -610,9 +610,9 @@ class MilvusReader(BaseModel):
 
 
 class MilvusWriter(BaseModel):
-    """Collection créée si absente : clé primaire `id_column` (Int64 si les ids sont entiers,
-    VarChar sinon), vecteur `vector_column` (FloatVector de `dimension`), champ dynamique pour les
-    autres colonnes, index `index` en métrique `metric`, puis chargée."""
+    """Collection created if absent: primary key `id_column` (Int64 if the ids are integers,
+    VarChar otherwise), vector `vector_column` (FloatVector of `dimension`), dynamic field for the
+    other columns, index `index` with metric `metric`, then loaded."""
 
     model_config = ConfigDict(extra="forbid")
     type: Literal[ObjectType.MILVUS] = Field(default=ObjectType.MILVUS)
@@ -697,8 +697,8 @@ class MilvusWriteParams(MilvusParams):
 
 
 class OpenSearchReader(BaseModel):
-    """`POST /{index}/_search`, tri `_id`, pages enchaînées par `search_after`. Filtre traduit en
-    requête `bool` (égalité = `term` : exacte, voir l'écriture)."""
+    """`POST /{index}/_search`, sorted on `_id`, pages chained with `search_after`. Filter translated into
+    a `bool` query (equality = `term`: exact, see the write)."""
 
     model_config = ConfigDict(extra="forbid")
     type: Literal[ObjectType.OPENSEARCH] = Field(default=ObjectType.OPENSEARCH)
@@ -720,7 +720,7 @@ class OpenSearchReader(BaseModel):
     @field_validator("fields")
     @classmethod
     def _fields(cls, value):
-        return _names(value, check_datastore_field, "champs OpenSearch")
+        return _names(value, check_datastore_field, "fields OpenSearch")
 
     @field_validator("id_column")
     @classmethod
@@ -738,8 +738,8 @@ class OpenSearchReader(BaseModel):
 
 
 class OpenSearchWriter(BaseModel):
-    """`POST /_bulk` par lots, puis `_refresh`. Index créé si absent : chaînes en `keyword`
-    (sous-champ `<champ>.text` en `text`), et `knn_vector` de `dimension` sur `vector_column`."""
+    """`POST /_bulk` in batches, then `_refresh`. Index created if missing: strings as `keyword`
+    (`<field>.text` sub-field as `text`), and a `knn_vector` of `dimension` on `vector_column`."""
 
     model_config = ConfigDict(extra="forbid")
     type: Literal[ObjectType.OPENSEARCH] = Field(default=ObjectType.OPENSEARCH)
@@ -772,11 +772,11 @@ class OpenSearchWriter(BaseModel):
     def _consistency(self):
         if (self.vector_column is None) != (self.dimension is None):
             raise UnsafeValueError(
-                "écriture OpenSearch : « vector_column » et « dimension » vont ensemble"
+                "OpenSearch write: 'vector_column' and 'dimension' go together"
             )
         if self.mode == OpenSearchWriteMode.UPSERT and self.id_column is None:
             raise UnsafeValueError(
-                "écriture OpenSearch « upsert » : « id_column » est obligatoire"
+                "OpenSearch 'upsert' write: 'id_column' is required"
             )
         _distinct(("id_column", self.id_column), ("vector_column", self.vector_column))
         return self

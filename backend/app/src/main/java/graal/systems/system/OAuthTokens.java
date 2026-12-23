@@ -28,50 +28,53 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * Les modes OAuth d'une connexion {@code http} (ADR 0112) : ce que graal-api calcule SANS RÉSEAU, partagé par le
- * lancement d'un run lié ({@code ConnectionBindings}), le test par un run et la sonde directe.
+ * The OAuth modes of an {@code http} connection (ADR 0112): what graal-api computes WITHOUT NETWORK, shared by the
+ * launch of a bound run ({@code ConnectionBindings}), the test through a run and the direct probe.
  *
  * <ul>
- *   <li>{@code oauth2-client-credentials} : le point de jeton reçoit le secret client tel quel ;</li>
- *   <li>{@code oauth2-jwt-bearer} : le point de jeton reçoit une assertion JWT RS256 (RFC 7523) que graal-api SIGNE ici
- *       avec la clé du compte de service — la clé ne quitte jamais graal-api, le run ne reçoit que l'assertion, valable
- *       {@value #ASSERTION_LIFETIME_SECONDS} s (le plafond de Google).</li>
+ *   <li>{@code oauth2-client-credentials}: the token endpoint receives the client secret as is;</li>
+ *   <li>{@code oauth2-jwt-bearer}: the token endpoint receives an RS256 JWT assertion (RFC 7523) that graal-api SIGNS
+ *       here with the service account key — the key never leaves graal-api, the run only receives the assertion, valid
+ *       {@value #ASSERTION_LIFETIME_SECONDS} s (Google's cap).</li>
  * </ul>
  *
- * <p>Aucune méthode ne journalise ni ne rend dans un message la valeur d'un secret, d'une clé ou d'une assertion.</p>
+ * <p>No method logs or returns in a message the value of a secret, a key or an assertion.</p>
  */
 public final class OAuthTokens {
 
     public static final String CLIENT_CREDENTIALS_GRANT = "client_credentials";
     public static final String JWT_BEARER_GRANT = "urn:ietf:params:oauth:grant-type:jwt-bearer";
-    /** La durée de l'assertion : {@code exp - iat}. Google refuse au-delà d'une heure. */
+    /** The duration of the assertion: {@code exp - iat}. Google refuses beyond one hour. */
     public static final long ASSERTION_LIFETIME_SECONDS = 3600;
     public static final int MIN_RSA_BITS = 2048;
-    /** Un jeton porteur (RFC 6750 §2.1, {@code b64token}) : rien qui casse un en-tête ou un fichier d'une ligne. */
+    /** A bearer token (RFC 6750 §2.1, {@code b64token}): nothing that breaks a header or a one-line file. */
     public static final Pattern BEARER_TOKEN = Pattern.compile("^[A-Za-z0-9._~+/-]+=*$");
-    /** Une réponse de point de jeton plus longue n'est pas lue. */
+    /** A longer token endpoint response is not read. */
     public static final int MAX_RESPONSE_BYTES = 1024 * 1024;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    /** Les bornes d'une clé PEM PKCS#8 non chiffrée, assemblées ici (un littéral entier passerait pour une clé). */
+    /** The boundaries of an unencrypted PKCS#8 PEM key, assembled here (a whole literal would pass for a key). */
     private static final String PEM_LABEL = "PRIVATE" + " KEY";
     private static final Pattern PEM = Pattern.compile(
             "-----BEGIN " + PEM_LABEL + "-----\\s*([A-Za-z0-9+/=\\s]+?)\\s*-----END " + PEM_LABEL + "-----");
     private static final Pattern OAUTH_ERROR = Pattern.compile("^[a-z_]{1,64}$");
-    /** L'émetteur ({@code client_email} d'une clé JSON) : la forme de {@code client_id} (ASCII imprimable sans espace). */
+    /**
+     * The issuer ({@code client_email} of a JSON key): the shape of {@code client_id} (printable ASCII without
+     * spaces).
+     */
     private static final Pattern ISSUER = Pattern.compile("^[\\x21-\\x7E]{1,255}$");
 
     private OAuthTokens() {
     }
 
-    /** Un secret, une clé ou une réponse inutilisable. Le message ne porte JAMAIS la valeur. */
+    /** An unusable secret, key or response. The message NEVER carries the value. */
     public static final class InvalidCredentialException extends RuntimeException {
         public InvalidCredentialException(String reason) {
             super(reason);
         }
     }
 
-    /** La clé de signature d'un compte de service : la clé, l'émetteur ({@code iss}) et l'identifiant ({@code kid}). */
+    /** The signing key of a service account: the key, the issuer ({@code iss}) and the identifier ({@code kid}). */
     public record SigningKey(PrivateKey key, String issuer, String keyId) {
         @Override
         public String toString() {
@@ -79,14 +82,14 @@ public final class OAuthTokens {
         }
     }
 
-    /** Le {@code grant_type} du mode de la connexion. */
+    /** The {@code grant_type} of the connection's mode. */
     public static String grantType(DataConnection c) {
         return DataConnection.OAUTH2_JWT_BEARER.equals(c.getAuthType()) ? JWT_BEARER_GRANT : CLIENT_CREDENTIALS_GRANT;
     }
 
     /**
-     * Ce que le point de jeton recevra comme preuve du client : le secret client ({@code client_credentials}), ou
-     * l'assertion signée maintenant ({@code jwt-bearer}).
+     * What the token endpoint will receive as the client's proof: the client secret ({@code client_credentials}), or
+     * the assertion signed now ({@code jwt-bearer}).
      */
     public static String credential(DataConnection c, String secret, Instant now) {
         if (secret == null || secret.isEmpty()) {
@@ -102,9 +105,11 @@ public final class OAuthTokens {
     }
 
     /**
-     * La clé d'un compte de service : le fichier JSON que Google remet ({@code private_key}, {@code client_email},
-     * {@code private_key_id}), ou une clé PEM PKCS#8 seule (alors {@code clientId} est l'émetteur, exigé). RSA de
-     * {@value #MIN_RSA_BITS} bits au moins. Un {@code clientId} posé ET différent du {@code client_email} est refusé.
+     * The key of a service account: the JSON file that Google hands out ({@code private_key}, {@code client_email},
+     * {@code private_key_id}), or a PKCS#8 PEM key alone (then {@code clientId} is the issuer, required). RSA of
+     * at least
+     * {@value #MIN_RSA_BITS} bits. A {@code clientId} that is set AND differs from the {@code client_email} is
+     * refused.
      */
     public static SigningKey signingKey(String secret, String clientId) {
         String pem = secret.strip();
@@ -154,9 +159,9 @@ public final class OAuthTokens {
     }
 
     /**
-     * L'assertion RS256 (RFC 7523 §3) : en-tête {@code alg}, {@code typ}, {@code kid} ; revendications {@code iss},
-     * {@code scope}, {@code aud} = {@code token_url}, {@code iat}, {@code exp} = {@code iat} + {@value #ASSERTION_LIFETIME_SECONDS},
-     * {@code sub} si {@code token_subject}.
+     * The RS256 assertion (RFC 7523 §3): header {@code alg}, {@code typ}, {@code kid}; claims {@code iss},
+     * {@code scope}, {@code aud} = {@code token_url}, {@code iat}, {@code exp} = {@code iat} +
+     * {@value #ASSERTION_LIFETIME_SECONDS}, {@code sub} if {@code token_subject}.
      */
     public static String assertion(DataConnection c, SigningKey key, Instant now) {
         Map<String, Object> header = new LinkedHashMap<>();
@@ -189,7 +194,7 @@ public final class OAuthTokens {
         }
     }
 
-    /** Le corps {@code application/x-www-form-urlencoded} de la requête de jeton ({@code client_secret_post}). */
+    /** The {@code application/x-www-form-urlencoded} body of the token request ({@code client_secret_post}). */
     public static String form(DataConnection c, String credential) {
         Map<String, String> form = new LinkedHashMap<>();
         form.put("grant_type", grantType(c));
@@ -212,7 +217,7 @@ public final class OAuthTokens {
         return out.toString();
     }
 
-    /** Le jeton porteur d'une réponse 2xx : {@code access_token} (forme RFC 6750), {@code token_type} porteur s'il est dit. */
+    /** The bearer token of a 2xx response: {@code access_token} (RFC 6750 shape), {@code token_type} bearer if stated. */
     public static Optional<String> accessToken(byte[] body) {
         JsonNode json;
         try {
@@ -228,7 +233,7 @@ public final class OAuthTokens {
         return Optional.of(accessToken);
     }
 
-    /** Le code d'erreur OAuth d'une réponse de refus ({@code invalid_client}…), filtré ; jamais {@code error_description}. */
+    /** The OAuth error code of a refusal response ({@code invalid_client}…), filtered; never {@code error_description}. */
     public static Optional<String> error(byte[] body) {
         try {
             String error = text(JSON.readTree(body), "error");

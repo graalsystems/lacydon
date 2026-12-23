@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# smoke.sh — toolbox, sous contrainte PSA restricted simulée.
+# smoke.sh — toolbox, under a simulated PSA restricted constraint.
 #
-#   runtime-images/toolbox/smoke.sh [image]      (défaut : graal-rt-test/toolbox:3.21)
+#   runtime-images/toolbox/smoke.sh [image]      (default: graal-rt-test/toolbox:3.21)
 #
-# Jamais de --user sur l'image testée : on prouve l'identité PAR DÉFAUT (10001).
-# Toujours --cap-drop=ALL --security-opt=no-new-privileges. Les essais fonctionnels
-# tournent en --read-only avec des tmpfs sur HOME, /tmp et /workspace (les emptyDir
-# du pod, orchestrateur-runs.md §2.6) : readOnlyRootFilesystem est donc prouvé aussi.
+# Never --user on the image under test: we prove the DEFAULT identity (10001).
+# Always --cap-drop=ALL --security-opt=no-new-privileges. The functional tests
+# run with --read-only and tmpfs on HOME, /tmp and /workspace (the pod’s emptyDir
+# volumes, run-orchestrator.md §2.6): readOnlyRootFilesystem is therefore proven too.
 #
-# Ce qui est vérifié : identité, tini en PID 1, outils présents et kubectl absent,
-# un calcul jq, le runtime `bash` (§3.2 : user.sh sous errexit/pipefail, code de
-# sortie rendu par tini), l'init `unseal` (§6.4 : curl avec jeton de run vers un
-# faux graal-api, fichier 0600, valeur avec apostrophe intacte, refus sans jeton),
-# et le geste `graal-tools` (§3.5) : tini et busybox copiés depuis la toolbox
-# tournent dans une image SANS musl (preuve qu'ils sont statiques), code de sortie
-# et relais de SIGTERM compris.
+# What is verified: identity, tini as PID 1, tools present and kubectl absent,
+# a jq computation, the `bash` runtime (§3.2: user.sh under errexit/pipefail, exit
+# code passed through by tini), the `unseal` init (§6.4: curl with the run token against a
+# fake graal-api, file 0600, value with an apostrophe intact, refusal without a token),
+# and the `graal-tools` step (§3.5): tini and busybox copied from the toolbox
+# run in an image WITHOUT musl (proof that they are static), exit code
+# and SIGTERM forwarding included.
 #
-# Dépendances hôte : docker. Images auxiliaires (épinglées, jamais poussées) :
-# python:3.11-slim-bookworm (faux graal-api), debian:trixie-slim (image « étrangère »).
+# Host dependencies: docker. Helper images (pinned, never pushed):
+# python:3.11-slim-bookworm (fake graal-api), debian:trixie-slim ("foreign" image).
 set -euo pipefail
 
 IMAGE="${1:-graal-rt-test/toolbox:3.21}"
@@ -43,17 +43,17 @@ trap cleanup EXIT
 fail=0
 pass() { printf 'PASS  %s\n' "$1"; }
 ko()   { printf 'FAIL  %s\n' "$1"; fail=1; }
-expect() { if [ "$2" = "$3" ]; then pass "$1 = $3"; else ko "$1 : attendu [$2], obtenu [$3]"; fi; }
+expect() { if [ "$2" = "$3" ]; then pass "$1 = $3"; else ko "$1: expected [$2], got [$3]"; fi; }
 run() { docker run --rm "${PSA[@]}" "$@"; }
 
 echo "== $IMAGE"
 
-# 1. Identité par défaut et PID 1 ------------------------------------------------
-expect "id -u (défaut)" 10001 "$(run "$IMAGE" id -u)"
-expect "id -g (défaut)" 10001 "$(run "$IMAGE" id -g)"
+# 1. Default identity and PID 1 --------------------------------------------------
+expect "id -u (default)" 10001 "$(run "$IMAGE" id -u)"
+expect "id -g (default)" 10001 "$(run "$IMAGE" id -g)"
 expect "PID 1" tini "$(run "$IMAGE" cat /proc/1/comm)"
 
-# 2. Outils, kubectl absent, calcul, rootfs figé -------------------------------
+# 2. Tools, kubectl absent, computation, frozen rootfs -------------------------
 out="$(run "${RO[@]}" "$IMAGE" bash -c '
   set -e
   echo "bash=${BASH_VERSION}"
@@ -65,34 +65,34 @@ out="$(run "${RO[@]}" "$IMAGE" bash -c '
   echo "busybox=$(/bin/busybox.static | head -1 | cut -d" " -f2)"
   command -v kinit >/dev/null && echo "kinit=$(command -v kinit)"
   command -v kubectl >/dev/null && echo "kubectl=PRESENT" || echo "kubectl=absent"
-  echo "somme=$(jq -n "[range(1;101)] | add")"
-  touch "$HOME/ok" /tmp/ok /workspace/ok && echo "ecritures=ok"
-  if touch /root-ecrit 2>/dev/null || touch /etc/ecrit 2>/dev/null; then echo "rootfs=ECRIT"; else echo "rootfs=fige"; fi
+  echo "amount_sum=$(jq -n "[range(1;101)] | add")"
+  touch "$HOME/ok" /tmp/ok /workspace/ok && echo "writes=ok"
+  if touch /root-written 2>/dev/null || touch /etc/written 2>/dev/null; then echo "rootfs=WRITTEN"; else echo "rootfs=frozen"; fi
 ')"
 printf '%s\n' "$out" | sed 's/^/      /'
 expect "kubectl" absent "$(printf '%s\n' "$out" | sed -n 's/^kubectl=//p')"
-expect "jq : somme 1..100" 5050 "$(printf '%s\n' "$out" | sed -n 's/^somme=//p')"
-expect "écritures HOME,/tmp,/workspace (rootfs RO)" ok "$(printf '%s\n' "$out" | sed -n 's/^ecritures=//p')"
-expect "rootfs non inscriptible" fige "$(printf '%s\n' "$out" | sed -n 's/^rootfs=//p')"
+expect "jq: sum 1..100" 5050 "$(printf '%s\n' "$out" | sed -n 's/^amount_sum=//p')"
+expect "writes to HOME,/tmp,/workspace (RO rootfs)" ok "$(printf '%s\n' "$out" | sed -n 's/^writes=//p')"
+expect "rootfs not writable" frozen "$(printf '%s\n' "$out" | sed -n 's/^rootfs=//p')"
 for t in bash curl jq unzip aws tini busybox kinit; do
   v="$(printf '%s\n' "$out" | sed -n "s/^$t=//p")"
-  if [ -n "$v" ]; then pass "$t présent ($v)"; else ko "$t absent"; fi
+  if [ -n "$v" ]; then pass "$t present ($v)"; else ko "$t missing"; fi
 done
 
-# Sans --read-only (état du pod aujourd'hui) : / reste non inscriptible pour 10001.
-expect "/ non inscriptible (rootfs RW)" refuse \
-  "$(run "$IMAGE" sh -c 'touch /x 2>/dev/null && echo ecrit || echo refuse')"
+# Without --read-only (state of the pod today): / stays non-writable for 10001.
+expect "/ not writable (rootfs RW)" refuse \
+  "$(run "$IMAGE" sh -c 'touch /x 2>/dev/null && echo written || echo refuse')"
 
-# 3. Runtime `bash` (§3.2) : user.sh sous errexit/pipefail, code rendu par tini ----
+# 3. `bash` runtime (§3.2): user.sh under errexit/pipefail, exit code returned by tini ----
 mkdir -p "$WORK/run"
 cat > "$WORK/run/user.sh" <<'EOF'
 s=0
 for n in "$@"; do s=$((s + n)); done
-echo "somme=$s"
+echo "amount_sum=$s"
 test "$s" -eq 6
 EOF
 chmod 0644 "$WORK/run/user.sh"
-expect "bash user.sh 1 2 3" "somme=6" \
+expect "bash user.sh 1 2 3" "amount_sum=6" \
   "$(run "${RO[@]}" -v "$WORK/run:/opt/graal/run:ro" "$IMAGE" \
       bash -o errexit -o pipefail /opt/graal/run/user.sh 1 2 3)"
 set +e
@@ -100,20 +100,20 @@ run "${RO[@]}" -v "$WORK/run:/opt/graal/run:ro" "$IMAGE" \
   bash -o errexit -o pipefail /opt/graal/run/user.sh 1 2 4 >/dev/null
 rc=$?
 set -e
-expect "bash user.sh échec -> code de sortie" 1 "$rc"
+expect "bash user.sh failure -> exit code" 1 "$rc"
 
-# 4. Init `unseal` (§6.4) contre un faux graal-api --------------------------------
-JETON="run-token-$$"
+# 4. `unseal` init (§6.4) against a fake graal-api --------------------------------
+TOKEN_VALUE="run-token-$$"
 docker run -d --name "$TAG-api" "${PSA[@]}" --user 65534:65534 \
-  -e JETON="$JETON" "$API_IMAGE" python3 -c '
+  -e TOKEN_VALUE="$TOKEN_VALUE" "$API_IMAGE" python3 -c '
 import http.server, os, sys
-JETON = os.environ["JETON"]
-BODY = b"export GRAAL_SMOKE=\x27l\x27\\\x27\x27unseal marche\x27\n"
+TOKEN_VALUE = os.environ["TOKEN_VALUE"]
+BODY = b"export GRAAL_SMOKE=\x27l\x27\\\x27\x27unseal works\x27\n"
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path != "/api/v1/runs/self/unseal":
             self.send_error(404); return
-        if self.headers.get("Authorization") != "Bearer " + JETON:
+        if self.headers.get("Authorization") != "Bearer " + TOKEN_VALUE:
             self.send_error(401); return
         self.send_response(200)
         self.send_header("Content-Length", str(len(BODY)))
@@ -130,40 +130,40 @@ for _ in $(seq 1 50); do docker logs "$TAG-api" 2>/dev/null | grep -q ready && b
 UNSEAL=(--network "container:$TAG-api"
         --tmpfs /var/run/graal/unsealed:rw,noexec,nosuid,mode=1777
         -e GRAAL_API=http://127.0.0.1:8080)
-out="$(run "${RO[@]}" "${UNSEAL[@]}" -e GRAAL_RUN_TOKEN="$JETON" "$IMAGE" sh -c '
+out="$(run "${RO[@]}" "${UNSEAL[@]}" -e GRAAL_RUN_TOKEN="$TOKEN_VALUE" "$IMAGE" sh -c '
   set -e
   umask 077
   curl -fsS -H "Authorization: Bearer $GRAAL_RUN_TOKEN" "$GRAAL_API/api/v1/runs/self/unseal" \
        -o /var/run/graal/unsealed/env
   echo "mode=$(stat -c %a /var/run/graal/unsealed/env)"
   . /var/run/graal/unsealed/env
-  echo "valeur=$GRAAL_SMOKE"
+  echo "value=$GRAAL_SMOKE"
 ')"
-expect "unseal : mode du fichier" 600 "$(printf '%s\n' "$out" | sed -n 's/^mode=//p')"
-expect "unseal : valeur intacte" "l'unseal marche" "$(printf '%s\n' "$out" | sed -n 's/^valeur=//p')"
+expect "unseal: file mode" 600 "$(printf '%s\n' "$out" | sed -n 's/^mode=//p')"
+expect "unseal: value intact" "l'unseal works" "$(printf '%s\n' "$out" | sed -n 's/^value=//p')"
 set +e
-run "${RO[@]}" "${UNSEAL[@]}" -e GRAAL_RUN_TOKEN=mauvais "$IMAGE" sh -c '
+run "${RO[@]}" "${UNSEAL[@]}" -e GRAAL_RUN_TOKEN=wrong "$IMAGE" sh -c '
   curl -fsS -H "Authorization: Bearer $GRAAL_RUN_TOKEN" "$GRAAL_API/api/v1/runs/self/unseal" \
        -o /var/run/graal/unsealed/env' >/dev/null 2>&1
 rc=$?
 set -e
-expect "unseal : mauvais jeton -> curl échoue (22 = HTTP >= 400)" 22 "$rc"
+expect "unseal: bad token -> curl fails (22 = HTTP >= 400)" 22 "$rc"
 
-# 5. Geste `graal-tools` (§3.5) ----------------------------------------------------
+# 5. The `graal-tools` operation (§3.5) ----------------------------------------------------
 mkdir -p "$WORK/bin"
 chmod 0777 "$WORK/bin"
 run "${RO[@]}" -v "$WORK/bin:/opt/graal/bin" "$IMAGE" sh -c '
   cp /sbin/tini-static /opt/graal/bin/tini &&
   cp /bin/busybox.static /opt/graal/bin/busybox &&
   chmod 0555 /opt/graal/bin/tini /opt/graal/bin/busybox'
-# Image étrangère : glibc, pas de musl. Un binaire musl dynamique y échouerait.
+# Foreign image: glibc, no musl. A dynamic musl binary would fail there.
 FOREIGN=(--read-only --user 10001:10001 -v "$WORK/bin:/opt/graal/bin:ro"
          --entrypoint /opt/graal/bin/tini "$FOREIGN_IMAGE" -g -- /opt/graal/bin/busybox)
 set +e
 run "${FOREIGN[@]}" sh -c 'test ! -e /lib/ld-musl-x86_64.so.1 && exit 3'
 rc=$?
 set -e
-expect "graal-tools : tini+busybox statiques hors musl, code de sortie" 3 "$rc"
+expect "graal-tools: static tini+busybox outside musl, exit code" 3 "$rc"
 
 docker run -d --name "$TAG-sig" "${PSA[@]}" "${FOREIGN[@]}" sh -c 'sleep 60' >/dev/null
 sleep 1
@@ -172,8 +172,8 @@ docker stop -t 10 "$TAG-sig" >/dev/null
 t1=$(date +%s%N)
 rc="$(docker inspect -f '{{.State.ExitCode}}' "$TAG-sig")"
 ms=$(( (t1 - t0) / 1000000 ))
-expect "graal-tools : SIGTERM relayé par tini -> code" 143 "$rc"
-if [ "$ms" -lt 5000 ]; then pass "graal-tools : arrêt en ${ms} ms (< 5 s, pas de SIGKILL)"; else ko "arrêt en ${ms} ms"; fi
+expect "graal-tools: SIGTERM forwarded by tini -> code" 143 "$rc"
+if [ "$ms" -lt 5000 ]; then pass "graal-tools: stopped in ${ms} ms (< 5 s, no SIGKILL)"; else ko "stopped in ${ms} ms"; fi
 
 echo
 if [ "$fail" -eq 0 ]; then echo "SMOKE OK  $IMAGE"; else echo "SMOKE KO  $IMAGE"; fi

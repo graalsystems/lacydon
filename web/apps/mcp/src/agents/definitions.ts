@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Les agents intégrés de graal (ADR 0080 §6, F8.7). Chacun est une liste blanche d'outils MCP, un
- * rôle (prompt système) et une forme de sortie. Le runtime (`runtime.ts`) refuse tout outil hors de
- * la liste, et chaque liste ne contient que des LECTURES (`test/agents.test.ts`) : un agent intégré
- * diagnostique et propose, il n'agit pas. Créer un job à partir d'un DAG proposé reste un geste
- * séparé (`create_job`), soumis à la politique de l'agent qui l'appelle — et donc à validation
- * humaine si elle l'exige.
+ * graal's built-in agents (ADR 0080 §6, F8.7). Each one is an allowlist of MCP tools, a role
+ * (system prompt) and an output shape. The runtime (`runtime.ts`) refuses any tool outside the
+ * list, and each list contains only READS (`test/agents.test.ts`): a built-in agent diagnoses
+ * and proposes, it does not act. Creating a job from a proposed DAG remains a separate step
+ * (`create_job`), subject to the policy of the agent that calls it — and therefore to human
+ * approval if the policy requires it.
  */
 
 export const AGENT_NAMES = ['exploitation', 'data-engineer'] as const;
@@ -14,9 +14,9 @@ export type AgentName = (typeof AGENT_NAMES)[number];
 export type AgentDefinition = {
   name: AgentName;
   title: string;
-  /** Les seuls outils que le modèle peut appeler. */
+  /** The only tools the model can call. */
   tools: readonly string[];
-  /** Rôle donné au modèle. Le projet est ajouté par le runtime. */
+  /** Role given to the model. The project is added by the runtime. */
   system: string;
 };
 
@@ -26,7 +26,7 @@ const JSON_ONLY =
 export const AGENTS: Record<AgentName, AgentDefinition> = {
   exploitation: {
     name: 'exploitation',
-    title: 'Agent d’exploitation — diagnostic d’un run en échec',
+    title: 'Operations agent — diagnosis of a failed run',
     tools: ['get_run', 'get_run_logs', 'list_runs', 'get_job', 'list_run_files', 'read_run_file'],
     system: [
       'You are the operations agent of the graal data platform. You diagnose a failed run, read-only.',
@@ -39,7 +39,7 @@ export const AGENTS: Record<AgentName, AgentDefinition> = {
   },
   'data-engineer': {
     name: 'data-engineer',
-    title: 'Agent data engineer — pipeline vérifié à partir d’un besoin',
+    title: 'Data engineer agent — verified pipeline from a need',
     tools: ['list_catalog', 'get_table', 'generate_pipeline', 'verify_dag', 'list_templates'],
     system: [
       'You are the data engineering agent of the graal data platform. From a need in natural language you produce a low-code pipeline (DAG) that the engine has verified.',

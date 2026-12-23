@@ -12,13 +12,13 @@ package graal.systems.system;
 import java.time.Instant;
 
 /**
- * Le logo televerse d'un locataire (marque blanche, 2026-11-17) : octets valides par
- * {@code LogoValidator}, servis du MEME ORIGINE par {@code GET /api/v1/brand/{tenant}/logo} (la CSP de la
- * console, {@code img-src 'self'}, refuse tout logo hebergé ailleurs).
+ * The logo uploaded by a tenant (white label, 2026-11-17): bytes validated by {@code LogoValidator}, served
+ * from the SAME ORIGIN by {@code GET /api/v1/brand/{tenant}/logo} (the console's CSP, {@code img-src
+ * 'self'}, refuses any logo hosted elsewhere).
  *
- * @param contentType {@code image/png} ou {@code image/svg+xml}
- * @param content     les octets, deja valides
- * @param sha256      l'empreinte hexadecimale du contenu (ETag, cle de cache {@code ?v=})
+ * @param contentType {@code image/png} or {@code image/svg+xml}
+ * @param content     the bytes, already validated
+ * @param sha256      the hexadecimal digest of the content (ETag, cache key {@code ?v=})
  */
 public record StyleLogo(String contentType, byte[] content, String sha256, Instant updated) {
 }

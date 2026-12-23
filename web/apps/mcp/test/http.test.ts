@@ -11,12 +11,12 @@ import { startHttp, type HttpServerHandle } from '../src/transport/http.ts';
 import { DEFAULT_TOOL_COUNT } from '../src/tools/index.ts';
 
 /**
- * Le transport HTTP, pour de vrai : deux serveurs Node sur des ports réels (le faux `graal-api`
- * et le serveur MCP), un client MCP qui parle Streamable HTTP. C'est la forme exigée par le
- * preflight de la démo (« serveur MCP en HTTP, joignable, list_projects en smoke vert »).
+ * The HTTP transport, for real: two Node servers on real ports (the fake `graal-api`
+ * and the MCP server), an MCP client that speaks Streamable HTTP. It is the shape required by the
+ * demo preflight ("MCP server over HTTP, reachable, list_projects smoke test green").
  *
- * Ports : le faux API et le serveur MCP prennent un port libre attribué par le système (`0`),
- * pour ne pas entrer en conflit avec 5173 (console), 4321 (site) ni 7332/7333 (valeurs par défaut).
+ * Ports: the fake API and the MCP server take a free port assigned by the system (`0`),
+ * so as not to conflict with 5173 (console), 4321 (site) or 7332/7333 (default values).
  */
 
 let api: Awaited<ReturnType<typeof startFakeApi>>;
@@ -33,7 +33,7 @@ beforeAll(async () => {
         tenant: 'energie-demo',
         realm: 'energie-demo',
         clientId: 'agent-mcp',
-        clientSecret: 'secret-de-test-non-reel',
+        clientSecret: 'not-a-real-test-secret',
       },
     ]),
   } as NodeJS.ProcessEnv);
@@ -57,12 +57,12 @@ async function client(tenant?: string): Promise<Client> {
 }
 
 describe('transport Streamable HTTP', () => {
-  it('/healthz répond sans toucher à l’API, et sans rien dire de la configuration', async () => {
+  it('/healthz answers without touching the API, and says nothing about the configuration', async () => {
     const before = api.requests();
     const response = await fetch(`${mcp.url.replace('/mcp', '')}/healthz`);
     expect(response.status).toBe(200);
     const text = await response.text();
-    // Revue du 2026-09-27 : la sonde non authentifiée publiait la liste des tenants servis.
+    // Review of 2026-09-27: the unauthenticated probe published the list of served tenants.
     expect(JSON.parse(text)).toStrictEqual({
       status: 'ok',
       server: 'graal',
@@ -74,14 +74,14 @@ describe('transport Streamable HTTP', () => {
     expect(api.requests()).toBe(before);
   });
 
-  it('un client MCP réel découvre les outils par HTTP (sans les destructifs, par défaut)', async () => {
+  it('a real MCP client discovers the tools over HTTP (without the destructive ones, by default)', async () => {
     const mcpClient = await client();
     const { tools } = await mcpClient.listTools();
     expect(tools).toHaveLength(DEFAULT_TOOL_COUNT);
     await mcpClient.close();
   });
 
-  it('list_projects répond par HTTP — c’est le smoke du preflight', async () => {
+  it('list_projects answers over HTTP — this is the preflight smoke test', async () => {
     const mcpClient = await client('energie-demo');
     const result = await mcpClient.callTool({ name: 'list_projects', arguments: {} });
     const text = (result.content as Array<{ text?: string }>)[0]?.text ?? '';
@@ -89,7 +89,7 @@ describe('transport Streamable HTTP', () => {
     await mcpClient.close();
   });
 
-  it('un enchaînement d’écriture passe de bout en bout et laisse ses notifications', async () => {
+  it('a chain of writes goes through end to end and leaves its notifications', async () => {
     const mcpClient = await client('energie-demo');
     const read = async (name: string, args: Record<string, unknown>) => {
       const result = await mcpClient.callTool({ name, arguments: args });
@@ -97,9 +97,9 @@ describe('transport Streamable HTTP', () => {
     };
     const created = await read('create_job', {
       project_id: 'prj_conso',
-      name: 'agregat-grand-est',
+      name: 'aggregate-grand-est',
       type: 'bash',
-      lines: ['echo "agrégat Grand Est"'],
+      lines: ['echo "Grand Est aggregate"'],
     });
     const run = await read('run_job', { job_id: created.job_id });
     const scheduled = await read('schedule_job', { job_id: created.job_id, cron_expression: '0 7 * * 1' });
@@ -113,13 +113,13 @@ describe('transport Streamable HTTP', () => {
     await mcpClient.close();
   });
 
-  it('un tenant inconnu se voit refuser la session en HTTP 403', async () => {
+  it('an unknown tenant is refused the session with HTTP 403', async () => {
     const response = await fetch(mcp.url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json, text/event-stream',
-        'X-Graal-Tenant': 'collectivite-nord',
+        'X-Graal-Tenant': 'northern-council',
       },
       body: JSON.stringify({
         jsonrpc: '2.0',
@@ -131,17 +131,17 @@ describe('transport Streamable HTTP', () => {
     expect(response.status).toBe(403);
     const body = (await response.json()) as { error: { kind: string; message: string } };
     expect(body.error.kind).toBe('unknown_tenant');
-    expect(body.error.message).toContain('collectivite-nord');
+    expect(body.error.message).toContain('northern-council');
   });
 
-  it('une route inconnue est refusée sans fuite', async () => {
+  it('an unknown route is refused without a leak', async () => {
     const response = await fetch(`${mcp.url.replace('/mcp', '')}/`);
     expect(response.status).toBe(404);
   });
 });
 
-describe('authentification', () => {
-  it('mode « jeton présenté » : le tenant vient du realm du jeton, pas d’un en-tête', async () => {
+describe('authentication', () => {
+  it('“presented token” mode: the tenant comes from the token’s realm, not from a header', async () => {
     const transport = new StreamableHTTPClientTransport(new URL(mcp.url), {
       requestInit: {
         headers: { Authorization: `Bearer ${fakeToken(api.url, 'energie-demo', 'agent-mcp')}` },
@@ -155,13 +155,13 @@ describe('authentification', () => {
     await mcpClient.close();
   });
 
-  it('un jeton d’un realm inconnu ne peut pas ouvrir de session', async () => {
+  it('a token from an unknown realm cannot open a session', async () => {
     const response = await fetch(mcp.url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json, text/event-stream',
-        Authorization: `Bearer ${fakeToken(api.url, 'collectivite-nord', 'agent-mcp')}`,
+        Authorization: `Bearer ${fakeToken(api.url, 'northern-council', 'agent-mcp')}`,
       },
       body: JSON.stringify({
         jsonrpc: '2.0',
@@ -173,17 +173,17 @@ describe('authentification', () => {
     expect(response.status).toBe(403);
     const body = (await response.json()) as { error: { kind: string; message: string } };
     expect(body.error.kind).toBe('unknown_tenant');
-    expect(body.error.message).toContain('collectivite-nord');
+    expect(body.error.message).toContain('northern-council');
   });
 
-  it('GRAAL_MCP_REQUIRE_BEARER=1 : sans jeton, la session est refusée en 401', async () => {
+  it('GRAAL_MCP_REQUIRE_BEARER=1: without a token, the session is refused with 401', async () => {
     const strict = await startHttp(
       loadConfig({
         GRAAL_API_URL: api.url,
         GRAAL_KEYCLOAK_URL: api.url,
         GRAAL_MCP_PORT: '0',
         GRAAL_MCP_REQUIRE_BEARER: '1',
-        // Aucun secret : ce serveur ne peut rien émettre, il ne fait que relayer.
+        // No secret: this server can issue nothing, it only relays.
         GRAAL_MCP_TENANTS: JSON.stringify([
           { tenant: 'energie-demo', realm: 'energie-demo', clientId: 'agent-mcp' },
         ]),
@@ -203,7 +203,7 @@ describe('authentification', () => {
     await strict.close();
   });
 
-  it('refuse d’écouter hors loopback avec les identifiants du serveur', async () => {
+  it('refuses to listen outside loopback with the server credentials', async () => {
     await expect(
       startHttp(
         loadConfig({
@@ -216,18 +216,18 @@ describe('authentification', () => {
           ]),
         } as NodeJS.ProcessEnv),
       ),
-    ).rejects.toThrow(/hors loopback/);
+    ).rejects.toThrow(/outside loopback/);
   });
 });
 
-// --- gardes du transport : DNS rebinding et taille du corps (revue du 2026-09-27, C2 (c)) ------
+// --- transport guards: DNS rebinding and body size (review of 2026-09-27, C2 (c)) -------------
 
 type RawResponse = { status: number; headers: Record<string, string | string[] | undefined>; text: string };
 
 /**
- * `POST` brut par `node:http` : `fetch` ne laisse pas choisir l'en-tête `Host`, et c'est lui que
- * falsifie une attaque par DNS rebinding. `chunks` envoie le corps en `Transfer-Encoding: chunked`,
- * sans `Content-Length` : la limite doit tenir aussi quand la taille n'est pas annoncée.
+ * Raw `POST` through `node:http`: `fetch` does not let you choose the `Host` header, and that is what
+ * a DNS rebinding attack forges. `chunks` sends the body as `Transfer-Encoding: chunked`,
+ * without `Content-Length`: the limit must also hold when the size is not announced.
  */
 function rawPost(
   target: string,
@@ -271,7 +271,7 @@ function rawPost(
   });
 }
 
-/** L'appel mesuré par la revue : `tools/call list_projects`, sans `initialize` préalable. */
+/** The call measured by the review: `tools/call list_projects`, without prior `initialize`. */
 const LIST_PROJECTS = JSON.stringify({
   jsonrpc: '2.0',
   id: 1,
@@ -279,7 +279,7 @@ const LIST_PROJECTS = JSON.stringify({
   params: { name: 'list_projects', arguments: {} },
 });
 
-/** Un `ping` JSON-RPC rembourré à exactement `bytes` octets. */
+/** A JSON-RPC `ping` padded to exactly `bytes` bytes. */
 function pingOfSize(bytes: number): string {
   const skeleton = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping', params: { _pad: '' } });
   return skeleton.replace('"_pad":""', `"_pad":"${'x'.repeat(bytes - Buffer.byteLength(skeleton))}"`);
@@ -287,8 +287,8 @@ function pingOfSize(bytes: number): string {
 
 const ONE_MIB = 1_048_576;
 
-describe('gardes du transport : DNS rebinding', () => {
-  it('témoin : la même requête avec un Host légitime atteint bien l’API (le compteur voit l’appel)', async () => {
+describe('transport guards: DNS rebinding', () => {
+  it('control: the same request with a legitimate Host does reach the API (the counter sees the call)', async () => {
     const before = api.requests();
     const response = await rawPost(mcp.url, {}, LIST_PROJECTS);
     expect(response.status).toBe(200);
@@ -296,100 +296,100 @@ describe('gardes du transport : DNS rebinding', () => {
     expect(api.requests()).toBeGreaterThan(before);
   });
 
-  it('Host étranger (« attaquant.example ») → 403, et aucun appel au faux API', async () => {
+  it('foreign Host ("attacker.example") → 403, and no call to the fake API', async () => {
     const before = api.requests();
-    const response = await rawPost(mcp.url, { Host: 'attaquant.example' }, LIST_PROJECTS);
+    const response = await rawPost(mcp.url, { Host: 'attacker.example' }, LIST_PROJECTS);
     expect(response.status).toBe(403);
     const body = JSON.parse(response.text) as { jsonrpc: string; error: { code: number; message: string } };
     expect(body.jsonrpc).toBe('2.0');
     expect(body.error.code).toBe(-32000);
-    expect(body.error.message).toContain('attaquant.example');
+    expect(body.error.message).toContain('attacker.example');
     expect(response.text).not.toContain('conso-energie');
     expect(api.requests()).toBe(before);
   });
 
-  it('Host étranger avec le BON port → 403 : c’est le nom qui compte, pas le port', async () => {
+  it('foreign Host with the RIGHT port → 403: the name matters, not the port', async () => {
     const before = api.requests();
-    const response = await rawPost(mcp.url, { Host: `attaquant.example:${mcp.port}` }, LIST_PROJECTS);
+    const response = await rawPost(mcp.url, { Host: `attacker.example:${mcp.port}` }, LIST_PROJECTS);
     expect(response.status).toBe(403);
     expect(api.requests()).toBe(before);
   });
 
-  it('la mesure exacte de la revue (Host ET Origin de l’attaquant) → 403, aucun appel', async () => {
+  it('the exact measurement of the review (attacker’s Host AND Origin) → 403, no call', async () => {
     const before = api.requests();
     const response = await rawPost(
       mcp.url,
-      { Host: 'attaquant.example', Origin: 'http://attaquant.example' },
+      { Host: 'attacker.example', Origin: 'http://attacker.example' },
       LIST_PROJECTS,
     );
     expect(response.status).toBe(403);
     expect(api.requests()).toBe(before);
   });
 
-  it('Origin étrangère (Host légitime) → 403, et aucun appel au faux API', async () => {
+  it('foreign Origin (legitimate Host) → 403, and no call to the fake API', async () => {
     const before = api.requests();
-    const response = await rawPost(mcp.url, { Origin: 'http://attaquant.example' }, LIST_PROJECTS);
+    const response = await rawPost(mcp.url, { Origin: 'http://attacker.example' }, LIST_PROJECTS);
     expect(response.status).toBe(403);
-    expect(JSON.parse(response.text).error.message).toContain('attaquant.example');
+    expect(JSON.parse(response.text).error.message).toContain('attacker.example');
     expect(api.requests()).toBe(before);
   });
 
-  it('Origin « null » (fichier local, iframe sandboxée) → 403', async () => {
+  it('Origin "null" (local file, sandboxed iframe) → 403', async () => {
     const response = await rawPost(mcp.url, { Origin: 'null' }, LIST_PROJECTS);
     expect(response.status).toBe(403);
   });
 
-  it('même la boucle locale en Origin est refusée par défaut : aucun navigateur n’est attendu', async () => {
+  it('even the loopback as Origin is refused by default: no browser is expected', async () => {
     const response = await rawPost(mcp.url, { Origin: `http://127.0.0.1:${mcp.port}` }, LIST_PROJECTS);
     expect(response.status).toBe(403);
   });
 
-  it('les gardes précèdent la session : un tenant inconnu sous un Host étranger reste un 403 de garde', async () => {
+  it('the guards come before the session: an unknown tenant under a foreign Host remains a guard 403', async () => {
     const response = await rawPost(
       mcp.url,
-      { Host: 'attaquant.example', 'X-Graal-Tenant': 'collectivite-nord' },
+      { Host: 'attacker.example', 'X-Graal-Tenant': 'northern-council' },
       LIST_PROJECTS,
     );
     expect(response.status).toBe(403);
-    expect(response.text).not.toContain('collectivite-nord');
+    expect(response.text).not.toContain('northern-council');
   });
 
-  it('GRAAL_MCP_ALLOWED_HOSTS et GRAAL_MCP_ALLOWED_ORIGINS : ce qui est déclaré passe, le reste non', async () => {
+  it('GRAAL_MCP_ALLOWED_HOSTS and GRAAL_MCP_ALLOWED_ORIGINS: what is declared passes, the rest does not', async () => {
     const declared = await startHttp(
       loadConfig({
         GRAAL_API_URL: api.url,
         GRAAL_KEYCLOAK_URL: api.url,
         GRAAL_MCP_PORT: '0',
-        GRAAL_MCP_ALLOWED_HOSTS: 'MCP.exemple.fr:443, 127.0.0.1',
-        GRAAL_MCP_ALLOWED_ORIGINS: 'https://console.exemple.fr',
+        GRAAL_MCP_ALLOWED_HOSTS: 'MCP.example.com:443, 127.0.0.1',
+        GRAAL_MCP_ALLOWED_ORIGINS: 'https://console.example.com',
         GRAAL_MCP_TENANTS: JSON.stringify([
           {
             tenant: 'energie-demo',
             realm: 'energie-demo',
             clientId: 'agent-mcp',
-            clientSecret: 'secret-de-test-non-reel',
+            clientSecret: 'not-a-real-test-secret',
           },
         ]),
       } as NodeJS.ProcessEnv),
     );
     try {
-      // Le nom déclaré passe, quel que soit le port, et sans égard à la casse.
-      expect((await rawPost(declared.url, { Host: 'mcp.exemple.fr' }, LIST_PROJECTS)).status).toBe(200);
-      // L'origine déclarée passe ; une autre origine du même domaine, non.
+      // The declared name gets through, whatever the port, and regardless of case.
+      expect((await rawPost(declared.url, { Host: 'mcp.example.com' }, LIST_PROJECTS)).status).toBe(200);
+      // The declared origin gets through; another origin of the same domain does not.
       expect(
-        (await rawPost(declared.url, { Origin: 'https://console.exemple.fr' }, LIST_PROJECTS)).status,
+        (await rawPost(declared.url, { Origin: 'https://console.example.com' }, LIST_PROJECTS)).status,
       ).toBe(200);
       expect(
-        (await rawPost(declared.url, { Origin: 'https://autre.exemple.fr' }, LIST_PROJECTS)).status,
+        (await rawPost(declared.url, { Origin: 'https://other.example.com' }, LIST_PROJECTS)).status,
       ).toBe(403);
-      // La liste REMPLACE les défauts : `localhost`, non déclaré, est refusé.
+      // The list REPLACES the defaults: `localhost`, not declared, is refused.
       expect((await rawPost(declared.url, { Host: 'localhost' }, LIST_PROJECTS)).status).toBe(403);
     } finally {
       await declared.close();
     }
   });
 
-  it('refuse d’écouter sur toutes les interfaces sans GRAAL_MCP_ALLOWED_HOSTS', async () => {
+  it('refuses to listen on all interfaces without GRAAL_MCP_ALLOWED_HOSTS', async () => {
     await expect(
       startHttp(
         loadConfig({
@@ -407,8 +407,8 @@ describe('gardes du transport : DNS rebinding', () => {
   });
 });
 
-describe('gardes du transport : taille du corps', () => {
-  it('corps annoncé à plus de 1 Mio → 413, et aucun appel au faux API', async () => {
+describe('transport guards: body size', () => {
+  it('body announced at more than 1 MiB → 413, and no call to the fake API', async () => {
     const before = api.requests();
     const response = await rawPost(mcp.url, {}, pingOfSize(ONE_MIB + 1));
     expect(response.status).toBe(413);
@@ -417,7 +417,7 @@ describe('gardes du transport : taille du corps', () => {
     expect(api.requests()).toBe(before);
   });
 
-  it('corps en chunked, sans taille annoncée, au-delà de 1 Mio → 413 aussi', async () => {
+  it('chunked body, without announced size, beyond 1 MiB → 413 too', async () => {
     const before = api.requests();
     const piece = 'x'.repeat(64 * 1024);
     const response = await rawPost(
@@ -429,17 +429,17 @@ describe('gardes du transport : taille du corps', () => {
     expect(api.requests()).toBe(before);
   });
 
-  it('corps d’exactement 1 Mio → accepté (la limite est « au-delà »)', async () => {
+  it('body of exactly 1 MiB → accepted (the limit is "beyond")', async () => {
     const body = pingOfSize(ONE_MIB);
     expect(Buffer.byteLength(body)).toBe(ONE_MIB);
     const response = await rawPost(mcp.url, {}, body);
     expect(response.status).toBe(200);
-    // Réponse en flux SSE (`Accept` le permet) : la ligne `data:` porte la réponse au ping.
+    // Response as an SSE stream (`Accept` allows it): the `data:` line carries the response to the ping.
     const data = /^data: (.+)$/m.exec(response.text)?.[1] ?? '{}';
     expect(JSON.parse(data)).toMatchObject({ jsonrpc: '2.0', id: 1, result: {} });
   });
 
-  it('la limite est réglable (GRAAL_MCP_MAX_BODY_BYTES)', async () => {
+  it('the limit is adjustable (GRAAL_MCP_MAX_BODY_BYTES)', async () => {
     const small = await startHttp(
       loadConfig({
         GRAAL_API_URL: api.url,
@@ -451,7 +451,7 @@ describe('gardes du transport : taille du corps', () => {
             tenant: 'energie-demo',
             realm: 'energie-demo',
             clientId: 'agent-mcp',
-            clientSecret: 'secret-de-test-non-reel',
+            clientSecret: 'not-a-real-test-secret',
           },
         ]),
       } as NodeJS.ProcessEnv),
@@ -464,15 +464,15 @@ describe('gardes du transport : taille du corps', () => {
     }
   });
 
-  it('un corps qui n’est pas du JSON → 400, erreur d’analyse JSON-RPC (-32700), pas un 500', async () => {
+  it('a body that is not JSON → 400, JSON-RPC parse error (-32700), not a 500', async () => {
     const response = await rawPost(mcp.url, {}, '{"jsonrpc": "2.0", "id": 1, "method":');
     expect(response.status).toBe(400);
     expect(JSON.parse(response.text).error.code).toBe(-32700);
   });
 });
 
-describe('erreur interne (500)', () => {
-  it('le client reçoit « internal error » et une référence, jamais le détail ; le journal a les deux', async () => {
+describe('internal error (500)', () => {
+  it('the client gets "internal error" and a reference, never the detail; the log has both', async () => {
     const lines: string[] = [];
     const logged = await startHttp(
       loadConfig({
@@ -484,18 +484,16 @@ describe('erreur interne (500)', () => {
             tenant: 'energie-demo',
             realm: 'energie-demo',
             clientId: 'agent-mcp',
-            clientSecret: 'secret-de-test-non-reel',
+            clientSecret: 'not-a-real-test-secret',
           },
         ]),
       } as NodeJS.ProcessEnv),
       (line) => lines.push(line),
     );
-    // Une panne imprévue APRÈS l'ouverture de session : seul le gestionnaire de haut niveau la voit.
+    // An unexpected failure AFTER the session is opened: only the top-level handler sees it.
     const spy = vi
       .spyOn(StreamableHTTPServerTransport.prototype, 'handleRequest')
-      .mockRejectedValueOnce(
-        new Error('détail interne : secret-de-test-non-reel lu dans /var/run/graal/cle'),
-      );
+      .mockRejectedValueOnce(new Error('internal detail: not-a-real-test-secret read in /var/run/graal/key'));
     try {
       const response = await fetch(logged.url, {
         method: 'POST',
@@ -522,8 +520,8 @@ describe('erreur interne (500)', () => {
       expect(body.error.data.ref).toMatch(/^[0-9a-f]{8}$/);
 
       const line = lines.find((l) => l.includes(`[ref ${body.error.data.ref}]`));
-      expect(line, 'la ligne de journal porte la même référence').toBeDefined();
-      expect(line).toContain('secret-de-test-non-reel');
+      expect(line, 'the log line carries the same reference').toBeDefined();
+      expect(line).toContain('not-a-real-test-secret');
     } finally {
       spy.mockRestore();
       await logged.close();

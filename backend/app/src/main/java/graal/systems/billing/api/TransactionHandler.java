@@ -40,9 +40,9 @@ public class TransactionHandler {
     private final TransactionManagerInputPort transactionManagerInputPort;
 
     /**
-     * L'administrateur de la PLATEFORME (2026-10-03). Avant : tout jeton dont {@code iss} finit par
-     * {@code realms/admin} — une Application ou une identité de job du locataire {@code graal-admin}
-     * comprises, sans le rôle {@code platform-admin}. Garde : {@code PlatformAdministratorOnlyTest}.
+     * The PLATFORM administrator (2026-10-03). Before: any token whose {@code iss} ends with
+     * {@code realms/admin} — including an Application or a job identity of the {@code graal-admin}
+     * tenant, without the {@code platform-admin} role. Guard: {@code PlatformAdministratorOnlyTest}.
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();
@@ -92,10 +92,11 @@ public class TransactionHandler {
     }
 
     /**
-     * {@code PATCH /transactions/{id}} ({@code updateTransaction}, L01 2026-10-10) : l'administrateur de la
-     * plateforme solde à la main un virement reçu ou un prélèvement présenté. Le droit AVANT le corps
-     * ({@code RightBeforeValidationTest}) ; seul {@code replace /status} ({@code succeeded} ou
-     * {@code failed}) est accepté, 400 {@code INVALID_PATCH} sinon.
+     * {@code PATCH /transactions/{id}} ({@code updateTransaction}, L01 2026-10-10): the platform
+     * administrator manually settles a received bank transfer or a presented direct debit. Permission BEFORE the
+     * body
+     * ({@code RightBeforeValidationTest}); only {@code replace /status} ({@code succeeded} or
+     * {@code failed}) is accepted, 400 {@code INVALID_PATCH} otherwise.
      */
     public Mono<ServerResponse> updateTransaction(ServerRequest request) {
         String transactionId = request.pathVariable("transaction_id");
@@ -115,7 +116,7 @@ public class TransactionHandler {
                                 .bodyValue(StandardErrorCodes.TRANSACTION_NOT_FOUND.getError(transactionId))));
     }
 
-    /** Le statut d'un JSON Patch {@code [{"op":"replace","path":"/status","value":"succeeded"}]}. */
+    /** The status from a JSON Patch {@code [{"op":"replace","path":"/status","value":"succeeded"}]}. */
     static String settlementStatus(tools.jackson.databind.JsonNode patch) {
         if (patch == null || !patch.isArray() || patch.size() != 1) {
             throw graal.systems.core.SharedErrorCodes.INVALID_PATCH.wrapAsException("one replace of /status expected");

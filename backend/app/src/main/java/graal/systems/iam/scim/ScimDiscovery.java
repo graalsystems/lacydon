@@ -14,9 +14,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Les points de découverte SCIM (RFC 7644 §4, RFC 7643 §5-7), minimaux mais valides : ce que le serveur sait faire
- * (PATCH oui, bulk non, filtre {@code eq} jusqu'à 100 résultats, ni tri ni ETag, jeton porteur), ses deux types de
- * ressource et leurs schémas réduits aux attributs que graal garde.
+ * The SCIM discovery endpoints (RFC 7644 §4, RFC 7643 §5-7), minimal but valid: what the server can do
+ * (PATCH yes, bulk no, {@code eq} filter up to 100 results, neither sorting nor ETag, bearer token), its two
+ * resource
+ * types and their schemas reduced to the attributes that graal keeps.
  */
 final class ScimDiscovery {
 

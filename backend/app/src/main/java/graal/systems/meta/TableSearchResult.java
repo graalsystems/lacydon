@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 import java.io.Serializable;
 import java.util.List;
 
-/** Une table du catalogue trouvée par {@code GET /tables?search=} (F5.3) : où elle est, ce qui a répondu. */
+/** A catalog table found by {@code GET /tables?search=} (F5.3): where it is, what matched. */
 @Data
 @NoArgsConstructor
 public class TableSearchResult implements Serializable {
@@ -27,7 +27,7 @@ public class TableSearchResult implements Serializable {
     private List<String> matchedFields;
     private String qualityStatus;
 
-    // 2026-10-19 : la couche de gouvernance (additifs, NON_EMPTY par TableSearchResultMixin).
+    // 2026-10-19: the governance layer (additive, NON_EMPTY via TableSearchResultMixin).
     private String tableId;
     private String databaseId;
     private String qualifiedName;

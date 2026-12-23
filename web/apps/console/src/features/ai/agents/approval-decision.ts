@@ -2,15 +2,15 @@
 import { ApiError } from '@graal/api';
 
 /**
- * Décider d'une validation d'agent (`POST /approvals/{id}/approve|reject`) exige une personne
- * RÉ-AUTHENTIFIÉE depuis moins de 5 minutes (`auth_time` du jeton, `AgentGovernanceManager`) :
- * sinon 401 `REAUTHENTICATION_REQUIRED`. La console relance alors la connexion du realm
- * (`prompt=login`, `max_age=0`, `auth-service.ts#reauthenticate`) et REJOUE la décision au retour.
+ * Deciding an agent approval (`POST /approvals/{id}/approve|reject`) requires a person
+ * RE-AUTHENTICATED less than 5 minutes ago (token `auth_time`, `AgentGovernanceManager`):
+ * otherwise 401 `REAUTHENTICATION_REQUIRED`. The console then restarts the realm sign-in
+ * (`prompt=login`, `max_age=0`, `auth-service.ts#reauthenticate`) and REPLAYS the decision on return.
  *
- * La décision en attente traverse l'aller-retour Keycloak dans `sessionStorage` (l'onglet, pas le
- * poste), et pas dans l'URL : un `returnTo` porteur d'une query n'est pas réappliqué par
- * `/callback` (piège connu, CLAUDE.md de la console). Elle ne vaut que pour CETTE validation, et
- * 10 minutes : une décision oubliée ne se rejoue jamais des heures plus tard.
+ * The pending decision goes through the Keycloak round trip in `sessionStorage` (the tab, not the
+ * workstation), and not in the URL: a `returnTo` carrying a query is not reapplied by
+ * `/callback` (known pitfall, the console's CLAUDE.md). It is only valid for THIS approval, and for
+ * 10 minutes: a forgotten decision is never replayed hours later.
  */
 export type Decision = 'approve' | 'reject';
 export type PendingDecision = {
@@ -40,7 +40,7 @@ export function savePendingDecision(pending: PendingDecision): void {
   store()?.setItem(KEY, JSON.stringify(pending));
 }
 
-/** La décision en attente pour CETTE validation (puis oubliée), ou `undefined`. */
+/** The pending decision for THIS approval (then forgotten), or `undefined`. */
 export function takePendingDecision(
   tenantId: string,
   approvalId: string,
@@ -71,9 +71,9 @@ export function takePendingDecision(
 export type DecisionOutcome<T> = { kind: 'decided'; result: T } | { kind: 'reauthenticating' };
 
 /**
- * Le geste complet : décider ; sur 401 `REAUTHENTICATION_REQUIRED`, mémoriser la décision puis
- * relancer la connexion (la page part chez Keycloak et revient). Toute autre erreur remonte telle
- * quelle à l'écran.
+ * The complete action: decide; on 401 `REAUTHENTICATION_REQUIRED`, remember the decision then
+ * restart the sign-in (the page goes to Keycloak and comes back). Any other error is propagated as
+ * is to the screen.
  */
 export async function decideOrReauthenticate<T>({
   pending,

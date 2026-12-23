@@ -9,8 +9,9 @@ import { workloadsHandlers } from '@/mocks/workloads-handlers';
 import { parseQuotaExceeded, quotaExceededText, withQuotaReason } from './quota-exceeded';
 
 /**
- * F8.12 : créer ou démarrer un espace de travail au-delà d'un quota de ressources → 400
- * QUOTA_EXCEEDED. La console en lit la clé, le plafond, l'usage et la demande, et le dit traduit.
+ * F8.12: creating or starting a workspace beyond a resource quota → 400
+ * QUOTA_EXCEEDED. The console reads from it the key, the ceiling, the usage and the request, and states it
+ * translated.
  */
 const t = i18n.getFixedT('fr');
 const RESOURCE =
@@ -18,8 +19,8 @@ const RESOURCE =
 
 const refusal = (message: string) => new ApiError(400, { code: 'QUOTA_EXCEEDED', message });
 
-describe('refus de quota — lecture du message du backend', () => {
-  it('quota de ressources : clé, unité, plafond, usage, demande', () => {
+describe('quota refusal — reading the backend message', () => {
+  it('resource quota: key, unit, cap, usage, request', () => {
     expect(parseQuotaExceeded(refusal(RESOURCE))).toEqual({
       key: 'runs.cpu.max',
       unit: 'vCPU',
@@ -29,7 +30,7 @@ describe('refus de quota — lecture du message du backend', () => {
     });
   });
 
-  it('quota de nombre (forme historique) et message inconnu qui nomme une clé', () => {
+  it('count quota (historical form) and unknown message that names a key', () => {
     expect(
       parseQuotaExceeded(
         refusal(
@@ -40,14 +41,14 @@ describe('refus de quota — lecture du message du backend', () => {
     expect(parseQuotaExceeded(refusal('job.memory.max refused'))).toMatchObject({ key: 'job.memory.max' });
   });
 
-  it('ce qui n’est pas un refus de quota n’en est pas un', () => {
+  it('what is not a quota refusal is not one', () => {
     expect(
       parseQuotaExceeded(new ApiError(400, { code: 'WORKSPACE_INVALID', message: RESOURCE })),
     ).toBeUndefined();
     expect(parseQuotaExceeded(new Error('x'))).toBeUndefined();
   });
 
-  it('la phrase traduite nomme le quota (libellé ET clé) et les valeurs', () => {
+  it('the translated sentence names the quota (label AND key) and the values', () => {
     const text = quotaExceededText(t, parseQuotaExceeded(refusal(RESOURCE))!);
     expect(text).toContain('runs.cpu.max');
     expect(text).toContain('vCPU en cours dans l’organisation');
@@ -56,7 +57,7 @@ describe('refus de quota — lecture du message du backend', () => {
     expect(text).toContain('8 vCPU');
   });
 
-  it('withQuotaReason : le bandeau du formulaire (errorDetail) montre la phrase traduite', () => {
+  it('withQuotaReason: the form banner (errorDetail) shows the translated sentence', () => {
     const wrapped = withQuotaReason(t, refusal(RESOURCE));
     expect(wrapped).toBeInstanceOf(ApiError);
     expect((wrapped as ApiError).code).toBe('QUOTA_EXCEEDED');
@@ -66,7 +67,7 @@ describe('refus de quota — lecture du message du backend', () => {
   });
 });
 
-describe('refus de quota — mock (ResourceQuotaRules)', () => {
+describe('quota refusal: mock (ResourceQuotaRules)', () => {
   beforeEach(() => resetWorkloadsDb());
   const call = async (path: string, body?: unknown) => {
     const response = await getResponse(
@@ -83,13 +84,13 @@ describe('refus de quota — mock (ResourceQuotaRules)', () => {
     return { status: response!.status, body: response!.status === 202 ? undefined : await response!.json() };
   };
   const workspace = (instanceType: string) => ({
-    name: 'essai',
+    name: 'trial',
     type: 'jupyter',
     instance_type: instanceType,
     infrastructure_id: 'inf_graal_run',
   });
 
-  it('un E8 au-delà de runs.cpu.max, un GPU au-delà de job.memory.max ; un D2 passe', async () => {
+  it('an E8 beyond runs.cpu.max, a GPU beyond job.memory.max; a D2 passes', async () => {
     const e8 = await call('/workspaces', workspace('Standard_Memory_E8_v1'));
     expect(e8.status).toBe(400);
     expect(e8.body).toMatchObject({ code: 'QUOTA_EXCEEDED' });
@@ -99,9 +100,9 @@ describe('refus de quota — mock (ResourceQuotaRules)', () => {
     expect((await call('/workspaces', workspace('Standard_Development_D2_v1'))).status).toBe(201);
   });
 
-  it('démarrer un espace arrêté au-delà de la somme est refusé ; en dessous, 202', async () => {
+  it('starting a stopped workspace beyond the sum is refused; below, 202', async () => {
     expect((await call('/workspaces/wks-vscode-pipelines/start')).status).toBe(202);
-    // 6 + 2 = 8 vCPU en marche : un D4 de plus passe (12), un E8 ne passerait pas.
+    // 6 + 2 = 8 vCPU running: one more D4 passes (12), an E8 would not.
     expect((await call('/workspaces', workspace('Standard_General_D4_v1'))).status).toBe(201);
     const refused = await call('/workspaces', workspace('Standard_Development_D2_v1'));
     expect(refused.status).toBe(400);

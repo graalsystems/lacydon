@@ -10,8 +10,8 @@ package graal.systems.system;
  */
 
 /**
- * Un port d'un magasin géré (ADR 0120 §2) : {@code peer} faux = port CLIENT (graal-api, runs du locataire, pods membres
- * {@code graal.systems/datastore-client}) ; vrai = port entre MEMBRES du magasin seulement (Raft, transport).
+ * A port of a managed store (ADR 0120 §2): {@code peer} false = CLIENT port (graal-api, tenant runs, member pods
+ * {@code graal.systems/datastore-client}); true = port between MEMBERS of the store only (Raft, transport).
  */
 public record DataStorePort(String name, int port, boolean peer) {
 }

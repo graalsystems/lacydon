@@ -36,16 +36,16 @@ class HadoopAssessTest {
     }
 
     @Test
-    @DisplayName("les connexions désignées deviennent options.connections (sans doublon) : ce qu'un job y mettait est remplacé")
+    @DisplayName("the designated connections become options.connections (without duplicates): what a job put there is replaced")
     void sourcesBecomeTheConnectionsOfTheRun() {
         HadoopAssessOptions o = sources();
-        o.setConnections(List.of("autre"));
+        o.setConnections(List.of("other"));
         HadoopAssess.normalize(job(o));
         assertThat(o.getConnections()).containsExactly("rm-1", "oozie-1", "nn-1");
     }
 
     @Test
-    @DisplayName("refus nommés : aucune source, id hors forme, chemin relatif ou à '..', chemins sans hdfs, bornes, GPU, image")
+    @DisplayName("explicit refusals: no source, malformed id, relative path or with '..', paths without hdfs, bounds, GPU, image")
     void refusals() {
         assertThatThrownBy(() -> HadoopAssess.normalize(job(new HadoopAssessOptions()))).hasMessageContaining("at least one source");
         HadoopAssessOptions badId = new HadoopAssessOptions();
@@ -78,10 +78,10 @@ class HadoopAssessTest {
     }
 
     @Test
-    @DisplayName("chemins HDFS ordinaires acceptés ; un autre type de job n'est pas touché")
+    @DisplayName("ordinary HDFS paths accepted; another job type is not touched")
     void acceptedPathsAndOtherTypes() {
         HadoopAssessOptions o = sources();
-        o.setHdfsPaths(List.of("/", "/user/hive/warehouse", "/data/année=2026/part-0.parquet", "/a/a//b"));
+        o.setHdfsPaths(List.of("/", "/user/hive/warehouse", "/data/year=2026/part-0.parquet", "/a/a//b"));
         o.setWindowDays(365);
         o.setMaxApplications(10_000);
         HadoopAssess.normalize(job(o));

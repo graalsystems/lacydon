@@ -51,11 +51,11 @@ public abstract class WorkflowMixin {
     private Sla sla;
     @JsonView(Views.Public.class)
     private Map<String, String> labels = new HashMap<>();
-    // Lot L2 (2026-10-21) : absent du JSON tant qu'on ne le pose pas (ADR 0014).
+    // Lot L2 (2026-10-21): absent from the JSON as long as it is not set (ADR 0014).
     @JsonProperty("max_active_runs")
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private Integer maxActiveRuns;
-    // ADR 0102 (2026-11-03) : absents du JSON tant qu'on ne les pose pas (ADR 0014).
+    // ADR 0102 (2026-11-03): absent from the JSON as long as they are not set (ADR 0014).
     @JsonView(Views.Public.class)
     @JsonProperty("failure_policy")
     private String failurePolicy;

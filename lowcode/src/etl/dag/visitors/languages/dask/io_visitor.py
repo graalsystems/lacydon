@@ -28,12 +28,12 @@ logger = logging.getLogger(__name__)
 
 
 def database_url_py(reader) -> str:
-    """L'URL SQLAlchemy en EXPRESSION Python, par `URL.create` : le mot de passe (lu dans
-    l'environnement, dette 34) n'est dans aucune chaîne d'URL — ni requête ni journal (revue du
-    2026-10-02, point 6)."""
+    """The SQLAlchemy URL as a Python EXPRESSION, via `URL.create`: the password (read from the
+    environment, debt 34) is in no URL string, neither in a query nor in a log (2026-10-02
+    review, item 6)."""
     scheme, host = sql_url_parts(reader.url)
-    # SQLAlchemy 2.x choisit psycopg (v3) pour « postgresql » ; l'image python porte psycopg2-binary
-    # (mesuré le 2026-10-02) : le pilote est nommé.
+    # SQLAlchemy 2.x picks psycopg (v3) for "postgresql"; the python image ships psycopg2-binary
+    # (measured on 2026-10-02): the driver is named.
     driver = "postgresql+psycopg2" if scheme == "postgresql" else scheme
     return (
         "sa.engine.URL.create("
@@ -118,7 +118,7 @@ class IOVisitor(AbstractVisitor):
         if self.task.params.structure:
             dtypes = {
                 column["name"]: dag_type(
-                    PandasTypes, column["type"], "un schéma de fichier Dask"
+                    PandasTypes, column["type"], "a Dask file schema"
                 ).name
                 for column in self.task.params.structure
             }
@@ -145,12 +145,12 @@ class IOVisitor(AbstractVisitor):
 
     @dispatch(SQLDataReader)
     def visit(self, reader: SQLDataReader):
-        # Revue du 2026-10-02 (11) : dask.read_sql_table / to_sql veulent une CHAÎNE d'URI, gardée
-        # dans le graphe de tâches (sérialisée vers les workers, visible dans le tableau de bord) :
-        # le mot de passe y reviendrait en clair. Refusé, comme Flink + Azure.
+        # 2026-10-02 review (11): dask.read_sql_table / to_sql want a URI STRING, kept in the
+        # task graph (serialized to the workers, visible in the dashboard):
+        # the password would come back there in clear text. Refused, like Flink + Azure.
         raise UnsafeValueError(
-            "connecteur SQL : non disponible en Dask dans cette version (le mot de passe "
-            "serait recopié dans l'URI gardée par le graphe de tâches)"
+            "SQL connector: not available in Dask in this version (the password "
+            "would be copied into the URI kept by the task graph)"
         )
         self.buffer.logic.append(f"database_url = {database_url_py(reader)}")
         self.buffer.modules.append("import os")
@@ -170,12 +170,12 @@ class IOVisitor(AbstractVisitor):
 
     @dispatch(SQLDataWriter)
     def visit(self, reader: SQLDataWriter):
-        # Revue du 2026-10-02 (11) : dask.read_sql_table / to_sql veulent une CHAÎNE d'URI, gardée
-        # dans le graphe de tâches (sérialisée vers les workers, visible dans le tableau de bord) :
-        # le mot de passe y reviendrait en clair. Refusé, comme Flink + Azure.
+        # 2026-10-02 review (11): dask.read_sql_table / to_sql want a URI STRING, kept in the
+        # task graph (serialized to the workers, visible in the dashboard):
+        # the password would come back there in clear text. Refused, like Flink + Azure.
         raise UnsafeValueError(
-            "connecteur SQL : non disponible en Dask dans cette version (le mot de passe "
-            "serait recopié dans l'URI gardée par le graphe de tâches)"
+            "SQL connector: not available in Dask in this version (the password "
+            "would be copied into the URI kept by the task graph)"
         )
         self.buffer.logic.append(f"database_url = {database_url_py(reader)}")
         self.buffer.modules.append("import os")

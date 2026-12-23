@@ -74,8 +74,8 @@ public class RoleAssignmentHandler {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant ->
                         request.bodyToMono(RoleAssignment.class)
-                                // Rôle (visible du locataire) et ressource (du locataire) vérifiés par RoleManager,
-                                // APRÈS le droit de partager : 400 ROLE_NOT_FOUND / RESOURCE_NOT_FOUND (2026-10-06).
+                                // Role (visible to the tenant) and resource (of the tenant) checked by RoleManager,
+                                // AFTER the permission to share: 400 ROLE_NOT_FOUND / RESOURCE_NOT_FOUND (2026-10-06).
                                 .flatMap(assignment -> this.roleManagerInputPort.createRoleAssignment(tenant, assignment))
                                 .flatMap(m -> ServerResponse.created(request.uriBuilder().pathSegment(m.getId()).build())
                                         .contentType(Constants.DATA_ROLE_ASSIGNMENT)
@@ -88,10 +88,10 @@ public class RoleAssignmentHandler {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant ->
                         this.roleManagerInputPort.findRoleAssignmentById(tenant, assignmentId)
-                                // `deleteRoleAssignment` rend un Mono<Void> : un `flatMap` dessus ne
-                                // s'execute jamais, et la route tombait dans le 404 ci-dessous APRES avoir
-                                // supprime l'affectation. Mesure le 2026-09-25 (chantier 11) : DELETE → 404,
-                                // et l'agent revoque des la requete suivante. `then` rend le 202 promis.
+                                // `deleteRoleAssignment` returns a Mono<Void>: a `flatMap` on it never
+                                // runs, and the route fell into the 404 below AFTER having
+                                // deleted the assignment. Measured on 2026-09-25 (workstream 11): DELETE → 404,
+                                // and the agent revoked from the next request on. `then` returns the promised 202.
                                 .flatMap(ra -> this.roleManagerInputPort.deleteRoleAssignment(tenant, ra)
                                         .then(ServerResponse.accepted().build()))
                                 .switchIfEmpty(ServerResponse.status(HttpStatus.NOT_FOUND)

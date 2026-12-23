@@ -58,17 +58,17 @@ public class GraphManager implements GraphManagerInputPort {
 
     @Override
     public Mono<Graph> createGraph(Tenant tenant, Graph graph) {
-        // `name` et `type` sont NOT NULL en base, facultatifs au contrat : un POST sans `type`
-        // sortait en 500 (`bind(type, null)`, balayage du 2026-10-03). `type` prend la valeur que la
-        // migration a donnée aux lignes existantes (`job`, job-updates-0.6) ; un nom est exigé.
+        // `name` and `type` are NOT NULL in the database, optional in the contract: a POST without `type`
+        // came out as a 500 (`bind(type, null)`, sweep of 2026-10-03). `type` takes the value that the
+        // migration gave to existing rows (`job`, job-updates-0.6); a name is required.
         if (graph.getName() == null || graph.getName().isBlank()) {
             return Mono.error(graal.systems.system.StandardErrorCodes.MISSING_PARAMETER.wrapAsException("name"));
         }
         if (graph.getType() == null || graph.getType().isBlank()) {
             graph.setType(DEFAULT_TYPE);
         }
-        // 2026-10-30 : getUser() rendait null pour un jeton CLIENT, « The mapper returned a null value », 500.
-        // Le propriétaire est l'appelant, utilisateur ou client (azp) : même correctif que les expériences.
+        // 2026-10-30: getUser() returned null for a CLIENT token, "The mapper returned a null value", 500.
+        // The owner is the caller, user or client (azp): same fix as for experiments.
         return checkGraphCredentials(graph).then(ExperimentManager.callerId())
                 .flatMap(owner -> {
                     Instant now = this.instantFactory.now();
@@ -84,7 +84,7 @@ public class GraphManager implements GraphManagerInputPort {
     public Mono<Graph> updateGraph(Tenant tenant, Graph oldGraph, Graph newGraph) {
         return asOwnerOrTenantAdministrator(tenant, oldGraph, checkGraphCredentials(newGraph).then(Mono.defer(() -> {
             if (newGraph.getName() == null || newGraph.getName().isBlank()) {
-                // un PATCH « remove /name » : NOT NULL en base, 500 sinon
+                // a PATCH "remove /name": NOT NULL in the database, 500 otherwise
                 return Mono.error(graal.systems.system.StandardErrorCodes.MISSING_PARAMETER.wrapAsException("name"));
             }
             newGraph.setUpdated(this.instantFactory.now());
@@ -93,9 +93,9 @@ public class GraphManager implements GraphManagerInputPort {
     }
 
     /**
-     * Balayage des écritures (2026-10-03) : un graphe se modifiait et se supprimait par TOUT utilisateur du
-     * locataire, sans affectation. Désormais son propriétaire (posé à la création), ou {@code /tenant/admin}.
-     * La création reste ouverte : le propriétaire y est l'appelant (exception inventoriée du balayage).
+     * Write sweep (2026-10-03): a graph could be modified and deleted by ANY user of the
+     * tenant, without an assignment. Now its owner (set at creation), or {@code /tenant/admin}.
+     * Creation stays open: the owner there is the caller (an inventoried exception of the sweep).
      */
     private <T> Mono<T> asOwnerOrTenantAdministrator(Tenant tenant, Graph graph, Mono<T> work) {
         return ReactiveSecurityContextHolder.getContext()
@@ -110,8 +110,8 @@ public class GraphManager implements GraphManagerInputPort {
     }
 
     /**
-     * 400 {@code LOWCODE_LITERAL_CREDENTIALS} si les métadonnées du graphe (où la console et le
-     * legacy rangent le DAG) portent une clé S3 littérale : elle serait stockée en clair
+     * 400 {@code LOWCODE_LITERAL_CREDENTIALS} if the graph metadata (where the console and the
+     * legacy store the DAG) carries a literal S3 key: it would be stored in clear text
      * (fix/lowcode-definition, 2026-09-29).
      */
     static Mono<Void> checkGraphCredentials(Graph graph) {

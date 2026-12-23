@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""CLI : status hors réseau et sans secret, health, enroll sans --api."""
+"""CLI: status offline and without secrets, health, enroll without --api."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def test_status_non_enrole(tmp_path, config, capsys):
     assert json.loads(capsys.readouterr().out)["enrolled"] is False
 
 
-def test_status_enrole_sans_secret(tmp_path, config, identity, device_key, capsys):
+def test_enrolled_status_without_secret(tmp_path, config, identity, device_key, capsys):
     config.state_path.mkdir(parents=True)
     identity.save(config.state_path)
     keys.save_private_key(device_key, config.state_path / "device.key")
@@ -39,7 +39,7 @@ def test_status_enrole_sans_secret(tmp_path, config, identity, device_key, capsy
         and data["outbox"] == {"log": 1}
     )
     assert "PRIVATE" not in out and "GRAAL-EDGE-V1" not in out
-    # status pendant que l'agent tourne : il ne remet pas à zéro ce qui est en vol
+    # status while the agent is running: it does not reset what is in flight
     assert s.next_to_send(10) == []
     s.close()
 
@@ -52,7 +52,7 @@ def test_health(tmp_path, monkeypatch):
     assert cli.main(["health"]) == 0
 
 
-def test_enroll_sans_api(tmp_path, config, capsys):
+def test_enroll_without_api(tmp_path, config, capsys):
     assert (
         cli.main(["--config", write_config(tmp_path, config), "enroll", "--code", "ABCD-EF23"]) == 2
     )

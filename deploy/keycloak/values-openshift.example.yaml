@@ -1,17 +1,17 @@
-# deploy/keycloak — SURCOUCHE OpenShift (registre F9.5, 2026-10-10). EXEMPLE, à empiler APRÈS
-# deploy/keycloak/values-vanilla.example.yaml (même logique que deploy/graal/values-openshift.example.yaml) :
+# deploy/keycloak: OpenShift OVERLAY (register F9.5, 2026-10-10). EXAMPLE, to be stacked AFTER
+# deploy/keycloak/values-vanilla.example.yaml (same logic as deploy/graal/values-openshift.example.yaml):
 #
 #   helm upgrade --install graal-keycloak deploy/keycloak -n graal \
 #     -f deploy/keycloak/values-vanilla.example.yaml \
 #     -f deploy/keycloak/values-openshift.example.yaml
 #
-# L'uid 1000 de Keycloak est posé au niveau du POD par values.yaml (`keycloakx.podSecurityContext.
-# runAsUser`), justement pour qu'une surcouche puisse le RETIRER : posé à `null` ici, Helm supprime la
-# clé (les défauts `fsGroup` / `runAsUser` du sous-chart sont déjà retirés par values.yaml — une
-# surcouche ne le pourrait pas, voir l'encadré de values.yaml). La SCC `restricted-v2` attribue alors
-# l'UID et le fsGroup de la plage du namespace. L'image Keycloak amont tourne sous un UID arbitraire
-# et le GID 0 (`/opt/keycloak` appartient au groupe 0, `g=u`) : c'est son mode d'emploi OpenShift.
-# Restent : runAsNonRoot, seccomp RuntimeDefault, drop ALL, allowPrivilegeEscalation: false.
+# Keycloak's uid 1000 is set at POD level by values.yaml (`keycloakx.podSecurityContext.
+# runAsUser`), precisely so that an overlay can REMOVE it: set to `null` here, Helm deletes the
+# key (the subchart's `fsGroup` / `runAsUser` defaults are already removed by values.yaml; an
+# overlay could not do it, see the box in values.yaml). The `restricted-v2` SCC then assigns
+# the UID and fsGroup from the namespace range. The upstream Keycloak image runs under an arbitrary UID
+# and GID 0 (`/opt/keycloak` belongs to group 0, `g=u`): that is how it is meant to be used on OpenShift.
+# What remains: runAsNonRoot, seccomp RuntimeDefault, drop ALL, allowPrivilegeEscalation: false.
 keycloakx:
   podSecurityContext:
     runAsUser: null

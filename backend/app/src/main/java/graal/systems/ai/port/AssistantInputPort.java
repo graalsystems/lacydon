@@ -15,21 +15,21 @@ import reactor.core.publisher.Mono;
 import java.util.List;
 import java.util.Map;
 
-/** Les assistants sur la passerelle : code (F6.3), pipeline en langage naturel (F2.6), documentation d'une table (F5.6). */
+/** The assistants on the gateway: code (F6.3), natural-language pipeline (F2.6), documentation of a table (F5.6). */
 public interface AssistantInputPort {
 
     record CodeAssist(String mode, String language, String text, String model, int promptTokens, int completionTokens) {
     }
 
     /**
-     * @param status {@code valid} (vérifié par le moteur), {@code invalid} (refusé même après une correction),
-     *               {@code unverified} (moteur injoignable : le DAG est rendu, à vérifier)
+     * @param status {@code valid} (verified by the engine), {@code invalid} (refused even after a correction),
+     *               {@code unverified} (engine unreachable: the DAG is returned, to be verified)
      */
     record GeneratedPipeline(Map<String, Object> dag, String status, Map<String, Object> report, String error, String model,
                              int attempts, List<String> history) {
     }
 
-    /** @param status {@code generated} (proposée, non écrite) ou {@code applied} (écrite au catalogue, marquée générée) */
+    /** @param status {@code generated} (proposed, not written) or {@code applied} (in the catalog, marked generated) */
     record TableDescription(String tableId, String table, String description, List<Map<String, Object>> profile, int sampleRows,
                             String sampleError, String model, String status) {
     }

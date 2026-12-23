@@ -6,10 +6,10 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- apachehadoop et apachemapreduce (registre §0, lot L04 ; JvmRuntimeMode) : `hadoop jar` en LOCAL dans
-     l'image `hadoop`. Les bibliothèques .jar du job vont au HADOOP_CLASSPATH (en local, les tâches
-     tournent dans la même JVM) ; les propriétés deviennent des options génériques `-D clé=valeur`
-     (ToolRunner), placées après la classe. Chaque valeur est un mot inerte (`shq`, SEC-5). -->
+<#-- apachehadoop and apachemapreduce (registry §0, lot L04; JvmRuntimeMode): `hadoop jar` LOCAL in
+     the `hadoop` image. The job's .jar libraries go to HADOOP_CLASSPATH (locally, the tasks
+     run in the same JVM); the properties become generic options `-D key=value`
+     (ToolRunner), placed after the class. Each value is an inert word (`shq`, SEC-5). -->
 <#assign jr = jvmRuntime>
 #!/bin/bash
 <#include "debug.sh.ftl">
@@ -20,11 +20,11 @@
 export HADOOP_CLASSPATH="${r"${HADOOP_CLASSPATH:+$HADOOP_CLASSPATH:}"}"${shq("/workspace/" + library.name)}
 </#if>
 </#list>
-<#-- Résultats du run (2026-10-19, comme dbt, sqoop, sas) : le journal de `hadoop jar` est relu AU FIL de l'eau
-     par une boucle de bash (builtins seulement ; lastpipe : elle tourne dans CE shell), qui le recopie tel quel
-     et retient, pour chaque job MapReduce, son identifiant, son état et une liste FIXE de compteurs. La dernière
-     ligne est `GRAAL_RUN_RESULTS {json}` (RunResults, relue par RunEventWatcher) : code de sortie, durée, jobs.
-     Rien de ce JSON ne vient d'un texte libre : noms de compteurs fixes, valeurs et identifiants filtrés par regex. -->
+<#-- Run results (2026-10-19, like dbt, sqoop, sas): the `hadoop jar` log is read back ON THE FLY
+     by a bash loop (builtins only; lastpipe: it runs in THIS shell), which copies it as is
+     and keeps, for each MapReduce job, its identifier, its state and a FIXED list of counters. The last
+     line is `GRAAL_RUN_RESULTS {json}` (RunResults, read back by RunEventWatcher): exit code, duration, jobs.
+     Nothing in this JSON comes from free text: fixed counter names, values and identifiers filtered by regex. -->
 GRAAL_RE_RUNNING='Running job: (job_[A-Za-z0-9_]+)'
 GRAAL_RE_SUCCEEDED='Job (job_[A-Za-z0-9_]+) completed successfully'
 GRAAL_RE_FAILED='Job (job_[A-Za-z0-9_]+) failed'
@@ -39,15 +39,15 @@ graal_hadoop_journal() {
   GRAAL_IN_COUNTERS=""
   while IFS= read -r line || [ -n "$line" ]; do
     printf '%s\n' "$line"
-    <#-- Les compteurs du JOB seulement (« mapreduce.Job: Counters: N », suivis de lignes indentées) : en local,
-         chaque tâche imprime aussi les siens (« Final Counters for attempt_… »), qu'on ne somme pas. -->
+    <#-- The JOB's counters only ("mapreduce.Job: Counters: N", followed by indented lines): locally,
+        each task also prints its own ("Final Counters for attempt_…"), which are not summed. -->
     if [[ "$line" != [[:space:]]* ]]; then
       GRAAL_IN_COUNTERS=""
     fi
     if [[ -n "$GRAAL_JOB_ID" && "$line" =~ $GRAAL_RE_COUNTERS ]]; then
       GRAAL_IN_COUNTERS=1
     elif [[ "$line" =~ $GRAAL_RE_RUNNING ]]; then
-      graal_hadoop_job_fin
+      graal_hadoop_job_end
       GRAAL_JOB_ID=${r"${BASH_REMATCH[1]}"}
       GRAAL_JOB_STATE=running
     elif [[ "$line" =~ $GRAAL_RE_SUCCEEDED ]]; then
@@ -78,9 +78,9 @@ graal_hadoop_journal() {
       fi
     fi
   done
-  graal_hadoop_job_fin
+  graal_hadoop_job_end
 }
-graal_hadoop_job_fin() {
+graal_hadoop_job_end() {
   if [ -n "$GRAAL_JOB_ID" ]; then
     GRAAL_JOBS="${r"${GRAAL_JOBS:+$GRAAL_JOBS,}"}{\"id\":\"$GRAAL_JOB_ID\",\"state\":\"$GRAAL_JOB_STATE\",\"counters\":{$GRAAL_JOB_COUNTERS}}"
   fi

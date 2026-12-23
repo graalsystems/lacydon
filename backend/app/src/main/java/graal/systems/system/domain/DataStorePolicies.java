@@ -24,10 +24,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Les règles de la réplication bornée par la plateforme (ADR 0120 §3), sans état : résolution de la politique effective
- * (ligne du locataire, sinon défaut, sinon celui du code), validation d'une politique écrite par l'administrateur, et
- * validation de la demande d'un utilisateur — {@code min ≤ replicas ≤ min(max, capacité du moteur)},
- * {@code copies ≤ replicas}, édition admise. Tout refus : 400 {@code DATASTORE_INVALID} qui NOMME le champ.
+ * The rules of the replication bounded by the platform (ADR 0120 §3), stateless: resolution of the effective
+ * policy (tenant row, otherwise default, otherwise that of the code), validation of a policy written by the
+ * administrator, and validation of a user's request — {@code min ≤ replicas ≤ min(max, engine capacity)},
+ * {@code copies ≤ replicas}, edition allowed. Any refusal: 400 {@code DATASTORE_INVALID} that NAMES the
+ * field.
  */
 public final class DataStorePolicies {
 
@@ -39,8 +40,9 @@ public final class DataStorePolicies {
     }
 
     /**
-     * La politique effective de {@code engine} pour {@code tenantId}, parmi {@code rows} (défaut et locataire) : la ligne
-     * du locataire, sinon celle de défaut, sinon {@link DataStoreEngines#defaultPolicy}. {@code scope} dit laquelle.
+     * The effective policy of {@code engine} for {@code tenantId}, among {@code rows} (default and tenant): the
+     * tenant's row, otherwise the default one, otherwise {@link DataStoreEngines#defaultPolicy}. {@code scope}
+     * says which.
      */
     public static DataStoreEnginePolicy effective(String engine, String tenantId, List<DataStoreEnginePolicy> rows) {
         DataStoreEnginePolicy own = null;
@@ -62,15 +64,16 @@ public final class DataStorePolicies {
         return chosen;
     }
 
-    /** Toutes les politiques effectives, dans l'ordre de {@link DataStoreEngines#ENGINES}. */
+    /** All the effective policies, in the order of {@link DataStoreEngines#ENGINES}. */
     public static List<DataStoreEnginePolicy> effective(String tenantId, List<DataStoreEnginePolicy> rows) {
         return DataStoreEngines.ENGINES.stream().map(e -> effective(e, tenantId, rows)).toList();
     }
 
     /**
-     * Une politique écrite par l'administrateur de la plateforme, normalisée : champs absents = ceux du défaut du code ;
-     * {@code 1 ≤ min_replicas ≤ default_replicas ≤ max_replicas ≤ capacité}, {@code default_replicas} admis par le moteur,
-     * {@code 1 ≤ max_copies ≤ min(max_replicas, capacité)}, {@code editions} parmi celles du moteur.
+     * A policy written by the platform administrator, normalized: absent fields = those of the code default;
+     * {@code 1 ≤ min_replicas ≤ default_replicas ≤ max_replicas ≤ capacity}, {@code default_replicas} allowed by
+     * the engine, {@code 1 ≤ max_copies ≤ min(max_replicas, capacity)}, {@code editions} among those of the
+     * engine.
      */
     public static DataStoreEnginePolicy validatePolicy(String engine, DataStoreEnginePolicy body) {
         DataStoreEnginePolicy defaults = DataStoreEngines.defaultPolicy(engine);
@@ -120,8 +123,8 @@ public final class DataStorePolicies {
     }
 
     /**
-     * La demande d'un utilisateur, dans les bornes de {@code policy} : complète {@code replication} (défauts de la
-     * politique, 1 copie) et refuse ce qui sort des bornes, en nommant le champ.
+     * A user's request, within the bounds of {@code policy}: completes {@code replication} (policy defaults,
+     * 1 copy) and refuses what is out of bounds, naming the field.
      */
     public static void validateRequest(DataStore dataStore, DataStoreEnginePolicy policy, String edition) {
         String engine = dataStore.getEngine();
@@ -135,7 +138,7 @@ public final class DataStorePolicies {
                         + " (allowed: " + (policy.getEditions() == null ? List.of() : policy.getEditions()) + ")");
             }
         }
-        // L'édition (Neo4j) décide de la capacité : Community n'a qu'une réplique, Enterprise jusqu'à 7 serveurs.
+        // The edition (Neo4j) decides the capacity: Community has only one replica, Enterprise up to 7 servers.
         DataStoreEnginePolicy.Capability capability = DataStoreEngines.capability(engine, edition);
         DataStoreReplication replication = dataStore.getReplication() == null ? new DataStoreReplication() : dataStore.getReplication();
         int replicas = replication.getReplicas() == null ? policy.getDefaultReplicas() : replication.getReplicas();
@@ -157,7 +160,7 @@ public final class DataStorePolicies {
         if (copies > replicas) {
             throw invalid("replication.copies must be at most replication.replicas (" + replicas + ")");
         }
-        // Neo4j Enterprise (lot 7) : copies = primaires de la base par défaut, Raft — 2 primaires ne tolèrent aucune perte.
+        // Neo4j Enterprise (lot 7): copies = primaries of the default database, Raft — 2 primaries tolerate no loss.
         if (DataStoreEngines.NEO4J.equals(engine) && graal.systems.system.Neo4jDataStoreOptions.ENTERPRISE.equals(edition) && copies == 2) {
             throw invalid("replication.copies must be 1 or 3 for neo4j enterprise (primaries: 2 tolerate no loss)");
         }
@@ -170,7 +173,7 @@ public final class DataStorePolicies {
         dataStore.setReplication(replication);
     }
 
-    /** Les politiques par moteur, indexées. */
+    /** The policies by engine, indexed. */
     static Map<String, DataStoreEnginePolicy> byEngine(List<DataStoreEnginePolicy> policies) {
         return policies.stream().collect(Collectors.toMap(DataStoreEnginePolicy::getEngine, Function.identity(), (a, b) -> a));
     }

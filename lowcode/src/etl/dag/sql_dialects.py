@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Les cinq SGBD d'une source ou d'une destination SQL (lot L07, §1, 2026-10-10).
+"""The five DBMSs of a SQL source or destination (lot L07, §1, 2026-10-10).
 
-Une seule table par SGBD : pilote SQLAlchemy (Pandas), paquets du `requirements.txt`, URL et
-classe du pilote JDBC (PySpark), traduction FERMÉE de `ssl_mode` en propriétés JDBC, port par
-défaut et nommage OpenLineage. Rien ici ne vient du DAG sinon des valeurs déjà validées
-(`check_sql_url`, `check_sql_db`, `check_sql_identifier`, énumérations) : aucune option JDBC
-libre n'existe — une option arbitraire de pgjdbc (`socketFactory`…) exécute du code.
+A single table per DBMS: SQLAlchemy driver (Pandas), `requirements.txt` packages, URL and
+class of the JDBC driver (PySpark), CLOSED translation of `ssl_mode` into JDBC properties, default
+port and OpenLineage naming. Nothing here comes from the DAG except already validated values
+(`check_sql_url`, `check_sql_db`, `check_sql_identifier`, enumerations): no free JDBC option
+exists, since an arbitrary pgjdbc option (`socketFactory`…) executes code.
 
-Les URL rendues ici sont des DONNÉES : les visiteurs les émettent par `py_str`/`java_str`.
+The URLs returned here are DATA: the visitors emit them through `py_str`/`java_str`.
 """
 
 from dataclasses import dataclass
@@ -22,14 +22,14 @@ class Dialect:
     sqlalchemy: str
     requirements: Tuple[str, ...]
     jdbc_driver: str
-    # Nom du jeu de données OpenLineage (spec « naming ») : schéma d'URL et schéma par défaut.
+    # OpenLineage dataset name ("naming" spec): URL scheme and default schema.
     lineage_scheme: str
     default_schema: Optional[str]
 
 
 DIALECTS: Dict[str, Dialect] = {
-    # SQLAlchemy 2.x choisirait psycopg (v3) pour « postgresql » ; les images portent
-    # psycopg2-binary : le pilote est nommé.
+    # SQLAlchemy 2.x would pick psycopg (v3) for "postgresql"; the images ship
+    # psycopg2-binary: the driver is named.
     "postgresql": Dialect(
         "postgresql",
         "postgresql+psycopg2",
@@ -68,11 +68,11 @@ DIALECTS: Dict[str, Dialect] = {
         ("oracledb",),
         "oracle.jdbc.OracleDriver",
         "oracle",
-        None,  # le schéma par défaut d'Oracle est l'utilisateur
+        None,  # Oracle's default schema is the user
     ),
 }
 
-# Propriétés JDBC FIXES par SGBD et par `ssl_mode` (absent : défaut du pilote, rien d'émis).
+# FIXED JDBC properties per DBMS and per `ssl_mode` (absent: driver default, nothing emitted).
 _SPARK_SSL = {
     "postgresql": {
         "disable": {"sslmode": "disable"},
@@ -113,7 +113,7 @@ def host(url: str) -> str:
 
 
 def effective_port(reader) -> int:
-    """Le port du DAG, ou le port par défaut du SGBD (5432, 3306, 3306, 1433, 1521)."""
+    """The DAG's port, or the DBMS default port (5432, 3306, 3306, 1433, 1521)."""
     if reader.port:
         return int(reader.port)
     return SQL_DEFAULT_PORTS[sql_url_parts(reader.url)[0]]
@@ -125,60 +125,60 @@ def ssl_value(reader) -> Optional[str]:
 
 
 def qualified_table(reader) -> str:
-    """`schema.table`, ou `table` seule (schéma par défaut de la session) : identifiants validés."""
+    """`schema.table`, or `table` alone (default schema of the session): validated identifiers."""
     if reader.schema_db:
         return f"{reader.schema_db}.{reader.table}"
     return reader.table
 
 
 def jdbc_url(reader) -> str:
-    """L'URL JDBC du SGBD. MySQL ET MariaDB passent par Connector/J MariaDB (un seul jar, classe
-    `org.mariadb.jdbc.Driver` nommée explicitement)."""
+    """The JDBC URL of the DBMS. MySQL AND MariaDB go through MariaDB Connector/J (a single jar, class
+    `org.mariadb.jdbc.Driver` named explicitly)."""
     scheme = dialect(reader.url).scheme
     address = f"{host(reader.url)}:{effective_port(reader)}"
     if scheme == "postgresql":
         return f"jdbc:postgresql://{address}/{reader.db}"
     if scheme in ("mysql", "mariadb"):
-        # `jdbc:mysql:` (et non `jdbc:mariadb:`) : Spark choisit son dialecte par le préfixe de
-        # l'URL, et seul `jdbc:mysql` a le dialecte MySQL (backticks) — mesuré en e2e le
-        # 2026-10-10, `jdbc:mariadb:` rendait un `CREATE TABLE ("id" …)` refusé. Connector/J
-        # MariaDB 3 n'accepte ce préfixe qu'avec `permitMysqlScheme`.
+        # `jdbc:mysql:` (and not `jdbc:mariadb:`): Spark picks its dialect from the URL
+        # prefix, and only `jdbc:mysql` has the MySQL dialect (backticks): measured in e2e on
+        # 2026-10-10, `jdbc:mariadb:` produced a `CREATE TABLE ("id" …)` that was refused. MariaDB
+        # Connector/J 3 only accepts this prefix with `permitMysqlScheme`.
         return f"jdbc:mysql://{address}/{reader.db}?permitMysqlScheme"
     if scheme == "sqlserver":
         return f"jdbc:sqlserver://{address};databaseName={reader.db}"
-    # Oracle : `db` est le NOM DE SERVICE. TLS = protocole tcps (Easy Connect Plus).
+    # Oracle: `db` is the SERVICE NAME. TLS = tcps protocol (Easy Connect Plus).
     if ssl_value(reader) in ("require", "verify"):
         return f"jdbc:oracle:thin:@tcps://{address}/{reader.db}"
     return f"jdbc:oracle:thin:@//{address}/{reader.db}"
 
 
 def jdbc_properties(reader) -> Dict[str, str]:
-    """`driver` explicite + propriétés TLS fixes (+ ce qu'exige MySQL 8 sans TLS)."""
+    """`driver` set explicitly + fixed TLS properties (+ what MySQL 8 without TLS requires)."""
     scheme = dialect(reader.url).scheme
     properties = {"driver": DIALECTS[scheme].jdbc_driver}
     mode = ssl_value(reader)
     if mode is not None:
         properties.update(_SPARK_SSL[scheme][mode])
     if scheme == "mysql" and mode != "verify":
-        # MySQL 8 : `caching_sha2_password` sans TLS demande la clé publique RSA du serveur.
-        # E2E vert avec cette option contre mysql:8.4 (2026-10-10) ; son absence n'a pas été
-        # éprouvée. Pas en `verify` : le canal est alors authentifié.
+        # MySQL 8: `caching_sha2_password` without TLS requires the server's RSA public key.
+        # E2E green with this option against mysql:8.4 (2026-10-10); its absence was not
+        # tested. Not in `verify`: the channel is then authenticated.
         properties["allowPublicKeyRetrieval"] = "true"
     return properties
 
 
 def check_language(reader, language: str):
-    """Java Spark, Flink : PostgreSQL seulement (ils ne s'exécutent pas en v1)."""
+    """Java Spark, Flink: PostgreSQL only (they do not run in v1)."""
     scheme = dialect(reader.url).scheme
     if scheme != "postgresql":
         raise UnsafeValueError(
-            f"connecteur SQL {scheme} : non disponible en {language} dans cette version "
-            "(PostgreSQL seulement ; Pandas et PySpark portent les cinq SGBD)"
+            f"SQL connector {scheme}: not available in {language} in this version "
+            "(PostgreSQL only; Pandas and PySpark support the five DBMSs)"
         )
 
 
 def lineage_dataset(reader) -> Tuple[str, str]:
-    """(namespace, nom) OpenLineage du jeu SQL (spec « naming »)."""
+    """OpenLineage (namespace, name) of the SQL dataset ("naming" spec)."""
     d = dialect(reader.url)
     namespace = f"{d.lineage_scheme}://{host(reader.url)}:{effective_port(reader)}"
     if d.scheme in ("mysql", "mariadb"):

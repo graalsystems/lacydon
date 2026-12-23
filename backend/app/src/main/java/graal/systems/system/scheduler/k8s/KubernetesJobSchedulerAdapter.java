@@ -84,8 +84,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         graal.systems.system.adapter.YarnContainerSchedulerAdapter {
 
     /**
-     * Octets lus au plus par conteneur et par lecture du journal, depuis le curseur : la lecture
-     * suivante reprend où celle-ci s'arrête.
+     * Bytes read at most per container and per log read, from the cursor: the next read
+     * resumes where this one stops.
      */
     static final int LOG_READ_LIMIT_BYTES = 4 * 1024 * 1024;
 
@@ -118,8 +118,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     private List<String> platformIps;
 
     /**
-     * L'URL PUBLIQUE de Keycloak, seule rendue à un cluster du locataire (contre-revue du 2026-10-24, I) : un
-     * device fiable y obtient le jeton de son identité ; l'adresse interne ne quitte pas la plateforme.
+     * The PUBLIC URL of Keycloak, the only one returned to a tenant cluster (counter-review of 2026-10-24, I): a
+     * trusted device obtains the token of its identity there; the internal address does not leave the platform.
      */
     @Value("${keycloak.auth-endpoint:}")
     private String authEndpointPublic;
@@ -131,8 +131,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     private String dockerConfigJson;
 
     /**
-     * Le Job d'un run naît suspendu et ne reprend qu'une fois ses Secrets posés ({@link RunJobSuspension}). Faux
-     * par défaut : la reprise demande le verbe {@code patch} sur {@code jobs} au Role {@code graal-scheduler}.
+     * A run's Job is born suspended and only resumes once its Secrets are in place ({@link RunJobSuspension}). False
+     * by default: resuming requires the {@code patch} verb on {@code jobs} in the {@code graal-scheduler} Role.
      */
     @Setter
     @Value("${" + RunJobSuspension.PROPERTY + ":false}")
@@ -140,9 +140,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
 
 
     /**
-
-     * ServiceAccount des pods de job, fourni par la plateforme. Voir {@link #prepareServiceAccount}.
-
+     * ServiceAccount of job pods, supplied by the platform. See {@link #prepareServiceAccount}.
      */
 
     @Setter
@@ -150,63 +148,67 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     private String runnerServiceAccount;
 
     /**
-     * La table type → image (S6, ADR 0016). Injecté par CHAMP, pas par le constructeur : les tests
-     * du module construisent l'adaptateur avec ses 15 arguments positionnels, et un 16e les ferait
-     * tous échouer à la compilation. Le défaut (AUCUNE image, DP-1) ne sert qu'à ces constructions
-     * manuelles ; dans l'application, Spring pose le bean, donc la configuration du chart.
+     * The type → image table (S6, ADR 0016). Injected by FIELD, not by the constructor: the module's
+     * tests build the adapter with its 15 positional arguments, and a 16th would make them
+     * all fail to compile. The default (NO image, DP-1) only serves those manual
+     * constructions; in the application, Spring sets the bean, hence the chart configuration.
      */
     @Setter
     @Autowired
     private RuntimeImageResolver runtimeImageResolver = RuntimeImageResolver.empty();
 
     /**
-     * L'URL de l'API telle qu'un pod de {@code graal-run} la joint ({@code GRAAL_API_INTERNAL_URL}).
-     * Vide ⇒ les métadonnées du locataire ({@code api-endpoint-internal} puis {@code api-endpoint}),
-     * c'est-à-dire le legacy — qui ne les a jamais posées pour {@code graal-admin}.
+     * The API URL as a {@code graal-run} pod reaches it ({@code GRAAL_API_INTERNAL_URL}).
+     * Empty ⇒ the tenant metadata ({@code api-endpoint-internal} then {@code api-endpoint}),
+     * that is, legacy — which never set them for {@code graal-admin}.
      */
     @Setter
     @Value("${graal.api.internal-url:}")
     private String apiInternalUrl;
 
     /**
-     * ADR 0114, lot K2 (PR 3) : la politique de destination des KDC d'un realm DÉCLARÉ ({@link KerberosRealmEgress}) —
-     * celle de graal-api ({@code graal.connections.allowed-cidrs}, vide par défaut : aucune adresse privée).
+     * ADR 0114, lot K2 (PR 3): the destination policy of the KDCs of a DECLARED realm ({@link
+     * KerberosRealmEgress}) — that of graal-api ({@code graal.connections.allowed-cidrs}, empty by default: no
+     * private address).
      */
     @Setter
     @Value("${graal.connections.allowed-cidrs:}")
     private String connectionsAllowedCidrs;
 
-    /** Revue K2/K4 (mineur 4) : les CIDR du cluster qu'aucun KDC d'un realm déclaré ne vise ({@code KerberosKdcs#clusterAddresses}). */
+    /**
+     * Review K2/K4 (minor 4): the cluster CIDRs that no KDC of a declared realm targets
+     * ({@code KerberosKdcs#clusterAddresses}).
+     */
     @Setter
     @Value("${graal.kerberos.cluster-cidrs:}")
     private String kerberosClusterCidrs;
 
-    /** F9.8 (ADR 0053) : variables OTEL_* du conteneur principal. Absent (tests construits à la main) : rien. */
+    /** F9.8 (ADR 0053): OTEL_* variables of the main container. Absent (tests built by hand): nothing. */
     @Autowired(required = false)
     private RunTelemetry runTelemetry;
 
     /**
-     * Le suivi des runs. Injecté de façon OPTIONNELLE et par champ : les tests du module construisent
-     * l'adaptateur avec ses 15 arguments positionnels, et le watcher n'a pas de sens sans contexte
-     * Spring. Voir {@link RunEventWatcher#ensureWatched} pour ce que son absence coûtait.
+     * The run tracking. Injected OPTIONALLY and by field: the module's tests build
+     * the adapter with its 15 positional arguments, and the watcher makes no sense without a Spring
+     * context. See {@link RunEventWatcher#ensureWatched} for what its absence cost.
      */
     @Setter
     @Autowired(required = false)
     private RunEventWatcher runEventWatcher;
 
     /**
-     * Les identifiants S3 d'un run low-code, pris dans le secret du bucket (fix/lowcode-definition,
-     * 2026-09-29). Par champ et paresseux, pour la même raison que {@link #runtimeImageResolver} (les
-     * tests construisent l'adaptateur à la main) et parce que les buckets dépendent, de loin, de
-     * l'ordonnanceur. Absent : un DAG qui lit S3 ne reçoit aucun identifiant et son run échoue au
-     * premier accès.
+     * The S3 credentials of a low-code run, taken from the bucket's secret (fix/lowcode-definition,
+     * 2026-09-29). By field and lazy, for the same reason as {@link #runtimeImageResolver} (the
+     * tests build the adapter by hand) and because buckets depend, remotely, on the
+     * scheduler. Absent: a DAG reading S3 receives no credential and its run fails at the
+     * first access.
      */
     @Setter
     @Lazy
     @Autowired(required = false)
     private LowCodeS3Credentials lowCodeS3Credentials;
 
-    /** Pont YARN, mode réparti (ADR 0054, phase 2) : clé des jetons (dérivations par application) et réglages. */
+    /** YARN bridge, distributed mode (ADR 0054, phase 2): token key (per-application derivations) and settings. */
     @Value("${graal.yarn.token-key:}")
     private String yarnTokenKey;
     @Value("${graal.yarn.nodes-url:http://graal-yarn-bridge:8031}")
@@ -215,16 +217,16 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     private String yarnSchedulerAddress;
 
     /**
-     * Les secrets que référence un DAG low-code ({@code ${secret:<id>}}, dette 34). Par champ et
-     * paresseux, comme {@link #lowCodeS3Credentials}. Absent : un DAG qui en référence ne reçoit
-     * rien et son run échoue à la première lecture de la variable.
+     * The secrets that a low-code DAG references ({@code ${secret:<id>}}, debt 34). By field and
+     * lazy, like {@link #lowCodeS3Credentials}. Absent: a DAG referencing some receives
+     * nothing and its run fails at the first read of the variable.
      */
     @Setter
     @Lazy
     @Autowired(required = false)
     private LowCodeSecrets lowCodeSecrets;
 
-    /** Ouvre le mot de passe git scellé d'un job sas (SasGitPasswords) pour le Secret du run. Injecté par setter (ModularityTest refuse un champ injecté). */
+    /** Opens the sealed git password of a sas job (SasGitPasswords) for the run's Secret. Injected by setter (ModularityTest refuses an injected field). */
     private graal.systems.core.adapter.TenantSecretStore secretStore;
 
     @Autowired(required = false)
@@ -233,8 +235,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * ADR 0101 : les identifiants TEMPORAIRES d'un run (bibliothèques, staging hadoop) à la place des clés permanentes
-     * du locataire. Coupé par défaut (et pour les tests qui construisent l'adaptateur à la main). Injecté par setter.
+     * ADR 0101: the TEMPORARY credentials of a run (libraries, hadoop staging) in place of the tenant's permanent
+     * keys. Off by default (and for the tests that build the adapter by hand). Injected by setter.
      */
     private graal.systems.core.storage.sts.RunStorageCredentials runStorageCredentials =
             graal.systems.core.storage.sts.RunStorageCredentials.disabled();
@@ -245,7 +247,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 ? graal.systems.core.storage.sts.RunStorageCredentials.disabled() : runStorageCredentials;
     }
 
-    /** Sqoop clé en main (2026-10-19) : la connexion de données d'un job apachesqoop ({@code connection_id}). Injectée par setter (ModularityTest). */
+    /** Turnkey Sqoop (2026-10-19): the data connection of an apachesqoop job ({@code connection_id}). Injected by setter (ModularityTest). */
     private SqoopConnections sqoopConnections;
 
     @Lazy
@@ -254,7 +256,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         this.sqoopConnections = sqoopConnections;
     }
 
-    /** ADR 0109 : les connexions LIÉES au job ({@code options.connection_bindings}), en variables du conteneur principal. */
+    /** ADR 0109: the connections BOUND to the job ({@code options.connection_bindings}), as variables of the main container. */
     private ConnectionBindings connectionBindings;
 
     @Lazy
@@ -263,7 +265,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         this.connectionBindings = connectionBindings;
     }
 
-    /** HDFS kerbérisé (ADR 0105, lot H1) : la keytab d'une connexion citée par le job, pour l'init-container kinit. */
+    /** Kerberized HDFS (ADR 0105, lot H1): the keytab of a connection cited by the job, for the kinit init container. */
     private KerberosConnections kerberosConnections;
 
     @Lazy
@@ -272,7 +274,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         this.kerberosConnections = kerberosConnections;
     }
 
-    /** Le métastore Hive cité par un job Spark (ADR 0106, lot H2d) : la configuration de spark_catalog. */
+    /** The Hive metastore cited by a Spark job (ADR 0106, lot H2d): the spark_catalog configuration. */
     private HiveMetastoreConnections hiveMetastoreConnections;
 
     @Lazy
@@ -281,7 +283,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         this.hiveMetastoreConnections = hiveMetastoreConnections;
     }
 
-    /** Les sources d'un run hadoop-assess (ADR 0105, lot H6). Injectées par setter (ModularityTest). */
+    /** The sources of a hadoop-assess run (ADR 0105, lot H6). Injected by setter (ModularityTest). */
     private HadoopAssessSources hadoopAssessSources;
 
     @Lazy
@@ -290,7 +292,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         this.hadoopAssessSources = hadoopAssessSources;
     }
 
-    /** Le modèle d'un run iceberg-migration (ADR 0105, lot H4). Injecté par setter (ModularityTest). */
+    /** The model of an iceberg-migration run (ADR 0105, lot H4). Injected by setter (ModularityTest). */
     private IcebergMigrationSources icebergMigrationSources;
 
     @Lazy
@@ -299,7 +301,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         this.icebergMigrationSources = icebergMigrationSources;
     }
 
-    /** Le plan d'un run hdfs-copy (ADR 0105, lot H3). Injecté par setter (ModularityTest). */
+    /** The plan of an hdfs-copy run (ADR 0105, lot H3). Injected by setter (ModularityTest). */
     private HdfsCopySources hdfsCopySources;
 
     @Lazy
@@ -308,7 +310,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         this.hdfsCopySources = hdfsCopySources;
     }
 
-    /** Le modèle d'un run compare (ADR 0105, lot H8). Injecté par setter (ModularityTest). */
+    /** The model of a compare run (ADR 0105, lot H8). Injected by setter (ModularityTest). */
     private CompareSources compareSources;
 
     @Lazy
@@ -317,7 +319,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         this.compareSources = compareSources;
     }
 
-    /** Le modèle d'un run kafka-mirror (ADR 0105, lot H10). Injecté par setter (ModularityTest). */
+    /** The model of a kafka-mirror run (ADR 0105, lot H10). Injected by setter (ModularityTest). */
     private KafkaMirrorSources kafkaMirrorSources;
 
     @Lazy
@@ -326,7 +328,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         this.kafkaMirrorSources = kafkaMirrorSources;
     }
 
-    /** La dernière valeur d'un import Sqoop incrémental (ADR 0105, lot H7). Injectée par setter. */
+    /** The last value of an incremental Sqoop import (ADR 0105, lot H7). Injected by setter. */
     private SqoopIncremental sqoopIncremental;
 
     @Lazy
@@ -336,24 +338,24 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Les services locaux d'un appareil (ADR 0027). Par CHAMP, pour la même raison que
-     * {@link #runtimeImageResolver} : les tests construisent l'adaptateur avec ses 15 arguments.
+     * The local services of a device (ADR 0027). By FIELD, for the same reason as
+     * {@link #runtimeImageResolver}: tests build the adapter with its 15 arguments.
      */
     @Setter
     @Autowired
     private DeviceLocalServices deviceLocalServices = DeviceLocalServices.defaults();
 
     /**
-     * La NetworkPolicy par run (ADR 0019). Injectée par CHAMP pour la même raison que
-     * {@link #runtimeImageResolver} : les tests construisent l'adaptateur avec ses 15 arguments.
+     * The per-run NetworkPolicy (ADR 0019). Injected by FIELD for the same reason as
+     * {@link #runtimeImageResolver}: tests build the adapter with its 15 arguments.
      */
     @Setter
     @Autowired
     private RunNetworkPolicies runNetworkPolicies = RunNetworkPolicies.defaults();
 
     /**
-     * L'identifiant de registre du locataire (lot L1, ADR 0083 §1) : par champ et paresseux, comme
-     * {@link #lowCodeSecrets}. Absent : aucune image privée n'est tirable.
+     * The tenant's registry credential (lot L1, ADR 0083 §1): by field and lazy, like
+     * {@link #lowCodeSecrets}. Absent: no private image can be pulled.
      */
     @Setter
     @Lazy
@@ -361,8 +363,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     private RegistryPullSecret registryPullSecret;
 
     /**
-     * ADR 0097 : la construction d'image de runtime du locataire ({@code graal.runtime.build.*}). Par champ : les
-     * tests construisent l'adaptateur avec ses arguments positionnels.
+     * ADR 0097: the build of a tenant runtime image ({@code graal.runtime.build.*}). By field: the
+     * tests build the adapter with its positional arguments.
      */
     @Setter
     @Value("${graal.runtime.build.pip-index-url:}")
@@ -380,7 +382,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     @Value("${graal.runtime.build.insecure-registries:}")
     private String runtimeBuildInsecureRegistries;
 
-    /** Les connexions du projet (lot L1, ADR 0083 §2) : seules à ouvrir l'egress d'un job non low-code. */
+    /** The project's connections (lot L1, ADR 0083 §2): the only ones to open egress for a non-low-code job. */
     @Setter
     @Lazy
     @Autowired(required = false)
@@ -426,72 +428,72 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
 //            job.getOptions().getEnv().put("AWS_DEFAULT_REGION", region);
 //        }
     }
-    /** Clés du Secret du run (R0.3) : ce que les init-containers lisaient en clair dans leur spec. */
+    /** Keys of the run's Secret (R0.3): what the init containers used to read in clear in their spec. */
     static final String RUN_CREDENTIALS_IDENTITY_ID = "GRAAL_IDENTITY_ID";
     static final String RUN_CREDENTIALS_IDENTITY_SECRET = "GRAAL_IDENTITY_SECRET";
     /**
-     * SEC-4 (2026-10-06) : les identifiants du stockage de métriques de l'infrastructure, lus par le sidecar
-     * {@code metrics} ({@code metrics.yaml.ftl}) par {@code secretKeyRef}. Ils étaient écrits en clair dans
-     * sa ligne de commande : visibles dans la spec du pod, {@code kubectl get pod -o yaml} et {@code ps}.
+     * SEC-4 (2026-10-06): the credentials of the infrastructure's metrics storage, read by the {@code metrics}
+     * sidecar ({@code metrics.yaml.ftl}) through {@code secretKeyRef}. They used to be written in clear in
+     * its command line: visible in the pod spec, {@code kubectl get pod -o yaml} and {@code ps}.
      */
     static final String RUN_CREDENTIALS_METRICS_USERNAME = "GRAAL_METRICS_USERNAME";
     static final String RUN_CREDENTIALS_METRICS_PASSWORD = "GRAAL_METRICS_PASSWORD";
     static final String RUN_CREDENTIALS_S3_ACCESS_KEY = "AWS_ACCESS_KEY_ID";
     static final String RUN_CREDENTIALS_S3_SECRET_KEY = "AWS_SECRET_ACCESS_KEY";
-    /** ADR 0101 : le jeton de session des identifiants temporaires (lu par {@code prepare-s3}, aws-cli). */
+    /** ADR 0101: the session token of the temporary credentials (read by {@code prepare-s3}, aws-cli). */
     static final String RUN_CREDENTIALS_S3_SESSION_TOKEN = "AWS_SESSION_TOKEN";
-    /** Le modèle : les entrées du Secret du run qui portent des identifiants TEMPORAIRES du stockage (ADR 0101). */
+    /** The model: the entries of the run's Secret that carry TEMPORARY storage credentials (ADR 0101). */
     static final String RUN_SECRET_STORAGE = "runSecretStorage";
-    /** Le modèle : vrai quand {@code prepare-s3} reçoit des identifiants temporaires (jeton de session, pas de liste). */
+    /** The model: true when {@code prepare-s3} receives temporary credentials (session token, no list). */
     static final String RUN_STORAGE_SESSION = "runStorageSession";
-    /** Migration de base (job database-migration) : le mot de passe de la base cible, et celui du dépôt git. */
+    /** Database migration (database-migration job): the password of the target database, and that of the git repository. */
     static final String RUN_CREDENTIALS_DATABASE_PASSWORD = "GRAAL_DATABASE_PASSWORD";
     static final String RUN_CREDENTIALS_GIT_PASSWORD = "GRAAL_GIT_PASSWORD";
-    /** Entrées supplémentaires du Secret du run posées par un preRun (modèle FreeMarker, jamais rendu). */
+    /** Additional entries of the run's Secret set by a preRun (FreeMarker model, never rendered). */
     static final String RUN_SECRET_EXTRA = "runSecretExtra";
-    /** Comme {@link #RUN_SECRET_EXTRA}, mais crée le Secret du run à elles seules (sans identité ni bibliothèque). */
+    /** Like {@link #RUN_SECRET_EXTRA}, but creates the run's Secret on their own (without identity or library). */
     static final String RUN_SECRET_ALWAYS = "runSecretAlways";
-    /** ADR 0114, K4 : l'image du conteneur principal du test d'une connexion kerbérisée (client du geste). */
+    /** ADR 0114, K4: the main container image of the test of a Kerberized connection (client of the action). */
     static final String CONNECTION_PROBE_IMAGE = "connectionProbeImage";
 
     /**
-     * Un Secret PAR RUN ({@code <key>-run-credentials}) qui porte l'identité du job et, si le run a
-     * une bibliothèque S3, les identifiants S3 des bibliothèques. Avant (constaté le 2026-09-28) : le
-     * secret client de l'identité était écrit dans les {@code args} de {@code pull-secrets-and-files}
-     * et de {@code low-code}, les identifiants S3 en {@code env} littéral de {@code prepare-s3}.
+     * One Secret PER RUN ({@code <key>-run-credentials}) that carries the job's identity and, if the run has
+     * an S3 library, the S3 credentials of the libraries. Before (observed on 2026-09-28): the
+     * identity's client secret was written into the {@code args} of {@code pull-secrets-and-files}
+     * and {@code low-code}, the S3 credentials as literal {@code env} of {@code prepare-s3}.
      *
-     * <p><strong>Durée de vie = celle de l'objet qui porte les pods.</strong> Le Secret est créé APRÈS
-     * le Job (ou le Deployment, le TFJob…) avec une {@code ownerReference} vers lui : le ramasse-
-     * miettes de Kubernetes le supprime avec son propriétaire (TTL du Job, kill, suppression), sans
-     * autre verbe que {@code create}. La première version le créait AVANT, sans propriétaire : il
-     * survivait à tout (revue sécurité du 2026-09-28, deux Secrets encore là 3 h 30 après leur run).
-     * Le kubelet réessaie le démarrage du pod tant que le Secret n'existe pas encore (quelques
-     * secondes : {@code CreateContainerConfigError} transitoire).</p>
+     * <p><strong>Lifetime = that of the object that carries the pods.</strong> The Secret is created AFTER
+     * the Job (or the Deployment, the TFJob…) with an {@code ownerReference} to it: the Kubernetes garbage
+     * collector deletes it with its owner (Job TTL, kill, deletion), with no
+     * verb other than {@code create}. The first version created it BEFORE, without an owner: it
+     * survived everything (security review of 2026-09-28, two Secrets still there 3 h 30 after their run).
+     * The kubelet retries the pod startup as long as the Secret does not exist yet (a few
+     * seconds: transient {@code CreateContainerConfigError}).</p>
      */
     static void createRunCredentialsSecret(KubernetesClient kubernetesClient, Tenant tenant, Job job, JobRun jobRun, Identity identity, List<ResolvedLibrary> libraries, String namespace, String key, HasMetadata owner) {
         createRunCredentialsSecret(kubernetesClient, tenant, job, jobRun, identity, libraries, namespace, key, owner, Map.of());
     }
 
     /**
-     * @param extra entrées supplémentaires : les identifiants S3 d'un run low-code
-     *              ({@link #lowCodeS3SecretData}), seulement si l'identité est là — sans elle, pas de
-     *              nom de Secret dans le rendu, donc personne pour les lire.
+     * @param extra additional entries: the S3 credentials of a low-code run
+     *              ({@link #lowCodeS3SecretData}), only if the identity is there — without it, no
+     *              Secret name in the rendering, hence nobody to read them.
      */
     static void createRunCredentialsSecret(KubernetesClient kubernetesClient, Tenant tenant, Job job, JobRun jobRun, Identity identity, List<ResolvedLibrary> libraries, String namespace, String key, HasMetadata owner, Map<String, String> extra) {
         createRunCredentialsSecret(kubernetesClient, tenant, job, jobRun, identity, libraries, namespace, key, owner, extra, Map.of());
     }
 
     /**
-     * @param always entrées qui créent le Secret à elles seules : les identifiants du stockage de métriques
-     *               ({@link #metricsCredentials}), que le sidecar {@code metrics} lit quel que soit le run.
+     * @param always entries that create the Secret on their own: the metrics storage credentials
+     *               ({@link #metricsCredentials}), which the {@code metrics} sidecar reads whatever the run.
      */
     static void createRunCredentialsSecret(KubernetesClient kubernetesClient, Tenant tenant, Job job, JobRun jobRun, Identity identity, List<ResolvedLibrary> libraries, String namespace, String key, HasMetadata owner, Map<String, String> extra, Map<String, String> always) {
         createRunCredentialsSecret(kubernetesClient, tenant, job, jobRun, identity, libraries, namespace, key, owner, extra, always, null);
     }
 
     /**
-     * @param sts les identifiants TEMPORAIRES du run (ADR 0101) : ils remplacent les clés permanentes des bibliothèques ;
-     *            {@code null} = comportement d'avant
+     * @param sts the TEMPORARY credentials of the run (ADR 0101): they replace the permanent keys of the libraries;
+     *            {@code null} = previous behavior
      */
     static void createRunCredentialsSecret(KubernetesClient kubernetesClient, Tenant tenant, Job job, JobRun jobRun, Identity identity, List<ResolvedLibrary> libraries, String namespace, String key, HasMetadata owner, Map<String, String> extra, Map<String, String> always,
                                            graal.systems.core.storage.sts.TemporaryCredentials sts) {
@@ -523,7 +525,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 .withType("Opaque")
                 .withStringData(data)
                 .build();
-        // `create` seul : un nom unique par run, et le Role n'accorde pas `update` sur les secrets.
+        // `create` only: a unique name per run, and the Role does not grant `update` on secrets.
         kubernetesClient.secrets().inNamespace(namespace).resource(secret).create();
     }
 
@@ -531,14 +533,14 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         return key + "-run-credentials";
     }
 
-    /** Le nom du Secret du run s'il en aura un, sinon {@code null} (les gabarits gardent alors l'ancien rendu). */
+    /** The name of the run's Secret if it will have one, otherwise {@code null} (the templates then keep the old rendering). */
     static String runCredentialsSecret(Tenant tenant, Identity identity, List<ResolvedLibrary> libraries, String key) {
         return runCredentials(tenant, identity, libraries).isEmpty() ? null : runCredentialsSecretName(key);
     }
 
     /**
-     * Les identifiants du stockage de métriques de l'infrastructure (ou du device) du run, pour le Secret du
-     * run ; vide s'ils ne sont pas tous les deux posés. SEC-4 (2026-10-06).
+     * The metrics storage credentials of the run's infrastructure (or device), for the run's
+     * Secret; empty if they are not both set. SEC-4 (2026-10-06).
      */
     static Map<String, String> metricsCredentials(WithTargetAndMetadata infrastructureOrDevice) {
         Map<String, String> data = new LinkedHashMap<>();
@@ -559,9 +561,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Comme {@link #runCredentials(Tenant, Identity, List)} ; avec {@code sts} (ADR 0101), les trois entrées S3 sont
-     * les identifiants TEMPORAIRES du run (bornés aux objets des bibliothèques, en lecture) et plus jamais les clés
-     * permanentes du locataire.
+     * Like {@link #runCredentials(Tenant, Identity, List)}; with {@code sts} (ADR 0101), the three S3 entries are
+     * the run's TEMPORARY credentials (bounded to the library objects, read-only) and never again the tenant's
+     * permanent keys.
      */
     static Map<String, String> runCredentials(Tenant tenant, Identity identity, List<ResolvedLibrary> libraries,
                                               graal.systems.core.storage.sts.TemporaryCredentials sts) {
@@ -570,8 +572,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
             data.put(RUN_CREDENTIALS_IDENTITY_ID, identity.getId());
             data.put(RUN_CREDENTIALS_IDENTITY_SECRET, identity.getSecret());
         }
-        // Les clés S3 seulement si `prepare-s3` existera, c'est-à-dire s'il y a une FileLibrary :
-        // sinon un Secret par run porterait pour rien les identifiants du stockage du locataire.
+        // The S3 keys only if `prepare-s3` will exist, that is, if there is a FileLibrary:
+        // otherwise a per-run Secret would carry the tenant's storage credentials for nothing.
         boolean fileLibrary = libraries != null && libraries.stream().anyMatch(l -> l.getLibrary() instanceof FileLibrary);
         Map<String, Object> m = tenant.getMetadata() != null ? tenant.getMetadata().any() : Map.of();
         if (fileLibrary && sts != null && "s3".equals(String.valueOf(m.get("libraries-blob-storage-type")))) {
@@ -587,24 +589,24 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Les identifiants S3 d'un run low-code ({@link LowCodeS3Credentials}), d'une application du pont YARN, ou d'un
-     * run Hadoop / Sqoop qui nomme un {@code s3a://<bucket>} ({@link HadoopS3Access}) ; vide pour tout autre job.
+     * The S3 credentials of a low-code run ({@link LowCodeS3Credentials}), of a YARN bridge application, or of a
+     * Hadoop / Sqoop run that names an {@code s3a://<bucket>} ({@link HadoopS3Access}); empty for any other job.
      */
     private Mono<Optional<LowCodeS3Credentials.Resolved>> lowCodeS3(Tenant tenant, Job job, JobRun jobRun) {
         if (this.lowCodeS3Credentials != null && job.getLabels() != null
                 && StringUtils.isNotBlank(job.getLabels().get(graal.systems.system.yarn.YarnApplications.LABEL_BUCKET))
                 && StringUtils.isNotBlank(job.getLabels().get(graal.systems.system.yarn.YarnApplications.LABEL_BRIDGE))) {
-            // Pont YARN (ADR 0054) : le run lit le staging et les données de l'application, et écrit sa sortie,
-            // dans le bucket du pont — mêmes règles que le low-code (identité du job, label du projet). Le job du pont se
-            // reconnaît à ses LABELS : `bridgeId` n'est pas une colonne de `job`, il est nul pour un job relu en base
-            // (sur dev le 2026-10-23, l'ApplicationMaster n'avait aucune clé : « No AWS Credentials provided »).
+            // YARN bridge (ADR 0054): the run reads the application's staging and data, and writes its output,
+            // in the bridge's bucket — same rules as low-code (job identity, project label). The bridge's job is
+            // recognized by its LABELS: `bridgeId` is not a column of `job`, it is null for a job re-read from the database
+            // (on dev on 2026-10-23, the ApplicationMaster had no key: "No AWS Credentials provided").
             return this.lowCodeS3Credentials.resolveNamed(tenant, job,
                     job.getLabels().get(graal.systems.system.yarn.YarnApplications.LABEL_BUCKET), true);
         }
         if (this.lowCodeS3Credentials != null && HadoopS3Access.applies(job.getOptions())) {
-            // apachehadoop, apachemapreduce, apachesqoop : le bucket nommé en s3a:// par le job ou son run, aux
-            // règles du low-code (identité du job, label du projet), en lecture-écriture ; ses propriétés S3A
-            // validées ICI, avant tout objet Kubernetes (400 plutôt qu'un run à moitié créé).
+            // apachehadoop, apachemapreduce, apachesqoop: the bucket named in s3a:// by the job or its run, under
+            // the rules of low-code (job identity, project label), read-write; its S3A properties
+            // validated HERE, before any Kubernetes object (400 rather than a half-created run).
             Set<String> buckets;
             try {
                 buckets = HadoopS3Access.buckets(job, jobRun);
@@ -622,7 +624,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                     .doOnNext(s3 -> s3.ifPresent(HadoopS3Access::properties));
         }
         if (this.lowCodeS3Credentials != null && job.getOptions() instanceof SASOptions sas) {
-            // sas : le bucket de `output` et des LIBNAME S3 sans clés (SasRunModel#bucket), mêmes règles, avant tout objet.
+            // sas: the bucket of `output` and of the S3 LIBNAMEs without keys (SasRunModel#bucket), same rules, before any object.
             try {
                 Optional<String> bucket = SasRunModel.bucket(sas);
                 return bucket.isEmpty() ? Mono.just(Optional.empty())
@@ -637,7 +639,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         return this.lowCodeS3Credentials.resolve(tenant, job);
     }
 
-    /** La connexion d'un job Sqoop ({@link SqoopConnections}), vide pour tout autre job. */
+    /** The connection of a Sqoop job ({@link SqoopConnections}), empty for any other job. */
     private Mono<Optional<SqoopConnections.Resolved>> sqoopConnection(Tenant tenant, Job job, JobRun jobRun) {
         if (this.sqoopConnections == null || !(job.getOptions() instanceof SqoopOptions)) {
             return Mono.just(Optional.empty());
@@ -646,13 +648,14 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Les connexions LIÉES au job ({@link ConnectionBindings}, ADR 0109), résolues AVANT tout le reste : un refus (identité
-     * sans droit, connexion d'un autre projet, device) ne laisse rien derrière et ne dépend pas de la cible. Sans
-     * résolveur (adaptateur construit à la main) : un job qui lie des connexions est refusé, jamais lancé sans elles.
+     * The connections BOUND to the job ({@link ConnectionBindings}, ADR 0109), resolved BEFORE everything else: a
+     * refusal (identity without permission, connection of another project, device) leaves nothing behind and does
+     * not depend on the target. Without a resolver (adapter built by hand): a job that binds connections is
+     * refused, never launched without them.
      */
     private Mono<ConnectionBindings.Resolved> connectionBindings(Tenant tenant, Job job, JobRun jobRun) {
-        // ADR 0120 §4 : les connexions de magasin géré que cite un DAG low-code sont LIÉES implicitement, après les
-        // liaisons explicites (préfixes LOWCODE_CONN_*, réservés : aucune liaison explicite ne les prend).
+        // ADR 0120 §4: the managed data store connections cited by a low-code DAG are BOUND implicitly, after the
+        // explicit bindings (LOWCODE_CONN_* prefixes, reserved: no explicit binding takes them).
         Mono<ConnectionBindings.Resolved> implicit = job.getOptions() instanceof LowCodeOptions && this.connectionBindings != null
                 ? this.connectionBindings.resolveLowCode(tenant, job, jobRun)
                 : Mono.just(ConnectionBindings.Resolved.NONE);
@@ -675,14 +678,15 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         return this.connectionBindings.resolve(tenant, job, jobRun);
     }
 
-    /** La connexion kerbérisée du job ({@link KerberosConnections}), vide sinon ; le test d'une connexion : lot K4. */
+    /** The job's Kerberized connection ({@link KerberosConnections}), empty otherwise; the test of a connection: lot K4. */
     private Mono<Optional<KerberosConnections.Resolved>> kerberosConnection(Tenant tenant, Job job, JobRun jobRun,
                                                                            Optional<graal.systems.system.ConnectionTestRuns.Launch> connectionTest) {
         if (this.kerberosConnections == null) {
             return Mono.just(Optional.empty());
         }
-        // ADR 0114, lot K3 : la cible du run d'abord (fiable ou non, infrastructure de l'identité) — une keytab qui PART de
-        // graal est refusée vers un cluster non fiable AVANT toute lecture de secret ; un Secret du cluster du client passe.
+        // ADR 0114, lot K3: the run's target first (trusted or not, identity's infrastructure) — a keytab that LEAVES
+        // graal is refused towards an untrusted cluster BEFORE any secret read; a Secret of the customer's cluster
+        // goes through.
         if (job.getOptions() == null || job.getOptions().getConnections() == null || job.getOptions().getConnections().isEmpty()) {
             return Mono.just(Optional.empty());
         }
@@ -693,8 +697,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Le modèle des gabarits d'un job de PLATEFORME (ADR 0105) : la configuration d'une évaluation Hadoop
-     * ({@link HadoopAssessSources}, H6) ou le plan d'une copie HDFS ({@link HdfsCopySources}, H3) ; vide sinon.
+     * The template model of a PLATFORM job (ADR 0105): the configuration of a Hadoop assessment
+     * ({@link HadoopAssessSources}, H6) or the plan of an HDFS copy ({@link HdfsCopySources}, H3); empty otherwise.
      */
     private Mono<Map<String, Object>> platformJobModel(Tenant tenant, Job job) {
         if (job.getOptions() instanceof graal.systems.system.HadoopAssessOptions) {
@@ -739,7 +743,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         return Mono.just(Map.of());
     }
 
-    /** La configuration Spark du métastore Hive et du HDFS kerbérisé cités ({@link HiveMetastoreConnections}), vide sinon. */
+    /**
+     * The Spark configuration of the cited Hive metastore and Kerberized HDFS ({@link HiveMetastoreConnections}), empty
+     * otherwise.
+     */
     private Mono<Map<String, String>> hiveMetastoreConf(Tenant tenant, Job job) {
         if (this.hiveMetastoreConnections == null) {
             return Mono.just(Map.of());
@@ -747,7 +754,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         return this.hiveMetastoreConnections.sparkConf(tenant, job);
     }
 
-    /** Les secrets référencés par le DAG low-code ({@link LowCodeSecrets}), vide pour tout autre job. */
+    /** The secrets referenced by the low-code DAG ({@link LowCodeSecrets}), empty for any other job. */
     private Mono<LowCodeSecrets.Resolved> lowCodeSecrets(Tenant tenant, Job job, JobRun jobRun) {
         if (!(job.getOptions() instanceof LowCodeOptions) || this.lowCodeSecrets == null) {
             return Mono.just(LowCodeSecrets.Resolved.NONE);
@@ -755,9 +762,12 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         return this.lowCodeSecrets.resolve(tenant, job, jobRun);
     }
 
-    /** Les destinations des connexions que le job cite ({@code options.connections}) ; 501 sans Cilium pour une {@code http}. */
+    /**
+     * The destinations of the connections the job cites ({@code options.connections}); 501 without Cilium for an {@code http}
+     * one.
+     */
     private Mono<RunConnections.Destinations> runConnections(Tenant tenant, Job job) {
-        // ADR 0109 : une connexion LIÉE ouvre la sortie réseau comme une connexion citée.
+        // ADR 0109: a BOUND connection opens network egress like a cited connection.
         List<String> ids = graal.systems.system.ConnectionBindingRules.connectionIds(job.getOptions());
         if (ids == null || ids.isEmpty()) {
             return Mono.just(RunConnections.Destinations.NONE);
@@ -772,7 +782,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         });
     }
 
-    /** L'identifiant de registre dont ce run a besoin ({@link RegistryPullSecret}), vide pour une image publique. */
+    /** The registry credential this run needs ({@link RegistryPullSecret}), empty for a public image. */
     private Mono<Optional<RegistryPullSecret.Auth>> registryAuth(Tenant tenant, Job job) {
         if (this.registryPullSecret == null) {
             return Mono.just(Optional.empty());
@@ -781,9 +791,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * L'image de la TABLE des runtimes pour ce job, {@code null} s'il nomme la sienne ({@code docker_image},
-     * job docker) : seule la première peut recevoir l'identifiant de la plateforme ({@link RegistryPullSecret}).
-     * Une résolution impossible rend {@code null} ici : le rendu du gabarit la refusera avec son code.
+     * The image from the runtimes TABLE for this job, {@code null} if it names its own ({@code docker_image},
+     * docker job): only the former may receive the platform's credential ({@link RegistryPullSecret}).
+     * An impossible resolution returns {@code null} here: the template rendering will refuse it with its code.
      */
     private String runtimeImageOf(Job job) {
         if (job.getOptions() == null || StringUtils.isNotBlank(job.getOptions().getDockerImage())
@@ -797,7 +807,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         }
     }
 
-    /** Les entrées du Secret du run pour ces identifiants : deux clés, jamais l'endpoint (pas un secret). */
+    /** The entries of the run's Secret for these credentials: two keys, never the endpoint (not a secret). */
     static Map<String, String> lowCodeS3SecretData(Optional<LowCodeS3Credentials.Resolved> s3) {
         Map<String, String> data = new LinkedHashMap<>();
         s3.ifPresent(r -> {
@@ -822,10 +832,11 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * @param session vrai quand le Secret du run porte des identifiants TEMPORAIRES (ADR 0101) : {@code prepare-s3} lit
-     *                aussi {@code AWS_SESSION_TOKEN}, et ne liste plus le bucket entier (la politique de session ne
-     *                donne que les objets nommés — une liste serait refusée, et c'était une fuite des noms des
-     *                bibliothèques des autres projets dans le journal du run)
+     * @param session true when the run's Secret carries TEMPORARY credentials (ADR 0101): {@code prepare-s3} also
+     * reads
+     *                {@code AWS_SESSION_TOKEN}, and no longer lists the whole bucket (the session policy only
+     *                grants the named objects — a list would be refused, and it was a leak of the names of
+     *                other projects' libraries into the run log)
      */
     static List<Container> getInitContainers(Tenant tenant, List<ResolvedLibrary> libraries, String toolboxImage, String credentialsSecret, boolean session) {
         Map<? extends Class<? extends Library>, List<ResolvedLibrary>> collect = libraries.stream()
@@ -835,15 +846,15 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 .filter(e -> e.getKey().equals(FileLibrary.class)) // TODO filter
                 .map(e -> {
                     if (e.getKey().equals(FileLibrary.class)) {
-                        // Un locataire sans stockage de bibliothèques ne peut pas fournir le fichier : une
-                        // erreur nommée, comme POST /libraries, plutôt qu'une NPE en 500 anonyme.
+                        // A tenant without library storage cannot provide the file: an
+                        // explicit error, like POST /libraries, rather than an NPE as an anonymous 500.
                         Object storageType = tenant.getMetadata() == null ? null : tenant.getMetadata().any().get("libraries-blob-storage-type");
                         if (storageType == null) {
                             throw StandardErrorCodes.TENANT_CONFIGURATION_ERROR.wrapAsException();
                         }
                         String objectStorageType = storageType.toString();
                         if ("s3".equals(objectStorageType)) {
-                            // 2026-10-03 : 400 nommé au lieu d'un 500 (NPE) pour un locataire sans stockage.
+                            // 2026-10-03: explicit 400 instead of a 500 (NPE) for a tenant without storage.
                             String accessKeyId = graal.systems.core.TenantStorage.require(tenant.getMetadata(), "libraries-blob-storage-access-id");
                             String accessKeySecret = graal.systems.core.TenantStorage.require(tenant.getMetadata(), "libraries-blob-storage-access-secret");
                             String region = graal.systems.core.TenantStorage.require(tenant.getMetadata(), "libraries-blob-storage-region");
@@ -851,14 +862,14 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                             String endpoint = java.util.Objects.requireNonNullElse(graal.systems.core.TenantStorage.endpoint(tenant.getMetadata(), "libraries"), "");
 //                                Boolean pathStyleAccess = Boolean.valueOf(tenant.getMetadata().any().getOrDefault("libraries-blob-storage-path-style-access", "false").toString()); // TODO
 
-                            // Plus de `--debug` sur `aws` : il journalisait chaque requête signée (clé
-                            // d'accès, en-têtes) dans les logs du pod (2026-09-28). ⚠️ Les identifiants
-                            // restent en `env` LITTÉRAL dans la spec du pod — à passer par un Secret du
-                            // run (dette 28, partie plateforme).
+                            // No more `--debug` on `aws`: it logged every signed request (access
+                            // key, headers) in the pod logs (2026-09-28). ⚠️ The credentials
+                            // remain as LITERAL `env` in the pod spec — to be moved to a run
+                            // Secret (debt 28, platform part).
                             List<ResolvedLibrary> bm = e.getValue();
                             List<EnvVar> env = new ArrayList<>(List.of(
-                                    // R0.3 : par le Secret du run quand il existe ; en clair
-                                    // seulement pour les flux qui ne passent pas par run().
+                                    // R0.3: through the run's Secret when it exists; in clear
+                                    // only for the flows that do not go through run().
                                     credentialsSecret != null
                                             ? envFromSecret("AWS_ACCESS_KEY_ID", credentialsSecret, RUN_CREDENTIALS_S3_ACCESS_KEY)
                                             : new EnvVarBuilder().withName("AWS_ACCESS_KEY_ID").withValue(accessKeyId).build(),
@@ -871,7 +882,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                             .build()));
                             boolean temporary = session && credentialsSecret != null;
                             if (temporary) {
-                                // ADR 0101 : identifiants temporaires — aws-cli lit le jeton de session.
+                                // ADR 0101: temporary credentials — aws-cli reads the session token.
                                 env.add(envFromSecret("AWS_SESSION_TOKEN", credentialsSecret, RUN_CREDENTIALS_S3_SESSION_TOKEN));
                             }
                             return new ContainerBuilder()
@@ -922,10 +933,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * SEC-5 (2026-10-06) : plus aucune commande de debug n'est écrite dans les métadonnées du job (la
-     * clé {@code debugCommands} était recopiée telle quelle dans le script, et la métadonnée vient de
-     * l'appelant). Les blocs de debug sont FIXES, dans {@code debug.sh.ftl}, choisis par la clé
-     * {@code debug}. Ne reste ici que le réglage de Spark pour {@code azure}.
+     * SEC-5 (2026-10-06): no debug command is written into the job metadata anymore (the
+     * {@code debugCommands} key was copied as is into the script, and the metadata comes from
+     * the caller). The debug blocks are FIXED, in {@code debug.sh.ftl}, chosen by the
+     * {@code debug} key. Only the Spark setting for {@code azure} remains here.
      */
     protected static void enrichMetadataWithDebug(Job job) {
         if (isDebugEnabledFor(job, "azure")) {
@@ -988,10 +999,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Construction d'image de runtime : coupée, 501 {@code feature_disabled} (dette 53, 2026-10-03).
-     * Rendait {@code job.yaml.ftl} en type {@code runtime} (init {@code ubuntu:xenial} + kaniko,
-     * images hors Harbor) après avoir créé un PVC de 20 Gi, sans jamais créer le Job. La branche
-     * {@code runtime} des gabarits est retirée ; le domaine ({@code RuntimeManager}) n'appelle plus ici.
+     * Runtime image build: switched off, 501 {@code feature_disabled} (debt 53, 2026-10-03).
+     * It rendered {@code job.yaml.ftl} as type {@code runtime} (init {@code ubuntu:xenial} + kaniko,
+     * images outside Harbor) after creating a 20 Gi PVC, without ever creating the Job. The
+     * {@code runtime} branch of the templates is removed; the domain ({@code RuntimeManager}) no longer calls here.
      */
     @Override
     public Mono<JobRun> buildRuntime(Tenant tenant, Runtime runtime, Job job, JobRun jobRun) {
@@ -1024,24 +1035,24 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
 
     @Override
     public Mono<Job> prepareJob(Tenant tenant, Job job) {
-        // Plus de CronJob Kubernetes (R2.3, ADR 0018) : un job planifié l'est par le planificateur
-        // INTERNE (`scheduler.planning.JobPlanner`), qui crée des runs normaux. Le CronJob créé ici
-        // rendait `batch/v1beta1`, supprimé de l'API depuis Kubernetes 1.25, et visait un compte de
-        // service `<job>-sa` que plus rien ne crée.
+        // No more Kubernetes CronJob (R2.3, ADR 0018): a scheduled job is scheduled by the INTERNAL
+        // planner (`scheduler.planning.JobPlanner`), which creates normal runs. The CronJob created here
+        // rendered `batch/v1beta1`, removed from the API since Kubernetes 1.25, and targeted a
+        // service account `<job>-sa` that nothing creates anymore.
         return Mono.just(job);
     }
 
     /**
-     * L'identité du job est OPTIONNELLE pour un run.
+     * The job identity is OPTIONAL for a run.
      *
-     * <p>Avant : {@code Mono.zip(findIdentityById(job.identityId), …)} — pour un job sans
-     * {@code identity_id}, l'adaptateur IAM rend un {@code Mono} vide, le {@code zip} aussi, et le run
-     * se terminait <strong>sans créer de Job et sans erreur</strong> : une ligne en base à
-     * {@code unknown}, et rien dans le cluster. Un job {@code print("ok")} n'a rien à demander à l'API ;
-     * l'identité (client Keycloak du realm du locataire) ne sert qu'aux init-containers qui la
-     * rappellent (fichiers, secrets, jeton Hive), rendus seulement si elle existe.</p>
+     * <p>Before: {@code Mono.zip(findIdentityById(job.identityId), …)} — for a job without
+     * {@code identity_id}, the IAM adapter returns an empty {@code Mono}, so does the {@code zip}, and the run
+     * ended <strong>without creating a Job and without an error</strong>: a row in the database at
+     * {@code unknown}, and nothing in the cluster. A {@code print("ok")} job has nothing to ask the API;
+     * the identity (Keycloak client of the tenant realm) only serves the init containers that call it
+     * back (files, secrets, Hive token), rendered only if it exists.</p>
      *
-     * <p>Un {@code identity_id} posé mais introuvable, lui, est une erreur franche.</p>
+     * <p>An {@code identity_id} that is set but cannot be found is an outright error.</p>
      */
     private Mono<Optional<Identity>> findOptionalIdentity(Tenant tenant, Job job) {
         if (StringUtils.isBlank(job.getIdentityId())) {
@@ -1050,7 +1061,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         return this.identityRepositoryAdapter.findIdentityById(tenant, job.getIdentityId())
                 .map(Optional::of)
                 .switchIfEmpty(Mono.error(() -> new IllegalStateException(
-                        "Identité " + job.getIdentityId() + " introuvable pour le job " + job.getId())));
+                        "Identity " + job.getIdentityId() + " not found for job " + job.getId())));
     }
 
     private Mono<? extends WithTargetAndMetadata> getTarget(Tenant tenant, String infrastructureId, String deviceId) {
@@ -1059,8 +1070,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         } else if (StringUtils.isNotBlank(deviceId)) {
             return this.deviceManagerInputPort.findDeviceById(tenant, deviceId);
         } else {
-            // Même règle que dans JobManager : un paramètre manquant se NOMME (400), il ne se
-            // devine pas dans le journal du serveur.
+            // Same rule as in JobManager: a missing parameter is NAMED (400), it is not
+            // to be guessed from the server log.
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("infrastructure_id"));
         }
     }
@@ -1089,9 +1100,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
 //                List<Pod> pods = kubernetesClient.pods().inNamespace("addons-dev-log").list().getItems();
 //                services.setLogging(allPodsActive(pods));
 
-                    // ADR 0048 : TensorFlow, PyTorch, XGBoost et MXNet tournent sans opérateur Kubeflow
-                    // (Job indexé + Service headless, créés par graal) : disponibles partout. MPI n'a
-                    // pas de chemin.
+                    // ADR 0048: TensorFlow, PyTorch, XGBoost and MXNet run without a Kubeflow operator
+                    // (indexed Job + headless Service, created by graal): available everywhere. MPI has no
+                    // path.
                     Services.Runtimes runtimes = new Services.Runtimes();
                     runtimes.setMpi(false);
                     runtimes.setMxnet(true);
@@ -1107,14 +1118,14 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 .subscribeOn(Schedulers.boundedElastic());
     }
 
-    /** Le span {@code graal.trace.k8s.run.submit} ; facultatif (tests construits à la main : aucun span). */
+    /** The {@code graal.trace.k8s.run.submit} span; optional (tests built by hand: no span). */
     @Setter
     @Autowired(required = false)
     private io.micrometer.observation.ObservationRegistry observationRegistry = io.micrometer.observation.ObservationRegistry.NOOP;
 
     /**
-     * La soumission d'un run à Kubernetes, observée : type de job en attribut faible cardinalité, run et
-     * locataire en attributs du span. Le {@code TRACEPARENT} du pod (RunTelemetry) est celui de CE span.
+     * The submission of a run to Kubernetes, observed: job type as a low-cardinality attribute, run and
+     * tenant as span attributes. The pod's {@code TRACEPARENT} (RunTelemetry) is that of THIS span.
      */
     @Override
     public Mono<JobRun> run(Tenant tenant, Job job, JobRun jobRun, List<FirewallRule> firewallRules) {
@@ -1136,7 +1147,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         }
     }
 
-    /** Le test d'une connexion (ADR 0071, addendum du 2026-11-04) arrive par le contexte Reactor, jamais par le job. */
+    /** The test of a connection (ADR 0071, addendum of 2026-11-04) arrives through the Reactor context, never through the job. */
     private Mono<JobRun> submit(Tenant tenant, Job job, JobRun jobRun, List<FirewallRule> firewallRules) {
         return Mono.deferContextual(ctx -> submit(tenant, job, jobRun, firewallRules,
                 ctx.<graal.systems.system.ConnectionTestRuns.Launch>getOrEmpty(graal.systems.system.ConnectionTestRuns.Launch.class)));
@@ -1146,17 +1157,17 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     private Mono<JobRun> submit(Tenant tenant, Job job, JobRun jobRun, List<FirewallRule> firewallRules,
                                 Optional<graal.systems.system.ConnectionTestRuns.Launch> connectionTest) {
         if (connectionTest.isPresent() && !(graal.systems.system.ConnectionTestRuns.isTestJob(job) && job.getOptions() instanceof PythonOptions)) {
-            // Seconde barrière : JobManager a déjà remplacé le job du test par sa forme canonique.
+            // Second barrier: JobManager has already replaced the test's job with its canonical form.
             return Mono.error(StandardErrorCodes.JOB_INVALID.wrapAsException(graal.systems.system.ConnectionTestRuns.NOT_A_PUBLIC_JOB));
         }
         if (job.getOptions() instanceof HadoopOptions) {
-            // Type hadoop brut coupé (2026-11-03) : avant tout identifiant — l'appel STS du staging partait,
-            // puis Kyverno refusait l'init fetch-job-xml (amazon/aws-cli, hors Harbor).
+            // Raw hadoop type switched off (2026-11-03): before any credential — the staging STS call went out,
+            // then Kyverno refused the fetch-job-xml init (amazon/aws-cli, outside Harbor).
             return Mono.error(new FeatureDisabledException(HadoopOptions.FEATURE));
         }
         if (job.getOptions() instanceof LowCodeOptions) {
-            // Avant toute remise de clé ou de secret (LowCodeS3Credentials, LowCodeSecrets, qui lisent
-            // l'identité du job) : celle-ci doit être celle figée au lancement du run.
+            // Before any handover of a key or secret (LowCodeS3Credentials, LowCodeSecrets, which read
+            // the job's identity): the latter must be the one frozen at run launch.
             try {
                 LowCodeCredentials.checkFrozenIdentity(job, jobRun);
             } catch (RuntimeException refused) {
@@ -1171,16 +1182,16 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                         lowCodeS3(tenant, job, jobRun),
                         lowCodeSecrets(tenant, job, jobRun),
                         runConnections(tenant, job),
-                        // Mono.zip s'arrête à huit sources : l'auth du registre (lot L1), la connexion Sqoop
-                        // (clé en main), la connexion kerbérisée (ADR 0105, H1), le métastore Hive (ADR 0106, H2d) et
-                        // le modèle des jobs de plateforme (évaluation H6, copie HDFS H3) partagent la huitième.
+                        // Mono.zip stops at eight sources: the registry auth (lot L1), the Sqoop connection
+                        // (turnkey), the Kerberized connection (ADR 0105, H1), the Hive metastore (ADR 0106, H2d) and
+                        // the platform job model (H6 assessment, H3 HDFS copy) share the eighth.
                         Mono.zip(registryAuth(tenant, job), sqoopConnection(tenant, job, jobRun), kerberosConnection(tenant, job, jobRun, connectionTest),
                                 hiveMetastoreConf(tenant, job), platformJobModel(tenant, job))
                 )
-                // Tout ce qui suit parle à l'apiserver de la cible (fabric8, BLOQUANT). Sans ce
-                // publishOn, le zip rendait la main sur le fil R2DBC (reactor-tcp-nio-*) et le
-                // subscribeOn final n'y changeait rien : mesuré le 2026-09-30 dans le journal d'un
-                // run sur device (« [ctor-tcp-nio-17] DeviceLocalServices »).
+                // Everything that follows talks to the target's apiserver (fabric8, BLOCKING). Without this
+                // publishOn, the zip handed back on the R2DBC thread (reactor-tcp-nio-*) and the
+                // final subscribeOn changed nothing: measured on 2026-09-30 in the log of a
+                // run on a device ("[ctor-tcp-nio-17] DeviceLocalServices").
                 .publishOn(Schedulers.boundedElastic())
                 .flatMap(t4 -> {
                     WithTargetAndMetadata withTargetAndMetadata = t4.getT2();
@@ -1188,39 +1199,39 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                     Map<String, InstanceType> instanceTypes = t4.getT3();
                     KubernetesTarget target = (KubernetesTarget) withTargetAndMetadata.getTarget();
                     List<ResolvedLibrary> resolvedLibraries = t4.getT4();
-                    // fix/lowcode-definition : les clés S3 du DAG low-code, pour le Secret du run.
-                    // ADR 0025 « cluster externe » / ADR 0027 : les clés RGW du locataire (bibliothèques,
-                    // S3 low-code) ne partent JAMAIS vers le cluster d'un device, même fiable.
-                    // JobManager refuse déjà ces runs ; ceci est la seconde barrière.
+                    // fix/lowcode-definition: the S3 keys of the low-code DAG, for the run's Secret.
+                    // ADR 0025 "external cluster" / ADR 0027: the tenant's RGW keys (libraries,
+                    // low-code S3) NEVER go to a device's cluster, even a trusted one.
+                    // JobManager already refuses these runs; this is the second barrier.
                     boolean onDevice = withTargetAndMetadata instanceof Device;
-                    // Revue du 2026-10-24 (ADR 0025) : un cluster contrôlé par le locataire — device, ou infrastructure
-                    // dont la cible a été écrite par un administrateur de locataire (`trusted` faux).
+                    // Review of 2026-10-24 (ADR 0025): a cluster controlled by the tenant — device, or infrastructure
+                    // whose target was written by a tenant administrator (`trusted` false).
                     boolean untrustedCluster = graal.systems.system.UntrustedClusters.isUntrusted(withTargetAndMetadata);
                     Infrastructure untrustedInfrastructure = withTargetAndMetadata instanceof Infrastructure infrastructure
                             && !infrastructure.isTrusted() ? infrastructure : null;
                     if (untrustedInfrastructure != null && t4.getT8().getT3().filter(k -> !k.inCluster()).isPresent()) {
-                        // La keytab d'une connexion kerbérisée ne part jamais vers un cluster du locataire (ADR 0025) ;
-                        // seconde barrière (KerberosConnections refuse avant toute lecture). ADR 0114, lot K3 (amende
-                        // l'ADR 0088 §4) : une clé qui RESTE dans le cluster du client (cluster-secret) passe.
+                        // The keytab of a Kerberized connection never goes to a tenant cluster (ADR 0025);
+                        // second barrier (KerberosConnections refuses before any read). ADR 0114, lot K3 (amends
+                        // ADR 0088 §4): a key that STAYS in the customer's cluster (cluster-secret) goes through.
                         return Mono.error(graal.systems.system.UntrustedClusters.refusal(untrustedInfrastructure,
                                 List.of("the Kerberos keytab of a data connection")).orElseThrow());
                     }
                     if (untrustedCluster && bindings.hasSecretMaterial()) {
-                        // ADR 0109 : les identifiants d'une connexion LIÉE (mot de passe, jeton, clés, DSN, certificat
-                        // épinglé) ne partent jamais vers un cluster du locataire — refus nommé, avant tout objet.
+                        // ADR 0109: the credentials of a BOUND connection (password, token, keys, DSN, pinned
+                        // certificate) never go to a tenant cluster — explicit refusal, before any object.
                         return Mono.error(untrustedInfrastructure != null
                                 ? graal.systems.system.UntrustedClusters.refusal(untrustedInfrastructure,
                                 List.of("the credentials of the bound data connections (connection_bindings)")).orElseThrow()
                                 : StandardErrorCodes.INFRASTRUCTURE_NOT_TRUSTED.wrapAsException(withTargetAndMetadata.getId(),
                                 "the credentials of the bound data connections (connection_bindings)"));
                     }
-                    // ADR 0101 : STS armé ET `allow-untrusted` — une infrastructure non fiable reçoit les bibliothèques
-                    // et le staging hadoop par des identifiants TEMPORAIRES bornés, plus jamais les clés du locataire.
-                    // Jamais un device (ADR 0027, inchangé).
+                    // ADR 0101: STS armed AND `allow-untrusted` — an untrusted infrastructure receives the libraries
+                    // and hadoop staging through bounded TEMPORARY credentials, never again the tenant's keys.
+                    // Never a device (ADR 0027, unchanged).
                     boolean scopedUntrusted = untrustedInfrastructure != null && this.runStorageCredentials.allowsUntrusted();
                     if (untrustedInfrastructure != null) {
-                        // Refus NOMMÉ, avant tout objet Kubernetes, de ce que le lancement a réellement résolu (le
-                        // domaine a déjà refusé ce que le job déclare) — jamais une omission silencieuse.
+                        // EXPLICIT refusal, before any Kubernetes object, of what the launch actually resolved (the
+                        // domain has already refused what the job declares) — never a silent omission.
                         Optional<graal.systems.core.InternalException> refused = graal.systems.system.UntrustedClusters.refusal(
                                 untrustedInfrastructure, withheldOnUntrustedInfrastructure(tenant, job, jobRun, identity, t4.getT4(),
                                         t4.getT5().isPresent(), !t4.getT6().env().isEmpty(), t4.getT8().getT1().isPresent(),
@@ -1230,37 +1241,37 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                         }
                     }
                     Map<String, String> lowCodeS3Secret = untrustedCluster ? Map.of() : lowCodeS3SecretData(t4.getT5());
-                    // Dette 34 : LowCodeSecrets refuse déjà un run sur device ; seconde barrière ici.
+                    // Debt 34: LowCodeSecrets already refuses a run on a device; second barrier here.
                     Map<String, String> lowCodeSecretData = new LinkedHashMap<>(untrustedCluster ? Map.of() : t4.getT6().env());
                     Set<String> lowCodeDestinations = new LinkedHashSet<>(untrustedCluster ? Set.of() : t4.getT6().hosts());
-                    // ADR 0109 : l'hôte d'un entrepôt géré lié, relu au lancement (les connexions liées sont déjà citées).
+                    // ADR 0109: the host of a bound managed warehouse, re-read at launch (bound connections are already cited).
                     if (!onDevice) {
                         lowCodeDestinations.addAll(bindings.hosts());
                     }
-                    // Lot L1 : les connexions que le job cite, et l'identifiant de registre de son image privée.
+                    // Lot L1: the connections the job cites, and the registry credential of its private image.
                     RunConnections.Destinations connectionDestinations = onDevice ? RunConnections.Destinations.NONE : t4.getT7();
                     Optional<RegistryPullSecret.Auth> registryAuth = untrustedCluster ? Optional.empty() : t4.getT8().getT1();
-                    // Sqoop clé en main : le mot de passe de la connexion au Secret du run (secretKeyRef), sa
-                    // destination à l'egress du run, l'URL et l'utilisateur au gabarit (SqoopConnections).
+                    // Turnkey Sqoop: the connection's password in the run's Secret (secretKeyRef), its
+                    // destination in the run's egress, the URL and user in the template (SqoopConnections).
                     Optional<SqoopConnections.Resolved> sqoopConnection = untrustedCluster ? Optional.empty() : t4.getT8().getT2();
                     sqoopConnection.ifPresent(c -> {
                         lowCodeSecretData.putAll(c.env());
                         lowCodeDestinations.addAll(c.hosts());
                     });
-                    // HDFS kerbérisé : la keytab au Secret du run (init-container kinit seul), le principal et le
-                    // krb5.conf au gabarit. Jamais dans lowCodeSecretData : ses noms deviennent des variables du
-                    // conteneur PRINCIPAL.
-                    // Lot K3 : vers une infrastructure non fiable, seul un Secret du cluster du client (rien ne part de graal).
+                    // Kerberized HDFS: the keytab in the run's Secret (kinit init container only), the principal and the
+                    // krb5.conf in the template. Never in lowCodeSecretData: its names become variables of the
+                    // MAIN container.
+                    // Lot K3: towards an untrusted infrastructure, only a Secret of the customer's cluster (nothing leaves graal).
                     Optional<KerberosConnections.Resolved> kerberos = t4.getT8().getT3()
                             .filter(k -> !untrustedCluster || (untrustedInfrastructure != null && k.inCluster()));
-                    // Le métastore Hive cité : spark_catalog sur le métastore du client, pour CE run (le job en mémoire) ;
-                    // le principal du namenode d'une connexion hdfs kerbérisée citée, si le job ne le pose pas (lot K1).
+                    // The cited Hive metastore: spark_catalog on the customer's metastore, for THIS run (the in-memory job);
+                    // the namenode principal of a cited Kerberized hdfs connection, if the job does not set it (lot K1).
                     HiveMetastoreConnections.apply(job, t4.getT8().getT4());
                     List<ResolvedLibrary> secretLibraries = untrustedCluster && !scopedUntrusted ? List.of() : resolvedLibraries;
                     boolean shipsTenantStorage = !onDevice && (!untrustedCluster || scopedUntrusted);
 
                     String key = Utils.sig40(job.getId(), jobRun.getId());
-                    // ADR 0101 : au plus UN AssumeRole, AVANT tout objet Kubernetes (un refus ne laisse rien derrière).
+                    // ADR 0101: at most ONE AssumeRole, BEFORE any Kubernetes object (a refusal leaves nothing behind).
                     String storageAudience = untrustedInfrastructure != null
                             ? "untrusted:" + untrustedInfrastructure.getId()
                             : graal.systems.core.storage.sts.RunStorageCredentials.PLATFORM_AUDIENCE;
@@ -1295,8 +1306,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                 graal.systems.system.RunAttempt.parameters(jobRun).ifPresent(p -> root.put("workflowParameters", p));
                                 graal.systems.system.TriggerContext.trigger(jobRun).ifPresent(t -> root.put("triggerId", t));
                                 graal.systems.system.TriggerContext.event(jobRun).ifPresent(t -> root.put("triggerEvent", t));
-                                // Contre-revue (I) : un cluster du locataire (device, infrastructure non fiable) ne reçoit
-                                // aucune adresse interne de la plateforme — ni Keycloak interne, ni IP de la plateforme.
+                                // Counter-review (I): a tenant cluster (device, untrusted infrastructure) receives
+                                // no internal address of the platform — neither the internal Keycloak nor a platform IP.
                                 root.put("authUrl", untrustedCluster ? StringUtils.defaultString(this.authEndpointPublic) : this.authEndpointInternal);
                                 root.put("namespace", namespace);
                                 root.put("platformIps", untrustedCluster ? List.of() : this.platformIps);
@@ -1305,16 +1316,16 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                 root.put("instanceTypes", instanceTypes);
                                 root.put(KEY, key);
                                 root.put("toolboxImage", this.runtimeImageResolver.toolbox());
-                                // F4.3 (lot L05) : le placement GPU de la cible et le nombre de cartes du type
-                                // d'instance du pod. JobManager a déjà refusé une cible sans GPU (400) ;
-                                // ceci est la seconde barrière, au rendu.
+                                // F4.3 (lot L05): the GPU placement of the target and the number of cards of the pod's
+                                // instance type. JobManager has already refused a target without a GPU (400);
+                                // this is the second barrier, at rendering.
                                 if (job.getOptions().isGpu()) {
                                     root.put(GPU_MODEL, gpuModel(withTargetAndMetadata, job, instanceTypes));
                                 }
-                                // C4 : le discriminant des gabarits, paresseux (preLowCode remplace le job).
+                                // C4: the templates' discriminant, lazy (preLowCode replaces the job).
                                 TemplateTypes.withJobType(root);
                                 if (untrustedCluster) {
-                                    // L'API telle qu'on la joint de l'extérieur : jamais l'URL interne (ni celle des métadonnées).
+                                    // The API as reached from outside: never the internal URL (nor the metadata one).
                                     Object publicApi = tenant.getMetadata() == null ? null : tenant.getMetadata().any().get("api-endpoint");
                                     root.put("apiInternalUrl", publicApi == null ? "" : publicApi.toString());
                                 } else if (StringUtils.isNotBlank(this.apiInternalUrl)) {
@@ -1328,7 +1339,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                 }
 
                                 if (withTargetAndMetadata instanceof Device device) {
-                                    // ADR 0027 : services locaux de l'appareil, noms en propriétés, absence journalisée.
+                                    // ADR 0027: local services of the device, names as properties, absence logged.
                                     this.deviceLocalServices.enrich(kubernetesClient, device.getId(), root);
                                 }
 
@@ -1344,34 +1355,34 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
 
                                 prepareServiceAccount(root);
 
-                                // ADR 0106, lot H2d : plus de jeton Hive « GRAALSYSTEMS » déposé dans une ConfigMap du
-                                // run (métadonnée de locataire `metastore-endpoint`, métastore propriétaire du legacy) ;
-                                // un job Spark lit le métastore du CLIENT par sa connexion (HiveMetastoreConnections).
+                                // ADR 0106, lot H2d: no more "GRAALSYSTEMS" Hive token dropped into a ConfigMap of the
+                                // run (tenant metadata `metastore-endpoint`, legacy proprietary metastore);
+                                // a Spark job reads the CUSTOMER's metastore through its connection (HiveMetastoreConnections).
 
-                                // Le NOM seulement : le Secret est créé après le Job, dont il dépend (ownerReference).
+                                // The NAME only: the Secret is created after the Job, on which it depends (ownerReference).
                                 String credentialsSecret = runCredentialsSecret(tenant, identity, secretLibraries, key);
                                 if (kerberos.isPresent()) {
-                                    // ADR 0114, K1 : le sidecar natif krb5-renew exige Kubernetes ≥ 1.29 (sinon 501 nommé).
-                                    // Lot K3b : des jetons de délégation n'ont ni kinit ni sidecar.
+                                    // ADR 0114, K1: the native krb5-renew sidecar requires Kubernetes ≥ 1.29 (otherwise explicit 501).
+                                    // Lot K3b: delegation tokens have neither kinit nor sidecar.
                                     if (!kerberos.get().delegationTokens()) {
                                         KerberosConnections.requireNativeSidecar(kubernetesClient);
                                     }
                                     root.put(KerberosConnections.MODEL, kerberos.get().model());
-                                    // Le NOM porte le rendu Kerberos des gabarits (`kerberos?? && runCredentialsSecret??`). Lot
-                                    // K3 : aucune clé n'y entre (Secret du cluster du client) ; sans autre entrée, le Secret du
-                                    // run n'est pas créé (createRunCredentialsSecret) et aucun conteneur ne le cite.
+                                    // The NAME carries the Kerberos rendering of the templates (`kerberos?? && runCredentialsSecret??`). Lot
+                                    // K3: no key goes into it (Secret of the customer's cluster); with no other entry, the run's
+                                    // Secret is not created (createRunCredentialsSecret) and no container cites it.
                                     if (credentialsSecret == null) {
                                         credentialsSecret = runCredentialsSecretName(key);
                                     }
                                 }
-                                // Pont YARN, mode réparti : ce pod est le NodeManager émulé de l'ApplicationMaster ;
-                                // le jeton d'enregistrement et la clé des NMTokens de L'APPLICATION vont au Secret du run.
+                                // YARN bridge, distributed mode: this pod is the emulated NodeManager of the ApplicationMaster;
+                                // THE APPLICATION's registration token and NMTokens key go into the run's Secret.
                                 Optional<String> yarnApplication = untrustedCluster ? Optional.empty() : distributedYarnApplication(job, jobRun);
                                 if (yarnApplication.isPresent()) {
                                     byte[] yarnKey = yarnKey();
                                     if (yarnKey == null) {
                                         throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                                                "application YARN en mode réparti sans clé de pont (GRAAL_YARN_TOKEN_KEY)");
+                                                "YARN application in distributed mode without a bridge key (GRAAL_YARN_TOKEN_KEY)");
                                     }
                                     Map<String, Object> yarnNode = new LinkedHashMap<>();
                                     yarnNode.put("applicationId", yarnApplication.get());
@@ -1387,20 +1398,20 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                         credentialsSecret = runCredentialsSecretName(key);
                                     }
                                 }
-                                // SEC-4 : les identifiants de métriques passent eux aussi par le Secret du run, qui
-                                // existe alors même sans identité ni bibliothèque.
-                                // Une infrastructure non fiable ne reçoit pas les identifiants de métriques que la plateforme
-                                // a pu poser dans ses métadonnées : le run tourne, ses métriques ne partent pas.
+                                // SEC-4: the metrics credentials also go through the run's Secret, which then
+                                // exists even without identity or library.
+                                // An untrusted infrastructure does not receive the metrics credentials that the platform
+                                // may have set in its metadata: the run runs, its metrics are not sent.
                                 Map<String, String> metricsSecret = untrustedInfrastructure != null ? Map.of() : metricsCredentials(withTargetAndMetadata);
                                 if (credentialsSecret == null && !metricsSecret.isEmpty()) {
                                     credentialsSecret = runCredentialsSecretName(key);
                                 }
-                                // Contre-revue (C) : un job hadoop sur le datalake S3 du locataire lisait ses clés EN CLAIR
-                                // dans la spec de `fetch-job-xml`. Elles passent par le Secret du run (secretKeyRef), et
-                                // jamais vers un cluster du locataire (refusé plus haut, ou omis pour un device).
-                                // ADR 0101 : avec STS, les identifiants TEMPORAIRES du staging (lecture) — rangés à part
-                                // (RUN_SECRET_STORAGE) : la seconde barrière d'une infrastructure non fiable ne les compte
-                                // pas parmi « les secrets du run », ils lui sont destinés quand `allow-untrusted` est vrai.
+                                // Counter-review (C): a hadoop job on the tenant's S3 datalake read its keys IN CLEAR
+                                // in the spec of `fetch-job-xml`. They go through the run's Secret (secretKeyRef), and
+                                // never to a tenant cluster (refused above, or omitted for a device).
+                                // ADR 0101: with STS, the TEMPORARY staging credentials (read) — stored separately
+                                // (RUN_SECRET_STORAGE): the second barrier of an untrusted infrastructure does not count them
+                                // among "the run's secrets", they are meant for it when `allow-untrusted` is true.
                                 Map<String, String> datalakeSecret = untrustedCluster && sts == null ? Map.of() : hadoopDatalakeSecret(job, tenant, sts);
                                 if (!datalakeSecret.isEmpty()) {
                                     if (credentialsSecret == null) {
@@ -1415,7 +1426,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                     root.put(bucketOfSecret, always);
                                     root.put("datalakeS3Secret", true);
                                     if (sts != null) {
-                                        // 3b : l'utilisateur de staging est celui que graal calcule pour ce job.
+                                        // 3b: the staging user is the one graal computes for this job.
                                         root.put("hadoopStagingUser", RunStorageScopes.stagingUser(tenant, job));
                                         root.put("datalakeS3SessionToken", true);
                                     }
@@ -1423,14 +1434,14 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                 if (sts != null && secretLibraries.stream().anyMatch(l -> l.getLibrary() instanceof FileLibrary)) {
                                     root.put(RUN_STORAGE_SESSION, true);
                                 }
-                                // ADR 0071, addendum du 2026-11-04 : le run d'un test de connexion. Le run.sh est celui de la
-                                // sonde (prePython), le secret de la connexion va au Secret du run (secretKeyRef) — jamais vers
-                                // un cluster du locataire.
+                                // ADR 0071, addendum of 2026-11-04: the run of a connection test. The run.sh is that of the
+                                // probe (prePython), the connection's secret goes into the run's Secret (secretKeyRef) — never to
+                                // a tenant cluster.
                                 if (connectionTest.isPresent() && graal.systems.system.ConnectionTestRuns.kerberos(connectionTest.get().connection())) {
-                                    // ADR 0114, lot K4 : une connexion KERBÉRISÉE. Le ticket est celui d'un run qui la cite
-                                    // (KerberosConnections, modèle `kerberos` ci-dessus : kinit + krb5-renew, keytab au seul
-                                    // Secret du run) ; la sonde ne reçoit AUCUN secret (pas de GRAAL_PROBE_SECRET), seulement le
-                                    // geste du type, sur l'image de runtime qui porte son client.
+                                    // ADR 0114, lot K4: a KERBERIZED connection. The ticket is that of a run citing it
+                                    // (KerberosConnections, `kerberos` model above: kinit + krb5-renew, keytab in the run's
+                                    // Secret only); the probe receives NO secret (no GRAAL_PROBE_SECRET), only the
+                                    // type's action, on the runtime image that carries its client.
                                     DataConnection tested = connectionTest.get().connection();
                                     if (kerberos.isEmpty()) {
                                         throw StandardErrorCodes.JOB_INVALID.wrapAsException(graal.systems.system.ConnectionTestRuns.NOT_A_PUBLIC_JOB);
@@ -1463,9 +1474,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                         }
                                     }
                                 }
-                                // ADR 0109 : les connexions LIÉES. Les valeurs secrètes et les fichiers au Secret du run
-                                // (clés `binding.<NOM>`), lus par secretKeyRef ou montés en lecture seule dans le conteneur
-                                // principal ; le reste en clair. Cluster non fiable : refusé plus haut.
+                                // ADR 0109: the BOUND connections. Secret values and files go into the run's Secret
+                                // (keys `binding.<NAME>`), read by secretKeyRef or mounted read-only in the main
+                                // container; the rest in clear. Untrusted cluster: refused above.
                                 if (!bindings.isEmpty()) {
                                     root.put(ConnectionBindings.MODEL, bindings.model());
                                     if (bindings.hasSecretMaterial()) {
@@ -1486,33 +1497,33 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                 if (!metricsSecret.isEmpty()) {
                                     root.put("metricsCredentials", true);
                                 }
-                                // Le conteneur principal lit AWS_* par secretKeyRef (job.yaml.ftl), l'endpoint en clair.
+                                // The main container reads AWS_* by secretKeyRef (job.yaml.ftl), the endpoint in clear.
                                 t4.getT5().filter(s3 -> !untrustedCluster).ifPresent(s3 -> {
                                     root.put("lowcodeS3", true);
                                     root.put("lowcodeS3Endpoint", s3.endpoint());
-                                    // Hadoop / Sqoop : la configuration S3A du run (sans identifiant : fournisseur
-                                    // de l'environnement), écrite par run.sh (HadoopS3Access).
+                                    // Hadoop / Sqoop: the run's S3A configuration (without credentials: environment
+                                    // provider), written by run.sh (HadoopS3Access).
                                     if (HadoopS3Access.applies(job.getOptions())) {
                                         root.put(HadoopS3Access.MODEL, HadoopS3Access.properties(s3));
                                     }
                                 });
                                 sqoopConnection.filter(c -> c.url() != null)
                                         .ifPresent(c -> root.put(SqoopConnections.MODEL, c.model()));
-                                // Évaluation Hadoop : des URL et un utilisateur, aucun secret (HadoopAssessSources).
+                                // Hadoop assessment: URLs and a user, no secret (HadoopAssessSources).
                                 root.putAll(t4.getT8().getT5());
-                                // Les NOMS seulement (LOWCODE_SECRET_<ID>) : les valeurs vont au Secret du run.
+                                // The NAMES only (LOWCODE_SECRET_<ID>): the values go into the run's Secret.
                                 if (!lowCodeSecretData.isEmpty()) {
                                     root.put("lowcodeSecrets", List.copyOf(lowCodeSecretData.keySet()));
                                 }
-                                // L'egress du run vers les SEULES destinations de ces secrets et des connexions
-                                // déclarées du projet (lot L07 : HDFS, API publique) — /32 résolus maintenant :
-                                // sans lui, la base déclarée était aussi fermée que les autres.
-                                // Lot L1 (ADR 0083 §2) : tous les types de job, via les connexions citées. Un hôte
-                                // `<svc>.<ns>.svc` devient une règle namespace + port (jamais un ipBlock), une
-                                // connexion `http` un FQDN exact (CiliumNetworkPolicy), le reste des /32.
+                                // The run's egress to the ONLY destinations of these secrets and of the project's
+                                // declared connections (lot L07: HDFS, public API) — /32 resolved now:
+                                // without it, the declared database was as closed as the others.
+                                // Lot L1 (ADR 0083 §2): every job type, through the cited connections. A
+                                // `<svc>.<ns>.svc` host becomes a namespace + port rule (never an ipBlock), an
+                                // `http` connection an exact FQDN (CiliumNetworkPolicy), the rest /32.
                                 Set<String> allDestinations = new java.util.LinkedHashSet<>(lowCodeDestinations);
                                 allDestinations.addAll(connectionDestinations.hostPorts());
-                                // kafka-mirror (ADR 0105, H10) : les brokers des deux flux, et eux seuls.
+                                // kafka-mirror (ADR 0105, H10): the brokers of both streams, and only them.
                                 allDestinations.addAll(KafkaMirrorSources.destinations(root));
                                 RunConnections.Destinations classified = RunConnections.classify(allDestinations);
                                 Set<String> clusterPorts = new java.util.LinkedHashSet<>(classified.clusterPorts());
@@ -1521,16 +1532,16 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                 if (!classified.hostPorts().isEmpty()) {
                                     extraEgress.addAll(LowCodeEgress.resolve(classified.hostPorts()));
                                 }
-                                // ADR 0114, K2 (PR 3) : les KDC d'un realm DÉCLARÉ, sous la politique de destination
-                                // (allowed-cidrs) — jamais boucle locale, lien local ni adresse privée non ouverte.
+                                // ADR 0114, K2 (PR 3): the KDCs of a DECLARED realm, under the destination policy
+                                // (allowed-cidrs) — never loopback, link-local or a private address that is not opened.
                                 if (!connectionDestinations.realmKdcs().isEmpty()) {
                                     extraEgress.addAll(KerberosRealmEgress.resolve(connectionDestinations.realmKdcs(),
                                             graal.systems.core.net.DestinationPolicy.of(this.connectionsAllowedCidrs),
                                             graal.systems.system.KerberosKdcs.clusterAddresses(this.kerberosClusterCidrs),
                                             message -> StandardErrorCodes.RUN_CONNECTION_INVALID.wrapAsException(message)));
                                 }
-                                // Connexion `http` épinglée (2026-10-27, DataConnection#address) : le nom résolu PAR LE POD
-                                // (hostAliases) vers l'adresse déclarée, et un egress /32 sur son port — ni DNS ni FQDN.
+                                // Pinned `http` connection (2026-10-27, DataConnection#address): the name resolved BY THE POD
+                                // (hostAliases) to the declared address, and a /32 egress on its port — neither DNS nor FQDN.
                                 if (!connectionDestinations.pinned().isEmpty()) {
                                     List<Map<String, Object>> aliases = new java.util.ArrayList<>();
                                     for (RunConnections.Pinned pin : connectionDestinations.pinned()) {
@@ -1548,8 +1559,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                     root.put(RunNetworkPolicies.EXTRA_NAMESPACES, RunConnections.namespaceRules(clusterPorts,
                                             java.util.Arrays.asList(namespace, this.runNetworkPolicies.platformNamespace(), this.ingressNamespace)));
                                 }
-                                // Lot KG1 : la sortie vers les pods du KDC GÉRÉ du locataire (port du conteneur, labels
-                                // du KDC), posée par la plateforme — même quand il vit dans le namespace d'exécution.
+                                // Lot KG1: egress to the pods of the tenant's MANAGED KDC (container port, KDC
+                                // labels), set by the platform — even when it lives in the execution namespace.
                                 if (kerberos.isPresent() && kerberos.get().egress() != null) {
                                     List<Object> namespaces = new java.util.ArrayList<>();
                                     if (root.get(RunNetworkPolicies.EXTRA_NAMESPACES) instanceof List<?> existing) {
@@ -1561,7 +1572,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                 if (!connectionDestinations.fqdns().isEmpty()) {
                                     root.put(RunNetworkPolicies.EXTRA_FQDNS, List.copyOf(connectionDestinations.fqdns()));
                                 }
-                                // Lot L1 (ADR 0083 §1) : le SEUL Secret de pull d'un run, `<clé>-pull`, créé plus bas.
+                                // Lot L1 (ADR 0083 §1): the ONLY pull Secret of a run, `<key>-pull`, created below.
                                 registryAuth.ifPresent(auth -> root.put("runnerImagePullSecret", RegistryPullSecret.name(key)));
 
                                 return preRun(tenant, job, jobRun, withTargetAndMetadata, identity, instanceTypes, target, key, resolvedLibraries, kubernetesClient, namespace, root)
@@ -1575,44 +1586,44 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
 
                                 this.networkUtils.prepareNetworkPolicies(target, kubernetesClient, root, namespace);
 
-                                // Le cluster de CE run doit être suivi AVANT que le Job ne s'y termine :
-                                // sinon l'événement `complete` passe inaperçu, aucun usage n'est écrit et
-                                // les coûts restent vides. Idempotent.
+                                // THIS run's cluster must be watched BEFORE the Job finishes there:
+                                // otherwise the `complete` event goes unnoticed, no usage is written and
+                                // the costs stay empty. Idempotent.
                                 if (this.runEventWatcher != null) {
                                     if (withTargetAndMetadata instanceof Infrastructure infra) {
-                                        // Le suivi lit lui-même le propriétaire de l'infrastructure (partagée : tous les locataires).
+                                        // The watcher reads the infrastructure's owner itself (shared: all tenants).
                                         this.runEventWatcher.ensureWatched(infra.getId(), infra.getName(), target);
                                     } else {
-                                        // Le cluster d'un device appartient à SON locataire : le suivi n'y accepte que ses runs.
+                                        // A device's cluster belongs to ITS tenant: the watcher only accepts its runs there.
                                         this.runEventWatcher.ensureWatched(withTargetAndMetadata.getId(), withTargetAndMetadata.getId(),
                                                 target, tenant.getId());
                                     }
                                 }
 
-                                // L'image du conteneur principal : résolue APRÈS preRun, parce que preLowCode
-                                // remplace `job` dans le modèle par le job traduit (spark, python…).
-                                // ADR 0114, K4 : le run du test d'une connexion kerbérisée tourne sur l'image du client du geste.
+                                // The main container image: resolved AFTER preRun, because preLowCode
+                                // replaces `job` in the model with the translated job (spark, python…).
+                                // ADR 0114, K4: the run of the test of a Kerberized connection runs on the image of the action's client.
                                 root.put("image", root.get(CONNECTION_PROBE_IMAGE) instanceof String probeImage ? probeImage
                                         : this.runtimeImageResolver.resolve((Job) root.get("job")));
 
-                                // Seconde barrière (2026-10-24) : ce que preRun a voulu mettre au Secret du run (mot de passe
-                                // d'entrepôt ou git, clés du pont YARN…) ne part pas vers une infrastructure non fiable.
+                                // Second barrier (2026-10-24): what preRun wanted to put into the run's Secret (warehouse
+                                // or git password, YARN bridge keys…) does not go to an untrusted infrastructure.
                                 if (untrustedInfrastructure != null && (root.get(RUN_SECRET_EXTRA) instanceof Map<?, ?> extra && !extra.isEmpty()
                                         || root.get(RUN_SECRET_ALWAYS) instanceof Map<?, ?> always && !always.isEmpty())) {
                                     throw StandardErrorCodes.INFRASTRUCTURE_NOT_TRUSTED.wrapAsException(untrustedInfrastructure.getId(),
                                             "the secrets of the run (passwords, bridge keys)");
                                 }
 
-                                // job — derrière SA NetworkPolicy (ADR 0019) : créée AVANT le Job, puis
-                                // recréée possédée par lui (RunNetworkPolicies#deploy). Entrée : les pods du
-                                // run seuls, job continu compris — il n'a plus d'Ingress depuis le 2026-11-26
-                                // (décision B de Vincent, ADR 0018), donc plus d'ouverture au namespace de l'ingress.
+                                // job — behind ITS NetworkPolicy (ADR 0019): created BEFORE the Job, then
+                                // recreated owned by it (RunNetworkPolicies#deploy). Ingress: the run's pods
+                                // only, continuous job included — it has had no Ingress since 2026-11-26
+                                // (Vincent's decision B, ADR 0018), hence no more opening to the ingress namespace.
                                 HasMetadata owner = this.runNetworkPolicies.deploy(kubernetesClient, this.freemarkerRenderer,
                                         root, namespace, key, null,
                                         () -> job.isContinuous()
                                                 ? deployContinuousJob(job, kubernetesClient, namespace, root)
                                                 : deployJob(job, kubernetesClient, namespace, root));
-                                // Flink standalone, Beam sur FlinkRunner : le cluster du run, possédé par son Job.
+                                // Flink standalone, Beam on FlinkRunner: the run's cluster, owned by its Job.
                                 if (root.get(RunFlinkCluster.MODEL) != null) {
                                     RunFlinkCluster.deploy(kubernetesClient, this.freemarkerRenderer, root, namespace, owner);
                                 }
@@ -1628,8 +1639,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                 if (root.get(RUN_SECRET_ALWAYS) instanceof Map<?, ?> fromPreRun) {
                                     fromPreRun.forEach((k, v) -> always.put(String.valueOf(k), String.valueOf(v)));
                                 }
-                                // ADR 0114, K2 (PR 3) : GRAAL_KRB5_PASSWORD pour une identité `password`, sinon GRAAL_KRB5_KEYTAB.
-                                // Lot K3 : un Secret du cluster du client n'entre JAMAIS au Secret du run (graal ne l'a pas lu).
+                                // ADR 0114, K2 (PR 3): GRAAL_KRB5_PASSWORD for a `password` identity, otherwise GRAAL_KRB5_KEYTAB.
+                                // Lot K3: a Secret of the customer's cluster NEVER goes into the run's Secret (graal has not read it).
                                 kerberos.filter(k -> !k.inCluster()).ifPresent(k -> always.put(k.secretKey(), k.keytab()));
                                 if (root.get(RUN_SECRET_STORAGE) instanceof Map<?, ?> storageSecret) {
                                     storageSecret.forEach((k, v) -> always.put(String.valueOf(k), String.valueOf(v)));
@@ -1643,11 +1654,11 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                     if (job.getOptions() instanceof SparkOptions) {
                                         postSpark(kubernetesClient, tenant, job, jobRun, namespace, root, key);
                                     }
-                                    // Le cluster standalone du run : spark, hive et apachesqoop distribués (ADR 0047, 0105 H7).
+                                    // The run's standalone cluster: distributed spark, hive and apachesqoop (ADR 0047, 0105 H7).
                                     if (root.get(SPARK_DISTRIBUTED) != null && owner != null) {
                                         createSparkDistributedResources(kubernetesClient, this.freemarkerRenderer, root, namespace, owner);
                                     }
-                                    // Ses Secrets existent : le Job suspendu reprend, ses pods partent maintenant.
+                                    // Its Secrets exist: the suspended Job resumes, its pods start now.
                                     if (RunJobSuspension.isSuspended(owner)) {
                                         RunJobSuspension.resume(kubernetesClient, namespace, owner);
                                     }
@@ -1665,16 +1676,17 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Les identifiants TEMPORAIRES du run (ADR 0101), ou vide : STS coupé, rien du stockage du locataire à remettre,
-     * ou cluster qui ne doit rien recevoir. Un refus du STS devient l'erreur nommée du lancement
-     * ({@code RUN_STORAGE_CREDENTIALS_UNAVAILABLE} 503 + {@code Retry-After}, ou {@code RUN_STORAGE_CREDENTIALS_REFUSED} 400).
+     * The run's TEMPORARY credentials (ADR 0101), or empty: STS off, nothing from the tenant's storage to hand over,
+     * or a cluster that must receive nothing. An STS refusal becomes the explicit launch error
+     * ({@code RUN_STORAGE_CREDENTIALS_UNAVAILABLE} 503 + {@code Retry-After}, or {@code
+     * RUN_STORAGE_CREDENTIALS_REFUSED} 400).
      */
     Mono<Optional<graal.systems.core.storage.sts.TemporaryCredentials>> runStorageCredentials(Tenant tenant, Job job,
                                                                                               List<ResolvedLibrary> libraries, boolean ships) {
         return runStorageCredentials(tenant, job, libraries, ships, graal.systems.core.storage.sts.RunStorageCredentials.PLATFORM_AUDIENCE);
     }
 
-    /** Idem, en nommant où les identifiants seront remis (clé du cache : jamais partagés entre fiable et non fiable). */
+    /** Same, naming where the credentials will be handed over (cache key: never shared between trusted and untrusted). */
     Mono<Optional<graal.systems.core.storage.sts.TemporaryCredentials>> runStorageCredentials(Tenant tenant, Job job,
                                                                                               List<ResolvedLibrary> libraries, boolean ships,
                                                                                               String audience) {
@@ -1697,18 +1709,18 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 .onErrorMap(graal.systems.core.storage.sts.RunStorageCredentialsException.class, RunStorageErrors::named);
     }
 
-    /** Clés du Secret du run où un job hadoop lit les identifiants du datalake S3 du locataire (secretKeyRef). */
+    /** Keys of the run's Secret where a hadoop job reads the credentials of the tenant's S3 datalake (secretKeyRef). */
     static final String RUN_CREDENTIALS_DATALAKE_ACCESS_KEY_ID = "GRAAL_DATALAKE_ACCESS_KEY_ID";
     static final String RUN_CREDENTIALS_DATALAKE_SECRET_ACCESS_KEY = "GRAAL_DATALAKE_SECRET_ACCESS_KEY";
 
     static final String RUN_CREDENTIALS_DATALAKE_SESSION_TOKEN = "GRAAL_DATALAKE_SESSION_TOKEN";
 
-    /** Les identifiants du datalake S3 du locataire pour un job hadoop, vide sinon (contre-revue du 2026-10-24, C). */
+    /** The credentials of the tenant's S3 datalake for a hadoop job, empty otherwise (counter-review of 2026-10-24, C). */
     static Map<String, String> hadoopDatalakeSecret(Job job, Tenant tenant) {
         return hadoopDatalakeSecret(job, tenant, null);
     }
 
-    /** Avec {@code sts} (ADR 0101) : les identifiants TEMPORAIRES du run (staging du job en lecture), jamais les clés du lac. */
+    /** With {@code sts} (ADR 0101): the run's TEMPORARY credentials (read on the job's staging), never the lake keys. */
     static Map<String, String> hadoopDatalakeSecret(Job job, Tenant tenant, graal.systems.core.storage.sts.TemporaryCredentials sts) {
         if (!graal.systems.system.UntrustedClusters.hadoopDatalakeKeys(job, tenant)) {
             return Map.of();
@@ -1730,8 +1742,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Ce que le lancement a résolu et qu'une infrastructure NON fiable ne recevra pas (revue du 2026-10-24) :
-     * la liste nourrit le refus nommé {@code INFRASTRUCTURE_NOT_TRUSTED}.
+     * What the launch resolved and an UNTRUSTED infrastructure will not receive (review of 2026-10-24):
+     * the list feeds the explicit refusal {@code INFRASTRUCTURE_NOT_TRUSTED}.
      */
     static List<String> withheldOnUntrustedInfrastructure(Tenant tenant, Job job, JobRun jobRun, Identity identity, List<ResolvedLibrary> libraries,
                                                          boolean objectStorageKeys, boolean platformSecrets,
@@ -1741,9 +1753,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * @param scopedTenantStorage vrai quand les bibliothèques et le staging hadoop partent en identifiants TEMPORAIRES
-     *                            bornés (ADR 0101, {@code graal.storage.sts.allow-untrusted}) : ils ne sont plus retenus.
-     *                            Les clés d'un BUCKET (low-code, s3a, SAS : {@code objectStorageKeys}) le restent.
+     * @param scopedTenantStorage true when the libraries and hadoop staging go out as bounded TEMPORARY
+     *                            credentials (ADR 0101, {@code graal.storage.sts.allow-untrusted}): they are no
+     *                            longer held back. The keys of a BUCKET (low-code, s3a, SAS: {@code
+     *                            objectStorageKeys}) still are.
      */
     static List<String> withheldOnUntrustedInfrastructure(Tenant tenant, Job job, JobRun jobRun, Identity identity, List<ResolvedLibrary> libraries,
                                                          boolean objectStorageKeys, boolean platformSecrets,
@@ -1788,8 +1801,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * L'application YARN en mode réparti que porte ce run : job du pont (labels {@code graal.systems/yarn-bridge}),
-     * paramètre = description de l'application (base64, posée par graal-api) en mode {@code distributed}.
+     * The distributed-mode YARN application that this run carries: bridge job (labels {@code
+     * graal.systems/yarn-bridge}), parameter = application description (base64, set by graal-api) in {@code
+     * distributed} mode.
      */
     static Optional<String> distributedYarnApplication(Job job, JobRun run) {
         if (job.getLabels() == null || StringUtils.isBlank(job.getLabels().get(graal.systems.system.yarn.YarnApplications.LABEL_BRIDGE))
@@ -1805,16 +1819,16 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 return Optional.of(id);
             }
         } catch (RuntimeException e) {
-            log.warn("Paramètre du run {} illisible comme application YARN : {}", run.getId(), e.getMessage());
+            log.warn("Parameter of run {} unreadable as a YARN application: {}", run.getId(), e.getMessage());
         }
         return Optional.empty();
     }
 
     /**
-     * Pont YARN, mode réparti (ADR 0054, phase 2) : un pod par conteneur demandé par l'ApplicationMaster, chacun
-     * un Job d'un pod ({@code yarn.container.job.yaml.ftl}) possédé par le Job principal du run, sous sa
-     * NetworkPolicy, avec les identifiants S3 et le jeton de NodeManager du Secret du run. Le Job principal doit
-     * exister (le run est lancé) ; un slot déjà créé n'est pas recréé.
+     * YARN bridge, distributed mode (ADR 0054, phase 2): one pod per container requested by the
+     * ApplicationMaster, each a single-pod Job ({@code yarn.container.job.yaml.ftl}) owned by the run's main Job,
+     * under its NetworkPolicy, with the S3 credentials and the NodeManager token of the run's Secret. The main
+     * Job must exist (the run is launched); an already created slot is not recreated.
      */
     @Override
     public Mono<Integer> createYarnContainers(Tenant tenant, Job job, JobRun run, String applicationId,
@@ -1823,7 +1837,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
             return Mono.error(new FeatureDisabledException("yarn-bridge"));
         }
         if (!applicationId.equals(distributedYarnApplication(job, run).orElse(null))) {
-            return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException("run sans application YARN répartie " + applicationId));
+            return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException("run without a distributed YARN application " + applicationId));
         }
         return Mono.zip(getTarget(tenant, run.getInfrastructureId(), run.getDeviceId()), lowCodeS3(tenant, job, run))
                 .publishOn(Schedulers.boundedElastic())
@@ -1831,7 +1845,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                     WithTargetAndMetadata target = t.getT1();
                     if (graal.systems.system.UntrustedClusters.isUntrusted(target) || t.getT2().isEmpty()) {
                         return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                                "conteneurs YARN : infrastructure et bucket du pont exigés"));
+                                "YARN containers: bridge infrastructure and bucket required"));
                     }
                     String endpoint = t.getT2().get().endpoint();
                     String key = Utils.sig40(job.getId(), run.getId());
@@ -1840,7 +1854,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                         io.fabric8.kubernetes.api.model.batch.v1.Job main = client.batch().v1().jobs().inNamespace(namespace)
                                 .withName(key + "-job").get();
                         if (main == null) {
-                            throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("le run " + run.getId() + " n'a pas de Job principal");
+                            throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("run " + run.getId() + " has no main Job");
                         }
                         int created = 0;
                         for (graal.systems.system.adapter.YarnContainerSchedulerAdapter.ContainerSpec spec : specs) {
@@ -1857,7 +1871,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                             root.put("slot", spec.slot());
                             root.put("memoryMb", spec.memoryMb());
                             root.put("vcores", spec.vcores());
-                            // le JVM du NodeManager émulé (192 Mo) et sa marge, en plus du conteneur
+                            // the JVM of the emulated NodeManager (192 MB) and its margin, on top of the container
                             root.put("podMemoryMb", spec.memoryMb() + 384);
                             root.put("image", this.runtimeImageResolver.resolve(job));
                             root.put("applicationId", applicationId);
@@ -1867,7 +1881,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                             root.put("runCredentialsSecret", runCredentialsSecretName(key));
                             root.put("runnerServiceAccount", this.runnerServiceAccount);
                             if (this.runTelemetry != null) {
-                                // Les conteneurs YARN d'un run portent les mêmes OTEL_* que son pod principal.
+                                // The YARN containers of a run carry the same OTEL_* as its main pod.
                                 root.put("otel", this.runTelemetry.env(tenant, job, run, graal.systems.system.json.JsonTypeNames.of(job.getOptions()),
                                         job.getOptions() != null && job.getOptions().getEnv() != null ? job.getOptions().getEnv().keySet() : java.util.Set.of()));
                             }
@@ -1880,7 +1894,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                             client.batch().v1().jobs().inNamespace(namespace).resource(pod).create();
                             created++;
                         }
-                        log.info("Run {} (application YARN {}) : {} pod(s) de conteneur créé(s)", run.getId(), applicationId, created);
+                        log.info("Run {} (YARN application {}): {} container pod(s) created", run.getId(), applicationId, created);
                         return created;
                     }));
                 })
@@ -1901,16 +1915,17 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Le Service d'un job docker continu, POSSÉDÉ par son Deployment : le ramasse-miettes le supprime avec lui.
-     * Un Service refusé retire le Deployment (pas de service à moitié déployé) et l'erreur remonte.
+     * The Service of a continuous docker job, OWNED by its Deployment: the garbage collector deletes it with it.
+     * A refused Service removes the Deployment (no half-deployed service) and the error propagates.
      *
-     * <p>Aucun Ingress depuis le 2026-11-26 (décision B de Vincent, ADR 0018, précision du 2026-11-26) : le Role
-     * {@code graal-scheduler} n'accorde pas les Ingresses ({@code deploy/install/graal-run-rbac.yaml}, k3d, paved road
-     * — la création rendait 403 depuis #934), et les accorder aurait fait poser par cert-manager un Secret TLS dans
-     * {@code graal-run} (règle 9 de {@code backend/CLAUDE.md}). Le service est joignable DANS le cluster seulement :
-     * Service ClusterIP {@code continuous-job-<id du job>.<namespace>.svc}, port 8080 → {@code options.port} du
-     * conteneur. La NetworkPolicy du run n'y admet que les pods du MÊME run ; un opérateur du cluster peut
-     * passer par {@code kubectl port-forward} (non rejoué). Aucune URL publique. Statique pour {@code ContinuousJobDeploymentTest}.</p>
+     * <p>No Ingress since 2026-11-26 (Vincent's decision B, ADR 0018, clarification of 2026-11-26): the
+     * {@code graal-scheduler} Role does not grant Ingresses ({@code deploy/install/graal-run-rbac.yaml}, k3d,
+     * paved road — creation returned 403 since #934), and granting them would have made cert-manager put a TLS
+     * Secret into {@code graal-run} (rule 9 of {@code backend/CLAUDE.md}). The service is reachable INSIDE the
+     * cluster only: ClusterIP Service {@code continuous-job-<job id>.<namespace>.svc}, port 8080 → {@code
+     * options.port} of the container. The run's NetworkPolicy only admits pods of the SAME run there; a cluster
+     * operator can go through {@code kubectl port-forward} (not replayed). No public URL. Static for {@code
+     * ContinuousJobDeploymentTest}.</p>
      */
     static void deployContinuousCompanions(KubernetesClient kubernetesClient, FreemarkerRenderer freemarkerRenderer,
                                            Map<String, Object> root, String namespace, HasMetadata owner) {
@@ -1927,19 +1942,19 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
             service.getMetadata().setOwnerReferences(ownedBy);
             kubernetesClient.services().inNamespace(namespace).resource(service).create();
         } catch (RuntimeException e) {
-            log.error("Job continu {} : Service refusé, le Deployment {} est supprimé", root.get(KEY), owner.getMetadata().getName(), e);
+            log.error("Continuous job {}: Service refused, Deployment {} is deleted", root.get(KEY), owner.getMetadata().getName(), e);
             try {
                 kubernetesClient.apps().deployments().inNamespace(namespace).withName(owner.getMetadata().getName()).delete();
             } catch (RuntimeException deletion) {
-                log.warn("Deployment {} non supprimé après le refus de son Service", owner.getMetadata().getName(), deletion);
+                log.warn("Deployment {} not deleted after its Service was refused", owner.getMetadata().getName(), deletion);
             }
             throw e;
         }
     }
 
     private HasMetadata deployJob(Job job, KubernetesClient kubernetesClient, String namespace, Map<String, Object> root) {
-        // ADR 0097 : une construction d'image de runtime a son PROPRE gabarit (deux conteneurs, rien du graphe de run
-        // d'un job ordinaire) ; job.yaml.ftl ne sait toujours pas rendre le type `runtime` (dette 53).
+        // ADR 0097: a runtime image build has its OWN template (two containers, nothing of the run graph
+        // of an ordinary job); job.yaml.ftl still cannot render the `runtime` type (debt 53).
         String template = job.getOptions() instanceof RuntimeOptions ? "runtime-build.yaml.ftl" : "job.yaml.ftl";
         io.fabric8.kubernetes.api.model.batch.v1.Job job1 = kubernetesClient.batch().jobs().inNamespace(namespace)
                 .load(this.freemarkerRenderer.renderFromTemplate(template, root))
@@ -1955,12 +1970,12 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Le Service headless d'un entraînement distribué (ADR 0048), créé APRÈS le Job indexé avec une
-     * {@code ownerReference} vers lui : le ramasse-miettes le détruit avec le Job (TTL, arrêt, ménage),
-     * sans verbe de plus que {@code services create} (Role {@code graal-scheduler}). Les pods qui
-     * démarrent avant lui attendent leur nom ({@code distributed.prelude.sh.ftl}). S'il est refusé,
-     * le Job est supprimé (par son nom) et l'erreur remonte : le run échoue au lancement, aucun pod
-     * n'attend pour rien un rendez-vous impossible. Statique pour {@code DistributedRunObjectsTest}.
+     * The headless Service of a distributed training (ADR 0048), created AFTER the indexed Job with an
+     * {@code ownerReference} to it: the garbage collector destroys it with the Job (TTL, stop, cleanup),
+     * with no verb beyond {@code services create} (Role {@code graal-scheduler}). The pods that
+     * start before it wait for their name ({@code distributed.prelude.sh.ftl}). If it is refused,
+     * the Job is deleted (by name) and the error propagates: the run fails at launch, no pod
+     * waits for nothing for an impossible rendezvous. Static for {@code DistributedRunObjectsTest}.
      */
     static io.fabric8.kubernetes.api.model.Service deployDistributedService(KubernetesClient kubernetesClient, FreemarkerRenderer freemarkerRenderer,
                                                                             Map<String, Object> root, String namespace, HasMetadata owner) {
@@ -1976,24 +1991,24 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                     .build()));
             return kubernetesClient.services().inNamespace(namespace).resource(service).create();
         } catch (RuntimeException e) {
-            log.error("Service headless du run {} refusé : suppression du Job {}", root.get(KEY), owner.getMetadata().getName(), e);
+            log.error("Headless service of run {} refused: deleting Job {}", root.get(KEY), owner.getMetadata().getName(), e);
             try {
                 kubernetesClient.batch().v1().jobs().inNamespace(namespace).withName(owner.getMetadata().getName()).delete();
             } catch (RuntimeException ignored) {
-                log.warn("Job {} non supprimé après le refus de son Service", owner.getMetadata().getName(), ignored);
+                log.warn("Job {} not deleted after its Service was refused", owner.getMetadata().getName(), ignored);
             }
             throw e;
         }
     }
 
-    /** La clé du modèle GPU des gabarits (F4.3, lot L05). */
+    /** The key of the GPU model of the templates (F4.3, lot L05). */
     static final String GPU_MODEL = "gpu";
 
     /**
-     * Le modèle {@code gpu} : ressource étendue, nombre de cartes (celles du type d'instance du pod),
-     * sélecteur de nœud et tolérances DÉCLARÉS par l'infrastructure ({@link GpuScheduling}). Une cible
-     * sans GPU, ou un type d'instance sans carte, est refusé ici aussi (seconde barrière). Statique
-     * pour les tests de rendu.
+     * The {@code gpu} model: extended resource, number of cards (those of the pod's instance type),
+     * node selector and tolerations DECLARED by the infrastructure ({@link GpuScheduling}). A target
+     * without a GPU, or an instance type without a card, is refused here too (second barrier). Static
+     * for rendering tests.
      */
     static Map<String, Object> gpuModel(WithTargetAndMetadata target, Job job, Map<String, InstanceType> instanceTypes) {
         GpuScheduling gpu = GpuScheduling.of(target).orElseThrow(() -> StandardErrorCodes.GPU_UNAVAILABLE.wrapAsException(
@@ -2012,9 +2027,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Un entraînement distribué TensorFlow, PyTorch, XGBoost ou MXNet (ADR 0048) : pose le modèle
-     * {@code distributed} ({@link DistributedTrainingMode}) puis crée la ConfigMap {@code run.sh} —
-     * RIEN d'autre avant le Job : ni ServiceAccount, ni RoleBinding, ni CRD Kubeflow (ADR 0018).
+     * A distributed TensorFlow, PyTorch, XGBoost or MXNet training (ADR 0048): sets the
+     * {@code distributed} model ({@link DistributedTrainingMode}) then creates the {@code run.sh} ConfigMap —
+     * NOTHING else before the Job: neither ServiceAccount, nor RoleBinding, nor Kubeflow CRD (ADR 0018).
      */
     static void createDistributedResources(KubernetesClient kubernetesClient, FreemarkerRenderer freemarkerRenderer,
                                            Map<String, Object> root, String namespace,
@@ -2022,7 +2037,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         Job job = (Job) root.get("job");
         Map<String, Object> distributed = DistributedTrainingMode.model(job.getOptions(), (String) root.get(KEY), namespace, instanceTypes);
         if (distributed != null && root.get(GPU_MODEL) instanceof Map<?, ?> gpu && gpu.get("count") instanceof Integer cards) {
-            // torchrun : un processus par carte du pod (F4.3).
+            // torchrun: one process per card of the pod (F4.3).
             distributed.put("nproc", Math.max(1, cards));
         }
         root.put(DistributedTrainingMode.MODEL, distributed);
@@ -2058,9 +2073,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
             resolvedLibraries = Flux.fromStream(libraries.stream())
                     .flatMap(e -> {
                         if (e instanceof FileLibrary library) {
-                            // Une bibliothèque absente du stockage arrête le lancement, nommée : depuis que
-                            // S3BlobStorageClient rend une clé absente VIDE (et non une exception), un
-                            // switchIfEmpty manquant ici ferait partir le job SANS sa bibliothèque.
+                            // A library absent from storage stops the launch, explicitly: since
+                            // S3BlobStorageClient returns an EMPTY result for an absent key (not an exception), a
+                            // missing switchIfEmpty here would start the job WITHOUT its library.
                             return this.libraryManagerInputPort.findMetadataForId(tenant, library.getKey())
                                     .switchIfEmpty(Mono.error(() -> graal.systems.system.StandardErrorCodes.LIBRARY_NOT_FOUND
                                             .wrapAsException(library.getKey())))
@@ -2185,11 +2200,11 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * ADR 0097 : un run de construction d'image de runtime du locataire. Le modèle est recalculé
-     * ({@link RuntimeBuildRun#model}), l'egress du run limité au registre et à l'index de la plateforme,
-     * l'identifiant de poussée (secret scellé du LOCATAIRE) posé dans le Secret du run sous
-     * {@value RuntimeBuildRun#AUTH_KEY} — monté dans le seul conteneur de poussée — et les scripts dans la
-     * ConfigMap du run. Jamais vers un cluster que le locataire contrôle.
+     * ADR 0097: a tenant runtime image build run. The model is recomputed
+     * ({@link RuntimeBuildRun#model}), the run's egress limited to the registry and the platform index,
+     * the push credential (the TENANT's sealed secret) placed in the run's Secret under
+     * {@value RuntimeBuildRun#AUTH_KEY} — mounted in the push container only — and the scripts in the
+     * run's ConfigMap. Never to a cluster the tenant controls.
      */
     private Mono<Void> preRuntimeBuild(KubernetesClient kubernetesClient, Tenant tenant, JobRun jobRun, WithTargetAndMetadata withTargetAndMetadata,
                                        String namespace, Map<String, Object> root, String key) {
@@ -2211,7 +2226,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
             return Mono.error(new FeatureDisabledException(RuntimeOptions.BUILD_FEATURE));
         }
         root.put(RuntimeBuildRun.MODEL, model);
-        // L'egress du run : le registre (poussée, et base) et l'index pip, rien d'autre (ADR 0019 / 0083 §2).
+        // The run's egress: the registry (push, and base) and the pip index, nothing else (ADR 0019 / 0083 §2).
         Set<String> destinations = RuntimeBuildRun.destinations(model);
         if (this.runNetworkPolicies.isCilium()) {
             List<String> fqdns = new ArrayList<>(RunNetworkPolicies.fqdnsOf(root));
@@ -2238,34 +2253,34 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                             .load(this.freemarkerRenderer.renderFromTemplate("runtime-build.scripts.yaml.ftl", root))
                             .item();
                     kubernetesClient.configMaps().resource(scripts).create();
-                    log.info("Construction {} : {} paquet(s) sur {} → {}", jobRun.getId(), model.get("requirementCount"), model.get("baseImage"), model.get("target"));
+                    log.info("Build {}: {} package(s) on {} → {}", jobRun.getId(), model.get("requirementCount"), model.get("baseImage"), model.get("target"));
                 })
                 .then();
     }
 
     /**
-     * Le ServiceAccount des charges de travail — <strong>fourni par la plateforme</strong>, plus
-     * jamais fabrique ici.
+     * The ServiceAccount of workloads — <strong>supplied by the platform</strong>, never
+     * built here anymore.
      *
-     * <h2>Ce que cette methode faisait, et pourquoi c'etait un 403 garanti</h2>
-     * <p>Elle creait, <strong>pour chaque job</strong> :</p>
+     * <h2>What this method used to do, and why it was a guaranteed 403</h2>
+     * <p>It created, <strong>for each job</strong>:</p>
      * <ol>
-     *   <li>un {@code Secret} de type {@code kubernetes.io/dockerconfigjson} dans le namespace
-     *       d'execution. Or {@code graal-run} <strong>ne doit recevoir aucun Secret</strong> :
-     *       c'est la decision qui protege du code utilisateur qui irait lire les cles du voisin.
-     *       Les images de runtime vivent dans le projet Harbor <strong>public</strong>
-     *       {@code graal-runtime} et se tirent anonymement — le pull secret n'a plus d'objet ;</li>
-     *   <li>un {@code ServiceAccount} {@code <jobId>-sa}, que le Role {@code graal-scheduler}
-     *       interdit de creer ;</li>
-     *   <li>un {@code RoleBinding} de ce compte vers le ClusterRole <strong>{@code edit}</strong>.
-     *       C'est-a-dire : chaque pod de job utilisateur pouvait modifier tout le namespace. Meme
-     *       si la creation avait ete permise, c'etait le defaut a ne pas porter en production.</li>
+     *   <li>a {@code Secret} of type {@code kubernetes.io/dockerconfigjson} in the execution
+     *       namespace. Yet {@code graal-run} <strong>must receive no Secret</strong>:
+     *       that is the decision that protects against user code going to read the neighbor's keys.
+     *       The runtime images live in the <strong>public</strong> Harbor project
+     *       {@code graal-runtime} and are pulled anonymously — the pull secret has no purpose anymore;</li>
+     *   <li>a {@code ServiceAccount} {@code <jobId>-sa}, which the {@code graal-scheduler} Role
+     *       forbids creating;</li>
+     *   <li>a {@code RoleBinding} of that account to the ClusterRole <strong>{@code edit}</strong>.
+     *       That is: every user job pod could modify the whole namespace. Even
+     *       if the creation had been allowed, it was the flaw not to carry into production.</li>
      * </ol>
      *
-     * <p>Desormais le compte vient de {@code graal.run.service-account} ({@code GRAAL_RUNNER_SERVICE_ACCOUNT},
-     * defaut {@code graal-runner}), et le gabarit ne monte meme pas son jeton
-     * ({@code automountServiceAccountToken: false}) : un job utilisateur n'a rien a demander a
-     * l'apiserver.</p>
+     * <p>The account now comes from {@code graal.run.service-account} ({@code GRAAL_RUNNER_SERVICE_ACCOUNT},
+     * default {@code graal-runner}), and the template does not even mount its token
+     * ({@code automountServiceAccountToken: false}): a user job has nothing to ask of
+     * the apiserver.</p>
      */
     private void prepareServiceAccount(Map<String, Object> root) {
         root.put("runnerServiceAccount", this.runnerServiceAccount);
@@ -2323,9 +2338,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Job NOTEBOOK (ADR 0042 §4) : la ConfigMap {@code run.sh} seule, comme un job python. Les valeurs de
-     * l'utilisateur passent au gabarit déjà ENCODÉES ({@link #notebookModel}) : le notebook inline et les
-     * paramètres en base64, le reste entre apostrophes (`shq`).
+     * NOTEBOOK job (ADR 0042 §4): the {@code run.sh} ConfigMap only, like a python job. The user's
+     * values are passed to the template already ENCODED ({@link #notebookModel}): the inline notebook and the
+     * parameters in base64, the rest between single quotes (`shq`).
      */
     private void preNotebook(KubernetesClient kubernetesClient, String namespace, Map<String, Object> root,
                              graal.systems.system.NotebookOptions notebook) {
@@ -2336,15 +2351,15 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         kubernetesClient.configMaps().resource(runSh).create();
     }
 
-    /** Le modèle du gabarit {@code notebook.run.sh.ftl} ; public pour {@code TemplateModels}. */
+    /** The model of the {@code notebook.run.sh.ftl} template; public for {@code TemplateModels}. */
     public static Map<String, Object> notebookModel(graal.systems.system.NotebookOptions notebook) {
-        // Le calcul vit dans le modèle (NotebookRunModel) : le chemin edge (ADR 0085) rend le même run.sh.
+        // The computation lives in the model (NotebookRunModel): the edge path (ADR 0085) renders the same run.sh.
         return graal.systems.system.NotebookRunModel.of(notebook);
     }
 
     private void prePython(KubernetesClient kubernetesClient, Tenant tenant, String
             namespace, Map<String, Object> root, KubernetesTarget target) {
-        // run.sh — celui de la sonde pour un test de connexion (ADR 0071, addendum du 2026-11-04).
+        // run.sh — that of the probe for a connection test (ADR 0071, addendum of 2026-11-04).
         String template = root.get(graal.systems.system.ConnectionTestRuns.MODEL) != null
                 ? "connection-probe.run.sh.yaml.ftl" : "python.run.sh.yaml.ftl";
         ConfigMap runSh = kubernetesClient.configMaps().inNamespace(namespace)
@@ -2366,14 +2381,14 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Flink LOCAL (ADR 0044) : {@code flink run -t local}, un mini-cluster dans le pod du Job, une seule
-     * ConfigMap ({@code run.sh}). Plus de {@code run-application --target kubernetes-application} ni de
-     * ConfigMap des gabarits de pod JobManager/TaskManager : ce mode créait ses pods par l'apiserver,
-     * avec un ServiceAccount et un kubeconfig par job (règle 8, ADR 0018).
+     * LOCAL Flink (ADR 0044): {@code flink run -t local}, a mini-cluster in the Job's pod, a single
+     * ConfigMap ({@code run.sh}). No more {@code run-application --target kubernetes-application} nor
+     * JobManager/TaskManager pod template ConfigMap: that mode created its pods through the apiserver,
+     * with a ServiceAccount and a kubeconfig per job (rule 8, ADR 0018).
      */
     private void preFlink(KubernetesClient kubernetesClient, Job job, String namespace, List<ResolvedLibrary> libraries,
                           Map<String, Object> root, Map<String, InstanceType> instanceTypes) {
-        // Cluster STANDALONE (number_task_managers ≥ 1) : JobManager et TaskManagers sur l'image du job.
+        // STANDALONE cluster (number_task_managers ≥ 1): JobManager and TaskManagers on the job's image.
         FlinkClusterSpec.of(job.getOptions()).ifPresent(spec -> root.put(RunFlinkCluster.MODEL, RunFlinkCluster.model(
                 (String) root.get(KEY), spec, instanceTypes, ((FlinkOptions) job.getOptions()).getConf(),
                 this.runtimeImageResolver.resolve(job))));
@@ -2381,15 +2396,15 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Lot L04 (2026-10-10) : les types JVM, flux et Hadoop du registre §0. Un pod, une ConfigMap
-     * {@code run.sh} ({@link JvmRuntimeMode}) — et, pour Beam sur FlinkRunner, la ConfigMap du cluster
-     * Flink du run ({@link RunFlinkCluster}), dont les Deployments suivent le Job.
+     * Lot L04 (2026-10-10): the JVM, stream and Hadoop types of register §0. One pod, one
+     * {@code run.sh} ConfigMap ({@link JvmRuntimeMode}) — and, for Beam on FlinkRunner, the ConfigMap of the run's
+     * Flink cluster ({@link RunFlinkCluster}), whose Deployments follow the Job.
      */
     private void preJvmFamily(KubernetesClient kubernetesClient, Job job, String namespace, List<ResolvedLibrary> libraries,
                               Map<String, Object> root, Map<String, InstanceType> instanceTypes, String key) {
         if (job.getOptions() instanceof BeamOptions beam) {
-            // §3.22 : JobManager sur `flink` ; TaskManagers sur `flink-beam` (harnais SDK Python) pour un pipeline
-            // Python, sur `flink` pour un pipeline Java. Une image absente : 501 runtime-image/<nom>.
+            // §3.22: JobManager on `flink`; TaskManagers on `flink-beam` (Python SDK harness) for a Python
+            // pipeline, on `flink` for a Java pipeline. A missing image: 501 runtime-image/<name>.
             FlinkClusterSpec.of(beam).ifPresent(spec -> root.put(RunFlinkCluster.MODEL, beam.usesPython()
                     ? RunFlinkCluster.pythonModel(key, spec, instanceTypes,
                             this.runtimeImageResolver.require(RuntimeImageResolver.FLINK),
@@ -2398,13 +2413,13 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                             this.runtimeImageResolver.require(RuntimeImageResolver.FLINK))));
         }
         if (job.getOptions() instanceof HiveOptions || job.getOptions() instanceof SqoopOptions) {
-            // ADR 0105, lot H7 : hive (spark-sql) et la façade Sqoop sur le cluster Spark standalone du run.
+            // ADR 0105, lot H7: hive (spark-sql) and the Sqoop facade on the run's standalone Spark cluster.
             prepareSparkDistributed(job, instanceTypes, key, namespace, root);
         }
         createJvmFamilyResources(kubernetesClient, this.freemarkerRenderer, root, namespace, instanceTypes, job, libraries);
     }
 
-    /** Le gabarit {@code run.sh} de chaque type de la famille JVM ({@link JvmRuntimeMode}). */
+    /** The {@code run.sh} template of each type of the JVM family ({@link JvmRuntimeMode}). */
     static String jvmFamilyTemplate(Options options) {
         if (options instanceof ApacheHadoopOptions || options instanceof MapReduceOptions) {
             return "hadoop.jar.run.sh.yaml.ftl";
@@ -2423,18 +2438,18 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         } else if (options instanceof graal.systems.system.KafkaMirrorOptions) {
             return "kafka-mirror.run.sh.yaml.ftl";
         } else if (options instanceof BeamOptions beam && beam.usesPython()) {
-            // §3.22 : le pilote Beam Python (DirectRunner, ou FlinkRunner par le serveur de jobs préchargé).
+            // §3.22: the Beam Python driver (DirectRunner, or FlinkRunner through the preloaded job server).
             return "beam-python.run.sh.yaml.ftl";
         }
         return "jvm.run.sh.yaml.ftl";
     }
 
-    /** Statique pour que {@code JvmFamilyRunObjectsTest} le rejoue contre un apiserver simulé. */
+    /** Static so that {@code JvmFamilyRunObjectsTest} replays it against a simulated apiserver. */
     static void createJvmFamilyResources(KubernetesClient kubernetesClient, FreemarkerRenderer freemarkerRenderer,
                                          Map<String, Object> root, String namespace, Map<String, InstanceType> instanceTypes,
                                          Job job, List<ResolvedLibrary> libraries) {
         if (job.getOptions() instanceof BeamOptions beam && beam.usesPython()) {
-            // Beam Python : pas de jar principal ; le fichier du pipeline est une bibliothèque du job (/workspace).
+            // Beam Python: no main jar; the pipeline file is a library of the job (/workspace).
             root.put("libraries", libraries);
         } else if (job.getOptions() instanceof JvmOptions jvm) {
             Object mainLibrary = jvm.getMainLibrary();
@@ -2458,7 +2473,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         kubernetesClient.configMaps().inNamespace(namespace).resource(runSh).create();
     }
 
-    /** Statique pour que {@code LocalRuntimeRunObjectsTest} le rejoue contre un apiserver simulé. */
+    /** Static so that {@code LocalRuntimeRunObjectsTest} replays it against a simulated apiserver. */
     static void createFlinkLocalResources(KubernetesClient kubernetesClient, FreemarkerRenderer freemarkerRenderer,
                                           Map<String, Object> root, String namespace, Map<String, InstanceType> instanceTypes,
                                           Job job, List<ResolvedLibrary> libraries) {
@@ -2467,13 +2482,13 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 .orElseThrow(() -> StandardErrorCodes.MISSING_PARAMETER.wrapAsException("main_library")));
         root.put("libraries", libraries.stream().filter(l -> !java.util.Objects.equals(l.getLibrary(), mainLibrary)).collect(Collectors.toList()));
         if (root.get(RunFlinkCluster.MODEL) != null) {
-            // En cluster standalone, un jar posé dans CE pod n'est pas sur les TaskManagers (-C exige le
-            // même chemin partout) : un seul jar, le principal, que le client envoie au JobManager.
+            // In a standalone cluster, a jar placed in THIS pod is not on the TaskManagers (-C requires the
+            // same path everywhere): a single jar, the main one, which the client sends to the JobManager.
             boolean extraJars = libraries.stream().anyMatch(l -> !java.util.Objects.equals(l.getLibrary(), mainLibrary)
                     && l.getName() != null && l.getName().endsWith(".jar"));
             if (extraJars) {
-                throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("Flink en cluster standalone : un seul jar"
-                        + " (main_library, avec ses dépendances) ; les bibliothèques .jar du job ne seraient pas sur les TaskManagers");
+                throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("Flink in standalone cluster: a single jar"
+                        + " (main_library, with its dependencies); the job's .jar libraries would not be on the TaskManagers");
             }
             RunFlinkCluster.createConfig(kubernetesClient, freemarkerRenderer, root, namespace);
         }
@@ -2502,10 +2517,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                             root.put("dataWarehouse", account);
                             root.put("driver", driver);
                             root.put("url", url);
-                            // Le mot de passe de la base cible, et celui du dépôt git, partent par le Secret du
-                            // run (ADR 0025), lus par secretKeyRef dans le conteneur principal — JAMAIS dans une
-                            // ConfigMap : liquibase.properties et run.sh en portaient la valeur en clair, et ces
-                            // ConfigMaps restent dans graal-run après le run (2026-10-02).
+                            // The password of the target database, and that of the git repository, go through the run's
+                            // Secret (ADR 0025), read by secretKeyRef in the main container — NEVER in a
+                            // ConfigMap: liquibase.properties and run.sh carried the value in clear, and these
+                            // ConfigMaps remain in graal-run after the run (2026-10-02).
                             if (root.get("runCredentialsSecret") == null) {
                                 throw StandardErrorCodes.MISSING_PARAMETER.wrapAsException("identity_id");
                             }
@@ -2534,7 +2549,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 .then();
     }
 
-    /** Le compte que Liquibase ouvre : l'entrepôt tel que le gabarit le lit (son {@code username}) et le mot de passe en clair. */
+    /**
+     * The account that Liquibase opens: the warehouse as the template reads it (its {@code username}) and the password in
+     * clear.
+     */
     record TargetDatabaseAccount(DataWarehouse dataWarehouse, String password) {
         @Override
         public String toString() {
@@ -2543,10 +2561,11 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Le compte de la base cible d'une migration. Base GÉRÉE (ADR 0100, addendum du 2026-11-12) : le compte de MIGRATION
-     * {@code graal_migrate} (écriture, non superutilisateur) — jamais {@code graal_ro} de l'entrepôt, qui ne peut rien
-     * créer — remis seulement si l'IDENTITÉ du job a {@code /datawarehouse/edit} sur l'entrepôt
-     * ({@code internalMigrationPassword}). Base EXTERNE : son compte et son secret, sous le droit du lanceur, comme avant.
+     * The account of a migration's target database. MANAGED database (ADR 0100, addendum of 2026-11-12): the
+     * MIGRATION account {@code graal_migrate} (write, not superuser) — never the warehouse's {@code graal_ro},
+     * which cannot create anything — handed over only if the job's IDENTITY has {@code /datawarehouse/edit} on
+     * the warehouse ({@code internalMigrationPassword}). EXTERNAL database: its account and secret, under the
+     * launcher's permission, as before.
      */
     Mono<TargetDatabaseAccount> targetDatabaseAccount(Tenant tenant, DataWarehouse dataWarehouse, Job job) {
         if ("managed".equals(dataWarehouse.getType()) && KubernetesManagedDatabaseSchedulerAdapter.engineOf(dataWarehouse) != null) {
@@ -2565,9 +2584,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Dask LOCAL (D1, v1.1 ; {@link LocalRuntimeMode}) : un {@code LocalCluster} dans le pod du Job,
-     * une seule ConfigMap ({@code run.sh}). Plus de {@code KubeCluster} ni de ConfigMap
-     * {@code kubernetes.yaml} : ses pods de workers exigeaient un ServiceAccount et un jeton (règle 8).
+     * LOCAL Dask (D1, v1.1; {@link LocalRuntimeMode}): a {@code LocalCluster} in the Job's pod,
+     * a single ConfigMap ({@code run.sh}). No more {@code KubeCluster} nor {@code kubernetes.yaml}
+     * ConfigMap: its worker pods required a ServiceAccount and a token (rule 8).
      */
     private void preDask(KubernetesClient kubernetesClient, Tenant tenant, String
             namespace, Map<String, Object> root, KubernetesTarget target, Map<String, InstanceType> instanceTypes) {
@@ -2575,10 +2594,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * dbt, Dask, Ray et Flink en mode local : pose le modèle {@code localRuntime} ({@link LocalRuntimeMode}),
-     * puis crée la ConfigMap {@code run.sh} — RIEN d'autre : ni ServiceAccount, ni RoleBinding, ni CRD,
-     * ni Secret hors celui du run (règles 8 et 9). Statique pour que {@code LocalRuntimeRunObjectsTest}
-     * le rejoue contre un apiserver simulé qui refuse tout autre objet.
+     * dbt, Dask, Ray and Flink in local mode: sets the {@code localRuntime} model ({@link LocalRuntimeMode}),
+     * then creates the {@code run.sh} ConfigMap — NOTHING else: neither ServiceAccount, nor RoleBinding, nor CRD,
+     * nor any Secret other than the run's (rules 8 and 9). Static so that {@code LocalRuntimeRunObjectsTest}
+     * replays it against a simulated apiserver that refuses any other object.
      */
     static void createLocalRuntimeResources(KubernetesClient kubernetesClient, FreemarkerRenderer freemarkerRenderer,
                                             Map<String, Object> root, String namespace,
@@ -2591,10 +2610,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         kubernetesClient.configMaps().inNamespace(namespace).resource(runSh).create();
     }
 
-    /** dbt LOCAL (D1, v1.1) : la suite de commandes de {@link graal.systems.system.DbtCommands}, une ConfigMap. */
+    /** LOCAL dbt (D1, v1.1): the sequence of commands of {@link graal.systems.system.DbtCommands}, one ConfigMap. */
     private void preDbt(KubernetesClient kubernetesClient, Tenant tenant, Job job, String key, String
             namespace, Map<String, Object> root, KubernetesTarget target, Map<String, InstanceType> instanceTypes) {
-        // ADR 0118 : projet tiré d'un dépôt git, cloné par l'init-container de la plateforme (image dlt, porteuse de git).
+        // ADR 0118: project pulled from a git repository, cloned by the platform's init container (dlt image, which carries git).
         if (job.getOptions() instanceof DbtOptions dbt && dbt.getRepository() != null) {
             String gitImage = this.runtimeImageResolver.require(RuntimeImageResolver.DLT);
             boolean password = putGitPassword(tenant, job, key, root);
@@ -2604,10 +2623,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Le job que {@link #preLowCode} rend aux gabarits à la place du job low-code : mêmes champs,
-     * options posées ensuite selon le mode, et des métadonnées qui disent {@code lowcode} et
-     * {@code mode} — PAS la définition (fix/lowcode-definition, 2026-09-29 : elle finissait dans la
-     * commande de l'init-container, lisible par {@code kubectl get pod -o yaml}).
+     * The job that {@link #preLowCode} hands to the templates in place of the low-code job: same fields,
+     * options set afterwards according to the mode, and metadata saying {@code lowcode} and
+     * {@code mode} — NOT the definition (fix/lowcode-definition, 2026-09-29: it ended up in the
+     * init container command, readable with {@code kubectl get pod -o yaml}).
      */
     static Job lowCodeTranslation(Job job, LowCodeOptions options) {
         Job newJob = new Job();
@@ -2620,10 +2639,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         newJob.setUpdated(job.getUpdated());
         newJob.setDescription(job.getDescription());
 
-        // fix/lowcode-definition (2026-09-29) : la DÉFINITION n'entre plus dans le modèle du gabarit.
-        // Elle était collée dans la commande de l'init-container `low-code` (lisible par `kubectl get
-        // pod -o yaml` depuis graal-run, clés S3 comprises). Le pod n'envoie plus que la référence de
-        // son run à POST /code?download ; le serveur relit la définition stockée dans le job.
+        // fix/lowcode-definition (2026-09-29): the DEFINITION no longer enters the template model.
+        // It was pasted into the command of the `low-code` init container (readable with `kubectl get
+        // pod -o yaml` from graal-run, S3 keys included). The pod now only sends the reference of
+        // its run to POST /code?download; the server re-reads the definition stored in the job.
         Metadata metadata = new Metadata();
         metadata.any().put("lowcode", true);
         metadata.any().put("mode", options.getMode());
@@ -2634,8 +2653,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     private void preLowCode(KubernetesClient kubernetesClient, Tenant tenant, KubernetesTarget target, Job job, JobRun jobRun, WithTargetAndMetadata withTargetAndMetadata, Identity identity, String namespace, Map<String, Object> root, String key, Map<String, InstanceType> instanceTypes) {
 
         LowCodeOptions options = (LowCodeOptions) job.getOptions();
-        // L'init-container télécharge le code sous l'identité du job (POST /code?download) : sans
-        // elle, il n'a rien pour s'authentifier, et le gabarit ne sait pas le rendre.
+        // The init container downloads the code under the job's identity (POST /code?download): without
+        // it, it has nothing to authenticate with, and the template cannot render it.
         if (identity == null) {
             throw StandardErrorCodes.MISSING_PARAMETER.wrapAsException("identity_id");
         }
@@ -2643,7 +2662,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         Job newJob = lowCodeTranslation(job, options);
 
         root.put("job", newJob);
-        // L'init-container low-code : 501 tant que GRAAL_RUNTIME_IMAGE_LOWCODE n'est pas posée.
+        // The low-code init container: 501 as long as GRAAL_RUNTIME_IMAGE_LOWCODE is not set.
         root.put("lowcodeImage", this.runtimeImageResolver.require(RuntimeImageResolver.LOWCODE));
 
         switch (options.getMode()) {
@@ -2675,8 +2694,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 break;
             case "polars":
             case "duckdb":
-                // 2026-10-27 : le code exporté (src/code.py ; duckdb : lanceur figé + pipeline.sql) suit le
-                // chemin des jobs python, dans l'image polars-duckdb (httpfs préinstallée, aucun téléchargement).
+                // 2026-10-27: the exported code (src/code.py; duckdb: frozen launcher + pipeline.sql) follows the
+                // path of python jobs, in the polars-duckdb image (httpfs preinstalled, no download).
                 PythonOptions exportOptions = new PythonOptions();
                 exportOptions.setDockerImage(this.runtimeImageResolver.require(RuntimeImageResolver.POLARS_DUCKDB));
                 exportOptions.setInstanceType(options.getInstanceType());
@@ -2686,8 +2705,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 prePython(kubernetesClient, tenant, namespace, root, target);
                 break;
             case "flink":
-                // Lot L04 : FlinkPipeline.java compilé par les init-containers (jars de l'image flink, javac
-                // de l'image spark), puis lancé en Flink LOCAL (un pod) — LowCodeLanguages.RUNNABLE_MODES.
+                // Lot L04: FlinkPipeline.java compiled by the init containers (jars from the flink image, javac
+                // from the spark image), then run in LOCAL Flink (one pod) — LowCodeLanguages.RUNNABLE_MODES.
                 FlinkOptions flinkOptions = new FlinkOptions();
                 flinkOptions.setDockerImage(this.runtimeImageResolver.require(RuntimeImageResolver.FLINK));
                 flinkOptions.setInstanceType(options.getInstanceType());
@@ -2705,8 +2724,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 preFlink(kubernetesClient, newJob, namespace, List.of(resolvedFlinkLibrary), root, instanceTypes);
                 break;
             case "java":
-                // Lot L04 : SparkPipeline.java compilé par le javac de l'image spark (init-container), puis
-                // spark-submit --class SparkPipeline en mode local, comme pyspark.
+                // Lot L04: SparkPipeline.java compiled by the javac of the spark image (init container), then
+                // spark-submit --class SparkPipeline in local mode, like pyspark.
                 SparkOptions javaOptions = new SparkOptions();
                 javaOptions.setDockerImage(this.runtimeImageResolver.require(RuntimeImageResolver.SPARK));
                 javaOptions.setInstanceType(options.getInstanceType());
@@ -2736,8 +2755,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 break;
             case "beam":
             case "apache_beam":
-                // Lot L04 : le code Beam PYTHON généré (src/code.py), DirectRunner, dans l'image beam-python.
-                // Avant : un SparkRunner sur un beam.jar que rien ne construisait (dette 54).
+                // Lot L04: the generated PYTHON Beam code (src/code.py), DirectRunner, in the beam-python image.
+                // Before: a SparkRunner on a beam.jar that nothing built (debt 54).
                 PythonOptions beamOptions = new PythonOptions();
                 beamOptions.setDockerImage(this.runtimeImageResolver.require(RuntimeImageResolver.BEAM_PYTHON));
                 beamOptions.setInstanceType(options.getInstanceType());
@@ -2767,14 +2786,14 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
 
     }
 
-    /** Le modèle de l'étape de compilation du low-code JVM ({@code low-code.yaml.ftl}, init-container {@code low-code-build}). */
+    /** The model of the low-code JVM compilation step ({@code low-code.yaml.ftl}, init container {@code low-code-build}). */
     static final String LOWCODE_BUILD = "lowcodeBuild";
-    /** Le jar que l'étape de compilation produit, relatif à {@code /workspace}. */
+    /** The jar that the compilation step produces, relative to {@code /workspace}. */
     static final String LOWCODE_JAR = "target/lowcode/pipeline.jar";
 
     /**
-     * {@code mode} java ou flink : l'image qui compile (celle de Spark, la seule de runtime-images/ qui
-     * porte un JDK, 17) et, pour Flink, celle dont les jars forment le classpath de compilation.
+     * {@code mode} java or flink: the image that compiles (Spark's, the only one of runtime-images/ that
+     * carries a JDK, 17) and, for Flink, the one whose jars form the compilation classpath.
      */
     static Map<String, Object> lowCodeBuild(String mode, String compilerImage, String flinkImage) {
         Map<String, Object> build = new LinkedHashMap<>();
@@ -2788,19 +2807,19 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         return build;
     }
 
-    /** Ray LOCAL (D1, v1.1) : une tête Ray dans le pod du Job ({@code ray start --head}), une ConfigMap. */
+    /** LOCAL Ray (D1, v1.1): a Ray head in the Job's pod ({@code ray start --head}), one ConfigMap. */
     private void preRay(KubernetesClient kubernetesClient, Tenant tenant, String
             namespace, Map<String, Object> root, KubernetesTarget target, Map<String, InstanceType> instanceTypes) {
         Job job = (Job) root.get("job");
         if (DistributedTraining.isDistributed(job.getOptions())) {
-            // Ray RÉPARTI (number_workers >= 2) : un Job indexé, tête à l'index 0, workers aux autres (ADR 0048).
+            // DISTRIBUTED Ray (number_workers >= 2): one indexed Job, head at index 0, workers at the others (ADR 0048).
             createDistributedResources(kubernetesClient, this.freemarkerRenderer, root, namespace, instanceTypes, "ray.run.sh.yaml.ftl");
             return;
         }
         createLocalRuntimeResources(kubernetesClient, this.freemarkerRenderer, root, namespace, instanceTypes, "ray.run.sh.yaml.ftl");
     }
 
-    /** La ConfigMap {@code run.sh} d'un gabarit, seule ressource avant le Job (hadoop-assess). */
+    /** The {@code run.sh} ConfigMap of a template, the only resource before the Job (hadoop-assess). */
     static void createRunShConfigMap(KubernetesClient kubernetesClient, FreemarkerRenderer freemarkerRenderer,
                                      Map<String, Object> root, String namespace, String template) {
         ConfigMap runSh = kubernetesClient.configMaps().inNamespace(namespace)
@@ -2830,12 +2849,12 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
 
     private void preSAS(KubernetesClient kubernetesClient, Tenant tenant, Job job, JobRun jobRun, List<ResolvedLibrary> libraries,
                         String key, String namespace, Map<String, Object> root) {
-        // Projet SAS : le mot de passe git (scellé dans le job) n'est ouvert qu'ici, pour le seul Secret du run
-        // (GRAAL_GIT_PASSWORD, lu par secretKeyRef) — jamais dans le modèle, la spec ou une ConfigMap.
+        // SAS project: the git password (sealed in the job) is only opened here, for the run's Secret only
+        // (GRAAL_GIT_PASSWORD, read by secretKeyRef) — never in the model, the spec or a ConfigMap.
         boolean password = putGitPassword(tenant, job, key, root);
         root.put(SasRunModel.MODEL, SasRunModel.model(job, jobRun, libraries, password));
 
-        // run.sh (et program.sas, si le job porte des lignes)
+        // run.sh (and program.sas, if the job carries lines)
         ConfigMap runSh = kubernetesClient.configMaps().inNamespace(namespace)
                 .load(this.freemarkerRenderer.renderFromTemplate("sas.run.sh.yaml.ftl", root))
                 .item();
@@ -2843,10 +2862,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Le mot de passe git d'un job ({@code sas}, {@code dlt} : {@link graal.systems.system.GitRepositories}), scellé dans
-     * le job, ouvert ICI pour le seul Secret du run ({@code GRAAL_GIT_PASSWORD}, lu par secretKeyRef) — jamais dans le
-     * modèle, la spec ou une ConfigMap. AJOUTÉ aux entrées déjà posées (les connexions liées, ADR 0109, passent avant
-     * preRun : les remplacer les retirait du Secret du run). Vrai s'il y en a un.
+     * The git password of a job ({@code sas}, {@code dlt}: {@link graal.systems.system.GitRepositories}), sealed in
+     * the job, opened HERE for the run's Secret only ({@code GRAAL_GIT_PASSWORD}, read by secretKeyRef) — never
+     * in the model, the spec or a ConfigMap. ADDED to the entries already set (the bound connections, ADR 0109,
+     * come before preRun: replacing them removed them from the run's Secret). True if there is one.
      */
     private boolean putGitPassword(Tenant tenant, Job job, String key, Map<String, Object> root) {
         Optional<String> password = graal.systems.system.GitRepositories.password(job.getOptions());
@@ -2858,7 +2877,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
             plain = this.secretStore == null ? password.get()
                     : this.secretStore.open(tenant, graal.systems.system.GitRepositories.passwordKey(job.getId()), password.get());
         } catch (RuntimeException e) {
-            throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("options.repository.password : illisible, à ressaisir");
+            throw StandardErrorCodes.INVALID_DEFINITION.wrapAsException("options.repository.password: unreadable, enter it again");
         }
         root.putIfAbsent("runCredentialsSecret", runCredentialsSecretName(key));
         Map<String, String> always = new LinkedHashMap<>();
@@ -2871,9 +2890,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * ADR 0110 : un run {@code dlt}. Le dépôt est cloné par l'init-container {@code git-clone} de la plateforme
-     * ({@code job.yaml.ftl}, image {@code graal.runtime.images.dlt} : 501 {@code runtime-image/dlt} sans elle), seul
-     * porteur du mot de passe ; puis une seule ConfigMap ({@code run.sh}, {@link LocalRuntimeMode}) — RIEN d'autre.
+     * ADR 0110: a {@code dlt} run. The repository is cloned by the platform's {@code git-clone} init container
+     * ({@code job.yaml.ftl}, image {@code graal.runtime.images.dlt}: 501 {@code runtime-image/dlt} without it),
+     * the only holder of the password; then a single ConfigMap ({@code run.sh}, {@link LocalRuntimeMode}) —
+     * NOTHING else.
      */
     private void preDlt(KubernetesClient kubernetesClient, Tenant tenant, Job job, JobRun jobRun, String key, String namespace,
                         Map<String, Object> root, Map<String, InstanceType> instanceTypes) {
@@ -2886,9 +2906,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * ADR 0118 : un run {@code dbmate}. Le dépôt des migrations est cloné par l'init-container {@code git-clone}
-     * (image dlt de la plateforme) ; le conteneur principal est l'image {@code graal.runtime.images.dbmate} (vide =
-     * 501 {@code runtime-image/dbmate}). Une seule ConfigMap ({@code run.sh}).
+     * ADR 0118: a {@code dbmate} run. The migrations repository is cloned by the {@code git-clone} init container
+     * (platform dlt image); the main container is the {@code graal.runtime.images.dbmate} image (empty =
+     * 501 {@code runtime-image/dbmate}). A single ConfigMap ({@code run.sh}).
      */
     private void preDbmate(KubernetesClient kubernetesClient, Tenant tenant, Job job, String key, String namespace,
                            Map<String, Object> root, Map<String, InstanceType> instanceTypes) {
@@ -2904,8 +2924,8 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     private void preSpark(KubernetesClient kubernetesClient, Tenant tenant, KubernetesTarget target, Job job, JobRun jobRun, WithTargetAndMetadata withTargetAndMetadata, Identity identity, String
             namespace, List<ResolvedLibrary> libraries, Map<String, Object> root, String key, Map<String, InstanceType> instanceTypes) {
 
-        // Une infrastructure sans métadonnées (celle du seed k3d) : NullPointerException, run en 500
-        // (mesuré sur k3d le 2026-09-29).
+        // An infrastructure without metadata (that of the k3d seed): NullPointerException, run as 500
+        // (measured on k3d on 2026-09-29).
         Object historyServer = withTargetAndMetadata.getMetadata() == null ? null
                 : withTargetAndMetadata.getMetadata().any().get("spark-history-server-url");
         jobRun.getMetadata().set("spark-history-server-url", historyServer == null ? null : historyServer.toString());
@@ -2915,9 +2935,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Spark DISTRIBUÉ (numberExecutors >= 2, ADR 0047 ; hive et apachesqoop depuis l'ADR 0105, lot H7) : le modèle
-     * AVANT le rendu de run.sh. Le Secret du run portera le secret de spark.authenticate de CE run ; il existe donc,
-     * même sans identité.
+     * DISTRIBUTED Spark (numberExecutors >= 2, ADR 0047; hive and apachesqoop since ADR 0105, lot H7): the model
+     * BEFORE rendering run.sh. The run's Secret will carry the spark.authenticate secret of THIS run; so it exists,
+     * even without identity.
      */
     static void prepareSparkDistributed(Job job, Map<String, InstanceType> instanceTypes, String key, String namespace,
                                         Map<String, Object> root) {
@@ -2938,10 +2958,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Spark DISTRIBUÉ (2026-10-10, F4.1, ADR 0047) : le Service sans IP, le Job du master et le Job indexé
-     * des workers du run, rendus par {@code spark.distributed.yaml.ftl}, créés APRÈS le Job du driver et
-     * possédés par lui. Rien d'autre (ni Secret, ni SA, ni RoleBinding, ni CRD). Statique pour
-     * {@code SparkDistributedRunObjectsTest}, qui le rejoue contre un apiserver simulé.
+     * DISTRIBUTED Spark (2026-10-10, F4.1, ADR 0047): the Service without IP, the master Job and the indexed Job
+     * of the run's workers, rendered by {@code spark.distributed.yaml.ftl}, created AFTER the driver Job and
+     * owned by it. Nothing else (neither Secret, nor SA, nor RoleBinding, nor CRD). Static for
+     * {@code SparkDistributedRunObjectsTest}, which replays it against a simulated apiserver.
      */
     static void createSparkDistributedResources(KubernetesClient kubernetesClient, FreemarkerRenderer freemarkerRenderer,
                                                 Map<String, Object> root, String namespace, HasMetadata owner) {
@@ -2956,14 +2976,14 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Spark LOCAL (décision D1, 2026-09-29 ; {@link SparkLocalMode}) : un seul pod, le Job de
-     * {@code job.yaml.ftl}, et trois ConfigMaps — {@code run.sh}, {@code log4j.properties},
-     * {@code log4j2.properties}. <strong>Rien d'autre</strong> : ni ConfigMap de pod templates (driver et
-     * executors ne sont plus des pods), ni ServiceAccount, ni RoleBinding (le Role {@code graal-scheduler}
-     * les interdit, règle 8), ni Secret {@code <clé>-secret} — il portait la constante {@code good} de
-     * {@code spark.authenticate}, sans objet dans une seule JVM, et {@code graal-run} ne reçoit aucun
-     * Secret hors celui du run (règle 9). Statique pour que {@code SparkLocalRunObjectsTest} le rejoue
-     * contre un apiserver simulé qui refuse tout autre objet.
+     * LOCAL Spark (decision D1, 2026-09-29; {@link SparkLocalMode}): a single pod, the Job of
+     * {@code job.yaml.ftl}, and three ConfigMaps — {@code run.sh}, {@code log4j.properties},
+     * {@code log4j2.properties}. <strong>Nothing else</strong>: neither a pod templates ConfigMap (driver and
+     * executors are no longer pods), nor ServiceAccount, nor RoleBinding (the {@code graal-scheduler} Role
+     * forbids them, rule 8), nor {@code <key>-secret} Secret — it carried the {@code good} constant of
+     * {@code spark.authenticate}, pointless in a single JVM, and {@code graal-run} receives no
+     * Secret other than the run's (rule 9). Static so that {@code SparkLocalRunObjectsTest} replays it
+     * against a simulated apiserver that refuses any other object.
      */
     static void createSparkLocalResources(KubernetesClient kubernetesClient, FreemarkerRenderer freemarkerRenderer, Job job,
                                           List<ResolvedLibrary> libraries, Map<String, Object> root, String namespace,
@@ -2986,15 +3006,15 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     private Mono<Void> preDocker(KubernetesClient kubernetesClient, Tenant tenant, String namespace, Map<String, Object> root, String key, KubernetesTarget target, Job job, JobRun jobRun) {
-        // Plus de ConfigMap `run.sh` pour un job docker (2026-11-25, suite de #934) : AUCUN pod ne la montait — un job
-        // docker, ponctuel (job.yaml.ftl, qui ne déclare plus le volume run-command-volume pour lui) comme continu
-        // (pod.yaml.ftl), lance l'entrée de son image, ou `command` précédé du fragment des secrets, en ligne. Le gabarit
-        // continuous.job.run.sh.yaml.ftl ne sert plus qu'aux bancs (ExampleRunScriptsTest) et aux goldens.
-        // Règle 9 (backend/CLAUDE.md, ADR 0083) : jamais d'identifiant de registre PORTÉ PAR LE JOB. `credentials`
-        // est refusé à la création du job (JobManager) ; un job écrit avant est ignoré : l'image privée se tire
-        // avec `<clé>-pull`, créé depuis le secret de registre du LOCATAIRE (RegistryPullSecret).
+        // No more `run.sh` ConfigMap for a docker job (2026-11-25, follow-up of #934): NO pod mounted it — a docker
+        // job, one-off (job.yaml.ftl, which no longer declares the run-command-volume volume for it) or continuous
+        // (pod.yaml.ftl), runs its image entrypoint, or `command` preceded by the secrets fragment, inline. The
+        // continuous.job.run.sh.yaml.ftl template now only serves the test benches (ExampleRunScriptsTest) and the
+        // goldens. Rule 9 (backend/CLAUDE.md, ADR 0083): never a registry credential CARRIED BY THE JOB. `credentials`
+        // is refused at job creation (JobManager); a job written before is ignored: the private image is pulled
+        // with `<key>-pull`, created from the TENANT's registry secret (RegistryPullSecret).
         if (job.getOptions() instanceof DockerOptions docker && StringUtils.isNotEmpty(docker.getCredentials())) {
-            log.warn("Job docker {} : credentials du job ignorés (règle 9), l'image {} se tire avec le secret de registre du locataire s'il en déclare un",
+            log.warn("Docker job {}: job credentials ignored (rule 9), image {} is pulled with the tenant's registry secret if it declares one",
                     job.getId(), docker.getImage());
         }
         return Mono.empty();
@@ -3068,7 +3088,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         return getTarget(tenant, jobRun.getInfrastructureId(), jobRun.getDeviceId())
                 .flatMap(i -> {
                     if (graal.systems.system.DeviceModes.isAgent(i)) {
-                        // ADR 0085 : le statut d'un run de device agent vient de ses événements, pas d'un apiserver.
+                        // ADR 0085: the status of a device agent run comes from its events, not from an apiserver.
                         return Mono.just("unknown");
                     }
                     KubernetesTarget target = (KubernetesTarget) i.getTarget();
@@ -3107,49 +3127,51 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Le ménage Kubernetes d'un PROJET qu'on supprime (2026-11-25, même défaut que {@code cleanForJob} avant #926) :
-     * seulement les infrastructures et devices où les runs du projet ont tourné ({@code runs} : couples distincts de
-     * {@code s_system.run}, {@code JobRepositoryAdapter#findRunTargetsByProject}), en parallèle, chacune bornée par
-     * {@link #jobCleanupTimeout} (30 s). Une cible muette n'empêche plus la suppression du projet (202) : ses objets sont
-     * nommés au journal en WARN et repris par l'action {@code clean-tenant} (leurs jobs n'existent plus en base). Avant,
-     * TOUTES les cibles du locataire, sans borne : {@code DELETE /projects/{id}} dépassait 15 min sur la pile locale
-     * (900 s mesurées le 2026-11-25), fabric8 épuisant ses essais sur chaque infrastructure au jeton expiré. Un run sans
-     * infrastructure ni device garde le balayage de toutes (bornées). Suppression toujours bornée par {@code tenant_id} et
-     * {@code project_id} ; cibles lues sous l'identité système du locataire, comme pour un job.
+     * The Kubernetes cleanup of a PROJECT being deleted (2026-11-25, same flaw as {@code cleanForJob} before #926):
+     * only the infrastructures and devices where the project's runs ran ({@code runs}: distinct pairs of
+     * {@code s_system.run}, {@code JobRepositoryAdapter#findRunTargetsByProject}), in parallel, each bounded by
+     * {@link #jobCleanupTimeout} (30 s). A silent target no longer prevents the project deletion (202): its
+     * objects are named in the log as WARN and picked up by the {@code clean-tenant} action (their jobs no longer
+     * exist in the database). Before, ALL the tenant's targets, without bound: {@code DELETE /projects/{id}}
+     * exceeded 15 min on the local stack (900 s measured on 2026-11-25), fabric8 exhausting its retries on each
+     * infrastructure with an expired token. A run without infrastructure or device keeps the sweep of all of them
+     * (bounded). Deletion still bounded by {@code tenant_id} and {@code project_id}; targets read under the
+     * tenant's system identity, as for a job.
      */
     @Override
     public Mono<Void> cleanForProject(Tenant tenant, Project project, List<JobRun> runs) {
         Map<String, String> labels = new java.util.LinkedHashMap<>();
         labels.put(KubernetesUtils.TENANT_ID, tenant.getId());
         labels.put(KubernetesUtils.PROJECT_ID, project.getId());
-        return cleanWhereRunsRan(tenant, new CleanupSubject("projet", "Projet", project.getId(), project.getName(), labels), runs);
+        return cleanWhereRunsRan(tenant, new CleanupSubject("project", "Project", project.getId(), project.getName(), labels), runs);
     }
 
     /**
-     * Délai du ménage d'un job ou d'un projet supprimé, PAR infrastructure ou device (2026-11-24). Au-delà, les objets
-     * restants sont nommés au journal et laissés : l'action {@code clean-tenant} ({@link #cleanTarget}) les balaie quand la
-     * cible répond de nouveau. Sans borne, une cible injoignable tenait {@code DELETE /jobs/{id}} ~15 min : fabric8 épuise
-     * ses essais (10, en recul exponentiel depuis 100 ms : ~100 s par appel) pour chacun des six types, en série.
+     * Cleanup timeout of a deleted job or project, PER infrastructure or device (2026-11-24). Beyond it, the
+     * remaining objects are named in the log and left: the {@code clean-tenant} action ({@link #cleanTarget})
+     * sweeps them when the target answers again. Without a bound, an unreachable target held {@code DELETE
+     * /jobs/{id}} for ~15 min: fabric8 exhausts its retries (10, with exponential backoff from 100 ms: ~100 s per
+     * call) for each of the six types, in series.
      */
     static final java.time.Duration JOB_CLEANUP_TIMEOUT = java.time.Duration.ofSeconds(30);
-    /** {@link #JOB_CLEANUP_TIMEOUT}, réglable par les tests. */
+    /** {@link #JOB_CLEANUP_TIMEOUT}, adjustable by tests. */
     java.time.Duration jobCleanupTimeout = JOB_CLEANUP_TIMEOUT;
 
     /**
-     * Le ménage Kubernetes d'un job qu'on supprime (2026-11-24, ADR 0114 précision du 2026-11-24) :
+     * The Kubernetes cleanup of a job being deleted (2026-11-24, ADR 0114 clarification of 2026-11-24):
      * <ul>
-     *   <li>seulement les infrastructures et devices où ses runs ont tourné ({@code run.infrastructure_id},
-     *       {@code run.device_id}) — avant, TOUTES celles que le locataire voit, globales comprises, et la plus lente
-     *       tenait la suppression ; un run sans l'une ni l'autre (ancien, jamais placé) garde le balayage de toutes ;</li>
-     *   <li>en parallèle, chacune bornée par {@link #jobCleanupTimeout} : une cible injoignable n'empêche plus la
-     *       suppression du job (contrat inchangé : 202), ses objets sont nommés au journal (labels, namespace) et
-     *       laissés à l'action {@code clean-tenant}, qui supprime les objets d'un job inconnu.</li>
+     *   <li>only the infrastructures and devices where its runs ran ({@code run.infrastructure_id},
+     *       {@code run.device_id}) — before, ALL those the tenant sees, global ones included, and the slowest
+     *       held up the deletion; a run with neither (old, never placed) keeps the sweep of all;</li>
+     *   <li>in parallel, each bounded by {@link #jobCleanupTimeout}: an unreachable target no longer prevents
+     *       the job deletion (contract unchanged: 202), its objects are named in the log (labels, namespace) and
+     *       left to the {@code clean-tenant} action, which deletes the objects of an unknown job.</li>
      * </ul>
-     * Les infrastructures et les devices du locataire sont lus sous son identité SYSTÈME ({@link
-     * graal.systems.core.SystemAuthentications#system}, bornée au locataire), pas sous celle de l'appelant (2026-11-25) :
-     * filtrées par les droits de l'appelant, les listes écartaient en silence une cible où le job a tourné et que l'appelant
-     * ne lit pas, et ses objets restaient. Le droit de supprimer le job a été décidé avant ; la suppression reste bornée par
-     * les labels {@code tenant_id}, {@code project_id} et {@code job_id} du job.
+     * The tenant's infrastructures and devices are read under its SYSTEM identity ({@link
+     * graal.systems.core.SystemAuthentications#system}, bounded to the tenant), not under the caller's (2026-11-25):
+     * filtered by the caller's permissions, the lists silently dropped a target where the job ran and that the
+     * caller does not read, and its objects remained. The permission to delete the job was decided beforehand;
+     * the deletion remains bounded by the job's {@code tenant_id}, {@code project_id} and {@code job_id} labels.
      */
     @Override
     public Mono<Void> cleanForJob(Tenant tenant, Job job, List<JobRun> runs) {
@@ -3161,8 +3183,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Ce qu'on supprime (un job, un projet) : son nom au journal et les labels qui BORNENT la suppression. Ceux du journal
-     * des objets laissés sont le locataire et l'objet supprimé ({@code tenant_id=…, job_id=…} ou {@code project_id=…}).
+     * What is being deleted (a job, a project): its name in the log and the labels that BOUND the deletion. Those
+     * in the log of left objects are the tenant and the deleted object ({@code tenant_id=…, job_id=…} or {@code
+     * project_id=…}).
      */
     record CleanupSubject(String kind, String title, String id, String name, Map<String, String> labels) {
 
@@ -3172,7 +3195,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         }
     }
 
-    /** {@link #cleanForJob} et {@link #cleanForProject} : les cibles des runs, en parallèle, chacune bornée. */
+    /** {@link #cleanForJob} and {@link #cleanForProject}: the targets of the runs, in parallel, each bounded. */
     private Mono<Void> cleanWhereRunsRan(Tenant tenant, CleanupSubject subject, List<JobRun> runs) {
         List<JobRun> known = runs == null ? List.of() : runs;
         Set<String> infrastructureIds = known.stream().map(JobRun::getInfrastructureId).filter(StringUtils::isNotBlank)
@@ -3181,14 +3204,14 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 .collect(Collectors.toCollection(TreeSet::new));
         boolean everywhere = known.stream().anyMatch(r -> StringUtils.isBlank(r.getInfrastructureId()) && StringUtils.isBlank(r.getDeviceId()));
         if (!everywhere && infrastructureIds.isEmpty() && deviceIds.isEmpty()) {
-            log.debug("Ménage du {} {} : aucun run placé, rien à supprimer dans Kubernetes", subject.kind(), subject.id());
+            log.debug("Cleanup of {} {}: no run placed, nothing to delete in Kubernetes", subject.kind(), subject.id());
             return Mono.empty();
         }
-        // Mono.when, pas Mono.zip : zip ANNULE les autres sources dès qu'une Mono<Void> se termine
-        // vide — la liste des devices (souvent vide) finissait d'abord, et le ménage des
-        // infrastructures était annulé avant d'avoir rien supprimé (DELETE /jobs sur dev, 2026-10-02).
-        // Les infrastructures et devices du LOCATAIRE, sous son identité système (2026-11-25) : une liste filtrée par les
-        // droits de l'appelant écartait en silence une cible où le job a tourné et que l'appelant ne lit pas.
+        // Mono.when, not Mono.zip: zip CANCELS the other sources as soon as a Mono<Void> completes
+        // empty — the device list (often empty) finished first, and the cleanup of the
+        // infrastructures was cancelled before having deleted anything (DELETE /jobs on dev, 2026-10-02).
+        // The TENANT's infrastructures and devices, under its system identity (2026-11-25): a list filtered by the
+        // caller's permissions silently dropped a target where the job ran and that the caller does not read.
         return Mono.when(
                 asTenantSystem(tenant, this.infrastructureManagerInputPort.findInfrastructures(tenant))
                         .filter(i -> everywhere || infrastructureIds.contains(i.getId()))
@@ -3205,32 +3228,32 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                         .flatMap(found -> {
                             warnUnmatched(subject, "device", everywhere, deviceIds, found.stream().map(Device::getId).toList());
                             return Flux.fromIterable(found)
-                                    // ADR 0027 : un appareil enrole qui n'a pas encore pose son kubeconfig n'a rien a nettoyer.
-                                    // ADR 0085 : un device en mode agent n'a ni apiserver ni kubeconfig ; son ménage passe par ses commandes.
+                                    // ADR 0027: an enrolled device that has not set its kubeconfig yet has nothing to clean up.
+                                    // ADR 0085: a device in agent mode has neither apiserver nor kubeconfig; its cleanup goes through its commands.
                                     .filter(d -> d.getTarget() instanceof KubernetesTarget && !graal.systems.system.DeviceModes.isAgent(d))
-                                    // Revue sécurité de K4 (2026-11-25) : l'adresse de l'apiserver rejouée, comme avant un run.
-                                    .filter(d -> deviceReachable(d, "Ménage du " + subject.kind() + " " + subject.id()))
-                                    .flatMap(d -> cleanBounded(tenant, subject, "le device", d.getId(), d.getName(), (KubernetesTarget) d.getTarget()))
+                                    // Security review of K4 (2026-11-25): the apiserver's address replayed, as before a run.
+                                    .filter(d -> deviceReachable(d, "Cleanup of " + subject.kind() + " " + subject.id()))
+                                    .flatMap(d -> cleanBounded(tenant, subject, "the device", d.getId(), d.getName(), (KubernetesTarget) d.getTarget()))
                                     .then();
                         })
         ).then();
     }
 
-    /** {@code targets}, lu sous l'identité système du locataire ({@link #cleanForJob}). */
+    /** {@code targets}, read under the tenant's system identity ({@link #cleanForJob}). */
     private <T> Flux<T> asTenantSystem(Tenant tenant, Flux<T> targets) {
         return targets.contextWrite(org.springframework.security.core.context.ReactiveSecurityContextHolder.withAuthentication(
                 graal.systems.core.SystemAuthentications.system(tenant.getId(), this.issuers)));
     }
 
-    /** L'origine de Keycloak, pour l'identité système du locataire ({@link #cleanForJob}). Vide : l'origine interne. */
+    /** The Keycloak origin, for the tenant's system identity ({@link #cleanForJob}). Empty: the internal origin. */
     @Setter
     @Value("${keycloak.issuers:}")
     private String issuers;
 
     /**
-     * Une cible où un run du job (ou du projet) a tourné ({@code run.infrastructure_id}, {@code run.device_id}) et qui n'est
-     * plus parmi celles du locataire (supprimée, ou privée retirée) : ses objets ne sont pas supprimés ici, on le dit
-     * (2026-11-25).
+     * A target where a run of the job (or project) ran ({@code run.infrastructure_id}, {@code run.device_id}) and
+     * that is no longer among the tenant's (deleted, or a private one removed): its objects are not deleted here,
+     * we say so (2026-11-25).
      */
     private static void warnUnmatched(CleanupSubject subject, String kind, boolean everywhere, Set<String> wanted, List<String> found) {
         if (everywhere) {
@@ -3239,13 +3262,13 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         Set<String> missing = new TreeSet<>(wanted);
         found.forEach(missing::remove);
         if (!missing.isEmpty()) {
-            log.warn("Ménage du {} {} ({}) : {} {} des runs introuvable(s) pour le locataire — objets Kubernetes possiblement laissés "
-                    + "(labels {}), non supprimés ici", subject.kind(), subject.id(), subject.name(), kind, missing, subject.leftLabels());
+            log.warn("Cleanup of {} {} ({}): {} {} of the runs not found for the tenant — Kubernetes objects possibly left "
+                    + "(labels {}), not deleted here", subject.kind(), subject.id(), subject.name(), kind, missing, subject.leftLabels());
         }
     }
 
     private Mono<Void> cleanBounded(Tenant tenant, CleanupSubject subject, String kind, String id, String name, KubernetesTarget target) {
-        log.info("Ménage du {} {} sur {} {} (Jobs, pods, ConfigMaps de tous ses runs)", subject.kind(), subject.id(), kind, id);
+        log.info("Cleanup of {} {} on {} {} (Jobs, pods, ConfigMaps of all its runs)", subject.kind(), subject.id(), kind, id);
         return Mono.defer(() -> cleanOnTarget(tenant, subject, target))
                 .timeout(this.jobCleanupTimeout)
                 .onErrorResume(error -> {
@@ -3256,12 +3279,12 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                         namespace = "?";
                     }
                     String cause = error instanceof java.util.concurrent.TimeoutException
-                            ? "pas de réponse en " + this.jobCleanupTimeout.toSeconds() + " s" : String.valueOf(error.getMessage());
-                    // Les objets restants, nommés : le job (ou le projet) est supprimé quand même (le contrat ne change pas).
-                    log.warn("{} {} ({}) supprimé, objets Kubernetes LAISSÉS sur {} {} ({}) : namespace {}, labels {} "
-                                    + "(Jobs, Deployments, Services, ConfigMaps, NetworkPolicies, pods) — {} ; l'action clean-tenant les supprime quand la cible répond",
+                            ? "no response within " + this.jobCleanupTimeout.toSeconds() + " s" : String.valueOf(error.getMessage());
+                    // The remaining objects, named: the job (or project) is deleted anyway (the contract does not change).
+                    log.warn("{} {} ({}) deleted, Kubernetes objects LEFT on {} {} ({}): namespace {}, labels {} "
+                                    + "(Jobs, Deployments, Services, ConfigMaps, NetworkPolicies, pods) — {}; the clean-tenant action deletes them when the target answers",
                             subject.title(), subject.id(), subject.name(), kind, id, name, namespace, subject.leftLabels(), cause);
-                    log.debug("Cause du ménage incomplet du {} {} sur {} {}", subject.kind(), subject.id(), kind, id, error);
+                    log.debug("Cause of the incomplete cleanup of {} {} on {} {}", subject.kind(), subject.id(), kind, id, error);
                     return Mono.empty();
                 });
     }
@@ -3269,7 +3292,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     private Mono<Void> cleanOnTarget(Tenant tenant, CleanupSubject subject, KubernetesTarget target) {
         return this.kubernetesClientFactory.usingKubeClientWhen(target, kubernetesClient -> {
             String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
-            // En erreur si un type reste (cible injoignable) : cleanBounded nomme alors les objets laissés.
+            // In error if a type remains (unreachable target): cleanBounded then names the objects left.
             return this.kubernetesUtils.deleteResourcesWithLabelsOrFail(kubernetesClient, namespace, new HashMap<>(subject.labels()));
         });
     }
@@ -3278,9 +3301,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     public Mono<Void> cleanForRun(Tenant tenant, Job job, JobRun jobRun) {
         if (StringUtils.isNotBlank(jobRun.getInfrastructureId())) {
             return this.infrastructureManagerInputPort.findInfrastructureById(tenant, jobRun.getInfrastructureId())
-                    .switchIfEmpty(Mono.fromRunnable(() -> log.warn("Ménage du run {} : infrastructure {} introuvable, rien supprimé", jobRun.getId(), jobRun.getInfrastructureId())))
+                    .switchIfEmpty(Mono.fromRunnable(() -> log.warn("Cleanup of run {}: infrastructure {} not found, nothing deleted", jobRun.getId(), jobRun.getInfrastructureId())))
                     .flatMap(i -> {
-                        log.info("Ménage du run {} sur l'infrastructure {} (Job, pods, ConfigMaps…)", jobRun.getId(), i.getId());
+                        log.info("Cleanup of run {} on infrastructure {} (Job, pods, ConfigMaps…)", jobRun.getId(), i.getId());
                         KubernetesTarget target = (KubernetesTarget) i.getTarget();
                         return cleanForRun(tenant, job, jobRun, target)
                                 .onErrorResume(error -> {
@@ -3291,7 +3314,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         } else if (StringUtils.isNotBlank(jobRun.getDeviceId())) {
             return this.deviceManagerInputPort.findDeviceById(tenant, jobRun.getDeviceId())
                     .filter(d -> d.getTarget() instanceof KubernetesTarget)
-                    .filter(d -> deviceReachable(d, "Ménage du run " + jobRun.getId()))
+                    .filter(d -> deviceReachable(d, "Cleanup of run " + jobRun.getId()))
                     .flatMap(i -> {
                         log.debug("Delete for run {}/{} on {}/{}", jobRun.getId(), jobRun.getName(), i.getId(), i.getName());
                         KubernetesTarget target = (KubernetesTarget) i.getTarget();
@@ -3302,7 +3325,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                 });
                     });
         }
-        log.warn("Ménage du run {} : ni infrastructure ni device, rien supprimé", jobRun.getId());
+        log.warn("Cleanup of run {}: neither infrastructure nor device, nothing deleted", jobRun.getId());
         return Mono.just(false).then();
     }
     private Mono<Void> cleanForRun(Tenant tenant, Job job, JobRun jobRun, KubernetesTarget target) {
@@ -3319,7 +3342,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
 
     @Override
     public Mono<PagedLogs> getLogs(Tenant tenant, Job job, JobRun jobRun, String cursor) {
-        // Curseur illisible : erreur de l'appelant (400), levée avant tout appel à Kubernetes.
+        // Unreadable cursor: caller error (400), thrown before any call to Kubernetes.
         LogCursor position;
         try {
             position = LogCursor.parse(cursor);
@@ -3332,7 +3355,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                     String key = Utils.sig40(job.getId(), jobRun.getId());
                     String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
                     return this.kubernetesClientFactory.usingKubeClientWhen(target, kubernetesClient -> Blocking.call(() -> {
-                        // Tous les pods du run (membres Spark/Flink, conteneurs YARN compris), comme journal().
+                        // All the pods of the run (Spark/Flink members, YARN containers included), like journal().
                         List<Pod> pods = kubernetesClient.pods().inNamespace(namespace)
                                 .withLabel(KubernetesUtils.RUN_ID, jobRun.getId())
                                 .list().getItems();
@@ -3479,51 +3502,52 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Délai de l'action {@code clean-tenant} PAR cible (2026-11-24) : c'est elle qui supprime les objets qu'un
-     * {@code DELETE /jobs/{id}} a dû laisser sur une cible injoignable ({@link #cleanForJob}) ; une cible encore muette
-     * ne la tient plus ~15 min, elle est nommée au journal et sautée.
+     * Timeout of the {@code clean-tenant} action PER target (2026-11-24): it is the one that deletes the objects
+     * that a {@code DELETE /jobs/{id}} had to leave on an unreachable target ({@link #cleanForJob}); a target
+     * still silent no longer holds it ~15 min, it is named in the log and skipped.
      */
     @Value("${graal.system.orphan-sweep.target-timeout:PT60S}")
     java.time.Duration targetCleanupTimeout = java.time.Duration.ofSeconds(60);
 
-    /** Plancher de {@link #orphanMinAge} : une valeur plus basse est relevée (et dite au journal). */
+    /** Floor of {@link #orphanMinAge}: a lower value is raised (and said in the log). */
     static final java.time.Duration ORPHAN_MIN_AGE_FLOOR = java.time.Duration.ofMinutes(15);
 
     /**
-     * Âge minimal d'un objet pour que le ménage des orphelins ({@code clean-tenant} et son balayage périodique) le
-     * considère (revue sécurité de K4, 2026-11-25, MAJEUR) : PT1H par défaut, jamais moins de 15 min. La ligne d'un run
-     * est écrite dans la MÊME transaction R2DBC que la création de ses objets ({@code JobManager#createRunForJob}) et
-     * n'est visible qu'au commit, APRÈS eux : un passage dans cette fenêtre voyait un run « inconnu » et supprimait le Job,
-     * les ConfigMaps, les NetworkPolicies et les pods d'un run qui démarre. La fenêtre n'a pas de borne écrite : chaque
-     * appel à l'apiserver peut durer ~100 s (fabric8 : 10 essais en recul exponentiel), un run en fait une dizaine en
-     * série (Secret, ConfigMaps, NetworkPolicies, Job, secret de pull), plus l'attente d'un KDC géré (≤ 60 s) — un
-     * quart d'heure dans le pire cas mesurable, d'où une heure.
+     * Minimum age of an object for the orphan cleanup ({@code clean-tenant} and its periodic sweep) to
+     * consider it (security review of K4, 2026-11-25, MAJOR): PT1H by default, never less than 15 min. A run's row
+     * is written in the SAME R2DBC transaction as the creation of its objects ({@code
+     * JobManager#createRunForJob}) and is only visible at commit, AFTER them: a pass within that window saw an
+     * "unknown" run and deleted the Job, the ConfigMaps, the NetworkPolicies and the pods of a run that was
+     * starting. The window has no written bound: each call to the apiserver can last ~100 s (fabric8: 10 attempts
+     * with exponential backoff), a run makes about ten in series (Secret, ConfigMaps, NetworkPolicies, Job, pull
+     * secret), plus the wait for a managed KDC (≤ 60 s) — a quarter of an hour in the worst measurable case,
+     * hence one hour.
      */
     @Value("${graal.system.orphan-sweep.min-age:PT1H}")
     java.time.Duration orphanMinAge = java.time.Duration.ofHours(1);
 
-    /** L'horloge du ménage des orphelins ; réglable par les tests. */
+    /** The clock of the orphan cleanup; adjustable by tests. */
     java.time.Clock orphanClock = java.time.Clock.systemUTC();
 
     /**
-     * L'heure de l'apiserver d'une cible (revue sécurité de K2/K4, 2026-11-25, mineur 2) : l'âge d'un objet se mesure à
-     * l'horloge qui a posé sa {@code creationTimestamp}. Un apiserver de device en retard d'une heure sur graal-api
-     * faisait passer un run EN CRÉATION pour un orphelin d'une heure. Réglable par les tests.
+     * The time of a target's apiserver (security review of K2/K4, 2026-11-25, minor 2): the age of an object is
+     * measured by the clock that set its {@code creationTimestamp}. A device apiserver one hour behind graal-api
+     * made a run BEING CREATED pass for a one-hour-old orphan. Adjustable by tests.
      */
     java.util.function.Function<KubernetesClient, Optional<Instant>> apiserverClock = KubernetesUtils::apiserverTime;
 
     /**
-     * L'instant du ménage d'une cible : le PLUS ANCIEN de l'heure de graal-api et de celle de l'apiserver — un objet
-     * n'est vieux que s'il l'est pour les deux horloges (apiserver en retard : son heure ; en avance : celle de graal-api,
-     * le ménage attend). Heure de l'apiserver illisible : la cible est refusée (erreur, nommée par l'appelant).
+     * The instant of a target's cleanup: the OLDEST of graal-api's time and the apiserver's — an object
+     * is only old if it is old for both clocks (apiserver behind: its time; ahead: graal-api's,
+     * the cleanup waits). Unreadable apiserver time: the target is refused (error, named by the caller).
      */
     static Instant orphanNow(Instant graalNow, Optional<Instant> apiserverNow, java.time.Duration minAge, String tenantId) {
         if (apiserverNow.isEmpty()) {
-            throw new IllegalStateException("heure de l'apiserver illisible : l'âge des objets ne se mesure pas, cible sautée");
+            throw new IllegalStateException("unreadable apiserver time: the age of the objects cannot be measured, target skipped");
         }
         java.time.Duration skew = java.time.Duration.between(apiserverNow.get(), graalNow).abs();
         if (skew.compareTo(minAge.dividedBy(2)) > 0) {
-            log.warn("clean-tenant {} : l'horloge de l'apiserver est décalée de {} s sur celle de graal-api ; l'âge des objets se mesure à la plus ancienne",
+            log.warn("clean-tenant {}: the apiserver clock is offset by {} s from graal-api's; the age of the objects is measured by the older one",
                     tenantId, skew.toSeconds());
         }
         return graalNow.isBefore(apiserverNow.get()) ? graalNow : apiserverNow.get();
@@ -3532,7 +3556,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     java.time.Duration effectiveOrphanMinAge() {
         java.time.Duration configured = this.orphanMinAge;
         if (configured == null || configured.compareTo(ORPHAN_MIN_AGE_FLOOR) < 0) {
-            log.warn("graal.system.orphan-sweep.min-age={} relevé à {} (plancher : un run en création n'est jamais visé)",
+            log.warn("graal.system.orphan-sweep.min-age={} raised to {} (floor: a run being created is never targeted)",
                     configured, ORPHAN_MIN_AGE_FLOOR);
             return ORPHAN_MIN_AGE_FLOOR;
         }
@@ -3540,9 +3564,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Où un device a le droit d'envoyer graal-api (ADR 0027) : rejouée avant le ménage d'un device (revue sécurité de K4,
-     * 2026-11-25), comme avant chaque run ({@code JobManager#deviceReadyForRun}) — la liste blanche a pu changer depuis
-     * l'écriture du kubeconfig. Sans politique (contexte mal monté), aucun device n'est joint.
+     * Where a device is allowed to send graal-api (ADR 0027): replayed before the cleanup of a device (security
+     * review of K4, 2026-11-25), as before every run ({@code JobManager#deviceReadyForRun}) — the allowlist may
+     * have changed since the kubeconfig was written. Without a policy (context mounted wrong), no device is reached.
      */
     private graal.systems.system.domain.DeviceApiserverPolicy deviceApiserverPolicy;
 
@@ -3551,13 +3575,13 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
         this.deviceApiserverPolicy = deviceApiserverPolicy;
     }
 
-    /** Un device dont le kubeconfig vise une adresse permise ; sinon nommé au journal et sauté. */
+    /** A device whose kubeconfig targets an allowed address; otherwise named in the log and skipped. */
     boolean deviceReachable(Device device, String why) {
         KubernetesTarget target = (KubernetesTarget) device.getTarget();
         Optional<String> refusal = this.deviceApiserverPolicy == null
                 ? Optional.of("no device apiserver policy in this process")
                 : this.deviceApiserverPolicy.violation(target.getKubeconfig());
-        refusal.ifPresent(r -> log.warn("{} : device {} ({}) sauté, apiserver refusé — {}", why, device.getId(), device.getName(), r));
+        refusal.ifPresent(r -> log.warn("{}: device {} ({}) skipped, apiserver refused — {}", why, device.getId(), device.getName(), r));
         return refusal.isEmpty();
     }
 
@@ -3569,24 +3593,24 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     @Override
     public Mono<Void> cleanTarget(Tenant tenant, java.util.function.Predicate<String> confirmed) {
         return this.infrastructureManagerInputPort.findInfrastructures(tenant)
-                // Une infrastructure sans cible Kubernetes n'a rien à nettoyer (le ménage périodique, 2026-11-25, passe sur
-                // tous les locataires : un transtypage raté arrêtait le balayage du locataire entier).
+                // An infrastructure without a Kubernetes target has nothing to clean up (the periodic cleanup, 2026-11-25,
+                // goes over all tenants: a failed cast stopped the sweep of the whole tenant).
                 .filter(i -> i.getTarget() instanceof KubernetesTarget)
                 .flatMap(i -> {
                     KubernetesTarget target = (KubernetesTarget) i.getTarget();
                     return cleanOneTarget(tenant, target, confirmed)
                             .timeout(this.targetCleanupTimeout)
                             .onErrorResume(error -> {
-                                log.warn("clean-tenant {} : infrastructure {} ({}) sautée — {}", tenant.getId(), i.getId(), i.getName(),
+                                log.warn("clean-tenant {}: infrastructure {} ({}) skipped — {}", tenant.getId(), i.getId(), i.getName(),
                                         error instanceof java.util.concurrent.TimeoutException
-                                                ? "pas de réponse en " + this.targetCleanupTimeout.toSeconds() + " s" : String.valueOf(error.getMessage()));
+                                                ? "no response within " + this.targetCleanupTimeout.toSeconds() + " s" : String.valueOf(error.getMessage()));
                                 return Mono.empty();
                             });
                 })
                 .collectList()
                 .then(this.deviceManagerInputPort.findAllDevices(tenant)
-                        // ADR 0027 : un appareil enrole qui n'a pas encore pose son kubeconfig n'a rien a nettoyer.
-                        // ADR 0085 : un device en mode agent n'a ni apiserver ni kubeconfig ; son ménage passe par ses commandes.
+                        // ADR 0027: an enrolled device that has not set its kubeconfig yet has nothing to clean up.
+                        // ADR 0085: a device in agent mode has neither apiserver nor kubeconfig; its cleanup goes through its commands.
                         .filter(d -> d.getTarget() instanceof KubernetesTarget && !graal.systems.system.DeviceModes.isAgent(d))
                         .filter(d -> deviceReachable(d, "clean-tenant " + tenant.getId()))
                         .flatMap(i -> {
@@ -3594,9 +3618,9 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                             return cleanOneTarget(tenant, target, confirmed)
                                     .timeout(this.targetCleanupTimeout)
                                     .onErrorResume(error -> {
-                                        log.warn("clean-tenant {} : device {} ({}) sauté — {}", tenant.getId(), i.getId(), i.getName(),
+                                        log.warn("clean-tenant {}: device {} ({}) skipped — {}", tenant.getId(), i.getId(), i.getName(),
                                                 error instanceof java.util.concurrent.TimeoutException
-                                                        ? "pas de réponse en " + this.targetCleanupTimeout.toSeconds() + " s" : String.valueOf(error.getMessage()));
+                                                        ? "no response within " + this.targetCleanupTimeout.toSeconds() + " s" : String.valueOf(error.getMessage()));
                                         return Mono.empty();
                                     });
                         })
@@ -3604,7 +3628,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 .then();
     }
 
-    /** La clé d'un candidat du ménage, pour la mémoire du balayage périodique : run {@code *} = le job entier. */
+    /** The key of a cleanup candidate, for the memory of the periodic sweep: run {@code *} = the whole job. */
     static String orphanKey(Tenant tenant, String namespace, String jobId, String runId) {
         return tenant.getId() + "/" + namespace + "/" + jobId + "/" + (runId == null ? "*" : runId);
     }
@@ -3612,7 +3636,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     private Mono<Void> cleanOneTarget(Tenant tenant, KubernetesTarget target, java.util.function.Predicate<String> confirmed) {
         return this.kubernetesClientFactory.usingKubeClientWhen(target, kubernetesClient -> {
             java.time.Duration minAge = effectiveOrphanMinAge();
-            // Revue K2/K4, mineur 2 : l'âge se mesure aussi à l'heure de l'apiserver de la cible (en-tête Date).
+            // Review K2/K4, minor 2: the age is also measured by the time of the target's apiserver (Date header).
             return graal.systems.core.reactive.Blocking.call(() -> this.apiserverClock.apply(kubernetesClient))
                     .map(apiserverNow -> orphanNow(this.orphanClock.instant(), apiserverNow, minAge, tenant.getId()))
                     .flatMap(now -> cleanOneTarget(tenant, target, confirmed, kubernetesClient, minAge, now));
@@ -3623,10 +3647,10 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                       KubernetesClient kubernetesClient, java.time.Duration minAge, Instant now) {
             java.util.concurrent.atomic.AtomicInteger recent = new java.util.concurrent.atomic.AtomicInteger();
 
-            // Les objets DE CE LOCATAIRE (tenant_id) portant job_id et run_id : le namespace des runs est partagé par tous les
-            // locataires d'une infrastructure globale (revue sécurité du 2026-11-25 : ceux des autres étaient supprimés).
-            // Les objets RÉCENTS sont ignorés (revue sécurité de K4, 2026-11-25) : ceux d'un run dont la ligne n'est pas
-            // encore validée. Un run n'est visé que par un objet plus vieux que minAge ; ses objets récents partent avec lui.
+            // THIS TENANT's objects (tenant_id) carrying job_id and run_id: the runs namespace is shared by all
+            // the tenants of a global infrastructure (security review of 2026-11-25: others' objects were deleted).
+            // RECENT objects are ignored (security review of K4, 2026-11-25): those of a run whose row is not
+            // committed yet. A run is only targeted by an object older than minAge; its recent objects go with it.
             Flux<KubernetesUtils.RunObject> resourcesWithLabels = Flux.just(this.namespaceUtils.getRunNamespace(tenant, target))
                     .flatMap(namespace -> this.kubernetesUtils.findResourcesWithLabels(kubernetesClient, namespace, tenant.getId()))
                     .filter(o -> {
@@ -3641,7 +3665,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
             Mono<Map<Tuple2<String, String>, Collection<String>>> jobsAndRuns = resourcesWithLabels.collectMultimap(
                     o -> Tuples.of(o.namespace(), o.jobId()), KubernetesUtils.RunObject::runId);
             return jobsAndRuns.flatMap(r -> {
-                log.debug("Found {} jobs ({} objet(s) de moins de {} ignoré(s))", r.size(), recent.get(), minAge);
+                log.debug("Found {} jobs ({} object(s) younger than {} ignored)", r.size(), recent.get(), minAge);
                 return Flux.fromIterable(r.entrySet())
                         .flatMap(e -> {
                             String jobId = e.getKey().getT2();
@@ -3652,21 +3676,21 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                                     .flatMap(job -> checkRunsResources(kubernetesClient, tenant, namespace, job, runIds, confirmed))
                                     .switchIfEmpty(Mono.defer(() -> confirmed(confirmed, tenant, namespace, jobId, null)
                                             ? deleteJobResources(kubernetesClient, namespace, tenant, jobId) : Mono.empty()))
-                                    // Un job en échec n'arrête plus le ménage des autres (2026-11-24).
+                                    // A failed job no longer stops the cleanup of the others (2026-11-24).
                                     .onErrorResume(error -> {
-                                        log.warn("clean-tenant {} : job {} dans {} non nettoyé — {}", tenant.getId(), jobId, namespace, error.getMessage());
+                                        log.warn("clean-tenant {}: job {} in {} not cleaned — {}", tenant.getId(), jobId, namespace, error.getMessage());
                                         return Mono.empty();
                                     });
                         }).then();
             });
     }
 
-    /** Le candidat passe {@code confirmed} ; sinon il est laissé à ce passage, et dit. */
+    /** The candidate passes {@code confirmed}; otherwise it is left at this pass, and said. */
     private static boolean confirmed(java.util.function.Predicate<String> confirmed, Tenant tenant, String namespace, String jobId, String runId) {
         if (confirmed.test(orphanKey(tenant, namespace, jobId, runId))) {
             return true;
         }
-        log.info("clean-tenant {} : {} {} inconnu dans {} pour la première fois, supprimé au passage suivant s'il l'est encore",
+        log.info("clean-tenant {}: {} {} unknown in {} for the first time, deleted on the next pass if it still is",
                 tenant.getId(), runId == null ? "job" : "run", runId == null ? jobId : jobId + "/" + runId, namespace);
         return false;
     }
@@ -3679,7 +3703,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
                 .flatMap(existingRunIds -> {
                     runIds.removeAll(existingRunIds);
                     return Flux
-                            // flatMap, pas map : les Mono de suppression n'étaient jamais souscrits (revue du 2026-09-28).
+                            // flatMap, not map: the deletion Monos were never subscribed (review of 2026-09-28).
                             .fromStream(runIds.stream())
                             .filter(runId -> confirmed(confirmed, tenant, namespace, job.getId(), runId))
                             .flatMap(runId -> deleteRunResources(kubernetesClient, namespace, tenant, job, runId))
@@ -3688,22 +3712,23 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
     }
 
     /**
-     * Les objets d'un job inconnu du locataire : bornés par {@code tenant_id} (revue sécurité du 2026-11-25). Le seul
-     * {@code job_id} visait aussi les objets d'un autre locataire du namespace partagé ; le projet d'un job disparu
-     * n'est pas connu ici.
+     * The objects of a job unknown to the tenant: bounded by {@code tenant_id} (security review of 2026-11-25). The
+     * {@code job_id} alone also targeted the objects of another tenant of the shared namespace; the project of a
+     * vanished job is not known here.
      */
     private Mono<Job> deleteJobResources(KubernetesClient kubernetesClient, String namespace, Tenant tenant, String jobId) {
         Map<String, String> labels = new HashMap<>();
         labels.put(KubernetesUtils.TENANT_ID, tenant.getId());
         labels.put(KubernetesUtils.JOB_ID, jobId);
         log.warn("Cleaning unreferenced JobId {} of tenant {}", jobId, tenant.getId());
-        // Plus de `serviceAccounts().withName(<job>-sa).delete()` (2026-11-24) : plus rien ne crée ce compte (prepareJob,
-        // R2.3), le Role graal-scheduler n'accorde pas sa suppression — le 403, levé sur le fil de la chaîne, arrêtait le
-        // ménage de clean-tenant avant les objets du job, ceux que DELETE /jobs laisse sur une cible injoignable.
+        // No more `serviceAccounts().withName(<job>-sa).delete()` (2026-11-24): nothing creates that account anymore
+        // (prepareJob, R2.3), the graal-scheduler Role does not grant its deletion — the 403, raised on the chain's
+        // thread, stopped the clean-tenant cleanup before the job's objects, the ones DELETE /jobs leaves on an
+        // unreachable target.
         return this.kubernetesUtils.deleteResourcesWithLabels(kubernetesClient, namespace, labels).then(Mono.empty());
     }
 
-    /** Les objets d'un run inconnu d'un job connu : bornés par {@code tenant_id} et, s'il est connu, {@code project_id}. */
+    /** The objects of an unknown run of a known job: bounded by {@code tenant_id} and, if known, {@code project_id}. */
     private Mono<Void> deleteRunResources(KubernetesClient kubernetesClient, String namespace, Tenant tenant, Job job, String
             runId) {
         Map<String, String> labels = new HashMap<>();
@@ -3739,27 +3764,27 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
 
 
     /**
-     * Le {@code securityContext} de CONTENEUR exige par PSA {@code restricted} — la contrepartie
-     * Java de la macro {@code containerSecurityContext} de {@code templates/securitycontext.ftl}.
+     * The CONTAINER {@code securityContext} required by PSA {@code restricted} — the Java counterpart
+     * of the {@code containerSecurityContext} macro of {@code templates/securitycontext.ftl}.
      *
-     * <p>{@code allowPrivilegeEscalation} et {@code capabilities.drop} <strong>ne sont pas
-     * heritables du pod</strong> : ils doivent etre poses sur chaque conteneur ET chaque
-     * init-container. Les gabarits FreeMarker le font depuis le S3 ; les <strong>cinq</strong>
-     * conteneurs construits ICI, en Java, ne le faisaient pas — ils echappaient donc aussi au
-     * {@code TemplateComplianceTest}, qui ne lit que les gabarits.</p>
+     * <p>{@code allowPrivilegeEscalation} and {@code capabilities.drop} <strong>are not
+     * inheritable from the pod</strong>: they must be set on every container AND every
+     * init container. The FreeMarker templates have done so since S3; the <strong>five</strong>
+     * containers built HERE, in Java, did not — so they also escaped
+     * {@code TemplateComplianceTest}, which only reads the templates.</p>
      *
-     * <p>Mesure du 2026-09-26 sur k3d, en lancant le job de demonstration (qui tire son code de
-     * S3, donc passe par l'init-container {@code prepare-s3}) :</p>
+     * <p>Measurement of 2026-09-26 on k3d, launching the demo job (which pulls its code from
+     * S3, hence goes through the {@code prepare-s3} init container):</p>
      * <pre>
      *   Warning FailedCreate  pods "…-job-bc629" is forbidden: violates PodSecurity
      *   "restricted:latest": allowPrivilegeEscalation != false (container "prepare-s3" must set
      *   securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container
      *   "prepare-s3" must set securityContext.capabilities.drop=["ALL"])
      * </pre>
-     * <p>Le Job restait {@code Running} <strong>sans aucun pod</strong>, et le run restait
-     * {@code running} pour toujours : rien dans l'API ne disait pourquoi. C'est l'acte 4 de la
-     * demonstration. Invisible jusque-la parce que le run du smoke n'a pas de bibliotheque S3 et
-     * n'a donc pas d'init-container.</p>
+     * <p>The Job stayed {@code Running} <strong>without any pod</strong>, and the run stayed
+     * {@code running} forever: nothing in the API said why. This is act 4 of the
+     * demo. Invisible until then because the smoke run has no S3 library and
+     * therefore no init container.</p>
      */
     static SecurityContext restrictedContainerSecurityContext() {
         return new SecurityContextBuilder()

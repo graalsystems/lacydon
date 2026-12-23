@@ -1,0 +1,19 @@
+{
+  "query": "SELECT * FROM iceberg.t_other_demo.secret_neighbour WHERE false",
+  "columns": [
+    {
+      "name": "id",
+      "catalog": "iceberg",
+      "schema": "t_other_demo",
+      "table": "secret_neighbour",
+      "type": "integer"
+    },
+    {
+      "name": "value",
+      "catalog": "iceberg",
+      "schema": "t_other_demo",
+      "table": "secret_neighbour",
+      "type": "varchar"
+    }
+  ]
+}

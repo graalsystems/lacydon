@@ -7,24 +7,29 @@
  #L%
 -->
 <#import "securitycontext.ftl" as securitycontext>
-<#-- Un magasin GÉRÉ Qdrant (ADR 0120, lot 3 ; QdrantEngine, KubernetesDataStoreSchedulerAdapter) : UN StatefulSet de
-     `replicas` pairs dans le namespace de l'infrastructure FIABLE et privée du locataire (jamais graal-run, jamais le
-     namespace de la plateforme), image Harbor `qdrant/qdrant:<version>-unprivileged` (uid 1000).
-     - `podManagementPolicy: Parallel` : avec OrderedReady, le pod 1 attendrait que le pod 0 soit prêt, et un pod 0
-       relancé attendrait un quorum qui ne vient jamais ;
-     - cluster dès une réplique (QDRANT__CLUSTER__ENABLED) : le pod 0 démarre en `--uri` sur son nom du Service headless,
-       les autres en `--bootstrap` vers le pod 0 (script de QdrantEngine, POSIX sh) ; un pod relancé retrouve son état
-       Raft sur son volume et ignore l'amorçage ;
-     - REST ${httpPort?c} et gRPC ${grpcPort?c} en TLS sur le certificat AUTO-SIGNÉ du magasin (Secret `${tlsSecretName}`) ;
-       p2p ${p2pPort?c} en TLS MUTUEL (`clientAuth`) sur ce même certificat, autorité de lui-même ;
-     - clés d'API : écriture (`api-key`) et lecture seule (`read-only-api-key`) du Secret `${secretName}`, par
-       secretKeyRef, jamais en clair dans le gabarit ; `/healthz` et `/readyz` répondent sans clé (sondes) ;
-     - PSA restricted : non-root (1000), toutes capacités retirées, seccomp RuntimeDefault, pas d'élévation, racine en
-       LECTURE SEULE (emptyDir sur /tmp, où va aussi le fichier d'initialisation de l'entrypoint) ; mesuré le 2026-11-14 ;
-     - volumes : un volumeClaimTemplate `data` (données et instantanés, sans subPath : un sous-dossier créé par le kubelet pourrait
-       être à root, non inscriptible par l'uid 1000 (non mesuré) ; instantanés sous storage/snapshots, mesuré le 2026-11-14), politique `Retain` à la suppression
-       ET à la mise à l'échelle : arrêter (0 réplique) ou supprimer garde les données, seul `?purge=true` les retire.
-     Ni ServiceAccount (aucun jeton monté), ni Ingress, ni ConfigMap. Labels et options libres de l'utilisateur NON rendus. -->
+<#-- A MANAGED Qdrant data store (ADR 0120, lot 3; QdrantEngine, KubernetesDataStoreSchedulerAdapter): ONE
+ StatefulSet of
+     `replicas` peers in the namespace of the tenant's TRUSTED and private infrastructure (never graal-run,
+     never the platform namespace), Harbor image `qdrant/qdrant:<version>-unprivileged` (uid 1000).
+     - `podManagementPolicy: Parallel`: with OrderedReady, pod 1 would wait for pod 0 to be ready, and a
+       restarted pod 0 would wait for a quorum that never comes;
+     - cluster from one replica (QDRANT__CLUSTER__ENABLED): pod 0 starts with `--uri` on its headless
+       Service name, the others with `--bootstrap` towards pod 0 (QdrantEngine script, POSIX sh); a
+       restarted pod finds its Raft state on its volume again and ignores the bootstrap;
+     - REST ${httpPort?c} and gRPC ${grpcPort?c} in TLS on the data store's SELF-SIGNED certificate (Secret
+       `${tlsSecretName}`); p2p ${p2pPort?c} in MUTUAL TLS (`clientAuth`) on this same certificate, its own
+       authority;
+     - API keys: write (`api-key`) and read-only (`read-only-api-key`) from Secret `${secretName}`, by
+       secretKeyRef, never in clear text in the template; `/healthz` and `/readyz` answer without a key
+       (probes);
+     - PSA restricted: non-root (1000), all capabilities dropped, seccomp RuntimeDefault, no escalation,
+       READ-ONLY root (emptyDir on /tmp, where the entrypoint's init file also goes); measured on 2026-11-14;
+     - volumes: a volumeClaimTemplate `data` (data and snapshots, without subPath: a subfolder created by
+       the kubelet could belong to root, not writable by uid 1000 (not measured); snapshots under
+       storage/snapshots, measured on 2026-11-14), `Retain` policy on deletion
+       AND on scaling: stopping (0 replicas) or deleting keeps the data, only `?purge=true` removes it.
+     No ServiceAccount (no token mounted), no Ingress, no ConfigMap. The user's labels and free options NOT
+     rendered. -->
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -73,7 +78,7 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi
-        <#-- 288 = 0440 ; le kubelet rend les fichiers root:fsGroup, lisibles par le moteur (uid 1000, groupe 1000). -->
+        <#-- 288 = 0440; the kubelet renders the files root:fsGroup, readable by the engine (uid 1000, group 1000). -->
         - name: tls
           secret:
             secretName: ${tlsSecretName}

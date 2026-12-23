@@ -18,12 +18,12 @@ import { cn } from '@/lib/utils';
 import { GraphIoContext, useGraphIo, type GraphIoValue } from './io-highlight';
 import { pillLabel, rowLabels, visiblePills, type DataConnection, type IoPill, type StepIo } from './step-io';
 
-/** Le contexte de la mise en évidence (`io-highlight.ts`), posé par le résumé et l'éditeur. */
+/** The highlight context (`io-highlight.ts`), set by the summary and the editor. */
 export function GraphIoProvider({ value, children }: { value: GraphIoValue; children: ReactNode }) {
   return <GraphIoContext.Provider value={value}>{children}</GraphIoContext.Provider>;
 }
 
-/** Les rangées `↓` sources et `↑` destinations d'une carte : hauteur FIXE (`IO_ROW_HEIGHT`). */
+/** The `↓` sources and `↑` destinations rows of a card: FIXED height (`IO_ROW_HEIGHT`). */
 export function StepIoRows({ io }: { io: StepIo }) {
   const { t } = useTranslation();
   const rows = [
@@ -153,9 +153,9 @@ function Pill({ pill, label }: { pill: IoPill; label: string }) {
 }
 
 /**
- * Le panneau « Données (n) » de la barre du graphe, replié par défaut : les connexions du workflow, avec le
- * nombre d'étapes qui les lisent et qui les écrivent. Cliquer une connexion la met en évidence (et la relâche) ;
- * le lien ↗ ouvre sa page (règle 21 : un nom et un lien).
+ * The "Data (n)" panel of the graph bar, collapsed by default: the connections of the workflow, with the
+ * number of steps that read and write them. Clicking a connection highlights it (and releases it);
+ * the ↗ link opens its page (rule 21: a name and a link).
  */
 export function DataPanel({ connections }: { connections: readonly DataConnection[] }) {
   const { t } = useTranslation();

@@ -20,13 +20,13 @@ import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Lots L3 et L4 : la purge planifiée ne tourne que sur le leader. */
+/** Lots L3 and L4: the scheduled purge runs only on the leader. */
 class RunRetentionSweeperTest {
 
     private final RunRetentionManagerInputPort retention = Mockito.mock(RunRetentionManagerInputPort.class);
 
     @Test
-    @DisplayName("leader : purge et rend le nombre de lignes ; autre réplique : rien")
+    @DisplayName("leader: purges and returns the number of rows; other replica: nothing")
     void onlyTheLeaderPurges() {
         Mockito.when(this.retention.purgeExpired()).thenReturn(Mono.just(3L));
 
@@ -48,7 +48,7 @@ class RunRetentionSweeperTest {
     }
 
     @Test
-    @DisplayName("démarrage et arrêt du cycle de vie")
+    @DisplayName("lifecycle start and stop")
     void lifecycle() {
         RunRetentionSweeper sweeper = new RunRetentionSweeper(this.retention, LeaderElection.ALWAYS, Duration.ofHours(1));
         sweeper.start();

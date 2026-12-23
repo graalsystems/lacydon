@@ -33,9 +33,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * {@code /kerberos/kdc} : le KDC Kerberos GÉRÉ du locataire (lot KG1). Le corps est passé NON LU au domaine, qui contrôle
- * {@code /tenant/admin} avant de le lire. Les vues sont écrites ici, champ par champ, sans valeur vide (NON_EMPTY) : jamais
- * l'identifiant du secret scellé de la clé racine.
+ * {@code /kerberos/kdc}: the tenant's MANAGED Kerberos KDC (lot KG1). The body is passed UNREAD to the
+ * domain, which checks {@code /tenant/admin} before reading it. The views are written here, field by field,
+ * without empty values (NON_EMPTY): never the id of the sealed secret of the root key.
  */
 @Component
 public class ManagedKdcHandler {
@@ -94,7 +94,7 @@ public class ManagedKdcHandler {
         put(view, "project_id", p.getProjectId());
         put(view, "user_subject", p.getUserSubject());
         if (p.isRetired()) {
-            // Lot KG2c : seulement dans la liste ?include_retired=true (NON_EMPTY : absent sinon).
+            // Lot KG2c: only in the ?include_retired=true list (NON_EMPTY: absent otherwise).
             view.put("retired", true);
             // Lot DK1 : who revoked it — admin (only the administrator puts it back), directory (back at the person's
             // reactivation), deleted (the account is gone from Keycloak).
@@ -145,7 +145,7 @@ public class ManagedKdcHandler {
         Map<String, Object> view = new LinkedHashMap<>();
         put(view, "realm", config.realm());
         put(view, "kdc", config.kdc());
-        // proxy_url (lot KG2c) : absent sans URL publique https de graal-api (NON_EMPTY).
+        // proxy_url (lot KG2c): absent without a public https URL of graal-api (NON_EMPTY).
         put(view, "proxy_url", config.proxyUrl());
         put(view, "ca_pem", config.caPem());
         put(view, "krb5_conf", config.krb5Conf());
@@ -218,9 +218,9 @@ public class ManagedKdcHandler {
                 .flatMap(p -> ServerResponse.ok().contentType(MediaType.APPLICATION_JSON).bodyValue(view(p)));
     }
 
-    // --- les confiances inter-realms (lot KG3) ------------------------------------------------------------------------
+    // --- inter-realm trusts (lot KG3) -------------------------------------------------------------------------------
 
-    /** Une confiance, JAMAIS son mot de passe (il n'est que dans la réponse de création ou de rotation). */
+    /** A trust, NEVER its password (it is only in the creation or rotation response). */
     static Map<String, Object> view(graal.systems.system.ManagedKdcTrust t) {
         String realm = t.getRealm();
         Map<String, Object> view = new LinkedHashMap<>();
@@ -268,9 +268,9 @@ public class ManagedKdcHandler {
 
     public Mono<ServerResponse> rotateTrust(ServerRequest request) {
         String id = request.pathVariable("trustId");
-        // Corps FACULTATIF (keep_previous) : un POST sans Content-Type ni corps n'en a pas (sans quoi WebFlux rend 415).
-        // Un corps SANS Content-Type est refusé (revue KG3 n° 7 : ignoré, un keep_previous false après une fuite
-        // aurait gardé la clé fuitée) — le manager le dit, après le droit.
+        // OPTIONAL body (keep_previous): a POST with no Content-Type and no body has none (otherwise WebFlux returns
+        // 415). A body WITHOUT a Content-Type is refused (KG3 review no. 7: ignored, a keep_previous false after a
+        // leak would have kept the leaked key) — the manager says so, after the permission.
         boolean typed = request.headers().contentType().isPresent();
         Mono<Map<String, Object>> body = typed ? request.bodyToMono(BODY)
                 : DataBufferUtils.join(request.bodyToFlux(DataBuffer.class), 1024)
@@ -287,40 +287,43 @@ public class ManagedKdcHandler {
                 .flatMap(secret -> trustSecret(HttpStatus.OK, secret));
     }
 
-    // --- le relais KKDCP (lot KG2c) ----------------------------------------------------------------------------------
+    // --- the KKDCP relay (lot KG2c) ----------------------------------------------------------------------------------
 
     /** {@code application/kerberos} (MS-KKDCP §2.2.1). */
     public static final MediaType KERBEROS = MediaType.parseMediaType("application/kerberos");
 
     /**
-     * Les en-têtes qu'un navigateur pose sur une requête qu'une PAGE lui fait émettre ({@code fetch}, {@code sendBeacon},
-     * formulaire) et qu'aucun client KKDCP n'envoie. Capturés par un écouteur HTTPS : MIT 1.20.1 (k5tls, 2026-12-05) envoie
-     * {@code Host}, {@code Cache-Control}, {@code Pragma}, {@code User-Agent: kerberos/1.0}, {@code Content-type},
-     * {@code Content-Length} ; Windows Server 2025 (2026-12-04) les mêmes SANS {@code Content-Type}, plus {@code Connection}
-     * (ADR 0114, précision du 2026-12-05).
+     * The headers a browser sets on a request that a PAGE makes it send ({@code fetch}, {@code sendBeacon},
+     * form) and that no KKDCP client sends. Captured with an HTTPS listener: MIT 1.20.1 (k5tls, 2026-12-05)
+     * sends {@code Host}, {@code Cache-Control}, {@code Pragma}, {@code User-Agent: kerberos/1.0},
+     * {@code Content-type}, {@code Content-Length}; Windows Server 2025 (2026-12-04) the same WITHOUT
+     * {@code Content-Type}, plus {@code Connection} (ADR 0114, clarification of 2026-12-05).
      */
     static final java.util.List<String> BROWSER_HEADERS = java.util.List.of(HttpHeaders.ORIGIN, "Sec-Fetch-Mode", "Sec-Fetch-Site");
 
     /**
-     * {@code POST /api/v1/kerberos/kdcproxy/{proxyId}}, SANS jeton (MS-KKDCP), dans cet ordre, AVANT le débit et sans
-     * dépendre du {@code proxyId} (l'ordre sans oracle de {@link ManagedKdcManagerInputPort#relay} reste entier) :
+     * {@code POST /api/v1/kerberos/kdcproxy/{proxyId}}, WITHOUT a token (MS-KKDCP), in this order, BEFORE the
+     * rate and without depending on the {@code proxyId} (the oracle-free order of
+     * {@link ManagedKdcManagerInputPort#relay} stays intact):
      * <ol>
-     *   <li>une requête de NAVIGATEUR ({@link #BROWSER_HEADERS} : {@code Origin}, {@code Sec-Fetch-Mode} ou
-     *       {@code Sec-Fetch-Site}, quelle qu'en soit la valeur) : 400 {@code KERBEROS_KDC_PROXY_MESSAGE_INVALID}, corps fixe.
-     *       Sans {@code Content-Type} (accepté pour Windows), une page peut faire émettre une requête valide sans preflight
-     *       ({@code fetch} en {@code no-cors} d'un {@code Uint8Array}, {@code sendBeacon} d'un {@code Blob} sans type) :
-     *       budget de l'adresse de la victime dispersé, relais d'un graal auto-hébergé joint depuis l'intranet de la
-     *       victime. 400 et non 415 : le type n'y est pour rien (un 415 enverrait chercher le {@code Content-Type}, l'erreur
-     *       de #998), et 400 est déjà au contrat avec ce code ;</li>
-     *   <li>{@code Content-Type} : {@code application/kerberos} ou AUCUN (415 pour tout autre type). Le client KKDCP de
-     *       Windows n'en envoie pas : mesuré le 2026-12-04 sur Windows Server 2025 (build 26100.33730), le relais lui
-     *       rendait 415 (ADR 0114, précision du 2026-12-05 « relais KKDCP : Content-Type absent accepté (Windows), requêtes
-     *       de navigateur refusées ») ;</li>
-     *   <li>corps de {@value KdcProxyMessage#MAX_REQUEST} octets au plus (413, sur {@code Content-Length} ou lu sans
-     *       dépasser quand il manque), vérifié ensuite comme un KDC-PROXY-MESSAGE DER (400) par le domaine
+     *   <li>a BROWSER request ({@link #BROWSER_HEADERS}: {@code Origin}, {@code Sec-Fetch-Mode} or
+     *       {@code Sec-Fetch-Site}, whatever the value): 400 {@code KERBEROS_KDC_PROXY_MESSAGE_INVALID}, fixed
+     *       body. Without {@code Content-Type} (accepted for Windows), a page can have a valid request sent
+     *       without preflight ({@code fetch} in {@code no-cors} of a {@code Uint8Array}, {@code sendBeacon} of a
+     *       {@code Blob} without type): budget of the victim's address dispersed, relay of a self-hosted graal
+     *       reached from the victim's intranet. 400 and not 415: the type has nothing to do with it (a 415 would
+     *       send people looking for the {@code Content-Type}, the mistake of #998), and 400 is already in the
+     *       contract with this code;</li>
+     *   <li>{@code Content-Type}: {@code application/kerberos} or NONE (415 for any other type). The Windows
+     *   KKDCP
+     *       client sends none: measured on 2026-12-04 on Windows Server 2025 (build 26100.33730), the relay
+     *       returned it 415 (ADR 0114, clarification of 2026-12-05 "KKDCP relay: absent Content-Type accepted
+     *       (Windows), browser requests refused");</li>
+     *   <li>body of {@value KdcProxyMessage#MAX_REQUEST} bytes at most (413, on {@code Content-Length} or read
+     *       without exceeding when it is missing), then checked as a DER KDC-PROXY-MESSAGE (400) by the domain
      *       ({@link ManagedKdcManagerInputPort#relay}).</li>
      * </ol>
-     * Le compartiment de débit de l'appelant vient de {@code X-Real-IP}, que l'edge écrase (règle 10 : jamais
+     * The caller's rate bucket comes from {@code X-Real-IP}, which the edge overwrites (rule 10: never
      * {@code X-Forwarded-For[0]}).
      */
     public Mono<ServerResponse> kdcProxy(ServerRequest request) {

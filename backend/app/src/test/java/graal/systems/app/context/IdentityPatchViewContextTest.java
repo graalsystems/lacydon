@@ -19,9 +19,9 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue du 2026-10-25 : la réponse de {@code PATCH /identities/{id}} était rendue SANS vue, donc avec le secret
- * descellé ({@code IdentityManager.updateIdentity} rend l'identité ouverte), à tout éditeur de l'identité. Elle
- * suit maintenant la vue des lectures ; un {@code copy} du secret vers la description est refusé.
+ * Review of 2026-10-25: the response of {@code PATCH /identities/{id}} was returned WITHOUT a view, hence with
+ * the unsealed secret ({@code IdentityManager.updateIdentity} returns the opened identity), to any editor of
+ * the identity. It now follows the view of reads; a {@code copy} of the secret into the description is refused.
  */
 class IdentityPatchViewContextTest extends FullContextTest {
 
@@ -29,9 +29,9 @@ class IdentityPatchViewContextTest extends FullContextTest {
     static final MediaType PATCH = MediaType.parseMediaType("application/json-patch+json");
 
     /**
-     * Remise AVANT aussi : le contexte est partagé, et `NoServerErrorOnWritesTest` patche la même
-     * identité (`/description` = « plausible ») sans la rétablir — selon l'ordre des classes, ce test
-     * héritait de sa valeur (verify du 2026-10-25, rouge en suite complète, vert seul).
+     * Restored BEFORE too: the context is shared, and `NoServerErrorOnWritesTest` patches the same
+     * identity (`/description` = "plausible") without restoring it — depending on class order, this test
+     * inherited its value (verify of 2026-10-25, red in the full suite, green alone).
      */
     @BeforeEach
     void seed() {
@@ -39,10 +39,10 @@ class IdentityPatchViewContextTest extends FullContextTest {
         restore();
     }
 
-    /** La ligne de l'identité partagée est remise telle que le seed l'écrit (le PATCH la rescelle). */
+    /** The row of the shared identity is restored as the seed writes it (the PATCH reseals it). */
     @AfterEach
     void restore() {
-        FullContext.sql("update s_iam.identity set description = 'identite de test', secret = 'secret-initial-de-test' where id = '"
+        FullContext.sql("update s_iam.identity set description = 'test identity', secret = 'initial-test-secret' where id = '"
                 + FullContext.IDENTITY_A + "'");
     }
 
@@ -55,20 +55,20 @@ class IdentityPatchViewContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("l'administrateur du locataire (pas de la plateforme) : la réponse du PATCH ne rend pas le secret")
+    @DisplayName("the tenant administrator (not the platform's): the PATCH response does not return the secret")
     void patchResponseHidesTheSecret() {
-        EntityExchangeResult<String> result = patch("[{\"op\": \"replace\", \"path\": \"/description\", \"value\": \"apres\"}]");
+        EntityExchangeResult<String> result = patch("[{\"op\": \"replace\", \"path\": \"/description\", \"value\": \"after\"}]");
         assertThat(result.getStatus().value()).isEqualTo(200);
-        assertThat(result.getResponseBody()).contains("apres").doesNotContain("secret-initial-de-test").doesNotContain("\"secret\"");
+        assertThat(result.getResponseBody()).contains("after").doesNotContain("initial-test-secret").doesNotContain("\"secret\"");
     }
 
     @Test
-    @DisplayName("copy /secret → /description : 400, rien d'écrit, le secret absent de la réponse")
+    @DisplayName("copy /secret → /description: 400, nothing written, the secret absent from the response")
     void copyOfTheSecretIsRefused() {
         EntityExchangeResult<String> result = patch("[{\"op\": \"copy\", \"from\": \"/secret\", \"path\": \"/description\"}]");
         assertThat(result.getStatus().value()).isEqualTo(400);
-        assertThat(result.getResponseBody()).doesNotContain("secret-initial-de-test");
+        assertThat(result.getResponseBody()).doesNotContain("initial-test-secret");
         assertThat(FullContext.queryString("select description from s_iam.identity where id = '" + FullContext.IDENTITY_A + "'"))
-                .isEqualTo("identite de test");
+                .isEqualTo("test identity");
     }
 }

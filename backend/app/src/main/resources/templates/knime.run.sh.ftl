@@ -8,19 +8,19 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- KNIME en batch, un pod (fiche orchestrateur-runs.md §3.14, lot L05) : le workflow est l'ARCHIVE
-     (.knwf, ou .zip d'UN workflow) déposée en bibliothèque, posée dans /workspace par l'init-container ;
-     KNIME la lit directement (-workflowFile), rien n'est décompressé à la main. Rootfs en lecture seule :
-     HOME, l'espace de travail KNIME (-data) et la zone OSGi (knime.ini de l'image) vivent sous /tmp.
-     Le tas JVM vaut 70 % de la mémoire du type d'instance (jamais celle du nœud). Les préférences
-     (clé Eclipse → valeur) vont dans un fichier .epf ; clés et valeurs sont des valeurs de
-     l'utilisateur, posées en mots inertes (`shq`). -->
+<#-- KNIME in batch, one pod (record run-orchestrator.md §3.14, lot L05): the workflow is the ARCHIVE
+     (.knwf, or a .zip of ONE workflow) uploaded to the library, placed in /workspace by the init container;
+     KNIME reads it directly (-workflowFile), nothing is unpacked by hand. Read-only rootfs:
+     HOME, the KNIME workspace (-data) and the OSGi area (knime.ini of the image) live under /tmp.
+     The JVM heap is 70% of the instance type memory (never that of the node). The preferences
+     (Eclipse key → value) go into an .epf file; keys and values are user
+     values, set as inert words (`shq`). -->
 <#assign memoryMb = instanceTypes[job.options.instanceType].memory.toMegabytes()>
 <#assign heapMb = statics["java.lang.Math"].max(256, (memoryMb * 0.7)?floor)>
 #!/bin/bash
 <#include "debug.sh.ftl">
-# user.home de la JVM vient de /etc/passwd (/home/graal, rootfs en lecture seule) et non de $HOME :
-# KNIME y écrivait ~/.knime (« Read-only file system », run de dev du 2026-12-06). -Duser.home ci-dessous.
+# The JVM user.home comes from /etc/passwd (/home/graal, read-only rootfs) and not from $HOME:
+# KNIME wrote ~/.knime there ("Read-only file system", dev run of 2026-12-06). -Duser.home below.
 export HOME=/tmp/knime-home
 mkdir -p "$HOME" /tmp/knime-workspace
 cd /workspace
@@ -28,7 +28,7 @@ echo "Using /workspace, containing:"
 ls /workspace
 WORKFLOW=${shq("/workspace/" + archive.name)}
 if [ ! -f "$WORKFLOW" ]; then
-  echo "knime : archive du workflow introuvable : $WORKFLOW" >&2
+  echo "knime: workflow archive not found: $WORKFLOW" >&2
   exit 2
 fi
 PREFERENCES=()
@@ -39,7 +39,7 @@ printf '%s=%s\n' ${shq(key)} ${shq(job.options.preferences[key])} >> /tmp/knime-
 </#list>
 PREFERENCES=(-preferences=/tmp/knime-preferences.epf)
 </#if>
-echo "knime : batch de $WORKFLOW (tas ${heapMb?c} Mio)"
+echo "knime : batch de $WORKFLOW (tas ${heapMb?c} MiB)"
 knime -nosplash -consoleLog -reset -nosave -data /tmp/knime-workspace \
   -application org.knime.product.KNIME_BATCH_APPLICATION \
   -workflowFile="$WORKFLOW" "${r"${PREFERENCES[@]}"}" -vmargs -Xmx${heapMb?c}m -Duser.home="$HOME"

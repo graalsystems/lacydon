@@ -25,17 +25,17 @@ const k8s = (namespace?: string) => ({
 const INFRASTRUCTURES: ContractInfrastructureFull[] = [
   { id: 'inf_global', name: 'graal-run', type: 'kubernetes', trusted: true, target: k8s() },
   {
-    id: 'inf_prive',
-    name: 'entrepots',
+    id: 'inf_private',
+    name: 'warehouses',
     type: 'private',
     trusted: true,
-    target: k8s('graal-entrepots'),
+    target: k8s('graal-warehouses'),
     allowed_instance_types: ['S_D2'],
   },
-  { id: 'inf_client', name: 'client', type: 'private', trusted: false, target: k8s('donnees') },
-  { id: 'inf_sans_ns', name: 'sans-ns', type: 'private', trusted: true, target: k8s() },
+  { id: 'inf_client', name: 'client', type: 'private', trusted: false, target: k8s('data') },
+  { id: 'inf_no_ns', name: 'no-ns', type: 'private', trusted: true, target: k8s() },
   { id: 'inf_vm', name: 'vm', type: 'private', trusted: true, target: { type: 'baremetal' } },
-  { id: 'inf_tout', name: 'tout', type: 'private', trusted: true, target: k8s('ns-tout') },
+  { id: 'inf_all', name: 'tout', type: 'private', trusted: true, target: k8s('ns-all') },
 ];
 const TYPES = [
   { id: 'S_D2', cpus: 2, memory: '4Gi' },
@@ -43,19 +43,19 @@ const TYPES = [
 ];
 const catalog = managedCatalog(INFRASTRUCTURES, TYPES);
 
-describe('infrastructures d’une base gérée (ADR 0100)', () => {
-  it('seules les infrastructures Kubernetes fiables, privées, à namespace propre sont proposées', () => {
-    expect(catalog.selectable.map((item) => item.id)).toEqual(['inf_prive', 'inf_tout']);
+describe('infrastructures of a managed database (ADR 0100)', () => {
+  it('only trusted, private Kubernetes infrastructures with their own namespace are offered', () => {
+    expect(catalog.selectable.map((item) => item.id)).toEqual(['inf_private', 'inf_all']);
     expect(catalog.refused).toEqual([
       { id: 'inf_global', name: 'graal-run', reason: 'shared' },
       { id: 'inf_client', name: 'client', reason: 'untrusted' },
-      { id: 'inf_sans_ns', name: 'sans-ns', reason: 'noNamespace' },
+      { id: 'inf_no_ns', name: 'no-ns', reason: 'noNamespace' },
       { id: 'inf_vm', name: 'vm', reason: 'notKubernetes' },
     ]);
   });
 
-  it('les types d’instance sont ceux autorisés par l’infrastructure, à défaut tout le catalogue', () => {
-    // Libellé du formateur partagé (`Intl` : espaces insécables, ramenés à l'espace pour comparer).
+  it('instance types are those allowed by the infrastructure, failing that the whole catalog', () => {
+    // Label of the shared formatter (`Intl`: non-breaking spaces, reduced to a plain space to compare).
     expect(
       catalog.selectable[0]?.instanceTypes.map((option) => ({
         ...option,
@@ -65,24 +65,24 @@ describe('infrastructures d’une base gérée (ADR 0100)', () => {
     expect(catalog.selectable[1]?.instanceTypes.map((option) => option.value)).toEqual(['S_D2', 'S_D4']);
   });
 
-  it('une raison par refus, la fiabilité avant le partage', () => {
+  it('one reason per refusal, trust before sharing', () => {
     expect(managedRefusal({ type: 'kubernetes', trusted: false, target: k8s('x') })).toBe('untrusted');
     expect(managedRefusal({ type: 'private', trusted: true, target: k8s('x') })).toBeUndefined();
   });
 });
 
-describe('formulaire d’une base gérée', () => {
+describe('form of a managed database', () => {
   const schema = warehouseSchema(t, catalog);
   const managed = {
     ...warehouseDefaults(catalog),
     name: 'analytics',
     engine: 'postgresql',
     hosting: 'managed',
-    infrastructure: 'inf_prive',
+    infrastructure: 'inf_private',
     database: 'analytics',
   };
 
-  it('défauts : volume 10Gi, classe csi-rbd-sc, premier type autorisé de chaque infrastructure', () => {
+  it('defaults: 10Gi volume, csi-rbd-sc class, first allowed type of each infrastructure', () => {
     expect(warehouseDefaults(catalog)).toMatchObject({
       hosting: 'external',
       storageSize: '10Gi',
@@ -93,12 +93,12 @@ describe('formulaire d’une base gérée', () => {
     });
   });
 
-  it('un corps managed : infrastructure, type d’instance de cette infrastructure, volume, base', () => {
+  it('a managed body: infrastructure, instance type of that infrastructure, volume, database', () => {
     expect(schema.safeParse(managed).success).toBe(true);
     expect(toWarehousePayload(managed, catalog)).toEqual({
       name: 'analytics',
       type: 'managed',
-      infrastructure_id: 'inf_prive',
+      infrastructure_id: 'inf_private',
       options: {
         type: 'postgresql',
         database: 'analytics',
@@ -107,14 +107,14 @@ describe('formulaire d’une base gérée', () => {
         storage_class: 'csi-rbd-sc',
       },
     });
-    const second = { ...managed, infrastructure: 'inf_tout', instanceType_1: 'S_D4', storageSize: '' };
+    const second = { ...managed, infrastructure: 'inf_all', instanceType_1: 'S_D4', storageSize: '' };
     expect(toWarehousePayload(second, catalog)).toMatchObject({
-      infrastructure_id: 'inf_tout',
+      infrastructure_id: 'inf_all',
       options: { instance_type: 'S_D4', storage_size: '10Gi' },
     });
   });
 
-  it('ni hôte, ni compte, ni mot de passe : le serveur les pose', () => {
+  it('no host, account or password: the server sets them', () => {
     const visible = warehouseFields(t, catalog)
       .filter((field) => !field.visibleWhen || field.visibleWhen(managed))
       .map((field) => field.name);
@@ -127,7 +127,7 @@ describe('formulaire d’une base gérée', () => {
     expect(visible).not.toContain('instanceType_1');
   });
 
-  it('refus avant l’aller-retour : infrastructure, classe, taille, nom de base', () => {
+  it('refusal before the round trip: infrastructure, class, size, database name', () => {
     const result = schema.safeParse({
       ...managed,
       infrastructure: 'inf_client',
@@ -140,23 +140,23 @@ describe('formulaire d’une base gérée', () => {
     expect(schema.safeParse({ ...managed, instanceType_0: 'S_D4' }).success).toBe(false);
   });
 
-  it('la liste des infrastructures écartées est dite dans l’aide du champ', () => {
+  it('the list of discarded infrastructures is told in the field help', () => {
     const field = warehouseFields(t, catalog).find((item) => item.name === 'infrastructure');
     expect(field?.description).toContain('managedWarehouse.refusals.untrusted');
-    expect(field?.options?.map((option) => option.value)).toEqual(['inf_prive', 'inf_tout']);
+    expect(field?.options?.map((option) => option.value)).toEqual(['inf_private', 'inf_all']);
   });
 
-  it('ADR 0104 : un Trino est dédié — infrastructure et type d’instance exigés, ni volume ni base', () => {
+  it('ADR 0104: a Trino is dedicated — infrastructure and instance type required, no volume or database', () => {
     const trino = { ...warehouseDefaults(catalog), name: 'conso-sql', engine: 'trino' };
     const missing = schema.safeParse(trino);
     const paths = missing.success ? [] : missing.error.issues.map((issue) => issue.path.join('.'));
     expect(paths).toEqual(['infrastructure']);
-    const chosen = { ...trino, infrastructure: 'inf_tout', instanceType_1: 'S_D4' };
+    const chosen = { ...trino, infrastructure: 'inf_all', instanceType_1: 'S_D4' };
     expect(schema.safeParse(chosen).success).toBe(true);
     expect(toWarehousePayload(chosen, catalog)).toEqual({
       name: 'conso-sql',
       type: 'managed',
-      infrastructure_id: 'inf_tout',
+      infrastructure_id: 'inf_all',
       options: { type: 'trino', instance_type: 'S_D4' },
     });
     const visible = warehouseFields(t, catalog)
@@ -165,11 +165,11 @@ describe('formulaire d’une base gérée', () => {
     expect(visible).toEqual(expect.arrayContaining(['infrastructure', 'instanceType_1']));
     for (const name of ['hosting', 'storageSize', 'storageClass', 'database', 'host', 'username', 'password'])
       expect(visible).not.toContain(name);
-    // Un type d'instance hors de ceux de l'infrastructure : refusé avant l'aller-retour.
-    expect(schema.safeParse({ ...chosen, instanceType_1: 'inconnu' }).success).toBe(false);
+    // An instance type outside those of the infrastructure: rejected before the round trip.
+    expect(schema.safeParse({ ...chosen, instanceType_1: 'unknown' }).success).toBe(false);
   });
 
-  it('MySQL / MariaDB / PostgreSQL seulement : Trino et Oracle n’ont pas le choix d’hébergement', () => {
+  it('MySQL / MariaDB / PostgreSQL only: Trino and Oracle have no hosting choice', () => {
     const hosting = warehouseFields(t, catalog).find((field) => field.name === 'hosting');
     expect(hosting?.visibleWhen?.({ engine: 'mariadb' })).toBe(true);
     expect(hosting?.visibleWhen?.({ engine: 'oracle' })).toBe(false);
@@ -177,20 +177,20 @@ describe('formulaire d’une base gérée', () => {
   });
 });
 
-describe('détail d’une base gérée', () => {
+describe('detail of a managed database', () => {
   const warehouse = {
     id: 'dwh_1',
     type: 'managed',
     status: 'running',
     options: { type: 'mysql', host: 'dw-1.ns.svc', port: 3306 },
   };
-  it('reconnue, adresse host:port posée par le serveur', () => {
+  it('recognized, host:port address set by the server', () => {
     expect(isManagedDatabase(warehouse)).toBe(true);
     expect(isManagedDatabase({ type: 'managed', options: { type: 'trino' } })).toBe(false);
     expect(isManagedDatabase({ type: 'external', options: { type: 'mysql' } })).toBe(false);
     expect(connectionAddress(warehouse)).toBe('dw-1.ns.svc:3306');
   });
-  it('démarrer quand elle est arrêtée, arrêter quand elle tourne', () => {
+  it('start when it is stopped, stop when it is running', () => {
     expect(canStart('stopped')).toBe(true);
     expect(canStart('running')).toBe(false);
     expect(canStart('starting')).toBe(false);
@@ -199,11 +199,11 @@ describe('détail d’une base gérée', () => {
   });
 });
 
-describe('refus du serveur, par leur code', () => {
+describe('server refusals, by their code', () => {
   const error = (status: number, code: string, reason: string) =>
     new ApiError(status, { code, message: 'Bad request', reason });
 
-  it('INFRASTRUCTURE_WORKLOAD_UNSUPPORTED : sur le champ infrastructure, avec la raison du serveur', () => {
+  it('INFRASTRUCTURE_WORKLOAD_UNSUPPORTED: on the infrastructure field, with the server reason', () => {
     const mapped = managedServerErrors(
       t,
       error(400, 'INFRASTRUCTURE_WORKLOAD_UNSUPPORTED', 'namespace graal-run is the run namespace'),
@@ -213,7 +213,7 @@ describe('refus du serveur, par leur code', () => {
     expect(mapped.message).toContain('namespace graal-run is the run namespace');
   });
 
-  it('MISSING_PARAMETER : le paramètre nommé désigne son champ', () => {
+  it('MISSING_PARAMETER: the named parameter designates its field', () => {
     expect(
       managedServerErrors(t, error(400, 'MISSING_PARAMETER', 'Parameter storage_class is mandatory'), 'x')
         .fields,
@@ -227,7 +227,7 @@ describe('refus du serveur, par leur code', () => {
     ).toEqual({ instanceType_1: 'managedWarehouse.errors.missingField' });
   });
 
-  it('un code inconnu (501 compris) laisse le pattern parler', () => {
+  it('an unknown code (501 included) lets the pattern speak', () => {
     expect(managedServerErrors(t, error(501, 'feature_disabled', 'x'), 'x')).toEqual({});
   });
 });

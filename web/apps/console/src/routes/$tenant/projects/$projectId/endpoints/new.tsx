@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { EndpointCreatePage } from '@/features/admin/endpoints/endpoint-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouvel endpoint de serving (porting README #53). */
+/** New serving endpoint (porting README #53). */
 export const Route = createFileRoute('/$tenant/projects/$projectId/endpoints/new')({
   component: NewEndpointRoute,
 });

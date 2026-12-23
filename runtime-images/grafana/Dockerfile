@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-# grafana — espace Grafana (docs/design/orchestrateur-runs.md §4.2 ; catalogue §3.27).
-# Socle : image officielle Grafana OSS 13.2.2 (Alpine 3.24), NON modifiée dans son code.
+# grafana: Grafana workspace (docs/design/run-orchestrator.md §4.2; catalog §3.27).
+# Base: official Grafana OSS 13.2.2 image (Alpine 3.24), with its code NOT modified.
 #
-# LICENCE : Grafana OSS est sous AGPL-3.0. L'image est distribuée à part, sans
-# modification du logiciel (seulement uid, tini, chemins de données) : à signaler dans
-# runtime-images/README.md, non bloquant.
+# LICENSE: Grafana OSS is under AGPL-3.0. The image is distributed separately, without
+# modification of the software (only uid, tini, data paths): to be flagged in
+# runtime-images/README.md, non-blocking.
 #
-# Contrat (§4.2) : `grafana server` sur 127.0.0.1:3000 (GF_SERVER_HTTP_ADDR), derrière le
-# sidecar `guard` (8443). Authentification JWT NATIVE de Grafana, posée au déploiement
-# (pas dans l'image) : GF_AUTH_JWT_ENABLED=true, GF_AUTH_JWT_HEADER_NAME=X-Graal-Assertion,
-# GF_AUTH_JWT_JWK_SET_URL=<JWKS de graal-api>, GF_AUTH_JWT_EXPECT_CLAIMS={"iss":…,"aud":…},
-# GF_AUTH_JWT_USERNAME_CLAIM=sub : Grafana vérifie lui-même la signature.
+# Contract (§4.2): `grafana server` on 127.0.0.1:3000 (GF_SERVER_HTTP_ADDR), behind the
+# `guard` sidecar (8443). Grafana's NATIVE JWT authentication, set at deployment
+# (not in the image): GF_AUTH_JWT_ENABLED=true, GF_AUTH_JWT_HEADER_NAME=X-Graal-Assertion,
+# GF_AUTH_JWT_JWK_SET_URL=<graal-api JWKS>, GF_AUTH_JWT_EXPECT_CLAIMS={"iss":…,"aud":…},
+# GF_AUTH_JWT_USERNAME_CLAIM=sub: Grafana verifies the signature itself.
 #
-# Écarts au socle : tini (PID 1) ; uid/gid 10001 (au lieu de 472:0) ; données et journaux
-# dans /tmp/grafana (métadonnées éphémères) : compatible readOnlyRootFilesystem ;
-# télémétrie et vérifications de mise à jour coupées. curl est dans le socle (8.22.0-r0,
-# figé par le digest) : le build VÉRIFIE cette version (base apk) et exécute curl.
+# Differences from the base: tini (PID 1); uid/gid 10001 (instead of 472:0); data and logs
+# in /tmp/grafana (ephemeral metadata): compatible with readOnlyRootFilesystem;
+# telemetry and update checks disabled. curl is in the base (8.22.0-r0,
+# frozen by the digest): the build CHECKS this version (apk database) and runs curl.
 FROM grafana/grafana:13.2.2@sha256:ac461fb352abc50da10a51c7d02462e9c05488f11f53f14b3ad79a8145f638a0
 
 LABEL org.opencontainers.image.title="graal-runtime/grafana" \
@@ -23,10 +23,10 @@ LABEL org.opencontainers.image.title="graal-runtime/grafana" \
 
 USER root
 
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
-# CVE-2026-111497 (CRITICAL, décodeur brotli) : le socle porte brotli-libs 1.2.0 ; Alpine publie 1.2.1-r0
-# (relevé le 2026-11-08). Même correctif que web/apps/console/docker/Dockerfile ; retirer quand le socle
-# embarque >= 1.2.1-r0. L'exception de .trivyignore.yaml expire le 2026-11-21.
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
+# CVE-2026-111497 (CRITICAL, brotli decoder): the base ships brotli-libs 1.2.0; Alpine publishes 1.2.1-r0
+# (checked on 2026-11-08). Same fix as web/apps/console/docker/Dockerfile; remove it when the base
+# ships >= 1.2.1-r0. The .trivyignore.yaml exception expires on 2026-11-21.
 RUN apk add --no-cache tini=0.19.0-r3 \
     && ln -s /sbin/tini /usr/bin/tini \
     && test "$(awk '/^P:/ { p = substr($0, 3) } /^V:/ && p == "curl" { print substr($0, 3) }' /lib/apk/db/installed)" = "8.22.0-r0" \

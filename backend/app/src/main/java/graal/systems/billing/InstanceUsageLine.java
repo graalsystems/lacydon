@@ -10,16 +10,17 @@ package graal.systems.billing;
 import java.time.Instant;
 
 /**
- * Une ligne d'usage {@code INSTANCE} de {@code s_billing.usage}, avec ses dimensions de rattachement (ADR 0089) :
- * {@code quantity} minutes d'instance de {@code instanceType} ({@code instances} instances × la durée), datée de la fin
- * de ce qu'elle facture ({@code RunUsage} : fin du run ; {@code UsagePeriods} : fin de la période − 1 ms).
+ * An {@code INSTANCE} usage line of {@code s_billing.usage}, with its attribution dimensions (ADR 0089):
+ * {@code quantity} instance minutes of {@code instanceType} ({@code instances} instances × the duration), dated
+ * at the end of what it bills ({@code RunUsage}: end of the run; {@code UsagePeriods}: end of the period − 1
+ * ms).
  *
- * @param instances la dimension {@code instances} (1 si absente : espace, endpoint)
+ * @param instances the {@code instances} dimension (1 if absent: workspace, endpoint)
  */
 public record InstanceUsageLine(String tenantId, String projectId, String runId, String workspaceId, String endpointId,
                                 String instanceType, long quantity, int instances, Instant created) {
 
-    /** La durée couverte, en minutes : {@code quantity ÷ instances}. */
+    /** The covered duration, in minutes: {@code quantity ÷ instances}. */
     public double minutes() {
         return (double) this.quantity / Math.max(1, this.instances);
     }

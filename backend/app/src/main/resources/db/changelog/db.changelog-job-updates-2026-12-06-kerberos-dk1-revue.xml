@@ -5,12 +5,12 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-06-kerberos-dk1-revue.xml">
 
-    <!-- 2026-12-06, revue sécurité du lot DK1 (ADR 0125) : un proxyId du relais KKDCP PAR UTILISATEUR.
-         `proxy_id` d'un principal d'utilisateur : 128 bits aléatoires en hexadécimal, posés par graal-api à la création
-         (SecureRandom), renouvelés par PostgreSQL à chaque révocation et rétablissement ; NULL pour un principal de run
-         ou de service. Les principaux d'utilisateur EXISTANTS reçoivent le leur ici (l'expression du changelog
-         job-updates-2026-11-09-kerberos-kdcproxy : deux UUID v4 passés par SHA-256, 128 bits gardés). Unique : un
-         proxy_id ne mène qu'à UN principal. Colonne ADDITIVE. Rollback : la supprimer. -->
+    <!-- 2026-12-06, security review of lot DK1 (ADR 0125): one KKDCP relay proxyId PER USER.
+         `proxy_id` of a user principal: 128 random bits in hexadecimal, set by graal-api at creation
+         (SecureRandom), renewed by PostgreSQL at each revocation and restoration; NULL for a run or service
+         principal. EXISTING user principals receive theirs here (the expression of the changelog
+         job-updates-2026-11-09-kerberos-kdcproxy: two UUID v4 passed through SHA-256, 128 bits kept).
+         Unique: a proxy_id only leads to ONE principal. ADDITIVE column. Rollback: drop it. -->
     <changeSet author="graal" id="updates-2026-12-06-kerberos-principal-proxy-id">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -28,10 +28,10 @@
         </rollback>
     </changeSet>
 
-    <!-- `principals_pending_since` : depuis quand la liste des lignes n'a pas atteint le Deployment du KDC (un patch refusé,
-         ou un tour du leader dont les lignes ont changé, avant son patch). Lue par chaque tour : un patch raté est
-         repoussé, même après un changement de leader (avant : un ensemble en mémoire, perdu avec le leader). NULL : le
-         KDC sert ses lignes. Colonne ADDITIVE, nulle par défaut. Rollback : la supprimer. -->
+    <!-- `principals_pending_since`: since when the list of rows has not reached the KDC Deployment (a refused patch,
+         or a leader round whose rows changed, before its patch). Read by each round: a failed patch is
+         pushed again, even after a change of leader (before: an in-memory set, lost with the leader).
+         NULL: the KDC serves its rows. ADDITIVE column, null by default. Rollback: drop it. -->
     <changeSet author="graal" id="updates-2026-12-06-kerberos-kdc-principals-pending">
         <preConditions onFail="MARK_RAN">
             <not>

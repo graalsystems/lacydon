@@ -15,24 +15,24 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Le journal d'un run en direct : le serveur relit le journal <em>avec le curseur</em> et ne pousse
- * que les lignes nouvelles, au lieu que chaque navigateur relise tout le journal toutes les 5 s.
+ * The live log of a run: the server reads the log again <em>with the cursor</em> and only pushes
+ * the new lines, instead of each browser reading the whole log again every 5 s.
  *
- * <p>Pourquoi un relevé côté serveur plutôt qu'un {@code follow=true} Kubernetes par conteneur : pas
- * de connexion longue vers l'apiserver (le client fabric8 partagé plafonne à 32 requêtes en vol, un
- * suivi en occuperait une par conteneur pendant tout le run), rien à faire quand des pods ou des
- * conteneurs apparaissent ou redémarrent, et la même lecture que {@code GET …/logs}, déjà bornée
- * et reprise par la fin du journal. Latence : {@link #ACTIVE} quand le journal avance.
+ * <p>Why server-side polling rather than one Kubernetes {@code follow=true} per container: no
+ * long-lived connection to the apiserver (the shared fabric8 client is capped at 32 requests in flight, a
+ * follow would occupy one per container for the whole run), nothing to do when pods or
+ * containers appear or restart, and the same read as {@code GET …/logs}, already bounded
+ * and resumed from the end of the log. Latency: {@link #ACTIVE} when the log is advancing.
  *
- * <p>Sans état côté serveur : le curseur est chez le client ({@code Last-Event-ID}), une reprise sur
- * une autre réplique est exacte.
+ * <p>Stateless on the server: the cursor is held by the client ({@code Last-Event-ID}), a resume on
+ * another replica is exact.
  */
 @Slf4j
 final class RunLogStream {
 
-    /** Délai entre deux lectures quand le journal avance. */
+    /** Delay between two reads when the log is advancing. */
     static final Duration ACTIVE = Duration.ofSeconds(1);
-    /** Délai après {@link #QUIET_AFTER} lectures vides de suite. */
+    /** Delay after {@link #QUIET_AFTER} consecutive empty reads. */
     static final Duration QUIET = Duration.ofSeconds(3);
     static final int QUIET_AFTER = 3;
 
@@ -44,8 +44,8 @@ final class RunLogStream {
     }
 
     /**
-     * @param read   lecture du journal depuis un curseur ({@code GET …/logs})
-     * @param status statut courant du run ; vide : le run n'existe plus
+     * @param read   reads the log from a cursor ({@code GET …/logs})
+     * @param status current status of the run; empty: the run no longer exists
      */
     static Flux<LogStreamEvent> of(String cursor, Function<String, Mono<PagedLogs>> read, Supplier<Mono<String>> status,
                                    Set<String> terminal) {
@@ -57,7 +57,7 @@ final class RunLogStream {
     }
 
     private static Mono<State> step(State s, Function<String, Mono<PagedLogs>> read, Supplier<Mono<String>> status, Set<String> terminal) {
-        // Le statut d'abord : un run vu terminé est relu une fois de plus après coup, sa fin de journal comprise.
+        // The status first: a run seen finished is read once more afterwards, end of its log included.
         return status.get()
                 .map(java.util.Optional::of)
                 .defaultIfEmpty(java.util.Optional.empty())
@@ -70,8 +70,8 @@ final class RunLogStream {
                     boolean isTerminal = terminal.contains(now.toLowerCase());
                     return read.apply(s.cursor())
                             .onErrorResume(e -> {
-                                // Apiserver injoignable, pod en cours de suppression… : on garde le curseur et on réessaie.
-                                log.debug("Lecture du journal en direct impossible : {}", e.getMessage());
+                                // Apiserver unreachable, pod being deleted…: we keep the cursor and retry.
+                                log.debug("Unable to read the log live: {}", e.getMessage());
                                 return Mono.empty();
                             })
                             .map(java.util.Optional::of)

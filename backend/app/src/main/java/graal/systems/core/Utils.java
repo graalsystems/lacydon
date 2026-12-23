@@ -19,10 +19,10 @@ import java.util.HexFormat;
 public abstract class Utils {
 
     /**
-     * Le nom des ressources Kubernetes d'un espace de travail (Deployment, Service) : {@code ws-<sig40>},
-     * 43 caractères. Un nom de Service doit être un label DNS-1035 (commencer par une LETTRE) ; l'ancien
-     * {@code <sig40>-workspace} commençait par un chiffre dans 10 cas sur 16 — POST /workspaces en 500,
-     * 422 de l'apiserver (graal-20, k3d, 2026-10-03).
+     * The name of the Kubernetes resources of a workspace (Deployment, Service): {@code ws-<sig40>},
+     * 43 characters. A Service name must be a DNS-1035 label (start with a LETTER); the old
+     * {@code <sig40>-workspace} started with a digit in 10 cases out of 16 — POST /workspaces as a 500,
+     * 422 from the apiserver (graal-20, k3d, 2026-10-03).
      */
     public static String workspaceResourceName(String workspaceId) {
         return "ws-" + sig40(workspaceId);
@@ -39,8 +39,8 @@ public abstract class Utils {
         } catch (NoSuchAlgorithmException e) {
             throw new RuntimeException(e);
         }
-        // Spring Security 7 a supprime org.springframework.security.crypto.codec.Hex ;
-        // java.util.HexFormat produit la meme chaine hexadecimale en minuscules.
+        // Spring Security 7 removed org.springframework.security.crypto.codec.Hex;
+        // java.util.HexFormat produces the same lower-case hexadecimal string.
         String s = HexFormat.of().formatHex(messageDigest.digest(text.replace("-", "").getBytes(StandardCharsets.UTF_8)));
         return s.substring(0, Math.min(s.length(), 40));
     }

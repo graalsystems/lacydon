@@ -4,11 +4,11 @@ import { queryOptions } from '@tanstack/react-query';
 import { z } from 'zod';
 
 /**
- * Double facteur imposable par locataire (F8.8, 2026-10-11) — `GET /mfa-policy` (`getMfaPolicy`) et
- * `PUT /mfa-policy` (`updateMfaPolicy`), réservés à `/tenant/admin`. La politique vit dans le realm
- * Keycloak du locataire (un flux de navigateur posé par graal) et se RELIT là-bas : aucune copie en
- * base. `PUT` et non JSON Patch : c'est ce que déclare le contrat (un document de trois champs,
- * remplacé en entier), comme pour les commentaires du volet social.
+ * Two-factor enforceable per tenant (F8.8, 2026-10-11) — `GET /mfa-policy` (`getMfaPolicy`) and
+ * `PUT /mfa-policy` (`updateMfaPolicy`), reserved to `/tenant/admin`. The policy lives in the tenant's
+ * Keycloak realm (a browser flow set by graal) and is READ back there: no copy in
+ * the database. `PUT` and not JSON Patch: this is what the contract declares (a three-field document,
+ * replaced whole), as for the comments of the social panel.
  */
 export const MFA_POLICIES = ['OFF', 'ADMINS', 'ALL'] as const;
 export const MFA_METHODS = ['OTP', 'WEBAUTHN'] as const;
@@ -18,7 +18,7 @@ export type MfaMethod = (typeof MFA_METHODS)[number];
 export type ContractMfaPolicy = {
   policy: MfaPolicyKind;
   method?: MfaMethod;
-  /** Sous ADMINS : le nombre de comptes soumis (lecture seule). */
+  /** Under ADMINS: the number of accounts subject to it (read-only). */
   administrators?: number;
 };
 
@@ -37,7 +37,7 @@ export const mfaPolicyQuery = (tenant: string) =>
     retry: false,
   });
 
-/** Valeurs du formulaire → corps de `PUT` : OFF n'envoie pas de méthode (le backend l'ignorerait). */
+/** Form values → `PUT` body: OFF sends no method (the backend would ignore it). */
 export function toMfaPayload(values: Record<string, unknown>): ContractMfaPolicy {
   const policy = MFA_POLICIES.find((value) => value === values['policy']) ?? 'OFF';
   const method = MFA_METHODS.find((value) => value === values['method']) ?? 'OTP';

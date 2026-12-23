@@ -14,12 +14,12 @@ import graal.systems.system.Enrollment;
 import reactor.core.publisher.Mono;
 
 /**
- * Le code d'enrôlement edge (ADR 0085 §7) : 8 caractères {@code [A-Z2-9]}, usage unique, 24 h,
- * stocké en empreinte seulement. Posé sur l'enrôlement que vient de créer {@code POST /enrollments}
- * ({@link Enrollment#getCode()}, {@link Enrollment#getInstallCommand()}), rendu une seule fois.
+ * The edge enrollment code (ADR 0085 §7): 8 characters {@code [A-Z2-9]}, single use, 24 h,
+ * stored as a digest only. Set on the enrollment that {@code POST /enrollments} has just created
+ * ({@link Enrollment#getCode()}, {@link Enrollment#getInstallCommand()}), returned only once.
  */
 public interface EdgeEnrollmentCodeAdapter {
 
-    /** L'enrôlement, avec son code et sa commande d'installation ; inchangé si le mode agent est coupé. */
+    /** The enrollment, with its code and its installation command; unchanged if agent mode is switched off. */
     Mono<Enrollment> issueCode(Tenant tenant, Enrollment enrollment);
 }

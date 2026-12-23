@@ -28,17 +28,17 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Le modèle d'un run {@code hdfs-copy} (ADR 0105, lot H3), calculé au LANCEMENT depuis la connexion {@code hdfs}
- * VALIDÉE du projet : le namenode RPC ({@code hdfs://hôte:port}), l'utilisateur simple ou la configuration Kerberos
- * du client Hadoop (le ticket vient de l'init-container {@code kinit}, {@link KerberosConnections}), et les couples
- * source → destination ({@link HdfsCopy#plan}). Aucun secret.
+ * The model of an {@code hdfs-copy} run (ADR 0105, lot H3), computed at LAUNCH from the VALIDATED {@code hdfs}
+ * connection of the project: the namenode RPC ({@code hdfs://host:port}), the simple user or the Kerberos
+ * configuration of the Hadoop client (the ticket comes from the {@code kinit} init container, {@link
+ * KerberosConnections}), and the source → destination pairs ({@link HdfsCopy#plan}). No secret.
  */
 @Component
 public class HdfsCopySources {
 
-    /** La clé du modèle des gabarits. */
+    /** The key of the template model. */
     public static final String MODEL = "hdfsCopy";
-    /** Les propriétés Hadoop ajoutées au {@code core-site.xml} du run ({@code hadoop.env.sh.ftl}). */
+    /** The Hadoop properties added to the run's {@code core-site.xml} ({@code hadoop.env.sh.ftl}). */
     public static final String CONF_MODEL = "hadoopConf";
 
     private final ObjectProvider<DataConnectionManagerInputPort> connections;
@@ -47,7 +47,7 @@ public class HdfsCopySources {
         this.connections = connections;
     }
 
-    /** Le modèle du run, ou vide pour un autre type de job. */
+    /** The model of the run, or empty for another job type. */
     public Mono<Optional<Map<String, Object>>> model(Tenant tenant, Job job) {
         if (!(job.getOptions() instanceof HdfsCopyOptions options)) {
             return Mono.just(Optional.empty());

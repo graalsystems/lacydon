@@ -65,8 +65,8 @@ import {
 } from './runtime-forms';
 
 /**
- * Créer, construire, supprimer un runtime de l'organisation : administrateur du locataire (`/tenant/admin`,
- * `RuntimeManager`, ADR 0097). Le catalogue de la plateforme reste à l'administrateur de la plateforme.
+ * Create, build, delete a runtime of the organization: tenant administrator (`/tenant/admin`,
+ * `RuntimeManager`, ADR 0097). The platform catalog stays with the platform administrator.
  */
 const adminGuard = (tenantId: string) => ({
   permission: '/tenant/admin',
@@ -83,9 +83,9 @@ function Relative({ value }: { value: string | undefined }) {
 }
 
 /**
- * Runtimes (porting README #39) : les environnements d'exécution des jobs, avec leurs versions
- * (images) et les dépendances de chaque version. La graine du backend est vide (revue RT-17) ; le
- * mock porte les 4 runtimes du périmètre, versions alignées sur les images `runtime-images/`.
+ * Runtimes (porting README #39): the execution environments of jobs, with their versions
+ * (images) and the dependencies of each version. The backend seed is empty (review RT-17); the
+ * mock carries the 4 runtimes of the scope, versions aligned on the `runtime-images/` images.
  */
 export function RuntimesPage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -219,7 +219,7 @@ export function RuntimeCreatePage({ tenantId }: { tenantId: string }) {
   );
 }
 
-/** Nouvelle version d'un runtime de l'organisation : ses paquets pip, épinglés (ADR 0097). */
+/** New version of a runtime of the organization: its pip packages, pinned (ADR 0097). */
 export function RuntimeVersionCreatePage({ tenantId, runtimeId }: { tenantId: string; runtimeId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -262,8 +262,8 @@ const buildSchema = z.object({ version_id: required, infrastructure_id: required
 type BuildInput = { versionId: string; infrastructureId: string };
 
 /**
- * Construire une version (ADR 0097) : `PATCH …/builds?version_id=&infrastructure_id=`, puis le suivi de la
- * construction (statut relu, journal).
+ * Build a version (ADR 0097): `PATCH …/builds?version_id=&infrastructure_id=`, then tracking of the
+ * build (re-read status, log).
  */
 export function RuntimeBuildCreatePage({ tenantId, runtimeId }: { tenantId: string; runtimeId: string }) {
   const { t } = useTranslation();
@@ -577,7 +577,7 @@ export function RuntimeDetailPage({
   );
 }
 
-/** Version d'un runtime (porting README #43) : l'image et ses dépendances. */
+/** Version of a runtime (porting README #43): the image and its dependencies. */
 export function RuntimeVersionPage({
   tenantId,
   runtimeId,
@@ -653,7 +653,7 @@ export function RuntimeVersionPage({
   );
 }
 
-/** Construction d'un runtime (porting README #42) : statut et journal. */
+/** Build of a runtime (porting README #42): status and log. */
 export function RuntimeBuildPage({
   tenantId,
   runtimeId,
@@ -694,7 +694,7 @@ export function RuntimeBuildPage({
               />
               <LogEntriesTab
                 query={queryOptions({
-                  // Le statut dans la clé : la fin de la construction relit le journal une dernière fois.
+                  // The status in the key: the end of the build re-reads the log one last time.
                   queryKey: [
                     ...runtimeKeys.buildLogs(tenantId, runtimeId, buildId),
                     String(build.data?.status ?? ''),
@@ -716,7 +716,7 @@ export function RuntimeBuildPage({
   );
 }
 
-/** L'image construite, épinglée par digest, copiable ; sinon l'explication de son absence. */
+/** The built image, pinned by digest, copyable; otherwise the explanation of its absence. */
 function BuiltImage({ image, help }: { image: string | undefined; help: string }) {
   const { t } = useTranslation();
   return (

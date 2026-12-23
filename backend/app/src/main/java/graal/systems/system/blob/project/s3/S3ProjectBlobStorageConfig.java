@@ -19,10 +19,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 /*
- * S3ProjectBlobStorageAdapter injecte le S3BlobStorageClient de s3-blob-storage. Il arrivait par le
- * balayage de graal.systems.system.blob.s3 que faisaient les trois autres modules S3 ; depuis que
- * ceux-ci importent leurs beans nommement (C7, 2026-09-28), chacun importe le client dont il a
- * besoin — celui-ci compris, pour demarrer meme si les trois autres sont coupes.
+ * S3ProjectBlobStorageAdapter injects the S3BlobStorageClient of s3-blob-storage. It used to arrive through
+ * the scan of graal.systems.system.blob.s3 that the three other S3 modules did; since those import their
+ * beans by name (C7, 2026-09-28), each imports the client it needs — this one included, so as to start even
+ * if the three others are switched off.
  */
 @Configuration
 @ComponentScan(basePackageClasses = S3ProjectBlobStorageConfig.class,

@@ -56,21 +56,22 @@ import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0120, lot 3, sur un VRAI cluster (k3d, namespace PSA restricted) : un Qdrant de TROIS pairs déployé par le vrai
- * adaptateur sous le seul Role {@code graal-scheduler} (+ statefulsets, persistentvolumeclaims), puis, par un
- * port-forward vers le pod 0 (le nom du Service y est résolu par le fichier hosts de la JVM, pour que le certificat soit
- * vérifié contre CE nom, épinglé) :
+ * ADR 0120, lot 3, on a REAL cluster (k3d, PSA restricted namespace): a Qdrant of THREE peers deployed by the
+ * real adapter under the {@code graal-scheduler} Role alone (+ statefulsets, persistentvolumeclaims), then,
+ * through a port-forward to pod 0 (the Service name is resolved there by the JVM's hosts file, so that the
+ * certificate is verified against THIS name, pinned):
  * <ul>
- *     <li>le cluster Raft a trois pairs (clé en LECTURE SEULE) ;</li>
- *     <li>la clé en lecture seule ne crée rien (403) ; la clé d'écriture crée une collection {@code replication_factor: 2},
- *     dont les shards ont deux copies ;</li>
- *     <li>l'inspection de graal-api (QdrantEngine) liste la collection ;</li>
- *     <li>arrêt (0 réplique, volumes gardés), reprise : la collection est toujours là.</li>
+ *     <li>the Raft cluster has three peers (READ-ONLY key);</li>
+ *     <li>the read-only key creates nothing (403); the write key creates a collection {@code replication_factor:
+ *     2}, whose shards have two copies;</li>
+ *     <li>graal-api's inspection (QdrantEngine) lists the collection;</li>
+ *     <li>stop (0 replicas, volumes kept), resume: the collection is still there.</li>
  * </ul>
- * La NetworkPolicy (membre / non-membre, port p2p) est contrôlée ensuite par {@code dev/smoke/datastores-k3d.sh}, qui
- * pose {@code GRAAL_TEST_K3D_KEEP=1} pour garder le magasin et lit son nom dans {@code GRAAL_TEST_K3D_DATASTORE_OUT}.
+ * The NetworkPolicy (member / non-member, p2p port) is then checked by {@code dev/smoke/datastores-k3d.sh},
+ * which sets {@code GRAAL_TEST_K3D_KEEP=1} to keep the store and reads its name in
+ * {@code GRAAL_TEST_K3D_DATASTORE_OUT}.
  *
- * <p>SAUTÉ sans {@code GRAAL_TEST_K3D_SCHEDULER_KUBECONFIG}.</p>
+ * <p>SKIPPED without {@code GRAAL_TEST_K3D_SCHEDULER_KUBECONFIG}.</p>
  */
 @Slf4j
 @EnabledIfEnvironmentVariable(named = "GRAAL_TEST_K3D_SCHEDULER_KUBECONFIG", matches = ".+")
@@ -96,12 +97,12 @@ class DataStoreK3dLiveTest {
         KubernetesTarget target = new KubernetesTarget();
         target.setNamespace(namespace);
         Infrastructure infrastructure = new Infrastructure();
-        infrastructure.setId("k3d-preuve");
+        infrastructure.setId("k3d-proof");
         infrastructure.setType("private");
         infrastructure.setTrusted(true);
         infrastructure.setTarget(target);
         InfrastructureManagerInputPort infrastructures = Mockito.mock(InfrastructureManagerInputPort.class);
-        Mockito.when(infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("k3d-preuve"))).thenReturn(Mono.just(infrastructure));
+        Mockito.when(infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("k3d-proof"))).thenReturn(Mono.just(infrastructure));
         InstanceType small = new InstanceType();
         small.setId("k3d-small");
         small.setCpus(0.25);
@@ -144,21 +145,21 @@ class DataStoreK3dLiveTest {
     }
 
     @Test
-    @DisplayName("k3d : Qdrant de 3 pairs sous PSA restricted — cluster formé, clés RW/RO, collection replication_factor 2, inspection, arrêt et reprise")
+    @DisplayName("k3d: Qdrant with 3 peers under PSA restricted — cluster formed, RW/RO keys, collection replication_factor 2, inspection, stop and resume")
     void qdrantThreePeers() throws Exception {
         String namespace = System.getenv("GRAAL_TEST_K3D_NAMESPACE");
         try (KubernetesClient scheduler = client("GRAAL_TEST_K3D_SCHEDULER_KUBECONFIG");
              KubernetesClient admin = client("GRAAL_TEST_K3D_ADMIN_KUBECONFIG")) {
             KubernetesDataStoreSchedulerAdapter adapter = adapter(scheduler, namespace);
             Tenant tenant = new Tenant();
-            tenant.setId("k3d-preuve");
+            tenant.setId("k3d-proof");
             DataStore d = new DataStore();
             d.setId(UUID.randomUUID().toString());
-            d.setName("preuve-qdrant");
+            d.setName("proof-qdrant");
             d.setEngine("qdrant");
-            d.setInfrastructureId("k3d-preuve");
+            d.setInfrastructureId("k3d-proof");
             d.setInstanceType("k3d-small");
-            // k3d seulement : local-path est un stockage du nœud, refusé sur le paved road (ADR 0100 §2).
+            // k3d only: local-path is node storage, refused on the paved road (ADR 0100 §2).
             d.setStorageClass(env("GRAAL_TEST_K3D_STORAGE_CLASS", "local-path"));
             d.setStorageSize("1Gi");
             d.setReplication(new DataStoreReplication(3, 2));
@@ -169,7 +170,7 @@ class DataStoreK3dLiveTest {
             adapter.create(tenant, d, credentials).block(Duration.ofMinutes(2));
             String name = KubernetesDataStoreSchedulerAdapter.resourceName(d.getId());
             String host = KubernetesDataStoreSchedulerAdapter.host(d.getId(), namespace);
-            log.info("Qdrant {} déployé dans {}, attente des 3 pairs", name, namespace);
+            log.info("Qdrant {} deployed in {}, waiting for the 3 peers", name, namespace);
             assertThat(await(adapter, tenant, d, DataStore.RUNNING, Duration.ofMinutes(6))).isEqualTo(DataStore.RUNNING);
 
             Path hosts = Path.of(System.getProperty("jdk.net.hosts.file"));
@@ -184,16 +185,16 @@ class DataStoreK3dLiveTest {
                 assertThat(result.path("peers").size()).as("pairs du cluster Raft").isEqualTo(3);
 
                 String collection = "{\"vectors\":{\"size\":4,\"distance\":\"Cosine\"},\"shard_number\":2,\"replication_factor\":2}";
-                assertThat(send(http, "PUT", base + "/collections/preuve", credentials.read(), collection).statusCode())
-                        .as("la clé en lecture seule ne crée rien").isEqualTo(403);
-                assertThat(send(http, "PUT", base + "/collections/preuve", credentials.write(), collection).statusCode()).isEqualTo(200);
-                HttpResponse<String> shards = send(http, "GET", base + "/collections/preuve/cluster", credentials.read(), null);
+                assertThat(send(http, "PUT", base + "/collections/proof", credentials.read(), collection).statusCode())
+                        .as("the read-only key creates nothing").isEqualTo(403);
+                assertThat(send(http, "PUT", base + "/collections/proof", credentials.write(), collection).statusCode()).isEqualTo(200);
+                HttpResponse<String> shards = send(http, "GET", base + "/collections/proof/cluster", credentials.read(), null);
                 JsonNode shardResult = JSON.readTree(shards.body()).path("result");
                 int copies = shardResult.path("local_shards").size() + shardResult.path("remote_shards").size();
                 assertThat(copies).as("2 shards × 2 copies").isEqualTo(4);
 
                 DataStoreInspection inspection = QdrantEngine.collections(host, forward.getLocalPort(), credentials.read(), d.getTlsCertificate());
-                assertThat(inspection.getObjects()).extracting(DataStoreInspection.Entry::getName).containsExactly("preuve");
+                assertThat(inspection.getObjects()).extracting(DataStoreInspection.Entry::getName).containsExactly("proof");
                 assertThat(inspection.getObjects().get(0).getProperties()).containsEntry("replication_factor", 2);
             }
 
@@ -201,18 +202,18 @@ class DataStoreK3dLiveTest {
             assertThat(await(adapter, tenant, d, DataStore.STOPPED, Duration.ofMinutes(2))).isEqualTo(DataStore.STOPPED);
             adapter.start(tenant, d).block(Duration.ofSeconds(30));
             assertThat(await(adapter, tenant, d, DataStore.RUNNING, Duration.ofMinutes(6))).isEqualTo(DataStore.RUNNING);
-            // Le pod 0 recréé : nouvelle adresse, même volume. La collection est toujours là.
+            // Pod 0 recreated: new address, same volume. The collection is still there.
             Thread.sleep(5000);
             try (LocalPortForward forward = admin.pods().inNamespace(namespace).withName(name + "-0").portForward(QdrantEngine.HTTP_PORT)) {
                 String base = "https://" + host + ":" + forward.getLocalPort();
                 HttpResponse<String> collections = send(http, "GET", base + "/collections", credentials.read(), null);
-                assertThat(collections.body()).contains("\"preuve\"");
+                assertThat(collections.body()).contains("\"proof\"");
             }
 
             String out = System.getenv("GRAAL_TEST_K3D_DATASTORE_OUT");
             if ("1".equals(System.getenv("GRAAL_TEST_K3D_KEEP")) && out != null) {
                 Files.writeString(Path.of(out), name + "\n" + tenant.getId() + "\n");
-                log.info("Magasin {} gardé pour le contrôle de la NetworkPolicy", name);
+                log.info("Store {} kept for the NetworkPolicy check", name);
             } else {
                 adapter.delete(tenant, d, true).block(Duration.ofSeconds(60));
             }

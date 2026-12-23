@@ -51,10 +51,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
- * Une infrastructure qui nomme SON namespace (2026-10-23) : tout ce que le run crée y va — Job,
- * ConfigMaps, Secret du run, NetworkPolicy — et RIEN dans {@code graal.run.namespace}. Le vrai
- * {@link NamespaceUtils} (configuré sur {@code graal-run}) résout le namespace ; le gabarit le reçoit
- * par le modèle ({@code namespace}), aucun {@code graal-run} codé en dur ne doit s'y glisser.
+ * An infrastructure that names ITS namespace (2026-10-23): everything the run creates goes there — Job,
+ * ConfigMaps, run Secret, NetworkPolicy — and NOTHING in {@code graal.run.namespace}. The real
+ * {@link NamespaceUtils} (configured on {@code graal-run}) resolves the namespace; the template receives it
+ * through the model ({@code namespace}), no hard-coded {@code graal-run} must slip in.
  */
 @EnableKubernetesMockClient(crud = true)
 class RunOnTargetNamespaceTest {
@@ -62,16 +62,16 @@ class RunOnTargetNamespaceTest {
     static KubernetesClient client;
 
     private static final String PLATFORM_NAMESPACE = "graal-run";
-    private static final String TARGET_NAMESPACE = "equipe-data";
+    private static final String TARGET_NAMESPACE = "team-data";
 
     @Test
-    @DisplayName("run sur une cible à namespace : Job, ConfigMaps, Secret et NetworkPolicy dans CE namespace, rien dans graal-run")
+    @DisplayName("run on a namespaced target: Job, ConfigMaps, Secret and NetworkPolicy in THAT namespace, nothing in graal-run")
     void everyObjectOfTheRunGoesToTheNamespaceOfTheTarget() {
         Infrastructure infrastructure = TemplateModels.infrastructure(TARGET_NAMESPACE);
         KubernetesTarget infrastructureTarget = (KubernetesTarget) infrastructure.getTarget();
 
         Tenant tenant = TemplateModels.tenant();
-        // Sans metastore : le jeton Hive demanderait un Keycloak (hors du sujet).
+        // Without a metastore: the Hive token would require a Keycloak (out of scope).
         tenant.getMetadata().any().remove("metastore-endpoint");
         Job job = TemplateModels.job(TemplateModels.options("bash"));
         job.setBridgeId(null);
@@ -89,12 +89,12 @@ class RunOnTargetNamespaceTest {
         assertThat(targets).isNotEmpty().allSatisfy(t -> assertThat(t).isSameAs(infrastructureTarget));
 
         List<io.fabric8.kubernetes.api.model.batch.v1.Job> jobs = client.batch().v1().jobs().inNamespace(TARGET_NAMESPACE).list().getItems();
-        assertThat(jobs).as("le Job du run, dans le namespace de la cible").hasSize(1);
-        assertThat(client.configMaps().inNamespace(TARGET_NAMESPACE).list().getItems()).as("ses ConfigMaps").isNotEmpty();
-        assertThat(client.secrets().inNamespace(TARGET_NAMESPACE).list().getItems()).as("le Secret du run (ADR 0025)")
+        assertThat(jobs).as("the run's Job, in the target's namespace").hasSize(1);
+        assertThat(client.configMaps().inNamespace(TARGET_NAMESPACE).list().getItems()).as("its ConfigMaps").isNotEmpty();
+        assertThat(client.secrets().inNamespace(TARGET_NAMESPACE).list().getItems()).as("the run Secret (ADR 0025)")
                 .singleElement().satisfies(s -> assertThat(s.getMetadata().getName()).endsWith("-run-credentials"));
         assertThat(client.network().networkPolicies().inNamespace(TARGET_NAMESPACE).list().getItems())
-                .as("la NetworkPolicy du run (ADR 0019)").isNotEmpty();
+                .as("the run's NetworkPolicy (ADR 0019)").isNotEmpty();
 
         List<HasMetadata> elsewhere = new ArrayList<>();
         elsewhere.addAll(client.batch().v1().jobs().inNamespace(PLATFORM_NAMESPACE).list().getItems());
@@ -102,9 +102,9 @@ class RunOnTargetNamespaceTest {
         elsewhere.addAll(client.secrets().inNamespace(PLATFORM_NAMESPACE).list().getItems());
         elsewhere.addAll(client.network().networkPolicies().inNamespace(PLATFORM_NAMESPACE).list().getItems());
         elsewhere.addAll(client.services().inNamespace(PLATFORM_NAMESPACE).list().getItems());
-        assertThat(elsewhere).as("rien dans graal.run.namespace").isEmpty();
+        assertThat(elsewhere).as("nothing in graal.run.namespace").isEmpty();
 
-        // Et chaque objet créé porte le namespace de la cible dans SES métadonnées (aucun graal-run en dur).
+        // And every created object carries the target's namespace in ITS metadata (no hard-coded graal-run).
         List<HasMetadata> created = new ArrayList<>();
         created.addAll(jobs);
         created.addAll(client.configMaps().inNamespace(TARGET_NAMESPACE).list().getItems());
@@ -113,7 +113,7 @@ class RunOnTargetNamespaceTest {
         assertThat(io.fabric8.kubernetes.client.utils.Serialization.asYaml(jobs.getFirst())).doesNotContain("namespace: " + PLATFORM_NAMESPACE);
     }
 
-    /** L'ordonnanceur sur l'apiserver simulé, l'infrastructure donnée, le vrai NamespaceUtils (graal-run). */
+    /** The scheduler on the mock apiserver, the given infrastructure, the real NamespaceUtils (graal-run). */
     private static KubernetesJobSchedulerAdapter scheduler(Infrastructure infrastructure, List<KubernetesTarget> targets) {
         KubernetesClientFactory factory = new KubernetesClientFactory() {
             private KubernetesClient clientFor(KubernetesTarget target) {
@@ -165,7 +165,7 @@ class RunOnTargetNamespaceTest {
 
     private static Tenant tenant() {
         Tenant tenant = TemplateModels.tenant();
-        // Sans metastore : le jeton Hive demanderait un Keycloak (hors du sujet).
+        // Without a metastore: the Hive token would require a Keycloak (out of scope).
         tenant.getMetadata().any().remove("metastore-endpoint");
         return tenant;
     }
@@ -178,15 +178,15 @@ class RunOnTargetNamespaceTest {
         return job;
     }
 
-    /** Les clés qu'un cluster du locataire ne doit JAMAIS lire (ADR 0025). */
+    /** The keys that a tenant's cluster must NEVER read (ADR 0025). */
     private static final List<String> FORBIDDEN_KEYS = List.of("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "LOWCODE_S3_ACCESS_KEY_ID",
             "LOWCODE_S3_SECRET_ACCESS_KEY", "GRAAL_IDENTITY_ID", "GRAAL_IDENTITY_SECRET", "GRAAL_METRICS_USERNAME",
             "GRAAL_METRICS_PASSWORD", "GRAAL_DATABASE_PASSWORD", "GRAAL_GIT_PASSWORD", ".dockerconfigjson");
 
     @Test
-    @DisplayName("infrastructure NON fiable, job sans secret : le run part, et aucun Secret du namespace ne porte de clé RGW, d'identité, de registre ni de métriques")
+    @DisplayName("UNtrusted infrastructure, job without a secret: the run starts, and no Secret of the namespace carries an RGW, identity, registry or metrics key")
     void anUntrustedInfrastructureReceivesNoSecret() {
-        Infrastructure infrastructure = TemplateModels.infrastructure("equipe-non-fiable");
+        Infrastructure infrastructure = TemplateModels.infrastructure("team-non-trusted");
         infrastructure.setTrusted(false);
         Job job = bash();
         job.setIdentityId(null);
@@ -196,8 +196,8 @@ class RunOnTargetNamespaceTest {
         JobRun result = scheduler(infrastructure, new ArrayList<>()).run(tenant(), job, run, List.of()).block(Duration.ofSeconds(30));
 
         assertThat(result).isNotNull();
-        assertThat(client.batch().v1().jobs().inNamespace("equipe-non-fiable").list().getItems()).hasSize(1);
-        assertThat(client.secrets().inNamespace("equipe-non-fiable").list().getItems()).allSatisfy(secret -> {
+        assertThat(client.batch().v1().jobs().inNamespace("team-non-trusted").list().getItems()).hasSize(1);
+        assertThat(client.secrets().inNamespace("team-non-trusted").list().getItems()).allSatisfy(secret -> {
             java.util.Set<String> keys = new java.util.HashSet<>();
             if (secret.getData() != null) {
                 keys.addAll(secret.getData().keySet());
@@ -207,20 +207,20 @@ class RunOnTargetNamespaceTest {
             }
             assertThat(keys).as("Secret %s", secret.getMetadata().getName()).doesNotContainAnyElementsOf(FORBIDDEN_KEYS);
         });
-        assertThat(io.fabric8.kubernetes.client.utils.Serialization.asYaml(client.configMaps().inNamespace("equipe-non-fiable").list()))
-                .as("ni secret du locataire ni identifiants de métriques dans les ConfigMaps").doesNotContain("changeme").doesNotContain("fake-access");
-        // Contre-revue (I) : aucune adresse interne de la plateforme (Keycloak interne, IP de la plateforme, API interne, OTLP).
-        String everything = io.fabric8.kubernetes.client.utils.Serialization.asYaml(client.batch().v1().jobs().inNamespace("equipe-non-fiable").list())
-                + io.fabric8.kubernetes.client.utils.Serialization.asYaml(client.configMaps().inNamespace("equipe-non-fiable").list())
-                + io.fabric8.kubernetes.client.utils.Serialization.asYaml(client.network().networkPolicies().inNamespace("equipe-non-fiable").list());
+        assertThat(io.fabric8.kubernetes.client.utils.Serialization.asYaml(client.configMaps().inNamespace("team-non-trusted").list()))
+                .as("no tenant secret or metrics credentials in the ConfigMaps").doesNotContain("changeme").doesNotContain("fake-access");
+        // Counter-review (I): no internal address of the platform (internal Keycloak, platform IP, internal API, OTLP).
+        String everything = io.fabric8.kubernetes.client.utils.Serialization.asYaml(client.batch().v1().jobs().inNamespace("team-non-trusted").list())
+                + io.fabric8.kubernetes.client.utils.Serialization.asYaml(client.configMaps().inNamespace("team-non-trusted").list())
+                + io.fabric8.kubernetes.client.utils.Serialization.asYaml(client.network().networkPolicies().inNamespace("team-non-trusted").list());
         assertThat(everything).doesNotContain("keycloak.example").doesNotContain("10.0.0.1").doesNotContain("graal-api.example")
                 .doesNotContain("OTEL_EXPORTER_OTLP_ENDPOINT");
     }
 
     @Test
-    @DisplayName("infrastructure NON fiable, job AVEC identité : refus nommé INFRASTRUCTURE_NOT_TRUSTED, aucun objet créé")
+    @DisplayName("UNtrusted infrastructure, job WITH identity: explicit INFRASTRUCTURE_NOT_TRUSTED refusal, no object created")
     void anUntrustedInfrastructureRefusesAJobThatNeedsItsIdentity() {
-        Infrastructure infrastructure = TemplateModels.infrastructure("equipe-refus");
+        Infrastructure infrastructure = TemplateModels.infrastructure("team-refusal");
         infrastructure.setTrusted(false);
         JobRun run = TemplateModels.jobRun();
         run.setParameters(List.of());
@@ -232,8 +232,8 @@ class RunOnTargetNamespaceTest {
                     assertThat(e.getError().getCode()).isEqualTo("INFRASTRUCTURE_NOT_TRUSTED");
                     assertThat(e.getError().getMessage()).contains("the job identity");
                 });
-        assertThat(targets).as("l'apiserver n'est jamais joint").isEmpty();
-        assertThat(client.batch().v1().jobs().inNamespace("equipe-refus").list().getItems()).isEmpty();
-        assertThat(client.secrets().inNamespace("equipe-refus").list().getItems()).isEmpty();
+        assertThat(targets).as("the apiserver is never contacted").isEmpty();
+        assertThat(client.batch().v1().jobs().inNamespace("team-refusal").list().getItems()).isEmpty();
+        assertThat(client.secrets().inNamespace("team-refusal").list().getItems()).isEmpty();
     }
 }

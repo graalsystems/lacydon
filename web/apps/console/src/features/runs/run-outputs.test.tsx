@@ -7,7 +7,7 @@ import { renderWithProviders, stubFetch } from '@/test/render';
 import { RunOutputsSection } from './run-outputs';
 import { locateOutput, runOutputs } from './run-outputs-model';
 
-// Pas de routeur dans les tests d'écran : le lien vers l'explorateur rend son adresse, lisible.
+// No router in screen tests: the link to the explorer renders its address, readable.
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
     to,
@@ -41,11 +41,11 @@ const RUN = {
       outputs: [
         {
           kind: 'HTML',
-          name: 'rapport.html',
+          name: 'report.html',
           bytes: 20480,
-          uri: 's3://energie-demo/rapports/rapport-energie/run_1/rapport.html',
+          uri: 's3://energie-demo/reports/energy-report/run_1/report.html',
         },
-        { kind: 'EXCEL', name: 'synthese.xlsx', bytes: 5120, uri: 's3://autre/x/synthese.xlsx' },
+        { kind: 'EXCEL', name: 'summary.xlsx', bytes: 5120, uri: 's3://other/x/summary.xlsx' },
         { kind: 'LISTING', name: 'listing.txt' },
         { kind: 'CSV' },
         'pas un objet',
@@ -56,16 +56,16 @@ const RUN = {
 
 const BUCKETS = [
   { id: 'bkt_energie', name: 'energie-demo', uri: { type: 's3', path: 's3://energie-demo' } },
-  { id: 'bkt_base', name: 'base', uri: { type: 'managed', path: 's3://autre/base' } },
+  { id: 'bkt_base', name: 'base', uri: { type: 'managed', path: 's3://other/base' } },
 ];
 
-describe('fichiers produits d’un run (results.outputs)', () => {
+describe('output files of a run (results.outputs)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('lit les sorties déclarées, et ignore ce qui n’en est pas', () => {
+  it('reads the declared outputs, and ignores what is not one', () => {
     expect(runOutputs(RUN).map((output) => output.name)).toEqual([
-      'rapport.html',
-      'synthese.xlsx',
+      'report.html',
+      'summary.xlsx',
       'listing.txt',
     ]);
     expect(runOutputs({ id: 'r' } as ContractRun)).toEqual([]);
@@ -74,40 +74,40 @@ describe('fichiers produits d’un run (results.outputs)', () => {
     ).toEqual([]);
   });
 
-  it('situe une sortie dans le bucket qui la porte, relativement à sa base', () => {
-    expect(locateOutput('s3://energie-demo/rapports/j/run_1/rapport.html', BUCKETS)).toEqual({
+  it('locates an output in the bucket that holds it, relative to its base', () => {
+    expect(locateOutput('s3://energie-demo/reports/j/run_1/report.html', BUCKETS)).toEqual({
       bucketId: 'bkt_energie',
-      key: 'rapports/j/run_1/rapport.html',
-      folder: 'rapports/j/run_1/',
+      key: 'reports/j/run_1/report.html',
+      folder: 'reports/j/run_1/',
     });
-    expect(locateOutput('s3://autre/base/r/x.csv', BUCKETS)).toEqual({
+    expect(locateOutput('s3://other/base/r/x.csv', BUCKETS)).toEqual({
       bucketId: 'bkt_base',
       key: 'r/x.csv',
       folder: 'r/',
     });
-    // Hors de la base du bucket, ou bucket inconnu : pas de lien.
-    expect(locateOutput('s3://autre/x/synthese.xlsx', BUCKETS)).toBeUndefined();
-    expect(locateOutput('s3://inconnu/a.html', BUCKETS)).toBeUndefined();
+    // Outside the bucket base, or unknown bucket: no link.
+    expect(locateOutput('s3://other/x/summary.xlsx', BUCKETS)).toBeUndefined();
+    expect(locateOutput('s3://unknown/a.html', BUCKETS)).toBeUndefined();
   });
 
-  it('rend la section : nom, type, taille ; téléchargement et dossier pour une sortie située', async () => {
+  it('renders the section: name, type, size; download and folder for a located output', async () => {
     stubFetch([{ match: /\/buckets$/u, body: BUCKETS }]);
     renderWithProviders(<RunOutputsSection tenantId="energie" run={RUN} />);
-    expect(await screen.findByText('rapport.html')).toBeTruthy();
-    expect(screen.getByText('synthese.xlsx')).toBeTruthy();
+    expect(await screen.findByText('report.html')).toBeTruthy();
+    expect(screen.getByText('summary.xlsx')).toBeTruthy();
     expect(screen.getByText('listing.txt')).toBeTruthy();
     expect(screen.getByText('HTML')).toBeTruthy();
-    // Non situable : l'URI reste lisible.
-    expect(screen.getByText('s3://autre/x/synthese.xlsx')).toBeTruthy();
+    // Non situable : l'URI reste readable.
+    expect(screen.getByText('s3://other/x/summary.xlsx')).toBeTruthy();
     const browse = await screen.findAllByTestId('run-output-browse');
     expect(browse).toHaveLength(1);
     expect(browse[0]!.getAttribute('href')).toBe(
-      '/energie/buckets/bkt_energie?tab=files&path=rapports%2Frapport-energie%2Frun_1%2F',
+      '/energie/buckets/bkt_energie?tab=files&path=reports%2Fenergy-report%2Frun_1%2F',
     );
-    expect(screen.getByRole('button', { name: /rapport\.html/u })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /report\.html/u })).toBeTruthy();
   });
 
-  it('n’existe pas pour un run qui ne déclare aucune sortie', () => {
+  it('does not exist for a run that declares no output', () => {
     const { container } = renderWithProviders(
       <RunOutputsSection tenantId="energie" run={{ id: 'r' } as ContractRun} />,
     );

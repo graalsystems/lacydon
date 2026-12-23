@@ -44,9 +44,9 @@ public class IdentityHandler {
     private final ObjectMapper objectMapper;
 
     /**
-     * L'administrateur de la PLATEFORME (2026-10-03). Avant : tout jeton dont {@code iss} finit par
-     * {@code realms/admin} — une Application ou une identité de job du locataire {@code graal-admin}
-     * comprises, sans le rôle {@code platform-admin}. Garde : {@code PlatformAdministratorOnlyTest}.
+     * The PLATFORM administrator (2026-10-03). Before: any token whose {@code iss} ends with
+     * {@code realms/admin} — including an Application or a job identity of the {@code graal-admin}
+     * tenant, without the {@code platform-admin} role. Guard: {@code PlatformAdministratorOnlyTest}.
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();
@@ -113,8 +113,8 @@ public class IdentityHandler {
                         .flatMap(tenant ->
                                 request.bodyToMono(Identity.class)
                                         .flatMap(identity -> this.identityManagerInputPort.createIdentity(tenant, identity))
-                                        // Vue Internal pour TOUT appelant : c'est la revelation unique du secret
-                                        // (IdentityMixin). Les lectures, elles, gardent isAdmin ? Internal : Public.
+                                        // Internal view for EVERY caller: this is the one-time reveal of the secret
+                                        // (IdentityMixin). Reads, for their part, keep isAdmin ? Internal : Public.
                                         .flatMap(m -> ServerResponse.created(request.uriBuilder().pathSegment(m.getId()).build())
                                                 .contentType(Constants.DATA_IDENTITY)
                                                 .hint(JacksonCodecSupport.JSON_VIEW_HINT, Views.Internal.class)
@@ -135,8 +135,8 @@ public class IdentityHandler {
     }
 
     /**
-     * {@code POST /identities/{identity_id}/secret} ({@code rotateIdentitySecret}) : vue Internal
-     * pour TOUT appelant, comme a la creation — c'est la revelation unique du nouveau secret.
+     * {@code POST /identities/{identity_id}/secret} ({@code rotateIdentitySecret}): Internal view
+     * for EVERY caller, as at creation — this is the one-time reveal of the new secret.
      */
     public Mono<ServerResponse> rotateIdentitySecret(ServerRequest request) {
         String identityId = request.pathVariable("identity_id");
@@ -172,8 +172,8 @@ public class IdentityHandler {
 
     public Mono<ServerResponse> updateIdentity(ServerRequest request) {
         String identityId = request.pathVariable("identity_id");
-        // La vue des lectures (audit du 2026-10-25) : sans elle, la réponse du PATCH rendait le secret DESCELLÉ
-        // (IdentityManager.updateIdentity rend l'identité ouverte) à tout éditeur de l'identité.
+        // The view used for reads (audit of 2026-10-25): without it, the PATCH response returned the UNSEALED secret
+        // (IdentityManager.updateIdentity returns the opened identity) to any editor of the identity.
         return isAdmin()
                 .flatMap(isAdmin -> this.tenantWebArgumentResolver.getTenant(request)
                         .flatMap(tenant ->

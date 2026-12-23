@@ -17,14 +17,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RunEventFailureReasonsTest {
 
     @Test
-    @DisplayName("un Job arrêté par sa podFailurePolicy (graal-sas, code 2 ou 3) fait échouer le run")
+    @DisplayName("a Job stopped by its podFailurePolicy (graal-sas, code 2 or 3) makes the run fail")
     void podFailurePolicyIsAFailure() {
-        // Raison relevée sur dev le 2026-10-19 : « PodFailurePolicy … exit code 2 matching FailJob rule at index 0 »
+        // Reason recorded on dev on 2026-10-19: "PodFailurePolicy … exit code 2 matching FailJob rule at index 0"
         assertThat(RunEventWatcher.isJobFailure("PodFailurePolicy")).isTrue();
     }
 
     @Test
-    @DisplayName("les raisons d'échec déjà connues le restent, la réussite et la création n'en sont pas")
+    @DisplayName("the already known failure reasons remain so, success and creation are not among them")
     void knownReasons() {
         assertThat(RunEventWatcher.isJobFailure("Failed")).isTrue();
         assertThat(RunEventWatcher.isJobFailure("BackoffLimitExceeded")).isTrue();

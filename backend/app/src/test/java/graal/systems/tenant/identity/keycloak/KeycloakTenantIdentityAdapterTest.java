@@ -36,18 +36,18 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Le provisionnement d'un realm tenant — etape S3 du plan, contrat dans
+ * The provisioning of a tenant realm — step S3 of the plan, contract in
  * {@code dev/keycloak/README.md} §5.
  *
- * <p>Trois choses y manquaient, et chacune se voit ici :</p>
+ * <p>Three things were missing there, and each shows here:</p>
  * <ol>
- *   <li><strong>aucun client d'« Application graal »</strong> : pas d'identite pour un agent MCP
- *       (releve par le chantier MCP : « sans ce geste, l'acte 7 n'a pas d'identite ») ;</li>
- *   <li><strong>{@code graal-ui} sans PKCE et avec {@code redirectUris: ["*"]}</strong> — un code
- *       d'autorisation pouvait partir vers n'importe quelle URL ;</li>
- *   <li><strong>l'alias du fournisseur d'identite</strong> etait {@code admin} tandis que le
- *       resolveur d'authentification appelait {@code /broker/keycloak-admin/token} : Keycloak
- *       route sur l'alias, l'appel repondait 404 en silence.</li>
+ *   <li><strong>no "graal Application" client</strong>: no identity for an MCP agent
+ *       (noted by the MCP workstream: "without this gesture, act 7 has no identity");</li>
+ *   <li><strong>{@code graal-ui} without PKCE and with {@code redirectUris: ["*"]}</strong> — an
+ *       authorization code could go to any URL;</li>
+ *   <li><strong>the identity provider alias</strong> was {@code admin} while the
+ *       authentication resolver called {@code /broker/keycloak-admin/token}: Keycloak
+ *       routes on the alias, the call silently returned 404.</li>
  * </ol>
  */
 class KeycloakTenantIdentityAdapterTest {
@@ -60,9 +60,9 @@ class KeycloakTenantIdentityAdapterTest {
     @BeforeEach
     void before() {
         this.keycloak = mock(Keycloak.class, Answers.RETURNS_DEEP_STUBS);
-        // Les secrets des clients sont scelles par le coffre (ADR 0015) : il faut qu'ils existent.
-        // Les deep stubs rendent null par defaut, et null n'est pas un secret.
-        when(this.keycloak.realms().realm(anyString()).clients().get(any()).getSecret().getValue()).thenReturn("secret-de-test");
+        // The client secrets are sealed by the vault (ADR 0015): they must exist.
+        // Deep stubs return null by default, and null is not a secret.
+        when(this.keycloak.realms().realm(anyString()).clients().get(any()).getSecret().getValue()).thenReturn("test-secret");
         this.adapter = new KeycloakTenantIdentityAdapter(new SharedPublicUrlsUtils(null), this.keycloak, this.store);
         set("uiClientId", "graal-ui");
         set("proxyClientId", "proxy");
@@ -84,10 +84,10 @@ class KeycloakTenantIdentityAdapterTest {
         this.tenant.setRealm("energie-demo");
     }
 
-    // --- le client UI ---------------------------------------------------------------------------
+    // --- the UI client --------------------------------------------------------------------------
 
     @Test
-    @DisplayName("graal-ui impose PKCE S256 et coupe implicit, device et ROPC")
+    @DisplayName("graal-ui enforces PKCE S256 and disables implicit, device and ROPC")
     void theConsoleClientEnforcesPkce() {
         ClientRepresentation ui = this.adapter.createUIClient(this.tenant);
 
@@ -99,7 +99,7 @@ class KeycloakTenantIdentityAdapterTest {
     }
 
     @Test
-    @DisplayName("les URI de redirection sont celles configurees, pas *")
+    @DisplayName("the redirect URIs are the configured ones, not *")
     void redirectUrisAreNarrowedWhenConfigured() {
         this.adapter.setUiRedirectUris("https://app.graal.systems, https://app.dev.graal.systems/");
 
@@ -113,7 +113,7 @@ class KeycloakTenantIdentityAdapterTest {
     }
 
     @Test
-    @DisplayName("les rappels exacts du connecteur claude.ai s'ajoutent aux redirectUris, sans /* et sans toucher aux webOrigins")
+    @DisplayName("the exact callbacks of the claude.ai connector are added to redirectUris, without /* and without touching webOrigins")
     void extraRedirectUrisAreExactAndLeaveWebOriginsAlone() {
         this.adapter.setUiRedirectUris("https://app.graal.systems");
         this.adapter.setUiExtraRedirectUris("https://claude.ai/api/mcp/auth_callback, https://claude.com/api/mcp/auth_callback");
@@ -126,7 +126,7 @@ class KeycloakTenantIdentityAdapterTest {
     }
 
     @Test
-    @DisplayName("sans configuration on garde * — le comportement du legacy, mais dit a voix haute")
+    @DisplayName("without configuration we keep * — the legacy behavior, but said out loud")
     void redirectUrisFallBackToTheLegacyWildcard() {
         ClientRepresentation ui = this.adapter.createUIClient(this.tenant);
 
@@ -135,17 +135,17 @@ class KeycloakTenantIdentityAdapterTest {
     }
 
     @Test
-    @DisplayName("le grant password reste possible, mais seulement si on le demande")
+    @DisplayName("the password grant remains possible, but only if requested")
     void ropcIsOptInOnly() {
         this.adapter.setUiDirectAccessGrants(true);
 
         assertThat(this.adapter.createUIClient(this.tenant).isDirectAccessGrantsEnabled()).isTrue();
     }
 
-    // --- l'Application graal du locataire --------------------------------------------------------
+    // --- the tenant's graal Application ---------------------------------------------------------
 
     @Test
-    @DisplayName("createTenant cree l'« Application graal » : client_credentials, aucun flux interactif")
+    @DisplayName("createTenant creates the 'graal Application': client_credentials, no interactive flow")
     void theTenantGetsAnAgentIdentity() {
         ClientRepresentation agent = provisionAndCapture("graal-agent");
 
@@ -158,7 +158,7 @@ class KeycloakTenantIdentityAdapterTest {
     }
 
     @Test
-    @DisplayName("l'agent porte le locataire, et n'agit pour le compte d'AUCUN utilisateur")
+    @DisplayName("the agent carries the tenant, and acts on behalf of NO user")
     void theAgentCarriesItsTenantAndImpersonatesNobody() {
         ClientRepresentation agent = provisionAndCapture("graal-agent");
 
@@ -169,35 +169,35 @@ class KeycloakTenantIdentityAdapterTest {
                 .orElseThrow();
         assertThat(tenantClaim).containsEntry("claim.value", "energie-demo");
 
-        // Pas de revendication `user` : contrairement aux Applications creees par
-        // POST /applications, cette identite n'herite des droits de personne. Depuis le correctif
-        // RBAC du S3, elle arrive donc avec zero droit, jusqu'a affectation explicite.
+        // No `user` claim: unlike Applications created by
+        // POST /applications, this identity inherits nobody's permissions. Since the
+        // S3 RBAC fix, it therefore arrives with zero permission, until explicit assignment.
         assertThat(agent.getProtocolMappers())
                 .extracting(ProtocolMapperRepresentation::getName)
                 .doesNotContain("user");
     }
 
     @Test
-    @DisplayName("le secret de l'agent est range dans les metadonnees du locataire, comme celui du proxy")
+    @DisplayName("the agent secret is stored in the tenant metadata, like the proxy's")
     void theAgentSecretIsStoredOnTheTenant() {
         provisionAndCapture("graal-agent");
 
-        // ADR 0015 : le secret est SCELLE dans la metadonnee (enc:v1:…), jamais en clair, et la
-        // cle est marquee secrete pour que l'API ne la rende pas.
+        // ADR 0015: the secret is SEALED in the metadata (enc:v1:…), never in clear, and the
+        // key is marked secret so that the API does not return it.
         assertThat(this.tenant.getMetadata().any()).containsEntry("agent-client-id", "graal-agent");
         String sealed = this.tenant.getMetadata().any().get("agent-client-secret").toString();
-        assertThat(sealed).startsWith("enc:v2:").doesNotContain("secret-de-test");
+        assertThat(sealed).startsWith("enc:v2:").doesNotContain("test-secret");
         assertThat(this.tenant.getMetadata().isSecret("agent-client-secret")).isTrue();
-        assertThat(this.store.open(this.tenant, "agent-client-secret", sealed)).isEqualTo("secret-de-test");
+        assertThat(this.store.open(this.tenant, "agent-client-secret", sealed)).isEqualTo("test-secret");
         String proxy = this.tenant.getMetadata().any().get("proxy-client-secret").toString();
         assertThat(proxy).startsWith("enc:v2:");
         assertThat(this.tenant.getMetadata().isSecret("proxy-client-secret")).isTrue();
     }
 
-    // --- le fournisseur d'identite ----------------------------------------------------------------
+    // --- the identity provider ------------------------------------------------------------------
 
     @Test
-    @DisplayName("l'alias du fournisseur d'identite est celui que le resolveur va chercher")
+    @DisplayName("the identity provider alias is the one the resolver looks for")
     void theIdentityProviderAliasMatchesTheBrokerEndpoint() {
         stubClients();
         ArgumentCaptor<IdentityProviderRepresentation> captor =
@@ -212,7 +212,7 @@ class KeycloakTenantIdentityAdapterTest {
         assertThat(captor.getValue().isStoreToken()).isTrue();
     }
 
-    // --- outillage --------------------------------------------------------------------------------
+    // --- tooling --------------------------------------------------------------------------------
 
     private ClientRepresentation provisionAndCapture(String clientId) {
         stubClients();
@@ -235,15 +235,15 @@ class KeycloakTenantIdentityAdapterTest {
 
         ClientResource resource = mock(ClientResource.class);
         CredentialRepresentation credential = new CredentialRepresentation();
-        credential.setValue("secret-de-test");
+        credential.setValue("test-secret");
         when(resource.getSecret()).thenReturn(credential);
         when(this.keycloak.realms().realm(anyString()).clients().get(anyString())).thenReturn(resource);
     }
 
-    // --- le SMTP du realm (l'ancien // TODO, 2026-10-06) --------------------------------------------
+    // --- the realm's SMTP (the old // TODO, 2026-10-06) ------------------------------------------
 
     @Test
-    @DisplayName("relais sans compte (Mailpit) : SMTP posé, sans authentification ni identifiants")
+    @DisplayName("relay without account (Mailpit): SMTP set, without authentication or credentials")
     void anAnonymousRelayIsNotAuthenticated() {
         Map<String, String> smtp = this.adapter.realmSmtpServer();
 
@@ -252,17 +252,17 @@ class KeycloakTenantIdentityAdapterTest {
     }
 
     @Test
-    @DisplayName("relais authentifié : auth=true, compte et mot de passe transmis")
+    @DisplayName("authenticated relay: auth=true, account and password passed")
     void anAuthenticatedRelayCarriesItsAccount() {
         set("smtpUsername", "apikey");
-        set("smtpPassword", "mot-de-passe-de-test");
+        set("smtpPassword", "test-password");
 
         assertThat(this.adapter.realmSmtpServer()).containsEntry("auth", "true").containsEntry("user", "apikey")
-                .containsEntry("password", "mot-de-passe-de-test").containsEntry("starttls", "true");
+                .containsEntry("password", "test-password").containsEntry("starttls", "true");
     }
 
     @Test
-    @DisplayName("SMTP non configuré (GRAAL_SMTP_HOST vide) : le realm n'en reçoit aucun, plus un SMTP sans hôte")
+    @DisplayName("SMTP not configured (GRAAL_SMTP_HOST empty): the realm receives none, no more SMTP without host")
     void noHostNoSmtp() {
         set("smtpHost", "");
 

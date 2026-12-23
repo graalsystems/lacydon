@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Fixtures communes : stockage `file://`, horloge pilotable, fabrique de contextes d'exécution."""
+"""Common fixtures: `file://` storage, controllable clock, factory of execution contexts."""
 
 from __future__ import annotations
 
@@ -19,13 +19,13 @@ from graal_corpus.settings import Settings
 
 os.environ.setdefault(
     "RUNTIME__DLTHUB_TELEMETRY", "false"
-)  # dlt ne sort jamais du test
+)  # dlt never leaves the test
 
 T0 = 1_796_000_000.0  # 2026-11-30
 
 
 class StepClock:
-    """Horloge déterministe : chaque lecture avance de `step` secondes."""
+    """Deterministic clock: each read advances by `step` seconds."""
 
     def __init__(self, start: float = T0, step: float = 0.0) -> None:
         self.t = start
@@ -38,7 +38,7 @@ class StepClock:
 
 
 class Env:
-    """Un banc d'essai : stockage, faux services, fabrique de `Runtime`."""
+    """A test bench: storage, fake services, `Runtime` factory."""
 
     def __init__(self, tmp_path: Path) -> None:
         self.tmp = tmp_path

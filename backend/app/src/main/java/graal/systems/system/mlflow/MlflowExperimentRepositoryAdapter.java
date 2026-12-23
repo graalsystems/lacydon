@@ -38,22 +38,22 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Les expériences de {@code /api/v1/projects/{p}/experiments} sur le serveur de suivi MLflow (F7.1,
- * ADR 0042 §2), aux conventions du proxy : une expérience est l'expérience MLflow
- * {@code <locataire>/<projet>/<nom>} portant les tags {@value MlflowNames#TAG_TENANT} et
- * {@value MlflowNames#TAG_PROJECT}, un run d'expérience est le run MLflow. Ce que le client
- * {@code mlflow} d'un run écrit par le proxy se lit donc dans l'API et dans la console, et inversement.
+ * The experiments of {@code /api/v1/projects/{p}/experiments} on the MLflow tracking server (F7.1,
+ * ADR 0042 §2), with the proxy's conventions: an experiment is the MLflow experiment
+ * {@code <tenant>/<project>/<name>} carrying the tags {@value MlflowNames#TAG_TENANT} and
+ * {@value MlflowNames#TAG_PROJECT}, an experiment run is the MLflow run. What the {@code mlflow}
+ * client of a run writes through the proxy is therefore read in the API and in the console, and vice versa.
  *
- * <p>Choisi à la place du magasin PostgreSQL ({@code R2dbcExperimentRepositoryAdapterImpl}) dès qu'un
- * serveur est configuré ({@code graal.mlflow.url}). Les DROITS, quotas, activités et affectations
- * restent ceux de {@code ExperimentManager}, qui ne voit pas la différence : seul le magasin change.</p>
+ * <p>Chosen instead of the PostgreSQL store ({@code R2dbcExperimentRepositoryAdapterImpl}) as soon as a
+ * server is configured ({@code graal.mlflow.url}). PERMISSIONS, quotas, activities and assignments
+ * remain those of {@code ExperimentManager}, which sees no difference: only the store changes.</p>
  *
  * <ul>
- *   <li>description = tag {@code mlflow.note.content} (celui qu'affiche MLflow) ; étiquettes = tags
- *       hors {@code graal.*} et {@code mlflow.*} ; propriétaire = tag {@code graal.owner} ;</li>
- *   <li>un run créé par un run graal (jeton de run, proxy) porte {@code graal.job_id} et
- *       {@code graal.job_run_id} : l'API les rend dans {@code job_id} / {@code job_run_id} ;</li>
- *   <li>une expérience supprimée ({@code lifecycle_stage = deleted}) est absente.</li>
+ *   <li>description = tag {@code mlflow.note.content} (the one MLflow displays); tags = tags
+ *       other than {@code graal.*} and {@code mlflow.*}; owner = tag {@code graal.owner};</li>
+ *   <li>a run created by a graal run (run token, proxy) carries {@code graal.job_id} and
+ *       {@code graal.job_run_id}: the API returns them in {@code job_id} / {@code job_run_id};</li>
+ *   <li>a deleted experiment ({@code lifecycle_stage = deleted}) is absent.</li>
  * </ul>
  */
 public class MlflowExperimentRepositoryAdapter implements ExperimentRepositoryAdapter {
@@ -71,7 +71,7 @@ public class MlflowExperimentRepositoryAdapter implements ExperimentRepositoryAd
         this.mlflow = mlflow;
     }
 
-    // --- expériences -----------------------------------------------------------------------------
+    // --- experiments -----------------------------------------------------------------------------
 
     @Override
     public Mono<Page<Experiment>> findExperiments(Tenant tenant, Project project, Pageable pageable, Optional<String> name) {
@@ -259,7 +259,7 @@ public class MlflowExperimentRepositoryAdapter implements ExperimentRepositoryAd
                 .map(all -> page(all, pageable));
     }
 
-    // --- métriques et paramètres ---------------------------------------------------------------
+    // --- metrics and parameters ----------------------------------------------------------------
 
     @Override
     public Mono<RunMetric> logRunMetric(Tenant tenant, Project project, Experiment experiment, ExperimentRun run, RunMetric runMetric) {
@@ -297,7 +297,7 @@ public class MlflowExperimentRepositoryAdapter implements ExperimentRepositoryAd
 
     @Override
     public Flux<RunMetric> getExperimentMetrics(Tenant tenant, Project project, Experiment exp) {
-        // La dernière valeur de chaque métrique, par run (ce que montre la comparaison des runs).
+        // The latest value of each metric, per run (what the run comparison shows).
         return searchRuns(exp.getId()).concatMap(node -> {
             String runId = MlflowNames.text(node.path("info"), "run_id");
             return Flux.fromIterable(list(node.path("data").path("metrics"))).map(metric -> toMetric(runId, metric));
@@ -331,7 +331,7 @@ public class MlflowExperimentRepositoryAdapter implements ExperimentRepositoryAd
                 });
     }
 
-    // --- correspondances -----------------------------------------------------------------------
+    // --- matches -----------------------------------------------------------------------
 
     private Optional<Experiment> toExperiment(String tenant, JsonNode node) {
         if (node == null || node.isMissingNode() || !tenant.equals(MlflowNames.tag(node, MlflowNames.TAG_TENANT))
@@ -472,7 +472,7 @@ public class MlflowExperimentRepositoryAdapter implements ExperimentRepositoryAd
                 return status;
             }
         }
-        // Le vocabulaire de graal (runs de jobs) : complete → FINISHED.
+        // The graal vocabulary (job runs): complete → FINISHED.
         if ("complete".equalsIgnoreCase(value.trim()) || "completed".equalsIgnoreCase(value.trim())) {
             return "FINISHED";
         }

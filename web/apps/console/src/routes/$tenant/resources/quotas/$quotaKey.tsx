@@ -5,7 +5,7 @@ import { QUOTA_TABS, type QuotaTab } from '@/features/admin/shared/tabs';
 import { QuotaDetailPage } from '@/features/admin/quotas/quota-detail-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Détail d'un quota et demande d'augmentation. L'onglet actif vit dans l'URL (`?tab=`). */
+/** Detail of a quota and increase request. The active tab lives in the URL (`?tab=`). */
 export const Route = createFileRoute('/$tenant/resources/quotas/$quotaKey')({
   validateSearch: (search: Record<string, unknown>): { tab: QuotaTab } => ({
     tab: QUOTA_TABS.parse(search['tab']),

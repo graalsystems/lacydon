@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Setup Vitest (jsdom). Les matchers @testing-library/jest-dom ne sont pas utilisés : assertions natives.
+// Vitest setup (jsdom). The @testing-library/jest-dom matchers are not used: native assertions.
 //
-// `globals: true` n'est pas activé dans vitest.config.ts : le nettoyage automatique de
-// @testing-library/react ne se branche donc pas tout seul, et deux tests de suite rendraient
-// leurs composants dans le MÊME document (« Found multiple elements… »). On le branche ici.
+// `globals: true` is not enabled in vitest.config.ts: the automatic cleanup of
+// @testing-library/react therefore does not hook itself up, and two tests in a row would render
+// their components in the SAME document ("Found multiple elements…"). We hook it up here.
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 

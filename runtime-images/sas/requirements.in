@@ -1,11 +1,11 @@
-# Entrées directes de l'image sas (graal-sas, docs/adr/0052). Mêmes versions que l'image python pour le
-# socle données (pandas, pyarrow, s3fs, boto3, pyiceberg, sqlalchemy, psycopg2-binary) ; en plus :
-# - duckdb : moteur de PROC SQL (MIT) ;
-# - sqlglot : analyse et réécriture du SQL (MIT) ;
-# - openpyxl : PROC IMPORT/EXPORT DBMS=XLSX, LIBNAME XLSX en lecture, ODS EXCEL (MIT) ;
-# - dulwich : dépôt git d'un projet SAS cloné par le run, sans binaire git ni perl (Apache-2.0).
-# Verrou complet à empreintes : requirements.lock (commande en tête), installé en --no-deps
-# --require-hashes --only-binary=:all:. Régénérer le verrou après toute modification.
+# Direct inputs of the sas image (graal-sas, docs/adr/0052). Same versions as the python image for the
+# data base (pandas, pyarrow, s3fs, boto3, pyiceberg, sqlalchemy, psycopg2-binary); in addition:
+# - duckdb: PROC SQL engine (MIT);
+# - sqlglot: SQL parsing and rewriting (MIT);
+# - openpyxl: PROC IMPORT/EXPORT DBMS=XLSX, read-only LIBNAME XLSX, ODS EXCEL (MIT);
+# - dulwich: git repository of a SAS project cloned by the run, without a git binary or perl (Apache-2.0).
+# Complete lock with hashes: requirements.lock (command at the top), installed with --no-deps
+# --require-hashes --only-binary=:all:. Regenerate the lock after any change.
 pandas==3.0.6
 pyarrow==25.0.1
 s3fs==2026.9.0

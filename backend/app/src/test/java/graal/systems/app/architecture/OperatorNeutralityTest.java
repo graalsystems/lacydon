@@ -25,19 +25,19 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * DP-1 (2026-11-12) : le code principal ne nomme AUCUN hôte d'un exploitant — ni registre d'images par défaut,
- * ni serveur, ni lien. Avant, {@code registry.example.com} était le défaut de dix fichiers : graal ne
- * s'installait pas ailleurs sans recompiler. Les valeurs d'un exploitant vivent dans SES valeurs de déploiement
- * ({@code deploy/<chart>/values-<env>.yaml}), jamais dans {@code src/main}. Les tests peuvent en citer : ce sont des
- * données d'essai, posées explicitement.
+ * DP-1 (2026-11-12): the main code names NO host of an operator — no default image registry,
+ * no server, no link. Before, {@code registry.example.com} was the default of ten files: graal could not
+ * be installed elsewhere without recompiling. An operator's values live in THEIR deployment values
+ * ({@code deploy/<chart>/values-<env>.yaml}), never in {@code src/main}. Tests may name some: they are
+ * test data, set explicitly.
  */
 class OperatorNeutralityTest {
 
-    /** Un nom d'hôte sous le domaine de l'exploitant de la plateforme graal de Operateur. */
-    private static final Pattern OPERATOR_HOST = Pattern.compile("(?i)\\b[a-z0-9-]+(\\.[a-z0-9-]+)*\\.operateur\\.com\\b");
+    /** A host name under the domain of the operator of Operator's graal platform. */
+    private static final Pattern OPERATOR_HOST = Pattern.compile("(?i)\\b[a-z0-9-]+(\\.[a-z0-9-]+)*\\.operator\\.com\\b");
 
     @Test
-    @DisplayName("DP-1 : aucun hôte d'exploitant (*.operateur.com) dans src/main, code, gabarits et configuration compris")
+    @DisplayName("DP-1: no operator host (*.operator.com) in src/main, code, templates and configuration included")
     void noOperatorHostInMainSources() throws IOException {
         Path base = Path.of(System.getProperty("basedir", "."));
         List<Path> roots = List.of(base.resolve("src/main"), base.resolveSibling("protocol").resolve("src/main"));
@@ -71,7 +71,7 @@ class OperatorNeutralityTest {
                 }
             }
         }
-        assertThat(scanned).as("fichiers lus sous %s", roots).isGreaterThan(100);
-        assertThat(found).as("hôtes d'exploitant dans le code principal (les poser dans les valeurs de déploiement)").isEmpty();
+        assertThat(scanned).as("files read under %s", roots).isGreaterThan(100);
+        assertThat(found).as("operator hosts in the main code (set them in the deployment values)").isEmpty();
     }
 }

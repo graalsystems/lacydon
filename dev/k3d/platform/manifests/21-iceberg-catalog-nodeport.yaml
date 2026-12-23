@@ -1,15 +1,15 @@
-# POSTE LOCAL SEULEMENT — rien de tel dans deploy/.
+# LOCAL WORKSTATION ONLY — nothing like it in deploy/.
 #
-# La façade REST Iceberg (ADR 0029) lit le catalogue JDBC dans la base `iceberg` du PostgreSQL de la
-# plateforme, comme Trino. En cluster, graal-api est dans le namespace `graal` et joint le Service
-# `graal-postgres-cluster`. Sur le poste, la « pile A » fait tourner graal-api HORS du cluster
-# (dev/api-image.sh, conteneur attaché au réseau docker `k3d-graal`) : ce NodePort lui expose le
-# primaire Spilo sur `k3d-graal-server-0:30432` (TLS exigé par Spilo, rôle `trino`, Secret de
-# l'opérateur relu par dev/api-image.sh). Rien n'est publié sur l'hôte.
+# The Iceberg REST façade (ADR 0029) reads the JDBC catalog in the `iceberg` database of the
+# platform's PostgreSQL, like Trino. In cluster, graal-api is in the `graal` namespace and reaches the
+# `graal-postgres-cluster` Service. On the workstation, "stack A" runs graal-api OUTSIDE the cluster
+# (dev/api-image.sh, container attached to the `k3d-graal` docker network): this NodePort exposes the
+# Spilo primary to it on `k3d-graal-server-0:30432` (TLS required by Spilo, role `trino`, operator
+# Secret read back by dev/api-image.sh). Nothing is published on the host.
 apiVersion: v1
 kind: Service
 metadata:
-  name: graal-iceberg-catalog-poste-local
+  name: graal-iceberg-catalog-desk-local
   namespace: graal
   labels:
     app.kubernetes.io/part-of: dev-k3d-platform

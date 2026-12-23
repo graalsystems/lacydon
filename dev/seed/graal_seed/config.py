@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Configuration du seed, au même contrat que `dev/lib/common.sh` :
+"""Seed configuration, with the same contract as `dev/lib/common.sh`:
 
-- `dev/.env` est lu **clé par clé**, jamais sourcé (il contient des secrets) ;
-- une variable d'environnement explicite gagne toujours sur `dev/.env` ;
-- les valeurs non secrètes (URL Keycloak, port et identité S3) viennent de `docker compose config`,
-  la source de vérité de la boucle locale — pas d'une copie en dur ici.
+- `dev/.env` is read **key by key**, never sourced (it contains secrets);
+- an explicit environment variable always wins over `dev/.env`;
+- non-secret values (Keycloak URL, S3 port and identity) come from `docker compose config`,
+  the source of truth of the local loop — not from a hard-coded copy here.
 
-Rien de ce fichier n'écrit un secret ailleurs que dans `dev/.env` (gitignoré, chmod 600), et le
-seul secret qu'il y écrit est celui de l'application `agent-mcp` (voir `etapes.py`).
+Nothing in this file writes a secret anywhere other than `dev/.env` (gitignored, chmod 600), and the
+only secret it writes there is that of the `agent-mcp` application (see `steps.py`).
 """
 
 from __future__ import annotations
@@ -26,13 +26,13 @@ DEV_DIR = SEED_DIR.parent  # dev
 REPO_ROOT = DEV_DIR.parent
 
 
-def _fichier_env() -> Path:
-    """`dev/.env` vit dans le CLONE PRINCIPAL : un worktree n'en a pas de copie (gitignoré).
+def _env_file() -> Path:
+    """`dev/.env` lives in the MAIN CLONE: a worktree has no copy of it (gitignored).
 
-    Même repli que `dev/lib/common.sh` (2026-09-26) : `GRAAL_DEV_ENV` l'emporte ; sinon celui du
-    worktree s'il existe ; sinon celui du clone principal. Sans repli, le seed lancé depuis un
-    worktree déclarait « GRAAL_SEED_CLIENT_SECRET absent de dev/.env » alors qu'il est là, à côté
-    (mesuré le 2026-10-03, dev/k3d/platform/checks/deux-repliques.sh).
+    Same fallback as `dev/lib/common.sh` (2026-09-26): `GRAAL_DEV_ENV` wins; otherwise that of the
+    worktree if it exists; otherwise that of the main clone. Without a fallback, the seed run from a
+    worktree declared "GRAAL_SEED_CLIENT_SECRET missing from dev/.env" although it is there, next door
+    (measured on 2026-10-03, dev/k3d/platform/checks/two-replicas.sh).
     """
     force = os.environ.get("GRAAL_DEV_ENV")
     if force:
@@ -41,88 +41,88 @@ def _fichier_env() -> Path:
     if local.is_file():
         return local
     try:
-        commun = subprocess.run(
+        common = subprocess.run(
             ["git", "-C", str(DEV_DIR), "rev-parse", "--path-format=absolute", "--git-common-dir"],
             check=True, capture_output=True, text=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return local
-    principal = Path(commun).parent / "dev" / ".env"
+    principal = Path(common).parent / "dev" / ".env"
     return principal if principal.is_file() else local
 
 
-ENV_FILE = _fichier_env()
+ENV_FILE = _env_file()
 COMPOSE_FILE = DEV_DIR / "compose.yaml"
 DATA_DIR = DEV_DIR / "data"
 
-# Même alphabet que `env_set` de common.sh : une valeur avec espace ou guillemet n'est pas relue
-# correctement par `sed -n "s/^CLE=//p"`, donc on la refuse plutôt que de casser le fichier.
-_VALEUR_OK = re.compile(r"^[A-Za-z0-9._:/@+=,-]*$")
+# Same alphabet as `env_set` of common.sh: a value with a space or a quote is not read back
+# correctly by `sed -n "s/^KEY=//p"`, so we refuse it rather than breaking the file.
+_VALUE_OK = re.compile(r"^[A-Za-z0-9._:/@+=,-]*$")
 
 
 class ConfigError(RuntimeError):
-    """Une valeur indispensable manque : le message dit laquelle et où la poser."""
+    """An indispensable value is missing: the message says which one and where to set it."""
 
 
-def env_get(cle: str, env_file: Path = ENV_FILE) -> str:
-    """Variable d'environnement explicite, sinon dernière occurrence dans dev/.env, sinon ''."""
-    valeur = os.environ.get(cle, "")
-    if valeur:
-        return valeur
+def env_get(key_name: str, env_file: Path = ENV_FILE) -> str:
+    """Explicit environment variable, otherwise last occurrence in dev/.env, otherwise ''."""
+    value = os.environ.get(key_name, "")
+    if value:
+        return value
     if not env_file.is_file():
         return ""
-    trouve = ""
-    for ligne in env_file.read_text(encoding="utf-8").splitlines():
-        if ligne.startswith(f"{cle}="):
-            trouve = ligne[len(cle) + 1 :]
-    return trouve
+    found = ""
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        if line.startswith(f"{key_name}="):
+            found = line[len(key_name) + 1 :]
+    return found
 
 
-def env_set(cle: str, valeur: str, env_file: Path = ENV_FILE) -> None:
-    """Pose `cle=valeur` dans dev/.env (remplace ou ajoute), fichier temporaire + mv, chmod 600."""
-    if not _VALEUR_OK.match(valeur):
-        raise ConfigError(f"valeur non supportée pour {cle} (caractères permis : A-Z a-z 0-9 . _ : / @ + = , -)")
-    lignes: list[str] = []
+def env_set(key_name: str, value: str, env_file: Path = ENV_FILE) -> None:
+    """Sets `key=value` in dev/.env (replaces or adds), temporary file + mv, chmod 600."""
+    if not _VALUE_OK.match(value):
+        raise ConfigError(f"unsupported value for {key_name} (allowed characters: A-Z a-z 0-9 . _ : / @ + = , -)")
+    lines: list[str] = []
     if env_file.is_file():
-        lignes = env_file.read_text(encoding="utf-8").splitlines()
+        lines = env_file.read_text(encoding="utf-8").splitlines()
     else:
-        lignes = ["# dev/.env : valeurs LOCALES (gitignoré). Modèle : dev/.env.example."]
-    remplace = False
-    for i, ligne in enumerate(lignes):
-        if ligne.startswith(f"{cle}="):
-            lignes[i] = f"{cle}={valeur}"
-            remplace = True
-    if not remplace:
-        lignes.append(f"{cle}={valeur}")
-    _ecrire_env(env_file, lignes)
+        lines = ["# dev/.env: LOCAL values (gitignored). Template: dev/.env.example."]
+    replaced = False
+    for i, line in enumerate(lines):
+        if line.startswith(f"{key_name}="):
+            lines[i] = f"{key_name}={value}"
+            replaced = True
+    if not replaced:
+        lines.append(f"{key_name}={value}")
+    _write_env(env_file, lines)
 
 
-def env_unset(cle: str, env_file: Path = ENV_FILE) -> bool:
-    """Retire `cle` de dev/.env. Rend True si une ligne a été retirée."""
+def env_unset(key_name: str, env_file: Path = ENV_FILE) -> bool:
+    """Removes `key` from dev/.env. Returns True if a line was removed."""
     if not env_file.is_file():
         return False
-    lignes = env_file.read_text(encoding="utf-8").splitlines()
-    restantes = [ligne for ligne in lignes if not ligne.startswith(f"{cle}=")]
-    if len(restantes) == len(lignes):
+    lines = env_file.read_text(encoding="utf-8").splitlines()
+    remaining_ones = [line for line in lines if not line.startswith(f"{key_name}=")]
+    if len(remaining_ones) == len(lines):
         return False
-    _ecrire_env(env_file, restantes)
+    _write_env(env_file, remaining_ones)
     return True
 
 
-def _ecrire_env(env_file: Path, lignes: list[str]) -> None:
-    # Le lien symbolique est suivi : on écrit dans le fichier cible, pas à la place du lien.
-    cible = env_file.resolve()
-    fd, tmp = tempfile.mkstemp(prefix=".env.", dir=str(cible.parent))
+def _write_env(env_file: Path, lines: list[str]) -> None:
+    # The symbolic link is followed: we write into the target file, not in place of the link.
+    target = env_file.resolve()
+    fd, tmp = tempfile.mkstemp(prefix=".env.", dir=str(target.parent))
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write("\n".join(lignes) + "\n")
+        f.write("\n".join(lines) + "\n")
     os.chmod(tmp, 0o600)
-    os.replace(tmp, cible)
+    os.replace(tmp, target)
 
 
 @functools.cache
 def compose_config() -> dict | None:
-    """`docker compose config --format json` (défauts du compose + dev/.env). None si indisponible."""
+    """`docker compose config --format json` (compose defaults + dev/.env). None if unavailable."""
     try:
-        sortie = subprocess.run(
+        output = subprocess.run(
             ["docker", "compose", "-f", str(COMPOSE_FILE), "config", "--format", "json"],
             capture_output=True,
             text=True,
@@ -132,24 +132,24 @@ def compose_config() -> dict | None:
     except (OSError, subprocess.SubprocessError):
         return None
     try:
-        return json.loads(sortie)
+        return json.loads(output)
     except json.JSONDecodeError:
         return None
 
 
-def _compose_env(service: str, cle: str) -> str:
+def _compose_env(service: str, key_name: str) -> str:
     cfg = compose_config()
     if not cfg:
         return ""
-    return str(cfg.get("services", {}).get(service, {}).get("environment", {}).get(cle, "") or "")
+    return str(cfg.get("services", {}).get(service, {}).get("environment", {}).get(key_name, "") or "")
 
 
-def _compose_port(service: str, cible: int) -> str:
+def _compose_port(service: str, target: int) -> str:
     cfg = compose_config()
     if not cfg:
         return ""
     for port in cfg.get("services", {}).get(service, {}).get("ports", []):
-        if int(port.get("target", 0)) == cible:
+        if int(port.get("target", 0)) == target:
             return str(port.get("published", ""))
     return ""
 
@@ -162,7 +162,7 @@ class Config:
     admin_tenant: str
     tenant: str
     s3_endpoint: str
-    s3_endpoint_interne: str
+    s3_internal_endpoint: str
     s3_access_key: str
     s3_secret_key: str
     bucket: str
@@ -171,7 +171,7 @@ class Config:
     data_dir: Path
     env_file: Path
 
-    # Secrets lus à la demande (jamais dans un repr, jamais journalisés).
+    # Secrets read on demand (never in a repr, never logged).
     @property
     def demo_password(self) -> str:
         return env_get("GRAAL_DEMO_PASSWORD", self.env_file)
@@ -189,43 +189,43 @@ class Config:
         return env_get("KEYCLOAK_ADMIN_PASSWORD", self.env_file)
 
     @property
-    def mode_essai(self) -> bool:
-        """Locataire plateforme : pas de création de locataire ni d'utilisateur, platform-admin joue claire."""
+    def trial_mode(self) -> bool:
+        """Platform tenant: no creation of tenant or user, platform-admin plays claire."""
         return self.tenant == self.admin_tenant
 
 
-def charger(api_url: str, tenant: str, data_dir: Path | None = None, env_file: Path = ENV_FILE) -> Config:
+def load(api_url: str, tenant: str, data_dir: Path | None = None, env_file: Path = ENV_FILE) -> Config:
     kc_url = env_get("KEYCLOAK_URL", env_file) or _compose_env("keycloak", "KC_HOSTNAME") or "http://localhost:8089"
     s3_port = env_get("GRAAL_S3_PORT", env_file) or _compose_port("seaweedfs", 8333) or "8333"
     s3_access_key = env_get("S3_ACCESS_KEY", env_file) or _compose_env("seaweedfs", "S3_ACCESS_KEY")
     s3_secret_key = env_get("S3_SECRET_KEY", env_file) or _compose_env("seaweedfs", "S3_SECRET_KEY")
     if not s3_access_key or not s3_secret_key:
         raise ConfigError(
-            "identité S3 introuvable : ni S3_ACCESS_KEY/S3_SECRET_KEY dans l'environnement ou dev/.env, "
-            "ni `docker compose -f dev/compose.yaml config` joignable"
+            "S3 identity not found: neither S3_ACCESS_KEY/S3_SECRET_KEY in the environment or dev/.env, "
+            "nor `docker compose -f dev/compose.yaml config` reachable"
         )
     seed_secret = env_get("GRAAL_SEED_CLIENT_SECRET", env_file)
     if not seed_secret:
-        raise ConfigError("GRAAL_SEED_CLIENT_SECRET absent de dev/.env → dev/keycloak/bootstrap.sh")
+        raise ConfigError("GRAAL_SEED_CLIENT_SECRET missing from dev/.env → dev/keycloak/bootstrap.sh")
     return Config(
         api_url=api_url.rstrip("/"),
         kc_url=kc_url.rstrip("/"),
         admin_realm=env_get("GRAAL_ADMIN_REALM", env_file) or "admin",
         admin_tenant="graal-admin",
         tenant=tenant,
-        # D'où le SEED écrit les données (boto3, depuis le poste). Défaut : le SeaweedFS de la pile
-        # locale. `GRAAL_SEED_S3_ENDPOINT` vise un autre stockage — le RGW Ceph du cluster `dev`
-        # (`http://10.0.40.1`), que `localhost` en dur rendait inatteignable.
+        # Where the SEED writes the data (boto3, from the workstation). Default: the SeaweedFS of the local
+        # stack. `GRAAL_SEED_S3_ENDPOINT` targets another storage — the Ceph RGW of the `dev` cluster
+        # (`http://10.0.40.1`), which a hard-coded `localhost` made unreachable.
         s3_endpoint=env_get("GRAAL_SEED_S3_ENDPOINT", env_file) or f"http://localhost:{s3_port}",
-        # `host.k3d.internal`, PAS `seaweedfs`. Cette URL est passée au JOB, qui tourne dans un
-        # POD du cluster k3d — pas sur le réseau compose. Mesuré le 2026-09-26 avec `seaweedfs` :
-        # le conteneur `driver` du job de démonstration sortait sur
+        # `host.k3d.internal`, NOT `seaweedfs`. This URL is passed to the JOB, which runs in a
+        # POD of the k3d cluster — not on the compose network. Measured on 2026-09-26 with `seaweedfs`:
+        # the `driver` container of the demo job ended with
         #   OSError: When getting information for key 'raw/eco2mix' in bucket 'energie-demo':
         #   AWS Error NETWORK_CONNECTION during HeadObject: curlCode: 28, Resolving timed out
-        # après que l'init-container, lui, ait bien téléchargé le code. Le même nom est résolu des
-        # deux côtés : k3d l'injecte dans ses nœuds, et `dev/api-image.sh` le donne au conteneur
-        # graal-api par `--add-host host.k3d.internal:host-gateway`.
-        s3_endpoint_interne=env_get("GRAAL_SEED_S3_ENDPOINT_INTERNE", env_file)
+        # after the init container had, for its part, downloaded the code correctly. The same name is resolved on
+        # both sides: k3d injects it into its nodes, and `dev/api-image.sh` gives it to the graal-api
+        # container with `--add-host host.k3d.internal:host-gateway`.
+        s3_internal_endpoint=env_get("GRAAL_SEED_S3_ENDPOINT_INTERNAL", env_file)
         or f"http://host.k3d.internal:{s3_port}",
         s3_access_key=s3_access_key,
         s3_secret_key=s3_secret_key,

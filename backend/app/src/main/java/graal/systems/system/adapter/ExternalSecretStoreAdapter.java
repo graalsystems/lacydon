@@ -15,38 +15,39 @@ import reactor.core.publisher.Mono;
 import java.util.List;
 
 /**
- * Un fournisseur de coffre externe (ADR 0095) : Azure Key Vault, HashiCorp Vault KV v2, AWS Secrets Manager. Un
- * quatrième se branche en implémentant ce port, rien d'autre.
+ * An external vault provider (ADR 0095): Azure Key Vault, HashiCorp Vault KV v2, AWS Secrets Manager. A
+ * fourth one is plugged in by implementing this port, nothing else.
  *
- * <p>Les échecs sont NOMMÉS : 400 {@code SECRET_STORE_INVALID} à la validation, 502 {@code SECRET_STORE_UNAVAILABLE}
- * (réseau, délai, 5xx, limitation), {@code SECRET_STORE_DENIED} (401/403) ou {@code SECRET_STORE_VALUE_MISSING} (404)
- * à l'appel. Jamais un identifiant dans un message.</p>
+ * <p>Failures are EXPLICIT: 400 {@code SECRET_STORE_INVALID} at validation, 502 {@code
+ * SECRET_STORE_UNAVAILABLE} (network, timeout, 5xx, throttling), {@code SECRET_STORE_DENIED} (401/403) or
+ * {@code SECRET_STORE_VALUE_MISSING} (404) on the call. Never a credential in a message.</p>
  */
 public interface ExternalSecretStoreAdapter {
 
     /** {@code azure-key-vault}, {@code hashicorp-vault}, {@code aws-secrets-manager}. */
     String provider();
 
-    /** Contrôle les paramètres et les identifiants SANS réseau ; 400 {@code SECRET_STORE_INVALID} sinon. */
+    /** Checks the parameters and credentials WITHOUT network; 400 {@code SECRET_STORE_INVALID} otherwise. */
     void validate(SecretStoreConnection connection);
 
-    /** Les paramètres qui désignent LE coffre : en changer pendant que des valeurs y vivent les rendrait illisibles. */
+    /** The parameters that designate THE vault: changing them while values live there would make them unreadable. */
     List<String> storeIdentity();
 
-    /** Vrai si la connexion emprunte l'identité du pod graal-api (identité managée, chaîne par défaut). */
+    /** True if the connection borrows the identity of the graal-api pod (managed identity, default chain). */
     boolean usesAmbientIdentity(SecretStoreConnection connection);
 
-    /** Écrit (crée ou remplace) la valeur du secret {@code secretId}, rend sa référence dans le coffre. */
+    /** Writes (creates or replaces) the value of secret {@code secretId}, returns its reference in the vault. */
     Mono<String> write(SecretStoreConnection connection, String secretId, String value);
 
     Mono<String> read(SecretStoreConnection connection, String reference);
 
-    /** Supprime la valeur ; une valeur déjà absente n'est pas une erreur. */
+    /** Deletes the value; an already absent value is not an error. */
     Mono<Void> delete(SecretStoreConnection connection, String reference);
 
     /**
-     * La sonde : écrit puis relit une valeur témoin ({@code <préfixe>-check}). Vault la supprime ensuite ; Azure et AWS
-     * la gardent (leur suppression est douce : la recréer sous le même nom échouerait pendant la rétention).
+     * The probe: writes then reads back a sample value ({@code <prefix>-check}). Vault then deletes it; Azure
+     * and AWS keep it (their deletion is soft: recreating it under the same name would fail during the
+     * retention).
      */
     Mono<Void> check(SecretStoreConnection connection);
 }

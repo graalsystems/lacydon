@@ -22,9 +22,9 @@ public class DockerOptions extends Options {
     private String port;
     private String command;
     /**
-     * Étapes préalables d'un job docker PONCTUEL (2026-10-26) : chacune tourne dans SON image, l'une après
-     * l'autre, avant {@link #command}, dans le même pod — elles partagent {@code /tmp} et {@code /workspace}.
-     * Voir {@link DockerInitStep}.
+     * Preliminary steps of a ONE-OFF docker job (2026-10-26): each runs in ITS image, one after
+     * the other, before {@link #command}, in the same pod — they share {@code /tmp} and {@code /workspace}.
+     * See {@link DockerInitStep}.
      */
     private List<DockerInitStep> initSteps;
 }

@@ -75,7 +75,7 @@ public class KeycloakRemoteIdentityRegistryAdapter implements RemoteIdentityRegi
                             if (clients != null && clients.size() == 1) {
                                 this.keycloakAdminClient.realms().realm(tenant.getRealm()).clients().get(clients.get(0).getId()).remove();
                             } else if (clients == null || clients.isEmpty()) {
-                                log.warn("Identité {} absente de Keycloak ({}/{}) : déjà supprimée, la suppression continue",
+                                log.warn("Identity {} missing from Keycloak ({}/{}): already deleted, deletion continues",
                                         identity.getId(), tenant.getName(), tenant.getId());
                             } else {
                                 log.warn("Can not delete client {}/{} on {}/{}, {} clients match", identity.getId(), identity.getName(), tenant.getName(), tenant.getId(), clients.size());
@@ -86,7 +86,7 @@ public class KeycloakRemoteIdentityRegistryAdapter implements RemoteIdentityRegi
                     } catch (ClientErrorException e) {
                         Response response = e.getResponse();
                         if (response != null && response.getStatus() == 404) {
-                            log.warn("Identité {} absente de Keycloak ({}/{}) : déjà supprimée, la suppression continue",
+                            log.warn("Identity {} missing from Keycloak ({}/{}): already deleted, deletion continues",
                                     identity.getId(), tenant.getName(), tenant.getId());
                             return true;
                         }
@@ -95,17 +95,17 @@ public class KeycloakRemoteIdentityRegistryAdapter implements RemoteIdentityRegi
                     }
                 })
                 .subscribeOn(Schedulers.boundedElastic())
-                // Un 404 de l'administration Keycloak, nu ou enveloppé par resteasy : déjà absent, l'objectif est
-                // atteint (2026-10-05, même règle que les applications) — sinon la ressource ne se supprime plus jamais.
+                // A 404 from the Keycloak administration, bare or wrapped by resteasy: already absent, the goal is
+                // reached (2026-10-05, same rule as applications) — otherwise the resource can never be deleted.
                 .onErrorResume(KeycloakRemoteApplicationRegistryAdapter::isNotFound, e -> {
-                    log.warn("Identité {} absent(e) de Keycloak ({}/{}) : déjà supprimé(e), la suppression continue",
+                    log.warn("Identity {} missing from Keycloak ({}/{}): already deleted, deletion continues",
                             identity.getId(), tenant.getName(), tenant.getId());
                     return Mono.just(true);
                 })
                 .then();
     }
 
-    /** Le client Keycloak d'une identité : par {@code remoteIdentityId} s'il est connu, sinon par son {@code clientId} (= id de l'identité). */
+    /** Keycloak client of an identity: by {@code remoteIdentityId} if known, else {@code clientId} (= identity id). */
     private String clientUuid(Tenant tenant, Identity identity) {
         String clientUuid = identity.getRemoteIdentityId();
         if (StringUtils.isEmpty(clientUuid)) {
@@ -135,9 +135,9 @@ public class KeycloakRemoteIdentityRegistryAdapter implements RemoteIdentityRegi
     }
 
     /**
-     * {@code POST /admin/realms/{realm}/clients/{id}/client-secret} : Keycloak tire un nouveau
-     * secret et invalide l'ancien. Le client est retrouve par {@code remoteIdentityId} s'il est
-     * connu, sinon par son {@code clientId} (= l'id de l'identite), a l'identique de la suppression.
+     * {@code POST /admin/realms/{realm}/clients/{id}/client-secret}: Keycloak draws a new
+     * secret and invalidates the old one. The client is found by {@code remoteIdentityId} if it is
+     * known, otherwise by its {@code clientId} (= the identity id), exactly as for deletion.
      */
     @Override
     public Mono<String> regenerateSecret(Tenant tenant, Identity identity) {

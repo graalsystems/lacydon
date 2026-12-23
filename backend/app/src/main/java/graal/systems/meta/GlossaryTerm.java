@@ -14,7 +14,7 @@ import lombok.Data;
 import java.time.Instant;
 import java.util.List;
 
-/** Un terme du glossaire métier du locataire (2026-10-19) : nom unique dans le locataire, synonymes, propriétaire. */
+/** A term of the tenant's business glossary (2026-10-19): name unique in the tenant, synonyms, owner. */
 @Data
 public class GlossaryTerm {
     private String id;

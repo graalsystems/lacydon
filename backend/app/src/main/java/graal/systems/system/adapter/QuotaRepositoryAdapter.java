@@ -31,12 +31,12 @@ public interface QuotaRepositoryAdapter {
     Flux<Quota> findQuotaByKey(Tenant tenant, String key);
 
     /**
-     * D6 (2026-10-27) : remplace, dans UNE transaction et sous un verrou consultatif (locataire, clé), toute ligne de
-     * portée {@code tenant} de {@code quota.key} pour {@code tenant} par {@code quota} — deux écritures simultanées ne
-     * laissent jamais deux lignes.
+     * D6 (2026-10-27): replaces, in ONE transaction and under an advisory lock (tenant, key), any row of
+     * scope {@code tenant} of {@code quota.key} for {@code tenant} with {@code quota} — two simultaneous writes
+     * never leave two rows.
      */
     Mono<Quota> replaceTenantQuota(Tenant tenant, Quota quota);
 
-    /** D6 : supprime les lignes de portée {@code tenant} de {@code key} pour {@code tenant} ; rend le nombre de lignes. */
+    /** D6: deletes the rows of scope {@code tenant} of {@code key} for {@code tenant}; returns the number of rows. */
     Mono<Long> deleteTenantQuota(Tenant tenant, String key);
 }

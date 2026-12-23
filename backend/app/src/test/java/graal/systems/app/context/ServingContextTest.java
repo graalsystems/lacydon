@@ -40,13 +40,13 @@ import java.util.zip.ZipInputStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le serving (F7.4, ADR 0063) dans le VRAI graal-api : la création refusée AVANT toute écriture, la lecture
- * et l'appel sous le droit de lecture, le relais vers le garde du pod (ici un serveur HTTP local qui tient
- * lieu de Service {@code ep-…}), et l'archive du modèle servie à l'init {@code fetch-model} contre SON
- * identifiant dérivé, et à personne d'autre.
+ * Serving (F7.4, ADR 0063) in the REAL graal-api: creation refused BEFORE any write, reading
+ * and calling under the read permission, relay to the pod guard (here a local HTTP server that stands
+ * for the {@code ep-…} Service), and the model archive served to the {@code fetch-model} init against ITS
+ * derived credential, and to nobody else.
  *
- * <p>Ce que ce test ne couvre pas : les objets du cluster (Deployment, Service, NetworkPolicy). Ils sont
- * couverts par {@code EndpointTemplateComplianceTest} et par le run réel sur k3d consigné dans l'ADR 0063.</p>
+ * <p>What this test does not cover: the cluster objects (Deployment, Service, NetworkPolicy). They are
+ * covered by {@code EndpointTemplateComplianceTest} and by the real run on k3d recorded in ADR 0063.</p>
  */
 class ServingContextTest extends FullContextTest {
 
@@ -55,9 +55,9 @@ class ServingContextTest extends FullContextTest {
     static final JsonMapper JSON = JsonMapper.builder().build();
 
     static final String TENANT_A = FullContext.TENANT_A;
-    static final String PROJECT_A = "c7-projet-a";
+    static final String PROJECT_A = "c7-project-a";
     static final String ENDPOINT = "l03-endpoint-a";
-    static final String OTHER_ENDPOINT = "l03-endpoint-sans-modele";
+    static final String OTHER_ENDPOINT = "l03-endpoint-without-model";
     static final MediaType DATA_ENDPOINT = MediaType.parseMediaType("application/vnd.graal.systems.v1.endpoint+json");
     static final MediaType MODEL = MediaType.parseMediaType("application/vnd.graal.systems.v1.model+json");
     static final MediaType VERSION = MediaType.parseMediaType("application/vnd.graal.systems.v1.modelversion+json");
@@ -69,7 +69,7 @@ class ServingContextTest extends FullContextTest {
     @DynamicPropertySource
     static void serving(DynamicPropertyRegistry registry) {
         registry.add("graal.mlflow.url", MLFLOW::url);
-        // Le relais vise « le Service de l'endpoint dans graal-run » : ici le faux garde, même gabarit d'URL.
+        // The relay targets "the endpoint's Service in graal-run": here the fake guard, same URL template.
         registry.add("graal.serving.upstream", () -> GUARD.url() + "/%s/%s");
         registry.add("graal.api.internal-url", () -> "http://graal-api.graal.svc:8080");
     }
@@ -97,13 +97,13 @@ class ServingContextTest extends FullContextTest {
             json(call(HttpMethod.POST, alice(), "/api/v1/models/" + modelId() + "/versions", VERSION,
                     "{\"source\":\"runs:/" + run[1] + "/model\",\"run_id\":\"" + run[1] + "\"}"), HttpStatus.OK);
         }
-        // Un endpoint déjà déployé (la création passe par le cluster : prouvée sur k3d), et un ancien sans modèle.
+        // An endpoint already deployed (creation goes through the cluster: proven on k3d), and an old one without a model.
         FullContext.sql("insert into s_system.endpoint(id, tenant_id, project_id, created, updated, name, description, owner, type, version, "
                 + "infrastructure_id, instance_type, uri, labels, metadata, model_id, model_version, replicas) values "
                 + "('" + ENDPOINT + "', '" + TENANT_A + "', '" + PROJECT_A + "', now(), now(), 'prevision', '', 'c7-user-a', 'mlflow', '1', "
                 + "'" + FullContext.ADMIN_INFRASTRUCTURE + "', 'standard', '{\"type\":\"generic\",\"path\":\"models:/" + modelId() + "/1\"}', '{}', '{}', "
                 + "'" + modelId() + "', '1', 1), "
-                + "('" + OTHER_ENDPOINT + "', '" + TENANT_A + "', '" + PROJECT_A + "', now(), now(), 'ancien', '', 'c7-user-a', 'mlflow', '1', "
+                + "('" + OTHER_ENDPOINT + "', '" + TENANT_A + "', '" + PROJECT_A + "', now(), now(), 'old', '', 'c7-user-a', 'mlflow', '1', "
                 + "'" + FullContext.ADMIN_INFRASTRUCTURE + "', 'standard', '{\"type\":\"generic\",\"path\":\"\"}', '{}', '{}', null, null, 1) "
                 + "on conflict do nothing");
     }
@@ -166,13 +166,13 @@ class ServingContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("créer : champs manquants, modèle d'un autre projet, version absente, répliques hors bornes → 400 ; type non servi → 501 ; sans droit → refusé ; rien n'est écrit")
+    @DisplayName("create: missing fields, model of another project, missing version, replicas out of bounds → 400; unserved type → 501; without the permission → refused; nothing is written")
     void creationIsCheckedBeforeAnyWrite() {
         String uri = "/api/v1/projects/" + PROJECT_A + "/endpoints";
         json(call(HttpMethod.POST, alice(), uri, DATA_ENDPOINT, creation("")), HttpStatus.BAD_REQUEST);
         json(call(HttpMethod.POST, alice(), uri, DATA_ENDPOINT, creation(",\"model_id\":\"" + modelId() + "\"")), HttpStatus.BAD_REQUEST);
         JsonNode foreign = json(call(HttpMethod.POST, alice(), uri, DATA_ENDPOINT,
-                creation(",\"model_id\":\"c7-projet-b.prevision\",\"model_version\":\"1\"")), HttpStatus.BAD_REQUEST);
+                creation(",\"model_id\":\"c7-project-b.prevision\",\"model_version\":\"1\"")), HttpStatus.BAD_REQUEST);
         assertThat(foreign.get("code").asString()).isEqualTo("ENDPOINT_INVALID");
         JsonNode absent = json(call(HttpMethod.POST, alice(), uri, DATA_ENDPOINT,
                 creation(",\"model_id\":\"" + modelId() + "\",\"model_version\":\"99\"")), HttpStatus.BAD_REQUEST);
@@ -189,7 +189,7 @@ class ServingContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("lire : le modèle servi, les répliques et l'adresse relayée ; statut « unknown » sans cluster ; sans droit ou d'un autre locataire, refusé")
+    @DisplayName("read: the served model, the replicas and the relayed address; status “unknown” without a cluster; without the permission or from another tenant, refused")
     void readingAnEndpoint() {
         JsonNode endpoint = json(call(HttpMethod.GET, alice(), "/api/v1/projects/" + PROJECT_A + "/endpoints/" + ENDPOINT, DATA_ENDPOINT, null), HttpStatus.OK);
         assertThat(endpoint.get("model_id").asString()).isEqualTo(modelId());
@@ -204,7 +204,7 @@ class ServingContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("modifier : le modèle et sa version ne changent pas, les répliques restent de 0 à 10 (400)")
+    @DisplayName("modify: the model and its version do not change, replicas stay from 0 to 10 (400)")
     void immutableFields() {
         String uri = "/api/v1/projects/" + PROJECT_A + "/endpoints/" + ENDPOINT;
         JsonNode version = json(call(HttpMethod.PATCH, alice(), uri, PATCH, "[{\"op\":\"replace\",\"path\":\"/model_version\",\"value\":\"2\"}]"), HttpStatus.BAD_REQUEST);
@@ -214,7 +214,7 @@ class ServingContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("appeler : relayé au garde avec l'identifiant SERVE de l'endpoint, forme MLflow vers /invocations, V2 vers /v2/…/infer ; erreur du modèle → 400 ; sans droit, rien n'est relayé")
+    @DisplayName("call: relayed to the guard with the endpoint's SERVE identifier, MLflow shape to /invocations, V2 to /v2/…/infer; model error → 400; without the permission, nothing is relayed")
     void inferenceIsRelayed() {
         String uri = "/api/v1/projects/" + PROJECT_A + "/endpoints/" + ENDPOINT + "/proxy/";
         JsonNode answer = json(this.client.post().uri(uri + "infer").header("Authorization", "Bearer " + alice()).header("X-Tenant", TENANT_A)
@@ -232,16 +232,16 @@ class ServingContextTest extends FullContextTest {
         assertThat(metadata.get("name").asString()).isEqualTo("model");
         assertThat(GUARD.calls.get(2)).startsWith("GET /ep-").contains("/v2/models/model ");
 
-        // Le modèle refuse l'entrée : 400 ENDPOINT_INFERENCE_INVALID, son message en clair.
+        // The model refuses the input: 400 ENDPOINT_INFERENCE_INVALID, its message in clear.
         JsonNode refused = json(this.client.post().uri(uri + "infer").header("Authorization", "Bearer " + alice()).header("X-Tenant", TENANT_A)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"dataframe_split\":{\"columns\":[\"y\"],\"data\":[[1]]}}").exchange(), HttpStatus.BAD_REQUEST);
         assertThat(refused.get("code").asString()).isEqualTo("ENDPOINT_INFERENCE_INVALID");
         assertThat(refused.toString()).contains("missing column x");
-        // Un corps qui n'est pas un objet : 400, sans relais.
+        // A body that is not an object: 400, without relay.
         int before = GUARD.calls.size();
         json(this.client.post().uri(uri + "infer").header("Authorization", "Bearer " + alice()).header("X-Tenant", TENANT_A)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("[1,2]").exchange(), HttpStatus.BAD_REQUEST);
-        // Sans droit de lecture : refusé, et le garde ne voit rien passer.
+        // Without read permission: refused, and the guard sees nothing go by.
         this.client.post().uri(uri + "infer").header("Authorization", "Bearer " + carole()).header("X-Tenant", TENANT_A)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"dataframe_split\":{\"columns\":[\"x\"],\"data\":[[10]]}}").exchange()
                 .expectStatus().value(status -> assertThat(status).isIn(403, 404));
@@ -249,7 +249,7 @@ class ServingContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("archive du modèle : 404 sans identifiant, avec un faux, celui d'un autre endpoint ou l'identifiant SERVE ; 200 et le contenu de la version avec le bon")
+    @DisplayName("model archive: 404 without an identifier, with a wrong one, another endpoint's or the SERVE identifier; 200 and the version content with the right one")
     void theModelArchiveIsForItsEndpointOnly() throws IOException {
         String uri = "/serving/" + TENANT_A + "/" + ENDPOINT + "/model.zip";
         this.client.get().uri(uri).exchange().expectStatus().isNotFound();
@@ -258,7 +258,7 @@ class ServingContextTest extends FullContextTest {
                 .exchange().expectStatus().isNotFound();
         this.client.get().uri(uri).header("X-Graal-Endpoint-Token", this.keys.derive(EndpointKeys.Purpose.SERVE, TENANT_A, ENDPOINT))
                 .exchange().expectStatus().isNotFound();
-        // Le bon identifiant, mais un endpoint sans modèle : 404 aussi.
+        // The right credential, but an endpoint without a model: 404 too.
         this.client.get().uri("/serving/" + TENANT_A + "/" + OTHER_ENDPOINT + "/model.zip")
                 .header("X-Graal-Endpoint-Token", this.keys.derive(EndpointKeys.Purpose.MODEL, TENANT_A, OTHER_ENDPOINT))
                 .exchange().expectStatus().isNotFound();
@@ -276,7 +276,7 @@ class ServingContextTest extends FullContextTest {
         assertThat(entries).containsEntry("model.pkl", "poids").containsKey("MLmodel");
     }
 
-    /** Le garde Envoy du pod, simulé : note chaque appel (méthode, chemin, Authorization) et répond comme MLServer. */
+    /** The pod's Envoy guard, simulated: records each call (method, path, Authorization) and answers like MLServer. */
     static final class FakeGuard {
 
         final List<String> calls = new CopyOnWriteArrayList<>();

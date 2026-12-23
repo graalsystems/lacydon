@@ -1,14 +1,14 @@
 /* graal-corpus
    exit: 0
    tables: WORK.DET, WORK.DET2
-   construct: PROC REPORT, DEFINE ORDER DISPLAY, DESCENDING, ORDER=DATA, NOPRINT, PCTSUM, PCTN, N, groupe d'en-têtes, WHERE, MISSING, BREAK AFTER (rapport détaillé), RBREAK
+   construct: PROC REPORT, DEFINE ORDER DISPLAY, DESCENDING, ORDER=DATA, NOPRINT, PCTSUM, PCTN, N, header group, WHERE, MISSING, BREAK AFTER (detail report), RBREAK
 */
-/* Sorties calculées à la main :
-   DET : WHERE anc ne 2 retire Gael ; Fabien (service manquant) est exclu sans MISSING. Reste 5 salariés,
-   total des salaires 14500. ORDER=FORMATTED DESCENDING : RH > Info > Compta ; dans un service, l'ordre des
-   données. part = PCTSUM en proportion : 2800/14500, 3000/14500… ; anc (NOPRINT) sommée aux ruptures.
-   DET2 : MISSING garde Fabien ; ORDER=DATA : Info, Compta, RH, puis le service vide. pa = PCTN de anc
-   (6 valeurs non manquantes : 1/6, Denis 0) ; PCTN seul = 1/7 par observation ; RBREAK : 25, 1, 1. */
+/* Outputs computed by hand:
+   DET: WHERE anc ne 2 removes Gael; Fabien (missing service) is excluded without MISSING. 5 employees remain,
+   total salaries 14500. ORDER=FORMATTED DESCENDING: RH > Info > Compta; within a service, data
+   order. part = PCTSUM as a proportion: 2800/14500, 3000/14500…; anc (NOPRINT) summed at breaks.
+   DET2: MISSING keeps Fabien; ORDER=DATA: Info, Compta, RH, then the empty service. pa = PCTN of anc
+   (6 non-missing values: 1/6, Denis 0); PCTN alone = 1/7 per observation; RBREAK: 25, 1, 1. */
 data emp;
   input service $ nom $ salaire anc;
   datalines;
@@ -23,7 +23,7 @@ Info Gael 3200 2
 run;
 proc report data=emp nowd out=det;
   where anc ne 2;
-  column ('--Équipe--' service nom) salaire salaire=part anc;
+  column ('--Team--' service nom) salaire salaire=part anc;
   define service / order descending 'Service';
   define nom / display;
   define salaire / analysis sum format=comma8.;

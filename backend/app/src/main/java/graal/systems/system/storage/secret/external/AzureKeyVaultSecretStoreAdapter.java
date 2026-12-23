@@ -44,17 +44,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Azure Key Vault (ADR 0095), par le SDK officiel ({@code azure-security-keyvault-secrets}, {@code azure-identity}) et
- * le client HTTP du JDK. Authentification par service principal ({@code tenant_id}, {@code client_id},
- * {@code client_secret}) ou par identité managée — l'identité du pod, fermée par défaut
+ * Azure Key Vault (ADR 0095), through the official SDK ({@code azure-security-keyvault-secrets}, {@code
+ * azure-identity}) and the JDK's HTTP client. Authentication by service principal ({@code tenant_id}, {@code
+ * client_id}, {@code client_secret}) or by managed identity — the pod's identity, closed by default
  * ({@code graal.secrets.external.ambient-identity}).
  *
- * <p>Seuls les domaines de Key Vault d'Azure sont admis ({@code *.vault.azure.net} et les nuages souverains) : une URL
- * de coffre ne peut pas viser un autre hôte. L'autorité d'authentification en découle (Azure Chine, Gouvernement US).</p>
+ * <p>Only Azure's Key Vault domains are allowed ({@code *.vault.azure.net} and the sovereign clouds): a vault
+ * URL cannot target another host. The authentication authority derives from it (Azure China, US Government).</p>
  *
- * <p>Une valeur : le secret {@code <name_prefix>-<id du secret>} ; le remplacer en crée une version. Supprimer est DOUX
- * (rétention du coffre) : réécrire un nom supprimé le restaure d'abord. La sonde ({@code <name_prefix>-check}) est
- * gardée, pour la même raison.</p>
+ * <p>One value: the secret {@code <name_prefix>-<secret id>}; replacing it creates a version of it. Deleting is
+ * SOFT (vault retention): rewriting a deleted name restores it first. The probe ({@code <name_prefix>-check}) is
+ * kept, for the same reason.</p>
  */
 @Slf4j
 @Component
@@ -79,7 +79,7 @@ public class AzureKeyVaultSecretStoreAdapter implements ExternalSecretStoreAdapt
         this(AzureKeyVaultSecretStoreAdapter::sdkClient);
     }
 
-    /** Tests : la fabrique du client (client HTTP et identité doublés). */
+    /** Tests: the client factory (HTTP client and identity as test doubles). */
     AzureKeyVaultSecretStoreAdapter(Function<SecretStoreConnection, SecretAsyncClient> factory) {
         this.factory = factory;
     }
@@ -139,7 +139,7 @@ public class AzureKeyVaultSecretStoreAdapter implements ExternalSecretStoreAdapt
         return name.length() > 127 ? name.substring(0, 127) : name;
     }
 
-    // --- appels --------------------------------------------------------------------------------------
+    // --- calls --------------------------------------------------------------------------------------
 
     @Override
     public Mono<String> write(SecretStoreConnection c, String secretId, String value) {
@@ -151,7 +151,7 @@ public class AzureKeyVaultSecretStoreAdapter implements ExternalSecretStoreAdapt
     }
 
     private Mono<KeyVaultSecret> recoverThenSet(SecretStoreConnection c, String name, String value) {
-        log.info("Azure Key Vault : le secret {} était supprimé (rétention) ; il est restauré avant d'être réécrit", name);
+        log.info("Azure Key Vault: secret {} had been deleted (retention); it is restored before being rewritten", name);
         return Mono.defer(() -> client(c).beginRecoverDeletedSecret(name).last())
                 .then(Mono.defer(() -> client(c).setSecret(name, value)));
     }
@@ -194,13 +194,13 @@ public class AzureKeyVaultSecretStoreAdapter implements ExternalSecretStoreAdapt
                 && String.valueOf(h.getMessage()).contains("ObjectIsDeletedButRecoverable");
     }
 
-    /** Le nom de l'échec : jamais le message du SDK (il peut citer l'annuaire, l'URL, la requête). */
+    /** The name of the failure: never the SDK's message (it may quote the directory, the URL, the request). */
     static Throwable named(Throwable e, String reference) {
         if (e instanceof InternalException) {
             return e;
         }
-        // Le refus de l'annuaire arrive enveloppé (ClientAuthenticationException) ou brut (MsalServiceException : Entra
-        // ID a RÉPONDU par une erreur, invalid_client…) — mesuré contre un vrai coffre le 2026-10-27, faux secret.
+        // The directory's refusal arrives wrapped (ClientAuthenticationException) or raw (MsalServiceException: Entra
+        // ID ANSWERED with an error, invalid_client…) — measured against a real vault on 2026-10-27, fake secret.
         for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
             if (t instanceof ClientAuthenticationException || "com.microsoft.aad.msal4j.MsalServiceException".equals(t.getClass().getName())) {
                 return ExternalSecretStoreErrors.denied(PROVIDER, "authentication refused by Microsoft Entra ID or the vault");
@@ -225,7 +225,7 @@ public class AzureKeyVaultSecretStoreAdapter implements ExternalSecretStoreAdapt
         }
     }
 
-    /** Le client du SDK : client HTTP du JDK, deux reprises, autorité d'authentification du nuage du coffre. */
+    /** The SDK client: JDK HTTP client, two retries, authentication authority of the vault's cloud. */
     static SecretAsyncClient sdkClient(SecretStoreConnection c) {
         String url = c.parameter("vault_url");
         HttpClient http = new JdkHttpClientBuilder().connectionTimeout(Duration.ofSeconds(5)).build();

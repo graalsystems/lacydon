@@ -9,8 +9,8 @@ const sourceOfModel = (task: Record<string, unknown>) =>
     .filter((field) => field.key === 'model')
     .map((field) => field.source ?? 'text');
 
-describe('modèle d’une étape et quatre yeux', () => {
-  it('fournisseur llm : la liste de la passerelle ; serveur compatible OpenAI : un nom libre', () => {
+describe('model of a step and four eyes', () => {
+  it('llm provider: the gateway list; OpenAI-compatible server: a free name', () => {
     expect(sourceOfModel({ type: 'agent', provider: 'llm' })).toEqual(['llmModels']);
     expect(sourceOfModel({ type: 'agent' })).toEqual(['llmModels']);
     expect(sourceOfModel({ type: 'agent', provider: 'a2a' })).toEqual([]);
@@ -19,12 +19,12 @@ describe('modèle d’une étape et quatre yeux', () => {
     expect(sourceOfModel({ type: 'inference', provider: 'endpoint' })).toEqual([]);
   });
 
-  it('une approbation a sa case « quatre yeux »', () => {
+  it('an approval has its “four eyes” checkbox', () => {
     const field = visibleFieldsOf({ type: 'approval' }).find((item) => item.key === 'forbid_self_approval');
     expect(field).toMatchObject({ kind: 'switch', codec: 'bool' });
   });
 
-  it('les modèles de la passerelle : chat d’abord, capacité au libellé, sans identifiant écarté', () => {
+  it('gateway models: chat first, capability in the label, without id discarded', () => {
     expect(
       gatewayModelOptions([
         { id: 'bge-m3', capability: 'embedding' },
@@ -41,8 +41,8 @@ describe('modèle d’une étape et quatre yeux', () => {
   });
 });
 
-describe('« Nouveau workflow » hors projet', () => {
-  it('le dernier projet ouvert, sinon le seul, sinon il faut choisir', () => {
+describe('“New workflow” outside a project', () => {
+  it('the last opened project, otherwise the only one, otherwise one must choose', () => {
     expect(editorProject(['a', 'b'], 'b')).toBe('b');
     expect(editorProject(['a', 'b'], 'disparu')).toBeUndefined();
     expect(editorProject(['a'], undefined)).toBe('a');

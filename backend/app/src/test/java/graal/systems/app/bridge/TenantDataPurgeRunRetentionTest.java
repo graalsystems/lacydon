@@ -25,7 +25,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
-/** Lots L3 et L4 : supprimer un locataire efface les journaux et rapports conservés de ses runs — et ses affectations de rôle. */
+/** Lots L3 and L4: deleting a tenant erases the retained logs and reports of its runs — and its role assignments. */
 class TenantDataPurgeRunRetentionTest {
 
     private final Tenant tenant = new Tenant();
@@ -69,7 +69,7 @@ class TenantDataPurgeRunRetentionTest {
     }
 
     @Test
-    @DisplayName("ADR 0121 : la configuration SCIM part avec le locataire — un identifiant réutilisé n'hérite d'aucun jeton accepté")
+    @DisplayName("ADR 0121: the SCIM configuration goes away with the tenant — a reused identifier inherits no accepted token")
     void forgetsTheScimConfiguration() {
         StepVerifier.create(purge(null).purge(this.tenant)).verifyComplete();
 
@@ -77,7 +77,7 @@ class TenantDataPurgeRunRetentionTest {
     }
 
     @Test
-    @DisplayName("le locataire supprimé : ses journaux et rapports conservés partent avec ses lignes IAM")
+    @DisplayName("the deleted tenant: its retained logs and reports go away with its IAM rows")
     void forgetsTheRetainedRuns() {
         Mockito.when(this.retention.forgetTenant(this.tenant)).thenReturn(Mono.empty());
 
@@ -87,7 +87,7 @@ class TenantDataPurgeRunRetentionTest {
     }
 
     @Test
-    @DisplayName("le locataire supprimé : ses affectations de rôle partent aussi (33 orphelines mesurées en prod le 2026-11-03)")
+    @DisplayName("the deleted tenant: its role assignments go away too (33 orphans measured in prod on 2026-11-03)")
     void forgetsTheRoleAssignments() {
         StepVerifier.create(purge(null).purge(this.tenant)).verifyComplete();
 
@@ -95,28 +95,28 @@ class TenantDataPurgeRunRetentionTest {
     }
 
     @Test
-    @DisplayName("les ressources du locataire partent d'abord, puis ses lignes IAM ; un échec des ressources n'arrête pas la purge")
+    @DisplayName("the tenant's resources go first, then its IAM rows; a failure on the resources does not stop the purge")
     void resourcesFirstAndIsolated() {
         java.util.List<String> subscribed = new java.util.ArrayList<>();
         Mockito.when(this.resources.purge(this.tenant)).thenReturn(Mono.defer(() -> {
-            subscribed.add("ressources");
-            return Mono.error(new IllegalStateException("cluster injoignable"));
+            subscribed.add("resources");
+            return Mono.error(new IllegalStateException("cluster unreachable"));
         }));
-        Mockito.when(this.users.deleteUsers(this.tenant)).thenReturn(Mono.fromRunnable(() -> subscribed.add("utilisateurs")));
+        Mockito.when(this.users.deleteUsers(this.tenant)).thenReturn(Mono.fromRunnable(() -> subscribed.add("users")));
         Mockito.when(this.roles.deleteRoleAssignments(this.tenant)).thenReturn(Mono.fromCallable(() -> {
-            subscribed.add("affectations");
+            subscribed.add("assignments");
             return 1L;
         }));
 
         StepVerifier.create(purge(null).purge(this.tenant)).verifyComplete();
 
-        org.assertj.core.api.Assertions.assertThat(subscribed).containsExactly("ressources", "utilisateurs", "affectations");
+        org.assertj.core.api.Assertions.assertThat(subscribed).containsExactly("resources", "users", "assignments");
     }
 
     @Test
-    @DisplayName("un échec de l'effacement des affectations n'empêche ni le reste de la purge ni la suppression du locataire")
+    @DisplayName("a failure to erase the assignments prevents neither the rest of the purge nor the deletion of the tenant")
     void aRoleAssignmentFailureDoesNotStopThePurge() {
-        Mockito.when(this.roles.deleteRoleAssignments(this.tenant)).thenReturn(Mono.error(new IllegalStateException("base indisponible")));
+        Mockito.when(this.roles.deleteRoleAssignments(this.tenant)).thenReturn(Mono.error(new IllegalStateException("base unavailable")));
         Mockito.when(this.retention.forgetTenant(this.tenant)).thenReturn(Mono.empty());
 
         StepVerifier.create(purge(this.retention).purge(this.tenant)).verifyComplete();
@@ -125,15 +125,15 @@ class TenantDataPurgeRunRetentionTest {
     }
 
     @Test
-    @DisplayName("un échec de l'effacement des journaux n'empêche pas la suppression du locataire")
+    @DisplayName("a failure to erase the logs does not prevent the deletion of the tenant")
     void aFailureDoesNotStopTheTenantDeletion() {
-        Mockito.when(this.retention.forgetTenant(this.tenant)).thenReturn(Mono.error(new IllegalStateException("base indisponible")));
+        Mockito.when(this.retention.forgetTenant(this.tenant)).thenReturn(Mono.error(new IllegalStateException("base unavailable")));
 
         StepVerifier.create(purge(this.retention).purge(this.tenant)).verifyComplete();
     }
 
     @Test
-    @DisplayName("contexte system coupé (pas de port) : la purge IAM aboutit quand même")
+    @DisplayName("system context disabled (no port): the IAM purge still completes")
     void withoutThePortItStillCompletes() {
         StepVerifier.create(purge(null).purge(this.tenant)).verifyComplete();
 

@@ -8,7 +8,7 @@ import { InfrastructureCheckPanel } from './infrastructure-check';
 
 const ID = 'inf_cluster_client';
 
-/** Droit d'édition en cache avant le rendu : « Vérifier les droits » est armé dès le premier rendu. */
+/** Edit permission cached before the render: "Check rights" is armed from the first render. */
 const render = (granted = ['/infrastructure/edit'], mode = 'kubeconfig') =>
   renderWithProviders(
     <PermissionsProvider tenantId="energie-demo">
@@ -31,13 +31,13 @@ const CHECKS = [
   { verb: 'create', resource: 'deployments', group: 'apps', allowed: false, required: false, reason: 'RBAC' },
 ];
 
-describe('infrastructure — « Vérifier les droits » (POST …/check)', () => {
+describe('infrastructure — “Check permissions” (POST …/check)', () => {
   afterEach(() => {
     resetRuntimeEnv();
     vi.unstubAllGlobals();
   });
 
-  it('verdict prêt : badge « Prêt », apiserver et namespace effectifs, un droit par ligne', async () => {
+  it('ready verdict: “Prêt” badge, effective apiserver and namespace, one permission per line', async () => {
     stubFetch([
       {
         match: /\/check$/u,
@@ -56,14 +56,14 @@ describe('infrastructure — « Vérifier les droits » (POST …/check)', () =>
     expect(within(rights).getByText('deployments.apps')).toBeTruthy();
     expect(rights.querySelectorAll('[data-allowed="true"]')).toHaveLength(2);
     expect(rights.querySelectorAll('[data-allowed="false"]')).toHaveLength(1);
-    // POST sans corps, à la bonne adresse.
+    // POST without body, to the right address.
     const calls = (fetch as unknown as { mock: { calls: [RequestInfo, RequestInit][] } }).mock.calls;
     const post = calls.find(([url]) => String(url).endsWith('/check'));
     expect(post?.[1].method).toBe('POST');
     expect(String(post?.[0])).toMatch(/\/infrastructures\/inf_cluster_client\/check$/u);
   });
 
-  it('verdict incomplet : badge « Droits insuffisants », le droit requis refusé et sa raison', async () => {
+  it('incomplete verdict: “Rights insuffisants” badge, the required permission refused and its reason', async () => {
     stubFetch([
       {
         match: /\/check$/u,
@@ -95,7 +95,7 @@ describe('infrastructure — « Vérifier les droits » (POST …/check)', () =>
     expect(within(rights).getByText('absent')).toBeTruthy();
   });
 
-  it('400 KUBECONFIG_UNREACHABLE : message traduit, pas le texte brut du contrat', async () => {
+  it('400 KUBECONFIG_UNREACHABLE: translated message, not the raw contract text', async () => {
     stubFetch([
       {
         match: /\/check$/u,
@@ -111,7 +111,7 @@ describe('infrastructure — « Vérifier les droits » (POST …/check)', () =>
     render();
     fireEvent.click(run());
     const alert = await screen.findByTestId('infrastructure-check-error');
-    // Le texte traduit (« The API server … »), pas le message brut du contrat (« The Kubernetes API server … »).
+    // The translated text ("The API server …"), not the raw contract message ("The Kubernetes API server …").
     expect(alert.textContent).toContain('Check failed');
     expect(alert.textContent).toContain(
       'The API server https://10.0.0.1:6443 cannot be used with this kubeconfig',
@@ -120,13 +120,13 @@ describe('infrastructure — « Vérifier les droits » (POST …/check)', () =>
     expect(screen.queryByTestId('infrastructure-check-result')).toBeNull();
   });
 
-  it('sans /infrastructure/edit : le bouton reste visible, grisé', () => {
+  it('without /infrastructure/edit: the button stays visible, grayed out', () => {
     stubFetch([]);
     render([]);
     expect(run().disabled).toBe(true);
   });
 
-  it('sans session d’admin plateforme, cible in-cluster : vérification réservée à la plateforme, bouton grisé', () => {
+  it('without a platform admin session, in-cluster target: check reserved to the platform, button grayed out', () => {
     stubFetch([]);
     render(['/infrastructure/edit'], 'in-cluster');
     expect(run().disabled).toBe(true);

@@ -23,11 +23,12 @@ import java.time.Instant;
 import java.util.function.Supplier;
 
 /**
- * {@link EdgeDeviceRevocationAdapter} (dette 61). D'ABORD la connexion au broker, indépendamment de la base
- * (c'est l'étape de sécurité) ; puis la boîte d'envoi, l'état désiré et les runs ouverts. La coupure est
- * REJOUÉE après la durée du cache d'authentification du broker ({@code auth_cache.cache_ttl}) + 2 s : un
- * device hostile qui se reconnecte dans cette fenêtre retrouve une décision {@code allow} en cache ; passé
- * ce délai, le hook est rappelé et refuse (device inconnu).
+ * {@link EdgeDeviceRevocationAdapter} (debt 61). FIRST the connection to the broker, independently of the
+ * database
+ * (this is the security step); then the outbox, the desired state and the open runs. The cut is
+ * REPLAYED after the duration of the broker's authentication cache ({@code auth_cache.cache_ttl}) + 2 s: a
+ * hostile device that reconnects within this window finds an {@code allow} decision still cached; past
+ * that delay, the hook is called again and refuses (unknown device).
  */
 @Slf4j
 public class EdgeDeviceRevocation implements EdgeDeviceRevocationAdapter {
@@ -57,13 +58,13 @@ public class EdgeDeviceRevocation implements EdgeDeviceRevocationAdapter {
     private Mono<Void> close(String deviceId) {
         EdgeBrokerSessions sessions = this.broker.get();
         if (sessions == null) {
-            log.warn("Edge : pas de broker dans ce processus — la connexion du device révoqué {} n'est pas coupée", deviceId);
+            log.warn("Edge: no broker in this process — the connection of revoked device {} is not cut", deviceId);
             return Mono.empty();
         }
         return Mono.defer(() -> sessions.close(deviceId))
                 .retryWhen(Retry.backoff(3, Duration.ofSeconds(1)))
                 .onErrorResume(e -> {
-                    log.warn("Edge : connexion au broker du device révoqué {} non coupée : {}", deviceId, e.toString());
+                    log.warn("Edge: broker connection of revoked device {} not cut: {}", deviceId, e.toString());
                     return Mono.empty();
                 });
     }
@@ -72,18 +73,18 @@ public class EdgeDeviceRevocation implements EdgeDeviceRevocationAdapter {
         Instant now = this.clock.now();
         return this.store.revokeDevice(tenant.getId(), device.getId(), now)
                 .flatMap(revoked -> {
-                    log.info("Edge : device {} révoqué — {} commande(s) retirée(s), {} service(s) retiré(s), {} run(s) ouvert(s) en échec",
+                    log.info("Edge: device {} revoked — {} command(s) removed, {} service(s) removed, {} open run(s) failed",
                             device.getId(), revoked.messages(), revoked.services(), revoked.openRuns().size());
                     return Flux.fromIterable(revoked.openRuns())
                             .concatMap(run -> this.runs.fail(tenant.getId(), device.getId(), run, EdgeRunEvents.DEVICE_REVOKED, null, now)
                                     .onErrorResume(e -> {
-                                        log.warn("Edge : run {} du device révoqué {} non clos : {}", run.runId(), device.getId(), e.toString());
+                                        log.warn("Edge: run {} of revoked device {} not closed: {}", run.runId(), device.getId(), e.toString());
                                         return Mono.empty();
                                     }))
                             .then();
                 })
                 .onErrorResume(e -> {
-                    log.warn("Edge : boîte d'envoi du device révoqué {} non vidée : {}", device.getId(), e.toString());
+                    log.warn("Edge: outbox of revoked device {} not emptied: {}", device.getId(), e.toString());
                     return Mono.empty();
                 });
     }

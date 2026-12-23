@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le journal : la FORME d'un journal SAS (NOTE:, WARNING:, ERROR:, numéros de ligne), en français,
-sans aucun texte copié de SAS. Il part sur stdout (collecté comme tout journal de run)."""
+"""The log: the SHAPE of a SAS log (NOTE:, WARNING:, ERROR:, line numbers), in English,
+without any text copied from SAS. It goes to stdout (collected like any run log)."""
 
 import sys
 
@@ -12,7 +12,7 @@ class Log:
         self.warnings = 0
         self.errors = 0
         self.echo_source = echo_source
-        self.lines = []  # copie en mémoire (tests, résultats)
+        self.lines = []  # in-memory copy (tests, results)
 
     def _write(self, text):
         for line in str(text).split("\n"):
@@ -39,7 +39,7 @@ class Log:
 
     def error(self, text, line=None):
         self.errors += 1
-        where = f" (ligne {line})" if line else ""
+        where = f" (line {line})" if line else ""
         self._write(f"ERROR{where}: {text}")
 
     def text(self):

@@ -3,24 +3,24 @@ import { apiFetch, toPage, type JsonPatchOperation, type NormalizedPage, type Sp
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 
 /**
- * Registre de modèles — tag `model` de `merged.yaml`, au niveau du tenant (`/models/…`), servi
- * depuis le 2026-10-10 par une façade du registre MLflow (ADR 0042 §1) : un modèle appartient à un
- * projet (`project_id`, identifiant `<projet>.<nom>`), ses droits sont ceux des expériences du projet,
- * une version naît d'une source du projet (`runs:/…`), le téléchargement est une archive zip.
- * Opérations :
+ * Model registry — `model` tag of `merged.yaml`, at tenant level (`/models/…`), served
+ * since 2026-10-10 by a façade over the MLflow registry (ADR 0042 §1): a model belongs to a
+ * project (`project_id`, id `<project>.<name>`), its permissions are those of the project's experiments,
+ * a version is born from a source of the project (`runs:/…`), the download is a zip archive.
+ * Operations:
  * `findModels`, `createModel`, `findModelById`, `updateModel`, `deleteModelById`,
  * `findVersionsForModel`, `createModelVersion`, `updateModelVersion`, `deleteModelVersionById`,
  * `downloadModel`, `findModelVersionMetadata`.
  *
- * Aucune lecture unitaire d'une version au contrat : `GET …/versions/{id}` rend l'ARCHIVE. Le
- * détail d'une version la retrouve dans `findVersionsForModel`.
+ * No single-version read in the contract: `GET …/versions/{id}` returns the ARCHIVE. The
+ * detail view of a version finds it in `findVersionsForModel`.
  */
 
 export type ContractModel = {
-  /** `<projet>.<nom>` : l'identifiant suit le nom (un renommage le change). */
+  /** `<project>.<name>`: the id follows the name (renaming changes it). */
   id?: string;
   name?: string;
-  /** Projet propriétaire, obligatoire à la création, immuable (ADR 0042 §1). */
+  /** Owning project, mandatory at creation, immutable (ADR 0042 §1). */
   project_id?: string;
   description?: string;
   created?: string;
@@ -31,14 +31,14 @@ export type ContractModel = {
 
 export type ContractModelVersion = {
   id?: string;
-  /** Numéro de version (`"1"`, `"2"`…) : la façade MLflow incrémente un nom numérique. */
+  /** Version number (`"1"`, `"2"`…): the MLflow façade increments a numeric name. */
   name?: string;
   description?: string;
   created?: string;
   updated?: string;
-  /** Porte l'étape et le run d'origine — convention décrite dans `model-stage.ts`. */
+  /** Carries the stage and the source run — convention described in `model-stage.ts`. */
   metadata?: Record<string, unknown>;
-  /** Champs du contrat depuis l'ADR 0042 §1 (la convention `metadata.*` reste remplie par le backend). */
+  /** Contract fields since ADR 0042 §1 (the `metadata.*` convention is still filled by the backend). */
   model_id?: string;
   project_id?: string;
   source?: string;
@@ -49,7 +49,7 @@ export type ContractModelVersion = {
   aliases?: string[];
 };
 
-/** `BlobMetadata` : `size` est une chaîne au contrat, un nombre au backend (`BlobMetadata.java`). */
+/** `BlobMetadata`: `size` is a string in the contract, a number in the backend (`BlobMetadata.java`). */
 export type ContractBlobMetadata = {
   key?: string;
   filename?: string;
@@ -60,13 +60,13 @@ export type ContractBlobMetadata = {
 
 const enc = encodeURIComponent;
 
-/** Le projet d'un modèle : son identifiant est `<projet>.<nom>` (ADR 0042 §1). */
+/** The project of a model: its id is `<project>.<name>` (ADR 0042 §1). */
 export const modelProject = (modelId: string) => modelId.split('.', 1)[0] ?? modelId;
 const modelUrl = (modelId: string) => `/models/${enc(modelId)}`;
 const versionsUrl = (modelId: string) => `${modelUrl(modelId)}/versions`;
 const versionUrl = (modelId: string, versionId: string) => `${versionsUrl(modelId)}/${enc(versionId)}`;
 
-/** `GET /models?page&size` — `ModelPage` : pagination serveur au contrat. */
+/** `GET /models?page&size` — `ModelPage`: server-side pagination in the contract. */
 export const listModels = (params: { page: number; size: number }, signal?: AbortSignal) =>
   apiFetch<SpringPage<ContractModel>>({ url: '/models', method: 'GET', params, signal }).then(
     (payload): NormalizedPage<ContractModel> => toPage(payload),
@@ -110,7 +110,7 @@ export const patchModelVersion = (modelId: string, versionId: string, operations
 export const deleteModelVersion = (modelId: string, versionId: string) =>
   apiFetch<void>({ url: versionUrl(modelId, versionId), method: 'DELETE' });
 
-/** `GET …/versions/{id}/metadata` — le backend exige `Accept` compatible `blobmetadata+json`. */
+/** `GET …/versions/{id}/metadata` — the backend requires an `Accept` compatible with `blobmetadata+json`. */
 export const getModelVersionMetadata = (modelId: string, versionId: string, signal?: AbortSignal) =>
   apiFetch<ContractBlobMetadata>({
     url: `${versionUrl(modelId, versionId)}/metadata`,
@@ -118,7 +118,7 @@ export const getModelVersionMetadata = (modelId: string, versionId: string, sign
     signal,
   });
 
-/** `GET …/versions/{id}` (`downloadModel`) — les artefacts de la version en archive zip. */
+/** `GET …/versions/{id}` (`downloadModel`) — the version's artifacts as a zip archive. */
 export const downloadModelVersion = (modelId: string, versionId: string) =>
   apiFetch<Blob>({
     url: versionUrl(modelId, versionId),
@@ -127,10 +127,10 @@ export const downloadModelVersion = (modelId: string, versionId: string) =>
     responseType: 'blob',
   });
 
-// --- requêtes ----------------------------------------------------------------
+// --- queries -----------------------------------------------------------------
 
 export const MODELS_PAGE_SIZE = 20;
-/** Les versions d'un modèle se lisent d'un bloc : le détail d'une version et les étapes en dépendent. */
+/** The versions of a model are read in one block: the version detail and the stages depend on it. */
 export const VERSIONS_FETCH_SIZE = 100;
 
 export const modelKeys = {

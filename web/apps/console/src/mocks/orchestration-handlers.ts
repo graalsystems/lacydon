@@ -7,10 +7,10 @@ import { CURRENT_USER, db, MOCK_COMPLETE_RUN_ID, MOCK_PROJECT_ID } from './db';
 import { MOCK_JOB_ID, MOCK_WORKFLOW_ID } from './social-db';
 
 /**
- * Handlers MSW de l'orchestration (2026-10-10, ADR 0046) : tentatives d'étape d'un run de workflow,
- * backfills d'un job ou d'un workflow, déclencheurs d'un projet et leur journal. Corps en
- * `application/json` comme `BackfillHandler` et `TriggerHandler`. Le secret d'un webhook n'est rendu
- * qu'à la création et à la rotation, jamais en lecture — comme le backend.
+ * MSW handlers of orchestration (2026-10-10, ADR 0046): step attempts of a workflow run,
+ * backfills of a job or a workflow, triggers of a project and their log. Bodies as
+ * `application/json` like `BackfillHandler` and `TriggerHandler`. A webhook secret is returned
+ * only at creation and rotation, never on read — like the backend.
  */
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const ERROR_HEADERS = { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' };
@@ -50,10 +50,10 @@ function seed() {
   ];
   const triggers: Trigger[] = [
     {
-      id: 'trg_apres_ingestion',
+      id: 'trg_after_ingestion',
       project_id: MOCK_PROJECT_ID,
-      name: 'apres-ingestion',
-      description: 'Agréger dès que l’ingestion a réussi.',
+      name: 'after-ingestion',
+      description: 'Aggregate as soon as the ingestion has succeeded.',
       enabled: true,
       type: 'run_completed',
       target_kind: 'workflow',
@@ -82,7 +82,7 @@ function seed() {
     },
   ];
   const events: Record<string, TriggerEvent[]> = {
-    trg_apres_ingestion: [
+    trg_after_ingestion: [
       { event_key: 'run:run_conso_118', status: 'fired', run_id: 'wfr_conso_42', created: iso(45) },
       { event_key: 'run:run_conso_117', status: 'failed', detail: 'QUOTA_EXCEEDED', created: iso(60 * 25) },
     ],
@@ -92,9 +92,9 @@ function seed() {
 }
 
 /**
- * Les tentatives du run « complet » (ADR 0102) : appel HTTP réussi (ses `outputs`), éventail de trois
- * éléments dont un repris, agent et contrôle qualité réussis, capteur qui attend (`progress`), approbation
- * en attente de décision, `publier` pas encore démarrée. Mutables : une décision les fait avancer.
+ * The attempts of the "complete" run (ADR 0102): successful HTTP call (its `outputs`), fan-out of three
+ * items including one retried, successful agent and quality check, sensor waiting (`progress`), approval
+ * awaiting a decision, `publish` not yet started. Mutable: a decision moves them forward.
  */
 function completeRunSteps(): Step[] {
   const at = (minutesAgo: number) => ({ created: iso(minutesAgo), updated: iso(minutesAgo) });
@@ -105,24 +105,24 @@ function completeRunSteps(): Step[] {
     status: string,
     extra: Record<string, unknown> = {},
   ): Step => ({
-    task_name: `extraire[${index}]`,
+    task_name: `extract[${index}]`,
     attempt,
     job_id: MOCK_JOB_ID,
-    job_run_id: `${MOCK_COMPLETE_RUN_ID}-extraire-${index}-${attempt}`,
+    job_run_id: `${MOCK_COMPLETE_RUN_ID}-extract-${index}-${attempt}`,
     status,
     ...at(40 - index * 3 - attempt),
     ...extra,
   });
   return [
     {
-      task_name: 'lister-regions',
+      task_name: 'list-regions',
       attempt: 1,
       status: 'succeeded',
       outputs: { status: 200, headers: { 'content-type': 'application/json' }, body: { regions } },
       ...at(44),
     },
     {
-      task_name: 'attendre-meteo',
+      task_name: 'wait-meteo',
       attempt: 1,
       status: 'running',
       progress: 'sensor check 12: 0 object(s) under meteo/2026-10/',
@@ -133,18 +133,18 @@ function completeRunSteps(): Step[] {
     item(1, 2, 'succeeded', { outputs: { rows: 1488, region: regions[1] } }),
     item(2, 1, 'succeeded', { outputs: { rows: 1464, region: regions[2] } }),
     {
-      task_name: 'extraire',
+      task_name: 'extract',
       attempt: 1,
       status: 'succeeded',
       outputs: { items: regions.map((region, index) => ({ rows: index === 2 ? 1464 : 1488, region })) },
       ...at(30),
     },
     {
-      task_name: 'resume-ia',
+      task_name: 'ai-summary',
       attempt: 1,
       status: 'succeeded',
       outputs: {
-        text: 'Consommation stable en Bretagne et en Occitanie, pic de 3 % en Île-de-France le 14.',
+        text: 'Consumption stable in Brittany and Occitanie, 3% peak in Île-de-France on the 14th.',
         model: 'mistral-small',
         prompt_tokens: 812,
         completion_tokens: 64,
@@ -152,7 +152,7 @@ function completeRunSteps(): Step[] {
       ...at(28),
     },
     {
-      task_name: 'controle-qualite',
+      task_name: 'controle-quality',
       attempt: 1,
       status: 'succeeded',
       outputs: { total: 12, success: 12, failed: 0, aborted: 0, failures: [] },
@@ -162,7 +162,7 @@ function completeRunSteps(): Step[] {
   ];
 }
 
-/** Message (anglais, comme le backend) d'un problème de validation, pour `WorkflowValidation.errors`. */
+/** Message (English, like the backend) of a validation problem, for `WorkflowValidation.errors`. */
 function describeProblem(problem: Problem): string {
   const where = problem.step === undefined ? 'workflow' : `task ${problem.step}`;
   const detail = Object.entries(problem.params ?? {})
@@ -171,7 +171,7 @@ function describeProblem(problem: Problem): string {
   return `${where}: ${problem.code}${problem.field ? ` (${problem.field})` : ''}${detail ? ` [${detail}]` : ''}`;
 }
 
-// Paresseux : `NOW` vient d'un module que l'import circulaire n'a pas encore initialisé au chargement.
+// Lazy: `NOW` comes from a module that the circular import has not yet initialized at load time.
 let current: ReturnType<typeof seed> | null = null;
 const st = () => (current ??= seed());
 export const resetOrchestrationMock = () => {
@@ -188,10 +188,10 @@ const newSecret = () =>
   Array.from({ length: 64 }, (_, i) => '0123456789abcdef'[(i * 7 + st().counter) % 16]).join('');
 
 /**
- * Les tentatives d'étape d'un run. Seul `wfr_conso_42` (le run de référence de la graine) en porte : les
- * autres runs de la graine décrivent leurs étapes par leurs ÉVÉNEMENTS (vague 1), et l'écran du run ne
- * lit la tentative qu'à défaut d'événement. `controle-volume` montre une condition fausse (2026-10-19) :
- * étape `skipped`, sans run.
+ * The step attempts of a run. Only `wfr_conso_42` (the seed's reference run) carries any: the
+ * other runs of the seed describe their steps through their EVENTS (wave 1), and the run screen only
+ * reads the attempt for lack of an event. `controle-volume` shows a false condition (2026-10-19):
+ * step `skipped`, without run.
  */
 function steps(runId: string) {
   if (runId === MOCK_COMPLETE_RUN_ID) return st().completeSteps;
@@ -208,7 +208,7 @@ function steps(runId: string) {
     {
       task_name: 'ingest',
       attempt: 1,
-      // Le job de l'étape `ingest` (`ref` de `conso-quotidien`) : son lien mène au run de CE job.
+      // The job of the `ingest` step (`ref` of `conso-daily`): its link leads to the run of THIS job.
       job_id: 'job_1a7e',
       job_run_id: `${runId}-ingest-1`,
       status: 'failed',
@@ -243,7 +243,7 @@ export function orchestrationHandlers() {
       json(steps(String(params['runId']))),
     ),
 
-    // ADR 0102 : décider une approbation qui attend ; 409 `workflow_step_not_waiting` sinon.
+    // ADR 0102: decide an approval that is waiting; 409 `workflow_step_not_waiting` otherwise.
     http.post(
       route('/workflows/:workflowId/runs/:runId/steps/:taskName/decision'),
       async ({ params, request }) => {
@@ -253,7 +253,7 @@ export function orchestrationHandlers() {
         const name = String(params['taskName']);
         const task = (workflow.tasks ?? []).find((candidate) => candidate.name === name);
         if (!task) return error(404, 'WORKFLOW_STEP_NOT_FOUND', `Step ${name} not found`);
-        // Quatre yeux (ADR 0102 §6) : les runs du mock sont lancés par l'utilisateur courant.
+        // Four eyes (ADR 0102 §6): the mock's runs are launched by the current user.
         if (task['forbid_self_approval'] === true)
           return error(403, 'UNAUTHORIZED', 'The principal who launched the run cannot decide this step');
         const body = (await request.json()) as { approved?: unknown; comment?: unknown };
@@ -280,7 +280,7 @@ export function orchestrationHandlers() {
           },
           ...(body.approved ? {} : { error: comment ? `rejected: ${comment}` : 'rejected' }),
         });
-        // Approuvée : les étapes qui en dépendent démarrent (le capteur, lui, attend encore).
+        // Approved: the steps that depend on it start (the sensor still waits).
         if (body.approved)
           for (const next of (workflow.tasks ?? []).filter((candidate) => candidate.depends?.includes(name)))
             if (!rows.some((row) => row.task_name === next.name))
@@ -288,7 +288,7 @@ export function orchestrationHandlers() {
                 task_name: next.name,
                 attempt: 1,
                 status: 'starting',
-                progress: 'waiting for: attendre-meteo',
+                progress: 'waiting for: wait-meteo',
                 created: NOW.toISOString(),
                 updated: NOW.toISOString(),
               });
@@ -296,7 +296,7 @@ export function orchestrationHandlers() {
       },
     ),
 
-    // ADR 0102 §6 : l'historique des définitions, les plus récentes d'abord, et une révision avec sa définition.
+    // ADR 0102 §6: the history of definitions, most recent first, and a revision with its definition.
     http.get(route('/workflows/:workflowId/revisions'), ({ params }) => {
       const workflowId = String(params['workflowId']);
       if (!db.workflow(workflowId)) return error(404, 'WORKFLOW_NOT_FOUND', 'Workflow not found');
@@ -307,13 +307,13 @@ export function orchestrationHandlers() {
       return revision ? json(revision) : error(404, 'WORKFLOW_REVISION_NOT_FOUND', 'Revision not found');
     }),
 
-    // ADR 0102 : la validation complète d'une définition, sans écriture (toujours 200).
+    // ADR 0102: the complete validation of a definition, without writing (always 200).
     http.post(route('/projects/:projectId/workflows/validate'), async ({ params, request }) => {
       if (!db.project(String(params['projectId'])))
         return error(404, 'PROJECT_NOT_FOUND', 'Project not found');
       const workflow = (await request.json()) as Parameters<typeof validateDefinition>[0];
       const problems = validateDefinition(workflow).map(describeProblem);
-      // Ce que seul le serveur sait : les jobs et workflows cités existent-ils dans le projet ?
+      // What only the server knows: do the cited jobs and workflows exist in the project?
       const jobs = new Set(db.jobs(String(params['projectId'])).map((job) => job.id));
       const workflows = new Set(db.workflows(String(params['projectId'])).map((candidate) => candidate.id));
       for (const task of workflow.tasks ?? []) {

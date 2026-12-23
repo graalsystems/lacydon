@@ -29,14 +29,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La galerie de gabarits low-code et les actions sur un DAG, dans le VRAI contexte (2026-10-06) : les six
- * opérations quittent le repli 501 ({@code findTemplates}, {@code findTemplateVersions},
+ * The gallery of low-code templates and the actions on a DAG, in the REAL context (2026-10-06): the six
+ * operations leave the 501 fallback ({@code findTemplates}, {@code findTemplateVersions},
  * {@code findTemplateMetadata}, {@code GenerateTemplate}, {@code findTasks}, {@code applyTask}).
  *
- * <p>Par opération : le succès (Tenant Administrator, et Tenant Member en lecture), le refus sans droit
- * (carole, sans affectation : 403 ; dora, Tenant Member, n'a pas {@code /lowcode/execute} : 403), le refus
- * d'un autre locataire (jeton du realm B présenté au locataire A : 401). Le service low-code est simulé
- * (serveur HTTP du JDK) : il note ce qu'il reçoit, et un refus ne doit jamais l'atteindre.</p>
+ * <p>Per operation: success (Tenant Administrator, and Tenant Member for reads), refusal without permission
+ * (carole, without assignment: 403; dora, Tenant Member, lacks {@code /lowcode/execute}: 403), refusal
+ * of another tenant (realm B token presented to tenant A: 401). The low-code service is simulated
+ * (JDK HTTP server): it records what it receives, and a refusal must never reach it.</p>
  */
 class LowCodeGalleryContextTest extends FullContextTest {
 
@@ -54,7 +54,7 @@ class LowCodeGalleryContextTest extends FullContextTest {
     void seed() throws IOException {
         FullContext.seedTwoTenants();
         FullContext.sql(
-                // dora : Tenant Member (/lowcode/read seul) ; eve : Tenant Developer (/lowcode/*).
+                // dora: Tenant Member (/lowcode/read only); eve: Tenant Developer (/lowcode/*).
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
                         + "('c7-user-d', '" + TENANT_A + "', 'sub-d', 'dora', '***************', 'dora@graal.test', false, now(), now()), "
                         + "('c7-user-e', '" + TENANT_A + "', 'sub-e', 'eve', '***************', 'eve@graal.test', false, now(), now()) on conflict do nothing",
@@ -110,87 +110,87 @@ class LowCodeGalleryContextTest extends FullContextTest {
              "column":"code_insee_region","value":"11","output_path":"curated/idf"}""";
 
     @Test
-    @DisplayName("galerie : liste, versions, métadonnée et rendu pour le Tenant Administrator ; gabarit inconnu → 404")
+    @DisplayName("gallery: list, versions, metadata and rendering for the Tenant Administrator; unknown template → 404")
     void galleryForTheAdministrator() {
         String alice = FullContext.userToken(FullContext.REALM_A, "sub-a");
 
         EntityExchangeResult<byte[]> list = call("GET", "/api/v1/templates", alice, TENANT_A, null);
         assertThat(list.getStatus().value()).isEqualTo(200);
         JsonNode templates = JSON.readTree(text(list));
-        assertThat(templates.findValuesAsString("name")).contains("filtrer-parquet-s3", "moyenne-par-groupe-s3");
+        assertThat(templates.findValuesAsString("name")).contains("filter-parquet-s3", "average-per-group-s3");
         assertThat(templates.get(0).path("latest_version").asString("")).isEqualTo("1.0.0");
 
-        EntityExchangeResult<byte[]> versions = call("GET", "/api/v1/templates/filtrer-parquet-s3/versions", alice, TENANT_A, null);
+        EntityExchangeResult<byte[]> versions = call("GET", "/api/v1/templates/filter-parquet-s3/versions", alice, TENANT_A, null);
         assertThat(versions.getStatus().value()).isEqualTo(200);
         assertThat(text(versions)).isEqualTo("[\"1.0.0\"]");
 
-        EntityExchangeResult<byte[]> metadata = call("GET", "/api/v1/templates/filtrer-parquet-s3/versions/1.0.0", alice, TENANT_A, null);
+        EntityExchangeResult<byte[]> metadata = call("GET", "/api/v1/templates/filter-parquet-s3/versions/1.0.0", alice, TENANT_A, null);
         assertThat(metadata.getStatus().value()).isEqualTo(200);
         List<String> parameters = new java.util.ArrayList<>();
         JSON.readTree(text(metadata)).path("parameters").forEach(p -> parameters.add(p.path("name").asString("")));
         assertThat(parameters).containsExactly("bucket", "input_path", "structure", "column", "value", "output_path");
 
-        EntityExchangeResult<byte[]> render = call("POST", "/api/v1/renders/filtrer-parquet-s3/versions/1.0.0", alice, TENANT_A, VALUES);
+        EntityExchangeResult<byte[]> render = call("POST", "/api/v1/renders/filter-parquet-s3/versions/1.0.0", alice, TENANT_A, VALUES);
         assertThat(render.getStatus().value()).as(text(render)).isEqualTo(201);
         JsonNode dag = JSON.readTree(text(render));
         assertThat(dag.path("tasks").get(0).path("params").path("connector").path("options").path("bucket").asString("")).isEqualTo("energie-demo");
         assertThat(dag.path("tasks").get(0).path("params").path("structure").isArray()).isTrue();
         assertThat(text(render)).doesNotContain("{{");
 
-        assertThat(call("POST", "/api/v1/renders/filtrer-parquet-s3/versions/1.0.0", alice, TENANT_A, "{\"bucket\":\"b\"}").getStatus().value())
-                .as("valeurs manquantes").isEqualTo(400);
-        for (String uri : List.of("/api/v1/templates/inconnu/versions", "/api/v1/templates/filtrer-parquet-s3/versions/9.9.9")) {
+        assertThat(call("POST", "/api/v1/renders/filter-parquet-s3/versions/1.0.0", alice, TENANT_A, "{\"bucket\":\"b\"}").getStatus().value())
+                .as("missing values").isEqualTo(400);
+        for (String uri : List.of("/api/v1/templates/unknown/versions", "/api/v1/templates/filter-parquet-s3/versions/9.9.9")) {
             EntityExchangeResult<byte[]> missing = call("GET", uri, alice, TENANT_A, null);
             assertThat(missing.getStatus().value()).as(uri).isEqualTo(404);
             assertThat(text(missing)).contains("TEMPLATE_NOT_FOUND");
         }
-        assertThat(call("POST", "/api/v1/renders/inconnu/versions/1.0.0", alice, TENANT_A, VALUES).getStatus().value()).isEqualTo(404);
+        assertThat(call("POST", "/api/v1/renders/unknown/versions/1.0.0", alice, TENANT_A, VALUES).getStatus().value()).isEqualTo(404);
     }
 
     @Test
-    @DisplayName("galerie : le Tenant Member lit mais ne rend pas ; sans affectation, tout est refusé (403)")
+    @DisplayName("gallery: the Tenant Member reads but does not render; without an assignment, everything is refused (403)")
     void galleryPermissions() {
         String dora = FullContext.userToken(FullContext.REALM_A, "sub-d");
         assertThat(call("GET", "/api/v1/templates", dora, TENANT_A, null).getStatus().value()).isEqualTo(200);
-        assertThat(call("GET", "/api/v1/templates/moyenne-par-groupe-s3/versions", dora, TENANT_A, null).getStatus().value()).isEqualTo(200);
-        assertThat(call("GET", "/api/v1/templates/moyenne-par-groupe-s3/versions/1.0.0", dora, TENANT_A, null).getStatus().value()).isEqualTo(200);
-        assertThat(call("POST", "/api/v1/renders/filtrer-parquet-s3/versions/1.0.0", dora, TENANT_A, VALUES).getStatus().value())
-                .as("Tenant Member sans /lowcode/execute").isEqualTo(403);
+        assertThat(call("GET", "/api/v1/templates/average-per-group-s3/versions", dora, TENANT_A, null).getStatus().value()).isEqualTo(200);
+        assertThat(call("GET", "/api/v1/templates/average-per-group-s3/versions/1.0.0", dora, TENANT_A, null).getStatus().value()).isEqualTo(200);
+        assertThat(call("POST", "/api/v1/renders/filter-parquet-s3/versions/1.0.0", dora, TENANT_A, VALUES).getStatus().value())
+                .as("Tenant Member without /lowcode/execute").isEqualTo(403);
 
         String eve = FullContext.userToken(FullContext.REALM_A, "sub-e");
-        assertThat(call("POST", "/api/v1/renders/filtrer-parquet-s3/versions/1.0.0", eve, TENANT_A, VALUES).getStatus().value())
+        assertThat(call("POST", "/api/v1/renders/filter-parquet-s3/versions/1.0.0", eve, TENANT_A, VALUES).getStatus().value())
                 .as("Tenant Developer").isEqualTo(201);
 
         String carole = FullContext.userToken(FullContext.REALM_A, "sub-c");
-        for (String uri : List.of("/api/v1/templates", "/api/v1/templates/filtrer-parquet-s3/versions",
-                "/api/v1/templates/filtrer-parquet-s3/versions/1.0.0", "/api/v1/templates/inconnu/versions")) {
+        for (String uri : List.of("/api/v1/templates", "/api/v1/templates/filter-parquet-s3/versions",
+                "/api/v1/templates/filter-parquet-s3/versions/1.0.0", "/api/v1/templates/unknown/versions")) {
             EntityExchangeResult<byte[]> r = call("GET", uri, carole, TENANT_A, null);
             assertThat(r.getStatus().value()).as(uri).isEqualTo(403);
-            assertThat(text(r)).as(uri).contains("UNAUTHORIZED").doesNotContain("filtrer");
+            assertThat(text(r)).as(uri).contains("UNAUTHORIZED").doesNotContain("filter");
         }
-        // Le droit passe avant l'existence : un gabarit inconnu ne se distingue pas d'un existant.
-        assertThat(call("POST", "/api/v1/renders/filtrer-parquet-s3/versions/1.0.0", carole, TENANT_A, VALUES).getStatus().value()).isEqualTo(403);
-        assertThat(call("POST", "/api/v1/renders/inconnu/versions/1.0.0", carole, TENANT_A, "{}").getStatus().value()).isEqualTo(403);
+        // The permission comes before existence: an unknown template cannot be told apart from an existing one.
+        assertThat(call("POST", "/api/v1/renders/filter-parquet-s3/versions/1.0.0", carole, TENANT_A, VALUES).getStatus().value()).isEqualTo(403);
+        assertThat(call("POST", "/api/v1/renders/unknown/versions/1.0.0", carole, TENANT_A, "{}").getStatus().value()).isEqualTo(403);
     }
 
     @Test
-    @DisplayName("galerie et actions : un jeton du realm B présenté au locataire A est refusé (401)")
+    @DisplayName("gallery and actions: a realm B token presented to tenant A is refused (401)")
     void anotherTenantIsRefused() {
         String bob = FullContext.userToken(FullContext.REALM_B, "sub-b");
         assertThat(call("GET", "/api/v1/templates", bob, TENANT_A, null).getStatus().value()).isEqualTo(401);
-        assertThat(call("GET", "/api/v1/templates/filtrer-parquet-s3/versions", bob, TENANT_A, null).getStatus().value()).isEqualTo(401);
-        assertThat(call("GET", "/api/v1/templates/filtrer-parquet-s3/versions/1.0.0", bob, TENANT_A, null).getStatus().value()).isEqualTo(401);
-        assertThat(call("POST", "/api/v1/renders/filtrer-parquet-s3/versions/1.0.0", bob, TENANT_A, VALUES).getStatus().value()).isEqualTo(401);
+        assertThat(call("GET", "/api/v1/templates/filter-parquet-s3/versions", bob, TENANT_A, null).getStatus().value()).isEqualTo(401);
+        assertThat(call("GET", "/api/v1/templates/filter-parquet-s3/versions/1.0.0", bob, TENANT_A, null).getStatus().value()).isEqualTo(401);
+        assertThat(call("POST", "/api/v1/renders/filter-parquet-s3/versions/1.0.0", bob, TENANT_A, VALUES).getStatus().value()).isEqualTo(401);
         assertThat(call("GET", "/api/v1/tasks/actions", bob, TENANT_A, null).getStatus().value()).isEqualTo(401);
         assertThat(call("POST", "/api/v1/tasks/actions", bob, TENANT_A,
                 "{\"type\":\"verify\",\"language\":\"pandas\",\"dag\":" + DAG + "}").getStatus().value()).isEqualTo(401);
         assertThat(this.received).isEmpty();
-        // Dans SON locataire, bob (Tenant Administrator de B) lit la même galerie : elle est globale.
+        // In THEIR tenant, bob (Tenant Administrator of B) reads the same gallery: it is global.
         assertThat(call("GET", "/api/v1/templates", bob, FullContext.TENANT_B, null).getStatus().value()).isEqualTo(200);
     }
 
     @Test
-    @DisplayName("actions : la liste, verify (rapport du moteur) et code (archive) ; refus avant le moteur")
+    @DisplayName("actions: the list, verify (engine report) and code (archive); refusal before the engine")
     void taskActions() {
         String alice = FullContext.userToken(FullContext.REALM_A, "sub-a");
         EntityExchangeResult<byte[]> list = call("GET", "/api/v1/tasks/actions", alice, TENANT_A, null);
@@ -207,24 +207,24 @@ class LowCodeGalleryContextTest extends FullContextTest {
         assertThat(code.getStatus().value()).as(text(code)).isEqualTo(200);
         assertThat(text(code)).isEqualTo("PK-archive-simulee");
         assertThat(code.getResponseHeaders().getContentType().toString()).isEqualTo("application/zip");
-        // verify, puis code (validé AVANT d'être traduit) : trois appels, chacun avec le langage du moteur.
+        // verify, then code (validated BEFORE being translated): three calls, each with the engine's language.
         assertThat(this.received).hasSize(3);
         assertThat(this.received.get(2)).contains("\"type\":\"code\"").contains("\"language\":\"pyspark\"");
 
         this.received.clear();
         assertThat(call("POST", "/api/v1/tasks/actions", alice, TENANT_A, "{\"type\":\"user\",\"language\":\"pandas\",\"dag\":" + DAG + "}")
-                .getStatus().value()).as("action inconnue").isEqualTo(400);
+                .getStatus().value()).as("action unknown").isEqualTo(400);
         assertThat(call("POST", "/api/v1/tasks/actions", alice, TENANT_A, "{\"type\":\"code\",\"language\":\"ray\",\"dag\":" + DAG + "}")
-                .getStatus().value()).as("langage que le moteur ne génère pas").isEqualTo(400);
+                .getStatus().value()).as("language that the engine does not generate").isEqualTo(400);
 
         String dora = FullContext.userToken(FullContext.REALM_A, "sub-d");
         assertThat(call("GET", "/api/v1/tasks/actions", dora, TENANT_A, null).getStatus().value()).as("Tenant Member lit").isEqualTo(200);
         assertThat(call("POST", "/api/v1/tasks/actions", dora, TENANT_A, "{\"type\":\"verify\",\"language\":\"pandas\",\"dag\":" + DAG + "}")
-                .getStatus().value()).as("Tenant Member sans /lowcode/execute").isEqualTo(403);
+                .getStatus().value()).as("Tenant Member without /lowcode/execute").isEqualTo(403);
         String carole = FullContext.userToken(FullContext.REALM_A, "sub-c");
         assertThat(call("GET", "/api/v1/tasks/actions", carole, TENANT_A, null).getStatus().value()).isEqualTo(403);
         assertThat(call("POST", "/api/v1/tasks/actions", carole, TENANT_A, "{\"type\":\"code\",\"language\":\"pandas\",\"dag\":" + DAG + "}")
                 .getStatus().value()).isEqualTo(403);
-        assertThat(this.received).as("aucune requête refusée n'atteint le moteur").isEmpty();
+        assertThat(this.received).as("no refused request reaches the engine").isEmpty();
     }
 }

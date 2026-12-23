@@ -99,10 +99,10 @@ public class ExperimentManager implements ExperimentManagerInputPort {
                 ),
                 this.experimentRepositoryAdapter.findExperimentById(tenant, project, id)
                         .flatMap(experiment -> this.experimentRepositoryAdapter.deleteExperiment(tenant, project, experiment)
-                                // Mono<Void> : `then`, pas `flatMap` — un Mono<Void> n'émet rien, le flatMap ne
-                                // s'exécutait jamais et la suppression n'entrait pas au fil d'activité du projet
-                                // (balayage du 2026-10-25). L'activité reste facultative : son échec ne fait pas
-                                // échouer la suppression.
+                                // Mono<Void>: `then`, not `flatMap` — a Mono<Void> emits nothing, the flatMap never
+                                // ran and the deletion did not enter the project's activity feed
+                                // (sweep of 2026-10-25). The activity remains optional: its failure does not make
+                                // the deletion fail.
                                 .then(ReactiveSecurityContextHolder.getContext()
                                         .map(SecurityContext::getAuthentication)
                                         .flatMap(a -> {
@@ -117,7 +117,7 @@ public class ExperimentManager implements ExperimentManagerInputPort {
                                 .then(this.quotaManagerInputPort.incrementOrDecrementValueForQuota(tenant, Quotas.EXPERIMENTS_MAX, -1))
                                 .thenReturn(experiment)
                         ))
-                // Dette 17 : les affectations portées par la ressource partent avec elle.
+                // Debt 17: the assignments carried by the resource go with it.
                 .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.EXPERIMENT, deleted.getId()).thenReturn(deleted));
     }
 
@@ -133,13 +133,13 @@ public class ExperimentManager implements ExperimentManagerInputPort {
     }
 
     /**
-     * L'appelant, propriétaire de l'expérience : l'utilisateur, ou le client ({@code azp}) d'un jeton machine.
+     * The caller, owner of the experiment: the user, or the client ({@code azp}) of a machine token.
      *
-     * <p>Prod, 2026-10-30 (trace c5b8cc0f0564cafd6a25e3996f1b7021) : {@code .map(a -> a.getUser())} rendait
-     * {@code null} pour un jeton CLIENT ({@code user == null}) et Reactor levait « The mapper returned a null
-     * value » : 500 au {@code POST /projects/{p}/experiments}. Le propriétaire d'un jeton machine est son
-     * client, comme pour les workflows ({@code WorkflowManager}) et l'affectation EXPERIMENT_OWNER
-     * ({@code assignForCurrentUser}). Sans principal identifiable : 401/403 nommé, plus un 500.</p>
+     * <p>Prod, 2026-10-30 (trace c5b8cc0f0564cafd6a25e3996f1b7021): {@code .map(a -> a.getUser())} returned
+     * {@code null} for a CLIENT token ({@code user == null}) and Reactor threw "The mapper returned a null
+     * value": 500 on {@code POST /projects/{p}/experiments}. The owner of a machine token is its
+     * client, as for workflows ({@code WorkflowManager}) and the EXPERIMENT_OWNER assignment
+     * ({@code assignForCurrentUser}). Without an identifiable principal: explicit 401/403, no more 500.</p>
      */
     static Mono<String> callerId() {
         return ReactiveSecurityContextHolder.getContext()
@@ -194,8 +194,8 @@ public class ExperimentManager implements ExperimentManagerInputPort {
     public Mono<ExperimentRun> findExperimentRunById(Tenant tenant, Project project, Experiment experiment, String id) {
         return this.rbacService.doIfAnyPermissions(tenant,
                 List.of(
-                        // F7.1 (2026-10-10) : LIRE un run exigeait le droit d'ÉCRITURE (`EXPERIMENT_WRITE`) ;
-                        // un Project Reader voyait la liste des runs mais pas leur détail.
+                        // F7.1 (2026-10-10): READING a run required the WRITE permission (`EXPERIMENT_WRITE`);
+                        // a Project Reader saw the list of runs but not their detail.
                         Scope.of(CommonActions.PROJECT, project.getId(), CommonActions.EXPERIMENT_READ),
                         Scope.of(CommonActions.EXPERIMENT, experiment.getId(), CommonActions.EXPERIMENT_READ)
                 ),
@@ -251,8 +251,8 @@ public class ExperimentManager implements ExperimentManagerInputPort {
     @Override
     public Mono<ExperimentRun> updateExperimentRun(Tenant tenant, Project project, ExperimentRun oldRun, ExperimentRun newRun) {
         newRun.setUpdate(this.instantFactory.now());
-        // Terminer un run (FINISHED, FAILED, KILLED) sans dire quand : maintenant, comme le
-        // `set_terminated` du client MLflow (prod, 2026-10-30 : un run fini restait sans fin).
+        // Ending a run (FINISHED, FAILED, KILLED) without saying when: now, like the
+        // `set_terminated` of the MLflow client (prod, 2026-10-30: a finished run remained without an end).
         if (newRun.getEnd() == null && isTerminal(newRun.getStatus())) {
             newRun.setEnd(newRun.getUpdate());
         }
@@ -345,7 +345,7 @@ public class ExperimentManager implements ExperimentManagerInputPort {
         );
     }
 
-    /** Un statut de fin de run, dans le vocabulaire de MLflow ou dans celui des runs de jobs. */
+    /** An end-of-run status, in the vocabulary of MLflow or in that of job runs. */
     static boolean isTerminal(String status) {
         if (status == null) {
             return false;

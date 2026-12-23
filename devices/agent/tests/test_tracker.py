@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Suivi local sur un faux k3s : application, statuts, résultats, logs, réconciliation, ménage."""
+"""Local tracking on a fake k3s: application, statuses, results, logs, reconciliation, cleanup."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def run_events(store, device_key):
     return [e["body"] for e in sorted(events(store, device_key, "run"), key=lambda e: e["at"])]
 
 
-def test_run_accepte_puis_applique(proc, tracker, platform, clock, backend, store):
+def test_run_accepted_then_applied(proc, tracker, platform, clock, backend, store):
     run_id = accept(proc, platform, clock)
     tracker.apply_pending()
     assert ("Job", object_name(run_id)) in backend.objects
@@ -64,9 +64,9 @@ def test_run_accepte_puis_applique(proc, tracker, platform, clock, backend, stor
     assert store.get_run(run_id).status == "applied"
 
 
-def test_k3s_indisponible_reessaye(proc, tracker, platform, clock, backend, store):
+def test_unavailable_k3s_retried(proc, tracker, platform, clock, backend, store):
     run_id = accept(proc, platform, clock)
-    backend.fail_apply = RuntimeError("connexion refusée")
+    backend.fail_apply = RuntimeError("connection refused")
     tracker.apply_pending()
     assert store.get_run(run_id).status == "pending"
     backend.fail_apply = None
@@ -74,7 +74,7 @@ def test_k3s_indisponible_reessaye(proc, tracker, platform, clock, backend, stor
     assert store.get_run(run_id).status == "applied"
 
 
-def test_echeance_depassee_avant_lancement(
+def test_deadline_passed_before_launch(
     proc, tracker, platform, clock, backend, store, device_key
 ):
     accept(proc, platform, clock)
@@ -85,14 +85,14 @@ def test_echeance_depassee_avant_lancement(
     assert run_events(store, device_key)[0]["reason"].startswith("RUN_EXPIRED")
 
 
-def test_cycle_complet_running_complete_resultats_logs(
+def test_full_cycle_running_complete_results_logs(
     proc, tracker, platform, clock, backend, store, device_key
 ):
     run_id = accept(proc, platform, clock)
     tracker.apply_pending()
     pod = f"{object_name(run_id)}-abcde"
     backend.add_pod(run_id, pod, "Running")
-    backend.logs[pod] = "2026-10-19T10:00:00Z début"
+    backend.logs[pod] = "2026-10-19T10:00:00Z start"
     tracker.sync()
     tracker.ship_logs()
     backend.add_pod(run_id, pod, "Succeeded", exit_code=0)
@@ -108,16 +108,16 @@ def test_cycle_complet_running_complete_resultats_logs(
     logs = sorted((e["body"] for e in events(store, device_key, "log")), key=lambda b: b["seq"])
     assert [b["seq"] for b in logs] == [1, 2]
     assert [x["l"] for b in logs for x in decode_log_body(b)] == [
-        "début",
+        "start",
         "fin",
         'GRAAL_RUN_RESULTS {"rows":3}',
     ]
     assert store.get_run(run_id).status == "complete"
-    tracker.sync()  # un statut terminal ne se réémet pas
+    tracker.sync()  # a terminal status is not emitted again
     assert len(run_events(store, device_key)) == 2
 
 
-def test_echec_avec_code_de_sortie(proc, tracker, platform, clock, backend, store, device_key):
+def test_failure_with_exit_code(proc, tracker, platform, clock, backend, store, device_key):
     run_id = accept(proc, platform, clock)
     tracker.apply_pending()
     backend.add_pod(run_id, "p", "Failed", exit_code=3)
@@ -128,7 +128,7 @@ def test_echec_avec_code_de_sortie(proc, tracker, platform, clock, backend, stor
     assert final["reason"].startswith("EXIT_CODE")
 
 
-def test_echeance_du_job(proc, tracker, platform, clock, backend, store, device_key):
+def test_job_deadline(proc, tracker, platform, clock, backend, store, device_key):
     run_id = accept(proc, platform, clock)
     tracker.apply_pending()
     backend.set_job_condition(run_id, "Failed", "DeadlineExceeded")
@@ -137,7 +137,7 @@ def test_echeance_du_job(proc, tracker, platform, clock, backend, store, device_
     assert final["status"] == "failed" and final["reason"].startswith("TIMEOUT")
 
 
-def test_image_invalide_echoue_tout_de_suite(
+def test_invalid_image_fails_immediately(
     proc, tracker, platform, clock, backend, store, device_key
 ):
     run_id = accept(proc, platform, clock)
@@ -148,18 +148,18 @@ def test_image_invalide_echoue_tout_de_suite(
     assert run_id in backend.deleted
 
 
-def test_job_disparu(proc, tracker, platform, clock, backend, store, device_key):
+def test_vanished_job(proc, tracker, platform, clock, backend, store, device_key):
     run_id = accept(proc, platform, clock)
     tracker.apply_pending()
     del backend.objects[("Job", object_name(run_id))]
     tracker.sync()
-    assert store.get_run(run_id).status == "applied"  # pas tout de suite
+    assert store.get_run(run_id).status == "applied"  # not right away
     clock.advance(121)
     tracker.sync()
     assert run_events(store, device_key)[-1]["reason"].startswith("JOB_LOST")
 
 
-def test_plafond_de_logs_par_run(
+def test_log_cap_per_run(
     proc, tracker, platform, clock, backend, store, device_key, config
 ):
     config.log_max_lines_per_run = 10
@@ -174,7 +174,7 @@ def test_plafond_de_logs_par_run(
     assert store.get_run(run_id).log_lines == 10
 
 
-def test_annulation_supprime_les_objets(proc, tracker, platform, clock, backend, store):
+def test_cancellation_deletes_objects(proc, tracker, platform, clock, backend, store):
     run_id = accept(proc, platform, clock)
     tracker.apply_pending()
     proc.handle(TOPIC, platform.seal(platform.message("cancel", {"run_id": run_id})))
@@ -183,7 +183,7 @@ def test_annulation_supprime_les_objets(proc, tracker, platform, clock, backend,
     assert not [k for k in backend.objects if run_id in k[1]]
 
 
-def test_menage_garde_un_job_termine_mais_supprime_les_orphelins(
+def test_cleanup_keeps_a_finished_job_but_deletes_orphans(
     proc, tracker, platform, clock, backend, store
 ):
     run_id = accept(proc, platform, clock)
@@ -191,13 +191,13 @@ def test_menage_garde_un_job_termine_mais_supprime_les_orphelins(
     backend.set_job_condition(run_id, "Complete")
     tracker.sync()
     tracker.gc()
-    assert ("Job", object_name(run_id)) in backend.objects  # le TTL (7 j) s'en charge
-    del backend.objects[("Job", object_name(run_id))]  # TTL passé
+    assert ("Job", object_name(run_id)) in backend.objects  # the TTL (7 d) takes care of it
+    del backend.objects[("Job", object_name(run_id))]  # TTL passed
     tracker.gc()
     assert not [k for k in backend.objects if run_id in k[1]]
 
 
-# ── réconciliation de l'état désiré ──────────────────────────────────────────
+# ── reconciliation of the desired state ──────────────────────────────────────
 
 
 def svc(run_id, **over):
@@ -228,20 +228,20 @@ def test_reconciliation_desired(proc, tracker, platform, backend, store, device_
         b,
     }
 
-    # gen 2 : a modifié, b retiré
-    push_desired(proc, platform, 2, [svc(a, env={"CLE": "v2"})])
+    # gen 2: a modified, b removed
+    push_desired(proc, platform, 2, [svc(a, env={"KEY": "v2"})])
     tracker.apply_pending()
     tracker.gc()
     dep = backend.objects[("Deployment", object_name(a))]
     env = {e["name"]: e["value"] for e in dep["spec"]["template"]["spec"]["containers"][0]["env"]}
-    assert env["CLE"] == "v2"
+    assert env["KEY"] == "v2"
     assert not [k for k in backend.objects if b in k[1]]
     assert {"run_id": b, "status": "killed", "reason": "REMOVED_FROM_DESIRED"} in run_events(
         store, device_key
     )
 
 
-def test_service_supprime_a_la_main_est_recree(proc, tracker, platform, backend, store):
+def test_manually_deleted_service_is_recreated(proc, tracker, platform, backend, store):
     a = str(uuid.uuid4())
     push_desired(proc, platform, 1, [svc(a)])
     tracker.apply_pending()
@@ -252,13 +252,13 @@ def test_service_supprime_a_la_main_est_recree(proc, tracker, platform, backend,
     assert ("Deployment", object_name(a)) in backend.objects
 
 
-def test_politique_resserree_apres_l_ack(
+def test_policy_tightened_after_ack(
     proc, tracker, platform, clock, backend, store, device_key, policy
 ):
     from graal_edge_agent.policy import Policy
 
     accept(proc, platform, clock)
-    tracker.policy = lambda: Policy()  # policy.yaml vidé entre l'ack et l'application
+    tracker.policy = lambda: Policy()  # policy.yaml emptied between the ack and the application
     tracker.apply_pending()
     assert backend.applied == []
     assert run_events(store, device_key)[-1]["reason"].startswith("RUN_REJECTED")

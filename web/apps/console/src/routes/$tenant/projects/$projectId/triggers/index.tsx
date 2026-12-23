@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { TriggersPage } from '@/features/orchestration/triggers-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Déclencheurs sur événement d'un projet (2026-10-10, ADR 0046) : fin d'un run, objet déposé, webhook signé. */
+/** Event triggers of a project (2026-10-10, ADR 0046): end of a run, uploaded object, signed webhook. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/triggers/')({
   component: TriggersRoute,
 });

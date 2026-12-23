@@ -48,15 +48,15 @@ const neo4j: ContractDataStoreEngine = {
   },
 };
 
-describe('bornes de la réplication (politique ∩ capacité, ADR 0120 §3)', () => {
-  it('Qdrant : 1..5 pairs, copies ≤ 3 et ≤ réplicas', () => {
+describe('replication bounds (policy ∩ capacity, ADR 0120 §3)', () => {
+  it('Qdrant: 1..5 peers, copies ≤ 3 and ≤ replicas', () => {
     const bounds = replicationBounds(qdrant);
     expect(allowedReplicas(bounds)).toEqual([1, 2, 3, 4, 5]);
     expect(allowedCopies(bounds, 2)).toEqual([1, 2]);
     expect(allowedCopies(bounds, 5)).toEqual([1, 2, 3]);
   });
 
-  it('OpenSearch : 2 nœuds interdits, et un défaut interdit retombe sur une valeur permise', () => {
+  it('OpenSearch: 2 nodes forbidden, and a forbidden default falls back to an allowed value', () => {
     const bounds = replicationBounds(opensearch);
     expect(allowedReplicas(bounds)).toEqual([1, 3, 4, 5]);
     expect(bounds.preferred).toBe(1);
@@ -65,13 +65,13 @@ describe('bornes de la réplication (politique ∩ capacité, ADR 0120 §3)', ()
     ]);
   });
 
-  it('Neo4j Community : une réplique, aucune copie ; Enterprise : la capacité du moteur', () => {
+  it('Neo4j Community: one replica, no copy; Enterprise: the engine capacity', () => {
     expect(allowedReplicas(replicationBounds(neo4j, 'community'))).toEqual([1]);
     expect(replicationBounds(neo4j, 'community').copies).toBe(false);
     expect(allowedReplicas(replicationBounds(neo4j, 'enterprise'))).toEqual([1, 3, 4, 5]);
   });
 
-  it('refuse comme le serveur : hors bornes, copies au-dessus des réplicas', () => {
+  it('refuses like the server: out of bounds, copies above the replicas', () => {
     const bounds = replicationBounds(qdrant);
     expect(replicationIssues(bounds, 9, 1)[0]?.key).toBe('replicasRange');
     expect(replicationIssues(bounds, 1, 2)[0]?.key).toBe('copiesAboveReplicas');
@@ -80,8 +80,8 @@ describe('bornes de la réplication (politique ∩ capacité, ADR 0120 §3)', ()
   });
 });
 
-describe('disponibilité et coût', () => {
-  it('nomme le motif d’un moteur indisponible', () => {
+describe('availability and cost', () => {
+  it('names the reason for an unavailable engine', () => {
     expect(unavailability(qdrant)).toBeUndefined();
     expect(
       unavailability({ ...qdrant, available: false, unavailable_reason: 'engine not implemented yet' }),
@@ -89,12 +89,12 @@ describe('disponibilité et coût', () => {
     expect(unavailability({ ...qdrant, enabled: false, available: false })).toBe('disabled');
   });
 
-  it('chaque réplique compte un type d’instance (vCPU, mémoire) et son volume', () => {
+  it('each replica counts one instance type (vCPU, memory) and its volume', () => {
     const cost = footprint({ cpus: 4, memory: '17179869184B' }, 3, '20Gi');
     expect(cost.total).toEqual({ cpus: 12, memory: 3 * 16 * 1024 ** 3, storage: 3 * 20 * 1024 ** 3 });
   });
 
-  it('démarrer un magasin arrêté, arrêter un magasin en service', () => {
+  it('start a stopped store, stop a running store', () => {
     expect(canStart('stopped')).toBe(true);
     expect(canStart('running')).toBe(false);
     expect(canStop('degraded')).toBe(true);
@@ -108,9 +108,9 @@ describe('charges utiles', () => {
     managed: {
       selectable: [
         {
-          id: 'inf_entrepots_prives',
-          name: 'entrepots-prives',
-          namespace: 'graal-entrepots',
+          id: 'inf_private_warehouses',
+          name: 'private-warehouses',
+          namespace: 'graal-warehouses',
           instanceTypes: [{ value: 'Standard_General_D4_v1', label: 'D4' }],
         },
       ],
@@ -120,14 +120,14 @@ describe('charges utiles', () => {
     instanceTypes: [],
   };
 
-  it('création : la forme du contrat, sans champ du serveur', () => {
+  it('creation: the contract shape, without server fields', () => {
     expect(
       toDataStorePayload(
         {
           engine: 'qdrant',
-          name: ' vecteurs ',
+          name: ' vectors ',
           project: 'prj_meteo',
-          infrastructure: 'inf_entrepots_prives',
+          infrastructure: 'inf_private_warehouses',
           instanceType_0: 'Standard_General_D4_v1',
           storageSize: '',
           storageClass: 'csi-rbd-sc',
@@ -137,9 +137,9 @@ describe('charges utiles', () => {
         catalogs,
       ),
     ).toEqual({
-      name: 'vecteurs',
+      name: 'vectors',
       project_id: 'prj_meteo',
-      infrastructure_id: 'inf_entrepots_prives',
+      infrastructure_id: 'inf_private_warehouses',
       engine: 'qdrant',
       instance_type: 'Standard_General_D4_v1',
       storage_size: '10Gi',
@@ -149,7 +149,7 @@ describe('charges utiles', () => {
     });
   });
 
-  it('mise à l’échelle : un JSON Patch qui ne touche que la réplication', () => {
+  it('scaling: a JSON Patch that touches only replication', () => {
     const store: ContractDataStore = {
       id: 'ds_1',
       name: 'x',
@@ -163,7 +163,7 @@ describe('charges utiles', () => {
   });
 });
 
-describe('Ecphoria (ADR 0126) : un moteur de la famille recherche', () => {
+describe('Ecphoria (ADR 0126): an engine of the search family', () => {
   const ecphoria: ContractDataStoreEngine = {
     ...qdrant,
     engine: 'ecphoria',
@@ -171,14 +171,14 @@ describe('Ecphoria (ADR 0126) : un moteur de la famille recherche', () => {
     capability: { max_replicas: 5, forbidden_replicas: [2], copies: false, max_copies: 1, scale_down: false },
   };
 
-  it('famille recherche ; 2 nœuds refusés (pas de quorum), aucune copie à choisir', () => {
+  it('search family; 2 nodes refused (no quorum), no copy to choose', () => {
     expect(FAMILY_OF.ecphoria).toBe('search');
     const bounds = replicationBounds(ecphoria);
     expect(allowedReplicas(bounds)).toEqual([1, 3, 4, 5]);
     expect(allowedCopies(bounds, 3)).toEqual([1]);
   });
 
-  it('image non épinglée par l’opérateur : motif dédié (création 501), distinct d’un moteur non servi', () => {
+  it('image not pinned by the operator: dedicated reason (creation 501), distinct from an unserved engine', () => {
     const unpinned = {
       ...ecphoria,
       available: false,
@@ -188,7 +188,7 @@ describe('Ecphoria (ADR 0126) : un moteur de la famille recherche', () => {
     expect(
       unavailability({
         ...unpinned,
-        unavailable_reason: 'graal.datastore.ecphoria.image is not under harbor.exemple/graal',
+        unavailable_reason: 'graal.datastore.ecphoria.image is not under harbor.example/graal',
       }),
     ).toBe('imageNotPinned');
     expect(unavailability({ ...unpinned, unavailable_reason: 'engine not implemented yet' })).toBe(
@@ -197,7 +197,7 @@ describe('Ecphoria (ADR 0126) : un moteur de la famille recherche', () => {
     expect(unavailability(ecphoria)).toBeUndefined();
   });
 
-  it('un refus du serveur nomme le champ des options', () => {
+  it('a server refusal names the options field', () => {
     const refusal = (reason: string) =>
       new ApiError(400, { code: 'DATASTORE_INVALID', message: reason, reason });
     expect(

@@ -1,32 +1,32 @@
 ---
-# Configuration NON SECRÈTE de graal-api.
+# NON-SECRET configuration of graal-api.
 #
-# ┌─ LE DICTIONNAIRE EST CELUI DE L'APPLICATION, PAS CELUI DU CHART ───────────┐
-# │ Les noms ci-dessous sont EXACTEMENT ceux que l'application résout dans     │
-# │ `backend/app/src/main/resources/{application,graal-defaults}.yml`. Ce sens │
-# │ de l'alignement est une décision : un fichier contre des dizaines de       │
-# │ `${GRAAL_…}` répartis dans le code.                                        │
+# ┌─ THE DICTIONARY IS THE APPLICATION'S, NOT THE CHART'S ─────────────────────┐
+# │ The names below are EXACTLY those the application resolves in              │
+# │ `backend/app/src/main/resources/{application,graal-defaults}.yml`. This    │
+# │ direction of alignment is a decision: one file against dozens of           │
+# │ `${GRAAL_…}` spread across the code.                                       │
 # │                                                                            │
-# │ Avant cet alignement, 4 des 22 clés émises ici étaient lues. Les 18 autres │
-# │ ne faisaient RIEN — sans erreur, sans avertissement : l'application prenait │
-# │ ses valeurs par défaut (base `localhost:5432`, Keycloak vide) et démarrait. │
-# │ `deploy/check-env-contract.py` compare désormais le rendu aux noms lus et  │
-# │ échoue sur le moindre écart. Ne pas ajouter une clé ici sans qu'elle       │
-# │ existe côté application.                                                   │
+# │ Before this alignment, 4 of the 22 keys emitted here were read. The other  │
+# │ 18 did NOTHING — no error, no warning: the application took its default    │
+# │ values (database `localhost:5432`, empty Keycloak) and started.            │
+# │ `deploy/check-env-contract.py` now compares the render with the names read │
+# │ and fails on the slightest gap. Do not add a key here without it           │
+# │ existing on the application side.                                          │
 # └────────────────────────────────────────────────────────────────────────────┘
 #
-# ⚠️ UNE VALEUR VIDE N'EST PAS « PAS DE VALEUR ». Spring ne prend le défaut de
-# `${VAR:defaut}` que si la variable est ABSENTE de l'environnement ; une
-# variable présente et vide gagne et écrase le défaut. D'où les gardes
-# conditionnelles ci-dessous : ce qui n'a pas de valeur n'est pas émis du tout.
-# (Et il faut les écrire SANS montrer les accolades, même en commentaire : Helm
-# analyse le fichier entier, commentaires compris, et une action de template
-# citée en exemple casse le rendu — « missing value for if ».)
+# ⚠️ AN EMPTY VALUE IS NOT "NO VALUE". Spring takes the default of
+# `${VAR:defaut}` only if the variable is ABSENT from the environment; a
+# variable that is present and empty wins and overrides the default. Hence the conditional
+# guards below: what has no value is not emitted at all.
+# (And they must be written WITHOUT showing the braces, even in a comment: Helm
+# parses the whole file, comments included, and a template action
+# quoted as an example breaks the render — "missing value for if".)
 #
-# ⚠️ RÈGLE INCHANGÉE : rien de ce qui vit dans Infisical (`backend/ENV.md`) n'est
-# redéclaré ici. Les secrets arrivent par des `env:` explicites en
-# `secretKeyRef` (helper `graal.appSecretEnv`), plus par `envFrom` — c'est ce
-# qui permet de RENOMMER une clé du coffre vers le nom que l'application lit.
+# ⚠️ RULE UNCHANGED: nothing that lives in Infisical (`backend/ENV.md`) is
+# redeclared here. Secrets arrive through explicit `env:` entries with
+# `secretKeyRef` (helper `graal.appSecretEnv`), no longer through `envFrom` — that is what
+# makes it possible to RENAME a vault key to the name the application reads.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -36,197 +36,197 @@ metadata:
     {{- include "graal.labels" (dict "ctx" . "component" "api") | nindent 4 }}
 data:
   # ── Spring / JVM ───────────────────────────────────────────────────────────
-  # Les deux seules clés de ce fichier qui ne sont PAS des `${GRAAL_…}` de
-  # l'application : `SPRING_PROFILES_ACTIVE` est lu nativement par Spring (relaxed
-  # binding sur `spring.profiles.active`), `JAVA_TOOL_OPTIONS` par la JVM
-  # elle-même, avant tout code. Elles n'apparaissent donc dans aucun `${}` du
-  # backend, et c'est normal.
+  # The only two keys of this file that are NOT `${GRAAL_…}` of the
+  # application: `SPRING_PROFILES_ACTIVE` is read natively by Spring (relaxed
+  # binding on `spring.profiles.active`), `JAVA_TOOL_OPTIONS` by the JVM
+  # itself, before any code. So they appear in no `${}` of the
+  # backend, and that is normal.
   #
-  # OBLIGATOIRE depuis le S0 : les profils par défaut `local,local-vincent` ont
-  # été retirés du code. Sans valeur, aucun bloc de configuration par profil ne
-  # s'applique et le contexte démarre nu (backend/ENV.md §2).
+  # MANDATORY since S0: the default profiles `local,local-vincent` were
+  # removed from the code. Without a value, no per-profile configuration block
+  # applies and the context starts bare (backend/ENV.md §2).
   SPRING_PROFILES_ACTIVE: {{ .Values.api.springProfiles | quote }}
-  # Le heap suit la LIMITE du conteneur, pas la RAM du nœud. Sans cela la JVM
-  # dimensionne sur les ~500 Gi du nœud et se fait OOMKiller à la première
-  # charge. Même famille de piège que la règle 4 des garde-fous d'infra
-  # (borner la concurrence sur la limite CPU, pas sur les cœurs visibles).
-  # `-Djava.security.egd` du legacy est VOLONTAIREMENT absent : il ne sert plus
-  # depuis JDK 8 sous Linux, et le socle est en Java 25 (D5).
-  # ⚠️ CETTE VALEUR REMPLACE CELLE DE L'IMAGE, elle ne s'y ajoute pas : un
-  # `env:` de conteneur écrase l'`ENV` du Dockerfile en entier. Mesuré dans le
-  # conteneur le 2026-09-25 (`Picked up JAVA_TOOL_OPTIONS: …`). Tout drapeau que
-  # l'image croyait garantir — /tmp, hsperfdata — disparaît donc ici sans bruit.
-  # Le Dockerfile n'y met plus que le strict minimum pour un `docker run` nu, et
-  # c'est cette ligne qui fait foi en cluster.
+  # The heap follows the container LIMIT, not the node's RAM. Without this the JVM
+  # sizes itself on the node's ~500 Gi and gets OOM-killed at the first
+  # load. Same family of trap as rule 4 of the infra guardrails
+  # (bound concurrency on the CPU limit, not on the visible cores).
+  # The legacy `-Djava.security.egd` is DELIBERATELY absent: it has been useless
+  # since JDK 8 on Linux, and the base is Java 25 (D5).
+  # ⚠️ THIS VALUE REPLACES THE IMAGE ONE, it is not added to it: a container
+  # `env:` overrides the whole Dockerfile `ENV`. Measured in the
+  # container on 2026-09-25 (`Picked up JAVA_TOOL_OPTIONS: …`). Any flag the
+  # image thought it guaranteed — /tmp, hsperfdata — therefore vanishes here silently.
+  # The Dockerfile now only puts the strict minimum there for a bare `docker run`, and
+  # this line is the authoritative one in the cluster.
   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError -Duser.timezone=UTC"
-  # `server.port` de l'application. Émis pour que le port du conteneur, celui des
-  # sondes, celui du Service et celui que la JVM ouvre réellement ne puissent
-  # plus diverger : ils sortent tous de `api.port`.
+  # The application's `server.port`. Emitted so that the container port, the probes'
+  # port, the Service port and the one the JVM actually opens can no longer
+  # diverge: they all come from `api.port`.
   GRAAL_API_PORT: {{ .Values.api.port | quote }}
-  # `management.server.port` : l'actuator sur son propre port (sondes, VMPodScrape),
-  # jamais routé dehors. Même raison d'être émis que GRAAL_API_PORT : le port nommé
-  # `management` du conteneur et celui que la JVM ouvre sortent de `api.managementPort`.
+  # `management.server.port`: the actuator on its own port (probes, VMPodScrape),
+  # never routed outside. Same reason to be emitted as GRAAL_API_PORT: the named
+  # `management` port of the container and the one the JVM opens come from `api.managementPort`.
   GRAAL_MANAGEMENT_PORT: {{ .Values.api.managementPort | quote }}
 
   # ── PostgreSQL (r2dbc) ─────────────────────────────────────────────────────
-  # ┌─ UNE URL COMPLÈTE, PAS TROIS MORCEAUX ────────────────────────────────────┐
-  # │ L'application lit `spring.r2dbc.url` = ${GRAAL_R2DBC_URL:…localhost:5432} │
-  # │ et n'assemble RIEN. Les anciens POSTGRES_HOST / POSTGRES_PORT /           │
-  # │ POSTGRES_DATABASE n'avaient aucun lecteur : le pod visait donc            │
-  # │ `localhost:5432` — mesuré sur k3d le 2026-09-25.                          │
-  # │                                                                            │
-  # │ `sslMode=require` N'EST PAS UNE PRÉCAUTION LOCALE. Spilo écrit            │
-  # │ `hostnossl all all all reject` dans son pg_hba.conf sur TOUT cluster       │
-  # │ Zalando, dev et prod compris. Sans lui :                                   │
-  # │   PostgresqlAuthenticationFailure: pg_hba.conf rejects connection for      │
-  # │   host "10.42.0.24", user "graal", database "graal", no encryption         │
-  # │                                                                            │
-  # │ Cette URL ne porte AUCUN identifiant : l'utilisateur et le mot de passe    │
-  # │ restent deux propriétés séparées (`spring.r2dbc.username` / `.password`),  │
-  # │ posées en `env:` depuis le Secret de l'opérateur (ADR 0003). Rien de       │
-  # │ sensible dans l'URL, donc rien de sensible dans ce ConfigMap.             │
-  # └────────────────────────────────────────────────────────────────────────────┘
+  # ┌─ ONE COMPLETE URL, NOT THREE PIECES ──────────────────────────────────────────┐
+  # │ The application reads `spring.r2dbc.url` = ${GRAAL_R2DBC_URL:…localhost:5432} │
+  # │ and assembles NOTHING. The old POSTGRES_HOST / POSTGRES_PORT /                │
+  # │ POSTGRES_DATABASE had no reader: the pod was therefore targeting              │
+  # │ `localhost:5432` — measured on k3d on 2026-09-25.                             │
+  # │                                                                               │
+  # │ `sslMode=require` IS NOT A LOCAL PRECAUTION. Spilo writes                     │
+  # │ `hostnossl all all all reject` in its pg_hba.conf on EVERY Zalando            │
+  # │ cluster, dev and prod included. Without it:                                   │
+  # │   PostgresqlAuthenticationFailure: pg_hba.conf rejects connection for         │
+  # │   host "10.42.0.24", user "graal", database "graal", no encryption            │
+  # │                                                                               │
+  # │ This URL carries NO credentials: the user and the password                    │
+  # │ remain two separate properties (`spring.r2dbc.username` / `.password`),       │
+  # │ set as `env:` from the operator's Secret (ADR 0003). Nothing                  │
+  # │ sensitive in the URL, so nothing sensitive in this ConfigMap.                 │
+  # └───────────────────────────────────────────────────────────────────────────────┘
   GRAAL_R2DBC_URL: {{ include "graal.r2dbcUrl" . | quote }}
 
   # ── Keycloak ───────────────────────────────────────────────────────────────
-  # L'URL PUBLIQUE fige l'`iss` des jetons : c'est celle que voit le navigateur,
-  # et c'est elle que le backend doit attendre. L'URL INTERNE sert aux appels
-  # serveur-à-serveur (provisioning, JWKS) et évite un aller-retour par
-  # l'ingress — donc une dépendance de graal-api à la santé de nginx.
+  # The PUBLIC URL freezes the `iss` of the tokens: it is the one the browser sees,
+  # and it is the one the backend must expect. The INTERNAL URL is used for
+  # server-to-server calls (provisioning, JWKS) and avoids a round trip through
+  # the ingress — hence a dependency of graal-api on nginx health.
   GRAAL_KEYCLOAK_URL: {{ printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "identity" "override" "")) | quote }}
   GRAAL_KEYCLOAK_AUTH_ENDPOINT_INTERNAL: {{ include "graal.keycloakInternalUrl" . | quote }}
-  # Liste CSV d'ORIGINES ; l'`iss` attendu est `<origine>/realms/<realm>`.
-  # ⚠️ L'origine INTERNE n'y est PAS, et c'est correct ici : `deploy/keycloak`
-  # démarre avec `--hostname=$(KC_HOSTNAME)` valant l'URL publique complète, et
-  # Keycloak 26 fige alors l'émetteur — un jeton obtenu par le chemin
-  # serveur-à-serveur porte quand même `iss = https://identity.<domaine>/…`.
-  # Ajouter `http://graal-keycloak-http` élargirait ce que graal-api accepte
-  # sans qu'aucun jeton ne l'exige. Cette ligne DÉPEND donc du `--hostname` du
-  # chart voisin : le jour où il passe en dynamique (hostname-backchannel-
-  # dynamic), il faut ajouter l'origine interne ici, sinon graal-api refuse ses
-  # PROPRES jetons — 401 sans cause visible.
+  # CSV list of ORIGINS; the expected `iss` is `<origin>/realms/<realm>`.
+  # ⚠️ The INTERNAL origin is NOT in it, and that is correct here: `deploy/keycloak`
+  # starts with `--hostname=$(KC_HOSTNAME)` set to the complete public URL, and
+  # Keycloak 26 then freezes the issuer — a token obtained through the
+  # server-to-server path still carries `iss = https://identity.<domain>/…`.
+  # Adding `http://graal-keycloak-http` would widen what graal-api accepts
+  # without any token requiring it. This line therefore DEPENDS on the `--hostname` of the
+  # neighboring chart: the day it switches to dynamic (hostname-backchannel-
+  # dynamic), the internal origin must be added here, otherwise graal-api refuses its
+  # OWN tokens — 401 with no visible cause.
   GRAAL_KEYCLOAK_ISSUERS: {{ printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "identity" "override" "")) | quote }}
-  # Realm d'ADMINISTRATION de Keycloak (provisioning des realms tenants), à ne
-  # pas confondre avec GRAAL_ADMIN_REALM ci-dessous qui est le realm PRODUIT.
+  # Keycloak ADMINISTRATION realm (provisioning of tenant realms), not to be
+  # confused with GRAAL_ADMIN_REALM below, which is the PRODUCT realm.
   GRAAL_KEYCLOAK_ADMIN_REALM: "master"
-  # Chemin legacy (grant `password` sur admin-cli). Le chemin cible
-  # (`client_credentials` sur `graal-api-admin`) demande un client dans le realm
-  # `master`, que `--import-realm` ne sait pas créer : arbitrage ouvert,
+  # Legacy path (`password` grant on admin-cli). The target path
+  # (`client_credentials` on `graal-api-admin`) requires a client in the
+  # `master` realm, which `--import-realm` cannot create: open decision,
   # dev/keycloak/README.md §7.
   GRAAL_KEYCLOAK_ADMIN_CLIENT_ID: "admin-cli"
   GRAAL_KEYCLOAK_UI_CLIENT_ID: "graal-ui"
-  # ┌─ SANS CETTE LIGNE, CHAQUE REALM TENANT ACCEPTE N'IMPORTE QUELLE REDIRECTION ┐
-  # │ Le provisionnement cree un client `graal-ui` PUBLIC dans le realm de chaque  │
-  # │ locataire. Quand cette variable est vide, il retombe sur le comportement du  │
-  # │ legacy — `redirectUris: ["*"]` — et le dit en WARN :                          │
+  # ┌─ WITHOUT THIS LINE, EVERY TENANT REALM ACCEPTS ANY REDIRECTION ───────────────┐
+  # │ Provisioning creates a PUBLIC `graal-ui` client in the realm of every         │
+  # │ tenant. When this variable is empty, it falls back to the behavior of the     │
+  # │ legacy — `redirectUris: ["*"]` — and says so as a WARN:                       │
   # │   keycloak.ui-redirect-uris is not set: realm <realm> accepts ANY redirect    │
   # │   URI for graal-ui                                                            │
-  # │ Mesuré le 2026-09-25 en creant un locataire pour de vrai. Un client public    │
-  # │ avec `*` laisse n'importe quelle page recevoir un code d'autorisation, donc   │
-  # │ un jeton : c'est un vol de session a la portee d'un lien.                     │
+  # │ Measured on 2026-09-25 by actually creating a tenant. A public client         │
+  # │ with `*` lets any page receive an authorization code, hence                   │
+  # │ a token: it is a session theft within reach of a link.                        │
   # │                                                                               │
-  # │ La console et l'API partagent un seul hote (ADR 0006), donc l'URL de la       │
-  # │ console EST cet hote. Le backend ajoute le `/*` lui-meme.                     │
+  # │ The console and the API share a single host (ADR 0006), so the console URL    │
+  # │ IS that host. The backend adds the `/*` itself.                               │
   # └───────────────────────────────────────────────────────────────────────────────┘
-  {{- /* Puis les ALIAS (`api.ingress.aliases`, ADR 0128) : admis à la création d'un realm, et AJOUTÉS
-  (redirection, origine web, déconnexion ; jamais retirés) aux realms existants par KeycloakRealmSync.
-  Commentaire de gabarit, pas de YAML : le rendu par défaut (et la somme du ConfigMap) ne bouge pas. */}}
+  {{- /* Then the ALIASES (`api.ingress.aliases`, ADR 0128): admitted at realm creation, and ADDED
+  (redirection, web origin, logout; never removed) to existing realms by KeycloakRealmSync.
+  Template comment, not YAML: the default render (and the ConfigMap checksum) does not move. */}}
   {{- $consoleUrls := list (printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host))) }}
   {{- range .Values.api.ingress.aliases }}{{ $consoleUrls = append $consoleUrls (printf "%s://%s" (include "graal.scheme" $) .) }}{{ end }}
   GRAAL_KEYCLOAK_UI_REDIRECT_URIS: {{ join "," $consoleUrls | quote }}
-  # L'URL PUBLIQUE des webhooks des déclencheurs (ADR 0046) : l'hôte app., que joint un appelant externe.
+  # The PUBLIC URL of the trigger webhooks (ADR 0046): the app. host, which an external caller reaches.
   GRAAL_TRIGGERS_PUBLIC_URL: {{ printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host)) | quote }}
   GRAAL_KEYCLOAK_PROXY_CLIENT_ID: "proxy"
-  # Lot L01 (2026-10-10) : le lien « console » des courriels de facturation (`public.urls.console`).
-  # Jamais posé jusque-là : le gabarit du courriel de facture échouait sur `console_url` absent.
+  # Lot L01 (2026-10-10): the "console" link of the billing emails (`public.urls.console`).
+  # Never set until then: the invoice email template failed on a missing `console_url`.
   GRAAL_CONSOLE_URL: {{ printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host)) | quote }}
-  # Realm PLATEFORME de graal (celui qu'importe deploy/keycloak), lu comme repli
-  # du chemin de jeton interne : `${GRAAL_ADMIN_REALM:graal-admin}`.
+  # graal's PLATFORM realm (the one deploy/keycloak imports), read as a fallback
+  # of the internal token path: `${GRAAL_ADMIN_REALM:graal-admin}`.
   GRAAL_ADMIN_REALM: {{ .Values.wiring.keycloakAdminRealm | quote }}
   GRAAL_INTERNAL_CLIENT_ID: "graal-internal"
   GRAAL_INTERNAL_ACCESS_TOKEN_URI: {{ printf "%s/realms/%s/protocol/openid-connect/token" (include "graal.keycloakInternalUrl" .) .Values.wiring.keycloakAdminRealm | quote }}
 
-  # ── Plafond par défaut des runs d'un locataire (décision D6) — voir values.yaml ──
-  # Entier strictement positif, sinon graal-api refuserait de démarrer : le rendu le refuse avant.
-  # Une clé absente prend le défaut de l'application ; présente, elle est rendue telle quelle (0 ou "" refusés,
-  # jamais remplacés en silence par le défaut).
+  # ── Default cap on a tenant's runs (decision D6) — see values.yaml ──
+  # Strictly positive integer, otherwise graal-api would refuse to start: the render refuses it first.
+  # An absent key takes the application default; when present, it is rendered as is (0 or "" refused,
+  # never silently replaced by the default).
   {{- $runQuotas := .Values.api.runQuotas | default dict }}
   {{- range $name, $value := dict "GRAAL_QUOTA_RUNS_CPU_MAX" (dict "key" "api.runQuotas.cpu" "field" "cpu" "default" 8) "GRAAL_QUOTA_RUNS_MEMORY_MAX" (dict "key" "api.runQuotas.memoryGi" "field" "memoryGi" "default" 16) }}
   {{- $raw := toString (ternary (get $runQuotas $value.field) $value.default (hasKey $runQuotas $value.field)) }}
   {{- if or (not (regexMatch "^[0-9]+$" $raw)) (eq (atoi $raw) 0) }}
-  {{- fail (printf "%s = %q : entier strictement positif attendu (décision D6)" $value.key $raw) }}
+  {{- fail (printf "%s = %q: strictly positive integer expected (decision D6)" $value.key $raw) }}
   {{- end }}
   {{ $name }}: {{ $raw | quote }}
   {{- end }}
 
-  # ── Moteur low-code ────────────────────────────────────────────────────────
-  # UNE variable, DEUX propriétés : `etl.url` ET `urls.code.url` lisent toutes
-  # les deux ${GRAAL_LOWCODE_URL}. Sans chemin (ADR 0009, docs/handoff/J2 §2ter).
+  # ── Low-code engine ────────────────────────────────────────────────────────
+  # ONE variable, TWO properties: `etl.url` AND `urls.code.url` both read
+  # ${GRAAL_LOWCODE_URL}. Without a path (ADR 0009, docs/handoff/J2 §2ter).
   {{- if .Values.lowcode.enabled }}
   GRAAL_LOWCODE_URL: {{ printf "http://%s-lowcode-svc" (include "graal.fullname" .) | quote }}
   {{- with .Values.api.runEgressCidrs }}
-  # Sorties par adresse de la NetworkPolicy de chaque run (S3 hors cluster) — voir values.yaml.
+  # Address-based egress of each run's NetworkPolicy (S3 outside the cluster) — see values.yaml.
   GRAAL_RUN_NETWORK_POLICY_EGRESS_CIDRS: {{ . | quote }}
   {{- end }}
   {{- end }}
 
-  # ── Trino de la plateforme (ADR 0020 §3) ───────────────────────────────────
-  # Un entrepôt `trino` est un schéma de ce Trino, pas un déploiement par
-  # locataire. Absent (Trino éteint) : la création d'un entrepôt `trino` répond
-  # 501 `feature_disabled`, jamais un Trino déployé dans `graal-run`.
+  # ── Platform Trino (ADR 0020 §3) ───────────────────────────────────
+  # A `trino` warehouse is a schema of this Trino, not one deployment per
+  # tenant. Absent (Trino off): creating a `trino` warehouse answers
+  # 501 `feature_disabled`, never a Trino deployed in `graal-run`.
   {{- if .Values.trino.enabled }}
-  # HTTPS, nom de Service QUALIFIÉ : c'est le nom que porte le certificat (Certificate
-  # `graal-trino-tls`), vérifié par graal-api avec l'autorité montée depuis son Secret.
+  # HTTPS, QUALIFIED Service name: it is the name the certificate carries (Certificate
+  # `graal-trino-tls`), verified by graal-api with the authority mounted from its Secret.
   GRAAL_DATAWAREHOUSE_TRINO_URL: {{ printf "https://%s-trino.%s.svc:%v" (include "graal.fullname" .) .Release.Namespace .Values.trino.httpsPort | quote }}
   GRAAL_DATAWAREHOUSE_TRINO_TRUST_STORE: "/etc/graal/trino-tls/ca.crt"
   GRAAL_DATAWAREHOUSE_TRINO_VERSION: {{ .Values.trino.image.tag | quote }}
   GRAAL_DATAWAREHOUSE_TRINO_CATALOG: {{ .Values.trino.catalog.name | quote }}
   GRAAL_DATAWAREHOUSE_TRINO_ISSUER: {{ .Values.trino.jwt.issuer | quote }}
   GRAAL_DATAWAREHOUSE_TRINO_AUDIENCE: {{ .Values.trino.jwt.audience | quote }}
-  # Façade REST Iceberg (ADR 0029) : le MÊME catalogue JDBC que Trino, lu par graal-api avec le rôle
-  # `trino` (identifiants en `env:`, Secret de l'opérateur Zalando). Un run ne joint jamais la base.
+  # Iceberg REST façade (ADR 0029): the SAME JDBC catalog as Trino, read by graal-api with the
+  # `trino` role (credentials as `env:`, Zalando operator Secret). A run never reaches the database.
   GRAAL_ICEBERG_JDBC_URL: {{ printf "jdbc:postgresql://%s:%v/%s?sslmode=%s" .Values.wiring.postgresCluster .Values.wiring.postgresPort .Values.trino.catalog.postgresDatabase (.Values.trino.catalog.postgresSslMode | default .Values.wiring.postgresSslMode) | quote }}
   GRAAL_ICEBERG_CATALOG_NAME: {{ .Values.trino.catalog.jdbcCatalogName | quote }}
   GRAAL_ICEBERG_WAREHOUSE: {{ .Values.trino.catalog.warehouse | quote }}
   GRAAL_ICEBERG_S3_ENDPOINT: {{ .Values.trino.catalog.s3Endpoint | default .Values.api.s3.endpointInternal | quote }}
   GRAAL_ICEBERG_S3_REGION: {{ .Values.trino.catalog.s3Region | quote }}
-  # Isolation S3 par locataire (ADR 0029 §5) : le rôle RGW qu'AssumeRole endosse, borné par une
-  # politique de session au préfixe du locataire. Prérequis RGW : rgw_s3_auth_use_sts + rgw_sts_key.
+  # Per-tenant S3 isolation (ADR 0029 §5): the RGW role that AssumeRole takes on, bounded by a
+  # session policy to the tenant prefix. RGW prerequisites: rgw_s3_auth_use_sts + rgw_sts_key.
   GRAAL_ICEBERG_STS_ROLE_ARN: {{ .Values.trino.catalog.stsRoleArn | quote }}
-  # ADR 0084 §5 : le drapeau de bascule, le MÊME que Trino (`trino.catalog.type`) — runs et SQL
-  # passent ensemble sur Polaris (ADR 0087), ou restent ensemble sur le catalogue JDBC.
+  # ADR 0084 §5: the switchover flag, the SAME as Trino's (`trino.catalog.type`) — runs and SQL
+  # move together to Polaris (ADR 0087), or stay together on the JDBC catalog.
   GRAAL_ICEBERG_CATALOG: {{ .Values.trino.catalog.type | quote }}
   {{- end }}
   {{- if .Values.polaris.enabled }}
   {{- $pol := .Values.polaris }}
   {{- if and $pol.reverse (eq (toString .Values.trino.catalog.type) "rest") }}
-  {{- fail "graal: polaris.reverse (retour arrière, ADR 0084 §5) exige trino.catalog.type: jdbc — graal-api refuserait de démarrer" }}
+  {{- fail "graal: polaris.reverse (rollback, ADR 0084 §5) requires trino.catalog.type: jdbc — graal-api would refuse to start" }}
   {{- end }}
   {{- $warehouseUri := urlParse .Values.trino.catalog.warehouse }}
   {{- $polEndpoint := $pol.storage.endpoint | default .Values.trino.catalog.s3Endpoint | default .Values.api.s3.endpointInternal }}
   {{- $polRole := $pol.storage.stsRoleArn | default .Values.trino.catalog.stsRoleArn }}
   {{- if not $polRole }}
-  {{- fail "graal: polaris.storage.stsRoleArn (ou trino.catalog.stsRoleArn) est requis — sans rôle, Polaris ne vendrait aucun identifiant borné à la table (ADR 0087, besoin 1)" }}
+  {{- fail "graal: polaris.storage.stsRoleArn (or trino.catalog.stsRoleArn) is required — without a role, Polaris would vend no credential bounded to the table (ADR 0087, need 1)" }}
   {{- end }}
 
-  # ── Catalogue Iceberg REST : Polaris (ADR 0084 ; produit : ADR 0087) ─────────
-  # graal-api y crée le catalogue, un namespace `t_<locataire>` par locataire, et y projette les
-  # droits du RBAC (principals, rôles de principal et de catalogue) ; il administre sous `root` et
-  # émet les jetons OIDC que Polaris croit (émetteur ci-dessous, ES256).
+  # ── Iceberg REST catalog: Polaris (ADR 0084; product: ADR 0087) ─────────
+  # graal-api creates the catalog there, one `t_<tenant>` namespace per tenant, and projects the
+  # RBAC permissions into it (principals, principal roles and catalog roles); it administers as `root` and
+  # issues the OIDC tokens Polaris trusts (issuer below, ES256).
   GRAAL_ICEBERG_POLARIS_URL: {{ include "graal.polarisUrl" . | quote }}
   GRAAL_ICEBERG_POLARIS_CATALOG: {{ $pol.catalog | quote }}
   GRAAL_ICEBERG_POLARIS_REALM: {{ $pol.realm | quote }}
   GRAAL_ICEBERG_POLARIS_SHADOW_REGISTER: {{ $pol.shadowRegister | quote }}
   GRAAL_ICEBERG_POLARIS_REVERSE: {{ $pol.reverse | default false | quote }}
-  # Mode rest : les runs joignent Polaris par le relais de graal-api (/iceberg/<locataire>/polaris/v1/**), pas
-  # en direct ; false = en direct, port de Polaris ouvert aux runs (namespace graal-run seulement).
+  # Rest mode: runs reach Polaris through the graal-api relay (/iceberg/<tenant>/polaris/v1/**), not
+  # directly; false = directly, Polaris port open to runs (graal-run namespace only).
   GRAAL_ICEBERG_POLARIS_RUN_RELAY: {{ ne (toString $pol.runRelay) "false" | quote }}
-  # Étape 4.1 (handoff catalogue-polaris §4) : la façade JDBC refuse les écritures (503 nommé) ; avec
-  # shadowRegister, la passe suivante ÉCRASE Polaris avec le JDBC, qui ne bouge plus.
+  # Step 4.1 (handoff catalogue-polaris §4): the JDBC façade refuses writes (explicit 503); with
+  # shadowRegister, the next pass OVERWRITES Polaris with the JDBC, which no longer moves.
   GRAAL_ICEBERG_FACADE_FROZEN: {{ $pol.facadeFrozen | default false | quote }}
   GRAAL_ICEBERG_OIDC_ISSUER: {{ include "graal.icebergOidcIssuer" . | quote }}
-  # Profil de stockage du catalogue : le bucket et le préfixe du catalogue JDBC par défaut (reprise
-  # des tables par `register`, sans copie), STS du RGW borné à la table.
+  # Storage profile of the catalog: the bucket and prefix of the default JDBC catalog (tables taken
+  # over through `register`, without copying), RGW STS bounded to the table.
   GRAAL_ICEBERG_POLARIS_STORAGE_BUCKET: {{ $pol.storage.bucket | default $warehouseUri.host | quote }}
   {{- with ($pol.storage.keyPrefix | default (trimAll "/" $warehouseUri.path)) }}
   GRAAL_ICEBERG_POLARIS_STORAGE_KEY_PREFIX: {{ . | quote }}
@@ -237,23 +237,23 @@ data:
   {{- end }}
   GRAAL_ICEBERG_POLARIS_STORAGE_REGION: {{ $pol.storage.region | default .Values.trino.catalog.s3Region | quote }}
   GRAAL_ICEBERG_POLARIS_STORAGE_STS_ROLE_ARN: {{ $polRole | quote }}
-  # Le STS du RGW, jamais celui d'AWS : vide, celui que Polaris joint pour S3.
+  # The RGW's STS, never AWS's: empty, the one Polaris reaches for S3.
   GRAAL_ICEBERG_POLARIS_STORAGE_STS_ENDPOINT: {{ $pol.storage.stsEndpoint | default $pol.storage.endpointInternal | default $polEndpoint | quote }}
   {{- end }}
 
-  # ── MLflow OSS (décision D3) ───────────────────────────────────────────────
-  # Le serveur INTERNE que vise le proxy `/mlflow/<locataire>/<projet>/**`.
-  # Émise seulement quand le composant est armé : absente, le proxy répond 501
-  # `feature_disabled: mlflow` (une valeur vide aurait le même effet, mais on
-  # n'émet pas ce qui n'a pas de valeur — convention 2bis de deploy/CLAUDE.md).
+  # ── MLflow OSS (decision D3) ───────────────────────────────────────────────
+  # The INTERNAL server targeted by the `/mlflow/<tenant>/<project>/**` proxy.
+  # Emitted only when the component is armed: absent, the proxy answers 501
+  # `feature_disabled: mlflow` (an empty value would have the same effect, but we do
+  # not emit what has no value — convention 2bis of deploy/CLAUDE.md).
   {{- if .Values.mlflow.enabled }}
   GRAAL_MLFLOW_URL: {{ printf "http://%s-mlflow-svc.%s.svc:80" (include "graal.fullname" .) .Values.namespace | quote }}
   {{- end }}
 
-  # ── Passerelle LLM (ADR 0080) ──────────────────────────────────────────────
-  # Le serveur de modèles de la PLATEFORME (composant `llm`), compatible OpenAI. Émise
-  # seulement quand il est armé : absente, la passerelle ne sert que les fournisseurs
-  # déclarés par un locataire (convention 2bis : on n'émet pas ce qui n'a pas de valeur).
+  # ── LLM gateway (ADR 0080) ──────────────────────────────────────────────
+  # The PLATFORM's model server (`llm` component), OpenAI-compatible. Emitted
+  # only when it is armed: absent, the gateway only serves the providers
+  # declared by a tenant (convention 2bis: we do not emit what has no value).
   {{- if .Values.llm.enabled }}
   GRAAL_AI_PLATFORM_PROVIDER_URL: {{ printf "http://%s-llm-svc.%s.svc:11434/v1" (include "graal.fullname" .) .Values.namespace | quote }}
   GRAAL_AI_PLATFORM_PROVIDER_KIND: "ollama"
@@ -261,10 +261,10 @@ data:
   GRAAL_AI_PLATFORM_EMBEDDING_MODELS: {{ .Values.llm.embeddingModels | quote }}
   {{- end }}
 
-  # ── Edge événementiel (ADR 0085, lot E3) ───────────────────────────────────
-  # Émises seulement quand le broker est armé : absentes, `graal.edge.enabled` garde son défaut
-  # (faux) — aucun bean AMQP, `/api/v1/edge/*` en 501. Le mot de passe AMQP et la clé de
-  # signature arrivent par `secretKeyRef` (api-deployment.yaml), jamais ici.
+  # ── Event-driven edge (ADR 0085, lot E3) ───────────────────────────────────
+  # Emitted only when the broker is armed: absent, `graal.edge.enabled` keeps its default
+  # (false) — no AMQP bean, `/api/v1/edge/*` returns 501. The AMQP password and the
+  # signing key arrive through `secretKeyRef` (api-deployment.yaml), never here.
   {{- if .Values.edge.enabled }}
   {{- $appHost := include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host) }}
   GRAAL_EDGE_ENABLED: "true"
@@ -272,46 +272,46 @@ data:
   GRAAL_EDGE_BROKER_PORT: {{ .Values.edge.amqpPort | quote }}
   GRAAL_EDGE_BROKER_VHOST: {{ .Values.edge.vhost | quote }}
   GRAAL_EDGE_BROKER_USERNAME: {{ .Values.edge.username | quote }}
-  # Le cache d'authentification du broker : la coupure d'un device révoqué est rejouée après lui (dette 61).
+  # The broker's authentication cache: the cut-off of a revoked device is replayed after it (debt 61).
   GRAAL_EDGE_BROKER_AUTH_CACHE_TTL_MS: {{ int .Values.edge.authCacheTtlMs | quote }}
   {{- if gt (int .Values.edge.hookPort) 0 }}
-  # Port DÉDIÉ du hook du broker (/internal/edge/broker/* seul) : voir `edge.hookPort`.
+  # DEDICATED port of the broker hook (/internal/edge/broker/* only): see `edge.hookPort`.
   GRAAL_EDGE_BROKER_HOOK_PORT: {{ .Values.edge.hookPort | quote }}
   {{- end }}
-  # L'URL MQTT rendue aux boîtiers à l'enrôlement : la route `=/mqtt` de l'hôte applicatif.
+  # The MQTT URL returned to the devices at enrollment: the `=/mqtt` route of the application host.
   GRAAL_EDGE_MQTT_URL: {{ .Values.edge.mqttUrl | default (printf "%s://%s/mqtt" (ternary "wss" "ws" .Values.ingress.tls.enabled) $appHost) | quote }}
   {{- with .Values.edge.agentImage }}
   GRAAL_EDGE_AGENT_IMAGE: {{ . | quote }}
   {{- end }}
   {{- if .Values.edge.endorsingKeyRevoked }}
-  # Protocole edge v1 §3.1, « Fuite de A » : l'ancienne clé endosse la liste {nouvelle} sans y figurer.
+  # Edge protocol v1 §3.1, "Leak of A": the old key endorses the list {new} without appearing in it.
   GRAAL_EDGE_ENDORSING_KEY_REVOKED: "true"
   {{- end }}
-  # L'URL de l'API telle qu'un SITE la joint (commande d'installation, install.sh). Lue par
-  # `@Value("${graal.devices.api-endpoint:}")` (relaxed binding : aucun `${…}` dans
-  # application.yml), d'où sa ligne dans LUS_PAR_RELAXED_BINDING de check-env-contract.py.
+  # The API URL as a SITE reaches it (installation command, install.sh). Read by
+  # `@Value("${graal.devices.api-endpoint:}")` (relaxed binding: no `${…}` in
+  # application.yml), hence its line in READ_BY_RELAXED_BINDING of check-env-contract.py.
   GRAAL_DEVICES_API_ENDPOINT: {{ .Values.edge.apiEndpoint | default (printf "%s://%s" (include "graal.scheme" .) $appHost) | quote }}
   {{- end }}
 
-  # ┌─ L'URL DE L'API, VUE DEPUIS UN POD DE `graal-run` ────────────────────────┐
-  # │ Un pod de charge récupère son code et ses fichiers auprès de l'API. Le    │
-  # │ gabarit `pull-secrets-and-files.yaml.ftl` prend `graal.api.internal-url`  │
-  # │ si elle est posée, sinon les métadonnées `api-endpoint-internal` du       │
-  # │ locataire — que rien ne renseigne aujourd'hui.                            │
+  # ┌─ THE API URL, AS SEEN FROM A `graal-run` POD ──────────────────────────────┐
+  # │ A workload pod fetches its code and files from the API. The                │
+  # │ `pull-secrets-and-files.yaml.ftl` template takes `graal.api.internal-url`  │
+  # │ if it is set, otherwise the tenant's `api-endpoint-internal` metadata      │
+  # │ — which nothing fills in today.                                            │
   # │                                                                            │
-  # │ Vide, le rendu du gabarit lève, et le run échoue en **500 sans message à  │
-  # │ l'écran** : `freemarker.core.InvalidReferenceException` reste dans le      │
-  # │ journal du pod. Mesuré le 2026-09-26 — c'est ce qui bloquait `run_job` du  │
-  # │ MCP après que tout le reste eut été corrigé.                              │
+  # │ Empty, the template render raises, and the run fails with a **500 with no  │
+  # │ message on screen**: `freemarker.core.InvalidReferenceException` stays in  │
+  # │ the pod log. Measured on 2026-09-26 — this is what was blocking `run_job`  │
+  # │ of the MCP after everything else had been fixed.                           │
   # │                                                                            │
-  # │ Le Service interne, jamais l'ingress : un pod de `graal-run` n'a aucune    │
-  # │ raison de sortir par nginx, et l'egress y est default-deny.                │
+  # │ The internal Service, never the ingress: a `graal-run` pod has no          │
+  # │ reason to go out through nginx, and egress there is default-deny.          │
   # └────────────────────────────────────────────────────────────────────────────┘
-  # Pont YARN (ADR 0054) : l'adresse que rendent les fichiers de configuration Hadoop (yarn-site.xml).
+  # YARN bridge (ADR 0054): the address that the Hadoop configuration files (yarn-site.xml) return.
   {{- with .Values.yarnBridge.exposure }}
   {{- if and .type .externalAddress }}
-  # Exposé hors du cluster : les fichiers de configuration (et le service des jetons) nomment l'adresse externe.
-  {{- /* Le port que le client joint : celui du NodePort, du listener NGINX (TransportServer, H11), ou du Service. */}}
+  # Exposed outside the cluster: the configuration files (and the token service) name the external address.
+  {{- /* The port the client reaches: that of the NodePort, of the NGINX listener (TransportServer, H11), or of the Service. */}}
   {{- $rm := $.Values.yarnBridge.rmPort }}
   {{- $history := $.Values.yarnBridge.historyPort }}
   {{- if eq .type "NodePort" }}{{ $rm = .rmNodePort }}{{ $history = .historyNodePort }}{{- end }}
@@ -323,7 +323,7 @@ data:
   GRAAL_YARN_HISTORY_PORT: {{ $.Values.yarnBridge.historyPort | quote }}
   {{- end }}
   {{- end }}
-  # Mode réparti (ADR 0054, phase 2) : ce que joignent les pods des runs.
+  # Distributed mode (ADR 0054, phase 2): what the run pods reach.
   GRAAL_YARN_NODES_URL: {{ printf "http://%s-yarn-bridge.%s.svc:%v" (include "graal.fullname" .) .Release.Namespace .Values.yarnBridge.nodesPort | quote }}
   GRAAL_YARN_SCHEDULER_ADDRESS: {{ printf "%s-yarn-bridge.%s.svc:%v" (include "graal.fullname" .) .Release.Namespace .Values.yarnBridge.schedulerPort | quote }}
   GRAAL_YARN_MAX_CONTAINERS: {{ .Values.yarnBridge.maxContainers | quote }}
@@ -332,11 +332,11 @@ data:
   GRAAL_YARN_DEFAULT_MODE: {{ .Values.yarnBridge.defaultMode | quote }}
   {{- with .Values.yarnBridge.s3Sts }}
   {{- if .endpoint }}
-  # H11 (ADR 0105) : clés S3 TEMPORAIRES (STS GetSessionToken) dans graal-s3.env au lieu des clés du bucket.
+  # H11 (ADR 0105): TEMPORARY S3 keys (STS GetSessionToken) in graal-s3.env instead of the bucket keys.
   GRAAL_YARN_S3_STS_ENDPOINT: {{ .endpoint | quote }}
   GRAAL_YARN_S3_SESSION_SECONDS: {{ .sessionSeconds | quote }}
   {{- with .roleArn }}
-  # Mode AssumeRole (2026-11-06) : le rôle RGW assumé par l'appelant graal-sts, borné au seul bucket du pont.
+  # AssumeRole mode (2026-11-06): the RGW role assumed by the graal-sts caller, bounded to the bridge bucket only.
   GRAAL_YARN_S3_ROLE_ARN: {{ . | quote }}
   {{- end }}
   {{- end }}
@@ -345,33 +345,33 @@ data:
   {{- if .Values.yarnBridge.enabled }}
   {{- $runPorts = concat $runPorts (list (toString .Values.yarnBridge.schedulerPort) (toString .Values.yarnBridge.nodesPort)) }}
   {{- end }}
-  {{- /* Polaris n'est ouvert aux runs qu'en mode rest ET sans le relais de graal-api : en jdbc, ou par le relais,
-         ils n'en ont pas l'usage (revue du lot 1, point 8). Son port `http` SEUL — jamais
-         `polaris.managementPort` (santé, métriques). */}}
+  {{- /* Polaris is only open to runs in rest mode AND without the graal-api relay: in jdbc, or through the relay,
+         they have no use for it (lot 1 review, point 8). Its `http` port ONLY — never
+         `polaris.managementPort` (health, metrics). */}}
   {{- if and .Values.polaris.enabled (eq (toString .Values.trino.catalog.type) "rest") (eq (toString .Values.polaris.runRelay) "false") }}
   {{- $runPorts = append $runPorts (toString .Values.polaris.port) }}
   {{- end }}
   {{- if gt (len $runPorts) 1 }}
-  # Les runs joignent, dans le namespace de la plateforme, le pont YARN (ordonnanceur, guichet) et
-  # Polaris (ADR 0084, port dédié) : leur NetworkPolicy l'ouvre. La baseline de `graal-run` doit
-  # aussi le laisser sortir (ADR 0084 §6.2, geste de plateforme).
+  # The runs reach, in the platform namespace, the YARN bridge (scheduler, NodeManager endpoint) and
+  # Polaris (ADR 0084, dedicated port): their NetworkPolicy opens it. The `graal-run` baseline must
+  # also let them out (ADR 0084 §6.2, a platform action).
   GRAAL_RUN_NETWORK_POLICY_PLATFORM_PORTS: {{ join "," $runPorts | quote }}
   {{- end }}
   {{- if .Values.api.runSuspendUntilSecrets }}
-  # Le Job du run naît suspendu, reprend après ses Secrets (RunJobSuspension) — demande `patch jobs` au Role.
+  # The run's Job is born suspended, resumes after its Secrets (RunJobSuspension) — needs `patch jobs` in the Role.
   GRAAL_RUN_SUSPEND_UNTIL_SECRETS: "true"
   {{- end }}
   {{- if (.Values.api.docs | default dict).public }}
-  # Le contrat de la documentation de l'API se lit SANS jeton (D3) ; absent = derrière un jeton.
+  # The API documentation contract is read WITHOUT a token (D3); absent = behind a token.
   GRAAL_API_DOCS_PUBLIC: "true"
   {{- end }}
   {{- if .Values.api.runNetworkPolicyCilium }}
-  # Sorties par FQDN des runs (connexions `http`) : une CiliumNetworkPolicy par run (ADR 0083 §2).
+  # FQDN egress of runs (`http` connections): one CiliumNetworkPolicy per run (ADR 0083 §2).
   GRAAL_RUN_NETWORK_POLICY_CILIUM: "true"
   {{- end }}
   {{- with .Values.api.connectionTestInRun }}
   {{- if .enabled }}
-  # Test d'une connexion `http` par un run éphémère dans graal-run (ADR 0071, addendum du 2026-11-04).
+  # Test of an `http` connection by an ephemeral run in graal-run (ADR 0071, addendum of 2026-11-04).
   GRAAL_CONNECTIONS_TEST_IN_RUN_ENABLED: "true"
   {{- end }}
   {{- with .timeout }}
@@ -383,14 +383,14 @@ data:
   {{- end }}
   {{- with .Values.api.workflowMaxParallelTasksDefault }}
   {{- if or (lt (int .) 1) (gt (int .) 256) }}
-  {{- fail "api.workflowMaxParallelTasksDefault : entre 1 et 256" }}
+  {{- fail "api.workflowMaxParallelTasksDefault: between 1 and 256" }}
   {{- end }}
-  # Plafond d'étapes en vol d'un run sans `max_parallel_tasks` (ADR 0102, 2026-11-05).
+  # Cap on in-flight steps of a run without `max_parallel_tasks` (ADR 0102, 2026-11-05).
   GRAAL_WORKFLOW_MAX_PARALLEL_TASKS_DEFAULT: {{ . | quote }}
   {{- end }}
   {{- if .Values.api.runNetworkPolicyDnsRestricted }}
-  # DNS des runs filtré par la seule CiliumNetworkPolicy (ADR 0083, addendum 2026-11-02). PRÉREQUIS : Cilium
-  # `tofqdns-dns-reject-response-code: nameError`, sinon glibc arrête sa search-list au premier REFUSED.
+  # DNS of runs filtered by the CiliumNetworkPolicy alone (ADR 0083, addendum 2026-11-02). PREREQUISITE: Cilium
+  # `tofqdns-dns-reject-response-code: nameError`, otherwise glibc stops its search list at the first REFUSED.
   GRAAL_RUN_NETWORK_POLICY_DNS_RESTRICTED: "true"
   {{- end }}
   {{- if .Values.api.runNetworkPolicyClusterDomain }}
@@ -401,83 +401,83 @@ data:
   {{- end }}
   GRAAL_API_INTERNAL_URL: {{ .Values.api.internalUrl | default (printf "http://%s-api-svc.%s.svc" (include "graal.fullname" .) .Release.Namespace) | quote }}
 
-  # ── Namespace du contrôleur d'ingress ──────────────────────────────────────
-  # `ingress.namespace` n'est PAS le namespace où graal-api pose des Ingress :
-  # c'est le namespace du contrôleur NGINX, injecté dans le `namespaceSelector`
-  # des NetworkPolicies que le scheduler rend pour les espaces de travail, les
-  # endpoints et les runs (`*.network-policies.yaml.ftl`). Vide, le selector ne
-  # désigne aucun namespace et l'espace de travail n'est joignable par PERSONNE
-  # — un pod vert et une page qui ne charge pas.
-  # Relevé sur le cluster `dev` le 2026-09-25 : le contrôleur y vit dans `nginx`.
+  # ── Ingress controller namespace ──────────────────────────────────────
+  # `ingress.namespace` is NOT the namespace where graal-api creates Ingresses:
+  # it is the namespace of the NGINX controller, injected into the `namespaceSelector`
+  # of the NetworkPolicies the scheduler renders for workspaces,
+  # endpoints and runs (`*.network-policies.yaml.ftl`). Empty, the selector
+  # designates no namespace and the workspace is reachable by NOBODY
+  # — a green pod and a page that does not load.
+  # Measured on the `dev` cluster on 2026-09-25: the controller lives in `nginx` there.
   {{- if .Values.api.ingressNamespace }}
   GRAAL_INGRESS_NAMESPACE: {{ .Values.api.ingressNamespace | quote }}
   {{- end }}
-  # ADR 0028 : le domaine des espaces de travail, un hôte par espace (`<id>.<domaine>`). Vide : 501.
+  # ADR 0028: the domain of the workspaces, one host per workspace (`<id>.<domain>`). Empty: 501.
   GRAAL_PLATFORM_WORKSPACE_DOMAIN: {{ ternary (include "graal.workspacesDomain" .) "" .Values.workspaces.enabled | quote }}
 
-  # ── Modèle de facturation (ADR 0089) : `self-hosted` (défaut) ou `saas` ────
-  # Une autre valeur arrêterait graal-api au démarrage : le rendu la refuse avant.
+  # ── Billing model (ADR 0089): `self-hosted` (default) or `saas` ────
+  # Another value would stop graal-api at startup: the render refuses it first.
   {{- $billingMode := (.Values.billing).mode | default "self-hosted" }}
   {{- if not (has $billingMode (list "saas" "self-hosted")) }}
-  {{- fail (printf "billing.mode = %q : attendu saas ou self-hosted (ADR 0089)" $billingMode) }}
+  {{- fail (printf "billing.mode = %q : expected saas or self-hosted (ADR 0089)" $billingMode) }}
   {{- end }}
   GRAAL_BILLING_MODE: {{ $billingMode | quote }}
   GRAAL_BILLING_INVOICES_AUTO_ENABLED: {{ ne ((.Values.billing).invoices).autoEnabled false | quote }}
-  # Les locataires qui ont toujours un essai sans fin (`saas`, UnlimitedTrialReconciler) : identifiants de locataire.
+  # The tenants that still have an endless trial (`saas`, UnlimitedTrialReconciler): tenant ids.
   GRAAL_BILLING_UNLIMITED_TRIAL_TENANTS: {{ join "," ((.Values.billing).unlimitedTrialTenants | default list) | quote }}
-  # Garde du moyen de paiement (décision de Vincent du 2026-11-09) : un run, un entrepôt géré ou un flux géré d'un
-  # locataire sans moyen de paiement valide est refusé (400 NO_VALID_PAYMENT_METHOD). En `saas` seulement, jamais en
-  # `self-hosted` (l'organisation y paie un abonnement, pas à l'usage) ; un essai, borné ou non, est un moyen valide.
+  # Payment method guard (Vincent's decision of 2026-11-09): a run, a managed data store or a managed stream of a
+  # tenant without a valid payment method is refused (400 NO_VALID_PAYMENT_METHOD). In `saas` only, never in
+  # `self-hosted` (the organization pays a subscription there, not per use); a trial, bounded or not, is a valid method.
   GRAAL_PAYMENT_METHOD_GATE: {{ and (eq $billingMode "saas") (eq ((.Values.billing).paymentMethodGate | toString) "true") | quote }}
-  # Les vCPU souscrits auprès de l'éditeur (ADR 0089, page « Abonnement », `self-hosted`). Vide = inconnu (la page le
-  # dit) ; un nombre strictement positif, sinon graal-api refuserait de démarrer : le rendu le refuse avant.
+  # The vCPU subscribed from the vendor (ADR 0089, "Subscription" page, `self-hosted`). Empty = unknown (the page
+  # says so); a strictly positive number, otherwise graal-api would refuse to start: the render refuses it first.
   {{- $vcpu := toString (((.Values.billing).subscription).vcpu | default "") }}
   {{- if and $vcpu (not (regexMatch "^[0-9]+(\\.[0-9]+)?$" $vcpu)) }}
-  {{- fail (printf "billing.subscription.vcpu = %q : nombre de vCPU attendu, ou vide (ADR 0089)" $vcpu) }}
+  {{- fail (printf "billing.subscription.vcpu = %q: number of vCPU expected, or empty (ADR 0089)" $vcpu) }}
   {{- end }}
   {{- if and $vcpu (eq (float64 $vcpu) 0.0) }}
-  {{- fail "billing.subscription.vcpu = 0 : nombre de vCPU strictement positif attendu, ou vide (ADR 0089)" }}
+  {{- fail "billing.subscription.vcpu = 0: strictly positive number of vCPU expected, or empty (ADR 0089)" }}
   {{- end }}
   GRAAL_BILLING_SUBSCRIPTION_VCPU: {{ $vcpu | quote }}
 
-  # ── Facturation (L01, 2026-10-10, ADR 0036 et 0037) ────────────────────────
-  # L'émetteur imprimé sur les factures et les coordonnées du virement. Ce ne sont pas des secrets
-  # (une facture les imprime) ; vides, la facture dit « à demander à l'émetteur ». La clé publique
-  # Stripe non plus ; la clé SECRÈTE et le secret des webhooks viennent du coffre (`api.secretEnv`).
+  # ── Billing (L01, 2026-10-10, ADR 0036 and 0037) ────────────────────────
+  # The issuer printed on invoices and the bank transfer details. These are not secrets
+  # (an invoice prints them); empty, the invoice says "to be requested from the issuer". Nor is the Stripe
+  # public key; the SECRET key and the webhook secret come from the vault (`api.secretEnv`).
   {{- range $name, $value := dict "GRAAL_BILLING_ISSUER_NAME" .Values.api.billing.issuer.name "GRAAL_BILLING_ISSUER_ADDRESS" .Values.api.billing.issuer.address "GRAAL_BILLING_ISSUER_POSTAL_CODE" .Values.api.billing.issuer.postalCode "GRAAL_BILLING_ISSUER_CITY" .Values.api.billing.issuer.city "GRAAL_BILLING_ISSUER_COUNTRY" .Values.api.billing.issuer.country "GRAAL_BILLING_ISSUER_VAT_ID" .Values.api.billing.issuer.vatId "GRAAL_BILLING_BANK_NAME" .Values.api.billing.bank.name "GRAAL_BILLING_BANK_IBAN" .Values.api.billing.bank.iban "GRAAL_BILLING_BANK_BIC" .Values.api.billing.bank.bic "GRAAL_BILLING_SEPA_CREDITOR_IDENTIFIER" .Values.api.billing.sepaCreditorIdentifier "GRAAL_STRIPE_PUBLIC_KEY" .Values.api.billing.stripePublicKey "GRAAL_STRIPE_ALLOW_LIVE" (.Values.api.billing.stripeAllowLive | default false | toString) "GRAAL_BILLING_ISSUER_SIREN" .Values.api.billing.issuerSiren "GRAAL_BILLING_ISSUER_EMAIL" .Values.api.billing.issuerEmail }}
   {{- if $value }}
   {{ $name }}: {{ $value | quote }}
   {{- end }}
   {{- end }}
 
-  # ── Stockage objet : l'ADAPTATEUR, et lui seul ─────────────────────────────
-  # `TenantManager` porte `@Value("${s3.admin.type}")` et le compare à « ceph »
-  # puis « minio » (CephTenantPlatformAdapter / MinioTenantPlatformAdapter).
-  # Aucune autre valeur ne correspond : une chaîne vide ne choisit RIEN, et la
-  # création de bucket d'un nouveau locataire échoue sans que le chart ait dit
-  # nulle part quelle implémentation il attendait.
+  # ── Object storage: the ADAPTER, and only it ─────────────────────────────
+  # `TenantManager` carries `@Value("${s3.admin.type}")` and compares it with "ceph"
+  # then "minio" (CephTenantPlatformAdapter / MinioTenantPlatformAdapter).
+  # No other value matches: an empty string chooses NOTHING, and the
+  # bucket creation of a new tenant fails without the chart having said
+  # anywhere which implementation it expected.
   #
-  # Ce qui n'est PAS ici : l'ENDPOINT et la RÉGION. Ils viennent des métadonnées
-  # du locataire en base, pas de l'environnement — les anciennes clés
-  # S3_ENDPOINT / S3_REGION n'avaient aucun lecteur et donnaient l'illusion
-  # d'une configuration. Les identifiants du compte admin arrivent par
+  # What is NOT here: the ENDPOINT and the REGION. They come from the tenant metadata
+  # in the database, not from the environment — the old keys
+  # S3_ENDPOINT / S3_REGION had no reader and gave the illusion
+  # of a configuration. The admin account credentials arrive through
   # `secretKeyRef` (GRAAL_S3_ADMIN_ACCESS_ID / _SECRET).
   {{- if .Values.api.s3.adminType }}
   GRAAL_S3_ADMIN_TYPE: {{ .Values.api.s3.adminType | quote }}
   {{- end }}
-  # ┌─ L'ENDPOINT : RECTIFICATION DU 2026-09-26 ────────────────────────────────┐
-  # │ Le cadre ci-dessus disait que l'endpoint vient des métadonnées du         │
-  # │ locataire et non de l'environnement. C'est vrai quand on LIT un           │
-  # │ locataire ; c'est faux quand on le CRÉE. `PlatformDefaultConfig` pose les │
-  # │ métadonnées `*-blob-storage-endpoint*` À LA CRÉATION, depuis ces          │
-  # │ variables-ci. Sans elles :                                                │
-  # │   POST /api/v1/tenants -> 400 TENANT_CONFIGURATION_ERROR                  │
-  # │ Mesuré le 2026-09-26. Le raisonnement d'origine (« ces clés n'ont aucun   │
-  # │ lecteur ») était juste au moment où il a été écrit : le lecteur est       │
-  # │ arrivé avec le chantier 11.                                               │
+  # ┌─ THE ENDPOINT: CORRECTION OF 2026-09-26 ───────────────────────────────────┐
+  # │ The frame above said that the endpoint comes from the tenant metadata      │
+  # │ and not from the environment. That is true when you READ a                 │
+  # │ tenant; it is false when you CREATE one. `PlatformDefaultConfig` sets the  │
+  # │ `*-blob-storage-endpoint*` metadata AT CREATION, from these                │
+  # │ variables. Without them:                                                   │
+  # │   POST /api/v1/tenants -> 400 TENANT_CONFIGURATION_ERROR                   │
+  # │ Measured on 2026-09-26. The original reasoning ("these keys have no        │
+  # │ reader") was right at the time it was written: the reader                  │
+  # │ arrived with workstream 11.                                                │
   # │                                                                            │
-  # │ Émises SEULEMENT si renseignées : une valeur vide écraserait le défaut du │
-  # │ code au lieu de le laisser s'appliquer (règle 2bis de deploy/CLAUDE.md).  │
+  # │ Emitted ONLY if filled in: an empty value would override the code default  │
+  # │ instead of letting it apply (rule 2bis of deploy/CLAUDE.md).               │
   # └────────────────────────────────────────────────────────────────────────────┘
   {{- with .Values.api.s3 }}
   {{- if .endpointInternal }}
@@ -500,7 +500,7 @@ data:
   {{- end }}
   {{- with .sts }}
   {{- if .enabled }}
-  # ADR 0101 : identifiants temporaires des runs (AssumeRole borné à ce que le job nomme).
+  # ADR 0101: temporary credentials of the runs (AssumeRole bounded to what the job names).
   GRAAL_STORAGE_STS_ENABLED: "true"
   GRAAL_STORAGE_STS_ALLOW_UNTRUSTED: {{ .allowUntrusted | default false | quote }}
   {{- if .endpoint }}
@@ -516,58 +516,58 @@ data:
   {{- end }}
   {{- end }}
 
-  # ── Thème de connexion posé sur chaque realm tenant ────────────────────────
-  # Le provisionnement posait `clarity`, un thème du legacy qui n'existe dans
-  # aucun Keycloak 26. `graal` est celui que livre `deploy/keycloak` (ConfigMap
-  # monté sur /opt/keycloak/themes/graal) — l'acte 2 de la démo en dépend.
+  # ── Login theme set on each tenant realm ────────────────────────
+  # Provisioning used to set `clarity`, a legacy theme that exists in no
+  # Keycloak 26. `graal` is the one `deploy/keycloak` ships (ConfigMap
+  # mounted on /opt/keycloak/themes/graal) — act 2 of the demo depends on it.
   GRAAL_KEYCLOAK_LOGIN_THEME: {{ .Values.api.keycloak.loginTheme | quote }}
-  # ┌─ LE GRANT `password` SUR LE CLIENT PUBLIC DE LA CONSOLE ───────────────────┐
-  # │ `false` partout sauf là où un SCRIPT doit obtenir un jeton d'utilisateur   │
-  # │ sans navigateur (seed, smoke, MCP, répétition de la démo).                 │
+  # ┌─ THE `password` GRANT ON THE CONSOLE'S PUBLIC CLIENT ──────────────────────┐
+  # │ `false` everywhere except where a SCRIPT must obtain a user token          │
+  # │ without a browser (seed, smoke, MCP, demo rehearsal).                      │
   # │                                                                            │
-  # │ ⚠️ Lu À LA CRÉATION DU REALM, jamais après : un locataire créé pendant que │
-  # │ la valeur était `false` garde `directAccessGrantsEnabled: false` sur son   │
-  # │ `graal-ui`. Le changer ensuite ne rattrape rien — il faut recréer le       │
-  # │ locataire, ou ouvrir le grant à la main sur son client. Mesuré le          │
+  # │ ⚠️ Read AT REALM CREATION, never afterwards: a tenant created while the    │
+  # │ value was `false` keeps `directAccessGrantsEnabled: false` on its          │
+  # │ `graal-ui`. Changing it later catches nothing up — you must recreate the   │
+  # │ tenant, or open the grant by hand on its client. Measured on               │
   # │ 2026-09-26.                                                                │
   # └────────────────────────────────────────────────────────────────────────────┘
   GRAAL_KEYCLOAK_UI_DIRECT_ACCESS_GRANTS: {{ .Values.api.keycloak.uiDirectAccessGrants | quote }}
   {{- with .Values.api.keycloak.uiExtraRedirectUris }}
-  # Rappels EXACTS (CSV) ajoutés aux redirectUris de `graal-ui` : ceux du connecteur claude.ai du serveur MCP
-  # (`mcp.oauth`). Posés à la création d'un realm, puis AJOUTÉS (union, jamais retirés ni réécrits) aux realms
-  # existants par `KeycloakRealmSync` : ni `directAccessGrantsEnabled` ni les webOrigins ne sont touchés.
+  # EXACT callbacks (CSV) added to the redirectUris of `graal-ui`: those of the claude.ai connector of the MCP
+  # server (`mcp.oauth`). Set at realm creation, then ADDED (union, never removed or rewritten) to existing
+  # realms by `KeycloakRealmSync`: neither `directAccessGrantsEnabled` nor the webOrigins are touched.
   GRAAL_KEYCLOAK_UI_EXTRA_REDIRECT_URIS: {{ join "," . | quote }}
   {{- end }}
   {{- with .Values.api.audit }}
   {{- if and (hasKey . "reads") (ne (toString .reads) "") }}
-  # Journal d'audit des lectures (F8.10) : `graal.audit.reads.enabled`.
+  # Audit log of reads (F8.10): `graal.audit.reads.enabled`.
   GRAAL_AUDIT_READS: {{ .reads | quote }}
   {{- end }}
   {{- end }}
   {{- with .Values.api.declaredIdentityProviders }}
-  # Fournisseurs d'identité DÉCLARÉS des locataires (ADR 0129) : créés s'ils manquent, rapprochés, jamais supprimés.
-  # Clients publics seulement : aucun secret dans cette valeur.
+  # DECLARED identity providers of tenants (ADR 0129): created if missing, reconciled, never deleted.
+  # Public clients only: no secret in this value.
   GRAAL_IAM_DECLARED_IDENTITY_PROVIDERS: {{ toJson . | quote }}
   {{- end }}
   {{- with .Values.api.keycloak.realmSync }}
   {{- if .enabled }}
-  # Le realm `admin` rapproché de son export, monté depuis le ConfigMap de deploy/keycloak (ADR 0034).
+  # The `admin` realm reconciled with its export, mounted from the deploy/keycloak ConfigMap (ADR 0034).
   GRAAL_KEYCLOAK_REALM_SYNC_FILE: {{ printf "/etc/graal/keycloak-realm/%s" .key | quote }}
   GRAAL_KEYCLOAK_REALM_SYNC_INTERVAL: {{ .interval | quote }}
   {{- end }}
   {{- end }}
 
-  # ── Courrier sortant ───────────────────────────────────────────────────────
-  # Identifiants et mot de passe : par `secretKeyRef` (SMTP_USERNAME /
-  # SMTP_PASSWORD du coffre). Ici, uniquement ce qui n'est pas sensible.
+  # ── Outgoing mail ───────────────────────────────────────────────────────
+  # User name and password: through `secretKeyRef` (SMTP_USERNAME /
+  # SMTP_PASSWORD from the vault). Here, only what is not sensitive.
   #
-  # ⚠️ Rectification du 2026-09-26 : `mail.smtp.auth` N'EST PLUS en dur à `true`
-  # (le S3 l'a passé à `${GRAAL_SMTP_AUTH:false}`), donc un `host` vide ne rend
-  # plus l'indicateur `mail` DOWN — il rend la fonction non configurée, ce qui
-  # est la promesse de `graal-defaults.yml`. Ce qui reste vrai : le chart
-  # n'émettait AUCUNE des trois clés `auth` / `starttls` / `healthEnabled` que
-  # l'application lit. Poser `host` seul donnait un relais qui refuse la
-  # connexion à l'envoi.
+  # ⚠️ Correction of 2026-09-26: `mail.smtp.auth` is NO LONGER hard-coded to `true`
+  # (S3 moved it to `${GRAAL_SMTP_AUTH:false}`), so an empty `host` no longer makes
+  # the `mail` indicator DOWN — it makes the feature not configured, which
+  # is the promise of `graal-defaults.yml`. What remains true: the chart
+  # emitted NONE of the three keys `auth` / `starttls` / `healthEnabled` that
+  # the application reads. Setting `host` alone gave a relay that refuses the
+  # connection on send.
   {{- with .Values.api.smtp }}
   {{- if .host }}
   GRAAL_SMTP_HOST: {{ .host | quote }}
@@ -576,61 +576,61 @@ data:
   GRAAL_SMTP_PORT: {{ .port | quote }}
   {{- end }}
   {{- if .helo }}
-  # Nom annoncé au HELO/EHLO. Un relais sérieux refuse un HELO qui ne résout pas.
+  # Name announced at HELO/EHLO. A serious relay refuses a HELO that does not resolve.
   GRAAL_SMTP_HELO: {{ .helo | quote }}
   {{- end }}
   {{- if .nameservers }}
   GRAAL_SMTP_NAMESERVERS: {{ .nameservers | quote }}
   {{- end }}
   {{- if .auth }}
-  # `mail.smtp.auth`. Sans elle le code reste à `false` et tout relais
-  # authentifié refuse la connexion : un SMTP configuré à moitié.
+  # `mail.smtp.auth`. Without it the code stays at `false` and any authenticated
+  # relay refuses the connection: a half-configured SMTP.
   GRAAL_SMTP_AUTH: {{ .auth | quote }}
   {{- end }}
   {{- if .starttls }}
-  # `mail.smtp.starttls.enable`. Il n'y a PAS de `ssl.enable` dans l'application :
-  # le port 465 (TLS implicite) n'est pas utilisable, c'est 587 + STARTTLS.
+  # `mail.smtp.starttls.enable`. There is NO `ssl.enable` in the application:
+  # port 465 (implicit TLS) is not usable, it is 587 + STARTTLS.
   GRAAL_SMTP_STARTTLS: {{ .starttls | quote }}
   {{- end }}
   {{- if .starttlsRequired }}
-  # `mail.smtp.starttls.required` : REFUSE la connexion si le relais n'annonce pas
-  # STARTTLS, au lieu de retomber en clair en envoyant quand même `AUTH LOGIN`.
+  # `mail.smtp.starttls.required`: REFUSES the connection if the relay does not announce
+  # STARTTLS, instead of falling back to clear text while still sending `AUTH LOGIN`.
   GRAAL_SMTP_STARTTLS_REQUIRED: {{ .starttlsRequired | quote }}
   {{- end }}
   {{- if .healthEnabled }}
-  # Le contrôle de santé du courrier ouvre une connexion SMTP à chaque sonde.
+  # The mail health check opens an SMTP connection on every probe.
   GRAAL_SMTP_HEALTH_ENABLED: {{ .healthEnabled | quote }}
   {{- end }}
   {{- end }}
-  # `MailUtils` résout les MX lui-même pour vérifier une adresse. Le défaut du
-  # code est `1.1.1.1,9.9.9.9` : deux résolveurs PUBLICS, donc du trafic sortant
-  # UDP/53 que l'egress default-deny du namespace bloque tant que
-  # `network.extraEgress` de la plateforme hôte ne l'ouvre pas. Le symptôme est un
-  # TIMEOUT à la vérification d'adresse, pas un refus.
+  # `MailUtils` resolves MX records itself to verify an address. The code
+  # default is `1.1.1.1,9.9.9.9`: two PUBLIC resolvers, hence outbound
+  # UDP/53 traffic that the namespace's default-deny egress blocks as long as the
+  # host platform's `network.extraEgress` does not open it. The symptom is a
+  # TIMEOUT on address verification, not a refusal.
   {{- if .Values.api.dnsResolvers }}
   GRAAL_DNS_RESOLVERS: {{ .Values.api.dnsResolvers | quote }}
   {{- end }}
 
-  # ── Exécution des charges ──────────────────────────────────────────────────
-  # Ces deux clés ont été émises SANS lecteur pendant un temps, à dessein : le
-  # backend fabriquait lui-même son Namespace (`tenant-<id>`), un ServiceAccount
-  # et un Secret dockerconfigjson PAR JOB — trois gestes impossibles sur le paved
-  # road, et un 403 garanti à la première exécution. Le S3 a corrigé le backend,
-  # qui lit désormais `graal.run.namespace` et `graal.run.service-account`.
-  # C'est `check-env-contract.py` qui a réclamé le retrait de la dérogation, pas
-  # une relecture humaine : une dette déclarée se ferme toute seule.
+  # ── Workload execution ──────────────────────────────────────────────────
+  # For a while these two keys were emitted WITHOUT a reader, on purpose: the
+  # backend built its own Namespace (`tenant-<id>`), a ServiceAccount
+  # and a dockerconfigjson Secret PER JOB — three actions impossible on the paved
+  # road, and a guaranteed 403 at the first execution. S3 fixed the backend,
+  # which now reads `graal.run.namespace` and `graal.run.service-account`.
+  # It is `check-env-contract.py` that asked for the waiver to be removed, not
+  # a human review: a declared debt closes itself.
   GRAAL_RUN_NAMESPACE: {{ .Values.wiring.runNamespace | quote }}
   GRAAL_RUNNER_SERVICE_ACCOUNT: {{ .Values.wiring.runnerServiceAccount | quote }}
   {{- with .Values.wiring.kubeconfigAllowedServers }}
   GRAAL_INFRASTRUCTURES_KUBECONFIG_ALLOWED_SERVERS: {{ . | quote }}
   {{- end }}
 
-  # ── Observabilité (ADR 0053) ───────────────────────────────────────────────
-  # Conditionnelles (règle 2bis) : une valeur vide écraserait le défaut du code.
+  # ── Observability (ADR 0053) ───────────────────────────────────────────────
+  # Conditional (rule 2bis): an empty value would override the code default.
   GRAAL_OTEL_ENVIRONMENT: {{ .Values.environment | quote }}
-  # Journaux : `ecs` (défaut du CHART) = une ligne JSON par événement, avec
-  # traceId, tenant_id, principal_type, principal_id, project_id, route ;
-  # `plain` reste le défaut de l'APPLICATION (boucle locale). Vide = non émis.
+  # Logs: `ecs` (CHART default) = one JSON line per event, with
+  # traceId, tenant_id, principal_type, principal_id, project_id, route;
+  # `plain` remains the APPLICATION default (local loop). Empty = not emitted.
   {{- with .Values.api.logging }}
   {{- if .format }}
   GRAAL_LOG_FORMAT: {{ .format | quote }}
@@ -662,10 +662,10 @@ data:
   {{- end }}
   {{- end }}
 
-  # ── Images de runtime (ADR 0016) ───────────────────────────────────────────
-  # `graal.runtime.images.<nom>` côté application, une clé par type de job.
-  # Conditionnelles : une valeur vide écraserait le défaut du code (règle 2bis)
-  # au lieu de laisser le type répondre 501.
+  # ── Runtime images (ADR 0016) ───────────────────────────────────────────
+  # `graal.runtime.images.<nom>` on the application side, one key per job type.
+  # Conditional: an empty value would override the code default (rule 2bis)
+  # instead of letting the type answer 501.
   {{- range $name, $image := .Values.api.runtimeImages }}
   {{- if $image }}
   GRAAL_RUNTIME_IMAGE_{{ $name | upper | replace "-" "_" }}: {{ include "graal.registry" (dict "ctx" $ "ref" $image) | quote }}
@@ -676,67 +676,67 @@ data:
   {{- end }}
   {{- with .Values.api.kerberosKdc }}
   {{- if .image }}
-  {{- /* ADR 0114, lot KG1 : KDC Kerberos géré par locataire. Absent : 501 kerberos.kdc. */}}
+  {{- /* ADR 0114, lot KG1: Kerberos KDC managed per tenant. Absent: 501 kerberos.kdc. */}}
   GRAAL_KERBEROS_KDC_IMAGE: {{ include "graal.registry" (dict "ctx" $ "ref" .image) | quote }}
   {{- end }}
   {{- end }}
   {{- with .Values.api.kerberos.clusterCidrs }}
-  {{- /* ADR 0114, revue K2/K4 (mineur 4) : CIDR des pods et services du cluster des runs ; un KDC déclaré qui y
-       résout est refusé même si GRAAL_CONNECTIONS_ALLOWED_CIDRS l'ouvre. Vide : défauts k3s/RKE2 du code. */}}
+  {{- /* ADR 0114, K2/K4 review (minor 4): CIDR of the pods and services of the runs cluster; a declared KDC that
+       resolves there is refused even if GRAAL_CONNECTIONS_ALLOWED_CIDRS opens it. Empty: the code's k3s/RKE2 defaults. */}}
   GRAAL_KERBEROS_CLUSTER_CIDRS: {{ . | quote }}
   {{- end }}
   {{- with .Values.api.starburst }}
   {{- if and .enabled .image }}
-  {{- /* ADR 0100 : Starburst. Image telle quelle (voir values.yaml), licence montée par api-deployment.yaml. */}}
+  {{- /* ADR 0100: Starburst. Image as is (see values.yaml), license mounted by api-deployment.yaml. */}}
   GRAAL_DATAWAREHOUSE_STARBURST_IMAGE: {{ .image | quote }}
   GRAAL_DATAWAREHOUSE_STARBURST_LICENCE_FILE: "/etc/graal/starburst/starburstdata.license"
   {{- with .pullImagePrefix }}
-  {{- /* DP-1 : le préfixe sous lequel l'image exige l'identifiant de pull de la plateforme (avant : codé en dur). */}}
+  {{- /* DP-1: the prefix under which the image requires the platform pull credential (before: hard-coded). */}}
   GRAAL_DATAWAREHOUSE_STARBURST_PULL_IMAGE_PREFIX: {{ . | quote }}
   {{- end }}
   {{- end }}
   {{- end }}
 
-  # ── Registre de la plateforme et images des entrepôts gérés (DP-1, 2026-11-12) ──
-  # graal-api n'a plus AUCUN registre par défaut. Dérivés de `global.imageRegistry` :
-  # les registres d'où un `docker_image` explicite peut venir (`api.allowedRegistries`
-  # l'emporte) et le projet PUBLIC des images de runtime (tiré sans identifiant, hors
-  # liste d'images du locataire). Absents : aucun registre admis, aucun projet public.
-  {{- $registre := include "graal.imageRegistry" . }}
+  # ── Platform registry and images of the managed data stores (DP-1, 2026-11-12) ──
+  # graal-api no longer has ANY default registry. Derived from `global.imageRegistry`:
+  # the registries an explicit `docker_image` may come from (`api.allowedRegistries`
+  # wins) and the PUBLIC project of the runtime images (pulled without a credential, outside
+  # the tenant's image list). Absent: no registry admitted, no public project.
+  {{- $registry := include "graal.imageRegistry" . }}
   {{- if .Values.api.allowedRegistries }}
   GRAAL_RUNTIME_ALLOWED_REGISTRIES: {{ join "," .Values.api.allowedRegistries | quote }}
-  {{- else if $registre }}
-  GRAAL_RUNTIME_ALLOWED_REGISTRIES: {{ printf "%s/" $registre | quote }}
+  {{- else if $registry }}
+  GRAAL_RUNTIME_ALLOWED_REGISTRIES: {{ printf "%s/" $registry | quote }}
   {{- end }}
-  {{- if $registre }}
-  GRAAL_RUNTIME_PUBLIC_IMAGE_PREFIX: {{ printf "%s/graal-runtime/" $registre | quote }}
+  {{- if $registry }}
+  GRAAL_RUNTIME_PUBLIC_IMAGE_PREFIX: {{ printf "%s/graal-runtime/" $registry | quote }}
   {{- end }}
-  {{- /* Images des bases GÉRÉES (ADR 0100) : vides, non émises, la base répond 501 datawarehouse.managed-image. */}}
-  {{- range $moteur, $image := .Values.api.managedDatabaseImages }}
+  {{- /* Images of the MANAGED databases (ADR 0100): empty, not emitted, the database answers 501 datawarehouse.managed-image. */}}
+  {{- range $engine, $image := .Values.api.managedDatabaseImages }}
   {{- if $image }}
-  GRAAL_DATAWAREHOUSE_MANAGED_IMAGES_{{ $moteur | upper }}: {{ include "graal.registry" (dict "ctx" $ "ref" $image) | quote }}
+  GRAAL_DATAWAREHOUSE_MANAGED_IMAGES_{{ $engine | upper }}: {{ include "graal.registry" (dict "ctx" $ "ref" $image) | quote }}
   {{- end }}
   {{- end }}
-  {{- /* Images des MAGASINS gérés (ADR 0120) : vides, non émises, le moteur répond 501 datastore.<engine>. */}}
+  {{- /* Images of the managed STORES (ADR 0120): empty, not emitted, the engine answers 501 datastore.<engine>. */}}
   {{- $variables := dict "qdrant" "QDRANT" "opensearch" "OPENSEARCH" "neo4j" "NEO4J" "neo4jEnterprise" "NEO4J_ENTERPRISE" "milvus" "MILVUS" "ecphoria" "ECPHORIA" }}
-  {{- range $moteur, $image := .Values.api.datastoreImages }}
+  {{- range $engine, $image := .Values.api.datastoreImages }}
   {{- if $image }}
-  {{- $nom := get $variables $moteur }}
-  {{- if not $nom }}{{ fail (printf "graal: api.datastoreImages.%s inconnu (attendus : qdrant, opensearch, neo4j, neo4jEnterprise, milvus, ecphoria)" $moteur) }}{{ end }}
-  GRAAL_DATASTORE_{{ $nom }}_IMAGE: {{ include "graal.registry" (dict "ctx" $ "ref" $image) | quote }}
+  {{- $item_name := get $variables $engine }}
+  {{- if not $item_name }}{{ fail (printf "graal: api.datastoreImages.%s unknown (expected_items : qdrant, opensearch, neo4j, neo4jEnterprise, milvus, ecphoria)" $engine) }}{{ end }}
+  GRAAL_DATASTORE_{{ $item_name }}_IMAGE: {{ include "graal.registry" (dict "ctx" $ "ref" $image) | quote }}
   {{- end }}
   {{- end }}
-  {{- /* Ecphoria, REST en TLS (ADR 0126) : émis SEULEMENT activé ; absent, graal-api garde faux (HTTP clair). */}}
+  {{- /* Ecphoria, REST over TLS (ADR 0126): emitted ONLY when enabled; absent, graal-api keeps false (plain HTTP). */}}
   {{- if and .Values.api.datastoreEcphoria .Values.api.datastoreEcphoria.tls }}
   GRAAL_DATASTORE_ECPHORIA_TLS: "true"
   {{- end }}
-  {{- /* Trino DÉDIÉ d'un locataire (ADR 0100, lot 2) : `api.managedTrinoImage`, sinon l'image du Trino du chart. */}}
+  {{- /* DEDICATED Trino of a tenant (ADR 0100, lot 2): `api.managedTrinoImage`, otherwise the image of the chart's Trino. */}}
   {{- if .Values.api.managedTrinoImage }}
   GRAAL_DATAWAREHOUSE_MANAGED_TRINO_IMAGE: {{ include "graal.registry" (dict "ctx" $ "ref" .Values.api.managedTrinoImage) | quote }}
   {{- else if .Values.trino.image.tag }}
   GRAAL_DATAWAREHOUSE_MANAGED_TRINO_IMAGE: {{ include "graal.image" (dict "ctx" . "img" .Values.trino.image "name" "trino") | quote }}
   {{- end }}
-  {{- /* ADR 0119 : adoption d'un cluster Zalando existant. Faux par défaut : 501 datawarehouse.adopted-cluster. */}}
+  {{- /* ADR 0119: adoption of an existing Zalando cluster. False by default: 501 datawarehouse.adopted-cluster. */}}
   {{- with .Values.api.adoptedCluster }}
   {{- if .enabled }}
   GRAAL_DATAWAREHOUSE_MANAGED_ADOPTED_CLUSTER_ENABLED: "true"
@@ -752,11 +752,11 @@ data:
   {{- end }}
   {{- end }}
   {{- with .Values.api.managedImageRegistries }}
-  {{- /* Miroir de la règle d'admission de l'exploitant : vide = aucune contrainte de registre. */}}
+  {{- /* Mirror of the operator's admission rule: empty = no registry constraint. */}}
   GRAAL_DATAWAREHOUSE_MANAGED_IMAGE_REGISTRIES: {{ join "," . | quote }}
   {{- end }}
   {{- with .Values.api.runtimeBuild }}
-  {{- /* ADR 0097 : construction d'image de runtime par le locataire. Conditionnelles (règle 2bis). */}}
+  {{- /* ADR 0097: runtime image build by the tenant. Conditional (rule 2bis). */}}
   {{- if .pipIndexUrl }}
   GRAAL_RUNTIME_BUILD_PIP_INDEX_URL: {{ .pipIndexUrl | quote }}
   {{- end }}

@@ -15,7 +15,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
 
-/** Une version de modèle (ADR 0042) : champs ajoutés au contrat, tous {@code NON_EMPTY}. */
+/** A model version (ADR 0042): fields added to the contract, all {@code NON_EMPTY}. */
 public abstract class ModelVersionMixin {
 
     @JsonProperty("model_id")

@@ -13,8 +13,8 @@ const SOURCE: DownloadSource = {
 };
 
 /**
- * Un `fetch` qui sert `content` en morceaux de `chunk` octets et COMPTE ce qu'il a réellement émis :
- * c'est ce compteur qui prouve que la lecture s'arrête au plafond, au lieu de tout tirer.
+ * A `fetch` that serves `content` in chunks of `chunk` bytes and COUNTS what it actually sent:
+ * this counter is what proves that the read stops at the cap, instead of pulling everything.
  */
 function streamingFetch(content: Uint8Array, chunk = 64 * 1024, status = 200) {
   const sent = { bytes: 0, cancelled: false };
@@ -42,37 +42,37 @@ function streamingFetch(content: Uint8Array, chunk = 64 * 1024, status = 200) {
   return { impl: impl as unknown as typeof fetch, sent, calls };
 }
 
-describe('lecture plafonnée', () => {
+describe('capped read', () => {
   afterEach(() => {
     setAccessToken(null);
     setCurrentTenant('');
   });
 
-  it('même requête que Télécharger : `?download&path=`, Accept octet-stream, X-Tenant et jeton du mutator', async () => {
+  it('same request as Download: `?download&path=`, Accept octet-stream, X-Tenant and token from the mutator', async () => {
     setCurrentTenant('energie-demo');
-    setAccessToken('jeton-de-test');
+    setAccessToken('test-token');
     const { impl, calls } = streamingFetch(new TextEncoder().encode('a;b\n'));
     await readCapped(SOURCE, 1024, { fetchImpl: impl });
     expect(calls[0]?.url).toMatch(/\/buckets\/bkt_1\/data\?download&path=raw%2Fa\+b\.csv$/u);
     const headers = new Headers(calls[0]?.init?.headers);
     expect(headers.get('Accept')).toBe('application/octet-stream');
     expect(headers.get('X-Tenant')).toBe('energie-demo');
-    expect(headers.get('Authorization')).toBe('Bearer jeton-de-test');
+    expect(headers.get('Authorization')).toBe('Bearer test-token');
     expect(downloadUrl({ url: '/libraries/abc' })).toMatch(/\/libraries\/abc$/u);
   });
 
-  it('un objet de 8 Mio : seuls ~cap octets sont tirés, puis la lecture est interrompue', async () => {
+  it('an 8 MiB object: only ~cap bytes are pulled, then the read is aborted', async () => {
     const big = new Uint8Array(8 * 1024 * 1024).fill(0x61);
     const { impl, sent } = streamingFetch(big);
     const read = await readCapped(SOURCE, 100_000, { fetchImpl: impl });
     expect(read.truncated).toBe(true);
     expect(read.bytes.length).toBe(100_000);
     expect(sent.cancelled).toBe(true);
-    // Un morceau d'avance au plus (64 Kio), jamais l'objet entier.
+    // At most one chunk ahead (64 KiB), never the whole object.
     expect(sent.bytes).toBeLessThanOrEqual(100_000 + 2 * 64 * 1024);
   });
 
-  it('un refus du serveur devient une ApiError (statut et code lus par les patterns)', async () => {
+  it('a server refusal becomes an ApiError (status and code read by the patterns)', async () => {
     const { impl } = streamingFetch(new Uint8Array(), 1, 404);
     const failure = await readCapped(SOURCE, 10, { fetchImpl: impl }).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ApiError);
@@ -80,7 +80,7 @@ describe('lecture plafonnée', () => {
   });
 });
 
-describe('aperçu — du fichier au rendu', () => {
+describe('preview — from file to rendering', () => {
   const load = (name: string, content: Uint8Array, size?: number) => {
     const fetched = streamingFetch(content);
     return {
@@ -91,13 +91,13 @@ describe('aperçu — du fichier au rendu', () => {
     };
   };
 
-  it('PDF trop gros : refusé AVANT tout téléchargement', async () => {
+  it('PDF too large: refused BEFORE any download', async () => {
     const { result, fetched } = load('archive.pdf', makePdf(['x']), 48_000_000);
     expect(await result).toEqual({ kind: 'unavailable', reason: 'tooLarge', limit: PREVIEW_LIMITS.pdf });
     expect(fetched.impl).not.toHaveBeenCalled();
   });
 
-  it('taille inconnue mais fichier trop gros : la lecture s’arrête au plafond et refuse', async () => {
+  it('unknown size but file too large: the read stops at the cap and refuses', async () => {
     const big = new Uint8Array(PREVIEW_LIMITS.image + 10).fill(1);
     const fetched = streamingFetch(big, 1024 * 1024);
     const result = await loadPreview({ name: 'x.png' }, detectPreviewFormat('x.png'), SOURCE, {
@@ -107,29 +107,29 @@ describe('aperçu — du fichier au rendu', () => {
     expect(fetched.sent.bytes).toBeLessThan(PREVIEW_LIMITS.image + 2 * 1024 * 1024);
   });
 
-  it('type sans aperçu : aucune requête', async () => {
-    const { result, fetched } = load('outils.whl', new Uint8Array([0x50, 0x4b]));
+  it('type without preview: no request', async () => {
+    const { result, fetched } = load('tools.whl', new Uint8Array([0x50, 0x4b]));
     expect(await result).toEqual({ kind: 'unavailable', reason: 'type' });
     expect(fetched.impl).not.toHaveBeenCalled();
   });
 
-  it('PDF : blob de type application/pdf POSÉ par la console ; sans signature %PDF-, refusé', async () => {
-    const pdf = await load('rapport.pdf', makePdf(['Bonjour'])).result;
+  it('PDF: blob of type application/pdf SET by the console; without the %PDF- signature, refused', async () => {
+    const pdf = await load('report.pdf', makePdf(['Bonjour'])).result;
     expect(pdf.kind).toBe('pdf');
     expect(pdf.kind === 'pdf' && pdf.blob.type).toBe('application/pdf');
-    const html = await load('piege.pdf', new TextEncoder().encode('<html><script>x()</script>')).result;
+    const html = await load('trap.pdf', new TextEncoder().encode('<html><script>x()</script>')).result;
     expect(html).toEqual({ kind: 'unavailable', reason: 'invalid' });
   });
 
-  it('image : type pris des octets ; un SVG renommé en .png est refusé', async () => {
-    const png = await load('courbe.png', previewContent('courbe.png')).result;
+  it('image: type taken from the bytes; an SVG renamed to .png is refused', async () => {
+    const png = await load('curve.png', previewContent('curve.png')).result;
     expect(png.kind === 'image' && png.blob.type).toBe('image/png');
-    const svg = await load('piege.png', new TextEncoder().encode('<svg onload="x()"/>')).result;
+    const svg = await load('trap.png', new TextEncoder().encode('<svg onload="x()"/>')).result;
     expect(svg).toEqual({ kind: 'unavailable', reason: 'invalid' });
   });
 
-  it('Parquet SNAPPY et ZSTD : schéma + premières lignes, valeurs mises en texte', async () => {
-    for (const name of ['echantillon.snappy.parquet', 'echantillon.zstd.parquet']) {
+  it('SNAPPY and ZSTD Parquet: schema + first rows, values turned into text', async () => {
+    for (const name of ['sample.snappy.parquet', 'sample.zstd.parquet']) {
       const result = await load(name, previewContent(name)).result;
       expect(result.kind).toBe('parquet');
       if (result.kind !== 'parquet') continue;
@@ -149,12 +149,12 @@ describe('aperçu — du fichier au rendu', () => {
     }
   });
 
-  it('Parquet corrompu : « contenu invalide », pas une exception', async () => {
-    const broken = new TextEncoder().encode('PAR1 pas du tout un parquet PAR1');
-    expect(await load('casse.parquet', broken).result).toEqual({ kind: 'unavailable', reason: 'invalid' });
+  it('corrupted Parquet: “contenu invalide”, not an exception', async () => {
+    const broken = new TextEncoder().encode('PAR1 not a parquet at all PAR1');
+    expect(await load('broken.parquet', broken).result).toEqual({ kind: 'unavailable', reason: 'invalid' });
   });
 
-  it('JSON indenté ; CSV en lignes ; binaire déguisé en .py refusé', async () => {
+  it('indented JSON; CSV as rows; binary disguised as .py refused', async () => {
     const json = await load('stats.json', previewContent('stats.json')).result;
     expect(json).toMatchObject({ kind: 'json', pretty: true, truncated: false });
     expect(json.kind === 'json' && json.text.split('\n').length).toBeGreaterThan(5);
@@ -162,11 +162,11 @@ describe('aperçu — du fichier au rendu', () => {
     expect(csv).toMatchObject({ kind: 'csv', delimiter: ';', truncated: false, more: false });
     expect(csv.kind === 'csv' && csv.header[1]).toBe('Région');
     expect(csv.kind === 'csv' && csv.rows).toHaveLength(24);
-    const binary = await load('faux.py', new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00])).result;
+    const binary = await load('fake.py', new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00])).result;
     expect(binary).toEqual({ kind: 'unavailable', reason: 'binary' });
   });
 
-  it('gros CSV : tronqué à 512 Kio, 100 lignes affichées, la lecture n’a pas tout tiré', async () => {
+  it('large CSV: truncated at 512 KiB, 100 rows displayed, the read did not pull everything', async () => {
     const content = previewContent('raw/eco2mix-brut/eco2mix-regional-cons-def-2025.csv');
     expect(content.length).toBeGreaterThan(PREVIEW_LIMITS.text);
     const { result, fetched } = load('eco2mix-regional-cons-def-2025.csv', content, 40_265_318);

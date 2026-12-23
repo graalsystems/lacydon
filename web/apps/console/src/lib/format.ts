@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Formatages dépendants de la langue (Intl) : aucun texte à traduire ici. */
+/** Language-dependent formatting (Intl): no text to translate here. */
 
 const DIVISIONS: { amount: number; unit: Intl.RelativeTimeFormatUnit }[] = [
   { amount: 60, unit: 'second' },
@@ -21,7 +21,7 @@ export function formatRelative(date: Date, now: Date, locale: string): string {
   return rtf.format(Math.round(duration), 'year');
 }
 
-/** 754 → « 12 min 34 s » (unités via Intl.NumberFormat). */
+/** 754 → "12 min 34 s" (units through Intl.NumberFormat). */
 export function formatDuration(totalSeconds: number, locale: string): string {
   const s = Math.max(0, Math.round(totalSeconds));
   const h = Math.floor(s / 3600);
@@ -35,9 +35,9 @@ export function formatDuration(totalSeconds: number, locale: string): string {
 }
 
 /**
- * Une durée CONFIGURÉE (délai maximal, intervalle), lisible et sans unité nulle : 300 → « 5 min »,
- * 5 400 → « 1 h 30 min », 90 → « 1 min 30 s », 86 400 → « 1 j ». À la différence de `formatDuration`
- * (temps écoulé, qui garde « 0 s »), une valeur ronde reste ronde.
+ * A CONFIGURED duration (maximum delay, interval), readable and without zero units: 300 → "5 min",
+ * 5,400 → "1 h 30 min", 90 → "1 min 30 s", 86,400 → "1 d". Unlike `formatDuration`
+ * (elapsed time, which keeps "0 s"), a round value stays round.
  */
 export function formatSpan(totalSeconds: number, locale: string): string {
   const s = Math.max(0, Math.round(totalSeconds));

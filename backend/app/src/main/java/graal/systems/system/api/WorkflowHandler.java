@@ -112,7 +112,10 @@ public class WorkflowHandler {
                                         )));
     }
 
-    /** `workflowrun+json` à qui le demande ; sinon `jobrun+json`, le type que le contrat déclarait seul pour cette réponse. */
+    /**
+     * `workflowrun+json` to whoever asks for it; otherwise `jobrun+json`, the type the contract declared alone for
+     * this response.
+     */
     static MediaType runMediaType(ServerRequest request) {
         boolean workflowRun = request.headers().accept().stream()
                 .anyMatch(accepted -> !accepted.isWildcardType() && accepted.isCompatibleWith(Constants.DATA_WORKFLOW_RUN));

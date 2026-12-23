@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Test opt-in contre un VRAI Ecphoria, avec les fausses sources.
+"""Opt-in test against a REAL Ecphoria, with the fake sources.
 
-Ignoré sauf si `CORPUS_LIVE_ECPHORIA_URL` et `CORPUS_LIVE_ECPHORIA_KEY` (clé rédacteur) sont posées.
-Facultatifs : `CORPUS_LIVE_ECPHORIA_SERVICE_KEY` (clé de rôle `service` : active les assertions de
-recherche), `CORPUS_LIVE_ECPHORIA_TENANT`, `CORPUS_LIVE_ECPHORIA_SSLROOTCERT`.
-Le projet est unique par exécution ; les documents créés sont expirés à la fin.
+Ignored unless `CORPUS_LIVE_ECPHORIA_URL` and `CORPUS_LIVE_ECPHORIA_KEY` (writer key) are set.
+Optional: `CORPUS_LIVE_ECPHORIA_SERVICE_KEY` (`service` role key: enables the search
+assertions), `CORPUS_LIVE_ECPHORIA_TENANT`, `CORPUS_LIVE_ECPHORIA_SSLROOTCERT`.
+The project is unique per run; the documents created are expired at the end.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ pytestmark = [
     pytest.mark.live,
     pytest.mark.skipif(
         not (URL and KEY),
-        reason="CORPUS_LIVE_ECPHORIA_URL et CORPUS_LIVE_ECPHORIA_KEY non posées",
+        reason="CORPUS_LIVE_ECPHORIA_URL and CORPUS_LIVE_ECPHORIA_KEY not set",
     ),
 ]
 

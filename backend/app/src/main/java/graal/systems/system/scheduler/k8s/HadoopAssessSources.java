@@ -28,21 +28,22 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * La configuration d'un run {@code hadoop-assess} (ADR 0105, lot H6), calculée au LANCEMENT depuis les connexions
- * VALIDÉES du projet : l'URL de chaque source, l'utilisateur simple de WebHDFS, et si le run porte un ticket
- * Kerberos (une connexion kerbérisée citée : son init-container {@code kinit}, {@link KerberosConnections}).
+ * The configuration of a {@code hadoop-assess} run (ADR 0105, lot H6), computed at LAUNCH from the VALIDATED
+ * connections of the project: the URL of each source, the WebHDFS simple user, and whether the run carries a
+ * Kerberos ticket (a cited Kerberized connection: its {@code kinit} init container, {@link
+ * KerberosConnections}).
  *
- * <p>Refus nommés (400 {@code RUN_CONNECTION_INVALID}) : une source qui n'est pas du bon type ({@code http} pour
- * ResourceManager, JobHistory, Oozie et Ranger ; {@code hdfs} pour WebHDFS), une connexion {@code http} qui
- * s'authentifie autrement que par Kerberos (jeton, mot de passe : pas servis en v1, aucun secret n'entre dans ce
- * run), une source absente de {@code options.connections} (son egress ne serait pas ouvert).</p>
+ * <p>Explicit refusals (400 {@code RUN_CONNECTION_INVALID}): a source of the wrong type ({@code http} for
+ * ResourceManager, JobHistory, Oozie and Ranger; {@code hdfs} for WebHDFS), an {@code http} connection that
+ * authenticates otherwise than by Kerberos (token, password: not served in v1, no secret enters this
+ * run), a source absent from {@code options.connections} (its egress would not be opened).</p>
  *
- * <p>La configuration ne porte AUCUN secret : des URL et un nom d'utilisateur.</p>
+ * <p>The configuration carries NO secret: URLs and a user name.</p>
  */
 @Component
 public class HadoopAssessSources {
 
-    /** La clé du modèle des gabarits : la configuration JSON, écrite telle quelle par {@code run.sh}. */
+    /** The key of the template model: the JSON configuration, written as is by {@code run.sh}. */
     public static final String MODEL = "hadoopAssessConfig";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
@@ -53,7 +54,7 @@ public class HadoopAssessSources {
         this.connections = connections;
     }
 
-    /** La configuration JSON du run, ou vide pour un autre type de job. */
+    /** The JSON configuration of the run, or empty for another job type. */
     public Mono<Optional<String>> config(Tenant tenant, Job job) {
         if (!(job.getOptions() instanceof HadoopAssessOptions options)) {
             return Mono.just(Optional.empty());
@@ -99,7 +100,7 @@ public class HadoopAssessSources {
             }
             sources.put("webhdfs", webhdfs);
         }
-        // Le ticket du run vient de toute connexion kerbérisée citée (une seule identité, KerberosConnections).
+        // The run's ticket comes from any cited Kerberized connection (a single identity, KerberosConnections).
         kerberos = kerberos || cited.stream().map(byId::get).anyMatch(c -> c != null && c.kerberos());
         Map<String, Object> config = new LinkedHashMap<>();
         config.put("kerberos", kerberos);

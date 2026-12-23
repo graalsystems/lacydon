@@ -45,8 +45,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Audit du 2026-10-25 : {@code GET /history} rendait l'entité lue au dépôt, sans droit ni vue, pour tout
- * identifiant posé par {@code POST /history}. Il suit maintenant la règle de la recherche globale (ADR 0043).
+ * Audit of 2026-10-25: {@code GET /history} returned the entity read from the repository, with no permission or
+ * view, for any id set by {@code POST /history}. It now follows the global search rule (ADR 0043).
  */
 class HistoryManagerTest {
 
@@ -68,25 +68,25 @@ class HistoryManagerTest {
     }
 
     @Test
-    @DisplayName("lisible : un résumé sans la cible ; refusé, ou d'un type non filtré (secret, identity…) : retiré")
+    @DisplayName("readable: a summary without the target; refused, or of an unfiltered type (secret, identity…): removed")
     void historyIsFilteredAndSummarized() {
         Infrastructure infrastructure = new Infrastructure();
         infrastructure.setId("infra-1");
         infrastructure.setName("dev");
         KubernetesTarget target = new KubernetesTarget();
-        target.setKubeconfig("kubeconfig-scelle");
+        target.setKubeconfig("kubeconfig-sealed");
         infrastructure.setTarget(target);
         Job job = new Job();
         job.setId("job-1");
-        job.setName("job d'un autre projet");
-        job.setProjectId("p-autre");
+        job.setName("job of another project");
+        job.setProjectId("p-other");
         Mockito.when(this.history.findHistoryForUser(any(), any())).thenReturn(Flux.just(
                 entry("infrastructure", "infra-1"), entry("job", "job-1"), entry("secret", "s-1"), entry("identity", "i-1")));
         Mockito.when(this.infrastructures.findInfrastructureById(any(), eq("infra-1"))).thenReturn(Mono.just(infrastructure));
         Mockito.when(this.jobs.findJobByJobId(any(), eq("job-1"))).thenReturn(Mono.just(job));
         Mockito.when(this.rbac.hasAnyPermissions(any(), eq(List.of(Scope.of(CommonActions.INFRASTRUCTURE, "infra-1", CommonActions.INFRASTRUCTURE_READ)))))
                 .thenReturn(Mono.just(true));
-        Mockito.when(this.rbac.hasAnyPermissions(any(), eq(List.of(Scope.of(CommonActions.PROJECT, "p-autre", CommonActions.PROJECT_READ),
+        Mockito.when(this.rbac.hasAnyPermissions(any(), eq(List.of(Scope.of(CommonActions.PROJECT, "p-other", CommonActions.PROJECT_READ),
                 Scope.of(CommonActions.JOB, "job-1", CommonActions.JOB_READ))))).thenReturn(Mono.just(false));
 
         User user = new User();
@@ -102,7 +102,7 @@ class HistoryManagerTest {
     }
 
     @Test
-    @DisplayName("un jeton CLIENT n'a pas d'historique : vide, rien d'écrit, plus un 500 « mapper returned a null value »")
+    @DisplayName("a CLIENT token has no history: empty, nothing written, no more 500 'mapper returned a null value'")
     void aClientHasNoHistory() {
         InternalAuthentication client = new InternalAuthentication("energie-demo", AuthenticationType.CLIENT, null, "graal-seed", List.of(), false, null);
 
@@ -114,7 +114,7 @@ class HistoryManagerTest {
     }
 
     @Test
-    @DisplayName("POST /history : un type que l'historique ne rend pas (secret, identity…) est refusé, rien n'est écrit")
+    @DisplayName("POST /history: a type that the history does not return (secret, identity…) is refused, nothing is written")
     void unknownTypesAreRefused() {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> this.manager.addResourceHistoryForUser(this.tenant, entry("secret", "s-1")).block())
                 .isInstanceOfSatisfying(graal.systems.core.InternalException.class, e -> assertThat(e.getError().getCode()).isEqualTo("WRONG_TYPE_PARAMETER"));

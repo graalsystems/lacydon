@@ -27,21 +27,21 @@ public interface QuotaManagerInputPort {
 
     Flux<Quota> findQuotasForTenantOrSkuOrDefault(Tenant tenant);
 
-    /** Les limites seules (portée tenant, puis sku, puis default), sans valeur courante : le contrôle au lancement. */
+    /** The limits alone (tenant scope, then sku, then default), without current value: the check at launch. */
     Flux<Quota> findQuotaLimitsForTenantOrSkuOrDefault(Tenant tenant);
 
     Mono<Quota> findQuotaByKeyForTenantOrSkuOrDefault(Tenant tenant, String key);
 
     Mono<Quota> findQuotaByIdForTenantOrSkuOrDefault(Tenant tenant, String id);
 
-    // D6 (2026-10-27) : l'administrateur de la PLATEFORME règle le plafond d'un locataire (403 pour tout autre).
+    // D6 (2026-10-27): the PLATFORM administrator sets a tenant's cap (403 for anyone else).
 
-    /** Les quotas effectifs (et l'usage) du locataire {@code tenantId}. */
+    /** The effective quotas (and usage) of tenant {@code tenantId}. */
     Mono<List<Quota>> findQuotasOfTenant(String tenantId);
 
-    /** Pose la limite de portée {@code tenant} de {@code key} pour {@code tenantId} ; {@code limit} n'est lu qu'après le droit. */
+    /** Sets the {@code tenant}-scope limit of {@code key} for {@code tenantId}; {@code limit} is read only after the permission. */
     Mono<Quota> setTenantQuota(String tenantId, String key, Mono<Object> limit);
 
-    /** Retire la limite de portée {@code tenant} : retour au défaut. 404 si elle n'existait pas. */
+    /** Removes the {@code tenant}-scope limit: back to the default. 404 if it did not exist. */
     Mono<Void> deleteTenantQuota(String tenantId, String key);
 }

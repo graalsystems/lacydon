@@ -9,13 +9,13 @@ import { memberCreateSchema, memberFields, toMemberCreatePayload } from '../acce
 import { EphemeralMutations } from '../ephemeral-mutations';
 
 /**
- * Nouvel utilisateur (porting README #3). `POST /users` crée l'utilisateur dans le realm Keycloak du
- * tenant ET son mot de passe (mesuré au chantier 11), puis la ligne locale. Le mot de passe initial
- * est saisi deux fois, masqué ; il n'est jamais relu.
+ * New user (porting README #3). `POST /users` creates the user in the tenant's Keycloak realm
+ * AND their password (measured in workstream 11), then the local row. The initial password
+ * is typed twice, masked; it is never read back.
  *
- * Revue TS-12 (déduit, non vérifié en base) : le backend conserverait aussi ce mot de passe EN CLAIR
- * dans `s_iam.user.password` (`R2DbcLocalUserRepositoryAdapterImpl`). Correctif côté backend (C2) ;
- * la console, elle, n'a pas d'autre moyen de créer un utilisateur au contrat.
+ * TS-12 review (deduced, not verified in the database): the backend would also keep this password IN CLEAR
+ * TEXT in `s_iam.user.password` (`R2DbcLocalUserRepositoryAdapterImpl`). Fix on the backend side (C2);
+ * the console has no other way to create a user through the contract.
  */
 export function MemberCreatePage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();

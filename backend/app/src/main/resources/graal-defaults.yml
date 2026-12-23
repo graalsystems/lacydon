@@ -1,16 +1,16 @@
-# graal-api — valeurs par défaut découvertes en faisant DÉMARRER l'application.
+# graal-api — default values discovered by making the application START.
 #
-# Chaque ligne ci-dessous correspond à un `Could not resolve placeholder '<clé>'` rencontré au
-# démarrage réel du contexte unique. Les anciens services les fournissaient dans leurs
-# `platform-<service>.yml` ; en monolithe il n'y a plus qu'un fichier, et une propriété manquante
-# fait échouer tout le démarrage, pas un seul service.
+# Each line below matches a `Could not resolve placeholder '<key>'` met at the actual
+# start-up of the single context. The old services provided them in their
+# `platform-<service>.yml`; in a monolith there is only one file left, and a missing property
+# makes the whole start-up fail, not a single service.
 #
-# Toutes les valeurs sont des placeholders d'environnement avec un défaut VIDE ou inoffensif :
-# aucun secret ici (règle 1 de CLAUDE.md). Une valeur vide veut dire « fonction non configurée »,
-# pas « fonction cassée » — c'est à l'installation de fournir ce dont elle a besoin.
+# All values are environment placeholders with an EMPTY or harmless default:
+# no secret here (rule 1 of CLAUDE.md). An empty value means "feature not configured",
+# not "feature broken" — it is up to the installation to provide what it needs.
 #
-# Ce fichier est un point de départ honnête, pas une configuration de production : il dit
-# exactement ce que graal-api réclame pour monter.
+# This file is an honest starting point, not a production configuration: it says
+# exactly what graal-api requires in order to come up.
 
 canals:
   teams:
@@ -19,93 +19,93 @@ etl:
   url: ${GRAAL_LOWCODE_URL:http://localhost:8000}
 ingress:
   namespace: ${GRAAL_INGRESS_NAMESPACE:}
-# Client OIDC « interne » : celui que graal-api présentait quand il s'appelait lui-même par les
-# clients Feign. C6 (2026-09-27) : ces appels sont devenus des ponts EN MÉMOIRE
-# (graal.systems.app.bridge) ; aucun jeton n'est plus demandé à Keycloak.
-#   - `client-id` reste LU : c'est l'`azp` de l'identité que les ponts présentent au domaine
-#     voisin (InternalCall), celle que le jeton interne produisait ;
-#   - `access-token-uri` et `client-secret` n'ont PLUS de lecteur dans graal-api. Ils restent ici
-#     parce que le chart les émet (api-configmap.yaml, clé de coffre GRAAL_INTERNAL_CLIENT_SECRET)
-#     et que deploy/check-env-contract.py refuse une variable émise sans placeholder. À retirer
-#     ENSEMBLE : chart, backend/ENV.md, dev/api-image.sh, coffre, puis ces deux lignes.
+# "Internal" OIDC client: the one graal-api presented when it called itself through the
+# Feign clients. C6 (2026-09-27): these calls became IN-MEMORY bridges
+# (graal.systems.app.bridge); no token is requested from Keycloak any more.
+#   - `client-id` is still READ: it is the `azp` of the identity that the bridges present to the
+#     neighboring domain (InternalCall), the one the internal token produced;
+#   - `access-token-uri` and `client-secret` NO LONGER have a reader in graal-api. They stay here
+#     because the chart emits them (api-configmap.yaml, vault key GRAAL_INTERNAL_CLIENT_SECRET)
+#     and deploy/check-env-contract.py refuses a variable emitted without a placeholder. To be removed
+#     TOGETHER: chart, backend/ENV.md, dev/api-image.sh, vault, then these two lines.
 internal:
   access-token-uri: ${GRAAL_INTERNAL_ACCESS_TOKEN_URI:${keycloak.auth-endpoint}/realms/${GRAAL_ADMIN_REALM:graal-admin}/protocol/openid-connect/token}
   client-id: ${GRAAL_INTERNAL_CLIENT_ID:graal-api}
   client-secret: ${GRAAL_INTERNAL_CLIENT_SECRET:}
 keycloak:
-  # Référencée par internal.access-token-uri ci-dessus : sans elle, ce fichier dépendait
-  # d'une propriété qu'il ne définissait pas, et le démarrage s'arrêtait là.
+  # Referenced by internal.access-token-uri above: without it, this file depended
+  # on a property it did not define, and start-up stopped there.
   auth-endpoint: ${GRAAL_KEYCLOAK_URL:${KEYCLOAK_AUTH_ENDPOINT:}}
-  # CSV d'origines acceptées comme émetteur ; `iss` vaut <origine>/realms/<realm>.
+  # CSV of origins accepted as issuer; `iss` is <origin>/realms/<realm>.
   issuers: ${GRAAL_KEYCLOAK_ISSUERS:${GRAAL_KEYCLOAK_URL:}}
   admin:
-    # Provisionnement des realms tenants. Contrat : dev/keycloak/README.md §2.
+    # Provisioning of tenant realms. Contract: dev/keycloak/README.md §2.
     realm: ${GRAAL_KEYCLOAK_ADMIN_REALM:master}
     client-id: ${GRAAL_KEYCLOAK_ADMIN_CLIENT_ID:admin-cli}
     username: ${GRAAL_KEYCLOAK_ADMIN_USERNAME:}
     password: ${GRAAL_KEYCLOAK_ADMIN_PASSWORD:}
   auth-endpoint-internal: ${GRAAL_KEYCLOAK_AUTH_ENDPOINT_INTERNAL:}
-  # ── D'OÙ graal-api JOINT Keycloak POUR SES PROPRES APPELS ──────────────────
-  # `auth-endpoint` est l'URL PUBLIQUE : elle identifie l'émetteur (`iss`) et
-  # c'est elle qu'on donne à un navigateur. Elle n'a aucune raison d'être le
-  # chemin que le pod emprunte pour parler à Keycloak.
+  # ── WHERE graal-api REACHES Keycloak FROM FOR ITS OWN CALLS ────────────────
+  # `auth-endpoint` is the PUBLIC URL: it identifies the issuer (`iss`) and
+  # it is what is given to a browser. There is no reason for it to be the
+  # path the pod takes to talk to Keycloak.
   #
-  # Or c'est ce qu'elle était : le client d'administration (provisionnement des
-  # realms tenants) et l'échange de jeton `/broker/admin/token` — fait à CHAQUE
-  # requête d'un administrateur plateforme fédéré — sortaient tous deux par
-  # `https://identity.<domaine>`, donc par l'ingress, le DNS public et le TLS
-  # public, depuis un pod qui a Keycloak à côté de lui. Trois dépendances
-  # gratuites, sur un egress `default-deny`.
+  # Yet that is what it was: the admin client (provisioning of tenant
+  # realms) and the `/broker/admin/token` token exchange — done on EVERY
+  # request of a federated platform administrator — both went out through
+  # `https://identity.<domain>`, hence through the ingress, public DNS and public
+  # TLS, from a pod that has Keycloak right next to it. Three gratuitous
+  # dependencies, on a `default-deny` egress.
   #
-  # Vide ⇒ l'URL publique, donc le comportement d'avant. Le chart pose l'URL
-  # interne, exactement comme pour `jwks-endpoint`.
+  # Empty ⇒ the public URL, hence the previous behavior. The chart sets the
+  # internal URL, exactly as for `jwks-endpoint`.
   backchannel-endpoint: ${GRAAL_KEYCLOAK_BACKCHANNEL_ENDPOINT:${GRAAL_KEYCLOAK_AUTH_ENDPOINT_INTERNAL:${keycloak.auth-endpoint}}}
-  # S3 — d'où TÉLÉCHARGER les clés publiques (JWKS). Vide ⇒ l'URL publique (`auth-endpoint`).
-  # À poser sur l'URL de service interne en cluster : l'`iss` attendu reste public, validé par
-  # `keycloak.issuers` ; seul le trajet réseau change. Voir le javadoc de
+  # S3 — where to DOWNLOAD the public keys (JWKS) from. Empty ⇒ the public URL (`auth-endpoint`).
+  # To be set to the internal service URL in a cluster: the expected `iss` stays public, validated by
+  # `keycloak.issuers`; only the network route changes. See the javadoc of
   # TenantBasedReactiveAuthenticationManagerResolver#jwksEndpoint.
   jwks-endpoint: ${GRAAL_KEYCLOAK_JWKS_ENDPOINT:${GRAAL_KEYCLOAK_AUTH_ENDPOINT_INTERNAL:}}
   federated-client-id: ${GRAAL_KEYCLOAK_FEDERATED_CLIENT_ID:}
   federated-client-secret: ${GRAAL_KEYCLOAK_FEDERATED_CLIENT_SECRET:}
   proxy-client-id: ${GRAAL_KEYCLOAK_PROXY_CLIENT_ID:}
   ui-client-id: ${GRAAL_KEYCLOAK_UI_CLIENT_ID:}
-  # S3 — provisionnement d'un realm tenant (contrat : dev/keycloak/README.md §5).
-  # `agent-client-id` : l'« Application graal » du locataire, client confidentiel
-  # client_credentials. C'est l'identité des agents MCP — sans elle, l'acte 7 n'en a aucune.
-  # Elle arrive SANS AUCUN DROIT : il faut une affectation explicite
-  # (principal_type = 'client', principal_id = cet identifiant).
+  # S3 — provisioning of a tenant realm (contract: dev/keycloak/README.md §5).
+  # `agent-client-id`: the tenant's "graal Application", a confidential client_credentials
+  # client. It is the identity of MCP agents — without it, act 7 has none.
+  # It arrives WITH NO PERMISSION: an explicit assignment is needed
+  # (principal_type = 'client', principal_id = this identifier).
   agent-client-id: ${GRAAL_KEYCLOAK_AGENT_CLIENT_ID:graal-agent}
-  # URI de redirection autorisées pour `graal-ui`, en CSV. VIDE = `*`, c'est-à-dire n'importe
-  # quelle URL peut recevoir un code d'autorisation — le comportement du legacy, conservé
-  # uniquement pour ne pas casser une installation non configurée, et journalisé en WARN.
+  # Allowed redirect URIs for `graal-ui`, as CSV. EMPTY = `*`, that is, any
+  # URL can receive an authorization code — the legacy behavior, kept
+  # only so as not to break an unconfigured installation, and logged as WARN.
   ui-redirect-uris: ${GRAAL_KEYCLOAK_UI_REDIRECT_URIS:${GRAAL_CONSOLE_URL:}}
-  # Rappels EXACTS (CSV) ajoutés aux redirectUris de `graal-ui` — ceux du connecteur claude.ai du serveur
-  # MCP. Posés à la création d'un realm ET ajoutés (union, jamais retirés) aux realms existants par la
-  # réconciliation additive de KeycloakRealmSync. Vide : rien.
+  # EXACT callbacks (CSV) added to the redirectUris of `graal-ui` — those of the MCP server's claude.ai
+  # connector. Set when a realm is created AND added (union, never removed) to existing realms by the
+  # additive reconciliation of KeycloakRealmSync. Empty: nothing.
   ui-extra-redirect-uris: ${GRAAL_KEYCLOAK_UI_EXTRA_REDIRECT_URIS:}
-  # Grant `password` (ROPC) sur le client PUBLIC de la console. Coupé par défaut.
+  # `password` grant (ROPC) on the console's PUBLIC client. Off by default.
   ui-direct-access-grants: ${GRAAL_KEYCLOAK_UI_DIRECT_ACCESS_GRANTS:false}
-  # Chantier 11 — thèmes posés sur chaque realm tenant. Le legacy écrivait `clarity` en dur, un
-  # thème de l'ancienne plateforme absent du Keycloak 26 du compose comme de celui du chart.
-  # `keycloak` = le thème natif ; `graal` = celui de web/tools/keycloak-theme quand il est monté.
-  # Dette 1 de deploy/CLAUDE.md (ADR 0034) : le realm de la plateforme rapproché de son export
-  # versionné (ConfigMap `graal-keycloak-realm-import` monté par le chart). Vide = coupé.
+  # Workstream 11 — themes set on each tenant realm. The legacy code hard-coded `clarity`, a
+  # theme from the old platform absent from the compose Keycloak 26 as well as from the chart's.
+  # `keycloak` = the native theme; `graal` = the one from web/tools/keycloak-theme when it is mounted.
+  # Debt 1 of deploy/CLAUDE.md (ADR 0034): the platform realm reconciled with its versioned
+  # export (ConfigMap `graal-keycloak-realm-import` mounted by the chart). Empty = off.
   realm-sync:
     file: ${GRAAL_KEYCLOAK_REALM_SYNC_FILE:}
     interval: ${GRAAL_KEYCLOAK_REALM_SYNC_INTERVAL:PT2M}
   login-theme: ${GRAAL_KEYCLOAK_LOGIN_THEME:keycloak}
   email-theme: ${GRAAL_KEYCLOAK_EMAIL_THEME:keycloak}
 platform:
-  # ── LES DEFAUTS DE PLATEFORME POSES SUR CHAQUE LOCATAIRE (chantier 11) ───────────────────
-  # `PlatformDefaultConfig.metadatas` : ce que le registre ajoute aux metadonnees d'un locataire
-  # qui ne les porte pas lui-meme, et ce que les deux adaptateurs de plateforme lisent pour creer
-  # ses buckets (`<prefixe>-blob-storage-endpoint-internal`). La carte etait VIDE (S3 : « aucun
-  # defaut de plateforme ») : POST /tenants s'arretait sur un endpoint MinIO nul, une fois le
-  # coffre repare. Le legacy les prenait dans platform-tenant.yml, par profil ; ici, par variable.
-  #   GRAAL_S3_ENDPOINT_INTERNAL : d'ou graal-api ET les pods de run joignent le stockage
-  #                                (boucle locale : http://seaweedfs:8333 ; k3d : http://host.k3d.internal:8333)
-  #   GRAAL_S3_ENDPOINT          : l'URL publique donnee aux utilisateurs (vide = la meme)
-  # Les deux prefixes (`libraries`, `projects`) partagent le meme stockage : un seul jeu de variables.
+  # ── THE PLATFORM DEFAULTS SET ON EACH TENANT (workstream 11) ─────────────────────────────
+  # `PlatformDefaultConfig.metadatas`: what the registry adds to the metadata of a tenant
+  # that does not carry it itself, and what the two platform adapters read to create
+  # its buckets (`<prefix>-blob-storage-endpoint-internal`). The map was EMPTY (S3: "no
+  # platform default"): POST /tenants stopped on a null MinIO endpoint, once the
+  # vault was fixed. The legacy code took them from platform-tenant.yml, by profile; here, by variable.
+  #   GRAAL_S3_ENDPOINT_INTERNAL: where graal-api AND the run pods reach the storage from
+  #                               (local loop: http://seaweedfs:8333; k3d: http://host.k3d.internal:8333)
+  #   GRAAL_S3_ENDPOINT         : the public URL given to users (empty = the same)
+  # The two prefixes (`libraries`, `projects`) share the same storage: a single set of variables.
   default:
     metadatas:
       libraries-blob-storage-type: ${GRAAL_S3_TYPE:s3}
@@ -120,9 +120,9 @@ platform:
       projects-blob-storage-ssl: ${GRAAL_S3_SSL:false}
       projects-blob-storage-endpoint-internal: ${GRAAL_S3_ENDPOINT_INTERNAL:${GRAAL_S3_ENDPOINT:}}
       projects-blob-storage-endpoint: ${GRAAL_S3_ENDPOINT:${GRAAL_S3_ENDPOINT_INTERNAL:}}
-      # Le lac (`<id>-datalake`, 2026-10-30) : même stockage. Ces valeurs ne sont PAS posées à la lecture
-      # (absentes de `PlatformDefaultConfig.METADATA_KEYS`) : l'adaptateur de stockage les écrit sur le
-      # locataire quand il crée son bucket (`POST /tenants`, `POST /tenants/{id}/storage`).
+      # The lake (`<id>-datalake`, 2026-10-30): same storage. These values are NOT set on read
+      # (absent from `PlatformDefaultConfig.METADATA_KEYS`): the storage adapter writes them on the
+      # tenant when it creates its bucket (`POST /tenants`, `POST /tenants/{id}/storage`).
       datalake-blob-storage-type: ${GRAAL_S3_TYPE:s3}
       datalake-blob-storage-region: ${GRAAL_S3_REGION:us-east-1}
       datalake-blob-storage-path-style-access: ${GRAAL_S3_PATH_STYLE_ACCESS:true}
@@ -132,23 +132,23 @@ platform:
   docker-config-json: ${GRAAL_PLATFORM_DOCKER_CONFIG_JSON:}
   ips: ${GRAAL_PLATFORM_IPS:}
   workspace:
-    # ADR 0028 : clé des espaces de travail (cookie de session signé, identifiant dérivé de l'outil).
-    # Vide : les espaces répondent 501 feature_disabled.
+    # ADR 0028: workspace key (signed session cookie, derived credential of the tool).
+    # Empty: workspaces answer 501 feature_disabled.
     proxy-cookie-secret: ${GRAAL_PLATFORM_WORKSPACE_PROXY_COOKIE_SECRET:}
-    # Domaine des espaces : chacun est servi sur SON hôte, https://<id>.<domaine>/ (une origine par
-    # espace, jamais celle de la console). Vide : les espaces répondent 501.
+    # Workspace domain: each one is served on ITS host, https://<id>.<domain>/ (one origin per
+    # workspace, never that of the console). Empty: workspaces answer 501.
     domain: ${GRAAL_PLATFORM_WORKSPACE_DOMAIN:}
-    # Le Service d'un espace : (clé, namespace des runs).
+    # The Service of a workspace: (key, run namespace).
     upstream: ${GRAAL_PLATFORM_WORKSPACE_UPSTREAM:http://%s.%s.svc:8080}
 s3:
   admin:
     access-id: ${GRAAL_S3_ADMIN_ACCESS_ID:}
     access-secret: ${GRAAL_S3_ADMIN_ACCESS_SECRET:}
     type: ${GRAAL_S3_ADMIN_TYPE:}
-# `smtp.*` (sans préfixe `spring.`) est lu par KeycloakTenantIdentityAdapter pour le SMTP des
-# realms tenants. Mêmes variables que `spring.mail.*` : un seul nom par valeur.
-# S3 : `user` lisait GRAAL_SMTP_USER pendant que spring.mail lisait GRAAL_SMTP_USERNAME — deux
-# noms pour la même valeur, donc un SMTP à moitié configuré selon celui qu'on posait.
+# `smtp.*` (without the `spring.` prefix) is read by KeycloakTenantIdentityAdapter for the SMTP of
+# tenant realms. Same variables as `spring.mail.*`: a single name per value.
+# S3: `user` read GRAAL_SMTP_USER while spring.mail read GRAAL_SMTP_USERNAME — two
+# names for the same value, hence a half-configured SMTP depending on which one was set.
 smtp:
   host: ${GRAAL_SMTP_HOST:}
   password: ${GRAAL_SMTP_PASSWORD:}
@@ -159,21 +159,21 @@ starburst:
   meta-proxy-version: ${GRAAL_STARBURST_META_PROXY_VERSION:}
   registry-password: ${GRAAL_STARBURST_REGISTRY_PASSWORD:}
   registry-username: ${GRAAL_STARBURST_REGISTRY_USERNAME:}
-# Le service low-code (FastAPI) est un vrai service externe, pas une partie du monolithe : son URL
-# reste une vraie URL. Le chantier low-code en a instruit la convention d'appel (lowcode/IMPORT.md
-# §5, docs/adr/0009) ; c'est le lot du S4, rien n'est câblé ici.
+# The low-code service (FastAPI) is a real external service, not a part of the monolith: its URL
+# stays a real URL. The low-code workstream documented its calling convention (lowcode/IMPORT.md
+# §5, docs/adr/0009); that is the S4 lot, nothing is wired here.
 urls:
   code:
     url: ${GRAAL_LOWCODE_URL:http://localhost:8000}
-# Un SEUL bloc `spring:` dans ce document : en ajouter un second ferait échouer SnakeYAML
-# (piège déjà payé au S1 sur les yml de service). Fusionner ici, ne pas dupliquer la clé.
-# PAS DE BLOC `spring:` ICI.
+# A SINGLE `spring:` block in this document: adding a second one would make SnakeYAML fail
+# (a trap already paid for in S1 on the service ymls). Merge here, do not duplicate the key.
+# NO `spring:` BLOCK HERE.
 #
-# S3 — mesuré dans le journal du pod, l'ordre RÉEL des sources est :
+# S3 — measured in the pod's log, the ACTUAL order of sources is:
 #   systemEnvironment > graal-defaults.yml > feign-loopback.yml > application.yml
-# (feign-loopback.yml a disparu au C6 ; la règle vaut toujours pour les deux qui restent.)
-# Un fichier importé par `spring.config.import` l'emporte donc sur celui qui l'importe. Ce fichier
-# portait `spring.mail.helo` et `spring.mail.nameservers` avec un défaut VIDE : il écrasait les
-# défauts sensés d'application.yml (`graal.systems` et `1.1.1.1,9.9.9.9`), et MailUtils se
-# retrouvait sans résolveur DNS. Les deux clés vivent maintenant dans application.yml, une seule
-# fois. Règle : ne jamais déclarer ici une clé qu'application.yml déclare aussi.
+# (feign-loopback.yml disappeared in C6; the rule still holds for the two that remain.)
+# A file imported by `spring.config.import` therefore takes precedence over the one importing it. This file
+# carried `spring.mail.helo` and `spring.mail.nameservers` with an EMPTY default: it overwrote the
+# sensible defaults of application.yml (`graal.systems` and `1.1.1.1,9.9.9.9`), and MailUtils ended up
+# without a DNS resolver. The two keys now live in application.yml, only
+# once. Rule: never declare here a key that application.yml also declares.

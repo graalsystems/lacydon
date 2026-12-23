@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** D9 (2026-11-15) : l'inscription est fermée sauf invitation valide ; créer le locataire est un geste de l'éditeur. */
+/** D9 (2026-11-15): signup is closed unless there is a valid invitation; creating the tenant is the vendor's act. */
 class SignupGateTest {
 
     private static final String KEY = "0123456789abcdef0123456789abcdef-test-only";
@@ -54,14 +54,14 @@ class SignupGateTest {
     }
 
     @Test
-    @DisplayName("Sans invitation, une demande d'abonnement est refusée (UNAUTHORIZED)")
+    @DisplayName("Without an invitation, a subscription request is refused (UNAUTHORIZED)")
     void noInvitationIsRefused() {
         assertThatThrownBy(() -> this.gate.admit(subscription("a@b.fr"), null).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("signup-invitation");
     }
 
     @Test
-    @DisplayName("Seul l'administrateur de la plateforme émet ; l'invitation lie l'adresse et expire")
+    @DisplayName("Only the platform administrator issues; the invitation binds the address and expires")
     void inviteAdmitAndExpire() {
         Mockito.when(this.rbac.isPlatformAdministrator()).thenReturn(Mono.just(true));
         SignupInvitation i = this.gate.invite("Alice@Example.fr", Duration.ofHours(2)).block();
@@ -69,21 +69,21 @@ class SignupGateTest {
 
         assertThat(i.email()).isEqualTo("alice@example.fr");
         assertThat(this.gate.admit(subscription("ALICE@example.fr"), i.token()).blockOptional()).isEmpty();
-        // autre adresse : refusé
+        // another address: refused
         assertThatThrownBy(() -> this.gate.admit(subscription("mallory@example.fr"), i.token()).block())
                 .isInstanceOf(InternalException.class);
-        // jeton altéré : refusé
+        // tampered token: refused
         String forged = i.token().substring(0, i.token().length() - 2) + "AA";
         assertThatThrownBy(() -> this.gate.admit(subscription("alice@example.fr"), forged).block())
                 .isInstanceOf(InternalException.class);
-        // expirée : refusé
+        // expired: refused
         this.now.set(this.now.get().plus(Duration.ofHours(3)));
         assertThatThrownBy(() -> this.gate.admit(subscription("alice@example.fr"), i.token()).block())
                 .isInstanceOf(InternalException.class);
     }
 
     @Test
-    @DisplayName("Un jeton signé par une autre clé est refusé")
+    @DisplayName("A token signed by another key is refused")
     void otherKeyIsRefused() {
         Mockito.when(this.rbac.isPlatformAdministrator()).thenReturn(Mono.just(true));
         SignupSettings other = new SignupSettings();
@@ -94,7 +94,7 @@ class SignupGateTest {
     }
 
     @Test
-    @DisplayName("Sans clé configurée l'inscription est fermée, même avec un jeton ; l'émission répond 501")
+    @DisplayName("Without a configured key registration is closed, even with a token; issuance answers 501")
     void noKeyMeansClosed() {
         SignupGate closed = new SignupGate(new SignupSettings(), this.clock, this.rbac);
         assertThatThrownBy(() -> closed.admit(subscription("a@b.fr"), "x.y").block()).isInstanceOf(InternalException.class);
@@ -103,7 +103,7 @@ class SignupGateTest {
     }
 
     @Test
-    @DisplayName("L'administrateur de la plateforme crée une demande sans invitation ; un ticket d'un autre type passe")
+    @DisplayName("The platform administrator creates a request without an invitation; a ticket of another type passes")
     void adminAndOtherTicketsPass() {
         Mockito.when(this.rbac.isPlatformAdministrator()).thenReturn(Mono.just(true));
         assertThat(this.gate.admit(subscription("a@b.fr"), null).blockOptional()).isEmpty();
@@ -114,7 +114,7 @@ class SignupGateTest {
     }
 
     @Test
-    @DisplayName("Exécuter une action (créer le locataire) : administrateur de la plateforme seul")
+    @DisplayName("Running an action (creating the tenant): platform administrator only")
     void executeIsOperatorOnly() {
         assertThatThrownBy(() -> this.gate.requireOperator().block()).isInstanceOf(InternalException.class);
         Mockito.when(this.rbac.isPlatformAdministrator()).thenReturn(Mono.just(true));
@@ -122,10 +122,10 @@ class SignupGateTest {
     }
 
     @Test
-    @DisplayName("Une clé de moins de 32 caractères : refus de démarrer")
+    @DisplayName("A key of fewer than 32 characters: refusal to start")
     void shortKeyRefusesToStart() {
         SignupSettings s = new SignupSettings();
-        s.setInvitationSecret("trop-courte");
+        s.setInvitationSecret("too-short");
         assertThatThrownBy(() -> new SignupGate(s, this.clock, this.rbac)).isInstanceOf(IllegalStateException.class);
     }
 }

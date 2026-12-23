@@ -38,21 +38,21 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Les métriques de run exposées sur l'actuator existant ({@code /actuator/prometheus}, lot L5, 2026-10-21) :
+ * The run metrics exposed on the existing actuator ({@code /actuator/prometheus}, lot L5, 2026-10-21):
  * <ul>
- *   <li>{@code graal_run_duration_seconds} (timer) : durée des runs terminés (création → fin), à chaque
- *   évènement de fin traité par CETTE réplique ;</li>
- *   <li>{@code graal_run_last_success_timestamp_seconds} (jauge) : horodatage Unix du dernier succès de
- *   chaque job, relu en base toutes les {@code refresh} par chaque réplique (une jauge est lue sur la
- *   réplique qui répond au scrape).</li>
+ *   <li>{@code graal_run_duration_seconds} (timer): duration of finished runs (creation → end), on each
+ *   end event processed by THIS replica;</li>
+ *   <li>{@code graal_run_last_success_timestamp_seconds} (gauge): Unix timestamp of the last success of
+ *   each job, read back from the database every {@code refresh} by each replica (a gauge is read on the
+ *   replica that answers the scrape).</li>
  * </ul>
  *
- * <p><b>Cardinalité bornée.</b> Étiquettes {@code tenant}, {@code project}, {@code job} (identifiants,
- * jamais de nom libre) : une série par job. Au plus {@code graal.metrics.runs.max-series} (500 par
- * défaut) séries distinctes sont créées ; au-delà, un job nouveau est cumulé dans l'unique série
- * {@code tenant="_other",project="_other",job="_other"}. Pour la jauge, seuls les {@code max-series}
- * jobs réussis le plus récemment sont exposés. Total : au plus {@code max-series + 1} séries par
- * métrique et par réplique. {@code graal.metrics.runs.enabled=false} supprime tout.</p>
+ * <p><b>Bounded cardinality.</b> Labels {@code tenant}, {@code project}, {@code job} (ids,
+ * never a free name): one series per job. At most {@code graal.metrics.runs.max-series} (500 by
+ * default) distinct series are created; beyond that, a new job is accumulated in the single series
+ * {@code tenant="_other",project="_other",job="_other"}. For the gauge, only the {@code max-series}
+ * most recently successful jobs are exposed. Total: at most {@code max-series + 1} series per
+ * metric and per replica. {@code graal.metrics.runs.enabled=false} removes everything.</p>
  */
 @Slf4j
 @Service
@@ -80,7 +80,7 @@ public class RunSlaMetrics implements SmartLifecycle {
         this.maxSeries = Math.max(1, maxSeries);
         this.refresh = refresh;
         this.lastSuccess = MultiGauge.builder(LAST_SUCCESS)
-                .description("Horodatage Unix du dernier succès du job")
+                .description("Unix timestamp of the job's last success")
                 .register(registry);
     }
 
@@ -105,7 +105,7 @@ public class RunSlaMetrics implements SmartLifecycle {
         return Tags.of("tenant", String.valueOf(tenantId), "project", String.valueOf(projectId), "job", String.valueOf(jobId));
     }
 
-    /** À la fin d'un run : la durée entre création et fin. Sans effet pour un statut non terminal. */
+    /** At the end of a run: the duration between creation and end. No effect for a non-terminal status. */
     public void recordRun(String tenantId, String projectId, String jobId, String status, Instant created, Instant finished) {
         if (!terminal(status) || created == null || finished == null) {
             return;
@@ -113,17 +113,17 @@ public class RunSlaMetrics implements SmartLifecycle {
         try {
             Duration d = Duration.between(created, finished);
             Timer.builder(DURATION)
-                    .description("Durée des runs terminés")
+                    .description("Duration of finished runs")
                     .tags(tagsFor(tenantId, projectId, jobId))
                     .register(this.registry)
                     .record(d.isNegative() ? Duration.ZERO : d);
         } catch (RuntimeException e) {
-            // Une métrique ne doit jamais faire échouer le traitement d'un évènement de run.
-            log.warn("métrique de durée de run non enregistrée : {}", e.toString());
+            // A metric must never make the processing of a run event fail.
+            log.warn("run duration metric not recorded: {}", e.toString());
         }
     }
 
-    /** Remplace les séries de la jauge par les derniers succès relus ; les jobs disparus sortent. */
+    /** Replaces the gauge series with the last successes read back; vanished jobs drop out. */
     void publish(List<LastSuccess> rows) {
         this.lastSuccess.register(rows.stream()
                 .map(r -> MultiGauge.Row.of(tagsFor(r.tenantId(), r.projectId(), r.jobId()), (double) r.at().getEpochSecond()))
@@ -142,7 +142,7 @@ public class RunSlaMetrics implements SmartLifecycle {
         this.loop = Flux.interval(Duration.ZERO, this.refresh, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> refreshNow().onErrorResume(e -> {
-                    log.warn("métrique du dernier succès non rafraîchie : {}", e.toString());
+                    log.warn("last success metric not refreshed: {}", e.toString());
                     return Mono.empty();
                 }), 1)
                 .subscribe();

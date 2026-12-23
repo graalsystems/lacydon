@@ -16,29 +16,29 @@ import freemarker.template.TemplateScalarModel;
 import java.util.Map;
 
 /**
- * Les discriminants de type que les gabarits lisent A LA PLACE d'un nom de classe Java.
+ * The type discriminants that the templates read INSTEAD OF a Java class name.
  *
- * <p>Les gabarits comparaient {@code job.options.class.name} et {@code task.class.name} a 96 FQCN
- * {@code "graal.systems.system.XxxOptions"} : des chaines que le compilateur ne voit pas. Un
- * renommage de paquet compilait, demarrait, et chaque {@code <#if>} devenait faux sans bruit. Ils
- * comparent desormais le nom JSON du type ({@link JsonTypeNames}, le {@code @JsonTypeName} que
- * l'API expose) : {@code jobType == "spark"}, {@code taskType == "job"}.</p>
+ * <p>The templates compared {@code job.options.class.name} and {@code task.class.name} to 96 FQCNs
+ * {@code "graal.systems.system.XxxOptions"}: strings that the compiler does not see. A
+ * package rename compiled, started, and every {@code <#if>} silently became false. They
+ * now compare the type's JSON name ({@link JsonTypeNames}, the {@code @JsonTypeName} that
+ * the API exposes): {@code jobType == "spark"}, {@code taskType == "job"}.</p>
  *
- * <p>Invariant : tout modele qui porte un {@code job} porte son {@code jobType}.</p>
+ * <p>Invariant: every model that carries a {@code job} carries its {@code jobType}.</p>
  */
 final class TemplateTypes {
 
-    /** Le nom JSON des options du job du modele : {@code spark}, {@code database-migration}... */
+    /** The JSON name of the options of the model's job: {@code spark}, {@code database-migration}... */
     static final String JOB_TYPE = "jobType";
 
     private TemplateTypes() {
     }
 
     /**
-     * Pose {@code jobType}, lu AU MOMENT DU RENDU sur le job du modele. Paresseux expres :
-     * {@code preLowCode} remplace le job du modele par sa traduction (pyspark, pandas...) puis rend
-     * des gabarits ; un discriminant calcule a la creation du modele dirait alors {@code lowcode}
-     * sur un job devenu {@code spark}, sans bruit.
+     * Sets {@code jobType}, read AT RENDERING TIME on the model's job. Lazy on purpose:
+     * {@code preLowCode} replaces the model's job with its translation (pyspark, pandas...) then renders
+     * templates; a discriminant computed when the model is created would then say {@code lowcode}
+     * on a job that has become {@code spark}, silently.
      */
     static Map<String, Object> withJobType(Map<String, Object> root) {
         root.put(JOB_TYPE, (TemplateScalarModel) () -> JsonTypeNames.of(((Job) root.get("job")).getOptions()));

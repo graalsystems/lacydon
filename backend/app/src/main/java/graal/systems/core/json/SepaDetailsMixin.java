@@ -31,7 +31,7 @@ public abstract class SepaDetailsMixin {
     @JsonProperty("branch_code")
     @JsonView(Views.Public.class)
     private String branchCode;
-    // L01 (2026-10-10) : le mandat SEPA déclaré au fournisseur manuel. Additions NON_EMPTY (ADR 0014).
+    // L01 (2026-10-10): the SEPA mandate declared with the manual provider. NON_EMPTY additions (ADR 0014).
     @JsonProperty("holder_name")
     @JsonView(Views.Public.class)
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)

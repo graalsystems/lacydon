@@ -14,11 +14,12 @@ import { demoK2, seedKerberosK2 } from './kerberos-k2-handlers';
 import { connectionDb } from './l07-db';
 
 /**
- * Cas du test de contrat des realms et identités Kerberos (ADR 0114, lot K2 ; PR 4 du plan K2/K3), ajoutés à `CASES`
- * par `handlers.contract.test.ts`. Chaque handler de `kerberos-k2-handlers.ts` y est exercé ; les corps de requête
- * sont ceux que produit l'écran (`realm-model.ts`, `identity-model.ts`), validés contre `KerberosRealm`,
- * `KerberosIdentity` et le JSON Patch du contrat. Le 501 nommé (`graal.mock.kerberos-k2 = off`) est celui que sert
- * le backend tant que la PR 2 n'est pas fusionnée ; la source `cluster-secret` est servie (lot K3, #954).
+ * Contract test cases of Kerberos realms and identities (ADR 0114, lot K2; PR 4 of the K2/K3 plan), added to
+ * `CASES` by `handlers.contract.test.ts`. Each handler of `kerberos-k2-handlers.ts` is exercised there; the
+ * request bodies are those the screen produces (`realm-model.ts`, `identity-model.ts`), validated against
+ * `KerberosRealm`, `KerberosIdentity` and the contract's JSON Patch. The explicit 501
+ * (`graal.mock.kerberos-k2 = off`) is the one the backend serves as long as PR 2 is not merged; the
+ * `cluster-secret` source is served (lot K3, #954).
  */
 export type KerberosK2Case = {
   name: string;
@@ -39,12 +40,12 @@ const IDENTITIES = `/projects/${PROJECT}/kerberos-identities`;
 
 const seeded = () => seedKerberosK2(TENANT, demoK2());
 const off = () => sessionStorage.setItem('graal.mock.kerberos-k2', 'off');
-/** La keytab d'une identité : un secret du projet étiqueté (la graine `demo` d'`access-db` n'est pas posée ici). */
+/** The keytab of an identity: a labeled project secret (the `demo` seed of `access-db` is not set here). */
 const withKeytab = () => {
   seeded();
   accessDb.createSecret({
     name: 'KRB_NEW_KEYTAB',
-    data: 'valeur-factice-keytab',
+    data: 'dummy-value-keytab',
     labels: {
       'graal.systems/project': PROJECT,
       'graal.systems/kerberos-keytab': 'true',
@@ -53,12 +54,15 @@ const withKeytab = () => {
   });
 };
 
-/** Lot K3 : les clusters du client d'`energie-demo` (`db.ts`, `CLIENT_CLUSTER_INFRASTRUCTURES`) suivent le scénario. */
+/**
+ * Lot K3: the customer clusters of `energie-demo` (`db.ts`, `CLIENT_CLUSTER_INFRASTRUCTURES`) follow the
+ * scenario.
+ */
 const withClusters = () => {
   seeded();
   sessionStorage.setItem('graal.mock.kerberos-k2', 'demo');
 };
-/** Le corps que produit l'écran pour une identité `cluster-secret` (`identity-model.ts`). */
+/** The body the screen produces for a `cluster-secret` identity (`identity-model.ts`). */
 const clusterSecret = (values: Record<string, unknown>) =>
   toIdentityInput('cluster-secret', {
     ...identityValues(),
@@ -77,9 +81,9 @@ const identity = demoK2().identities[0]! as KerberosIdentity;
 export function kerberosK2Cases(): KerberosK2Case[] {
   return [
     // --- realms -------------------------------------------------------------------------------------------------
-    { name: 'K2 realms : liste', method: 'GET', path: '/kerberos/realms', setup: seeded, status: 200 },
+    { name: 'K2 realms : list', method: 'GET', path: '/kerberos/realms', setup: seeded, status: 200 },
     {
-      name: 'K2 realms : liste avec la projection du KDC géré',
+      name: 'K2 realms: list with the projection of the managed KDC',
       method: 'GET',
       path: '/kerberos/realms',
       setup: () => {
@@ -89,14 +93,14 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 200,
     },
     {
-      name: 'K2 realms : 501 nommé (avant la PR 2)',
+      name: 'K2 realms: explicit 501 (before PR 2)',
       method: 'GET',
       path: '/kerberos/realms',
       setup: off,
       status: 501,
     },
     {
-      name: 'K2 realms : déclarer',
+      name: 'K2 realms: declare',
       method: 'POST',
       path: '/kerberos/realms',
       body: toRealmInput({
@@ -112,7 +116,7 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 201,
     },
     {
-      name: 'K2 realms : déclarer un nom déjà pris (409)',
+      name: 'K2 realms: declare a name already taken (409)',
       method: 'POST',
       path: '/kerberos/realms',
       body: toRealmInput({ ...realmValues(), name: 'AD.ENERGIE.FR', kdcs: ['dc9.ad.energie.fr'] }),
@@ -121,12 +125,12 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 409,
     },
     {
-      name: 'K2 realms : déclarer le realm du KDC géré (409)',
+      name: 'K2 realms: declare the managed KDC’s realm (409)',
       method: 'POST',
       path: '/kerberos/realms',
       body: toRealmInput({ ...realmValues(), name: 'KDC.ENERGIE.FR', kdcs: ['kdc.example.fr'] }),
       contentType: REALM_TYPE,
-      // Un KDC géré au realm choisi (hors *.GRAAL, réservé : 400) ; son nom ne se déclare pas une seconde fois.
+      // A managed KDC with the chosen realm (outside *.GRAAL, reserved: 400); its name is not declared a second time.
       setup: () => {
         const kerberos = demoKerberos();
         if (kerberos.kdc) kerberos.kdc.realm = 'KDC.ENERGIE.FR';
@@ -135,8 +139,8 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 409,
     },
     {
-      // Hors schéma exprès (durée sous le plancher) : pas de `contentType`, le corps n'est pas validé.
-      name: 'K2 realms : durée sous 300 s (400 nommé)',
+      // Deliberately off-schema (duration below the floor): no `contentType`, the body is not validated.
+      name: 'K2 realms: lifetime under 300 s (explicit 400)',
       method: 'POST',
       path: '/kerberos/realms',
       body: { name: 'COURT.ENERGIE.FR', kdcs: ['kdc.court.fr'], ticket_lifetime: 60 },
@@ -149,7 +153,7 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       setup: seeded,
       status: 200,
     },
-    { name: 'K2 realms : inconnu (404)', method: 'GET', path: '/kerberos/realms/rlm_absent', status: 404 },
+    { name: 'K2 realms : unknown (404)', method: 'GET', path: '/kerberos/realms/rlm_absent', status: 404 },
     {
       name: 'K2 realms : modifier (JSON Patch)',
       method: 'PATCH',
@@ -160,47 +164,47 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 200,
     },
     {
-      name: 'K2 realms : modifier le realm du KDC géré (400)',
+      name: 'K2 realms: edit the managed KDC’s realm (400)',
       method: 'PATCH',
       path: '/kerberos/realms/kdc_energie',
-      body: [{ op: 'replace', path: '/kdcs', value: ['autre.kdc'] }],
+      body: [{ op: 'replace', path: '/kdcs', value: ['other.kdc'] }],
       contentType: PATCH_TYPE,
       setup: () => seedKerberos(TENANT, demoKerberos()),
       status: 400,
     },
     {
-      name: 'K2 realms : supprimer un realm désigné (409)',
+      name: 'K2 realms: delete a referenced realm (409)',
       method: 'DELETE',
       path: '/kerberos/realms/rlm_ad',
       setup: seeded,
       status: 409,
     },
     {
-      name: 'K2 realms : supprimer',
+      name: 'K2 realms : delete',
       method: 'DELETE',
       path: '/kerberos/realms/rlm_ad',
       setup: () => seedKerberosK2(TENANT, { realms: demoK2().realms, identities: [] }),
       status: 204,
     },
 
-    // --- identités ----------------------------------------------------------------------------------------------
-    { name: 'K2 identités : liste', method: 'GET', path: IDENTITIES, setup: seeded, status: 200 },
+    // --- identities ---------------------------------------------------------------------------------------------
+    { name: 'K2 identities: list', method: 'GET', path: IDENTITIES, setup: seeded, status: 200 },
     {
-      name: 'K2 identités : 501 nommé (avant la PR 2)',
+      name: 'K2 identities: explicit 501 (before PR 2)',
       method: 'GET',
       path: IDENTITIES,
       setup: off,
       status: 501,
     },
     {
-      name: 'K2 identités : créer (keytab)',
+      name: 'K2 identities: create (keytab)',
       method: 'POST',
       path: IDENTITIES,
       body: toIdentityInput('keytab', {
         ...identityValues(),
-        name: 'svc-nouveau',
+        name: 'svc-new',
         realm: 'rlm_ad',
-        principal: 'svc-nouveau@AD.ENERGIE.FR',
+        principal: 'svc-new@AD.ENERGIE.FR',
         secret: 'sec_krb_new_keytab',
         expiresAt: '2027-06-30',
       }),
@@ -209,10 +213,10 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 201,
     },
     {
-      name: 'K2 identités : créer (KDC géré)',
+      name: 'K2 identities: create (managed KDC)',
       method: 'POST',
       path: IDENTITIES,
-      body: toIdentityInput('managed', { ...identityValues(), name: 'run-projet' }),
+      body: toIdentityInput('managed', { ...identityValues(), name: 'run-project' }),
       contentType: IDENTITY_TYPE,
       setup: () => {
         seeded();
@@ -221,15 +225,15 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 201,
     },
     {
-      name: 'K2 identités : KDC géré absent (400 nommé)',
+      name: 'K2 identities: managed KDC missing (explicit 400)',
       method: 'POST',
       path: IDENTITIES,
-      body: toIdentityInput('managed', { ...identityValues(), name: 'run-projet' }),
+      body: toIdentityInput('managed', { ...identityValues(), name: 'run-project' }),
       contentType: IDENTITY_TYPE,
       status: 400,
     },
     {
-      name: 'K3 identités : Secret du cluster, keytab (201, kvno déclaré)',
+      name: 'K3 identities: cluster Secret, keytab (201, declared kvno)',
       method: 'POST',
       path: IDENTITIES,
       body: clusterSecret({ kvno: 3 }),
@@ -238,25 +242,25 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 201,
     },
     {
-      name: 'K3 identités : Secret du cluster, jetons de délégation (201)',
+      name: 'K3 identities: cluster Secret, delegation tokens (201)',
       method: 'POST',
       path: IDENTITIES,
-      body: clusterSecret({ name: 'svc-jetons', content: 'delegation-token', secretKey: 'tokens' }),
+      body: clusterSecret({ name: 'svc-tokens', content: 'delegation-token', secretKey: 'tokens' }),
       contentType: IDENTITY_TYPE,
       setup: withClusters,
       status: 201,
     },
     {
-      name: 'K3 identités : namespace des runs (400 nommé)',
+      name: 'K3 identities: runs namespace (explicit 400)',
       method: 'POST',
       path: IDENTITIES,
-      body: clusterSecret({ infrastructure: 'inf_prive_runs_energie' }),
+      body: clusterSecret({ infrastructure: 'inf_private_runs_energie' }),
       contentType: IDENTITY_TYPE,
       setup: withClusters,
       status: 400,
     },
     {
-      name: 'K3 identités : nom de Secret que graal crée (400 nommé)',
+      name: 'K3 identities: name of a Secret that graal creates (explicit 400)',
       method: 'POST',
       path: IDENTITIES,
       body: clusterSecret({ secretName: 'run-abc-run-credentials' }),
@@ -265,16 +269,16 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 400,
     },
     {
-      name: 'K3 identités : sans /infrastructure/edit (403)',
+      name: 'K3 identities: without /infrastructure/edit (403)',
       method: 'POST',
       path: IDENTITIES,
-      body: clusterSecret({ infrastructure: 'inf_cluster_lecture_energie' }),
+      body: clusterSecret({ infrastructure: 'inf_cluster_read_energie' }),
       contentType: IDENTITY_TYPE,
       setup: withClusters,
       status: 403,
     },
     {
-      name: 'K2 identités : nom déjà pris (409)',
+      name: 'K2 identities: name already taken (409)',
       method: 'POST',
       path: IDENTITIES,
       body: toIdentityInput('keytab', {
@@ -289,15 +293,15 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 409,
     },
     {
-      name: 'K2 identités : une identité',
+      name: 'K2 identities: one identity',
       method: 'GET',
       path: `${IDENTITIES}/kid_svc_graal`,
       setup: seeded,
       status: 200,
     },
-    { name: 'K2 identités : inconnue (404)', method: 'GET', path: `${IDENTITIES}/kid_absent`, status: 404 },
+    { name: 'K2 identities: unknown (404)', method: 'GET', path: `${IDENTITIES}/kid_absent`, status: 404 },
     {
-      name: 'K2 identités : modifier (JSON Patch)',
+      name: 'K2 identities: edit (JSON Patch)',
       method: 'PATCH',
       path: `${IDENTITIES}/kid_svc_graal`,
       body: toJsonPatch(
@@ -309,7 +313,7 @@ export function kerberosK2Cases(): KerberosK2Case[] {
         seeded();
         accessDb.createSecret({
           name: 'KRB_SVC_GRAAL_KEYTAB',
-          data: 'valeur-factice',
+          data: 'dummy-value',
           labels: { 'graal.systems/project': PROJECT, 'graal.systems/kerberos-keytab': 'true' },
         });
         seedKerberosK2(TENANT, {
@@ -324,7 +328,7 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 200,
     },
     {
-      name: 'K2 identités : supprimer une identité désignée (409)',
+      name: 'K2 identities: delete a referenced identity (409)',
       method: 'DELETE',
       path: `${IDENTITIES}/kid_svc_graal`,
       setup: () => {
@@ -338,16 +342,16 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 409,
     },
     {
-      name: 'K2 identités : supprimer',
+      name: 'K2 identities: delete',
       method: 'DELETE',
       path: `${IDENTITIES}/kid_lac_ingest`,
       setup: seeded,
       status: 204,
     },
 
-    // --- connexions : `kerberos_identity_id` ------------------------------------------------------------------------
+    // --- connections : `kerberos_identity_id` ------------------------------------------------------------------------
     {
-      name: 'K2 connexion : HDFS qui désigne une identité',
+      name: 'K2 connection: HDFS that refers to an identity',
       method: 'POST',
       path: `/projects/${PROJECT}/connections`,
       body: {
@@ -361,7 +365,7 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 201,
     },
     {
-      name: 'K2 connexion : identité ET ancien mode (400)',
+      name: 'K2 connection: identity AND old mode (400)',
       method: 'POST',
       path: `/projects/${PROJECT}/connections`,
       body: {
@@ -376,7 +380,7 @@ export function kerberosK2Cases(): KerberosK2Case[] {
       status: 400,
     },
     {
-      name: 'K2 connexion : identité non servie (501 nommé)',
+      name: 'K2 connection: identity not served (explicit 501)',
       method: 'POST',
       path: `/projects/${PROJECT}/connections`,
       body: {

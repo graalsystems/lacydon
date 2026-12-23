@@ -50,25 +50,25 @@ import { EntityRef } from '@/features/references/entity-ref';
 import { ResourceRef } from '@/features/references/resource-ref';
 
 /**
- * Journal d'audit des ACTIONS (R2.4, 2026-09-30) : qui a fait quoi, humain ou agent, et avec quel
- * résultat — `GET /audit/actions`. À côté de l'écran « Connexions » (`/$tenant/audit`, les
- * connexions Keycloak de `GET /auditlogs`), inchangé.
+ * Audit log of ACTIONS (R2.4, 2026-09-30): who did what, human or agent, and with what
+ * result — `GET /audit/actions`. Next to the "Sign-ins" screen (`/$tenant/audit`, the
+ * Keycloak sign-ins of `GET /auditlogs`), unchanged.
  *
- * - **Filtres serveur** (période, type de principal, résultat, action, projet, principal) : ils
- *   partent dans la requête, pas dans le tableau — le journal peut être long, on ne filtre pas en
- *   mémoire ce qu'on n'a pas chargé. D'où `AuditActionFiltersBar` dans l'emplacement `serverFilters` du
- *   pattern, et non ses `filters`, qui filtrent la page chargée.
- * - **Pagination par curseur** (`X-Cursor`) : « Charger plus » ajoute la page suivante à la liste,
- *   que `ResourceListPage` pagine ensuite en mémoire. Le tri reste celui du serveur (du plus récent
- *   au plus ancien) ; trier une colonne ne réordonne que ce qui est chargé.
- * - **Humain, agent ou appareil** se voit sur chaque ligne (colonne « Acteur », `actor` du backend
- *   depuis F8.10, déduit du jeton vérifié) : badge « Agent » (`AgentBadge`, teinte `*-agent`
- *   réservée) pour tout jeton machine.
- * - **Lectures et écritures** (F8.10, 2026-10-10) : les lectures authentifiées sont journalisées
- *   aussi ; colonne « Accès » et filtre `kind`.
- * - **Exporter** (CSV, JSON) : `GET /audit/actions/export` avec les MÊMES filtres, par le mutator
- *   (jeton, `X-Tenant`), corps en `Blob` puis `saveBlob` ; nom du fichier tiré de
- *   `Content-Disposition`. Jamais de `window.open` : l'URL porterait le jeton.
+ * - **Server-side filters** (period, principal type, result, action, project, principal): they
+ *   go into the request, not into the table — the log can be long, we do not filter in
+ *   memory what we have not loaded. Hence `AuditActionFiltersBar` in the `serverFilters` slot of the
+ *   pattern, and not its `filters`, which filter the loaded page.
+ * - **Cursor pagination** (`X-Cursor`): "Load more" appends the next page to the list,
+ *   which `ResourceListPage` then paginates in memory. The order stays the server's (newest
+ *   to oldest); sorting a column only reorders what is loaded.
+ * - **Human, agent or device** shows on each row ("Actor" column, the backend's `actor`
+ *   since F8.10, derived from the verified token): "Agent" badge (`AgentBadge`, reserved
+ *   `*-agent` hue) for any machine token.
+ * - **Reads and writes** (F8.10, 2026-10-10): authenticated reads are logged too;
+ *   "Access" column and `kind` filter.
+ * - **Export** (CSV, JSON): `GET /audit/actions/export` with the SAME filters, through the mutator
+ *   (token, `X-Tenant`), body as `Blob` then `saveBlob`; file name taken from
+ *   `Content-Disposition`. Never a `window.open`: the URL would carry the token.
  */
 export function AuditActionsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -92,7 +92,7 @@ export function AuditActionsPage({ tenantId }: { tenantId: string }) {
     } catch (error) {
       const kind = classifyError(error);
       const description = problemDescription(t, kind, error);
-      // Un 501 est une réponse (fonction coupée), pas une panne : ton neutre, jamais de toast rouge.
+      // A 501 is an answer (disabled feature), not an outage: neutral tone, never a red toast.
       if (kind === 'unavailable') toast(t('patterns.states.unavailable.title'), { description });
       else toast.error(t('security.auditActions.export.failed'), { description });
     } finally {
@@ -257,8 +257,8 @@ export function AuditActionsPage({ tenantId }: { tenantId: string }) {
     },
   ];
 
-  // Filtres SERVEUR dans l'emplacement `serverFilters` du pattern : ils partent dans la requête,
-  // restent visibles sur un résultat vide, et gardent leurs data-testid (`audit-actions-filter-*`).
+  // SERVER-side filters in the pattern's `serverFilters` slot: they go into the request,
+  // stay visible on an empty result, and keep their data-testid (`audit-actions-filter-*`).
   return (
     <ResourceListPage<ContractAuditAction>
       title={t('security.auditActions.title')}

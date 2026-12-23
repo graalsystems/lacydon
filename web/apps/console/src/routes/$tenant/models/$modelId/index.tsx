@@ -7,7 +7,7 @@ import { ModelDetailPage } from '@/features/ml/models/model-detail-page';
 import { isModelTab, type ModelTab } from '@/features/ml/models/model-tabs';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Détail d'un modèle du registre. L'onglet actif vit dans l'URL (`?tab=summary`). */
+/** Detail of a registry model. The active tab lives in the URL (`?tab=summary`). */
 export const Route = createFileRoute('/$tenant/models/$modelId/')({
   validateSearch: (search: Record<string, unknown>): { tab: ModelTab } => ({
     tab: isModelTab(search['tab']) ? search['tab'] : 'versions',

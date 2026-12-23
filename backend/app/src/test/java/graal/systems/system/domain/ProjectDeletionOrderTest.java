@@ -36,9 +36,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Dette 17, relecture du 2026-10-03 : les affectations d'un projet et de ses jobs s'oublient APRÈS
- * leur suppression. Rien n'est transactionnel : oubliées avant, une suppression qui échoue laissait
- * un projet vivant sans Owner.
+ * Debt 17, re-reading of 2026-10-03: the assignments of a project and its jobs are forgotten AFTER
+ * their deletion. Nothing is transactional: forgotten before, a failing deletion left
+ * a living project without an Owner.
  */
 class ProjectDeletionOrderTest {
 
@@ -83,12 +83,12 @@ class ProjectDeletionOrderTest {
     }
 
     @Test
-    @DisplayName("la suppression du projet échoue : aucune affectation n'est oubliée, l'Owner garde l'accès")
+    @DisplayName("project deletion fails: no assignment is forgotten, the Owner keeps access")
     void aFailedDeletionKeepsTheAssignments() {
-        Mockito.when(this.projects.deleteProject(any(), any())).thenReturn(Mono.error(new IllegalStateException("base indisponible")));
+        Mockito.when(this.projects.deleteProject(any(), any())).thenReturn(Mono.error(new IllegalStateException("base unavailable")));
 
         StepVerifier.create(this.manager.deleteProjectById(this.tenant, "p"))
-                .expectErrorMessage("base indisponible")
+                .expectErrorMessage("base unavailable")
                 .verify();
 
         Mockito.verify(this.rbac, Mockito.never()).forgetResource(any(), anyString(), anyString());
@@ -96,7 +96,7 @@ class ProjectDeletionOrderTest {
     }
 
     @Test
-    @DisplayName("la suppression réussit : les jobs puis le projet sont oubliés, APRÈS deleteProject")
+    @DisplayName("deletion succeeds: the jobs then the project are forgotten, AFTER deleteProject")
     void forgetsAfterDeletion() {
         Mockito.when(this.projects.deleteProject(any(), any())).thenReturn(Mono.empty());
 
@@ -110,7 +110,7 @@ class ProjectDeletionOrderTest {
         order.verify(this.jobs).findJobIdsForProject(this.tenant, this.project);
         order.verify(this.jobs).deleteJobForProject(this.tenant, this.project);
         order.verify(this.projects).deleteProject(this.tenant, this.project);
-        // lots L3 et L4 : journaux et rapports conservés des runs des deux jobs, avec le projet
+        // lots L3 and L4: kept logs and reports of the runs of both jobs, with the project
         Mockito.verify(this.retention).forgetJobs(this.tenant, java.util.List.of("j1", "j2"));
         order.verify(this.rbac).forgetResource(this.tenant, CommonActions.JOB, "j1");
         order.verify(this.rbac).forgetResource(this.tenant, CommonActions.JOB, "j2");

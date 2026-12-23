@@ -20,7 +20,7 @@ import java.util.Base64;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** R0.4 (revue du 2026-09-28) : ce qu'un kubeconfig d'infrastructure a le droit de contenir. */
+/** R0.4 (review of 2026-09-28): what an infrastructure kubeconfig is allowed to contain. */
 class KubeconfigPolicyTest {
 
     private static final String SAFE = """
@@ -44,7 +44,7 @@ class KubeconfigPolicyTest {
             """;
 
     @Test
-    @DisplayName("un kubeconfig en ligne, en clair ou en base64:, est accepte tel quel")
+    @DisplayName("an inline kubeconfig, in clear text or base64:, is accepted as is")
     void aSafeInlineKubeconfigIsAccepted() {
         assertThat(KubeconfigPolicy.violation(SAFE)).isEmpty();
         String b64 = "base64:" + Base64.getEncoder().encodeToString(SAFE.getBytes(StandardCharsets.UTF_8));
@@ -54,7 +54,7 @@ class KubeconfigPolicyTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"exec", "auth-provider", "tokenFile", "client-certificate", "client-key", "certificate-authority"})
-    @DisplayName("exec-plugin, auth-provider et references a un fichier local sont refuses")
+    @DisplayName("exec-plugin, auth-provider and references to a local file are refused")
     void forbiddenFieldsAreRefused(String field) {
         String kubeconfig = """
                 apiVersion: v1
@@ -67,19 +67,19 @@ class KubeconfigPolicyTest {
     }
 
     @Test
-    @DisplayName("la verification porte sur les cles PARSEES : un echappement ou un style JSON ne la contourne pas")
+    @DisplayName("the check is on the PARSED keys: an escape or a JSON style does not bypass it")
     void escapesAndFlowStyleDoNotBypassTheCheck() {
         assertThat(KubeconfigPolicy.violation("{\"users\": [{\"user\": {\"e\\x78ec\": {\"command\": \"id\"}}}]}")).isPresent();
         assertThat(KubeconfigPolicy.violation("users: [{user: {EXEC: {command: id}}}]")).isPresent();
         String b64 = "base64:" + Base64.getEncoder().encodeToString(
                 "users: [{user: {auth-provider: {name: gcp}}}]".getBytes(StandardCharsets.UTF_8));
         assertThat(KubeconfigPolicy.violation(b64)).isPresent();
-        // Un second document ne cache rien non plus.
+        // A second document hides nothing either.
         assertThat(KubeconfigPolicy.violation(SAFE + "---\nusers: [{user: {exec: {command: id}}}]\n")).isPresent();
     }
 
     @Test
-    @DisplayName("revue du 2026-09-29 : proxy-url est refuse")
+    @DisplayName("review of 2026-09-29: proxy-url is refused")
     void aProxyUrlIsRefused() {
         String kubeconfig = SAFE.replace("server: https://k3d-graal-serverlb:6443",
                 "server: https://k3d-graal-serverlb:6443\n      proxy-url: http://attacker.example:3128");
@@ -87,7 +87,7 @@ class KubeconfigPolicyTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-09-29 : insecure-skip-tls-verify: true est refuse, false reste permis")
+    @DisplayName("review of 2026-09-29: insecure-skip-tls-verify: true is refused, false remains allowed")
     void insecureSkipTlsVerifyTrueIsRefused() {
         String insecure = SAFE.replace("server: https://k3d-graal-serverlb:6443",
                 "server: https://k3d-graal-serverlb:6443\n      insecure-skip-tls-verify: true");
@@ -99,26 +99,26 @@ class KubeconfigPolicyTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-09-29 : cle dupliquee, cle non chaine et etiquette explicite !! sont refusees")
+    @DisplayName("review of 2026-09-29: duplicate key, non-string key and explicit !! tag are refused")
     void duplicatesNonStringKeysAndExplicitTagsAreRefused() {
-        // Une cle dupliquee : le parseur garde la derniere, un relecteur humain lit la premiere.
+        // A duplicate key: the parser keeps the last one, a human reviewer reads the first.
         assertThat(KubeconfigPolicy.violation("users:\n  - name: u\n    user: {token: a}\nusers:\n  - name: v\n")).isPresent();
-        // Des cles qui ne sont pas des chaines.
+        // Keys that are not strings.
         assertThat(KubeconfigPolicy.violation("apiVersion: v1\n1: x\n")).isPresent();
         assertThat(KubeconfigPolicy.violation("apiVersion: v1\ntrue: x\n")).isPresent();
-        // Des etiquettes explicites, standard ou locales.
+        // Explicit labels, standard or local.
         assertThat(KubeconfigPolicy.violation("apiVersion: !!str v1\n")).isPresent();
         assertThat(KubeconfigPolicy.violation("apiVersion: v1\nusers: !!seq []\n")).isPresent();
         assertThat(KubeconfigPolicy.violation("apiVersion: v1\ndata: !!binary aGVsbG8=\n")).isPresent();
         assertThat(KubeconfigPolicy.violation("apiVersion: v1\nx: !local y\n")).isPresent();
-        // Et le kubeconfig sain reste accepte.
+        // And the healthy kubeconfig remains accepted.
         assertThat(KubeconfigPolicy.violation(SAFE)).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"file:/etc/passwd", "classpath:application.yml", "http://169.254.169.254/latest/meta-data",
             "${GRAAL_SECRETS_SALT_KEY}", "/etc/passwd", "", "   "})
-    @DisplayName("un emplacement de ressource ou une interpolation n'est pas un kubeconfig : refuse, jamais resolu")
+    @DisplayName("a resource location or an interpolation is not a kubeconfig: refused, never resolved")
     void locationsAndPlaceholdersAreRefused(String value) {
         assertThat(KubeconfigPolicy.violation(value)).isPresent();
         assertThatThrownBy(() -> KubeconfigPolicy.requireAllowed(value))

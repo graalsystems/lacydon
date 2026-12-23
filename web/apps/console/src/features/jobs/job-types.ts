@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Registre des types de job — remplace le `job-new.component.html` de 1 390 lignes du legacy,
- * où les champs de tous les types coexistaient dans un seul `FormGroup` plat, affichés au `*ngIf`.
+ * Registry of job types — replaces the legacy's 1,390-line `job-new.component.html`,
+ * where the fields of all types coexisted in a single flat `FormGroup`, shown with `*ngIf`.
  *
- * Ici : **un descripteur par type du registre §0** (`docs/porting/registre-types-de-job.md`, les
- * 26 types — décision du 27/09 : tout est à terminer). Chacun porte son schéma zod, ses champs
- * déclaratifs et sa projection vers `Job.options`. Ajouter un type = ajouter une entrée ; aucun
- * écran ne change.
+ * Here: **one descriptor per type of registry §0** (`docs/porting/job-type-register.md`, the
+ * 26 types — decision of 27/09: everything is to be finished). Each carries its zod schema, its declarative
+ * fields and its projection to `Job.options`. Adding a type = adding an entry; no
+ * screen changes.
  *
- * **Fondé sur le contrat.** Chaque descripteur nomme le schéma `*Options` de
- * `backend/protocol/src/main/resources/merged.yaml` dont il émet les champs (`contract`), et liste
- * ce qu'il émet sans que le contrat le décrive (`contractGaps`). Depuis le lot L04 (2026-10-10), les neuf
- * types JVM, flux et Hadoop (`hive`, `apachesqoop`, `apachehadoop`, `apachemapreduce`, `beam`,
- * `spring-batch`, `spring-cloud-data-flow`, `akka-data-pipeline`, `pulsar`) ont leur schéma au
- * discriminant `Options` ; `job-types.test.ts` vérifie que chaque écart déclaré EST un écart du contrat.
+ * **Based on the contract.** Each descriptor names the `*Options` schema of
+ * `backend/protocol/src/main/resources/merged.yaml` whose fields it emits (`contract`), and lists
+ * what it emits without the contract describing it (`contractGaps`). Since lot L04 (2026-10-10), the nine
+ * JVM, stream and Hadoop types (`hive`, `apachesqoop`, `apachehadoop`, `apachemapreduce`, `beam`,
+ * `spring-batch`, `spring-cloud-data-flow`, `akka-data-pipeline`, `pulsar`) have their schema under the
+ * `Options` discriminant; `job-types.test.ts` checks that each declared gap IS a gap of the contract.
  *
- * **Prouvé ou non.** `proven` vient du registre §0 (`PROVEN_JOB_TYPES`). Un type non prouvé reste
- * sélectionnable, avec le badge « bientôt » ; l'API répond `501 feature_disabled` à sa création,
- * et l'assistant l'affiche « fonction indisponible », jamais en erreur.
+ * **Proven or not.** `proven` comes from registry §0 (`PROVEN_JOB_TYPES`). An unproven type stays
+ * selectable, with the "coming soon" badge; the API answers `501 feature_disabled` at its creation,
+ * and the wizard displays it as "feature unavailable", never as an error.
  */
 import type { TFunction } from 'i18next';
 import {
@@ -68,34 +68,34 @@ import { JOB_TYPES, PROVEN_JOB_TYPES, type JobType } from './types';
 
 export { JOB_TYPES };
 
-/** Valeur par défaut du legacy, conservée tant que `GET /instance-types` n'a pas répondu. */
+/** Legacy default value, kept as long as `GET /instance-types` has not answered. */
 export const DEFAULT_INSTANCE_TYPE = 'Standard_Development_D2_v1';
 
 /**
- * Listes chargées depuis l'API par l'écran, injectées dans les descripteurs.
+ * Lists loaded from the API by the screen, injected into the descriptors.
  * `instanceTypes` ← `GET /instance-types` · `graphs` ← `GET /graphs` (type `lowcode`) ·
- * `connections` ← `GET /projects/{projectId}/connections`, bases relationnelles seulement (type `apachesqoop`).
+ * `connections` ← `GET /projects/{projectId}/connections`, relational databases only (type `apachesqoop`).
  */
 export type JobTypeCatalogs = {
   instanceTypes: FieldOption[];
   graphs: FieldOption[];
   connections: FieldOption[];
-  /** Les archives .zip de Bibliothèques (`GET /libraries`) : valeur = clé, libellé = nom (type `sas`). */
+  /** The .zip archives of Libraries (`GET /libraries`): value = key, label = name (type `sas`). */
   archives?: FieldOption[];
-  /** Les connexions `http` du projet (type `hadoop-assess` : ResourceManager, JobHistory, Oozie, Ranger). */
+  /** The project's `http` connections (type `hadoop-assess`: ResourceManager, JobHistory, Oozie, Ranger). */
   httpConnections?: FieldOption[];
-  /** Les connexions `hdfs` du projet (type `hadoop-assess` : WebHDFS). */
+  /** The project's `hdfs` connections (type `hadoop-assess`: WebHDFS). */
   hdfsConnections?: FieldOption[];
-  /** Les connexions `hive-metastore` du projet (type `iceberg-migration`). */
+  /** The project's `hive-metastore` connections (type `iceberg-migration`). */
   metastoreConnections?: FieldOption[];
   /**
-   * TOUTES les connexions du projet, par leur nom : `options.connections` (« Connexions réseau », la sortie
-   * réseau du run, `RunConnections` côté graal-api), champ du type `dlt` et de l'édition de tout job.
+   * ALL the project's connections, by their name: `options.connections` ("Network connections", the run's
+   * network egress, `RunConnections` on the graal-api side), field of type `dlt` and of the editing of any job.
    */
   projectConnections?: FieldOption[];
 };
 
-/** Catalogues dont la valeur est l'identifiant d'une CONNEXION du projet : le Résumé la nomme (règle 21). */
+/** Catalogs whose value is the id of a project CONNECTION: the Summary names it (rule 21). */
 const CONNECTION_CATALOGS: ReadonlySet<keyof JobTypeCatalogs> = new Set([
   'connections',
   'httpConnections',
@@ -107,28 +107,28 @@ const CONNECTION_CATALOGS: ReadonlySet<keyof JobTypeCatalogs> = new Set([
 export const EMPTY_CATALOGS: JobTypeCatalogs = { instanceTypes: [], graphs: [], connections: [] };
 
 /**
- * Valeur du choix « aucun » d'un sélecteur facultatif (`emptyChoice`) : un `SelectItem` de Radix
- * refuse la valeur vide. Elle ne part jamais vers l'API (`encode` la retire).
+ * Value of the "none" choice of an optional selector (`emptyChoice`): a Radix `SelectItem`
+ * rejects the empty value. It never goes to the API (`encode` removes it).
  */
 export const NO_CHOICE = '__none__';
 
 /**
- * Modes d'exécution d'un graphe low-code. Le legacy les lisait dans `compatible_framework` du
- * `Graph` — **ce champ n'existe pas dans le schéma `Graph` du contrat actuel** (vérifié sur
- * `merged.yaml`). Liste figée en attendant que le contrat l'expose ; voir CLAUDE.md des patterns.
- * `polars` et `duckdb` (2026-10-27) : lancés dans l'image de runtime `polars-duckdb` ; tant que
- * graal-api n'a pas cette image, le lancement répond 501 `runtime-image/polars-duckdb`.
+ * Execution modes of a low-code graph. The legacy read them in `compatible_framework` of the
+ * `Graph` — **this field does not exist in the `Graph` schema of the current contract** (checked on
+ * `merged.yaml`). Frozen list until the contract exposes it; see the patterns' CLAUDE.md.
+ * `polars` and `duckdb` (2026-10-27): launched in the `polars-duckdb` runtime image; as long as
+ * graal-api does not have this image, the launch answers 501 `runtime-image/polars-duckdb`.
  */
 export const LOWCODE_MODES = ['pyspark', 'pandas', 'polars', 'duckdb', 'java', 'flink', 'beam'] as const;
 
 /**
- * Clé du formulaire où l'écran dépose le DAG du graphe choisi (`toDag`) avant l'envoi : c'est lui,
- * et non l'identifiant du graphe, que `LowCodeOptions.definition` porte (un objet au contrat, un
- * `JsonNode` au backend, recopié tel quel vers `/code` par le gabarit `low-code.yaml.ftl`).
+ * Form key where the screen puts the DAG of the chosen graph (`toDag`) before sending: it is this,
+ * and not the graph id, that `LowCodeOptions.definition` carries (an object in the contract, a
+ * `JsonNode` in the backend, copied as is to `/code` by the `low-code.yaml.ftl` template).
  */
 export const LOWCODE_DAG_KEY = 'definitionDag';
 
-/** Groupes de la roue de sélection : 26 types ne se lisent pas en une liste. */
+/** Groups of the selection wheel: 26 types do not read as one list. */
 export const JOB_TYPE_GROUPS = ['essentials', 'data', 'distributed', 'ml', 'jvm'] as const;
 export type JobTypeGroup = (typeof JOB_TYPE_GROUPS)[number];
 
@@ -136,77 +136,77 @@ export type JobTypeDescriptor = {
   type: JobType;
   icon: LucideIcon;
   group: JobTypeGroup;
-  /** Registre §0 : prouvé de bout en bout. Faux → badge « bientôt », l'API répond 501. */
+  /** Registry §0: proven end to end. False → "coming soon" badge, the API answers 501. */
   proven: boolean;
-  /** Schéma `*Options` de `merged.yaml` dont les champs sont émis, `null` si le discriminant n'a pas ce type. */
+  /** `*Options` schema of `merged.yaml` whose fields are emitted, `null` if the discriminant does not have this type. */
   contract: string | null;
-  /** Clés d'options émises ici et absentes du contrat (à ajouter côté `backend/protocol`). */
+  /** Option keys emitted here and absent from the contract (to add on the `backend/protocol` side). */
   contractGaps: readonly string[];
-  /** Schéma des champs PROPRES au type (les champs communs sont validés à part). */
+  /** Schema of the fields SPECIFIC to the type (the common fields are validated separately). */
   schema: ZodType;
   defaults: FormValues;
   fields: (t: TFunction, catalogs: JobTypeCatalogs) => FieldSpec[];
-  /** Valeurs du formulaire → `Job.options` du contrat (discriminant `type` compris). */
+  /** Form values → the contract's `Job.options` (discriminant `type` included). */
   toOptions: (values: FormValues) => Record<string, unknown>;
-  /** `Job.options` → valeurs du formulaire (« Dupliquer »). */
+  /** `Job.options` → form values ("Duplicate"). */
   fromOptions: (options: Record<string, unknown>) => FormValues;
   /**
-   * Les options d'un job EXISTANT, lues (onglet Résumé) et éditées (onglet Définition) avec les
-   * mêmes champs que l'assistant. Voir `JobTypeEditor`.
+   * The options of an EXISTING job, read (Summary tab) and edited (Definition tab) with the
+   * same fields as the wizard. See `JobTypeEditor`.
    */
   editor: (options: Record<string, unknown>) => JobTypeEditor;
 };
 
 /**
- * Édition des options d'un job existant (2026-11-04, retour de Vincent : « on ne voit pas les
- * définitions spécifiques des jobs »). Mêmes champs que l'étape Options de l'assistant, plus l'image
- * de surcharge `docker_image` et `env` (schéma `Options` commun), moins ce qui ne se relit pas :
- *   - le DAG d'un low-code (`definition`) reste celui de la création (lu, pas réédité ici) ;
- *   - un champ NON modifié repart à l'identique (valeur d'origine, octet pour octet) : un PATCH ne
- *     touche que ce que l'utilisateur a changé, et une valeur que le serveur a déjà acceptée n'est
- *     jamais re-validée par la console (motif d'image, chemin SAS…) ;
- *   - les clés du contrat qu'aucun champ n'expose (`init_steps`, `connections`, `credentials`…) sont
- *     gardées telles quelles (`unedited`), et lues seulement ;
- *   - un secret scellé relu (`enc:v1:…`, clé `password`, `secret`, `credentials`, `token`) n'est
- *     jamais affiché ni effacé : un champ secret laissé vide garde la valeur enregistrée.
+ * Editing the options of an existing job (2026-11-04, Vincent's feedback: "the jobs' specific
+ * definitions are not visible"). Same fields as the wizard's Options step, plus the override
+ * image `docker_image` and `env` (common `Options` schema), minus what cannot be read back:
+ *   - the DAG of a low-code job (`definition`) stays the one from creation (read, not edited again here);
+ *   - an UNMODIFIED field is sent back identically (original value, byte for byte): a PATCH only
+ *     touches what the user changed, and a value the server has already accepted is never
+ *     re-validated by the console (image pattern, SAS path…);
+ *   - the contract keys no field exposes (`init_steps`, `connections`, `credentials`…) are
+ *     kept as is (`unedited`), and only read;
+ *   - a sealed secret read back (`enc:v1:…`, key `password`, `secret`, `credentials`, `token`) is never
+ *     displayed or erased: a secret field left empty keeps the saved value.
  */
 export type JobTypeEditor = {
-  /** Valeurs initiales des champs (`fields`), `env` compris. */
+  /** Initial values of the fields (`fields`), `env` included. */
   values: FormValues;
-  /** Les champs éditables, sélecteurs complétés par la valeur en place si le catalogue ne l'a pas. */
+  /** The editable fields, selectors completed with the current value if the catalog does not have it. */
   fields: (t: TFunction, catalogs: JobTypeCatalogs) => FieldSpec[];
-  /** Règles des champs MODIFIÉS (un champ intact n'est jamais refusé), croisées comprises. */
+  /** Rules of the MODIFIED fields (an untouched field is never rejected), cross rules included. */
   schema: ZodType;
-  /** Vrai si l'un des champs du type a changé (les règles croisées propres à un type en dépendent). */
+  /** True if one of the type's fields has changed (the type-specific cross rules depend on it). */
   changed: (values: FormValues) => boolean;
-  /** Valeurs → `Job.options` complet : discriminant, clés non éditées et secrets scellés gardés. */
+  /** Values → complete `Job.options`: discriminant, unedited keys and sealed secrets kept. */
   toOptions: (values: FormValues) => Record<string, unknown>;
-  /** Clés de `options` présentes et lues seulement (aucun champ ne les édite), hors `type`. */
+  /** Keys of `options` present and only read (no field edits them), except `type`. */
   unedited: string[];
-  /** Vrai si les connexions liées (`BINDINGS_KEY`) ont changé : leurs règles ne jugent alors que du neuf. */
+  /** True if the bound connections (`BINDINGS_KEY`) have changed: their rules then only judge new content. */
   bindingsChanged: (values: FormValues) => boolean;
   /**
-   * Champs dont la valeur est l'identifiant d'une connexion du projet (ou une liste d'identifiants) : le
-   * Résumé les montre par leur NOM, avec un lien (règle 21), jamais l'identifiant brut.
+   * Fields whose value is the id of a project connection (or a list of ids): the
+   * Summary shows them by their NAME, with a link (rule 21), never the raw id.
    */
   connectionFields: string[];
-  /** Le champ de `options.connections` (« Connexions réseau ») : le Résumé y ajoute les connexions liées. */
+  /** The `options.connections` field ("Network connections"): the Summary adds the bound connections to it. */
   networkField: string | undefined;
 };
 
 /**
- * Les connexions LIÉES (ADR 0109, `options.connection_bindings`) : communes à tous les types, comme `env`.
- * Le formulaire porte des LIGNES `{connection_id, role, prefix}` sous cette clé plate ; une ligne sans
- * connexion ni préfixe n'est pas émise. Le champ (`connectionBindingsField`) et les règles croisées (connexions
- * du projet, `env`) sont posés par l'écran, qui a la liste des connexions (`job-type-options.ts`).
+ * The BOUND connections (ADR 0109, `options.connection_bindings`): common to all types, like `env`.
+ * The form carries `{connection_id, role, prefix}` ROWS under this flat key; a row without
+ * connection or prefix is not emitted. The field (`connectionBindingsField`) and the cross rules (project
+ * connections, `env`) are set by the screen, which has the connection list (`job-type-options.ts`).
  */
 export const BINDINGS_KEY = 'connectionBindings';
 
-/** `options` → lignes du champ. */
+/** `options` → field rows. */
 export const bindingRows = (options: unknown): Record<string, string>[] =>
   bindingsOf(options).map((binding) => ({ ...binding }));
 
-/** Lignes du champ → `connection_bindings` du contrat ; `undefined` sans aucune liaison. */
+/** Field rows → the contract's `connection_bindings`; `undefined` without any binding. */
 export function encodeBindings(value: unknown): ConnectionBinding[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const bindings = value
@@ -220,48 +220,48 @@ export function encodeBindings(value: unknown): ConnectionBinding[] | undefined 
   return bindings.length > 0 ? bindings : undefined;
 }
 
-// --- champs déclaratifs --------------------------------------------------------
+// --- declarative fields --------------------------------------------------------
 
 /**
- * Codage d'un champ vers le contrat :
- *   `text` chaîne · `number` nombre · `lines` script (une ligne par entrée) · `list` liste de
- *   chaînes · `boolean` interrupteur (émis seulement s'il est vrai) · `record` table clé/valeur ·
+ * Encoding of a field to the contract:
+ *   `text` string · `number` number · `lines` script (one line per entry) · `list` list of
+ *   strings · `boolean` switch (emitted only if true) · `record` key/value table ·
  *   `file` `FileLibrary` `{type: 'file', key}` ·
- *   `files` liste de `FileLibrary` · `dag` l'objet DAG déposé par l'écran (`LOWCODE_DAG_KEY`).
+ *   `files` list of `FileLibrary` · `dag` the DAG object put by the screen (`LOWCODE_DAG_KEY`).
  */
 type Codec = 'text' | 'number' | 'boolean' | 'lines' | 'list' | 'record' | 'file' | 'files' | 'dag';
 
 type OptionField = {
-  /** Clé plate du formulaire (partagée entre types : même clé = même défaut, vérifié par test). */
+  /** Flat form key (shared between types: same key = same default, checked by test). */
   name: string;
-  /** Clé de `Job.options` au contrat ; absente, le champ est composé par `compose` (ex. dépôt Git). */
+  /** Key of `Job.options` in the contract; if absent, the field is composed by `compose` (e.g. Git repository). */
   option?: string;
   kind: FieldKind;
   codec: Codec;
   required?: boolean;
-  /** Valeur initiale ; les champs de même nom partagent la même. */
+  /** Initial value; fields with the same name share the same one. */
   initial: unknown;
   min?: number;
   rows?: number;
   placeholder?: string;
-  /** Exemple traduit `jobs.fields.<placeholderKey>`, à la place de `placeholder`. */
+  /** Translated example `jobs.fields.<placeholderKey>`, instead of `placeholder`. */
   placeholderKey?: string;
-  /** Sélecteur facultatif : premier choix « aucun » (`NO_CHOICE`), libellé `jobs.fields.<emptyChoice>`. */
+  /** Optional selector: first choice "none" (`NO_CHOICE`), label `jobs.fields.<emptyChoice>`. */
   emptyChoice?: string;
-  /** Clé i18n `jobs.fields.<label>` (défaut : `name`). */
+  /** i18n key `jobs.fields.<label>` (default: `name`). */
   label?: string;
-  /** Aide `jobs.fields.<help>` sous le champ. */
+  /** Help `jobs.fields.<help>` under the field. */
   help?: string;
-  /** Sélecteur : alimenté par un catalogue de l'API, ou une liste figée (valeur = libellé). */
+  /** Selector: fed by an API catalog, or a frozen list (value = label). */
   catalog?: keyof JobTypeCatalogs;
   choices?: readonly string[];
-  /** Libellés traduits des `choices` (clé `jobs.fields.<…>` par valeur) ; absent : la valeur elle-même. */
+  /** Translated labels of the `choices` (key `jobs.fields.<…>` per value); absent: the value itself. */
   choiceLabels?: Readonly<Record<string, string>>;
-  /** Motif d'une valeur acceptable (message `invalid`). */
+  /** Pattern of an acceptable value (`invalid` message). */
   pattern?: RegExp;
   /**
-   * Champ montré seulement si la condition est vraie (`FieldSpec.visibleWhen`) : masqué, il n'est ni validé
-   * ni émis — à l'édition, une valeur en place qu'un changement masque est retirée (langage d'un job beam).
+   * Field shown only if the condition is true (`FieldSpec.visibleWhen`): hidden, it is neither validated
+   * nor emitted — when editing, a current value that a change hides is removed (language of a beam job).
    */
   visibleWhen?: (values: FormValues) => boolean;
 };
@@ -275,18 +275,18 @@ type TypeSpec = {
   contract: string | null;
   contractGaps?: readonly string[];
   fields: OptionField[];
-  /** Règle(s) qui portent sur plusieurs champs (ex. maximum ≥ minimum). */
+  /** Rule(s) that bear on several fields (e.g. maximum ≥ minimum). */
   refine?: Refinement | readonly Refinement[];
-  /** Options fixes, sans champ (ex. `application_type`). */
+  /** Fixed options, without a field (e.g. `application_type`). */
   fixed?: Record<string, unknown>;
-  /** Composition d'options sur plusieurs champs sans `option` (ex. le `GitLibrary` d'une migration). */
+  /** Composition of options over several fields without `option` (e.g. the `GitLibrary` of a migration). */
   compose?: (values: FormValues) => Record<string, unknown>;
   decompose?: (options: Record<string, unknown>) => FormValues;
-  /** Clés de `Job.options` que `compose` écrit (l'éditeur les remplace, il garde les autres). */
+  /** Keys of `Job.options` that `compose` writes (the editor replaces them, it keeps the others). */
   composes?: readonly string[];
   /**
-   * Faux : pas de champ `docker_image` à l'édition — le type porte déjà son image (`docker` :
-   * `options.image`), ou déclare lui-même `docker_image` dans ses champs (`dbt`).
+   * False: no `docker_image` field when editing — the type already carries its image (`docker`:
+   * `options.image`), or declares `docker_image` itself in its fields (`dbt`).
    */
   imageOverride?: false;
 };
@@ -294,8 +294,8 @@ type TypeSpec = {
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 /**
- * Libellé `jobs.fields.<clé>` d'un champ déclaratif. La clé est calculée : le typage d'i18next
- * ne peut pas la vérifier, `job-types.test.ts` le fait (chaque clé existe en fr et en en).
+ * Label `jobs.fields.<key>` of a declarative field. The key is computed: i18next's typing
+ * cannot check it, `job-types.test.ts` does (each key exists in fr and in en).
  */
 const fieldText = (t: TFunction, key: string): string =>
   (t as unknown as (path: string) => string)(`jobs.fields.${key}`);
@@ -310,7 +310,7 @@ const trimmed = (values: FormValues, key: string): string | undefined => {
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.map(String).filter((item) => item.trim() !== '') : [];
 
-/** Retire les clés indéfinies : un `PATCH` ne doit pas écrire `null` là où le legacy n'écrivait rien. */
+/** Removes undefined keys: a `PATCH` must not write `null` where the legacy wrote nothing. */
 const compact = (source: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(source).filter(([, value]) => value !== undefined));
 
@@ -370,7 +370,7 @@ function decode(field: OptionField, raw: unknown): unknown {
         ? raw.map((item) => String((item as { key?: unknown } | null)?.key ?? '')).filter(Boolean)
         : undefined;
     case 'dag':
-      // Un DAG ne redevient pas un graphe : dupliquer un job low-code redemande le graphe.
+      // A DAG does not become a graph again: duplicating a low-code job asks for the graph again.
       return undefined;
   }
 }
@@ -404,7 +404,7 @@ function refinementsOf(spec: TypeSpec): readonly Refinement[] {
   return spec.refine ? (Array.isArray(spec.refine) ? spec.refine : [spec.refine as Refinement]) : [];
 }
 
-/** Un champ déclaratif → `FieldSpec` des patterns, libellés traduits et sélecteur alimenté. */
+/** A declarative field → the patterns' `FieldSpec`, translated labels and fed selector. */
 function toFieldSpec(field: OptionField, t: TFunction, catalogs: JobTypeCatalogs): FieldSpec {
   const listed: FieldOption[] | undefined = field.catalog
     ? field.catalog === 'instanceTypes'
@@ -433,18 +433,18 @@ function toFieldSpec(field: OptionField, t: TFunction, catalogs: JobTypeCatalogs
   };
 }
 
-/** Vrai si le champ est montré pour ces valeurs (pas de condition : toujours). */
+/** True if the field is shown for these values (no condition: always). */
 const shown = (field: OptionField, values: FormValues): boolean =>
   !field.visibleWhen || field.visibleWhen(values);
 
 /**
- * Clé d'option dont la valeur est un secret (scellé à l'écriture par graal-api, relu `enc:v1:…`) :
- * `password` d'un dépôt Git, `credentials` d'une image, `secret`, `token`. `password_env` n'en est pas
- * une — c'est le NOM d'un secret du job.
+ * Option key whose value is a secret (sealed on write by graal-api, read back `enc:v1:…`):
+ * `password` of a Git repository, `credentials` of an image, `secret`, `token`. `password_env` is not
+ * one — it is the NAME of a job secret.
  */
 export const SECRET_OPTION_KEY = /(?:^|_)(?:password|secret|credentials|token)$/iu;
 
-/** Vrai si `value` porte, à une profondeur quelconque, une valeur sous une clé secrète. */
+/** True if `value` carries, at any depth, a value under a secret key. */
 export function holdsSecret(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(holdsSecret);
   if (typeof value !== 'object' || value === null) return false;
@@ -459,8 +459,8 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * Remet dans `after` les secrets de `before` qu'il a perdus : un champ secret ne se relit jamais, donc
- * le laisser vide veut dire « garder », pas « effacer ». Seuls les objets présents des deux côtés.
+ * Puts back into `after` the secrets of `before` that it has lost: a secret field is never read back, so
+ * leaving it empty means "keep", not "erase". Only the objects present on both sides.
  */
 function keepSealedSecrets(before: unknown, after: Record<string, unknown>): Record<string, unknown> {
   if (!isPlainObject(before)) return after;
@@ -473,7 +473,7 @@ function keepSealedSecrets(before: unknown, after: Record<string, unknown>): Rec
   return kept;
 }
 
-/** Forme comparable d'une valeur de formulaire : le vide (absent, '', [], [''], {}, « aucun ») est un. */
+/** Comparable shape of a form value: empty (absent, '', [], [''], {}, "none") is a single one. */
 function canonical(value: unknown): string {
   if (value === undefined || value === null || value === NO_CHOICE) return '';
   if (typeof value === 'string') return value.trim();
@@ -488,14 +488,14 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** `options.env` : les variables d'environnement (schéma `Options` commun à tous les types). */
+/** `options.env`: the environment variables (`Options` schema common to all types). */
 const ENV: OptionField = { name: 'env', option: 'env', kind: 'keyvalue', codec: 'record', initial: {} };
 
 /**
- * `options.connections` (schéma `Options` commun, `RunConnections` côté graal-api) : les connexions du projet que
- * le run peut JOINDRE — sa NetworkPolicy ne s'ouvre que vers leurs hôtes. Une liste déroulante par entrée, des
- * connexions du projet par leur nom (retour de Vincent du 2026-11-06 : un champ d'identifiants). Champ de
- * l'édition pour tous les types (comme `docker_image`) ; `dlt` le porte aussi à la création (`dltConnections`).
+ * `options.connections` (common `Options` schema, `RunConnections` on the graal-api side): the project connections
+ * the run can REACH — its NetworkPolicy only opens to their hosts. One dropdown per entry, of the
+ * project's connections by their name (Vincent's feedback of 2026-11-06: a field of ids). An editing
+ * field for all types (like `docker_image`); `dlt` also carries it at creation (`dltConnections`).
  */
 const NETWORK_CONNECTIONS: OptionField = {
   name: 'networkConnections',
@@ -508,7 +508,7 @@ const NETWORK_CONNECTIONS: OptionField = {
 };
 
 function editorOf(spec: TypeSpec, options: Record<string, unknown>): JobTypeEditor {
-  // Le DAG d'un low-code ne se réédite pas ici (il vient d'un graphe, figé à la création).
+  // A low-code DAG is not edited again here (it comes from a graph, frozen at creation).
   const own = spec.fields.filter((field) => field.codec !== 'dag');
   const declared = new Set(own.flatMap((field) => (field.option ? [field.option] : [])));
   const fields = [
@@ -577,8 +577,8 @@ function editorOf(spec: TypeSpec, options: Record<string, unknown>): JobTypeEdit
       fields.map((field) => {
         const described = toFieldSpec(field, t, catalogs);
         const current = initial[field.name];
-        // Une valeur en place absente du catalogue (type d'instance retiré, adaptateur écrit par l'API)
-        // reste proposée sous sa valeur : un sélecteur vide la ferait disparaître à l'envoi.
+        // A current value absent from the catalog (instance type withdrawn, adapter written through the API)
+        // is still offered under its value: an empty selector would make it disappear on sending.
         if (
           described.options &&
           typeof current === 'string' &&
@@ -592,9 +592,9 @@ function editorOf(spec: TypeSpec, options: Record<string, unknown>): JobTypeEdit
       }),
     toOptions: (values) => {
       const kept = Object.fromEntries(Object.entries(options).filter(([key]) => !owned.has(key)));
-      // Un champ intact repart avec la valeur d'origine : aucune opération de PATCH pour lui.
-      // Un champ qu'un changement vient de masquer est retiré (jar d'un job beam passé en Python) ;
-      // masqué déjà à l'ouverture, il repart tel quel (aucune opération de PATCH pour lui).
+      // An untouched field goes back with the original value: no PATCH operation for it.
+      // A field that a change has just hidden is removed (jar of a beam job switched to Python);
+      // already hidden at opening, it goes back as is (no PATCH operation for it).
       const encoded = Object.fromEntries(
         [...fields, ENV].flatMap((field) =>
           field.option
@@ -617,7 +617,7 @@ function editorOf(spec: TypeSpec, options: Record<string, unknown>): JobTypeEdit
       const composed = composedChanged
         ? (spec.compose?.(values) ?? {})
         : Object.fromEntries((spec.composes ?? []).map((key) => [key, options[key]]));
-      // Les liaisons intactes repartent à l'identique (aucune opération de PATCH pour elles).
+      // Untouched bindings go back identically (no PATCH operation for them).
       const connection_bindings = bindingsChanged(values)
         ? encodeBindings(values[BINDINGS_KEY])
         : options['connection_bindings'];
@@ -636,10 +636,10 @@ function describe(spec: TypeSpec): JobTypeDescriptor {
       return schema ? [[field.name, schema] as const] : [];
     }),
   );
-  // Un champ conditionnel n'est jugé que montré (un jar n'est pas requis d'un pipeline Beam Python).
+  // A conditional field is only judged when shown (a jar is not required of a Python Beam pipeline).
   const conditional = spec.fields.filter((field) => field.visibleWhen && fieldSchema(field));
-  // Objet LÂCHE : une règle croisée lit aussi des champs sans schéma propre (`lines` facultatif, archive),
-  // qu'un `z.object` strict retirerait avant elle. Seule la validation compte, la sortie n'est pas lue.
+  // LOOSE object: a cross rule also reads fields without a schema of their own (optional `lines`, archive),
+  // which a strict `z.object` would strip before it. Only the validation counts, the output is not read.
   let schema: ZodType = z.looseObject(shape).superRefine((values, context) => {
     for (const field of conditional) {
       if (!shown(field, values)) continue;
@@ -698,14 +698,14 @@ const instanceTypeOptions = (catalogs: JobTypeCatalogs): FieldOption[] =>
     ? catalogs.instanceTypes
     : [{ value: DEFAULT_INSTANCE_TYPE, label: DEFAULT_INSTANCE_TYPE }];
 
-// --- briques de champs, partagées ---------------------------------------------
+// --- field building blocks, shared --------------------------------------------
 
-/** Une référence d'image : pas d'espace, un nom en minuscules, éventuellement un tag ou un digest. */
+/** An image reference: no space, a lowercase name, possibly a tag or a digest. */
 const IMAGE_REFERENCE = /^[a-z0-9][a-zA-Z0-9._\-/:@]*$/u;
 /**
- * `Options.docker_image` (schéma commun) : l'image du conteneur principal, à la place de celle du type
- * (`RuntimeImageResolver` : registre autorisé exigé). Vide : l'image de runtime de la plateforme.
- * Champ de l'assistant pour dbt (projet livré DANS l'image, `project_dir`) ; de l'édition pour tous.
+ * `Options.docker_image` (common schema): the image of the main container, in place of the type's
+ * (`RuntimeImageResolver`: authorized registry required). Empty: the platform's runtime image.
+ * A wizard field for dbt (project shipped INSIDE the image, `project_dir`); an editing field for all.
  */
 const DOCKER_IMAGE: OptionField = {
   name: 'dockerImage',
@@ -713,7 +713,7 @@ const DOCKER_IMAGE: OptionField = {
   kind: 'text',
   codec: 'text',
   initial: '',
-  placeholder: 'harbor.exemple.fr/projet/runtime:1.0.0',
+  placeholder: 'harbor.example.com/project/runtime:1.0.0',
   help: 'dockerImageHelp',
   pattern: IMAGE_REFERENCE,
 };
@@ -762,9 +762,9 @@ const MAIN_CLASS: OptionField = {
   kind: 'text',
   codec: 'text',
   initial: '',
-  placeholder: 'fr.exemple.Main',
+  placeholder: 'com.example.Main',
 };
-/** Les paramètres d'un job notebook : vide → `{}`, un objet JSON → l'objet, autre chose → `null` (refusé). */
+/** The parameters of a notebook job: empty → `{}`, a JSON object → the object, anything else → `null` (rejected). */
 function notebookParameters(values: FormValues): Record<string, unknown> | null {
   const raw = trimmed(values, 'notebookParameters');
   if (!raw) return {};
@@ -778,9 +778,9 @@ function notebookParameters(values: FormValues): Record<string, unknown> | null 
   }
 }
 const REPLICAS = count('numberReplicas', 'number_replicas', 2);
-/** Entraînement distribué (ADR 0048) : TOUS les membres ont la taille de ce type d'instance. */
+/** Distributed training (ADR 0048): ALL members have the size of this instance type. */
 const MEMBERS = { ...INSTANCE, help: 'memberInstanceTypeHelp' };
-/** GPU (F4.3) : le type d'instance doit porter des cartes, l'infrastructure déclarer ses nœuds GPU. */
+/** GPU (F4.3): the instance type must carry cards, the infrastructure must declare its GPU nodes. */
 const GPU: OptionField = {
   name: 'gpu',
   option: 'gpu',
@@ -812,30 +812,30 @@ const command = (placeholder: string, help: string): OptionField => ({
 });
 
 /**
- * Projet SAS (ADR 0052) : chemins RELATIFS au projet — ni `/` initial, ni segment `..`, ni `\\`,
- * ni `-` initial — mêmes règles que `SasPrograms.check` côté graal-api (400 `INVALID_DEFINITION`).
+ * SAS project (ADR 0052): paths RELATIVE to the project — no leading `/`, no `..` segment, no `\\`,
+ * no leading `-` — same rules as `SasPrograms.check` on the graal-api side (400 `INVALID_DEFINITION`).
  */
 const SAS_PROJECT_DIR = /^(?![-/])(?!.*(?:^|\/)\.\.(?:\/|$))[^\\\s][^\\]*$/u;
 const SAS_PROJECT_PATH = /^(?![-/])(?!.*(?:^|\/)\.\.(?:\/|$))[^\\]+\.sas$/iu;
-/** `s3://<bucket>[/<préfixe>]` : nom de bucket S3 (minuscules, 3 à 63 caractères). */
+/** `s3://<bucket>[/<prefix>]`: S3 bucket name (lowercase, 3 to 63 characters). */
 const SAS_OUTPUT = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](?:\/\S*)?$/u;
 /**
- * Job dlt (ADR 0110) : les MÊMES règles que `DltPrograms.check` côté graal-api (400 `INVALID_DEFINITION`) —
- * chemins relatifs au dépôt en `[A-Za-z0-9._/-]` sans segment `..`, module pointé, fichier `.py`, nom de pipeline.
+ * dlt job (ADR 0110): the SAME rules as `DltPrograms.check` on the graal-api side (400 `INVALID_DEFINITION`) —
+ * repository-relative paths in `[A-Za-z0-9._/-]` without a `..` segment, dotted module, `.py` file, pipeline name.
  */
 const DLT_PATH = /^(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$/u;
 const DLT_MODULE = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*){0,30}$/u;
 const DLT_FILE = /^(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._][A-Za-z0-9._/-]{0,251}\.py$/u;
 const DLT_PIPELINE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/u;
 /**
- * Marque posée par la duplication d'un job sas dont le dépôt avait un mot de passe : la valeur relue
- * est scellée avec la clé de L'AUTRE job (`job:<id>:git-password`), graal-api la refuserait (400) —
- * elle n'est donc jamais reprise, l'écran demande de la ressaisir. Une valeur du formulaire, pas un champ.
+ * Mark set by duplicating a sas job whose repository had a password: the value read back
+ * is sealed with the key of THE OTHER job (`job:<id>:git-password`), graal-api would reject it (400) —
+ * so it is never reused, the screen asks to type it again. A form value, not a field.
  */
 export const SAS_PASSWORD_TO_REENTER = 'repositoryPasswordToReenter';
 /**
- * Projet SAS : les archives .zip de Bibliothèques, par leur nom. Une clé déjà choisie (job dupliqué)
- * absente de la liste reste proposée, sous sa clé.
+ * SAS project: the .zip archives of Libraries, by their name. A key already chosen (duplicated job)
+ * absent from the list is still offered, under its key.
  */
 export function archiveOptions(libraries: FieldOption[], chosen: unknown): FieldOption[] {
   const zips = libraries.filter((item) => /\.zip$/iu.test(item.label));
@@ -853,8 +853,8 @@ const sasArchiveKey = (values: FormValues): string | undefined => {
 };
 
 /**
- * Sqoop clé en main (ADR 0071) : la connexion de données du projet qui fournit `--connect`,
- * `--username` et le mot de passe. « Aucune » garde l'ancienne syntaxe (`--connect` + `password_env`).
+ * Turnkey Sqoop (ADR 0071): the project's data connection that provides `--connect`,
+ * `--username` and the password. "None" keeps the old syntax (`--connect` + `password_env`).
  */
 const SQOOP_CONNECTION: OptionField = {
   name: 'connectionId',
@@ -868,15 +868,15 @@ const SQOOP_CONNECTION: OptionField = {
   help: 'sqoopConnectionHelp',
 };
 
-/** La connexion choisie d'un job Sqoop (valeurs du formulaire), `undefined` pour « aucune ». */
+/** The chosen connection of a Sqoop job (form values), `undefined` for "none". */
 export function sqoopConnectionOf(values: FormValues): string | undefined {
   const value = trimmed(values, SQOOP_CONNECTION.name);
   return value && value !== NO_CHOICE ? value : undefined;
 }
 
 /**
- * Règles croisées d'un job Sqoop (`sqoop-connection.ts`), rapportées au champ fautif : la ligne
- * (`command`) ou le secret du mot de passe (`passwordEnv`). Le message est traduit par l'écran.
+ * Cross rules of a Sqoop job (`sqoop-connection.ts`), reported on the faulty field: the command line
+ * (`command`) or the password secret (`passwordEnv`). The message is translated by the screen.
  */
 export function sqoopFormProblems(values: FormValues): { path: string; problem: SqoopConnectionProblem }[] {
   return sqoopConnectionProblems({
@@ -889,7 +889,7 @@ export function sqoopFormProblems(values: FormValues): { path: string; problem: 
   }));
 }
 
-/** Une source d'une évaluation Hadoop : une connexion du projet, facultative (ADR 0105, lot H6). */
+/** A source of a Hadoop assessment: a project connection, optional (ADR 0105, lot H6). */
 const assessSource = (
   name: string,
   option: string,
@@ -905,7 +905,7 @@ const assessSource = (
   help: catalog === 'httpConnections' ? 'assessHttpSourceHelp' : 'assessHdfsSourceHelp',
 });
 
-/** Un côté du comparateur (ADR 0105, H8) : la MÊME forme que `Compare.SIDE` côté graal-api. */
+/** One side of the comparator (ADR 0105, H8): the SAME shape as `Compare.SIDE` on the graal-api side. */
 const COMPARE_SIDE =
   /^(?:(?:graal|hive):[A-Za-z0-9_]{1,128}\.[A-Za-z0-9_]{1,128}|(?:parquet|orc):s3a:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](?:\/[A-Za-z0-9._=/-]{0,1023})?)$/u;
 
@@ -917,7 +917,7 @@ const ASSESS_SOURCES = [
   'hdfsConnectionId',
 ] as const;
 
-/** Dask et Ray : même schéma au contrat (`DaskOptions` = `RayOptions`), même formulaire. */
+/** Dask and Ray: same schema in the contract (`DaskOptions` = `RayOptions`), same form. */
 const clusterFields: OptionField[] = [
   { name: 'packageName', option: 'package_name', kind: 'text', codec: 'text', initial: '' },
   {
@@ -943,7 +943,7 @@ const workersMax = {
   path: 'numberWorkersMax',
 };
 
-/** Propriétés `-D` d'un programme JVM (`JvmOptions.properties`). */
+/** `-D` properties of a JVM program (`JvmOptions.properties`). */
 const PROPERTIES: OptionField = {
   name: 'properties',
   option: 'properties',
@@ -953,12 +953,12 @@ const PROPERTIES: OptionField = {
 };
 
 /**
- * Pod JVM générique (registre §0, lot L04) : jar et classe principale (vide = `java -jar`, le manifeste),
- * propriétés `-D`, arguments dans `parameters`.
+ * Generic JVM pod (registry §0, lot L04): jar and main class (empty = `java -jar`, the manifest),
+ * `-D` properties, arguments in `parameters`.
  */
 const jvmFields: OptionField[] = [MAIN_LIBRARY, MAIN_CLASS, PROPERTIES, INSTANCE];
 
-/** Le cluster Flink standalone d'un run (flink, beam sur FlinkRunner) : 0 TaskManager = mode local. */
+/** The standalone Flink cluster of a run (flink, beam on FlinkRunner): 0 TaskManagers = local mode. */
 const taskManagers = (initial: number, min: number): OptionField => ({
   name: 'numberTaskManagers',
   option: 'number_task_managers',
@@ -970,9 +970,9 @@ const taskManagers = (initial: number, min: number): OptionField => ({
 });
 
 /**
- * Le cluster Spark standalone d'un run hive ou apachesqoop (ADR 0047, ADR 0105 lot H7) : 0 ou 1 exécuteur = mode
- * local (un pod), à partir de 2 le cluster du run. Champ propre (pas `numberExecutors` de spark, requis à 2) : un job
- * créé depuis la console reste local tant qu'on ne demande rien.
+ * The standalone Spark cluster of a hive or apachesqoop run (ADR 0047, ADR 0105 lot H7): 0 or 1 executor =
+ * local mode (one pod), from 2 the run's cluster. A field of its own (not spark's `numberExecutors`, required at 2):
+ * a job created from the console stays local as long as nothing is asked.
  */
 const SPARK_EXECUTORS: OptionField = {
   name: 'sparkExecutors',
@@ -985,13 +985,13 @@ const SPARK_EXECUTORS: OptionField = {
 };
 
 /**
- * Job `beam` (§3.22, 2026-11-09) : `language` `java` (défaut : jar `main_library`, classe, propriétés `-D`) ou
- * `python` (`file`, relatif à /workspace, OU `module`, lancé par `python3 -m`). Mêmes règles que
- * `JobManager.checkBeamLanguage` côté graal-api (400 sinon).
+ * `beam` job (§3.22, 2026-11-09): `language` `java` (default: `main_library` jar, class, `-D` properties) or
+ * `python` (`file`, relative to /workspace, OR `module`, launched by `python3 -m`). Same rules as
+ * `JobManager.checkBeamLanguage` on the graal-api side (400 otherwise).
  */
 const BEAM_JAVA = 'java';
 const BEAM_PYTHON = 'python';
-/** Le langage d'un job beam relu (`BeamOptions.normalizedLanguage` : casse et espaces ignorés, vide = java). */
+/** The language of a beam job read back (`BeamOptions.normalizedLanguage`: case and spaces ignored, empty = java). */
 const beamLanguageOf = (raw: unknown): string => {
   const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
   return value === '' ? BEAM_JAVA : value;
@@ -1003,7 +1003,7 @@ const beamByModule = (values: FormValues): boolean =>
 const beamByFile = (values: FormValues): boolean => beamPython(values) && !beamByModule(values);
 const beamOnFlink = (values: FormValues): boolean => values['runner'] === 'flink';
 
-/** Le langage : une valeur du formulaire, émise par `compose` (`language: python` seulement). */
+/** The language: a form value, emitted by `compose` (`language: python` only). */
 const BEAM_LANGUAGE: OptionField = {
   name: 'beamLanguage',
   kind: 'select',
@@ -1014,7 +1014,7 @@ const BEAM_LANGUAGE: OptionField = {
   choiceLabels: { [BEAM_JAVA]: 'beamLanguageJava', [BEAM_PYTHON]: 'beamLanguagePython' },
   help: 'beamLanguageHelp',
 };
-/** Python : le point d'entrée, un fichier OU un module (un seul des deux champs est montré, donc émis). */
+/** Python: the entry point, a file OR a module (only one of the two fields is shown, hence emitted). */
 const BEAM_ENTRY_POINT: OptionField = {
   name: 'beamEntryPoint',
   kind: 'select',
@@ -1032,7 +1032,7 @@ const BEAM_FILE: OptionField = {
   codec: 'text',
   required: true,
   initial: '',
-  placeholder: 'pipelines/comptage.py',
+  placeholder: 'pipelines/count.py',
   help: 'beamFileHelp',
   visibleWhen: beamByFile,
 };
@@ -1043,21 +1043,21 @@ const BEAM_MODULE: OptionField = {
   codec: 'text',
   required: true,
   initial: '',
-  placeholder: 'pipelines.comptage',
+  placeholder: 'pipelines.count',
   help: 'beamModuleHelp',
   visibleWhen: beamByModule,
 };
 
-/** `PYTHON_MODULE` de graal-api : des identifiants séparés par des points. */
+/** `PYTHON_MODULE` of graal-api: identifiers separated by dots. */
 const BEAM_MODULE_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/u;
 
 export type BeamProblem =
   'mainLibraryRequired' | 'fileRequired' | 'fileInvalid' | 'moduleRequired' | 'moduleInvalid';
 
 /**
- * Règles d'un job beam (valeurs du formulaire), rapportées au champ fautif ; le message est traduit par
- * l'écran (`jobs.wizard.beam.<problème>`). Les champs de l'autre langage, masqués, ne partent pas : il
- * n'y a pas à les refuser ici.
+ * Rules of a beam job (form values), reported on the faulty field; the message is translated by
+ * the screen (`jobs.wizard.beam.<problem>`). The fields of the other language, hidden, are not sent: there
+ * is nothing to reject here.
  */
 export function beamFormProblems(values: FormValues): { path: string; problem: BeamProblem }[] {
   if (beamJava(values))
@@ -1069,16 +1069,16 @@ export function beamFormProblems(values: FormValues): { path: string; problem: B
   }
   const file = trimmed(values, BEAM_FILE.name);
   if (!file) return [{ path: BEAM_FILE.name, problem: 'fileRequired' }];
-  // Relatif à /workspace, sans segment « .. » (même contrôle que graal-api).
+  // Relative to /workspace, without a ".." segment (same check as graal-api).
   return file.startsWith('/') || file.split('/').includes('..')
     ? [{ path: BEAM_FILE.name, problem: 'fileInvalid' }]
     : [];
 }
 
-// --- les 26 descripteurs -----------------------------------------------------
+// --- the 26 descriptors ------------------------------------------------------
 
 const SPECS: TypeSpec[] = [
-  // Les quatre historiques.
+  // The four original ones.
   {
     type: 'python',
     icon: FileCode2Icon,
@@ -1137,7 +1137,7 @@ const SPECS: TypeSpec[] = [
       count('numberExecutors', 'number_executors', 2),
     ],
   },
-  // Données.
+  // Data.
   {
     type: 'dbt',
     icon: LayersIcon,
@@ -1152,13 +1152,13 @@ const SPECS: TypeSpec[] = [
         codec: 'text',
         required: true,
         initial: 'trino',
-        // Les adaptateurs de l'image `dbt` (DbtCommands.ADAPTERS) ; duckdb depuis le 2026-11-04 (projet autonome).
+        // The adapters of the `dbt` image (DbtCommands.ADAPTERS); duckdb since 2026-11-04 (standalone project).
         choices: ['trino', 'postgres', 'duckdb'],
       },
       { name: 'target', option: 'target', kind: 'text', codec: 'text', initial: 'dev' },
       { name: 'profile', option: 'profile', kind: 'text', codec: 'text', initial: '', help: 'profileHelp' },
-      // `DbtOptions.project_dir` (2026-10-21) : le projet est livré DANS l'image (`docker_image`), pas
-      // en bibliothèque. Les deux vont ensemble ; vides, le projet vient des bibliothèques du job.
+      // `DbtOptions.project_dir` (2026-10-21): the project is shipped INSIDE the image (`docker_image`), not
+      // as a library. The two go together; empty, the project comes from the job's libraries.
       DOCKER_IMAGE,
       {
         name: 'projectDir',
@@ -1166,11 +1166,11 @@ const SPECS: TypeSpec[] = [
         kind: 'text',
         codec: 'text',
         initial: '',
-        placeholder: '/opt/dbt/projet',
+        placeholder: '/opt/dbt/project',
         help: 'projectDirHelp',
         pattern: /^\S*$/u,
       },
-      // Mode git (#861) : `options.repository` ; `project_dir` et `profile` deviennent relatifs au dépôt.
+      // git mode (#861): `options.repository`; `project_dir` and `profile` become relative to the repository.
       {
         name: 'repositoryUrl',
         kind: 'text',
@@ -1178,7 +1178,7 @@ const SPECS: TypeSpec[] = [
         initial: '',
         label: 'dbtRepositoryUrl',
         help: 'dbtRepositoryUrlHelp',
-        placeholder: 'https://git.exemple.fr/data/dbt.git',
+        placeholder: 'https://git.example.com/data/dbt.git',
         pattern: /^https:\/\/\S+$/u,
       },
       {
@@ -1207,7 +1207,7 @@ const SPECS: TypeSpec[] = [
     ],
     refine: [
       {
-        // Image : chemin absolu ; dépôt git : relatif, sans « .. ».
+        // Image: absolute path; git repository: relative, without "..".
         check: (values) => {
           const dir = trimmed(values, 'projectDir');
           if (!dir) return true;
@@ -1254,7 +1254,7 @@ const SPECS: TypeSpec[] = [
       script('hiveQuery', 'hiveQueryHelp'),
       { name: 'conf', option: 'conf', kind: 'keyvalue', codec: 'record', initial: {} },
       INSTANCE,
-      // ADR 0105, lot H7 : à partir de 2 exécuteurs, le HiveQL tourne sur le cluster Spark standalone du run.
+      // ADR 0105, lot H7: from 2 executors, the HiveQL runs on the run's standalone Spark cluster.
       instance('executorInstanceType', 'executor_instance_type'),
       SPARK_EXECUTORS,
     ],
@@ -1274,14 +1274,14 @@ const SPECS: TypeSpec[] = [
         initial: '',
         help: 'datawarehouseIdHelp',
       },
-      // Trois champs pour un seul `GitLibrary` (`repository`) : composés par `compose`.
+      // Three fields for a single `GitLibrary` (`repository`): composed by `compose`.
       {
         name: 'repositoryUrl',
         kind: 'text',
         codec: 'text',
         required: true,
         initial: '',
-        placeholder: 'https://git.exemple.fr/data/migrations.git',
+        placeholder: 'https://git.example.com/data/migrations.git',
         pattern: /^(https:\/\/|ssh:\/\/|git@)\S+$/u,
       },
       { name: 'repositoryPath', kind: 'text', codec: 'text', initial: '', placeholder: 'changelog.yaml' },
@@ -1329,7 +1329,7 @@ const SPECS: TypeSpec[] = [
         pattern: /^[A-Za-z_][A-Za-z0-9_]*$/u,
       },
       INSTANCE,
-      // ADR 0105, lot H7 : distribué à partir de 2 exécuteurs, pour un import vers Iceberg (--hive-import) seulement.
+      // ADR 0105, lot H7: distributed from 2 executors, for an import into Iceberg (--hive-import) only.
       instance('executorInstanceType', 'executor_instance_type'),
       SPARK_EXECUTORS,
     ],
@@ -1375,12 +1375,12 @@ const SPECS: TypeSpec[] = [
         codec: 'text',
         required: true,
         initial: '',
-        placeholder: 'conso_quotidienne',
+        placeholder: 'conso_daily',
       },
       INSTANCE,
     ],
   },
-  // ADR 0105, lot H6 : lit le parc Hadoop du client (GET seulement) ; au moins une source.
+  // ADR 0105, lot H6: reads the customer's Hadoop fleet (GET only); at least one source.
   {
     type: 'hadoop-assess',
     icon: ScanSearchIcon,
@@ -1413,7 +1413,7 @@ const SPECS: TypeSpec[] = [
       path: 'resourceManagerConnectionId',
     },
   },
-  // ADR 0105, lot H4 : tables Hive → Iceberg ; `migrate` écrit chez le client, d'où `allow_migrate`.
+  // ADR 0105, lot H4: Hive tables → Iceberg; `migrate` writes on the customer's side, hence `allow_migrate`.
   {
     type: 'iceberg-migration',
     icon: SnowflakeIcon,
@@ -1475,7 +1475,8 @@ const SPECS: TypeSpec[] = [
       path: 'migrationAllowMigrate',
     },
   },
-  // ADR 0105, lot H10 : MirrorMaker 2 d'un flux Kafka (externe ou géré) vers un autre, pendant une fenêtre bornée.
+  // ADR 0105, lot H10: MirrorMaker 2 from one Kafka stream (external or managed) to another, during a bounded
+  // window.
   {
     type: 'kafka-mirror',
     icon: RepeatIcon,
@@ -1530,7 +1531,7 @@ const SPECS: TypeSpec[] = [
       INSTANCE,
     ],
   },
-  // ADR 0105, lot H8 : comparateur de double run (Hive du client contre Iceberg de graal), verdict aux résultats.
+  // ADR 0105, lot H8: double-run comparator (the customer's Hive against graal's Iceberg), verdict in the results.
   {
     type: 'compare',
     icon: GitCompareArrowsIcon,
@@ -1608,7 +1609,7 @@ const SPECS: TypeSpec[] = [
       path: 'compareMetastoreConnectionId',
     },
   },
-  // ADR 0105, lot H3 : distcp de répertoires HDFS vers un bucket du projet, puis vérification.
+  // ADR 0105, lot H3: distcp of HDFS directories to a project bucket, then verification.
   {
     type: 'hdfs-copy',
     icon: HardDriveUploadIcon,
@@ -1642,7 +1643,7 @@ const SPECS: TypeSpec[] = [
         codec: 'text',
         required: true,
         initial: '',
-        placeholder: 's3a://lac-projet/hdfs',
+        placeholder: 's3a://lake-project/hdfs',
         pattern: /^s3a:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](\/\S*)?$/u,
         help: 'copyTargetHelp',
       },
@@ -1665,7 +1666,7 @@ const SPECS: TypeSpec[] = [
       INSTANCE,
     ],
   },
-  // F3.3 (lot L05) : une LECTURE exécutée par graal-api sur un entrepôt, résultat en fichier ou en table.
+  // F3.3 (lot L05): a READ executed by graal-api on a warehouse, result as a file or a table.
   {
     type: 'sql',
     icon: DatabaseIcon,
@@ -1744,7 +1745,7 @@ const SPECS: TypeSpec[] = [
     group: 'data',
     contract: 'SASOptions',
     fields: [
-      // Facultatif avec un programme principal : exécuté AVANT lui (autoexec : %LET, OPTIONS, LIBNAME).
+      // Optional with a main program: executed BEFORE it (autoexec: %LET, OPTIONS, LIBNAME).
       { ...script('sasProgram', 'sasProgramHelp'), required: false },
       {
         name: 'sasMainProgram',
@@ -1752,11 +1753,11 @@ const SPECS: TypeSpec[] = [
         kind: 'text',
         codec: 'text',
         initial: '',
-        placeholder: 'programmes/principal.sas',
+        placeholder: 'programs/principal.sas',
         help: 'sasMainProgramHelp',
         pattern: SAS_PROJECT_PATH,
       },
-      // L'archive et le dépôt composent `archive` / `repository` (`compose`) : ils s'excluent.
+      // The archive and the repository compose `archive` / `repository` (`compose`): they are exclusive.
       {
         name: 'sasArchive',
         kind: 'select',
@@ -1773,7 +1774,7 @@ const SPECS: TypeSpec[] = [
         initial: '',
         label: 'sasRepositoryUrl',
         help: 'sasRepositoryUrlHelp',
-        placeholder: 'https://git.exemple.fr/equipe/projet-sas.git',
+        placeholder: 'https://git.example.com/team/sas-project.git',
         pattern: /^https:\/\/\S+$/u,
       },
       {
@@ -1813,20 +1814,20 @@ const SPECS: TypeSpec[] = [
         kind: 'text',
         codec: 'text',
         initial: '',
-        placeholder: 's3://<bucket>/rapports',
+        placeholder: 's3://<bucket>/reports',
         help: 'sasOutputHelp',
         pattern: SAS_OUTPUT,
       },
       INSTANCE,
     ],
     refine: [
-      // Un programme : des lignes, ou un programme principal — dans le projet (archive, dépôt) ou, sans
-      // projet, dans /workspace, où arrivent les Bibliothèques du job (comme graal-api et le MCP).
+      // A program: lines, or a main program — in the project (archive, repository) or, without a
+      // project, in /workspace, where the job's Libraries arrive (like graal-api and the MCP).
       {
         check: (values) => strings(values['lines']).length > 0 || text(values['sasMainProgram']),
         path: 'lines',
       },
-      // L'archive et le dépôt s'excluent (graal-api refuse les deux en 400).
+      // The archive and the repository are exclusive (graal-api rejects both with a 400).
       { check: (values) => !(sasArchiveKey(values) && trimmed(values, 'repositoryUrl')), path: 'sasArchive' },
     ],
     composes: ['archive', 'repository'],
@@ -1842,8 +1843,8 @@ const SPECS: TypeSpec[] = [
               revision: trimmed(values, 'repositoryRevision'),
               path: trimmed(values, 'repositoryPath'),
               username: trimmed(values, 'repositoryUsername'),
-              // Scellé par graal-api à l'écriture avec la clé du job. Seule une SAISIE part : ce formulaire
-              // crée (ou duplique) un job, et un `enc:v1:…` relu appartient à un autre job.
+              // Sealed by graal-api on write with the job's key. Only TYPED input is sent: this form
+              // creates (or duplicates) a job, and an `enc:v1:…` read back belongs to another job.
               password: trimmed(values, 'repositoryPassword'),
             })
           : undefined,
@@ -1860,19 +1861,19 @@ const SPECS: TypeSpec[] = [
         repositoryRevision: field('revision'),
         repositoryPath: field('path'),
         repositoryUsername: field('username'),
-        // Jamais repris (scellé pour l'autre job) : le champ reste vide, l'écran demande de le ressaisir.
+        // Never reused (sealed for the other job): the field stays empty, the screen asks to type it again.
         [SAS_PASSWORD_TO_REENTER]: field('password') ? true : undefined,
       });
     },
   },
-  // ADR 0110 : un pipeline dlt tiré d'un dépôt git, lancé dans l'image dlt de la plateforme (aucune image du client).
+  // ADR 0110: a dlt pipeline pulled from a git repository, launched in the platform's dlt image (no customer image).
   {
     type: 'dlt',
     icon: DatabaseIcon,
     group: 'data',
     contract: 'DltOptions',
     fields: [
-      // Mêmes clés que le dépôt d'un projet SAS (même valeur initiale) ; pas de sous-dossier : `project_dir` en tient lieu.
+      // Same keys as the repository of a SAS project (same initial value); no subfolder: `project_dir` stands in for it.
       {
         name: 'repositoryUrl',
         kind: 'text',
@@ -1881,7 +1882,7 @@ const SPECS: TypeSpec[] = [
         initial: '',
         label: 'dltRepositoryUrl',
         help: 'dltRepositoryUrlHelp',
-        placeholder: 'https://git.exemple.fr/data/pipelines.git',
+        placeholder: 'https://git.example.com/data/pipelines.git',
         pattern: /^https:\/\/\S+$/u,
       },
       {
@@ -1926,7 +1927,7 @@ const SPECS: TypeSpec[] = [
         help: 'dltPythonPathHelp',
         pattern: DLT_PATH,
       },
-      // Un point d'entrée, et un seul (règle croisée) : `python -m <module>` ou `python <fichier>`.
+      // One entry point, and only one (cross rule): `python -m <module>` or `python <file>`.
       {
         name: 'dltModule',
         option: 'module',
@@ -1957,14 +1958,14 @@ const SPECS: TypeSpec[] = [
         help: 'dltPipelineNameHelp',
         pattern: DLT_PIPELINE,
       },
-      // La sortie réseau du run (hôte git, API lues) : les connexions `http` du projet vers ces hôtes.
+      // The run's network egress (git host, APIs read): the project's `http` connections to these hosts.
       {
         name: 'dltConnections',
         option: 'connections',
         kind: 'list',
         codec: 'list',
         initial: [],
-        // Choisies par leur NOM dans les connexions du projet (retour de Vincent, 2026-11-06).
+        // Chosen by their NAME among the project's connections (Vincent's feedback, 2026-11-06).
         catalog: 'projectConnections',
         help: 'dltConnectionsHelp',
       },
@@ -1984,7 +1985,7 @@ const SPECS: TypeSpec[] = [
               url,
               revision: trimmed(values, 'repositoryRevision'),
               username: trimmed(values, 'repositoryUsername'),
-              // Scellé par graal-api à l'écriture avec la clé du job, comme pour sas : seule une SAISIE part.
+              // Sealed by graal-api on write with the job's key, as for sas: only TYPED input is sent.
               password: trimmed(values, 'repositoryPassword'),
             })
           : undefined,
@@ -1998,12 +1999,12 @@ const SPECS: TypeSpec[] = [
         repositoryUrl: field('url'),
         repositoryRevision: field('revision'),
         repositoryUsername: field('username'),
-        // Scellé pour l'autre job : jamais repris, l'écran demande de le ressaisir (comme sas).
+        // Sealed for the other job: never reused, the screen asks to type it again (like sas).
         [SAS_PASSWORD_TO_REENTER]: field('password') ? true : undefined,
       });
     },
   },
-  // ADR 0118 : les migrations dbmate d'un dépôt git, lancées dans l'image dbmate de la plateforme (aucune image du client).
+  // ADR 0118: the dbmate migrations of a git repository, launched in the platform's dbmate image (no customer image).
   {
     type: 'dbmate',
     icon: DatabaseIcon,
@@ -2018,7 +2019,7 @@ const SPECS: TypeSpec[] = [
         initial: '',
         label: 'dbmateRepositoryUrl',
         help: 'dbmateRepositoryUrlHelp',
-        placeholder: 'https://git.exemple.fr/data/base.git',
+        placeholder: 'https://git.example.com/data/base.git',
         pattern: /^https:\/\/\S+$/u,
       },
       {
@@ -2088,7 +2089,8 @@ const SPECS: TypeSpec[] = [
         help: 'dbmatePythonPathHelp',
         pattern: DLT_PATH,
       },
-      // La base visée : la liaison `destination` donne DATABASE_URL ; les connexions réseau ouvrent la sortie du run.
+      // The target database: the `destination` binding gives DATABASE_URL; the network connections open the run's
+      // egress.
       {
         name: 'dbmateConnections',
         option: 'connections',
@@ -2100,7 +2102,7 @@ const SPECS: TypeSpec[] = [
       },
       INSTANCE,
     ],
-    // `after` ne s'exécute qu'après `up` ou `migrate`.
+    // `after` only executes after `up` or `migrate`.
     refine: {
       check: (values) =>
         !trimmed(values, 'dbmateAfter') ||
@@ -2134,7 +2136,7 @@ const SPECS: TypeSpec[] = [
       });
     },
   },
-  // Calcul distribué.
+  // Distributed compute.
   {
     type: 'dask',
     icon: SigmaIcon,
@@ -2171,8 +2173,8 @@ const SPECS: TypeSpec[] = [
     icon: SquareFunctionIcon,
     group: 'distributed',
     contract: 'BeamOptions',
-    // §3.22 (2026-11-09) : Java (jar, classe, -D) ou Python (un fichier OU un module) ; le langage choisit
-    // les champs montrés, un champ masqué ne part pas (l'API refuse les champs de l'autre langage, 400).
+    // §3.22 (2026-11-09): Java (jar, class, -D) or Python (a file OR a module); the language chooses
+    // the fields shown, a hidden field is not sent (the API rejects the other language's fields, 400).
     fields: [
       BEAM_LANGUAGE,
       { ...MAIN_LIBRARY, visibleWhen: beamJava },
@@ -2187,18 +2189,18 @@ const SPECS: TypeSpec[] = [
         codec: 'text',
         required: true,
         initial: 'direct',
-        // Le runner Spark n'est ni dans l'image beam-java ni dans beam-python : refusé par l'API (400).
+        // The Spark runner is in neither the beam-java nor the beam-python image: rejected by the API (400).
         choices: ['direct', 'flink'],
         help: 'runnerHelp',
       },
       { ...PROPERTIES, visibleWhen: beamJava },
       INSTANCE,
-      // Le cluster Flink du run n'existe qu'avec le FlinkRunner (`FlinkClusterSpec`).
+      // The run's Flink cluster only exists with the FlinkRunner (`FlinkClusterSpec`).
       { ...instance('jobManagerInstanceType', 'job_manager_instance_type'), visibleWhen: beamOnFlink },
       { ...instance('taskManagerInstanceType', 'task_manager_instance_type'), visibleWhen: beamOnFlink },
       { ...taskManagers(1, 0), visibleWhen: beamOnFlink },
     ],
-    // `language` n'est émis que pour Python : un job Java reste octet pour octet celui d'avant (défaut `java`).
+    // `language` is only emitted for Python: a Java job stays byte for byte as before (default `java`).
     composes: ['language'],
     compose: (values) => (beamPython(values) ? { language: BEAM_PYTHON } : {}),
     decompose: (options) => {
@@ -2213,7 +2215,7 @@ const SPECS: TypeSpec[] = [
     type: 'pulsar',
     icon: RadioTowerIcon,
     group: 'distributed',
-    // Un Pulsar standalone démarré par graal dans le pod du run, puis le programme de l'utilisateur.
+    // A standalone Pulsar started by graal in the run's pod, then the user's program.
     contract: 'PulsarJobOptions',
     fields: [
       MAIN_LIBRARY,
@@ -2237,17 +2239,17 @@ const SPECS: TypeSpec[] = [
     contract: 'MapReduceOptions',
     fields: jvmFields,
   },
-  // Lot L02 (ADR 0042 §4) : un .ipynb exécuté de bout en bout par nbclient dans l'image jupyter ;
-  // le notebook exécuté et son HTML partent dans un run MLflow du projet. Un chemin dans les fichiers
-  // du job OU le notebook collé ; les paramètres sont un objet JSON (le champ `keyvalue` des patterns
-  // ne sait pas ajouter une première paire, voir ml-forms.ts), injectés après la cellule `parameters`.
+  // Lot L02 (ADR 0042 §4): a .ipynb executed end to end by nbclient in the jupyter image;
+  // the executed notebook and its HTML go into an MLflow run of the project. A path in the job's
+  // files OR the pasted notebook; the parameters are a JSON object (the patterns' `keyvalue` field
+  // cannot add a first pair, see ml-forms.ts), injected after the `parameters` cell.
   {
     type: 'notebook',
     icon: FileCode2Icon,
     group: 'ml',
     contract: 'NotebookOptions',
-    // Les motifs font aussi entrer ces champs facultatifs dans le schéma zod : sans eux, la règle
-    // croisée ci-dessous ne les verrait pas (un objet zod retire les clés qu'il ne déclare pas).
+    // The patterns also bring these optional fields into the zod schema: without them, the cross
+    // rule below would not see them (a zod object strips the keys it does not declare).
     fields: [
       {
         name: 'notebook',
@@ -2255,7 +2257,7 @@ const SPECS: TypeSpec[] = [
         kind: 'text',
         codec: 'text',
         initial: '',
-        placeholder: 'analyse.ipynb',
+        placeholder: 'analysis.ipynb',
         help: 'notebookHelp',
         pattern: /\.ipynb$/u,
       },
@@ -2299,8 +2301,8 @@ const SPECS: TypeSpec[] = [
       INSTANCE,
     ],
     refine: {
-      // Exactement l'un des deux : le chemin d'un .ipynb des fichiers du job, ou le notebook collé ;
-      // et des paramètres, s'il y en a, en objet JSON.
+      // Exactly one of the two: the path of a .ipynb in the job's files, or the pasted notebook;
+      // and parameters, if any, as a JSON object.
       check: (values) =>
         Boolean(trimmed(values, 'notebook')) !== Boolean(trimmed(values, 'notebookSource')) &&
         notebookParameters(values) !== null,
@@ -2318,7 +2320,7 @@ const SPECS: TypeSpec[] = [
           : '',
     }),
   },
-  // Apprentissage : N pods indexés avec rendez-vous (registre §0).
+  // Training: N indexed pods with rendezvous (registry §0).
   {
     type: 'tensorflow',
     icon: BrainCircuitIcon,
@@ -2347,13 +2349,13 @@ const SPECS: TypeSpec[] = [
     contract: 'XgboostOptions',
     fields: [MODULE, REPLICAS, MEMBERS, GPU],
   },
-  // JVM et conteneurs.
+  // JVM and containers.
   {
     type: 'docker',
     icon: ShipIcon,
     group: 'jvm',
     contract: 'DockerOptions',
-    // L'image du job EST `options.image` : pas de seconde image (`docker_image`) à l'édition.
+    // The job's image IS `options.image`: no second image (`docker_image`) when editing.
     imageOverride: false,
     fields: [
       {
@@ -2363,7 +2365,7 @@ const SPECS: TypeSpec[] = [
         codec: 'text',
         required: true,
         initial: '',
-        placeholder: 'harbor.exemple.fr/projet/traitement:1.0.0',
+        placeholder: 'harbor.example.com/project/processing:1.0.0',
         help: 'imageHelp',
         pattern: IMAGE_REFERENCE,
       },
@@ -2373,7 +2375,7 @@ const SPECS: TypeSpec[] = [
         kind: 'text',
         codec: 'text',
         initial: '',
-        placeholder: 'python -m traitement',
+        placeholder: 'python -m processing',
       },
       {
         name: 'port',
@@ -2382,7 +2384,7 @@ const SPECS: TypeSpec[] = [
         codec: 'text',
         initial: '',
         pattern: /^\d{1,5}$/u,
-        // Aucune URL publique d'un job continu (décision B, 2026-11-26) : le Service seul, dans le cluster.
+        // No public URL for a continuous job (decision B, 2026-11-26): the Service only, inside the cluster.
         help: 'dockerPortHelp',
       },
       INSTANCE,
@@ -2428,9 +2430,9 @@ export const JOB_TYPE_REGISTRY = Object.fromEntries(
   SPECS.map((spec) => [spec.type, describe(spec)]),
 ) as Record<JobType, JobTypeDescriptor>;
 
-// --- champs communs à tous les types ----------------------------------------
+// --- fields common to all types -----------------------------------------------
 
-/** `name` du contrat : le legacy acceptait n'importe quoi ; les ressources k8s, non. */
+/** `name` of the contract: the legacy accepted anything; k8s resources do not. */
 export const jobBasicsSchema = z.object({
   name: z.custom<string>(
     (value) => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{1,62}$/u.test(value),
@@ -2451,8 +2453,8 @@ export const jobScheduleSchema = z
       (typeof values.cronExpression === 'string' && validateCron(values.cronExpression) === null),
     { path: ['cronExpression'], message: 'invalidCron' },
   )
-  // Un job planifié crée ses runs seul : il lui faut l'infrastructure qu'un clic sur « Exécuter »
-  // aurait demandée (`CronSchedule.infrastructure_id`, 400 `MISSING_PARAMETER` sinon).
+  // A scheduled job creates its runs on its own: it needs the infrastructure that a click on "Run"
+  // would have asked for (`CronSchedule.infrastructure_id`, 400 `MISSING_PARAMETER` otherwise).
   .refine((values) => values.scheduleType !== 'cron' || text(values.infrastructureId), {
     path: ['infrastructureId'],
     message: 'required',
@@ -2542,14 +2544,14 @@ export const jobCommonDefaults: FormValues = {
 };
 
 /**
- * Valeurs initiales de l'assistant : les champs communs, puis ceux de TOUS les types. Les clés
- * partagées (`instanceType`, `module`, `lines`…) ont la même valeur initiale d'un type à l'autre
- * (vérifié par test) : changer de type ne perd ni ne réinitialise ce qui a été saisi.
+ * Initial values of the wizard: the common fields, then those of ALL types. Shared
+ * keys (`instanceType`, `module`, `lines`…) have the same initial value from one type to another
+ * (checked by test): changing type neither loses nor resets what has been typed.
  */
 export const allJobDefaults = (): FormValues =>
   Object.assign({}, jobCommonDefaults, ...JOB_TYPES.map((type) => JOB_TYPE_REGISTRY[type].defaults));
 
-/** Valeurs initiales complètes pour un type donné (communes + spécifiques). */
+/** Complete initial values for a given type (common + specific). */
 export const jobDefaults = (type: JobType): FormValues => ({
   ...jobCommonDefaults,
   ...JOB_TYPE_REGISTRY[type].defaults,
@@ -2570,9 +2572,9 @@ const num = (values: FormValues, key: string): number | undefined =>
   typeof values[key] === 'number' ? (values[key] as number) : undefined;
 
 /**
- * Valeurs du formulaire → corps de `POST /projects/{projectId}/jobs` (schéma `Job`).
- * `continuous` n'est jamais posé : son seul effet legacy était de basculer sur le type `docker`,
- * qui est désormais un type à part entière (registre §4.3).
+ * Form values → body of `POST /projects/{projectId}/jobs` (`Job` schema).
+ * `continuous` is never set: its only legacy effect was to switch to the `docker` type,
+ * which is now a type in its own right (registry §4.3).
  */
 export function toJobPayload(projectId: string, values: FormValues): Record<string, unknown> {
   const type: JobType = JOB_TYPES.find((candidate) => candidate === values['type']) ?? 'python';
@@ -2612,8 +2614,8 @@ export function toJobPayload(projectId: string, values: FormValues): Record<stri
 }
 
 /**
- * `Job` du contrat → valeurs du formulaire, pour « Dupliquer ». Le nom repart vide : deux jobs
- * d'un projet ne portent pas le même, et c'est à l'utilisateur de le choisir.
+ * The contract's `Job` → form values, for "Duplicate". The name starts empty again: two jobs
+ * of a project do not carry the same one, and it is up to the user to choose it.
  */
 export function fromJob(job: Record<string, unknown>): FormValues {
   const options = (job['options'] ?? {}) as Record<string, unknown>;
@@ -2629,7 +2631,7 @@ export function fromJob(job: Record<string, unknown>): FormValues {
     description: typeof job['description'] === 'string' ? job['description'] : undefined,
     labels: job['labels'],
     env: options['env'],
-    // Dupliquer garde les connexions liées : le préfixe est un contrat du CODE du job (ADR 0109).
+    // Duplicating keeps the bound connections: the prefix is a contract of the job's CODE (ADR 0109).
     [BINDINGS_KEY]: bindingRows(options),
     parameters: job['parameters'],
     secrets: job['secrets'],

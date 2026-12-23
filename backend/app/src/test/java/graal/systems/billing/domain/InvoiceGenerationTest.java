@@ -64,13 +64,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * La génération d'une facture et de son PDF (L01, 2026-10-10, ADR 0037), sans base : les ports sont
- * simulés, le rendu PDFBox est réel, et le PDF produit est RELU (PDFBox {@code PDFTextStripper}) : le
- * numéro, la période et les montants imprimés sont ceux de la facture écrite.
+ * The generation of an invoice and its PDF (L01, 2026-10-10, ADR 0037), without a database: the ports are
+ * mocked, the PDFBox rendering is real, and the PDF produced is READ BACK (PDFBox {@code PDFTextStripper}):
+ * the number, period and amounts printed are those of the invoice written.
  */
 class InvoiceGenerationTest {
 
-    /** Un gestionnaire de transactions qui ne fait rien : la transaction réelle est prouvée par le contexte. */
+    /** A transaction manager that does nothing: the real transaction is proven by the context. */
     static final ReactiveTransactionManager NO_TRANSACTION = new ReactiveTransactionManager() {
         @Override
         public Mono<ReactiveTransaction> getReactiveTransaction(TransactionDefinition definition) {
@@ -161,14 +161,14 @@ class InvoiceGenerationTest {
         subscription.setContact(contact);
         when(this.subscriptions.findSubscriptions(this.tenant)).thenReturn(Flux.just(subscription));
 
-        // Un mois entier d'instance à 120 EUR/mois, et 10 Go sortants à 0,12 EUR/Go.
+        // A whole month of an instance at 120 EUR/month, and 10 GB egress at 0.12 EUR/GB.
         when(this.prices.findPrices(this.tenant)).thenReturn(Flux.just(
                 price(ProductType.INSTANCE, "m5.large", "120.00"),
                 price(ProductType.EGRESS, "internet", "0.12")));
         when(this.usages.getUsageFor(eq(this.tenant), anyMap(), any(), any())).thenReturn(Mono.just(List.of(
                 usage(ProductType.INSTANCE, "m5.large", Constants.MINUTES_IN_MONTH),
                 usage(ProductType.EGRESS, "internet", 10),
-                usage(ProductType.LOGS, "sans-prix", 5))));
+                usage(ProductType.LOGS, "without-price", 5))));
     }
 
     private static Price price(ProductType type, String reference, String amount) {
@@ -194,7 +194,7 @@ class InvoiceGenerationTest {
     }
 
     @Test
-    @DisplayName("une facture de septembre : lignes valorisées, totaux au centime, numéro de la séquence, PDF écrit dans la même chaîne")
+    @DisplayName("a September invoice: valued lines, totals to the cent, sequence number, PDF written in the same string")
     void anInvoiceIsComputedNumberedAndRendered() throws Exception {
         Invoice invoice = this.manager.createInvoice(this.tenant, Optional.of(YearMonth.of(2026, 9))).block();
 
@@ -211,7 +211,7 @@ class InvoiceGenerationTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<InvoiceItem>> items = ArgumentCaptor.forClass(List.class);
         verify(this.invoices).createInvoiceItems(eq(this.tenant), eq(invoice), items.capture());
-        assertThat(items.getValue()).as("le produit sans prix n'est pas facturé").hasSize(2);
+        assertThat(items.getValue()).as("the product without a price is not invoiced").hasSize(2);
         ArgumentCaptor<Blob> blob = ArgumentCaptor.forClass(Blob.class);
         verify(this.invoices).uploadInvoice(eq(this.tenant), eq(invoice), blob.capture());
         assertThat(blob.getValue().getMetadata().getFilename()).isEqualTo("invoice-GS-2026-0042.pdf");
@@ -234,7 +234,7 @@ class InvoiceGenerationTest {
     }
 
     @Test
-    @DisplayName("une facture existe déjà pour le mois : 400 INVOICE_ALREADY_EXISTS, aucun numéro tiré")
+    @DisplayName("an invoice already exists for the month: 400 INVOICE_ALREADY_EXISTS, no number drawn")
     void aSecondInvoiceForTheMonthIsRefused() {
         Invoice existing = new Invoice();
         existing.setId("GS41");
@@ -247,7 +247,7 @@ class InvoiceGenerationTest {
     }
 
     @Test
-    @DisplayName("une facture sans document se télécharge : son PDF est rendu depuis ses lignes, puis gardé")
+    @DisplayName("an invoice without a document can be downloaded: its PDF is rendered from its lines, then kept")
     void aStoredInvoiceWithoutDocumentIsRenderedOnDownload() throws Exception {
         RbacService rbac = mock(RbacService.class);
         when(rbac.doIfPermission(any(), any(String.class), any(String.class), any(String.class), org.mockito.ArgumentMatchers.<Mono<Object>>any())).thenAnswer(a -> a.getArgument(4));
@@ -285,7 +285,7 @@ class InvoiceGenerationTest {
     }
 
     @Test
-    @DisplayName("les montants s'impriment au format français, sans espace fine que la police n'a pas")
+    @DisplayName("amounts are printed in French format, without the narrow space that the font lacks")
     void amountsAreFrench() {
         assertThat(InvoicePdfRenderer.amount(eur("1440"))).isEqualTo("1 440,00 EUR");
         assertThat(InvoicePdfRenderer.amount(eur("0.005"))).isEqualTo("0,01 EUR");
@@ -301,24 +301,24 @@ class InvoiceGenerationTest {
         return ((BytesBlob) blob.getValue()).getData();
     }
 
-    /** Le validateur Factur-X de Mustang (veraPDF pour PDF/A-3, XSD et Schematron EN 16931 pour le XML). */
+    /** Mustang's Factur-X validator (veraPDF for PDF/A-3, XSD and EN 16931 Schematron for the XML). */
     static void assertFacturX(byte[] pdf, String name) {
         org.mustangproject.validator.ZUGFeRDValidator validator = new org.mustangproject.validator.ZUGFeRDValidator();
         String report = validator.validate(pdf, name);
         try {
-            // La preuve, gardée à côté des rapports de surefire.
+            // The proof, kept next to the surefire reports.
             java.nio.file.Files.createDirectories(java.nio.file.Path.of("target", "facturx"));
             java.nio.file.Files.writeString(java.nio.file.Path.of("target", "facturx", name + ".report.xml"), report);
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
-        assertThat(validator.wasCompletelyValid()).as("rapport du validateur Factur-X :\n" + report).isTrue();
+        assertThat(validator.wasCompletelyValid()).as("report of the Factur-X validator:\n" + report).isTrue();
         assertThat(report).contains("EN16931").contains("isCompliant=true").contains("flavour=3b");
-        assertThat(report).as("règles françaises de la facturation électronique (BR-FR)").doesNotContain("BR-FR");
+        assertThat(report).as("French electronic invoicing rules (BR-FR)").doesNotContain("BR-FR");
     }
 
     @Test
-    @DisplayName("la facture est un PDF/A-3 Factur-X EN 16931 VALIDE (validateur Mustang), signée PAdES B-B")
+    @DisplayName("the invoice is a VALID PDF/A-3 Factur-X EN 16931 (Mustang validator), signed PAdES B-B")
     void theInvoiceIsAValidSignedFacturX() throws Exception {
         byte[] pdf = issueSeptember();
 
@@ -336,17 +336,17 @@ class InvoiceGenerationTest {
             assertThat(signature.getSubFilter()).isEqualTo("ETSI.CAdES.detached");
             int[] range = signature.getByteRange();
             assertThat(range[0]).isZero();
-            assertThat((long) range[2] + range[3]).as("la signature couvre tout le fichier").isEqualTo(pdf.length);
+            assertThat((long) range[2] + range[3]).as("the signature covers the whole file").isEqualTo(pdf.length);
             org.bouncycastle.cms.CMSSignedData cms = new org.bouncycastle.cms.CMSSignedData(
                     new org.bouncycastle.cms.CMSProcessableByteArray(signature.getSignedContent(pdf)), new java.io.ByteArrayInputStream(signature.getContents(pdf)));
             org.bouncycastle.cms.SignerInformation signer = cms.getSignerInfos().getSigners().iterator().next();
             var holder = (org.bouncycastle.cert.X509CertificateHolder) cms.getCertificates().getMatches(signer.getSID()).iterator().next();
             assertThat(signer.verify(new org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder().build(holder))).isTrue();
             assertThat(signer.getSignedAttributes().get(org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers.id_aa_signingCertificateV2)).isNotNull();
-            assertThat(signer.getSignedAttributes().get(org.bouncycastle.asn1.cms.CMSAttributes.signingTime)).as("PAdES : pas de signing-time").isNull();
+            assertThat(signer.getSignedAttributes().get(org.bouncycastle.asn1.cms.CMSAttributes.signingTime)).as("PAdES: no signing-time").isNull();
             assertThat(holder.getSubject().toString()).contains("Opérateur graal SAS");
         }
-        // Le contenu signé est intact : modifier un octet du PDF casse la signature.
+        // The signed content is intact: changing one byte of the PDF breaks the signature.
         byte[] tampered = pdf.clone();
         tampered[100] ^= 1;
         try (PDDocument document = Loader.loadPDF(pdf)) {
@@ -361,7 +361,7 @@ class InvoiceGenerationTest {
     }
 
     @Test
-    @DisplayName("la clé générée est scellée et réutilisée : deux factures, une seule clé, un seul scellement")
+    @DisplayName("the generated key is sealed and reused: two invoices, a single key, a single sealing")
     void theGeneratedKeyIsSealedOnceAndReused() {
         InvoiceSigningKeys keys = TestSigning.keys(this.properties);
         int before = TestSigning.SEALS.get();
@@ -373,7 +373,7 @@ class InvoiceGenerationTest {
     }
 
     @Test
-    @DisplayName("annuler une facture : avoir GS-2026-0043 dans la même séquence (la facture d'avant D7 garde GS42), montants négatifs, PDF « AVOIR », Factur-X 381 valide")
+    @DisplayName("cancelling an invoice: credit note GS-2026-0043 in the same sequence (the invoice from before D7 keeps GS42), negative amounts, PDF “AVOIR”, valid Factur-X 381")
     void aCancelledInvoiceGetsANumberedCreditNote() throws Exception {
         Invoice original = new Invoice();
         original.setId("GS42");
@@ -393,7 +393,7 @@ class InvoiceGenerationTest {
         when(this.invoices.findInvoiceById(this.tenant, "GS42")).thenReturn(Mono.just(original));
         when(this.invoices.findInvoiceItems(this.tenant, original)).thenReturn(Flux.just(item));
         when(this.invoices.updateInvoice(eq(this.tenant), any())).thenAnswer(a -> Mono.just(a.getArgument(1)));
-        // doAnswer : un second when(…) appellerait le mock (argument nul) et déclencherait la réponse du @BeforeEach.
+        // doAnswer: a second when(…) would call the mock (null argument) and trigger the @BeforeEach answer.
         org.mockito.Mockito.doAnswer(a -> Mono.just(InvoiceNumber.of(2026, 43, a.<Supplier<Instant>>getArgument(0).get())))
                 .when(this.identifiers).nextInvoiceNumber(any());
         when(this.transactions.cancelOpenTransactions(eq(this.tenant), eq("GS42"), any())).thenReturn(Mono.just(1L));
@@ -424,7 +424,7 @@ class InvoiceGenerationTest {
     }
 
     @Test
-    @DisplayName("une facture émise ne se supprime plus : 400 INVOICE_ISSUED ; un avoir ne s'annule pas")
+    @DisplayName("an issued invoice can no longer be deleted: 400 INVOICE_ISSUED; a credit note cannot be cancelled")
     void anIssuedInvoiceIsNeverDeleted() {
         Invoice issued = new Invoice();
         issued.setId("GS42");
@@ -445,7 +445,7 @@ class InvoiceGenerationTest {
     }
 
     @Test
-    @DisplayName("émission automatique (ADR 0089) : même facture que POST /invoices quand il y a quelque chose à facturer")
+    @DisplayName("automatic issuance (ADR 0089): same invoice as POST /invoices when there is something to invoice")
     void theMonthlyIssueIsTheSameInvoice() {
         Invoice invoice = this.manager.issueMonthlyInvoice(this.tenant, YearMonth.of(2026, 9)).block();
         assertThat(invoice).isNotNull();
@@ -455,19 +455,19 @@ class InvoiceGenerationTest {
     }
 
     @Test
-    @DisplayName("rien à facturer : l'émission automatique ne rend RIEN et ne tire aucun numéro ; POST /invoices émet une facture à 0 € (inchangé)")
+    @DisplayName("nothing to invoice: automatic issuance returns NOTHING and draws no number; POST /invoices issues a €0 invoice (unchanged)")
     void nothingToInvoice() {
-        // Aucun usage du mois.
+        // No usage in the month.
         when(this.usages.getUsageFor(eq(this.tenant), anyMap(), any(), any())).thenReturn(Mono.just(List.of()));
         assertThat(this.manager.issueMonthlyInvoice(this.tenant, YearMonth.of(2026, 9)).blockOptional()).isEmpty();
-        // De l'usage, mais aucun prix pour ce qui a été consommé.
+        // Some usage, but no price for what was consumed.
         when(this.usages.getUsageFor(eq(this.tenant), anyMap(), any(), any())).thenReturn(Mono.just(List.of(
-                usage(ProductType.INSTANCE, "sans-prix", 600))));
+                usage(ProductType.INSTANCE, "without-price", 600))));
         assertThat(this.manager.issueMonthlyInvoice(this.tenant, YearMonth.of(2026, 9)).blockOptional()).isEmpty();
         verify(this.identifiers, never()).nextInvoiceNumber(any());
         verify(this.invoices, never()).createInvoice(any(), any());
 
-        // Le geste explicite de l'administrateur, lui, émet toujours (comportement de L01, documenté par ADR 0089).
+        // The administrator's explicit act, for its part, always issues (L01 behavior, documented by ADR 0089).
         Invoice zero = this.manager.createInvoice(this.tenant, Optional.of(YearMonth.of(2026, 9))).block();
         assertThat(zero).isNotNull();
         assertThat(zero.getTotal().isZero()).isTrue();

@@ -16,20 +16,20 @@ import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme/theme-provider';
 
 /**
- * Couleur du projet (retour de Vincent du 2026-11-06 : « la gestion actuelle, pas ouf ») — une palette
- * de pastilles (`lib/project-colors.ts`, tokens seulement) et l'aperçu EN DIRECT du bloc « Projet » de la
- * barre latérale (règle 22), en sombre et en clair.
+ * Project color (feedback from Vincent of 2026-11-06: "the current handling, not great") — a palette
+ * of swatches (`lib/project-colors.ts`, tokens only) and the LIVE preview of the "Project" block of the
+ * sidebar (rule 22), in dark and light.
  *
- * Stockage inchangé : le champ `badge` du projet, un nom de ton. Une valeur hors palette (repère `#hex`
- * de l'ancienne console) est signalée et laissée telle quelle tant qu'on n'a rien choisi. Enregistrer
- * émet le JSON Patch de ce seul champ (`toJsonPatch` : `replace /badge`, ou `add` s'il manquait) ;
- * sans changement, aucune requête.
+ * Storage unchanged: the project's `badge` field, a tone name. A value outside the palette (`#hex` marker
+ * of the old console) is flagged and left as is until something has been chosen. Saving
+ * emits the JSON Patch of that single field (`toJsonPatch`: `replace /badge`, or `add` if it was missing);
+ * without a change, no request.
  *
- * L'aperçu SOMBRE n'existe que si la console est en sombre : c'était vrai des anciens tokens, dont les
- * valeurs sombres étaient les défauts de `:root` sans sélecteur propre (un sous-arbre `data-mode="dark"`
- * dans une page claire restait clair). `@graalsystems/tokens` les redéclare désormais sous `[data-mode="dark"]` :
- * l'aperçu sombre serait possible partout, mais la page garde son comportement (migration sans écart).
- * L'aperçu clair, lui, se pose partout.
+ * The DARK preview exists only if the console is in dark mode: this was true of the old tokens, whose
+ * dark values were the `:root` defaults with no selector of their own (a `data-mode="dark"` subtree
+ * in a light page stayed light). `@graalsystems/tokens` now redeclares them under `[data-mode="dark"]`:
+ * the dark preview would be possible everywhere, but the page keeps its behavior (gapless migration).
+ * The light preview, for its part, can be placed anywhere.
  */
 export function ProjectColorSection({ tenantId, project }: { tenantId: string; project: ContractProject }) {
   const { t } = useTranslation();
@@ -48,10 +48,10 @@ export function ProjectColorSection({ tenantId, project }: { tenantId: string; p
     onSuccess: async (saved) => {
       toast.success(t('projectColor.saved'));
       queryClient.setQueryData(queryKeys.project(tenantId, project.id ?? ''), saved);
-      // La barre latérale lit la liste des projets : elle prend la nouvelle couleur.
+      // The sidebar reads the project list: it picks up the new color.
       await queryClient.invalidateQueries({ queryKey: queryKeys.projects(tenantId) });
     },
-    // Un 501 n'est pas une panne : ton neutre (règle 2 de la console), le reste en erreur.
+    // A 501 is not an outage: neutral tone (console rule 2), the rest as errors.
     onError: (error) => {
       const kind = classifyError(error);
       const description = problemDescription(t, kind, error);

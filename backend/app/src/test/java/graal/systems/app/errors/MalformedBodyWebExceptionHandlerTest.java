@@ -12,22 +12,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MalformedBodyWebExceptionHandlerTest {
 
     @Test
-    @DisplayName("une erreur de lecture HORS du corps de requête (ligne en base illisible) reste un 500")
+    @DisplayName("a read error OUTSIDE the request body (unreadable database row) remains a 500")
     void readErrorOutsideTheRequestIsNotAClientError() {
         RuntimeException fromDatabase = null;
         try {
-            JsonMapper.builder().build().readTree("{\"cassé");
+            JsonMapper.builder().build().readTree("{\"broken");
         } catch (JacksonException e) {
-            fromDatabase = new RuntimeException(e); // comme JsonUtils.parseJson
+            fromDatabase = new RuntimeException(e); // like JsonUtils.parseJson
         }
         assertThat(fromDatabase).isNotNull();
         assertThat(MalformedBodyWebExceptionHandler.isMalformedBody(fromDatabase)).isFalse();
     }
 
     @Test
-    @DisplayName("une DecodingException de Spring (codec du corps) est une faute du client")
+    @DisplayName("a Spring DecodingException (body codec) is a client fault")
     void decodingExceptionIsAClientError() {
         assertThat(MalformedBodyWebExceptionHandler.isMalformedBody(new DecodingException("JSON decoding error"))).isTrue();
-        assertThat(MalformedBodyWebExceptionHandler.isMalformedBody(new IllegalStateException("autre"))).isFalse();
+        assertThat(MalformedBodyWebExceptionHandler.isMalformedBody(new IllegalStateException("other"))).isFalse();
     }
 }

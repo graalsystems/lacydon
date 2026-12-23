@@ -6,7 +6,7 @@ import { TokenDetailPage } from '@/features/access/tokens/token-detail-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Jeton API personnel (`/applications/{id}`) : un seul onglet, le résumé. */
+/** Personal API token (`/applications/{id}`): a single tab, the summary. */
 export const Route = createFileRoute('/$tenant/tokens/api/$applicationId')({
   validateSearch: (search: Record<string, unknown>): { tab: TokenTab } => ({
     tab: TOKEN_TABS.parse(search['tab']),

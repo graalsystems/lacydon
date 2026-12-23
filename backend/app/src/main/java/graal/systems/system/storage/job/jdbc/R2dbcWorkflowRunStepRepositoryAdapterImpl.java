@@ -18,11 +18,11 @@ import java.time.ZoneOffset;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * {@code s_system.workflow_run_step} (changelog {@code job-updates-1.18-workflow-steps}) et le statut
- * de {@code s_system.workflow_run}. Les dates de la table des étapes sont des {@code timestamptz} liés
- * en {@code OffsetDateTime} UTC (un {@code Instant} nu est interprété dans le fuseau de la session) ;
- * celles de {@code workflow_run} restent des {@code timestamp} relus par le codec {@code Instant}
- * (dette 9), comme {@link R2dbcWorkflowRepositoryAdapterImpl}.
+ * {@code s_system.workflow_run_step} (changelog {@code job-updates-1.18-workflow-steps}) and the status
+ * of {@code s_system.workflow_run}. The dates of the step table are {@code timestamptz} bound
+ * as UTC {@code OffsetDateTime} (a bare {@code Instant} is interpreted in the session's time zone);
+ * those of {@code workflow_run} remain {@code timestamp} re-read through the {@code Instant} codec
+ * (debt 9), like {@link R2dbcWorkflowRepositoryAdapterImpl}.
  */
 @Service
 public class R2dbcWorkflowRunStepRepositoryAdapterImpl implements WorkflowRunStepRepositoryAdapter {
@@ -108,7 +108,7 @@ public class R2dbcWorkflowRunStepRepositoryAdapterImpl implements WorkflowRunSte
                 .bind("attempt", step.attempt())
                 .bind("job_id", fromOrEmpty(step.jobId(), String.class))
                 .bind("status", step.status())
-                // Une étape terminée dès sa réservation (ErrorTask, condition qui échoue) porte sa raison (2026-10-19).
+                // A step finished as soon as it is reserved (ErrorTask, failing condition) carries its reason (2026-10-19).
                 .bind("error", fromOrEmpty(step.error(), String.class))
                 .bind("created", utc(step.created()))
                 .bind("job_run_id", fromOrEmpty(step.jobRunId(), String.class))

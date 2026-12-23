@@ -63,10 +63,10 @@ public class R2DbcLocalUserRepositoryAdapterImpl implements LocalUserRepositoryA
     };
 
     /**
-     * Ce que {@code s_iam.user.password} porte, pour TOUT utilisateur. Jusqu'au 2026-10-02 la création
-     * y écrivait le mot de passe reçu, EN CLAIR (l'adaptateur Keycloak rend l'utilisateur tel qu'il
-     * l'a reçu) ; mesuré sur dev : 2 lignes sur 2. Rien ne relit cette colonne pour authentifier.
-     * Purge des lignes d'avant : changelog {@code iam-updates-1.0-mot-de-passe}.
+     * What {@code s_iam.user.password} holds, for EVERY user. Until 2026-10-02 creation
+     * wrote there the received password, IN CLEAR TEXT (the Keycloak adapter returns the user as it
+     * received it); measured on dev: 2 rows out of 2. Nothing reads this column back to authenticate.
+     * Purge of the earlier rows: changelog {@code iam-updates-1.0-mot-de-passe}.
      */
     public static final String STORED_PASSWORD = "***************";
 
@@ -123,15 +123,15 @@ public class R2DbcLocalUserRepositoryAdapterImpl implements LocalUserRepositoryA
                 .bind("description", fromOrEmpty(user.getDescription(), String.class))
                 .bind("username", user.getUsername())
                 .bind("origin", fromOrEmpty(user.getOrigin(), String.class))
-                // Le mot de passe vit dans Keycloak, et là seulement : la colonne ne porte que le masque.
+                // The password lives in Keycloak, and there only: the column only holds the mask.
                 .bind("password", STORED_PASSWORD)
                 .bind("created", user.getCreated())
                 .bind("updated", user.getUpdated())
                 .bind("metadata", fromOrEmpty(JsonUtils.toJson(this.objectMapper, user.getMetadata(), new TypeReference<>() {
                 }), String.class))
                 .bind("locked", user.isLocked())
-                // Dette 29 (2026-10-02) : sur conflit, la ligne existante garde SON id ; rendre l'objet
-                // en mémoire donnait l'UUID tiré par l'appelant, qui ne désigne aucune ligne.
+                // Debt 29 (2026-10-02): on conflict, the existing row keeps ITS id; returning the in-memory
+                // object gave the UUID drawn by the caller, which designates no row.
                 .map(row -> row.get("id", String.class))
                 .one()
                 .map(id -> {
@@ -166,22 +166,22 @@ public class R2DbcLocalUserRepositoryAdapterImpl implements LocalUserRepositoryA
                 .bind("email", user.getEmail())
                 .bind("description", fromOrEmpty(user.getDescription(), String.class))
                 .bind("username", user.getUsername())
-                // ADR 0121 : l'adoption d'un compte par SCIM pose `origin = scim` ; absente, l'origine reste.
+                // ADR 0121: adopting an account through SCIM sets `origin = scim`; if absent, the origin stays.
                 .bind("origin", fromOrEmpty(user.getOrigin(), String.class))
                 .bind("updated", user.getUpdated())
                 .bind("metadata", fromOrEmpty(JsonUtils.toJson(this.objectMapper, user.getMetadata(), new TypeReference<>() {
                 }), String.class))
                 .bind("locked", user.isLocked())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(user, () -> StandardErrorCodes.USER_NOT_FOUND.getError(user.getId())));
     }
 
     @Override
     public Mono<User> updateProfile(Tenant tenant, User user) {
         log.debug("Update profile of user {} on {}/{}", user.getId(), tenant.getName(), tenant.getId());
-        // Revue sécurité de #1035 : sa propre fiche réécrivait TOUTE la ligne lue au début de la requête — un
-        // verrouillage posé entre-temps par un administrateur était effacé. Ici, le profil seul ; le reste est relu.
+        // Security review of #1035: one's own record rewrote the WHOLE row read at the start of the request — a
+        // lock set in the meantime by an administrator was erased. Here, the profile only; the rest is read back.
         return this.databaseClient
                 .sql("""
                         update s_iam.user set
@@ -210,9 +210,9 @@ public class R2DbcLocalUserRepositoryAdapterImpl implements LocalUserRepositoryA
                 .bind("tenant_id", tenant.getId())
                 .bind("id", id)
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.USER_NOT_FOUND.getError(id)))
-                // Dette 17 : ses appartenances aux groupes partent avec lui.
+                // Debt 17: their group memberships go with them.
                 .then(this.databaseClient
                         .sql("delete from s_iam.group_member where tenant_id = :tenant_id and user_id = :id")
                         .bind("tenant_id", tenant.getId())
@@ -273,7 +273,7 @@ public class R2DbcLocalUserRepositoryAdapterImpl implements LocalUserRepositoryA
     @Override
     public Flux<User> findUsersByRemoteUserIds(Tenant tenant, List<String> remoteUserIds) {
         if (remoteUserIds == null || remoteUserIds.isEmpty()) {
-            // `in ()` est une erreur de syntaxe SQL : un locataire sans événement Keycloak rendait 500 sur son audit (2026-10-05)
+            // `in ()` is a SQL syntax error: a tenant without a Keycloak event returned 500 on its audit (2026-10-05)
             return Flux.empty();
         }
         return this.databaseClient

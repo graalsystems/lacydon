@@ -28,29 +28,29 @@ import org.springframework.http.codec.multipart.Part;
 import org.springframework.web.server.adapter.ForwardedHeaderTransformer;
 
 /**
- * Les beans que les neuf anciens services declaraient chacun de leur cote, reunis ici une bonne
- * fois — etape 3 de l'ordre anti-casse de {@code docs/plan-relance.md}.
+ * The beans that the nine former services each declared on their own side, gathered here once and for
+ * all — step 3 of the anti-breakage order of {@code docs/relaunch-plan.md}.
  *
- * <h2>Pourquoi c'est bloquant et pas cosmetique</h2>
- * <p>Deux definitions de bean portant le MEME nom dans un meme contexte ne se fusionnent pas :
- * depuis Boot 2.1, {@code spring.main.allow-bean-definition-overriding} est a {@code false} et le
- * demarrage echoue sur {@code BeanDefinitionOverrideException}. Mis a {@code true}, c'est pire :
- * la derniere definition lue gagne <strong>en silence</strong>. Compte mesure sur l'arbre du S2 :
+ * <h2>Why it is blocking and not cosmetic</h2>
+ * <p>Two bean definitions carrying the SAME name in the same context do not merge:
+ * since Boot 2.1, {@code spring.main.allow-bean-definition-overriding} is {@code false} and
+ * startup fails on {@code BeanDefinitionOverrideException}. Set to {@code true}, it is worse:
+ * the last definition read wins <strong>silently</strong>. Count measured on the S2 tree:
  * {@code instantFactory} x9, {@code forwardedHeaderTransformer} x8, {@code codecCustomizer} x8,
  * {@code apiRouterFunction} x8.</p>
  *
- * <h2>Deux traitements, pas un</h2>
+ * <h2>Two treatments, not one</h2>
  * <ul>
- *   <li><strong>Beans identiques</strong> ({@code instantFactory}, {@code forwardedHeaderTransformer},
- *       {@code codecCustomizer}) : une seule definition, ici. Les copies des modules restent en
- *       place mais passent {@code @ConditionalOnMissingBean}, pour que chaque module reste montable
- *       seul par ses propres tests. Le determinisme tient a une chose : {@code CoreBeans} est le
- *       PREMIER {@code @Import} de {@link GraalApplication}, donc ses definitions sont enregistrees
- *       avant que la condition des modules ne soit evaluee.</li>
- *   <li><strong>Beans differents portant le meme nom</strong> ({@code apiRouterFunction}) :
- *       surtout pas de fusion. Chaque module garde SON routeur, renomme
- *       {@code <service>ApiRouterFunction}. WebFlux compose tous les beans {@code RouterFunction}
- *       du contexte ; il suffit que les noms different. C'est le « noms par contexte » de
+ *   <li><strong>Identical beans</strong> ({@code instantFactory}, {@code forwardedHeaderTransformer},
+ *       {@code codecCustomizer}): a single definition, here. The modules' copies stay in
+ *       place but become {@code @ConditionalOnMissingBean}, so that each module remains mountable
+ *       on its own by its own tests. Determinism depends on one thing: {@code CoreBeans} is the
+ *       FIRST {@code @Import} of {@link GraalApplication}, so its definitions are registered
+ *       before the modules' condition is evaluated.</li>
+ *   <li><strong>Different beans carrying the same name</strong> ({@code apiRouterFunction}):
+ *       above all no merge. Each module keeps ITS router, renamed
+ *       {@code <service>ApiRouterFunction}. WebFlux composes all the {@code RouterFunction} beans
+ *       of the context; it is enough for the names to differ. This is the "names per context" of
  *       {@code .claude/agents/java-merge.md}.</li>
  * </ul>
  */
@@ -58,30 +58,30 @@ import org.springframework.web.server.adapter.ForwardedHeaderTransformer;
 public class CoreBeans {
 
     /**
-     * Horloge injectable. Neuf {@code DomainConfiguration} la declaraient a l'identique
-     * ({@code new DefaultInstantFactory()}), sans aucun ecart de comportement.
+     * Injectable clock. Nine {@code DomainConfiguration} declared it identically
+     * ({@code new DefaultInstantFactory()}), without any difference in behavior.
      */
     @Bean
     public InstantFactory instantFactory() {
         return new DefaultInstantFactory();
     }
 
-    /** Les identifiants dérivés des endpoints de serving (F7.4, ADR 0063), de la même racine que le coffre. */
+    /** The derived identifiers of the serving endpoints (F7.4, ADR 0063), from the same root as the vault. */
     @Bean
     public graal.systems.core.EndpointKeys endpointKeys(@Value("${graal.secrets.salt-key:}") String secret) {
         return new graal.systems.core.EndpointKeys(secret);
     }
 
-    /** La clé des espaces de travail (ADR 0028) : cookie de session signé, identifiant dérivé de l'outil. */
+    /** The key of the workspaces (ADR 0028): signed session cookie, derived identifier of the tool. */
     @Bean
     public WorkspaceKeys workspaceKeys(@Value("${platform.workspace.proxy-cookie-secret:}") String secret) {
         return new WorkspaceKeys(secret);
     }
 
     /**
-     * Prise en compte des en-tetes {@code Forwarded} / {@code X-Forwarded-*}. WebFlux va chercher
-     * ce bean <strong>par son nom</strong> ({@code WebHttpHandlerBuilder.FORWARDED_HEADER_TRANSFORMER_BEAN_NAME}) :
-     * il ne faut surtout pas le renommer par service, contrairement au routeur.
+     * Handling of the {@code Forwarded} / {@code X-Forwarded-*} headers. WebFlux looks up
+     * this bean <strong>by its name</strong> ({@code WebHttpHandlerBuilder.FORWARDED_HEADER_TRANSFORMER_BEAN_NAME}):
+     * it must absolutely not be renamed per service, unlike the router.
      */
     @Bean
     public ForwardedHeaderTransformer forwardedHeaderTransformer() {
@@ -89,16 +89,16 @@ public class CoreBeans {
     }
 
     /**
-     * Client d'administration Keycloak. {@code iam/extensions/keycloak-adapter} et
-     * {@code tenant/extensions/keycloak-identity-adapter} le declaraient a l'identique (meme
-     * constructeur, memes proprietes, meme {@code ResteasyClient}) : un seul suffit, et deux
-     * feraient deux pools de connexions vers le meme Keycloak.
+     * Keycloak administration client. {@code iam/extensions/keycloak-adapter} and
+     * {@code tenant/extensions/keycloak-identity-adapter} declared it identically (same
+     * constructor, same properties, same {@code ResteasyClient}): one is enough, and two
+     * would make two connection pools to the same Keycloak.
      */
     /*
-     * S3+ : `keycloak.backchannel-endpoint`, PAS `keycloak.auth-endpoint`. Le provisionnement
-     * des realms est un appel de serveur a serveur ; l'URL publique n'y servait qu'a faire
-     * sortir le pod par l'ingress pour revenir sur le service d'a cote. Vide cote chart, la
-     * propriete retombe sur l'URL publique : comportement inchange par defaut.
+     * S3+: `keycloak.backchannel-endpoint`, NOT `keycloak.auth-endpoint`. Realm
+     * provisioning is a server-to-server call; the public URL only served to make the pod
+     * go out through the ingress to come back to the service next door. Left empty on the chart side, the
+     * property falls back to the public URL: behavior unchanged by default.
      */
     @Bean
     public Keycloak keycloakAdminClient(
@@ -119,13 +119,13 @@ public class CoreBeans {
     }
 
     /**
-     * Client REST du client d'administration Keycloak.
+     * REST client of the Keycloak administration client.
      *
-     * <p>Verification TLS ACTIVE (truststore de la JVM) depuis le 2026-10-05 : le
-     * {@code disableTrustManager()} herite des deux modules d'origine est retire. Le backchannel
-     * est en HTTP interne sur dev et prod, l'URL publique porte un certificat Let's Encrypt ; un
-     * Keycloak a certificat prive se declare par le truststore de la JVM, jamais en coupant la
-     * verification. {@code NoInsecureTlsTest} le garde.</p>
+     * <p>TLS verification ACTIVE (JVM truststore) since 2026-10-05: the
+     * {@code disableTrustManager()} inherited from the two original modules is removed. The backchannel
+     * is internal HTTP on dev and prod, the public URL carries a Let's Encrypt certificate; a
+     * Keycloak with a private certificate is declared through the JVM truststore, never by switching off
+     * verification. {@code NoInsecureTlsTest} guards it.</p>
      */
     @Bean
     public ResteasyClient resteasyClient() {
@@ -135,7 +135,7 @@ public class CoreBeans {
     }
 
     /**
-     * Plafond de taille des en-tetes de parties multipart, identique dans les huit modules REST.
+     * Size cap of multipart part headers, identical in the eight REST modules.
      */
     @Bean
     public CodecCustomizer codecCustomizer() {

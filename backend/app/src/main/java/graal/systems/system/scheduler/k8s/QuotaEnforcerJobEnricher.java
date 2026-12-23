@@ -41,49 +41,50 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Les quotas de RESSOURCES des runs, appliqués au lancement (SEC-12, 2026-10-06). Avant, ce fichier
- * était commenté à 54 lignes sur 63 (déjà dans le legacy) : un locataire pouvait lancer autant de runs,
- * aussi gros, qu'il voulait sur le cluster partagé, et affamer les autres (déni de service entre
- * locataires). Les quotas de NOMBRE d'objets ({@code jobs.max}, {@code workspaces.max}…) étaient, eux,
- * appliqués à la création.
+ * The RESOURCE quotas of runs, applied at launch (SEC-12, 2026-10-06). Before, this file
+ * had 54 lines out of 63 commented out (already in the legacy): a tenant could launch as many runs,
+ * as big as they wanted, on the shared cluster, and starve the others (denial of service between
+ * tenants). The quotas on the NUMBER of objects ({@code jobs.max}, {@code workspaces.max}…) were
+ * applied at creation.
  *
- * <p>Enrichisseur de RUN, pas de job : il passe sur tout lancement — {@code POST /jobs/{id}/runs}, une
- * échéance cron ({@code JobPlanner}), une étape de workflow — avant l'écriture du run et avant tout
- * objet Kubernetes, et en PREMIER ({@link Ordered#HIGHEST_PRECEDENCE}). Il relit le job tel qu'il est
- * au lancement : un PATCH après la création ne contourne rien.</p>
+ * <p>An enricher of the RUN, not of the job: it goes over every launch — {@code POST /jobs/{id}/runs}, a
+ * cron occurrence ({@code JobPlanner}), a workflow step — before the run is written and before any
+ * Kubernetes object, and FIRST ({@link Ordered#HIGHEST_PRECEDENCE}). It re-reads the job as it is
+ * at launch: a PATCH after creation circumvents nothing.</p>
  *
- * <p>Clés lues (portée tenant, puis sku, puis default, comme les autres quotas — {@code QuotaManager}) :</p>
+ * <p>Keys read (tenant scope, then sku, then default, like the other quotas — {@code QuotaManager}):</p>
  * <ul>
- *   <li>{@value Quotas#JOB_CPU_MAX} (vCPU) et {@value Quotas#JOB_MEMORY_MAX} (Gio) : la taille d'UN run,
- *       somme de ses pods ({@link RunFootprint}) ;</li>
- *   <li>{@value Quotas#RUN_MAX_PARALLEL} : le nombre de runs en cours du locataire, le nouveau compris ;</li>
- *   <li>{@value Quotas#RUNS_CPU_MAX} (vCPU) et {@value Quotas#RUNS_MEMORY_MAX} (Gio) : la somme des runs
- *       en cours ET des espaces de travail en marche du locataire, le nouveau run compris
+ *   <li>{@value Quotas#JOB_CPU_MAX} (vCPU) and {@value Quotas#JOB_MEMORY_MAX} (GiB): the size of ONE run,
+ *       the sum of its pods ({@link RunFootprint});</li>
+ *   <li>{@value Quotas#RUN_MAX_PARALLEL}: the number of the tenant's runs in progress, the new one
+ *   included;</li>
+ *   <li>{@value Quotas#RUNS_CPU_MAX} (vCPU) and {@value Quotas#RUNS_MEMORY_MAX} (GiB): the sum of the tenant's
+ *       runs in progress AND running workspaces, the new run included
  *       ({@link ResourceUsageInputPort}).</li>
  * </ul>
  *
- * <p><strong>Une clé sans ligne = pas de limite</strong> (le comportement d'avant). Des défauts de
- * plateforme sont seedés (portée {@code default}) : {@code run.max.parallel} 100, {@code job.cpu.max} 4,
- * {@code job.memory.max} 10 depuis le legacy ; {@code runs.cpu.max} et {@code runs.memory.max} seedés à 4 et 16 par
- * {@code job-updates-1.8-quotas-runs}, dont la limite est remplacée depuis D6 (2026-10-27) par le réglage du chart
- * ({@code RunQuotaDefaults} : 8 vCPU et 16 Gio par défaut, toujours appliqués). Une ligne de portée {@code tenant},
- * posée par l'administrateur de la PLATEFORME ({@code PUT /tenants/{tenantId}/quotas/{key}}), les relève ou les
- * resserre pour un locataire.</p>
+ * <p><strong>A key without a row = no limit</strong> (the previous behavior). Platform defaults
+ * are seeded ({@code default} scope): {@code run.max.parallel} 100, {@code job.cpu.max} 4,
+ * {@code job.memory.max} 10 from the legacy; {@code runs.cpu.max} and {@code runs.memory.max} seeded at 4 and
+ * 16 by {@code job-updates-1.8-quotas-runs}, whose limit has been replaced since D6 (2026-10-27) by the chart
+ * setting ({@code RunQuotaDefaults}: 8 vCPU and 16 GiB by default, always applied). A {@code tenant}-scope row,
+ * set by the PLATFORM administrator ({@code PUT /tenants/{tenantId}/quotas/{key}}), raises or
+ * tightens them for a tenant.</p>
  *
- * <p>« En cours » = {@link RunActivity#occupies}. Seuls les runs et espaces sur une INFRASTRUCTURE
- * comptent, et seuls les runs vers une infrastructure sont contrôlés : un device est le cluster du
- * locataire lui-même (ADR 0027), il n'y prend rien aux autres.</p>
+ * <p>"In progress" = {@link RunActivity#occupies}. Only runs and workspaces on an INFRASTRUCTURE
+ * count, and only runs to an infrastructure are checked: a device is the tenant's own
+ * cluster (ADR 0027), they take nothing from others there.</p>
  *
- * <p><strong>Atomique par locataire</strong> (2026-10-06, `fix/quotas-atomiques`) : avant de compter, le
- * contrôle prend {@link JobRepositoryAdapter#lockRunLaunches} — un verrou consultatif de TRANSACTION
- * ({@code pg_advisory_xact_lock}) sur le locataire, dans la transaction de
- * {@code JobManager#createRunForJob} ; il n'est rendu qu'au commit ou au rollback, donc après l'écriture
- * du run. Deux lancements simultanés d'un même locataire se suivent : le second voit le run du premier.
- * L'attente est bornée par {@code lock_timeout} (5 s) : au-delà, 503 {@code DATABASE_BUSY} avec
- * {@code Retry-After}. Le verrou n'est pris que si une limite de locataire existe.</p>
+ * <p><strong>Atomic per tenant</strong> (2026-10-06, `fix/quotas-atomiques`): before counting, the
+ * check takes {@link JobRepositoryAdapter#lockRunLaunches} — a TRANSACTION-level advisory lock
+ * ({@code pg_advisory_xact_lock}) on the tenant, in the transaction of
+ * {@code JobManager#createRunForJob}; it is released only at commit or rollback, so after the run is
+ * written. Two simultaneous launches by the same tenant follow each other: the second sees the run of the first.
+ * The wait is bounded by {@code lock_timeout} (5 s): beyond that, 503 {@code DATABASE_BUSY} with
+ * {@code Retry-After}. The lock is taken only if a tenant limit exists.</p>
  *
- * <p>Refus : 400 {@code QUOTA_EXCEEDED}, comme les quotas de nombre (le contrat de
- * {@code createRunForJob} déclare 400), sans run écrit.</p>
+ * <p>Refusal: 400 {@code QUOTA_EXCEEDED}, like the count quotas (the contract of
+ * {@code createRunForJob} declares 400), with no run written.</p>
  */
 @Slf4j
 @Service
@@ -132,7 +133,7 @@ public class QuotaEnforcerJobEnricher implements RunEnricher {
         if (!ResourceQuotaRules.hasTenantWideKey(limits, true)) {
             return Mono.empty();
         }
-        // Le verrou AVANT de compter : il tient jusqu'à la fin de la transaction, écriture du run comprise.
+        // The lock BEFORE counting: it holds until the end of the transaction, the write of the run included.
         return this.jobRepositoryAdapter.lockRunLaunches(tenant)
                 .then(this.resourceUsageInputPort.currentUsage(tenant))
                 .flatMap(usage -> tenantWide(limits, usage, requested)
@@ -140,18 +141,18 @@ public class QuotaEnforcerJobEnricher implements RunEnricher {
                         .orElseGet(Mono::empty));
     }
 
-    /** La taille d'UN run contre {@code job.cpu.max} et {@code job.memory.max} ({@link ResourceQuotaRules}). */
+    /** The size of ONE run against {@code job.cpu.max} and {@code job.memory.max} ({@link ResourceQuotaRules}). */
     static Optional<RuntimeException> perRun(Map<String, Integer> limits, RunFootprint requested) {
         return ResourceQuotaRules.perPod(limits, requested);
     }
 
-    /** L'usage courant du locataire (runs en cours et espaces en marche) plus le nouveau run. */
+    /** The tenant's current usage (runs in progress and running workspaces) plus the new run. */
     static Optional<RuntimeException> tenantWide(Map<String, Integer> limits, ResourceUsage usage, RunFootprint requested) {
         return ResourceQuotaRules.tenantWide(limits, usage, requested, true);
     }
 
     private static <T> Mono<T> refuse(Tenant tenant, Job job, RuntimeException error) {
-        log.info("Run du job {} refusé pour le locataire {} : {}", job.getId(), tenant.getId(), error.getMessage());
+        log.info("Run of job {} refused for tenant {}: {}", job.getId(), tenant.getId(), error.getMessage());
         return Mono.error(error);
     }
 

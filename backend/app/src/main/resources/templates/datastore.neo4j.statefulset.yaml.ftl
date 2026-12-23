@@ -7,19 +7,24 @@
  #L%
 -->
 <#import "securitycontext.ftl" as securitycontext>
-<#-- Un magasin GÉRÉ Neo4j 5.26 (ADR 0120, lot 7 ; Neo4jEngine, KubernetesDataStoreSchedulerAdapter), dans le namespace de
-     l'infrastructure FIABLE et privée du locataire, image Harbor `library/neo4j:5.26-<édition>` (uid 7474).
-     - Community : UNE réplique, un seul compte (neo4j, NEO4J_AUTH du Secret `${secretName}`, posé au premier démarrage) ;
-     - Enterprise (licence ATTESTÉE pour le locataire, sinon 501 avant tout rendu) : NEO4J_ACCEPT_LICENSE_AGREEMENT=yes,
-       découverte LIST v2 sur les noms du Service headless, primaires = copies, le reste en secondaires, trafic de cluster
-       en TLS MUTUEL ; conteneur `accounts` (même image) : graal_rw (publisher), graal_ro (reader), joints en neo4j+s
-       sur le nom headless du pod, certificat vérifié par un magasin de confiance bâti dans /tmp depuis `tls-public` ;
-     - bolt REQUIRED en TLS et HTTPS seul (HTTP coupé), sur le certificat AUTO-SIGNÉ du magasin (`${tlsSecretName}`) ;
-     - init-container `conf` : la configuration de l'image recopiée dans un emptyDir (l'entrypoint y écrit les NEO4J_*) ;
-     - PSA restricted : non-root (7474), toutes capacités retirées, seccomp RuntimeDefault, racine en LECTURE SEULE
-       (emptyDir : conf, run, logs, /tmp ; mesuré sous Docker le 2026-11-14 pour Community) ;
-     - volume `data` (PVC, /data), politique `Retain` à la suppression ET à la mise à l'échelle.
-     Ni ServiceAccount, ni Ingress, ni ConfigMap. Labels et options libres de l'utilisateur NON rendus. -->
+<#-- A MANAGED Neo4j 5.26 data store (ADR 0120, lot 7; Neo4jEngine, KubernetesDataStoreSchedulerAdapter), in the
+     namespace of the tenant's TRUSTED and private infrastructure, Harbor image `library/neo4j:5.26-<edition>`
+     (uid 7474).
+     - Community: ONE replica, a single account (neo4j, NEO4J_AUTH from Secret `${secretName}`, set at first
+       start-up);
+     - Enterprise (license ATTESTED for the tenant, otherwise 501 before any rendering):
+       NEO4J_ACCEPT_LICENSE_AGREEMENT=yes, LIST v2 discovery on the names of the headless Service, primaries =
+       copies, the rest as secondaries, cluster traffic over MUTUAL TLS; `accounts` container (same image):
+       graal_rw (publisher), graal_ro (reader), reached over neo4j+s on the pod's headless name,
+       certificate verified by a trust store built in /tmp from `tls-public`;
+     - bolt REQUIRED in TLS and HTTPS only (HTTP turned off), on the data store's SELF-SIGNED certificate
+       (`${tlsSecretName}`);
+     - `conf` init container: the image configuration copied into an emptyDir (the entrypoint writes the
+       NEO4J_* there);
+     - PSA restricted: non-root (7474), all capabilities dropped, seccomp RuntimeDefault, READ-ONLY root
+       (emptyDir: conf, run, logs, /tmp; measured under Docker on 2026-11-14 for Community);
+     - `data` volume (PVC, /data), `Retain` policy on deletion AND on scaling.
+     No ServiceAccount, no Ingress, no ConfigMap. The user's labels and free options NOT rendered. -->
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -46,8 +51,8 @@ spec:
   template:
     metadata:
       annotations:
-        # Le conteneur des journaux de GET /datastores/{id}/logs : le moteur, pas `accounts` (graal-api le NOMME d'après
-        # cette annotation, KubernetesDataStoreSchedulerAdapter.logContainer ; l'apiserver ne la lit pas).
+        # The log container of GET /datastores/{id}/logs: the engine, not `accounts` (graal-api NAMES it from
+        # this annotation, KubernetesDataStoreSchedulerAdapter.logContainer; the apiserver does not read it).
         kubectl.kubernetes.io/default-container: neo4j
       labels:
         tenant_id: "${tenant.id?json_string}"
@@ -81,7 +86,7 @@ spec:
         - name: logs
           emptyDir:
             sizeLimit: 1Gi
-        <#-- 288 = 0440 ; le kubelet rend les fichiers root:fsGroup, lisibles par le moteur (uid 7474, groupe 7474). -->
+        <#-- 288 = 0440; the kubelet renders the files root:fsGroup, readable by the engine (uid 7474, group 7474). -->
         - name: tls
           secret:
             secretName: ${tlsSecretName}
@@ -94,7 +99,7 @@ spec:
 <#if enterprise>
               - key: tls.crt
                 path: trusted/graal.crt
-        <#-- Le certificat PUBLIC seul, pour le magasin de confiance du conteneur accounts (jamais la clé privée). -->
+        <#-- The PUBLIC certificate only, for the trust store of the accounts container (never the private key). -->
         - name: tls-public
           secret:
             secretName: ${tlsSecretName}
@@ -260,7 +265,7 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
-            <#-- Le nom du serveur du pod, couvert par *.<headless>.<ns>.svc : neo4j+s vérifie chaîne ET nom. -->
+            <#-- The pod's server name, covered by *.<headless>.<ns>.svc: neo4j+s verifies chain AND name. -->
             - name: GRAAL_BOLT_HOST
               value: "$(GRAAL_POD_NAME).${headlessName}.${namespace}.svc"
             - name: GRAAL_ADMIN_PASSWORD

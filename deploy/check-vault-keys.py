@@ -1,31 +1,31 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Toute clé Infisical OBLIGATOIRE est-elle gardée par le preflight ?
+"""Is every MANDATORY Infisical key guarded by the preflight?
 
-Le garde `preflight-secrets` (ADR 0005) existe parce que l'opérateur Infisical
-**n'échoue pas** sur une clé absente du coffre : il matérialise la chaîne
-littérale `<no value>` et se déclare `Ready`. Le pod démarre, l'objet est vert, et
-la valeur est fausse.
+The `preflight-secrets` guard (ADR 0005) exists because the Infisical operator
+**does not fail** on a key missing from the vault: it materializes the literal
+string `<no value>` and declares itself `Ready`. The pod starts, the object is green,
+and the value is wrong.
 
-Ce contrôle ferme le trou du garde lui-même : `api.requiredSecretKeys` est une
-liste **écrite à la main** dans `deploy/graal/values.yaml`, alors que les clés du
-coffre sont consommées par **les trois charts**. Une clé ajoutée dans
-`deploy/keycloak` n'apparaît nulle part dans cette liste, et rien ne le dit.
+This check closes the hole of the guard itself: `api.requiredSecretKeys` is a list
+**written by hand** in `deploy/graal/values.yaml`, whereas the vault keys are
+consumed by **all three charts**. A key added in
+`deploy/keycloak` appears nowhere in this list, and nothing says so.
 
-Mesuré le 2026-09-26, c'était déjà le cas de **deux** clés :
+Measured on 2026-09-26, this was already the case for **two** keys:
 
-    GRAAL_SEED_CLIENT_SECRET   consommée SANS `optional` par deploy/keycloak
-    PLATFORM_ADMIN_PASSWORD    idem
+    GRAAL_SEED_CLIENT_SECRET   consumed WITHOUT `optional` by deploy/keycloak
+    PLATFORM_ADMIN_PASSWORD    same
 
-Absentes du coffre, Keycloak importait donc le realm `admin` avec la chaîne
-`<no value>` comme secret du client `graal-seed` et comme mot de passe de
-`platform-admin`. Le pod est `Ready`, le realm est « importé », et **le seed comme
-le smoke ne peuvent plus obtenir un seul jeton** — sans que rien n'ait échoué.
+Absent from the vault, Keycloak therefore imported the `admin` realm with the string
+`<no value>` as the secret of the `graal-seed` client and as the password of
+`platform-admin`. The pod is `Ready`, the realm is "imported", and **neither the seed
+nor the smoke can obtain a single token any more** — without anything having failed.
 
-Règle appliquée : une référence `secretKeyRef` vers le Secret d'application
-(`graal-app-secrets`) **sans `optional: true`** est une dépendance dure ; elle doit
-figurer dans la liste du preflight. Avec `optional: true`, elle doit en être
-absente — sinon on rend obligatoire ce qu'on a déclaré dégradable.
+Rule applied: a `secretKeyRef` reference to the application Secret
+(`graal-app-secrets`) **without `optional: true`** is a hard dependency; it must
+appear in the preflight list. With `optional: true`, it must be absent from it —
+otherwise we make mandatory what was declared degradable.
 
     helm template … | deploy/check-vault-keys.py --preflight-from deploy/graal/values.yaml
 """
@@ -39,49 +39,49 @@ import yaml
 
 
 def refs(docs, secret: str) -> tuple[set[str], set[str]]:
-    """Les clés du Secret d'application, séparées en obligatoires / optionnelles."""
-    obligatoires: set[str] = set()
-    optionnelles: set[str] = set()
+    """The keys of the application Secret, split into mandatory / optional."""
+    required_keys: set[str] = set()
+    optional_keys: set[str] = set()
 
-    def visiter(noeud, secret_attendu: str) -> None:
-        if isinstance(noeud, dict):
-            ref = noeud.get("secretKeyRef")
-            if isinstance(ref, dict) and ref.get("name") == secret_attendu and ref.get("key"):
-                (optionnelles if ref.get("optional") else obligatoires).add(str(ref["key"]))
-            # Une clé montée en FICHIER (volume `secret` avec `items`, ex. la clé JWT de
-            # Trino) est une consommation au même titre qu'un `secretKeyRef`.
-            vol = noeud.get("secret")
-            if isinstance(vol, dict) and vol.get("secretName") == secret_attendu:
+    def visit(node, expected_secret: str) -> None:
+        if isinstance(node, dict):
+            ref = node.get("secretKeyRef")
+            if isinstance(ref, dict) and ref.get("name") == expected_secret and ref.get("key"):
+                (optional_keys if ref.get("optional") else required_keys).add(str(ref["key"]))
+            # A key mounted as a FILE (a `secret` volume with `items`, e.g. Trino's JWT key)
+            # is a consumption just like a `secretKeyRef`.
+            vol = node.get("secret")
+            if isinstance(vol, dict) and vol.get("secretName") == expected_secret:
                 for item in vol.get("items") or []:
                     if isinstance(item, dict) and item.get("key"):
-                        (optionnelles if vol.get("optional") else obligatoires).add(str(item["key"]))
-            for valeur in noeud.values():
-                visiter(valeur, secret_attendu)
-        elif isinstance(noeud, list):
-            for valeur in noeud:
-                visiter(valeur, secret_attendu)
+                        (optional_keys if vol.get("optional") else required_keys).add(str(item["key"]))
+            for value in node.values():
+                visit(value, expected_secret)
+        elif isinstance(node, list):
+            for value in node:
+                visit(value, expected_secret)
 
     for doc in docs:
         if doc:
-            visiter(doc, secret)
-    return obligatoires, optionnelles
+            visit(doc, secret)
+    return required_keys, optional_keys
 
 
-def preflight_keys(chemin: str, trino_rest: bool = False) -> list[str]:
-    """La liste `api.requiredSecretKeys` telle qu'elle est ÉCRITE dans les values.
+def preflight_keys(file_or_url_path: str, trino_rest: bool = False) -> list[str]:
+    """The `api.requiredSecretKeys` list as it is WRITTEN in the values.
 
-    On lit les values et non le rendu : le rendu ne porte que le script shell du
-    garde, et en extraire la liste par une expression régulière casserait au
-    premier changement de formulation. Les clés ajoutées CONDITIONNELLEMENT par le
-    gabarit (les deux clés SMTP quand `api.smtp.auth` vaut `true`) sont donc
-    absentes d'ici : elles sont traitées à part, plus bas.
+    We read the values and not the render: the render only carries the guard's shell
+    script, and extracting the list from it with a regular expression would break at
+    the first change of wording. The keys added CONDITIONALLY by the
+    template (the two SMTP keys when `api.smtp.auth` is `true`) are therefore
+    absent here: they are handled separately, further down.
     """
-    with open(chemin, encoding="utf-8") as f:
+    with open(file_or_url_path, encoding="utf-8") as f:
         values = yaml.safe_load(f)
-    # Un garde par charge qui lit le coffre, même helper `graal.secretPreflightFor` : l'API
-    # (`api.requiredSecretKeys`), le Trino de la plateforme (`trino.requiredSecretKeys`, ou
-    # `trino.restRequiredSecretKeys` quand le rendu est en mode `trino.catalog.type: rest`) et le
-    # catalogue Iceberg REST, Polaris (`polaris.requiredSecretKeys`) — ADR 0084, ADR 0087.
+    # One guard per workload that reads the vault, same `graal.secretPreflightFor` helper: the API
+    # (`api.requiredSecretKeys`), the platform's Trino (`trino.requiredSecretKeys`, or
+    # `trino.restRequiredSecretKeys` when the render is in `trino.catalog.type: rest` mode) and the
+    # Iceberg REST catalog, Polaris (`polaris.requiredSecretKeys`) — ADR 0084, ADR 0087.
     v = values or {}
     trino = v.get("trino") or {}
     return list((v.get("api") or {}).get("requiredSecretKeys") or []) \
@@ -91,14 +91,14 @@ def preflight_keys(chemin: str, trino_rest: bool = False) -> list[str]:
 
 SECRET = "graal-app-secrets"
 
-# Ajoutées par `_helpers.tpl` quand le relais de courrier est authentifié, donc
-# absentes de `requiredSecretKeys`. Le gabarit les rend obligatoires exactement
-# quand `api.smtp.auth` vaut "true" ; ce contrôle ne peut pas savoir avec quelles
-# values il a été rendu, alors il les accepte des deux côtés.
-CONDITIONNELLES = {"SMTP_USERNAME", "SMTP_PASSWORD",
-                   # Consommées par le seul pod MLflow (`mlflow.enabled`), qui porte SON
-                   # garde `preflight-secrets` sur ces deux clés (templates/mlflow.yaml) : le
-                   # garde de graal-api ne tourne pas dans ce pod et ne doit pas les exiger.
+# Added by `_helpers.tpl` when the mail relay is authenticated, so
+# absent from `requiredSecretKeys`. The template makes them mandatory exactly
+# when `api.smtp.auth` is "true"; this check cannot know which
+# values it was rendered with, so it accepts them on both sides.
+CONDITIONAL = {"SMTP_USERNAME", "SMTP_PASSWORD",
+                   # Consumed only by the MLflow pod (`mlflow.enabled`), which carries ITS
+                   # `preflight-secrets` guard on these two keys (templates/mlflow.yaml): the
+                   # graal-api guard does not run in this pod and must not require them.
                    "MLFLOW_S3_ACCESS_KEY_ID", "MLFLOW_S3_SECRET_ACCESS_KEY"}
 
 
@@ -106,76 +106,77 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preflight-from", default="deploy/graal/values.yaml")
     parser.add_argument("--name", default="")
-    # Le NOM du Secret applicatif : `graal-app-secrets` dans le profil de l'exploitant (Infisical),
-    # celui de `existingSecret` dans le profil vanilla. Un nom faux ne trouverait
-    # aucune référence et dirait « tout est gardé » pour de mauvaises raisons :
-    # d'où le refus d'un rendu sans aucune clé obligatoire, plus bas.
+    # The NAME of the application Secret: `graal-app-secrets` in the operator profile (Infisical),
+    # that of `existingSecret` in the vanilla profile. A wrong name would find
+    # no reference and would say "everything is guarded" for the wrong reasons:
+    # hence the refusal of a render without any mandatory key, further down.
     parser.add_argument("--secret", default=SECRET)
-    # Rendu en mode `trino.catalog.type: rest` (ADR 0084, Polaris : ADR 0087) : la liste du garde de
-    # Trino est `trino.restRequiredSecretKeys` (plus de clé S3 dans Trino, le secret du client
-    # `trino-catalog`).
+    # Render in `trino.catalog.type: rest` mode (ADR 0084, Polaris: ADR 0087): the list of Trino's
+    # guard is `trino.restRequiredSecretKeys` (no more S3 key in Trino, the `trino-catalog`
+    # client secret).
     parser.add_argument("--trino-rest", action="store_true")
     args = parser.parse_args()
 
     docs = list(yaml.safe_load_all(sys.stdin))
-    obligatoires, optionnelles = refs(docs, args.secret)
-    if not obligatoires:
-        print(f"{args.name} : ✗ aucune référence au Secret « {args.secret} » dans le rendu — "
-              "mauvais nom de Secret, ou rendu vide : rien n'a été vérifié.", file=sys.stderr)
+    required_keys, optional_keys = refs(docs, args.secret)
+    if not required_keys:
+        print(f"{args.name}: ✗ no reference to Secret '{args.secret}' in the render — "
+              "wrong Secret name, or empty render: nothing was checked.", file=sys.stderr)
         return 1
-    # Le mode de Trino se lit dans le RENDU, par environnement : le profil de l'exploitant concatène dev et prod, qui ont
-    # pu être l'un en rest, l'autre en jdbc pendant la bascule (ADR 0087). Le garde de Trino exige
-    # `trino.requiredSecretKeys` pour un rendu jdbc, `trino.restRequiredSecretKeys` pour un rendu rest : on prend la
-    # liste des modes PRÉSENTS — pas celle du jdbc par défaut quand plus aucun rendu ne l'est (sinon les clés S3 de
-    # Trino, devenues optionnelles côté graal-api, passeraient pour exigées).
-    def mode_rendu(mode: str) -> bool:
+    # Trino's mode is read in the RENDER, per environment: the operator profile concatenates dev and prod, which
+    # may have been one in rest, the other in jdbc during the switchover (ADR 0087). Trino's guard requires
+    # `trino.requiredSecretKeys` for a jdbc render, `trino.restRequiredSecretKeys` for a rest render: we take the
+    # list of the modes PRESENT — not the default jdbc one when no render is jdbc any more (otherwise Trino's
+    # S3 keys, now optional on the graal-api side, would pass as required).
+    def render_mode(mode: str) -> bool:
         return any(isinstance(d, dict) and d.get("kind") == "ConfigMap"
                    and f"iceberg.catalog.type={mode}" in str((d.get("data") or {}).get("catalog.properties") or "")
                    for d in docs)
-    rest_rendu, jdbc_rendu = args.trino_rest or mode_rendu("rest"), mode_rendu("jdbc")
-    gardees: set[str] = set()
-    if jdbc_rendu or not rest_rendu:
-        gardees |= set(preflight_keys(args.preflight_from, False))
-    if rest_rendu:
-        gardees |= set(preflight_keys(args.preflight_from, True))
-    # Étape 3 de la bascule (ADR 0087, `trino.catalog.restShadow`) : le gabarit ajoute au garde de Trino le secret
-    # du client `trino-catalog` quand il rend le catalogue d'ombre `iceberg_rest` — même condition, lue dans le rendu.
+    rest_render, jdbc_render = args.trino_rest or render_mode("rest"), render_mode("jdbc")
+    kept_keys: set[str] = set()
+    if jdbc_render or not rest_render:
+        kept_keys |= set(preflight_keys(args.preflight_from, False))
+    if rest_render:
+        kept_keys |= set(preflight_keys(args.preflight_from, True))
+    # Step 3 of the switchover (ADR 0087, `trino.catalog.restShadow`): the template adds to Trino's guard the
+    # `trino-catalog` client secret when it renders the `iceberg_rest` shadow catalog — same condition, read in
+    # the render.
     if any(isinstance(d, dict) and d.get("kind") == "ConfigMap" and "iceberg_rest.properties" in (d.get("data") or {}) for d in docs):
-        gardees.add("POLARIS_TRINO_CLIENT_SECRET")
+        kept_keys.add("POLARIS_TRINO_CLIENT_SECRET")
 
-    prefixe = f"{args.name} : " if args.name else ""
-    constats: list[str] = []
+    prefix_value = f"{args.name} : " if args.name else ""
+    findings: list[str] = []
 
-    non_gardees = sorted(obligatoires - gardees - CONDITIONNELLES)
-    if non_gardees:
-        constats.append(
-            "clés consommées SANS `optional` et ABSENTES du preflight — absentes du coffre, "
-            "elles vaudront la chaîne « <no value> » et le pod démarrera quand même : "
-            + " ".join(non_gardees)
+    unkept_keys = sorted(required_keys - kept_keys - CONDITIONAL)
+    if unkept_keys:
+        findings.append(
+            "keys consumed WITHOUT `optional` and ABSENT from preflight — absent from the vault, "
+            "they will be worth the string '<no value>' and the pod will start anyway: "
+            + " ".join(unkept_keys)
         )
 
-    gardees_optionnelles = sorted((optionnelles - obligatoires) & gardees)
-    if gardees_optionnelles:
-        constats.append(
-            "clés déclarées `optional: true` ET exigées par le preflight — on rend obligatoire "
-            "ce qu'on a déclaré dégradable, il faut choisir : " + " ".join(gardees_optionnelles)
+    kept_optional = sorted((optional_keys - required_keys) & kept_keys)
+    if kept_optional:
+        findings.append(
+            "keys declared `optional: true` AND required by preflight — what was declared "
+            "degradable is made mandatory, one must choose: " + " ".join(kept_optional)
         )
 
-    fantomes = sorted(gardees - obligatoires - optionnelles)
-    if fantomes:
-        constats.append(
-            "clés exigées par le preflight et consommées par AUCUN chart — le garde surveille "
-            "des clés qui ne servent à rien, ce qui rassure sans rien garder : " + " ".join(fantomes)
+    phantoms = sorted(kept_keys - required_keys - optional_keys)
+    if phantoms:
+        findings.append(
+            "keys required by preflight and consumed by NO chart — the guard watches "
+            "keys that are used for nothing, which reassures without guarding anything: " + " ".join(phantoms)
         )
 
-    if constats:
-        for constat in constats:
-            print(f"{prefixe}✗ {constat}", file=sys.stderr)
+    if findings:
+        for finding in findings:
+            print(f"{prefix_value}✗ {finding}", file=sys.stderr)
         return 1
 
     print(
-        f"{prefixe}{len(obligatoires)} clés obligatoires du coffre, toutes gardées par le preflight "
-        f"({len(optionnelles)} optionnelles, non exigées)."
+        f"{prefix_value}{len(required_keys)} mandatory vault keys, all guarded by preflight "
+        f"({len(optional_keys)} optional, not required)."
     )
     return 0
 

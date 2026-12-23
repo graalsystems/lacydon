@@ -13,9 +13,9 @@ import { runtimeEnv } from '@/lib/env';
 import { absoluteApiBase, curlSnippet, mcpSnippet } from './copy-as';
 
 /**
- * Menu « Copier en tant que… » : curl et appel d'outil MCP, construits depuis la configuration
- * d'exécution (`apiUrl`), le tenant de l'URL et le couple job/run. Plus d'entrée CLI : la commande
- * `graal` n'existe pas (perimetre-v1 §8). Détail et preuves : `copy-as.ts`.
+ * "Copy as…" menu: curl and MCP tool call, built from the runtime configuration
+ * (`apiUrl`), the tenant of the URL and the job/run pair. No more CLI entry: the `graal`
+ * command does not exist (perimeter-v1 §8). Details and evidence: `copy-as.ts`.
  */
 export function CopyAsMenu({ tenantId, jobId, runId }: { tenantId: string; jobId: string; runId: string }) {
   const { t } = useTranslation();

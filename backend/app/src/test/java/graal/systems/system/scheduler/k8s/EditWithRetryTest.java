@@ -23,14 +23,14 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Le PATCH d'un StatefulSet est rejoué sur 409 (course avec le contrôleur ou un second start), jamais sur autre chose. */
+/** The PATCH of a StatefulSet is retried on 409 (race with the controller or a second start), never on anything else. */
 class EditWithRetryTest {
 
     @SuppressWarnings("unchecked")
     private final Resource<StatefulSet> resource = mock(Resource.class);
 
     @Test
-    @DisplayName("deux 409 puis succès : l'édition aboutit")
+    @DisplayName("two 409s then success: the edit goes through")
     void retriesOn409() {
         StatefulSet ok = new StatefulSet();
         when(this.resource.edit(any(UnaryOperator.class)))
@@ -43,7 +43,7 @@ class EditWithRetryTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    @DisplayName("une autre erreur n'est pas rejouée ; un 409 permanent finit par remonter")
+    @DisplayName("another error is not replayed; a permanent 409 ends up propagating")
     void otherErrorsAndExhaustion() {
         when(this.resource.edit(any(UnaryOperator.class))).thenThrow(new KubernetesClientException("forbidden", 403, null));
         assertThatThrownBy(() -> KubernetesManagedDatabaseSchedulerAdapter.editWithRetry(this.resource, s -> s))

@@ -15,9 +15,9 @@ import reactor.core.publisher.Mono;
 import java.time.LocalDate;
 import java.util.Optional;
 
-/** {@code POST /sepa/direct-debits} (ADR 0038) : le fichier de prélèvement de l'opérateur, tous locataires. */
+/** {@code POST /sepa/direct-debits} (ADR 0038): the operator's direct debit file, all tenants. */
 public interface SepaDirectDebitManagerInputPort {
 
-    /** Vide s'il n'y a rien à présenter ; administrateur de la plateforme seul. */
+    /** Empty if there is nothing to present; platform administrator only. */
     Mono<SepaDirectDebitBatch> createBatch(Optional<LocalDate> collectionDate);
 }

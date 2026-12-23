@@ -3,8 +3,8 @@ import { Toaster as GraalToaster, type ToasterProps } from '@graalsystems/react/
 import { useTheme } from '@/theme/theme-provider';
 
 /**
- * Le `Toaster` de @graalsystems/react, avec le mode de la console : le design system ne connaît pas le
- * ThemeProvider (il prend une prop `theme`, « system » par défaut), la console lui passe le mode résolu.
+ * The `Toaster` of @graalsystems/react, with the console mode: the design system does not know the
+ * ThemeProvider (it takes a `theme` prop, "system" by default), the console passes it the resolved mode.
  */
 const Toaster = ({ ...props }: ToasterProps) => {
   const { mode } = useTheme();

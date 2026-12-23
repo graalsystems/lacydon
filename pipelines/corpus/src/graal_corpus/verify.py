@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Étape `verify` : les manifestes disent N documents chargés, le magasin en a-t-il N ?
+"""Step `verify`: the manifests say N documents are loaded, does the store have N?
 
-Compare les comptes déduits des manifestes (documents vivants, acceptés, chargés) à
-`GET /api/v1/documents/stats` : total, par source, par conteneur, et `restricted`. Un écart supérieur
-à `CORPUS_VERIFY_TOLERANCE` (0 par défaut) est une dérive : liste écrite dans le résumé, code de
-sortie 3.
+Compares the counts derived from the manifests (documents that are live, accepted, loaded) with
+`GET /api/v1/documents/stats`: total, per source, per container, and `restricted`. A gap larger
+than `CORPUS_VERIFY_TOLERANCE` (0 by default) is a drift: list written in the summary, exit
+code 3.
 
-Sans `CORPUS_SOURCE`/`CORPUS_CONTAINER`, tous les manifestes du stockage sont comptés et le total du
-projet est comparé, `restricted` compris ; avec, seul ce conteneur l'est (`by_container`), sans
-`restricted` : les statistiques n'en ont pas par conteneur.
+Without `CORPUS_SOURCE`/`CORPUS_CONTAINER`, all the manifests of the storage are counted and the project
+total is compared, `restricted` included; with them, only this container is (`by_container`), without
+`restricted`: the statistics have none per container.
 
-`restricted` compte des documents (distincts) dont l'ACL n'est pas nulle ; une ACL vide `[]` (personne
-ne voit) compte comme restreinte. Côté manifeste, on compte l'ACL **chargée** (l'empreinte
-`loaded.acl_sha256`), pas celle du manifeste, qui peut être en avance tant que `load` n'a pas tourné.
+`restricted` counts (distinct) documents whose ACL is not null; an empty ACL `[]` (nobody
+sees it) counts as restricted. On the manifest side, the **loaded** ACL is counted (the
+`loaded.acl_sha256` digest), not that of the manifest, which may be ahead as long as `load` has not run.
 
-Ces comptes entiers sont servis aux clés d'écriture, de service et d'administration. Une clé de lecture
-seule ne voit que les documents non restreints : `documents` et `restricted` y sont tronqués. `verify`
-exige donc la clé d'écriture ; si les comptes sont ceux d'une vue de lecteur, il échoue en
-configuration (code 2) plutôt que de déclarer une dérive qui n'existe pas.
+These complete counts are served to the write, service and administration keys. A read-only
+key only sees unrestricted documents: `documents` and `restricted` are truncated there. `verify`
+therefore requires the write key; if the counts are those of a reader's view, it fails as a
+configuration error (code 2) rather than report a drift that does not exist.
 """
 
 from __future__ import annotations
@@ -40,9 +40,9 @@ UNRESTRICTED_DIGEST = acl_digest(None)
 
 
 def expected_counts(rt: Runtime) -> tuple[int, Counter[str], Counter[str], int]:
-    """Documents vivants, chargés et acceptés : total, par source, par conteneur, restreints.
+    """Documents that are live, loaded and accepted: total, per source, per container, restricted.
 
-    Restreint : l'ACL chargée n'est pas `None` (`[]` en est une, la plus fermée).
+    Restricted: the loaded ACL is not `None` (`[]` is one, the most closed).
     """
     total = 0
     restricted = 0
@@ -80,7 +80,7 @@ def expected_counts(rt: Runtime) -> tuple[int, Counter[str], Counter[str], int]:
 def _is_reader_view(
     total: int, restricted: int, documents: int, actual_restricted: int, tolerance: int
 ) -> bool:
-    """Le magasin répond comme à un lecteur : aucun restreint, et exactement les restreints en moins."""
+    """The store answers as to a reader: no restricted ones, and exactly the restricted ones fewer."""
     return (
         restricted > tolerance
         and actual_restricted == 0
@@ -114,10 +114,10 @@ def run_verify(rt: Runtime, client: EcphoriaClient | None = None) -> dict[str, A
             total, restricted, actual_documents, actual_restricted, s.verify_tolerance
         ):
             raise ConfigError(
-                "les comptes d'Ecphoria sont ceux d'une clé de lecture seule (aucun document "
-                f"restreint, {restricted} attendus, et {total - actual_documents} documents "
-                "de moins que prévu) : verify exige la clé d'écriture (rôle `destination` de la "
-                "liaison ECPHORIA), la lecture seule ne voit pas les documents restreints"
+                "the Ecphoria accounts are those of a read-only key (no restricted "
+                f"document, {restricted} expected, and {total - actual_documents} documents "
+                "fewer than expected): verify requires the write key (`destination` role of the "
+                "ECPHORIA binding), read-only does not see the restricted documents"
             )
         compare("documents", total, actual_documents)
         compare("restricted", restricted, actual_restricted)
@@ -131,7 +131,7 @@ def run_verify(rt: Runtime, client: EcphoriaClient | None = None) -> dict[str, A
         truncated = len(actual_containers) >= TOP_CONTAINERS
         for container in sorted(set(by_container) | set(actual_containers)):
             if truncated and container not in actual_containers:
-                continue  # `by_container` ne garde que les 50 premiers
+                continue  # `by_container` only keeps the first 50
             compare(
                 f"container:{container}",
                 by_container[container],

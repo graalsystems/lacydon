@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { PreferencesPage } from '@/features/preferences/preferences-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Préférences (porting README #93) : entrée « Préférences » du menu utilisateur. */
+/** Preferences (porting README #93): "Preferences" entry of the user menu. */
 export const Route = createFileRoute('/$tenant/preferences')({ component: PreferencesRoute });
 
 function PreferencesRoute() {

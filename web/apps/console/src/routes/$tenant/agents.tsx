@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { ProjectResolver } from '@/features/shell/project-resolver';
 
-/** `/$tenant/agents` — entrée « Agents » hors projet : redirige vers le dernier projet ouvert (lot L08). */
+/** `/$tenant/agents` — "Agents" entry outside a project: redirects to the last opened project (lot L08). */
 export const Route = createFileRoute('/$tenant/agents')({ component: AgentsRedirect });
 
 function AgentsRedirect() {

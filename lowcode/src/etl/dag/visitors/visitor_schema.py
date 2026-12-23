@@ -108,7 +108,7 @@ class SchemaVisitor(IntVisitor):
         if task.params.type != ObjectType.MODEL:
             structure = task.params.structure
             if structure and task.params.type == ObjectType.CDC:
-                # Source CDC : colonnes de la table + métadonnées du changement.
+                # CDC source: columns of the table + metadata of the change.
                 structure = list(structure) + [
                     {"name": name, "type": kind} for name, kind in CDC_COLUMNS
                 ]
@@ -198,7 +198,7 @@ class SchemaVisitor(IntVisitor):
         schema = copy.deepcopy(self.tasks_schema[task.dependency[0]])
         if (
             schema is None
-        ):  # schéma inconnu (lecture sans `structure`) : rien à vérifier
+        ):  # unknown schema (read without `structure`): nothing to check
             self.tasks_schema[task.id] = None
             return
 
@@ -244,7 +244,7 @@ class SchemaVisitor(IntVisitor):
         logger.info("Starting join task verification.")
         schema_left = copy.deepcopy(self.tasks_schema[task.dependency[0]])
         schema_right = copy.deepcopy(self.tasks_schema[task.dependency[1]])
-        if schema_left is None or schema_right is None:  # schéma inconnu
+        if schema_left is None or schema_right is None:  # unknown schema
             self.tasks_schema[task.id] = None
             return
 
@@ -306,7 +306,7 @@ class SchemaVisitor(IntVisitor):
         schema = copy.deepcopy(self.tasks_schema[task.dependency[0]])
         if (
             schema is None
-        ):  # schéma inconnu (lecture sans `structure`) : rien à vérifier
+        ):  # unknown schema (read without `structure`): nothing to check
             self.tasks_schema[task.id] = None
             return
 
@@ -359,15 +359,15 @@ class SchemaVisitor(IntVisitor):
         schema = copy.deepcopy(self.tasks_schema[task.dependency[0]])
         if (
             schema is None
-        ):  # schéma inconnu (lecture sans `structure`) : rien à vérifier
+        ):  # unknown schema (read without `structure`): nothing to check
             self.tasks_schema[task.id] = None
             return
 
         column_names = [col_dict["name"] for col_dict in schema]
 
-        # Check if the column exists in the schema. `columns` est optionnel (toutes
-        # les colonnes) : un `distinct` sans colonnes levait `'NoneType' object is not
-        # iterable` (400) — constaté le 2026-09-28 depuis la boîte « Dédoublonner ».
+        # Check if the column exists in the schema. `columns` is optional (all
+        # the columns): a `distinct` without columns raised `'NoneType' object is not
+        # iterable` (400), observed on 2026-09-28 from the "Deduplicate" block.
         for column in task.params.columns or []:
             if column not in column_names:
                 # increment the number of failed calls to verify_schema()
@@ -407,19 +407,19 @@ class SchemaVisitor(IntVisitor):
         keys = getattr(task.params.object, "keys", None)
         if keys and schema is not None:
             self.require(task, schema, keys)
-        # Magasins gérés (ADR 0120) : colonnes lues par l'écriture, et la colonne de vecteur
-        # doit être de type `vector` quand le schéma amont est connu.
+        # Managed data stores (ADR 0120): columns read by the write, and the vector column
+        # must be of type `vector` when the upstream schema is known.
         required = getattr(task.params, "required_columns", None)
         if required is not None and schema is not None:
             types = self.require(task, schema, required())
             vector = task.params.vector_column()
             if vector is not None and str(types[vector]).strip().lower() != "vector":
-                # 422 (comme une forme refusée), nommé : tâche, colonne, type trouvé.
+                # 422 (like a refused form), explicit: task, column, type found.
                 raise UnsafeValueError(
                     f"Task write '{task.id}': column '{vector}' is of type "
                     f"{types[vector]}, the {task.params.type.value} writer needs a "
                     "'vector' column (a 'structure' typed 'vector', or a 'cast' to "
-                    "'vector') — refusé"
+                    "'vector') — refused"
                 )
 
         # Update the dictionary of tasks schemas
@@ -443,7 +443,7 @@ class SchemaVisitor(IntVisitor):
         schema = copy.deepcopy(self.tasks_schema[task.dependency[0]])
         if (
             schema is None
-        ):  # schéma inconnu (lecture sans `structure`) : rien à vérifier
+        ):  # unknown schema (read without `structure`): nothing to check
             self.tasks_schema[task.id] = None
             return
 
@@ -493,7 +493,7 @@ class SchemaVisitor(IntVisitor):
         schema = copy.deepcopy(self.tasks_schema[task.dependency[0]])
         if (
             schema is None
-        ):  # schéma inconnu (lecture sans `structure`) : rien à vérifier
+        ):  # unknown schema (read without `structure`): nothing to check
             self.tasks_schema[task.id] = None
             return
 
@@ -565,9 +565,9 @@ class SchemaVisitor(IntVisitor):
         self.tasks_schema[task.id] = final_schema
         logger.info(f"Task '{task.id}' ({task.type.value}) schema: {schema}")
 
-    # ── Préparation de données (2026-09-28) ───────────────────────────────────
-    # Chaque tâche vérifie les colonnes qu'elle cite ET calcule son schéma de sortie :
-    # c'est ce qui permet à la tâche suivante de se vérifier à son tour.
+    # ── Data preparation (2026-09-28) ─────────────────────────────────────────
+    # Each task checks the columns it names AND computes its output schema:
+    # this is what lets the next task check itself in turn.
 
     def fail(self, task, message: str):
         raise InternalError(
@@ -616,7 +616,7 @@ class SchemaVisitor(IntVisitor):
 
     @staticmethod
     def put(schema, name, type_name):
-        """Ajoute la colonne, ou remplace son type si elle existe (à sa place)."""
+        """Adds the column, or replaces its type if it exists (in its place)."""
         for column in schema:
             if column["name"] == name:
                 column["type"] = type_name
@@ -800,7 +800,7 @@ class SchemaVisitor(IntVisitor):
             else:
                 result = column_types.numeric_result(types[params.column], "int64")
         elif function in ("lag", "lead"):
-            # La valeur d'une autre ligne : même type (null hors de la partition).
+            # The value of another row: same type (null outside the partition).
             result = types[params.column]
         else:
             result = "int32"
@@ -842,7 +842,7 @@ class SchemaVisitor(IntVisitor):
         )
         self.done(task, self.put(schema, task.params.output, "int32"))
 
-    # ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────
+    # ── Lot "functions" (2026-10-27) ────────────────────────────────────────
 
     @dispatch(DeduplicateTask)  # type: ignore[no-redef]
     def visit(self, task: DeduplicateTask):
@@ -884,11 +884,11 @@ class SchemaVisitor(IntVisitor):
         )
         self.done(task, self.put(schema, task.params.output, "str"))
 
-    # ── Lot L07 (2026-10-10) : contrôles qualité, aperçu (passe-plats) ────────
+    # ── Lot L07 (2026-10-10): quality checks, preview (pass-throughs) ─────────
 
     @dispatch(ExpectTask)  # type: ignore[no-redef]
     def visit(self, task: ExpectTask):
-        """Les colonnes citées par les contrôles existent, quand le schéma est connu."""
+        """The columns named by the checks exist, when the schema is known."""
         schema = copy.deepcopy(self.tasks_schema.get(task.dependency[0]))
         if schema is not None:
             for check in task.params.checks:

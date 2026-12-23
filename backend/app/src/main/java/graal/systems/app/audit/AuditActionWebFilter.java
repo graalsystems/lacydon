@@ -58,67 +58,67 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 /**
- * <strong>Le point d'ecriture UNIQUE du journal d'audit des actions</strong> (R2.4, revue du
- * 2026-09-28 §1.10) : une ligne {@code s_iam.audit_action} par operation d'ECRITURE de l'API
- * ({@code POST}, {@code PUT}, {@code PATCH}, {@code DELETE} sous {@code /api/v1}) et par REFUS du
- * RBAC, quelle que soit la methode.
+ * <strong>The SINGLE write point of the action audit log</strong> (R2.4, review of
+ * 2026-09-28 §1.10): one {@code s_iam.audit_action} row per WRITE operation of the API
+ * ({@code POST}, {@code PUT}, {@code PATCH}, {@code DELETE} under {@code /api/v1}) and per RBAC
+ * REFUSAL, whatever the method.
  *
- * <h2>Ou, et pourquoi la</h2>
- * <p>Un {@link WebFilter} d'ordre {@value #ORDER}, donc APRES la chaine de securite
- * ({@code WebFilterChainProxy}, ordre -100) : le contexte de securite est pose, l'appelant est
- * connu. Aucun handler n'a a s'en souvenir. La ligne est ecrite au moment ou la reponse part
- * ({@code beforeCommit}), y compris quand c'est un gestionnaire d'erreurs qui l'ecrit — c'est la
- * seule facon de connaitre le statut d'une requete en erreur, les {@code WebExceptionHandler}
- * s'executant hors de la chaine des filtres.</p>
+ * <h2>Where, and why there</h2>
+ * <p>A {@link WebFilter} of order {@value #ORDER}, hence AFTER the security chain
+ * ({@code WebFilterChainProxy}, order -100): the security context is set, the caller is
+ * known. No handler has to remember it. The row is written when the response leaves
+ * ({@code beforeCommit}), including when an error handler is the one writing it — that is the
+ * only way to know the status of a failed request, since the {@code WebExceptionHandler}s
+ * run outside the filter chain.</p>
  *
- * <h2>Ce qui est ecrit, ce qui ne l'est jamais</h2>
+ * <h2>What is written, what never is</h2>
  * <ul>
- *   <li>qui : type ({@code USER} = jeton de la console, {@code CLIENT} = tout autre jeton — agent
- *       MCP, Application, identite —, {@code DEVICE}), identifiant sous lequel le RBAC le verifie,
- *       nom d'utilisateur ou client, {@code azp} ;</li>
- *   <li>quoi : operation du contrat, action ({@code /job/create}), ressource, projet, methode,
- *       chemin <strong>sans sa query</strong> ; pour une creation reussie, l'{@code id} lu dans la
- *       reponse (le seul champ lu d'un corps) ;</li>
- *   <li>resultat : {@code ALLOWED} ou {@code DENIED} (refus RBAC), statut HTTP ; identifiant de
- *       requete = le {@code traceId} de la requete, celui de l'en-tete de reponse {@code X-Request-Id}
- *       ({@link RequestIdWebFilter} ; sans trace, l'identifiant de Reactor Netty) — depuis le 2026-10-19,
- *       l'en-tete {@code X-Request-ID} de l'APPELANT n'est plus repris (il le choisissait) ; IP depuis
- *       {@code X-Real-IP} (regle 10 : jamais {@code X-Forwarded-For}).</li>
- *   <li><strong>Jamais</strong> : corps de requete, query, en-tete, jeton, secret.</li>
+ *   <li>who: type ({@code USER} = console token, {@code CLIENT} = any other token — MCP agent,
+ *       Application, identity —, {@code DEVICE}), identifier under which RBAC checks it,
+ *       user or client name, {@code azp};</li>
+ *   <li>what: contract operation, action ({@code /job/create}), resource, project, method,
+ *       path <strong>without its query</strong>; for a successful creation, the {@code id} read from the
+ *       response (the only field read from a body);</li>
+ *   <li>result: {@code ALLOWED} or {@code DENIED} (RBAC refusal), HTTP status; request identifier
+ *       = the {@code traceId} of the request, that of the {@code X-Request-Id} response header
+ *       ({@link RequestIdWebFilter}; without a trace, the Reactor Netty identifier) — since 2026-10-19,
+ *       the CALLER's {@code X-Request-ID} header is no longer taken over (the caller chose it); IP from
+ *       {@code X-Real-IP} (rule 10: never {@code X-Forwarded-For}).</li>
+ *   <li><strong>Never</strong>: request body, query, header, token, secret.</li>
  * </ul>
  *
- * <h2>Rien ne se perd sous charge (F8.10, 2026-10-10)</h2>
- * <p>La reponse <strong>attend</strong> sa ligne : l'insertion est le {@code beforeCommit} de la
- * reponse, rien ne part vers l'appelant avant que la ligne soit validee en base. Sous charge, la
- * requete attend une connexion du pool R2DBC comme toute autre lecture — elle ralentit, elle ne
- * perd plus sa trace (avant le 2026-10-10 : ecriture lancee sans etre attendue, ABANDONNEE au-dela
- * de 256 en cours). Une erreur transitoire (pool epuise, verrou, coupure) est retentee
- * {@value #RETRIES} fois avec un recul. Une perte reste possible si la base est indisponible au-dela
- * des reprises : elle se voit (log {@code ERROR} qui porte la ligne ENTIERE en JSON, prefixe
- * {@code AUDIT_LOST}, donc dans Loki ; compteur {@code graal.audit.actions{outcome="lost"}}) et la
- * reponse part quand meme — l'effet d'une ecriture a deja eu lieu, la refuser mentirait.
- * Seule exception : un client qui coupe avant la reponse ({@code 499}), dont la ligne est ecrite
- * sans etre attendue (il n'y a plus de reponse a retenir).</p>
+ * <h2>Nothing gets lost under load (F8.10, 2026-10-10)</h2>
+ * <p>The response <strong>waits</strong> for its row: the insert is the {@code beforeCommit} of the
+ * response, nothing goes to the caller before the row is committed to the database. Under load, the
+ * request waits for a connection from the R2DBC pool like any other read — it slows down, it no
+ * longer loses its trace (before 2026-10-10: write fired without being awaited, DROPPED beyond
+ * 256 in flight). A transient error (pool exhausted, lock, network cut) is retried
+ * {@value #RETRIES} times with backoff. A loss remains possible if the database is unavailable beyond
+ * the retries: it is visible ({@code ERROR} log carrying the ENTIRE row in JSON, prefix
+ * {@code AUDIT_LOST}, hence in Loki; counter {@code graal.audit.actions{outcome="lost"}}) and the
+ * response is sent anyway — the effect of a write has already happened, refusing it would be lying.
+ * Only exception: a client that disconnects before the response ({@code 499}), whose row is written
+ * without being awaited (there is no response left to hold back).</p>
  *
- * <h2>Lectures (F8.10, 2026-10-10)</h2>
- * <p>Chaque {@code GET}/{@code HEAD} authentifie sous {@code /api/v1} laisse sa ligne
- * ({@code kind = READ}), autorisee ou non : qui a lu quoi, quand, depuis ou. Coupable par
- * {@code graal.audit.reads.enabled} ({@code GRAAL_AUDIT_READS}, {@code true} par defaut) ; coupe,
- * seules les lectures REFUSEES restent journalisees, comme avant.</p>
+ * <h2>Reads (F8.10, 2026-10-10)</h2>
+ * <p>Every authenticated {@code GET}/{@code HEAD} under {@code /api/v1} leaves its row
+ * ({@code kind = READ}), allowed or not: who read what, when, from where. Can be switched off with
+ * {@code graal.audit.reads.enabled} ({@code GRAAL_AUDIT_READS}, {@code true} by default); when off,
+ * only REFUSED reads are still logged, as before.</p>
  *
- * <h2>Acteur</h2>
- * <p>{@code actor} : {@code HUMAN} (jeton d'utilisateur), {@code AGENT} (jeton de client : serveur
- * MCP, Application, identite de job), {@code DEVICE} (appareil signe) — toujours deduit du JETON
- * verifie, jamais d'un en-tete que l'appelant poserait.</p>
+ * <h2>Actor</h2>
+ * <p>{@code actor}: {@code HUMAN} (user token), {@code AGENT} (client token: MCP
+ * server, Application, job identity), {@code DEVICE} (signed device) — always derived from the verified
+ * TOKEN, never from a header that the caller would set.</p>
  *
- * <h2>Ce qui n'est pas journalise</h2>
- * <p>Les requetes anonymes (routes publiques {@code POST /devices}, {@code POST /tickets}) : leur
- * locataire n'est qu'un en-tete que n'importe qui pose, les ecrire laisserait un anonyme remplir le
- * journal de n'importe quel locataire. Les 401 de la chaine de securite ne parviennent pas jusqu'ici.
- * {@code POST /client-errors} (2026-10-23) : de la telemetrie de la console, pas une action sur une
- * ressource ; chaque rapport a deja sa ligne de journal, son compteur ({@code graal.client.errors}) et
- * son plafond de debit — l'auditer ajouterait jusqu'a 30 lignes par minute et par replique sans rien
- * dire de qui a fait quoi.</p>
+ * <h2>What is not logged</h2>
+ * <p>Anonymous requests (public routes {@code POST /devices}, {@code POST /tickets}): their
+ * tenant is just a header that anyone can set, writing them would let an anonymous user fill the
+ * log of any tenant. The 401s of the security chain do not get this far.
+ * {@code POST /client-errors} (2026-10-23): console telemetry, not an action on a
+ * resource; each report already has its log line, its counter ({@code graal.client.errors}) and
+ * its rate cap — auditing it would add up to 30 rows per minute and per replica without saying
+ * anything about who did what.</p>
  */
 @Slf4j
 @Component
@@ -129,17 +129,17 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
     static final String PREFIX = ContractOperations.PREFIX + "/";
     static final Set<HttpMethod> WRITES = Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
 
-    /** Telemetrie de la console, hors du journal d'audit (voir la Javadoc de la classe). */
+    /** Console telemetry, outside the audit log (see the class Javadoc). */
     static final String CLIENT_ERRORS = PREFIX + "client-errors";
 
-    /** Statut ecrit quand le client coupe avant la reponse (convention NGINX). */
+    /** Status written when the client disconnects before the response (NGINX convention). */
     static final int CLIENT_CLOSED_REQUEST = 499;
 
     private static final Pattern IP_LITERAL = Pattern.compile("^[0-9A-Fa-f:.]{2,45}$");
     private static final int MAX_PEEK_BYTES = 64 * 1024;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final Set<HttpMethod> READS = Set.of(HttpMethod.GET, HttpMethod.HEAD);
-    /** Reprises d'une insertion en erreur transitoire, avant de declarer la ligne perdue. */
+    /** Retries of an insert that hits a transient error, before declaring the row lost. */
     static final int RETRIES = 3;
 
     private final ObjectProvider<AuditActionManagerInputPort> auditActions;
@@ -174,17 +174,17 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
         return ORDER;
     }
 
-    /** Lignes ecrites depuis le demarrage (pour les tests et le diagnostic). */
+    /** Rows written since startup (for tests and diagnosis). */
     public long recordedCount() {
         return this.recorded.get();
     }
 
-    /** Ecritures en cours (diagnostic : le pool R2DBC les borne, plus aucun abandon). */
+    /** Writes in progress (diagnosis: the R2DBC pool bounds them, no more drops). */
     public int inFlight() {
         return this.inFlight.get();
     }
 
-    /** Lignes PERDUES depuis le demarrage : base indisponible au-dela des reprises. */
+    /** Rows LOST since startup: database unavailable beyond the retries. */
     public long lostCount() {
         return this.lost.get();
     }
@@ -205,8 +205,8 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
         CreatedIdPeek peek = HttpMethod.POST.equals(request.getMethod()) ? new CreatedIdPeek(exchange.getResponse()) : null;
         ServerWebExchange downstream = peek == null ? exchange : exchange.mutate().response(peek).build();
 
-        // Sur la reponse d'ORIGINE : c'est elle que le gestionnaire d'erreurs ecrit.
-        // La reponse ATTEND sa ligne (F8.10) : rien ne part avant qu'elle soit en base.
+        // On the ORIGINAL response: it is the one the error handler writes.
+        // The response WAITS for its row (F8.10): nothing leaves before it is in the database.
         exchange.getResponse().beforeCommit(() -> finish(exchange, write || read, trail, caller.get(), peek, finished, null));
 
         return ReactiveSecurityContextHolder.getContext()
@@ -215,12 +215,12 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
                 .then(chain.filter(downstream))
                 .doOnError(error -> {
                     if (isRefusal(error)) {
-                        // Refus hors RBAC (controle d'administrateur ecrit a la main) : le droit
-                        // exact n'est pas connu, l'action deduite du chemin le remplace.
+                        // Refusal outside RBAC (hand-written administrator check): the exact permission
+                        // is not known, the action derived from the path replaces it.
                         trail.deny(null, null, null);
                     }
                 })
-                // Le client est parti : plus de reponse a retenir, la ligne s'ecrit sans etre attendue.
+                // The client is gone: no response left to hold back, the row is written without being awaited.
                 .doOnCancel(() -> finish(exchange, write || read, trail, caller.get(), peek, finished, CLIENT_CLOSED_REQUEST).subscribe())
                 .contextWrite(context -> context.put(AuditTrail.KEY, trail));
     }
@@ -253,7 +253,7 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
             }
             return submit(action);
         } catch (RuntimeException e) {
-            // Jamais une panne de la requete : une ligne perdue, comptee et nommee.
+            // Never a failure of the request: a lost row, counted and named.
             lose(null, exchange.getRequest().getMethod().name(), exchange.getRequest().getPath().value(), e);
             return Mono.empty();
         }
@@ -279,8 +279,8 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
         String azp = null;
         String actor = null;
         if (verified != null && !(authentication instanceof InternalAuthentication)) {
-            // Une route publique qui s'authentifie elle-même (ADR 0121, le serveur SCIM) : son handler a noté
-            // l'acteur APRÈS vérification du jeton ; la chaîne de sécurité, elle, l'a laissée anonyme.
+            // A public route that authenticates itself (ADR 0121, the SCIM server): its handler noted
+            // the actor AFTER verifying the token; the security chain, for its part, left it anonymous.
             tenantId = verified.tenantId();
             principalType = verified.principalType();
             principalId = null;
@@ -296,8 +296,8 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
             principalName = internal.getUser() != null && internal.getUser().getUsername() != null
                     ? internal.getUser().getUsername() : azp;
         } else if (authentication instanceof SignatureAuthenticationToken) {
-            // Un appareil signe (HMAC) : son locataire a ete resolu par la chaine de securite depuis
-            // X-Tenant ; son identite est l'appareil de la route. La signature n'est pas ecrite.
+            // A signed device (HMAC): its tenant was resolved by the security chain from
+            // X-Tenant; its identity is the device of the route. The signature is not written.
             tenantId = request.getHeaders().getFirst("X-Tenant");
             principalType = "DEVICE";
             principalId = null;
@@ -329,7 +329,7 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
         return AuditAction.builder()
                 .id(UUID.randomUUID().toString())
                 .tenantId(cut(tenantId, 255))
-                // Precision de PostgreSQL (microseconde) : le curseur compare ce qu'il relit.
+                // PostgreSQL precision (microsecond): the cursor compares what it reads back.
                 .created(this.instantFactory.now().truncatedTo(ChronoUnit.MICROS))
                 .principalType(principalType)
                 .principalId(cut(principalId, 255))
@@ -353,14 +353,14 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
     }
 
     /**
-     * L'insertion, ATTENDUE par la reponse. Les erreurs transitoires sont retentees ; au-dela, la
-     * ligne est perdue (comptee, journalisee en entier) et la reponse part quand meme : le
-     * {@code Mono} rendu ne porte jamais d'erreur.
+     * The insert, AWAITED by the response. Transient errors are retried; beyond that, the
+     * row is lost (counted, logged in full) and the response is sent anyway: the
+     * returned {@code Mono} never carries an error.
      */
     private Mono<Void> submit(AuditAction action) {
         AuditActionManagerInputPort port = this.auditActions.getIfAvailable();
         if (port == null) {
-            lose(action, action.method(), action.path(), new IllegalStateException("aucun AuditActionManagerInputPort dans le contexte"));
+            lose(action, action.method(), action.path(), new IllegalStateException("no AuditActionManagerInputPort in the context"));
             return Mono.empty();
         }
         return Mono.defer(() -> {
@@ -386,7 +386,7 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
         if (this.lostCounter != null) {
             this.lostCounter.increment();
         }
-        log.error("Journal d'audit : ligne PERDUE ({} {} — locataire {}, principal {}/{}, action {}, statut {}) : {}",
+        log.error("Audit log: LOST entry ({} {} — tenant {}, principal {}/{}, action {}, status {}): {}",
                 method, path,
                 action == null ? null : action.tenantId(),
                 action == null ? null : action.principalType(),
@@ -395,12 +395,12 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
                 action == null ? null : action.httpStatus(),
                 error.toString());
         if (action != null) {
-            // La ligne ENTIERE, pour qu'une perte se rattrape depuis les journaux (Loki) : elle ne
-            // porte ni corps, ni query, ni jeton.
+            // The ENTIRE row, so that a loss can be recovered from the logs (Loki): it carries
+            // neither body, nor query, nor token.
             try {
                 log.error("AUDIT_LOST {}", JSON.writeValueAsString(action));
             } catch (RuntimeException e) {
-                log.error("AUDIT_LOST (ligne illisible : {})", e.toString());
+                log.error("AUDIT_LOST (unreadable entry: {})", e.toString());
             }
         }
     }
@@ -409,9 +409,9 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
         if (!this.trustRealIp) {
             return null;
         }
-        // X-Real-IP, ecrase par l'ingress NGINX de la plateforme.
-        // Jamais getRemoteAddress() : le ForwardedHeaderTransformer de CoreBeans le reecrit depuis
-        // l'entree la plus A GAUCHE de X-Forwarded-For, celle que fournit l'appelant.
+        // X-Real-IP, overwritten by the platform's NGINX ingress.
+        // Never getRemoteAddress(): CoreBeans' ForwardedHeaderTransformer rewrites it from
+        // the LEFTMOST entry of X-Forwarded-For, the one supplied by the caller.
         String value = request.getHeaders().getFirst("X-Real-IP");
         if (value == null) {
             return null;
@@ -425,10 +425,10 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
     }
 
     /**
-     * Lit l'{@code id} de premier niveau d'une reponse de creation reussie, et rien d'autre. Le
-     * tampon n'est pas consomme ({@code toString} a une position donnee) ; au-dela de
-     * {@value #MAX_PEEK_BYTES} octets, ou si le JSON arrive en plusieurs tampons, on renonce :
-     * la ligne n'aura pas d'identifiant de ressource, elle ne sera pas perdue.
+     * Reads the top-level {@code id} of a successful creation response, and nothing else. The
+     * buffer is not consumed ({@code toString} at a given position); beyond
+     * {@value #MAX_PEEK_BYTES} bytes, or if the JSON arrives in several buffers, we give up:
+     * the row will have no resource identifier, it will not be lost.
      */
     static final class CreatedIdPeek extends ServerHttpResponseDecorator {
 
@@ -468,8 +468,8 @@ public class AuditActionWebFilter implements WebFilter, Ordered {
                     this.createdId = cut(id.asString(), 255);
                 }
             } catch (RuntimeException e) {
-                // JSON tronque ou autre forme : pas d'identifiant, rien d'autre.
-                log.debug("Journal d'audit : id de creation illisible ({})", e.toString());
+                // Truncated JSON or another shape: no identifier, nothing else.
+                log.debug("Audit log: unreadable creation id ({})", e.toString());
             }
         }
     }

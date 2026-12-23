@@ -15,18 +15,18 @@ import {
 import type { GlossaryTerm } from './glossary-api';
 
 /**
- * Formulaires de gouvernance (2026-10-19) : propriétaire, stewards, tags, certification et termes
- * de glossaire d'une table ; description, classification et tags d'une colonne. Pur et testé
- * (`catalog-governance.test.ts`) : schémas zod, `FieldSpec`, et l'objet COMPLET édité que
- * `ResourceForm` compare à l'original pour produire le JSON Patch (règle 5 de `web/CLAUDE.md`).
+ * Governance forms (2026-10-19): owner, stewards, tags, certification and glossary
+ * terms of a table; description, classification and tags of a column. Pure and tested
+ * (`catalog-governance.test.ts`): zod schemas, `FieldSpec`, and the COMPLETE edited object that
+ * `ResourceForm` compares with the original to produce the JSON Patch (rule 5 of `web/CLAUDE.md`).
  *
- * Contraintes reprises du contrat (`Table1.tags`) : minuscules, `[a-z0-9_.:-]`, 64 caractères au
- * plus, 50 tags au plus. Les termes de glossaire s'écrivent par identifiant ; le formulaire les
- * saisit par NOM (lisible) et les résout sur le glossaire du locataire.
+ * Constraints taken from the contract (`Table1.tags`): lowercase, `[a-z0-9_.:-]`, at most 64
+ * characters, at most 50 tags. Glossary terms are written by id; the form enters them
+ * by NAME (readable) and resolves them against the tenant's glossary.
  */
 export const TAG_PATTERN = /^[a-z0-9_.:-]{1,64}$/u;
 export const MAX_TAGS = 50;
-/** Valeur « aucun » d'un `select` (un `SelectItem` n'accepte pas la chaîne vide). */
+/** "None" value of a `select` (a `SelectItem` does not accept the empty string). */
 export const NONE = 'none';
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
@@ -55,7 +55,7 @@ export function governanceSchema(terms: GlossaryTerm[]) {
   });
 }
 
-/** Libellé d'un principal : son nom quand on le connaît, sinon `type:id`. */
+/** Label of a principal: its name when known, otherwise `type:id`. */
 export type PrincipalOption = { key: string; label: string };
 
 export function governanceFields(
@@ -129,7 +129,7 @@ export function governanceDefaults(table: ContractCatalogTable): FormValues {
   };
 }
 
-/** Termes saisis par nom → références `{id, name}` du glossaire (les inconnus sont refusés plus haut). */
+/** Terms entered by name → `{id, name}` references of the glossary (unknown ones are rejected earlier). */
 export function resolveTerms(names: string[], terms: GlossaryTerm[]): GlossaryTermRef[] {
   const byName = new Map(terms.map((term) => [(term.name ?? '').toLowerCase(), term]));
   const seen = new Set<string>();
@@ -144,9 +144,9 @@ export function resolveTerms(names: string[], terms: GlossaryTerm[]): GlossaryTe
 }
 
 /**
- * L'objet COMPLET édité : les clés non gouvernées (`id`, `uri`, `engine`…) restent telles quelles ;
- * une liste vidée est retirée, la certification garde `by`/`at` (posés par le serveur, qui les
- * réécrit au changement de statut).
+ * The COMPLETE edited object: the ungoverned keys (`id`, `uri`, `engine`…) stay as they are;
+ * an emptied list is removed, certification keeps `by`/`at` (set by the server, which rewrites
+ * them on status change).
  */
 export function toGovernancePayload(
   table: ContractCatalogTable,
@@ -168,7 +168,7 @@ export function toGovernancePayload(
       .filter((principal): principal is CatalogPrincipal => principal !== undefined),
   );
   assignList('tags', [...new Set(lines(values['tags']))]);
-  // Termes inchangés : la référence d'origine (`{id, name}`) est reprise telle quelle, sans diff.
+  // Terms unchanged: the original reference (`{id, name}`) is reused as is, without a diff.
   const original = new Map((table.glossary_terms ?? []).map((term) => [term.id, term]));
   assignList(
     'glossary_terms',
@@ -186,7 +186,7 @@ export function toGovernancePayload(
   return next;
 }
 
-// --- colonne -------------------------------------------------------------------
+// --- column -------------------------------------------------------------------
 
 export const fieldGovernanceSchema = z.object({
   description: z.custom<unknown>((value) => text(value).length <= 2_000, 'tooLong'),

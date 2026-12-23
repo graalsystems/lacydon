@@ -21,11 +21,11 @@ describe('describeCron', () => {
     expect(describeCron(fr, cron, 'fr')).toBe(text);
   });
 
-  it('parle anglais avec les noms de jour de la langue', () => {
+  it('speaks English with the language’s day names', () => {
     expect(describeCron(en, '0 6 * * 1-5', 'en')).toBe('Monday to Friday at 06:00');
   });
 
-  it('rend null pour une forme non lue, plutôt qu’une phrase approximative', () => {
+  it('returns null for an unread form, rather than an approximate sentence', () => {
     for (const cron of ['0 6 * 1 *', '0 6 1 * 1', '0 6-8 * * *', '30 0 6 * * *', 'n’importe quoi', undefined])
       expect(describeCron(fr, cron, 'fr')).toBeNull();
   });

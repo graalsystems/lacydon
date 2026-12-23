@@ -20,15 +20,15 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le lookup PUBLIC {@code GET /tenants/{id}?attribute=realm}, celui dont la page de connexion a besoin
- * avant toute session (2026-11-04).
+ * The PUBLIC lookup {@code GET /tenants/{id}?attribute=realm}, the one the sign-in page needs
+ * before any session (2026-11-04).
  *
- * <p>Il rendait un {@code Map.of(...)} : un locataire sans description ({@code s_tenant.tenant.description}
- * est nullable, et {@code POST /tenants} ne l'exige pas) faisait lever {@code Map.of} — 500 sur la page de
- * connexion de ce locataire ; et l'ordre des champs changeait d'un démarrage à l'autre (l'itération de
- * {@code Map.of} est volontairement aléatoire par JVM, relevé en comparant trois démarrages de la même
- * image). Désormais : une absence n'est pas écrite (NON_EMPTY, ADR 0014), l'ordre est celui du schéma
- * {@code Tenant} du contrat.</p>
+ * <p>It returned a {@code Map.of(...)}: a tenant without description ({@code s_tenant.tenant.description}
+ * is nullable, and {@code POST /tenants} does not require it) made {@code Map.of} throw — 500 on that tenant's
+ * sign-in page; and the order of fields changed from one startup to another (the iteration of
+ * {@code Map.of} is deliberately random per JVM, noticed by comparing three startups of the same
+ * image). From now on: an absence is not written (NON_EMPTY, ADR 0014), the order is that of the
+ * {@code Tenant} schema of the contract.</p>
  */
 class PublicTenantLookupContextTest extends FullContextTest {
 
@@ -45,26 +45,26 @@ class PublicTenantLookupContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un locataire SANS description : 200, la clé est absente (pas de 500 sur la page de connexion)")
+    @DisplayName("a tenant WITHOUT a description: 200, the key is absent (no 500 on the sign-in page)")
     void aTenantWithoutDescription() {
-        // Un locataire à lui : celui du harnais est peut-être déjà dans le cache de TenantManager, qu'une
-        // écriture SQL directe n'invalide pas.
-        String id = "lookup-sans-description";
+        // A tenant of its own: the harness one may already be in the TenantManager cache, which a
+        // direct SQL write does not invalidate.
+        String id = "lookup-without-description";
         FullContext.sql("insert into s_tenant.tenant(id, type, name, realm, sku, email, description, metadata, created, updated) "
-                + "values ('" + id + "', 'standard', 'Sans description', 'realm-sans-description', 'free', "
+                + "values ('" + id + "', 'standard', 'Sans description', 'realm-without-description', 'free', "
                 + "'s@graal.test', null, '{}', now(), now()) on conflict do nothing");
         try {
             EntityExchangeResult<String> result = lookup(id);
             assertThat(result.getStatus().value()).as(result.getResponseBody()).isEqualTo(200);
             assertThat(result.getResponseBody())
-                    .isEqualTo("{\"id\":\"" + id + "\",\"name\":\"Sans description\",\"realm\":\"realm-sans-description\"}");
+                    .isEqualTo("{\"id\":\"" + id + "\",\"name\":\"Sans description\",\"realm\":\"realm-without-description\"}");
         } finally {
             FullContext.sql("delete from s_tenant.tenant where id = '" + id + "'");
         }
     }
 
     @Test
-    @DisplayName("l'ordre des champs est celui du contrat (id, name, realm, description), pas celui du hasard")
+    @DisplayName("the field order is that of the contract (id, name, realm, description), not random")
     void theFieldOrderIsStable() {
         String body = lookup(FullContext.TENANT_A).getResponseBody();
         assertThat(body).startsWith("{\"id\":");

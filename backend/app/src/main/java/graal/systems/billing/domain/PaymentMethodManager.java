@@ -74,8 +74,8 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
     private void updateStatus(PaymentMethod pm, MonetaryAmount total) {
         log.debug("Updating status of payment method {} knowing amount {}", pm, total);
         if (pm.getDetails() instanceof TrialDetails trial) {
-            // Essai sans fin ni plafond (2026-11-06, administrateur de la plateforme) : toujours valide, aucun montant
-            // ne lui est prêté — sans ce retour, le plafond de MAX_TRIAL_AMOUNT lui serait appliqué comme à tout essai.
+            // Trial with no end and no ceiling (2026-11-06, platform administrator): always valid, no amount is
+            // lent to it — without this return, the MAX_TRIAL_AMOUNT ceiling would apply to it as to any trial.
             if (trial.withoutLimit()) {
                 pm.setStatus(Constants.SUCCEEDED);
                 return;
@@ -108,12 +108,12 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
 
     @Override
     public Flux<PaymentMethod> findPaymentMethods(Tenant tenant) {
-        // Lecture réservée à /tenant/admin (2026-10-05, ReadsRequireAPermissionTest) : un membre SANS affectation
-        // lisait les moyens de paiement du locataire.
+        // Reading reserved to /tenant/admin (2026-10-05, ReadsRequireAPermissionTest): a member with NO assignment
+        // could read the tenant's payment methods.
         return asTenantAdministrator(tenant, listPaymentMethods(tenant).collectList()).flatMapMany(Flux::fromIterable);
     }
 
-    /** Sans contrôle de droit : pour les flux internes (choix du moyen de paiement d'une transaction). */
+    /** No permission check: for internal flows (choosing the payment method of a transaction). */
     private Flux<PaymentMethod> listPaymentMethods(Tenant tenant) {
         return Mono.zip(
                         getTotalCostsForTenant(tenant),
@@ -193,8 +193,8 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
     @Override
     public Mono<PaymentMethod> updatePaymentMethod(Tenant tenant, PaymentMethod oldPaymentMethod, PaymentMethod newPaymentMethod) {
         return asTenantAdministrator(tenant, Mono.defer(() -> {
-            // L'identifiant et le statut ne se patchent pas (revue du 2026-11-07) : le statut se calcule (fournisseur,
-            // échéance, plafond), et un `replace /id` écrirait sur un AUTRE moyen de paiement du locataire.
+            // The id and the status cannot be patched (review of 2026-11-07): the status is computed (provider,
+            // due date, ceiling), and a `replace /id` would write on ANOTHER payment method of the tenant.
             if (!Objects.equals(oldPaymentMethod.getId(), newPaymentMethod.getId())) {
                 return Mono.error(StandardErrorCodes.INVALID_PAYMENT_METHOD.wrapAsException("the id of a payment method can not be changed"));
             }
@@ -204,7 +204,7 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
             boolean trialBefore = oldPaymentMethod.getDetails() instanceof TrialDetails;
             boolean trialAfter = newPaymentMethod.getDetails() instanceof TrialDetails;
             if ((trialBefore || trialAfter) && !sameDetails(oldPaymentMethod.getDetails(), newPaymentMethod.getDetails())) {
-                // Un essai ne change ni de sorte, ni ne devient autre chose : 400 avant tout contrôle de plus.
+                // A trial neither changes kind nor becomes something else: 400 before any further check.
                 if (trialBefore != trialAfter) {
                     return Mono.error(StandardErrorCodes.INVALID_PAYMENT_METHOD.wrapAsException("the type of a payment method can not be changed"));
                 }
@@ -212,7 +212,7 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
             }
             if (oldPaymentMethod.getFavorite() != newPaymentMethod.getFavorite() && newPaymentMethod.getFavorite()) {
 
-                // Can not set to favorite a non valid payment method : le statut EN BASE, jamais celui du patch.
+                // Can not set to favorite a non valid payment method: the status IN THE DATABASE, never that of the patch.
                 if (!Constants.SUCCEEDED.equals(oldPaymentMethod.getStatus())) {
                     throw StandardErrorCodes.CAN_NOT_SET_FAVORITE.wrapAsException();
                 }
@@ -229,12 +229,12 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
     }
 
     /**
-     * Enregistre un moyen de paiement (ADR 0036). L'essai et le virement ({@code in_person}) sont portés
-     * par la plateforme ; un prélèvement SEPA, une carte, un compte PayPal par le fournisseur ACTIF
-     * ({@link PaymentProviders#active()}), qui le vérifie et le masque AVANT qu'il soit écrit :
-     * mandat signé chez le fournisseur manuel, moyen {@code pm_…} du client du locataire chez Stripe.
-     * Une carte ou PayPal sans Stripe : 400 {@code PAYMENT_PROVIDER_UNSUPPORTED}. Un mandat SEPA DÉCLARÉ (RUM
-     * {@code GRAAL-…}) reste chez le fournisseur manuel même sous Stripe ({@link #providerFor}, 2026-11-06).
+     * Saves a payment method (ADR 0036). The trial and the bank transfer ({@code in_person}) are carried
+     * by the platform; a SEPA direct debit, a card, a PayPal account by the ACTIVE provider
+     * ({@link PaymentProviders#active()}), which checks and masks it BEFORE it is written:
+     * signed mandate with the manual provider, {@code pm_…} method of the tenant's customer with Stripe.
+     * A card or PayPal without Stripe: 400 {@code PAYMENT_PROVIDER_UNSUPPORTED}. A DECLARED SEPA mandate (RUM
+     * {@code GRAAL-…}) stays with the manual provider even under Stripe ({@link #providerFor}, 2026-11-06).
      */
     @Override
     public Mono<PaymentMethod> createPaymentMethod(Tenant tenant, PaymentMethod paymentMethod, MandateEvidence evidence) {
@@ -248,7 +248,7 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
                 return Mono.error(StandardErrorCodes.INVALID_PAYMENT_METHOD.wrapAsException("not a SEPA direct debit"));
             }
             graal.systems.billing.adapter.PaymentProviderAdapter manual = this.paymentProviders.manual();
-            // La RUM est tirée pour CE locataire, puis signée dans le même geste : personne d'autre ne la voit.
+            // The RUM is drawn for THIS tenant, then signed in the same action: nobody else sees it.
             return manual.createSetup(tenant, null).flatMap(setup -> {
                 paymentMethod.setRemotePaymentMethodId(setup.getMandateReference());
                 return create(tenant, paymentMethod, evidence, () -> manual);
@@ -267,11 +267,11 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
             boolean platform = paymentMethod.getDetails() instanceof TrialDetails
                     || paymentMethod.getDetails() instanceof InPersonDetails;
             if (platform) {
-                // Ces moyens de paiement sont portés par la plateforme, sans fournisseur externe.
+                // These payment methods are carried by the platform, without an external provider.
                 paymentMethod.setProvider("platform");
                 paymentMethod.setRemotePaymentMethodId(null);
             } else {
-                // Le fournisseur se choisit ici, jamais par le corps reçu.
+                // The provider is chosen here, never from the received body.
                 paymentMethod.setProvider(null);
                 paymentMethod.setStatus(null);
             }
@@ -289,10 +289,10 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
                         Mono<PaymentMethod> registered = platform
                                 ? Mono.just(paymentMethod)
                                 : provider.get().register(tenant, paymentMethod, evidence);
-                        // Le statut rendu se calcule contre les coûts RÉELS du locataire, comme toute lecture
-                        // (l'ancien `TODO ? check against 0?`, 2026-10-06) : contre 0, un essai créé par un
-                        // locataire qui a déjà dépassé son montant sortait `succeeded` à la création, puis
-                        // `failed` à la première relecture.
+                        // The returned status is computed against the tenant's REAL costs, like any read
+                        // (the old `TODO ? check against 0?`, 2026-10-06): against 0, a trial created by a
+                        // tenant that had already exceeded its amount came out `succeeded` at creation, then
+                        // `failed` at the first re-read.
                         return registered.flatMap(r ->
                                 Mono.zip(getTotalCostsForTenant(tenant),
                                                 this.localPaymentMethodRepositoryAdapter.createPaymentMethod(tenant, r))
@@ -302,11 +302,11 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
     }
 
     /**
-     * Le fournisseur d'un NOUVEAU moyen de paiement : l'actif ({@link PaymentProviders#active()}), sauf pour un
-     * prélèvement SEPA dont la référence est une RUM du fournisseur manuel ({@code GRAAL-…}, tirée par
-     * {@code POST /stripe/create-setup-intent?provider=manual}) — le mandat déclaré se signe chez lui même quand
-     * Stripe est configuré (2026-11-06), comme à l'inscription. Ce n'est pas le corps qui choisit : le fournisseur
-     * manuel ne signe qu'une RUM {@code pending} tirée par CE locataire, sinon 400 {@code MANDATE_INVALID}.
+     * The provider of a NEW payment method: the active one ({@link PaymentProviders#active()}), except for a
+     * SEPA direct debit whose reference is a RUM of the manual provider ({@code GRAAL-…}, drawn by
+     * {@code POST /stripe/create-setup-intent?provider=manual}) — the declared mandate is signed with it even when
+     * Stripe is configured (2026-11-06), as at sign-up. The body is not what chooses: the manual
+     * provider only signs a {@code pending} RUM drawn by THIS tenant, otherwise 400 {@code MANDATE_INVALID}.
      */
     private graal.systems.billing.adapter.PaymentProviderAdapter providerFor(PaymentMethod paymentMethod) {
         if (paymentMethod.getDetails() instanceof SepaDetails
@@ -316,20 +316,20 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
         return this.paymentProviders.active();
     }
 
-    /** Le préfixe des RUM du fournisseur manuel ({@code ManualPaymentProviderAdapterImpl.MANDATE_PREFIX}). */
+    /** The prefix of the manual provider's RUMs ({@code ManualPaymentProviderAdapterImpl.MANDATE_PREFIX}). */
     static final String MANUAL_MANDATE_PREFIX = "GRAAL-";
 
     /**
-     * Les bornes d'un essai qu'on CRÉE (2026-11-06). Par défaut 30 jours et {@value #MAX_TRIAL_AMOUNT} €, quoi que
-     * dise le corps (comme avant). L'administrateur de la PLATEFORME seul pose autre chose : {@code unlimited: true}
-     * (sans fin ni plafond : ni {@code expire} ni {@code amount}), ou sa propre échéance et son propre plafond.
-     * Un {@code unlimited} demandé par un autre : 403 {@code UNAUTHORIZED} ; une échéance ou un plafond demandés
-     * par un autre sont remplacés par les défauts, comme ils l'ont toujours été.
+     * The bounds of a trial being CREATED (2026-11-06). By default 30 days and €{@value #MAX_TRIAL_AMOUNT}, whatever
+     * the body says (as before). The PLATFORM administrator alone sets something else: {@code unlimited: true}
+     * (no end and no ceiling: neither {@code expire} nor {@code amount}), or their own due date and ceiling.
+     * An {@code unlimited} requested by someone else: 403 {@code UNAUTHORIZED}; a due date or a ceiling requested
+     * by someone else is replaced by the defaults, as it always has been.
      */
     private Mono<Boolean> prepareTrial(TrialDetails trial) {
         boolean asked = trial.withoutLimit() || trial.getExpire() != null || trial.getAmount() != null;
-        // Un administrateur HUMAIN de la plateforme : l'appel interne des ponts (InternalCall) et les jetons machine
-        // de la plateforme reçoivent les défauts, et un 403 pour `unlimited` (revue du 2026-11-07).
+        // A HUMAN platform administrator: the bridges' internal call (InternalCall) and the platform's machine
+        // tokens get the defaults, and a 403 for `unlimited` (review of 2026-11-07).
         Mono<Boolean> platform = asked ? this.rbacService.isHumanPlatformAdministrator() : Mono.just(false);
         return platform.map(isPlatformAdministrator -> {
             if (trial.withoutLimit() && !isPlatformAdministrator) {
@@ -346,7 +346,7 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
         });
     }
 
-    /** Un essai de l'administrateur de la plateforme : sans limite = ni échéance ni plafond ; sinon les défauts manquants. */
+    /** A trial by the platform administrator: unlimited = no due date or ceiling; otherwise the missing defaults. */
     private void normalizeTrial(TrialDetails trial) {
         if (trial.withoutLimit()) {
             trial.setUnlimited(true);
@@ -374,10 +374,10 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
     }
 
     /**
-     * Modifier un essai (sans limite ↔ borné, échéance, plafond) : administrateur de la PLATEFORME seul, 403
-     * {@code UNAUTHORIZED} pour tout autre — un administrateur de locataire ne s'ouvre pas un essai sans fin par un
-     * PATCH. Avant le 2026-11-06, un PATCH des détails n'était jamais écrit (seules les métadonnées l'étaient) : la
-     * réponse disait un état que la relecture démentait.
+     * Changing a trial (unlimited ↔ bounded, due date, ceiling): PLATFORM administrator only, 403
+     * {@code UNAUTHORIZED} for anyone else — a tenant administrator does not open themselves an endless trial with a
+     * PATCH. Before 2026-11-06, a PATCH of the details was never written (only the metadata was): the
+     * response stated a state that the re-read contradicted.
      */
     private Mono<PaymentMethod> updateTrial(Tenant tenant, PaymentMethod oldPaymentMethod, PaymentMethod newPaymentMethod) {
         return this.rbacService.isHumanPlatformAdministrator().flatMap(isPlatformAdministrator -> {
@@ -385,7 +385,7 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
                 return Mono.<PaymentMethod>error(StandardErrorCodes.UNAUTHORIZED.wrapAsException());
             }
             normalizeTrial((TrialDetails) newPaymentMethod.getDetails());
-            // L'écriture vise l'ancien moyen, quoi que porte le patch (revue du 2026-11-07).
+            // The write targets the old method, whatever the patch carries (review of 2026-11-07).
             newPaymentMethod.setId(oldPaymentMethod.getId());
             newPaymentMethod.setUpdated(this.instantFactory.now());
             return Mono.zip(getTotalCostsForTenant(tenant),
@@ -395,8 +395,8 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
     }
 
     /**
-     * Mêmes détails ? Pour un essai, champ par champ, le montant par devise et VALEUR ({@code 200} = {@code 200.00} :
-     * un montant relu par un JSON Patch n'a pas toujours l'échelle ni la classe de l'original).
+     * Same details? For a trial, field by field, the amount by currency and VALUE ({@code 200} = {@code 200.00}:
+     * an amount re-read through a JSON Patch does not always have the scale or the class of the original).
      */
     static boolean sameDetails(Details before, Details after) {
         if (before instanceof TrialDetails a && after instanceof TrialDetails b) {
@@ -421,8 +421,8 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
             return this.localPaymentMethodRepositoryAdapter.findPaymentMethodById(tenant, id)
                     .flatMap(paymentMethod -> {
                         boolean favorite = paymentMethod.getFavorite() != null && paymentMethod.getFavorite();
-                        // Le favori ne se supprime pas — sauf l'ESSAI favori, que l'administrateur de la plateforme
-                        // retire (2026-11-06) : le favori passe alors à un autre moyen valide, s'il en reste un.
+                        // The favorite cannot be deleted — except the favorite TRIAL, which the platform administrator
+                        // removes (2026-11-06): the favorite then moves to another valid method, if one remains.
                         Mono<Boolean> allowed = !favorite
                                 ? Mono.just(true)
                                 : paymentMethod.getDetails() instanceof TrialDetails
@@ -432,8 +432,8 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
                             if (!ok) {
                                 return Mono.<PaymentMethod>error(StandardErrorCodes.CAN_NOT_DELETE_FAVORITE.wrapAsException());
                             }
-                            // Le fournisseur qui le porte le détache (mandat révoqué, moyen Stripe détaché du
-                            // client) ; son échec ne retient pas la suppression locale.
+                            // The provider that carries it detaches it (mandate revoked, Stripe method detached from the
+                            // customer); its failure does not hold back the local deletion.
                             return Mono.defer(() -> this.paymentProviders.of(paymentMethod).detach(tenant, paymentMethod))
                                     .onErrorResume(e -> {
                                         log.warn("Can not detach payment method {}/{} for tenant {}/{}", paymentMethod.getId(), paymentMethod.getRemotePaymentMethodId(), tenant.getName(), tenant.getId(), e);
@@ -447,7 +447,7 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
         }));
     }
 
-    /** Le favori à un moyen VALIDE restant (le premier créé), s'il y en a un ; sinon aucun favori. */
+    /** The favorite goes to a remaining VALID method (the first created), if there is one; otherwise no favorite. */
     private Mono<Void> passFavorite(Tenant tenant) {
         return listPaymentMethods(tenant)
                 .filter(pm -> Constants.SUCCEEDED.equals(pm.getStatus()))
@@ -475,8 +475,10 @@ public class PaymentMethodManager implements PaymentMethodManagerInputPort {
     }
 
     /**
-     * Balayage des écritures (2026-10-03) : AUCUN contrôle de droit — tout utilisateur du locataire, même
-     * sans affectation, ajoutait, modifiait et supprimait les moyens de paiement du locataire. Désormais {@code /tenant/admin} sur le locataire (le Tenant Administrator).
+     * Sweep of the writes (2026-10-03): NO permission check — any user of the tenant, even
+     * without an assignment, added, changed and deleted the tenant's payment methods. Now {@code /tenant/admin} on
+     * the
+     * tenant (the Tenant Administrator).
      */
     private <T> Mono<T> asTenantAdministrator(Tenant tenant, Mono<T> work) {
         return this.rbacService.doIfPermission(tenant, graal.systems.security.rbac.CommonActions.TENANT, tenant.getId(),

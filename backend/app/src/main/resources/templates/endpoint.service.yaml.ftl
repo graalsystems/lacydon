@@ -6,8 +6,8 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Le Service d'un endpoint (ADR 0063) : joint par graal-api seulement (NetworkPolicy de l'endpoint,
-     entrée depuis les pods de graal-api), jamais par un Ingress. Port 8443 = le garde Envoy. -->
+<#-- The Service of an endpoint (ADR 0063): reached by graal-api only (NetworkPolicy of the endpoint,
+     ingress from graal-api pods), never through an Ingress. Port 8443 = the Envoy guard. -->
 ---
 apiVersion: v1
 kind: Service

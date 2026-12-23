@@ -22,15 +22,17 @@ public interface PaymentProviderManagerInputPort {
     Mono<PaymentSetup> createSetup(Tenant tenant);
 
     /**
-     * {@code POST /stripe/create-setup-intent?provider=manual} (2026-11-06) : la RUM d'un mandat SEPA DÉCLARÉ, chez
-     * le fournisseur manuel, même quand Stripe est le fournisseur actif. {@code provider} vide : l'actif ; une autre
-     * valeur que {@code manual} : 400 {@code PAYMENT_PROVIDER_UNSUPPORTED}. Le défaut ignore {@code provider} : seul
-     * {@code PaymentProviderManager} le lit (les doublures de test n'ont rien à surcharger).
+     * {@code POST /stripe/create-setup-intent?provider=manual} (2026-11-06): the RUM of a DECLARED SEPA mandate,
+     * with
+     * the manual provider, even when Stripe is the active provider. Empty {@code provider}: the active one; a value
+     * other than {@code manual}: 400 {@code PAYMENT_PROVIDER_UNSUPPORTED}. The default ignores {@code provider}:
+     * only
+     * {@code PaymentProviderManager} reads it (the test doubles have nothing to override).
      */
     default Mono<PaymentSetup> createSetup(Tenant tenant, String provider) {
         return createSetup(tenant);
     }
 
-    /** Un événement de Stripe : 501 si Stripe n'est pas configuré, 400 si la signature est fausse. */
+    /** A Stripe event: 501 if Stripe is not configured, 400 if the signature is wrong. */
     Mono<Void> handleStripeEvent(String payload, String signature);
 }

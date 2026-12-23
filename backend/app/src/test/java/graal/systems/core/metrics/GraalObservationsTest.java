@@ -33,14 +33,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * F9.8 : les spans métier ({@link GraalObservations}) — nom sous {@code graal.trace}, attributs à
- * FAIBLE cardinalité (bornés, ceux des métriques) séparés des attributs à FORTE cardinalité (run,
- * locataire : span seulement) — et l'instrumentation des seuls clients internes ({@link InternalClients}).
+ * F9.8: business spans ({@link GraalObservations}) — name under {@code graal.trace}, LOW-cardinality
+ * attributes (bounded, those of the metrics) separated from HIGH-cardinality attributes (run,
+ * tenant: span only) — and instrumentation of internal clients only ({@link InternalClients}).
  */
 class GraalObservationsTest {
 
     @Test
-    @DisplayName("un Mono observé : nom, attributs faible et forte cardinalité, complétés à la valeur et à la fin")
+    @DisplayName("an observed Mono: name, low and high cardinality attributes, completed on the value and at the end")
     void lowAndHighCardinalityAreSeparated() {
         TestObservationRegistry registry = TestObservationRegistry.create();
 
@@ -64,7 +64,7 @@ class GraalObservationsTest {
     }
 
     @Test
-    @DisplayName("une erreur est notée sur le span et remonte ; un span imbriqué a pour parent celui du contexte Reactor")
+    @DisplayName("an error is recorded on the span and propagates; a nested span has the one of the Reactor context as parent")
     void errorsAndNesting() {
         TestObservationRegistry registry = TestObservationRegistry.create();
         assertThatThrownBy(() -> GraalObservations.observe(registry, GraalObservations.K8S_RUN_SUBMIT, "k8s run submit",
@@ -85,7 +85,7 @@ class GraalObservationsTest {
     }
 
     @Test
-    @DisplayName("sans registre (tests construits à la main) : rien n'est observé, le Mono passe tel quel")
+    @DisplayName("without a registry (tests built by hand): nothing is observed, the Mono passes through as is")
     void noopRegistryPassesThrough() {
         assertThat(GraalObservations.observe(ObservationRegistry.NOOP, GraalObservations.LLM_REQUEST, "llm request",
                 KeyValues.empty(), KeyValues.empty(), null, null, () -> Mono.just(1)).block()).isEqualTo(1);
@@ -93,7 +93,7 @@ class GraalObservationsTest {
     }
 
     @Test
-    @DisplayName("un client INTERNE porte le traceparent (et client.name = le service, pas l'hôte) ; un client nu, non")
+    @DisplayName("an INTERNAL client carries the traceparent (and client.name = the service, not the host); a bare client does not")
     void onlyInternalClientsPropagate() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         List<String> traceparents = new CopyOnWriteArrayList<>();
@@ -106,7 +106,7 @@ class GraalObservationsTest {
         server.start();
         try {
             TestObservationRegistry registry = TestObservationRegistry.create();
-            // Le rôle du gestionnaire de propagation de Micrometer Tracing : écrire l'en-tête sur la requête.
+            // The role of Micrometer Tracing's propagation handler: writing the header onto the request.
             registry.observationConfig().observationHandler(new ObservationHandler<SenderContext<Object>>() {
                 @Override
                 public void onStart(SenderContext<Object> context) {

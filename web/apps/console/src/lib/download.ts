@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Délai avant de libérer l'URL d'objet d'un téléchargement. `anchor.click()` ne fait que DEMANDER
- * le téléchargement : Firefox et Safari lisent l'URL après le retour de `click()`, et une
- * révocation synchrone y annule le fichier ou le rend vide. 40 s, comme FileSaver.js : assez pour
- * que le navigateur ait ouvert le blob, sans garder la mémoire indéfiniment.
+ * Delay before releasing the object URL of a download. `anchor.click()` only REQUESTS
+ * the download: Firefox and Safari read the URL after `click()` returns, and a
+ * synchronous revocation there cancels the file or makes it empty. 40 s, like FileSaver.js: enough for
+ * the browser to have opened the blob, without keeping the memory indefinitely.
  */
 export const REVOKE_DELAY_MS = 40_000;
 
 /**
- * Propose `blob` au téléchargement sous `filename`. L'ancre est attachée au document le temps du
- * clic (certains navigateurs ignorent le clic d'une ancre détachée), et l'URL d'objet n'est
- * révoquée qu'après {@link REVOKE_DELAY_MS}.
+ * Offers `blob` for download under `filename`. The anchor is attached to the document for the duration of
+ * the click (some browsers ignore the click of a detached anchor), and the object URL is
+ * revoked only after {@link REVOKE_DELAY_MS}.
  *
- * Limite : le blob est déjà ENTIER en mémoire quand on l'appelle. C'est le prix d'un appel porteur
- * du jeton (un lien direct n'enverrait pas l'en-tête `Authorization`) ; un gros objet pèse donc de
- * tout son poids sur l'onglet.
+ * Limitation: the blob is already ENTIRELY in memory when this is called. That is the price of a call carrying
+ * the token (a direct link would not send the `Authorization` header); a large object therefore weighs
+ * with all its weight on the tab.
  */
 export function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);

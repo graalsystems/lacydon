@@ -12,34 +12,35 @@ package graal.systems.app.disabled;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Bouchons des <strong>ports sans adaptateur</strong> : 501 {@code feature_disabled}, jamais 404.
- * <strong>Vide depuis le 2026-10-10</strong> : chaque port qu'elle couvrait a retrouvé un adaptateur.
+ * Stubs for <strong>ports without an adapter</strong>: 501 {@code feature_disabled}, never 404.
+ * <strong>Empty since 2026-10-10</strong>: every port it covered has found an adapter again.
  *
- * <h2>Le probleme que cela resolvait</h2>
- * <p>Quatre ports du domaine n'avaient plus aucune implementation depuis l'import par liste blanche du
- * S0 ({@code backend/IMPORT.md} §2.2) : les modules qui les portaient (VictoriaMetrics pour les
- * metriques, Elasticsearch pour la recherche, Stripe pour les moyens de paiement et les
- * transactions) etaient hors perimetre v1. Or les gestionnaires du domaine les recoivent par
- * injection <em>obligatoire</em> dans leur constructeur : sans bean, le contexte ne demarre pas du
- * tout. {@code EndpointSchedulerAdapter} les avait rejoints au chantier C3 (2026-09-27).</p>
+ * <h2>The problem it solved</h2>
+ * <p>Four domain ports had no implementation left since the allow-list import of
+ * S0 ({@code backend/IMPORT.md} §2.2): the modules that carried them (VictoriaMetrics for
+ * metrics, Elasticsearch for search, Stripe for payment methods and
+ * transactions) were out of v1 scope. But the domain managers receive them through
+ * <em>mandatory</em> injection in their constructor: without a bean, the context does not start
+ * at all. {@code EndpointSchedulerAdapter} had joined them in workstream C3 (2026-09-27).</p>
  *
- * <p>Tous en sont sortis le 2026-10-10 :</p>
+ * <p>All of them left it on 2026-10-10:</p>
  * <ul>
- *   <li>la recherche, sur PostgreSQL ({@code R2dbcSearchOperationAdapterImpl}, ADR 0043) ;</li>
- *   <li>les metriques, releves de {@code metrics.k8s.io} ({@code R2dbcMetricRepositoryAdapterImpl}, ADR 0053) ;</li>
- *   <li>les deux ports de paiement, remplaces par le port {@code PaymentProviderAdapter}, dont le
- *   fournisseur manuel (sans service externe) est toujours monte, et Stripe quand sa cle est posee
- *   (lot L01, ADR 0036) ;</li>
- *   <li>le serving, par Deployment et Service ({@code KubernetesEndpointSchedulerAdapter}, ADR 0063) :
- *   coupe avec l'ordonnanceur, {@code DisabledModulePorts} rend le 501.</li>
+ *   <li>search, on PostgreSQL ({@code R2dbcSearchOperationAdapterImpl}, ADR 0043);</li>
+ *   <li>metrics, readings from {@code metrics.k8s.io} ({@code R2dbcMetricRepositoryAdapterImpl}, ADR 0053);</li>
+ *   <li>the two payment ports, replaced by the {@code PaymentProviderAdapter} port, whose
+ *   manual provider (without an external service) is always mounted, and Stripe when its key is set
+ *   (lot L01, ADR 0036);</li>
+ *   <li>serving, through Deployment and Service ({@code KubernetesEndpointSchedulerAdapter}, ADR 0063):
+ *   switched off with the scheduler, {@code DisabledModulePorts} returns the 501.</li>
  * </ul>
  *
- * <h2>Pourquoi 501 et pas un retour vide</h2>
- * <p>Renvoyer {@code Flux.empty()} serait la solution paresseuse : l'API repondrait 200 avec une
- * liste vide, et le front afficherait « aucune metrique » au lieu de « fonction non activee ».
- * Un futur port sans adaptateur se bouchonne ici, chaque methode levant
- * {@code FeatureDisabledException}, traduite en 501 par {@link FeatureDisabledWebExceptionHandler},
- * sous {@code @ConditionalOnMissingBean} pour qu'un adaptateur reel prenne la place sans qu'on touche ici.</p>
+ * <h2>Why 501 and not an empty return</h2>
+ * <p>Returning {@code Flux.empty()} would be the lazy solution: the API would answer 200 with an
+ * empty list, and the front end would display "no metrics" instead of "feature not enabled".
+ * A future port without an adapter is stubbed here, each method throwing
+ * {@code FeatureDisabledException}, translated into 501 by {@link FeatureDisabledWebExceptionHandler},
+ * under {@code @ConditionalOnMissingBean} so that a real adapter takes its place without touching anything
+ * here.</p>
  */
 @Configuration(proxyBeanMethods = false)
 public class DisabledAdapters {

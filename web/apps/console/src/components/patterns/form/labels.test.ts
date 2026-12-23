@@ -5,35 +5,35 @@ import { labelsField, labelsPayload, labelsSchema, labelsValue, parseLabels } fr
 
 const t = ((key: string) => key) as unknown as TFunction;
 
-describe('étiquettes', () => {
-  it('lit un objet de chaînes à clés Kubernetes, préfixe compris, valeur vide comprise', () => {
-    const labels = { domaine: 'energie', 'graal.systems/project': 'prj_conso', vide: '' };
+describe('labels', () => {
+  it('reads an object of strings with Kubernetes keys, prefix included, empty value included', () => {
+    const labels = { domain: 'energie', 'graal.systems/project': 'prj_conso', empty: '' };
     expect(parseLabels(labels)).toEqual(labels);
     expect(parseLabels(undefined)).toEqual({});
   });
 
-  it('refuse une clé invalide, une valeur non textuelle, une forme qui n’est pas un objet', () => {
+  it('refuses an invalid key, a non-text value, a shape that is not an object', () => {
     expect(parseLabels({ 'clé accentuée': '1' })).toBeUndefined();
-    expect(parseLabels({ '-tiret': '1' })).toBeUndefined();
+    expect(parseLabels({ '-dash': '1' })).toBeUndefined();
     expect(parseLabels({ a: 1 })).toBeUndefined();
     expect(parseLabels('a=1')).toBeUndefined();
     expect(parseLabels(['a'])).toBeUndefined();
   });
 
-  it('charge utile : aucune étiquette → champ absent, jamais `{}`', () => {
+  it('payload: no label → field absent, never `{}`', () => {
     expect(labelsPayload({})).toBeUndefined();
     expect(labelsPayload(undefined)).toBeUndefined();
     expect(labelsPayload({ a: '1' })).toEqual({ a: '1' });
   });
 
-  it('valeur initiale : copie (le formulaire ne mute pas la ressource), vide si absent', () => {
+  it('initial value: copy (the form does not mutate the resource), empty if absent', () => {
     const labels = { a: '1' };
     expect(labelsValue(labels)).toEqual(labels);
     expect(labelsValue(labels)).not.toBe(labels);
     expect(labelsValue(null)).toEqual({});
   });
 
-  it('un seul champ, une seule règle', () => {
+  it('one field, one rule', () => {
     expect(labelsField(t, 'Étiquettes')).toMatchObject({ name: 'labels', kind: 'keyvalue', wide: true });
     expect(labelsSchema.safeParse({ a: '1' }).success).toBe(true);
     expect(labelsSchema.safeParse({ 'a b': '1' }).success).toBe(false);

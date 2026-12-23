@@ -13,19 +13,19 @@ import graal.systems.core.catalog.TablePreview;
 import reactor.core.publisher.Mono;
 
 /**
- * L'aperçu d'une table du moteur par le Trino de la plateforme (2026-10-19), SOUS L'IDENTITÉ DE
- * L'APPELANT : le pont d'{@code app} passe par {@code queryDataWarehouse} de {@code system}, donc par son
- * droit {@code /datawarehouse/read}, sa garde « lecture seule », le contrôle du plan et ses plafonds.
+ * The preview of an engine table through the platform's Trino (2026-10-19), UNDER THE CALLER'S
+ * IDENTITY: the {@code app} bridge goes through {@code system}'s {@code queryDataWarehouse}, hence through its
+ * {@code /datawarehouse/read} permission, its "read-only" guard, the plan check and its caps.
  */
 public interface TablePreviewAdapter {
 
     Mono<TablePreview> preview(Tenant tenant, TableEngine engine, int limit);
 
     /**
-     * Vrai si l'APPELANT a le droit que l'aperçu exige ({@code /datawarehouse/read} sur l'entrepôt trino de la
-     * plateforme pour ce locataire), sans lancer de requête (revue de sécurité du 2026-10-20) : les bornes
-     * min/max des statistiques sont des valeurs de la table, elles suivent ce droit. Faux par défaut, et faux
-     * quand il n'y a pas d'entrepôt trino (pas d'aperçu possible).
+     * True if the CALLER has the permission that the preview requires ({@code /datawarehouse/read} on the platform's
+     * trino warehouse for this tenant), without running a query (security review of 2026-10-20): the
+     * min/max bounds of the statistics are values of the table, they follow this permission. False by default, and
+     * false when there is no trino warehouse (no preview possible).
      */
     default Mono<Boolean> allowsPreview(Tenant tenant) {
         return Mono.just(false);

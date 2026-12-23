@@ -10,18 +10,18 @@ import {
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 
 /**
- * Magasins GÉRÉS non SQL (ADR 0120) — tag `datastore` de `merged.yaml` : `findDataStores`, `createDataStore`,
+ * MANAGED non-SQL stores (ADR 0120) — `datastore` tag of `merged.yaml`: `findDataStores`, `createDataStore`,
  * `findDataStoreById`, `updateDataStore` (JSON Patch), `deleteDataStore` (`?purge=true`), `startDataStore`,
- * `stopDataStore`, `getDataStoreLogs`, `inspectDataStore` ; et la politique des moteurs (décision D4) :
+ * `stopDataStore`, `getDataStoreLogs`, `inspectDataStore`; and the engine policy (decision D4):
  * `findDataStoreEngines`, `setDataStoreEngineDefaultPolicy`, `setDataStoreEngineTenantPolicy`,
  * `deleteDataStoreEngineTenantPolicy`.
  *
- * Appels typés locaux, comme le reste de la console (`src/api/contract.ts`, en-tête) : le client orval de
- * `@graal/api` est gitignoré et régénéré à la demande, la console ne l'importe pas. Les formes ci-dessous
- * recopient les schémas `DataStore`, `DataStoreEngine`, `DataStoreInspection` du contrat.
+ * Local typed calls, like the rest of the console (`src/api/contract.ts`, header): the orval client of
+ * `@graal/api` is gitignored and regenerated on demand, the console does not import it. The shapes below
+ * copy the `DataStore`, `DataStoreEngine`, `DataStoreInspection` schemas of the contract.
  *
- * Médias : ces opérations déclarent `application/json` (pas de `vnd`) — aucun `resource:` sur les écritures,
- * le mutator pose `application/json` (et `application/json-patch+json` pour le PATCH).
+ * Media types: these operations declare `application/json` (no `vnd`) — no `resource:` on writes,
+ * the mutator sets `application/json` (and `application/json-patch+json` for PATCH).
  */
 
 export const DATASTORE_ENGINES = ['neo4j', 'milvus', 'qdrant', 'opensearch', 'ecphoria'] as const;
@@ -60,21 +60,21 @@ export type EcphoriaLexicalProfile = (typeof ECPHORIA_LEXICAL_PROFILES)[number];
 export const ECPHORIA_KEY_ROLES = ['reader', 'writer', 'service', 'admin'] as const;
 export type EcphoriaKeyRole = (typeof ECPHORIA_KEY_ROLES)[number];
 
-/** `EcphoriaEmbedding` : le fournisseur de vecteurs (jamais de secret). */
+/** `EcphoriaEmbedding`: the embeddings provider (never a secret). */
 export type EcphoriaEmbedding = {
   provider?: EcphoriaEmbeddingProvider;
   model?: string;
   dimension?: number;
   url?: string;
 };
-/** `EcphoriaClientKey` : une clé acceptée par le magasin, déclarée par son empreinte SHA-256 seulement. */
+/** `EcphoriaClientKey`: a key accepted by the store, declared by its SHA-256 fingerprint only. */
 export type EcphoriaClientKey = { name: string; role: EcphoriaKeyRole; sha256: string };
-/** `EcphoriaExternalClient` : des pods d'un autre espace de noms admis sur le port client. */
+/** `EcphoriaExternalClient`: pods of another namespace admitted on the client port. */
 export type EcphoriaExternalClient = { namespace: string; pod_labels: Record<string, string> };
 
 /**
- * `DataStoreOptions`, discriminé par `engine` : Qdrant `replication_factor` (serveur), Neo4j `edition`, Ecphoria
- * `embedding`, `lexical_profile`, `client_keys`, `external_clients` (les deux derniers seuls sont modifiables).
+ * `DataStoreOptions`, discriminated by `engine`: Qdrant `replication_factor` (server), Neo4j `edition`, Ecphoria
+ * `embedding`, `lexical_profile`, `client_keys`, `external_clients` (only the last two are modifiable).
  */
 export type ContractDataStoreOptions = {
   engine: string;
@@ -119,7 +119,7 @@ export type ContractDataStoreCapability = {
   scale_down?: boolean;
 };
 
-/** `DataStoreEngine` : politique effective (locataire, sinon défaut), capacité, disponibilité. */
+/** `DataStoreEngine`: effective policy (tenant, otherwise default), capability, availability. */
 export type ContractDataStoreEngine = {
   engine?: string;
   enabled?: boolean;
@@ -140,7 +140,7 @@ export type ContractDataStoreEngine = {
   updated?: string;
 };
 
-/** Corps d'un `PUT` de politique : ce que l'administrateur écrit (le reste est posé par le serveur). */
+/** Body of a policy `PUT`: what the administrator writes (the rest is set by the server). */
 export type DataStoreEnginePolicyInput = {
   enabled: boolean;
   min_replicas: number;
@@ -161,7 +161,7 @@ export type ContractDataStoreInspection = {
 
 export type ContractDataStoreLogEntry = { at?: string; message?: string; source?: string; level?: string };
 
-/** Corps de `POST /datastores` : ce que le client écrit (`family`, `status`, `endpoints`… sont du serveur). */
+/** Body of `POST /datastores`: what the client writes (`family`, `status`, `endpoints`… belong to the server). */
 export type DataStoreInput = {
   name: string;
   description?: string;
@@ -194,15 +194,15 @@ export const listDataStores = (params: { page: number; size: number }, signal?: 
 export const getDataStore = (datastoreId: string, signal?: AbortSignal) =>
   apiFetch<ContractDataStore>({ url: datastoreUrl(datastoreId), method: 'GET', signal });
 
-/** `POST /datastores` — 201 ; 400 `DATASTORE_INVALID` nomme le champ ; 501 pour un moteur coupé. */
+/** `POST /datastores` — 201; 400 `DATASTORE_INVALID` names the field; 501 for a switched-off engine. */
 export const createDataStore = (input: DataStoreInput) =>
   apiFetch<ContractDataStore>({ url: '/datastores', method: 'POST', data: input });
 
-/** `PATCH /datastores/{id}` — JSON Patch ; `replication.replicas` vaut mise à l'échelle (descente : 501). */
+/** `PATCH /datastores/{id}` — JSON Patch; `replication.replicas` amounts to scaling (scale-down: 501). */
 export const patchDataStore = (datastoreId: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractDataStore>({ url: datastoreUrl(datastoreId), method: 'PATCH', data: operations });
 
-/** `DELETE /datastores/{id}[?purge=true]` — 202 ; sans `purge`, les volumes restent. */
+/** `DELETE /datastores/{id}[?purge=true]` — 202; without `purge`, the volumes stay. */
 export const deleteDataStore = (datastoreId: string, options: { purge?: boolean } = {}) =>
   apiFetch<void>({
     url: datastoreUrl(datastoreId),
@@ -210,13 +210,13 @@ export const deleteDataStore = (datastoreId: string, options: { purge?: boolean 
     ...(options.purge ? { params: { purge: true } } : {}),
   });
 
-/** `POST /datastores/{id}/start|stop` — 202 ; droit `/datastore/edit`. */
+/** `POST /datastores/{id}/start|stop` — 202 ; right `/datastore/edit`. */
 export const startDataStore = (datastoreId: string) =>
   apiFetch<void>({ url: `${datastoreUrl(datastoreId)}/start`, method: 'POST' });
 export const stopDataStore = (datastoreId: string) =>
   apiFetch<void>({ url: `${datastoreUrl(datastoreId)}/stop`, method: 'POST' });
 
-/** `GET /datastores/{id}/logs` — tableau de `LogEntry`, curseur en en-tête `X-Cursor`. */
+/** `GET /datastores/{id}/logs` — array of `LogEntry`, cursor in the `X-Cursor` header. */
 export async function getDataStoreLogs(
   datastoreId: string,
   signal?: AbortSignal,
@@ -229,7 +229,7 @@ export async function getDataStoreLogs(
   return { entries: data ?? [], cursor: response.headers.get('X-Cursor') ?? undefined };
 }
 
-/** `GET /datastores/{id}/inspect` — collections, index ou labels, lus avec le compte en lecture seule. */
+/** `GET /datastores/{id}/inspect` — collections, indexes or labels, read with the read-only account. */
 export const inspectDataStore = (datastoreId: string, signal?: AbortSignal) =>
   apiFetch<ContractDataStoreInspection>({
     url: `${datastoreUrl(datastoreId)}/inspect`,
@@ -237,11 +237,11 @@ export const inspectDataStore = (datastoreId: string, signal?: AbortSignal) =>
     signal,
   });
 
-/** `GET /datastore-engines` — la politique EFFECTIVE pour le locataire de l'appel, lisible par tout membre. */
+/** `GET /datastore-engines` — the EFFECTIVE policy for the calling tenant, readable by any member. */
 export const listDataStoreEngines = (signal?: AbortSignal) =>
   apiFetch<ContractDataStoreEngine[]>({ url: '/datastore-engines', method: 'GET', signal });
 
-/** `PUT /datastore-engines/{engine}` — la politique PAR DÉFAUT ; administrateur de la plateforme seulement. */
+/** `PUT /datastore-engines/{engine}` — the DEFAULT policy; platform administrator only. */
 export const setDefaultEnginePolicy = (engine: DataStoreEngineId, policy: DataStoreEnginePolicyInput) =>
   apiFetch<ContractDataStoreEngine>({
     url: `/datastore-engines/${encodeURIComponent(engine)}`,
@@ -249,7 +249,7 @@ export const setDefaultEnginePolicy = (engine: DataStoreEngineId, policy: DataSt
     data: policy,
   });
 
-/** `PUT /tenants/{tenantId}/datastore-engines/{engine}` — la surcharge d'UN locataire (et l'attestation BYOL). */
+/** `PUT /tenants/{tenantId}/datastore-engines/{engine}` — the override of ONE tenant (and the BYOL attestation). */
 export const setTenantEnginePolicy = (
   tenantId: string,
   engine: DataStoreEngineId,
@@ -261,14 +261,14 @@ export const setTenantEnginePolicy = (
     data: policy,
   });
 
-/** `DELETE /tenants/{tenantId}/datastore-engines/{engine}` — 204 : le locataire revient au défaut. */
+/** `DELETE /tenants/{tenantId}/datastore-engines/{engine}` — 204: the tenant goes back to the default. */
 export const deleteTenantEnginePolicy = (tenantId: string, engine: DataStoreEngineId) =>
   apiFetch<void>({
     url: `/tenants/${encodeURIComponent(tenantId)}/datastore-engines/${encodeURIComponent(engine)}`,
     method: 'DELETE',
   });
 
-// --- requêtes ----------------------------------------------------------------
+// --- queries -----------------------------------------------------------------
 
 export const datastoreKeys = {
   all: (tenant: string) => [tenant, 'datastores'] as const,

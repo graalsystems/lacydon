@@ -23,14 +23,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Qui lit les usages et les coûts (2026-10-05, dette MOYENNE de ReadsRequireAPermissionTest : tout membre lisait
- * la facturation de tous les projets du locataire).
+ * Who reads usage and costs (2026-10-05, MEDIUM debt of ReadsRequireAPermissionTest: any member could read
+ * the billing of all the tenant's projects).
  * <ul>
- *   <li>le locataire entier : {@code /tenant/admin} ;</li>
- *   <li>une ressource : qui peut la lire ({@code /project/read}, {@code /job/read}, {@code /workflow/read}),
- *       ou l'administrateur du locataire.</li>
+ *   <li>the whole tenant: {@code /tenant/admin};</li>
+ *   <li>a resource: whoever can read it ({@code /project/read}, {@code /job/read}, {@code /workflow/read}),
+ *       or the tenant administrator.</li>
  * </ul>
- * L'administrateur de la plateforme et les appels internes (bridges) passent, comme partout ({@code RbacService}).
+ * The platform administrator and internal calls (bridges) pass, as everywhere ({@code RbacService}).
  */
 final class BillingReads {
 
@@ -49,7 +49,7 @@ final class BillingReads {
         return rbac.doIfAnyPermissions(tenant, List.of(tenantAdmin(tenant)), work);
     }
 
-    /** Les dimensions d'usage ({@code project_id}, {@code job_id}, {@code workflow_id}) → qui peut les lire. */
+    /** The usage dimensions ({@code project_id}, {@code job_id}, {@code workflow_id}) → who can read them. */
     static List<Scope> readersOf(Tenant tenant, Map<String, String> dimensions) {
         List<Scope> scopes = new ArrayList<>();
         scopes.add(tenantAdmin(tenant));

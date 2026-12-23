@@ -29,11 +29,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Une seule facture non annulée par locataire et par mois, dans la BASE (changelog
- * {@code billing-updates-0.5-facture-unique-par-mois}, ADR 0089) : deux émissions concurrentes qui ont toutes deux passé
- * la vérification d'{@code InvoiceManager} — deux répliques leader pendant la fenêtre de l'élection, ou l'émission
- * automatique et un {@code POST /invoices} — ne laissent qu'une facture ; la seconde rend
- * {@code INVOICE_ALREADY_EXISTS}. Un avoir de la même période, et une facture réémise après annulation, passent.
+ * Only one non-cancelled invoice per tenant and per month, in the DATABASE (changelog
+ * {@code billing-updates-0.5-facture-unique-par-mois}, ADR 0089): two concurrent issues that both passed
+ * the {@code InvoiceManager} check — two leader replicas during the election window, or the automatic
+ * issue and a {@code POST /invoices} — leave only one invoice; the second returns
+ * {@code INVOICE_ALREADY_EXISTS}. A credit note of the same period, and an invoice reissued after cancellation,
+ * pass.
  */
 class InvoicePeriodUniquenessOnPostgresTest {
 
@@ -78,7 +79,7 @@ class InvoicePeriodUniquenessOnPostgresTest {
     }
 
     @Test
-    @DisplayName("deux factures du même mois, écrites en même temps : une seule passe, l'autre rend INVOICE_ALREADY_EXISTS")
+    @DisplayName("two invoices for the same month, written at the same time: only one passes, the other returns INVOICE_ALREADY_EXISTS")
     void concurrentIssuesLeaveOneInvoice() {
         Tenant tenant = tenant("unique-concurrent");
         List<Object> outcomes = Mono.zip(
@@ -91,11 +92,11 @@ class InvoicePeriodUniquenessOnPostgresTest {
                 .allSatisfy(e -> assertThat(((InternalException) e).getError().getCode()).isEqualTo("INVOICE_ALREADY_EXISTS"));
         assertThat(invoices.anyInvoiceForPeriod(tenant, SEPTEMBER).block()).isTrue();
         assertThat(invoices.anyInvoiceForPeriod(tenant, Instant.parse("2026-08-01T00:00:00Z")).block()).isFalse();
-        assertThat(invoices.anyInvoiceForPeriod(tenant("un-autre"), SEPTEMBER).block()).as("un autre locataire").isFalse();
+        assertThat(invoices.anyInvoiceForPeriod(tenant("another"), SEPTEMBER).block()).as("another tenant").isFalse();
     }
 
     @Test
-    @DisplayName("un avoir de la même période passe ; annulée, la facture laisse réémettre le mois — et le mois reste « déjà facturé »")
+    @DisplayName("a credit note for the same period passes; once cancelled, the invoice lets the month be reissued — and the month stays “already invoiced”")
     void creditNotesAndReissuesAreAllowed() throws Exception {
         Tenant tenant = tenant("unique-reissue");
         Invoice first = invoices.createInvoice(tenant, invoice(Invoice.INVOICE)).block();
@@ -106,9 +107,9 @@ class InvoicePeriodUniquenessOnPostgresTest {
                 .isInstanceOf(InternalException.class).hasMessageContaining("INVOICE_ALREADY_EXISTS");
 
         db.execute("update s_billing.invoice set status = 'CANCELLED' where id = '" + first.getId() + "'");
-        assertThat(invoices.findInvoiceForPeriod(tenant, SEPTEMBER).blockOptional()).as("plus de facture non annulée").isEmpty();
+        assertThat(invoices.findInvoiceForPeriod(tenant, SEPTEMBER).blockOptional()).as("no more non-cancelled invoice").isEmpty();
         assertThat(invoices.anyInvoiceForPeriod(tenant, SEPTEMBER).block())
-                .as("l'émission automatique ne réémet pas un mois annulé").isTrue();
-        assertThat(invoices.createInvoice(tenant, invoice(Invoice.INVOICE)).block()).as("réémission explicite").isNotNull();
+                .as("automatic issuance does not reissue a cancelled month").isTrue();
+        assertThat(invoices.createInvoice(tenant, invoice(Invoice.INVOICE)).block()).as("explicit reissue").isNotNull();
     }
 }

@@ -37,10 +37,11 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les gabarits des moteurs des lots 6 à 8 (ADR 0120), moteur × réplicas, PARSÉS : StatefulSet PSA restricted (non-root,
- * toutes capacités retirées, seccomp RuntimeDefault, pas d'élévation, fsGroup = uid de l'image), image Harbor, volumes
- * {@code Retain}, aucun jeton, aucun Secret ni ServiceAccount rendu, aucun mot de passe en clair ; et ce que chaque
- * moteur exige (OpenSearch : mode cluster, seed hosts sur le headless, mmap coupé, nodes_dn = sujet du certificat).
+ * The templates of the engines of lots 6 to 8 (ADR 0120), engine × replicas, PARSED: PSA restricted StatefulSet
+ * (non-root, all capabilities dropped, RuntimeDefault seccomp, no escalation, fsGroup = image uid), Harbor image,
+ * {@code Retain} volumes, no token, no Secret or ServiceAccount rendered, no plaintext password; and what each
+ * engine requires (OpenSearch: cluster mode, seed hosts on the headless, mmap off, nodes_dn = certificate
+ * subject).
  */
 class DataStoreEnginesComplianceTest {
 
@@ -50,7 +51,7 @@ class DataStoreEnginesComplianceTest {
     static final String NEO4J_IMAGE = "registry.example.com/dockerhub-proxy/library/neo4j:5.26-community";
     static final String NEO4J_EE_IMAGE = "registry.example.com/dockerhub-proxy/library/neo4j:5.26-enterprise";
     static final String MILVUS_IMAGE = "registry.example.com/dockerhub-proxy/milvusdb/milvus:v2.5.18";
-    /** Une étiquette de test : aucune version publiée d'Ecphoria ne porte encore l'API documentaire (rien n'est épinglé). */
+    /** A test tag: no published version of Ecphoria carries the document API yet (nothing is pinned). */
     static final String ECPHORIA_IMAGE = "registry.example.com/dockerhub-proxy/ecphoria/ecphoria:0.0.0-test";
 
     private final FreemarkerRenderer renderer = new FreemarkerRenderer(Optional.empty());
@@ -83,7 +84,7 @@ class DataStoreEnginesComplianceTest {
     static DataStore store(String engine, int replicas, int copies) {
         DataStore d = new DataStore();
         d.setId(DS_ID);
-        d.setName("magasin");
+        d.setName("store");
         d.setEngine(engine);
         d.setInfrastructureId("infra-1");
         d.setInstanceType(TemplateModels.INSTANCE_TYPE);
@@ -116,7 +117,7 @@ class DataStoreEnginesComplianceTest {
         return load(this.renderer.renderFromTemplateAsString(template, model(d)));
     }
 
-    /** Les cas moteur × réplicas (Neo4j : édition × réplicas). */
+    /** The engine × replicas cases (Neo4j: edition × replicas). */
     static Stream<Arguments> cases() {
         return Stream.of(
                 Arguments.of("milvus", 1, 1, MILVUS_IMAGE, 1000),
@@ -131,7 +132,7 @@ class DataStoreEnginesComplianceTest {
                 Arguments.of(DataStoreEngines.ECPHORIA, 5, 1, ECPHORIA_IMAGE, 1000));
     }
 
-    @ParameterizedTest(name = "{0} × {1} : PSA restricted, image Harbor, Retain, aucun jeton, aucun secret en clair")
+    @ParameterizedTest(name = "{0} × {1}: PSA restricted, Harbor image, Retain, no token, no secret in clear")
     @MethodSource("cases")
     @SuppressWarnings("unchecked")
     void theStatefulSetIsRestricted(String engineCase, int replicas, int copies, String image, int uid) {
@@ -156,18 +157,18 @@ class DataStoreEnginesComplianceTest {
         assertThat(podSecurity).doesNotContainEntry("runAsUser", 0);
         List<Map<String, Object>> volumes = (List<Map<String, Object>>) pod.get("volumes");
         assertThat(volumes).allSatisfy(v -> assertThat(v).doesNotContainKey("hostPath").doesNotContainKey("configMap"));
-        // Un pod à plusieurs conteneurs (Neo4j, Milvus : le moteur + `accounts`) nomme son conteneur par défaut : les
-        // journaux de GET /datastores/{id}/logs sont ceux du MOTEUR, quel que soit l'ordre des conteneurs : graal-api
-        // nomme le conteneur d'après elle (logContainer, DataStoreLogsContainerTest ; l'apiserver ne la lit pas).
-        List<Map<String, Object>> mains = (List<Map<String, Object>>) pod.get("containers");
-        if (mains.size() > 1) {
+        // A multi-container pod (Neo4j, Milvus: the engine + `accounts`) names its default container: the logs of
+        // GET /datastores/{id}/logs are those of the ENGINE, whatever the order of the containers: graal-api
+        // names the container after it (logContainer, DataStoreLogsContainerTest; the apiserver does not read it).
+        List<Map<String, Object>> currentLines = (List<Map<String, Object>>) pod.get("containers");
+        if (currentLines.size() > 1) {
             Map<String, Object> podMeta = at(sts, "spec", "template", "metadata");
-            assertThat(podMeta.get("annotations")).as("annotation du conteneur par défaut").isNotNull();
+            assertThat(podMeta.get("annotations")).as("default container annotation").isNotNull();
             assertThat((Map<String, Object>) podMeta.get("annotations"))
                     .containsEntry("kubectl.kubernetes.io/default-container", engine);
-            assertThat(mains).extracting(c -> c.get("name")).contains(engine);
+            assertThat(currentLines).extracting(c -> c.get("name")).contains(engine);
         }
-        List<Map<String, Object>> all = new ArrayList<>(mains);
+        List<Map<String, Object>> all = new ArrayList<>(currentLines);
         if (pod.get("initContainers") != null) {
             all.addAll((List<Map<String, Object>>) pod.get("initContainers"));
         }
@@ -180,7 +181,7 @@ class DataStoreEnginesComplianceTest {
             assertThat((Map<String, Object>) security.get("seccompProfile")).containsEntry("type", "RuntimeDefault");
             Map<String, Object> resources = (Map<String, Object>) c.get("resources");
             assertThat((Map<String, Object>) resources.get("limits")).isNotNull().isEqualTo(resources.get("requests"));
-            // Aucun secret en valeur littérale : ce qui vient d'un Secret passe par secretKeyRef.
+            // No secret as a literal value: what comes from a Secret goes through secretKeyRef.
             List<Map<String, Object>> env = c.get("env") == null ? List.of() : (List<Map<String, Object>>) c.get("env");
             assertThat(env).filteredOn(e -> String.valueOf(e.get("name")).matches(".*PASSWORD.*|NEO4J_AUTH|.*API_KEY.*"))
                     .allSatisfy(e -> assertThat(e).doesNotContainKey("value").containsKey("valueFrom"));
@@ -191,7 +192,7 @@ class DataStoreEnginesComplianceTest {
             assertThat(at(claim, "spec")).containsEntry("storageClassName", "ceph-rbd");
         });
         assertThat(rendered).doesNotContain("privileged: true");
-        // Les gabarits communs se rendent avec le modèle de ce moteur, et aucun ne rend un objet interdit.
+        // The common templates render with this engine's model, and none renders a forbidden object.
         for (String common : List.of("datastore.service.yaml.ftl", "datastore.headless.yaml.ftl", "datastore.network-policy.yaml.ftl")) {
             Map<String, Object> object = render(common, d);
             assertThat(object.get("kind")).isNotIn("Secret", "ServiceAccount", "Role", "RoleBinding");
@@ -200,7 +201,7 @@ class DataStoreEnginesComplianceTest {
 
     // ── OpenSearch (lot 6) ──────────────────────────────────────────────────────────────────────────
 
-    @ParameterizedTest(name = "OpenSearch × {0} : mode cluster, seed hosts sur le headless, nodes_dn = sujet du certificat, mmap coupé")
+    @ParameterizedTest(name = "OpenSearch × {0}: cluster mode, seed hosts on the headless, nodes_dn = certificate subject, mmap disabled")
     @ValueSource(ints = {1, 3, 5})
     @SuppressWarnings("unchecked")
     void openSearchIsAlwaysAClusterWithItsSecurityPlugin(int replicas) {
@@ -223,7 +224,7 @@ class DataStoreEnginesComplianceTest {
         assertThat(OpenSearchEngine.INIT_SCRIPT).contains("node.store.allow_mmap: false").contains("discovery.seed_hosts")
                 .contains("plugins.security.ssl.transport.pemtrustedcas_filepath").contains("plugins.security.ssl.http.enabled: true")
                 .doesNotContain("discovery.type").doesNotContain("single-node");
-        // Seul le fichier des utilisateurs (des CONDENSÉS) est monté du Secret du magasin.
+        // Only the users file (DIGESTS) is mounted from the store's Secret.
         List<Map<String, Object>> volumes = (List<Map<String, Object>>) pod.get("volumes");
         assertThat(volumes).filteredOn(v -> "security".equals(v.get("name"))).singleElement()
                 .satisfies(v -> assertThat((List<Map<String, Object>>) at(v, "secret").get("items")).extracting(i -> i.get("key"))
@@ -234,7 +235,7 @@ class DataStoreEnginesComplianceTest {
     }
 
     @Test
-    @DisplayName("OpenSearch : le Secret du namespace ne porte que des condensés bcrypt, vérifiables, des trois comptes")
+    @DisplayName("OpenSearch: the namespace Secret only carries bcrypt hashes, verifiable, of the three accounts")
     void openSearchSecretCarriesHashesOnly() {
         OpenSearchEngine engine = new OpenSearchEngine(OPENSEARCH_IMAGE);
         DataStoreCredentials credentials = engine.newCredentials();
@@ -252,7 +253,7 @@ class DataStoreEnginesComplianceTest {
     }
 
     @Test
-    @DisplayName("OpenSearch : ports client 9200 / pair 9300, adresse REST https, certificat mutuel, image hors Harbor = 501")
+    @DisplayName("OpenSearch: client port 9200 / peer 9300, https REST address, mutual certificate, image outside Harbor = 501")
     void openSearchEngineIdentity() {
         OpenSearchEngine engine = new OpenSearchEngine(OPENSEARCH_IMAGE);
         assertThat(engine.unavailable()).isNull();
@@ -281,7 +282,7 @@ class DataStoreEnginesComplianceTest {
     }
 
     @Test
-    @DisplayName("Neo4j Community : une réplique, bolt TLS REQUIRED, HTTPS seul, AUCUNE acceptation de licence, aucun port de cluster ni conteneur accounts")
+    @DisplayName("Neo4j Community: one replica, bolt TLS REQUIRED, HTTPS only, NO license acceptance, no cluster port or accounts container")
     @SuppressWarnings("unchecked")
     void neo4jCommunity() {
         DataStore d = neo4j("community", 1, 1);
@@ -310,7 +311,7 @@ class DataStoreEnginesComplianceTest {
         assertThat((List<Map<String, Object>>) at(policy, "spec").get("ingress")).hasSize(1);
     }
 
-    @ParameterizedTest(name = "Neo4j Enterprise × {0} : licence acceptée, découverte LIST v2 sur le headless, primaires = copies, cluster en TLS mutuel, comptes graal_ro/graal_rw")
+    @ParameterizedTest(name = "Neo4j Enterprise × {0}: license accepted, LIST v2 discovery on the headless, primaries = copies, cluster in mutual TLS, graal_ro/graal_rw accounts")
     @ValueSource(ints = {3, 5})
     @SuppressWarnings("unchecked")
     void neo4jEnterprise(int replicas) {
@@ -336,15 +337,15 @@ class DataStoreEnginesComplianceTest {
         assertThat(volumes).filteredOn(v -> "tls".equals(v.get("name"))).singleElement()
                 .satisfies(v -> assertThat((List<Map<String, Object>>) at(v, "secret").get("items")).extracting(i -> i.get("path"))
                         .contains("trusted/graal.crt"));
-        // Revue du 2026-11-14 : accounts vérifie le certificat (neo4j+s, plus jamais +ssc) par un magasin de confiance
-        // bâti dans /tmp depuis le SEUL certificat public, et joint le serveur par le nom headless du pod (SAN).
+        // Review of 2026-11-14: accounts verifies the certificate (neo4j+s, never +ssc again) with a truststore
+        // built in /tmp from the public certificate ALONE, and reaches the server by the pod's headless name (SAN).
         assertThat(Neo4jEngine.ACCOUNTS_SCRIPT).contains("neo4j+s://$GRAAL_BOLT_HOST:7687").doesNotContain("+ssc")
                 .contains("keytool -importcert").contains("-file " + Neo4jEngine.ACCOUNTS_CERTIFICATE)
                 .contains("-Djavax.net.ssl.trustStore=$GRAAL_TRUSTSTORE").contains("GRAAL_TRUSTSTORE=/tmp/");
         Map<String, Object> accountsEnv = env(containers.get(1));
         assertThat(accountsEnv).containsEntry("GRAAL_BOLT_HOST", "$(GRAAL_POD_NAME)." + headless + "." + NS + ".svc")
                 .containsKey("GRAAL_POD_NAME");
-        // La clé privée du magasin (volume tls) n'entre pas dans accounts.
+        // The store's private key (tls volume) does not go into accounts.
         assertThat((List<Map<String, Object>>) containers.get(1).get("volumeMounts")).extracting(m -> m.get("name") + " " + m.get("mountPath"))
                 .containsExactlyInAnyOrder("tmp /tmp", "tls-public /graal-tls-public");
         assertThat(volumes).filteredOn(v -> "tls-public".equals(v.get("name"))).singleElement()
@@ -368,7 +369,7 @@ class DataStoreEnginesComplianceTest {
     }
 
     @Test
-    @DisplayName("Neo4j Enterprise sans image Enterprise servable : 501 datastore.neo4j-enterprise ; image Community hors Harbor : 501 datastore.neo4j")
+    @DisplayName("Neo4j Enterprise without a servable Enterprise image: 501 datastore.neo4j-enterprise; Community image outside Harbor: 501 datastore.neo4j")
     void neo4jEnterpriseWithoutImage() {
         assertThat(new Neo4jEngine(NEO4J_IMAGE, "").unavailableFeature(neo4j("enterprise", 3, 1))).isEqualTo("datastore.neo4j-enterprise");
         Neo4jEngine enterpriseOutside = new Neo4jEngine(NEO4J_IMAGE, "neo4j:5.26-enterprise");
@@ -383,7 +384,7 @@ class DataStoreEnginesComplianceTest {
     // ── Milvus (lot 8) ──────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("Milvus : standalone, etcd embarqué en boucle locale, authentification, TLS (REST 19560), uid 1000 + groupe supplémentaire 0, root jamais en clair")
+    @DisplayName("Milvus: standalone, etcd embedded on loopback, authentication, TLS (REST 19560), uid 1000 + supplementary group 0, root never in clear")
     @SuppressWarnings("unchecked")
     void milvusStandalone() {
         DataStore d = store(DataStoreEngines.MILVUS, 1, 1);
@@ -418,7 +419,7 @@ class DataStoreEnginesComplianceTest {
     }
 
     @Test
-    @DisplayName("le sujet calculé avant le certificat est celui que Java lit sur le certificat généré")
+    @DisplayName("the subject computed before the certificate is the one that Java reads on the generated certificate")
     void theSubjectIsKnownBeforeTheCertificate() throws Exception {
         List<String> names = KubernetesDataStoreSchedulerAdapter.dnsNames(DS_ID, NS);
         SelfSignedCertificate certificate = SelfSignedCertificate.generate(names, Instant.now(), true);

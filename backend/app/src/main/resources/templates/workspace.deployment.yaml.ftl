@@ -9,16 +9,16 @@
  #L%
 -->
 <#import "securitycontext.ftl" as securitycontext>
-<#-- Un espace de travail (ADR 0028) : UN conteneur, l'outil lui-même. Ni sidecar (oauth2-proxy,
-     nginx, go-dnsmasq), ni ServiceAccount dédié, ni Secret, ni Ingress : graal-api sert l'espace sur
-     SON hôte, `https://<id>.<domaine des espaces>/`, après avoir vérifié `/workspace/edit`, et
-     ajoute à chaque requête l'identifiant
-     DÉRIVÉ que l'outil attend (`toolCredential`). Sans cet identifiant, l'outil refuse : 403 pour
-     Jupyter, `/login` pour code-server, la page de connexion pour RStudio (graal-auth-helper), 401 pour Grafana
-     (authentification basique), Superset (en-tête d'identité lié à l'identifiant) et Zeppelin (Shiro authcBasic) ;
-     Metabase exige la session que graal-api ouvre avec son compte local. Jamais `--auth none`, jamais de jeton vide.
-     Les labels, l'affinité et l'environnement fournis par l'utilisateur ne sont PAS rendus : le label
-     `graal.systems/run-id` choisit la NetworkPolicy, et un `env` libre injectait du YAML. -->
+<#-- A workspace (ADR 0028): ONE container, the tool itself. No sidecar (oauth2-proxy,
+     nginx, go-dnsmasq), no dedicated ServiceAccount, no Secret, no Ingress: graal-api serves the workspace on
+     ITS host, `https://<id>.<workspaces domain>/`, after checking `/workspace/edit`, and
+     adds to each request the DERIVED
+     credential the tool expects (`toolCredential`). Without that credential, the tool refuses: 403 for
+     Jupyter, `/login` for code-server, the sign-in page for RStudio (graal-auth-helper), 401 for Grafana
+     (basic authentication), Superset (identity header bound to the credential) and Zeppelin (Shiro
+     authcBasic); Metabase requires the session that graal-api opens with its local account. Never `--auth
+     none`, never an empty token. The labels, affinity and environment supplied by the user are NOT
+     rendered: the `graal.systems/run-id` label picks the NetworkPolicy, and a free `env` injected YAML. -->
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -42,7 +42,7 @@ spec:
         tenant_id: ${tenant.id}
         workspace_id: ${workspace.id}
 <#if workspace.projectId?has_content>
-        <#-- ADR 0053 : l'usage d'un espace rattaché compte dans les métriques de son projet. -->
+        <#-- ADR 0053: the usage of an attached workspace counts in the metrics of its project. -->
         project_id: ${workspace.projectId}
 </#if>
         app: ${name}
@@ -61,8 +61,8 @@ spec:
           emptyDir:
             sizeLimit: 1Gi
 <#if workspace.type == 'kernel'>
-        <#-- Le serveur de noyau d'une session (ADR 0042 §5), ConfigMap créée par l'ordonnanceur, possédée
-             par ce Deployment. Lecture seule. -->
+        <#-- The kernel server of a session (ADR 0042 §5), a ConfigMap created by the scheduler, owned
+             by this Deployment. Read-only. -->
         - name: kernel-server
           configMap:
             name: ${name}-kernel
@@ -87,16 +87,16 @@ spec:
             - python3
             - /opt/graal/graal_kernel_server.py
 <#elseif workspace.type == 'superset'>
-          <#-- La configuration de l'image, plus le garde du relais (GRAAL_SUPERSET_CONFIG), écrite dans /tmp
-               (umask 077) puis désignée par SUPERSET_CONFIG_PATH. ENTRYPOINT (tini) gardé. -->
+          <#-- The image configuration, plus the relay guard (GRAAL_SUPERSET_CONFIG), written into /tmp
+              (umask 077) then pointed to by SUPERSET_CONFIG_PATH. ENTRYPOINT (tini) kept. -->
           args:
             - /bin/bash
             - -c
             - umask 077 && printf '%s\n' "$GRAAL_SUPERSET_CONFIG" > "$SUPERSET_CONFIG_PATH" && exec /usr/local/bin/graal-superset-start
 <#elseif workspace.type == 'zeppelin'>
-          <#-- Shiro (authcBasic) : un seul utilisateur, `graal`, dont le mot de passe est l'identifiant dérivé.
-               Sans lui, refus de démarrer. shiro.ini dans un dossier de configuration de /tmp (umask 077), puis
-               l'identifiant sort de l'environnement : les interpréteurs (code de l'utilisateur) n'en héritent pas. -->
+          <#-- Shiro (authcBasic): a single user, `graal`, whose password is the derived credential.
+              Without it, refusal to start. shiro.ini in a configuration directory under /tmp (umask 077), then
+              the credential leaves the environment: the interpreters (user code) do not inherit it. -->
           args:
             - /bin/bash
             - -c
@@ -119,13 +119,13 @@ spec:
 </#if>
           env:
 <#if workspace.type == 'vscode'>
-            <#-- Méthode SHA256 de code-server : le cookie `code-server-session` doit valoir
-                 exactement cette chaîne. graal-api l'injecte ; le navigateur ne la voit jamais. -->
+            <#-- code-server SHA256 method: the `code-server-session` cookie must equal
+                exactly this string. graal-api injects it; the browser never sees it. -->
             - name: HASHED_PASSWORD
               value: "${toolCredential}"
 <#elseif workspace.type == 'rstudio'>
-            <#-- Vérifié par graal-auth-helper (--auth-pam-helper-path) ; sans lui, graal-rstudio-start
-                 refuse de démarrer. graal-api ouvre la session RStudio sur l'hôte de l'espace. -->
+            <#-- Checked by graal-auth-helper (--auth-pam-helper-path); without it, graal-rstudio-start
+                refuses to start. graal-api opens the RStudio session on the workspace host. -->
             - name: GRAAL_TOOL_CREDENTIAL
               value: "${toolCredential}"
             - name: RSTUDIO_WWW_ADDRESS
@@ -135,21 +135,21 @@ spec:
             - name: RSTUDIO_SECURE_COOKIES
               value: "1"
 <#elseif workspace.type == 'kernel'>
-            <#-- Exigé par graal_kernel_server.py à chaque requête (Authorization: token …) : seul graal-api
-                 le connaît, et seul graal-api joint le pod (NetworkPolicy de l'espace). -->
+            <#-- Required by graal_kernel_server.py on each request (Authorization: token …): only graal-api
+                knows it, and only graal-api reaches the pod (NetworkPolicy of the workspace). -->
             - name: GRAAL_KERNEL_TOKEN
               value: "${toolCredential}"
             - name: GRAAL_KERNEL_PORT
               value: "${toolPort?c}"
 <#elseif workspace.type == 'jupyter'>
-            <#-- Lu par jupyter_server (IdentityProvider.token) : en variable, pas en argument (`ps`). -->
+            <#-- Read by jupyter_server (IdentityProvider.token): as a variable, not as an argument (`ps`). -->
             - name: JUPYTER_TOKEN
               value: "${toolCredential}"
 <#elseif workspace.type == 'grafana'>
-            <#-- Authentification BASIQUE de Grafana, un seul compte : `graal`, mot de passe = l'identifiant dérivé.
-                 graal-api ajoute `Authorization: Basic …` à chaque requête. Ni anonyme, ni auth.proxy (un en-tête
-                 d'utilisateur ne se lie qu'à une adresse, celle des pods de graal-api change), ni JWT, ni inscription ;
-                 formulaire de connexion et déconnexion masqués. Écoute sur 8080, toutes interfaces (le Service). -->
+            <#-- Grafana BASIC authentication, a single account: `graal`, password = the derived credential.
+                graal-api adds `Authorization: Basic …` to each request. No anonymous access, no auth.proxy (a user
+                header can only be bound to an address, that of the graal-api pods changes), no JWT, no sign-up;
+                sign-in form and sign-out hidden. Listens on 8080, all interfaces (the Service). -->
             - name: GF_SERVER_HTTP_ADDR
               value: "0.0.0.0"
             - name: GF_SERVER_HTTP_PORT
@@ -183,9 +183,9 @@ spec:
             - name: GF_USERS_ALLOW_SIGN_UP
               value: "false"
 <#elseif workspace.type == 'superset'>
-            <#-- AUTH_REMOTE_USER de l'image, mais l'en-tête d'identité n'est cru qu'avec l'identifiant dérivé
-                 (X-Graal-Tool-Credential, comparé en temps constant) : seul graal-api le connaît. Sans
-                 identifiant, Superset refuse de démarrer. -->
+            <#-- AUTH_REMOTE_USER of the image, but the identity header is only trusted with the derived credential
+                (X-Graal-Tool-Credential, compared in constant time): only graal-api knows it. Without a
+                credential, Superset refuses to start. -->
             - name: SUPERSET_BIND_ADDRESS
               value: "0.0.0.0"
             - name: SUPERSET_PORT
@@ -198,17 +198,17 @@ spec:
               value: "${toolCredential}"
             - name: GRAAL_SUPERSET_CONFIG
               value: |
-                # graal (ADR 0028) : Superset n'admet que le relais graal-api. L'identite (X-Graal-User)
-                # n'est crue qu'accompagnee de l'identifiant derive de l'espace (X-Graal-Tool-Credential),
-                # compare en temps constant ; sans lui, REMOTE_USER est efface et Superset repond 401.
+                # graal (ADR 0028): Superset only admits the graal-api relay. The identity (X-Graal-User)
+                # is only trusted when accompanied by the workspace's derived credential (X-Graal-Tool-Credential),
+                # compared in constant time; without it, REMOTE_USER is erased and Superset answers 401.
                 import hmac
                 import os
 
-                from superset_config import *  # noqa: F401,F403 -- la configuration de l'image
+                from superset_config import *  # noqa: F401,F403 -- the image configuration
 
                 _CREDENTIAL = os.environ.get("GRAAL_TOOL_CREDENTIAL", "")
                 if len(_CREDENTIAL) < 32:
-                    raise RuntimeError("GRAAL_TOOL_CREDENTIAL absent ou trop court : Superset refuse de demarrer")
+                    raise RuntimeError("GRAAL_TOOL_CREDENTIAL missing or too short: Superset refuses to start")
 
 
                 class GraalRelayRemoteUserMiddleware:
@@ -227,12 +227,12 @@ spec:
                 ADDITIONAL_MIDDLEWARE = [GraalRelayRemoteUserMiddleware]
                 SESSION_COOKIE_SECURE = True
 <#elseif workspace.type == 'metabase'>
-            <#-- Metabase OSS n'a ni en-tête d'identité ni SSO gratuit : un compte local, amorcé PAR graal-api à la
-                 première ouverture (/api/setup) avec l'identifiant dérivé comme mot de passe, puis une connexion
-                 (/api/session) à chaque échange de ticket. L'identifiant n'est jamais dans le pod. -->
+            <#-- Metabase OSS has no identity header and no free SSO: a local account, bootstrapped BY graal-api at the
+                first opening (/api/setup) with the derived credential as password, then a sign-in
+                (/api/session) at each ticket exchange. The credential is never in the pod. -->
             - name: MB_JETTY_HOST
               value: "0.0.0.0"
-            <#-- Le tas suit la limite du conteneur : sans cela, la JVM prenait 25 % (121 Mo sur 512M). -->
+            <#-- The heap follows the container limit: without this, the JVM took 25% (121 MB of 512M). -->
             - name: JAVA_TOOL_OPTIONS
               value: "-XX:MaxRAMPercentage=75"
             - name: MB_JETTY_PORT
@@ -246,8 +246,8 @@ spec:
               value: "${workspace.publicUrl}"
 </#if>
 <#elseif workspace.type == 'zeppelin'>
-            <#-- L'image réécrit tout bind() sur 0.0.0.0 vers 127.0.0.1 (bind-loopback) : le serveur écoute donc
-                 sur l'adresse du POD, explicite. -->
+            <#-- The image rewrites any bind() on 0.0.0.0 to 127.0.0.1 (bind-loopback): the server therefore listens
+                on the POD address, explicit. -->
             - name: POD_IP
               valueFrom:
                 fieldRef:
@@ -259,7 +259,7 @@ spec:
             - name: ZEPPELIN_CONF_DIR
               value: "/tmp/zeppelin/graal-conf"
 <#if workspace.publicUrl?has_content>
-            <#-- Le WebSocket de Zeppelin refuse une origine qui n'est pas la sienne : celle de l'espace. -->
+            <#-- Zeppelin's WebSocket rejects an origin that is not its own: that of the workspace. -->
             - name: ZEPPELIN_ALLOWED_ORIGINS
               value: "${workspace.publicUrl?remove_ending("/")}"
 </#if>
@@ -279,7 +279,7 @@ spec:
               port: ${toolPort?c}
             initialDelaySeconds: 5
             periodSeconds: 5
-          <#-- cpu / memoryMb : le type d'instance relevé au plancher de l'outil (KubernetesWorkspaceSchedulerAdapter#resources). -->
+          <#-- cpu / memoryMb: the instance type raised to the tool's floor (KubernetesWorkspaceSchedulerAdapter#resources). -->
           resources:
             limits:
               cpu: ${cpu?c}

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Étape « conversion réelle » de smoke.sh et de smoke-local.sh (lu sur l'entrée standard).
+# "Real conversion" step of smoke.sh and smoke-local.sh (read from standard input).
 import io
 from markitdown import StreamInfo
 from markitdown.converters import HtmlConverter

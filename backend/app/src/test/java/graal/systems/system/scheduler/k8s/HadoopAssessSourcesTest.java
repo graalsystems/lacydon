@@ -71,7 +71,7 @@ class HadoopAssessSourcesTest {
     }
 
     @Test
-    @DisplayName("la configuration : URL des sources (sans / final), WebHDFS de la connexion hdfs avec son utilisateur, défauts posés, aucun secret")
+    @DisplayName("the configuration: source URLs (without trailing /), WebHDFS of the hdfs connection with its user, defaults applied, no secret")
     @SuppressWarnings("unchecked")
     void config() {
         Map<String, Object> config = HadoopAssessSources.build(options(), byId(http("rm", "http://rm.corp.example:8088/", "none"),
@@ -86,7 +86,7 @@ class HadoopAssessSourcesTest {
     }
 
     @Test
-    @DisplayName("Kerberos : la connexion hdfs kerbérisée donne le ticket du run, sans utilisateur simple")
+    @DisplayName("Kerberos: the kerberized hdfs connection gives the run ticket, without a simple user")
     @SuppressWarnings("unchecked")
     void kerberos() {
         Map<String, Object> config = HadoopAssessSources.build(options(), byId(http("rm", "http://rm.corp.example:8088", "none"),
@@ -97,7 +97,7 @@ class HadoopAssessSourcesTest {
     }
 
     @Test
-    @DisplayName("refus nommés : mauvais type, source authentifiée par jeton ou mot de passe, connexion inconnue ou hors options.connections")
+    @DisplayName("explicit refusals: wrong type, source authenticated by token or password, unknown connection or not in options.connections")
     void refusals() {
         assertThatThrownBy(() -> HadoopAssessSources.build(options(), byId(hdfs("rm", false), http("oozie", "http://o:1", "none"),
                 hdfs("nn", false)), "p")).hasMessageContaining("resource_manager").hasMessageContaining("must be an http connection");

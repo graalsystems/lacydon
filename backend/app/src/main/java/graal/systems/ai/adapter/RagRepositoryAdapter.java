@@ -18,20 +18,20 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 
-/** Le stockage du RAG (schéma {@code s_ai}) : index, documents, morceaux et leurs vecteurs. */
+/** The RAG storage (schema {@code s_ai}): indexes, documents, chunks and their vectors. */
 public interface RagRepositoryAdapter {
 
-    /** @param projectId {@code null} = tous les index du locataire */
+    /** @param projectId {@code null} = all the tenant's indexes */
     Flux<RagIndex> findIndexes(String tenantId, String projectId);
 
     Mono<RagIndex> findIndex(String tenantId, String id);
 
     Mono<RagIndex> createIndex(RagIndex index);
 
-    /** Fixe la dimension (et le moteur de recherche) au premier document ; crée l'index HNSW si pgvector est là. */
+    /** Fixes the dimension (and the search engine) at the first document; creates the HNSW index if pgvector is there. */
     Mono<RagIndex> fixDimension(RagIndex index, int dimension);
 
-    /** Supprime l'index, ses documents, ses morceaux ; vrai si l'index existait. */
+    /** Deletes the index, its documents, its chunks; true if the index existed. */
     Mono<Boolean> deleteIndex(String tenantId, String id);
 
     Flux<RagDocument> findDocuments(String tenantId, String indexId);
@@ -40,10 +40,10 @@ public interface RagRepositoryAdapter {
 
     Mono<Boolean> deleteDocument(String tenantId, String indexId, String documentId);
 
-    /** Les {@code topK} morceaux les plus proches de {@code vector}, du meilleur au moins bon. */
+    /** The {@code topK} chunks closest to {@code vector}, from best to worst. */
     Flux<RagHit> search(RagIndex index, float[] vector, int topK);
 
-    /** {@code pgvector} si l'extension {@code vector} est (ou a pu être) installée, sinon {@code portable}. */
+    /** {@code pgvector} if the {@code vector} extension is (or could be) installed, otherwise {@code portable}. */
     Mono<String> vectorBackend();
 
     Mono<Boolean> projectExists(String tenantId, String projectId);

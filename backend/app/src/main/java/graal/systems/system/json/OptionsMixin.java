@@ -20,10 +20,10 @@ public abstract class OptionsMixin {
     private String dockerImage;
     @JsonProperty("instance_type")
     private String instanceType;
-    /** Lot L1 (ADR 0083 §2) : ids des connexions de données du projet ouvertes à l'egress du run. */
+    /** Lot L1 (ADR 0083 §2): ids of the project's data connections opened to the run's egress. */
     @JsonProperty("connections")
     private java.util.List<String> connections;
-    /** ADR 0109 : les connexions du projet liées au job (rôle, préfixe des variables du run). Absent : omis. */
+    /** ADR 0109: the project connections bound to the job (role, prefix of the run variables). Absent: omitted. */
     @JsonProperty("connection_bindings")
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
     private java.util.List<graal.systems.system.ConnectionBinding> connectionBindings;

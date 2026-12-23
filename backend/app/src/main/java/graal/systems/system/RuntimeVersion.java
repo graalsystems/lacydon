@@ -60,16 +60,16 @@ public class RuntimeVersion implements Serializable, Persistable<String> {
     private boolean enabled;
 
     /**
-     * Les dépendances déclarées de la version (ADR 0097) : écrites avec la version, relues par
-     * {@code GET …/dependencies}. Paquets pip épinglés ({@code ==}) seulement.
+     * The declared dependencies of the version (ADR 0097): written with the version, read back by
+     * {@code GET …/dependencies}. Pinned ({@code ==}) pip packages only.
      */
     private java.util.List<Dependency> dependencies;
     /**
-     * L'image construite, ÉPINGLÉE par digest ({@code <dépôt>@sha256:…}) : posée par la plateforme à la fin
-     * d'une construction réussie, jamais par l'appelant. Un job s'en sert par {@code options.docker_image}.
+     * The built image, PINNED by digest ({@code <repository>@sha256:…}): set by the platform at the end
+     * of a successful build, never by the caller. A job uses it through {@code options.docker_image}.
      */
     private String image;
-    /** Le run de construction qui a produit {@link #image}. */
+    /** The build run that produced {@link #image}. */
     private String buildId;
 
     @Transient

@@ -14,10 +14,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 /**
- * Ce que la console reçoit pour enregistrer un moyen de paiement ({@code POST /stripe/create-setup-intent},
- * schéma {@code PaymentSetup}). Stripe : le {@code client_secret} d'un SetupIntent, confirmé par
- * Stripe.js. Manuel : la référence unique de mandat (RUM) à signer, renvoyée comme
- * {@code remote_payment_method_id} d'un moyen de paiement {@code sepa}.
+ * What the console receives to register a payment method ({@code POST /stripe/create-setup-intent},
+ * schema {@code PaymentSetup}). Stripe: the {@code client_secret} of a SetupIntent, confirmed by
+ * Stripe.js. Manual: the unique mandate reference (RUM) to sign, sent back as the
+ * {@code remote_payment_method_id} of a {@code sepa} payment method.
  */
 @Data
 @JsonInclude(JsonInclude.Include.NON_EMPTY)

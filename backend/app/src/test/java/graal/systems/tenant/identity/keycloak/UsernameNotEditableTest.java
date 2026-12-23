@@ -26,8 +26,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 
 /**
- * Seconde revue de DK1 (2026-12-07) : l'édition du nom des comptes d'un realm de locataire est réservée à {@code admin}. Le
- * comportement de Keycloak (lecture seule au premier courtage) est prouvé contre un vrai serveur par
+ * Second DK1 review (2026-12-07): editing the username of the accounts of a tenant realm is reserved to {@code admin}.
+ * Keycloak's behavior (read-only at first brokering) is proven against a real server by
  * {@code KeycloakFederationLiveTest#theUsernameIsNotChosenAtTheFirstBrokerLogin}.
  */
 class UsernameNotEditableTest {
@@ -50,7 +50,7 @@ class UsernameNotEditableTest {
     }
 
     @Test
-    @DisplayName("le défaut de Keycloak (edit = admin, user) : edit = admin seul, view gardé, les autres attributs intacts, une écriture")
+    @DisplayName("the Keycloak default (edit = admin, user): edit = admin only, view kept, other attributes intact, one write")
     void theDefaultBecomesAdminOnly() {
         RealmResource realm = realm(config(Set.of("admin", "user"), Set.of("admin", "user")));
         List<String> changes = UsernameNotEditable.ensure(realm);
@@ -65,7 +65,7 @@ class UsernameNotEditableTest {
     }
 
     @Test
-    @DisplayName("déjà conforme : rien n'est écrit (idempotent)")
+    @DisplayName("already compliant: nothing is written (idempotent)")
     void conformIsLeftAlone() {
         RealmResource realm = realm(config(Set.of("admin", "user"), Set.of("admin")));
         assertThat(UsernameNotEditable.ensure(realm)).isEmpty();
@@ -73,7 +73,7 @@ class UsernameNotEditableTest {
     }
 
     @Test
-    @DisplayName("sans attribut username : refus nommé, rien d'écrit")
+    @DisplayName("without a username attribute: explicit refusal, nothing written")
     void withoutUsernameAttributeIsRefused() {
         RealmResource realm = realm(new UPConfig());
         assertThatThrownBy(() -> UsernameNotEditable.ensure(realm)).isInstanceOf(IllegalStateException.class);

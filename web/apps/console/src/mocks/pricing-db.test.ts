@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import catalogCsv from '../../../../../backend/app/src/main/resources/db/changelog/data/graal/updates-0.5-data-instance_type.csv?raw';
 import gpuChangelog from '../../../../../backend/app/src/main/resources/db/changelog/db.changelog-job-updates-1.16-run-instance-type-gpu.xml?raw';
-import gridCsv from '../../../../../dev/billing/grille-saas.csv?raw';
+import gridCsv from '../../../../../dev/billing/saas-price-grid.csv?raw';
 import { decimalText, GRAAL_INSTANCE_TYPES, SAAS_GRID } from './pricing-db';
 import { parseDecimal, perMinute, sameRatio } from '@/features/billing/pricing/pricing-model';
 
-/** Les lignes `;` d'un CSV, commentaires `#` et en-tête retirés. */
+/** The `;` lines of a CSV, `#` comments and header removed. */
 const rowsOf = (csv: string) =>
   csv
     .split('\n')
@@ -15,8 +15,8 @@ const rowsOf = (csv: string) =>
     .slice(1)
     .map((row) => row.split(';'));
 
-describe('mocks de la page « Tarifs » : la VRAIE grille et le VRAI catalogue', () => {
-  it('la grille du mock est `dev/billing/grille-saas.csv`, ligne pour ligne', () => {
+describe('mocks of the "Pricing" page: the REAL price grid and the REAL catalog', () => {
+  it('the mock grid is `dev/billing/saas-price-grid.csv`, line for line', () => {
     const csv = rowsOf(gridCsv).map(([type, reference, amount, currency, minute]) => [
       type,
       reference,
@@ -27,13 +27,13 @@ describe('mocks de la page « Tarifs » : la VRAIE grille et le VRAI catalogue',
     expect(SAAS_GRID.map((row) => [...row])).toEqual(csv);
   });
 
-  it('chaque prix mensuel ÷ 43 200 retombe EXACTEMENT sur la colonne price_per_minute du CSV', () => {
+  it('each monthly price ÷ 43,200 falls EXACTLY on the price_per_minute column of the CSV', () => {
     for (const [, reference, amount, , minute] of SAAS_GRID) {
       expect(sameRatio(perMinute(parseDecimal(amount)!), parseDecimal(minute)!), reference).toBe(true);
     }
   });
 
-  it('le catalogue du mock est celui du contexte graal (CSV) + les deux GPU du changelog 1.16', () => {
+  it('the mock catalog is that of the graal context (CSV) + the two GPUs of changelog 1.16', () => {
     const csv = rowsOf(catalogCsv).map(([id, cpus, family, generation, gpus, , memory, storage]) => ({
       id,
       cpus: Number(cpus),
@@ -60,12 +60,12 @@ describe('mocks de la page « Tarifs » : la VRAIE grille et le VRAI catalogue',
       expect(gpuChangelog).toContain(`<column name="gpus" valueNumeric="${gpu.gpus}"/>`);
       expect(gpuChangelog).toContain(`<column name="cpus" valueNumeric="${gpu.cpus}"/>`);
     }
-    // Tout type tarifé a sa taille : la page « Tarifs » n'affiche aucun « hors catalogue » sur ce catalogue.
+    // Every priced type has its size: the "Pricing" page shows no "off-catalog" on this catalog.
     const known = new Set(GRAAL_INSTANCE_TYPES.map((type) => type.id));
     expect(SAAS_GRID.filter(([, reference]) => !known.has(reference))).toEqual([]);
   });
 
-  it('les montants du mock sont des décimaux en chaîne, sans zéros de queue', () => {
+  it('the mock amounts are decimals as strings, without trailing zeros', () => {
     expect(decimalText(parseDecimal('20.7360')!)).toBe('20.736');
     expect(decimalText(parseDecimal('0')!)).toBe('0');
     expect(decimalText(parseDecimal('-0.5')!)).toBe('-0.5');

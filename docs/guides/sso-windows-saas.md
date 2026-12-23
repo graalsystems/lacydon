@@ -1,78 +1,78 @@
-# SSO Windows en SaaS : vos utilisateurs entrent dans graal par l'IdP de votre entreprise
+# Windows SSO in SaaS: your users enter graal through your company's IdP
 
-**Date** : 2026-11-25 · **Lot** : K7 de l'[ADR 0114](../adr/0114-kerberos-le-kdc-du-client-ou-un-kdc-gere-par-client.md) (décision 7, option E-a de `design/kerberos.md` §3.3) · **Public** : l'administrateur du locataire et l'équipe identité de l'entreprise cliente
+**Date**: 2026-11-25 · **Lot**: K7 of [ADR 0114](../adr/0114-kerberos-the-customer-kdc-or-one-managed-kdc-per-customer.md) (decision 7, option E-a of `design/kerberos.md` §3.3) · **Audience**: the tenant administrator and the customer company's identity team
 
-Ce guide est écrit d'après le code de `main` au 2026-11-25 (mis à jour le 2026-11-26). **Aucune des étapes ci-dessous n'a été rejouée contre un Entra ID, un ADFS ou un Okta réels** : chaque point non essayé porte la mention « non vérifié ».
+This guide is written from the code of `main` as of 2026-11-25 (updated on 2026-11-26). **None of the steps below has been replayed against a real Entra ID, ADFS or Okta**: every untried point is marked "not verified".
 
-> **Ce qui a été prouvé depuis, et ce que cela ne prouve pas (2026-11-26)** : le banc `dev/smoke/sso-spnego.sh` (Docker, Keycloak 26.7.5 à l'image du chart, Samba AD 4.20.6) joue le SPNEGO **de Keycloak lui-même** — c'est le cas mono-locataire ([guide](sso-windows-mono-locataire.md) §8), **pas** le parcours de ce guide, où c'est votre IdP qui fait le SPNEGO. Il mesure en revanche la fin commune aux deux : le `preferred_username` du jeton de Keycloak (en minuscules) et le principal qu'en tire `KerberosUserSso.normalise` (§5). Entra ID, ADFS, Okta et les navigateurs Edge et Chrome restent **non vérifiés**. Le 2026-11-27, le même banc (`--ldap --kinit`) a joué en plus `graal login` approuvé **dans une session SPNEGO** de ce Keycloak et `graal kinit` → TGT `<normalise(preferred_username)>@<realm géré>` (dont `éloïse.roux` → `eloise.roux`), graal-api étant remplacé par le faux de la CLI : c'est encore le cas mono-locataire, pas un IdP fédéré.
+> **What has been proven since, and what it does not prove (2026-11-26)**: the test bench `dev/smoke/sso-spnego.sh` (Docker, Keycloak 26.7.5 at the chart's image, Samba AD 4.20.6) runs the SPNEGO **of Keycloak itself** — that is the single-tenant case ([guide](sso-windows-single-tenant.md) §8), **not** the journey of this guide, where your IdP does the SPNEGO. It does however measure the end common to both: the `preferred_username` of the Keycloak token (lowercase) and the principal that `KerberosUserSso.normalise` derives from it (§5). Entra ID, ADFS, Okta and the Edge and Chrome browsers remain **not verified**. On 2026-11-27, the same test bench (`--ldap --kinit`) additionally ran `graal login` approved **in a SPNEGO session** of this Keycloak and `graal kinit` → TGT `<normalise(preferred_username)>@<managed realm>` (including `éloïse.roux` → `eloise.roux`), graal-api being replaced by the CLI's fake: this is still the single-tenant case, not a federated IdP.
 
-## 1. Le principe
+## 1. The principle
 
-graal **ne fait pas de SPNEGO entrant** : il ne reçoit jamais un ticket Kerberos de vos postes. Le realm Keycloak de votre locataire **fédère votre fournisseur d'identité** (OIDC ou SAML 2.0). C'est votre IdP qui reconnaît la session Windows (Entra ID avec Seamless SSO ou jeton d'actualisation principal, ADFS avec authentification Windows intégrée, Okta avec son agent de domaine…), puis qui renvoie une assertion ou un jeton à graal.
+graal **does no inbound SPNEGO**: it never receives a Kerberos ticket from your workstations. Your tenant's Keycloak realm **federates your identity provider** (OIDC or SAML 2.0). Your IdP is what recognizes the Windows session (Entra ID with Seamless SSO or primary refresh token, ADFS with integrated Windows authentication, Okta with its domain agent…), then returns an assertion or a token to graal.
 
 ```
-Poste Windows ──(session Windows)──> votre IdP ──(OIDC / SAML)──> realm Keycloak du locataire ──> graal
+Windows workstation ──(Windows session)──> your IdP ──(OIDC / SAML)──> tenant's Keycloak realm ──> graal
 ```
 
-Rien n'est installé chez graal pour cela, aucune keytab n'est remise à graal. Ce que « sans ressaisir le mot de passe » vaut dépend entièrement de la configuration de votre IdP et de vos postes (zone intranet, jointure au domaine ou à Entra) ; elle relève de la documentation de l'éditeur de votre IdP et n'est pas décrite ici.
+Nothing is installed at graal for this, no keytab is handed to graal. What "without typing the password again" is worth depends entirely on the configuration of your IdP and your workstations (intranet zone, domain or Entra join); it is covered by your IdP vendor's documentation and is not described here.
 
-## 2. Ce qui existe aujourd'hui dans graal
+## 2. What exists in graal today
 
-| Élément | État | Source dans le dépôt |
+| Item | State | Source in the repository |
 |---|---|---|
-| Fournisseurs d'identité d'un locataire : `GET`/`POST /identity-providers`, `GET`/`PATCH`/`DELETE /identity-providers/{id}` (en-tête `X-Tenant`) | existe | `backend/protocol/src/main/resources/merged.yaml` ; `IdentityProviderHandler` |
-| Types acceptés : `oidc`, `keycloak-oidc`, `saml`, `ldap`, `active-directory`, sociaux (`google`, `github`, `gitlab`, `microsoft`, `linkedin-openid-connect`) | existe | `IdentityProviderTypes` |
-| Écrans console (liste, création, détail) sous `/<locataire>/identity-providers` ; outil MCP `list_identity_providers` | existe | `web/apps/console/src/routes/$tenant/identity-providers/` |
-| Droit requis | Tenant Administrator (`/tenant/admin`) ou `/identity-provider/read` pour la lecture | `IdentityProviderManager` |
-| Secret client scellé en base, en écriture seule, remplaçable par `PATCH` | existe | ADR 0015 ; registre F8.8 |
-| Preuve : parcours SAML navigateur complet et courtage OIDC contre un Keycloak 26.7.4 de test | prouvé le 2026-10-11 (registre F8.8) | `KeycloakFederationLiveTest` |
-| Preuve contre Entra ID, ADFS, Okta réels | **non vérifié** | aucune |
+| A tenant's identity providers: `GET`/`POST /identity-providers`, `GET`/`PATCH`/`DELETE /identity-providers/{id}` (header `X-Tenant`) | exists | `backend/protocol/src/main/resources/merged.yaml`; `IdentityProviderHandler` |
+| Accepted types: `oidc`, `keycloak-oidc`, `saml`, `ldap`, `active-directory`, social (`google`, `github`, `gitlab`, `microsoft`, `linkedin-openid-connect`) | exists | `IdentityProviderTypes` |
+| Console screens (list, creation, detail) under `/<tenant>/identity-providers`; MCP tool `list_identity_providers` | exists | `web/apps/console/src/routes/$tenant/identity-providers/` |
+| Required permission | Tenant Administrator (`/tenant/admin`) or `/identity-provider/read` for reading | `IdentityProviderManager` |
+| Client secret sealed in the database, write-only, replaceable by `PATCH` | exists | ADR 0015; registry F8.8 |
+| Proof: full SAML browser journey and OIDC brokering against a test Keycloak 26.7.4 | proven on 2026-10-11 (registry F8.8) | `KeycloakFederationLiveTest` |
+| Proof against real Entra ID, ADFS, Okta | **not verified** | none |
 
-Pour une personne de votre entreprise, le parcours « Seamless » n'est donc **pas** testé de bout en bout par graal. Ce qui est prouvé est le courtage OIDC et SAML du realm.
+For a person in your company, the "Seamless" journey is therefore **not** tested end to end by graal. What is proven is the realm's OIDC and SAML brokering.
 
-## 3. Étapes côté entreprise cliente
+## 3. Steps on the customer company side
 
-Choisissez OIDC quand votre IdP le propose : la revendication `preferred_username` (§5) s'y émet plus directement. Le SAML marche aussi, avec les précautions du §5.
+Choose OIDC when your IdP offers it: the `preferred_username` claim (§5) is issued more directly there. SAML works too, with the precautions of §5.
 
-### 3.1 OIDC (Entra ID, Okta, ADFS 2016 et plus, Keycloak)
+### 3.1 OIDC (Entra ID, Okta, ADFS 2016 and later, Keycloak)
 
-1. Dans votre IdP, enregistrez une **application** (Entra : inscription d'application ; ADFS : groupe d'applications « application serveur » ; Okta : application OIDC « Web »).
-2. **URI de redirection** : `https://<hôte d'identité de graal>/realms/<realm du locataire>/broker/<id du fournisseur>/endpoint`. L'`<id du fournisseur>` est l'identifiant rendu par graal à la création (étape 4.1) : l'alias Keycloak est l'identifiant graal (`KeycloakFederation`). Créez d'abord le fournisseur chez graal pour connaître l'identifiant, puis renseignez l'URI chez vous. Le nom du realm du locataire est donné par `graal login` (voir §6) ou par votre contact graal.
-3. Générez un **secret client**. Notez l'identifiant client, le secret, et l'adresse du document de découverte (`…/.well-known/openid-configuration`).
-4. Étendues : `openid`, `profile`, `email`. Faites émettre dans le jeton d'identité la revendication **`preferred_username`** (voir §5).
+1. In your IdP, register an **application** (Entra: app registration; ADFS: application group "server application"; Okta: OIDC "Web" application).
+2. **Redirect URI**: `https://<graal identity host>/realms/<tenant realm>/broker/<provider id>/endpoint`. The `<provider id>` is the identifier graal returns at creation (step 4.1): the Keycloak alias is the graal identifier (`KeycloakFederation`). First create the provider at graal to learn the identifier, then fill in the URI on your side. The name of the tenant's realm is given by `graal login` (see §6) or by your graal contact.
+3. Generate a **client secret**. Note the client identifier, the secret, and the address of the discovery document (`…/.well-known/openid-configuration`).
+4. Scopes: `openid`, `profile`, `email`. Have the **`preferred_username`** claim issued in the ID token (see §5).
 
 ### 3.2 SAML 2.0 (ADFS, Entra ID, Okta)
 
-1. Déclarez graal comme **partie de confiance** (ADFS) ou **application d'entreprise SAML** (Entra, Okta). L'URL de consommation d'assertion (ACS) et l'identifiant d'entité sont ceux que génère Keycloak pour le fournisseur ; ils se lisent dans les métadonnées de service que Keycloak publie pour le realm. Ce chemin de lecture n'a pas été rejoué : **non vérifié**.
-2. Émettre en identifiant de nom (NameID) l'adresse électronique ou le nom de connexion, **pas** un identifiant opaque (voir §5).
-3. Relevez l'adresse des **métadonnées de fédération** de l'IdP (ADFS : `https://<hôte>/FederationMetadata/2007-06/FederationMetadata.xml`, d'après la documentation Microsoft : non revérifié aujourd'hui) ou, à défaut, l'URL de connexion, l'identifiant d'entité et le certificat de signature.
+1. Declare graal as a **relying party** (ADFS) or **SAML enterprise application** (Entra, Okta). The assertion consumer service (ACS) URL and the entity identifier are those Keycloak generates for the provider; they are read from the service metadata that Keycloak publishes for the realm. This way of reading them has not been replayed: **not verified**.
+2. Issue as the name identifier (NameID) the email address or the login name, **not** an opaque identifier (see §5).
+3. Take the address of the IdP's **federation metadata** (ADFS: `https://<host>/FederationMetadata/2007-06/FederationMetadata.xml`, according to the Microsoft documentation: not re-verified today) or, failing that, the sign-in URL, the entity identifier and the signing certificate.
 
-## 4. Étapes côté graal : un administrateur du locataire
+## 4. Steps on the graal side: a tenant administrator
 
-Vous devez porter le rôle Tenant Administrator du locataire. La fonction passe par la console (écran « Fournisseurs d'identité »), le contrat REST ou l'outil MCP. Les corps ci-dessous sont ceux que valide `IdentityProviderTypes#problem` avant tout appel à Keycloak. Une clé de `metadata` inconnue est refusée (faute de frappe) avec le code `IDENTITY_PROVIDER_INVALID`.
+You must hold the tenant's Tenant Administrator role. The function goes through the console ("Identity providers" screen), the REST contract or the MCP tool. The bodies below are those that `IdentityProviderTypes#problem` validates before any call to Keycloak. An unknown `metadata` key is refused (typo) with the code `IDENTITY_PROVIDER_INVALID`.
 
 ### 4.1 OIDC
 
-`POST /identity-providers` (en-tête `X-Tenant: <locataire>`)
+`POST /identity-providers` (header `X-Tenant: <tenant>`)
 
 ```json
 {
   "type": "oidc",
-  "name": "Entreprise (Entra ID)",
-  "client_id": "<identifiant client>",
+  "name": "Company (Entra ID)",
+  "client_id": "<identifier client>",
   "client_secret": "<secret client>",
-  "metadata": { "discovery_url": "https://login.microsoftonline.com/<annuaire>/v2.0/.well-known/openid-configuration" }
+  "metadata": { "discovery_url": "https://login.microsoftonline.com/<directory>/v2.0/.well-known/openid-configuration" }
 }
 ```
 
-Exigé : `client_id`, `client_secret`, et `metadata.discovery_url` **ou** `authorization_url` + `token_url`. Clés facultatives : `issuer`, `jwks_url`, `userinfo_url`, `logout_url`, `default_scope`, `sync_mode`. Keycloak importe la découverte, les clés explicites l'emportent ; PKCE (S256) est actif par défaut.
+Required: `client_id`, `client_secret`, and `metadata.discovery_url` **or** `authorization_url` + `token_url`. Optional keys: `issuer`, `jwks_url`, `userinfo_url`, `logout_url`, `default_scope`, `sync_mode`. Keycloak imports the discovery, explicit keys take precedence; PKCE (S256) is on by default.
 
 ### 4.2 SAML
 
 ```json
 {
   "type": "saml",
-  "name": "Entreprise (ADFS)",
+  "name": "Company (ADFS)",
   "metadata": {
     "metadata_url": "https://<adfs>/FederationMetadata/2007-06/FederationMetadata.xml",
     "name_id_format": "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress"
@@ -80,64 +80,64 @@ Exigé : `client_id`, `client_secret`, et `metadata.discovery_url` **ou** `autho
 }
 ```
 
-Exigé : `metadata.metadata_url` **ou** `sso_url` + `entity_id`. Facultatifs : `slo_url`, `signing_certificate`, `name_id_format` (défaut posé par graal : `persistent`), `principal_type` (`SUBJECT`, `ATTRIBUTE`, `FRIENDLY_ATTRIBUTE`, défaut `SUBJECT`), `principal_attribute`, `want_assertions_signed`, `validate_signature`, `sync_mode`. Dès qu'un certificat est connu, la signature est vérifiée.
+Required: `metadata.metadata_url` **or** `sso_url` + `entity_id`. Optional: `slo_url`, `signing_certificate`, `name_id_format` (default set by graal: `persistent`), `principal_type` (`SUBJECT`, `ATTRIBUTE`, `FRIENDLY_ATTRIBUTE`, default `SUBJECT`), `principal_attribute`, `want_assertions_signed`, `validate_signature`, `sync_mode`. As soon as a certificate is known, the signature is verified.
 
-### 4.3 Ce que graal pose dans Keycloak
+### 4.3 What graal sets in Keycloak
 
-D'après `KeycloakFederation` : fournisseur activé, `first broker login`, **pas** de confiance accordée à l'adresse électronique (`trustEmail` faux), jeton de l'IdP non conservé, pas de redirection automatique (`authenticateByDefault` faux), pas de formulaire de mise à jour du profil à la première connexion. L'utilisateur voit donc, sur la page de connexion du realm, un bouton portant le nom du fournisseur. Que Keycloak y rende un parcours sans clic pour votre session Windows est **non vérifié**.
+According to `KeycloakFederation`: provider enabled, `first broker login`, **no** trust granted to the email address (`trustEmail` false), IdP token not kept, no automatic redirect (`authenticateByDefault` false), no profile update form at first sign-in. The user therefore sees, on the realm's sign-in page, a button bearing the provider's name. That Keycloak gives a click-free journey there for your Windows session is **not verified**.
 
-L'accès par SCIM (provisionnement d'avance des comptes depuis Entra, liés à l'IdP par l'`oid`) est décrit par l'[ADR 0121](../adr/0121-provisionnement-scim-des-utilisateurs-et-groupes-d-un-locataire.md), de statut « proposée » à la date de ce guide ; il est facultatif pour le SSO.
+SCIM access (advance provisioning of accounts from Entra, linked to the IdP by the `oid`) is described by [ADR 0121](../adr/0121-scim-provisioning-of-tenant-users-and-groups.md), with status "proposed" at the date of this guide; it is optional for SSO.
 
-## 5. Les attributs : `preferred_username` et le principal Kerberos
+## 5. Attributes: `preferred_username` and the Kerberos principal
 
-Si vous avez un KDC géré par graal (cas 2 de l'ADR 0114), le nom de l'utilisateur devient son **principal Kerberos**. La règle est celle de `KerberosUserSso.normalise`, appliquée au `preferred_username` du jeton que Keycloak émet pour votre utilisateur :
+If you have a KDC managed by graal (case 2 of ADR 0114), the user's name becomes their **Kerberos principal**. The rule is that of `KerberosUserSso.normalise`, applied to the `preferred_username` of the token Keycloak issues for your user:
 
-| Étape | Règle |
+| Step | Rule |
 |---|---|
-| 1 | minuscules, accents retirés |
-| 2 | le seul `@` d'une adresse devient `-` : `Alice@Acme.fr` donne `alice-acme.fr` |
-| 3 | tout autre caractère hors `[a-z0-9._-]` (espace, second `@`, lettre non latine) est **refusé**, pas réécrit |
-| 4 | doit correspondre à `^[a-z][a-z0-9._-]{0,63}$` et ne pas valoir `krbtgt`, `kadmin`, `kiprop`, `changepw`, `history` |
-| Sinon | 400 `KERBEROS_USER_NAME_INVALID` |
+| 1 | lowercase, accents removed |
+| 2 | the single `@` of an address becomes `-`: `Alice@Acme.fr` gives `alice-acme.fr` |
+| 3 | any other character outside `[a-z0-9._-]` (space, second `@`, non-Latin letter) is **refused**, not rewritten |
+| 4 | must match `^[a-z][a-z0-9._-]{0,63}$` and not equal `krbtgt`, `kadmin`, `kiprop`, `changepw`, `history` |
+| Otherwise | 400 `KERBEROS_USER_NAME_INVALID` |
 
-Conséquences à connaître :
+Consequences to know:
 
-- **Le nom est figé** au premier `graal kinit`, rattaché au `sub` de l'utilisateur dans le locataire. Si l'UPN change plus tard, le principal ne change pas. Un nom déjà pris par un autre `sub` donne 409 `KERBEROS_USER_NAME_TAKEN`.
-- Choisissez donc **un identifiant stable** (UPN ou `sAMAccountName`) et non un identifiant opaque (GUID, `oid`, NameID persistent) : un GUID commençant par un chiffre est refusé.
-- Côté IdP : Entra v2 émet `preferred_username` (en général l'UPN). ADFS exige une règle de revendication pour l'émettre. Okta se configure par ses « claims ». **Non vérifié** pour chacun.
-- **Mesuré le 2026-11-26** (banc `dev/smoke/sso-spnego.sh`, la vraie classe compilée depuis `backend/`) : un `preferred_username` `alice` donne le principal `alice@<REALM du KDC géré>` ; `Bob.Martin`, que Keycloak a rendu en `bob.martin`, donne `bob.martin@…` ; un `preferred_username` qui serait un principal complet `alice@AD.SSO.TEST` donnerait `alice-ad.sso.test`. Ce `preferred_username` venait d'une fédération Kerberos de Keycloak, pas d'un IdP OIDC ou SAML.
-- Entre l'IdP et le jeton de graal, Keycloak fabrique son propre nom d'utilisateur à la première connexion. D'après la documentation de Keycloak, le fournisseur OIDC reprend la revendication `preferred_username`, le fournisseur SAML l'identifiant de nom (NameID) tel que configuré par `principal_type` ; **cette dérivation n'a pas été contrôlée ici** (la page consultée ne la détaille pas) : **non vérifié**. Vérifiez avec un compte d'essai, avant tout déploiement, ce que dit `graal whoami` et le `preferred_username` du jeton.
+- **The name is fixed** at the first `graal kinit`, attached to the user's `sub` in the tenant. If the UPN changes later, the principal does not change. A name already taken by another `sub` gives 409 `KERBEROS_USER_NAME_TAKEN`.
+- So choose **a stable identifier** (UPN or `sAMAccountName`) and not an opaque one (GUID, `oid`, persistent NameID): a GUID starting with a digit is refused.
+- On the IdP side: Entra v2 issues `preferred_username` (usually the UPN). ADFS requires a claim rule to issue it. Okta is configured through its "claims". **Not verified** for each.
+- **Measured on 2026-11-26** (test bench `dev/smoke/sso-spnego.sh`, the real class compiled from `backend/`): a `preferred_username` `alice` gives the principal `alice@<managed KDC REALM>`; `Bob.Martin`, which Keycloak returned as `bob.martin`, gives `bob.martin@…`; a `preferred_username` that was a full principal `alice@AD.SSO.TEST` would give `alice-ad.sso.test`. This `preferred_username` came from a Keycloak Kerberos federation, not from an OIDC or SAML IdP.
+- Between the IdP and the graal token, Keycloak builds its own username at first sign-in. According to the Keycloak documentation, the OIDC provider takes the `preferred_username` claim, the SAML provider the name identifier (NameID) as configured by `principal_type`; **this derivation has not been checked here** (the page consulted does not detail it): **not verified**. Check with a test account, before any rollout, what `graal whoami` and the token's `preferred_username` say.
 
-## 6. Obtenir ensuite un ticket Kerberos : `graal kinit`
+## 6. Then obtaining a Kerberos ticket: `graal kinit`
 
-Avec un KDC géré dont l'option `sso_users` est active, l'utilisateur obtient un TGT du KDC géré **par son SSO**, sans mot de passe Kerberos (lot KG2, ADR 0114) :
+With a managed KDC whose `sso_users` option is enabled, the user obtains a TGT from the managed KDC **through their SSO**, without a Kerberos password (lot KG2, ADR 0114):
 
 ```sh
-graal login --url https://app.graal.systems --tenant <locataire>   # flux d'appareil : ouvre le navigateur, passe par votre IdP
-eval "$(graal kinit)"                                              # TGT de 8 h au plus, cache FILE: sur le poste
+graal login --url https://app.graal.systems --tenant <tenant>   # device flow: opens the browser, goes through your IdP
+eval "$(graal kinit)"                                              # TGT of 8 h at most, FILE: cache on the workstation
 graal whoami
 ```
 
-La connexion se fait sur le realm du locataire : si ce realm fédère votre IdP, la page de connexion que vous ouvrez vous y mène. Ce qui est prouvé (ADR 0114, précision du 2026-11-09) : `graal login` par flux d'appareil contre un Keycloak 26.7.4 de test, formulaire du realm puis consentement ; **`graal login` à travers un IdP fédéré n'a pas été joué** : non vérifié. Joué le 2026-11-27 dans le cas voisin, mono-locataire : device flow approuvé dans la session SPNEGO du Keycloak lui-même, sans formulaire de mot de passe, puis `graal kinit` (faux graal-api, vrai KDC géré) — [guide mono-locataire](sso-windows-mono-locataire.md) §9. Le poste doit fournir MIT Kerberos 1.13 ou plus avec PKINIT.
+Sign-in happens on the tenant's realm: if that realm federates your IdP, the sign-in page you open takes you there. What is proven (ADR 0114, clarification of 2026-11-09): `graal login` by device flow against a test Keycloak 26.7.4, realm form then consent; **`graal login` through a federated IdP has not been run**: not verified. Run on 2026-11-27 in the neighboring single-tenant case: device flow approved in the SPNEGO session of Keycloak itself, without a password form, then `graal kinit` (fake graal-api, real managed KDC) — [single-tenant guide](sso-windows-single-tenant.md) §9. The workstation must provide MIT Kerberos 1.13 or later with PKINIT.
 
-## 7. Limites (honnêtes, au 2026-11-25)
+## 7. Limitations (stated frankly, as of 2026-11-25)
 
-| # | Limite | Pourquoi / contournement |
+| # | Limitation | Why / workaround |
 |---|---|---|
-| 1 | **Les mappeurs d'attributs du fournisseur ne se configurent pas par graal.** Aucun appel du contrat ne crée de mappeur Keycloak (aucun code `IdentityProviderMapper` dans `backend/app/src/main`) : ni changement de nom de revendication, ni modèle de nom d'utilisateur. | Faire émettre par l'IdP la revendication ou l'attribut attendu (§5). Une fonction d'attributs par fournisseur serait une évolution additive du contrat ; elle n'est pas annoncée, donc sans ligne au registre des écarts. |
-| 2 | **Un seul bouton, pas de redirection automatique.** `authenticateByDefault` est posé à faux. | L'utilisateur clique sur le fournisseur. Pas de `kc_idp_hint` côté locataire (la console ne l'envoie que pour le realm `admin`). |
-| 3 | **La page d'administration Keycloak du realm n'est pas ouverte au locataire.** `/admin` sert le realm `master` de la plateforme. | Tout passe par l'API graal ; une demande hors API passe par votre contact graal. |
-| 4 | **Pas de SPNEGO ni de keytab chez graal en SaaS** (ADR 0114, décision 7). | C'est voulu : l'IdP du client porte le SSO Windows. |
-| 5 | **Aucune preuve contre Entra ID, ADFS ou Okta réels**, ni de `graal kinit` par un IdP fédéré, ni d'un navigateur réel (Edge, Chrome). Le seul SPNEGO joué est celui de Keycloak contre Samba AD, en Docker (2026-11-26, cas mono-locataire). | À rejouer avec un client pilote avant de s'engager, même dans un devis (`perimetre-v1.md` §9). |
-| 6 | Comptes déjà existants : la liaison automatique par adresse électronique n'est pas ouverte (`trustEmail` faux). Le comportement exact du premier passage d'un utilisateur déjà présent n'a pas été joué. | **Non vérifié**. |
+| 1 | **The provider's attribute mappers cannot be configured through graal.** No call of the contract creates a Keycloak mapper (no `IdentityProviderMapper` code in `backend/app/src/main`): neither claim renaming nor username template. | Have the IdP issue the expected claim or attribute (§5). A per-provider attribute function would be an additive change to the contract; it is not announced, hence no line in the registry of gaps. |
+| 2 | **A single button, no automatic redirect.** `authenticateByDefault` is set to false. | The user clicks the provider. No `kc_idp_hint` on the tenant side (the console only sends it for the `admin` realm). |
+| 3 | **The realm's Keycloak administration page is not open to the tenant.** `/admin` serves the platform's `master` realm. | Everything goes through the graal API; a request outside the API goes through your graal contact. |
+| 4 | **No SPNEGO or keytab at graal in SaaS** (ADR 0114, decision 7). | This is intentional: the customer's IdP carries Windows SSO. |
+| 5 | **No proof against a real Entra ID, ADFS or Okta**, nor of `graal kinit` through a federated IdP, nor of a real browser (Edge, Chrome). The only SPNEGO run is Keycloak's against Samba AD, in Docker (2026-11-26, single-tenant case). | To be replayed with a pilot customer before committing, even in a quote (`v1-scope.md` §9). |
+| 6 | Existing accounts: automatic linking by email address is not open (`trustEmail` false). The exact behavior on the first pass of an already existing user has not been run. | **Not verified**. |
 
 ## 8. Sources
 
-| Fait | Source | Consultée |
+| Fact | Source | Consulted |
 |---|---|---|
-| Routes, droits, types, clés, refus nommés | code de `main` : `IdentityProviderTypes`, `IdentityProviderHandler`, `IdentityProviderManager`, `KeycloakFederation`, `merged.yaml` | 2026-11-25 |
-| Règle du principal | `KerberosUserSso#normalise` | 2026-11-25 |
-| `preferred_username` en minuscules, principal tiré par `normalise` | banc `dev/smoke/sso-spnego.sh` (Keycloak 26.7.5, Samba AD 4.20.6) | 2026-11-26 |
-| Flux `graal login` / `graal kinit` | `web/apps/cli/src/cli.ts` ; ADR 0114 (précisions des 2026-11-09 et suivantes) | 2026-11-25 |
-| Courtage OIDC et SAML, Kerberos « bridge » dans Keycloak 26.7.5 | https://www.keycloak.org/docs/26.7.5/server_admin/index.html (sections « Integrating identity providers », « First login flow ») | 2026-11-25 |
-| Entra ID Seamless SSO / PRT, ADFS, Okta | documentation de leurs éditeurs, **non consultée pour ce guide** | — |
+| Routes, permissions, types, keys, explicit refusals | code of `main`: `IdentityProviderTypes`, `IdentityProviderHandler`, `IdentityProviderManager`, `KeycloakFederation`, `merged.yaml` | 2026-11-25 |
+| Principal rule | `KerberosUserSso#normalise` | 2026-11-25 |
+| `preferred_username` lowercase, principal derived by `normalise` | test bench `dev/smoke/sso-spnego.sh` (Keycloak 26.7.5, Samba AD 4.20.6) | 2026-11-26 |
+| `graal login` / `graal kinit` flow | `web/apps/cli/src/cli.ts`; ADR 0114 (clarifications of 2026-11-09 and later) | 2026-11-25 |
+| OIDC and SAML brokering, Kerberos "bridge" in Keycloak 26.7.5 | https://www.keycloak.org/docs/26.7.5/server_admin/index.html (sections "Integrating identity providers", "First login flow") | 2026-11-25 |
+| Entra ID Seamless SSO / PRT, ADFS, Okta | their vendors' documentation, **not consulted for this guide** | — |

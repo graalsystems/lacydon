@@ -13,17 +13,17 @@ import { formatRelative } from '@/lib/format';
 import { resourceAssignmentsQuery } from './access-api';
 
 /**
- * Deux vues d'affectations, bâties sur `ResourceListPage` et la révocation de l'acte 7b
- * (`RevokeButton`) :
- *   - `PrincipalRights` : les rôles d'UN principal (utilisateur, groupe, jeton), sur toutes les
- *     ressources ;
- *   - `ResourceAccess` : qui a accès à UNE ressource (un projet, un secret).
+ * Two assignment views, built on `ResourceListPage` and the act 7b revocation
+ * (`RevokeButton`):
+ *   - `PrincipalRights`: the roles of ONE principal (user, group, token), on all
+ *     resources;
+ *   - `ResourceAccess`: who has access to ONE resource (a project, a secret).
  *
- * `PrincipalRights` filtre en mémoire `GET /assignments` plutôt que d'appeler `GET /users|groups|
- * identities/{id}/roles` : au backend, `/groups/{id}/roles` répond 404 (dette 18 de
- * `backend/CLAUDE.md`), `/identities/{id}/roles` lit `principal_type = identity` alors que le RBAC
- * n'honore que `client`, et une Application n'a pas d'opération `/roles`. La liste globale, elle,
- * répond (chantier 11) et porte la ligne composite qu'attend la révocation.
+ * `PrincipalRights` filters `GET /assignments` in memory rather than calling `GET /users|groups|
+ * identities/{id}/roles`: in the backend, `/groups/{id}/roles` answers 404 (debt 18 of
+ * `backend/CLAUDE.md`), `/identities/{id}/roles` reads `principal_type = identity` while the RBAC
+ * only honors `client`, and an Application has no `/roles` operation. The global list, however,
+ * answers (workstream 11) and carries the composite row the revocation expects.
  */
 const useSince = () => {
   const { t, i18n } = useTranslation();

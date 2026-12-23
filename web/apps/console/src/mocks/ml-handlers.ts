@@ -5,17 +5,17 @@ import { db } from './db';
 import { mlDb, type MockExperiment, type MockModel } from './ml-db';
 
 /**
- * Handlers MSW de l'aire **ML** : expériences (runs, métriques, paramètres) et registre de modèles
- * (modèles, versions, étapes). Chemins, statuts et médias types du contrat, validés contre
- * `merged.yaml` par `handlers.contract.test.ts`.
+ * MSW handlers of the **ML** area: experiments (runs, metrics, parameters) and model registry
+ * (models, versions, stages). Paths, statuses and media types of the contract, validated against
+ * `merged.yaml` by `handlers.contract.test.ts`.
  *
- * Le mock sert le CONTRAT, y compris là où le backend n'a pas de routeur : `PATCH /models/{id}`,
- * `POST /models/{id}/versions` et `PATCH …/versions/{id}` répondent ici, et 404 sur le vrai
- * backend (`RestApiConfig.java`, chemin `/models` — revue DM-08, chantier C14). Le tableau
- * écran → opération → état du backend est dans `web/apps/console/CLAUDE.md` (aire ML).
+ * The mock serves the CONTRACT, including where the backend has no router: `PATCH /models/{id}`,
+ * `POST /models/{id}/versions` and `PATCH …/versions/{id}` answer here, and 404 on the real
+ * backend (`RestApiConfig.java`, path `/models` — review DM-08, workstream C14). The table
+ * screen → operation → backend state is in `web/apps/console/CLAUDE.md` (ML area).
  *
- * Les créations répondent 201 comme les autres créations du backend (`ServerResponse.created`) ;
- * les suppressions 202 sans corps.
+ * Creations answer 201 like the other creations of the backend (`ServerResponse.created`);
+ * deletions 202 without body.
  */
 const MEDIA = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
 const route = (path: string) => `${runtimeEnv().apiUrl.replace(/\/+$/u, '')}${path}`;
@@ -41,11 +41,11 @@ function pageOf(request: Request): { number: number; size: number } {
   };
 }
 
-/** Un nom est obligatoire à la création d'une expérience, d'un modèle ou d'une version. */
+/** A name is required when creating an experiment, a model or a version. */
 async function namedInput(request: Request): Promise<Record<string, unknown> | Response> {
   const input = (await request.json()) as Record<string, unknown>;
   if (typeof input['name'] !== 'string' || input['name'].trim() === '')
-    return badRequest('MISSING_PARAMETER', 'name est obligatoire.');
+    return badRequest('MISSING_PARAMETER', 'name is required.');
   return input;
 }
 
@@ -54,13 +54,13 @@ export function mlHandlers() {
   const experimentOf = (params: Params): MockExperiment | undefined =>
     mlDb.experiment(projectOf(params), String(params['experimentId']));
   const modelOf = (params: Params): MockModel | undefined => mlDb.model(String(params['modelId']));
-  const experimentNotFound = () => notFound('EXPERIMENT_NOT_FOUND', 'Expérience inconnue.');
-  const modelNotFound = () => notFound('MODEL_NOT_FOUND', 'Modèle inconnu.');
+  const experimentNotFound = () => notFound('EXPERIMENT_NOT_FOUND', 'Unknown experiment.');
+  const modelNotFound = () => notFound('MODEL_NOT_FOUND', 'Unknown model.');
 
   return [
-    // --- expériences -----------------------------------------------------------
+    // --- experiments -----------------------------------------------------------
     http.get(route('/projects/:projectId/experiments'), ({ params, request }) => {
-      if (!db.project(projectOf(params))) return notFound('PROJECT_NOT_FOUND', 'Projet inconnu.');
+      if (!db.project(projectOf(params))) return notFound('PROJECT_NOT_FOUND', 'Unknown project.');
       const { number, size } = pageOf(request);
       return HttpResponse.json(mlDb.experiments(projectOf(params), number, size), {
         headers: MEDIA('experiment'),
@@ -68,9 +68,9 @@ export function mlHandlers() {
     }),
 
     http.post(route('/projects/:projectId/experiments'), async ({ params, request }) => {
-      if (!db.project(projectOf(params))) return notFound('PROJECT_NOT_FOUND', 'Projet inconnu.');
+      if (!db.project(projectOf(params))) return notFound('PROJECT_NOT_FOUND', 'Unknown project.');
       if (!hasMedia(request, 'experiment'))
-        return notFound('not_found', 'Route inconnue (Content-Type : experiment+json).');
+        return notFound('not_found', 'Route unknown (Content-Type : experiment+json).');
       const input = await namedInput(request);
       if (input instanceof Response) return input;
       return HttpResponse.json(mlDb.createExperiment(projectOf(params), input), {
@@ -106,7 +106,7 @@ export function mlHandlers() {
       return HttpResponse.json(mlDb.experimentMetrics(experiment), { headers: MEDIA('runmetric') });
     }),
 
-    // --- runs d'expérience -----------------------------------------------------
+    // --- experiment runs -------------------------------------------------------
     http.get(route('/projects/:projectId/experiments/:experimentId/runs'), ({ params, request }) => {
       const experiment = experimentOf(params);
       if (!experiment) return experimentNotFound();
@@ -117,14 +117,14 @@ export function mlHandlers() {
     http.get(route('/projects/:projectId/experiments/:experimentId/runs/:runId'), ({ params }) => {
       const experiment = experimentOf(params);
       const run = experiment ? mlDb.run(experiment, String(params['runId'])) : undefined;
-      if (!run) return notFound('RUN_NOT_FOUND', 'Run inconnu.');
+      if (!run) return notFound('RUN_NOT_FOUND', 'Run unknown.');
       return HttpResponse.json(run, { headers: MEDIA('experimentrun') });
     }),
 
     http.delete(route('/projects/:projectId/experiments/:experimentId/runs/:runId'), ({ params }) => {
       const experiment = experimentOf(params);
       const run = experiment ? mlDb.run(experiment, String(params['runId'])) : undefined;
-      if (!run) return notFound('RUN_NOT_FOUND', 'Run inconnu.');
+      if (!run) return notFound('RUN_NOT_FOUND', 'Run unknown.');
       mlDb.deleteRun(run);
       return accepted();
     }),
@@ -132,18 +132,18 @@ export function mlHandlers() {
     http.get(route('/projects/:projectId/experiments/:experimentId/runs/:runId/metrics'), ({ params }) => {
       const experiment = experimentOf(params);
       const run = experiment ? mlDb.run(experiment, String(params['runId'])) : undefined;
-      if (!run) return notFound('RUN_NOT_FOUND', 'Run inconnu.');
+      if (!run) return notFound('RUN_NOT_FOUND', 'Run unknown.');
       return HttpResponse.json(mlDb.runMetrics(run), { headers: MEDIA('runmetric') });
     }),
 
     http.get(route('/projects/:projectId/experiments/:experimentId/runs/:runId/params'), ({ params }) => {
       const experiment = experimentOf(params);
       const run = experiment ? mlDb.run(experiment, String(params['runId'])) : undefined;
-      if (!run) return notFound('RUN_NOT_FOUND', 'Run inconnu.');
+      if (!run) return notFound('RUN_NOT_FOUND', 'Run unknown.');
       return HttpResponse.json(mlDb.runParams(run), { headers: MEDIA('runparam') });
     }),
 
-    // --- registre de modèles ---------------------------------------------------
+    // --- model registry --------------------------------------------------------
     http.get(route('/models'), ({ request }) => {
       const { number, size } = pageOf(request);
       const name = new URL(request.url).searchParams.get('name');
@@ -154,7 +154,7 @@ export function mlHandlers() {
 
     http.post(route('/models'), async ({ request }) => {
       if (!hasMedia(request, 'model'))
-        return notFound('not_found', 'Route inconnue (Content-Type : model+json).');
+        return notFound('not_found', 'Route unknown (Content-Type : model+json).');
       const input = await namedInput(request);
       if (input instanceof Response) return input;
       return HttpResponse.json(mlDb.createModel(input), { status: 201, headers: MEDIA('model') });
@@ -192,7 +192,7 @@ export function mlHandlers() {
       const model = modelOf(params);
       if (!model) return modelNotFound();
       if (!hasMedia(request, 'modelversion'))
-        return notFound('not_found', 'Route inconnue (Content-Type : modelversion+json).');
+        return notFound('not_found', 'Route unknown (Content-Type : modelversion+json).');
       const input = await namedInput(request);
       if (input instanceof Response) return input;
       return HttpResponse.json(mlDb.createVersion(model, input), {
@@ -208,7 +208,7 @@ export function mlHandlers() {
       return HttpResponse.json(mlDb.versionMetadata(model, version), { headers: MEDIA('blobmetadata') });
     }),
 
-    // `downloadModel` : le binaire de la version (`ModelHandler#downloadVersionByModelId`).
+    // `downloadModel`: the binary of the version (`ModelHandler#downloadVersionByModelId`).
     http.get(route('/models/:modelId/versions/:versionId'), ({ params }) => {
       const model = modelOf(params);
       const version = model ? mlDb.version(model, String(params['versionId'])) : undefined;

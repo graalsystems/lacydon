@@ -44,21 +44,21 @@ import java.time.Instant;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * Le fournisseur de paiement MANUEL (ADR 0036) : celui qui marche sans aucun service externe, et le
- * fournisseur actif tant que Stripe n'est pas configuré.
+ * The MANUAL payment provider (ADR 0036): the one that works without any external service, and the
+ * active provider as long as Stripe is not configured.
  *
  * <ul>
- *   <li><b>Prélèvement SEPA déclaré.</b> {@link #createSetup} tire une référence unique de mandat
- *       (RUM) et l'enregistre {@code pending} dans {@code s_billing.sepa_mandate} ; {@link #register}
- *       la signe : titulaire, IBAN vérifié (clé ISO 13616, modulo 97) puis SCELLÉ par le coffre du
- *       locataire (ADR 0015) — seul l'IBAN masqué entre dans le moyen de paiement —, horodatage,
- *       {@code X-Real-IP} et navigateur du signataire. Le prélèvement est présenté par l'opérateur à sa
- *       banque : la transaction attend ({@code pending}) que l'administrateur de la plateforme la solde
+ *   <li><b>Declared SEPA direct debit.</b> {@link #createSetup} draws a unique mandate reference
+ *       (RUM) and records it as {@code pending} in {@code s_billing.sepa_mandate}; {@link #register}
+ *       signs it: account holder, IBAN checked (ISO 13616 key, modulo 97) then SEALED by the tenant's
+ *       vault (ADR 0015) — only the masked IBAN goes into the payment method —, timestamp,
+ *       {@code X-Real-IP} and browser of the signer. The direct debit is presented by the operator to their
+ *       bank: the transaction waits ({@code pending}) for the platform administrator to settle it
  *       ({@code PATCH /transactions/{id}}).</li>
- *   <li><b>Virement.</b> Un moyen de paiement {@code in_person} : la transaction attend le virement,
- *       qui porte le numéro de facture pour référence ; le PDF de la facture imprime ce numéro et les
- *       coordonnées de l'opérateur.</li>
- *   <li>Carte et PayPal exigent Stripe : 400 {@code PAYMENT_PROVIDER_UNSUPPORTED}.</li>
+ *   <li><b>Bank transfer.</b> An {@code in_person} payment method: the transaction waits for the transfer,
+ *       which carries the invoice number as reference; the invoice PDF prints that number and the
+ *       operator's account details.</li>
+ *   <li>Card and PayPal require Stripe: 400 {@code PAYMENT_PROVIDER_UNSUPPORTED}.</li>
  * </ul>
  */
 @Slf4j
@@ -180,7 +180,7 @@ public class ManualPaymentProviderAdapterImpl implements PaymentProviderAdapter,
                 .bind("tenant_id", tenant.getId())
                 .fetch().rowsUpdated()
                 .flatMap(rows -> {
-                    // Une référence inconnue, déjà signée, ou tirée par un AUTRE locataire : le même refus.
+                    // A reference that is unknown, already signed, or drawn by ANOTHER tenant: the same refusal.
                     if (rows == 0) {
                         return Mono.error(StandardErrorCodes.MANDATE_INVALID.wrapAsException(reference,
                                 "unknown or already signed mandate reference"));
@@ -201,7 +201,7 @@ public class ManualPaymentProviderAdapterImpl implements PaymentProviderAdapter,
         if (!(paymentMethod.getDetails() instanceof SepaDetails) || StringUtils.isBlank(paymentMethod.getRemotePaymentMethodId())) {
             return Mono.empty();
         }
-        // Le mandat est RÉVOQUÉ, jamais effacé : c'est la pièce qui prouve les prélèvements passés.
+        // The mandate is REVOKED, never erased: it is the document that proves past direct debits.
         Instant now = this.instantFactory.now();
         return this.databaseClient.sql("""
                         update s_billing.sepa_mandate set status = 'revoked', revoked_at = :now, updated = :now
@@ -220,7 +220,7 @@ public class ManualPaymentProviderAdapterImpl implements PaymentProviderAdapter,
         transaction.setProvider(MANUAL);
         transaction.setUpdated(this.instantFactory.now());
         if (paymentMethod.getDetails() instanceof SepaDetails) {
-            // Le prélèvement est présenté par l'opérateur, sous le mandat, avec le numéro de facture.
+            // The direct debit is presented by the operator, under the mandate, with the invoice number.
             transaction.setStatus(Constants.PENDING);
             transaction.setPaymentReference(invoice.getId());
             transaction.setInfos("SEPA direct debit of invoice " + invoice.getId() + " under mandate "
@@ -241,7 +241,7 @@ public class ManualPaymentProviderAdapterImpl implements PaymentProviderAdapter,
         return Mono.error(new FeatureDisabledException("billing.stripe"));
     }
 
-    // ── Mandats, pour le fichier de prélèvement (ADR 0038) ─────────────────────────────────────────
+    // ── Mandates, for the direct debit file (ADR 0038) ─────────────────────────────────────────
 
     @Override
     public Mono<graal.systems.billing.SepaMandate> findActiveMandate(Tenant tenant, String reference) {
@@ -284,7 +284,7 @@ public class ManualPaymentProviderAdapterImpl implements PaymentProviderAdapter,
         return graal.systems.core.Iban.isValid(iban);
     }
 
-    /** {@code FR76********************0189} : pays, clé, et les quatre derniers seulement. */
+    /** {@code FR76********************0189}: country, check digits, and only the last four. */
     static String maskIban(String iban) {
         return graal.systems.core.Iban.mask(iban);
     }

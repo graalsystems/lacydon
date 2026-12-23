@@ -17,11 +17,11 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * La table d'images des tests (DP-1, 2026-11-12). Elle vivait dans le code principal
- * ({@code RuntimeImageResolver.DEFAULTS}) et servait de défaut à tout adaptateur construit à la main ;
- * le code n'a plus d'image par défaut, les tests posent donc la leur, explicitement. Mêmes références
- * qu'avant : les gabarits dorés ({@code golden/}) restent inchangés. Idem pour les registres admis d'un
- * {@code docker_image} explicite ({@code graal.runtime.allowed-registries}), vides par défaut dans le code.
+ * The tests' image table (DP-1, 2026-11-12). It lived in the main code
+ * ({@code RuntimeImageResolver.DEFAULTS}) and served as the default for any adapter built by hand;
+ * the code no longer has a default image, so the tests set theirs, explicitly. Same references
+ * as before: the golden templates ({@code golden/}) remain unchanged. Likewise for the allowed registries of an
+ * explicit {@code docker_image} ({@code graal.runtime.allowed-registries}), empty by default in the code.
  */
 public final class TestRuntimeImages {
 
@@ -32,7 +32,7 @@ public final class TestRuntimeImages {
             RuntimeImageResolver.TOOLBOX, "registry.example.com/graal-runtime/toolbox:3.21"
     );
 
-    /** Le registre admis des tests : celui de l'exploitant dont les gabarits dorés portent les images. */
+    /** The tests' allowed registry: that of the operator whose images the golden templates carry. */
     public static final String ALLOWED_REGISTRIES = "registry.example.com/";
 
     private TestRuntimeImages() {
@@ -42,7 +42,7 @@ public final class TestRuntimeImages {
         return of(DEFAULTS);
     }
 
-    /** {@link RuntimeImageResolver#of}, plus les registres admis des tests. */
+    /** {@link RuntimeImageResolver#of}, plus the tests' allowed registries. */
     public static RuntimeImageResolver of(Map<String, String> images) {
         Map<String, Object> source = new HashMap<>();
         images.forEach((name, image) -> source.put(RuntimeImageResolver.PREFIX + name, image));

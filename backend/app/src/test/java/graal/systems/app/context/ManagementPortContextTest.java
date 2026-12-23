@@ -23,18 +23,18 @@ import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * L'actuator sur son PROPRE port (2026-10-19), comme en cluster : l'image pose
- * {@code GRAAL_MANAGEMENT_PORT=8081}, le chart {@code api.managementPort}. Ici un port libre
- * ({@code management.server.port=0}) sur le vrai contexte.
+ * The actuator on its OWN port (2026-10-19), as in a cluster: the image sets
+ * {@code GRAAL_MANAGEMENT_PORT=8081}, the chart {@code api.managementPort}. Here a free port
+ * ({@code management.server.port=0}) on the real context.
  *
- * <p>Ce que le port de gestion devait fermer : {@code /actuator/prometheus} était permitAll SUR LE
- * PORT DE L'API, et une installation sans console route {@code /} vers graal-api — les métriques
- * étaient publiques. Ce test tranche aussi ce qu'on ne pouvait que supposer : la chaîne Spring
- * Security WebFlux s'applique-t-elle au contexte ENFANT de gestion ? (Réponse mesurée : oui, voir
+ * <p>What the management port had to close: {@code /actuator/prometheus} was permitAll ON THE
+ * API PORT, and an installation without a console routes {@code /} to graal-api — the metrics
+ * were public. This test also settles what could only be assumed: does the Spring
+ * Security WebFlux chain apply to the management CHILD context? (Measured answer: yes, see
  * {@link #theSecurityChainAlsoGuardsTheManagementPort()}.)</p>
  *
- * <p>Mêmes propriétés que {@link ChartProbePathsContextTest} : un seul contexte supplémentaire pour
- * les deux (cache du TestContext).</p>
+ * <p>Same properties as {@link ChartProbePathsContextTest}: a single additional context for
+ * both (TestContext cache).</p>
  */
 @TestPropertySource(properties = "management.server.port=0")
 class ManagementPortContextTest extends FullContextTest {
@@ -61,25 +61,25 @@ class ManagementPortContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("deux ports distincts : l'API et la gestion")
+    @DisplayName("two distinct ports: the API and management")
     void twoPorts() {
         assertThat(this.managementPort).isPositive().isNotEqualTo(this.apiPort);
     }
 
     @Test
-    @DisplayName("port de l'API : /actuator/prometheus, health et info répondent 401 sans jeton, jamais 200")
+    @DisplayName("API port: /actuator/prometheus, health and info answer 401 without a token, never 200")
     void theApiPortServesNoActuator() {
         for (String path : new String[]{"/actuator/prometheus", "/actuator/health", "/actuator/health/readiness", "/actuator/info"}) {
             EntityExchangeResult<String> result = get(this.client, path);
-            // 401 : la chaîne ne reconnaît plus /actuator/** sur ce port (EndpointRequest suit le port de
-            // gestion) et l'envoie dans anyExchange().authenticated(). Corps vide.
+            // 401: the chain no longer recognizes /actuator/** on this port (EndpointRequest follows the management
+            // port) and sends it into anyExchange().authenticated(). Empty body.
             assertThat(result.getStatus().value()).as("port API %s → %s", path, result.getResponseBody()).isEqualTo(401);
             assertThat(String.valueOf(result.getResponseBody())).as("port API %s", path).doesNotContain("jvm_memory");
         }
     }
 
     @Test
-    @DisplayName("port de gestion : /actuator/prometheus 200 sans jeton (le vmagent n'en a pas)")
+    @DisplayName("management port: /actuator/prometheus 200 without a token (vmagent has none)")
     void theManagementPortServesPrometheus() {
         EntityExchangeResult<String> result = get(this.management, "/actuator/prometheus");
         assertThat(result.getStatus().value()).as("%s", result.getResponseBody()).isEqualTo(200);
@@ -87,7 +87,7 @@ class ManagementPortContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("port de gestion : liveness et readiness 200 UP sans jeton (le kubelet n'en a pas)")
+    @DisplayName("management port: liveness and readiness 200 UP without a token (the kubelet has none)")
     void theManagementPortServesTheProbes() {
         for (String path : new String[]{"/actuator/health/liveness", "/actuator/health/readiness"}) {
             EntityExchangeResult<String> result = get(this.management, path);
@@ -97,14 +97,14 @@ class ManagementPortContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("port de gestion : /actuator/info porte build.version et le commit court, jamais le message")
+    @DisplayName("management port: /actuator/info carries build.version and the short commit, never the message")
     void infoCarriesBuildAndGit() {
         EntityExchangeResult<String> result = get(this.management, "/actuator/info");
         assertThat(result.getStatus().value()).as("%s", result.getResponseBody()).isEqualTo(200);
         String body = result.getResponseBody();
         assertThat(body).as("build-info du spring-boot-maven-plugin").contains("\"build\"").contains("\"version\"");
-        assertThat(body).as("aucun message de commit").doesNotContain("\"message\"");
-        // Le commit dépend d'un .git au build (failOnNoGitDirectory=false) : s'il est là, il est réduit.
+        assertThat(body).as("no commit message").doesNotContain("\"message\"");
+        // The commit depends on a .git at build time (failOnNoGitDirectory=false): if it is there, it is shortened.
         if (body.contains("\"git\"")) {
             assertThat(body).contains("\"commit\"").contains("\"id\"");
             assertThat(body).doesNotContain("\"user\"").doesNotContain("\"remote\"");
@@ -112,11 +112,11 @@ class ManagementPortContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("git.properties (si le build avait un .git) : trois clés seulement — commit court, date, branche")
+    @DisplayName("git.properties (if the build had a .git): only three keys — short commit, date, branch")
     void gitPropertiesCarryOnlyThreeKeys() throws Exception {
         var resource = getClass().getClassLoader().getResource("git.properties");
         if (resource == null) {
-            return; // build sans .git : failOnNoGitDirectory=false, pas de fichier, pas de section git
+            return; // build without .git: failOnNoGitDirectory=false, no file, no git section
         }
         java.util.Properties git = new java.util.Properties();
         try (var in = resource.openStream()) {
@@ -126,7 +126,7 @@ class ManagementPortContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("readiness = readinessState + r2dbc (la base), sans mail ni Keycloak ; l'indicateur r2dbc existe")
+    @DisplayName("readiness = readinessState + r2dbc (the database), without mail or Keycloak; the r2dbc indicator exists")
     void readinessIncludesTheDatabase() {
         HealthEndpointGroups groups = this.context.getBean(HealthEndpointGroups.class);
         var readiness = groups.get("readiness");
@@ -135,21 +135,21 @@ class ManagementPortContextTest extends FullContextTest {
         assertThat(readiness.isMember("r2dbc")).isTrue();
         assertThat(readiness.isMember("mail")).isFalse();
         assertThat(readiness.isMember("livenessState")).isFalse();
-        // Le nom réel de l'indicateur dans Boot 4.1 : sans contributeur `r2dbc`, l'inclusion ne vérifierait rien.
+        // The real name of the indicator in Boot 4.1: without an `r2dbc` contributor, the inclusion would check nothing.
         ReactiveHealthContributorRegistry registry = this.context.getBean(ReactiveHealthContributorRegistry.class);
-        assertThat(registry.getContributor("r2dbc")).as("contributeur de santé r2dbc").isNotNull();
-        // La liveness ne regarde JAMAIS une dépendance.
+        assertThat(registry.getContributor("r2dbc")).as("r2dbc health contributor").isNotNull();
+        // Liveness NEVER looks at a dependency.
         assertThat(groups.get("liveness").isMember("r2dbc")).isFalse();
     }
 
     @Test
-    @DisplayName("la chaîne de sécurité s'applique AUSSI au port de gestion : hors health/info/prometheus, 401")
+    @DisplayName("the security chain ALSO applies to the management port: outside health/info/prometheus, 401")
     void theSecurityChainAlsoGuardsTheManagementPort() {
-        // Un endpoint non exposé : 401 (chaîne appliquée, anyExchange().authenticated()) et non 404
-        // (aucun filtre : le contexte enfant répondrait « pas de route »).
+        // A non-exposed endpoint: 401 (chain applied, anyExchange().authenticated()) and not 404
+        // (no filter: the child context would answer "no route").
         EntityExchangeResult<String> result = get(this.management, "/actuator/env");
         assertThat(result.getStatus().value()).as("%s", result.getResponseBody()).isEqualTo(401);
-        // Les en-têtes que pose Spring Security sur toute réponse de la chaîne.
+        // The headers that Spring Security sets on every response of the chain.
         EntityExchangeResult<String> health = get(this.management, "/actuator/health/liveness");
         assertThat(health.getResponseHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
     }

@@ -5,9 +5,9 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-21-sla.xml">
 
-    <!-- 2026-10-21, lot L5 (ADR 0083 §5) : l'engagement de service d'un job ou d'un workflow (JSON, facultatif) et
-         les alertes de service OUVERTES (dé-duplication : une alerte ouverte n'est pas renvoyée à chaque
-         évaluation). Colonnes et table ADDITIVES ; rollback : les supprimer. -->
+    <!-- 2026-10-21, lot L5 (ADR 0083 §5): the service commitment of a job or a workflow (JSON, optional) and
+         the OPEN service alerts (de-duplication: an open alert is not sent again at each
+         evaluation). ADDITIVE columns and table; rollback: drop them. -->
     <changeSet author="graal" id="updates-2026-10-21-sla-1-job">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -65,7 +65,7 @@
         </rollback>
     </changeSet>
 
-    <!-- Les statistiques et le suivi relisent les runs d'UNE cible sur une fenêtre de dates. -->
+    <!-- Statistics and tracking read back the runs of ONE target over a date window. -->
     <changeSet author="graal" id="updates-2026-10-21-sla-4-index-run">
         <preConditions onFail="MARK_RAN">
             <not>

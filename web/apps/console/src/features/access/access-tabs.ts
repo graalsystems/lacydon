@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Onglets des écrans de détail de l'aire Accès (lot L4). L'onglet actif vit dans l'URL (`?tab=`),
- * comme le détail d'un rôle : une capture ou un lien pointe sur l'onglet voulu.
+ * Tabs of the detail screens of the Access area (lot L4). The active tab lives in the URL (`?tab=`),
+ * like the detail of a role: a capture or a link points at the wanted tab.
  */
 function tabs<const T extends readonly string[]>(ids: T) {
   return {

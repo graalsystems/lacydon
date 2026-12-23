@@ -65,9 +65,9 @@ import { HitCard, RagAnswerView } from './rag-answer';
 import { DeleteAction } from '@/features/access/delete-action';
 
 /**
- * Assistant documentaire d'un projet (lot L08, ADR 0080 §4) : index, documents (texte, fichier,
- * table d'un entrepôt), recherche par similarité et conversation sourcée. Droits sur le PROJET :
- * `/rag/read` (lire, chercher, converser), `/rag/write` (documents), `/rag/admin` (index).
+ * Document assistant of a project (lot L08, ADR 0080 §4): indexes, documents (text, file,
+ * warehouse table), similarity search and sourced conversation. Permissions on the PROJECT:
+ * `/rag/read` (read, search, chat), `/rag/write` (documents), `/rag/admin` (indexes).
  */
 const on = (projectId: string) => ({ type: 'project', id: projectId });
 
@@ -264,8 +264,8 @@ export function IndexDetailPage({
 type Turn = { id: number; question: string; answer?: RagAnswer; error?: unknown };
 
 /**
- * Conversation : chaque question part seule (`POST …/chat`, sans historique : le contrat n'en porte
- * pas), la réponse s'affiche avec ses sources numérotées. Le fil reste dans l'écran, pas ailleurs.
+ * Conversation: each question goes on its own (`POST …/chat`, without history: the contract carries
+ * none), the answer is shown with its numbered sources. The thread stays on the screen, nowhere else.
  */
 function ChatTab({ indexId }: { indexId: string }) {
   const { t } = useTranslation();

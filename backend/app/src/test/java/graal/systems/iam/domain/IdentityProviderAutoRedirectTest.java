@@ -29,10 +29,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * ADR 0128 (2026-12-17) : {@code metadata.auto_redirect} d'un fournisseur d'identité — la connexion au realm du
- * locataire renvoie d'office vers lui (SSO de l'entreprise, sans le formulaire du realm). Posé dans le realm AVANT
- * l'écriture en base, retiré quand il est coupé ou que le fournisseur est supprimé, un seul par locataire, jamais
- * sur une fédération LDAP, et sans réécrire le fournisseur chez Keycloak quand seul ce réglage change.
+ * ADR 0128 (2026-12-17): {@code metadata.auto_redirect} of an identity provider — sign-in to the tenant's
+ * realm redirects straight to it (company SSO, without the realm's form). Set in the realm BEFORE
+ * the database write, removed when it is turned off or the provider is deleted, only one per tenant, never
+ * on an LDAP federation, and without rewriting the provider in Keycloak when only this setting changes.
  */
 class IdentityProviderAutoRedirectTest {
 
@@ -75,7 +75,7 @@ class IdentityProviderAutoRedirectTest {
     }
 
     @Test
-    @DisplayName("création avec auto_redirect : le fournisseur, PUIS le renvoi d'office vers son id, PUIS la base")
+    @DisplayName("creation with auto_redirect: the provider, THEN the forced redirect to its id, THEN the database")
     void creationSetsTheRedirectBeforeTheDatabase() {
         IdentityProvider created = this.manager.createIdentityProvider(this.tenant, sso(null, true)).block();
 
@@ -86,7 +86,7 @@ class IdentityProviderAutoRedirectTest {
     }
 
     @Test
-    @DisplayName("création sans auto_redirect (ou à false) : le realm garde son formulaire, aucun appel au flux")
+    @DisplayName("creation without auto_redirect (or false): the realm keeps its form, no call to the flow")
     void creationWithoutTheFlagLeavesTheFlowAlone() {
         this.manager.createIdentityProvider(this.tenant, sso(null, null)).block();
         this.manager.createIdentityProvider(this.tenant, sso(null, "false")).block();
@@ -94,21 +94,21 @@ class IdentityProviderAutoRedirectTest {
     }
 
     @Test
-    @DisplayName("un seul par locataire : un second fournisseur à auto_redirect est refusé en 400 nommé, rien n'est créé")
+    @DisplayName("only one per tenant: a second provider with auto_redirect is refused with an explicit 400, nothing is created")
     void onlyOneProviderRedirects() {
-        doReturn(Flux.just(sso("deja-la", true))).when(this.local).findIdentityProviders(any());
+        doReturn(Flux.just(sso("already-there", true))).when(this.local).findIdentityProviders(any());
         StepVerifier.create(this.manager.createIdentityProvider(this.tenant, sso(null, true)))
-                .expectErrorMatches(e -> e.getMessage().contains("IDENTITY_PROVIDER_INVALID") && e.getMessage().contains("deja-la"))
+                .expectErrorMatches(e -> e.getMessage().contains("IDENTITY_PROVIDER_INVALID") && e.getMessage().contains("already-there"))
                 .verify();
         verify(this.keycloak, never()).createIdentityProvider(any(), any());
         verify(this.keycloak, never()).redirectByDefault(any(), any());
     }
 
     @Test
-    @DisplayName("l'écriture en base échoue : le renvoi d'office est retiré, puis le fournisseur")
+    @DisplayName("the database write fails: the forced redirect is removed, then the provider")
     void aFailedDatabaseWriteUndoesTheRedirect() {
-        doReturn(Mono.error(new IllegalStateException("base indisponible"))).when(this.local).createIdentityProvider(any(), any());
-        StepVerifier.create(this.manager.createIdentityProvider(this.tenant, sso(null, true))).expectErrorMessage("base indisponible").verify();
+        doReturn(Mono.error(new IllegalStateException("base unavailable"))).when(this.local).createIdentityProvider(any(), any());
+        StepVerifier.create(this.manager.createIdentityProvider(this.tenant, sso(null, true))).expectErrorMessage("base unavailable").verify();
         var order = inOrder(this.keycloak);
         order.verify(this.keycloak).redirectByDefault(eq(this.tenant), anyString());
         order.verify(this.keycloak).redirectByDefault(eq(this.tenant), isNull());
@@ -116,7 +116,7 @@ class IdentityProviderAutoRedirectTest {
     }
 
     @Test
-    @DisplayName("PATCH auto_redirect true : renvoi posé, le fournisseur n'est PAS réécrit chez Keycloak ; false : renvoi retiré")
+    @DisplayName("PATCH auto_redirect true: redirect set, the provider is NOT rewritten in Keycloak; false: redirect removed")
     void patchingTheFlagOnlyTouchesTheFlow() {
         StepVerifier.create(this.manager.updateIdentityProvider(this.tenant, sso("idp-1", null), sso("idp-1", true))).expectNextCount(1).verifyComplete();
         verify(this.keycloak).redirectByDefault(this.tenant, "idp-1");
@@ -126,16 +126,16 @@ class IdentityProviderAutoRedirectTest {
     }
 
     @Test
-    @DisplayName("PATCH : le fournisseur lui-même peut garder son réglage (il ne se bloque pas), un autre est refusé")
+    @DisplayName("PATCH: the provider itself can keep its setting (it does not block itself), another one is refused")
     void patchUniquenessIgnoresItself() {
-        doReturn(Flux.just(sso("idp-1", false), sso("autre", true))).when(this.local).findIdentityProviders(any());
+        doReturn(Flux.just(sso("idp-1", false), sso("other", true))).when(this.local).findIdentityProviders(any());
         StepVerifier.create(this.manager.updateIdentityProvider(this.tenant, sso("idp-1", null), sso("idp-1", true)))
-                .expectErrorMatches(e -> e.getMessage().contains("autre")).verify();
+                .expectErrorMatches(e -> e.getMessage().contains("other")).verify();
         verify(this.local, never()).updateIdentityProvider(any(), any());
     }
 
     @Test
-    @DisplayName("le realm refuse le renvoi : rien n'est écrit en base")
+    @DisplayName("the realm refuses the redirect: nothing is written to the database")
     void aRealmFailureWritesNothing() {
         doReturn(Mono.error(
                 graal.systems.iam.StandardErrorCodes.IDENTITY_PROVIDER_UPDATE_FAILED.wrapAsException("idp-1")))
@@ -146,7 +146,7 @@ class IdentityProviderAutoRedirectTest {
     }
 
     @Test
-    @DisplayName("suppression du fournisseur qui renvoie d'office : le renvoi est retiré avant lui")
+    @DisplayName("deletion of the provider that forces the redirect: the redirect is removed before it")
     void deletionClearsTheRedirect() {
         when(this.local.findIdentityProviderById(any(), eq("idp-1"))).thenReturn(Mono.just(sso("idp-1", true)));
         this.manager.deleteIdentityProviderById(this.tenant, "idp-1").block();
@@ -156,7 +156,7 @@ class IdentityProviderAutoRedirectTest {
     }
 
     @Test
-    @DisplayName("forme : auto_redirect vaut true ou false ; une fédération LDAP n'en a pas (clé inconnue)")
+    @DisplayName("shape: auto_redirect is true or false; an LDAP federation has none (unknown key)")
     void shape() {
         IdentityProvider odd = sso("x", "oui");
         assertThat(IdentityProviderTypes.problem(odd)).hasValueSatisfying(p -> assertThat(p).contains("auto_redirect must be true or false"));

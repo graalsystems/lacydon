@@ -12,7 +12,7 @@ package graal.systems.app.architecture;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
-import graal.systems.app.Garde;
+import graal.systems.app.Guard;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,40 +29,41 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0114, décision 5, lot K4 (2026-11-25) : <strong>graal-api ne parle plus Kerberos au KDC d'un client</strong>. Le
- * test d'une connexion kerbérisée passe par un run éphémère ({@code ConnectionTestRuns}) ; {@code KerberosSpnego} et
- * son verrou global (la propriété SYSTÈME {@code java.security.krb5.conf}, le singleton {@code sun.security.krb5.Config}
- * partagés par tous les locataires) sont retirés. Pour le KDC géré, graal-api ne fait que du CALCUL : dérivation des
- * clés et écriture d'une keytab à la main ({@code KdcKeys}, string2key RFC 3962 sans {@code KerberosKey}), certificats
- * PKINIT (BouncyCastle), enveloppe DER du relais KKDCP ({@code KdcProxyMessage}) — aucun d'eux n'ouvre de session.
+ * ADR 0114, decision 5, lot K4 (2026-11-25): <strong>graal-api no longer speaks Kerberos to a customer's
+ * KDC</strong>. The test of a kerberized connection goes through an ephemeral run ({@code
+ * ConnectionTestRuns}); {@code KerberosSpnego} and its global lock (the SYSTEM property {@code
+ * java.security.krb5.conf}, the singleton {@code sun.security.krb5.Config} shared by all tenants) are removed.
+ * For the managed KDC, graal-api only does COMPUTATION: derivation of keys and writing of a keytab by hand
+ * ({@code KdcKeys}, RFC 3962 string2key without {@code KerberosKey}), PKINIT certificates (BouncyCastle), DER
+ * envelope of the KKDCP relay ({@code KdcProxyMessage}) — none of them opens a session.
  *
- * <p>Aucune exception : pas même {@code KdcKeys}, qui n'importe rien de ces paquets (le garde le vérifie avec les
- * autres). Remplace {@code KerberosIsolationTest} (revue de sécurité du lot H1, constat 9), qui admettait la seule
- * {@code KerberosSpnego}.</p>
+ * <p>No exception: not even {@code KdcKeys}, which imports nothing from these packages (the guard checks it with
+ * the others). Replaces {@code KerberosIsolationTest} (security review of lot H1, finding 9), which admitted
+ * {@code KerberosSpnego} alone.</p>
  */
-@Garde
+@Guard
 class NoKerberosInGraalApiTest {
 
-    /** Les API de session Kerberos du JDK, de Hadoop et de Kerby. */
+    /** The Kerberos session APIs of the JDK, Hadoop and Kerby. */
     static final String[] KERBEROS_PACKAGES = {
             "org.ietf.jgss..",                    // GSS-API : GSSManager, GSSContext
-            "javax.security.auth.kerberos..",     // KerberosKey (passe par sun.security.krb5.Config), KerberosTicket, KeyTab
+            "javax.security.auth.kerberos..",     // KerberosKey (goes through sun.security.krb5.Config), KerberosTicket, KeyTab
             "javax.security.auth.login..",        // LoginContext (JAAS, Krb5LoginModule)
             "com.sun.security.auth.module..",     // Krb5LoginModule
-            "sun.security.krb5..",                // le Config global du JDK
-            "javax.security.sasl..",              // SASL GSSAPI (métastore, Kafka)
-            "org.apache.hadoop.security.authentication..", // SPNEGO de Hadoop
-            "org.apache.kerby.."};                // un KDC ou un client Kerberos en Java
+            "sun.security.krb5..",                // the global Config of the JDK
+            "javax.security.sasl..",              // SASL GSSAPI (metastore, Kafka)
+            "org.apache.hadoop.security.authentication..", // Hadoop SPNEGO
+            "org.apache.kerby.."};                // a KDC or a Kerberos client in Java
 
     /**
-     * Le login Kerberos de Hadoop (état STATIQUE partagé par tous les locataires). Pas tout {@code org.apache.hadoop.security} :
-     * {@code HadoopUtils} (entrepôt hérité) n'y prend que {@code Credentials} et {@code token.*} pour ÉCRIRE un fichier
-     * de jetons (des octets), sans session ni KDC.
+     * Hadoop's Kerberos login (STATIC state shared by all tenants). Not all of {@code org.apache.hadoop.security}:
+     * {@code HadoopUtils} (legacy warehouse) only takes {@code Credentials} and {@code token.*} from it to WRITE a token
+     * file (bytes), without session or KDC.
      */
     private static final String HADOOP_LOGIN = "org\\.apache\\.hadoop\\.security\\.(UserGroupInformation|SecurityUtil|SaslRpcClient"
             + "|SaslRpcServer|HadoopKerberosName|KerberosName|KerberosInfo|Krb5AndCertsSslSocketConnector)(\\$.*)?";
 
-    /** Une écriture de la configuration Kerberos du JDK (propriété système, ou chaîne qui la nomme). */
+    /** A write of the JDK's Kerberos configuration (system property, or a string that names it). */
     private static final Pattern JDK_KERBEROS_STATE = Pattern.compile(
             "\"(java\\.security\\.krb5\\.[a-z]+|sun\\.security\\.krb5\\.[A-Za-z.]+|javax\\.security\\.auth\\.useSubjectCredsOnly)\"");
 
@@ -76,7 +77,7 @@ class NoKerberosInGraalApiTest {
     }
 
     @Test
-    @DisplayName("ADR 0114 (K4) : aucune classe de graal-api n'utilise GSS-API, JAAS, Kerberos du JDK, SASL, UGI ni Kerby")
+    @DisplayName("ADR 0114 (K4): no graal-api class uses GSS-API, JAAS, the JDK's Kerberos, SASL, UGI or Kerby")
     void noClassUsesAKerberosApi() {
         assertThat(classes.size()).as("classes importees").isGreaterThan(1000);
         assertThat("org.apache.hadoop.security.UserGroupInformation").matches(HADOOP_LOGIN);
@@ -86,13 +87,13 @@ class NoKerberosInGraalApiTest {
                         com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage(KERBEROS_PACKAGES)
                                 .or(com.tngtech.archunit.base.DescribedPredicate.<com.tngtech.archunit.core.domain.JavaClass>describe(
                                         "the Kerberos login of Hadoop", c -> c.getName().matches(HADOOP_LOGIN))))
-                .because("ADR 0114, décision 5 : graal-api ne parle plus Kerberos ; le test d'une connexion kerbérisée "
-                        + "passe par un run, le KDC géré n'est que du calcul (KdcKeys)")
+                .because("ADR 0114, decision 5: graal-api no longer speaks Kerberos; the test of a kerberized connection "
+                        + "goes through a run, the managed KDC is only computation (KdcKeys)")
                 .check(classes);
     }
 
     @Test
-    @DisplayName("ADR 0114 (K4) : aucune source de graal-api ne pose la configuration Kerberos globale du JDK")
+    @DisplayName("ADR 0114 (K4): no graal-api source sets the JDK's global Kerberos configuration")
     void noSourceTouchesTheJdkKerberosState() throws IOException {
         List<Path> offenders;
         try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
@@ -100,9 +101,9 @@ class NoKerberosInGraalApiTest {
                     .filter(NoKerberosInGraalApiTest::touchesJdkState)
                     .toList();
         }
-        assertThat(offenders).as("sources qui nomment java.security.krb5.* / sun.security.krb5.* dans une chaîne").isEmpty();
+        assertThat(offenders).as("sources that name java.security.krb5.* / sun.security.krb5.* in a string").isEmpty();
         assertThat(JDK_KERBEROS_STATE.matcher("System.setProperty(\"java.security.krb5.conf\", conf)").find())
-                .as("le garde reconnaît l'écriture retirée avec KerberosSpnego").isTrue();
+                .as("the guard recognizes the writing removed with KerberosSpnego").isTrue();
         assertThat(Files.exists(Path.of("src/main/java/graal/systems/system/connection/KerberosSpnego.java"))).isFalse();
     }
 

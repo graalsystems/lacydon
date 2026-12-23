@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef } from 'react';
 
-/** Raccourci ⌘/Ctrl + touche (ex. useHotkey('k', ouvrirPalette)). Ignoré dans les champs de saisie sauf `allowInInputs`. */
+/** ⌘/Ctrl + key shortcut (e.g. useHotkey('k', openPalette)). Ignored in input fields except `allowInInputs`. */
 export function useHotkey(key: string, handler: () => void, options: { allowInInputs?: boolean } = {}) {
   const handlerRef = useRef(handler);
   useEffect(() => {
@@ -23,7 +23,7 @@ export function useHotkey(key: string, handler: () => void, options: { allowInIn
   }, [key, allowInInputs]);
 }
 
-/** Libellé de la touche modificatrice selon la plateforme. */
+/** Label of the modifier key according to the platform. */
 export function modKey(): string {
   if (typeof navigator === 'undefined') return '⌘';
   return /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';

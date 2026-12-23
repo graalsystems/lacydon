@@ -28,9 +28,9 @@ import { agentStreamTiming } from './ai-handlers';
 import { MOCK_PROJECT_ID } from './db';
 
 /**
- * Cas du test de contrat du lot L08 (`handlers.contract.test.ts` les ajoute à `CASES`) : passerelle
- * LLM, RAG, assistants, agents gouvernés. Les corps de requête sortent des MÊMES encodeurs que les
- * écrans (`ai-forms.ts`) : ce que la console envoie est validé contre le contrat du backend.
+ * Cases of the lot L08 contract test (`handlers.contract.test.ts` adds them to `CASES`): LLM
+ * gateway, RAG, assistants, governed agents. The request bodies come from the SAME encoders as the
+ * screens (`ai-forms.ts`): what the console sends is validated against the backend contract.
  */
 export type AiCase = {
   name: string;
@@ -47,35 +47,35 @@ export type AiCase = {
 
 const JSON_TYPE = 'application/json';
 const INDEX = `/rag/indexes/${MOCK_INDEX_ID}`;
-/** Un jeton fictif émis il y a une heure : au-delà des 5 minutes exigées pour décider. */
+/** A fictitious token issued an hour ago: beyond the 5 minutes required to decide. */
 const STALE = `Bearer mock.energie-demo.${Math.floor(Date.now() / 1000) - 3_600}`;
 
 export function aiCases(): AiCase[] {
-  // Le flux SSE du mock se ferme tout de suite en test : `response.text()` le lit en entier.
+  // The mock's SSE stream closes right away in tests: `response.text()` reads it in full.
   agentStreamTiming.intervalMs = 0;
   agentStreamTiming.closeAfterMs = 0;
   return [
-    // --- passerelle -------------------------------------------------------------------------
-    { name: 'AI fournisseurs', method: 'GET', path: '/llm/providers', status: 200 },
+    // --- gateway -------------------------------------------------------------------------
+    { name: 'AI suppliers', method: 'GET', path: '/llm/providers', status: 200 },
     {
-      name: 'AI créer un fournisseur',
+      name: 'AI create a provider',
       method: 'POST',
       path: '/llm/providers',
       body: toProviderPayload({
         name: 'vLLM de test',
         kind: 'vllm',
         baseUrl: 'http://vllm.test:8000/v1',
-        apiKey: 'cle-factice',
+        apiKey: 'dummy-key',
         enabled: true,
         description: '',
       }),
       contentType: JSON_TYPE,
       status: 201,
     },
-    { name: 'AI fournisseur', method: 'GET', path: '/llm/providers/prv_ollama_dc', status: 200 },
-    { name: 'AI fournisseur inconnu', method: 'GET', path: '/llm/providers/prv_inconnu', status: 404 },
+    { name: 'AI supplier', method: 'GET', path: '/llm/providers/prv_ollama_dc', status: 200 },
+    { name: 'AI unknown provider', method: 'GET', path: '/llm/providers/prv_unknown', status: 404 },
     {
-      name: 'AI modifier un fournisseur',
+      name: 'AI edit a provider',
       method: 'PUT',
       path: '/llm/providers/prv_ollama_dc',
       body: { name: 'Ollama salle B', api_key: null },
@@ -83,29 +83,29 @@ export function aiCases(): AiCase[] {
       status: 200,
     },
     {
-      name: 'AI fournisseur de la plateforme en lecture seule',
+      name: 'AI platform provider, read-only',
       method: 'PUT',
       path: `/llm/providers/${PLATFORM_PROVIDER_ID}`,
-      body: { name: 'autre' },
+      body: { name: 'other' },
       contentType: JSON_TYPE,
       status: 400,
     },
     {
-      name: 'AI tester un fournisseur',
+      name: 'AI test a provider',
       method: 'POST',
       path: '/llm/providers/prv_ollama_dc/check',
       status: 200,
     },
     {
-      name: 'AI supprimer un fournisseur',
+      name: 'AI delete a provider',
       method: 'DELETE',
       path: '/llm/providers/prv_ollama_dc',
       status: 204,
     },
-    { name: 'AI modèles', method: 'GET', path: '/llm/models', status: 200 },
-    { name: 'AI modèles de la passerelle', method: 'GET', path: '/llm/v1/models', status: 200 },
+    { name: 'AI models', method: 'GET', path: '/llm/models', status: 200 },
+    { name: 'AI gateway models', method: 'GET', path: '/llm/v1/models', status: 200 },
     {
-      name: 'AI créer un modèle',
+      name: 'AI create a model',
       method: 'POST',
       path: '/llm/models',
       body: toModelPayload({
@@ -120,7 +120,7 @@ export function aiCases(): AiCase[] {
       status: 201,
     },
     {
-      name: 'AI modèle en double',
+      name: 'AI duplicate model',
       method: 'POST',
       path: '/llm/models',
       body: {
@@ -132,46 +132,51 @@ export function aiCases(): AiCase[] {
       contentType: JSON_TYPE,
       status: 409,
     },
-    { name: 'AI modèle', method: 'GET', path: '/llm/models/mdl_qwen_coder', status: 200 },
+    { name: 'AI model', method: 'GET', path: '/llm/models/mdl_qwen_coder', status: 200 },
     {
-      name: 'AI modifier un modèle',
+      name: 'AI edit a model',
       method: 'PUT',
       path: '/llm/models/mdl_qwen_coder',
       body: { enabled: false },
       contentType: JSON_TYPE,
       status: 200,
     },
-    { name: 'AI supprimer un modèle', method: 'DELETE', path: '/llm/models/mdl_qwen_coder', status: 204 },
+    { name: 'AI delete a model', method: 'DELETE', path: '/llm/models/mdl_qwen_coder', status: 204 },
     {
-      name: 'AI clés du projet',
+      name: 'AI project keys',
       method: 'GET',
       path: '/llm/keys',
       query: `project_id=${MOCK_PROJECT_ID}`,
       status: 200,
     },
     {
-      name: 'AI créer une clé (rendue une fois)',
+      name: 'AI create a key (returned once)',
       method: 'POST',
       path: '/llm/keys',
-      body: toKeyPayload(MOCK_PROJECT_ID, { ...keyDefaults(), name: 'job-essai' }),
+      body: toKeyPayload(MOCK_PROJECT_ID, { ...keyDefaults(), name: 'trial-job' }),
       contentType: JSON_TYPE,
       status: 201,
     },
-    { name: 'AI révoquer une clé', method: 'DELETE', path: `/llm/keys/${MOCK_KEY_ID}`, status: 204 },
-    { name: 'AI budgets écrits', method: 'GET', path: '/llm/budgets', status: 200 },
-    { name: 'AI budget du projet', method: 'GET', path: `/llm/budgets/${MOCK_PROJECT_ID}`, status: 200 },
-    { name: 'AI budget par défaut', method: 'GET', path: '/llm/budgets/prj_meteo', status: 200 },
+    { name: 'AI revoke a key', method: 'DELETE', path: `/llm/keys/${MOCK_KEY_ID}`, status: 204 },
+    { name: 'AI written budgets', method: 'GET', path: '/llm/budgets', status: 200 },
+    { name: 'AI project budget', method: 'GET', path: `/llm/budgets/${MOCK_PROJECT_ID}`, status: 200 },
+    { name: 'AI default budget', method: 'GET', path: '/llm/budgets/prj_meteo', status: 200 },
     {
-      name: 'AI écrire un budget',
+      name: 'AI write a budget',
       method: 'PUT',
       path: '/llm/budgets/prj_meteo',
       body: toBudgetPayload({ period: 'day', tokenLimit: 100_000, piiMasking: true }),
       contentType: JSON_TYPE,
       status: 200,
     },
-    { name: 'AI revenir au défaut', method: 'DELETE', path: `/llm/budgets/${MOCK_PROJECT_ID}`, status: 204 },
     {
-      name: 'AI journal des appels',
+      name: 'AI back to the default',
+      method: 'DELETE',
+      path: `/llm/budgets/${MOCK_PROJECT_ID}`,
+      status: 204,
+    },
+    {
+      name: 'AI call log',
       method: 'GET',
       path: '/llm/usages',
       query: `project_id=${MOCK_PROJECT_ID}&since=2020-01-01T00:00:00.000Z&limit=200`,
@@ -180,14 +185,14 @@ export function aiCases(): AiCase[] {
 
     // --- RAG --------------------------------------------------------------------------------
     {
-      name: 'AI index du projet',
+      name: 'AI project indexes',
       method: 'GET',
       path: '/rag/indexes',
       query: `project_id=${MOCK_PROJECT_ID}`,
       status: 200,
     },
     {
-      name: 'AI créer un index',
+      name: 'AI create an index',
       method: 'POST',
       path: '/rag/indexes',
       body: toIndexPayload(MOCK_PROJECT_ID, { ...indexDefaults(), name: 'notes', embeddingModel: 'bge-m3' }),
@@ -195,41 +200,41 @@ export function aiCases(): AiCase[] {
       status: 201,
     },
     { name: 'AI index', method: 'GET', path: INDEX, status: 200 },
-    { name: 'AI index inconnu', method: 'GET', path: '/rag/indexes/rag_inconnu', status: 404 },
+    { name: 'AI index unknown', method: 'GET', path: '/rag/indexes/rag_unknown', status: 404 },
     { name: 'AI documents', method: 'GET', path: `${INDEX}/documents`, status: 200 },
     {
-      name: 'AI ajouter un texte',
+      name: 'AI add a text',
       method: 'POST',
       path: `${INDEX}/documents`,
       body: toTextDocumentPayload({
         title: 'Note',
         source: '',
-        content: 'Le poste de Saint-Denis est en maintenance.',
+        content: 'The Saint-Denis substation is under maintenance.',
       }),
       contentType: JSON_TYPE,
       status: 201,
     },
     {
-      name: 'AI déposer un fichier',
+      name: 'AI upload a file',
       method: 'POST',
       path: `${INDEX}/files`,
-      parts: [{ name: 'file', filename: 'note.md', type: 'text/markdown', content: '# Note\nUn texte.' }],
+      parts: [{ name: 'file', filename: 'note.md', type: 'text/markdown', content: '# Note\nUn text.' }],
       status: 201,
     },
     {
-      name: 'AI indexer une table',
+      name: 'AI index a table',
       method: 'POST',
       path: `${INDEX}/tables`,
       body: toTableDocumentPayload({
         query: 'SELECT region FROM energie_demo.eco2mix',
-        title: 'Régions',
+        title: 'Regions',
         maxRows: 100,
       }),
       contentType: JSON_TYPE,
       status: 201,
     },
     {
-      name: 'AI indexer une écriture (refusée)',
+      name: 'AI index a write (refused)',
       method: 'POST',
       path: `${INDEX}/tables`,
       body: { query: 'DELETE FROM energie_demo.eco2mix' },
@@ -237,7 +242,7 @@ export function aiCases(): AiCase[] {
       status: 400,
     },
     {
-      name: 'AI retirer un document',
+      name: 'AI remove a document',
       method: 'DELETE',
       path: `${INDEX}/documents/doc_guide_consommation`,
       status: 204,
@@ -246,31 +251,31 @@ export function aiCases(): AiCase[] {
       name: 'AI chercher',
       method: 'POST',
       path: `${INDEX}/query`,
-      body: { query: 'remise sous tension', top_k: 3 },
+      body: { query: 'restoring power', top_k: 3 },
       contentType: JSON_TYPE,
       status: 200,
     },
     {
-      name: 'AI conversation sourcée',
+      name: 'AI sourced conversation',
       method: 'POST',
       path: `${INDEX}/chat`,
-      body: { question: 'Que faire en cas d’incident sur un poste source ?', top_k: 4 },
+      body: { question: 'What to do in case of an incident on a substation?', top_k: 4 },
       contentType: JSON_TYPE,
       status: 200,
     },
     {
-      name: 'AI conversation, budget épuisé (429)',
+      name: 'AI conversation, budget exhausted (429)',
       method: 'POST',
       path: `${INDEX}/chat`,
-      body: { question: 'budget épuisé ?' },
+      body: { question: 'quota exceeded?' },
       contentType: JSON_TYPE,
       status: 429,
     },
-    { name: 'AI supprimer un index', method: 'DELETE', path: '/rag/indexes/rag_contrats', status: 204 },
+    { name: 'AI delete an index', method: 'DELETE', path: '/rag/indexes/rag_contracts', status: 204 },
 
     // --- assistants -------------------------------------------------------------------------
     {
-      name: 'AI expliquer du code',
+      name: 'AI explain code',
       method: 'POST',
       path: '/assist/code',
       body: toCodeAssistPayload(MOCK_PROJECT_ID, codeAssistDefaults('print(1)', 'python')),
@@ -278,19 +283,19 @@ export function aiCases(): AiCase[] {
       status: 200,
     },
     {
-      name: 'AI pipeline en langage naturel',
+      name: 'AI pipeline in natural language',
       method: 'POST',
       path: '/graphs/generate',
       body: {
         project_id: MOCK_PROJECT_ID,
-        description: 'Moyenne de la consommation par région',
+        description: 'Average consumption by region',
         language: 'pandas',
       },
       contentType: JSON_TYPE,
       status: 200,
     },
     {
-      name: 'AI décrire une table',
+      name: 'AI describe a table',
       method: 'POST',
       path: '/assist/tables/describe',
       body: {
@@ -304,7 +309,7 @@ export function aiCases(): AiCase[] {
       status: 200,
     },
     {
-      name: 'AI décrire et écrire au catalogue',
+      name: 'AI describe and write to the catalog',
       method: 'POST',
       path: '/assist/tables/describe',
       body: {
@@ -320,9 +325,9 @@ export function aiCases(): AiCase[] {
 
     // --- agents -----------------------------------------------------------------------------
     { name: 'AI agents', method: 'GET', path: '/agents', status: 200 },
-    { name: 'AI politiques', method: 'GET', path: '/agent-policies', status: 200 },
+    { name: 'AI policies', method: 'GET', path: '/agent-policies', status: 200 },
     {
-      name: 'AI créer une politique',
+      name: 'AI create a policy',
       method: 'POST',
       path: '/agent-policies',
       body: toPolicyPayload({
@@ -335,9 +340,9 @@ export function aiCases(): AiCase[] {
       contentType: JSON_TYPE,
       status: 201,
     },
-    { name: 'AI politique', method: 'GET', path: `/agent-policies/${MOCK_POLICY_ID}`, status: 200 },
+    { name: 'AI policy', method: 'GET', path: `/agent-policies/${MOCK_POLICY_ID}`, status: 200 },
     {
-      name: 'AI modifier une politique',
+      name: 'AI edit a policy',
       method: 'PUT',
       path: `/agent-policies/${MOCK_POLICY_ID}`,
       body: { max_requests_per_hour: 60, active_hours: null },
@@ -345,35 +350,35 @@ export function aiCases(): AiCase[] {
       status: 200,
     },
     {
-      name: 'AI révoquer un agent',
+      name: 'AI revoke an agent',
       method: 'POST',
       path: `/agent-policies/${MOCK_POLICY_ID}/revocation`,
-      body: { reason: 'Boucle de relances' },
+      body: { reason: 'Retry loop' },
       contentType: JSON_TYPE,
       status: 200,
     },
     {
-      name: 'AI rétablir un agent',
+      name: 'AI restore an agent',
       method: 'DELETE',
       path: '/agent-policies/pol_ci_bot/revocation',
       status: 200,
     },
-    { name: 'AI supprimer une politique', method: 'DELETE', path: '/agent-policies/pol_ci_bot', status: 204 },
+    { name: 'AI delete a policy', method: 'DELETE', path: '/agent-policies/pol_ci_bot', status: 204 },
     {
-      name: 'AI validations en attente',
+      name: 'AI pending approvals',
       method: 'GET',
       path: '/approvals',
       query: `status=pending&project_id=${MOCK_PROJECT_ID}`,
       status: 200,
     },
     {
-      name: 'AI validation (corps figé)',
+      name: 'AI approval (frozen body)',
       method: 'GET',
       path: `/approvals/${MOCK_APPROVAL_CREATE_ID}`,
       status: 200,
     },
     {
-      name: 'AI approuver sans ré-authentification (401)',
+      name: 'AI approve without re-authentication (401)',
       method: 'POST',
       path: `/approvals/${MOCK_APPROVAL_ID}/approve`,
       body: { comment: 'ok' },
@@ -382,10 +387,10 @@ export function aiCases(): AiCase[] {
       status: 401,
     },
     {
-      name: 'AI approuver',
+      name: 'AI approve',
       method: 'POST',
       path: `/approvals/${MOCK_APPROVAL_ID}/approve`,
-      body: { comment: 'Job obsolète, d’accord.' },
+      body: { comment: 'Obsolete job, agreed.' },
       contentType: JSON_TYPE,
       status: 200,
     },
@@ -398,7 +403,7 @@ export function aiCases(): AiCase[] {
       status: 200,
     },
     {
-      name: 'AI décider une validation déjà exécutée (409)',
+      name: 'AI decide an already executed approval (409)',
       method: 'POST',
       path: `/approvals/${MOCK_DECIDED_APPROVAL_ID}/reject`,
       body: {},
@@ -406,14 +411,14 @@ export function aiCases(): AiCase[] {
       status: 409,
     },
     {
-      name: 'AI fil des appels',
+      name: 'AI call feed',
       method: 'GET',
       path: '/agent-activity',
       query: `project_id=${MOCK_PROJECT_ID}&limit=50`,
       status: 200,
     },
     {
-      name: 'AI fil des appels en direct (SSE)',
+      name: 'AI live call feed (SSE)',
       method: 'GET',
       path: '/agent-activity/stream',
       query: `project_id=${MOCK_PROJECT_ID}`,
@@ -423,7 +428,7 @@ export function aiCases(): AiCase[] {
   ];
 }
 
-/** Les événements d'un corps SSE complet, lus par le MÊME analyseur que la console. */
+/** The events of a complete SSE body, read by the SAME parser as the console. */
 export function parseSseBody(text: string) {
   const messages: SseMessage[] = [];
   createSseParser((message) => messages.push(message))(text);

@@ -11,9 +11,9 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-05-workspace-labels.xml">
-    <!-- 2026-11-05 : les etiquettes d'un espace de travail (Workspace.labels du contrat). Le contrat les
-         declarait, l'entite et la table non : un POST ou un PATCH qui en portait rendait 2xx et les perdait.
-         JSON en TEXT, comme endpoint.labels ; NULL = aucune etiquette. Additive. -->
+    <!-- 2026-11-05: the labels of a workspace (Workspace.labels in the contract). The contract declared them,
+         the entity and the table did not: a POST or a PATCH that carried some returned 2xx and lost them.
+         JSON as TEXT, like endpoint.labels; NULL = no label. Additive. -->
     <changeSet author="graal" id="updates-2026-11-05-workspace-labels-1-column">
         <preConditions onFail="MARK_RAN">
             <not>

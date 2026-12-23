@@ -57,10 +57,10 @@ import {
 } from 'lucide-react';
 
 /**
- * Deux portées (retour de Vincent du 2026-11-04 : « on a du mal à voir qu'on est dans un projet ») :
- * `project` = les entrées DU projet ouvert (sous `/$tenant/projects/$projectId/…`), coiffées par le bloc
- * « Projet » de la barre latérale ; `organisation` = celles du locataire, regroupées sous son nom.
- * `nav-targets.test.ts` vérifie que la portée d'une entrée dit vrai sur sa cible.
+ * Two scopes (Vincent's feedback of 2026-11-04: "it is hard to see that we are in a project"):
+ * `project` = the entries OF the open project (under `/$tenant/projects/$projectId/…`), headed by the
+ * "Project" block of the sidebar; `organisation` = the tenant's ones, grouped under its name.
+ * `nav-targets.test.ts` checks that an entry's scope tells the truth about its target.
  */
 export type NavScope = 'project' | 'organisation';
 export type NavGroupId =
@@ -91,7 +91,7 @@ export type NavItemId =
   | 'kerberosIdentities'
   | 'lineage'
   | 'sql'
-  // ADR 0120 : magasins gérés non SQL (graphe, vecteurs, recherche).
+  // ADR 0120: non-SQL managed stores (graph, vectors, search).
   | 'datastores'
   | 'streams'
   | 'jupyter'
@@ -103,7 +103,7 @@ export type NavItemId =
   | 'endpoints'
   | 'infrastructures'
   | 'instanceTypes'
-  // ADR 0120 (décision D4) : la politique des moteurs de magasins, administrateur de la plateforme seul.
+  // ADR 0120 (decision D4): the store engine policy, platform administrator only.
   | 'datastoreEngines'
   | 'runtimes'
   | 'devices'
@@ -127,7 +127,7 @@ export type NavItemId =
   | 'paymentMethods'
   | 'subscription'
   | 'pricing'
-  // Lot L08 — agents gouvernés et IA souveraine.
+  // Lot L08 — governed agents and sovereign AI.
   | 'llmGateway'
   | 'llmKeys'
   | 'assistant'
@@ -136,9 +136,9 @@ export type NavItemId =
   | 'agentPolicies';
 
 /**
- * `permission` : droit sur le LOCATAIRE sans lequel l'entrée est masquée (`Can mode="hide"` posé par
- * `AppSidebar` quand la coquille fournit `guard`) — l'écran garde de toute façon son état « accès
- * refusé ». Les entrées de projet ne sont pas gardées ici : leurs droits portent sur le projet.
+ * `permission`: permission on the TENANT without which the entry is hidden (`Can mode="hide"` set by
+ * `AppSidebar` when the shell provides `guard`) — the screen keeps its "access
+ * denied" state anyway. Project entries are not guarded here: their permissions apply to the project.
  */
 export type NavItem = {
   id: NavItemId;
@@ -146,24 +146,24 @@ export type NavItem = {
   agent?: boolean;
   permission?: string;
   /**
-   * ADR 0089 : `self-hosted-platform` = l'entrée n'existe que pour l'administrateur de la PLATEFORME d'une installation
-   * `self-hosted` (page « Abonnement ») — décidé par la garde de `ConsoleShell`, comme `permission`.
-   * ADR 0120 : `platform` = l'entrée n'existe que pour l'administrateur de la PLATEFORME (politique des moteurs
-   * de magasins), quel que soit le mode de facturation.
+   * ADR 0089: `self-hosted-platform` = the entry only exists for the PLATFORM administrator of a
+   * `self-hosted` installation ("Subscription" page) — decided by the `ConsoleShell` guard, like `permission`.
+   * ADR 0120: `platform` = the entry only exists for the PLATFORM administrator (store engine
+   * policy), whatever the billing mode.
    */
   scope?: 'self-hosted-platform' | 'platform';
 };
-/** `labelled: false` : le groupe n'a pas de libellé à lui — l'en-tête de sa portée en tient lieu. */
+/** `labelled: false`: the group has no label of its own — the header of its scope stands for it. */
 export type NavGroup = { id: NavGroupId; scope: NavScope; labelled?: false; items: NavItem[] };
 
 /**
- * Navigation principale. Chaque entrée a un écran depuis le lot L5 (2026-09-28) : `navTarget`
- * (`features/shell/nav-targets.ts`) rend une cible pour TOUTES, et `nav-targets.test.ts` le vérifie
- * en parcourant ce tableau — une entrée ajoutée sans écran fait échouer vitest.
+ * Main navigation. Every entry has a screen since lot L5 (2026-09-28): `navTarget`
+ * (`features/shell/nav-targets.ts`) returns a target for ALL, and `nav-targets.test.ts` checks it
+ * by walking this array — an entry added without a screen makes vitest fail.
  */
 export const NAV_GROUPS: NavGroup[] = [
   {
-    // Le projet ouvert : sa vue d'ensemble, puis ce qu'il porte au contrat (`/projects/{id}/…`).
+    // The open project: its overview, then what it carries in the contract (`/projects/{id}/…`).
     id: 'project',
     scope: 'project',
     labelled: false,
@@ -171,16 +171,16 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'overview', icon: HomeIcon },
       { id: 'jobs', icon: PlayIcon },
       { id: 'workflows', icon: WorkflowIcon },
-      // Orchestration (2026-10-10) : déclencheurs sur événement, portés par un projet (`/projects/{id}/triggers`).
+      // Orchestration (2026-10-10): event triggers, carried by a project (`/projects/{id}/triggers`).
       { id: 'triggers', icon: ZapIcon },
-      // Lot L07 : connexions de données d'un projet (bases, SFTP, API, HDFS, buckets).
+      // Lot L07: data connections of a project (databases, SFTP, APIs, HDFS, buckets).
       { id: 'connections', icon: PlugIcon },
-      // ADR 0114, lot K2 : les identités Kerberos d'un projet (`/projects/{id}/kerberos-identities`).
+      // ADR 0114, lot K2: the Kerberos identities of a project (`/projects/{id}/kerberos-identities`).
       { id: 'kerberosIdentities', icon: KeyRoundIcon },
       { id: 'experiments', icon: FlaskConicalIcon },
-      // Lot L5 : endpoints de serving, portés par un projet (`/projects/{id}/endpoints`).
+      // Lot L5: serving endpoints, carried by a project (`/projects/{id}/endpoints`).
       { id: 'endpoints', icon: BrainCircuitIcon },
-      // Lot L08 (ADR 0080) : assistant documentaire, assistant de code, agents et clés sous le projet.
+      // Lot L08 (ADR 0080): document assistant, code assistant, agents and keys under the project.
       { id: 'assistant', icon: BookOpenTextIcon, agent: true },
       { id: 'codeAssistant', icon: SquareTerminalIcon, agent: true },
       { id: 'agents', icon: BotIcon, agent: true },
@@ -188,7 +188,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    // L'organisation : d'abord la liste de ses projets et son activité, sans libellé de groupe.
+    // The organization: first the list of its projects and its activity, without a group label.
     id: 'home',
     scope: 'organisation',
     labelled: false,
@@ -198,7 +198,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    // L'éditeur bas-code et les librairies (wheels, requirements, JAR) sont au niveau du tenant.
+    // The low-code editor and the libraries (wheels, requirements, JARs) are at tenant level.
     id: 'build',
     scope: 'organisation',
     items: [
@@ -212,14 +212,14 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'buckets', icon: ArchiveIcon },
       { id: 'catalog', icon: LibraryBigIcon },
-      // Gouvernance du catalogue (2026-10-19) : le glossaire métier du locataire (`/glossary/terms`).
+      // Catalog governance (2026-10-19): the tenant's business glossary (`/glossary/terms`).
       { id: 'glossary', icon: BookAIcon },
-      // Lot L07 : le lignage, au niveau du tenant (les connexions sont sous le projet).
+      // Lot L07: lineage, at tenant level (connections are under the project).
       { id: 'lineage', icon: GitForkIcon },
       { id: 'sql', icon: DatabaseZapIcon },
-      // ADR 0120 : magasins gérés non SQL (Neo4j, Qdrant, Milvus, OpenSearch).
+      // ADR 0120: non-SQL managed stores (Neo4j, Qdrant, Milvus, OpenSearch).
       { id: 'datastores', icon: NetworkIcon },
-      // Lot L5 : flux d'évènements (topics Kafka), au niveau du tenant comme au contrat.
+      // Lot L5: event streams (Kafka topics), at tenant level as in the contract.
       { id: 'streams', icon: RadioTowerIcon },
     ],
   },
@@ -229,21 +229,21 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'jupyter', icon: NotebookPenIcon },
       { id: 'vscode', icon: CodeXmlIcon },
-      // Lot L5 : RStudio et IRkernel (revue C13).
+      // Lot L5: RStudio and IRkernel (C13 review).
       { id: 'rstudio', icon: SigmaIcon },
-      // Lot L02 : sessions Python interactives (un noyau relayé par graal-api, ADR 0042 §5).
+      // Lot L02: interactive Python sessions (a kernel relayed by graal-api, ADR 0042 §5).
       { id: 'sessions', icon: SquareTerminalIcon },
     ],
   },
   {
-    // Le registre de modèles est au niveau du tenant (`/models`) ; expériences et endpoints, sous le projet.
+    // The model registry is at tenant level (`/models`); experiments and endpoints, under the project.
     id: 'ml',
     scope: 'organisation',
     items: [{ id: 'models', icon: BoxIcon }],
   },
   {
-    // Lot L08 (ADR 0080) : passerelle LLM et politiques au niveau du locataire ; clés, assistant
-    // documentaire, assistant de code et agents (fil en direct, validations) sous le projet.
+    // Lot L08 (ADR 0080): LLM gateway and policies at tenant level; keys, document
+    // assistant, code assistant and agents (live feed, approvals) under the project.
     id: 'ai',
     scope: 'organisation',
     items: [
@@ -252,13 +252,13 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    // Lot L5 : où et avec quoi s'exécutent jobs, espaces de travail et endpoints.
+    // Lot L5: where and with what jobs, workspaces and endpoints run.
     id: 'execution',
     scope: 'organisation',
     items: [
       { id: 'infrastructures', icon: ServerIcon },
       { id: 'instanceTypes', icon: CpuIcon },
-      // ADR 0120 (D4) : bornes de réplication par moteur, défaut et surcharge par locataire.
+      // ADR 0120 (D4): replication bounds per engine, default and per-tenant override.
       { id: 'datastoreEngines', icon: SlidersVerticalIcon, scope: 'platform' },
       { id: 'runtimes', icon: PackageIcon },
       { id: 'devices', icon: RouterIcon },
@@ -272,25 +272,25 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'members', icon: UsersIcon },
       { id: 'roles', icon: ShieldCheckIcon },
       { id: 'tokens', icon: KeyRoundIcon, agent: true },
-      // Lot L4 : valeurs sensibles lues par les jobs (`unseal.properties`), jamais réaffichées.
+      // Lot L4: sensitive values read by jobs (`unseal.properties`), never shown again.
       { id: 'secrets', icon: LockKeyholeIcon },
-      // ADR 0095 : où vivent les valeurs des secrets — en base (défaut) ou dans le coffre choisi par le client.
+      // ADR 0095: where secret values live — in the database (default) or in the vault chosen by the customer.
       { id: 'secretStore', icon: VaultIcon, permission: '/tenant/admin' },
-      // ADR 0114 (KG2e) : le KDC Kerberos géré du locataire, ses principaux, les tickets des membres par SSO.
+      // ADR 0114 (KG2e): the tenant's managed Kerberos KDC, its principals, members' tickets through SSO.
       { id: 'kerberos', icon: TicketIcon, permission: '/tenant/admin' },
-      // Lot L5 : règles d'accès réseau du tenant.
+      // Lot L5: the tenant's network access rules.
       { id: 'firewall', icon: BrickWallIcon },
-      // R2.4 : le journal d'audit des ACTIONS (humaines et d'agents), puis les connexions.
+      // R2.4: the audit log of ACTIONS (human and agent), then the sign-ins.
       { id: 'auditTrail', icon: FileClockIcon },
       { id: 'audit', icon: ScrollTextIcon },
-      // F9.11 : nom, logo, couleur principale et thème de connexion du locataire.
+      // F9.11: name, logo, primary color and login theme of the tenant.
       { id: 'branding', icon: PaletteIcon },
-      // F8.8 : double facteur imposé aux administrateurs ou à tous, dans le realm du locataire.
+      // F8.8: two-factor authentication imposed on administrators or on everyone, in the tenant realm.
       { id: 'mfa', icon: SmartphoneIcon },
     ],
   },
   {
-    // Lot L5 : ce que le tenant consomme, ses limites, et le support.
+    // Lot L5: what the tenant consumes, its limits, and support.
     id: 'account',
     scope: 'organisation',
     items: [
@@ -300,13 +300,13 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    // Lot L01 (2026-10-10) : factures, transactions et moyens de paiement du locataire, au niveau
-    // du tenant comme au contrat. Lecture et écriture exigent `/tenant/admin` (sauf « Tarifs », ADR 0089).
+    // Lot L01 (2026-10-10): the tenant's invoices, transactions and payment methods, at tenant
+    // level as in the contract. Reading and writing require `/tenant/admin` (except "Pricing", ADR 0089).
     id: 'billing',
     scope: 'organisation',
     items: [
-      // ADR 0089 (chantier 5) : l'abonnement au vCPU d'une installation self-hosted.
-      // ADR 0089 : la grille et la calculatrice — tout membre du locataire, dans les deux modes.
+      // ADR 0089 (workstream 5): the per-vCPU subscription of a self-hosted installation.
+      // ADR 0089: the grid and the calculator — any tenant member, in both modes.
       { id: 'pricing', icon: TagsIcon },
       { id: 'subscription', icon: BadgeCheckIcon, scope: 'self-hosted-platform' },
       { id: 'invoices', icon: ReceiptTextIcon },
@@ -316,6 +316,6 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-/** Les groupes d'une portée, dans l'ordre de `NAV_GROUPS` (barre latérale et palette ⌘K). */
+/** The groups of a scope, in the order of `NAV_GROUPS` (sidebar and ⌘K palette). */
 export const navGroupsOf = (scope: NavScope): NavGroup[] =>
   NAV_GROUPS.filter((group) => group.scope === scope);

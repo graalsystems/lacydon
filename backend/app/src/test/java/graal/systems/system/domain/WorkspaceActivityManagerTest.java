@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Dette 58 (2026-10-06) : l'activité d'un espace s'écrit au plus une fois par fenêtre et par espace. */
+/** Debt 58 (2026-10-06): a workspace's activity is written at most once per window and per workspace. */
 class WorkspaceActivityManagerTest {
 
     private static final Instant T0 = Instant.parse("2026-10-06T08:00:00Z");
@@ -31,7 +31,7 @@ class WorkspaceActivityManagerTest {
     }
 
     @Test
-    @DisplayName("cent requêtes dans la minute : UNE écriture ; la minute passée, une seconde")
+    @DisplayName("a hundred requests within the minute: ONE write; once the minute has passed, a second one")
     void oneWritePerWindow() {
         for (int i = 0; i < 100; i++) {
             this.activity.touch("t-a", "ws-1").block();
@@ -49,7 +49,7 @@ class WorkspaceActivityManagerTest {
     }
 
     @Test
-    @DisplayName("la fenêtre est PAR espace et par locataire : un autre espace s'écrit aussitôt")
+    @DisplayName("the window is PER workspace and per tenant: another workspace is written immediately")
     void theWindowIsPerWorkspace() {
         this.activity.touch("t-a", "ws-1").block();
         this.activity.touch("t-a", "ws-2").block();
@@ -60,10 +60,10 @@ class WorkspaceActivityManagerTest {
     }
 
     @Test
-    @DisplayName("une écriture en échec ne remonte pas au relais")
+    @DisplayName("a failed write does not propagate to the relay")
     void aFailedWriteIsSwallowed() {
         Mockito.when(this.repository.touchWorkspace(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any()))
-                .thenReturn(Mono.error(new IllegalStateException("base indisponible")));
+                .thenReturn(Mono.error(new IllegalStateException("base unavailable")));
         assertThat(this.activity.touch("t-a", "ws-1").blockOptional()).isEmpty();
     }
 }

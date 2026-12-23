@@ -17,13 +17,14 @@ const SCHEMA = lowcodeSchema as unknown as JsonSchema;
 const FIXTURES = { neo4j, qdrant, milvus, opensearch } as const;
 
 /**
- * Boîtes des magasins gérés (ADR 0120 §4) : un pipeline de référence par moteur (`datastores-pipeline.ts`) rendu par
- * `toDag` en `fixtures/<moteur>.dag.json`, rejoué contre le VRAI moteur par `scripts/lowcode-dag-check.py`
- * (pydantic, `SchemaVisitor`, PySpark et Pandas). Si `toDag` change : régénérer les fixtures, puis rejouer le script.
+ * Managed store boxes (ADR 0120 §4): one reference pipeline per engine (`datastores-pipeline.ts`) rendered by
+ * `toDag` into `fixtures/<engine>.dag.json`, replayed against the REAL engine by `scripts/lowcode-dag-check.py`
+ * (pydantic, `SchemaVisitor`, PySpark and Pandas). If `toDag` changes: regenerate the fixtures, then rerun the
+ * script.
  */
-describe('magasins gérés dans le low-code (ADR 0120)', () => {
+describe('managed stores in low-code (ADR 0120)', () => {
   it.each(Object.keys(FIXTURES) as (keyof typeof FIXTURES)[])(
-    'le pipeline %s est exactement la fixture rejouée contre le moteur, et respecte son schéma',
+    'the %s pipeline is exactly the fixture replayed against the engine, and respects its schema',
     (engine) => {
       const graph = DATASTORE_PIPELINES[engine];
       const dag = toDag(engine, graph.nodes, graph.edges);
@@ -32,14 +33,14 @@ describe('magasins gérés dans le low-code (ADR 0120)', () => {
     },
   );
 
-  // Qdrant passe par une conversion (`cast`), que `fromDag` n'importe pas encore (boîte de préparation) : les trois
-  // autres pipelines ne portent que des boîtes de connecteurs et d'export.
-  it.each(['neo4j', 'milvus', 'opensearch'] as const)('toDag(fromDag(%s)) rend le même DAG', (engine) => {
+  // Qdrant goes through a conversion (`cast`), which `fromDag` does not import yet (preparation box): the other
+  // three pipelines only carry connector and export boxes.
+  it.each(['neo4j', 'milvus', 'opensearch'] as const)('toDag(fromDag(%s)) gives the same DAG', (engine) => {
     const graph = fromDag(FIXTURES[engine]);
     expect(toDag(engine, graph.nodes, graph.edges)).toEqual(FIXTURES[engine]);
   });
 
-  it('le connecteur ne porte que l’id d’une connexion : ni hôte, ni secret', () => {
+  it('the connector only carries the id of a connection: no host, no secret', () => {
     for (const dag of Object.values(FIXTURES) as LowCodeDag[]) {
       for (const task of dag.tasks) {
         const connector = (
@@ -53,7 +54,7 @@ describe('magasins gérés dans le low-code (ADR 0120)', () => {
     expect(JSON.stringify(FIXTURES)).not.toMatch(/password|\$\{secret:|https?:\/\//u);
   });
 
-  it('chaque boîte décrit tous ses paramètres', () => {
+  it('each block describes all its parameters', () => {
     const t = (key: string) => key;
     for (const id of Object.keys(NODE_TYPES) as NodeTypeId[]) {
       if (!/Neo4j|Qdrant|Milvus|OpenSearch/u.test(id)) continue;
@@ -68,8 +69,8 @@ describe('magasins gérés dans le low-code (ADR 0120)', () => {
   });
 });
 
-describe('type de colonne vector', () => {
-  it('se déclare dans la structure d’un magasin, pas d’un fichier', () => {
+describe('vector column type', () => {
+  it('is declared in the structure of a store, not of a file', () => {
     expect(parseStructure('n', 'id:str, emb:vector', { vector: true })).toEqual([
       { name: 'id', type: 'str' },
       { name: 'emb', type: 'vector' },
@@ -100,11 +101,11 @@ function reason(build: () => unknown): string | undefined {
   return undefined;
 }
 
-describe('refus nommés, avant le moteur', () => {
-  it('une connexion qui n’est pas un UUID (un hôte, par exemple)', () => {
+describe('explicit refusals, before the engine', () => {
+  it('a connection that is not a UUID (a host, for example)', () => {
     const nodes = [
       node('src', 'readQdrant', {
-        connection: 'qdrant.exemple:6333',
+        connection: 'qdrant.example:6333',
         collection: 'docs',
         structure: 'id:str',
       }),
@@ -112,14 +113,14 @@ describe('refus nommés, avant le moteur', () => {
     expect(reason(() => toDag('x', nodes, []))).toBe('src:badConnection');
   });
 
-  it('une lecture sans structure (le moteur ne lit pas le schéma du magasin)', () => {
+  it('a read without structure (the engine does not read the store schema)', () => {
     const nodes = [
       node('src', 'readMilvus', { connection: QDRANT_CONNECTION, collection: 'docs', structure: '' }),
     ];
     expect(reason(() => toDag('x', nodes, []))).toBe('src:missingStructure');
   });
 
-  it('Milvus : 16 384 lignes au plus', () => {
+  it('Milvus: 16,384 rows at most', () => {
     const nodes = [
       node('src', 'readMilvus', {
         connection: QDRANT_CONNECTION,
@@ -131,7 +132,7 @@ describe('refus nommés, avant le moteur', () => {
     expect(reason(() => toDag('x', nodes, []))).toBe('src:badNumber');
   });
 
-  it('une écriture vectorielle dont la colonne n’est pas un vecteur', () => {
+  it('a vector write whose column is not a vector', () => {
     const nodes = [
       node('src', 'readS3', { path: 's3://b/a.csv', structure: 'id:str, emb:str' }),
       node('out', 'writeQdrant', {
@@ -144,7 +145,7 @@ describe('refus nommés, avant le moteur', () => {
     expect(reason(() => toDag('x', nodes, [edge('src', 'out')]))).toBe('out:badType');
   });
 
-  it('Neo4j : la clé de fusion n’est pas une propriété à poser', () => {
+  it('Neo4j: the merge key is not a property to set', () => {
     const nodes = [
       node('src', 'readS3', { path: 's3://b/a.csv', structure: 'id:int64, nom:str' }),
       node('out', 'writeNeo4j', {
@@ -157,7 +158,7 @@ describe('refus nommés, avant le moteur', () => {
     expect(reason(() => toDag('x', nodes, [edge('src', 'out')]))).toBe('out:badColumn');
   });
 
-  it('OpenSearch : upsert exige la colonne de l’identifiant', () => {
+  it('OpenSearch: upsert requires the id column', () => {
     const nodes = [
       node('src', 'readS3', { path: 's3://b/a.csv', structure: 'id:str' }),
       node('out', 'writeOpenSearch', {
@@ -170,8 +171,8 @@ describe('refus nommés, avant le moteur', () => {
   });
 });
 
-describe('connexion du projet', () => {
-  it('une boîte Qdrant accepte la connexion gérée d’un magasin Qdrant, et n’en garde que l’id', () => {
+describe('project connection', () => {
+  it('a Qdrant block accepts the managed connection of a Qdrant store, and keeps only its id', () => {
     const connection = {
       id: QDRANT_CONNECTION,
       name: 'embeddings-docs',

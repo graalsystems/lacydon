@@ -32,20 +32,20 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le pont entre les identifiants de rôle <strong>écrits en dur dans le code</strong>
- * ({@link CommonRoles}) et le catalogue <strong>seedé par Liquibase</strong> (contexte
- * {@code graal}). Rien ne le vérifiait, et il n'y a <strong>aucune contrainte de clé étrangère</strong>
- * de {@code s_iam.role_assignment.role_id} vers {@code s_iam.role.id}.
+ * The bridge between the role identifiers <strong>hard-coded in the code</strong>
+ * ({@link CommonRoles}) and the catalog <strong>seeded by Liquibase</strong> (context
+ * {@code graal}). Nothing checked it, and there is <strong>no foreign key constraint</strong>
+ * from {@code s_iam.role_assignment.role_id} to {@code s_iam.role.id}.
  *
- * <h2>Ce que ce test aurait empêché</h2>
- * <p>Neuf constantes portaient un zéro de trop — {@code 0000-0000-0000-00044} au lieu de
- * {@code 0000-0000-0000-0044} — et ce sont exactement les neuf rôles attribués au
- * <strong>créateur</strong> d'une ressource. Mesuré le 2026-09-26 : créer une expérience posait une
- * affectation vers un rôle inexistant, puis <strong>toute</strong> requête sur cette expérience
- * rendait un <strong>500 anonyme</strong> ({@code NullPointerException: data}) — parce que le
- * {@code left join} de {@code findPermissionsForPrincipalAndResource} émettait un élément
- * {@code null}. Un identifiant faux ne se voit donc pas à la création, mais à la lecture suivante,
- * et sous la forme la moins lisible possible.
+ * <h2>What this test would have prevented</h2>
+ * <p>Nine constants carried one zero too many — {@code 0000-0000-0000-00044} instead of
+ * {@code 0000-0000-0000-0044} — and they are exactly the nine roles granted to the
+ * <strong>creator</strong> of a resource. Measured on 2026-09-26: creating an experiment set an
+ * assignment to a nonexistent role, then <strong>every</strong> request on that experiment
+ * returned an <strong>anonymous 500</strong> ({@code NullPointerException: data}) — because the
+ * {@code left join} of {@code findPermissionsForPrincipalAndResource} emitted a
+ * {@code null} element. A wrong identifier therefore does not show at creation, but at the next read,
+ * and in the least readable form possible.
  *
  * @see graal.systems.app.liquibase.SeedGraalContextTest
  */
@@ -54,11 +54,11 @@ class RoleCatalogueTest {
     private static final Path ROOT = Path.of(System.getProperty("rootroot.basedir", ".."));
     private static final String CONTEXT = "graal";
 
-    /** Le format du catalogue : {@code 0000-0000-0000-} puis EXACTEMENT quatre caractères. */
+    /** The catalog format: {@code 0000-0000-0000-} then EXACTLY four characters. */
     private static final Pattern ID = Pattern.compile("0000-0000-0000-[0-9]{4}");
 
     @Test
-    @DisplayName("les identifiants de CommonRoles respectent le format du catalogue (4 caracteres, pas 5)")
+    @DisplayName("the CommonRoles identifiers respect the catalog format (4 characters, not 5)")
     void everyIdIsWellFormed() {
         Map<String, String> offenders = new TreeMap<>();
         Map<String, String> constants = constants();
@@ -67,12 +67,12 @@ class RoleCatalogueTest {
                 offenders.put(entry.getKey(), entry.getValue());
             }
         }
-        assertThat(offenders).as("identifiants hors format 0000-0000-0000-XXXX").isEmpty();
-        assertThat(constants).as("constantes de CommonRoles").hasSizeGreaterThanOrEqualTo(46);
+        assertThat(offenders).as("identifiers not in the 0000-0000-0000-XXXX format").isEmpty();
+        assertThat(constants).as("constants of CommonRoles").hasSizeGreaterThanOrEqualTo(46);
     }
 
     @Test
-    @DisplayName("deux constantes ne designent jamais le meme role")
+    @DisplayName("two constants never designate the same role")
     void idsAreDistinct() {
         Map<String, List<String>> byId = new TreeMap<>();
         constants().forEach((name, id) -> byId.computeIfAbsent(id, k -> new ArrayList<>()).add(name));
@@ -82,14 +82,14 @@ class RoleCatalogueTest {
                 duplicates.put(id, names);
             }
         });
-        assertThat(duplicates).as("identifiants portes par plusieurs constantes").isEmpty();
+        assertThat(duplicates).as("identifiers carried by several constants").isEmpty();
     }
 
     @Test
-    @DisplayName("chaque role nomme par le code existe dans le catalogue seede du contexte graal")
+    @DisplayName("every role named by the code exists in the seeded catalog of the graal context")
     void everyIdExistsInTheSeed() throws IOException {
         Set<String> seeded = seededRoles();
-        assertThat(seeded).as("roles seedes dans le contexte graal").hasSizeGreaterThanOrEqualTo(49);
+        assertThat(seeded).as("roles seeded in the graal context").hasSizeGreaterThanOrEqualTo(49);
 
         Map<String, String> missing = new TreeMap<>();
         constants().forEach((name, id) -> {
@@ -98,12 +98,12 @@ class RoleCatalogueTest {
             }
         });
         assertThat(missing)
-                .as("roles nommes par CommonRoles et absents de s_iam.role — aucune cle etrangere ne les refuserait")
+                .as("roles named by CommonRoles and absent from s_iam.role — no foreign key would refuse them")
                 .isEmpty();
     }
 
     @Test
-    @DisplayName("chaque role nomme par le code porte au moins une permission")
+    @DisplayName("every role named by the code carries at least one permission")
     void everyIdCarriesAtLeastOnePermission() throws IOException {
         Map<String, Integer> permissions = permissionsByRole();
 
@@ -113,13 +113,13 @@ class RoleCatalogueTest {
                 barren.put(name, id);
             }
         });
-        // Un role sans permission n'accorde rien : l'attribuer au createur d'une ressource lui
-        // donne l'illusion d'un droit. Avant le correctif SQL, c'etait meme un 500.
-        assertThat(barren).as("roles nommes par le code sans aucune ligne dans s_iam.permission").isEmpty();
+        // A role without permission grants nothing: granting it to the creator of a resource gives
+        // them the illusion of a right. Before the SQL fix, it was even a 500.
+        assertThat(barren).as("roles named by the code without any row in s_iam.permission").isEmpty();
     }
 
     @Test
-    @DisplayName("les roles du catalogue SANS permission sont connus et nommes")
+    @DisplayName("the catalog roles WITHOUT a permission are known and named")
     void barrenSeededRolesAreKnown() throws IOException {
         Map<String, Integer> permissions = permissionsByRole();
         Set<String> barren = new TreeSet<>();
@@ -128,15 +128,15 @@ class RoleCatalogueTest {
                 barren.add(role);
             }
         }
-        // Catalog Owner / Contributor / Reader (0047-0049) etaient seedes SANS permission : les
-        // lignes `/catalog/*` d'update-0.6 visaient les roles Experience 0044-0046. Rebranches le
-        // 2026-09-30 (RBAC du catalogue, iam-updates-0.9 pour une base deja seedee) : plus aucun
-        // role du seed n'est sterile. Le `and a.permission is not null` de
-        // R2DbcRoleRepositoryAdapterImpl reste la garde du cas.
+        // Catalog Owner / Contributor / Reader (0047-0049) were seeded WITHOUT permission: the
+        // `/catalog/*` lines of update-0.6 targeted the Experience roles 0044-0046. Rewired on
+        // 2026-09-30 (catalog RBAC, iam-updates-0.9 for an already seeded database): no role
+        // of the seed is barren anymore. The `and a.permission is not null` of
+        // R2DbcRoleRepositoryAdapterImpl remains the guard of the case.
         assertThat(barren).isEmpty();
     }
 
-    // --- outillage -----------------------------------------------------------------------------
+    // --- tooling -----------------------------------------------------------------------------
 
     private static Map<String, String> constants() {
         Map<String, String> constants = new LinkedHashMap<>();
@@ -153,9 +153,9 @@ class RoleCatalogueTest {
     }
 
     @Test
-    @DisplayName("les roles de projet voient les workflows du projet (2026-12-11)")
+    @DisplayName("the project roles see the project's workflows (2026-12-11)")
     void projectRolesReadWorkflows() throws IOException {
-        // Un Project Owner voyait les jobs de son projet, pas ses workflows : aucun role de projet ne portait /workflow/*.
+        // A Project Owner saw the jobs of their project, not its workflows: no project role carried /workflow/*.
         Map<String, Set<String>> granted = new TreeMap<>();
         for (Path csv : seedFiles("-data-permission.csv")) {
             for (String line : rows(csv)) {

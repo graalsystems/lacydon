@@ -26,18 +26,18 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 /**
- * Les trois opérations {@code /stripe/*} du contrat, sur le fournisseur de paiement actif
- * (ADR 0036). Les deux premières répondaient 501 depuis le retrait de Stripe (C6).
+ * The three {@code /stripe/*} operations of the contract, on the active payment provider
+ * (ADR 0036). The first two answered 501 since the removal of Stripe (C6).
  *
  * <ul>
- *   <li>{@code GET /stripe/public-key} : la configuration du fournisseur — clé publique de Stripe, ou
- *       coordonnées de virement et identifiant créancier SEPA du fournisseur manuel. Rien du
- *       locataire : lisible par tout membre authentifié.</li>
- *   <li>{@code POST /stripe/create-setup-intent} : {@code /tenant/admin}, comme toute écriture d'un
- *       moyen de paiement. Manuel : une référence de mandat à signer ; Stripe : un SetupIntent.</li>
- *   <li>{@code POST /stripe/webhook} : appelé par Stripe, sans jeton, signature vérifiée par
- *       l'adaptateur ; 501 {@code billing.stripe} sans Stripe. Le locataire vient de la métadonnée que
- *       graal-api a posée sur le PaymentIntent, et la transaction est cherchée DANS ce locataire.</li>
+ *   <li>{@code GET /stripe/public-key}: the provider's configuration — Stripe's public key, or the
+ *       bank transfer details and SEPA creditor identifier of the manual provider. Nothing about the
+ *       tenant: readable by any authenticated member.</li>
+ *   <li>{@code POST /stripe/create-setup-intent}: {@code /tenant/admin}, like any write of a
+ *       payment method. Manual: a mandate reference to sign; Stripe: a SetupIntent.</li>
+ *   <li>{@code POST /stripe/webhook}: called by Stripe, without a token, signature verified by
+ *       the adapter; 501 {@code billing.stripe} without Stripe. The tenant comes from the metadata that
+ *       graal-api put on the PaymentIntent, and the transaction is looked up IN that tenant.</li>
  * </ul>
  */
 @Slf4j
@@ -52,10 +52,12 @@ public class PaymentProviderManager implements PaymentProviderManagerInputPort {
     private final RbacService rbacService;
 
     /**
-     * La configuration du fournisseur ACTIF, complétée (2026-11-06) des coordonnées de virement et du créancier SEPA
-     * du fournisseur MANUEL quand l'actif est Stripe : le virement ({@code in_person}) et le mandat SEPA déclaré ne
-     * dépendent d'aucun fournisseur externe, la console les propose donc aussi sous Stripe. Ce que l'actif dit
-     * lui-même l'emporte.
+     * The configuration of the ACTIVE provider, completed (2026-11-06) with the bank transfer details and SEPA
+     * creditor
+     * of the MANUAL provider when the active one is Stripe: the bank transfer ({@code in_person}) and the declared
+     * SEPA
+     * mandate depend on no external provider, so the console offers them under Stripe too. What the active one says
+     * itself takes precedence.
      */
     @Override
     public Mono<PaymentProviderConfiguration> configuration(Tenant tenant) {
@@ -81,7 +83,7 @@ public class PaymentProviderManager implements PaymentProviderManagerInputPort {
         });
     }
 
-    /** Celle du fournisseur manuel, s'il est là (il l'est toujours hors d'un test) ; vide sinon. */
+    /** That of the manual provider, if it is there (it always is outside a test); empty otherwise. */
     private Mono<PaymentProviderConfiguration> manualConfiguration(Tenant tenant) {
         try {
             return this.paymentProviders.manual().configuration(tenant);

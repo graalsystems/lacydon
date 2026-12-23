@@ -44,8 +44,9 @@ import java.util.Map;
 public class RoleManager implements RoleManagerInputPort {
 
     /**
-     * Les clients PUBLICS d'un realm de locataire (console, CLI du lot KG2b) : leur {@code azp} est celui de tous les
-     * utilisateurs du realm, une affectation {@code client/<id>} vaudrait pour chacun (revue sécurité du 2026-11-09).
+     * The PUBLIC clients of a tenant realm (console, CLI of lot KG2b): their {@code azp} is that of all the
+     * users of the realm, so a {@code client/<id>} assignment would apply to each of them (security review of
+     * 2026-11-09).
      */
     @lombok.Setter
     @org.springframework.beans.factory.annotation.Value("${keycloak.cli-client-id:graal-cli}")
@@ -64,8 +65,9 @@ public class RoleManager implements RoleManagerInputPort {
     private final LocalApplicationRepositoryAdapter localApplicationRepositoryAdapter;
     private final graal.systems.iam.adapter.ResourceRegistryAdapter resourceRegistryAdapter;
     /**
-     * F8.8 (2026-10-11) : une affectation ou un retrait du role Tenant Administrator resynchronise les
-     * comptes soumis au double facteur ({@code ADMINS}), sans etre attendu ni faire echouer l'ecriture.
+     * F8.8 (2026-10-11): assigning or removing the Tenant Administrator role resynchronizes the
+     * accounts subject to two-factor authentication ({@code ADMINS}), without being awaited or making the write
+     * fail.
      */
     @lombok.Setter(onMethod_ = @Autowired(required = false))
     private graal.systems.iam.port.MfaPolicyManagerInputPort mfaPolicyManager;
@@ -79,13 +81,13 @@ public class RoleManager implements RoleManagerInputPort {
     }
 
     /**
-     * Le principal d'une affectation, pour les listes. Chantier 11 (2026-09-25) : une affectation
-     * {@code principal_type = 'client'} — celle qu'un agent MCP recoit depuis le correctif RBAC du
-     * S3 — faisait tomber TOUTE la liste en {@code 400 UNKNOWN} (« Unknown principal type client »).
-     * Un jeton machine est une Identity ({@code POST /identities}, son id est le {@code clientId}),
-     * une Application ({@code POST /applications}), ou un client pose a la main dans Keycloak :
-     * dans ce dernier cas on rend l'identifiant tel quel plutot que de casser la liste.
-     * Le secret d'une Identity n'est jamais rendu ici.
+     * The principal of an assignment, for lists. Workstream 11 (2026-09-25): an assignment
+     * {@code principal_type = 'client'} — the one an MCP agent receives since the S3 RBAC
+     * fix — made the WHOLE list fail with {@code 400 UNKNOWN} ("Unknown principal type client").
+     * A machine token is an Identity ({@code POST /identities}, its id is the {@code clientId}),
+     * an Application ({@code POST /applications}), or a client set up by hand in Keycloak:
+     * in the last case the id is returned as is rather than breaking the list.
+     * The secret of an Identity is never returned here.
      */
     private Mono<?> principalOf(Tenant tenant, RoleAssignment assignment) {
         String type = assignment.getPrincipalType();
@@ -102,12 +104,12 @@ public class RoleManager implements RoleManagerInputPort {
                     .switchIfEmpty(Mono.defer(() -> this.localApplicationRepositoryAdapter.findApplicationById(tenant, id).cast(Object.class)))
                     .switchIfEmpty(Mono.fromSupplier(() -> Map.of("id", id, "type", AbstractRbacService.PRINCIPAL_TYPE_CLIENT)));
         }
-        // Un type de principal inconnu (`device`, ou une valeur posee a la main en base) ne doit pas
-        // faire tomber la COLLECTION : la console affiche un ecran d'affectations, et une ligne
-        // qu'on ne sait pas decrire vaut mieux qu'un 400 sur tout l'ecran. Mesure du chantier 13
-        // (docs/handoff/J3-13.md §2) : `GET /assignments` rendait 400 UNKNOWN des qu'un principal
-        // `client` etait present — c'est-a-dire des qu'un agent MCP avait des droits, donc dans le
-        // decor meme de l'acte 7b. On journalise et on rend l'identifiant nu.
+        // An unknown principal type (`device`, or a value set by hand in the database) must not
+        // bring down the COLLECTION: the console shows an assignments screen, and a row
+        // that cannot be described is better than a 400 on the whole screen. Measured in workstream 13
+        // (docs/handoff/J3-13.md §2): `GET /assignments` returned 400 UNKNOWN as soon as a `client`
+        // principal was present — that is, as soon as an MCP agent had permissions, hence in the
+        // very setting of act 7b. We log and return the bare id.
         log.warn("Unknown principal type {} on assignment {} ({}/{}): rendered as a bare identifier",
                 type, assignment.getId(), assignment.getResourceType(), assignment.getResourceId());
         return Mono.fromSupplier(() -> Map.of("id", String.valueOf(id), "type", String.valueOf(type)));
@@ -127,8 +129,8 @@ public class RoleManager implements RoleManagerInputPort {
 
                     // Grant if from another API (internal client)
                     if (AuthenticationType.CLIENT.equals(authentication.getType())) {
-                        // Un jeton machine n'accorde que s'il est celui de la PLATEFORME (rôle platform-admin) : avant, tout
-                        // jeton du realm admin, et `return null` (donc un 500) pour un client d'un autre realm (2026-10-03).
+                        // A machine token only grants if it is the PLATFORM's (role platform-admin): before, any
+                        // token of the admin realm, and `return null` (hence a 500) for a client of another realm (2026-10-03).
                         return this.rbacService.isPlatformAdministrator();
                         // If authentication from user, grant if user has action /<<resource type>>/grant
                     } else if (AuthenticationType.USER.equals(authentication.getType())) {
@@ -181,7 +183,7 @@ public class RoleManager implements RoleManagerInputPort {
                             }
                             return
                                     this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.ROLE_DELETE,
-                                            // Le rôle d'abord : s'il n'est pas du locataire, rien d'autre n'est touché.
+                                            // The role first: if it does not belong to the tenant, nothing else is touched.
                                             this.roleRepositoryAdapter.deleteRole(tenant, role)
                                                     .then(this.roleRepositoryAdapter.deleteRoleAssignmentByRole(tenant, role))
                                                     .then(this.roleRepositoryAdapter.deletePermissionByRole(tenant, role))
@@ -192,12 +194,12 @@ public class RoleManager implements RoleManagerInputPort {
     }
 
     /**
-     * La ressource affectée existe dans le locataire (2026-10-06, l'ancien {@code TODO check resource existence}
-     * de {@code RoleAssignmentHandler}). Avant, un Tenant Administrator — ou le jeton de la plateforme —
-     * posait une affectation sur un identifiant quelconque : une ligne morte, ou un droit posé à l'avance
-     * sur une ressource à venir. 400 {@code RESOURCE_NOT_FOUND}, comme {@code ROLE_NOT_FOUND} : c'est le
-     * CORPS qui désigne un objet absent, pas l'URL. Vérifié APRÈS le droit de partager : un appelant sans
-     * {@code /<type>/grant} n'apprend rien de l'existence (RightBeforeValidationTest).
+     * The assigned resource exists in the tenant (2026-10-06, the old {@code TODO check resource existence}
+     * of {@code RoleAssignmentHandler}). Before, a Tenant Administrator — or the platform token —
+     * could set an assignment on any id: a dead row, or a permission set in advance
+     * on a resource to come. 400 {@code RESOURCE_NOT_FOUND}, like {@code ROLE_NOT_FOUND}: it is the
+     * BODY that designates a missing object, not the URL. Checked AFTER the permission to share: a caller without
+     * {@code /<type>/grant} learns nothing about existence (RightBeforeValidationTest).
      */
     private Mono<Boolean> existingResource(Tenant tenant, RoleAssignment assignment) {
         return this.resourceRegistryAdapter.exists(tenant, assignment.getResourceType(), assignment.getResourceId())
@@ -206,7 +208,7 @@ public class RoleManager implements RoleManagerInputPort {
                         assignment.getResourceType(), assignment.getResourceId())));
     }
 
-    /** Les champs sans lesquels une affectation ne désigne rien : 400 MISSING_PARAMETER qui les nomme. */
+    /** The fields without which an assignment designates nothing: 400 MISSING_PARAMETER which names them. */
     private static Mono<Void> complete(RoleAssignment assignment) {
         Map<String, String> fields = new java.util.LinkedHashMap<>();
         fields.put("role_id", assignment.getRoleId());
@@ -222,7 +224,7 @@ public class RoleManager implements RoleManagerInputPort {
         return Mono.empty();
     }
 
-    /** Le rôle existe et est visible, la ressource existe : alors seulement l'écriture. */
+    /** The role exists and is visible, the resource exists: only then the write. */
     private Mono<RoleAssignment> checkedCreation(Tenant tenant, RoleAssignment assignment) {
         if ("client".equalsIgnoreCase(assignment.getPrincipalType()) && assignment.getPrincipalId() != null
                 && (assignment.getPrincipalId().equals(this.cliClientId) || assignment.getPrincipalId().equals(this.uiClientId))) {
@@ -233,7 +235,7 @@ public class RoleManager implements RoleManagerInputPort {
                 .then(Mono.defer(() -> this.roleRepositoryAdapter.createRoleAssignment(tenant, assignment)));
     }
 
-    /** Le rôle affecté existe ET est visible du locataire (de la plateforme, ou le sien) : jamais celui d'un autre. */
+    /** The assigned role exists AND is visible to the tenant (the platform's, or its own): never that of another. */
     private Mono<Role> visibleRole(Tenant tenant, RoleAssignment assignment) {
         return this.roleRepositoryAdapter.findRoleById(tenant, assignment.getRoleId())
                 .switchIfEmpty(Mono.error(StandardErrorCodes.ROLE_NOT_FOUND.wrapAsException(assignment.getRoleId())));
@@ -251,9 +253,9 @@ public class RoleManager implements RoleManagerInputPort {
 
                     // Grant if from another API (internal client)
                     if (AuthenticationType.CLIENT.equals(authentication.getType())) {
-                        // Le jeton machine de la PLATEFORME seul (rôle platform-admin, 2026-10-03). Avant, TOUT
-                        // jeton client du realm admin — une Application ou une identité de job du locataire
-                        // graal-admin — affectait n'importe quel rôle sur n'importe quelle ressource.
+                        // The PLATFORM machine token only (role platform-admin, 2026-10-03). Before, ANY
+                        // client token of the admin realm — an Application or a job identity of the graal-admin
+                        // tenant — could assign any role on any resource.
                         return this.rbacService.isPlatformAdministrator().flatMap(platform -> platform
                                 ? checkedCreation(tenant, assignment)
                                 : Mono.<RoleAssignment>error(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException()));
@@ -278,7 +280,7 @@ public class RoleManager implements RoleManagerInputPort {
 
                     // Change grant if from another API (internal client)
                     if (AuthenticationType.CLIENT.equals(authentication.getType())) {
-                        // Même règle que la création : le jeton machine de la PLATEFORME seul (2026-10-03).
+                        // Same rule as creation: the PLATFORM machine token only (2026-10-03).
                         return this.rbacService.isPlatformAdministrator().flatMap(platform -> platform
                                 ? this.roleRepositoryAdapter.deleteRoleAssignment(tenant, assignment)
                                 : Mono.<Void>error(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException()));
@@ -322,15 +324,15 @@ public class RoleManager implements RoleManagerInputPort {
     @Transactional(readOnly = true)
     @Override
     public Flux<RoleAndPrincipalAndAssignment> findRolesAssignedForResource(Tenant tenant, String type, String id) {
-        // Une transaction = UNE connexion R2DBC. Deux pièges, mesurés le 2026-10-01/02 sur
-        // GET /assignments : (1) un flatMap sans borne y empilait une requête par affectation et
-        // débordait sa file (« request queue limit is exceeded », 500) ; (2) un concatMap direct
-        // INTERBLOQUAIT : le curseur des affectations reste ouvert sur la connexion pendant que la
-        // lecture du principal l'attend (requête suspendue, jamais journalisée). D'où : lire toutes
-        // les affectations d'abord (le curseur se ferme), puis les principaux un à un.
-        // La carte des droits d'une ressource (2026-10-05, ReadsRequireAPermissionTest) : tout membre la lisait.
-        // Désormais qui peut la PARTAGER (/<type>/grant, la règle de createRoleAssignment) ou /tenant/admin la voit
-        // entière ; un autre n'y voit que SES affectations.
+        // One transaction = ONE R2DBC connection. Two traps, measured on 2026-10-01/02 on
+        // GET /assignments: (1) an unbounded flatMap piled one query per assignment onto it and
+        // overflowed its queue ("request queue limit is exceeded", 500); (2) a direct concatMap
+        // DEADLOCKED: the cursor over the assignments stays open on the connection while the
+        // read of the principal waits for it (query suspended, never logged). Hence: read all
+        // the assignments first (the cursor closes), then the principals one by one.
+        // The permission map of a resource (2026-10-05, ReadsRequireAPermissionTest): any member could read it.
+        // Now whoever may SHARE it (/<type>/grant, the rule of createRoleAssignment) or /tenant/admin sees it
+        // whole; anyone else only sees THEIR OWN assignments in it.
         return canGrant(tenant, type, id).flatMapMany(all -> this.roleRepositoryAdapter.findRolesAssignedForResource(tenant, type, id)
                 .collectList()
                 .flatMapIterable(list -> list)
@@ -339,14 +341,14 @@ public class RoleManager implements RoleManagerInputPort {
                         .map(p -> new RoleAndPrincipalAndAssignment(r.getRole(), r.getAssignment(), p))));
     }
 
-    /** /tenant/admin, ou le droit de partager la ressource ({@code /<type>/grant} sur elle). */
+    /** /tenant/admin, or the permission to share the resource ({@code /<type>/grant} on it). */
     private Mono<Boolean> canGrant(Tenant tenant, String type, String id) {
         return this.rbacService.hasAnyPermissions(tenant, List.of(
                 Scope.of(CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN),
                 Scope.of(type, id, CommonActions.S + type + CommonActions.S + CommonActions.GRANT)));
     }
 
-    /** L'affectation porte-t-elle sur l'appelant lui-même (utilisateur) ? */
+    /** Does the assignment concern the caller themselves (user)? */
     private static Mono<Boolean> isMine(RoleAssignment assignment) {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
@@ -359,15 +361,15 @@ public class RoleManager implements RoleManagerInputPort {
     @Transactional(readOnly = true)
     @Override
     public Flux<RoleAndPrincipalAndAssignment> findRolesAssignment(Tenant tenant) {
-        // Une transaction = UNE connexion R2DBC. Deux pièges, mesurés le 2026-10-01/02 sur
-        // GET /assignments : (1) un flatMap sans borne y empilait une requête par affectation et
-        // débordait sa file (« request queue limit is exceeded », 500) ; (2) un concatMap direct
-        // INTERBLOQUAIT : le curseur des affectations reste ouvert sur la connexion pendant que la
-        // lecture du principal l'attend (requête suspendue, jamais journalisée). D'où : lire toutes
-        // les affectations d'abord (le curseur se ferme), puis les principaux un à un.
-        // TOUTES les affectations du locataire — qui a quel rôle sur quoi — se lisaient par tout membre (2026-10-05).
-        // /tenant/admin seul ; un autre reçoit 403, et la console se replie sur les affectations des ressources
-        // qu'il peut voir (listAssignments) ; les siennes restent lisibles par /me/roles.
+        // One transaction = ONE R2DBC connection. Two traps, measured on 2026-10-01/02 on
+        // GET /assignments: (1) an unbounded flatMap piled one query per assignment onto it and
+        // overflowed its queue ("request queue limit is exceeded", 500); (2) a direct concatMap
+        // DEADLOCKED: the cursor over the assignments stays open on the connection while the
+        // read of the principal waits for it (query suspended, never logged). Hence: read all
+        // the assignments first (the cursor closes), then the principals one by one.
+        // ALL the tenant's assignments — who has which role on what — could be read by any member (2026-10-05).
+        // /tenant/admin only; anyone else receives 403, and the console falls back on the assignments of the resources
+        // they can see (listAssignments); their own remain readable through /me/roles.
         return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN,
                 Flux.defer(() -> this.roleRepositoryAdapter.findRolesAssignment(tenant)
                         .collectList()
@@ -379,7 +381,7 @@ public class RoleManager implements RoleManagerInputPort {
     @Transactional(readOnly = true)
     @Override
     public Mono<RoleAssignment> findRoleAssignmentById(Tenant tenant, String assignmentId) {
-        // La sienne, ou celle d'une ressource qu'on peut partager (ou /tenant/admin) ; sinon introuvable (anti-oracle).
+        // Their own, or that of a resource one may share (or /tenant/admin); otherwise not found (anti-oracle).
         return this.roleRepositoryAdapter.findRoleAssignmentById(tenant, assignmentId)
                 .filterWhen(a -> isMine(a).flatMap(mine -> mine ? Mono.just(true) : canGrant(tenant, a.getResourceType(), a.getResourceId())));
     }

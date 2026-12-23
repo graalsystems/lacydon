@@ -46,7 +46,7 @@ import { EntityRef } from '@/features/references/entity-ref';
 
 const ADMIN = { permission: '/tenant/admin' } as const;
 
-/** Le texte d'un échec d'action : le refus nommé du coffre traduit, sinon celui des patterns. */
+/** The text of an action failure: the translated named refusal of the vault, otherwise that of the patterns. */
 function secretStoreFailure(t: TFunction, error: unknown): string {
   if (error instanceof ApiError && isSecretStoreCode(error.code)) return t(`secretStore.codes.${error.code}`);
   if (error instanceof ApiError && error.status === 501) return t('secretStore.codes.feature_disabled');
@@ -62,7 +62,7 @@ function Fact({ label, children, testId }: { label: string; children: ReactNode;
   );
 }
 
-/** Où vivent les valeurs aujourd'hui : fournisseur, écritures, comptes, identifiants posés (noms seuls). */
+/** Where values live today: provider, writes, counts, credentials set (names only). */
 function StoreSummary({ store }: { store: SecretStore }) {
   const { t } = useTranslation();
   const external = store.provider !== 'database';
@@ -189,10 +189,10 @@ function MigrationResult({ tenantId, result }: { tenantId: string; result: Secre
 }
 
 /**
- * « Coffre des secrets » du locataire (ADR 0095) : où vivent les valeurs des secrets (`/secrets`), et la
- * désignation d'un coffre externe choisi par le client — Azure Key Vault, HashiCorp Vault (KV v2), AWS Secrets
- * Manager. Tout exige `/tenant/admin` (lectures comprises : 403 → « accès refusé »). Les identifiants se saisissent
- * et ne se relisent jamais ; le formulaire vit dans `EphemeralMutations` (aucune valeur saisie dans un cache).
+ * The tenant's "Secret store" (ADR 0095): where the values of secrets (`/secrets`) live, and the
+ * designation of an external vault chosen by the customer — Azure Key Vault, HashiCorp Vault (KV v2), AWS Secrets
+ * Manager. Everything requires `/tenant/admin` (reads included: 403 → "access denied"). Credentials are typed
+ * and never read back; the form lives in `EphemeralMutations` (no typed value in a cache).
  */
 export function SecretStorePage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -201,7 +201,7 @@ export function SecretStorePage({ tenantId }: { tenantId: string }) {
   const [check, setCheck] = useState<SecretStoreCheck | undefined>(undefined);
   const [migration, setMigration] = useState<SecretStoreMigration | undefined>(undefined);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  // Le fournisseur du DERNIER envoi : c'est lui que nomme un 400 `SECRET_STORE_INVALID`.
+  // The provider of the LAST submission: it is the one a 400 `SECRET_STORE_INVALID` names.
   const submitted = useRef<string | undefined>(undefined);
   const resource = { type: 'tenant', id: tenantId } as const;
 
@@ -338,7 +338,7 @@ export function SecretStorePage({ tenantId }: { tenantId: string }) {
         ) : (
           <EphemeralMutations>
             <ResourceForm
-              // Une nouvelle version du coffre (après enregistrement) repart de ses valeurs, identifiants vides.
+              // A new version of the vault (after saving) starts again from its values, credentials empty.
               key={current.updated ?? current.provider}
               mode="create"
               schema={secretStoreSchema(current)}

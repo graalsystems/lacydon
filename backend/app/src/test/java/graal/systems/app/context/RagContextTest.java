@@ -36,11 +36,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le RAG (F7.7, ADR 0080 §4) dans le VRAI contexte : un index d'un projet, des documents texte et PDF
- * indexés par la passerelle (vecteurs du faux serveur, sac de mots déterministe), une recherche qui
- * retrouve le bon extrait, une réponse sourcée qui cite ses extraits, et les droits par projet. Le
- * PostgreSQL du harnais n'a pas pgvector : c'est le moteur PORTABLE qui répond ici (le moteur pgvector
- * est prouvé par {@code RagVectorBackendsTest}).
+ * RAG (F7.7, ADR 0080 §4) in the REAL context: an index of a project, text and PDF documents
+ * indexed through the gateway (vectors of the fake server, deterministic bag of words), a search that
+ * finds the right excerpt, a sourced answer that cites its excerpts, and permissions per project. The
+ * harness PostgreSQL does not have pgvector: it is the PORTABLE engine that answers here (the pgvector engine
+ * is proven by {@code RagVectorBackendsTest}).
  */
 class RagContextTest extends FullContextTest {
 
@@ -55,12 +55,12 @@ class RagContextTest extends FullContextTest {
     void seed() {
         FullContext.seedTwoTenants();
         FakeLlmServer.get().reset();
-        this.project = "c7rag-projet-" + UUID.randomUUID();
-        this.reader = "c7rag-lecteur-" + UUID.randomUUID();
+        this.project = "c7rag-project-" + UUID.randomUUID();
+        this.reader = "c7rag-reader-" + UUID.randomUUID();
         this.contributor = "c7rag-contrib-" + UUID.randomUUID();
         FullContext.sql(
                 "insert into s_system.project(id, tenant_id, name, description, scope, created, updated, locked, favorite, badge, owner) values "
-                        + "('" + this.project + "', '" + TENANT_A + "', 'Projet RAG', 'rag', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-a')",
+                        + "('" + this.project + "', '" + TENANT_A + "', 'Project RAG', 'rag', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-a')",
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
                         + "('" + this.reader + "', '" + TENANT_A + "', 'sub-" + this.reader + "', '" + this.reader + "', '***', '" + this.reader + "@graal.test', false, now(), now()), "
                         + "('" + this.contributor + "', '" + TENANT_A + "', 'sub-" + this.contributor + "', '" + this.contributor + "', '***', '" + this.contributor + "@graal.test', false, now(), now())",
@@ -69,8 +69,8 @@ class RagContextTest extends FullContextTest {
                         + "('" + UUID.randomUUID() + "', '" + TENANT_A + "', '0000-0000-0000-0005', '" + this.contributor + "', 'user', '" + this.project + "', 'project', now(), now())");
     }
 
-    /** Les lignes posées par {@link #seed()} : sans ce ménage, la base partagée des contextes grossit à chaque test
-     *  (la carte globale de {@code AssignmentsReadContextTest} dépassait 256 Kio). */
+    /** The rows set by {@link #seed()}: without this cleanup, the shared database of the contexts grows with each test
+     *  (the global map of {@code AssignmentsReadContextTest} exceeded 256 KiB). */
     @AfterEach
     void forget() {
         FullContext.sql(
@@ -112,7 +112,7 @@ class RagContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un index se remplit de textes et de PDF, retrouve le bon extrait, et répond en citant ses sources")
+    @DisplayName("an index is filled with texts and PDFs, finds the right excerpt, and answers citing its sources")
     void anIndexAnswersWithItsSources() throws Exception {
         String alice = token("sub-a");
         EntityExchangeResult<String> created = call(HttpMethod.POST, "/api/v1/rag/indexes", alice,
@@ -123,18 +123,18 @@ class RagContextTest extends FullContextTest {
         String base = "/api/v1/rag/indexes/" + index;
 
         String contributor = token("sub-" + this.contributor);
-        EntityExchangeResult<String> doc1 = call(HttpMethod.POST, base + "/documents", contributor, Map.of("title", "Procédure sinistres",
-                "content", "Les dossiers de sinistre clos sont conservés cinq ans, puis archivés. Contact : archives@assureur.fr"));
+        EntityExchangeResult<String> doc1 = call(HttpMethod.POST, base + "/documents", contributor, Map.of("title", "Claims procedure",
+                "content", "Closed claim files are kept for five years, then archived. Contact: archives@assureur.fr"));
         assertThat(doc1.getStatus().value()).as(doc1.getResponseBody()).isEqualTo(201);
         assertThat(String.valueOf(FakeLlmServer.get().lastRequest().get("input")))
-                .as("le modèle de vecteurs ne voit pas le courriel").contains("[COURRIEL]").doesNotContain("archives@assureur.fr");
-        assertThat(call(HttpMethod.POST, base + "/documents", contributor, Map.of("title", "Note énergie",
-                "content", "La consommation électrique régionale baisse en été et monte en hiver.")).getStatus().value()).isEqualTo(201);
+                .as("the embedding model does not see the email address").contains("[EMAIL]").doesNotContain("archives@assureur.fr");
+        assertThat(call(HttpMethod.POST, base + "/documents", contributor, Map.of("title", "Energy note",
+                "content", "Regional electricity consumption falls in summer and rises in winter.")).getStatus().value()).isEqualTo(201);
         MultipartBodyBuilder multipart = new MultipartBodyBuilder();
-        multipart.part("file", new ByteArrayResource(pdf("Les franchises des contrats habitation sont revues chaque janvier.")) {
+        multipart.part("file", new ByteArrayResource(pdf("Home insurance deductibles are reviewed every January.")) {
             @Override
             public String getFilename() {
-                return "franchises.pdf";
+                return "deductibles.pdf";
             }
         }).contentType(MediaType.APPLICATION_PDF);
         EntityExchangeResult<String> file = this.client.post().uri(base + "/files").header("Authorization", "Bearer " + contributor)
@@ -149,32 +149,32 @@ class RagContextTest extends FullContextTest {
         assertThat(info.path("document_count").asInt()).isEqualTo(3);
 
         JsonNode hits = body(call(HttpMethod.POST, base + "/query", token("sub-" + this.reader),
-                Map.of("query", "combien de temps les dossiers de sinistre sont conservés", "top_k", 2)));
+                Map.of("query", "how long claim files are kept", "top_k", 2)));
         assertThat(hits.size()).isEqualTo(2);
-        assertThat(hits.get(0).path("title").asText()).isEqualTo("Procédure sinistres");
-        JsonNode pdfHit = body(call(HttpMethod.POST, base + "/query", alice, Map.of("query", "franchises contrats habitation janvier", "top_k", 1)));
-        assertThat(pdfHit.get(0).path("title").asText()).isEqualTo("franchises.pdf");
+        assertThat(hits.get(0).path("title").asText()).isEqualTo("Claims procedure");
+        JsonNode pdfHit = body(call(HttpMethod.POST, base + "/query", alice, Map.of("query", "home insurance deductibles january", "top_k", 1)));
+        assertThat(pdfHit.get(0).path("title").asText()).isEqualTo("deductibles.pdf");
 
-        FakeLlmServer.get().respondWith(request -> "Les dossiers clos sont conservés cinq ans, puis archivés [1].");
+        FakeLlmServer.get().respondWith(request -> "Closed files are kept for five years, then archived [1].");
         EntityExchangeResult<String> asked = call(HttpMethod.POST, base + "/chat", token("sub-" + this.reader),
-                Map.of("question", "Combien de temps conserve-t-on un dossier de sinistre ?", "top_k", 2));
+                Map.of("question", "How long is a claim file kept?", "top_k", 2));
         assertThat(asked.getStatus().value()).as(asked.getResponseBody()).isEqualTo(200);
         JsonNode answer = body(asked);
-        assertThat(answer.path("answer").asText()).contains("cinq ans");
+        assertThat(answer.path("answer").asText()).contains("five years");
         assertThat(answer.path("cited").toString()).isEqualTo("[1]");
         assertThat(answer.path("sources").get(0).path("n").asInt()).isEqualTo(1);
-        assertThat(answer.path("sources").get(0).path("title").asText()).isEqualTo("Procédure sinistres");
+        assertThat(answer.path("sources").get(0).path("title").asText()).isEqualTo("Claims procedure");
         String prompt = String.valueOf(FakeLlmServer.get().lastRequest().get("messages"));
-        assertThat(prompt).contains("[1] Procédure sinistres").contains("conservés cinq ans").contains("Cite chaque affirmation").doesNotContain("archives@assureur.fr");
+        assertThat(prompt).contains("[1] Claims procedure").contains("kept for five years").contains("Cite every statement").doesNotContain("archives@assureur.fr");
         assertThat(FullContext.queryString("select count(*) from s_ai.llm_usage where project_id = '" + this.project + "' and operation = 'rag.chat'"))
-                .as("la réponse est comptée au budget du projet").isEqualTo("1");
+                .as("the answer is counted against the project budget").isEqualTo("1");
     }
 
     @Test
-    @DisplayName("droits par projet : absent pour qui ne lit pas, 403 pour un lecteur qui écrit, rien pour un autre locataire")
+    @DisplayName("per-project permissions: absent for whoever does not read, 403 for a reader who writes, nothing for another tenant")
     void rightsArePerProject() {
         String alice = token("sub-a");
-        String index = body(call(HttpMethod.POST, "/api/v1/rag/indexes", alice, Map.of("project_id", this.project, "name", "droits"))).path("id").asText();
+        String index = body(call(HttpMethod.POST, "/api/v1/rag/indexes", alice, Map.of("project_id", this.project, "name", "rights"))).path("id").asText();
         String base = "/api/v1/rag/indexes/" + index;
 
         assertThat(call(HttpMethod.POST, "/api/v1/rag/indexes", token("sub-c"), Map.of("project_id", this.project, "name", "x")).getStatus().value())
@@ -183,18 +183,18 @@ class RagContextTest extends FullContextTest {
         assertThat(call(HttpMethod.POST, base + "/query", token("sub-c"), Map.of("query", "x")).getStatus().value()).isEqualTo(404);
         assertThat(call(HttpMethod.GET, base, token("sub-" + this.reader), null).getStatus().value()).isEqualTo(200);
         assertThat(call(HttpMethod.POST, base + "/documents", token("sub-" + this.reader), Map.of("title", "t", "content", "c")).getStatus().value())
-                .as("un Project Reader n'écrit pas").isEqualTo(403);
+                .as("a Project Reader does not write").isEqualTo(403);
         assertThat(call(HttpMethod.DELETE, base, token("sub-" + this.contributor), null).getStatus().value())
-                .as("un Project Contributor ne supprime pas l'index").isEqualTo(403);
+                .as("a Project Contributor does not delete the index").isEqualTo(403);
         EntityExchangeResult<String> bob = this.client.get().uri(base).header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_B, "sub-b"))
                 .header("X-Tenant", FullContext.TENANT_B).exchange().expectBody(String.class).returnResult();
-        assertThat(bob.getStatus().value()).as("l'index d'un autre locataire n'existe pas").isEqualTo(404);
+        assertThat(bob.getStatus().value()).as("another tenant's index does not exist").isEqualTo(404);
 
         EntityExchangeResult<String> table = call(HttpMethod.POST, base + "/tables", alice, Map.of("query", "select 1"));
-        assertThat(table.getStatus().value()).as("pas d'entrepôt trino dans le harnais : refus nommé").isEqualTo(400);
+        assertThat(table.getStatus().value()).as("no trino warehouse in the harness: explicit refusal").isEqualTo(400);
         assertThat(table.getResponseBody()).contains("DATAWAREHOUSE_TRINO_REQUIRED");
 
-        EntityExchangeResult<String> doc = call(HttpMethod.POST, base + "/documents", alice, Map.of("title", "t", "content", "un texte à retirer"));
+        EntityExchangeResult<String> doc = call(HttpMethod.POST, base + "/documents", alice, Map.of("title", "t", "content", "a text to remove"));
         String document = body(doc).path("id").asText();
         assertThat(call(HttpMethod.DELETE, base + "/documents/" + document, alice, null).getStatus().value()).isEqualTo(204);
         assertThat(call(HttpMethod.DELETE, base + "/documents/" + document, alice, null).getStatus().value()).isEqualTo(404);

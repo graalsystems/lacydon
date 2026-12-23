@@ -24,10 +24,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code GET /costs?for=workflow|workflowrun} sur un VRAI PostgreSQL (changelog {@code s_billing}) : le filtre
- * est une inclusion JSON ({@code dimensions @> …}), sans jointure vers les runs. L'usage d'un run d'étape
- * doit donc PORTER {@code workflow_id} et {@code workflow_run_id} (2026-10-26) ; avant, il ne portait que
- * {@code project_id}, {@code job_id}, {@code run_id} et les deux vues restaient à zéro.
+ * {@code GET /costs?for=workflow|workflowrun} on a REAL PostgreSQL ({@code s_billing} changelog): the filter
+ * is a JSON containment ({@code dimensions @> …}), with no join to the runs. The usage of a step's run
+ * must therefore CARRY {@code workflow_id} and {@code workflow_run_id} (2026-10-26); before, it carried only
+ * {@code project_id}, {@code job_id}, {@code run_id} and both views stayed at zero.
  */
 class WorkflowCostsOnPostgresTest {
 
@@ -59,11 +59,11 @@ class WorkflowCostsOnPostgresTest {
     }
 
     @Test
-    @DisplayName("l'usage d'un run d'étape se retrouve par workflow et par run de workflow ; un run hors workflow n'y entre pas")
+    @DisplayName("the usage of a step run is found by workflow and by workflow run; a run outside a workflow is not included")
     void stepRunUsageIsFoundByWorkflowAndWorkflowRun() {
         Tenant tenant = new Tenant();
         tenant.setId("wf-t");
-        // Les dimensions qu'écrit RunUsage pour le run de job « jr-1 » de l'étape du run de workflow « wr-1 ».
+        // The dimensions that RunUsage writes for job run "jr-1" of the step of workflow run "wr-1".
         usages.createUsage(tenant, usage(Map.of("project_id", "p", "job_id", "j", "run_id", "jr-1",
                 "workflow_id", "wf-1", "workflow_run_id", "wr-1", "instances", "1"), 20)).block();
         usages.createUsage(tenant, usage(Map.of("project_id", "p", "job_id", "j", "run_id", "jr-2",
@@ -71,9 +71,9 @@ class WorkflowCostsOnPostgresTest {
         usages.createUsage(tenant, usage(Map.of("project_id", "p", "job_id", "j", "run_id", "jr-3", "instances", "1"), 100)).block();
 
         assertThat(total(tenant, Map.of("workflow_id", "wf-1"))).isEqualByComparingTo("27");
-        // Le filtre de CostManager.getCostsForWorkflowRun.
+        // The filter of CostManager.getCostsForWorkflowRun.
         assertThat(total(tenant, Map.of("workflow_id", "wf-1", "workflow_run_id", "wr-1"))).isEqualByComparingTo("20");
         assertThat(total(tenant, Map.of("workflow_id", "wf-1", "run_id", "wr-1")))
-                .as("l'ancien filtre (run_id = run de WORKFLOW) : jamais rien, run_id est celui du run de job").isEqualByComparingTo("0");
+                .as("the old filter (run_id = WORKFLOW run): never anything, run_id is that of the job run").isEqualByComparingTo("0");
     }
 }

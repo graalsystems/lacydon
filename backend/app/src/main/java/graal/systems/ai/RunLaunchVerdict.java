@@ -10,8 +10,8 @@ package graal.systems.ai;
  */
 
 /**
- * Le lancement est permis ; {@code timeoutSeconds}, s'il est posé, est l'échéance à IMPOSER au run (plus courte que
- * celle du job), {@code null} : celle du job reste.
+ * The launch is allowed; {@code timeoutSeconds}, if set, is the deadline to IMPOSE on the run (shorter than
+ * the job's), {@code null}: the job's stays.
  */
 public record RunLaunchVerdict(Long timeoutSeconds) {
 

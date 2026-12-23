@@ -13,7 +13,7 @@ package graal.systems.system;
 
 import lombok.Data;
 
-/** Fait échouer le run du workflow avec {@code message} (2026-10-19). Jamais reprise. */
+/** Fails the workflow run with {@code message} (2026-10-19). Never resumed. */
 @Data
 public class ErrorTask extends Task {
     private String message;

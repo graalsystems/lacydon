@@ -19,7 +19,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-/** Les statistiques de service sur fenêtre (lot L5, 2026-10-21) : p50, p95, taux d'échec, dernier succès. */
+/** Service statistics over a window (lot L5, 2026-10-21): p50, p95, failure rate, last success. */
 class RunStatisticsTest {
 
     private static List<graal.systems.system.FinishedRun> ok(double... seconds) {
@@ -27,7 +27,7 @@ class RunStatisticsTest {
     }
 
     @Test
-    @DisplayName("p50 et p95 par interpolation linéaire sur les durées triées")
+    @DisplayName("p50 and p95 by linear interpolation over the sorted durations")
     void percentiles() {
         double[] d = {10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
         assertThat(RunStatistics.percentile(d, 0.50)).isCloseTo(55.0, within(1e-9));
@@ -37,7 +37,7 @@ class RunStatisticsTest {
     }
 
     @Test
-    @DisplayName("enrich : médiane, p95, taux d'échec et dernier succès sur la fenêtre")
+    @DisplayName("enrich: median, p95, failure rate and last success over the window")
     void enrich() {
         List<graal.systems.system.FinishedRun> finished = new java.util.ArrayList<>(ok(10, 20, 30, 40));
         finished.add(new graal.systems.system.FinishedRun(true, 5));
@@ -51,7 +51,7 @@ class RunStatisticsTest {
     }
 
     @Test
-    @DisplayName("fenêtre vide : pas de percentile ni de taux, pas de division par zéro")
+    @DisplayName("empty window: no percentile or rate, no division by zero")
     void empty() {
         RunStats stats = RunStatistics.enrich(new RunStats(0, 0, 0, 0, 0), 7, List.of(), null);
         assertThat(stats.getDurationP50Seconds()).isNull();
@@ -61,7 +61,7 @@ class RunStatisticsTest {
     }
 
     @Test
-    @DisplayName("le p95 de lenteur ne compte que les runs réussis : un échec rapide ne tire pas le seuil")
+    @DisplayName("the slowness p95 only counts successful runs: a fast failure does not pull the threshold")
     void p95ignoresFailures() {
         List<graal.systems.system.FinishedRun> finished = new java.util.ArrayList<>(ok(100, 100, 100));
         finished.add(new graal.systems.system.FinishedRun(true, 1));

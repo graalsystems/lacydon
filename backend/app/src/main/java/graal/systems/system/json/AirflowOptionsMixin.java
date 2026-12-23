@@ -13,8 +13,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 /**
- * Le type {@code airflow} (lot L05) : au contrat depuis le legacy, mais jamais enregistré auprès de
- * Jackson (ni mixin, ni sous-type) — toute création d'un job Airflow sortait en 400
+ * The {@code airflow} type (lot L05): in the contract since legacy, but never registered with
+ * Jackson (neither mixin nor subtype) — every creation of an Airflow job came out as 400
  * {@code InvalidTypeIdException}.
  */
 @JsonTypeName("airflow")

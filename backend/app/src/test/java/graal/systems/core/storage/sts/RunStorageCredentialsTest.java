@@ -30,14 +30,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * ADR 0101 : la charge que graal-api met sur le STS reste bornée dans TOUS les cas — cache, appel partagé, plafond de
- * concurrence et de débit, reprises bornées, disjoncteur, refus sans reprise.
+ * ADR 0101: the load graal-api puts on the STS stays bounded in ALL cases — cache, shared call, concurrency
+ * and rate caps, bounded retries, circuit breaker, refusal without retry.
  */
 class RunStorageCredentialsTest {
 
     private static final String EP = "http://rgw:80";
 
-    /** Un STS simulé : compte les appels, la concurrence observée, et rend ce qu'on lui dit. */
+    /** A simulated STS: counts the calls, the concurrency observed, and returns what it is told to. */
     static final class FakeSts implements StsCaller {
         final AtomicInteger calls = new AtomicInteger();
         final AtomicInteger inFlight = new AtomicInteger();
@@ -99,7 +99,7 @@ class RunStorageCredentialsTest {
     }
 
     @Test
-    @DisplayName("N runs SIMULTANÉS de même portée : UN seul AssumeRole (les autres le rejoignent), puis le cache")
+    @DisplayName("N SIMULTANEOUS runs of the same scope: ONE AssumeRole only (the others join it), then the cache")
     void identicalScopesShareOneCall() {
         FakeSts sts = new FakeSts();
         sts.sleepMillis = 200;
@@ -111,14 +111,14 @@ class RunStorageCredentialsTest {
         assertThat(got).hasSize(20).allMatch(c -> c.accessKeyId().equals("AK1"));
         assertThat(sts.calls.get()).isEqualTo(1);
         assertThat(broker.credentials("t1", scope("p/a.jar"), Duration.ofMinutes(10)).block()).isNotNull();
-        assertThat(sts.calls.get()).as("servi par le cache").isEqualTo(1);
+        assertThat(sts.calls.get()).as("served by the cache").isEqualTo(1);
         assertThat(meters.counter("graal.storage.sts.calls", "outcome", "issued").count()).isEqualTo(1);
         assertThat(meters.counter("graal.storage.sts.calls", "outcome", "cached").count()
                 + meters.counter("graal.storage.sts.calls", "outcome", "joined").count()).isEqualTo(20);
     }
 
     @Test
-    @DisplayName("N runs de portées DIFFÉRENTES : N appels au plus, jamais plus de max-concurrent à la fois")
+    @DisplayName("N runs of DIFFERENT scopes: N calls at most, never more than max-concurrent at once")
     void distinctScopesRespectTheConcurrencyCap() {
         FakeSts sts = new FakeSts();
         sts.sleepMillis = 50;
@@ -133,7 +133,7 @@ class RunStorageCredentialsTest {
     }
 
     @Test
-    @DisplayName("le débit est borné : 5 appels à 10/s prennent au moins 400 ms")
+    @DisplayName("the rate is bounded: 5 calls at 10/s take at least 400 ms")
     void theRateIsCapped() {
         FakeSts sts = new FakeSts();
         RunStorageCredentials broker = new RunStorageCredentials(settings(8, 10, Duration.ofSeconds(5), 0, 5), sts, null, clock(sts));
@@ -144,7 +144,7 @@ class RunStorageCredentialsTest {
     }
 
     @Test
-    @DisplayName("plafond saturé : refus THROTTLED nommé, SANS appel et sans file qui grossit")
+    @DisplayName("saturated ceiling: explicit THROTTLED refusal, WITHOUT a call and without a growing queue")
     void saturationRefusesWithoutCalling() throws Exception {
         FakeSts sts = new FakeSts();
         sts.sleepMillis = 1500;
@@ -161,7 +161,7 @@ class RunStorageCredentialsTest {
     }
 
     @Test
-    @DisplayName("panne : reprises BORNÉES (1 + retries appels), puis UNAVAILABLE ; un refus ne se reprend jamais")
+    @DisplayName("outage: BOUNDED retries (1 + retries calls), then UNAVAILABLE; a refusal is never retried")
     void boundedRetriesAndNoRetryOnRefusal() {
         FakeSts sts = new FakeSts();
         sts.failure = () -> new RunStorageCredentialsException(RunStorageCredentialsException.Reason.UNAVAILABLE, "503");
@@ -175,11 +175,11 @@ class RunStorageCredentialsTest {
         sts.failure = () -> new RunStorageCredentialsException(RunStorageCredentialsException.Reason.DENIED, "403 AccessDenied");
         assertThatThrownBy(() -> broker.credentials("t1", scope("b"), Duration.ofMinutes(1)).block())
                 .hasMessageContaining("DENIED");
-        assertThat(sts.calls.get()).as("un refus n'est pas repris").isEqualTo(1);
+        assertThat(sts.calls.get()).as("a refusal is not retried").isEqualTo(1);
     }
 
     @Test
-    @DisplayName("disjoncteur : après K pannes consécutives, plus AUCUN appel jusqu'à sa refermeture")
+    @DisplayName("circuit breaker: after K consecutive failures, NO more calls until it closes again")
     void theCircuitStopsTheStorm() {
         FakeSts sts = new FakeSts();
         sts.failure = () -> new RunStorageCredentialsException(RunStorageCredentialsException.Reason.UNAVAILABLE, "timeout");
@@ -193,22 +193,22 @@ class RunStorageCredentialsTest {
             int n = i;
             assertThatThrownBy(() -> broker.credentials("t1", scope("z" + n), Duration.ofMinutes(1)).block()).hasMessageContaining("CIRCUIT_OPEN");
         }
-        assertThat(sts.calls.get()).as("50 runs pendant l'ouverture : 0 appel").isEqualTo(before);
+        assertThat(sts.calls.get()).as("50 runs during the opening: 0 calls").isEqualTo(before);
         sts.now = sts.now.plusSeconds(31);
         sts.failure = null;
         assertThat(broker.credentials("t1", scope("after"), Duration.ofMinutes(1)).block()).isNotNull();
     }
 
     @Test
-    @DisplayName("un appel abouti n'est plus « en vol » quand son résultat est remis : la demande suivante ne s'y joint pas")
+    @DisplayName("a completed call is no longer “in flight” when its result is delivered: the next request does not join it")
     void aFinishedCallIsNoLongerInFlightWhenItsResultIsDelivered() throws InterruptedException {
         FakeSts sts = new FakeSts();
         RunStorageCredentials broker = new RunStorageCredentials(settings(4, 1000, Duration.ofSeconds(1), 0, 5), sts, null, clock(sts));
         CountDownLatch done = new CountDownLatch(1);
         AtomicReference<TemporaryCredentials> second = new AtomicReference<>();
-        // La seconde demande part DANS la remise du premier résultat, six minutes plus tard à l'horloge : les 20 min
-        // émises n'en couvrent plus 15. Avant le correctif, le premier vol était encore dans la table (retiré après
-        // la remise) et la seconde demande recevait son résultat : cacheCoversTheRun rougissait ainsi sous charge.
+        // The second request starts DURING the delivery of the first result, six minutes later on the clock: the
+        // 20 min issued no longer cover 15 of them. Before the fix, the first flight was still in the table (removed
+        // after the delivery) and the second request received its result: cacheCoversTheRun thus went red under load.
         broker.credentials("t1", scope("a"), Duration.ofMinutes(10))
                 .flatMap(first -> {
                     sts.now = sts.now.plus(Duration.ofMinutes(6));
@@ -219,32 +219,32 @@ class RunStorageCredentialsTest {
                     done.countDown();
                 }, e -> done.countDown());
         assertThat(done.await(10, TimeUnit.SECONDS)).isTrue();
-        assertThat(sts.calls.get()).as("14 min restantes < 15 : un nouvel appel, pas le vol déjà abouti").isEqualTo(2);
+        assertThat(sts.calls.get()).as("14 min remaining < 15: a new call, not the already completed flight").isEqualTo(2);
         assertThat(second.get()).isNotNull();
         assertThat(second.get().expiration()).isEqualTo(sts.now.plus(Duration.ofMinutes(20)));
     }
 
     @Test
-    @DisplayName("cache : réutilisé seulement s'il couvre la durée du run plus la marge ; sinon un nouvel appel")
+    @DisplayName("cache: reused only if it covers the run duration plus the margin; otherwise a new call")
     void cacheCoversTheRun() {
         FakeSts sts = new FakeSts();
         RunStorageCredentials broker = new RunStorageCredentials(settings(4, 1000, Duration.ofSeconds(1), 0, 5), sts, null, clock(sts));
-        // run de 10 min + marge 5 = 15 min exigées ; 20 min demandées (une marge de plus pour la réutilisation).
+        // 10 min run + 5 margin = 15 min required; 20 min requested (one more margin for reuse).
         broker.credentials("t1", scope("a"), Duration.ofMinutes(10)).block();
         sts.now = sts.now.plus(Duration.ofMinutes(4));
         broker.credentials("t1", scope("a"), Duration.ofMinutes(10)).block();
-        assertThat(sts.calls.get()).as("16 min restantes ≥ 15 : le cache").isEqualTo(1);
+        assertThat(sts.calls.get()).as("16 min remaining ≥ 15: the cache").isEqualTo(1);
         sts.now = sts.now.plus(Duration.ofMinutes(2));
         broker.credentials("t1", scope("a"), Duration.ofMinutes(10)).block();
-        assertThat(sts.calls.get()).as("14 min restantes < 15 : un nouvel appel").isEqualTo(2);
+        assertThat(sts.calls.get()).as("14 min left < 15: a new call").isEqualTo(2);
         broker.credentials("t1", scope("a"), Duration.ofMinutes(1)).block();
         assertThat(sts.calls.get()).isEqualTo(2);
         broker.credentials("t2", scope("a"), Duration.ofMinutes(1)).block();
-        assertThat(sts.calls.get()).as("autre locataire, autre entrée").isEqualTo(3);
+        assertThat(sts.calls.get()).as("other tenant, other entry").isEqualTo(3);
     }
 
     @Test
-    @DisplayName("revue du 2026-11-01 : l'audience (fiable / infrastructure non fiable) est dans la clé du cache")
+    @DisplayName("review of 2026-11-01: the audience (trusted / untrusted infrastructure) is in the cache key")
     void untrustedAudiencesNeverShareCredentials() {
         FakeSts sts = new FakeSts();
         RunStorageCredentials broker = new RunStorageCredentials(settings(4, 1000, Duration.ofSeconds(1), 0, 5), sts, null, clock(sts));
@@ -254,12 +254,12 @@ class RunStorageCredentialsTest {
         assertThat(sts.calls.get()).isEqualTo(3);
         assertThat(untrustedA.accessKeyId()).isNotEqualTo(trusted.accessKeyId()).isNotEqualTo(untrustedB.accessKeyId());
         assertThat(broker.credentials("t1", scope("a"), Duration.ofMinutes(1)).block().accessKeyId())
-                .as("même audience : le cache").isEqualTo(trusted.accessKeyId());
+                .as("same audience: the cache").isEqualTo(trusted.accessKeyId());
         assertThat(sts.calls.get()).isEqualTo(3);
     }
 
     @Test
-    @DisplayName("portée hors du stockage du STS ou trop grande : refus SANS appel ; coupé : DISABLED")
+    @DisplayName("scope outside the STS storage or too large: refusal WITHOUT a call; turned off: DISABLED")
     void refusedBeforeAnyCall() {
         FakeSts sts = new FakeSts();
         RunStorageCredentials broker = new RunStorageCredentials(settings(4, 1000, Duration.ofSeconds(1), 0, 5), sts, null, clock(sts));
@@ -268,13 +268,13 @@ class RunStorageCredentialsTest {
                 .hasMessageContaining("NOT_ON_PLATFORM_STORE");
         assertThatThrownBy(() -> broker.credentials("t1", RunStorageScope.of(EP,
                 List.of(RunStorageScope.Grant.readObject("t1-libraries", "x".repeat(800)))), Duration.ofMinutes(1)).block())
-                .as("une clé trop longue n'est même pas accordable").isInstanceOf(IllegalArgumentException.class);
+                .as("a key that is too long cannot even be granted").isInstanceOf(IllegalArgumentException.class);
         List<RunStorageScope.Grant> uuids = new java.util.ArrayList<>();
         for (int i = 0; i < 40; i++) {
             uuids.add(RunStorageScope.Grant.readObject("t1-libraries", java.util.UUID.randomUUID().toString()));
         }
         assertThatThrownBy(() -> broker.credentials("t1", RunStorageScope.of(EP, uuids), Duration.ofMinutes(1)).block())
-                .as("40 bibliothèques UUID : ni 2048 octets, ni préfixe commun").hasMessageContaining("SCOPE_TOO_LARGE");
+                .as("40 UUID libraries: neither 2048 bytes nor a common prefix").hasMessageContaining("SCOPE_TOO_LARGE");
         assertThat(sts.calls.get()).isZero();
         assertThatThrownBy(() -> RunStorageCredentials.disabled().credentials("t1", scope("a"), Duration.ZERO).block())
                 .hasMessageContaining("DISABLED");
@@ -282,7 +282,7 @@ class RunStorageCredentialsTest {
     }
 
     @Test
-    @DisplayName("la durée demandée : celle du run plus la marge, bornée à [900 s, max-duration]")
+    @DisplayName("the requested duration: that of the run plus the margin, bounded to [900 s, max-duration]")
     void requestedDuration() {
         RunStorageCredentials broker = new RunStorageCredentials(settings(1, 1, Duration.ofSeconds(1), 0, 1), new FakeSts(), null, null);
         assertThat(broker.requestedSeconds(Duration.ofSeconds(10))).isEqualTo(900);

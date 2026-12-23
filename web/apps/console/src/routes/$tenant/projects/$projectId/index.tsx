@@ -4,9 +4,9 @@ import { OverviewPage } from '@/features/overview/overview-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * Vue d'ensemble d'un projet — `docs/porting/vague-1/projet-vue-ensemble.md`, acte 2 de la démo.
- * C'est l'URL canonique du projet : la liste des projets, le formulaire de création et l'entrée
- * « Vue d'ensemble » de la navigation y mènent. Le projet est nommé par le sélecteur de projet.
+ * Overview of a project — `docs/porting/wave-1/project-overview.md`, act 2 of the demo.
+ * It is the canonical URL of the project: the project list, the creation form and the
+ * "Overview" navigation entry lead there. The project is named by the project selector.
  */
 export const Route = createFileRoute('/$tenant/projects/$projectId/')({ component: ProjectOverviewRoute });
 

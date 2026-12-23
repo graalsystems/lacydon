@@ -49,35 +49,35 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * La synchronisation du catalogue de gouvernance avec le catalogue TECHNIQUE (2026-10-19). Avant : les
- * tables Iceberg n'entraient au catalogue qu'en fin de run AVEC artefacts, et une table supprimée restait
- * affichée.
+ * The synchronization of the governance catalog with the TECHNICAL catalog (2026-10-19). Before: Iceberg
+ * tables only entered the catalog at the end of a run WITH artifacts, and a deleted table remained
+ * displayed.
  *
- * <h2>Ce que fait un tour</h2>
+ * <h2>What one pass does</h2>
  * <ol>
- *   <li>la liste COMPLÈTE des tables du namespace du locataire ({@code t_<locataire>}), bornée à
- *       {@value #MAX_TABLES} ;</li>
- *   <li>la couche {@value #LAYER} et la base du namespace, créées s'il y a quelque chose à y mettre ;</li>
- *   <li>chaque table créée ou mise à jour — colonnes TECHNIQUES seulement : la description, le
- *       propriétaire, les tags, le glossaire et la certification ne sont jamais réécrits ; une table dont
- *       le fichier de métadonnées n'a pas changé n'est pas touchée ;</li>
- *   <li>chaque colonne ajoutée, retypée (type Iceberg normalisé et type Trino), ou marquée
- *       {@code dropped} si elle a disparu du schéma ;</li>
- *   <li>les tables du catalogue absentes de la liste : {@code dropped}, jamais supprimées (leur
- *       gouvernance reste ; une table recréée sous le même nom redevient {@code active}). Rien n'est
- *       marqué si la liste a été tronquée ou a échoué.</li>
+ *   <li>the COMPLETE list of the tables of the tenant's namespace ({@code t_<tenant>}), bounded to
+ *       {@value #MAX_TABLES};</li>
+ *   <li>the {@value #LAYER} layer and the namespace database, created if there is something to put there;</li>
+ *   <li>each table created or updated — TECHNICAL columns only: the description, the
+ *       owner, the tags, the glossary and the certification are never rewritten; a table whose
+ *       metadata file has not changed is not touched;</li>
+ *   <li>each column added, retyped (normalized Iceberg type and Trino type), or marked
+ *       {@code dropped} if it has disappeared from the schema;</li>
+ *   <li>the catalog tables absent from the list: {@code dropped}, never deleted (their
+ *       governance remains; a table recreated under the same name becomes {@code active} again). Nothing is
+ *       marked if the list was truncated or failed.</li>
  * </ol>
  *
- * <h2>Plusieurs répliques</h2>
- * <p>Un BAIL par locataire et par couche ({@code s_meta.catalog_sync}, pris par une écriture atomique) :
- * une seule réplique synchronise un locataire à la fois. Une demande qui arrive pendant un tour est notée,
- * et le détenteur rejoue le tour (au plus {@value #MAX_REPLAYS} fois) : la table qu'un run vient d'écrire
- * n'attend pas la période suivante. Le tour périodique ne tourne que sur la réplique LEADER
+ * <h2>Several replicas</h2>
+ * <p>One LEASE per tenant and per layer ({@code s_meta.catalog_sync}, taken by an atomic write):
+ * a single replica synchronizes a tenant at a time. A request that arrives during a pass is noted,
+ * and the holder replays the pass (at most {@value #MAX_REPLAYS} times): the table a run has just written
+ * does not wait for the next period. The periodic pass runs only on the LEADER replica
  * ({@link CatalogSyncScheduler}).</p>
  *
- * <h2>Les déclencheurs</h2>
- * <p>La demande ({@code POST /layers/iceberg/synchronization}), la période, la fin de TOUT run (plus
- * seulement de ceux qui portent des artefacts), et — prévu — les événements d'un catalogue REST par
+ * <h2>The triggers</h2>
+ * <p>The request ({@code POST /layers/iceberg/synchronization}), the period, the end of ANY run (no longer
+ * only of those that carry artifacts), and — planned — the events of a REST catalog through
  * {@link #onTableChanged}.</p>
  */
 @Slf4j
@@ -86,8 +86,8 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
 
     public static final String LAYER = "iceberg";
     /**
-     * La couche des métastores Hive publiés (ADR 0106, lot H2b) : une base par (connexion, base Hive), nommée
-     * {@code <base>__<8 premiers caractères de la connexion>}. Même bail, mêmes règles qu'{@value #LAYER}.
+     * The layer of the published Hive metastores (ADR 0106, lot H2b): one database per (connection, Hive database),
+     * named {@code <base>__<first 8 characters of the connection>}. Same lease, same rules as {@value #LAYER}.
      */
     public static final String HIVE_LAYER = "hive";
     static final int MAX_TABLES = 5000;
@@ -104,11 +104,11 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
     private final CatalogSyncRepositoryAdapter state;
     private final RbacService rbacService;
     private final InstantFactory instantFactory;
-    /** La borne de la liste ({@value #MAX_TABLES}) ; abaissée par les tests seulement. */
+    /** The bound of the list ({@value #MAX_TABLES}); lowered by tests only. */
     int maxTables = MAX_TABLES;
     private ObjectProvider<graal.systems.meta.adapter.ExternalCatalogAdapter> external;
 
-    /** Les catalogues externes publiés (pont vers {@code system}) ; absent, la couche {@value #HIVE_LAYER} reste vide. */
+    /** The published external catalogs (bridge to {@code system}); absent, the {@value #HIVE_LAYER} layer stays empty. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setExternal(ObjectProvider<graal.systems.meta.adapter.ExternalCatalogAdapter> external) {
         this.external = external;
@@ -119,7 +119,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                 : this.external.getIfAvailable(() -> graal.systems.meta.adapter.ExternalCatalogAdapter.NONE);
     }
 
-    /** Ce qu'une source écrit dans une table : son type, sa description, le catalogue de son moteur. */
+    /** What a source writes into a table: its type, its description, the catalog of its engine. */
     record Kind(String type, String description, String engineCatalog) {
     }
 
@@ -148,11 +148,11 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
         return this.technical.getIfAvailable(() -> TechnicalCatalogAdapter.NONE);
     }
 
-    // --- à la demande -------------------------------------------------------------------------------
+    // --- on demand -------------------------------------------------------------------------------
 
     /**
-     * Le droit d'abord, puis « est-ce une couche synchronisée » : une couche qui existe se contrôle sur
-     * elle-même ; la couche {@value #LAYER} pas encore créée, sur le locataire.
+     * The permission first, then "is this a synchronized layer": a layer that exists is checked on
+     * itself; the {@value #LAYER} layer not yet created, on the tenant.
      */
     private Mono<Void> guard(Tenant tenant, String layerName, String permission) {
         return this.layers.findLayerByIdOrName(tenant, layerName)
@@ -181,7 +181,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                         : Mono.error(new FeatureDisabledException("iceberg"))));
     }
 
-    /** La couche demandée (par id ou nom) est-elle celle des métastores Hive ? */
+    /** Is the requested layer (by id or name) that of the Hive metastores? */
     private Mono<Boolean> isHive(Tenant tenant, String layer) {
         return this.layers.findLayerByIdOrName(tenant, layer).map(l -> HIVE_LAYER.equals(l.getTechnicalName()))
                 .defaultIfEmpty(HIVE_LAYER.equals(layer));
@@ -201,9 +201,9 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
     }
 
     /**
-     * Le compte rendu tel qu'il sort : l'erreur d'un tour en échec est le code générique, jamais un message
-     * d'exception (revue de sécurité du 2026-10-20). Couvre aussi les comptes rendus écrits AVANT le correctif,
-     * qui portaient {@code e.getMessage()} (chemin S3, hôte JDBC, nom de classe…).
+     * The report as it goes out: the error of a failed pass is the generic code, never an exception
+     * message (security review of 2026-10-20). Also covers reports written BEFORE the fix,
+     * which carried {@code e.getMessage()} (S3 path, JDBC host, class name…).
      */
     static CatalogSynchronization withoutDetail(CatalogSynchronization report) {
         if (report.error() == null || SYNCHRONIZATION_FAILED.equals(report.error())) {
@@ -216,7 +216,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
 
     static final String SYNCHRONIZATION_FAILED = StandardErrorCodes.SYNCHRONIZATION_FAILED.getCode();
 
-    // --- la plateforme --------------------------------------------------------------------------------
+    // --- the platform --------------------------------------------------------------------------------
 
     @Override
     public void requestReconcile(Tenant tenant, String trigger) {
@@ -225,8 +225,8 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
         }
         reconcile(tenant, trigger)
                 .subscribeOn(Schedulers.boundedElastic())
-                .subscribe(r -> log.debug("catalogue {} : synchronisation {} ({})", tenant.getId(), r.status(), trigger),
-                        e -> log.error("catalogue {} : synchronisation impossible ({})", tenant.getId(), trigger, e));
+                .subscribe(r -> log.debug("catalog {}: synchronization {} ({})", tenant.getId(), r.status(), trigger),
+                        e -> log.error("catalog {}: synchronization failed ({})", tenant.getId(), trigger, e));
     }
 
     @Override
@@ -255,9 +255,9 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
             Instant started = this.instantFactory.now();
             return (HIVE_LAYER.equals(layerName) ? roundExternal(tenant, trigger, started) : round(tenant, trigger, started))
                     .onErrorResume(e -> {
-                        // Le détail reste au serveur (journal) ; le compte rendu, lisible par tout lecteur du catalogue et
-                        // gardé en base, ne porte que le code générique (revue de sécurité du 2026-10-20).
-                        log.error("catalogue {} : synchronisation avec le catalogue technique en échec ({}, déclenchée par {}, commencée à {})",
+                        // The detail stays on the server (log); the report, readable by any catalog reader and
+                        // kept in the database, carries only the generic code (security review of 2026-10-20).
+                        log.error("catalog {}: synchronization with the technical catalog failed ({}, triggered by {}, started at {})",
                                 tenant.getId(), SYNCHRONIZATION_FAILED, trigger, started, e);
                         return Mono.just(new CatalogSynchronization(layerName, CatalogSynchronization.FAILED, trigger, started, this.instantFactory.now(),
                                 0, 0, 0, 0, 0, 0, false, SYNCHRONIZATION_FAILED));
@@ -269,7 +269,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
         });
     }
 
-    /** Les compteurs d'un tour. */
+    /** The counters of a pass. */
     static final class Counts {
         final AtomicInteger created = new AtomicInteger();
         final AtomicInteger updated = new AtomicInteger();
@@ -287,14 +287,14 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
             boolean truncated = listed.size() > max;
             List<EngineTable> engineTables = truncated ? listed.subList(0, max) : listed;
             if (truncated) {
-                log.warn("catalogue {} : plus de {} tables dans {} — rien ne sera marqué dropped ce tour-ci", tenant.getId(), max, namespace);
+                log.warn("catalog {}: more than {} tables in {} — nothing will be marked dropped this round", tenant.getId(), max, namespace);
             }
             return this.layers.findLayerByIdOrName(tenant, LAYER)
                     .map(java.util.Optional::of)
                     .defaultIfEmpty(java.util.Optional.empty())
                     .flatMap(existing -> {
                         if (existing.isEmpty() && engineTables.isEmpty()) {
-                            // rien dans le moteur, rien au catalogue : on ne crée pas une couche vide par locataire
+                            // nothing in the engine, nothing in the catalog: we do not create an empty layer per tenant
                             return Mono.just(report(trigger, started, 0, counts, truncated));
                         }
                         return layer(tenant, existing.orElse(null))
@@ -305,7 +305,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                                                         .concatMap(et -> upsert(tenant, layer, database, known.get(et.name()), et, counts, iceberg()))
                                                         .then(Mono.defer(() -> truncated ? Mono.empty()
                                                                 : dropMissing(tenant, database, known, engineTables, counts))))))
-                                // le compte rendu est construit APRÈS le tour (thenReturn l'évaluerait à l'assemblage, compteurs à 0)
+                                // the report is built AFTER the pass (thenReturn would evaluate it at assembly, counters at 0)
                                 .then(Mono.fromSupplier(() -> report(trigger, started, engineTables.size(), counts, truncated)));
                     });
         });
@@ -321,7 +321,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
     }
 
     private Mono<Layer> layer(Tenant tenant, Layer existing) {
-        return layer(tenant, existing, LAYER, "Tables du catalogue Iceberg de la plateforme, synchronisées par graal");
+        return layer(tenant, existing, LAYER, "Tables of the platform's Iceberg catalog, synchronized by graal");
     }
 
     private Mono<Layer> layer(Tenant tenant, Layer existing, String name, String description) {
@@ -336,15 +336,15 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
         layer.setDescription(description);
         layer.setCreated(now);
         layer.setUpdated(now);
-        // Créée par la plateforme : pas de Catalog Owner (personne à qui l'affecter) ; les droits viennent du
-        // locataire (Catalog Reader / Contributor / Owner), comme pour toute couche.
+        // Created by the platform: no Catalog Owner (nobody to assign it to); permissions come from the
+        // tenant (Catalog Reader / Contributor / Owner), as for any layer.
         return this.layers.createLayer(tenant, layer)
-                // deux répliques sans bail commun (événement + tour) : l'autre l'a créée entre-temps
+                // two replicas with no common lease (event + pass): the other one created it in the meantime
                 .onErrorResume(e -> this.layers.findLayerByIdOrName(tenant, name));
     }
 
     private Mono<Database> database(Tenant tenant, Layer layer, String namespace) {
-        return database(tenant, layer, namespace, namespace, "Namespace Iceberg du locataire (schéma Trino)");
+        return database(tenant, layer, namespace, namespace, "Iceberg namespace of the tenant (Trino schema)");
     }
 
     private Mono<Database> database(Tenant tenant, Layer layer, String namespace, String displayName, String description) {
@@ -388,15 +388,15 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
         table.setUpdated(now);
     }
 
-    /** Une table du moteur reportée au catalogue : créée, mise à jour (colonnes techniques) ou laissée telle quelle. */
+    /** An engine table carried over to the catalog: created, updated (technical columns) or left as is. */
     Mono<Void> upsert(Tenant tenant, Layer layer, Database database, Table known, EngineTable et, Counts counts) {
         return upsert(tenant, layer, database, known, et, counts, iceberg());
     }
 
     Mono<Void> upsert(Tenant tenant, Layer layer, Database database, Table known, EngineTable et, Counts counts, Kind kind) {
         Instant now = this.instantFactory.now();
-        // Iceberg : le namespace du catalogue technique est la base. Hive : la base Hive (et non la base graal, qui
-        // porte la connexion en suffixe).
+        // Iceberg: the technical catalog namespace is the database. Hive: the Hive database (and not the graal database,
+        // which carries the connection as a suffix).
         String namespace = HIVE_LAYER.equals(layer.getTechnicalName()) && et.namespace() != null ? et.namespace() : database.getTechnicalName();
         TableEngine engine = new TableEngine(kind.engineCatalog(), namespace, et.name());
         if (known == null) {
@@ -423,14 +423,14 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                 .doOnSuccess(v -> counts.updated.incrementAndGet());
     }
 
-    /** Les colonnes : ajoutées, retypées, ou marquées dropped ; description, classification, tags et termes intouchés. */
+    /** The columns: added, retyped, or marked dropped; description, classification, tags and terms untouched. */
     private Mono<Void> columns(Tenant tenant, Layer layer, Database database, Table table, List<EngineColumn> columns, Counts counts, Instant now) {
         return this.fields.findFields(tenant, layer, database, table).collectMap(f -> f.getTechnicalName() == null ? f.getName() : f.getTechnicalName())
                 .flatMap(known -> {
                     Set<String> seen = new HashSet<>();
                     Flux<Field> writes = Flux.fromIterable(columns == null ? List.<EngineColumn>of() : columns).concatMap(c -> {
                         if (c.name() == null || c.name().length() > MAX_COLUMN_NAME) {
-                            log.warn("catalogue {} : colonne {} de {} ignorée (nom de plus de {} caractères)", tenant.getId(), c.name(),
+                            log.warn("catalog {}: column {} of {} ignored (name longer than {} characters)", tenant.getId(), c.name(),
                                     table.getTechnicalName(), MAX_COLUMN_NAME);
                             return Mono.empty();
                         }
@@ -496,14 +496,14 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
         return this.tables.updateTechnical(tenant, database, table).then();
     }
 
-    // --- les métastores Hive publiés (ADR 0106, lot H2b) ---------------------------------------------
+    // --- the published Hive metastores (ADR 0106, lot H2b) ---------------------------------------------
 
-    /** Une source récoltée : ses tables (bornées), tronquée ou non, en échec ou non (rien n'est alors marqué dropped). */
+    /** A harvested source: its tables (bounded), truncated or not, failed or not (nothing is then marked dropped). */
     private record Harvest(graal.systems.meta.adapter.ExternalCatalogAdapter.Source source, List<EngineTable> tables,
                            boolean truncated, boolean failed) {
     }
 
-    /** {@code <base>__<8 premiers caractères de la connexion>} : unique par locataire, lisible. */
+    /** {@code <base>__<first 8 characters of the connection>}: unique per tenant, readable. */
     static String hiveDatabase(String database, String connectionId) {
         String suffix = connectionId == null ? "" : connectionId.replace("-", "");
         return database + "__" + suffix.substring(0, Math.min(8, suffix.length()));
@@ -516,11 +516,11 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
         return source.sources(tenant)
                 .concatMap(s -> source.harvest(tenant, s, max)
                         .map(listed -> new Harvest(s, listed.size() > max ? listed.subList(0, max) : listed, listed.size() > max, false))
-                        // dépubliée ou supprimée entre la liste et la récolte : comme absente
+                        // unpublished or deleted between the list and the harvest: as if absent
                         .switchIfEmpty(Mono.fromSupplier(() -> new Harvest(s, List.of(), false, false)))
                         .onErrorResume(e -> {
-                            // une source injoignable n'arrête pas les autres ; ses tables ne sont PAS marquées dropped
-                            log.warn("catalogue {} : métastore {} illisible ce tour-ci : {}", tenant.getId(), s.id(), e.getClass().getSimpleName());
+                            // an unreachable source does not stop the others; its tables are NOT marked dropped
+                            log.warn("catalog {}: metastore {} unreadable this round: {}", tenant.getId(), s.id(), e.getClass().getSimpleName());
                             return Mono.just(new Harvest(s, List.of(), false, true));
                         }))
                 .collectList()
@@ -534,7 +534,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                             if (existing.isEmpty() && seen == 0) {
                                 return Mono.just(report(HIVE_LAYER, trigger, started, 0, counts, truncated));
                             }
-                            return layer(tenant, existing.orElse(null), HIVE_LAYER, "Tables des métastores Hive publiés par les projets (ADR 0106)")
+                            return layer(tenant, existing.orElse(null), HIVE_LAYER, "Tables of the Hive metastores published by the projects (ADR 0106)")
                                     .flatMap(layer -> Flux.fromIterable(harvests)
                                             .concatMap(h -> harvestInto(tenant, layer, h, counts))
                                             .then(Mono.defer(() -> failed ? Mono.empty() : dropUnpublished(tenant, layer, harvests, counts))))
@@ -542,7 +542,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                         }));
     }
 
-    /** Les tables d'une source, base Hive par base Hive ; celles disparues d'une base sont marquées dropped. */
+    /** The tables of a source, Hive database by Hive database; those gone from a database are marked dropped. */
     private Mono<Void> harvestInto(Tenant tenant, Layer layer, Harvest h, Counts counts) {
         if (h.failed()) {
             return Mono.empty();
@@ -550,7 +550,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
         Kind kind = new Kind("hive", "Table Hive (" + h.source().name() + ")", HIVE_LAYER);
         Map<String, List<EngineTable>> byDatabase = new java.util.LinkedHashMap<>();
         h.tables().forEach(t -> byDatabase.computeIfAbsent(t.namespace(), k -> new java.util.ArrayList<>()).add(t));
-        // une base Hive vidée (ou disparue) de cette source garde sa base graal : ses tables passent dropped
+        // a Hive database of this source that was emptied (or gone) keeps its graal database: its tables become dropped
         return this.databases.findDatabases(tenant, layer)
                 .filter(d -> d.getTechnicalName() != null && d.getTechnicalName().endsWith(hiveDatabase("", h.source().id())))
                 .doOnNext(d -> byDatabase.putIfAbsent(d.getTechnicalName().substring(0, d.getTechnicalName().length()
@@ -559,7 +559,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                         .concatMap(entry -> {
                             String technical = hiveDatabase(entry.getKey(), h.source().id());
                             return database(tenant, layer, technical, entry.getKey() + " (" + h.source().name() + ")",
-                                    "Base Hive " + entry.getKey() + " du métastore " + h.source().name())
+                                    "Hive database " + entry.getKey() + " of metastore " + h.source().name())
                                     .flatMap(database -> this.tables.findTables(tenant, layer, database)
                                             .collectMap(Table::getTechnicalName)
                                             .flatMap(known -> Flux.fromIterable(entry.getValue())
@@ -570,7 +570,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                         .then()));
     }
 
-    /** Les bases d'une source qui n'est plus publiée (dépubliée, supprimée) : toutes leurs tables passent dropped. */
+    /** The databases of a source that is no longer published (unpublished, deleted): all their tables become dropped. */
     private Mono<Void> dropUnpublished(Tenant tenant, Layer layer, List<Harvest> harvests, Counts counts) {
         Set<String> suffixes = new HashSet<>();
         harvests.forEach(h -> suffixes.add(hiveDatabase("", h.source().id())));
@@ -583,7 +583,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                 .then();
     }
 
-    // --- un événement ---------------------------------------------------------------------------------
+    // --- an event ---------------------------------------------------------------------------------
 
     @Override
     public Mono<Void> onTableChanged(Tenant tenant, String namespace, String name) {

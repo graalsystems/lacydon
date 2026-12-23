@@ -33,25 +33,25 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le pendant de {@link WritesRequireAPermissionTest} pour les LECTURES (2026-10-05). Chaque {@code GET} du contrat
- * est appelé par carole — une utilisatrice du locataire SANS aucune affectation —, sur de vraies lignes
- * ({@link RealResources}) ; elle doit recevoir 403, 404 (anti-oracle) ou 501. Mesuré sur main : elle lisait les
- * moyens de paiement et les factures du locataire, ses règles de pare-feu, les tickets des autres. Les lectures
- * ouvertes VOULUES (son propre profil, le catalogue des runtimes…) sont dans {@code rbac/lectures-sans-droit.tsv},
- * commentées, liste qui ne peut que baisser.
+ * The counterpart of {@link WritesRequireAPermissionTest} for READS (2026-10-05). Each {@code GET} of the contract
+ * is called by carole — a user of the tenant WITHOUT any assignment —, on real rows
+ * ({@link RealResources}); she must receive 403, 404 (anti-oracle) or 501. Measured on main: she read the
+ * tenant's payment methods and invoices, its firewall rules, others' tickets. The INTENDED open reads
+ * (her own profile, the runtime catalog…) are in {@code rbac/reads-without-permission.tsv},
+ * commented, a list that can only go down.
  */
 class ReadsRequireAPermissionTest extends FullContextTest {
 
-    static final String INVENTORY = "rbac/lectures-sans-droit.tsv";
+    static final String INVENTORY = "rbac/reads-without-permission.tsv";
 
     private org.springframework.test.web.reactive.server.WebTestClient large;
 
     @BeforeEach
     void seed() throws Exception {
         FullContext.seedTwoTenants();
-        // carole est SANS affectation par définition : une affectation ou une appartenance à un groupe laissée par un
-        // autre test de la même JVM (DataConnectionContextTest la faisait propriétaire d'un projet) la ferait lire ce
-        // projet, et le balayage y verrait une fuite selon l'ordre des classes — rouge en CI, vert seul (2026-11-05).
+        // carole is WITHOUT assignment by definition: an assignment or a group membership left by another
+        // test of the same JVM (DataConnectionContextTest made her the owner of a project) would let her read that
+        // project, and the sweep would see a leak depending on class order — red in CI, green alone (2026-11-05).
         FullContext.sql("delete from s_iam.role_assignment where principal_id = 'c7-user-c'",
                 "delete from s_iam.group_member where user_id = 'c7-user-c'");
         RealResources.reseed();
@@ -95,7 +95,7 @@ class ReadsRequireAPermissionTest extends FullContextTest {
         return reads;
     }
 
-    /** Les identifiants de ressources du locataire A (fixtures) présents dans la réponse ; les siens exclus. */
+    /** The identifiers of tenant A resources (fixtures) present in the response; hers excluded. */
     static List<String> leaks(String body) {
         java.util.TreeSet<String> found = new java.util.TreeSet<>();
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(bal-[a-z-]+|c7-[a-z0-9-]+)").matcher(body);
@@ -109,7 +109,7 @@ class ReadsRequireAPermissionTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("une utilisatrice sans affectation ne lit rien du locataire hors des lectures ouvertes voulues")
+    @DisplayName("a user without an assignment reads nothing of the tenant apart from the intended open reads")
     void noReadWithoutAPermission() throws Exception {
         String carole = FullContext.userToken(FullContext.REALM_A, "sub-c");
         Map<String, String> observed = new LinkedHashMap<>();
@@ -117,26 +117,26 @@ class ReadsRequireAPermissionTest extends FullContextTest {
         for (Read read : reads()) {
             String uri = WritesRequireAPermissionTest.concrete(read.path());
             String accept = read.accept().replace("*/*", "application/json");
-            // 16 Mio : `GET /docs/openapi.json` (D3, 2026-10-27) rend le contrat entier (≈ 1,3 Mo), au-delà des
-            // 256 Kio du client de test par défaut ; sa lecture sans affectation est VOULUE et ne fuit rien du locataire.
+            // 16 MiB: `GET /docs/openapi.json` (D3, 2026-10-27) returns the whole contract (≈ 1.3 MB), beyond the
+            // test client's default 256 KiB; reading it without assignment is INTENDED and leaks nothing of the tenant.
             EntityExchangeResult<String> r = this.large.get().uri(uri)
                     .header("X-Tenant", FullContext.TENANT_A).header("Authorization", "Bearer " + carole)
                     .accept(MediaType.parseMediaType(accept))
                     .exchange().expectBody(String.class).returnResult();
             int status = r.getStatus().value();
             String body = r.getResponseBody() == null ? "" : r.getResponseBody();
-            // Une liste FILTRÉE (200, vide) ne fuit rien : la fuite, c'est une ressource du locataire dans la réponse.
+            // A FILTERED list (200, empty) leaks nothing: the leak is a tenant resource in the response.
             List<String> leaked = leaks(body);
             report.add(read.key() + "\t" + status + "\t" + String.join(",", leaked));
-            // La clé de l'inventaire est le statut et la PRÉSENCE d'une fuite, pas la liste des identifiants : les
-            // lignes laissées par d'autres tests de la même JVM la font varier (mesuré le 2026-10-05).
+            // The inventory key is the status and the PRESENCE of a leak, not the list of ids: the rows left by
+            // other tests in the same JVM make it vary (measured on 2026-10-05).
             if (status / 100 == 2 && !leaked.isEmpty()) {
-                observed.put(read.key(), status + " fuite");
+                observed.put(read.key(), status + " leak");
             } else if (status >= 500 && status != 501 && status != 503 && status != 504) {
                 observed.put(read.key(), String.valueOf(status));
             }
         }
-        Files.writeString(Path.of("target/rbac-lectures.tsv"), String.join("\n", report) + "\n");
+        Files.writeString(Path.of("target/rbac-reads.tsv"), String.join("\n", report) + "\n");
 
         Map<String, String> expected = new LinkedHashMap<>();
         try (InputStream in = getClass().getClassLoader().getResourceAsStream(INVENTORY)) {
@@ -156,17 +156,17 @@ class ReadsRequireAPermissionTest extends FullContextTest {
         List<String> gone = new ArrayList<>();
         expected.forEach((k, v) -> {
             if (!v.equals(observed.get(k))) {
-                gone.add(k + " (attendu " + v + ", observé " + observed.getOrDefault(k, "403/404/501") + ")");
+                gone.add(k + " (expected " + v + ", observed " + observed.getOrDefault(k, "403/404/501") + ")");
             }
         });
-        assertThat(report).as("lectures appelées").hasSizeGreaterThan(100);
-        assertThat(news).as("lectures d'une utilisatrice sans affectation, absentes de " + INVENTORY).isEmpty();
-        assertThat(gone).as("lignes de " + INVENTORY + " qui ne se constatent plus : les retirer").isEmpty();
+        assertThat(report).as("reads called").hasSizeGreaterThan(100);
+        assertThat(news).as("reads by a user without an assignment, absent from " + INVENTORY).isEmpty();
+        assertThat(gone).as("lines of " + INVENTORY + " that are no longer observed: remove them").isEmpty();
     }
 
-    /** Le pendant positif : la facturation, le pare-feu et les tickets restent lisibles par le Tenant Administrator. */
+    /** The positive counterpart: billing, the firewall and tickets remain readable by the Tenant Administrator. */
     @Test
-    @DisplayName("le Tenant Administrator lit toujours les moyens de paiement, factures, règles de pare-feu et tickets")
+    @DisplayName("the Tenant Administrator still reads payment methods, invoices, firewall rules and tickets")
     void theTenantAdministratorStillReads() {
         String alice = FullContext.userToken(FullContext.REALM_A, "sub-a");
         Map<String, String> expected = Map.of(
@@ -186,21 +186,21 @@ class ReadsRequireAPermissionTest extends FullContextTest {
                 failures.add(uri + " → " + r.getStatus().value());
             }
         });
-        // le téléchargement d'une facture lui est ouvert ; une facture sans document voit son PDF rendu à la
-        // demande depuis le 2026-10-10 (L01, ADR 0037) : 200 (c'était 501 tant que la génération était coupée)
+        // downloading an invoice is open to them; an invoice without a document has its PDF rendered on
+        // demand since 2026-10-10 (L01, ADR 0037): 200 (it was 501 while generation was turned off)
         int download = this.client.get().uri("/api/v1/invoices/bal-invoice?download")
                 .header("X-Tenant", FullContext.TENANT_A).header("Authorization", "Bearer " + alice).accept(MediaType.ALL)
                 .exchange().expectBody(String.class).returnResult().getStatus().value();
         if (download != 200) {
             failures.add("/api/v1/invoices/bal-invoice?download → " + download);
         }
-        // et l'audit du locataire (le harnais n'a pas de Keycloak : liste vide, pas d'erreur)
+        // and the tenant's audit (the harness has no Keycloak: empty list, no error)
         int audit = this.client.get().uri("/api/v1/auditlogs")
                 .header("X-Tenant", FullContext.TENANT_A).header("Authorization", "Bearer " + alice).accept(MediaType.ALL)
                 .exchange().expectBody(String.class).returnResult().getStatus().value();
         if (audit != 200) {
             failures.add("/api/v1/auditlogs → " + audit);
         }
-        assertThat(failures).as("lectures du Tenant Administrator refusées").isEmpty();
+        assertThat(failures).as("Tenant Administrator reads refused").isEmpty();
     }
 }

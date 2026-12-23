@@ -17,19 +17,19 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Les deux mesures de dérive (F7.5), sans dépendance : PSI (indice de stabilité de la population) et
- * Kolmogorov-Smirnov à deux échantillons.
+ * The two drift measures (F7.5), without dependencies: PSI (population stability index) and
+ * two-sample Kolmogorov-Smirnov.
  *
  * <ul>
- *   <li><strong>PSI numérique</strong> : les bornes des classes sont les quantiles de la RÉFÉRENCE
- *       ({@code bins} classes, bornes en double fusionnées), {@code PSI = Σ (c − r) · ln(c / r)} sur les
- *       proportions, chaque proportion bornée à {@value #EPSILON} pour qu'une classe vide ne donne pas
- *       l'infini ;</li>
- *   <li><strong>PSI catégoriel</strong> : mêmes termes sur les catégories des deux fenêtres ;</li>
- *   <li><strong>KS</strong> : {@code D = sup |F_ref − F_cur|}, p-valeur par la loi asymptotique de
- *       Kolmogorov avec la correction de Stephens ({@code λ = (√n_e + 0,12 + 0,11/√n_e) · D}).</li>
+ *   <li><strong>Numeric PSI</strong>: the bin edges are the quantiles of the REFERENCE
+ *       ({@code bins} bins, duplicate edges merged), {@code PSI = Σ (c − r) · ln(c / r)} over the
+ *       proportions, each proportion floored at {@value #EPSILON} so that an empty bin does not give
+ *       infinity;</li>
+ *   <li><strong>Categorical PSI</strong>: same terms over the categories of both windows;</li>
+ *   <li><strong>KS</strong>: {@code D = sup |F_ref − F_cur|}, p-value by Kolmogorov's asymptotic
+ *       distribution with the Stephens correction ({@code λ = (√n_e + 0,12 + 0,11/√n_e) · D}).</li>
  * </ul>
- * <p>Seuils d'usage du PSI : moins de 0,1 stable, moins de 0,25 à surveiller, au-delà dérive.</p>
+ * <p>Customary PSI thresholds: below 0.1 stable, below 0.25 to be watched, beyond that drift.</p>
  */
 public final class DriftStatistics {
 
@@ -116,7 +116,7 @@ public final class DriftStatistics {
         return out;
     }
 
-    /** La statistique D de Kolmogorov-Smirnov à deux échantillons. */
+    /** The two-sample Kolmogorov-Smirnov D statistic. */
     public static double ks(double[] reference, double[] current) {
         double[] a = reference.clone();
         double[] b = current.clone();
@@ -138,7 +138,7 @@ public final class DriftStatistics {
         return d;
     }
 
-    /** La p-valeur asymptotique de D pour des effectifs {@code n} et {@code m}. */
+    /** The asymptotic p-value of D for sample sizes {@code n} and {@code m}. */
     public static double ksPValue(double d, int n, int m) {
         if (n == 0 || m == 0) {
             return 1;

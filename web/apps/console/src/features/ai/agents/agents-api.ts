@@ -3,19 +3,19 @@ import { apiFetch } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Agents gouvernés (ADR 0080 §6) — tag `agent` de `merged.yaml`. Une POLITIQUE s'applique à un jeton
- * machine du locataire (identité ou application, par son clientId) : opérations autorisées (motifs
- * d'operationId, `find*`), projets, plafond horaire, plages horaires, opérations soumises à
- * VALIDATION humaine. graal-api l'applique à chaque requête de ce jeton (`AgentPolicyWebFilter`).
+ * Governed agents (ADR 0080 §6) — tag `agent` of `merged.yaml`. A POLICY applies to a machine
+ * token of the tenant (identity or application, by its clientId): allowed operations (operationId
+ * patterns, `find*`), projects, hourly cap, time windows, operations subject to human
+ * APPROVAL. graal-api applies it to every request of that token (`AgentPolicyWebFilter`).
  *
- * Droits : `/agent/read` (lire), `/agent/admin` (écrire, révoquer) sur le locataire ;
- * `/approval/read` et `/approval/decide` sur le projet ou le locataire. Décider exige en plus une
- * personne ré-authentifiée depuis moins de 5 minutes (401 `REAUTHENTICATION_REQUIRED`, voir
- * `approval-decision.ts`), qui n'est ni l'auteur de la politique ni propriétaire de l'identité.
+ * Permissions: `/agent/read` (read), `/agent/admin` (write, revoke) on the tenant;
+ * `/approval/read` and `/approval/decide` on the project or the tenant. Deciding also requires a
+ * person re-authenticated less than 5 minutes ago (401 `REAUTHENTICATION_REQUIRED`, see
+ * `approval-decision.ts`), who is neither the author of the policy nor an owner of the identity.
  */
 export type AgentActiveHours = { from?: number; to?: number; days?: number[] } | null;
 
-/** Garde-fous de calcul (schéma `AgentComputeLimits`) : appliqués au lancement d'un run par l'agent. */
+/** Compute guardrails (`AgentComputeLimits` schema): applied when the agent launches a run. */
 export type AgentComputeLimits = {
   allowed_instance_types?: string[] | null;
   allowed_job_types?: string[] | null;
@@ -55,7 +55,7 @@ export type AgentPolicyInput = {
   compute_limits?: AgentComputeLimits;
 };
 
-/** Schéma `AgentSummary` : un agent vu dans les 24 dernières heures, ou gouverné. */
+/** `AgentSummary` schema: an agent seen in the last 24 hours, or governed. */
 export type AgentSummary = {
   principal_id?: string;
   name?: string;
@@ -71,7 +71,7 @@ export type AgentSummary = {
 export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected', 'consumed', 'expired'] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
-/** Schéma `AgentApproval` ; `body` (corps figé de la requête) n'est rendu que par le détail. */
+/** `AgentApproval` schema; `body` (frozen request body) is only returned by the detail. */
 export type AgentApproval = {
   id: string;
   principal_id?: string;
@@ -97,7 +97,7 @@ export type AgentApproval = {
 export const AGENT_OUTCOMES = ['allowed', 'denied', 'approval_required', 'approved_replay'] as const;
 export type AgentOutcome = (typeof AGENT_OUTCOMES)[number];
 
-/** Schéma `AgentEvent` : un appel d'un jeton machine et ce que la gouvernance en a fait. */
+/** `AgentEvent` schema: a call of a machine token and what governance did with it. */
 export type AgentEvent = {
   id?: string;
   principal_id?: string;
@@ -135,7 +135,7 @@ export const createAgentPolicy = (input: AgentPolicyInput) =>
 export const updateAgentPolicy = (id: string, input: AgentPolicyInput) =>
   apiFetch<AgentPolicy>({ url: policy(id), method: 'PUT', data: input });
 export const deleteAgentPolicy = (id: string) => apiFetch<void>({ url: policy(id), method: 'DELETE' });
-/** Toute requête de l'agent est refusée (403 `AGENT_REVOKED`) dès la suivante, quel que soit son jeton. */
+/** Any request of the agent is rejected (403 `AGENT_REVOKED`) from the next one on, whatever its token. */
 export const revokeAgentPolicy = (id: string, reason: string) =>
   apiFetch<AgentPolicy>({ url: `${policy(id)}/revocation`, method: 'POST', data: { reason } });
 export const restoreAgentPolicy = (id: string) =>
@@ -216,7 +216,7 @@ export const agentActivityQuery = (tenant: string, filter: AgentActivityFilter) 
     queryFn: ({ signal }) => listAgentActivity(filter, signal),
   });
 
-/** Nom lisible d'un principal : celui de l'agent connu, sinon son clientId. */
+/** Readable name of a principal: that of the known agent, otherwise its clientId. */
 export function principalName(agents: readonly AgentSummary[] | undefined, principalId: string | undefined) {
   if (!principalId) return '—';
   return agents?.find((agent) => agent.principal_id === principalId)?.name ?? principalId;

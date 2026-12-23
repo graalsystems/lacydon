@@ -10,8 +10,8 @@ import { isScimGroup } from '../scim/scim-api';
 import { ScimBadge } from '../scim/scim-badge';
 
 /**
- * Groupes — liste (porting README #5). `GET /groups` : tableau nu. Le nombre de rôles vient de
- * `GET /assignments`, compté ici (le contrat n'a pas de compteur).
+ * Groups — list (porting README #5). `GET /groups`: bare array. The number of roles comes from
+ * `GET /assignments`, counted here (the contract has no counter).
  */
 export function GroupsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();

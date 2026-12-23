@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Onglets des écrans de détail du lot L5. L'onglet actif vit dans l'URL (`?tab=`), comme dans les
- * aires Accès et Données : une capture ou un lien pointe sur l'onglet voulu.
+ * Tabs of the lot L5 detail screens. The active tab lives in the URL (`?tab=`), as in the
+ * Access and Data areas: a screenshot or a link points to the wanted tab.
  */
 export function defineTabs<const T extends readonly string[]>(ids: T) {
   return {

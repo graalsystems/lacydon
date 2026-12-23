@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Lance l'IMAGE graal-api sur le poste, avec l'environnement RENDU PAR LE CHART.
+# Runs the graal-api IMAGE on the workstation, with the environment RENDERED BY THE CHART.
 #
-#   [GRAAL_API_LOCAL_PORT=8080] [GRAAL_API_EXTRA_ENV="CLE=val …"] [GRAAL_API_READY_TIMEOUT=300] [GRAAL_API_PORT_GRACE=20] dev/api-image.sh [--tag <tag>] [--build] [--stop]
-#     GRAAL_API_DOCKER_ARGS="--dns … --dns-search …" : options de plus pour `docker run` (2026-11-14 : un banc dont
-#     graal-api, hors cluster, doit résoudre les Services `<nom>.<ns>.svc` d'un k3s — datastores-bout-en-bout.sh).
-#     --build   construit d'abord l'image depuis backend/ (mvnw package + docker build)
-#     --tag     tag de l'image (défaut : local)
-#     --stop    arrête et supprime le conteneur, puis sort
+#   [GRAAL_API_LOCAL_PORT=8080] [GRAAL_API_EXTRA_ENV="KEY=val …"] [GRAAL_API_READY_TIMEOUT=300] [GRAAL_API_PORT_GRACE=20] dev/api-image.sh [--tag <tag>] [--build] [--stop]
+#     GRAAL_API_DOCKER_ARGS="--dns … --dns-search …": extra options for `docker run` (2026-11-14: a test bench whose
+#     graal-api, outside the cluster, must resolve the `<name>.<ns>.svc` Services of a k3s: datastores-bout-en-bout.sh).
+#     --build   first builds the image from backend/ (mvnw package + docker build)
+#     --tag     image tag (default: local)
+#     --stop    stops and removes the container, then exits
 #
-# ┌─ POURQUOI CE SCRIPT EXISTE ────────────────────────────────────────────────────────────────┐
-# │ `dev/` fait tourner graal-api SUR L'HÔTE (voir dev/CLAUDE.md), ce qui est le bon défaut     │
-# │ pour développer. Mais ce n'est pas ce qui part en production : ce qui part, c'est l'image,  │
-# │ avec l'environnement du ConfigMap du chart, en rootfs figé et en uid 10001.                 │
+# ┌─ WHY THIS SCRIPT EXISTS ─────────────────────────────────────────────────────────────────────┐
+# │ `dev/` runs graal-api ON THE HOST (see dev/CLAUDE.md), which is the right default for        │
+# │ development. But that is not what goes to production: what ships is the image, with the      │
+# │ environment of the chart ConfigMap, with a read-only rootfs and as uid 10001.                │
 # │                                                                                              │
-# │ Les trois différences comptent. Mesuré le 2026-09-25 en montant exactement cette            │
-# │ combinaison : sept défauts, dont quatre qui rendaient TOUTE requête authentifiée            │
-# │ impossible, et qu'aucun test unitaire n'avait vus. Voir docs/handoff/J2.md §4bis.           │
+# │ The three differences matter. Measured on 2026-09-25 by setting up exactly this              │
+# │ combination: seven defects, four of which made ANY authenticated request                     │
+# │ impossible, and which no unit test had seen. See docs/handoff/J2.md §4bis.                   │
 # │                                                                                              │
-# │ L'environnement n'est PAS recopié à la main ici : il est extrait du rendu Helm. C'est ce    │
-# │ qui fait de ce script un contrôle du CONTRAT chart ↔ application, et pas seulement un       │
-# │ lanceur.                                                                                     │
+# │ The environment is NOT copied by hand here: it is extracted from the Helm render. This is    │
+# │ what makes this script a check of the chart ↔ application CONTRACT, and not just a           │
+# │ launcher.                                                                                    │
 # └──────────────────────────────────────────────────────────────────────────────────────────────┘
 #
-# Ensuite : dev/smoke/smoke.sh http://localhost:8080
+# Then: dev/smoke/smoke.sh http://localhost:8080
 set -euo pipefail
 # shellcheck source=lib/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
@@ -31,57 +31,57 @@ set -euo pipefail
 TAG=local; BUILD=0; STOP=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --tag) TAG="${2:?--tag attend une valeur}"; shift 2 ;;
-    --build) BUILD=1; verrou_attendu lourd; shift ;;
+    --tag) TAG="${2:?--tag expects a value}"; shift 2 ;;
+    --build) BUILD=1; wait_for_lock heavy; shift ;;
     --stop) STOP=1; shift ;;
     -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
-    *) die "argument inconnu : $1 (voir --help)" ;;
+    *) die "unknown argument: $1 (see --help)" ;;
   esac
 done
 
 REPO_DIR="$(cd "$DEV_DIR/.." && pwd)"
-RESEAU=graal-dev_default
+NETWORK=graal-dev_default
 PORT="${GRAAL_API_LOCAL_PORT:-8080}"
-# Un conteneur par port : plusieurs chantiers peuvent lancer chacun leur image en parallele
-# (GRAAL_API_LOCAL_PORT=8180 dev/api-image.sh --tag tenant), sans se marcher dessus.
-NOM="${GRAAL_API_LOCAL_NAME:-graal-api-local-$PORT}"
-# Le nom par lequel les PODS k3d rappellent CE conteneur (entrée CoreDNS). Un second conteneur (autre
-# port, autre chantier) prend son propre nom : sinon il réécrirait l'entrée `graal-api.k3d.internal` de
-# l'autre, et les runs de l'autre rappelleraient le mauvais graal-api (2026-09-29).
-# Hors du port 8080, le nom par défaut est PROPRE au port (2026-10-11) : un conteneur de preuve lancé
-# sans GRAAL_API_K3D_HOSTNAME prenait `graal-api.k3d.internal`, et les runs de la pile partagée
-# rappelaient alors un conteneur supprimé depuis (IP morte dans le CoreDNS de k3d).
-if [ "$PORT" = 8080 ]; then HOTE_DEFAUT=graal-api.k3d.internal; else HOTE_DEFAUT="graal-api-$PORT.k3d.internal"; fi
-HOTE_K3D="${GRAAL_API_K3D_HOSTNAME:-$HOTE_DEFAUT}"
-export GRAAL_API_INTERNAL_URL_LOCAL="${GRAAL_API_INTERNAL_URL_LOCAL:-http://$HOTE_K3D:8080}"
+# One container per port: several workstreams can each run their image in parallel
+# (GRAAL_API_LOCAL_PORT=8180 dev/api-image.sh --tag tenant), without stepping on each other.
+SECRET_OR_NAME="${GRAAL_API_LOCAL_NAME:-graal-api-local-$PORT}"
+# The name by which the k3d PODS call back THIS container (CoreDNS entry). A second container (another
+# port, another workstream) takes its own name: otherwise it would rewrite the other's `graal-api.k3d.internal`
+# entry, and the other's runs would call back the wrong graal-api (2026-09-29).
+# Off port 8080, the default name is SPECIFIC to the port (2026-10-11): a proof container started
+# without GRAAL_API_K3D_HOSTNAME took `graal-api.k3d.internal`, and the runs of the shared stack
+# then called back a container since removed (dead IP in k3d's CoreDNS).
+if [ "$PORT" = 8080 ]; then DEFAULT_HOST=graal-api.k3d.internal; else DEFAULT_HOST="graal-api-$PORT.k3d.internal"; fi
+K3D_HOST="${GRAAL_API_K3D_HOSTNAME:-$DEFAULT_HOST}"
+export GRAAL_API_INTERNAL_URL_LOCAL="${GRAAL_API_INTERNAL_URL_LOCAL:-http://$K3D_HOST:8080}"
 
 need docker helm python3 curl openssl
 
 if [ "$STOP" -eq 1 ]; then
-  docker rm -f "$NOM" >/dev/null 2>&1 && log "conteneur $NOM supprimé" || log "aucun conteneur $NOM"
+  docker rm -f "$SECRET_OR_NAME" >/dev/null 2>&1 && log "container $SECRET_OR_NAME removed" || log "no container $SECRET_OR_NAME"
   exit 0
 fi
 
 if [ "$BUILD" -eq 1 ]; then
-  log "construction du jar (134 modules, ~90 s)…"
-  # Toujours la construction COMPLÈTE : un `-pl app -am` produit un jar incomplet
-  # (FileNotFoundException sur une classe d'un module voisin non réinstallé).
+  log "building the jar (134 modules, ~90 s)…"
+  # Always the COMPLETE build: a `-pl app -am` produces an incomplete jar
+  # (FileNotFoundException on a class of a neighboring module not reinstalled).
   (cd "$REPO_DIR/backend" && ./mvnw -T1C clean -DskipTests package -q)
-  log "construction de l'image graal-api:$TAG…"
+  log "building the graal-api:$TAG image…"
   docker build -q -t "graal-api:$TAG" "$REPO_DIR/backend" >/dev/null
 fi
 docker image inspect "graal-api:$TAG" >/dev/null 2>&1 \
-  || die "image graal-api:$TAG absente — relancer avec --build"
+  || die "image graal-api:$TAG missing — rerun with --build"
 
 compose_load
-docker network inspect "$RESEAU" >/dev/null 2>&1 \
-  || die "réseau $RESEAU absent — docker compose -f dev/compose.yaml up -d --wait"
+docker network inspect "$NETWORK" >/dev/null 2>&1 \
+  || die "network $NETWORK missing — docker compose -f dev/compose.yaml up -d --wait"
 
-# ── 1. L'environnement, tel que le chart l'écrit ────────────────────────────────────────────
-SURCHARGE="$(mktemp)"; ENVFILE="$(mktemp)"; RENDU="$(mktemp)"
-trap 'rm -f "$SURCHARGE" "$ENVFILE" "$RENDU"' EXIT
-cat > "$SURCHARGE" <<'YAML'
-# DP-1 (2026-11-12) : values.yaml ne porte plus de registre ; celui des images de la boucle locale.
+# ── 1. The environment, as the chart writes it ──────────────────────────────────────────────
+OVERRIDE="$(mktemp)"; ENVFILE="$(mktemp)"; RENDERED="$(mktemp)"
+trap 'rm -f "$OVERRIDE" "$ENVFILE" "$RENDERED"' EXIT
+cat > "$OVERRIDE" <<'YAML'
+# DP-1 (2026-11-12): values.yaml no longer carries a registry; that of the local loop images.
 global: { imageRegistry: registry.example.com }
 domain: "graal.localhost"
 hostPrefix: ""
@@ -95,25 +95,25 @@ lowcode:
   image: { repository: graal-lowcode, tag: local }
 console:
   image: { repository: graal-console, tag: local }
-# Le serveur de modèles de la passerelle LLM (ADR 0080) n'est pas lancé par ce script : armé par
-# défaut dans le chart, il ferait échouer ce rendu (pas de tag). Pour une passerelle avec modèle,
-# lancer le conteneur `graal-llm-cpu` sur le réseau compose et poser
-# GRAAL_API_EXTRA_ENV="GRAAL_AI_PLATFORM_PROVIDER_URL=http://<nom>:11434/v1".
+# The model server of the LLM gateway (ADR 0080) is not started by this script: armed by
+# default in the chart, it would make this render fail (no tag). For a gateway with a model,
+# start the `graal-llm-cpu` container on the compose network and set
+# GRAAL_API_EXTRA_ENV="GRAAL_AI_PLATFORM_PROVIDER_URL=http://<name>:11434/v1".
 llm:
   enabled: false
 YAML
-helm template graal "$REPO_DIR/deploy/graal" -f "$SURCHARGE" > "$RENDU" \
-  || die "le rendu du chart a échoué (helm template)"
+helm template graal "$REPO_DIR/deploy/graal" -f "$OVERRIDE" > "$RENDERED" \
+  || die "the chart render failed (helm template)"
 
-# ── 2. Les différences d'ENVIRONNEMENT, pas de contrat ──────────────────────────────────────
-# Ce qui suit remplace des URLs, jamais des NOMS de variables : le dictionnaire testé reste
-# celui du chart. `iss` est figé par KC_HOSTNAME du compose sur http://localhost:<port> quel que
-# soit le chemin d'accès — l'émetteur reste donc « localhost » alors que le conteneur joint
-# Keycloak par son nom de service. C'est exactement la distinction
-# `keycloak.issuers` / `keycloak.auth-endpoint-internal`, et c'est ce qui la met à l'épreuve.
+# ── 2. The differences of ENVIRONMENT, not of contract ──────────────────────────────────────
+# What follows replaces URLs, never variable NAMES: the tested dictionary remains
+# that of the chart. `iss` is fixed by the compose KC_HOSTNAME on http://localhost:<port> whatever
+# the access path: the issuer therefore stays "localhost" while the container reaches
+# Keycloak by its service name. This is exactly the distinction
+# `keycloak.issuers` / `keycloak.auth-endpoint-internal`, and it is what puts it to the test.
 KC_PORT="$(cfg '.services.keycloak.environment.KC_HTTP_PORT')"
-# Le port S3 PUBLIE sur l'hote (surchargeable par GRAAL_S3_PORT dans dev/.env) : c'est celui que
-# verra un navigateur, pas celui du reseau compose.
+# The S3 port PUBLISHED on the host (overridable with GRAAL_S3_PORT in dev/.env): it is the one a
+# browser will see, not that of the compose network.
 S3_PORT="$(cfg '.services.seaweedfs.ports[0].published')"
 export E_DB_USER="$(cfg '.services.postgres.environment.GRAAL_DB_USER')"
 export E_DB_PASSWORD="$(cfg '.services.postgres.environment.GRAAL_DB_PASSWORD')"
@@ -123,47 +123,47 @@ export E_BROKER_SECRET="$(env_get KEYCLOAK_FEDERATED_CLIENT_SECRET)"
 export E_INTERNAL_SECRET="$(env_get GRAAL_INTERNAL_CLIENT_SECRET)"
 export E_S3_KEY="$(cfg '.services.seaweedfs.environment.S3_ACCESS_KEY')"
 export E_S3_SECRET="$(cfg '.services.seaweedfs.environment.S3_SECRET_KEY')"
-# ┌─ LE SEL N'EST PAS ROTATABLE, DONC IL NE SE GENERE PAS A CHAQUE LANCEMENT ──────────────────┐
-# │ `GRAAL_SECRETS_SALT_KEY` chiffre les secrets des locataires (ADR 0015). En generer un neuf  │
-# │ a chaque `--build` rend illisible tout ce qui a ete chiffre avant : le locataire existe, et │
-# │ la moindre lecture rend 500. Mesure du 2026-09-26, apres l'avoir fait :                      │
-# │   IllegalStateException: La metadonnee « agent-client-secret » du locataire energie-demo ne │
-# │   se dechiffre pas : GRAAL_SECRETS_SALT_KEY a change […]. Le sel n'est pas rotatable.        │
-# │ (Le message vient du chantier 11 et nomme exactement la cause — c'est ce qui a permis de la │
-# │ trouver en une lecture.)                                                                     │
+# ┌─ THE SALT CANNOT BE ROTATED, SO IT IS NOT GENERATED AT EACH LAUNCH ──────────────────────────┐
+# │ `GRAAL_SECRETS_SALT_KEY` encrypts the tenants' secrets (ADR 0015). Generating a new one      │
+# │ at each `--build` makes everything encrypted before unreadable: the tenant exists, and       │
+# │ the slightest read returns 500. Measurement of 2026-09-26, after having done it:             │
+# │   IllegalStateException: The metadata 'agent-client-secret' of tenant energie-demo cannot    │
+# │   be decrypted: […] changed without rotation […].                                            │
+# │ (The message comes from workstream 11 and names exactly the cause, which is what made it     │
+# │ possible to find it in one read.)                                                            │
 # │                                                                                              │
-# │ Il vit donc dans `dev/.env`, comme les autres secrets, et n'est cree qu'une fois. En cluster,│
-# │ c'est Infisical qui le porte, et `api.requiredSecretKeys` refuse de demarrer sans lui.       │
+# │ So it lives in `dev/.env`, like the other secrets, and is created only once. In a cluster,   │
+# │ Infisical carries it, and `api.requiredSecretKeys` refuses to start without it.              │
 # └──────────────────────────────────────────────────────────────────────────────────────────────┘
 E_SALT="$(env_get GRAAL_SECRETS_SALT_KEY)"
 if [ -z "$E_SALT" ]; then
   E_SALT="$(openssl rand -hex 16)"
   env_set GRAAL_SECRETS_SALT_KEY "$E_SALT"
-  log "sel de chiffrement genere une fois -> dev/.env (GRAAL_SECRETS_SALT_KEY)"
+  log "encryption salt generated once -> dev/.env (GRAAL_SECRETS_SALT_KEY)"
 fi
 export E_SALT
-# SEC-8 (2026-10-06) : la clé du défi ALTCHA des tickets sans compte. Une valeur de dev/.env l'emporte ;
-# sinon DÉRIVÉE du sel (HMAC, étiquette propre), sans rien écrire : stable d'un lancement à l'autre.
+# SEC-8 (2026-10-06): the key of the ALTCHA challenge of tickets without an account. A dev/.env value takes
+# precedence; otherwise DERIVED from the salt (HMAC, its own label), writing nothing: stable across launches.
 E_ALTCHA="$(env_get GRAAL_ALTCHA_HMAC_KEY)"
 [ -n "$E_ALTCHA" ] || E_ALTCHA="$(printf '%s' local-altcha-hmac | openssl dgst -sha256 -mac HMAC -macopt "key:$E_SALT" -hex | sed 's/^.*= //')"
 export E_ALTCHA
-[ -n "$E_INTERNAL_SECRET" ] || die "GRAAL_INTERNAL_CLIENT_SECRET absent de dev/.env → dev/keycloak/bootstrap.sh"
+[ -n "$E_INTERNAL_SECRET" ] || die "GRAAL_INTERNAL_CLIENT_SECRET missing from dev/.env → dev/keycloak/bootstrap.sh"
 
-helm template graal "$REPO_DIR/deploy/graal" -f "$SURCHARGE" > "$RENDU" \
-  || die "le rendu du chart a échoué (helm template)"
+helm template graal "$REPO_DIR/deploy/graal" -f "$OVERRIDE" > "$RENDERED" \
+  || die "the chart render failed (helm template)"
 
-# ── ADR 0019 : LES SORTIES D'UN RUN, PAR ADRESSE ────────────────────────────────────────────
-# La NetworkPolicy de chaque run borne son egress. En cluster, graal-api et Keycloak sont dans le
-# namespace `graal` (règle par namespace) ; ICI ils sont hors cluster : graal-api sur le sous-réseau k3d-graal
-# (IP réelle du conteneur, voir 3bis), Keycloak et S3 sur l'hôte, `host.k3d.internal` = la passerelle du réseau
-# k3d (NodeHosts de CoreDNS). Sans ces CIDR, le run ne joindrait ni l'API, ni Keycloak, ni S3.
+# ── ADR 0019: A RUN'S EGRESS, BY ADDRESS ────────────────────────────────────────────────────
+# Each run's NetworkPolicy bounds its egress. In a cluster, graal-api and Keycloak are in the
+# `graal` namespace (rule by namespace); HERE they are outside the cluster: graal-api on the k3d-graal subnet
+# (real IP of the container, see 3bis), Keycloak and S3 on the host, `host.k3d.internal` = the gateway of the k3d
+# network (CoreDNS NodeHosts). Without these CIDRs, the run would reach neither the API, nor Keycloak, nor S3.
 #
-# graal-api : le SOUS-RÉSEAU k3d sur 8080, pas l'IP .250. Cette .250 n'est qu'un souhait
-# (`docker network connect --ip`, plus bas) que le Docker du runner GitHub refuse : mesuré le
-# 2026-10-01 (web-live 36840144102), le conteneur y prend 172.19.0.5, la règle visait 172.19.0.250,
-# et l'init-container `pull-secrets-and-files` ne rappelait plus l'API — job_conso_temp « failed »
-# en 15 s (acte 4 rouge). Or ces CIDR partent dans l'environnement AVANT que l'IP réelle soit
-# connue. Le sous-réseau, lui, l'est ; il ne porte que les nœuds k3d, le registre et graal-api.
+# graal-api: the k3d SUBNET on 8080, not the .250 IP. That .250 is only a wish
+# (`docker network connect --ip`, below) which the Docker of the GitHub runner refuses: measured on
+# 2026-10-01 (web-live 36840144102), the container got 172.19.0.5 there, the rule targeted 172.19.0.250,
+# and the `pull-secrets-and-files` init container no longer called the API back: job_conso_temp "failed"
+# in 15 s (act 4 red). Yet these CIDRs go into the environment BEFORE the real IP is
+# known. The subnet is known; it only carries the k3d nodes, the registry and graal-api.
 NP_CIDRS_LOCAL=""
 if docker network inspect k3d-graal >/dev/null 2>&1; then
   K3D_GW="$(host_gateway_ip k3d-graal)"
@@ -172,79 +172,79 @@ if docker network inspect k3d-graal >/dev/null 2>&1; then
 fi
 export NP_CIDRS_LOCAL
 
-GRAAL_API_INTERNAL_URL_LOCAL="${GRAAL_API_INTERNAL_URL_LOCAL:-http://graal-api.k3d.internal:8080}" python3 - "$RENDU" "$ENVFILE" "$KC_PORT" "$S3_PORT" <<'PY'
+GRAAL_API_INTERNAL_URL_LOCAL="${GRAAL_API_INTERNAL_URL_LOCAL:-http://graal-api.k3d.internal:8080}" python3 - "$RENDERED" "$ENVFILE" "$KC_PORT" "$S3_PORT" <<'PY'
 import sys, yaml, os
-rendu, sortie, kc_port, s3_port = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+rendered_output, output, kc_port, s3_port = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 config = {}
-for doc in yaml.safe_load_all(open(rendu)):
+for doc in yaml.safe_load_all(open(rendered_output)):
     if doc and doc.get("kind") == "ConfigMap" and doc["metadata"]["name"].endswith("api-config"):
         config = dict(doc["data"])
 if not config:
-    sys.exit("ConfigMap graal-api-config introuvable dans le rendu du chart")
+    sys.exit("ConfigMap graal-api-config not found in the chart render")
 du_chart = len(config)
-# Des URLs locales, jamais des noms de variables.
+# Local URLs, never variable names.
 config.update({
     "GRAAL_R2DBC_URL": "r2dbc:postgresql://postgres:5432/graal?sslMode=disable",
     "GRAAL_KEYCLOAK_URL": f"http://localhost:{kc_port}",
     "GRAAL_KEYCLOAK_ISSUERS": f"http://localhost:{kc_port}",
-    # `host.k3d.internal`, PAS `keycloak` : cette URL part AUSSI dans le gabarit
-    # `pull-secrets-and-files` (authUrl), exécuté dans un pod k3d qui ne voit pas le réseau
-    # compose. Mesuré le 2026-09-28 : jeton vide → 401 sur unseal.properties. Le conteneur la
-    # résout par son `--add-host`, et `iss` reste localhost (KC_HOSTNAME du compose).
+    # `host.k3d.internal`, NOT `keycloak`: this URL ALSO goes into the
+    # `pull-secrets-and-files` template (authUrl), run in a k3d pod that does not see the compose
+    # network. Measured on 2026-09-28: empty token → 401 on unseal.properties. The container
+    # resolves it through its `--add-host`, and `iss` stays localhost (compose KC_HOSTNAME).
     "GRAAL_KEYCLOAK_AUTH_ENDPOINT_INTERNAL": f"http://host.k3d.internal:{kc_port}",
     "GRAAL_INTERNAL_ACCESS_TOKEN_URI": f"http://keycloak:{kc_port}/realms/admin/protocol/openid-connect/token",
     "GRAAL_KEYCLOAK_UI_REDIRECT_URIS": os.environ.get("GRAAL_CONSOLE_URL", "http://localhost:5173"),
     "GRAAL_SMTP_HOST": "mailpit",
     "GRAAL_SMTP_PORT": "1025",
-    # ┌─ LES DEUX URL S3, ET POURQUOI ELLES SONT DEUX ────────────────────────────────────────┐
-    # │ Le chart les laisse VIDES par defaut (le RGW Ceph est un fait de plateforme), et la    │
-    # │ regle « une valeur vide n'est pas pas-de-valeur » fait que `api-configmap.yaml` ne les │
-    # │ emet ALORS PAS DU TOUT. Sans elles, `POST /tenants` rend 400                           │
-    # │ TENANT_CONFIGURATION_ERROR — APRES creation du realm Keycloak (mesure du 2026-09-26,   │
-    # │ check A5 du smoke) : « platform.default.metadatas.libraries-blob-storage-              │
-    # │ endpoint-internal est vide : poser GRAAL_S3_ENDPOINT_INTERNAL ».                        │
-    # │ INTERNAL = vu depuis le conteneur (nom de service du reseau compose) ; l'autre = vu    │
-    # │ depuis le NAVIGATEUR de l'utilisateur, donc le port publie sur l'hote. Les confondre   │
-    # │ marche ici et casse en cluster, ou l'un est un Service et l'autre un nom DNS public.   │
+    # ┌─ THE TWO S3 URLS, AND WHY THERE ARE TWO ──────────────────────────────────────────────┐
+    # │ The chart leaves them EMPTY by default (the Ceph RGW is a platform fact), and the     │
+    # │ rule "an empty value is not no-value" means that `api-configmap.yaml` then does NOT   │
+    # │ EMIT THEM AT ALL. Without them, `POST /tenants` returns 400                           │
+    # │ TENANT_CONFIGURATION_ERROR, AFTER creating the Keycloak realm (measurement of         │
+    # │ 2026-09-26, check A5 of the smoke): "platform.default.metadatas.libraries-blob-       │
+    # │ storage-endpoint-internal is empty: set GRAAL_S3_ENDPOINT_INTERNAL".                  │
+    # │ INTERNAL = seen from the container (compose network service name); the other = seen   │
+    # │ from the user's BROWSER, so the port published on the host. Confusing them works      │
+    # │ here and breaks in a cluster, where one is a Service and the other a public DNS name. │
     # └───────────────────────────────────────────────────────────────────────────────────────┘
-    # `host.k3d.internal`, PAS `seaweedfs`. Cette URL est recopiee dans les metadonnees du
-    # locataire (`libraries-blob-storage-endpoint-internal`) et l'init-container `prepare-s3` des
-    # jobs la reutilise TELLE QUELLE — or ce conteneur tourne dans k3d, pas sur le reseau compose.
-    # Mesure du 2026-09-26 avec `seaweedfs:8333` : le pod du job de demonstration sortait en
+    # `host.k3d.internal`, NOT `seaweedfs`. This URL is copied into the tenant metadata
+    # (`libraries-blob-storage-endpoint-internal`) and the `prepare-s3` init container of the
+    # jobs reuses it AS IS, yet that container runs in k3d, not on the compose network.
+    # Measurement of 2026-09-26 with `seaweedfs:8333`: the demo job pod exited with
     # `EndpointConnectionError: Could not connect to the endpoint URL
-    # "http://seaweedfs:8333/energie-demo-libraries/…"`, run `failed`. k3d injecte
-    # `host.k3d.internal` dans ses noeuds ; le `--add-host` ci-dessous le donne AUSSI au conteneur
-    # graal-api. Un seul nom, resolu des deux cotes — comme en cluster, ou le RGW a un vrai nom DNS.
+    # "http://seaweedfs:8333/energie-demo-libraries/…"`, run `failed`. k3d injects
+    # `host.k3d.internal` into its nodes; the `--add-host` below ALSO gives it to the graal-api
+    # container. A single name, resolved on both sides, as in a cluster, where the RGW has a real DNS name.
     "GRAAL_S3_ENDPOINT_INTERNAL": f"http://host.k3d.internal:{s3_port}",
     "GRAAL_S3_ENDPOINT": f"http://localhost:{s3_port}",
-    # L'URL par laquelle les PODS des jobs rappellent l'API (init-container
-    # `pull-secrets-and-files`, qui dépose /workspace/secrets/unseal.properties). Le chart pose
-    # `http://graal-api-svc` : un Service qui n'existe qu'en topologie in-cluster. Mesuré le
-    # 2026-09-28 : le premier job à porter des `secrets` (job_conso_temp) sortait en
-    # `curl: (6) Could not resolve host: graal-api-svc`, puis `AWS Error ACCESS_DENIED`.
+    # The URL by which job PODS call the API back (`pull-secrets-and-files` init container,
+    # which drops /workspace/secrets/unseal.properties). The chart sets
+    # `http://graal-api-svc`: a Service that only exists in the in-cluster topology. Measured on
+    # 2026-09-28: the first job carrying `secrets` (job_conso_temp) exited with
+    # `curl: (6) Could not resolve host: graal-api-svc`, then `AWS Error ACCESS_DENIED`.
     "GRAAL_API_INTERNAL_URL": os.environ["GRAAL_API_INTERNAL_URL_LOCAL"],
 })
-# Le port de gestion RAMENÉ sur celui de l'API (2026-10-19). Le chart pose GRAAL_MANAGEMENT_PORT=8081 ;
-# ici un seul port publié, et une dizaine de scripts (smoke.sh A1, orchestration.sh, runtimes-*.sh…)
-# attendent /actuator/health sur GRAAL_API_LOCAL_PORT. Publier 8081 en plus aurait heurté leurs ports
-# voisins (8181, 8182, 8183/8184). Le port de gestion distinct est prouvé par ManagementPortContextTest
-# (backend) et sur k3d par la plateforme (P3 de smoke.sh --k3d) ; le conteneur n'écoute que sur 127.0.0.1.
+# The management port BROUGHT BACK to the API port (2026-10-19). The chart sets GRAAL_MANAGEMENT_PORT=8081;
+# here a single published port, and about ten scripts (smoke.sh A1, orchestration.sh, runtimes-*.sh…)
+# expect /actuator/health on GRAAL_API_LOCAL_PORT. Publishing 8081 as well would have collided with their
+# neighboring ports (8181, 8182, 8183/8184). The separate management port is proven by ManagementPortContextTest
+# (backend) and on k3d by the platform (P3 of smoke.sh --k3d); the container only listens on 127.0.0.1.
 config["GRAAL_MANAGEMENT_PORT"] = config.get("GRAAL_API_PORT", "8080")
-# ADR 0019 : graal-api (sous-réseau k3d:8080), Keycloak et S3 (passerelle k3d) — voir NP_CIDRS_LOCAL plus haut.
+# ADR 0019: graal-api (k3d subnet:8080), Keycloak and S3 (k3d gateway): see NP_CIDRS_LOCAL above.
 if os.environ.get("NP_CIDRS_LOCAL"):
     config["GRAAL_RUN_NETWORK_POLICY_EGRESS_CIDRS"] = os.environ["NP_CIDRS_LOCAL"]
-# Ce que le chart pose en `env:` (opérateur Zalando + coffre Infisical) : ici, dev/.env.
+# What the chart sets as `env:` (Zalando operator + Infisical vault): here, dev/.env.
 #
-# Écrit en PAIRES : (nom lu par l'application, nom de la variable d'environnement qui porte la
-# valeur). Pas en dictionnaire littéral — une clé dont le nom évoque un identifiant, suivie de
-# deux-points et d'une expression, est EXACTEMENT ce que cherche la règle
-# `graal-config-secret-assignment` de .gitleaks.toml, et le hook pre-commit refuse alors le
-# fichier. Elle a raison de le refuser : elle ne peut pas distinguer une valeur en dur d'une
-# lecture d'environnement. C'est au code de ne pas en avoir l'air.
+# Written as PAIRS: (name read by the application, name of the environment variable carrying the
+# value). Not as a literal dictionary: a key whose name evokes a credential, followed by
+# a colon and an expression, is EXACTLY what the
+# `graal-config-secret-assignment` rule of .gitleaks.toml looks for, and the pre-commit hook then refuses the
+# file. It is right to refuse it: it cannot tell a hard-coded value from an
+# environment read. It is up to the code not to look like one.
 #
-# (Écrit une première fois sous la forme littérale, puis refusé par le hook — y compris quand le
-# motif ne figurait plus que dans CE commentaire.)
-for cle, porteuse in (
+# (Written a first time in literal form, then refused by the hook, including when the
+# pattern only appeared in THIS comment.)
+for key_name, carrier in (
     ("GRAAL_DB_USER", "E_DB_USER"),
     ("GRAAL_DB_PASSWORD", "E_DB_PASSWORD"),
     ("GRAAL_KEYCLOAK_ADMIN_USERNAME", "E_KC_USER"),
@@ -256,50 +256,50 @@ for cle, porteuse in (
     ("GRAAL_SECRETS_SALT_KEY", "E_SALT"),
     ("GRAAL_ALTCHA_HMAC_KEY", "E_ALTCHA"),
 ):
-    config[cle] = os.environ[porteuse]
-# ┌─ LE GRANT « PASSWORD » DU CLIENT graal-ui, ET POURQUOI IL EST ICI ─────────────────────────┐
-# │ Le seed et le smoke ont besoin d'un VRAI jeton d'UTILISATEUR (claire, admin-demo) : c'est   │
-# │ tout l'interet de la boucle locale — mesurer les droits d'un utilisateur, pas ceux d'un     │
-# │ jeton machine omnipotent. Le chart laisse le grant a `false` (c'est le bon defaut en        │
-# │ production), et `dev/k3d/platform/values/graal-local.yaml` le met a `true` pour la meme     │
-# │ raison qu'ici.                                                                              │
-# │ Piege : `directAccessGrantsEnabled` est pose A LA CREATION DU REALM. Changer la variable    │
-# │ ensuite ne change RIEN au realm deja cree — il faut recreer le locataire (ou               │
-# │ `dev/seed/seed.py --ouvrir-grant`). Mesure du 2026-09-26, sur un locataire de demo recree   │
-# │ sans cette ligne : NEUF etapes du seed sur douze en echec, toutes sur                       │
-# │ `unauthorized_client — Client not allowed for direct access grants`.                        │
+    config[key_name] = os.environ[carrier]
+# ┌─ THE "PASSWORD" GRANT OF THE graal-ui CLIENT, AND WHY IT IS HERE ──────────────────────────┐
+# │ The seed and the smoke need a REAL USER token (claire, admin-demo): that is the whole      │
+# │ point of the local loop: measuring a user's permissions, not those of an omnipotent        │
+# │ machine token. The chart leaves the grant at `false` (the right default in                 │
+# │ production), and `dev/k3d/platform/values/graal-local.yaml` sets it to `true` for the same │
+# │ reason as here.                                                                            │
+# │ Trap: `directAccessGrantsEnabled` is set AT REALM CREATION. Changing the variable          │
+# │ afterwards changes NOTHING in the already created realm: recreate the tenant (or           │
+# │ `dev/seed/seed.py --open-grant`). Measurement of 2026-09-26, on a demo tenant recreated  │
+# │ without this line: NINE seed steps out of twelve failed, all on                            │
+# │ `unauthorized_client — Client not allowed for direct access grants`.                       │
 # └────────────────────────────────────────────────────────────────────────────────────────────┘
 config["GRAAL_KEYCLOAK_UI_DIRECT_ACCESS_GRANTS"] = "true"
-# Valeurs locales sans intérêt : Mailpit accepte n'importe quel login SMTP.
+# Local values of no interest: Mailpit accepts any SMTP login.
 config["GRAAL_KEYCLOAK_FEDERATED_CLIENT_ID"] = "graal-broker"
-for cle in ("GRAAL_SMTP_USERNAME", "GRAAL_SMTP_USER", "GRAAL_SMTP_PASSWORD"):
-    config[cle] = "graal"
-# Surcharges ponctuelles, `GRAAL_API_EXTRA_ENV="CLE=valeur CLE2=valeur2"` (un chantier qui veut
-# GRAAL_KEYCLOAK_UI_DIRECT_ACCESS_GRANTS=true, un niveau de journal…). Elles GAGNENT sur le rendu,
-# et c'est dit : ce qui s'écarte du chart est visible sur la ligne de commande, pas caché ici.
+for key_name in ("GRAAL_SMTP_USERNAME", "GRAAL_SMTP_USER", "GRAAL_SMTP_PASSWORD"):
+    config[key_name] = "graal"
+# One-off overrides, `GRAAL_API_EXTRA_ENV="KEY=value KEY2=value2"` (a workstream that wants
+# GRAAL_KEYCLOAK_UI_DIRECT_ACCESS_GRANTS=true, a log level…). They WIN over the render,
+# and it is said: what departs from the chart is visible on the command line, not hidden here.
 extra = os.environ.get("GRAAL_API_EXTRA_ENV", "").split()
-for paire in extra:
-    cle, _, valeur = paire.partition("=")
-    if cle:
-        config[cle] = valeur
-with open(sortie, "w") as f:
-    for cle, valeur in config.items():
-        f.write(f"{cle}={valeur}\n")
-print(f"{len(config)} variables, dont {du_chart} venues du ConfigMap rendu par le chart" + (f", {len(extra)} surcharge(s) GRAAL_API_EXTRA_ENV" if extra else ""))
+for pair in extra:
+    key_name, _, value = pair.partition("=")
+    if key_name:
+        config[key_name] = value
+with open(output, "w") as f:
+    for key_name, value in config.items():
+        f.write(f"{key_name}={value}\n")
+print(f"{len(config)} variables, of which {du_chart} from the ConfigMap rendered by the chart" + (f", {len(extra)} GRAAL_API_EXTRA_ENV override(s)" if extra else ""))
 PY
 
-# ── 2bis. LE TRINO DE LA PLATEFORME (ADR 0020 §3), S'IL TOURNE SUR k3d ──────────────────────
-# Le chart l'éteint par défaut (`trino.enabled: false`), donc son rendu n'émet aucune clé
-# GRAAL_DATAWAREHOUSE_TRINO_* : un entrepôt `trino` répondrait 501. Quand `dev/k3d/platform/up.sh`
-# l'a monté, on le branche ici — mêmes NOMS que le chart armé, valeurs du poste :
-#   · URL : le NodePort https du nœud k3d (dev/k3d/platform/manifests/20-trino-nodeport.yaml),
-#     nom porté par le certificat (`trino.tls.extraDnsNames`), que graal-api VÉRIFIE ;
-#   · autorité : `ca.crt` du Secret `graal-trino-tls` émis par cert-manager, montée en lecture seule ;
-#   · clé JWT : TRINO_JWT_KEY de dev/.env (la même que Trino, posée par platform/up.sh).
+# ── 2bis. THE PLATFORM'S TRINO (ADR 0020 §3), IF IT RUNS ON k3d ─────────────────────────────
+# The chart turns it off by default (`trino.enabled: false`), so its render emits no
+# GRAAL_DATAWAREHOUSE_TRINO_* key: a `trino` warehouse would answer 501. When `dev/k3d/platform/up.sh`
+# has set it up, we plug it in here: same NAMES as the armed chart, workstation values:
+#   · URL: the https NodePort of the k3d node (dev/k3d/platform/manifests/20-trino-nodeport.yaml),
+#     a name carried by the certificate (`trino.tls.extraDnsNames`), which graal-api VERIFIES;
+#   · authority: `ca.crt` of the `graal-trino-tls` Secret issued by cert-manager, mounted read-only;
+#   · JWT key: TRINO_JWT_KEY of dev/.env (the same as Trino, set by platform/up.sh).
 TRINO_CA=""
 if kubectl --context k3d-graal -n graal get secret graal-trino-tls >/dev/null 2>&1 && [ -n "$(env_get TRINO_JWT_KEY)" ]; then
-  # Un fichier STABLE (pas un mktemp effacé à la sortie) : le conteneur le monte et doit le
-  # retrouver à son redémarrage. Ce n'est pas un secret (autorité publique du certificat).
+  # A STABLE file (not a mktemp deleted on exit): the container mounts it and must find
+  # it again when it restarts. This is not a secret (public authority of the certificate).
   TRINO_CA="$DEV_DIR/k3d/trino-ca.crt"
   kubectl --context k3d-graal -n graal get secret graal-trino-tls -o jsonpath='{.data.ca\.crt}' | base64 -d > "$TRINO_CA"
   chmod 644 "$TRINO_CA"
@@ -309,10 +309,10 @@ if kubectl --context k3d-graal -n graal get secret graal-trino-tls >/dev/null 2>
     printf 'GRAAL_DATAWAREHOUSE_TRINO_VERSION=%s\n' "$(kubectl --context k3d-graal -n graal get deploy graal-trino-coordinator -o jsonpath='{.spec.template.spec.containers[0].image}' | sed 's/.*://')"
     printf 'GRAAL_DATAWAREHOUSE_TRINO_JWT_KEY=%s\n' "$(env_get TRINO_JWT_KEY)"
   } >> "$ENVFILE"
-  log "Trino de la plateforme branché (k3d, https://k3d-graal-server-0:30443, autorité vérifiée)"
-  # La façade REST Iceberg (ADR 0029) : le MÊME catalogue JDBC que Trino, par le NodePort du primaire
-  # Spilo (manifests/21-iceberg-catalog-nodeport.yaml), rôle `trino` (objet de l'opérateur, relu ici,
-  # jamais affiché) ; les clés S3 de l'entrepôt = le compte SeaweedFS (TRINO_S3_* sur k3d).
+  log "platform Trino plugged in (k3d, https://k3d-graal-server-0:30443, authority verified)"
+  # The Iceberg REST façade (ADR 0029): the SAME JDBC catalog as Trino, through the NodePort of the Spilo
+  # primary (manifests/21-iceberg-catalog-nodeport.yaml), `trino` role (operator object, reread here,
+  # never displayed); the S3 keys of the warehouse = the SeaweedFS account (TRINO_S3_* on k3d).
   ICEBERG_ROLE_OBJ="trino.graal-postgres-cluster.credentials.postgresql.acid.zalan.do"
   if kubectl --context k3d-graal -n graal get secret "$ICEBERG_ROLE_OBJ" >/dev/null 2>&1; then
     {
@@ -322,152 +322,153 @@ if kubectl --context k3d-graal -n graal get secret graal-trino-tls >/dev/null 2>
       printf 'GRAAL_ICEBERG_S3_ENDPOINT=http://host.k3d.internal:%s\n' "$S3_PORT"
       printf 'GRAAL_ICEBERG_S3_ACCESS_KEY=%s\n' "$E_S3_KEY"
       printf 'GRAAL_ICEBERG_S3_SECRET_KEY=%s\n' "$E_S3_SECRET"
-      # Jetons de run : sur le poste, clé DÉRIVÉE de la clé S3 (repli local) ; en cluster, la clé
-      # dédiée ICEBERG_RUN_TOKEN_KEY d'Infisical, et la dérivation reste interdite.
+      # Run tokens: on the workstation, a key DERIVED from the S3 key (local fallback); in a cluster, the
+      # dedicated Infisical key ICEBERG_RUN_TOKEN_KEY, and derivation remains forbidden.
       printf 'GRAAL_ICEBERG_RUN_TOKEN_KEY_DERIVATION_ALLOWED=true\n'
-      # SeaweedFS n'a pas de STS : isolation S3 par locataire désactivée EXPLICITEMENT sur le poste
-      # (graal-api l'écrit au démarrage). En cluster, la valeur par défaut l'exige (ADR 0029 §5).
+      # SeaweedFS has no STS: per-tenant S3 isolation EXPLICITLY disabled on the workstation
+      # (graal-api writes so at startup). In a cluster, the default value requires it (ADR 0029 §5).
       printf 'GRAAL_ICEBERG_TENANT_ISOLATION_REQUIRED=false\n'
     } >> "$ENVFILE"
-    log "façade REST Iceberg branchée (catalogue JDBC k3d-graal-server-0:30432, signature S3 déportée)"
+    log "Iceberg REST façade plugged in (JDBC catalog k3d-graal-server-0:30432, remote S3 signing)"
   fi
 fi
 
-# Les surcharges GRAAL_API_EXTRA_ENV gagnent sur TOUT, y compris les blocs Trino et Iceberg
-# ci-dessus (ajoutés après le rendu) : Docker garde la DERNIÈRE occurrence d'une clé d'--env-file.
-for paire in ${GRAAL_API_EXTRA_ENV:-}; do
-  [ -n "${paire%%=*}" ] && printf '%s\n' "$paire" >> "$ENVFILE"
+# The GRAAL_API_EXTRA_ENV overrides win over EVERYTHING, including the Trino and Iceberg blocks
+# above (added after the render): Docker keeps the LAST occurrence of a key of --env-file.
+for pair in ${GRAAL_API_EXTRA_ENV:-}; do
+  [ -n "${pair%%=*}" ] && printf '%s\n' "$pair" >> "$ENVFILE"
 done
 
-# ── 3. Le conteneur, dans les conditions du chart ───────────────────────────────────────────
-# `--read-only` + tmpfs /tmp : ce que pose `graal.containerSecurityContext` et le volume `tmp`.
-# Le tmpfs n'est PAS `noexec` : Netty extrait puis EXÉCUTE sa transport native depuis /tmp.
-docker rm -f "$NOM" >/dev/null 2>&1 || true
-docker run -d --name "$NOM" \
-  --network "$RESEAU" -p "127.0.0.1:$PORT:8080" \
+# ── 3. The container, under the chart's conditions ──────────────────────────────────────────
+# `--read-only` + tmpfs /tmp: what `graal.containerSecurityContext` and the `tmp` volume set.
+# The tmpfs is NOT `noexec`: Netty extracts and then EXECUTES its native transport from /tmp.
+docker rm -f "$SECRET_OR_NAME" >/dev/null 2>&1 || true
+docker run -d --name "$SECRET_OR_NAME" \
+  --network "$NETWORK" -p "127.0.0.1:$PORT:8080" \
   --add-host "host.k3d.internal:host-gateway" \
   --user 10001:10001 --read-only --tmpfs /tmp:rw,nosuid,size=256m \
   ${TRINO_CA:+-v "$TRINO_CA:/etc/graal/trino-tls/ca.crt:ro"} \
   ${GRAAL_API_DOCKER_ARGS:-} \
   --env-file "$ENVFILE" "graal-api:$TAG" >/dev/null
 
-# ── 3bis. LE RATTACHEMENT AU RÉSEAU k3d, ET POURQUOI IL EST ICI ─────────────────────────────
-# Ce conteneur ordonnance des charges sur k3d, par le kubeconfig de l'Infrastructure, dont le
-# `server:` vaut `https://k3d-graal-serverlb:6443` — un nom que SEUL le réseau k3d résout.
-# `smoke.sh` savait déjà l'attacher, mais seulement quand on lui passe `--with-run` : un
-# `api-image.sh --build` suivi d'autre chose (la suite Playwright live, la console à la main)
-# laissait le conteneur SANS ce réseau.
+# ── 3bis. ATTACHING TO THE k3d NETWORK, AND WHY IT IS HERE ──────────────────────────────────
+# This container schedules workloads on k3d, through the Infrastructure's kubeconfig, whose
+# `server:` is `https://k3d-graal-serverlb:6443`, a name that ONLY the k3d network resolves.
+# `smoke.sh` already knew how to attach it, but only when passed `--with-run`: an
+# `api-image.sh --build` followed by something else (the live Playwright suite, the console by hand)
+# left the container WITHOUT that network.
 #
-# Ce que ça coûte, mesuré le 2026-09-27 sur ce script même : `DELETE /projects/{id}` balaie une
-# dizaine de types Kubernetes en SÉRIE, et chacun attend ~22 s que fabric8 épuise ses tentatives
-# sur un `UnknownHostException: k3d-graal-serverlb`. Total **223,8 s**, et l'API rend quand même
-# **202**. Réseau rattaché : **0,44 s**. Le défaut ne dit pas son nom — il se présente comme « la
-# console reste sur son squelette », et il a fait tomber un contrôle Playwright live sur son
-# budget de 60 s.
+# What it costs, measured on 2026-09-27 on this very script: `DELETE /projects/{id}` sweeps about
+# ten Kubernetes types in SERIES, and each one waits ~22 s for fabric8 to exhaust its attempts
+# on an `UnknownHostException: k3d-graal-serverlb`. Total **223.8 s**, and the API still returns
+# **202**. Network attached: **0.44 s**. The defect does not name itself: it looks like "the
+# console stays on its skeleton", and it made a live Playwright check fail on its
+# 60 s budget.
 #
-# Idempotent. Absent de réseau k3d (cluster éteint), on ne fait rien et on le dit : ce script
-# doit marcher sans cluster, la plupart de ses contrôles n'en ont pas besoin.
+# Idempotent. Without a k3d network (cluster off), we do nothing and say so: this script
+# must work without a cluster, most of its checks need none.
 if docker network inspect k3d-graal >/dev/null 2>&1; then
-  # IP FIXE sur k3d-graal (.250 du sous-réseau) + nom `graal-api.k3d.internal` dans le CoreDNS
-  # du cluster : c'est par là que les pods des jobs rappellent l'API (GRAAL_API_INTERNAL_URL,
-  # init-container `pull-secrets-and-files`). Pas de publication sur 0.0.0.0 : l'API ne sort pas
-  # du poste, et Docker Desktop refuse de publier sur l'IP de la passerelle (mesuré le 2026-09-28 :
-  # « ports are not available … /forwards/expose returned unexpected status: 500 »).
+  # FIXED IP on k3d-graal (.250 of the subnet) + name `graal-api.k3d.internal` in the cluster's
+  # CoreDNS: this is how job pods call the API back (GRAAL_API_INTERNAL_URL,
+  # `pull-secrets-and-files` init container). No publication on 0.0.0.0: the API does not leave
+  # the workstation, and Docker Desktop refuses to publish on the gateway IP (measured on 2026-09-28:
+  # "ports are not available … /forwards/expose returned unexpected status: 500").
   API_IP="$(docker network inspect k3d-graal -f '{{(index .IPAM.Config 0).Gateway}}' | sed 's/\.[0-9]*$/.250/')"
-  if docker inspect "$NOM" --format '{{json .NetworkSettings.Networks}}' | grep -q '"k3d-graal"'; then
+  if docker inspect "$SECRET_OR_NAME" --format '{{json .NetworkSettings.Networks}}' | grep -q '"k3d-graal"'; then
     :
-  elif { [ "$HOTE_K3D" = "graal-api.k3d.internal" ] && docker network connect --ip "$API_IP" k3d-graal "$NOM" >/dev/null 2>&1; } \
-       || docker network connect k3d-graal "$NOM" >/dev/null 2>&1; then
-    log "conteneur $NOM attaché au réseau k3d-graal (sans quoi le kubeconfig ne résout pas le serveur)"
+  elif { [ "$K3D_HOST" = "graal-api.k3d.internal" ] && docker network connect --ip "$API_IP" k3d-graal "$SECRET_OR_NAME" >/dev/null 2>&1; } \
+       || docker network connect k3d-graal "$SECRET_OR_NAME" >/dev/null 2>&1; then
+    log "container $SECRET_OR_NAME attached to the k3d-graal network (without it the kubeconfig does not resolve the server)"
   fi
-  API_IP="$(docker inspect "$NOM" --format '{{(index .NetworkSettings.Networks "k3d-graal").IPAddress}}')"
-  HOTES="$(kubectl --context k3d-graal -n kube-system get cm coredns -o jsonpath='{.data.NodeHosts}' 2>/dev/null || true)"
-  if [ -n "$HOTES" ] && ! grep -qxF "$API_IP $HOTE_K3D" <<<"$HOTES"; then
-    HOTES="$(grep -vF " $HOTE_K3D" <<<"$HOTES"; printf '%s %s' "$API_IP" "$HOTE_K3D")"
+  API_IP="$(docker inspect "$SECRET_OR_NAME" --format '{{(index .NetworkSettings.Networks "k3d-graal").IPAddress}}')"
+  HOSTS="$(kubectl --context k3d-graal -n kube-system get cm coredns -o jsonpath='{.data.NodeHosts}' 2>/dev/null || true)"
+  if [ -n "$HOSTS" ] && ! grep -qxF "$API_IP $K3D_HOST" <<<"$HOSTS"; then
+    HOSTS="$(grep -vF " $K3D_HOST" <<<"$HOSTS"; printf '%s %s' "$API_IP" "$K3D_HOST")"
     kubectl --context k3d-graal -n kube-system patch cm coredns --type merge \
-      -p "$(jq -n --arg v "$HOTES" '{data:{NodeHosts:$v}}')" >/dev/null \
-      && log "CoreDNS k3d : $HOTE_K3D → $API_IP (les pods rappellent l'API par ce nom ; ~60 s de propagation)"
+      -p "$(jq -n --arg v "$HOSTS" '{data:{NodeHosts:$v}}')" >/dev/null \
+      && log "k3d CoreDNS: $K3D_HOST → $API_IP (pods call the API back by this name; ~60 s of propagation)"
   fi
 else
-  log "réseau k3d-graal absent : le conteneur ne joindra pas le cluster (dev/k3d/up.sh pour le monter)"
+  log "k3d-graal network missing: the container will not reach the cluster (dev/k3d/up.sh to set it up)"
 fi
-# ── L'ATTENTE SONDE CE QUE LE CHART SONDE, PAS L'AGRÉGAT ────────────────────────────────────
-# Le chart utilise `api.probePaths.readiness = /actuator/health/readiness`. Ce script attendait
-# `/actuator/health`, l'AGRÉGAT — donc il était PLUS STRICT que le cluster et pouvait rendre un
-# rouge que le cluster n'aurait pas eu. Mesuré le 2026-09-26 avec un SMTP volontairement en
-# panne (`GRAAL_SMTP_STARTTLS_REQUIRED=true` contre Mailpit, qui n'annonce pas STARTTLS) :
-#     GET /actuator/health            → 503 {"status":"DOWN"}   ← le script échouait ici
-#     GET /actuator/health/readiness  → 200 {"status":"UP"}     ← le pod, lui, reste en service
-# Le but de ce script est d'éprouver le contrat chart ↔ application : il doit donc juger avec la
-# MÊME sonde. L'agrégat reste affiché à la fin, pour ne rien cacher de ce qui est DOWN.
-# ⚠️ `pipefail` : `grep -m1` s'arrête à la première ligne, helm écrit encore et meurt de SIGPIPE, le tube rend ≠ 0 et
-# un `|| printf` AJOUTAIT le chemin une seconde fois — SONDE valait « chemin\nchemin », curl ne partait jamais (000 à
-# chaque appel) et l'attente échouait au bout de GRAAL_API_READY_TIMEOUT sur une API pourtant prête. Mesuré le
-# 2026-11-14 (datastores-bout-en-bout.sh) : deux `up` sur trois, selon la course ; la même sonde à la main rendait 200
-# pendant toute l'attente. C'est sans doute le « port publié muet » du 2026-11-05 décrit plus bas.
-SONDE="$(helm template graal "$REPO_DIR/deploy/graal" -f "$SURCHARGE" 2>/dev/null \
+# ── THE WAIT PROBES WHAT THE CHART PROBES, NOT THE AGGREGATE ────────────────────────────────
+# The chart uses `api.probePaths.readiness = /actuator/health/readiness`. This script waited on
+# `/actuator/health`, the AGGREGATE, so it was STRICTER than the cluster and could report a
+# red that the cluster would not have had. Measured on 2026-09-26 with an SMTP deliberately
+# broken (`GRAAL_SMTP_STARTTLS_REQUIRED=true` against Mailpit, which does not announce STARTTLS):
+#     GET /actuator/health            → 503 {"status":"DOWN"}   ← the script failed here
+#     GET /actuator/health/readiness  → 200 {"status":"UP"}     ← the pod stays in service
+# The purpose of this script is to test the chart ↔ application contract: it must therefore judge with the
+# SAME probe. The aggregate is still shown at the end, so as to hide nothing that is DOWN.
+# ⚠️ `pipefail`: `grep -m1` stops at the first line, helm keeps writing and dies of SIGPIPE, the pipe returns ≠ 0 and
+# a `|| printf` APPENDED the path a second time: PROBE was "path\npath", curl never went out (000 at
+# each call) and the wait failed after GRAAL_API_READY_TIMEOUT on an API that was in fact ready. Measured on
+# 2026-11-14 (datastores-bout-en-bout.sh): two `up` out of three, depending on the race; the same probe by hand returned
+# 200 during the whole wait. This is probably the "silent published port" of 2026-11-05 described below.
+PROBE="$(helm template graal "$REPO_DIR/deploy/graal" -f "$OVERRIDE" 2>/dev/null \
           | grep -m1 -oE '/actuator/health/readiness' || true)"
-SONDE="${SONDE%%$'\n'*}"; SONDE="${SONDE:-/actuator/health/readiness}"
-log "conteneur $NOM démarré (image graal-api:$TAG) — attente de $SONDE (la sonde du chart)…"
+PROBE="${PROBE%%$'\n'*}"; PROBE="${PROBE:-/actuator/health/readiness}"
+log "container $SECRET_OR_NAME started (image graal-api:$TAG) — waiting for $PROBE (the chart's probe)…"
 
-# Échéance en TEMPS (GRAAL_API_READY_TIMEOUT, 300 s par défaut), chaque appel borné à 5 s comme la sonde du chart
-# (`timeoutSeconds: 5`). Et la sonde distingue DEUX pannes : l'application pas prête, ou le PORT PUBLIÉ muet alors que
-# l'application répond. Mesuré le 2026-11-05 (deux fois, après un `up` sur k3s) : graal-api « Started », 145 appels
-# sur 127.0.0.1:$PORT sans réponse en 300 s, puis 200 un peu plus tard — c'est le chemin publié (DNAT de Docker,
-# docker-proxy) qui manquait, pas l'application. Cause racine non reproduite sous observation (4 `up` de suite verts,
-# suspect : la resynchronisation iptables de k3s contre les règles de Docker). D'où : à chaque tour sans réponse, on
-# sonde aussi l'adresse du conteneur ; si ELLE répond 200 et le port publié reste muet GRAAL_API_PORT_GRACE secondes
-# (20), on affiche l'état du port (règle DNAT, docker-proxy) et on redémarre le conteneur UNE fois, ce qui repose la
-# liaison. Les pods joignent l'API par le port publié du nœud : on n'accepte pas de passer par l'adresse du conteneur.
-ATTENTE="${GRAAL_API_READY_TIMEOUT:-300}"; GRACE="${GRAAL_API_PORT_GRACE:-20}"
-DEBUT=$SECONDS; code=000; corps=""; expires=0; muet_depuis=""; relances=0; code_ctr=000
-etat_port() {
-  log "port publié $PORT : $(docker port "$NOM" 8080/tcp 2>/dev/null | tr '\n' ' ')"
-  log "  DNAT : $(iptables -t nat -S DOCKER 2>/dev/null | grep -c -- "--dport $PORT ") règle(s) ; docker-proxy : $(pgrep -fc -- "-host-port $PORT " 2>/dev/null || true)"
+# Deadline in TIME (GRAAL_API_READY_TIMEOUT, 300 s by default), each call bounded to 5 s like the chart probe
+# (`timeoutSeconds: 5`). And the probe tells TWO failures apart: the application not ready, or the PUBLISHED PORT silent
+# while the application answers. Measured on 2026-11-05 (twice, after an `up` on k3s): graal-api "Started", 145 calls
+# on 127.0.0.1:$PORT without a response in 300 s, then 200 a little later: it is the published path (Docker's DNAT,
+# docker-proxy) that was missing, not the application. Root cause not reproduced under observation (4 green `up`s in a
+# row, suspect: k3s's iptables resynchronization against Docker's rules). Hence: at each round without a response, we
+# also probe the container address; if IT answers 200 and the published port stays silent for GRAAL_API_PORT_GRACE
+# seconds (20), we show the port state (DNAT rule, docker-proxy) and restart the container ONCE, which sets up the
+# binding again. The pods reach the API through the node's published port: we do not accept going through the
+# container address.
+WAIT_TIMEOUT="${GRAAL_API_READY_TIMEOUT:-300}"; GRACE="${GRAAL_API_PORT_GRACE:-20}"
+DEBUT=$SECONDS; code=000; body=""; expires=0; silent_since=""; restarts=0; code_ctr=000
+port_state() {
+  log "published port $PORT: $(docker port "$SECRET_OR_NAME" 8080/tcp 2>/dev/null | tr '\n' ' ')"
+  log "  DNAT: $(iptables -t nat -S DOCKER 2>/dev/null | grep -c -- "--dport $PORT ") rule(s); docker-proxy: $(pgrep -fc -- "-host-port $PORT " 2>/dev/null || true)"
 }
-while [ $((SECONDS - DEBUT)) -lt "$ATTENTE" ]; do
-  corps="$(curl -sS --max-time 5 -w '\n%{http_code}' "http://127.0.0.1:$PORT$SONDE" 2>/dev/null || printf '\n000')"
-  code="${corps##*$'\n'}"; corps="${corps%$'\n'*}"
+while [ $((SECONDS - DEBUT)) -lt "$WAIT_TIMEOUT" ]; do
+  body="$(curl -sS --max-time 5 -w '\n%{http_code}' "http://127.0.0.1:$PORT$PROBE" 2>/dev/null || printf '\n000')"
+  code="${body##*$'\n'}"; body="${body%$'\n'*}"
   [ "$code" = "200" ] && break
-  docker ps -q --filter "name=$NOM" | grep -q . || { docker logs --tail 40 "$NOM"; die "le conteneur s'est arrêté"; }
+  docker ps -q --filter "name=$SECRET_OR_NAME" | grep -q . || { docker logs --tail 40 "$SECRET_OR_NAME"; die "the container stopped"; }
   if [ "$code" = "000" ]; then
     expires=$((expires + 1))
-    IP_CTR="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$NOM" 2>/dev/null | awk '{print $1}')"
-    code_ctr="$( [ -n "$IP_CTR" ] && curl -s -o /dev/null --max-time 3 -w '%{http_code}' "http://$IP_CTR:8080$SONDE" 2>/dev/null || echo 000)"
+    IP_CTR="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$SECRET_OR_NAME" 2>/dev/null | awk '{print $1}')"
+    code_ctr="$( [ -n "$IP_CTR" ] && curl -s -o /dev/null --max-time 3 -w '%{http_code}' "http://$IP_CTR:8080$PROBE" 2>/dev/null || echo 000)"
     if [ "$code_ctr" = "200" ]; then
-      [ -n "$muet_depuis" ] || { muet_depuis=$SECONDS; log "l'application répond sur $IP_CTR:8080, le port publié 127.0.0.1:$PORT non — on attend ${GRACE} s"; }
-      if [ $((SECONDS - muet_depuis)) -ge "$GRACE" ]; then
-        etat_port
-        [ "$relances" -ge 1 ] && die "port publié $PORT muet après un redémarrage du conteneur, l'application répond sur $IP_CTR:8080 (voir l'état ci-dessus)"
-        log "redémarrage du conteneur $NOM pour reposer la liaison du port"
-        docker restart "$NOM" >/dev/null; relances=$((relances + 1)); muet_depuis=""
+      [ -n "$silent_since" ] || { silent_since=$SECONDS; log "the application answers on $IP_CTR:8080, the published port 127.0.0.1:$PORT does not — waiting ${GRACE} s"; }
+      if [ $((SECONDS - silent_since)) -ge "$GRACE" ]; then
+        port_state
+        [ "$restarts" -ge 1 ] && die "published port $PORT silent after a container restart, the application answers on $IP_CTR:8080 (see the state above)"
+        log "restarting container $SECRET_OR_NAME to set up the port binding again"
+        docker restart "$SECRET_OR_NAME" >/dev/null; restarts=$((restarts + 1)); silent_since=""
       fi
     else
-      muet_depuis=""
+      silent_since=""
     fi
   fi
   sleep 2
 done
 if [ "$code" != "200" ]; then
-  docker logs --tail 60 "$NOM"; etat_port
-  die "$SONDE ≠ 200 après $((SECONDS - DEBUT)) s (dernier code $code, $expires appel(s) sans réponse en 5 s, adresse du conteneur : $code_ctr, corps : ${corps:0:300}) — GRAAL_API_READY_TIMEOUT pour attendre plus"
+  docker logs --tail 60 "$SECRET_OR_NAME"; port_state
+  die "$PROBE ≠ 200 after $((SECONDS - DEBUT)) s (last code $code, $expires call(s) without a response in 5 s, container address: $code_ctr, body: ${body:0:300}) — GRAAL_API_READY_TIMEOUT to wait longer"
 fi
-log "readiness 200 en $((SECONDS - DEBUT)) s"
-# L'agrégat, pour ne rien cacher : il peut être DOWN alors que la readiness est UP (indicateur
-# `mail`, par exemple). C'est une information, pas un échec.
-# ⚠️ NE PAS tester la présence de la chaîne `"status":"UP"` dans le corps : elle y est TOUJOURS,
-# portée par les composants (`"db":{"status":"UP"}`). Écrit ainsi d'abord, ce test a laissé passer
-# un agrégat DOWN sans rien dire — exactement le silence qu'il était censé rompre. C'est le
-# STATUT DE PREMIER NIVEAU qui décide, donc on parse.
+log "readiness 200 in $((SECONDS - DEBUT)) s"
+# The aggregate, so as to hide nothing: it may be DOWN while readiness is UP (`mail`
+# indicator, for instance). This is information, not a failure.
+# ⚠️ Do NOT test for the presence of the string `"status":"UP"` in the body: it is ALWAYS there,
+# carried by the components (`"db":{"status":"UP"}`). Written that way at first, this test let a
+# DOWN aggregate through without saying anything: exactly the silence it was supposed to break. It is the
+# TOP-LEVEL STATUS that decides, so we parse.
 curl -sS --max-time 3 "http://127.0.0.1:$PORT/actuator/health" 2>/dev/null | python3 -c "
 import sys, json
 try: d = json.load(sys.stdin)
 except Exception: sys.exit(0)
 if d.get('status') == 'UP': sys.exit(0)
-print('[api-image.sh] ⚠️  /actuator/health (agrégat) = %s — la sonde du chart est UP, le pod'
-      ' resterait en service, mais une supervision branchée sur l agrégat crierait :' % d.get('status'))
-for nom, c in sorted((d.get('components') or {}).items()):
+print('[api-image.sh] ⚠️  /actuator/health (aggregate) = %s — the chart probe is UP, the pod'
+      ' would stay in service, but monitoring wired to the aggregate would alert:' % d.get('status'))
+for item_name, c in sorted((d.get('components') or {}).items()):
     if c.get('status') != 'UP':
-        print('      %-24s %-7s %s' % (nom, c.get('status'), str(c.get('details') or '')[:130]))
+        print('      %-24s %-7s %s' % (item_name, c.get('status'), str(c.get('details') or '')[:130]))
 " || true
-log "graal-api prêt sur http://localhost:$PORT — suite : dev/smoke/smoke.sh http://localhost:$PORT"
+log "graal-api ready on http://localhost:$PORT — next: dev/smoke/smoke.sh http://localhost:$PORT"

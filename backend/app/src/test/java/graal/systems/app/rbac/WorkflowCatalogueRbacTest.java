@@ -22,27 +22,28 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le catalogue des roles et la creation d'un workflow, sur le <strong>vrai</strong> contexte
- * (chaine de securite, RBAC en base, migrations Liquibase dont {@code iam-updates-0.9-data}).
+ * The role catalog and the creation of a workflow, on the <strong>real</strong> context
+ * (security chain, RBAC in the database, Liquibase migrations including {@code iam-updates-0.9-data}).
  *
- * <p>Symetrie avec les jobs : Tenant Privileged (0002) porte {@code /workflow/*} comme il porte
- * {@code /job/*}. La creation reste verifiee au niveau du LOCATAIRE ({@code /workflow/create} sur
- * {@code tenant}) : un Project Contributor (0005), affecte au projet, n'y a pas droit. Depuis le
- * 2026-12-11 ({@code iam-updates-1.14}), il lit, modifie et supprime les workflows du projet, sans les créer.</p>
+ * <p>Symmetry with jobs: Tenant Privileged (0002) carries {@code /workflow/*} as it carries
+ * {@code /job/*}. Creation is still checked at TENANT level ({@code /workflow/create} on
+ * {@code tenant}): a Project Contributor (0005), assigned to the project, is not entitled to it. Since
+ * 2026-12-11 ({@code iam-updates-1.14}), they read, modify and delete the project's workflows, without creating
+ * them.</p>
  */
 class WorkflowCatalogueRbacTest extends FullContextTest {
 
     static final String TENANT_A = FullContext.TENANT_A;
     static final String REALM_A = FullContext.REALM_A;
-    static final String PROJECT_A = "c7-projet-a";
+    static final String PROJECT_A = "c7-project-a";
 
     static final String TENANT_PRIVILEGED = "0000-0000-0000-0002";
     static final String PROJECT_CONTRIBUTOR = "0000-0000-0000-0005";
 
     /**
-     * Deux utilisateurs du locataire A, propres a ce test (les utilisateurs du seed sont partages) :
-     * des UTILISATEURS et non des clients, comme sur dev — un client doit en plus nommer le
-     * proprietaire de la ressource (MISSING_OWNER), ce que le contrat d'un workflow ne porte pas.
+     * Two users of tenant A, specific to this test (the seed users are shared):
+     * USERS and not clients, as on dev — a client must in addition name the
+     * owner of the resource (MISSING_OWNER), which a workflow's contract does not carry.
      */
     static final String PRIVILEGED = "wf-user-privilegie";
     static final String CONTRIBUTOR = "wf-user-contributeur";
@@ -63,7 +64,7 @@ class WorkflowCatalogueRbacTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("le catalogue seede donne /workflow/* a Tenant Privileged ; Project Contributor lit, modifie, supprime, sans creer")
+    @DisplayName("the seeded catalog gives /workflow/* to Tenant Privileged; Project Contributor reads, modifies, deletes, without creating")
     void theSeededCatalogueIsSymmetricWithJobs() {
         assertThat(FullContext.queryString("select string_agg(permission, ',' order by permission) from s_iam.permission where role_id = '"
                 + TENANT_PRIVILEGED + "' and permission in ('/job/*', '/workflow/*')"))
@@ -77,33 +78,33 @@ class WorkflowCatalogueRbacTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un Tenant Privileged cree un workflow dans un projet de son locataire")
+    @DisplayName("a Tenant Privileged creates a workflow in a project of their tenant")
     void aTenantPrivilegedCreatesAWorkflow() {
         this.client.post().uri("/api/v1/projects/" + PROJECT_A + "/workflows")
                 .header("Authorization", "Bearer " + FullContext.userToken(REALM_A, "sub-wf-p"))
                 .header("X-Tenant", TENANT_A)
                 .contentType(WORKFLOW)
                 .accept(MediaType.ALL)
-                .bodyValue(body("wf-du-privilegie"))
+                .bodyValue(body("wf-of-the-privileged"))
                 .exchange()
                 .expectBody(String.class)
                 .consumeWith(result -> assertThat(result.getStatus().value())
-                        .as("reponse : %s", result.getResponseBody())
+                        .as("reponse: %s", result.getResponseBody())
                         .isEqualTo(201));
     }
 
     @Test
-    @DisplayName("un Project Contributor ne cree pas de workflow : le droit est verifie sur le locataire")
+    @DisplayName("a Project Contributor does not create a workflow: the permission is checked on the tenant")
     void aProjectContributorIsRefused() {
         this.client.post().uri("/api/v1/projects/" + PROJECT_A + "/workflows")
                 .header("Authorization", "Bearer " + FullContext.userToken(REALM_A, "sub-wf-k"))
                 .header("X-Tenant", TENANT_A)
                 .contentType(WORKFLOW)
                 .accept(MediaType.ALL)
-                .bodyValue(body("wf-du-contributeur"))
+                .bodyValue(body("wf-of-the-contributor"))
                 .exchange()
                 .expectStatus().is4xxClientError();
-        assertThat(FullContext.queryString("select count(*) from s_system.workflow where name = 'wf-du-contributeur'"))
+        assertThat(FullContext.queryString("select count(*) from s_system.workflow where name = 'wf-of-the-contributor'"))
                 .isEqualTo("0");
     }
 

@@ -36,18 +36,18 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Le lanceur des backfills (2026-10-06) : à chaque tic ({@code graal.system.backfill.interval}, 15 s),
- * sur la réplique LEADER seulement (même élection que le planificateur) :
+ * The backfill launcher (2026-10-06): at each tick ({@code graal.system.backfill.interval}, 15 s),
+ * on the LEADER replica only (same election as the scheduler):
  * <ol>
- *   <li>relit le statut des runs des dates lancées ; un run fini termine sa date ({@code succeeded} ou
- *   {@code failed}) ;</li>
- *   <li>réserve les dates à lancer sans dépasser le {@code max_parallel} de chaque backfill
- *   ({@code FOR UPDATE SKIP LOCKED}, réservation validée avant le lancement : au plus une fois) ;</li>
- *   <li>lance chaque date par {@code createRunForJob} / {@code createRunForWorkflow} — le chemin d'un run
- *   manuel, enrichisseurs et QUOTAS compris —, sous l'identité système, la date logique dans les
- *   métadonnées du run ({@link LogicalDate}). Un quota atteint ({@code QUOTA_EXCEEDED}) remet la date en
- *   attente ; toute autre erreur la termine {@code failed} ;</li>
- *   <li>termine les backfills qui n'ont plus rien en attente ni en cours.</li>
+ *   <li>re-reads the status of the runs of launched dates; a finished run ends its date ({@code succeeded} or
+ *   {@code failed});</li>
+ *   <li>reserves the dates to launch without exceeding each backfill's {@code max_parallel}
+ *   ({@code FOR UPDATE SKIP LOCKED}, reservation committed before the launch: at most once);</li>
+ *   <li>launches each date through {@code createRunForJob} / {@code createRunForWorkflow} — the path of a manual
+ *   run, enrichers and QUOTAS included —, under the system identity, the logical date in the
+ *   run's metadata ({@link LogicalDate}). A quota reached ({@code QUOTA_EXCEEDED}) puts the date back to
+ *   pending; any other error ends it as {@code failed};</li>
+ *   <li>finishes the backfills that have nothing left pending or in progress.</li>
  * </ol>
  */
 @Slf4j
@@ -98,7 +98,7 @@ public class BackfillRunner implements SmartLifecycle {
         this.issuers = issuers;
     }
 
-    /** Un tic ; rend les runs lancés (identifiants). Rien si la réplique n'est pas leader. */
+    /** One tick; returns the launched runs (IDs). Nothing if the replica is not leader. */
     public Flux<String> tick(Instant now) {
         if (!this.leadership.isLeader()) {
             return Flux.empty();
@@ -106,12 +106,12 @@ public class BackfillRunner implements SmartLifecycle {
         Mono<Void> refresh = this.backfills.launched(this.batch * 5)
                 .concatMap(item -> Mono.defer(() -> refresh(item, now)).onErrorResume(e -> Mono.empty()))
                 .then();
-        // collectList : la réservation est validée avant le premier lancement.
+        // collectList: the reservation is committed before the first launch.
         Flux<String> launch = this.backfills.claimLaunchable(this.batch, now)
                 .collectList()
                 .flatMapMany(Flux::fromIterable)
                 .concatMap(item -> Mono.defer(() -> launch(item, now)).onErrorResume(e -> {
-                    log.warn("backfill {} : date {} non lancée : {}", item.backfillId(), item.logicalDate(), e.toString());
+                    log.warn("backfill {}: date {} not launched: {}", item.backfillId(), item.logicalDate(), e.toString());
                     return Mono.empty();
                 }));
         return refresh.thenMany(launch).concatWith(this.backfills.completeFinished(now).then(Mono.empty()));
@@ -137,7 +137,7 @@ public class BackfillRunner implements SmartLifecycle {
                     return Mono.empty();
                 })
                 .onErrorResume(e -> {
-                    log.warn("backfill {} : statut du run {} illisible : {}", item.backfillId(), item.runId(), e.toString());
+                    log.warn("backfill {}: status of run {} unreadable: {}", item.backfillId(), item.runId(), e.toString());
                     return Mono.empty();
                 });
     }
@@ -147,7 +147,7 @@ public class BackfillRunner implements SmartLifecycle {
         LogicalDate.set(metadata, item.logicalDate());
         metadata.set("graal.systems/backfill", item.backfillId());
         String name = RUN_NAME.format(item.logicalDate());
-        String description = "Backfill " + item.backfillId() + " (date logique " + item.logicalDate() + ")";
+        String description = "Backfill " + item.backfillId() + " (logical date " + item.logicalDate() + ")";
         Mono<Tenant> tenant = this.tenants.findTenantById(item.tenantId());
         Mono<String> created;
         if (PlannedJob.WORKFLOW.equals(item.kind())) {
@@ -170,15 +170,15 @@ public class BackfillRunner implements SmartLifecycle {
             created = tenant.flatMap(t -> this.jobManager.createRunForJob(t, item.targetId(), run)).map(JobRun::getId);
         }
         return SystemAuthentications.runAsSystem(created, item.tenantId(), this.issuers)
-                .switchIfEmpty(Mono.error(() -> new IllegalStateException("locataire " + item.tenantId() + " introuvable")))
+                .switchIfEmpty(Mono.error(() -> new IllegalStateException("tenant " + item.tenantId() + " not found")))
                 .flatMap(runId -> this.backfills.markLaunched(item, runId, now).thenReturn(runId))
-                .doOnNext(runId -> log.info("backfill {} : run {} lancé (date logique {})", item.backfillId(), runId, item.logicalDate()))
+                .doOnNext(runId -> log.info("backfill {}: run {} launched (logical date {})", item.backfillId(), runId, item.logicalDate()))
                 .onErrorResume(e -> {
                     if (isQuota(e)) {
-                        log.info("backfill {} : date {} en attente, quota atteint", item.backfillId(), item.logicalDate());
+                        log.info("backfill {}: date {} pending, quota reached", item.backfillId(), item.logicalDate());
                         return this.backfills.markPending(item, now).then(Mono.empty());
                     }
-                    log.warn("backfill {} : date {} en échec : {}", item.backfillId(), item.logicalDate(), e.toString());
+                    log.warn("backfill {}: date {} failed: {}", item.backfillId(), item.logicalDate(), e.toString());
                     return this.backfills.markFinished(item, BackfillItem.FAILED, String.valueOf(e.getMessage()), now).then(Mono.empty());
                 });
     }
@@ -190,14 +190,14 @@ public class BackfillRunner implements SmartLifecycle {
     @Override
     public void start() {
         if (!this.enabled) {
-            log.info("backfills : lanceur coupé (graal.system.backfill.enabled=false)");
+            log.info("backfills: launcher disabled (graal.system.backfill.enabled=false)");
             return;
         }
         this.loop = Flux.interval(this.interval, this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> tick(this.instantFactory.now())
                         .onErrorResume(e -> {
-                            log.error("backfills : tic en échec", e);
+                            log.error("backfills: tick failed", e);
                             return Mono.empty();
                         }), 1)
                 .subscribe();

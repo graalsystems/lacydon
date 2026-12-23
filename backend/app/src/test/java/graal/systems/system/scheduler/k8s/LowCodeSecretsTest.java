@@ -30,13 +30,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Dette 34 : le mot de passe SQL d'un DAG low-code est un secret de la plateforme, remis au pod
- * seulement si l'IDENTITÉ du job peut le lire — jamais d'après les droits du lanceur.
+ * Debt 34: the SQL password of a low-code DAG is a platform secret, handed to the pod
+ * only if the job's IDENTITY can read it — never based on the launcher's permissions.
  */
 class LowCodeSecretsTest {
 
     private static final String DAG = """
-            {"id": "dag", "tasks": [{"id": "lire", "type": "read", "params": {"type": "sql", "connector": {"type": "sql"},
+            {"id": "dag", "tasks": [{"id": "read", "type": "read", "params": {"type": "sql", "connector": {"type": "sql"},
               "object": {"type": "jdbc", "url": "postgresql://db.example", "port": "5432", "db": "d", "table": "t", "user": "u",
                 "password": "${secret:%s}"}}}]}""";
 
@@ -52,16 +52,16 @@ class LowCodeSecretsTest {
     private static Job job(String secretId) {
         Job job = new Job();
         job.setId("j");
-        job.setProjectId("projet");
-        job.setIdentityId("identite");
+        job.setProjectId("project");
+        job.setIdentityId("identity");
         LowCodeOptions options = new LowCodeOptions();
         options.setDefinition(JsonMapper.builder().build().readTree(DAG.formatted(secretId)));
         job.setOptions(options);
         return job;
     }
 
-    /** Les labels d'un secret bien rattaché : le projet du job, la base du DAG (db:5432). */
-    private static final Map<String, String> BOUND = Map.of(LowCodeCredentials.PROJECT_LABEL, "projet", LowCodeCredentials.SECRET_HOST_LABEL, "db.example:5432");
+    /** The labels of a properly attached secret: the job's project, the DAG's database (db:5432). */
+    private static final Map<String, String> BOUND = Map.of(LowCodeCredentials.PROJECT_LABEL, "project", LowCodeCredentials.SECRET_HOST_LABEL, "db.example:5432");
 
     private static Secret secret(String id, String value, Map<String, String> labels) {
         Secret secret = new Secret();
@@ -72,37 +72,37 @@ class LowCodeSecretsTest {
     }
 
     private void grant(String id, boolean granted) {
-        Mockito.when(this.rbac.hasPermission(eq(this.tenant), eq(Scope.of(CommonActions.SECRET, id, CommonActions.SECRET_READ)), eq("client"), eq("identite")))
+        Mockito.when(this.rbac.hasPermission(eq(this.tenant), eq(Scope.of(CommonActions.SECRET, id, CommonActions.SECRET_READ)), eq("client"), eq("identity")))
                 .thenReturn(Mono.just(granted));
     }
 
     @Test
-    @DisplayName("l'identité du job lit le secret : sa valeur, sous LOWCODE_SECRET_<ID>")
+    @DisplayName("the job's identity reads the secret: its value, under LOWCODE_SECRET_<ID>")
     void grantedSecretIsDelivered() {
         grant("pg-1", true);
-        Mockito.when(this.secrets.findSecretById(any(), eq("pg-1"))).thenReturn(Mono.just(secret("pg-1", "mot-de-passe-de-test", BOUND)));
+        Mockito.when(this.secrets.findSecretById(any(), eq("pg-1"))).thenReturn(Mono.just(secret("pg-1", "test-password", BOUND)));
 
         LowCodeSecrets.Resolved resolved = this.lowCodeSecrets.resolve(this.tenant, job("pg-1"), new JobRun()).block();
-        assertThat(resolved.env()).containsExactly(Map.entry("LOWCODE_SECRET_PG_1", "mot-de-passe-de-test"));
-        assertThat(resolved.hosts()).as("la seule destination ouverte au run").containsExactly("db.example:5432");
-        assertThat(resolved.toString()).doesNotContain("mot-de-passe-de-test");
+        assertThat(resolved.env()).containsExactly(Map.entry("LOWCODE_SECRET_PG_1", "test-password"));
+        assertThat(resolved.hosts()).as("the only destination open to the run").containsExactly("db.example:5432");
+        assertThat(resolved.toString()).doesNotContain("test-password");
     }
 
     @Test
-    @DisplayName("une valeur de secret qui n'est pas du base64 : 400 LOWCODE_SECRET nommé, plus un 500 « Illegal base64 character »")
+    @DisplayName("a secret value that is not base64: explicit 400 LOWCODE_SECRET, no longer a 500 'Illegal base64 character'")
     void aValueThatIsNotBase64IsANamedRefusal() {
         grant("pg-1", true);
-        Secret clair = secret("pg-1", "x", BOUND);
-        clair.setData("mot_de_passe-en-clair");
-        Mockito.when(this.secrets.findSecretById(any(), eq("pg-1"))).thenReturn(Mono.just(clair));
+        Secret clearText = secret("pg-1", "x", BOUND);
+        clearText.setData("clear-text-password");
+        Mockito.when(this.secrets.findSecretById(any(), eq("pg-1"))).thenReturn(Mono.just(clearText));
         assertThatThrownBy(() -> this.lowCodeSecrets.boundSecret(this.tenant, job("pg-1"), "pg-1", "db.example:5432",
-                () -> new IllegalStateException("refus")).block())
+                () -> new IllegalStateException("refusal")).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("LOWCODE_SECRET").hasMessageContaining("is not base64")
-                .hasMessageNotContaining("mot_de_passe-en-clair");
+                .hasMessageNotContaining("clear-text-password");
     }
 
     @Test
-    @DisplayName("l'identité n'a pas /secret/read : 400 LOWCODE_SECRET, et le secret n'est même pas ouvert")
+    @DisplayName("the identity does not have /secret/read: 400 LOWCODE_SECRET, and the secret is not even opened")
     void notGrantedIsRefusedWithoutOpening() {
         grant("pg-1", false);
         assertThatThrownBy(() -> this.lowCodeSecrets.resolve(this.tenant, job("pg-1"), new JobRun()).block())
@@ -111,20 +111,20 @@ class LowCodeSecretsTest {
     }
 
     @Test
-    @DisplayName("un secret de BUCKET (label bucket) n'est jamais remis par ce chemin")
+    @DisplayName("a BUCKET secret (bucket label) is never handed over by this path")
     void bucketSecretIsRefused() {
-        grant("cle-s3", true);
-        Mockito.when(this.secrets.findSecretById(any(), eq("cle-s3")))
-                .thenReturn(Mono.just(secret("cle-s3", "x", Map.of(LowCodeCredentials.SECRET_BUCKET_LABEL, "b1", LowCodeCredentials.PROJECT_LABEL, "projet", LowCodeCredentials.SECRET_HOST_LABEL, "db.example:5432"))));
-        assertThatThrownBy(() -> this.lowCodeSecrets.resolve(this.tenant, job("cle-s3"), new JobRun()).block())
+        grant("key-s3", true);
+        Mockito.when(this.secrets.findSecretById(any(), eq("key-s3")))
+                .thenReturn(Mono.just(secret("key-s3", "x", Map.of(LowCodeCredentials.SECRET_BUCKET_LABEL, "b1", LowCodeCredentials.PROJECT_LABEL, "project", LowCodeCredentials.SECRET_HOST_LABEL, "db.example:5432"))));
+        assertThatThrownBy(() -> this.lowCodeSecrets.resolve(this.tenant, job("key-s3"), new JobRun()).block())
                 .hasMessageContaining("LOWCODE_SECRET");
     }
 
     @Test
-    @DisplayName("une keytab (label kerberos-keytab) ne part jamais en LOWCODE_SECRET ; le chemin des keytabs ne remet qu'elles")
+    @DisplayName("a keytab (kerberos-keytab label) never goes out as LOWCODE_SECRET; the keytab path hands over only keytabs")
     void keytabNeverReachesTheMainContainer() {
         grant("keytab", true);
-        Map<String, String> keytab = Map.of(LowCodeCredentials.PROJECT_LABEL, "projet", LowCodeCredentials.SECRET_HOST_LABEL,
+        Map<String, String> keytab = Map.of(LowCodeCredentials.PROJECT_LABEL, "project", LowCodeCredentials.SECRET_HOST_LABEL,
                 "db.example:5432", LowCodeCredentials.SECRET_KEYTAB_LABEL, "true");
         Mockito.when(this.secrets.findSecretById(any(), eq("keytab"))).thenReturn(Mono.just(secret("keytab", "x", keytab)));
         assertThatThrownBy(() -> this.lowCodeSecrets.resolve(this.tenant, job("keytab"), new JobRun()).block())
@@ -133,34 +133,34 @@ class LowCodeSecretsTest {
                 .isEqualTo(Base64.getEncoder().encodeToString("x".getBytes(StandardCharsets.UTF_8)));
 
         grant("pg-1", true);
-        Mockito.when(this.secrets.findSecretById(any(), eq("pg-1"))).thenReturn(Mono.just(secret("pg-1", "mot-de-passe-de-test", BOUND)));
+        Mockito.when(this.secrets.findSecretById(any(), eq("pg-1"))).thenReturn(Mono.just(secret("pg-1", "test-password", BOUND)));
         assertThatThrownBy(() -> this.lowCodeSecrets.boundSecretData(this.tenant, job("pg-1"), "pg-1", "db.example:5432").block())
-                .as("un mot de passe n'est pas une keytab").hasMessageContaining("LOWCODE_SECRET");
+                .as("a password is not a keytab").hasMessageContaining("LOWCODE_SECRET");
     }
 
     @Test
-    @DisplayName("jamais vers le cluster d'un device ; et la définition FIGÉE du run l'emporte sur celle du job")
+    @DisplayName("never to a device's cluster; and the run's FROZEN definition takes precedence over the job's")
     void deviceRefusedAndFrozenDefinitionWins() {
         JobRun onDevice = new JobRun();
         onDevice.setDeviceId("device");
         assertThatThrownBy(() -> this.lowCodeSecrets.resolve(this.tenant, job("pg-1"), onDevice).block())
                 .hasMessageContaining("LOWCODE_SECRET");
 
-        grant("fige", true);
-        Mockito.when(this.secrets.findSecretById(any(), eq("fige"))).thenReturn(Mono.just(secret("fige", "v", BOUND)));
+        grant("frozen", true);
+        Mockito.when(this.secrets.findSecretById(any(), eq("frozen"))).thenReturn(Mono.just(secret("frozen", "v", BOUND)));
         JobRun frozen = new JobRun();
         frozen.setMetadata(new Metadata());
-        frozen.getMetadata().set(LowCodeCredentials.RUN_DEFINITION, DAG.formatted("fige"));
-        assertThat(this.lowCodeSecrets.resolve(this.tenant, job("courant"), frozen).block().env()).containsOnlyKeys("LOWCODE_SECRET_FIGE");
+        frozen.getMetadata().set(LowCodeCredentials.RUN_DEFINITION, DAG.formatted("frozen"));
+        assertThat(this.lowCodeSecrets.resolve(this.tenant, job("courant"), frozen).block().env()).containsOnlyKeys("LOWCODE_SECRET_FROZEN");
     }
 
     @Test
-    @DisplayName("revue du 2026-10-02 (3) : sans le label du projet du job, ou avec un autre projet, refusé — le droit de l'identité ne suffit pas")
+    @DisplayName("review of 2026-10-02 (3): without the label of the job's project, or with another project, refused — the identity's permission is not enough")
     void projectLabelIsRequired() {
         grant("pg-1", true);
         for (Map<String, String> labels : java.util.List.of(
                 Map.of(LowCodeCredentials.SECRET_HOST_LABEL, "db.example:5432"),
-                Map.of(LowCodeCredentials.PROJECT_LABEL, "autre-projet", LowCodeCredentials.SECRET_HOST_LABEL, "db.example:5432"))) {
+                Map.of(LowCodeCredentials.PROJECT_LABEL, "other-project", LowCodeCredentials.SECRET_HOST_LABEL, "db.example:5432"))) {
             Mockito.when(this.secrets.findSecretById(any(), eq("pg-1"))).thenReturn(Mono.just(secret("pg-1", "x", labels)));
             assertThatThrownBy(() -> this.lowCodeSecrets.resolve(this.tenant, job("pg-1"), new JobRun()).block())
                     .as(labels.toString()).hasMessageContaining("LOWCODE_SECRET");
@@ -168,29 +168,29 @@ class LowCodeSecretsTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-10-02 (2) : le secret est lié à SA destination ; un DAG qui vise un autre hôte ne le reçoit pas")
+    @DisplayName("review of 2026-10-02 (2): the secret is bound to ITS destination; a DAG that targets another host does not receive it")
     void hostLabelMustMatchTheFrozenDestination() {
         grant("pg-1", true);
         Mockito.when(this.secrets.findSecretById(any(), eq("pg-1")))
-                .thenReturn(Mono.just(secret("pg-1", "x", Map.of(LowCodeCredentials.PROJECT_LABEL, "projet", LowCodeCredentials.SECRET_HOST_LABEL, "base-legitime:5432"))));
+                .thenReturn(Mono.just(secret("pg-1", "x", Map.of(LowCodeCredentials.PROJECT_LABEL, "project", LowCodeCredentials.SECRET_HOST_LABEL, "base-legitime:5432"))));
         assertThatThrownBy(() -> this.lowCodeSecrets.resolve(this.tenant, job("pg-1"), new JobRun()).block())
                 .hasMessageContaining("LOWCODE_SECRET");
 
-        // Le même secret vers deux destinations : refusé, on ne choisit pas.
+        // The same secret to two destinations: refused, we do not choose.
         Job twoHosts = job("pg-1");
         ((LowCodeOptions) twoHosts.getOptions()).setDefinition(JsonMapper.builder().build().readTree("""
                 {"id": "dag", "tasks": [
                   {"id": "a", "type": "read", "params": {"type": "sql", "connector": {"type": "sql"}, "object": {"type": "jdbc",
                     "url": "postgresql://db.example", "port": "5432", "db": "d", "table": "t", "user": "u", "password": "${secret:pg-1}"}}},
                   {"id": "b", "type": "read", "params": {"type": "sql", "connector": {"type": "sql"}, "object": {"type": "jdbc",
-                    "url": "postgresql://ailleurs", "port": "5432", "db": "d", "table": "t", "user": "u", "password": "${secret:pg-1}"}}}]}"""));
+                    "url": "postgresql://elsewhere", "port": "5432", "db": "d", "table": "t", "user": "u", "password": "${secret:pg-1}"}}}]}"""));
         Mockito.when(this.secrets.findSecretById(any(), eq("pg-1"))).thenReturn(Mono.just(secret("pg-1", "x", BOUND)));
         assertThatThrownBy(() -> this.lowCodeSecrets.resolve(this.tenant, twoHosts, new JobRun()).block())
                 .hasMessageContaining("LOWCODE_SECRET");
     }
 
     @Test
-    @DisplayName("identité vide : refusé sans rien interroger ; plus de 16 secrets : refusé")
+    @DisplayName("empty identity: refused without querying anything; more than 16 secrets: refused")
     void emptyIdentityAndTooManySecrets() {
         Job noIdentity = job("pg-1");
         noIdentity.setIdentityId(" ");
@@ -211,28 +211,28 @@ class LowCodeSecretsTest {
     }
 
     @Test
-    @DisplayName("le LANCEUR n'entre pas dans la décision : seules les affectations de l'identité (principal client) sont consultées")
+    @DisplayName("the LAUNCHER plays no part in the decision: only the assignments of the identity (client principal) are consulted")
     void launcherHasNoInfluence() {
         grant("pg-1", true);
         Mockito.when(this.secrets.findSecretById(any(), eq("pg-1"))).thenReturn(Mono.just(secret("pg-1", "v", BOUND)));
         this.lowCodeSecrets.resolve(this.tenant, job("pg-1"), new JobRun()).block();
-        Mockito.verify(this.rbac).hasPermission(eq(this.tenant), any(Scope.class), eq("client"), eq("identite"));
+        Mockito.verify(this.rbac).hasPermission(eq(this.tenant), any(Scope.class), eq("client"), eq("identity"));
         Mockito.verify(this.rbac, Mockito.never()).hasPermission(any(), any(Scope.class));
         Mockito.verify(this.rbac, Mockito.never()).hasPermission(any(), any(), any(String.class));
     }
 
-    // --- ADR 0114, lot K2 (PR 3) : la clé d'une identité Kerberos -------------------------------------------------------
+    // --- ADR 0114, lot K2 (PR 3): the key of a Kerberos identity ---------------------------------------------------------
 
     private static Map<String, String> kerberosLabels(String kind, String realm) {
         Map<String, String> labels = new java.util.LinkedHashMap<>();
-        labels.put(LowCodeCredentials.PROJECT_LABEL, "projet");
+        labels.put(LowCodeCredentials.PROJECT_LABEL, "project");
         labels.put(kind, "true");
         labels.put(LowCodeCredentials.SECRET_REALM_LABEL, realm);
         return labels;
     }
 
     @Test
-    @DisplayName("K2 : la clé d'une identité — l'identité du JOB lit le secret, projet, label de SA source et de son realm ; valeur en base64")
+    @DisplayName("K2: an identity's key — the JOB identity reads the secret, project, label of ITS source and of its realm; value in base64")
     void identityKeyIsDeliveredToTheJobIdentity() {
         grant("kt-1", true);
         Mockito.when(this.secrets.findSecretById(any(), eq("kt-1")))
@@ -243,11 +243,11 @@ class LowCodeSecretsTest {
         Mockito.when(this.secrets.findSecretById(any(), eq("pw-1")))
                 .thenReturn(Mono.just(secret("pw-1", "s3cr3t", kerberosLabels(LowCodeCredentials.SECRET_PASSWORD_LABEL, "AD.ACME.FR"))));
         assertThat(this.lowCodeSecrets.kerberosSecret(this.tenant, job("pw-1"), "pw-1", "password", "AD.ACME.FR").block())
-                .as("le base64, décodé par le script de kinit seulement").isEqualTo(Base64.getEncoder().encodeToString("s3cr3t".getBytes(StandardCharsets.UTF_8)));
+                .as("the base64, decoded by the kinit script only").isEqualTo(Base64.getEncoder().encodeToString("s3cr3t".getBytes(StandardCharsets.UTF_8)));
     }
 
     @Test
-    @DisplayName("K2 (revue de #941, n° 1) : éditeur sans /secret/read — l'identité du job n'a pas le droit : run refusé, le secret n'est même pas ouvert")
+    @DisplayName("K2 (review of #941, no. 1): editor without /secret/read — the job's identity does not have the permission: run refused, the secret is not even opened")
     void editorWithoutSecretReadCannotUseAnotherOnesKeytab() {
         grant("kt-alice", false);
         assertThatThrownBy(() -> this.lowCodeSecrets.kerberosSecret(this.tenant, job("kt-alice"), "kt-alice", "keytab", "AD.ACME.FR").block())
@@ -256,14 +256,14 @@ class LowCodeSecretsTest {
     }
 
     @Test
-    @DisplayName("K2 : labels relus au lancement — autre projet, autre realm, autre source, les deux labels, secret de bucket ou TENU : refusé")
+    @DisplayName("K2: labels re-read at launch — other project, other realm, other source, both labels, bucket or HELD secret: refused")
     void identityKeyLabelsAreReadAgainAtLaunch() {
         grant("k", true);
         List<Map<String, String>> refused = new java.util.ArrayList<>();
         Map<String, String> otherProject = kerberosLabels(LowCodeCredentials.SECRET_KEYTAB_LABEL, "AD.ACME.FR");
-        otherProject.put(LowCodeCredentials.PROJECT_LABEL, "autre");
+        otherProject.put(LowCodeCredentials.PROJECT_LABEL, "other");
         refused.add(otherProject);
-        refused.add(kerberosLabels(LowCodeCredentials.SECRET_KEYTAB_LABEL, "AUTRE.FR"));
+        refused.add(kerberosLabels(LowCodeCredentials.SECRET_KEYTAB_LABEL, "OTHER.FR"));
         refused.add(kerberosLabels(LowCodeCredentials.SECRET_PASSWORD_LABEL, "AD.ACME.FR"));
         Map<String, String> both = kerberosLabels(LowCodeCredentials.SECRET_KEYTAB_LABEL, "AD.ACME.FR");
         both.put(LowCodeCredentials.SECRET_PASSWORD_LABEL, "true");
@@ -282,15 +282,15 @@ class LowCodeSecretsTest {
     }
 
     @Test
-    @DisplayName("K2 (écart n° 3 de #941) : le mot de passe d'une identité ne part JAMAIS en LOWCODE_SECRET_* ni par le chemin binaire, même avec lowcode-host")
+    @DisplayName("K2 (gap no. 3 of #941): an identity's password NEVER goes out as LOWCODE_SECRET_* nor through the binary path, even with lowcode-host")
     void identityPasswordNeverReachesTheMainContainer() {
         grant("pw", true);
         Map<String, String> labels = kerberosLabels(LowCodeCredentials.SECRET_PASSWORD_LABEL, "AD.ACME.FR");
         labels.put(LowCodeCredentials.SECRET_HOST_LABEL, "db.example:5432");
         Mockito.when(this.secrets.findSecretById(any(), eq("pw"))).thenReturn(Mono.just(secret("pw", "s3cr3t", labels)));
         assertThatThrownBy(() -> this.lowCodeSecrets.resolve(this.tenant, job("pw"), new JobRun()).block()).hasMessageContaining("LOWCODE_SECRET");
-        assertThatThrownBy(() -> this.lowCodeSecrets.boundSecret(this.tenant, job("pw"), "pw", "db.example:5432", () -> new IllegalStateException("refus")).block())
-                .hasMessageContaining("refus");
+        assertThatThrownBy(() -> this.lowCodeSecrets.boundSecret(this.tenant, job("pw"), "pw", "db.example:5432", () -> new IllegalStateException("refusal")).block())
+                .hasMessageContaining("refusal");
         assertThatThrownBy(() -> this.lowCodeSecrets.boundSecretData(this.tenant, job("pw"), "pw", "db.example:5432").block())
                 .hasMessageContaining("LOWCODE_SECRET");
     }
